@@ -123,17 +123,17 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
-          owner="${OWNER,,}"
+          registry_owner="${OWNER,,}"
           # The chart's default image is ghcr.io/adnek-com/adnek; point forks at their own registry.
-          sed -i "s|repository: ghcr.io/adnek-com/adnek|repository: ghcr.io/${owner}/adnek|" deploy/helm/adnek/values.yaml
+          sed -i "s|repository: ghcr.io/adnek-com/adnek|repository: ghcr.io/${registry_owner}/adnek|" deploy/helm/adnek/values.yaml
           helm lint deploy/helm/adnek --strict -f deploy/helm/adnek/ci/lint-values.yaml
           helm package deploy/helm/adnek --version "$VERSION" --app-version "$VERSION" -d dist
           echo "$GH_TOKEN" | helm registry login ghcr.io -u "$ACTOR" --password-stdin
-          helm push "dist/adnek-${VERSION}.tgz" "oci://ghcr.io/${owner}/charts" 2>&1 | tee push.log
+          helm push "dist/adnek-${VERSION}.tgz" "oci://ghcr.io/${registry_owner}/charts" 2>&1 | tee push.log
           digest=$(grep -o 'sha256:[0-9a-f]*' push.log | head -1)
           if [ -z "$digest" ]; then echo "::error::no digest in helm push output"; exit 1; fi
           echo "$GH_TOKEN" | cosign login ghcr.io -u "$ACTOR" --password-stdin
-          cosign sign --yes "ghcr.io/${owner}/charts/adnek@${digest}"
+          cosign sign --yes "ghcr.io/${registry_owner}/charts/adnek@${digest}"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: helm-chart
@@ -200,7 +200,7 @@ jobs:
           OWNER: ${{ github.repository_owner }}
         run: |
           set -euo pipefail
-          owner="${OWNER,,}"
+          registry_owner="${OWNER,,}"
           repo="https://github.com/${GITHUB_REPOSITORY}"
           identity="^${repo}/.github/workflows/release.yml@refs/tags/v"
           {
@@ -214,8 +214,8 @@ jobs:
           ## Install
 
           \`\`\`sh
-          docker pull ghcr.io/${owner}/adnek:${VERSION}
-          helm install adnek oci://ghcr.io/${owner}/charts/adnek --version ${VERSION}
+          docker pull ghcr.io/${registry_owner}/adnek:${VERSION}
+          helm install adnek oci://ghcr.io/${registry_owner}/charts/adnek --version ${VERSION}
           \`\`\`
 
           Install guides (Docker Compose, Kubernetes with Helm, k3s): [docs/install](${repo}/blob/v${VERSION}/docs/install/README.md).
@@ -227,10 +227,10 @@ jobs:
           ## Verify
 
           \`\`\`sh
-          cosign verify ghcr.io/${owner}/adnek:${VERSION} \\
+          cosign verify ghcr.io/${registry_owner}/adnek:${VERSION} \\
             --certificate-identity-regexp '${identity}' \\
             --certificate-oidc-issuer https://token.actions.githubusercontent.com
-          cosign verify ghcr.io/${owner}/charts/adnek:${VERSION} \\
+          cosign verify ghcr.io/${registry_owner}/charts/adnek:${VERSION} \\
             --certificate-identity-regexp '${identity}' \\
             --certificate-oidc-issuer https://token.actions.githubusercontent.com
           cosign verify-blob checksums.txt --bundle checksums.txt.sigstore.json \\

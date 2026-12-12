@@ -66,7 +66,7 @@ test: ## Unit tests (Go + web + tracker)
 ifeq ($(shell $(GO) env GOOS),windows)
 test-integration: export DOCKER_HOST ?= npipe:////./pipe/docker_engine
 endif
-test-integration: ## Integration tests against real databases (needs Docker for testcontainers)
+test-integration: build-web build-tracker ## Integration tests against real databases (needs Docker; serves the built UI and tracker)
 	$(NO_ADNEK_ENV) $(GO) test -tags=integration ./...
 
 lint: ## golangci-lint + biome

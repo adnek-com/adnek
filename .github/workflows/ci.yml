@@ -32,6 +32,7 @@ jobs:
           version: v2.16.0 # pinned, same as the Makefile
           install-mode: goinstall # built with the go.mod toolchain (a prebuilt binary refuses a newer go.mod)
 
+  # The host-separation and isolation tests serve the real UI and tracker, so build them first.
   integration:
     runs-on: ubuntu-latest
     steps:
@@ -39,6 +40,13 @@ jobs:
       - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
         with:
           go-version-file: go.mod
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0; pnpm version from package.json "packageManager"
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @adnek/tracker build && pnpm --filter @adnek/web build
       - run: go test -tags=integration ./...
 
   # Every generated file must match its source: sqlc (pgdb), api/openapi.json, the web API types, go.mod/go.sum and

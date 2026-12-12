@@ -57,7 +57,12 @@ func SecurityHeaders(baseURL string) func(http.Handler) http.Handler {
 func handler(fsys fs.FS) http.Handler {
 	index, err := fs.ReadFile(fsys, "index.html")
 	if err != nil {
-		return http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			// Unknown API paths stay a 404 even without a UI build; only app routes report the missing build.
+			if isAPIPath(r.URL.Path) {
+				http.NotFound(w, r)
+				return
+			}
 			http.Error(w, "adnek UI not built: run `pnpm --filter @adnek/web build`", http.StatusServiceUnavailable)
 		})
 	}
@@ -70,7 +75,7 @@ func handler(fsys fs.FS) http.Handler {
 		}
 		name := strings.TrimPrefix(path.Clean("/"+r.URL.Path), "/")
 		// Unknown API paths must not masquerade as the SPA (clients expect JSON, not HTML).
-		if name == "api" || strings.HasPrefix(name, "api/") {
+		if isAPIPath(r.URL.Path) {
 			http.NotFound(w, r)
 			return
 		}
@@ -96,4 +101,10 @@ func handler(fsys fs.FS) http.Handler {
 			_, _ = w.Write(index)
 		}
 	})
+}
+
+// isAPIPath reports whether p is under /api: such paths never fall back to the SPA.
+func isAPIPath(p string) bool {
+	name := strings.TrimPrefix(path.Clean("/"+p), "/")
+	return name == "api" || strings.HasPrefix(name, "api/")
 }
