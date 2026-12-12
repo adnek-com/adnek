@@ -1,0 +1,62 @@
+{{define "email"}}<!DOCTYPE html>
+<html lang="{{.Lang}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<meta name="supported-color-schemes" content="light">
+<title>{{.Subject}}</title>
+</head>
+<body style="margin:0;padding:0;background:#fafbfc;color:#0e1012;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:16px;line-height:1.5;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#fafbfc;">
+<tr><td align="center" style="padding:24px 12px;">
+<table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:600px;background:#ffffff;border:1px solid #dde0e3;border-radius:8px;">
+<tr><td style="padding:16px 24px;border-bottom:1px solid #dde0e3;">
+<span style="font-weight:600;letter-spacing:-0.02em;vertical-align:middle;">adnek</span>
+<span style="color:#5e646a;font-size:14px;vertical-align:middle;">&nbsp;·&nbsp;{{.Org}}</span>
+</td></tr>
+<tr><td style="padding:24px;">
+{{if .Alert}}{{template "alert" .Alert}}{{else}}{{template "report" .Report}}{{end}}
+</td></tr>
+<tr><td style="padding:16px 24px;border-top:1px solid #dde0e3;color:#5e646a;font-size:14px;line-height:1.45;">
+{{.Why}} <a href="{{.SettingsURL}}" style="color:#0e1012;">{{t .Lang "Change or stop it in Settings"}}</a>.<br>
+{{t .Lang "adnek Analytics · aggregated data only, no personal data · you cannot reply to this email."}}
+</td></tr>
+</table>
+</td></tr>
+</table>
+</body>
+</html>{{end}}
+
+{{define "alert"}}
+<p style="margin:0 0 4px;color:#5e646a;font-size:14px;">{{.Site}} · {{.EventLabel}}</p>
+<h1 style="margin:0 0 16px;font-size:22px;line-height:1.3;font-weight:600;">{{.Rule}}</h1>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#f5f7f9;border-radius:8px;">
+<tr><td style="padding:16px 20px;">
+<p style="margin:0;color:#5e646a;font-size:14px;">{{.Metric}} · {{.Period}}</p>
+<p style="margin:0;font-size:32px;line-height:1.25;font-weight:600;font-variant-numeric:tabular-nums;">{{.Value}}</p>
+<p style="margin:4px 0 0;color:#5e646a;font-size:14px;font-variant-numeric:tabular-nums;">{{.Threshold}} · {{.PrevLabel}}: {{.Previous}}{{if .Change}} <span style="color:{{.ChangeColor}};font-weight:600;">{{.Change}}</span>{{end}}</p>
+</td></tr>
+</table>
+<p style="margin:16px 0 20px;">{{.Explanation}}</p>
+<a href="{{.URL}}" style="display:inline-block;padding:12px 20px;background:#0e1012;color:#ffffff;text-decoration:none;border-radius:8px;font-weight:600;">{{t .Lang "Open the report for %s" .Site}}</a>
+{{end}}
+
+{{define "report"}}
+<p style="margin:0 0 4px;color:#5e646a;font-size:14px;">{{.Name}}</p>
+<h1 style="margin:0 0 4px;font-size:22px;line-height:1.3;font-weight:600;">{{.Title}}</h1>
+<p style="margin:0 0 8px;color:#5e646a;font-size:14px;">{{t .Lang "Changes compare with %s." .Compare}}</p>
+{{range .Sites}}
+<h2 style="margin:24px 0 4px;font-size:18px;line-height:1.3;font-weight:600;">{{.Name}}</h2>
+<p style="margin:0 0 8px;font-size:14px;"><a href="{{.URL}}" style="color:#0e1012;">{{t $.Lang "Open the report for %s" .Name}}</a></p>
+{{range .Sections}}
+{{if .Error}}<p style="margin:12px 0;color:#c2272d;font-size:14px;">✕ {{.Title}}: {{.Error}}</p>{{else}}
+<table cellpadding="0" cellspacing="0" border="0" width="100%" style="margin:12px 0 4px;border-collapse:collapse;font-size:14px;font-variant-numeric:tabular-nums;">
+<caption style="text-align:left;font-weight:600;font-size:15px;padding:0 0 6px;color:#0e1012;">{{.Title}}</caption>
+<thead><tr>{{range $i, $c := .Columns}}<th scope="col" style="text-align:{{if $i}}right{{else}}left{{end}};font-weight:500;color:#5e646a;padding:6px 8px;border-bottom:1px solid #dde0e3;">{{$c}}</th>{{end}}</tr></thead>
+<tbody>{{range .Rows}}<tr>{{range $i, $c := .}}{{if $i}}<td style="text-align:right;padding:6px 8px;border-bottom:1px solid #eef0f3;white-space:nowrap;{{if eq $c.Tone "good"}}color:#1d7d3e;{{else if eq $c.Tone "bad"}}color:#c2272d;{{end}}">{{$c.Text}}</td>{{else}}<th scope="row" style="text-align:left;font-weight:400;padding:6px 8px;border-bottom:1px solid #eef0f3;word-break:break-word;">{{$c.Text}}</th>{{end}}{{end}}</tr>{{else}}<tr><td colspan="{{len .Columns}}" style="padding:6px 8px;color:#5e646a;">{{t $.Lang "No data in this period."}}</td></tr>{{end}}</tbody>
+</table>
+{{end}}
+{{end}}
+{{end}}
+{{end}}

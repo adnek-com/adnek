@@ -1,0 +1,131 @@
+package notify
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/adnek-com/adnek/internal/event"
+	"github.com/adnek-com/adnek/internal/sites"
+)
+
+type fakeEvents struct {
+	EventStore
+	hooks []EventWebhook
+	rows  []Delivery
+	keys  map[string]bool
+}
+
+func (f *fakeEvents) ActiveEventWebhooks(context.Context) ([]EventWebhook, error) {
+	return f.hooks, nil
+}
+
+// InsertEventDeliveries skips existing (webhook, key) pairs like the unique index.
+func (f *fakeEvents) InsertEventDeliveries(_ context.Context, ds []Delivery) error {
+	for _, d := range ds {
+		k := fmt.Sprint(*d.WebhookID, d.IdempotencyKey)
+		if !f.keys[k] {
+			f.keys[k] = true
+			f.rows = append(f.rows, d)
+		}
+	}
+	return nil
+}
+
+type fakeGoals []sites.Goal
+
+func (f fakeGoals) ListGoalsByOrg(context.Context, uint32) ([]sites.Goal, error) { return f, nil }
+
+func TestEventHook(t *testing.T) {
+	store := &fakeEvents{keys: map[string]bool{}, hooks: []EventWebhook{
+		{ID: 1, OrgID: 1, SiteID: 7, ChannelID: 11, Events: []string{EventGoal, EventOrder}, ChannelKind: KindWebhook, ChannelName: "CRM"},
+		{ID: 2, OrgID: 1, SiteID: 7, ChannelID: 12, Events: []string{EventGoal}, GoalIDs: []int64{21}, ChannelKind: KindSlack, ChannelName: "#sales"},
+	}}
+	site := sites.Site{ID: 7, OrgID: 1, Name: "Shop", Domain: "shop.example", Currency: "EUR"}
+	h := &EventHook{Store: store, Site: func(id uint32) (sites.Site, bool) { return site, id == 7 },
+		Goals: fakeGoals{
+			{ID: 20, SiteID: 7, Name: "Signup", MatchType: sites.MatchPathEquals, MatchValue: "/thanks"},
+			{ID: 21, SiteID: 7, Name: "Demo", MatchType: sites.MatchEventName, MatchValue: "demo"},
+			{ID: 22, SiteID: 7, Name: "Old", MatchType: sites.MatchPathStartsWith, MatchValue: "/", Archived: true},
+		}, BaseURL: "https://adnek.example"}
+	at := time.Date(2026, 12, 10, 9, 0, 0, 0, time.UTC)
+	ev := func(typ, path, name string, session uint64) event.Event {
+		return event.Event{OrgID: 1, SiteID: 7, Timestamp: at, SessionID: session, VisitorID: 99, Type: typ, Path: path, Name: name,
+			Channel: "search", ReferrerHost: "www.google.com", Country: "DE", DeviceType: "mobile", City: "Berlin"}
+	}
+	order := ev(event.TypeOrder, "/checkout", "", 5)
+	order.Ecommerce = &event.Ecommerce{OrderID: "A-1", Revenue: 129.9, Items: []event.Item{{SKU: "S1", Quantity: 1}}}
+	batch := []event.Event{
+		ev(event.TypePageview, "/thanks", "", 5), ev(event.TypePageview, "/thanks", "", 5), // one conversion per visit
+		ev(event.TypePageview, "/thanks", "", 6), // another visit
+		ev(event.TypeEvent, "", "demo", 5),       // Demo: both webhooks
+		ev(event.TypePageview, "/other", "", 5),  // no goal (Old is archived)
+		order,
+		{OrgID: 2, SiteID: 7, Type: event.TypePageview, Path: "/thanks"}, // wrong org for the site
+	}
+	if err := h.Events(context.Background(), batch); err != nil {
+		t.Fatal(err)
+	}
+	// CRM: Signup ×2 visits, Demo, order = 4; #sales: Demo only.
+	count := map[int64]int{}
+	for _, d := range store.rows {
+		count[*d.WebhookID]++
+	}
+	if count[1] != 4 || count[2] != 1 {
+		t.Fatalf("deliveries per webhook = %v, want CRM 4, #sales 1", count)
+	}
+	// A redelivered batch adds nothing.
+	if err := h.Events(context.Background(), batch); err != nil || len(store.rows) != 5 {
+		t.Fatalf("after redelivery: %d rows, %v", len(store.rows), err)
+	}
+	var orderPayload EventPayload
+	for _, d := range store.rows {
+		if d.Status != StatusPending || d.NextAttemptAt == nil || d.IdempotencyKey == "" {
+			t.Fatalf("not a keyed pending row: %+v", d)
+		}
+		body := string(d.Payload)
+		if strings.Contains(body, "Berlin") || strings.Contains(body, "session") || strings.Contains(body, "visitor_id") {
+			t.Fatalf("payload leaks visitor data: %s", body)
+		}
+		if d.Event == EventOrder {
+			_ = json.Unmarshal(d.Payload, &orderPayload)
+		}
+		if d.Kind == KindSlack && !strings.Contains(body, "Goal reached: Demo") {
+			t.Fatalf("slack text: %s", body)
+		}
+	}
+	if orderPayload.Type != "order.created" || orderPayload.Order == nil || orderPayload.Order.ID != "A-1" ||
+		orderPayload.ID != "evt_"+eventKey("order:%d:%s", 7, "A-1") || orderPayload.Visit.Country != "DE" ||
+		orderPayload.Site.Currency != "EUR" || !strings.HasPrefix(orderPayload.URL, "https://adnek.example/sites/7?") {
+		t.Fatalf("order payload: %+v", orderPayload)
+	}
+}
+
+func TestValidateEventWebhook(t *testing.T) {
+	for _, w := range []EventWebhook{
+		{Events: nil},
+		{Events: []string{"pageview"}},
+		{Events: []string{EventOrder}, GoalIDs: []int64{1}},
+	} {
+		if ValidateEventWebhook(w) == nil {
+			t.Errorf("%+v passed", w)
+		}
+	}
+	if err := ValidateEventWebhook(EventWebhook{Events: []string{EventGoal, EventOrder}, GoalIDs: []int64{1}}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestGoalMatchesManualAndVisitGoals(t *testing.T) {
+	manual := sites.Goal{ID: 7, MatchType: sites.MatchManual}
+	if !goalMatches(manual, event.Event{Type: event.TypeEvent, Name: "goal:7"}) || goalMatches(manual, event.Event{Type: event.TypeEvent, Name: "goal:70"}) {
+		t.Error("manual goal: matches goal:7 only")
+	}
+	// Visit goals are decided over the whole visit: no webhook from a single action.
+	if goalMatches(sites.Goal{ID: 8, MatchType: sites.MatchPagesPerVisit, MatchValue: "1"}, event.Event{Type: event.TypePageview, Path: "/"}) {
+		t.Error("visit goal matched one action")
+	}
+}

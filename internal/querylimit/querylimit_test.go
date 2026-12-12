@@ -1,0 +1,97 @@
+package querylimit
+
+import (
+	"context"
+	"errors"
+	"sync"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/adnek-com/adnek/internal/semantic"
+)
+
+// blockingRunner holds every query until release is closed and records the peak concurrency.
+type blockingRunner struct {
+	release      chan struct{}
+	running, max atomic.Int32
+}
+
+func (b *blockingRunner) Run(context.Context, semantic.Scope, semantic.Query) (*semantic.Result, error) {
+	n := b.running.Add(1)
+	for m := b.max.Load(); n > m && !b.max.CompareAndSwap(m, n); m = b.max.Load() {
+	}
+	<-b.release
+	b.running.Add(-1)
+	return &semantic.Result{}, nil
+}
+
+// One org gets at most n queries at once; the rest queue briefly, then get ErrBusy; other orgs are unaffected (M3).
+func TestLimiterPerOrg(t *testing.T) {
+	b := &blockingRunner{release: make(chan struct{})}
+	r := New(2, 50*time.Millisecond).Runner(b)
+	var wg sync.WaitGroup
+	errs := make(chan error, 10)
+	for range 10 {
+		wg.Go(func() {
+			_, err := r.Run(t.Context(), semantic.Scope{OrgID: 1}, semantic.Query{})
+			errs <- err
+		})
+	}
+	time.Sleep(200 * time.Millisecond) // queued ones time out after 50 ms
+	// Another org still gets a slot right away.
+	other := make(chan error, 1)
+	go func() { _, err := r.Run(t.Context(), semantic.Scope{OrgID: 2}, semantic.Query{}); other <- err }()
+	time.Sleep(20 * time.Millisecond)
+	close(b.release)
+	wg.Wait()
+	if err := <-other; err != nil {
+		t.Fatalf("other org: %v", err)
+	}
+	close(errs)
+	ok, busy := 0, 0
+	for err := range errs {
+		switch {
+		case err == nil:
+			ok++
+		case errors.Is(err, ErrBusy):
+			busy++
+		default:
+			t.Fatalf("unexpected error %v", err)
+		}
+	}
+	if ok != 2 || busy != 8 {
+		t.Errorf("ok %d busy %d, want 2 and 8", ok, busy)
+	}
+	if m := b.max.Load(); m != 3 { // 2 of org 1 + 1 of org 2
+		t.Errorf("peak concurrency %d, want 3", m)
+	}
+	l := r.(limitedRunner).l
+	if len(l.orgs) != 0 {
+		t.Errorf("%d orgs left in the map, want 0", len(l.orgs))
+	}
+}
+
+// A queued query gets the slot a finished one frees.
+func TestLimiterQueue(t *testing.T) {
+	l := New(1, time.Second)
+	rel, err := l.Acquire(t.Context(), 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	go func() { time.Sleep(20 * time.Millisecond); rel() }()
+	rel2, err := l.Acquire(t.Context(), 1)
+	if err != nil {
+		t.Fatalf("queued acquire: %v", err)
+	}
+	rel2()
+	if New(0, time.Second) != nil {
+		t.Error("0 must disable the limiter")
+	}
+	var off *Limiter
+	if _, err := off.Realtime(func(context.Context, uint32, uint32, time.Time) (*semantic.Realtime, error) {
+		return &semantic.Realtime{}, nil
+	})(t.Context(), 1, 1, time.Now()); err != nil {
+		t.Errorf("disabled limiter: %v", err)
+	}
+}

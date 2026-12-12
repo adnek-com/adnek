@@ -1,0 +1,108 @@
+# Tier S: the full stack on one VM. adnek runs every role in one process
+# (embedded NATS JetStream on the adnek-data volume, in-memory sessions).
+#
+#   cd deploy/compose
+#   echo "ADNEK_DB_PASSWORD=$(openssl rand -hex 24)" > .env   # hex: safe inside the URLs below
+#   docker compose up -d --build
+#   docker compose exec adnek /adnek bootstrap --org "My Org" --site "My Site" --domain example.com
+#
+# Put a TLS-terminating reverse proxy in front of :8080 and set ADNEK_BASE_URL / ADNEK_TRUSTED_PROXIES.
+name: adnek
+
+x-db-password: &db-password ${ADNEK_DB_PASSWORD:?set ADNEK_DB_PASSWORD (see header comment)}
+
+services:
+  adnek:
+    build:
+      context: ../..
+      args:
+        VERSION: ${ADNEK_VERSION:-dev}
+    # Set ADNEK_VERSION (0.0.1) to run a released image; without it, `--build` builds :dev from this checkout.
+    # There is no :latest before 1.0 (deploy/README.md#versioning).
+    image: ghcr.io/adnek-com/adnek:${ADNEK_VERSION:-dev}
+    restart: unless-stopped
+    # > ADNEK_SHUTDOWN_TIMEOUT (20s) + consumer and embedded NATS shutdown; Docker's default 10s kills mid-drain.
+    stop_grace_period: 30s
+    environment:
+      ADNEK_ROLES: all
+      ADNEK_BASE_URL: ${ADNEK_BASE_URL:-http://localhost:8080}
+      ADNEK_TRUSTED_PROXIES: ${ADNEK_TRUSTED_PROXIES:-}
+      ADNEK_LOG_LEVEL: ${ADNEK_LOG_LEVEL:-info}
+      ADNEK_POSTGRES_URL: postgres://adnek:${ADNEK_DB_PASSWORD}@postgres:5432/adnek?sslmode=disable
+      ADNEK_CLICKHOUSE_URL: clickhouse://adnek:${ADNEK_DB_PASSWORD}@clickhouse:9000/adnek
+      ADNEK_NATS_DATA_DIR: /data/nats
+      ADNEK_GEOIP_PATH: ${ADNEK_GEOIP_PATH:-}
+      # 32 random bytes, base64 (openssl rand -base64 32). Without it TOTP and passkeys are unavailable.
+      ADNEK_SECRET_KEY: ${ADNEK_SECRET_KEY:-}
+      # Optional, from .env (README Quickstart): invitation and reset emails, a headless first admin, the source link
+      # the AGPL asks for (Settings › About).
+      ADNEK_SMTP_URL: ${ADNEK_SMTP_URL:-}
+      ADNEK_SMTP_PASSWORD: ${ADNEK_SMTP_PASSWORD:-}
+      ADNEK_MAIL_FROM: ${ADNEK_MAIL_FROM:-}
+      ADNEK_ADMIN_EMAIL: ${ADNEK_ADMIN_EMAIL:-}
+      ADNEK_ADMIN_PASSWORD: ${ADNEK_ADMIN_PASSWORD:-}
+      ADNEK_ADMIN_ORG: ${ADNEK_ADMIN_ORG:-}
+      ADNEK_SOURCE_URL: ${ADNEK_SOURCE_URL:-https://github.com/adnek-com/adnek}
+    volumes:
+      - adnek-data:/data
+    ports:
+      # Loopback only: the TLS reverse proxy on the host reaches it. Dropping "127.0.0.1:" exposes
+      # plain HTTP (bearer tokens!) on every interface, bypassing host firewalls such as ufw.
+      - "127.0.0.1:${ADNEK_PORT:-8080}:8080"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    # Distroless image (no shell, no curl): the binary probes its own /readyz.
+    healthcheck:
+      test: ["CMD", "/adnek", "healthcheck"]
+      interval: 10s
+      timeout: 5s
+      # Migrations run before HTTP starts and a ClickHouse backfill can take minutes; healthy at the first passing
+      # check, so a long start period costs nothing (upgrades: run `migrate` first, docs/upgrading-and-backup.md "Upgrades").
+      start_period: 10m
+      retries: 3
+    depends_on:
+      postgres:
+        condition: service_healthy
+      clickhouse:
+        condition: service_healthy
+
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: adnek
+      POSTGRES_PASSWORD: *db-password
+      POSTGRES_DB: adnek
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U adnek -d adnek"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  clickhouse:
+    image: clickhouse/clickhouse-server:25.8
+    restart: unless-stopped
+    environment:
+      CLICKHOUSE_DB: adnek
+      CLICKHOUSE_USER: adnek
+      CLICKHOUSE_PASSWORD: *db-password
+    volumes:
+      - clickhouse-data:/var/lib/clickhouse
+    ulimits:
+      nofile: { soft: 262144, hard: 262144 }
+    # Query via the container's own hostname (its network IP), not localhost: on a fresh volume the entrypoint
+    # runs a temporary init server with --listen_host=127.0.0.1 and then restarts; only the final server listens
+    # on the network, so the check cannot pass before the server adnek will actually reach.
+    healthcheck:
+      test: ["CMD-SHELL", "clickhouse-client --host \"$$(hostname)\" --user adnek --password \"$$CLICKHOUSE_PASSWORD\" --query 'SELECT 1'"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+volumes:
+  adnek-data:
+  postgres-data:
+  clickhouse-data:

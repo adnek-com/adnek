@@ -1,0 +1,533 @@
+//go:build integration
+
+package iam_test
+
+import (
+	"bytes"
+	"context"
+	"encoding/base32"
+	"encoding/binary"
+	"errors"
+	"fmt"
+	"net/netip"
+	"strings"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/testcontainers/testcontainers-go"
+	tcpostgres "github.com/testcontainers/testcontainers-go/modules/postgres"
+
+	"github.com/adnek-com/adnek/internal/authz"
+	"github.com/adnek-com/adnek/internal/iam"
+	"github.com/adnek-com/adnek/internal/storage/postgres"
+)
+
+const (
+	rpID     = "adnek.test"
+	rpOrigin = "https://adnek.test"
+	password = "correct horse battery staple"
+)
+
+var client = iam.Client{IP: netip.MustParseAddr("203.0.113.9"), UserAgent: "Firefox / Linux"}
+
+type env struct {
+	ctx context.Context
+	db  *postgres.DB
+	svc *iam.Service
+	org uint32
+	sid uint32 // site of org
+}
+
+var seq atomic.Int64
+
+func email(prefix string) string { return fmt.Sprintf("%s%d@example.com", prefix, seq.Add(1)) }
+
+func setup(t *testing.T) env {
+	t.Helper()
+	ctx := t.Context()
+	ctr, err := tcpostgres.Run(ctx, "postgres:17-alpine",
+		tcpostgres.WithDatabase("adnek"), tcpostgres.WithUsername("adnek"), tcpostgres.WithPassword("adnek"),
+		tcpostgres.BasicWaitStrategies())
+	testcontainers.CleanupContainer(t, ctr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	url, err := ctr.ConnectionString(ctx, "sslmode=disable")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := postgres.Migrate(ctx, url); err != nil {
+		t.Fatal(err)
+	}
+	db, err := postgres.Open(ctx, url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(db.Close)
+	svc, err := iam.New(db, iam.Config{SecretKey: bytes.Repeat([]byte{1}, 32), RPID: rpID, RPOrigins: []string{rpOrigin}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	e := env{ctx: ctx, db: db, svc: svc}
+	e.org, e.sid = e.newOrg(t)
+	return e
+}
+
+func (e env) newOrg(t *testing.T) (uint32, uint32) {
+	t.Helper()
+	o, err := e.db.CreateOrg(e.ctx, "Org")
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, err := e.db.CreateSite(e.ctx, o.ID, "Site", "example.com", "", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return o.ID, s.ID
+}
+
+var system = authz.Principal{Kind: authz.KindSystem}
+
+// member creates a verified user with a password and adds it to org with role.
+func (e env) member(t *testing.T, org uint32, role authz.OrgRole) iam.User {
+	t.Helper()
+	u, err := e.svc.CreateUser(e.ctx, iam.NewUser{Email: email(string(role)), Password: password, Verified: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := e.svc.AddMember(e.ctx, system, org, u.ID, authz.Membership{Role: role}); err != nil {
+		t.Fatal(err)
+	}
+	return u
+}
+
+func (e env) login(t *testing.T, u iam.User) (authz.Principal, iam.Session) {
+	t.Helper()
+	res, err := e.svc.LoginPassword(e.ctx, u.Email, password, client)
+	if err != nil || res.Session == nil {
+		t.Fatalf("login = %+v, %v", res, err)
+	}
+	p, s, err := e.svc.AuthenticateSession(e.ctx, res.Session.Cookie)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return p, s
+}
+
+func (e env) exec(t *testing.T, sql string, args ...any) {
+	t.Helper()
+	if _, err := e.db.Pool.Exec(e.ctx, sql, args...); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func totpNow(t *testing.T, secret string, offset int64) string {
+	t.Helper()
+	key, err := base32.StdEncoding.WithPadding(base32.NoPadding).DecodeString(secret)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return iam.TOTPCode(key, time.Now().Unix()/30+offset)
+}
+
+func TestIntegration(t *testing.T) {
+	e := setup(t)
+
+	t.Run("session lifecycle", func(t *testing.T) {
+		u := e.member(t, e.org, authz.RoleViewer)
+		if _, err := e.svc.CreateUser(e.ctx, iam.NewUser{Email: strings.ToUpper(u.Email)}); !errors.Is(err, iam.ErrConflict) {
+			t.Errorf("duplicate email = %v", err)
+		}
+		res, err := e.svc.LoginPassword(e.ctx, u.Email, password, client)
+		if err != nil || res.Session == nil || res.AttemptToken != "" {
+			t.Fatalf("login = %+v, %v", res, err)
+		}
+		cookie := res.Session.Cookie
+		p, s, err := e.svc.AuthenticateSession(e.ctx, cookie)
+		if err != nil || p.Kind != authz.KindUser || p.Cred.Type != authz.CredSession || p.AAL != 1 || s.IPPrefix != "203.0.113.0/24" {
+			t.Fatalf("authenticate = %+v %+v %v", p, s, err)
+		}
+		if !authz.Decide(p, authz.StatsRead, authz.Site(e.org, e.sid, true)).Allowed() {
+			t.Error("viewer cannot read stats")
+		}
+		if err := e.svc.TouchOrg(e.ctx, s.ID, e.org); err != nil {
+			t.Fatal(err)
+		}
+		if p, _, _ = e.svc.AuthenticateSession(e.ctx, cookie); p.OrgActivity[e.org].IsZero() {
+			t.Error("org activity not loaded")
+		}
+
+		// Rotation (step-up): old cookie dies, new one carries a fresh auth_time.
+		e.exec(t, `UPDATE sessions SET auth_time = now() - interval '1 hour' WHERE id = $1`, s.ID)
+		_, s, _ = e.svc.AuthenticateSession(e.ctx, cookie)
+		ns, err := e.svc.RotateSession(e.ctx, s, 1, true, client)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, _, err := e.svc.AuthenticateSession(e.ctx, cookie); !errors.Is(err, iam.ErrUnauthenticated) {
+			t.Errorf("old session after rotation = %v", err)
+		}
+		p2, s2, err := e.svc.AuthenticateSession(e.ctx, ns.Cookie)
+		if err != nil || time.Since(p2.AuthTime) > time.Minute || !s2.ExpiresAt.Equal(s.ExpiresAt) {
+			t.Errorf("rotated = %+v, %v", s2, err)
+		}
+
+		// Idle and absolute timeouts, logout.
+		e.exec(t, `UPDATE sessions SET last_seen_at = now() - interval '25 hours' WHERE id = $1`, s2.ID)
+		if _, _, err := e.svc.AuthenticateSession(e.ctx, ns.Cookie); !errors.Is(err, iam.ErrUnauthenticated) {
+			t.Errorf("idle session = %v", err)
+		}
+		_, s3 := e.login(t, u)
+		e.exec(t, `UPDATE sessions SET expires_at = now() - interval '1 second' WHERE id = $1`, s3.ID)
+		_, s4 := e.login(t, u)
+		if err := e.svc.Logout(e.ctx, s4.ID); err != nil {
+			t.Fatal(err)
+		}
+		for _, c := range []string{"", "nonsense"} {
+			if _, _, err := e.svc.AuthenticateSession(e.ctx, c); !errors.Is(err, iam.ErrUnauthenticated) {
+				t.Errorf("%q = %v", c, err)
+			}
+		}
+		var live int
+		_ = e.db.Pool.QueryRow(e.ctx, `SELECT count(*) FROM sessions WHERE user_id = $1 AND revoked_at IS NULL AND expires_at > now()
+			AND last_seen_at > now() - interval '24 hours'`, u.ID).Scan(&live)
+		if live != 0 {
+			t.Errorf("%d live sessions left", live)
+		}
+	})
+
+	t.Run("password brute force", func(t *testing.T) {
+		u := e.member(t, e.org, authz.RoleViewer)
+		if _, err := e.svc.LoginPassword(e.ctx, "nobody@example.com", password, client); !errors.Is(err, iam.ErrInvalidCredentials) {
+			t.Errorf("unknown email = %v", err)
+		}
+		for range 5 {
+			if _, err := e.svc.LoginPassword(e.ctx, u.Email, "wrong password, long enough", client); !errors.Is(err, iam.ErrInvalidCredentials) {
+				t.Fatalf("wrong password = %v", err)
+			}
+		}
+		var rl *iam.RateLimitError
+		if _, err := e.svc.LoginPassword(e.ctx, u.Email, password, client); !errors.As(err, &rl) || rl.RetryAfter <= 0 {
+			t.Errorf("6th attempt = %v", err)
+		}
+	})
+
+	t.Run("totp second factor and recovery codes", func(t *testing.T) {
+		u := e.member(t, e.org, authz.RoleAnalyst)
+		secret, uri, err := e.svc.BeginTOTP(u)
+		if err != nil || !strings.Contains(uri, secret) {
+			t.Fatal(err)
+		}
+		if err := e.svc.ConfirmTOTP(e.ctx, u.ID, secret, totpNow(t, secret, 5)); !errors.Is(err, iam.ErrInvalidCredentials) {
+			t.Errorf("bad confirm code = %v", err)
+		}
+		enrolCode := totpNow(t, secret, 0)
+		if err := e.svc.ConfirmTOTP(e.ctx, u.ID, secret, enrolCode); err != nil {
+			t.Fatal(err)
+		}
+		codes, err := e.svc.RegenerateRecoveryCodes(e.ctx, u.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		// No session before the second factor.
+		res, err := e.svc.LoginPassword(e.ctx, u.Email, password, client)
+		if err != nil || res.Session != nil || res.AttemptToken == "" || !strings.Contains(strings.Join(res.Methods, ","), "totp") {
+			t.Fatalf("password step = %+v, %v", res, err)
+		}
+		if _, _, err := e.svc.AuthenticateSession(e.ctx, res.AttemptToken); !errors.Is(err, iam.ErrUnauthenticated) {
+			t.Error("attempt token works as a session")
+		}
+		// Replay: the step used for enrolment cannot log in.
+		if _, err := e.svc.LoginTOTP(e.ctx, res.AttemptToken, enrolCode, client); !errors.Is(err, iam.ErrInvalidCredentials) {
+			t.Errorf("replayed code = %v", err)
+		}
+		ns, err := e.svc.LoginTOTP(e.ctx, res.AttemptToken, totpNow(t, secret, 1), client)
+		if err != nil || ns.Session.AAL != 2 {
+			t.Fatalf("totp login = %+v, %v", ns, err)
+		}
+		if _, err := e.svc.LoginTOTP(e.ctx, res.AttemptToken, totpNow(t, secret, 1), client); !errors.Is(err, iam.ErrUnauthenticated) {
+			t.Errorf("attempt reused = %v", err)
+		}
+
+		// Recovery code: single use; other sessions are signed out.
+		res, _ = e.svc.LoginPassword(e.ctx, u.Email, password, client)
+		rs, err := e.svc.LoginRecoveryCode(e.ctx, res.AttemptToken, strings.ToLower(codes[0]), client)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, _, err := e.svc.AuthenticateSession(e.ctx, ns.Cookie); !errors.Is(err, iam.ErrUnauthenticated) {
+			t.Error("recovery code login kept other sessions")
+		}
+		if _, _, err := e.svc.AuthenticateSession(e.ctx, rs.Cookie); err != nil {
+			t.Error(err)
+		}
+		res, _ = e.svc.LoginPassword(e.ctx, u.Email, password, client)
+		if _, err := e.svc.LoginRecoveryCode(e.ctx, res.AttemptToken, codes[0], client); !errors.Is(err, iam.ErrInvalidCredentials) {
+			t.Errorf("reused recovery code = %v", err)
+		}
+
+		// 5 tries per attempt.
+		for i := 2; i < iam.AttemptMaxFailures; i++ { // the reused recovery code was failure 1
+			if _, err := e.svc.LoginTOTP(e.ctx, res.AttemptToken, "999999", client); !errors.Is(err, iam.ErrInvalidCredentials) {
+				t.Fatalf("try %d = %v", i, err)
+			}
+		}
+		var rl *iam.RateLimitError
+		if _, err := e.svc.LoginTOTP(e.ctx, res.AttemptToken, "999998", client); !errors.As(err, &rl) {
+			t.Errorf("5th failure = %v", err)
+		}
+		if _, err := e.svc.LoginTOTP(e.ctx, res.AttemptToken, totpNow(t, secret, 0), client); !errors.Is(err, iam.ErrUnauthenticated) {
+			t.Errorf("attempt after lockout = %v", err)
+		}
+		// 10 failures per hour per account, across attempts (and IPs): even a correct code is refused now.
+		for range 5 {
+			res, _ = e.svc.LoginPassword(e.ctx, u.Email, password, iam.Client{IP: netip.MustParseAddr("198.51.100.1")})
+			_, _ = e.svc.LoginTOTP(e.ctx, res.AttemptToken, "999997", client)
+		}
+		res, _ = e.svc.LoginPassword(e.ctx, u.Email, password, client)
+		if _, err := e.svc.LoginTOTP(e.ctx, res.AttemptToken, totpNow(t, secret, 0), client); !errors.As(err, &rl) {
+			t.Errorf("per-account second-factor lockout = %v", err)
+		}
+	})
+
+	t.Run("passkeys", func(t *testing.T) {
+		u := e.member(t, e.org, authz.RoleViewer)
+		key := newSoftKey(t, rpID, rpOrigin)
+		cc, sd, err := e.svc.BeginPasskeyRegistration(e.ctx, u.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if cc.Response.AuthenticatorSelection.UserVerification != "required" {
+			t.Errorf("selection = %+v", cc.Response.AuthenticatorSelection)
+		}
+		pk, err := e.svc.FinishPasskeyRegistration(e.ctx, u.ID, *sd, key.register(t, cc), "Laptop")
+		if err != nil || !pk.BackupEligible || pk.Name != "Laptop" {
+			t.Fatalf("register = %+v, %v", pk, err)
+		}
+		// A user with a passkey needs it (or TOTP/recovery) after the password.
+		res, err := e.svc.LoginPassword(e.ctx, u.Email, password, client)
+		if err != nil || res.Session != nil || res.Methods[0] != "passkey" {
+			t.Fatalf("password step = %+v, %v", res, err)
+		}
+
+		handle := binary.BigEndian.AppendUint64(nil, uint64(u.ID))
+		ca, lsd, err := e.svc.BeginPasskeyLogin()
+		if err != nil {
+			t.Fatal(err)
+		}
+		ns, err := e.svc.FinishPasskeyLogin(e.ctx, *lsd, key.login(t, ca, handle), "", client)
+		if err != nil || ns.Session.AAL != 2 || ns.Session.AuthMethod != "passkey" {
+			t.Fatalf("passkey login = %+v, %v", ns, err)
+		}
+		// As second factor after the password.
+		ca, lsd, _ = e.svc.BeginPasskeyLogin()
+		if ns, err = e.svc.FinishPasskeyLogin(e.ctx, *lsd, key.login(t, ca, handle), res.AttemptToken, client); err != nil || ns.Session.AAL != 2 {
+			t.Fatalf("passkey second factor = %+v, %v", ns, err)
+		}
+		// A foreign key or a replayed challenge fails.
+		ca, lsd, _ = e.svc.BeginPasskeyLogin()
+		if _, err := e.svc.FinishPasskeyLogin(e.ctx, *lsd, newSoftKey(t, rpID, rpOrigin).login(t, ca, handle), "", client); !errors.Is(err, iam.ErrInvalidCredentials) {
+			t.Errorf("unknown key = %v", err)
+		}
+		wrongOrigin := newSoftKey(t, rpID, "https://evil.test")
+		wrongOrigin.id, wrongOrigin.priv = key.id, key.priv
+		ca, lsd, _ = e.svc.BeginPasskeyLogin()
+		if _, err := e.svc.FinishPasskeyLogin(e.ctx, *lsd, wrongOrigin.login(t, ca, handle), "", client); !errors.Is(err, iam.ErrInvalidCredentials) {
+			t.Errorf("wrong origin = %v", err)
+		}
+	})
+
+	t.Run("invitations", func(t *testing.T) {
+		org, site := e.newOrg(t)
+		owner := e.member(t, org, authz.RoleOwner)
+		admin := e.member(t, org, authz.RoleAdmin)
+		ownerP, _ := e.login(t, owner)
+		adminP, _ := e.login(t, admin)
+
+		if _, _, err := e.svc.Invite(e.ctx, adminP, iam.NewInvitation{OrgID: org, Email: email("x"), Role: authz.RoleOwner, Delivery: "email"}); !errors.Is(err, iam.ErrForbidden) {
+			t.Errorf("admin invites owner = %v", err)
+		}
+		newbie := email("newbie")
+		tok, inv, err := e.svc.Invite(e.ctx, ownerP, iam.NewInvitation{
+			OrgID: org, Email: " " + strings.ToUpper(newbie), Role: authz.RoleMember, Delivery: "link",
+			SiteGrants: []iam.InvitedSiteGrant{{SiteID: site, Role: authz.SiteRoleAnalyst}},
+		})
+		if err != nil || inv.Email != newbie {
+			t.Fatalf("invite = %+v, %v", inv, err)
+		}
+		if _, _, err := e.svc.Invite(e.ctx, ownerP, iam.NewInvitation{OrgID: org, Email: newbie, Role: authz.RoleViewer, Delivery: "link"}); !errors.Is(err, iam.ErrConflict) {
+			t.Errorf("second open invitation = %v", err)
+		}
+		// The invitee signs up through the copied link: no verification.
+		u, err := e.svc.CreateUser(e.ctx, iam.NewUser{Email: newbie, Password: password})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := e.svc.AcceptInvitation(e.ctx, tok, u.ID); err != nil {
+			t.Fatal(err)
+		}
+		if err := e.svc.AcceptInvitation(e.ctx, tok, u.ID); !errors.Is(err, iam.ErrInvitationInvalid) {
+			t.Errorf("accepted twice = %v", err)
+		}
+		up, _ := e.login(t, u)
+		if u, _ = e.db.UserByID(e.ctx, u.ID); u.EmailVerifiedAt != nil {
+			t.Error("link invitation verified the email")
+		}
+		if !authz.Decide(up, authz.GoalsWrite, authz.Site(org, site, true)).Allowed() {
+			t.Error("site grant from invitation missing")
+		}
+
+		// A second org cannot be joined with a copied link until the address is verified; an emailed one verifies it.
+		org2, _ := e.newOrg(t)
+		owner2 := e.member(t, org2, authz.RoleOwner)
+		owner2P, _ := e.login(t, owner2)
+		link2, _, _ := e.svc.Invite(e.ctx, owner2P, iam.NewInvitation{OrgID: org2, Email: newbie, Role: authz.RoleViewer, Delivery: "link"})
+		if err := e.svc.AcceptInvitation(e.ctx, link2, u.ID); !errors.Is(err, iam.ErrEmailNotVerified) {
+			t.Errorf("second org via link = %v", err)
+		}
+		_, inv2, _ := e.svc.Invite(e.ctx, owner2P, iam.NewInvitation{OrgID: org2, Email: email("other"), Role: authz.RoleViewer, Delivery: "email"})
+		if err := e.svc.RevokeInvitation(e.ctx, org2, inv2.ID); err != nil {
+			t.Fatal(err)
+		}
+		if err := e.svc.RevokeInvitation(e.ctx, org, inv2.ID); !errors.Is(err, iam.ErrNotFound) {
+			t.Errorf("revoke via other org = %v", err)
+		}
+		e.exec(t, `UPDATE invitations SET revoked_at = now() WHERE token_hash = sha256($1::bytea)`, []byte(link2))
+		mail2, _, err := e.svc.Invite(e.ctx, owner2P, iam.NewInvitation{OrgID: org2, Email: newbie, Role: authz.RoleViewer, Delivery: "email"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := e.svc.AcceptInvitation(e.ctx, mail2, owner2.ID); !errors.Is(err, iam.ErrForbidden) {
+			t.Errorf("accepted by another user = %v", err)
+		}
+		if err := e.svc.AcceptInvitation(e.ctx, mail2, u.ID); err != nil {
+			t.Fatal(err)
+		}
+		if u, _ = e.db.UserByID(e.ctx, u.ID); u.EmailVerifiedAt == nil {
+			t.Error("emailed invitation did not verify the email")
+		}
+
+		// An invitation accepted after the inviter was demoted is void.
+		late := email("late")
+		ltok, _, err := e.svc.Invite(e.ctx, adminP, iam.NewInvitation{OrgID: org, Email: late, Role: authz.RoleAdmin, Delivery: "email"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		e.exec(t, `UPDATE memberships SET role = 'analyst' WHERE org_id = $1 AND user_id = $2`, org, admin.ID)
+		lu, _ := e.svc.CreateUser(e.ctx, iam.NewUser{Email: late})
+		if err := e.svc.AcceptInvitation(e.ctx, ltok, lu.ID); !errors.Is(err, iam.ErrInvitationInvalid) {
+			t.Errorf("accepted after inviter demotion = %v", err)
+		}
+		if _, err := e.svc.Invitation(e.ctx, "no-such-token"); !errors.Is(err, iam.ErrInvitationInvalid) {
+			t.Errorf("unknown token = %v", err)
+		}
+
+		// The last owner cannot leave (deferred trigger).
+		if _, err := e.db.Pool.Exec(e.ctx, `DELETE FROM memberships WHERE org_id = $1 AND user_id = $2`, org, owner.ID); err == nil ||
+			!strings.Contains(err.Error(), "at least one owner") {
+			t.Errorf("last owner removed: %v", err)
+		}
+	})
+
+	t.Run("tokens", func(t *testing.T) {
+		org, site := e.newOrg(t)
+		owner := e.member(t, org, authz.RoleOwner)
+		analyst := e.member(t, org, authz.RoleAnalyst)
+		ownerP, _ := e.login(t, owner)
+		analystP, _ := e.login(t, analyst)
+		res := authz.Site(org, site, true)
+
+		if _, _, err := e.svc.CreatePersonalToken(e.ctx, analystP, iam.TokenRequest{OrgID: org, Name: "x", Scopes: []authz.Permission{authz.MembersRead}}); !errors.Is(err, iam.ErrForbidden) {
+			t.Errorf("scope above role = %v", err)
+		}
+		if _, _, err := e.svc.CreatePersonalToken(e.ctx, analystP, iam.TokenRequest{OrgID: org, Name: "x", Scopes: []authz.Permission{authz.StatsRead}, TTL: 400 * 24 * time.Hour}); !errors.Is(err, iam.ErrInvalidInput) {
+			t.Errorf("TTL above policy = %v", err)
+		}
+		plain, tok, err := e.svc.CreatePersonalToken(e.ctx, analystP, iam.TokenRequest{OrgID: org, Name: "ci", Scopes: []authz.Permission{authz.ConfigWrite}})
+		if err != nil || !strings.HasPrefix(plain, iam.PrefixPersonal) || tok.Last4 != plain[len(plain)-4:] ||
+			tok.ExpiresAt == nil || time.Until(*tok.ExpiresAt) < 89*24*time.Hour {
+			t.Fatalf("create PAT = %q %+v %v", plain, tok, err)
+		}
+		p, err := e.svc.VerifyToken(e.ctx, plain)
+		if err != nil || p.Cred.Type != authz.CredPersonalToken || p.UserID != analyst.ID || p.AAL != 1 {
+			t.Fatalf("verify = %+v, %v", p, err)
+		}
+		if !authz.Decide(p, authz.GoalsWrite, res).Allowed() || authz.Decide(p, authz.StatsRead, res).Outcome != authz.InsufficientScope {
+			t.Error("PAT scope ∩ role")
+		}
+		if authz.Decide(p, authz.TokensManage, authz.Org(org), authz.Sensitive).Reason != authz.ReasonSessionRequired {
+			t.Error("PAT may create tokens")
+		}
+		// Downgrade narrows the token on the next request.
+		e.exec(t, `UPDATE memberships SET role = 'viewer' WHERE org_id = $1 AND user_id = $2`, org, analyst.ID)
+		p, _ = e.svc.VerifyToken(e.ctx, plain)
+		if d := authz.Decide(p, authz.GoalsWrite, res); d.Outcome != authz.Forbidden {
+			t.Errorf("after downgrade = %+v", d)
+		}
+		// Org MFA blocks the PAT of a user without a second factor.
+		e.exec(t, `UPDATE memberships SET role = 'analyst' WHERE org_id = $1 AND user_id = $2`, org, analyst.ID)
+		e.exec(t, `UPDATE org_policies SET mfa_required = true WHERE org_id = $1`, org)
+		p, _ = e.svc.VerifyToken(e.ctx, plain)
+		if d := authz.Decide(p, authz.GoalsWrite, res); d.Reason != authz.ReasonMFARequired {
+			t.Errorf("org MFA = %+v", d)
+		}
+		e.exec(t, `UPDATE org_policies SET mfa_required = false WHERE org_id = $1`, org)
+		// Expiry, revocation, removal.
+		e.exec(t, `UPDATE api_tokens SET expires_at = now() - interval '1 second' WHERE id = $1`, tok.ID)
+		if _, err := e.svc.VerifyToken(e.ctx, plain); !errors.Is(err, iam.ErrUnauthenticated) {
+			t.Errorf("expired = %v", err)
+		}
+		e.exec(t, `UPDATE api_tokens SET expires_at = NULL WHERE id = $1`, tok.ID)
+		if _, err := e.svc.VerifyToken(e.ctx, plain); err != nil {
+			t.Fatal(err)
+		}
+		e.exec(t, `DELETE FROM memberships WHERE org_id = $1 AND user_id = $2`, org, analyst.ID)
+		if _, err := e.svc.VerifyToken(e.ctx, plain); !errors.Is(err, iam.ErrUnauthenticated) {
+			t.Errorf("removed member = %v", err)
+		}
+		plain2, tok2, err := e.svc.CreatePersonalToken(e.ctx, ownerP, iam.TokenRequest{OrgID: org, Name: "mine", Scopes: []authz.Permission{authz.StatsRead}, SiteIDs: []uint32{site}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := e.svc.RevokeToken(e.ctx, org+1000, tok2.ID); !errors.Is(err, iam.ErrNotFound) {
+			t.Errorf("revoke via other org = %v", err)
+		}
+		if err := e.svc.RevokeToken(e.ctx, org, tok2.ID); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := e.svc.VerifyToken(e.ctx, plain2); !errors.Is(err, iam.ErrUnauthenticated) {
+			t.Errorf("revoked = %v", err)
+		}
+		// Typos never reach the DB and fail like unknown tokens.
+		if _, err := e.svc.VerifyToken(e.ctx, plain2[:20]+"x"+plain2[21:]); !errors.Is(err, iam.ErrUnauthenticated) {
+			t.Errorf("typo = %v", err)
+		}
+
+		// Service accounts.
+		if _, err := e.svc.CreateServiceAccount(e.ctx, analystP, iam.NewServiceAccount{OrgID: org, Name: "bot", Role: authz.RoleAdmin}); !errors.Is(err, iam.ErrForbidden) {
+			t.Errorf("SA above creator = %v", err)
+		}
+		sa, err := e.svc.CreateServiceAccount(e.ctx, ownerP, iam.NewServiceAccount{OrgID: org, Name: "ingest", Role: authz.RoleAdmin, Kind: "ci"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, _, err := e.svc.CreateServiceToken(e.ctx, ownerP, sa.ID, iam.TokenRequest{OrgID: org, Name: "n", Scopes: []authz.Permission{authz.IngestWrite}, NeverExpires: true}); !errors.Is(err, iam.ErrInvalidInput) {
+			t.Errorf("non-expiring without policy = %v", err)
+		}
+		splain, _, err := e.svc.CreateServiceToken(e.ctx, ownerP, sa.ID, iam.TokenRequest{OrgID: org, Name: "n", Scopes: []authz.Permission{authz.IngestWrite}})
+		if err != nil || !strings.HasPrefix(splain, iam.PrefixService) {
+			t.Fatal(err)
+		}
+		sp, err := e.svc.VerifyToken(e.ctx, splain)
+		if err != nil || sp.Kind != authz.KindServiceAccount || !authz.Decide(sp, authz.IngestWrite, res).Allowed() ||
+			authz.Decide(sp, authz.StatsRead, res).Allowed() {
+			t.Errorf("service token = %+v, %v", sp, err)
+		}
+		e.exec(t, `UPDATE service_accounts SET disabled_at = now() WHERE id = $1`, sa.ID)
+		if _, err := e.svc.VerifyToken(e.ctx, splain); !errors.Is(err, iam.ErrUnauthenticated) {
+			t.Errorf("disabled service account = %v", err)
+		}
+	})
+}

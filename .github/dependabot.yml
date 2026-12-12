@@ -1,0 +1,39 @@
+# Weekly grouped update PRs: SHA-pinned GitHub Actions, Go modules, the pnpm workspace (web, tracker, e2e) and the
+# digest-pinned base images of the Dockerfile. Dependency PRs also need `make licenses` (CI checks the drift of
+# web/public/third-party-licenses.txt). Security updates are not grouped and arrive as they are published.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ["*"]
+  - package-ecosystem: gomod
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      go:
+        patterns: ["*"]
+  - package-ecosystem: npm # handles pnpm-lock.yaml and the workspace packages
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      npm:
+        patterns: ["*"]
+  - package-ecosystem: docker
+    directory: /
+    schedule:
+      interval: weekly
+    # Go minor and Node major upgrades are deliberate (go.mod, CI); patches and digests come automatically.
+    ignore:
+      - dependency-name: golang
+        update-types: ["version-update:semver-minor", "version-update:semver-major"]
+      - dependency-name: node
+        update-types: ["version-update:semver-major"]
+    groups:
+      docker:
+        patterns: ["*"]

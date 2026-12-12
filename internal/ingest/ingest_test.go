@@ -1,0 +1,203 @@
+package ingest
+
+import (
+	"context"
+	"errors"
+	"io"
+	"log/slog"
+	"net/url"
+	"reflect"
+	"strconv"
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+
+	"github.com/adnek-com/adnek/internal/event"
+	"github.com/adnek-com/adnek/internal/session"
+)
+
+type fakeWriter struct {
+	calls   int
+	events  []event.Event
+	err     error
+	okAfter int // > 0: err only for the first okAfter calls
+}
+
+func (f *fakeWriter) WriteEvents(_ context.Context, evs []event.Event) error {
+	f.calls++
+	if f.err != nil && (f.okAfter == 0 || f.calls <= f.okAfter) {
+		return f.err
+	}
+	f.events = append(f.events, evs...)
+	return nil
+}
+
+// handle runs both steps of Worker.Handle, as queue.Consume does.
+func handle(w *Worker, batch []event.Raw) error {
+	commit, err := w.Handle(context.Background(), batch)
+	if err != nil {
+		return err
+	}
+	return commit(context.Background())
+}
+
+type fakeEnricher struct{}
+
+// Enrich derives per-event attribution like the real enricher: UTMs from the URL, channel from them
+// or the referrer (internal referrers are direct); language passes through.
+func (fakeEnricher) Enrich(r event.Raw) event.Event {
+	u, _ := url.Parse(r.URL)
+	ref, _ := url.Parse(r.Referrer)
+	q := u.Query()
+	ev := event.Event{EventID: r.EventID, SiteID: r.SiteID, VisitorID: r.VisitorID, Timestamp: r.Timestamp,
+		URL: r.URL, Path: u.Path, Referrer: r.Referrer, ReferrerHost: ref.Host, Language: r.Language, Type: r.Type, Ecommerce: r.Ecommerce,
+		UTMSource: q.Get("utm_source"), UTMMedium: q.Get("utm_medium"), UTMCampaign: q.Get("utm_campaign"),
+		UTMTerm: q.Get("utm_term"), UTMContent: q.Get("utm_content"), Channel: "direct"}
+	switch {
+	case ev.UTMSource != "" || ev.UTMCampaign != "":
+		ev.Channel = "campaign"
+	case ev.ReferrerHost == u.Host:
+		ev.Channel = "direct"
+	case ev.ReferrerHost != "":
+		ev.Channel = "search"
+	}
+	return ev
+}
+
+type failingStore struct{}
+
+func (failingStore) Session(context.Context, uint32, uint64, time.Time, session.Attribution) (session.Session, error) {
+	return session.Session{}, errors.New("valkey down")
+}
+
+func raw(site uint32, vid uint64, at time.Time, url string) event.Raw {
+	return event.Raw{EventID: uuid.New(), SiteID: site, VisitorID: vid, Timestamp: at, URL: url}
+}
+
+func TestHandle(t *testing.T) {
+	log := slog.New(slog.NewTextHandler(io.Discard, nil))
+	t0 := time.Date(2026, 5, 1, 9, 0, 0, 0, time.UTC)
+	batch := []event.Raw{
+		raw(1, 7, t0.Add(2*time.Minute), "/b"),
+		raw(1, 7, t0, "/a"),
+		raw(1, 8, t0.Add(time.Minute), "/x"),
+		raw(1, 7, t0.Add(3*time.Hour), "/c"), // after timeout: new session
+	}
+
+	w := &fakeWriter{}
+	if err := handle(NewWorker(w, session.NewMemory(30*time.Minute, 0), fakeEnricher{}, log), batch); err != nil {
+		t.Fatal(err)
+	}
+	if w.calls != 1 || len(w.events) != 4 {
+		t.Fatalf("calls=%d events=%d, want one write of 4", w.calls, len(w.events))
+	}
+	var urls []string
+	for _, e := range w.events {
+		urls = append(urls, e.URL)
+		if e.SessionID == 0 {
+			t.Errorf("event %s has no session", e.URL)
+		}
+	}
+	if got := urls[0] + urls[1] + urls[2] + urls[3]; got != "/a/x/b/c" {
+		t.Errorf("order = %v, want sorted by time", urls)
+	}
+	a, x, b, c := w.events[0], w.events[1], w.events[2], w.events[3]
+	if a.SessionID != b.SessionID || a.SessionID == x.SessionID || a.SessionID == c.SessionID {
+		t.Errorf("sessions a=%d b=%d x=%d c=%d", a.SessionID, b.SessionID, x.SessionID, c.SessionID)
+	}
+}
+
+// TestHandleAttribution checks that every event of a visit carries the visit's attribution and device
+// fields (from its first event), also when the visit spans several batches, that a new campaign starts a
+// new visit, and that a visit restarted with an internal referrer is direct without a referrer.
+func TestHandleAttribution(t *testing.T) {
+	log := slog.New(slog.NewTextHandler(io.Discard, nil))
+	t0 := time.Date(2026, 5, 1, 9, 0, 0, 0, time.UTC)
+	ev := func(minute int, u, ref string) event.Raw {
+		r := raw(1, 7, t0.Add(time.Duration(minute)*time.Minute), u)
+		r.Referrer, r.Language = ref, "lang-"+strconv.Itoa(minute)
+		return r
+	}
+	batches := [][]event.Raw{
+		{ // out of order: the google landing is the visit's first event
+			ev(1, "https://example.com/pricing", "https://example.com/blog"),
+			ev(0, "https://example.com/blog?x=1", "https://google.com/search"),
+		},
+		{
+			ev(5, "https://example.com/signup", "https://example.com/pricing"),
+			ev(6, "https://example.com/promo?utm_source=nl&utm_medium=email&utm_campaign=spring", ""),
+		},
+		{
+			ev(7, "https://example.com/buy", "https://example.com/promo"),
+			ev(8, "https://example.com/promo?utm_source=nl&utm_campaign=spring&utm_content=b", "https://example.com/buy"),
+		},
+		{ // 52 minutes idle: the tab is used again, with the last page as referrer
+			ev(60, "https://example.com/pricing", "https://example.com/buy"),
+		},
+	}
+	w := &fakeWriter{}
+	wk := NewWorker(w, session.NewMemory(30*time.Minute, 0), fakeEnricher{}, log)
+	for _, b := range batches {
+		if err := handle(wk, b); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	google := event.Event{Channel: "search", Referrer: "https://google.com/search", ReferrerHost: "google.com", EntryPath: "/blog", Language: "lang-0"}
+	spring := event.Event{Channel: "campaign", UTMSource: "nl", UTMMedium: "email", UTMCampaign: "spring", EntryPath: "/promo", Language: "lang-6"}
+	restarted := event.Event{Channel: "direct", EntryPath: "/pricing", Language: "lang-60"}
+	want := []struct {
+		path  string
+		visit int
+		attr  event.Event
+	}{
+		{"/blog", 1, google},
+		{"/pricing", 1, google},
+		{"/signup", 1, google}, // later batch
+		{"/promo", 2, spring},  // new campaign
+		{"/buy", 2, spring},    // later batch
+		{"/promo", 2, spring},  // same campaign again: same visit, first event's medium/content kept
+		{"/pricing", 3, restarted},
+	}
+	if len(w.events) != len(want) {
+		t.Fatalf("events=%d, want %d", len(w.events), len(want))
+	}
+	visits := map[int]uint64{}
+	for i, wt := range want {
+		e := w.events[i]
+		got := event.Event{Channel: e.Channel, Referrer: e.Referrer, ReferrerHost: e.ReferrerHost,
+			UTMSource: e.UTMSource, UTMMedium: e.UTMMedium, UTMCampaign: e.UTMCampaign,
+			UTMTerm: e.UTMTerm, UTMContent: e.UTMContent, EntryPath: e.EntryPath, Language: e.Language}
+		if e.Path != wt.path || !reflect.DeepEqual(got, wt.attr) {
+			t.Errorf("event %d %s: attribution %+v, want %s %+v", i, e.Path, got, wt.path, wt.attr)
+		}
+		if id, ok := visits[wt.visit]; ok && id != e.SessionID {
+			t.Errorf("event %d: session %d, want visit %d's session %d", i, e.SessionID, wt.visit, id)
+		}
+		visits[wt.visit] = e.SessionID
+	}
+	if visits[1] == visits[2] || visits[2] == visits[3] {
+		t.Error("campaign change and timeout must start new sessions")
+	}
+}
+
+func TestHandleErrors(t *testing.T) {
+	log := slog.New(slog.NewTextHandler(io.Discard, nil))
+	batch := []event.Raw{raw(1, 1, time.Now(), "/")}
+
+	defer func(d time.Duration) { writeRetryDelay = d }(writeRetryDelay)
+	writeRetryDelay = time.Millisecond
+	w := &fakeWriter{err: errors.New("clickhouse down")}
+	if err := handle(NewWorker(w, session.NewMemory(time.Minute, 0), fakeEnricher{}, log), batch); err == nil || w.calls != writeAttempts {
+		t.Errorf("writer error must fail the batch after %d attempts (err=%v, writes=%d)", writeAttempts, err, w.calls)
+	}
+	w = &fakeWriter{err: errors.New("timeout"), okAfter: 1}
+	if err := handle(NewWorker(w, session.NewMemory(time.Minute, 0), fakeEnricher{}, log), batch); err != nil || w.calls != 2 || len(w.events) != 1 {
+		t.Errorf("a transient write error must be retried with the same batch (err=%v, writes=%d, events=%d)", err, w.calls, len(w.events))
+	}
+	w = &fakeWriter{}
+	if err := handle(NewWorker(w, failingStore{}, fakeEnricher{}, log), batch); err == nil || w.calls != 0 {
+		t.Errorf("session error must fail the batch before writing (err=%v, writes=%d)", err, w.calls)
+	}
+}

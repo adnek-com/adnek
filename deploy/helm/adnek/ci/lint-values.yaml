@@ -1,0 +1,28 @@
+# Values for `helm lint` / `helm template` in CI (the chart requires connection URLs on purpose).
+secrets:
+  postgresURL: postgres://adnek:secret@adnek-pg-rw:5432/adnek?sslmode=require
+  clickhouseURL: clickhouse://adnek:secret@clickhouse-adnek:9000/adnek
+  natsURL: nats://nats:4222
+  valkeyURL: redis://valkey:6379
+  secretKey: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+  smtpPassword: secret
+config:
+  ADNEK_SMTP_URL: smtp://adnek@mail.example.com:587
+  ADNEK_MAIL_FROM: analytics@example.com
+ingress:
+  enabled: true
+  className: nginx
+  tls:
+    - secretName: adnek-tls
+      hosts: [analytics.example.com]
+  trackingHosts: [analytics.example.org, analytics.example.net]
+prometheusRule:
+  enabled: true
+serviceMonitor:
+  enabled: true
+components:
+  worker:
+    autoscaling: { enabled: true, minReplicas: 2, maxReplicas: 8, targetCPUUtilizationPercentage: 70 }
+    env: { ADNEK_GEOIP_PATH: /geoip/dbip-city-lite.mmdb }
+    volumes: [{ name: geoip, persistentVolumeClaim: { claimName: adnek-geoip, readOnly: true } }]
+    volumeMounts: [{ name: geoip, mountPath: /geoip, readOnly: true }]

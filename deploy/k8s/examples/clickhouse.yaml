@@ -1,0 +1,91 @@
+# ClickHouse via the Altinity clickhouse-operator (https://github.com/Altinity/clickhouse-operator) — tier M.
+# 3 Keeper nodes (quorum) + 1 shard x 2 replicas. The operator creates the Service "clickhouse-adnek":
+#   ADNEK_CLICKHOUSE_URL=clickhouse://adnek:<password>@clickhouse-adnek:9000/adnek
+#
+# IMPORTANT, before the first `adnek migrate`: create the database with the Replicated engine. Every MergeTree
+# table the migrations create inside it is then replicated automatically (no migration change needed):
+#   kubectl exec -it chi-adnek-adnek-0-0-0 -- clickhouse-client -q \
+#     "CREATE DATABASE IF NOT EXISTS adnek ON CLUSTER adnek ENGINE = Replicated('/clickhouse/databases/adnek', '{shard}', '{replica}')"
+#
+# Backups: run clickhouse-backup (https://github.com/Altinity/clickhouse-backup) to S3 as a sidecar/CronJob.
+apiVersion: v1
+kind: Secret
+metadata:
+  name: clickhouse-credentials
+type: Opaque
+stringData:
+  password: CHANGE_ME
+---
+apiVersion: clickhouse-keeper.altinity.com/v1
+kind: ClickHouseKeeperInstallation
+metadata:
+  name: adnek-keeper
+spec:
+  configuration:
+    clusters:
+      - name: keeper
+        layout:
+          replicasCount: 3
+  defaults:
+    templates:
+      podTemplate: keeper
+      volumeClaimTemplate: keeper-data
+  templates:
+    podTemplates:
+      - name: keeper
+        spec:
+          containers:
+            - name: clickhouse-keeper
+              image: clickhouse/clickhouse-keeper:25.8
+              resources:
+                requests: { cpu: 100m, memory: 256Mi }
+                limits: { memory: 512Mi }
+    volumeClaimTemplates:
+      - name: keeper-data
+        spec:
+          accessModes: [ReadWriteOnce]
+          resources:
+            requests:
+              storage: 5Gi
+---
+apiVersion: clickhouse.altinity.com/v1
+kind: ClickHouseInstallation
+metadata:
+  name: adnek
+spec:
+  configuration:
+    zookeeper:
+      nodes:
+        # Keeper client Service created for the CHK above; check the name with `kubectl get svc` for your operator version.
+        - host: keeper-adnek-keeper
+          port: 2181
+    users:
+      adnek/k8s_secret_password: clickhouse-credentials/password
+      adnek/networks/ip: ["::/0"]
+      adnek/profile: default
+    clusters:
+      - name: adnek
+        layout:
+          shardsCount: 1
+          replicasCount: 2
+  defaults:
+    templates:
+      podTemplate: clickhouse
+      dataVolumeClaimTemplate: data
+  templates:
+    podTemplates:
+      - name: clickhouse
+        spec:
+          containers:
+            - name: clickhouse
+              image: clickhouse/clickhouse-server:25.8
+              resources:
+                requests: { cpu: "1", memory: 4Gi }
+                limits: { memory: 8Gi }
+    volumeClaimTemplates:
+      - name: data
+        spec:
+          accessModes: [ReadWriteOnce]
+          resources:
+            requests:
+              storage: 100Gi

@@ -1,0 +1,20 @@
+# k3s' bundled Traefik, adjusted for adnek (docs/install/k3s.md):
+# - externalTrafficPolicy: Local keeps the visitor's IP address (otherwise every visitor arrives with a node
+#   address: wrong geo, visitor counts and per-IP limits). Point DNS at the node(s) running Traefik.
+# - Middleware redirect-https, referenced from the chart's Ingress annotation, sends http:// to https://. It is
+#   per Ingress, so cert-manager's HTTP-01 challenges on port 80 are not redirected.
+#   kubectl apply -f traefik.yaml
+apiVersion: helm.cattle.io/v1
+kind: HelmChartConfig
+metadata: { name: traefik, namespace: kube-system }
+spec:
+  valuesContent: |-
+    service:
+      spec:
+        externalTrafficPolicy: Local
+---
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata: { name: redirect-https, namespace: adnek }
+spec:
+  redirectScheme: { scheme: https, permanent: true }

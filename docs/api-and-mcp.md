@@ -1,0 +1,355 @@
+# API, MCP, CLI and webhooks
+
+Everything the UI shows comes from one semantic layer (metrics, dimensions, filters, access rules), and the same layer
+answers the REST API, the MCP server for AI clients and the `adnek` command-line client. A metric means the same thing
+everywhere.
+
+A visit, with all its actions, belongs to the period in which it starts. So visitors, visits or revenue are one number
+whether you ask for them alone, next to bounce rate or as the totals row of a breakdown by channel, country or any
+other visit attribute (a visitor in two channels appears in both rows, but once in the total). Breakdowns by an
+action attribute (page, URL, title, host, event name, custom property) count the actions inside the period instead,
+and their totals cover the visitors with such an action ("Total with a pageview").
+
+`https://analytics.example.com` stands for your adnek instance (`ADNEK_BASE_URL`) throughout.
+
+## REST API
+
+- **Reference:** the OpenAPI 3.1 spec is generated from the code; every instance serves interactive docs at
+  `/api/docs`, and `adnek openapi` prints the spec ([`api/openapi.json`](../api/openapi.json) in the repository).
+- **Conventions:** JSON, `snake_case`, [RFC 9457](https://www.rfc-editor.org/rfc/rfc9457) problem details for errors.
+  Versioned under `/api/v1`; breaking changes only in a new version, announced with `Deprecation`/`Sunset` headers.
+- **Authentication:** `Authorization: Bearer <token>` with a personal token (`adkp_…`) or a service token
+  (`adks_…`). Tokens are bound to one organization, optionally to sites, carry scopes (`sites:read`, `stats:read`,
+  `visits:read` for visitor-level data, `config:write`, `ingest:write`, …) and expire (90 days by default). The
+  effective rights are the token's scopes intersected with its owner's current role, on every request. Create them
+  under Settings › You › API tokens, Settings › Organization › Service accounts or with `adnek token create`
+  ([Users, roles and SSO](sso-and-users.md#api-tokens-and-ai-clients)).
+- **Errors:** `401` for a missing or invalid credential, `404` for unknown resources and resources of other
+  organizations alike, `403` with a problem `type` (`forbidden`, `insufficient_scope`, `mfa_required`,
+  `visitor_data`, …), `429` with `Retry-After` when the per-organization query limit is reached.
+
+Main endpoints (the OpenAPI spec has the complete list):
+
+| Area | Endpoints |
+|---|---|
+| Query | `POST /api/v1/query` (metrics, dimensions, filters, period, `interval` for time series, comparison period), `POST /api/v1/query/export` (CSV, TSV, Excel) |
+| Catalog | `GET /api/v1/catalog`: every metric and dimension with its definition |
+| Real time | `GET /api/v1/sites/{id}/realtime` (snapshot), `GET /api/v1/sites/{id}/live` (Server-Sent Events) |
+| Visits | `GET /api/v1/sites/{id}/visits`, `…/visits/{visit_id}`, `…/visitors/{visitor_id}` (needs `visits:read`) |
+| Configuration | sites, goals, funnels (incl. `…/funnels/{id}/run`), segments, dashboards, annotations, alerts, scheduled reports, webhooks |
+| Privacy | `POST /api/v1/sites/{id}/gdpr/search`, `…/gdpr/export`, `…/gdpr/delete` ([GDPR tools](privacy-and-compliance.md#4-gdpr-tools-data-subject-requests)) |
+| Tracking | `POST /api/event` (public, [server-side tracking](tracking/server-side.md)) |
+
+Example:
+
+```sh
+curl -s https://analytics.example.com/api/v1/query \
+  -H "Authorization: Bearer $ADNEK_TOKEN" -H 'Content-Type: application/json' \
+  -d '{"site_ids":[1],"from":"2026-12-01","to":"2026-12-31","metrics":["visitors","pageviews"],"dimensions":["page"]}'
+```
+
+## MCP: connect Claude, ChatGPT and other AI clients
+
+adnek serves an MCP server (Streamable HTTP, stateless) at `https://analytics.example.com/mcp`, answered by the same
+semantic layer as the UI. Tools (a test keeps this list in step with the code):
+
+- read-only: `list_sites`, `get_catalog`, `query`, `get_realtime`, `get_transitions`, `list_goals`,
+  `list_custom_dimensions`, `list_funnels`, `run_funnel`, `list_segments`, `list_reports`, `list_annotations`,
+  `get_insights`, `get_site_network`, `list_site_groups`, `get_group_journeys`;
+- write: `create_annotation` (shared notes need `annotations:write` or `config:write`). Write tools are listed and
+  callable only while an org owner has turned on **Allow MCP write tools** (Settings › Security › Security policies ›
+  AI and MCP, API `mcp_write_enabled`); that applies to every client, OAuth connections and personal or service
+  tokens alike. Off (the default), MCP is read-only for everyone. That switch, the write scope on the token or
+  OAuth grant (unticked by default on the consent screen) and an audit entry per write are the human controls;
+  there is no per-call confirmation prompt (annotations are low-impact, visible and easy to delete).
+
+It accepts two kinds of credentials:
+
+- **OAuth 2.1** (clients with MCP authorization support, e.g. Claude and ChatGPT connectors): enter only the URL
+  `https://analytics.example.com/mcp`. The client discovers adnek's authorization server from the `401` answer,
+  registers itself (client metadata document, or dynamic registration while `ADNEK_OAUTH_DCR=true`), and opens
+  adnek in your browser, where you pick the organization, the permissions (read-only `stats:read` by default), the
+  sites and how long the connection lasts. Revoke it any time under Settings › Connected apps. OAuth runs only when
+  `ADNEK_BASE_URL` is `https://…` (or `http://localhost`), and an org owner can turn MCP off per organization. Roles and
+  scopes: [Users, roles and SSO](sso-and-users.md#api-tokens-and-ai-clients).
+- **API token** in the `Authorization: Bearer` header, for clients that take a static header, scripts and agents.
+
+Create a read-only token (a service account with `stats:read`, expiring after 90 days by default):
+
+```sh
+docker compose exec adnek /adnek token create --org-id 1 --name "Claude" --scopes stats:read
+```
+
+The token (`adks_…`) is shown once. `--expires 30d|never` changes the lifetime, `--site-ids 1,2` restricts it to
+some sites. Older `adk_…` tokens keep working until v1.0. Use your own personal or service-account token in the
+examples below wherever they say `adks_...`.
+
+**Claude Code**
+
+```sh
+claude mcp add --transport http adnek https://analytics.example.com/mcp \
+  --header "Authorization: Bearer adks_..."
+```
+
+**Claude Desktop** (`claude_desktop_config.json`; Desktop launches local commands, `mcp-remote` bridges to HTTP):
+
+```json
+{
+  "mcpServers": {
+    "adnek": {
+      "command": "npx",
+      "args": ["-y", "mcp-remote", "https://analytics.example.com/mcp", "--header", "Authorization: Bearer ${ADNEK_TOKEN}"],
+      "env": { "ADNEK_TOKEN": "adks_..." }
+    }
+  }
+}
+```
+
+**Cursor, VS Code, Windsurf and other clients with HTTP + headers** (`mcp.json`):
+
+```json
+{
+  "mcpServers": {
+    "adnek": {
+      "url": "https://analytics.example.com/mcp",
+      "headers": { "Authorization": "Bearer adks_..." }
+    }
+  }
+}
+```
+
+**ChatGPT / OpenAI.** ChatGPT's connector UI accepts OAuth or no authentication: add the URL and sign in to adnek
+when asked (OAuth, see above). The OpenAI Responses API works with a token:
+
+```json
+{
+  "model": "gpt-5",
+  "tools": [{
+    "type": "mcp",
+    "server_label": "adnek",
+    "server_url": "https://analytics.example.com/mcp",
+    "headers": { "Authorization": "Bearer adks_..." },
+    "require_approval": "never"
+  }],
+  "input": "Which channels brought the most visitors to site 1 last week?"
+}
+```
+
+Quick check from a shell (`initialize` must answer 200; 401 means a wrong or missing token):
+
+```sh
+curl -s https://analytics.example.com/mcp -H "Authorization: Bearer adks_..." \
+  -H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream' \
+  -d '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"curl","version":"1"}}}'
+```
+
+## Command-line client (`adnek` CLI)
+
+The `adnek` binary is also a client for the REST API of any instance: no database access, just a URL and a token
+(Settings › API tokens, or a service-account token). Get the binary from the release page or run it from the image
+(`docker run --rm -e ADNEK_URL -e ADNEK_TOKEN ghcr.io/adnek-com/adnek:0.1 sites list`; `:1` from v1.0).
+
+```sh
+# Log in once: the token comes from stdin (or ADNEK_TOKEN), is checked against GET /api/v1/sites and saved with
+# the URL to <user config dir>/adnek/cli.json (mode 0600). ADNEK_URL / ADNEK_TOKEN override the saved login.
+adnek login --url https://analytics.example.com          # paste the token, or: echo "$TOKEN" | adnek login --url …
+adnek sites list
+adnek query --site 1 --metrics visitors,visits,pageviews --dimensions page --from 2026-11-01 --to 2026-11-30
+adnek query --site 1 --metrics visitors --interval day --filter "country in DE,AT" --format csv > daily.csv
+adnek export --site 1 --metrics visitors,pageviews --dimensions page --format xlsx -o pages.xlsx
+adnek goals list --site 1
+adnek goals create --site 1 --name Signup --match path_equals --value /welcome --revenue 9.90   # prints the id
+adnek realtime --site 1                                   # visitors now, top pages/channels/countries
+adnek logout
+```
+
+- `query` takes the body of `POST /api/v1/query`: metric and dimension ids from `GET /api/v1/catalog`, `--from`/`--to`
+  (default: the last 30 days including today), `--interval hour|day|week|month`, `--timezone`, `--limit` and
+  repeatable `--filter "dimension op value"` (`eq`, `neq`, `contains`, `not_contains`, `starts_with`, `in`, `not_in`;
+  `in`/`not_in` take a comma list). `--format table` (default), `csv` or `json` (the API response as is).
+- `export` writes the file of `POST /api/v1/query/export` (`csv`, `tsv`, `xlsx`; at most 10,000 rows, a warning on
+  stderr when cut) to `-o FILE` or stdout.
+- Every command has `-h`. Exit codes: `0` ok, `1` error (server, network, invalid query), `2` usage, `3` not logged
+  in, token rejected or missing a permission (401/403), `4` not found (404). Errors go to stderr, data to stdout.
+
+**Annotate deploys from CI.** A service-account token with `annotations:write` (and `stats:read`) puts a marker on
+every chart of the site:
+
+```yaml
+# GitHub Actions, after the deploy step
+- name: Annotate deploy in adnek
+  env:
+    ADNEK_URL: https://analytics.example.com
+    ADNEK_TOKEN: ${{ secrets.ADNEK_TOKEN }}
+  run: docker run --rm -e ADNEK_URL -e ADNEK_TOKEN ghcr.io/adnek-com/adnek:0.1 annotate --site 1 --note "Deploy ${GITHUB_SHA::7}"
+```
+
+`annotate` takes `--day` (default today), `--end-day` for a range and `--private` (only the token's owner sees it).
+
+## Alerts and webhooks
+
+Alerts (Settings › Site › Alerts) watch one metric of a site per complete hour, day or week in the site's time zone
+and notify org members by email and **notification channels** (Settings › Organization › Notification channels):
+Slack and Microsoft Teams incoming webhooks, and generic webhooks. An alert sends once when its condition starts to
+hold (`alert.fired`) and once when it stops (`alert.resolved`); "Send test" sends `alert.test`. Scheduled reports
+go by email only. Messages carry aggregated figures only, never visitor-level data.
+
+adnek posts only over `https` to public internet addresses (the resolved address is checked when connecting, so
+DNS tricks cannot reach private networks), follows no redirects and gives up after 10 seconds. A `2xx` answer is a
+delivery; `408`, `429`, `5xx` and network errors are retried after 1 min, 5 min, 30 min and 2 h (5 attempts); other
+answers fail at once. Every attempt is in the delivery log (`GET /api/v1/orgs/{id}/deliveries?alert_id=…`).
+
+### Webhook payload
+
+`POST` with `Content-Type: application/json`, `User-Agent: adnek-Notifications/1` and:
+
+| Header | Value |
+|---|---|
+| `adnek-Event` | `alert.fired`, `alert.resolved` or `alert.test` |
+| `adnek-Delivery` | Event id, the same on retries: use it to drop duplicates |
+| `adnek-Signature` | `t=<unix seconds>,v1=<hex HMAC-SHA256 of "<t>.<raw body>" with the channel's signing secret>` |
+
+```json
+{
+  "id": "evt_6f1c2b0e9d3a4c5b6a7f8e9d",
+  "type": "alert.fired",
+  "created_at": "2026-12-10T08:10:00Z",
+  "org": { "id": 1, "name": "Acme" },
+  "site": { "id": 3, "name": "Shop", "domain": "shop.example" },
+  "alert": {
+    "id": 9, "name": "Traffic drop", "metric": "visits", "filter": "country==DE",
+    "period": "day", "condition": "below", "threshold": 100,
+    "rule": "Visits below 100 per day"
+  },
+  "period": { "start": "2026-12-08T23:00:00Z", "end": "2026-12-09T23:00:00Z" },
+  "value": 87,
+  "previous_value": 412,
+  "url": "https://adnek.example/sites/3?from=2026-12-09&to=2026-12-09&f=country%3D%3DDE"
+}
+```
+
+`condition` is `above`, `below`, `change_pct_up` or `change_pct_down` (vs the previous period; percent metrics such
+as `bounce_rate` change in percentage points). The signing secret (`whsec_…`) is shown once when the channel is
+created or its secret is rotated.
+
+### Verifying the signature
+
+Compute the HMAC over the **raw** request body before parsing it, compare in constant time and reject old
+timestamps (replays):
+
+```js
+// Node.js (18+), e.g. an Express route with express.raw({ type: 'application/json' })
+import { createHmac, timingSafeEqual } from 'node:crypto'
+
+export function verifyAdnek(rawBody, header, secret, toleranceSeconds = 300) {
+  const parts = Object.fromEntries(header.split(',').map((p) => p.split('=', 2)))
+  const t = Number(parts.t)
+  if (!t || Math.abs(Date.now() / 1000 - t) > toleranceSeconds) return false
+  const expected = createHmac('sha256', secret).update(`${t}.`).update(rawBody).digest()
+  const got = Buffer.from(parts.v1 ?? '', 'hex')
+  return got.length === expected.length && timingSafeEqual(got, expected)
+}
+```
+
+```python
+# Python 3
+import hashlib, hmac, time
+
+def verify_adnek(raw_body: bytes, header: str, secret: str, tolerance: int = 300) -> bool:
+    parts = dict(p.split("=", 1) for p in header.split(","))
+    t = int(parts.get("t", "0"))
+    if abs(time.time() - t) > tolerance:
+        return False
+    expected = hmac.new(secret.encode(), f"{t}.".encode() + raw_body, hashlib.sha256).hexdigest()
+    return hmac.compare_digest(expected, parts.get("v1", ""))
+```
+
+Slack receives `{"text": …}` (mrkdwn) and Microsoft Teams an Adaptive Card 1.4 message; both are unsigned, because
+their webhook URL is the secret (stored encrypted, never shown again).
+
+### Event webhooks: goal reached and orders
+
+Settings › Site › **Webhooks** subscribes a notification channel to a site's events: `goal.reached` posts once per visit and goal (all goals or
+chosen ones), `order.created` once per order id. The ingest worker matches events as they are written, so a post
+leaves within about a minute of the hit; delivery is **at least once** with the retries above. `adnek-Delivery` and
+`Idempotency-Key` carry the event's stable id (the same on retries and if the worker processes a batch twice): drop
+duplicates by it. Signature and headers are the same as for alerts; "Send test" posts a sample event (an id
+starting `evt_test_`). Payloads carry no visitor id, session id, IP or city:
+
+```json
+{
+  "id": "evt_5f365f7f13804c2a9b1e0d7c6a5b4f3e",
+  "type": "goal.reached",
+  "created_at": "2026-12-10T21:49:12Z",
+  "occurred_at": "2026-12-10T21:49:05Z",
+  "org": { "id": 1, "name": "Acme" },
+  "site": { "id": 3, "name": "Shop", "domain": "shop.example", "currency": "EUR" },
+  "goal": { "id": 7, "name": "Signup", "value": null },
+  "page": { "path": "/signup" },
+  "visit": {
+    "channel": "search", "referrer_host": "www.google.com", "utm_source": "", "utm_medium": "",
+    "utm_campaign": "", "country": "DE", "device_type": "mobile"
+  },
+  "url": "https://adnek.example/sites/3?from=2026-12-10&to=2026-12-10"
+}
+```
+
+`order.created` has `"order": {"id", "revenue", "subtotal", "tax", "shipping", "discount", "items": [{"sku", "name",
+"category", "price", "quantity"}]}` (site currency) instead of `goal` and `page`. API: `GET|POST
+/api/v1/sites/{id}/webhooks`, `PATCH|DELETE …/webhooks/{webhookId}`, `POST …/{webhookId}/test`, log:
+`GET /api/v1/orgs/{id}/deliveries?webhook_id=…`.
+
+### Exports and PDF reports
+
+Every report's Share menu downloads its table as **CSV, Excel (.xlsx) or TSV**: the server runs the report's own
+query again and streams every row (up to 10,000; `X-adnek-Truncated: true` when cut) with a header row of display
+names. Scripts call the same endpoint with any `runQuery` body:
+
+```sh
+curl -H "Authorization: Bearer $ADNEK_TOKEN" -H 'Content-Type: application/json'   'https://adnek.example/api/v1/query/export?format=xlsx&name=pages'   -d '{"site_ids":[3],"from":"2026-11-01","to":"2026-11-30","metrics":["visitors","pageviews"],"dimensions":["page"]}' -o pages.xlsx
+```
+
+**Download PDF** (reports and dashboards) and scheduled reports with **Attach PDF** render an A4 PDF on the server:
+key figures with their change, a chart over time against the previous period and top lists
+(`POST /api/v1/sites/{id}/report.pdf`, blocks `kpis`, `chart`, `top`; aggregate data only).
+
+## Embedding a public dashboard
+
+A dashboard can be published as a read-only page: open it, **Share › Share publicly…** (needs the `shares:manage`
+permission: Owner, Admin, Analyst, site admins and site analysts; never granted to OAuth apps). Choose:
+
+- **Period**: a rolling preset (Today, Last 7/30/90 days, This month, Last month, Last 12 months), resolved in the
+  site's time zone each time the page loads, or the fixed range you are looking at.
+- **Comparison** (previous period, same period last year, off) and whether the current **filters** apply. The viewer
+  cannot change any of them.
+- **Expiry** (7, 30, 90 days, 1 year or never) and **embedding**: the origins that may show the page in an iframe.
+
+The link is `https://analytics.example.com/share/d/adkd_…`. **The URL is the secret**: anyone who has it sees the
+dashboard, so share it like a password-protected document. adnek stores only its SHA-256, so it is shown once; revoke
+it in the same dialog (it stops working at once on that server, within 60 seconds on every other replica).
+
+```html
+<iframe src="https://analytics.example.com/share/d/adkd_…" title="Website statistics"
+        width="100%" height="800" style="border:0" loading="lazy" referrerpolicy="no-referrer"></iframe>
+```
+
+- **Framing** is allowed only for the listed origins (`https://example.com`, `https://*.example.com`, or
+  `http://localhost:<port>` for development): the page is served with `Content-Security-Policy: frame-ancestors
+  <your origins>`, otherwise `frame-ancestors 'none'`. Your own site's CSP needs `frame-src https://analytics.example.com`.
+- The page shows totals, charts and top lists only. It can never show visitor ids, single visits or the visits log:
+  the public endpoint always runs without visitor-level access.
+- Data comes from `GET /api/v1/public/dashboards/<token>` (no credential, same origin as the page): cached for 60
+  seconds, limited to 60 requests per minute per client address, and counted against your organization's query limit.
+  It sends `X-Robots-Tag: noindex`; the page sends no referrer.
+- Light and dark follow the viewer's system setting.
+- Role-split deployments: embedding needs the `web` role to reach Postgres (it reads the link's origins); a web-only pod
+  serves the page with `frame-ancestors 'none'`.
+
+## What has been verified
+
+- The MCP `initialize` and `tools/list` calls above answered `200` with a `stats:read` service-account token, `401`
+  without one.
+- CLI (2026-12-11, dev instance): `login` (token from stdin, rejected token not saved), `sites list`, `query`
+  (table, csv, json, `--filter`, `--interval day`), `export --format xlsx` (a valid Excel 2007+ file), `goals create`/`list`,
+  `annotate` and `realtime` ran against a live server with four test pageviews; an unknown metric exited 1, an unknown
+  site 4, a bad token 3, a missing flag 2. `cmd/adnek/client_test.go` covers the same against `httptest`.

@@ -1,0 +1,28 @@
+# Tier S (up to ~5M events/month): one pod with every role and the embedded NATS queue; no NATS or Valkey needed.
+# 2 vCPU / 4 GB nodes are enough. Also rendered in CI (helm lint --strict, helm template).
+mode: all
+secrets:
+  postgresURL: postgres://adnek:secret@adnek-pg-rw:5432/adnek?sslmode=require
+  clickhouseURL: clickhouse://adnek:secret@clickhouse-adnek:9000/adnek
+  secretKey: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+all:
+  replicas: 1
+  embeddedNATS: true
+  # Keep the queue backlog across pod restarts (create the PVC first, ReadWriteOnce, ~2Gi).
+  natsVolume:
+    persistentVolumeClaim: { claimName: adnek-nats }
+  resources:
+    requests: { cpu: 500m, memory: 1Gi }
+    limits: { memory: 2Gi }
+  autoscaling: { enabled: false }
+  pdb: { enabled: true, maxUnavailable: 1 }
+ingress:
+  enabled: true
+  className: nginx
+  host: analytics.example.com
+  tls:
+    - secretName: adnek-tls
+      hosts: [analytics.example.com]
+config:
+  ADNEK_BASE_URL: https://analytics.example.com
+  ADNEK_TRUSTED_PROXIES: 10.244.0.0/16

@@ -1,0 +1,612 @@
+// Package collector implements the public tracking endpoints: POST /api/event and the Matomo-compatible
+// /matomo.php and /piwik.php (matomo.go). It validates events, drops opted-out and bot traffic, derives the cookieless visitor id,
+// anonymises the IP and publishes event.Raw to the queue. It never touches a database per request.
+package collector
+
+import (
+	"bytes"
+	"cmp"
+	"context"
+	"crypto/hmac"
+	"crypto/sha256"
+	"encoding/binary"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"log/slog"
+	"net/http"
+	"net/netip"
+	"net/url"
+	"regexp"
+	"slices"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+	"unicode/utf8"
+
+	"github.com/google/uuid"
+	"github.com/prometheus/client_golang/prometheus"
+	"github.com/prometheus/client_golang/prometheus/promauto"
+
+	"github.com/adnek-com/adnek/internal/auth"
+	"github.com/adnek-com/adnek/internal/event"
+	"github.com/adnek-com/adnek/internal/sites"
+)
+
+// Publisher hands accepted events to the queue.
+type Publisher interface {
+	Publish(ctx context.Context, ev event.Raw) error
+}
+
+// SaltSource returns the secret salt for a UTC day.
+type SaltSource interface {
+	DailySalt(ctx context.Context, day time.Time) ([]byte, error)
+}
+
+// SiteLookup resolves site ids in memory (e.g. *sites.Registry, which reloads on a miss, rate-limited).
+type SiteLookup interface {
+	Lookup(ctx context.Context, id uint32) (sites.Site, bool)
+}
+
+// Options configures a Collector. Log and Now default to slog.Default and time.Now.
+type Options struct {
+	Sites          SiteLookup
+	Salts          SaltSource
+	Publisher      Publisher
+	TrustedProxies []netip.Prefix
+	Log            *slog.Logger
+	Now            func() time.Time
+
+	// Rate and Burst bound the events per client address (token bucket); Rate <= 0 disables the limit.
+	Rate  float64
+	Burst int
+
+	// UserIDKey pseudonymises user ids (privacy.UserIDHash, ADNEK_SECRET_KEY); nil drops them.
+	UserIDKey []byte
+}
+
+// Limits of the public wire format.
+const (
+	maxBody      = 64 << 10
+	maxEvents    = 50
+	maxURL       = 2048
+	maxTitle     = 512
+	maxName      = 200
+	maxProps     = 30
+	maxPropValue = 256
+	maxLang      = 35
+	maxUA        = 1024
+
+	readTimeout    = 10 * time.Second
+	publishTimeout = 5 * time.Second
+	saltTimeout    = 3 * time.Second
+)
+
+var (
+	propKeyRe = regexp.MustCompile(`^[A-Za-z0-9_.-]{1,64}$`)
+	screenRe  = regexp.MustCompile(`^[0-9]{1,5}x[0-9]{1,5}$`)
+	vidRe     = regexp.MustCompile(`^[0-9a-f]{16}$`)
+
+	// botSubstrings mark a bot anywhere in the user agent; they never occur in browser user agents. Words ending in bot
+	// and preview are checked per token instead (isBot), so phones like CUBOT are not dropped.
+	// ponytail: a short heuristic list; route detected bots to bot_requests, or use a maintained list, when needed.
+	botSubstrings = []string{"crawler", "spider", "headless", "curl/", "wget/", "python-requests", "web preview"}
+
+	eventsTotal = promauto.NewCounterVec(prometheus.CounterOpts{
+		Name: "adnek_collector_events_total",
+		Help: "Events received by the collector by source (adnek|matomo) and result (accepted|invalid|dropped).",
+	}, []string{"source", "result"})
+	droppedTotal = promauto.NewCounterVec(prometheus.CounterOpts{
+		Name: "adnek_collector_dropped_total",
+		Help: "Events dropped by the collector by source (adnek|matomo) and reason (bot|dnt|ip|user_agent|host|tracking_host|consent|rate|unsupported).",
+	}, []string{"source", "reason"})
+)
+
+// Metric sources: the native endpoint and the Matomo-compatible one.
+const (
+	srcAdnek  = "adnek"
+	srcMatomo = "matomo"
+)
+
+// drop counts n dropped events.
+func drop(src, reason string, n int) {
+	eventsTotal.WithLabelValues(src, "dropped").Add(float64(n))
+	droppedTotal.WithLabelValues(src, reason).Add(float64(n))
+}
+
+// Collector serves the tracking endpoint.
+type Collector struct {
+	o    Options
+	rate *rateLimiter // nil: no limit
+
+	mu    sync.Mutex // guards salts
+	salts map[time.Time][]byte
+}
+
+// New returns a Collector.
+func New(o Options) *Collector {
+	if o.Log == nil {
+		o.Log = slog.Default()
+	}
+	if o.Now == nil {
+		o.Now = time.Now
+	}
+	return &Collector{o: o, rate: newRateLimiter(o.Rate, o.Burst)}
+}
+
+// Routes mounts the endpoint. Other methods get 405, also when the SPA is mounted at "/".
+func (c *Collector) Routes(mux *http.ServeMux) {
+	mux.HandleFunc("POST /api/event", c.handleEvent)
+	mux.HandleFunc("OPTIONS /api/event", handlePreflight)
+	mux.HandleFunc("/api/event", func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Allow", "POST, OPTIONS")
+		http.Error(w, http.StatusText(http.StatusMethodNotAllowed), http.StatusMethodNotAllowed)
+	})
+	c.matomoRoutes(mux)
+}
+
+func setCORS(h http.Header) {
+	h.Set("Access-Control-Allow-Origin", "*")
+	h.Set("Access-Control-Allow-Methods", "POST, OPTIONS")
+	h.Set("Access-Control-Allow-Headers", "Content-Type")
+	h.Set("Access-Control-Max-Age", "86400")
+}
+
+func handlePreflight(w http.ResponseWriter, _ *http.Request) {
+	setCORS(w.Header())
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// payload is one event on the wire.
+type payload struct {
+	Site    uint32            `json:"site"`
+	Type    string            `json:"type"`
+	URL     string            `json:"url"`
+	Ref     string            `json:"ref"`
+	Title   string            `json:"title"`
+	Name    string            `json:"name"`
+	Value   float64           `json:"value"`
+	Props   map[string]string `json:"props"`
+	Screen  string            `json:"screen"`
+	Lang    string            `json:"lang"`
+	Consent bool              `json:"consent"`
+	VID     string            `json:"vid"`
+
+	// Tracking extensions (tracking.go).
+	UID     string  `json:"uid"`     // raw user id (adnek('setUserId')); pseudonymised before publishing
+	Engaged float64 `json:"engaged"` // page_engagement: engaged (visible) time in ms
+
+	// UAData are the high-entropy Client Hints the tracker read (hints.go); Matomo sends them as uadata.
+	UAData *event.Hints `json:"uadata"`
+
+	// Ecommerce fields (ecommerce.go).
+	OrderID  string       `json:"order_id"`
+	Revenue  float64      `json:"revenue"`
+	Subtotal float64      `json:"subtotal"`
+	Tax      float64      `json:"tax"`
+	Shipping float64      `json:"shipping"`
+	Discount float64      `json:"discount"`
+	Currency string       `json:"currency"`
+	Items    []event.Item `json:"items"`
+
+	ua       string           // user agent override (Matomo's ua parameter); "" uses the request's
+	rcn, rck string           // Matomo's stored attribution campaign name and keyword (_rcn, _rck)
+	ec       *event.Ecommerce // validated ecommerce part (validateOne)
+}
+
+func (c *Collector) handleEvent(w http.ResponseWriter, r *http.Request) {
+	setCORS(w.Header())
+	if isBot(r.UserAgent()) {
+		drop(srcAdnek, "bot", 1)
+		w.WriteHeader(http.StatusAccepted)
+		return
+	}
+	body, ok := readBody(w, r, srcAdnek)
+	if !ok {
+		return
+	}
+	ps, err := decode(body)
+	if err == nil {
+		err = c.validate(r.Context(), ps)
+	}
+	if err != nil {
+		eventsTotal.WithLabelValues(srcAdnek, "invalid").Add(float64(max(len(ps), 1)))
+		problem(w, http.StatusBadRequest, "Invalid payload", err.Error())
+		return
+	}
+	if c.publish(w, r, ps, srcAdnek) {
+		w.WriteHeader(http.StatusAccepted)
+	}
+}
+
+// readBody reads the request body within the public limits. On error it answers 413 or 400 and returns false.
+func readBody(w http.ResponseWriter, r *http.Request, src string) ([]byte, bool) {
+	// The server has no global read timeout; bound slow bodies on this public endpoint.
+	_ = http.NewResponseController(w).SetReadDeadline(time.Now().Add(readTimeout))
+	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxBody))
+	if err == nil {
+		return body, true
+	}
+	eventsTotal.WithLabelValues(src, "invalid").Inc()
+	if errors.As(err, new(*http.MaxBytesError)) {
+		problem(w, http.StatusRequestEntityTooLarge, "Payload too large", fmt.Sprintf("body exceeds %d bytes", maxBody))
+		return nil, false
+	}
+	problem(w, http.StatusBadRequest, "Invalid payload", "could not read body")
+	return nil, false
+}
+
+// publish applies the per-site exclusions to validated events and publishes the rest. It returns false after
+// answering 503; on true the caller writes its success response (also when everything was excluded, so a
+// client cannot tell excluded from accepted).
+func (c *Collector) publish(w http.ResponseWriter, r *http.Request, ps []payload, src string) bool {
+	ip := clientIP(r, c.o.TrustedProxies)
+	if !c.rate.allow(ip, len(ps), c.o.Now()) {
+		drop(src, "rate", len(ps))
+		w.Header().Set("Retry-After", "1")
+		problem(w, http.StatusTooManyRequests, "Too many events", "rate limit per client address exceeded")
+		return false
+	}
+	dnt := r.Header.Get("DNT") == "1" || r.Header.Get("Sec-GPC") == "1"
+	reqHost := auth.RequestHost(r, c.o.TrustedProxies)
+	kept := ps[:0]
+	for _, p := range ps {
+		site, _ := c.o.Sites.Lookup(r.Context(), p.Site) // existence checked in validate
+		if !hostAllowed(site, p.URL) {
+			drop(src, "host", 1)
+			continue
+		}
+		if !viaTrackingHost(site, reqHost) {
+			drop(src, "tracking_host", 1)
+			continue
+		}
+		if reason := excluded(site.PrivacySettings(), ip, cmp.Or(p.ua, r.UserAgent()), dnt); reason != "" {
+			drop(src, reason, 1)
+			continue
+		}
+		switch site.PrivacySettings().ConsentMode { // docs/privacy-and-compliance.md
+		case sites.ConsentRequired:
+			if !p.Consent {
+				drop(src, "consent", 1)
+				continue
+			}
+		case sites.ConsentCookieless: // never a persistent id (nor anything that needs consent)
+			p.Consent = false
+		}
+		kept = append(kept, p)
+	}
+	ps = kept
+	if len(ps) == 0 {
+		return true
+	}
+
+	now := c.o.Now().UTC()
+	// Every salt before the first publish: a missing salt fails the request with nothing published.
+	salts := make([][]byte, len(ps))
+	for i, p := range ps {
+		site, _ := c.o.Sites.Lookup(r.Context(), p.Site)
+		salt, err := c.dailySalt(r.Context(), saltDay(site, now))
+		if err != nil {
+			c.o.Log.Error("daily salt unavailable", "err", err)
+			problem(w, http.StatusServiceUnavailable, "Service unavailable", "try again later")
+			return false
+		}
+		salts[i] = salt
+	}
+	// A request with several events is published event by event, so a failure in the middle answers 503 after the
+	// first events were queued, and bulk clients (Matomo bulk tracking, import_logs.py) resend the whole request. Its
+	// event ids are derived from the request, so JetStream drops the resent ones within its duplicate window.
+	var reqKey []byte
+	if len(ps) > 1 {
+		reqKey = requestKey(salts[0], ip, r.UserAgent(), ps)
+	}
+	anonIP := ""
+	if ip.IsValid() {
+		anonIP = anonymize(ip).String()
+	}
+
+	// Once validated, the events are accepted even if the client goes away (beacons on page unload),
+	// so a disconnect cannot leave half a batch published.
+	pctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), publishTimeout)
+	defer cancel()
+	// ponytail: sequential publish (one JetStream round-trip per event); use async publish
+	// with a single ack wait if batch requests dominate latency.
+	for i, p := range ps {
+		site, _ := c.o.Sites.Lookup(r.Context(), p.Site) // existence checked in validate
+		priv := site.PrivacySettings()
+		ua := cmp.Or(p.ua, r.UserAgent())
+		if len(ua) > maxUA {
+			ua = ua[:maxUA]
+		}
+		salt := salts[i]
+		vid := visitorID(salt, p.Site, ip, ua)
+		if site.Group != nil && site.Group.Cookieless { // site groups: one cookieless id across the group's sites
+			vid = groupVisitorID(salt, site.Group.ID, ip, ua)
+		}
+		if p.Consent && vidRe.MatchString(p.VID) {
+			vid, _ = strconv.ParseUint(p.VID, 16, 64)
+		}
+		name, evIP := p.Name, anonIP
+		if p.Type == event.TypeOutlink || p.Type == event.TypeDownload {
+			name = stripParams(name, priv)
+		}
+		if priv.StoreIPNone {
+			evIP = "" // no geo either: the worker gets no address at all
+		}
+		raw := event.Raw{
+			EventID: eventID(reqKey, i), OrgID: site.OrgID, SiteID: p.Site, Timestamp: now,
+			Type: p.Type, Name: name, URL: stripParams(p.URL, priv), Referrer: stripParams(p.Ref, priv),
+			Title: p.Title, Screen: p.Screen, Language: p.Lang, UserAgent: ua, IP: evIP, VisitorID: vid,
+			Value: p.Value, Props: p.Props, Consent: p.Consent, Campaign: p.rcn, CampaignKeyword: p.rck, Ecommerce: p.ec,
+		}
+		linked := priv.CrossDomain || (site.Group != nil && site.Group.Consented)
+		raw.VisitorID = crossDomainVID(raw.VisitorID, p.URL, p.Consent, linked, now)
+		raw.Props = withSearch(p, site, priv)
+		raw.UserID = userID(c.o.UserIDKey, site, p.UID, p.Consent, priv)
+		raw.DurationMS = uint32(p.Engaged)
+		hdr := r.Header
+		if p.ua != "" { // Matomo's ua override: the request's headers describe another client
+			hdr = nil
+		}
+		raw.Hints = hints(p.UAData, hdr)
+		if err := c.o.Publisher.Publish(pctx, raw); err != nil {
+			c.o.Log.Error("publish event failed", "site", p.Site, "err", err)
+			problem(w, http.StatusServiceUnavailable, "Service unavailable", "try again later")
+			return false
+		}
+		eventsTotal.WithLabelValues(src, "accepted").Inc()
+	}
+	return true
+}
+
+// decode accepts a single object or an array of 1..maxEvents objects.
+func decode(body []byte) ([]payload, error) {
+	body = bytes.TrimSpace(body)
+	if len(body) > 0 && body[0] == '[' {
+		var ps []payload
+		if err := json.Unmarshal(body, &ps); err != nil {
+			return nil, fmt.Errorf("malformed JSON: %w", err)
+		}
+		if len(ps) == 0 || len(ps) > maxEvents {
+			return ps, fmt.Errorf("batch must contain 1 to %d events", maxEvents)
+		}
+		return ps, nil
+	}
+	var p payload
+	if err := json.Unmarshal(body, &p); err != nil {
+		return nil, fmt.Errorf("malformed JSON: %w", err)
+	}
+	return []payload{p}, nil
+}
+
+// validate checks every event; the request is rejected as a whole if one is invalid.
+func (c *Collector) validate(ctx context.Context, ps []payload) error {
+	for i := range ps {
+		if err := c.validateOne(ctx, &ps[i]); err != nil {
+			if len(ps) > 1 {
+				return fmt.Errorf("event %d: %w", i, err)
+			}
+			return err
+		}
+	}
+	return nil
+}
+
+func (c *Collector) validateOne(ctx context.Context, p *payload) error {
+	site, ok := c.o.Sites.Lookup(ctx, p.Site)
+	if !ok {
+		return errors.New("unknown site")
+	}
+	if !event.ValidTypes[p.Type] {
+		return fmt.Errorf("invalid type %q", p.Type)
+	}
+	ec, err := p.ecommerce(site)
+	if err != nil {
+		return err
+	}
+	p.ec = ec
+	if !isHTTPURL(p.URL) {
+		return errors.New("url must be an absolute http(s) URL of at most 2048 characters")
+	}
+	if len(p.Ref) > maxURL {
+		return errors.New("ref too long")
+	}
+	if utf8.RuneCountInString(p.Title) > maxTitle {
+		return errors.New("title too long")
+	}
+	switch p.Type {
+	case event.TypeEvent:
+		if p.Name == "" || utf8.RuneCountInString(p.Name) > maxName {
+			return fmt.Errorf("name is required for type event (max %d characters)", maxName)
+		}
+	case event.TypeOutlink, event.TypeDownload:
+		if !isHTTPURL(p.Name) {
+			return fmt.Errorf("name must be the target http(s) URL for type %s", p.Type)
+		}
+	case event.TypeEngagement:
+		if len(p.Name) > maxPageID { // the tracker's page id (tracking.go): reports of one pageview share it
+			p.Name = ""
+		}
+	default:
+		p.Name = ""
+	}
+	if len(p.Props) > maxProps {
+		return fmt.Errorf("at most %d props", maxProps)
+	}
+	for k, v := range p.Props {
+		if !propKeyRe.MatchString(k) {
+			return fmt.Errorf("invalid prop key %q", k)
+		}
+		if utf8.RuneCountInString(v) > maxPropValue {
+			return fmt.Errorf("prop %q value too long", k)
+		}
+	}
+	if p.Screen != "" && !screenRe.MatchString(p.Screen) {
+		return errors.New("screen must look like 1920x1080")
+	}
+	if len(p.Lang) > maxLang {
+		return errors.New("lang too long")
+	}
+	return validateExt(p)
+}
+
+func isHTTPURL(s string) bool {
+	if len(s) > maxURL {
+		return false
+	}
+	u, err := url.Parse(s)
+	return err == nil && (u.Scheme == "http" || u.Scheme == "https") && u.Host != ""
+}
+
+// excluded returns why a site's privacy settings drop a request, or "".
+func excluded(p sites.Privacy, ip netip.Addr, ua string, dnt bool) string {
+	switch {
+	case dnt && p.RespectDNT:
+		return "dnt"
+	case ip.IsValid() && p.ExcludesIP(ip):
+		return "ip"
+	case p.ExcludesUserAgent(ua):
+		return "user_agent"
+	}
+	return ""
+}
+
+// stripParams: see strip.go.
+
+func isBot(ua string) bool {
+	if ua == "" {
+		return true
+	}
+	ua = strings.ToLower(ua)
+	for _, m := range botSubstrings {
+		if strings.Contains(ua, m) {
+			return true
+		}
+	}
+	// Tokens (letters and digits): googlebot, bingbot, slackbot, bot; bingpreview, skypeuripreview. Not cubot (a phone
+	// brand) and not a bare "preview" (beta browsers and webviews).
+	for _, tok := range strings.FieldsFunc(ua, func(r rune) bool { return (r < 'a' || r > 'z') && (r < '0' || r > '9') }) {
+		if tok != "cubot" && (strings.HasSuffix(tok, "bot") || strings.HasSuffix(tok, "bots")) ||
+			tok != "preview" && strings.HasSuffix(tok, "preview") {
+			return true
+		}
+	}
+	return false
+}
+
+// clientIP is the visitor's address (X-Forwarded-For only from trusted proxies); shared with the IAM rate limits.
+var clientIP = auth.ClientIP
+
+// anonymize keeps the /24 of IPv4 and the /48 of IPv6 addresses.
+func anonymize(ip netip.Addr) netip.Addr {
+	bits := 48
+	if ip.Is4() {
+		bits = 24
+	}
+	p, _ := ip.WithZone("").Prefix(bits)
+	return p.Addr()
+}
+
+// visitorID is the first 8 bytes of HMAC-SHA256(salt, siteID || 0 || ip || 0 || ua).
+func visitorID(salt []byte, siteID uint32, ip netip.Addr, ua string) uint64 {
+	m := hmac.New(sha256.New, salt)
+	m.Write(binary.BigEndian.AppendUint32(nil, siteID))
+	m.Write([]byte{0})
+	m.Write(ip.AsSlice())
+	m.Write([]byte{0})
+	m.Write([]byte(ua))
+	return binary.BigEndian.Uint64(m.Sum(nil))
+}
+
+// groupVisitorID is visitorID for a site group that shares cookieless ids:
+// HMAC-SHA256(salt, groupID || 1 || ip || 0 || ua). The 1 separator (0 for sites) keeps group inputs apart from site
+// inputs, so a group never shares ids with the site of the same number, and sites outside groups keep theirs.
+func groupVisitorID(salt []byte, groupID uint32, ip netip.Addr, ua string) uint64 {
+	m := hmac.New(sha256.New, salt)
+	m.Write(binary.BigEndian.AppendUint32(nil, groupID))
+	m.Write([]byte{1})
+	m.Write(ip.AsSlice())
+	m.Write([]byte{0})
+	m.Write([]byte(ua))
+	return binary.BigEndian.Uint64(m.Sum(nil))
+}
+
+// saltDay is the date whose salt makes a site's cookieless ids at now: the site's local date, so ids rotate at local
+// midnight, where its daily reports cut anyway (a UTC rotation would split visits and count a visitor twice within
+// one local day). Sites of a group that shares cookieless ids use the group's zone (GroupIdentity.Timezone), so all
+// members rotate together. Returned as midnight UTC of that date (the key of the salt store).
+func saltDay(site sites.Site, now time.Time) time.Time {
+	tz := site.Timezone
+	if site.Group != nil && site.Group.Cookieless {
+		tz = site.Group.Timezone
+	}
+	y, m, d := now.In(sites.Location(tz)).Date()
+	return time.Date(y, m, d, 0, 0, 0, 0, time.UTC)
+}
+
+// dailySalt returns the salt of a date, cached. Sites in different zones use up to three dates at once (UTC-12 to
+// UTC+14); the cache keeps the dates within two days of the latest one requested.
+func (c *Collector) dailySalt(ctx context.Context, day time.Time) ([]byte, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if s, ok := c.salts[day]; ok {
+		return s, nil
+	}
+	// Bounded: the mutex is held across this call and all requests queue behind it at the day change.
+	sctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), saltTimeout)
+	defer cancel()
+	s, err := c.o.Salts.DailySalt(sctx, day)
+	if err != nil {
+		return nil, fmt.Errorf("load daily salt: %w", err)
+	}
+	if len(s) == 0 {
+		return nil, errors.New("load daily salt: empty salt")
+	}
+	if c.salts == nil {
+		c.salts = map[time.Time][]byte{}
+	}
+	for d := range c.salts {
+		if d.Before(day.AddDate(0, 0, -2)) || d.After(day.AddDate(0, 0, 2)) {
+			delete(c.salts, d)
+		}
+	}
+	c.salts[day] = s
+	return s, nil
+}
+
+// requestKey identifies a request with several events (HMAC with the daily salt, so it cannot be linked to a client
+// once the salt is deleted): the client address and user agent, and every event as validated.
+func requestKey(salt []byte, ip netip.Addr, ua string, ps []payload) []byte {
+	m := hmac.New(sha256.New, salt)
+	m.Write(ip.AsSlice())
+	m.Write([]byte{0})
+	m.Write([]byte(ua))
+	for _, p := range ps {
+		b, _ := json.Marshal(p) // plain fields: cannot fail
+		m.Write([]byte{0})
+		m.Write(b)
+		m.Write([]byte("\x00" + p.ua + "\x00" + p.rcn + "\x00" + p.rck))
+	}
+	return m.Sum(nil)
+}
+
+// eventID is a new UUIDv7, or with a request key the i-th event's id derived from it (the same for a resent request).
+// ponytail: an identical bulk request sent again on purpose within the 30 s duplicate window is dropped too;
+// Matomo's clients add a random value per request (r), which bulk payloads map away, so only exact resends match.
+func eventID(reqKey []byte, i int) uuid.UUID {
+	if reqKey == nil {
+		return uuid.Must(uuid.NewV7())
+	}
+	return uuid.NewHash(sha256.New(), uuid.Nil, binary.BigEndian.AppendUint32(slices.Clone(reqKey), uint32(i)), 8) //nolint:gosec // G115: i is the index in one request batch (far below MaxUint32)
+}
+
+func problem(w http.ResponseWriter, status int, title, detail string) {
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(struct {
+		Title  string `json:"title"`
+		Detail string `json:"detail"`
+	}{title, detail})
+}

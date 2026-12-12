@@ -1,0 +1,27 @@
+// Package tracker embeds the built browser tracking scripts (served as /adnek.js and /adnek-ext.js).
+package tracker
+
+import "embed"
+
+//go:embed all:dist
+var dist embed.FS
+
+// Script returns the minified tracker dist/adnek.js, or nil if it has not been built
+// (run `pnpm --filter @adnek/tracker build` before `go build`).
+func Script() []byte {
+	b, err := dist.ReadFile("dist/adnek.js")
+	if err != nil {
+		return nil
+	}
+	return b
+}
+
+// Extension returns the optional extension dist/adnek-ext.js (Web Vitals and content tracking, loaded by adnek.js
+// only when the snippet enables them), or nil if it has not been built.
+func Extension() []byte {
+	b, err := dist.ReadFile("dist/adnek-ext.js")
+	if err != nil {
+		return nil
+	}
+	return b
+}

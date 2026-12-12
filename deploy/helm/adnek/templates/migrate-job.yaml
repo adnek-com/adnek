@@ -1,0 +1,81 @@
+{{- if .Values.migrations.enabled }}
+{{- $fullname := include "adnek.fullname" . }}
+{{- /*
+Hooks run before the release's regular resources exist, so the Job cannot use the chart Secret on first install.
+Without existingSecret it gets its own short-lived hook Secret (deleted once the hooks succeed).
+*/}}
+{{- $secret := .Values.secrets.existingSecret | default (printf "%s-migrate" $fullname) }}
+{{- if not .Values.secrets.existingSecret }}
+apiVersion: v1
+kind: Secret
+metadata:
+  name: {{ $secret }}
+  labels:
+    {{- include "adnek.labels" . | nindent 4 }}
+    app.kubernetes.io/component: migrate
+  annotations:
+    helm.sh/hook: pre-install,pre-upgrade
+    helm.sh/hook-weight: "-10"
+    helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+type: Opaque
+stringData:
+  ADNEK_POSTGRES_URL: {{ .Values.secrets.postgresURL | quote }}
+  ADNEK_CLICKHOUSE_URL: {{ .Values.secrets.clickhouseURL | quote }}
+---
+{{- end }}
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ $fullname }}-migrate
+  labels:
+    {{- include "adnek.labels" . | nindent 4 }}
+    app.kubernetes.io/component: migrate
+  annotations:
+    helm.sh/hook: pre-install,pre-upgrade
+    helm.sh/hook-weight: "0"
+    helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+spec:
+  backoffLimit: {{ .Values.migrations.backoffLimit }}
+  activeDeadlineSeconds: {{ .Values.migrations.activeDeadlineSeconds }}
+  template:
+    metadata:
+      labels:
+        {{- include "adnek.selectorLabels" . | nindent 8 }}
+        app.kubernetes.io/component: migrate
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext:
+        {{- include "adnek.podSecurityContext" . | nindent 8 }}
+      containers:
+        - name: migrate
+          image: {{ include "adnek.image" . }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          args: [migrate]
+          env:
+            - name: ADNEK_LOG_FORMAT
+              value: {{ .Values.config.ADNEK_LOG_FORMAT | default "json" | quote }}
+            {{- range $key := list "ADNEK_POSTGRES_URL" "ADNEK_CLICKHOUSE_URL" }}
+            - name: {{ $key }}
+              valueFrom:
+                secretKeyRef:
+                  name: {{ $secret }}
+                  key: {{ $key }}
+            {{- end }}
+          resources:
+            {{- toYaml .Values.migrations.resources | nindent 12 }}
+          securityContext:
+            {{- include "adnek.securityContext" . | nindent 12 }}
+      {{- with .Values.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+{{- end }}

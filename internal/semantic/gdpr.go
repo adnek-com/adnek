@@ -1,0 +1,263 @@
+package semantic
+
+import (
+	"context"
+	"fmt"
+	"regexp"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/adnek-com/adnek/internal/privacy"
+)
+
+// Data-subject requests (GDPR tools, docs/privacy-and-compliance.md §GDPR tools). A subject is the set of visits that match one
+// identifier; export and deletion always cover whole visits.
+const (
+	// SubjectMaxVisits caps the visits one request may match: more means the identifier is not one person's
+	// (e.g. country = DE), and export and deletion refuse it.
+	SubjectMaxVisits = 5000
+	subjectListed    = 100
+)
+
+// Subject identifier kinds (SubjectQuery.By).
+const (
+	SubjectVisitor   = "visitor_id"
+	SubjectUserID    = "user_id"
+	SubjectDimension = "dimension"
+)
+
+// SubjectQuery identifies a data subject.
+type SubjectQuery struct {
+	By        string `json:"by" enum:"visitor_id,user_id,dimension" doc:"visitor_id: the 16-hex id the tracker keeps in localStorage (adnek_vid) or a visitor key from the visits log; user_id: the id the website passed to adnek('setUserId'), hashed like at ingest; dimension: visits with an action whose dimension equals value."`
+	Value     string `json:"value" minLength:"1" maxLength:"1000" doc:"The identifier or dimension value (exact, case-sensitive)."`
+	Dimension string `json:"dimension,omitempty" maxLength:"100" doc:"by = dimension: a catalog dimension id or props.<key>, e.g. props.customer_id."`
+}
+
+// Subject is what a data-subject search found.
+type Subject struct {
+	VisitCount int     `json:"visit_count" doc:"Matching visits (at most 5000 are counted)."`
+	EventCount uint64  `json:"event_count" doc:"Actions of the matching visits."`
+	Truncated  bool    `json:"truncated" doc:"More than 5000 visits match: the identifier is not one person's. Export and delete refuse it."`
+	Visits     []Visit `json:"visits" nullable:"false" doc:"The latest 100 matching visits, newest first."`
+	// SessionIDs are the stored ids of the matching visits (export and deletion), never sent to clients.
+	SessionIDs []uint64 `json:"-"`
+	// VisitorIDs are the stored visitor ids of the matching visits (audit pseudonyms only).
+	VisitorIDs []uint64 `json:"-"`
+}
+
+// SubjectEvent is one exported action. Text values were sent by the website or its visitors.
+type SubjectEvent struct {
+	VisitID        string            `json:"visit_id"`
+	TS             time.Time         `json:"ts"`
+	Type           string            `json:"type"`
+	URL            string            `json:"url"`
+	Title          string            `json:"title"`
+	Referrer       string            `json:"referrer"`
+	Name           string            `json:"name"`
+	Value          float64           `json:"value"`
+	Props          map[string]string `json:"props"`
+	UserID         string            `json:"user_id" doc:"Pseudonymised user id (HMAC); the raw id is never stored."`
+	Consent        bool              `json:"consent"`
+	Channel        string            `json:"channel"`
+	UTMSource      string            `json:"utm_source"`
+	UTMMedium      string            `json:"utm_medium"`
+	UTMCampaign    string            `json:"utm_campaign"`
+	UTMTerm        string            `json:"utm_term"`
+	UTMContent     string            `json:"utm_content"`
+	Country        string            `json:"country"`
+	Region         string            `json:"region"`
+	City           string            `json:"city"`
+	DeviceType     string            `json:"device_type"`
+	OS             string            `json:"os"`
+	Browser        string            `json:"browser"`
+	BrowserVersion string            `json:"browser_version"`
+	OSVersion      string            `json:"os_version"`
+	DeviceModel    string            `json:"device_model"`
+	Screen         string            `json:"screen"`
+	Language       string            `json:"language"`
+	Revenue        float64           `json:"revenue"`
+	OrderID        string            `json:"order_id"`
+	Currency       string            `json:"currency"`
+}
+
+// SubjectItem is one exported ecommerce line (product view, cart or order line).
+type SubjectItem struct {
+	VisitID  string    `json:"visit_id"`
+	TS       time.Time `json:"ts"`
+	Kind     string    `json:"kind"`
+	OrderID  string    `json:"order_id"`
+	SKU      string    `json:"sku"`
+	Name     string    `json:"name"`
+	Category string    `json:"category"`
+	Price    float64   `json:"price"`
+	Quantity uint32    `json:"quantity"`
+	Currency string    `json:"currency"`
+}
+
+var trackerVID = regexp.MustCompile(`^[0-9a-f]{16}$`)
+
+// subjectCond turns q into a condition on events rows and the time window to search ([lo, hi)).
+func (v *VisitLog) subjectCond(orgID, siteID uint32, q SubjectQuery) (string, []any, time.Time, time.Time, error) {
+	lo, hi := time.Date(2000, 1, 1, 0, 0, 0, 0, time.UTC), v.now().UTC().Add(24*time.Hour)
+	val := strings.TrimSpace(q.Value)
+	if val == "" {
+		return "", nil, lo, hi, invalid("value is empty")
+	}
+	switch q.By {
+	case SubjectVisitor:
+		if tid := strings.ToLower(val); trackerVID.MatchString(tid) {
+			id, _ := strconv.ParseUint(tid, 16, 64)
+			return "visitor_id = ?", []any{id}, lo, hi, nil
+		}
+		ref, ok := v.keys.decode(keyVisitor, siteID, val)
+		if !ok {
+			return "", nil, lo, hi, invalid("not a visitor id: enter the 16-character id from the visitor's browser or a visitor key from the visits log")
+		}
+		if !ref.Persistent { // a cookieless id exists on one UTC day only
+			lo, hi = ref.Day.Add(-24*time.Hour), ref.Day.Add(48*time.Hour)
+		}
+		return "visitor_id = ?", []any{ref.ID}, lo, hi, nil
+	case SubjectUserID:
+		// Site groups hash per group while the site is a member with user-id sharing on. The site may have left that
+		// group or sharing may be off by now (SEC-07), so every group of the org is searched: a group hash can only
+		// match this site's rows if the site was in that group. ponytail: a group that no longer has any member site
+		// is not known here; keep a membership history if that case matters.
+		hashes := []any{privacy.UserIDHash(v.secret, int64(siteID), val)}
+		for _, g := range v.orgGroups(orgID) {
+			hashes = append(hashes, privacy.GroupUserIDHash(v.secret, int64(g), val))
+		}
+		return "user_id IN (?" + strings.Repeat(", ?", len(hashes)-1) + ")", hashes, lo, hi, nil
+	case SubjectDimension:
+		scope, scopeArgs := eventScope(orgID, []uint32{siteID}, lo, hi)
+		_, cond, args, err := v.e.cat.filterSQL(Filter{Dimension: q.Dimension, Op: "eq", Values: []string{val}}, scope, scopeArgs)
+		return cond, args, lo, hi, err
+	}
+	return "", nil, lo, hi, invalid("by must be visitor_id, user_id or dimension")
+}
+
+// FindSubject returns the visits of site siteID that match q.
+func (v *VisitLog) FindSubject(ctx context.Context, orgID, siteID uint32, q SubjectQuery) (*Subject, error) {
+	cond, args, lo, hi, err := v.subjectCond(orgID, siteID, q)
+	if err != nil {
+		return nil, err
+	}
+	qctx, cancel := v.e.queryContext(ctx)
+	defer cancel()
+	rows, err := v.e.conn.Query(qctx, "SELECT session_id, any(visitor_id), count() FROM events WHERE org_id = ? AND site_id = ? AND ts >= ? AND ts < ? AND session_id IN "+
+		"(SELECT session_id FROM events WHERE org_id = ? AND site_id = ? AND ts >= ? AND ts < ? AND "+cond+") GROUP BY session_id LIMIT ?",
+		append(append([]any{orgID, siteID, lo.Add(-24 * time.Hour), hi, orgID, siteID, lo, hi}, args...), SubjectMaxVisits+1)...)
+	if err != nil {
+		return nil, fmt.Errorf("subject query: %w", err)
+	}
+	defer rows.Close()
+	out := &Subject{Visits: []Visit{}}
+	seen := map[uint64]bool{}
+	for rows.Next() {
+		var sid, vid, n uint64
+		if err := rows.Scan(&sid, &vid, &n); err != nil {
+			return nil, fmt.Errorf("subject scan: %w", err)
+		}
+		if len(out.SessionIDs) == SubjectMaxVisits {
+			out.Truncated = true
+			continue
+		}
+		out.SessionIDs, out.EventCount = append(out.SessionIDs, sid), out.EventCount+n
+		if !seen[vid] {
+			seen[vid] = true
+			out.VisitorIDs = append(out.VisitorIDs, vid)
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("subject rows: %w", err)
+	}
+	out.VisitCount = len(out.SessionIDs)
+	if out.VisitCount == 0 || out.Truncated { // a truncated match is refused anyway
+		return out, nil
+	}
+	out.Visits, err = v.summaries(ctx, orgID, siteID, lo.Add(-24*time.Hour), hi, "has(?, session_id)", []any{out.SessionIDs}, subjectListed)
+	return out, err
+}
+
+// SubjectEvents returns every action and ecommerce line of the visits sessionIDs (from FindSubject), oldest first.
+// ponytail: whole result in memory; at SubjectMaxVisits visits that is at most a few hundred thousand rows.
+func (v *VisitLog) SubjectEvents(ctx context.Context, orgID, siteID uint32, sessionIDs []uint64) ([]SubjectEvent, []SubjectItem, error) {
+	events, items := []SubjectEvent{}, []SubjectItem{}
+	if len(sessionIDs) == 0 {
+		return events, items, nil
+	}
+	qctx, cancel := v.e.queryContext(ctx)
+	defer cancel()
+	starts := map[uint64]time.Time{} // visit start per session: the first row seen (rows are ordered by ts)
+	visitKey := func(sid uint64, ts time.Time) string {
+		s, ok := starts[sid]
+		if !ok {
+			s, starts[sid] = ts, ts
+		}
+		return v.keys.encode(keyVisit, siteID, keyRef{ID: sid, Day: s.Truncate(24 * time.Hour)})
+	}
+	rows, err := v.e.conn.Query(qctx, `SELECT session_id, ts, type, url, title, referrer, name, value, props, user_id, consent,
+ channel, utm_source, utm_medium, utm_campaign, utm_term, utm_content, country, region, city, device_type, os, browser,
+ browser_version, screen, language, toFloat64(revenue), order_id, currency, os_version, device_model
+FROM events FINAL WHERE org_id = ? AND site_id = ? AND has(?, session_id) ORDER BY ts, event_id`, orgID, siteID, sessionIDs)
+	if err != nil {
+		return nil, nil, fmt.Errorf("subject events: %w", err)
+	}
+	for rows.Next() {
+		var (
+			e       SubjectEvent
+			sid     uint64
+			consent uint8
+		)
+		if err := rows.Scan(&sid, &e.TS, &e.Type, &e.URL, &e.Title, &e.Referrer, &e.Name, &e.Value, &e.Props, &e.UserID,
+			&consent, &e.Channel, &e.UTMSource, &e.UTMMedium, &e.UTMCampaign, &e.UTMTerm, &e.UTMContent, &e.Country,
+			&e.Region, &e.City, &e.DeviceType, &e.OS, &e.Browser, &e.BrowserVersion, &e.Screen, &e.Language, &e.Revenue,
+			&e.OrderID, &e.Currency, &e.OSVersion, &e.DeviceModel); err != nil {
+			_ = rows.Close()
+			return nil, nil, fmt.Errorf("subject events scan: %w", err)
+		}
+		e.TS, e.Consent = e.TS.UTC(), consent > 0
+		e.VisitID = visitKey(sid, e.TS)
+		events = append(events, e)
+	}
+	_ = rows.Close()
+	if err := rows.Err(); err != nil {
+		return nil, nil, fmt.Errorf("subject events rows: %w", err)
+	}
+	rows, err = v.e.conn.Query(qctx, `SELECT session_id, ts, kind, order_id, sku, name, category, toFloat64(price), quantity, currency
+FROM ecommerce_items FINAL WHERE org_id = ? AND site_id = ? AND has(?, session_id) ORDER BY ts, sku`, orgID, siteID, sessionIDs)
+	if err != nil {
+		return nil, nil, fmt.Errorf("subject items: %w", err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var (
+			it  SubjectItem
+			sid uint64
+		)
+		if err := rows.Scan(&sid, &it.TS, &it.Kind, &it.OrderID, &it.SKU, &it.Name, &it.Category, &it.Price, &it.Quantity, &it.Currency); err != nil {
+			return nil, nil, fmt.Errorf("subject items scan: %w", err)
+		}
+		it.TS = it.TS.UTC()
+		it.VisitID = visitKey(sid, it.TS)
+		items = append(items, it)
+	}
+	return events, items, rows.Err()
+}
+
+// siteGroup is the site group identity of a site, from the engine's site registry; nil
+// without one or without a registry.
+// orgGroups returns the ids of the org's site groups (those with at least one member site).
+func (v *VisitLog) orgGroups(orgID uint32) []uint32 {
+	var ids []uint32
+	if v.e.network == nil {
+		return nil
+	}
+	for _, s := range v.e.network.OrgSites(orgID) {
+		if s.Group != nil && !slices.Contains(ids, s.Group.ID) {
+			ids = append(ids, s.Group.ID)
+		}
+	}
+	return ids
+}

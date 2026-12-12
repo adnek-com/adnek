@@ -1,0 +1,130 @@
+# Datastores for a small adnek install on one k3s node (docs/install/k3s.md): single Postgres, single-node
+# ClickHouse, the PVC for adnek's embedded event queue and a PVC for backups. Every volume uses the default
+# StorageClass (k3s: local-path, a directory on the node, bound to that node). Apply into the adnek namespace after
+# creating the Secret "adnek-db" (keys postgres-password, clickhouse-password):
+#   kubectl -n adnek apply -f deps.yaml
+# Sized for a 2-4 vCPU / 4-8 GB VPS. Larger installs: CloudNativePG and the ClickHouse operator (deploy/k8s/examples).
+apiVersion: apps/v1
+kind: StatefulSet
+metadata: { name: postgres, labels: { app.kubernetes.io/name: postgres, app.kubernetes.io/part-of: adnek } }
+spec:
+  serviceName: postgres
+  selector: { matchLabels: { app.kubernetes.io/name: postgres } }
+  template:
+    metadata: { labels: { app.kubernetes.io/name: postgres, app.kubernetes.io/part-of: adnek } }
+    spec:
+      containers:
+        - name: postgres
+          image: postgres:17-alpine
+          env:
+            - { name: POSTGRES_USER, value: adnek }
+            - { name: POSTGRES_DB, value: adnek }
+            - { name: POSTGRES_PASSWORD, valueFrom: { secretKeyRef: { name: adnek-db, key: postgres-password } } }
+            - { name: PGDATA, value: /var/lib/postgresql/data/pgdata }
+          ports: [{ name: postgres, containerPort: 5432 }]
+          readinessProbe: { exec: { command: [pg_isready, -U, adnek, -d, adnek] }, periodSeconds: 5 }
+          resources:
+            requests: { cpu: 100m, memory: 256Mi }
+            limits: { memory: 1Gi }
+          volumeMounts: [{ name: data, mountPath: /var/lib/postgresql/data }]
+  volumeClaimTemplates:
+    - metadata: { name: data }
+      spec:
+        accessModes: [ReadWriteOnce]
+        resources: { requests: { storage: 5Gi } }
+---
+apiVersion: v1
+kind: Service
+metadata: { name: postgres, labels: { app.kubernetes.io/name: postgres } }
+spec:
+  selector: { app.kubernetes.io/name: postgres }
+  ports: [{ name: postgres, port: 5432 }]
+---
+# ClickHouse tuned for a small host: smaller caches, no profiling/metric log tables (they write constantly and grow),
+# and a "backups" disk on the backup volume for BACKUP DATABASE ... TO Disk('backups', ...).
+apiVersion: v1
+kind: ConfigMap
+metadata: { name: clickhouse-config }
+data:
+  adnek.xml: |
+    <clickhouse>
+        <mark_cache_size>268435456</mark_cache_size>
+        <trace_log remove="1"/>
+        <text_log remove="1"/>
+        <metric_log remove="1"/>
+        <asynchronous_metric_log remove="1"/>
+        <query_thread_log remove="1"/>
+        <query_metric_log remove="1"/>
+        <processors_profile_log remove="1"/>
+        <latency_log remove="1"/>
+        <error_log remove="1"/>
+        <part_log remove="1"/>
+        <storage_configuration>
+            <disks>
+                <backups><type>local</type><path>/backups/clickhouse/</path></backups>
+            </disks>
+        </storage_configuration>
+        <backups>
+            <allowed_disk>backups</allowed_disk>
+            <allowed_path>/backups/clickhouse/</allowed_path>
+        </backups>
+    </clickhouse>
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata: { name: clickhouse, labels: { app.kubernetes.io/name: clickhouse, app.kubernetes.io/part-of: adnek } }
+spec:
+  serviceName: clickhouse
+  selector: { matchLabels: { app.kubernetes.io/name: clickhouse } }
+  template:
+    metadata: { labels: { app.kubernetes.io/name: clickhouse, app.kubernetes.io/part-of: adnek } }
+    spec:
+      containers:
+        - name: clickhouse
+          image: clickhouse/clickhouse-server:25.8
+          env:
+            - { name: CLICKHOUSE_DB, value: adnek }
+            - { name: CLICKHOUSE_USER, value: adnek }
+            - { name: CLICKHOUSE_PASSWORD, valueFrom: { secretKeyRef: { name: adnek-db, key: clickhouse-password } } }
+          ports: [{ name: native, containerPort: 9000 }, { name: http, containerPort: 8123 }]
+          readinessProbe: { httpGet: { path: /ping, port: http }, periodSeconds: 5 }
+          # ClickHouse caps its own memory at 90% of the container limit. Raise both on an 8 GB node.
+          resources:
+            requests: { cpu: 250m, memory: 1Gi }
+            limits: { memory: 2Gi }
+          volumeMounts:
+            - { name: data, mountPath: /var/lib/clickhouse }
+            - { name: config, mountPath: /etc/clickhouse-server/config.d/adnek.xml, subPath: adnek.xml }
+            - { name: backups, mountPath: /backups }
+      volumes:
+        - { name: config, configMap: { name: clickhouse-config } }
+        - { name: backups, persistentVolumeClaim: { claimName: adnek-backups } }
+  volumeClaimTemplates:
+    - metadata: { name: data }
+      spec:
+        accessModes: [ReadWriteOnce]
+        resources: { requests: { storage: 20Gi } }
+---
+apiVersion: v1
+kind: Service
+metadata: { name: clickhouse, labels: { app.kubernetes.io/name: clickhouse } }
+spec:
+  selector: { app.kubernetes.io/name: clickhouse }
+  ports: [{ name: native, port: 9000 }, { name: http, port: 8123 }]
+---
+# adnek's embedded event queue (chart value all.natsVolume). Holds only events not yet written to ClickHouse.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata: { name: adnek-nats }
+spec:
+  accessModes: [ReadWriteOnce]
+  resources: { requests: { storage: 2Gi } }
+---
+# Nightly dumps (backup.yaml) and ClickHouse backups. On local-path this lives on the same disk as the data:
+# copy it off the node (see the guide).
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata: { name: adnek-backups }
+spec:
+  accessModes: [ReadWriteOnce]
+  resources: { requests: { storage: 10Gi } }

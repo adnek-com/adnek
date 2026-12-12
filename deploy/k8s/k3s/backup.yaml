@@ -1,0 +1,40 @@
+# Nightly backup for the deps.yaml datastores (docs/install/k3s.md, "Backups"): a pg_dump of Postgres and a
+# ClickHouse BACKUP of the adnek database, both onto the adnek-backups volume, keeping KEEP_DAYS days.
+#   kubectl -n adnek apply -f backup.yaml
+#   kubectl -n adnek create job --from=cronjob/adnek-backup adnek-backup-now   # run once now
+# The volume is on the same node as the data: copy it off the node, or nothing survives a lost disk.
+apiVersion: batch/v1
+kind: CronJob
+metadata: { name: adnek-backup }
+spec:
+  schedule: "30 3 * * *"
+  concurrencyPolicy: Forbid
+  jobTemplate:
+    spec:
+      backoffLimit: 2
+      template:
+        spec:
+          restartPolicy: Never
+          containers:
+            - name: backup
+              image: postgres:17-alpine
+              env:
+                - { name: KEEP_DAYS, value: "7" }
+                - { name: PGPASSWORD, valueFrom: { secretKeyRef: { name: adnek-db, key: postgres-password } } }
+                - { name: CH_PASSWORD, valueFrom: { secretKeyRef: { name: adnek-db, key: clickhouse-password } } }
+              command: [sh, -euc]
+              args:
+                - |
+                  t=$(date -u +%F-%H%M)
+                  mkdir -p /backups/postgres
+                  pg_dump -h postgres -U adnek -d adnek -Fc -f /backups/postgres/adnek-pg-$t.dump
+                  # Runs on the ClickHouse server, which writes to /backups/clickhouse on the same volume.
+                  wget -qO- --header "X-ClickHouse-User: adnek" --header "X-ClickHouse-Key: $CH_PASSWORD" \
+                    --post-data "BACKUP DATABASE adnek TO Disk('backups', 'adnek-ch-$t.zip')" http://clickhouse:8123/
+                  find /backups/postgres /backups/clickhouse -type f -mtime +$KEEP_DAYS -delete
+                  ls -lh /backups/postgres /backups/clickhouse
+              resources:
+                requests: { cpu: 50m, memory: 64Mi }
+              volumeMounts: [{ name: backups, mountPath: /backups }]
+          volumes:
+            - { name: backups, persistentVolumeClaim: { claimName: adnek-backups } }

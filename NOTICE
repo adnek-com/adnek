@@ -1,0 +1,15 @@
+adnek
+Copyright (C) the adnek contributors
+
+adnek is free software: you can redistribute it and/or modify it under the terms of the GNU Affero General
+Public License, version 3 only (LICENSE).
+
+Source code: a running instance links to the source of the version it runs (About page, /source; operators of
+modified versions set ADNEK_SOURCE_URL to their own source, AGPL-3.0 section 13).
+
+adnek bundles third-party software under MIT, BSD, ISC, MPL-2.0 and Apache-2.0 licences, among them software
+with NOTICE files (Prometheus client libraries, go-oidc, valkey-go, go.yaml.in/yaml, Apache ECharts). Their
+licence and NOTICE texts are in web/public/third-party-licenses.txt (in the image: /licenses; on a running
+instance: /third-party-licenses.txt).
+
+IP geolocation (optional, downloaded separately): IP Geolocation by DB-IP (https://db-ip.com), CC BY 4.0.

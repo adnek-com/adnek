@@ -1,0 +1,130 @@
+package semantic
+
+import (
+	"errors"
+	"strings"
+	"testing"
+
+	"github.com/adnek-com/adnek/internal/sites"
+)
+
+func TestCompileFunnel(t *testing.T) {
+	c := DefaultCatalog()
+	def := sites.FunnelDefinition{Steps: []sites.FunnelStep{
+		{Type: sites.MatchPathEquals, Value: "/"}, {Type: sites.StepGoal, Value: "7"}, {Type: sites.MatchEventName, Value: "signup"},
+	}}
+	if err := def.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	goals := []sites.Goal{{ID: 7, SiteID: 3, MatchType: sites.MatchPathStartsWith, MatchValue: "/pricing"}}
+	filters := []Filter{{Dimension: "country", Op: "eq", Values: []string{"DE"}}, {Dimension: "page", Op: "neq", Values: []string{"/x"}}}
+
+	for _, tc := range []struct {
+		name  string
+		mode  string
+		win   int
+		strct bool
+		bd    string
+		want  []string
+	}{
+		{"visit", sites.FunnelSameVisit, 0, false, "", []string{"GROUP BY grp HAVING first >= ?", "mask > 0)", "notEmpty(acc.2[i - 1]) AND 1,", "quantileExactIf(0.5)(toFloat64(times[3] - times[1]), level >= 3)"}},
+		{"strict window breakdown", sites.FunnelSameVisit, 1800, true, "channel",
+			[]string{"OR type = 'pageview'", "<= 1800000", "emptyArrayInt64()),", "GROUP BY d WITH TOTALS", "argMin(dim, ts)"}},
+		{"visitor", sites.FunnelAcrossVisits, 86400, false, "", []string{"SELECT visitor_id AS grp", ") GROUP BY grp)"}},
+	} {
+		d := def
+		d.Mode, d.WindowSeconds, d.StrictOrder = tc.mode, tc.win, tc.strct
+		cf, err := c.compileFunnel(1, 3, d, goals, "2026-11-01", "2026-11-30", "Europe/Berlin", filters, tc.bd)
+		if err != nil {
+			t.Fatalf("%s: %v", tc.name, err)
+		}
+		if got := strings.Count(cf.sql, "?"); got != len(cf.args) {
+			t.Errorf("%s: %d placeholders, %d args", tc.name, got, len(cf.args))
+		}
+		for _, w := range append(tc.want, "org_id = ?", "session_id NOT IN (SELECT session_id", "startsWith(path, ?)") {
+			if !strings.Contains(cf.sql, w) {
+				t.Errorf("%s: SQL lacks %q:\n%s", tc.name, w, cf.sql)
+			}
+		}
+		if cf.breakdown != (tc.bd != "") {
+			t.Errorf("%s: breakdown = %v", tc.name, cf.breakdown)
+		}
+	}
+
+	bad := []struct {
+		goals []sites.Goal
+		bd    string
+		f     []Filter
+	}{
+		{goals: nil}, // unknown goal
+		{goals: []sites.Goal{{ID: 7, SiteID: 4, MatchType: sites.MatchPathEquals, MatchValue: "/"}}}, // goal of another site
+		{goals: goals, bd: "page"},      // event-level breakdown
+		{goals: goals, bd: "exit_page"}, // per-visit aggregate
+		{goals: goals, bd: "nope"},
+		{goals: goals, f: []Filter{{Dimension: "nope", Op: "eq", Values: []string{"x"}}}},
+	}
+	for i, b := range bad {
+		if _, err := c.compileFunnel(1, 3, def, b.goals, "2026-11-01", "2026-11-30", "", b.f, b.bd); !errors.Is(err, ErrInvalidQuery) {
+			t.Errorf("%d: got %v", i, err)
+		}
+	}
+	if _, err := c.compileFunnel(1, 3, def, goals, "2026-11-30", "2026-11-01", "", nil, ""); !errors.Is(err, ErrInvalidQuery) {
+		t.Errorf("reversed range: %v", err)
+	}
+}
+
+func TestCompileFunnelBatch(t *testing.T) {
+	c := DefaultCatalog()
+	page := func(v ...string) sites.FunnelDefinition {
+		d := sites.FunnelDefinition{}
+		for _, x := range v {
+			d.Steps = append(d.Steps, sites.FunnelStep{Type: sites.MatchPathEquals, Value: x})
+		}
+		_ = d.Validate()
+		return d
+	}
+	across := page("/", "/b")
+	across.Mode, across.WindowSeconds = sites.FunnelAcrossVisits, 3600
+	strict := page("/a", "/b", "/c")
+	strict.StrictOrder = true
+	defs := []sites.FunnelDefinition{page("/", "/x"), across, strict, page("/skip", "/me")}
+	cb, err := c.compileFunnelBatch(1, 3, defs, nil, map[int]bool{3: true}, "2026-11-01", "2026-11-30", "", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Count(cb.sql, "?"); got != len(cb.args) {
+		t.Errorf("%d placeholders, %d args", got, len(cb.args))
+	}
+	if len(cb.parts) != 2 || len(cb.parts[0]) != 2 || cb.parts[0][1] != 2 || cb.parts[1][0] != 1 {
+		t.Errorf("parts = %v", cb.parts)
+	}
+	for _, w := range []string{" UNION ALL ", "countIf(l1 >= 3)", "m1 > 0 OR type = 'pageview'", "SELECT visitor_id AS grp"} {
+		if !strings.Contains(cb.sql, w) {
+			t.Errorf("SQL lacks %q in %s", w, cb.sql)
+		}
+	}
+	if strings.Contains(cb.sql, "/skip") || strings.Contains(cb.sql, "quantile") {
+		t.Error("skipped funnel or median in the batch SQL")
+	}
+}
+
+func TestAssembleFunnel(t *testing.T) {
+	def := sites.FunnelDefinition{Steps: []sites.FunnelStep{{Type: "path_equals", Value: "/"}, {Type: "path_equals", Value: "/b"}, {Type: "path_equals", Value: "/c"}}}
+	r := assembleFunnel(def, "a", "b", funnelRow{total: 10, counts: []uint64{8, 5, 0}, visitors: []uint64{7, 5, 0}, medians: []float64{12345, 999, 0}}, nil)
+	s := r.Steps
+	if r.Unit != "visits" || r.Total != 10 || s[0].Count != 8 || s[0].FromPrevious != 0.8 || s[0].DropOff != 2 ||
+		s[1].FromFirst != 0.625 || s[1].FromPrevious != 0.625 || s[1].DropOff != 3 || s[2].FromPrevious != 0 || s[2].DropOff != 5 || s[0].Visitors != 7 {
+		t.Errorf("steps = %+v", s)
+	}
+	// Medians: step 1→2 reached by 5 tries (12.3 s), step 2→3 by 0 (null), completion by 0 (null), last step none.
+	if m := s[0].MedianSecondsToNext; m == nil || *m != 12.3 {
+		t.Errorf("median 1→2 = %v", m)
+	}
+	if s[1].MedianSecondsToNext != nil || s[2].MedianSecondsToNext != nil || r.MedianSecondsToComplete != nil {
+		t.Errorf("medians below the minimum = %v %v %v", s[1].MedianSecondsToNext, s[2].MedianSecondsToNext, r.MedianSecondsToComplete)
+	}
+	empty := assembleFunnel(def, "a", "b", funnelRow{}, nil)
+	if empty.Steps[1].FromFirst != 0 || empty.Steps[1].Count != 0 {
+		t.Errorf("empty = %+v", empty.Steps)
+	}
+}

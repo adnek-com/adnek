@@ -1,0 +1,52 @@
+name: Bug report
+description: Something in adnek does not work as documented.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting. Security problems go to https://github.com/adnek-com/adnek/security/advisories/new, not here.
+        Please do not paste tokens, passwords or real visitor data.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What you did, what you expected and what happened instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. ...
+        2. ...
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: adnek version
+      description: Output of `adnek version` or the image tag.
+      placeholder: e.g. 0.0.1
+    validations:
+      required: true
+  - type: dropdown
+    id: deployment
+    attributes:
+      label: How do you run adnek?
+      options:
+        - Docker Compose
+        - Kubernetes (Helm)
+        - k3s
+        - Self-hosted PaaS (Coolify, Dokploy, ...)
+        - Binary / from source
+        - Other
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs and screenshots
+      description: Relevant server log lines (JSON) or browser console output. Remove anything sensitive.
+      render: text

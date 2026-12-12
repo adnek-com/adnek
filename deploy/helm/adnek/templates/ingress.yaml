@@ -1,0 +1,84 @@
+{{- if .Values.ingress.enabled }}
+{{- $fullname := include "adnek.fullname" . }}
+{{- $all := eq .Values.mode "all" }}
+{{- $collector := ternary (printf "%s-all" $fullname) (printf "%s-collector" $fullname) $all }}
+{{- $api := ternary (printf "%s-all" $fullname) (printf "%s-api" $fullname) $all }}
+{{- $mcp := and (not $all) .Values.components.mcp.enabled }}
+{{- $collectorPaths := list "/api/event" "/adnek.js" "/adnek-ext.js" "/matomo.php" "/piwik.php" }}
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ $fullname }}
+  labels:
+    {{- include "adnek.labels" . | nindent 4 }}
+  {{- with .Values.ingress.annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  {{- with .Values.ingress.className }}
+  ingressClassName: {{ . }}
+  {{- end }}
+  {{- if or .Values.ingress.tls (and .Values.ingress.trackingHosts .Values.ingress.trackingTLS) }}
+  tls:
+    {{- with .Values.ingress.tls }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+    {{- if .Values.ingress.trackingTLS }}
+    # One certificate per tracking host (cert-manager issues them via the ingress annotation, docs/tracking/multi-domain.md).
+    {{- range .Values.ingress.trackingHosts }}
+    - hosts: [{{ . | quote }}]
+      secretName: {{ printf "%s-tracking-%s" $fullname (. | replace "." "-") | trunc 253 | trimSuffix "-" }}
+    {{- end }}
+    {{- end }}
+  {{- end }}
+  rules:
+    - host: {{ required "ingress.host is required" .Values.ingress.host | quote }}
+      http:
+        paths:
+          # Public tracking endpoints -> collector; /mcp -> mcp when that component runs; the rest (UI, REST) -> api.
+          {{- /* ingress-nginx >= 1.12 refuses "." in Exact/Prefix paths (strict-validate-path-type), so file names
+                 use ImplementationSpecific (a prefix match there and on most controllers; harmless for them). */}}
+          {{- range $collectorPaths }}
+          - path: {{ . }}
+            pathType: {{ ternary "ImplementationSpecific" "Exact" (contains "." .) }}
+            backend:
+              service:
+                name: {{ $collector }}
+                port: { name: http }
+          {{- end }}
+          {{- if $mcp }}
+          - path: /mcp
+            pathType: Exact
+            backend:
+              service:
+                name: {{ $fullname }}-mcp
+                port: { name: http }
+          {{- end }}
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: {{ $api }}
+                port: { name: http }
+    {{- if .Values.ingress.trackingHosts }}
+    # First-party tracking hosts: only the collector surface. Other paths have no rule (404 at the ingress), and
+    # adnek answers 404 for anything but these paths on a tracking host as well.
+    {{- end }}
+    {{- range .Values.ingress.trackingHosts }}
+    {{- if eq . $.Values.ingress.host }}
+    {{- fail (printf "ingress.trackingHosts: %s is ingress.host; a tracking host must be a site's own subdomain" .) }}
+    {{- end }}
+    - host: {{ . | quote }}
+      http:
+        paths:
+          {{- range (append $collectorPaths "/healthz") }}
+          - path: {{ . }}
+            pathType: {{ ternary "ImplementationSpecific" "Exact" (contains "." .) }}
+            backend:
+              service:
+                name: {{ $collector }}
+                port: { name: http }
+          {{- end }}
+    {{- end }}
+{{- end }}

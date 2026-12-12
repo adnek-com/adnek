@@ -1,0 +1,12 @@
+# Override for the acceptance suite: a prebuilt image, high loopback ports, a secret key (TOTP, passkeys) and the
+# metrics port published separately (the suite checks /metrics is NOT on the public port). Started by
+# global-setup.ts with a unique project name and torn down with its volumes:
+#   docker compose -p adnek-e2e-<id> -f ../deploy/compose/docker-compose.yml -f compose.e2e.yml up -d --wait --no-build
+services:
+  adnek:
+    image: ${E2E_IMAGE:-adnek:dev}
+    environment:
+      ADNEK_SECRET_KEY: ${ADNEK_SECRET_KEY:?set ADNEK_SECRET_KEY}
+      ADNEK_LOG_FORMAT: json
+    ports:
+      - "127.0.0.1:${E2E_METRICS_PORT:-18590}:9090"

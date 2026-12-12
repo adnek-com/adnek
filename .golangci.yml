@@ -1,0 +1,50 @@
+version: "2"
+
+run:
+  build-tags: [integration]
+
+linters:
+  default: standard # errcheck, govet, ineffassign, staticcheck, unused
+  enable:
+    - bodyclose
+    - errorlint
+    - gosec
+    - misspell
+    - noctx
+    - rowserrcheck
+    - sqlclosecheck
+    - unconvert
+    - usestdlibvars
+  settings:
+    staticcheck:
+      # golangci defaults, minus QF1001 (De Morgan rewrites often read worse).
+      checks: ["all", "-ST1000", "-ST1003", "-ST1016", "-ST1020", "-ST1021", "-ST1022", "-QF1001"]
+  exclusions:
+    generated: lax # sqlc / openapi output
+    presets:
+      - comments
+      - common-false-positives
+      - std-error-handling
+    rules:
+      - path: _test\.go
+        linters: [gosec, noctx, bodyclose]
+      # Identity ids are positive int4 (int32 -> uint32 is safe); dbID guards the other direction.
+      - path: internal/storage/postgres/
+        linters: [gosec]
+        text: G115
+      # Synthetic test data: deterministic math/rand and int conversions on generated values by design; not part
+      # of the server binary.
+      - path: internal/benchdata/
+        linters: [gosec]
+      # German UI strings, not English misspellings ("Mechanismus").
+      - path: internal/i18n/de_
+        linters: [misspell]
+
+formatters:
+  enable:
+    - gofmt
+    - goimports
+  settings:
+    goimports:
+      local-prefixes:
+        - github.com/adnek-com/adnek

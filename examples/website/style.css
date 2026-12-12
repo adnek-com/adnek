@@ -1,0 +1,7 @@
+body { font: 16px/1.5 system-ui, sans-serif; margin: 0 auto; max-width: 44rem; padding: 0 1rem 6rem; }
+header { display: flex; gap: 1rem; align-items: baseline; justify-content: space-between; padding: 1rem 0; border-bottom: 1px solid #ddd; }
+nav a { margin-left: .75rem; }
+.brand { font-weight: 700; text-decoration: none; }
+button { font: inherit; padding: .4rem .9rem; cursor: pointer; }
+.consent { position: fixed; inset: auto 1rem 1rem; max-width: 42rem; margin: auto; padding: 1rem; background: #fff; border: 1px solid #bbb; border-radius: .5rem; box-shadow: 0 4px 16px #0002; }
+.consent[hidden] { display: none; }

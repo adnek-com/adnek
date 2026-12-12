@@ -1,0 +1,3 @@
+ci/
+*.tmp
+.DS_Store

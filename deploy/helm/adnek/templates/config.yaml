@@ -1,0 +1,42 @@
+{{- include "adnek.validate" . -}}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "adnek.fullname" . }}
+  labels:
+    {{- include "adnek.labels" . | nindent 4 }}
+data:
+  {{- range $k, $v := omit .Values.config "ADNEK_ROLES" "ADNEK_MIGRATE_ON_START" }}
+  {{ $k }}: {{ $v | toString | quote }}
+  {{- end }}
+  ADNEK_MIGRATE_ON_START: "false"
+{{- if not .Values.secrets.existingSecret }}
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: {{ include "adnek.fullname" . }}
+  labels:
+    {{- include "adnek.labels" . | nindent 4 }}
+type: Opaque
+stringData:
+  ADNEK_POSTGRES_URL: {{ .Values.secrets.postgresURL | quote }}
+  ADNEK_CLICKHOUSE_URL: {{ .Values.secrets.clickhouseURL | quote }}
+  ADNEK_NATS_URL: {{ .Values.secrets.natsURL | quote }}
+  ADNEK_VALKEY_URL: {{ .Values.secrets.valkeyURL | quote }}
+  {{- with .Values.secrets.secretKey }}
+  ADNEK_SECRET_KEY: {{ . | quote }}
+  {{- end }}
+  {{- with .Values.secrets.secretKeyPrevious }}
+  ADNEK_SECRET_KEY_PREVIOUS: {{ . | quote }}
+  {{- end }}
+  {{- with .Values.secrets.pseudonymKey }}
+  ADNEK_PSEUDONYM_KEY: {{ . | quote }}
+  {{- end }}
+  {{- with .Values.secrets.smtpPassword }}
+  ADNEK_SMTP_PASSWORD: {{ . | quote }}
+  {{- end }}
+  {{- with .Values.secrets.adminPassword }}
+  ADNEK_ADMIN_PASSWORD: {{ . | quote }}
+  {{- end }}
+{{- end }}

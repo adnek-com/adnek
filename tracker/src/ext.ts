@@ -1,0 +1,143 @@
+// adnek tracker extension (adnek-ext.js): Web Vitals and content tracking. adnek.js
+// loads it only when the snippet sets data-vitals="true" or data-content="true", so sites without them never pay
+// for its bytes. It talks to the tracker through the public command API only.
+
+import { xdHost } from './tracker'
+
+type adnek = (...args: unknown[]) => void
+const cmd: adnek = (...a) => (window as unknown as { adnek?: adnek }).adnek?.(...a)
+const page = () => location.href.split('#')[0]
+
+// Web Vitals from PerformanceObserver; the tracker sends the latest values once, when the page is first hidden.
+// ponytail: INP is the slowest interaction (web.dev's p98 differs only on pages with 50+ interactions) and LCP/FCP
+// of prerendered pages count from navigation start, not activation.
+export function vitals(): void {
+  const v = (k: string, n: number) => cmd('vitals', { [k]: Math.round(n * 1000) / 1000 })
+  const obs = (
+    type: string,
+    fn: (e: PerformanceEntry & Record<string, number>) => void,
+    o = {},
+  ) => {
+    try {
+      new PerformanceObserver((l) => {
+        for (const e of l.getEntries()) fn(e as PerformanceEntry & Record<string, number>)
+      }).observe({ type, buffered: true, ...o })
+    } catch {
+      // entry type not supported by this browser
+    }
+  }
+  const nav = performance.getEntriesByType('navigation')[0] as
+    | PerformanceNavigationTiming
+    | undefined
+  if (nav) v('ttfb', Math.max(0, nav.responseStart))
+  obs('paint', (e) => e.name === 'first-contentful-paint' && v('fcp', e.startTime))
+  obs('largest-contentful-paint', (e) => v('lcp', e.startTime))
+  // CLS: the largest session window of shifts (gaps < 1 s, window < 5 s) without recent input.
+  let cls = 0
+  let sum = 0
+  let first = 0
+  let prev = 0
+  obs('layout-shift', (e) => {
+    if (e.hadRecentInput) return
+    if (sum && e.startTime - prev < 1000 && e.startTime - first < 5000) sum += e.value
+    else {
+      sum = e.value
+      first = e.startTime
+    }
+    prev = e.startTime
+    if (sum > cls) {
+      cls = sum
+      v('cls', cls)
+    }
+  })
+  let inp = 0
+  obs(
+    'event',
+    (e) => {
+      if (e.interactionId && e.duration > inp) {
+        inp = e.duration
+        v('inp', inp)
+      }
+    },
+    { durationThreshold: 40 },
+  )
+}
+
+const SEL = '[data-adnek-content]'
+
+// The name, piece and target of a content block: data-adnek-content(-piece|-target), else the first image's
+// src and the block's link.
+export function contentInfo(el: Element): string[] {
+  const a = (k: string) => el.getAttribute(`data-adnek-content${k}`)
+  const link = (el.closest('a[href]') || el.querySelector('a[href]')) as HTMLAnchorElement | null
+  return [
+    a('') || '',
+    a('-piece') || el.querySelector('img')?.src || '',
+    a('-target') || link?.href || '',
+  ].map((s) => s.slice(0, 256))
+}
+
+// Content tracking: an impression when at least half of a block is visible (once per block and page), an
+// interaction on a click inside it.
+export function content(): void {
+  const seen = new WeakMap<Element, string>()
+  const io = new IntersectionObserver(
+    (es) => {
+      for (const e of es) {
+        if (e.isIntersecting && seen.get(e.target) !== page()) {
+          seen.set(e.target, page())
+          cmd('content', 'impression', ...contentInfo(e.target))
+        }
+      }
+    },
+    { threshold: 0.5 },
+  )
+  let pending = false
+  const scan = () => {
+    pending = false
+    for (const el of document.querySelectorAll(SEL)) io.observe(el)
+  }
+  scan()
+  // Blocks added later (SPA views, lazy sections): rescan at most twice a second.
+  new MutationObserver(() => {
+    if (!pending) pending = !!setTimeout(scan, 500)
+  }).observe(document.documentElement, { childList: true, subtree: true })
+  document.addEventListener(
+    'click',
+    (e) => {
+      const el = (e.target as Element | null)?.closest?.(SEL)
+      if (el) cmd('content', 'interaction', ...contentInfo(el))
+    },
+    { capture: true, passive: true },
+  )
+}
+
+// Cross-domain linking (§6): a click on a link to another of the site's domains adds the consented visitor id and
+// the time (adnek_xd=<id>.<unix seconds, base 36>); the tracker there adopts it if it is under 2 minutes old.
+// Without consent (cookieless) nothing is added: the cookieless id is per site, so the visit continues anyway.
+export function crossDomain(hosts: string[]): void {
+  const decorate = (e: MouseEvent) => {
+    const a = (e.target as Element | null)?.closest?.('a[href]') as HTMLAnchorElement | null
+    if (!a || !xdHost(a, hosts)) return
+    let vid: string | null = null
+    try {
+      vid = localStorage.getItem('adnek_vid')
+    } catch {
+      // storage blocked: no consented id to carry
+    }
+    const u = new URL(a.href)
+    u.searchParams.delete('adnek_xd')
+    if (vid) u.searchParams.set('adnek_xd', `${vid}.${Math.floor(Date.now() / 1e3).toString(36)}`)
+    a.href = u.href
+  }
+  document.addEventListener('click', decorate, { capture: true, passive: true })
+  document.addEventListener('auxclick', decorate, { capture: true, passive: true })
+}
+
+export function initExt(): void {
+  const data =
+    (document.querySelector('script[data-site]') as HTMLScriptElement | null)?.dataset || {}
+  if (data.vitals === 'true' && 'PerformanceObserver' in window) vitals()
+  if (data.content === 'true' && 'IntersectionObserver' in window) content()
+  if (data.crossDomain) crossDomain(data.crossDomain.split(/[\s,]+/))
+}

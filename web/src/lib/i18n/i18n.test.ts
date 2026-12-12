@@ -1,0 +1,83 @@
+import { isValidElement } from 'react'
+import { afterEach, describe, expect, it } from 'vitest'
+import { dimensionValueLabel, formatDuration } from '../format'
+import { de } from './de'
+import { en } from './en'
+import { initI18n, joinAnd, joinOr, lower, type Message, t, tr } from './index'
+
+afterEach(() => initI18n('en'))
+
+const forms = (m: Message) => (typeof m === 'string' ? [m] : [m.one, m.other])
+const placeholders = (s: string) => [...s.matchAll(/\{(\w+)\}/g)].map((x) => x[1]).sort()
+
+describe('i18n catalogs', () => {
+  // de.ts is typed against en.ts (missing or extra keys fail the typecheck); this also catches
+  // a translation that drops or renames a placeholder.
+  it('German has every English key with the same placeholders', () => {
+    const bad: string[] = []
+    for (const [key, value] of Object.entries(en) as [keyof typeof en, Message][]) {
+      const want = placeholders(forms(value).join(' '))
+      const deValue = de[key]
+      if (deValue === undefined) {
+        bad.push(`missing: ${key}`)
+        continue
+      }
+      for (const f of forms(deValue)) {
+        if (!f.trim()) bad.push(`empty: ${key}`)
+        const got = placeholders(f)
+        // A plural form may leave out {count}-free words, but never invent or lose a placeholder
+        // other than {article} (German has no a/an).
+        const need = want.filter((p) => p !== 'article')
+        if (need.some((p) => !got.includes(p)) || got.some((p) => !want.includes(p)))
+          bad.push(`${key} → ${f}`)
+      }
+    }
+    expect(bad).toEqual([])
+  })
+
+  it('English values match their keys except plurals', () => {
+    const bad = Object.entries(en).filter(
+      ([k, v]) => typeof v === 'string' && v !== k && !k.includes('|'),
+    )
+    expect(bad).toEqual([])
+  })
+})
+
+describe('t', () => {
+  it('interpolates, formats numbers and picks plural forms', () => {
+    expect(t('Switch to {name}', { name: 'Shop' })).toBe('Switch to Shop')
+    expect(t('{count} visits', { count: 1 })).toBe('1 visit')
+    expect(t('{count} visits', { count: 1234 })).toMatch(/^1.234 visits$/)
+    expect(t('Switch to {name}', { name: undefined })).toBe('Switch to ')
+  })
+
+  it('switches to German after initI18n("de")', async () => {
+    await initI18n('de')
+    expect(t('Save')).toBe('Speichern')
+    expect(t('{count} visits', { count: 1 })).toBe('1 Besuch')
+    expect(t('{count} visits', { count: 2 })).toBe('2 Besuche')
+    expect(document.documentElement.lang).toBe('de')
+    expect(lower('Besuche')).toBe('Besuche')
+    expect(joinAnd(['A', 'B', 'C'])).toBe('A, B und C')
+  })
+
+  it('formats durations and regions in German', async () => {
+    await initI18n('de')
+    expect(formatDuration(45)).toBe('45 s')
+    expect(formatDuration(75)).toBe('1 Min. 15 s')
+    expect(formatDuration(3900)).toBe('1 Std. 05 Min.')
+    expect(dimensionValueLabel('region', 'DE-BY', 'de')).toBe('Bayern')
+    expect(dimensionValueLabel('region', 'DE-BY', 'en')).toBe('Bavaria')
+  })
+
+  it('lower-cases labels and joins lists in English', () => {
+    expect(lower('Visits')).toBe('visits')
+    expect(joinAnd(['a', 'b', 'c'])).toBe('a, b and c')
+    expect(joinOr(['a', 'b'])).toBe('a or b')
+  })
+
+  it('tr places React nodes', () => {
+    const parts = tr('Go to the {link} or press ⌘K to search.', { link: 'Overview' }) as unknown[]
+    expect(parts.filter(isValidElement)).toHaveLength(1)
+  })
+})

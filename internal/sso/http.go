@@ -1,0 +1,369 @@
+package sso
+
+import (
+	"context"
+	"errors"
+	"log/slog"
+	"net/http"
+	"net/url"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/adnek-com/adnek/internal/audit"
+	"github.com/adnek-com/adnek/internal/authz"
+	"github.com/adnek-com/adnek/internal/iam"
+)
+
+// stateCookie carries the sealed login state; SameSite=Lax so it comes back on the IdP's top-level redirect.
+const stateCookie = "__Host-adnek_sso"
+
+// sessionCookie is auth.CookieName (internal/auth imports iam; repeating the name avoids nothing worse).
+const sessionCookie = "__Host-adnek_session"
+
+// Mount registers the browser endpoints (plain redirects, not JSON):
+//
+//	GET /api/v1/auth/sso/start?email=…&return_to=/path   home realm discovery by the email's verified domain
+//	GET /api/v1/auth/sso/start?reauth=1&return_to=…      step-up or "SSO required": the session user's domain
+//	GET /api/v1/auth/sso/start?test=1&org=N              an owner tests the org's connection
+//	GET /api/v1/auth/sso/callback                        the OIDC redirect URI registered at the IdP
+//	GET /api/v1/auth/sso/saml/{org}/metadata             SAML SP metadata (its URL is the SP entityID)
+//	POST /api/v1/auth/sso/saml/{org}/acs                 SAML assertion consumer service (HTTP-POST binding)
+func (s *Service) Mount(mux *http.ServeMux) {
+	mux.HandleFunc("GET "+StartPath, s.handleStart)
+	mux.HandleFunc("GET "+CallbackPath, s.handleCallback)
+	mux.HandleFunc("GET "+samlPrefix+"{org}/metadata", s.handleSAMLMetadata)
+	mux.HandleFunc("POST "+samlPrefix+"{org}/acs", s.handleACS)
+}
+
+// safeReturn allows same-origin paths only (no open redirect).
+func safeReturn(v string) string {
+	if strings.HasPrefix(v, "/") && !strings.HasPrefix(v, "//") && !strings.HasPrefix(v, "/\\") && len(v) <= 2048 {
+		return v
+	}
+	return ""
+}
+
+func loginError(code string) string { return "/login?sso_error=" + url.QueryEscape(code) }
+
+func testResult(q url.Values) string { return "/settings/sso?" + q.Encode() }
+
+func (s *Service) principal(r *http.Request) (authz.Principal, iam.Session, bool) {
+	c, err := r.Cookie(sessionCookie)
+	if err != nil || c.Value == "" {
+		return authz.Principal{}, iam.Session{}, false
+	}
+	p, sess, err := s.users.AuthenticateSession(r.Context(), c.Value)
+	return p, sess, err == nil
+}
+
+func (s *Service) handleStart(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	q := r.URL.Query()
+	ret := safeReturn(q.Get("return_to"))
+	mode := modeLogin
+	var (
+		c   Connection
+		err error
+	)
+	switch {
+	case q.Get("test") != "":
+		mode = modeTest
+		p, _, ok := s.principal(r)
+		org, perr := strconv.ParseUint(q.Get("org"), 10, 32)
+		// Owners only; a stale sign-in is fine here (nothing changes), so step-up is not demanded.
+		if d := authz.Decide(p, authz.SecurityManage, authz.Org(uint32(org))); !ok || perr != nil ||
+			(!d.Allowed() && d.Outcome != authz.ReauthRequired) {
+			http.NotFound(w, r)
+			return
+		}
+		c, err = s.store.SSOConnection(ctx, uint32(org))
+		if err != nil {
+			http.Redirect(w, r, testResult(url.Values{"sso_test": {"config"}}), http.StatusFound)
+			return
+		}
+	case q.Get("email") != "":
+		c, err = s.connectionForEmail(ctx, q.Get("email"))
+	default: // a signed-in user: the session's own email decides
+		if q.Get("reauth") != "" {
+			mode = modeReauth
+		}
+		p, _, ok := s.principal(r)
+		if !ok {
+			http.Redirect(w, r, loginError("unavailable"), http.StatusFound)
+			return
+		}
+		var u iam.User
+		if u, err = s.users.User(ctx, p.UserID); err == nil {
+			c, err = s.connectionForEmail(ctx, u.Email)
+		}
+	}
+	if err != nil {
+		if !errors.Is(err, iam.ErrNotFound) {
+			slog.ErrorContext(ctx, "sso start", "err", err)
+		}
+		http.Redirect(w, r, loginError("unavailable"), http.StatusFound)
+		return
+	}
+	begin := s.begin
+	if c.Type == TypeSAML {
+		begin = s.beginSAML
+	}
+	authURL, state, err := begin(ctx, c, mode, ret)
+	if err != nil {
+		s.audit(ctx, r, audit.Event{OrgID: c.OrgID, Action: "sso.login", Outcome: audit.Failure,
+			TargetType: "sso_connection", TargetID: strconv.FormatInt(c.ID, 10), Details: map[string]any{"reason": "config", "error": idpError(err)}})
+		if mode == modeTest {
+			http.Redirect(w, r, testResult(url.Values{"sso_test": {"config"}, "detail": {idpError(err)}}), http.StatusFound)
+			return
+		}
+		http.Redirect(w, r, loginError("config"), http.StatusFound)
+		return
+	}
+	if c.Type == TypeSAML {
+		setSAMLState(w, state, int(stateTTL.Seconds()))
+	} else {
+		http.SetCookie(w, &http.Cookie{Name: stateCookie, Value: state, Path: "/", MaxAge: int(stateTTL.Seconds()),
+			Secure: true, HttpOnly: true, SameSite: http.SameSiteLaxMode})
+	}
+	http.Redirect(w, r, authURL, http.StatusFound)
+}
+
+func (s *Service) handleCallback(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	q := r.URL.Query()
+	http.SetCookie(w, &http.Cookie{Name: stateCookie, Value: "", Path: "/", MaxAge: -1, Secure: true, HttpOnly: true, SameSite: http.SameSiteLaxMode})
+	ck, err := r.Cookie(stateCookie)
+	if err != nil {
+		http.Redirect(w, r, loginError("state"), http.StatusFound)
+		return
+	}
+	st, ok := s.openState(ck.Value, q.Get("state"))
+	if !ok {
+		http.Redirect(w, r, loginError("state"), http.StatusFound)
+		return
+	}
+	c, err := s.store.SSOConnectionByID(ctx, st.Conn)
+	if err != nil || c.Type != TypeOIDC || (!c.Enabled && st.Mode != modeTest) {
+		http.Redirect(w, r, loginError("unavailable"), http.StatusFound)
+		return
+	}
+	var id Identity
+	if e := q.Get("error"); e != "" {
+		err = fail("idp", errors.New(truncate(e+": "+q.Get("error_description"), 300)))
+	} else {
+		id, err = s.exchange(ctx, c, st, q.Get("code"))
+	}
+	s.complete(w, r, c, st, id, err)
+}
+
+// complete finishes a verified (or failed) IdP round trip of either protocol: the two-step rule of the connection,
+// then the test result, or the sign-in and the redirect back.
+func (s *Service) complete(w http.ResponseWriter, r *http.Request, c Connection, st loginState, id Identity, err error) {
+	ctx := r.Context()
+	if err == nil {
+		err = applyMFA(c, &id)
+	}
+	if err == nil && st.Mode != modeTest {
+		err = freshAuth(st.Mode, &id, time.Now())
+	}
+	if st.Mode == modeTest {
+		s.finishTest(w, r, c, id, err)
+		return
+	}
+	if err == nil {
+		err = s.signIn(ctx, w, r, c, id)
+	}
+	if err != nil {
+		code := "config"
+		var ec *errCode
+		if errors.As(err, &ec) {
+			code = ec.code
+		} else {
+			slog.ErrorContext(ctx, "sso sign-in", "err", err)
+		}
+		s.audit(ctx, r, audit.Event{OrgID: c.OrgID, Action: "sso.login", Outcome: audit.Failure, ActorLabel: id.Email,
+			TargetType: "sso_connection", TargetID: strconv.FormatInt(c.ID, 10), Details: map[string]any{"reason": code, "error": truncate(err.Error(), 300)}})
+		http.Redirect(w, r, loginError(code), http.StatusFound)
+		return
+	}
+	ret := safeReturn(st.Return)
+	if ret == "" {
+		ret = "/"
+	}
+	http.Redirect(w, r, ret, http.StatusFound)
+}
+
+// freshAuth (SEC-09): a step-up needs the IdP's statement of a sign-in within authz.StepUpMaxAge (OIDC
+// auth_time, SAML AuthnInstant); an IdP that ignores prompt=login/max_age=0 or ForceAuthn and omits it fails with
+// "stale". A plain sign-in without that statement gets a session that is already too old for step-up, so the first
+// sensitive operation sends the user through a forced IdP sign-in.
+func freshAuth(mode string, id *Identity, now time.Time) error {
+	if !id.AuthTime.IsZero() && now.Sub(id.AuthTime) <= authz.StepUpMaxAge {
+		return nil
+	}
+	if mode == modeReauth {
+		return fail("stale", nil)
+	}
+	if id.AuthTime.IsZero() {
+		id.AuthTime = now.Add(-authz.StepUpMaxAge - time.Second)
+	}
+	return nil
+}
+
+func truncate(s string, n int) string {
+	if len(s) > n {
+		return s[:n]
+	}
+	return s
+}
+
+func (s *Service) finishTest(w http.ResponseWriter, r *http.Request, c Connection, id Identity, err error) {
+	q := url.Values{}
+	ev := audit.Event{OrgID: c.OrgID, Action: "sso.tested", TargetType: "sso_connection", TargetID: strconv.FormatInt(c.ID, 10),
+		ActorLabel: id.Email}
+	if p, _, ok := s.principal(r); ok {
+		ev.ActorType, ev.ActorID = audit.ActorUser, p.UserID
+	}
+	if err != nil {
+		code := "config"
+		var ec *errCode
+		if errors.As(err, &ec) {
+			code = ec.code
+		}
+		q.Set("sso_test", code)
+		q.Set("detail", truncate(err.Error(), 200))
+		ev.Outcome, ev.Details = audit.Failure, map[string]any{"reason": code, "error": truncate(err.Error(), 300)}
+	} else {
+		role := mappedRole(c.RoleMapping, id.Groups)
+		if role == "" {
+			role = c.DefaultRole
+		}
+		q.Set("sso_test", "ok")
+		q.Set("email", id.Email)
+		q.Set("role", string(role))
+		q.Set("groups", strconv.Itoa(len(id.Groups)))
+		q.Set("aal", strconv.Itoa(int(id.AAL)))
+		q.Set("mfa", id.MFA)
+		ev.Details = map[string]any{"groups": len(id.Groups), "role": string(role), "aal": id.AAL, "mfa": id.MFA}
+	}
+	s.audit(r.Context(), r, ev)
+	http.Redirect(w, r, testResult(q), http.StatusFound)
+}
+
+// signIn resolves the IdP identity to a user and membership (linking, JIT, role mapping) and sets the session.
+//
+// Rules: the email domain must be in the connection's allowed domains (if any); a known identity
+// (connection, sub) signs in its user; otherwise the email's domain must be verified by the connection's org, and
+// then an existing user with that email is linked (only if the address is verified), or (JIT) a new verified user is
+// created. A missing membership
+// is added with the mapped or default role when JIT is on. With group mappings the role follows the IdP on every
+// sign-in, except for owners.
+func (s *Service) signIn(ctx context.Context, w http.ResponseWriter, r *http.Request, c Connection, id Identity) error {
+	domain := emailDomain(id.Email)
+	if len(c.AllowedDomains) > 0 && !slices.Contains(c.AllowedDomains, domain) {
+		return fail("domain", nil)
+	}
+	verifiedOrg, err := s.store.VerifiedDomainOrg(ctx, domain)
+	if err != nil && !errors.Is(err, iam.ErrNotFound) {
+		return err
+	}
+	domainOK := err == nil && verifiedOrg == c.OrgID
+	var u iam.User
+	uid, err := s.store.IdentityUser(ctx, c.ID, id.Subject)
+	switch {
+	case err == nil:
+		if u, err = s.users.User(ctx, uid); err != nil {
+			return err
+		}
+	case !errors.Is(err, iam.ErrNotFound):
+		return err
+	case !domainOK:
+		return fail("domain", nil)
+	default:
+		u, err = s.users.UserByEmail(ctx, id.Email)
+		if errors.Is(err, iam.ErrNotFound) {
+			if !c.JITEnabled {
+				return fail("no_account", nil)
+			}
+			u, err = s.users.CreateUser(ctx, iam.NewUser{Email: id.Email, Name: id.Name, Verified: true})
+			if errors.Is(err, iam.ErrConflict) { // created concurrently
+				u, err = s.users.UserByEmail(ctx, id.Email)
+			}
+			if err == nil {
+				s.audit(ctx, r, audit.Event{OrgID: c.OrgID, ActorType: audit.ActorSystem, ActorLabel: "sso", Action: "user.created",
+					TargetType: "user", TargetID: strconv.FormatInt(u.ID, 10), Details: map[string]any{"via": "sso_jit"}})
+			}
+		}
+		if err != nil {
+			return err
+		}
+		// SEC-01: never link an IdP identity to an account whose address was not proven (a copied-link invitation or
+		// a self-made account): whoever set its password could be someone else, and the link would hand them the
+		// victim's SSO identity and memberships. The owner of the address confirms it first (signed in, "verify
+		// email"), then SSO links.
+		if u.EmailVerifiedAt == nil {
+			return fail("unverified_account", nil)
+		}
+	}
+	if u.Status != "active" {
+		return fail("disabled", nil)
+	}
+	mapped := mappedRole(c.RoleMapping, id.Groups)
+	if len(c.RoleMapping) > 0 && mapped == "" {
+		mapped = c.DefaultRole
+	}
+	lw := LoginWrite{ConnectionID: c.ID, OrgID: c.OrgID, Subject: id.Subject, UserID: u.ID, SetRole: mapped}
+	m, err := s.store.Membership(ctx, c.OrgID, u.ID)
+	switch {
+	case errors.Is(err, iam.ErrNotFound):
+		if !c.JITEnabled || !domainOK {
+			return fail("no_account", nil)
+		}
+		lw.JoinRole = c.DefaultRole
+		if mapped != "" {
+			lw.JoinRole = mapped
+		}
+	case err != nil:
+		return err
+	case m.Role == authz.RoleOwner || m.Role == mapped:
+		lw.SetRole = ""
+	}
+	role, joined, err := s.store.RecordSSOLogin(ctx, lw)
+	if err != nil {
+		return err
+	}
+	actor := audit.Event{OrgID: c.OrgID, ActorType: audit.ActorUser, ActorID: u.ID, ActorLabel: u.Email,
+		TargetType: "user", TargetID: strconv.FormatInt(u.ID, 10)}
+	switch {
+	case joined:
+		e := actor
+		e.Action, e.Details = "member.joined", map[string]any{"via": "sso_jit", "role": string(role)}
+		s.audit(ctx, r, e)
+	case lw.SetRole != "":
+		e := actor
+		e.Action, e.Details = "member.role_changed", map[string]any{"via": "sso_group_mapping", "from": string(m.Role), "to": string(role)}
+		s.audit(ctx, r, e)
+	}
+	// Signing in replaces the browser's current session (step-up rotates, no fixation).
+	if _, old, ok := s.principal(r); ok {
+		_ = s.users.Logout(ctx, old.ID)
+	}
+	var cl iam.Client
+	if s.cfg.Client != nil {
+		cl = s.cfg.Client(r)
+	}
+	ns, err := s.users.StartSSOSession(ctx, u.ID, c.ID, id.AAL, id.AuthTime, id.MFA, cl)
+	if err != nil {
+		return err
+	}
+	e := actor
+	e.Action, e.CredentialType, e.CredentialID = "sso.login", string(authz.CredSession), ns.Session.ID
+	e.TargetType, e.TargetID = "sso_connection", strconv.FormatInt(c.ID, 10)
+	e.Details = map[string]any{"aal": id.AAL, "mfa": id.MFA, "mfa_trust": c.MFATrust, "type": c.Type}
+	s.audit(ctx, r, e)
+	http.SetCookie(w, &http.Cookie{Name: sessionCookie, Value: ns.Cookie, Path: "/", Expires: ns.Session.ExpiresAt,
+		Secure: true, HttpOnly: true, SameSite: http.SameSiteLaxMode})
+	return nil
+}

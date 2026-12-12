@@ -1,0 +1,69 @@
+# UI guidelines
+
+The rules every change to `web/` must follow. Many are enforced by `web/src/design-rules.test.ts`; the rest are
+checked in review. When in doubt, copy an existing page that does the same thing.
+
+## Principles
+
+- **Numbers first.** A view leads with the figure that answers its question (value and change); charts and tables
+  follow. Chrome stays quieter than data: one hairline per container, no decorative fills.
+- **Colour is for data.** The interface is monochrome. Colour appears only in data series, deltas and statuses, and
+  is never the only signal: deltas have an arrow and a sign, statuses an icon and a word.
+- **Labels come from the catalog.** Metric and dimension names and descriptions come from the semantic catalog
+  (`GET /api/v1/catalog`); the UI never writes its own definitions.
+- **The URL is the state.** Site, range, comparison, filters, segment, metric and sort live in the URL, so every view
+  can be shared and bookmarked.
+- **Calm.** No motion the user did not cause; follow the system appearance, contrast and reduced-motion settings.
+
+## Tokens and styling
+
+- Use the semantic tokens through Tailwind (`bg-card`, `text-fg-muted`, `border-border`, `outline-ring`, …), never
+  primitives. No `#hex`, `bg-white`, arbitrary values (`text-[…]`), `text-xs|sm|base` or `min-[…px]:` in
+  `web/src/features/**`. Chart colours live in `web/src/lib/chart-theme.ts`.
+- Mix colours in `oklab`, never `oklch` (hue interpolation turns red plus grey into violet).
+- No sparkle icons; use `Bot` for AI assistants.
+- Status borders and banners use the static `--danger-border`, `--warning-border`, `--success-border`,
+  `--info-border` tokens. Status badges only when a state differs from the norm; success shows nothing.
+
+## Numbers, dates and text
+
+- **Every number on screen goes through `web/src/lib/format.ts`** (`formatCount`, `formatPercent`, `formatMoney`,
+  `formatDuration`, `formatDay`, …). `new Intl.NumberFormat` anywhere else fails the design-rules test.
+- Missing values render as `–` (with a screen-reader reason), never `0`, `NaN` or an empty cell. A measured zero is
+  `0`; a module with no objects says "None yet".
+- Dates are in the site's time zone.
+- **Every user-visible string goes through `t()`** from `web/src/lib/i18n` (English text as key; `de.ts` is typed
+  against `en.ts`, so a missing German entry fails `tsc`). Use `t('{count} visits', { count })` for plurals and
+  `tr()` for sentences that contain links or markup; never build a sentence from fragments. No raw text in JSX
+  outside `code`/`kbd`, and no literal words in `aria-label`, `title`, `placeholder` or `alt`.
+- Placeholders start with "e.g." and never replace a visible label.
+
+## Layout
+
+- Every page has one container (`<Page>`, `components/layout/page.tsx`): reports are fluid, settings and other
+  `wide` pages are centred at 72rem. Nothing renders outside its container.
+- **Card grids** (`CardGrid`, `Stack` in `components/ui/card-grid.tsx`): 12 columns, gap 16, and only the layouts
+  `12`, `8-4`, `4-8`, `6-6`, `4-4-4`. The column count divides the number of cards in the row (three cards are
+  `4-4-4`), so a row never ends with an empty cell. Cards in a row have equal heights; footers are pinned to the
+  bottom. Responsive collapse follows the container width, never viewport media queries.
+- **Settings panes** use the templates in `components/settings/page.tsx`: `SettingsOverview` (overview),
+  `FormPage` with an optional `Aside` (form), `CollectionPage` (tables), `LongFormPage` with `SectionNav` (four or
+  more sections). In two-column templates nothing spans both columns. A dirty pane saves only through the shared
+  SaveBar (`components/settings/save-bar.tsx`).
+- Create actions sit in the head row, trailing, with one label pattern ("New goal", "Add site", "Invite people");
+  card headers never carry a primary action.
+- Empty and error states use `EmptyState` (`components/ui/empty-state.tsx`); error copy names the object ("This map
+  couldn't load."), never exception text.
+- One style per state: the current navigation row gets the ink tick (`current-tick`), selection a fill or underline,
+  hover a `--muted` fill.
+
+## Accessibility (WCAG 2.2 AA)
+
+- Everything is reachable by keyboard; composite widgets use arrow keys with roving tabindex. Focus is always
+  visible and never hidden under the sticky bar.
+- Targets are at least 28 px on fine pointers and 44 px on touch.
+- Text contrast is at least 4.5:1, control boundaries and chart series at least 3:1, in light and dark themes.
+- Use `aria-current` for the current page, `aria-pressed`/`aria-selected` for toggles and tabs, `role="alert"` for
+  errors. A focused chart moves its crosshair with the arrow keys and announces the values.
+- Password fields never carry `autocomplete="off"` (browsers ignore it and it breaks password managers).
+- The acceptance suite runs axe on key pages (no serious or critical violations): `e2e/tests/security.spec.ts`.

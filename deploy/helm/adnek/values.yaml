@@ -1,0 +1,227 @@
+# adnek runs from one image, either split by role (mode: split, default: collector, worker and api Deployments, mcp
+# optional) or as one Deployment running every role (mode: all, small installs). Sizing examples: ci/small-values.yaml
+# (S), ci/medium-values.yaml (M), ci/large-values.yaml (L); docs/install/kubernetes-helm.md.
+# Datastores are NOT part of this chart: run them with operators (see deploy/k8s/examples) or use managed services.
+
+# split: one Deployment per entry under components (scale collector, worker and api independently; needs an external
+# NATS JetStream and, with more than one worker pod, Valkey). all: one Deployment with every role (see all: below).
+mode: split
+
+image:
+  repository: ghcr.io/adnek-com/adnek
+  tag: ""          # defaults to .Chart.AppVersion
+  pullPolicy: IfNotPresent
+imagePullSecrets: []
+
+# Non-secret configuration, rendered into a ConfigMap (env vars; reference table in docs/configuration.md, source
+# internal/config/config.go). Values below are the built-in defaults unless noted; empty means unset.
+# ADNEK_ROLES is set per component; ADNEK_MIGRATE_ON_START is forced to "false" (migrations run in the hook Job).
+# Fixed by the chart: ADNEK_HTTP_ADDR (:8080) and ADNEK_METRICS_ADDR (:9090) match the container ports;
+# ADNEK_NATS_DATA_DIR is unused (external NATS). ADNEK_GEOIP_PATH belongs under components.worker.env.
+config:
+  ADNEK_BASE_URL: "https://analytics.example.com"
+  ADNEK_LOG_LEVEL: "info"
+  ADNEK_LOG_FORMAT: "json"
+  # JetStream stream replicas: the node count of your external NATS cluster (1 or 3). mode: all with embedded NATS
+  # forces 1.
+  ADNEK_NATS_REPLICAS: "3"
+  # CIDRs whose X-Forwarded-For is believed for the client IP: set it to your ingress controller's pod CIDR
+  # (e.g. "10.244.0.0/16"), nothing broader. Empty = XFF ignored (every visitor gets the ingress pod's IP, so
+  # per-IP rate limits and geo are wrong, but nothing can be spoofed). Never use a broad range like 10.0.0.0/8:
+  # a LoadBalancer Service with externalTrafficPolicy: Cluster SNATs clients to node IPs, which then fall inside
+  # the trusted range and let any client forge X-Forwarded-For (rate-limit bypass, forged audit IPs).
+  ADNEK_TRUSTED_PROXIES: ""
+  ADNEK_SESSION_TIMEOUT: "30m"
+  ADNEK_QUERY_TIMEOUT: "30s"
+  ADNEK_SHUTDOWN_TIMEOUT: "20s"
+  ADNEK_INGEST_BATCH_SIZE: "5000"
+  ADNEK_INGEST_FLUSH_INTERVAL: "1s"
+  ADNEK_SITE_REFRESH_INTERVAL: "30s"
+  # Abuse limits (docs/configuration.md "Abuse limits"): read deadline for headers + body; events/s and burst per
+  # client address on the collector (per pod; 0 disables); concurrent analytics queries per org (0 disables);
+  # heap budget of the in-memory session store (only without Valkey).
+  ADNEK_HTTP_READ_TIMEOUT: "15s"
+  ADNEK_COLLECTOR_RATE: "50"
+  ADNEK_COLLECTOR_BURST: "200"
+  ADNEK_QUERY_CONCURRENCY_PER_ORG: "4"
+  ADNEK_SESSION_MAX_BYTES: "268435456"
+  # OAuth for MCP clients runs when ADNEK_BASE_URL is https. Dynamic Client Registration for clients without a
+  # metadata document (default on until 2027-07).
+  ADNEK_OAUTH_DCR: "true"
+  # Passkeys: relying party id and allowed origins (comma list); empty = host / origin of ADNEK_BASE_URL.
+  ADNEK_PASSKEY_RP_ID: ""
+  ADNEK_PASSKEY_ORIGINS: ""
+  # Optional SMTP for invitations and password resets: smtp://user@host:587 (STARTTLS) or smtps://user@host:465.
+  # The password goes into secrets.smtpPassword. ADNEK_MAIL_FROM is required with ADNEK_SMTP_URL.
+  ADNEK_SMTP_URL: ""
+  ADNEK_MAIL_FROM: ""
+  # Headless first administrator, applied at start only while no user exists (password: secrets.adminPassword).
+  ADNEK_ADMIN_EMAIL: ""
+  ADNEK_ADMIN_ORG: ""
+  # Host separation (docs/tracking/multi-domain.md): extra hosts that serve the UI/API besides ADNEK_BASE_URL's host (comma
+  # list); ADNEK_STRICT_HOSTS=true answers 404 on every host that is neither an admin nor a tracking host (probes on
+  # pod IPs keep working); the public addresses tracking-host DNS records point at (shown in Settings).
+  ADNEK_ADMIN_HOSTS: ""
+  ADNEK_STRICT_HOSTS: "false"
+  ADNEK_PUBLIC_IPS: ""
+
+# Must be >= 5s (preStop sleep) + ADNEK_SHUTDOWN_TIMEOUT + 5s, or pods are killed mid-drain.
+terminationGracePeriodSeconds: 40
+
+# Credentials -> Secret. Either set the values here or point existingSecret at a Secret that has the keys
+# ADNEK_POSTGRES_URL, ADNEK_CLICKHOUSE_URL, ADNEK_NATS_URL and ADNEK_VALKEY_URL, and optionally ADNEK_SECRET_KEY,
+# ADNEK_SMTP_PASSWORD and ADNEK_ADMIN_PASSWORD (every key of the Secret becomes an env var, so the *_FILE
+# variants of these are not needed here).
+secrets:
+  existingSecret: ""
+  postgresURL: ""    # postgres://adnek:PASS@adnek-pg-rw:5432/adnek?sslmode=require
+  clickhouseURL: ""  # clickhouse://adnek:PASS@clickhouse-adnek:9000/adnek
+  natsURL: ""        # nats://adnek:PASS@nats:4222 (required in mode split, where collector and worker run in separate
+                     # pods, and in mode all without embeddedNATS; use auth, see deploy/k8s/examples/nats-values.yaml;
+                     # tls:// with TLS)
+  valkeyURL: ""      # redis://:PASS@valkey:6379 or rediss://… with TLS (required once more than one worker pod runs:
+                     # in-memory sessions are per process)
+  # With existingSecret the chart reads that Secret at install time (helm lookup) and applies the same NATS/Valkey
+  # checks; helm template and --dry-run cannot see it and skip them.
+  # ADNEK_SECRET_KEY: 32 random bytes, base64 (`openssl rand -base64 32`). Encrypts TOTP secrets and passkey
+  # state; without it authenticator apps and passkeys are off. Back it up; never rotate by replacing it.
+  secretKey: ""
+  # Key rotation (docs/configuration.md › Rotating the secret key): the old key while `adnek secrets rotate` re-encrypts,
+  # and the pseudonymisation key that keeps user-id hashes stable when secretKey changes. Never put them in `config`
+  # (a plaintext ConfigMap).
+  secretKeyPrevious: ""  # ADNEK_SECRET_KEY_PREVIOUS
+  pseudonymKey: ""       # ADNEK_PSEUDONYM_KEY
+  smtpPassword: ""   # ADNEK_SMTP_PASSWORD
+  adminPassword: ""  # ADNEK_ADMIN_PASSWORD (with config.ADNEK_ADMIN_EMAIL)
+
+migrations:
+  enabled: true      # helm pre-install/pre-upgrade Job running `adnek migrate`
+  backoffLimit: 3
+  activeDeadlineSeconds: 600
+  resources:
+    requests: { cpu: 50m, memory: 64Mi }
+    limits: { memory: 256Mi }
+
+# One Deployment + Service per component. Add keys under `env` for per-component overrides.
+components:
+  collector:
+    enabled: true
+    roles: collector
+    replicas: 2
+    resources:
+      requests: { cpu: 100m, memory: 128Mi }
+      limits: { memory: 256Mi }
+    autoscaling: { enabled: false, minReplicas: 2, maxReplicas: 10, targetCPUUtilizationPercentage: 70 }
+    pdb: { enabled: true, maxUnavailable: 1 }
+    env: {}
+  worker:
+    enabled: true
+    roles: worker
+    replicas: 2
+    resources:
+      requests: { cpu: 200m, memory: 256Mi }
+      limits: { memory: 1Gi }
+    # ponytail: CPU-based HPA only; scale on JetStream consumer lag with KEDA when queue lag matters.
+    autoscaling: { enabled: false, minReplicas: 2, maxReplicas: 8, targetCPUUtilizationPercentage: 70 }
+    pdb: { enabled: true, maxUnavailable: 1 }
+    # Geo enrichment runs here: mount an MMDB file (root fs is read-only) and point ADNEK_GEOIP_PATH at it, e.g.
+    #   env: { ADNEK_GEOIP_PATH: /geoip/dbip-city-lite.mmdb }
+    #   volumes: [{ name: geoip, persistentVolumeClaim: { claimName: adnek-geoip, readOnly: true } }]
+    #   volumeMounts: [{ name: geoip, mountPath: /geoip, readOnly: true }]
+    env: {}
+    volumes: []
+    volumeMounts: []
+  api:
+    enabled: true
+    roles: api,mcp,web   # api,web when the mcp component below is enabled
+    replicas: 2
+    resources:
+      requests: { cpu: 100m, memory: 128Mi }
+      limits: { memory: 512Mi }
+    autoscaling: { enabled: false, minReplicas: 2, maxReplicas: 6, targetCPUUtilizationPercentage: 70 }
+    pdb: { enabled: true, maxUnavailable: 1 }
+    env: {}
+  # Optional: MCP (AI clients) in its own pods, so long-running AI queries do not compete with the UI. When enabled
+  # the Ingress routes /mcp here; set components.api.roles to api,web.
+  mcp:
+    enabled: false
+    roles: mcp
+    replicas: 2
+    resources:
+      requests: { cpu: 100m, memory: 128Mi }
+      limits: { memory: 512Mi }
+    autoscaling: { enabled: false, minReplicas: 2, maxReplicas: 4, targetCPUUtilizationPercentage: 70 }
+    pdb: { enabled: true, maxUnavailable: 1 }
+    env: {}
+
+# mode: all — one Deployment (<fullname>-all) running every role. With embeddedNATS (default) the event queue
+# lives in the pod: exactly one replica, Recreate rollouts, no NATS or Valkey needed. The queue holds only events not
+# yet written to ClickHouse (seconds); emptyDir loses that backlog when the pod is deleted, a PVC keeps it:
+#   natsVolume: { persistentVolumeClaim: { claimName: adnek-nats } }
+# For more than one replica set embeddedNATS: false, secrets.natsURL and secrets.valkeyURL.
+all:
+  replicas: 1
+  embeddedNATS: true
+  # Volume source for the queue; empty = emptyDir with sizeLimit 2Gi and a 1 GiB queue. With a volume the queue
+  # takes half its free space, up to 10 GiB (at least 1 GiB free); env.ADNEK_QUEUE_MAX_BYTES overrides both.
+  natsVolume: {}
+  resources:
+    requests: { cpu: 250m, memory: 512Mi }
+    limits: { memory: 2Gi }
+  autoscaling: { enabled: false, minReplicas: 2, maxReplicas: 4, targetCPUUtilizationPercentage: 70 }
+  pdb: { enabled: true, maxUnavailable: 1 }
+  env: {}
+  volumes: []
+  volumeMounts: []
+
+ingress:
+  enabled: false
+  className: ""
+  # Bound slow clients at the edge too (adnek itself cuts header/body reads after ADNEK_HTTP_READ_TIMEOUT, 15s),
+  # but keep the upstream read timeout long for the SSE stream /api/v1/sites/{id}/live (10 min). ingress-nginx:
+  # set client-header-timeout: "10" and client-body-timeout: "15" in the controller ConfigMap, and here
+  #   nginx.ingress.kubernetes.io/proxy-read-timeout: "660"
+  annotations: {}
+  host: analytics.example.com
+  tls: []            # - secretName: adnek-tls
+                     #   hosts: [analytics.example.com]
+  # First-party tracking hosts (docs/tracking/multi-domain.md): one per website, e.g. analytics.example.org for
+  # www.example.org, each with a DNS A/AAAA record to the ingress. They get ingress rules for the collector paths
+  # only (tracker script, event and compatible collector endpoints, /healthz). Also set the host per site in Settings ›
+  # Tracking & snippets (or PATCH /api/v1/sites/{id} tracking_host), or adnek answers 404 on it.
+  trackingHosts: []  # - analytics.example.org
+  # Add one TLS entry per tracking host (secret <release>-tracking-<host with dashes>). With cert-manager, put
+  #   cert-manager.io/cluster-issuer: letsencrypt
+  # under annotations and every listed host gets its certificate automatically.
+  trackingTLS: true
+
+serviceMonitor:
+  enabled: false     # requires the Prometheus Operator CRDs
+  interval: 30s
+  labels: {}
+
+# Queue backlog alerts (docs/operations.md "Monitoring") as a PrometheusRule; needs the Prometheus Operator CRDs.
+prometheusRule:
+  enabled: false
+  lagSeconds: 600    # AdnekIngestLag: oldest waiting event older than this for 10 minutes
+  labels: {}         # e.g. release: kube-prometheus-stack (the rule selector of your Prometheus)
+
+# Spread each component's pods across nodes and zones: whenUnsatisfiable per topology key (ScheduleAnyway = best
+# effort, DoNotSchedule = hard; "" drops the constraint). Use DoNotSchedule for hostname in large clusters so two
+# replicas never share a node.
+topologySpread:
+  hostname: ScheduleAnyway
+  zone: ScheduleAnyway
+
+# NetworkPolicy per component (ingress only): HTTP from ingressFrom (empty = from anywhere, e.g. restrict it to your
+# ingress controller's namespace), /metrics from metricsFrom (empty = from anywhere). The worker serves no traffic,
+# only probes and metrics. Egress stays open: lock down NATS and Valkey on their side (docs/install/kubernetes-helm.md).
+networkPolicy:
+  enabled: false
+  ingressFrom: []    # - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: ingress-nginx } }
+  metricsFrom: []    # - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: monitoring } }
+
+podAnnotations: {}
+nodeSelector: {}
+tolerations: []
+affinity: {}

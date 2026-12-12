@@ -1,0 +1,17 @@
+.git
+.github
+**/node_modules
+**/*.tsbuildinfo
+web/dist
+tracker/dist
+bin
+data
+docs
+deploy
+.env
+.env.*
+.idea
+.vscode
+*.test
+*.out
+coverage.*

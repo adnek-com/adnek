@@ -1,0 +1,17 @@
+{
+  "name": "@adnek/e2e",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "description": "Phase 1 acceptance suite: Playwright against an isolated docker compose stack (or E2E_BASE_URL).",
+  "scripts": {
+    "e2e": "playwright test",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
+    "@playwright/test": "^1.65.2",
+    "@types/node": "^26.6.11",
+    "typescript": "^5.9.3"
+  }
+}

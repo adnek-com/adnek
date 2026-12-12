@@ -1,0 +1,141 @@
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { Radio } from 'lucide-react'
+import { useEffect } from 'react'
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { CardGrid, Stack } from '@/components/ui/card-grid'
+import { CodeBlock } from '@/components/ui/code-block'
+import { EmptyState } from '@/components/ui/empty-state'
+import { Skeleton } from '@/components/ui/skeleton'
+import { Stepper } from '@/components/ui/stepper'
+import { useSite } from '@/features/report/site-context'
+import { SiteToolbar } from '@/features/report/site-toolbar'
+import { trackingSnippet } from '@/features/settings/tracking'
+import { trackingOrigin } from '@/features/settings/tracking-domain'
+import { siteSnippetAttrs } from '@/features/tracking/tracking-api'
+import { api, toRecords, unwrap, useStats } from '@/lib/api/client'
+import { OVERVIEW_CARDS, OVERVIEW_KPIS } from '@/lib/areas'
+import { addDays } from '@/lib/dates'
+import { t, tr } from '@/lib/i18n'
+import { RollupSitesCard } from '../explore/rollup'
+import { BreakdownCard } from '../report/breakdown'
+import { MetricsPanel } from '../report/metrics-panel'
+import { SiteNetwork } from '../sites/site-network'
+
+/** §5.6 Overview: KPI strip → chart → 4 tabbed breakdown cards; setup panel for a site without data. */
+export function Overview() {
+  const { site, today, period, timezone } = useSite()
+  // A site that never received data shows the setup step inline (§5.10), not empty charts. The site list
+  // knows the first event, so the report starts at once; the 365-day probe only runs when it does not
+  // (no data yet, or the activity lookup was unavailable).
+  const known = Boolean(site.first_event_at)
+  const ever = useStats(
+    known
+      ? undefined
+      : {
+          site_ids: [site.id],
+          timezone: site.timezone || 'UTC',
+          from: addDays(today, -365),
+          to: today,
+          metrics: ['pageviews'],
+        },
+  )
+  const hasData =
+    known || (ever.data ? Number(toRecords(ever.data)[0]?.pageviews ?? 0) > 0 : undefined)
+  return (
+    <>
+      <SiteToolbar title={t('Overview')} />
+      {hasData === undefined && ever.isError ? (
+        // §5.13.7: a failed probe is an error with a retry, never an endless skeleton (UX-02).
+        <Card>
+          <EmptyState
+            error
+            title={t("This site's figures couldn't load.")}
+            onRetry={() => ever.refetch()}
+            details={ever.error.message}
+          />
+        </Card>
+      ) : hasData === undefined ? (
+        <Skeleton className="h-40 rounded-lg" />
+      ) : hasData ? (
+        <Stack>
+          {/* §3 (SMB backlog 1): a shop sees revenue and orders first thing. */}
+          <MetricsPanel
+            kpis={site.ecommerce_enabled ? [...OVERVIEW_KPIS, 'revenue', 'orders'] : OVERVIEW_KPIS}
+            // Eight in one row: short labels so none is cut (§2.5).
+            labels={
+              site.ecommerce_enabled
+                ? { views_per_visit: t('Views/visit'), avg_visit_duration: t('Avg. duration') }
+                : undefined
+            }
+          />
+          {/* a roll-up's sites side by side (agency portfolio). */}
+          {site.rollup && <RollupSitesCard />}
+          {/* v3 §2.4: two `6-6` rows, equal heights, footers on one line. */}
+          {[OVERVIEW_CARDS.slice(0, 2), OVERVIEW_CARDS.slice(2, 4)].map((row) => (
+            <CardGrid key={row[0]?.area} layout="6-6">
+              {row.map((c) => (
+                <BreakdownCard key={c.area} {...c} />
+              ))}
+            </CardGrid>
+          ))}
+          {/* how the roll-up's sites send visitors to each other. */}
+          {site.rollup && (
+            <SiteNetwork siteIds={site.rollup_site_ids ?? []} period={period} timezone={timezone} />
+          )}
+        </Stack>
+      ) : (
+        <WaitingForFirstEvent />
+      )}
+    </>
+  )
+}
+
+function WaitingForFirstEvent() {
+  const { site, today } = useSite()
+  const queryClient = useQueryClient()
+  const body = {
+    site_ids: [site.id],
+    timezone: site.timezone || 'UTC',
+    from: today,
+    to: today,
+    metrics: ['pageviews'],
+  }
+  // Polls every 5 s; the first event re-runs every query, so the Overview replaces this panel.
+  const live = useQuery({
+    queryKey: ['first-event', body],
+    queryFn: () => unwrap(api.POST('/api/v1/query', { body })),
+    refetchInterval: 5000,
+  })
+  const arrived = live.data ? Number(toRecords(live.data)[0]?.pageviews ?? 0) > 0 : false
+  useEffect(() => {
+    if (!arrived) return
+    queryClient.invalidateQueries({ queryKey: ['query'] })
+    // first_event_at brings the scope group back (M1).
+    queryClient.invalidateQueries({ queryKey: ['sites'] })
+  }, [arrived, queryClient])
+  const snippet = trackingSnippet(site.id, trackingOrigin(site), false, siteSnippetAttrs(site))
+  // m5: `page` placement, left on the h1 edge, max 40rem.
+  return (
+    <Card className="w-full max-w-(--set-form)">
+      <CardHeader>
+        <CardTitle>{t('Waiting for the first pageview')}</CardTitle>
+      </CardHeader>
+      <CardContent className="flex flex-col gap-4">
+        <Stepper steps={[t('Add site'), t('Install snippet'), t('First pageview')]} current={1} />
+        <p className="text-body text-fg-muted">
+          {tr(
+            'Add this snippet to the {head} of every page on {domain}. Cookieless by default; no consent banner is needed in most EU setups.',
+            { head: <code className="font-mono">&lt;head&gt;</code>, domain: site.domain },
+          )}
+        </p>
+        <CodeBlock code={snippet} label={t('Copy snippet')} />
+        <p aria-live="polite" className="flex items-center gap-2 text-callout text-fg-muted">
+          <Radio aria-hidden="true" className="size-4 motion-safe:animate-pulse-soft" />
+          {t('Listening for events from {domain}… Open your site in another tab.', {
+            domain: site.domain,
+          })}
+        </p>
+      </CardContent>
+    </Card>
+  )
+}

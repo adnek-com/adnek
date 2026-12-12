@@ -1,0 +1,71 @@
+import { describe, expect, it } from 'vitest'
+import {
+  funnelErrors,
+  hasErrors,
+  moveStep,
+  optionsSummary,
+  STEP_FILL,
+  stepRule,
+  stepsSummary,
+} from './funnels-api'
+
+describe('funnels-api', () => {
+  it('moves steps and ignores moves out of range', () => {
+    expect(moveStep(['a', 'b', 'c'], 2, 0)).toEqual(['c', 'a', 'b'])
+    expect(moveStep(['a', 'b', 'c'], 0, 1)).toEqual(['b', 'a', 'c'])
+    const same = ['a', 'b']
+    expect(moveStep(same, 0, -1)).toBe(same)
+    expect(moveStep(same, 1, 2)).toBe(same)
+  })
+
+  it('mirrors the API rules per step', () => {
+    const e = funnelErrors({
+      name: ' ',
+      steps: [
+        { type: 'path_equals', value: 'pricing' },
+        { type: 'event_name', value: 'signup' },
+        { type: 'goal_id', value: '' },
+        { type: 'path_starts_with', value: '' },
+      ],
+    })
+    expect(e.name).toBe('Enter a name.')
+    expect(e.steps).toEqual([
+      'Paths start with “/”, e.g. /pricing.',
+      undefined,
+      'Choose a goal.',
+      'Enter a path.',
+    ])
+    expect(hasErrors(e)).toBe(true)
+    expect(
+      hasErrors(
+        funnelErrors({
+          name: 'ok',
+          steps: [
+            { type: 'path_equals', value: '/' },
+            { type: 'goal_id', value: '3' },
+          ],
+        }),
+      ),
+    ).toBe(false)
+  })
+
+  it('fills every step in the one series colour (one series, one colour)', () => {
+    expect(STEP_FILL).toBe('bg-series-1')
+  })
+
+  it('describes steps and options in words', () => {
+    const goal = (id: number) => (id === 7 ? 'Signup' : undefined)
+    const steps = [
+      { type: 'path_equals' as const, value: '/', label: 'Home' },
+      { type: 'goal_id' as const, value: '7' },
+      { type: 'event_name' as const, value: 'paid' },
+    ]
+    expect(stepsSummary(steps, goal)).toBe('Home → Signup → paid')
+    expect(stepRule(steps[1] as (typeof steps)[number], goal)).toBe('Goal Signup')
+    expect(stepRule({ type: 'path_starts_with', value: '/docs' })).toBe('Page starts with /docs')
+    expect(optionsSummary({ mode: 'same_visit', window_seconds: 0 })).toBe('Same visit')
+    expect(
+      optionsSummary({ mode: 'across_visits', window_seconds: 86400, strict_order: true }),
+    ).toBe('Across visits · within 1 day · steps directly in a row')
+  })
+})

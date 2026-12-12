@@ -1,0 +1,425 @@
+package iam
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/adnek-com/adnek/internal/authz"
+)
+
+// Permission checks (members:manage, service_accounts:manage, session only, step-up) are the caller's job via
+// authz.Decide; the Service enforces the invariants of §2.2 and §6.3 for every caller, including the CLI
+// (an authz.KindSystem principal skips only the actor's role comparison).
+
+// validMembership rejects unknown roles and the visitor data add-on where it cannot apply (§3.1).
+func validMembership(m authz.Membership) error {
+	if !m.Role.Valid() {
+		return fmt.Errorf("%w: unknown role %q", ErrInvalidInput, m.Role)
+	}
+	if m.VisitorData && (m.Role == authz.RoleMember || m.Role == authz.RoleBilling) {
+		return fmt.Errorf("%w: role %s cannot have visitor data", ErrInvalidInput, m.Role)
+	}
+	return nil
+}
+
+// canAssign reports whether actor may hand out role in org (roles up to their own, §3.2).
+func canAssign(actor authz.Principal, orgID uint32, role authz.OrgRole) bool {
+	if actor.Kind == authz.KindSystem {
+		return true
+	}
+	m, ok := actor.Grants.Orgs[orgID]
+	return ok && authz.CanAssign(m.Role, role)
+}
+
+// AddMember adds a user to an org (setup, CLI, break-glass). Invitations use AcceptInvitation.
+func (s *Service) AddMember(ctx context.Context, actor authz.Principal, orgID uint32, userID int64, m authz.Membership) error {
+	if err := validMembership(m); err != nil {
+		return err
+	}
+	if !canAssign(actor, orgID, m.Role) {
+		return ErrForbidden
+	}
+	return s.store.AddMembership(ctx, orgID, userID, m, actor.UserID)
+}
+
+// NewInvitation is the input of Invite. Delivery "link" (no SMTP) does not verify the address (§5.4).
+type NewInvitation struct {
+	OrgID       uint32
+	Email       string
+	Role        authz.OrgRole
+	VisitorData bool
+	SiteGrants  []InvitedSiteGrant
+	Delivery    string        // email | link
+	TTL         time.Duration // 0 = 7 days; max 30 days
+}
+
+// Invite creates an invitation and returns its token (sent by email or shown to the inviter once).
+func (s *Service) Invite(ctx context.Context, inviter authz.Principal, in NewInvitation) (string, Invitation, error) {
+	email, err := NormalizeEmail(in.Email)
+	if err != nil {
+		return "", Invitation{}, err
+	}
+	if err := validMembership(authz.Membership{Role: in.Role, VisitorData: in.VisitorData}); err != nil {
+		return "", Invitation{}, err
+	}
+	for _, g := range in.SiteGrants {
+		if !g.Role.Valid() || g.SiteID == 0 {
+			return "", Invitation{}, fmt.Errorf("%w: invalid site grant", ErrInvalidInput)
+		}
+	}
+	if in.Delivery != "email" && in.Delivery != "link" {
+		return "", Invitation{}, fmt.Errorf("%w: delivery must be email or link", ErrInvalidInput)
+	}
+	if in.TTL == 0 {
+		in.TTL = InvitationTTL
+	}
+	if in.TTL < 0 || in.TTL > InvitationMaxTTL {
+		return "", Invitation{}, fmt.Errorf("%w: invitations expire within 30 days", ErrInvalidInput)
+	}
+	if inviter.Kind != authz.KindUser || !canAssign(inviter, in.OrgID, in.Role) {
+		return "", Invitation{}, ErrForbidden
+	}
+	tok := randomToken()
+	inv, err := s.store.CreateInvitation(ctx, Invitation{
+		OrgID: in.OrgID, Email: email, Role: in.Role, VisitorData: in.VisitorData, SiteGrants: in.SiteGrants,
+		Delivery: in.Delivery, TokenHash: sha(tok), InvitedBy: inviter.UserID, ExpiresAt: s.now().Add(in.TTL),
+	})
+	return tok, inv, err
+}
+
+// Invitation returns an open invitation by token (preview before accepting).
+func (s *Service) Invitation(ctx context.Context, token string) (Invitation, error) {
+	inv, err := s.store.InvitationByHash(ctx, sha(token))
+	if errors.Is(err, ErrNotFound) {
+		return Invitation{}, ErrInvitationInvalid
+	}
+	if err != nil {
+		return Invitation{}, err
+	}
+	if inv.AcceptedAt != nil || inv.RevokedAt != nil || !s.now().Before(inv.ExpiresAt) {
+		return Invitation{}, ErrInvitationInvalid
+	}
+	return inv, nil
+}
+
+// AcceptInvitation makes userID a member (§5.4, §2.2):
+//   - the invitation's address must be the user's;
+//   - the inviter must still hold members:manage and a role ≥ the invited role, else the invitation is void;
+//   - an emailed invitation verifies the address; a copied link does not, and an unverified user who already
+//     belongs to an org cannot accept another one (ErrEmailNotVerified) until the address is verified.
+func (s *Service) AcceptInvitation(ctx context.Context, token string, userID int64) error {
+	inv, err := s.Invitation(ctx, token)
+	if err != nil {
+		return err
+	}
+	u, err := s.store.UserByID(ctx, userID)
+	if err != nil {
+		return err
+	}
+	if u.Email != inv.Email || u.Status != "active" {
+		return ErrForbidden
+	}
+	if inv.InvitedBy == 0 {
+		return ErrInvitationInvalid
+	}
+	m, err := s.store.Membership(ctx, inv.OrgID, inv.InvitedBy)
+	if errors.Is(err, ErrNotFound) {
+		return ErrInvitationInvalid
+	}
+	if err != nil {
+		return err
+	}
+	if !slices.Contains(m.Role.Permissions(m.VisitorData), authz.MembersManage) || !authz.CanAssign(m.Role, inv.Role) {
+		return ErrInvitationInvalid
+	}
+	verify := inv.Delivery == "email"
+	if !verify && u.EmailVerifiedAt == nil {
+		g, _, err := s.store.UserGrants(ctx, u.ID)
+		if err != nil {
+			return err
+		}
+		if len(g.Orgs) > 0 {
+			return ErrEmailNotVerified
+		}
+	}
+	return s.store.AcceptInvitation(ctx, inv, u.ID, verify)
+}
+
+// RevokeInvitation revokes an open invitation of org.
+func (s *Service) RevokeInvitation(ctx context.Context, orgID uint32, id int64) error {
+	return s.store.RevokeInvitation(ctx, orgID, id)
+}
+
+// ResendInvitation gives an open invitation of org a new token and a fresh expiry (InvitationTTL); the old link
+// stops working. The resender becomes the inviter, so they must be allowed to grant the invited role, like when
+// inviting (it is re-checked at acceptance). delivery is email or link, as for Invite.
+func (s *Service) ResendInvitation(ctx context.Context, p authz.Principal, orgID uint32, id int64, delivery string) (string, Invitation, error) {
+	list, err := s.store.ListInvitations(ctx, orgID)
+	if err != nil {
+		return "", Invitation{}, err
+	}
+	i := slices.IndexFunc(list, func(inv Invitation) bool { return inv.ID == id })
+	if i < 0 {
+		return "", Invitation{}, ErrNotFound
+	}
+	inv := list[i]
+	if p.Kind != authz.KindUser || !canAssign(p, orgID, inv.Role) {
+		return "", Invitation{}, ErrForbidden
+	}
+	tok := randomToken()
+	inv.TokenHash, inv.ExpiresAt, inv.Delivery, inv.InvitedBy = sha(tok), s.now().Add(InvitationTTL), delivery, p.UserID
+	if err := s.store.RenewInvitation(ctx, inv); err != nil {
+		return "", Invitation{}, err
+	}
+	return tok, inv, nil
+}
+
+// NewServiceAccount is the input of CreateServiceAccount.
+type NewServiceAccount struct {
+	OrgID       uint32
+	Name        string
+	Description string
+	Kind        string // integration (default) | agent | ci
+	Role        authz.OrgRole
+	VisitorData bool
+	ExpiresAt   *time.Time
+}
+
+// CreateServiceAccount creates a service account; its role is at most Admin and at most the creator's (§2.2).
+func (s *Service) CreateServiceAccount(ctx context.Context, creator authz.Principal, in NewServiceAccount) (ServiceAccount, error) {
+	if in.Kind == "" {
+		in.Kind = "integration"
+	}
+	if !slices.Contains([]string{"integration", "agent", "ci"}, in.Kind) {
+		return ServiceAccount{}, fmt.Errorf("%w: unknown service account kind %q", ErrInvalidInput, in.Kind)
+	}
+	if !slices.Contains([]authz.OrgRole{authz.RoleAdmin, authz.RoleAnalyst, authz.RoleViewer, authz.RoleMember}, in.Role) {
+		return ServiceAccount{}, fmt.Errorf("%w: service accounts can be admin, analyst, viewer or member", ErrInvalidInput)
+	}
+	if err := validMembership(authz.Membership{Role: in.Role, VisitorData: in.VisitorData}); err != nil {
+		return ServiceAccount{}, err
+	}
+	if strings.TrimSpace(in.Name) == "" {
+		return ServiceAccount{}, fmt.Errorf("%w: name required", ErrInvalidInput)
+	}
+	if !canAssign(creator, in.OrgID, in.Role) {
+		return ServiceAccount{}, ErrForbidden
+	}
+	return s.store.CreateServiceAccount(ctx, ServiceAccount{
+		OrgID: in.OrgID, Name: strings.TrimSpace(in.Name), Description: in.Description, Kind: in.Kind,
+		Role: in.Role, VisitorData: in.VisitorData, ExpiresAt: in.ExpiresAt, CreatedBy: creator.UserID,
+	})
+}
+
+// TokenRequest is the input of CreatePersonalToken and CreateServiceToken.
+type TokenRequest struct {
+	OrgID        uint32
+	Name         string
+	Scopes       []authz.Permission
+	SiteIDs      []uint32      // nil = all sites the owner can access
+	TTL          time.Duration // 0 = 90 days; max org policy token_max_days
+	NeverExpires bool          // service tokens only, if the org allows non-expiring tokens
+}
+
+// heldPermissions is what grants allow in org: org role ∪ site grants of that org.
+func heldPermissions(g authz.Grants, orgID uint32) []authz.Permission {
+	m, ok := g.Orgs[orgID]
+	if !ok {
+		return nil
+	}
+	perms := m.Role.Permissions(m.VisitorData)
+	for _, sg := range g.Sites {
+		if sg.OrgID == orgID {
+			perms = append(perms, sg.Role.Permissions(sg.VisitorData)...)
+		}
+	}
+	return perms
+}
+
+// tokenSpec validates scopes ⊆ perms and computes the expiry (§6.3).
+func (s *Service) tokenSpec(ctx context.Context, in TokenRequest, perms []authz.Permission, service bool) (*time.Time, error) {
+	if strings.TrimSpace(in.Name) == "" || len(in.Scopes) == 0 {
+		return nil, fmt.Errorf("%w: name and at least one scope required", ErrInvalidInput)
+	}
+	for _, sc := range in.Scopes {
+		if _, err := authz.ParseScopes([]string{string(sc)}); err != nil {
+			return nil, fmt.Errorf("%w: %w", ErrInvalidInput, err)
+		}
+		if !authz.HeldBy(perms, sc) {
+			return nil, fmt.Errorf("%w: scope %s exceeds the owner's permissions", ErrForbidden, sc)
+		}
+	}
+	pol, err := s.store.OrgPolicy(ctx, in.OrgID)
+	if err != nil {
+		return nil, err
+	}
+	if in.NeverExpires {
+		if !service || !pol.AllowNonExpiringTokens {
+			return nil, fmt.Errorf("%w: non-expiring tokens are not allowed", ErrInvalidInput)
+		}
+		return nil, nil
+	}
+	if in.TTL == 0 {
+		in.TTL = TokenDefaultTTL
+	}
+	if maxDays := max(pol.TokenMaxDays, 1); in.TTL < 0 || in.TTL > time.Duration(maxDays)*24*time.Hour {
+		return nil, fmt.Errorf("%w: tokens expire within %d days in this organisation", ErrInvalidInput, maxDays)
+	}
+	exp := s.now().Add(in.TTL)
+	return &exp, nil
+}
+
+// CreatePersonalToken creates a PAT for the creator in in.OrgID and returns the plaintext once.
+// Scopes must be held by the creator now; on every use they are intersected with the creator's role again.
+func (s *Service) CreatePersonalToken(ctx context.Context, creator authz.Principal, in TokenRequest) (string, Token, error) {
+	if creator.Kind != authz.KindUser {
+		return "", Token{}, ErrForbidden
+	}
+	perms := heldPermissions(creator.Grants, in.OrgID)
+	if perms == nil {
+		return "", Token{}, ErrForbidden
+	}
+	exp, err := s.tokenSpec(ctx, in, perms, false)
+	if err != nil {
+		return "", Token{}, err
+	}
+	return s.createToken(ctx, PrefixPersonal, Token{
+		OrgID: in.OrgID, Name: strings.TrimSpace(in.Name), Kind: TokenKindPersonal, UserID: creator.UserID,
+		Scopes: in.Scopes, SiteIDs: in.SiteIDs, CreatedBy: creator.UserID, ExpiresAt: exp,
+	})
+}
+
+// CreateServiceToken creates a token for service account saID; the creator's role must be ≥ the account's.
+func (s *Service) CreateServiceToken(ctx context.Context, creator authz.Principal, saID int64, in TokenRequest) (string, Token, error) {
+	sa, err := s.store.ServiceAccountByID(ctx, in.OrgID, saID)
+	if err != nil {
+		return "", Token{}, err
+	}
+	if sa.DisabledAt != nil || sa.Kind == "legacy" {
+		return "", Token{}, ErrForbidden
+	}
+	if !canAssign(creator, in.OrgID, sa.Role) {
+		return "", Token{}, ErrForbidden
+	}
+	g, _, err := s.store.ServiceAccountGrants(ctx, sa.ID)
+	if err != nil {
+		return "", Token{}, err
+	}
+	exp, err := s.tokenSpec(ctx, in, heldPermissions(g, in.OrgID), true)
+	if err != nil {
+		return "", Token{}, err
+	}
+	return s.createToken(ctx, PrefixService, Token{
+		OrgID: in.OrgID, Name: strings.TrimSpace(in.Name), Kind: TokenKindService, ServiceAccountID: sa.ID,
+		Scopes: in.Scopes, SiteIDs: in.SiteIDs, CreatedBy: creator.UserID, ExpiresAt: exp,
+	})
+}
+
+func (s *Service) createToken(ctx context.Context, prefix string, t Token) (string, Token, error) {
+	plaintext := NewToken(prefix)
+	t.Hash, t.Last4 = HashToken(plaintext), plaintext[len(plaintext)-4:]
+	t, err := s.store.CreateToken(ctx, t)
+	if err != nil {
+		return "", Token{}, err
+	}
+	return plaintext, t, nil
+}
+
+// RevokeToken revokes a token of org (effective on the next request: there is no token cache).
+func (s *Service) RevokeToken(ctx context.Context, orgID uint32, id int64) error {
+	return s.store.RevokeToken(ctx, orgID, id)
+}
+
+// VerifyToken resolves a bearer token (adkp_, adks_ or legacy adk_) to a principal. Malformed tokens fail
+// without a DB lookup; revoked, expired and orphaned ones (removed member, disabled user or service account)
+// return ErrUnauthenticated. Store errors are returned as is (500, never 401).
+func (s *Service) VerifyToken(ctx context.Context, plaintext string) (authz.Principal, error) {
+	prefix, ok := ParseToken(plaintext)
+	if !ok {
+		return authz.Principal{}, ErrUnauthenticated
+	}
+	t, err := s.store.TokenByHash(ctx, HashToken(plaintext))
+	if errors.Is(err, ErrNotFound) {
+		return authz.Principal{}, ErrUnauthenticated
+	}
+	if err != nil {
+		return authz.Principal{}, err
+	}
+	if t.RevokedAt != nil || (t.ExpiresAt != nil && !s.now().Before(*t.ExpiresAt)) || !t.OwnerActive {
+		return authz.Principal{}, ErrUnauthenticated
+	}
+	scopes := t.Scopes
+	if scopes == nil {
+		scopes = authz.MapLegacyScopes(t.LegacyScopes)
+	}
+	if scopes == nil {
+		scopes = []authz.Permission{} // a token never falls back to plain role permissions (nil = session)
+	}
+	p := authz.Principal{
+		OrgID: t.OrgID, AuthMethod: "token",
+		Cred: authz.Credential{ID: t.ID, Scopes: scopes, SiteIDs: t.SiteIDs},
+	}
+	switch {
+	case prefix == PrefixPersonal && t.Kind == TokenKindPersonal && t.UserID != 0:
+		p.Kind, p.UserID, p.Cred.Type = authz.KindUser, t.UserID, authz.CredPersonalToken
+		p.AAL = 1
+		if t.OwnerHasMFA {
+			p.AAL = 2
+		}
+		if p.Grants, p.Policies, err = s.store.UserGrants(ctx, t.UserID); err != nil {
+			return authz.Principal{}, err
+		}
+		if _, member := p.Grants.Orgs[t.OrgID]; !member {
+			return authz.Principal{}, ErrUnauthenticated // removed from the org: the token is dead (§12.4)
+		}
+	case prefix != PrefixPersonal && t.Kind == TokenKindService && t.ServiceAccountID != 0:
+		p.Kind, p.ServiceAccountID, p.Cred.Type = authz.KindServiceAccount, t.ServiceAccountID, authz.CredServiceToken
+		if prefix == PrefixLegacy {
+			p.Cred.Type = authz.CredLegacyToken
+		}
+		if p.Grants, p.Policies, err = s.store.ServiceAccountGrants(ctx, t.ServiceAccountID); err != nil {
+			return authz.Principal{}, err
+		}
+	case prefix == PrefixLegacy && t.Kind == TokenKindService && t.ServiceAccountID == 0 && t.UserID == 0:
+		// Not migrated yet (before M2): behaves like its future legacy service account (role admin).
+		pol, err := s.store.OrgPolicy(ctx, t.OrgID)
+		if err != nil {
+			return authz.Principal{}, err
+		}
+		p.Kind, p.Cred.Type = authz.KindServiceAccount, authz.CredLegacyToken
+		p.Grants = authz.Grants{Orgs: map[uint32]authz.Membership{t.OrgID: {Role: authz.RoleAdmin}}}
+		p.Policies = map[uint32]authz.OrgPolicy{t.OrgID: pol}
+	default:
+		return authz.Principal{}, ErrUnauthenticated
+	}
+	return p, nil
+}
+
+// MigrateLegacyTokens is migration step M2 (§12.2): every scaffold token without an owner gets its own
+// service account "legacy: <name> #<id>" (kind legacy, role admin) and scopes_v2 mapped per §3.3, which narrows
+// it (an ingest-only token keeps exactly ingest:write). Hashes are unchanged, so the tokens keep working. Then the
+// api_tokens_owner_chk constraint is added. Idempotent.
+//
+// CLI hook (wire with M5, not before): "adnek migrate" runs postgres.Migrate, then
+// iam.New(db, iam.Config{}).MigrateLegacyTokens. The constraint rejects tokens without an owner, so "token create"
+// and "bootstrap" must create service accounts (M5) in the same release.
+func (s *Service) MigrateLegacyTokens(ctx context.Context) (int, error) {
+	toks, err := s.store.UnownedTokens(ctx)
+	if err != nil {
+		return 0, err
+	}
+	for i, t := range toks {
+		scopes := authz.MapLegacyScopes(t.LegacyScopes)
+		if scopes == nil {
+			scopes = []authz.Permission{}
+		}
+		if err := s.store.AssignLegacyServiceAccount(ctx, t, fmt.Sprintf("legacy: %s #%d", t.Name, t.ID), scopes); err != nil {
+			return i, fmt.Errorf("migrate legacy token %d: %w", t.ID, err)
+		}
+	}
+	return len(toks), s.store.EnsureTokenOwnerConstraint(ctx)
+}

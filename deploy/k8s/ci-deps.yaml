@@ -1,0 +1,53 @@
+# Throwaway Postgres + ClickHouse for the CI install test (.github/workflows/ci.yml, job helm-install) and local
+# kind clusters: no persistence, fixed passwords. Production: deploy/k8s/examples (operators).
+#   kubectl apply -f deploy/k8s/ci-deps.yaml
+#   helm install adnek deploy/helm/adnek -f deploy/helm/adnek/ci/kind-values.yaml --wait
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: postgres, labels: { app.kubernetes.io/part-of: adnek-ci } }
+spec:
+  selector: { matchLabels: { app: postgres } }
+  template:
+    metadata: { labels: { app: postgres, app.kubernetes.io/part-of: adnek-ci } }
+    spec:
+      containers:
+        - name: postgres
+          image: postgres:17-alpine
+          env:
+            - { name: POSTGRES_USER, value: adnek }
+            - { name: POSTGRES_PASSWORD, value: adnek }
+            - { name: POSTGRES_DB, value: adnek }
+          ports: [{ containerPort: 5432 }]
+          readinessProbe: { exec: { command: [pg_isready, -U, adnek] }, periodSeconds: 2 }
+---
+apiVersion: v1
+kind: Service
+metadata: { name: postgres }
+spec:
+  selector: { app: postgres }
+  ports: [{ port: 5432 }]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: clickhouse, labels: { app.kubernetes.io/part-of: adnek-ci } }
+spec:
+  selector: { matchLabels: { app: clickhouse } }
+  template:
+    metadata: { labels: { app: clickhouse, app.kubernetes.io/part-of: adnek-ci } }
+    spec:
+      containers:
+        - name: clickhouse
+          image: clickhouse/clickhouse-server:25.8-alpine
+          env:
+            - { name: CLICKHOUSE_DB, value: adnek }
+            - { name: CLICKHOUSE_USER, value: adnek }
+            - { name: CLICKHOUSE_PASSWORD, value: adnek }
+          ports: [{ containerPort: 9000 }, { containerPort: 8123 }]
+          readinessProbe: { httpGet: { path: /ping, port: 8123 }, periodSeconds: 2 }
+---
+apiVersion: v1
+kind: Service
+metadata: { name: clickhouse }
+spec:
+  selector: { app: clickhouse }
+  ports: [{ name: native, port: 9000 }, { name: http, port: 8123 }]

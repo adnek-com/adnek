@@ -1,0 +1,43 @@
+{{- if .Values.prometheusRule.enabled }}
+# Queue backlog alerts (docs/operations.md "Monitoring"): the worker reports the NATS stream every 15 s.
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: {{ include "adnek.fullname" . }}
+  labels:
+    {{- include "adnek.labels" . | nindent 4 }}
+    {{- with .Values.prometheusRule.labels }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+spec:
+  groups:
+    - name: adnek.queue
+      rules:
+        - alert: AdnekIngestLag
+          expr: max(adnek_queue_oldest_message_age_seconds{namespace="{{ .Release.Namespace }}"}) > {{ .Values.prometheusRule.lagSeconds }}
+          for: 10m
+          labels:
+            severity: warning
+          annotations:
+            summary: Events wait longer than {{ .Values.prometheusRule.lagSeconds }}s for ClickHouse; check the worker and ClickHouse.
+        - alert: AdnekQueueNearlyFull
+          expr: max(adnek_queue_stream_bytes{namespace="{{ .Release.Namespace }}"} / adnek_queue_stream_max_bytes{namespace="{{ .Release.Namespace }}"}) > 0.5
+          for: 5m
+          labels:
+            severity: warning
+          annotations:
+            summary: The event backlog is above half the stream limit; at 100 % the collector rejects events.
+        - alert: AdnekQueueOldMessages
+          expr: max(adnek_queue_oldest_message_age_seconds{namespace="{{ .Release.Namespace }}"}) > 172800
+          labels:
+            severity: critical
+          annotations:
+            summary: The event backlog is older than 48 h; events expire after 72 h.
+        - alert: AdnekQueuePoisonMessages
+          expr: max(adnek_queue_dead_letter_messages{namespace="{{ .Release.Namespace }}"}) > 0
+          for: 30m
+          labels:
+            severity: warning
+          annotations:
+            summary: Poison messages wait in the dead-letter stream; see the worker logs.
+{{- end }}

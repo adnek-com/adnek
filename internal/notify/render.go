@@ -1,0 +1,476 @@
+package notify
+
+import (
+	"bytes"
+	"context"
+	"crypto/rand"
+	"embed"
+	"encoding/csv"
+	"encoding/hex"
+	"encoding/json"
+	"fmt"
+	"html/template"
+	"strings"
+	"time"
+
+	"github.com/adnek-com/adnek/internal/csvsafe"
+	"github.com/adnek-com/adnek/internal/i18n"
+	"github.com/adnek-com/adnek/internal/pdf"
+	"github.com/adnek-com/adnek/internal/semantic"
+	"github.com/adnek-com/adnek/internal/sites"
+)
+
+//go:embed email.html
+var emailFS embed.FS
+
+// The template translates its fixed text with t (i18n.T): {{t .Lang "Open the report for %s" .Site}}.
+var emailTmpl = template.Must(template.New("email.html").Funcs(template.FuncMap{"t": i18n.T}).ParseFS(emailFS, "email.html"))
+
+// Tone colours of the email (design-system light primitives, ≥ 4.5:1 on white).
+var toneColor = map[string]string{"good": "#1d7d3e", "bad": "#c2272d", "neutral": "#5e646a"}
+
+// email is a rendered message for one recipient kind; it travels in the outbox as JSON.
+type email struct {
+	Subject     string       `json:"subject"`
+	Text        string       `json:"text"`
+	HTML        string       `json:"html"`
+	Attachments []attachment `json:"attachments,omitempty"`
+}
+
+type attachment struct {
+	Name string `json:"name"`
+	Data []byte `json:"data"`
+}
+
+// notice is what happened to an alert, independent of the channel.
+type notice struct {
+	lang        string // i18n.EN or i18n.DE
+	Event       string // fired | resolved | test
+	Org         string
+	Site        sites.Site
+	Alert       Alert
+	Metric      string
+	Rule        string
+	PeriodKind  string
+	Period      Window
+	PeriodText  string
+	Value       float64
+	Previous    float64
+	ValueText   string
+	PrevText    string
+	Threshold   string // the threshold's value or change ("100", "20 %")
+	Change      string
+	ChangeTone  string
+	URL         string
+	SettingsURL string
+}
+
+// alertNotice describes an alert event for cur (value) against the previous period (prev), in lang.
+func (s *Service) alertNotice(ctx context.Context, a Alert, site sites.Site, event string, cur Window, value, prev float64, loc *time.Location, lang string) notice {
+	l := s.labels(ctx, a.OrgID, lang)
+	name, unit, good := l.metric(a.Metric)
+	org, _ := s.orgName(ctx, a.OrgID, l.lang)
+	thr := formatValue(l.lang, a.Threshold, unit, site.Currency)
+	if a.Condition == ChangePctUp || a.Condition == ChangePctDown {
+		thr = strings.TrimPrefix(ruleText(l, a.AlertRule, site.Currency), name+" ")
+	}
+	ch, tone := change(l.lang, value, prev, unit, good)
+	return notice{
+		lang: l.lang, Event: event, Org: org, Site: site, Alert: a, Metric: name, Rule: ruleText(l, a.AlertRule, site.Currency),
+		PeriodKind: a.Period, Period: cur, PeriodText: periodText(l.lang, a.Period, cur, loc), Value: value, Previous: prev,
+		ValueText: formatValue(l.lang, value, unit, site.Currency), PrevText: formatValue(l.lang, prev, unit, site.Currency),
+		Threshold: thr, Change: ch, ChangeTone: tone, URL: s.siteURL(site, cur, loc, a.Filter),
+		SettingsURL: strings.TrimRight(s.BaseURL, "/") + "/settings/alerts",
+	}
+}
+
+func (n notice) t(key string, args ...any) string { return i18n.T(n.lang, key, args...) }
+
+func (n notice) subject() string {
+	switch n.Event {
+	case EventResolved:
+		return n.t("Back to normal: %s on %s", n.Rule, n.Site.Name)
+	case EventTest:
+		return n.t("Test: %s on %s", n.Rule, n.Site.Name)
+	}
+	return n.t("Alert: %s on %s", n.Rule, n.Site.Name)
+}
+
+func (n notice) eventLabel() string {
+	switch n.Event {
+	case EventResolved:
+		return n.t("Back to normal")
+	case EventTest:
+		return n.t("Test message")
+	}
+	return n.t("Alert fired")
+}
+
+func (n notice) explanation() string {
+	switch n.Event {
+	case EventResolved:
+		return n.t("The condition no longer holds. You will get a new alert if it starts to hold again.")
+	case EventTest:
+		return n.t("This is a test with the latest complete period. Real alerts are sent once when the condition starts to hold, and once when it is back to normal.")
+	}
+	return n.t("You get this alert once. adnek tells you when the value is back to normal.")
+}
+
+// previousLabel is "Previous day" (week, hour, month).
+func previousLabel(lang, kind string) string {
+	switch kind {
+	case PeriodHour:
+		return i18n.T(lang, "Previous hour")
+	case PeriodWeek:
+		return i18n.T(lang, "Previous week")
+	case "month":
+		return i18n.T(lang, "Previous month")
+	}
+	return i18n.T(lang, "Previous day")
+}
+
+// alertEmail renders the alert email (HTML + text).
+func (n notice) email() (email, error) {
+	why := n.t("You get this because you are a recipient of the alert “%s” in %s.", n.Alert.Name, n.Org)
+	data := map[string]any{
+		"Lang": n.lang, "Subject": n.subject(), "Org": n.Org, "SettingsURL": n.SettingsURL, "Why": why,
+		"Alert": map[string]any{
+			"Lang": n.lang, "Site": n.Site.Name, "EventLabel": n.eventLabel(), "Rule": n.Rule, "Metric": n.Metric, "Period": n.PeriodText,
+			"Value": n.ValueText, "Threshold": n.t("Threshold %s", n.Threshold), "PrevLabel": previousLabel(n.lang, n.PeriodKind), "Previous": n.PrevText,
+			"Change": n.Change, "ChangeColor": template.CSS(toneColor[n.ChangeTone]), "Explanation": n.explanation(), "URL": n.URL, //nolint:gosec // G203: a fixed colour from toneColor, never user input
+		},
+	}
+	var b bytes.Buffer
+	if err := emailTmpl.ExecuteTemplate(&b, "email", data); err != nil {
+		return email{}, err
+	}
+	text := fmt.Sprintf("%s · %s\n\n%s\n\n%s, %s: %s\n%s · %s: %s %s\n\n%s\n\n%s: %s\n\n-- \n%s %s: %s\n%s\n",
+		n.Site.Name, n.eventLabel(), n.Rule, n.Metric, n.PeriodText, n.ValueText, n.t("Threshold %s", n.Threshold),
+		previousLabel(n.lang, n.PeriodKind), n.PrevText, n.Change, n.explanation(), n.t("Open the report"), n.URL,
+		why, n.t("Change or stop it in Settings"), n.SettingsURL, n.t("adnek Analytics · aggregated data only, no personal data."))
+	return email{Subject: n.subject(), Text: text, HTML: b.String()}, nil
+}
+
+// slack renders an incoming-webhook message (mrkdwn).
+func (n notice) slack() []byte {
+	text := fmt.Sprintf("*%s* · %s\n%s: *%s* (%s · %s: %s %s) · %s\n<%s|%s>",
+		escapeSlack(n.subject()), n.eventLabel(), escapeSlack(n.Metric), n.ValueText, n.t("Threshold %s", n.Threshold),
+		previousLabel(n.lang, n.PeriodKind), n.PrevText, n.Change, n.PeriodText, n.URL, n.t("Open the report"))
+	b, _ := json.Marshal(map[string]any{"text": text})
+	return b
+}
+
+// escapeSlack escapes Slack's control characters in user text.
+func escapeSlack(s string) string {
+	return strings.NewReplacer("&", "&amp;", "<", "&lt;", ">", "&gt;").Replace(s)
+}
+
+// teams renders a Microsoft Teams (Workflows) incoming-webhook message: an Adaptive Card 1.4.
+func (n notice) teams() []byte {
+	card := map[string]any{
+		"$schema": "http://adaptivecards.io/schemas/adaptive-card.json", "type": "AdaptiveCard", "version": "1.4",
+		"body": []any{
+			map[string]any{"type": "TextBlock", "text": n.Site.Name + " · " + n.eventLabel(), "isSubtle": true, "wrap": true},
+			map[string]any{"type": "TextBlock", "text": n.Rule, "size": "Large", "weight": "Bolder", "wrap": true},
+			map[string]any{"type": "FactSet", "facts": []any{
+				map[string]any{"title": n.Metric, "value": n.ValueText},
+				map[string]any{"title": n.t("Threshold"), "value": n.Threshold},
+				map[string]any{"title": previousLabel(n.lang, n.PeriodKind), "value": strings.TrimSpace(n.PrevText + " " + n.Change)},
+				map[string]any{"title": n.t("Period"), "value": n.PeriodText},
+			}},
+		},
+		"actions": []any{map[string]any{"type": "Action.OpenUrl", "title": n.t("Open the report"), "url": n.URL}},
+	}
+	b, _ := json.Marshal(map[string]any{"type": "message", "attachments": []any{
+		map[string]any{"contentType": "application/vnd.microsoft.card.adaptive", "content": card},
+	}})
+	return b
+}
+
+// WebhookPayload is the JSON body of generic webhooks (docs/api-and-mcp.md).
+type WebhookPayload struct {
+	ID        string    `json:"id"`
+	Type      string    `json:"type"`
+	CreatedAt time.Time `json:"created_at"`
+	Org       struct {
+		ID   uint32 `json:"id"`
+		Name string `json:"name"`
+	} `json:"org"`
+	Site struct {
+		ID     uint32 `json:"id"`
+		Name   string `json:"name"`
+		Domain string `json:"domain"`
+	} `json:"site"`
+	Alert struct {
+		ID        int64   `json:"id"`
+		Name      string  `json:"name"`
+		Metric    string  `json:"metric"`
+		Filter    string  `json:"filter"`
+		Period    string  `json:"period"`
+		Condition string  `json:"condition"`
+		Threshold float64 `json:"threshold"`
+		Rule      string  `json:"rule"`
+	} `json:"alert"`
+	Period        Window  `json:"period"`
+	Value         float64 `json:"value"`
+	PreviousValue float64 `json:"previous_value"`
+	URL           string  `json:"url"`
+}
+
+// webhook renders the generic webhook body; the signature is added per attempt.
+func (n notice) webhook(now time.Time) []byte {
+	var p WebhookPayload
+	id := make([]byte, 12)
+	_, _ = rand.Read(id)
+	p.ID, p.Type, p.CreatedAt = "evt_"+hex.EncodeToString(id), "alert."+n.Event, now.UTC()
+	p.Org.ID, p.Org.Name = n.Site.OrgID, n.Org
+	p.Site.ID, p.Site.Name, p.Site.Domain = n.Site.ID, n.Site.Name, n.Site.Domain
+	a := n.Alert
+	p.Alert.ID, p.Alert.Name, p.Alert.Metric, p.Alert.Filter = a.ID, a.Name, a.Metric, a.Filter
+	p.Alert.Period, p.Alert.Condition, p.Alert.Threshold, p.Alert.Rule = a.Period, a.Condition, a.Threshold, n.Rule
+	p.Period = Window{n.Period.Start.UTC(), n.Period.End.UTC()}
+	p.Value, p.PreviousValue, p.URL = n.Value, n.Previous, n.URL
+	b, _ := json.Marshal(p)
+	return b
+}
+
+// cell is a rendered table cell with an optional tone (good/bad change).
+type cell struct {
+	Text string
+	Tone string
+}
+
+// sectionView is a rendered report section.
+type sectionView struct {
+	Title   string
+	Columns []string
+	Rows    [][]cell
+	Error   string
+	csv     [][]string
+}
+
+type siteView struct {
+	Name, URL string
+	Sections  []sectionView
+	chart     *pdf.Chart // the PDF's trend chart (reports with PDF only)
+}
+
+// reportView is the data of a report email, in one language.
+type reportView struct {
+	Lang                 string
+	Name, Title, Compare string
+	Sites                []siteView
+}
+
+// renderReport runs the report's sections for period on every site of the report (aggregate scope only).
+// A failing section is shown as such; the others still render.
+func (s *Service) renderReport(ctx context.Context, r Report, period Window, loc *time.Location, lang string) (reportView, error) {
+	kind := periodKind[r.Period]
+	prev := before(kind, period, loc)
+	list, err := s.Sites.SitesByIDs(ctx, r.SiteIDs)
+	if err != nil {
+		return reportView{}, err
+	}
+	l := s.labels(ctx, r.OrgID, lang)
+	v := reportView{Lang: l.lang, Name: r.Name}
+	cur, before := periodText(l.lang, kind, period, loc), periodText(l.lang, kind, prev, loc)
+	switch r.Period {
+	case Daily:
+		v.Title, v.Compare = l.t("Daily report: %s", cur), l.t("the previous day (%s)", before)
+	case Weekly:
+		v.Title, v.Compare = l.t("Weekly report: %s", cur), l.t("the previous week (%s)", before)
+	default:
+		v.Title, v.Compare = l.t("Monthly report: %s", cur), l.t("the previous month (%s)", before)
+	}
+	f, t := days(period.Start, period.End, loc)
+	pf, pt := days(prev.Start, prev.End, loc)
+	for _, site := range list {
+		if site.OrgID != r.OrgID {
+			continue
+		}
+		sv := siteView{Name: site.Name, URL: s.siteURL(site, period, loc, "")}
+		if r.PDF {
+			sv.chart = s.reportChart(ctx, l, r, site, period, loc)
+		}
+		for _, sec := range r.Sections {
+			sv.Sections = append(sv.Sections, s.section(ctx, l, site, sec, nil, loc.String(), f, t, pf, pt))
+		}
+		v.Sites = append(v.Sites, sv)
+	}
+	if len(v.Sites) == 0 {
+		return v, invalid("none of the report's sites exists any more")
+	}
+	return v, nil
+}
+
+func (s *Service) section(ctx context.Context, l labels, site sites.Site, sec Section, filters []semantic.Filter, tz, f, t, pf, pt string) sectionView {
+	q := semantic.Query{SiteIDs: []uint32{site.ID}, From: f, To: t, Timezone: tz, Metrics: sec.Metrics, Filters: filters}
+	sc := scope(site.OrgID, site.ID)
+	var v sectionView
+	if sec.Kind == "top" {
+		v.Title = sec.Title
+		if v.Title == "" {
+			d := l.dimension(sec.Dimension)
+			if l.lang == i18n.EN { // German nouns keep their capital
+				d = strings.ToLower(d)
+			}
+			v.Title = l.t("Top %s", d)
+		}
+		limit := sec.Limit
+		if limit == 0 {
+			limit = 10
+		}
+		q.Dimensions, q.Limit, q.Totals = []string{sec.Dimension}, limit, true
+		q.Sort = []semantic.Sort{{Field: sec.Metrics[0], Desc: true}}
+		res, err := s.Runner.Run(ctx, sc, q)
+		if err != nil {
+			v.Error = errText(l.lang, err)
+			return v
+		}
+		v.Columns = []string{l.dimension(sec.Dimension)}
+		for _, m := range sec.Metrics {
+			name, _, _ := l.metric(m)
+			v.Columns = append(v.Columns, name)
+		}
+		v.csv = [][]string{append([]string{sec.Dimension}, sec.Metrics...)}
+		total := number(res.Totals[sec.Metrics[0]])
+		_, unit0, _ := l.metric(sec.Metrics[0])
+		share := total > 0 && unit0 == semantic.UnitCount
+		if share {
+			v.Columns = append(v.Columns, l.t("Share"))
+		}
+		for _, row := range res.Rows {
+			label := fmt.Sprint(row[0])
+			if label == "" {
+				label = l.t("Unknown")
+			}
+			cells := []cell{{Text: label}}
+			raw := []string{csvsafe.Cell(fmt.Sprint(row[0]))} // tracked text: no live formulas in the attachment
+			for i, m := range sec.Metrics {
+				_, unit, _ := l.metric(m)
+				val := number(row[i+1])
+				cells = append(cells, cell{Text: formatValue(l.lang, val, unit, site.Currency)})
+				raw = append(raw, fmt.Sprint(val))
+			}
+			if share {
+				cells = append(cells, cell{Text: formatValue(l.lang, number(row[1])/total*100, semantic.UnitPercent, "")})
+			}
+			v.Rows = append(v.Rows, cells)
+			v.csv = append(v.csv, raw)
+		}
+		return v
+	}
+	v.Title = sec.Title
+	if v.Title == "" {
+		v.Title = l.t("Key figures")
+	}
+	cur, err := s.Runner.Run(ctx, sc, q)
+	if err == nil && len(cur.Rows) != 1 {
+		err = fmt.Errorf("unexpected result")
+	}
+	var prev *semantic.Result
+	if err == nil {
+		q.From, q.To = pf, pt
+		prev, err = s.Runner.Run(ctx, sc, q)
+	}
+	if err != nil {
+		v.Error = errText(l.lang, err)
+		return v
+	}
+	v.Columns = []string{l.t("Metric"), l.t("Value"), l.t("Change")}
+	v.csv = [][]string{{"metric", "value", "previous"}}
+	for i, m := range sec.Metrics {
+		name, unit, good := l.metric(m)
+		c := number(cur.Rows[0][i])
+		var p float64
+		if len(prev.Rows) == 1 {
+			p = number(prev.Rows[0][i])
+		}
+		text, tone := change(l.lang, c, p, unit, good)
+		v.Rows = append(v.Rows, []cell{{Text: name}, {Text: formatValue(l.lang, c, unit, site.Currency)}, {Text: text, Tone: tone}})
+		v.csv = append(v.csv, []string{m, fmt.Sprint(c), fmt.Sprint(p)})
+	}
+	return v
+}
+
+// errText is a section error for readers: the limiter's busy message, else a generic one (details are logged).
+func errText(lang string, err error) string {
+	if strings.Contains(err.Error(), "too many concurrent queries") {
+		return i18n.T(lang, "the server was busy; this section is missing")
+	}
+	return i18n.T(lang, "could not be computed")
+}
+
+// reportEmail renders the report email for org (HTML, text, optional CSV attachments).
+func (s *Service) reportEmail(org string, r Report, v reportView) (email, error) {
+	settings := strings.TrimRight(s.BaseURL, "/") + "/settings/reports"
+	lang := v.Lang
+	why := i18n.T(lang, "You get this because you are a recipient of the scheduled report “%s” in %s.", r.Name, org)
+	data := map[string]any{
+		"Lang": lang, "Subject": v.Title + " · " + r.Name, "Org": org, "SettingsURL": settings, "Why": why, "Report": v,
+	}
+	var b bytes.Buffer
+	if err := emailTmpl.ExecuteTemplate(&b, "email", data); err != nil {
+		return email{}, err
+	}
+	var t strings.Builder
+	fmt.Fprintf(&t, "%s\n%s\n%s\n", r.Name, v.Title, i18n.T(lang, "Changes compare with %s.", v.Compare))
+	var atts []attachment
+	for _, sv := range v.Sites {
+		fmt.Fprintf(&t, "\n== %s ==\n%s\n", sv.Name, sv.URL)
+		for _, sec := range sv.Sections {
+			fmt.Fprintf(&t, "\n%s\n", sec.Title)
+			if sec.Error != "" {
+				fmt.Fprintf(&t, "  %s\n", sec.Error)
+				continue
+			}
+			if len(sec.Rows) == 0 {
+				t.WriteString("  " + i18n.T(lang, "No data in this period.") + "\n")
+			}
+			for _, row := range sec.Rows {
+				parts := make([]string, len(row))
+				for i, c := range row {
+					parts[i] = c.Text
+				}
+				fmt.Fprintf(&t, "  %s\n", strings.Join(parts, " · "))
+			}
+			if r.CSV && len(sec.csv) > 0 {
+				var cb bytes.Buffer
+				w := csv.NewWriter(&cb)
+				_ = w.WriteAll(sec.csv)
+				atts = append(atts, attachment{Name: fileName(sv.Name+"-"+sec.Title, ".csv"), Data: cb.Bytes()})
+			}
+		}
+	}
+	fmt.Fprintf(&t, "\n-- \n%s %s: %s\n%s\n", why, i18n.T(lang, "Change or stop it in Settings"), settings,
+		i18n.T(lang, "adnek Analytics · aggregated data only, no personal data."))
+	if r.PDF {
+		b, err := s.reportPDF(org, r, v)
+		if err != nil {
+			return email{}, err
+		}
+		atts = append(atts, attachment{Name: fileName(r.Name, ".pdf"), Data: b})
+	}
+	return email{Subject: v.Title + " · " + r.Name, Text: t.String(), HTML: b.String(), Attachments: atts}, nil
+}
+
+// fileName makes a safe attachment name with extension ext.
+func fileName(s, ext string) string {
+	var b strings.Builder
+	for _, c := range strings.ToLower(s) {
+		switch {
+		case c >= 'a' && c <= 'z', c >= '0' && c <= '9':
+			b.WriteRune(c)
+		case b.Len() > 0 && !strings.HasSuffix(b.String(), "-"):
+			b.WriteByte('-')
+		}
+	}
+	n := strings.Trim(b.String(), "-")
+	if n == "" {
+		n = "report"
+	}
+	if len(n) > 80 {
+		n = n[:80]
+	}
+	return n + ext
+}

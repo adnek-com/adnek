@@ -1,0 +1,190 @@
+# Users, roles and single sign-on
+
+adnek has organizations, members with roles, per-site grants, passkeys and two-step verification, API tokens and
+per-organization single sign-on (OIDC and SAML 2.0). This page covers what an administrator needs to set them up.
+The full permission matrix is at the [end of this page](#permission-matrix).
+
+## The first administrator
+
+`adnek bootstrap --admin-email you@example.com` creates the first user (owner of every organization and instance
+administrator) and prints a one-time link (24 h) to set the password ([Getting started](getting-started.md)). Two
+other ways:
+
+- **Setup URL.** While no user exists the server logs a one-time setup URL (`/setup?token=…`, look for
+  `no user exists yet`); it opens a wizard for the admin account, the organization and the first site. A new URL is
+  logged at every start, and all of them stop working once a user exists.
+- **Headless.** `ADNEK_ADMIN_EMAIL` plus `ADNEK_ADMIN_PASSWORD_FILE` (or `ADNEK_ADMIN_PASSWORD`) create the
+  administrator at start while no user exists; `ADNEK_ADMIN_ORG` names the organization.
+
+Instance administrators read the audit log of every organization (Settings › Instance › Audit log). Grant or revoke the flag with `adnek user instance-admin --email E --grant|--revoke`. By default every
+signed-in user may create organizations; `ADNEK_ALLOW_ORG_CREATE=false` restricts that to instance administrators.
+
+## Members and invitations
+
+Owners and admins invite people under Settings › Organization › Members. With SMTP configured (`ADNEK_SMTP_URL`,
+`ADNEK_MAIL_FROM`) the invitation is emailed; without it the inviter copies the link and passes it on. On the command
+line: `adnek user create --email E --org-id N [--role viewer]` prints a one-time setup link, and
+`adnek user reset-password --email E` prints a reset link (no SMTP needed).
+
+## Roles
+
+| Role | Level | What it can do |
+|---|---|---|
+| **Owner** | organization | Everything, including security settings (two-step verification, SSO, sessions) and deleting the organization. Every organization has at least one owner. |
+| **Admin** | organization | Manages sites, members, service accounts and integrations. Cannot change security settings or delete the organization. |
+| **Analyst** | organization | Sees all reports of all sites and builds goals, funnels, segments, dashboards, alerts and scheduled reports. Cannot change tracking settings or members. |
+| **Viewer** | organization | Sees all reports and dashboards of all sites. Can save personal segments and dashboards. |
+| **Member** | organization | Belongs to the organization but sees only the sites shared with them individually. |
+| **Billing** | organization | Reserved for the hosted service (plan and invoices); sees no analytics data. |
+| **Site admin** | site | For one site: everything an Analyst can do, plus tracking settings, exclusions and visitor-level data. |
+| **Site analyst** | site | For one site: same as Analyst. |
+| **Site viewer** | site | For one site: same as Viewer. |
+
+**Visitor data** (the visits log, visitor profiles, the live visitor feed) is a separate permission. Owner, Admin and
+Site admin have it; Analyst, Viewer, Site analyst and Site viewer get it only when the "visitor data" option is set on
+their membership or site grant. Nobody can assign a role above their own, and only owners can change owners. The role
+picker shows what each role can and cannot do; the full matrix is
+[below](#permission-matrix).
+
+## Sign-in and two-step verification
+
+- **Passkeys** (WebAuthn) are the preferred sign-in and count as two-step verification. They need `ADNEK_SECRET_KEY`
+  and a domain name in `ADNEK_BASE_URL` (not an IP address; see `ADNEK_PASSKEY_RP_ID`).
+- **Password** (at least 15 characters) plus an **authenticator app** (TOTP) or a passkey as second factor.
+  **Recovery codes** (10, single use) replace one lost factor.
+- **Require two-step verification** (Settings › Organization › Security policies, owners): members without a second factor must enrol on
+  their next request, and their tokens stop working for that organization until they do.
+- Sensitive actions (changing owners, creating tokens, security settings) ask for a fresh confirmation ("Confirm
+  it's you").
+
+## API tokens and AI clients
+
+| Credential | Prefix | For |
+|---|---|---|
+| Personal token | `adkp_` | Scripts and local tools acting as you, in one organization (Settings › You › API tokens). |
+| Service token | `adks_` | CI, integrations and server-side tracking; belongs to a service account, not a person (Settings › Organization › Service accounts, or `adnek token create`). |
+| OAuth tokens | `adko_`, `adkr_` | MCP clients such as Claude or ChatGPT, after you approve them on a consent screen. |
+
+Tokens carry scopes (`stats:read`, `visits:read`, `config:write`, `ingest:write`, …) that can never exceed the
+creator's own permissions, and can be limited to sites. Default lifetime is 90 days. OAuth clients can only ever get
+read scopes and `config:write`; member, token, security and privacy management stay in the UI. Connecting AI clients:
+[API and MCP](api-and-mcp.md#mcp-connect-claude-chatgpt-and-other-ai-clients).
+
+## Single sign-on (OIDC and SAML)
+
+Each organization can sign in through its own OpenID Connect or SAML 2.0 identity provider (Settings › Organization › Single
+sign-on, owners only). Requirements:
+
+- **`ADNEK_SECRET_KEY`** (client secrets, SAML SP keys and the sign-in state are encrypted with it; without it the SSO endpoints answer
+  503). Replacing the key without the [rotation procedure](configuration.md#rotating-the-secret-key) makes stored client secrets unreadable.
+- **`ADNEK_BASE_URL`** is the public URL users see. The **redirect URI** to register at the IdP is
+  `<ADNEK_BASE_URL>/api/v1/auth/sso/callback` (also shown in the pane, with a copy button). Sign-in starts at
+  `/api/v1/auth/sso/start`; a reverse proxy that routes `/api/*` to adnek covers both.
+- **Egress** from the api pods to the IdP (`https`, port 443): discovery (`/.well-known/openid-configuration`), JWKS
+  and the token endpoint; for SAML only the IdP metadata URL (the browser carries everything else). An IdP on the
+  internal network needs `ADNEK_SSO_PRIVATE_ISSUERS=true`.
+- **Domains:** "Create accounts on first sign-in", account linking by email and "Require single sign-on" work only for
+  email domains the org verified with a DNS TXT record `_adnek-challenge.<domain>` = `adnek-verification=<token>`.
+  A verified domain belongs to one organization.
+
+What adnek requests and checks: Authorization Code flow with PKCE (S256), `state` (sealed cookie, 10 minutes) and
+`nonce`; scopes `openid email profile` (+ `groups` when groups map to roles and the IdP advertises it). The ID token
+must be signed by a key from the IdP's JWKS (cached, refetched on an unknown key id) and match issuer, audience
+(client id), expiry and nonce; `email_verified` must be true (Entra ID: `xms_edov`). Groups are read from the ID
+token claim you configure (default `groups`), not from userinfo. `amr`/`acr` evidence of a second factor counts as
+two-step verification (see "Two-step verification and SSO" below).
+
+| IdP | Issuer URL | Setup notes |
+|---|---|---|
+| **Microsoft Entra ID** | `https://login.microsoftonline.com/<tenant-id>/v2.0` | App registration › Authentication: Web platform, the redirect URI; Certificates & secrets: a client secret; Token configuration: optional claims `email` and `xms_edov` for the ID token, and "Add groups claim" (security groups; values are object ids, map those). Use the tenant id, not `common`/`organizations` (issuer mismatch). |
+| **Google Workspace** | `https://accounts.google.com` | Google Cloud console › Credentials › OAuth client ID (Web application), the redirect URI; consent screen "Internal". Google sends no groups and no `amr`: use the default role and set roles in adnek. |
+| **Okta** | `https://<org>.okta.com` (org server) or `https://<org>.okta.com/oauth2/default` | App integration: OIDC, Web application, grant type Authorization Code, sign-in redirect URI; for groups add a Groups claim (filter, e.g. "Starts with adnek-") to the ID token. |
+| **Keycloak** | `https://<host>/realms/<realm>` | Client: OpenID Connect, Client authentication on, Standard flow, valid redirect URI; Client scopes › dedicated scope › mapper "Group Membership" (token claim name `groups`, full group path off, add to ID token). Internal hosts need `ADNEK_SSO_PRIVATE_ISSUERS=true`. |
+| **Auth0** | `https://<tenant>.auth0.com/` (with the trailing slash) | Regular Web Application, allowed callback URL; groups/roles need an Action that adds a namespaced claim (e.g. `https://adnek/groups`), entered as the groups claim. |
+
+Use **Test discovery** (reads the issuer and keys) and **Test sign-in** (a full round trip that checks client id,
+secret and redirect URI without signing in) before you turn on **Require single sign-on**. Requiring SSO needs a
+verified domain and at least one owner with a password or passkey: owners are never forced through SSO, so a broken
+IdP cannot lock the organization out. Members' API tokens and MCP connections keep working only while their last SSO
+sign-in to the org is at most 7 days old. Every configuration change, test, sign-in and failure is in the audit log
+(`sso.*`, `domain.*`, `member.joined`, `member.role_changed`).
+
+### SAML 2.0
+
+Choose **SAML 2.0** as the protocol in the same pane (one connection per org: OIDC or SAML). Register at the IdP:
+
+- **Entity ID / identifier:** `<ADNEK_BASE_URL>/api/v1/auth/sso/saml/<org-id>/metadata` (also the SP metadata URL;
+  "Download" in the pane saves it as a file).
+- **ACS / reply URL:** `<ADNEK_BASE_URL>/api/v1/auth/sso/saml/<org-id>/acs` (HTTP-POST).
+- **NameID:** persistent (or the email address); transient NameIDs are refused. **Email** in an attribute (default
+  names: `http://schemas.xmlsoap.org/ws/2005/05/identity/claims/emailaddress`, `mail`, `email`; another name goes into
+  "Email attribute"). **Groups** in the attribute named in "Groups attribute".
+- **Sign the assertion** with SHA-256 (signing only the response is refused, SHA-1 is refused), **do not encrypt** it.
+
+Then give adnek the IdP's **metadata URL** (fetched through the egress guard and refreshed daily, so certificate
+rollovers need nothing; internal IdPs need `ADNEK_SSO_PRIVATE_ISSUERS=true`) or **upload the metadata file** (upload
+again after a certificate rollover; the pane shows when the first signing certificate expires). Sign-ins start at
+adnek (`Continue with SSO`); **IdP-initiated sign-in is not supported** (an unsolicited response is not bound to a
+browser and enables login CSRF) — point an IdP app tile at `<ADNEK_BASE_URL>/login`. Turn on **Sign authentication
+requests** only if the IdP demands signed requests: the SP metadata then carries a signing certificate (re-import it).
+
+| IdP | Metadata URL | Setup notes |
+|---|---|---|
+| **Microsoft Entra ID** | Enterprise app › Single sign-on › "App Federation Metadata Url" | Enterprise application (non-gallery), SAML: Identifier = entity ID, Reply URL = ACS URL; Attributes & Claims: keep `emailaddress` (user.mail), add a group claim (security groups → object ids, map those; claim name `http://schemas.microsoft.com/ws/2008/06/identity/claims/groups`); signing option "Sign SAML assertion" (default) or "Sign SAML response and assertion", SHA-256. Entra sends `authnmethodsreferences` with `multipleauthn` after MFA, which counts as two-step evidence. |
+| **ADFS** (2016+) | `https://<adfs-host>/FederationMetadata/2007-06/FederationMetadata.xml` | Relying party trust from the SP metadata URL (or file); claim rules: E-Mail-Addresses → `emailaddress`, a persistent NameID (e.g. "Transform an incoming claim" to Persistent Identifier), Token-Groups → Group; Advanced: SHA-256. After MFA ADFS sets the context `http://schemas.microsoft.com/claims/multipleauthn`. Internal hosts need `ADNEK_SSO_PRIVATE_ISSUERS=true`. |
+| **Okta** | App › Sign On › "Metadata URL" | SAML 2.0 app: Single sign-on URL = ACS URL ("Use this for Recipient and Destination URL" on), Audience URI = entity ID, Name ID format Persistent or EmailAddress, attribute statement `email` → user.email, group attribute statement `groups` (filter e.g. "Starts with adnek-"). Okta reports `PasswordProtectedTransport` even after MFA: if Okta enforces MFA for the app, choose "The identity provider enforces two-step verification". |
+| **Keycloak** | `https://<host>/realms/<realm>/protocol/saml/descriptor` | Client type SAML, Client ID = entity ID, Valid redirect URI / "Assertion Consumer Service POST Binding URL" = ACS URL; Sign assertions **on**, signature algorithm RSA_SHA256, Name ID format persistent (or email), mappers: User Property `email` → attribute `email`, Group list → `groups` (full path off). Keycloak requires signed requests by default ("Client signature required"): turn on **Sign authentication requests** and import the SP metadata, or switch that off. |
+
+**Two-step verification and SSO.** Per connection the owner decides how sign-ins count against the org's "Require
+two-step verification" (audited as `sso.mfa_trust_changed`): *count it when the IdP confirms it* (default; OIDC `amr`
+such as `mfa`/`otp`/`hwk`/`swk`/`fido`, OIDC `acr` or SAML `AuthnContextClassRef` such as `…/claims/multipleauthn` or
+`https://refeds.org/profile/mfa`, plus your own values in "More evidence values"), *the IdP enforces two-step
+verification* (every sign-in counts; no adnek passkey/TOTP needed) or *require evidence from the IdP* (sign-ins
+without it are rejected). The evidence is stored with the session and in the `sso.login` audit entry; the test
+sign-in shows whether a sign-in would count. Step-up for sensitive actions always asks the IdP for a fresh sign-in.
+
+## Permission matrix
+
+
+`O` Owner, `A` Admin, `An` Analyst, `V` Viewer, `M` Member, `B` Billing, `SA` Site admin, `SAn` Site analyst, `SV` Site viewer.
+✓ = granted, (v) = only with the visitor data add-on, – = no. Site-level permissions held via an org role apply to all sites of the org;
+via a site role only to that site. Column **OAuth** = may be granted to OAuth clients (MCP, third-party apps).
+
+| Permission | Level | O | A | An | V | M | B | SA | SAn | SV | OAuth | Meaning |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| `org:read` | org | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | – | – | – | ✓ | Org name, own role, own permissions |
+| `org:manage` | org | ✓ | ✓ | – | – | – | – | – | – | – | – | Name, slug, defaults (timezone, retention bounds) |
+| `org:delete` | org | ✓ | – | – | – | – | – | – | – | – | – | Delete org (step-up + typed confirmation) |
+| `security:manage` | org | ✓ | – | – | – | – | – | – | – | – | – | MFA enforcement, session policy, SSO, domains, token policy |
+| `members:read` | org | ✓ | ✓ | – | – | – | ✓ | – | – | – | – | Member list with roles |
+| `members:manage` | org | ✓ | ✓ | – | – | – | – | – | – | – | – | Invite, change role, site grants, remove (never above own role) |
+| `service_accounts:manage` | org | ✓ | ✓ | – | – | – | – | – | – | – | – | Create service accounts and their tokens |
+| `tokens:manage` | org | ✓ | ✓ | – | – | – | – | – | – | – | – | See and revoke all tokens and OAuth grants of the org |
+| `audit:read` | org | ✓ | ✓ | – | – | – | – | – | – | – | – | Audit log |
+| `billing:read` | org | ✓ | ✓ | – | – | – | ✓ | – | – | – | – | Hosted service only: plan, usage, invoices |
+| `billing:manage` | org | ✓ | – | – | – | – | ✓ | – | – | – | – | Hosted service only: plan, payment method |
+| `ai:use` | org | ✓ | ✓ | ✓ | ✓ | ✓ | – | – | – | – | – | Reserved for the planned in-app assistant |
+| `ai:configure` | org | ✓ | ✓ | – | – | – | – | – | – | – | – | Reserved: AI provider settings (planned) |
+| `mcp:connect` | org | ✓ | ✓ | ✓ | ✓ | ✓ | – | – | – | – | – | Approve an MCP/OAuth client for oneself |
+| `sites:create` | org | ✓ | ✓ | – | – | – | – | – | – | – | – | Create sites |
+| `sites:read` | site | ✓ | ✓ | ✓ | ✓ | – | – | ✓ | ✓ | ✓ | ✓ | Site name, domain, timezone, snippet |
+| `sites:manage` | site | ✓ | ✓ | – | – | – | – | ✓ | – | – | – | Tracking settings, exclusions, retention within org bounds, visitor-log switch |
+| `sites:delete` | site | ✓ | ✓ | – | – | – | – | – | – | – | – | Delete site and its data |
+| `stats:read` | site | ✓ | ✓ | ✓ | ✓ | – | – | ✓ | ✓ | ✓ | ✓ | Aggregated reports, query API, catalog, real-time counters, exports |
+| `visits:read` | site | ✓ | ✓ | (v) | (v) | – | – | ✓ | (v) | (v) | ✓ | Visitor-level data: visits log, visitor profile, live visitor feed, filters on visitor/user id. OAuth only if org policy `mcp_visitor_data` is on |
+| `goals:write` | site | ✓ | ✓ | ✓ | – | – | – | ✓ | ✓ | – | ✓ | Goals |
+| `funnels:write` | site | ✓ | ✓ | ✓ | – | – | – | ✓ | ✓ | – | ✓ | Funnels |
+| `segments:write` | site | ✓ | ✓ | ✓ | – | – | – | ✓ | ✓ | – | ✓ | Shared segments (personal segments only need `stats:read`) |
+| `dashboards:write` | site | ✓ | ✓ | ✓ | – | – | – | ✓ | ✓ | – | ✓ | Shared dashboards (members only) |
+| `shares:manage` | site | ✓ | ✓ | ✓ | – | – | – | ✓ | ✓ | – | – | Public share links and embeddable widgets (unauthenticated URLs, so never via OAuth) |
+| `annotations:write` | site | ✓ | ✓ | ✓ | – | – | – | ✓ | ✓ | – | ✓ | Annotations |
+| `alerts:write` | site | ✓ | ✓ | ✓ | – | – | – | ✓ | ✓ | – | – | Alerts, scheduled reports (they send data out by email/webhook) |
+| `ingest:write` | site | ✓ | ✓ | – | – | – | – | ✓ | – | – | – | Server-side tracking with overrides, batch and log ingest |
+| `privacy:gdpr` | site | ✓ | ✓ | – | – | – | – | – | – | – | – | Find, export, delete data subjects (delete needs step-up) |
+
+**Personal objects** (personal segments, personal dashboards, own tokens, own sessions, own OAuth grants) need no permission
+beyond `stats:read` on the site (or nothing, for account settings). Only their creator sees and edits them.
+
+**Hierarchy rules for `members:manage`:** an actor can assign roles up to their own; only owners can create, demote or remove owners;
+Admins cannot change Owners. Changing an owner, or one's own role, needs a fresh confirmation and notifies all owners by email.
+

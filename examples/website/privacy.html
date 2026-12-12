@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Privacy · adnek demo shop</title>
+  <link rel="stylesheet" href="/style.css">
+  <!-- adnek snippet. serve.mjs fills in the placeholders (ADNEK_URL, ADNEK_SITE). -->
+  <script defer src="{{ADNEK_URL}}/adnek.js" data-site="{{ADNEK_SITE}}"></script>
+  <script defer src="/site.js"></script>
+</head>
+<body>
+<header>
+  <a class="brand" href="/">Demo shop</a>
+  <nav><a href="/">Home</a> <a href="/about.html">About</a> <a href="/privacy.html">Privacy</a> <a href="/app/">App (SPA)</a></nav>
+</header>
+<main>
+  <h1>Privacy</h1>
+  <p>This site uses adnek, a cookieless analytics tool. You can opt out below; the choice is stored in this browser.</p>
+  <div id="adnek-optout">
+    <input type="checkbox" id="adnek-optout-box" checked>
+    <label for="adnek-optout-box">Include my visits in this website's anonymous statistics</label>
+    <p id="adnek-optout-status" aria-live="polite"></p>
+  </div>
+  <p><button type="button" id="consent-reset">Change my consent choice</button></p>
+</main>
+<div id="consent" class="consent" hidden role="dialog" aria-label="Analytics consent">
+  <p>We count visits without cookies. May we also remember this browser (a random id in local storage) so returning
+    visits are recognised?</p>
+  <button type="button" id="consent-accept">Accept</button>
+  <button type="button" id="consent-decline">Decline</button>
+</div>
+</body>
+</html>

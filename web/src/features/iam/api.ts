@@ -1,0 +1,748 @@
+import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
+import { useSyncExternalStore } from 'react'
+import { ApiError, api, unwrap } from '@/lib/api/client'
+import type { components, paths } from '@/lib/api/schema.gen'
+import { t } from '@/lib/i18n'
+import {
+  isUiLanguage,
+  localeSettings,
+  setStoredUiLanguage,
+  storedUiLanguage,
+  type UiLanguage,
+} from '@/lib/locale'
+import { withReauth } from './reauth'
+import { createPasskey, getPasskey } from './webauthn'
+
+// Every IAM call of the web UI lives here, so API changes touch one module.
+// Sensitive calls (§3.4: credentials, tokens, service accounts, owner changes, policies) go
+// through withReauth: a 401 reauth_required opens the "Confirm it's you" dialog and retries once.
+
+type S = components['schemas']
+export type Me = S['MeOutputBody']
+export type MeOrg = S['MeOrg']
+export type MeUser = S['MeUser']
+/** orgs_exist: token-only upgrade, the wizard creates only the user (§5.9). */
+export type SetupStatus = S['SetupStatusOutputBody']
+export type SetupInput = S['SetupInputBody']
+export type LoginResult = S['LoginResult']
+export type RoleInfo = S['RoleInfo']
+export type SiteGrant = S['InvitedSiteGrant']
+export type Member = S['MemberInfo']
+export type Invitation = S['InvitationInfo']
+export type ServiceAccount = S['ServiceAccountInfo']
+export type Token = S['TokenInfo']
+export type CreatedToken = S['CreatedToken']
+export type Policy = S['PolicyFields']
+export type SessionInfo = S['SessionInfo']
+export type Passkey = S['PasskeyInfo']
+export type OrgRole = NonNullable<S['UpdateMemberInputBody']['role']>
+export type SaRole = S['CreateServiceAccountInputBody']['role']
+export type SaKind = S['CreateServiceAccountInputBody']['kind']
+export type NewToken = {
+  name: string
+  scopes: string[]
+  site_ids?: number[]
+  expires_in_days?: number
+  never_expires?: boolean
+}
+
+/** Resolves a call without a response body (204/202) or throws ApiError. */
+async function done(call: Promise<{ error?: unknown; response: Response }>): Promise<void> {
+  const { error, response } = await call
+  if (!response.ok) await unwrap(Promise.resolve({ error, response }))
+}
+const path = (org_id: number) => ({ params: { path: { org_id } } })
+
+// ── Auth (public) ────────────────────────────────────────────────────────────────────────────
+
+export const getSetupStatus = () => unwrap(api.GET('/api/v1/auth/setup'))
+
+export function useSetupStatus() {
+  return useQuery({
+    queryKey: ['setup-status'],
+    queryFn: getSetupStatus,
+    staleTime: 30_000,
+    retry: false,
+  })
+}
+
+export const completeSetup = (body: SetupInput) => unwrap(api.POST('/api/v1/auth/setup', { body }))
+
+export const login = (email: string, password: string) =>
+  unwrap(api.POST('/api/v1/auth/login', { body: { email, password } }))
+
+export const loginSecondFactor = (
+  attempt_token: string,
+  method: 'totp' | 'recovery_code',
+  code: string,
+) =>
+  unwrap(
+    api.POST('/api/v1/auth/login/mfa', {
+      body: { attempt_token, method, code: code.replace(/\s+/g, '') },
+    }),
+  )
+
+/** Passkey sign-in (both factors); with attemptToken it completes a password login instead. */
+export async function loginWithPasskey(attemptToken?: string): Promise<LoginResult> {
+  const { options, state } = await unwrap(api.POST('/api/v1/auth/passkey/options'))
+  const credential = await getPasskey(options)
+  return unwrap(
+    api.POST('/api/v1/auth/passkey/verify', {
+      body: { state, credential, attempt_token: attemptToken },
+    }),
+  )
+}
+
+export const logout = () => done(api.POST('/api/v1/auth/logout'))
+
+export const reauthWithPassword = (password: string, code?: string) =>
+  unwrap(api.POST('/api/v1/auth/reauth', { body: { password, code: code || undefined } }))
+
+export async function reauthWithPasskey(): Promise<void> {
+  const { options, state } = await unwrap(api.POST('/api/v1/auth/passkey/options'))
+  const credential = await getPasskey(options)
+  await unwrap(api.POST('/api/v1/auth/reauth', { body: { state, credential } }))
+}
+
+export const forgotPassword = (email: string) =>
+  done(api.POST('/api/v1/auth/password/forgot', { body: { email } }))
+
+export const resetPassword = (token: string, password: string) =>
+  done(api.POST('/api/v1/auth/password/reset', { body: { token, password } }))
+
+export const verifyEmail = (token: string) =>
+  done(api.POST('/api/v1/auth/email/verify', { body: { token } }))
+
+// ── Me ───────────────────────────────────────────────────────────────────────────────────────
+
+export const getMe = async () => {
+  const me = await unwrap(api.GET('/api/v1/me'))
+  syncLanguage(me.user?.locale)
+  return me
+}
+export const meQuery = { queryKey: ['me'], queryFn: getMe, staleTime: 60_000 } as const
+export const useMe = () => useQuery(meQuery)
+
+export const updateProfile = (body: S['ProfileInputBody']) =>
+  unwrap(api.PATCH('/api/v1/me', { body }))
+
+export const changePassword = (password: string) =>
+  withReauth(() => done(api.POST('/api/v1/me/password', { body: { password } })))
+
+let languageSynced = false
+
+/**
+ * The account's language (users.locale) sets the language of emails and of browsers without a choice
+ * of their own. Empty = never chosen: adopt this browser's language. A browser without a stored choice
+ * switches to the account's (strings are loaded per page, so reload) unless storage is blocked.
+ */
+function syncLanguage(locale: string | undefined) {
+  if (locale === undefined || languageSynced) return
+  languageSynced = true
+  const current = localeSettings().uiLanguage
+  if (!locale) {
+    void updateProfile({ locale: current }).catch(() => {})
+    return
+  }
+  if (!isUiLanguage(locale) || locale === current || storedUiLanguage()) return
+  setStoredUiLanguage(locale)
+  if (localeSettings().uiLanguage === locale) window.location.reload()
+}
+
+/** Saves the UI language for this browser and, when signed in, the account; then reloads. */
+export async function changeLanguage(lang: UiLanguage, signedIn: boolean) {
+  setStoredUiLanguage(lang)
+  if (signedIn) await updateProfile({ locale: lang }).catch(() => {})
+  window.location.reload()
+}
+
+export const requestEmailVerification = () => done(api.POST('/api/v1/me/email-verification'))
+
+export const beginTotp = () => withReauth(() => unwrap(api.POST('/api/v1/me/totp')))
+export const confirmTotp = (secret: string, code: string) =>
+  withReauth(() =>
+    unwrap(
+      api.POST('/api/v1/me/totp/confirm', { body: { secret, code: code.replace(/\s+/g, '') } }),
+    ),
+  )
+export const disableTotp = () => withReauth(() => done(api.DELETE('/api/v1/me/totp')))
+export const regenerateRecoveryCodes = () =>
+  withReauth(() => unwrap(api.POST('/api/v1/me/recovery-codes')))
+
+export const usePasskeys = () =>
+  useQuery({
+    queryKey: ['me', 'passkeys'],
+    queryFn: () => unwrap(api.GET('/api/v1/me/passkeys')),
+    select: (d) => d.passkeys,
+  })
+
+/** Step 1 of adding a passkey: the browser prompt. Step 2 (`savePasskey`) names and stores it. */
+export async function createPasskeyCredential() {
+  const { options, state } = await withReauth(() => unwrap(api.POST('/api/v1/me/passkeys/options')))
+  return { state, credential: await createPasskey(options) }
+}
+export const savePasskey = (
+  p: Awaited<ReturnType<typeof createPasskeyCredential>>,
+  name: string,
+): Promise<Passkey> => unwrap(api.POST('/api/v1/me/passkeys', { body: { ...p, name } }))
+
+export const renamePasskey = (id: number, name: string): Promise<Passkey> =>
+  unwrap(api.PATCH('/api/v1/me/passkeys/{id}', { params: { path: { id } }, body: { name } }))
+export const deletePasskey = (id: number) =>
+  withReauth(() => done(api.DELETE('/api/v1/me/passkeys/{id}', { params: { path: { id } } })))
+
+export const useSessions = () =>
+  useQuery({
+    queryKey: ['me', 'sessions'],
+    queryFn: () => unwrap(api.GET('/api/v1/me/sessions')),
+    select: (d) => d.sessions,
+  })
+export const revokeSession = (id: number) =>
+  done(api.DELETE('/api/v1/me/sessions/{id}', { params: { path: { id } } }))
+export const revokeOtherSessions = () => done(api.DELETE('/api/v1/me/sessions'))
+
+export const useMyTokens = () =>
+  useQuery({
+    queryKey: ['me', 'tokens'],
+    queryFn: () => unwrap(api.GET('/api/v1/me/tokens')),
+    select: (d) => d.tokens,
+  })
+export const createMyToken = (org_id: number, item: NewToken) =>
+  withReauth(() => unwrap(api.POST('/api/v1/me/tokens', { body: { org_id, ...item } })))
+export const revokeMyToken = (id: number) =>
+  done(api.DELETE('/api/v1/me/tokens/{id}', { params: { path: { id } } }))
+
+export type OAuthGrant = S['OAuthGrant']
+export const useMyOAuthGrants = () =>
+  useQuery({
+    queryKey: ['me', 'oauth-grants'],
+    queryFn: () => unwrap(api.GET('/api/v1/me/oauth-grants')),
+    select: (d) => d.grants,
+  })
+export const revokeMyOAuthGrant = (id: number) =>
+  done(api.DELETE('/api/v1/me/oauth-grants/{id}', { params: { path: { id } } }))
+
+// ── Current organization ─────────────────────────────────────────────────────────────────────
+
+const ORG_KEY = 'adnek_org'
+const orgListeners = new Set<() => void>()
+function storedOrg(): number | undefined {
+  try {
+    return Number(localStorage.getItem(ORG_KEY)) || undefined
+  } catch {
+    return undefined
+  }
+}
+export function setCurrentOrg(id: number): void {
+  try {
+    localStorage.setItem(ORG_KEY, String(id))
+  } catch {
+    // Storage blocked: the choice lasts until reload.
+  }
+  for (const l of orgListeners) l()
+}
+const subscribeOrg = (l: () => void) => {
+  orgListeners.add(l)
+  return () => orgListeners.delete(l)
+}
+
+/** The organization the Organization settings act on: the stored choice, else the first one. */
+export function useCurrentOrg(): MeOrg | undefined {
+  const me = useMe()
+  const stored = useSyncExternalStore(subscribeOrg, storedOrg, () => undefined)
+  const orgs = me.data?.orgs ?? []
+  return orgs.find((o) => o.id === stored) ?? orgs[0]
+}
+
+/** UI hint only (the API decides): does the current principal hold perm in the current org? */
+export function useCan(perm: string): boolean {
+  return holds(useCurrentOrg()?.permissions ?? [], perm)
+}
+
+// ── Roles and permissions in plain language ─────────────────────────────────────────────────
+
+export const ROLE_LABELS: Record<string, string> = {
+  owner: t('Owner'),
+  admin: t('Admin'),
+  analyst: t('Analyst'),
+  viewer: t('Viewer'),
+  member: t('Member'),
+  billing: t('Billing'),
+  site_admin: t('Site admin'),
+  site_analyst: t('Site analyst'),
+  site_viewer: t('Site viewer'),
+}
+export const roleLabel = (id: string) => ROLE_LABELS[id] ?? id
+
+/** Org roles in picker order (most to least). */
+export const ORG_ROLES: OrgRole[] = ['owner', 'admin', 'analyst', 'viewer', 'member', 'billing']
+/** Site grant roles as the API names them, mapped to their GET /roles ids. */
+export const SITE_ROLES = [
+  { value: 'site_admin', roleId: 'site_admin' },
+  { value: 'analyst', roleId: 'site_analyst' },
+  { value: 'viewer', roleId: 'site_viewer' },
+] as const
+
+export const PERMISSION_LABELS: Record<string, string> = {
+  'org:read': t('See the organization and its members’ names'),
+  'org:manage': t('Rename the organization and change its defaults'),
+  'org:delete': t('Delete the organization'),
+  'security:manage': t('Change security policies (two-step verification, sessions, tokens)'),
+  'members:read': t('See members and their roles'),
+  'members:manage': t('Invite, change and remove members'),
+  'service_accounts:manage': t('Create service accounts and their tokens'),
+  'tokens:manage': t('See and revoke every token of the organization'),
+  'audit:read': t('Read the audit log'),
+  'billing:read': t('See plan, usage and invoices'),
+  'billing:manage': t('Change the plan and payment details'),
+  'ai:use': t('Use Ask adnek'),
+  'ai:configure': t('Configure AI providers and limits'),
+  'mcp:connect': t('Connect AI assistants (MCP) for themselves'),
+  'sites:create': t('Add sites'),
+  'sites:read': t('See sites and their tracking code'),
+  'sites:manage': t('Change tracking settings and exclusions'),
+  'sites:delete': t('Delete sites and their data'),
+  'stats:read': t('Read reports and export data'),
+  'visits:read': t('See visitor-level data (visits log, profiles)'),
+  'goals:write': t('Create and edit goals'),
+  'funnels:write': t('Create and edit funnels'),
+  'segments:write': t('Create and edit shared segments'),
+  'dashboards:write': t('Create and edit shared dashboards'),
+  'shares:manage': t('Create public share links'),
+  'annotations:write': t('Add annotations'),
+  'alerts:write': t('Set up alerts and scheduled reports'),
+  'ingest:write': t('Send server-side events'),
+  'privacy:gdpr': t('Find, export and delete a visitor’s data (GDPR)'),
+}
+
+const CONFIG_BUNDLE = [
+  'goals:write',
+  'funnels:write',
+  'segments:write',
+  'dashboards:write',
+  'annotations:write',
+]
+
+/** Hierarchy-aware coverage, as the API's authz.Covers: a UI hint only. */
+export function holds(perms: readonly string[], perm: string): boolean {
+  if (perms.includes(perm)) return true
+  if (perm === 'config:write') return CONFIG_BUNDLE.every((p) => perms.includes(p))
+  if (perm === 'sites:read') return perms.includes('stats:read') || perms.includes('visits:read')
+  if (perm === 'stats:read') return perms.includes('visits:read')
+  return false
+}
+
+/** An actor can assign a role whose permissions are a subset of their own (authz.CanAssign). */
+export function canAssign(role: RoleInfo | undefined, actorPerms: readonly string[]): boolean {
+  return !!role && role.permissions.every((p) => actorPerms.includes(p))
+}
+
+export const useRoles = () =>
+  useQuery({
+    queryKey: ['roles'],
+    queryFn: () => unwrap(api.GET('/api/v1/roles')),
+    select: (d) => d.roles,
+    staleTime: Number.POSITIVE_INFINITY,
+  })
+
+/** Token scopes offered in token forms, filtered to what the owner holds. */
+export const TOKEN_SCOPES = [
+  {
+    scope: 'stats:read',
+    label: t('Read analytics'),
+    description: t('Reports, the query API and exports.'),
+  },
+  {
+    scope: 'visits:read',
+    label: t('Read visitor-level data'),
+    description: t('Visits log and visitor profiles. Treat the token like personal data.'),
+    warning: true,
+  },
+  {
+    scope: 'config:write',
+    label: t('Edit configuration'),
+    description: t('Goals, funnels, segments, dashboards and annotations.'),
+  },
+  {
+    scope: 'ingest:write',
+    label: t('Send events'),
+    description: t('Server-side tracking and imports.'),
+  },
+  {
+    scope: 'sites:manage',
+    label: t('Manage sites'),
+    description: t('Tracking settings and exclusions.'),
+  },
+  { scope: 'members:read', label: t('Read members'), description: t('Members and their roles.') },
+] as const
+
+// ── Organization: members, invitations, service accounts, tokens, policies ───────────────────
+
+export const useMembers = (org?: number) =>
+  useQuery({
+    queryKey: ['org', org, 'members'],
+    queryFn: () => unwrap(api.GET('/api/v1/orgs/{org_id}/members', path(org as number))),
+    select: (d) => d.members,
+    enabled: org !== undefined,
+  })
+
+const memberPath = (org_id: number, user_id: number) => ({
+  params: { path: { org_id, user_id } },
+})
+
+export const updateMember = (
+  org: number,
+  user: number,
+  body: { role?: OrgRole; visitor_data?: boolean; disabled?: boolean },
+) =>
+  withReauth(() =>
+    done(api.PATCH('/api/v1/orgs/{org_id}/members/{user_id}', { ...memberPath(org, user), body })),
+  )
+
+export const removeMember = (org: number, user: number, reassignTo?: number) =>
+  withReauth(() =>
+    unwrap(
+      api.DELETE('/api/v1/orgs/{org_id}/members/{user_id}', {
+        params: {
+          path: { org_id: org, user_id: user },
+          query: reassignTo ? { reassign_to: reassignTo } : undefined,
+        },
+      }),
+    ),
+  )
+
+export const setSiteGrant = (
+  org: number,
+  user: number,
+  site: number,
+  role: SiteGrant['role'],
+  visitorData: boolean,
+) =>
+  withReauth(() =>
+    done(
+      api.PUT('/api/v1/orgs/{org_id}/members/{user_id}/sites/{site_id}', {
+        params: { path: { org_id: org, user_id: user, site_id: site } },
+        body: { role: role as 'site_admin' | 'analyst' | 'viewer', visitor_data: visitorData },
+      }),
+    ),
+  )
+
+export const removeSiteGrant = (org: number, user: number, site: number) =>
+  withReauth(() =>
+    done(
+      api.DELETE('/api/v1/orgs/{org_id}/members/{user_id}/sites/{site_id}', {
+        params: { path: { org_id: org, user_id: user, site_id: site } },
+      }),
+    ),
+  )
+
+export const useInvitations = (org?: number, enabled = true) =>
+  useQuery({
+    queryKey: ['org', org, 'invitations'],
+    queryFn: () => unwrap(api.GET('/api/v1/orgs/{org_id}/invitations', path(org as number))),
+    select: (d) => d.invitations,
+    enabled: org !== undefined && enabled,
+  })
+
+export type InviteBody = S['CreateInvitationInputBody']
+export const createInvitation = (org: number, body: InviteBody) =>
+  unwrap(api.POST('/api/v1/orgs/{org_id}/invitations', { ...path(org), body }))
+
+export const revokeInvitation = (org: number, id: number) =>
+  done(
+    api.DELETE('/api/v1/orgs/{org_id}/invitations/{id}', { params: { path: { org_id: org, id } } }),
+  )
+
+/**
+ * A new link for an open invitation (the old one stops working) and a fresh 7-day expiry. `email`
+ * (default with SMTP) sends it again; `link` (default without SMTP) returns invite_url to copy.
+ */
+export const resendInvitation = (
+  org: number,
+  inv: Pick<Invitation, 'id'>,
+  delivery?: 'email' | 'link',
+) =>
+  unwrap(
+    api.POST('/api/v1/orgs/{org_id}/invitations/{id}/resend', {
+      params: { path: { org_id: org, id: inv.id } },
+      body: delivery ? { delivery } : undefined,
+    }),
+  )
+
+export const getInvitation = (token: string) =>
+  unwrap(api.GET('/api/v1/invitations/{token}', { params: { path: { token } } }))
+
+export const acceptInvitation = (token: string, body: { name?: string; password?: string } = {}) =>
+  unwrap(api.POST('/api/v1/invitations/{token}/accept', { params: { path: { token } }, body }))
+
+export const useServiceAccounts = (org?: number, enabled = true) =>
+  useQuery({
+    queryKey: ['org', org, 'service-accounts'],
+    queryFn: () => unwrap(api.GET('/api/v1/orgs/{org_id}/service-accounts', path(org as number))),
+    select: (d) => d.service_accounts,
+    enabled: org !== undefined && enabled,
+  })
+
+export const createServiceAccount = (org: number, body: S['CreateServiceAccountInputBody']) =>
+  withReauth(() =>
+    unwrap(api.POST('/api/v1/orgs/{org_id}/service-accounts', { ...path(org), body })),
+  )
+
+const saPath = (org_id: number, id: number) => ({ params: { path: { org_id, id } } })
+
+export const updateServiceAccount = (
+  org: number,
+  id: number,
+  body: S['UpdateServiceAccountInputBody'],
+) => unwrap(api.PATCH('/api/v1/orgs/{org_id}/service-accounts/{id}', { ...saPath(org, id), body }))
+
+export const deleteServiceAccount = (org: number, id: number) =>
+  done(api.DELETE('/api/v1/orgs/{org_id}/service-accounts/{id}', saPath(org, id)))
+
+export const useServiceAccountTokens = (org: number, id: number) =>
+  useQuery({
+    queryKey: ['org', org, 'service-accounts', id, 'tokens'],
+    queryFn: () =>
+      unwrap(api.GET('/api/v1/orgs/{org_id}/service-accounts/{id}/tokens', saPath(org, id))),
+    select: (d) => d.tokens,
+  })
+
+export const createServiceToken = (org: number, id: number, item: NewToken) =>
+  withReauth(() =>
+    unwrap(
+      api.POST('/api/v1/orgs/{org_id}/service-accounts/{id}/tokens', {
+        ...saPath(org, id),
+        body: item,
+      }),
+    ),
+  )
+
+export const revokeServiceToken = (org: number, id: number, token: number) =>
+  done(
+    api.DELETE('/api/v1/orgs/{org_id}/service-accounts/{id}/tokens/{token_id}', {
+      params: { path: { org_id: org, id, token_id: token } },
+    }),
+  )
+
+/** Every token of the org: members' personal tokens and service tokens (tokens:manage). */
+export const useOrgTokens = (org?: number, enabled = true) =>
+  useQuery({
+    queryKey: ['org', org, 'tokens'],
+    queryFn: () => unwrap(api.GET('/api/v1/orgs/{org_id}/tokens', path(org as number))),
+    select: (d) => d.tokens,
+    enabled: org !== undefined && enabled,
+  })
+
+export const revokeOrgToken = (org: number, id: number) =>
+  done(api.DELETE('/api/v1/orgs/{org_id}/tokens/{id}', { params: { path: { org_id: org, id } } }))
+
+// ── Audit log (audit:read) ───────────────────────────────────────────────────────────────────
+
+export type AuditEvent = S['AuditEventInfo']
+export interface AuditFilters {
+  /** Part of an email or name. */
+  actor?: string
+  /** Action id prefix, e.g. "member.". */
+  action?: string
+  /** Days back from now. */
+  days: number
+  failuresOnly?: boolean
+}
+
+type AuditParams = NonNullable<
+  NonNullable<paths['/api/v1/orgs/{org_id}/audit-events']['get']['parameters']['query']>
+>
+
+/** API filters of the audit endpoints; "failures only" is everything that did not succeed. */
+export function auditParams(f: AuditFilters, now = Date.now()): AuditParams {
+  return {
+    from: new Date(now - f.days * 86_400_000).toISOString(),
+    ...(f.actor?.trim() ? { actor: f.actor.trim() } : {}),
+    ...(f.action ? { action: f.action } : {}),
+    ...(f.failuresOnly ? { outcome: ['denied', 'failure'] as AuditParams['outcome'] } : {}),
+  }
+}
+
+/** Pages of 50, newest first; fetchNextPage loads older events ("Load more"). */
+export const useAuditEvents = (org: number | undefined, f: AuditFilters, enabled = true) =>
+  useInfiniteQuery({
+    queryKey: ['org', org, 'audit', f],
+    queryFn: ({ pageParam }) =>
+      unwrap(
+        api.GET('/api/v1/orgs/{org_id}/audit-events', {
+          params: {
+            path: { org_id: org as number },
+            query: { ...auditParams(f), ...(pageParam ? { cursor: pageParam } : {}) },
+          },
+          // The API reads lists comma-separated (outcome=denied,failure).
+          querySerializer: { array: { style: 'form', explode: false } },
+        }),
+      ),
+    initialPageParam: '',
+    getNextPageParam: (last) => last.next_cursor || undefined,
+    enabled: org !== undefined && enabled,
+  })
+
+/** The CSV export of the same filters (a same-origin link: the session cookie authenticates it). */
+export function auditExportUrl(org: number, f: AuditFilters): string {
+  return `/api/v1/orgs/${org}/audit-events/export?${exportQuery(auditParams(f))}`
+}
+
+const exportQuery = (params: Record<string, unknown>) => {
+  const q = new URLSearchParams()
+  for (const [k, v] of Object.entries(params)) q.set(k, Array.isArray(v) ? v.join(',') : String(v))
+  return q
+}
+
+// ── Instance-wide audit log (instance admins only) ───────────────────────────
+
+/** Every org's events plus instance-level ones; `org` narrows to one org. The API answers 404 to everyone else. */
+export const useInstanceAuditEvents = (org: number | undefined, f: AuditFilters, enabled = true) =>
+  useInfiniteQuery({
+    queryKey: ['instance', 'audit', org, f],
+    queryFn: ({ pageParam }) =>
+      unwrap(
+        api.GET('/api/v1/instance/audit-events', {
+          params: {
+            query: {
+              ...auditParams(f),
+              ...(org ? { org_id: org } : {}),
+              ...(pageParam ? { cursor: pageParam } : {}),
+            },
+          },
+          querySerializer: { array: { style: 'form', explode: false } },
+        }),
+      ),
+    initialPageParam: '',
+    getNextPageParam: (last) => last.next_cursor || undefined,
+    enabled,
+  })
+
+export function instanceAuditExportUrl(org: number | undefined, f: AuditFilters): string {
+  return `/api/v1/instance/audit-events/export?${exportQuery({ ...auditParams(f), ...(org ? { org_id: org } : {}) })}`
+}
+
+export const useInstanceOrgs = (enabled = true) =>
+  useQuery({
+    queryKey: ['instance', 'orgs'],
+    queryFn: async () => (await unwrap(api.GET('/api/v1/instance/orgs'))).orgs,
+    enabled,
+  })
+
+export const usePolicy = (org?: number) =>
+  useQuery({
+    queryKey: ['org', org, 'policies'],
+    queryFn: () => unwrap(api.GET('/api/v1/orgs/{org_id}/policies', path(org as number))),
+    enabled: org !== undefined,
+  })
+
+export const updatePolicy = (org: number, body: Policy) =>
+  withReauth(() => unwrap(api.PUT('/api/v1/orgs/{org_id}/policies', { ...path(org), body })))
+
+// ── OAuth consent (served by internal/oauth, not part of the OpenAPI document) ─────────────────
+
+export interface ConsentDetails {
+  client: {
+    client_id: string
+    name: string
+    logo_uri?: string
+    client_uri?: string
+    registration: 'cimd' | 'dcr' | string
+    verified_host?: string
+    redirect_host: string
+    localhost_only: boolean
+  }
+  resource: string
+  scopes: { scope: string; default: boolean }[]
+  orgs: { id: number; name: string; available: boolean; reason?: string; scopes: string[] }[]
+  durations_days: number[]
+  default_duration_days: number
+}
+export interface ConsentDecision {
+  request: string
+  approve: boolean
+  org_id: number
+  scopes: string[]
+  site_ids: number[] | null
+  duration_days: number
+}
+
+async function oauthJson<T>(res: Response): Promise<T> {
+  const body = (await res.json().catch(() => ({}))) as {
+    error?: string
+    error_description?: string
+    detail?: string
+    redirect_to?: string
+  }
+  // Redirectable authorization errors go back to the client (with error, state and iss).
+  if (!res.ok && body.redirect_to) {
+    window.location.assign(body.redirect_to)
+    return new Promise<T>(() => {})
+  }
+  if (!res.ok) {
+    throw new ApiError(
+      res.status,
+      body.error_description || body.detail || res.statusText,
+      body.error,
+    )
+  }
+  return body as T
+}
+
+/** GET /oauth/authorize/details?<authorize query> (session only). */
+export const getConsentDetails = async (query: string) =>
+  oauthJson<ConsentDetails>(
+    await fetch(`/oauth/authorize/details?${query}`, {
+      credentials: 'same-origin',
+      headers: { Accept: 'application/json' },
+    }),
+  )
+
+/** POST /oauth/authorize/decision → where to send the browser (code or access_denied). */
+export const decideConsent = async (d: ConsentDecision) =>
+  oauthJson<{ redirect_to: string }>(
+    await fetch('/oauth/authorize/decision', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+      body: JSON.stringify(d),
+    }),
+  )
+
+// ── Messages ─────────────────────────────────────────────────────────────────────────────────
+
+/** "Try again in 3 minutes." from Retry-After; never says which part of a sign-in failed. */
+export function retryText(e: ApiError): string {
+  const s = e.retryAfter
+  if (!s) return t('Try again in a few minutes.')
+  if (s < 60) return t('Try again in {s} seconds.', { s })
+  const m = Math.ceil(s / 60)
+  return m === 1 ? t('Try again in {m} minute.', { m }) : t('Try again in {m} minutes.', { m })
+}
+
+/** User-facing text for an API error (what failed + how to fix it, §8). */
+export function errorText(e: unknown, fallback = t('Something went wrong. Try again.')): string {
+  if (!(e instanceof ApiError)) return e instanceof Error ? e.message : fallback
+  switch (e.type) {
+    case 'rate_limited':
+      return t('Too many attempts. {retryText}', { retryText: retryText(e) })
+    case 'last_owner':
+      return t('An organization needs at least one owner. Make someone else an owner first.')
+    case 'reauth_cancelled':
+      return t('Not changed: you didn’t confirm your identity.')
+    case 'session_required':
+      return t('This needs a browser sign-in; API tokens can’t change accounts or credentials.')
+    case 'mfa_required':
+      return t(
+        'This organization requires two-step verification. Set it up under Settings › Security.',
+      )
+  }
+  if (e.status === 503) return e.message
+  if (e.status === 403)
+    return t('You can’t do this: {message}. Ask an owner of the organization.', {
+      message: e.message,
+    })
+  return e.message
+    ? `${e.message.charAt(0).toUpperCase()}${e.message.slice(1)}.`.replace(/\.\.$/, '.')
+    : fallback
+}

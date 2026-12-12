@@ -1,0 +1,85 @@
+import type { ComponentType } from 'react'
+import { useEffect } from 'react'
+import { Page } from '@/components/layout/page'
+import { Toolbar } from '@/components/layout/toolbar'
+import { PaneSection } from '@/components/settings/page'
+import { SaveBar } from '@/components/settings/save-bar'
+import { EmptyState } from '@/components/ui/empty-state'
+import { t } from '@/lib/i18n'
+import { usePageTitle } from '@/lib/page-title'
+import { GoalsPane } from '../goals/goals-pane'
+import { IAM_PANES } from '../iam/panes'
+import { NOTIFY_PANES } from '../notify/panes'
+import { GdprPane } from '../privacy/gdpr-pane'
+import { PrivacyPane } from '../privacy/privacy-pane'
+import { FeaturesPane } from '../sites/features-pane'
+import { SiteGroupsPane } from '../sites/groups-pane'
+import { GeneralPane } from '../sites/site-general-pane'
+import { DimensionsPane } from '../tracking/dimensions-pane'
+import { AboutPane } from './about'
+import { SettingsOverviewPage } from './overview'
+import {
+  paneById,
+  rememberPane,
+  SECTION_LABELS,
+  sectionPanes,
+  useCurrentSite,
+  usePaneAccess,
+} from './panes'
+import { PreferencesPane } from './preferences'
+import { TrackingPane } from './tracking'
+
+/** Pane id → component (settings.md §10). Each pane renders its own template and head row. */
+const PANES: Record<string, ComponentType> = {
+  ...IAM_PANES,
+  ...NOTIFY_PANES,
+  overview: SettingsOverviewPage,
+  general: GeneralPane,
+  features: FeaturesPane,
+  tracking: TrackingPane,
+  goals: GoalsPane,
+  dimensions: DimensionsPane,
+  privacy: PrivacyPane,
+  gdpr: GdprPane,
+  'site-groups': SiteGroupsPane,
+  preferences: PreferencesPane,
+  about: AboutPane,
+}
+
+/** /settings and /settings/<pane>: the pane, plus the SaveBar (bar slot, Ctrl/⌘ S, leave guard). */
+export function SettingsPage({ pane }: { pane: string }) {
+  const def = paneById(pane)
+  usePageTitle(
+    def && def.id !== 'overview' ? t('{label} · Settings', { label: def.label }) : t('Settings'),
+  )
+  useEffect(() => {
+    if (def) rememberPane(def.id)
+  }, [def])
+  const Pane = def && PANES[def.id]
+  // UX-09: a pane of a section renders the section's name as h1 and its panes as tabs.
+  const site = useCurrentSite()
+  const access = usePaneAccess()
+  const section = def?.section && {
+    title: SECTION_LABELS[def.section],
+    tabs: sectionPanes(def.section, site, access).map((p) => ({
+      id: p.id,
+      label: p.tab ?? p.label,
+      current: p.id === def.id,
+    })),
+  }
+  return (
+    <>
+      <SaveBar />
+      {Pane ? (
+        <PaneSection.Provider value={section || undefined}>
+          <Pane />
+        </PaneSection.Provider>
+      ) : (
+        <Page width="wide">
+          <Toolbar title={t('Settings')} />
+          <EmptyState size="page" title={t('Unknown settings pane')} />
+        </Page>
+      )}
+    </>
+  )
+}

@@ -1,0 +1,1005 @@
+package api
+
+import (
+	"context"
+	"log/slog"
+	"net/http"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/danielgtaylor/huma/v2"
+
+	"github.com/adnek-com/adnek/internal/audit"
+	"github.com/adnek-com/adnek/internal/authz"
+	"github.com/adnek-com/adnek/internal/iam"
+	"github.com/adnek-com/adnek/internal/mail"
+)
+
+// Org administration: members, invitations, service accounts and their tokens, org tokens,
+// policies. The org is in the path; a caller without a membership in it gets 404, like for any invisible resource.
+
+// OrgInput addresses an organization.
+type OrgInput struct {
+	OrgID uint32 `path:"org_id" doc:"Organization id"`
+}
+
+// MemberInput addresses a member.
+type MemberInput struct {
+	OrgID  uint32 `path:"org_id"`
+	UserID int64  `path:"user_id"`
+}
+
+// MemberInfo is a member of an org.
+type MemberInfo struct {
+	UserID        int64                  `json:"user_id"`
+	Email         string                 `json:"email"`
+	Name          string                 `json:"name"`
+	Role          string                 `json:"role"`
+	VisitorData   bool                   `json:"visitor_data"`
+	EmailVerified bool                   `json:"email_verified"`
+	MFA           bool                   `json:"mfa" doc:"Has a passkey or authenticator app"`
+	Disabled      bool                   `json:"disabled"`
+	LastLoginAt   *time.Time             `json:"last_login_at"`
+	JoinedAt      time.Time              `json:"joined_at"`
+	SiteGrants    []iam.InvitedSiteGrant `json:"site_grants" nullable:"false" doc:"Site roles on top of the org role"`
+}
+
+// InvitationInfo is an open invitation.
+type InvitationInfo struct {
+	ID          int64                  `json:"id"`
+	Email       string                 `json:"email"`
+	Role        string                 `json:"role"`
+	VisitorData bool                   `json:"visitor_data"`
+	SiteGrants  []iam.InvitedSiteGrant `json:"site_grants" nullable:"false"`
+	Delivery    string                 `json:"delivery" enum:"email,link" doc:"email: sent by adnek (verifies the address); link: shown to the inviter (no SMTP)"`
+	InvitedBy   int64                  `json:"invited_by,omitempty"`
+	CreatedAt   time.Time              `json:"created_at"`
+	ExpiresAt   time.Time              `json:"expires_at"`
+}
+
+func invitationInfo(i iam.Invitation) InvitationInfo {
+	g := i.SiteGrants
+	if g == nil {
+		g = []iam.InvitedSiteGrant{}
+	}
+	return InvitationInfo{ID: i.ID, Email: i.Email, Role: string(i.Role), VisitorData: i.VisitorData, SiteGrants: g,
+		Delivery: i.Delivery, InvitedBy: i.InvitedBy, CreatedAt: i.CreatedAt, ExpiresAt: i.ExpiresAt}
+}
+
+// ServiceAccountInfo is a service account.
+type ServiceAccountInfo struct {
+	ID          int64      `json:"id"`
+	Name        string     `json:"name"`
+	Description string     `json:"description"`
+	Kind        string     `json:"kind" enum:"integration,agent,ci,legacy"`
+	Role        string     `json:"role"`
+	VisitorData bool       `json:"visitor_data"`
+	Disabled    bool       `json:"disabled"`
+	CreatedBy   int64      `json:"created_by,omitempty"`
+	CreatedAt   time.Time  `json:"created_at"`
+	ExpiresAt   *time.Time `json:"expires_at"`
+}
+
+func saInfo(sa iam.ServiceAccount) ServiceAccountInfo {
+	return ServiceAccountInfo{ID: sa.ID, Name: sa.Name, Description: sa.Description, Kind: sa.Kind, Role: string(sa.Role),
+		VisitorData: sa.VisitorData, Disabled: sa.DisabledAt != nil, CreatedBy: sa.CreatedBy, CreatedAt: sa.CreatedAt, ExpiresAt: sa.ExpiresAt}
+}
+
+// PolicyFields are the P1 org policy fields (§4.9 org_policies).
+type PolicyFields struct {
+	MFARequired            bool `json:"mfa_required" doc:"Members need a passkey or authenticator app; their tokens answer 403 mfa_required until they enrol"`
+	SessionIdleMinutes     int  `json:"session_idle_minutes" minimum:"15" maximum:"43200" doc:"Idle timeout for this organization"`
+	SessionMaxHours        int  `json:"session_max_hours" minimum:"1" maximum:"720" doc:"Re-authentication after this many hours"`
+	TokenMaxDays           int  `json:"token_max_days" minimum:"1" maximum:"3650" doc:"Maximum token lifetime"`
+	AllowNonExpiringTokens bool `json:"allow_non_expiring_tokens" doc:"Service tokens may never expire"`
+	MCPEnabled             bool `json:"mcp_enabled" doc:"MCP clients may connect"`
+	MCPWriteEnabled        bool `json:"mcp_write_enabled" required:"false" doc:"MCP write tools (create_annotation) are listed and callable, for every client type (OAuth, personal and service tokens); OAuth clients may be granted write scopes. Default off; omitted in a PUT = off."`
+}
+
+func policyFields(p authz.OrgPolicy) PolicyFields {
+	return PolicyFields{MFARequired: p.MFARequired, SessionIdleMinutes: p.SessionIdleMinutes, SessionMaxHours: p.SessionMaxHours,
+		TokenMaxDays: p.TokenMaxDays, AllowNonExpiringTokens: p.AllowNonExpiringTokens, MCPEnabled: p.MCPEnabled,
+		MCPWriteEnabled: p.MCPWriteEnabled}
+}
+
+// roleDescriptions are the role picker texts (§3.1).
+var roleDescriptions = map[string]string{
+	"owner":      "Everything, including security settings, billing and deleting the organisation. Every organisation has at least one owner.",
+	"admin":      "Manages sites, members, service accounts and integrations. Cannot change security settings (MFA, SSO, sessions) or delete the organisation.",
+	"analyst":    "Sees all reports of all sites and builds goals, funnels, segments, dashboards, alerts and scheduled reports. Cannot change tracking settings or members.",
+	"viewer":     "Sees all reports and dashboards of all sites. Can save personal segments and dashboards.",
+	"member":     "Belongs to the organisation but only sees the sites that are shared with them individually.",
+	"billing":    "Manages plan, invoices and payment details. Sees no analytics data.",
+	"site_admin": "For this site: everything an Analyst can do, plus tracking settings, exclusions and visitor-level data.",
+}
+
+func registerOrgs(api huma.API, h *handlers) {
+	org := func(id uint32) authz.Resource { return authz.Org(id) }
+
+	huma.Register(api, op(huma.Operation{
+		OperationID: "listRoles", Method: http.MethodGet, Path: "/api/v1/roles", Summary: "Built-in roles and their permissions", Tags: []string{"members"},
+	}, permAuthenticated, false), func(context.Context, *struct{}) (*RolesOutput, error) {
+		out := &RolesOutput{}
+		add := func(id, level string, perms []authz.Permission, vd []authz.Permission) {
+			ri := RoleInfo{ID: id, Level: level, Description: roleDescriptions[id], Permissions: []string{}, VisitorDataAdds: []string{}}
+			for _, p := range perms {
+				ri.Permissions = append(ri.Permissions, string(p))
+			}
+			for _, p := range vd {
+				if !slices.Contains(perms, p) {
+					ri.VisitorDataAdds = append(ri.VisitorDataAdds, string(p))
+				}
+			}
+			out.Body.Roles = append(out.Body.Roles, ri)
+		}
+		for _, r := range authz.OrgRoles {
+			add(string(r), "org", r.Permissions(false), r.Permissions(true))
+		}
+		for _, r := range authz.SiteRoles {
+			id := string(r)
+			if r != authz.SiteRoleAdmin {
+				id = "site_" + id
+			}
+			add(id, "site", r.Permissions(false), r.Permissions(true))
+		}
+		for i := range out.Body.Roles {
+			if d, ok := roleDescriptions[strings.TrimPrefix(out.Body.Roles[i].ID, "site_")]; ok && out.Body.Roles[i].Description == "" {
+				out.Body.Roles[i].Description = "For this site: " + strings.ToLower(d[:1]) + d[1:]
+			}
+		}
+		return out, nil
+	})
+
+	// Members.
+	huma.Register(api, op(huma.Operation{
+		OperationID: "listMembers", Method: http.MethodGet, Path: "/api/v1/orgs/{org_id}/members", Summary: "List members", Tags: []string{"members"},
+	}, string(authz.MembersRead), false), func(ctx context.Context, in *OrgInput) (*MembersOutput, error) {
+		if _, err := h.require(ctx, authz.MembersRead, org(in.OrgID)); err != nil {
+			return nil, err
+		}
+		if err := h.needIAM(); err != nil {
+			return nil, err
+		}
+		list, err := h.o.IAM.Members(ctx, in.OrgID)
+		if err != nil {
+			return nil, iamError(ctx, err)
+		}
+		out := &MembersOutput{}
+		out.Body.Members = make([]MemberInfo, len(list))
+		for i, m := range list {
+			out.Body.Members[i] = MemberInfo{UserID: m.User.ID, Email: m.User.Email, Name: m.User.Name, Role: string(m.Role),
+				VisitorData: m.VisitorData, EmailVerified: m.User.EmailVerifiedAt != nil, MFA: m.HasMFA, Disabled: m.User.Status != "active",
+				LastLoginAt: m.User.LastLoginAt, JoinedAt: m.CreatedAt, SiteGrants: m.SiteGrants}
+			if m.SiteGrants == nil {
+				out.Body.Members[i].SiteGrants = []iam.InvitedSiteGrant{}
+			}
+		}
+		return out, nil
+	})
+
+	huma.Register(api, op(huma.Operation{
+		OperationID: "updateMember", Method: http.MethodPatch, Path: "/api/v1/orgs/{org_id}/members/{user_id}",
+		Summary: "Change a member's role, visitor data or status", Tags: []string{"members"},
+		Description: "You can assign roles up to your own; only owners change or create owners. Changing an owner or your own role " +
+			"needs step-up and notifies all owners. A demotion revokes the member's open invitations above the new role. " +
+			"Applies to the member's tokens on their next request. disabled: true signs the person out everywhere and blocks " +
+			"sign-in, their tokens and connected apps until disabled: false; it applies to their whole account, so it needs the " +
+			"right to manage them in every organization they belong to. Nobody disables themselves or the last active owner (409).",
+	}, string(authz.MembersManage), false), func(ctx context.Context, in *UpdateMemberInput) (*struct{}, error) {
+		p, old, err := h.memberTarget(ctx, in.OrgID, in.UserID, in.Body.Role != nil && *in.Body.Role == string(authz.RoleOwner))
+		if err != nil {
+			return nil, err
+		}
+		if d := in.Body.Disabled; d != nil {
+			if err := h.o.IAM.SetMemberDisabled(ctx, p, in.OrgID, in.UserID, *d); err != nil {
+				return nil, iamError(ctx, err)
+			}
+			action := "member.enabled"
+			if *d {
+				action = "member.disabled"
+			}
+			h.audit(ctx, audit.Event{OrgID: in.OrgID, Action: action, TargetType: "user", TargetID: itoa(in.UserID), Details: map[string]any{"role": old.Role}})
+			if old.Role == authz.RoleOwner {
+				h.notifyOwners(ctx, in.OrgID, ownerChanged(action))
+			}
+			if in.Body.Role == nil && in.Body.VisitorData == nil {
+				return nil, nil
+			}
+		}
+		m := old
+		if in.Body.Role != nil {
+			m.Role = authz.OrgRole(*in.Body.Role)
+		}
+		set(&m.VisitorData, in.Body.VisitorData)
+		if _, err := h.o.IAM.ChangeMember(ctx, p, in.OrgID, in.UserID, m); err != nil {
+			return nil, iamError(ctx, err)
+		}
+		h.audit(ctx, audit.Event{OrgID: in.OrgID, Action: "member.role_changed", TargetType: "user", TargetID: itoa(in.UserID),
+			Details: map[string]any{"from": old.Role, "to": m.Role, "visitor_data": m.VisitorData}})
+		if old.Role == authz.RoleOwner || m.Role == authz.RoleOwner {
+			h.notifyOwners(ctx, in.OrgID, mail.Notice{
+				EN: "The owners of an adnek organisation changed: a member's role changed from " + string(old.Role) + " to " + string(m.Role) + ".",
+				DE: "Die Inhaber einer adnek-Organisation haben sich geändert: Die Rolle eines Mitglieds wechselte von " + string(old.Role) + " zu " + string(m.Role) + ".",
+			})
+		}
+		return nil, nil
+	})
+
+	huma.Register(api, op(huma.Operation{
+		OperationID: "removeMember", Method: http.MethodDelete, Path: "/api/v1/orgs/{org_id}/members/{user_id}",
+		Summary: "Remove a member", Tags: []string{"members"},
+		Description: "Revokes the member's personal tokens and open invitations in this organization and removes their site grants. " +
+			"Service accounts they created are disabled, or reassigned to reassign_to (a member who can manage service accounts). " +
+			"The last owner cannot be removed (409).",
+	}, string(authz.MembersManage), false), func(ctx context.Context, in *RemoveMemberInput) (*RemovalOutput, error) {
+		p, old, err := h.memberTarget(ctx, in.OrgID, in.UserID, false)
+		if err != nil {
+			return nil, err
+		}
+		res, err := h.o.IAM.RemoveMember(ctx, p, in.OrgID, in.UserID, iam.Removal{ReassignTo: in.ReassignTo})
+		if err != nil {
+			return nil, iamError(ctx, err)
+		}
+		h.audit(ctx, audit.Event{OrgID: in.OrgID, Action: "member.removed", TargetType: "user", TargetID: itoa(in.UserID),
+			Details: map[string]any{"role": old.Role, "tokens_revoked": res.TokensRevoked, "invitations_revoked": res.InvitationsRevoked,
+				"service_accounts": res.ServiceAccounts, "reassigned_to": in.ReassignTo}})
+		if old.Role == authz.RoleOwner {
+			h.notifyOwners(ctx, in.OrgID, mail.Notice{EN: "An owner was removed from an adnek organisation you own.",
+				DE: "Aus einer eigenen adnek-Organisation wurde ein Inhaber entfernt."})
+		}
+		out := &RemovalOutput{}
+		out.Body.TokensRevoked, out.Body.InvitationsRevoked, out.Body.ServiceAccounts = res.TokensRevoked, res.InvitationsRevoked, res.ServiceAccounts
+		if out.Body.ServiceAccounts == nil {
+			out.Body.ServiceAccounts = []int64{}
+		}
+		out.Body.ServiceAccountsAction = "disabled"
+		if in.ReassignTo != 0 {
+			out.Body.ServiceAccountsAction = "reassigned"
+		}
+		return out, nil
+	})
+
+	huma.Register(api, op(huma.Operation{
+		OperationID: "setMemberSiteGrant", Method: http.MethodPut, Path: "/api/v1/orgs/{org_id}/members/{user_id}/sites/{site_id}",
+		DefaultStatus: http.StatusNoContent, Summary: "Give a member a role on one site", Tags: []string{"members"},
+		Description: "Site grants only add access to the org role (give role member to restrict someone to some sites).",
+	}, string(authz.MembersManage), false), func(ctx context.Context, in *SiteGrantInput) (*struct{}, error) {
+		p, _, err := h.memberTarget(ctx, in.OrgID, in.UserID, false)
+		if err != nil {
+			return nil, err
+		}
+		if err := h.orgSite(ctx, in.OrgID, in.SiteID); err != nil {
+			return nil, err
+		}
+		g := authz.SiteGrant{OrgID: in.OrgID, Role: authz.SiteRole(in.Body.Role), VisitorData: in.Body.VisitorData}
+		if err := h.o.IAM.SetSiteGrant(ctx, p, in.OrgID, in.SiteID, in.UserID, g); err != nil {
+			return nil, iamError(ctx, err)
+		}
+		h.audit(ctx, audit.Event{OrgID: in.OrgID, SiteID: in.SiteID, Action: "member.site_grant_set", TargetType: "user", TargetID: itoa(in.UserID),
+			Details: map[string]any{"role": g.Role, "visitor_data": g.VisitorData}})
+		return nil, nil
+	})
+
+	huma.Register(api, op(huma.Operation{
+		OperationID: "removeMemberSiteGrant", Method: http.MethodDelete, Path: "/api/v1/orgs/{org_id}/members/{user_id}/sites/{site_id}",
+		DefaultStatus: http.StatusNoContent, Summary: "Remove a member's site role", Tags: []string{"members"},
+	}, string(authz.MembersManage), false), func(ctx context.Context, in *SiteGrantRef) (*struct{}, error) {
+		p, _, err := h.memberTarget(ctx, in.OrgID, in.UserID, false)
+		if err != nil {
+			return nil, err
+		}
+		if err := h.o.IAM.RemoveSiteGrant(ctx, p, in.OrgID, in.SiteID, in.UserID); err != nil {
+			return nil, iamError(ctx, err)
+		}
+		h.audit(ctx, audit.Event{OrgID: in.OrgID, SiteID: in.SiteID, Action: "member.site_grant_removed", TargetType: "user", TargetID: itoa(in.UserID)})
+		return nil, nil
+	})
+
+	// Invitations.
+	huma.Register(api, op(huma.Operation{
+		OperationID: "listInvitations", Method: http.MethodGet, Path: "/api/v1/orgs/{org_id}/invitations", Summary: "List open invitations", Tags: []string{"invitations"},
+	}, string(authz.MembersManage), false), func(ctx context.Context, in *OrgInput) (*InvitationsOutput, error) {
+		if _, err := h.require(ctx, authz.MembersManage, org(in.OrgID)); err != nil {
+			return nil, err
+		}
+		if err := h.needIAM(); err != nil {
+			return nil, err
+		}
+		list, err := h.o.IAM.Invitations(ctx, in.OrgID)
+		if err != nil {
+			return nil, iamError(ctx, err)
+		}
+		out := &InvitationsOutput{}
+		out.Body.Invitations = make([]InvitationInfo, len(list))
+		for i, inv := range list {
+			out.Body.Invitations[i] = invitationInfo(inv)
+		}
+		return out, nil
+	})
+
+	huma.Register(api, op(huma.Operation{
+		OperationID: "createInvitation", Method: http.MethodPost, Path: "/api/v1/orgs/{org_id}/invitations", DefaultStatus: http.StatusCreated,
+		Summary: "Invite someone", Tags: []string{"invitations"},
+		Description: "With SMTP the invitation is emailed (accepting it verifies the address); if sending fails it is not saved (503). Without SMTP invite_url is returned once " +
+			"for you to pass on; the invitee's address then stays unverified. You can invite up to your own role. 50 per organization per day.",
+	}, string(authz.MembersManage), false), func(ctx context.Context, in *CreateInvitationInput) (*CreatedInvitationOutput, error) {
+		p, err := h.require(ctx, authz.MembersManage, org(in.OrgID))
+		if err != nil {
+			return nil, err
+		}
+		if err := h.needIAM(); err != nil {
+			return nil, err
+		}
+		for _, g := range in.Body.SiteGrants {
+			if err := h.orgSite(ctx, in.OrgID, g.SiteID); err != nil {
+				return nil, err
+			}
+		}
+		now, key := time.Now(), itoa(int64(in.OrgID))
+		if ra, b := h.invites.Blocked(key, now); b {
+			return nil, rateLimited(ra)
+		}
+		delivery := "link"
+		if mail.Enabled(h.o.Mail) {
+			delivery = "email"
+		}
+		tok, inv, err := h.o.IAM.Invite(ctx, p, iam.NewInvitation{OrgID: in.OrgID, Email: in.Body.Email, Role: authz.OrgRole(in.Body.Role),
+			VisitorData: in.Body.VisitorData, SiteGrants: in.Body.SiteGrants, Delivery: delivery,
+			TTL: time.Duration(in.Body.ExpiresInDays) * 24 * time.Hour})
+		if err != nil {
+			return nil, iamError(ctx, err)
+		}
+		h.invites.Add(key, now)
+		url := h.link("/invite", tok)
+		out := &CreatedInvitationOutput{}
+		out.Body.Invitation = invitationInfo(inv)
+		if delivery == "email" {
+			if err := h.mailInvite(ctx, p, inv, url); err != nil {
+				// SEC-08: an invitation whose email never left is not kept (no orphan to resend as a link).
+				if rerr := h.o.IAM.RevokeInvitation(context.WithoutCancel(ctx), in.OrgID, inv.ID); rerr != nil {
+					slog.ErrorContext(ctx, "revoke undelivered invitation", "err", rerr)
+				}
+				return nil, huma.Error503ServiceUnavailable("the invitation email could not be sent and nothing was saved; try again later")
+			}
+		} else {
+			out.Body.InviteURL = url
+		}
+		h.audit(ctx, audit.Event{OrgID: in.OrgID, Action: "invitation.created", TargetType: "invitation", TargetID: itoa(inv.ID),
+			Details: map[string]any{"email": inv.Email, "role": inv.Role, "delivery": delivery}})
+		return out, nil
+	})
+
+	huma.Register(api, op(huma.Operation{
+		OperationID: "resendInvitation", Method: http.MethodPost, Path: "/api/v1/orgs/{org_id}/invitations/{id}/resend",
+		Summary: "Send an invitation again with a new link", Tags: []string{"invitations"},
+		Description: "Replaces the invitation's link (the old one stops working) and restarts its 7-day expiry. With SMTP it is " +
+			"emailed again (delivery link is 422); without SMTP delivery link returns invite_url once to pass on, and the address " +
+			"then stays unverified. You become the inviter, so you can resend only up to your own role. 3 per invitation per " +
+			"hour; resends count towards the 50 invitations per organization per day.",
+	}, string(authz.MembersManage), false), func(ctx context.Context, in *ResendInvitationInput) (*CreatedInvitationOutput, error) {
+		p, err := h.require(ctx, authz.MembersManage, org(in.OrgID))
+		if err != nil {
+			return nil, err
+		}
+		if err := h.needIAM(); err != nil {
+			return nil, err
+		}
+		delivery := ""
+		if in.Body != nil {
+			delivery = in.Body.Delivery
+		}
+		switch {
+		case delivery == "" && mail.Enabled(h.o.Mail):
+			delivery = "email"
+		case delivery == "":
+			delivery = "link"
+		case delivery == "email" && !mail.Enabled(h.o.Mail):
+			return nil, huma.Error422UnprocessableEntity("email is not configured on this server; use delivery link")
+		case delivery == "link" && mail.Enabled(h.o.Mail):
+			// SEC-01: with SMTP the invitation must reach the address itself; a link handed to the inviter would let
+			// anyone create an account for an address they don't own.
+			return nil, huma.Error422UnprocessableEntity("this server sends invitations by email; use delivery email")
+		}
+		now, orgKey, invKey := time.Now(), itoa(int64(in.OrgID)), itoa(int64(in.OrgID))+":"+itoa(in.ID)
+		if ra, b := h.resends.Blocked(invKey, now); b {
+			return nil, rateLimited(ra)
+		}
+		if ra, b := h.invites.Blocked(orgKey, now); b {
+			return nil, rateLimited(ra)
+		}
+		tok, inv, err := h.o.IAM.ResendInvitation(ctx, p, in.OrgID, in.ID, delivery)
+		if err != nil {
+			return nil, iamError(ctx, err)
+		}
+		h.resends.Add(invKey, now)
+		h.invites.Add(orgKey, now)
+		url := h.link("/invite", tok)
+		out := &CreatedInvitationOutput{}
+		out.Body.Invitation = invitationInfo(inv)
+		h.audit(ctx, audit.Event{OrgID: in.OrgID, Action: "invitation.resent", TargetType: "invitation", TargetID: itoa(inv.ID),
+			Details: map[string]any{"email": inv.Email, "role": inv.Role, "delivery": delivery}})
+		if delivery == "link" {
+			out.Body.InviteURL = url
+		} else if err := h.mailInvite(ctx, p, inv, url); err != nil {
+			return nil, huma.Error503ServiceUnavailable("the invitation email could not be sent; try again later")
+		}
+		return out, nil
+	})
+
+	huma.Register(api, op(huma.Operation{
+		OperationID: "revokeInvitation", Method: http.MethodDelete, Path: "/api/v1/orgs/{org_id}/invitations/{id}", DefaultStatus: http.StatusNoContent,
+		Summary: "Revoke an invitation", Tags: []string{"invitations"},
+	}, string(authz.MembersManage), false), func(ctx context.Context, in *OrgObjectInput) (*struct{}, error) {
+		if _, err := h.require(ctx, authz.MembersManage, org(in.OrgID)); err != nil {
+			return nil, err
+		}
+		if err := h.needIAM(); err != nil {
+			return nil, err
+		}
+		if err := h.o.IAM.RevokeInvitation(ctx, in.OrgID, in.ID); err != nil {
+			return nil, iamError(ctx, err)
+		}
+		h.audit(ctx, audit.Event{OrgID: in.OrgID, Action: "invitation.revoked", TargetType: "invitation", TargetID: itoa(in.ID)})
+		return nil, nil
+	})
+
+	huma.Register(api, op(huma.Operation{
+		OperationID: "getInvitation", Method: http.MethodGet, Path: "/api/v1/invitations/{token}",
+		Summary: "Preview an invitation", Tags: []string{"invitations"},
+		Description: "For the accept page: organization, role and invited address. Unknown, used, revoked and expired links are 404.",
+	}, permPublic, false), func(ctx context.Context, in *InvitationTokenInput) (*InvitationPreviewOutput, error) {
+		if err := h.needIAM(); err != nil {
+			return nil, err
+		}
+		inv, err := h.o.IAM.Invitation(ctx, in.Token)
+		if err != nil {
+			return nil, iamError(ctx, err)
+		}
+		out := &InvitationPreviewOutput{}
+		out.Body.OrgName, out.Body.Email, out.Body.Role, out.Body.ExpiresAt = h.orgName(ctx, inv.OrgID), inv.Email, string(inv.Role), inv.ExpiresAt
+		if _, err := h.o.IAM.UserByEmail(ctx, inv.Email); err == nil {
+			out.Body.AccountExists = true
+		}
+		return out, nil
+	})
+
+	huma.Register(api, op(huma.Operation{
+		OperationID: "acceptInvitation", Method: http.MethodPost, Path: "/api/v1/invitations/{token}/accept",
+		Summary: "Accept an invitation", Tags: []string{"invitations"},
+		Description: "Signed in as the invited address: joins the organization. Not signed in: creates the account with name and " +
+			"password and signs it in (409 if an account with that address exists; sign in first). The inviter must still be allowed " +
+			"to grant the role, else the invitation is void (404). A copied-link invitation does not verify the address; an " +
+			"unverified user who already belongs to an organization must verify it first (403 email_not_verified).",
+	}, permPublic, false), func(ctx context.Context, in *AcceptInvitationInput) (*AcceptOutput, error) {
+		if err := h.needIAM(); err != nil {
+			return nil, err
+		}
+		inv, err := h.o.IAM.Invitation(ctx, in.Token)
+		if err != nil {
+			return nil, iamError(ctx, err)
+		}
+		out := &AcceptOutput{}
+		out.Body.OrgID = inv.OrgID
+		if p, ok := authz.FromContext(ctx); ok {
+			if p.Cred.Type != authz.CredSession {
+				return nil, decisionError(authz.Decision{Outcome: authz.Forbidden, Reason: authz.ReasonSessionRequired})
+			}
+			if err := h.o.IAM.AcceptInvitation(ctx, in.Token, p.UserID); err != nil {
+				return nil, iamError(ctx, err)
+			}
+			h.audit(ctx, audit.Event{OrgID: inv.OrgID, Action: "invitation.accepted", TargetType: "invitation", TargetID: itoa(inv.ID)})
+			return out, nil
+		}
+		if _, err := h.o.IAM.UserByEmail(ctx, inv.Email); err == nil {
+			return nil, problem(http.StatusConflict, "account_exists", "an account with this address exists; sign in and accept again")
+		}
+		u, err := h.o.IAM.CreateUser(ctx, iam.NewUser{Email: inv.Email, Name: in.Body.Name, Password: in.Body.Password})
+		if err != nil {
+			return nil, iamError(ctx, err)
+		}
+		if err := h.o.IAM.AcceptInvitation(ctx, in.Token, u.ID); err != nil {
+			return nil, iamError(ctx, err)
+		}
+		h.audit(ctx, audit.Event{OrgID: inv.OrgID, ActorType: audit.ActorUser, ActorID: u.ID, ActorLabel: u.Email, Action: "invitation.accepted",
+			TargetType: "invitation", TargetID: itoa(inv.ID), Details: map[string]any{"new_user": true}})
+		res, err := h.o.IAM.LoginPassword(ctx, u.Email, in.Body.Password, client(ctx))
+		if err == nil && res.Session != nil {
+			out.SetCookie = sessionOut(*res.Session).SetCookie
+		}
+		return out, nil
+	})
+
+	// Service accounts and their tokens.
+	huma.Register(api, op(huma.Operation{
+		OperationID: "listServiceAccounts", Method: http.MethodGet, Path: "/api/v1/orgs/{org_id}/service-accounts",
+		Summary: "List service accounts", Tags: []string{"service-accounts"},
+	}, string(authz.ServiceAccountsManage), false), func(ctx context.Context, in *OrgInput) (*ServiceAccountsOutput, error) {
+		if _, err := h.require(ctx, authz.ServiceAccountsManage, org(in.OrgID)); err != nil {
+			return nil, err
+		}
+		if err := h.needIAM(); err != nil {
+			return nil, err
+		}
+		list, err := h.o.IAM.ServiceAccounts(ctx, in.OrgID)
+		if err != nil {
+			return nil, iamError(ctx, err)
+		}
+		out := &ServiceAccountsOutput{}
+		out.Body.ServiceAccounts = make([]ServiceAccountInfo, len(list))
+		for i, sa := range list {
+			out.Body.ServiceAccounts[i] = saInfo(sa)
+		}
+		return out, nil
+	})
+
+	huma.Register(api, op(huma.Operation{
+		OperationID: "createServiceAccount", Method: http.MethodPost, Path: "/api/v1/orgs/{org_id}/service-accounts", DefaultStatus: http.StatusCreated,
+		Summary: "Create a service account", Tags: []string{"service-accounts"},
+		Description: "A non-human principal (CI, integration, autonomous agent) with a role up to admin and at most your own. Session only, step-up.",
+	}, string(authz.ServiceAccountsManage), true), func(ctx context.Context, in *CreateServiceAccountInput) (*ServiceAccountOutput, error) {
+		p, err := h.require(ctx, authz.ServiceAccountsManage, org(in.OrgID), authz.Sensitive)
+		if err != nil {
+			return nil, err
+		}
+		if err := h.needIAM(); err != nil {
+			return nil, err
+		}
+		b := in.Body
+		sa, err := h.o.IAM.CreateServiceAccount(ctx, p, iam.NewServiceAccount{OrgID: in.OrgID, Name: b.Name, Description: b.Description,
+			Kind: b.Kind, Role: authz.OrgRole(b.Role), VisitorData: b.VisitorData})
+		if err != nil {
+			return nil, iamError(ctx, err)
+		}
+		h.audit(ctx, audit.Event{OrgID: in.OrgID, Action: "service_account.created", TargetType: "service_account", TargetID: itoa(sa.ID),
+			Details: map[string]any{"role": sa.Role, "kind": sa.Kind}})
+		return &ServiceAccountOutput{Body: saInfo(sa)}, nil
+	})
+
+	huma.Register(api, op(huma.Operation{
+		OperationID: "updateServiceAccount", Method: http.MethodPatch, Path: "/api/v1/orgs/{org_id}/service-accounts/{id}",
+		Summary: "Change, disable or enable a service account", Tags: []string{"service-accounts"},
+	}, string(authz.ServiceAccountsManage), false), func(ctx context.Context, in *UpdateServiceAccountInput) (*ServiceAccountOutput, error) {
+		p, err := h.require(ctx, authz.ServiceAccountsManage, org(in.OrgID))
+		if err != nil {
+			return nil, err
+		}
+		if err := h.needIAM(); err != nil {
+			return nil, err
+		}
+		b := in.Body
+		patch := iam.ServiceAccountPatch{Name: b.Name, Description: b.Description, VisitorData: b.VisitorData, Disabled: b.Disabled}
+		if b.Role != nil {
+			r := authz.OrgRole(*b.Role)
+			patch.Role = &r
+		}
+		sa, err := h.o.IAM.UpdateServiceAccount(ctx, p, in.OrgID, in.ID, patch)
+		if err != nil {
+			return nil, iamError(ctx, err)
+		}
+		h.audit(ctx, audit.Event{OrgID: in.OrgID, Action: "service_account.updated", TargetType: "service_account", TargetID: itoa(sa.ID),
+			Details: map[string]any{"role": sa.Role, "disabled": sa.DisabledAt != nil}})
+		return &ServiceAccountOutput{Body: saInfo(sa)}, nil
+	})
+
+	huma.Register(api, op(huma.Operation{
+		OperationID: "deleteServiceAccount", Method: http.MethodDelete, Path: "/api/v1/orgs/{org_id}/service-accounts/{id}",
+		DefaultStatus: http.StatusNoContent, Summary: "Delete a service account and its tokens", Tags: []string{"service-accounts"},
+	}, string(authz.ServiceAccountsManage), false), func(ctx context.Context, in *OrgObjectInput) (*struct{}, error) {
+		p, err := h.require(ctx, authz.ServiceAccountsManage, org(in.OrgID))
+		if err != nil {
+			return nil, err
+		}
+		if err := h.needIAM(); err != nil {
+			return nil, err
+		}
+		if err := h.o.IAM.DeleteServiceAccount(ctx, p, in.OrgID, in.ID); err != nil {
+			return nil, iamError(ctx, err)
+		}
+		h.audit(ctx, audit.Event{OrgID: in.OrgID, Action: "service_account.deleted", TargetType: "service_account", TargetID: itoa(in.ID)})
+		return nil, nil
+	})
+
+	huma.Register(api, op(huma.Operation{
+		OperationID: "listServiceAccountTokens", Method: http.MethodGet, Path: "/api/v1/orgs/{org_id}/service-accounts/{id}/tokens",
+		Summary: "List a service account's tokens", Tags: []string{"service-accounts"},
+	}, string(authz.ServiceAccountsManage), false), func(ctx context.Context, in *OrgObjectInput) (*TokensOutput, error) {
+		if _, err := h.require(ctx, authz.ServiceAccountsManage, org(in.OrgID)); err != nil {
+			return nil, err
+		}
+		if err := h.needIAM(); err != nil {
+			return nil, err
+		}
+		if _, err := h.o.IAM.ServiceAccount(ctx, in.OrgID, in.ID); err != nil {
+			return nil, iamError(ctx, err)
+		}
+		list, err := h.o.IAM.ListTokens(ctx, iam.TokenFilter{OrgID: in.OrgID, ServiceAccountID: in.ID})
+		return tokensOut(ctx, list, err)
+	})
+
+	huma.Register(api, op(huma.Operation{
+		OperationID: "createServiceAccountToken", Method: http.MethodPost, Path: "/api/v1/orgs/{org_id}/service-accounts/{id}/tokens",
+		DefaultStatus: http.StatusCreated, Summary: "Create a service token", Tags: []string{"service-accounts"},
+		Description: "A service token (adks_) with scopes up to the service account's permissions. Default lifetime 90 days; " +
+			"never_expires only if the organization allows it. The secret is shown once. Session only, step-up.",
+	}, string(authz.ServiceAccountsManage), true), func(ctx context.Context, in *CreateServiceTokenInput) (*CreatedTokenOutput, error) {
+		p, err := h.require(ctx, authz.ServiceAccountsManage, org(in.OrgID), authz.Sensitive)
+		if err != nil {
+			return nil, err
+		}
+		if err := h.needIAM(); err != nil {
+			return nil, err
+		}
+		if err := h.checkTokenSites(ctx, in.OrgID, in.Body.SiteIDs); err != nil {
+			return nil, err
+		}
+		req, err := in.Body.request(in.OrgID)
+		if err != nil {
+			return nil, err
+		}
+		req.NeverExpires = in.Body.NeverExpires
+		plain, t, err := h.o.IAM.CreateServiceToken(ctx, p, in.ID, req)
+		if err != nil {
+			return nil, iamError(ctx, err)
+		}
+		h.audit(ctx, audit.Event{OrgID: in.OrgID, Action: "token.created", TargetType: "token", TargetID: itoa(t.ID),
+			Details: map[string]any{"kind": t.Kind, "service_account_id": in.ID, "scopes": tokenInfo(t).Scopes}})
+		return &CreatedTokenOutput{Body: CreatedToken{TokenInfo: tokenInfo(t), Token: plain}}, nil
+	})
+
+	huma.Register(api, op(huma.Operation{
+		OperationID: "revokeServiceAccountToken", Method: http.MethodDelete, Path: "/api/v1/orgs/{org_id}/service-accounts/{id}/tokens/{token_id}",
+		DefaultStatus: http.StatusNoContent, Summary: "Revoke a service token", Tags: []string{"service-accounts"},
+	}, string(authz.ServiceAccountsManage), false), func(ctx context.Context, in *ServiceTokenInput) (*struct{}, error) {
+		if _, err := h.require(ctx, authz.ServiceAccountsManage, org(in.OrgID)); err != nil {
+			return nil, err
+		}
+		if err := h.needIAM(); err != nil {
+			return nil, err
+		}
+		list, err := h.o.IAM.ListTokens(ctx, iam.TokenFilter{OrgID: in.OrgID, ServiceAccountID: in.ID})
+		if err != nil {
+			return nil, iamError(ctx, err)
+		}
+		if !slices.ContainsFunc(list, func(t iam.Token) bool { return t.ID == in.TokenID }) {
+			return nil, errNotFound("resource")
+		}
+		return nil, h.revokeOrgToken(ctx, in.OrgID, in.TokenID)
+	})
+
+	// Org-wide tokens.
+	huma.Register(api, op(huma.Operation{
+		OperationID: "listOrgTokens", Method: http.MethodGet, Path: "/api/v1/orgs/{org_id}/tokens",
+		Summary: "List all tokens of the organization", Tags: []string{"tokens"},
+		Description: "Personal tokens of all members and service tokens (secrets are never shown).",
+	}, string(authz.TokensManage), false), func(ctx context.Context, in *OrgInput) (*TokensOutput, error) {
+		if _, err := h.require(ctx, authz.TokensManage, org(in.OrgID)); err != nil {
+			return nil, err
+		}
+		if err := h.needIAM(); err != nil {
+			return nil, err
+		}
+		list, err := h.o.IAM.ListTokens(ctx, iam.TokenFilter{OrgID: in.OrgID})
+		return tokensOut(ctx, list, err)
+	})
+
+	huma.Register(api, op(huma.Operation{
+		OperationID: "revokeOrgToken", Method: http.MethodDelete, Path: "/api/v1/orgs/{org_id}/tokens/{id}", DefaultStatus: http.StatusNoContent,
+		Summary: "Revoke any token of the organization", Tags: []string{"tokens"},
+	}, string(authz.TokensManage), false), func(ctx context.Context, in *OrgObjectInput) (*struct{}, error) {
+		if _, err := h.require(ctx, authz.TokensManage, org(in.OrgID)); err != nil {
+			return nil, err
+		}
+		if err := h.needIAM(); err != nil {
+			return nil, err
+		}
+		return nil, h.revokeOrgToken(ctx, in.OrgID, in.ID)
+	})
+
+	// Policies.
+	huma.Register(api, op(huma.Operation{
+		OperationID: "getPolicies", Method: http.MethodGet, Path: "/api/v1/orgs/{org_id}/policies",
+		Summary: "Get the organization's security policies", Tags: []string{"policies"},
+		Description: "Readable by every member (e.g. to explain an MFA requirement).",
+	}, string(authz.OrgRead), false), func(ctx context.Context, in *OrgInput) (*PolicyOutput, error) {
+		if _, err := h.require(ctx, authz.OrgRead, org(in.OrgID)); err != nil {
+			return nil, err
+		}
+		if err := h.needIAM(); err != nil {
+			return nil, err
+		}
+		pol, err := h.o.IAM.Policy(ctx, in.OrgID)
+		if err != nil {
+			return nil, iamError(ctx, err)
+		}
+		return &PolicyOutput{Body: policyFields(pol)}, nil
+	})
+
+	huma.Register(api, op(huma.Operation{
+		OperationID: "updatePolicies", Method: http.MethodPut, Path: "/api/v1/orgs/{org_id}/policies",
+		Summary: "Change the organization's security policies", Tags: []string{"policies"},
+		Description: "Owner only, session only, step-up. Changes apply to every member's next request, tokens included.",
+	}, string(authz.SecurityManage), true), func(ctx context.Context, in *UpdatePolicyInput) (*PolicyOutput, error) {
+		p, err := h.require(ctx, authz.SecurityManage, org(in.OrgID))
+		if err != nil {
+			return nil, err
+		}
+		if err := h.needIAM(); err != nil {
+			return nil, err
+		}
+		b := in.Body
+		pol := authz.OrgPolicy{MFARequired: b.MFARequired, SessionIdleMinutes: b.SessionIdleMinutes, SessionMaxHours: b.SessionMaxHours,
+			TokenMaxDays: b.TokenMaxDays, AllowNonExpiringTokens: b.AllowNonExpiringTokens, MCPEnabled: b.MCPEnabled,
+			MCPWriteEnabled: b.MCPWriteEnabled}
+		if err := h.o.IAM.UpdatePolicy(ctx, p, in.OrgID, pol); err != nil {
+			return nil, iamError(ctx, err)
+		}
+		h.audit(ctx, audit.Event{OrgID: in.OrgID, Action: "policy.changed", Details: map[string]any{"policy": b}})
+		return &PolicyOutput{Body: b}, nil
+	})
+}
+
+// memberTarget authorizes members:manage in org and loads the target membership. Owner changes, promotions to
+// owner and changes to one's own membership need step-up (§3.2).
+func (h *handlers) memberTarget(ctx context.Context, orgID uint32, userID int64, toOwner bool) (authz.Principal, authz.Membership, error) {
+	p, err := h.require(ctx, authz.MembersManage, authz.Org(orgID))
+	if err != nil {
+		return p, authz.Membership{}, err
+	}
+	if err := h.needIAM(); err != nil {
+		return p, authz.Membership{}, err
+	}
+	m, err := h.o.IAM.Membership(ctx, orgID, userID)
+	if err != nil {
+		return p, m, iamError(ctx, err)
+	}
+	if m.Role == authz.RoleOwner || toOwner || userID == p.UserID {
+		if _, err := h.require(ctx, authz.MembersManage, authz.Org(orgID), authz.Sensitive); err != nil {
+			return p, m, err
+		}
+	}
+	return p, m, nil
+}
+
+// orgSite requires siteID to be a site of orgID (404 otherwise).
+func (h *handlers) orgSite(ctx context.Context, orgID, siteID uint32) error {
+	list, err := h.o.Sites.SitesByIDs(ctx, []uint32{siteID})
+	if err != nil {
+		slog.ErrorContext(ctx, "load site", "err", err)
+		return huma.Error500InternalServerError("could not load site")
+	}
+	if len(list) == 0 || list[0].OrgID != orgID {
+		return errNotFound("site")
+	}
+	return nil
+}
+
+// mailInvite emails an invitation link in the inviter's name; failures are audited as mail.failed.
+func (h *handlers) mailInvite(ctx context.Context, p authz.Principal, inv iam.Invitation, url string) error {
+	inviter, lang := "", ""
+	if u, err := h.o.IAM.User(ctx, p.UserID); err == nil {
+		inviter, lang = u.Name, u.Locale
+		if inviter == "" {
+			inviter = u.Email
+		}
+	}
+	err := h.o.Mail.Send(context.WithoutCancel(ctx), mail.Invite(inv.Email, h.orgName(ctx, inv.OrgID), inviter, string(inv.Role), url, inv.ExpiresAt, lang))
+	if err != nil {
+		h.mailFailed(ctx, err)
+	}
+	return err
+}
+
+func (h *handlers) revokeOrgToken(ctx context.Context, orgID uint32, id int64) error {
+	if err := h.o.IAM.RevokeToken(ctx, orgID, id); err != nil {
+		return iamError(ctx, err)
+	}
+	h.audit(ctx, audit.Event{OrgID: orgID, Action: "token.revoked", TargetType: "token", TargetID: itoa(id)})
+	return nil
+}
+
+func (h *handlers) orgName(ctx context.Context, orgID uint32) string {
+	if h.o.Names == nil {
+		return ""
+	}
+	name, err := h.o.Names.OrgName(ctx, orgID)
+	if err != nil {
+		return ""
+	}
+	return name
+}
+
+// notifyOwners emails every owner of org (owner changes, §3.2); without SMTP the audit event is the notice.
+func (h *handlers) notifyOwners(ctx context.Context, orgID uint32, what mail.Notice) {
+	if !mail.Enabled(h.o.Mail) {
+		return
+	}
+	members, err := h.o.IAM.Members(ctx, orgID)
+	if err != nil {
+		return
+	}
+	for _, m := range members {
+		if m.Role == authz.RoleOwner {
+			lang := ""
+			if u, err := h.o.IAM.User(ctx, m.User.ID); err == nil {
+				lang = u.Locale
+			}
+			if err := h.o.Mail.Send(context.WithoutCancel(ctx), mail.SecurityNotice(m.User.Email, what, lang)); err != nil {
+				h.mailFailed(ctx, err)
+			}
+		}
+	}
+}
+
+// Request and response bodies of the org endpoints.
+type (
+	RoleInfo struct {
+		ID              string   `json:"id"`
+		Level           string   `json:"level" enum:"org,site"`
+		Description     string   `json:"description"`
+		Permissions     []string `json:"permissions" nullable:"false"`
+		VisitorDataAdds []string `json:"visitor_data_adds" nullable:"false" doc:"Permissions the visitor data add-on adds"`
+	}
+	RolesOutput struct {
+		Body struct {
+			Roles []RoleInfo `json:"roles" nullable:"false"`
+		}
+	}
+	MembersOutput struct {
+		Body struct {
+			Members []MemberInfo `json:"members" nullable:"false"`
+		}
+	}
+	UpdateMemberInput struct {
+		OrgID  uint32 `path:"org_id"`
+		UserID int64  `path:"user_id"`
+		Body   struct {
+			Role        *string `json:"role,omitempty" enum:"owner,admin,analyst,viewer,member,billing"`
+			VisitorData *bool   `json:"visitor_data,omitempty"`
+			Disabled    *bool   `json:"disabled,omitempty" doc:"true disables the person's account (sign-in, sessions, tokens, connected apps); false re-enables it"`
+		}
+	}
+	RemoveMemberInput struct {
+		OrgID      uint32 `path:"org_id"`
+		UserID     int64  `path:"user_id"`
+		ReassignTo int64  `query:"reassign_to" doc:"Reassign the member's service accounts to this member instead of disabling them"`
+	}
+	RemovalOutput struct {
+		Body struct {
+			TokensRevoked         int64   `json:"tokens_revoked"`
+			InvitationsRevoked    int64   `json:"invitations_revoked"`
+			ServiceAccounts       []int64 `json:"service_accounts" nullable:"false"`
+			ServiceAccountsAction string  `json:"service_accounts_action" enum:"disabled,reassigned"`
+		}
+	}
+	SiteGrantRef struct {
+		OrgID  uint32 `path:"org_id"`
+		UserID int64  `path:"user_id"`
+		SiteID uint32 `path:"site_id"`
+	}
+	SiteGrantInput struct {
+		OrgID  uint32 `path:"org_id"`
+		UserID int64  `path:"user_id"`
+		SiteID uint32 `path:"site_id"`
+		Body   struct {
+			Role        string `json:"role" enum:"site_admin,analyst,viewer"`
+			VisitorData bool   `json:"visitor_data,omitempty"`
+		}
+	}
+	OrgObjectInput struct {
+		OrgID uint32 `path:"org_id"`
+		ID    int64  `path:"id"`
+	}
+	InvitationsOutput struct {
+		Body struct {
+			Invitations []InvitationInfo `json:"invitations" nullable:"false"`
+		}
+	}
+	CreateInvitationInput struct {
+		OrgID uint32 `path:"org_id"`
+		Body  struct {
+			Email         string                 `json:"email" maxLength:"254"`
+			Role          string                 `json:"role" enum:"owner,admin,analyst,viewer,member,billing"`
+			VisitorData   bool                   `json:"visitor_data,omitempty"`
+			SiteGrants    []iam.InvitedSiteGrant `json:"site_grants,omitempty"`
+			ExpiresInDays int                    `json:"expires_in_days,omitempty" minimum:"0" maximum:"30" doc:"Default 7"`
+		}
+	}
+	CreatedInvitationOutput struct {
+		Body struct {
+			Invitation InvitationInfo `json:"invitation"`
+			InviteURL  string         `json:"invite_url,omitempty" doc:"Without SMTP: the link to pass on (shown once)"`
+		}
+	}
+	ResendInvitationInput struct {
+		OrgID uint32 `path:"org_id"`
+		ID    int64  `path:"id"`
+		Body  *struct {
+			Delivery string `json:"delivery,omitempty" enum:"email,link" doc:"Default: email with SMTP, else link"`
+		}
+	}
+	InvitationTokenInput struct {
+		Token string `path:"token"`
+	}
+	InvitationPreviewOutput struct {
+		Body struct {
+			OrgName       string    `json:"org_name"`
+			Email         string    `json:"email"`
+			Role          string    `json:"role"`
+			ExpiresAt     time.Time `json:"expires_at"`
+			AccountExists bool      `json:"account_exists" doc:"Sign in to accept; otherwise create the account while accepting"`
+		}
+	}
+	AcceptInvitationInput struct {
+		Token string `path:"token"`
+		Body  struct {
+			Name     string `json:"name,omitempty" maxLength:"200"`
+			Password string `json:"password,omitempty" maxLength:"256" doc:"New accounts only (15 characters or more)"`
+		}
+	}
+	AcceptOutput struct {
+		SetCookie string `header:"Set-Cookie"`
+		Body      struct {
+			OrgID uint32 `json:"org_id"`
+		}
+	}
+	ServiceAccountsOutput struct {
+		Body struct {
+			ServiceAccounts []ServiceAccountInfo `json:"service_accounts" nullable:"false"`
+		}
+	}
+	ServiceAccountOutput struct {
+		Body ServiceAccountInfo
+	}
+	CreateServiceAccountInput struct {
+		OrgID uint32 `path:"org_id"`
+		Body  struct {
+			Name        string `json:"name" minLength:"1" maxLength:"100"`
+			Description string `json:"description,omitempty" maxLength:"500"`
+			Kind        string `json:"kind,omitempty" enum:"integration,agent,ci" default:"integration"`
+			Role        string `json:"role" enum:"admin,analyst,viewer,member"`
+			VisitorData bool   `json:"visitor_data,omitempty"`
+		}
+	}
+	UpdateServiceAccountInput struct {
+		OrgID uint32 `path:"org_id"`
+		ID    int64  `path:"id"`
+		Body  struct {
+			Name        *string `json:"name,omitempty" minLength:"1" maxLength:"100"`
+			Description *string `json:"description,omitempty" maxLength:"500"`
+			Role        *string `json:"role,omitempty" enum:"admin,analyst,viewer,member"`
+			VisitorData *bool   `json:"visitor_data,omitempty"`
+			Disabled    *bool   `json:"disabled,omitempty"`
+		}
+	}
+	CreateServiceTokenInput struct {
+		OrgID uint32 `path:"org_id"`
+		ID    int64  `path:"id"`
+		Body  struct {
+			NewTokenFields
+			NeverExpires bool `json:"never_expires,omitempty" doc:"Only if the organization allows non-expiring tokens"`
+		}
+	}
+	ServiceTokenInput struct {
+		OrgID   uint32 `path:"org_id"`
+		ID      int64  `path:"id"`
+		TokenID int64  `path:"token_id"`
+	}
+	PolicyOutput struct {
+		Body PolicyFields
+	}
+	UpdatePolicyInput struct {
+		OrgID uint32 `path:"org_id"`
+		Body  PolicyFields
+	}
+)
+
+// ownerChanged is the owners' notice when an owner was disabled or enabled (action member.disabled/enabled).
+func ownerChanged(action string) mail.Notice {
+	if action == "member.enabled" {
+		return mail.Notice{EN: "An owner of an adnek organisation you own was enabled.",
+			DE: "Ein Inhaber einer eigenen adnek-Organisation wurde aktiviert."}
+	}
+	return mail.Notice{EN: "An owner of an adnek organisation you own was disabled.",
+		DE: "Ein Inhaber einer eigenen adnek-Organisation wurde deaktiviert."}
+}

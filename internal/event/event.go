@@ -1,0 +1,206 @@
+// Package event defines the event data model shared by collector, queue, worker and storage.
+package event
+
+import (
+	"time"
+
+	"github.com/google/uuid"
+)
+
+// Event types.
+const (
+	TypePageview = "pageview"
+	TypeEvent    = "event"
+	TypeOutlink  = "outlink"
+	TypeDownload = "download"
+
+	// Ecommerce: they carry an Ecommerce payload.
+	TypeProductView = "product_view"
+	TypeCartUpdate  = "cart_update"
+	TypeOrder       = "order"
+
+	// Tracking extensions.
+	// TypeSearch is a site search without a pageview of its own (adnek('search', …)); its keyword, category and
+	// result count are the props PropSearch, PropSearchCategory and PropSearchCount (also set on pageviews whose URL
+	// carries a site search parameter, and by Matomo's search parameters).
+	TypeSearch = "search"
+	// TypeEngagement closes a pageview: the engaged (visible) time in DurationMS and, once per page load, the Web
+	// Vitals as props (VitalProps). Sent when the page is hidden.
+	TypeEngagement = "page_engagement"
+	// TypeContentImpression and TypeContentInteraction are content tracking: a content block seen or clicked,
+	// described by the props PropContentName, PropContentPiece and PropContentTarget.
+	TypeContentImpression  = "content_impression"
+	TypeContentInteraction = "content_interaction"
+)
+
+// Reserved props of the tracking extensions.
+const (
+	PropSearch         = "search"
+	PropSearchCategory = "search_cat"
+	PropSearchCount    = "search_count"
+	PropContentName    = "content_name"
+	PropContentPiece   = "content_piece"
+	PropContentTarget  = "content_target"
+)
+
+// VitalProps are the Web Vitals props of an engagement event: LCP, INP, FCP and TTFB in milliseconds, CLS unitless.
+var VitalProps = []string{"lcp", "inp", "cls", "fcp", "ttfb"}
+
+// PassiveTypesSQL lists, as a ClickHouse IN list (trusted SQL), the event types that only annotate a visit and are
+// no action of their own: they do not count as actions (bounce rate) and do not show in the visitor log. Product
+// views (TypeProductView) annotate a page, engagement (TypeEngagement) closes one, content impressions
+// (TypeContentImpression) record what was seen.
+const PassiveTypesSQL = "('product_view', 'page_engagement', 'content_impression')" //nolint:gosec // G101 false positive: event type names, no credentials
+
+// PropStatus is the pageview prop carrying the page's HTTP status ("404" for not-found pages, sent by
+// adnek('notfound') / data-404 and Matomo's 404 title convention); the catalog dimension page_status reads it.
+const PropStatus = "status"
+
+// ValidTypes are the event types the collector accepts.
+var ValidTypes = map[string]bool{TypePageview: true, TypeEvent: true, TypeOutlink: true, TypeDownload: true,
+	TypeProductView: true, TypeCartUpdate: true, TypeOrder: true,
+	TypeSearch: true, TypeEngagement: true, TypeContentImpression: true, TypeContentInteraction: true}
+
+// Item is one product of an ecommerce event: the viewed product, a cart line or an order line.
+type Item struct {
+	SKU      string  `json:"sku"`
+	Name     string  `json:"name,omitempty"`
+	Category string  `json:"category,omitempty"`
+	Price    float64 `json:"price,omitempty"`
+	Quantity uint32  `json:"quantity,omitempty"`
+}
+
+// Ecommerce is the ecommerce part of an event (product_view, cart_update, order, or a Matomo pageview with
+// a product). Revenue is the order's grand total or the cart's total; Currency is always the site's.
+type Ecommerce struct {
+	OrderID  string  `json:"oid,omitempty"`
+	Revenue  float64 `json:"rev,omitempty"`
+	Subtotal float64 `json:"sub,omitempty"`
+	Tax      float64 `json:"tax,omitempty"`
+	Shipping float64 `json:"ship,omitempty"`
+	Discount float64 `json:"disc,omitempty"`
+	Currency string  `json:"cur,omitempty"`
+	Items    []Item  `json:"items,omitempty"`
+}
+
+// ItemKind returns the ecommerce_items kind of an event's items: "view", "cart", "order" or "" (no item rows).
+func ItemKind(typ string) string {
+	switch typ {
+	case TypeProductView, TypePageview:
+		return "view"
+	case TypeCartUpdate:
+		return "cart"
+	case TypeOrder:
+		return "order"
+	}
+	return ""
+}
+
+// Raw is what the collector publishes to the queue.
+// Privacy invariant: IP is already anonymised (truncated); the raw client IP never leaves the collector.
+type Raw struct {
+	EventID   uuid.UUID         `json:"id"`
+	OrgID     uint32            `json:"org"`
+	SiteID    uint32            `json:"site"`
+	Timestamp time.Time         `json:"ts"`
+	Type      string            `json:"type"`
+	Name      string            `json:"name,omitempty"`
+	URL       string            `json:"url"`
+	Referrer  string            `json:"ref,omitempty"`
+	Title     string            `json:"title,omitempty"`
+	Screen    string            `json:"screen,omitempty"`
+	Language  string            `json:"lang,omitempty"`
+	UserAgent string            `json:"ua,omitempty"`
+	IP        string            `json:"ip,omitempty"` // anonymised only
+	VisitorID uint64            `json:"vid"`
+	Value     float64           `json:"value,omitempty"`
+	Props     map[string]string `json:"props,omitempty"`
+	Consent   bool              `json:"consent,omitempty"`
+	// UserID is the pseudonymised user id (privacy.UserIDHash), never the raw one; "" without one.
+	UserID string `json:"uid,omitempty"`
+	// DurationMS is the engaged time of an engagement event.
+	DurationMS uint32 `json:"dur,omitempty"`
+	// Campaign and CampaignKeyword are the Matomo tracker's stored attribution campaign (_rcn, _rck); enrich
+	// uses them only when the page URL carries no campaign parameter.
+	Campaign        string `json:"rcn,omitempty"`
+	CampaignKeyword string `json:"rck,omitempty"`
+	// Ecommerce is set for ecommerce events only.
+	Ecommerce *Ecommerce `json:"ec,omitempty"`
+	// Hints are the browser's User-Agent Client Hints; like UserAgent they are only parsed by enrich, never stored.
+	Hints *Hints `json:"ch,omitempty"`
+	// Redelivered is set by the queue consumer (not on the wire) when the message was delivered before: an earlier
+	// attempt may have written it already (ingest drops it then).
+	Redelivered bool `json:"-"`
+}
+
+// Hints are User-Agent Client Hints: the Sec-CH-UA* request headers, completed by the
+// high-entropy values the tracker reads from navigator.userAgentData (Matomo's tracker sends the same as uadata).
+// The JSON names are those of userAgentData.getHighEntropyValues, so its result decodes as is.
+type Hints struct {
+	Brands          []Brand `json:"brands,omitempty"`          // brand and major version, with GREASE entries
+	FullVersionList []Brand `json:"fullVersionList,omitempty"` // brand and full version
+	Platform        string  `json:"platform,omitempty"`        // Windows, macOS, Android, Chrome OS, Linux …
+	PlatformVersion string  `json:"platformVersion,omitempty"` // Windows: 1-10 = Windows 10, 13+ = Windows 11
+	Model           string  `json:"model,omitempty"`           // device model, Android only
+}
+
+// Brand is one entry of a Client Hints brand list.
+type Brand struct {
+	Brand   string `json:"brand"`
+	Version string `json:"version"`
+}
+
+// Event is an enriched event; it maps 1:1 to a row of the ClickHouse `events` table.
+type Event struct {
+	OrgID     uint32
+	SiteID    uint32
+	Timestamp time.Time
+	EventID   uuid.UUID
+	SessionID uint64
+	VisitorID uint64
+	UserID    string
+
+	Type  string
+	Name  string
+	URL   string
+	Path  string
+	Host  string
+	Title string
+
+	Referrer     string
+	ReferrerHost string
+	Channel      string // direct|search|social|ai_assistant|campaign|email|website
+
+	UTMSource   string
+	UTMMedium   string
+	UTMCampaign string
+	UTMTerm     string
+	UTMContent  string
+
+	// Channel, Referrer, ReferrerHost, UTM*, EntryPath and the geo and device fields below (except
+	// AIAgent) are visit-level: the ingest worker sets them from the session's first event.
+	EntryPath string // path of the visit's first event
+
+	Country string // ISO 3166-1 alpha-2, "" if unknown
+	Region  string
+	City    string
+
+	DeviceType     string // desktop|mobile|tablet|bot|other
+	OS             string
+	OSVersion      string
+	DeviceModel    string // e.g. Pixel 8, SM-S918B; "" when unknown (ClickHouse 00008)
+	Browser        string
+	BrowserVersion string
+	Screen         string
+	Language       string
+	AIAgent        string
+
+	Value      float64
+	DurationMS uint32
+	Props      map[string]string
+	Consent    bool
+
+	// Ecommerce is set for ecommerce events only: its totals go to the events row (revenue, order_id, currency,
+	// revenue_*), its items to ecommerce_items.
+	Ecommerce *Ecommerce
+}

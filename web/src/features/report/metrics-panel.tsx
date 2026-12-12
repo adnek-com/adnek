@@ -1,0 +1,182 @@
+import { useMemo } from 'react'
+import { Card } from '@/components/ui/card'
+import { EmptyState } from '@/components/ui/empty-state'
+import { KpiItem, KpiStrip } from '@/components/ui/kpi-strip'
+import { type Query, toRecords, useStats } from '@/lib/api/client'
+import { type Comparability, checkComparability, computeDelta, includesToday } from '@/lib/compare'
+import { dayKey, eachDay, ymd } from '@/lib/dates'
+import { formatDayRange, formatMetric } from '@/lib/format'
+import { t } from '@/lib/i18n'
+import { useMediaQuery } from '@/lib/media'
+import { toFraction, useMetricInfo } from '@/lib/metrics'
+import { AnnotationsButton } from '../explore/annotations'
+import { useAnnotations } from '../explore/explore-api'
+import { useWithGoalKpis } from '../goals/goal-kpis'
+import { usePublishCompareNote, useSite } from './site-context'
+import { TrendChart } from './trend-chart'
+
+/**
+ * KPI strip (metric selector) + trend chart of the selected metric with the comparison period
+ * (§4.4–§4.7). `extraFilters` narrows the panel to one dimension value on detail pages.
+ */
+export function MetricsPanel({
+  kpis,
+  extraFilters = [],
+  noFilters = false,
+  defaultMetric,
+  labels,
+}: {
+  kpis: string[]
+  extraFilters?: NonNullable<Query['filters']>
+  /** Ignore the page's filter chips (product reports: items carry no visit attributes). */
+  noFilters?: boolean
+  /** The KPI pressed on arrival (§3: the ledger headline, e.g. Pageviews on Pages); default the first. */
+  defaultMetric?: string
+  /** Short KPI labels (§2.5: never wrap), e.g. "Conversion rate" on Sales; the ⓘ keeps the name. */
+  labels?: Record<string, string>
+}) {
+  const { base, period, comparison, search, setSearch, timezone, today, site } = useSite()
+  const info = useMetricInfo()
+  const filters = [...(noFilters ? [] : (base.filters ?? [])), ...extraFilters]
+  const q = { site_ids: base.site_ids, timezone, ...(filters.length ? { filters } : {}) }
+  const metrics = useWithGoalKpis(kpis, site.id)
+  const now = useStats({ ...q, ...period, metrics })
+  const before = useStats(comparison ? { ...q, ...comparison, metrics } : undefined)
+  const daily = useStats({ ...q, ...period, metrics, interval: 'day' })
+  const dailyPrevious = useStats(
+    comparison ? { ...q, ...comparison, metrics, interval: 'day' } : undefined,
+  )
+  const narrow = !useMediaQuery('(min-width: 768px)')
+  const wide = useMediaQuery('(min-width: 1280px)')
+  const initial = defaultMetric && metrics.includes(defaultMetric) ? defaultMetric : metrics[0]
+  const selected = metrics.includes(search.metric ?? '') ? (search.metric as string) : initial
+  const defs = metrics.map(info)
+
+  const cur = now.data ? toRecords(now.data)[0] : undefined
+  const prev = before.data ? toRecords(before.data)[0] : undefined
+  const num = (r: Record<string, unknown> | undefined, id: string) =>
+    r ? toFraction(info(id).unit, r[id]) : undefined
+  const comparisonLabel = comparison ? formatDayRange(comparison.from, comparison.to) : ''
+
+  // T2a: the site's first event (B3) decides whether a previous period exists at all; T2b/c: daily
+  // coverage still catches outages inside it.
+  const firstEventDay = site.first_event_at
+    ? ymd(new Date(site.first_event_at), timezone)
+    : undefined
+  const comparability = useMemo<Comparability | undefined>(() => {
+    if (!comparison || !dailyPrevious.data) return undefined
+    const withData = new Set(
+      toRecords(dailyPrevious.data)
+        .filter((r) => metrics.some((m) => Number(r[m] ?? 0) > 0))
+        .map((r) => dayKey(r.date, timezone)),
+    )
+    const days = eachDay(comparison)
+    return {
+      previousFrom: comparison.from,
+      previousTo: comparison.to,
+      firstEventDay,
+      previousDaysWithData: days.filter((d) => withData.has(d)).length,
+      missingDays: days.filter((d) => !withData.has(d)),
+    }
+  }, [dailyPrevious.data, comparison, timezone, metrics, firstEventDay])
+  const check = comparability ? checkComparability(comparability) : undefined
+  // D7: the compare control names the reason; no banner. Cleared when the page unmounts.
+  usePublishCompareNote(check && !check.ok ? check.message : undefined)
+
+  const sparks = useMemo(() => {
+    if (!daily.data) return {} as Record<string, number[]>
+    const byDay = new Map(toRecords(daily.data).map((r) => [dayKey(r.date, timezone), r]))
+    const days = eachDay(period)
+    return Object.fromEntries(
+      metrics.map((m) => [m, days.map((d) => Number(byDay.get(d)?.[m] ?? 0))]),
+    ) as Record<string, number[]>
+  }, [daily.data, period, timezone, metrics])
+
+  const inProgress = includesToday(period.to, today)
+  const deltaFor = (id: string) => {
+    const def = defs.find((d) => d.id === id)
+    if (!def || !comparison || !before.isSuccess || !comparability) return undefined
+    // D7: not comparable ⇒ kind "none": "–" with the reason as its tooltip and accessible name.
+    return computeDelta({
+      current: num(cur, id),
+      previous: num(prev, id),
+      unit: def.unit,
+      goodDirection: def.good,
+      comparability,
+      inProgress,
+    })
+  }
+  const sel = defs.find((d) => d.id === selected) ?? defs[0]
+  // the period's notes on the trend (a roll-up: and its members').
+  const notes = useAnnotations(site.id, period).data ?? []
+  if (!sel) return null
+
+  return (
+    <div className="flex flex-col gap-4">
+      {now.isError ? (
+        <Card>
+          <EmptyState
+            error
+            title={t("Couldn't load key metrics")}
+            onRetry={() => now.refetch()}
+            details={now.error.message}
+          />
+        </Card>
+      ) : (
+        <KpiStrip>
+          {defs.map((k) => {
+            const value = num(cur, k.id)
+            return (
+              <KpiItem
+                key={k.id}
+                label={labels?.[k.id] ?? k.label}
+                description={k.description}
+                details={k.details}
+                value={formatMetric(
+                  value,
+                  k.unit,
+                  narrow ? 'kpi-narrow' : 'kpi',
+                  undefined,
+                  site.currency,
+                )}
+                exactValue={formatMetric(value, k.unit, 'table', undefined, site.currency)}
+                delta={deltaFor(k.id)}
+                comparisonLabel={comparisonLabel}
+                previousText={formatMetric(
+                  num(prev, k.id),
+                  k.unit,
+                  'table',
+                  undefined,
+                  site.currency,
+                )}
+                sparkline={wide ? sparks[k.id] : undefined}
+                pressed={sel.id === k.id}
+                onPress={() => setSearch({ metric: k.id === initial ? undefined : k.id })}
+                loading={now.isPending || (Boolean(comparison) && before.isPending)}
+              />
+            )
+          })}
+        </KpiStrip>
+      )}
+      <TrendChart
+        timezone={timezone}
+        today={today}
+        period={period}
+        previous={comparison ?? period}
+        daily={daily}
+        dailyPrevious={dailyPrevious}
+        comparable={Boolean(check?.ok)}
+        metric={sel.id}
+        metricName={labels?.[sel.id] ?? sel.label}
+        unit={sel.unit}
+        currency={site.currency}
+        total={num(cur, sel.id)}
+        delta={deltaFor(sel.id)}
+        annotations={notes}
+        controls={
+          <AnnotationsButton siteId={site.id} period={period} today={today} notes={notes} />
+        }
+      />
+    </div>
+  )
+}

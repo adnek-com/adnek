@@ -1,0 +1,129 @@
+# adnek developer tasks. POSIX sh recipes (Linux, macOS, Git Bash on Windows). `make` lists targets.
+.DEFAULT_GOAL := help
+
+# Local overrides (see .env.example). Values must not contain '#' or spaces.
+-include .env
+export
+
+GO       ?= go
+# Release builds use the tag without "v" (0.0.1), like the image and the chart.
+VERSION  ?= $(patsubst v%,%,$(shell git describe --tags --always --dirty 2>/dev/null || echo dev))
+IMAGE    ?= ghcr.io/adnek-com/adnek
+EXE      := $(shell $(GO) env GOEXE)
+LDFLAGS  := -s -w -X main.version=$(VERSION)
+COMPOSE_DEV := docker compose -f deploy/compose/docker-compose.dev.yml
+# Same golangci-lint version as CI (.github/workflows/ci.yml); bump both together.
+GOLANGCI ?= $(GO) run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.16.0
+HELM     ?= $(if $(shell command -v helm 2>/dev/null),helm,$(GO) run helm.sh/helm/v3/cmd/helm@latest)
+TIMEZONE ?= UTC
+CURRENCY ?= EUR
+GEOIP_DIR ?= data/geoip
+
+# Tests run without the ADNEK_* variables that .env exports (a dev ADNEK_GEOIP_PATH or ADNEK_SECRET_KEY would
+# change what the tests see).
+NO_ADNEK_ENV = env $$(env | sed -n 's/^\(ADNEK_[A-Z0-9_]*\)=.*/-u \1/p')
+
+.PHONY: help deps-up deps-down dev dev-api dev-web build-web build-tracker build test test-integration \
+	lint generate licenses migrate bootstrap geoip docker helm-lint clean
+
+help: ## Show this help
+	@awk 'BEGIN {FS = ":.*## "} /^[a-zA-Z_-]+:.*## / {printf "  %-18s %s\n", $$1, $$2}' Makefile
+
+deps-up: ## Start Postgres, ClickHouse, Valkey (dev compose) and wait until healthy
+	$(COMPOSE_DEV) up -d --wait
+
+deps-down: ## Stop dev dependencies (data volumes are kept; add -v manually to wipe)
+	$(COMPOSE_DEV) down
+
+dev: deps-up ## Start deps, then explain how to run API + UI
+	@echo "Run in two terminals:"
+	@echo "  make dev-api   # Go server on :8080 (all roles, migrations on start)"
+	@echo "  make dev-web   # Vite on :5173, proxies /api, /mcp, /adnek.js to :8080"
+	@echo "First time: make bootstrap ORG=Acme SITE=Web DOMAIN=localhost"
+
+dev-api: ## Run the Go server with text logs
+	ADNEK_LOG_FORMAT=text $(GO) run ./cmd/adnek serve
+
+dev-web: ## Run the Vite dev server
+	pnpm --filter @adnek/web dev
+
+build-web: ## Build the web UI into web/dist (embedded)
+	pnpm --filter @adnek/web build
+
+build-tracker: ## Build the tracker into tracker/dist (embedded)
+	pnpm --filter @adnek/tracker build
+
+build: build-web build-tracker ## Build bin/adnek with embedded UI and tracker
+	CGO_ENABLED=0 $(GO) build -trimpath -ldflags "$(LDFLAGS)" -o bin/adnek$(EXE) ./cmd/adnek
+
+test: ## Unit tests (Go + web + tracker)
+	$(NO_ADNEK_ENV) $(GO) test ./...
+	pnpm -r test
+
+# Windows: without DOCKER_HOST, testcontainers probes the Docker pipe with os.Stat; with many test binaries at once
+# the pipe is busy, the probe falls through to "rootless Docker is not supported on Windows" and that error is
+# cached for the whole package. An explicit npipe host skips the probe (the client retries busy pipes).
+ifeq ($(shell $(GO) env GOOS),windows)
+test-integration: export DOCKER_HOST ?= npipe:////./pipe/docker_engine
+endif
+test-integration: ## Integration tests against real databases (needs Docker for testcontainers)
+	$(NO_ADNEK_ENV) $(GO) test -tags=integration ./...
+
+lint: ## golangci-lint + biome
+	$(GOLANGCI) run
+	pnpm exec biome check .
+
+generate: ## Regenerate sqlc code, api/openapi.json and web API types
+	$(GO) generate ./...
+	$(GO) run ./cmd/adnek openapi --out api/openapi.json
+	pnpm --filter @adnek/web gen:api
+
+licenses: ## Regenerate web/public/third-party-licenses.txt (Go modules + web packages; needs go, pnpm install)
+	node web/scripts/third-party-licenses.mjs
+
+migrate: ## Apply Postgres + ClickHouse migrations
+	$(GO) run ./cmd/adnek migrate
+
+bootstrap: ## Create org, site and admin token: make bootstrap ORG=.. SITE=.. DOMAIN=.. [TIMEZONE=Europe/Berlin] [CURRENCY=EUR]
+	@if [ -z "$(ORG)" ] || [ -z "$(SITE)" ] || [ -z "$(DOMAIN)" ]; then \
+		echo "usage: make bootstrap ORG=Acme SITE=Web DOMAIN=example.com [TIMEZONE=UTC] [CURRENCY=EUR]"; exit 1; fi
+	$(GO) run ./cmd/adnek bootstrap --org "$(ORG)" --site "$(SITE)" --domain "$(DOMAIN)" --timezone "$(TIMEZONE)" --currency "$(CURRENCY)"
+
+# DB-IP publishes the Lite database monthly; early in a month the new file may not exist yet, so fall back
+# to the previous month. GNU date (Linux, Git Bash) first, BSD date (macOS) second.
+geoip: ## Download the free DB-IP City Lite geo database (CC BY 4.0) to data/geoip/dbip-city-lite.mmdb
+	@mkdir -p $(GEOIP_DIR)
+	@set -e; cur=$$(date -u +%Y-%m); \
+	prev=$$(date -u -d "$$cur-01 -1 month" +%Y-%m 2>/dev/null || date -u -v-1m +%Y-%m); \
+	for m in $$cur $$prev; do \
+		url="https://download.db-ip.com/free/dbip-city-lite-$$m.mmdb.gz"; \
+		echo "fetching $$url"; \
+		if curl -fsSL --retry 2 -o "$(GEOIP_DIR)/dbip-city-lite.mmdb.gz" "$$url"; then \
+			gunzip -f "$(GEOIP_DIR)/dbip-city-lite.mmdb.gz"; \
+			echo "wrote $(GEOIP_DIR)/dbip-city-lite.mmdb; set ADNEK_GEOIP_PATH=./$(GEOIP_DIR)/dbip-city-lite.mmdb"; \
+			echo "DB-IP Lite is CC BY 4.0: credit 'IP Geolocation by DB-IP (https://db-ip.com)' where geo data is shown."; \
+			exit 0; \
+		fi; \
+	done; \
+	echo "geoip: download failed" >&2; exit 1
+
+docker: ## Build the container image (IMAGE, VERSION overridable)
+	docker build --pull --build-arg VERSION=$(VERSION) -t $(IMAGE):$(VERSION) .
+
+helm-lint: ## Lint and render the Helm chart with every ci/ and examples/ values file, plus the guards that must fail (uses `go run` if helm is not installed)
+	set -e; for f in deploy/helm/adnek/ci/*-values.yaml deploy/helm/adnek/examples/*-values.yaml; do \
+	  $(HELM) lint deploy/helm/adnek --strict -f $$f; \
+	  $(HELM) template adnek deploy/helm/adnek -f $$f --kube-version 1.30.0 > /dev/null; \
+	done
+	@# Guards: several pods with in-memory sessions or an embedded queue, and invalid values, must not render.
+	set -e; t="$(HELM) template adnek deploy/helm/adnek --kube-version 1.30.0 -f deploy/helm/adnek/ci/medium-values.yaml"; \
+	  ! $$t --set secrets.valkeyURL= > /dev/null 2>&1 || exit 1; \
+	  ! $$t --set secrets.natsURL= > /dev/null 2>&1 || exit 1; \
+	  ! $$t --set mode=all --set all.replicas=2 > /dev/null 2>&1 || exit 1; \
+	  ! $$t --set mode=both > /dev/null 2>&1 || exit 1; \
+	  echo "helm guards ok"
+
+clean: ## Remove build output (keeps the embed placeholders)
+	rm -rf bin web/dist tracker/dist
+	mkdir -p web/dist tracker/dist
+	touch web/dist/.gitkeep tracker/dist/.gitkeep

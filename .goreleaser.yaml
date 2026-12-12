@@ -1,0 +1,47 @@
+# Standalone adnek binaries (server + CLI client) for the GitHub release; the container image and the Helm chart
+# are built by .github/workflows/release.yml. Local dry run: goreleaser release --snapshot --clean (output in dist/).
+# Needs `pnpm install` first: the web UI and the tracker are built here and embedded into the binary.
+version: 2
+project_name: adnek
+
+# The web build reads VERSION from the environment (Settings › About; else "dev"); the release workflow sets it.
+before:
+  hooks:
+    - pnpm --filter @adnek/web build
+    - pnpm --filter @adnek/tracker build
+
+builds:
+  - main: ./cmd/adnek
+    binary: adnek
+    env: [CGO_ENABLED=0]
+    flags: [-trimpath]
+    ldflags: ["-s -w -X main.version={{ .Version }}"]
+    goos: [linux, darwin, windows]
+    goarch: [amd64, arm64]
+    mod_timestamp: "{{ .CommitTimestamp }}"
+
+archives:
+  - name_template: "{{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
+    formats: [tar.gz]
+    format_overrides:
+      - goos: windows
+        formats: [zip]
+    files:
+      - LICENSE
+      - NOTICE
+      - README.md
+      - CHANGELOG.md
+      - src: web/public/third-party-licenses.txt
+        strip_parent: true
+
+checksum:
+  name_template: checksums.txt
+
+snapshot:
+  version_template: "{{ incpatch .Version }}-snapshot"
+
+# The workflow creates the GitHub release (notes from CHANGELOG.md) and uploads dist/ itself.
+release:
+  disable: true
+changelog:
+  disable: true

@@ -1,0 +1,374 @@
+//go:build integration
+
+// External test package: it wires the real Postgres and ClickHouse stores and the semantic engine (the production
+// package does not), an httptest webhook receiver and a recording mail sender.
+package notify_test
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"net/netip"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/testcontainers/testcontainers-go"
+	tcclickhouse "github.com/testcontainers/testcontainers-go/modules/clickhouse"
+	tcpostgres "github.com/testcontainers/testcontainers-go/modules/postgres"
+
+	"github.com/adnek-com/adnek/internal/authz"
+	"github.com/adnek-com/adnek/internal/egress"
+	"github.com/adnek-com/adnek/internal/event"
+	"github.com/adnek-com/adnek/internal/iam"
+	"github.com/adnek-com/adnek/internal/mail"
+	"github.com/adnek-com/adnek/internal/notify"
+	"github.com/adnek-com/adnek/internal/querylimit"
+	"github.com/adnek-com/adnek/internal/semantic"
+	"github.com/adnek-com/adnek/internal/sites"
+	"github.com/adnek-com/adnek/internal/storage/clickhouse"
+	"github.com/adnek-com/adnek/internal/storage/postgres"
+)
+
+type outbox struct {
+	mu   sync.Mutex
+	msgs []mail.Message
+}
+
+func (o *outbox) Send(_ context.Context, m mail.Message) error {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	o.msgs = append(o.msgs, m)
+	return nil
+}
+
+func TestIntegrationNotify(t *testing.T) {
+	ctx := t.Context()
+	pgc, err := tcpostgres.Run(ctx, "postgres:17-alpine",
+		tcpostgres.WithDatabase("adnek"), tcpostgres.WithUsername("adnek"), tcpostgres.WithPassword("adnek"),
+		tcpostgres.BasicWaitStrategies())
+	testcontainers.CleanupContainer(t, pgc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	chc, err := tcclickhouse.Run(ctx, "clickhouse/clickhouse-server:25.8-alpine",
+		tcclickhouse.WithDatabase("adnek"), tcclickhouse.WithUsername("adnek"), tcclickhouse.WithPassword("adnek"))
+	testcontainers.CleanupContainer(t, chc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pgURL, _ := pgc.ConnectionString(ctx, "sslmode=disable")
+	chURL, _ := chc.ConnectionString(ctx)
+	if err := postgres.Migrate(ctx, pgURL); err != nil {
+		t.Fatal(err)
+	}
+	if err := clickhouse.Migrate(ctx, chURL); err != nil {
+		t.Fatal(err)
+	}
+	pg, err := postgres.Open(ctx, pgURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(pg.Close)
+	ch, err := clickhouse.Open(ctx, chURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = ch.Close() })
+
+	// Org with a site, a verified owner, an unverified member, and another org.
+	org, _ := pg.CreateOrg(ctx, "Acme")
+	site, err := pg.CreateSite(ctx, org.ID, "Shop", "shop.example", "UTC", "EUR")
+	if err != nil {
+		t.Fatal(err)
+	}
+	other, _ := pg.CreateOrg(ctx, "Other")
+	verified := time.Now()
+	owner, err := pg.CreateUser(ctx, iam.User{Email: "owner@acme.example", EmailVerifiedAt: &verified, Name: "Owner", Status: "active", Locale: "en"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := pg.AddMembership(ctx, org.ID, owner.ID, authz.Membership{Role: authz.RoleOwner}, 0); err != nil {
+		t.Fatal(err)
+	}
+	unverified, _ := pg.CreateUser(ctx, iam.User{Email: "new@acme.example", Name: "New", Status: "active", Locale: "en"})
+	_ = pg.AddMembership(ctx, org.ID, unverified.ID, authz.Membership{Role: authz.RoleViewer}, 0)
+
+	// Pageviews: 200 the day before yesterday, 50 yesterday (UTC). "Now" is today 12:00.
+	now := time.Now().UTC().Truncate(24 * time.Hour).Add(12 * time.Hour)
+	var evs []event.Event
+	for day, n := range map[int]int{2: 200, 1: 50} {
+		for i := range n {
+			evs = append(evs, event.Event{OrgID: org.ID, SiteID: site.ID, EventID: uuid.New(), SessionID: uint64(day*1000 + i),
+				VisitorID: uint64(i), Timestamp: now.Add(-time.Duration(day)*24*time.Hour + time.Duration(i)*time.Second),
+				Type: event.TypePageview, Path: "/", URL: "https://shop.example/", Channel: "direct"})
+		}
+	}
+	if err := ch.WriteEvents(ctx, evs); err != nil {
+		t.Fatal(err)
+	}
+
+	// Webhook receiver (loopback: the test client allows it; production uses egress.PublicIP).
+	var mu sync.Mutex
+	var hooks []http.Header
+	var bodies [][]byte
+	status := http.StatusOK
+	ts := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		defer mu.Unlock()
+		b, _ := io.ReadAll(r.Body)
+		hooks, bodies = append(hooks, r.Header.Clone()), append(bodies, b)
+		w.WriteHeader(status)
+	}))
+	defer ts.Close()
+	tlsCfg := ts.Client().Transport.(*http.Transport).TLSClientConfig
+
+	cat := semantic.DefaultCatalog()
+	eng := semantic.NewEngine(ch.Conn, cat, 30*time.Second)
+	eng.UseGoals(pg, time.Second)
+	sealer, _ := iam.NewSealer(make([]byte, 32))
+	box := &outbox{}
+	clock := now
+	svc := &notify.Service{Store: pg, Events: pg, Sites: pg, Users: pg, Goals: pg, Orgs: pg, Catalog: cat,
+		Runner: querylimit.New(2, time.Second).Runner(eng), Mail: box, Sealer: sealer, BaseURL: "https://adnek.example",
+		HTTP: egress.NewClient(5*time.Second, func(netip.Addr) bool { return true }, tlsCfg),
+		Now:  func() time.Time { return clock }}
+	job := &notify.Job{Svc: svc}
+
+	c, secret, err := svc.NewChannel(ctx, org.ID, "#ops", notify.KindWebhook, ts.URL+"/hook", "", owner.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := svc.NewChannel(ctx, org.ID, "#ops", notify.KindSlack, "https://hooks.slack.com/x", "", owner.ID); !errors.Is(err, notify.ErrExists) {
+		t.Errorf("duplicate channel name: %v", err)
+	}
+	if _, err := pg.GetChannel(ctx, other.ID, c.ID); !errors.Is(err, notify.ErrNotFound) {
+		t.Errorf("channel of another org: %v", err)
+	}
+	rule := notify.AlertRule{Metric: "pageviews", Period: notify.PeriodDay, Condition: notify.Below, Threshold: 100}
+	a, err := pg.CreateAlert(ctx, notify.Alert{OrgID: org.ID, SiteID: site.ID, Name: "Low traffic", AlertRule: rule, Enabled: true,
+		State: notify.StateOK, Channels: notify.Targets{MemberIDs: []int64{owner.ID, unverified.ID}, ChannelIDs: []int64{c.ID}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pg.CreateAlert(ctx, notify.Alert{OrgID: other.ID, SiteID: site.ID, Name: "x", AlertRule: rule}); !errors.Is(err, notify.ErrNotFound) {
+		t.Errorf("alert on another org's site: %v", err)
+	}
+	if usage, _ := pg.ChannelUsage(ctx, org.ID); usage[c.ID] != 1 {
+		t.Errorf("channel usage %v", usage)
+	}
+
+	// Preview: 30 daily points, fired once (yesterday).
+	p, err := svc.PreviewAlert(ctx, site, rule)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(p.Points) != 30 || p.Points[29].Value != 50 || p.Points[28].Value != 200 || !p.Points[29].Fired || p.Fires < 1 {
+		t.Errorf("preview fires=%d last=%+v", p.Fires, p.Points[len(p.Points)-1])
+	}
+
+	// Run 1: fires; the owner gets an email, the unverified member a failed row, the webhook a signed post.
+	if ran, err := job.RunOnce(ctx); !ran || err != nil {
+		t.Fatalf("run: %v %v", ran, err)
+	}
+	a, _ = pg.GetAlert(ctx, org.ID, a.ID)
+	if a.State != notify.StateFiring || a.LastValue == nil || *a.LastValue != 50 || a.LastFiredAt == nil {
+		t.Errorf("alert after run 1: %+v", a)
+	}
+	if len(box.msgs) != 1 || box.msgs[0].To != "owner@acme.example" || !strings.Contains(box.msgs[0].Subject, "Pageviews below 100 per day on Shop") ||
+		!strings.Contains(box.msgs[0].HTML, "50") {
+		t.Fatalf("emails %+v", box.msgs)
+	}
+	if len(hooks) != 1 {
+		t.Fatalf("webhooks %d", len(hooks))
+	}
+	sig := hooks[0].Get("adnek-Signature")
+	ts1, v1, _ := strings.Cut(strings.TrimPrefix(sig, "t="), ",v1=")
+	if v1 != notify.Sign([]byte(secret), ts1, bodies[0]) || hooks[0].Get("adnek-Event") != "alert.fired" {
+		t.Errorf("signature %q", sig)
+	}
+	var payload notify.WebhookPayload
+	_ = json.Unmarshal(bodies[0], &payload)
+	if payload.Value != 50 || payload.PreviousValue != 200 || payload.Site.ID != site.ID || payload.Org.Name != "Acme" {
+		t.Errorf("payload %+v", payload)
+	}
+	log, _ := pg.ListDeliveries(ctx, notify.DeliveryFilter{OrgID: org.ID, AlertID: a.ID, Limit: 10})
+	statuses := map[string]string{}
+	for _, d := range log {
+		statuses[d.Target] = d.Status + ":" + d.Error
+	}
+	if len(log) != 3 || !strings.HasPrefix(statuses["owner@acme.example"], "sent") || !strings.HasPrefix(statuses["#ops"], "sent") ||
+		!strings.Contains(statuses["new@acme.example"], "not verified") {
+		t.Errorf("delivery log %v", statuses)
+	}
+	if others, _ := pg.ListDeliveries(ctx, notify.DeliveryFilter{OrgID: other.ID, Limit: 10}); len(others) != 0 {
+		t.Errorf("other org sees %d deliveries", len(others))
+	}
+
+	// Run 2, same time: the period was evaluated, nothing new. Then a day later: 0 pageviews still holds (no
+	// re-fire). With a threshold of 10 it resolves: one "back to normal" notice.
+	if _, err := job.RunOnce(ctx); err != nil {
+		t.Fatal(err)
+	}
+	clock = now.Add(24 * time.Hour)
+	if _, err := job.RunOnce(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if len(box.msgs) != 1 || len(hooks) != 1 {
+		t.Fatalf("re-fired: %d emails, %d hooks", len(box.msgs), len(hooks))
+	}
+	a.Threshold = -1 // "below -1" never holds: resolves on the next period
+	if _, err := pg.UpdateAlert(ctx, a); err != nil {
+		t.Fatal(err)
+	}
+	clock = now.Add(48 * time.Hour)
+	if _, err := job.RunOnce(ctx); err != nil {
+		t.Fatal(err)
+	}
+	a, _ = pg.GetAlert(ctx, org.ID, a.ID)
+	if a.State != notify.StateOK || len(box.msgs) != 2 || !strings.HasPrefix(box.msgs[1].Subject, "Back to normal") {
+		t.Errorf("resolve: state %s, %d emails", a.State, len(box.msgs))
+	}
+
+	// A failing webhook is retried with backoff, then delivered.
+	status = http.StatusServiceUnavailable
+	d, err := svc.TestChannel(ctx, c)
+	if err != nil || d.Status != notify.StatusFailed || !strings.Contains(d.Error, "503") {
+		t.Errorf("test to failing channel: %+v %v", d, err)
+	}
+	if err := pg.InsertDeliveries(ctx, []notify.Delivery{{OrgID: org.ID, AlertID: &a.ID, ChannelID: &c.ID, Event: notify.EventFired,
+		Kind: notify.KindWebhook, Target: "#ops", Status: notify.StatusPending, NextAttemptAt: &clock, Payload: []byte(`{"type":"alert.fired"}`)}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := job.RunOnce(ctx); err != nil {
+		t.Fatal(err)
+	}
+	pending, _ := pg.PendingDeliveries(ctx, clock.Add(2*time.Minute), 10)
+	if len(pending) != 1 || pending[0].Attempts != 1 || pending[0].NextAttemptAt.Sub(clock) != time.Minute {
+		t.Fatalf("retry row %+v", pending)
+	}
+	status = http.StatusOK
+	clock = clock.Add(2 * time.Minute)
+	if _, err := job.RunOnce(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if left, _ := pg.PendingDeliveries(ctx, clock.Add(time.Hour), 10); len(left) != 0 {
+		t.Errorf("still pending: %+v", left)
+	}
+
+	// Weekly report, CSV attached: due at once (no last period), sent to the verified owner only.
+	r := notify.Report{OrgID: org.ID, ReportFields: notify.ReportFields{Name: "Weekly", SiteIDs: []uint32{site.ID}, Period: notify.Daily,
+		SendHour: 0, Timezone: "UTC", CSV: true, MemberIDs: []int64{owner.ID}, Enabled: true,
+		Sections: []notify.Section{{Kind: "kpis", Metrics: []string{"pageviews", "visitors"}},
+			{Kind: "top", Dimension: "page", Metrics: []string{"pageviews"}, Limit: 5}}}}
+	if notify.InitialPeriod(r, clock) == nil {
+		t.Error("a daily report created after its send hour starts with the latest period as sent")
+	}
+	r.Period, r.PDF = notify.Weekly, true
+	r, err = pg.CreateReport(ctx, r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	html, _, err := svc.PreviewReport(ctx, r, "")
+	if err != nil || !strings.Contains(html, "Key figures") || !strings.Contains(html, "Pageviews") {
+		t.Errorf("preview: %v", err)
+	}
+	n := len(box.msgs)
+	if _, err := job.RunOnce(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if len(box.msgs) != n+1 || !strings.HasPrefix(box.msgs[n].Subject, "Weekly report: ") || len(box.msgs[n].Attachments) != 3 ||
+		box.msgs[n].Attachments[2].ContentType != "application/pdf" || !strings.HasPrefix(string(box.msgs[n].Attachments[2].Data), "%PDF-") {
+		t.Fatalf("report email %+v", box.msgs[n:])
+	}
+	if _, err := job.RunOnce(ctx); err != nil || len(box.msgs) != n+1 {
+		t.Errorf("report sent twice: %v", err)
+	}
+	r, _ = pg.GetReport(ctx, org.ID, r.ID)
+	if r.LastPeriod == nil || r.LastSentAt == nil {
+		t.Errorf("report not marked: %+v", r)
+	}
+
+	// Event webhooks: a goal reached twice in one visit and an order post once each, also when the ingest batch is
+	// handed to the hook again (a queue redelivery).
+	g, err := pg.CreateGoal(ctx, org.ID, sites.Goal{SiteID: site.ID, Name: "Signup", MatchType: sites.MatchPathEquals, MatchValue: "/thanks"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	wh, err := pg.CreateEventWebhook(ctx, notify.EventWebhook{OrgID: org.ID, SiteID: site.ID, ChannelID: c.ID,
+		Events: []string{notify.EventGoal, notify.EventOrder}, GoalIDs: []int64{g.ID}, Enabled: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pg.CreateEventWebhook(ctx, notify.EventWebhook{OrgID: org.ID, SiteID: site.ID, ChannelID: c.ID, Events: []string{notify.EventOrder}}); !errors.Is(err, notify.ErrExists) {
+		t.Errorf("second webhook of the same channel: %v", err)
+	}
+	hook := &notify.EventHook{Store: pg, Goals: pg, Orgs: pg, BaseURL: "https://adnek.example",
+		Site: func(id uint32) (sites.Site, bool) { return site, id == site.ID }}
+	batch := []event.Event{
+		{OrgID: org.ID, SiteID: site.ID, SessionID: 77, Timestamp: clock, Type: event.TypePageview, Path: "/thanks"},
+		{OrgID: org.ID, SiteID: site.ID, SessionID: 77, Timestamp: clock, Type: event.TypePageview, Path: "/thanks"},
+		{OrgID: org.ID, SiteID: site.ID, SessionID: 77, Timestamp: clock, Type: event.TypeOrder,
+			Ecommerce: &event.Ecommerce{OrderID: "A-1", Revenue: 99.5}},
+	}
+	for range 2 {
+		if err := hook.Events(ctx, batch); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if log, _ := pg.ListDeliveries(ctx, notify.DeliveryFilter{OrgID: org.ID, WebhookID: wh.ID, Limit: 10}); len(log) != 2 {
+		t.Fatalf("event deliveries %d", len(log))
+	}
+	h0 := len(hooks)
+	if _, err := job.RunOnce(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if len(hooks) != h0+2 {
+		t.Fatalf("event posts %d", len(hooks)-h0)
+	}
+	types := map[string]string{}
+	for i, hd := range hooks[h0:] {
+		types[hd.Get("adnek-Event")] = hd.Get("Idempotency-Key")
+		if ts, v1, _ := strings.Cut(strings.TrimPrefix(hd.Get("adnek-Signature"), "t="), ",v1="); v1 != notify.Sign([]byte(secret), ts, bodies[h0+i]) {
+			t.Errorf("event signature %q", hd.Get("adnek-Signature"))
+		}
+	}
+	if !strings.HasPrefix(types["goal.reached"], "evt_") || !strings.HasPrefix(types["order.created"], "evt_") {
+		t.Errorf("event posts %v", types)
+	}
+	if d, err := svc.TestEventWebhook(ctx, wh, site); err != nil || d.Status != notify.StatusSent || d.WebhookID == nil {
+		t.Errorf("test event webhook: %+v %v", d, err)
+	}
+	if err := pg.DeleteChannel(ctx, org.ID, c.ID); err != nil { // cascades to the webhook and its log
+		t.Fatal(err)
+	}
+	if ws, _ := pg.ListEventWebhooks(ctx, org.ID, site.ID); len(ws) != 0 {
+		t.Errorf("webhooks after channel delete: %d", len(ws))
+	}
+
+	// Only one pod runs: a held lock makes RunOnce a no-op.
+	unlock, ok, _ := pg.TryAdvisoryLock(ctx, notify.LockKey)
+	if !ok {
+		t.Fatal("lock")
+	}
+	if ran, _ := job.RunOnce(ctx); ran {
+		t.Error("ran while another session holds the lock")
+	}
+	unlock()
+
+	// Deleting the alert removes its log; deleting the channel keeps other rows.
+	if err := pg.DeleteAlert(ctx, org.ID, a.ID); err != nil {
+		t.Fatal(err)
+	}
+	if log, _ := pg.ListDeliveries(ctx, notify.DeliveryFilter{OrgID: org.ID, AlertID: a.ID, Limit: 10}); len(log) != 0 {
+		t.Errorf("log after delete: %d", len(log))
+	}
+	if err := pg.DeleteChannel(ctx, other.ID, c.ID); !errors.Is(err, notify.ErrNotFound) {
+		t.Errorf("delete another org's channel: %v", err)
+	}
+}

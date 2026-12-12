@@ -1,0 +1,183 @@
+{
+  "$schema": "https://json-schema.org/draft-07/schema#",
+  "title": "adnek Helm chart values",
+  "type": "object",
+  "additionalProperties": false,
+  "definitions": {
+    "resources": {
+      "type": "object",
+      "properties": {
+        "requests": { "type": "object" },
+        "limits": { "type": "object" }
+      }
+    },
+    "autoscaling": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["enabled"],
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "minReplicas": { "type": "integer", "minimum": 1 },
+        "maxReplicas": { "type": "integer", "minimum": 1 },
+        "targetCPUUtilizationPercentage": { "type": "integer", "minimum": 1, "maximum": 100 }
+      }
+    },
+    "pdb": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["enabled"],
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "maxUnavailable": { "type": ["integer", "string"] }
+      }
+    },
+    "env": {
+      "type": "object",
+      "description": "Extra env vars for this component (override the ConfigMap).",
+      "additionalProperties": { "type": ["string", "number", "boolean"] }
+    },
+    "component": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["enabled", "roles", "replicas", "autoscaling", "pdb"],
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "roles": {
+          "type": "string",
+          "pattern": "^(all|collector|worker|api|mcp|web)(,(collector|worker|api|mcp|web))*$",
+          "description": "ADNEK_ROLES of this Deployment."
+        },
+        "replicas": { "type": "integer", "minimum": 0 },
+        "resources": { "$ref": "#/definitions/resources" },
+        "autoscaling": { "$ref": "#/definitions/autoscaling" },
+        "pdb": { "$ref": "#/definitions/pdb" },
+        "env": { "$ref": "#/definitions/env" },
+        "volumes": { "type": "array" },
+        "volumeMounts": { "type": "array" }
+      }
+    }
+  },
+  "properties": {
+    "mode": {
+      "type": "string",
+      "enum": ["split", "all"],
+      "description": "split: one Deployment per component; all: one Deployment with every role."
+    },
+    "image": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["repository"],
+      "properties": {
+        "repository": { "type": "string", "minLength": 1 },
+        "tag": { "type": "string" },
+        "pullPolicy": { "type": "string", "enum": ["Always", "IfNotPresent", "Never"] }
+      }
+    },
+    "imagePullSecrets": { "type": "array" },
+    "config": {
+      "type": "object",
+      "description": "ADNEK_* environment variables (ConfigMap).",
+      "propertyNames": { "pattern": "^ADNEK_[A-Z0-9_]+$" },
+      "additionalProperties": { "type": ["string", "number", "boolean"] }
+    },
+    "terminationGracePeriodSeconds": { "type": "integer", "minimum": 10 },
+    "secrets": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "existingSecret": { "type": "string" },
+        "postgresURL": { "type": "string", "pattern": "^$|^postgres(ql)?://" },
+        "clickhouseURL": { "type": "string", "pattern": "^$|^clickhouse://" },
+        "natsURL": { "type": "string", "pattern": "^$|^(nats|tls)://" },
+        "valkeyURL": { "type": "string", "pattern": "^$|^rediss?://" },
+        "secretKey": { "type": "string" },
+        "secretKeyPrevious": { "type": "string" },
+        "pseudonymKey": { "type": "string" },
+        "smtpPassword": { "type": "string" },
+        "adminPassword": { "type": "string" }
+      }
+    },
+    "migrations": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "backoffLimit": { "type": "integer", "minimum": 0 },
+        "activeDeadlineSeconds": { "type": "integer", "minimum": 60 },
+        "resources": { "$ref": "#/definitions/resources" }
+      }
+    },
+    "components": {
+      "type": "object",
+      "additionalProperties": { "$ref": "#/definitions/component" }
+    },
+    "all": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["replicas", "embeddedNATS", "autoscaling", "pdb"],
+      "properties": {
+        "replicas": { "type": "integer", "minimum": 0 },
+        "embeddedNATS": { "type": "boolean" },
+        "natsVolume": { "type": "object", "description": "Volume source for the embedded JetStream store (emptyDir, persistentVolumeClaim, ...)." },
+        "resources": { "$ref": "#/definitions/resources" },
+        "autoscaling": { "$ref": "#/definitions/autoscaling" },
+        "pdb": { "$ref": "#/definitions/pdb" },
+        "env": { "$ref": "#/definitions/env" },
+        "volumes": { "type": "array" },
+        "volumeMounts": { "type": "array" }
+      }
+    },
+    "ingress": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "className": { "type": "string" },
+        "annotations": { "type": "object" },
+        "host": { "type": "string" },
+        "tls": { "type": "array" },
+        "trackingHosts": { "type": "array", "items": { "type": "string", "minLength": 1 } },
+        "trackingTLS": { "type": "boolean" }
+      }
+    },
+    "prometheusRule": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "lagSeconds": { "type": "integer", "minimum": 60 },
+        "labels": { "type": "object" }
+      }
+    },
+    "serviceMonitor": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "interval": { "type": "string" },
+        "labels": { "type": "object" }
+      }
+    },
+    "topologySpread": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "hostname": { "type": "string", "enum": ["", "ScheduleAnyway", "DoNotSchedule"] },
+        "zone": { "type": "string", "enum": ["", "ScheduleAnyway", "DoNotSchedule"] }
+      }
+    },
+    "networkPolicy": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "ingressFrom": { "type": "array" },
+        "metricsFrom": { "type": "array" }
+      }
+    },
+    "podAnnotations": { "type": "object" },
+    "nodeSelector": { "type": "object" },
+    "tolerations": { "type": "array" },
+    "affinity": { "type": "object" }
+  }
+}

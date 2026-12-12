@@ -1,0 +1,327 @@
+package api
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net/http"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/danielgtaylor/huma/v2"
+
+	"github.com/adnek-com/adnek/internal/audit"
+	"github.com/adnek-com/adnek/internal/authz"
+	"github.com/adnek-com/adnek/internal/sites"
+)
+
+// SiteWriter creates, changes and deletes sites, scoped by org. Writes validate and normalise the site
+// (sites.Site.Normalize). Errors: sites.ErrInvalidSite, sites.ErrSiteExists, sites.ErrSiteNotFound.
+type SiteWriter interface {
+	AddSite(ctx context.Context, orgID uint32, s sites.Site) (sites.Site, error)
+	UpdateSite(ctx context.Context, orgID uint32, s sites.Site) (sites.Site, error)
+	DeleteSite(ctx context.Context, orgID, siteID uint32) error
+}
+
+// SiteEventDeleter deletes all stored events of a site (ClickHouse).
+type SiteEventDeleter interface {
+	DeleteSiteEvents(ctx context.Context, orgID, siteID uint32) error
+}
+
+// siteEventsDeleteTimeout bounds the background deletion of a deleted site's events.
+const siteEventsDeleteTimeout = 10 * time.Minute
+
+// SiteCreate is the request body of createSite.
+type SiteCreate struct {
+	OrgID    uint32 `json:"org_id,omitempty" doc:"Organization of the new site. Optional for tokens (their org) and for users with one organization."`
+	Name     string `json:"name" minLength:"1" maxLength:"100" doc:"Display name"`
+	Domain   string `json:"domain" minLength:"1" maxLength:"2048" doc:"Host name, e.g. shop.example.com. A pasted URL is reduced to its host (lower case, no scheme, port or path; international names in punycode, at most 253 characters). Unique within the organization."`
+	Timezone string `json:"timezone" minLength:"1" maxLength:"64" doc:"IANA time zone of the reports, e.g. Europe/Berlin"`
+	Currency string `json:"currency" pattern:"^[A-Z]{3}$" doc:"ISO 4217 code of revenue values, e.g. EUR"`
+	// TrackingHost and TrackingHostStrict: docs/tracking/multi-domain.md.
+	TrackingHost       string   `json:"tracking_host,omitempty" maxLength:"2048" doc:"Optional first-party tracking host, e.g. adnek.example.com for www.example.com: the site domain's registrable domain or a subdomain of it, not the adnek admin host, and not used by another organization (409)."`
+	TrackingHostStrict bool     `json:"tracking_host_strict,omitempty" doc:"Accept this site's events only via tracking_host."`
+	Profile            string   `json:"profile,omitempty" enum:"website,shop,saas,landing" doc:"What the site is; seeds the modules (default: the organization's default_site_profile, else website. website: behavior, search, insights; shop adds ecommerce, funnels, performance; saas adds funnels, performance; landing adds funnels)."`
+	Modules            []string `json:"modules,omitempty" maxItems:"7" doc:"Feature modules to turn on instead of the profile's (see the site's modules field)."`
+}
+
+// SiteCreateInput is the request of createSite.
+type SiteCreateInput struct {
+	Body SiteCreate
+}
+
+// CreatedSite is a new site with its tracking snippet.
+type CreatedSite struct {
+	Site
+	Snippet string `json:"snippet" doc:"Tracking code to add to the <head> of every page of the site"`
+}
+
+// CreatedSiteOutput is the response of createSite.
+type CreatedSiteOutput struct {
+	Body CreatedSite
+}
+
+// SitePatch changes some fields of a site; omitted fields stay. Same rules as createSite.
+type SitePatch struct {
+	Name     *string `json:"name,omitempty" minLength:"1" maxLength:"100"`
+	Domain   *string `json:"domain,omitempty" minLength:"1" maxLength:"2048"`
+	Timezone *string `json:"timezone,omitempty" minLength:"1" maxLength:"64"`
+	Currency *string `json:"currency,omitempty" pattern:"^[A-Z]{3}$"`
+	// VisitorLogEnabled is the visitor-log switch; off denies visits:read on the site.
+	VisitorLogEnabled  *bool     `json:"visitor_log_enabled,omitempty" doc:"Record individual visits for the visits log; off = aggregated reports only"`
+	TrackingHost       *string   `json:"tracking_host,omitempty" maxLength:"2048" doc:"First-party tracking host (same rules as createSite); empty string removes it and turns strict mode off."`
+	TrackingHostStrict *bool     `json:"tracking_host_strict,omitempty" doc:"Accept this site's events only via tracking_host (needs one)."`
+	EcommerceEnabled   *bool     `json:"ecommerce_enabled,omitempty" doc:"Turn the ecommerce module on or off (same as adding it to or removing it from modules)"`
+	Profile            *string   `json:"profile,omitempty" enum:"website,shop,saas,landing" doc:"What the site is (initial navigation state); changing it leaves the modules as they are."`
+	Modules            *[]string `json:"modules,omitempty" maxItems:"7" doc:"The complete list of feature modules that are on (replaces the current list). Data collection is not affected."`
+}
+
+// SitePatchInput is the request of updateSite.
+type SitePatchInput struct {
+	ID   uint32 `path:"id" doc:"Site id"`
+	Body SitePatch
+}
+
+// SiteDeleteInput is the request of deleteSite.
+type SiteDeleteInput struct {
+	ID   uint32 `path:"id" doc:"Site id"`
+	Body struct {
+		ConfirmName string `json:"confirm_name" minLength:"1" maxLength:"100" doc:"The site's current name, typed by the user to confirm"`
+	}
+}
+
+const siteWritesDescription = "Domains are unique within an organization (409 otherwise), and so is a tracking host " +
+	"across organizations. The collector accepts events for a new site right away."
+
+// Snippet is the tracking code of a site served from baseURL (TrackingOrigin).
+func Snippet(baseURL string, siteID uint32) string {
+	return fmt.Sprintf(`<script defer src="%s/adnek.js" data-site="%d"></script>`, strings.TrimRight(baseURL, "/"), siteID)
+}
+
+// TrackingOrigin is where a site's browsers load adnek.js from and send events to: https://<tracking host>, or
+// baseURL (ADNEK_BASE_URL) without one.
+func TrackingOrigin(baseURL string, s sites.Site) string {
+	if s.TrackingHost != "" {
+		return "https://" + s.TrackingHost
+	}
+	return strings.TrimRight(baseURL, "/")
+}
+
+// adminHostError rejects a tracking host that is one of the instance's admin hosts (it would serve the collector
+// only and lock everybody out of the UI). Other errors are the store's (sites.Site.Normalize).
+func (h *handlers) adminHostError(host string) error {
+	if n, err := sites.NormalizeDomain(host); err == nil && slices.Contains(h.o.AdminHosts, n) {
+		return huma.Error422UnprocessableEntity("tracking_host cannot be the host of this adnek instance (" + n + "); use a host on the site's own domain, e.g. adnek.<site domain>")
+	}
+	return nil
+}
+
+func registerSiteWrites(api huma.API, h *handlers) {
+	o := h.o
+	available := func() error {
+		if o.SiteWriter == nil {
+			return huma.Error503ServiceUnavailable("site management is not available")
+		}
+		return nil
+	}
+	changed := func() {
+		if o.SitesChanged != nil {
+			o.SitesChanged()
+		}
+	}
+
+	huma.Register(api, op(huma.Operation{
+		OperationID: "createSite", Method: http.MethodPost, Path: "/api/v1/sites", DefaultStatus: http.StatusCreated,
+		Summary: "Create a site", Description: "Returns the site and its tracking snippet. " + siteWritesDescription,
+		Tags: []string{"sites"},
+	}, string(authz.SitesCreate), false), func(ctx context.Context, in *SiteCreateInput) (*CreatedSiteOutput, error) {
+		p, err := principal(ctx)
+		if err != nil {
+			return nil, err
+		}
+		orgID := in.Body.OrgID
+		if orgID == 0 {
+			orgs := readableOrgs(p)
+			if len(orgs) != 1 {
+				return nil, huma.Error422UnprocessableEntity("org_id is required when you belong to several organizations")
+			}
+			orgID = orgs[0]
+		}
+		if _, err := h.require(ctx, authz.SitesCreate, authz.Org(orgID)); err != nil {
+			return nil, err
+		}
+		if err := available(); err != nil {
+			return nil, err
+		}
+		b := in.Body
+		if err := h.adminHostError(b.TrackingHost); err != nil {
+			return nil, err
+		}
+		ns := sites.Site{Name: b.Name, Domain: b.Domain, Timezone: b.Timezone, Currency: b.Currency,
+			TrackingHost: b.TrackingHost, TrackingHostStrict: b.TrackingHostStrict}
+		if b.Profile == "" {
+			b.Profile = h.orgDefaultProfile(ctx, orgID)
+		}
+		err = ns.ApplyProfile(b.Profile)
+		if err == nil && b.Modules != nil {
+			err = ns.SetModules(b.Modules)
+		}
+		if err != nil {
+			return nil, siteWriteError(ctx, err)
+		}
+		s, err := o.SiteWriter.AddSite(ctx, orgID, ns)
+		if err != nil {
+			return nil, siteWriteError(ctx, err)
+		}
+		details := map[string]any{"name": s.Name, "domain": s.Domain, "profile": s.Profile, "modules": s.ModuleList()}
+		if s.TrackingHost != "" {
+			details["tracking_host"], details["tracking_host_strict"] = s.TrackingHost, s.TrackingHostStrict
+		}
+		h.audit(ctx, audit.Event{OrgID: orgID, SiteID: s.ID, Action: "site.created", TargetType: "site", TargetID: fmt.Sprint(s.ID),
+			Details: details})
+		changed()
+		return &CreatedSiteOutput{Body: CreatedSite{Site: Site{Site: s, Modules: s.ModuleList()}, Snippet: Snippet(TrackingOrigin(o.BaseURL, s), s.ID)}}, nil
+	})
+
+	huma.Register(api, op(huma.Operation{
+		OperationID: "updateSite", Method: http.MethodPatch, Path: "/api/v1/sites/{id}",
+		Summary: "Change a site's name, domain, time zone, currency, visitor log, feature modules or tracking host", Description: "Omitted fields stay as they are. " +
+			"A new time zone applies to all reports, including past days. Turning the visitor log off stops visitor-level " +
+			"reads (visits log, profiles) on the site at once. A tracking host is served by every collector within " +
+			"ADNEK_SITE_REFRESH_INTERVAL; check it with checkTrackingHost. " + siteWritesDescription,
+		Tags: []string{"sites"},
+	}, string(authz.SitesManage), false), func(ctx context.Context, in *SitePatchInput) (*SiteOutput, error) {
+		_, s, err := h.site(ctx, authz.SitesManage, in.ID)
+		if err != nil {
+			return nil, err
+		}
+		if err := available(); err != nil {
+			return nil, err
+		}
+		before := s
+		b := in.Body
+		set(&s.Name, b.Name)
+		set(&s.Domain, b.Domain)
+		set(&s.Timezone, b.Timezone)
+		set(&s.Currency, b.Currency)
+		set(&s.VisitorLogEnabled, b.VisitorLogEnabled)
+		set(&s.TrackingHost, b.TrackingHost)
+		set(&s.TrackingHostStrict, b.TrackingHostStrict)
+		set(&s.Profile, b.Profile)
+		if b.Modules != nil {
+			if err := s.SetModules(*b.Modules); err != nil {
+				return nil, siteWriteError(ctx, err)
+			}
+		}
+		if b.EcommerceEnabled != nil {
+			if err := s.SetModule(sites.ModuleEcommerce, *b.EcommerceEnabled); err != nil {
+				return nil, siteWriteError(ctx, err)
+			}
+		}
+		if b.TrackingHost != nil {
+			if err := h.adminHostError(*b.TrackingHost); err != nil {
+				return nil, err
+			}
+		}
+		if s.TrackingHostStrict && strings.TrimSpace(s.TrackingHost) == "" && b.TrackingHostStrict != nil {
+			return nil, huma.Error422UnprocessableEntity("tracking_host_strict needs a tracking_host")
+		}
+		if s, err = o.SiteWriter.UpdateSite(ctx, s.OrgID, s); err != nil {
+			return nil, siteWriteError(ctx, err)
+		}
+		diff := map[string]any{}
+		for k, v := range map[string][2]string{"name": {before.Name, s.Name}, "domain": {before.Domain, s.Domain},
+			"timezone": {before.Timezone, s.Timezone}, "currency": {before.Currency, s.Currency},
+			"tracking_host": {before.TrackingHost, s.TrackingHost}, "profile": {before.Profile, s.Profile}} {
+			if v[0] != v[1] {
+				diff[k] = map[string]string{"from": v[0], "to": v[1]}
+			}
+		}
+		if before.VisitorLogEnabled != s.VisitorLogEnabled {
+			diff["visitor_log_enabled"] = map[string]bool{"from": before.VisitorLogEnabled, "to": s.VisitorLogEnabled}
+		}
+		if before.EcommerceEnabled != s.EcommerceEnabled {
+			diff["ecommerce_enabled"] = map[string]bool{"from": before.EcommerceEnabled, "to": s.EcommerceEnabled}
+		}
+		if before.Modules != s.Modules {
+			diff["modules"] = map[string][]string{"from": before.ModuleList(), "to": s.ModuleList()}
+		}
+		if before.TrackingHostStrict != s.TrackingHostStrict {
+			diff["tracking_host_strict"] = map[string]bool{"from": before.TrackingHostStrict, "to": s.TrackingHostStrict}
+		}
+		if len(diff) > 0 {
+			h.audit(ctx, audit.Event{OrgID: s.OrgID, SiteID: s.ID, Action: "site.updated", TargetType: "site", TargetID: fmt.Sprint(s.ID), Details: diff})
+			changed()
+		}
+		return &SiteOutput{Body: WithActivity(ctx, []sites.Site{s}, h.activity, s.OrgID)[0]}, nil
+	})
+
+	huma.Register(api, op(huma.Operation{
+		OperationID: "deleteSite", Method: http.MethodDelete, Path: "/api/v1/sites/{id}", DefaultStatus: http.StatusNoContent,
+		Summary: "Delete a site and all its data",
+		Description: "Deletes the site with its goals and settings, then all its events in the background. " +
+			"confirm_name must equal the site's name. Cannot be undone.",
+		Tags: []string{"sites"},
+	}, string(authz.SitesDelete), false), func(ctx context.Context, in *SiteDeleteInput) (*struct{}, error) {
+		_, s, err := h.site(ctx, authz.SitesDelete, in.ID)
+		if err != nil {
+			return nil, err
+		}
+		if err := available(); err != nil {
+			return nil, err
+		}
+		if strings.TrimSpace(in.Body.ConfirmName) != s.Name {
+			return nil, huma.Error422UnprocessableEntity("confirm_name does not match the site name")
+		}
+		if err := o.SiteWriter.DeleteSite(ctx, s.OrgID, s.ID); err != nil {
+			return nil, siteWriteError(ctx, err)
+		}
+		ev := audit.Event{OrgID: s.OrgID, SiteID: s.ID, Action: "site.deleted", TargetType: "site", TargetID: fmt.Sprint(s.ID),
+			Details: map[string]any{"name": s.Name, "domain": s.Domain}}
+		h.audit(ctx, ev)
+		changed()
+		h.deleteSiteEvents(ctx, ev)
+		return nil, nil
+	})
+}
+
+// deleteSiteEvents deletes the events of a deleted site (ev: its site.deleted audit event) in the background and
+// audits site.events_deleted. The site is gone from Postgres, so reports and the collector no longer see it.
+// This is the fast path only: the delete also queued the site in pending_site_deletions (trigger, same
+// transaction), and the worker's retention job deletes it again until it succeeds (SEC-06), so a crash, restart
+// or timeout here cannot leave the rows behind.
+func (h *handlers) deleteSiteEvents(ctx context.Context, ev audit.Event) {
+	if h.o.SiteEvents == nil {
+		return
+	}
+	go func() {
+		dctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), siteEventsDeleteTimeout)
+		defer cancel()
+		ev.Action, ev.Details = "site.events_deleted", nil
+		if err := h.o.SiteEvents.DeleteSiteEvents(dctx, ev.OrgID, ev.SiteID); err != nil {
+			slog.ErrorContext(dctx, "delete site events", "org_id", ev.OrgID, "site_id", ev.SiteID, "err", err)
+			ev.Outcome, ev.Details = audit.Failure, map[string]any{"error": err.Error()}
+		} else {
+			slog.InfoContext(dctx, "site events deleted", "org_id", ev.OrgID, "site_id", ev.SiteID)
+		}
+		h.audit(dctx, ev)
+	}()
+}
+
+// siteWriteError maps store errors to problem responses.
+func siteWriteError(ctx context.Context, err error) error {
+	switch {
+	case errors.Is(err, sites.ErrSiteNotFound):
+		return errNotFound("site")
+	case errors.Is(err, sites.ErrSiteExists):
+		return huma.Error409Conflict(sites.ErrSiteExists.Error())
+	case errors.Is(err, sites.ErrTrackingHostTaken):
+		return huma.Error409Conflict(sites.ErrTrackingHostTaken.Error())
+	case errors.Is(err, sites.ErrInvalidSite):
+		return huma.Error422UnprocessableEntity(strings.TrimPrefix(err.Error(), sites.ErrInvalidSite.Error()+": "))
+	}
+	slog.ErrorContext(ctx, "site store", "err", err)
+	return huma.Error500InternalServerError("site operation failed")
+}

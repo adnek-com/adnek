@@ -1,0 +1,332 @@
+import { render, screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import type * as React from 'react'
+import { describe, expect, it, vi } from 'vitest'
+import { computeDelta } from '@/lib/compare'
+import { CodeBlock } from './code-block'
+import { paletteFilter } from './command-palette'
+import { DataTable } from './data-table'
+import { Delta } from './delta'
+import { FilterChip } from './filter-chip'
+import { KpiItem, KpiStrip } from './kpi-strip'
+import { SegmentedControl } from './segmented-control'
+import { TooltipProvider } from './tooltip'
+
+const wrap = (ui: React.ReactElement) => render(<TooltipProvider>{ui}</TooltipProvider>)
+
+interface Row {
+  page: string
+  visitors: number
+}
+const rows: Row[] = [
+  { page: '/b', visitors: 20 },
+  { page: '/a', visitors: 50 },
+  { page: '/c', visitors: 30 },
+]
+const columns = [
+  { id: 'page', header: 'Page', kind: 'dimension' as const, value: (r: Row) => r.page },
+  { id: 'visitors', header: 'Visitors', kind: 'metric' as const, value: (r: Row) => r.visitors },
+]
+
+describe('DataTable', () => {
+  it('sorts by the first metric descending and toggles via the header (aria-sort)', async () => {
+    wrap(<DataTable caption="Pages" rows={rows} rowId={(r) => r.page} columns={columns} />)
+    const bodyRows = () => screen.getAllByRole('row').slice(1)
+    expect(bodyRows().map((r) => within(r).getByRole('rowheader').textContent)).toEqual([
+      '/a',
+      '/c',
+      '/b',
+    ])
+    const header = screen.getByRole('columnheader', { name: /Visitors/ })
+    expect(header).toHaveAttribute('aria-sort', 'descending')
+    await userEvent.click(within(header).getByRole('button'))
+    expect(header).toHaveAttribute('aria-sort', 'ascending')
+    expect(bodyRows().map((r) => within(r).getByRole('rowheader').textContent)).toEqual([
+      '/b',
+      '/c',
+      '/a',
+    ])
+  })
+
+  it('keyboard: one tab stop, arrows move, Enter filters, Shift+Enter opens detail', async () => {
+    const activate = vi.fn()
+    const detail = vi.fn()
+    wrap(
+      <DataTable
+        caption="Pages"
+        rows={rows}
+        rowId={(r) => r.page}
+        columns={columns}
+        onRowActivate={activate}
+        onRowDetail={detail}
+      />,
+    )
+    // Tab order: the two sortable headers, then the table body as one stop.
+    await userEvent.tab()
+    await userEvent.tab()
+    await userEvent.tab()
+    const first = screen.getAllByRole('row')[1] as HTMLElement
+    expect(first).toHaveFocus()
+    await userEvent.keyboard('{ArrowDown}')
+    expect(screen.getAllByRole('row')[2]).toHaveFocus()
+    await userEvent.keyboard('{Enter}')
+    expect(activate).toHaveBeenCalledWith({ page: '/c', visitors: 30 })
+    await userEvent.keyboard('{Shift>}{Enter}{/Shift}')
+    expect(detail).toHaveBeenCalledWith({ page: '/c', visitors: 30 })
+    // Only the active row is in the tab order.
+    expect(screen.getAllByRole('row').filter((r) => r.tabIndex === 0)).toHaveLength(1)
+  })
+
+  it('shows share of the total and the empty state', () => {
+    const { unmount } = wrap(
+      <DataTable
+        caption="Pages"
+        rows={rows}
+        rowId={(r) => r.page}
+        columns={columns}
+        share={{ value: (r) => r.visitors, total: 200 }}
+      />,
+    )
+    expect(screen.getByText('25%')).toBeInTheDocument() // 50 of 200, not of the top row
+    unmount()
+    wrap(<DataTable caption="Pages" rows={[]} rowId={(r: Row) => r.page} columns={columns} />)
+    expect(screen.getByText('No data for this period')).toBeInTheDocument()
+  })
+
+  it('hides a responsive column in the header, body and totals row alike', () => {
+    wrap(
+      <DataTable
+        caption="Pages"
+        rows={rows}
+        rowId={(r) => r.page}
+        columns={[
+          ...columns,
+          {
+            id: 'visits',
+            header: 'Visits',
+            kind: 'metric',
+            value: (r) => r.visitors,
+            className: 'max-md:hidden',
+          },
+        ]}
+        totals={{ visitors: '100', visits: '120' }}
+      />,
+    )
+    const [head, totals, body] = screen.getAllByRole('row') as HTMLElement[]
+    for (const row of [head, totals, body])
+      expect(row?.querySelectorAll('.max-md\\:hidden')).toHaveLength(1)
+  })
+})
+
+describe('DataTable settings modes (settings.md §4)', () => {
+  it('marks the selected row (aria-current) and shows a trailing chevron instead of ⋯', async () => {
+    const open = vi.fn()
+    wrap(
+      <DataTable
+        caption="Goals"
+        rows={rows}
+        rowId={(r) => r.page}
+        columns={columns}
+        rowHeight="double"
+        selectedId="/c"
+        chevron
+        onRowActivate={open}
+        rowActions={[{ label: 'Delete', onSelect: () => {} }]}
+      />,
+    )
+    const current = screen.getAllByRole('row').filter((r) => r.getAttribute('aria-current'))
+    expect(current).toHaveLength(1)
+    expect(within(current[0] as HTMLElement).getByRole('rowheader')).toHaveTextContent('/c')
+    // Never both: the chevron mode drops the ⋯ menu.
+    expect(screen.queryByRole('button', { name: /Actions for/ })).toBeNull()
+    await userEvent.click(within(current[0] as HTMLElement).getByRole('rowheader'))
+    expect(open).toHaveBeenCalledWith({ page: '/c', visitors: 30 })
+  })
+
+  it('renders list rows below 48rem (no table, ⋯ stays reachable)', async () => {
+    const open = vi.fn()
+    wrap(
+      <DataTable
+        caption="Members"
+        rows={rows}
+        rowId={(r) => r.page}
+        columns={columns}
+        onRowActivate={open}
+        selectedId="/a"
+        listRow={{ secondary: (r) => `${r.visitors} visitors` }}
+        rowActions={[{ label: 'Remove', onSelect: () => {} }]}
+      />,
+    )
+    // jsdom has no matchMedia: the phone layout.
+    expect(screen.queryByRole('table')).toBeNull()
+    const list = screen.getByRole('list', { name: 'Members' })
+    const items = within(list).getAllByRole('listitem')
+    expect(items).toHaveLength(3)
+    expect(items[0]).toHaveAttribute('aria-current', 'true')
+    expect(items[0]).toHaveTextContent('/a50 visitors')
+    await userEvent.click(within(items[1] as HTMLElement).getByRole('button', { name: /^\/c/ }))
+    expect(open).toHaveBeenCalledWith({ page: '/c', visitors: 30 })
+    expect(
+      within(items[1] as HTMLElement).getByRole('button', { name: 'Actions for /c' }),
+    ).toHaveAttribute('tabindex', '0')
+  })
+})
+
+describe('KPI strip and Delta', () => {
+  it('items are toggle buttons with a spoken name including the delta', async () => {
+    const onPress = vi.fn()
+    const delta = computeDelta({ current: 1124, previous: 1000, unit: 'count' })
+    wrap(
+      <KpiStrip>
+        <KpiItem
+          label="Visitors"
+          value="1,124"
+          delta={delta}
+          comparisonLabel="Nov 1 – Nov 30"
+          pressed
+          onPress={() => {}}
+        />
+        <KpiItem
+          label="Visits"
+          value="2,000"
+          comparisonLabel="Nov 1 – Nov 30"
+          pressed={false}
+          onPress={onPress}
+        />
+      </KpiStrip>,
+    )
+    const visitors = screen.getByRole('button', {
+      name: /^Visitors 1,124, up 12 percent compared to Nov 1 – Nov 30$/,
+    })
+    expect(visitors).toHaveAttribute('aria-pressed', 'true')
+    // Selection is ink, never teal (D9; ui-review: the pressed KPI had a teal bar).
+    expect(visitors.className).toContain('aria-pressed:before:bg-primary')
+    expect(visitors.className).not.toMatch(/aria-pressed:[^ ]*series/)
+    // WCAG 2.5.3 Label in Name: the name starts with the visible text (words separated).
+    expect(visitors.getAttribute('aria-label')).toMatch(
+      new RegExp(`^${visitors.textContent?.trim()}`),
+    )
+    await userEvent.click(screen.getByRole('button', { name: /^Visits/ }))
+    expect(onPress).toHaveBeenCalled()
+  })
+
+  it('the delta has its own row under the value at every width, never on the value line', () => {
+    // At 375 px "€10,895" and "+19%" shared the value line and overlapped (jsdom has no layout:
+    // the rule is the reserved row plus a delta anchored to it, not to the value line).
+    const delta = computeDelta({ current: 10895, previous: 9155, unit: 'count' })
+    const { container } = wrap(
+      <KpiStrip>
+        <KpiItem label="Revenue" value="€10,895" delta={delta} comparisonLabel="x" />
+      </KpiStrip>,
+    )
+    const button = screen.getByRole('button', { name: /^Revenue €10,895/ })
+    const row = button.lastElementChild as HTMLElement
+    expect(row).toHaveAttribute('aria-hidden', 'true')
+    expect(row.className).toMatch(/(^| )flex( |$)/)
+    expect(row.className).not.toMatch(/(^| )hidden( |$)/)
+    const anchor = container.querySelector('[role="img"]')?.parentElement as HTMLElement
+    expect(anchor.className).toBe('absolute bottom-3 left-4')
+  })
+
+  it('delta shows arrow + sign and good/bad color, "–" when not comparable', () => {
+    const bad = computeDelta({
+      current: 0.44,
+      previous: 0.41,
+      unit: 'percent',
+      goodDirection: 'down',
+    })
+    const { container, rerender } = wrap(<Delta delta={bad} comparisonLabel="last month" />)
+    const el = container.querySelector('[role="img"]') as HTMLElement
+    expect(el).toHaveTextContent('+3 pp')
+    expect(el).toHaveClass('text-danger')
+    expect(el.querySelector('svg')).not.toBeNull()
+    rerender(
+      <TooltipProvider>
+        <Delta
+          delta={{ kind: 'none', reason: 'low-coverage', message: 'Not enough data' }}
+          comparisonLabel="x"
+        />
+      </TooltipProvider>,
+    )
+    expect(container.querySelector('[role="img"]')).toHaveTextContent('–')
+  })
+})
+
+describe('SegmentedControl and FilterChip', () => {
+  it('segmented control is a radiogroup; arrows change the selection', async () => {
+    const onChange = vi.fn()
+    wrap(
+      <SegmentedControl
+        label="Range"
+        value="7d"
+        onValueChange={onChange}
+        options={[
+          { value: '7d', label: '7 days' },
+          { value: '30d', label: '30 days' },
+        ]}
+      />,
+    )
+    expect(screen.getByRole('radiogroup', { name: 'Range' })).toBeInTheDocument()
+    expect(screen.getByRole('radio', { name: '7 days' })).toBeChecked()
+    await userEvent.click(screen.getByRole('radio', { name: '30 days' }))
+    expect(onChange).toHaveBeenCalledWith('30d')
+  })
+
+  it('chip removes with × or Backspace and names the filter', async () => {
+    const onRemove = vi.fn()
+    wrap(
+      <FilterChip
+        dimension="Country"
+        operator="is"
+        values="Germany or Austria"
+        onEdit={() => {}}
+        onRemove={onRemove}
+      />,
+    )
+    await userEvent.click(
+      screen.getByRole('button', { name: 'Remove filter Country is Germany or Austria' }),
+    )
+    const body = screen.getByRole('button', {
+      name: 'Country is Germany or Austria, edit filter',
+    })
+    // Label in Name: the visible text is the start of the name.
+    expect(body).toHaveTextContent(/^Country is Germany or Austria$/)
+    body.focus()
+    await userEvent.keyboard('{Backspace}')
+    expect(onRemove).toHaveBeenCalledTimes(2)
+  })
+})
+
+describe('CodeBlock', () => {
+  it('wraps at spaces, never inside a token like </script> (ui-review bug 4)', () => {
+    const code = '<script defer src="https://example.com/adnek.js" data-site="2"></script>'
+    render(
+      <TooltipProvider>
+        <CodeBlock code={code} />
+      </TooltipProvider>,
+    )
+    const token = screen.getByText('data-site="2"></script>')
+    const pre = token.closest('pre') as HTMLElement
+    expect(pre.textContent).toBe(code)
+    expect(pre.className).toContain('whitespace-pre-wrap')
+    expect(pre.className).not.toContain('break-all')
+    // m4: a token is one inline-block, so "data-site" never breaks at its hyphen.
+    expect(token.className).toContain('inline-block')
+  })
+})
+
+describe('paletteFilter (m7)', () => {
+  const items = [
+    { label: 'Goals' },
+    { label: 'New goal' },
+    { label: 'Organization › General' },
+    { label: 'Audit log' },
+  ]
+  it('drops fuzzy hits once a prefix or word match exists', () => {
+    const f = paletteFilter(items, 'goal')
+    expect(items.map((i) => f([i.label]) > 0)).toEqual([true, true, false, false])
+  })
+  it('keeps fuzzy hits when nothing matches better', () => {
+    expect(paletteFilter(items, 'adt')(['Audit log'])).toBeGreaterThan(0)
+  })
+})

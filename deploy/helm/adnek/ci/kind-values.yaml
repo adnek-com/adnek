@@ -1,0 +1,13 @@
+# Real install on kind in CI (job helm-install): mode all against deploy/k8s/ci-deps.yaml, image loaded with
+# `kind load docker-image adnek:dev`. Also rendered by `make helm-lint`.
+mode: all
+image: { repository: adnek, tag: dev, pullPolicy: Never }
+secrets:
+  postgresURL: postgres://adnek:adnek@postgres:5432/adnek?sslmode=disable
+  clickhouseURL: clickhouse://adnek:adnek@clickhouse:9000/adnek
+config:
+  ADNEK_BASE_URL: http://localhost:8080
+all:
+  resources:
+    requests: { cpu: 100m, memory: 256Mi }
+    limits: { memory: 1Gi }

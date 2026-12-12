@@ -1,0 +1,89 @@
+package retention
+
+import (
+	"context"
+	"errors"
+	"testing"
+	"time"
+
+	"github.com/adnek-com/adnek/internal/sites"
+)
+
+type memQueue struct {
+	pending  map[uint32]sites.Site
+	failures map[uint32]string
+	queued   []sites.Site
+}
+
+func (q *memQueue) TryAdvisoryLock(context.Context, int64) (func(), bool, error) {
+	return func() {}, true, nil
+}
+func (q *memQueue) RetentionDue(context.Context, time.Time) ([]sites.Site, error) { return nil, nil }
+func (q *memQueue) MarkRetentionRan(context.Context, uint32, time.Time) error     { return nil }
+func (q *memQueue) PendingSiteDeletions(context.Context) ([]sites.Site, error) {
+	var out []sites.Site
+	for _, s := range q.pending {
+		out = append(out, s)
+	}
+	return out, nil
+}
+func (q *memQueue) FinishSiteDeletion(_ context.Context, s sites.Site, failure string) error {
+	if failure == "" {
+		delete(q.pending, s.ID)
+	} else {
+		q.failures[s.ID] = failure
+	}
+	return nil
+}
+func (q *memQueue) QueueOrphanSites(_ context.Context, refs []sites.Site) (int, error) {
+	q.queued = append(q.queued, refs...)
+	for _, s := range refs {
+		q.pending[s.ID] = s
+	}
+	return len(refs), nil
+}
+
+type memCH struct {
+	down    bool
+	deleted []uint32
+	sweeps  int
+	orphans []sites.Site
+}
+
+func (c *memCH) DeleteEventsBefore(context.Context, uint32, uint32, time.Time) (uint64, error) {
+	return 0, nil
+}
+func (c *memCH) DeleteSiteEvents(_ context.Context, _, siteID uint32) error {
+	if c.down {
+		return errors.New("clickhouse down")
+	}
+	c.deleted = append(c.deleted, siteID)
+	return nil
+}
+func (c *memCH) EventSites(context.Context) ([]sites.Site, error) { c.sweeps++; return c.orphans, nil }
+
+// SEC-06: a deleted site stays queued while ClickHouse fails and is purged on a later run; the orphan sweep runs
+// once a day.
+func TestPurgeDeletedSites(t *testing.T) {
+	q := &memQueue{pending: map[uint32]sites.Site{5: {ID: 5, OrgID: 1}}, failures: map[uint32]string{}}
+	ch := &memCH{down: true, orphans: []sites.Site{{ID: 7, OrgID: 2}}}
+	now := time.Date(2026, 12, 11, 10, 0, 0, 0, time.UTC)
+	j := &Job{Store: q, Events: ch, Deletions: q, Purger: ch, Now: func() time.Time { return now }}
+	if _, err := j.RunOnce(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if len(q.pending) != 2 || q.failures[5] == "" || ch.sweeps != 1 {
+		t.Fatalf("after a failed run: pending %v, failures %v, sweeps %d", q.pending, q.failures, ch.sweeps)
+	}
+	ch.down, now = false, now.Add(time.Hour)
+	if _, err := j.RunOnce(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if len(q.pending) != 0 || len(ch.deleted) != 2 || ch.sweeps != 1 {
+		t.Fatalf("after recovery: pending %v, deleted %v, sweeps %d (daily)", q.pending, ch.deleted, ch.sweeps)
+	}
+	now = now.Add(24 * time.Hour)
+	if _, err := j.RunOnce(t.Context()); err != nil || ch.sweeps != 2 {
+		t.Fatalf("next day sweeps = %d, %v", ch.sweeps, err)
+	}
+}

@@ -1,0 +1,290 @@
+//go:build integration
+
+package app
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+	"net"
+	"net/http"
+	"testing"
+	"time"
+
+	"github.com/testcontainers/testcontainers-go"
+	tcclickhouse "github.com/testcontainers/testcontainers-go/modules/clickhouse"
+	tcpostgres "github.com/testcontainers/testcontainers-go/modules/postgres"
+
+	"github.com/adnek-com/adnek/internal/config"
+	"github.com/adnek-com/adnek/internal/storage/postgres"
+)
+
+// TestEndToEnd sends two visits through collector -> embedded NATS -> worker -> ClickHouse
+// and reads them back through the query, sites and me APIs.
+func TestEndToEnd(t *testing.T) {
+	ctx := t.Context()
+
+	pgc, err := tcpostgres.Run(ctx, "postgres:17-alpine",
+		tcpostgres.WithDatabase("adnek"), tcpostgres.WithUsername("adnek"), tcpostgres.WithPassword("adnek"),
+		tcpostgres.BasicWaitStrategies())
+	testcontainers.CleanupContainer(t, pgc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pgURL, err := pgc.ConnectionString(ctx, "sslmode=disable")
+	if err != nil {
+		t.Fatal(err)
+	}
+	chc, err := tcclickhouse.Run(ctx, "clickhouse/clickhouse-server:25.8-alpine",
+		tcclickhouse.WithDatabase("adnek"), tcclickhouse.WithUsername("adnek"), tcclickhouse.WithPassword("adnek"))
+	testcontainers.CleanupContainer(t, chc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	chURL, err := chc.ConnectionString(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	addr := l.Addr().String()
+	_ = l.Close()
+	base := "http://" + addr
+
+	t.Setenv("ADNEK_ROLES", "all")
+	t.Setenv("ADNEK_HTTP_ADDR", addr)
+	t.Setenv("ADNEK_METRICS_ADDR", "127.0.0.1:0")
+	t.Setenv("ADNEK_POSTGRES_URL", pgURL)
+	t.Setenv("ADNEK_CLICKHOUSE_URL", chURL)
+	t.Setenv("ADNEK_NATS_URL", "")
+	t.Setenv("ADNEK_NATS_DATA_DIR", t.TempDir())
+	t.Setenv("ADNEK_VALKEY_URL", "")
+	t.Setenv("ADNEK_MIGRATE_ON_START", "false")
+	t.Setenv("ADNEK_INGEST_FLUSH_INTERVAL", "200ms")
+	t.Setenv("ADNEK_LOG_LEVEL", "warn")
+	cfg, err := config.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// The scaffold state: schema only, then a legacy adk_ token; Migrate below runs step M2, after
+	// which the legacy token must keep working through its new legacy service account.
+	if err := postgres.Migrate(ctx, pgURL); err != nil {
+		t.Fatal(err)
+	}
+	db, err := postgres.Open(ctx, pgURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	org, err := db.CreateOrg(ctx, "Acme")
+	if err != nil {
+		t.Fatal(err)
+	}
+	site, err := db.CreateSite(ctx, org.ID, "Web", "example.com", "UTC", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	token, _, err := db.CreateAPIToken(ctx, org.ID, "e2e", []string{"read:stats"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := Migrate(ctx, cfg); err != nil {
+		t.Fatal(err)
+	}
+	var owner *int64
+	if err := db.Pool.QueryRow(ctx, `SELECT service_account_id FROM api_tokens WHERE name = 'e2e'`).Scan(&owner); err != nil || owner == nil {
+		t.Fatalf("legacy token not migrated to a service account: %v %v", owner, err)
+	}
+
+	runCtx, stop := context.WithCancel(ctx)
+	done := make(chan error, 1)
+	go func() { done <- Run(runCtx, cfg, "test") }()
+	t.Cleanup(func() {
+		stop()
+		if err := <-done; err != nil {
+			t.Errorf("Run returned %v after shutdown", err)
+		}
+	})
+
+	eventually(t, 30*time.Second, func() error {
+		res, err := http.Get(base + "/readyz")
+		if err != nil {
+			return err
+		}
+		res.Body.Close()
+		if res.StatusCode != http.StatusOK {
+			return fmt.Errorf("readyz %d", res.StatusCode)
+		}
+		return nil
+	})
+
+	// Two visits from different browsers (= different cookieless visitors):
+	// A lands from Google on / and moves on to /pricing; B opens /docs directly and bounces.
+	const (
+		uaA = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36"
+		uaB = "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:133.0) Gecko/20100101 Firefox/133.0"
+	)
+	send := func(ua, path, ref string) {
+		t.Helper()
+		ev := fmt.Sprintf(`{"site":%d,"type":"pageview","url":"https://example.com%s","ref":%q,"screen":"1920x1080","lang":"en"}`,
+			site.ID, path, ref)
+		req, _ := http.NewRequestWithContext(ctx, http.MethodPost, base+"/api/event", bytes.NewBufferString(ev))
+		req.Header.Set("Content-Type", "text/plain")
+		req.Header.Set("User-Agent", ua)
+		res, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		res.Body.Close()
+		if res.StatusCode != http.StatusAccepted {
+			t.Fatalf("POST /api/event = %d, want 202", res.StatusCode)
+		}
+		time.Sleep(20 * time.Millisecond) // distinct timestamps, so the visit order is unambiguous
+	}
+	send(uaA, "/", "https://www.google.com/")
+	send(uaA, "/pricing", "https://example.com/")
+	send(uaB, "/docs", "")
+
+	get := func(path string, out any) error {
+		req, _ := http.NewRequestWithContext(ctx, http.MethodGet, base+path, nil)
+		req.Header.Set("Authorization", "Bearer "+token)
+		return do(req, out)
+	}
+	today := time.Now().UTC()
+	query := func(body string) (result, error) {
+		q := fmt.Sprintf(`{"site_ids":[%d],"from":%q,"to":%q,%s}`,
+			site.ID, today.AddDate(0, 0, -1).Format(time.DateOnly), today.AddDate(0, 0, 1).Format(time.DateOnly), body)
+		req, _ := http.NewRequestWithContext(ctx, http.MethodPost, base+"/api/v1/query", bytes.NewBufferString(q))
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("Authorization", "Bearer "+token)
+		var r result
+		return r, do(req, &r)
+	}
+
+	// Channel is visit-level: the internal second pageview of A still counts as search.
+	byChannel := `"metrics":["visitors","visits","pageviews"],"dimensions":["channel"],"sort":[{"field":"channel"}],"totals":true`
+	eventually(t, 30*time.Second, func() error {
+		r, err := query(byChannel)
+		if err != nil {
+			return err
+		}
+		if r.Totals["pageviews"] != 3.0 {
+			return fmt.Errorf("totals = %v, want 3 pageviews", r.Totals)
+		}
+		return nil
+	})
+	r, err := query(byChannel)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, want := fmt.Sprint(r.Rows), "[[direct 1 1 1] [search 1 1 2]]"; got != want {
+		t.Errorf("by channel rows = %s, want %s", got, want)
+	}
+	if got, want := fmt.Sprint(r.Totals), "map[pageviews:3 visitors:2 visits:2]"; got != want {
+		t.Errorf("by channel totals = %s, want %s", got, want)
+	}
+
+	// Session mode: bounce rate and entry page.
+	r, err = query(`"metrics":["visits","bounce_rate","avg_visit_duration"],"dimensions":["entry_page"],"sort":[{"field":"entry_page"}],"totals":true`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(r.Rows) != 2 || r.Rows[0][0] != "/" || r.Rows[0][2] != 0.0 || r.Rows[1][0] != "/docs" || r.Rows[1][2] != 100.0 {
+		t.Errorf("by entry_page rows = %v, want / (bounce 0) and /docs (bounce 100)", r.Rows)
+	}
+	if r.Totals["visits"] != 2.0 || r.Totals["bounce_rate"] != 50.0 {
+		t.Errorf("session totals = %v, want 2 visits, bounce_rate 50", r.Totals)
+	}
+
+	// Page-scoped: visitors per page never exceed pageviews.
+	r, err = query(`"metrics":["visitors","pageviews"],"dimensions":["page"]`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(r.Rows) != 3 {
+		t.Errorf("by page rows = %v, want 3 pages", r.Rows)
+	}
+	for _, row := range r.Rows {
+		if v, pv := row[1].(float64), row[2].(float64); v > pv || v == 0 {
+			t.Errorf("page %v: visitors %v, pageviews %v", row[0], v, pv)
+		}
+	}
+
+	var list struct {
+		Sites []struct {
+			ID           uint32     `json:"id"`
+			Currency     string     `json:"currency"`
+			FirstEventAt *time.Time `json:"first_event_at"`
+			LastEventAt  *time.Time `json:"last_event_at"`
+		} `json:"sites"`
+	}
+	if err := get("/api/v1/sites", &list); err != nil {
+		t.Fatal(err)
+	}
+	if len(list.Sites) != 1 || list.Sites[0].ID != site.ID || list.Sites[0].Currency != "EUR" ||
+		list.Sites[0].FirstEventAt == nil || list.Sites[0].LastEventAt == nil ||
+		list.Sites[0].LastEventAt.Before(*list.Sites[0].FirstEventAt) {
+		t.Errorf("sites = %+v, want site %d with currency EUR and first/last event times", list.Sites, site.ID)
+	}
+
+	var me struct {
+		Org struct {
+			ID   uint32 `json:"id"`
+			Name string `json:"name"`
+		} `json:"org"`
+		TokenName string `json:"token_name"`
+	}
+	if err := get("/api/v1/me", &me); err != nil {
+		t.Fatal(err)
+	}
+	if me.Org.ID != org.ID || me.Org.Name != "Acme" || me.TokenName != "e2e" {
+		t.Errorf("me = %+v, want org %d Acme, token e2e", me, org.ID)
+	}
+	req, _ := http.NewRequestWithContext(ctx, http.MethodGet, base+"/api/v1/sites", nil)
+	req.Header.Set("Authorization", "Bearer "+token)
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	res.Body.Close()
+	if res.StatusCode != http.StatusOK || res.Header.Get("Deprecation") != "true" || res.Header.Get("Sunset") == "" {
+		t.Errorf("legacy token after M2: %d, Deprecation %q, Sunset %q", res.StatusCode, res.Header.Get("Deprecation"), res.Header.Get("Sunset"))
+	}
+}
+
+type result struct {
+	Rows   [][]any        `json:"rows"`
+	Totals map[string]any `json:"totals"`
+}
+
+func do(req *http.Request, out any) error {
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return err
+	}
+	defer res.Body.Close()
+	if res.StatusCode != http.StatusOK {
+		return fmt.Errorf("%s %s: status %d", req.Method, req.URL.Path, res.StatusCode)
+	}
+	return json.NewDecoder(res.Body).Decode(out)
+}
+
+func eventually(t *testing.T, timeout time.Duration, f func() error) {
+	t.Helper()
+	deadline := time.Now().Add(timeout)
+	for {
+		err := f()
+		if err == nil {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("condition not met within %s: %v", timeout, err)
+		}
+		time.Sleep(250 * time.Millisecond)
+	}
+}

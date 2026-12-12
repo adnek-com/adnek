@@ -1,0 +1,104 @@
+package config
+
+import (
+	"os"
+	"path/filepath"
+	"slices"
+	"testing"
+)
+
+func TestLoadRoles(t *testing.T) {
+	for _, tc := range []struct {
+		env     string
+		want    []string
+		has     string
+		wantErr bool
+	}{
+		{env: "api, web", want: []string{"api", "web"}, has: RoleWeb},
+		{env: " collector , worker ,", want: []string{"collector", "worker"}, has: RoleWorker},
+		{env: "all", want: []string{"all"}, has: RoleMCP},
+		{env: "api,nope", wantErr: true},
+		{env: " , ", wantErr: true},
+	} {
+		t.Run(tc.env, func(t *testing.T) {
+			t.Setenv("ADNEK_ROLES", tc.env)
+			c, err := Load()
+			if tc.wantErr {
+				if err == nil {
+					t.Fatalf("want error, got roles %q", c.Roles)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !slices.Equal(c.Roles, tc.want) {
+				t.Fatalf("roles = %q, want %q", c.Roles, tc.want)
+			}
+			if !c.HasRole(tc.has) {
+				t.Fatalf("HasRole(%q) = false", tc.has)
+			}
+		})
+	}
+}
+
+func TestIAMConfig(t *testing.T) {
+	t.Setenv("ADNEK_BASE_URL", "https://analytics.example.com:8443")
+	key := filepath.Join(t.TempDir(), "key")
+	if err := os.WriteFile(key, []byte("AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("ADNEK_SECRET_KEY_FILE", key)
+	c, err := Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if k, err := c.Key(); err != nil || len(k) != 32 || k[31] != 31 {
+		t.Fatalf("Key() = %v, %v", k, err)
+	}
+	if rp, origins := c.Passkey(); rp != "analytics.example.com" || !slices.Equal(origins, []string{"https://analytics.example.com:8443"}) {
+		t.Errorf("Passkey() = %q %q", rp, origins)
+	}
+	for name, env := range map[string][2]string{
+		"short key":     {"ADNEK_SECRET_KEY", "c2hvcnQ="},
+		"admin no pw":   {"ADNEK_ADMIN_EMAIL", "a@example.com"},
+		"smtp no from":  {"ADNEK_SMTP_URL", "smtp://localhost:25"},
+		"relative base": {"ADNEK_BASE_URL", "/x"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Setenv(env[0], env[1])
+			if _, err := Load(); err == nil {
+				t.Errorf("%s=%s accepted", env[0], env[1])
+			}
+		})
+	}
+}
+
+func TestHostConfig(t *testing.T) {
+	t.Setenv("ADNEK_BASE_URL", "https://Analytics.Example.com:8443/")
+	t.Setenv("ADNEK_ADMIN_HOSTS", " localhost , analytics.example.com,adnek.internal. ")
+	t.Setenv("ADNEK_STRICT_HOSTS", "true")
+	t.Setenv("ADNEK_PUBLIC_IPS", "203.0.113.7,2001:db8::7")
+	c, err := Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := c.AdminHostnames(); !slices.Equal(got, []string{"analytics.example.com", "localhost", "adnek.internal"}) {
+		t.Errorf("AdminHostnames = %q", got)
+	}
+	if !c.StrictHosts || len(c.PublicIPs) != 2 || c.PublicIPs[1].String() != "2001:db8::7" {
+		t.Errorf("StrictHosts %v PublicIPs %v", c.StrictHosts, c.PublicIPs)
+	}
+	id := c.InstanceID()
+	c.BaseURL = "https://Analytics.Example.com:8443"
+	if len(id) != 16 || c.InstanceID() != id {
+		t.Errorf("InstanceID %q must be stable per base URL (trailing slash ignored)", id)
+	}
+	if c.BaseURL = "https://other.example"; c.InstanceID() == id {
+		t.Error("InstanceID must differ per base URL")
+	}
+	t.Setenv("ADNEK_PUBLIC_IPS", "not-an-ip")
+	if _, err := Load(); err == nil {
+		t.Error("invalid ADNEK_PUBLIC_IPS accepted")
+	}
+}

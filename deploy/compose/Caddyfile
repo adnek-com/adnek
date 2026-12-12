@@ -1,0 +1,41 @@
+# TLS reverse proxy for docker-compose.prod.yml. Caddy gets and renews a Let's Encrypt certificate for
+# ADNEK_DOMAIN automatically (DNS must point at this host, ports 80 and 443 open).
+# Global options (must come first). Optional lines: `email` for expiry notices, and the addresses of a CDN or
+# first-party proxy in front of Caddy whose X-Forwarded-For Caddy should keep (add them to ADNEK_TRUSTED_PROXIES
+# too; docs/tracking/first-party.md).
+{
+	# email you@example.com
+	# First-party tracking hosts (docs/tracking/multi-domain.md): Caddy requests a certificate for another host name on its
+	# first TLS handshake, but only if adnek answers 200 here: the instance's own host and the tracking hosts set in
+	# Settings › Tracking & snippets. The endpoint is on adnek's internal port 9090, never published.
+	on_demand_tls {
+		ask http://adnek:9090/internal/tls-allowed
+	}
+	servers {
+		# trusted_proxies static 203.0.113.10/32
+		# Cut slow clients (slowloris) before they reach adnek. No write/idle timeout: SSE (/live) streams for minutes.
+		timeouts {
+			read_header 10s
+			read_body 15s
+		}
+	}
+}
+
+{$ADNEK_DOMAIN} {
+	encode zstd gzip
+	# Caddy replaces X-Forwarded-For with the real client address (it trusts no upstream proxy by default);
+	# adnek trusts that header because ADNEK_TRUSTED_PROXIES is the compose network. SSE (/live) is streamed.
+	reverse_proxy adnek:8080
+	# /metrics is on adnek:9090 and is never routed here.
+}
+
+# Every other host name, e.g. analytics.example.org for www.example.org: certificate on demand (see `ask`), then
+# the same upstream. Caddy keeps the Host header, so adnek serves only the collector paths on a tracking host
+# (tracker scripts, event and compatible collector endpoints, /healthz) and 404 for everything else.
+https:// {
+	tls {
+		on_demand
+	}
+	encode zstd gzip
+	reverse_proxy adnek:8080
+}

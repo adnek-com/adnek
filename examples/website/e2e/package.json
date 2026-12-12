@@ -1,0 +1,12 @@
+{
+  "name": "adnek-demo-website-e2e",
+  "private": true,
+  "type": "module",
+  "description": "Clicks through examples/website against a running adnek and checks the numbers via /api/v1/query.",
+  "scripts": {
+    "test": "playwright test"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.57.0"
+  }
+}

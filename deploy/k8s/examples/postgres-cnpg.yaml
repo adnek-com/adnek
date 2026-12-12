@@ -1,0 +1,64 @@
+# PostgreSQL via CloudNativePG (https://cloudnative-pg.io) — tier M/L.
+# Prereqs: CNPG operator + Barman Cloud Plugin (https://github.com/cloudnative-pg/plugin-barman-cloud).
+# CNPG creates the Secret "adnek-pg-app" (keys: username, password, uri, ...). Build ADNEK_POSTGRES_URL from it:
+#   postgres://adnek:<password>@adnek-pg-rw:5432/adnek?sslmode=require
+# Always connect through the "-rw" service (follows the primary on failover).
+apiVersion: v1
+kind: Secret
+metadata:
+  name: adnek-pg-backup-s3
+type: Opaque
+stringData:
+  ACCESS_KEY_ID: CHANGE_ME
+  ACCESS_SECRET_KEY: CHANGE_ME
+---
+apiVersion: barmancloud.cnpg.io/v1
+kind: ObjectStore
+metadata:
+  name: adnek-pg-backup
+spec:
+  retentionPolicy: 30d
+  configuration:
+    destinationPath: s3://CHANGE_ME-bucket/adnek-pg
+    endpointURL: https://s3.CHANGE_ME.example.com   # omit for AWS S3
+    s3Credentials:
+      accessKeyId: { name: adnek-pg-backup-s3, key: ACCESS_KEY_ID }
+      secretAccessKey: { name: adnek-pg-backup-s3, key: ACCESS_SECRET_KEY }
+    wal:
+      compression: gzip
+---
+apiVersion: postgresql.cnpg.io/v1
+kind: Cluster
+metadata:
+  name: adnek-pg
+spec:
+  instances: 3            # 1 primary + 2 replicas, automatic failover
+  imageName: ghcr.io/cloudnative-pg/postgresql:17
+  storage:
+    size: 20Gi
+  bootstrap:
+    initdb:
+      database: adnek
+      owner: adnek
+  resources:
+    requests: { cpu: 250m, memory: 512Mi }
+    limits: { memory: 1Gi }
+  # Continuous WAL archiving + base backups to S3 (PITR).
+  plugins:
+    - name: barman-cloud.cloudnative-pg.io
+      isWALArchiver: true
+      parameters:
+        barmanObjectName: adnek-pg-backup
+---
+apiVersion: postgresql.cnpg.io/v1
+kind: ScheduledBackup
+metadata:
+  name: adnek-pg-daily
+spec:
+  schedule: "0 0 3 * * *"   # six fields (seconds first): daily 03:00
+  backupOwnerReference: self
+  cluster:
+    name: adnek-pg
+  method: plugin
+  pluginConfiguration:
+    name: barman-cloud.cloudnative-pg.io

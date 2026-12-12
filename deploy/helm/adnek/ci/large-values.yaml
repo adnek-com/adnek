@@ -1,0 +1,63 @@
+# Tier L (well above 50M events/month, multi-zone): role split with MCP in its own pods, HPA on collector, worker and
+# api, hard spread across nodes, NetworkPolicies, credentials from an existing Secret (External Secrets, Vault, ...).
+# Also rendered in CI (helm lint --strict, helm template); the Secret check runs at install time via lookup.
+mode: split
+secrets:
+  existingSecret: adnek-connections   # ADNEK_POSTGRES_URL, ADNEK_CLICKHOUSE_URL, ADNEK_NATS_URL, ADNEK_VALKEY_URL, ADNEK_SECRET_KEY
+config:
+  ADNEK_BASE_URL: https://analytics.example.com
+  ADNEK_TRUSTED_PROXIES: 10.244.0.0/16
+  ADNEK_NATS_REPLICAS: "3"
+  ADNEK_INGEST_BATCH_SIZE: "10000"
+  ADNEK_QUERY_CONCURRENCY_PER_ORG: "8"
+components:
+  collector:
+    replicas: 3
+    resources:
+      requests: { cpu: "1", memory: 256Mi }
+      limits: { memory: 512Mi }
+    autoscaling: { enabled: true, minReplicas: 3, maxReplicas: 30, targetCPUUtilizationPercentage: 65 }
+  worker:
+    replicas: 3
+    resources:
+      requests: { cpu: "2", memory: 2Gi }
+      limits: { memory: 4Gi }
+    autoscaling: { enabled: true, minReplicas: 3, maxReplicas: 12, targetCPUUtilizationPercentage: 70 }
+  api:
+    roles: api,web
+    replicas: 3
+    resources:
+      requests: { cpu: "1", memory: 512Mi }
+      limits: { memory: 2Gi }
+    autoscaling: { enabled: true, minReplicas: 3, maxReplicas: 12, targetCPUUtilizationPercentage: 70 }
+  mcp:
+    enabled: true
+    resources:
+      requests: { cpu: 500m, memory: 256Mi }
+      limits: { memory: 1Gi }
+    autoscaling: { enabled: true, minReplicas: 2, maxReplicas: 6, targetCPUUtilizationPercentage: 70 }
+migrations:
+  activeDeadlineSeconds: 3600   # large ClickHouse tables: some migrations rewrite parts
+topologySpread:
+  hostname: DoNotSchedule
+  zone: ScheduleAnyway
+networkPolicy:
+  enabled: true
+  ingressFrom:
+    - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: ingress-nginx } }
+  metricsFrom:
+    - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: monitoring } }
+ingress:
+  enabled: true
+  className: nginx
+  host: analytics.example.com
+  annotations:
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "660"
+    cert-manager.io/cluster-issuer: letsencrypt
+  tls:
+    - secretName: adnek-tls
+      hosts: [analytics.example.com]
+  trackingHosts: [analytics.example.org]
+serviceMonitor:
+  enabled: true
+  labels: { release: kube-prometheus-stack }

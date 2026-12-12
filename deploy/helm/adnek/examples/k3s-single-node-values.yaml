@@ -1,0 +1,41 @@
+# adnek on a single k3s node (docs/install/k3s.md): one pod with every role and the event queue inside it on a
+# PVC, Postgres and ClickHouse from deploy/k8s/k3s/deps.yaml, Traefik + cert-manager for HTTPS.
+# Replace analytics.example.com (and the tracking host) with your own names, then
+#   helm install adnek oci://ghcr.io/adnek-com/charts/adnek --version 0.0.1 -n adnek -f k3s-single-node-values.yaml
+mode: all
+
+secrets:
+  # Created by hand (guide step "Secrets"): ADNEK_POSTGRES_URL, ADNEK_CLICKHOUSE_URL, ADNEK_SECRET_KEY.
+  existingSecret: adnek-env
+
+config:
+  ADNEK_BASE_URL: https://analytics.example.com
+  # k3s' default pod network (--cluster-cidr). Traefik runs there; it replaces any X-Forwarded-For a visitor sends.
+  ADNEK_TRUSTED_PROXIES: 10.42.0.0/16
+  # The server's public IP address(es), shown in Settings as the DNS target for tracking hosts.
+  ADNEK_PUBLIC_IPS: ""
+
+all:
+  replicas: 1
+  embeddedNATS: true
+  natsVolume:
+    persistentVolumeClaim: { claimName: adnek-nats }
+  resources:
+    requests: { cpu: 250m, memory: 512Mi }
+    limits: { memory: 1Gi }
+  # One pod: a disruption budget would only block `kubectl drain`.
+  pdb: { enabled: false }
+
+ingress:
+  enabled: true
+  className: traefik
+  host: analytics.example.com
+  annotations:
+    cert-manager.io/cluster-issuer: letsencrypt
+    traefik.ingress.kubernetes.io/router.middlewares: adnek-redirect-https@kubernetescrd
+  tls:
+    - secretName: adnek-tls
+      hosts: [analytics.example.com]
+  # Optional first-party tracking hosts, one per website (docs/tracking/multi-domain.md); each gets its own
+  # certificate from the annotation above.
+  trackingHosts: []   # - analytics.example.org

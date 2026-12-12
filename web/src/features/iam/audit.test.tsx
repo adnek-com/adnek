@@ -1,0 +1,191 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { render, screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { describe, expect, it } from 'vitest'
+import { TooltipProvider } from '@/components/ui/tooltip'
+import { type AuditEvent, auditExportUrl, auditParams, instanceAuditExportUrl } from './api'
+import { AuditPane, actionLabel, eventLabel, InstanceAuditPane, orgLabel } from './audit'
+
+// Radix measures with ResizeObserver, which jsdom lacks.
+globalThis.ResizeObserver ??= class {
+  observe() {}
+  unobserve() {}
+  disconnect() {}
+}
+// A desktop-width viewport: the table, not the phone list rows (DataTable listRow).
+globalThis.matchMedia ??= ((query: string) => ({
+  matches: query.includes('min-width'),
+  addEventListener() {},
+  removeEventListener() {},
+})) as unknown as typeof matchMedia
+
+const EVENTS: AuditEvent[] = [
+  {
+    id: 2,
+    occurred_at: '2026-12-10T10:00:00Z',
+    actor: {
+      type: 'user',
+      id: 1,
+      label: 'ada@acme.example',
+      name: 'Ada',
+      credential_type: 'session',
+    },
+    action: 'member.role_changed',
+    target_type: 'user',
+    target_id: '5',
+    outcome: 'success',
+    ip: '192.0.2.0/24',
+    user_agent: 'Firefox on Linux',
+    details: { from: 'viewer', to: 'analyst', visitor_data: false },
+  },
+  {
+    id: 1,
+    occurred_at: '2026-12-09T10:00:00Z',
+    actor: {
+      type: 'service_account',
+      id: 3,
+      label: 'deploy-bot',
+      name: 'deploy-bot',
+      credential_type: 'service_token',
+      credential_id: 9,
+    },
+    action: 'authz.denied',
+    outcome: 'denied',
+    details: { permission: 'members:manage' },
+  },
+]
+
+function renderPane() {
+  const qc = new QueryClient({
+    defaultOptions: { queries: { staleTime: Number.POSITIVE_INFINITY, retry: false } },
+  })
+  const org = {
+    id: 7,
+    name: 'Acme',
+    role: 'admin',
+    permissions: ['org:read', 'audit:read', 'members:read'],
+  }
+  qc.setQueryData(['me'], { credential_type: 'session', user: { id: 1 }, orgs: [org] })
+  qc.setQueryData(['sites'], { sites: [] })
+  qc.setQueryData(['org', 7, 'members'], {
+    members: [{ user_id: 5, name: 'Bea', email: 'bea@acme.example' }],
+  })
+  qc.setQueryData(['org', 7, 'audit', { actor: '', days: 30, failuresOnly: false }], {
+    pages: [{ events: EVENTS, next_cursor: 'abc' }],
+    pageParams: [''],
+  })
+  return render(
+    <QueryClientProvider client={qc}>
+      <TooltipProvider>
+        <AuditPane />
+      </TooltipProvider>
+    </QueryClientProvider>,
+  )
+}
+
+describe('Audit log', () => {
+  it('builds the API filters and the export link from the UI filters', () => {
+    const now = Date.parse('2026-12-10T12:00:00Z')
+    expect(
+      auditParams({ days: 7, actor: ' ada ', action: 'token.', failuresOnly: true }, now),
+    ).toEqual({
+      from: '2026-12-03T12:00:00.000Z',
+      actor: 'ada',
+      action: 'token.',
+      outcome: ['denied', 'failure'],
+    })
+    expect(auditParams({ days: 1, actor: '  ' }, now)).toEqual({ from: '2026-12-09T12:00:00.000Z' })
+    expect(auditExportUrl(7, { days: 30, failuresOnly: true })).toMatch(
+      /^\/api\/v1\/orgs\/7\/audit-events\/export\?from=.+&outcome=denied%2Cfailure$/,
+    )
+    expect(actionLabel('member.removed')).toBe('Removed a member')
+    expect(actionLabel('future.thing')).toBe('future.thing')
+  })
+
+  it('lists events with labels, results in words and details on click', async () => {
+    renderPane()
+    const table = screen.getByRole('table', { name: /Audit log events/ })
+    expect(within(table).getByText('Changed a member’s role')).toBeInTheDocument()
+    // The machine key only in the row detail (v3 §3).
+    expect(within(table).queryByText('member.role_changed')).toBeNull()
+    expect(within(table).getByText('Bea')).toBeInTheDocument() // target resolved from the members list
+    expect(within(table).getByText('Denied')).toBeInTheDocument() // not colour only
+    // Success is the norm: quiet text, no badge (ui-review: a green badge on every row).
+    const success = within(table).getByText('Success')
+    expect(success.tagName).toBe('SPAN')
+    expect(success).toHaveClass('text-fg-subtle')
+    expect(within(table).getByText('Denied').className).not.toBe(success.className)
+    expect(within(table).getByText('Service account · Service token')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Load more' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Export CSV' })).toHaveAttribute(
+      'href',
+      expect.stringMatching(/^\/api\/v1\/orgs\/7\/audit-events\/export\?from=/),
+    )
+
+    await userEvent.click(within(table).getByText('Changed a member’s role'))
+    const sheet = screen.getByRole('dialog', { name: 'Changed a member’s role' })
+    expect(within(sheet).getByText('analyst')).toBeInTheDocument()
+    expect(within(sheet).getByText('192.0.2.0/24')).toBeInTheDocument()
+    expect(within(sheet).getByText('Browser session')).toBeInTheDocument()
+  })
+
+  it('labels the newer event types and roll-ups', () => {
+    for (const id of [
+      'gdpr.exported',
+      'event_webhook.created',
+      'annotation.deleted',
+      'custom_report.created',
+      'custom_dimension.updated',
+      'report.tested',
+      'org.renamed',
+      'instance.audit_viewed',
+    ])
+      expect(actionLabel(id)).not.toBe(id)
+    expect(eventLabel({ action: 'site.created', details: { rollup_site_ids: [1, 2] } })).toBe(
+      'Added a roll-up',
+    )
+    expect(eventLabel({ action: 'site.created', details: {} })).toBe('Added a site')
+    expect(orgLabel({ org_id: 3, org_name: 'Beta' })).toBe('Beta')
+    expect(orgLabel({ org_id: 3 })).toBe('Organization #3 (deleted)')
+    expect(orgLabel({})).toBe('Instance')
+  })
+
+  it('instance view: every org with an Organization column and filter, instance export', () => {
+    const qc = new QueryClient({
+      defaultOptions: { queries: { staleTime: Number.POSITIVE_INFINITY, retry: false } },
+    })
+    const org = { id: 7, name: 'Acme', role: 'owner', permissions: ['org:read', 'audit:read'] }
+    qc.setQueryData(['me'], {
+      credential_type: 'session',
+      user: { id: 1, instance_admin: true },
+      orgs: [org],
+    })
+    qc.setQueryData(['sites'], { sites: [] })
+    qc.setQueryData(['instance', 'orgs'], [{ id: 8, name: 'Beta' }])
+    qc.setQueryData(
+      ['instance', 'audit', undefined, { actor: '', days: 30, failuresOnly: false }],
+      {
+        pages: [{ events: [{ ...EVENTS[0], org_id: 8, org_name: 'Beta' }, EVENTS[1]] }],
+        pageParams: [''],
+      },
+    )
+    render(
+      <QueryClientProvider client={qc}>
+        <TooltipProvider>
+          <InstanceAuditPane />
+        </TooltipProvider>
+      </QueryClientProvider>,
+    )
+    const table = screen.getByRole('table', { name: /Audit log events/ })
+    expect(within(table).getByRole('columnheader', { name: 'Organization' })).toBeInTheDocument()
+    expect(within(table).getByText('Beta')).toBeInTheDocument()
+    expect(within(table).getByText('Instance')).toBeInTheDocument()
+    expect(within(table).getByText('User #5')).toBeInTheDocument() // no org member list in this view
+    expect(screen.getByRole('combobox', { name: 'Organization' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Export CSV' })).toHaveAttribute(
+      'href',
+      expect.stringMatching(/^\/api\/v1\/instance\/audit-events\/export\?from=/),
+    )
+    expect(instanceAuditExportUrl(8, { days: 30 })).toMatch(/&org_id=8$/)
+  })
+})

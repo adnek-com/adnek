@@ -1,0 +1,62 @@
+import { Check, Copy } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import { t } from '@/lib/i18n'
+import { cn } from '@/lib/utils'
+import { IconButton } from './button'
+
+/** §6 Code block: Geist Mono 13/20 on --subtle with a Copy button ("Copied" for 2 s, announced). */
+export function CodeBlock({
+  code,
+  label = t('Copy code'),
+  className,
+}: {
+  code: string
+  label?: string
+  className?: string
+}) {
+  const [copied, setCopied] = useState(false)
+  useEffect(() => {
+    if (!copied) return
+    const item = setTimeout(() => setCopied(false), 2000)
+    return () => clearTimeout(item)
+  }, [copied])
+  return (
+    <div className={cn('relative rounded-md bg-subtle', className)}>
+      {/* Wraps instead of scrolling sideways (nothing scrolls horizontally, navigation.md §9.2),
+          at spaces only: each token is an inline-block, so "data-site" never breaks at its hyphen;
+          a token breaks only when it alone is wider than the block (m4). */}
+      <pre className="p-3 pr-12 font-mono text-[0.8125rem] leading-5 whitespace-pre-wrap text-fg">
+        <code>
+          {code.split(/(\s+)/).map((item, i) =>
+            /^\s*$/.test(item) ? (
+              item
+            ) : (
+              // biome-ignore lint/suspicious/noArrayIndexKey: tokens of a static string.
+              <span key={i} className="inline-block max-w-full [overflow-wrap:anywhere]">
+                {item}
+              </span>
+            ),
+          )}
+        </code>
+      </pre>
+      <IconButton
+        label={copied ? t('Copied') : label}
+        size="icon-sm"
+        className="absolute top-2 right-2"
+        onClick={async () => {
+          try {
+            await navigator.clipboard.writeText(code)
+            setCopied(true)
+          } catch {
+            setCopied(false)
+          }
+        }}
+      >
+        {copied ? <Check aria-hidden="true" /> : <Copy aria-hidden="true" />}
+      </IconButton>
+      <span aria-live="polite" className="sr-only">
+        {copied ? t('Copied to clipboard') : ''}
+      </span>
+    </div>
+  )
+}

@@ -1,0 +1,277 @@
+import {
+  keepPreviousData,
+  useMutation,
+  useQueries,
+  useQuery,
+  useQueryClient,
+} from '@tanstack/react-query'
+import { api, unwrap } from '@/lib/api/client'
+import type { paths } from '@/lib/api/schema.gen'
+import { t } from '@/lib/i18n'
+
+type Json<T> = T extends { content: { 'application/json': infer B } } ? B : never
+export type Funnel = Json<
+  paths['/api/v1/sites/{id}/funnels']['get']['responses']['200']
+>['funnels'][number]
+export type FunnelFields = Json<paths['/api/v1/sites/{id}/funnels']['post']['requestBody']>
+export type FunnelStep = Funnel['steps'][number]
+export type StepType = FunnelStep['type']
+export type FunnelRun = Json<
+  paths['/api/v1/sites/{id}/funnels/{funnelId}/run']['post']['requestBody']
+>
+export type FunnelResult = Json<
+  paths['/api/v1/sites/{id}/funnels/{funnelId}/run']['post']['responses']['200']
+>
+export type FunnelHeadline = Json<
+  paths['/api/v1/sites/{id}/funnels/run']['post']['responses']['200']
+>['funnels'][number]
+export type FunnelBatchRun = Json<paths['/api/v1/sites/{id}/funnels/run']['post']['requestBody']>
+export type Definition = Pick<FunnelFields, 'steps' | 'window_seconds' | 'mode' | 'strict_order'>
+
+export const STEP_TYPES: { value: StepType; label: string; field: string; example: string }[] = [
+  { value: 'path_equals', label: t('Page is'), field: t('Path'), example: '/pricing' },
+  { value: 'path_starts_with', label: t('Page starts with'), field: t('Path'), example: '/docs' },
+  { value: 'path_contains', label: t('Page contains'), field: t('Path'), example: '/thank-you' },
+  { value: 'event_name', label: t('Event is'), field: t('Event name'), example: 'signup' },
+  { value: 'goal_id', label: t('Goal'), field: t('Goal'), example: '' },
+]
+
+/** Time limits of the builder; 0 = the whole visit. */
+export const WINDOWS: { value: number; label: string }[] = [
+  { value: 0, label: t('No limit (whole visit)') },
+  { value: 1800, label: t('30 minutes') },
+  { value: 3600, label: t('1 hour') },
+  { value: 86400, label: t('1 day') },
+  { value: 604800, label: t('7 days') },
+]
+
+export const MAX_STEPS = 10
+export const MIN_STEPS = 2
+
+/** Empty-state templates (§3.1): open the builder pre-filled. */
+export const TEMPLATES: { name: string; steps: FunnelStep[] }[] = [
+  {
+    name: 'Landing → Pricing → Signup',
+    steps: [
+      { type: 'path_equals', value: '/', label: t('Landing') },
+      { type: 'path_equals', value: '/pricing', label: t('Pricing') },
+      { type: 'path_equals', value: '/signup', label: t('Signup') },
+    ],
+  },
+  {
+    name: 'Docs onboarding',
+    steps: [
+      { type: 'path_equals', value: '/docs/getting-started', label: t('Getting started') },
+      { type: 'path_equals', value: '/docs/api', label: t('API docs') },
+    ],
+  },
+  {
+    name: 'Blog to signup',
+    steps: [
+      { type: 'path_starts_with', value: '/blog', label: t('Blog') },
+      { type: 'path_equals', value: '/signup', label: t('Signup') },
+    ],
+  },
+]
+
+/** "Page is /pricing", "Goal Signup" — what a step matches. */
+export function stepRule(s: FunnelStep, goalName?: (id: number) => string | undefined): string {
+  const item = STEP_TYPES.find((x) => x.value === s.type)
+  if (s.type === 'goal_id') return `Goal ${goalName?.(Number(s.value)) ?? `#${s.value}`}`
+  return `${item?.label ?? s.type} ${s.value}`
+}
+
+/** The short name of a step: its label, else its value. */
+export const stepName = (s: FunnelStep, goalName?: (id: number) => string | undefined) =>
+  s.label ||
+  (s.type === 'goal_id'
+    ? (goalName?.(Number(s.value)) ?? t('Goal #{value}', { value: s.value }))
+    : s.value)
+
+/** "/ → /pricing → /signup" */
+export const stepsSummary = (steps: FunnelStep[], goalName?: (id: number) => string | undefined) =>
+  steps.map((s) => stepName(s, goalName)).join(' → ')
+
+/** "Same visit · 30 minutes · direct order" — the options of a definition in words. */
+export function optionsSummary(d: Partial<Definition>): string {
+  const parts = [d.mode === 'across_visits' ? t('Across visits') : t('Same visit')]
+  const w = WINDOWS.find((x) => x.value === (d.window_seconds ?? 0))
+  if (d.window_seconds) parts.push(`within ${w?.label ?? `${d.window_seconds} s`}`)
+  if (d.strict_order) parts.push(t('steps directly in a row'))
+  return parts.join(' · ')
+}
+
+/** Moves step `from` to `to` (both in range); returns a new array. */
+export function moveStep<T>(steps: T[], from: number, to: number): T[] {
+  if (to < 0 || to >= steps.length || from === to) return steps
+  const out = [...steps]
+  const [s] = out.splice(from, 1)
+  out.splice(to, 0, s as T)
+  return out
+}
+
+/**
+ * Fill of every step bar: the steps are one series, so one colour (design-system G9, ui-review;
+ * it replaces the ordinal ramp, which drew step 1 and the last step in two different teals).
+ */
+export const STEP_FILL = 'bg-series-1'
+
+/** Client-side mirror of the API's funnel rules (the server validates again), per step. */
+export function funnelErrors(f: { name: string; steps: FunnelStep[] }) {
+  const e: { name?: string; steps: (string | undefined)[] } = { steps: [] }
+  const name = f.name.trim()
+  if (!name) e.name = t('Enter a name.')
+  else if ([...name].length > 100) e.name = t('Use at most 100 characters.')
+  e.steps = f.steps.map((s) => {
+    const v = s.value.trim()
+    if (!v)
+      return s.type === 'goal_id'
+        ? t('Choose a goal.')
+        : s.type === 'event_name'
+          ? t('Enter an event name.')
+          : t('Enter a path.')
+    if ([...v].length > 512) return t('Use at most 512 characters.')
+    if (s.type.startsWith('path_') && !v.startsWith('/'))
+      return t('Paths start with “/”, e.g. /pricing.')
+    if ((s.label ?? '').trim().length > 100) return t('Labels have at most 100 characters.')
+    return undefined
+  })
+  return e
+}
+
+export const hasErrors = (e: ReturnType<typeof funnelErrors>) =>
+  Boolean(e.name) || e.steps.some(Boolean)
+
+/** All funnels of a site, active first (archived ones included). */
+export function useFunnels(siteId: number | undefined) {
+  return useQuery({
+    queryKey: ['funnels', siteId],
+    queryFn: () =>
+      unwrap(api.GET('/api/v1/sites/{id}/funnels', { params: { path: { id: siteId as number } } })),
+    enabled: siteId !== undefined,
+    select: (d) => d.funnels ?? [],
+    staleTime: 30_000,
+  })
+}
+
+/** Runs a saved funnel; the previous result stays while a new one loads. */
+export function useFunnelRun(siteId: number, funnelId: number | undefined, body?: FunnelRun) {
+  return useQuery({
+    queryKey: ['funnel-run', siteId, funnelId, body],
+    queryFn: () =>
+      unwrap(
+        api.POST('/api/v1/sites/{id}/funnels/{funnelId}/run', {
+          params: { path: { id: siteId, funnelId: funnelId as number } },
+          body: body as FunnelRun,
+        }),
+      ),
+    enabled: funnelId !== undefined && body !== undefined,
+    staleTime: 60_000,
+    placeholderData: keepPreviousData,
+  })
+}
+
+/** The batch size of runFunnels (the API's cap). */
+export const BATCH_MAX = 50
+
+/**
+ * Entered / completed / conversion of the given funnels: one query per 50 funnels (runFunnels), so the list costs
+ * one ClickHouse query and one query-limit slot instead of one per funnel. Keyed by funnel id.
+ */
+export function useFunnelHeadlines(
+  siteId: number,
+  ids: number[],
+  body?: Omit<FunnelBatchRun, 'ids'>,
+) {
+  const chunks: number[][] = []
+  for (let i = 0; i < ids.length; i += BATCH_MAX) chunks.push(ids.slice(i, i + BATCH_MAX))
+  const results = useQueries({
+    queries: chunks.map((chunk) => ({
+      queryKey: ['funnel-run', siteId, 'batch', chunk, body],
+      queryFn: () =>
+        unwrap(
+          api.POST('/api/v1/sites/{id}/funnels/run', {
+            params: { path: { id: siteId } },
+            body: { ...(body as FunnelBatchRun), ids: chunk },
+          }),
+        ),
+      enabled: body !== undefined,
+      staleTime: 60_000,
+      placeholderData: keepPreviousData,
+    })),
+  })
+  const byId = new Map<number, FunnelHeadline>()
+  for (const r of results) for (const h of r.data?.funnels ?? []) byId.set(h.id, h)
+  return { byId, failed: results.find((r) => r.isError), pending: results.some((r) => r.isPending) }
+}
+
+/** Runs an unsaved definition (the builder's live preview). */
+export function useFunnelPreview(siteId: number, body?: Definition & FunnelRun) {
+  return useQuery({
+    queryKey: ['funnel-preview', siteId, body],
+    queryFn: () =>
+      unwrap(
+        api.POST('/api/v1/sites/{id}/funnels/preview', {
+          params: { path: { id: siteId } },
+          body: body as Definition & FunnelRun,
+        }),
+      ),
+    enabled: body !== undefined,
+    staleTime: 60_000,
+    placeholderData: keepPreviousData,
+    retry: false,
+  })
+}
+
+/** Creates (no id) or changes a funnel; refreshes the list and every run. */
+export function useSaveFunnel(siteId: number) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: ({
+      id,
+      ...body
+    }: Partial<FunnelFields> & { id?: number; archived?: boolean }): Promise<Funnel> =>
+      id === undefined
+        ? unwrap(
+            api.POST('/api/v1/sites/{id}/funnels', {
+              params: { path: { id: siteId } },
+              body: body as FunnelFields,
+            }),
+          )
+        : unwrap(
+            api.PATCH('/api/v1/sites/{id}/funnels/{funnelId}', {
+              params: { path: { id: siteId, funnelId: id } },
+              body,
+            }),
+          ),
+    onSuccess: (f) => {
+      qc.setQueryData<{ funnels: Funnel[] | null }>(['funnels', siteId], (d) => {
+        if (!d) return d
+        const all = d.funnels ?? []
+        return {
+          funnels: all.some((x) => x.id === f.id)
+            ? all.map((x) => (x.id === f.id ? f : x))
+            : [...all, f],
+        }
+      })
+      qc.invalidateQueries({ queryKey: ['funnels', siteId] })
+      qc.invalidateQueries({ queryKey: ['funnel-run', siteId] })
+    },
+  })
+}
+
+export function useDeleteFunnel(siteId: number) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (id: number) => {
+      const { error, response } = await api.DELETE('/api/v1/sites/{id}/funnels/{funnelId}', {
+        params: { path: { id: siteId, funnelId: id } },
+      })
+      if (!response.ok) await unwrap(Promise.resolve({ error, response })) // 204 has no body
+    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['funnels', siteId] }),
+  })
+}
+
+/** The funnel's counting unit inside a sentence ("a few visits"). */
+export const unitWord = (unit: string) => (unit === 'visitors' ? t('visitors') : t('visits'))

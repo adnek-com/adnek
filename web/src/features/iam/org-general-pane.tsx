@@ -1,0 +1,380 @@
+import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useNavigate } from '@tanstack/react-router'
+import { AlertCircle } from 'lucide-react'
+import { useEffect, useId, useState } from 'react'
+import {
+  Aside,
+  DangerButton,
+  DangerZone,
+  FactList,
+  FormPage,
+  Group,
+  Row,
+  Value,
+} from '@/components/settings/page'
+import { GroupSaveActions, useDirtyGroup } from '@/components/settings/save-bar'
+import { Banner } from '@/components/ui/banner'
+import { Button } from '@/components/ui/button'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
+import { Field, Input } from '@/components/ui/input'
+import { Select } from '@/components/ui/select'
+import { toast } from '@/components/ui/toast'
+import { api, unwrap, useSites } from '@/lib/api/client'
+import { t } from '@/lib/i18n'
+import { PROFILES, type ProfileId } from '@/lib/modules'
+import { cn } from '@/lib/utils'
+import { errorText, holds, type MeOrg, roleLabel, setCurrentOrg, useCurrentOrg, useMe } from './api'
+import { withReauth } from './reauth'
+import { ReauthGate } from './reauth-dialog'
+
+// Organization › General (settings.md §7, T2): the name as an edit-in-place group, the danger zone
+// (owner: delete with typed confirmation and step-up), and the aside "About this organization".
+
+const MAX_NAME = 200
+
+async function noContent(call: Promise<{ error?: unknown; response: Response }>) {
+  const { error, response } = await call
+  if (!response.ok) await unwrap(Promise.resolve({ error, response }))
+}
+
+export const createOrg = (name: string) => unwrap(api.POST('/api/v1/orgs', { body: { name } }))
+
+const renameOrg = (org: number, name: string) =>
+  unwrap(api.PATCH('/api/v1/orgs/{org_id}', { params: { path: { org_id: org } }, body: { name } }))
+
+const setDefaultProfile = (org: number, profile: ProfileId) =>
+  unwrap(
+    api.PATCH('/api/v1/orgs/{org_id}', {
+      params: { path: { org_id: org } },
+      body: { default_site_profile: profile },
+    }),
+  )
+
+const deleteOrg = (org: number, confirmName: string) =>
+  withReauth(() =>
+    noContent(
+      api.DELETE('/api/v1/orgs/{org_id}', {
+        params: { path: { org_id: org } },
+        body: { confirm_name: confirmName },
+      }),
+    ),
+  )
+
+const nameError = (name: string) =>
+  name.trim() ? undefined : t('Enter a name for the organization.')
+
+export function OrgGeneralPane() {
+  const org = useCurrentOrg()
+  const me = useMe()
+  if (!org) {
+    return (
+      <FormPage title={t('General')}>
+        {me.isError && <Banner tone="danger">{t('Couldn’t load your organizations.')}</Banner>}
+      </FormPage>
+    )
+  }
+  return <OrgEditor key={org.id} org={org} />
+}
+
+function OrgEditor({ org }: { org: MeOrg }) {
+  const qc = useQueryClient()
+  const canManage = holds(org.permissions, 'org:manage')
+  const canDelete = holds(org.permissions, 'org:delete')
+  const [name, setName] = useState(org.name)
+  const save = useMutation({
+    mutationFn: (n: string) => renameOrg(org.id, n),
+    onSuccess: (o) => {
+      setName(o.name)
+      void qc.invalidateQueries({ queryKey: ['me'] })
+      toast({ title: t('Changes saved'), tone: 'success' })
+    },
+  })
+  const error = nameError(name)
+  const edited = name !== org.name
+  const group = useDirtyGroup(t('Organization details'), {
+    dirty: canManage && edited,
+    invalid: Boolean(error),
+    saving: save.isPending,
+    onSave: () => save.mutate(name.trim()),
+    onDiscard: () => {
+      save.reset()
+      setName(org.name)
+    },
+  })
+  const id = useId()
+
+  return (
+    <FormPage
+      title={t('General')}
+      readOnly={!canManage}
+      banner={save.error && <Banner tone="danger">{errorText(save.error)}</Banner>}
+      aside={<AboutOrg org={org} />}
+    >
+      <Group id="org-details" title={t('Organization details')}>
+        <Row label={t('Name')} htmlFor={canManage ? id : undefined}>
+          {canManage ? (
+            <Input
+              id={id}
+              className={cn('w-64 max-w-full', edited && !error && 'border-fg')}
+              value={name}
+              maxLength={MAX_NAME}
+              autoComplete="off"
+              aria-invalid={error ? true : undefined}
+              aria-describedby={error ? `${id}-error` : undefined}
+              onChange={(e) => {
+                save.reset()
+                setName(e.target.value)
+              }}
+            />
+          ) : (
+            <Value>{org.name}</Value>
+          )}
+        </Row>
+        {error && canManage && (
+          <p
+            id={`${id}-error`}
+            role="alert"
+            className="flex items-start gap-1.5 px-(--card-p) pb-2 text-callout text-danger"
+          >
+            <AlertCircle aria-hidden="true" className="mt-0.5 size-3.5 shrink-0" />
+            {error}
+          </p>
+        )}
+        {canManage && <GroupSaveActions group={group} />}
+      </Group>
+      <NewSites org={org} canManage={canManage} />
+      {canDelete && <Danger org={org} />}
+    </FormPage>
+  )
+}
+
+/** the site type Add site preselects; commit-per-control like Features › Site type. */
+function NewSites({ org, canManage }: { org: MeOrg; canManage: boolean }) {
+  const qc = useQueryClient()
+  const save = useMutation({
+    mutationFn: (p: ProfileId) => setDefaultProfile(org.id, p),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ['me'] })
+      toast({ title: t('Default site type saved'), tone: 'success' })
+    },
+    onError: (e) => toast({ title: t('Couldn’t save'), description: e.message, tone: 'error' }),
+  })
+  const value = (save.isPending && save.variables) || org.default_site_profile
+  return (
+    <Group id="org-new-sites" title={t('New sites')}>
+      <Row
+        label={t('Default site type')}
+        htmlFor={canManage ? 'org-default-profile' : undefined}
+        description={t(
+          'Preselected when someone adds a site. Each site keeps its own type and features.',
+        )}
+      >
+        {canManage ? (
+          <Select
+            id="org-default-profile"
+            value={value}
+            onValueChange={(v) => save.mutate(v as ProfileId)}
+            options={PROFILES.map((p) => ({ value: p.id, label: p.label }))}
+            className="w-56"
+          />
+        ) : (
+          <Value>{PROFILES.find((p) => p.id === value)?.label}</Value>
+        )}
+      </Row>
+    </Group>
+  )
+}
+
+function AboutOrg({ org }: { org: MeOrg }) {
+  const sites = useSites().data?.filter((s) => s.org_id === org.id)
+  return (
+    <Aside title={t('About this organization')}>
+      <FactList
+        facts={[
+          { label: t('Organization ID'), value: <span className="font-mono">{org.id}</span> },
+          { label: t('Your role'), value: roleLabel(org.role) },
+          { label: t('Sites'), value: sites ? sites.length : '–' },
+        ]}
+      />
+      <p className="text-callout text-fg-muted">
+        {t(
+          'Sites, members, service accounts and tokens belong to one organization. Owners and admins can rename it; only owners can delete it.',
+        )}
+      </p>
+    </Aside>
+  )
+}
+
+function Danger({ org }: { org: MeOrg }) {
+  const [open, setOpen] = useState(false)
+  return (
+    <DangerZone>
+      <Row
+        label={t('Delete organization')}
+        description={t(
+          'Deletes {name} with all its sites, collected data, members’ access and tokens.',
+          { name: org.name },
+        )}
+      >
+        <DangerButton onClick={() => setOpen(true)}>{t('Delete organization…')}</DangerButton>
+      </Row>
+      {open && <DeleteOrgDialog org={org} onClose={() => setOpen(false)} />}
+    </DangerZone>
+  )
+}
+
+function DeleteOrgDialog({ org, onClose }: { org: MeOrg; onClose: () => void }) {
+  const qc = useQueryClient()
+  const navigate = useNavigate()
+  const me = useMe()
+  const [typed, setTyped] = useState('')
+  const hint = useId()
+  const matches = typed.trim() === org.name
+  const remove = useMutation({
+    mutationFn: () => deleteOrg(org.id, typed.trim()),
+    onSuccess: () => {
+      const next = me.data?.orgs.find((o) => o.id !== org.id)
+      if (next) setCurrentOrg(next.id)
+      toast({
+        title: `${org.name} deleted`,
+        description: t('Its sites’ data is being removed.'),
+        tone: 'success',
+      })
+      void qc.invalidateQueries({ queryKey: ['me'] })
+      void qc.invalidateQueries({ queryKey: ['sites'] })
+      navigate({ to: '/' })
+    },
+  })
+  const failed =
+    remove.error && (remove.error as { type?: string }).type !== 'reauth_cancelled'
+      ? errorText(remove.error)
+      : undefined
+
+  return (
+    <Dialog open onOpenChange={(o) => !o && !remove.isPending && onClose()}>
+      <DialogContent role="alertdialog" aria-describedby={hint}>
+        <ReauthGate>
+          <form
+            onSubmit={(e) => {
+              e.preventDefault()
+              if (matches && !remove.isPending) remove.mutate()
+            }}
+            className="flex flex-col gap-4"
+          >
+            <DialogHeader>
+              <DialogTitle>{t('Delete {name}?', { name: org.name })}</DialogTitle>
+              <DialogDescription id={hint}>
+                {t(
+                  'Every site of {name} and all its data are deleted, and its members, invitations, service accounts and tokens lose access. The audit log is kept. This can’t be undone.',
+                  { name: org.name },
+                )}
+              </DialogDescription>
+            </DialogHeader>
+            {failed && (
+              <p role="alert" className="flex items-start gap-1.5 text-callout text-danger">
+                <AlertCircle aria-hidden="true" className="mt-0.5 size-3.5 shrink-0" />
+                {failed}
+              </p>
+            )}
+            <Field label={t('Type “{name}” to confirm', { name: org.name })}>
+              <Input
+                value={typed}
+                onChange={(e) => setTyped(e.target.value)}
+                autoComplete="off"
+                autoCapitalize="off"
+                spellCheck={false}
+                autoFocus
+              />
+            </Field>
+            <DialogFooter>
+              <Button onClick={onClose} disabled={remove.isPending}>
+                {t('Cancel')}
+              </Button>
+              <Button
+                type="submit"
+                variant="danger"
+                disabled={!matches}
+                loading={remove.isPending}
+                className={cn(!matches && 'cursor-not-allowed')}
+              >
+                {t('Delete organization')}
+              </Button>
+            </DialogFooter>
+          </form>
+        </ReauthGate>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+/** "Create organization…" (account menu): name it, become its owner, switch to it. */
+export function CreateOrgDialog({ onClose }: { onClose: () => void }) {
+  const qc = useQueryClient()
+  const navigate = useNavigate()
+  const [name, setName] = useState('')
+  const [touched, setTouched] = useState(false)
+  const create = useMutation({
+    mutationFn: () => createOrg(name.trim()),
+    onSuccess: async (o) => {
+      await qc.invalidateQueries({ queryKey: ['me'] })
+      setCurrentOrg(o.id)
+      toast({ title: `${o.name} created`, tone: 'success' })
+      onClose()
+      navigate({ to: '/settings/$pane', params: { pane: 'org-general' } })
+    },
+  })
+  const error = touched ? nameError(name) : undefined
+  useEffect(() => create.reset, [create.reset])
+
+  return (
+    <Dialog open onOpenChange={(o) => !o && !create.isPending && onClose()}>
+      <DialogContent size="md">
+        <form
+          onSubmit={(e) => {
+            e.preventDefault()
+            setTouched(true)
+            if (!nameError(name) && !create.isPending) create.mutate()
+          }}
+          className="flex flex-col gap-4"
+        >
+          <DialogHeader>
+            <DialogTitle>{t('Create organization')}</DialogTitle>
+            <DialogDescription>
+              {t(
+                'A separate space with its own sites, members and settings. You become its owner.',
+              )}
+            </DialogDescription>
+          </DialogHeader>
+          {create.error && <Banner tone="danger">{errorText(create.error)}</Banner>}
+          <Field label={t('Name')} error={error}>
+            <Input
+              value={name}
+              maxLength={MAX_NAME}
+              autoComplete="organization"
+              autoFocus
+              onChange={(e) => {
+                create.reset()
+                setName(e.target.value)
+              }}
+            />
+          </Field>
+          <DialogFooter>
+            <Button onClick={onClose} disabled={create.isPending}>
+              {t('Cancel')}
+            </Button>
+            <Button type="submit" variant="primary" loading={create.isPending}>
+              {t('Create organization')}
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  )
+}

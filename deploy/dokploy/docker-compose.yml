@@ -1,0 +1,117 @@
+# adnek on Dokploy (Docker Compose service). Dokploy's Traefik terminates TLS and routes the domain(s) you add in
+# the Domains tab (service `adnek`, container port 8080) to this stack; nothing here publishes a port.
+# Guide: docs/install/dokploy.md. Set in the Environment tab (Dokploy writes it to .env next to this file):
+#   ADNEK_DOMAIN=adnek.example.com
+#   ADNEK_DB_PASSWORD=<openssl rand -hex 32>        hex only: it is embedded in connection URLs
+#   ADNEK_SECRET_KEY=<openssl rand -base64 32>      back it up, never change it
+#   ADNEK_VERSION=0.0.1
+# Turn on "Isolated Deployments" (Advanced): the service names postgres/clickhouse are common.
+
+services:
+  adnek:
+    image: ghcr.io/adnek-com/adnek:${ADNEK_VERSION:-0.0.1}
+    restart: unless-stopped
+    stop_grace_period: 30s
+    environment:
+      - ADNEK_BASE_URL=https://${ADNEK_DOMAIN:?set ADNEK_DOMAIN, e.g. adnek.example.com}
+      - ADNEK_ROLES=all
+      - ADNEK_POSTGRES_URL=postgres://adnek:${ADNEK_DB_PASSWORD:?set ADNEK_DB_PASSWORD (openssl rand -hex 32)}@postgres:5432/adnek?sslmode=disable
+      - ADNEK_CLICKHOUSE_URL=clickhouse://adnek:${ADNEK_DB_PASSWORD}@clickhouse:9000/adnek
+      - ADNEK_NATS_DATA_DIR=/data/nats
+      - ADNEK_SECRET_KEY=${ADNEK_SECRET_KEY:?set ADNEK_SECRET_KEY (openssl rand -base64 32)}
+      # adnek is reachable only through Dokploy's Traefik on the Docker networks, so the private ranges are trusted
+      # for X-Forwarded-For / X-Forwarded-Host (adnek takes the right-most untrusted hop).
+      - ADNEK_TRUSTED_PROXIES=${ADNEK_TRUSTED_PROXIES:-10.0.0.0/8,172.16.0.0/12,192.168.0.0/16}
+      - ADNEK_GEOIP_PATH=${ADNEK_GEOIP_PATH-/geoip/dbip-city-lite.mmdb}
+      - ADNEK_LOG_LEVEL=${ADNEK_LOG_LEVEL:-info}
+      - ADNEK_ADMIN_HOSTS=${ADNEK_ADMIN_HOSTS:-}
+      - ADNEK_STRICT_HOSTS=${ADNEK_STRICT_HOSTS:-false}
+      - ADNEK_PUBLIC_IPS=${ADNEK_PUBLIC_IPS:-}
+      - ADNEK_SMTP_URL=${ADNEK_SMTP_URL:-}
+      - ADNEK_SMTP_PASSWORD=${ADNEK_SMTP_PASSWORD:-}
+      - ADNEK_MAIL_FROM=${ADNEK_MAIL_FROM:-}
+      - ADNEK_SOURCE_URL=${ADNEK_SOURCE_URL:-https://github.com/adnek-com/adnek}
+    volumes:
+      - adnek-data:/data
+      - geoip:/geoip:ro
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    healthcheck:
+      test: ["CMD", "/adnek", "healthcheck"]
+      interval: 10s
+      timeout: 5s
+      start_period: 10m
+      retries: 3
+    depends_on:
+      postgres:
+        condition: service_healthy
+      clickhouse:
+        condition: service_healthy
+      geoip:
+        condition: service_completed_successfully
+
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      - POSTGRES_USER=adnek
+      - POSTGRES_PASSWORD=${ADNEK_DB_PASSWORD}
+      - POSTGRES_DB=adnek
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U adnek -d adnek"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  clickhouse:
+    image: clickhouse/clickhouse-server:25.8
+    restart: unless-stopped
+    environment:
+      - CLICKHOUSE_DB=adnek
+      - CLICKHOUSE_USER=adnek
+      - CLICKHOUSE_PASSWORD=${ADNEK_DB_PASSWORD}
+    volumes:
+      - clickhouse-data:/var/lib/clickhouse
+    ulimits:
+      nofile: { soft: 262144, hard: 262144 }
+    healthcheck:
+      test: ["CMD-SHELL", "clickhouse-client --host \"$$(hostname)\" --user adnek --password \"$$CLICKHOUSE_PASSWORD\" --query 'SELECT 1'"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+  # Downloads DB-IP City Lite (CC BY 4.0) on each deploy when the file is missing or older than 32 days, then exits.
+  # Set ADNEK_GEOIP_PATH to an empty value to run without geo.
+  geoip:
+    image: alpine:3
+    restart: "no"
+    environment:
+      - GEOIP_PATH=${ADNEK_GEOIP_PATH-/geoip/dbip-city-lite.mmdb}
+    volumes:
+      - geoip:/geoip
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        set -u
+        [ -z "$$GEOIP_PATH" ] && { echo "geoip disabled"; exit 0; }
+        f=/geoip/dbip-city-lite.mmdb
+        if [ -s "$$f" ] && [ -z "$$(find "$$f" -mtime +32)" ]; then echo "geoip up to date"; exit 0; fi
+        cur=$$(date -u +%Y-%m); y=$${cur%-*}; m=$${cur#*-}; m=$${m#0}
+        if [ "$$m" -eq 1 ]; then prev=$$((y-1))-12; else prev=$$y-$$(printf %02d $$((m-1))); fi
+        for mo in $$cur $$prev; do
+          if wget -q -O /tmp/db.gz "https://download.db-ip.com/free/dbip-city-lite-$$mo.mmdb.gz" && gunzip -f /tmp/db.gz; then
+            mv /tmp/db "$$f" && chmod 644 "$$f" && echo "geoip: installed dbip-city-lite-$$mo" && exit 0
+          fi
+        done
+        [ -s "$$f" ] && { echo "geoip: download failed, keeping the old file"; exit 0; }
+        echo "geoip: download failed and no database present; set ADNEK_GEOIP_PATH to empty to run without geo" >&2
+        exit 1
+
+volumes:
+  adnek-data:
+  postgres-data:
+  clickhouse-data:
+  geoip:

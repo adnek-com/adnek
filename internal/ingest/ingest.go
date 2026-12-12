@@ -1,0 +1,151 @@
+// Package ingest turns queued raw events into enriched, sessionised rows and writes them in batches.
+package ingest
+
+import (
+	"context"
+	"fmt"
+	"log/slog"
+	"slices"
+	"sync"
+	"time"
+
+	"github.com/prometheus/client_golang/prometheus"
+	"github.com/prometheus/client_golang/prometheus/promauto"
+
+	"github.com/adnek-com/adnek/internal/event"
+	"github.com/adnek-com/adnek/internal/session"
+)
+
+// Writer persists enriched events (ClickHouse in production).
+type Writer interface {
+	WriteEvents(ctx context.Context, events []event.Event) error
+}
+
+// Enricher derives analytics fields from a raw event.
+type Enricher interface {
+	Enrich(r event.Raw) event.Event
+}
+
+var (
+	eventsTotal = promauto.NewCounter(prometheus.CounterOpts{
+		Name: "adnek_ingest_events_total",
+		Help: "Events written by the ingest worker.",
+	})
+	batchDuration = promauto.NewHistogram(prometheus.HistogramOpts{
+		Name:    "adnek_ingest_batch_duration_seconds",
+		Help:    "Time to enrich, sessionise and write one batch, including the wait for the previous batch's write (successful batches only).",
+		Buckets: prometheus.ExponentialBuckets(0.005, 2, 12),
+	})
+)
+
+// Worker processes batches from the queue.
+type Worker struct {
+	w   Writer
+	s   session.Store
+	e   Enricher
+	log *slog.Logger
+
+	sites  SiteLookup // nil: org ids are not verified (see VerifyOrgs)
+	orders OrderStore // nil: orders are not deduplicated (see DedupOrders)
+	known  EventStore // nil: redeliveries are not checked (see DedupRedeliveries)
+
+	mu      sync.Mutex        // guards pending
+	pending map[orderKey]bool // orders of batches being written (newOrders)
+}
+
+// NewWorker returns a Worker.
+func NewWorker(w Writer, s session.Store, e Enricher, log *slog.Logger) *Worker {
+	return &Worker{w: w, s: s, e: e, log: log}
+}
+
+// writeAttempts and writeRetryDelay bound the in-place INSERT retries of one batch (delay doubles per retry).
+var (
+	writeAttempts   = 3
+	writeRetryDelay = time.Second
+)
+
+// write retries the INSERT of the same batch in place before failing it: the same events carry the same
+// deduplication token, so an INSERT that committed although the client saw an error is dropped by ClickHouse,
+// while a queue redelivery would regroup the events into another batch and duplicate them.
+func (w *Worker) write(ctx context.Context, events []event.Event) error {
+	delay := writeRetryDelay
+	for attempt := 1; ; attempt++ {
+		err := w.w.WriteEvents(ctx, events)
+		if err == nil || attempt == writeAttempts {
+			return err
+		}
+		w.log.Warn("write failed, retrying batch", "attempt", attempt, "events", len(events), "err", err)
+		select {
+		case <-ctx.Done():
+			return err
+		case <-time.After(delay):
+		}
+		delay *= 2
+	}
+}
+
+// Handle matches queue.Handler: it sorts the batch by time (in place), enriches each event,
+// assigns its session, stamps the session's visit-level fields (attribution, entry page, geo, device)
+// on it, and returns the commit that writes the batch once (queue.Consume runs it while the next batch
+// is handled; sessions are still assigned batch by batch in delivery order).
+// A failed INSERT is retried in place (see write); any other error fails the whole batch so the queue
+// redelivers it.
+func (w *Worker) Handle(ctx context.Context, batch []event.Raw) (func(context.Context) error, error) {
+	start := time.Now()
+	batch = w.verified(ctx, batch)
+	batch, err := w.unwritten(ctx, batch)
+	if err != nil {
+		return nil, err
+	}
+	batch, orders, err := w.newOrders(ctx, batch)
+	if err != nil {
+		return nil, err
+	}
+	written := false // the commit releases the pending orders; a failure before it releases them here
+	defer func() {
+		if !written {
+			w.release(orders)
+		}
+	}()
+	slices.SortStableFunc(batch, func(a, b event.Raw) int { return a.Timestamp.Compare(b.Timestamp) })
+	events := make([]event.Event, len(batch))
+	for i, r := range batch {
+		ev := w.e.Enrich(r)
+		w.limitLocation(ctx, &ev)
+		ref, rh := ev.Referrer, ev.ReferrerHost
+		if ev.Channel == "direct" { // internal referrer of a visit restarted mid-browsing: not a source
+			ref, rh = "", ""
+		}
+		s, err := w.s.Session(ctx, r.SiteID, r.VisitorID, r.Timestamp, session.Attribution{
+			Channel: ev.Channel, Referrer: ref, ReferrerHost: rh,
+			UTMSource: ev.UTMSource, UTMMedium: ev.UTMMedium, UTMCampaign: ev.UTMCampaign,
+			UTMTerm: ev.UTMTerm, UTMContent: ev.UTMContent, EntryPath: ev.Path,
+			Country: ev.Country, Region: ev.Region, City: ev.City,
+			DeviceType: ev.DeviceType, OS: ev.OS, OSVersion: ev.OSVersion, Browser: ev.Browser, BrowserVersion: ev.BrowserVersion,
+			Screen: ev.Screen, Language: ev.Language, DeviceModel: ev.DeviceModel,
+		})
+		if err != nil {
+			return nil, fmt.Errorf("assign session: %w", err)
+		}
+		a := s.Attribution
+		ev.SessionID = s.ID
+		ev.Channel, ev.Referrer, ev.ReferrerHost = a.Channel, a.Referrer, a.ReferrerHost
+		ev.UTMSource, ev.UTMMedium, ev.UTMCampaign, ev.UTMTerm, ev.UTMContent = a.UTMSource, a.UTMMedium, a.UTMCampaign, a.UTMTerm, a.UTMContent
+		ev.EntryPath = a.EntryPath
+		ev.Country, ev.Region, ev.City = a.Country, a.Region, a.City
+		ev.DeviceType, ev.OS, ev.OSVersion, ev.Browser, ev.BrowserVersion = a.DeviceType, a.OS, a.OSVersion, a.Browser, a.BrowserVersion
+		ev.Screen, ev.Language, ev.DeviceModel = a.Screen, a.Language, a.DeviceModel
+		events[i] = ev
+	}
+	written = true
+	return func(ctx context.Context) error {
+		defer w.release(orders)
+		if err := w.write(ctx, events); err != nil {
+			return fmt.Errorf("write %d events: %w", len(events), err)
+		}
+		eventsTotal.Add(float64(len(events)))
+		batchDuration.Observe(time.Since(start).Seconds())
+		w.log.Debug("batch written", "events", len(events), "took", time.Since(start))
+		return nil
+	}, nil
+}

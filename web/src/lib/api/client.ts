@@ -1,0 +1,132 @@
+import { useQuery } from '@tanstack/react-query'
+import createClient from 'openapi-fetch'
+import { DIMENSION_NAMES, METRICS } from '@/lib/areas'
+import { getToken } from '@/lib/auth'
+import { t, uiLanguage } from '@/lib/i18n'
+import type { paths } from './schema.gen'
+
+// Types derive from paths (not schema names) so they survive regenerating schema.gen.ts.
+type Json<T> = T extends { content: { 'application/json': infer B } } ? B : never
+export type Query = Json<paths['/api/v1/query']['post']['requestBody']>
+export type QueryResult = Json<paths['/api/v1/query']['post']['responses']['200']>
+export type Site = Json<paths['/api/v1/sites']['get']['responses']['200']>['sites'][number]
+
+/**
+ * Non-2xx API response; `message` carries the problem detail, `type` the problem type
+ * (reauth_required, invalid_credentials, rate_limited, last_owner, …).
+ */
+export class ApiError extends Error {
+  constructor(
+    readonly status: number,
+    message: string,
+    readonly type?: string,
+    /** Seconds from Retry-After (429). */
+    readonly retryAfter?: number,
+  ) {
+    super(message)
+    this.name = 'ApiError'
+  }
+}
+
+export const api = createClient<paths>()
+
+api.use({
+  onRequest({ request }) {
+    const token = getToken()
+    // An explicit header (login form validating a candidate token) wins.
+    if (token && !request.headers.has('Authorization')) {
+      request.headers.set('Authorization', `Bearer ${token}`)
+    }
+    // Server texts (error details, report previews, PDFs) in the UI language (design-system §4.10).
+    request.headers.set('Accept-Language', uiLanguage())
+    return request
+  },
+})
+
+export const OFFLINE = t("Couldn't reach adnek. Check your connection and try again.")
+
+/** Resolves an openapi-fetch call to its data or throws ApiError. */
+export async function unwrap<T>(
+  call: Promise<{ data?: T; error?: unknown; response: Response }>,
+): Promise<T> {
+  let res: Awaited<typeof call>
+  try {
+    res = await call
+  } catch (e) {
+    // A network failure rejects with browser text ("Failed to fetch"); people see a sentence.
+    console.error(e)
+    throw new ApiError(0, OFFLINE)
+  }
+  const { data, error, response } = res
+  if (response.ok && data !== undefined) return data
+  const problem = (error ?? {}) as { detail?: string; title?: string; type?: string }
+  const retry = Number(response.headers?.get('Retry-After'))
+  throw new ApiError(
+    response.status,
+    problem.detail || problem.title || response.statusText,
+    problem.type,
+    retry > 0 ? retry : undefined,
+  )
+}
+
+/** Result rows as objects keyed by column id. */
+export function toRecords(r: QueryResult): Record<string, unknown>[] {
+  const ids = (r.columns ?? []).map((c) => c.id)
+  return (r.rows ?? []).map((row) =>
+    Object.fromEntries(ids.map((id, i) => [id, (row ?? [])[i]] as const)),
+  )
+}
+
+/** Runs a semantic query; the query object itself is the cache key. */
+export function useStats(q: Query | undefined) {
+  return useQuery({
+    queryKey: ['query', q],
+    queryFn: () => unwrap(api.POST('/api/v1/query', { body: q as Query })),
+    enabled: q !== undefined,
+  })
+}
+
+export function useSites() {
+  return useQuery({
+    queryKey: ['sites'],
+    queryFn: () => unwrap(api.GET('/api/v1/sites')),
+    select: (d) => d.sites ?? [],
+  })
+}
+
+export type Catalog = Json<paths['/api/v1/catalog']['get']['responses']['200']>
+export type CatalogMetric = Catalog['metrics'][number]
+
+/**
+ * Names in the UI language: the API's catalog is English (it also serves MCP), so known metrics and
+ * dimensions take the translated names; descriptions stay English.
+ */
+function localizeCatalog(c: Catalog): Catalog {
+  if (uiLanguage() === 'en') return c
+  return {
+    ...c,
+    metrics: c.metrics.map((m) => ({ ...m, name: METRICS[m.id]?.label ?? m.name })),
+    dimensions: c.dimensions.map((d) => ({ ...d, name: DIMENSION_NAMES[d.id] ?? d.name })),
+  }
+}
+
+/** The semantic catalog (names, descriptions, details, good_direction); changes only on deploy. */
+export function useCatalog() {
+  return useQuery({
+    queryKey: ['catalog'],
+    queryFn: () => unwrap(api.GET('/api/v1/catalog')),
+    staleTime: Number.POSITIVE_INFINITY,
+    select: localizeCatalog,
+  })
+}
+
+/** One site (first/last event, currency); `untilFirstEvent` polls every 5 s until an event exists. */
+export function useSiteDetail(id: number | undefined, untilFirstEvent = false) {
+  return useQuery({
+    queryKey: ['site', id],
+    queryFn: () =>
+      unwrap(api.GET('/api/v1/sites/{id}', { params: { path: { id: id as number } } })),
+    enabled: id !== undefined,
+    refetchInterval: (q) => (untilFirstEvent && !q.state.data?.last_event_at ? 5000 : false),
+  })
+}

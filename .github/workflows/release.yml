@@ -1,0 +1,246 @@
+name: Release
+
+# Push a SemVer tag (v0.0.1, v1.3.0-rc.1) to publish, after the full CI suite passed on the tagged commit:
+#   - ghcr.io/<owner>/adnek:<version> (linux/amd64 + linux/arm64), SBOM + max provenance attestations,
+#     signed keyless with cosign (GitHub OIDC). Before 1.0 only the exact version tag; from 1.0 also
+#     <major>.<minor>, <major> and latest (final releases only).
+#   - Helm chart oci://ghcr.io/<owner>/charts/adnek:<version>, cosign signed
+#   - standalone binaries (linux/darwin/windows, amd64/arm64, GoReleaser) with checksums.txt, cosign signed
+#   - a GitHub release whose notes are the version's CHANGELOG.md section
+# Versioning rules: deploy/README.md#versioning.
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  # Cheap checks first: a malformed tag, a Chart.yaml that was not bumped or a missing CHANGELOG section stop the
+  # release before the long CI run.
+  verify:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+      prerelease: ${{ steps.v.outputs.prerelease }}
+      stable: ${{ steps.v.outputs.stable }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - id: v
+        name: Check tag, Chart.yaml and CHANGELOG.md
+        run: |
+          set -euo pipefail
+          tag="${GITHUB_REF_NAME}"
+          re='^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z.-]+)?$'
+          if ! [[ "$tag" =~ $re ]]; then echo "::error::tag $tag is not vMAJOR.MINOR.PATCH[-PRERELEASE]"; exit 1; fi
+          version="${tag#v}"
+          base="${version%%-*}" # a pre-release (0.0.1-rc.1) checks against the release it leads to
+          for key in version appVersion; do
+            got=$(sed -n "s/^${key}: *\"\{0,1\}\([^\"]*\)\"\{0,1\}$/\1/p" deploy/helm/adnek/Chart.yaml)
+            if [ "$got" != "$base" ]; then echo "::error::deploy/helm/adnek/Chart.yaml $key is $got, tag is $version"; exit 1; fi
+          done
+          prerelease=false; [[ "$version" == *-* ]] && prerelease=true
+          # Final releases need their dated CHANGELOG section (the release notes); pre-releases point to it.
+          if [ "$prerelease" = false ]; then bash .github/scripts/release-notes.sh "$version" > /dev/null; fi
+          # "stable" = final release from 1.0 on: only these move the 1.2 / 1 / latest aliases.
+          stable=false; [[ "$prerelease" == false && "$version" != 0.* ]] && stable=true
+          { echo "version=$version"; echo "prerelease=$prerelease"; echo "stable=$stable"; } >> "$GITHUB_OUTPUT"
+
+  # The full CI suite (lint, govulncheck, unit + integration tests, generated-file drift, web, multi-arch docker
+  # build, e2e, helm install) on the tagged commit; nothing is published unless all of it passes.
+  ci:
+    needs: [verify]
+    uses: ./.github/workflows/ci.yml
+
+  image:
+    needs: [verify, ci]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+      id-token: write # cosign keyless signing (SBOM + provenance attestations are pushed with the image)
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      # No QEMU: every RUN step executes on the build platform and Go cross-compiles (see Dockerfile).
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
+      - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - id: meta
+        uses: docker/metadata-action@c299e40c65443455700f0fdfc63efafe5b349051 # v5.10.0
+        with:
+          images: ghcr.io/${{ github.repository_owner }}/adnek
+          tags: |
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}},enable=${{ needs.verify.outputs.stable }}
+            type=semver,pattern={{major}},enable=${{ needs.verify.outputs.stable }}
+          flavor: latest=${{ needs.verify.outputs.stable }}
+          labels: |
+            org.opencontainers.image.title=adnek
+            org.opencontainers.image.licenses=AGPL-3.0-only
+      - id: build
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          build-args: VERSION=${{ needs.verify.outputs.version }}
+          sbom: true
+          provenance: mode=max
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+      - uses: sigstore/cosign-installer@398d4b0eeef1380460a10c8013a76f728fb906ac # v3.9.1
+      - name: Sign image (keyless)
+        env:
+          DIGEST: ${{ steps.build.outputs.digest }}
+          OWNER: ${{ github.repository_owner }}
+        run: cosign sign --yes "ghcr.io/${OWNER,,}/adnek@${DIGEST}"
+
+  chart:
+    needs: [verify, image]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: azure/setup-helm@1a275c3b69536ee54be43f2070a358922e12c8d4 # v4.3.1
+      - uses: sigstore/cosign-installer@398d4b0eeef1380460a10c8013a76f728fb906ac # v3.9.1
+      - name: Package, push and sign the chart
+        env:
+          VERSION: ${{ needs.verify.outputs.version }}
+          OWNER: ${{ github.repository_owner }}
+          ACTOR: ${{ github.actor }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          owner="${OWNER,,}"
+          # The chart's default image is ghcr.io/adnek-com/adnek; point forks at their own registry.
+          sed -i "s|repository: ghcr.io/adnek-com/adnek|repository: ghcr.io/${owner}/adnek|" deploy/helm/adnek/values.yaml
+          helm lint deploy/helm/adnek --strict -f deploy/helm/adnek/ci/lint-values.yaml
+          helm package deploy/helm/adnek --version "$VERSION" --app-version "$VERSION" -d dist
+          echo "$GH_TOKEN" | helm registry login ghcr.io -u "$ACTOR" --password-stdin
+          helm push "dist/adnek-${VERSION}.tgz" "oci://ghcr.io/${owner}/charts" 2>&1 | tee push.log
+          digest=$(grep -o 'sha256:[0-9a-f]*' push.log | head -1)
+          if [ -z "$digest" ]; then echo "::error::no digest in helm push output"; exit 1; fi
+          echo "$GH_TOKEN" | cosign login ghcr.io -u "$ACTOR" --password-stdin
+          cosign sign --yes "ghcr.io/${owner}/charts/adnek@${digest}"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: helm-chart
+          path: dist/*.tgz
+
+  # Standalone binaries: the server and the CLI client (`adnek login`, `adnek query`, ...) without Docker.
+  binaries:
+    needs: [verify, ci]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write # cosign sign-blob (keyless)
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          fetch-depth: 0 # GoReleaser reads the tag
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
+        with:
+          go-version-file: go.mod
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0; pnpm version from package.json "packageManager"
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      # Builds the UI and tracker, then the binaries, archives and checksums into dist/ (.goreleaser.yaml);
+      # publishing is left to the release job.
+      - uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7.3.0
+        env:
+          VERSION: ${{ needs.verify.outputs.version }} # shown in Settings › About
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }} # read-only here; GoReleaser publishes nothing (release.disable)
+        with:
+          distribution: goreleaser
+          version: v2.15.4
+          args: release --clean
+      - uses: sigstore/cosign-installer@398d4b0eeef1380460a10c8013a76f728fb906ac # v3.9.1
+      - name: Sign checksums.txt (keyless)
+        run: cosign sign-blob --yes --bundle dist/checksums.txt.sigstore.json dist/checksums.txt
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: binaries
+          path: |
+            dist/*.tar.gz
+            dist/*.zip
+            dist/checksums.txt
+            dist/checksums.txt.sigstore.json
+
+  release:
+    needs: [verify, image, chart, binaries]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # create the release
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5.0.0
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Create GitHub release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ needs.verify.outputs.version }}
+          PRERELEASE: ${{ needs.verify.outputs.prerelease }}
+          OWNER: ${{ github.repository_owner }}
+        run: |
+          set -euo pipefail
+          owner="${OWNER,,}"
+          repo="https://github.com/${GITHUB_REPOSITORY}"
+          identity="^${repo}/.github/workflows/release.yml@refs/tags/v"
+          {
+            if [ "$PRERELEASE" = true ]; then
+              echo "Pre-release of ${VERSION%%-*} for testing, not for production. Changes: [CHANGELOG](${repo}/blob/${GITHUB_REF_NAME}/CHANGELOG.md)."
+            else
+              bash .github/scripts/release-notes.sh "$VERSION"
+            fi
+            cat <<EOF
+
+          ## Install
+
+          \`\`\`sh
+          docker pull ghcr.io/${owner}/adnek:${VERSION}
+          helm install adnek oci://ghcr.io/${owner}/charts/adnek --version ${VERSION}
+          \`\`\`
+
+          Install guides (Docker Compose, Kubernetes with Helm, k3s): [docs/install](${repo}/blob/v${VERSION}/docs/install/README.md).
+          Standalone binaries (server and CLI client) are attached below.
+
+          Upgrading: back up first and read [Upgrades](${repo}/blob/v${VERSION}/docs/upgrading-and-backup.md#upgrades).
+          Migrations are forward-only; rolling back means restoring that backup.
+
+          ## Verify
+
+          \`\`\`sh
+          cosign verify ghcr.io/${owner}/adnek:${VERSION} \\
+            --certificate-identity-regexp '${identity}' \\
+            --certificate-oidc-issuer https://token.actions.githubusercontent.com
+          cosign verify ghcr.io/${owner}/charts/adnek:${VERSION} \\
+            --certificate-identity-regexp '${identity}' \\
+            --certificate-oidc-issuer https://token.actions.githubusercontent.com
+          cosign verify-blob checksums.txt --bundle checksums.txt.sigstore.json \\
+            --certificate-identity-regexp '${identity}' \\
+            --certificate-oidc-issuer https://token.actions.githubusercontent.com
+          sha256sum --ignore-missing -c checksums.txt
+          \`\`\`
+          EOF
+          } > notes.md
+          flags=()
+          if [ "$PRERELEASE" = true ]; then flags+=(--prerelease); fi
+          gh release create "$GITHUB_REF_NAME" dist/* --verify-tag --title "adnek ${VERSION}" \
+            --notes-file notes.md "${flags[@]}"

@@ -1,0 +1,40 @@
+# Values for the official NATS Helm chart — 3-node cluster with JetStream (stream replicas R3).
+#   helm repo add nats https://nats-io.github.io/k8s/helm/charts/
+#   kubectl create secret generic nats-auth --from-literal=password="$(openssl rand -hex 24)"
+#   helm install nats nats/nats -f deploy/k8s/examples/nats-values.yaml
+# Then: ADNEK_NATS_URL=nats://adnek:<password>@nats:4222 and ADNEK_NATS_REPLICAS=3 (chart default config).
+# Without auth any pod in the cluster could publish events into any tenant (adnek.events.*); also restrict
+# client port 4222 to the adnek pods with a NetworkPolicy (docs/install/kubernetes-helm.md).
+# Size maxAge/storage so the stream buffers a full ClickHouse outage (24–72 h).
+config:
+  cluster:
+    enabled: true
+    replicas: 3
+  jetstream:
+    enabled: true
+    fileStore:
+      pvc:
+        size: 20Gi   # >= 11Gi: adnek reserves ADNEK_QUEUE_MAX_BYTES (10 GiB) + a tenth for dead letters; NATS refuses less
+  merge:
+    authorization:
+      user: adnek
+      password: << $NATS_PASSWORD >>
+  # TLS for clients (then ADNEK_NATS_URL=tls://adnek:<password>@nats:4222): a cert-manager Secret with tls.crt/tls.key
+  # nats:
+  #   tls:
+  #     enabled: true
+  #     secretName: nats-tls
+container:
+  env:
+    NATS_PASSWORD:
+      valueFrom:
+        secretKeyRef:
+          name: nats-auth
+          key: password
+podTemplate:
+  topologySpreadConstraints:
+    kubernetes.io/hostname:
+      maxSkew: 1
+      whenUnsatisfiable: DoNotSchedule
+      # Tainted nodes (control plane) count as empty domains otherwise, and the 3rd pod never schedules.
+      nodeTaintsPolicy: Honor

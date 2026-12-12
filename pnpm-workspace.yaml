@@ -1,0 +1,4 @@
+packages:
+  - web
+  - tracker
+  - e2e

@@ -1,0 +1,640 @@
+@import "tailwindcss";
+
+/* adnek design tokens (rules for contributors: docs/development/ui-guidelines.md).
+   Layers: primitive (--n-*, --teal-*, status) → semantic (--bg, --fg, --primary …, switched by
+   .dark and prefers-contrast) → component (--control-h, --row-h, --material-* …).
+   Components use only the semantic and component layers, via the Tailwind names in @theme. */
+
+/* `.light` scopes a subtree back to light (gallery side-by-side, embeds). */
+@custom-variant dark (&:where(.dark, .dark *):not(:where(.light, .light *)));
+
+/* ---------- Fonts (SIL OFL 1.1, web/public/fonts/OFL.txt) ---------- */
+@font-face {
+  font-family: "Geist";
+  src: url("/fonts/Geist-Variable.woff2") format("woff2");
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Geist Mono";
+  src: url("/fonts/GeistMono-Variable.woff2") format("woff2");
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+/* Metric-matched fallback: measured from Geist 1.9.2 vs Arial (fontTools, avg advance of a UI
+   sample string; Geist typo ascent 1.005 / descent 0.295 / gap 0). Prevents layout shift on swap. */
+@font-face {
+  font-family: "Geist Fallback";
+  src: local("Arial"), local("ArialMT"), local("Helvetica Neue"), local("Helvetica");
+  size-adjust: 103.72%;
+  ascent-override: 96.9%;
+  descent-override: 28.44%;
+  line-gap-override: 0%;
+}
+
+/* ---------- Primitives ---------- */
+:root {
+  --n-0: oklch(1 0 0); /* #ffffff */
+  --n-25: oklch(0.988 0.002 250); /* #fafbfc */
+  --n-50: oklch(0.975 0.003 250); /* #f5f7f9 */
+  --n-100: oklch(0.955 0.004 250); /* #eef0f3 */
+  --n-150: oklch(0.932 0.005 250); /* #e6e9ec */
+  --n-200: oklch(0.905 0.006 250); /* #dde0e3 */
+  --n-300: oklch(0.855 0.007 250); /* #ccd0d4 */
+  --n-400: oklch(0.72 0.01 250); /* #a0a5ab */
+  --n-425: oklch(0.687 0.011 253); /* #969ba1 */
+  --n-450: oklch(0.66 0.011 250); /* #8d9399 */
+  --n-475: oklch(0.617 0.012 248); /* #80868c */
+  --n-490: oklch(0.563 0.012 248); /* #70767c */
+  --n-500: oklch(0.555 0.012 250); /* #6e747a */
+  --n-550: oklch(0.514 0.012 248); /* #62686e */
+  --n-600: oklch(0.5 0.012 250); /* #5e646a */
+  --n-700: oklch(0.4 0.011 250); /* #43484e */
+  --n-750: oklch(0.34 0.01 250); /* #34383d */
+  --n-800: oklch(0.29 0.009 250); /* #282c30 */
+  --n-850: oklch(0.265 0.008 250); /* #222629 */
+  --n-900: oklch(0.235 0.007 250); /* #1c1e21 */
+  --n-925: oklch(0.205 0.006 250); /* #15171a */
+  --n-950: oklch(0.17 0.005 250); /* #0e1012 */
+
+  --teal-50: oklch(0.97 0.022 185); /* #e6faf7 */
+  --teal-100: oklch(0.94 0.045 185); /* #cbf6ef */
+  --teal-200: oklch(0.88 0.075 184); /* #9ee8dd */
+  --teal-300: oklch(0.8 0.105 183); /* #65d4c4 */
+  --teal-400: oklch(0.72 0.12 183); /* #29bdac */
+  --teal-500: oklch(0.62 0.115 184); /* #009c8e */
+  --teal-600: oklch(0.53 0.1 185); /* #007e73 */
+  --teal-700: oklch(0.46 0.085 186); /* #00675f */
+  --teal-800: oklch(0.38 0.068 187); /* #004e48 */
+  --teal-900: oklch(0.3 0.052 188); /* #003633 */
+  --teal-950: oklch(0.22 0.04 189); /* #00201e */
+
+  --green-100: oklch(0.95 0.04 150); /* #dcf7e1 */
+  --green-400: oklch(0.76 0.16 150); /* #58cd78 */
+  --green-600: oklch(0.52 0.13 150); /* #1d7d3e */
+  --green-900: oklch(0.27 0.05 150); /* #122d19 */
+  --amber-100: oklch(0.96 0.045 85); /* #fff0d0 */
+  --amber-400: oklch(0.8 0.15 75); /* #f5ae39 */
+  --amber-600: oklch(0.55 0.12 65); /* #a0600b */
+  --amber-700: oklch(0.45 0.1 65); /* #7a4702 */
+  --amber-900: oklch(0.29 0.055 60); /* #3f240b */
+  --red-100: oklch(0.95 0.025 20); /* #ffe8e8 */
+  --red-400: oklch(0.71 0.16 22); /* #f57373 */
+  --red-600: oklch(0.53 0.19 25); /* #c2272d */
+  --red-900: oklch(0.27 0.07 22); /* #421616 */
+  --blue-100: oklch(0.95 0.025 250); /* #e2f0ff */
+  --blue-400: oklch(0.72 0.13 250); /* #60aaf3 */
+  --blue-600: oklch(0.52 0.16 255); /* #1467c2 */
+  --blue-900: oklch(0.27 0.06 255); /* #102743 */
+}
+
+/* ---------- Semantic: light (default) ---------- */
+:root,
+.light {
+  color-scheme: light;
+  --bg: var(--n-25);
+  --card: var(--n-0);
+  --raised: var(--n-0);
+  --muted: var(--n-100);
+  --selected: var(--n-150);
+  --subtle: var(--n-50);
+  --fg: var(--n-950);
+  --fg-muted: var(--n-600);
+  --fg-subtle: var(--n-550);
+  --border: var(--n-200);
+  --border-strong: var(--n-300);
+  --border-input: var(--n-475);
+  --primary: var(--n-950);
+  --primary-hover: var(--n-800);
+  --primary-active: var(--n-700);
+  --primary-fg: #ffffff;
+  --ring: var(--n-950);
+  --brand: var(--teal-600);
+  --success: var(--green-600);
+  --success-subtle: var(--green-100);
+  --warning: var(--amber-600);
+  --warning-subtle: var(--amber-100);
+  --warning-subtle-fg: var(--amber-700);
+  --danger: var(--red-600);
+  --danger-fg: #ffffff;
+  --danger-subtle: var(--red-100);
+  --info: var(--blue-600);
+  --info-subtle: var(--blue-100);
+  /* Status borders (ui-refinement-v3 D19): static, never color-mix between a hue and a grey. */
+  --danger-border: #f0b4b4;
+  --warning-border: #ecc98a;
+  --success-border: #a6dcb4;
+  --info-border: #a9c9f0;
+  --overlay: oklch(0.17 0.005 250 / 0.4);
+  --tooltip-bg: var(--n-950);
+  --tooltip-fg: var(--n-50);
+  --bar-fill-opacity: 40%;
+
+  /* Chart (hex mirrors in src/lib/chart-theme.ts; ECharts cannot parse oklch). */
+  --series-1: #0e9384;
+  --series-2: #e2702e;
+  --series-3: #3e74e0;
+  --series-4: #bf8a0c;
+  --series-5: #d6509a;
+  --series-6: #5f9a2a;
+  --series-7: #7c5ce6;
+  --series-8: #dc4a4a;
+  --compare: #8d9399;
+  --other: #80868c;
+
+  --elev-xs: 0 1px 2px oklch(0.17 0.005 250 / 0.05);
+  --elev-floating:
+    0 8px 24px -6px oklch(0.17 0.005 250 / 0.14), 0 2px 6px -2px oklch(0.17 0.005 250 / 0.08);
+  --elev-dialog:
+    0 24px 48px -12px oklch(0.17 0.005 250 / 0.24), 0 4px 12px -4px oklch(0.17 0.005 250 / 0.1);
+
+  /* Materials (§3.3): floating layer only. 90 % keeps --fg-muted ≥ 4.5:1 over any content. */
+  --material-opacity: 90%;
+  --material-blur: 24px;
+  --material-saturate: 1.3;
+
+  /* Motion (§3.8) */
+  --duration-fast: 120ms;
+  --duration-base: 150ms;
+  --duration-slow: 200ms;
+  --duration-chart: 300ms;
+  --ease-enter: cubic-bezier(0.2, 0, 0, 1);
+  --ease-exit: cubic-bezier(0.4, 0, 1, 1);
+
+  /* Density / sizes (§3.11): always used as min-height, in rem. */
+  --control-h: 2rem;
+  --control-h-sm: 1.75rem;
+  --chip-h: 1.75rem;
+  --tab-h: 2.25rem;
+  --day-h: 2rem;
+  --row-h: 2.5rem;
+  --nav-item-h: 2rem;
+  --card-p: 1.25rem;
+  --hit-min: 1.75rem;
+  --toolbar-h: 3.25rem;
+  /* Z-index scale (design-system §3.9); utilities reference these, so they must exist. */
+  --z-sticky: 10;
+  --z-sidebar: 20;
+  --z-bars: 30;
+  --z-inspector: 35;
+  /* Floating content (menus, selects, popovers) sits above modal dialogs, so pickers inside a
+     dialog are clickable (e2e D1); a modal dialog closes page popovers anyway. */
+  --z-popover: 55;
+  --z-overlay: 50;
+  --z-toast: 60;
+  --z-tooltip: 70;
+  /* Ledger (navigation.md §4, v2 V2.6): 240 px; 184 px at 768–1023. The delta column is 0 unless a
+     visible row is notable ([data-notable] on the ledger). */
+  --ix-w: 15rem;
+  --ix-pad-x: 0.75rem;
+  --ix-delta-w: 0rem;
+  --frame-max: 110rem;
+  --gutter: 1.5rem;
+  /* Settings templates (settings.md §3): form, aside, section nav, gaps, collection max, sheet,
+     table rows (44 / 52 px for two-line cells). */
+  --set-form: 40rem;
+  --set-aside: 20rem;
+  --set-nav: 12rem;
+  --set-gap: 2rem;
+  /* ui-refinement-v3 §2.1: the `wide` page container (settings, All sites, Add site). */
+  --page-wide: 72rem;
+  /* Alias until WP1 drops it. */
+  --set-wide: var(--page-wide);
+  /* T2 row control column (D17). */
+  --set-control: 16rem;
+  --sheet-w: 28rem;
+  --set-row: 2.75rem;
+  --set-row-2: 3.25rem;
+  @media (width < 64rem) {
+    --ix-w: 11.5rem;
+    --gutter: 1rem;
+  }
+}
+[data-notable] {
+  --ix-delta-w: 2.75rem;
+  @media (width < 64rem) {
+    --ix-delta-w: 0.75rem;
+  }
+}
+
+/* ---------- Semantic: dark ---------- */
+.dark {
+  color-scheme: dark;
+  --bg: var(--n-950);
+  --card: var(--n-925);
+  --raised: var(--n-900);
+  --muted: var(--n-850);
+  --selected: var(--n-800);
+  --subtle: var(--n-900);
+  --fg: var(--n-50);
+  --fg-muted: var(--n-400);
+  --fg-subtle: var(--n-425);
+  --border: var(--n-800);
+  --border-strong: var(--n-750);
+  --border-input: var(--n-490);
+  --primary: var(--n-50);
+  --primary-hover: var(--n-200);
+  --primary-active: var(--n-300);
+  --primary-fg: var(--n-950);
+  --ring: var(--n-50);
+  --brand: var(--teal-400);
+  --success: var(--green-400);
+  --success-subtle: var(--green-900);
+  --warning: var(--amber-400);
+  --warning-subtle: var(--amber-900);
+  --warning-subtle-fg: var(--amber-400);
+  --danger: var(--red-400);
+  --danger-fg: var(--n-950);
+  --danger-subtle: var(--red-900);
+  --info: var(--blue-400);
+  --info-subtle: var(--blue-900);
+  --danger-border: #5a2224;
+  --warning-border: #57400f;
+  --success-border: #1f4a2b;
+  --info-border: #1f3f66;
+  --overlay: oklch(0 0 0 / 0.6);
+  --tooltip-bg: var(--n-200);
+  --tooltip-fg: var(--n-950);
+  --bar-fill-opacity: 50%;
+
+  --series-1: #1fae9d;
+  --series-2: #e8793a;
+  --series-3: #5b8ff0;
+  --series-4: #c99415;
+  --series-5: #e0649f;
+  --series-6: #6fae38;
+  --series-7: #9580f0;
+  --series-8: #ea5f5f;
+  --compare: #6e747a;
+  --other: #70767c;
+
+  --elev-xs: none;
+  --elev-floating: 0 8px 24px -6px oklch(0 0 0 / 0.6), inset 0 1px 0 oklch(1 0 0 / 0.06);
+  --elev-dialog: 0 24px 48px -12px oklch(0 0 0 / 0.7), inset 0 1px 0 oklch(1 0 0 / 0.06);
+}
+
+/* ---------- Increase contrast (§3.2) ---------- */
+@media (prefers-contrast: more) {
+  :root:not(.dark),
+  .light {
+    --fg-muted: var(--n-700);
+    --fg-subtle: var(--n-600);
+    --border: var(--n-475);
+    --success-subtle: var(--card);
+    --warning-subtle: var(--card);
+    --danger-subtle: var(--card);
+    --info-subtle: var(--card);
+    --bar-fill-opacity: 60%;
+  }
+  .dark {
+    --fg-muted: var(--n-300);
+    --fg-subtle: var(--n-400);
+    --border: var(--n-490);
+    --success-subtle: var(--card);
+    --warning-subtle: var(--card);
+    --danger-subtle: var(--card);
+    --info-subtle: var(--card);
+    --bar-fill-opacity: 70%;
+  }
+}
+
+/* ---------- Density and pointer (§3.11) ---------- */
+[data-density="compact"] {
+  --control-h: 1.75rem;
+  --control-h-sm: 1.5rem;
+  --chip-h: 1.5rem;
+  --tab-h: 2rem;
+  --row-h: 2rem;
+  --nav-item-h: 1.75rem;
+  --card-p: 1rem;
+  --hit-min: 1.5rem;
+}
+@media (pointer: coarse) {
+  :root,
+  [data-density="compact"] {
+    --control-h: 2.75rem;
+    --control-h-sm: 2.75rem;
+    --chip-h: 2.75rem;
+    --tab-h: 2.75rem;
+    --day-h: 2.75rem;
+    --row-h: 2.75rem;
+    --nav-item-h: 2.75rem;
+    --card-p: 1rem;
+    --hit-min: 2.75rem;
+    --toolbar-h: 3.75rem;
+  }
+}
+
+/* ---------- Transparency and motion preferences ---------- */
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  :root {
+    --material-opacity: 100%;
+    --material-blur: 0px;
+  }
+}
+@supports not (backdrop-filter: blur(1px)) {
+  :root {
+    --material-opacity: 100%;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --duration-fast: 100ms;
+    --duration-base: 100ms;
+    --duration-slow: 100ms;
+    --duration-chart: 0ms;
+  }
+}
+
+/* ---------- Tailwind theme mapping ---------- */
+@theme inline {
+  --color-background: var(--bg);
+  --color-card: var(--card);
+  --color-raised: var(--raised);
+  --color-muted: var(--muted);
+  --color-selected: var(--selected);
+  --color-subtle: var(--subtle);
+  --color-fg: var(--fg);
+  --color-fg-muted: var(--fg-muted);
+  --color-fg-subtle: var(--fg-subtle);
+  --color-border: var(--border);
+  --color-border-strong: var(--border-strong);
+  --color-border-input: var(--border-input);
+  --color-primary: var(--primary);
+  --color-primary-hover: var(--primary-hover);
+  --color-primary-active: var(--primary-active);
+  --color-primary-fg: var(--primary-fg);
+  --color-ring: var(--ring);
+  --color-brand: var(--brand);
+  --color-success: var(--success);
+  --color-success-subtle: var(--success-subtle);
+  --color-warning: var(--warning);
+  --color-warning-subtle: var(--warning-subtle);
+  --color-warning-subtle-fg: var(--warning-subtle-fg);
+  --color-danger: var(--danger);
+  --color-danger-fg: var(--danger-fg);
+  --color-danger-subtle: var(--danger-subtle);
+  --color-info: var(--info);
+  --color-info-subtle: var(--info-subtle);
+  --color-danger-border: var(--danger-border);
+  --color-warning-border: var(--warning-border);
+  --color-success-border: var(--success-border);
+  --color-info-border: var(--info-border);
+  --color-overlay: var(--overlay);
+  --color-tooltip: var(--tooltip-bg);
+  --color-tooltip-fg: var(--tooltip-fg);
+  --color-series-1: var(--series-1);
+  --color-series-2: var(--series-2);
+  --color-series-3: var(--series-3);
+  --color-series-4: var(--series-4);
+  --color-series-5: var(--series-5);
+  --color-series-6: var(--series-6);
+  --color-series-7: var(--series-7);
+  --color-series-8: var(--series-8);
+  --color-compare: var(--compare);
+  --color-other: var(--other);
+
+  /* Deprecated aliases (phase 1 names) until pages migrate. */
+  --color-foreground: var(--fg);
+  --color-muted-foreground: var(--fg-muted);
+  --color-input: var(--border-input);
+  --color-primary-foreground: var(--primary-fg);
+  --color-positive: var(--success);
+  --color-negative: var(--danger);
+  --color-chart-1: var(--series-1);
+  --color-chart-2: var(--other);
+
+  --shadow-xs: var(--elev-xs);
+  --shadow-floating: var(--elev-floating);
+  --shadow-dialog: var(--elev-dialog);
+
+  --font-sans:
+    "Geist", "Geist Fallback", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto,
+    sans-serif;
+  --font-mono:
+    "Geist Mono", ui-monospace, "SFMono-Regular", "Cascadia Code", Menlo, Consolas, monospace;
+
+  /* Type roles (§3.4). rem-based so browser font size and 200 % zoom scale them. */
+  --text-hero: 3rem;
+  --text-hero--line-height: 3.25rem;
+  --text-hero--font-weight: 600;
+  --text-hero--letter-spacing: -0.025em;
+  --text-kpi-display: 1.75rem;
+  --text-kpi-display--line-height: 2rem;
+  --text-kpi-display--font-weight: 600;
+  --text-kpi-display--letter-spacing: -0.02em;
+  --text-kpi: 1.375rem;
+  --text-kpi--line-height: 2rem;
+  --text-kpi--font-weight: 600;
+  --text-kpi--letter-spacing: -0.015em;
+  --text-title1: 1.375rem;
+  --text-title1--line-height: 1.75rem;
+  --text-title1--font-weight: 600;
+  --text-title1--letter-spacing: -0.01em;
+  --text-title2: 0.9375rem;
+  --text-title2--line-height: 1.25rem;
+  --text-title2--font-weight: 600;
+  --text-title2--letter-spacing: -0.005em;
+  --text-headline: 0.8125rem;
+  --text-headline--line-height: 1.125rem;
+  --text-headline--font-weight: 600;
+  --text-body: 0.875rem;
+  --text-body--line-height: 1.25rem;
+  --text-callout: 0.8125rem;
+  --text-callout--line-height: 1.125rem;
+  --text-caption: 0.75rem;
+  --text-caption--line-height: 1rem;
+  --text-caption--font-weight: 500;
+  --text-tick: 0.75rem;
+  --text-tick--line-height: 1rem;
+  --text-prose: 1rem;
+  --text-prose--line-height: 1.5rem;
+
+  --animate-fade-in: fade-in var(--duration-base) var(--ease-enter);
+  --animate-fade-out: fade-out var(--duration-fast) var(--ease-exit);
+  --animate-pop-in: pop-in var(--duration-base) var(--ease-enter);
+  --animate-sheet-in-right: sheet-in-right var(--duration-slow) var(--ease-enter);
+  --animate-sheet-in-left: sheet-in-left var(--duration-slow) var(--ease-enter);
+  --animate-sheet-in-bottom: sheet-in-bottom var(--duration-slow) var(--ease-enter);
+  --animate-pulse-soft: pulse-soft 1.5s ease-in-out infinite;
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes fade-out {
+  to {
+    opacity: 0;
+  }
+}
+@keyframes pop-in {
+  from {
+    opacity: 0;
+    transform: scale(0.98);
+  }
+}
+@keyframes sheet-in-right {
+  from {
+    transform: translateX(100%);
+  }
+}
+@keyframes sheet-in-left {
+  from {
+    transform: translateX(-100%);
+  }
+}
+@keyframes sheet-in-bottom {
+  from {
+    transform: translateY(100%);
+  }
+}
+@keyframes pulse-soft {
+  50% {
+    opacity: 0.6;
+  }
+}
+
+/* Floating material (§3.3). Never on content (cards, tables, charts, chips). */
+@utility material {
+  background-color: color-mix(in oklch, var(--raised) var(--material-opacity), transparent);
+  backdrop-filter: blur(var(--material-blur)) saturate(var(--material-saturate));
+}
+@utility material-toolbar {
+  background-color: color-mix(in oklch, var(--bg) var(--material-opacity), transparent);
+  backdrop-filter: blur(var(--material-blur)) saturate(var(--material-saturate));
+}
+/* Extends the hit area to the minimum target without changing the visual (§3.11). */
+@utility hit-area {
+  position: relative;
+  &::before {
+    content: "";
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: max(100%, var(--hit-min));
+    height: max(100%, var(--hit-min));
+    transform: translate(-50%, -50%);
+  }
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+  html {
+    /* The sticky bar + a sticky table header never cover the focused element (2.4.11, v3 §2.10). */
+    scroll-padding-top: calc(var(--toolbar-h) + 2.5rem);
+    scroll-padding-bottom: 4rem;
+    /* One vertical scroll container (the document); no layout shift when it appears. */
+    scrollbar-gutter: stable;
+    -webkit-text-size-adjust: 100%;
+  }
+  /* Dialogs and ⌘K lock scrolling (react-remove-scroll) and add the scrollbar width as body margin;
+     the stable gutter above already keeps that space, so the margin shifted the page 15 px. */
+  html body[data-scroll-locked] {
+    /* biome-ignore lint/complexity/noImportantStyles: overrides the scroll lock's own !important. */
+    margin-right: 0 !important;
+  }
+  /* A scrim dims the root scrollbar gutter too (accept-usability M2): the gutter shows the canvas,
+     which a fixed scrim can't cover. body keeps its own --bg, so only the gutter changes. */
+  html:has([data-scrim][data-state="open"]) {
+    background: linear-gradient(var(--overlay), var(--overlay)), var(--bg);
+  }
+  body {
+    /* No horizontal page overflow at any width; clip (not hidden) keeps position: sticky working. */
+    overflow-x: clip;
+    @apply bg-background font-sans text-body text-fg antialiased;
+  }
+  :focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+  ::placeholder {
+    color: var(--fg-subtle);
+    opacity: 1;
+  }
+  @media (pointer: coarse) {
+    input,
+    select,
+    textarea {
+      font-size: 1rem;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    ::before,
+    ::after {
+      /* biome-ignore lint/complexity/noImportantStyles: reduced motion must beat component animations. */
+      animation-iteration-count: 1 !important;
+      /* biome-ignore lint/complexity/noImportantStyles: reduced motion must beat smooth scrolling. */
+      scroll-behavior: auto !important;
+    }
+    .animate-pop-in,
+    .animate-sheet-in-right,
+    .animate-sheet-in-left,
+    .animate-sheet-in-bottom {
+      animation-name: fade-in;
+    }
+    .animate-pulse-soft {
+      animation: none;
+    }
+  }
+}
+
+/* "You are here" in a navigation list (v3 §2.6): a 2 × 16 px ink tick at the leading edge.
+   Ledger rows, settings ledger, T4 section nav, the DataTable row whose sheet is open. */
+@utility current-tick {
+  position: relative;
+  &::before {
+    content: "";
+    position: absolute;
+    left: 0;
+    top: 50%;
+    translate: 0 -50%;
+    width: 2px;
+    height: 1rem;
+    border-radius: 1px;
+    background: var(--fg);
+  }
+  @media (forced-colors: active) {
+    &::before {
+      background: Highlight;
+    }
+  }
+}
+
+/* Forced colors: unlayered so it beats the utility layer (text colors inside selections). */
+@media (forced-colors: active) {
+  :focus-visible {
+    outline-color: Highlight;
+  }
+  /* A .current-tick row is marked by its Highlight tick alone (v3 §2.6), never a filled box. */
+  [aria-selected="true"],
+  [aria-current="page"]:not(.current-tick),
+  [aria-pressed="true"],
+  [data-state="checked"] {
+    background: Highlight;
+    color: HighlightText;
+    forced-color-adjust: none;
+  }
+  :is(
+      [aria-selected="true"],
+      [aria-current="page"]:not(.current-tick),
+      [aria-pressed="true"],
+      [data-state="checked"]
+    )
+    * {
+    color: HighlightText;
+    forced-color-adjust: none;
+  }
+  /* The KPI delta overlays its pressed button as a sibling: no Canvas backplate on Highlight. */
+  [aria-pressed="true"] ~ * :is([role="img"], [role="img"] *) {
+    color: HighlightText;
+    background: transparent;
+    forced-color-adjust: none;
+  }
+}

@@ -1,0 +1,367 @@
+// Package app wires adnek's packages into one running process. It is the only
+// package that knows the concrete implementations (Postgres, ClickHouse, NATS, Valkey);
+// domain packages only see the small interfaces they declare.
+package app
+
+import (
+	"context"
+	"fmt"
+	"log/slog"
+	"net/http"
+	"os"
+	"time"
+
+	"golang.org/x/sync/errgroup"
+
+	"github.com/adnek-com/adnek/internal/api"
+	"github.com/adnek-com/adnek/internal/audit"
+	"github.com/adnek-com/adnek/internal/collector"
+	"github.com/adnek-com/adnek/internal/config"
+	"github.com/adnek-com/adnek/internal/enrich"
+	"github.com/adnek-com/adnek/internal/httpserver"
+	"github.com/adnek-com/adnek/internal/ingest"
+	"github.com/adnek-com/adnek/internal/mcpserver"
+	"github.com/adnek-com/adnek/internal/notify"
+	"github.com/adnek-com/adnek/internal/oauth"
+	"github.com/adnek-com/adnek/internal/observability"
+	"github.com/adnek-com/adnek/internal/querylimit"
+	"github.com/adnek-com/adnek/internal/queue"
+	"github.com/adnek-com/adnek/internal/retention"
+	"github.com/adnek-com/adnek/internal/semantic"
+	"github.com/adnek-com/adnek/internal/session"
+	"github.com/adnek-com/adnek/internal/sites"
+	"github.com/adnek-com/adnek/internal/storage/clickhouse"
+	"github.com/adnek-com/adnek/internal/storage/postgres"
+	"github.com/adnek-com/adnek/tracker"
+	"github.com/adnek-com/adnek/web"
+)
+
+const (
+	// ponytail: fixed max age of an unconsumed backlog (acked messages are deleted at once); make it
+	// configurable if a deployment must buffer longer outages.
+	streamMaxAge = 72 * time.Hour
+	consumerName = "adnek-ingest"
+)
+
+// Migrate applies all Postgres and ClickHouse migrations, including the legacy token data step (M2).
+func Migrate(ctx context.Context, cfg config.Config) error {
+	if err := migratePostgres(ctx, cfg.PostgresURL, slog.Default()); err != nil {
+		return err
+	}
+	return migrateClickHouse(ctx, cfg)
+}
+
+// chMigrateLockKey is the Postgres advisory lock key of the ClickHouse migrations ("adnekchm").
+const chMigrateLockKey int64 = 0x61646e656b63686d
+
+// migrateClickHouse runs the ClickHouse migrations under a Postgres advisory lock (Postgres is always configured
+// where ClickHouse is), so two processes migrating at once (migrate on start with several replicas, a migrate Job
+// next to a starting pod) never run the INSERT ... SELECT backfills twice.
+func migrateClickHouse(ctx context.Context, cfg config.Config) error {
+	return postgres.WithAdvisoryLock(ctx, cfg.PostgresURL, chMigrateLockKey, func(ctx context.Context) error {
+		return clickhouse.Migrate(ctx, cfg.ClickHouseURL)
+	})
+}
+
+// needs lists the backing services the enabled roles use. query (api/mcp) needs Postgres on every
+// request; the collector only at startup and once per day (sites and salt are cached).
+type needs struct{ postgres, clickhouse, queue, query bool }
+
+func needsFor(cfg config.Config) needs {
+	query := cfg.HasRole(config.RoleAPI) || cfg.HasRole(config.RoleMCP)
+	return needs{
+		postgres:   query || cfg.HasRole(config.RoleCollector) || cfg.HasRole(config.RoleWorker), // tokens, sites, salts, retention
+		clickhouse: query || cfg.HasRole(config.RoleWorker),
+		queue:      cfg.HasRole(config.RoleCollector) || cfg.HasRole(config.RoleWorker),
+		query:      query,
+	}
+}
+
+// Run starts the enabled roles and blocks until ctx is done (returns nil) or a component fails.
+// Shutdown order: HTTP server first, then the queue consumer, then (deferred) stores and NATS.
+func Run(ctx context.Context, cfg config.Config, version string) error {
+	log, err := observability.NewLogger(cfg.LogLevel, cfg.LogFormat, os.Stderr)
+	if err != nil {
+		return err
+	}
+	slog.SetDefault(log) // api, auth and mcpserver log through slog.Default
+
+	n := needsFor(cfg)
+	srv := httpserver.New(cfg.HTTPAddr, cfg.MetricsAddr, log)
+	srv.SetReadTimeout(cfg.HTTPReadTimeout) // headers and body of every request (slow clients)
+	mux := srv.Mux()
+	srv.Use(web.SecurityHeaders(cfg.BaseURL)) // CSP, nosniff, Referrer-/Permissions-Policy, HSTS on https
+
+	if cfg.MigrateOnStart {
+		if n.postgres {
+			if err := retryConn(ctx, log, "postgres", retryFirstDelay, retryBudget, func(ctx context.Context) error {
+				return migratePostgres(ctx, cfg.PostgresURL, log)
+			}); err != nil {
+				return err
+			}
+		}
+		if n.clickhouse {
+			if err := retryConn(ctx, log, "clickhouse", retryFirstDelay, retryBudget, func(ctx context.Context) error {
+				return migrateClickHouse(ctx, cfg)
+			}); err != nil {
+				return err
+			}
+		}
+	}
+
+	var pg *postgres.DB
+	if n.postgres {
+		if pg, err = postgres.Open(ctx, cfg.PostgresURL); err != nil {
+			return err
+		}
+		defer pg.Close()
+		// Not for collector-only pods: a Postgres blip must not pull them out of the Service and lose beacons.
+		if n.query {
+			srv.AddReadinessCheck("postgres", pg.Ping)
+		}
+	}
+	// Every process with Postgres keeps the site registry: the collector checks events against it, the worker
+	// orgs, and the HTTP layer tells tracking hosts apart from the admin host (docs/tracking/multi-domain.md).
+	var reg *sites.Registry
+	if n.postgres {
+		reg = sites.NewRegistry(pg.ListRegistrySites, cfg.SiteRefreshInterval, log) // without roll-ups, with site groups
+		if err := reg.Refresh(ctx); err != nil {
+			return fmt.Errorf("load sites: %w", err)
+		}
+	}
+	srv.SetInstanceID(cfg.InstanceID())
+	hosts := httpserver.HostPolicy{Admin: cfg.AdminHostnames(), Strict: cfg.StrictHosts, Trusted: cfg.TrustedProxies,
+		Collector: cfg.HasRole(config.RoleCollector)}
+	var knownHost func(context.Context, string) bool
+	if reg != nil {
+		hosts.Tracking, knownHost = reg.IsTrackingHost, reg.LookupTrackingHost
+	}
+	srv.SetHostPolicy(hosts)
+	// Caddy's on-demand TLS asks here before it requests a certificate (deploy/compose/Caddyfile).
+	srv.HandleInternal("GET /internal/tls-allowed", httpserver.TLSAllowed(hosts.Admin, knownHost))
+	var chdb *clickhouse.DB
+	if n.clickhouse {
+		if chdb, err = clickhouse.Open(ctx, cfg.ClickHouseURL); err != nil {
+			return err
+		}
+		defer func() { _ = chdb.Close() }()
+		srv.AddReadinessCheck("clickhouse", chdb.Ping)
+	}
+
+	// Background components start only once everything is wired, so an early return leaks nothing.
+	var (
+		worker       func(context.Context) error
+		backlog      func(context.Context) error // queue backlog gauges (worker role)
+		retentionJob *retention.Job
+		auditJob     *audit.Job // audit_events partitions, IP truncation and retention (api/mcp roles write audit events)
+		oauthSrv     *oauth.Server
+		notifyJob    *notify.Job         // alerts, scheduled reports, delivery outbox (one pod via advisory lock)
+		rollupJob    *semantic.RollupJob // daily rollups of closed days (one pod via advisory lock, semantic/rollup.go)
+	)
+	if n.queue {
+		url, storeDir := cfg.NATSURL, ""
+		if url == "" {
+			storeDir = cfg.NATSDataDir
+		}
+		maxBytes, err := queue.MaxBytes(cfg.QueueMaxBytes, storeDir, log)
+		if err != nil {
+			return err
+		}
+		if url == "" {
+			embedded, shutdown, err := queue.StartEmbedded(cfg.NATSDataDir, log)
+			if err != nil {
+				return err
+			}
+			defer shutdown()
+			url = embedded
+		}
+		nc, js, err := queue.Connect(url, log)
+		if err != nil {
+			return err
+		}
+		defer nc.Close() // deferred after shutdown, so it runs before the embedded server stops
+		srv.AddReadinessCheck("nats", func(context.Context) error {
+			if !nc.IsConnected() {
+				return fmt.Errorf("nats %s", nc.Status())
+			}
+			return nil
+		})
+		if err := queue.EnsureStream(ctx, js, cfg.NATSReplicas, streamMaxAge, maxBytes, log); err != nil {
+			return err
+		}
+
+		if cfg.HasRole(config.RoleCollector) {
+			userIDKey, _ := cfg.PseudonymKeyBytes() // nil (no ADNEK_SECRET_KEY): user ids are dropped; an invalid key fails config
+			collector.New(collector.Options{
+				Sites: reg, Salts: pg, Publisher: queue.NewPublisher(js),
+				TrustedProxies: cfg.TrustedProxies, Log: log,
+				Rate: cfg.CollectorRate, Burst: cfg.CollectorBurst,
+				UserIDKey: userIDKey,
+			}).Routes(mux)
+			mux.Handle("GET /adnek.js", trackerHandler(tracker.Script()))
+			mux.Handle("GET /adnek-ext.js", trackerHandler(tracker.Extension())) // vitals + content
+		}
+
+		if cfg.HasRole(config.RoleWorker) {
+			enr, err := enrich.New(cfg.GeoIPPath)
+			if err != nil {
+				return err
+			}
+			defer func() { _ = enr.Close() }()
+			var store session.Store = session.NewMemory(cfg.SessionTimeout, cfg.SessionMaxBytes)
+			if cfg.ValkeyURL != "" {
+				v, err := session.NewValkey(cfg.ValkeyURL, cfg.SessionTimeout)
+				if err != nil {
+					return err
+				}
+				defer v.Close()
+				srv.AddReadinessCheck("valkey", v.Ping)
+				store = v
+			}
+			w := ingest.NewWorker(withEventHook(chdb, pg, reg, cfg, log), store, enr, log).VerifyOrgs(reg).DedupOrders(chdb).DedupRedeliveries(chdb)
+			worker = func(ctx context.Context) error {
+				if n, err := queue.ReplayDeadLetters(ctx, js); err != nil || n > 0 { // once per start (queue.go)
+					log.Warn("dead letters replayed into the event stream", "messages", n, "err", err)
+				}
+				return queue.Consume(ctx, js, consumerName, cfg.IngestBatchSize, cfg.IngestFlushInterval, w.Handle, log)
+			}
+			retentionJob = &retention.Job{Store: pg, Events: chdb, Log: log, Deletions: pg, Purger: chdb}
+			backlog = func(ctx context.Context) error { return queue.WatchBacklog(ctx, js, consumerName, 15*time.Second, log) }
+		}
+	}
+
+	if n.query {
+		cat := semantic.DefaultCatalog().WithSessionTimeout(cfg.SessionTimeout) // visits in the sessions table
+		eng := semantic.NewEngine(chdb.Conn, cat, cfg.QueryTimeout)
+		eng.UseGoals(pg, 30*time.Second) // goal metrics resolve per query from Postgres, cached per org
+		eng.UseSites(reg)                // currency amounts are never summed across currencies
+		eng.UseNetwork(reg)              // own_network channel and the site network
+		eng.UseSiteZones(reg)            // rollup days also in each non-UTC site's own zone
+		rollupJob = &semantic.RollupJob{Engine: eng, Lock: pg, Log: log}
+		// Per-org cap of concurrent analytics queries (REST, MCP, realtime snapshots); excess waits 2 s, then 429.
+		lim := querylimit.New(cfg.QueryConcurrencyPerOrg, 2*time.Second)
+		runner := lim.Runner(eng)
+		id, err := newIdentity(cfg, pg, log)
+		if err != nil {
+			return err
+		}
+		auditJob = id.job
+		// One realtime snapshot per site per 4 s, shared by REST, /live streams (5 s ticks) and MCP.
+		rt := semantic.NewRealtimeCache(lim.Realtime(eng.Realtime), 4*time.Second)
+		if cfg.HasRole(config.RoleAPI) {
+			visits, auditIDs, err := newVisitLog(cfg, eng, lim, log)
+			if err != nil {
+				return err
+			}
+			gdpr, err := newGDPR(cfg, eng)
+			if err != nil {
+				return err
+			}
+			notifier, err := newNotifier(cfg, pg, runner, cat, id.mail, log)
+			if err != nil {
+				return err
+			}
+			notifyJob = &notify.Job{Svc: notifier}
+			api.Register(mux, api.Options{
+				Visits: visits, AuditIDs: auditIDs, Notify: notifier,
+				Sites: pg, Activity: chdb, Names: pg, Engine: runner, Catalog: cat, Version: version,
+				Auth: id.auth, IAM: id.svc, Audit: id.audit, Mail: id.mail, BaseURL: cfg.BaseURL,
+				Realtime: rt, Shutdown: ctx.Done(), Goals: pg, GoalsChanged: eng.ForgetGoals,
+				Privacy: pg, Tracking: pg,
+				SiteWriter: pg, SiteEvents: chdb, SitesChanged: refreshSites(reg, log),
+				OAuthGrants: pg, AuditLog: pg, Segments: pg,
+				Transitions: lim.Transitions(eng.Transitions),
+				Funnels:     pg, RunFunnel: lim.Funnel(eng.Funnel), RunFunnels: lim.FunnelBatch(eng.FunnelBatch),
+				Orders: lim.Orders(eng.Orders),
+				Orgs:   pg, AllowOrgCreate: cfg.AllowOrgCreate,
+				AdminHosts: hosts.Admin, InstanceID: cfg.InstanceID(), PublicIPs: cfg.PublicIPs,
+				Dashboards: pg,
+				GDPR:       gdpr, VisitDeleter: chdb,
+				CustomReports: pg,
+				Preferences:   pg,
+				SSO:           id.sso,
+				OrgDefaults:   pg,
+				SiteGroups:    pg, GroupJourneys: lim.GroupJourneys(eng.GroupJourneys), GroupFunnel: lim.GroupFunnel(eng.GroupFunnel),
+			})
+			if err := id.bootstrap(ctx, cfg, log); err != nil {
+				return err
+			}
+			if id.sso != nil {
+				id.sso.Mount(mux) // GET /api/v1/auth/sso/start and /callback (browser redirects)
+			}
+		}
+		var challenger mcpserver.Challenger // stays a nil interface when OAuth is off
+		if id.oauth != nil {
+			challenger = id.oauth
+			id.oauth.Mount(mux) // metadata + /oauth/* as exact paths: /oauth/consent stays with the SPA
+			oauthSrv = id.oauth
+		}
+		if cfg.HasRole(config.RoleMCP) {
+			mux.Handle("/mcp", mcpserver.Handler(mcpserver.Options{
+				Sites: pg, Activity: chdb, Engine: runner, Catalog: cat, Auth: id.auth, Version: version,
+				Realtime: rt, Goals: pg, OAuth: challenger, Segments: pg, Dimensions: pg,
+				Transitions: lim.Transitions(eng.Transitions),
+				Funnels:     pg, RunFunnel: lim.Funnel(eng.Funnel),
+				Explore: pg, Audit: id.audit,
+				Groups: pg, GroupJourneys: lim.GroupJourneys(eng.GroupJourneys),
+			}))
+		}
+	}
+	if cfg.HasRole(config.RoleWeb) {
+		mux.Handle("/", web.Handler())
+		// AGPL-3.0 §13: every user of the UI is offered the source (About › Source code links here).
+		mux.Handle("GET /source", http.RedirectHandler(cfg.SourceURL, http.StatusFound))
+		if pg != nil { // public dashboard pages are framable only by their link's embed origins (else 'none')
+			mux.Handle("GET /share/d/{token}", api.ShareFrame(pg, web.Handler()))
+		}
+	}
+
+	g, gctx := errgroup.WithContext(ctx)
+	if reg != nil {
+		g.Go(func() error { return reg.Run(gctx) })
+	}
+	if retentionJob != nil {
+		g.Go(func() error { return retentionJob.Run(gctx) })
+	}
+	if auditJob != nil {
+		g.Go(func() error { return auditJob.Run(gctx) })
+	}
+	if notifyJob != nil {
+		g.Go(func() error { return notifyJob.Run(gctx) })
+	}
+	if rollupJob != nil {
+		g.Go(func() error { return rollupJob.Run(gctx) })
+	}
+	if oauthSrv != nil {
+		g.Go(func() error { oauthSrv.RunCleanup(gctx); return nil })
+	}
+	// The consumer keeps running while the HTTP server drains and is stopped right after it.
+	consumeCtx, stopConsumer := context.WithCancel(context.WithoutCancel(gctx))
+	defer stopConsumer()
+	if worker != nil {
+		g.Go(func() error { return worker(consumeCtx) })
+		g.Go(func() error { return backlog(gctx) })
+	}
+	g.Go(func() error {
+		defer stopConsumer()
+		return srv.Run(gctx, cfg.ShutdownTimeout)
+	})
+	log.Info("adnek started", "version", version, "roles", cfg.Roles)
+	return g.Wait()
+}
+
+// trackerHandler serves the embedded tracker script to any site (CORS *).
+func trackerHandler(script []byte) http.HandlerFunc {
+	return func(w http.ResponseWriter, _ *http.Request) {
+		if script == nil {
+			http.Error(w, "tracker not built: run `pnpm --filter @adnek/tracker build`", http.StatusNotFound)
+			return
+		}
+		h := w.Header()
+		h.Set("Content-Type", "application/javascript; charset=utf-8")
+		h.Set("Cache-Control", "public, max-age=3600")
+		h.Set("Access-Control-Allow-Origin", "*")
+		h.Set("X-Content-Type-Options", "nosniff")
+		_, _ = w.Write(script)
+	}
+}

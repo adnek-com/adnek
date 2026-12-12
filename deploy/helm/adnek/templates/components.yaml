@@ -1,0 +1,224 @@
+{{- /* One Deployment + Service (+ HPA, PDB) per component: .Values.components (mode split) or "all" (mode all). */ -}}
+{{- $root := . -}}
+{{- $fullname := include "adnek.fullname" . -}}
+{{- range $name, $c := include "adnek.components" . | fromYaml }}
+{{- if $c.enabled }}
+{{- $component := printf "%s-%s" $fullname $name }}
+{{- /* mode all with the queue inside the pod: one replica, Recreate, a data volume for JetStream. */ -}}
+{{- $embedded := and (eq $name "all") $c.embeddedNATS }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $component }}
+  labels:
+    {{- include "adnek.labels" $root | nindent 4 }}
+    app.kubernetes.io/component: {{ $name }}
+spec:
+  {{- if not $c.autoscaling.enabled }}
+  replicas: {{ $c.replicas }}
+  {{- end }}
+  {{- if $embedded }}
+  # Two pods must never run the embedded queue on the same volume.
+  strategy:
+    type: Recreate
+  {{- end }}
+  selector:
+    matchLabels:
+      {{- include "adnek.selectorLabels" $root | nindent 6 }}
+      app.kubernetes.io/component: {{ $name }}
+  template:
+    metadata:
+      labels:
+        {{- include "adnek.selectorLabels" $root | nindent 8 }}
+        app.kubernetes.io/component: {{ $name }}
+      annotations:
+        checksum/config: {{ include (print $root.Template.BasePath "/config.yaml") $root | sha256sum }}
+        {{- with $root.Values.podAnnotations }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+    spec:
+      automountServiceAccountToken: false
+      {{- with $root.Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext:
+        {{- include "adnek.podSecurityContext" $root | nindent 8 }}
+      # Must be >= preStop sleep + ADNEK_SHUTDOWN_TIMEOUT + 5s so in-flight requests and batches drain.
+      terminationGracePeriodSeconds: {{ $root.Values.terminationGracePeriodSeconds }}
+      containers:
+        - name: adnek
+          image: {{ include "adnek.image" $root }}
+          imagePullPolicy: {{ $root.Values.image.pullPolicy }}
+          args: [serve]
+          ports:
+            - name: http
+              containerPort: 8080
+            - name: metrics
+              containerPort: 9090
+          # Keep serving while the endpoint removal propagates to ingress/kube-proxy, so beacons sent
+          # during rollouts and scale-downs are not refused. sleep action: distroless has no shell.
+          lifecycle:
+            preStop:
+              sleep: { seconds: 5 }
+          envFrom:
+            - configMapRef:
+                name: {{ $fullname }}
+            - secretRef:
+                name: {{ include "adnek.secretName" $root }}
+          env:
+            - name: ADNEK_ROLES
+              value: {{ $c.roles | quote }}
+            {{- if $embedded }}
+            - name: ADNEK_NATS_URL
+              value: ""
+            - name: ADNEK_NATS_REPLICAS
+              value: "1"
+            - name: ADNEK_NATS_DATA_DIR
+              value: /data/nats
+            {{- if not (or $c.natsVolume (hasKey $c.env "ADNEK_QUEUE_MAX_BYTES")) }}
+            # The default emptyDir has sizeLimit 2Gi, but the automatic size sees the node's disk: 1 GiB fits.
+            - name: ADNEK_QUEUE_MAX_BYTES
+              value: "1073741824"
+            {{- end }}
+            {{- end }}
+            {{- range $k, $v := $c.env }}
+            - name: {{ $k }}
+              {{- /* --set parses numbers as float64; print whole numbers without exponent (5000000, not 5e+06). */}}
+              {{- $s := toString $v }}
+              {{- if and (kindIs "float64" $v) (eq (float64 (int64 $v)) $v) }}{{ $s = int64 $v | toString }}{{ end }}
+              value: {{ $s | quote }}
+            {{- end }}
+          # startup: up to 60 s for connections (and the embedded queue) before liveness counts; liveness only
+          # restarts a hung process (/healthz has no dependencies); readiness takes the pod out of the Service
+          # while Postgres, ClickHouse, NATS or Valkey are unreachable (/readyz).
+          startupProbe:
+            httpGet: { path: /healthz, port: http }
+            periodSeconds: 2
+            failureThreshold: 30
+          livenessProbe:
+            httpGet: { path: /healthz, port: http }
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 3
+          readinessProbe:
+            httpGet: { path: /readyz, port: http }
+            periodSeconds: 5
+            timeoutSeconds: 3
+          resources:
+            {{- toYaml $c.resources | nindent 12 }}
+          securityContext:
+            {{- include "adnek.securityContext" $root | nindent 12 }}
+          {{- if or $c.volumeMounts $embedded }}
+          volumeMounts:
+            {{- if $embedded }}
+            - name: nats-data
+              mountPath: /data
+            {{- end }}
+            {{- with $c.volumeMounts }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+          {{- end }}
+      {{- if or $c.volumes $embedded }}
+      volumes:
+        {{- if $embedded }}
+        - name: nats-data
+          {{- toYaml ($c.natsVolume | default (dict "emptyDir" (dict "sizeLimit" "2Gi"))) | nindent 10 }}
+        {{- end }}
+        {{- with $c.volumes }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+      {{- end }}
+      {{- $spread := dict "kubernetes.io/hostname" $root.Values.topologySpread.hostname "topology.kubernetes.io/zone" $root.Values.topologySpread.zone }}
+      {{- if or $root.Values.topologySpread.hostname $root.Values.topologySpread.zone }}
+      topologySpreadConstraints:
+        {{- range $key, $when := $spread }}
+        {{- if $when }}
+        - maxSkew: 1
+          topologyKey: {{ $key }}
+          whenUnsatisfiable: {{ $when }}
+          # Tainted nodes (control plane, dedicated pools) would count as empty domains and block DoNotSchedule.
+          nodeTaintsPolicy: Honor
+          labelSelector:
+            matchLabels:
+              {{- include "adnek.selectorLabels" $root | nindent 14 }}
+              app.kubernetes.io/component: {{ $name }}
+          matchLabelKeys: [pod-template-hash]   # count only the current rollout's pods
+        {{- end }}
+        {{- end }}
+      {{- end }}
+      {{- with $root.Values.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with $root.Values.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with $root.Values.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $component }}
+  labels:
+    {{- include "adnek.labels" $root | nindent 4 }}
+    app.kubernetes.io/component: {{ $name }}
+spec:
+  selector:
+    {{- include "adnek.selectorLabels" $root | nindent 4 }}
+    app.kubernetes.io/component: {{ $name }}
+  ports:
+    - name: http
+      port: 80
+      targetPort: http
+    # Scraped by the ServiceMonitor; the Ingress only routes to "http", so /metrics is never public.
+    - name: metrics
+      port: 9090
+      targetPort: metrics
+{{- if $c.autoscaling.enabled }}
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: {{ $component }}
+  labels:
+    {{- include "adnek.labels" $root | nindent 4 }}
+    app.kubernetes.io/component: {{ $name }}
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: {{ $component }}
+  minReplicas: {{ $c.autoscaling.minReplicas }}
+  maxReplicas: {{ $c.autoscaling.maxReplicas }}
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target:
+          type: Utilization
+          averageUtilization: {{ $c.autoscaling.targetCPUUtilizationPercentage }}
+{{- end }}
+{{- if $c.pdb.enabled }}
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: {{ $component }}
+  labels:
+    {{- include "adnek.labels" $root | nindent 4 }}
+    app.kubernetes.io/component: {{ $name }}
+spec:
+  maxUnavailable: {{ $c.pdb.maxUnavailable }}
+  selector:
+    matchLabels:
+      {{- include "adnek.selectorLabels" $root | nindent 6 }}
+      app.kubernetes.io/component: {{ $name }}
+{{- end }}
+{{- end }}
+{{- end }}

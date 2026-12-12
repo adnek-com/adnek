@@ -1,0 +1,35 @@
+# Acceptance suite
+
+Playwright end-to-end tests that prove a fresh adnek is ready to deploy and to embed in a website. By default the
+suite starts its own isolated stack (`deploy/compose/docker-compose.yml` + `compose.e2e.yml`, unique project name,
+fresh volumes, ports 18580/18590, random `ADNEK_SECRET_KEY`) and removes it afterwards.
+
+```sh
+docker build -t adnek:dev .                       # the image under test (E2E_IMAGE to use another tag)
+pnpm install
+pnpm --filter @adnek/e2e exec playwright install chromium
+pnpm --filter @adnek/e2e e2e                      # whole suite, ~5 min
+pnpm --filter @adnek/e2e e2e tests/sites.spec.ts  # one file (the first-run setup always runs first)
+```
+
+| Variable | |
+|---|---|
+| `E2E_BASE_URL` | Run against an existing adnek instead of compose. Checks that need the containers (server log, CLI, database, metrics port) are skipped. |
+| `E2E_ADMIN_EMAIL`, `E2E_ADMIN_PASSWORD` | Owner account of an existing instance (password only, no second factor). |
+| `E2E_IMAGE` | Image for the compose stack, default `adnek:dev`. |
+| `E2E_PORT`, `E2E_METRICS_PORT`, `E2E_SITE_PORT` | Default 18580, 18590, 18581 (demo website). |
+| `E2E_KEEP=1`, `E2E_PROJECT`, `E2E_REUSE=1` | Keep the stack after the run; reuse a kept one (also set the same `ADNEK_SECRET_KEY` and `ADNEK_DB_PASSWORD`). |
+
+| File | Scenario |
+|---|---|
+| `01-first-run.spec.ts` | Setup token from the container log → wizard (admin, org, first site) → snippet, waiting → first event |
+| `auth.spec.ts` | Password sign-in/out, TOTP enrolment + sign-in, recovery code (single use), passkey via the CDP virtual authenticator, step-up "Confirm it's you" (session aged in Postgres) |
+| `iam.spec.ts` | Copy-link invitation → accept in a second browser → member sees only the granted site → role change → removal kills session and PAT → service token shown once → revoke → 401 |
+| `sites.spec.ts` | Add site → snippet → privacy (allowed host, excluded parameter) → `examples/website` embedded → reports, realtime, goal (retroactive), parameter stripped → delete with typed name |
+| `matomo.spec.ts` | Requests captured from the real matomo.js replayed to `/matomo.php` → reports |
+| `mcp.spec.ts` | MCP JSON-RPC with a PAT (scoped to the org); OAuth discovery → DCR → PKCE → consent screen → token → tools/list, audience, revoke |
+| `security.spec.ts` | Security headers, cookie flags, CSRF, tracker CORS, `/metrics` not public, no CSP violations, axe (0 serious/critical) |
+| `ui.spec.ts` | Select listboxes inside dialogs are clickable (`--z-popover` above `--z-overlay`) |
+
+CI runs the suite in the `e2e` job of `.github/workflows/ci.yml`; traces, screenshots, the HTML report and the
+server log (`test-results/adnek.log`) are uploaded as the `e2e-report` artifact on failure.

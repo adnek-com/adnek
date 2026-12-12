@@ -1,0 +1,123 @@
+# Configuration
+
+adnek reads all configuration from `ADNEK_*` environment variables; nothing is written to config files at runtime.
+With Docker Compose they go into `deploy/compose/.env` ([compose guide](install/docker-compose-vps.md#environment-and-secrets));
+in the Helm chart under `config` (plain values) and `secrets` ([Helm guide](install/kubernetes-helm.md)). A commented
+template of every variable is [`.env.example`](../.env.example).
+
+## Environment reference
+
+Every `ADNEK_*` variable the server reads (generated from the struct tags in
+[`internal/config/config.go`](../internal/config/config.go); keep it in sync). Durations use Go syntax (`30s`, `5m`),
+lists are comma separated, an empty value means unset. "Required" says when you have to set it yourself: the defaults
+of the base and connection URLs only fit local development (`make deps-up`). In the Helm chart,
+non-secret variables go under `config` and secrets under `secrets` (see [`values.yaml`](../deploy/helm/adnek/values.yaml));
+`*_FILE` variables read the value from a mounted file and never override an explicitly set value.
+
+| Variable | Default | Required | Description |
+|---|---|---|---|
+| `ADNEK_ROLES` | `all` | no | Roles of this process: `all` or a comma list of `collector`, `worker`, `api`, `mcp`, `web`. |
+| `ADNEK_HTTP_ADDR` | `:8080` | no | Listen address of the public port (tracker, UI, REST, MCP, OAuth, health). |
+| `ADNEK_METRICS_ADDR` | `:9090` | no | Internal port: Prometheus `/metrics` and Caddy's on-demand TLS check `/internal/tls-allowed`; never publish it. Empty disables. |
+| `ADNEK_BASE_URL` | `http://localhost:8080` | yes (production) | Public URL without trailing slash: snippets, links in emails, passkey defaults, HSTS (https), OAuth issuer (OAuth runs only when it is https or loopback http). |
+| `ADNEK_LOG_LEVEL` | `info` | no | `debug`, `info`, `warn`, `error`. |
+| `ADNEK_LOG_FORMAT` | `json` | no | `json` (one object per line) or `text`. |
+| `ADNEK_POSTGRES_URL` | `postgres://adnek:adnek@localhost:5432/adnek?sslmode=disable` | yes (production) | PostgreSQL connection URL (metadata, users, settings). |
+| `ADNEK_CLICKHOUSE_URL` | `clickhouse://adnek:adnek@localhost:9000/adnek` | yes (production) | ClickHouse connection URL (events). |
+| `ADNEK_NATS_URL` | – | when collector and worker run in separate processes | External NATS JetStream. Empty = embedded NATS (only when collector and worker share one process). |
+| `ADNEK_NATS_DATA_DIR` | `./data/nats` | no | Store of the embedded NATS server (the only runtime disk state). |
+| `ADNEK_NATS_REPLICAS` | `1` | no | JetStream stream replicas on an external NATS cluster (3 for HA). |
+| `ADNEK_QUEUE_MAX_BYTES` | `0` (automatic) | no | Byte limit of the event queue; dead letters get a tenth of it on top. When full, the collector rejects new events until the worker catches up. `0`: 10 GiB with external NATS; with embedded NATS half the free disk space at `ADNEK_NATS_DATA_DIR` when adnek starts, at most 10 GiB (logged at start). Below 1 GiB free adnek refuses to start and says so: free disk space, move the data dir, or set this explicitly. A smaller value than a stream already holds is not applied until the backlog drains (nothing is deleted). |
+| `ADNEK_VALKEY_URL` | – | with more than one worker process | Valkey/Redis for visitor sessions (`redis://`, `rediss://`). Empty = in-memory (single worker): every restart of the worker (each deploy) ends all open visits, and their next actions start new visits (mid-page entry, channel `direct`), so a restart with 300 live visitors adds about 300 visits. Use Valkey from tier M, or where deploys happen during traffic. |
+| `ADNEK_GEOIP_PATH` | – | no | MMDB file (DB-IP Lite or MaxMind) for country/region/city. Empty = no geo. |
+| `ADNEK_TRUSTED_PROXIES` | – | no | Comma list of CIDRs whose `X-Forwarded-For` (client IP) and `X-Forwarded-Host` (host separation) are trusted. Empty = headers ignored. |
+| `ADNEK_ADMIN_HOSTS` | – | no | Comma list of extra host names that serve the full surface (UI, API, MCP, OAuth) besides the host of `ADNEK_BASE_URL`, e.g. `localhost` or an internal name. Sites' tracking hosts serve only the collector paths ([multi-domain tracking](tracking/multi-domain.md)). |
+| `ADNEK_STRICT_HOSTS` | `false` | no | `true`: 404 for every request whose host is neither an admin host nor a configured tracking host (except `/healthz` and `/readyz` on IP addresses and `localhost`, for probes). `false` keeps single-host installs reachable under any name. |
+| `ADNEK_PUBLIC_IPS` | – | no | Comma list of the instance's public IPv4/IPv6 addresses: shown in Settings as the A/AAAA target of a site's tracking host and verified by its check. Empty = Settings explains how to find them. |
+| `ADNEK_SESSION_TIMEOUT` | `30m` | no | Inactivity after which a visit ends. |
+| `ADNEK_INGEST_BATCH_SIZE` | `5000` | no | Events per ClickHouse insert (worker). |
+| `ADNEK_INGEST_FLUSH_INTERVAL` | `1s` | no | Longest wait before a partial batch is inserted. |
+| `ADNEK_QUERY_TIMEOUT` | `30s` | no | Upper bound of one analytics query. |
+| `ADNEK_SITE_REFRESH_INTERVAL` | `30s` | no | How often collector and worker reload the site list. |
+| `ADNEK_MIGRATE_ON_START` | `true` | no | Run Postgres and ClickHouse migrations at start (the Helm chart sets `false` and uses a hook Job). |
+| `ADNEK_SHUTDOWN_TIMEOUT` | `20s` | no | Graceful drain time for HTTP requests and batches. |
+| `ADNEK_HTTP_READ_TIMEOUT` | `15s` | no | Read deadline for request headers and body (see Abuse limits). |
+| `ADNEK_SESSION_MAX_BYTES` | `268435456` | no | Heap budget of the in-memory session store in bytes (256 MiB). |
+| `ADNEK_COLLECTOR_RATE` | `50` | no | Events per second per client address on the collector; `0` disables. |
+| `ADNEK_COLLECTOR_BURST` | `200` | no | Burst of the collector token bucket. |
+| `ADNEK_QUERY_CONCURRENCY_PER_ORG` | `4` | no | Analytics queries running at once per organization; `0` disables. |
+| `ADNEK_SECRET_KEY` | – | recommended | 32 random bytes, base64 (`openssl rand -base64 32`): key-encryption key for TOTP secrets, passkey state and notification channel URLs and webhook secrets. Without it TOTP, passkeys and notification channels (Slack, Teams, webhooks) are off; password sign-in and email alerts work. |
+| `ADNEK_SECRET_KEY_FILE` | – | no | Read `ADNEK_SECRET_KEY` from this file (Docker/Kubernetes secrets). |
+| `ADNEK_SECRET_KEY_PREVIOUS` | – | no | During a key rotation: the old key. It only opens secrets sealed with it, until `adnek secrets rotate` has re-sealed them. `ADNEK_SECRET_KEY_PREVIOUS_FILE` reads it from a file. |
+| `ADNEK_PSEUDONYM_KEY` | `ADNEK_SECRET_KEY` | no | Key of user-id pseudonyms, audit id hashes and visit links. Pin it to the current secret key before the first rotation, so stored pseudonyms keep matching (GDPR lookups by user id). `ADNEK_PSEUDONYM_KEY_FILE` reads it from a file. |
+| `ADNEK_PASSKEY_RP_ID` | – | no | WebAuthn relying party id. Empty = host of `ADNEK_BASE_URL` (passkeys need a domain, not an IP). |
+| `ADNEK_PASSKEY_ORIGINS` | – | no | Comma list of allowed WebAuthn origins. Empty = origin of `ADNEK_BASE_URL`. |
+| `ADNEK_SMTP_URL` | – | for email alerts and reports | Optional mail server: `smtp://user@host:587` (STARTTLS) or `smtps://user@host:465`. Without it invitation links are shown to the inviter, reset links come from `adnek user reset-password`, and alert and report emails are not sent (logged as failed deliveries). |
+| `ADNEK_SMTP_PASSWORD` | – | no | SMTP password. |
+| `ADNEK_SMTP_PASSWORD_FILE` | – | no | Read `ADNEK_SMTP_PASSWORD` from this file. |
+| `ADNEK_MAIL_FROM` | – | with ADNEK_SMTP_URL | Sender address of emails. |
+| `ADNEK_ADMIN_EMAIL` | – | no | Headless first administrator, created at start only while no user exists. |
+| `ADNEK_ADMIN_PASSWORD` | – | with ADNEK_ADMIN_EMAIL | Password of that administrator. |
+| `ADNEK_ADMIN_PASSWORD_FILE` | – | no | Read `ADNEK_ADMIN_PASSWORD` from this file. |
+| `ADNEK_ADMIN_ORG` | – | no | Name of the organization created with that administrator when no organization exists (empty = `Default`). |
+| `ADNEK_OAUTH_DCR` | `true` | no | Dynamic Client Registration (`/oauth/register`) for MCP clients without a metadata document; default on until 2027-07. |
+| `ADNEK_ALLOW_ORG_CREATE` | `true` | no | Every signed-in user may create organizations (account menu › Create organization…, `POST /api/v1/orgs`) and becomes their owner. `false`: instance administrators only (the first user), e.g. for a shared instance where an operator hands out organizations. |
+| `ADNEK_SSO_PRIVATE_ISSUERS` | `false` | no | Single sign-on may reach identity providers on private, loopback or link-local addresses and over `http` (an internal Keycloak or ADFS). Also covers SAML metadata URLs. Off, IdP requests go through the same SSRF guard as webhooks (public addresses, `https`). See [single sign-on](sso-and-users.md#single-sign-on-oidc-and-saml). |
+| `ADNEK_SOURCE_URL` | `https://github.com/adnek-com/adnek` | no | Where `/source` (Settings › About › Source code) redirects: the source code of the running version (AGPL-3.0 §13). If you run a modified adnek, point it at your modified source (e.g. your fork's tag). The image also ships `/licenses` (LICENSE, NOTICE, third-party licences; served at `/third-party-licenses.txt`). |
+| `ADNEK_AUDIT_RETENTION_MONTHS` | `13` | no | How long the audit log keeps events; a daily job (one pod at a time) deletes older ones and drops whole monthly partitions. GDPR requests (`gdpr.*`) and instance-admin actions (`instance.*`) stay at least 36 months (GDPR Art. 5(2) accountability). `0` keeps everything. Instance admins (the first user; more via `adnek user instance-admin --email E --grant`) read the log of every organization under Settings › Instance › Audit log. |
+
+## Abuse limits
+
+The public port is unauthenticated (tracker) and the query API is expensive, so adnek bounds both. The defaults suit
+the [sizing tiers](install/README.md#sizing) and the chart's pod limits; tune them like any other env var.
+
+| Variable / setting | Default | What it bounds |
+|---|---|---|
+| `ADNEK_HTTP_READ_TIMEOUT` | `15s` | Read deadline for request headers and body on the main port (slowloris). Lifted once the body is read, so `/live` (SSE) and `/mcp` keep streaming. |
+| `ADNEK_SESSION_MAX_BYTES` | `268435456` (256 MiB) | Estimated heap of the in-process session store, in bytes (worker without Valkey; fits the chart's 1 GiB worker limit). When full, the visitors idle the longest are evicted (their next event starts a new visit). Metrics `adnek_session_store_bytes`, `adnek_session_evicted_total`. |
+| `ADNEK_COLLECTOR_RATE`, `ADNEK_COLLECTOR_BURST` | `50`, `200` | Token bucket per client address (IPv4 address, IPv6 /64) on the tracking endpoints, in events per second; beyond it `429` (the tracker ignores responses; log importers and SDKs should retry). Visitors behind one corporate NAT or carrier-grade NAT share a bucket: raise it for large single-NAT audiences and for bulk imports from one host, `0` disables it. Per collector process. Needs a correct `ADNEK_TRUSTED_PROXIES`, otherwise all visitors share the proxy's bucket. |
+| `ADNEK_QUERY_CONCURRENCY_PER_ORG` | `4` | Analytics queries running at once per organization (REST `/api/v1/query`, goals, realtime, MCP `query`). Up to 8 more wait up to 2 s, then get `429` with `Retry-After` (`adnek_query_rejected_total`). `0` disables it. |
+| Sign-in and abuse limits (built in) | 5 failed passwords per account per 15 min, 3 reset mails per address per hour, invitations, OAuth client registration, public dashboards | **Per process.** With several api replicas (HPA) each pod counts on its own, so the effective limit is the replica count times the value. Keep api replicas few, or put a WAF or ingress rate limit in front of `/api/v1/auth/*`; a Valkey-backed limiter is planned. |
+| Allowed hosts (Settings › Privacy, per site) | site domain | Events are accepted only when the page URL's host is the site's domain, a subdomain of it, or listed in the site's allowed hosts (e.g. a staging host). Loopback hosts (`localhost`, `127.0.0.1`, `::1`) are not implicit: they count only when the site domain is `localhost` or they are listed. Other events are dropped (`adnek_collector_dropped_total{reason="host"}`). |
+
+## Rotating the secret key
+
+`ADNEK_SECRET_KEY` seals TOTP secrets, SSO client secrets and SAML SP keys, notification channel URLs and webhook
+secrets. Each sealed value names the key that sealed it (a 4-byte key id; values from before 2026-12 have none and
+still open). It also keyed the pseudonyms (user ids, audit ids, visit links); those move to `ADNEK_PSEUDONYM_KEY` and
+are never rotated, because ClickHouse stores them.
+
+1. Pin the pseudonyms: `ADNEK_PSEUDONYM_KEY=<current ADNEK_SECRET_KEY>` (once; skip if already set).
+2. Set `ADNEK_SECRET_KEY_PREVIOUS=<current key>` and `ADNEK_SECRET_KEY=$(openssl rand -base64 32)`, restart every
+   process (new values are sealed with the new key, old ones still open).
+3. Run `adnek secrets rotate` (same environment; in Kubernetes as a Job or `kubectl exec`): it re-seals every stored
+   secret with the new key in one transaction and prints how many it changed.
+4. Remove `ADNEK_SECRET_KEY_PREVIOUS` and restart. Back up the new key; keep the old one until the next database backup
+   that contains the re-sealed values has replaced the older ones.
+
+Helm: set the keys as `secrets.pseudonymKey` and `secrets.secretKeyPrevious` (or the keys `ADNEK_PSEUDONYM_KEY` and
+`ADNEK_SECRET_KEY_PREVIOUS` in your `existingSecret`), never under `config:`, which renders a plaintext ConfigMap.
+
+## GeoIP (DB-IP Lite)
+
+`ADNEK_GEOIP_PATH` points at an MMDB file; without one, reports have no country, region or city. In the production
+compose stack the `geoip` service (alpine, runs once before adnek starts) downloads DB-IP's free
+[IP to City Lite](https://db-ip.com/db/download/ip-to-city-lite) database into the `geoip` volume when it is missing
+or older than 32 days, falling back to the previous month early in a month. adnek mounts the volume read-only and
+opens the file at start. If the download fails and no file exists, the stack does not start; set
+`ADNEK_GEOIP_PATH=` (empty) to run without geo.
+
+DB-IP publishes a new file monthly. Refresh with a monthly cron job (the restart drops beacons for a few seconds):
+
+```cron
+# /etc/cron.d/adnek-geoip: 04:30 on the 3rd of every month
+30 4 3 * * root cd /opt/adnek/deploy/compose && docker compose -f docker-compose.yml -f docker-compose.prod.yml run --rm geoip && docker compose -f docker-compose.yml -f docker-compose.prod.yml restart adnek
+```
+
+**Attribution is required.** DB-IP Lite is licensed [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/):
+show "IP Geolocation by DB-IP (https://db-ip.com)" wherever geo data is displayed (e.g. your instance's imprint or
+dashboard footer). MaxMind GeoLite2/GeoIP2 City files work as well: put the `.mmdb` into the volume and point
+`ADNEK_GEOIP_PATH` at it (and remove the `geoip` dependency in your override).
+
+Outside compose (Helm, a source build), download the file yourself, e.g. with `make geoip` from a checkout
+(saves `data/geoip/dbip-city-lite.mmdb`), and mount it where `ADNEK_GEOIP_PATH` points.

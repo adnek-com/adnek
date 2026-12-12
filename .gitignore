@@ -1,0 +1,37 @@
+# Go
+/bin/
+/dist/
+*.test
+*.out
+coverage.*
+
+# Runtime data (embedded NATS, local files)
+/data/
+
+# Node
+node_modules/
+.pnpm-store/
+*.tsbuildinfo
+
+# Build output embedded into the Go binary (placeholder kept so `go build` works on a fresh clone)
+web/dist/*
+!web/dist/.gitkeep
+tracker/dist/*
+!tracker/dist/.gitkeep
+
+# Env / secrets
+.env
+.env.*
+!.env.example
+
+# Editors / OS
+.idea/
+.DS_Store
+Thumbs.db
+
+# TanStack router generator scratch files
+web/.tanstack/
+
+# Stray local build output and crash dumps
+/adnek.exe
+*.stackdump

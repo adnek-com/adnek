@@ -1,0 +1,99 @@
+import { beforeEach, describe, expect, it } from 'vitest'
+import {
+  lastPane,
+  PANE_REDIRECTS,
+  paneBlock,
+  paneById,
+  rememberPane,
+  rowLabel,
+  sectionPanes,
+  settingsGroups,
+} from './panes'
+
+describe('settings panes', () => {
+  beforeEach(() => localStorage.clear())
+
+  it('redirects the old pane URLs (settings.md §2.2)', () => {
+    expect(PANE_REDIRECTS.invitations).toEqual({
+      pane: 'members',
+      search: { status: 'invited' },
+    })
+    expect(PANE_REDIRECTS.appearance).toEqual({ pane: 'preferences', hash: 'appearance' })
+    expect(PANE_REDIRECTS.language).toEqual({ pane: 'preferences', hash: 'language' })
+    expect(PANE_REDIRECTS.keyboard).toEqual({ pane: 'preferences', hash: 'keyboard' })
+    for (const id of Object.keys(PANE_REDIRECTS)) expect(paneById(id)).toBeUndefined()
+  })
+
+  it('⌘, reopens the last pane; old stored ids map to their new pane', () => {
+    expect(lastPane()).toBe('overview')
+    rememberPane('appearance')
+    expect(lastPane()).toBe('preferences')
+    rememberPane('invitations')
+    expect(lastPane()).toBe('members')
+    rememberPane('goals')
+    expect(lastPane()).toBe('goals')
+    rememberPane('nonsense')
+    expect(lastPane()).toBe('overview')
+  })
+
+  it('keeps unusable panes listed and says why (D3)', () => {
+    const viewer = { perms: ['org:read'], session: false, orgName: 'Acme' }
+    const members = paneById('members')
+    const tokens = paneById('tokens')
+    if (!members || !tokens) throw new Error('missing panes')
+    expect(paneBlock(members, viewer)).toBe('perm')
+    expect(paneBlock(tokens, viewer)).toBe('session')
+    expect(paneBlock(tokens, { ...viewer, session: true })).toBeUndefined()
+    const groups = settingsGroups(undefined, viewer)
+    expect(groups.find((g) => g.id === 'org')?.panes.map((p) => p.id)).toContain('members')
+    // Audit log and org tokens are listed (as tabs of their section) only with their permission.
+    const orgPanes = (perms: string[]) =>
+      ['members', 'security'].flatMap((s) =>
+        sectionPanes(s as 'members', undefined, { ...viewer, perms }).map((p) => p.id),
+      )
+    expect(orgPanes(['org:read'])).not.toContain('audit')
+    expect(orgPanes(['org:read'])).not.toContain('org-tokens')
+    expect(orgPanes(['org:read', 'audit:read', 'tokens:manage'])).toEqual(
+      expect.arrayContaining(['audit', 'org-tokens']),
+    )
+    // No permission at all in the org: the org group is hidden.
+    expect(settingsGroups(undefined, { ...viewer, perms: [] }).map((g) => g.id)).toEqual([
+      'site',
+      'you',
+      'adnek',
+    ])
+  })
+
+  // UX-09: sections share one ledger row, so an owner sees at most 15 rows (All settings included).
+  it('keeps the settings ledger at 15 rows or fewer', () => {
+    const owner = {
+      perms: ['org:read', 'members:read', 'members:manage', 'audit:read', 'tokens:manage'],
+      session: true,
+      orgName: 'Acme',
+    }
+    const rows = settingsGroups(undefined, owner).flatMap((g) => g.panes)
+    expect(1 + rows.length).toBeLessThanOrEqual(15)
+    expect(rows.map(rowLabel)).toEqual(expect.arrayContaining(['Notifications', 'Security']))
+    expect(sectionPanes('notifications', undefined, owner).map((p) => p.id)).toEqual([
+      'alerts',
+      'webhooks',
+      'reports',
+      'channels',
+    ])
+  })
+
+  it('shows the Instance group to instance admins with a browser session only', () => {
+    const owner = { perms: ['org:read', 'audit:read'], session: true, orgName: 'Acme' }
+    const ids = (a: typeof owner & { instanceAdmin?: boolean }) =>
+      settingsGroups(undefined, a).map((g) => g.id)
+    expect(ids(owner)).not.toContain('instance') // an org owner never sees it
+    expect(ids({ ...owner, instanceAdmin: true })).toEqual([
+      'site',
+      'org',
+      'you',
+      'instance',
+      'adnek',
+    ])
+    expect(ids({ ...owner, instanceAdmin: true, session: false })).not.toContain('instance')
+  })
+})

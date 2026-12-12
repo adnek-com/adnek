@@ -1,0 +1,29 @@
+adnek {{ .Chart.AppVersion }} is deployed as release "{{ .Release.Name }}" in namespace "{{ .Release.Namespace }}".
+{{- $fullname := include "adnek.fullname" . }}
+{{- $api := printf "%s-%s" $fullname (ternary "all" "api" (eq .Values.mode "all")) }}
+
+1. Check the pods (migrations ran in the pre-install/pre-upgrade Job "{{ $fullname }}-migrate"):
+   kubectl -n {{ .Release.Namespace }} get pods -l app.kubernetes.io/instance={{ .Release.Name }}
+
+2. Create the first administrator, organisation and site (prints a one-time password link and the tracking snippet):
+   kubectl -n {{ .Release.Namespace }} exec deploy/{{ $api }} -- \
+     /adnek bootstrap --admin-email you@example.com --org "My Org" --site "My Site" --domain example.com
+
+3. Open the UI:
+{{- if .Values.ingress.enabled }}
+   {{ if .Values.ingress.tls }}https{{ else }}http{{ end }}://{{ .Values.ingress.host }}/
+{{- else }}
+   kubectl -n {{ .Release.Namespace }} port-forward svc/{{ $api }} 8080:80
+   then http://localhost:8080/ (note: the tracker must reach the collector service publicly; enable ingress)
+{{- end }}
+{{- if and .Values.ingress.enabled (not .Values.config.ADNEK_TRUSTED_PROXIES) }}
+
+WARNING: config.ADNEK_TRUSTED_PROXIES is empty, so X-Forwarded-For from the ingress is ignored and every visitor
+   gets the ingress pod's IP (visitor counts, geo, IP exclusions and per-IP rate limits are wrong). Set it to your
+   ingress controller's pod CIDR only (e.g. 10.244.0.0/16), never a broad range such as 10.0.0.0/8 (see values.yaml).
+{{- end }}
+{{- if and (not .Values.secrets.existingSecret) (not .Values.secrets.secretKey) }}
+
+NOTE: secrets.secretKey (ADNEK_SECRET_KEY) is not set, so authenticator apps (TOTP) and passkeys are disabled.
+   Generate one with `openssl rand -base64 32` and keep a backup of it.
+{{- end }}

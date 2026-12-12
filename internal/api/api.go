@@ -1,0 +1,482 @@
+// Package api is the REST API (/api/v1) built with huma; the OpenAPI 3.1 spec is generated from code.
+package api
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"log/slog"
+	"net/http"
+	"net/netip"
+	"slices"
+	"time"
+
+	"github.com/danielgtaylor/huma/v2"
+	"github.com/danielgtaylor/huma/v2/adapters/humago"
+
+	"github.com/adnek-com/adnek/internal/audit"
+	"github.com/adnek-com/adnek/internal/auth"
+	"github.com/adnek-com/adnek/internal/authz"
+	"github.com/adnek-com/adnek/internal/iam"
+	"github.com/adnek-com/adnek/internal/mail"
+	"github.com/adnek-com/adnek/internal/notify"
+	"github.com/adnek-com/adnek/internal/querylimit"
+	"github.com/adnek-com/adnek/internal/semantic"
+	"github.com/adnek-com/adnek/internal/sites"
+	"github.com/adnek-com/adnek/internal/sso"
+)
+
+// SiteStore lists sites; the org of a site always comes from the site.
+type SiteStore interface {
+	ListSitesByOrg(ctx context.Context, orgID uint32) ([]sites.Site, error)
+	SitesByIDs(ctx context.Context, ids []uint32) ([]sites.Site, error) // unknown ids are left out
+}
+
+// ActivityStore reports when each of an org's sites received its first and latest event.
+type ActivityStore interface {
+	Activity(ctx context.Context, orgID uint32) (map[uint32]sites.Activity, error)
+}
+
+// NameStore resolves org display names; it returns an error for unknown ids.
+type NameStore interface {
+	OrgName(ctx context.Context, orgID uint32) (string, error)
+}
+
+// QueryRunner executes semantic queries.
+type QueryRunner interface {
+	Run(ctx context.Context, s semantic.Scope, q semantic.Query) (*semantic.Result, error)
+}
+
+// Options are the API dependencies.
+type Options struct {
+	Sites    SiteStore
+	Activity ActivityStore // cached per org for activityTTL; nil reports no activity
+	Names    NameStore     // nil leaves org names empty
+	Engine   QueryRunner
+	Catalog  *semantic.Catalog
+	Auth     *auth.Authenticator // nil: every authenticated operation answers 401 (OpenAPI generation)
+	IAM      *iam.Service        // nil: user management endpoints answer 503
+	Audit    *audit.Writer       // nil: nothing is audited
+	Mail     mail.Sender         // nil or mail.Noop: no SMTP (invitation links are returned to the inviter)
+	BaseURL  string              // ADNEK_BASE_URL, for links in emails and invitation URLs
+	Version  string
+	Realtime RealtimeSource  // nil: realtime endpoints answer 503
+	Shutdown <-chan struct{} // closed when the server starts shutting down; ends /live streams
+	Goals    GoalStore       // nil: goal endpoints answer 503
+	// GoalsChanged is called with the org id after a goal write (drops the query engine's goal cache).
+	GoalsChanged func(orgID uint32)
+	Privacy      PrivacyStore     // nil: privacy endpoints answer 503
+	Preferences  PreferenceStore  // nil: the preferences endpoints answer 503 (network.go)
+	Tracking     TrackingStore    // nil: custom dimension and site search endpoints answer 503 (tracking.go)
+	SiteWriter   SiteWriter       // nil: site create/update/delete answer 503
+	SiteEvents   SiteEventDeleter // nil: deleting a site keeps its events
+	// SitesChanged is called after a site is created, changed or deleted (refreshes the collector's site registry).
+	SitesChanged func()
+	OAuthGrants  OAuthGrantStore // nil: connected-apps endpoints answer 503
+	AuditLog     AuditLog        // nil: audit log endpoints answer 503
+	Segments     SegmentStore    // nil: segment endpoints answer 503
+	// Transitions computes a page's previous/next steps (semantic.Engine.Transitions behind the query limit);
+	// nil: getTransitions answers 503.
+	Transitions semantic.TransitionsFunc
+	// Orders lists a site's ecommerce orders (semantic.Engine.Orders behind the query limit); nil: listOrders answers 503.
+	Orders semantic.OrdersFunc
+	// Orgs creates, renames and deletes organizations (orgs_manage.go); nil: those endpoints answer 503.
+	Orgs OrgStore
+	// OrgDefaults is the site type new sites of an org start as; nil: website.
+	OrgDefaults OrgDefaultsStore
+	// AllowOrgCreate (ADNEK_ALLOW_ORG_CREATE): every signed-in user may create organizations; else instance admins only.
+	AllowOrgCreate bool
+	// Tracking hosts (tracking_host.go, docs/tracking/multi-domain.md): the admin hosts a tracking host must not be
+	// (config.Config.AdminHostnames), the instance id /healthz echoes, ADNEK_PUBLIC_IPS, and the probe of
+	// checkTrackingHost (nil: production defaults).
+	AdminHosts []string
+	InstanceID string
+	PublicIPs  []netip.Addr
+	HostProbe  *HostProbe
+	// Visits serves the visits log and visitor profiles (visits.go); nil: those endpoints answer 503.
+	Visits VisitLog
+	// AuditIDs pseudonymises visitor ids in audit rows; nil: visitor views are audited without a target.
+	AuditIDs *audit.IDHasher
+	// Funnels stores funnel definitions (funnels.go); RunFunnel computes them (semantic.Engine.Funnel behind the
+	// query limit). nil: those endpoints answer 503.
+	Funnels   FunnelStore
+	RunFunnel semantic.FunnelFunc
+	// RunFunnels computes the list headlines of many funnels in one query (semantic.Engine.FunnelBatch).
+	RunFunnels semantic.FunnelBatchFunc
+	// Notify runs alerts, scheduled reports and notification channels (notify.go); nil: those endpoints answer 503.
+	Notify *notify.Service
+	// Dashboards stores dashboards and their public share links (dashboards.go); nil: those endpoints answer 503.
+	Dashboards DashboardStore
+	// GDPR finds and exports data subjects, VisitDeleter erases them (gdpr.go); nil: those endpoints answer 503.
+	GDPR         GDPRSource
+	VisitDeleter VisitDeleter
+	// CustomReports stores saved Explorer reports, annotations and roll-ups (explore.go); nil: those endpoints answer
+	// 503 and roll-ups are not expanded.
+	CustomReports ReportStore
+	// SSO is single sign-on per organization (sso.go); nil (no ADNEK_SECRET_KEY): those endpoints answer 503.
+	SSO *sso.Service
+	// SiteGroups stores site groups (groups.go); GroupJourneys and GroupFunnel compute their
+	// reports (semantic.Engine behind the query limit). nil: those endpoints answer 503.
+	SiteGroups    GroupStore
+	GroupJourneys semantic.GroupJourneysFunc
+	GroupFunnel   semantic.GroupFunnelFunc
+}
+
+// activityTTL bounds how stale first/last event times in site listings may be.
+const activityTTL = time.Minute
+
+// Org is an organization.
+type Org struct {
+	ID   uint32 `json:"id"`
+	Name string `json:"name"`
+}
+
+// Site is a site with the times of its first and latest event (null until data arrives).
+type Site struct {
+	sites.Site
+	FirstEventAt *time.Time `json:"first_event_at" doc:"Time of the first received event; null if none yet"`
+	LastEventAt  *time.Time `json:"last_event_at" doc:"Time of the latest received event; null if none yet"`
+	Modules      []string   `json:"modules" nullable:"false" doc:"Feature modules that are on: ecommerce, funnels, behavior (transitions, engagement), performance (Web Vitals), search (site search), content (content tracking), insights. Off modules are hidden in the UI and left out of the snippet; their data is still collected and stays queryable."`
+}
+
+// SiteOutput is the response of getSite.
+type SiteOutput struct {
+	Body Site
+}
+
+// SiteInput is the request of getSite.
+type SiteInput struct {
+	ID uint32 `path:"id" doc:"Site id"`
+}
+
+// CatalogOutput is the response of getCatalog.
+type CatalogOutput struct {
+	Body struct {
+		Metrics    []semantic.Metric    `json:"metrics" nullable:"false"`
+		Dimensions []semantic.Dimension `json:"dimensions" nullable:"false"`
+	}
+}
+
+// SitesOutput is the response of listSites.
+type SitesOutput struct {
+	Body struct {
+		Sites []Site `json:"sites" nullable:"false"`
+	}
+}
+
+// QueryInput is the request of runQuery.
+type QueryInput struct {
+	Body semantic.Query
+}
+
+// QueryOutput is the response of runQuery.
+type QueryOutput struct {
+	Body *semantic.Result
+}
+
+// handlers carries the options and the per-process rate limiters (§5.6).
+type handlers struct {
+	o           Options
+	activity    sites.ActivityFunc
+	invites     *iam.Limiter // invitations per org: 50 / day
+	forgotEmail *iam.Limiter // reset and verification emails per address: 3 / hour
+	forgotIP    *iam.Limiter // ... per client IP: 20 / hour
+	resends     *iam.Limiter // invitation resends per invitation: 3 / hour (and they count as invitations)
+}
+
+// Permission documentation values of x-adnek-permission besides real permissions (§4.4).
+const (
+	permPublic        = "public"        // auth endpoints and invitation links: no credential needed
+	permAccount       = "account"       // the caller's own account (/me); session only unless noted
+	permAuthenticated = "authenticated" // any valid credential
+)
+
+// op declares an operation's permission (x-adnek-permission) and security requirements (§6.7). sessionOnly
+// operations list only the session scheme; public ones none and run without a principal.
+func op(o huma.Operation, perm string, sessionOnly bool) huma.Operation {
+	if o.Extensions == nil {
+		o.Extensions = map[string]any{}
+	}
+	o.Extensions["x-adnek-permission"] = perm
+	switch {
+	case perm == permPublic:
+		o.Metadata = map[string]any{"auth": "optional"}
+	case sessionOnly:
+		o.Security = []map[string][]string{{"session": {}}}
+	case perm == permAccount || perm == permAuthenticated:
+		o.Security = []map[string][]string{{"session": {}}, {"bearer": {}}}
+	default:
+		o.Security = []map[string][]string{{"session": {}}, {"bearer": {perm}}}
+	}
+	return o
+}
+
+// Register mounts the API on mux: spec at GET /api/openapi.json, docs at GET /api/docs, endpoints under /api/v1.
+func Register(mux *http.ServeMux, o Options) huma.API {
+	if o.Catalog == nil {
+		o.Catalog = semantic.DefaultCatalog()
+	}
+	h := &handlers{
+		o:           o,
+		invites:     iam.NewLimiter(50, 24*time.Hour),
+		forgotEmail: iam.NewLimiter(3, time.Hour),
+		forgotIP:    iam.NewLimiter(20, time.Hour),
+		resends:     iam.NewLimiter(3, time.Hour),
+	}
+	if o.Activity != nil {
+		h.activity = sites.NewActivityCache(o.Activity.Activity, activityTTL).Activity
+	}
+
+	cfg := huma.DefaultConfig("adnek API", o.Version)
+	cfg.Info.Description = "Query and manage adnek web analytics. Authenticate with `Authorization: Bearer adkp_…` " +
+		"(personal token) or `adks_…` (service token); the web UI uses the `__Host-adnek_session` cookie. " +
+		"Legacy `adk_…` tokens keep working until v1.0 and are answered with `Deprecation` and `Sunset` headers."
+	cfg.OpenAPIPath = "/api/openapi"
+	cfg.DocsPath = "/api/docs"
+	// No $schema links / schema routes: keep response bodies exactly as documented.
+	cfg.SchemasPath = ""
+	cfg.CreateHooks = nil
+	cfg.Transformers = []huma.Transformer{h.localizeErrors} // i18n.go: German error texts
+	cfg.Components.SecuritySchemes = map[string]*huma.SecurityScheme{
+		"session": {Type: "apiKey", In: "cookie", Name: auth.CookieName, Description: "Browser session (web UI)"},
+		"bearer":  {Type: "http", Scheme: "bearer", Description: "Personal or service token (adkp_…, adks_…; legacy adk_… until v1.0)"},
+	}
+	api := humago.New(mux, cfg)
+	api.UseMiddleware(h.authMiddleware())
+
+	huma.Register(api, op(huma.Operation{
+		OperationID: "getCatalog", Method: http.MethodGet, Path: "/api/v1/catalog",
+		Summary: "Metric and dimension catalog", Tags: []string{"query"},
+	}, permAuthenticated, false), func(ctx context.Context, _ *struct{}) (*CatalogOutput, error) {
+		out := &CatalogOutput{}
+		out.Body.Metrics, out.Body.Dimensions = o.Catalog.Metrics(), o.Catalog.DimensionsFor(h.visitorAnywhere(ctx))
+		return out, nil
+	})
+
+	huma.Register(api, op(huma.Operation{
+		OperationID: "listSites", Method: http.MethodGet, Path: "/api/v1/sites",
+		Summary: "List the sites you can read", Description: "Sites of the token's organization, or of every organization of a signed-in user, that the caller may read.",
+		Tags: []string{"sites"},
+	}, string(authz.SitesRead), false), func(ctx context.Context, _ *struct{}) (*SitesOutput, error) {
+		p, err := principal(ctx)
+		if err != nil {
+			return nil, err
+		}
+		out := &SitesOutput{}
+		out.Body.Sites = []Site{}
+		orgs := readableOrgs(p)
+		slices.Sort(orgs)
+		for _, orgID := range orgs {
+			list, err := o.Sites.ListSitesByOrg(ctx, orgID)
+			if err != nil {
+				slog.ErrorContext(ctx, "list sites", "err", err)
+				return nil, huma.Error500InternalServerError("could not list sites")
+			}
+			var readable []sites.Site // a new slice: the store's may be shared
+			for _, s := range list {
+				if authz.Decide(p, authz.SitesRead, authz.Site(s.OrgID, s.ID, s.VisitorLogEnabled)).Allowed() {
+					readable = append(readable, s)
+				}
+			}
+			readable = h.withRollups(ctx, p, orgID, readable) // explore.go
+			if len(readable) > 0 {
+				h.touchOrg(ctx, p, orgID)
+				out.Body.Sites = append(out.Body.Sites, WithActivity(ctx, readable, h.activity, orgID)...)
+			}
+		}
+		return out, nil
+	})
+
+	huma.Register(api, op(huma.Operation{
+		OperationID: "getSite", Method: http.MethodGet, Path: "/api/v1/sites/{id}",
+		Summary: "Get a site", Tags: []string{"sites"},
+	}, string(authz.SitesRead), false), func(ctx context.Context, in *SiteInput) (*SiteOutput, error) {
+		p, s, err := h.site(ctx, authz.SitesRead, in.ID)
+		if err != nil {
+			return nil, err
+		}
+		list := h.withRollups(ctx, p, s.OrgID, []sites.Site{s}) // explore.go
+		if len(list) == 0 {
+			return nil, errNotFound("site")
+		}
+		return &SiteOutput{Body: WithActivity(ctx, list, h.activity, s.OrgID)[0]}, nil
+	})
+
+	huma.Register(api, op(huma.Operation{
+		OperationID: "runQuery", Method: http.MethodPost, Path: "/api/v1/query",
+		Summary: "Run a semantic query",
+		Description: "Metrics sliced by dimensions for the given sites and period. See getCatalog for available ids. All sites must belong to one organization. " +
+			"compare_from/compare_to add the same query for a comparison period as comparison (one query-limit slot).",
+		Tags: []string{"query"},
+	}, string(authz.StatsRead), false), func(ctx context.Context, in *QueryInput) (*QueryOutput, error) {
+		scope, err := h.querySites(ctx, in.Body.SiteIDs)
+		if err != nil {
+			return nil, err
+		}
+		in.Body.SiteIDs = scope.SiteIDs // roll-ups expanded to their members (explore.go)
+		res, err := o.Engine.Run(ctx, scope, in.Body)
+		switch {
+		case errors.Is(err, semantic.ErrVisitorLevel):
+			return nil, decisionError(authz.Decision{Outcome: authz.Forbidden, Reason: authz.ReasonVisitorData, Perm: authz.VisitsRead})
+		case errors.Is(err, semantic.ErrInvalidQuery):
+			return nil, huma.Error400BadRequest(err.Error())
+		case errors.Is(err, querylimit.ErrBusy):
+			return nil, busy(err)
+		case errors.Is(err, context.DeadlineExceeded):
+			return nil, huma.NewError(http.StatusGatewayTimeout, "query timed out; narrow the range or add filters")
+		case err != nil:
+			slog.ErrorContext(ctx, "run query", "err", err)
+			return nil, huma.Error500InternalServerError("query failed")
+		}
+		if o.Catalog.VisitorLevel(in.Body) { // every visitor-data access is audited
+			h.audit(ctx, audit.Event{OrgID: scope.OrgID, Action: "visits.read", TargetType: "query",
+				Details: map[string]any{"site_ids": scope.SiteIDs, "dimensions": in.Body.Dimensions}})
+		}
+		return &QueryOutput{Body: res}, nil
+	})
+
+	registerRealtime(api, h)
+	registerTransitions(api, h)
+	registerNetwork(api, h) // network.go: site network, domain check, preferences
+	registerEcommerce(api, h)
+	registerGoals(api, h)
+	registerFunnels(api, h)
+	registerPrivacy(api, h)
+	registerTracking(api, h)
+	registerGDPR(api, h)
+	registerAuth(api, h)
+	registerAccount(api, h)
+	registerOAuthGrants(api, h)
+	registerOrgs(api, h)
+	registerSiteWrites(api, h)
+	registerTrackingHost(api, h)
+	registerAudit(api, h)
+	registerInstance(api, h)
+	registerSegments(api, h)
+	registerOrgManage(api, h)
+	registerNotify(api, h)
+	registerVisits(api, h)
+	registerDashboards(api, h)
+	registerDistribution(api, h)
+	registerExplore(api, h)
+	registerSSO(api, h)
+	registerSiteGroups(api, h) // groups.go: site groups
+	return api
+}
+
+// querySites authorizes stats:read on every site of a query and returns the query scope: their
+// org, the sites and whether the caller holds visits:read on all of them. Any site the caller cannot see is 404;
+// sites of two orgs are 400 only when the caller can read all of them (§6.5, no enumeration).
+func (h *handlers) querySites(ctx context.Context, ids []uint32) (semantic.Scope, error) {
+	var scope semantic.Scope
+	list, err := h.o.Sites.SitesByIDs(ctx, ids)
+	if err != nil {
+		slog.ErrorContext(ctx, "load sites", "err", err)
+		return scope, huma.Error500InternalServerError("could not check site access")
+	}
+	byID := make(map[uint32]sites.Site, len(list))
+	for _, s := range list {
+		byID[s.ID] = s
+	}
+	mixed := false
+	var (
+		rs []authz.Resource
+		p  authz.Principal
+	)
+	for _, id := range ids {
+		s, ok := byID[id]
+		if !ok {
+			return scope, errNotFound("site")
+		}
+		r := authz.Site(s.OrgID, s.ID, s.VisitorLogEnabled)
+		if p, err = h.require(ctx, authz.StatsRead, r); err != nil {
+			var pe *Problem
+			if !errors.As(err, &pe) {
+				return scope, errNotFound("site")
+			}
+			return scope, err
+		}
+		mixed = mixed || (scope.OrgID != 0 && s.OrgID != scope.OrgID)
+		scope.OrgID = s.OrgID
+		scope.SiteIDs = append(scope.SiteIDs, s.ID)
+		rs = append(rs, r)
+	}
+	if mixed {
+		return scope, huma.Error400BadRequest("site_ids must belong to one organization")
+	}
+	scope.VisitorLevel = authz.VisitorLevel(p, rs...)
+	// Roll-ups report on their members: stats:read on every member, aggregates only.
+	expanded, isRollup, err := ExpandRollups(ctx, h.o.CustomReports, h.o.Sites, list, func(m sites.Site) bool {
+		return authz.Decide(p, authz.StatsRead, authz.Site(m.OrgID, m.ID, m.VisitorLogEnabled)).Allowed()
+	})
+	switch {
+	case errors.Is(err, ErrRollupDenied):
+		return scope, problem(http.StatusForbidden, authz.ReasonRole, err.Error())
+	case err != nil:
+		slog.ErrorContext(ctx, "expand roll-ups", "err", err)
+		return scope, huma.Error500InternalServerError("could not check site access")
+	case isRollup:
+		scope.SiteIDs, scope.VisitorLevel = nil, false
+		for _, s := range expanded {
+			scope.SiteIDs = append(scope.SiteIDs, s.ID)
+		}
+	}
+	return scope, nil
+}
+
+// visitorAnywhere reports whether the caller holds visits:read on at least one site it can read (the catalog
+// then lists visitor-level dimensions). Errors count as no.
+func (h *handlers) visitorAnywhere(ctx context.Context) bool {
+	p, err := principal(ctx)
+	if err != nil {
+		return false
+	}
+	for _, orgID := range readableOrgs(p) {
+		list, err := h.o.Sites.ListSitesByOrg(ctx, orgID)
+		if err != nil {
+			return false
+		}
+		for _, s := range list {
+			if authz.VisitorLevel(p, authz.Site(s.OrgID, s.ID, s.VisitorLogEnabled)) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// WithActivity attaches first/last event times to list. Without activity (nil or failing) the times stay null:
+// a ClickHouse outage must not break the site list the whole UI depends on.
+func WithActivity(ctx context.Context, list []sites.Site, activity sites.ActivityFunc, orgID uint32) []Site {
+	var act map[uint32]sites.Activity
+	if activity != nil {
+		ids := make([]uint32, 0, len(list)) // a site still waiting for its first event refreshes within 5 s (e2e D2)
+		for _, s := range list {
+			if s.Rollup && s.RollupSiteIDs != nil { // never tracked: its members are asked for instead
+				ids = append(ids, *s.RollupSiteIDs...)
+			} else {
+				ids = append(ids, s.ID)
+			}
+		}
+		var err error
+		if act, err = activity(ctx, orgID, ids...); err != nil {
+			slog.WarnContext(ctx, "site activity unavailable", "err", err)
+		}
+	}
+	out := make([]Site, len(list))
+	for i, s := range list {
+		out[i].Site, out[i].Modules = s, s.ModuleList()
+		if a, ok := act[s.ID]; ok {
+			out[i].FirstEventAt, out[i].LastEventAt = &a.FirstEventAt, &a.LastEventAt
+		}
+		if s.Rollup && s.RollupSiteIDs != nil { // a roll-up's activity spans its members'
+			out[i].FirstEventAt, out[i].LastEventAt = rollupActivity(act, *s.RollupSiteIDs)
+		}
+	}
+	return out
+}
+
+// OpenAPISpec returns the OpenAPI 3.1 document as JSON without needing any dependencies.
+func OpenAPISpec(version string) ([]byte, error) {
+	return json.MarshalIndent(Register(http.NewServeMux(), Options{Version: version}).OpenAPI(), "", "  ")
+}

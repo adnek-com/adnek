@@ -1,0 +1,2 @@
+# LF everywhere, Windows dev machines included (biome and gofmt expect it); binaries are auto-detected.
+* text=auto eol=lf
