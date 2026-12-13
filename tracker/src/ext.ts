@@ -1,7 +1,9 @@
-// adnek tracker extension (adnek-ext.js): Web Vitals and content tracking. adnek.js
-// loads it only for data-vitals, data-content, data-cross-domain or debug mode, so sites without them never pay
+// adnek tracker extension (adnek-ext.js): Web Vitals, content tracking, form and media analytics. adnek.js
+// loads it only for data-vitals, data-content, data-forms, data-media, data-cross-domain or debug mode, so sites without them never pay
 // for its bytes. It talks to the tracker through the public command API only.
 
+import { forms } from './forms'
+import { media } from './media'
 import { xdHost } from './tracker'
 
 type adnek = (...args: unknown[]) => void
@@ -163,7 +165,11 @@ export function initExt(): void {
   const data =
     (document.querySelector('script[data-site]') as HTMLScriptElement | null)?.dataset || {}
   if (data.vitals === 'true' && 'PerformanceObserver' in window) vitals()
-  if (data.content === 'true' && 'IntersectionObserver' in window) content()
+  if ('IntersectionObserver' in window) {
+    if (data.content === 'true') content()
+    if (data.forms === 'true') forms(cmd)
+    if (data.media === 'true') media(cmd)
+  }
   if (data.crossDomain) crossDomain(data.crossDomain.split(/[\s,]+/))
   const d = (window as unknown as { adnek?: { d?: unknown[][] } }).adnek?.d
   if (d) debug(d)

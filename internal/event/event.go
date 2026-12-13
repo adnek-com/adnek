@@ -35,6 +35,11 @@ const (
 	// described by the props PropContentName, PropContentPiece and PropContentTarget.
 	TypeContentImpression  = "content_impression"
 	TypeContentInteraction = "content_interaction"
+	// TypeForm and TypeMedia are form and media analytics (adnek-ext.js, docs/tracking/forms-and-media.md): Name is the
+	// form or the media URL, PropAction what happened (FormActions, MediaActions). Passive: they never change visit
+	// counts or bounce rates.
+	TypeForm  = "form"
+	TypeMedia = "media"
 
 	// Apps (docs/tracking/mobile-apps.md): the first launch after an install or an update (passive, like engagement),
 	// and an error the app reported (an action). An exception carries the type in Name, the props PropMessage and
@@ -63,6 +68,19 @@ const (
 	PropFingerprint = "fingerprint"  // exception: the group (ingest, ExceptionFingerprint)
 
 	PropRefundID = "refund_id" // refund: the shop's refund id; one refund per order and refund id
+
+	PropAction   = "action"   // form, media: what happened (FormActions, MediaActions)
+	PropLast     = "last"     // form abandon: the last field touched
+	PropField    = "f."       // form submit, abandon: prefix of the per-field props f.<field> = "ms,hesitation,focuses,corrections,invalid,position"
+	PropProgress = "progress" // media progress: 25, 50, 75 or 100 (% of the length)
+	PropMediaID  = "mid"      // media: the media's id on one page load (its events repeat the time watched in Value)
+	PropLength   = "length"   // media: the length in seconds
+)
+
+// FormActions and MediaActions are the values of PropAction.
+var (
+	FormActions  = []string{"view", "start", "submit", "abandon"}
+	MediaActions = []string{"impression", "play", "progress", "time"}
 )
 
 // Subscription events (docs/tracking/subscriptions.md): custom events (TypeEvent) with these names. Their props
@@ -93,9 +111,9 @@ var VitalProps = []string{"lcp", "inp", "cls", "fcp", "ttfb"}
 // no action of their own: they do not count as actions (bounce rate). Product
 // views (TypeProductView) annotate a page, engagement (TypeEngagement) closes one, content impressions
 // (TypeContentImpression) record what was seen, app installs and updates (TypeAppInstall, TypeAppUpdate) mark a
-// launch, refunds (TypeRefund) correct an order. The visits_mv view (ClickHouse 00021) and
+// launch, refunds (TypeRefund) correct an order, forms and media (TypeForm, TypeMedia) describe interactions on a page. The visits_mv view (ClickHouse 00024) and
 // storage/clickhouse.visitsSelect repeat the list.
-const PassiveTypesSQL = "('product_view', 'page_engagement', 'content_impression', 'app_install', 'app_update', 'refund')" //nolint:gosec // G101 false positive: event type names, no credentials
+const PassiveTypesSQL = "('product_view', 'page_engagement', 'content_impression', 'app_install', 'app_update', 'refund', 'form', 'media')" //nolint:gosec // G101 false positive: event type names, no credentials
 
 // PropStatus is the pageview prop carrying the page's HTTP status ("404" for not-found pages, sent by
 // adnek('notfound') / data-404 and Matomo's 404 title convention); the catalog dimension page_status reads it.
@@ -105,7 +123,7 @@ const PropStatus = "status"
 var ValidTypes = map[string]bool{TypePageview: true, TypeEvent: true, TypeOutlink: true, TypeDownload: true,
 	TypeProductView: true, TypeCartUpdate: true, TypeOrder: true, TypeRefund: true,
 	TypeSearch: true, TypeEngagement: true, TypeContentImpression: true, TypeContentInteraction: true,
-	TypeAppInstall: true, TypeAppUpdate: true, TypeException: true, TypeHeatmap: true}
+	TypeAppInstall: true, TypeAppUpdate: true, TypeException: true, TypeHeatmap: true, TypeForm: true, TypeMedia: true}
 
 // Item is one product of an ecommerce event: the viewed product, a cart line or an order line.
 type Item struct {

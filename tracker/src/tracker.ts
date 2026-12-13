@@ -310,10 +310,17 @@ export function init(cfg?: Record<string, string>): void {
         [type, a, b] = ['event', `goal:${a}`, { value: b }]
       if (type === 'pageview') pageview(0, (a || {}) as Rec)
       else if (type === 'notfound') pageview(1)
-      else if (type === 'event' && typeof a === 'string' && a) {
+      // adnek-ext.js reports forms and media as adnek('form' | 'media', name, {value, props}): passive events that
+      // stop, like engagement, after 29 idle minutes, so a late one cannot start a visit of its own.
+      else if (
+        (type === 'event' ||
+          (/^(form|media)$/.test(type as string) && Date.now() - sentAt < 174e4)) &&
+        typeof a === 'string' &&
+        a
+      ) {
         const o = (b || {}) as Opts
         send({
-          type,
+          type: type as string,
           name: a.slice(0, 200),
           value: typeof o.value === 'number' && Number.isFinite(o.value) ? o.value : undefined,
           props: cleanProps(o.props),
@@ -411,16 +418,24 @@ export function init(cfg?: Record<string, string>): void {
   document.addEventListener('click', onClick, { capture: true, passive: true })
   document.addEventListener('auxclick', onClick, { capture: true, passive: true })
 
-  // Web Vitals, content tracking and link decoration live in adnek-ext.js (§8), loaded only when enabled, from next
-  // to the script: <name>-ext.js for <name>.js (adnek.js, the tracking host alias a.js, a proxy's s.js); heatmaps
-  // likewise in <name>-hm.js.
+  // Web Vitals, content tracking, form and media analytics and link decoration live in adnek-ext.js (§8), loaded only
+  // when enabled, from next to the script: <name>-ext.js for <name>.js (adnek.js, the tracking host alias a.js, a
+  // proxy's s.js); heatmaps likewise in <name>-hm.js.
   const load = (n: string) => {
     const x = document.createElement('script')
     x.src = (script as HTMLScriptElement).src.replace(/\.js(\?|$)/, `-${n}.js$1`)
     document.head.append(x)
   }
   if (script?.src) {
-    if (data.vitals === 'true' || data.content === 'true' || xdHosts[0] || dq) load('ext')
+    if (
+      data.vitals === 'true' ||
+      data.content === 'true' ||
+      data.forms === 'true' ||
+      data.media === 'true' ||
+      xdHosts[0] ||
+      dq
+    )
+      load('ext')
     if (hmOn(data)) load('hm')
   }
 

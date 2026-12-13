@@ -38,6 +38,12 @@ func TestToolsDocumented(t *testing.T) {
 		AITraffic: func(context.Context, uint32, uint32, semantic.AITrafficQuery) (*semantic.AITrafficReport, error) {
 			return nil, nil
 		},
+		Forms: func(context.Context, uint32, uint32, semantic.FormsQuery) (*semantic.FormsReport, error) {
+			return nil, nil
+		},
+		Media: func(context.Context, uint32, uint32, semantic.MediaQuery) (*semantic.MediaReport, error) {
+			return nil, nil
+		},
 	}
 	srv := httptest.NewServer(Handler(o))
 	t.Cleanup(srv.Close)

@@ -6,11 +6,11 @@ import (
 	"time"
 )
 
-// visitsSelect is the query of visits_mv (current since migration 00021): the visit rows of a set of events.
+// visitsSelect is the query of visits_mv (current since migration 00024): the visit rows of a set of events.
 // RepairSessions runs it over events FINAL; a migration that changes the view must change it here too
 // (sessions_integration_test.go compares a repaired day with the view's rows).
 const visitsSelect = `SELECT org_id, site_id, session_id, min(ts) AS start, max(ts) AS end, visitor_id,
-    countIf(type NOT IN ('product_view', 'page_engagement', 'content_impression', 'app_install', 'app_update', 'refund')) AS actions,
+    countIf(type NOT IN ('product_view', 'page_engagement', 'content_impression', 'app_install', 'app_update', 'refund', 'form', 'media')) AS actions,
     countIf(type = 'pageview') AS pageviews, countIf(type = 'event') AS events,
     countIf(type = 'outlink') AS outlinks, countIf(type = 'download') AS downloads,
     any(entry_path) AS entry_path, any(referrer_host) AS referrer_host, any(channel) AS channel,

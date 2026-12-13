@@ -97,6 +97,10 @@ type Options struct {
 	// Subscriptions computes a site's Subscriptions report (semantic.Engine.Subscriptions behind the query limit); nil:
 	// getSubscriptions answers 503.
 	Subscriptions semantic.SubscriptionsFunc
+	// Forms and Media compute a website's forms and media reports (semantic.Engine behind the query limit; formsmedia.go);
+	// nil: getForms and getMedia answer 503.
+	Forms semantic.FormsFunc
+	Media semantic.MediaFunc
 	// Exception reads an exception group of an app site (semantic.Engine.Exception behind the query limit); nil:
 	// getException answers 503.
 	Exception semantic.ExceptionFunc
@@ -448,7 +452,8 @@ func Register(mux *http.ServeMux, o Options) huma.API {
 	registerHeatmap(api, h)
 	registerExperiments(api, h)
 	registerPaths(api, h)
-	registerBots(api, h) // bots.go: Bots, AI traffic
+	registerBots(api, h)       // bots.go: Bots, AI traffic
+	registerFormsMedia(api, h) // formsmedia.go
 	return api
 }
 

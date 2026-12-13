@@ -14,6 +14,8 @@ export type FeatureId =
   | 'performance'
   | 'internal_search'
   | 'content'
+  | 'forms'
+  | 'media'
   | 'heatmaps'
   | 'insights'
   | 'app'
@@ -68,6 +70,20 @@ export const FEATURES: FeatureDef[] = [
     label: t('Content tracking'),
     description: t('Views and clicks of marked banners and teasers.'),
     snippet: 'data-content',
+  },
+  {
+    id: 'forms',
+    label: t('Form analytics'),
+    description: t(
+      'Starts, submissions and the field where visitors give up; never what they type.',
+    ),
+    snippet: 'data-forms',
+  },
+  {
+    id: 'media',
+    label: t('Media analytics'),
+    description: t('Plays, completion and time watched of videos, audio, YouTube and Vimeo.'),
+    snippet: 'data-media',
   },
   {
     id: 'heatmaps',
@@ -192,6 +208,8 @@ const PATH_FEATURE: Record<string, FeatureId> = {
   insights: 'insights',
   search: 'internal_search',
   content: 'content',
+  forms: 'forms',
+  media: 'media',
   heatmaps: 'heatmaps',
   app: 'app',
 }

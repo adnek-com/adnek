@@ -2153,6 +2153,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/sites/{id}/forms": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get the forms report
+         * @description Form analytics of a website in a day range (the forms feature): per form views, starters, start rate, submissions, abandons, conversion rate and average time to submit. With form, only that form and its fields in form order: how many started forms reached each field, drop-offs (abandoned forms whose last field it was), time focused, hesitation before typing, refocuses, corrections and invalid reports. No field values are ever collected; no visit or visitor data.
+         */
+        get: operations["getForms"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/sites/{id}/funnels": {
         parameters: {
             query?: never;
@@ -2425,6 +2445,26 @@ export interface paths {
          * @description A text/event-stream of `event: snapshot` messages, each `data:` line holding the same JSON as getRealtime: one right away, then one every 5 seconds (aligned to the clock). Comment lines (`: keep-alive`) are sent while a snapshot cannot be computed. The server ends the stream after 10 minutes and on shutdown; reconnect then. Authenticate with the session cookie or the Authorization header (use fetch for tokens, since EventSource cannot set headers).
          */
         get: operations["streamRealtime"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sites/{id}/media": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get the media report
+         * @description Media analytics of a website in a day range (the media feature: HTML5 video and audio, YouTube and Vimeo embeds): per media impressions, plays, play rate, plays reaching 25, 50 and 75 %, completions, completion rate, total and average time watched, pauses and seeks. With media, only that one. No visit or visitor data.
+         */
+        get: operations["getMedia"];
         put?: never;
         post?: never;
         delete?: never;
@@ -4247,6 +4287,102 @@ export interface components {
             /** @description Values to compare with (case-sensitive). */
             values: string[] | null;
         };
+        FormField: {
+            /**
+             * Format: double
+             * @description Average seconds from the first focus to the first input (1 decimal); null when nobody typed.
+             */
+            avg_hesitation_seconds: number | null;
+            /**
+             * Format: double
+             * @description Average seconds the field was focused, per form that reached it (1 decimal).
+             */
+            avg_seconds: number | null;
+            /**
+             * Format: int64
+             * @description Deletions while typing, summed.
+             */
+            corrections: number;
+            /**
+             * Format: double
+             * @description drop_offs / reached in percent (1 decimal); null when not reached.
+             */
+            drop_off_rate: number | null;
+            /**
+             * Format: int64
+             * @description Abandoned forms whose last touched field this was.
+             */
+            drop_offs: number;
+            /** @description The field: its name, id or label (characters other than letters, digits, . and - become _). */
+            field: string;
+            /**
+             * Format: int64
+             * @description Times the browser reported the field invalid on a submit attempt.
+             */
+            invalid: number;
+            /**
+             * Format: int32
+             * @description Its position in the form (order of the fields).
+             */
+            position: number;
+            /**
+             * Format: int64
+             * @description Submitted or abandoned forms in which the field was focused or changed.
+             */
+            reached: number;
+            /**
+             * Format: int64
+             * @description Focuses after the first one, summed: people coming back to the field.
+             */
+            refocuses: number;
+        };
+        FormRow: {
+            /**
+             * Format: int64
+             * @description Started forms left without a submit: the page was left or the form removed.
+             */
+            abandons: number;
+            /**
+             * Format: double
+             * @description Average seconds from the start to the submit (1 decimal); null without submissions.
+             */
+            avg_seconds_to_submit: number | null;
+            /**
+             * Format: double
+             * @description submissions / starters in percent (1 decimal); null without starters.
+             */
+            conversion_rate: number | null;
+            /** @description The form: its data-adnek-form, id or name attribute, else form<N> by its position on the page. */
+            form: string;
+            /** @description The path it was viewed on most often. */
+            page: string;
+            /**
+             * Format: double
+             * @description starters / views in percent (1 decimal); null without views.
+             */
+            start_rate: number | null;
+            /**
+             * Format: int64
+             * @description Page loads on which one of its fields was focused or changed (or a submit was tried).
+             */
+            starters: number;
+            /**
+             * Format: int64
+             * @description Submits (one per page load).
+             */
+            submissions: number;
+            /**
+             * Format: int64
+             * @description Page loads on which the form came into view.
+             */
+            views: number;
+        };
+        FormsReport: {
+            /** @description With form: its fields in form order (at most 100), the per-field funnel. */
+            fields?: components["schemas"]["FormField"][] | null;
+            /** @description Per form, by views (at most 500); with form, only that one. */
+            forms: components["schemas"]["FormRow"][];
+        };
         Funnel: {
             /** @description Archived funnels are hidden from the funnel list; they can still be run. */
             archived: boolean;
@@ -4965,6 +5101,83 @@ export interface components {
              */
             recovery_codes_left?: number;
             totp: boolean;
+        };
+        MediaReport: {
+            /** @description Per media, by impressions (at most 500); with media, only that one. */
+            media: components["schemas"]["MediaRow"][];
+        };
+        MediaRow: {
+            /**
+             * Format: double
+             * @description watch_seconds / plays (1 decimal); null without plays.
+             */
+            avg_watch_seconds: number | null;
+            /**
+             * Format: double
+             * @description completions / plays in percent (1 decimal); null without plays.
+             */
+            completion_rate: number | null;
+            /**
+             * Format: int64
+             * @description Plays that reached the end.
+             */
+            completions: number;
+            /**
+             * Format: int64
+             * @description Page loads on which it was at least half in view or played.
+             */
+            impressions: number;
+            /** @description video or audio (HTML5), youtube or vimeo. */
+            kind: string;
+            /**
+             * Format: double
+             * @description Its length in seconds; 0 when unknown (live streams).
+             */
+            length_seconds: number;
+            /** @description The media: its URL without query (HTML5), youtube.com/watch?v=<id> or vimeo.com/<id>; the page URL for streams without one. */
+            media: string;
+            /**
+             * Format: int64
+             * @description Pauses during plays, summed.
+             */
+            pauses: number;
+            /**
+             * Format: double
+             * @description plays / impressions in percent (1 decimal); null without impressions.
+             */
+            play_rate: number | null;
+            /**
+             * Format: int64
+             * @description Page loads on which it was played (resumes after a pause are no new play).
+             */
+            plays: number;
+            /**
+             * Format: int64
+             * @description Plays that reached 25 % of the length.
+             */
+            reached_25: number;
+            /**
+             * Format: int64
+             * @description Plays that reached 50 %.
+             */
+            reached_50: number;
+            /**
+             * Format: int64
+             * @description Plays that reached 75 %.
+             */
+            reached_75: number;
+            /**
+             * Format: int64
+             * @description Seeks during plays, summed (YouTube: only while playing).
+             */
+            seeks: number;
+            /** @description Its title, if the page or player names it. */
+            title: string;
+            /**
+             * Format: double
+             * @description Total time watched (or listened), seconds; seeking skips are not counted.
+             */
+            watch_seconds: number;
         };
         MemberInfo: {
             disabled: boolean;
@@ -12197,6 +12410,47 @@ export interface operations {
             };
         };
     };
+    getForms: {
+        parameters: {
+            query?: {
+                /** @description First day, YYYY-MM-DD, inclusive (required). */
+                from?: string;
+                /** @description Last day, YYYY-MM-DD, inclusive (required). */
+                to?: string;
+                /** @description IANA timezone for the day boundaries; default: the site's. */
+                timezone?: string;
+                /** @description One form (its name in forms): the report then lists only it, with its fields. */
+                form?: string;
+            };
+            header?: never;
+            path: {
+                /** @description The website (site id) */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FormsReport"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
     listFunnels: {
         parameters: {
             query?: never;
@@ -12818,6 +13072,47 @@ export interface operations {
                 };
                 content: {
                     "text/event-stream": components["schemas"]["Realtime"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    getMedia: {
+        parameters: {
+            query?: {
+                /** @description First day, YYYY-MM-DD, inclusive (required). */
+                from?: string;
+                /** @description Last day, YYYY-MM-DD, inclusive (required). */
+                to?: string;
+                /** @description IANA timezone for the day boundaries; default: the site's. */
+                timezone?: string;
+                /** @description One media (its media URL in the list): only it. */
+                media?: string;
+            };
+            header?: never;
+            path: {
+                /** @description The website (site id) */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MediaReport"];
                 };
             };
             /** @description Error */

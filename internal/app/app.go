@@ -340,6 +340,7 @@ func Run(ctx context.Context, cfg config.Config, version string) error {
 				Transitions: lim.Transitions(eng.Transitions),
 				Funnels:     pg, RunFunnel: lim.Funnel(eng.Funnel), RunFunnels: lim.FunnelBatch(eng.FunnelBatch),
 				Orders: lim.Orders(eng.Orders), Subscriptions: lim.Subscriptions(eng.Subscriptions), Exception: lim.Exception(eng.Exception),
+				Forms: lim.Forms(eng.Forms), Media: lim.Media(eng.Media),
 				Orgs: pg, AllowOrgCreate: cfg.AllowOrgCreate, ResourceOrgs: pg,
 				AdminHosts: hosts.Admin, InstanceID: cfg.InstanceID(), PublicIPs: cfg.PublicIPs,
 				Dashboards: pg,
@@ -384,6 +385,7 @@ func Run(ctx context.Context, cfg config.Config, version string) error {
 				Attribution: lim.Attribution(eng.Attribution), ChannelRules: pg,
 				Paths: lim.Paths(eng.Paths), Experiments: lim.Experiments(eng.Experiments),
 				Bots: lim.Bots(eng.Bots), AITraffic: lim.AITraffic(eng.AITraffic),
+				Forms: lim.Forms(eng.Forms), Media: lim.Media(eng.Media),
 			}))
 		}
 	}

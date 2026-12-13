@@ -55,7 +55,7 @@ adnek/
 │       ├── components/layout/ App shell, ledger (sidebar), page container, toolbar
 │       ├── components/settings/ Settings pane templates (page, save bar, list editor)
 │       └── lib/               Cross-cutting: API client + schema.gen.ts, i18n (en, de), format, dates, filters, search params, theme
-├── tracker/                   adnek.js browser tracker (TypeScript, esbuild, gzip budget 3.25 KB in scripts/size.mjs); embed.go serves dist; src/index.ts is the npm package @adnek/tracker (lib/)
+├── tracker/                   adnek.js browser tracker (TypeScript, esbuild, gzip budgets in scripts/size.mjs); embed.go serves dist; src/index.ts is the npm package @adnek/tracker (lib/)
 ├── api/openapi.json           Generated OpenAPI spec (CI fails on drift); input for web/src/lib/api/schema.gen.ts
 ├── deploy/
 │   ├── compose/               docker-compose.yml (tier S, full stack), docker-compose.dev.yml (dev dependencies)

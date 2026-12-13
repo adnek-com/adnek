@@ -4064,4 +4064,79 @@ export const de: Catalog = {
     'Besuche von KI-Agenten, die für einen Menschen surfen und ihre Anfragen signieren, etwa ChatGPT-Agent.',
   'Visits that came from a link in ChatGPT, Claude, Perplexity, Gemini, Copilot and other AI assistants.':
     'Besuche über einen Link in ChatGPT, Claude, Perplexity, Gemini, Copilot und anderen KI-Assistenten.',
+  Form: 'Formular',
+  Starters: 'Starter',
+  'Start rate': 'Startrate',
+  Submissions: 'Absendungen',
+  'Time to submit': 'Zeit bis zum Absenden',
+  Forms: 'Formulare',
+  'Forms by views, {range}': 'Formulare nach Aufrufen, {range}',
+  'No forms in this period': 'Keine Formulare in diesem Zeitraum',
+  'A form counts once it comes into view on a page with the snippet’s data-forms attribute.':
+    'Ein Formular zählt, sobald es auf einer Seite mit dem Attribut data-forms im Snippet sichtbar wird.',
+  Field: 'Feld',
+  Reached: 'Erreicht',
+  'Drop-offs': 'Abbrüche',
+  'Time in field': 'Zeit im Feld',
+  Hesitation: 'Zögern',
+  Refocuses: 'Rückkehr',
+  Corrections: 'Korrekturen',
+  Invalid: 'Ungültig',
+  'This form had no views in this period': 'Dieses Formular hatte in diesem Zeitraum keine Aufrufe',
+  'Pick another range, or go back to all forms.':
+    'Einen anderen Zeitraum wählen oder zurück zu allen Formularen.',
+  'Page loads on which the form came into view.':
+    'Seitenaufrufe, bei denen das Formular sichtbar wurde.',
+  'Views on which a field was focused or changed.':
+    'Aufrufe, bei denen ein Feld fokussiert oder geändert wurde.',
+  'Starts that ended in a submit.': 'Starts, die mit einem Absenden endeten.',
+  'An abandon is a start without a submit before the page was left or the form removed.':
+    'Ein Abbruch ist ein Start ohne Absenden, bevor die Seite verlassen oder das Formular entfernt wurde.',
+  'Average time from the first field touched to the submit.':
+    'Durchschnittliche Zeit vom ersten berührten Feld bis zum Absenden.',
+  Fields: 'Felder',
+  'Fields of {form} in form order': 'Felder von {form} in Formularreihenfolge',
+  starters: 'Starter',
+  'No field was touched in this period': 'In diesem Zeitraum wurde kein Feld berührt',
+  'Fields show once a started form is submitted or left.':
+    'Felder erscheinen, sobald ein begonnenes Formular abgesendet oder verlassen wird.',
+  'Reached: started forms that touched the field. A drop-off is an abandoned form whose last touched field this was. Values typed are never collected.':
+    'Erreicht: begonnene Formulare, in denen das Feld berührt wurde. Ein Abbruch ist ein abgebrochenes Formular, dessen zuletzt berührtes Feld dieses war. Eingegebene Werte werden nie erfasst.',
+  Media: 'Medien',
+  Plays: 'Wiedergaben',
+  'Play rate': 'Wiedergaberate',
+  'Completion rate': 'Abschlussrate',
+  'Avg. time watched': 'Ø Wiedergabezeit',
+  'Watch time': 'Wiedergabezeit',
+  'Videos and audio': 'Videos und Audio',
+  'Media by impressions, {range}': 'Medien nach Impressionen, {range}',
+  'No media in this period': 'Keine Medien in diesem Zeitraum',
+  'Videos, audio and YouTube or Vimeo embeds count once seen on a page with the snippet’s data-media attribute.':
+    'Videos, Audio sowie YouTube- und Vimeo-Einbettungen zählen, sobald sie auf einer Seite mit dem Attribut data-media im Snippet zu sehen sind.',
+  'This media had no impressions in this period':
+    'Dieses Medium hatte in diesem Zeitraum keine Impressionen',
+  'Pick another range, or go back to all media.':
+    'Einen anderen Zeitraum wählen oder zurück zu allen Medien.',
+  'Page loads on which it was at least half in view or played.':
+    'Seitenaufrufe, bei denen es mindestens zur Hälfte sichtbar war oder abgespielt wurde.',
+  'Impressions that led to a play.': 'Impressionen, die zu einer Wiedergabe führten.',
+  'Plays that reached the end.': 'Wiedergaben, die das Ende erreichten.',
+  'Time watched or listened per play; skipped parts do not count.':
+    'Gesehene oder gehörte Zeit pro Wiedergabe; übersprungene Teile zählen nicht.',
+  'Drop-off by progress': 'Abbruch nach Fortschritt',
+  'Plays of {media} by progress': 'Wiedergaben von {media} nach Fortschritt',
+  plays: 'Wiedergaben',
+  Progress: 'Fortschritt',
+  'Length {length} · total time watched {total}': 'Länge {length} · gesamte Wiedergabezeit {total}',
+  Started: 'Gestartet',
+  'Reached {share}': '{share} erreicht',
+  'Form analytics': 'Formularanalyse',
+  'Starts, submissions and the field where visitors give up; never what they type.':
+    'Starts, Absendungen und das Feld, an dem Besucher aufgeben; nie, was sie eingeben.',
+  'Media analytics': 'Medienanalyse',
+  'Plays, completion and time watched of videos, audio, YouTube and Vimeo.':
+    'Wiedergaben, Abschluss und Wiedergabezeit von Videos, Audio, YouTube und Vimeo.',
+  'Starts, submissions, drop-off fields': 'Starts, Absendungen, Abbruchfelder',
+  'Plays, completion, time watched': 'Wiedergaben, Abschluss, Wiedergabezeit',
+  'All forms': 'Alle Formulare',
 }

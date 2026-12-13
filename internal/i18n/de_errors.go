@@ -185,6 +185,8 @@ var deErrors = map[string]string{ //nolint:gosec // G101 false positive: German 
 	"site management is not available":                          "Website-Verwaltung ist nicht verfügbar",
 	"the audit log is not available":                            "Das Audit-Log ist nicht verfügbar",
 	"the visits log is not available":                           "Das Besuchsprotokoll ist nicht verfügbar",
+	"the forms report is not available":                         "Der Formular-Bericht ist nicht verfügbar",
+	"the media report is not available":                         "Der Medien-Bericht ist nicht verfügbar",
 	// Raw events and data export (export.go, internal/export).
 	"data export":                  "Datenexport",
 	"data export failed":           "Datenexport fehlgeschlagen",

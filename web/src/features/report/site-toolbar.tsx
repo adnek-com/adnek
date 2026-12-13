@@ -49,7 +49,8 @@ export function SiteToolbar({
   scope?: boolean
   /** Off where a comparison means nothing (Transitions). */
   compare?: boolean
-  /** Off where filters and segments mean nothing (Heatmaps: no visitor data). */
+  /** Off on reports that filters and segments do not narrow (Heatmaps: no visitor data; Forms, Media): no Filter, no
+   * Segments, no filter bar. */
   filters?: boolean
   /** Off when the page has nothing to share (empty Goals, Funnels, Dashboards list). */
   share?: boolean

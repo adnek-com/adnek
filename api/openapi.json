@@ -3813,6 +3813,187 @@
         ],
         "type": "object"
       },
+      "FormField": {
+        "additionalProperties": false,
+        "properties": {
+          "avg_hesitation_seconds": {
+            "description": "Average seconds from the first focus to the first input (1 decimal); null when nobody typed.",
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "avg_seconds": {
+            "description": "Average seconds the field was focused, per form that reached it (1 decimal).",
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "corrections": {
+            "description": "Deletions while typing, summed.",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "drop_off_rate": {
+            "description": "drop_offs / reached in percent (1 decimal); null when not reached.",
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "drop_offs": {
+            "description": "Abandoned forms whose last touched field this was.",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "field": {
+            "description": "The field: its name, id or label (characters other than letters, digits, . and - become _).",
+            "type": "string"
+          },
+          "invalid": {
+            "description": "Times the browser reported the field invalid on a submit attempt.",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "position": {
+            "description": "Its position in the form (order of the fields).",
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "reached": {
+            "description": "Submitted or abandoned forms in which the field was focused or changed.",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "refocuses": {
+            "description": "Focuses after the first one, summed: people coming back to the field.",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "field",
+          "position",
+          "reached",
+          "drop_offs",
+          "drop_off_rate",
+          "avg_seconds",
+          "avg_hesitation_seconds",
+          "refocuses",
+          "corrections",
+          "invalid"
+        ],
+        "type": "object"
+      },
+      "FormRow": {
+        "additionalProperties": false,
+        "properties": {
+          "abandons": {
+            "description": "Started forms left without a submit: the page was left or the form removed.",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "avg_seconds_to_submit": {
+            "description": "Average seconds from the start to the submit (1 decimal); null without submissions.",
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "conversion_rate": {
+            "description": "submissions / starters in percent (1 decimal); null without starters.",
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "form": {
+            "description": "The form: its data-adnek-form, id or name attribute, else form\u003cN\u003e by its position on the page.",
+            "type": "string"
+          },
+          "page": {
+            "description": "The path it was viewed on most often.",
+            "type": "string"
+          },
+          "start_rate": {
+            "description": "starters / views in percent (1 decimal); null without views.",
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "starters": {
+            "description": "Page loads on which one of its fields was focused or changed (or a submit was tried).",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "submissions": {
+            "description": "Submits (one per page load).",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "views": {
+            "description": "Page loads on which the form came into view.",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "form",
+          "page",
+          "views",
+          "starters",
+          "start_rate",
+          "submissions",
+          "abandons",
+          "conversion_rate",
+          "avg_seconds_to_submit"
+        ],
+        "type": "object"
+      },
+      "FormsReport": {
+        "additionalProperties": false,
+        "properties": {
+          "fields": {
+            "description": "With form: its fields in form order (at most 100), the per-field funnel.",
+            "items": {
+              "$ref": "#/components/schemas/FormField"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "forms": {
+            "description": "Per form, by views (at most 500); with form, only that one.",
+            "items": {
+              "$ref": "#/components/schemas/FormRow"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "forms"
+        ],
+        "type": "object"
+      },
       "Funnel": {
         "additionalProperties": false,
         "properties": {
@@ -5634,6 +5815,140 @@
           "auth_method",
           "created_at",
           "can_create_orgs"
+        ],
+        "type": "object"
+      },
+      "MediaReport": {
+        "additionalProperties": false,
+        "properties": {
+          "media": {
+            "description": "Per media, by impressions (at most 500); with media, only that one.",
+            "items": {
+              "$ref": "#/components/schemas/MediaRow"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "media"
+        ],
+        "type": "object"
+      },
+      "MediaRow": {
+        "additionalProperties": false,
+        "properties": {
+          "avg_watch_seconds": {
+            "description": "watch_seconds / plays (1 decimal); null without plays.",
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "completion_rate": {
+            "description": "completions / plays in percent (1 decimal); null without plays.",
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "completions": {
+            "description": "Plays that reached the end.",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "impressions": {
+            "description": "Page loads on which it was at least half in view or played.",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "kind": {
+            "description": "video or audio (HTML5), youtube or vimeo.",
+            "type": "string"
+          },
+          "length_seconds": {
+            "description": "Its length in seconds; 0 when unknown (live streams).",
+            "format": "double",
+            "type": "number"
+          },
+          "media": {
+            "description": "The media: its URL without query (HTML5), youtube.com/watch?v=\u003cid\u003e or vimeo.com/\u003cid\u003e; the page URL for streams without one.",
+            "type": "string"
+          },
+          "pauses": {
+            "description": "Pauses during plays, summed.",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "play_rate": {
+            "description": "plays / impressions in percent (1 decimal); null without impressions.",
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "plays": {
+            "description": "Page loads on which it was played (resumes after a pause are no new play).",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "reached_25": {
+            "description": "Plays that reached 25 % of the length.",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "reached_50": {
+            "description": "Plays that reached 50 %.",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "reached_75": {
+            "description": "Plays that reached 75 %.",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "seeks": {
+            "description": "Seeks during plays, summed (YouTube: only while playing).",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "title": {
+            "description": "Its title, if the page or player names it.",
+            "type": "string"
+          },
+          "watch_seconds": {
+            "description": "Total time watched (or listened), seconds; seeking skips are not counted.",
+            "format": "double",
+            "type": "number"
+          }
+        },
+        "required": [
+          "media",
+          "title",
+          "kind",
+          "length_seconds",
+          "impressions",
+          "plays",
+          "play_rate",
+          "reached_25",
+          "reached_50",
+          "reached_75",
+          "completions",
+          "completion_rate",
+          "watch_seconds",
+          "avg_watch_seconds",
+          "pauses",
+          "seeks"
         ],
         "type": "object"
       },
@@ -20927,6 +21242,104 @@
         "x-adnek-permission": "stats:read"
       }
     },
+    "/api/v1/sites/{id}/forms": {
+      "get": {
+        "description": "Form analytics of a website in a day range (the forms feature): per form views, starters, start rate, submissions, abandons, conversion rate and average time to submit. With form, only that form and its fields in form order: how many started forms reached each field, drop-offs (abandoned forms whose last field it was), time focused, hesitation before typing, refocuses, corrections and invalid reports. No field values are ever collected; no visit or visitor data.",
+        "operationId": "getForms",
+        "parameters": [
+          {
+            "description": "The website (site id)",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "The website (site id)",
+              "format": "int32",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "First day, YYYY-MM-DD, inclusive (required).",
+            "explode": false,
+            "in": "query",
+            "name": "from",
+            "schema": {
+              "description": "First day, YYYY-MM-DD, inclusive (required).",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Last day, YYYY-MM-DD, inclusive (required).",
+            "explode": false,
+            "in": "query",
+            "name": "to",
+            "schema": {
+              "description": "Last day, YYYY-MM-DD, inclusive (required).",
+              "type": "string"
+            }
+          },
+          {
+            "description": "IANA timezone for the day boundaries; default: the site's.",
+            "explode": false,
+            "in": "query",
+            "name": "timezone",
+            "schema": {
+              "description": "IANA timezone for the day boundaries; default: the site's.",
+              "type": "string"
+            }
+          },
+          {
+            "description": "One form (its name in forms): the report then lists only it, with its fields.",
+            "explode": false,
+            "in": "query",
+            "name": "form",
+            "schema": {
+              "description": "One form (its name in forms): the report then lists only it, with its fields.",
+              "maxLength": 200,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FormsReport"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "stats:read"
+            ]
+          }
+        ],
+        "summary": "Get the forms report",
+        "tags": [
+          "query"
+        ],
+        "x-adnek-permission": "stats:read"
+      }
+    },
     "/api/v1/sites/{id}/funnels": {
       "get": {
         "description": "Active funnels first, then archived ones, each by name. Funnels are ordered steps evaluated at query time on stored events (retroactive): a new or edited funnel applies to the whole history. same_visit counts visits, across_visits counts visitors (cookieless visitor ids rotate daily). On a group, steps may name a member (site_id; goal steps must) and need stats:read on every member; steps on different members need across_visits, which counts people joined by the organization's cross-site visitors (with that setting off, each website's or app's visitors are counted apart, so such steps do not chain).",
@@ -22122,6 +22535,104 @@
         "summary": "Realtime stream of a site (Server-Sent Events)",
         "tags": [
           "realtime"
+        ],
+        "x-adnek-permission": "stats:read"
+      }
+    },
+    "/api/v1/sites/{id}/media": {
+      "get": {
+        "description": "Media analytics of a website in a day range (the media feature: HTML5 video and audio, YouTube and Vimeo embeds): per media impressions, plays, play rate, plays reaching 25, 50 and 75 %, completions, completion rate, total and average time watched, pauses and seeks. With media, only that one. No visit or visitor data.",
+        "operationId": "getMedia",
+        "parameters": [
+          {
+            "description": "The website (site id)",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "The website (site id)",
+              "format": "int32",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "First day, YYYY-MM-DD, inclusive (required).",
+            "explode": false,
+            "in": "query",
+            "name": "from",
+            "schema": {
+              "description": "First day, YYYY-MM-DD, inclusive (required).",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Last day, YYYY-MM-DD, inclusive (required).",
+            "explode": false,
+            "in": "query",
+            "name": "to",
+            "schema": {
+              "description": "Last day, YYYY-MM-DD, inclusive (required).",
+              "type": "string"
+            }
+          },
+          {
+            "description": "IANA timezone for the day boundaries; default: the site's.",
+            "explode": false,
+            "in": "query",
+            "name": "timezone",
+            "schema": {
+              "description": "IANA timezone for the day boundaries; default: the site's.",
+              "type": "string"
+            }
+          },
+          {
+            "description": "One media (its media URL in the list): only it.",
+            "explode": false,
+            "in": "query",
+            "name": "media",
+            "schema": {
+              "description": "One media (its media URL in the list): only it.",
+              "maxLength": 200,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MediaReport"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "stats:read"
+            ]
+          }
+        ],
+        "summary": "Get the media report",
+        "tags": [
+          "query"
         ],
         "x-adnek-permission": "stats:read"
       }

@@ -29,8 +29,10 @@ import { Route as AppSitesSiteIdBotsRouteImport } from './routes/_app.sites.$sit
 import { Route as AppSitesSiteIdEngagementRouteImport } from './routes/_app.sites.$siteId.engagement'
 import { Route as AppSitesSiteIdExperimentsRouteImport } from './routes/_app.sites.$siteId.experiments'
 import { Route as AppSitesSiteIdExploreRouteImport } from './routes/_app.sites.$siteId.explore'
+import { Route as AppSitesSiteIdFormsRouteImport } from './routes/_app.sites.$siteId.forms'
 import { Route as AppSitesSiteIdHeatmapsRouteImport } from './routes/_app.sites.$siteId.heatmaps'
 import { Route as AppSitesSiteIdInsightsRouteImport } from './routes/_app.sites.$siteId.insights'
+import { Route as AppSitesSiteIdMediaRouteImport } from './routes/_app.sites.$siteId.media'
 import { Route as AppSitesSiteIdPathsRouteImport } from './routes/_app.sites.$siteId.paths'
 import { Route as AppSitesSiteIdPerformanceRouteImport } from './routes/_app.sites.$siteId.performance'
 import { Route as AppSitesSiteIdRealtimeRouteImport } from './routes/_app.sites.$siteId.realtime'
@@ -155,6 +157,11 @@ const AppSitesSiteIdExploreRoute = AppSitesSiteIdExploreRouteImport.update({
   path: '/explore',
   getParentRoute: () => AppSitesSiteIdRoute,
 } as any)
+const AppSitesSiteIdFormsRoute = AppSitesSiteIdFormsRouteImport.update({
+  id: '/forms',
+  path: '/forms',
+  getParentRoute: () => AppSitesSiteIdRoute,
+} as any)
 const AppSitesSiteIdHeatmapsRoute = AppSitesSiteIdHeatmapsRouteImport.update({
   id: '/heatmaps',
   path: '/heatmaps',
@@ -163,6 +170,11 @@ const AppSitesSiteIdHeatmapsRoute = AppSitesSiteIdHeatmapsRouteImport.update({
 const AppSitesSiteIdInsightsRoute = AppSitesSiteIdInsightsRouteImport.update({
   id: '/insights',
   path: '/insights',
+  getParentRoute: () => AppSitesSiteIdRoute,
+} as any)
+const AppSitesSiteIdMediaRoute = AppSitesSiteIdMediaRouteImport.update({
+  id: '/media',
+  path: '/media',
   getParentRoute: () => AppSitesSiteIdRoute,
 } as any)
 const AppSitesSiteIdPathsRoute = AppSitesSiteIdPathsRouteImport.update({
@@ -310,8 +322,10 @@ export interface FileRoutesByFullPath {
   '/sites/$siteId/engagement': typeof AppSitesSiteIdEngagementRoute
   '/sites/$siteId/experiments': typeof AppSitesSiteIdExperimentsRoute
   '/sites/$siteId/explore': typeof AppSitesSiteIdExploreRoute
+  '/sites/$siteId/forms': typeof AppSitesSiteIdFormsRoute
   '/sites/$siteId/heatmaps': typeof AppSitesSiteIdHeatmapsRoute
   '/sites/$siteId/insights': typeof AppSitesSiteIdInsightsRoute
+  '/sites/$siteId/media': typeof AppSitesSiteIdMediaRoute
   '/sites/$siteId/paths': typeof AppSitesSiteIdPathsRoute
   '/sites/$siteId/performance': typeof AppSitesSiteIdPerformanceRoute
   '/sites/$siteId/realtime': typeof AppSitesSiteIdRealtimeRoute
@@ -354,8 +368,10 @@ export interface FileRoutesByTo {
   '/sites/$siteId/engagement': typeof AppSitesSiteIdEngagementRoute
   '/sites/$siteId/experiments': typeof AppSitesSiteIdExperimentsRoute
   '/sites/$siteId/explore': typeof AppSitesSiteIdExploreRoute
+  '/sites/$siteId/forms': typeof AppSitesSiteIdFormsRoute
   '/sites/$siteId/heatmaps': typeof AppSitesSiteIdHeatmapsRoute
   '/sites/$siteId/insights': typeof AppSitesSiteIdInsightsRoute
+  '/sites/$siteId/media': typeof AppSitesSiteIdMediaRoute
   '/sites/$siteId/paths': typeof AppSitesSiteIdPathsRoute
   '/sites/$siteId/performance': typeof AppSitesSiteIdPerformanceRoute
   '/sites/$siteId/realtime': typeof AppSitesSiteIdRealtimeRoute
@@ -401,8 +417,10 @@ export interface FileRoutesById {
   '/_app/sites/$siteId/engagement': typeof AppSitesSiteIdEngagementRoute
   '/_app/sites/$siteId/experiments': typeof AppSitesSiteIdExperimentsRoute
   '/_app/sites/$siteId/explore': typeof AppSitesSiteIdExploreRoute
+  '/_app/sites/$siteId/forms': typeof AppSitesSiteIdFormsRoute
   '/_app/sites/$siteId/heatmaps': typeof AppSitesSiteIdHeatmapsRoute
   '/_app/sites/$siteId/insights': typeof AppSitesSiteIdInsightsRoute
+  '/_app/sites/$siteId/media': typeof AppSitesSiteIdMediaRoute
   '/_app/sites/$siteId/paths': typeof AppSitesSiteIdPathsRoute
   '/_app/sites/$siteId/performance': typeof AppSitesSiteIdPerformanceRoute
   '/_app/sites/$siteId/realtime': typeof AppSitesSiteIdRealtimeRoute
@@ -448,8 +466,10 @@ export interface FileRouteTypes {
     | '/sites/$siteId/engagement'
     | '/sites/$siteId/experiments'
     | '/sites/$siteId/explore'
+    | '/sites/$siteId/forms'
     | '/sites/$siteId/heatmaps'
     | '/sites/$siteId/insights'
+    | '/sites/$siteId/media'
     | '/sites/$siteId/paths'
     | '/sites/$siteId/performance'
     | '/sites/$siteId/realtime'
@@ -492,8 +512,10 @@ export interface FileRouteTypes {
     | '/sites/$siteId/engagement'
     | '/sites/$siteId/experiments'
     | '/sites/$siteId/explore'
+    | '/sites/$siteId/forms'
     | '/sites/$siteId/heatmaps'
     | '/sites/$siteId/insights'
+    | '/sites/$siteId/media'
     | '/sites/$siteId/paths'
     | '/sites/$siteId/performance'
     | '/sites/$siteId/realtime'
@@ -538,8 +560,10 @@ export interface FileRouteTypes {
     | '/_app/sites/$siteId/engagement'
     | '/_app/sites/$siteId/experiments'
     | '/_app/sites/$siteId/explore'
+    | '/_app/sites/$siteId/forms'
     | '/_app/sites/$siteId/heatmaps'
     | '/_app/sites/$siteId/insights'
+    | '/_app/sites/$siteId/media'
     | '/_app/sites/$siteId/paths'
     | '/_app/sites/$siteId/performance'
     | '/_app/sites/$siteId/realtime'
@@ -718,6 +742,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppSitesSiteIdExploreRouteImport
       parentRoute: typeof AppSitesSiteIdRoute
     }
+    '/_app/sites/$siteId/forms': {
+      id: '/_app/sites/$siteId/forms'
+      path: '/forms'
+      fullPath: '/sites/$siteId/forms'
+      preLoaderRoute: typeof AppSitesSiteIdFormsRouteImport
+      parentRoute: typeof AppSitesSiteIdRoute
+    }
     '/_app/sites/$siteId/heatmaps': {
       id: '/_app/sites/$siteId/heatmaps'
       path: '/heatmaps'
@@ -730,6 +761,13 @@ declare module '@tanstack/react-router' {
       path: '/insights'
       fullPath: '/sites/$siteId/insights'
       preLoaderRoute: typeof AppSitesSiteIdInsightsRouteImport
+      parentRoute: typeof AppSitesSiteIdRoute
+    }
+    '/_app/sites/$siteId/media': {
+      id: '/_app/sites/$siteId/media'
+      path: '/media'
+      fullPath: '/sites/$siteId/media'
+      preLoaderRoute: typeof AppSitesSiteIdMediaRouteImport
       parentRoute: typeof AppSitesSiteIdRoute
     }
     '/_app/sites/$siteId/paths': {
@@ -895,8 +933,10 @@ interface AppSitesSiteIdRouteChildren {
   AppSitesSiteIdEngagementRoute: typeof AppSitesSiteIdEngagementRoute
   AppSitesSiteIdExperimentsRoute: typeof AppSitesSiteIdExperimentsRoute
   AppSitesSiteIdExploreRoute: typeof AppSitesSiteIdExploreRoute
+  AppSitesSiteIdFormsRoute: typeof AppSitesSiteIdFormsRoute
   AppSitesSiteIdHeatmapsRoute: typeof AppSitesSiteIdHeatmapsRoute
   AppSitesSiteIdInsightsRoute: typeof AppSitesSiteIdInsightsRoute
+  AppSitesSiteIdMediaRoute: typeof AppSitesSiteIdMediaRoute
   AppSitesSiteIdPathsRoute: typeof AppSitesSiteIdPathsRoute
   AppSitesSiteIdPerformanceRoute: typeof AppSitesSiteIdPerformanceRoute
   AppSitesSiteIdRealtimeRoute: typeof AppSitesSiteIdRealtimeRoute
@@ -928,8 +968,10 @@ const AppSitesSiteIdRouteChildren: AppSitesSiteIdRouteChildren = {
   AppSitesSiteIdEngagementRoute: AppSitesSiteIdEngagementRoute,
   AppSitesSiteIdExperimentsRoute: AppSitesSiteIdExperimentsRoute,
   AppSitesSiteIdExploreRoute: AppSitesSiteIdExploreRoute,
+  AppSitesSiteIdFormsRoute: AppSitesSiteIdFormsRoute,
   AppSitesSiteIdHeatmapsRoute: AppSitesSiteIdHeatmapsRoute,
   AppSitesSiteIdInsightsRoute: AppSitesSiteIdInsightsRoute,
+  AppSitesSiteIdMediaRoute: AppSitesSiteIdMediaRoute,
   AppSitesSiteIdPathsRoute: AppSitesSiteIdPathsRoute,
   AppSitesSiteIdPerformanceRoute: AppSitesSiteIdPerformanceRoute,
   AppSitesSiteIdRealtimeRoute: AppSitesSiteIdRealtimeRoute,

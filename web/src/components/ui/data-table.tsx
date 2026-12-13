@@ -64,6 +64,8 @@ export interface DataTableProps<T> {
    * "A visitor can appear in several rows." on its own.
    */
   shareBase?: string
+  /** Rows are the steps of one funnel (each reached by part of the previous): no overlap footnote. */
+  steps?: boolean
   /** Totals row shown first (aggregate values, never summed rows). */
   totals?: Record<string, React.ReactNode>
   /** Click / Enter: filter in place. */
@@ -116,6 +118,7 @@ export function DataTable<T>({
   rowId,
   share,
   shareBase,
+  steps = false,
   totals,
   onRowActivate,
   onRowDetail,
@@ -235,6 +238,7 @@ export function DataTable<T>({
   // D14: shares of one period total that add up past 100 % (a visitor in several rows).
   const overlap =
     share &&
+    !steps &&
     !loading &&
     sorted.reduce((sum, r) => sum + shareOfTotal(share.value(r), share.total), 0) > 1.005
   const notes = (footnote || overlap) && !loading && (

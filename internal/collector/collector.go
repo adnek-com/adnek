@@ -369,7 +369,7 @@ func (c *Collector) publish(w http.ResponseWriter, r *http.Request, ps []payload
 		}
 		at, _ := eventTime(p.TS, p.Sent, now) // stale events were dropped above
 		name, evIP := p.Name, anonIP
-		if p.Type == event.TypeOutlink || p.Type == event.TypeDownload {
+		if p.Type == event.TypeOutlink || p.Type == event.TypeDownload || p.Type == event.TypeMedia {
 			name = stripParams(name, priv)
 		}
 		if priv.StoreIPNone {
@@ -463,9 +463,9 @@ func (c *Collector) validateOne(ctx context.Context, p *payload) error {
 		return errors.New("title too long")
 	}
 	switch p.Type {
-	case event.TypeEvent:
+	case event.TypeEvent, event.TypeForm, event.TypeMedia:
 		if p.Name == "" || utf8.RuneCountInString(p.Name) > maxName {
-			return fmt.Errorf("name is required for type event (max %d characters)", maxName)
+			return fmt.Errorf("name is required for type %s (max %d characters)", p.Type, maxName)
 		}
 	case event.TypeOutlink, event.TypeDownload:
 		if !isHTTPURL(p.Name) {
