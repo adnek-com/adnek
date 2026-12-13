@@ -16,7 +16,9 @@ breaking changes; they are listed under **Changed** or **Removed** with what to 
   `app_build`, `platform`, `exception_type`, `exception_fingerprint`; metrics `installs`, `updates`, `exceptions`,
   `crashes`, `crash_free_visits`, `crash_free_visitors`; `GET /api/v1/sites/{id}/exceptions/{fingerprint}` and the
   MCP tool `get_exception`; for app sites `createSite` and the tracking setup return the Flutter setup (`snippet_kind`).
-  The Flutter SDK is `adnek_flutter` (a git dependency until it is published on pub.dev).
+  The Flutter SDK is `adnek_flutter` (a git dependency until it is published on pub.dev). Migrations (additive, run
+  on start or by the Helm migration job): Postgres `00050_app_profile` (profile `app`, module `app`), ClickHouse
+  `00011_apps` (app columns on events and sessions, table `app_exception_stacks`).
 - Tracking: an optional client event id `eid` per event makes retries idempotent; a `400` for a batch lists every
   invalid event (`invalid: [{index, detail}]`); app installs get their own rate bucket behind shared addresses; the
   compatible endpoint honours `cdt` within the last 24 hours.
