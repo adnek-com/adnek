@@ -14,7 +14,7 @@ type BotWriter interface {
 	WriteBotHits(ctx context.Context, rows []event.BotRow) error
 }
 
-// StoreBots makes the worker write bot hits (event.TypeBotHit, docs/reports/bots.md) to bw; without it they are
+// StoreBots makes the worker write bot hits (event.TypeBotHit, docs/tracking/bots-and-ai.md) to bw; without it they are
 // dropped. They are never sessionised nor written to events.
 func (w *Worker) StoreBots(bw BotWriter) *Worker {
 	w.bots = bw

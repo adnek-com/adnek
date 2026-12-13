@@ -1,6 +1,141 @@
 {
   "components": {
     "schemas": {
+      "AIPage": {
+        "additionalProperties": false,
+        "properties": {
+          "count": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "path": {
+            "description": "Referrals and agents: the entry page of the visit; fetches and crawlers: the requested path.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "path",
+          "count"
+        ],
+        "type": "object"
+      },
+      "AISource": {
+        "additionalProperties": false,
+        "properties": {
+          "count": {
+            "description": "Visits (referrals, agents) or requests (fetches, crawlers).",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "name": {
+            "description": "Referrals: the referring host or utm_source (chatgpt.com); agents: the agent's host (chatgpt.com); fetches and crawlers: the bot (ChatGPT-User, GPTBot).",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "count"
+        ],
+        "type": "object"
+      },
+      "AITrafficGroup": {
+        "additionalProperties": false,
+        "properties": {
+          "pages": {
+            "description": "Up to 10, most first.",
+            "items": {
+              "$ref": "#/components/schemas/AIPage"
+            },
+            "type": "array"
+          },
+          "sources": {
+            "description": "Up to 10, most first.",
+            "items": {
+              "$ref": "#/components/schemas/AISource"
+            },
+            "type": "array"
+          },
+          "total": {
+            "description": "Visits (referrals, agents) or requests (fetches, crawlers) in the period.",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "total",
+          "sources",
+          "pages"
+        ],
+        "type": "object"
+      },
+      "AITrafficReport": {
+        "additionalProperties": false,
+        "properties": {
+          "agents": {
+            "$ref": "#/components/schemas/AITrafficGroup",
+            "description": "Visits of AI agents browsing for a person that sign their requests (Signature-Agent header, e.g. ChatGPT agent). Agentic browsers that do not identify themselves count as people."
+          },
+          "crawlers": {
+            "$ref": "#/components/schemas/AITrafficGroup",
+            "description": "AI crawler requests for training and AI search (GPTBot, ClaudeBot, PerplexityBot, CCBot, …): bot hits of category ai; mostly seen in server logs."
+          },
+          "fetches": {
+            "$ref": "#/components/schemas/AITrafficGroup",
+            "description": "Pages AI assistants fetched because a person asked (ChatGPT-User, Claude-User, Perplexity-User, …): bot hits of category ai_user; mostly seen in server logs."
+          },
+          "referrals": {
+            "$ref": "#/components/schemas/AITrafficGroup",
+            "description": "Visits referred by AI assistants (channel ai_assistant: ChatGPT, Claude, Perplexity, Gemini, Copilot, …)."
+          },
+          "trend": {
+            "description": "Per day and kind (days without traffic are left out).",
+            "items": {
+              "$ref": "#/components/schemas/AITrendPoint"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "referrals",
+          "agents",
+          "fetches",
+          "crawlers",
+          "trend"
+        ],
+        "type": "object"
+      },
+      "AITrendPoint": {
+        "additionalProperties": false,
+        "properties": {
+          "count": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "day": {
+            "description": "YYYY-MM-DD in the query's timezone.",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "referrals",
+              "agents",
+              "fetches",
+              "crawlers"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "day",
+          "kind",
+          "count"
+        ],
+        "type": "object"
+      },
       "AcceptInvitationInputBody": {
         "additionalProperties": false,
         "properties": {
@@ -853,6 +988,191 @@
         },
         "required": [
           "events"
+        ],
+        "type": "object"
+      },
+      "BotCount": {
+        "additionalProperties": false,
+        "properties": {
+          "hits": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "name": {
+            "description": "The category or source.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "hits"
+        ],
+        "type": "object"
+      },
+      "BotFigures": {
+        "additionalProperties": false,
+        "properties": {
+          "bot": {
+            "description": "Product token of the user agent (GPTBot, Googlebot, curl); empty without a user agent or for a bot only the CDN recognised.",
+            "type": "string"
+          },
+          "category": {
+            "type": "string"
+          },
+          "errors": {
+            "description": "Hits answered with status 400 or higher (server logs only; tracker hits have no status unless the page reported a 404).",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "hits": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "last_seen": {
+            "description": "Time of its latest hit in the period, RFC 3339.",
+            "type": "string"
+          },
+          "pages": {
+            "description": "Distinct paths it requested.",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "bot",
+          "category",
+          "hits",
+          "pages",
+          "errors",
+          "last_seen"
+        ],
+        "type": "object"
+      },
+      "BotPage": {
+        "additionalProperties": false,
+        "properties": {
+          "bots": {
+            "description": "Distinct bots that requested it.",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "errors": {
+            "description": "Hits answered with status 400 or higher.",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "hits": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "path": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "path",
+          "hits",
+          "bots",
+          "errors"
+        ],
+        "type": "object"
+      },
+      "BotTrendPoint": {
+        "additionalProperties": false,
+        "properties": {
+          "category": {
+            "type": "string"
+          },
+          "day": {
+            "description": "YYYY-MM-DD in the query's timezone.",
+            "type": "string"
+          },
+          "hits": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "day",
+          "category",
+          "hits"
+        ],
+        "type": "object"
+      },
+      "BotsReport": {
+        "additionalProperties": false,
+        "properties": {
+          "bots": {
+            "description": "Distinct bots.",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "categories": {
+            "description": "Hits per category, most first.",
+            "items": {
+              "$ref": "#/components/schemas/BotCount"
+            },
+            "type": "array"
+          },
+          "hits": {
+            "description": "Bot requests in the period.",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "pages": {
+            "description": "Distinct paths requested by bots.",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "sources": {
+            "description": "Hits per source: tracker (bots that ran the tracker), log, cloudfront or cloudflare.",
+            "items": {
+              "$ref": "#/components/schemas/BotCount"
+            },
+            "type": "array"
+          },
+          "top_bots": {
+            "description": "Up to 100 bots, most hits first.",
+            "items": {
+              "$ref": "#/components/schemas/BotFigures"
+            },
+            "type": "array"
+          },
+          "top_pages": {
+            "description": "Up to 100 paths, most hits first.",
+            "items": {
+              "$ref": "#/components/schemas/BotPage"
+            },
+            "type": "array"
+          },
+          "trend": {
+            "description": "Hits per day and category (days without hits are left out).",
+            "items": {
+              "$ref": "#/components/schemas/BotTrendPoint"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "hits",
+          "bots",
+          "pages",
+          "categories",
+          "sources",
+          "top_bots",
+          "top_pages",
+          "trend"
         ],
         "type": "object"
       },
@@ -18825,6 +19145,93 @@
         "x-adnek-permission": "sites:manage"
       }
     },
+    "/api/v1/sites/{id}/ai-traffic": {
+      "get": {
+        "description": "AI traffic of a website in a day range, in four kinds: visits referred by AI assistants (channel ai_assistant), visits of AI agents that sign their requests (Signature-Agent), pages AI assistants fetched because a person asked (ChatGPT-User, …) and AI crawler requests (GPTBot, …); per kind the total, top sources and pages, and per day. Fetches and crawlers mostly come from server logs. No visit or visitor data.",
+        "operationId": "getAITraffic",
+        "parameters": [
+          {
+            "description": "The website (site id)",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "The website (site id)",
+              "format": "int32",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "First day, YYYY-MM-DD, inclusive (required).",
+            "explode": false,
+            "in": "query",
+            "name": "from",
+            "schema": {
+              "description": "First day, YYYY-MM-DD, inclusive (required).",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Last day, YYYY-MM-DD, inclusive (required).",
+            "explode": false,
+            "in": "query",
+            "name": "to",
+            "schema": {
+              "description": "Last day, YYYY-MM-DD, inclusive (required).",
+              "type": "string"
+            }
+          },
+          {
+            "description": "IANA timezone for the day boundaries; default: the site's.",
+            "explode": false,
+            "in": "query",
+            "name": "timezone",
+            "schema": {
+              "description": "IANA timezone for the day boundaries; default: the site's.",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AITrafficReport"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "stats:read"
+            ]
+          }
+        ],
+        "summary": "Get the AI traffic report",
+        "tags": [
+          "query"
+        ],
+        "x-adnek-permission": "stats:read"
+      }
+    },
     "/api/v1/sites/{id}/alerts": {
       "get": {
         "description": "Alerts watch one metric of a site per complete hour, day or week (site time zone) and notify org members by email and notification channels once when the condition starts to hold and once when it stops. Two more conditions: tracking_stopped (no event on the site for threshold hours) and unusual (the value leaves the range expected from the same weekday, and hour, of the last baseline_weeks weeks). Reading needs stats:read on the site, writing alerts:write.",
@@ -19280,6 +19687,124 @@
           }
         ],
         "summary": "Conversion attribution across visits",
+        "tags": [
+          "query"
+        ],
+        "x-adnek-permission": "stats:read"
+      }
+    },
+    "/api/v1/sites/{id}/bots": {
+      "get": {
+        "description": "Crawlers, AI bots, link previews, monitors and scripts that requested the website in a day range: hits per category and source, the top bots and pages, and hits per day and category. Bots are seen by the tracker only when they run JavaScript; server logs (log import, CloudFront, Cloudflare) show the others. No visit or visitor data.",
+        "operationId": "getBots",
+        "parameters": [
+          {
+            "description": "The website (site id)",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "The website (site id)",
+              "format": "int32",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "First day, YYYY-MM-DD, inclusive (required).",
+            "explode": false,
+            "in": "query",
+            "name": "from",
+            "schema": {
+              "description": "First day, YYYY-MM-DD, inclusive (required).",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Last day, YYYY-MM-DD, inclusive (required).",
+            "explode": false,
+            "in": "query",
+            "name": "to",
+            "schema": {
+              "description": "Last day, YYYY-MM-DD, inclusive (required).",
+              "type": "string"
+            }
+          },
+          {
+            "description": "IANA timezone for the day boundaries; default: the site's.",
+            "explode": false,
+            "in": "query",
+            "name": "timezone",
+            "schema": {
+              "description": "IANA timezone for the day boundaries; default: the site's.",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only bots of this category: search, ai (AI crawlers), ai_user (AI assistants fetching for a person), preview, monitor, automation, crawler or no_ua (no user agent).",
+            "explode": false,
+            "in": "query",
+            "name": "category",
+            "schema": {
+              "description": "Only bots of this category: search, ai (AI crawlers), ai_user (AI assistants fetching for a person), preview, monitor, automation, crawler or no_ua (no user agent).",
+              "enum": [
+                "search",
+                "ai",
+                "ai_user",
+                "preview",
+                "monitor",
+                "automation",
+                "crawler",
+                "no_ua"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only this bot (a name from top_bots, e.g. GPTBot).",
+            "explode": false,
+            "in": "query",
+            "name": "bot",
+            "schema": {
+              "description": "Only this bot (a name from top_bots, e.g. GPTBot).",
+              "maxLength": 64,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BotsReport"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "stats:read"
+            ]
+          }
+        ],
+        "summary": "Get the Bots report",
         "tags": [
           "query"
         ],

@@ -1,6 +1,6 @@
 -- +goose NO TRANSACTION
 -- +goose Up
--- Bot hits (docs/reports/bots.md): crawlers, AI fetchers and scripts seen by the tracker (bots that run JavaScript)
+-- Bot hits (docs/tracking/bots-and-ai.md): crawlers, AI fetchers and scripts seen by the tracker (bots that run JavaScript)
 -- or in server logs (log import, CloudFront logs, Cloudflare Logpush or Worker). No IP and no user agent: the bot's
 -- product token (bot), its category (internal/bots), the host and path, the response status when known (0 for
 -- tracker hits) and the source. A re-import writes the same hit ids again: rows collapse on merge and reports read

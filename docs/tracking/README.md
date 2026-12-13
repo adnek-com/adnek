@@ -808,6 +808,8 @@ Settings › Tracking & snippets › Status shows the bots dropped in the last h
 | Other crawlers (`bot_crawler`) | SEO tools, ad verification, security scanners, archives, feed readers, unknown `…bot` agents |
 | No user agent (`bot_no_ua`) | Requests without a `User-Agent` header |
 
+Pageviews of dropped bots are kept as bot hits for the [Bots and AI traffic reports](bots-and-ai.md); bots that do
+not run JavaScript appear there only from [server logs](server-logs.md) or [Cloudflare](cloudflare.md).
 `adnek_collector_dropped_total` counts them all under `reason="bot"`. Your own automated tests show up under
 "Scripts and headless browsers": give them a normal browser user agent (above). [Server-side
 tracking](server-side.md) must forward the visitor's user agent, also because an HTTP library's default agent is

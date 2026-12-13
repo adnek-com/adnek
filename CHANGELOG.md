@@ -9,6 +9,20 @@ breaking changes; they are listed under **Changed** or **Removed** with what to 
 
 ### Added
 
+- Bots and AI traffic ([docs/tracking/bots-and-ai.md](docs/tracking/bots-and-ai.md)): bot requests are kept as bot
+  hits (bot name, category, host, path, status, source; no IP or user agent) instead of only being dropped. The
+  **Bots** report (categories, sources, top bots and pages, trend; `GET /api/v1/sites/{id}/bots`, MCP `get_bots`) and
+  the **AI traffic** report (AI assistant referrals, signed AI agent visits, AI fetches such as ChatGPT-User, AI
+  crawlers such as GPTBot; `GET /api/v1/sites/{id}/ai-traffic`, MCP `get_ai_traffic`) are in the new **Bots & AI**
+  group of every website. Visits of AI agents that sign their requests (`Signature-Agent`) are marked in `ai_agent`.
+  ClickHouse migration `00037_bot_hits`.
+- Server log import ([docs/tracking/server-logs.md](docs/tracking/server-logs.md)): `adnek import-logs` and
+  `POST /api/v1/ingest/logs` (token with `ingest:write`) read nginx and Apache logs (combined, common,
+  vhost_combined or a custom format string) and CloudFront standard logs; bots become bot hits, people pageviews with
+  the log's own time; a re-import adds nothing. Cloudflare Logpush (HTTP destination) and a Worker send to
+  `POST /api/v1/ingest/cloudflare` ([docs/tracking/cloudflare.md](docs/tracking/cloudflare.md)). The Helm Ingress
+  routes both paths to the collector.
+
 - Mobile and desktop app analytics ([docs/tracking/mobile-apps.md](docs/tracking/mobile-apps.md)): the site kind
   **App** (app ids as domain) with the App module; the collector accepts `app://` screen URLs, client timestamps up to
   24 hours old (`ts`, corrected for device clock skew with `sent`), the app context (`app`), per-launch visitor ids

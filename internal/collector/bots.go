@@ -19,7 +19,7 @@ import (
 // bot_monitor, bot_automation, bot_crawler or bot_no_ua. Link previews (Slack, WhatsApp, Facebook, ...) are bots:
 // they fetch a page for a card, no person reads it.
 //
-// Dropped bot pageviews of websites are kept as bot hits (storeBotHits, docs/reports/bots.md): only bots that run
+// Dropped bot pageviews of websites are kept as bot hits (storeBotHits, docs/tracking/bots-and-ai.md): only bots that run
 // JavaScript reach the tracker, so most crawlers show up only in server logs (serverlogs.go).
 
 // botUA is the user agent the bot check reads: app SDKs (adnek-<sdk>/<version> (<os>; <device>) <app id>/<version>)

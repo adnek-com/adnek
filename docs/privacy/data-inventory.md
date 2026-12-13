@@ -58,7 +58,7 @@ worker copies them from the visit's first event.
 | `device_type`, `os`, `os_version`, `browser`, `browser_version`, `device_model` | Device description (visit-level) | Parsed from the user agent and the client-hint headers; the high-entropy hints (`os_version` of Windows 11, `device_model` of Android) only with `data-hints="true"` and consent. The user agent itself is never stored |
 | `screen` | Screen size such as `1920x1080` (visit-level) | Only with consent |
 | `language` | Browser language such as `de-DE` (visit-level) | With consent `navigator.language`, otherwise the first tag of `Accept-Language` |
-| `ai_agent` | Name of an AI agent that fetched the page, or empty | User agent |
+| `ai_agent` | Host of an AI agent that loaded the page for a person (`chatgpt.com`), or empty | The request's `Signature-Agent` header (signed AI agents); not visit-level |
 | `value` | Number the website sent with an event | Tracker |
 | `duration_ms` | Engaged (visible) time of a page | `page_engagement` events |
 | `props` | Custom properties the website sent (at most 30 per event), plus adnek's own: internal search (`search`, `search_cat`, `search_count`), content tracking (`content_*`), Web Vitals (`lcp`, `inp`, `cls`, `fcp`, `ttfb`), `status=404` | What the website or app sends; see [properties](#4-properties-and-personal-data) |
@@ -69,6 +69,13 @@ Table `ecommerce_items`: one row per product of a product view, cart or order (`
 `price`, `quantity`, `order_id`, `currency`), with the event's `session_id` and time. Table `visits`: one row per
 visit and day, aggregated from `events` (start, end, counts, and the visit-level fields above). Rollup tables hold
 daily aggregates without visitor ids.
+
+Table `bot_hits`: one row per request of a bot (crawler, AI fetcher, link preview, monitor, script) seen by the tracker
+or in an imported server log: time, website, the bot's name (product token such as `GPTBot`) and category, host,
+path, response status when known and the source (`tracker`, `log`, `cloudfront`, `cloudflare`). No IP address, user
+agent, query string, visitor or visit id. Kept 13 months, or shorter with the website's retention; deleted with the website.
+People's requests in imported server logs become ordinary `events` rows (above) with the log line's time; their IP
+address is hashed and anonymised in the collector like a tracker request's ([log import](../tracking/server-logs.md)).
 
 Never stored: the IP address (raw or anonymised), the user agent, client hints, cookies of any kind, the raw user id,
 the cookieless id of a consented request (used by the worker to continue a visit that began before consent, then

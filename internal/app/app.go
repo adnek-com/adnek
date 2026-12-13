@@ -15,6 +15,7 @@ import (
 
 	"github.com/adnek-com/adnek/internal/api"
 	"github.com/adnek-com/adnek/internal/audit"
+	"github.com/adnek-com/adnek/internal/auth"
 	"github.com/adnek-com/adnek/internal/authz"
 	"github.com/adnek-com/adnek/internal/collector"
 	"github.com/adnek-com/adnek/internal/config"
@@ -227,12 +228,19 @@ func Run(ctx context.Context, cfg config.Config, version string) error {
 
 		if cfg.HasRole(config.RoleCollector) {
 			userIDKey, _ := cfg.PseudonymKeyBytes() // nil (no ADNEK_SECRET_KEY): user ids are dropped; an invalid key fails config
-			collector.New(collector.Options{
+			col := collector.New(collector.Options{
 				Sites: reg, Salts: pg, Publisher: queue.NewPublisher(js),
 				TrustedProxies: cfg.TrustedProxies, Log: log,
 				Rate: cfg.CollectorRate, Burst: cfg.CollectorBurst,
 				UserIDKey: userIDKey,
-			}).Routes(mux)
+			})
+			col.Routes(mux)
+			// Server logs and Cloudflare logs (POST /api/v1/ingest/logs, /cloudflare): bearer tokens with ingest:write.
+			tokens, err := iam.New(pg, iam.Config{})
+			if err != nil {
+				return err
+			}
+			collector.ServerIngest{C: col, Auth: auth.New(tokens, cfg.TrustedProxies), Sites: reg}.Routes(mux)
 			mux.Handle("GET /adnek.js", trackerHandler(tracker.Script()))
 			mux.Handle("GET /adnek-ext.js", trackerHandler(tracker.Extension())) // vitals + content
 		}
@@ -256,7 +264,7 @@ func Run(ctx context.Context, cfg config.Config, version string) error {
 			}
 			fxJob = newFXJob(cfg, pg, log) // fx.go
 			w := ingest.NewWorker(withEventHook(chdb, pg, reg, cfg, log), store, enr, log).VerifyOrgs(reg).DedupOrders(chdb).DedupRedeliveries(chdb).
-				ConvertCurrencies(fxJob.Rates).BookRefunds(chdb)
+				ConvertCurrencies(fxJob.Rates).BookRefunds(chdb).StoreBots(chdb)
 			worker = func(ctx context.Context) error {
 				if n, err := queue.ReplayDeadLetters(ctx, js); err != nil || n > 0 { // once per start (queue.go)
 					log.Warn("dead letters replayed into the event stream", "messages", n, "err", err)
@@ -343,6 +351,7 @@ func Run(ctx context.Context, cfg config.Config, version string) error {
 				Retention:   lim.Retention(eng.Retention),
 				Experiments: lim.Experiments(eng.Experiments),
 				Attribution: lim.Attribution(eng.Attribution), ChannelRules: pg, ChannelRulesChanged: eng.ForgetChannelRules,
+				Bots: lim.Bots(eng.Bots), AITraffic: lim.AITraffic(eng.AITraffic),
 			})
 			if err := id.bootstrap(authz.System(ctx), cfg, log); err != nil {
 				return err
@@ -370,6 +379,7 @@ func Run(ctx context.Context, cfg config.Config, version string) error {
 				CrossSite: pg, Journeys: lim.Journeys(eng.Journeys),
 				Retention:   lim.Retention(eng.Retention),
 				Attribution: lim.Attribution(eng.Attribution), ChannelRules: pg,
+				Bots: lim.Bots(eng.Bots), AITraffic: lim.AITraffic(eng.AITraffic),
 			}))
 		}
 	}

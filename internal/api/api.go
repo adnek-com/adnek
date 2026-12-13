@@ -100,6 +100,10 @@ type Options struct {
 	// Exception reads an exception group of an app site (semantic.Engine.Exception behind the query limit); nil:
 	// getException answers 503.
 	Exception semantic.ExceptionFunc
+	// Bots and AITraffic compute a website's Bots and AI traffic reports (semantic.Engine.Bots, AITraffic behind the
+	// query limit; bots.go); nil: getBots and getAITraffic answer 503.
+	Bots      semantic.BotsFunc
+	AITraffic semantic.AITrafficFunc
 	// Orgs creates, renames and deletes organizations (orgs_manage.go); nil: those endpoints answer 503.
 	Orgs OrgStore
 	// ResourceOrgs resolves the org of a resource addressed by id in the path, before it is read (row-level security
@@ -438,6 +442,7 @@ func Register(mux *http.ServeMux, o Options) huma.API {
 	registerAttribution(api, h) // attribution.go: attribution, custom channel rules
 	registerRetention(api, h)
 	registerExperiments(api, h)
+	registerBots(api, h) // bots.go: Bots, AI traffic
 	return api
 }
 
