@@ -305,14 +305,15 @@ export function init(cfg?: Record<string, string>): void {
 
   // Extensions load from next to the script: <name>-<n>.js for <name>.js (adnek.js, the tracking host alias a.js, a
   // proxy's s.js). Session recordings (data-recordings, docs/tracking/recordings.md): adnek-rec.js, once, and only
-  // with consent; it samples and checks the consent itself.
+  // with consent and never in the heatmap overlay (it would record the analyst); it samples and checks the consent
+  // itself.
   let rl = 0
   const load = (n: string) => {
     const x = document.createElement('script')
     x.src = (script as HTMLScriptElement).src.replace(/\.js(\?|$)/, `-${n}.js$1`)
     document.head.append(x)
   }
-  const rec = () => vid && data.recordings && script?.src && !rl++ && load('rec')
+  const rec = () => vid && data.recordings && script?.src && !hmOverlay() && !rl++ && load('rec')
 
   const cmd: Command = (type, a, b, c, d) => {
     try {
