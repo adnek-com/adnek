@@ -1,6 +1,141 @@
 {
   "components": {
     "schemas": {
+      "AIPage": {
+        "additionalProperties": false,
+        "properties": {
+          "count": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "path": {
+            "description": "Referrals and agents: the entry page of the visit; fetches and crawlers: the requested path.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "path",
+          "count"
+        ],
+        "type": "object"
+      },
+      "AISource": {
+        "additionalProperties": false,
+        "properties": {
+          "count": {
+            "description": "Visits (referrals, agents) or requests (fetches, crawlers).",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "name": {
+            "description": "Referrals: the referring host or utm_source (chatgpt.com); agents: the agent's host (chatgpt.com); fetches and crawlers: the bot (ChatGPT-User, GPTBot).",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "count"
+        ],
+        "type": "object"
+      },
+      "AITrafficGroup": {
+        "additionalProperties": false,
+        "properties": {
+          "pages": {
+            "description": "Up to 10, most first.",
+            "items": {
+              "$ref": "#/components/schemas/AIPage"
+            },
+            "type": "array"
+          },
+          "sources": {
+            "description": "Up to 10, most first.",
+            "items": {
+              "$ref": "#/components/schemas/AISource"
+            },
+            "type": "array"
+          },
+          "total": {
+            "description": "Visits (referrals, agents) or requests (fetches, crawlers) in the period.",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "total",
+          "sources",
+          "pages"
+        ],
+        "type": "object"
+      },
+      "AITrafficReport": {
+        "additionalProperties": false,
+        "properties": {
+          "agents": {
+            "$ref": "#/components/schemas/AITrafficGroup",
+            "description": "Visits of AI agents browsing for a person that sign their requests (Signature-Agent header, e.g. ChatGPT agent). Agentic browsers that do not identify themselves count as people."
+          },
+          "crawlers": {
+            "$ref": "#/components/schemas/AITrafficGroup",
+            "description": "AI crawler requests for training and AI search (GPTBot, ClaudeBot, PerplexityBot, CCBot, …): bot hits of category ai; mostly seen in server logs."
+          },
+          "fetches": {
+            "$ref": "#/components/schemas/AITrafficGroup",
+            "description": "Pages AI assistants fetched because a person asked (ChatGPT-User, Claude-User, Perplexity-User, …): bot hits of category ai_user; mostly seen in server logs."
+          },
+          "referrals": {
+            "$ref": "#/components/schemas/AITrafficGroup",
+            "description": "Visits referred by AI assistants (channel ai_assistant: ChatGPT, Claude, Perplexity, Gemini, Copilot, …)."
+          },
+          "trend": {
+            "description": "Per day and kind (days without traffic are left out).",
+            "items": {
+              "$ref": "#/components/schemas/AITrendPoint"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "referrals",
+          "agents",
+          "fetches",
+          "crawlers",
+          "trend"
+        ],
+        "type": "object"
+      },
+      "AITrendPoint": {
+        "additionalProperties": false,
+        "properties": {
+          "count": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "day": {
+            "description": "YYYY-MM-DD in the query's timezone.",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "referrals",
+              "agents",
+              "fetches",
+              "crawlers"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "day",
+          "kind",
+          "count"
+        ],
+        "type": "object"
+      },
       "AcceptInvitationInputBody": {
         "additionalProperties": false,
         "properties": {
@@ -603,6 +738,11 @@
           "dimension": {
             "type": "string"
           },
+          "half_life_days": {
+            "description": "time_decay only: the half-life used.",
+            "format": "int64",
+            "type": "integer"
+          },
           "has_revenue": {
             "description": "Whether the conversion carries revenue (a goal with a value, orders).",
             "type": "boolean"
@@ -685,6 +825,13 @@
             "description": "First day of the conversions, YYYY-MM-DD, inclusive.",
             "type": "string"
           },
+          "half_life_days": {
+            "description": "time_decay only: after how many days a visit's share halves; default 7, 1-90. Ages count in whole days.",
+            "format": "int64",
+            "maximum": 90,
+            "minimum": 1,
+            "type": "integer"
+          },
           "limit": {
             "description": "Max rows, default 100, max 1000.",
             "format": "int64",
@@ -700,12 +847,14 @@
             "type": "integer"
           },
           "model": {
-            "description": "Attribution model; default last_non_direct. visit: the converting visit only.",
+            "description": "Attribution model; default last_non_direct. time_decay: shares halve every half_life_days before the conversion. last_touch and visit: the converting visit only.",
             "enum": [
               "last_non_direct",
               "first_touch",
               "linear",
               "position_based",
+              "time_decay",
+              "last_touch",
               "visit"
             ],
             "type": "string"
@@ -729,7 +878,7 @@
         "additionalProperties": false,
         "properties": {
           "conversions": {
-            "description": "Credited conversions (fractions under linear and position_based), 2 decimals.",
+            "description": "Credited conversions (fractions under linear, position_based and time_decay), 2 decimals.",
             "format": "double",
             "type": "number"
           },
@@ -887,6 +1036,191 @@
         },
         "required": [
           "events"
+        ],
+        "type": "object"
+      },
+      "BotCount": {
+        "additionalProperties": false,
+        "properties": {
+          "hits": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "name": {
+            "description": "The category or source.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "hits"
+        ],
+        "type": "object"
+      },
+      "BotFigures": {
+        "additionalProperties": false,
+        "properties": {
+          "bot": {
+            "description": "Product token of the user agent (GPTBot, Googlebot, curl); empty without a user agent or for a bot only the CDN recognised.",
+            "type": "string"
+          },
+          "category": {
+            "type": "string"
+          },
+          "errors": {
+            "description": "Hits answered with status 400 or higher (server logs only; tracker hits have no status unless the page reported a 404).",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "hits": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "last_seen": {
+            "description": "Time of its latest hit in the period, RFC 3339.",
+            "type": "string"
+          },
+          "pages": {
+            "description": "Distinct paths it requested.",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "bot",
+          "category",
+          "hits",
+          "pages",
+          "errors",
+          "last_seen"
+        ],
+        "type": "object"
+      },
+      "BotPage": {
+        "additionalProperties": false,
+        "properties": {
+          "bots": {
+            "description": "Distinct bots that requested it.",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "errors": {
+            "description": "Hits answered with status 400 or higher.",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "hits": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "path": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "path",
+          "hits",
+          "bots",
+          "errors"
+        ],
+        "type": "object"
+      },
+      "BotTrendPoint": {
+        "additionalProperties": false,
+        "properties": {
+          "category": {
+            "type": "string"
+          },
+          "day": {
+            "description": "YYYY-MM-DD in the query's timezone.",
+            "type": "string"
+          },
+          "hits": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "day",
+          "category",
+          "hits"
+        ],
+        "type": "object"
+      },
+      "BotsReport": {
+        "additionalProperties": false,
+        "properties": {
+          "bots": {
+            "description": "Distinct bots.",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "categories": {
+            "description": "Hits per category, most first.",
+            "items": {
+              "$ref": "#/components/schemas/BotCount"
+            },
+            "type": "array"
+          },
+          "hits": {
+            "description": "Bot requests in the period.",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "pages": {
+            "description": "Distinct paths requested by bots.",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "sources": {
+            "description": "Hits per source: tracker (bots that ran the tracker), log, cloudfront or cloudflare.",
+            "items": {
+              "$ref": "#/components/schemas/BotCount"
+            },
+            "type": "array"
+          },
+          "top_bots": {
+            "description": "Up to 100 bots, most hits first.",
+            "items": {
+              "$ref": "#/components/schemas/BotFigures"
+            },
+            "type": "array"
+          },
+          "top_pages": {
+            "description": "Up to 100 paths, most hits first.",
+            "items": {
+              "$ref": "#/components/schemas/BotPage"
+            },
+            "type": "array"
+          },
+          "trend": {
+            "description": "Hits per day and category (days without hits are left out).",
+            "items": {
+              "$ref": "#/components/schemas/BotTrendPoint"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "hits",
+          "bots",
+          "pages",
+          "categories",
+          "sources",
+          "top_bots",
+          "top_pages",
+          "trend"
         ],
         "type": "object"
       },
@@ -1718,7 +2052,7 @@
             "type": "string"
           },
           "features": {
-            "description": "Features that are on: ecommerce, funnels, behavior (transitions, engagement), performance (Web Vitals), internal_search (searches on the website or in the app), content (content tracking), insights, app (App reports: versions, installs, crashes). Off features are hidden in the UI and left out of the snippet; their data is still collected and stays queryable.",
+            "description": "Features that are on: ecommerce, funnels, behavior (transitions, engagement), performance (Web Vitals), internal_search (searches on the website or in the app), content (content tracking), forms (form analytics), media (media analytics), heatmaps (click, move and scroll heatmaps), insights, app (App reports: versions, installs, crashes), subscriptions, recordings (session recordings). Off features are hidden in the UI and left out of the snippet; their data is still collected and stays queryable.",
             "items": {
               "type": "string"
             },
@@ -1731,6 +2065,13 @@
               "string",
               "null"
             ]
+          },
+          "heatmap_sample": {
+            "description": "Websites: percent of page loads that capture heatmap data (clicks, moves, scroll reach) while the heatmaps feature is on, 1-100 (default 10). Part of the snippet (data-heatmaps).",
+            "format": "int64",
+            "maximum": 100,
+            "minimum": 0,
+            "type": "integer"
           },
           "id": {
             "format": "int32",
@@ -3830,6 +4171,187 @@
         ],
         "type": "object"
       },
+      "FormField": {
+        "additionalProperties": false,
+        "properties": {
+          "avg_hesitation_seconds": {
+            "description": "Average seconds from the first focus to the first input (1 decimal); null when nobody typed.",
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "avg_seconds": {
+            "description": "Average seconds the field was focused, per form that reached it (1 decimal).",
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "corrections": {
+            "description": "Deletions while typing, summed.",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "drop_off_rate": {
+            "description": "drop_offs / reached in percent (1 decimal); null when not reached.",
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "drop_offs": {
+            "description": "Abandoned forms whose last touched field this was.",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "field": {
+            "description": "The field: its name, id or label (characters other than letters, digits, . and - become _).",
+            "type": "string"
+          },
+          "invalid": {
+            "description": "Times the browser reported the field invalid on a submit attempt.",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "position": {
+            "description": "Its position in the form (order of the fields).",
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "reached": {
+            "description": "Submitted or abandoned forms in which the field was focused or changed.",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "refocuses": {
+            "description": "Focuses after the first one, summed: people coming back to the field.",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "field",
+          "position",
+          "reached",
+          "drop_offs",
+          "drop_off_rate",
+          "avg_seconds",
+          "avg_hesitation_seconds",
+          "refocuses",
+          "corrections",
+          "invalid"
+        ],
+        "type": "object"
+      },
+      "FormRow": {
+        "additionalProperties": false,
+        "properties": {
+          "abandons": {
+            "description": "Started forms left without a submit: the page was left or the form removed.",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "avg_seconds_to_submit": {
+            "description": "Average seconds from the start to the submit (1 decimal); null without submissions.",
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "conversion_rate": {
+            "description": "submissions / starters in percent (1 decimal); null without starters.",
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "form": {
+            "description": "The form: its data-adnek-form, id or name attribute, else form\u003cN\u003e by its position on the page.",
+            "type": "string"
+          },
+          "page": {
+            "description": "The path it was viewed on most often.",
+            "type": "string"
+          },
+          "start_rate": {
+            "description": "starters / views in percent (1 decimal); null without views.",
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "starters": {
+            "description": "Page loads on which one of its fields was focused or changed (or a submit was tried).",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "submissions": {
+            "description": "Submits (one per page load).",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "views": {
+            "description": "Page loads on which the form came into view.",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "form",
+          "page",
+          "views",
+          "starters",
+          "start_rate",
+          "submissions",
+          "abandons",
+          "conversion_rate",
+          "avg_seconds_to_submit"
+        ],
+        "type": "object"
+      },
+      "FormsReport": {
+        "additionalProperties": false,
+        "properties": {
+          "fields": {
+            "description": "With form: its fields in form order (at most 100), the per-field funnel.",
+            "items": {
+              "$ref": "#/components/schemas/FormField"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "forms": {
+            "description": "Per form, by views (at most 500); with form, only that one.",
+            "items": {
+              "$ref": "#/components/schemas/FormRow"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "forms"
+        ],
+        "type": "object"
+      },
       "Funnel": {
         "additionalProperties": false,
         "properties": {
@@ -4742,6 +5264,247 @@
         ],
         "type": "object"
       },
+      "Heatmap": {
+        "additionalProperties": false,
+        "properties": {
+          "clicks": {
+            "description": "Clicks on the page on this device class.",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "device": {
+            "enum": [
+              "desktop",
+              "tablet",
+              "mobile"
+            ],
+            "type": "string"
+          },
+          "elements": {
+            "description": "Most-clicked elements by CSS selector, most clicks first (max 50).",
+            "items": {
+              "$ref": "#/components/schemas/HeatmapElement"
+            },
+            "type": "array"
+          },
+          "frame_origin": {
+            "description": "REST only: the origin of url when its host is the site's domain or an allowed host, e.g. https://www.example.com. The UI frames the page and sends it the heatmap only then (docs/tracking/heatmaps.md#security).",
+            "type": "string"
+          },
+          "pages": {
+            "description": "Pages with heatmap data in the range, all device classes, most page views first (max 50).",
+            "items": {
+              "$ref": "#/components/schemas/HeatmapPage"
+            },
+            "type": "array"
+          },
+          "points": {
+            "description": "type click: click points (selector, position in the element, page position); move: mouse cells (page position); most frequent first (max 2000). Empty for scroll.",
+            "items": {
+              "$ref": "#/components/schemas/HeatmapPoint"
+            },
+            "type": "array"
+          },
+          "scroll": {
+            "description": "Scroll reach: per 10 % of the page height the page views that saw it (100 %: the bottom).",
+            "items": {
+              "$ref": "#/components/schemas/HeatmapReach"
+            },
+            "type": "array"
+          },
+          "type": {
+            "enum": [
+              "click",
+              "move",
+              "scroll"
+            ],
+            "type": "string"
+          },
+          "url": {
+            "description": "The page (empty when no page has heatmap data in the range).",
+            "type": "string"
+          },
+          "views": {
+            "description": "Page views of the page on this device class with heatmap capture (sampled page loads).",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "url",
+          "device",
+          "type",
+          "views",
+          "clicks",
+          "pages",
+          "elements",
+          "scroll",
+          "points"
+        ],
+        "type": "object"
+      },
+      "HeatmapElement": {
+        "additionalProperties": false,
+        "properties": {
+          "clicks": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "selector": {
+            "description": "CSS selector from ids and tag positions, e.g. #pricing\u003ediv:nth-of-type(2)\u003ea.",
+            "type": "string"
+          },
+          "share": {
+            "description": "clicks / all clicks of the page (0-1, 4 decimals).",
+            "format": "double",
+            "type": "number"
+          }
+        },
+        "required": [
+          "selector",
+          "clicks",
+          "share"
+        ],
+        "type": "object"
+      },
+      "HeatmapPage": {
+        "additionalProperties": false,
+        "properties": {
+          "clicks": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "url": {
+            "type": "string"
+          },
+          "views": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "url",
+          "views",
+          "clicks"
+        ],
+        "type": "object"
+      },
+      "HeatmapPoint": {
+        "additionalProperties": false,
+        "properties": {
+          "n": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "px": {
+            "description": "Page position: ‰ of the document width.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "py": {
+            "description": "Page position: CSS px from the top.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "selector": {
+            "description": "Clicks: the element.",
+            "type": "string"
+          },
+          "x": {
+            "description": "Clicks: position in the element, % of its width.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "y": {
+            "description": "Clicks: position in the element, % of its height.",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "px",
+          "py",
+          "n"
+        ],
+        "type": "object"
+      },
+      "HeatmapQuery": {
+        "additionalProperties": false,
+        "properties": {
+          "device": {
+            "description": "Viewport width class: desktop (default, 1024 px and wider), tablet (768-1023 px) or mobile (below 768 px).",
+            "enum": [
+              "desktop",
+              "tablet",
+              "mobile"
+            ],
+            "type": "string"
+          },
+          "from": {
+            "description": "First day, YYYY-MM-DD, inclusive.",
+            "type": "string"
+          },
+          "timezone": {
+            "description": "IANA timezone for day boundaries, default the site's.",
+            "type": "string"
+          },
+          "to": {
+            "description": "Last day, YYYY-MM-DD, inclusive. Max range 366 days.",
+            "type": "string"
+          },
+          "type": {
+            "description": "The points to return: click (default), move or scroll (no points; scroll reach is always returned).",
+            "enum": [
+              "click",
+              "move",
+              "scroll"
+            ],
+            "type": "string"
+          },
+          "url": {
+            "description": "Page URL without query, e.g. https://www.example.com/pricing (one of pages); empty: the page with the most page views.",
+            "maxLength": 2048,
+            "type": "string"
+          }
+        },
+        "required": [
+          "from",
+          "to"
+        ],
+        "type": "object"
+      },
+      "HeatmapReach": {
+        "additionalProperties": false,
+        "properties": {
+          "depth": {
+            "description": "Percent of the page height: 10, 20 … 100.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "share": {
+            "description": "views / all page views of the page (0-1, 4 decimals).",
+            "format": "double",
+            "type": "number"
+          },
+          "views": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "depth",
+          "views",
+          "share"
+        ],
+        "type": "object"
+      },
       "Hints": {
         "additionalProperties": false,
         "properties": {
@@ -5530,6 +6293,140 @@
           "auth_method",
           "created_at",
           "can_create_orgs"
+        ],
+        "type": "object"
+      },
+      "MediaReport": {
+        "additionalProperties": false,
+        "properties": {
+          "media": {
+            "description": "Per media, by impressions (at most 500); with media, only that one.",
+            "items": {
+              "$ref": "#/components/schemas/MediaRow"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "media"
+        ],
+        "type": "object"
+      },
+      "MediaRow": {
+        "additionalProperties": false,
+        "properties": {
+          "avg_watch_seconds": {
+            "description": "watch_seconds / plays (1 decimal); null without plays.",
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "completion_rate": {
+            "description": "completions / plays in percent (1 decimal); null without plays.",
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "completions": {
+            "description": "Plays that reached the end.",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "impressions": {
+            "description": "Page loads on which it was at least half in view or played.",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "kind": {
+            "description": "video or audio (HTML5), youtube or vimeo.",
+            "type": "string"
+          },
+          "length_seconds": {
+            "description": "Its length in seconds; 0 when unknown (live streams).",
+            "format": "double",
+            "type": "number"
+          },
+          "media": {
+            "description": "The media: its URL without query (HTML5), youtube.com/watch?v=\u003cid\u003e or vimeo.com/\u003cid\u003e; the page URL for streams without one.",
+            "type": "string"
+          },
+          "pauses": {
+            "description": "Pauses during plays, summed.",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "play_rate": {
+            "description": "plays / impressions in percent (1 decimal); null without impressions.",
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "plays": {
+            "description": "Page loads on which it was played (resumes after a pause are no new play).",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "reached_25": {
+            "description": "Plays that reached 25 % of the length.",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "reached_50": {
+            "description": "Plays that reached 50 %.",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "reached_75": {
+            "description": "Plays that reached 75 %.",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "seeks": {
+            "description": "Seeks during plays, summed (YouTube: only while playing).",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "title": {
+            "description": "Its title, if the page or player names it.",
+            "type": "string"
+          },
+          "watch_seconds": {
+            "description": "Total time watched (or listened), seconds; seeking skips are not counted.",
+            "format": "double",
+            "type": "number"
+          }
+        },
+        "required": [
+          "media",
+          "title",
+          "kind",
+          "length_seconds",
+          "impressions",
+          "plays",
+          "play_rate",
+          "reached_25",
+          "reached_50",
+          "reached_75",
+          "completions",
+          "completion_rate",
+          "watch_seconds",
+          "avg_watch_seconds",
+          "pauses",
+          "seeks"
         ],
         "type": "object"
       },
@@ -6413,6 +7310,192 @@
         ],
         "type": "object"
       },
+      "PathLink": {
+        "additionalProperties": false,
+        "properties": {
+          "from": {
+            "description": "Page at this step (empty: the other node).",
+            "type": "string"
+          },
+          "to": {
+            "description": "Page at the next step (empty: the other node).",
+            "type": "string"
+          },
+          "visits": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "from",
+          "to",
+          "visits"
+        ],
+        "type": "object"
+      },
+      "PathNode": {
+        "additionalProperties": false,
+        "properties": {
+          "drop_off": {
+            "description": "Paths that end at this node.",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "other": {
+            "description": "The pages of this step not kept, folded into one node.",
+            "type": "boolean"
+          },
+          "page": {
+            "description": "The page path; empty for the other node.",
+            "type": "string"
+          },
+          "visits": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "page",
+          "visits",
+          "drop_off"
+        ],
+        "type": "object"
+      },
+      "PathStep": {
+        "additionalProperties": false,
+        "properties": {
+          "drop_off": {
+            "description": "Of those, paths that end here (forward: the visit left; backward: it entered here).",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "links": {
+            "description": "To the next step, most visits first; empty on the last step.",
+            "items": {
+              "$ref": "#/components/schemas/PathLink"
+            },
+            "type": "array"
+          },
+          "nodes": {
+            "description": "Most visits first, the other node last.",
+            "items": {
+              "$ref": "#/components/schemas/PathNode"
+            },
+            "type": "array"
+          },
+          "step": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "visits": {
+            "description": "Paths that reach this step.",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "step",
+          "visits",
+          "drop_off",
+          "nodes",
+          "links"
+        ],
+        "type": "object"
+      },
+      "Paths": {
+        "additionalProperties": false,
+        "properties": {
+          "mode": {
+            "description": "entry (from the entry page), start (from start_page) or end (backwards from end_page).",
+            "enum": [
+              "entry",
+              "start",
+              "end"
+            ],
+            "type": "string"
+          },
+          "page": {
+            "description": "start_page or end_page.",
+            "type": "string"
+          },
+          "steps": {
+            "description": "Step 1 first; steps no path reaches are left out.",
+            "items": {
+              "$ref": "#/components/schemas/PathStep"
+            },
+            "type": "array"
+          },
+          "visits": {
+            "description": "Paths: visits starting in the period (with start or end: those that viewed the page).",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "mode",
+          "visits",
+          "steps"
+        ],
+        "type": "object"
+      },
+      "PathsQuery": {
+        "additionalProperties": false,
+        "properties": {
+          "end_page": {
+            "description": "Instead: the paths leading to the visit's first pageview of this page, read backwards (step 1 is this page). Not with start_page.",
+            "maxLength": 1024,
+            "type": "string"
+          },
+          "filters": {
+            "description": "Filters (AND, max 20). They select visits: event-level filters keep visits with a matching action and never remove single pageviews.",
+            "items": {
+              "$ref": "#/components/schemas/Filter"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "from": {
+            "description": "First day, YYYY-MM-DD, inclusive: visits starting in the range.",
+            "type": "string"
+          },
+          "nodes": {
+            "description": "Pages kept per step, the rest is folded into the other node; 1-20, default 5.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "start_page": {
+            "description": "Start the paths at the visit's first pageview of this page (a path, e.g. /pricing). Default: the entry page.",
+            "maxLength": 1024,
+            "type": "string"
+          },
+          "steps": {
+            "description": "Steps per path, 2-10; default 5.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "timezone": {
+            "description": "IANA timezone for day boundaries, default the site's.",
+            "type": "string"
+          },
+          "to": {
+            "description": "Last day, YYYY-MM-DD, inclusive. Max range 92 days.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "from",
+          "to"
+        ],
+        "type": "object"
+      },
       "Point": {
         "additionalProperties": false,
         "properties": {
@@ -6667,6 +7750,17 @@
             "readOnly": true,
             "type": "string"
           },
+          "recording_sample_rate": {
+            "description": "Share of consented visits recorded when the recordings feature is on, in percent (1-100); 0 means the default, 10.",
+            "format": "int64",
+            "maximum": 100,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "recording_unmask_text": {
+            "description": "Show page text in recordings. Off (default): every text is replaced by asterisks. Input values are always masked; elements marked data-adnek-mask stay masked and data-adnek-block are never recorded.",
+            "type": "boolean"
+          },
           "referral_exclusions": {
             "description": "Host names (each with its subdomains) that never count as a referrer of this site, e.g. checkout.stripe.com or accounts.google.com: a visit arriving from them is direct. Referrers on the site's own (registrable) domain and its allowed hosts never count anyway.",
             "items": {
@@ -6725,7 +7819,9 @@
           "location_detail",
           "cross_domain_linking",
           "user_id_enabled",
-          "accept_without_key"
+          "accept_without_key",
+          "recording_sample_rate",
+          "recording_unmask_text"
         ],
         "type": "object"
       },
@@ -6792,6 +7888,17 @@
               "strict_eu"
             ],
             "type": "string"
+          },
+          "recording_sample_rate": {
+            "description": "Share of consented visits recorded (feature recordings), percent.",
+            "format": "int64",
+            "maximum": 100,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "recording_unmask_text": {
+            "description": "Show page text in recordings (default: masked).",
+            "type": "boolean"
           },
           "referral_exclusions": {
             "description": "Hosts that never count as a referrer (payment providers, single sign-on).",
@@ -7587,6 +8694,76 @@
         },
         "required": [
           "recipients"
+        ],
+        "type": "object"
+      },
+      "Recording": {
+        "additionalProperties": false,
+        "properties": {
+          "bytes": {
+            "description": "Stored size, compressed.",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "duration": {
+            "description": "Seconds from the first to the last recorded event (the visitor's clock).",
+            "format": "int64",
+            "type": "integer"
+          },
+          "id": {
+            "description": "Recording id for GET /api/v1/sites/{id}/recordings/{recording_id}.",
+            "type": "string"
+          },
+          "pages": {
+            "description": "Distinct page paths recorded.",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "paths": {
+            "description": "Page paths in the order they were recorded (repeats collapsed, at most 50).",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "start": {
+            "description": "When the first upload of the recording arrived.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "visit": {
+            "$ref": "#/components/schemas/Visit",
+            "description": "The visit the recording belongs to (as in the visits log); absent when its events are gone (erased or past retention)."
+          }
+        },
+        "required": [
+          "id",
+          "start",
+          "duration",
+          "pages",
+          "paths",
+          "bytes"
+        ],
+        "type": "object"
+      },
+      "RecordingList": {
+        "additionalProperties": false,
+        "properties": {
+          "next_cursor": {
+            "description": "Pass as cursor for the next (older) page; absent on the last page.",
+            "type": "string"
+          },
+          "recordings": {
+            "items": {
+              "$ref": "#/components/schemas/Recording"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "recordings"
         ],
         "type": "object"
       },
@@ -9413,7 +10590,7 @@
             "type": "string"
           },
           "features": {
-            "description": "Features that are on: ecommerce, funnels, behavior (transitions, engagement), performance (Web Vitals), internal_search (searches on the website or in the app), content (content tracking), insights, app (App reports: versions, installs, crashes). Off features are hidden in the UI and left out of the snippet; their data is still collected and stays queryable.",
+            "description": "Features that are on: ecommerce, funnels, behavior (transitions, engagement), performance (Web Vitals), internal_search (searches on the website or in the app), content (content tracking), forms (form analytics), media (media analytics), heatmaps (click, move and scroll heatmaps), insights, app (App reports: versions, installs, crashes), subscriptions, recordings (session recordings). Off features are hidden in the UI and left out of the snippet; their data is still collected and stays queryable.",
             "items": {
               "type": "string"
             },
@@ -9426,6 +10603,13 @@
               "string",
               "null"
             ]
+          },
+          "heatmap_sample": {
+            "description": "Websites: percent of page loads that capture heatmap data (clicks, moves, scroll reach) while the heatmaps feature is on, 1-100 (default 10). Part of the snippet (data-heatmaps).",
+            "format": "int64",
+            "maximum": 100,
+            "minimum": 0,
+            "type": "integer"
           },
           "id": {
             "format": "int32",
@@ -9522,7 +10706,7 @@
             "items": {
               "type": "string"
             },
-            "maxItems": 8,
+            "maxItems": 16,
             "type": [
               "array",
               "null"
@@ -9754,8 +10938,15 @@
             "items": {
               "type": "string"
             },
-            "maxItems": 8,
+            "maxItems": 16,
             "type": "array"
+          },
+          "heatmap_sample": {
+            "description": "Websites: percent of page loads that capture heatmap data while the heatmaps feature is on (1-100). Changes the snippet (data-heatmaps).",
+            "format": "int64",
+            "maximum": 100,
+            "minimum": 1,
+            "type": "integer"
           },
           "name": {
             "maxLength": 100,
@@ -11071,6 +12262,13 @@
             "description": "true: the visitor id comes from consent and is kept across days; false: cookieless id, which rotates daily at midnight in the site's time zone.",
             "type": "boolean"
           },
+          "recording_ids": {
+            "description": "Session recordings of the visit (GET /api/v1/sites/{id}/recordings/{recording_id}), oldest first; empty when none.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
           "referrer_host": {
             "type": "string"
           },
@@ -11102,6 +12300,7 @@
         "required": [
           "action_list",
           "truncated",
+          "recording_ids",
           "id",
           "visitor_id",
           "persistent_visitor",
@@ -11548,7 +12747,7 @@
             "type": "string"
           },
           "name": {
-            "description": "event: the event name (1-200 characters); outlink and download: the target http(s) URL; exception: the exception type (1-200 characters); page_engagement: the page id. Ignored for other types.",
+            "description": "event, form and media: the event, form or media name (1-200 characters); outlink and download: the target http(s) URL; exception: the exception type (1-200 characters); page_engagement: the page id. Ignored for other types.",
             "type": "string"
           },
           "order_id": {
@@ -11623,7 +12822,7 @@
             "type": "integer"
           },
           "type": {
-            "description": "Event type.",
+            "description": "Event type. heatmap carries the hm object of adnek-hm.js (docs/tracking/heatmaps.md) and needs the heatmaps feature.",
             "enum": [
               "pageview",
               "event",
@@ -11639,7 +12838,10 @@
               "content_interaction",
               "app_install",
               "app_update",
-              "exception"
+              "exception",
+              "form",
+              "media",
+              "heatmap"
             ],
             "type": "string"
           },
@@ -19810,6 +21012,93 @@
         "x-adnek-permission": "sites:manage"
       }
     },
+    "/api/v1/sites/{id}/ai-traffic": {
+      "get": {
+        "description": "AI traffic of a website in a day range, in four kinds: visits referred by AI assistants (channel ai_assistant), visits of AI agents that sign their requests (Signature-Agent), pages AI assistants fetched because a person asked (ChatGPT-User, …) and AI crawler requests (GPTBot, …); per kind the total, top sources and pages, and per day. Fetches and crawlers mostly come from server logs. No visit or visitor data.",
+        "operationId": "getAITraffic",
+        "parameters": [
+          {
+            "description": "The website (site id)",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "The website (site id)",
+              "format": "int32",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "First day, YYYY-MM-DD, inclusive (required).",
+            "explode": false,
+            "in": "query",
+            "name": "from",
+            "schema": {
+              "description": "First day, YYYY-MM-DD, inclusive (required).",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Last day, YYYY-MM-DD, inclusive (required).",
+            "explode": false,
+            "in": "query",
+            "name": "to",
+            "schema": {
+              "description": "Last day, YYYY-MM-DD, inclusive (required).",
+              "type": "string"
+            }
+          },
+          {
+            "description": "IANA timezone for the day boundaries; default: the site's.",
+            "explode": false,
+            "in": "query",
+            "name": "timezone",
+            "schema": {
+              "description": "IANA timezone for the day boundaries; default: the site's.",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AITrafficReport"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "stats:read"
+            ]
+          }
+        ],
+        "summary": "Get the AI traffic report",
+        "tags": [
+          "query"
+        ],
+        "x-adnek-permission": "stats:read"
+      }
+    },
     "/api/v1/sites/{id}/alerts": {
       "get": {
         "description": "Alerts watch one metric of a site per complete hour, day or week (site time zone) and notify org members by email and notification channels once when the condition starts to hold and once when it stops. Two more conditions: tracking_stopped (no event on the site for threshold hours) and unusual (the value leaves the range expected from the same weekday, and hour, of the last baseline_weeks weeks); new_error_group sends, for every period with them, the error groups first seen in it or back after being resolved (ignored groups never). Reading needs stats:read on the site, writing alerts:write.",
@@ -20206,7 +21495,7 @@
     },
     "/api/v1/sites/{id}/attribution": {
       "post": {
-        "description": "Credits the conversions of a period (converting visits starting in it: any active goal, one goal or orders) to the visits that led to them, grouped by an acquisition dimension (channel by default). Models: last_non_direct (default), first_touch, linear, position_based (40/20/40) and visit (the converting visit only). The visits of a person within lookback_days (30 or 90) before a conversion count; a person is a user id or a consented visitor id. Cookieless visitor ids rotate daily, so cookieless conversions are credited to the converting visit under every model (identified says how many were credited across visits). Max range 92 days. Aggregates only.",
+        "description": "Credits the conversions of a period (converting visits starting in it: any active goal, one goal or orders) to the visits that led to them, grouped by an acquisition dimension (channel by default). Models: last_non_direct (default), first_touch, linear, position_based (40/20/40), time_decay (a visit's share halves every half_life_days, default 7, before the conversion), last_touch and visit (both the converting visit only). The visits of a person within lookback_days (30 or 90) before a conversion count; a person is a user id or a consented visitor id. Cookieless visitor ids rotate daily, so cookieless conversions are credited to the converting visit under every model (identified says how many were credited across visits). Max range 92 days. Aggregates only.",
         "operationId": "getAttribution",
         "parameters": [
           {
@@ -20265,6 +21554,124 @@
           }
         ],
         "summary": "Conversion attribution across visits",
+        "tags": [
+          "query"
+        ],
+        "x-adnek-permission": "stats:read"
+      }
+    },
+    "/api/v1/sites/{id}/bots": {
+      "get": {
+        "description": "Crawlers, AI bots, link previews, monitors and scripts that requested the website in a day range: hits per category and source, the top bots and pages, and hits per day and category. Bots are seen by the tracker only when they run JavaScript; server logs (log import, CloudFront, Cloudflare) show the others. No visit or visitor data.",
+        "operationId": "getBots",
+        "parameters": [
+          {
+            "description": "The website (site id)",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "The website (site id)",
+              "format": "int32",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "First day, YYYY-MM-DD, inclusive (required).",
+            "explode": false,
+            "in": "query",
+            "name": "from",
+            "schema": {
+              "description": "First day, YYYY-MM-DD, inclusive (required).",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Last day, YYYY-MM-DD, inclusive (required).",
+            "explode": false,
+            "in": "query",
+            "name": "to",
+            "schema": {
+              "description": "Last day, YYYY-MM-DD, inclusive (required).",
+              "type": "string"
+            }
+          },
+          {
+            "description": "IANA timezone for the day boundaries; default: the site's.",
+            "explode": false,
+            "in": "query",
+            "name": "timezone",
+            "schema": {
+              "description": "IANA timezone for the day boundaries; default: the site's.",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only bots of this category: search, ai (AI crawlers), ai_user (AI assistants fetching for a person), preview, monitor, automation, crawler or no_ua (no user agent).",
+            "explode": false,
+            "in": "query",
+            "name": "category",
+            "schema": {
+              "description": "Only bots of this category: search, ai (AI crawlers), ai_user (AI assistants fetching for a person), preview, monitor, automation, crawler or no_ua (no user agent).",
+              "enum": [
+                "search",
+                "ai",
+                "ai_user",
+                "preview",
+                "monitor",
+                "automation",
+                "crawler",
+                "no_ua"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only this bot (a name from top_bots, e.g. GPTBot).",
+            "explode": false,
+            "in": "query",
+            "name": "bot",
+            "schema": {
+              "description": "Only this bot (a name from top_bots, e.g. GPTBot).",
+              "maxLength": 64,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BotsReport"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "stats:read"
+            ]
+          }
+        ],
+        "summary": "Get the Bots report",
         "tags": [
           "query"
         ],
@@ -21153,6 +22560,104 @@
           }
         ],
         "summary": "Experiments (A/B variants)",
+        "tags": [
+          "query"
+        ],
+        "x-adnek-permission": "stats:read"
+      }
+    },
+    "/api/v1/sites/{id}/forms": {
+      "get": {
+        "description": "Form analytics of a website in a day range (the forms feature): per form views, starters, start rate, submissions, abandons, conversion rate and average time to submit. With form, only that form and its fields in form order: how many started forms reached each field, drop-offs (abandoned forms whose last field it was), time focused, hesitation before typing, refocuses, corrections and invalid reports. No field values are ever collected; no visit or visitor data.",
+        "operationId": "getForms",
+        "parameters": [
+          {
+            "description": "The website (site id)",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "The website (site id)",
+              "format": "int32",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "First day, YYYY-MM-DD, inclusive (required).",
+            "explode": false,
+            "in": "query",
+            "name": "from",
+            "schema": {
+              "description": "First day, YYYY-MM-DD, inclusive (required).",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Last day, YYYY-MM-DD, inclusive (required).",
+            "explode": false,
+            "in": "query",
+            "name": "to",
+            "schema": {
+              "description": "Last day, YYYY-MM-DD, inclusive (required).",
+              "type": "string"
+            }
+          },
+          {
+            "description": "IANA timezone for the day boundaries; default: the site's.",
+            "explode": false,
+            "in": "query",
+            "name": "timezone",
+            "schema": {
+              "description": "IANA timezone for the day boundaries; default: the site's.",
+              "type": "string"
+            }
+          },
+          {
+            "description": "One form (its name in forms): the report then lists only it, with its fields.",
+            "explode": false,
+            "in": "query",
+            "name": "form",
+            "schema": {
+              "description": "One form (its name in forms): the report then lists only it, with its fields.",
+              "maxLength": 200,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FormsReport"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "stats:read"
+            ]
+          }
+        ],
+        "summary": "Get the forms report",
         "tags": [
           "query"
         ],
@@ -22167,6 +23672,73 @@
         "x-adnek-permission": "goals:write"
       }
     },
+    "/api/v1/sites/{id}/heatmap": {
+      "post": {
+        "description": "Clicks, mouse moves and scroll reach of one page of a website on one device class (viewport width), from the sampled page loads of the heatmaps feature: the pages with heatmap data, the most-clicked elements, the scroll reach per 10 % of the page height and the click or move points for the overlay. frame_origin is the page's origin when its host is the website's domain or an allowed host. Aggregates only; heatmaps hold no visitor data.",
+        "operationId": "getHeatmap",
+        "parameters": [
+          {
+            "description": "The website (site id)",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "The website (site id)",
+              "format": "int32",
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HeatmapQuery"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Heatmap"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "stats:read"
+            ]
+          }
+        ],
+        "summary": "Heatmap of a page",
+        "tags": [
+          "query"
+        ],
+        "x-adnek-permission": "stats:read"
+      }
+    },
     "/api/v1/sites/{id}/insights": {
       "post": {
         "description": "For one additive metric, the period total against the comparison period and per dimension the values with the biggest absolute rises and falls and the biggest relative changes, ignoring values below a volume floor (noise). Two semantic queries per dimension; aggregates only.",
@@ -22550,6 +24122,104 @@
         "x-adnek-permission": "stats:read"
       }
     },
+    "/api/v1/sites/{id}/media": {
+      "get": {
+        "description": "Media analytics of a website in a day range (the media feature: HTML5 video and audio, YouTube and Vimeo embeds): per media impressions, plays, play rate, plays reaching 25, 50 and 75 %, completions, completion rate, total and average time watched, pauses and seeks. With media, only that one. No visit or visitor data.",
+        "operationId": "getMedia",
+        "parameters": [
+          {
+            "description": "The website (site id)",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "The website (site id)",
+              "format": "int32",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "First day, YYYY-MM-DD, inclusive (required).",
+            "explode": false,
+            "in": "query",
+            "name": "from",
+            "schema": {
+              "description": "First day, YYYY-MM-DD, inclusive (required).",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Last day, YYYY-MM-DD, inclusive (required).",
+            "explode": false,
+            "in": "query",
+            "name": "to",
+            "schema": {
+              "description": "Last day, YYYY-MM-DD, inclusive (required).",
+              "type": "string"
+            }
+          },
+          {
+            "description": "IANA timezone for the day boundaries; default: the site's.",
+            "explode": false,
+            "in": "query",
+            "name": "timezone",
+            "schema": {
+              "description": "IANA timezone for the day boundaries; default: the site's.",
+              "type": "string"
+            }
+          },
+          {
+            "description": "One media (its media URL in the list): only it.",
+            "explode": false,
+            "in": "query",
+            "name": "media",
+            "schema": {
+              "description": "One media (its media URL in the list): only it.",
+              "maxLength": 200,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MediaReport"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "stats:read"
+            ]
+          }
+        ],
+        "summary": "Get the media report",
+        "tags": [
+          "query"
+        ],
+        "x-adnek-permission": "stats:read"
+      }
+    },
     "/api/v1/sites/{id}/orders": {
       "get": {
         "description": "The newest orders of a site in a day range: order id, time, revenue, subtotal, tax, shipping, discount (site currency) and items. No visit or visitor data. Re-sent order ids are listed once.",
@@ -22645,6 +24315,73 @@
           }
         ],
         "summary": "List ecommerce orders",
+        "tags": [
+          "query"
+        ],
+        "x-adnek-permission": "stats:read"
+      }
+    },
+    "/api/v1/sites/{id}/paths": {
+      "post": {
+        "description": "The page (or app screen) paths of the visits starting in a period, step by step: from the entry page (default), from the visit's first pageview of start_page, or backwards from its first pageview of end_page. One path per visit; reloads collapse and custom events are skipped. Per step the top `nodes` pages are kept and the rest folded into one other node (page \"\", other true); links connect the nodes of a step to those of the next, and drop_off counts the paths that end at a node (forward: the visit left; backward: it entered there). 2-10 steps, up to 92 days. Needs stats:read; aggregates only.",
+        "operationId": "getPaths",
+        "parameters": [
+          {
+            "description": "The website or app (site id); page paths are per website or app, so groups have none.",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "The website or app (site id); page paths are per website or app, so groups have none.",
+              "format": "int32",
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PathsQuery"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Paths"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "stats:read"
+            ]
+          }
+        ],
+        "summary": "Page paths (user flow)",
         "tags": [
           "query"
         ],
@@ -22828,6 +24565,281 @@
           "realtime"
         ],
         "x-adnek-permission": "stats:read"
+      }
+    },
+    "/api/v1/sites/{id}/recordings": {
+      "get": {
+        "description": "The recordings that started in the range (site time zone), newest first: start, length, pages, size and the visit they belong to (as in the visits log). Visit filters and segments select by the visit. Paged with next_cursor. Session recordings are visitor-level data: they need visits:read and the site's visitor log switch (403 visitor_data otherwise); every call is audited. Recordings exist only for visitors who consented, with every input value masked (docs/tracking/recordings.md).",
+        "operationId": "listRecordings",
+        "parameters": [
+          {
+            "description": "The website (site id)",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "The website (site id)",
+              "format": "int32",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "First day, YYYY-MM-DD, inclusive, in the site's time zone; default today.",
+            "explode": false,
+            "in": "query",
+            "name": "from",
+            "schema": {
+              "description": "First day, YYYY-MM-DD, inclusive, in the site's time zone; default today.",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Last day, YYYY-MM-DD, inclusive, default today. Max range 366 days.",
+            "explode": false,
+            "in": "query",
+            "name": "to",
+            "schema": {
+              "description": "Last day, YYYY-MM-DD, inclusive, default today. Max range 366 days.",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Visit filters in segment syntax, e.g. country==DE;device_type==mobile (as for listVisits).",
+            "explode": false,
+            "in": "query",
+            "name": "filter",
+            "schema": {
+              "description": "Visit filters in segment syntax, e.g. country==DE;device_type==mobile (as for listVisits).",
+              "maxLength": 4000,
+              "type": "string"
+            }
+          },
+          {
+            "description": "A saved segment; its filters are ANDed with filter.",
+            "explode": false,
+            "in": "query",
+            "name": "segment_id",
+            "schema": {
+              "description": "A saved segment; its filters are ANDed with filter.",
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Only recordings at least this many seconds long.",
+            "explode": false,
+            "in": "query",
+            "name": "min_duration",
+            "schema": {
+              "description": "Only recordings at least this many seconds long.",
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Only recordings of at least this many distinct pages.",
+            "explode": false,
+            "in": "query",
+            "name": "min_pages",
+            "schema": {
+              "description": "Only recordings of at least this many distinct pages.",
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "next_cursor of the previous page.",
+            "explode": false,
+            "in": "query",
+            "name": "cursor",
+            "schema": {
+              "description": "next_cursor of the previous page.",
+              "maxLength": 200,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Recordings per page, default 25.",
+            "explode": false,
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "default": 25,
+              "description": "Recordings per page, default 25.",
+              "format": "int64",
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecordingList"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "visits:read"
+            ]
+          }
+        ],
+        "summary": "Session recordings of a website",
+        "tags": [
+          "recordings"
+        ],
+        "x-adnek-permission": "visits:read"
+      }
+    },
+    "/api/v1/sites/{id}/recordings/{recording_id}": {
+      "get": {
+        "description": "A recording's metadata (start, length, pages in order, size) and its visit. The recorded events are served to the web UI's player only. Session recordings are visitor-level data: they need visits:read and the site's visitor log switch (403 visitor_data otherwise); every call is audited. Recordings exist only for visitors who consented, with every input value masked (docs/tracking/recordings.md).",
+        "operationId": "getRecording",
+        "parameters": [
+          {
+            "description": "The website (site id)",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "The website (site id)",
+              "format": "int32",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Recording id from listRecordings or a visit's recording_ids.",
+            "in": "path",
+            "name": "recording_id",
+            "required": true,
+            "schema": {
+              "description": "Recording id from listRecordings or a visit's recording_ids.",
+              "maxLength": 36,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Recording"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "visits:read"
+            ]
+          }
+        ],
+        "summary": "One session recording",
+        "tags": [
+          "recordings"
+        ],
+        "x-adnek-permission": "visits:read"
+      }
+    },
+    "/api/v1/sites/{id}/recordings/{recording_id}/events": {
+      "get": {
+        "description": "The rrweb events of a recording as one JSON array, for the web UI's player. Session only: API tokens and MCP get metadata, never the recording itself. Session recordings are visitor-level data: they need visits:read and the site's visitor log switch (403 visitor_data otherwise); every call is audited. Recordings exist only for visitors who consented, with every input value masked (docs/tracking/recordings.md).",
+        "operationId": "getRecordingEvents",
+        "parameters": [
+          {
+            "description": "The website (site id)",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "The website (site id)",
+              "format": "int32",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Recording id from listRecordings or a visit's recording_ids.",
+            "in": "path",
+            "name": "recording_id",
+            "required": true,
+            "schema": {
+              "description": "Recording id from listRecordings or a visit's recording_ids.",
+              "maxLength": 36,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {}
+            },
+            "description": "rrweb events"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "The recorded events of a session recording",
+        "tags": [
+          "recordings"
+        ],
+        "x-adnek-permission": "visits:read"
       }
     },
     "/api/v1/sites/{id}/report.pdf": {

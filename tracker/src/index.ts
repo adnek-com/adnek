@@ -1,8 +1,13 @@
 // @adnek/tracker: the adnek browser tracker as an ES module with types (README.md). The same code as adnek.js and
-// adnek-ext.js; init() takes the snippet's data- attributes as options. Use it instead of the snippet, not with it.
+// adnek-ext.js, adnek-hm.js and adnek-errors.js; init() takes the snippet's data- attributes as options. Use it instead of
+// the snippet, not with it.
 
-import { content, crossDomain, debug, errors, vitals } from './ext'
-import { init as start } from './tracker'
+import { errors } from './errors'
+import { content, crossDomain, debug, vitals } from './ext'
+import { forms } from './forms'
+import { heatmaps } from './hm'
+import { media } from './media'
+import { hmOn, init as start } from './tracker'
 
 /** Prop values; each is sent as a string of at most 256 characters, at most 30 props per call. */
 export type Props = Record<string, string | number | boolean | null | undefined>
@@ -39,6 +44,13 @@ export interface Options {
   /** Web Vitals and content tracking (data-vitals, data-content). */
   vitals?: boolean
   content?: boolean
+  /** Percent of page loads that capture heatmap data, 1-100 (data-heatmaps); send it only with consent if the
+   * website's privacy profile asks for it (data-heatmaps-consent). */
+  heatmaps?: number
+  heatmapsConsent?: boolean
+  /** Form and media analytics (data-forms, data-media; docs/tracking/forms-and-media.md). */
+  forms?: boolean
+  media?: boolean
   /** Log every request and the server's verdict to the console (data-debug). */
   debug?: boolean
   /** The first pageview is a not-found page (data-404). */
@@ -112,10 +124,15 @@ export function init(o: Options): void {
   try {
     start(cfg)
     if (o.vitals && 'PerformanceObserver' in window) vitals()
-    if (o.content && 'IntersectionObserver' in window) content()
+    if ('IntersectionObserver' in window) {
+      if (o.content) content()
+      if (o.forms) forms(cmd)
+      if (o.media) media(cmd)
+    }
     if (o.crossDomain?.length) crossDomain(o.crossDomain)
     if (w.adnek?.e && w.adnek.x) errors(w.adnek.e, w.adnek.x, o.release, o.env)
     if (w.adnek?.d) debug(w.adnek.d)
+    if (hmOn(cfg)) heatmaps(cfg)
   } catch {
     // never break the host page
   }

@@ -482,7 +482,7 @@ func jsFrame(fn, file string) frame {
 	case strings.Contains(p, "node_modules/") || hasAnyPrefix(p, "@babel/", "core-js/", "tslib/") ||
 		strings.Contains(p, "/@babel/") || strings.Contains(p, "/core-js/") || strings.Contains(p, "/tslib/") ||
 		host == "unpkg.com" || host == "cdn.jsdelivr.net" || host == "cdnjs.cloudflare.com" || host == "esm.sh" ||
-		slices.Contains([]string{"adnek.js", "adnek-ext.js"}, path.Base(p)) || strings.Contains(p, "@adnek/"):
+		slices.Contains([]string{"adnek.js", "adnek-ext.js", "adnek-errors.js"}, path.Base(p)) || strings.Contains(p, "@adnek/"):
 		f.class = library
 	}
 	return f

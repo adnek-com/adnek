@@ -26,9 +26,12 @@ func Handler() http.Handler {
 // CSP is the Content-Security-Policy of the UI. Scripts only from the own origin (the theme pre-paint script is
 // the external /theme-init.js, not inline). style-src needs 'unsafe-inline': Radix dialogs inject a <style>
 // element for scroll locking and ECharts tooltips render HTML with style attributes; neither can carry a
-// nonce from a static index.html. Scripts stay locked down, so injected markup cannot execute code.
+// nonce from a static index.html. Scripts stay locked down, so injected markup cannot execute code. frame-src: the
+// heatmap overlay frames a page of the website (any https host, or a local one in development); the UI sends it data
+// only after checking its origin against the site's hosts (docs/tracking/heatmaps.md#security).
 const CSP = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; " +
-	"font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'"
+	"font-src 'self'; connect-src 'self'; frame-src 'self' https: http://localhost:* http://127.0.0.1:*; object-src 'none'; base-uri 'none'; " +
+	"frame-ancestors 'none'; form-action 'self'"
 
 // SecurityHeaders sets browser security headers on every response of the main port (UI, REST, MCP, tracker).
 // A handler that sets its own Content-Security-Policy (the /api/docs page loads its renderer from a CDN)

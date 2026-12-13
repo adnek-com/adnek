@@ -1,10 +1,13 @@
 import { Link, useRouterState } from '@tanstack/react-router'
 import { NavGroupHeader, NavItem } from '@/components/ui/nav-item'
 import { ErrorsNavItem } from '@/features/errors/errors-report'
+import { FORM_ALIASES } from '@/features/forms/forms-api'
+import { MEDIA_ALIASES } from '@/features/media/media-api'
+import { RecordingsNavItem } from '@/features/recordings/recordings-nav-item'
 import { PerformanceNavItem } from '@/features/tracking/performance'
 import { VisitsNavItem } from '@/features/visits/visits-nav-item'
 import type { Site } from '@/lib/api/client'
-import { hasFeature, useNavGroup } from '@/lib/features'
+import { hasFeature, screenLabel, useNavGroup } from '@/lib/features'
 import { t } from '@/lib/i18n'
 
 /** Same carry rule as the ledger: keep range, comparison and filters; drop per-page state. */
@@ -15,7 +18,7 @@ const carry = (s: Record<string, unknown>) => ({
   metric: undefined,
 })
 
-/** navigation.md §10: the Behavior group; Transitions has no figure (headline `none`). */
+/** navigation.md §10: the Behavior group; Transitions and Paths have no figure (headline `none`). */
 export function BehaviorGroup({
   site,
   current,
@@ -25,7 +28,10 @@ export function BehaviorGroup({
 }: {
   site: Site
   current: boolean
-  /** A group: Engagement only; no Transitions, Performance or Visits log. */
+  /**
+   * A group: Engagement and Retention only; no Transitions, Paths, Forms, Media, Heatmaps, Performance, Errors, Visits
+   * log or Recordings.
+   */
   group?: boolean
   variant: 'column' | 'page'
   /** The ledger's row filter (phone Reports page), lower case. */
@@ -39,6 +45,11 @@ export function BehaviorGroup({
   const performance = !group && hasFeature(site, 'performance')
   // Websites only: apps report their errors under App › Crashes.
   const errors = !group && site.kind !== 'app' && hasFeature(site, 'errors')
+  const forms = !group && hasFeature(site, 'forms')
+  const media = !group && hasFeature(site, 'media')
+  // Heatmaps are recorded per website.
+  const heatmaps = !group && site.kind !== 'app' && hasFeature(site, 'heatmaps')
+  const recordings = !group && hasFeature(site, 'recordings')
   const visible =
     !filter ||
     [
@@ -46,6 +57,8 @@ export function BehaviorGroup({
       'behavior',
       'behaviour',
       'paths',
+      'user flow',
+      'sankey',
       'next page',
       'previous page',
       'visits log',
@@ -65,9 +78,17 @@ export function BehaviorGroup({
       'retention',
       'cohorts',
       'returning users',
+      ...FORM_ALIASES,
+      ...MEDIA_ALIASES,
+      'heatmaps',
+      'clicks',
+      'scroll',
+      'recordings',
+      'session replay',
     ].some((x) => x.includes(filter))
   const inVisits = useRouterState({
-    select: (s) => /^\/sites\/\d+\/(visits|performance|errors)/.test(s.location.pathname),
+    select: (s) =>
+      /^\/sites\/\d+\/(visits|performance|errors|recordings)/.test(s.location.pathname),
   })
   const inEngagement = useRouterState({
     select: (s) => /^\/sites\/\d+\/engagement/.test(s.location.pathname),
@@ -75,10 +96,31 @@ export function BehaviorGroup({
   const inRetention = useRouterState({
     select: (s) => /^\/sites\/\d+\/retention/.test(s.location.pathname),
   })
+  const inPaths = useRouterState({
+    select: (s) => /^\/sites\/\d+\/paths/.test(s.location.pathname),
+  })
+  const inHeatmaps = useRouterState({
+    select: (s) => /^\/sites\/\d+\/heatmaps/.test(s.location.pathname),
+  })
+  const inForms = useRouterState({
+    select: (s) => /^\/sites\/\d+\/forms/.test(s.location.pathname),
+  })
+  const inMedia = useRouterState({
+    select: (s) => /^\/sites\/\d+\/media/.test(s.location.pathname),
+  })
   const [groupOpen, toggle] = useNavGroup(
     'behavior',
     site,
-    page || Boolean(filter) || current || inVisits || inEngagement || inRetention,
+    page ||
+      Boolean(filter) ||
+      current ||
+      inVisits ||
+      inEngagement ||
+      inRetention ||
+      inPaths ||
+      inHeatmaps ||
+      inForms ||
+      inMedia,
   )
   if (!visible) return null
   return (
@@ -102,6 +144,22 @@ export function BehaviorGroup({
             render={(p) => (
               <Link
                 to="/sites/$siteId/transitions"
+                params={{ siteId: String(siteId) }}
+                search={carry as never}
+                {...p}
+              />
+            )}
+          />
+        )}
+        {!group && behavior && (
+          <NavItem
+            label={t('Paths')}
+            current={inPaths}
+            page={page}
+            description={screenLabel(t('Page sequences, step by step'), site)}
+            render={(p) => (
+              <Link
+                to="/sites/$siteId/paths"
                 params={{ siteId: String(siteId) }}
                 search={carry as never}
                 {...p}
@@ -141,9 +199,58 @@ export function BehaviorGroup({
             />
           )}
         />
+        {forms && (
+          <NavItem
+            label={t('Forms')}
+            current={inForms}
+            page={page}
+            description={t('Starts, submissions, drop-off fields')}
+            render={(p) => (
+              <Link
+                to="/sites/$siteId/forms"
+                params={{ siteId: String(siteId) }}
+                search={carry as never}
+                {...p}
+              />
+            )}
+          />
+        )}
+        {media && (
+          <NavItem
+            label={t('Media')}
+            current={inMedia}
+            page={page}
+            description={t('Plays, completion, time watched')}
+            render={(p) => (
+              <Link
+                to="/sites/$siteId/media"
+                params={{ siteId: String(siteId) }}
+                search={carry as never}
+                {...p}
+              />
+            )}
+          />
+        )}
+        {heatmaps && (
+          <NavItem
+            label={t('Heatmaps')}
+            current={inHeatmaps}
+            page={page}
+            description={t('Clicks, moves and scroll reach on the page')}
+            render={(p) => (
+              <Link
+                to="/sites/$siteId/heatmaps"
+                params={{ siteId: String(siteId) }}
+                search={carry as never}
+                {...p}
+              />
+            )}
+          />
+        )}
         {performance && <PerformanceNavItem siteId={siteId} page={page} />}
         {errors && <ErrorsNavItem siteId={siteId} page={page} />}
         {!group && <VisitsNavItem siteId={siteId} page={page} />}
+        {recordings && <RecordingsNavItem siteId={siteId} page={page} />}
       </div>
     </>
   )

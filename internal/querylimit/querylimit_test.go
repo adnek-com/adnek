@@ -72,6 +72,29 @@ func TestLimiterPerOrg(t *testing.T) {
 	}
 }
 
+// One page of the UI fires ~20 queries at once (Overview: figures, chart, tables, sidebar); with the default
+// limit of 4 they all queue and none is refused.
+func TestLimiterPageBurst(t *testing.T) {
+	l := New(4, 2*time.Second)
+	var wg sync.WaitGroup
+	var busy atomic.Int32
+	for range 24 {
+		wg.Go(func() {
+			rel, err := l.Acquire(t.Context(), 1)
+			if err != nil {
+				busy.Add(1)
+				return
+			}
+			time.Sleep(10 * time.Millisecond)
+			rel()
+		})
+	}
+	wg.Wait()
+	if n := busy.Load(); n != 0 {
+		t.Errorf("%d of 24 queries refused, want 0", n)
+	}
+}
+
 // A queued query gets the slot a finished one frees.
 func TestLimiterQueue(t *testing.T) {
 	l := New(1, time.Second)

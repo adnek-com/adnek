@@ -2,6 +2,7 @@
 package event
 
 import (
+	"fmt"
 	"time"
 
 	"github.com/google/uuid"
@@ -35,6 +36,11 @@ const (
 	// described by the props PropContentName, PropContentPiece and PropContentTarget.
 	TypeContentImpression  = "content_impression"
 	TypeContentInteraction = "content_interaction"
+	// TypeForm and TypeMedia are form and media analytics (adnek-ext.js, docs/tracking/forms-and-media.md): Name is the
+	// form or the media URL, PropAction what happened (FormActions, MediaActions). Passive: they never change visit
+	// counts or bounce rates.
+	TypeForm  = "form"
+	TypeMedia = "media"
 
 	// Apps (docs/tracking/mobile-apps.md): the first launch after an install or an update (passive, like engagement),
 	// and an error a website, backend or app reported (passive, never opens a visit). An exception carries the type in
@@ -42,6 +48,10 @@ const (
 	TypeAppInstall = "app_install"
 	TypeAppUpdate  = "app_update"
 	TypeException  = "exception"
+
+	// TypeHeatmap is a batch of heatmap data from one page (Raw.Heatmap, docs/tracking/heatmaps.md): never an events
+	// row and never part of a visit; ingest writes it to the heatmaps table.
+	TypeHeatmap = "heatmap"
 )
 
 // Reserved props of the tracking extensions.
@@ -67,6 +77,19 @@ const (
 	PropGrouping = "grouping" // exception: fingerprint algorithm version, "2" for the per-format parser
 
 	PropRefundID = "refund_id" // refund: the shop's refund id; one refund per order and refund id
+
+	PropAction   = "action"   // form, media: what happened (FormActions, MediaActions)
+	PropLast     = "last"     // form abandon: the last field touched
+	PropField    = "f."       // form submit, abandon: prefix of the per-field props f.<field> = "ms,hesitation,focuses,corrections,invalid,position"
+	PropProgress = "progress" // media progress: 25, 50, 75 or 100 (% of the length)
+	PropMediaID  = "mid"      // media: the media's id on one page load (its events repeat the time watched in Value)
+	PropLength   = "length"   // media: the length in seconds
+)
+
+// FormActions and MediaActions are the values of PropAction.
+var (
+	FormActions  = []string{"view", "start", "submit", "abandon"}
+	MediaActions = []string{"impression", "play", "progress", "time"}
 )
 
 // Subscription events (docs/tracking/subscriptions.md): custom events (TypeEvent) with these names. Their props
@@ -97,10 +120,11 @@ var VitalProps = []string{"lcp", "inp", "cls", "fcp", "ttfb"}
 // no action of their own: they do not count as actions (bounce rate). Product
 // views (TypeProductView) annotate a page, engagement (TypeEngagement) closes one, content impressions
 // (TypeContentImpression) record what was seen, app installs and updates (TypeAppInstall, TypeAppUpdate) mark a
-// launch, refunds (TypeRefund) correct an order, exceptions (TypeException) report an error (one of a website or
-// backend never opens a visit: ingest stores it without a live visit with session_id 0; an app's may). The visits_mv
-// view (ClickHouse 00030) and storage/clickhouse.visitsSelect repeat the list.
-const PassiveTypesSQL = "('product_view', 'page_engagement', 'content_impression', 'app_install', 'app_update', 'refund', 'exception')" //nolint:gosec // G101 false positive: event type names, no credentials
+// launch, refunds (TypeRefund) correct an order, forms and media (TypeForm, TypeMedia) describe interactions on a
+// page, exceptions (TypeException) report an error (one of a website or backend never opens a visit: ingest stores it
+// without a live visit with session_id 0; an app's may). The visits_mv view (ClickHouse 00030) and
+// storage/clickhouse.visitsSelect repeat the list.
+const PassiveTypesSQL = "('product_view', 'page_engagement', 'content_impression', 'app_install', 'app_update', 'refund', 'form', 'media', 'exception')" //nolint:gosec // G101 false positive: event type names, no credentials
 
 // PropStatus is the pageview prop carrying the page's HTTP status ("404" for not-found pages, sent by
 // adnek('notfound') / data-404 and Matomo's 404 title convention); the catalog dimension page_status reads it.
@@ -110,7 +134,7 @@ const PropStatus = "status"
 var ValidTypes = map[string]bool{TypePageview: true, TypeEvent: true, TypeOutlink: true, TypeDownload: true,
 	TypeProductView: true, TypeCartUpdate: true, TypeOrder: true, TypeRefund: true,
 	TypeSearch: true, TypeEngagement: true, TypeContentImpression: true, TypeContentInteraction: true,
-	TypeAppInstall: true, TypeAppUpdate: true, TypeException: true}
+	TypeAppInstall: true, TypeAppUpdate: true, TypeException: true, TypeHeatmap: true, TypeForm: true, TypeMedia: true}
 
 // Item is one product of an ecommerce event: the viewed product, a cart line or an order line.
 type Item struct {
@@ -195,9 +219,84 @@ type Raw struct {
 	// Redelivered is set by the queue consumer (not on the wire) when the message was delivered before: an earlier
 	// attempt may have written it already (ingest drops it then).
 	Redelivered bool `json:"-"`
+	// Heatmap is the payload of a heatmap event (TypeHeatmap); such an event carries no visitor, user or address.
+	Heatmap *Heatmap `json:"hm,omitempty"`
 	// ClientEID is set by the collector when EventID derives from a client event id (eid): a retry after the queue's
 	// duplicate window brings the same id again, so ingest drops it when it is stored already, like a redelivery.
 	ClientEID bool `json:"ceid,omitempty"`
+	// AIAgent names the AI agent that loaded the page for a person, from the Signature-Agent header of a signed
+	// agent (Web Bot Auth, collector): its host, e.g. chatgpt.com. The visit is kept and marked (Event.AIAgent).
+	AIAgent string `json:"agent,omitempty"`
+	// Bot is set on a bot request (Type TypeBotHit) only: ingest writes it to bot_hits, never to events.
+	Bot *BotHit `json:"bot,omitempty"`
+	// Recording is set on a session recording upload (Type TypeRecording, docs/tracking/recordings.md): ingest gives
+	// it the visit and hands it to the recording store instead of writing an event row.
+	Recording *RecordingChunk `json:"rec,omitempty"`
+}
+
+// TypeBotHit marks a queued bot request (Raw.Bot): a crawler, AI fetcher or script seen by the tracker or in a
+// server log. It is no event type of the wire format (not in ValidTypes) and never reaches the events table.
+const TypeBotHit = "bot_hit"
+
+// Bot hit sources.
+const (
+	BotSourceTracker    = "tracker"    // the bot ran the tracker (JavaScript), seen by the collector
+	BotSourceLog        = "log"        // a server access log (nginx, Apache) imported via /api/v1/ingest/logs
+	BotSourceCloudFront = "cloudfront" // a CloudFront standard access log imported the same way
+	BotSourceCloudflare = "cloudflare" // Cloudflare Logpush or a Cloudflare Worker (/api/v1/ingest/cloudflare)
+)
+
+// BotHit describes a bot request; its time, URL and id (the hit id) are the Raw's. No IP or user agent is kept.
+type BotHit struct {
+	Name     string `json:"name,omitempty"`   // product token, e.g. GPTBot (bots.Identify)
+	Category string `json:"cat"`              // bots.Identify category: search, ai, ai_user, preview, monitor, automation, crawler, no_ua
+	Status   uint16 `json:"status,omitempty"` // HTTP status of the response, 0 when unknown (tracker hits)
+	Source   string `json:"src"`              // BotSource*
+}
+
+// BotRow is one row of the bot_hits table (ClickHouse 00023).
+type BotRow struct {
+	OrgID     uint32
+	SiteID    uint32
+	Timestamp time.Time
+	HitID     uuid.UUID
+	Bot       string
+	Category  string
+	Host      string
+	Path      string
+	Status    uint16
+	Source    string
+}
+
+// TypeRecording marks a Raw that carries a session recording upload; it never becomes an event row and is not
+// accepted by POST /api/event (not in ValidTypes).
+const TypeRecording = "recording"
+
+// RecordingChunk is one part of a session recording upload: gzip-compressed rrweb events of one tab, as the
+// recorder (adnek-rec.js) sent them. An upload over the collector's body limit arrives in several parts; the player
+// joins the parts of an upload and skips an upload with a part missing.
+type RecordingChunk struct {
+	ID    uuid.UUID `json:"id"`    // the recording (collector: derived from the visitor and the recorder's id)
+	Seq   uint16    `json:"seq"`   // upload number within the recording, from 0
+	Part  uint8     `json:"part"`  // part of the upload, 0..Parts-1
+	Parts uint8     `json:"parts"` // parts of the upload
+	Start int64     `json:"start"` // client time of the upload's first and last rrweb event, Unix ms
+	End   int64     `json:"end"`
+	Data  []byte    `json:"data"` // the part's bytes of the gzip stream; empty once stored in object storage
+
+	// Set by ingest from the Raw and its visit.
+	OrgID     uint32    `json:"-"`
+	SiteID    uint32    `json:"-"`
+	SessionID uint64    `json:"-"`
+	VisitorID uint64    `json:"-"`
+	TS        time.Time `json:"-"` // when the collector received it
+	Path      string    `json:"-"` // page path of the upload (no query string)
+	Bytes     uint32    `json:"-"` // len(Data) as received (kept when Data moves to object storage)
+}
+
+// RecordingObjectKey is the object storage key of a chunk.
+func (c RecordingChunk) RecordingObjectKey() string {
+	return fmt.Sprintf("recordings/%d/%d/%s/%d-%d", c.OrgID, c.SiteID, c.ID, c.Seq, c.Part)
 }
 
 // Hints are User-Agent Client Hints: the Sec-CH-UA* request headers, completed by the

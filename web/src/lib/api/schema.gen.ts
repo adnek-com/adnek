@@ -1877,6 +1877,26 @@ export interface paths {
         patch: operations["updateSite"];
         trace?: never;
     };
+    "/api/v1/sites/{id}/ai-traffic": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get the AI traffic report
+         * @description AI traffic of a website in a day range, in four kinds: visits referred by AI assistants (channel ai_assistant), visits of AI agents that sign their requests (Signature-Agent), pages AI assistants fetched because a person asked (ChatGPT-User, …) and AI crawler requests (GPTBot, …); per kind the total, top sources and pages, and per day. Fetches and crawlers mostly come from server logs. No visit or visitor data.
+         */
+        get: operations["getAITraffic"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/sites/{id}/alerts": {
         parameters: {
             query?: never;
@@ -1976,9 +1996,29 @@ export interface paths {
         put?: never;
         /**
          * Conversion attribution across visits
-         * @description Credits the conversions of a period (converting visits starting in it: any active goal, one goal or orders) to the visits that led to them, grouped by an acquisition dimension (channel by default). Models: last_non_direct (default), first_touch, linear, position_based (40/20/40) and visit (the converting visit only). The visits of a person within lookback_days (30 or 90) before a conversion count; a person is a user id or a consented visitor id. Cookieless visitor ids rotate daily, so cookieless conversions are credited to the converting visit under every model (identified says how many were credited across visits). Max range 92 days. Aggregates only.
+         * @description Credits the conversions of a period (converting visits starting in it: any active goal, one goal or orders) to the visits that led to them, grouped by an acquisition dimension (channel by default). Models: last_non_direct (default), first_touch, linear, position_based (40/20/40), time_decay (a visit's share halves every half_life_days, default 7, before the conversion), last_touch and visit (both the converting visit only). The visits of a person within lookback_days (30 or 90) before a conversion count; a person is a user id or a consented visitor id. Cookieless visitor ids rotate daily, so cookieless conversions are credited to the converting visit under every model (identified says how many were credited across visits). Max range 92 days. Aggregates only.
          */
         post: operations["getAttribution"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sites/{id}/bots": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get the Bots report
+         * @description Crawlers, AI bots, link previews, monitors and scripts that requested the website in a day range: hits per category and source, the top bots and pages, and hits per day and category. Bots are seen by the tracker only when they run JavaScript; server logs (log import, CloudFront, Cloudflare) show the others. No visit or visitor data.
+         */
+        get: operations["getBots"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -2167,6 +2207,26 @@ export interface paths {
          * @description Per experiment (the custom property exp_<name> on pageviews or events, its value the variant), the visits, visitors, conversions and conversion rate of one goal per variant, the uplift against the control (the variant named control, else the first by name) and a two-sided two-proportion z-test. A visit belongs to its first variant. Below min_visits visits or min_conversions conversions in a variant or the control the status is insufficient_data. Needs stats:read; aggregates only.
          */
         post: operations["runExperiments"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sites/{id}/forms": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get the forms report
+         * @description Form analytics of a website in a day range (the forms feature): per form views, starters, start rate, submissions, abandons, conversion rate and average time to submit. With form, only that form and its fields in form order: how many started forms reached each field, drop-offs (abandoned forms whose last field it was), time focused, hesitation before typing, refocuses, corrections and invalid reports. No field values are ever collected; no visit or visitor data.
+         */
+        get: operations["getForms"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -2393,6 +2453,26 @@ export interface paths {
         patch: operations["updateGoal"];
         trace?: never;
     };
+    "/api/v1/sites/{id}/heatmap": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Heatmap of a page
+         * @description Clicks, mouse moves and scroll reach of one page of a website on one device class (viewport width), from the sampled page loads of the heatmaps feature: the pages with heatmap data, the most-clicked elements, the scroll reach per 10 % of the page height and the click or move points for the overlay. frame_origin is the page's origin when its host is the website's domain or an allowed host. Aggregates only; heatmaps hold no visitor data.
+         */
+        post: operations["getHeatmap"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/sites/{id}/insights": {
         parameters: {
             query?: never;
@@ -2481,6 +2561,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/sites/{id}/media": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get the media report
+         * @description Media analytics of a website in a day range (the media feature: HTML5 video and audio, YouTube and Vimeo embeds): per media impressions, plays, play rate, plays reaching 25, 50 and 75 %, completions, completion rate, total and average time watched, pauses and seeks. With media, only that one. No visit or visitor data.
+         */
+        get: operations["getMedia"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/sites/{id}/orders": {
         parameters: {
             query?: never;
@@ -2495,6 +2595,26 @@ export interface paths {
         get: operations["listOrders"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sites/{id}/paths": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Page paths (user flow)
+         * @description The page (or app screen) paths of the visits starting in a period, step by step: from the entry page (default), from the visit's first pageview of start_page, or backwards from its first pageview of end_page. One path per visit; reloads collapse and custom events are skipped. Per step the top `nodes` pages are kept and the rest folded into one other node (page "", other true); links connect the nodes of a step to those of the next, and drop_off counts the paths that end at a node (forward: the visit left; backward: it entered there). 2-10 steps, up to 92 days. Needs stats:read; aggregates only.
+         */
+        post: operations["getPaths"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2537,6 +2657,66 @@ export interface paths {
          * @description Visitors and visits in the last 5 minutes, pageviews per minute for the last 30 minutes, top pages and channels, and the latest actions (no visitor ids). Snapshots are shared per site and at most 5 seconds old.
          */
         get: operations["getRealtime"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sites/{id}/recordings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Session recordings of a website
+         * @description The recordings that started in the range (site time zone), newest first: start, length, pages, size and the visit they belong to (as in the visits log). Visit filters and segments select by the visit. Paged with next_cursor. Session recordings are visitor-level data: they need visits:read and the site's visitor log switch (403 visitor_data otherwise); every call is audited. Recordings exist only for visitors who consented, with every input value masked (docs/tracking/recordings.md).
+         */
+        get: operations["listRecordings"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sites/{id}/recordings/{recording_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * One session recording
+         * @description A recording's metadata (start, length, pages in order, size) and its visit. The recorded events are served to the web UI's player only. Session recordings are visitor-level data: they need visits:read and the site's visitor log switch (403 visitor_data otherwise); every call is audited. Recordings exist only for visitors who consented, with every input value masked (docs/tracking/recordings.md).
+         */
+        get: operations["getRecording"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sites/{id}/recordings/{recording_id}/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The recorded events of a session recording
+         * @description The rrweb events of a recording as one JSON array, for the web UI's player. Session only: API tokens and MCP get metadata, never the recording itself. Session recordings are visitor-level data: they need visits:read and the site's visitor log switch (403 visitor_data otherwise); every call is audited. Recordings exist only for visitors who consented, with every input value masked (docs/tracking/recordings.md).
+         */
+        get: operations["getRecordingEvents"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2861,6 +3041,52 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        AIPage: {
+            /** Format: int64 */
+            count: number;
+            /** @description Referrals and agents: the entry page of the visit; fetches and crawlers: the requested path. */
+            path: string;
+        };
+        AISource: {
+            /**
+             * Format: int64
+             * @description Visits (referrals, agents) or requests (fetches, crawlers).
+             */
+            count: number;
+            /** @description Referrals: the referring host or utm_source (chatgpt.com); agents: the agent's host (chatgpt.com); fetches and crawlers: the bot (ChatGPT-User, GPTBot). */
+            name: string;
+        };
+        AITrafficGroup: {
+            /** @description Up to 10, most first. */
+            pages: components["schemas"]["AIPage"][];
+            /** @description Up to 10, most first. */
+            sources: components["schemas"]["AISource"][];
+            /**
+             * Format: int64
+             * @description Visits (referrals, agents) or requests (fetches, crawlers) in the period.
+             */
+            total: number;
+        };
+        AITrafficReport: {
+            /** @description Visits of AI agents browsing for a person that sign their requests (Signature-Agent header, e.g. ChatGPT agent). Agentic browsers that do not identify themselves count as people. */
+            agents: components["schemas"]["AITrafficGroup"];
+            /** @description AI crawler requests for training and AI search (GPTBot, ClaudeBot, PerplexityBot, CCBot, …): bot hits of category ai; mostly seen in server logs. */
+            crawlers: components["schemas"]["AITrafficGroup"];
+            /** @description Pages AI assistants fetched because a person asked (ChatGPT-User, Claude-User, Perplexity-User, …): bot hits of category ai_user; mostly seen in server logs. */
+            fetches: components["schemas"]["AITrafficGroup"];
+            /** @description Visits referred by AI assistants (channel ai_assistant: ChatGPT, Claude, Perplexity, Gemini, Copilot, …). */
+            referrals: components["schemas"]["AITrafficGroup"];
+            /** @description Per day and kind (days without traffic are left out). */
+            trend: components["schemas"]["AITrendPoint"][];
+        };
+        AITrendPoint: {
+            /** Format: int64 */
+            count: number;
+            /** @description YYYY-MM-DD in the query's timezone. */
+            day: string;
+            /** @enum {string} */
+            kind: "referrals" | "agents" | "fetches" | "crawlers";
+        };
         AcceptInvitationInputBody: {
             name?: string;
             /** @description New accounts only (15 characters or more) */
@@ -3102,6 +3328,11 @@ export interface components {
              */
             conversions: number;
             dimension: string;
+            /**
+             * Format: int64
+             * @description time_decay only: the half-life used.
+             */
+            half_life_days?: number;
             /** @description Whether the conversion carries revenue (a goal with a value, orders). */
             has_revenue: boolean;
             /**
@@ -3139,6 +3370,11 @@ export interface components {
             from: string;
             /**
              * Format: int64
+             * @description time_decay only: after how many days a visit's share halves; default 7, 1-90. Ages count in whole days.
+             */
+            half_life_days?: number;
+            /**
+             * Format: int64
              * @description Max rows, default 100, max 1000.
              */
             limit?: number;
@@ -3149,10 +3385,10 @@ export interface components {
              */
             lookback_days?: 30 | 90;
             /**
-             * @description Attribution model; default last_non_direct. visit: the converting visit only.
+             * @description Attribution model; default last_non_direct. time_decay: shares halve every half_life_days before the conversion. last_touch and visit: the converting visit only.
              * @enum {string}
              */
-            model?: "last_non_direct" | "first_touch" | "linear" | "position_based" | "visit";
+            model?: "last_non_direct" | "first_touch" | "linear" | "position_based" | "time_decay" | "last_touch" | "visit";
             /** @description IANA time zone of the day boundaries; default UTC. */
             timezone?: string;
             /** @description Last day, YYYY-MM-DD, inclusive. Max range 92 days. */
@@ -3161,7 +3397,7 @@ export interface components {
         AttributionRow: {
             /**
              * Format: double
-             * @description Credited conversions (fractions under linear and position_based), 2 decimals.
+             * @description Credited conversions (fractions under linear, position_based and time_decay), 2 decimals.
              */
             conversions: number;
             /**
@@ -3228,6 +3464,80 @@ export interface components {
             events: components["schemas"]["AuditEventInfo"][];
             /** @description Pass as cursor for older events; absent on the last page */
             next_cursor?: string;
+        };
+        BotCount: {
+            /** Format: int64 */
+            hits: number;
+            /** @description The category or source. */
+            name: string;
+        };
+        BotFigures: {
+            /** @description Product token of the user agent (GPTBot, Googlebot, curl); empty without a user agent or for a bot only the CDN recognised. */
+            bot: string;
+            category: string;
+            /**
+             * Format: int64
+             * @description Hits answered with status 400 or higher (server logs only; tracker hits have no status unless the page reported a 404).
+             */
+            errors: number;
+            /** Format: int64 */
+            hits: number;
+            /** @description Time of its latest hit in the period, RFC 3339. */
+            last_seen: string;
+            /**
+             * Format: int64
+             * @description Distinct paths it requested.
+             */
+            pages: number;
+        };
+        BotPage: {
+            /**
+             * Format: int64
+             * @description Distinct bots that requested it.
+             */
+            bots: number;
+            /**
+             * Format: int64
+             * @description Hits answered with status 400 or higher.
+             */
+            errors: number;
+            /** Format: int64 */
+            hits: number;
+            path: string;
+        };
+        BotTrendPoint: {
+            category: string;
+            /** @description YYYY-MM-DD in the query's timezone. */
+            day: string;
+            /** Format: int64 */
+            hits: number;
+        };
+        BotsReport: {
+            /**
+             * Format: int64
+             * @description Distinct bots.
+             */
+            bots: number;
+            /** @description Hits per category, most first. */
+            categories: components["schemas"]["BotCount"][];
+            /**
+             * Format: int64
+             * @description Bot requests in the period.
+             */
+            hits: number;
+            /**
+             * Format: int64
+             * @description Distinct paths requested by bots.
+             */
+            pages: number;
+            /** @description Hits per source: tracker (bots that ran the tracker), log, cloudfront or cloudflare. */
+            sources: components["schemas"]["BotCount"][];
+            /** @description Up to 100 bots, most hits first. */
+            top_bots: components["schemas"]["BotFigures"][];
+            /** @description Up to 100 paths, most hits first. */
+            top_pages: components["schemas"]["BotPage"][];
+            /** @description Hits per day and category (days without hits are left out). */
+            trend: components["schemas"]["BotTrendPoint"][];
         };
         Brand: {
             brand: string;
@@ -3488,13 +3798,18 @@ export interface components {
             /** @description ISO 4217 code of the site's revenue values, e.g. EUR */
             currency: string;
             domain: string;
-            /** @description Features that are on: ecommerce, funnels, behavior (transitions, engagement), performance (Web Vitals), internal_search (searches on the website or in the app), content (content tracking), insights, app (App reports: versions, installs, crashes). Off features are hidden in the UI and left out of the snippet; their data is still collected and stays queryable. */
+            /** @description Features that are on: ecommerce, funnels, behavior (transitions, engagement), performance (Web Vitals), internal_search (searches on the website or in the app), content (content tracking), forms (form analytics), media (media analytics), heatmaps (click, move and scroll heatmaps), insights, app (App reports: versions, installs, crashes), subscriptions, recordings (session recordings). Off features are hidden in the UI and left out of the snippet; their data is still collected and stays queryable. */
             features: string[];
             /**
              * Format: date-time
              * @description Time of the first received event; null if none yet
              */
             first_event_at: string | null;
+            /**
+             * Format: int64
+             * @description Websites: percent of page loads that capture heatmap data (clicks, moves, scroll reach) while the heatmaps feature is on, 1-100 (default 10). Part of the snippet (data-heatmaps).
+             */
+            heatmap_sample?: number;
             /** Format: int32 */
             id: number;
             /**
@@ -4304,6 +4619,102 @@ export interface components {
             /** @description Values to compare with (case-sensitive). */
             values: string[] | null;
         };
+        FormField: {
+            /**
+             * Format: double
+             * @description Average seconds from the first focus to the first input (1 decimal); null when nobody typed.
+             */
+            avg_hesitation_seconds: number | null;
+            /**
+             * Format: double
+             * @description Average seconds the field was focused, per form that reached it (1 decimal).
+             */
+            avg_seconds: number | null;
+            /**
+             * Format: int64
+             * @description Deletions while typing, summed.
+             */
+            corrections: number;
+            /**
+             * Format: double
+             * @description drop_offs / reached in percent (1 decimal); null when not reached.
+             */
+            drop_off_rate: number | null;
+            /**
+             * Format: int64
+             * @description Abandoned forms whose last touched field this was.
+             */
+            drop_offs: number;
+            /** @description The field: its name, id or label (characters other than letters, digits, . and - become _). */
+            field: string;
+            /**
+             * Format: int64
+             * @description Times the browser reported the field invalid on a submit attempt.
+             */
+            invalid: number;
+            /**
+             * Format: int32
+             * @description Its position in the form (order of the fields).
+             */
+            position: number;
+            /**
+             * Format: int64
+             * @description Submitted or abandoned forms in which the field was focused or changed.
+             */
+            reached: number;
+            /**
+             * Format: int64
+             * @description Focuses after the first one, summed: people coming back to the field.
+             */
+            refocuses: number;
+        };
+        FormRow: {
+            /**
+             * Format: int64
+             * @description Started forms left without a submit: the page was left or the form removed.
+             */
+            abandons: number;
+            /**
+             * Format: double
+             * @description Average seconds from the start to the submit (1 decimal); null without submissions.
+             */
+            avg_seconds_to_submit: number | null;
+            /**
+             * Format: double
+             * @description submissions / starters in percent (1 decimal); null without starters.
+             */
+            conversion_rate: number | null;
+            /** @description The form: its data-adnek-form, id or name attribute, else form<N> by its position on the page. */
+            form: string;
+            /** @description The path it was viewed on most often. */
+            page: string;
+            /**
+             * Format: double
+             * @description starters / views in percent (1 decimal); null without views.
+             */
+            start_rate: number | null;
+            /**
+             * Format: int64
+             * @description Page loads on which one of its fields was focused or changed (or a submit was tried).
+             */
+            starters: number;
+            /**
+             * Format: int64
+             * @description Submits (one per page load).
+             */
+            submissions: number;
+            /**
+             * Format: int64
+             * @description Page loads on which the form came into view.
+             */
+            views: number;
+        };
+        FormsReport: {
+            /** @description With form: its fields in form order (at most 100), the per-field funnel. */
+            fields?: components["schemas"]["FormField"][] | null;
+            /** @description Per form, by views (at most 500); with form, only that one. */
+            forms: components["schemas"]["FormRow"][];
+        };
         Funnel: {
             /** @description Archived funnels are hidden from the funnel list; they can still be run. */
             archived: boolean;
@@ -4659,6 +5070,112 @@ export interface components {
         GoalsOutputBody: {
             goals: components["schemas"]["Goal"][];
         };
+        Heatmap: {
+            /**
+             * Format: int64
+             * @description Clicks on the page on this device class.
+             */
+            clicks: number;
+            /** @enum {string} */
+            device: "desktop" | "tablet" | "mobile";
+            /** @description Most-clicked elements by CSS selector, most clicks first (max 50). */
+            elements: components["schemas"]["HeatmapElement"][];
+            /** @description REST only: the origin of url when its host is the site's domain or an allowed host, e.g. https://www.example.com. The UI frames the page and sends it the heatmap only then (docs/tracking/heatmaps.md#security). */
+            frame_origin?: string;
+            /** @description Pages with heatmap data in the range, all device classes, most page views first (max 50). */
+            pages: components["schemas"]["HeatmapPage"][];
+            /** @description type click: click points (selector, position in the element, page position); move: mouse cells (page position); most frequent first (max 2000). Empty for scroll. */
+            points: components["schemas"]["HeatmapPoint"][];
+            /** @description Scroll reach: per 10 % of the page height the page views that saw it (100 %: the bottom). */
+            scroll: components["schemas"]["HeatmapReach"][];
+            /** @enum {string} */
+            type: "click" | "move" | "scroll";
+            /** @description The page (empty when no page has heatmap data in the range). */
+            url: string;
+            /**
+             * Format: int64
+             * @description Page views of the page on this device class with heatmap capture (sampled page loads).
+             */
+            views: number;
+        };
+        HeatmapElement: {
+            /** Format: int64 */
+            clicks: number;
+            /** @description CSS selector from ids and tag positions, e.g. #pricing>div:nth-of-type(2)>a. */
+            selector: string;
+            /**
+             * Format: double
+             * @description clicks / all clicks of the page (0-1, 4 decimals).
+             */
+            share: number;
+        };
+        HeatmapPage: {
+            /** Format: int64 */
+            clicks: number;
+            url: string;
+            /** Format: int64 */
+            views: number;
+        };
+        HeatmapPoint: {
+            /** Format: int64 */
+            n: number;
+            /**
+             * Format: int64
+             * @description Page position: ‰ of the document width.
+             */
+            px: number;
+            /**
+             * Format: int64
+             * @description Page position: CSS px from the top.
+             */
+            py: number;
+            /** @description Clicks: the element. */
+            selector?: string;
+            /**
+             * Format: int64
+             * @description Clicks: position in the element, % of its width.
+             */
+            x?: number;
+            /**
+             * Format: int64
+             * @description Clicks: position in the element, % of its height.
+             */
+            y?: number;
+        };
+        HeatmapQuery: {
+            /**
+             * @description Viewport width class: desktop (default, 1024 px and wider), tablet (768-1023 px) or mobile (below 768 px).
+             * @enum {string}
+             */
+            device?: "desktop" | "tablet" | "mobile";
+            /** @description First day, YYYY-MM-DD, inclusive. */
+            from: string;
+            /** @description IANA timezone for day boundaries, default the site's. */
+            timezone?: string;
+            /** @description Last day, YYYY-MM-DD, inclusive. Max range 366 days. */
+            to: string;
+            /**
+             * @description The points to return: click (default), move or scroll (no points; scroll reach is always returned).
+             * @enum {string}
+             */
+            type?: "click" | "move" | "scroll";
+            /** @description Page URL without query, e.g. https://www.example.com/pricing (one of pages); empty: the page with the most page views. */
+            url?: string;
+        };
+        HeatmapReach: {
+            /**
+             * Format: int64
+             * @description Percent of the page height: 10, 20 … 100.
+             */
+            depth: number;
+            /**
+             * Format: double
+             * @description views / all page views of the page (0-1, 4 decimals).
+             */
+            share: number;
+            /** Format: int64 */
+            views: number;
+        };
         Hints: {
             brands?: components["schemas"]["Brand"][] | null;
             fullVersionList?: components["schemas"]["Brand"][] | null;
@@ -4959,6 +5476,83 @@ export interface components {
              */
             recovery_codes_left?: number;
             totp: boolean;
+        };
+        MediaReport: {
+            /** @description Per media, by impressions (at most 500); with media, only that one. */
+            media: components["schemas"]["MediaRow"][];
+        };
+        MediaRow: {
+            /**
+             * Format: double
+             * @description watch_seconds / plays (1 decimal); null without plays.
+             */
+            avg_watch_seconds: number | null;
+            /**
+             * Format: double
+             * @description completions / plays in percent (1 decimal); null without plays.
+             */
+            completion_rate: number | null;
+            /**
+             * Format: int64
+             * @description Plays that reached the end.
+             */
+            completions: number;
+            /**
+             * Format: int64
+             * @description Page loads on which it was at least half in view or played.
+             */
+            impressions: number;
+            /** @description video or audio (HTML5), youtube or vimeo. */
+            kind: string;
+            /**
+             * Format: double
+             * @description Its length in seconds; 0 when unknown (live streams).
+             */
+            length_seconds: number;
+            /** @description The media: its URL without query (HTML5), youtube.com/watch?v=<id> or vimeo.com/<id>; the page URL for streams without one. */
+            media: string;
+            /**
+             * Format: int64
+             * @description Pauses during plays, summed.
+             */
+            pauses: number;
+            /**
+             * Format: double
+             * @description plays / impressions in percent (1 decimal); null without impressions.
+             */
+            play_rate: number | null;
+            /**
+             * Format: int64
+             * @description Page loads on which it was played (resumes after a pause are no new play).
+             */
+            plays: number;
+            /**
+             * Format: int64
+             * @description Plays that reached 25 % of the length.
+             */
+            reached_25: number;
+            /**
+             * Format: int64
+             * @description Plays that reached 50 %.
+             */
+            reached_50: number;
+            /**
+             * Format: int64
+             * @description Plays that reached 75 %.
+             */
+            reached_75: number;
+            /**
+             * Format: int64
+             * @description Seeks during plays, summed (YouTube: only while playing).
+             */
+            seeks: number;
+            /** @description Its title, if the page or player names it. */
+            title: string;
+            /**
+             * Format: double
+             * @description Total time watched (or listened), seconds; seeking skips are not counted.
+             */
+            watch_seconds: number;
         };
         MemberInfo: {
             disabled: boolean;
@@ -5266,6 +5860,85 @@ export interface components {
         PasswordInputBody: {
             password: string;
         };
+        PathLink: {
+            /** @description Page at this step (empty: the other node). */
+            from: string;
+            /** @description Page at the next step (empty: the other node). */
+            to: string;
+            /** Format: int64 */
+            visits: number;
+        };
+        PathNode: {
+            /**
+             * Format: int64
+             * @description Paths that end at this node.
+             */
+            drop_off: number;
+            /** @description The pages of this step not kept, folded into one node. */
+            other?: boolean;
+            /** @description The page path; empty for the other node. */
+            page: string;
+            /** Format: int64 */
+            visits: number;
+        };
+        PathStep: {
+            /**
+             * Format: int64
+             * @description Of those, paths that end here (forward: the visit left; backward: it entered here).
+             */
+            drop_off: number;
+            /** @description To the next step, most visits first; empty on the last step. */
+            links: components["schemas"]["PathLink"][];
+            /** @description Most visits first, the other node last. */
+            nodes: components["schemas"]["PathNode"][];
+            /** Format: int64 */
+            step: number;
+            /**
+             * Format: int64
+             * @description Paths that reach this step.
+             */
+            visits: number;
+        };
+        Paths: {
+            /**
+             * @description entry (from the entry page), start (from start_page) or end (backwards from end_page).
+             * @enum {string}
+             */
+            mode: "entry" | "start" | "end";
+            /** @description start_page or end_page. */
+            page?: string;
+            /** @description Step 1 first; steps no path reaches are left out. */
+            steps: components["schemas"]["PathStep"][];
+            /**
+             * Format: int64
+             * @description Paths: visits starting in the period (with start or end: those that viewed the page).
+             */
+            visits: number;
+        };
+        PathsQuery: {
+            /** @description Instead: the paths leading to the visit's first pageview of this page, read backwards (step 1 is this page). Not with start_page. */
+            end_page?: string;
+            /** @description Filters (AND, max 20). They select visits: event-level filters keep visits with a matching action and never remove single pageviews. */
+            filters?: components["schemas"]["Filter"][] | null;
+            /** @description First day, YYYY-MM-DD, inclusive: visits starting in the range. */
+            from: string;
+            /**
+             * Format: int64
+             * @description Pages kept per step, the rest is folded into the other node; 1-20, default 5.
+             */
+            nodes?: number;
+            /** @description Start the paths at the visit's first pageview of this page (a path, e.g. /pricing). Default: the entry page. */
+            start_page?: string;
+            /**
+             * Format: int64
+             * @description Steps per path, 2-10; default 5.
+             */
+            steps?: number;
+            /** @description IANA timezone for day boundaries, default the site's. */
+            timezone?: string;
+            /** @description Last day, YYYY-MM-DD, inclusive. Max range 92 days. */
+            to: string;
+        };
         Point: {
             /** @description The alert would have fired for this period (crossed into the condition). */
             fired: boolean;
@@ -5369,6 +6042,13 @@ export interface components {
              * @enum {string}
              */
             readonly preset: "standard" | "cnil" | "strict_eu" | "custom";
+            /**
+             * Format: int64
+             * @description Share of consented visits recorded when the recordings feature is on, in percent (1-100); 0 means the default, 10.
+             */
+            recording_sample_rate: number;
+            /** @description Show page text in recordings. Off (default): every text is replaced by asterisks. Input values are always masked; elements marked data-adnek-mask stay masked and data-adnek-block are never recorded. */
+            recording_unmask_text: boolean;
             /** @description Host names (each with its subdomains) that never count as a referrer of this site, e.g. checkout.stripe.com or accounts.google.com: a visit arriving from them is direct. Referrers on the site's own (registrable) domain and its allowed hosts never count anyway. */
             referral_exclusions: string[];
             /** @description Drop requests that send Do Not Track (DNT: 1) or Global Privacy Control (Sec-GPC: 1). */
@@ -5407,6 +6087,13 @@ export interface components {
              * @enum {string}
              */
             preset?: "standard" | "cnil" | "strict_eu";
+            /**
+             * Format: int64
+             * @description Share of consented visits recorded (feature recordings), percent.
+             */
+            recording_sample_rate?: number;
+            /** @description Show page text in recordings (default: masked). */
+            recording_unmask_text?: boolean;
             /** @description Hosts that never count as a referrer (payment providers, single sign-on). */
             referral_exclusions?: string[];
             respect_dnt?: boolean;
@@ -5678,6 +6365,39 @@ export interface components {
         };
         RecipientsOutputBody: {
             recipients: components["schemas"]["Recipient"][];
+        };
+        Recording: {
+            /**
+             * Format: int64
+             * @description Stored size, compressed.
+             */
+            bytes: number;
+            /**
+             * Format: int64
+             * @description Seconds from the first to the last recorded event (the visitor's clock).
+             */
+            duration: number;
+            /** @description Recording id for GET /api/v1/sites/{id}/recordings/{recording_id}. */
+            id: string;
+            /**
+             * Format: int64
+             * @description Distinct page paths recorded.
+             */
+            pages: number;
+            /** @description Page paths in the order they were recorded (repeats collapsed, at most 50). */
+            paths: string[];
+            /**
+             * Format: date-time
+             * @description When the first upload of the recording arrived.
+             */
+            start: string;
+            /** @description The visit the recording belongs to (as in the visits log); absent when its events are gone (erased or past retention). */
+            visit?: components["schemas"]["Visit"];
+        };
+        RecordingList: {
+            /** @description Pass as cursor for the next (older) page; absent on the last page. */
+            next_cursor?: string;
+            recordings: components["schemas"]["Recording"][];
         };
         RecoveryCodesOutputBody: {
             /** @description Single-use codes, shown once */
@@ -6314,13 +7034,18 @@ export interface components {
             /** @description ISO 4217 code of the site's revenue values, e.g. EUR */
             currency: string;
             domain: string;
-            /** @description Features that are on: ecommerce, funnels, behavior (transitions, engagement), performance (Web Vitals), internal_search (searches on the website or in the app), content (content tracking), insights, app (App reports: versions, installs, crashes). Off features are hidden in the UI and left out of the snippet; their data is still collected and stays queryable. */
+            /** @description Features that are on: ecommerce, funnels, behavior (transitions, engagement), performance (Web Vitals), internal_search (searches on the website or in the app), content (content tracking), forms (form analytics), media (media analytics), heatmaps (click, move and scroll heatmaps), insights, app (App reports: versions, installs, crashes), subscriptions, recordings (session recordings). Off features are hidden in the UI and left out of the snippet; their data is still collected and stays queryable. */
             features: string[];
             /**
              * Format: date-time
              * @description Time of the first received event; null if none yet
              */
             first_event_at: string | null;
+            /**
+             * Format: int64
+             * @description Websites: percent of page loads that capture heatmap data (clicks, moves, scroll reach) while the heatmaps feature is on, 1-100 (default 10). Part of the snippet (data-heatmaps).
+             */
+            heatmap_sample?: number;
             /** Format: int32 */
             id: number;
             /**
@@ -6430,6 +7155,11 @@ export interface components {
             domain?: string;
             /** @description The complete list of features that are on (replaces the current list). Data collection is not affected. */
             features?: string[];
+            /**
+             * Format: int64
+             * @description Websites: percent of page loads that capture heatmap data while the heatmaps feature is on (1-100). Changes the snippet (data-heatmaps).
+             */
+            heatmap_sample?: number;
             name?: string;
             /** @description Groups only: the complete list of its websites and apps (replaces the current list; stats:read on each). Not for the automatic group (all). */
             site_ids?: number[];
@@ -6968,6 +7698,8 @@ export interface components {
             pageviews: number;
             /** @description true: the visitor id comes from consent and is kept across days; false: cookieless id, which rotates daily at midnight in the site's time zone. */
             persistent_visitor: boolean;
+            /** @description Session recordings of the visit (GET /api/v1/sites/{id}/recordings/{recording_id}), oldest first; empty when none. */
+            recording_ids: string[];
             referrer_host: string;
             region: string;
             /** Format: date-time */
@@ -7153,7 +7885,7 @@ export interface components {
             key?: string;
             /** @description Language tag, e.g. de-DE. */
             lang?: string;
-            /** @description event: the event name (1-200 characters); outlink and download: the target http(s) URL; exception: the exception type (1-200 characters); page_engagement: the page id. Ignored for other types. */
+            /** @description event, form and media: the event, form or media name (1-200 characters); outlink and download: the target http(s) URL; exception: the exception type (1-200 characters); page_engagement: the page id. Ignored for other types. */
             name?: string;
             /** @description order and refund: the order id. */
             order_id?: string;
@@ -7200,10 +7932,10 @@ export interface components {
              */
             ts?: number;
             /**
-             * @description Event type.
+             * @description Event type. heatmap carries the hm object of adnek-hm.js (docs/tracking/heatmaps.md) and needs the heatmaps feature.
              * @enum {string}
              */
-            type: "pageview" | "event" | "outlink" | "download" | "product_view" | "cart_update" | "order" | "refund" | "search" | "page_engagement" | "content_impression" | "content_interaction" | "app_install" | "app_update" | "exception";
+            type: "pageview" | "event" | "outlink" | "download" | "product_view" | "cart_update" | "order" | "refund" | "search" | "page_engagement" | "content_impression" | "content_interaction" | "app_install" | "app_update" | "exception" | "form" | "media" | "heatmap";
             /** @description Ingest token only: the visitor's user agent (bot filter, exclusions, visitor id, device). */
             ua?: string;
             /** @description High-entropy User-Agent Client Hints (navigator.userAgentData). */
@@ -11683,6 +12415,45 @@ export interface operations {
             };
         };
     };
+    getAITraffic: {
+        parameters: {
+            query?: {
+                /** @description First day, YYYY-MM-DD, inclusive (required). */
+                from?: string;
+                /** @description Last day, YYYY-MM-DD, inclusive (required). */
+                to?: string;
+                /** @description IANA timezone for the day boundaries; default: the site's. */
+                timezone?: string;
+            };
+            header?: never;
+            path: {
+                /** @description The website (site id) */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AITrafficReport"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
     listAlerts: {
         parameters: {
             query?: never;
@@ -11914,6 +12685,49 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Attribution"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    getBots: {
+        parameters: {
+            query?: {
+                /** @description First day, YYYY-MM-DD, inclusive (required). */
+                from?: string;
+                /** @description Last day, YYYY-MM-DD, inclusive (required). */
+                to?: string;
+                /** @description IANA timezone for the day boundaries; default: the site's. */
+                timezone?: string;
+                /** @description Only bots of this category: search, ai (AI crawlers), ai_user (AI assistants fetching for a person), preview, monitor, automation, crawler or no_ua (no user agent). */
+                category?: "search" | "ai" | "ai_user" | "preview" | "monitor" | "automation" | "crawler" | "no_ua";
+                /** @description Only this bot (a name from top_bots, e.g. GPTBot). */
+                bot?: string;
+            };
+            header?: never;
+            path: {
+                /** @description The website (site id) */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BotsReport"];
                 };
             };
             /** @description Error */
@@ -12324,6 +13138,47 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ExperimentsResult"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    getForms: {
+        parameters: {
+            query?: {
+                /** @description First day, YYYY-MM-DD, inclusive (required). */
+                from?: string;
+                /** @description Last day, YYYY-MM-DD, inclusive (required). */
+                to?: string;
+                /** @description IANA timezone for the day boundaries; default: the site's. */
+                timezone?: string;
+                /** @description One form (its name in forms): the report then lists only it, with its fields. */
+                form?: string;
+            };
+            header?: never;
+            path: {
+                /** @description The website (site id) */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FormsReport"];
                 };
             };
             /** @description Error */
@@ -12867,6 +13722,42 @@ export interface operations {
             };
         };
     };
+    getHeatmap: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The website (site id) */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HeatmapQuery"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Heatmap"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
     getInsights: {
         parameters: {
             query?: never;
@@ -13073,6 +13964,47 @@ export interface operations {
             };
         };
     };
+    getMedia: {
+        parameters: {
+            query?: {
+                /** @description First day, YYYY-MM-DD, inclusive (required). */
+                from?: string;
+                /** @description Last day, YYYY-MM-DD, inclusive (required). */
+                to?: string;
+                /** @description IANA timezone for the day boundaries; default: the site's. */
+                timezone?: string;
+                /** @description One media (its media URL in the list): only it. */
+                media?: string;
+            };
+            header?: never;
+            path: {
+                /** @description The website (site id) */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MediaReport"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
     listOrders: {
         parameters: {
             query?: {
@@ -13101,6 +14033,42 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["OrdersOutputBody"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    getPaths: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The website or app (site id); page paths are per website or app, so groups have none. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PathsQuery"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Paths"];
                 };
             };
             /** @description Error */
@@ -13201,6 +14169,123 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Realtime"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    listRecordings: {
+        parameters: {
+            query?: {
+                /** @description First day, YYYY-MM-DD, inclusive, in the site's time zone; default today. */
+                from?: string;
+                /** @description Last day, YYYY-MM-DD, inclusive, default today. Max range 366 days. */
+                to?: string;
+                /** @description Visit filters in segment syntax, e.g. country==DE;device_type==mobile (as for listVisits). */
+                filter?: string;
+                /** @description A saved segment; its filters are ANDed with filter. */
+                segment_id?: number;
+                /** @description Only recordings at least this many seconds long. */
+                min_duration?: number;
+                /** @description Only recordings of at least this many distinct pages. */
+                min_pages?: number;
+                /** @description next_cursor of the previous page. */
+                cursor?: string;
+                /** @description Recordings per page, default 25. */
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                /** @description The website (site id) */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecordingList"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    getRecording: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The website (site id) */
+                id: number;
+                /** @description Recording id from listRecordings or a visit's recording_ids. */
+                recording_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Recording"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    getRecordingEvents: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The website (site id) */
+                id: number;
+                /** @description Recording id from listRecordings or a visit's recording_ids. */
+                recording_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description rrweb events */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
                 };
             };
             /** @description Error */

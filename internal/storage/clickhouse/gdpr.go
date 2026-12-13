@@ -10,8 +10,9 @@ import (
 	"github.com/google/uuid"
 )
 
-// gdprTables hold rows of a visit: actions, visit rows (one per visit and UTC day) and ecommerce lines.
-var gdprTables = []string{"events", "visits", "ecommerce_items"}
+// gdprTables hold rows of a visit: actions, visit rows (one per visit and UTC day), ecommerce lines and session
+// recording chunks (their objects in object storage go first: recordings.Eraser).
+var gdprTables = []string{"events", "visits", "ecommerce_items", "recording_chunks"}
 
 // DeleteVisits erases the visits sessionIDs of a site (GDPR erasure, docs/privacy-and-compliance.md) from every table
 // that holds visit data, the exceptions visitless that joined no visit (session_id 0, event ids), and the stack samples

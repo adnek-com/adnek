@@ -26,15 +26,22 @@ const (
 	FeaturePerformance    = "performance"     // Web Vitals (data-vitals)
 	FeatureInternalSearch = "internal_search" // searches on the website or in the app
 	FeatureContent        = "content"         // content tracking (data-content)
+	FeatureForms          = "forms"           // form analytics (data-forms)
+	FeatureMedia          = "media"           // media analytics (data-media)
+	FeatureHeatmaps       = "heatmaps"        // click, move and scroll heatmaps (data-heatmaps, docs/tracking/heatmaps.md)
 	FeatureInsights       = "insights"
 	FeatureApp            = "app"           // App reports: versions, installs and updates, crashes (docs/tracking/mobile-apps.md)
 	FeatureSubscriptions  = "subscriptions" // Subscriptions report (docs/tracking/subscriptions.md)
 	FeatureErrors         = "errors"        // Errors: error tracking of the website and its backends (adnek-internal design/errors.md)
+	// FeatureRecordings records sampled, consented visits of a website with rrweb (docs/tracking/recordings.md). The
+	// collector drops recordings of sites without it, so turning it off stops storing them at once.
+	FeatureRecordings = "recordings"
 )
 
 // AllFeatures lists every feature in display order.
-var AllFeatures = []string{FeatureEcommerce, FeatureSubscriptions, FeatureFunnels, FeatureBehavior, FeaturePerformance, FeatureErrors,
-	FeatureInternalSearch, FeatureContent, FeatureInsights, FeatureApp}
+var AllFeatures = []string{FeatureEcommerce, FeatureSubscriptions, FeatureFunnels, FeatureBehavior, FeaturePerformance,
+	FeatureErrors, FeatureInternalSearch, FeatureContent, FeatureForms, FeatureMedia, FeatureHeatmaps, FeatureInsights,
+	FeatureApp, FeatureRecordings}
 
 // Presets: the purpose of a new website, asked once when it is added; a preset only seeds the features and is not
 // stored.
@@ -87,6 +94,14 @@ func (s Site) FeatureList() []string {
 
 // HasFeature reports whether feature f is on for s.
 func (s Site) HasFeature(f string) bool { return slices.Contains(s.FeatureList(), f) }
+
+// Records reports whether s takes session recordings: a website with the recordings feature whose consent mode
+// allows a persistent id. In consent mode cookieless (the CNIL exemption) consent is ignored, so it never records;
+// in every other mode only visitors who consented are recorded (the collector checks each upload).
+func (s Site) Records() bool {
+	return s.Kind != KindApp && s.Kind != KindGroup && s.HasFeature(FeatureRecordings) &&
+		s.PrivacySettings().ConsentMode != ConsentCookieless
+}
 
 // SetFeatures validates list (unknown ids are an ErrInvalidSite error, duplicates are dropped) and stores it in
 // display order. The 0.0.x id "search" is accepted for internal_search.

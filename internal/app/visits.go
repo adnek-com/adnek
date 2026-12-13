@@ -12,18 +12,18 @@ import (
 
 // newVisitLog wires the visits log behind the query limit and the audit pseudonymiser, both keyed by
 // ADNEK_SECRET_KEY.
-func newVisitLog(cfg config.Config, eng *semantic.Engine, lim *querylimit.Limiter) (api.VisitLog, *audit.IDHasher, error) {
+func newVisitLog(cfg config.Config, eng *semantic.Engine, lim *querylimit.Limiter) (querylimit.VisitLog, *audit.IDHasher, error) {
 	key, err := cfg.PseudonymKeyBytes() // pseudonyms and visit links outlive key rotations
 	if err != nil {
-		return nil, nil, err
+		return querylimit.VisitLog{}, nil, err
 	}
 	vl, err := semantic.NewVisitLog(eng, key)
 	if err != nil {
-		return nil, nil, err
+		return querylimit.VisitLog{}, nil, err
 	}
 	ids, err := audit.NewIDHasher(key)
 	if err != nil {
-		return nil, nil, err
+		return querylimit.VisitLog{}, nil, err
 	}
 	return lim.Visits(vl), ids, nil
 }

@@ -1,0 +1,7 @@
+{
+  "description": "Form analytics event (passive).",
+  "path": "/api/v1/ingest/events",
+  "body": {"site": 1, "type": "form", "name": "signup", "url": "https://shop.de/register", "props": {"action": "submit"}},
+  "status": 202,
+  "events": [{"type": "form", "name": "signup", "props": {"action": "submit"}}]
+}

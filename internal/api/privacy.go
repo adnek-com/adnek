@@ -53,6 +53,8 @@ type PrivacyPatch struct {
 	CrossDomain         *bool     `json:"cross_domain_linking,omitempty" doc:"Continue consented visits across the site's domains."`
 	UserIDEnabled       *bool     `json:"user_id_enabled,omitempty" doc:"Keep pseudonymised user ids of consented events."`
 	AcceptWithoutKey    *bool     `json:"accept_without_key,omitempty" doc:"Accept events without a publishable key or ingest token (off: dropped, reason no_key)."`
+	RecordingSampleRate *int      `json:"recording_sample_rate,omitempty" minimum:"1" maximum:"100" doc:"Share of consented visits recorded (feature recordings), percent."`
+	RecordingUnmaskText *bool     `json:"recording_unmask_text,omitempty" doc:"Show page text in recordings (default: masked)."`
 	Preset              *string   `json:"preset,omitempty" enum:"standard,cnil,strict_eu" doc:"Apply a compliance preset first; other fields of the patch then change its settings (which makes the site custom)."`
 }
 
@@ -145,6 +147,8 @@ func registerPrivacy(api huma.API, h *handlers) {
 		set(&pr.CrossDomain, b.CrossDomain)
 		set(&pr.UserIDEnabled, b.UserIDEnabled)
 		set(&pr.AcceptWithoutKey, b.AcceptWithoutKey)
+		set(&pr.RecordingSampleRate, b.RecordingSampleRate)
+		set(&pr.RecordingUnmaskText, b.RecordingUnmaskText)
 		pr, err = o.Privacy.UpdatePrivacy(ctx, orgID, in.ID, pr)
 		if err == nil {
 			h.audit(ctx, audit.Event{OrgID: orgID, SiteID: in.ID, Action: "site.privacy_changed", TargetType: "site",

@@ -84,14 +84,16 @@ func TestErrorTrackingMigrationsIntegration(t *testing.T) {
 		t.Fatalf("old visit rows changed by the migration: %+v", got)
 	}
 
-	// The new rules: an exception in a visit is passive; one without a visit gets no visit row.
+	// The new rules: an exception in a visit is passive like a form or media event (00024); one without a visit gets no
+	// visit row.
 	joined, visitless := ev(event.TypeException, 6, 60, 3), ev(event.TypeException, 0, 90, 4)
 	joined.Stack, visitless.Stack = "at a (x.js:1:1)", "at b (x.js:1:1)"
 	joined.Props[event.PropRelease] = "r1"
 	visitless.Props = map[string]string{event.PropFingerprint: "bbbbbbbbbbbbbbbb", event.PropMessage: "m", event.PropRelease: "r2"}
 	other := ev(event.TypeException, 6, 60, 5)
 	other.Stack, other.Props[event.PropRelease] = "at a (x.js:2:2)", "r3"
-	if err := db.WriteEvents(ctx, []event.Event{ev(event.TypePageview, 6, 60, 2), joined, visitless, other}); err != nil {
+	if err := db.WriteEvents(ctx, []event.Event{ev(event.TypePageview, 6, 60, 2), joined, visitless, other,
+		ev(event.TypeForm, 6, 60, 2), ev(event.TypeMedia, 6, 60, 3)}); err != nil {
 		t.Fatal(err)
 	}
 	if got := visits(); !reflect.DeepEqual(got, []visit{{5, 2, 1, 1}, {6, 1, 2, 1}}) {
@@ -141,8 +143,8 @@ func TestErrorTrackingMigrationsIntegration(t *testing.T) {
 	if err := db.Conn.QueryRow(ctx, "SELECT count() FROM events WHERE org_id = 1 AND session_id = 0").Scan(&n); err != nil || n != 0 {
 		t.Errorf("visitless events after erasure: %d %v", n, err)
 	}
-	if err := db.Conn.QueryRow(ctx, "SELECT count() FROM events WHERE org_id = 1").Scan(&n); err != nil || n != 5 {
-		t.Errorf("events after erasure: %d %v, want the 5 of the visits", n, err)
+	if err := db.Conn.QueryRow(ctx, "SELECT count() FROM events WHERE org_id = 1").Scan(&n); err != nil || n != 7 {
+		t.Errorf("events after erasure: %d %v, want the 7 of the visits", n, err)
 	}
 	if got := samples(); !reflect.DeepEqual(got, want[:3]) {
 		t.Errorf("samples after erasure: %+v", got)

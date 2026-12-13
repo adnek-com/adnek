@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
-// Error tracking (data-errors="true"): adnek.js buffers errors until adnek-ext.js takes them over and builds the
+// Error tracking (data-errors="true"): adnek.js buffers errors until adnek-errors.js takes them over and builds the
 // exception events. One init per file, so these tests run in order against shared state.
 import { beforeAll, expect, it, vi } from 'vitest'
-import { initExt, isError } from './ext'
+import { initErrors, isError } from './errors'
 import { init } from './tracker'
 
 type adnek = ((...args: unknown[]) => void) & { q?: unknown[] }
@@ -39,17 +39,18 @@ beforeAll(() => {
   }
 })
 
-it('buffers errors until the extension takes them over, then sends them like every event', async () => {
+it('buffers errors until adnek-errors.js takes them over, then sends them like every event', async () => {
   const queued = new RangeError('before the script loaded')
   w.adnek('exception', queued) // snippet queue
   init()
   expect(
-    document.querySelector('script[src="https://analytics.example.com/adnek-ext.js"]'),
+    document.querySelector('script[src="https://analytics.example.com/adnek-errors.js"]'),
   ).not.toBeNull()
+  expect(document.querySelector('script[src$="-ext.js"]')).toBeNull() // errors alone need no extension
   const early = new TypeError('x is undefined')
   dispatchEvent(new ErrorEvent('error', { error: early, message: early.message }))
-  expect(await sent()).toEqual([]) // waiting for adnek-ext.js
-  initExt()
+  expect(await sent()).toEqual([]) // waiting for adnek-errors.js
+  initErrors()
   const [a, b, ...rest] = await sent()
   expect(rest).toEqual([])
   expect(a).toMatchObject({

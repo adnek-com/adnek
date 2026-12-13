@@ -3,8 +3,10 @@ import { useNavigate, useRouterState } from '@tanstack/react-router'
 import {
   Activity,
   Bell,
+  Bot,
   Bug,
   CalendarDays,
+  ClipboardList,
   Code,
   Filter,
   Fingerprint,
@@ -17,7 +19,9 @@ import {
   Mail,
   Monitor,
   Moon,
+  MousePointerClick,
   PanelLeft,
+  Play,
   Plus,
   Repeat,
   Rows3,
@@ -30,6 +34,8 @@ import {
   Target,
   UserPlus,
   Users,
+  Video,
+  Workflow,
 } from 'lucide-react'
 import { useState } from 'react'
 import { CommandPalette, type PaletteItem } from '@/components/ui/command-palette'
@@ -168,6 +174,23 @@ export function AppPalette({
                 },
               ]
             : []),
+          ...(site?.visitor_log_enabled && hasFeature(site, 'recordings')
+            ? [
+                {
+                  id: 'recordings',
+                  label: t('Recordings'),
+                  group: 'Go to' as const,
+                  icon: Video,
+                  keywords: ['Session recordings', 'Session replay', 'Replays'],
+                  onSelect: () =>
+                    navigate({
+                      to: '/sites/$siteId/recordings',
+                      params: { siteId },
+                      search: keep as never,
+                    }),
+                },
+              ]
+            : []),
           {
             id: 'transitions',
             label: t('Transitions'),
@@ -182,6 +205,19 @@ export function AppPalette({
                   ...keep(s),
                   page: undefined,
                 })) as never,
+              }),
+          },
+          {
+            id: 'paths',
+            label: t('Paths'),
+            group: 'Go to' as const,
+            icon: Workflow,
+            keywords: ['Behavior', 'User flow', 'Users flow', 'Sankey', 'Journey', 'Path analysis'],
+            onSelect: () =>
+              navigate({
+                to: '/sites/$siteId/paths',
+                params: { siteId },
+                search: keep as never,
               }),
           },
           {
@@ -249,6 +285,37 @@ export function AppPalette({
                 search: keep as never,
               }),
           },
+          // Bots & AI: core, websites only.
+          ...(site?.kind === 'website'
+            ? [
+                {
+                  id: 'ai-traffic',
+                  label: t('AI traffic'),
+                  group: 'Go to' as const,
+                  icon: Bot,
+                  keywords: ['ChatGPT', 'GPTBot', 'AI assistants', 'AI crawlers', 'Agents', 'LLM'],
+                  onSelect: () =>
+                    navigate({
+                      to: '/sites/$siteId/ai-traffic',
+                      params: { siteId },
+                      search: keep as never,
+                    }),
+                },
+                {
+                  id: 'bots',
+                  label: t('Bots'),
+                  group: 'Go to' as const,
+                  icon: Bot,
+                  keywords: ['Crawlers', 'Googlebot', 'Spiders', 'SEO', 'Server logs'],
+                  onSelect: () =>
+                    navigate({
+                      to: '/sites/$siteId/bots',
+                      params: { siteId },
+                      search: keep as never,
+                    }),
+                },
+              ]
+            : []),
           {
             id: 'performance',
             label: t('Performance'),
@@ -274,6 +341,37 @@ export function AppPalette({
                 params: { siteId },
                 search: keep as never,
               }),
+          },
+          {
+            id: 'heatmaps',
+            label: t('Heatmaps'),
+            group: 'Go to' as const,
+            icon: MousePointerClick,
+            keywords: ['Clicks', 'Click map', 'Scroll map', 'Mouse moves', 'Page overlay'],
+            onSelect: () =>
+              navigate({
+                to: '/sites/$siteId/heatmaps',
+                params: { siteId },
+                search: keep as never,
+              }),
+          },
+          {
+            id: 'forms',
+            label: t('Forms'),
+            group: 'Go to' as const,
+            icon: ClipboardList,
+            keywords: ['Form analytics', 'Form abandonment', 'Fields', 'Drop-off', 'Conversion'],
+            onSelect: () =>
+              navigate({ to: '/sites/$siteId/forms', params: { siteId }, search: keep as never }),
+          },
+          {
+            id: 'media',
+            label: t('Media'),
+            group: 'Go to' as const,
+            icon: Play,
+            keywords: ['Video', 'Audio', 'YouTube', 'Vimeo', 'Plays', 'Completion'],
+            onSelect: () =>
+              navigate({ to: '/sites/$siteId/media', params: { siteId }, search: keep as never }),
           },
           {
             id: 'insights',
@@ -600,6 +698,7 @@ function moduleOfItem(id: string): FeatureId | undefined {
   return (
     {
       transitions: 'behavior',
+      paths: 'behavior',
       engagement: 'behavior',
       performance: 'performance',
       errors: 'errors',
@@ -609,6 +708,8 @@ function moduleOfItem(id: string): FeatureId | undefined {
       subscriptions: 'subscriptions',
       'area-search': 'internal_search',
       'area-content': 'content',
+      forms: 'forms',
+      media: 'media',
     } as Record<string, FeatureId>
   )[id]
 }

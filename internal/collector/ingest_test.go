@@ -60,7 +60,7 @@ func (f *fakeCreds) MarkUsed(id int64, token bool) {
 	f.used[[2]int64{k, id}]++
 }
 
-// newIngestHarness has the sites of newHarness plus an app (4) and a site that accepts events only with a key or
+// newIngestHarness has the sites of newHarness (site 1 with heatmaps) plus an app (4) and a site that accepts events only with a key or
 // token (5), the test credentials, and the given options on top.
 func newIngestHarness(t *testing.T, opt func(*Options)) (*harness, *fakeCreds) {
 	t.Helper()
@@ -77,7 +77,7 @@ func newIngestHarness(t *testing.T, opt func(*Options)) (*harness, *fakeCreds) {
 	h := &harness{mux: http.NewServeMux(), pub: &fakePub{}, salts: &fakeSalts{},
 		now: time.Date(2026, 3, 4, 10, 0, 0, 0, time.UTC)}
 	o := Options{
-		Sites: fakeSites{1: {ID: 1, OrgID: 9, Domain: "shop.de", Privacy: &harnessPrivacy}, 2: {ID: 2, OrgID: 9},
+		Sites: fakeSites{1: {ID: 1, OrgID: 9, Domain: "shop.de", Privacy: &harnessPrivacy, Features: "heatmaps"}, 2: {ID: 2, OrgID: 9},
 			3: {ID: 3, OrgID: 9, Domain: "www.example.org", TrackingHost: "analytics.example.org", TrackingHostStrict: true},
 			4: {ID: 4, OrgID: 9, Domain: "com.example.shop", Kind: sites.KindApp},
 			5: {ID: 5, OrgID: 9, Domain: "locked.example", Privacy: &locked}},

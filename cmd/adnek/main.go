@@ -110,6 +110,8 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 		return annotateCmd(ctx, rest, stdout, stderr)
 	case "realtime":
 		return realtimeCmd(ctx, rest, stdout, stderr)
+	case "import-logs":
+		return importLogsCmd(ctx, rest, stdout, stderr)
 	case "repair-sessions":
 		return repairSessions(ctx, rest, stdout, stderr)
 	case "dead-letters":

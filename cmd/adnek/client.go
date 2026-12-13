@@ -1,6 +1,6 @@
 package main
 
-// API client commands (login, sites, query, export, goals, annotate, realtime): they talk to any adnek instance over
+// API client commands (login, sites, query, export, goals, annotate, realtime, import-logs): they talk to any adnek instance over
 // the REST API with a token, so they need no database access and work from a laptop or a CI job.
 
 import (
@@ -41,6 +41,8 @@ const clientUsage = `API client (any instance; token from "adnek login" or ADNEK
   adnek goals create --site 1 --name NAME --match path_equals|path_starts_with|path_contains|path_matches|event_name|... [--value /thanks] [--revenue 9.90]
   adnek annotate --site 1 --note "Deploy v1.2" [--day YYYY-MM-DD] [--end-day YYYY-MM-DD] [--private]
   adnek realtime --site 1 [--format table|json]
+  adnek import-logs [--site 1] [--format auto|combined|common|vhost_combined|cloudfront|"FORMAT"] [--pageviews=false] FILE|-
+              (server access log, plain or .gz; needs a token with ingest:write)
   Dates default to the last 30 days (today included). Exit codes: 0 ok, 1 error, 2 usage,
   3 not logged in / token rejected or lacking a permission, 4 not found.
 `

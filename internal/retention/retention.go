@@ -38,6 +38,11 @@ type Job struct {
 	Deletions DeletionQueue
 	Purger    SitePurger
 	lastSweep time.Time
+
+	// Recordings expires session recordings past their retention on every run (recordings.Service); nil: none.
+	Recordings interface {
+		Expire(ctx context.Context) error
+	}
 }
 
 // Run checks a minute after start (lets a rollout settle), then hourly, until ctx is done. A site still runs
@@ -90,6 +95,11 @@ func (j *Job) RunOnce(ctx context.Context) (ran bool, err error) {
 			"before", cutoff.Format(time.DateOnly), "rows", n)
 	}
 	j.purgeDeleted(ctx, start)
+	if j.Recordings != nil {
+		if err := j.Recordings.Expire(ctx); err != nil {
+			j.log().Error("recordings expiry failed", "err", err)
+		}
+	}
 	return true, nil
 }
 

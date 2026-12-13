@@ -103,6 +103,8 @@ type VisitDetail struct {
 	Visit
 	ActionList []VisitAction `json:"action_list" nullable:"false"`
 	Truncated  bool          `json:"truncated" doc:"The visit has more than 1000 actions; the first 1000 are listed."`
+	// RecordingIDs are the session recordings of the visit (recordings.go), oldest first.
+	RecordingIDs []string `json:"recording_ids" nullable:"false" doc:"Session recordings of the visit (GET /api/v1/sites/{id}/recordings/{recording_id}), oldest first; empty when none."`
 }
 
 // ProfileDevice and ProfileLocation count a visitor's visits per device and place.
@@ -182,11 +184,12 @@ func NewVisitLog(e *Engine, secret []byte) (*VisitLog, error) {
 	return &VisitLog{e: e, keys: k, now: time.Now, secret: secret}, nil
 }
 
-// visitSummarySQL aggregates the events of each matching visit into one Visit row. %[1]s is the per-action goal
-// array expression, %[2]s the extra WHERE condition, %[3]d the limit, %[4]s the channel expression (network-aware). FINAL: a queue redelivery must not show an
+// visitSummarySQL aggregates the events of each matching visit into one Visit row; actions leave out the passive
+// types, like the visits table (event.PassiveTypesSQL), and the duration runs to the last event of any type, as there.
+// %[1]s is the per-action goal array expression, %[2]s the extra WHERE condition, %[3]d the limit, %[4]s the channel expression (network-aware). FINAL: a queue redelivery must not show an
 // action twice (few rows: the condition selects single visits or one visitor).
 const visitSummarySQL = `SELECT session_id, any(visitor_id), max(consent), min(ts) AS s_start, max(ts),
- countIf(type NOT IN ` + passiveTypes + `), countIf(type = 'pageview'), countIf(type = 'event'), countIf(type = 'outlink'), countIf(type = 'download'),
+ countIf(type NOT IN ` + event.PassiveTypesSQL + `), countIf(type = 'pageview'), countIf(type = 'event'), countIf(type = 'outlink'), countIf(type = 'download'),
  any(entry_path), argMaxIf(path, ts, type = 'pageview'), any(toString(%[4]s)), any(referrer_host), any(utm_source),
  any(utm_medium), any(utm_campaign), any(country), any(region), any(city), any(device_type), any(os), any(browser),
  groupUniqArrayArray(%[1]s), countIf(type = 'order'), sumIf(toFloat64(revenue), type = 'order')
@@ -196,11 +199,16 @@ GROUP BY session_id
 ORDER BY s_start DESC, session_id DESC
 LIMIT %[3]d`
 
+// visitHiddenTypes are the event types the visit timeline and the realtime feed leave out: passive types that only
+// describe a page (engagement, content impressions, forms, media). Product views, app installs and updates, refunds and
+// exceptions are passive too but shown.
+const visitHiddenTypes = `('page_engagement', 'content_impression', 'form', 'media')`
+
 // visitActionsSQL lists the actions of one visit in order, with its exceptions; %[1]s is the goal array expression.
 const visitActionsSQL = `SELECT ts, type, path, title, name, value, toFloat64(revenue), props['search'], %[1]s
 FROM events FINAL
 WHERE org_id = ? AND site_id = ? AND ts >= ? AND ts < ? AND session_id = ?
- AND type NOT IN ('page_engagement', 'content_impression')
+ AND type NOT IN ` + visitHiddenTypes + `
 ORDER BY ts, event_id
 LIMIT ?`
 
@@ -481,6 +489,9 @@ func (v *VisitLog) Visit(ctx context.Context, orgID, siteID uint32, key string) 
 		return nil, 0, fmt.Errorf("visit actions rows: %w", err)
 	}
 	timeline(d.ActionList)
+	if d.RecordingIDs, err = v.visitRecordings(ctx, orgID, siteID, ref.ID, lo, hi); err != nil {
+		return nil, 0, err
+	}
 	return d, visitor.ID, nil
 }
 

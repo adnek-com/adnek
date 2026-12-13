@@ -1,3 +1,4 @@
+import { Link } from '@tanstack/react-router'
 import {
   ArrowUpRight,
   Bot,
@@ -9,6 +10,7 @@ import {
   Monitor,
   MousePointerClick,
   Package,
+  Play,
   Search,
   ShoppingCart,
   Smartphone,
@@ -353,6 +355,19 @@ function Timeline({
               )
             })}
           </ol>
+          {q.data.recording_ids.map((id, i) => (
+            <Link
+              key={id}
+              to="/sites/$siteId/recordings/$recordingId"
+              params={{ siteId: String(siteId), recordingId: id }}
+              className="mt-2 flex w-fit items-center gap-1.5 rounded-sm text-callout font-medium text-fg underline decoration-border-input underline-offset-[3px] hover:decoration-fg"
+            >
+              <Play aria-hidden="true" className="size-3.5 text-fg-subtle" />
+              {q.data.recording_ids.length > 1
+                ? t('Watch recording {n}', { n: i + 1 })
+                : t('Watch the recording')}
+            </Link>
+          ))}
           {q.data.truncated && (
             <p className="pt-2 text-caption text-fg-muted">
               {t('Showing the first 1,000 actions of this visit.')}

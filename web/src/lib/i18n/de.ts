@@ -2142,6 +2142,7 @@ export const de: Catalog = {
   'Goal not found': 'Ziel nicht gefunden',
   'All goals': 'Alle Ziele',
   '{value} per conversion': '{value} pro Conversion',
+  '{value} (default)': '{value} (Standard)',
   'Edit goal': 'Ziel bearbeiten',
   Channels: 'Kanäle',
   'Entry pages': 'Einstiegsseiten',
@@ -3802,6 +3803,12 @@ export const de: Catalog = {
   Linear: 'Linear',
   'Position-based': 'Positionsbasiert',
   'Converting visit': 'Konvertierender Besuch',
+  'Time decay': 'Zeitverfall',
+  'Last touch': 'Letzter Kontakt',
+  'Half-life': 'Halbwertszeit',
+  'Half-life {period}': 'Halbwertszeit {period}',
+  'A visit’s share halves with every {period} it lies before the conversion.':
+    'Der Anteil eines Besuchs halbiert sich je {period} Abstand zur Conversion.',
   '{count} days': { one: '{count} Tag', other: '{count} Tage' },
   Attribution: 'Attribution',
   'Attribution model': 'Attributionsmodell',
@@ -4079,4 +4086,255 @@ export const de: Catalog = {
   'in {release}': 'in {release}',
   'until {date}': 'bis {date}',
   "This error group couldn't load.": 'Diese Fehlergruppe konnte nicht geladen werden.',
+  // paths (Behavior › Paths)
+  'Page sequences, step by step': 'Seitenfolgen, Schritt für Schritt',
+  'Screen sequences, step by step': 'Screenfolgen, Schritt für Schritt',
+  'Paths start': 'Pfade beginnen',
+  'From the entry page': 'Ab der Einstiegsseite',
+  'From the entry screen': 'Ab dem Einstiegsscreen',
+  'From a page': 'Ab einer Seite',
+  'From a screen': 'Ab einem Screen',
+  'To a page': 'Bis zu einer Seite',
+  'To a screen': 'Bis zu einem Screen',
+  'End page': 'Zielseite',
+  'End screen': 'Zielscreen',
+  'Step {n}': 'Schritt {n}',
+  '{count} steps': { one: '{count} Schritt', other: '{count} Schritte' },
+  '{count} steps before': { one: '{count} Schritt davor', other: '{count} Schritte davor' },
+  "Paths couldn't load.": 'Pfade konnten nicht geladen werden.',
+  'No visits with {page} in this period': 'Keine Besuche mit {page} in diesem Zeitraum',
+  'One path per visit that started in the period; the same page twice in a row counts once and custom events are skipped. The top five pages per step are shown, the rest is Others. Filters select visits.':
+    'Ein Pfad je Besuch, der im Zeitraum begann; dieselbe Seite zweimal hintereinander zählt einmal, eigene Ereignisse werden übersprungen. Je Schritt erscheinen die fünf häufigsten Seiten, der Rest unter Andere. Filter wählen Besuche aus.',
+  'Visits per page and step': 'Besuche je Seite und Schritt',
+  'Left here': 'Hier verlassen',
+  'Entered here': 'Hier eingestiegen',
+  'left here': 'hier verlassen',
+  'entered here': 'hier eingestiegen',
+  '{step} · {page}: {visits} visits, {dropOff} {ended} ({rate}).':
+    '{step} · {page}: {visits} Besuche, {dropOff} {ended} ({rate}).',
+  '{visits} · {rate} {ended}': '{visits} · {rate} {ended}',
+  'Paths chart; the table view lists every page per step':
+    'Pfaddiagramm; die Tabellenansicht listet jede Seite je Schritt',
+  'Hover or focus a page to highlight its paths.':
+    'Seite überfahren oder fokussieren, um ihre Pfade hervorzuheben.',
+  // heatmaps
+  Heatmaps: 'Heatmaps',
+  'Clicks, mouse moves and scroll reach of a sample of page loads, under Behavior.':
+    'Klicks, Mausbewegungen und Scrolltiefe einer Stichprobe der Seitenladevorgänge, unter Verhalten.',
+  'Clicks, moves and scroll reach on the page': 'Klicks, Bewegungen und Scrolltiefe auf der Seite',
+  'Sampled page loads': 'Erfasste Seitenladevorgänge',
+  'Share of page loads that record heatmap data. More shows detail sooner, fewer keeps requests down.':
+    'Anteil der Seitenladevorgänge, die Heatmap-Daten aufzeichnen. Mehr zeigt Details früher, weniger hält die Anfragen gering.',
+  'Heatmap sample set to {percent}': 'Heatmap-Stichprobe auf {percent} gesetzt',
+  '{count} page loads': { one: '{count} Seitenladevorgang', other: '{count} Seitenladevorgänge' },
+  "The heatmap couldn't load.": 'Die Heatmap konnte nicht geladen werden.',
+  Clicks: 'Klicks',
+  Moves: 'Bewegungen',
+  Scroll: 'Scrollen',
+  '{views} sampled page loads and {clicks} clicks on this device class. Desktop is 1024 px wide and more, tablet 768 to 1023 px, mobile less.':
+    '{views} erfasste Seitenladevorgänge und {clicks} Klicks in dieser Geräteklasse. Desktop ist ab 1024 px breit, Tablet 768 bis 1023 px, Mobil schmaler.',
+  'No heatmap data in this period': 'Keine Heatmap-Daten in diesem Zeitraum',
+  'Heatmaps record a sample of page loads once Heatmaps is on in {link} and the updated snippet is on {domain}.':
+    'Heatmaps zeichnen eine Stichprobe der Seitenladevorgänge auf, sobald Heatmaps in {link} aktiv ist und das aktualisierte Snippet auf {domain} eingebunden ist.',
+  'This page is not on the domain or an allowed host of the website, so it isn’t shown here. The tables below hold its data.':
+    'Diese Seite liegt nicht auf der Domain oder einem erlaubten Host der Website und wird deshalb hier nicht angezeigt. Die Tabellen unten enthalten ihre Daten.',
+  'The page didn’t answer. It may not allow framing (X-Frame-Options or CSP frame-ancestors) or not load the current snippet. The tables below hold its data.':
+    'Die Seite hat nicht geantwortet. Vielleicht erlaubt sie keine Einbettung (X-Frame-Options oder CSP frame-ancestors) oder lädt das aktuelle Snippet nicht. Die Tabellen unten enthalten ihre Daten.',
+  'Heatmap of {page}': 'Heatmap von {page}',
+  'Most-clicked elements': 'Meistgeklickte Elemente',
+  clicks: 'Klicks',
+  Element: 'Element',
+  'No clicks on this device class': 'Keine Klicks in dieser Geräteklasse',
+  'Scroll reach': 'Scrolltiefe',
+  'Page height': 'Seitenhöhe',
+  'Top {depth}': 'Obere {depth}',
+  'No page loads on this device class': 'Keine Seitenladevorgänge in dieser Geräteklasse',
+  'No sampled page loads of this page on this device class':
+    'Keine erfassten Seitenladevorgänge dieser Seite in dieser Geräteklasse',
+  '{kind} by {dimension}, {range}': '{kind} nach {dimension}, {range}',
+  '{title}: AI referrals, agent visits, AI fetches and AI crawler requests per day':
+    '{title}: KI-Verweise, Agentenbesuche, KI-Abrufe und KI-Crawler-Anfragen pro Tag',
+  '{title}: bot requests per day by category': '{title}: Bot-Anfragen pro Tag nach Kategorie',
+  'Agentic browsers that do not identify themselves look like a person and are counted as people.':
+    'Agentische Browser, die sich nicht ausweisen, sehen aus wie ein Mensch und werden als Menschen gezählt.',
+  'AI agent visits': 'KI-Agentenbesuche',
+  'AI assistants, agents and AI crawlers': 'KI-Assistenten, Agenten und KI-Crawler',
+  'AI crawler requests': 'KI-Crawler-Anfragen',
+  'AI crawlers': 'KI-Crawler',
+  'AI fetches': 'KI-Abrufe',
+  'AI referrals': 'KI-Verweise',
+  'AI traffic': 'KI-Traffic',
+  'AI traffic per day': 'KI-Traffic pro Tag',
+  Bot: 'Bot',
+  'Bot requests': 'Bot-Anfragen',
+  requests: 'Anfragen',
+  'Bots & AI': 'Bots & KI',
+  'Bots by requests, {range}': 'Bots nach Anfragen, {range}',
+  'Crawlers, previews, monitors and scripts': 'Crawler, Vorschauen, Monitore und Skripte',
+  'Distinct bots, by the name in their user agent.':
+    'Verschiedene Bots, nach dem Namen in ihrem User-Agent.',
+  'Distinct paths that bots requested.': 'Verschiedene Pfade, die Bots abgerufen haben.',
+  'Errors are responses with status 400 or higher, known from server logs.':
+    'Fehler sind Antworten mit Status 400 oder höher, bekannt aus Server-Logs.',
+  Monitors: 'Monitore',
+  'No AI traffic in this period': 'Kein KI-Traffic in diesem Zeitraum',
+  'No bots in this period': 'Keine Bots in diesem Zeitraum',
+  'Only bots that run JavaScript reach the tracker. Import your server logs or connect Cloudflare to see every crawler and AI bot.':
+    'Nur Bots, die JavaScript ausführen, erreichen den Tracker. Server-Logs importieren oder Cloudflare anbinden, um alle Crawler und KI-Bots zu sehen.',
+  'Pages an AI assistant fetched because a person asked it, such as ChatGPT-User.':
+    'Seiten, die ein KI-Assistent abgerufen hat, weil ein Mensch ihn gefragt hat, etwa ChatGPT-User.',
+  'Pages requested': 'Abgerufene Seiten',
+  'Pages requested by bots, {range}': 'Von Bots abgerufene Seiten, {range}',
+  Requests: 'Anfragen',
+  'Requests by category': 'Anfragen nach Kategorie',
+  'Requests of crawlers that collect pages for AI training and AI search, such as GPTBot.':
+    'Anfragen von Crawlern, die Seiten für KI-Training und KI-Suche sammeln, etwa GPTBot.',
+  'Requests of crawlers, AI bots, link previews, monitors and scripts.':
+    'Anfragen von Crawlern, KI-Bots, Linkvorschauen, Monitoren und Skripten.',
+  'Server logs': 'Server-Logs',
+  'Sources: {sources}.': 'Quellen: {sources}.',
+  "The AI traffic figures couldn't load.": 'Die KI-Traffic-Zahlen konnten nicht geladen werden.',
+  "The bot figures couldn't load.": 'Die Bot-Zahlen konnten nicht geladen werden.',
+  'These bots do not run JavaScript: without server logs or Cloudflare they are not measured.':
+    'Diese Bots führen kein JavaScript aus: Ohne Server-Logs oder Cloudflare werden sie nicht gemessen.',
+  'Top bots': 'Top-Bots',
+  Tracker: 'Tracker',
+  'Unnamed bot': 'Bot ohne Namen',
+  'Visits of AI agents that browse for a person and sign their requests, such as ChatGPT agent.':
+    'Besuche von KI-Agenten, die für einen Menschen surfen und ihre Anfragen signieren, etwa ChatGPT-Agent.',
+  'Visits that came from a link in ChatGPT, Claude, Perplexity, Gemini, Copilot and other AI assistants.':
+    'Besuche über einen Link in ChatGPT, Claude, Perplexity, Gemini, Copilot und anderen KI-Assistenten.',
+  Form: 'Formular',
+  Starters: 'Starter',
+  'Start rate': 'Startrate',
+  Submissions: 'Absendungen',
+  'Time to submit': 'Zeit bis zum Absenden',
+  Forms: 'Formulare',
+  'Forms by views, {range}': 'Formulare nach Aufrufen, {range}',
+  'No forms in this period': 'Keine Formulare in diesem Zeitraum',
+  'A form counts once it comes into view on a page with the snippet’s data-forms attribute.':
+    'Ein Formular zählt, sobald es auf einer Seite mit dem Attribut data-forms im Snippet sichtbar wird.',
+  Field: 'Feld',
+  Reached: 'Erreicht',
+  'Drop-offs': 'Abbrüche',
+  'Time in field': 'Zeit im Feld',
+  Hesitation: 'Zögern',
+  Refocuses: 'Rückkehr',
+  Corrections: 'Korrekturen',
+  Invalid: 'Ungültig',
+  'This form had no views in this period': 'Dieses Formular hatte in diesem Zeitraum keine Aufrufe',
+  'Pick another range, or go back to all forms.':
+    'Einen anderen Zeitraum wählen oder zurück zu allen Formularen.',
+  'Page loads on which the form came into view.':
+    'Seitenaufrufe, bei denen das Formular sichtbar wurde.',
+  'Views on which a field was focused or changed.':
+    'Aufrufe, bei denen ein Feld fokussiert oder geändert wurde.',
+  'Starts that ended in a submit.': 'Starts, die mit einem Absenden endeten.',
+  'An abandon is a start without a submit before the page was left or the form removed.':
+    'Ein Abbruch ist ein Start ohne Absenden, bevor die Seite verlassen oder das Formular entfernt wurde.',
+  'Average time from the first field touched to the submit.':
+    'Durchschnittliche Zeit vom ersten berührten Feld bis zum Absenden.',
+  Fields: 'Felder',
+  'Fields of {form} in form order': 'Felder von {form} in Formularreihenfolge',
+  starters: 'Starter',
+  'No field was touched in this period': 'In diesem Zeitraum wurde kein Feld berührt',
+  'Fields show once a started form is submitted or left.':
+    'Felder erscheinen, sobald ein begonnenes Formular abgesendet oder verlassen wird.',
+  'Reached: started forms that touched the field. A drop-off is an abandoned form whose last touched field this was. Values typed are never collected.':
+    'Erreicht: begonnene Formulare, in denen das Feld berührt wurde. Ein Abbruch ist ein abgebrochenes Formular, dessen zuletzt berührtes Feld dieses war. Eingegebene Werte werden nie erfasst.',
+  Media: 'Medien',
+  Plays: 'Wiedergaben',
+  'Play rate': 'Wiedergaberate',
+  'Completion rate': 'Abschlussrate',
+  'Avg. time watched': 'Ø Wiedergabezeit',
+  'Watch time': 'Wiedergabezeit',
+  'Videos and audio': 'Videos und Audio',
+  'Media by impressions, {range}': 'Medien nach Impressionen, {range}',
+  'No media in this period': 'Keine Medien in diesem Zeitraum',
+  'Videos, audio and YouTube or Vimeo embeds count once seen on a page with the snippet’s data-media attribute.':
+    'Videos, Audio sowie YouTube- und Vimeo-Einbettungen zählen, sobald sie auf einer Seite mit dem Attribut data-media im Snippet zu sehen sind.',
+  'This media had no impressions in this period':
+    'Dieses Medium hatte in diesem Zeitraum keine Impressionen',
+  'Pick another range, or go back to all media.':
+    'Einen anderen Zeitraum wählen oder zurück zu allen Medien.',
+  'Page loads on which it was at least half in view or played.':
+    'Seitenaufrufe, bei denen es mindestens zur Hälfte sichtbar war oder abgespielt wurde.',
+  'Impressions that led to a play.': 'Impressionen, die zu einer Wiedergabe führten.',
+  'Plays that reached the end.': 'Wiedergaben, die das Ende erreichten.',
+  'Time watched or listened per play; skipped parts do not count.':
+    'Gesehene oder gehörte Zeit pro Wiedergabe; übersprungene Teile zählen nicht.',
+  'Drop-off by progress': 'Abbruch nach Fortschritt',
+  'Plays of {media} by progress': 'Wiedergaben von {media} nach Fortschritt',
+  plays: 'Wiedergaben',
+  Progress: 'Fortschritt',
+  'Length {length} · total time watched {total}': 'Länge {length} · gesamte Wiedergabezeit {total}',
+  Started: 'Gestartet',
+  'Reached {share}': '{share} erreicht',
+  'Form analytics': 'Formularanalyse',
+  'Starts, submissions and the field where visitors give up; never what they type.':
+    'Starts, Absendungen und das Feld, an dem Besucher aufgeben; nie, was sie eingeben.',
+  'Media analytics': 'Medienanalyse',
+  'Plays, completion and time watched of videos, audio, YouTube and Vimeo.':
+    'Wiedergaben, Abschluss und Wiedergabezeit von Videos, Audio, YouTube und Vimeo.',
+  'Starts, submissions, drop-off fields': 'Starts, Absendungen, Abbruchfelder',
+  'Plays, completion, time watched': 'Wiedergaben, Abschluss, Wiedergabezeit',
+  'All forms': 'Alle Formulare',
+  Recordings: 'Aufzeichnungen',
+  Recording: 'Aufzeichnung',
+  'Replays of consented visits': 'Wiedergaben eingewilligter Besuche',
+  'Replays of sampled visits of visitors who consent, inputs masked (websites). Stored only while on.':
+    'Wiedergaben einer Stichprobe der Besuche mit Einwilligung, Eingaben maskiert (Websites). Gespeichert nur, solange eingeschaltet.',
+  'Loading recordings': 'Aufzeichnungen werden geladen',
+  "Recordings couldn't load.": 'Aufzeichnungen konnten nicht geladen werden.',
+  'Recordings, newest first': 'Aufzeichnungen, neueste zuerst',
+  'The only recording in this period': 'Die einzige Aufzeichnung in diesem Zeitraum',
+  'All {length} recordings in this period': 'Alle {length} Aufzeichnungen in diesem Zeitraum',
+  'Minimum length': 'Mindestlänge',
+  '{length} or longer': '{length} oder länger',
+  'Any length': 'Jede Länge',
+  'Minimum pages': 'Mindestanzahl Seiten',
+  '{count}+ pages': 'Ab {count} Seiten',
+  'Any pages': 'Beliebig viele Seiten',
+  'Recordings are visitor-level data. An admin can turn it on under Settings › General.':
+    'Aufzeichnungen sind Daten einzelner Besucher. Ein Admin kann sie unter Einstellungen › Allgemein einschalten.',
+  'Recordings need the visitor data permission for this website. Ask an owner or admin of the organization to add it to your role.':
+    'Aufzeichnungen brauchen die Berechtigung für Besucherdaten dieser Website. Bitte einen Inhaber oder Admin der Organisation, sie deiner Rolle hinzuzufügen.',
+  'Consented visits only, inputs masked. Every view is recorded in the audit log.':
+    'Nur Besuche mit Einwilligung, Eingaben maskiert. Jeder Aufruf wird im Audit-Log protokolliert.',
+  'No recordings in this period': 'Keine Aufzeichnungen in diesem Zeitraum',
+  'Only visitors who consent are recorded, and only the sampled share of them.':
+    'Aufgezeichnet werden nur Besucher mit Einwilligung, und davon nur der Stichprobenanteil.',
+  'Session recordings are off': 'Sitzungsaufzeichnungen sind ausgeschaltet',
+  'Turn on Recordings under Settings › Features, then update the snippet.':
+    'Aufzeichnungen unter Einstellungen › Funktionen einschalten, dann das Snippet aktualisieren.',
+  'Watch the recording at {clock}, {length}, {count} pages': {
+    one: 'Aufzeichnung von {clock} ansehen, {length}, {count} Seite',
+    other: 'Aufzeichnung von {clock} ansehen, {length}, {count} Seiten',
+  },
+  '{count} pages': { one: '{count} Seite', other: '{count} Seiten' },
+  'Its visit is no longer stored.': 'Der zugehörige Besuch ist nicht mehr gespeichert.',
+  'Recording at {clock}': 'Aufzeichnung von {clock}',
+  'Recording not found': 'Aufzeichnung nicht gefunden',
+  "This recording couldn't load.": 'Diese Aufzeichnung konnte nicht geladen werden.',
+  'It was deleted, has expired or belongs to another website.':
+    'Sie wurde gelöscht, ist abgelaufen oder gehört zu einer anderen Website.',
+  Position: 'Position',
+  Play: 'Abspielen',
+  'Skip inactivity': 'Inaktivität überspringen',
+  Speed: 'Geschwindigkeit',
+  'Watch recording {n}': 'Aufzeichnung {n} ansehen',
+  'Watch the recording': 'Aufzeichnung ansehen',
+  'Session recordings': 'Sitzungsaufzeichnungen',
+  Record: 'Aufzeichnen',
+  'Nothing is recorded while consent is ignored: recordings need consent.':
+    'Solange Einwilligungen ignoriert werden, wird nichts aufgezeichnet: Aufzeichnungen brauchen eine Einwilligung.',
+  'Share of visitors who consent that are recorded. Update the snippet after a change.':
+    'Anteil der Besucher mit Einwilligung, die aufgezeichnet werden. Nach einer Änderung das Snippet aktualisieren.',
+  'Off: every text is replaced by asterisks. Input values are always masked; mark elements with data-adnek-mask to keep them masked or data-adnek-block to leave them out.':
+    'Aus: Jeder Text wird durch Sternchen ersetzt. Eingaben sind immer maskiert; Elemente mit data-adnek-mask bleiben maskiert, mit data-adnek-block werden sie ausgelassen.',
+  'Recording {rate} of consented visits':
+    '{rate} der Besuche mit Einwilligung werden aufgezeichnet',
+  'Show page text': 'Seitentext zeigen',
+  'Recordings show page text': 'Aufzeichnungen zeigen Seitentext',
+  'Recordings mask page text': 'Aufzeichnungen maskieren Seitentext',
 }

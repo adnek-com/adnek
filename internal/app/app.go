@@ -15,6 +15,7 @@ import (
 
 	"github.com/adnek-com/adnek/internal/api"
 	"github.com/adnek-com/adnek/internal/audit"
+	"github.com/adnek-com/adnek/internal/auth"
 	"github.com/adnek-com/adnek/internal/authz"
 	"github.com/adnek-com/adnek/internal/collector"
 	"github.com/adnek-com/adnek/internal/config"
@@ -30,6 +31,7 @@ import (
 	"github.com/adnek-com/adnek/internal/observability"
 	"github.com/adnek-com/adnek/internal/querylimit"
 	"github.com/adnek-com/adnek/internal/queue"
+	"github.com/adnek-com/adnek/internal/recordings"
 	"github.com/adnek-com/adnek/internal/retention"
 	"github.com/adnek-com/adnek/internal/semantic"
 	"github.com/adnek-com/adnek/internal/session"
@@ -177,6 +179,13 @@ func Run(ctx context.Context, cfg config.Config, version string) error {
 		defer func() { _ = chdb.Close() }()
 		srv.AddReadinessCheck("clickhouse", chdb.Ping)
 	}
+	// Session recordings: chunk rows in ClickHouse, data there or in the configured bucket (recordings.go). The eraser
+	// deletes their objects before ClickHouse deletes the rows of erased visits and deleted sites.
+	var rec *recordings.Service
+	if chdb != nil {
+		rec = newRecordings(cfg, chdb, log)
+	}
+	eraser := recordingEraser{chdb, rec}
 	// Analytics reads (REST, MCP, reports) go through a read-only ClickHouse user when one is configured; inserts,
 	// rollups, migrations and deletions keep the main user.
 	chread := chdb
@@ -234,16 +243,26 @@ func Run(ctx context.Context, cfg config.Config, version string) error {
 
 		if cfg.HasRole(config.RoleCollector) {
 			userIDKey, _ := cfg.PseudonymKeyBytes() // nil (no ADNEK_SECRET_KEY): user ids are dropped; an invalid key fails config
-			collector.New(collector.Options{
+			col := collector.New(collector.Options{
 				Sites: reg, Salts: pg, Publisher: queue.NewPublisher(js),
 				TrustedProxies: cfg.TrustedProxies, Log: log,
 				Rate: cfg.CollectorRate, Burst: cfg.CollectorBurst,
 				UserIDKey: userIDKey, Credentials: reg,
 				IngestRate: cfg.IngestRate, IngestBurst: cfg.IngestBurst,
 				ExceptionRate: cfg.ExceptionRate, ExceptionBurst: cfg.ExceptionBurst,
-			}).Routes(mux)
+			})
+			col.Routes(mux)
+			// Server logs and Cloudflare logs (POST /api/v1/ingest/logs, /cloudflare): bearer tokens with ingest:write.
+			tokens, err := iam.New(pg, iam.Config{})
+			if err != nil {
+				return err
+			}
+			collector.ServerIngest{C: col, Auth: auth.New(tokens, cfg.TrustedProxies), Sites: reg}.Routes(mux)
 			mux.Handle("GET /adnek.js", trackerHandler(tracker.Script()))
 			mux.Handle("GET /adnek-ext.js", trackerHandler(tracker.Extension())) // vitals + content
+			mux.Handle("GET /adnek-hm.js", trackerHandler(tracker.Heatmaps()))   // heatmap capture + overlay
+			mux.Handle("GET /adnek-rec.js", trackerHandler(tracker.Recorder()))  // session recordings
+			mux.Handle("GET /adnek-errors.js", trackerHandler(tracker.Errors())) // error capture (data-errors)
 		}
 
 		if cfg.HasRole(config.RoleWorker) {
@@ -265,14 +284,14 @@ func Run(ctx context.Context, cfg config.Config, version string) error {
 			}
 			fxJob = newFXJob(cfg, pg, log) // fx.go
 			w := ingest.NewWorker(withEventHook(chdb, pg, reg, cfg, log), store, enr, log).VerifyOrgs(reg).DedupOrders(chdb).DedupRedeliveries(chdb).
-				ConvertCurrencies(fxJob.Rates).BookRefunds(chdb)
+				ConvertCurrencies(fxJob.Rates).BookRefunds(chdb).StoreHeatmaps(chdb).StoreBots(chdb).StoreRecordings(rec)
 			worker = func(ctx context.Context) error {
 				if n, err := queue.ReplayDeadLetters(ctx, js); err != nil || n > 0 { // once per start (queue.go)
 					log.Warn("dead letters replayed into the event stream", "messages", n, "err", err)
 				}
 				return queue.Consume(ctx, js, consumerName, cfg.IngestBatchSize, cfg.IngestFlushInterval, w.Handle, log)
 			}
-			retentionJob = &retention.Job{Store: pg, Events: chdb, Log: log, Deletions: pg, Purger: chdb}
+			retentionJob = &retention.Job{Store: pg, Events: chdb, Log: log, Deletions: pg, Purger: eraser, Recordings: rec}
 			if exportJob, err = newExportJob(cfg, pg, chdb, reg, log); err != nil {
 				return err
 			}
@@ -330,31 +349,34 @@ func Run(ctx context.Context, cfg config.Config, version string) error {
 			// Share links get their own small budget per org, so anonymous traffic never takes members' slots.
 			public := querylimit.New(api.PublicQueriesPerOrg, 2*time.Second).Within(total).Runner(eng)
 			api.Register(mux, api.Options{
-				Visits: visits, AuditIDs: auditIDs, Notify: notifier,
+				Visits: visits, AuditIDs: auditIDs, Notify: notifier, Recordings: visits, RecordingPlayer: rec,
 				Sites: pg, Activity: chread, Names: pg, Engine: runner, PublicEngine: public, Catalog: cat, Version: version,
 				Auth: id.auth, IAM: id.svc, Audit: id.audit, Mail: id.mail, BaseURL: cfg.BaseURL,
 				Realtime: rt, Shutdown: ctx.Done(), Goals: pg, GoalsChanged: eng.ForgetGoals,
 				CalcMetrics: pg, CalcChanged: eng.ForgetCalculatedMetrics, PropKeys: lim.PropKeys(eng.PropKeys),
 
 				Privacy: pg, SiteKeys: pg, Tracking: pg, Drops: dropCounts(cfg), UserIDKey: hasUserIDKey(cfg),
-				SiteWriter: pg, SiteEvents: chdb, SitesChanged: refreshSites(reg, log),
+				SiteWriter: pg, SiteEvents: eraser, SitesChanged: refreshSites(reg, log),
 				OAuthGrants: pg, AuditLog: pg, Segments: pg,
 				Transitions: lim.Transitions(eng.Transitions),
 				Funnels:     pg, RunFunnel: lim.Funnel(eng.Funnel), RunFunnels: lim.FunnelBatch(eng.FunnelBatch),
 				Orders: lim.Orders(eng.Orders), Subscriptions: lim.Subscriptions(eng.Subscriptions), Exception: lim.Exception(eng.Exception),
 				ErrorGroups: lim.ErrorGroups(eng.ErrorGroups), ErrorStates: pg,
+				Forms: lim.Forms(eng.Forms), Media: lim.Media(eng.Media),
 				Orgs: pg, AllowOrgCreate: cfg.AllowOrgCreate, ResourceOrgs: pg,
 				AdminHosts: hosts.Admin, InstanceID: cfg.InstanceID(), PublicIPs: cfg.PublicIPs,
 				Dashboards: pg,
-				GDPR:       gdpr, VisitDeleter: chdb,
+				GDPR:       gdpr, VisitDeleter: eraser,
 				CustomReports: pg,
 				Preferences:   pg,
 				SSO:           id.sso,
 				CrossSite:     pg, Journeys: lim.Journeys(eng.Journeys),
 				RawEvents: lim.RawEvents(eng.RawEvents), Export: exportSvc,
 				Retention:   lim.Retention(eng.Retention),
-				Experiments: lim.Experiments(eng.Experiments),
+				Heatmap:     lim.Heatmap(eng.Heatmap),
+				Experiments: lim.Experiments(eng.Experiments), Paths: lim.Paths(eng.Paths),
 				Attribution: lim.Attribution(eng.Attribution), ChannelRules: pg, ChannelRulesChanged: eng.ForgetChannelRules,
+				Bots: lim.Bots(eng.Bots), AITraffic: lim.AITraffic(eng.AITraffic),
 			})
 			if err := id.bootstrap(authz.System(ctx), cfg, log); err != nil {
 				return err
@@ -370,8 +392,13 @@ func Run(ctx context.Context, cfg config.Config, version string) error {
 			oauthSrv = id.oauth
 		}
 		if cfg.HasRole(config.RoleMCP) {
+			recLog, _, err := newVisitLog(cfg, eng, lim) // list_recordings
+			if err != nil {
+				return err
+			}
 			mux.Handle("/mcp", mcpserver.Handler(mcpserver.Options{
-				Sites: pg, Activity: chread, Engine: runner, Catalog: cat, Auth: id.auth, Version: version,
+				Recordings: recLog,
+				Sites:      pg, Activity: chread, Engine: runner, Catalog: cat, Auth: id.auth, Version: version,
 				Realtime: rt, Goals: pg, OAuth: challenger, Segments: pg, Dimensions: pg,
 				CalcMetrics: pg, PropKeys: lim.PropKeys(eng.PropKeys),
 
@@ -382,7 +409,11 @@ func Run(ctx context.Context, cfg config.Config, version string) error {
 				Explore: pg, Audit: id.audit,
 				CrossSite: pg, Journeys: lim.Journeys(eng.Journeys),
 				Retention:   lim.Retention(eng.Retention),
+				Heatmap:     lim.Heatmap(eng.Heatmap),
 				Attribution: lim.Attribution(eng.Attribution), ChannelRules: pg,
+				Paths: lim.Paths(eng.Paths), Experiments: lim.Experiments(eng.Experiments),
+				Bots: lim.Bots(eng.Bots), AITraffic: lim.AITraffic(eng.AITraffic),
+				Forms: lim.Forms(eng.Forms), Media: lim.Media(eng.Media),
 			}))
 		}
 	}

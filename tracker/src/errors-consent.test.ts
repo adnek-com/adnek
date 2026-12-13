@@ -2,7 +2,7 @@
 // Exceptions are analytics events: with data-require-consent they wait for consent and a refusal drops them.
 // Separate file: init() runs once per file.
 import { expect, it, vi } from 'vitest'
-import { initExt } from './ext'
+import { initErrors } from './errors'
 import { init } from './tracker'
 
 it('holds exceptions until consent', async () => {
@@ -17,7 +17,7 @@ it('holds exceptions until consent', async () => {
   const adnek = (...a: unknown[]) =>
     (window as unknown as { adnek: (...a: unknown[]) => void }).adnek(...a)
   init()
-  initExt()
+  initErrors()
   adnek('exception', new Error('before consent'))
   expect(beacon).not.toHaveBeenCalled()
   adnek('consent', true)

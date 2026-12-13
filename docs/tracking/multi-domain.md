@@ -32,7 +32,7 @@ issued automatically.
 3. **Host separation.** adnek looks at the request host (the `Host` header; `X-Forwarded-Host` only from
    `ADNEK_TRUSTED_PROXIES`):
    - **admin hosts** (the host of `ADNEK_BASE_URL` plus `ADNEK_ADMIN_HOSTS`) serve everything, as before;
-   - **tracking hosts** serve only the collector surface: `GET /adnek.js` and `/adnek-ext.js`, `POST`/`OPTIONS
+   - **tracking hosts** serve only the collector surface: `GET /adnek.js`, `/adnek-ext.js`, `/adnek-hm.js` and `/adnek-errors.js`, `POST`/`OPTIONS
      /api/event`, the opt-out endpoints `POST /api/optout`, `POST /api/optin` and `GET /api/optout`, their
      [neutral paths](first-party.md#neutral-paths) (`/a.js`, `/a-ext.js`, `/e`, `/optout`, `/optin`), the
      [compatible tracking paths](compatibility.md) and `GET /healthz`. Everything else (UI, `/api/v1`, `/mcp`, `/oauth`,
@@ -146,7 +146,7 @@ ingress:
   trackingTLS: true                    # one TLS entry per tracking host (secret <release>-tracking-<host>)
 ```
 
-Each tracking host gets an ingress rule for the collector paths only (`/adnek.js`, `/adnek-ext.js`, `/api/event`,
+Each tracking host gets an ingress rule for the collector paths only (`/adnek.js`, `/adnek-ext.js`, `/adnek-hm.js`, `/adnek-errors.js`, `/api/event`,
 `/api/optout`, `/api/optin`, their neutral paths, the compatible tracking paths, `/healthz`) to the collector Service; other paths have no rule (404 at the ingress, and 404 from
 adnek). The collector Deployment scales horizontally as before (`components.collector.autoscaling`). Then set the
 same host per website in Settings (step 2 above): adnek answers 404 on hosts it does not know as tracking hosts when

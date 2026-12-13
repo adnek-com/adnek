@@ -6,6 +6,7 @@ import (
 	"io"
 	"log/slog"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -362,4 +363,60 @@ func TestPipeline(t *testing.T) {
 		t.Errorf("handled in order %v, committed in order %v, overlapped %v", slices.Equal(handled, want), slices.Equal(committed, want), overlapped)
 	}
 	waitMsgs(ctx, t, js, 0)
+}
+
+// A batch is bounded by size, not only by count: large messages (recording parts) arrive in several smaller batches.
+func TestFetchMaxBytes(t *testing.T) {
+	defer func(n int) { fetchMaxBytes = n }(fetchMaxBytes)
+	fetchMaxBytes = 10_000
+	log := slog.New(slog.NewTextHandler(io.Discard, nil))
+	url, shutdown, err := StartEmbedded(t.TempDir(), log)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer shutdown()
+	nc, js, err := Connect(url, log)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer nc.Close()
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	if err := EnsureStream(ctx, js, 1, time.Hour, DefaultMaxBytes, log); err != nil {
+		t.Fatal(err)
+	}
+	pub := NewPublisher(js)
+	pad := strings.Repeat("x", 4000)
+	for range 10 {
+		if err := pub.Publish(ctx, event.Raw{EventID: uuid.New(), SiteID: 1, Type: event.TypePageview, URL: "https://a.example/" + pad}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var (
+		mu      sync.Mutex
+		got, mx int
+	)
+	done := make(chan struct{})
+	h := func(_ context.Context, batch []event.Raw) error {
+		mu.Lock()
+		defer mu.Unlock()
+		got, mx = got+len(batch), max(mx, len(batch))
+		if got == 10 {
+			close(done)
+		}
+		return nil
+	}
+	cctx, ccancel := context.WithCancel(ctx)
+	defer ccancel()
+	go func() { _ = Consume(cctx, js, "test", 100, 200*time.Millisecond, oneStep(h), log) }()
+	select {
+	case <-done:
+	case <-ctx.Done():
+		t.Fatal("events not delivered")
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if mx > 2 {
+		t.Fatalf("largest batch %d messages of ~4 KB, want <= 2 under a 10 KB cap", mx)
+	}
 }

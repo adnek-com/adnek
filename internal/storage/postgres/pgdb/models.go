@@ -576,6 +576,9 @@ type Site struct {
 	Features            []string
 	CrossSite           bool
 	AllSites            bool
+	HeatmapSample       int16
+	RecordingSampleRate int32
+	RecordingUnmaskText bool
 	AcceptWithoutKey    bool
 }
 

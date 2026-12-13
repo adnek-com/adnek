@@ -2,7 +2,7 @@
 // Exceptions are analytics events: with data-require-consent a refusal drops the held ones (errors-consent.test.ts
 // covers consent). Separate file: init() runs once per file.
 import { expect, it, vi } from 'vitest'
-import { initExt } from './ext'
+import { initErrors } from './errors'
 import { init } from './tracker'
 
 it('exception held without consent is dropped on refusal', async () => {
@@ -17,7 +17,7 @@ it('exception held without consent is dropped on refusal', async () => {
   const adnek = (...a: unknown[]) =>
     (window as unknown as { adnek: (...a: unknown[]) => void }).adnek(...a)
   init()
-  initExt()
+  initErrors()
   adnek('exception', new Error('before refusal'))
   adnek('consent', false)
   adnek('consent', true) // a later consent finds nothing held

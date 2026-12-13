@@ -79,6 +79,8 @@ type Options struct {
 	Journeys semantic.JourneysFunc
 	// Retention computes cohort tables (behind the query limit; retention.go); nil: get_retention is not offered.
 	Retention semantic.RetentionFunc
+	// Heatmap computes a page's heatmap (behind the query limit; heatmap.go); nil: get_heatmap is not offered.
+	Heatmap semantic.HeatmapFunc
 	// CalcMetrics lists calculated metrics for get_catalog (props.go); nil: get_catalog lists built-in metrics only.
 	CalcMetrics CalcSource
 	// PropKeys lists custom property keys (behind the query limit); nil: list_event_props is not offered.
@@ -87,6 +89,21 @@ type Options struct {
 	// offered. ChannelRules describes the org's custom channel rules under custom_channel in get_catalog; nil: not described.
 	Attribution  semantic.AttributionFunc
 	ChannelRules ChannelRuleSource
+	// Paths computes page paths (behind the query limit; paths.go); nil: get_paths is not offered.
+	Paths semantic.PathsFunc
+	// Experiments computes the Experiments report (behind the query limit; experiments.go); nil: get_experiments is
+	// not offered.
+	Experiments semantic.ExperimentsFunc
+	// Bots and AITraffic compute the Bots and AI traffic reports (behind the query limit; bots.go); nil: get_bots and
+	// get_ai_traffic are not offered.
+	Bots      semantic.BotsFunc
+	AITraffic semantic.AITrafficFunc
+	// Forms and Media compute the forms and media reports (behind the query limit; formsmedia.go); nil: get_forms and
+	// get_media are not offered.
+	Forms semantic.FormsFunc
+	Media semantic.MediaFunc
+	// Recordings lists session recordings (metadata only, recordings.go); nil: list_recordings is not offered.
+	Recordings RecordingLister
 }
 
 // Challenger builds the OAuth challenges of /mcp; *oauth.Server implements it.
@@ -106,8 +123,11 @@ var toolPerms = map[string]authz.Permission{
 	"get_insights": authz.StatsRead, "list_reports": authz.StatsRead, "list_annotations": authz.StatsRead,
 	"create_annotation": authz.AnnotationsWrite, "get_own_website_traffic": authz.StatsRead,
 	"get_journeys": authz.StatsRead, "list_event_props": authz.StatsRead, "get_retention": authz.StatsRead,
-	"get_attribution": authz.StatsRead, "get_exception": authz.StatsRead, "list_error_groups": authz.StatsRead,
+	"get_exception": authz.StatsRead, "list_error_groups": authz.StatsRead,
 	"set_error_group_state": api.ErrorStatePermission,
+	"get_heatmap":           authz.StatsRead, "get_attribution": authz.StatsRead, "get_paths": authz.StatsRead,
+	"get_experiments": authz.StatsRead, "get_bots": authz.StatsRead, "get_ai_traffic": authz.StatsRead,
+	"get_forms": authz.StatsRead, "get_media": authz.StatsRead, "list_recordings": authz.VisitsRead,
 }
 
 // writeTools change data. For every client type (OAuth grants, personal and service tokens) they are listed and
@@ -192,7 +212,13 @@ func Handler(o Options) http.Handler {
 	t.addNetwork(srv, readOnly)     // network.go: get_own_website_traffic
 	t.addJourneys(srv, readOnly)    // journeys.go: get_journeys
 	t.addRetention(srv, readOnly)   // retention.go: get_retention
+	t.addHeatmap(srv, readOnly)     // heatmap.go: get_heatmap
 	t.addAttribution(srv, readOnly) // attribution.go: get_attribution
+	t.addPaths(srv, readOnly)       // paths.go: get_paths
+	t.addExperiments(srv, readOnly) // experiments.go: get_experiments
+	t.addBots(srv, readOnly)        // bots.go: get_bots, get_ai_traffic
+	t.addFormsMedia(srv, readOnly)  // formsmedia.go: get_forms, get_media
+	t.addRecordings(srv, readOnly)  // recordings.go: list_recordings
 	srv.AddReceivingMiddleware(filterTools, scopeTenant)
 
 	// Stateless: no server->client requests are needed, and it scales horizontally without sticky sessions.

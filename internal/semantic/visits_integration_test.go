@@ -64,7 +64,8 @@ func TestIntegrationVisitLog(t *testing.T) {
 	visits := []visit{
 		{1, 1, 11, 100, false, day.Add(9 * time.Hour), "DE", []step{pv("/"), {typ: event.TypeEvent, path: "/", name: "signup", value: 5},
 			pv("/pricing"), {typ: event.TypeOutlink, path: "/pricing", name: "https://github.com/adnek"}}},
-		{1, 1, 12, 100, false, day.Add(11 * time.Hour), "DE", []step{pv("/docs")}},
+		{1, 1, 12, 100, false, day.Add(11 * time.Hour), "DE", []step{pv("/docs"), {typ: event.TypeEngagement, path: "/docs"}, // passive: no actions
+			{typ: event.TypeForm, path: "/docs", name: "contact"}}},
 		{1, 1, 13, 200, true, day.Add(10 * time.Hour), "FR", []step{pv("/pricing"), {typ: event.TypeOrder, path: "/checkout", revenue: 129.5}}},
 		{1, 1, 14, 200, true, day.Add(-30 * 24 * time.Hour), "FR", []step{pv("/old")}}, // consented id, a month earlier
 		{1, 1, 15, 300, false, day.Add(-time.Hour), "DE", []step{pv("/yesterday")}},    // before the range
@@ -133,6 +134,11 @@ func TestIntegrationVisitLog(t *testing.T) {
 		a.Country != "DE" || a.Browser != "Firefox" || a.PersistentVisitor || len(a.Goals) != 1 || a.Goals[0].Name != "Signup" ||
 		a.GoalRevenue == nil || *a.GoalRevenue != 49 {
 		t.Errorf("visit A = %+v", a)
+	}
+	if b := p1.Visits[0]; b.Actions != 1 || b.Pageviews != 1 { // engagement and form events are no actions, as in visits
+		t.Errorf("visit B = %+v", b)
+	} else if bd, _, err := vl.Visit(ctx, 1, 1, b.ID); err != nil || len(bd.ActionList) != 1 {
+		t.Errorf("visit B detail = %+v %v", bd, err)
 	}
 	c := p1.Visits[1]
 	if !c.PersistentVisitor || c.Orders != 1 || c.OrderRevenue != 129.5 || len(c.Goals) != 0 || c.GoalRevenue != nil {

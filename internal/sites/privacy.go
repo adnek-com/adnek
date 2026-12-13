@@ -60,7 +60,13 @@ type Privacy struct {
 	UserIDEnabled bool `json:"user_id_enabled" doc:"Keep user ids sent with adnek('setUserId') on events with consent, pseudonymised (HMAC-SHA256 with the server secret, per site); the raw id is never stored."`
 	// AcceptWithoutKey: events without a publishable key or ingest token are accepted (keys.go).
 	AcceptWithoutKey bool `json:"accept_without_key" doc:"Accept events that carry neither a publishable key (adkw_…) nor an ingest token. Off: such events are dropped (reason no_key) on every tracking endpoint, so only integrations with a key or token reach the site."`
+	// Session recordings (feature recordings, docs/tracking/recordings.md): they always need consent.
+	RecordingSampleRate int  `json:"recording_sample_rate" minimum:"0" maximum:"100" doc:"Share of consented visits recorded when the recordings feature is on, in percent (1-100); 0 means the default, 10."`
+	RecordingUnmaskText bool `json:"recording_unmask_text" doc:"Show page text in recordings. Off (default): every text is replaced by asterisks. Input values are always masked; elements marked data-adnek-mask stay masked and data-adnek-block are never recorded."`
 }
+
+// DefaultRecordingSampleRate is the share of consented visits recorded, in percent, when a site sets none.
+const DefaultRecordingSampleRate = 10
 
 // Consent modes (Privacy.ConsentMode, docs/privacy-and-compliance.md).
 const (
@@ -91,7 +97,8 @@ func (s Site) PrivacySettings() Privacy {
 func DefaultPrivacy() Privacy {
 	return Privacy{RetentionMonths: DefaultRetentionMonths, RespectDNT: true,
 		ExcludedIPs: []string{}, ExcludedUserAgents: []string{}, ExcludedQueryParams: []string{}, AllowedHosts: []string{},
-		ReferralExclusions: []string{}, ConsentMode: ConsentOptional, LocationDetail: LocationCity, AcceptWithoutKey: true}
+		ReferralExclusions: []string{}, ConsentMode: ConsentOptional, LocationDetail: LocationCity,
+		RecordingSampleRate: DefaultRecordingSampleRate, AcceptWithoutKey: true}
 }
 
 // Validate normalises the lists in place (trimmed, empty entries and duplicates dropped, user agents and
@@ -109,6 +116,9 @@ func (p *Privacy) Validate() error {
 	}
 	if !slices.Contains([]string{LocationCity, LocationRegion, LocationCountry}, p.LocationDetail) {
 		return bad("location_detail must be city, region or country")
+	}
+	if p.RecordingSampleRate = cmp.Or(p.RecordingSampleRate, DefaultRecordingSampleRate); p.RecordingSampleRate < 1 || p.RecordingSampleRate > 100 {
+		return bad("recording_sample_rate must be 1-100")
 	}
 	ips, err := normalize(p.ExcludedIPs, MaxExcludedIPs, "excluded_ips", func(s string) (string, error) {
 		pfx, err := ParseIPRange(s)

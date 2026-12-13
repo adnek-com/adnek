@@ -14,6 +14,9 @@ breaking changes; they are listed under **Changed** or **Removed** with what to 
   `data-release`, `data-env`) or npm `init({ errors: true })` reports uncaught errors and unhandled rejections,
   `adnek('exception', error, {handled, props})` / `captureException` caught ones; noise from extensions and third
   parties is filtered in the browser, each error once and at most 10 per page load, sent after the first pageview.
+  Browser capture is the separate script `adnek-errors.js` (about 1 KB gzip, loaded from next to the tracker only with
+  `data-errors`; `/a-errors.js` on tracking hosts, proxies add `<name>-errors.js` → `/adnek-errors.js`); `adnek.js`
+  keeps an early buffer and the loader (+110 B gzip, budget 3600 B).
   Packages `@adnek/errors` (React error boundary, Vue plugin, SvelteKit hook, Angular `ErrorHandler`) and
   `@adnek/node` (`createAdnek`: Express, Fastify, uncaught exceptions), Go, Python and PHP files in
   `packages/snippets/`. Grouping version 2 parses browser, Node.js, Go, Python, PHP, Java (Android included) and .NET
@@ -33,9 +36,65 @@ breaking changes; they are listed under **Changed** or **Removed** with what to 
   Bearer`; may set the visitor's `ip`, `ua`, `dnt` and `route`, skips the host check, own limit `ADNEK_INGEST_RATE` /
   `ADNEK_INGEST_BURST`), a **publishable key** (`adkw_…`, per website or app, in the body `key` or `?key=` on both
   endpoints, optional allowed origins, revocable; REST `…/sites/{id}/keys`, audited) or nothing. The per-website
-  setting *Accept events without a key* (`accept_without_key`, default on) drops anonymous events when off. New drop
+  setting *Accept events without a key* (`accept_without_key`, default on) drops anonymous events when off (session
+  recording uploads to `/api/rec` too; the recorder keeps the `?key=` of `data-api`). New drop
   reasons `no_key` and `key_origin`. An invalid or personal token is a `401` for the request; an unknown, revoked or
   foreign key, or a website the token does not cover, a `400` for that event. Migration: Postgres `00100_site_keys`.
+- Behavior › Paths (user flow): the page or screen sequences of the visits in a period as a Sankey, from the entry
+  page, from a chosen page or backwards to one, 2-10 steps, the top five pages per step with the rest folded into
+  *Others*, drop-off per step and page, a table view; filters apply. `POST /api/v1/sites/{id}/paths` and the MCP tool
+  `get_paths` (`stats:read`; websites and apps, aggregates only) ([Paths](docs/tracking/README.md#paths)).
+- Attribution: the models **Time decay** (a visit's share halves every `half_life_days`, 1-90, default 7; 1, 3, 7, 14
+  or 30 days in the goal's attribution bar, in the URL as `half_life`) and **Last touch** (the converting visit, named
+  for comparison with other tools), in REST, MCP and the UI.
+- MCP tool `get_experiments`: the Experiments report (A/B variants of one goal with uplift and z-test) for AI clients
+  (`stats:read`; websites and apps).
+- Heatmaps ([docs/tracking/heatmaps.md](docs/tracking/heatmaps.md)): the feature **Heatmaps** (off by default) with a
+  per-website sample of page loads (`heatmap_sample`, default 10 %). Sampled page loads fetch `adnek-hm.js` (about
+  2 KB gzip; `/adnek-hm.js`, `/a-hm.js`) and record clicks by stable CSS selector, mouse move cells and scroll reach,
+  per device class by viewport width, without any visitor, visit or user id (new event type `heatmap`, stored in the
+  ClickHouse table `heatmaps`, removed by retention and site deletion). Behavior › Heatmaps draws them on the live page
+  in a frame (the page must allow framing by the adnek origin), with the most-clicked elements and the scroll reach as
+  tables; REST `getHeatmap` and MCP `get_heatmap`. In consent mode required and with the Strict EU preset heatmap data
+  needs consent. `adnek.js` grows by about 90 B gzip (budget 3520 B with forms, media and recordings). The UI's CSP allows `frame-src https:`.
+  Migrations (additive): Postgres `00087_heatmaps`, ClickHouse `00022_heatmaps`. Proxies that serve the tracker under
+  another name also proxy `<name>-hm.js` → `/adnek-hm.js` for heatmaps.
+- Bots and AI traffic ([docs/tracking/bots-and-ai.md](docs/tracking/bots-and-ai.md)): bot requests are kept as bot
+  hits (bot name, category, host, path, status, source; no IP or user agent) instead of only being dropped. The
+  **Bots** report (categories, sources, top bots and pages, trend; `GET /api/v1/sites/{id}/bots`, MCP `get_bots`) and
+  the **AI traffic** report (AI assistant referrals, signed AI agent visits, AI fetches such as ChatGPT-User, AI
+  crawlers such as GPTBot; `GET /api/v1/sites/{id}/ai-traffic`, MCP `get_ai_traffic`) are in the new **Bots & AI**
+  group of every website. Visits of AI agents that sign their requests (`Signature-Agent`) are marked in `ai_agent`.
+  ClickHouse migration `00023_bot_hits`.
+- Server log import ([docs/tracking/server-logs.md](docs/tracking/server-logs.md)): `adnek import-logs` and
+  `POST /api/v1/ingest/logs` (token with `ingest:write`) read nginx and Apache logs (combined, common,
+  vhost_combined or a custom format string) and CloudFront standard logs; bots become bot hits, people pageviews with
+  the log's own time; a re-import adds nothing. Cloudflare Logpush (HTTP destination) and a Worker send to
+  `POST /api/v1/ingest/cloudflare` ([docs/tracking/cloudflare.md](docs/tracking/cloudflare.md)). The Helm Ingress
+  routes both paths to the collector.
+
+- Form and media analytics ([docs/tracking/forms-and-media.md](docs/tracking/forms-and-media.md)), two optional
+  features (off by default) that add `data-forms` / `data-media` to the snippet and load the tracker extension.
+  Forms: views, starts, submissions and abandons per form, and per field the time, hesitation before typing,
+  refocuses, corrections, invalid reports and the field where visitors give up; field values are never read,
+  `data-adnek-ignore` leaves forms and fields out. Media: HTML5 video and audio, YouTube and Vimeo embeds (through
+  their `postMessage` interfaces, no extra script): impressions, plays, progress at 25/50/75/100 %, time watched.
+  Reports Behavior › Forms and Behavior › Media, `GET /api/v1/sites/{id}/forms` and `…/media`, MCP tools
+  `get_forms` and `get_media`. The new event types `form` and `media` never count as actions, so visit counts and
+  bounce rates stay as they were. Tracker: `adnek.js` 3.35 KB gzipped (+28 B), `adnek-ext.js` 3.6 KB (+2.2 KB, loaded
+  only for Web Vitals, content tracking, forms or media). Migrations (additive): Postgres `00088_feature_forms_media`,
+  ClickHouse `00024_form_media_passive`.
+- Session recordings ([docs/tracking/recordings.md](docs/tracking/recordings.md)): the website feature **Recordings**
+  adds `data-recordings` to the snippet; after `adnek('consent', true)` the tracker loads `adnek-rec.js` (rrweb), which
+  records a sampled share of consented tabs (Settings › Privacy › Session recordings, default 10 %) with every input
+  value and, by default, all page text masked (`data-adnek-mask`, `data-adnek-block`). Never in consent mode
+  cookieless and never with Do Not Track or GPC. Uploads go to `POST /api/rec` (`/r` on tracking hosts) and are stored
+  in an S3-compatible bucket (`ADNEK_RECORDINGS_S3_*`) or in ClickHouse, capped per recording and per website and day
+  (`ADNEK_RECORDINGS_MAX_MB`, `ADNEK_RECORDINGS_SITE_DAY_MB`) and kept `ADNEK_RECORDINGS_RETENTION_DAYS` (30); GDPR
+  erasure and site deletion delete them. **Behavior › Recordings** lists them with their visits (filters, segments,
+  minimum length and pages) and plays them (skip inactivity, speed, page timeline); visits link to their recordings.
+  REST `listRecordings`, `getRecording` (`visits:read`), MCP `list_recordings` (metadata only). Migrations: Postgres
+  `00089_recordings`, ClickHouse `00025_recording_chunks`.
 - Mobile and desktop app analytics ([docs/tracking/mobile-apps.md](docs/tracking/mobile-apps.md)): the site kind
   **App** (app ids as domain) with the App module; the collector accepts `app://` screen URLs, client timestamps up to
   24 hours old (`ts`, corrected for device clock skew with `sent`), the app context (`app`), per-launch visitor ids

@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// The npm package with errors: true: capture without the extension script, captureException() queued before init().
+// The npm package with errors: true: capture bundled, without adnek-errors.js, captureException() queued before init().
 // Separate file: init() runs once per file.
 import { expect, it, vi } from 'vitest'
 import { captureException, init } from './index'
@@ -15,7 +15,7 @@ it('captures uncaught errors and captureException() calls with release and env',
     release: 'v1.2.3',
     env: 'production',
   })
-  expect(document.querySelector('script')).toBeNull() // capture is bundled, no extension script
+  expect(document.querySelector('script')).toBeNull() // capture is bundled, no adnek-errors.js
   dispatchEvent(new ErrorEvent('error', { error: new TypeError('uncaught') }))
   captureException(new RangeError('later'), { handled: false })
   const sent = (

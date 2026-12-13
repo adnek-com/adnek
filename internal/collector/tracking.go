@@ -1,6 +1,6 @@
 package collector
 
-// Tracking extensions: site search, page engagement + Web Vitals, content tracking,
+// Tracking extensions: site search, page engagement + Web Vitals, content tracking, form and media analytics,
 // cross-domain linking and pseudonymised user ids.
 
 import (
@@ -9,6 +9,8 @@ import (
 	"maps"
 	"math"
 	"net/url"
+	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -31,7 +33,13 @@ const (
 	// link is followed within seconds, the slack covers device clocks that are off by a few minutes.
 	xdMaxAge  = 5 * time.Minute
 	xdMaxSkew = 2 * time.Minute
+	// maxFormMediaSeconds bounds the value of form and media events: seconds from a form's start, seconds of media watched.
+	maxFormMediaSeconds = 24 * 60 * 60
 )
+
+// formFieldRe is a form field prop (event.PropField): "ms,hesitation,focuses,corrections,invalid,position", the
+// hesitation empty when the field got no input.
+var formFieldRe = regexp.MustCompile(`^\d{1,9},\d{0,9},\d{1,6},\d{1,6},\d{1,6},\d{1,6}$`)
 
 // propScroll is the scroll depth prop of a page_engagement event: the deepest scroll of the page in % (0-100).
 const propScroll = "scroll"
@@ -56,6 +64,8 @@ func validateExt(p *payload) error {
 		if strings.TrimSpace(p.Props[event.PropContentName]) == "" {
 			return fmt.Errorf("type %s needs props.content_name", p.Type)
 		}
+	case event.TypeForm, event.TypeMedia:
+		return validateFormMedia(p)
 	case event.TypeEngagement:
 		if math.IsNaN(p.Engaged) || p.Engaged < 0 || p.Engaged > maxEngagedMS {
 			return fmt.Errorf("engaged must be 0-%d milliseconds", maxEngagedMS)
@@ -75,6 +85,31 @@ func validateExt(p *payload) error {
 				return fmt.Errorf("page_engagement props are Web Vitals only (lcp, inp, fcp, ttfb in ms, cls): bad %q", k)
 			}
 			p.Props[k] = strconv.FormatFloat(f, 'f', -1, 64)
+		}
+	}
+	return nil
+}
+
+// validateFormMedia checks a form or media event: a known action, a value of 0-24 h in seconds, a media progress of
+// 25, 50, 75 or 100; a malformed form field prop is dropped, not the event.
+func validateFormMedia(p *payload) error {
+	actions := event.FormActions
+	if p.Type == event.TypeMedia {
+		actions = event.MediaActions
+	}
+	action := p.Props[event.PropAction]
+	if !slices.Contains(actions, action) {
+		return fmt.Errorf("type %s needs props.action (%s)", p.Type, strings.Join(actions, ", "))
+	}
+	if p.Value < 0 || p.Value > maxFormMediaSeconds {
+		return fmt.Errorf("type %s: value must be 0-%d seconds", p.Type, maxFormMediaSeconds)
+	}
+	if action == "progress" && !slices.Contains([]string{"25", "50", "75", "100"}, p.Props[event.PropProgress]) {
+		return errors.New("media progress needs props.progress 25, 50, 75 or 100")
+	}
+	for k, v := range p.Props {
+		if p.Type == event.TypeForm && strings.HasPrefix(k, event.PropField) && !formFieldRe.MatchString(v) {
+			delete(p.Props, k)
 		}
 	}
 	return nil

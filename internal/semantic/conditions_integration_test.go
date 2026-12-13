@@ -47,8 +47,8 @@ func TestIntegrationGoalConditions(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = db.Close() })
 
-	// Recent, so prop discovery (last 30 days) sees them.
-	day := time.Now().UTC().Add(-48 * time.Hour).Truncate(time.Hour)
+	// Recent, so prop discovery (last 30 days) sees them; midnight UTC, so the 5 hours of events stay on one day.
+	day := time.Now().UTC().Add(-48 * time.Hour).Truncate(24 * time.Hour)
 	from := day.Format("2006-01-02")
 	ev := func(session uint64, at time.Duration, typ, path, name string, value float64, props map[string]string) event.Event {
 		return event.Event{OrgID: 1, SiteID: 1, Timestamp: day.Add(at), EventID: uuid.New(), SessionID: session, VisitorID: session,

@@ -35,6 +35,7 @@ func (db *DB) ListSitesWithPrivacy(ctx context.Context) ([]sites.Site, error) {
 		p.CrossDomain, p.UserIDEnabled = r.CrossDomainLinking, r.UserIDEnabled
 		p.ReferralExclusions = nonNil(r.ReferralExclusions)
 		p.AcceptWithoutKey = r.AcceptWithoutKey
+		p.RecordingSampleRate, p.RecordingUnmaskText = int(r.RecordingSampleRate), r.RecordingUnmaskText
 		byID[uint32(r.ID)] = p
 		search[uint32(r.ID)] = strings.Join(r.SearchParams, ",")
 	}
@@ -68,6 +69,7 @@ func (db *DB) GetPrivacy(ctx context.Context, orgID, siteID uint32) (sites.Priva
 	p.CrossDomain, p.UserIDEnabled = r.CrossDomainLinking, r.UserIDEnabled
 	p.ReferralExclusions = nonNil(r.ReferralExclusions)
 	p.AcceptWithoutKey = r.AcceptWithoutKey
+	p.RecordingSampleRate, p.RecordingUnmaskText = int(r.RecordingSampleRate), r.RecordingUnmaskText
 	return p, nil
 }
 
@@ -93,8 +95,9 @@ func (db *DB) UpdatePrivacy(ctx context.Context, orgID, siteID uint32, p sites.P
 		ExcludedQueryParams: p.ExcludedQueryParams, AllowedHosts: p.AllowedHosts,
 		ConsentMode: p.ConsentMode, LocationDetail: p.LocationDetail,
 		CrossDomainLinking: p.CrossDomain, UserIDEnabled: p.UserIDEnabled,
-		ReferralExclusions: p.ReferralExclusions,
-		AcceptWithoutKey:   p.AcceptWithoutKey,
+		AcceptWithoutKey:    p.AcceptWithoutKey,
+		ReferralExclusions:  p.ReferralExclusions,
+		RecordingSampleRate: int32(p.RecordingSampleRate), RecordingUnmaskText: p.RecordingUnmaskText, //nolint:gosec // G115: validated 1-100
 	})
 	var pgErr *pgconn.PgError
 	switch {
@@ -111,6 +114,7 @@ func (db *DB) UpdatePrivacy(ctx context.Context, orgID, siteID uint32, p sites.P
 	out.CrossDomain, out.UserIDEnabled = r.CrossDomainLinking, r.UserIDEnabled
 	out.ReferralExclusions = nonNil(r.ReferralExclusions)
 	out.AcceptWithoutKey = r.AcceptWithoutKey
+	out.RecordingSampleRate, out.RecordingUnmaskText = int(r.RecordingSampleRate), r.RecordingUnmaskText
 	return out, nil
 }
 

@@ -13,6 +13,8 @@ const proxied = [
   '/mcp',
   '/adnek.js',
   '/adnek-ext.js',
+  '/adnek-hm.js',
+  '/adnek-errors.js',
   '/oauth/authorize',
   '/oauth/token',
   '/oauth/revoke',

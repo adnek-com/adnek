@@ -23,7 +23,7 @@ func innerMatch(m string) string {
 	if m != "" {
 		m = " AND (" + m + ")"
 	}
-	return "SELECT session_id, any(visitor_id) AS s_visitor, min(ts) AS s_start, countIf(type NOT IN ('product_view', 'page_engagement', 'content_impression', 'app_install', 'app_update', 'refund', 'exception')) AS s_actions," +
+	return "SELECT session_id, any(visitor_id) AS s_visitor, min(ts) AS s_start, countIf(type NOT IN ('product_view', 'page_engagement', 'content_impression', 'app_install', 'app_update', 'refund', 'form', 'media', 'exception')) AS s_actions," +
 		" countIf(type = 'pageview'" + m + ") AS s_pv, countIf(type = 'event'" + m + ") AS s_ev, countIf(type = 'outlink'" + m + ") AS s_ol," +
 		" countIf(type = 'download'" + m + ") AS s_dl, (toUnixTimestamp64Milli(max(ts)) - toUnixTimestamp64Milli(min(ts))) / 1000 AS s_dur," +
 		" countIf(type = 'order') AS s_ord, countIf(type = 'cart_update') AS s_cart, sumIf(revenue, type IN ('order', 'refund')) AS s_rev" +

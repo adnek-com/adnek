@@ -4,10 +4,11 @@
 -- one that joined no live visit is stored with session_id 0 and gets no visit row. Visit rows written before keep
 -- counting their exceptions as actions (repair-sessions rebuilds closed days with the new rule). MODIFY QUERY swaps
 -- the view in place, without a gap; workers of the previous release only write exceptions inside visits, which the
--- new query reads as before. storage/clickhouse.visitsSelect repeats the query.
+-- new query reads as before. The query is 00024's (forms and media passive) plus these two changes;
+-- storage/clickhouse.visitsSelect repeats it.
 ALTER TABLE visits_mv MODIFY QUERY
 SELECT org_id, site_id, session_id, min(ts) AS start, max(ts) AS end, visitor_id,
-    countIf(type NOT IN ('product_view', 'page_engagement', 'content_impression', 'app_install', 'app_update', 'refund', 'exception')) AS actions,
+    countIf(type NOT IN ('product_view', 'page_engagement', 'content_impression', 'app_install', 'app_update', 'refund', 'form', 'media', 'exception')) AS actions,
     countIf(type = 'pageview') AS pageviews, countIf(type = 'event') AS events,
     countIf(type = 'outlink') AS outlinks, countIf(type = 'download') AS downloads,
     any(entry_path) AS entry_path, any(referrer_host) AS referrer_host, any(channel) AS channel,
@@ -26,7 +27,7 @@ GROUP BY org_id, site_id, toDate(ts), visitor_id, session_id;
 -- +goose Down
 ALTER TABLE visits_mv MODIFY QUERY
 SELECT org_id, site_id, session_id, min(ts) AS start, max(ts) AS end, visitor_id,
-    countIf(type NOT IN ('product_view', 'page_engagement', 'content_impression', 'app_install', 'app_update', 'refund')) AS actions,
+    countIf(type NOT IN ('product_view', 'page_engagement', 'content_impression', 'app_install', 'app_update', 'refund', 'form', 'media')) AS actions,
     countIf(type = 'pageview') AS pageviews, countIf(type = 'event') AS events,
     countIf(type = 'outlink') AS outlinks, countIf(type = 'download') AS downloads,
     any(entry_path) AS entry_path, any(referrer_host) AS referrer_host, any(channel) AS channel,

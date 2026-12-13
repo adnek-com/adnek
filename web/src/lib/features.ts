@@ -15,8 +15,12 @@ export type FeatureId =
   | 'errors'
   | 'internal_search'
   | 'content'
+  | 'forms'
+  | 'media'
+  | 'heatmaps'
   | 'insights'
   | 'app'
+  | 'recordings'
 
 export interface FeatureDef {
   id: FeatureId
@@ -76,6 +80,28 @@ export const FEATURES: FeatureDef[] = [
     snippet: 'data-content',
   },
   {
+    id: 'forms',
+    label: t('Form analytics'),
+    description: t(
+      'Starts, submissions and the field where visitors give up; never what they type.',
+    ),
+    snippet: 'data-forms',
+  },
+  {
+    id: 'media',
+    label: t('Media analytics'),
+    description: t('Plays, completion and time watched of videos, audio, YouTube and Vimeo.'),
+    snippet: 'data-media',
+  },
+  {
+    id: 'heatmaps',
+    label: t('Heatmaps'),
+    description: t(
+      'Clicks, mouse moves and scroll reach of a sample of page loads, under Behavior.',
+    ),
+    snippet: 'data-heatmaps',
+  },
+  {
     id: 'insights',
     label: t('Insights'),
     description: t('What changed since the previous period.'),
@@ -84,6 +110,14 @@ export const FEATURES: FeatureDef[] = [
     id: 'app',
     label: t('App'),
     description: t('Versions, installs and crashes of a mobile app.'),
+  },
+  {
+    id: 'recordings',
+    label: t('Recordings'),
+    description: t(
+      'Replays of sampled visits of visitors who consent, inputs masked (websites). Stored only while on.',
+    ),
+    snippet: 'data-recordings',
   },
 ]
 
@@ -149,7 +183,14 @@ export const PRESETS: PresetDef[] = [
   },
 ]
 
-export type NavGroupId = 'traffic' | 'behavior' | 'conversions' | 'ecommerce' | 'app' | 'explore'
+export type NavGroupId =
+  | 'traffic'
+  | 'behavior'
+  | 'conversions'
+  | 'ecommerce'
+  | 'app'
+  | 'explore'
+  | 'bots'
 
 /**
  * Navigation groups open by default, from the kind and the features (the group holding the current
@@ -178,12 +219,16 @@ const PATH_FEATURE: Record<string, FeatureId> = {
   subscriptions: 'subscriptions',
   funnels: 'funnels',
   transitions: 'behavior',
+  paths: 'behavior',
   engagement: 'behavior',
   performance: 'performance',
   errors: 'errors',
   insights: 'insights',
   search: 'internal_search',
   content: 'content',
+  forms: 'forms',
+  media: 'media',
+  heatmaps: 'heatmaps',
   app: 'app',
 }
 
@@ -217,6 +262,11 @@ export function screenLabel(label: string, site?: KindSource): string {
     [t('Avg. time on page'), t('Avg. time on screen')],
     [t('Total with a pageview'), t('Total with a screen view')],
     [t('Search pages…'), t('Search screens…')],
+    [t('From the entry page'), t('From the entry screen')],
+    [t('From a page'), t('From a screen')],
+    [t('To a page'), t('To a screen')],
+    [t('End page'), t('End screen')],
+    [t('Page sequences, step by step'), t('Screen sequences, step by step')],
   ])
   return screenWords.get(label) ?? label
 }

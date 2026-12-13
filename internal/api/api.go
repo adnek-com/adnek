@@ -99,6 +99,10 @@ type Options struct {
 	// Subscriptions computes a site's Subscriptions report (semantic.Engine.Subscriptions behind the query limit); nil:
 	// getSubscriptions answers 503.
 	Subscriptions semantic.SubscriptionsFunc
+	// Forms and Media compute a website's forms and media reports (semantic.Engine behind the query limit; formsmedia.go);
+	// nil: getForms and getMedia answer 503.
+	Forms semantic.FormsFunc
+	Media semantic.MediaFunc
 	// Exception reads an exception group of a site (semantic.Engine.Exception behind the query limit); nil:
 	// getException and setErrorGroupState answer 503.
 	Exception semantic.ExceptionFunc
@@ -106,6 +110,10 @@ type Options struct {
 	// their triage states (errorgroups.go); nil: listErrorGroups or setErrorGroupState answer 503.
 	ErrorGroups semantic.ErrorGroupsFunc
 	ErrorStates ErrorStateStore
+	// Bots and AITraffic compute a website's Bots and AI traffic reports (semantic.Engine.Bots, AITraffic behind the
+	// query limit; bots.go); nil: getBots and getAITraffic answer 503.
+	Bots      semantic.BotsFunc
+	AITraffic semantic.AITrafficFunc
 	// Orgs creates, renames and deletes organizations (orgs_manage.go); nil: those endpoints answer 503.
 	Orgs OrgStore
 	// ResourceOrgs resolves the org of a resource addressed by id in the path, before it is read (row-level security
@@ -122,6 +130,10 @@ type Options struct {
 	HostProbe  *HostProbe
 	// Visits serves the visits log and visitor profiles (visits.go); nil: those endpoints answer 503.
 	Visits VisitLog
+	// Recordings lists session recordings, RecordingPlayer streams their events to the web UI (recordings.go); nil:
+	// those endpoints answer 503 / 404.
+	Recordings      RecordingLog
+	RecordingPlayer RecordingPlayer
 	// AuditIDs pseudonymises visitor ids in audit rows; nil: visitor views are audited without a target.
 	AuditIDs *audit.IDHasher
 	// Funnels stores funnel definitions (funnels.go); RunFunnel computes them (semantic.Engine.Funnel behind the
@@ -152,9 +164,13 @@ type Options struct {
 	Export    ExportSettings
 	// Retention computes cohort tables (semantic.Engine behind the query limit; retention.go); nil: getRetention answers 503.
 	Retention semantic.RetentionFunc
+	// Heatmap computes a page's heatmap (semantic.Engine behind the query limit; heatmap.go); nil: getHeatmap answers 503.
+	Heatmap semantic.HeatmapFunc
 	// Experiments computes the Experiments report (semantic.Engine behind the query limit; experiments.go); nil:
 	// runExperiments answers 503.
 	Experiments semantic.ExperimentsFunc
+	// Paths computes page paths (semantic.Engine behind the query limit; paths.go); nil: getPaths answers 503.
+	Paths semantic.PathsFunc
 	// Attribution credits conversions across visits (semantic.Engine behind the query limit); ChannelRules keeps each
 	// org's custom channel rules, ChannelRulesChanged is called after a write (the engine forgets its cache). Both
 	// attribution.go; nil: those endpoints answer 503.
@@ -177,7 +193,7 @@ type Site struct {
 	sites.Site
 	FirstEventAt *time.Time `json:"first_event_at" doc:"Time of the first received event; null if none yet"`
 	LastEventAt  *time.Time `json:"last_event_at" doc:"Time of the latest received event; null if none yet"`
-	Features     []string   `json:"features" nullable:"false" doc:"Features that are on: ecommerce, funnels, behavior (transitions, engagement), performance (Web Vitals), internal_search (searches on the website or in the app), content (content tracking), insights, app (App reports: versions, installs, crashes). Off features are hidden in the UI and left out of the snippet; their data is still collected and stays queryable."`
+	Features     []string   `json:"features" nullable:"false" doc:"Features that are on: ecommerce, funnels, behavior (transitions, engagement), performance (Web Vitals), internal_search (searches on the website or in the app), content (content tracking), forms (form analytics), media (media analytics), heatmaps (click, move and scroll heatmaps), insights, app (App reports: versions, installs, crashes), subscriptions, recordings (session recordings). Off features are hidden in the UI and left out of the snippet; their data is still collected and stays queryable."`
 	// Snippet is set by getSite only (snippet.go).
 	Snippet string `json:"snippet,omitempty" doc:"getSite only: the tracking snippet of the site, built from its consent mode, features, tracking host, allowed hosts and cross-site visitors (docs/tracking/README.md); for apps the Flutter SDK setup. Every place that shows the snippet uses this one. Empty for groups and in listings."`
 }
@@ -438,6 +454,7 @@ func Register(mux *http.ServeMux, o Options) huma.API {
 	registerOrgManage(api, h)
 	registerNotify(api, h)
 	registerVisits(api, h)
+	registerRecordings(api, h)
 	registerExport(api, h) // export.go: raw events, data export to a bucket
 	registerDashboards(api, h)
 	registerDistribution(api, h)
@@ -446,7 +463,11 @@ func Register(mux *http.ServeMux, o Options) huma.API {
 	registerJourneys(api, h)    // crosssite.go
 	registerAttribution(api, h) // attribution.go: attribution, custom channel rules
 	registerRetention(api, h)
+	registerHeatmap(api, h)
 	registerExperiments(api, h)
+	registerPaths(api, h)
+	registerBots(api, h)       // bots.go: Bots, AI traffic
+	registerFormsMedia(api, h) // formsmedia.go
 	return api
 }
 

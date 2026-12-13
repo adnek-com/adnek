@@ -8,9 +8,13 @@ secrets:
   valkeyURL: redis://valkey:6379
   secretKey: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
   smtpPassword: <password>
+  recordingsS3AccessKey: <key id>
+  recordingsS3SecretKey: <secret>
 config:
   ADNEK_SMTP_URL: smtp://adnek@mail.example.com:587
   ADNEK_MAIL_FROM: analytics@example.com
+  ADNEK_RECORDINGS_S3_ENDPOINT: https://s3.example.com
+  ADNEK_RECORDINGS_S3_BUCKET: adnek-recordings
 ingress:
   enabled: true
   className: nginx

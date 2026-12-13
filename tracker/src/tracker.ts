@@ -8,7 +8,7 @@ type Command = ((...args: unknown[]) => void) & {
   q?: ArrayLike<unknown>[]
   l?: 1
   d?: unknown[][]
-  e?: unknown[]
+  e?: unknown[] | 0
   x?: (p: Rec) => void
 }
 
@@ -86,6 +86,12 @@ export function ecommerce(type: string, o: Rec): Payload {
 const hex = (bytes: Uint8Array) =>
   Array.from(bytes, (x) => x.toString(16).padStart(2, '0')).join('')
 
+// Heatmaps (adnek-hm.js): inside the adnek UI's overlay (framed, #adnek-heatmap=<UI origin>) a page counts nothing;
+// elsewhere data-heatmaps="<percent>" of page loads capture clicks, moves and scroll reach (docs/tracking/heatmaps.md).
+export const hmOverlay = () => /^#adnek-heatmap=/.test(location.hash) && parent !== window
+export const hmOn = (d: Record<string, string | undefined>) =>
+  hmOverlay() || Math.random() * 100 < +(d.heatmaps || 0)
+
 // Strips the fragment: anchor jumps are not pageviews.
 // ponytail: hash-based routers are not tracked; add a data-hash option if someone needs it.
 const page = () => location.href.split('#')[0]
@@ -110,16 +116,16 @@ export function init(cfg?: Record<string, string>): void {
   const dq =
     data.debug === 'true' || /adnek_debug=1/.test(location.search) ? ([] as unknown[][]) : 0
   // Error tracking (data-errors="true"): uncaught errors and adnek('exception', error, opts) wait in eb (max 30)
-  // until adnek-ext.js takes them over (errors in ext.ts), which builds and filters the events. The listeners are
+  // until adnek-errors.js takes them over (errors.ts), which builds and filters the events. The listeners are
   // not capturing, so load errors of images and scripts (which do not bubble) never reach them. An error event
-  // without an error ("Script error.", which adnek-ext.js drops) takes no slot.
-  // ponytail: repeats of one error are deduplicated only by adnek-ext.js (no bytes left in adnek.js for it), so an
+  // without an error ("Script error.", which adnek-errors.js drops) takes no slot.
+  // ponytail: repeats of one error are deduplicated only by adnek-errors.js (no bytes left in adnek.js for it), so an
   // error loop can fill the 30 slots before it loads; dedup here by stack if the budget grows.
   const eb: unknown[] | 0 = data.errors === 'true' ? [] : 0
   const ep = (x: unknown) => eb && (x as ErrorEvent).error !== null && eb.length < 30 && eb.push(x)
   if (eb) for (const t of ['error', 'unhandledrejection']) addEventListener(t, ep)
   // Exceptions wait for the first pageview (on a prerendered page: its activation), so none goes out before it.
-  let xq: Rec[] | 0 = []
+  const xq: Payload[] = []
   let last = '' // URL of the current page, for its engagement reports
   let lk = '' // its key (data-spa-query): an SPA navigation to another key is a pageview
   // data-404="true" (on the 404 template): the first pageview carries status=404.
@@ -132,7 +138,7 @@ export function init(cfg?: Record<string, string>): void {
   // device. The consent id is read, created or adopted only by adnek('consent', true) and kept in vid; the
   // opt-out is a cookie of the tracking host that the collector honours (adnek('optout')), never read here.
   let vid: string | undefined
-  let out = false // opted out on this page
+  let out = hmOverlay() // opted out on this page, or the heatmap overlay
   // Tracking extensions: user id, engaged time, Web Vitals from adnek-ext.js.
   let uid: string | undefined
   let shown = document.hidden ? 0 : Date.now() // visible since (0 = hidden)
@@ -309,13 +315,23 @@ export function init(cfg?: Record<string, string>): void {
       props: cleanProps({ ...(o.props as Rec), ...((nf || notFound) && { status: '404' }) }),
     })
     notFound = false
-    const h = xq || []
-    xq = 0
-    for (const p of h) cmd.x?.(p)
+    xq.splice(0).map(send)
   }
   const auto = () => {
     if (key() !== lk) pageview()
   }
+
+  // Extensions load from next to the script: <name>-<n>.js for <name>.js (adnek.js, the tracking host alias a.js, a
+  // proxy's s.js). Session recordings (data-recordings, docs/tracking/recordings.md): adnek-rec.js, once, and only
+  // with consent and never in the heatmap overlay (it would record the analyst); it samples and checks the consent
+  // itself.
+  let rl = 0
+  const load = (n: string) => {
+    const x = document.createElement('script')
+    x.src = (script as HTMLScriptElement).src.replace(/\.js(\?|$)/, `-${n}.js$1`)
+    document.head.append(x)
+  }
+  const rec = () => vid && data.recordings && script?.src && !hmOverlay() && !rl++ && load('rec')
 
   const cmd: Command = (type, a, b, c, d) => {
     try {
@@ -324,10 +340,17 @@ export function init(cfg?: Record<string, string>): void {
         [type, a, b] = ['event', `goal:${a}`, { value: b }]
       if (type === 'pageview') pageview(0, (a || {}) as Rec)
       else if (type === 'notfound') pageview(1)
-      else if (type === 'event' && typeof a === 'string' && a) {
+      // adnek-ext.js reports forms and media as adnek('form' | 'media', name, {value, props}): passive events that
+      // stop, like engagement, after 29 idle minutes, so a late one cannot start a visit of its own.
+      else if (
+        (type === 'event' ||
+          (/^(form|media)$/.test(type as string) && Date.now() - sentAt < 174e4)) &&
+        typeof a === 'string' &&
+        a
+      ) {
         const o = (b || {}) as Opts
         send({
-          type,
+          type: type as string,
           name: a.slice(0, 200),
           value: typeof o.value === 'number' && Number.isFinite(o.value) ? o.value : undefined,
           props: cleanProps(o.props),
@@ -341,7 +364,9 @@ export function init(cfg?: Record<string, string>): void {
           type: `content_${a}`,
           props: cleanProps({ content_name: b, content_piece: c, content_target: d }),
         })
-      } else if (type === 'setUserId') uid = a ? String(a).slice(0, 200) : undefined
+      } else if (type === 'heatmap' && a)
+        send({ ...(a as Rec), type }) // from adnek-hm.js: {url, hm}
+      else if (type === 'setUserId') uid = a ? String(a).slice(0, 200) : undefined
       else if (type === 'vitals') vitals && Object.assign(vitals, a)
       else if (type === 'requireConsent') held ||= []
       else if (type === 'exception') ep([a, b])
@@ -354,6 +379,7 @@ export function init(cfg?: Record<string, string>): void {
           vid = vs(granted ? xvid || vs() || hex(crypto.getRandomValues(new Uint8Array(8))) : '')
         // Consent sends what waited; a refusal drops it.
         for (const ev of held?.splice(0) || []) if (granted) post(ev)
+        rec()
       } else if (type === 'optout' || type === 'optin') {
         // The tracking host sets (or deletes) its opt-out cookie adnek_ignore; the collector drops every request that
         // carries it, from any site that sends to this host. Opting out also forgets the consent id.
@@ -371,10 +397,9 @@ export function init(cfg?: Record<string, string>): void {
   }
   cmd.l = 1
   if (dq) cmd.d = dq
-  if (eb) {
-    cmd.e = eb
-    cmd.x = (p) => (xq ? xq.push(p) : send({ ...p, type: 'exception', props: cleanProps(p.props) }))
-  }
+  // The error buffer and the exception sender of adnek-errors.js (errors.ts), which builds whole events.
+  cmd.e = eb
+  cmd.x = (p) => (last ? send(p as Payload) : xq.push(p as Payload))
   const queued = w.adnek?.q || []
   w.adnek = cmd
   for (const args of queued) cmd(...Array.from(args))
@@ -428,16 +453,20 @@ export function init(cfg?: Record<string, string>): void {
   document.addEventListener('click', onClick, { capture: true, passive: true })
   document.addEventListener('auxclick', onClick, { capture: true, passive: true })
 
-  // Web Vitals, content tracking, link decoration and error capture live in adnek-ext.js (§8), loaded only when
-  // enabled, from next to the script: <name>-ext.js for <name>.js (adnek.js, the tracking host alias a.js, a proxy's
-  // s.js).
-  if (
-    (data.vitals === 'true' || data.content === 'true' || xdHosts[0] || dq || eb) &&
-    script?.src
-  ) {
-    const x = document.createElement('script')
-    x.src = script.src.replace(/\.js(\?|$)/, '-ext.js$1')
-    document.head.append(x)
+  // Web Vitals, content tracking, form and media analytics and link decoration live in adnek-ext.js (§8), loaded only
+  // when enabled; heatmaps in adnek-hm.js on sampled page loads.
+  if (script?.src) {
+    if (
+      data.vitals === 'true' ||
+      data.content === 'true' ||
+      data.forms === 'true' ||
+      data.media === 'true' ||
+      xdHosts[0] ||
+      dq
+    )
+      load('ext')
+    if (hmOn(data)) load('hm')
+    if (eb) load('errors') // error capture (data-errors): adnek-errors.js takes over eb
   }
 
   // Prerendered pages (speculation rules) run scripts the user may never see: count on activation.

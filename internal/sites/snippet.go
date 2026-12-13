@@ -1,8 +1,10 @@
 package sites
 
 import (
+	"cmp"
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 )
 
@@ -44,8 +46,26 @@ func Snippet(origin string, s Site, org []Site, shared []string) string {
 	if s.HasFeature(FeatureErrors) {
 		attr("data-errors", "true")
 	}
+	if s.HasFeature(FeatureForms) {
+		attr("data-forms", "true")
+	}
+	if s.HasFeature(FeatureMedia) {
+		attr("data-media", "true")
+	}
+	if s.HasFeature(FeatureHeatmaps) {
+		attr("data-heatmaps", fmt.Sprint(cmp.Or(s.HeatmapSample, DefaultHeatmapSample)))
+		if HeatmapsNeedConsent(p) {
+			attr("data-heatmaps-consent", "true")
+		}
+	}
 	if !s.HasFeature(FeatureBehavior) {
 		attr("data-heartbeat", "0")
+	}
+	if s.Records() { // the recorder loads only for consented visitors in the sample (docs/tracking/recordings.md)
+		attr("data-recordings", strconv.Itoa(cmp.Or(p.RecordingSampleRate, DefaultRecordingSampleRate)))
+		if p.RecordingUnmaskText {
+			attr("data-recordings-text", "true")
+		}
 	}
 	own := OwnDomains(s, org)
 	// The consent id as a cookie on the registrable domain, shared by sibling subdomains (docs/tracking/multi-domain.md):
@@ -65,6 +85,9 @@ func Snippet(origin string, s Site, org []Site, shared []string) string {
 	b.WriteString("></script>")
 	return b.String()
 }
+
+// DefaultHeatmapSample is the percent of page loads that capture heatmap data on a new site.
+const DefaultHeatmapSample = 10
 
 // Snippet kinds (SnippetKind).
 const (

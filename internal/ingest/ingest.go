@@ -52,7 +52,10 @@ type Worker struct {
 	known  EventStore // nil: redeliveries are not checked (see DedupRedeliveries)
 	fx     Rates      // nil: amounts in another currency are stored as 0 (see ConvertCurrencies)
 
-	refundStore RefundStore // nil: refunds are dropped (see BookRefunds)
+	refundStore RefundStore     // nil: refunds are dropped (see BookRefunds)
+	heatmaps    HeatmapWriter   // nil: heatmap events are dropped (see StoreHeatmaps)
+	bots        BotWriter       // nil: bot hits are dropped (see StoreBots)
+	recordings  RecordingWriter // nil: session recordings are dropped (see StoreRecordings)
 
 	mu      sync.Mutex        // guards pending
 	pending map[orderKey]bool // orders of batches being written (newOrders)
@@ -114,6 +117,8 @@ func sortTime(r event.Raw) time.Time {
 func (w *Worker) Handle(ctx context.Context, batch []event.Raw) (func(context.Context) error, error) {
 	start := time.Now()
 	batch = w.verified(ctx, batch)
+	batch, heat := splitHeatmaps(batch) // heatmaps.go: never sessionised, never an events row
+	batch, botRows := splitBots(batch)  // bots.go: bot hits go to bot_hits only
 	batch, err := w.unwritten(ctx, batch)
 	if err != nil {
 		return nil, err
@@ -134,8 +139,17 @@ func (w *Worker) Handle(ctx context.Context, batch []event.Raw) (func(context.Co
 	}
 	w.convert(batch) // currency.go
 	slices.SortStableFunc(batch, func(a, b event.Raw) int { return sortTime(a).Compare(sortTime(b)) })
-	events := make([]event.Event, len(batch))
-	for i, r := range batch {
+	events := make([]event.Event, 0, len(batch))
+	var recs []event.RecordingChunk
+	for _, r := range batch {
+		if r.Recording != nil { // recording.go: joins its visit, never an event row
+			rec, err := w.recording(ctx, r)
+			if err != nil {
+				return nil, err
+			}
+			recs = append(recs, rec)
+			continue
+		}
 		if err := w.adopt(ctx, r); err != nil { // alias.go: before Enrich, which must not see the alias prop
 			return nil, err
 		}
@@ -152,7 +166,7 @@ func (w *Worker) Handle(ctx context.Context, batch []event.Raw) (func(context.Co
 				return nil, fmt.Errorf("look up session: %w", err)
 			}
 			if !ok {
-				events[i] = ev
+				events = append(events, ev)
 				continue
 			}
 			s = live
@@ -180,14 +194,23 @@ func (w *Worker) Handle(ctx context.Context, batch []event.Raw) (func(context.Co
 		ev.DeviceType, ev.OS, ev.OSVersion, ev.Browser, ev.BrowserVersion = a.DeviceType, a.OS, a.OSVersion, a.Browser, a.BrowserVersion
 		ev.Screen, ev.Language, ev.DeviceModel = a.Screen, a.Language, a.DeviceModel
 		ev.AppVersion, ev.AppBuild, ev.Platform = a.AppVersion, a.AppBuild, a.Platform
-		events[i] = ev
+		events = append(events, ev)
 	}
 	events = append(events, refunds...)
 	written = true
 	return func(ctx context.Context) error {
 		defer w.release(orders)
+		if err := w.writeBots(ctx, botRows); err != nil {
+			return err
+		}
+		if err := w.writeRecordings(ctx, recs); err != nil { // before the events: chunks are idempotent, events are not
+			return err
+		}
 		if err := w.write(ctx, events); err != nil {
 			return fmt.Errorf("write %d events: %w", len(events), err)
+		}
+		if err := w.writeHeatmaps(ctx, heat); err != nil { // after the events: a redelivery skips those as written
+			return err
 		}
 		eventsTotal.Add(float64(len(events)))
 		batchDuration.Observe(time.Since(start).Seconds())

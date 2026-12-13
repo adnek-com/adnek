@@ -26,7 +26,7 @@ pageviews and events are the context, for people who may see visits.
 
 | Attribute | Meaning |
 |---|---|
-| `data-errors` | `"true"`: capture uncaught errors and unhandled promise rejections, and accept `adnek('exception', …)`. It loads the tracking extension (`/adnek-ext.js`, or `<name>-ext.js` next to a renamed script) like `data-vitals` does. |
+| `data-errors` | `"true"`: capture uncaught errors and unhandled promise rejections, and accept `adnek('exception', …)`. It loads the error capture script from next to the tracker (`/adnek-errors.js`, about 1 KB gzipped; `/a-errors.js` for `/a.js`, `<name>-errors.js` next to a renamed or proxied script, see [first-party serving](first-party.md)). |
 | `data-release` | Optional: the version of your code, up to 64 characters (longer is cut), e.g. a date, a version number or a commit hash. Set it from your build; the snippet in Settings does not carry it. |
 | `data-env` | Optional: the environment, up to 32 characters of `a-z`, `0-9`, `_` and `-` (lower-cased), e.g. `production` or `staging`. Any other value is left out. |
 
@@ -85,8 +85,8 @@ do not reset the count. Both apply to errors you report yourself as well. Errors
 pageviews, so consent applies to them unchanged ([privacy](#privacy)), and they go out only after the page's first
 pageview (on a prerendered page, once it is shown).
 
-Errors raised before `adnek.js` runs are not seen. Between `adnek.js` and its extension, up to 30 errors are held and
-sent once the extension has loaded.
+Errors raised before `adnek.js` runs are not seen. Between `adnek.js` and `adnek-errors.js`, up to 30 errors are held
+and sent once `adnek-errors.js` has loaded.
 
 ### "Script error." from scripts on another host
 

@@ -20,6 +20,7 @@ import { useCurrentSite } from '@/features/settings/panes'
 import { useMayManage } from '@/features/sites/site-general-pane'
 import type { Site } from '@/lib/api/client'
 import { ymd } from '@/lib/dates'
+import { hasFeature } from '@/lib/features'
 import { formatPercent, formatRelativeTime } from '@/lib/format'
 import { t, tr } from '@/lib/i18n'
 import {
@@ -230,7 +231,7 @@ function PrivacyContent({ site, saved }: { site: Site; saved: Privacy }) {
               onValueChange={(v) => changeRetention(Number(v) as RetentionMonths)}
               options={RETENTION.map((r) => ({
                 value: String(r.value),
-                label: r.value === 25 ? `${r.label} (default)` : r.label,
+                label: r.value === 25 ? t('{value} (default)', { value: r.label }) : r.label,
               }))}
             />
           ) : (
@@ -274,6 +275,10 @@ function PrivacyContent({ site, saved }: { site: Site; saved: Privacy }) {
           commit={commit}
         />
       </Group>
+
+      {hasFeature(site, 'recordings') && site.kind !== 'group' && (
+        <RecordingSettings saved={saved} pending={pending} canManage={canManage} commit={commit} />
+      )}
 
       <Group title={t('Visitor signals')}>
         {canManage ? (
@@ -693,5 +698,82 @@ function ConsentFeatures({
         }
       />
     </>
+  )
+}
+
+const SAMPLE_RATES = [1, 5, 10, 25, 50, 100]
+
+/**
+ * Session recordings (feature recordings): how many consented visits are recorded and whether page
+ * text shows. Inputs are always masked; in consent mode cookieless nothing is recorded.
+ */
+function RecordingSettings({
+  saved,
+  pending,
+  canManage,
+  commit,
+}: {
+  saved: Privacy
+  pending: PrivacyPatch | undefined
+  canManage: boolean
+  commit: (patch: PrivacyPatch, done: string, undo?: PrivacyPatch) => void
+}) {
+  const rate = pending?.recording_sample_rate ?? saved.recording_sample_rate
+  const text = pending?.recording_unmask_text ?? saved.recording_unmask_text
+  const cookieless = (pending?.consent_mode ?? saved.consent_mode) === 'cookieless'
+  const label = (n: number) => formatPercent(n / 100)
+  const rateText = cookieless
+    ? t('Nothing is recorded while consent is ignored: recordings need consent.')
+    : t('Share of visitors who consent that are recorded. Update the snippet after a change.')
+  const textText = t(
+    'Off: every text is replaced by asterisks. Input values are always masked; mark elements with data-adnek-mask to keep them masked or data-adnek-block to leave them out.',
+  )
+  return (
+    <Group title={t('Session recordings')}>
+      <Row
+        label={t('Record')}
+        description={rateText}
+        htmlFor={canManage ? 'privacy-rec-rate' : undefined}
+      >
+        {canManage ? (
+          <Select
+            id="privacy-rec-rate"
+            value={String(rate)}
+            onValueChange={(v) =>
+              commit(
+                { recording_sample_rate: Number(v) },
+                t('Recording {rate} of consented visits', { rate: label(Number(v)) }),
+                { recording_sample_rate: saved.recording_sample_rate },
+              )
+            }
+            options={SAMPLE_RATES.map((n) => ({
+              value: String(n),
+              label: n === 10 ? t('{value} (default)', { value: label(n) }) : label(n),
+            }))}
+          />
+        ) : (
+          <Value>{label(rate)}</Value>
+        )}
+      </Row>
+      {canManage ? (
+        <SwitchRow
+          id="privacy-rec-text"
+          label={t('Show page text')}
+          description={textText}
+          checked={text}
+          onChange={(v) =>
+            commit(
+              { recording_unmask_text: v },
+              v ? t('Recordings show page text') : t('Recordings mask page text'),
+              { recording_unmask_text: !v },
+            )
+          }
+        />
+      ) : (
+        <Row label={t('Show page text')} description={textText}>
+          <Value>{text ? t('On') : t('Off')}</Value>
+        </Row>
+      )}
+    </Group>
   )
 }

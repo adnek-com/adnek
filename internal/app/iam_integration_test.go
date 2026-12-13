@@ -385,7 +385,7 @@ func TestIAMEndToEnd(t *testing.T) {
 		"alertId": fmt.Sprint(alertID), "reportId": fmt.Sprint(reportID), "channelId": fmt.Sprint(channelID),
 		"domain":   "a.example", // SSO domains (internal/api/sso.go)
 		"funnelId": fmt.Sprint(funnelA), "metricId": fmt.Sprint(calcA),
-		"visit_id": "x", "visitor_id": "x", "webhookId": "1", "dimensionId": "1", "fingerprint": "x", "key_id": "1", // opaque keys; the site check answers first
+		"visit_id": "x", "visitor_id": "x", "recording_id": "x", "webhookId": "1", "dimensionId": "1", "fingerprint": "x", "key_id": "1", // opaque keys; the site check answers first
 	}
 	idFor := func(path string) string { // {id} means a different object per path
 		switch {
@@ -421,6 +421,7 @@ func TestIAMEndToEnd(t *testing.T) {
 		"deleteSite":                map[string]any{"confirm_name": "Site A"},
 		"updateSegment":             map[string]any{"name": "x"},
 		"getTransitions":            map[string]any{"page": "/", "from": "2026-01-01", "to": "2026-01-01"},
+		"getHeatmap":                map[string]any{"from": "2026-01-01", "to": "2026-01-01"},
 		"updateOrg":                 map[string]any{"name": "x"},
 		"deleteOrg":                 map[string]any{"confirm_name": "Org A"},
 		"renamePasskey":             map[string]any{"name": "x"},
@@ -440,6 +441,7 @@ func TestIAMEndToEnd(t *testing.T) {
 		"getInsights":               map[string]any{"from": "2026-01-01", "to": "2026-01-01"},
 		"runRetention":              map[string]any{"from": "2026-01-01", "to": "2026-01-01"},
 		"runExperiments":            map[string]any{"from": "2026-01-01", "to": "2026-01-01", "goal_id": 1},
+		"getPaths":                  map[string]any{"from": "2026-01-01", "to": "2026-01-01"},
 		"findDataSubject":           map[string]any{"by": "visitor_id", "value": "0123456789abcdef"},
 		"exportDataSubject":         map[string]any{"by": "visitor_id", "value": "0123456789abcdef"},
 		"deleteDataSubject":         map[string]any{"by": "visitor_id", "value": "0123456789abcdef", "expected_visits": 1},
@@ -456,6 +458,7 @@ func TestIAMEndToEnd(t *testing.T) {
 		"updateDataExport":   map[string]any{"enabled": true, "endpoint": "https://s3.example.com", "bucket": "bkt", "access_key_id": "x", "secret_access_key": "x"},
 		"addOrgDomain":       map[string]any{"domain": "b.example"},
 		"createSiteKey":      map[string]any{"name": "x"},
+		"setErrorGroupState": map[string]any{"state": "ignored"},
 		"runSiteGroupFunnel": map[string]any{"from": "2026-01-01", "to": "2026-01-01", "steps": []map[string]any{{"site_id": siteA}, {"site_id": siteA2}}},
 		"createGroupFunnel":  map[string]any{"name": "x", "steps": []map[string]any{{"site_id": siteA}, {"site_id": siteA2}}},
 		"runGroupFunnel":     map[string]any{"from": "2026-01-01", "to": "2026-01-01"},

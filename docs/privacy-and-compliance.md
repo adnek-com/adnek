@@ -150,6 +150,12 @@ visitor can count twice (once per id). Withdrawing consent starts a new cookiele
 consent rate (consented visits / all visits, last 30 days) in its aside; it is hidden in cookieless mode, where
 it is always 0.
 
+**Session recordings** ([details](tracking/recordings.md)) follow the same rule, more strictly: they need consent in
+every mode. In consent mode *cookieless* (CNIL exemption) nothing is ever recorded, because consent is ignored there;
+with *optional* (Standard, Strict EU) and *required* only visitors after `adnek('consent', true)` on the page, and
+never browsers that send Do Not Track or Global Privacy Control. Every input value is masked, page text too by default.
+GDPR erasure deletes a visitor's recordings with their visits.
+
 ## 4. GDPR tools (data-subject requests)
 
 **Settings › GDPR tools**, permission `privacy:gdpr` (owners and admins; never grantable to OAuth clients).

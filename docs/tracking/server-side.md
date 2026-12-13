@@ -18,7 +18,9 @@ The collector checks credentials against its in-memory site list; a new or revok
 Keys are managed under Settings › Tracking & snippets or with `GET`/`POST /api/v1/sites/{id}/keys` and
 `PATCH`/`DELETE /api/v1/sites/{id}/keys/{key_id}`; the key itself is shown once. The privacy setting
 **Accept events without a key** (`accept_without_key`, default on) is the switch that makes keys count: off, events
-without a key or token are dropped for that website or app (reason `no_key`) on every tracking endpoint.
+without a key or token are dropped for that website or app (reason `no_key`) on every tracking endpoint, session
+recording uploads (`/api/rec`) included: the recorder posts with the `?key=` of `data-api`. The bearer-token log endpoints `/api/v1/ingest/logs` and
+`/cloudflare` always carry a token and are not affected.
 
 A wrong, revoked or expired token, a personal token, or one without `ingest:write` on any website or app is a `401`
 for the whole request. An event for a website or app the token does not cover, an unknown or revoked key, a key of
@@ -53,7 +55,9 @@ Types: `pageview`, `event`, `outlink`, `download`; `product_view`, `cart_update`
 fields in [ecommerce](README.md#ecommerce-product-views-carts-and-orders) ([refunds](README.md#refunds));
 `search` (`props.search`), `page_engagement` (`engaged` ms, Web Vitals props), `content_impression` and
 `content_interaction` (`props.content_name`); `app_install`, `app_update` and `exception` (`name` = type,
-`props.message`, `props.fatal`, `stack`) as in the [app wire protocol](mobile-apps.md#wire-protocol-v1-for-sdk-authors).
+`props.message`, `props.fatal`, `stack`) as in the [app wire protocol](mobile-apps.md#wire-protocol-v1-for-sdk-authors);
+`form` and `media` (`name`, passive, as sent by the [extension](forms-and-media.md)) and `heatmap` (the `hm` object of
+`adnek-hm.js`, only for websites with [heatmaps](heatmaps.md)).
 Subscription events are `event`s ([subscriptions](subscriptions.md)).
 
 Exceptions lose query strings and fragments: of `url` and of every URL (also `//host/…`) and absolute path (`/api/users?…`) in

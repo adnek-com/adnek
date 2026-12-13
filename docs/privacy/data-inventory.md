@@ -24,9 +24,19 @@ headers) is listed separately; the tracker does not read it.
 
 Also in every mode, in the page's memory only and never stored on the device: the page URL, title and referrer
 (what the event describes), the page's visibility and the time of the last input (for engaged time and the
-heartbeat), and with `data-vitals="true"` the browser's performance timings (Web Vitals). Turn the heartbeat off
-with `data-heartbeat="0"` (Behavior feature off) and Web Vitals with the Performance feature, if your assessment
-treats them as device access.
+heartbeat), with `data-vitals="true"` the browser's performance timings (Web Vitals), with `data-forms="true"` which
+form fields get focus and input (never their values) and with `data-media="true"` the playback state of videos and audio.
+Turn the heartbeat off with `data-heartbeat="0"` (Behavior feature off), Web Vitals with the Performance feature and
+forms and media with their features, if your assessment treats them as device access. With the Heatmaps feature, a
+sampled page load also reads the pointer position, the clicked element's place in the page structure and the scroll
+position (never text or form input), sent without any id ([heatmaps](../tracking/heatmaps.md#privacy)).
+
+**Session recordings** (feature Recordings, `data-recordings` in the snippet; [details](../tracking/recordings.md)):
+only after `adnek('consent', true)`, the tracker loads `adnek-rec.js`, which reads the page's DOM, scroll positions
+and pointer movements (input values and, by default, all text masked in the browser before anything is sent) and
+stores the tab's recording id and sample decision in `sessionStorage` (`adnek_rec`, deleted when the tab closes).
+The uploads are stored as recording chunks (compressed, in ClickHouse or an S3-compatible bucket) with the visit's
+`session_id` and `visitor_id`, deleted after `ADNEK_RECORDINGS_RETENTION_DAYS`.
 
 Why screen size and language count: both come from browser APIs that describe the device, and a broad reading of
 the ePrivacy rules (EDPB Guidelines 2/2023 on the technical scope of Art. 5(3)) covers such reads, not only cookies.
@@ -46,7 +56,7 @@ worker copies them from the visit's first event.
 | `session_id` | Random id of the visit | Ingest worker |
 | `visitor_id` | 64-bit visitor id | Cookieless: `HMAC-SHA256(daily salt, site_id, IP, user agent)`, salt rotated daily and deleted after a few days, so it cannot be linked across days or reversed to an IP. Consented: the random `adnek_vid` from the browser. Consent mode *cookieless*: always the hash |
 | `user_id` | Keyed hash of the user id your website or app passes, or empty | Only with consent, the switch *Keep user IDs* and `ADNEK_SECRET_KEY`; HMAC-SHA256 per website or app (per organization with user IDs shared across websites and apps). The raw id is never stored |
-| `type` | `pageview`, `event`, `outlink`, `download`, `search`, `page_engagement`, `content_impression`, `content_interaction`, `product_view`, `cart_update`, `order` | Tracker |
+| `type` | `pageview`, `event`, `outlink`, `download`, `search`, `page_engagement`, `content_impression`, `content_interaction`, `form`, `media`, `product_view`, `cart_update`, `order` | Tracker |
 | `name` | Event name; target URL of an outlink or download (sensitive parameters stripped); page id of an engagement report | Tracker |
 | `url`, `path`, `host` | Page URL (at most 2048 characters) and its path and host | Sensitive query parameters (`email`, `token`, `password`, …) are stripped before storage |
 | `title` | Page title (at most 512 characters) | Tracker |
@@ -58,17 +68,26 @@ worker copies them from the visit's first event.
 | `device_type`, `os`, `os_version`, `browser`, `browser_version`, `device_model` | Device description (visit-level) | Parsed from the user agent and the client-hint headers; the high-entropy hints (`os_version` of Windows 11, `device_model` of Android) only with `data-hints="true"` and consent. The user agent itself is never stored |
 | `screen` | Screen size such as `1920x1080` (visit-level) | Only with consent |
 | `language` | Browser language such as `de-DE` (visit-level) | With consent `navigator.language`, otherwise the first tag of `Accept-Language` |
-| `ai_agent` | Name of an AI agent that fetched the page, or empty | User agent |
+| `ai_agent` | Host of an AI agent that loaded the page for a person (`chatgpt.com`), or empty | The request's `Signature-Agent` header (signed AI agents); not visit-level |
 | `value` | Number the website sent with an event | Tracker |
 | `duration_ms` | Engaged (visible) time of a page | `page_engagement` events |
-| `props` | Custom properties the website sent (at most 30 per event), plus adnek's own: internal search (`search`, `search_cat`, `search_count`), content tracking (`content_*`), Web Vitals (`lcp`, `inp`, `cls`, `fcp`, `ttfb`), `status=404` | What the website or app sends; see [properties](#4-properties-and-personal-data) |
+| `props` | Custom properties the website sent (at most 30 per event), plus adnek's own: internal search (`search`, `search_cat`, `search_count`), content tracking (`content_*`), form and media analytics (`action`, `last`, `f.<field>`, `progress`, `mid`, `kind`, `title`, `length`, `pauses`, `seeks`: field names and timings, never field values), Web Vitals (`lcp`, `inp`, `cls`, `fcp`, `ttfb`), `status=404` | What the website or app sends; see [properties](#4-properties-and-personal-data) |
 | `consent` | 1 with consent, else 0 | Tracker; forced to 0 in consent mode *cookieless* |
 | `revenue`, `revenue_subtotal`, `revenue_tax`, `revenue_shipping`, `revenue_discount`, `order_id`, `currency` | Ecommerce totals | `order` and `cart_update` events |
 
 Table `ecommerce_items`: one row per product of a product view, cart or order (`sku`, `name`, `category`,
 `price`, `quantity`, `order_id`, `currency`), with the event's `session_id` and time. Table `visits`: one row per
 visit and day, aggregated from `events` (start, end, counts, and the visit-level fields above). Rollup tables hold
-daily aggregates without visitor ids.
+daily aggregates without visitor ids. Table `heatmaps`: counts per website, page URL (no query), device class and
+hour of clicks (CSS selector, position), mouse cells and scroll reach steps, without any visitor, visit or user id
+([heatmaps](../tracking/heatmaps.md#privacy)).
+
+Table `bot_hits`: one row per request of a bot (crawler, AI fetcher, link preview, monitor, script) seen by the tracker
+or in an imported server log: time, website, the bot's name (product token such as `GPTBot`) and category, host,
+path, response status when known and the source (`tracker`, `log`, `cloudfront`, `cloudflare`). No IP address, user
+agent, query string, visitor or visit id. Kept 13 months, or shorter with the website's retention; deleted with the website.
+People's requests in imported server logs become ordinary `events` rows (above) with the log line's time; their IP
+address is hashed and anonymised in the collector like a tracker request's ([log import](../tracking/server-logs.md)).
 
 Never stored: the IP address (raw or anonymised), the user agent, client hints, cookies of any kind, the raw user id,
 the cookieless id of a consented request (used by the worker to continue a visit that began before consent, then

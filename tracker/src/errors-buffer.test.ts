@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
-// The early error buffer of adnek.js: error events without an error do not take its slots before adnek-ext.js loads.
+// The early error buffer of adnek.js: error events without an error do not take its slots before adnek-errors.js loads.
 // Separate file: init() runs once per file.
 import { expect, it, vi } from 'vitest'
-import { initExt } from './ext'
+import { initErrors } from './errors'
 import { init } from './tracker'
 
 it('keeps slots for real errors after Script errors and an error loop', async () => {
@@ -18,7 +18,7 @@ it('keeps slots for real errors after Script errors and an error loop', async ()
   const loop = new TypeError('loop')
   for (let i = 0; i < 20; i++) dispatchEvent(new ErrorEvent('error', { error: loop }))
   dispatchEvent(new ErrorEvent('error', { error: new RangeError('later') }))
-  initExt()
+  initErrors()
   const sent = await Promise.all(
     beacon.mock.calls.map(async ([, b]) => JSON.parse(await (b as Blob).text())),
   )

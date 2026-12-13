@@ -1,0 +1,7 @@
+{
+  "description": "Media analytics event (passive): the name is the media URL or title.",
+  "path": "/api/v1/ingest/events",
+  "body": {"site": 1, "type": "media", "name": "https://shop.de/intro.mp4", "url": "https://shop.de/", "props": {"action": "play"}},
+  "status": 202,
+  "events": [{"type": "media", "name": "https://shop.de/intro.mp4", "props": {"action": "play"}}]
+}

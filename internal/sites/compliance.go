@@ -99,3 +99,11 @@ func (p Privacy) Preset() string {
 	}
 	return PresetCustom
 }
+
+// HeatmapsNeedConsent reports whether heatmap data of a site with privacy settings p may only be sent with the
+// visitor's consent: in consent mode required, and with the Strict EU preset (anything beyond cookieless counts needs
+// consent). Heatmaps never carry an id, so the other modes collect them without consent (docs/tracking/heatmaps.md).
+func HeatmapsNeedConsent(p Privacy) bool {
+	strict, _ := PresetByID("strict_eu")
+	return p.ConsentMode == ConsentRequired || strict.Has(p)
+}

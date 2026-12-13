@@ -23,9 +23,10 @@ import { useRowGestures } from '../report/row-actions'
 import {
   AttributedBreakdown,
   AttributionBar,
-  type AttributionModel,
+  type AttributionSettings,
+  acrossVisits,
+  DEFAULT_HALF_LIFE,
   DEFAULT_MODEL,
-  type Lookback,
   useAttribution,
 } from './attribution'
 import { type Goal, goalMetric, matchSummary, useGoals } from './goals-api'
@@ -221,10 +222,13 @@ function GoalsTable({ goals }: { goals: Goal[] }) {
 /** One goal: what converts, KPI strip + trend, and where conversions come from. */
 export function GoalDetail({
   goalId,
-  attribution = { model: DEFAULT_MODEL, lookback: 30, onChange: () => {} },
+  attribution = {
+    settings: { model: DEFAULT_MODEL, lookback: 30, halfLife: DEFAULT_HALF_LIFE },
+    onChange: () => {},
+  },
 }: {
   goalId: number
-  /** The attribution model and lookback of the breakdowns (URL state of the route). */
+  /** The attribution model, lookback and half-life of the breakdowns (URL state of the route). */
   attribution?: AttributionState
 }) {
   const { site, search } = useSite()
@@ -323,9 +327,8 @@ export function GoalDetail({
 }
 
 export interface AttributionState {
-  model: AttributionModel
-  lookback: Lookback
-  onChange: (model: AttributionModel, lookback: Lookback) => void
+  settings: AttributionSettings
+  onChange: (settings: AttributionSettings) => void
 }
 
 /**
@@ -335,7 +338,7 @@ export interface AttributionState {
 function GoalSources({
   goal,
   metrics,
-  attribution: { model, lookback, onChange },
+  attribution: { settings, onChange },
 }: {
   goal: Goal
   metrics: string[]
@@ -343,15 +346,14 @@ function GoalSources({
 }) {
   const { site, base } = useSite()
   const filtered = Boolean(base.filters?.length)
-  const across = !filtered && model !== 'visit'
+  const across = !filtered && acrossVisits(settings.model)
   // Same query as the Channels card: shared through the query cache.
-  const summary = useAttribution(goal.id, 'channel', model, lookback, across)
+  const summary = useAttribution(goal.id, 'channel', settings, across)
   const titles = { channel: t('Channels'), entry_page: t('Entry pages') }
   return (
     <>
       <AttributionBar
-        model={model}
-        lookback={lookback}
+        settings={settings}
         onChange={onChange}
         filtered={filtered}
         identified={summary.data?.identified}
@@ -364,8 +366,7 @@ function GoalSources({
               key={d}
               goalId={goal.id}
               dimension={d}
-              model={model}
-              lookback={lookback}
+              settings={settings}
               title={titles[d]}
               currency={site.currency}
               hasValue={Boolean(goal.value)}

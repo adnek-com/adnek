@@ -105,7 +105,7 @@ type PreferenceStore interface {
 }
 
 // navGroupKeyRe: <profile>:<group>; bounded, so the stored object stays small.
-var navGroupKeyRe = regexp.MustCompile(`^(website|app|group|shop|saas|landing):(traffic|behavior|conversions|ecommerce|explore|app)$`)
+var navGroupKeyRe = regexp.MustCompile(`^(website|app|group|shop|saas|landing):(traffic|behavior|conversions|ecommerce|explore|app|bots)$`)
 
 func registerNetwork(api huma.API, h *handlers) {
 	o := h.o

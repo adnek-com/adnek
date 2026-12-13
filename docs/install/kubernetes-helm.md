@@ -226,6 +226,7 @@ starts). Needed in namespaces with a default-deny egress policy:
 | worker | Valkey | 6379 | live visit sessions (required with more than one worker pod) |
 | worker with `geoip.download` | `download.db-ip.com` | 443 | GeoIP init container |
 | worker | your data export bucket | 443 | the daily [raw data export](../data-export.md) uploads to the organization's S3-compatible endpoint (only when one is set up); not opened by the chart, see below |
+| worker, api | your session recording bucket | 443 or yours | [session recordings](../tracking/recordings.md) with `ADNEK_RECORDINGS_S3_ENDPOINT`: the worker writes and expires, api plays and erases; not opened by the chart, see below |
 | api, mcp | Postgres | 5432 | users, tokens, websites and apps, settings, audit log |
 | api, mcp | ClickHouse | 9000 / 9440 (TLS) | analytics queries, daily rollups |
 | api, mcp | Valkey | 6379 | sign-in and abuse limits shared across pods |
@@ -243,7 +244,8 @@ inside your network goes into `networkPolicy.egress.extra` (rules for every pod)
 provider with `ADNEK_SSO_PRIVATE_ISSUERS`, a webhook on another port, or NodeLocal DNSCache (`169.254.20.10`, also
 add it to `dns.to`). The worker has no internet rule: with a [data export](../data-export.md), add the bucket to
 `networkPolicy.egress.extra` (`to` the endpoint's address range or, in the cluster, the MinIO pods' selector, port 443 or
-yours; a private endpoint also needs `ADNEK_EXPORT_PRIVATE_ENDPOINTS`). Run `adnek dead-letters` in a worker pod: api
+yours; a private endpoint also needs `ADNEK_EXPORT_PRIVATE_ENDPOINTS`); likewise the session recording bucket
+(`ADNEK_RECORDINGS_S3_ENDPOINT`) for worker and api. Run `adnek dead-letters` in a worker pod: api
 pods have no route to NATS. Outbound HTTP ignores `HTTPS_PROXY`, so a cluster that forces egress through a proxy cannot
 deliver webhooks, upload exports or fetch client metadata.
 

@@ -1,0 +1,7 @@
+{
+  "description": "Heatmap batch of a site with the heatmaps feature: published without visitor data.",
+  "path": "/api/v1/ingest/events",
+  "body": {"site": 1, "type": "heatmap", "url": "https://shop.de/p", "hm": {"w": 800, "c": [["#buy>a", 25, 50, 333, 1200]], "m": [[330, 400, 2]], "s": [0, 40]}},
+  "status": 202,
+  "events": [{"type": "heatmap", "url": "https://shop.de/p"}]
+}

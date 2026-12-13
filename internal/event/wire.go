@@ -7,12 +7,12 @@ type WireEvent struct {
 	_ struct{} `json:"-" additionalProperties:"true"` // unknown fields are ignored: additive fields must not break clients
 
 	Site uint32 `json:"site" minimum:"1" doc:"Id of the website or app (site_id); it must exist."`
-	Type string `json:"type" enum:"pageview,event,outlink,download,product_view,cart_update,order,refund,search,page_engagement,content_impression,content_interaction,app_install,app_update,exception" doc:"Event type."`
+	Type string `json:"type" enum:"pageview,event,outlink,download,product_view,cart_update,order,refund,search,page_engagement,content_impression,content_interaction,app_install,app_update,exception,form,media,heatmap" doc:"Event type. heatmap carries the hm object of adnek-hm.js (docs/tracking/heatmaps.md) and needs the heatmaps feature."`
 	URL  string `json:"url" maxLength:"2048" doc:"Page URL: absolute http(s), on app sites also app://<app id>/<screen>. Without an ingest token it must be on the site's domain, a subdomain or an allowed host. Exceptions lose query string and fragment."`
 
 	Ref     string            `json:"ref,omitempty" maxLength:"2048" doc:"Referrer URL."`
 	Title   string            `json:"title,omitempty" maxLength:"512" doc:"Page title."`
-	Name    string            `json:"name,omitempty" doc:"event: the event name (1-200 characters); outlink and download: the target http(s) URL; exception: the exception type (1-200 characters); page_engagement: the page id. Ignored for other types."`
+	Name    string            `json:"name,omitempty" doc:"event, form and media: the event, form or media name (1-200 characters); outlink and download: the target http(s) URL; exception: the exception type (1-200 characters); page_engagement: the page id. Ignored for other types."`
 	Value   float64           `json:"value,omitempty" doc:"Numeric value of an event."`
 	Props   map[string]string `json:"props,omitempty" doc:"Up to 30 properties, keys [A-Za-z0-9_.-]{1,64}, values up to 256 characters. search needs props.search, content types props.content_name; exception reads props.message and props.fatal."`
 	Screen  string            `json:"screen,omitempty" pattern:"^[0-9]{1,5}x[0-9]{1,5}$" doc:"Screen size, e.g. 1920x1080."`

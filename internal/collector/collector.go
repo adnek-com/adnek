@@ -102,11 +102,11 @@ var (
 
 	eventsTotal = promauto.NewCounterVec(prometheus.CounterOpts{
 		Name: "adnek_collector_events_total",
-		Help: "Events received by the collector by source (adnek|matomo) and result (accepted|invalid|dropped).",
+		Help: "Events received by the collector by source (adnek|matomo|recording) and result (accepted|invalid|dropped).",
 	}, []string{"source", "result"})
 	droppedTotal = promauto.NewCounterVec(prometheus.CounterOpts{
 		Name: "adnek_collector_dropped_total",
-		Help: "Events dropped by the collector by source (adnek|matomo) and reason (bot|optout|dnt|ip|user_agent|host|tracking_host|no_key|key_origin|consent|exception_rate|rate|stale|unsupported); user_id_no_key counts kept events whose user id was dropped (no ADNEK_SECRET_KEY).",
+		Help: "Events dropped by the collector by source (adnek|matomo|recording) and reason (bot|optout|dnt|ip|user_agent|host|tracking_host|no_key|key_origin|consent|exception_rate|rate|stale|unsupported|feature); user_id_no_key counts kept events whose user id was dropped (no ADNEK_SECRET_KEY).",
 	}, []string{"source", "reason"})
 )
 
@@ -162,6 +162,8 @@ func (c *Collector) Routes(mux *http.ServeMux) {
 			http.Error(w, http.StatusText(http.StatusMethodNotAllowed), http.StatusMethodNotAllowed)
 		})
 	}
+	mux.HandleFunc("POST /api/rec", c.handleRecording) // recording.go
+	mux.HandleFunc("OPTIONS /api/rec", recPreflight)
 	optOutRoutes(mux) // optout.go
 	aliasRoutes(mux)  // aliases.go
 	c.matomoRoutes(mux)
@@ -185,6 +187,9 @@ func handlePreflight(w http.ResponseWriter, _ *http.Request) {
 // ecommerce.go; credentials and visitor overrides: ingest.go.
 type payload struct {
 	event.WireEvent
+
+	// HM is the heatmap part of a heatmap event (heatmaps.go).
+	HM *hmPayload `json:"hm,omitempty"`
 
 	ua       string           // user agent override (Matomo's ua parameter, an ingest token's ua); "" uses the request's
 	rcn, rck string           // Matomo's stored attribution campaign name and keyword (_rcn, _rck)
@@ -343,6 +348,17 @@ func (c *Collector) publish(w http.ResponseWriter, r *http.Request, ps []payload
 			recordDrop(w, r, p.Site, "exception_rate", 1)
 			continue
 		}
+		if p.Type == event.TypeHeatmap {
+			if !site.HasFeature(sites.FeatureHeatmaps) { // a stale snippet: the feature is off
+				drop(src, "feature", 1)
+				continue
+			}
+			if sites.HeatmapsNeedConsent(site.PrivacySettings()) && !p.Consent {
+				drop(src, "consent", 1)
+				recordDrop(w, r, p.Site, "consent", 1)
+				continue
+			}
+		}
 		kept = append(kept, p)
 	}
 	ps = kept
@@ -399,7 +415,7 @@ func (c *Collector) publish(w http.ResponseWriter, r *http.Request, ps []payload
 		if addr.IsValid() {
 			evIP = anonymize(addr).String()
 		}
-		if p.Type == event.TypeOutlink || p.Type == event.TypeDownload {
+		if p.Type == event.TypeOutlink || p.Type == event.TypeDownload || p.Type == event.TypeMedia {
 			name = stripParams(name, priv)
 		}
 		if priv.StoreIPNone {
@@ -428,6 +444,12 @@ func (c *Collector) publish(w http.ResponseWriter, r *http.Request, ps []payload
 			hdr = nil
 		}
 		raw.Hints = hints(p.UAData, hdr)
+		if p.Type == event.TypeHeatmap {
+			raw = heatmapRaw(raw, p)
+		}
+		if hdr != nil {
+			raw.AIAgent = signedAgent(hdr.Get("Signature-Agent")) // bots.go: a signed AI agent browsing for a person
+		}
 		if err := c.o.Publisher.Publish(pctx, raw); err != nil {
 			c.o.Log.Error("publish event failed", "site", p.Site, "err", err)
 			problem(w, http.StatusServiceUnavailable, "Service unavailable", "try again later")
@@ -491,9 +513,9 @@ func (c *Collector) validateOne(ctx context.Context, p *payload) error {
 		return errors.New("title too long")
 	}
 	switch p.Type {
-	case event.TypeEvent:
+	case event.TypeEvent, event.TypeForm, event.TypeMedia:
 		if p.Name == "" || utf8.RuneCountInString(p.Name) > maxName {
-			return fmt.Errorf("name is required for type event (max %d characters)", maxName)
+			return fmt.Errorf("name is required for type %s (max %d characters)", p.Type, maxName)
 		}
 	case event.TypeOutlink, event.TypeDownload:
 		if !isHTTPURL(p.Name) {
@@ -525,6 +547,9 @@ func (c *Collector) validateOne(ctx context.Context, p *payload) error {
 		return errors.New("lang too long")
 	}
 	if err := validateExt(p); err != nil {
+		return err
+	}
+	if err := validateHeatmap(p); err != nil {
 		return err
 	}
 	return validateApp(site, p)
