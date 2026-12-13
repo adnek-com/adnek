@@ -7,9 +7,9 @@ import (
 
 // Groups (kind group) and cross-site visitors.
 //
-// A group is a saved set of websites and apps reported together (group_sites); every organization also has one
-// automatic group, "All websites and apps" (Site.All), whose members are every website and app of the org, resolved
-// at query time. Cross-site visitors is one organization setting: the websites and apps that are included
+// A group is a saved set of websites and apps reported together (group_sites); every organization with two or more
+// websites and apps also has the automatic group "All websites and apps" (Site.All, created with the second), whose
+// members are every website and app of the org, resolved at query time. Cross-site visitors is one organization setting: the websites and apps that are included
 // (Site.CrossSite) share visitor identity through the mechanisms that are on. A group counts people across its
 // members only through those shared ids; it never re-identifies anyone itself.
 

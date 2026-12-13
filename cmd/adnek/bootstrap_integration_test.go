@@ -36,8 +36,7 @@ func TestBootstrapSnippet(t *testing.T) {
 	if err := bootstrap(authz.System(ctx), []string{"--org", "Acme", "--site", "Web", "--domain", "www.example.com"}, &out, io.Discard); err != nil {
 		t.Fatal(err)
 	}
-	// Site 1 is the organization's automatic group (All websites and apps).
-	want := `<script defer src="https://adnek.example.net/adnek.js" data-site="2" data-domains="example.com"></script>`
+	want := `<script defer src="https://adnek.example.net/adnek.js" data-site="1" data-domains="example.com"></script>`
 	if !strings.Contains(out.String(), want) {
 		t.Errorf("bootstrap output:\n%s\nwant snippet %s", out.String(), want)
 	}

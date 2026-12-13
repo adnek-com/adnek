@@ -322,7 +322,7 @@ func TestIntegrationRowLevelSecurity(t *testing.T) {
 		t.Errorf("TouchSessionOrg without a tenant = %v, want a row-level security error", err)
 	}
 	// The deleted-site queue trigger writes whatever the caller's scope: an org deleted from an unscoped context takes
-	// its sites along (foreign key cascade) and still queues them (its automatic group too).
+	// its sites along (foreign key cascade) and still queues them.
 	c, _ := db.CreateOrg(sys, "C")
 	sc, err := db.CreateSite(sys, c.ID, "C site", "c.example", "", "")
 	if err != nil {
@@ -331,7 +331,7 @@ func TestIntegrationRowLevelSecurity(t *testing.T) {
 	if _, err := db.Pool.Exec(none, "DELETE FROM orgs WHERE id = $1", int32(c.ID)); err != nil {
 		t.Fatalf("delete org without a tenant: %v", err)
 	}
-	if list, err := db.PendingSiteDeletions(sys); err != nil || len(list) != 3 || !slices.ContainsFunc(list, func(s sites.Site) bool { return s.ID == sc.ID && s.OrgID == c.ID }) {
+	if list, err := db.PendingSiteDeletions(sys); err != nil || len(list) != 2 || !slices.ContainsFunc(list, func(s sites.Site) bool { return s.ID == sc.ID && s.OrgID == c.ID }) {
 		t.Errorf("PendingSiteDeletions (system) = %+v, %v, want the seeded site and org C's", list, err)
 	}
 	if list, err := db.PendingSiteDeletions(none); err != nil || len(list) != 0 {

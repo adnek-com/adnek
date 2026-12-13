@@ -18,10 +18,10 @@ import (
 	"github.com/adnek-com/adnek/internal/sites"
 )
 
-// TestCrossSiteMigration applies 00070 to data the previous release wrote: an org with one site group (and a group
-// funnel), an org with two site groups, an org without any, and checks the org setting, the includes, the audit
-// entries, the groups and funnels made from site groups, the automatic groups, the read-only old tables, writes of a
-// pod of the previous release during the rolling update, and the store methods on top.
+// TestCrossSiteMigration applies 00070 and 00071 to data the previous release wrote: an org with one site group (and a
+// group funnel), an org with two site groups, an org without any, and checks the org setting, the includes, the audit
+// entries, the groups and funnels made from site groups, the automatic groups (only from two websites or apps on), the
+// read-only old tables, writes of a pod of the previous release during the rolling update, and the store methods on top.
 func TestCrossSiteMigration(t *testing.T) {
 	ctx := authz.System(t.Context())
 	ctr, err := tcpostgres.Run(ctx, "postgres:17-alpine",
@@ -98,9 +98,44 @@ func TestCrossSiteMigration(t *testing.T) {
 	plain := id(`INSERT INTO orgs (name) VALUES ('Plain') RETURNING id`)
 	solo := site(plain, "Solo", "solo.example", "Asia/Tokyo", "{behavior}")
 	empty := id(`INSERT INTO orgs (name) VALUES ('Empty') RETURNING id`)
+	kept := id(`INSERT INTO orgs (name) VALUES ('Kept') RETURNING id`)
+	site(kept, "Only", "only.example", "UTC", "{behavior}")
 
+	// 00070 gives every org its automatic group; 00071 keeps it only from two websites or apps on, or when something
+	// saved refers to it.
+	if _, err := p.UpTo(ctx, 70); err != nil {
+		t.Fatal(err)
+	}
+	allIDs := func() map[int64]int64 {
+		t.Helper()
+		rows, err := sqlDB.QueryContext(ctx, `SELECT org_id, id FROM sites WHERE all_sites`)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer rows.Close()
+		m := map[int64]int64{}
+		for rows.Next() {
+			var o, i int64
+			if err := rows.Scan(&o, &i); err != nil {
+				t.Fatal(err)
+			}
+			m[o] = i
+		}
+		if err := rows.Err(); err != nil {
+			t.Fatal(err)
+		}
+		return m
+	}
+	before := allIDs()
+	if len(before) != 5 {
+		t.Fatalf("00070: automatic groups %v, want one per org", before)
+	}
+	exec(`INSERT INTO annotations (org_id, site_id, day, note, visibility) VALUES ($1, $2, '2026-12-01', 'Launch', 'org')`, kept, before[kept])
 	if err := Migrate(ctx, url); err != nil {
 		t.Fatal(err)
+	}
+	if after := allIDs(); len(after) != 3 || after[acme] != before[acme] || after[multi] != before[multi] || after[kept] != before[kept] {
+		t.Errorf("00071: automatic groups %v (before %v), want Acme's, Agency's and the one an annotation refers to", after, before)
 	}
 	db, err := Open(ctx, url)
 	if err != nil {
@@ -221,7 +256,7 @@ func TestCrossSiteMigration(t *testing.T) {
 		}
 		return found[0]
 	}
-	for org, tz := range map[int64]string{acme: "Europe/Berlin", multi: "UTC", plain: "Asia/Tokyo", empty: "UTC"} {
+	for org, tz := range map[int64]string{acme: "Europe/Berlin", multi: "UTC"} {
 		if a := all(org); a.Kind != sites.KindGroup || a.Name != sites.AllGroupName || a.Timezone != tz || a.Domain != "" {
 			t.Errorf("org %d automatic group = %+v", org, a)
 		}
@@ -231,26 +266,76 @@ func TestCrossSiteMigration(t *testing.T) {
 	if err != nil || !slices.Equal(m[allAcme.ID], []uint32{uint32(blog), uint32(shop), uint32(other)}) {
 		t.Errorf("Acme groups = %v, %v (the automatic group has every website and app)", m, err)
 	}
+	// A new org: its first website is its first site, the second creates the automatic group.
 	newOrg, err := db.CreateOrg(ctx, "Later")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if a := all(int64(newOrg.ID)); a.Timezone != "UTC" {
-		t.Errorf("new org's automatic group = %+v", a)
+	listOf := func(org uint32) []sites.Site {
+		t.Helper()
+		l, err := db.ListSitesByOrg(ctx, org)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return l
+	}
+	if l := listOf(newOrg.ID); len(l) != 0 {
+		t.Errorf("a new org has sites: %+v", l)
 	}
 	first, err := db.CreateSite(ctx, newOrg.ID, "First", "first.example", "America/New_York", "JPY")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if a := all(int64(newOrg.ID)); a.Timezone != "America/New_York" || a.Currency != "JPY" || first.All || !first.CrossSite {
-		t.Errorf("after the first website: automatic group %+v, website %+v", a, first)
+	if l := listOf(newOrg.ID); len(l) != 1 || l[0].ID != first.ID || first.All || !first.CrossSite {
+		t.Errorf("after the first website: %+v, website %+v", l, first)
 	}
-	if _, err := db.CreateSite(ctx, newOrg.ID, "Second", "second.example", "Europe/Paris", "EUR"); err != nil {
+	second, err := db.CreateSite(ctx, newOrg.ID, "Second", "second.example", "Europe/Paris", "EUR")
+	if err != nil {
 		t.Fatal(err)
 	}
-	if a := all(int64(newOrg.ID)); a.Timezone != "America/New_York" {
-		t.Errorf("a second website must not move the automatic group's zone: %+v", a)
+	if a := all(int64(newOrg.ID)); a.Timezone != "America/New_York" || a.Currency != "JPY" || a.ID <= second.ID {
+		t.Errorf("after the second website: automatic group %+v (zone and currency of the first website, created after the second)", a)
 	}
+	if m, err := db.Groups(ctx, newOrg.ID); err != nil || !slices.Equal(m[all(int64(newOrg.ID)).ID], []uint32{first.ID, second.ID}) {
+		t.Errorf("new org groups = %v, %v", m, err)
+	}
+	if _, err := db.CreateSite(ctx, newOrg.ID, "Third", "third.example", "UTC", "EUR"); err != nil {
+		t.Fatal(err)
+	}
+	all(int64(newOrg.ID)) // still exactly one
+	// Plain lost its group in 00071 and gets it back with its second website.
+	if _, err := db.CreateSite(ctx, uint32(plain), "Duo", "duo.example", "UTC", "EUR"); err != nil {
+		t.Fatal(err)
+	}
+	if a := all(plain); a.Timezone != "Asia/Tokyo" {
+		t.Errorf("Plain's automatic group = %+v", a)
+	}
+
+	// Two first websites at once (concurrent transactions): the second waits for the first and creates the group.
+	race, err := db.CreateOrg(ctx, "Race")
+	if err != nil {
+		t.Fatal(err)
+	}
+	tx1, err := sqlDB.BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tx1.ExecContext(ctx, `INSERT INTO sites (org_id, name, domain, timezone, currency) VALUES ($1, 'R1', 'r1.example', 'UTC', 'EUR')`, race.ID); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan error, 1)
+	go func() {
+		_, err := sqlDB.ExecContext(ctx, `INSERT INTO sites (org_id, name, domain, timezone, currency) VALUES ($1, 'R2', 'r2.example', 'UTC', 'EUR')`, race.ID)
+		done <- err
+	}()
+	time.Sleep(300 * time.Millisecond) // the second insert waits on the org's lock
+	if err := tx1.Commit(); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	all(int64(race.ID))
 
 	// Old tables: read-only, deletes still cascade.
 	if _, err := sqlDB.ExecContext(ctx, `INSERT INTO site_groups (org_id, name, controller_confirmed_at) VALUES ($1, 'New', now())`, acme); err == nil {
@@ -310,7 +395,7 @@ func itoa64(n int64) string {
 	return string(b)
 }
 
-// ownSites leaves out the automatic groups (every org has one since 00070).
+// ownSites leaves out the automatic groups (orgs with two or more websites or apps have one, 00071).
 func ownSites(list []sites.Site) []sites.Site {
 	return slices.DeleteFunc(list, func(s sites.Site) bool { return s.All })
 }

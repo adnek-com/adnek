@@ -55,8 +55,9 @@ breaking changes; they are listed under **Changed** or **Removed** with what to 
   apps belong to one data controller (`PATCH /api/v1/orgs/{id}` `cross_site_visitors`, `controller_confirmed`; audited
   `cross_site.changed`), and an include switch per website and app (`cross_site`, default on). CNIL exemption and
   Strict EU websites and apps stay paused ([Privacy and compliance](docs/privacy-and-compliance.md#5-recognize-visitors-across-websites-and-apps)).
-- **All websites and apps**: every organization has an automatic group (`all: true`) of all its websites and apps,
-  resolved at query time, listed for people who can read every one of them once there are two.
+- **All websites and apps**: an organization with two or more websites and apps has an automatic group (`all: true`)
+  of all of them (created with the second, migration `00071_all_group_lazy`), resolved at query time, listed for
+  people who can read every one of them.
 - `GET /api/v1/journeys?site_id=<group>` and the MCP tool `get_journeys`: people across a group's members, flows
   between them and assisted conversions. A group's features can be changed (`PATCH /api/v1/sites/{id}` `features`);
   new groups start with funnels, behavior, internal search and insights.
@@ -134,10 +135,10 @@ breaking changes; they are listed under **Changed** or **Removed** with what to 
   only its members stay included; an organization with several site groups starts with the setting off and gets the
   audit entry `cross_site.migration_needs_review` per site group (sharing is never widened). Site groups with saved
   cross-site funnels become groups with the same name and members, their funnels ordinary funnels of those groups
-  (across visits, the window in seconds, path prefixes as `path_starts_with`). Every organization gets its automatic
-  group. Shared cookieless ids and user-id pseudonyms are now keyed by the organization, so ids of included sites
-  start a new series at the upgrade (stored data keeps its ids); the GDPR user-id search tries the site, organization
-  and every former site-group pseudonym. During the rolling update the old tables stay read-only, so creating or
+  (across visits, the window in seconds, path prefixes as `path_starts_with`). Organizations with two or more websites
+  and apps get their automatic group. Shared cookieless ids and user-id pseudonyms are now keyed by the
+  organization, so ids of included sites start a new series at the upgrade (stored data keeps its ids); the GDPR
+  user-id search tries the site, organization and every former site-group pseudonym. During the rolling update the old tables stay read-only, so creating or
   changing site groups on old pods fails; the next release drops them. What to do: owners of organizations with
   several site groups review Settings › Organization › Privacy.
 
