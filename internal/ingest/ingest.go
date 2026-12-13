@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -14,6 +15,7 @@ import (
 
 	"github.com/adnek-com/adnek/internal/event"
 	"github.com/adnek-com/adnek/internal/session"
+	"github.com/adnek-com/adnek/internal/sites"
 )
 
 // Writer persists enriched events (ClickHouse in production).
@@ -102,7 +104,8 @@ func sortTime(r event.Raw) time.Time {
 }
 
 // Handle matches queue.Handler: it sorts the batch by time (in place, see sortTime), enriches each event,
-// assigns its session (an exception only joins a live one and otherwise stays visitless, session id 0), stamps the
+// assigns its session (a website or backend exception only joins a live one and otherwise stays visitless, session id 0;
+// an app exception joins or opens one, see appException), stamps the
 // session's visit-level fields (attribution, entry page, geo, device) on it, and returns the commit that writes the
 // batch once (queue.Consume runs it while the next batch is handled; sessions are still assigned batch by batch in
 // delivery order).
@@ -143,7 +146,7 @@ func (w *Worker) Handle(ctx context.Context, batch []event.Raw) (func(context.Co
 			ref, rh = "", ""
 		}
 		var s session.Session
-		if r.Type == event.TypeException { // never opens a visit: joins the live one or stays visitless (session_id 0)
+		if r.Type == event.TypeException && !w.appException(ctx, r) { // never opens a visit: joins the live one or stays visitless (session_id 0)
 			live, ok, err := w.s.Live(ctx, r.SiteID, r.VisitorID, r.Timestamp)
 			if err != nil {
 				return nil, fmt.Errorf("look up session: %w", err)
@@ -191,4 +194,19 @@ func (w *Worker) Handle(ctx context.Context, batch []event.Raw) (func(context.Co
 		w.log.Debug("batch written", "events", len(events), "took", time.Since(start))
 		return nil
 	}, nil
+}
+
+// appException reports whether an exception comes from an app (props.source app, an app:// screen or an app site):
+// it keeps the visit behaviour of apps and joins or opens a visit, still passive. An app SDK sends a native crash
+// with the next launch, often as the only event of the crashed launch, and crash-free visits need it in a visit.
+func (w *Worker) appException(ctx context.Context, r event.Raw) bool {
+	if r.Props[event.PropSource] == "app" || strings.HasPrefix(r.URL, "app://") {
+		return true
+	}
+	if w.sites != nil {
+		if s, ok := w.sites.Lookup(ctx, r.SiteID); ok {
+			return s.Kind == sites.KindApp
+		}
+	}
+	return false
 }

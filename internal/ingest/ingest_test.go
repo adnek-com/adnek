@@ -15,6 +15,7 @@ import (
 
 	"github.com/adnek-com/adnek/internal/event"
 	"github.com/adnek-com/adnek/internal/session"
+	"github.com/adnek-com/adnek/internal/sites"
 )
 
 type fakeWriter struct {
@@ -302,5 +303,40 @@ func TestHandleExceptionOfflineBatch(t *testing.T) {
 	}
 	if got := session["8exception/x"]; got == 0 || got != session["8pageview/x"] {
 		t.Errorf("exception on its pageview's timestamp: session %d, want %d", got, session["8pageview/x"])
+	}
+}
+
+// TestHandleAppExceptionsOpenVisits: an app exception (props.source app, an app:// screen or an app site) keeps the
+// visit behaviour of apps: a crash sent with the next launch, alone in its batch, opens the crashed launch's visit;
+// a website's exception without a visit stays visitless.
+func TestHandleAppExceptionsOpenVisits(t *testing.T) {
+	log := slog.New(slog.NewTextHandler(io.Discard, nil))
+	t0 := time.Date(2026, 5, 1, 9, 0, 0, 0, time.UTC)
+	exc := func(site uint32, vid uint64, u string, props map[string]string) event.Raw {
+		r := raw(site, vid, t0, u)
+		r.Type, r.Props = event.TypeException, props
+		return r
+	}
+	w := &fakeWriter{}
+	worker := NewWorker(w, session.NewMemory(30*time.Minute, 0), fakeEnricher{}, log).
+		VerifyOrgs(siteMap{1: {ID: 1, Kind: sites.KindApp}, 2: {ID: 2, Kind: sites.KindWebsite}})
+	for _, r := range []event.Raw{
+		exc(1, 1, "https://ignored.example/", nil),                                 // app site
+		exc(2, 2, "app://com.example.shop/cart", nil),                              // app screen
+		exc(2, 3, "https://shop.example/", map[string]string{"source": "app"}),     // app source
+		exc(2, 4, "https://shop.example/", map[string]string{"source": "browser"}), // website: visitless
+	} {
+		r.OrgID = 0
+		if err := handle(worker, []event.Raw{r}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, e := range w.events {
+		if app := e.VisitorID != 4; app != (e.SessionID != 0) {
+			t.Errorf("visitor %d: session %d (app exception: %v)", e.VisitorID, e.SessionID, app)
+		}
+	}
+	if len(w.events) != 4 {
+		t.Errorf("%d events", len(w.events))
 	}
 }
