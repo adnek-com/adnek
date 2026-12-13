@@ -168,9 +168,16 @@ describe('error helpers', () => {
   })
 
   it('writes Markdown with untrusted text in code spans and the stack in a block', () => {
-    const md = errorMarkdown({ ...detail, message: 'a `b` c', stack: 'x\n```\ny' }, 'https://a/x')
-    expect(md).toContain("## `TypeError` `a 'b' c`")
-    expect(md).toContain('- First seen: 2026-11-01T10:00:00Z (`2026.11.01`)')
+    const md = errorMarkdown(
+      { ...detail, message: 'a `b` c\nd', events: 1234, stack: 'x\n```\ny' },
+      'https://a/x',
+      'Europe/Berlin',
+    )
+    // The message is its own line, not in the heading's code span; line breaks become spaces.
+    expect(md.startsWith("## `TypeError`\n\n`a 'b' c d`\n\n")).toBe(true)
+    expect(md).toContain('- Events in 90 days: 1,234')
+    // Dates in the site's time zone, formatted.
+    expect(md).toMatch(/- First seen: Nov 1, 2026, 11:00\sAM GMT\+1 \(`2026\.11\.01`\)/)
     expect(md).toContain('- Environment: `production`')
     expect(md).toContain('- https://a/x')
     expect(md).toContain("```\nx\n'''\ny\n```")

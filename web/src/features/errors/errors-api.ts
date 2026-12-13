@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api, unwrap } from '@/lib/api/client'
 import type { components } from '@/lib/api/schema.gen'
 import type { Period } from '@/lib/dates'
+import { formatCount, formatDateTime } from '@/lib/format'
 import { t } from '@/lib/i18n'
 
 export type ErrorGroup = components['schemas']['ErrorGroup']
@@ -89,8 +90,9 @@ export const ignoreUntil = (days: number, now = Date.now()) =>
   new Date(now + days * DAY).toISOString()
 
 /**
- * The group as Markdown for a ticket ("Copy as Markdown"): heading, facts, link and the stack sample. Type,
- * message and stack were sent by the website or app: they go into a code span or block, never raw Markdown.
+ * The group as Markdown for a ticket ("Copy as Markdown"): the type as heading, the message under it, facts
+ * (dates in the site's time zone, numbers formatted), link and the stack sample. Type, message and stack were
+ * sent by the website or app: they go into a code span or block, never raw Markdown.
  */
 export function errorMarkdown(
   g: Pick<
@@ -110,16 +112,18 @@ export function errorMarkdown(
     | 'stack'
   >,
   link: string,
+  timeZone: string,
 ): string {
-  const code = (s: string) => `\`${s.replace(/`/g, "'")}\``
+  const code = (s: string) => `\`${oneLine(s).replace(/`/g, "'")}\``
   const release = (r: string) => (r ? ` (${code(r)})` : '')
   const lines = [
-    `## ${code(g.type || 'Error')}${g.message ? ` ${code(g.message)}` : ''}`,
+    `## ${code(g.type || 'Error')}`,
     '',
+    ...(g.message ? [code(g.message), ''] : []),
     `- ${t('Error group')}: ${code(g.fingerprint)} · ${sourceLabel(g.source)} · ${stateLabel(g.state)}`,
-    `- ${t('Events in 90 days')}: ${g.events}`,
-    `- ${t('First seen')}: ${g.first_seen}${release(g.first_release)}`,
-    `- ${t('Last seen')}: ${g.last_seen}${release(g.last_release)}`,
+    `- ${t('Events in 90 days')}: ${formatCount(g.events)}`,
+    `- ${t('First seen')}: ${formatDateTime(g.first_seen, timeZone)}${release(g.first_release)}`,
+    `- ${t('Last seen')}: ${formatDateTime(g.last_seen, timeZone)}${release(g.last_release)}`,
     ...(g.env ? [`- ${t('Environment')}: ${code(g.env)}`] : []),
     ...(g.route ? [`- ${t('Route')}: ${code(g.route)}`] : []),
     `- ${link}`,

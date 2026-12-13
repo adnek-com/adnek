@@ -795,12 +795,13 @@ type Opened = 'resolve' | 'ignore' | undefined
  * action (Resolve… or Reopen) and put Share, Copy as Markdown and Ignore… into a ⋯ menu.
  */
 function GroupActions({ g, wide }: { g: ExceptionGroup; wide: boolean }) {
-  const { site } = useSite()
+  const { site, timezone } = useSite()
   const canTriage = useCan('annotations:write')
   const set = useSetErrorState(site.id, g.fingerprint)
   const [open, setOpen] = useState<Opened>()
   const closed = g.state === 'resolved' || g.state === 'ignored'
-  const copyMarkdown = () => void copyText(errorMarkdown(g, window.location.href), t('Markdown'))
+  const copyMarkdown = () =>
+    void copyText(errorMarkdown(g, window.location.href, timezone), t('Markdown'))
   const ignore = canTriage && !closed
   // A failed attempt's error belongs to that attempt: closing or reopening the dialog clears it.
   const show = (m: Opened) => {
