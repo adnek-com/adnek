@@ -3928,4 +3928,34 @@ export const en = {
     'Without consent, a visitor is counted once per day.',
   'Without consent, a visitor is counted once per day. {share} of visits in this period had consent.':
     'Without consent, a visitor is counted once per day. {share} of visits in this period had consent.',
+  // paths (Behavior › Paths)
+  'Page sequences, step by step': 'Page sequences, step by step',
+  'Screen sequences, step by step': 'Screen sequences, step by step',
+  'Paths start': 'Paths start',
+  'From the entry page': 'From the entry page',
+  'From the entry screen': 'From the entry screen',
+  'From a page': 'From a page',
+  'From a screen': 'From a screen',
+  'To a page': 'To a page',
+  'To a screen': 'To a screen',
+  'End page': 'End page',
+  'End screen': 'End screen',
+  'Step {n}': 'Step {n}',
+  '{count} steps': { one: '{count} step', other: '{count} steps' },
+  '{count} steps before': { one: '{count} step before', other: '{count} steps before' },
+  "Paths couldn't load.": "Paths couldn't load.",
+  'No visits with {page} in this period': 'No visits with {page} in this period',
+  'One path per visit that started in the period; the same page twice in a row counts once and custom events are skipped. The top five pages per step are shown, the rest is Others. Filters select visits.':
+    'One path per visit that started in the period; the same page twice in a row counts once and custom events are skipped. The top five pages per step are shown, the rest is Others. Filters select visits.',
+  'Visits per page and step': 'Visits per page and step',
+  'Left here': 'Left here',
+  'Entered here': 'Entered here',
+  'left here': 'left here',
+  'entered here': 'entered here',
+  '{step} · {page}: {visits} visits, {dropOff} {ended} ({rate}).':
+    '{step} · {page}: {visits} visits, {dropOff} {ended} ({rate}).',
+  '{visits} · {rate} {ended}': '{visits} · {rate} {ended}',
+  'Paths chart; the table view lists every page per step':
+    'Paths chart; the table view lists every page per step',
+  'Hover or focus a page to highlight its paths.': 'Hover or focus a page to highlight its paths.',
 } satisfies Record<string, Message>

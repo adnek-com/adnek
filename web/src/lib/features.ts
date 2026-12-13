@@ -209,6 +209,11 @@ export function screenLabel(label: string, site?: KindSource): string {
     [t('Avg. time on page'), t('Avg. time on screen')],
     [t('Total with a pageview'), t('Total with a screen view')],
     [t('Search pages…'), t('Search screens…')],
+    [t('From the entry page'), t('From the entry screen')],
+    [t('From a page'), t('From a screen')],
+    [t('To a page'), t('To a screen')],
+    [t('End page'), t('End screen')],
+    [t('Page sequences, step by step'), t('Screen sequences, step by step')],
   ])
   return screenWords.get(label) ?? label
 }

@@ -3,7 +3,7 @@ import { NavGroupHeader, NavItem } from '@/components/ui/nav-item'
 import { PerformanceNavItem } from '@/features/tracking/performance'
 import { VisitsNavItem } from '@/features/visits/visits-nav-item'
 import type { Site } from '@/lib/api/client'
-import { hasFeature, useNavGroup } from '@/lib/features'
+import { hasFeature, screenLabel, useNavGroup } from '@/lib/features'
 import { t } from '@/lib/i18n'
 
 /** Same carry rule as the ledger: keep range, comparison and filters; drop per-page state. */
@@ -14,7 +14,7 @@ const carry = (s: Record<string, unknown>) => ({
   metric: undefined,
 })
 
-/** navigation.md §10: the Behavior group; Transitions has no figure (headline `none`). */
+/** navigation.md §10: the Behavior group; Transitions and Paths have no figure (headline `none`). */
 export function BehaviorGroup({
   site,
   current,
@@ -24,7 +24,7 @@ export function BehaviorGroup({
 }: {
   site: Site
   current: boolean
-  /** A group: Engagement only; no Transitions, Performance or Visits log. */
+  /** A group: Engagement and Retention only; no Transitions, Paths, Performance or Visits log. */
   group?: boolean
   variant: 'column' | 'page'
   /** The ledger's row filter (phone Reports page), lower case. */
@@ -43,6 +43,8 @@ export function BehaviorGroup({
       'behavior',
       'behaviour',
       'paths',
+      'user flow',
+      'sankey',
       'next page',
       'previous page',
       'visits log',
@@ -69,10 +71,13 @@ export function BehaviorGroup({
   const inRetention = useRouterState({
     select: (s) => /^\/sites\/\d+\/retention/.test(s.location.pathname),
   })
+  const inPaths = useRouterState({
+    select: (s) => /^\/sites\/\d+\/paths/.test(s.location.pathname),
+  })
   const [groupOpen, toggle] = useNavGroup(
     'behavior',
     site,
-    page || Boolean(filter) || current || inVisits || inEngagement || inRetention,
+    page || Boolean(filter) || current || inVisits || inEngagement || inRetention || inPaths,
   )
   if (!visible) return null
   return (
@@ -96,6 +101,22 @@ export function BehaviorGroup({
             render={(p) => (
               <Link
                 to="/sites/$siteId/transitions"
+                params={{ siteId: String(siteId) }}
+                search={carry as never}
+                {...p}
+              />
+            )}
+          />
+        )}
+        {!group && behavior && (
+          <NavItem
+            label={t('Paths')}
+            current={inPaths}
+            page={page}
+            description={screenLabel(t('Page sequences, step by step'), site)}
+            render={(p) => (
+              <Link
+                to="/sites/$siteId/paths"
                 params={{ siteId: String(siteId) }}
                 search={carry as never}
                 {...p}

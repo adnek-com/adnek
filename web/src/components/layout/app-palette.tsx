@@ -29,6 +29,7 @@ import {
   Target,
   UserPlus,
   Users,
+  Workflow,
 } from 'lucide-react'
 import { useState } from 'react'
 import { CommandPalette, type PaletteItem } from '@/components/ui/command-palette'
@@ -181,6 +182,19 @@ export function AppPalette({
                   ...keep(s),
                   page: undefined,
                 })) as never,
+              }),
+          },
+          {
+            id: 'paths',
+            label: t('Paths'),
+            group: 'Go to' as const,
+            icon: Workflow,
+            keywords: ['Behavior', 'User flow', 'Users flow', 'Sankey', 'Journey', 'Path analysis'],
+            onSelect: () =>
+              navigate({
+                to: '/sites/$siteId/paths',
+                params: { siteId },
+                search: keep as never,
               }),
           },
           {
@@ -586,6 +600,7 @@ function moduleOfItem(id: string): FeatureId | undefined {
   return (
     {
       transitions: 'behavior',
+      paths: 'behavior',
       engagement: 'behavior',
       performance: 'performance',
       insights: 'insights',
