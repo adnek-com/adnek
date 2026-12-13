@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import { adoption, appHosts, appIdError, appSiteErrors, flutterSetup } from './app-model'
+import {
+  adoption,
+  appHosts,
+  appIdError,
+  appSiteErrors,
+  crashCounts,
+  flutterSetup,
+} from './app-model'
 
 describe('appIdError', () => {
   it('accepts bundle ids and package names', () => {
@@ -68,5 +75,13 @@ describe('adoption', () => {
     const [only] = adoption(rows, days, 'UTC', 1)
     expect(only?.shares).toEqual([0.9, 0.4, null])
     expect(adoption(rows, days, 'UTC', 1)).toHaveLength(1)
+  })
+})
+
+describe('crashCounts', () => {
+  it('splits a group into crashes and handled exceptions', () => {
+    expect(crashCounts({ crashes: 3, exceptions: 8 })).toEqual({ crashes: 3, handled: 5 })
+    expect(crashCounts({ crashes: 0, exceptions: 2 })).toEqual({ crashes: 0, handled: 2 })
+    expect(crashCounts(undefined)).toEqual({ crashes: 0, handled: 0 })
   })
 })

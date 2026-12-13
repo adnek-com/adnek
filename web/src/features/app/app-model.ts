@@ -109,3 +109,12 @@ export function adoption(
       }),
     }))
 }
+
+/** Crashes and handled exceptions of an error group from its `crashes` and `exceptions` metrics. */
+export function crashCounts(row: Record<string, unknown> | undefined): {
+  crashes: number
+  handled: number
+} {
+  const crashes = Number(row?.crashes ?? 0)
+  return { crashes, handled: Math.max(0, Number(row?.exceptions ?? 0) - crashes) }
+}

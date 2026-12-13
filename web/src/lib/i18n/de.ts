@@ -3388,8 +3388,8 @@ export const de: Catalog = {
     other: '{title}: Anteil der Besucher pro Tag, Top {count} Versionen',
   },
   'Crash group': 'Absturzgruppe',
-  'Crash groups': 'Absturzgruppen',
-  'Crash groups by crashes': 'Absturzgruppen nach Abstürzen',
+  'Error groups': 'Fehlergruppen',
+  'Error groups by crashes': 'Fehlergruppen nach Abstürzen',
   'No crashes in this period': 'Keine Abstürze in diesem Zeitraum',
   'Errors the app reports show up here, grouped by cause.':
     'Fehler, die die App meldet, erscheinen hier, nach Ursache gruppiert.',
@@ -3397,8 +3397,8 @@ export const de: Catalog = {
   'All crash groups': 'Alle Absturzgruppen',
   'No error with this fingerprint reached {name}.':
     'Bei {name} ist kein Fehler mit diesem Fingerabdruck eingegangen.',
-  Crash: 'Absturz',
-  'Handled exception': 'Abgefangene Ausnahme',
+  'Error group': 'Fehlergruppe',
+  'Handled exceptions': 'Abgefangene Ausnahmen',
   Fingerprint: 'Fingerabdruck',
   "This crash group couldn't load.": 'Diese Absturzgruppe konnte nicht geladen werden.',
   Message: 'Meldung',

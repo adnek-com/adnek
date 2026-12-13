@@ -28,7 +28,7 @@ import { useIsDark } from '@/lib/theme'
 import { NoDataEmpty, TopRows } from '../report/breakdown'
 import { MetricsPanel } from '../report/metrics-panel'
 import { useCrashGroup } from './app-api'
-import { adoption } from './app-model'
+import { adoption, crashCounts } from './app-model'
 import { AppSetup } from './app-setup'
 
 type Row = Record<string, unknown>
@@ -212,7 +212,7 @@ function AdoptionCard() {
   )
 }
 
-/** App › Crashes: crash-free KPIs, then every crash group of the period. */
+/** App › Crashes: crash-free KPIs, then every error group (crashes and handled exceptions) of the period. */
 export function CrashesPage() {
   const { site, base, period, search, setSearch } = useSite()
   const navigate = useNavigate()
@@ -234,7 +234,7 @@ export function CrashesPage() {
   const columns: DataTableColumn<Row>[] = [
     {
       id: 'exception_type',
-      header: t('Crash group'),
+      header: t('Error group'),
       kind: 'dimension',
       value: (r) => String(r.exception_type ?? ''),
       render: (r) => (
@@ -264,11 +264,11 @@ export function CrashesPage() {
           <MetricsPanel kpis={CRASH_KPIS} labels={crashFreeLabels()} />
           <Card>
             <CardHeader>
-              <CardTitle>{t('Crash groups')}</CardTitle>
+              <CardTitle>{t('Error groups')}</CardTitle>
             </CardHeader>
             <CardContent className="px-0 pb-0">
               <DataTable
-                caption={t('Crash groups by crashes')}
+                caption={t('Error groups by crashes')}
                 // Events that are no exception form the row without a fingerprint.
                 rows={q.data ? toRecords(q.data).filter((r) => r.exception_fingerprint) : []}
                 rowId={(r) => String(r.exception_fingerprint ?? '')}
@@ -323,10 +323,21 @@ function seen(iso: string, timezone: string): string {
 
 /** App › Crashes › one group: when, how often, which versions, and the latest stack trace. */
 export function CrashPage({ fingerprint }: { fingerprint: string }) {
-  const { site, timezone, search } = useSite()
+  const { site, base, period, timezone, search } = useSite()
+  const info = useMetricInfo()
   const q = useCrashGroup(site.id, fingerprint)
   const g = q.data
   const filter = [{ dimension: 'exception_fingerprint', op: 'eq' as const, values: [fingerprint] }]
+  // The group's crashes and handled exceptions in the period (the latest event's fatal flag says only what it was).
+  const totals = useStats({
+    ...base,
+    ...period,
+    filters: [...(base.filters ?? []), ...filter],
+    metrics: ['crashes', 'exceptions'],
+  })
+  const counts = totals.data ? crashCounts(toRecords(totals.data)[0]) : undefined
+  const count = (n: number | undefined) =>
+    n === undefined ? MISSING : formatMetric(n, info('crashes').unit, 'table')
   const back = {
     label: t('Crashes'),
     link: {
@@ -360,7 +371,8 @@ export function CrashPage({ fingerprint }: { fingerprint: string }) {
   }
   const facts: [string, React.ReactNode][] = g
     ? [
-        [t('Kind'), g.fatal ? t('Crash') : t('Handled exception')],
+        [t('Crashes'), count(counts?.crashes)],
+        [t('Handled exceptions'), count(counts?.handled)],
         [t('First seen'), seen(g.first_seen, timezone)],
         [t('Last seen'), seen(g.last_seen, timezone)],
         [

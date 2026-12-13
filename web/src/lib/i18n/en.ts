@@ -3375,8 +3375,8 @@ export const en = {
     other: '{title}: share of visitors per day, top {count} versions',
   },
   'Crash group': 'Crash group',
-  'Crash groups': 'Crash groups',
-  'Crash groups by crashes': 'Crash groups by crashes',
+  'Error groups': 'Error groups',
+  'Error groups by crashes': 'Error groups by crashes',
   'No crashes in this period': 'No crashes in this period',
   'Errors the app reports show up here, grouped by cause.':
     'Errors the app reports show up here, grouped by cause.',
@@ -3384,8 +3384,8 @@ export const en = {
   'All crash groups': 'All crash groups',
   'No error with this fingerprint reached {name}.':
     'No error with this fingerprint reached {name}.',
-  Crash: 'Crash',
-  'Handled exception': 'Handled exception',
+  'Error group': 'Error group',
+  'Handled exceptions': 'Handled exceptions',
   Fingerprint: 'Fingerprint',
   "This crash group couldn't load.": "This crash group couldn't load.",
   Message: 'Message',
