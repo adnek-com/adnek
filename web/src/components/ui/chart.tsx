@@ -241,7 +241,8 @@ export function ChartCard({
             details={error}
           />
         ) : empty ? (
-          <div className={height}>{empty}</div>
+          // The body already has the card inset; the empty state's own inset would indent it twice.
+          <div className={cn(height, '*:px-0')}>{empty}</div>
         ) : view === 'table' && table ? (
           table
         ) : (

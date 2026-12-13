@@ -119,7 +119,10 @@ export function PathsPage() {
   } else if (!data || data.visits === 0) {
     content =
       mode === 'entry' || !page ? (
-        <NoDataEmpty />
+        // The body already has the card inset.
+        <div className="*:px-0">
+          <NoDataEmpty />
+        </div>
       ) : (
         <EmptyState
           title={t('No visits with {page} in this period', { page: middleTruncate(page, 40) })}
@@ -237,6 +240,8 @@ function PathsTable({
   const [sort, setSort] = useState<SortState>({ id: 'step', desc: false })
   return (
     <DataTable<Row>
+      // Full bleed like every card table: the cells bring their own inset.
+      className="-mx-(--card-p) w-auto"
       caption={t('Visits per page and step')}
       rows={rows}
       sort={sort}
