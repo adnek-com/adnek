@@ -106,6 +106,11 @@ breaking changes; they are listed under **Changed** or **Removed** with what to 
 
 ### Changed
 
+- **Matomo-compatible endpoint: `cdt` older than 24 hours is dropped.** A request whose `cdt` lies more than 24 hours
+  back is now dropped (reason `stale`, still `202`) instead of being stored at the time it arrives. This affects
+  replays of web server logs with Matomo's `import_logs.py`, which sends each line's time as `cdt`: only lines of the
+  last 24 hours are stored (before, older lines were counted at the import time, on the wrong day). Older logs cannot
+  be imported ([compatibility](docs/tracking/compatibility.md)).
 - **Terminology (0.1.0):** a site is a website, an app or a group, and the API says so. Site objects (REST
   `GET /api/v1/sites`, `getSite`, MCP `list_sites`) carry `kind` (`website`, `app`, `group`) instead of `profile` and
   `rollup`, `features` instead of `modules` and `ecommerce_enabled`, and for groups `site_ids` instead of
