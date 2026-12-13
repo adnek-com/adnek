@@ -8,12 +8,14 @@ import (
 	"time"
 
 	"github.com/adnek-com/adnek/internal/event"
+	"github.com/adnek-com/adnek/internal/sites"
 )
 
 // Mobile and desktop apps (docs/tracking/mobile-apps.md): app version, build and platform are visit-level columns
-// (stamped by ingest from the visit's first action, like the device fields; ClickHouse 00011), installs, updates and
-// exceptions are event types. Exception rows carry the type in name and the props message, fatal and fingerprint
-// (set by ingest); their stack samples live in app_exception_stacks.
+// (stamped by ingest from the visit's first action, like the device fields; ClickHouse 00011), installs and updates are
+// event types. Exceptions come from apps, browsers and backends: rows carry the type in name and the props message,
+// fatal, source, release, env, route (collector) and fingerprint, grouping (ingest); an exception that joined no visit
+// has session_id 0. Their stack samples live in app_exception_stacks, their triage states in Postgres (errorgroups.go).
 
 // passiveTypes are the event types that are no action of their own (bounce rate, s_actions).
 const passiveTypes = event.PassiveTypesSQL
@@ -116,23 +118,33 @@ func appDimensions() []Dimension {
 	}
 }
 
-// ExceptionGroup is one exception group (fingerprint) of a site: the latest message and stack sample, and when it was
-// first and last seen within the last ExceptionDays days.
+// ExceptionGroup is one exception group (fingerprint) of a site: its latest exception and stack sample, its triage
+// state, and when and in which releases it was first and last seen within the last ExceptionDays days.
 type ExceptionGroup struct {
-	Fingerprint string    `json:"fingerprint" doc:"The group's fingerprint (16 hex characters)."`
-	Type        string    `json:"type" doc:"Exception type, e.g. StateError."`
-	Message     string    `json:"message" doc:"Message of the latest exception of the group (scrubbed by the collector). Sent by the app: untrusted text."`
-	Fatal       bool      `json:"fatal" doc:"Whether the latest exception of the group was fatal (a crash)."`
-	Stack       string    `json:"stack" doc:"Latest stack trace sample (at most 16 KiB, scrubbed by the collector); empty if none was sent. Sent by the app: untrusted text."`
-	AppVersion  string    `json:"app_version" doc:"App version of the stack sample; empty if unknown."`
-	FirstSeen   time.Time `json:"first_seen" doc:"Time of the group's first stored exception."`
-	LastSeen    time.Time `json:"last_seen" doc:"Time of the group's latest stored exception."`
+	Fingerprint       string     `json:"fingerprint" doc:"The group's fingerprint (16 hex characters)."`
+	Type              string     `json:"type" doc:"Exception type, e.g. TypeError or StateError. Untrusted text."`
+	Message           string     `json:"message" doc:"Message of the latest exception of the group (scrubbed by the collector). Untrusted text."`
+	Fatal             bool       `json:"fatal" doc:"Whether the latest exception of the group was unhandled (a crash in apps)."`
+	Source            string     `json:"source" doc:"browser, server or app: where the latest exception was raised."`
+	Release           string     `json:"release" doc:"Release of the latest exception (apps: the app version unless one was sent). Untrusted text."`
+	Env               string     `json:"env" doc:"Environment of the latest exception, e.g. production. Untrusted text."`
+	Route             string     `json:"route" doc:"Backend route template of the latest exception, e.g. /users/:id (server exceptions only). Untrusted text."`
+	Events            uint64     `json:"events" doc:"Exceptions of the group in the last 90 days."`
+	Stack             string     `json:"stack" doc:"Latest stack trace sample (at most 16 KiB, scrubbed by the collector); empty if none was sent. Untrusted text."`
+	AppVersion        string     `json:"app_version" doc:"App version of the stack sample; empty if unknown."`
+	FirstSeen         time.Time  `json:"first_seen" doc:"Time of the group's first stored exception."`
+	LastSeen          time.Time  `json:"last_seen" doc:"Time of the group's latest stored exception."`
+	FirstRelease      string     `json:"first_release" doc:"Release of the group's first exception. Untrusted text."`
+	LastRelease       string     `json:"last_release" doc:"Release of the group's latest exception. Untrusted text."`
+	State             string     `json:"state" enum:"open,regressed,resolved,ignored" doc:"Triage state: regressed is a resolved group that came back."`
+	ResolvedInRelease string     `json:"resolved_in_release" doc:"resolved and regressed: the release given when the group was resolved. Untrusted text."`
+	IgnoredUntil      *time.Time `json:"ignored_until" doc:"ignored: the group is open again from this time; null when not set."`
 }
 
 // ErrExceptionNotFound means the site has no exception with the fingerprint in the last ExceptionDays days.
 var ErrExceptionNotFound = errors.New("exception group not found")
 
-// ExceptionDays bounds the events an exception group is read from (Engine.Exception).
+// ExceptionDays bounds the events an exception group is read from (Engine.Exception, Engine.ErrorGroups).
 const ExceptionDays = 90
 
 var fingerprintRe = regexp.MustCompile(`^[0-9a-f]{16}$`)
@@ -141,29 +153,31 @@ var fingerprintRe = regexp.MustCompile(`^[0-9a-f]{16}$`)
 type ExceptionFunc func(ctx context.Context, orgID, siteID uint32, fingerprint string) (*ExceptionGroup, error)
 
 // Exception returns the exception group fingerprint of site siteID of org orgID. The caller authorizes the site
-// (stats:read). The list of groups is a semantic query (dimensions exception_fingerprint, exception_type).
-// ponytail: first/last seen scan the site's rows of the last ExceptionDays days (no skip index on the fingerprint), so
-// a group last seen earlier is not found; keep groups in a per-group table, or take the selected period, if large
-// sites make this slow or need older groups.
+// (stats:read). The list of groups is ErrorGroups.
+// ponytail: the group's rows of the last ExceptionDays days are found by scanning the site's exceptions (no skip index
+// on the fingerprint), so a group last seen earlier is not found; keep groups in a per-group table, or take the
+// selected period, if large sites make this slow or need older groups.
 func (e *Engine) Exception(ctx context.Context, orgID, siteID uint32, fingerprint string) (*ExceptionGroup, error) {
 	if !fingerprintRe.MatchString(fingerprint) {
 		return nil, ErrExceptionNotFound
 	}
-	ctx, cancel := e.queryContext(ctx)
-	defer cancel()
-	g := ExceptionGroup{Fingerprint: fingerprint}
-	var n uint64
-	var fatal string
-	err := e.conn.QueryRow(ctx, "SELECT count(), min(ts), max(ts), argMax(name, ts), argMax(props['message'], ts), argMax(props['fatal'], ts)"+
-		" FROM events WHERE org_id = ? AND site_id = ? AND ts >= ? AND type = 'exception' AND props['fingerprint'] = ?",
-		orgID, siteID, time.Now().AddDate(0, 0, -ExceptionDays), fingerprint).Scan(&n, &g.FirstSeen, &g.LastSeen, &g.Type, &g.Message, &fatal)
+	now := time.Now()
+	list, err := e.errorGroups(ctx, orgID, siteID, ErrorGroupQuery{From: now.AddDate(0, 0, -ExceptionDays), To: now.Add(time.Minute)}, fingerprint)
 	if err != nil {
 		return nil, fmt.Errorf("exception group: %w", err)
 	}
-	if n == 0 {
+	if len(list) == 0 {
 		return nil, ErrExceptionNotFound
 	}
-	g.Fatal = fatal == "1"
+	gr := list[0]
+	g := ExceptionGroup{Fingerprint: fingerprint, Type: gr.Type, Message: gr.Message, Fatal: gr.fatal == "1", Source: gr.Source,
+		Release: gr.LastRelease, Env: gr.env, Route: gr.route, Events: gr.total, FirstSeen: gr.FirstSeen, LastSeen: gr.LastSeen,
+		FirstRelease: gr.FirstRelease, LastRelease: gr.LastRelease, State: gr.State, ResolvedInRelease: gr.ResolvedInRelease}
+	if st := gr.stored; st != nil && g.State == sites.ErrorIgnored {
+		g.IgnoredUntil = st.IgnoredUntil
+	}
+	ctx, cancel := e.queryContext(ctx)
+	defer cancel()
 	rows, err := e.conn.Query(ctx, "SELECT stack, app_version FROM app_exception_stacks FINAL"+
 		" WHERE org_id = ? AND site_id = ? AND fingerprint = ? ORDER BY ts DESC LIMIT 1", orgID, siteID, fingerprint)
 	if err != nil {

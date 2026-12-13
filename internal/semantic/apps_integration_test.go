@@ -18,7 +18,7 @@ import (
 )
 
 // TestIntegrationApps checks app analytics on a real ClickHouse: installs are passive, the app counters and crash-free
-// shares agree between raw events and the visits table, and an exception group reads its latest stack sample.
+// shares agree between raw events and the visits table, exceptions are passive (every visit here is a bounce), and an exception group reads its latest stack sample.
 func TestIntegrationApps(t *testing.T) {
 	ctx := t.Context()
 	ctr, err := tcclickhouse.Run(ctx, "clickhouse/clickhouse-server:25.8-alpine",
@@ -78,15 +78,19 @@ func TestIntegrationApps(t *testing.T) {
 		}
 		return res.Rows
 	}
-	metrics := []string{"visits", "installs", "updates", "exceptions", "crashes", "crash_free_visits", "crash_free_visitors", "bounce_rate"}
+	metrics := []string{"visits", "installs", "updates", "crash_free_visits", "crash_free_visitors", "bounce_rate"}
 	for name, cat := range map[string]*semantic.Catalog{"sessions table": semantic.DefaultCatalog(), "raw": semantic.DefaultCatalog().RawOnly()} {
-		if got, want := run(cat, metrics), [][]any{{uint64(3), uint64(1), uint64(1), uint64(2), uint64(1), 66.7, 66.7, 33.3}}; !reflect.DeepEqual(got, want) {
+		if got, want := run(cat, metrics), [][]any{{uint64(3), uint64(1), uint64(1), 66.7, 66.7, 100.0}}; !reflect.DeepEqual(got, want) {
 			t.Errorf("%s: totals = %v, want %v", name, got, want)
 		}
 		if got, want := run(cat, []string{"visits", "crashes", "crash_free_visits"}, "app_version", "platform"),
 			[][]any{{"1.0", "ios", uint64(1), uint64(1), 0.0}, {"1.1", "android", uint64(2), uint64(0), 100.0}}; !reflect.DeepEqual(got, want) {
 			t.Errorf("%s: by version = %v, want %v", name, got, want)
 		}
+	}
+	// Exceptions and crashes count per action (event mode), next to the crash-free shares of event rows.
+	if got, want := run(semantic.DefaultCatalog(), []string{"exceptions", "crashes", "crash_free_visits"}), [][]any{{uint64(2), uint64(1), 66.7}}; !reflect.DeepEqual(got, want) {
+		t.Errorf("exception totals = %v, want %v", got, want)
 	}
 	if got, want := run(semantic.DefaultCatalog(), []string{"exceptions", "crashes", "visitors"}, "exception_fingerprint", "exception_type"),
 		[][]any{{fp, "StateError", uint64(2), uint64(1), uint64(2)}}; !reflect.DeepEqual(got, want) {
@@ -104,7 +108,8 @@ func TestIntegrationApps(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := semantic.ExceptionGroup{Fingerprint: fp, Type: "StateError", Message: "latest", Fatal: false, Stack: "#0 pay (pay.dart:2:2)",
-		AppVersion: "1.1", FirstSeen: day.Add(time.Hour + 5*time.Second), LastSeen: day.Add(2*time.Hour + 9*time.Second)}
+		AppVersion: "1.1", FirstSeen: day.Add(time.Hour + 5*time.Second), LastSeen: day.Add(2*time.Hour + 9*time.Second),
+		Release: "1.1", Events: 2, FirstRelease: "1.0", LastRelease: "1.1", State: "open"}
 	if !reflect.DeepEqual(*g, want) {
 		t.Errorf("exception group = %+v, want %+v", *g, want)
 	}

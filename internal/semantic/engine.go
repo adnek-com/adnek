@@ -27,6 +27,7 @@ type Engine struct {
 	network      OrgSiteSource                     // nil until UseNetwork (own_websites channel, own-website traffic: network.go)
 	zones        SiteLister                        // nil until UseSiteZones (local-day rollups of sites outside UTC: rollup.go)
 	channelRules *orgCache[sites.ChannelRule]      // nil until UseChannelRules (custom_channel: channels.go)
+	errorStates  ErrorStateSource                  // nil until UseErrorStates (error group states: errorgroups.go)
 }
 
 // NewEngine returns an engine; timeout bounds every query (client context and ClickHouse max_execution_time).
