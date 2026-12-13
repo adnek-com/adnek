@@ -11,17 +11,18 @@ The collector checks credentials against its in-memory site list; a new or revok
 
 | Credential | How | For | What it changes |
 |---|---|---|---|
-| Ingest token | `Authorization: Bearer adks_…`: a service token with the permission `ingest:write` on the event's website or app (Organization › Tokens). `/api/v1/ingest/events` only. | Backends. Never put it into a page or an app. | No host check (`url` may be any `http(s)` URL, e.g. an API host). Visitor overrides `ip`, `ua`, `dnt` and, on exceptions, `route`. `ts` is taken as is (no `sent` correction). Exceptions get `props.source = "server"`. Rate limit per token (`ADNEK_INGEST_RATE`, `ADNEK_INGEST_BURST`). |
+| Ingest token | `Authorization: Bearer adks_…`: a service token with the permission `ingest:write` on the event's website or app (Settings › Organization › Service accounts). `/api/v1/ingest/events` only. | Backends. Never put it into a page or an app. | No host check (`url` may be any `http(s)` URL, e.g. an API host). Visitor overrides `ip`, `ua`, `dnt` and, on exceptions, `route`. `ts` is taken as is (no `sent` correction). Exceptions get `props.source = "server"`. Rate limit per token (`ADNEK_INGEST_RATE`, `ADNEK_INGEST_BURST`). |
 | Publishable key | Body field `key` per event, or `?key=adkw_…` in the request URL for every event (a body `key` overrides it). Both paths. | Browsers, SPAs, apps: the key is public. | Belongs to one website or app; several can be active (rotation with overlap). Optional allowed origins: a browser `Origin` outside the list is dropped (reason `key_origin`); requests without `Origin` (apps, servers) pass. Rate limit per key and client address, plus 20 times that per key. |
 | None | – | Existing snippets | As always: host check, request address and user agent. |
 
 Keys are managed under Settings › Tracking & snippets or with `GET`/`POST /api/v1/sites/{id}/keys` and
 `PATCH`/`DELETE /api/v1/sites/{id}/keys/{key_id}`; the key itself is shown once. The privacy setting
 **Accept events without a key** (`accept_without_key`, default on) is the switch that makes keys count: off, events
-without a key or token are dropped for that site (reason `no_key`) on every tracking endpoint.
+without a key or token are dropped for that website or app (reason `no_key`) on every tracking endpoint.
 
-A wrong, revoked or expired token, or one without `ingest:write` on any site, is a `401` for the whole request. An
-event for a site the token does not cover, an unknown or revoked key, a key of another site, and `ip`, `ua`, `dnt` or
+A wrong, revoked or expired token, a personal token, or one without `ingest:write` on any website or app is a `401`
+for the whole request. An event for a website or app the token does not cover, an unknown or revoked key, a key of
+another website or app, and `ip`, `ua`, `dnt` or
 `route` without a token are invalid events (`400`, listed in `invalid`). `/api/event` ignores the `Authorization`
 header and the override fields, as it always ignored unknown fields.
 
