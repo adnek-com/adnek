@@ -4,6 +4,7 @@ package semantic_test
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"testing"
 	"time"
@@ -194,5 +195,46 @@ func TestIntegrationErrorGroups(t *testing.T) {
 	if gs, err := eng3.ErrorGroups(ctx, 1, 3, semantic.ErrorGroupQuery{From: daysAgo(1).Add(30 * time.Second), To: now.Add(time.Minute), State: "all"}); err != nil ||
 		len(gs) != 1 || gs[0].Fingerprint != h || gs[0].State != sites.ErrorRegressed || gs[0].Regressed {
 		t.Errorf("after the regression: %+v %v", gs, err)
+	}
+
+	// An ignore until n more events expires by the fixed 90-day count (site 4), whatever period is listed: a long
+	// period with older exceptions does not open it early, a past period does not keep it ignored after it expired.
+	const early, late = "2222222222222222", "3333333333333333"
+	on4 := func(ev event.Event) event.Event { ev.SiteID = 4; return ev }
+	if err := db.WriteEvents(ctx, []event.Event{
+		on4(exc(early, daysAgo(150), 1, 1, "browser", "r1", "production", false)),
+		on4(exc(early, daysAgo(150).Add(time.Minute), 1, 1, "browser", "r1", "production", false)),
+		on4(exc(early, daysAgo(10), 1, 1, "browser", "r1", "production", false)), // the one counted when it was ignored
+		on4(exc(late, daysAgo(40), 2, 2, "browser", "r1", "production", false)),  // counted when it was ignored
+		on4(exc(late, daysAgo(1), 2, 2, "browser", "r1", "production", false)),   // one more: the ignore expired
+	}); err != nil {
+		t.Fatal(err)
+	}
+	eng4 := semantic.NewEngine(db.Conn, semantic.DefaultCatalog(), 10*time.Second)
+	eng4.UseErrorStates(fakeErrorStates{
+		{OrgID: 1, SiteID: 4, Fingerprint: early, State: sites.ErrorIgnored, IgnoreCount: 2, IgnoreBase: 1},
+		{OrgID: 1, SiteID: 4, Fingerprint: late, State: sites.ErrorIgnored, IgnoreCount: 1, IgnoreBase: 1},
+	})
+	state := func(from, to time.Time, fp string) string {
+		t.Helper()
+		gs, err := eng4.ErrorGroups(ctx, 1, 4, semantic.ErrorGroupQuery{From: from, To: to, State: "all"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, g := range gs {
+			if g.Fingerprint == fp {
+				return g.State
+			}
+		}
+		return "missing"
+	}
+	if got := state(daysAgo(200), now.Add(time.Minute), early); got != sites.ErrorIgnored {
+		t.Errorf("long period: %s, want ignored (1 exception in 90 days, open after 3)", got)
+	}
+	if got := state(daysAgo(45), daysAgo(30), late); got != sites.ErrorOpen {
+		t.Errorf("past period: %s, want open (2 exceptions in 90 days, open after 2)", got)
+	}
+	if _, err := eng4.ErrorGroups(ctx, 1, 4, semantic.ErrorGroupQuery{From: daysAgo(4000), To: now}); !errors.Is(err, semantic.ErrInvalidQuery) {
+		t.Errorf("a period over the range limit: %v", err)
 	}
 }

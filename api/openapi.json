@@ -19883,12 +19883,12 @@
             }
           },
           {
-            "description": "Last day (inclusive), YYYY-MM-DD in the site's time zone; default today.",
+            "description": "Last day (inclusive), YYYY-MM-DD in the site's time zone; default today. Max range 3660 days.",
             "explode": false,
             "in": "query",
             "name": "to",
             "schema": {
-              "description": "Last day (inclusive), YYYY-MM-DD in the site's time zone; default today.",
+              "description": "Last day (inclusive), YYYY-MM-DD in the site's time zone; default today. Max range 3660 days.",
               "type": "string"
             }
           },

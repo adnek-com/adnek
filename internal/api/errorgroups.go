@@ -48,7 +48,7 @@ func SetErrorGroupState(ctx context.Context, exception semantic.ExceptionFunc, s
 type ErrorGroupsInput struct {
 	ID      uint32 `path:"id" doc:"The website, app or group (site id)"`
 	From    string `query:"from" doc:"First day, YYYY-MM-DD in the site's time zone; default 29 days before to."`
-	To      string `query:"to" doc:"Last day (inclusive), YYYY-MM-DD in the site's time zone; default today."`
+	To      string `query:"to" doc:"Last day (inclusive), YYYY-MM-DD in the site's time zone; default today. Max range 3660 days."`
 	Source  string `query:"source" doc:"Only exceptions from browser, server or app."`
 	State   string `query:"state" doc:"open, regressed, resolved, ignored or all; default every state but ignored."`
 	Release string `query:"release" maxLength:"64" doc:"Only exceptions of this release (exception_release)."`

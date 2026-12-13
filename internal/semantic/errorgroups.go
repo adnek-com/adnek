@@ -11,7 +11,8 @@ import (
 )
 
 // Error groups (error tracking): the exception groups of a site with their counts, first and last seen, releases and
-// triage state (Postgres error_groups, read through ErrorStateSource). One ClickHouse query per call.
+// triage state (Postgres error_groups, read through ErrorStateSource). One ClickHouse query per call, plus one for the
+// fixed 90-day counts when a group is ignored until n more events.
 
 // ErrorStateSource loads the stored triage states of a site's exception groups (storage/postgres).
 type ErrorStateSource interface {
@@ -101,6 +102,9 @@ func (e *Engine) ErrorGroups(ctx context.Context, orgID, siteID uint32, q ErrorG
 	if !q.To.After(q.From) {
 		return nil, invalid("to must be after from")
 	}
+	if q.To.After(q.From.AddDate(0, 0, maxRangeDays)) {
+		return nil, invalid("range must not exceed %d days", maxRangeDays)
+	}
 	if !slices.Contains([]string{"", "all", sites.ErrorOpen, sites.ErrorRegressed, sites.ErrorResolved, sites.ErrorIgnored}, q.State) {
 		return nil, invalid("state must be all, open, regressed, resolved or ignored")
 	}
@@ -121,10 +125,38 @@ func (e *Engine) ErrorGroups(ctx context.Context, orgID, siteID uint32, q ErrorG
 	return out[:min(len(out), q.Limit)], nil
 }
 
+// recentCounts counts the exceptions of the groups fps in the last ExceptionDays days before now, the window
+// Exception's Events (an ignore's base) covers: an ignore until n more events expires by the same count whatever
+// period is listed. No query without fps.
+func (e *Engine) recentCounts(ctx context.Context, orgID, siteID uint32, now time.Time, fps []string) (map[string]uint64, error) {
+	out := map[string]uint64{}
+	if len(fps) == 0 {
+		return out, nil
+	}
+	ctx, cancel := e.queryContext(ctx)
+	defer cancel()
+	err := e.scanRows(ctx, "SELECT props['fingerprint'] AS fp, count() FROM events WHERE org_id = ? AND site_id = ? AND type = 'exception'"+
+		" AND ts >= ? AND ts < ? AND has(?, fp) GROUP BY fp", []any{orgID, siteID, now.AddDate(0, 0, -ExceptionDays), now.Add(time.Minute), fps},
+		func(scan func(...any) error) error {
+			var fp string
+			var n uint64
+			if err := scan(&fp, &n); err != nil {
+				return err
+			}
+			out[fp] = n
+			return nil
+		})
+	if err != nil {
+		return nil, fmt.Errorf("error group counts: %w", err)
+	}
+	return out, nil
+}
+
 // errorGroups runs errorGroupsSQL for q (fingerprint: one group only) and applies the stored states.
 func (e *Engine) errorGroups(ctx context.Context, orgID, siteID uint32, q ErrorGroupQuery, fingerprint string) ([]ErrorGroup, error) {
 	states := map[string]*sites.ErrorGroupState{}
 	resolvedFps, resolvedAt := []string{""}, []int64{0} // never empty: transform needs an array of a type
+	var counted []string                                // groups ignored until n more events
 	if e.errorStates != nil {
 		list, err := e.errorStates.ErrorGroupStates(ctx, orgID, siteID)
 		if err != nil {
@@ -132,10 +164,18 @@ func (e *Engine) errorGroups(ctx context.Context, orgID, siteID uint32, q ErrorG
 		}
 		for i := range list {
 			states[list[i].Fingerprint] = &list[i]
-			if list[i].State == sites.ErrorResolved {
+			switch {
+			case list[i].State == sites.ErrorResolved:
 				resolvedFps, resolvedAt = append(resolvedFps, list[i].Fingerprint), append(resolvedAt, list[i].UpdatedAt.UnixMilli())
+			case list[i].State == sites.ErrorIgnored && list[i].IgnoreCount > 0:
+				counted = append(counted, list[i].Fingerprint)
 			}
 		}
+	}
+	now := time.Now()
+	recent, err := e.recentCounts(ctx, orgID, siteID, now, counted)
+	if err != nil {
+		return nil, err
 	}
 	hit, hitArgs := []string{"ts >= ?", "ts < ?"}, []any{q.From, q.To}
 	for _, f := range []struct{ col, val string }{{"props['source']", q.Source}, {exceptionReleaseExpr, q.Release}, {"props['env']", q.Env}} {
@@ -162,7 +202,6 @@ func (e *Engine) errorGroups(ctx context.Context, orgID, siteID uint32, q ErrorG
 		return nil, fmt.Errorf("error groups: %w", err)
 	}
 	defer rows.Close()
-	now := time.Now()
 	var out []ErrorGroup
 	for rows.Next() {
 		var g ErrorGroup
@@ -193,7 +232,7 @@ func (e *Engine) errorGroups(ctx context.Context, orgID, siteID uint32, q ErrorG
 					}
 				}
 			}
-			g.State = st.Effective(now, g.total, regressedAt)
+			g.State = st.Effective(now, recent[g.Fingerprint], regressedAt)
 			g.Regressed = g.State == sites.ErrorRegressed && !regressedAt.Before(q.From)
 		}
 		out = append(out, g)

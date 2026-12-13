@@ -120,3 +120,15 @@ func (f *fakeStates) SetErrorGroupState(_ context.Context, s sites.ErrorGroupSta
 	f.got = append(f.got, s)
 	return s, nil
 }
+
+// list_error_groups is bounded like the other reports (the engine checks the period before any query).
+func TestListErrorGroupsRange(t *testing.T) {
+	eng := semantic.NewEngine(nil, semantic.DefaultCatalog(), time.Second) // never queried
+	srv := httptest.NewServer(Handler(Options{Sites: fakeSites{1: {{ID: 1, OrgID: 1, Timezone: "UTC"}}}, Engine: &fakeEngine{},
+		Auth: auth.New(writeVerifier{}, nil), ErrorGroups: eng.ErrorGroups}))
+	t.Cleanup(srv.Close)
+	res, text := call(t, connect(t, srv.URL, "pat"), "list_error_groups", map[string]any{"site_id": 1, "from": "2010-01-01", "to": "2026-12-07"})
+	if !res.IsError || !strings.Contains(text, "range must not exceed 3660 days") {
+		t.Errorf("list_error_groups = %v %s", res.IsError, text)
+	}
+}

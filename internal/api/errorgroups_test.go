@@ -121,3 +121,13 @@ func TestSetErrorGroupState(t *testing.T) {
 		t.Errorf("foreign site: %d", resp.Code)
 	}
 }
+
+// The period is bounded like the other reports (the engine checks it before any query): 422.
+func TestListErrorGroupsRange(t *testing.T) {
+	eng := semantic.NewEngine(nil, semantic.DefaultCatalog(), time.Second) // never queried
+	api := newTestAPIWith(t, Options{ErrorGroups: eng.ErrorGroups})
+	resp := api.Get("/api/v1/sites/1/error-groups?from=2010-01-01&to=2026-12-07", bearer("org1"))
+	if resp.Code != http.StatusUnprocessableEntity || !strings.Contains(resp.Body.String(), "range must not exceed 3660 days") {
+		t.Errorf("status = %d: %s", resp.Code, resp.Body)
+	}
+}
