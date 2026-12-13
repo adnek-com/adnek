@@ -557,6 +557,36 @@
         ],
         "type": "object"
       },
+      "App": {
+        "additionalProperties": false,
+        "properties": {
+          "build": {
+            "type": "string"
+          },
+          "device": {
+            "type": "string"
+          },
+          "device_type": {
+            "type": "string"
+          },
+          "os": {
+            "type": "string"
+          },
+          "os_version": {
+            "type": "string"
+          },
+          "platform": {
+            "type": "string"
+          },
+          "sdk": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "Attribution": {
         "additionalProperties": false,
         "properties": {
@@ -853,6 +883,22 @@
         },
         "required": [
           "events"
+        ],
+        "type": "object"
+      },
+      "Brand": {
+        "additionalProperties": false,
+        "properties": {
+          "brand": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "brand",
+          "version"
         ],
         "type": "object"
       },
@@ -1766,6 +1812,71 @@
           "tracking_host_strict",
           "kind",
           "cross_site"
+        ],
+        "type": "object"
+      },
+      "CreatedSiteKey": {
+        "additionalProperties": false,
+        "properties": {
+          "allowed_origins": {
+            "description": "Origins (scheme://host[:port]) browsers may send events with this key from; other Origin headers are dropped (reason key_origin). Requests without an Origin header (apps, servers) are accepted. Empty: any origin.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "created_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "created_by": {
+            "description": "User id of the creator; 0 if unknown or deleted.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "key": {
+            "description": "The publishable key (adkw_…). Shown only once; only its SHA-256 is stored.",
+            "type": "string"
+          },
+          "last4": {
+            "description": "The last four characters of the key.",
+            "type": "string"
+          },
+          "last_used_at": {
+            "description": "When an event last arrived with the key (updated at most once per minute); null if never.",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "description": "Display name, e.g. Website snippet or iOS app.",
+            "type": "string"
+          },
+          "revoked_at": {
+            "description": "When the key was revoked; null while active.",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "key",
+          "id",
+          "name",
+          "last4",
+          "allowed_origins",
+          "created_at",
+          "created_by",
+          "last_used_at",
+          "revoked_at"
         ],
         "type": "object"
       },
@@ -4384,6 +4495,39 @@
         ],
         "type": "object"
       },
+      "Hints": {
+        "additionalProperties": false,
+        "properties": {
+          "brands": {
+            "items": {
+              "$ref": "#/components/schemas/Brand"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "fullVersionList": {
+            "items": {
+              "$ref": "#/components/schemas/Brand"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "model": {
+            "type": "string"
+          },
+          "platform": {
+            "type": "string"
+          },
+          "platformVersion": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "Insights": {
         "additionalProperties": false,
         "properties": {
@@ -4669,6 +4813,33 @@
         ],
         "type": "object"
       },
+      "Item": {
+        "additionalProperties": false,
+        "properties": {
+          "category": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "price": {
+            "format": "double",
+            "type": "number"
+          },
+          "quantity": {
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "sku": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "sku"
+        ],
+        "type": "object"
+      },
       "JourneyAssist": {
         "additionalProperties": false,
         "properties": {
@@ -4831,6 +5002,66 @@
           "flows",
           "assists",
           "cross_site"
+        ],
+        "type": "object"
+      },
+      "Key": {
+        "additionalProperties": false,
+        "properties": {
+          "allowed_origins": {
+            "description": "Origins (scheme://host[:port]) browsers may send events with this key from; other Origin headers are dropped (reason key_origin). Requests without an Origin header (apps, servers) are accepted. Empty: any origin.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "created_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "created_by": {
+            "description": "User id of the creator; 0 if unknown or deleted.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "last4": {
+            "description": "The last four characters of the key.",
+            "type": "string"
+          },
+          "last_used_at": {
+            "description": "When an event last arrived with the key (updated at most once per minute); null if never.",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "description": "Display name, e.g. Website snippet or iOS app.",
+            "type": "string"
+          },
+          "revoked_at": {
+            "description": "When the key was revoked; null while active.",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "last4",
+          "allowed_origins",
+          "created_at",
+          "created_by",
+          "last_used_at",
+          "revoked_at"
         ],
         "type": "object"
       },
@@ -6112,6 +6343,10 @@
       "Privacy": {
         "additionalProperties": false,
         "properties": {
+          "accept_without_key": {
+            "description": "Accept events that carry neither a publishable key (adkw_…) nor an ingest token. Off: such events are dropped (reason no_key) on every tracking endpoint, so only integrations with a key or token reach the site.",
+            "type": "boolean"
+          },
           "allowed_hosts": {
             "description": "Extra host names whose pages may send events for this site (each with its subdomains), e.g. a staging host or localhost. The site domain and its subdomains are always allowed; events from other hosts are dropped.",
             "items": {
@@ -6242,13 +6477,18 @@
           "consent_mode",
           "location_detail",
           "cross_domain_linking",
-          "user_id_enabled"
+          "user_id_enabled",
+          "accept_without_key"
         ],
         "type": "object"
       },
       "PrivacyPatch": {
         "additionalProperties": false,
         "properties": {
+          "accept_without_key": {
+            "description": "Accept events without a publishable key or ingest token (off: dropped, reason no_key).",
+            "type": "boolean"
+          },
           "allowed_hosts": {
             "items": {
               "type": "string"
@@ -9186,6 +9426,66 @@
         ],
         "type": "object"
       },
+      "SiteKeyCreateInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "allowed_origins": {
+            "description": "Origins such as https://www.example.com that browsers may use the key from; empty: any.",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 20,
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "name": {
+            "description": "Display name, e.g. Website snippet or iOS app.",
+            "maxLength": 100,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "type": "object"
+      },
+      "SiteKeyPatchInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "allowed_origins": {
+            "description": "Replaces the stored list; empty: any origin.",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 20,
+            "type": "array"
+          },
+          "name": {
+            "maxLength": 100,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "SiteKeysOutputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "keys": {
+            "items": {
+              "$ref": "#/components/schemas/Key"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "keys"
+        ],
+        "type": "object"
+      },
       "SitePatch": {
         "additionalProperties": false,
         "properties": {
@@ -10933,6 +11233,198 @@
           "name"
         ],
         "type": "object"
+      },
+      "WireEvent": {
+        "additionalProperties": false,
+        "properties": {
+          "app": {
+            "$ref": "#/components/schemas/App",
+            "description": "App context (app sites only)."
+          },
+          "consent": {
+            "description": "The visitor consented: vid is used as visitor id (consent mode optional), events without it are dropped in consent mode required.",
+            "type": "boolean"
+          },
+          "currency": {
+            "description": "ISO 4217 code of the amounts; default the site currency.",
+            "pattern": "^[A-Z]{3}$",
+            "type": "string"
+          },
+          "discount": {
+            "format": "double",
+            "type": "number"
+          },
+          "dnt": {
+            "description": "Ingest token only: the visitor sent Do Not Track or Global Privacy Control.",
+            "type": "boolean"
+          },
+          "eid": {
+            "description": "Client event id, a random UUID v4 kept per event: a retried event is stored once.",
+            "type": "string"
+          },
+          "engaged": {
+            "description": "page_engagement: engaged time in milliseconds.",
+            "format": "double",
+            "type": "number"
+          },
+          "env": {
+            "description": "exception: environment such as production or staging (lower-cased, kept as 1-32 characters a-z, 0-9, _ or -, otherwise left out; other types ignore it).",
+            "type": "string"
+          },
+          "ip": {
+            "description": "Ingest token only: the visitor's IP address (anonymised by the collector like a request address; visitor id, exclusions and location use it).",
+            "type": "string"
+          },
+          "items": {
+            "description": "Products of product_view, cart_update and order.",
+            "items": {
+              "$ref": "#/components/schemas/Item"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "key": {
+            "description": "Publishable key (adkw_…) of the event's site; ?key= in the URL sets it for every event of the request.",
+            "type": "string"
+          },
+          "lang": {
+            "description": "Language tag, e.g. de-DE.",
+            "maxLength": 35,
+            "type": "string"
+          },
+          "name": {
+            "description": "event: the event name (1-200 characters); outlink and download: the target http(s) URL; exception: the exception type (1-200 characters); page_engagement: the page id. Ignored for other types.",
+            "type": "string"
+          },
+          "order_id": {
+            "description": "order and refund: the order id.",
+            "type": "string"
+          },
+          "props": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "Up to 30 properties, keys [A-Za-z0-9_.-]{1,64}, values up to 256 characters. search needs props.search, content types props.content_name; exception reads props.message and props.fatal.",
+            "type": "object"
+          },
+          "ref": {
+            "description": "Referrer URL.",
+            "maxLength": 2048,
+            "type": "string"
+          },
+          "release": {
+            "description": "exception: release of the code that raised it, e.g. 2026.12.13+abc123 (other types ignore it; longer values are cut). Apps fall back to app.version.",
+            "type": "string"
+          },
+          "revenue": {
+            "description": "order: grand total; refund: refunded amount; cart_update: cart total.",
+            "format": "double",
+            "type": "number"
+          },
+          "route": {
+            "description": "exception, ingest token only: route template such as /users/:id (longer values are cut).",
+            "type": "string"
+          },
+          "screen": {
+            "description": "Screen size, e.g. 1920x1080.",
+            "pattern": "^[0-9]{1,5}x[0-9]{1,5}$",
+            "type": "string"
+          },
+          "sent": {
+            "description": "Client clock at send time (Unix milliseconds): corrects ts for a device clock that is off. Ignored with an ingest token.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "shipping": {
+            "format": "double",
+            "type": "number"
+          },
+          "site": {
+            "description": "Id of the website or app (site_id); it must exist.",
+            "format": "int32",
+            "minimum": 1,
+            "type": "integer"
+          },
+          "stack": {
+            "description": "exception: the stack trace (cut at 16 KiB, scrubbed of e-mail and IP addresses, long digit runs and URL query strings).",
+            "type": "string"
+          },
+          "subtotal": {
+            "format": "double",
+            "type": "number"
+          },
+          "tax": {
+            "format": "double",
+            "type": "number"
+          },
+          "title": {
+            "description": "Page title.",
+            "maxLength": 512,
+            "type": "string"
+          },
+          "ts": {
+            "description": "Event time (Unix milliseconds), at most 24 hours old; older events are dropped. Future times count as now.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "type": {
+            "description": "Event type.",
+            "enum": [
+              "pageview",
+              "event",
+              "outlink",
+              "download",
+              "product_view",
+              "cart_update",
+              "order",
+              "refund",
+              "search",
+              "page_engagement",
+              "content_impression",
+              "content_interaction",
+              "app_install",
+              "app_update",
+              "exception"
+            ],
+            "type": "string"
+          },
+          "ua": {
+            "description": "Ingest token only: the visitor's user agent (bot filter, exclusions, visitor id, device).",
+            "type": "string"
+          },
+          "uadata": {
+            "$ref": "#/components/schemas/Hints",
+            "description": "High-entropy User-Agent Client Hints (navigator.userAgentData)."
+          },
+          "uid": {
+            "description": "User id; kept pseudonymised only with consent on sites that keep user ids.",
+            "maxLength": 200,
+            "type": "string"
+          },
+          "url": {
+            "description": "Page URL: absolute http(s), on app sites also app://\u003capp id\u003e/\u003cscreen\u003e. Without an ingest token it must be on the site's domain, a subdomain or an allowed host. Exceptions lose query string and fragment.",
+            "maxLength": 2048,
+            "type": "string"
+          },
+          "value": {
+            "description": "Numeric value of an event.",
+            "format": "double",
+            "type": "number"
+          },
+          "vid": {
+            "description": "Consented visitor id (16 lower-case hex characters); on app sites without consent the per-launch id.",
+            "pattern": "^[0-9a-f]{16}$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "site",
+          "type",
+          "url"
+        ],
+        "type": "object"
       }
     },
     "securitySchemes": {
@@ -10940,6 +11432,17 @@
         "description": "Personal or service token (adkp_…, adks_…; legacy adk_… until v1.0)",
         "scheme": "bearer",
         "type": "http"
+      },
+      "ingestToken": {
+        "description": "Service token (adks_…) with ingest:write, for backends. Never put it in a browser or app.",
+        "scheme": "bearer",
+        "type": "http"
+      },
+      "publishableKey": {
+        "description": "Publishable key (adkw_…) of one website or app, for browsers and apps; also accepted as the body field key per event.",
+        "in": "query",
+        "name": "key",
+        "type": "apiKey"
       },
       "session": {
         "description": "Browser session (web UI)",
@@ -12450,6 +12953,235 @@
           "dashboards"
         ],
         "x-adnek-permission": "shares:manage"
+      }
+    },
+    "/api/v1/ingest/events": {
+      "post": {
+        "description": "One event or an array of 1 to 50 (docs/tracking/server-side.md). Credentials, in this order: `Authorization: Bearer adks_…` (a service token with ingest:write on the event's site: no host check, visitor overrides ip, ua, dnt and route, ts without sent correction, rate limit per token), a publishable key (`key` per event or `?key=`; one site, optional allowed origins), or none (anonymous, the same as POST /api/event). The collector answers 202 as soon as the events are queued, also for events it drops on purpose (bots, opt-out, Do Not Track, exclusions, consent, no_key, key_origin, exception_rate: see the drop counts of the site). Served by the collector role; the browser snippet never sends a token.",
+        "operationId": "ingestEvents",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/WireEvent"
+                  },
+                  {
+                    "items": {
+                      "$ref": "#/components/schemas/WireEvent"
+                    },
+                    "maxItems": 50,
+                    "minItems": 1,
+                    "type": "array"
+                  }
+                ]
+              }
+            },
+            "text/plain": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/WireEvent"
+                  },
+                  {
+                    "items": {
+                      "$ref": "#/components/schemas/WireEvent"
+                    },
+                    "maxItems": 50,
+                    "minItems": 1,
+                    "type": "array"
+                  }
+                ]
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "Accepted (queued, or dropped on purpose)."
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    },
+                    "invalid": {
+                      "description": "400 only: every invalid event of the request, by its position.",
+                      "items": {
+                        "properties": {
+                          "detail": {
+                            "type": "string"
+                          },
+                          "index": {
+                            "type": "integer"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      "type": "array"
+                    },
+                    "title": {
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Invalid payload: malformed JSON, batch size, or invalid events (all listed in invalid; the batch is rejected as a whole). Also an unknown or revoked key, a key of another site, a site the token does not cover, and ip, ua, dnt or route without a token."
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    },
+                    "invalid": {
+                      "description": "400 only: every invalid event of the request, by its position.",
+                      "items": {
+                        "properties": {
+                          "detail": {
+                            "type": "string"
+                          },
+                          "index": {
+                            "type": "integer"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      "type": "array"
+                    },
+                    "title": {
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "The Authorization header holds no active ingest token (unknown, revoked, expired, or without ingest:write on any site)."
+          },
+          "413": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    },
+                    "invalid": {
+                      "description": "400 only: every invalid event of the request, by its position.",
+                      "items": {
+                        "properties": {
+                          "detail": {
+                            "type": "string"
+                          },
+                          "index": {
+                            "type": "integer"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      "type": "array"
+                    },
+                    "title": {
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Body over 64 KiB."
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    },
+                    "invalid": {
+                      "description": "400 only: every invalid event of the request, by its position.",
+                      "items": {
+                        "properties": {
+                          "detail": {
+                            "type": "string"
+                          },
+                          "index": {
+                            "type": "integer"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      "type": "array"
+                    },
+                    "title": {
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Rate limit exceeded; see Retry-After."
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    },
+                    "invalid": {
+                      "description": "400 only: every invalid event of the request, by its position.",
+                      "items": {
+                        "properties": {
+                          "detail": {
+                            "type": "string"
+                          },
+                          "index": {
+                            "type": "integer"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      "type": "array"
+                    },
+                    "title": {
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Queue unavailable; retry."
+          }
+        },
+        "security": [
+          {
+            "ingestToken": []
+          },
+          {
+            "publishableKey": []
+          },
+          {}
+        ],
+        "summary": "Send tracking events",
+        "tags": [
+          "tracking"
+        ],
+        "x-adnek-permission": "ingest:write"
       }
     },
     "/api/v1/instance/audit-events": {
@@ -21013,6 +21745,265 @@
           "query"
         ],
         "x-adnek-permission": "stats:read"
+      }
+    },
+    "/api/v1/sites/{id}/keys": {
+      "get": {
+        "description": "Active keys first, then revoked ones. Publishable keys (adkw_…) identify the integration that sends events to POST /api/v1/ingest/events or /api/event (body field key or ?key=): they are public (page source, app binaries), belong to one website or app, and several can be active at once, so a key can be rotated with overlap and revoked without touching the site id. With the privacy setting accept_without_key off, events without a key or ingest token are dropped. Collectors pick up changes within the site refresh interval (default 30 s). Server-side integrations use a service token with ingest:write instead.",
+        "operationId": "listSiteKeys",
+        "parameters": [
+          {
+            "description": "The website, app or group (site id)",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "The website, app or group (site id)",
+              "format": "int32",
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SiteKeysOutputBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "sites:read"
+            ]
+          }
+        ],
+        "summary": "List the publishable keys of a site",
+        "tags": [
+          "tracking"
+        ],
+        "x-adnek-permission": "sites:read"
+      },
+      "post": {
+        "description": "The response carries the key once (key); only its hash is stored. Groups have no keys. Publishable keys (adkw_…) identify the integration that sends events to POST /api/v1/ingest/events or /api/event (body field key or ?key=): they are public (page source, app binaries), belong to one website or app, and several can be active at once, so a key can be rotated with overlap and revoked without touching the site id. With the privacy setting accept_without_key off, events without a key or ingest token are dropped. Collectors pick up changes within the site refresh interval (default 30 s). Server-side integrations use a service token with ingest:write instead.",
+        "operationId": "createSiteKey",
+        "parameters": [
+          {
+            "description": "The website or app (site id)",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "The website or app (site id)",
+              "format": "int32",
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SiteKeyCreateInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreatedSiteKey"
+                }
+              }
+            },
+            "description": "Created"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "sites:manage"
+            ]
+          }
+        ],
+        "summary": "Create a publishable key",
+        "tags": [
+          "tracking"
+        ],
+        "x-adnek-permission": "sites:manage"
+      }
+    },
+    "/api/v1/sites/{id}/keys/{key_id}": {
+      "delete": {
+        "description": "Events with the key are rejected (400) once the collectors refreshed (default within 30 s). The key stays listed as revoked. Publishable keys (adkw_…) identify the integration that sends events to POST /api/v1/ingest/events or /api/event (body field key or ?key=): they are public (page source, app binaries), belong to one website or app, and several can be active at once, so a key can be rotated with overlap and revoked without touching the site id. With the privacy setting accept_without_key off, events without a key or ingest token are dropped. Collectors pick up changes within the site refresh interval (default 30 s). Server-side integrations use a service token with ingest:write instead.",
+        "operationId": "revokeSiteKey",
+        "parameters": [
+          {
+            "description": "The website or app (site id)",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "The website or app (site id)",
+              "format": "int32",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The key id",
+            "in": "path",
+            "name": "key_id",
+            "required": true,
+            "schema": {
+              "description": "The key id",
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "sites:manage"
+            ]
+          }
+        ],
+        "summary": "Revoke a publishable key",
+        "tags": [
+          "tracking"
+        ],
+        "x-adnek-permission": "sites:manage"
+      },
+      "patch": {
+        "description": "Omitted fields stay; revoked keys cannot be changed. Publishable keys (adkw_…) identify the integration that sends events to POST /api/v1/ingest/events or /api/event (body field key or ?key=): they are public (page source, app binaries), belong to one website or app, and several can be active at once, so a key can be rotated with overlap and revoked without touching the site id. With the privacy setting accept_without_key off, events without a key or ingest token are dropped. Collectors pick up changes within the site refresh interval (default 30 s). Server-side integrations use a service token with ingest:write instead.",
+        "operationId": "updateSiteKey",
+        "parameters": [
+          {
+            "description": "The website or app (site id)",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "The website or app (site id)",
+              "format": "int32",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The key id",
+            "in": "path",
+            "name": "key_id",
+            "required": true,
+            "schema": {
+              "description": "The key id",
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SiteKeyPatchInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Key"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "sites:manage"
+            ]
+          }
+        ],
+        "summary": "Rename a publishable key or change its allowed origins",
+        "tags": [
+          "tracking"
+        ],
+        "x-adnek-permission": "sites:manage"
       }
     },
     "/api/v1/sites/{id}/live": {

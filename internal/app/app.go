@@ -334,7 +334,7 @@ func Run(ctx context.Context, cfg config.Config, version string) error {
 				Realtime: rt, Shutdown: ctx.Done(), Goals: pg, GoalsChanged: eng.ForgetGoals,
 				CalcMetrics: pg, CalcChanged: eng.ForgetCalculatedMetrics, PropKeys: lim.PropKeys(eng.PropKeys),
 
-				Privacy: pg, Tracking: pg, Drops: dropCounts(cfg), UserIDKey: hasUserIDKey(cfg),
+				Privacy: pg, SiteKeys: pg, Tracking: pg, Drops: dropCounts(cfg), UserIDKey: hasUserIDKey(cfg),
 				SiteWriter: pg, SiteEvents: chdb, SitesChanged: refreshSites(reg, log),
 				OAuthGrants: pg, AuditLog: pg, Segments: pg,
 				Transitions: lim.Transitions(eng.Transitions),
