@@ -4139,4 +4139,62 @@ export const de: Catalog = {
   'Starts, submissions, drop-off fields': 'Starts, Absendungen, Abbruchfelder',
   'Plays, completion, time watched': 'Wiedergaben, Abschluss, Wiedergabezeit',
   'All forms': 'Alle Formulare',
+  Recordings: 'Aufzeichnungen',
+  Recording: 'Aufzeichnung',
+  'Replays of consented visits': 'Wiedergaben eingewilligter Besuche',
+  'Replays of sampled visits of visitors who consent, inputs masked (websites). Stored only while on.':
+    'Wiedergaben einer Stichprobe der Besuche mit Einwilligung, Eingaben maskiert (Websites). Gespeichert nur, solange eingeschaltet.',
+  'Loading recordings': 'Aufzeichnungen werden geladen',
+  "Recordings couldn't load.": 'Aufzeichnungen konnten nicht geladen werden.',
+  'Recordings, newest first': 'Aufzeichnungen, neueste zuerst',
+  'The only recording in this period': 'Die einzige Aufzeichnung in diesem Zeitraum',
+  'All {length} recordings in this period': 'Alle {length} Aufzeichnungen in diesem Zeitraum',
+  'Minimum length': 'Mindestlänge',
+  '{length} or longer': '{length} oder länger',
+  'Any length': 'Jede Länge',
+  'Minimum pages': 'Mindestanzahl Seiten',
+  '{count}+ pages': 'Ab {count} Seiten',
+  'Any pages': 'Beliebig viele Seiten',
+  'Recordings are visitor-level data. An admin can turn it on under Settings › General.':
+    'Aufzeichnungen sind Daten einzelner Besucher. Ein Admin kann sie unter Einstellungen › Allgemein einschalten.',
+  'Recordings need the visitor data permission for this website. Ask an owner or admin of the organization to add it to your role.':
+    'Aufzeichnungen brauchen die Berechtigung für Besucherdaten dieser Website. Bitte einen Inhaber oder Admin der Organisation, sie deiner Rolle hinzuzufügen.',
+  'Consented visits only, inputs masked. Every view is recorded in the audit log.':
+    'Nur Besuche mit Einwilligung, Eingaben maskiert. Jeder Aufruf wird im Audit-Log protokolliert.',
+  'No recordings in this period': 'Keine Aufzeichnungen in diesem Zeitraum',
+  'Only visitors who consent are recorded, and only the sampled share of them.':
+    'Aufgezeichnet werden nur Besucher mit Einwilligung, und davon nur der Stichprobenanteil.',
+  'Session recordings are off': 'Sitzungsaufzeichnungen sind ausgeschaltet',
+  'Turn on Recordings under Settings › Features, then update the snippet.':
+    'Aufzeichnungen unter Einstellungen › Funktionen einschalten, dann das Snippet aktualisieren.',
+  'Watch the recording at {clock}, {length}, {count} pages': {
+    one: 'Aufzeichnung von {clock} ansehen, {length}, {count} Seite',
+    other: 'Aufzeichnung von {clock} ansehen, {length}, {count} Seiten',
+  },
+  '{count} pages': { one: '{count} Seite', other: '{count} Seiten' },
+  'Its visit is no longer stored.': 'Der zugehörige Besuch ist nicht mehr gespeichert.',
+  'Recording at {clock}': 'Aufzeichnung von {clock}',
+  'Recording not found': 'Aufzeichnung nicht gefunden',
+  "This recording couldn't load.": 'Diese Aufzeichnung konnte nicht geladen werden.',
+  'It was deleted, has expired or belongs to another website.':
+    'Sie wurde gelöscht, ist abgelaufen oder gehört zu einer anderen Website.',
+  Position: 'Position',
+  Play: 'Abspielen',
+  'Skip inactivity': 'Inaktivität überspringen',
+  Speed: 'Geschwindigkeit',
+  'Watch recording {n}': 'Aufzeichnung {n} ansehen',
+  'Watch the recording': 'Aufzeichnung ansehen',
+  'Session recordings': 'Sitzungsaufzeichnungen',
+  Record: 'Aufzeichnen',
+  'Nothing is recorded while consent is ignored: recordings need consent.':
+    'Solange Einwilligungen ignoriert werden, wird nichts aufgezeichnet: Aufzeichnungen brauchen eine Einwilligung.',
+  'Share of visitors who consent that are recorded. Update the snippet after a change.':
+    'Anteil der Besucher mit Einwilligung, die aufgezeichnet werden. Nach einer Änderung das Snippet aktualisieren.',
+  'Off: every text is replaced by asterisks. Input values are always masked; mark elements with data-adnek-mask to keep them masked or data-adnek-block to leave them out.':
+    'Aus: Jeder Text wird durch Sternchen ersetzt. Eingaben sind immer maskiert; Elemente mit data-adnek-mask bleiben maskiert, mit data-adnek-block werden sie ausgelassen.',
+  'Recording {rate} of consented visits':
+    '{rate} der Besuche mit Einwilligung werden aufgezeichnet',
+  'Show page text': 'Seitentext zeigen',
+  'Recordings show page text': 'Aufzeichnungen zeigen Seitentext',
+  'Recordings mask page text': 'Aufzeichnungen maskieren Seitentext',
 }

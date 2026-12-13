@@ -303,6 +303,17 @@ export function init(cfg?: Record<string, string>): void {
     if (key() !== lk) pageview()
   }
 
+  // Extensions load from next to the script: <name>-<n>.js for <name>.js (adnek.js, the tracking host alias a.js, a
+  // proxy's s.js). Session recordings (data-recordings, docs/tracking/recordings.md): adnek-rec.js, once, and only
+  // with consent; it samples and checks the consent itself.
+  let rl = 0
+  const load = (n: string) => {
+    const x = document.createElement('script')
+    x.src = (script as HTMLScriptElement).src.replace(/\.js(\?|$)/, `-${n}.js$1`)
+    document.head.append(x)
+  }
+  const rec = () => vid && data.recordings && script?.src && !rl++ && load('rec')
+
   const cmd: Command = (type, a, b, c, d) => {
     try {
       // adnek('goal', id, revenue?) is Matomo's trackGoal: the event goal:<id> that manual goals count.
@@ -348,6 +359,7 @@ export function init(cfg?: Record<string, string>): void {
           vid = vs(granted ? xvid || vs() || hex(crypto.getRandomValues(new Uint8Array(8))) : '')
         // Consent sends what waited; a refusal drops it.
         for (const ev of held?.splice(0) || []) if (granted) post(ev)
+        rec()
       } else if (type === 'optout' || type === 'optin') {
         // The tracking host sets (or deletes) its opt-out cookie adnek_ignore; the collector drops every request that
         // carries it, from any site that sends to this host. Opting out also forgets the consent id.
@@ -419,13 +431,7 @@ export function init(cfg?: Record<string, string>): void {
   document.addEventListener('auxclick', onClick, { capture: true, passive: true })
 
   // Web Vitals, content tracking, form and media analytics and link decoration live in adnek-ext.js (§8), loaded only
-  // when enabled, from next to the script: <name>-ext.js for <name>.js (adnek.js, the tracking host alias a.js, a
-  // proxy's s.js); heatmaps likewise in <name>-hm.js.
-  const load = (n: string) => {
-    const x = document.createElement('script')
-    x.src = (script as HTMLScriptElement).src.replace(/\.js(\?|$)/, `-${n}.js$1`)
-    document.head.append(x)
-  }
+  // when enabled; heatmaps in adnek-hm.js on sampled page loads.
   if (script?.src) {
     if (
       data.vitals === 'true' ||

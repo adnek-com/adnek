@@ -77,6 +77,7 @@ var deErrors = map[string]string{ //nolint:gosec // G101 false positive: German 
 	"annotation":       "Anmerkung",
 	"dashboard":        "Dashboard",
 	"funnel":           "Trichter",
+	"recording":        "Aufzeichnung",
 	"report":           "Bericht",
 	"segment":          "Segment",
 	"share":            "Freigabe",
@@ -187,6 +188,8 @@ var deErrors = map[string]string{ //nolint:gosec // G101 false positive: German 
 	"the visits log is not available":                           "Das Besuchsprotokoll ist nicht verfügbar",
 	"the forms report is not available":                         "Der Formular-Bericht ist nicht verfügbar",
 	"the media report is not available":                         "Der Medien-Bericht ist nicht verfügbar",
+	"session recordings are not available":                      "Sitzungsaufzeichnungen sind nicht verfügbar",
+	"min_duration and min_pages must be >= 0":                   "min_duration und min_pages müssen >= 0 sein",
 	// Raw events and data export (export.go, internal/export).
 	"data export":                  "Datenexport",
 	"data export failed":           "Datenexport fehlgeschlagen",

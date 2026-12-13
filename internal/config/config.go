@@ -138,6 +138,19 @@ type Config struct {
 	// AuditRetentionMonths is how long audit events are kept; gdpr.* and instance.* events at least 36 months.
 	// 0 keeps everything.
 	AuditRetentionMonths int `env:"ADNEK_AUDIT_RETENTION_MONTHS" envDefault:"13"`
+	// Session recordings (docs/tracking/recordings.md). With an S3 endpoint the chunks go to that bucket (an
+	// S3-compatible store: AWS, MinIO, R2, Ceph …); without one they stay in ClickHouse.
+	RecordingsS3Endpoint      string `env:"ADNEK_RECORDINGS_S3_ENDPOINT"`
+	RecordingsS3Bucket        string `env:"ADNEK_RECORDINGS_S3_BUCKET"`
+	RecordingsS3Region        string `env:"ADNEK_RECORDINGS_S3_REGION" envDefault:"us-east-1"`
+	RecordingsS3AccessKey     string `env:"ADNEK_RECORDINGS_S3_ACCESS_KEY"`
+	RecordingsS3SecretKey     string `env:"ADNEK_RECORDINGS_S3_SECRET_KEY"`
+	RecordingsS3SecretKeyFile string `env:"ADNEK_RECORDINGS_S3_SECRET_KEY_FILE,file"`
+	// RecordingsRetentionDays is how long recordings are kept (1-180); RecordingsMaxMB and RecordingsSiteDayMB cap the
+	// compressed size of one recording and of one site per UTC day (0: no cap).
+	RecordingsRetentionDays int `env:"ADNEK_RECORDINGS_RETENTION_DAYS" envDefault:"30"`
+	RecordingsMaxMB         int `env:"ADNEK_RECORDINGS_MAX_MB" envDefault:"10"`
+	RecordingsSiteDayMB     int `env:"ADNEK_RECORDINGS_SITE_DAY_MB" envDefault:"1024"`
 	// SourceURL is where /source (linked from About) sends users for the source code of this instance (AGPL-3.0
 	// §13). Operators who run a modified version must point it at their own source.
 	SourceURL string `env:"ADNEK_SOURCE_URL" envDefault:"https://github.com/adnek-com/adnek"`
@@ -161,6 +174,7 @@ func Load() (Config, error) {
 	for _, f := range []struct{ val, file *string }{
 		{&c.SecretKey, &c.SecretKeyFile}, {&c.SMTPPassword, &c.SMTPPasswordFile}, {&c.AdminPassword, &c.AdminPasswordFile},
 		{&c.SecretKeyPrevious, &c.SecretKeyPreviousFile}, {&c.PseudonymKey, &c.PseudonymKeyFile},
+		{&c.RecordingsS3SecretKey, &c.RecordingsS3SecretKeyFile},
 	} {
 		if *f.val == "" {
 			*f.val = strings.TrimRight(*f.file, "\r\n")
@@ -298,6 +312,21 @@ func (c Config) Validate() error {
 	}
 	if u, err := url.Parse(c.SourceURL); err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
 		errs = append(errs, errors.New("ADNEK_SOURCE_URL must be an absolute http(s) URL of the source code"))
+	}
+	if c.RecordingsRetentionDays < 1 || c.RecordingsRetentionDays > 180 {
+		errs = append(errs, errors.New("ADNEK_RECORDINGS_RETENTION_DAYS must be between 1 and 180"))
+	}
+	if c.RecordingsMaxMB < 0 || c.RecordingsSiteDayMB < 0 {
+		errs = append(errs, errors.New("ADNEK_RECORDINGS_MAX_MB and ADNEK_RECORDINGS_SITE_DAY_MB must be >= 0"))
+	}
+	if c.RecordingsS3Endpoint != "" {
+		u, err := url.Parse(c.RecordingsS3Endpoint)
+		if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" || strings.Trim(u.Path, "/") != "" {
+			errs = append(errs, errors.New("ADNEK_RECORDINGS_S3_ENDPOINT must be an http(s) URL without a path, e.g. https://s3.eu-central-1.amazonaws.com"))
+		}
+		if c.RecordingsS3Bucket == "" || c.RecordingsS3AccessKey == "" || c.RecordingsS3SecretKey == "" {
+			errs = append(errs, errors.New("ADNEK_RECORDINGS_S3_ENDPOINT needs ADNEK_RECORDINGS_S3_BUCKET, _ACCESS_KEY and _SECRET_KEY"))
+		}
 	}
 	if c.AuditRetentionMonths < 0 || c.AuditRetentionMonths > 1200 {
 		errs = append(errs, errors.New("ADNEK_AUDIT_RETENTION_MONTHS must be between 1 and 1200 months, or 0 to keep audit events forever"))

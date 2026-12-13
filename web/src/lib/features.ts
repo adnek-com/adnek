@@ -19,6 +19,7 @@ export type FeatureId =
   | 'heatmaps'
   | 'insights'
   | 'app'
+  | 'recordings'
 
 export interface FeatureDef {
   id: FeatureId
@@ -102,6 +103,14 @@ export const FEATURES: FeatureDef[] = [
     id: 'app',
     label: t('App'),
     description: t('Versions, installs and crashes of a mobile app.'),
+  },
+  {
+    id: 'recordings',
+    label: t('Recordings'),
+    description: t(
+      'Replays of sampled visits of visitors who consent, inputs masked (websites). Stored only while on.',
+    ),
+    snippet: 'data-recordings',
   },
 ]
 

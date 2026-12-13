@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 )
 
@@ -56,6 +57,12 @@ func Snippet(origin string, s Site, org []Site, shared []string) string {
 	}
 	if !s.HasFeature(FeatureBehavior) {
 		attr("data-heartbeat", "0")
+	}
+	if s.Records() { // the recorder loads only for consented visitors in the sample (docs/tracking/recordings.md)
+		attr("data-recordings", strconv.Itoa(cmp.Or(p.RecordingSampleRate, DefaultRecordingSampleRate)))
+		if p.RecordingUnmaskText {
+			attr("data-recordings-text", "true")
+		}
 	}
 	own := OwnDomains(s, org)
 	// The consent id as a cookie on the registrable domain, shared by sibling subdomains (docs/tracking/multi-domain.md):

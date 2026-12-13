@@ -73,3 +73,22 @@ func TestSnippetCookieDomain(t *testing.T) {
 		}
 	}
 }
+
+func TestSnippetRecordings(t *testing.T) {
+	p := DefaultPrivacy()
+	p.RecordingSampleRate, p.RecordingUnmaskText = 25, true
+	s := Site{ID: 1, Domain: "example.com", Features: "behavior,recordings", Privacy: &p}
+	if got := Snippet("", s, nil, nil); !strings.Contains(got, ` data-recordings="25" data-recordings-text="true"`) {
+		t.Errorf("recordings on: %s", got)
+	}
+	cnil := p
+	cnil.ConsentMode = ConsentCookieless // consent is ignored: never recorded
+	for name, s := range map[string]Site{
+		"feature off": {ID: 1, Domain: "example.com", Features: "behavior", Privacy: &p},
+		"cookieless":  {ID: 1, Domain: "example.com", Features: "behavior,recordings", Privacy: &cnil},
+	} {
+		if got := Snippet("", s, nil, nil); strings.Contains(got, "data-recordings") {
+			t.Errorf("%s: %s", name, got)
+		}
+	}
+}

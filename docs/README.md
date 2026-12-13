@@ -35,6 +35,7 @@ Documentation for people who install, run, integrate and contribute to adnek.
 | [Bots and AI traffic](tracking/bots-and-ai.md) | The Bots and AI traffic reports, their sources and what can be detected |
 | [Form and media analytics](tracking/forms-and-media.md) | Form starts, submissions and drop-off fields; plays, completion and time watched of videos and audio |
 | [Subscriptions](tracking/subscriptions.md) | Subscription and in-app purchase events, refunds and the Subscriptions report |
+| [Session recordings](tracking/recordings.md) | Replays of consented visits: consent rule, masking, storage in S3 or ClickHouse, limits and retention |
 | [Mobile and desktop apps](tracking/mobile-apps.md) | App SDKs (Flutter), apps in adnek, crash reports and the app wire protocol |
 | [Compatibility with existing tracking code](tracking/compatibility.md) | Existing tracking code and SDKs send to adnek by changing the tracker URL |
 | [API, MCP, CLI and webhooks](api-and-mcp.md) | REST API, MCP for Claude, ChatGPT and other AI clients, the `adnek` CLI, alerts, webhooks, embedded dashboards |

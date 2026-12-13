@@ -7,12 +7,13 @@ import (
 	"github.com/adnek-com/adnek/internal/sites"
 )
 
-// DeleteSiteEvents deletes every event, visit row (visits), ecommerce item, exception stack sample, heatmap row and bot hit of a site (site deletion). Lightweight DELETE:
+// DeleteSiteEvents deletes every event, visit row (visits), ecommerce item, exception stack sample, heatmap row, bot hit
+// and recording chunk of a site (site deletion). Lightweight DELETE:
 // rows are masked at once and removed on the next merges, so reports stop counting them immediately.
 // ponytail: one synchronous lightweight DELETE per site; for very large sites switch to an async mutation
 // (ALTER TABLE … DELETE) or per-site partitions if this outgrows the caller's timeout.
 func (db *DB) DeleteSiteEvents(ctx context.Context, orgID, siteID uint32) error {
-	for _, table := range []string{"events", "visits", "ecommerce_items", "app_exception_stacks", "heatmaps", "bot_hits"} {
+	for _, table := range []string{"events", "visits", "ecommerce_items", "app_exception_stacks", "heatmaps", "bot_hits", "recording_chunks"} {
 		if err := db.Conn.Exec(ctx, "DELETE FROM "+table+" WHERE org_id = ? AND site_id = ?", orgID, siteID); err != nil {
 			return fmt.Errorf("delete site %s: %w", table, err)
 		}

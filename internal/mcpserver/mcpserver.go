@@ -98,6 +98,8 @@ type Options struct {
 	// get_media are not offered.
 	Forms semantic.FormsFunc
 	Media semantic.MediaFunc
+	// Recordings lists session recordings (metadata only, recordings.go); nil: list_recordings is not offered.
+	Recordings RecordingLister
 }
 
 // Challenger builds the OAuth challenges of /mcp; *oauth.Server implements it.
@@ -119,7 +121,7 @@ var toolPerms = map[string]authz.Permission{
 	"get_journeys": authz.StatsRead, "list_event_props": authz.StatsRead, "get_retention": authz.StatsRead,
 	"get_heatmap": authz.StatsRead, "get_attribution": authz.StatsRead, "get_paths": authz.StatsRead,
 	"get_experiments": authz.StatsRead, "get_bots": authz.StatsRead, "get_ai_traffic": authz.StatsRead,
-	"get_forms": authz.StatsRead, "get_media": authz.StatsRead,
+	"get_forms": authz.StatsRead, "get_media": authz.StatsRead, "list_recordings": authz.VisitsRead,
 }
 
 // writeTools change data. For every client type (OAuth grants, personal and service tokens) they are listed and
@@ -210,6 +212,7 @@ func Handler(o Options) http.Handler {
 	t.addExperiments(srv, readOnly) // experiments.go: get_experiments
 	t.addBots(srv, readOnly)        // bots.go: get_bots, get_ai_traffic
 	t.addFormsMedia(srv, readOnly)  // formsmedia.go: get_forms, get_media
+	t.addRecordings(srv, readOnly)  // recordings.go: list_recordings
 	srv.AddReceivingMiddleware(filterTools, scopeTenant)
 
 	// Stateless: no server->client requests are needed, and it scales horizontally without sticky sessions.

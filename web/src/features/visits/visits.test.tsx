@@ -62,6 +62,7 @@ const visit = (id: string, start: string, extra: Partial<Visit> = {}): Visit => 
 const detail: VisitDetail = {
   ...visit('a', '2026-12-10T14:02:00Z'),
   truncated: false,
+  recording_ids: [],
   action_list: [
     {
       ts: '2026-12-10T14:02:00Z',

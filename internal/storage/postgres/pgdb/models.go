@@ -563,6 +563,8 @@ type Site struct {
 	CrossSite           bool
 	AllSites            bool
 	HeatmapSample       int16
+	RecordingSampleRate int32
+	RecordingUnmaskText bool
 }
 
 type SiteGrant struct {

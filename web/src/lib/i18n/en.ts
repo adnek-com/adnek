@@ -4116,4 +4116,62 @@ export const en = {
   'Starts, submissions, drop-off fields': 'Starts, submissions, drop-off fields',
   'Plays, completion, time watched': 'Plays, completion, time watched',
   'All forms': 'All forms',
+  // session recordings (features/recordings, privacy pane)
+  Recordings: 'Recordings',
+  Recording: 'Recording',
+  'Replays of consented visits': 'Replays of consented visits',
+  'Replays of sampled visits of visitors who consent, inputs masked (websites). Stored only while on.':
+    'Replays of sampled visits of visitors who consent, inputs masked (websites). Stored only while on.',
+  'Loading recordings': 'Loading recordings',
+  "Recordings couldn't load.": "Recordings couldn't load.",
+  'Recordings, newest first': 'Recordings, newest first',
+  'The only recording in this period': 'The only recording in this period',
+  'All {length} recordings in this period': 'All {length} recordings in this period',
+  'Minimum length': 'Minimum length',
+  '{length} or longer': '{length} or longer',
+  'Any length': 'Any length',
+  'Minimum pages': 'Minimum pages',
+  '{count}+ pages': '{count}+ pages',
+  'Any pages': 'Any pages',
+  'Recordings are visitor-level data. An admin can turn it on under Settings › General.':
+    'Recordings are visitor-level data. An admin can turn it on under Settings › General.',
+  'Recordings need the visitor data permission for this website. Ask an owner or admin of the organization to add it to your role.':
+    'Recordings need the visitor data permission for this website. Ask an owner or admin of the organization to add it to your role.',
+  'Consented visits only, inputs masked. Every view is recorded in the audit log.':
+    'Consented visits only, inputs masked. Every view is recorded in the audit log.',
+  'No recordings in this period': 'No recordings in this period',
+  'Only visitors who consent are recorded, and only the sampled share of them.':
+    'Only visitors who consent are recorded, and only the sampled share of them.',
+  'Session recordings are off': 'Session recordings are off',
+  'Turn on Recordings under Settings › Features, then update the snippet.':
+    'Turn on Recordings under Settings › Features, then update the snippet.',
+  'Watch the recording at {clock}, {length}, {count} pages': {
+    one: 'Watch the recording at {clock}, {length}, {count} page',
+    other: 'Watch the recording at {clock}, {length}, {count} pages',
+  },
+  '{count} pages': { one: '{count} page', other: '{count} pages' },
+  'Its visit is no longer stored.': 'Its visit is no longer stored.',
+  'Recording at {clock}': 'Recording at {clock}',
+  'Recording not found': 'Recording not found',
+  "This recording couldn't load.": "This recording couldn't load.",
+  'It was deleted, has expired or belongs to another website.':
+    'It was deleted, has expired or belongs to another website.',
+  Position: 'Position',
+  Play: 'Play',
+  'Skip inactivity': 'Skip inactivity',
+  Speed: 'Speed',
+  'Watch recording {n}': 'Watch recording {n}',
+  'Watch the recording': 'Watch the recording',
+  'Session recordings': 'Session recordings',
+  Record: 'Record',
+  'Nothing is recorded while consent is ignored: recordings need consent.':
+    'Nothing is recorded while consent is ignored: recordings need consent.',
+  'Share of visitors who consent that are recorded. Update the snippet after a change.':
+    'Share of visitors who consent that are recorded. Update the snippet after a change.',
+  'Off: every text is replaced by asterisks. Input values are always masked; mark elements with data-adnek-mask to keep them masked or data-adnek-block to leave them out.':
+    'Off: every text is replaced by asterisks. Input values are always masked; mark elements with data-adnek-mask to keep them masked or data-adnek-block to leave them out.',
+  'Recording {rate} of consented visits': 'Recording {rate} of consented visits',
+  'Show page text': 'Show page text',
+  'Recordings show page text': 'Recordings show page text',
+  'Recordings mask page text': 'Recordings mask page text',
 } satisfies Record<string, Message>

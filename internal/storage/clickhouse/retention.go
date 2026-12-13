@@ -22,7 +22,7 @@ func (db *DB) DeleteEventsBefore(ctx context.Context, orgID, siteID uint32, befo
 	if n == 0 {
 		return 0, nil
 	}
-	for _, d := range []struct{ table, ts string }{{"visits", "start"}, {"ecommerce_items", "ts"}, {"app_exception_stacks", "ts"}, {"heatmaps", "hour"}, {"bot_hits", "ts"}} {
+	for _, d := range []struct{ table, ts string }{{"visits", "start"}, {"ecommerce_items", "ts"}, {"app_exception_stacks", "ts"}, {"heatmaps", "hour"}, {"bot_hits", "ts"}, {"recording_chunks", "ts"}} {
 		if err := db.Conn.Exec(ctx, "DELETE FROM "+d.table+" WHERE org_id = ? AND site_id = ? AND "+d.ts+" < ?", orgID, siteID, before); err != nil {
 			return 0, fmt.Errorf("delete old rows of %s: %w", d.table, err)
 		}

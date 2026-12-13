@@ -9,6 +9,8 @@ var aliases = map[string]string{
 	"/a.js":     "/adnek.js",
 	"/a-ext.js": "/adnek-ext.js",
 	"/a-hm.js":  "/adnek-hm.js",
+	"/a-rec.js": "/adnek-rec.js",
+	"/r":        "/api/rec",
 	"/e":        "/api/event",
 	"/optout":   "/api/optout",
 	"/optin":    "/api/optin",

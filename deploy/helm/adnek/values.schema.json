@@ -140,7 +140,7 @@
       "type": "object",
       "description": "ADNEK_* environment variables (plaintext ConfigMap). Credentials are rejected: put them under secrets or into secrets.existingSecret.",
       "patternProperties": {
-        "^ADNEK_(SECRET_KEY|SECRET_KEY_PREVIOUS|PSEUDONYM_KEY|[A-Z0-9_]*PASSWORD|POSTGRES_URL|CLICKHOUSE_URL|CLICKHOUSE_READ_URL|NATS_URL|VALKEY_URL)$": {
+        "^ADNEK_(SECRET_KEY|SECRET_KEY_PREVIOUS|PSEUDONYM_KEY|[A-Z0-9_]*PASSWORD|POSTGRES_URL|CLICKHOUSE_URL|CLICKHOUSE_READ_URL|NATS_URL|VALKEY_URL|RECORDINGS_S3_ACCESS_KEY|RECORDINGS_S3_SECRET_KEY)$": {
           "not": {},
           "description": "A credential in the plaintext ConfigMap: set it under secrets (or in secrets.existingSecret). The *_FILE path variants are allowed."
         }
@@ -171,7 +171,9 @@
         "secretKeyPrevious": { "type": "string" },
         "pseudonymKey": { "type": "string" },
         "smtpPassword": { "type": "string" },
-        "adminPassword": { "type": "string" }
+        "adminPassword": { "type": "string" },
+        "recordingsS3AccessKey": { "type": "string" },
+        "recordingsS3SecretKey": { "type": "string" }
       }
     },
     "migrations": {

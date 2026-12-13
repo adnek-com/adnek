@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -97,3 +98,37 @@ func TestBucketPut(t *testing.T) {
 
 // Sign is sign for the external integration test (bucket setup, reading objects back).
 var Sign = sign
+
+// Get and Delete send signed bodiless requests; a non-2xx answer is a *PutError with the S3 error code.
+func TestBucketGetDelete(t *testing.T) {
+	store := map[string]string{"/b/k/1": "data"}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("X-Amz-Content-Sha256") != emptyHash || !strings.HasPrefix(r.Header.Get("Authorization"), "AWS4-HMAC-SHA256 ") {
+			w.WriteHeader(http.StatusForbidden)
+			return
+		}
+		switch v, ok := store[r.URL.Path]; {
+		case r.Method == http.MethodDelete:
+			delete(store, r.URL.Path)
+			w.WriteHeader(http.StatusNoContent)
+		case !ok:
+			w.WriteHeader(http.StatusNotFound)
+			_, _ = io.WriteString(w, "<Error><Code>NoSuchKey</Code><Message>gone</Message></Error>")
+		default:
+			_, _ = io.WriteString(w, v)
+		}
+	}))
+	defer srv.Close()
+	b := Bucket{Endpoint: srv.URL, Region: "us-east-1", Name: "b", AccessKey: "a", Secret: "s", HTTP: srv.Client()}
+	ctx := context.Background()
+	if got, err := b.Get(ctx, "k/1"); err != nil || string(got) != "data" {
+		t.Fatalf("get = %q, %v", got, err)
+	}
+	if err := b.Delete(ctx, "k/1"); err != nil {
+		t.Fatal(err)
+	}
+	var pe *PutError
+	if _, err := b.Get(ctx, "k/1"); !errors.As(err, &pe) || pe.Code != "NoSuchKey" {
+		t.Fatalf("deleted object: %v", err)
+	}
+}

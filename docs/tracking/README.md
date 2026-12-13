@@ -32,8 +32,8 @@ block names like `analytics.` or `stats.`. Setup: [multi-domain tracking](multi-
 
 Copy it from Settings › Tracking & snippets: adnek builds it in one place (the `snippet` field of
 `GET /api/v1/sites/{id}`) with every attribute the website's settings call for: `data-require-consent` or
-`data-cookieless` from the consent mode, `data-vitals`, `data-content`, `data-forms`, `data-media` and
-`data-heartbeat` from the features, `data-domains` from its domain and allowed hosts, `data-cookie-domain` when its tracking host is on its own registrable
+`data-cookieless` from the consent mode, `data-vitals`, `data-content`, `data-forms`, `data-media`, `data-heatmaps`,
+`data-recordings` and `data-heartbeat` from the features, `data-domains` from its domain and allowed hosts, `data-cookie-domain` when its tracking host is on its own registrable
 domain (and no other website of the organization is), and `data-cross-domain` from cross-domain linking or from recognizing visitors across websites and apps.
 The first-run card, ⌘K "Copy tracking snippet", the setup wizard and `adnek bootstrap` print the same snippet. After
 changing those settings, update the snippet on your pages.
@@ -61,6 +61,7 @@ Put it in `<head>`. `defer` and `async` both work; `defer` keeps execution order
 | `data-vitals`, `data-content` | off | `"true"` loads the extension for Web Vitals or content tracking from next to the script: `/adnek-ext.js`, or `/a-ext.js` for `/a.js` (`<name>-ext.js` for `<name>.js`) ([tracking extensions](#tracking-extensions)). |
 | `data-heatmaps` | off | The percent of page loads that record [heatmaps](heatmaps.md) (clicks, mouse moves, scroll reach); they load `adnek-hm.js` from next to the script. `data-heatmaps-consent="true"`: send heatmap data only after consent. Both set by the snippet when the Heatmaps feature is on. |
 | `data-forms`, `data-media` | off | `"true"` loads the same extension for form or media analytics ([forms and media](forms-and-media.md)). |
+| `data-recordings`, `data-recordings-text` | off | Session recordings: the share of consented visits to record in percent, and `"true"` to show page text. After `adnek('consent', true)` the tracker loads `/adnek-rec.js` (`<name>-rec.js`) from next to the script ([session recordings](recordings.md)). |
 | `data-cross-domain` | none | Hosts (space or comma separated) whose links carry the consented visitor id `adnek_xd`; set by the snippet when cross-domain linking is on ([tracking extensions](#tracking-extensions)). |
 
 The script finds its own tag through `document.currentScript`, or the first `script[data-site]` when it is loaded

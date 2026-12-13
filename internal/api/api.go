@@ -124,6 +124,10 @@ type Options struct {
 	HostProbe  *HostProbe
 	// Visits serves the visits log and visitor profiles (visits.go); nil: those endpoints answer 503.
 	Visits VisitLog
+	// Recordings lists session recordings, RecordingPlayer streams their events to the web UI (recordings.go); nil:
+	// those endpoints answer 503 / 404.
+	Recordings      RecordingLog
+	RecordingPlayer RecordingPlayer
 	// AuditIDs pseudonymises visitor ids in audit rows; nil: visitor views are audited without a target.
 	AuditIDs *audit.IDHasher
 	// Funnels stores funnel definitions (funnels.go); RunFunnel computes them (semantic.Engine.Funnel behind the
@@ -441,6 +445,7 @@ func Register(mux *http.ServeMux, o Options) huma.API {
 	registerOrgManage(api, h)
 	registerNotify(api, h)
 	registerVisits(api, h)
+	registerRecordings(api, h)
 	registerExport(api, h) // export.go: raw events, data export to a bucket
 	registerDashboards(api, h)
 	registerDistribution(api, h)

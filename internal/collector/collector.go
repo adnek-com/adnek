@@ -91,11 +91,11 @@ var (
 
 	eventsTotal = promauto.NewCounterVec(prometheus.CounterOpts{
 		Name: "adnek_collector_events_total",
-		Help: "Events received by the collector by source (adnek|matomo) and result (accepted|invalid|dropped).",
+		Help: "Events received by the collector by source (adnek|matomo|recording) and result (accepted|invalid|dropped).",
 	}, []string{"source", "result"})
 	droppedTotal = promauto.NewCounterVec(prometheus.CounterOpts{
 		Name: "adnek_collector_dropped_total",
-		Help: "Events dropped by the collector by source (adnek|matomo) and reason (bot|optout|dnt|ip|user_agent|host|tracking_host|consent|rate|stale|unsupported|feature); user_id_no_key counts kept events whose user id was dropped (no ADNEK_SECRET_KEY).",
+		Help: "Events dropped by the collector by source (adnek|matomo|recording) and reason (bot|optout|dnt|ip|user_agent|host|tracking_host|consent|rate|stale|unsupported|feature); user_id_no_key counts kept events whose user id was dropped (no ADNEK_SECRET_KEY).",
 	}, []string{"source", "reason"})
 )
 
@@ -141,6 +141,8 @@ func (c *Collector) Routes(mux *http.ServeMux) {
 		w.Header().Set("Allow", "POST, OPTIONS")
 		http.Error(w, http.StatusText(http.StatusMethodNotAllowed), http.StatusMethodNotAllowed)
 	})
+	mux.HandleFunc("POST /api/rec", c.handleRecording) // recording.go
+	mux.HandleFunc("OPTIONS /api/rec", handlePreflight)
 	optOutRoutes(mux) // optout.go
 	aliasRoutes(mux)  // aliases.go
 	c.matomoRoutes(mux)

@@ -25,7 +25,7 @@ breaking changes; they are listed under **Changed** or **Removed** with what to 
   ClickHouse table `heatmaps`, removed by retention and site deletion). Behavior › Heatmaps draws them on the live page
   in a frame (the page must allow framing by the adnek origin), with the most-clicked elements and the scroll reach as
   tables; REST `getHeatmap` and MCP `get_heatmap`. In consent mode required and with the Strict EU preset heatmap data
-  needs consent. `adnek.js` grows by about 90 B gzip (budget 3472 B with forms and media). The UI's CSP allows `frame-src https:`.
+  needs consent. `adnek.js` grows by about 90 B gzip (budget 3520 B with forms, media and recordings). The UI's CSP allows `frame-src https:`.
   Migrations (additive): Postgres `00087_heatmaps`, ClickHouse `00022_heatmaps`. Proxies that serve the tracker under
   another name also proxy `<name>-hm.js` → `/adnek-hm.js` for heatmaps.
 - Bots and AI traffic ([docs/tracking/bots-and-ai.md](docs/tracking/bots-and-ai.md)): bot requests are kept as bot
@@ -53,6 +53,17 @@ breaking changes; they are listed under **Changed** or **Removed** with what to 
   bounce rates stay as they were. Tracker: `adnek.js` 3.35 KB gzipped (+28 B), `adnek-ext.js` 3.6 KB (+2.2 KB, loaded
   only for Web Vitals, content tracking, forms or media). Migrations (additive): Postgres `00088_feature_forms_media`,
   ClickHouse `00024_form_media_passive`.
+- Session recordings ([docs/tracking/recordings.md](docs/tracking/recordings.md)): the website feature **Recordings**
+  adds `data-recordings` to the snippet; after `adnek('consent', true)` the tracker loads `adnek-rec.js` (rrweb), which
+  records a sampled share of consented tabs (Settings › Privacy › Session recordings, default 10 %) with every input
+  value and, by default, all page text masked (`data-adnek-mask`, `data-adnek-block`). Never in consent mode
+  cookieless and never with Do Not Track or GPC. Uploads go to `POST /api/rec` (`/r` on tracking hosts) and are stored
+  in an S3-compatible bucket (`ADNEK_RECORDINGS_S3_*`) or in ClickHouse, capped per recording and per website and day
+  (`ADNEK_RECORDINGS_MAX_MB`, `ADNEK_RECORDINGS_SITE_DAY_MB`) and kept `ADNEK_RECORDINGS_RETENTION_DAYS` (30); GDPR
+  erasure and site deletion delete them. **Behavior › Recordings** lists them with their visits (filters, segments,
+  minimum length and pages) and plays them (skip inactivity, speed, page timeline); visits link to their recordings.
+  REST `listRecordings`, `getRecording` (`visits:read`), MCP `list_recordings` (metadata only). Migrations: Postgres
+  `00089_recordings`, ClickHouse `00025_recording_chunks`.
 - Mobile and desktop app analytics ([docs/tracking/mobile-apps.md](docs/tracking/mobile-apps.md)): the site kind
   **App** (app ids as domain) with the App module; the collector accepts `app://` screen URLs, client timestamps up to
   24 hours old (`ts`, corrected for device clock skew with `sent`), the app context (`app`), per-launch visitor ids

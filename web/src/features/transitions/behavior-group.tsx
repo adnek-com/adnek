@@ -2,6 +2,7 @@ import { Link, useRouterState } from '@tanstack/react-router'
 import { NavGroupHeader, NavItem } from '@/components/ui/nav-item'
 import { FORM_ALIASES } from '@/features/forms/forms-api'
 import { MEDIA_ALIASES } from '@/features/media/media-api'
+import { RecordingsNavItem } from '@/features/recordings/recordings-nav-item'
 import { PerformanceNavItem } from '@/features/tracking/performance'
 import { VisitsNavItem } from '@/features/visits/visits-nav-item'
 import type { Site } from '@/lib/api/client'
@@ -27,8 +28,8 @@ export function BehaviorGroup({
   site: Site
   current: boolean
   /**
-   * A group: Engagement and Retention only; no Transitions, Paths, Forms, Media, Heatmaps, Performance or Visits
-   * log.
+   * A group: Engagement and Retention only; no Transitions, Paths, Forms, Media, Heatmaps, Performance, Visits log
+   * or Recordings.
    */
   group?: boolean
   variant: 'column' | 'page'
@@ -45,6 +46,7 @@ export function BehaviorGroup({
   const media = !group && hasFeature(site, 'media')
   // Heatmaps are recorded per website.
   const heatmaps = !group && site.kind !== 'app' && hasFeature(site, 'heatmaps')
+  const recordings = !group && hasFeature(site, 'recordings')
   const visible =
     !filter ||
     [
@@ -75,9 +77,11 @@ export function BehaviorGroup({
       'heatmaps',
       'clicks',
       'scroll',
+      'recordings',
+      'session replay',
     ].some((x) => x.includes(filter))
   const inVisits = useRouterState({
-    select: (s) => /^\/sites\/\d+\/(visits|performance)/.test(s.location.pathname),
+    select: (s) => /^\/sites\/\d+\/(visits|performance|recordings)/.test(s.location.pathname),
   })
   const inEngagement = useRouterState({
     select: (s) => /^\/sites\/\d+\/engagement/.test(s.location.pathname),
@@ -238,6 +242,7 @@ export function BehaviorGroup({
         )}
         {performance && <PerformanceNavItem siteId={siteId} page={page} />}
         {!group && <VisitsNavItem siteId={siteId} page={page} />}
+        {recordings && <RecordingsNavItem siteId={siteId} page={page} />}
       </div>
     </>
   )

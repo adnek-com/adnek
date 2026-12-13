@@ -32,6 +32,10 @@ const (
 	handlerTimeout = ackWait - 10*time.Second
 )
 
+// fetchMaxBytes bounds a fetched batch by size as well as by count: session recording parts are large, and a full
+// batch of them (two in flight) would otherwise hold hundreds of MB in the worker. Above any single message size.
+var fetchMaxBytes = 32 << 20
+
 // maxDeliver is how often a message may fail in batches before it is handled alone (see Consume).
 var maxDeliver uint64 = 5
 
@@ -322,7 +326,7 @@ func Consume(ctx context.Context, js jetstream.JetStream, durable string, batchS
 			}
 		}
 		fctx, cancel := context.WithTimeout(ctx, maxWait)
-		batch, err := cons.Fetch(batchSize, jetstream.FetchContext(fctx))
+		batch, err := cons.Fetch(batchSize, jetstream.FetchMaxBytes(fetchMaxBytes), jetstream.FetchContext(fctx))
 		var (
 			delivered int
 			msgs      []jetstream.Msg
