@@ -1,0 +1,6 @@
+{
+  "description": "Other props of an exception keep the 256-character limit: a longer value is rejected.",
+  "path": "/api/v1/ingest/events",
+  "body": {"site": 1, "type": "exception", "url": "https://shop.de/", "name": "Error", "props": {"message": "m", "component": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}},
+  "status": 400
+}

@@ -85,3 +85,16 @@ func TestExceptionFingerprintFormat(t *testing.T) {
 		}
 	}
 }
+
+// exception_visitors counts errors that joined no visit (with a forwarded IP and user agent they are real visitors),
+// and its definition says so.
+func TestExceptionVisitorsVisitless(t *testing.T) {
+	m := DefaultCatalog().metricByID["exception_visitors"]
+	if strings.Contains(m.expr, linked) {
+		t.Errorf("expr %q leaves out visitless errors", m.expr)
+	}
+	if strings.Contains(m.Details, "not counted") || !strings.Contains(m.Details, "Errors that joined no visit count too") ||
+		!strings.Contains(m.Details, "one visitor per day") {
+		t.Errorf("details = %q", m.Details)
+	}
+}

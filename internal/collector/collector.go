@@ -514,7 +514,7 @@ func (c *Collector) validateOne(ctx context.Context, p *payload) error {
 		if !propKeyRe.MatchString(k) {
 			return fmt.Errorf("invalid prop key %q", k)
 		}
-		if utf8.RuneCountInString(v) > maxPropValue {
+		if utf8.RuneCountInString(v) > maxPropValue && (p.Type != event.TypeException || k != event.PropMessage) { // validateApp cuts it
 			return fmt.Errorf("prop %q value too long", k)
 		}
 	}

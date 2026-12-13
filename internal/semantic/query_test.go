@@ -134,6 +134,30 @@ func TestCompile(t *testing.T) {
 			wantArgs: day1,
 		},
 		{
+			name: "an exception filter reads no pageviews: per-page visitors and visits are those with the error there",
+			q: Query{SiteIDs: []uint32{1}, From: "2026-01-01", To: "2026-01-01", Metrics: []string{"exceptions", "visitors", "visits", "exception_visitors"},
+				Dimensions: []string{"page"}, Filters: []Filter{{Dimension: "exception_fingerprint", Op: "eq", Values: []string{"0123456789abcdef"}}}},
+			wantSQL: "SELECT path AS d0, countIf(type = 'exception') AS m0, uniqIf(visitor_id, session_id != 0) AS m1, uniqIf(session_id, session_id != 0) AS m2, uniqIf(visitor_id, type = 'exception') AS m3" +
+				" FROM events WHERE org_id = ? AND site_id IN (?) AND ts >= ? AND ts < ? AND props['fingerprint'] = ? GROUP BY d0 ORDER BY m0 DESC LIMIT 100",
+			wantArgs: append(day1[:4:4], "0123456789abcdef"),
+		},
+		{
+			name: "grouped by an exception dimension under a page filter: no page scope either",
+			q: Query{SiteIDs: []uint32{1}, From: "2026-01-01", To: "2026-01-01", Metrics: []string{"visitors"},
+				Dimensions: []string{"exception_type"}, Filters: []Filter{{Dimension: "page", Op: "eq", Values: []string{"/pay"}}}},
+			wantSQL: "SELECT name AS d0, uniqIf(visitor_id, session_id != 0) AS m0" +
+				" FROM events WHERE org_id = ? AND site_id IN (?) AND ts >= ? AND ts < ? AND type = 'exception' AND path = ? GROUP BY d0 ORDER BY m0 DESC LIMIT 100",
+			wantArgs: append(day1[:4:4], "/pay"),
+		},
+		{
+			name: "a negative or empty exception filter keeps pageviews: page-scoped as before",
+			q: Query{SiteIDs: []uint32{1}, From: "2026-01-01", To: "2026-01-01", Metrics: []string{"visitors"}, Dimensions: []string{"page"},
+				Filters: []Filter{{Dimension: "exception_fingerprint", Op: "neq", Values: []string{"0123456789abcdef"}}, {Dimension: "exception_env", Op: "eq", Values: []string{""}}}},
+			wantSQL: "SELECT path AS d0, uniqIf(visitor_id, type = 'pageview') AS m0" +
+				" FROM events WHERE org_id = ? AND site_id IN (?) AND ts >= ? AND ts < ? AND props['fingerprint'] != ? AND props['env'] = ? GROUP BY d0 ORDER BY m0 DESC LIMIT 100",
+			wantArgs: append(day1[:4:4], "0123456789abcdef", ""),
+		},
+		{
 			name: "url and title are page-scoped too",
 			q: Query{SiteIDs: []uint32{1}, From: "2026-01-01", To: "2026-01-01",
 				Metrics: []string{"visitors"}, Dimensions: []string{"url", "title"}},
