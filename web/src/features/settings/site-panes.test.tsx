@@ -493,8 +493,12 @@ describe('Error tracking settings', () => {
       ],
     })
     expect(await screen.findByText('Website snippet')).toBeInTheDocument()
-    expect(screen.getAllByText(/adkw_…k1z9/).length).toBeGreaterThan(0)
-    expect(screen.getAllByText(/https:\/\/shop\.example/).length).toBeGreaterThan(0)
+    // Phone rows: the key once (name cell), the origins as the second line; the ⋯ always shown.
+    expect(screen.getAllByText(/adkw_…k1z9/)).toHaveLength(1)
+    expect(screen.getByText('https://shop.example')).toBeInTheDocument()
+    expect(
+      screen.getByRole('button', { name: 'Actions for Website snippet (adkw_…k1z9)' }),
+    ).not.toHaveClass('opacity-0')
     expect(screen.getAllByText('Revoked').length).toBeGreaterThan(0)
 
     const user = userEvent.setup()
@@ -507,14 +511,22 @@ describe('Error tracking settings', () => {
     expect(within(dialog).getByText(/is not an origin/)).toBeInTheDocument()
     expect(http.POST).not.toHaveBeenCalledWith('/api/v1/sites/{id}/keys', expect.anything())
     await user.clear(origins)
-    await user.type(origins, 'https://Shop.example/, https://app.shop.example')
+    await user.type(
+      origins,
+      'https://Shop.example:443/, http://app.shop.example:80, https://x.example:8443',
+    )
     await user.click(within(dialog).getByRole('button', { name: 'Create key' }))
     expect(http.POST).toHaveBeenCalledWith(
       '/api/v1/sites/{id}/keys',
       expect.objectContaining({
         body: {
           name: 'iOS app',
-          allowed_origins: ['https://shop.example', 'https://app.shop.example'],
+          // Default ports go, like the API's NormalizeKey; others stay.
+          allowed_origins: [
+            'https://shop.example',
+            'http://app.shop.example',
+            'https://x.example:8443',
+          ],
         },
       }),
     )
@@ -523,6 +535,15 @@ describe('Error tracking settings', () => {
     expect(
       within(shown).getByText(/data-api=".*\/api\/event\?key=adkw_secretvalue1234"/),
     ).toBeInTheDocument()
+    // The plaintext key is not kept in the mutation cache once the form is gone (only the dialog has it).
+    await waitFor(() =>
+      expect(
+        qc
+          .getMutationCache()
+          .getAll()
+          .some((m) => JSON.stringify(m.state.data ?? '').includes('adkw_secretvalue1234')),
+      ).toBe(false),
+    )
   })
 
   it('hides key editing without sites:manage', async () => {

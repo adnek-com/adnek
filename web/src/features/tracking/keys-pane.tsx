@@ -26,6 +26,7 @@ import { api, type Site, unwrap } from '@/lib/api/client'
 import type { components } from '@/lib/api/schema.gen'
 import { isAppSite } from '@/lib/features'
 import { t, tr } from '@/lib/i18n'
+import { cn } from '@/lib/utils'
 
 export type SiteKey = components['schemas']['Key']
 type CreatedKey = components['schemas']['CreatedSiteKey']
@@ -53,6 +54,8 @@ function useKeyMutations(siteId: number) {
       mutationFn: (body: KeyFields): Promise<CreatedKey> =>
         unwrap(api.POST('/api/v1/sites/{id}/keys', { params: { path: { id: siteId } }, body })),
       onSuccess,
+      // The plaintext key lives only in the dialog: never kept in the mutation cache after it closes.
+      gcTime: 0,
     }),
     update: useMutation({
       mutationFn: ({ id, ...body }: KeyFields & { id: number }) =>
@@ -76,12 +79,21 @@ function useKeyMutations(siteId: number) {
   }
 }
 
-/** "https://a.example, https://b.example" → the list (commas or white space, no empties, no duplicates). */
+/**
+ * "https://a.example, https://b.example" → the list (commas or white space, no empties, no duplicates), normalised
+ * like the API (sites.NormalizeKey): lower case, no trailing slash, no default port (:443 https, :80 http).
+ */
 export const parseOrigins = (s: string) => [
   ...new Set(
     s
       .split(/[\s,]+/)
-      .map((o) => o.trim().replace(/\/$/, '').toLowerCase())
+      .map((o) =>
+        o
+          .trim()
+          .replace(/\/$/, '')
+          .toLowerCase()
+          .replace(/^(https:\/\/[^/]+):443$|^(http:\/\/[^/]+):80$/, '$1$2'),
+      )
       .filter(Boolean),
   ),
 ]
@@ -154,7 +166,11 @@ function Keys({ site }: { site: Site }) {
       id: 'created',
       header: t('Created'),
       kind: 'metric',
-      className: 'w-32 text-left max-md:hidden',
+      // Plain like Last used: a date is emphasised only while the list is sorted by it.
+      className: cn(
+        'w-32 text-left max-md:hidden',
+        sort.id !== 'created' && 'font-normal text-fg-muted',
+      ),
       value: (k) => Date.parse(k.created_at),
       render: (k) => formatDate(k.created_at),
     },
@@ -162,6 +178,7 @@ function Keys({ site }: { site: Site }) {
       id: 'last_used',
       header: t('Last used'),
       kind: 'metric',
+      emphasis: sort.id === 'last_used',
       className: 'w-32 text-left max-md:hidden',
       value: (k) => (k.last_used_at ? Date.parse(k.last_used_at) : 0),
       render: (k) => <RelTime iso={k.last_used_at} />,
@@ -212,6 +229,7 @@ function Keys({ site }: { site: Site }) {
         rowHeight="double"
         sort={sort}
         onSortChange={setSort}
+        rowActionsVisible
         rowActions={
           canEdit
             ? [
@@ -234,7 +252,8 @@ function Keys({ site }: { site: Site }) {
         error={keys.isError ? errorText(keys.error) : undefined}
         onRetry={() => void keys.refetch()}
         listRow={{
-          secondary: (k) => `${keyDisplay(k)} · ${k.allowed_origins.join(', ') || t('Any origin')}`,
+          // The key cell already shows adkw_…last4.
+          secondary: (k) => k.allowed_origins.join(', ') || t('Any origin'),
           trailing: (k) => <Status k={k} />,
         }}
         empty={<EmptyState title={t('No publishable keys yet')} />}
