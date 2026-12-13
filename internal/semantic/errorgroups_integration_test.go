@@ -155,4 +155,43 @@ func TestIntegrationErrorGroups(t *testing.T) {
 	if g, err := eng.Exception(ctx, 1, 1, d); err != nil || g.State != "resolved" || g.ResolvedInRelease != "r2" || g.FirstRelease != "r1" {
 		t.Errorf("exception d = %+v %v", g, err)
 	}
+
+	// Regressions are judged from the resolution on (site 3): exceptions of an older release after it, which stay
+	// resolved, neither hide a later regressing exception nor turn a regressed group back to resolved.
+	const f, h = "ffffffffffffffff", "1111111111111111"
+	on3 := func(ev event.Event) event.Event { ev.SiteID = 3; return ev }
+	if err := db.WriteEvents(ctx, []event.Event{
+		on3(exc(f, daysAgo(20), 1, 1, "browser", "r2", "production", false)),
+		on3(exc(f, daysAgo(15), 1, 1, "browser", "r1", "production", false)), // r1 raised it before the resolution
+		on3(exc(f, daysAgo(5), 1, 1, "browser", "r1", "production", false)),  // old client after the resolution
+		on3(exc(f, daysAgo(1), 1, 1, "browser", "r2", "production", false)),  // the resolving release again: regressed
+		on3(exc(h, daysAgo(20), 2, 2, "browser", "r2", "production", false)),
+		on3(exc(h, daysAgo(15), 2, 2, "browser", "r1", "production", false)),
+		on3(exc(h, daysAgo(1), 2, 2, "browser", "r2", "production", false)),
+		on3(exc(h, daysAgo(1).Add(time.Minute), 2, 2, "browser", "r1", "production", false)), // latest: an old client
+	}); err != nil {
+		t.Fatal(err)
+	}
+	eng3 := semantic.NewEngine(db.Conn, semantic.DefaultCatalog(), 10*time.Second)
+	eng3.UseErrorStates(fakeErrorStates{
+		{OrgID: 1, SiteID: 3, Fingerprint: f, State: sites.ErrorResolved, ResolvedInRelease: "r2", UpdatedAt: daysAgo(10)},
+		{OrgID: 1, SiteID: 3, Fingerprint: h, State: sites.ErrorResolved, ResolvedInRelease: "r2", UpdatedAt: daysAgo(10)},
+	})
+	gs, err := eng3.ErrorGroups(ctx, 1, 3, semantic.ErrorGroupQuery{From: daysAgo(2), To: now.Add(time.Minute), State: "all"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, g := range gs {
+		if g.State != sites.ErrorRegressed || !g.Regressed || g.New {
+			t.Errorf("group %s: state %s regressed %v new %v, want a regression in the period", g.Fingerprint, g.State, g.Regressed, g.New)
+		}
+	}
+	if len(gs) != 2 {
+		t.Errorf("site 3: %d groups", len(gs))
+	}
+	// A period after the regressing exception: still regressed, but the regression is not new in it.
+	if gs, err := eng3.ErrorGroups(ctx, 1, 3, semantic.ErrorGroupQuery{From: daysAgo(1).Add(30 * time.Second), To: now.Add(time.Minute), State: "all"}); err != nil ||
+		len(gs) != 1 || gs[0].Fingerprint != h || gs[0].State != sites.ErrorRegressed || gs[0].Regressed {
+		t.Errorf("after the regression: %+v %v", gs, err)
+	}
 }

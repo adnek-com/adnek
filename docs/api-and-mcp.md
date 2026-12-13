@@ -234,11 +234,12 @@ value (the median).
 **New errors** watches the whole website or app (no `filter`; `metric` and `threshold` play no part). It sends one
 message for every complete period with new or regressed error groups, listing up to 10 of them (type, message,
 events) and how many more there are; quiet periods send nothing and there is no "back to normal". A group is new when
-its first exception within the last 90 days lies in the period; a resolved group counts when its first exception
-after it was resolved lies in it and it regressed (an exception of the resolving release, of a release first seen
-afterwards, or without a release). Ignored groups never count. Webhook payloads add `error_groups` (`fingerprint`,
-`type`, `message`, `events`, `kind` `new` or `regressed`, `release`; type, message and release are untrusted text sent
-by the website, backend or app) and `more_error_groups`.
+its first exception within the last 90 days lies in the period; a resolved group counts when its first regressing
+exception after it was resolved lies in it (an exception of the resolving release, of a release first seen
+afterwards, or without a release; exceptions of older releases in between stay resolved and change nothing). Ignored
+groups never count. Webhook payloads add `error_groups` (`fingerprint`, `type`, `message`, `events`, `kind` `new` or
+`regressed`, `release`; type, message and release are untrusted text sent by the website, backend or app) and
+`more_error_groups`.
 
 **Tracking stops** watches the whole website or app (no `filter`; `metric` and `period` play no part) and is checked
 every 5 minutes. It sends "Tracking stopped" once when the last event is *threshold* hours old and "Tracking resumed"

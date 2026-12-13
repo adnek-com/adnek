@@ -50,17 +50,17 @@ type ErrorGroup struct {
 	State             string    `json:"state" enum:"open,regressed,resolved,ignored" doc:"Triage state: regressed is a resolved group that came back."`
 	ResolvedInRelease string    `json:"resolved_in_release" doc:"The release a resolved group was resolved in (empty when none was given). Untrusted text."`
 	// New and Regressed say what happened in the period (new_error_group alerts, error_group webhooks): the group's first
-	// exception lies in it, or the group regressed with its first exception after it was resolved lying in it.
+	// exception lies in it, or the group regressed with its first regressing exception after it was resolved lying in it
+	// (sites.ErrorGroupState.Regresses: exceptions of older releases that stay resolved do not count).
 	New       bool `json:"-"`
 	Regressed bool `json:"-"`
 	// StateSince is when the stored state was set (zero without one): a regression is keyed by the resolution it undoes.
 	StateSince time.Time `json:"-"`
 
-	stored               *sites.ErrorGroupState
-	env, route, fatal    string
-	total                uint64    // exceptions in the lookback
-	lastReleaseFirstSeen time.Time // the latest exception's release: its first exception of the group
-	previous             time.Time // the latest exception before the period (zero: none)
+	stored            *sites.ErrorGroupState
+	env, route, fatal string
+	total             uint64    // exceptions in the lookback
+	previous          time.Time // the latest exception before the period (zero: none)
 }
 
 // ErrorGroupsFunc lists error groups (Engine.ErrorGroups); querylimit wraps it.
@@ -73,12 +73,16 @@ const errorGroupsCap = 5000
 
 // errorGroupsSQL aggregates the exception rows of a site per group and release, then per group. %s is the period
 // condition with the source/release/env filters (hit); the inner query also reads the lookback before the period.
+// back is a release's first exception after its group was resolved (the two arrays map resolved fingerprints to
+// their resolution in Unix milliseconds); the releases' rel, lo and back come back as arrays to judge a regression.
 const errorGroupsSQL = `SELECT fp, sum(n) AS events, sum(u), uniqMerge(v), min(lo), max(hi), argMin(rel, lo), argMax(rel, hi),
- argMax(lo, hi), argMax(typ, hi), argMax(msg, hi), argMax(src, hi), argMax(env, hi), argMax(route, hi), argMax(fatal, hi),
- sum(total), max(prev)
+ argMax(typ, hi), argMax(msg, hi), argMax(src, hi), argMax(env, hi), argMax(route, hi), argMax(fatal, hi),
+ sum(total), max(prev), groupArray(rel), groupArray(lo), groupArray(back)
 FROM (WITH %s AS hit SELECT props['fingerprint'] AS fp, ` + exceptionReleaseExpr + ` AS rel, countIf(hit) AS n,
  countIf(hit AND props['fatal'] = '1') AS u, uniqStateIf(visitor_id, hit) AS v, min(ts) AS lo, max(ts) AS hi, count() AS total,
- maxIf(ts, ts < ?) AS prev, argMax(name, ts) AS typ, argMax(props['message'], ts) AS msg, argMax(props['source'], ts) AS src,
+ maxIf(ts, ts < ?) AS prev,
+ minIf(ts, toUnixTimestamp64Milli(ts) > transform(fp, CAST(? AS Array(String)), CAST(? AS Array(Int64)), toInt64(0))) AS back,
+ argMax(name, ts) AS typ, argMax(props['message'], ts) AS msg, argMax(props['source'], ts) AS src,
  argMax(props['env'], ts) AS env, argMax(props['route'], ts) AS route, argMax(props['fatal'], ts) AS fatal
  FROM events WHERE org_id = ? AND site_id = ? AND type = 'exception' AND ts >= ? AND ts < ?%s
  GROUP BY fp, rel)
@@ -113,6 +117,7 @@ func (e *Engine) ErrorGroups(ctx context.Context, orgID, siteID uint32, q ErrorG
 // errorGroups runs errorGroupsSQL for q (fingerprint: one group only) and applies the stored states.
 func (e *Engine) errorGroups(ctx context.Context, orgID, siteID uint32, q ErrorGroupQuery, fingerprint string) ([]ErrorGroup, error) {
 	states := map[string]*sites.ErrorGroupState{}
+	resolvedFps, resolvedAt := []string{""}, []int64{0} // never empty: transform needs an array of a type
 	if e.errorStates != nil {
 		list, err := e.errorStates.ErrorGroupStates(ctx, orgID, siteID)
 		if err != nil {
@@ -120,6 +125,9 @@ func (e *Engine) errorGroups(ctx context.Context, orgID, siteID uint32, q ErrorG
 		}
 		for i := range list {
 			states[list[i].Fingerprint] = &list[i]
+			if list[i].State == sites.ErrorResolved {
+				resolvedFps, resolvedAt = append(resolvedFps, list[i].Fingerprint), append(resolvedAt, list[i].UpdatedAt.UnixMilli())
+			}
 		}
 	}
 	hit, hitArgs := []string{"ts >= ?", "ts < ?"}, []any{q.From, q.To}
@@ -133,7 +141,7 @@ func (e *Engine) errorGroups(ctx context.Context, orgID, siteID uint32, q ErrorG
 		lookback = q.From
 	}
 	extra := ""
-	args := append(hitArgs, q.From)
+	args := append(hitArgs, q.From, resolvedFps, resolvedAt)
 	args = append(args, orgID, siteID, lookback, q.To)
 	if fingerprint != "" {
 		extra = " AND props['fingerprint'] = ?"
@@ -151,8 +159,11 @@ func (e *Engine) errorGroups(ctx context.Context, orgID, siteID uint32, q ErrorG
 	var out []ErrorGroup
 	for rows.Next() {
 		var g ErrorGroup
+		var rels []string
+		var firsts, backs []time.Time
 		if err := rows.Scan(&g.Fingerprint, &g.Events, &g.Unhandled, &g.Visitors, &g.FirstSeen, &g.LastSeen, &g.FirstRelease,
-			&g.LastRelease, &g.lastReleaseFirstSeen, &g.Type, &g.Message, &g.Source, &g.env, &g.route, &g.fatal, &g.total, &g.previous); err != nil {
+			&g.LastRelease, &g.Type, &g.Message, &g.Source, &g.env, &g.route, &g.fatal, &g.total, &g.previous,
+			&rels, &firsts, &backs); err != nil {
 			return nil, fmt.Errorf("error groups: scan: %w", err)
 		}
 		g.FirstSeen, g.LastSeen = g.FirstSeen.UTC(), g.LastSeen.UTC()
@@ -163,11 +174,17 @@ func (e *Engine) errorGroups(ctx context.Context, orgID, siteID uint32, q ErrorG
 		if st := states[g.Fingerprint]; st != nil {
 			g.stored = st
 			g.StateSince = st.UpdatedAt
-			g.State = st.Effective(now, g.total, g.LastSeen, g.LastRelease, g.lastReleaseFirstSeen)
+			var regressedAt time.Time // the first exception after the resolution that regresses the group
 			if st.State == sites.ErrorResolved {
 				g.ResolvedInRelease = st.ResolvedInRelease
+				for i, rel := range rels {
+					if b := backs[i]; b.Unix() > 0 && st.Regresses(rel, firsts[i]) && (regressedAt.IsZero() || b.Before(regressedAt)) {
+						regressedAt = b
+					}
+				}
 			}
-			g.Regressed = g.State == sites.ErrorRegressed && (g.previous.IsZero() || g.previous.Before(st.UpdatedAt))
+			g.State = st.Effective(now, g.total, regressedAt)
+			g.Regressed = g.State == sites.ErrorRegressed && !regressedAt.Before(q.From)
 		}
 		out = append(out, g)
 	}
