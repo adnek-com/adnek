@@ -334,14 +334,27 @@ export function init(): void {
   w.adnek = cmd
   for (const args of queued) cmd(...Array.from(args))
 
-  // The SPA pageview waits a task, so routers that set document.title right after navigating are covered.
-  const later = () => setTimeout(auto)
+  // The SPA pageview waits a task, so routers that set document.title right after navigating are covered. Each new
+  // history entry keeps its own URL: a pushState or popstate before that task ran (back right after a click) sends
+  // the waiting pageview first, so none is lost; a replaceState (a redirect) replaces the waiting one.
+  let nav: string[] = []
+  let navT: ReturnType<typeof setTimeout> | undefined
+  const go = () => {
+    clearTimeout(navT)
+    if (nav[0] && nav[0] !== lk) pageview(0, { url: nav[1] }), (lk = nav[0])
+    nav = []
+  }
+  const later = (entry: unknown) => {
+    entry ? go() : clearTimeout(navT)
+    nav = [key(), page()]
+    navT = setTimeout(go)
+  }
   if (data.spa !== 'false') {
     for (const m of ['pushState', 'replaceState'] as const) {
       const orig = history[m]
       history[m] = function (this: History, ...args: Parameters<History['pushState']>) {
         orig.apply(this, args)
-        later()
+        later(m === 'pushState')
       }
     }
     addEventListener('popstate', later)
