@@ -1,0 +1,7 @@
+{
+  "description": "One invalid event rejects the batch; invalid lists every bad event by index.",
+  "path": "/api/v1/ingest/events",
+  "body": [{"site": 1, "type": "pageview", "url": "https://shop.de/"}, {"site": 1, "type": "bogus", "url": "https://shop.de/"}],
+  "status": 400,
+  "response": {"invalid": [{"index": 1, "detail": "event 1: invalid type \"bogus\""}]}
+}

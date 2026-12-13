@@ -3,6 +3,7 @@ package collector
 import (
 	"context"
 	"net/netip"
+	"strconv"
 	"sync"
 	"time"
 
@@ -40,11 +41,6 @@ func newRateLimiter(name string, rate float64, burst int) *rateLimiter {
 	w := max(time.Duration(b/rate*float64(time.Second)), time.Second) // Valkey expiry has ms resolution; keep it coarse
 	return &rateLimiter{rate: rate, burst: b, buckets: map[string]*bucket{},
 		shared: iam.NewLimiter(name, int(rate*w.Seconds()), w)}
-}
-
-// allow takes n tokens from ip's bucket at now, or none if fewer are left.
-func (l *rateLimiter) allow(ip netip.Addr, n int, now time.Time) bool {
-	return l.take(clientKey(ip), n, now)
 }
 
 // clientKey is the bucket of a client address: the IPv4 address or the IPv6 /64.
@@ -93,34 +89,49 @@ func (l *rateLimiter) take(key string, n int, now time.Time) bool {
 // _BURST): many devices share one address behind carrier-grade NAT.
 const appIPFactor = 20
 
-// allowRequest applies the rate limits to a request's events at now. Events of app sites (kind app) with a vid
-// count per install, in the bucket of (address, vid) with the normal per-client limit, and together against a per-address
-// ceiling of appIPFactor times that limit, so one NAT address with many devices is not throttled while one client
-// rotating vids still is. Every other event counts per client address as before.
+// allowRequest applies the rate limits to a request's events at now. A request with an ingest token counts against
+// that token's bucket only (ADNEK_INGEST_RATE). Other events count per client address; with a publishable key per
+// (address, key), and every key's events together against a per-key ceiling of appIPFactor times the per-client limit.
+// Events of app sites (kind app) with a vid count per install, in the bucket of (address[, key], vid) with the normal
+// per-client limit, and together against a per-address ceiling of appIPFactor times that limit, so one NAT address
+// with many devices is not throttled while one client rotating vids still is.
 // ponytail: a request refused by a later bucket has already taken tokens from the earlier ones; a 429 is rare enough.
 func (c *Collector) allowRequest(ctx context.Context, ip netip.Addr, ps []payload, now time.Time) bool {
-	web, apps := 0, 0
-	perInstall := map[string]int{}
+	if len(ps) > 0 && ps[0].token != nil { // the token is the request's, so every event has it
+		return c.toks.take("t"+strconv.FormatInt(ps[0].token.ID, 10), len(ps), now)
+	}
+	web, appIP, install := map[string]int{}, map[string]int{}, map[string]int{}
+	perKey := map[int64]int{}
 	for _, p := range ps {
+		base := clientKey(ip)
+		if p.key != nil {
+			base += "|k" + strconv.FormatInt(p.key.ID, 10)
+			perKey[p.key.ID]++
+		}
 		if site, _ := c.o.Sites.Lookup(ctx, p.Site); site.Kind == sites.KindApp && vidRe.MatchString(p.VID) {
-			perInstall[p.VID]++
-			apps++
+			appIP[base]++
+			install[base+"|"+p.VID]++
 		} else {
-			web++
+			web[base]++
 		}
 	}
-	if web > 0 && !c.rate.allow(ip, web, now) {
-		return false
+	for id, n := range perKey {
+		if !c.keys.take("k"+strconv.FormatInt(id, 10), n, now) {
+			return false
+		}
 	}
-	if apps == 0 {
-		return true
+	for k, n := range web {
+		if !c.rate.take(k, n, now) {
+			return false
+		}
 	}
-	key := clientKey(ip)
-	if !c.appIP.take(key, apps, now) {
-		return false
+	for k, n := range appIP {
+		if !c.appIP.take(k, n, now) {
+			return false
+		}
 	}
-	for vid, n := range perInstall {
-		if !c.rate.take(key+"|"+vid, n, now) {
+	for k, n := range install {
+		if !c.rate.take(k, n, now) {
 			return false
 		}
 	}

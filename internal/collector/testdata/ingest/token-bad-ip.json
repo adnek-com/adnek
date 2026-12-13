@@ -1,0 +1,8 @@
+{
+  "description": "An ip override must be an address; the value is never echoed.",
+  "path": "/api/v1/ingest/events",
+  "headers": {"Authorization": "Bearer adks_50biN13DnTXTWWgg11QsjASUkmc5GyzRAlxneR34PNw4cQC74"},
+  "body": {"site": 2, "type": "pageview", "url": "https://b.de/", "ip": "300.1.1.1"},
+  "status": 400,
+  "response": {"detail": "ip must be an IPv4 or IPv6 address"}
+}

@@ -1,0 +1,7 @@
+{
+  "description": "A key belongs to one site.",
+  "path": "/api/v1/ingest/events",
+  "body": {"site": 5, "type": "pageview", "url": "https://locked.example/", "key": "adkw_k2N9F7moE8Uo1Dia9UucHXV3EgiZRZMHwYacjbGVVeC0ujO4a"},
+  "status": 400,
+  "response": {"detail": "key belongs to another site"}
+}

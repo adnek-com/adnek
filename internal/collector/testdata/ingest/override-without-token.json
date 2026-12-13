@@ -1,0 +1,7 @@
+{
+  "description": "ip, ua, dnt and route need an ingest token on the versioned endpoint.",
+  "path": "/api/v1/ingest/events",
+  "body": {"site": 1, "type": "pageview", "url": "https://shop.de/", "ip": "203.0.113.7"},
+  "status": 400,
+  "response": {"detail": "ip, ua, dnt and route need an ingest token (Authorization: Bearer adks_…)"}
+}

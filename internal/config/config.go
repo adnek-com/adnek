@@ -91,6 +91,14 @@ type Config struct {
 	// CollectorRate/Burst: per client address (IPv4 address, IPv6 /64) token bucket of tracked events; rate 0 disables.
 	CollectorRate  float64 `env:"ADNEK_COLLECTOR_RATE" envDefault:"50"`
 	CollectorBurst int     `env:"ADNEK_COLLECTOR_BURST" envDefault:"200"`
+	// IngestRate/Burst: token bucket of events per ingest token (POST /api/v1/ingest/events with a service token),
+	// instead of the per-address limit; rate 0 disables.
+	IngestRate  float64 `env:"ADNEK_INGEST_RATE" envDefault:"200"`
+	IngestBurst int     `env:"ADNEK_INGEST_BURST" envDefault:"2000"`
+	// ExceptionRate/Burst: token bucket of exception events per site, before they reach the queue (drop reason
+	// exception_rate); rate 0 disables.
+	ExceptionRate  float64 `env:"ADNEK_EXCEPTION_RATE" envDefault:"50"`
+	ExceptionBurst int     `env:"ADNEK_EXCEPTION_BURST" envDefault:"500"`
 	// QueryConcurrencyPerOrg caps the analytics queries one org runs at once (REST, MCP, realtime); 0 disables.
 	QueryConcurrencyPerOrg int `env:"ADNEK_QUERY_CONCURRENCY_PER_ORG" envDefault:"4"`
 	// QueryConcurrencyTotal caps the analytics queries of all orgs together in this process; 0 disables.

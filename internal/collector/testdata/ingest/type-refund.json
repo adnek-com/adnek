@@ -1,0 +1,7 @@
+{
+  "description": "Refund against a stored order (props.refund_id names the refund).",
+  "path": "/api/v1/ingest/events",
+  "body": {"site": 1, "type": "refund", "url": "https://shop.de/admin", "order_id": "o-1001", "revenue": 20, "currency": "EUR", "props": {"refund_id": "r-1"}},
+  "status": 202,
+  "events": [{"type": "refund", "props": {"refund_id": "r-1"}, "ec": {"oid": "o-1001", "rev": 20, "cur": "EUR"}}]
+}

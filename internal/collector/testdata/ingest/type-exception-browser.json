@@ -1,0 +1,13 @@
+{
+  "description": "Browser exception: release and env move into props (env lower-cased), source is set by the collector (the client's is ignored), query strings and fragments leave the page URL and every URL in message and stack (frames keep :line:column), e-mail addresses are scrubbed.",
+  "path": "/api/v1/ingest/events",
+  "body": {"site": 1, "type": "exception", "url": "https://shop.de/checkout?step=2#pay", "name": "TypeError",
+    "props": {"message": "Cannot read properties of undefined (reading 'id') at https://shop.de/api/cart?session=abc for a@b.de", "fatal": "true", "source": "server", "grouping": "9"},
+    "stack": "TypeError: x\n    at f (https://shop.de/assets/app.js?v=3:10:5)\n    at g (https://shop.de/assets/app.js?v=3#x:20:7)",
+    "release": "2026.12.13+abc123", "env": "Production"},
+  "status": 202,
+  "events": [{"type": "exception", "name": "TypeError", "url": "https://shop.de/checkout",
+    "props": {"message": "Cannot read properties of undefined (reading 'id') at https://shop.de/api/cart for <email>", "fatal": "1", "source": "browser",
+      "release": "2026.12.13+abc123", "env": "production"},
+    "stack": "TypeError: x\n    at f (https://shop.de/assets/app.js:10:5)\n    at g (https://shop.de/assets/app.js:20:7)"}]
+}

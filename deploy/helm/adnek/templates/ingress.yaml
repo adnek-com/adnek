@@ -4,7 +4,7 @@
 {{- $collector := ternary (printf "%s-all" $fullname) (printf "%s-collector" $fullname) $all }}
 {{- $api := ternary (printf "%s-all" $fullname) (printf "%s-api" $fullname) $all }}
 {{- $mcp := and (not $all) .Values.components.mcp.enabled }}
-{{- $collectorPaths := list "/api/event" "/api/optout" "/api/optin" "/adnek.js" "/adnek-ext.js" "/matomo.php" "/piwik.php" }}
+{{- $collectorPaths := list "/api/event" "/api/v1/ingest/events" "/api/optout" "/api/optin" "/adnek.js" "/adnek-ext.js" "/matomo.php" "/piwik.php" }}
 {{- /* Neutral aliases of the tracker paths (internal/collector/aliases.go), used by snippets on tracking hosts. */}}
 {{- $aliasPaths := list "/e" "/optout" "/optin" "/a.js" "/a-ext.js" }}
 apiVersion: networking.k8s.io/v1

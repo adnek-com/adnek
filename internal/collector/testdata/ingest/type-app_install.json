@@ -1,0 +1,8 @@
+{
+  "description": "App install on an app site (4): app:// screen URL, per-launch vid, app context.",
+  "path": "/api/v1/ingest/events",
+  "body": {"site": 4, "type": "app_install", "url": "app://com.example.shop/home", "vid": "0123456789abcdef",
+    "app": {"version": "2.1.0", "platform": "ios", "os": "iOS", "os_version": "18.1"}},
+  "status": 202,
+  "events": [{"site": 4, "type": "app_install", "url": "app://com.example.shop/home", "app": {"version": "2.1.0", "platform": "ios", "os": "iOS", "os_version": "18.1"}}]
+}

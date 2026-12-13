@@ -1,0 +1,8 @@
+{
+  "description": "A body key overrides the query key for its event.",
+  "path": "/api/v1/ingest/events",
+  "query": "key=adkw_k2N9F7moE8Uo1Dia9UucHXV3EgiZRZMHwYacjbGVVeC0ujO4a",
+  "body": [{"site": 1, "type": "pageview", "url": "https://shop.de/"}, {"site": 5, "type": "pageview", "url": "https://locked.example/", "key": "adkw_NjFr8Up84AsZRN3IpyJlQt2OcdVH4V7CWamfpzXKPWl1IwBKY"}],
+  "status": 202,
+  "events": [{"site": 1}, {"site": 5}]
+}

@@ -1,0 +1,7 @@
+{
+  "description": "/api/event keeps ignoring fields it does not use: overrides without a token change nothing.",
+  "path": "/api/event",
+  "body": {"site": 1, "type": "pageview", "url": "https://shop.de/", "ip": "203.0.113.7", "ua": "curl/8", "route": "/x"},
+  "status": 202,
+  "events": [{"ip": "198.51.100.0", "ua": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"}]
+}

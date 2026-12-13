@@ -97,8 +97,8 @@ func TestCollectorRateLimit(t *testing.T) {
 		t.Errorf("published %d, want 13", len(pub.evs))
 	}
 	l := newRateLimiter("collector", 2, 5)
-	l.allow(netip.MustParseAddr("192.0.2.1"), 1, now)
-	l.allow(netip.MustParseAddr("192.0.2.2"), 1, now.Add(time.Minute)) // sweep drops the refilled bucket
+	l.take(clientKey(netip.MustParseAddr("192.0.2.1")), 1, now)
+	l.take(clientKey(netip.MustParseAddr("192.0.2.2")), 1, now.Add(time.Minute)) // sweep drops the refilled bucket
 	if len(l.buckets) != 1 {
 		t.Errorf("%d buckets after sweep, want 1", len(l.buckets))
 	}

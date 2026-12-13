@@ -1,0 +1,7 @@
+{
+  "description": "Site search: props.search is required.",
+  "path": "/api/v1/ingest/events",
+  "body": {"site": 1, "type": "search", "url": "https://shop.de/search", "props": {"search": "shoes", "search_count": "12"}},
+  "status": 202,
+  "events": [{"type": "search", "props": {"search": "shoes", "search_count": "12"}}]
+}

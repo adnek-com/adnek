@@ -1,0 +1,8 @@
+{
+  "description": "Order with id, totals and lines.",
+  "path": "/api/v1/ingest/events",
+  "body": {"site": 1, "type": "order", "url": "https://shop.de/thanks", "order_id": "o-1001", "revenue": 129.8, "tax": 20.7, "shipping": 10, "currency": "EUR",
+    "items": [{"sku": "A1", "price": 59.9, "quantity": 2}]},
+  "status": 202,
+  "events": [{"type": "order", "ec": {"oid": "o-1001", "rev": 129.8, "tax": 20.7, "ship": 10, "cur": "EUR", "items": [{"sku": "A1", "price": 59.9, "quantity": 2}]}}]
+}

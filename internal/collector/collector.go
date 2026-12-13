@@ -1,4 +1,5 @@
-// Package collector implements the public tracking endpoints: POST /api/event and the Matomo-compatible
+// Package collector implements the public tracking endpoints: POST /api/v1/ingest/events and POST /api/event (one
+// handler, credentials in ingest.go) and the Matomo-compatible
 // /matomo.php and /piwik.php (matomo.go). It validates events, drops opted-out and bot traffic, derives the cookieless visitor id,
 // anonymises the IP and publishes event.Raw to the queue. It never touches a database per request.
 package collector
@@ -65,6 +66,16 @@ type Options struct {
 
 	// UserIDKey pseudonymises user ids (privacy.UserIDHash, ADNEK_SECRET_KEY); nil drops them.
 	UserIDKey []byte
+
+	// Credentials resolves publishable keys and ingest tokens (ingest.go); nil: every key is unknown and every
+	// token is refused.
+	Credentials Credentials
+	// IngestRate and IngestBurst bound the events per ingest token (ADNEK_INGEST_RATE, _BURST); ExceptionRate and
+	// ExceptionBurst the exception events per site (ADNEK_EXCEPTION_RATE, _BURST). Rate <= 0 disables a limit.
+	IngestRate     float64
+	IngestBurst    int
+	ExceptionRate  float64
+	ExceptionBurst int
 }
 
 // Limits of the public wire format.
@@ -95,7 +106,7 @@ var (
 	}, []string{"source", "result"})
 	droppedTotal = promauto.NewCounterVec(prometheus.CounterOpts{
 		Name: "adnek_collector_dropped_total",
-		Help: "Events dropped by the collector by source (adnek|matomo) and reason (bot|optout|dnt|ip|user_agent|host|tracking_host|consent|rate|stale|unsupported); user_id_no_key counts kept events whose user id was dropped (no ADNEK_SECRET_KEY).",
+		Help: "Events dropped by the collector by source (adnek|matomo) and reason (bot|optout|dnt|ip|user_agent|host|tracking_host|no_key|key_origin|consent|exception_rate|rate|stale|unsupported); user_id_no_key counts kept events whose user id was dropped (no ADNEK_SECRET_KEY).",
 	}, []string{"source", "reason"})
 )
 
@@ -116,6 +127,9 @@ type Collector struct {
 	o     Options
 	rate  *rateLimiter // nil: no limit
 	appIP *rateLimiter // per-address ceiling of app installs (allowRequest); nil: no limit
+	keys  *rateLimiter // per-key ceiling of publishable keys (allowRequest); nil: no limit
+	toks  *rateLimiter // per ingest token; nil: no limit
+	exc   *rateLimiter // exception events per site; nil: no limit
 
 	mu    sync.Mutex // guards salts
 	salts map[time.Time][]byte
@@ -130,17 +144,22 @@ func New(o Options) *Collector {
 		o.Now = time.Now
 	}
 	return &Collector{o: o, rate: newRateLimiter("collector", o.Rate, o.Burst),
-		appIP: newRateLimiter("collector-app", o.Rate*appIPFactor, o.Burst*appIPFactor)}
+		appIP: newRateLimiter("collector-app", o.Rate*appIPFactor, o.Burst*appIPFactor),
+		keys:  newRateLimiter("collector-key", o.Rate*appIPFactor, o.Burst*appIPFactor),
+		toks:  newRateLimiter("collector-token", o.IngestRate, o.IngestBurst),
+		exc:   newRateLimiter("collector-exception", o.ExceptionRate, o.ExceptionBurst)}
 }
 
-// Routes mounts the endpoint. Other methods get 405, also when the SPA is mounted at "/".
+// Routes mounts the endpoints. Other methods get 405, also when the SPA is mounted at "/".
 func (c *Collector) Routes(mux *http.ServeMux) {
-	mux.HandleFunc("POST /api/event", c.handleEvent)
-	mux.HandleFunc("OPTIONS /api/event", handlePreflight)
-	mux.HandleFunc("/api/event", func(w http.ResponseWriter, _ *http.Request) {
-		w.Header().Set("Allow", "POST, OPTIONS")
-		http.Error(w, http.StatusText(http.StatusMethodNotAllowed), http.StatusMethodNotAllowed)
-	})
+	for path, h := range map[string]http.HandlerFunc{"/api/event": c.handleEvent, IngestPath: c.handleIngest} {
+		mux.HandleFunc("POST "+path, h)
+		mux.HandleFunc("OPTIONS "+path, handlePreflight)
+		mux.HandleFunc(path, func(w http.ResponseWriter, _ *http.Request) {
+			w.Header().Set("Allow", "POST, OPTIONS")
+			http.Error(w, http.StatusText(http.StatusMethodNotAllowed), http.StatusMethodNotAllowed)
+		})
+	}
 	optOutRoutes(mux) // optout.go
 	aliasRoutes(mux)  // aliases.go
 	c.matomoRoutes(mux)
@@ -159,70 +178,72 @@ func handlePreflight(w http.ResponseWriter, _ *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// payload is one event on the wire.
+// payload is one event on the wire (event.WireEvent: its fields and their rules), plus what the collector derives.
+// Tracking extensions: tracking.go; apps (ts, sent, eid, app, stack): apps.go; uadata: hints.go; ecommerce:
+// ecommerce.go; credentials and visitor overrides: ingest.go.
 type payload struct {
-	Site    uint32            `json:"site"`
-	Type    string            `json:"type"`
-	URL     string            `json:"url"`
-	Ref     string            `json:"ref"`
-	Title   string            `json:"title"`
-	Name    string            `json:"name"`
-	Value   float64           `json:"value"`
-	Props   map[string]string `json:"props"`
-	Screen  string            `json:"screen"`
-	Lang    string            `json:"lang"`
-	Consent bool              `json:"consent"`
-	VID     string            `json:"vid"`
+	event.WireEvent
 
-	// Tracking extensions (tracking.go).
-	UID     string  `json:"uid"`     // raw user id (adnek('setUserId')); pseudonymised before publishing
-	Engaged float64 `json:"engaged"` // page_engagement: engaged (visible) time in ms
-
-	// Apps (apps.go): client time of a queued event (Unix ms), the app context and an exception's stack trace.
-	TS    int64      `json:"ts"`
-	Sent  int64      `json:"sent"` // client clock at send time (Unix ms): corrects ts for a device clock that is off
-	EID   string     `json:"eid"`  // client event id (UUID v4): retries keep the event id (idempotency.go)
-	App   *event.App `json:"app"`
-	Stack string     `json:"stack"`
-
-	// UAData are the high-entropy Client Hints the tracker read (hints.go); Matomo sends them as uadata.
-	UAData *event.Hints `json:"uadata"`
-
-	// Ecommerce fields (ecommerce.go).
-	OrderID  string       `json:"order_id"`
-	Revenue  float64      `json:"revenue"`
-	Subtotal float64      `json:"subtotal"`
-	Tax      float64      `json:"tax"`
-	Shipping float64      `json:"shipping"`
-	Discount float64      `json:"discount"`
-	Currency string       `json:"currency"`
-	Items    []event.Item `json:"items"`
-
-	ua       string           // user agent override (Matomo's ua parameter); "" uses the request's
+	ua       string           // user agent override (Matomo's ua parameter, an ingest token's ua); "" uses the request's
 	rcn, rck string           // Matomo's stored attribution campaign name and keyword (_rcn, _rck)
 	ec       *event.Ecommerce // validated ecommerce part (validateOne)
+
+	token *sites.IngestToken // the request's ingest token (ingest.go); nil: key or anonymous
+	v1    bool               // sent to /api/v1/ingest/events: overrides without a token are invalid
+	key   *sites.Key         // the event's validated publishable key
+	addr  netip.Addr         // an ingest token's ip override (raw: never leaves the collector)
 }
 
-func (c *Collector) handleEvent(w http.ResponseWriter, r *http.Request) {
+// IngestPath is the versioned tracking endpoint (ingest.go); /api/event is the same handler without token support.
+const IngestPath = "/api/v1/ingest/events"
+
+func (c *Collector) handleEvent(w http.ResponseWriter, r *http.Request)  { c.serveEvents(w, r, false) }
+func (c *Collector) handleIngest(w http.ResponseWriter, r *http.Request) { c.serveEvents(w, r, true) }
+
+// serveEvents answers POST /api/event (v1 false) and POST /api/v1/ingest/events (v1 true; credentials: ingest.go).
+func (c *Collector) serveEvents(w http.ResponseWriter, r *http.Request, v1 bool) {
 	setCORS(w.Header())
-	if reason := botReason(r.UserAgent()); reason != "" { // bots.go
-		drop(srcAdnek, "bot", 1)
-		c.recordEarly(w, r, reason) // drops.go
-		w.WriteHeader(http.StatusAccepted)
-		return
+	var tok *sites.IngestToken
+	if v1 && r.Header.Get("Authorization") != "" {
+		t, ok := c.ingestToken(r)
+		if !ok {
+			eventsTotal.WithLabelValues(srcAdnek, "invalid").Inc()
+			w.Header().Set("WWW-Authenticate", `Bearer realm="adnek ingest"`)
+			problem(w, http.StatusUnauthorized, "Unauthorized",
+				"not an active ingest token: a service token (adks_…) with ingest:write on at least one site")
+			return
+		}
+		tok = &t
 	}
-	if optedOut(r) { // optout.go
-		drop(srcAdnek, "optout", 1)
-		c.recordEarly(w, r, "optout") // drops.go
-		w.WriteHeader(http.StatusAccepted)
-		return
+	// A token request comes from a backend: its own user agent, cookies and headers say nothing about the visitor
+	// (the bot filter runs per event on a forwarded ua, publish).
+	if tok == nil {
+		if reason := botReason(r.UserAgent()); reason != "" { // bots.go
+			drop(srcAdnek, "bot", 1)
+			c.recordEarly(w, r, reason) // drops.go
+			w.WriteHeader(http.StatusAccepted)
+			return
+		}
+		if optedOut(r) { // optout.go
+			drop(srcAdnek, "optout", 1)
+			c.recordEarly(w, r, "optout") // drops.go
+			w.WriteHeader(http.StatusAccepted)
+			return
+		}
 	}
 	body, ok := readBody(w, r, srcAdnek)
 	if !ok {
 		return
 	}
-	ps, err := c.decodeValid(r.Context(), body) // batch.go
-	headerLang(ps, r)                           // hints.go: language from Accept-Language when the event has none
+	ps, err := c.decodeValid(r.Context(), body, func(p *payload) {
+		p.token, p.v1 = tok, v1
+		if p.Key == "" {
+			p.Key = r.URL.Query().Get("key") // a query key applies to every event, a body key overrides it
+		}
+	}) // batch.go
+	if tok == nil {
+		headerLang(ps, r) // hints.go: language from Accept-Language when the event has none
+	}
 	if err != nil {
 		eventsTotal.WithLabelValues(srcAdnek, "invalid").Add(float64(max(len(ps), 1)))
 		invalidPayload(w, err) // batch.go: lists every invalid event
@@ -259,31 +280,43 @@ func (c *Collector) publish(w http.ResponseWriter, r *http.Request, ps []payload
 		drop(src, "rate", len(ps))
 		recordDrops(w, r, ps, "rate") // drops.go
 		w.Header().Set("Retry-After", "1")
-		problem(w, http.StatusTooManyRequests, "Too many events", "rate limit per client address exceeded")
+		problem(w, http.StatusTooManyRequests, "Too many events", "rate limit exceeded")
 		return false
 	}
 	dnt := r.Header.Get("DNT") == "1" || r.Header.Get("Sec-GPC") == "1"
 	now := c.o.Now().UTC()
 	reqHost := auth.RequestHost(r, c.o.TrustedProxies)
+	origin := r.Header.Get("Origin")
 	kept := ps[:0]
 	for _, p := range ps {
 		site, _ := c.o.Sites.Lookup(r.Context(), p.Site) // existence checked in validate
-		if _, ok := eventTime(p.TS, p.Sent, now); !ok {  // queued by an app for longer than a day
+		reason := ""
+		switch {
+		case !p.inWindow(now): // queued by an app for longer than a day
 			drop(src, "stale", 1)
 			continue
+		case p.token != nil: // a trusted backend: any page host, any tracking host; bot filter on the visitor's ua only
+			if p.UA != "" {
+				reason = botReason(p.UA)
+			}
+		case !hostAllowed(site, p.URL):
+			reason = "host"
+		case !viaTrackingHost(site, reqHost):
+			reason = "tracking_host"
+		case p.key == nil && !site.PrivacySettings().AcceptWithoutKey:
+			reason = "no_key"
+		case p.key != nil && !p.key.AllowsOrigin(origin):
+			reason = "key_origin"
 		}
-		if !hostAllowed(site, p.URL) {
-			drop(src, "host", 1)
-			recordDrop(w, r, p.Site, "host", 1)
-			continue
+		if reason == "" {
+			reason = excluded(site.PrivacySettings(), p.clientAddr(ip), cmp.Or(p.ua, r.UserAgent()), dnt || p.DNT)
 		}
-		if !viaTrackingHost(site, reqHost) {
-			drop(src, "tracking_host", 1)
-			recordDrop(w, r, p.Site, "tracking_host", 1)
-			continue
-		}
-		if reason := excluded(site.PrivacySettings(), ip, cmp.Or(p.ua, r.UserAgent()), dnt); reason != "" {
-			drop(src, reason, 1)
+		if reason != "" {
+			metric := reason
+			if strings.HasPrefix(reason, "bot_") {
+				metric = "bot"
+			}
+			drop(src, metric, 1)
 			recordDrop(w, r, p.Site, reason, 1)
 			continue
 		}
@@ -296,6 +329,12 @@ func (c *Collector) publish(w http.ResponseWriter, r *http.Request, ps []payload
 			}
 		case sites.ConsentCookieless: // never a persistent id (nor anything that needs consent)
 			p.Consent = false
+		}
+		// Per-site exception bucket: a loop on a large site or forged events cannot flood ClickHouse.
+		if p.Type == event.TypeException && !c.exc.take(strconv.FormatUint(uint64(p.Site), 10), 1, now) {
+			drop(src, "exception_rate", 1)
+			recordDrop(w, r, p.Site, "exception_rate", 1)
+			continue
 		}
 		kept = append(kept, p)
 	}
@@ -323,11 +362,6 @@ func (c *Collector) publish(w http.ResponseWriter, r *http.Request, ps []payload
 	if len(ps) > 1 {
 		reqKey = requestKey(salts[0], ip, r.UserAgent(), ps)
 	}
-	anonIP := ""
-	if ip.IsValid() {
-		anonIP = anonymize(ip).String()
-	}
-
 	// Once validated, the events are accepted even if the client goes away (beacons on page unload),
 	// so a disconnect cannot leave half a batch published.
 	pctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), publishTimeout)
@@ -341,10 +375,10 @@ func (c *Collector) publish(w http.ResponseWriter, r *http.Request, ps []payload
 		if len(ua) > maxUA {
 			ua = ua[:maxUA]
 		}
-		salt := salts[i]
-		vid := visitorID(salt, p.Site, ip, ua)
+		salt, addr := salts[i], p.clientAddr(ip)
+		vid := visitorID(salt, p.Site, addr, ua)
 		if site.Identity != nil && site.Identity.Cookieless { // cross-site visitors: one cookieless id across the org's included sites
-			vid = orgVisitorID(salt, site.Identity.OrgID, ip, ua)
+			vid = orgVisitorID(salt, site.Identity.OrgID, addr, ua)
 		}
 		if site.Kind == sites.KindApp && !p.Consent && vidRe.MatchString(p.VID) { // per-launch id, never stored raw
 			vid = appVisitorID(salt, p.Site, p.VID)
@@ -353,8 +387,11 @@ func (c *Collector) publish(w http.ResponseWriter, r *http.Request, ps []payload
 		if p.Consent && vidRe.MatchString(p.VID) {
 			vid, _ = strconv.ParseUint(p.VID, 16, 64)
 		}
-		at, _ := eventTime(p.TS, p.Sent, now) // stale events were dropped above
-		name, evIP := p.Name, anonIP
+		at, _ := p.eventTime(now) // stale events were dropped above
+		name, evIP := p.Name, ""
+		if addr.IsValid() {
+			evIP = anonymize(addr).String()
+		}
 		if p.Type == event.TypeOutlink || p.Type == event.TypeDownload {
 			name = stripParams(name, priv)
 		}
@@ -380,7 +417,7 @@ func (c *Collector) publish(w http.ResponseWriter, r *http.Request, ps []payload
 		raw.DurationMS = uint32(p.Engaged)
 		raw.App, raw.Stack = p.App, p.Stack
 		hdr := r.Header
-		if p.ua != "" { // Matomo's ua override: the request's headers describe another client
+		if p.ua != "" || p.token != nil { // a ua override or a backend: the request's headers describe another client
 			hdr = nil
 		}
 		raw.Hints = hints(p.UAData, hdr)
@@ -390,6 +427,7 @@ func (c *Collector) publish(w http.ResponseWriter, r *http.Request, ps []payload
 			return false
 		}
 		eventsTotal.WithLabelValues(src, "accepted").Inc()
+		c.markUsed(p)
 	}
 	return true
 }
@@ -424,6 +462,9 @@ func (c *Collector) validateOne(ctx context.Context, p *payload) error {
 	site, ok := c.o.Sites.Lookup(ctx, p.Site)
 	if !ok {
 		return errors.New("unknown site")
+	}
+	if err := c.validateCred(ctx, site, p); err != nil { // ingest.go
+		return err
 	}
 	if !event.ValidTypes[p.Type] {
 		return fmt.Errorf("invalid type %q", p.Type)

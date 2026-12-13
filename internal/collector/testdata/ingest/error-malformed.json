@@ -1,0 +1,7 @@
+{
+  "description": "A body that is no JSON object or array.",
+  "path": "/api/v1/ingest/events",
+  "body": "not json",
+  "status": 400,
+  "response": {"title": "Invalid payload"}
+}

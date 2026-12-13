@@ -11,7 +11,7 @@ import (
 )
 
 // collectorPaths are the only routes a tracking host serves (docs/tracking/multi-domain.md).
-var collectorPaths = []string{"/adnek.js", "/adnek-ext.js", "/api/event", "/api/optout", "/api/optin", "/matomo.php", "/piwik.php", "/healthz",
+var collectorPaths = []string{"/adnek.js", "/adnek-ext.js", "/api/event", "/api/v1/ingest/events", "/api/optout", "/api/optin", "/matomo.php", "/piwik.php", "/healthz",
 	"/a.js", "/a-ext.js", "/e", "/optout", "/optin"} // neutral aliases (collector/aliases.go)
 
 // HostPolicy separates the admin surface from first-party tracking hosts by the request host (auth.RequestHost):

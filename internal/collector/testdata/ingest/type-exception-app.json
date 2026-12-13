@@ -1,0 +1,8 @@
+{
+  "description": "App exception: source app, release falls back to app.version.",
+  "path": "/api/v1/ingest/events",
+  "body": {"site": 4, "type": "exception", "url": "app://com.example.shop/cart", "vid": "0123456789abcdef", "app": {"version": "2.1.0", "platform": "android"},
+    "name": "StateError", "props": {"message": "Bad state"}},
+  "status": 202,
+  "events": [{"site": 4, "type": "exception", "name": "StateError", "props": {"message": "Bad state", "fatal": "0", "source": "app", "release": "2.1.0"}}]
+}

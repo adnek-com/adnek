@@ -1,0 +1,7 @@
+{
+  "description": "The site must exist.",
+  "path": "/api/v1/ingest/events",
+  "body": {"site": 999, "type": "pageview", "url": "https://shop.de/"},
+  "status": 400,
+  "response": {"detail": "unknown site"}
+}

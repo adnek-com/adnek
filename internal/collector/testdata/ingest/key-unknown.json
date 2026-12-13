@@ -1,0 +1,7 @@
+{
+  "description": "An unknown or revoked key is an invalid event (400), so integrators notice.",
+  "path": "/api/v1/ingest/events",
+  "body": {"site": 5, "type": "pageview", "url": "https://locked.example/", "key": "adkw_cIntKiIfg934OJAPoWMMm4y49KBi9Xb7jQmWKHFobTN2r4U5m"},
+  "status": 400,
+  "response": {"detail": "unknown or revoked key"}
+}
