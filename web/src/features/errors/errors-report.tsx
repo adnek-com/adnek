@@ -77,6 +77,9 @@ const WEB_KPIS = ['exceptions', 'crashes', 'crash_free_visits', 'exception_visit
 const kpiLabels = (app: boolean): Record<string, string> | undefined =>
   app ? { crash_free_visitors: t('Crash-free visitors|short') } : undefined
 
+/** Sort ids of the earlier App › Crashes table → the columns of this one. */
+const SORT_ALIASES: Record<string, string> = { crashes: 'unhandled', exceptions: 'events' }
+
 /** Carries range, comparison and filter chips; drops per-page state. */
 const carry = (s: Record<string, unknown>) => ({ ...s, sort: undefined, metric: undefined })
 
@@ -314,7 +317,11 @@ export function ErrorGroupsPage({ noData }: { noData?: React.ReactNode }) {
     : WEB_KPIS.filter(
         (m) => m !== 'exception_visitors' || catalog.data?.metrics.some((x) => x.id === m) === true,
       )
-  const sort = parseSort(search.sort) ?? { id: 'events', desc: true }
+  // Apps sort by crashes, websites by events (the captions say so); the column ids of the old App › Crashes
+  // (sort=crashes.desc, exceptions.asc) still work.
+  const defaultSort = { id: app ? 'unhandled' : 'events', desc: true }
+  const parsed = parseSort(search.sort)
+  const sort = parsed ? { ...parsed, id: SORT_ALIASES[parsed.id] ?? parsed.id } : defaultSort
   const setFilters = (p: ErrorFilters) => setSearch(p as Partial<SiteSearch>)
   const title = app ? t('Crashes') : t('Errors')
 
@@ -461,7 +468,9 @@ export function ErrorGroupsPage({ noData }: { noData?: React.ReactNode }) {
               onSortChange={(s) =>
                 setSearch({
                   sort:
-                    s.id === 'events' && s.desc ? undefined : `${s.id}.${s.desc ? 'desc' : 'asc'}`,
+                    s.id === defaultSort.id && s.desc
+                      ? undefined
+                      : `${s.id}.${s.desc ? 'desc' : 'asc'}`,
                 })
               }
               chevron
@@ -815,6 +824,7 @@ type Opened = 'resolve' | 'ignore' | undefined
  */
 function GroupActions({ g, wide }: { g: ExceptionGroup; wide: boolean }) {
   const { site, timezone } = useSite()
+  const app = isAppSite(site)
   const canTriage = useCan('annotations:write')
   const set = useSetErrorState(site.id, g.fingerprint)
   const [open, setOpen] = useState<Opened>()
@@ -836,7 +846,11 @@ function GroupActions({ g, wide }: { g: ExceptionGroup; wide: boolean }) {
           set.mutate(
             { state: 'open' },
             {
-              onSuccess: () => toast({ title: t('Error group reopened'), tone: 'success' }),
+              onSuccess: () =>
+                toast({
+                  title: app ? t('Crash group reopened') : t('Error group reopened'),
+                  tone: 'success',
+                }),
               onError: (e) =>
                 toast({
                   title: t('Couldn’t reopen'),
@@ -899,6 +913,7 @@ function GroupActions({ g, wide }: { g: ExceptionGroup; wide: boolean }) {
       )}
       {open && (
         <StateDialog
+          app={app}
           mode={open}
           g={g}
           onClose={() => show(undefined)}
@@ -925,6 +940,7 @@ const MAX_IGNORE_COUNT = 1_000_000
 
 /** Resolve (optionally in a release) or ignore (forever, for a time, until n more events). */
 function StateDialog({
+  app,
   mode,
   g,
   onClose,
@@ -932,6 +948,7 @@ function StateDialog({
   pending,
   error,
 }: {
+  app: boolean
   mode: 'resolve' | 'ignore'
   g: ExceptionGroup
   onClose: () => void
@@ -958,7 +975,11 @@ function StateDialog({
       const r = release.trim()
       onSubmit(
         { state: 'resolved', ...(r ? { resolved_in_release: r } : {}) },
-        r ? t('Resolved in {release}', { release: r }) : t('Error group resolved'),
+        r
+          ? t('Resolved in {release}', { release: r })
+          : app
+            ? t('Crash group resolved')
+            : t('Error group resolved'),
       )
       return
     }
@@ -969,7 +990,7 @@ function StateDialog({
         ...(how === 'time' ? { ignored_until: ignoreUntil(Number(days)) } : {}),
         ...(how === 'count' ? { ignore_count: Number(more) } : {}),
       },
-      t('Error group ignored'),
+      app ? t('Crash group ignored') : t('Error group ignored'),
     )
   }
 

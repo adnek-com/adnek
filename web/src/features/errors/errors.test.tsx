@@ -70,7 +70,7 @@ vi.mock('@/features/report/site-context', () => ({
     },
     base: { site_ids: [1], timezone: 'UTC' },
     period: { from: '2026-12-01', to: '2026-12-13' },
-    search: {},
+    search: ctx.search,
     setSearch: ctx.setSearch,
     timezone: 'UTC',
   }),
@@ -301,6 +301,26 @@ describe('Errors report', () => {
     expect(within(kpis).getByText(/^Crash-free/)).toBeInTheDocument()
     expect(within(kpis).queryByText('Unhandled')).toBeNull()
     expect(screen.queryByRole('radio', { name: 'All sources' })).toBeNull()
+  })
+
+  it('sorts App › Crashes by crashes and keeps the old sort ids working', async () => {
+    mockApi()
+    ctx.kind = 'app'
+    setWide(true)
+    const sorted = async (search: Record<string, unknown>) => {
+      ctx.search = search
+      const { unmount } = renderIt(<ErrorGroupsPage />)
+      await screen.findAllByText('ChunkLoadError')
+      const th = screen
+        .getAllByRole('columnheader')
+        .find((h) => h.getAttribute('aria-sort') !== 'none' && h.hasAttribute('aria-sort'))
+      const out = [th?.textContent, th?.getAttribute('aria-sort')]
+      unmount()
+      return out
+    }
+    expect(await sorted({})).toEqual(['Crashes', 'descending'])
+    expect(await sorted({ sort: 'crashes.desc' })).toEqual(['Crashes', 'descending'])
+    expect(await sorted({ sort: 'exceptions.asc' })).toEqual(['Exceptions', 'ascending'])
   })
 
   it('shows a group with its state and resolves it in a release', async () => {
