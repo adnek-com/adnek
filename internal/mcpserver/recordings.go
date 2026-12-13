@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"slices"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
@@ -62,5 +63,21 @@ func (t tools) listRecordings(ctx context.Context, req *mcp.CallToolRequest, in 
 	}
 	t.audit(ctx, p, audit.Event{OrgID: s.OrgID, SiteID: s.ID, Action: "visits.read", TargetType: "recordings",
 		Details: map[string]any{"view": "list", "from": in.From, "to": in.To, "recordings": len(res.Recordings), "via": "mcp"}})
-	return nil, *res, nil
+	out := semantic.RecordingList{NextCursor: res.NextCursor, Recordings: make([]semantic.Recording, len(res.Recordings))}
+	for i, r := range res.Recordings { // page paths, referrers and campaigns are visitor-supplied
+		r.Paths = slices.Clone(r.Paths)
+		for j := range r.Paths {
+			r.Paths[j] = clean(r.Paths[j])
+		}
+		if r.Visit != nil {
+			v := *r.Visit
+			v.EntryPage, v.ExitPage, v.ReferrerHost = clean(v.EntryPage), clean(v.ExitPage), clean(v.ReferrerHost)
+			v.UTMSource, v.UTMMedium, v.UTMCampaign = clean(v.UTMSource), clean(v.UTMMedium), clean(v.UTMCampaign)
+			r.Visit = &v
+		}
+		out.Recordings[i] = r
+	}
+	tr, err := untrustedResult(out, []string{"recordings.paths", "recordings.visit.entry_page", "recordings.visit.exit_page",
+		"recordings.visit.referrer_host", "recordings.visit.utm_source", "recordings.visit.utm_medium", "recordings.visit.utm_campaign"})
+	return tr, out, err
 }
