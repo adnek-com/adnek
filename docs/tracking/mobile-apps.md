@@ -69,11 +69,13 @@ Catalog additions (`GET /api/v1/catalog`, MCP `get_catalog`):
 | `exceptions`, `crashes` | metrics | Reported errors; crashes are the fatal ones. Counted when they happen (per action), so they do not combine with visit-level metrics such as `bounce_rate` |
 | `crash_free_visits`, `crash_free_visitors` | metrics (percent) | Share of visits or visitors without a crash; exceptions that joined no visit do not count |
 
-To list the exception groups, run a query with the dimensions `exception_fingerprint` and `exception_type` and the
-metrics `exceptions`, `crashes` and `visitors`. One group with its latest stack trace:
+The exception groups of a period with their counts, releases and triage state: `GET /api/v1/sites/{id}/error-groups`
+or the MCP tool `list_error_groups` (or a query with the dimensions `exception_fingerprint` and `exception_type` and the
+metrics `exceptions`, `crashes` and `visitors`). One group with its latest stack trace:
 `GET /api/v1/sites/{id}/exceptions/{fingerprint}` (permission `stats:read`) or the MCP tool `get_exception`. Both
-return the type, the latest message, whether it was fatal, the stack sample with its app version, `first_seen` and
-`last_seen`, read from the last 90 days: a group without exceptions in that time answers 404.
+return the type, the latest message, whether it was fatal, the stack sample with its app version, the release, `first_seen`
+and `last_seen`, read from the last 90 days: a group without exceptions in that time answers 404. A group can be
+resolved (optionally in an app version) or ignored ([API](../api-and-mcp.md)); alerts can report new groups.
 
 ## Counting visitors
 
