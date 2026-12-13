@@ -112,6 +112,7 @@ export const METRICS: Record<string, MetricDef> = {
   updates: { id: 'updates', label: t('Updates'), unit: 'count' },
   exceptions: { id: 'exceptions', label: t('Exceptions'), unit: 'count' },
   crashes: { id: 'crashes', label: t('Crashes'), unit: 'count' },
+  exception_visitors: { id: 'exception_visitors', label: t('Visitors with errors'), unit: 'count' },
   crash_free_visits: { id: 'crash_free_visits', label: t('Crash-free visits'), unit: 'percent' },
   crash_free_visitors: {
     id: 'crash_free_visitors',

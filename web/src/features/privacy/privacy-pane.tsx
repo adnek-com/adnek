@@ -123,6 +123,7 @@ function PrivacyContent({ site, saved }: { site: Site; saved: Privacy }) {
   const noIp = pending?.store_ip_none ?? saved.store_ip_none
   const consent = pending?.consent_mode ?? saved.consent_mode
   const location = pending?.location_detail ?? saved.location_detail
+  const withoutKey = pending?.accept_without_key ?? saved.accept_without_key
   const presets = usePresets()
   const [presetOpen, setPresetOpen] = useState(false)
   const preset = presets.data?.find((p) => p.id === saved.preset)
@@ -371,6 +372,35 @@ function PrivacyContent({ site, saved }: { site: Site; saved: Privacy }) {
           'Events from other hosts and excluded requests are dropped before anything is stored.',
         )}
       >
+        {canManage ? (
+          <SwitchRow
+            id="privacy-without-key"
+            label={t('Accept events without a key')}
+            description={tr('Off: snippets and apps without a key stop sending. {link}', {
+              link: (
+                <Link
+                  to="/settings/$pane"
+                  params={{ pane: 'keys' }}
+                  className="text-fg underline decoration-border-input underline-offset-[3px] hover:decoration-fg"
+                >
+                  {t('Publishable keys')}
+                </Link>
+              ),
+            })}
+            checked={withoutKey}
+            onChange={(v) =>
+              commit(
+                { accept_without_key: v },
+                v ? t('Events without a key are accepted') : t('Events without a key are dropped'),
+                { accept_without_key: !v },
+              )
+            }
+          />
+        ) : (
+          <Row label={t('Accept events without a key')}>
+            <Value>{withoutKey ? t('On') : t('Off')}</Value>
+          </Row>
+        )}
         {saved.allowed_hosts !== undefined &&
           listRow('hosts', t('Only {domain} and its subdomains.', { domain: site.domain }))}
         {saved.referral_exclusions !== undefined && listRow('refs', t('None.'))}

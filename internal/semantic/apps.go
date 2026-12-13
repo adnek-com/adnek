@@ -61,6 +61,14 @@ func appMetrics() []Metric {
 			expr: "countIf(" + crashRows + ")",
 		},
 		{
+			ID: "exception_visitors", Name: "Visitors with errors", Unit: UnitCount, GoodDirection: GoodDown,
+			Description: "Distinct visitors who hit at least one error, handled or not.",
+			Details: "Visitors with an exception event from the browser, a backend or an app SDK. Errors that joined no visit carry " +
+				"no visitor and are not counted here. Per action like exceptions, so not combinable with visit-level metrics such " +
+				"as bounce_rate.",
+			expr: "uniqIf(visitor_id, " + exceptionRows + ")",
+		},
+		{
 			ID: "crash_free_visits", Name: "Crash-free visits", Unit: UnitPercent, GoodDirection: GoodUp,
 			Description: "Share of visits without an unhandled error (a crash in apps).",
 			Details: "Visits without a fatal exception divided by all visits, in percent, rounded to 1 decimal; errors that joined no " +

@@ -25,6 +25,7 @@ import { useSegments } from '@/features/segments/segments-api'
 import { useCurrentSite } from '@/features/settings/panes'
 import { useMayManage } from '@/features/sites/site-general-pane'
 import { ApiError, type Site, useCatalog } from '@/lib/api/client'
+import { hasFeature } from '@/lib/features'
 import { MISSING } from '@/lib/format'
 import { t } from '@/lib/i18n'
 import { currentLocale } from '@/lib/locale'
@@ -457,17 +458,22 @@ function AlertEditor({
   const body = useRef<HTMLDivElement>(null)
   const metricName = metricLabel(metrics, form.metric)
   const kind = kindOf(form.condition)
+  // Error alerts are offered where errors are tracked: the errors feature, or an app's crashes.
+  const errorsOn = site.kind !== 'group' && (hasFeature(site, 'errors') || hasFeature(site, 'app'))
   function setKind(k: AlertKind) {
     if (k === kind) return
     if (k === 'unusual')
       set({ condition: 'unusual', threshold: '3', minChange: defaultMinChange(unit) })
     else if (k === 'stopped') set({ condition: 'tracking_stopped', threshold: '6' })
+    // The server takes a known metric but reads none for new error groups.
+    else if (k === 'errors')
+      set({ condition: 'new_error_group', metric: 'exceptions', threshold: '0', filter: '' })
     else set({ condition: 'below', threshold: '' })
   }
   // The rule as the API takes it: tracking stops ignores metric, period and filter; only unusual has a baseline.
   const rule = () => ({
     metric: form.metric,
-    filter: kind === 'stopped' ? '' : form.filter.trim(),
+    filter: kind === 'stopped' || kind === 'errors' ? '' : form.filter.trim(),
     period: kind === 'stopped' ? ('hour' as const) : form.period,
     condition: form.condition,
     threshold: Number(form.threshold.replace(',', '.')),
@@ -536,6 +542,26 @@ function AlertEditor({
         <DialogDescription>{sentence}</DialogDescription>
       </DialogHeader>
       {server && server.status !== 409 && <Banner tone="danger">{server.message}</Banner>}
+      {!alert && errorsOn && (
+        <p className="flex flex-wrap items-center gap-2 text-callout text-fg-muted">
+          {t('Start from')}
+          <Button
+            size="sm"
+            onClick={() =>
+              set({
+                name: form.name.trim() ? form.name : t('Error spike'),
+                condition: 'unusual',
+                metric: 'exceptions',
+                threshold: '3',
+                minChange: '10',
+                filter: '',
+              })
+            }
+          >
+            {t('Error spike')}
+          </Button>
+        </p>
+      )}
       <Field label={t('Name')} error={errors.name}>
         <Input
           value={form.name}
@@ -551,9 +577,23 @@ function AlertEditor({
           aria-label={t('Alert type')}
           value={kind}
           onValueChange={(v) => setKind(v as AlertKind)}
-          options={KIND_OPTIONS}
+          options={KIND_OPTIONS.filter(
+            (o) => o.value !== 'errors' || errorsOn || kind === 'errors',
+          )}
         />
-        {kind === 'stopped' ? (
+        {kind === 'errors' ? (
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-body text-fg-muted">{t('Check every')}</span>
+            <div className="w-28">
+              <Select
+                aria-label={t('Period')}
+                value={form.period}
+                onValueChange={(v) => set({ period: v as Period })}
+                options={PERIODS}
+              />
+            </div>
+          </div>
+        ) : kind === 'stopped' ? (
           <div className="flex flex-wrap items-center gap-2">
             <span className="text-body text-fg-muted">{t('No events for')}</span>
             <div className="w-28">
@@ -633,17 +673,21 @@ function AlertEditor({
           className={thresholdError ? 'text-callout text-danger' : 'text-callout text-fg-muted'}
         >
           {thresholdError ??
-            (kind === 'stopped'
+            (kind === 'errors'
               ? t(
-                  'Alerts once when the website or app sends no events at all for this many hours, and once when events arrive again. Choose more hours than your quietest stretch, such as the night.',
+                  'Sends the error groups first seen in each complete period, and resolved groups that came back. Ignored groups never alert.',
                 )
-              : kind === 'unusual'
+              : kind === 'stopped'
                 ? t(
-                    'Compares each period with the same weekday (and hour) of recent weeks and alerts when the value leaves its usual range, in either direction.',
+                    'Alerts once when the website or app sends no events at all for this many hours, and once when events arrive again. Choose more hours than your quietest stretch, such as the night.',
                   )
-                : t(
-                    'Complete periods in the time zone of the website or app. A rise or fall compares with the period before.',
-                  ))}
+                : kind === 'unusual'
+                  ? t(
+                      'Compares each period with the same weekday (and hour) of recent weeks and alerts when the value leaves its usual range, in either direction.',
+                    )
+                  : t(
+                      'Complete periods in the time zone of the website or app. A rise or fall compares with the period before.',
+                    ))}
         </p>
       </fieldset>
       {kind === 'unusual' && (
@@ -692,7 +736,7 @@ function AlertEditor({
           </p>
         </div>
       )}
-      {kind !== 'stopped' && (
+      {kind !== 'stopped' && kind !== 'errors' && (
         <div className="flex flex-col gap-1.5">
           <Label htmlFor={`${id}-seg`}>{t('Only for')}</Label>
           <Select
@@ -741,7 +785,9 @@ function AlertEditor({
           )}
         </div>
       )}
-      <Preview siteId={site.id} rule={previewRule} period={form.period} kind={kind} />
+      {kind !== 'errors' && (
+        <Preview siteId={site.id} rule={previewRule} period={form.period} kind={kind} />
+      )}
       <TargetsFieldset
         recipients={recipients.data ?? []}
         loading={recipients.isPending}

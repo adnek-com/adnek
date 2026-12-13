@@ -31,6 +31,7 @@ import { TrackingDomain, trackingOrigin } from './tracking-domain'
 function snippetFeatures(site: Site): string {
   const on = [
     hasFeature(site, 'performance') && t('Web Vitals'),
+    hasFeature(site, 'errors') && t('Errors'),
     hasFeature(site, 'content') && t('Content'),
     hasFeature(site, 'behavior') && t('Heartbeat'),
     hasFeature(site, 'behavior') && t('Scroll depth'),
@@ -231,7 +232,7 @@ export function TrackingPane() {
         <Row
           label={t('Features in the snippet')}
           description={tr(
-            "Web Vitals (Performance), content tracking and the engagement heartbeat (Behavior) follow the website's {link}.",
+            "Web Vitals (Performance), errors, content tracking and the engagement heartbeat (Behavior) follow the website's {link}.",
             {
               link: (
                 <Link
@@ -247,6 +248,18 @@ export function TrackingPane() {
         >
           <Value>{snippetFeatures(site)}</Value>
         </Row>
+        {hasFeature(site, 'errors') && (
+          <Row
+            label={t('Release and environment of errors')}
+            description={tr(
+              'Optional: add {release} and {env} to the snippet from your build, so errors show which release they are new in.',
+              {
+                release: <code className="font-mono">{'data-release="…"'}</code>,
+                env: <code className="font-mono">{'data-env="production"'}</code>,
+              },
+            )}
+          />
+        )}
         {crossDomain.length > 0 && (
           <Row
             label={t('Cross-domain linking')}

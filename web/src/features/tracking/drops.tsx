@@ -81,6 +81,27 @@ function reasonText(reason: string): { label: string; fix: string } | undefined 
         label: t('Too many events from one address'),
         fix: t('Raise ADNEK_COLLECTOR_RATE if many visitors share one network address.'),
       }
+    case 'no_key':
+      return {
+        label: t('No publishable key'),
+        fix: t(
+          '“Accept events without a key” is off in Privacy. Add a key from Tracking › Keys to the snippet or app, or turn the switch on again.',
+        ),
+      }
+    case 'key_origin':
+      return {
+        label: t('Key used on an origin that isn’t allowed'),
+        fix: t(
+          'The page’s origin isn’t among the key’s allowed origins. Add it to the key in Tracking › Keys.',
+        ),
+      }
+    case 'exception_rate':
+      return {
+        label: t('Too many errors'),
+        fix: t(
+          'More errors per second than ADNEK_EXCEPTION_RATE allows for one website, usually one error in a loop. Fix it, or raise the limit.',
+        ),
+      }
   }
   if (reason.startsWith('bot_')) return botText(reason)
   return reason.startsWith('uid_') ? undefined : { label: reason, fix: '' }

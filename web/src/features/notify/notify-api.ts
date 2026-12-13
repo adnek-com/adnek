@@ -53,15 +53,25 @@ export const kindLabel = (k: string) => KINDS.find((x) => x.value === k)?.label 
 
 export const isChange = (c: Condition) => c === 'change_pct_up' || c === 'change_pct_down'
 
-/** What an alert watches: a threshold or change, an unusual value, or the site going silent. */
-export type AlertKind = 'threshold' | 'unusual' | 'stopped'
+/**
+ * What an alert watches: a threshold or change, an unusual value, the site going silent, or new error groups
+ * (new_error_group: no metric, threshold or filter).
+ */
+export type AlertKind = 'threshold' | 'unusual' | 'stopped' | 'errors'
 export const kindOf = (c: Condition): AlertKind =>
-  c === 'unusual' ? 'unusual' : c === 'tracking_stopped' ? 'stopped' : 'threshold'
+  c === 'unusual'
+    ? 'unusual'
+    : c === 'tracking_stopped'
+      ? 'stopped'
+      : c === 'new_error_group'
+        ? 'errors'
+        : 'threshold'
 
 export const KIND_OPTIONS: { value: AlertKind; label: string }[] = [
   { value: 'threshold', label: t('A number crosses a line') },
   { value: 'unusual', label: t('A number looks unusual') },
   { value: 'stopped', label: t('Tracking stops') },
+  { value: 'errors', label: t('A new error group appears') },
 ]
 
 /** Default minimum change of an unusual alert by metric unit (the server requires more than 0). */
@@ -82,6 +92,8 @@ export function ruleText(
   switch (r.condition) {
     case 'tracking_stopped':
       return t('No events for {count} hours', { count: r.threshold })
+    case 'new_error_group':
+      return t('New or regressed error groups per {period}', { period })
     case 'unusual':
       return r.period === 'hour'
         ? t('{metricName} unusual for this hour of the week', { metricName })
@@ -162,7 +174,9 @@ export function alertErrors(f: {
   else if ([...f.name.trim()].length > 100) e.name = t('Use at most 100 characters.')
   if (!f.metric) e.metric = t('Choose a metric.')
   const n = Number(f.threshold.replace(',', '.'))
-  if (!f.threshold.trim() || !Number.isFinite(n)) e.threshold = t('Enter a number.')
+  // New error groups have no threshold.
+  if (f.condition !== 'new_error_group' && (!f.threshold.trim() || !Number.isFinite(n)))
+    e.threshold = t('Enter a number.')
   else if (isChange(f.condition) && n <= 0) e.threshold = t('Enter a change of more than 0.')
   else if (f.condition === 'tracking_stopped' && !(Number.isInteger(n) && n >= 1 && n <= 72))
     e.threshold = t('Enter whole hours from 1 to 72.')

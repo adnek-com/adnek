@@ -30,3 +30,20 @@ describe('dropRows', () => {
     expect(dropRows([{ reason: 'rate', events: 1 }]).map((r) => r.reason)).toEqual(['rate'])
   })
 })
+
+describe('error tracking drop reasons', () => {
+  it('names the key and exception reasons with a remedy', () => {
+    const rows = dropRows([
+      { reason: 'no_key', events: 3 },
+      { reason: 'key_origin', events: 2 },
+      { reason: 'exception_rate', events: 1 },
+    ])
+    expect(rows.map((r) => r.label)).toEqual([
+      'No publishable key',
+      'Key used on an origin that isn’t allowed',
+      'Too many errors',
+    ])
+    expect(rows.every((r) => r.fix.length > 0)).toBe(true)
+    expect(rows[0]?.fix).toContain('Accept events without a key')
+  })
+})

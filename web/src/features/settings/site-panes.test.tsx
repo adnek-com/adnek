@@ -58,6 +58,7 @@ const PRIVACY = {
   allowed_hosts: [],
   default_excluded_query_params: ['email', 'token', 'session'],
   retention_ran_at: null,
+  accept_without_key: true,
 }
 const goal = (id: number, name: string, archived = false) => ({
   id,
@@ -438,5 +439,97 @@ describe('Site › Goals', () => {
     )
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
     await waitFor(() => expect(screen.getByText('Pricing').closest('button')).toHaveFocus())
+  })
+})
+
+describe('Error tracking settings', () => {
+  const key = (id: number, name: string, extra: object = {}) => ({
+    id,
+    name,
+    last4: `k${id}z9`,
+    allowed_origins: [],
+    created_at: '2026-12-01T10:00:00Z',
+    created_by: 1,
+    last_used_at: null,
+    revoked_at: null,
+    ...extra,
+  })
+
+  it('names the errors feature and the release attributes in Tracking & snippets', async () => {
+    const { qc } = renderAt('/settings/tracking')
+    const errorsOn = { ...SITE, features: [...SITE.features, 'errors'] }
+    qc.setQueryData(['site', 1], errorsOn)
+    qc.setQueryData(['sites'], { sites: [errorsOn] })
+    expect(await screen.findByText('Release and environment of errors')).toBeInTheDocument()
+    expect(screen.getByText(/Errors, Heartbeat/)).toBeInTheDocument()
+    expect(screen.getByText('data-release="…"')).toBeInTheDocument()
+  })
+
+  it('commits “Accept events without a key” at once with its consequence', async () => {
+    http.PATCH.mockImplementation(echo(PRIVACY))
+    renderAt('/settings/privacy')
+    const user = userEvent.setup()
+    const sw = await screen.findByRole('switch', { name: /Accept events without a key/ })
+    expect(screen.getByText(/Off: snippets and apps without a key stop sending/)).toBeVisible()
+    await user.click(sw)
+    expect(http.PATCH).toHaveBeenCalledWith(
+      '/api/v1/sites/{id}/privacy',
+      expect.objectContaining({ body: { accept_without_key: false } }),
+    )
+    expect(await screen.findByText('Events without a key are dropped')).toBeInTheDocument()
+  })
+
+  it('lists keys; New key validates origins, then shows the key once with its snippet use', async () => {
+    http.POST.mockImplementation((path: string, init: { body: object }) =>
+      path === '/api/v1/sites/{id}/keys'
+        ? ok({ ...key(3, ''), ...init.body, key: 'adkw_secretvalue1234' })
+        : ok({ columns: [], rows: [] }),
+    )
+    const { qc } = renderAt('/settings/keys')
+    qc.setQueryData(['site-keys', 1], {
+      keys: [
+        key(1, 'Website snippet', { allowed_origins: ['https://shop.example'] }),
+        key(2, 'Old app', { revoked_at: '2026-12-05T10:00:00Z' }),
+      ],
+    })
+    expect(await screen.findByText('Website snippet')).toBeInTheDocument()
+    expect(screen.getAllByText(/adkw_…k1z9/).length).toBeGreaterThan(0)
+    expect(screen.getAllByText(/https:\/\/shop\.example/).length).toBeGreaterThan(0)
+    expect(screen.getAllByText('Revoked').length).toBeGreaterThan(0)
+
+    const user = userEvent.setup()
+    await user.click(screen.getByRole('button', { name: 'New key' }))
+    const dialog = screen.getByRole('dialog', { name: 'New publishable key' })
+    await user.type(within(dialog).getByRole('textbox', { name: 'Name' }), 'iOS app')
+    const origins = within(dialog).getByRole('textbox', { name: 'Allowed origins' })
+    await user.type(origins, 'shop.example')
+    await user.click(within(dialog).getByRole('button', { name: 'Create key' }))
+    expect(within(dialog).getByText(/is not an origin/)).toBeInTheDocument()
+    expect(http.POST).not.toHaveBeenCalledWith('/api/v1/sites/{id}/keys', expect.anything())
+    await user.clear(origins)
+    await user.type(origins, 'https://Shop.example/, https://app.shop.example')
+    await user.click(within(dialog).getByRole('button', { name: 'Create key' }))
+    expect(http.POST).toHaveBeenCalledWith(
+      '/api/v1/sites/{id}/keys',
+      expect.objectContaining({
+        body: {
+          name: 'iOS app',
+          allowed_origins: ['https://shop.example', 'https://app.shop.example'],
+        },
+      }),
+    )
+    const shown = await screen.findByRole('dialog', { name: 'Key created' })
+    expect(within(shown).getByText('adkw_secretvalue1234')).toBeInTheDocument()
+    expect(
+      within(shown).getByText(/data-api=".*\/api\/event\?key=adkw_secretvalue1234"/),
+    ).toBeInTheDocument()
+  })
+
+  it('hides key editing without sites:manage', async () => {
+    const { qc } = renderAt('/settings/keys', ['sites:read', 'stats:read'])
+    qc.setQueryData(['site-keys', 1], { keys: [key(1, 'Website snippet')] })
+    expect(await screen.findByText('Website snippet')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'New key' })).toBeNull()
+    expect(screen.queryByRole('button', { name: /actions/i })).toBeNull()
   })
 })

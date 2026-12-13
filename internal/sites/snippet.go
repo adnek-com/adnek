@@ -41,6 +41,9 @@ func Snippet(origin string, s Site, org []Site, shared []string) string {
 	if s.HasFeature(FeatureContent) {
 		attr("data-content", "true")
 	}
+	if s.HasFeature(FeatureErrors) {
+		attr("data-errors", "true")
+	}
 	if !s.HasFeature(FeatureBehavior) {
 		attr("data-heartbeat", "0")
 	}

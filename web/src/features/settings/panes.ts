@@ -11,6 +11,7 @@ export interface SettingsPane {
     | 'general'
     | 'features'
     | 'tracking'
+    | 'keys'
     | 'setup'
     | 'goals'
     | 'dimensions'
@@ -135,6 +136,16 @@ export const SETTINGS_PANES: SettingsPane[] = [
     template: 'form',
     model: 'read-only',
     keywords: ['Tracking code', 'Snippet', 'Install', 'Script', 'Opt-out'],
+  },
+  {
+    id: 'keys',
+    section: 'tracking',
+    label: t('Publishable keys'),
+    tab: t('Keys'),
+    group: 'site',
+    template: 'collection',
+    model: 'server',
+    keywords: ['Publishable key', 'Key', 'adkw', 'Allowed origins', 'Revoke key', 'SDK key'],
   },
   {
     // U-04: one place with the state of a multi-host setup; each item links to the pane that sets it.

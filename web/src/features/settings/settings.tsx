@@ -18,6 +18,7 @@ import { PrivacyPane } from '../privacy/privacy-pane'
 import { FeaturesPane } from '../sites/features-pane'
 import { GeneralPane } from '../sites/site-general-pane'
 import { DimensionsPane } from '../tracking/dimensions-pane'
+import { KeysPane } from '../tracking/keys-pane'
 import { AboutPane } from './about'
 import { SettingsOverviewPage } from './overview'
 import {
@@ -40,6 +41,7 @@ const PANES: Record<string, ComponentType> = {
   general: GeneralPane,
   features: FeaturesPane,
   tracking: TrackingPane,
+  keys: KeysPane,
   setup: SetupChecklistPane,
   goals: GoalsPane,
   dimensions: DimensionsPane,

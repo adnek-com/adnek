@@ -593,6 +593,17 @@ func TestCompileErrorDimensions(t *testing.T) {
 			t.Errorf("%s filter: %s %v %v", dim, sql, args, err)
 		}
 	}
+	// Visitors with errors: per action like exceptions, next to the visit-based error-free share (the Errors KPIs).
+	sql, _, err := c.Compile(7, day(Query{Metrics: []string{"exceptions", "crashes", "crash_free_visits", "exception_visitors"}}))
+	want := "SELECT countIf(type = 'exception') AS m0, countIf(type = 'exception' AND props['fatal'] = '1') AS m1, " +
+		"round(100 - 100 * uniqIf(session_id, type = 'exception' AND props['fatal'] = '1' AND session_id != 0) / uniqIf(session_id, session_id != 0), 1) AS m2, " +
+		"uniqIf(visitor_id, type = 'exception') AS m3 FROM events WHERE org_id = ? AND site_id IN (?) AND ts >= ? AND ts < ? ORDER BY m0 DESC LIMIT 100"
+	if err != nil || sql != want {
+		t.Errorf("exception_visitors:\n got %s %v\nwant %s", sql, err, want)
+	}
+	if _, _, err := c.Compile(7, day(Query{Metrics: []string{"exception_visitors", "bounce_rate"}})); err == nil {
+		t.Error("exception_visitors combined with a visit-level metric")
+	}
 	if v := c.dimByID["exception_source"].Values; strings.Join(v, ",") != "browser,server,app" {
 		t.Errorf("exception_source values %v", v)
 	}

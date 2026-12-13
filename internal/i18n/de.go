@@ -216,7 +216,7 @@ var de = map[string]string{
 	"Custom property":           "Eigene Eigenschaft",
 	"Custom property per visit": "Eigene Eigenschaft pro Besuch",
 	"Device model":              "Gerätemodell",
-	"Installs":                  "Installationen", "Updates": "Updates", "Exceptions": "Ausnahmen", "Crashes": "Abstürze",
+	"Installs":                  "Installationen", "Updates": "Updates", "Exceptions": "Ausnahmen", "Crashes": "Abstürze", "Visitors with errors": "Besucher mit Fehlern",
 	"Crash-free visits": "Absturzfreie Besuche", "Crash-free visitors": "Absturzfreie Besucher",
 	"App version": "App-Version", "App build": "App-Build", "Platform": "Plattform",
 	"Exception type": "Ausnahmetyp", "Exception group": "Ausnahmegruppe",
