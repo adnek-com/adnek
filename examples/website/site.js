@@ -13,6 +13,12 @@ $('signup')?.addEventListener('click', (e) => {
   $('signup-done').hidden = false
 })
 
+// An uncaught error in a click handler: with data-errors="true" adnek reports it as an unhandled exception.
+$('break')?.addEventListener('click', () => {
+  const coupon = undefined
+  coupon.apply()
+})
+
 // Consent banner. adnek counts without consent (cookieless daily hash) and then reads nothing from the device.
 // Consent adds a random id in localStorage, so returning visitors are recognised across days:
 // adnek('consent', true | false). A stored choice is reported on every page load (the tracker reads its id only

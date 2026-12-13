@@ -5,7 +5,7 @@ numbers in adnek. See the [tracking guide](../../docs/tracking/README.md) for th
 
 | Page | Shows |
 |---|---|
-| `index.html` | Pageview, custom event with value and property (`adnek('event', 'signup_click', {value: 49, props: {plan: 'pro'}})`) |
+| `index.html` | Pageview, custom event with value and property (`adnek('event', 'signup_click', {value: 49, props: {plan: 'pro'}})`), error tracking (`data-errors="true"`, `data-release`, `data-env`; a button throws an uncaught `TypeError`) |
 | `about.html` | Automatic outlink (`https://example.com/partner`) and download (`/files/brochure.pdf`) tracking |
 | `privacy.html` | Opt-out widget (`adnek('optout')` / `adnek('optin')`, state from the tracking host's `GET /api/optout`), button to change the consent choice |
 | `app/` | Single-page app with history routing (`/app/`, `/app/reports`, `/app/settings`): each route is a pageview without tracking code |
