@@ -71,7 +71,8 @@ type Options struct {
 	// token is refused.
 	Credentials Credentials
 	// IngestRate and IngestBurst bound the events per ingest token (ADNEK_INGEST_RATE, _BURST); ExceptionRate and
-	// ExceptionBurst the exception events per site (ADNEK_EXCEPTION_RATE, _BURST). Rate <= 0 disables a limit.
+	// ExceptionBurst the exception events per site, once for ingest token requests and once for all others
+	// (ADNEK_EXCEPTION_RATE, _BURST). Rate <= 0 disables a limit.
 	IngestRate     float64
 	IngestBurst    int
 	ExceptionRate  float64
@@ -129,7 +130,8 @@ type Collector struct {
 	appIP *rateLimiter // per-address ceiling of app installs (allowRequest); nil: no limit
 	keys  *rateLimiter // per-key ceiling of publishable keys (allowRequest); nil: no limit
 	toks  *rateLimiter // per ingest token; nil: no limit
-	exc   *rateLimiter // exception events per site; nil: no limit
+	exc   *rateLimiter // exception events per site without an ingest token (anonymous, publishable key); nil: no limit
+	excT  *rateLimiter // exception events per site with an ingest token, so forged anonymous ones cannot crowd them out
 
 	mu    sync.Mutex // guards salts
 	salts map[time.Time][]byte
@@ -147,7 +149,8 @@ func New(o Options) *Collector {
 		appIP: newRateLimiter("collector-app", o.Rate*appIPFactor, o.Burst*appIPFactor),
 		keys:  newRateLimiter("collector-key", o.Rate*appIPFactor, o.Burst*appIPFactor),
 		toks:  newRateLimiter("collector-token", o.IngestRate, o.IngestBurst),
-		exc:   newRateLimiter("collector-exception", o.ExceptionRate, o.ExceptionBurst)}
+		exc:   newRateLimiter("collector-exception", o.ExceptionRate, o.ExceptionBurst),
+		excT:  newRateLimiter("collector-exception-token", o.ExceptionRate, o.ExceptionBurst)}
 }
 
 // Routes mounts the endpoints. Other methods get 405, also when the SPA is mounted at "/".
@@ -330,8 +333,13 @@ func (c *Collector) publish(w http.ResponseWriter, r *http.Request, ps []payload
 		case sites.ConsentCookieless: // never a persistent id (nor anything that needs consent)
 			p.Consent = false
 		}
-		// Per-site exception bucket: a loop on a large site or forged events cannot flood ClickHouse.
-		if p.Type == event.TypeException && !c.exc.take(strconv.FormatUint(uint64(p.Site), 10), 1, now) {
+		// Per-site exception buckets: a loop on a large site or forged events cannot flood ClickHouse. Token requests
+		// have their own, so forged anonymous exceptions cannot silence a backend's.
+		exc := c.exc
+		if p.token != nil {
+			exc = c.excT
+		}
+		if p.Type == event.TypeException && !exc.take(strconv.FormatUint(uint64(p.Site), 10), 1, now) {
 			drop(src, "exception_rate", 1)
 			recordDrop(w, r, p.Site, "exception_rate", 1)
 			continue

@@ -323,6 +323,14 @@ func TestExceptionRatePerSite(t *testing.T) {
 	if rec := ingest(h, `{"site":2,"type":"exception","url":"https://b.de/","name":"E"}`, nil); rec.Code != http.StatusAccepted || len(h.pub.evs) != 4 {
 		t.Errorf("site 2: %d, %d events", rec.Code, len(h.pub.evs))
 	}
+	// Token requests have their own bucket: forged anonymous exceptions (site 1 is exhausted) cannot silence a backend.
+	tok := map[string]string{"Authorization": "Bearer " + testToken}
+	if rec := ingest(h, "["+exc+","+exc+"]", tok); rec.Code != http.StatusAccepted || len(h.pub.evs) != 6 {
+		t.Errorf("token exceptions: %d, %d events", rec.Code, len(h.pub.evs))
+	}
+	if rec := ingest(h, exc, tok); rec.Code != http.StatusAccepted || len(h.pub.evs) != 6 {
+		t.Errorf("token bucket over its limit: %d, %d events", rec.Code, len(h.pub.evs))
+	}
 }
 
 func TestStripURLQueries(t *testing.T) {
