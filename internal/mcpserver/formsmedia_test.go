@@ -15,7 +15,7 @@ func TestGetFormsAndMedia(t *testing.T) {
 	var gotForms semantic.FormsQuery
 	forms := func(_ context.Context, _, _ uint32, q semantic.FormsQuery) (*semantic.FormsReport, error) {
 		gotForms = q
-		return &semantic.FormsReport{Forms: []semantic.FormRow{{Form: "sign‮up", Views: 3}},
+		return &semantic.FormsReport{Forms: []semantic.FormRow{{Form: "sign\u202eup", Views: 3}},
 			Fields: []semantic.FormField{{Field: "email", Reached: 2}}}, nil
 	}
 	media := func(_ context.Context, _, _ uint32, _ semantic.MediaQuery) (*semantic.MediaReport, error) {
