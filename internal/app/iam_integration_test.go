@@ -421,6 +421,7 @@ func TestIAMEndToEnd(t *testing.T) {
 		"deleteSite":                map[string]any{"confirm_name": "Site A"},
 		"updateSegment":             map[string]any{"name": "x"},
 		"getTransitions":            map[string]any{"page": "/", "from": "2026-01-01", "to": "2026-01-01"},
+		"getHeatmap":                map[string]any{"from": "2026-01-01", "to": "2026-01-01"},
 		"updateOrg":                 map[string]any{"name": "x"},
 		"deleteOrg":                 map[string]any{"confirm_name": "Org A"},
 		"renamePasskey":             map[string]any{"name": "x"},

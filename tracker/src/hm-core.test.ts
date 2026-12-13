@@ -22,7 +22,7 @@ it('loads adnek-hm.js on a sampled page load and sends heatmap batches as events
   const sent = await Promise.all(
     beacon.mock.calls.map(async ([, b]) => JSON.parse(await (b as Blob).text())),
   )
-  expect(sent.at(-1)).toMatchObject({
+  expect(sent[sent.length - 1]).toMatchObject({
     type: 'heatmap',
     site: 7,
     url: `${location.origin}/p`,
