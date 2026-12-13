@@ -230,6 +230,27 @@ describe('Errors report', () => {
     })
   })
 
+  it('phone rows: type and message once, then events, visitors and release', async () => {
+    mockApi()
+    renderIt(<ErrorGroupsPage />)
+    await screen.findAllByText('ChunkLoadError')
+    const list = screen.getByRole('list', { name: 'Error groups by events' })
+    const row = within(list).getAllByRole('listitem')[0] as HTMLElement
+    expect(within(row).getAllByText(/^Cannot read properties/)).toHaveLength(1)
+    expect(row).toHaveTextContent('42 events · 7 visitors · 2026.12.12')
+    expect(within(row).getByText('2026.12.12')).toHaveClass('font-mono')
+  })
+
+  it('shows a message with line breaks on one line in the list, as sent in Details', async () => {
+    mockApi({ message: 'first line\nsecond line' })
+    vi.mocked(api.GET).mockImplementation(((path: string) =>
+      path === '/api/v1/sites/{id}/error-groups'
+        ? ok([group({ message: 'first line\n  second line' })])
+        : ok({ metrics: [], dimensions: [] })) as never)
+    renderIt(<ErrorGroupsPage />)
+    expect(await screen.findByText('first line second line')).toBeInTheDocument()
+  })
+
   it('passes the URL filters to the list and writes changes back', async () => {
     mockApi()
     ctx.search = { source: 'server', state: 'ignored' }

@@ -69,6 +69,9 @@ const DAY = 86_400_000
 /** "New" is derived: first seen within the last 7 days (errors.md §10). */
 export const isNew = (firstSeen: string, now = Date.now()) => now - Date.parse(firstSeen) < 7 * DAY
 
+/** A message on one line (list cells, code spans): line breaks become spaces. */
+export const oneLine = (s: string) => s.replace(/\s*\n\s*/g, ' ')
+
 /** Source in words; apps have no source filter (every exception is an app's). */
 export const sourceLabel = (s: string) =>
   ({ browser: t('Browser'), server: t('Server'), app: t('App') })[s] ?? s

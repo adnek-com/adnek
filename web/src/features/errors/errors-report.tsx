@@ -51,6 +51,7 @@ import {
   errorMarkdown,
   ignoreUntil,
   isNew,
+  oneLine,
   type StateChange,
   sourceLabel,
   stateLabel,
@@ -270,15 +271,17 @@ export function ErrorGroupsPage({ noData }: { noData?: React.ReactNode }) {
       header: app ? t('Error group') : t('Error'),
       kind: 'dimension',
       value: (g) => g.type,
-      title: (g) => (g.message ? `${g.type}: ${g.message}` : g.type),
+      title: (g) => (g.message ? `${g.type}: ${oneLine(g.message)}` : g.type),
       render: (g) => (
         <span className="flex min-w-0 flex-col">
           <span className="flex min-w-0 items-center gap-2">
             <span className="truncate">{dimensionValueLabel('exception_type', g.type)}</span>
-            {isNew(g.first_seen) && <Badge>{t('New')}</Badge>}
+            {isNew(g.first_seen) && (
+              <span className="shrink-0 text-callout font-normal text-fg-muted">{t('New')}</span>
+            )}
           </span>
-          <span className="truncate text-callout text-fg-muted">
-            {g.message || <span className="font-mono">{g.fingerprint}</span>}
+          <span className="truncate text-callout font-normal text-fg-muted">
+            {g.message ? oneLine(g.message) : <span className="font-mono">{g.fingerprint}</span>}
           </span>
         </span>
       ),
@@ -419,7 +422,22 @@ export function ErrorGroupsPage({ noData }: { noData?: React.ReactNode }) {
                 })
               }
               listRow={{
-                secondary: (g) => g.message || g.fingerprint,
+                // The type cell already has the message: the second line has the figures.
+                secondary: (g) => (
+                  <>
+                    {app
+                      ? t('{count} crashes', { count: g.unhandled })
+                      : t('{count} events', { count: g.events })}
+                    {' · '}
+                    {t('{count} visitors', { count: g.visitors })}
+                    {g.last_release && (
+                      <>
+                        {' · '}
+                        <Release r={g.last_release} />
+                      </>
+                    )}
+                  </>
+                ),
                 trailing: (g) => <StateLabel state={g.state} />,
               }}
               stickyClassName="top-(--toolbar-h)"
@@ -582,7 +600,9 @@ export function ErrorGroupPage({ fingerprint }: { fingerprint: string }) {
                   {g?.message && (
                     <div className="flex flex-col gap-0.5 border-b py-2">
                       <dt className="text-callout text-fg-muted">{t('Message')}</dt>
-                      <dd className="text-body break-words text-fg">{g.message}</dd>
+                      <dd className="text-body break-words whitespace-pre-line text-fg">
+                        {g.message}
+                      </dd>
                     </div>
                   )}
                   {facts.map(([k, v]) => (

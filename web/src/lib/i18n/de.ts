@@ -4005,6 +4005,8 @@ export const de: Catalog = {
   'Visitors with errors': 'Besucher mit Fehlern',
   'A new error group appears': 'Eine neue Fehlergruppe tritt auf',
   'After more events': 'Nach weiteren Ereignissen',
+  '{count} crashes': { one: '{count} Absturz', other: '{count} Abstürze' },
+  '{count} events': { one: '{count} Ereignis', other: '{count} Ereignisse' },
   'Affected visitors': 'Betroffene Besucher',
   'All but ignored': 'Alle außer ignorierten',
   'All environments': 'Alle Umgebungen',

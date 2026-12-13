@@ -3985,6 +3985,8 @@ export const en = {
   'Visitors with errors': 'Visitors with errors',
   'A new error group appears': 'A new error group appears',
   'After more events': 'After more events',
+  '{count} crashes': { one: '{count} crash', other: '{count} crashes' },
+  '{count} events': { one: '{count} event', other: '{count} events' },
   'Affected visitors': 'Affected visitors',
   'All but ignored': 'All but ignored',
   'All environments': 'All environments',
