@@ -78,13 +78,13 @@ type AlertOutput struct{ Body AlertView }
 
 // AlertCreateInput is the request of createAlert.
 type AlertCreateInput struct {
-	ID   uint32 `path:"id" doc:"Site id"`
+	ID   uint32 `path:"id" doc:"The website, app or group (site id)"`
 	Body AlertFields
 }
 
 // AlertInput addresses one alert of a site.
 type AlertInput struct {
-	ID      uint32 `path:"id" doc:"Site id"`
+	ID      uint32 `path:"id" doc:"The website, app or group (site id)"`
 	AlertID int64  `path:"alertId" doc:"Alert id"`
 }
 
@@ -96,7 +96,7 @@ type AlertPatchInput struct {
 
 // AlertPreviewInput is the request of previewAlert.
 type AlertPreviewInput struct {
-	ID   uint32 `path:"id" doc:"Site id"`
+	ID   uint32 `path:"id" doc:"The website, app or group (site id)"`
 	Body notify.AlertRule
 }
 

@@ -19,7 +19,7 @@ type GoalStore interface {
 
 // GoalsInput is the argument of list_goals.
 type GoalsInput struct {
-	SiteID uint32 `json:"site_id" jsonschema:"Site id from list_sites."`
+	SiteID uint32 `json:"site_id" jsonschema:"The website, app or group (site_id from list_sites)."`
 }
 
 // Goal is a goal with the metric ids that query accepts for it.

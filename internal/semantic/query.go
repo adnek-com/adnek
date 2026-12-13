@@ -32,7 +32,7 @@ type Sort struct {
 
 // Query is a semantic query: what to measure, sliced by what, for which sites and period.
 type Query struct {
-	SiteIDs    []uint32 `json:"site_ids" doc:"Sites to query (1-100); all must belong to your organization." jsonschema:"Site ids to query (1-100), see list_sites."`
+	SiteIDs    []uint32 `json:"site_ids" doc:"The websites, apps or groups to query (site ids, 1-100); all must belong to one organization." jsonschema:"The websites, apps or groups to query (site ids from list_sites, 1-100)."`
 	From       string   `json:"from" doc:"First day, YYYY-MM-DD, inclusive." jsonschema:"First day, YYYY-MM-DD, inclusive."`
 	To         string   `json:"to" doc:"Last day, YYYY-MM-DD, inclusive. Max range 3660 days." jsonschema:"Last day, YYYY-MM-DD, inclusive. Max range 3660 days."`
 	Timezone   string   `json:"timezone,omitempty" doc:"IANA timezone for day boundaries and time buckets, default UTC." jsonschema:"IANA timezone (e.g. Europe/Berlin) for day boundaries and time buckets, default UTC."`

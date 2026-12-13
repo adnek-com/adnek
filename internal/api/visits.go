@@ -30,7 +30,7 @@ type VisitLog interface {
 
 // VisitsInput is the request of listVisits.
 type VisitsInput struct {
-	ID        uint32 `path:"id" doc:"Site id"`
+	ID        uint32 `path:"id" doc:"The website, app or group (site id)"`
 	From      string `query:"from" doc:"First day, YYYY-MM-DD, inclusive, in the site's time zone; default today."`
 	To        string `query:"to" doc:"Last day, YYYY-MM-DD, inclusive, default today. Max range 366 days."`
 	Filter    string `query:"filter" maxLength:"4000" doc:"Filters in segment syntax (the web UI's f parameter), e.g. country==DE;device_type==mobile. They select visits: event-level filters keep visits with a matching action."`
@@ -46,7 +46,7 @@ type VisitsOutput struct {
 
 // VisitInput is the request of getVisit.
 type VisitInput struct {
-	ID      uint32 `path:"id" doc:"Site id"`
+	ID      uint32 `path:"id" doc:"The website, app or group (site id)"`
 	VisitID string `path:"visit_id" maxLength:"64" doc:"Opaque visit key from listVisits."`
 }
 
@@ -57,7 +57,7 @@ type VisitOutput struct {
 
 // VisitorInput is the request of getVisitorProfile.
 type VisitorInput struct {
-	ID        uint32 `path:"id" doc:"Site id"`
+	ID        uint32 `path:"id" doc:"The website, app or group (site id)"`
 	VisitorID string `path:"visitor_id" maxLength:"64" doc:"Opaque visitor key from listVisits."`
 }
 

@@ -45,7 +45,7 @@ type ExportInput struct {
 
 // SitePDFInput is the request of exportSitePDF.
 type SitePDFInput struct {
-	ID   uint32 `path:"id" doc:"Site id"`
+	ID   uint32 `path:"id" doc:"The website, app or group (site id)"`
 	Body notify.PDFRequest
 }
 
@@ -91,13 +91,13 @@ type EventWebhookOutput struct{ Body EventWebhookView }
 
 // EventWebhookCreateInput is the request of createEventWebhook.
 type EventWebhookCreateInput struct {
-	ID   uint32 `path:"id" doc:"Site id"`
+	ID   uint32 `path:"id" doc:"The website, app or group (site id)"`
 	Body EventWebhookFields
 }
 
 // EventWebhookInput addresses one event webhook of a site.
 type EventWebhookInput struct {
-	ID        uint32 `path:"id" doc:"Site id"`
+	ID        uint32 `path:"id" doc:"The website, app or group (site id)"`
 	WebhookID int64  `path:"webhookId" doc:"Event webhook id"`
 }
 

@@ -61,7 +61,7 @@ type DashboardPatch struct {
 
 // DashboardsInput is the request of listDashboards.
 type DashboardsInput struct {
-	SiteID uint32 `query:"site_id" required:"true" doc:"Site id: lists its dashboards and the organization's all-sites dashboards."`
+	SiteID uint32 `query:"site_id" required:"true" doc:"The website, app or group (site id): lists its dashboards and the organization's dashboards for all of them."`
 }
 
 // DashboardsOutput is the response of listDashboards.

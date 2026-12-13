@@ -35,7 +35,7 @@ type VisitDeleter interface {
 
 // SubjectInput is the request of findDataSubject.
 type SubjectInput struct {
-	ID   uint32 `path:"id" doc:"Site id"`
+	ID   uint32 `path:"id" doc:"The website, app or group (site id)"`
 	Body semantic.SubjectQuery
 }
 
@@ -46,7 +46,7 @@ type SubjectOutput struct {
 
 // SubjectExportInput is the request of exportDataSubject.
 type SubjectExportInput struct {
-	ID   uint32 `path:"id" doc:"Site id"`
+	ID   uint32 `path:"id" doc:"The website, app or group (site id)"`
 	Body struct {
 		semantic.SubjectQuery
 		Format string `json:"format,omitempty" enum:"json,csv" default:"json" doc:"json: actions and ecommerce lines; csv: one row per action."`
@@ -72,7 +72,7 @@ type SubjectExport struct {
 
 // SubjectDeleteInput is the request of deleteDataSubject.
 type SubjectDeleteInput struct {
-	ID   uint32 `path:"id" doc:"Site id"`
+	ID   uint32 `path:"id" doc:"The website, app or group (site id)"`
 	Body struct {
 		semantic.SubjectQuery
 		ExpectedVisits int `json:"expected_visits" minimum:"1" doc:"Typed confirmation: the number of visits the search showed. The request fails if the identifier now matches a different number."`

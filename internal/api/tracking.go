@@ -66,13 +66,13 @@ type CustomDimensionOutput struct {
 
 // CustomDimensionCreateInput is the request of createCustomDimension.
 type CustomDimensionCreateInput struct {
-	ID   uint32 `path:"id" doc:"Site id"`
+	ID   uint32 `path:"id" doc:"The website, app or group (site id)"`
 	Body CustomDimensionFields
 }
 
 // CustomDimensionInput addresses one custom dimension of a site.
 type CustomDimensionInput struct {
-	ID          uint32 `path:"id" doc:"Site id"`
+	ID          uint32 `path:"id" doc:"The website, app or group (site id)"`
 	DimensionID int64  `path:"dimensionId" doc:"Custom dimension id"`
 }
 
@@ -95,7 +95,7 @@ type SiteSearchOutput struct {
 
 // SiteSearchInput is the request of updateSiteSearch.
 type SiteSearchInput struct {
-	ID   uint32 `path:"id" doc:"Site id"`
+	ID   uint32 `path:"id" doc:"The website, app or group (site id)"`
 	Body struct {
 		Params []string `json:"params" nullable:"false" maxItems:"20" doc:"Replaces the stored list."`
 	}

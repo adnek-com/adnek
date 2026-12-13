@@ -376,9 +376,9 @@ func sitesCmd(ctx context.Context, args []string, stdout, stderr io.Writer) erro
 	}
 	rows := make([][]string, 0, len(out.Body.Sites))
 	for _, s := range out.Body.Sites {
-		rows = append(rows, []string{cell(s.ID), cell(s.OrgID), s.Name, s.Domain, s.Timezone, cell(s.LastEventAt)})
+		rows = append(rows, []string{cell(s.ID), cell(s.OrgID), s.Name, s.Kind, s.Domain, s.Timezone, cell(s.LastEventAt)})
 	}
-	return writeRows(stdout, *format, []string{"id", "org_id", "name", "domain", "timezone", "last_event_at"}, rows, raw)
+	return writeRows(stdout, *format, []string{"id", "org_id", "name", "kind", "domain", "timezone", "last_event_at"}, rows, raw)
 }
 
 // ---- query / export

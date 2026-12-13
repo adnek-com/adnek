@@ -29,7 +29,7 @@ type QueryInput struct {
 
 // SegmentsInput is the argument of list_segments.
 type SegmentsInput struct {
-	SiteID uint32 `json:"site_id" jsonschema:"Site id from list_sites."`
+	SiteID uint32 `json:"site_id" jsonschema:"The website, app or group (site_id from list_sites)."`
 }
 
 // Segment is a saved segment with its filter string parsed into query filters.

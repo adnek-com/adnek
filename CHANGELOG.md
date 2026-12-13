@@ -97,6 +97,31 @@ breaking changes; they are listed under **Changed** or **Removed** with what to 
 
 ### Changed
 
+- **Terminology (0.1.0):** a site is a website, an app or a group, and the API says so. Site objects (REST
+  `GET /api/v1/sites`, `getSite`, MCP `list_sites`) carry `kind` (`website`, `app`, `group`) instead of `profile` and
+  `rollup`, `features` instead of `modules` and `ecommerce_enabled`, and for groups `site_ids` instead of
+  `rollup_site_ids`. The feature `search` is now `internal_search`. What to do: read `kind` and `features`; scripts
+  that send `"search"` in a feature list keep working.
+- `POST /api/v1/sites` takes `kind` (default `website`) and `preset` (`blog`, `shop`, `saas`, `landing`; websites
+  only), which seeds the features once and is not stored. A group is `{"kind": "group", "name", "site_ids"}`, and
+  `PATCH /api/v1/sites/{id}` with `site_ids` changes its members. `profile` is still accepted on create (website =
+  `kind: website` with `preset: blog`, app = `kind: app`). `POST /api/v1/auth/setup` takes `preset` for the first website.
+- Channels: `website` is now `other_websites` and `own_network` is now `own_websites`, in reports, filters, the
+  realtime feed and the visits log. Saved segments, alerts, dashboard share links and saved reports are rewritten
+  (PostgreSQL migration 00063); filters that still send the old values are accepted and rewritten. Visits stored before
+  the upgrade keep `website` in ClickHouse and are reported as `other_websites`. What to do: update your own scripts
+  that filter or group by these values.
+- `GET /api/v1/site-network` is now `GET /api/v1/own-website-traffic` (same parameters and response). The MCP tool
+  `get_site_network` is now `get_own_website_traffic`. What to do: change the path or tool name.
+- The CLI's `adnek sites list` shows a `kind` column.
+- Migrations: PostgreSQL `00062_site_kind_features` adds `sites.kind` and `sites.features` (roll-ups become groups,
+  the app profile becomes `app`, every other profile `website`) and renames `site_rollups` to `group_sites`.
+  PostgreSQL `00063_channel_values` rewrites saved filters. ClickHouse `00012_visits` renames the table `sessions` to
+  `visits` (view `visits_mv`). All keep existing data. Pods of the previous release keep working during a rolling
+  update: a trigger keeps the old columns `profile`, `rollup` and `modules` in step, `site_rollups` stays as a view and
+  `sessions` as a read-only `Merge` table. During the rollout, data retention, GDPR erasure and site deletion fail on
+  old pods until those pods are replaced (the jobs retry). The next release drops these leftovers.
+
 - More user agents are dropped as bots: HTTP libraries such as `Go-http-client`, `okhttp`, `axios`, `node-fetch`
   and `Apache-HttpClient`, AI agents, monitors and many crawlers that the old rules missed. Server-side senders must
   forward the visitor's user agent.
@@ -148,6 +173,15 @@ breaking changes; they are listed under **Changed** or **Removed** with what to 
   `adnek bootstrap` all show this one snippet (before, three of them dropped the consent attributes).
 - The consent calls in Tracking & snippets say to pass `adnek('consent', true)` on every page load while consent
   stands.
+
+### Removed
+
+- `POST /api/v1/rollups` and `PATCH /api/v1/rollups/{id}`. What to do: create a group with
+  `POST /api/v1/sites {"kind": "group", …}` and change it with `PATCH /api/v1/sites/{id}`.
+- The organization's default site type (`default_site_profile` on organizations, in `updateOrg` and in
+  `GET /api/v1/me`) and the site's site type (`profile` on `PATCH /api/v1/sites/{id}`). What to do: drop the
+  fields. The kind is fixed at creation, and a website's preset only seeds its features.
+- `ecommerce_enabled` and `modules` on sites. What to do: use `features` (e.g. add or remove `ecommerce`).
 
 ### Security
 

@@ -85,13 +85,13 @@ type SitePatch struct {
 
 // SitePatchInput is the request of updateSite.
 type SitePatchInput struct {
-	ID   uint32 `path:"id" doc:"Site id"`
+	ID   uint32 `path:"id" doc:"The website, app or group (site id)"`
 	Body SitePatch
 }
 
 // SiteDeleteInput is the request of deleteSite.
 type SiteDeleteInput struct {
-	ID   uint32 `path:"id" doc:"Site id"`
+	ID   uint32 `path:"id" doc:"The website, app or group (site id)"`
 	Body struct {
 		ConfirmName string `json:"confirm_name" minLength:"1" maxLength:"100" doc:"The site's current name, typed by the user to confirm"`
 	}

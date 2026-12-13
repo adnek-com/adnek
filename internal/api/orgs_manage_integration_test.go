@@ -152,7 +152,7 @@ func TestOrgManagement(t *testing.T) {
 		t.Errorf("owner orgs after delete = %v", ids)
 	}
 	var n int
-	if err := h.db.Pool.QueryRow(h.ctx, `SELECT count(*) FROM audit_events WHERE action IN ('org.created', 'org.renamed', 'org.updated', 'org.deleted')`).Scan(&n); err != nil || n != 6 {
-		t.Errorf("org audit events = %d, %v; want 6 (3 created, 1 renamed, 2 updated)", n, err)
+	if err := h.db.Pool.QueryRow(h.ctx, `SELECT count(*) FROM audit_events WHERE action IN ('org.created', 'org.renamed', 'org.updated', 'org.deleted')`).Scan(&n); err != nil || n != 4 {
+		t.Errorf("org audit events = %d, %v; want 4 (3 created, 1 renamed)", n, err)
 	}
 }

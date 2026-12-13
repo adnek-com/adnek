@@ -15,7 +15,7 @@ import (
 
 // ExceptionInput is the request of getException.
 type ExceptionInput struct {
-	ID          uint32 `path:"id" doc:"Site id"`
+	ID          uint32 `path:"id" doc:"The website, app or group (site id)"`
 	Fingerprint string `path:"fingerprint" doc:"Exception group: the exception_fingerprint dimension value (16 hex characters)"`
 }
 

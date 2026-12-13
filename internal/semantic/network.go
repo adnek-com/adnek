@@ -165,7 +165,7 @@ func NetworkQueries(q NetworkQuery) [2]Query {
 
 // NetworkNode is a site with its totals; site 0 stands for the org's other sites together.
 type NetworkNode struct {
-	SiteID      uint32 `json:"site_id" doc:"Site id; 0 = other sites of the organization together (not in the request or not readable)."`
+	SiteID      uint32 `json:"site_id" doc:"The website or app (site id); 0 = the other websites and apps of the organization together (not in the request or not readable)."`
 	Visits      int64  `json:"visits" doc:"Visits of the site in the period; 0 for other sites."`
 	Conversions int64  `json:"conversions" doc:"Visits that reached a goal; 0 for other sites."`
 }

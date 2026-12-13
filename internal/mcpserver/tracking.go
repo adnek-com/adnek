@@ -18,7 +18,7 @@ type DimensionStore interface {
 
 // CustomDimensionsInput is the argument of list_custom_dimensions.
 type CustomDimensionsInput struct {
-	SiteID uint32 `json:"site_id" jsonschema:"Site id from list_sites."`
+	SiteID uint32 `json:"site_id" jsonschema:"The website, app or group (site_id from list_sites)."`
 }
 
 // CustomDimension is a custom dimension with the dimension id that query accepts for it.

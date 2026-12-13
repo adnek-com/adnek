@@ -23,7 +23,7 @@ func TestInternalReferrer(t *testing.T) {
 		{"eu.shop.example.net", true}, // and its subdomains
 		{"checkout.stripe.com", true}, // referral exclusion
 		{"pay.checkout.stripe.com", true},
-		{"blog.example.com", false},    // another site of the org: own_network
+		{"blog.example.com", false},    // another site of the org: own_websites
 		{"a.blog.example.com", false},  // most specific host wins
 		{"partner.org", false},         // another site of the org
 		{"www.google.com", false},      // a real referrer
@@ -43,7 +43,7 @@ func TestInternalReferrer(t *testing.T) {
 		t.Error("www.example.de should be internal to app.example.de without other sites")
 	}
 	if InternalReferrer(app, []Site{app, www}, "www.example.de") || InternalReferrer(app, []Site{app, www}, "timer.example.de") {
-		t.Error("hosts of www.example.de's site should stay referrals of app.example.de (own_network)")
+		t.Error("hosts of www.example.de's site should stay referrals of app.example.de (own_websites)")
 	}
 	if !InternalReferrer(app, []Site{app, www}, "eu.app.example.de") {
 		t.Error("app's own subdomain should be internal")

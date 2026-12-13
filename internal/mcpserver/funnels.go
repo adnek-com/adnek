@@ -22,7 +22,7 @@ type FunnelStore interface {
 
 // FunnelsInput is the argument of list_funnels.
 type FunnelsInput struct {
-	SiteID uint32 `json:"site_id" jsonschema:"Site id from list_sites."`
+	SiteID uint32 `json:"site_id" jsonschema:"The website, app or group (site_id from list_sites)."`
 }
 
 // FunnelsOutput is the result of list_funnels.
@@ -32,7 +32,7 @@ type FunnelsOutput struct {
 
 // RunFunnelInput is the argument of run_funnel.
 type RunFunnelInput struct {
-	SiteID   uint32 `json:"site_id" jsonschema:"Site id from list_sites."`
+	SiteID   uint32 `json:"site_id" jsonschema:"The website, app or group (site_id from list_sites)."`
 	FunnelID int64  `json:"funnel_id" jsonschema:"Funnel id from list_funnels."`
 	semantic.FunnelRun
 }

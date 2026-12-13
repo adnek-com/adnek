@@ -4613,7 +4613,7 @@ export interface components {
             name: string;
             /**
              * Format: int32
-             * @description Site id; 0 = other sites of the organization together (not in the request or not readable).
+             * @description The website or app (site id); 0 = the other websites and apps of the organization together (not in the request or not readable).
              */
             site_id: number;
             /**
@@ -5020,7 +5020,7 @@ export interface components {
             limit?: number;
             /** @description Metric ids from the catalog (1-20). */
             metrics: string[] | null;
-            /** @description Sites to query (1-100); all must belong to your organization. */
+            /** @description The websites, apps or groups to query (site ids, 1-100); all must belong to one organization. */
             site_ids: number[] | null;
             /** @description Sort order (max 5). Default: date ascending with an interval, else first metric descending. */
             sort?: components["schemas"]["Sort"][] | null;
@@ -6389,7 +6389,7 @@ export interface operations {
     listAnnotations: {
         parameters: {
             query: {
-                /** @description Site id; for a group also the notes of its member sites. */
+                /** @description The website, app or group (site id); for a group also the notes of its websites and apps. */
                 site_id: number;
                 /** @description First day, YYYY-MM-DD. */
                 from: string;
@@ -6904,7 +6904,7 @@ export interface operations {
     listCustomReports: {
         parameters: {
             query: {
-                /** @description Site id: lists its segments and the organization's all-sites segments. */
+                /** @description The website, app or group (site id): lists its segments and the organization's segments for all of them. */
                 site_id: number;
             };
             header?: never;
@@ -7035,7 +7035,7 @@ export interface operations {
     listDashboards: {
         parameters: {
             query: {
-                /** @description Site id: lists its dashboards and the organization's all-sites dashboards. */
+                /** @description The website, app or group (site id): lists its dashboards and the organization's dashboards for all of them. */
                 site_id: number;
             };
             header?: never;
@@ -10198,7 +10198,7 @@ export interface operations {
     listSegments: {
         parameters: {
             query: {
-                /** @description Site id: lists its segments and the organization's all-sites segments. */
+                /** @description The website, app or group (site id): lists its segments and the organization's segments for all of them. */
                 site_id: number;
             };
             header?: never;
@@ -10913,7 +10913,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description Site id */
+                /** @description The website, app or group (site id) */
                 id: number;
             };
             cookie?: never;
@@ -10945,7 +10945,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description Site id */
+                /** @description The website, app or group (site id) */
                 id: number;
             };
             cookie?: never;
@@ -10979,7 +10979,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description Site id */
+                /** @description The website, app or group (site id) */
                 id: number;
             };
             cookie?: never;
@@ -11015,7 +11015,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description Site id */
+                /** @description The website, app or group (site id) */
                 id: number;
             };
             cookie?: never;
@@ -11047,7 +11047,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description Site id */
+                /** @description The website, app or group (site id) */
                 id: number;
             };
             cookie?: never;
@@ -11083,7 +11083,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description Site id */
+                /** @description The website, app or group (site id) */
                 id: number;
             };
             cookie?: never;
@@ -11119,7 +11119,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description Site id */
+                /** @description The website, app or group (site id) */
                 id: number;
                 /** @description Alert id */
                 alertId: number;
@@ -11151,7 +11151,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description Site id */
+                /** @description The website, app or group (site id) */
                 id: number;
                 /** @description Alert id */
                 alertId: number;
@@ -11189,7 +11189,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description Site id */
+                /** @description The website, app or group (site id) */
                 id: number;
                 /** @description Alert id */
                 alertId: number;
@@ -11223,7 +11223,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description Site id */
+                /** @description The website, app or group (site id) */
                 id: number;
             };
             cookie?: never;
@@ -11255,7 +11255,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description Site id */
+                /** @description The website, app or group (site id) */
                 id: number;
             };
             cookie?: never;
@@ -11291,7 +11291,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description Site id */
+                /** @description The website, app or group (site id) */
                 id: number;
                 /** @description Custom dimension id */
                 dimensionId: number;
@@ -11323,7 +11323,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description Site id */
+                /** @description The website, app or group (site id) */
                 id: number;
                 /** @description Custom dimension id */
                 dimensionId: number;
@@ -11361,7 +11361,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description Site id */
+                /** @description The website, app or group (site id) */
                 id: number;
             };
             cookie?: never;
@@ -11396,7 +11396,7 @@ export interface operations {
             };
             header?: never;
             path: {
-                /** @description Site id */
+                /** @description The website, app or group (site id) */
                 id: number;
             };
             cookie?: never;
@@ -11428,7 +11428,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description Site id */
+                /** @description The website, app or group (site id) */
                 id: number;
                 /** @description Exception group: the exception_fingerprint dimension value (16 hex characters) */
                 fingerprint: string;
@@ -11462,7 +11462,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description Site id */
+                /** @description The website, app or group (site id) */
                 id: number;
             };
             cookie?: never;
@@ -11494,7 +11494,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description Site id */
+                /** @description The website, app or group (site id) */
                 id: number;
             };
             cookie?: never;
@@ -11530,7 +11530,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description Site id */
+                /** @description The website, app or group (site id) */
                 id: number;
             };
             cookie?: never;
@@ -11566,7 +11566,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description Site id */
+                /** @description The website, app or group (site id) */
                 id: number;
             };
             cookie?: never;
@@ -11602,7 +11602,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description Site id */
+                /** @description The website, app or group (site id) */
                 id: number;
                 /** @description Funnel id */
                 funnelId: number;
@@ -11636,7 +11636,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description Site id */
+                /** @description The website, app or group (site id) */
                 id: number;
                 /** @description Funnel id */
                 funnelId: number;
@@ -11668,7 +11668,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description Site id */
+                /** @description The website, app or group (site id) */
                 id: number;
                 /** @description Funnel id */
                 funnelId: number;
@@ -11706,7 +11706,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description Site id */
+                /** @description The website, app or group (site id) */
                 id: number;
                 /** @description Funnel id */
                 funnelId: number;
@@ -11744,7 +11744,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description Site id */
+                /** @description The website, app or group (site id) */
                 id: number;
             };
             cookie?: never;
@@ -11780,7 +11780,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description Site id */
+                /** @description The website, app or group (site id) */
                 id: number;
             };
             cookie?: never;
@@ -11818,7 +11818,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description Site id */
+                /** @description The website, app or group (site id) */
                 id: number;
             };
             cookie?: never;
@@ -11854,7 +11854,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description Site id */
+                /** @description The website, app or group (site id) */
                 id: number;
             };
             cookie?: never;
@@ -11886,7 +11886,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description Site id */
+                /** @description The website, app or group (site id) */
                 id: number;
             };
             cookie?: never;
@@ -11922,7 +11922,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description Site id */
+                /** @description The website, app or group (site id) */
                 id: number;
                 /** @description Goal id */
                 goalId: number;
@@ -11954,7 +11954,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description Site id */
+                /** @description The website, app or group (site id) */
                 id: number;
                 /** @description Goal id */
                 goalId: number;
@@ -11992,7 +11992,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description Site id */
+                /** @description The website, app or group (site id) */
                 id: number;
             };
             cookie?: never;
@@ -12028,7 +12028,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description Site id */
+                /** @description The website, app or group (site id) */
                 id: number;
             };
             cookie?: never;
@@ -12069,7 +12069,7 @@ export interface operations {
             };
             header?: never;
             path: {
-                /** @description Site id */
+                /** @description The website, app or group (site id) */
                 id: number;
             };
             cookie?: never;
@@ -12101,7 +12101,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description Site id */
+                /** @description The website, app or group (site id) */
                 id: number;
             };
             cookie?: never;
@@ -12133,7 +12133,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description Site id */
+                /** @description The website, app or group (site id) */
                 id: number;
             };
             cookie?: never;
@@ -12169,7 +12169,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description Site id */
+                /** @description The website, app or group (site id) */
                 id: number;
             };
             cookie?: never;
@@ -12201,7 +12201,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description Site id */
+                /** @description The website, app or group (site id) */
                 id: number;
             };
             cookie?: never;
@@ -12240,7 +12240,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description Site id */
+                /** @description The website, app or group (site id) */
                 id: number;
             };
             cookie?: never;
@@ -12272,7 +12272,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description Site id */
+                /** @description The website, app or group (site id) */
                 id: number;
             };
             cookie?: never;
@@ -12308,7 +12308,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description Site id */
+                /** @description The website, app or group (site id) */
                 id: number;
             };
             cookie?: never;
@@ -12340,7 +12340,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description Site id */
+                /** @description The website, app or group (site id) */
                 id: number;
             };
             cookie?: never;
@@ -12372,7 +12372,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description Site id */
+                /** @description The website, app or group (site id) */
                 id: number;
             };
             cookie?: never;
@@ -12408,7 +12408,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description Site id */
+                /** @description The website, app or group (site id) */
                 id: number;
                 /** @description Opaque visitor key from listVisits. */
                 visitor_id: string;
@@ -12455,7 +12455,7 @@ export interface operations {
             };
             header?: never;
             path: {
-                /** @description Site id */
+                /** @description The website, app or group (site id) */
                 id: number;
             };
             cookie?: never;
@@ -12487,7 +12487,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description Site id */
+                /** @description The website, app or group (site id) */
                 id: number;
                 /** @description Opaque visit key from listVisits. */
                 visit_id: string;
@@ -12521,7 +12521,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description Site id */
+                /** @description The website, app or group (site id) */
                 id: number;
             };
             cookie?: never;
@@ -12553,7 +12553,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description Site id */
+                /** @description The website, app or group (site id) */
                 id: number;
             };
             cookie?: never;
@@ -12589,7 +12589,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description Site id */
+                /** @description The website, app or group (site id) */
                 id: number;
                 /** @description Event webhook id */
                 webhookId: number;
@@ -12621,7 +12621,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description Site id */
+                /** @description The website, app or group (site id) */
                 id: number;
                 /** @description Event webhook id */
                 webhookId: number;
@@ -12659,7 +12659,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description Site id */
+                /** @description The website, app or group (site id) */
                 id: number;
                 /** @description Event webhook id */
                 webhookId: number;
@@ -12693,7 +12693,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description Site id */
+                /** @description The website, app or group (site id) */
                 id: number;
             };
             cookie?: never;

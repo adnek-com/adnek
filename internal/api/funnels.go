@@ -57,13 +57,13 @@ type FunnelOutput struct {
 
 // FunnelCreateInput is the request of createFunnel.
 type FunnelCreateInput struct {
-	ID   uint32 `path:"id" doc:"Site id"`
+	ID   uint32 `path:"id" doc:"The website, app or group (site id)"`
 	Body FunnelFields
 }
 
 // FunnelInput addresses one funnel of a site.
 type FunnelInput struct {
-	ID       uint32 `path:"id" doc:"Site id"`
+	ID       uint32 `path:"id" doc:"The website, app or group (site id)"`
 	FunnelID int64  `path:"funnelId" doc:"Funnel id"`
 }
 
@@ -87,7 +87,7 @@ type FunnelPreview struct {
 
 // FunnelPreviewInput is the request of previewFunnel.
 type FunnelPreviewInput struct {
-	ID   uint32 `path:"id" doc:"Site id"`
+	ID   uint32 `path:"id" doc:"The website, app or group (site id)"`
 	Body FunnelPreview
 }
 
@@ -101,7 +101,7 @@ type FunnelBatchBody struct {
 
 // FunnelBatchInput is the request of runFunnels.
 type FunnelBatchInput struct {
-	ID   uint32 `path:"id" doc:"Site id"`
+	ID   uint32 `path:"id" doc:"The website, app or group (site id)"`
 	Body FunnelBatchBody
 }
 

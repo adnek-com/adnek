@@ -32,7 +32,7 @@ func (o orgSites) OrgSites(orgID uint32) []sites.Site {
 func (o orgSites) AllSites() []sites.Site { return o }
 
 // TestIntegrationSiteNetwork: a blog (site 1) and a shop (site 2) of one org link to each other; site 3 of the same org
-// is not readable (not in the network query) and site 9 belongs to another org. Checks the own_network channel, the
+// is not readable (not in the network query) and site 9 belongs to another org. Checks the own_websites channel (stored as the 0.0.x website and as other_websites; old filter values still match), the
 // internal referrer of a site's second host, the network edges with conversions and outlinks, and that the
 // unreadable site only appears as site 0.
 func TestIntegrationSiteNetwork(t *testing.T) {
@@ -83,7 +83,7 @@ func TestIntegrationSiteNetwork(t *testing.T) {
 	add(1, 2, "blog.example.org", "website", pv("/"), pv("/thanks"))
 	add(1, 2, "blog.example.org", "website", pv("/thanks"))
 	add(1, 2, "blog.example.org", "website", pv("/"))
-	add(1, 2, "other.example", "website", pv("/"))
+	add(1, 2, "other.example", "other_websites", pv("/"))
 	add(2, 9, "blog.example.org", "website", pv("/")) // another org: never in org 1's network
 	if err := db.WriteEvents(ctx, events); err != nil {
 		t.Fatal(err)
@@ -101,7 +101,7 @@ func TestIntegrationSiteNetwork(t *testing.T) {
 	eng.UseGoals(&goals, time.Minute)
 	scope := semantic.Scope{OrgID: 1, SiteIDs: []uint32{1, 2}}
 
-	// Channels (query time): shop → blog is own_network, the blog's own second host is direct, other.example stays a
+	// Channels (query time): shop → blog is own_websites, the blog's own second host is direct, other.example stays a
 	// referral because it belongs to another org.
 	res, err := eng.Run(ctx, scope, semantic.Query{SiteIDs: []uint32{1, 2}, From: "2026-03-10", To: "2026-03-10",
 		Metrics: []string{"visits"}, Dimensions: []string{"site", "channel"}, Sort: []semantic.Sort{{Field: "site"}, {Field: "channel"}}})
@@ -112,7 +112,7 @@ func TestIntegrationSiteNetwork(t *testing.T) {
 	for _, r := range res.Rows {
 		got[r[0].(string)+" "+r[1].(string)] = toInt(r[2])
 	}
-	want := map[string]int64{"1 own_network": 3, "1 search": 1, "1 direct": 1, "2 own_network": 3, "2 website": 1}
+	want := map[string]int64{"1 own_websites": 3, "1 search": 1, "1 direct": 1, "2 own_websites": 3, "2 other_websites": 1}
 	if len(got) != len(want) {
 		t.Errorf("channels = %v, want %v", got, want)
 	}
@@ -123,7 +123,7 @@ func TestIntegrationSiteNetwork(t *testing.T) {
 	}
 	// A filter on the new channel works too.
 	res, err = eng.Run(ctx, scope, semantic.Query{SiteIDs: []uint32{2}, From: "2026-03-10", To: "2026-03-10", Metrics: []string{"visits"},
-		Filters: []semantic.Filter{{Dimension: "channel", Op: "eq", Values: []string{"own_network"}}}})
+		Filters: []semantic.Filter{{Dimension: "channel", Op: "eq", Values: []string{"own_network"}}}}) // the 0.0.x id, rewritten
 	if err != nil || toInt(res.Rows[0][0]) != 3 {
 		t.Fatalf("own_network filter: %v %v", res, err)
 	}
@@ -138,11 +138,11 @@ func TestIntegrationSiteNetwork(t *testing.T) {
 	for _, r := range fr.Breakdown {
 		byChannel[r.Value] = r.Counts
 	}
-	if c := byChannel["own_network"]; len(byChannel) != 2 || len(c) != 2 || c[0] != 2 || c[1] != 1 || byChannel["website"][0] != 1 {
+	if c := byChannel["own_websites"]; len(byChannel) != 2 || len(c) != 2 || c[0] != 2 || c[1] != 1 || byChannel["other_websites"][0] != 1 {
 		t.Errorf("funnel by channel = %v", byChannel)
 	}
 	fr, err = eng.Funnel(ctx, scope, 2, thanks, semantic.FunnelRun{From: "2026-03-10", To: "2026-03-10",
-		Filters: []semantic.Filter{{Dimension: "channel", Op: "eq", Values: []string{"own_network"}}}})
+		Filters: []semantic.Filter{{Dimension: "channel", Op: "eq", Values: []string{"own_websites"}}}})
 	if err != nil || fr.Steps[0].Count != 2 || fr.Steps[1].Count != 1 {
 		t.Errorf("funnel own_network filter = %+v, %v", fr, err)
 	}
@@ -156,7 +156,7 @@ func TestIntegrationSiteNetwork(t *testing.T) {
 			entrances[g.Channel] = g.Count
 		}
 	}
-	if len(entrances) != 3 || entrances["own_network"] != 3 || entrances["direct"] != 1 || entrances["search"] != 1 {
+	if len(entrances) != 3 || entrances["own_websites"] != 3 || entrances["direct"] != 1 || entrances["search"] != 1 {
 		t.Errorf("transitions entrances = %v", entrances)
 	}
 	vl, err := semantic.NewVisitLog(eng, []byte("0123456789abcdef0123456789abcdef"))
@@ -168,7 +168,7 @@ func TestIntegrationSiteNetwork(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(vs.Visits) != 3 || vs.Visits[0].Channel != "own_network" {
+	if len(vs.Visits) != 3 || vs.Visits[0].Channel != "own_websites" {
 		t.Errorf("visits log own_network = %+v", vs.Visits)
 	}
 

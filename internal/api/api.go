@@ -170,7 +170,7 @@ type SiteOutput struct {
 
 // SiteInput is the request of getSite.
 type SiteInput struct {
-	ID uint32 `path:"id" doc:"Site id"`
+	ID uint32 `path:"id" doc:"The website, app or group (site id)"`
 }
 
 // CatalogOutput is the response of getCatalog.

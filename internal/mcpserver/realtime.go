@@ -20,7 +20,7 @@ type RealtimeSource interface {
 
 // RealtimeInput is the argument of get_realtime.
 type RealtimeInput struct {
-	SiteID uint32 `json:"site_id" jsonschema:"Site id from list_sites."`
+	SiteID uint32 `json:"site_id" jsonschema:"The website, app or group (site_id from list_sites)."`
 }
 
 // RealtimeOutput is the result of get_realtime: aggregates only. The action feed of the REST snapshot is

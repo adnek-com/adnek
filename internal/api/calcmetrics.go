@@ -82,7 +82,7 @@ type CalcMetricPatchInput struct {
 
 // EventPropsInput is the request of listEventProps.
 type EventPropsInput struct {
-	ID    uint32 `path:"id" doc:"Site id"`
+	ID    uint32 `path:"id" doc:"The website, app or group (site id)"`
 	Event string `query:"event" maxLength:"1024" doc:"Custom event name; empty lists the keys of all pageviews and custom events."`
 }
 

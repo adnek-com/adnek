@@ -59,13 +59,13 @@ type GoalOutput struct {
 
 // GoalCreateInput is the request of createGoal.
 type GoalCreateInput struct {
-	ID   uint32 `path:"id" doc:"Site id"`
+	ID   uint32 `path:"id" doc:"The website, app or group (site id)"`
 	Body GoalFields
 }
 
 // GoalInput addresses one goal of a site.
 type GoalInput struct {
-	ID     uint32 `path:"id" doc:"Site id"`
+	ID     uint32 `path:"id" doc:"The website, app or group (site id)"`
 	GoalID int64  `path:"goalId" doc:"Goal id"`
 }
 

@@ -225,7 +225,7 @@ type AnnotationPatch struct {
 
 // AnnotationsInput is the request of listAnnotations.
 type AnnotationsInput struct {
-	SiteID uint32 `query:"site_id" required:"true" doc:"Site id; for a group also the notes of its member sites."`
+	SiteID uint32 `query:"site_id" required:"true" doc:"The website, app or group (site id); for a group also the notes of its websites and apps."`
 	From   string `query:"from" required:"true" doc:"First day, YYYY-MM-DD."`
 	To     string `query:"to" required:"true" doc:"Last day, YYYY-MM-DD."`
 }

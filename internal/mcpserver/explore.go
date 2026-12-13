@@ -28,7 +28,7 @@ type ExploreStore interface {
 
 // ReportsInput is the argument of list_reports.
 type ReportsInput struct {
-	SiteID uint32 `json:"site_id" jsonschema:"Site id from list_sites."`
+	SiteID uint32 `json:"site_id" jsonschema:"The website, app or group (site_id from list_sites)."`
 }
 
 // ReportsOutput is the result of list_reports.
@@ -38,7 +38,7 @@ type ReportsOutput struct {
 
 // AnnotationsInput is the argument of list_annotations.
 type AnnotationsInput struct {
-	SiteID uint32 `json:"site_id" jsonschema:"Site id from list_sites."`
+	SiteID uint32 `json:"site_id" jsonschema:"The website, app or group (site_id from list_sites)."`
 	From   string `json:"from" jsonschema:"First day, YYYY-MM-DD."`
 	To     string `json:"to" jsonschema:"Last day, YYYY-MM-DD."`
 }
@@ -50,7 +50,7 @@ type AnnotationsOutput struct {
 
 // CreateAnnotationInput is the argument of create_annotation.
 type CreateAnnotationInput struct {
-	SiteID     uint32 `json:"site_id" jsonschema:"Site id from list_sites."`
+	SiteID     uint32 `json:"site_id" jsonschema:"The website, app or group (site_id from list_sites)."`
 	Day        string `json:"day" jsonschema:"The day to mark, YYYY-MM-DD in the site's timezone (e.g. the day of a deploy)."`
 	EndDay     string `json:"end_day,omitempty" jsonschema:"Optional last day (inclusive) for a range such as a campaign."`
 	Note       string `json:"note" jsonschema:"The note, 1-500 characters, e.g. 'Deployed v2.4: new checkout'."`
@@ -59,7 +59,7 @@ type CreateAnnotationInput struct {
 
 // InsightsInput is the argument of get_insights.
 type InsightsInput struct {
-	SiteID uint32 `json:"site_id" jsonschema:"Site id from list_sites (a group compares all its websites and apps)."`
+	SiteID uint32 `json:"site_id" jsonschema:"The website, app or group (site_id from list_sites; a group compares all its websites and apps)."`
 	semantic.InsightsQuery
 }
 

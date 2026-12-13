@@ -33,7 +33,7 @@ func fakeAPI(t *testing.T, bodies map[string]string) *httptest.Server {
 		}
 	}
 	mux.HandleFunc("GET /api/v1/sites", auth(func(w http.ResponseWriter, _ *http.Request) {
-		_, _ = io.WriteString(w, `{"sites":[{"id":1,"org_id":1,"name":"Shop","domain":"shop.example","timezone":"Europe/Berlin","last_event_at":null,"modules":[]}]}`)
+		_, _ = io.WriteString(w, `{"sites":[{"id":1,"org_id":1,"name":"Shop","domain":"shop.example","timezone":"Europe/Berlin","last_event_at":null,"kind":"website","features":[]}]}`)
 	}))
 	mux.HandleFunc("POST /api/v1/query", auth(func(w http.ResponseWriter, _ *http.Request) {
 		_, _ = io.WriteString(w, `{"columns":[{"id":"page","kind":"dimension","type":"string"},{"id":"visitors","kind":"metric","type":"number"},{"id":"bounce_rate","kind":"metric","type":"number"}],
@@ -120,7 +120,7 @@ func TestClientCommands(t *testing.T) {
 	}
 
 	out, err := cliRun(t, "sites", "list")
-	if err != nil || !strings.Contains(out, "shop.example") || !strings.HasPrefix(out, "ID") {
+	if err != nil || !strings.Contains(out, "shop.example") || !strings.Contains(out, "KIND") || !strings.HasPrefix(out, "ID") {
 		t.Fatalf("sites list: %q %v", out, err)
 	}
 

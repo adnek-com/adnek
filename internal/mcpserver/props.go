@@ -20,7 +20,7 @@ type CalcSource interface {
 
 // EventPropsInput is the argument of list_event_props.
 type EventPropsInput struct {
-	SiteID uint32 `json:"site_id" jsonschema:"Site id from list_sites."`
+	SiteID uint32 `json:"site_id" jsonschema:"The website, app or group (site_id from list_sites)."`
 	Event  string `json:"event,omitempty" jsonschema:"Optional custom event name (values of the event_name dimension); empty lists the keys of all pageviews and custom events."`
 }
 

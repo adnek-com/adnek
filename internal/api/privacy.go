@@ -57,7 +57,7 @@ type PrivacyPatch struct {
 
 // PrivacyPatchInput is the request of updatePrivacy.
 type PrivacyPatchInput struct {
-	ID   uint32 `path:"id" doc:"Site id"`
+	ID   uint32 `path:"id" doc:"The website, app or group (site id)"`
 	Body PrivacyPatch
 }
 

@@ -5041,7 +5041,7 @@
             "type": "string"
           },
           "site_id": {
-            "description": "Site id; 0 = other sites of the organization together (not in the request or not readable).",
+            "description": "The website or app (site id); 0 = the other websites and apps of the organization together (not in the request or not readable).",
             "format": "int32",
             "minimum": 0,
             "type": "integer"
@@ -6267,7 +6267,7 @@
             ]
           },
           "site_ids": {
-            "description": "Sites to query (1-100); all must belong to your organization.",
+            "description": "The websites, apps or groups to query (site ids, 1-100); all must belong to one organization.",
             "items": {
               "format": "int32",
               "minimum": 0,
@@ -10120,13 +10120,13 @@
         "operationId": "listAnnotations",
         "parameters": [
           {
-            "description": "Site id; for a group also the notes of its member sites.",
+            "description": "The website, app or group (site id); for a group also the notes of its websites and apps.",
             "explode": false,
             "in": "query",
             "name": "site_id",
             "required": true,
             "schema": {
-              "description": "Site id; for a group also the notes of its member sites.",
+              "description": "The website, app or group (site id); for a group also the notes of its websites and apps.",
               "format": "int32",
               "minimum": 0,
               "type": "integer"
@@ -10873,13 +10873,13 @@
         "operationId": "listCustomReports",
         "parameters": [
           {
-            "description": "Site id: lists its segments and the organization's all-sites segments.",
+            "description": "The website, app or group (site id): lists its segments and the organization's segments for all of them.",
             "explode": false,
             "in": "query",
             "name": "site_id",
             "required": true,
             "schema": {
-              "description": "Site id: lists its segments and the organization's all-sites segments.",
+              "description": "The website, app or group (site id): lists its segments and the organization's segments for all of them.",
               "format": "int32",
               "minimum": 0,
               "type": "integer"
@@ -11095,13 +11095,13 @@
         "operationId": "listDashboards",
         "parameters": [
           {
-            "description": "Site id: lists its dashboards and the organization's all-sites dashboards.",
+            "description": "The website, app or group (site id): lists its dashboards and the organization's dashboards for all of them.",
             "explode": false,
             "in": "query",
             "name": "site_id",
             "required": true,
             "schema": {
-              "description": "Site id: lists its dashboards and the organization's all-sites dashboards.",
+              "description": "The website, app or group (site id): lists its dashboards and the organization's dashboards for all of them.",
               "format": "int32",
               "minimum": 0,
               "type": "integer"
@@ -17032,13 +17032,13 @@
         "operationId": "listSegments",
         "parameters": [
           {
-            "description": "Site id: lists its segments and the organization's all-sites segments.",
+            "description": "The website, app or group (site id): lists its segments and the organization's segments for all of them.",
             "explode": false,
             "in": "query",
             "name": "site_id",
             "required": true,
             "schema": {
-              "description": "Site id: lists its segments and the organization's all-sites segments.",
+              "description": "The website, app or group (site id): lists its segments and the organization's segments for all of them.",
               "format": "int32",
               "minimum": 0,
               "type": "integer"
@@ -18317,12 +18317,12 @@
         "operationId": "deleteSite",
         "parameters": [
           {
-            "description": "Site id",
+            "description": "The website, app or group (site id)",
             "in": "path",
             "name": "id",
             "required": true,
             "schema": {
-              "description": "Site id",
+              "description": "The website, app or group (site id)",
               "format": "int32",
               "minimum": 0,
               "type": "integer"
@@ -18374,12 +18374,12 @@
         "operationId": "getSite",
         "parameters": [
           {
-            "description": "Site id",
+            "description": "The website, app or group (site id)",
             "in": "path",
             "name": "id",
             "required": true,
             "schema": {
-              "description": "Site id",
+              "description": "The website, app or group (site id)",
               "format": "int32",
               "minimum": 0,
               "type": "integer"
@@ -18429,12 +18429,12 @@
         "operationId": "updateSite",
         "parameters": [
           {
-            "description": "Site id",
+            "description": "The website, app or group (site id)",
             "in": "path",
             "name": "id",
             "required": true,
             "schema": {
-              "description": "Site id",
+              "description": "The website, app or group (site id)",
               "format": "int32",
               "minimum": 0,
               "type": "integer"
@@ -18496,12 +18496,12 @@
         "operationId": "listAlerts",
         "parameters": [
           {
-            "description": "Site id",
+            "description": "The website, app or group (site id)",
             "in": "path",
             "name": "id",
             "required": true,
             "schema": {
-              "description": "Site id",
+              "description": "The website, app or group (site id)",
               "format": "int32",
               "minimum": 0,
               "type": "integer"
@@ -18551,12 +18551,12 @@
         "operationId": "createAlert",
         "parameters": [
           {
-            "description": "Site id",
+            "description": "The website, app or group (site id)",
             "in": "path",
             "name": "id",
             "required": true,
             "schema": {
-              "description": "Site id",
+              "description": "The website, app or group (site id)",
               "format": "int32",
               "minimum": 0,
               "type": "integer"
@@ -18618,12 +18618,12 @@
         "operationId": "previewAlert",
         "parameters": [
           {
-            "description": "Site id",
+            "description": "The website, app or group (site id)",
             "in": "path",
             "name": "id",
             "required": true,
             "schema": {
-              "description": "Site id",
+              "description": "The website, app or group (site id)",
               "format": "int32",
               "minimum": 0,
               "type": "integer"
@@ -18685,12 +18685,12 @@
         "operationId": "deleteAlert",
         "parameters": [
           {
-            "description": "Site id",
+            "description": "The website, app or group (site id)",
             "in": "path",
             "name": "id",
             "required": true,
             "schema": {
-              "description": "Site id",
+              "description": "The website, app or group (site id)",
               "format": "int32",
               "minimum": 0,
               "type": "integer"
@@ -18744,12 +18744,12 @@
         "operationId": "updateAlert",
         "parameters": [
           {
-            "description": "Site id",
+            "description": "The website, app or group (site id)",
             "in": "path",
             "name": "id",
             "required": true,
             "schema": {
-              "description": "Site id",
+              "description": "The website, app or group (site id)",
               "format": "int32",
               "minimum": 0,
               "type": "integer"
@@ -18822,12 +18822,12 @@
         "operationId": "testAlert",
         "parameters": [
           {
-            "description": "Site id",
+            "description": "The website, app or group (site id)",
             "in": "path",
             "name": "id",
             "required": true,
             "schema": {
-              "description": "Site id",
+              "description": "The website, app or group (site id)",
               "format": "int32",
               "minimum": 0,
               "type": "integer"
@@ -18890,12 +18890,12 @@
         "operationId": "listCustomDimensions",
         "parameters": [
           {
-            "description": "Site id",
+            "description": "The website, app or group (site id)",
             "in": "path",
             "name": "id",
             "required": true,
             "schema": {
-              "description": "Site id",
+              "description": "The website, app or group (site id)",
               "format": "int32",
               "minimum": 0,
               "type": "integer"
@@ -18945,12 +18945,12 @@
         "operationId": "createCustomDimension",
         "parameters": [
           {
-            "description": "Site id",
+            "description": "The website, app or group (site id)",
             "in": "path",
             "name": "id",
             "required": true,
             "schema": {
-              "description": "Site id",
+              "description": "The website, app or group (site id)",
               "format": "int32",
               "minimum": 0,
               "type": "integer"
@@ -19012,12 +19012,12 @@
         "operationId": "deleteCustomDimension",
         "parameters": [
           {
-            "description": "Site id",
+            "description": "The website, app or group (site id)",
             "in": "path",
             "name": "id",
             "required": true,
             "schema": {
-              "description": "Site id",
+              "description": "The website, app or group (site id)",
               "format": "int32",
               "minimum": 0,
               "type": "integer"
@@ -19071,12 +19071,12 @@
         "operationId": "updateCustomDimension",
         "parameters": [
           {
-            "description": "Site id",
+            "description": "The website, app or group (site id)",
             "in": "path",
             "name": "id",
             "required": true,
             "schema": {
-              "description": "Site id",
+              "description": "The website, app or group (site id)",
               "format": "int32",
               "minimum": 0,
               "type": "integer"
@@ -19149,12 +19149,12 @@
         "operationId": "getSiteDrops",
         "parameters": [
           {
-            "description": "Site id",
+            "description": "The website, app or group (site id)",
             "in": "path",
             "name": "id",
             "required": true,
             "schema": {
-              "description": "Site id",
+              "description": "The website, app or group (site id)",
               "format": "int32",
               "minimum": 0,
               "type": "integer"
@@ -19206,12 +19206,12 @@
         "operationId": "listEventProps",
         "parameters": [
           {
-            "description": "Site id",
+            "description": "The website, app or group (site id)",
             "in": "path",
             "name": "id",
             "required": true,
             "schema": {
-              "description": "Site id",
+              "description": "The website, app or group (site id)",
               "format": "int32",
               "minimum": 0,
               "type": "integer"
@@ -19274,12 +19274,12 @@
         "operationId": "getException",
         "parameters": [
           {
-            "description": "Site id",
+            "description": "The website, app or group (site id)",
             "in": "path",
             "name": "id",
             "required": true,
             "schema": {
-              "description": "Site id",
+              "description": "The website, app or group (site id)",
               "format": "int32",
               "minimum": 0,
               "type": "integer"
@@ -19341,12 +19341,12 @@
         "operationId": "listFunnels",
         "parameters": [
           {
-            "description": "Site id",
+            "description": "The website, app or group (site id)",
             "in": "path",
             "name": "id",
             "required": true,
             "schema": {
-              "description": "Site id",
+              "description": "The website, app or group (site id)",
               "format": "int32",
               "minimum": 0,
               "type": "integer"
@@ -19396,12 +19396,12 @@
         "operationId": "createFunnel",
         "parameters": [
           {
-            "description": "Site id",
+            "description": "The website, app or group (site id)",
             "in": "path",
             "name": "id",
             "required": true,
             "schema": {
-              "description": "Site id",
+              "description": "The website, app or group (site id)",
               "format": "int32",
               "minimum": 0,
               "type": "integer"
@@ -19463,12 +19463,12 @@
         "operationId": "previewFunnel",
         "parameters": [
           {
-            "description": "Site id",
+            "description": "The website, app or group (site id)",
             "in": "path",
             "name": "id",
             "required": true,
             "schema": {
-              "description": "Site id",
+              "description": "The website, app or group (site id)",
               "format": "int32",
               "minimum": 0,
               "type": "integer"
@@ -19531,12 +19531,12 @@
         "operationId": "runFunnels",
         "parameters": [
           {
-            "description": "Site id",
+            "description": "The website, app or group (site id)",
             "in": "path",
             "name": "id",
             "required": true,
             "schema": {
-              "description": "Site id",
+              "description": "The website, app or group (site id)",
               "format": "int32",
               "minimum": 0,
               "type": "integer"
@@ -19599,12 +19599,12 @@
         "operationId": "deleteFunnel",
         "parameters": [
           {
-            "description": "Site id",
+            "description": "The website, app or group (site id)",
             "in": "path",
             "name": "id",
             "required": true,
             "schema": {
-              "description": "Site id",
+              "description": "The website, app or group (site id)",
               "format": "int32",
               "minimum": 0,
               "type": "integer"
@@ -19658,12 +19658,12 @@
         "operationId": "getFunnel",
         "parameters": [
           {
-            "description": "Site id",
+            "description": "The website, app or group (site id)",
             "in": "path",
             "name": "id",
             "required": true,
             "schema": {
-              "description": "Site id",
+              "description": "The website, app or group (site id)",
               "format": "int32",
               "minimum": 0,
               "type": "integer"
@@ -19724,12 +19724,12 @@
         "operationId": "updateFunnel",
         "parameters": [
           {
-            "description": "Site id",
+            "description": "The website, app or group (site id)",
             "in": "path",
             "name": "id",
             "required": true,
             "schema": {
-              "description": "Site id",
+              "description": "The website, app or group (site id)",
               "format": "int32",
               "minimum": 0,
               "type": "integer"
@@ -19802,12 +19802,12 @@
         "operationId": "runFunnel",
         "parameters": [
           {
-            "description": "Site id",
+            "description": "The website, app or group (site id)",
             "in": "path",
             "name": "id",
             "required": true,
             "schema": {
-              "description": "Site id",
+              "description": "The website, app or group (site id)",
               "format": "int32",
               "minimum": 0,
               "type": "integer"
@@ -19881,12 +19881,12 @@
         "operationId": "deleteDataSubject",
         "parameters": [
           {
-            "description": "Site id",
+            "description": "The website, app or group (site id)",
             "in": "path",
             "name": "id",
             "required": true,
             "schema": {
-              "description": "Site id",
+              "description": "The website, app or group (site id)",
               "format": "int32",
               "minimum": 0,
               "type": "integer"
@@ -19943,12 +19943,12 @@
         "operationId": "exportDataSubject",
         "parameters": [
           {
-            "description": "Site id",
+            "description": "The website, app or group (site id)",
             "in": "path",
             "name": "id",
             "required": true,
             "schema": {
-              "description": "Site id",
+              "description": "The website, app or group (site id)",
               "format": "int32",
               "minimum": 0,
               "type": "integer"
@@ -20023,12 +20023,12 @@
         "operationId": "findDataSubject",
         "parameters": [
           {
-            "description": "Site id",
+            "description": "The website, app or group (site id)",
             "in": "path",
             "name": "id",
             "required": true,
             "schema": {
-              "description": "Site id",
+              "description": "The website, app or group (site id)",
               "format": "int32",
               "minimum": 0,
               "type": "integer"
@@ -20090,12 +20090,12 @@
         "operationId": "listGoals",
         "parameters": [
           {
-            "description": "Site id",
+            "description": "The website, app or group (site id)",
             "in": "path",
             "name": "id",
             "required": true,
             "schema": {
-              "description": "Site id",
+              "description": "The website, app or group (site id)",
               "format": "int32",
               "minimum": 0,
               "type": "integer"
@@ -20145,12 +20145,12 @@
         "operationId": "createGoal",
         "parameters": [
           {
-            "description": "Site id",
+            "description": "The website, app or group (site id)",
             "in": "path",
             "name": "id",
             "required": true,
             "schema": {
-              "description": "Site id",
+              "description": "The website, app or group (site id)",
               "format": "int32",
               "minimum": 0,
               "type": "integer"
@@ -20212,12 +20212,12 @@
         "operationId": "deleteGoal",
         "parameters": [
           {
-            "description": "Site id",
+            "description": "The website, app or group (site id)",
             "in": "path",
             "name": "id",
             "required": true,
             "schema": {
-              "description": "Site id",
+              "description": "The website, app or group (site id)",
               "format": "int32",
               "minimum": 0,
               "type": "integer"
@@ -20271,12 +20271,12 @@
         "operationId": "updateGoal",
         "parameters": [
           {
-            "description": "Site id",
+            "description": "The website, app or group (site id)",
             "in": "path",
             "name": "id",
             "required": true,
             "schema": {
-              "description": "Site id",
+              "description": "The website, app or group (site id)",
               "format": "int32",
               "minimum": 0,
               "type": "integer"
@@ -20349,12 +20349,12 @@
         "operationId": "getInsights",
         "parameters": [
           {
-            "description": "Site id",
+            "description": "The website, app or group (site id)",
             "in": "path",
             "name": "id",
             "required": true,
             "schema": {
-              "description": "Site id",
+              "description": "The website, app or group (site id)",
               "format": "int32",
               "minimum": 0,
               "type": "integer"
@@ -20416,12 +20416,12 @@
         "operationId": "streamRealtime",
         "parameters": [
           {
-            "description": "Site id",
+            "description": "The website, app or group (site id)",
             "in": "path",
             "name": "id",
             "required": true,
             "schema": {
-              "description": "Site id",
+              "description": "The website, app or group (site id)",
               "format": "int32",
               "minimum": 0,
               "type": "integer"
@@ -20473,12 +20473,12 @@
         "operationId": "listOrders",
         "parameters": [
           {
-            "description": "Site id",
+            "description": "The website, app or group (site id)",
             "in": "path",
             "name": "id",
             "required": true,
             "schema": {
-              "description": "Site id",
+              "description": "The website, app or group (site id)",
               "format": "int32",
               "minimum": 0,
               "type": "integer"
@@ -20574,12 +20574,12 @@
         "operationId": "getPrivacy",
         "parameters": [
           {
-            "description": "Site id",
+            "description": "The website, app or group (site id)",
             "in": "path",
             "name": "id",
             "required": true,
             "schema": {
-              "description": "Site id",
+              "description": "The website, app or group (site id)",
               "format": "int32",
               "minimum": 0,
               "type": "integer"
@@ -20629,12 +20629,12 @@
         "operationId": "updatePrivacy",
         "parameters": [
           {
-            "description": "Site id",
+            "description": "The website, app or group (site id)",
             "in": "path",
             "name": "id",
             "required": true,
             "schema": {
-              "description": "Site id",
+              "description": "The website, app or group (site id)",
               "format": "int32",
               "minimum": 0,
               "type": "integer"
@@ -20696,12 +20696,12 @@
         "operationId": "getRealtime",
         "parameters": [
           {
-            "description": "Site id",
+            "description": "The website, app or group (site id)",
             "in": "path",
             "name": "id",
             "required": true,
             "schema": {
-              "description": "Site id",
+              "description": "The website, app or group (site id)",
               "format": "int32",
               "minimum": 0,
               "type": "integer"
@@ -20753,12 +20753,12 @@
         "operationId": "exportSitePDF",
         "parameters": [
           {
-            "description": "Site id",
+            "description": "The website, app or group (site id)",
             "in": "path",
             "name": "id",
             "required": true,
             "schema": {
-              "description": "Site id",
+              "description": "The website, app or group (site id)",
               "format": "int32",
               "minimum": 0,
               "type": "integer"
@@ -20839,12 +20839,12 @@
         "operationId": "getSiteSearch",
         "parameters": [
           {
-            "description": "Site id",
+            "description": "The website, app or group (site id)",
             "in": "path",
             "name": "id",
             "required": true,
             "schema": {
-              "description": "Site id",
+              "description": "The website, app or group (site id)",
               "format": "int32",
               "minimum": 0,
               "type": "integer"
@@ -20894,12 +20894,12 @@
         "operationId": "updateSiteSearch",
         "parameters": [
           {
-            "description": "Site id",
+            "description": "The website, app or group (site id)",
             "in": "path",
             "name": "id",
             "required": true,
             "schema": {
-              "description": "Site id",
+              "description": "The website, app or group (site id)",
               "format": "int32",
               "minimum": 0,
               "type": "integer"
@@ -20961,12 +20961,12 @@
         "operationId": "getTrackingSetup",
         "parameters": [
           {
-            "description": "Site id",
+            "description": "The website, app or group (site id)",
             "in": "path",
             "name": "id",
             "required": true,
             "schema": {
-              "description": "Site id",
+              "description": "The website, app or group (site id)",
               "format": "int32",
               "minimum": 0,
               "type": "integer"
@@ -21018,12 +21018,12 @@
         "operationId": "checkTrackingHost",
         "parameters": [
           {
-            "description": "Site id",
+            "description": "The website, app or group (site id)",
             "in": "path",
             "name": "id",
             "required": true,
             "schema": {
-              "description": "Site id",
+              "description": "The website, app or group (site id)",
               "format": "int32",
               "minimum": 0,
               "type": "integer"
@@ -21075,12 +21075,12 @@
         "operationId": "getTransitions",
         "parameters": [
           {
-            "description": "Site id",
+            "description": "The website, app or group (site id)",
             "in": "path",
             "name": "id",
             "required": true,
             "schema": {
-              "description": "Site id",
+              "description": "The website, app or group (site id)",
               "format": "int32",
               "minimum": 0,
               "type": "integer"
@@ -21142,12 +21142,12 @@
         "operationId": "getVisitorProfile",
         "parameters": [
           {
-            "description": "Site id",
+            "description": "The website, app or group (site id)",
             "in": "path",
             "name": "id",
             "required": true,
             "schema": {
-              "description": "Site id",
+              "description": "The website, app or group (site id)",
               "format": "int32",
               "minimum": 0,
               "type": "integer"
@@ -21210,12 +21210,12 @@
         "operationId": "listVisits",
         "parameters": [
           {
-            "description": "Site id",
+            "description": "The website, app or group (site id)",
             "in": "path",
             "name": "id",
             "required": true,
             "schema": {
-              "description": "Site id",
+              "description": "The website, app or group (site id)",
               "format": "int32",
               "minimum": 0,
               "type": "integer"
@@ -21334,12 +21334,12 @@
         "operationId": "getVisit",
         "parameters": [
           {
-            "description": "Site id",
+            "description": "The website, app or group (site id)",
             "in": "path",
             "name": "id",
             "required": true,
             "schema": {
-              "description": "Site id",
+              "description": "The website, app or group (site id)",
               "format": "int32",
               "minimum": 0,
               "type": "integer"
@@ -21402,12 +21402,12 @@
         "operationId": "listEventWebhooks",
         "parameters": [
           {
-            "description": "Site id",
+            "description": "The website, app or group (site id)",
             "in": "path",
             "name": "id",
             "required": true,
             "schema": {
-              "description": "Site id",
+              "description": "The website, app or group (site id)",
               "format": "int32",
               "minimum": 0,
               "type": "integer"
@@ -21457,12 +21457,12 @@
         "operationId": "createEventWebhook",
         "parameters": [
           {
-            "description": "Site id",
+            "description": "The website, app or group (site id)",
             "in": "path",
             "name": "id",
             "required": true,
             "schema": {
-              "description": "Site id",
+              "description": "The website, app or group (site id)",
               "format": "int32",
               "minimum": 0,
               "type": "integer"
@@ -21524,12 +21524,12 @@
         "operationId": "deleteEventWebhook",
         "parameters": [
           {
-            "description": "Site id",
+            "description": "The website, app or group (site id)",
             "in": "path",
             "name": "id",
             "required": true,
             "schema": {
-              "description": "Site id",
+              "description": "The website, app or group (site id)",
               "format": "int32",
               "minimum": 0,
               "type": "integer"
@@ -21583,12 +21583,12 @@
         "operationId": "updateEventWebhook",
         "parameters": [
           {
-            "description": "Site id",
+            "description": "The website, app or group (site id)",
             "in": "path",
             "name": "id",
             "required": true,
             "schema": {
-              "description": "Site id",
+              "description": "The website, app or group (site id)",
               "format": "int32",
               "minimum": 0,
               "type": "integer"
@@ -21661,12 +21661,12 @@
         "operationId": "testEventWebhook",
         "parameters": [
           {
-            "description": "Site id",
+            "description": "The website, app or group (site id)",
             "in": "path",
             "name": "id",
             "required": true,
             "schema": {
-              "description": "Site id",
+              "description": "The website, app or group (site id)",
               "format": "int32",
               "minimum": 0,
               "type": "integer"
@@ -21729,12 +21729,12 @@
         "operationId": "runWidget",
         "parameters": [
           {
-            "description": "Site id",
+            "description": "The website, app or group (site id)",
             "in": "path",
             "name": "id",
             "required": true,
             "schema": {
-              "description": "Site id",
+              "description": "The website, app or group (site id)",
               "format": "int32",
               "minimum": 0,
               "type": "integer"

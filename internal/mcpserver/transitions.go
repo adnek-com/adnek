@@ -17,7 +17,7 @@ const maxTransitionItems = 20
 
 // TransitionsInput is the argument of get_transitions.
 type TransitionsInput struct {
-	SiteID uint32 `json:"site_id" jsonschema:"Site id from list_sites."`
+	SiteID uint32 `json:"site_id" jsonschema:"The website, app or group (site_id from list_sites)."`
 	semantic.TransitionsQuery
 }
 

@@ -15,7 +15,7 @@ import (
 
 // OrdersInput is the request of listOrders.
 type OrdersInput struct {
-	ID uint32 `path:"id" doc:"Site id"`
+	ID uint32 `path:"id" doc:"The website, app or group (site id)"`
 	semantic.OrdersQuery
 }
 

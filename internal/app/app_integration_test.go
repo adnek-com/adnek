@@ -103,7 +103,7 @@ func TestEndToEnd(t *testing.T) {
 		t.Fatal(err)
 	}
 	// T-02: a brand on several hosts. example.org (with its subdomains) also covers the allowed host shop.example.net and excludes the
-	// payment provider; docs.example.org is another site of the org (own_network).
+	// payment provider; docs.example.org is another site of the org (own_websites).
 	brand, err := db.CreateSite(sys, org.ID, "Brand", "example.org", "UTC", "")
 	if err != nil {
 		t.Fatal(err)
@@ -272,7 +272,7 @@ func TestEndToEnd(t *testing.T) {
 		return nil
 	})
 
-	// T-02: sibling subdomains, allowed hosts and referral exclusions are no referrers; another org site is own_network.
+	// T-02: sibling subdomains, allowed hosts and referral exclusions are no referrers; another org site is own_websites.
 	const ua = "Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15"
 	for i, v := range [][2]string{
 		{"https://app.example.org/", "https://www.example.org/pricing"},  // a sibling subdomain
@@ -306,7 +306,7 @@ func TestEndToEnd(t *testing.T) {
 		if err != nil {
 			return err
 		}
-		if got, want := fmt.Sprint(r.Rows), "[[direct 3] [own_network 1]]"; got != want {
+		if got, want := fmt.Sprint(r.Rows), "[[direct 3] [own_websites 1]]"; got != want {
 			return fmt.Errorf("brand channels = %s, want %s", got, want)
 		}
 		return nil

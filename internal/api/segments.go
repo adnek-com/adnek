@@ -51,7 +51,7 @@ type SegmentPatch struct {
 
 // SegmentsInput is the request of listSegments.
 type SegmentsInput struct {
-	SiteID uint32 `query:"site_id" required:"true" doc:"Site id: lists its segments and the organization's all-sites segments."`
+	SiteID uint32 `query:"site_id" required:"true" doc:"The website, app or group (site id): lists its segments and the organization's segments for all of them."`
 }
 
 // SegmentsOutput is the response of listSegments.

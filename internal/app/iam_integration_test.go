@@ -591,8 +591,8 @@ func TestIAMEndToEnd(t *testing.T) {
 	s.must(http.StatusNotFound, s.do(b, http.MethodGet, fmt.Sprintf("/api/v1/segments?site_id=%d", siteA), nil))
 	s.must(http.StatusNotFound, s.do(bPAT, http.MethodPost, "/api/v1/segments", map[string]any{"site_id": siteA, "name": "x", "filter": "country==DE", "visibility": "private"}))
 	// Site network and domain check: sites and orgs come from the query string.
-	s.must(http.StatusNotFound, s.do(b, http.MethodGet, fmt.Sprintf("/api/v1/site-network?site_ids=%d&from=%s&to=%s", siteA, today, today), nil))
-	s.must(http.StatusNotFound, s.do(b, http.MethodGet, fmt.Sprintf("/api/v1/site-network?site_ids=%d,%d&from=%s&to=%s", siteBRow.ID, siteA, today, today), nil))
+	s.must(http.StatusNotFound, s.do(b, http.MethodGet, fmt.Sprintf("/api/v1/own-website-traffic?site_ids=%d&from=%s&to=%s", siteA, today, today), nil))
+	s.must(http.StatusNotFound, s.do(b, http.MethodGet, fmt.Sprintf("/api/v1/own-website-traffic?site_ids=%d,%d&from=%s&to=%s", siteBRow.ID, siteA, today, today), nil))
 	s.must(http.StatusNotFound, s.do(b, http.MethodGet, fmt.Sprintf("/api/v1/site-domain-check?domain=x.a.example&org_id=%d", orgA), nil))
 	isolationExtra(t, s, isolationFixture{orgA: orgA, orgB: orgB, siteA: siteA, siteB: siteBRow.ID, adminA: adminID, channelA: channelID,
 		segmentA: segment, today: today, b: b, bPAT: bPAT, kpiWidget: kpiWidget, alertBody: alertBody, reportBody: reportBody,

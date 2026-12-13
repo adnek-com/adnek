@@ -13,7 +13,7 @@ adnek/
 │   ├── app/                   Composition root: opens what the enabled roles need, wires packages, shutdown order
 │   ├── config/                ADNEK_* env config and role constants (no config files)
 │   ├── event/                 Shared event model: event.Raw (queue) and event.Event (ClickHouse row)
-│   ├── sites/                 Site model + in-memory registry refreshed from Postgres
+│   ├── sites/                 Site model (kind website, app or group; features) + in-memory registry refreshed from Postgres
 │   ├── httpserver/            The HTTP port (/healthz, /readyz, panic recovery, graceful shutdown, host separation hosts.go) + internal port (/metrics, /internal/tls-allowed)
 │   ├── observability/         slog logger factory, HTTP metrics/logging middleware
 │   ├── collector/             POST /api/event and a compatible legacy tracking endpoint: validation, opt-out/bot drop, visitor id, IP anonymisation, publish
@@ -190,7 +190,9 @@ its batch, then stores and NATS close.
 - ClickHouse: `internal/storage/clickhouse/migrations/0000N_name.sql` (`-- +goose NO TRANSACTION`).
 - Migrations are embedded and run by `adnek migrate`, on start (`ADNEK_MIGRATE_ON_START=true`)
   or by the Helm pre-upgrade Job. They must be backward compatible with the previous release
-  (old pods keep running during a rollout).
+  (old pods keep running during a rollout). A rename keeps the old name working for one release and drops it in
+  the next: Postgres with a sync trigger or an auto-updatable view (00062: `sites.kind`/`features`, `group_sites`),
+  ClickHouse with a `Merge` table under the old name (00012: `sessions` → `visits`).
 
 ### Add a web page
 
