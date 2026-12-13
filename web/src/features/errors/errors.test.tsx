@@ -314,7 +314,11 @@ describe('Errors report', () => {
     expect(within(state).getByText('2026.12.12')).toHaveClass('font-mono')
     expect(screen.getByText('rows of page')).toBeInTheDocument()
     expect(screen.getByText('rows of browser')).toBeInTheDocument()
-    expect(screen.getByText('Latest sample, release 2026.12.12')).toBeInTheDocument()
+    // Release numbers in one typeface: the sample caption, first and last seen.
+    const caption = screen.getByText(/^Latest sample, release/)
+    expect(caption).toHaveTextContent('Latest sample, release 2026.12.12')
+    expect(within(caption).getByText('2026.12.12')).toHaveClass('font-mono')
+    expect(screen.getByText('2026.11.01')).toHaveClass('font-mono')
     expect(screen.getByRole('button', { name: /Copy as Markdown/ })).toBeInTheDocument()
     const user = userEvent.setup()
     await user.click(screen.getByRole('button', { name: 'Resolve…' }))

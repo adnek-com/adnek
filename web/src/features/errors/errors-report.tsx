@@ -580,15 +580,25 @@ export function ErrorGroupPage({ fingerprint }: { fingerprint: string }) {
       </>
     )
   }
-  const releaseNote = (r: string) => (r ? ` · ${r}` : '')
+  const seenIn = (iso: string, r: string) => (
+    <>
+      {seen(iso, timezone)}
+      {r && (
+        <>
+          {' · '}
+          <Release r={r} />
+        </>
+      )}
+    </>
+  )
   const facts: [string, React.ReactNode][] = g
     ? [
         [t('State'), <GroupState key="state" g={g} timezone={timezone} />],
         ...(app ? [] : [[t('Source'), sourceLabel(g.source)] as [string, string]]),
         [app ? t('Crashes') : t('Unhandled'), count(counts?.crashes)],
         [app ? t('Handled exceptions') : t('Handled'), count(counts?.handled)],
-        [t('First seen'), `${seen(g.first_seen, timezone)}${releaseNote(g.first_release)}`],
-        [t('Last seen'), `${seen(g.last_seen, timezone)}${releaseNote(g.last_release)}`],
+        [t('First seen'), seenIn(g.first_seen, g.first_release)],
+        [t('Last seen'), seenIn(g.last_seen, g.last_release)],
         ...(g.env ? [[t('Environment'), g.env] as [string, string]] : []),
         ...(g.route
           ? [
@@ -609,8 +619,9 @@ export function ErrorGroupPage({ fingerprint }: { fingerprint: string }) {
       ]
     : []
   const sample = app
-    ? g?.app_version && t('Latest sample, version {version}', { version: g.app_version })
-    : g?.release && t('Latest sample, release {release}', { release: g.release })
+    ? g?.app_version &&
+      tr('Latest sample, version {version}', { version: <Release r={g.app_version} /> })
+    : g?.release && tr('Latest sample, release {release}', { release: <Release r={g.release} /> })
   return (
     <>
       <SiteToolbar
@@ -993,7 +1004,7 @@ function StateDialog({
                 placeholder={
                   g.last_release ? t('e.g. {example}', { example: g.last_release }) : undefined
                 }
-                className={release ? 'font-mono' : undefined}
+                className="font-mono"
                 onChange={(e) => setRelease(e.target.value)}
               />
             </Field>

@@ -49,5 +49,11 @@ describe('errorMetricLabel', () => {
         kind: 'website',
       }).map((c) => c.header),
     ).toEqual(['Release', 'Errors', 'Unhandled', 'Visitors'])
+    // Release numbers in the monospace face, like the error list.
+    const [release] = dimensionColumns('exception_release', ['exceptions'])
+    const cell = release?.render?.({ exception_release: '2026.12.2' }) as {
+      props: { className: string; children: string }
+    }
+    expect(cell.props).toMatchObject({ className: 'font-mono text-callout', children: '2026.12.2' })
   })
 })

@@ -51,6 +51,9 @@ export function NoDataEmpty() {
   )
 }
 
+/** Release numbers read in one typeface wherever they show (the Errors and Crashes reports, App › Versions). */
+const RELEASE_DIMENSIONS = new Set(['exception_release', 'app_version', 'app_build'])
+
 /** Columns for one dimension + metrics (dimension label from the catalog, URLs middle-truncated). */
 export function dimensionColumns(
   dimension: string,
@@ -68,6 +71,8 @@ export function dimensionColumns(
       value: (r) => dimensionValueLabel(dimension, r[dimension]),
       render: (r) => {
         const text = dimensionValueLabel(dimension, r[dimension])
+        if (RELEASE_DIMENSIONS.has(dimension) && r[dimension])
+          return <span className="font-mono text-callout">{text}</span>
         return ['page', 'entry_page', 'exit_page', 'url'].includes(dimension)
           ? middleTruncate(text)
           : text
