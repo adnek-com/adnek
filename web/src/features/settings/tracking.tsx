@@ -19,8 +19,9 @@ import { SiteSearch } from '@/features/tracking/site-search'
 import { siteSnippetAttrs } from '@/features/tracking/tracking-api'
 import { type Site, useSiteDetail, useSites } from '@/lib/api/client'
 import { t, tr } from '@/lib/i18n'
-import { hasModule } from '@/lib/modules'
+import { hasModule, isAppSite } from '@/lib/modules'
 import { useNow } from '@/lib/realtime'
+import { AppSetup } from '../app/app-setup'
 import { trackingFact } from './overview'
 import { useCurrentSite } from './panes'
 import { TrackingDomain, trackingOrigin } from './tracking-domain'
@@ -160,6 +161,28 @@ export function TrackingPane() {
     return (
       <FormPage title={t('Tracking & snippets')}>
         {!sites.isPending && <EmptyState size="page" title={t('No sites yet')} />}
+      </FormPage>
+    )
+  }
+  // App sites install the SDK; the web rows (consent calls, snippet features, opt-out, site search
+  // parameters, tracking domain) don't apply to them.
+  if (isAppSite(site)) {
+    return (
+      <FormPage
+        title={t('Tracking & snippets')}
+        lede={t('How to install adnek in {name} and check that events arrive.', {
+          name: site.name,
+        })}
+        aside={<Status site={site} />}
+      >
+        <Group
+          title={t('Install')}
+          footer={t('Cookieless by default. IP addresses are anonymized before storage.')}
+        >
+          <Row label={t('Add to the app')} stacked>
+            <AppSetup site={site} />
+          </Row>
+        </Group>
       </FormPage>
     )
   }
@@ -303,6 +326,7 @@ function Status({ site }: { site: Site }) {
   const fact = trackingFact(detail.last_event_at, now)
   const privacy = usePrivacy(site.id).data
   const hosts = privacy?.allowed_hosts ?? []
+  const app = isAppSite(site)
   return (
     <Aside
       title={t('Status')}
@@ -310,8 +334,11 @@ function Status({ site }: { site: Site }) {
         privacy && (
           <p className="flex flex-col gap-0.5 text-fg-muted">
             <span>
-              {t('Accepted from {domain} and its subdomains', { domain: site.domain })}
-              {hosts.length > 0 && t(', plus {hosts}', { hosts: hosts.join(', ') })}.
+              {app
+                ? t('Accepted from the app IDs {ids}.', { ids: [site.domain, ...hosts].join(', ') })
+                : t('Accepted from {domain} and its subdomains', { domain: site.domain })}
+              {!app && hosts.length > 0 && t(', plus {hosts}', { hosts: hosts.join(', ') })}
+              {!app && '.'}
             </span>
             <Link
               to="/settings/$pane"
@@ -333,10 +360,12 @@ function Status({ site }: { site: Site }) {
       </span>
       {!detail.last_event_at && (
         <p className="text-callout text-fg-muted">
-          {t(
-            'Checks every 5 seconds. Open a page of {domain} with the snippet to send the first event.',
-            { domain: site.domain },
-          )}
+          {app
+            ? t('Checks every 5 seconds. Start the app with the SDK to send the first event.')
+            : t(
+                'Checks every 5 seconds. Open a page of {domain} with the snippet to send the first event.',
+                { domain: site.domain },
+              )}
         </p>
       )}
     </Aside>

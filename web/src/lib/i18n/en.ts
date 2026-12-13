@@ -3425,4 +3425,102 @@ export const en = {
   'Go to the {link} or press {keys} to search.': 'Go to the {link} or press {keys} to search.',
   "Visitor sources couldn't load.": "Visitor sources couldn't load.",
   Website: 'Website',
+  // mobile apps (mobile-apps-ui.md)
+  'App versions': 'App versions',
+  Crashes: 'Crashes',
+  Versions: 'Versions',
+  'Adoption, installs and platforms': 'Adoption, installs and platforms',
+  'Crash-free rate and crash groups': 'Crash-free rate and crash groups',
+  '“{id}” is not an app ID. Enter it like com.example.shop.':
+    '“{id}” is not an app ID. Enter it like com.example.shop.',
+  'Enter the iOS bundle ID, the Android package name or both.':
+    'Enter the iOS bundle ID, the Android package name or both.',
+  'No app data yet': 'No app data yet',
+  Platforms: 'Platforms',
+  'Version adoption': 'Version adoption',
+  '{title}: share of visitors per day, top {count} versions': {
+    one: '{title}: share of visitors per day, {count} version',
+    other: '{title}: share of visitors per day, top {count} versions',
+  },
+  'Crash group': 'Crash group',
+  'Crash groups': 'Crash groups',
+  'Crash groups by crashes': 'Crash groups by crashes',
+  'No crashes in this period': 'No crashes in this period',
+  'Errors the app reports show up here, grouped by cause.':
+    'Errors the app reports show up here, grouped by cause.',
+  'Crash group not found': 'Crash group not found',
+  'All crash groups': 'All crash groups',
+  'No error with this fingerprint reached {name}.':
+    'No error with this fingerprint reached {name}.',
+  Crash: 'Crash',
+  'Handled exception': 'Handled exception',
+  Fingerprint: 'Fingerprint',
+  "This crash group couldn't load.": "This crash group couldn't load.",
+  Message: 'Message',
+  'Versions affected': 'Versions affected',
+  'Stack trace': 'Stack trace',
+  'Latest sample, version {version}': 'Latest sample, version {version}',
+  'Copy stack trace': 'Copy stack trace',
+  'No stack trace sent': 'No stack trace sent',
+  'Handled exceptions without a stack show only their type and message.':
+    'Handled exceptions without a stack show only their type and message.',
+  'Add the adnek package to {file} of your Flutter app:':
+    'Add the adnek package to {file} of your Flutter app:',
+  'Copy dependency': 'Copy dependency',
+  'Start it in {file} before {call}. Without consent, no ID stays on the device.':
+    'Start it in {file} before {call}. Without consent, no ID stays on the device.',
+  'Copy setup code': 'Copy setup code',
+  'Packages for native Android, iOS and React Native are coming soon.':
+    'Packages for native Android, iOS and React Native are coming soon.',
+  'Waiting for the first screen view': 'Waiting for the first screen view',
+  'Add app': 'Add app',
+  'Install SDK': 'Install SDK',
+  'First screen view': 'First screen view',
+  'Listening for events from {domain}… Start the app on a device or simulator.':
+    'Listening for events from {domain}… Start the app on a device or simulator.',
+  'How to install adnek in {name} and check that events arrive.':
+    'How to install adnek in {name} and check that events arrive.',
+  'Add to the app': 'Add to the app',
+  'Accepted from the app IDs {ids}.': 'Accepted from the app IDs {ids}.',
+  'Checks every 5 seconds. Start the app with the SDK to send the first event.':
+    'Checks every 5 seconds. Start the app with the SDK to send the first event.',
+  'Couldn’t add {host}': 'Couldn’t add {host}',
+  'Add it in Settings › Privacy. {message}': 'Add it in Settings › Privacy. {message}',
+  'Add the SDK to the app to start counting.': 'Add the SDK to the app to start counting.',
+  'iOS bundle ID': 'iOS bundle ID',
+  'In Xcode under Target › General › Identity, e.g. com.example.shop.':
+    'In Xcode under Target › General › Identity, e.g. com.example.shop.',
+  'e.g. com.example.shop': 'e.g. com.example.shop',
+  'Android package name': 'Android package name',
+  'The applicationId in build.gradle. Leave one field empty if the app runs on one platform only.':
+    'The applicationId in build.gradle. Leave one field empty if the app runs on one platform only.',
+  'You get the setup code for the adnek Flutter package: one dependency and a few lines in main.dart.':
+    'You get the setup code for the adnek Flutter package: one dependency and a few lines in main.dart.',
+  "The app's Overview waits for the first screen view and confirms it within seconds.":
+    "The app's Overview waits for the first screen view and confirms it within seconds.",
+  Installs: 'Installs',
+  Updates: 'Updates',
+  Exceptions: 'Exceptions',
+  'Crash-free visits': 'Crash-free visits',
+  'Crash-free visitors': 'Crash-free visitors',
+  'App version': 'App version',
+  Build: 'Build',
+  'Exception type': 'Exception type',
+  'Versions, installs and crashes of a mobile app.':
+    'Versions, installs and crashes of a mobile app.',
+  'Mobile app': 'Mobile app',
+  'Versions, installs and crashes; pages are called screens.':
+    'Versions, installs and crashes; pages are called screens.',
+  Screens: 'Screens',
+  'Screen views': 'Screen views',
+  'Entry screens': 'Entry screens',
+  'Exit screens': 'Exit screens',
+  'Screen names': 'Screen names',
+  'App IDs': 'App IDs',
+  Screen: 'Screen',
+  'Entry screen': 'Entry screen',
+  'Exit screen': 'Exit screen',
+  'Screen name': 'Screen name',
+  'App ID': 'App ID',
+  'Avg. time on screen': 'Avg. time on screen',
 } satisfies Record<string, Message>

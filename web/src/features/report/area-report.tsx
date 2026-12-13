@@ -12,6 +12,7 @@ import { dimensionName, METRICS, SCOPED_TOTAL } from '@/lib/areas'
 import { formatMetric } from '@/lib/format'
 import { lower, t } from '@/lib/i18n'
 import { toFraction } from '@/lib/metrics'
+import { screenArea, screenLabel } from '@/lib/modules'
 import { parseSort } from '@/lib/search-params'
 import { fileStem, type PageExport } from '../export/export'
 import { dimensionColumns, NoDataEmpty } from './breakdown'
@@ -25,8 +26,9 @@ const PAGE = 50
 const LocationsMap = lazy(() => import('./locations-map'))
 
 /** §5.6 area report: toolbar → filters → KPI strip → chart → one full-width table with tabs. */
-export function AreaReport({ area }: { area: Area }) {
+export function AreaReport({ area: areaDef }: { area: Area }) {
   const { base, period, comparison, search, setSearch, site } = useSite()
+  const area = screenArea(areaDef, site)
   const f = search.f
   const tab = area.tabs.some((item) => item.id === search.tab)
     ? (search.tab as string)
@@ -76,7 +78,7 @@ export function AreaReport({ area }: { area: Area }) {
   const all = q.data ? toRecords(q.data) : []
   const rows = all.slice(0, limit)
   const gestures = useRowGestures(dim)
-  const tabLabel = tabDef?.label ?? dimensionName(tab)
+  const tabLabel = tabDef?.label ?? screenLabel(dimensionName(tab), site)
 
   // distribution.md §2: the table's own query, every row; the PDF prints KPIs, the pressed KPI's
   // trend and the table's top 50.
@@ -101,7 +103,7 @@ export function AreaReport({ area }: { area: Area }) {
 
   // D18: the tabs are the card's heading; a lone tab names the table only when it adds something.
   const lone = area.tabs.length === 1 && tabLabel !== area.label ? tabLabel : undefined
-  const metricLabel = lower(METRICS[metrics[0] as string]?.label ?? 'visitors')
+  const metricLabel = lower(screenLabel(METRICS[metrics[0] as string]?.label ?? 'visitors', site))
   return (
     <>
       <SiteToolbar title={area.label} exports={exports} />
@@ -153,7 +155,7 @@ export function AreaReport({ area }: { area: Area }) {
                   loading={q.isPending}
                   error={q.isError ? q.error.message : undefined}
                   onRetry={() => q.refetch()}
-                  columns={dimensionColumns(dim, metrics)}
+                  columns={dimensionColumns(dim, metrics, false, site)}
                   share={{
                     value: (r) => Number(r[metrics[0] as string] ?? 0),
                     total: Math.max(1, Number(totalRow?.[metrics[0] as string] ?? 0)),

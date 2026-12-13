@@ -12,6 +12,7 @@ import { ymd } from '@/lib/dates'
 import { dimensionValueLabel, formatDay, formatMetric, middleTruncate } from '@/lib/format'
 import { lower, t } from '@/lib/i18n'
 import { toFraction } from '@/lib/metrics'
+import { screenArea, screenLabel } from '@/lib/modules'
 import { useRowGestures } from './row-actions'
 import { useSite } from './site-context'
 
@@ -56,11 +57,13 @@ export function dimensionColumns(
   metrics: string[],
   /** Half-width cards: extra metrics only from 1280 px, so the dimension label keeps room. */
   narrowCard = false,
+  /** Headers in the site's nouns (screens on app sites). */
+  site?: { profile?: string },
 ): DataTableColumn<Row>[] {
   return [
     {
       id: dimension,
-      header: dimensionName(dimension),
+      header: screenLabel(dimensionName(dimension), site),
       kind: 'dimension',
       value: (r) => dimensionValueLabel(dimension, r[dimension]),
       render: (r) => {
@@ -74,7 +77,7 @@ export function dimensionColumns(
     },
     ...metrics.map<DataTableColumn<Row>>((m, i) => ({
       id: m,
-      header: METRICS[m]?.label ?? m,
+      header: screenLabel(METRICS[m]?.label ?? m, site),
       kind: 'metric',
       value: (r) => Number(r[m] ?? 0),
       // Percent metrics (bounce rate, interaction rate) arrive as 0–100.
@@ -106,7 +109,7 @@ export function NotMeasured() {
  */
 export function BreakdownCard({
   area: areaId,
-  title,
+  title: cardTitle,
   tabs,
   extraFilters = [],
 }: {
@@ -115,7 +118,10 @@ export function BreakdownCard({
   tabs: string[]
   extraFilters?: NonNullable<Query['filters']>
 }) {
-  const area = areaById(areaId)
+  const { site } = useSite()
+  const def = areaById(areaId)
+  const area = def && screenArea(def, site)
+  const title = screenLabel(cardTitle, site)
   const [tab, setTab] = useState(tabs[0] ?? '')
   const metrics = area?.metrics ?? ['visitors']
   return (
@@ -197,9 +203,13 @@ const VISIT_DIMENSIONS = new Set([
   'browser',
   'os',
   'language',
+  'app_version',
+  'app_build',
+  'platform',
 ])
 
-function TopRows({
+/** A card's top 10 rows of one dimension, row click filters in place (also the App reports). */
+export function TopRows({
   dimension,
   metrics,
   extraFilters,
@@ -210,7 +220,7 @@ function TopRows({
   extraFilters: NonNullable<Query['filters']>
   caption: string
 }) {
-  const { base, period } = useSite()
+  const { base, period, site } = useSite()
   const filters = [...(base.filters ?? []), ...extraFilters]
   const scope = {
     site_ids: base.site_ids,
@@ -240,7 +250,7 @@ function TopRows({
       error={q.isError ? q.error.message : undefined}
       onRetry={() => q.refetch()}
       share={{ value: (r) => Number(r[shareOf] ?? 0), total: Math.max(1, totalValue) }}
-      columns={dimensionColumns(dimension, metrics, true)}
+      columns={dimensionColumns(dimension, metrics, true, site)}
       rowActions={gestures.actions}
       onRowActivate={gestures.onRowActivate}
       onRowDetail={gestures.onRowDetail}

@@ -4,6 +4,7 @@ import { EmptyState } from '@/components/ui/empty-state'
 import { type Area, OVERVIEW_CARDS } from '@/lib/areas'
 import { dimensionValueLabel, middleTruncate } from '@/lib/format'
 import { t } from '@/lib/i18n'
+import { screenLabel } from '@/lib/modules'
 import { BreakdownCard } from './breakdown'
 import { MetricsPanel } from './metrics-panel'
 import { useSite } from './site-context'
@@ -42,7 +43,7 @@ export function DetailPage({
         title={label}
         crumbs={[
           {
-            label: area.label,
+            label: screenLabel(area.label, site),
             link: {
               to: '/sites/$siteId/$area',
               params: { siteId: String(site.id), area: area.id },

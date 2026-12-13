@@ -16,6 +16,8 @@ import { api, toRecords, unwrap, useStats } from '@/lib/api/client'
 import { OVERVIEW_CARDS, OVERVIEW_KPIS } from '@/lib/areas'
 import { addDays } from '@/lib/dates'
 import { t, tr } from '@/lib/i18n'
+import { isAppSite } from '@/lib/modules'
+import { AppSetup } from '../app/app-setup'
 import { RollupSitesCard } from '../explore/rollup'
 import { BreakdownCard } from '../report/breakdown'
 import { MetricsPanel } from '../report/metrics-panel'
@@ -27,6 +29,7 @@ export function Overview() {
   // A site that never received data shows the setup step inline (§5.10), not empty charts. The site list
   // knows the first event, so the report starts at once; the 365-day probe only runs when it does not
   // (no data yet, or the activity lookup was unavailable).
+  const app = isAppSite(site)
   const known = Boolean(site.first_event_at)
   const ever = useStats(
     known
@@ -59,11 +62,16 @@ export function Overview() {
       ) : hasData ? (
         <Stack>
           {/* §3 (SMB backlog 1): a shop sees revenue and orders first thing. */}
+          {/* App sites: health and growth next to the traffic figures (mobile-apps-ui.md §2). */}
           <MetricsPanel
-            kpis={site.ecommerce_enabled ? [...OVERVIEW_KPIS, 'revenue', 'orders'] : OVERVIEW_KPIS}
+            kpis={[
+              ...OVERVIEW_KPIS,
+              ...(site.ecommerce_enabled ? ['revenue', 'orders'] : []),
+              ...(app ? ['installs', 'crash_free_visitors'] : []),
+            ]}
             // Eight in one row: short labels so none is cut (§2.5).
             labels={
-              site.ecommerce_enabled
+              site.ecommerce_enabled || app
                 ? { views_per_visit: t('Views/visit'), avg_visit_duration: t('Avg. duration') }
                 : undefined
             }
@@ -115,6 +123,24 @@ function WaitingForFirstEvent() {
   }, [arrived, queryClient])
   const snippet = trackingSnippet(site.id, trackingOrigin(site), false, siteSnippetAttrs(site))
   // m5: `page` placement, left on the h1 edge, max 40rem.
+  if (isAppSite(site))
+    return (
+      <Card className="w-full max-w-(--set-form)">
+        <CardHeader>
+          <CardTitle>{t('Waiting for the first screen view')}</CardTitle>
+        </CardHeader>
+        <CardContent className="flex flex-col gap-4">
+          <Stepper steps={[t('Add app'), t('Install SDK'), t('First screen view')]} current={1} />
+          <AppSetup site={site} />
+          <p aria-live="polite" className="flex items-center gap-2 text-callout text-fg-muted">
+            <Radio aria-hidden="true" className="size-4 motion-safe:animate-pulse-soft" />
+            {t('Listening for events from {domain}… Start the app on a device or simulator.', {
+              domain: site.domain,
+            })}
+          </p>
+        </CardContent>
+      </Card>
+    )
   return (
     <Card className="w-full max-w-(--set-form)">
       <CardHeader>

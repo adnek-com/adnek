@@ -10,11 +10,13 @@ import { Field, Input } from '@/components/ui/input'
 import { Stepper } from '@/components/ui/stepper'
 import { toast } from '@/components/ui/toast'
 import { useCurrentOrg } from '@/features/iam/api'
-import { ApiError, useSites } from '@/lib/api/client'
+import { ApiError, api, unwrap, useSites } from '@/lib/api/client'
 import { t, tr } from '@/lib/i18n'
 import { setLastSite } from '@/lib/last-site'
 import type { ProfileId } from '@/lib/modules'
 import { usePageTitle } from '@/lib/page-title'
+import { asApiProfile } from '../app/app-api'
+import { appHosts, appSiteErrors } from '../app/app-model'
 import { ProfilePicker, RelatedSiteHint } from './site-profile'
 import {
   browserTimeZone,
@@ -65,10 +67,16 @@ export function AddSite() {
   }, [sites.data, org])
   // The org's default site type (Settings › Organization › General) is preselected.
   const [picked, setProfile] = useState<ProfileId>()
-  const profile = picked ?? org?.default_site_profile ?? 'website'
+  const profile: ProfileId = picked ?? org?.default_site_profile ?? 'website'
+  // An app is identified by its app ids (iOS bundle id, Android package name), not a domain.
+  const app = profile === 'app'
+  const [ids, setIds] = useState({ ios: '', android: '' })
+  const appIds = appHosts(ids.ios, ids.android)
   // Errors show after the first submit attempt, then update as the user types.
   const [tried, setTried] = useState(false)
-  const errors = siteErrors(form)
+  const errors: Partial<Record<string, string>> = app
+    ? appSiteErrors(form, ids.ios, ids.android)
+    : siteErrors(form)
   const shown = tried ? errors : {}
   const conflict = create.error instanceof ApiError && create.error.status === 409
   const server = create.error instanceof ApiError && !conflict ? create.error.message : undefined
@@ -78,7 +86,11 @@ export function AddSite() {
     for (const k of Object.keys(patch)) touched.current.add(k)
     setForm((f) => ({ ...f, ...patch }))
   }
-  const host = normalizeDomain(form.domain)
+  const host = normalizeDomain(app ? (appIds?.domain ?? '') : form.domain)
+  const setId = (patch: Partial<typeof ids>) => {
+    create.reset()
+    setIds((v) => ({ ...v, ...patch }))
+  }
 
   function submit(e: React.FormEvent) {
     e.preventDefault()
@@ -94,17 +106,38 @@ export function AddSite() {
       {
         org_id: org?.id,
         name: form.name.trim(),
-        domain: form.domain.trim(),
+        domain: app ? (appIds?.domain ?? '') : form.domain.trim(),
         timezone: form.timezone,
         currency: form.currency,
-        profile,
+        profile: asApiProfile(profile),
       },
       {
-        onSuccess: (s) => {
+        onSuccess: async (s) => {
+          // A second app id (iOS and Android differ) is an allowed host of the same site.
+          if (app && appIds?.extra) {
+            try {
+              await unwrap(
+                api.PATCH('/api/v1/sites/{id}/privacy', {
+                  params: { path: { id: s.id } },
+                  body: { allowed_hosts: [appIds.extra] },
+                }),
+              )
+            } catch (e) {
+              toast({
+                title: t('Couldn’t add {host}', { host: appIds.extra }),
+                description: t('Add it in Settings › Privacy. {message}', {
+                  message: (e as Error).message,
+                }),
+                tone: 'error',
+              })
+            }
+          }
           setLastSite(s.id)
           toast({
             title: t('{name} added', { name: s.name }),
-            description: t('Install the snippet to start counting.'),
+            description: app
+              ? t('Add the SDK to the app to start counting.')
+              : t('Install the snippet to start counting.'),
             tone: 'success',
           })
           navigate({ to: '/sites/$siteId', params: { siteId: String(s.id) } })
@@ -126,7 +159,14 @@ export function AddSite() {
           form below a 64rem container. */}
       <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-(--set-gap) @min-[64rem]/page:grid-cols-[minmax(0,1fr)_var(--set-aside)]">
         <div className="flex min-w-0 flex-col gap-4">
-          <Stepper steps={[t('Add site'), t('Install snippet'), t('First pageview')]} current={0} />
+          <Stepper
+            steps={
+              app
+                ? [t('Add app'), t('Install SDK'), t('First screen view')]
+                : [t('Add site'), t('Install snippet'), t('First pageview')]
+            }
+            current={0}
+          />
           <Card>
             <CardContent className="flex flex-col gap-5 pt-5">
               {first && (
@@ -138,37 +178,90 @@ export function AddSite() {
               )}
               {server && <Banner tone="danger">{server}</Banner>}
               <form ref={fields} noValidate onSubmit={submit} className="flex flex-col gap-4">
-                <Field
-                  label={t('Domain')}
-                  helper={
-                    host && host !== form.domain.trim()
-                      ? t('Saved as {host}', { host })
-                      : t('Where the site runs, e.g. shop.example.com. Pasting a URL works too.')
-                  }
-                  error={
-                    conflict
-                      ? t('{host} already has a site in this organization.', {
-                          host: host ?? t('This domain'),
-                        })
-                      : shown.domain
-                  }
-                >
-                  <Input
-                    value={form.domain}
-                    onChange={(e) => set({ domain: e.target.value })}
-                    onBlur={() => {
-                      // Suggest the typed host (Unicode, not punycode) as the name.
-                      if (!form.name.trim() && host) set({ name: displayHost(form.domain) })
-                    }}
-                    inputMode="url"
-                    autoComplete="off"
-                    autoCapitalize="off"
-                    spellCheck={false}
-                    placeholder={t('e.g. shop.example.com')}
-                    autoFocus
-                  />
-                </Field>
-                {!first && host && !shown.domain && <RelatedSiteHint host={host} orgId={org?.id} />}
+                {/* The kind decides the fields below (an app has app IDs, not a domain), so it comes first. */}
+                <ProfilePicker value={profile} onChange={setProfile} />
+                {app ? (
+                  <>
+                    <Field
+                      label={t('iOS bundle ID')}
+                      helper={t(
+                        'In Xcode under Target › General › Identity, e.g. com.example.shop.',
+                      )}
+                      error={
+                        conflict && appIds?.domain === ids.ios.trim()
+                          ? t('{host} already has a site in this organization.', {
+                              host: ids.ios.trim(),
+                            })
+                          : shown.ios
+                      }
+                    >
+                      <Input
+                        value={ids.ios}
+                        onChange={(e) => setId({ ios: e.target.value })}
+                        autoComplete="off"
+                        autoCapitalize="off"
+                        spellCheck={false}
+                        placeholder={t('e.g. com.example.shop')}
+                      />
+                    </Field>
+                    <Field
+                      label={t('Android package name')}
+                      helper={t(
+                        'The applicationId in build.gradle. Leave one field empty if the app runs on one platform only.',
+                      )}
+                      error={
+                        conflict && appIds?.domain === ids.android.trim()
+                          ? t('{host} already has a site in this organization.', {
+                              host: ids.android.trim(),
+                            })
+                          : shown.android
+                      }
+                    >
+                      <Input
+                        value={ids.android}
+                        onChange={(e) => setId({ android: e.target.value })}
+                        autoComplete="off"
+                        autoCapitalize="off"
+                        spellCheck={false}
+                        placeholder={t('e.g. com.example.shop')}
+                      />
+                    </Field>
+                  </>
+                ) : (
+                  <Field
+                    label={t('Domain')}
+                    helper={
+                      host && host !== form.domain.trim()
+                        ? t('Saved as {host}', { host })
+                        : t('Where the site runs, e.g. shop.example.com. Pasting a URL works too.')
+                    }
+                    error={
+                      conflict
+                        ? t('{host} already has a site in this organization.', {
+                            host: host ?? t('This domain'),
+                          })
+                        : shown.domain
+                    }
+                  >
+                    <Input
+                      value={form.domain}
+                      onChange={(e) => set({ domain: e.target.value })}
+                      onBlur={() => {
+                        // Suggest the typed host (Unicode, not punycode) as the name.
+                        if (!form.name.trim() && host) set({ name: displayHost(form.domain) })
+                      }}
+                      inputMode="url"
+                      autoComplete="off"
+                      autoCapitalize="off"
+                      spellCheck={false}
+                      placeholder={t('e.g. shop.example.com')}
+                      autoFocus
+                    />
+                  </Field>
+                )}
+                {!app && !first && host && !shown.domain && (
+                  <RelatedSiteHint host={host} orgId={org?.id} />
+                )}
                 <Field
                   label={t('Name')}
                   helper={t('Shown in the site switcher and reports.')}
@@ -209,7 +302,6 @@ export function AddSite() {
                     emptyText={t('No currency matches')}
                   />
                 </Field>
-                <ProfilePicker value={profile} onChange={setProfile} />
                 <div className="mt-2 flex flex-wrap justify-end gap-3">
                   {!first && (
                     <Button asChild variant="secondary">
@@ -219,7 +311,7 @@ export function AddSite() {
                     </Button>
                   )}
                   <Button type="submit" variant="primary" loading={create.isPending}>
-                    {t('Add site')}
+                    {app ? t('Add app') : t('Add site')}
                   </Button>
                 </div>
               </form>
@@ -233,17 +325,36 @@ export function AddSite() {
           <h2 id="add-site-next" className="text-headline text-fg">
             {t('What happens next')}
           </h2>
-          <p>
-            {tr(
-              "You get a one-line snippet for the site's pages. Add it once, before the closing {tag}.",
-              {
-                tag: <code className="font-mono text-fg">&lt;/head&gt;</code>,
-              },
-            )}
-          </p>
-          <p>
-            {t("The site's Overview waits for the first pageview and confirms it within seconds.")}
-          </p>
+          {app ? (
+            <>
+              <p>
+                {t(
+                  'You get the setup code for the adnek Flutter package: one dependency and a few lines in main.dart.',
+                )}
+              </p>
+              <p>
+                {t(
+                  "The app's Overview waits for the first screen view and confirms it within seconds.",
+                )}
+              </p>
+            </>
+          ) : (
+            <>
+              <p>
+                {tr(
+                  "You get a one-line snippet for the site's pages. Add it once, before the closing {tag}.",
+                  {
+                    tag: <code className="font-mono text-fg">&lt;/head&gt;</code>,
+                  },
+                )}
+              </p>
+              <p>
+                {t(
+                  "The site's Overview waits for the first pageview and confirms it within seconds.",
+                )}
+              </p>
+            </>
+          )}
           <p>
             {t(
               'You can change the name, time zone and currency later in Settings › General, and the features in Settings › Features.',

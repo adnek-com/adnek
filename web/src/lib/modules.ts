@@ -13,6 +13,7 @@ export type ModuleId =
   | 'search'
   | 'content'
   | 'insights'
+  | 'app'
 
 export interface ModuleDef {
   id: ModuleId
@@ -63,12 +64,17 @@ export const MODULES: ModuleDef[] = [
     label: t('Insights'),
     description: t('What changed since the previous period.'),
   },
+  {
+    id: 'app',
+    label: t('App'),
+    description: t('Versions, installs and crashes of a mobile app.'),
+  },
 ]
 
 export const moduleById = (id: ModuleId) => MODULES.find((m) => m.id === id) as ModuleDef
 
-export type ProfileId = 'website' | 'shop' | 'saas' | 'landing'
-export type NavGroupId = 'traffic' | 'behavior' | 'conversions' | 'ecommerce' | 'explore'
+export type ProfileId = 'website' | 'shop' | 'saas' | 'landing' | 'app'
+export type NavGroupId = 'traffic' | 'behavior' | 'conversions' | 'ecommerce' | 'app' | 'explore'
 
 export interface ProfileDef {
   id: ProfileId
@@ -109,6 +115,13 @@ export const PROFILES: ProfileDef[] = [
     modules: ['funnels', 'behavior', 'search', 'insights'],
     open: ['traffic', 'conversions'],
   },
+  {
+    id: 'app',
+    label: t('Mobile app'),
+    description: t('Versions, installs and crashes; pages are called screens.'),
+    modules: ['funnels', 'behavior', 'search', 'insights', 'app'],
+    open: ['app', 'traffic'],
+  },
 ]
 
 export const profileOf = (site?: Pick<Site, 'profile'>): ProfileDef =>
@@ -133,11 +146,53 @@ const PATH_MODULE: Record<string, ModuleId> = {
   insights: 'insights',
   search: 'search',
   content: 'content',
+  app: 'app',
 }
 
 /** The module a site report path belongs to, if any. */
 export const moduleOfPath = (pathname: string): ModuleId | undefined =>
   PATH_MODULE[pathname.match(/^\/sites\/\d+\/([^/]+)/)?.[1] ?? '']
+
+/** An app site (profile app): screens are pageviews with app:// URLs (mobile-apps.md §5). */
+export const isAppSite = (site?: { profile?: string }): boolean => site?.profile === 'app'
+
+let screenWords: Map<string, string> | undefined
+
+/**
+ * App sites say "screen" where websites say "page" (mobile-apps.md §2): same reports, other
+ * nouns. Maps an already translated label; anything else passes through unchanged.
+ */
+export function screenLabel(label: string, site?: { profile?: string }): string {
+  if (!isAppSite(site)) return label
+  screenWords ??= new Map([
+    [t('Pages'), t('Screens')],
+    [t('Pageviews'), t('Screen views')],
+    [t('Entry pages'), t('Entry screens')],
+    [t('Exit pages'), t('Exit screens')],
+    [t('Titles'), t('Screen names')],
+    [t('Hosts'), t('App IDs')],
+    [t('Page'), t('Screen')],
+    [t('Entry page'), t('Entry screen')],
+    [t('Exit page'), t('Exit screen')],
+    [t('Page title'), t('Screen name')],
+    [t('Host'), t('App ID')],
+    [t('Avg. time on page'), t('Avg. time on screen')],
+  ])
+  return screenWords.get(label) ?? label
+}
+
+/** An area (or Overview card) with its title and tab labels in the site's nouns. */
+export const screenArea = <A extends { label: string; tabs: { label: string }[] }>(
+  area: A,
+  site?: { profile?: string },
+): A =>
+  isAppSite(site)
+    ? {
+        ...area,
+        label: screenLabel(area.label, site),
+        tabs: area.tabs.map((x) => ({ ...x, label: screenLabel(x.label, site) })),
+      }
+    : area
 
 const PREFS_KEY = ['me', 'preferences'] as const
 const cacheKey = (k: string) => `adnek_nav_${k}`

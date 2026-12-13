@@ -9,10 +9,13 @@ export function CodeBlock({
   code,
   label = t('Copy code'),
   className,
+  scrollLabel,
 }: {
   code: string
   label?: string
   className?: string
+  /** Long text (stack traces): the block scrolls from 24rem and is one tab stop with this name. */
+  scrollLabel?: string
 }) {
   const [copied, setCopied] = useState(false)
   useEffect(() => {
@@ -20,25 +23,39 @@ export function CodeBlock({
     const item = setTimeout(() => setCopied(false), 2000)
     return () => clearTimeout(item)
   }, [copied])
+  // Wraps instead of scrolling sideways (nothing scrolls horizontally, navigation.md §9.2),
+  // at spaces only: each token is an inline-block, so "data-site" never breaks at its hyphen;
+  // a token breaks only when it alone is wider than the block (m4).
+  const pre = (
+    <pre className="p-3 pr-12 font-mono text-[0.8125rem] leading-5 whitespace-pre-wrap text-fg">
+      <code>
+        {code.split(/(\s+)/).map((item, i) =>
+          /^\s*$/.test(item) ? (
+            item
+          ) : (
+            // biome-ignore lint/suspicious/noArrayIndexKey: tokens of a static string.
+            <span key={i} className="inline-block max-w-full [overflow-wrap:anywhere]">
+              {item}
+            </span>
+          ),
+        )}
+      </code>
+    </pre>
+  )
   return (
     <div className={cn('relative rounded-md bg-subtle', className)}>
-      {/* Wraps instead of scrolling sideways (nothing scrolls horizontally, navigation.md §9.2),
-          at spaces only: each token is an inline-block, so "data-site" never breaks at its hyphen;
-          a token breaks only when it alone is wider than the block (m4). */}
-      <pre className="p-3 pr-12 font-mono text-[0.8125rem] leading-5 whitespace-pre-wrap text-fg">
-        <code>
-          {code.split(/(\s+)/).map((item, i) =>
-            /^\s*$/.test(item) ? (
-              item
-            ) : (
-              // biome-ignore lint/suspicious/noArrayIndexKey: tokens of a static string.
-              <span key={i} className="inline-block max-w-full [overflow-wrap:anywhere]">
-                {item}
-              </span>
-            ),
-          )}
-        </code>
-      </pre>
+      {scrollLabel ? (
+        <section
+          aria-label={scrollLabel}
+          // biome-ignore lint/a11y/noNoninteractiveTabindex: a scrolling region must be reachable by keyboard.
+          tabIndex={0}
+          className="max-h-96 overflow-y-auto rounded-md"
+        >
+          {pre}
+        </section>
+      ) : (
+        pre
+      )}
       <IconButton
         label={copied ? t('Copied') : label}
         size="icon-sm"

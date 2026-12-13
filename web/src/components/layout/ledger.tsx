@@ -2,6 +2,7 @@ import { Link, useRouter, useRouterState } from '@tanstack/react-router'
 import { ChevronLeft } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { NavGroupHeader, NavItem } from '@/components/ui/nav-item'
+import { AppGroup } from '@/features/app/app-group'
 import { DashboardsNavItem } from '@/features/dashboards/dashboards-nav-item'
 import { isEcommerceView } from '@/features/ecommerce/ecommerce-api'
 import { EcommerceGroup } from '@/features/ecommerce/ecommerce-group'
@@ -19,7 +20,7 @@ import { AREAS } from '@/lib/areas'
 import { formatDayRange, formatRelativeTime } from '@/lib/format'
 import { t } from '@/lib/i18n'
 import { useIndexFigures } from '@/lib/index-figures'
-import { hasModule, type ModuleId, useNavGroup } from '@/lib/modules'
+import { hasModule, type ModuleId, screenLabel, useNavGroup } from '@/lib/modules'
 import { type SiteSearch, validateSiteSearch } from '@/lib/search-params'
 import { cn } from '@/lib/utils'
 import { SiteSwitcher } from './site-switcher'
@@ -140,7 +141,10 @@ export function ReportIndex({
         ? Boolean(site.rollup) || Boolean(userIds)
         : !AREA_MODULE[id] || hasModule(site, AREA_MODULE[id])
   const areas = AREAS.filter(
-    (a) => shown(a.id) && match(a.label, a.aliases) && (!a.perm || holds(perms, a.perm)),
+    (a) =>
+      shown(a.id) &&
+      match(screenLabel(a.label, site), [a.label, ...a.aliases]) &&
+      (!a.perm || holds(perms, a.perm)),
   )
   const inTraffic = areas.some((a) => a.id === areaNow)
   const [groupOpen, toggleTraffic] = useNavGroup('traffic', site, page || Boolean(q) || inTraffic)
@@ -208,6 +212,8 @@ export function ReportIndex({
         {match('Dashboards', ['Dashboard', 'Widgets', 'Widgetize']) && (
           <DashboardsNavItem siteId={site.id} current={areaNow === 'dashboards'} page={page} />
         )}
+        {/* An app's first question is its health (mobile-apps-ui.md §2): App leads the groups. */}
+        <AppGroup site={site} variant={variant} filter={q} />
         {!page && (
           <NavGroupHeader
             label={t('Traffic')}
@@ -222,7 +228,7 @@ export function ReportIndex({
           {areas.map((a) => (
             <NavItem
               key={a.id}
-              label={a.label}
+              label={screenLabel(a.label, site)}
               current={areaNow === a.id}
               {...row(a.id)}
               render={(p) => (

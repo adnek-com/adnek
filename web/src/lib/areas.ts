@@ -106,6 +106,17 @@ export const METRICS: Record<string, MetricDef> = {
   ttfb_p75: { id: 'ttfb_p75', label: 'TTFB', unit: 'milliseconds' },
   users: { id: 'users', label: t('Users'), unit: 'count' },
   user_visits: { id: 'user_visits', label: t('Visits with user ID'), unit: 'count' },
+  // Mobile apps (mobile-apps.md §5).
+  installs: { id: 'installs', label: t('Installs'), unit: 'count' },
+  updates: { id: 'updates', label: t('Updates'), unit: 'count' },
+  exceptions: { id: 'exceptions', label: t('Exceptions'), unit: 'count' },
+  crashes: { id: 'crashes', label: t('Crashes'), unit: 'count' },
+  crash_free_visits: { id: 'crash_free_visits', label: t('Crash-free visits'), unit: 'percent' },
+  crash_free_visitors: {
+    id: 'crash_free_visitors',
+    label: t('Crash-free visitors'),
+    unit: 'percent',
+  },
 }
 
 export const OVERVIEW_KPIS = [
@@ -324,6 +335,11 @@ export const DIMENSION_NAMES: Record<string, string> = {
   inp_rating: t('INP rating'),
   cls_rating: t('CLS rating'),
   user_id: t('User ID'),
+  app_version: t('App version'),
+  app_build: t('Build'),
+  platform: t('Platform'),
+  exception_type: t('Exception type'),
+  exception_fingerprint: t('Crash group'),
 }
 
 /**

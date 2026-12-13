@@ -3448,4 +3448,103 @@ export const de: Catalog = {
   'Go to the {link} or press {keys} to search.': 'Zur {link} wechseln oder mit {keys} suchen.',
   "Visitor sources couldn't load.": 'Besucherquellen konnten nicht geladen werden.',
   Website: 'Website',
+  // mobile apps (mobile-apps-ui.md)
+  'App versions': 'App-Versionen',
+  Crashes: 'Abstürze',
+  Versions: 'Versionen',
+  'Adoption, installs and platforms': 'Verbreitung, Installationen und Plattformen',
+  'Crash-free rate and crash groups': 'Absturzfreie Quote und Absturzgruppen',
+  '“{id}” is not an app ID. Enter it like com.example.shop.':
+    '„{id}“ ist keine App-ID. Im Format com.example.shop eingeben.',
+  'Enter the iOS bundle ID, the Android package name or both.':
+    'iOS-Bundle-ID, Android-Paketnamen oder beides eingeben.',
+  'No app data yet': 'Noch keine App-Daten',
+  Platforms: 'Plattformen',
+  'Version adoption': 'Versionsverbreitung',
+  '{title}: share of visitors per day, top {count} versions': {
+    one: '{title}: Anteil der Besucher pro Tag, {count} Version',
+    other: '{title}: Anteil der Besucher pro Tag, Top {count} Versionen',
+  },
+  'Crash group': 'Absturzgruppe',
+  'Crash groups': 'Absturzgruppen',
+  'Crash groups by crashes': 'Absturzgruppen nach Abstürzen',
+  'No crashes in this period': 'Keine Abstürze in diesem Zeitraum',
+  'Errors the app reports show up here, grouped by cause.':
+    'Fehler, die die App meldet, erscheinen hier, nach Ursache gruppiert.',
+  'Crash group not found': 'Absturzgruppe nicht gefunden',
+  'All crash groups': 'Alle Absturzgruppen',
+  'No error with this fingerprint reached {name}.':
+    'Bei {name} ist kein Fehler mit diesem Fingerabdruck eingegangen.',
+  Crash: 'Absturz',
+  'Handled exception': 'Abgefangene Ausnahme',
+  Fingerprint: 'Fingerabdruck',
+  "This crash group couldn't load.": 'Diese Absturzgruppe konnte nicht geladen werden.',
+  Message: 'Meldung',
+  'Versions affected': 'Betroffene Versionen',
+  'Stack trace': 'Stacktrace',
+  'Latest sample, version {version}': 'Neuestes Beispiel, Version {version}',
+  'Copy stack trace': 'Stacktrace kopieren',
+  'No stack trace sent': 'Kein Stacktrace gesendet',
+  'Handled exceptions without a stack show only their type and message.':
+    'Abgefangene Ausnahmen ohne Stack zeigen nur Typ und Meldung.',
+  'Add the adnek package to {file} of your Flutter app:':
+    'Das adnek-Paket in {file} der Flutter-App eintragen:',
+  'Copy dependency': 'Abhängigkeit kopieren',
+  'Start it in {file} before {call}. Without consent, no ID stays on the device.':
+    'In {file} vor {call} starten. Ohne Einwilligung bleibt keine ID auf dem Gerät.',
+  'Copy setup code': 'Setup-Code kopieren',
+  'Packages for native Android, iOS and React Native are coming soon.':
+    'Pakete für natives Android, iOS und React Native folgen in Kürze.',
+  'Waiting for the first screen view': 'Warten auf den ersten Screenaufruf',
+  'Add app': 'App hinzufügen',
+  'Install SDK': 'SDK installieren',
+  'First screen view': 'Erster Screenaufruf',
+  'Listening for events from {domain}… Start the app on a device or simulator.':
+    'Warten auf Ereignisse von {domain} … Die App auf einem Gerät oder im Simulator starten.',
+  'How to install adnek in {name} and check that events arrive.':
+    'So wird adnek in {name} eingebaut und der Empfang von Ereignissen geprüft.',
+  'Add to the app': 'In die App einbauen',
+  'Accepted from the app IDs {ids}.': 'Angenommen von den App-IDs {ids}.',
+  'Checks every 5 seconds. Start the app with the SDK to send the first event.':
+    'Prüft alle 5 Sekunden. Die App mit dem SDK starten, um das erste Ereignis zu senden.',
+  'Couldn’t add {host}': '{host} konnte nicht hinzugefügt werden',
+  'Add it in Settings › Privacy. {message}': 'In Einstellungen › Datenschutz hinzufügen. {message}',
+  'Add the SDK to the app to start counting.':
+    'SDK in die App einbauen, um mit dem Zählen zu beginnen.',
+  'iOS bundle ID': 'iOS-Bundle-ID',
+  'In Xcode under Target › General › Identity, e.g. com.example.shop.':
+    'In Xcode unter Target › General › Identity, z. B. com.example.shop.',
+  'e.g. com.example.shop': 'z. B. com.example.shop',
+  'Android package name': 'Android-Paketname',
+  'The applicationId in build.gradle. Leave one field empty if the app runs on one platform only.':
+    'Die applicationId in build.gradle. Ein Feld leer lassen, wenn die App nur auf einer Plattform läuft.',
+  'You get the setup code for the adnek Flutter package: one dependency and a few lines in main.dart.':
+    'Danach folgt der Setup-Code für das adnek-Flutter-Paket: eine Abhängigkeit und wenige Zeilen in main.dart.',
+  "The app's Overview waits for the first screen view and confirms it within seconds.":
+    'Die Übersicht der App wartet auf den ersten Screenaufruf und bestätigt ihn binnen Sekunden.',
+  Installs: 'Installationen',
+  Updates: 'Updates',
+  Exceptions: 'Ausnahmen',
+  'Crash-free visits': 'Absturzfreie Besuche',
+  'Crash-free visitors': 'Absturzfreie Besucher',
+  'App version': 'App-Version',
+  Build: 'Build',
+  'Exception type': 'Ausnahmetyp',
+  'Versions, installs and crashes of a mobile app.':
+    'Versionen, Installationen und Abstürze einer mobilen App.',
+  'Mobile app': 'Mobile App',
+  'Versions, installs and crashes; pages are called screens.':
+    'Versionen, Installationen und Abstürze; Seiten heißen Screens.',
+  Screens: 'Screens',
+  'Screen views': 'Screenaufrufe',
+  'Entry screens': 'Einstiegsscreens',
+  'Exit screens': 'Ausstiegsscreens',
+  'Screen names': 'Screennamen',
+  'App IDs': 'App-IDs',
+  Screen: 'Screen',
+  'Entry screen': 'Einstiegsscreen',
+  'Exit screen': 'Ausstiegsscreen',
+  'Screen name': 'Screenname',
+  'App ID': 'App-ID',
+  'Avg. time on screen': 'Ø Zeit auf dem Screen',
 }

@@ -9,6 +9,7 @@ import { formatDayRange, formatMetric } from '@/lib/format'
 import { t } from '@/lib/i18n'
 import { useMediaQuery } from '@/lib/media'
 import { toFraction, useMetricInfo } from '@/lib/metrics'
+import { screenLabel } from '@/lib/modules'
 import { AnnotationsButton } from '../explore/annotations'
 import { useAnnotations } from '../explore/explore-api'
 import { useWithGoalKpis } from '../goals/goal-kpis'
@@ -129,7 +130,7 @@ export function MetricsPanel({
             return (
               <KpiItem
                 key={k.id}
-                label={labels?.[k.id] ?? k.label}
+                label={labels?.[k.id] ?? screenLabel(k.label, site)}
                 description={k.description}
                 details={k.details}
                 value={formatMetric(
@@ -167,7 +168,7 @@ export function MetricsPanel({
         dailyPrevious={dailyPrevious}
         comparable={Boolean(check?.ok)}
         metric={sel.id}
-        metricName={labels?.[sel.id] ?? sel.label}
+        metricName={labels?.[sel.id] ?? screenLabel(sel.label, site)}
         unit={sel.unit}
         currency={site.currency}
         total={num(cur, sel.id)}

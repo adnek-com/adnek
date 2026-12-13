@@ -21,6 +21,7 @@ import {
   Settings,
   ShieldCheck,
   ShoppingCart,
+  Smartphone,
   Split,
   Sun,
   Target,
@@ -37,6 +38,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import { toast } from '@/components/ui/toast'
+import { flutterSetup } from '@/features/app/app-model'
 import { ECOMMERCE_VIEWS, type EcommerceView } from '@/features/ecommerce/ecommerce-api'
 import { paneBlock, SETTINGS_PANES, usePaneAccess } from '@/features/settings/panes'
 import { trackingSnippet } from '@/features/settings/tracking'
@@ -47,7 +49,7 @@ import { AREAS } from '@/lib/areas'
 import { copyText } from '@/lib/clipboard'
 import { t } from '@/lib/i18n'
 import { recentSites } from '@/lib/last-site'
-import { hasModule, type ModuleId } from '@/lib/modules'
+import { hasModule, isAppSite, type ModuleId, screenLabel } from '@/lib/modules'
 import {
   clickShortcutTarget,
   SHORTCUTS,
@@ -246,6 +248,29 @@ export function AppPalette({
                 search: keep as never,
               }),
           },
+          // the app module (off: listed with the hint).
+          {
+            id: 'app-versions',
+            label: t('App versions'),
+            group: 'Go to' as const,
+            icon: Smartphone,
+            keywords: ['App', 'Versions', 'Installs', 'Updates', 'Adoption', 'Platforms'],
+            onSelect: () =>
+              navigate({ to: '/sites/$siteId/app', params: { siteId }, search: keep as never }),
+          },
+          {
+            id: 'app-crashes',
+            label: t('Crashes'),
+            group: 'Go to' as const,
+            icon: Smartphone,
+            keywords: ['App', 'Exceptions', 'Errors', 'Stack trace', 'Crash-free'],
+            onSelect: () =>
+              navigate({
+                to: '/sites/$siteId/app/crashes',
+                params: { siteId },
+                search: keep as never,
+              }),
+          },
           // the ecommerce module (off: listed with the hint).
           ...(site
             ? [
@@ -279,7 +304,7 @@ export function AppPalette({
             : []),
           ...AREAS.map((a) => ({
             id: `area-${a.id}`,
-            label: a.label,
+            label: screenLabel(a.label, site),
             group: 'Go to' as const,
             icon: a.icon,
             keywords: [...a.aliases, ...a.tabs.map((item) => item.label)],
@@ -361,7 +386,9 @@ export function AppPalette({
             keywords: ['Tracking code', 'Install', 'Script'],
             onSelect: () =>
               void copyText(
-                trackingSnippet(site.id, trackingOrigin(site), false, siteSnippetAttrs(site)),
+                isAppSite(site)
+                  ? flutterSetup(site.id, trackingOrigin(site)).main
+                  : trackingSnippet(site.id, trackingOrigin(site), false, siteSnippetAttrs(site)),
                 t('Snippet'),
               ),
           },
@@ -521,6 +548,7 @@ export function AppPalette({
 /** The feature module a palette entry belongs to, if any. */
 function moduleOfItem(id: string): ModuleId | undefined {
   if (id.startsWith('ecommerce-')) return 'ecommerce'
+  if (id.startsWith('app-')) return 'app'
   return (
     {
       transitions: 'behavior',

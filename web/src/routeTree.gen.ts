@@ -35,6 +35,7 @@ import { Route as AppSitesSiteIdVisitsRouteImport } from './routes/_app.sites.$s
 import { Route as AppGroupsGroupIdFunnelsIndexRouteImport } from './routes/_app.groups.$groupId.funnels.index'
 import { Route as AppGroupsGroupIdFunnelsFunnelIdRouteImport } from './routes/_app.groups.$groupId.funnels.$funnelId'
 import { Route as AppSitesSiteIdAreaIndexRouteImport } from './routes/_app.sites.$siteId.$area.index'
+import { Route as AppSitesSiteIdAppIndexRouteImport } from './routes/_app.sites.$siteId.app.index'
 import { Route as AppSitesSiteIdDashboardsIndexRouteImport } from './routes/_app.sites.$siteId.dashboards.index'
 import { Route as AppSitesSiteIdDashboardsDashboardIdRouteImport } from './routes/_app.sites.$siteId.dashboards.$dashboardId'
 import { Route as AppSitesSiteIdEcommerceIndexRouteImport } from './routes/_app.sites.$siteId.ecommerce.index'
@@ -44,6 +45,8 @@ import { Route as AppSitesSiteIdFunnelsFunnelIdRouteImport } from './routes/_app
 import { Route as AppSitesSiteIdGoalsIndexRouteImport } from './routes/_app.sites.$siteId.goals.index'
 import { Route as AppSitesSiteIdGoalsGoalIdRouteImport } from './routes/_app.sites.$siteId.goals.$goalId'
 import { Route as AppSitesSiteIdAreaDimensionValueRouteImport } from './routes/_app.sites.$siteId.$area.$dimension.$value'
+import { Route as AppSitesSiteIdAppCrashesIndexRouteImport } from './routes/_app.sites.$siteId.app.crashes.index'
+import { Route as AppSitesSiteIdAppCrashesFingerprintRouteImport } from './routes/_app.sites.$siteId.app.crashes.$fingerprint'
 
 const AppRoute = AppRouteImport.update({
   id: '/_app',
@@ -179,6 +182,11 @@ const AppSitesSiteIdAreaIndexRoute = AppSitesSiteIdAreaIndexRouteImport.update({
   path: '/$area/',
   getParentRoute: () => AppSitesSiteIdRoute,
 } as any)
+const AppSitesSiteIdAppIndexRoute = AppSitesSiteIdAppIndexRouteImport.update({
+  id: '/app/',
+  path: '/app/',
+  getParentRoute: () => AppSitesSiteIdRoute,
+} as any)
 const AppSitesSiteIdDashboardsIndexRoute =
   AppSitesSiteIdDashboardsIndexRouteImport.update({
     id: '/dashboards/',
@@ -233,6 +241,18 @@ const AppSitesSiteIdAreaDimensionValueRoute =
     path: '/$area/$dimension/$value',
     getParentRoute: () => AppSitesSiteIdRoute,
   } as any)
+const AppSitesSiteIdAppCrashesIndexRoute =
+  AppSitesSiteIdAppCrashesIndexRouteImport.update({
+    id: '/app/crashes/',
+    path: '/app/crashes/',
+    getParentRoute: () => AppSitesSiteIdRoute,
+  } as any)
+const AppSitesSiteIdAppCrashesFingerprintRoute =
+  AppSitesSiteIdAppCrashesFingerprintRouteImport.update({
+    id: '/app/crashes/$fingerprint',
+    path: '/app/crashes/$fingerprint',
+    getParentRoute: () => AppSitesSiteIdRoute,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof AppIndexRoute
@@ -264,11 +284,14 @@ export interface FileRoutesByFullPath {
   '/sites/$siteId/goals/$goalId': typeof AppSitesSiteIdGoalsGoalIdRoute
   '/groups/$groupId/funnels/': typeof AppGroupsGroupIdFunnelsIndexRoute
   '/sites/$siteId/$area/': typeof AppSitesSiteIdAreaIndexRoute
+  '/sites/$siteId/app/': typeof AppSitesSiteIdAppIndexRoute
   '/sites/$siteId/dashboards/': typeof AppSitesSiteIdDashboardsIndexRoute
   '/sites/$siteId/ecommerce/': typeof AppSitesSiteIdEcommerceIndexRoute
   '/sites/$siteId/funnels/': typeof AppSitesSiteIdFunnelsIndexRoute
   '/sites/$siteId/goals/': typeof AppSitesSiteIdGoalsIndexRoute
   '/sites/$siteId/$area/$dimension/$value': typeof AppSitesSiteIdAreaDimensionValueRoute
+  '/sites/$siteId/app/crashes/$fingerprint': typeof AppSitesSiteIdAppCrashesFingerprintRoute
+  '/sites/$siteId/app/crashes/': typeof AppSitesSiteIdAppCrashesIndexRoute
 }
 export interface FileRoutesByTo {
   '/invite': typeof InviteRoute
@@ -299,11 +322,14 @@ export interface FileRoutesByTo {
   '/sites/$siteId/goals/$goalId': typeof AppSitesSiteIdGoalsGoalIdRoute
   '/groups/$groupId/funnels': typeof AppGroupsGroupIdFunnelsIndexRoute
   '/sites/$siteId/$area': typeof AppSitesSiteIdAreaIndexRoute
+  '/sites/$siteId/app': typeof AppSitesSiteIdAppIndexRoute
   '/sites/$siteId/dashboards': typeof AppSitesSiteIdDashboardsIndexRoute
   '/sites/$siteId/ecommerce': typeof AppSitesSiteIdEcommerceIndexRoute
   '/sites/$siteId/funnels': typeof AppSitesSiteIdFunnelsIndexRoute
   '/sites/$siteId/goals': typeof AppSitesSiteIdGoalsIndexRoute
   '/sites/$siteId/$area/$dimension/$value': typeof AppSitesSiteIdAreaDimensionValueRoute
+  '/sites/$siteId/app/crashes/$fingerprint': typeof AppSitesSiteIdAppCrashesFingerprintRoute
+  '/sites/$siteId/app/crashes': typeof AppSitesSiteIdAppCrashesIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -337,11 +363,14 @@ export interface FileRoutesById {
   '/_app/sites/$siteId/goals/$goalId': typeof AppSitesSiteIdGoalsGoalIdRoute
   '/_app/groups/$groupId/funnels/': typeof AppGroupsGroupIdFunnelsIndexRoute
   '/_app/sites/$siteId/$area/': typeof AppSitesSiteIdAreaIndexRoute
+  '/_app/sites/$siteId/app/': typeof AppSitesSiteIdAppIndexRoute
   '/_app/sites/$siteId/dashboards/': typeof AppSitesSiteIdDashboardsIndexRoute
   '/_app/sites/$siteId/ecommerce/': typeof AppSitesSiteIdEcommerceIndexRoute
   '/_app/sites/$siteId/funnels/': typeof AppSitesSiteIdFunnelsIndexRoute
   '/_app/sites/$siteId/goals/': typeof AppSitesSiteIdGoalsIndexRoute
   '/_app/sites/$siteId/$area/$dimension/$value': typeof AppSitesSiteIdAreaDimensionValueRoute
+  '/_app/sites/$siteId/app/crashes/$fingerprint': typeof AppSitesSiteIdAppCrashesFingerprintRoute
+  '/_app/sites/$siteId/app/crashes/': typeof AppSitesSiteIdAppCrashesIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -375,11 +404,14 @@ export interface FileRouteTypes {
     | '/sites/$siteId/goals/$goalId'
     | '/groups/$groupId/funnels/'
     | '/sites/$siteId/$area/'
+    | '/sites/$siteId/app/'
     | '/sites/$siteId/dashboards/'
     | '/sites/$siteId/ecommerce/'
     | '/sites/$siteId/funnels/'
     | '/sites/$siteId/goals/'
     | '/sites/$siteId/$area/$dimension/$value'
+    | '/sites/$siteId/app/crashes/$fingerprint'
+    | '/sites/$siteId/app/crashes/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/invite'
@@ -410,11 +442,14 @@ export interface FileRouteTypes {
     | '/sites/$siteId/goals/$goalId'
     | '/groups/$groupId/funnels'
     | '/sites/$siteId/$area'
+    | '/sites/$siteId/app'
     | '/sites/$siteId/dashboards'
     | '/sites/$siteId/ecommerce'
     | '/sites/$siteId/funnels'
     | '/sites/$siteId/goals'
     | '/sites/$siteId/$area/$dimension/$value'
+    | '/sites/$siteId/app/crashes/$fingerprint'
+    | '/sites/$siteId/app/crashes'
   id:
     | '__root__'
     | '/_app'
@@ -447,11 +482,14 @@ export interface FileRouteTypes {
     | '/_app/sites/$siteId/goals/$goalId'
     | '/_app/groups/$groupId/funnels/'
     | '/_app/sites/$siteId/$area/'
+    | '/_app/sites/$siteId/app/'
     | '/_app/sites/$siteId/dashboards/'
     | '/_app/sites/$siteId/ecommerce/'
     | '/_app/sites/$siteId/funnels/'
     | '/_app/sites/$siteId/goals/'
     | '/_app/sites/$siteId/$area/$dimension/$value'
+    | '/_app/sites/$siteId/app/crashes/$fingerprint'
+    | '/_app/sites/$siteId/app/crashes/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -649,6 +687,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppSitesSiteIdAreaIndexRouteImport
       parentRoute: typeof AppSitesSiteIdRoute
     }
+    '/_app/sites/$siteId/app/': {
+      id: '/_app/sites/$siteId/app/'
+      path: '/app'
+      fullPath: '/sites/$siteId/app/'
+      preLoaderRoute: typeof AppSitesSiteIdAppIndexRouteImport
+      parentRoute: typeof AppSitesSiteIdRoute
+    }
     '/_app/sites/$siteId/dashboards/': {
       id: '/_app/sites/$siteId/dashboards/'
       path: '/dashboards'
@@ -712,6 +757,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppSitesSiteIdAreaDimensionValueRouteImport
       parentRoute: typeof AppSitesSiteIdRoute
     }
+    '/_app/sites/$siteId/app/crashes/': {
+      id: '/_app/sites/$siteId/app/crashes/'
+      path: '/app/crashes'
+      fullPath: '/sites/$siteId/app/crashes/'
+      preLoaderRoute: typeof AppSitesSiteIdAppCrashesIndexRouteImport
+      parentRoute: typeof AppSitesSiteIdRoute
+    }
+    '/_app/sites/$siteId/app/crashes/$fingerprint': {
+      id: '/_app/sites/$siteId/app/crashes/$fingerprint'
+      path: '/app/crashes/$fingerprint'
+      fullPath: '/sites/$siteId/app/crashes/$fingerprint'
+      preLoaderRoute: typeof AppSitesSiteIdAppCrashesFingerprintRouteImport
+      parentRoute: typeof AppSitesSiteIdRoute
+    }
   }
 }
 
@@ -730,11 +789,14 @@ interface AppSitesSiteIdRouteChildren {
   AppSitesSiteIdFunnelsFunnelIdRoute: typeof AppSitesSiteIdFunnelsFunnelIdRoute
   AppSitesSiteIdGoalsGoalIdRoute: typeof AppSitesSiteIdGoalsGoalIdRoute
   AppSitesSiteIdAreaIndexRoute: typeof AppSitesSiteIdAreaIndexRoute
+  AppSitesSiteIdAppIndexRoute: typeof AppSitesSiteIdAppIndexRoute
   AppSitesSiteIdDashboardsIndexRoute: typeof AppSitesSiteIdDashboardsIndexRoute
   AppSitesSiteIdEcommerceIndexRoute: typeof AppSitesSiteIdEcommerceIndexRoute
   AppSitesSiteIdFunnelsIndexRoute: typeof AppSitesSiteIdFunnelsIndexRoute
   AppSitesSiteIdGoalsIndexRoute: typeof AppSitesSiteIdGoalsIndexRoute
   AppSitesSiteIdAreaDimensionValueRoute: typeof AppSitesSiteIdAreaDimensionValueRoute
+  AppSitesSiteIdAppCrashesFingerprintRoute: typeof AppSitesSiteIdAppCrashesFingerprintRoute
+  AppSitesSiteIdAppCrashesIndexRoute: typeof AppSitesSiteIdAppCrashesIndexRoute
 }
 
 const AppSitesSiteIdRouteChildren: AppSitesSiteIdRouteChildren = {
@@ -753,11 +815,15 @@ const AppSitesSiteIdRouteChildren: AppSitesSiteIdRouteChildren = {
   AppSitesSiteIdFunnelsFunnelIdRoute: AppSitesSiteIdFunnelsFunnelIdRoute,
   AppSitesSiteIdGoalsGoalIdRoute: AppSitesSiteIdGoalsGoalIdRoute,
   AppSitesSiteIdAreaIndexRoute: AppSitesSiteIdAreaIndexRoute,
+  AppSitesSiteIdAppIndexRoute: AppSitesSiteIdAppIndexRoute,
   AppSitesSiteIdDashboardsIndexRoute: AppSitesSiteIdDashboardsIndexRoute,
   AppSitesSiteIdEcommerceIndexRoute: AppSitesSiteIdEcommerceIndexRoute,
   AppSitesSiteIdFunnelsIndexRoute: AppSitesSiteIdFunnelsIndexRoute,
   AppSitesSiteIdGoalsIndexRoute: AppSitesSiteIdGoalsIndexRoute,
   AppSitesSiteIdAreaDimensionValueRoute: AppSitesSiteIdAreaDimensionValueRoute,
+  AppSitesSiteIdAppCrashesFingerprintRoute:
+    AppSitesSiteIdAppCrashesFingerprintRoute,
+  AppSitesSiteIdAppCrashesIndexRoute: AppSitesSiteIdAppCrashesIndexRoute,
 }
 
 const AppSitesSiteIdRouteWithChildren = AppSitesSiteIdRoute._addFileChildren(

@@ -4,6 +4,7 @@ import type { RowAction } from '@/components/ui/data-table'
 import { areaOfDimension } from '@/lib/areas'
 import { copyText } from '@/lib/clipboard'
 import { t } from '@/lib/i18n'
+import { isAppSite } from '@/lib/modules'
 import { useSite, withChip } from './site-context'
 
 type Row = Record<string, unknown>
@@ -72,7 +73,11 @@ export function useRowGestures(dimension: string) {
       onSelect: (r) => void copyText(raw(r)),
     },
   ]
-  if (['page', 'entry_page', 'exit_page', 'referrer_host', 'host', 'url'].includes(dimension)) {
+  // App screens have no web address.
+  if (
+    !isAppSite(site) &&
+    ['page', 'entry_page', 'exit_page', 'referrer_host', 'host', 'url'].includes(dimension)
+  ) {
     actions.push({
       label: t('Open URL'),
       icon: ExternalLink,

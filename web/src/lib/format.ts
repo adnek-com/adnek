@@ -380,6 +380,18 @@ function valueLabel(dimension: string, s: string): string | undefined {
         tablet: t('Tablet'),
       } as Record<string, string>
     )[s]
+  // Product names, the same in every language.
+  if (dimension === 'platform')
+    return (
+      {
+        ios: 'iOS',
+        android: 'Android',
+        web: 'Web',
+        macos: 'macOS',
+        windows: 'Windows',
+        linux: 'Linux',
+      } as Record<string, string>
+    )[s]
   return undefined
 }
 
