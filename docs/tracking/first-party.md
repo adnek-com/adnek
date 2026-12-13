@@ -23,7 +23,9 @@ therefore serves every tracker path under a short neutral name too, on every hos
 | `GET /a.js` | `/adnek.js` |
 | `GET /a-ext.js` | `/adnek-ext.js` (loaded by `/a.js` for Web Vitals, content tracking, cross-domain linking) |
 | `GET /a-hm.js` | `/adnek-hm.js` (loaded by `/a.js` for [heatmaps](heatmaps.md)) |
+| `GET /a-rec.js` | `/adnek-rec.js` (loaded by `/a.js` for [session recordings](recordings.md)) |
 | `POST /e` | `/api/event` |
+| `POST /r` | `/api/rec` (session recording uploads, next to `/e`) |
 | `POST /optout`, `POST /optin`, `GET /optout` | `/api/optout`, `/api/optin` |
 
 The snippet of a website with a tracking domain uses them:
@@ -54,7 +56,8 @@ and point the tracker at the proxied endpoint (`data-api` is required here; with
 ```
 
 With Web Vitals, content tracking or cross-domain linking also proxy `/stats/s-ext.js` → `/adnek-ext.js`: the tracker
-loads its extension from next to itself. With heatmaps proxy `/stats/s-hm.js` → `/adnek-hm.js` as well.
+loads its extension from next to itself. With heatmaps proxy `/stats/s-hm.js` → `/adnek-hm.js` as well; with session recordings `/stats/s-rec.js` →
+`/adnek-rec.js` and `POST /stats/r` → `/api/rec` (the recorder posts next to `data-api`).
 
 **The visitor IP must survive the extra hop**, or every visitor looks like your proxy (one visitor id per user
 agent, wrong geo, IP exclusions useless). Your proxy appends the visitor IP to `X-Forwarded-For`; adnek walks that
