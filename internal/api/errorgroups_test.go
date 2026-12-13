@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -26,14 +27,15 @@ func TestListErrorGroups(t *testing.T) {
 		return []semantic.ErrorGroup{{Fingerprint: "0123456789abcdef", Type: "TypeError", Source: "browser", Events: 3, State: "regressed"}}, nil
 	}
 	api := newTestAPIWith(t, Options{ErrorGroups: fn})
-	resp := api.Get("/api/v1/sites/3/error-groups?from=2026-12-01&to=2026-12-07&source=server&state=all&release=r1&env=production&limit=5", bearer("org1"))
+	resp := api.Get("/api/v1/sites/3/error-groups?from=2026-12-01&to=2026-12-07&source=server&state=all&release=r1&env=production&limit=5&filter=country%3D%3DDE%3Bpage%3D%3D%252Fcheckout", bearer("org1"))
 	body := resp.Body.String()
 	if resp.Code != http.StatusOK || !strings.HasPrefix(body, `[{"fingerprint":"0123456789abcdef"`) || !strings.Contains(body, `"state":"regressed"`) {
 		t.Fatalf("status = %d: %s", resp.Code, body)
 	}
 	berlin, _ := time.LoadLocation("Europe/Berlin") // site 3's time zone: the days are its days
 	if gotSite != 3 || !got.From.Equal(time.Date(2026, 12, 1, 0, 0, 0, 0, berlin)) || !got.To.Equal(time.Date(2026, 12, 8, 0, 0, 0, 0, berlin)) ||
-		got.Source != "server" || got.State != "all" || got.Release != "r1" || got.Env != "production" || got.Limit != 5 {
+		got.Source != "server" || got.State != "all" || got.Release != "r1" || got.Env != "production" || got.Limit != 5 ||
+		!reflect.DeepEqual(got.Filters, []semantic.Filter{{Dimension: "country", Op: "eq", Values: []string{"DE"}}, {Dimension: "page", Op: "eq", Values: []string{"/checkout"}}}) || got.VisitorLevel {
 		t.Errorf("query = %+v", got)
 	}
 	if resp := api.Get("/api/v1/sites/1/error-groups", bearer("org1")); resp.Code != http.StatusOK || got.To.Sub(got.From) != 30*24*time.Hour {
@@ -49,6 +51,8 @@ func TestListErrorGroups(t *testing.T) {
 		"missing scope": {"/api/v1/sites/1/error-groups", "ingest", nil, http.StatusForbidden},
 		"bad source":    {"/api/v1/sites/1/error-groups?source=cli", "org1", nil, http.StatusUnprocessableEntity},
 		"bad date":      {"/api/v1/sites/1/error-groups?from=1.12.2026", "org1", nil, http.StatusUnprocessableEntity},
+		"bad filter":    {"/api/v1/sites/1/error-groups?filter=nope%3D%3Dx", "org1", nil, http.StatusUnprocessableEntity},
+		"no segment":    {"/api/v1/sites/1/error-groups?segment_id=9", "org1", nil, http.StatusNotFound},
 		"bad state":     {"/api/v1/sites/1/error-groups?state=x", "org1", fmt.Errorf("%w: state must be …", semantic.ErrInvalidQuery), http.StatusUnprocessableEntity},
 		"busy":          {"/api/v1/sites/1/error-groups", "org1", querylimit.ErrBusy, http.StatusTooManyRequests},
 		"failure":       {"/api/v1/sites/1/error-groups", "org1", fmt.Errorf("clickhouse down"), http.StatusInternalServerError},
@@ -128,6 +132,16 @@ func TestListErrorGroupsRange(t *testing.T) {
 	api := newTestAPIWith(t, Options{ErrorGroups: eng.ErrorGroups})
 	resp := api.Get("/api/v1/sites/1/error-groups?from=2010-01-01&to=2026-12-07", bearer("org1"))
 	if resp.Code != http.StatusUnprocessableEntity || !strings.Contains(resp.Body.String(), "range must not exceed 3660 days") {
+		t.Errorf("status = %d: %s", resp.Code, resp.Body)
+	}
+}
+
+// A visitor-level filter needs visits:read on the site, as in runQuery: 403 visitor_data.
+func TestListErrorGroupsVisitorLevel(t *testing.T) {
+	eng := semantic.NewEngine(nil, semantic.DefaultCatalog(), time.Second) // never queried
+	api := newTestAPIWith(t, Options{ErrorGroups: eng.ErrorGroups})
+	resp := api.Get("/api/v1/sites/1/error-groups?filter=user_id%3D%3Dabc", bearer("org1"))
+	if resp.Code != http.StatusForbidden || !strings.Contains(resp.Body.String(), "visitor_data") {
 		t.Errorf("status = %d: %s", resp.Code, resp.Body)
 	}
 }

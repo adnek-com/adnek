@@ -330,6 +330,7 @@ var deErrors = map[string]string{ //nolint:gosec // G101 false positive: German 
 	"enter the client secret from your identity provider":                                           "Das Client-Secret des Identity Providers eingeben",
 	"enter the issuer URL of your identity provider, e.g. https://login.microsoftonline.com/<tenant-id>/v2.0": "Die Issuer-URL des Identity Providers eingeben, z. B. https://login.microsoftonline.com/<tenant-id>/v2.0",
 	"every group mapping needs a group name":     "Jede Gruppenzuordnung braucht einen Gruppennamen",
+	"filter %q does not apply to exceptions":     "Filter %q gilt nicht für Ausnahmen",
 	"filter %q: op %q needs exactly one value":   "Filter %q: Operator %q braucht genau einen Wert",
 	"filter %q: op %s needs 1-%d values":         "Filter %q: Operator %s braucht 1–%d Werte",
 	"filter %q: unknown op %q":                   "Filter %q: unbekannter Operator %q",

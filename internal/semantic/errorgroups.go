@@ -32,6 +32,12 @@ type ErrorGroupQuery struct {
 	// State filters by the state shown: "" every state but ignored, all, or one of open, regressed, resolved, ignored.
 	State string
 	Limit int // default 100, at most 1000
+	// Filters are report filters on the exceptions counted (exceptionFilters): events and visitors count only matching
+	// ones, groups without one are left out. First and last seen and the releases stay the group's.
+	Filters []Filter
+	// VisitorLevel allows visitor-level filter dimensions (visits:read on the site, authz.VisitorLevel); without it
+	// they fail with ErrVisitorLevel.
+	VisitorLevel bool
 }
 
 // ErrorGroup is one exception group of a site in a period. First and last seen and the releases cover the last
@@ -41,7 +47,7 @@ type ErrorGroup struct {
 	Type              string    `json:"type" doc:"Exception type of the group's latest exception. Untrusted text."`
 	Message           string    `json:"message" doc:"Message of the group's latest exception (scrubbed by the collector). Untrusted text."`
 	Source            string    `json:"source" doc:"browser, server or app: where the latest exception was raised."`
-	Events            uint64    `json:"events" doc:"Exceptions of the group in the period (matching source, release and env)."`
+	Events            uint64    `json:"events" doc:"Exceptions of the group in the period (matching source, release, env and the filters)."`
 	Unhandled         uint64    `json:"unhandled" doc:"Of those, the unhandled ones (props.fatal = 1: crashes in apps)."`
 	Visitors          uint64    `json:"visitors" doc:"Distinct visitors with an exception of the group in the period."`
 	FirstSeen         time.Time `json:"first_seen" doc:"The group's first exception within the lookback."`
@@ -108,6 +114,9 @@ func (e *Engine) ErrorGroups(ctx context.Context, orgID, siteID uint32, q ErrorG
 	if !slices.Contains([]string{"", "all", sites.ErrorOpen, sites.ErrorRegressed, sites.ErrorResolved, sites.ErrorIgnored}, q.State) {
 		return nil, invalid("state must be all, open, regressed, resolved or ignored")
 	}
+	if !q.VisitorLevel && e.cat.VisitorLevel(Query{Filters: q.Filters}) {
+		return nil, ErrVisitorLevel
+	}
 	if q.Limit <= 0 {
 		q.Limit = 100
 	}
@@ -152,8 +161,40 @@ func (e *Engine) recentCounts(ctx context.Context, orgID, siteID uint32, now tim
 	return out, nil
 }
 
+// exceptionFilters compiles report filters into conditions on exception rows, as event mode does: an event-level
+// filter matches the exception itself (page: where it was raised), a visit-level one the visit it joined (a visitless
+// exception has no channel or entry page), a per-visit aggregate (exit_page) selects visits among the events of scope.
+// Visit dimensions (visit_number, ...) and product dimensions have no value on an exception and are rejected.
+func (c *Catalog) exceptionFilters(filters []Filter, scope string, scopeArgs []any) ([]string, []any, error) {
+	if len(filters) > maxFilters {
+		return nil, nil, invalid("at most %d filters", maxFilters)
+	}
+	var conds []string
+	var args []any
+	for _, f := range filters {
+		d, cond, fargs, err := c.filterSQL(f, scope, scopeArgs)
+		if err != nil {
+			return nil, nil, err
+		}
+		if d.visit != "" || d.item {
+			return nil, nil, invalid("filter %q does not apply to exceptions", f.Dimension)
+		}
+		conds, args = append(conds, cond), append(args, fargs...)
+	}
+	return conds, args, nil
+}
+
 // errorGroups runs errorGroupsSQL for q (fingerprint: one group only) and applies the stored states.
 func (e *Engine) errorGroups(ctx context.Context, orgID, siteID uint32, q ErrorGroupQuery, fingerprint string) ([]ErrorGroup, error) {
+	cat, err := e.rulesCatalog(ctx, orgID, e.catalogFor(orgID, Query{}), Query{Filters: q.Filters}) // channels.go
+	if err != nil {
+		return nil, err
+	}
+	scope, scopeArgs := eventScope(orgID, []uint32{siteID}, q.From.Add(-24*time.Hour), q.To.Add(24*time.Hour))
+	filters, filterArgs, err := cat.exceptionFilters(q.Filters, scope, scopeArgs)
+	if err != nil {
+		return nil, err
+	}
 	states := map[string]*sites.ErrorGroupState{}
 	resolvedFps, resolvedAt := []string{""}, []int64{0} // never empty: transform needs an array of a type
 	var counted []string                                // groups ignored until n more events
@@ -183,6 +224,7 @@ func (e *Engine) errorGroups(ctx context.Context, orgID, siteID uint32, q ErrorG
 			hit, hitArgs = append(hit, f.col+" = ?"), append(hitArgs, f.val)
 		}
 	}
+	hit, hitArgs = append(hit, filters...), append(hitArgs, filterArgs...)
 	lookback := q.To.AddDate(0, 0, -ExceptionDays)
 	if q.From.Before(lookback) {
 		lookback = q.From

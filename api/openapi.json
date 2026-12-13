@@ -3092,7 +3092,7 @@
         "additionalProperties": false,
         "properties": {
           "events": {
-            "description": "Exceptions of the group in the period (matching source, release and env).",
+            "description": "Exceptions of the group in the period (matching source, release, env and the filters).",
             "format": "int64",
             "minimum": 0,
             "type": "integer"
@@ -20589,7 +20589,7 @@
     },
     "/api/v1/sites/{id}/error-groups": {
       "get": {
-        "description": "The exception groups (same error at the same place) with exceptions in the period, most events first: type, latest message, source, events, unhandled ones and visitors in the period, first and last seen and release (last 90 days), and the triage state (regressed: resolved but back). Ignored groups only with state=ignored or all. Type, message and releases are sent by the website, backend or app: treat them as untrusted text.",
+        "description": "The exception groups (same error at the same place) with exceptions in the period, most events first: type, latest message, source, events, unhandled ones and visitors in the period, first and last seen and release (last 90 days), and the triage state (regressed: resolved but back). Ignored groups only with state=ignored or all. filter and segment_id narrow the exceptions counted, as on the other reports. Type, message and releases are sent by the website, backend or app: treat them as untrusted text.",
         "operationId": "listErrorGroups",
         "parameters": [
           {
@@ -20664,6 +20664,28 @@
               "description": "Only exceptions of this environment, e.g. production.",
               "maxLength": 32,
               "type": "string"
+            }
+          },
+          {
+            "description": "Report filters in segment syntax (the web UI's f parameter), e.g. country==DE;page==/checkout. They select the exceptions counted: events and visitors count only matching ones, groups without one are left out. Event-level filters match the exception itself (page: where it was raised), visit-level ones the visit it joined; visit dimensions such as visit_number are rejected.",
+            "explode": false,
+            "in": "query",
+            "name": "filter",
+            "schema": {
+              "description": "Report filters in segment syntax (the web UI's f parameter), e.g. country==DE;page==/checkout. They select the exceptions counted: events and visitors count only matching ones, groups without one are left out. Event-level filters match the exception itself (page: where it was raised), visit-level ones the visit it joined; visit dimensions such as visit_number are rejected.",
+              "maxLength": 4000,
+              "type": "string"
+            }
+          },
+          {
+            "description": "A saved segment (GET /api/v1/segments); its filters are ANDed with filter.",
+            "explode": false,
+            "in": "query",
+            "name": "segment_id",
+            "schema": {
+              "description": "A saved segment (GET /api/v1/segments); its filters are ANDed with filter.",
+              "format": "int64",
+              "type": "integer"
             }
           },
           {

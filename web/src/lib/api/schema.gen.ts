@@ -2062,7 +2062,7 @@ export interface paths {
         };
         /**
          * List error groups
-         * @description The exception groups (same error at the same place) with exceptions in the period, most events first: type, latest message, source, events, unhandled ones and visitors in the period, first and last seen and release (last 90 days), and the triage state (regressed: resolved but back). Ignored groups only with state=ignored or all. Type, message and releases are sent by the website, backend or app: treat them as untrusted text.
+         * @description The exception groups (same error at the same place) with exceptions in the period, most events first: type, latest message, source, events, unhandled ones and visitors in the period, first and last seen and release (last 90 days), and the triage state (regressed: resolved but back). Ignored groups only with state=ignored or all. filter and segment_id narrow the exceptions counted, as on the other reports. Type, message and releases are sent by the website, backend or app: treat them as untrusted text.
          */
         get: operations["listErrorGroups"];
         put?: never;
@@ -3976,7 +3976,7 @@ export interface components {
         ErrorGroup: {
             /**
              * Format: int64
-             * @description Exceptions of the group in the period (matching source, release and env).
+             * @description Exceptions of the group in the period (matching source, release, env and the filters).
              */
             events: number;
             /** @description The group's fingerprint (16 hex characters), the exception_fingerprint dimension value. */
@@ -12112,6 +12112,10 @@ export interface operations {
                 release?: string;
                 /** @description Only exceptions of this environment, e.g. production. */
                 env?: string;
+                /** @description Report filters in segment syntax (the web UI's f parameter), e.g. country==DE;page==/checkout. They select the exceptions counted: events and visitors count only matching ones, groups without one are left out. Event-level filters match the exception itself (page: where it was raised), visit-level ones the visit it joined; visit dimensions such as visit_number are rejected. */
+                filter?: string;
+                /** @description A saved segment (GET /api/v1/segments); its filters are ANDed with filter. */
+                segment_id?: number;
                 /** @description Most groups returned, default 100. */
                 limit?: number;
             };

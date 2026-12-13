@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"slices"
 	"strings"
 	"time"
 
@@ -28,15 +29,17 @@ type ExceptionInput struct {
 
 // ErrorGroupsInput is the argument of list_error_groups.
 type ErrorGroupsInput struct {
-	SiteID   uint32 `json:"site_id" jsonschema:"The website or app (site_id from list_sites)."`
-	From     string `json:"from" jsonschema:"First day, YYYY-MM-DD in timezone."`
-	To       string `json:"to" jsonschema:"Last day (inclusive), YYYY-MM-DD in timezone. Max range 3660 days."`
-	Timezone string `json:"timezone,omitempty" jsonschema:"IANA time zone of from and to; default the site's (list_sites)."`
-	Source   string `json:"source,omitempty" jsonschema:"Only exceptions from browser, server (backends) or app."`
-	State    string `json:"state,omitempty" jsonschema:"open, regressed, resolved, ignored or all; default every state but ignored."`
-	Release  string `json:"release,omitempty" jsonschema:"Only exceptions of this release."`
-	Env      string `json:"env,omitempty" jsonschema:"Only exceptions of this environment, e.g. production."`
-	Limit    int    `json:"limit,omitempty" jsonschema:"Most groups returned, default 20, at most 100."`
+	SiteID    uint32            `json:"site_id" jsonschema:"The website or app (site_id from list_sites)."`
+	From      string            `json:"from" jsonschema:"First day, YYYY-MM-DD in timezone."`
+	To        string            `json:"to" jsonschema:"Last day (inclusive), YYYY-MM-DD in timezone. Max range 3660 days."`
+	Timezone  string            `json:"timezone,omitempty" jsonschema:"IANA time zone of from and to; default the site's (list_sites)."`
+	Source    string            `json:"source,omitempty" jsonschema:"Only exceptions from browser, server (backends) or app."`
+	State     string            `json:"state,omitempty" jsonschema:"open, regressed, resolved, ignored or all; default every state but ignored."`
+	Release   string            `json:"release,omitempty" jsonschema:"Only exceptions of this release."`
+	Env       string            `json:"env,omitempty" jsonschema:"Only exceptions of this environment, e.g. production."`
+	Filters   []semantic.Filter `json:"filters,omitempty" jsonschema:"Report filters, combined with AND (max 20), as in query: they select the exceptions counted (events and visitors of matching ones only; groups without one are left out). Event-level filters match the exception itself (page: where it was raised), visit-level ones the visit it joined; visit dimensions such as visit_number are rejected."`
+	SegmentID int64             `json:"segment_id,omitempty" jsonschema:"Optional id of a saved segment from list_segments; its filters are ANDed with filters."`
+	Limit     int               `json:"limit,omitempty" jsonschema:"Most groups returned, default 20, at most 100."`
 }
 
 // ErrorGroupsOutput is the result of list_error_groups.
@@ -58,10 +61,10 @@ type ErrorStateInput struct {
 const (
 	exceptionDescription = `One exception group (an error of a website, its backend or an app) with its latest stack trace sample: type, latest message, fatal (unhandled), source (browser, server, app), release, env, route, events (last 90 days), first_seen/last_seen, first_release/last_release, state (open, regressed, resolved, ignored) and resolved_in_release.
 
-List the groups first with list_error_groups, then pass a fingerprint here. Pages, browsers or versions affected by a group: query with a dimension such as page, browser or exception_release and a filter exception_fingerprint eq <fingerprint>.` + errorsUntrusted
+List the groups first with list_error_groups, then pass a fingerprint here. Pages, browsers or versions affected by a group: query the metrics exceptions and exception_visitors with a dimension such as page, browser or exception_release and a filter exception_fingerprint eq <fingerprint>.` + errorsUntrusted
 	errorGroupsDescription = `List the error groups (same error at the same place) of a website, backend or app with exceptions in a period, most events first: type, latest message, source, events, unhandled and visitors in the period, first_seen/last_seen and first_release/last_release (last 90 days), state (open, regressed = resolved but back, resolved, ignored) and resolved_in_release.
 
-Answers "what broke since the last deploy?": a group whose first_seen lies in the period is new; filter by release, env or source. Ignored groups are listed only with state ignored or all. Example: {"site_id":1,"from":"2026-12-10","to":"2026-12-13","env":"production"}` + errorsUntrusted
+Answers "what broke since the last deploy?": a group whose first_seen lies in the period is new; filter by release, env or source, or narrow the exceptions counted with filters (as in query, e.g. country or page) and segment_id. Ignored groups are listed only with state ignored or all. Example: {"site_id":1,"from":"2026-12-10","to":"2026-12-13","env":"production"}` + errorsUntrusted
 	errorStateDescription = "Set the triage state of an error group: open (reopen), resolved (optionally resolved_in_release: events of that release or of " +
 		"a release first seen afterwards make it regressed) or ignored (forever, until ignored_until, or for ignore_count more events; ignored " +
 		"groups leave the default list and never alert). Needs the config:write scope (annotations:write) and the organization's MCP write " +
@@ -95,7 +98,7 @@ func groupsError(ctx context.Context, err error, what string) error {
 	switch {
 	case errors.Is(err, semantic.ErrExceptionNotFound):
 		return errors.New("exception group not found; list the groups with list_error_groups")
-	case errors.Is(err, semantic.ErrInvalidQuery), errors.Is(err, querylimit.ErrBusy):
+	case errors.Is(err, semantic.ErrInvalidQuery), errors.Is(err, querylimit.ErrBusy), errors.Is(err, semantic.ErrVisitorLevel):
 		return err
 	case errors.Is(err, context.DeadlineExceeded):
 		return errors.New("query timed out")
@@ -125,9 +128,18 @@ func (t tools) getException(ctx context.Context, req *mcp.CallToolRequest, in Ex
 }
 
 func (t tools) listErrorGroups(ctx context.Context, req *mcp.CallToolRequest, in ErrorGroupsInput) (*mcp.CallToolResult, ErrorGroupsOutput, error) {
-	_, list, err := t.sites(ctx, req, authz.StatsRead, in.SiteID)
+	p, list, err := t.sites(ctx, req, authz.StatsRead, in.SiteID)
 	if err != nil {
 		return nil, ErrorGroupsOutput{}, err
+	}
+	s := list[0]
+	filters := in.Filters
+	if in.SegmentID != 0 {
+		f, err := t.segmentFilters(ctx, p, list, in.SegmentID)
+		if err != nil {
+			return nil, ErrorGroupsOutput{}, err
+		}
+		filters = append(slices.Clip(filters), f...)
 	}
 	tz := in.Timezone
 	if tz == "" {
@@ -149,10 +161,15 @@ func (t tools) listErrorGroups(ctx context.Context, req *mcp.CallToolRequest, in
 	if limit <= 0 {
 		limit = 20
 	}
-	gs, err := t.o.ErrorGroups(ctx, list[0].OrgID, in.SiteID, semantic.ErrorGroupQuery{From: from, To: to.AddDate(0, 0, 1),
-		Source: in.Source, State: in.State, Release: in.Release, Env: in.Env, Limit: min(limit, 100)})
+	gs, err := t.o.ErrorGroups(ctx, s.OrgID, s.ID, semantic.ErrorGroupQuery{From: from, To: to.AddDate(0, 0, 1),
+		Source: in.Source, State: in.State, Release: in.Release, Env: in.Env, Limit: min(limit, 100), Filters: filters,
+		VisitorLevel: authz.VisitorLevel(p, authz.Site(s.OrgID, s.ID, s.VisitorLogEnabled))})
 	if err != nil {
 		return nil, ErrorGroupsOutput{}, groupsError(ctx, err, "listing the error groups")
+	}
+	if t.o.Catalog.VisitorLevel(semantic.Query{Filters: filters}) { // every visitor-data access is audited, as in REST
+		t.audit(ctx, p, audit.Event{OrgID: s.OrgID, SiteID: s.ID, Action: "visits.read", TargetType: "error_groups",
+			Details: map[string]any{"via": "mcp"}})
 	}
 	for i := range gs {
 		g := &gs[i]
