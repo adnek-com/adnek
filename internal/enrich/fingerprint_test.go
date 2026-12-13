@@ -330,6 +330,14 @@ func TestGroupExceptionRules(t *testing.T) {
 	if fp("Error", "x", multi) != fp("Error", "x", "Error: other\n    at boot (https://s/app.js:5:5)") {
 		t.Error("message lines counted as frames")
 	}
+	// A header that looks like a Gecko frame does not make the stack Gecko.
+	mail := "Error: bad mail x@y.z:12\n    at send (https://s/app.js:1:1)\n    at boot (https://s/app.js:2:2)"
+	if f := detect(strings.Split(mail, "\n")); f != fmtV8 {
+		t.Errorf("header like a Gecko frame: format %d, want V8", f)
+	}
+	if fp("Error", "x", mail) != fp("Error", "x", "Error: y\n    at send (https://s/app.js:5:5)\n    at boot (https://s/app.js:6:6)") {
+		t.Error("the header counted as a frame")
+	}
 	eval := "Error: x\n    at eval (eval at boot (https://s/app.js:1:2), <anonymous>:1:1)"
 	if f := parseV8(strings.Split(eval, "\n")); len(f) != 1 || f[0].path != "app.js" || f[0].fn != "eval" {
 		t.Errorf("eval frame %+v", f)

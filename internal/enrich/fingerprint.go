@@ -115,8 +115,10 @@ func hash(parts ...string) string {
 }
 
 // detect returns the format of the first line that is a frame of a known format; a frame line of another format
-// (frameRe: #0 …, 0 …, 0: …) means unknown.
+// (frameRe: #0 …, 0 …, 0: …) means unknown. A Gecko line only counts when no other line is a frame: a header such as
+// "Error: bad mail x@y.z:12" looks like one, and the V8 frames below it must win.
 func detect(lines []string) int {
+	gecko := false
 	for _, l := range lines {
 		switch {
 		case goHeader.MatchString(l):
@@ -137,10 +139,13 @@ func detect(lines []string) int {
 		case strings.HasPrefix(strings.TrimLeft(l, " \t"), "at ") && v8Frame.MatchString(l):
 			return fmtV8
 		case geckoLine.MatchString(strings.TrimSpace(l)):
-			return fmtGecko
+			gecko = true
 		case frameRe.MatchString(l):
 			return fmtUnknown
 		}
+	}
+	if gecko {
+		return fmtGecko
 	}
 	return fmtUnknown
 }
