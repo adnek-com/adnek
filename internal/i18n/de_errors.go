@@ -166,6 +166,8 @@ var deErrors = map[string]string{ //nolint:gosec // G101 false positive: German 
 	"notifications are not available":                         "Benachrichtigungen sind nicht verfügbar",
 	"orders are not available":                                "Bestellungen sind nicht verfügbar",
 	"the subscriptions report is not available":               "Der Abo-Bericht ist nicht verfügbar",
+	"the forms report is not available":                       "Der Formular-Bericht ist nicht verfügbar",
+	"the media report is not available":                       "Der Medien-Bericht ist nicht verfügbar",
 	"exceptions are not available":                            "Ausnahmen sind nicht verfügbar",
 	"reading the exception group failed":                      "Die Ausnahmegruppe konnte nicht gelesen werden",
 	"exception group not found":                               "Ausnahmegruppe nicht gefunden",

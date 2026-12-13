@@ -29,6 +29,8 @@ func TestToolsDocumented(t *testing.T) {
 		Journeys: func(context.Context, uint32, []uint32, semantic.JourneysQuery) (*semantic.Journeys, error) {
 			return nil, nil
 		},
+		Forms: func(context.Context, uint32, uint32, semantic.FormsQuery) (*semantic.FormsReport, error) { return nil, nil },
+		Media: func(context.Context, uint32, uint32, semantic.MediaQuery) (*semantic.MediaReport, error) { return nil, nil },
 	}
 	srv := httptest.NewServer(Handler(o))
 	t.Cleanup(srv.Close)
