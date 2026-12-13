@@ -4,11 +4,11 @@ Self-contained files that report server exceptions to adnek's ingest endpoint
 (`POST /api/v1/ingest/events`, `Authorization: Bearer <secret ingest token>`), for stacks without a package of their
 own. Copy the file into your project; standard library only. For Node.js use [`@adnek/node`](../node/).
 
-| Stack | File | Hooks | Self-test |
-|---|---|---|---|
-| Go `net/http` | [go/adnek.go](go/adnek.go) | `Middleware` (recover, `debug.Stack()`, re-panics), `Capture` | `cd go && go test ./...` |
-| Python WSGI / ASGI | [python/adnek.py](python/adnek.py) | `wsgi(app)`, `asgi(app)` (`traceback`), `capture_exception` | `cd python && python -m unittest test_adnek` |
-| PHP | [php/adnek.php](php/adnek.php) | `set_exception_handler`, `register_shutdown_function` + `error_get_last()`, `adnek_capture` | `cd php && php test.php` (curl extension) |
+| Stack              | File                               | Hooks                                                                                       | Self-test                                    |
+| ------------------ | ---------------------------------- | ------------------------------------------------------------------------------------------- | -------------------------------------------- |
+| Go `net/http`      | [go/adnek.go](go/adnek.go)         | `Middleware` (recover, `debug.Stack()`, re-panics), `Capture`                               | `cd go && go test ./...`                     |
+| Python WSGI / ASGI | [python/adnek.py](python/adnek.py) | `wsgi(app)`, `asgi(app)` (`traceback`), `capture_exception`                                 | `cd python && python -m unittest test_adnek` |
+| PHP                | [php/adnek.php](php/adnek.php)     | `set_exception_handler`, `register_shutdown_function` + `error_get_last()`, `adnek_capture` | `cd php && php test.php` (curl extension)    |
 
 Each one sends the error type, message (256 characters), stack (16 KiB), the request URL without query string, the
 route where the framework knows it, the visitor's IP and User-Agent (so the error joins their visit; behind a proxy
