@@ -1,0 +1,90 @@
+name: Publish
+
+# Every push to main or develop publishes a rolling build, after the full CI suite passed, for instances that follow
+# a branch instead of a release:
+#   main    → ghcr.io/<owner>/adnek:latest   + chart oci://ghcr.io/<owner>/charts/adnek --version 0.0.0-latest
+#   develop → ghcr.io/<owner>/adnek:develop  + chart oci://ghcr.io/<owner>/charts/adnek --version 0.0.0-develop
+# Each build also gets the immutable tag <branch>-<sha7>, which the channel chart pins (appVersion), so
+# `helm upgrade --version 0.0.0-develop` always rolls the pods to the newest build. cleanup.yml keeps the 5 newest
+# builds per branch. Releases (v* tags) are published by release.yml; `helm install` without --version ignores the
+# 0.0.0-* pre-release charts.
+on:
+  push:
+    branches: [main, develop]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: publish-${{ github.ref }}
+  cancel-in-progress: true # only the newest build of a branch matters
+
+jobs:
+  ci:
+    uses: ./.github/workflows/ci.yml
+
+  publish:
+    needs: [ci]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+      id-token: write # cosign keyless signing
+    env:
+      CHANNEL: ${{ github.ref_name == 'main' && 'latest' || 'develop' }}
+      DOCKER_BUILD_RECORD_UPLOAD: false # no build-record artifact per push
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - id: v
+        run: |
+          echo "build=${GITHUB_REF_NAME}-${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+          echo "owner=${GITHUB_REPOSITORY_OWNER,,}" >> "$GITHUB_OUTPUT"
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
+      - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - id: build
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: |
+            ghcr.io/${{ steps.v.outputs.owner }}/adnek:${{ env.CHANNEL }}
+            ghcr.io/${{ steps.v.outputs.owner }}/adnek:${{ steps.v.outputs.build }}
+          labels: |
+            org.opencontainers.image.title=adnek
+            org.opencontainers.image.licenses=AGPL-3.0-only
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+          build-args: VERSION=${{ steps.v.outputs.build }} # shown in Settings › About
+          provenance: false # rolling builds stay small; releases carry SBOM + provenance
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+      - uses: sigstore/cosign-installer@398d4b0eeef1380460a10c8013a76f728fb906ac # v3.9.1
+      - name: Sign image (keyless)
+        env:
+          DIGEST: ${{ steps.build.outputs.digest }}
+          OWNER: ${{ steps.v.outputs.owner }}
+        run: cosign sign --yes "ghcr.io/${OWNER}/adnek@${DIGEST}"
+      - uses: azure/setup-helm@1a275c3b69536ee54be43f2070a358922e12c8d4 # v4.3.1
+      - name: Package, push and sign the channel chart
+        env:
+          BUILD: ${{ steps.v.outputs.build }}
+          OWNER: ${{ steps.v.outputs.owner }}
+          ACTOR: ${{ github.actor }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          version="0.0.0-${CHANNEL}"
+          sed -i "s|repository: ghcr.io/adnek-com/adnek|repository: ghcr.io/${OWNER}/adnek|" deploy/helm/adnek/values.yaml
+          # image.tag defaults to appVersion: the immutable build tag, so every new chart changes the pods.
+          helm package deploy/helm/adnek --version "$version" --app-version "$BUILD" -d dist
+          echo "$GH_TOKEN" | helm registry login ghcr.io -u "$ACTOR" --password-stdin
+          helm push "dist/adnek-${version}.tgz" "oci://ghcr.io/${OWNER}/charts" 2>&1 | tee push.log
+          digest=$(grep -o 'sha256:[0-9a-f]*' push.log | head -1)
+          if [ -z "$digest" ]; then echo "::error::no digest in helm push output"; exit 1; fi
+          echo "$GH_TOKEN" | cosign login ghcr.io -u "$ACTOR" --password-stdin
+          cosign sign --yes "ghcr.io/${OWNER}/charts/adnek@${digest}"

@@ -1,14 +1,15 @@
 name: CI
 
 on:
-  push:
-    branches: [main]
   pull_request:
-  # The release workflow runs the whole suite on the tagged commit before it publishes anything.
+  # Pushes to main and develop run the suite from publish.yml, tags from release.yml, before anything is published.
   workflow_call:
 
 permissions:
   contents: read
+
+env:
+  DOCKER_BUILD_RECORD_UPLOAD: false # three image builds per run; no build-record artifact for each
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -107,7 +108,8 @@ jobs:
           platforms: linux/amd64,linux/arm64 # the release publishes both; Go cross-compiles, no QEMU
           build-args: VERSION=${{ github.sha }}
           cache-from: type=gha
-          cache-to: type=gha,mode=max
+          # Only branch pushes write layers (pull requests read their base branch's); keeps the cache under its limit.
+          cache-to: ${{ github.event_name == 'push' && 'type=gha,mode=max' || '' }}
 
   # Phase 1 acceptance suite (e2e/README.md): Playwright against a fresh compose stack built from this commit.
   e2e:
@@ -140,7 +142,7 @@ jobs:
           path: |
             e2e/test-results/
             e2e/playwright-report/
-          retention-days: 14
+          retention-days: 7
 
   helm:
     runs-on: ubuntu-latest

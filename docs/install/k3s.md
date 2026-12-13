@@ -235,6 +235,9 @@ replaced (stop, then start: the queue volume must never be used by two pods), so
 10–20 seconds. Changes to `values.yaml` are applied the same way. More in
 [Upgrading and backup](../upgrading-and-backup.md#upgrades).
 
+A test instance can follow the `develop` or `main` branch instead of releases: see
+[Rolling builds](../../deploy/README.md#rolling-builds-latest-and-develop).
+
 k3s itself: rerun the install script with a newer `INSTALL_K3S_VERSION` (one minor version at a time).
 
 ## Monitoring

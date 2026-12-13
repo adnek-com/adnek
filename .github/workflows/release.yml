@@ -3,7 +3,7 @@ name: Release
 # Push a SemVer tag (v0.0.1, v1.3.0-rc.1) to publish, after the full CI suite passed on the tagged commit:
 #   - ghcr.io/<owner>/adnek:<version> (linux/amd64 + linux/arm64), SBOM + max provenance attestations,
 #     signed keyless with cosign (GitHub OIDC). Before 1.0 only the exact version tag; from 1.0 also
-#     <major>.<minor>, <major> and latest (final releases only).
+#     <major>.<minor> and <major> (final releases only). latest and develop follow the branches (publish.yml).
 #   - Helm chart oci://ghcr.io/<owner>/charts/adnek:<version>, cosign signed
 #   - standalone binaries (linux/darwin/windows, amd64/arm64, GoReleaser) with checksums.txt, cosign signed
 #   - a GitHub release whose notes are the version's CHANGELOG.md section
@@ -80,7 +80,7 @@ jobs:
             type=semver,pattern={{version}}
             type=semver,pattern={{major}}.{{minor}},enable=${{ needs.verify.outputs.stable }}
             type=semver,pattern={{major}},enable=${{ needs.verify.outputs.stable }}
-          flavor: latest=${{ needs.verify.outputs.stable }}
+          flavor: latest=false # latest = main branch, published by publish.yml
           labels: |
             org.opencontainers.image.title=adnek
             org.opencontainers.image.licenses=AGPL-3.0-only
@@ -95,8 +95,7 @@ jobs:
           build-args: VERSION=${{ needs.verify.outputs.version }}
           sbom: true
           provenance: mode=max
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+          cache-from: type=gha # reads main's layers; a tag's own cache could never be reused
       - uses: sigstore/cosign-installer@398d4b0eeef1380460a10c8013a76f728fb906ac # v3.9.1
       - name: Sign image (keyless)
         env:
@@ -138,6 +137,7 @@ jobs:
         with:
           name: helm-chart
           path: dist/*.tgz
+          retention-days: 1 # only passed to the release job, which attaches it to the GitHub release
 
   # Standalone binaries: the server and the CLI client (`adnek login`, `adnek query`, ...) without Docker.
   binaries:
@@ -180,6 +180,7 @@ jobs:
             dist/*.zip
             dist/checksums.txt
             dist/checksums.txt.sigstore.json
+          retention-days: 1 # attached to the GitHub release
 
   release:
     needs: [verify, image, chart, binaries]

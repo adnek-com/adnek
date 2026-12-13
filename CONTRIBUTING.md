@@ -81,6 +81,8 @@ The end-to-end acceptance suite (Playwright against a fresh compose stack) is de
 
 ## Commits and pull requests
 
+- Branch from `develop` and open pull requests against it; `develop` is merged into `main` for a release. Every push
+  to either branch publishes a rolling build ([deploy/README.md](deploy/README.md#rolling-builds-latest-and-develop)).
 - One logical change per pull request; keep unrelated refactoring out.
 - Commit messages: a short imperative subject (at most 72 characters), optionally prefixed with the area, e.g.
   `oauth: rate-limit client metadata fetches`, then a blank line and a body that explains **why**. Reference issues

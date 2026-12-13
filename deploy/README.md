@@ -134,7 +134,7 @@ Pushing a tag `v*` runs `.github/workflows/release.yml`, after the full CI suite
 
 | Artifact | Where |
 |---|---|
-| Image, `linux/amd64` + `linux/arm64`, SBOM and SLSA provenance attestations, cosign keyless signature | `ghcr.io/adnek-com/adnek:0.0.1`. Before 1.0 only the exact version (no `0.0` alias, no `latest`); from 1.0 final releases also move `1.2`, `1` and `latest` |
+| Image, `linux/amd64` + `linux/arm64`, SBOM and SLSA provenance attestations, cosign keyless signature | `ghcr.io/adnek-com/adnek:0.0.1`. Before 1.0 only the exact version (no `0.0` alias); from 1.0 final releases also move `1.2` and `1`. `latest` is not a release: it follows `main` (below) |
 | Helm chart, version = appVersion = tag without `v`, cosign signed | `oci://ghcr.io/adnek-com/charts/adnek --version 0.0.1` |
 | Standalone binaries (Linux, macOS, Windows; amd64 + arm64) with `checksums.txt`, cosign signed | Releases page |
 | GitHub release with the version's CHANGELOG section as notes, the chart `.tgz` and the binaries | Releases page |
@@ -150,3 +150,25 @@ docker buildx imagetools inspect ghcr.io/adnek-com/adnek:0.0.1 --format '{{ json
 
 The chart is verified the same way (`cosign verify ghcr.io/adnek-com/charts/adnek:0.0.1 ...`); the release notes
 list the commands for the binaries.
+
+### Rolling builds: `latest` and `develop`
+
+Every push to `main` or `develop` publishes a build after the full CI suite passed (`.github/workflows/publish.yml`),
+for test instances that want changes before the next release. These builds are untested beyond CI, carry no
+CHANGELOG section and may contain migrations that a later release changes: use them only for instances whose data you
+can lose or restore.
+
+| Branch | Image | Helm chart | Immutable build tag |
+|---|---|---|---|
+| `main` | `ghcr.io/adnek-com/adnek:latest` | `oci://ghcr.io/adnek-com/charts/adnek --version 0.0.0-latest` | `main-<commit>` |
+| `develop` | `ghcr.io/adnek-com/adnek:develop` | `oci://ghcr.io/adnek-com/charts/adnek --version 0.0.0-develop` | `develop-<commit>` |
+
+The channel chart pins the newest build tag, so the same command installs and updates:
+
+```sh
+helm upgrade --install adnek oci://ghcr.io/adnek-com/charts/adnek --version 0.0.0-develop -n adnek -f values.yaml --wait
+```
+
+`helm install` without `--version` ignores these pre-release charts and installs the newest release. Rolling builds
+are cosign signed by `publish.yml` (identity `...workflows/publish.yml@refs/heads/develop`) and have no SBOM or
+provenance attestations. The registry keeps the five newest builds per branch; older ones are deleted daily.

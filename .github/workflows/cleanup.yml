@@ -1,0 +1,73 @@
+name: Cleanup
+
+# Keeps Actions and registry storage bounded:
+#   - closed pull request / deleted branch: its Actions caches (Go, pnpm, Docker layers)
+#   - daily: rolling builds from publish.yml; the 5 newest per branch (main-*, develop-*) stay, and with them whatever
+#     latest and develop point to. Then untagged images, overwritten 0.0.0-* channel charts and orphaned cosign
+#     signatures go. Release versions (0.0.1, 1.2.3, ...) are never deleted.
+# Registry cleanup needs the Admin role for this repository in each package's Settings › Manage Actions access
+# (adnek and charts/adnek). First run: Actions › Cleanup › Run workflow with dry-run.
+on:
+  pull_request_target: # also for fork PRs; checks out no code
+    types: [closed]
+  delete:
+  schedule:
+    - cron: "17 3 * * *"
+  workflow_dispatch:
+    inputs:
+      dry-run:
+        description: Only log what would be deleted
+        type: boolean
+        default: true
+
+permissions: {}
+
+jobs:
+  caches:
+    if: github.event_name == 'pull_request_target' || (github.event_name == 'delete' && github.event.ref_type == 'branch')
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+    steps:
+      - name: Delete the caches of the closed pull request or deleted branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          REF: ${{ github.event_name == 'delete' && format('refs/heads/{0}', github.event.ref) || format('refs/pull/{0}/merge', github.event.pull_request.number) }}
+        run: |
+          set -euo pipefail
+          gh cache list --ref "$REF" --limit 1000 --json id --jq '.[].id' | while read -r id; do
+            gh cache delete "$id"
+          done
+
+  registry:
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    permissions:
+      packages: write
+    concurrency:
+      group: cleanup-registry # the action is not safe to run in parallel on one package
+    steps:
+      - name: Rolling main builds, keep the 5 newest
+        uses: dataaxiom/ghcr-cleanup-action@ac45a8c04b1eb4b27974ca79a0a74f344c93664b # v1.3.0
+        with:
+          package: adnek
+          delete-tags: main-*
+          keep-n-tagged: 5
+          exclude-tags: latest,develop
+          dry-run: ${{ inputs.dry-run == true }}
+      - name: Rolling develop builds, keep the 5 newest
+        uses: dataaxiom/ghcr-cleanup-action@ac45a8c04b1eb4b27974ca79a0a74f344c93664b # v1.3.0
+        with:
+          package: adnek
+          delete-tags: develop-*
+          keep-n-tagged: 5
+          exclude-tags: latest,develop
+          dry-run: ${{ inputs.dry-run == true }}
+      - name: Untagged images, overwritten channel charts, orphaned signatures
+        uses: dataaxiom/ghcr-cleanup-action@ac45a8c04b1eb4b27974ca79a0a74f344c93664b # v1.3.0
+        with:
+          packages: adnek,charts/adnek
+          delete-untagged: true
+          delete-orphaned-images: true
+          dry-run: ${{ inputs.dry-run == true }}

@@ -7,6 +7,17 @@ breaking changes; they are listed under **Changed** or **Removed** with what to 
 
 ## [Unreleased]
 
+### Added
+
+- Rolling builds: every push to `main` publishes `ghcr.io/adnek-com/adnek:latest` and the chart version
+  `0.0.0-latest`, every push to `develop` publishes `:develop` and `0.0.0-develop`
+  ([deploy/README.md](deploy/README.md#rolling-builds-latest-and-develop)).
+
+### Changed
+
+- The image tag `latest` follows the `main` branch; releases no longer move it (before 1.0 they never did). Pin a
+  version for production.
+
 ## [0.0.1] - 2026-12-12
 
 The first public release of adnek: open-source, privacy-first web analytics you run yourself, licensed under the GNU Affero General Public License v3.0 (`AGPL-3.0-only`). It is an early release for testing and feedback;
