@@ -25,11 +25,23 @@ const (
 	ChannelWebsite     = "website"
 )
 
+// InternalHosts decides whether a referrer host is internal to a site (e.g. *sites.Registry, sites.InternalReferrer):
+// the site's own hosts, its registrable domain, its allowed hosts and its referral exclusions. known is false for a
+// site it does not know; the referrer is then compared with the page host only.
+type InternalHosts interface {
+	InternalReferrer(orgID, siteID uint32, ref string) (internal, known bool)
+}
+
 // Enricher is safe for concurrent use.
 type Enricher struct {
-	ua  *uaparser.Parser
-	geo *maxminddb.Reader // nil when geo enrichment is disabled
+	ua       *uaparser.Parser
+	geo      *maxminddb.Reader // nil when geo enrichment is disabled
+	internal InternalHosts     // nil: a referrer is internal only on the page host or a subdomain of it
 }
+
+// UseInternalHosts makes the referrers h calls internal count as direct (no self-referrals). Call it before the
+// first Enrich.
+func (e *Enricher) UseInternalHosts(h InternalHosts) { e.internal = h }
 
 // New builds an Enricher with the embedded ua-parser definitions. geoIPPath ("" = disabled)
 // points to a MaxMind/DB-IP city MMDB file.
@@ -76,7 +88,20 @@ func (e *Enricher) Enrich(r event.Raw) event.Event {
 			ev.ReferrerHost = normHost(u.Hostname())
 		}
 	}
-	ev.Channel = Channel(ev.ReferrerHost, ev.Host, ev.UTMSource, ev.UTMMedium, ev.UTMCampaign)
+	internal := onHost(ev.Host)
+	if e.internal != nil {
+		sameHost := internal
+		internal = func(ref string) bool {
+			if ref == ev.Host { // most referrers: navigation on the same host
+				return true
+			}
+			if in, known := e.internal.InternalReferrer(r.OrgID, r.SiteID, ref); known {
+				return in
+			}
+			return sameHost(ref)
+		}
+	}
+	ev.Channel = classify(ev.ReferrerHost, ev.UTMSource, ev.UTMMedium, ev.UTMCampaign, internal)
 
 	c := e.ua.Parse(r.UserAgent)
 	ev.DeviceType = deviceType(c, r.UserAgent)
@@ -149,6 +174,16 @@ func deviceType(c *uaparser.Client, ua string) string {
 // Channel classifies traffic. Order: AI utm_source, email medium, other campaigns,
 // direct/internal, then referrer lists (AI, search, social), else website.
 func Channel(referrerHost, pageHost, utmSource, utmMedium, utmCampaign string) string {
+	return classify(referrerHost, utmSource, utmMedium, utmCampaign, onHost(normHost(pageHost)))
+}
+
+// onHost is the default internal-referrer test: the page host or a subdomain of it.
+func onHost(page string) func(ref string) bool {
+	return func(ref string) bool { return ref == page || page != "" && strings.HasSuffix(ref, "."+page) }
+}
+
+// classify is Channel with the internal-referrer test internal (called with the normalised referrer host).
+func classify(referrerHost, utmSource, utmMedium, utmCampaign string, internal func(ref string) bool) string {
 	src := normHost(utmSource)
 	switch {
 	case src != "" && (aiSourceNames[src] || inSet(src, aiHosts)):
@@ -158,9 +193,9 @@ func Channel(referrerHost, pageHost, utmSource, utmMedium, utmCampaign string) s
 	case src != "" || strings.TrimSpace(utmCampaign) != "":
 		return ChannelCampaign
 	}
-	ref, page := normHost(referrerHost), normHost(pageHost)
+	ref := normHost(referrerHost)
 	switch {
-	case ref == "" || ref == page || page != "" && strings.HasSuffix(ref, "."+page):
+	case ref == "" || internal(ref):
 		return ChannelDirect
 	case inSet(ref, aiHosts):
 		return ChannelAIAssistant

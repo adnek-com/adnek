@@ -33,6 +33,7 @@ func (db *DB) ListSitesWithPrivacy(ctx context.Context) ([]sites.Site, error) {
 			r.ExcludedUserAgents, r.ExcludedQueryParams, r.AllowedHosts, nil)
 		p.ConsentMode, p.LocationDetail = r.ConsentMode, r.LocationDetail
 		p.CrossDomain, p.UserIDEnabled = r.CrossDomainLinking, r.UserIDEnabled
+		p.ReferralExclusions = nonNil(r.ReferralExclusions)
 		byID[uint32(r.ID)] = p
 		search[uint32(r.ID)] = strings.Join(r.SearchParams, ",")
 	}
@@ -64,6 +65,7 @@ func (db *DB) GetPrivacy(ctx context.Context, orgID, siteID uint32) (sites.Priva
 		r.ExcludedQueryParams, r.AllowedHosts, r.RetentionRanAt)
 	p.ConsentMode, p.LocationDetail = r.ConsentMode, r.LocationDetail
 	p.CrossDomain, p.UserIDEnabled = r.CrossDomainLinking, r.UserIDEnabled
+	p.ReferralExclusions = nonNil(r.ReferralExclusions)
 	return p, nil
 }
 
@@ -89,6 +91,7 @@ func (db *DB) UpdatePrivacy(ctx context.Context, orgID, siteID uint32, p sites.P
 		ExcludedQueryParams: p.ExcludedQueryParams, AllowedHosts: p.AllowedHosts,
 		ConsentMode: p.ConsentMode, LocationDetail: p.LocationDetail,
 		CrossDomainLinking: p.CrossDomain, UserIDEnabled: p.UserIDEnabled,
+		ReferralExclusions: p.ReferralExclusions,
 	})
 	var pgErr *pgconn.PgError
 	switch {
@@ -103,6 +106,7 @@ func (db *DB) UpdatePrivacy(ctx context.Context, orgID, siteID uint32, p sites.P
 		r.ExcludedQueryParams, r.AllowedHosts, r.RetentionRanAt)
 	out.ConsentMode, out.LocationDetail = r.ConsentMode, r.LocationDetail
 	out.CrossDomain, out.UserIDEnabled = r.CrossDomainLinking, r.UserIDEnabled
+	out.ReferralExclusions = nonNil(r.ReferralExclusions)
 	return out, nil
 }
 
@@ -175,4 +179,12 @@ func privacy(months int32, dnt, noIP bool, ips []netip.Prefix, uas, params, host
 		p.AllowedHosts = []string{}
 	}
 	return p
+}
+
+// nonNil returns s, or an empty list for nil (lists are never null in the API).
+func nonNil(s []string) []string {
+	if s == nil {
+		return []string{}
+	}
+	return s
 }

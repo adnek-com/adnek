@@ -14,7 +14,11 @@ What runs in the end, all in the namespace `adnek`:
 | `adnek-backup` (nightly Job) | `pg_dump` + ClickHouse `BACKUP` | PVC `adnek-backups` |
 
 No NATS or Valkey: with one adnek pod the queue and the visitor sessions live in that process. When you outgrow one
-node, see [Growing beyond one node](#growing-beyond-one-node).
+node, see [Growing beyond one node](#growing-beyond-one-node). Deploying from Git with Argo CD or Flux instead of
+`helm install`: [GitOps](gitops.md).
+
+> **Names used in this guide:** admin host `analytics.example.com` (UI, API, MCP; you sign in here), website
+> `www.example.org`, its first-party tracking host `analytics.example.org`. Replace them with your own.
 
 ## Requirements
 
@@ -32,7 +36,8 @@ node, see [Growing beyond one node](#growing-beyond-one-node).
 - **DNS:** an `A` (and `AAAA`, if you have IPv6) record for the admin host, e.g. `analytics.example.com`, pointing to
   the server. Optionally one first-party tracking host per website, e.g. `analytics.example.org` for
   `www.example.org` ([First-party tracking hosts](../tracking/multi-domain.md)), with the same records.
-- On your workstation or the server: `kubectl`, [`helm`](https://helm.sh) 3.8+ and `openssl`.
+- On your workstation or the server: `kubectl` (k3s ships it), [`helm`](https://helm.sh) 3.8+ (installed in step 1)
+  and `openssl`.
 
 Commands below run on the server as root (k3s puts its kubeconfig in `/etc/rancher/k3s/k3s.yaml`). From a
 workstation, copy that file to `~/.kube/config` and replace `127.0.0.1` with the server address.
@@ -46,6 +51,14 @@ kubectl get nodes          # STATUS Ready after about 30 s
 ```
 
 Pin a version for reproducible installs with `INSTALL_K3S_VERSION=v1.37.3+k3s1` in front of `sh -`.
+
+k3s brings `kubectl` but not Helm. Install it with Helm's script (or your distribution's package,
+[helm.sh/docs/intro/install](https://helm.sh/docs/intro/install/)):
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/helm/helm/main/scripts/get-helm-3 | bash
+helm version               # v3.8 or newer
+```
 
 Download the manifests and the example values of the adnek release you install:
 
@@ -75,7 +88,34 @@ kubectl apply -f traefik.yaml
 
 Traefik replaces any `X-Forwarded-For` header a client sends with the address it sees, so adnek can trust Traefik's
 pods (`ADNEK_TRUSTED_PROXIES: 10.42.0.0/16`, k3s' default pod network) without letting visitors forge their
-address. If you installed k3s with another `--cluster-cidr`, use that range.
+address. If you installed k3s with another `--cluster-cidr`, use that range. That range holds every pod of the
+cluster, not only Traefik: limit who reaches adnek to Traefik's namespace with `networkPolicy.ingressFrom`
+([Network policies](#network-policies)), or any other pod could forge addresses too.
+
+k3s' bundled Traefik runs in `kube-system`. If you installed k3s with `--disable traefik` and run Traefik yourself,
+use its namespace wherever this guide says `kube-system` for Traefik (the NetworkPolicy below) and configure that
+install with its own Helm values instead of `traefik.yaml`.
+
+### Behind a cloud load balancer
+
+With a provider's load balancer in front of the node (instead of DNS pointing at the node itself), the load balancer
+forwards TCP and Traefik sees its address for every visitor; `externalTrafficPolicy: Local` does not change that.
+Turn on the PROXY protocol on the load balancer (e.g. the Service annotation
+`load-balancer.hetzner.cloud/uses-proxyprotocol: "true"`, or the switch in your provider's console) and in Traefik,
+trusting only the load balancer's source address. For k3s' Traefik, put this into `traefik.yaml` instead of the
+`externalTrafficPolicy` lines:
+
+```yaml
+    ports:
+      web:
+        proxyProtocol: { trustedIPs: ["10.0.0.2/32"] }        # the load balancer's (private) source address
+      websecure:
+        proxyProtocol: { trustedIPs: ["10.0.0.2/32"] }
+```
+
+Traefik then takes the visitor's address from the PROXY header and writes `X-Forwarded-For` itself; leave
+`forwardedHeaders` untrusted. Enable both ends together: Traefik with the PROXY protocol rejects connections that do
+not send the header. Details: [Helm guide › Behind a cloud load balancer](kubernetes-helm.md#ingress-and-datastore-security).
 
 ## 3. cert-manager and Let's Encrypt
 
@@ -100,8 +140,8 @@ shows `READY True`.
 ## 4. Secrets
 
 Generate the database passwords and adnek's secret key once, and keep a copy in your password manager:
-`ADNEK_SECRET_KEY` encrypts two-factor and passkey data; without the original key they cannot be read again,
-even from a backup.
+`ADNEK_SECRET_KEY` encrypts two-factor, passkey, SSO and notification channel secrets; without the original key they
+cannot be read again, even from a backup ([what it is needed for](../configuration.md#without-a-secret-key)).
 
 ```sh
 PG_PASS=$(openssl rand -hex 24)
@@ -149,6 +189,11 @@ The chart runs the database migrations in a Job before adnek starts. After a min
 server, or port 80 blocked).
 
 ## 7. First administrator and site
+
+Without `kubectl exec` (e.g. under GitOps), set `config.ADNEK_ADMIN_EMAIL` in `values.yaml` and add
+`--from-literal=ADNEK_ADMIN_PASSWORD=...` to the Secret `adnek-env` in step 4: adnek creates that administrator at
+start while no user exists, and you add the site in the UI ([GitOps › First administrator](gitops.md#first-administrator-without-kubectl-exec)).
+Otherwise:
 
 ```sh
 kubectl -n adnek exec deploy/adnek-all -- /adnek bootstrap \
@@ -263,7 +308,7 @@ metrics only from your monitoring namespace, add to `values.yaml`:
 ```yaml
 networkPolicy:
   ingressFrom:
-    - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: kube-system } }   # Traefik
+    - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: kube-system } }   # Traefik's namespace
   metricsFrom:
     - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: monitoring } }    # Prometheus
 ```
@@ -311,4 +356,5 @@ in place of Let's Encrypt (which needs a public server):
 
 Not verified here: a real Let's Encrypt issuance (the issuers above are the standard HTTP-01 setup), the visitor
 address on a real server with `externalTrafficPolicy: Local` (in the test the load balancer in front of k3s was the
-"visitor"), arm64 and multi-node clusters.
+"visitor"), the PROXY protocol behind a cloud load balancer, the headless administrator, arm64 and multi-node
+clusters.

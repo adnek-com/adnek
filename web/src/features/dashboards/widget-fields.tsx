@@ -7,6 +7,7 @@ import { Select } from '@/components/ui/select'
 import { useCatalog } from '@/lib/api/client'
 import { countryName } from '@/lib/format'
 import { lower, t } from '@/lib/i18n'
+import { useCalculatedMetrics } from '@/lib/metrics'
 import { REGION_MAP_COUNTRIES } from '@/lib/region-names'
 import type { Widget } from './dashboards-api'
 
@@ -19,17 +20,30 @@ const MAX_METRICS: Partial<Record<Widget['type'], number>> = { kpi: 6, breakdown
 export function WidgetFields({
   widget,
   onChange,
+  orgId,
 }: {
   widget: Widget
   onChange: (w: Widget) => void
+  /** The dashboard's org: its calculated metrics are offered too. */
+  orgId?: number
 }) {
   const catalog = useCatalog()
+  const calcs = useCalculatedMetrics(orgId).data ?? []
   const set = (patch: Partial<Widget>) => onChange({ ...widget, ...patch })
-  const metricOptions: ComboboxOption[] = (catalog.data?.metrics ?? []).map((m) => ({
-    value: m.id,
-    label: m.name,
-    hint: m.description,
-  }))
+  const metricOptions: ComboboxOption[] = [
+    ...(catalog.data?.metrics ?? []).map((m) => ({
+      value: m.id,
+      label: m.name,
+      hint: m.description,
+    })),
+    ...calcs.map((c) => ({
+      value: c.metric,
+      label: c.name,
+      hint: t('Calculated metric'),
+      group: t('Calculated metrics'),
+    })),
+  ]
+
   const dimensionOptions: ComboboxOption[] = (catalog.data?.dimensions ?? [])
     .filter((d) => d.sensitivity !== 'visitor')
     .map((d) => ({ value: d.id, label: d.name, hint: d.description }))

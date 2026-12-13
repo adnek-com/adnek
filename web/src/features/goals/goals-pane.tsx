@@ -38,11 +38,12 @@ import { formatCount, formatDayRange, formatPercent, formatRatio, MISSING } from
 import { t } from '@/lib/i18n'
 import { currentLocale } from '@/lib/locale'
 import { resolvePeriod } from '@/lib/search-params'
+import { usePropKeys } from '../tracking/tracking-api'
 import {
   type Goal,
   goalCommand,
   goalErrors,
-  goalFilter,
+  goalFilters,
   goalMetric,
   isVisitGoal,
   MATCH_TYPES,
@@ -53,6 +54,13 @@ import {
   useSaveGoal,
 } from './goals-api'
 import { formatMoney } from './goals-report'
+import {
+  cleanConditions,
+  conditionsError,
+  conditionsSummary,
+  type PropCondition,
+  PropConditions,
+} from './prop-conditions'
 
 type Status = 'active' | 'archived'
 /** What the sheet shows: a goal id, a new goal, or nothing. */
@@ -502,6 +510,9 @@ function Rule({ goal }: { goal: Goal }) {
       {goal.match_type === 'visit_duration' && (
         <span className="text-callout"> {t('seconds')}</span>
       )}
+      {goal.conditions?.length ? (
+        <span className="text-callout"> · {conditionsSummary(goal.conditions)}</span>
+      ) : null}
     </>
   )
 }
@@ -527,6 +538,8 @@ interface Form {
   match_type: MatchType
   match_value: string
   value: string
+  conditions: PropCondition[]
+  value_mode: 'fixed' | 'event'
 }
 
 const formOf = (g?: Goal): Form => ({
@@ -534,6 +547,8 @@ const formOf = (g?: Goal): Form => ({
   match_type: g?.match_type ?? 'path_equals',
   match_value: g?.match_value ?? '',
   value: g?.value ? String(g.value) : '',
+  conditions: g?.conditions ?? [],
+  value_mode: g?.value_mode ?? 'fixed',
 })
 
 /** "€" for EUR: the amount 0 formatted in the site currency, without its digits and separators. */
@@ -573,10 +588,14 @@ function GoalEditor({
   const initial = formOf(goal)
   const [form, setForm] = useState(initial)
   const [submitted, setSubmitted] = useState(false)
-  const dirty = (Object.keys(initial) as (keyof Form)[]).some((k) => form[k] !== initial[k])
+  const dirty = JSON.stringify(form) !== JSON.stringify(initial)
   dirtyRef.current = dirty
-  const allErrors = goalErrors(form)
-  const errors = submitted ? allErrors : {}
+  const isEvent = form.match_type === 'event_name'
+  const condError = isEvent ? conditionsError(form.conditions) : undefined
+  const allErrors = { ...goalErrors(form), ...(condError ? { conditions: condError } : {}) }
+  const errors: Partial<Record<keyof typeof allErrors, string>> = submitted ? allErrors : {}
+  const eventName = useDebounced(isEvent ? form.match_value.trim() : '', 400)
+  const propKeys = usePropKeys(eventName ? site.id : undefined, eventName).data ?? []
   const server = save.error instanceof ApiError ? save.error : undefined
   const nameTaken = server?.status === 409
   const type = MATCH_TYPES.find((m) => m.value === form.match_type) ?? MATCH_TYPES[0]
@@ -603,6 +622,10 @@ function GoalEditor({
         match_value: form.match_value.trim(),
         // 0 removes a value on update; on create an omitted value means none.
         ...(value || goal ? { value } : {}),
+        // Event-only settings; changing to another type drops them on the server.
+        ...(isEvent
+          ? { conditions: cleanConditions(form.conditions), value_mode: form.value_mode }
+          : {}),
       },
       { onSuccess: (g) => onSaved(g, !goal) },
     )
@@ -623,6 +646,10 @@ function GoalEditor({
   const matchHelp =
     {
       event_name: t('The name sent with the event, case-sensitive.'),
+      path_matches: t('* stands for any characters, e.g. {example}. Case-sensitive.', {
+        example: '/blog/*/comments',
+      }),
+
       visit_duration: t('Seconds from the first to the last action of the visit.'),
       pages_per_visit: t('Counted at the visit’s pageview of that number.'),
       manual: goal
@@ -638,9 +665,15 @@ function GoalEditor({
     t('Without domain or query string, e.g. {example}. Case-sensitive.', { example: type?.example })
   // The live preview filters visits; visit goals have no such filter, a manual goal one only once it has an id.
   const preview = manual
-    ? goal && { type: 'event_name' as MatchType, value: `goal:${goal.id}` }
-    : !isVisitGoal(form.match_type) && { type: form.match_type, value: form.match_value.trim() }
-  const showPreview = !allErrors.match_value && Boolean(site.first_event_at) && Boolean(preview)
+    ? goal && { type: 'event_name' as MatchType, value: `goal:${goal.id}`, conditions: [] }
+    : !isVisitGoal(form.match_type) &&
+      form.match_type !== 'path_matches' && {
+        type: form.match_type,
+        value: form.match_value.trim(),
+        conditions: isEvent ? cleanConditions(form.conditions) : [],
+      }
+  const showPreview =
+    !allErrors.match_value && !condError && Boolean(site.first_event_at) && Boolean(preview)
   const created = goal
     ? new Intl.DateTimeFormat(currentLocale().locale, { dateStyle: 'medium' }).format(
         new Date(goal.created_at),
@@ -713,28 +746,51 @@ function GoalEditor({
         >
           {matchError ?? matchHelp}
         </p>
+        {isEvent && (
+          <PropConditions
+            label={t('Property conditions')}
+            conditions={form.conditions}
+            onChange={(conditions) => set({ conditions })}
+            keys={propKeys}
+            error={errors.conditions}
+          />
+        )}
       </fieldset>
       <div className="flex flex-col gap-1.5">
         <Label htmlFor={`${id}-value`}>{t('Value per conversion')}</Label>
-        <div className="relative w-40">
-          <span
-            aria-hidden="true"
-            className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-body text-fg-muted"
-          >
-            {currencySymbol(site.currency)}
-          </span>
-          <Input
-            id={`${id}-value`}
-            value={form.value}
-            inputMode="decimal"
-            autoComplete="off"
-            // m10: the example follows the region (en-DE "9,90").
-            placeholder={t('e.g. {example}', { example: formatRatio(9.9) })}
-            aria-invalid={errors.value ? true : undefined}
-            aria-describedby={`${id}-value-help`}
-            className="pl-8 tabular-nums"
-            onChange={(e) => set({ value: e.target.value })}
-          />
+        <div className="flex flex-wrap gap-2">
+          {isEvent && (
+            <Select
+              aria-label={t('Value source')}
+              className="w-44"
+              value={form.value_mode}
+              onValueChange={(v) => set({ value_mode: v as Form['value_mode'] })}
+              options={[
+                { value: 'fixed', label: t('Fixed amount') },
+                { value: 'event', label: t('The event’s value') },
+              ]}
+            />
+          )}
+          <div className="relative w-40">
+            <span
+              aria-hidden="true"
+              className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-body text-fg-muted"
+            >
+              {currencySymbol(site.currency)}
+            </span>
+            <Input
+              id={`${id}-value`}
+              value={form.value}
+              inputMode="decimal"
+              autoComplete="off"
+              // m10: the example follows the region (en-DE "9,90").
+              placeholder={t('e.g. {example}', { example: formatRatio(9.9) })}
+              aria-invalid={errors.value ? true : undefined}
+              aria-describedby={`${id}-value-help`}
+              className="pl-8 tabular-nums"
+              onChange={(e) => set({ value: e.target.value })}
+            />
+          </div>
         </div>
         <p
           id={`${id}-value-help`}
@@ -746,12 +802,24 @@ function GoalEditor({
               ? t('Optional, in {currency}. Used when the command sends no revenue.', {
                   currency: site.currency,
                 })
-              : t('Optional, in {currency}. Revenue in reports = conversions × value.', {
-                  currency: site.currency,
-                }))}
+              : isEvent && form.value_mode === 'event'
+                ? t(
+                    'Revenue is the value sent with the event, e.g. {example}; the amount here counts when none is sent.',
+                    { example: "adnek('event', 'purchase', { value: 49 })" },
+                  )
+                : t('Optional, in {currency}. Revenue in reports = conversions × value.', {
+                    currency: site.currency,
+                  }))}
         </p>
       </div>
-      {showPreview && preview && <Preview site={site} type={preview.type} value={preview.value} />}
+      {showPreview && preview && (
+        <Preview
+          site={site}
+          type={preview.type}
+          value={preview.value}
+          conditions={preview.conditions}
+        />
+      )}
       {goal && (
         <div className="mt-auto flex flex-wrap items-center justify-between gap-3 border-t pt-4">
           <p className="text-callout text-fg-muted">
@@ -843,24 +911,43 @@ function useDebounced<T>(value: T, ms: number): T {
 }
 
 /** "Would have matched 184 visits in the last 30 days · 0.8 % of 23,040" + the daily line. */
-function Preview({ site, type, value }: { site: Site; type: MatchType; value: string }) {
+function Preview({
+  site,
+  type,
+  value,
+  conditions,
+}: {
+  site: Site
+  type: MatchType
+  value: string
+  conditions: PropCondition[]
+}) {
   const tz = site.timezone || 'UTC'
-  const rule = useDebounced(`${type}\n${value}`, 400)
-  const [item, v = ''] = rule.split('\n') as [MatchType, string]
+  const rule = useDebounced(JSON.stringify({ type, value, conditions }), 400)
+  const {
+    type: item,
+    value: v,
+    conditions: cs,
+  } = JSON.parse(rule) as {
+    type: MatchType
+    value: string
+    conditions: PropCondition[]
+  }
   const period = last30(tz)
   const base = { site_ids: [site.id], timezone: tz, ...period }
-  const filter = v ? goalFilter(item, v) : undefined
+  const filters = v ? goalFilters(item, v, cs) : undefined
   const matched = useStats(
-    filter
+    filters
       ? {
           ...base,
           metrics: ['visits'],
           interval: 'day',
           totals: true,
-          filters: [filter],
+          filters,
         }
       : undefined,
   )
+
   const all = useStats({ ...base, metrics: ['visits'] })
   const series = matched.data ? dailyVisits(matched.data, eachDay(period), tz) : undefined
   const n = series === undefined ? undefined : Number(matched.data?.totals?.visits ?? sum(series))

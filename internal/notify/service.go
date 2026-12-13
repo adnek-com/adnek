@@ -22,20 +22,23 @@ import (
 
 // Service holds the dependencies of the API side (CRUD helpers, previews, test sends) and the Job.
 type Service struct {
-	Store   Store
-	Events  EventStore // nil: event webhooks are off
-	Sites   SiteSource
-	Users   UserSource
-	Goals   GoalSource // nil: goal metrics are named "Goal <id>"
-	Orgs    NameSource // nil: messages carry no org name
-	Runner  Runner
-	Catalog *semantic.Catalog
-	Mail    mail.Sender  // nil or mail.Noop: email deliveries fail with "SMTP is not configured"
-	HTTP    *http.Client // the SSRF-guarded client (egress.NewClient with egress.PublicIP)
-	Sealer  Sealer       // nil: channels cannot be created or used (ADNEK_SECRET_KEY unset)
-	BaseURL string
-	Log     *slog.Logger
-	Now     func() time.Time
+	Store  Store
+	Events EventStore // nil: event webhooks are off
+	Sites  SiteSource
+	Users  UserSource
+	Goals  GoalSource // nil: goal metrics are named "Goal <id>"
+	Orgs   NameSource // nil: messages carry no org name
+	Runner Runner
+	// Activity gives each site's first and latest event (tracking_stopped; unusual skips history before the first
+	// event). nil: tracking_stopped alerts fail to evaluate and unusual alerts use the full history.
+	Activity sites.ActivityFunc
+	Catalog  *semantic.Catalog
+	Mail     mail.Sender  // nil or mail.Noop: email deliveries fail with "SMTP is not configured"
+	HTTP     *http.Client // the SSRF-guarded client (egress.NewClient with egress.PublicIP)
+	Sealer   Sealer       // nil: channels cannot be created or used (ADNEK_SECRET_KEY unset)
+	BaseURL  string
+	Log      *slog.Logger
+	Now      func() time.Time
 }
 
 func (s *Service) now() time.Time {
@@ -253,16 +256,22 @@ func (s *Service) TestAlert(ctx context.Context, a Alert, site sites.Site) ([]De
 	}
 	now := s.now()
 	cur := lastComplete(a.Period, now, loc)
-	_, vs, err := s.series(ctx, site, a.AlertRule, before(a.Period, cur, loc).Start, cur.End, loc)
-	if err != nil {
+	var value float64
+	var v verdict
+	if a.Condition == TrackingStopped {
+		var x *float64
+		if v, x, err = s.checkStopped(ctx, a.AlertRule, site, now); err != nil {
+			return nil, err
+		}
+		cur = Window{now, now}
+		if x != nil {
+			value = *x
+		}
+	} else if value, v, err = s.check(ctx, a.AlertRule, site, cur, loc); err != nil {
 		return nil, err
 	}
-	var value, prev float64
-	if len(vs) == 2 {
-		prev, value = vs[0], vs[1]
-	}
 	ds, err := s.alertDeliveries(ctx, a, site, EventTest, func(lang string) notice {
-		return s.alertNotice(ctx, a, site, EventTest, cur, value, prev, loc, lang)
+		return s.alertNotice(ctx, a, site, EventTest, cur, value, v, loc, lang)
 	}, now)
 	if err != nil {
 		return nil, err
@@ -277,7 +286,8 @@ func (s *Service) TestChannel(ctx context.Context, c Channel) (Delivery, error) 
 	w := lastComplete(PeriodDay, now, loc)
 	site := sites.Site{OrgID: c.OrgID, Name: i18n.T(c.Language, "Example site"), Domain: "example.com"}
 	a := Alert{OrgID: c.OrgID, Name: i18n.T(c.Language, "Test message"), AlertRule: AlertRule{Metric: "visits", Period: PeriodDay, Condition: Below, Threshold: 100}}
-	n := s.alertNotice(ctx, a, site, EventTest, w, 87, 412, loc, c.Language)
+	prev := 412.0
+	n := s.alertNotice(ctx, a, site, EventTest, w, 87, verdict{prev: &prev}, loc, c.Language)
 	n.URL = strings.TrimRight(s.BaseURL, "/") + "/settings/channels"
 	d := Delivery{OrgID: c.OrgID, ChannelID: &c.ID, Event: EventTest, Kind: c.Kind, Target: c.Name, Status: StatusPending, NextAttemptAt: &now}
 	switch c.Kind {

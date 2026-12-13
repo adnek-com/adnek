@@ -15,9 +15,19 @@ spec:
       template:
         spec:
           restartPolicy: Never
+          automountServiceAccountToken: false
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 70        # the image's postgres user
+            runAsGroup: 70
+            fsGroup: 70
+            seccompProfile: { type: RuntimeDefault }
           containers:
             - name: backup
               image: postgres:17-alpine
+              securityContext:
+                allowPrivilegeEscalation: false
+                capabilities: { drop: [ALL] }
               env:
                 - { name: KEEP_DAYS, value: "7" }
                 - { name: PGPASSWORD, valueFrom: { secretKeyRef: { name: adnek-db, key: postgres-password } } }

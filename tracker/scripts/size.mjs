@@ -1,11 +1,12 @@
 // Fails if a built script exceeds its gzip size budget. Run after the build.
-// adnek.js loads on every tracked page: its budget is 2.75 KB (2.5 KB until the heartbeat and client hints, on for
-// every site, were added: tracking.md §8). Web Vitals and content tracking live in
-// adnek-ext.js, loaded only by sites that enable them, with a budget of its own.
+// adnek.js loads on every tracked page: its budget is 3.125 KB (2.5 KB until the heartbeat and client hints, on for
+// every site, were added: tracking.md §8; 2.75 KB until the device-access rules, the tracking-host opt-out, the cookie
+// domain and the URL controls data-domains, data-spa-query, data-exclude and virtual pageviews). Web Vitals, content
+// tracking and link decoration live in adnek-ext.js, loaded only by sites that enable them, with a budget of its own.
 import { readFileSync } from 'node:fs'
 import { gzipSync } from 'node:zlib'
 
-const BUDGETS = { 'adnek.js': 2816, 'adnek-ext.js': 1536 } // bytes gzip
+const BUDGETS = { 'adnek.js': 3200, 'adnek-ext.js': 1536 } // bytes gzip
 let over = false
 for (const [file, budget] of Object.entries(BUDGETS)) {
   const code = readFileSync(new URL(`../dist/${file}`, import.meta.url))

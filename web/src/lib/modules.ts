@@ -104,7 +104,9 @@ export const PROFILES: ProfileDef[] = [
   {
     id: 'saas',
     label: t('SaaS or web app'),
-    description: t('Adds funnels and Web Vitals; user IDs fit well.'),
+    description: t(
+      'Adds funnels and Web Vitals. User IDs need “Keep user IDs” in Privacy, a server key and consent.',
+    ),
     modules: ['funnels', 'behavior', 'performance', 'search', 'insights'],
     open: ['traffic', 'conversions'],
   },

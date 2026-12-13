@@ -5,13 +5,18 @@ import { type Area, OVERVIEW_CARDS } from '@/lib/areas'
 import { dimensionValueLabel, middleTruncate } from '@/lib/format'
 import { t } from '@/lib/i18n'
 import { screenLabel } from '@/lib/modules'
+import { usePropKeys } from '../tracking/tracking-api'
 import { BreakdownCard } from './breakdown'
 import { MetricsPanel } from './metrics-panel'
 import { useSite } from './site-context'
 import { SiteToolbar } from './site-toolbar'
 
+/** Property tabs on an event's detail page; more keys stay reachable in the Explorer. */
+const MAX_PROP_TABS = 6
+
 /**
- * §5.6 detail: `…/<area>/<dimension>/<value>`. Breadcrumb title, KPI strip + chart for that value,
+ * §5.6 detail:
+ `…/<area>/<dimension>/<value>`. Breadcrumb title, KPI strip + chart for that value,
  * and the breakdown cards relevant to it (its own dimension removed). The area stays highlighted.
  */
 export function DetailPage({
@@ -24,6 +29,9 @@ export function DetailPage({
   value: string
 }) {
   const { site, search } = useSite()
+  // U-03: an event's custom properties as breakdown tabs (the keys it carried in the last 30 days).
+  const propKeys = usePropKeys(dimension === 'event_name' ? site.id : undefined, value).data ?? []
+  const propTabs = propKeys.slice(0, MAX_PROP_TABS).map((k) => `props.${k}`)
   if (!area.tabs.some((item) => item.id === dimension)) {
     return (
       <EmptyState title={t('Unknown report')}>
@@ -74,6 +82,15 @@ export function DetailPage({
             {t('Transitions: where visitors came from and went next')}
             <ChevronRight aria-hidden="true" className="size-3.5" />
           </Link>
+        )}
+        {propTabs.length > 0 && (
+          <BreakdownCard
+            key={propTabs.join()}
+            area="events"
+            title={t('Properties')}
+            tabs={propTabs}
+            extraFilters={filter}
+          />
         )}
         {/* ui-refinement-v3 §2.4/§5.4: detail pages are `12` rows (no viewport columns, no holes). */}
         {cards.map((c) => (

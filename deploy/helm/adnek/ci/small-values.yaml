@@ -1,9 +1,11 @@
 # Tier S (up to ~5M events/month): one pod with every role and the embedded NATS queue; no NATS or Valkey needed.
+# Example hosts (example.com) are fine in a CI render.
+allowExampleHosts: true
 # 2 vCPU / 4 GB nodes are enough. Also rendered in CI (helm lint --strict, helm template).
 mode: all
 secrets:
-  postgresURL: postgres://adnek:secret@adnek-pg-rw:5432/adnek?sslmode=require
-  clickhouseURL: clickhouse://adnek:secret@clickhouse-adnek:9000/adnek
+  postgresURL: postgres://adnek:<password>@adnek-pg-rw:5432/adnek?sslmode=require
+  clickhouseURL: clickhouse://adnek:<password>@clickhouse-adnek:9000/adnek
   secretKey: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
 all:
   replicas: 1

@@ -299,8 +299,11 @@ func goalMatches(g sites.Goal, e event.Event) bool {
 		return e.Type == event.TypePageview && strings.HasPrefix(e.Path, g.MatchValue)
 	case sites.MatchPathContains:
 		return e.Type == event.TypePageview && strings.Contains(e.Path, g.MatchValue)
+	case sites.MatchPathMatches:
+		return e.Type == event.TypePageview && sites.PathMatches(g.MatchValue, e.Path)
 	case sites.MatchEventName:
-		return e.Type == event.TypeEvent && e.Name == g.MatchValue
+		return e.Type == event.TypeEvent && e.Name == g.MatchValue && sites.ConditionsMatch(g.Conditions, e.Props)
+
 	case sites.MatchManual:
 		return e.Type == event.TypeEvent && e.Name == fmt.Sprintf("goal:%d", g.ID)
 	}

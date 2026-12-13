@@ -19,6 +19,7 @@ import (
 
 	"github.com/adnek-com/adnek/internal/authz"
 	"github.com/adnek-com/adnek/internal/config"
+	"github.com/adnek-com/adnek/internal/sites"
 	"github.com/adnek-com/adnek/internal/storage/postgres"
 )
 
@@ -99,6 +100,20 @@ func TestEndToEnd(t *testing.T) {
 	}
 	site, err := db.CreateSite(sys, org.ID, "Web", "example.com", "UTC", "")
 	if err != nil {
+		t.Fatal(err)
+	}
+	// T-02: a brand on several hosts. example.org (with its subdomains) also covers the allowed host shop.example.net and excludes the
+	// payment provider; docs.example.org is another site of the org (own_network).
+	brand, err := db.CreateSite(sys, org.ID, "Brand", "example.org", "UTC", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.CreateSite(sys, org.ID, "Docs", "docs.example.org", "UTC", ""); err != nil {
+		t.Fatal(err)
+	}
+	bp := sites.DefaultPrivacy()
+	bp.AllowedHosts, bp.ReferralExclusions = []string{"shop.example.net"}, []string{"checkout.stripe.com"}
+	if _, err := db.UpdatePrivacy(sys, org.ID, brand.ID, bp); err != nil {
 		t.Fatal(err)
 	}
 	token, _, err := db.CreateAPIToken(sys, org.ID, "e2e", []string{"read:stats"})
@@ -227,6 +242,83 @@ func TestEndToEnd(t *testing.T) {
 		}
 	}
 
+	// Consent on the landing page (consent mode optional): C lands cookieless from a campaign, accepts the banner and
+	// moves on with its new consent id. The collector passes the cookieless id along, so the worker continues the
+	// visit: one visit with the campaign and two pageviews, not a campaign bounce plus a direct visit.
+	const uaC = "Mozilla/5.0 (Macintosh; Intel Mac OS X 14_5) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Safari/605.1.15"
+	land := "https://example.com/?utm_source=news&utm_campaign=spring"
+	for _, ev := range []string{
+		fmt.Sprintf(`{"site":%d,"type":"pageview","url":%q}`, site.ID, land),
+		fmt.Sprintf(`{"site":%d,"type":"pageview","url":"https://example.com/pricing","ref":%q,"consent":true,"vid":"00000000000000c8"}`, site.ID, land),
+	} {
+		req, _ := http.NewRequestWithContext(ctx, http.MethodPost, base+"/api/event", bytes.NewBufferString(ev))
+		req.Header.Set("User-Agent", uaC)
+		res, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		res.Body.Close()
+		time.Sleep(20 * time.Millisecond)
+	}
+	byCampaign := `"metrics":["visits","pageviews"],"dimensions":["utm_campaign"],"filters":[{"dimension":"utm_campaign","op":"eq","values":["spring"]}]`
+	eventually(t, 30*time.Second, func() error {
+		r, err := query(byCampaign)
+		if err != nil {
+			return err
+		}
+		if got, want := fmt.Sprint(r.Rows), "[[spring 1 2]]"; got != want {
+			return fmt.Errorf("by campaign rows = %s, want %s", got, want)
+		}
+		return nil
+	})
+
+	// T-02: sibling subdomains, allowed hosts and referral exclusions are no referrers; another org site is own_network.
+	const ua = "Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15"
+	for i, v := range [][2]string{
+		{"https://app.example.org/", "https://www.example.org/pricing"},  // a sibling subdomain
+		{"https://shop.example.net/", "https://checkout.stripe.com/pay"}, // referral exclusion, on the allowed host
+		{"https://example.org/", "https://shop.example.net/cart"},        // allowed host
+		{"https://example.org/start", "https://docs.example.org/guide"},  // another site of the org
+	} {
+		ev := fmt.Sprintf(`{"site":%d,"type":"pageview","url":%q,"ref":%q}`, brand.ID, v[0], v[1])
+		req, _ := http.NewRequestWithContext(ctx, http.MethodPost, base+"/api/event?adnek_debug=1", bytes.NewBufferString(ev))
+		req.Header.Set("User-Agent", fmt.Sprintf("%s v%d", ua, i)) // one cookieless visitor each
+		res, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		res.Body.Close()
+		if res.StatusCode != http.StatusAccepted || res.Header.Get("X-Adnek-Drop") != "" {
+			t.Fatalf("brand event %d: %d %q", i, res.StatusCode, res.Header.Get("X-Adnek-Drop"))
+		}
+	}
+	brandQuery := func(body string) (result, error) {
+		q := fmt.Sprintf(`{"site_ids":[%d],"from":%q,"to":%q,%s}`,
+			brand.ID, today.AddDate(0, 0, -1).Format(time.DateOnly), today.AddDate(0, 0, 1).Format(time.DateOnly), body)
+		req, _ := http.NewRequestWithContext(ctx, http.MethodPost, base+"/api/v1/query", bytes.NewBufferString(q))
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("Authorization", "Bearer "+token)
+		var r result
+		return r, do(req, &r)
+	}
+	eventually(t, 30*time.Second, func() error {
+		r, err := brandQuery(`"metrics":["visits"],"dimensions":["channel"],"sort":[{"field":"channel"}]`)
+		if err != nil {
+			return err
+		}
+		if got, want := fmt.Sprint(r.Rows), "[[direct 3] [own_network 1]]"; got != want {
+			return fmt.Errorf("brand channels = %s, want %s", got, want)
+		}
+		return nil
+	})
+	r, err = brandQuery(`"metrics":["visits"],"dimensions":["referrer_host"],"sort":[{"field":"referrer_host"}]`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, want := fmt.Sprint(r.Rows), "[[ 3] [docs.example.org 1]]"; got != want {
+		t.Errorf("brand referrers = %s, want %s (no self-referrals)", got, want)
+	}
+
 	var list struct {
 		Sites []struct {
 			ID           uint32     `json:"id"`
@@ -238,7 +330,7 @@ func TestEndToEnd(t *testing.T) {
 	if err := get("/api/v1/sites", &list); err != nil {
 		t.Fatal(err)
 	}
-	if len(list.Sites) != 1 || list.Sites[0].ID != site.ID || list.Sites[0].Currency != "EUR" ||
+	if len(list.Sites) != 3 || list.Sites[0].ID != site.ID || list.Sites[0].Currency != "EUR" ||
 		list.Sites[0].FirstEventAt == nil || list.Sites[0].LastEventAt == nil ||
 		list.Sites[0].LastEventAt.Before(*list.Sites[0].FirstEventAt) {
 		t.Errorf("sites = %+v, want site %d with currency EUR and first/last event times", list.Sites, site.ID)

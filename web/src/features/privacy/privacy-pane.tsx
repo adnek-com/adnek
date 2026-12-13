@@ -84,6 +84,13 @@ const LIST_COPY = (site: Site): Record<ListKey, { title: string; description: st
       { domain: site.domain },
     ),
   },
+  refs: {
+    title: t('Edit referral exclusions'),
+    description: t(
+      'Visits arriving from these hosts count as direct, not as referrals, e.g. a payment provider or a sign-in page. Each includes its subdomains. {domain}, its sibling subdomains and the allowed hosts never count as referrers.',
+      { domain: site.domain },
+    ),
+  },
   ips: {
     title: t('Edit excluded IP addresses'),
     description: t('Requests from these addresses or ranges are not counted, e.g. your office.'),
@@ -366,6 +373,7 @@ function PrivacyContent({ site, saved }: { site: Site; saved: Privacy }) {
       >
         {saved.allowed_hosts !== undefined &&
           listRow('hosts', t('Only {domain} and its subdomains.', { domain: site.domain }))}
+        {saved.referral_exclusions !== undefined && listRow('refs', t('None.'))}
         {listRow('ips', t('None.'))}
         {listRow('uas', t('None. Bots and crawlers are always excluded.'))}
         {listRow(

@@ -87,14 +87,14 @@ export const CONSENT_MODES: { value: ConsentMode; label: string; description: st
     value: 'optional',
     label: t('Optional'),
     description: t(
-      'Everyone is counted without cookies. Call adnek(‘setConsent’, true) from your consent banner to recognise returning visitors.',
+      'Everyone is counted without cookies. Call adnek(‘setConsent’, true) from your consent banner on every page load to recognise returning visitors.',
     ),
   },
   {
     value: 'cookieless',
     label: t('Cookieless only'),
     description: t(
-      'Every visit is counted without cookies; consent is ignored. Use the snippet from Tracking: it adds data-cookieless="true", so the browser never stores an id. No banner needed for adnek.',
+      'Every visit is counted without cookies; consent is ignored. Use the snippet from Tracking: it adds data-cookieless="true", so the tracker reads and stores nothing on the device. Check with your data protection officer whether your setup needs consent.',
     ),
   },
   {

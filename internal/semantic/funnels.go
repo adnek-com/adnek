@@ -123,7 +123,8 @@ func funnelFold(n int, windowMs int64, strict, timed bool, arr string) string {
 // stepCondition returns the trusted condition matching one action of step s (bound args).
 func stepCondition(siteID uint32, i int, s sites.FunnelStep, goals []sites.Goal, scope string, scopeArgs []any) (string, []any, error) {
 	if s.Type != sites.StepGoal {
-		c, a := goalCondition(sites.Goal{SiteID: siteID, MatchType: s.Type, MatchValue: s.Value}, scope, scopeArgs)
+		c, a := goalCondition(sites.Goal{SiteID: siteID, MatchType: s.Type, MatchValue: s.Value, Conditions: s.Conditions}, scope, scopeArgs)
+
 		return c, a, nil
 	}
 	id, _ := strconv.ParseInt(s.Value, 10, 64)

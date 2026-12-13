@@ -1,0 +1,30 @@
+# Small HA (docs/install/kubernetes-helm.md "Topologies and real cost"): one Deployment running every role, 2 replicas,
+# no embedded queue. Needs an external NATS JetStream cluster (deploy/k8s/examples/nats-values.yaml) and Valkey for the
+# shared visit sessions, besides Postgres and ClickHouse. Also rendered in CI (helm lint --strict, helm template).
+# In production put the URLs into a Secret instead (secrets.existingSecret with the keys ADNEK_POSTGRES_URL,
+# ADNEK_CLICKHOUSE_URL, ADNEK_NATS_URL, ADNEK_VALKEY_URL, ADNEK_SECRET_KEY); the values below are placeholders.
+allowExampleHosts: true   # example.com is fine in a CI render
+mode: all
+secrets:
+  postgresURL: postgres://adnek:<password>@adnek-pg-rw:5432/adnek?sslmode=require
+  clickhouseURL: clickhouse://adnek:<password>@clickhouse:9000/adnek
+  natsURL: nats://adnek:<password>@nats:4222
+  valkeyURL: redis://:<password>@valkey:6379
+  secretKey: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+config:
+  ADNEK_BASE_URL: https://analytics.example.com
+  ADNEK_NATS_REPLICAS: "3"
+all:
+  replicas: 2
+  embeddedNATS: false
+  # The CI kind install runs mode all at these requests; give the limit headroom for traffic peaks.
+  resources:
+    requests: { cpu: 100m, memory: 256Mi }
+    limits: { memory: 1Gi }
+  autoscaling: { enabled: false }
+  pdb: { enabled: true, maxUnavailable: 1 }
+topologySpread:
+  hostname: DoNotSchedule   # the two replicas never share a node
+ingress:
+  enabled: true
+  host: analytics.example.com

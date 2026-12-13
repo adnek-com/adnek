@@ -9,23 +9,18 @@ The commands below are written for **Ubuntu 24.04 LTS** and **Debian 12** and ad
 (`ghcr.io/adnek-com/adnek:0.0.1`). [What has been verified](#what-has-been-verified) lists what was run end to end
 and what is documented only.
 
+> **Names used in this guide:** admin host `analytics.example.com` (UI, API, MCP; you sign in here), website
+> `www.example.org`, its first-party tracking host `analytics.example.org`. Replace them with your own.
+
 ## Before you start
 
-**A server.** 64-bit Linux (`amd64` or `arm64`), SSD storage, a public IPv4 address (IPv6 optional).
-
-| Traffic | Server | Disk |
-|---|---|---|
-| Small sites, up to ~1M events/month | 2 vCPU, 4 GB RAM | 40 GB (~580 bytes per event in ClickHouse: 1M/month for 25 months ≈ 15 GB, plus OS, images, backups) |
-| 1M–5M events/month | 2 vCPU, 8 GB RAM | 80–120 GB |
-| 5M–50M events/month | 4 vCPU, 16 GB RAM | 1.5 GB per 1M events kept, plus backups |
-| More, or high availability | more than one server | [k3s](k3s.md) or [Kubernetes (Helm)](kubernetes-helm.md) |
-
-An event is one pageview, custom event, outlink or download. The numbers come from the
-[benchmarks](README.md#sizing); ClickHouse is the main consumer of RAM and disk.
+**A server.** 64-bit Linux (`amd64` or `arm64`), SSD storage, a public IPv4 address (IPv6 optional). CPU, RAM and
+disk by traffic (tier S, up to ~50M events/month on one server): [Sizing](README.md#sizing). ClickHouse is the main
+consumer of RAM and disk. More, or high availability: [k3s](k3s.md) or [Kubernetes (Helm)](kubernetes-helm.md).
 
 **Host names.** adnek uses two kinds of host names, both pointing at the same server:
 
-- the **admin host** (`ADNEK_DOMAIN`, e.g. `adnek.example.com`): the web UI, the REST API and the MCP endpoint. You
+- the **admin host** (`ADNEK_DOMAIN`, e.g. `analytics.example.com`): the web UI, the REST API and the MCP endpoint. You
   sign in here. Tracking from this host works too.
 - optional **tracking hosts**, one per website, on the website's own domain (e.g. `analytics.example.org` for
   `www.example.org`). A tracking host serves only the tracker script and the collector (`/adnek.js`, `/api/event`
@@ -99,12 +94,12 @@ Docker network. Keep it that way: do not add `ports:` to the other services. If 
 At your DNS provider, point the admin host at the server (use the server's addresses):
 
 ```
-adnek.example.com.      A     203.0.113.10
-adnek.example.com.      AAAA  2001:db8::10      ; only if the server has IPv6
+analytics.example.com.      A     203.0.113.10
+analytics.example.com.      AAAA  2001:db8::10      ; only if the server has IPv6
 ```
 
 Tracking hosts get the same records later, when you add them (step 8). Check that the record resolves before you
-start the stack (`dig +short adnek.example.com`), otherwise the first certificate request fails and Caddy retries
+start the stack (`dig +short analytics.example.com`), otherwise the first certificate request fails and Caddy retries
 with a delay.
 
 ### 4. Get the compose files
@@ -135,7 +130,7 @@ containers and volumes are called `adnek-…` wherever the files live.
 cp prod.env.example .env && chmod 600 .env
 sed -i "s|^ADNEK_DB_PASSWORD=.*|ADNEK_DB_PASSWORD=$(openssl rand -hex 32)|" .env
 sed -i "s|^ADNEK_SECRET_KEY=.*|ADNEK_SECRET_KEY=$(openssl rand -base64 32)|" .env
-sed -i "s|^ADNEK_DOMAIN=.*|ADNEK_DOMAIN=adnek.example.com|" .env      # your admin host
+sed -i "s|^ADNEK_DOMAIN=.*|ADNEK_DOMAIN=analytics.example.com|" .env      # your admin host
 grep ADNEK_VERSION .env                                              # 0.0.1
 nano .env                            # optional: ADNEK_PUBLIC_IPS, SMTP (see the table below)
 ```
@@ -151,7 +146,7 @@ alias dc='sudo docker compose -f docker-compose.yml -f docker-compose.prod.yml'
 dc config -q                         # validates the files and that every required variable is set
 dc up -d --wait                      # pulls ghcr.io/adnek-com/adnek:$ADNEK_VERSION, waits until healthy
 dc ps
-curl -fsS https://adnek.example.com/readyz
+curl -fsS https://analytics.example.com/readyz
 ```
 
 Put the `alias` line into `~/.bashrc` so `dc` works in new shells; the rest of this guide uses it. The first start
@@ -161,7 +156,7 @@ Lite). Caddy requests the certificate for the admin host on the first HTTPS requ
 ### 7. Create the first administrator
 
 ```sh
-dc exec adnek /adnek bootstrap --admin-email you@example.com --org "My Org" --site "My Site" --domain example.com --timezone Europe/Berlin
+dc exec adnek /adnek bootstrap --admin-email you@example.com --org "My Org" --site "My Site" --domain example.org --timezone Europe/Berlin
 ```
 
 `bootstrap` creates the first administrator, the organization and the site, and prints a one-time link (valid 24 h)
@@ -170,7 +165,7 @@ an admin API token (shown once). Until a user exists, adnek also logs a setup UR
 `ADNEK_LOG_LEVEL` `info` or lower). The link is single use, a new one is logged at every start, and all of them stop
 working once any user exists; claim the instance promptly if your logs leave the host.
 
-Open the link, set your password, sign in at `https://adnek.example.com`. Under **Settings › Sign-in & security** you can add
+Open the link, set your password, sign in at `https://analytics.example.com`. Under **Settings › Sign-in & security** you can add
 a passkey or an authenticator app.
 
 ### 8. Add the snippet (and a tracking host)
@@ -178,14 +173,14 @@ a passkey or an authenticator app.
 Put the snippet that `bootstrap` printed into the `<head>` of every page of your website:
 
 ```html
-<script defer src="https://adnek.example.com/adnek.js" data-site="1"></script>
+<script defer src="https://analytics.example.com/adnek.js" data-site="1"></script>
 ```
 
 Open the website, then **Realtime** in adnek: the visit shows up within seconds. Frameworks, events, consent and
 CSP: [Tracking](../tracking/README.md). More websites: **Add site** on the all-websites page, then use that site's snippet.
 
 To serve the tracker from the website's own domain instead: in **Settings › Site › Tracking & snippets ›
-Tracking domain** enter e.g. `analytics.example.com`, create the `A`/`AAAA` records the pane shows, click
+Tracking domain** enter e.g. `analytics.example.org`, create the `A`/`AAAA` records the pane shows, click
 **Check** (Caddy gets the certificate on that first request), then replace the snippet with the one in the pane.
 Details: [Multi-domain tracking](../tracking/multi-domain.md).
 
@@ -214,10 +209,10 @@ Details: [Multi-domain tracking](../tracking/multi-domain.md).
 | Variable | Required | Notes |
 |---|---|---|
 | `ADNEK_DOMAIN` | yes | Public host name. `ADNEK_BASE_URL` becomes `https://$ADNEK_DOMAIN` (snippets, passkeys, HSTS). |
-| `ADNEK_VERSION` | yes | Image tag, e.g. `0.0.1`. Pin it so upgrades are explicit. Before 1.0 only exact versions are published (`0.0.1`; no `latest`); from 1.0 also `1.2`, `1` and `latest` ([deploy/README.md › Versioning](../../deploy/README.md#versioning)). `dc build adnek` builds the image from your checkout under this tag instead. |
+| `ADNEK_VERSION` | yes | Image tag, e.g. `0.0.1`. Pin it so upgrades are explicit. Before 1.0 only exact versions are published (`0.0.1`); from 1.0 also `1.2` and `1`. `latest` is the rolling `main` build, not a release: never use it in production ([deploy/README.md › Versioning](../../deploy/README.md#versioning)). `dc build adnek` builds the image from your checkout under this tag instead. |
 | `ADNEK_DB_PASSWORD` | yes | Postgres and ClickHouse password. Hex only (it is embedded in connection URLs); 32 random bytes. Changing it later needs `ALTER USER` in both databases. |
 | `ADNEK_DB_READER_PASSWORD` | no | Password of the read-only ClickHouse user `adnek_reader` that runs the analytics queries ([Read-only ClickHouse user](../configuration.md#read-only-clickhouse-user)); hex only. Default: `ADNEK_DB_PASSWORD`. A separate value keeps the write password out of the read URL. |
-| `ADNEK_SECRET_KEY` | yes | 32 random bytes, base64. Key-encryption key of the IAM (TOTP secrets, passkeys, tokens). Back it up separately from the database backups; losing it invalidates enrolled 2FA. Never rotate it by just replacing the value: see [Rotating the secret key](../configuration.md#rotating-the-secret-key). `ADNEK_SECRET_KEY_FILE` reads it from a file instead. |
+| `ADNEK_SECRET_KEY` | yes | 32 random bytes, base64. Seals TOTP secrets, passkey state, SSO secrets and notification channel URLs, and keys user-id pseudonyms and visit links ([what is off without it](../configuration.md#without-a-secret-key)). Back it up separately from the database backups; losing it invalidates enrolled 2FA. Never rotate it by just replacing the value: see [Rotating the secret key](../configuration.md#rotating-the-secret-key). `ADNEK_SECRET_KEY_FILE` reads it from a file instead. |
 | `ADNEK_PUBLIC_IPS` | for tracking hosts | Public IPv4/IPv6 address(es) of the server, comma separated. Settings shows them as the DNS target of each tracking host, and the check verifies them. |
 | `ADNEK_STRICT_HOSTS` | no | `true`: 404 for every host name that is neither the admin host nor a configured tracking host. |
 | `ADNEK_SMTP_URL`, `ADNEK_SMTP_PASSWORD`, `ADNEK_MAIL_FROM` | for email alerts and reports | Mail for invitations, password resets, **alert emails and scheduled reports**: `smtp://user@host:587` (STARTTLS) or `smtps://user@host:465`. `ADNEK_MAIL_FROM` is required with `ADNEK_SMTP_URL`. Without SMTP, alert and report emails fail with "email is not configured" in the delivery log; Slack, Teams and webhook channels still work. |
@@ -349,11 +344,11 @@ the compose directory.
   certificates for tracking hosts are then up to your proxy.
 - Hardening the server itself (SSH keys only, unattended upgrades, fail2ban): follow your provider's guide.
 - Managed PostgreSQL or ClickHouse: possible via `ADNEK_POSTGRES_URL` / `ADNEK_CLICKHOUSE_URL` in an override file,
-  not covered here.
+  not covered here (a managed ClickHouse over TLS: [ClickHouse on a hardened cluster](kubernetes-helm.md#clickhouse-on-a-hardened-cluster)).
 
 ## What has been verified
 
-Tested on 2026-12-12 with an image built from the repository (adnek 0.0.1 is not published yet), on Docker Desktop
+Tested on 2026-12-12 with an image built from the repository (before 0.0.1 was published), on Docker Desktop
 (Compose 2.23) as an isolated project (`docker compose -p adnek-vpstest -f docker-compose.yml -f docker-compose.prod.yml`,
 `ADNEK_DOMAIN=localhost` so Caddy used its internal CA, Caddy on ports 18580/18543, subnet `10.99.54.0/24`), torn
 down with `down -v` afterwards:
@@ -389,7 +384,7 @@ Earlier run (2026-12-10, same method, project `adnek-prodtest`):
   after `DROP DATABASE` + `RESTORE`, and adnek came back ready with the restored token accepted.
 
 **Documented only, not run:** steps 1–4 on a real Ubuntu 24.04 / Debian 12 server (Docker install script, ufw,
-DNS, downloading the files from the `v0.0.1` tag, which does not exist yet), Let's Encrypt certificates for real
+DNS, downloading the files from the `v0.0.1` tag), pulling the published `0.0.1` image, Let's Encrypt certificates for real
 host names (admin and tracking hosts), the cron entry, log rotation, Portainer.
 
 ## Next steps

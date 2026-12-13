@@ -8,6 +8,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/adnek-com/adnek/internal/event"
+	"github.com/adnek-com/adnek/internal/sites"
 )
 
 func TestChannel(t *testing.T) {
@@ -162,5 +163,50 @@ func TestGeoDBIP(t *testing.T) {
 		if ev.Country != want[0] || ev.Region != want[1] || ev.City == "" {
 			t.Errorf("%s: country %q region %q city %q, want %v", ip, ev.Country, ev.Region, ev.City, want)
 		}
+	}
+}
+
+// hostsOf is an InternalHosts over a fixed site list (the registry in production).
+type hostsOf []sites.Site
+
+func (h hostsOf) InternalReferrer(orgID, siteID uint32, ref string) (bool, bool) {
+	for _, s := range h {
+		if s.ID == siteID && s.OrgID == orgID {
+			return sites.InternalReferrer(s, h, ref), true
+		}
+	}
+	return false, false
+}
+
+// T-02: a sibling subdomain, an allowed host or an excluded referrer is no referral; another org site stays one.
+func TestEnrichInternalReferrer(t *testing.T) {
+	e, err := New("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.UseInternalHosts(hostsOf{
+		{ID: 1, OrgID: 7, Domain: "example.com", Privacy: &sites.Privacy{AllowedHosts: []string{"shop.example.net"},
+			ReferralExclusions: []string{"accounts.google.com"}}},
+		{ID: 2, OrgID: 7, Domain: "docs.example.com"},
+	})
+	for _, c := range []struct{ page, ref, utm, want string }{
+		{"https://app.example.com/", "https://www.example.com/pricing", "", ChannelDirect},
+		{"https://app.example.com/", "https://shop.example.net/cart", "", ChannelDirect},
+		{"https://example.com/", "https://accounts.google.com/o/oauth2", "", ChannelDirect}, // would be search
+		{"https://example.com/", "https://www.google.com/", "", ChannelSearch},
+		{"https://example.com/", "https://docs.example.com/", "", ChannelWebsite},                       // own_network at query time
+		{"https://example.com/", "https://www.example.com/", "?utm_source=newsletter", ChannelCampaign}, // campaigns win
+	} {
+		ev := e.Enrich(event.Raw{OrgID: 7, SiteID: 1, URL: c.page + c.utm, Referrer: c.ref})
+		if ev.Channel != c.want {
+			t.Errorf("page %s ref %s: channel %q, want %q", c.page, c.ref, ev.Channel, c.want)
+		}
+	}
+	// Unknown site: the page-host rule.
+	if ev := e.Enrich(event.Raw{OrgID: 7, SiteID: 9, URL: "https://app.example.com/", Referrer: "https://www.example.com/"}); ev.Channel != ChannelWebsite {
+		t.Errorf("unknown site: channel %q, want website", ev.Channel)
+	}
+	if got := Channel("www.example.com", "app.example.com", "", "", ""); got != ChannelWebsite {
+		t.Errorf("Channel without site context = %q, want website (no site hosts known)", got)
 	}
 }

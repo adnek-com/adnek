@@ -47,6 +47,7 @@ type PrivacyPatch struct {
 	ExcludedUserAgents  *[]string `json:"excluded_user_agents,omitempty" maxItems:"50"`
 	ExcludedQueryParams *[]string `json:"excluded_query_params,omitempty" maxItems:"50"`
 	AllowedHosts        *[]string `json:"allowed_hosts,omitempty" maxItems:"50"`
+	ReferralExclusions  *[]string `json:"referral_exclusions,omitempty" maxItems:"50" doc:"Hosts that never count as a referrer (payment providers, single sign-on)."`
 	ConsentMode         *string   `json:"consent_mode,omitempty" enum:"optional,cookieless,required"`
 	LocationDetail      *string   `json:"location_detail,omitempty" enum:"city,region,country"`
 	CrossDomain         *bool     `json:"cross_domain_linking,omitempty" doc:"Continue consented visits across the site's domains."`
@@ -137,6 +138,7 @@ func registerPrivacy(api huma.API, h *handlers) {
 		set(&pr.ExcludedUserAgents, b.ExcludedUserAgents)
 		set(&pr.ExcludedQueryParams, b.ExcludedQueryParams)
 		set(&pr.AllowedHosts, b.AllowedHosts)
+		set(&pr.ReferralExclusions, b.ReferralExclusions)
 		set(&pr.ConsentMode, b.ConsentMode)
 		set(&pr.LocationDetail, b.LocationDetail)
 		set(&pr.CrossDomain, b.CrossDomain)

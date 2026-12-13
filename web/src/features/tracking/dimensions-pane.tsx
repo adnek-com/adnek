@@ -29,6 +29,7 @@ import {
   SCOPES,
   useCustomDimensions,
   useDeleteCustomDimension,
+  usePropKeys,
   useSaveCustomDimension,
 } from './tracking-api'
 
@@ -210,6 +211,11 @@ function Editor({
   const id = useId()
   const save = useSaveCustomDimension(site.id)
   const remove = useDeleteCustomDimension(site.id)
+  // U-03: suggest the keys the website or app sent lately that no other dimension names yet.
+  const named = new Set((useCustomDimensions(site.id).data ?? []).map((d) => d.key))
+  const suggestions = (usePropKeys(site.id).data ?? []).filter(
+    (k) => !named.has(k) || k === dim?.key,
+  )
   const [deleting, setDeleting] = useState(false)
   const [submitted, setSubmitted] = useState(false)
   const initial: Form = {
@@ -297,9 +303,16 @@ function Editor({
           autoCapitalize="off"
           placeholder={t('e.g. plan')}
           className={form.key ? 'font-mono' : undefined}
+          list={`${id}-keys`}
           onChange={(e) => set({ key: e.target.value })}
         />
       </Field>
+      <datalist id={`${id}-keys`}>
+        {suggestions.map((k) => (
+          <option key={k} value={k} />
+        ))}
+      </datalist>
+
       <div className="flex flex-col gap-1.5">
         <span className="text-headline text-fg">{t('Scope')}</span>
         <SegmentedControl<DimensionScope>

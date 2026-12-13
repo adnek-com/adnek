@@ -9,11 +9,51 @@ import (
 	"context"
 )
 
+const createCalculatedMetric = `-- name: CreateCalculatedMetric :one
+INSERT INTO calculated_metrics (org_id, name, op, metric_a, metric_b, format)
+VALUES ($1, $2, $3, $4, $5, $6)
+RETURNING id, org_id, name, op, metric_a, metric_b, format, created_at, updated_at
+`
+
+type CreateCalculatedMetricParams struct {
+	OrgID   int32
+	Name    string
+	Op      string
+	MetricA string
+	MetricB string
+	Format  string
+}
+
+func (q *Queries) CreateCalculatedMetric(ctx context.Context, arg CreateCalculatedMetricParams) (CalculatedMetric, error) {
+	row := q.db.QueryRow(ctx, createCalculatedMetric,
+		arg.OrgID,
+		arg.Name,
+		arg.Op,
+		arg.MetricA,
+		arg.MetricB,
+		arg.Format,
+	)
+	var i CalculatedMetric
+	err := row.Scan(
+		&i.ID,
+		&i.OrgID,
+		&i.Name,
+		&i.Op,
+		&i.MetricA,
+		&i.MetricB,
+		&i.Format,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
 const createGoal = `-- name: CreateGoal :one
-INSERT INTO goals (org_id, site_id, name, match_type, match_value, value)
-SELECT s.org_id, s.id, $1, $2, $3, $4
-FROM sites s WHERE s.org_id = $5 AND s.id = $6
-RETURNING id, org_id, site_id, name, match_type, match_value, value, archived, created_at, updated_at
+INSERT INTO goals (org_id, site_id, name, match_type, match_value, value, conditions, value_mode)
+SELECT s.org_id, s.id, $1, $2, $3, $4,
+    $5, $6
+FROM sites s WHERE s.org_id = $7 AND s.id = $8
+RETURNING id, org_id, site_id, name, match_type, match_value, value, archived, created_at, updated_at, conditions, value_mode
 `
 
 type CreateGoalParams struct {
@@ -21,6 +61,8 @@ type CreateGoalParams struct {
 	MatchType  string
 	MatchValue string
 	Value      *float64
+	Conditions []byte
+	ValueMode  string
 	OrgID      int32
 	SiteID     int32
 }
@@ -32,6 +74,8 @@ func (q *Queries) CreateGoal(ctx context.Context, arg CreateGoalParams) (Goal, e
 		arg.MatchType,
 		arg.MatchValue,
 		arg.Value,
+		arg.Conditions,
+		arg.ValueMode,
 		arg.OrgID,
 		arg.SiteID,
 	)
@@ -47,8 +91,27 @@ func (q *Queries) CreateGoal(ctx context.Context, arg CreateGoalParams) (Goal, e
 		&i.Archived,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.Conditions,
+		&i.ValueMode,
 	)
 	return i, err
+}
+
+const deleteCalculatedMetric = `-- name: DeleteCalculatedMetric :execrows
+DELETE FROM calculated_metrics WHERE org_id = $1 AND id = $2
+`
+
+type DeleteCalculatedMetricParams struct {
+	OrgID int32
+	ID    int64
+}
+
+func (q *Queries) DeleteCalculatedMetric(ctx context.Context, arg DeleteCalculatedMetricParams) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteCalculatedMetric, arg.OrgID, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const deleteGoal = `-- name: DeleteGoal :execrows
@@ -69,8 +132,34 @@ func (q *Queries) DeleteGoal(ctx context.Context, arg DeleteGoalParams) (int64, 
 	return result.RowsAffected(), nil
 }
 
+const getCalculatedMetric = `-- name: GetCalculatedMetric :one
+SELECT id, org_id, name, op, metric_a, metric_b, format, created_at, updated_at FROM calculated_metrics WHERE org_id = $1 AND id = $2
+`
+
+type GetCalculatedMetricParams struct {
+	OrgID int32
+	ID    int64
+}
+
+func (q *Queries) GetCalculatedMetric(ctx context.Context, arg GetCalculatedMetricParams) (CalculatedMetric, error) {
+	row := q.db.QueryRow(ctx, getCalculatedMetric, arg.OrgID, arg.ID)
+	var i CalculatedMetric
+	err := row.Scan(
+		&i.ID,
+		&i.OrgID,
+		&i.Name,
+		&i.Op,
+		&i.MetricA,
+		&i.MetricB,
+		&i.Format,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
 const getGoal = `-- name: GetGoal :one
-SELECT id, org_id, site_id, name, match_type, match_value, value, archived, created_at, updated_at
+SELECT id, org_id, site_id, name, match_type, match_value, value, archived, created_at, updated_at, conditions, value_mode
 FROM goals WHERE org_id = $1 AND site_id = $2 AND id = $3
 `
 
@@ -94,17 +183,53 @@ func (q *Queries) GetGoal(ctx context.Context, arg GetGoalParams) (Goal, error) 
 		&i.Archived,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.Conditions,
+		&i.ValueMode,
 	)
 	return i, err
 }
 
+const listCalculatedMetrics = `-- name: ListCalculatedMetrics :many
+SELECT id, org_id, name, op, metric_a, metric_b, format, created_at, updated_at FROM calculated_metrics WHERE org_id = $1 ORDER BY lower(name), id
+`
+
+func (q *Queries) ListCalculatedMetrics(ctx context.Context, orgID int32) ([]CalculatedMetric, error) {
+	rows, err := q.db.Query(ctx, listCalculatedMetrics, orgID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []CalculatedMetric
+	for rows.Next() {
+		var i CalculatedMetric
+		if err := rows.Scan(
+			&i.ID,
+			&i.OrgID,
+			&i.Name,
+			&i.Op,
+			&i.MetricA,
+			&i.MetricB,
+			&i.Format,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listGoalsByOrg = `-- name: ListGoalsByOrg :many
 
-SELECT id, org_id, site_id, name, match_type, match_value, value, archived, created_at, updated_at
+SELECT id, org_id, site_id, name, match_type, match_value, value, archived, created_at, updated_at, conditions, value_mode
 FROM goals WHERE org_id = $1 ORDER BY site_id, id
 `
 
-// Goal queries (kept apart from queries.sql). Every query is scoped by org_id.
+// Goal and calculated metric queries (kept apart from queries.sql). Every query is scoped by org_id.
 func (q *Queries) ListGoalsByOrg(ctx context.Context, orgID int32) ([]Goal, error) {
 	rows, err := q.db.Query(ctx, listGoalsByOrg, orgID)
 	if err != nil {
@@ -125,6 +250,8 @@ func (q *Queries) ListGoalsByOrg(ctx context.Context, orgID int32) ([]Goal, erro
 			&i.Archived,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.Conditions,
+			&i.ValueMode,
 		); err != nil {
 			return nil, err
 		}
@@ -137,7 +264,7 @@ func (q *Queries) ListGoalsByOrg(ctx context.Context, orgID int32) ([]Goal, erro
 }
 
 const listGoalsBySite = `-- name: ListGoalsBySite :many
-SELECT id, org_id, site_id, name, match_type, match_value, value, archived, created_at, updated_at
+SELECT id, org_id, site_id, name, match_type, match_value, value, archived, created_at, updated_at, conditions, value_mode
 FROM goals WHERE org_id = $1 AND site_id = $2 ORDER BY archived, name, id
 `
 
@@ -166,6 +293,8 @@ func (q *Queries) ListGoalsBySite(ctx context.Context, arg ListGoalsBySiteParams
 			&i.Archived,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.Conditions,
+			&i.ValueMode,
 		); err != nil {
 			return nil, err
 		}
@@ -177,11 +306,54 @@ func (q *Queries) ListGoalsBySite(ctx context.Context, arg ListGoalsBySiteParams
 	return items, nil
 }
 
+const updateCalculatedMetric = `-- name: UpdateCalculatedMetric :one
+UPDATE calculated_metrics SET name = $1, op = $2, metric_a = $3,
+    metric_b = $4, format = $5, updated_at = now()
+WHERE org_id = $6 AND id = $7
+RETURNING id, org_id, name, op, metric_a, metric_b, format, created_at, updated_at
+`
+
+type UpdateCalculatedMetricParams struct {
+	Name    string
+	Op      string
+	MetricA string
+	MetricB string
+	Format  string
+	OrgID   int32
+	ID      int64
+}
+
+func (q *Queries) UpdateCalculatedMetric(ctx context.Context, arg UpdateCalculatedMetricParams) (CalculatedMetric, error) {
+	row := q.db.QueryRow(ctx, updateCalculatedMetric,
+		arg.Name,
+		arg.Op,
+		arg.MetricA,
+		arg.MetricB,
+		arg.Format,
+		arg.OrgID,
+		arg.ID,
+	)
+	var i CalculatedMetric
+	err := row.Scan(
+		&i.ID,
+		&i.OrgID,
+		&i.Name,
+		&i.Op,
+		&i.MetricA,
+		&i.MetricB,
+		&i.Format,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
 const updateGoal = `-- name: UpdateGoal :one
 UPDATE goals SET name = $1, match_type = $2, match_value = $3,
-    value = $4, archived = $5, updated_at = now()
-WHERE org_id = $6 AND site_id = $7 AND id = $8
-RETURNING id, org_id, site_id, name, match_type, match_value, value, archived, created_at, updated_at
+    value = $4, archived = $5, conditions = $6,
+    value_mode = $7, updated_at = now()
+WHERE org_id = $8 AND site_id = $9 AND id = $10
+RETURNING id, org_id, site_id, name, match_type, match_value, value, archived, created_at, updated_at, conditions, value_mode
 `
 
 type UpdateGoalParams struct {
@@ -190,6 +362,8 @@ type UpdateGoalParams struct {
 	MatchValue string
 	Value      *float64
 	Archived   bool
+	Conditions []byte
+	ValueMode  string
 	OrgID      int32
 	SiteID     int32
 	ID         int64
@@ -202,6 +376,8 @@ func (q *Queries) UpdateGoal(ctx context.Context, arg UpdateGoalParams) (Goal, e
 		arg.MatchValue,
 		arg.Value,
 		arg.Archived,
+		arg.Conditions,
+		arg.ValueMode,
 		arg.OrgID,
 		arg.SiteID,
 		arg.ID,
@@ -218,6 +394,8 @@ func (q *Queries) UpdateGoal(ctx context.Context, arg UpdateGoalParams) (Goal, e
 		&i.Archived,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.Conditions,
+		&i.ValueMode,
 	)
 	return i, err
 }

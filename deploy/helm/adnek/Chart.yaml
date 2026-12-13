@@ -2,10 +2,11 @@ apiVersion: v2
 name: adnek
 description: adnek web analytics (collector, worker, api/mcp/web) for Kubernetes
 type: application
-# Chart version = appVersion = the release tag without "v"; bump both before tagging a release.
-# The release workflow refuses a tag that does not match.
-version: 0.0.1
-appVersion: "0.0.1"
+# Placeholders for a chart used straight from the repository: the default image is then the rolling :develop build.
+# Published charts get their real version and appVersion at package time (release.yml: the tag without "v";
+# publish.yml: 0.0.0-<channel> with appVersion <branch>-<sha7>), so these are never bumped by hand.
+version: 0.0.0-develop
+appVersion: "develop"
 kubeVersion: ">=1.30.0-0" # preStop sleep action
 home: https://github.com/adnek-com/adnek
 sources:

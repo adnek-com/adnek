@@ -18,7 +18,7 @@ services:
       args:
         VERSION: ${ADNEK_VERSION:-dev}
     # Set ADNEK_VERSION (0.0.1) to run a released image; without it, `--build` builds :dev from this checkout.
-    # There is no :latest before 1.0 (deploy/README.md#versioning).
+    # :latest is the rolling main build, never a release: do not use it in production (deploy/README.md#versioning).
     image: ghcr.io/adnek-com/adnek:${ADNEK_VERSION:-dev}
     restart: unless-stopped
     # > ADNEK_SHUTDOWN_TIMEOUT (20s) + consumer and embedded NATS shutdown; Docker's default 10s kills mid-drain.

@@ -4,6 +4,7 @@ import {
   alertErrors,
   type Delivery,
   deliveryStatus,
+  kindOf,
   previewSummary,
   ruleText,
 } from './notify-api'
@@ -64,6 +65,38 @@ describe('alertErrors', () => {
       /more than 0/,
     )
     expect(alertErrors({ ...ok, threshold: '1,5' })).toEqual({})
+  })
+  it('checks hours, sensitivity and minimum change', () => {
+    const stopped = { ...ok, condition: 'tracking_stopped' as const }
+    expect(alertErrors({ ...stopped, threshold: '6' })).toEqual({})
+    expect(alertErrors({ ...stopped, threshold: '1.5' }).threshold).toMatch(/whole hours/)
+    expect(alertErrors({ ...stopped, threshold: '73' }).threshold).toMatch(/whole hours/)
+    const unusual = { ...ok, condition: 'unusual' as const, threshold: '3', minChange: '10' }
+    expect(alertErrors(unusual)).toEqual({})
+    expect(alertErrors({ ...unusual, threshold: '0' }).threshold).toMatch(/sensitivity/)
+    expect(alertErrors({ ...unusual, minChange: '0' }).minChange).toMatch(/minimum change/)
+  })
+})
+
+describe('ruleText for unusual and tracking stopped', () => {
+  it('matches the server wording', () => {
+    expect(
+      ruleText({ condition: 'tracking_stopped', threshold: 6, period: 'hour' }, 'Visits', false),
+    ).toBe('No events for 6 hours')
+    expect(
+      ruleText({ condition: 'tracking_stopped', threshold: 1, period: 'hour' }, 'Visits', false),
+    ).toBe('No events for 1 hour')
+    expect(ruleText({ condition: 'unusual', threshold: 3, period: 'day' }, 'Visits', false)).toBe(
+      'Visits unusual for this weekday',
+    )
+    expect(ruleText({ condition: 'unusual', threshold: 3, period: 'hour' }, 'Visits', false)).toBe(
+      'Visits unusual for this hour of the week',
+    )
+  })
+  it('maps conditions to kinds', () => {
+    expect(kindOf('below')).toBe('threshold')
+    expect(kindOf('unusual')).toBe('unusual')
+    expect(kindOf('tracking_stopped')).toBe('stopped')
   })
 })
 

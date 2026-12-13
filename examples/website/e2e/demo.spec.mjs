@@ -27,8 +27,6 @@ async function query(request, body, campaign = run) {
 }
 
 test('demo website is tracked end to end', async ({ page, request }) => {
-  const beacons = []
-  page.on('request', (r) => r.url().startsWith(`${ADNEK_URL}/api/event`) && beacons.push(r.url()))
   await page.route('https://example.com/**', (r) => r.fulfill({ body: 'partner site', contentType: 'text/html' }))
 
   // 1. Land from a newsletter: channel "email", entry page "/". Decline consent: stay cookieless.
@@ -53,15 +51,17 @@ test('demo website is tracked end to end', async ({ page, request }) => {
   await page.goBack()
   await expect(page).toHaveURL(/\/app\/reports$/)
 
-  // 4. Opt-out widget: while opted out nothing is sent.
+  // 4. Opt-out widget: the tracking host's opt-out cookie makes the collector drop what the browser still sends
+  // (checked below: no pageview of the opted-out phase); the page stores nothing itself.
   await page.goto('/privacy.html')
   await page.uncheck('#adnek-optout-box')
-  const before = beacons.length
+  await page.waitForTimeout(500)
   await page.goto('/about.html?after_optout=1')
   await page.waitForTimeout(500)
-  expect(beacons.length, 'no beacon while opted out').toBe(before)
   await page.goto('/privacy.html')
+  await expect(page.locator('#adnek-optout-box')).not.toBeChecked() // state read from GET /api/optout
   await page.check('#adnek-optout-box') // opt back in
+  await page.waitForTimeout(500)
 
   // 5. Consent: accepting stores a random visitor id; the next visit is counted under it.
   await page.click('#consent-reset')

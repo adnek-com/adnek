@@ -1,0 +1,60 @@
+# GitOps render (Argo CD and similar, `helm template`): mode all, credentials only from existing Secrets (no Secret
+# in the rendered output), the cluster's own NetworkPolicies instead of the chart's, the image pinned by digest, and
+# every scheduling/metadata knob set once, the migration Job as an Argo CD Sync hook and the GeoIP download. Rendered by
+# `make helm-lint`; it must keep working.
+global: { cluster: example }     # shared values of a GitOps repository; ignored by the chart
+mode: all
+allowExampleHosts: true
+image:
+  tag: develop-0000000
+  digest: sha256:0000000000000000000000000000000000000000000000000000000000000000
+secrets:
+  create: false
+  existingSecret: adnek-env      # ADNEK_CLICKHOUSE_URL, ADNEK_SECRET_KEY, ...
+  rolloutChecksum: "2026-12-13"  # bump when adnek-env changes
+  # CloudNativePG's app Secret is not used directly here: verify-full needs sslrootcert in the URL, so the URL lives
+  # in a key of a Secret of your own; with sslmode=require you could point at { name: adnek-pg-app, key: uri }.
+  postgresURLFrom: { name: adnek-pg-url, key: verify-full }
+config:
+  ADNEK_BASE_URL: https://analytics.example.com
+  ADNEK_TRUSTED_PROXIES: 10.42.0.0/16
+networkPolicy:
+  enabled: false
+podLabels: { net.example/to-db: "true", net.example/from-ingress: "true" }
+podAnnotations: { example.com/team: analytics }
+deploymentAnnotations: { argocd.argoproj.io/sync-wave: "2" }
+priorityClassName: adnek
+revisionHistoryLimit: 3
+extraEnvFrom:
+  - secretRef: { name: adnek-extra }
+podAntiAffinity: hard
+nodeSelector: { kubernetes.io/os: linux }
+all:
+  replicas: 1
+  embeddedNATS: true
+  autoscaling: { enabled: false }
+  pdb: { enabled: false }
+  volumes: [{ name: pg-ca, secret: { secretName: adnek-pg-ca, items: [{ key: ca.crt, path: ca.crt }] } }]
+  volumeMounts: [{ name: pg-ca, mountPath: /pg-ca, readOnly: true }]
+  tolerations: [{ key: dedicated, operator: Exists, effect: NoSchedule }]
+geoip:
+  download: { enabled: true }   # init container in the all pod (worker role)
+migrations:
+  hook: argocd                   # Sync hook in wave -1; put the SealedSecret adnek-env in wave -2
+  podLabels: { net.example/to-db: "true" }
+  podAnnotations: { example.com/team: analytics }
+  ttlSecondsAfterFinished: 3600
+  volumes: [{ name: pg-ca, secret: { secretName: adnek-pg-ca, items: [{ key: ca.crt, path: ca.crt }] } }]
+  volumeMounts: [{ name: pg-ca, mountPath: /pg-ca, readOnly: true }]
+  affinity:
+    nodeAffinity:
+      preferredDuringSchedulingIgnoredDuringExecution:
+        - weight: 1
+          preference: { matchExpressions: [{ key: node-role.kubernetes.io/control-plane, operator: DoesNotExist }] }
+ingress:
+  enabled: true
+  className: traefik
+  host: analytics.example.com
+  tls:
+    - secretName: adnek-tls
+      hosts: [analytics.example.com]

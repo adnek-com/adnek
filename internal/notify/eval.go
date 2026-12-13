@@ -2,8 +2,10 @@ package notify
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"math"
+	"slices"
 	"strings"
 	"time"
 
@@ -109,21 +111,176 @@ type Point struct {
 	Holds bool      `json:"holds" doc:"The condition held for this period."`
 }
 
-// simulate runs the alert state machine over consecutive period values: it fires when the condition starts to
-// hold and resolves when it stops, exactly as the job does.
-func simulate(cond string, threshold float64, values []float64, pp bool) (holdsAt, firedAt []bool) {
-	holdsAt, firedAt = make([]bool, len(values)), make([]bool, len(values))
+// fires runs the alert state machine over consecutive periods: it fires when the condition starts to hold and
+// resolves when it stops, exactly as the job does.
+func fires(holdsAt []bool) []bool {
+	out := make([]bool, len(holdsAt))
 	firing := false
-	for i, v := range values {
-		var prev *float64
-		if i > 0 {
-			prev = &values[i-1] //nolint:gosec // G602 false positive: guarded by i > 0
-		}
-		h := holds(cond, threshold, v, prev, pp)
-		holdsAt[i], firedAt[i] = h, h && !firing
-		firing = h
+	for i, h := range holdsAt {
+		out[i], firing = h && !firing, h
 	}
-	return holdsAt, firedAt
+	return out
+}
+
+// Band is the range an unusual alert expects: the median of the baseline periods ± max(k × scaled MAD, min change).
+type Band struct {
+	Typical float64 `json:"typical" doc:"Median of the baseline periods."`
+	Low     float64 `json:"low" doc:"Lowest value that is not unusual (never below 0)."`
+	High    float64 `json:"high" doc:"Highest value that is not unusual."`
+}
+
+// madScale turns the median absolute deviation into a robust estimate of the standard deviation (normal data), so
+// k reads like a z-score: k = 3 flags about 3 in 1000 periods of a steady series.
+const madScale = 1.4826
+
+// minBaseline is the least number of baseline periods an unusual alert needs before it judges a value.
+const minBaseline = 4
+
+// expected computes the band of base with sensitivity k and floor minChange; ok is false with fewer than
+// minBaseline values. A flat series has MAD 0, so the floor alone sets the width: tiny or steady sites don't flap.
+func expected(base []float64, k, minChange float64) (b Band, ok bool) {
+	if len(base) < minBaseline {
+		return Band{}, false
+	}
+	m := median(base)
+	dev := make([]float64, len(base))
+	for i, x := range base {
+		dev[i] = math.Abs(x - m)
+	}
+	w := max(k*madScale*median(dev), minChange)
+	return Band{Typical: m, Low: max(m-w, 0), High: m + w}, true
+}
+
+// outside reports whether x is unusual for b (the bounds themselves are not).
+func (b Band) outside(x float64) bool { return x < b.Low || x > b.High }
+
+func median(xs []float64) float64 {
+	s := slices.Clone(xs)
+	slices.Sort(s)
+	n := len(s)
+	if n%2 == 1 {
+		return s[n/2]
+	}
+	return (s[n/2-1] + s[n/2]) / 2
+}
+
+// baselineWindows are the periods an unusual rule compares w with: the same period of the week (weekday, and
+// hour for hourly rules; the weeks before for weekly rules) in each of the last weeks() weeks, newest first.
+func baselineWindows(r AlertRule, w Window, loc *time.Location) []Window {
+	out := make([]Window, r.weeks())
+	for i := range out {
+		out[i] = periodAt(r.Period, w.Start.In(loc).AddDate(0, 0, -7*(i+1)), loc)
+	}
+	return out
+}
+
+// lookback returns the start of the data needed to judge period w: the previous period, or the oldest baseline week.
+func lookback(r AlertRule, w Window, loc *time.Location) time.Time {
+	if r.Condition == Unusual {
+		ws := baselineWindows(r, w, loc)
+		return ws[len(ws)-1].Start
+	}
+	return before(r.Period, w, loc).Start
+}
+
+// verdict is the outcome of a rule for one period, with what a message shows next to the value.
+type verdict struct {
+	holds bool
+	prev  *float64   // threshold and change rules: the previous period's value
+	band  *Band      // unusual: the expected range; nil while the history is too short
+	last  *time.Time // tracking_stopped: the latest event; nil before the first one
+}
+
+// judge decides metric rule r for period w from values keyed by period start (absent = 0). Unusual rules use only
+// baseline periods that start at or after first, the site's first event (zero: all), so a new site's empty weeks
+// never count as its normal.
+func judge(r AlertRule, w Window, vals map[int64]float64, first time.Time, loc *time.Location, pp bool) verdict {
+	cur := vals[w.Start.Unix()]
+	if r.Condition == Unusual {
+		var base []float64
+		for _, b := range baselineWindows(r, w, loc) {
+			if !b.Start.Before(first) {
+				base = append(base, vals[b.Start.Unix()])
+			}
+		}
+		band, ok := expected(base, r.Threshold, r.MinChange)
+		if !ok {
+			return verdict{}
+		}
+		return verdict{holds: band.outside(cur), band: &band}
+	}
+	prev := vals[before(r.Period, w, loc).Start.Unix()]
+	return verdict{holds: holds(r.Condition, r.Threshold, cur, &prev, pp), prev: &prev}
+}
+
+// stopped decides a tracking_stopped rule at now from the site's latest event (nil: none yet, never holds) and
+// returns the hours since that event as the value.
+func stopped(r AlertRule, last *time.Time, now time.Time) (verdict, *float64) {
+	if last == nil {
+		return verdict{}, nil
+	}
+	gap := now.Sub(*last)
+	h := math.Round(gap.Hours()*10) / 10
+	return verdict{holds: gap >= time.Duration(r.Threshold*float64(time.Hour)), last: last}, &h
+}
+
+// activity returns the site's first and latest event; ok is false before the first event.
+func (s *Service) activity(ctx context.Context, site sites.Site) (a sites.Activity, ok bool, err error) {
+	if s.Activity == nil {
+		return a, false, errors.New("site activity is not available")
+	}
+	m, err := s.Activity(ctx, site.OrgID, site.ID)
+	if err != nil {
+		return a, false, err
+	}
+	a, ok = m[site.ID]
+	return a, ok, nil
+}
+
+// firstEvent is the site's first event for unusual baselines; zero (use all history) when unknown.
+func (s *Service) firstEvent(ctx context.Context, r AlertRule, site sites.Site) time.Time {
+	if r.Condition != Unusual || s.Activity == nil {
+		return time.Time{}
+	}
+	a, ok, err := s.activity(ctx, site)
+	if err != nil || !ok {
+		return time.Time{}
+	}
+	return a.FirstEventAt
+}
+
+// check judges metric rule r for period cur on site: one semantic query over cur and its lookback.
+func (s *Service) check(ctx context.Context, r AlertRule, site sites.Site, cur Window, loc *time.Location) (float64, verdict, error) {
+	ws, vs, err := s.series(ctx, site, r, lookback(r, cur, loc), cur.End, loc)
+	if err != nil {
+		return 0, verdict{}, err
+	}
+	vals := byStart(ws, vs)
+	v := judge(r, cur, vals, s.firstEvent(ctx, r, site), loc, percentMetric(s.Catalog, r.Metric))
+	return vals[cur.Start.Unix()], v, nil
+}
+
+// checkStopped judges a tracking_stopped rule on site at now from the site's latest event.
+func (s *Service) checkStopped(ctx context.Context, r AlertRule, site sites.Site, now time.Time) (verdict, *float64, error) {
+	act, ok, err := s.activity(ctx, site)
+	if err != nil {
+		return verdict{}, nil, err
+	}
+	var last *time.Time
+	if ok {
+		last = &act.LastEventAt
+	}
+	v, value := stopped(r, last, now)
+	return v, value, nil
+}
+
+// byStart keys period values by their start (Unix seconds).
+func byStart(ws []Window, vs []float64) map[int64]float64 {
+	m := make(map[int64]float64, len(ws))
+	for i, w := range ws {
+		m[w.Start.Unix()] = vs[i]
+	}
+	return m
 }
 
 // scope is the aggregate-only scope of system queries for one org's sites: never visitor-level data.
@@ -198,6 +355,8 @@ type Preview struct {
 	Points []Point `json:"points" nullable:"false"`
 	Fires  int     `json:"fires" doc:"How often the alert would have fired."`
 	Days   int     `json:"days" doc:"Length of the simulated range in days."`
+	// LastEventAt answers tracking_stopped previews, which have no points.
+	LastEventAt *time.Time `json:"last_event_at,omitempty" doc:"tracking_stopped: the site's latest event; absent before the first event."`
 }
 
 // previewDays is the simulated range per period: hourly 7 days, daily 30 days, weekly 12 weeks.
@@ -212,18 +371,33 @@ func (s *Service) PreviewAlert(ctx context.Context, site sites.Site, r AlertRule
 	if err != nil {
 		return Preview{}, err
 	}
+	if r.Condition == TrackingStopped {
+		a, ok, err := s.activity(ctx, site)
+		if err != nil || !ok {
+			return Preview{Points: []Point{}}, err
+		}
+		return Preview{Points: []Point{}, LastEventAt: &a.LastEventAt}, nil
+	}
 	last := lastComplete(r.Period, s.now(), loc)
 	n := previewDays[r.Period]
-	from := periodAt(r.Period, last.End.AddDate(0, 0, -n), loc).Start
-	ws, vs, err := s.series(ctx, site, r, from, last.End, loc)
+	from := periodAt(r.Period, last.End.AddDate(0, 0, -n), loc)
+	ws, vs, err := s.series(ctx, site, r, lookback(r, from, loc), last.End, loc)
 	if err != nil {
 		return Preview{}, err
 	}
-	h, fired := simulate(r.Condition, r.Threshold, vs, percentMetric(s.Catalog, r.Metric))
-	out := Preview{Points: make([]Point, len(ws)), Days: n}
+	vals, first, pp := byStart(ws, vs), s.firstEvent(ctx, r, site), percentMetric(s.Catalog, r.Metric)
+	out := Preview{Points: []Point{}, Days: n}
+	var h []bool
 	for i, w := range ws {
-		out.Points[i] = Point{Start: w.Start, Value: vs[i], Fired: fired[i], Holds: h[i]}
-		if fired[i] {
+		if w.Start.Before(from.Start) { // lookback only
+			continue
+		}
+		out.Points = append(out.Points, Point{Start: w.Start, Value: vs[i]})
+		h = append(h, judge(r, w, vals, first, loc, pp).holds)
+	}
+	for i, f := range fires(h) {
+		out.Points[i].Holds, out.Points[i].Fired = h[i], f
+		if f {
 			out.Fires++
 		}
 	}
@@ -245,38 +419,57 @@ func (s *Service) evaluateAlert(ctx context.Context, a Alert, site sites.Site, n
 	if err != nil {
 		return false, err
 	}
+	if a.Condition == TrackingStopped {
+		at := now.Truncate(stoppedEvery) // last_period marks the check, not a metric period
+		if a.LastPeriod != nil && !at.After(*a.LastPeriod) {
+			return false, nil
+		}
+		v, value, err := s.checkStopped(ctx, a.AlertRule, site, now)
+		if err != nil {
+			return false, err
+		}
+		return true, s.record(ctx, a, site, Window{Start: at, End: now}, v, value, loc, now)
+	}
 	cur := lastComplete(a.Period, now.Add(-settle), loc)
 	if a.LastPeriod != nil && !cur.Start.After(*a.LastPeriod) {
 		return false, nil
 	}
-	prev := before(a.Period, cur, loc)
-	_, vs, err := s.series(ctx, site, a.AlertRule, prev.Start, cur.End, loc)
+	x, v, err := s.check(ctx, a.AlertRule, site, cur, loc)
 	if err != nil {
 		return false, err
 	}
-	if len(vs) != 2 {
-		return false, fmt.Errorf("alert %d: got %d periods, want 2", a.ID, len(vs))
-	}
-	value := vs[1]
-	h := holds(a.Condition, a.Threshold, value, &vs[0], percentMetric(s.Catalog, a.Metric))
-	e := AlertEvaluation{OrgID: a.OrgID, ID: a.ID, State: a.State, Value: &value, Period: cur.Start, LastFiredAt: a.LastFiredAt}
+	return true, s.record(ctx, a, site, cur, v, &x, loc, now)
+}
+
+// record stores the evaluation of period cur; a state change enqueues "fired" or "resolved" deliveries in the same
+// transaction. Each condition notifies once when it starts to hold and once when it stops, never in between.
+func (s *Service) record(ctx context.Context, a Alert, site sites.Site, cur Window, v verdict, value *float64, loc *time.Location, now time.Time) error {
+	e := AlertEvaluation{OrgID: a.OrgID, ID: a.ID, State: a.State, Value: value, Period: cur.Start, LastFiredAt: a.LastFiredAt}
 	var event string
 	switch {
-	case h && a.State != StateFiring:
+	case v.holds && a.State != StateFiring:
 		e.State, e.LastFiredAt, event = StateFiring, &now, EventFired
-	case !h && a.State == StateFiring:
+	case !v.holds && a.State == StateFiring:
 		e.State, event = StateOK, EventResolved
 	}
 	var ds []Delivery
 	if event != "" {
-		notice := func(lang string) notice { return s.alertNotice(ctx, a, site, event, cur, value, vs[0], loc, lang) }
+		var x float64
+		if value != nil {
+			x = *value
+		}
+		notice := func(lang string) notice { return s.alertNotice(ctx, a, site, event, cur, x, v, loc, lang) }
+		var err error
 		if ds, err = s.alertDeliveries(ctx, a, site, event, notice, now); err != nil {
-			return false, err
+			return err
 		}
 	}
-	return true, s.Store.RecordAlert(ctx, e, ds)
+	return s.Store.RecordAlert(ctx, e, ds)
 }
 
 // settle is how long after a period ends it is evaluated: late events (ingest batches, retries) land first.
 // ponytail: fixed; make it configurable if a deployment's ingest lag is larger.
 const settle = 10 * time.Minute
+
+// stoppedEvery is how often a tracking_stopped alert is checked (the job runs every minute; activity is cached).
+const stoppedEvery = 5 * time.Minute

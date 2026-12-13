@@ -1,6 +1,7 @@
 # adnek on a single k3s node (docs/install/k3s.md): one pod with every role and the event queue inside it on a
 # PVC, Postgres and ClickHouse from deploy/k8s/k3s/deps.yaml, Traefik + cert-manager for HTTPS.
-# Replace analytics.example.com (and the tracking host) with your own names, then
+# Replace analytics.example.com (and the tracking host) with your own names (the chart refuses to render with
+# example.com), then
 #   helm install adnek oci://ghcr.io/adnek-com/charts/adnek --version 0.0.1 -n adnek -f k3s-single-node-values.yaml
 mode: all
 

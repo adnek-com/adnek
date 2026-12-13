@@ -2,6 +2,7 @@ package postgres
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 
@@ -22,7 +23,7 @@ func (db *DB) ListGoalsByOrg(ctx context.Context, orgID uint32) ([]sites.Goal, e
 	if err != nil {
 		return nil, fmt.Errorf("list goals by org: %w", err)
 	}
-	return goals(rows), nil
+	return goals(rows)
 }
 
 // ListGoalsBySite returns the goals of one site of the org, active first, then by name.
@@ -35,7 +36,7 @@ func (db *DB) ListGoalsBySite(ctx context.Context, orgID, siteID uint32) ([]site
 	if err != nil {
 		return nil, fmt.Errorf("list goals by site: %w", err)
 	}
-	return goals(rows), nil
+	return goals(rows)
 }
 
 // GetGoal returns one goal, or sites.ErrGoalNotFound.
@@ -48,7 +49,7 @@ func (db *DB) GetGoal(ctx context.Context, orgID, siteID uint32, id int64) (site
 	if err != nil {
 		return sites.Goal{}, goalErr("get goal", err)
 	}
-	return goal(r), nil
+	return goal(r)
 }
 
 // CreateGoal validates g and stores it for g.SiteID in org orgID. Returns sites.ErrGoalNotFound if the
@@ -63,11 +64,12 @@ func (db *DB) CreateGoal(ctx context.Context, orgID uint32, g sites.Goal) (sites
 	}
 	r, err := db.q.CreateGoal(ctx, pgdb.CreateGoalParams{
 		OrgID: oid, SiteID: sid, Name: g.Name, MatchType: g.MatchType, MatchValue: g.MatchValue, Value: g.Value,
+		Conditions: conditionsJSON(g.Conditions), ValueMode: g.ValueMode,
 	})
 	if err != nil {
 		return sites.Goal{}, goalErr("create goal", err)
 	}
-	return goal(r), nil
+	return goal(r)
 }
 
 // UpdateGoal validates g and replaces the stored goal g.ID of g.SiteID in org orgID (same errors as CreateGoal).
@@ -81,12 +83,12 @@ func (db *DB) UpdateGoal(ctx context.Context, orgID uint32, g sites.Goal) (sites
 	}
 	r, err := db.q.UpdateGoal(ctx, pgdb.UpdateGoalParams{
 		OrgID: oid, SiteID: sid, ID: g.ID, Name: g.Name, MatchType: g.MatchType, MatchValue: g.MatchValue,
-		Value: g.Value, Archived: g.Archived,
+		Value: g.Value, Archived: g.Archived, Conditions: conditionsJSON(g.Conditions), ValueMode: g.ValueMode,
 	})
 	if err != nil {
 		return sites.Goal{}, goalErr("update goal", err)
 	}
-	return goal(r), nil
+	return goal(r)
 }
 
 // DeleteGoal deletes a goal, or returns sites.ErrGoalNotFound.
@@ -129,18 +131,39 @@ func goalErr(op string, err error) error {
 	return fmt.Errorf("%s: %w", op, err)
 }
 
-func goals(rows []pgdb.Goal) []sites.Goal {
+func goals(rows []pgdb.Goal) ([]sites.Goal, error) {
 	out := make([]sites.Goal, len(rows))
 	for i, r := range rows {
-		out[i] = goal(r)
+		g, err := goal(r)
+		if err != nil {
+			return nil, err
+		}
+		out[i] = g
 	}
-	return out
+	return out, nil
 }
 
 // goal maps a row; identity columns are always positive, so the conversions are lossless.
-func goal(r pgdb.Goal) sites.Goal {
-	return sites.Goal{
+func goal(r pgdb.Goal) (sites.Goal, error) {
+	g := sites.Goal{
 		ID: r.ID, OrgID: uint32(r.OrgID), SiteID: uint32(r.SiteID), Name: r.Name, MatchType: r.MatchType,
 		MatchValue: r.MatchValue, Value: r.Value, Archived: r.Archived, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt,
+		ValueMode: r.ValueMode,
 	}
+	if err := json.Unmarshal(r.Conditions, &g.Conditions); err != nil {
+		return sites.Goal{}, fmt.Errorf("goal %d conditions: %w", r.ID, err)
+	}
+	if len(g.Conditions) == 0 {
+		g.Conditions = nil
+	}
+	return g, nil
+}
+
+// conditionsJSON encodes validated conditions; none is [] (the column is NOT NULL).
+func conditionsJSON(cs []sites.PropCondition) []byte {
+	if len(cs) == 0 {
+		return []byte("[]")
+	}
+	b, _ := json.Marshal(cs) // plain strings: cannot fail
+	return b
 }

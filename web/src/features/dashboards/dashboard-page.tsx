@@ -105,7 +105,7 @@ function BackToList() {
 /** The widget env of the app: the page's period and comparison, row clicks add filters. */
 export function useAppWidgetEnv(): { env: WidgetEnv; scope: WidgetScope } {
   const ctx = useSite()
-  const info = useMetricInfo()
+  const info = useMetricInfo(ctx.site.org_id)
   return useMemo(
     () => ({
       env: {
@@ -508,6 +508,7 @@ function DashboardView({ dashboard }: { dashboard: Dashboard }) {
             </DialogHeader>
             <WidgetFields
               widget={configured}
+              orgId={ctx.site.org_id}
               onChange={(w) => change(draft.map((x) => (x.id === w.id ? w : x)))}
             />
             <DialogFooter>
@@ -654,7 +655,9 @@ function AddWidgetDialog({
   onClose: () => void
 }) {
   const [widget, setWidget] = useState<Widget>(() => newWidget('kpi'))
+  const { site } = useSite()
   const title = widgetTitle(widget, (id) => env.info(id).label)
+
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       <DialogContent size="lg" aria-describedby={undefined}>
@@ -697,7 +700,8 @@ function AddWidgetDialog({
             })}
           </fieldset>
           <div className="flex min-w-0 flex-col gap-4">
-            <WidgetFields widget={widget} onChange={setWidget} />
+            <WidgetFields widget={widget} orgId={site.org_id} onChange={setWidget} />
+
             <section aria-label={t('Preview')} className="flex flex-col gap-1.5">
               <span className="text-headline text-fg">{t('Preview')}</span>
               <div className="flex h-64 flex-col rounded-lg border bg-card">

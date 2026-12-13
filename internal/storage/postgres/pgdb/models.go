@@ -30,6 +30,8 @@ type Alert struct {
 	CreatedByUserID pgtype.Int8
 	CreatedAt       time.Time
 	UpdatedAt       time.Time
+	BaselineWeeks   int16
+	MinChange       float64
 }
 
 type Annotation struct {
@@ -93,6 +95,18 @@ type AuthLink struct {
 	CreatedAt time.Time
 	ExpiresAt time.Time
 	UsedAt    *time.Time
+}
+
+type CalculatedMetric struct {
+	ID        int64
+	OrgID     int32
+	Name      string
+	Op        string
+	MetricA   string
+	MetricB   string
+	Format    string
+	CreatedAt time.Time
+	UpdatedAt time.Time
 }
 
 type CustomDimension struct {
@@ -199,6 +213,8 @@ type Goal struct {
 	Archived   bool
 	CreatedAt  time.Time
 	UpdatedAt  time.Time
+	Conditions []byte
+	ValueMode  string
 }
 
 type GroupFunnel struct {
@@ -492,6 +508,7 @@ type Site struct {
 	Rollup              bool
 	Profile             string
 	Modules             []string
+	ReferralExclusions  []string
 }
 
 type SiteGrant struct {

@@ -104,10 +104,12 @@ func (q *Queries) ChannelUsage(ctx context.Context, orgID int32) ([]ChannelUsage
 }
 
 const createAlert = `-- name: CreateAlert :one
-INSERT INTO alerts (org_id, site_id, name, metric, filter, period, condition, threshold, channels, enabled, created_by_user_id)
+INSERT INTO alerts (org_id, site_id, name, metric, filter, period, condition, threshold, baseline_weeks, min_change,
+                    channels, enabled, created_by_user_id)
 VALUES ($1, $2, $3, $4, $5, $6,
-        $7, $8, $9, $10, $11)
-RETURNING id, org_id, site_id, name, metric, filter, period, condition, threshold, channels, enabled, last_state, last_value, last_period, last_fired_at, created_by_user_id, created_at, updated_at
+        $7, $8, $9, $10, $11,
+        $12, $13)
+RETURNING id, org_id, site_id, name, metric, filter, period, condition, threshold, channels, enabled, last_state, last_value, last_period, last_fired_at, created_by_user_id, created_at, updated_at, baseline_weeks, min_change
 `
 
 type CreateAlertParams struct {
@@ -119,6 +121,8 @@ type CreateAlertParams struct {
 	Period          string
 	Condition       string
 	Threshold       float64
+	BaselineWeeks   int16
+	MinChange       float64
 	Channels        []byte
 	Enabled         bool
 	CreatedByUserID pgtype.Int8
@@ -134,6 +138,8 @@ func (q *Queries) CreateAlert(ctx context.Context, arg CreateAlertParams) (Alert
 		arg.Period,
 		arg.Condition,
 		arg.Threshold,
+		arg.BaselineWeeks,
+		arg.MinChange,
 		arg.Channels,
 		arg.Enabled,
 		arg.CreatedByUserID,
@@ -158,6 +164,8 @@ func (q *Queries) CreateAlert(ctx context.Context, arg CreateAlertParams) (Alert
 		&i.CreatedByUserID,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.BaselineWeeks,
+		&i.MinChange,
 	)
 	return i, err
 }
@@ -384,7 +392,7 @@ func (q *Queries) DeleteReport(ctx context.Context, arg DeleteReportParams) (int
 }
 
 const enabledAlerts = `-- name: EnabledAlerts :many
-SELECT id, org_id, site_id, name, metric, filter, period, condition, threshold, channels, enabled, last_state, last_value, last_period, last_fired_at, created_by_user_id, created_at, updated_at FROM alerts WHERE enabled ORDER BY org_id, id
+SELECT id, org_id, site_id, name, metric, filter, period, condition, threshold, channels, enabled, last_state, last_value, last_period, last_fired_at, created_by_user_id, created_at, updated_at, baseline_weeks, min_change FROM alerts WHERE enabled ORDER BY org_id, id
 `
 
 func (q *Queries) EnabledAlerts(ctx context.Context) ([]Alert, error) {
@@ -415,6 +423,8 @@ func (q *Queries) EnabledAlerts(ctx context.Context) ([]Alert, error) {
 			&i.CreatedByUserID,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.BaselineWeeks,
+			&i.MinChange,
 		); err != nil {
 			return nil, err
 		}
@@ -532,7 +542,7 @@ func (q *Queries) FinishDelivery(ctx context.Context, arg FinishDeliveryParams) 
 }
 
 const getAlert = `-- name: GetAlert :one
-SELECT id, org_id, site_id, name, metric, filter, period, condition, threshold, channels, enabled, last_state, last_value, last_period, last_fired_at, created_by_user_id, created_at, updated_at FROM alerts WHERE org_id = $1 AND id = $2
+SELECT id, org_id, site_id, name, metric, filter, period, condition, threshold, channels, enabled, last_state, last_value, last_period, last_fired_at, created_by_user_id, created_at, updated_at, baseline_weeks, min_change FROM alerts WHERE org_id = $1 AND id = $2
 `
 
 type GetAlertParams struct {
@@ -562,6 +572,8 @@ func (q *Queries) GetAlert(ctx context.Context, arg GetAlertParams) (Alert, erro
 		&i.CreatedByUserID,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.BaselineWeeks,
+		&i.MinChange,
 	)
 	return i, err
 }
@@ -704,7 +716,7 @@ func (q *Queries) InsertDelivery(ctx context.Context, arg InsertDeliveryParams) 
 }
 
 const listAlerts = `-- name: ListAlerts :many
-SELECT id, org_id, site_id, name, metric, filter, period, condition, threshold, channels, enabled, last_state, last_value, last_period, last_fired_at, created_by_user_id, created_at, updated_at FROM alerts WHERE org_id = $1 AND site_id = $2 ORDER BY lower(name), id
+SELECT id, org_id, site_id, name, metric, filter, period, condition, threshold, channels, enabled, last_state, last_value, last_period, last_fired_at, created_by_user_id, created_at, updated_at, baseline_weeks, min_change FROM alerts WHERE org_id = $1 AND site_id = $2 ORDER BY lower(name), id
 `
 
 type ListAlertsParams struct {
@@ -740,6 +752,8 @@ func (q *Queries) ListAlerts(ctx context.Context, arg ListAlertsParams) ([]Alert
 			&i.CreatedByUserID,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.BaselineWeeks,
+			&i.MinChange,
 		); err != nil {
 			return nil, err
 		}
@@ -1117,27 +1131,30 @@ func (q *Queries) RecordReport(ctx context.Context, arg RecordReportParams) (int
 
 const updateAlert = `-- name: UpdateAlert :one
 UPDATE alerts SET name = $1, metric = $2, filter = $3, period = $4,
-    condition = $5, threshold = $6, channels = $7,
-    enabled = $8, last_state = $9, last_value = $10,
-    last_period = $11, updated_at = now()
-WHERE org_id = $12 AND id = $13
-RETURNING id, org_id, site_id, name, metric, filter, period, condition, threshold, channels, enabled, last_state, last_value, last_period, last_fired_at, created_by_user_id, created_at, updated_at
+    condition = $5, threshold = $6, baseline_weeks = $7,
+    min_change = $8, channels = $9,
+    enabled = $10, last_state = $11, last_value = $12,
+    last_period = $13, updated_at = now()
+WHERE org_id = $14 AND id = $15
+RETURNING id, org_id, site_id, name, metric, filter, period, condition, threshold, channels, enabled, last_state, last_value, last_period, last_fired_at, created_by_user_id, created_at, updated_at, baseline_weeks, min_change
 `
 
 type UpdateAlertParams struct {
-	Name       string
-	Metric     string
-	Filter     string
-	Period     string
-	Condition  string
-	Threshold  float64
-	Channels   []byte
-	Enabled    bool
-	LastState  string
-	LastValue  pgtype.Float8
-	LastPeriod *time.Time
-	OrgID      int32
-	ID         int64
+	Name          string
+	Metric        string
+	Filter        string
+	Period        string
+	Condition     string
+	Threshold     float64
+	BaselineWeeks int16
+	MinChange     float64
+	Channels      []byte
+	Enabled       bool
+	LastState     string
+	LastValue     pgtype.Float8
+	LastPeriod    *time.Time
+	OrgID         int32
+	ID            int64
 }
 
 func (q *Queries) UpdateAlert(ctx context.Context, arg UpdateAlertParams) (Alert, error) {
@@ -1148,6 +1165,8 @@ func (q *Queries) UpdateAlert(ctx context.Context, arg UpdateAlertParams) (Alert
 		arg.Period,
 		arg.Condition,
 		arg.Threshold,
+		arg.BaselineWeeks,
+		arg.MinChange,
 		arg.Channels,
 		arg.Enabled,
 		arg.LastState,
@@ -1176,6 +1195,8 @@ func (q *Queries) UpdateAlert(ctx context.Context, arg UpdateAlertParams) (Alert
 		&i.CreatedByUserID,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.BaselineWeeks,
+		&i.MinChange,
 	)
 	return i, err
 }

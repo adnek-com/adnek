@@ -13,8 +13,11 @@ $('signup')?.addEventListener('click', (e) => {
   $('signup-done').hidden = false
 })
 
-// Consent banner. adnek counts without consent (cookieless daily hash). Consent only adds a random id in
-// localStorage, so returning visitors are recognised across days: adnek('consent', true | false).
+// Consent banner. adnek counts without consent (cookieless daily hash) and then reads nothing from the device.
+// Consent adds a random id in localStorage, so returning visitors are recognised across days:
+// adnek('consent', true | false). A stored choice is reported on every page load (the tracker reads its id only
+// after this call), queued before adnek.js runs so the first pageview carries the id.
+if (stored('demo_consent') === 'granted') window.adnek('consent', true)
 const banner = $('consent')
 const decide = (granted) => {
   window.adnek('consent', granted)
@@ -26,7 +29,8 @@ $('consent-accept')?.addEventListener('click', () => decide(true))
 $('consent-decline')?.addEventListener('click', () => decide(false))
 $('consent-reset')?.addEventListener('click', () => { store('demo_consent', null); banner.hidden = false })
 
-// Opt-out widget (same as Settings › Privacy in adnek): adnek('optout') / adnek('optin').
+// Opt-out widget (same as Settings › Privacy in adnek): adnek('optout') / adnek('optin'). The opt-out is a cookie of
+// the tracking host; its state comes from GET /api/optout there, never from this page's storage.
 const box = $('adnek-optout-box')
 if (box) {
   const show = () => {
@@ -34,7 +38,12 @@ if (box) {
       ? 'Your visits are counted anonymously, without cookies.'
       : 'You are opted out. Your visits in this browser are not counted.'
   }
-  box.checked = stored('adnek_ignore') !== '1'
+  const s = document.querySelector('script[data-site]')
+  if (s)
+    fetch(new URL('optout', new URL(s.dataset.api || 'api/event', s.src)), { credentials: 'include' })
+      .then((r) => r.json())
+      .then((j) => { box.checked = !j.opted_out; show() })
+      .catch(() => {})
   box.addEventListener('change', () => { window.adnek(box.checked ? 'optin' : 'optout'); show() })
   show()
 }

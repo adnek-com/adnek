@@ -9,9 +9,8 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { Stepper } from '@/components/ui/stepper'
 import { useSite } from '@/features/report/site-context'
 import { SiteToolbar } from '@/features/report/site-toolbar'
-import { trackingSnippet } from '@/features/settings/tracking'
-import { trackingOrigin } from '@/features/settings/tracking-domain'
-import { siteSnippetAttrs } from '@/features/tracking/tracking-api'
+import { DebugHint, DropSummary } from '@/features/tracking/drops'
+import { useSnippet } from '@/features/tracking/tracking-api'
 import { api, toRecords, unwrap, useStats } from '@/lib/api/client'
 import { OVERVIEW_CARDS, OVERVIEW_KPIS } from '@/lib/areas'
 import { addDays } from '@/lib/dates'
@@ -125,7 +124,7 @@ function WaitingForFirstEvent() {
     // first_event_at brings the scope group back (M1).
     queryClient.invalidateQueries({ queryKey: ['sites'] })
   }, [arrived, queryClient])
-  const snippet = trackingSnippet(site.id, trackingOrigin(site), false, siteSnippetAttrs(site))
+  const snippet = useSnippet(site.id) ?? ''
   // m5: `page` placement, left on the h1 edge, max 40rem.
   if (isAppSite(site))
     return (
@@ -154,7 +153,7 @@ function WaitingForFirstEvent() {
         <Stepper steps={[t('Add site'), t('Install snippet'), t('First pageview')]} current={1} />
         <p className="text-body text-fg-muted">
           {tr(
-            'Add this snippet to the {head} of every page on {domain}. Cookieless by default; no consent banner is needed in most EU setups.',
+            'Add this snippet to the {head} of every page on {domain}. Cookieless by default. Check with your data protection officer whether your setup needs consent.',
             { head: <code className="font-mono">&lt;head&gt;</code>, domain: site.domain },
           )}
         </p>
@@ -165,6 +164,8 @@ function WaitingForFirstEvent() {
             domain: site.domain,
           })}
         </p>
+        <DropSummary siteId={site.id} />
+        <DebugHint domain={site.domain} />
       </CardContent>
     </Card>
   )

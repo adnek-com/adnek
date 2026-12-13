@@ -10,11 +10,20 @@ mode: split
 image:
   repository: ghcr.io/adnek-com/adnek
   tag: ""          # defaults to .Chart.AppVersion
+  # Pin by digest (sha256:<64 hex>): renders repository:tag@digest, or repository@digest when tag is "" (appVersion is
+  # then not used). The rolling channel charts set tag and digest to the build they were packaged with.
+  digest: ""
   pullPolicy: IfNotPresent
 imagePullSecrets: []
 
+# The chart refuses to render while config.ADNEK_BASE_URL or ingress.host (with ingress.enabled) still contain
+# example.com. true only for tests and CI renders.
+allowExampleHosts: false
+
 # Non-secret configuration, rendered into a ConfigMap (env vars; reference table in docs/configuration.md, source
-# internal/config/config.go). Values below are the built-in defaults unless noted; empty means unset.
+# internal/config/config.go). Values below are the built-in defaults unless noted; empty means unset. The schema
+# rejects credentials here (ADNEK_SECRET_KEY(_PREVIOUS), ADNEK_PSEUDONYM_KEY, ADNEK_*PASSWORD, the database, NATS and
+# Valkey URLs; their *_FILE path variants are allowed): put them under secrets.
 # ADNEK_ROLES is set per component; ADNEK_MIGRATE_ON_START is forced to "false" (migrations run in the hook Job).
 # Fixed by the chart: ADNEK_HTTP_ADDR (:8080) and ADNEK_METRICS_ADDR (:9090) match the container ports;
 # ADNEK_NATS_DATA_DIR is unused (external NATS). ADNEK_GEOIP_PATH belongs under components.worker.env.
@@ -39,14 +48,15 @@ config:
   ADNEK_SITE_REFRESH_INTERVAL: "30s"
   # Abuse limits (docs/configuration.md "Abuse limits"): read deadline for headers + body; events/s and burst per
   # client address on the collector (per pod; 0 disables); concurrent analytics queries per org and of all orgs per
-  # pod (0 disables);
-  # heap budget of the in-memory session store (only without Valkey).
+  # pod (0 disables).
   ADNEK_HTTP_READ_TIMEOUT: "15s"
   ADNEK_COLLECTOR_RATE: "50"
   ADNEK_COLLECTOR_BURST: "200"
   ADNEK_QUERY_CONCURRENCY_PER_ORG: "4"
   ADNEK_QUERY_CONCURRENCY_TOTAL: "32"
-  ADNEK_SESSION_MAX_BYTES: "268435456"
+  # Heap budget of the in-memory session store (worker without Valkey): unset = 25 % of the container memory limit
+  # (docs/configuration.md "Memory"). Set it, e.g. "268435456", only to override that share.
+  # ADNEK_SESSION_MAX_BYTES: ""
   # OAuth for MCP clients runs when ADNEK_BASE_URL is https. Dynamic Client Registration for clients without a
   # metadata document (default on until 2027-07).
   ADNEK_OAUTH_DCR: "true"
@@ -70,27 +80,50 @@ config:
 # Must be >= 5s (preStop sleep) + ADNEK_SHUTDOWN_TIMEOUT + 5s, or pods are killed mid-drain.
 terminationGracePeriodSeconds: 40
 
-# Credentials -> Secret. Either set the values here or point existingSecret at a Secret that has the keys
-# ADNEK_POSTGRES_URL, ADNEK_CLICKHOUSE_URL, ADNEK_NATS_URL and ADNEK_VALKEY_URL, and optionally ADNEK_SECRET_KEY,
-# ADNEK_SMTP_PASSWORD and ADNEK_ADMIN_PASSWORD (every key of the Secret becomes an env var, so the *_FILE
-# variants of these are not needed here).
+# Credentials. Production: create the Secret yourself (SealedSecrets, External Secrets, Vault, ...), set existingSecret
+# and create: false. Its keys: ADNEK_POSTGRES_URL, ADNEK_CLICKHOUSE_URL, ADNEK_SECRET_KEY, ADNEK_NATS_URL (mode split,
+# or mode all without embeddedNATS), ADNEK_VALKEY_URL (more than one worker pod), optionally ADNEK_CLICKHOUSE_READ_URL,
+# ADNEK_SECRET_KEY_PREVIOUS, ADNEK_PSEUDONYM_KEY, ADNEK_SMTP_PASSWORD, ADNEK_ADMIN_PASSWORD (every key becomes an env
+# var, so the *_FILE variants are not needed). Quick start: leave existingSecret empty and set the values below; the
+# chart then renders them into a Secret (templates/secret.yaml, the only template with a Secret).
 secrets:
+  create: true       # render templates/secret.yaml from the values below (ignored with existingSecret)
   existingSecret: ""
-  postgresURL: ""    # postgres://adnek:PASS@adnek-pg-rw:5432/adnek?sslmode=require
-  clickhouseURL: ""  # clickhouse://adnek:PASS@clickhouse-adnek:9000/adnek
+  # The chart cannot see changes to existingSecret: bump this string (e.g. the Secret's version) to roll the pods, or
+  # let Stakater Reloader do it: deploymentAnnotations: { secret.reloader.stakater.com/reload: <secret name> }.
+  rolloutChecksum: ""
+  postgresURL: ""    # postgres://adnek:<password>@adnek-pg-rw:5432/adnek?sslmode=require
+  clickhouseURL: ""  # clickhouse://adnek:<password>@clickhouse-adnek:9000/adnek
   # Optional read-only ClickHouse user for analytics queries (docs/configuration.md "Read-only ClickHouse user");
   # empty: clickhouseURL. With existingSecret, add the key ADNEK_CLICKHOUSE_READ_URL instead.
-  clickhouseReadURL: ""  # clickhouse://adnek_reader:PASS@clickhouse-adnek:9000/adnek
-  natsURL: ""        # nats://adnek:PASS@nats:4222 (required in mode split, where collector and worker run in separate
-                     # pods, and in mode all without embeddedNATS; use auth, see deploy/k8s/examples/nats-values.yaml;
-                     # tls:// with TLS)
-  valkeyURL: ""      # redis://:PASS@valkey:6379 or rediss://… with TLS (required once more than one worker pod runs:
-                     # in-memory sessions are per process; also shares sign-in and abuse limits across api pods)
+  clickhouseReadURL: ""  # clickhouse://adnek_reader:<password>@clickhouse-adnek:9000/adnek
+  natsURL: ""        # nats://adnek:<password>@nats:4222 (required in mode split, where collector and worker run in
+                     # separate pods, and in mode all without embeddedNATS; use auth, see
+                     # deploy/k8s/examples/nats-values.yaml; tls:// with TLS)
+  valkeyURL: ""      # redis://:<password>@valkey:6379 or rediss://… with TLS (required once more than one worker pod
+                     # runs: in-memory sessions are per process; also shares sign-in and abuse limits across api pods)
+  # Read one connection URL from a key of another Secret ({ name, key }), e.g. the Secret CloudNativePG creates:
+  #   postgresURLFrom: { name: adnek-pg-app, key: uri }    # <cluster>-app, key uri (postgresql://...)
+  # It overrides the same key of the combined Secret in every Deployment and in the migration Job. Verified TLS
+  # (sslmode=verify-full) needs the CA file in the URL, which CNPG's uri does not carry: put
+  #   postgresql://app:<password>@adnek-pg-rw:5432/app?sslmode=verify-full&sslrootcert=/pg-ca/ca.crt
+  # into a key of a Secret of your own, point postgresURLFrom at it, and mount CNPG's CA Secret (<cluster>-ca) at
+  # /pg-ca in the pods (all: or components.<name>:) and in the Job (migrations:), each with
+  #   volumes: [{ name: pg-ca, secret: { secretName: adnek-pg-ca, items: [{ key: ca.crt, path: ca.crt }] } }]
+  #   volumeMounts: [{ name: pg-ca, mountPath: /pg-ca, readOnly: true }]
+  postgresURLFrom: {}
+  clickhouseURLFrom: {}
+  clickhouseReadURLFrom: {}
+  natsURLFrom: {}
+  valkeyURLFrom: {}
   # With existingSecret the chart reads that Secret at install time (helm lookup) and applies the same NATS/Valkey
   # checks; helm template and --dry-run cannot see it and skip them.
-  # ADNEK_SECRET_KEY: 32 random bytes, base64 (`openssl rand -base64 32`). Encrypts TOTP secrets and passkey
-  # state; without it authenticator apps and passkeys are off. Back it up; never rotate by replacing it.
+  # ADNEK_SECRET_KEY: 32 random bytes, base64 (`openssl rand -base64 32`). Back it up; never rotate by replacing it.
+  # Required (with create and no existingSecret). Without it the collector drops every user ID, SSO, notification
+  # channels (Slack, Teams, webhooks), authenticator apps (TOTP) and passkeys are off, and links to visits break on
+  # every restart (docs/configuration.md). allowMissingSecretKey: true accepts that.
   secretKey: ""
+  allowMissingSecretKey: false
   # Key rotation (docs/configuration.md › Rotating the secret key): the old key while `adnek secrets rotate` re-encrypts,
   # and the pseudonymisation key that keeps user-id hashes stable when secretKey changes. Never put them in `config`
   # (a plaintext ConfigMap).
@@ -100,14 +133,29 @@ secrets:
   adminPassword: ""  # ADNEK_ADMIN_PASSWORD (with config.ADNEK_ADMIN_EMAIL)
 
 migrations:
-  enabled: true      # helm pre-install/pre-upgrade Job running `adnek migrate`
+  enabled: true      # a Job running `adnek migrate` before the Deployments roll
+  # How the Job is ordered (docs/install/gitops.md):
+  #   helm   - Helm pre-install/pre-upgrade hook (helm install/upgrade, Flux HelmRelease).
+  #   argocd - Argo CD Sync hook in sync wave -1: runs after wave -2 (put your Secret, e.g. a SealedSecret, there;
+  #            the chart-made Secret gets it) and before the Deployments (wave 0); re-runs on every sync (idempotent).
+  #   none   - a plain Job, named after a hash of its spec (a new image renders a new Job instead of failing on the
+  #            immutable spec). Nothing orders it: pods that start first wait/restart until the schema is there.
+  hook: helm
   backoffLimit: 3
   activeDeadlineSeconds: 600
   resources:
     requests: { cpu: 50m, memory: 64Mi }
     limits: { memory: 256Mi }
+  podLabels: {}       # Job pod only (e.g. the label your NetworkPolicies use for database access); not podLabels below
+  podAnnotations: {}
+  # ttlSecondsAfterFinished: 3600   # also removes failed Jobs (hook-succeeded deletes successful ones)
+  volumes: []         # e.g. the database CA for sslmode=verify-full (see secrets.postgresURLFrom)
+  volumeMounts: []
+  affinity: {}        # empty: the global affinity below
 
-# One Deployment + Service per component. Add keys under `env` for per-component overrides.
+# One Deployment + Service per component. Add keys under `env` for per-component overrides. Scheduling per component
+# (all: in mode all): nodeSelector, tolerations and affinity replace the global ones below when set; podAntiAffinity
+# overrides the global preset ("" switches it off for that component).
 components:
   collector:
     enabled: true
@@ -126,10 +174,11 @@ components:
     resources:
       requests: { cpu: 200m, memory: 256Mi }
       limits: { memory: 1Gi }
-    # ponytail: CPU-based HPA only; scale on JetStream consumer lag with KEDA when queue lag matters.
+    # Note: CPU-based HPA only; scale on JetStream consumer lag with KEDA when queue lag matters.
     autoscaling: { enabled: false, minReplicas: 2, maxReplicas: 8, targetCPUUtilizationPercentage: 70 }
     pdb: { enabled: true, maxUnavailable: 1 }
-    # Geo enrichment runs here: mount an MMDB file (root fs is read-only) and point ADNEK_GEOIP_PATH at it, e.g.
+    # Geo enrichment runs here: geoip.download below, or mount an MMDB file (root fs is read-only) and point
+    # ADNEK_GEOIP_PATH at it, e.g.
     #   env: { ADNEK_GEOIP_PATH: /geoip/dbip-city-lite.mmdb }
     #   volumes: [{ name: geoip, persistentVolumeClaim: { claimName: adnek-geoip, readOnly: true } }]
     #   volumeMounts: [{ name: geoip, mountPath: /geoip, readOnly: true }]
@@ -179,6 +228,21 @@ all:
   volumes: []
   volumeMounts: []
 
+# GeoIP without a volume: an init container (the adnek image, `adnek geoip download`) on every pod with the worker role
+# downloads DB-IP's free City Lite database into an emptyDir at each pod start: this month's file, else last month's;
+# the pod does not start while both fail. The worker gets ADNEK_GEOIP_PATH=/geoip-download/dbip-city-lite.mmdb (unless
+# its env sets one). Needs HTTPS egress to download.db-ip.com (networkPolicy.egress opens 443 for those pods).
+# DB-IP Lite is CC BY 4.0: show "IP Geolocation by DB-IP (https://db-ip.com)" where geo data is displayed.
+# DB-IP publishes monthly; pods keep the file they started with (roll the worker monthly to refresh).
+geoip:
+  download:
+    enabled: false
+    # {month} becomes YYYY-MM; gzip is unpacked. A mirror without {month} is fetched as is.
+    url: https://download.db-ip.com/free/dbip-city-lite-{month}.mmdb.gz
+    resources:
+      requests: { cpu: 50m, memory: 64Mi }
+      limits: { memory: 256Mi }
+
 ingress:
   enabled: false
   className: ""
@@ -210,6 +274,16 @@ prometheusRule:
   enabled: false
   lagSeconds: 600    # AdnekIngestLag: oldest waiting event older than this for 10 minutes
   labels: {}         # e.g. release: kube-prometheus-stack (the rule selector of your Prometheus)
+  # Opt-in alerts (docs/operations.md "Monitoring"):
+  targetDown: { enabled: false }          # AdnekTargetDown: a scraped adnek pod is down for 5 min (needs serviceMonitor)
+  # AdnekNoAcceptedEvents: no accepted event in this many minutes (only for sites with steady traffic; also fires
+  # while no collector is scraped).
+  noEvents: { enabled: false, minutes: 30 }
+  # AdnekHighDropRatio: share of events dropped for host, tracking host, rate limit, IP/user-agent exclusion or
+  # unsupported input over 15 min (bots, DNT and consent drops are expected and not counted).
+  dropRatio: { enabled: false, ratio: 0.25 }
+  queryRejections: { enabled: false, threshold: 10 }  # AdnekQueryRejections: more 429s than this in 15 min
+  orgMismatch: { enabled: false }         # AdnekIngestOrgMismatch: forged queue messages (critical)
 
 # Spread each component's pods across nodes and zones: whenUnsatisfiable per topology key (ScheduleAnyway = best
 # effort, DoNotSchedule = hard; "" drops the constraint). Use DoNotSchedule for hostname in large clusters so two
@@ -218,17 +292,47 @@ topologySpread:
   hostname: ScheduleAnyway
   zone: ScheduleAnyway
 
-# NetworkPolicy per component (ingress only), on by default: HTTP from ingressFrom (empty = from anywhere, e.g. restrict
-# it to your ingress controller's namespace), the metrics port (/metrics, unauthenticated) only from metricsFrom
-# (empty = from nowhere: set it to your Prometheus namespace together with serviceMonitor.enabled). The worker serves
-# no traffic, only probes and metrics. Egress stays open: lock down NATS and Valkey on their side
-# (docs/install/kubernetes-helm.md). Policies only take effect with a CNI that enforces them.
+# NetworkPolicy per component, on by default: HTTP from ingressFrom (empty = from anywhere, e.g. restrict it to your
+# ingress controller's namespace), the metrics port (/metrics, unauthenticated) only from metricsFrom (empty = from
+# nowhere: set it to your Prometheus namespace together with serviceMonitor.enabled). The worker serves no traffic,
+# only probes and metrics. Policies only take effect with a CNI that enforces them.
 networkPolicy:
   enabled: true
   ingressFrom: []    # - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: ingress-nginx } }
   metricsFrom: []    # - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: monitoring } }
+  # Egress rules (off: egress stays open). On: each pod may reach only what its roles use (table in
+  # docs/install/kubernetes-helm.md "Network traffic"), and the migration Job gets a policy of its own (Postgres,
+  # ClickHouse, DNS). Needed in namespaces with default-deny egress. Each datastore entry: `to` = NetworkPolicy peers
+  # (empty = any address on those ports; narrow it to the datastore's pods or CIDR), `ports` = TCP ports.
+  egress:
+    enabled: false
+    dns:
+      enabled: true
+      to:    # NodeLocal DNSCache: add - ipBlock: { cidr: 169.254.20.10/32 }
+        - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: kube-system } }
+          podSelector: { matchLabels: { k8s-app: kube-dns } }
+    postgres: { to: [], ports: [5432] }          # every role but web; the migration Job
+    clickhouse: { to: [], ports: [9000, 9440] }  # worker, api, mcp; the migration Job (native protocol, plain/TLS)
+    nats: { to: [], ports: [4222] }              # collector, worker (not with all.embeddedNATS)
+    valkey: { to: [], ports: [6379] }            # collector, worker, api, mcp
+    # Public internet for api and mcp: SMTP (465/587), SSO identity providers, notification channels and webhooks
+    # (443), OAuth client metadata documents of MCP clients (443). Rendered as 0.0.0.0/0 and ::/0 without private,
+    # link-local and CGNAT ranges (an SSO issuer or mail relay inside your network goes into extra).
+    internet:
+      enabled: true
+      ports: [443, 465, 587]
+    extra: []        # more egress rules for every component and the migration Job: - to: [...] ports: [...]
 
+podLabels: {}            # added to every Deployment's pods (not to selectors), e.g. for NetworkPolicy selectors
 podAnnotations: {}
+deploymentAnnotations: {} # on the Deployments, e.g. Argo CD sync waves or secret.reloader.stakater.com/reload
+priorityClassName: ""     # Deployments and the migration Job
+revisionHistoryLimit: 10  # old ReplicaSets kept per Deployment
+extraEnvFrom: []          # more envFrom sources for the Deployments: - secretRef: { name: adnek-extra }
+# Keep a component's replicas on different nodes: soft (preferred, default), hard (required: on fewer nodes than
+# replicas the rest stay Pending, and a rolling update needs a free node) or "" (off). Ignored when the affinity in
+# use has its own podAntiAffinity.
+podAntiAffinity: soft
 nodeSelector: {}
 tolerations: []
 affinity: {}

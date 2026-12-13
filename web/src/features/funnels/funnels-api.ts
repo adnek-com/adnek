@@ -8,6 +8,7 @@ import {
 import { api, unwrap } from '@/lib/api/client'
 import type { paths } from '@/lib/api/schema.gen'
 import { t } from '@/lib/i18n'
+import { conditionsError, conditionsSummary } from '../goals/prop-conditions'
 
 type Json<T> = T extends { content: { 'application/json': infer B } } ? B : never
 export type Funnel = Json<
@@ -32,6 +33,12 @@ export const STEP_TYPES: { value: StepType; label: string; field: string; exampl
   { value: 'path_equals', label: t('Page is'), field: t('Path'), example: '/pricing' },
   { value: 'path_starts_with', label: t('Page starts with'), field: t('Path'), example: '/docs' },
   { value: 'path_contains', label: t('Page contains'), field: t('Path'), example: '/thank-you' },
+  {
+    value: 'path_matches',
+    label: t('Page matches'),
+    field: t('Pattern'),
+    example: '/blog/*/comments',
+  },
   { value: 'event_name', label: t('Event is'), field: t('Event name'), example: 'signup' },
   { value: 'goal_id', label: t('Goal'), field: t('Goal'), example: '' },
 ]
@@ -78,7 +85,8 @@ export const TEMPLATES: { name: string; steps: FunnelStep[] }[] = [
 export function stepRule(s: FunnelStep, goalName?: (id: number) => string | undefined): string {
   const item = STEP_TYPES.find((x) => x.value === s.type)
   if (s.type === 'goal_id') return `Goal ${goalName?.(Number(s.value)) ?? `#${s.value}`}`
-  return `${item?.label ?? s.type} ${s.value}`
+  const where = s.conditions?.length ? ` · ${conditionsSummary(s.conditions)}` : ''
+  return `${item?.label ?? s.type} ${s.value}${where}`
 }
 
 /** The short name of a step: its label, else its value. */
@@ -135,6 +143,7 @@ export function funnelErrors(f: { name: string; steps: FunnelStep[] }) {
     if (s.type.startsWith('path_') && !v.startsWith('/'))
       return t('Paths start with “/”, e.g. /pricing.')
     if ((s.label ?? '').trim().length > 100) return t('Labels have at most 100 characters.')
+    if (s.type === 'event_name' && s.conditions?.length) return conditionsError(s.conditions)
     return undefined
   })
   return e

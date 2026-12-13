@@ -39,7 +39,10 @@ export function useSaveSiteGroup(orgId: number) {
             }),
           )
         : unwrap(api.POST('/api/v1/site-groups', { body: { ...body, org_id: orgId } })),
-    onSuccess: () => void qc.invalidateQueries({ queryKey: ['site-groups', orgId] }),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ['site-groups', orgId] })
+      void qc.invalidateQueries({ queryKey: ['site'] }) // members' snippets list the group's hosts
+    },
   })
 }
 
@@ -52,7 +55,10 @@ export function useDeleteSiteGroup(orgId: number) {
       })
       if (!response.ok) await unwrap(Promise.resolve({ error, response }))
     },
-    onSuccess: () => void qc.invalidateQueries({ queryKey: ['site-groups', orgId] }),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ['site-groups', orgId] })
+      void qc.invalidateQueries({ queryKey: ['site'] }) // members' snippets list the group's hosts
+    },
   })
 }
 

@@ -25,6 +25,8 @@ import { periods, ymd } from '@/lib/dates'
 import { formatCount, formatPercent } from '@/lib/format'
 import { lower, t, tr } from '@/lib/i18n'
 import { useGoals } from '../goals/goals-api'
+import { cleanConditions, type PropCondition, PropConditions } from '../goals/prop-conditions'
+import { usePropKeys } from '../tracking/tracking-api'
 import { FunnelBars } from './funnel-bars'
 import {
   type Definition,
@@ -408,6 +410,9 @@ function Builder({
     type: s.type,
     value: s.value.trim(),
     ...(s.label?.trim() ? { label: s.label.trim() } : {}),
+    ...(s.type === 'event_name' && s.conditions?.length
+      ? { conditions: cleanConditions(s.conditions) }
+      : {}),
   }))
   const allErrors = funnelErrors({ name: form.name, steps: form.steps })
   const errors = submitted ? allErrors : { steps: [] as (string | undefined)[] }
@@ -544,6 +549,15 @@ function Builder({
                       })}
                       className="font-mono placeholder:font-sans"
                       onChange={(e) => setStep(i, { value: e.target.value })}
+                    />
+                  )}
+                  {s.type === 'event_name' && (
+                    <StepConditions
+                      site={site}
+                      step={i + 1}
+                      event={s.value.trim()}
+                      conditions={s.conditions ?? []}
+                      onChange={(conditions) => setStep(i, { conditions })}
                     />
                   )}
                   <Field label={t('Step label')}>
@@ -697,7 +711,34 @@ function Builder({
   )
 }
 
+/** The property conditions of an event step, suggesting that event's property keys. */
+function StepConditions({
+  site,
+  step,
+  event,
+  conditions,
+  onChange,
+}: {
+  site: Site
+  step: number
+  event: string
+  conditions: PropCondition[]
+  onChange: (c: PropCondition[]) => void
+}) {
+  const name = useDebounced(event, 400)
+  const keys = usePropKeys(name ? site.id : undefined, name).data ?? []
+  return (
+    <PropConditions
+      label={t('Step {i} property conditions', { i: step })}
+      conditions={conditions}
+      onChange={onChange}
+      keys={keys}
+    />
+  )
+}
+
 /** Top pages and custom events of the last 30 days for the value autocomplete (native datalist). */
+
 export function useValueOptions(site: Site) {
   const tz = site.timezone || 'UTC'
   const period = periods(30, ymd(new Date(), tz)).current

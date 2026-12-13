@@ -77,6 +77,10 @@ type Options struct {
 	// nil: list_group_funnels and run_group_funnel are not offered.
 	GroupFunnels GroupFunnelReader
 	GroupFunnel  semantic.GroupFunnelFunc
+	// CalcMetrics lists calculated metrics for get_catalog (props.go); nil: get_catalog lists built-in metrics only.
+	CalcMetrics CalcSource
+	// PropKeys lists custom property keys (behind the query limit); nil: list_event_props is not offered.
+	PropKeys semantic.PropKeysFunc
 }
 
 // Challenger builds the OAuth challenges of /mcp; *oauth.Server implements it.
@@ -95,7 +99,7 @@ var toolPerms = map[string]authz.Permission{
 	"get_transitions": authz.StatsRead, "list_funnels": authz.StatsRead, "run_funnel": authz.StatsRead,
 	"get_insights": authz.StatsRead, "list_reports": authz.StatsRead, "list_annotations": authz.StatsRead,
 	"create_annotation": authz.AnnotationsWrite, "get_site_network": authz.StatsRead,
-	"list_site_groups": authz.StatsRead, "get_group_journeys": authz.StatsRead,
+	"list_site_groups": authz.StatsRead, "get_group_journeys": authz.StatsRead, "list_event_props": authz.StatsRead,
 }
 
 // writeTools change data. For every client type (OAuth grants, personal and service tokens) they are listed and
@@ -162,7 +166,7 @@ func Handler(o Options) http.Handler {
 	}, t.listSites)
 	mcp.AddTool(srv, &mcp.Tool{
 		Name: "get_catalog", Title: "Get metric and dimension catalog", Annotations: readOnly,
-		Description: "List all metrics (what can be measured, with unit and whether higher is better) and dimensions (what results can be grouped or filtered by) with their exact definitions. Call this before query to pick valid ids.",
+		Description: "List all metrics (what can be measured, with unit and whether higher is better) and dimensions (what results can be grouped or filtered by) with their exact definitions, including the organization's calculated metrics (ids calc:<id>). Call this before query to pick valid ids.",
 	}, t.getCatalog)
 	mcp.AddTool(srv, &mcp.Tool{
 		Name: "query", Title: "Query analytics", Annotations: readOnly,
@@ -173,6 +177,7 @@ func Handler(o Options) http.Handler {
 	t.addApps(srv, readOnly) // apps.go: get_exception
 	t.addGoals(srv, readOnly)
 	t.addCustomDimensions(srv, readOnly)
+	t.addEventProps(srv, readOnly) // props.go
 	t.addFunnels(srv, readOnly)
 	t.addSegments(srv, readOnly)
 	t.addExplore(srv, readOnly)
@@ -430,7 +435,16 @@ func (t tools) getCatalog(ctx context.Context, req *mcp.CallToolRequest, _ struc
 			visitor = visitor || authz.VisitorLevel(p, authz.Site(s.OrgID, s.ID, s.VisitorLogEnabled))
 		}
 	}
-	return nil, CatalogOutput{Metrics: t.o.Catalog.Metrics(), Dimensions: t.o.Catalog.DimensionsFor(visitor)}, nil
+	metrics := t.o.Catalog.Metrics()
+	if t.o.CalcMetrics != nil {
+		if list, err := t.o.CalcMetrics.ListCalculatedMetrics(ctx, p.OrgID); err == nil {
+			metrics = append(metrics, semantic.CalculatedMetrics(list)...)
+		} else {
+			slog.WarnContext(ctx, "list calculated metrics", "err", err)
+		}
+	}
+	return nil, CatalogOutput{Metrics: metrics, Dimensions: t.o.Catalog.DimensionsFor(visitor)}, nil
+
 }
 
 func (t tools) query(ctx context.Context, req *mcp.CallToolRequest, in QueryInput) (*mcp.CallToolResult, semantic.Result, error) {

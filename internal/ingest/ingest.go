@@ -110,6 +110,9 @@ func (w *Worker) Handle(ctx context.Context, batch []event.Raw) (func(context.Co
 	slices.SortStableFunc(batch, func(a, b event.Raw) int { return a.Timestamp.Compare(b.Timestamp) })
 	events := make([]event.Event, len(batch))
 	for i, r := range batch {
+		if err := w.adopt(ctx, r); err != nil { // alias.go: before Enrich, which must not see the alias prop
+			return nil, err
+		}
 		ev := w.e.Enrich(r)
 		w.limitLocation(ctx, &ev)
 		ref, rh := ev.Referrer, ev.ReferrerHost

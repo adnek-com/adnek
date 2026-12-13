@@ -37,7 +37,8 @@ type RunFunnelInput struct {
 	semantic.FunnelRun
 }
 
-const listFunnelsDescription = `List the funnels of a site: id, name, steps (ordered; type path_equals, path_starts_with, path_contains, event_name or goal_id, value, optional label), mode (same_visit counts visits; across_visits counts visitors within window_seconds), window_seconds (0 = the whole visit), strict_order (each step must be the next pageview) and archived.
+const listFunnelsDescription = `List the funnels of a site: id, name, steps (ordered; type path_equals, path_starts_with, path_contains, path_matches (* = any characters), event_name (optional conditions on custom properties) or goal_id, value, optional label)
+, mode (same_visit counts visits; across_visits counts visitors within window_seconds), window_seconds (0 = the whole visit), strict_order (each step must be the next pageview) and archived.
 
 Funnels are evaluated on stored events at query time, so they cover the whole history (also before the funnel was created). Run one with run_funnel.`
 

@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import {
   inSentence,
   OPT_OUT_SNIPPET,
@@ -53,19 +53,30 @@ describe('privacy', () => {
     expect(retentionConsequence(0)).toBe('Data is kept until you delete the site.')
   })
 
-  it('opt-out snippet queues optout/optin and shows the stored choice', () => {
-    localStorage.setItem('adnek_ignore', '1')
+  it('opt-out snippet reads the tracking host’s state and queues optout/optin', async () => {
+    const fetchMock = vi.fn(() =>
+      Promise.resolve(new Response('{"opted_out":true}', { status: 200 })),
+    )
+    vi.stubGlobal('fetch', fetchMock)
+    const tag = document.createElement('script')
+    tag.src = 'https://analytics.example.com/adnek.js'
+    tag.dataset.site = '1'
+    document.head.append(tag)
     const [html, script] = OPT_OUT_SNIPPET.split('<script>')
     document.body.innerHTML = html ?? ''
     new Function((script ?? '').replace('</script>', ''))()
     const box = document.getElementById('adnek-optout-box') as HTMLInputElement
     const status = document.getElementById('adnek-optout-status') as HTMLElement
-    expect(box.checked).toBe(false)
+    expect(fetchMock).toHaveBeenCalledWith(new URL('https://analytics.example.com/api/optout'), {
+      credentials: 'include',
+    })
+    await vi.waitFor(() => expect(box.checked).toBe(false))
     expect(status.textContent).toContain('opted out')
     box.click()
     const w = window as unknown as { adnek: { q: ArrayLike<unknown>[] } }
     expect(Array.from(w.adnek.q, (a) => Array.from(a))).toEqual([['optin']])
     expect(status.textContent).toContain('counted anonymously')
-    localStorage.removeItem('adnek_ignore')
+    tag.remove()
+    vi.unstubAllGlobals()
   })
 })

@@ -133,6 +133,20 @@ func TestGoalMatchesManualAndVisitGoals(t *testing.T) {
 	}
 }
 
+func TestGoalMatchesConditionsAndPatterns(t *testing.T) {
+	pro := sites.Goal{MatchType: sites.MatchEventName, MatchValue: "sub", Conditions: []sites.PropCondition{{Key: "plan", Op: "eq", Value: "pro"}}}
+	if !goalMatches(pro, event.Event{Type: event.TypeEvent, Name: "sub", Props: map[string]string{"plan": "pro"}}) ||
+		goalMatches(pro, event.Event{Type: event.TypeEvent, Name: "sub", Props: map[string]string{"plan": "free"}}) ||
+		goalMatches(pro, event.Event{Type: event.TypeEvent, Name: "sub"}) {
+		t.Error("event goal with conditions")
+	}
+	pat := sites.Goal{MatchType: sites.MatchPathMatches, MatchValue: "/blog/*/comments"}
+	if !goalMatches(pat, event.Event{Type: event.TypePageview, Path: "/blog/a/b/comments"}) ||
+		goalMatches(pat, event.Event{Type: event.TypePageview, Path: "/blog/a/comments/x"}) {
+		t.Error("path pattern goal")
+	}
+}
+
 // fakeCapped counts stored rows per webhook and keeps drop markers apart.
 type fakeCapped struct {
 	fakeEvents

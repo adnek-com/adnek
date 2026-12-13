@@ -33,7 +33,8 @@ type GoalsOutput struct {
 	Goals []Goal `json:"goals"`
 }
 
-const goalsDescription = `List the conversion goals of a site: id, name, match_type (path_equals, path_starts_with, path_contains: a pageview path; event_name: a custom event; visit_duration / pages_per_visit: a visit of at least match_value seconds / pageviews; manual: the tracker goal command, event goal:<id>, revenue as sent), match_value, value (revenue per conversion in the site currency, null = none), archived, and the per-goal metric ids for query.
+const goalsDescription = `List the conversion goals of a site: id, name, match_type (path_equals, path_starts_with, path_contains, path_matches (* = any characters): a pageview path; event_name: a custom event, optionally with conditions on its custom properties (key, op eq/neq/contains/starts_with, value; all must match); visit_duration / pages_per_visit: a visit of at least match_value seconds / pageviews; manual: the tracker goal command, event goal:<id>, revenue as sent), match_value, value (revenue per conversion in the site currency, null = none), value_mode (fixed, or event: revenue from the converting event's value, value as fallback), archived,
+ and the per-goal metric ids for query.
 
 Goals are evaluated on stored events at query time, so they cover the whole history (also before the goal was created). A visit converts a goal at most once.
 In query use "conversions" / "conversion_rate" (visits that reached any active goal) or the per-goal ids goal:<id>:conversions, goal:<id>:conversion_rate (percent of visits) and goal:<id>:revenue. They combine with any dimension, e.g. ["channel"] or ["entry_page"].`

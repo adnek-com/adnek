@@ -36,14 +36,17 @@ SELECT * FROM alerts WHERE org_id = $1 AND site_id = $2 ORDER BY lower(name), id
 SELECT * FROM alerts WHERE org_id = $1 AND id = $2;
 
 -- name: CreateAlert :one
-INSERT INTO alerts (org_id, site_id, name, metric, filter, period, condition, threshold, channels, enabled, created_by_user_id)
+INSERT INTO alerts (org_id, site_id, name, metric, filter, period, condition, threshold, baseline_weeks, min_change,
+                    channels, enabled, created_by_user_id)
 VALUES (sqlc.arg(org_id), sqlc.arg(site_id), sqlc.arg(name), sqlc.arg(metric), sqlc.arg(filter), sqlc.arg(period),
-        sqlc.arg(condition), sqlc.arg(threshold), sqlc.arg(channels), sqlc.arg(enabled), sqlc.narg(created_by_user_id))
+        sqlc.arg(condition), sqlc.arg(threshold), sqlc.arg(baseline_weeks), sqlc.arg(min_change), sqlc.arg(channels),
+        sqlc.arg(enabled), sqlc.narg(created_by_user_id))
 RETURNING *;
 
 -- name: UpdateAlert :one
 UPDATE alerts SET name = sqlc.arg(name), metric = sqlc.arg(metric), filter = sqlc.arg(filter), period = sqlc.arg(period),
-    condition = sqlc.arg(condition), threshold = sqlc.arg(threshold), channels = sqlc.arg(channels),
+    condition = sqlc.arg(condition), threshold = sqlc.arg(threshold), baseline_weeks = sqlc.arg(baseline_weeks),
+    min_change = sqlc.arg(min_change), channels = sqlc.arg(channels),
     enabled = sqlc.arg(enabled), last_state = sqlc.arg(last_state), last_value = sqlc.narg(last_value),
     last_period = sqlc.narg(last_period), updated_at = now()
 WHERE org_id = sqlc.arg(org_id) AND id = sqlc.arg(id)

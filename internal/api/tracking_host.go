@@ -99,9 +99,8 @@ func registerTrackingHost(api huma.API, h *handlers) {
 		if len(h.o.AdminHosts) > 0 {
 			admin = h.o.AdminHosts[0]
 		}
-		snippet, kind := Snippet(origin, s)
 		return &TrackingSetupOutput{Body: TrackingSetup{TrackingHost: s.TrackingHost, TrackingHostStrict: s.TrackingHostStrict,
-			AdminHost: admin, PublicIPs: ips, Snippet: snippet, SnippetKind: kind,
+			AdminHost: admin, PublicIPs: ips, Snippet: h.snippet(ctx, s), SnippetKind: sites.SnippetKind(s),
 			CSP: "script-src " + origin + "; connect-src " + origin}}, nil
 	})
 

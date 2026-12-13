@@ -24,6 +24,13 @@ beforeAll(() => {
   s.dataset.crossDomain = 'shop.example blog.example'
   s.dataset.vitals = 'true'
   document.head.append(s)
+  // The CMP reports the stored consent on every page load (queued before the script loaded).
+  const w = window as unknown as { adnek: ((...a: unknown[]) => void) & { q?: unknown[][] } }
+  w.adnek = (...a: unknown[]) => {
+    w.adnek.q = w.adnek.q || []
+    w.adnek.q.push(a)
+  }
+  w.adnek('consent', true)
 })
 
 it('adopts a fresh cross-domain id and removes the parameter before the first pageview', async () => {
@@ -85,6 +92,7 @@ it('reports engaged time and the Web Vitals once when the page is hidden', async
   dispatchEvent(new Event('visibilitychange'))
   vi.advanceTimersByTime(3000)
   history.pushState({}, '', '/next')
+  await new Promise((r) => setTimeout(r))
   const [eng2, pv] = await sent()
   expect(eng2).toMatchObject({ type: 'page_engagement', url: page, name: eng.name })
   expect(eng2.engaged).toBe(eng.engaged + 3000)

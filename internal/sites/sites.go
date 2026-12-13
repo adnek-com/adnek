@@ -5,6 +5,7 @@ package sites
 import (
 	"context"
 	"log/slog"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -154,6 +155,7 @@ type Registry struct {
 
 	mu     sync.RWMutex
 	byID   map[uint32]Site
+	byOrg  map[uint32][]Site // the sites of byID by org
 	hosts  map[string]uint32 // tracking host -> org id (one org per host, enforced by the database)
 	loaded bool
 
@@ -179,14 +181,16 @@ func (r *Registry) Refresh(ctx context.Context) error {
 	}
 	m := make(map[uint32]Site, len(list))
 	hosts := map[string]uint32{}
+	byOrg := map[uint32][]Site{}
 	for _, s := range list {
 		m[s.ID] = s
+		byOrg[s.OrgID] = append(byOrg[s.OrgID], s)
 		if s.TrackingHost != "" {
 			hosts[s.TrackingHost] = s.OrgID
 		}
 	}
 	r.mu.Lock()
-	r.byID, r.hosts, r.loaded = m, hosts, true
+	r.byID, r.byOrg, r.hosts, r.loaded = m, byOrg, hosts, true
 	r.mu.Unlock()
 	return nil
 }
@@ -242,18 +246,10 @@ func (r *Registry) refreshOnMiss(ctx context.Context) {
 }
 
 // OrgSites returns the sites of org orgID (with their privacy settings, hence allowed hosts), in no particular order.
-// ponytail: scans every site of the instance per call (the semantic engine calls it per query for the own-network
-// channel); index the sites by org in Refresh if instances grow to many thousands of sites.
 func (r *Registry) OrgSites(orgID uint32) []Site {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
-	var out []Site
-	for _, s := range r.byID {
-		if s.OrgID == orgID {
-			out = append(out, s)
-		}
-	}
-	return out
+	return slices.Clone(r.byOrg[orgID])
 }
 
 // AllSites returns every site, in no particular order (the rollup job computes local days per site time zone).

@@ -44,13 +44,13 @@ non-secret variables go under `config` and secrets under `secrets` (see [`values
 | `ADNEK_MIGRATE_ON_START` | `true` | no | Run Postgres and ClickHouse migrations at start (the Helm chart sets `false` and uses a hook Job). |
 | `ADNEK_SHUTDOWN_TIMEOUT` | `20s` | no | Graceful drain time for HTTP requests and batches. |
 | `ADNEK_HTTP_READ_TIMEOUT` | `15s` | no | Read deadline for request headers and body (see Abuse limits). |
-| `ADNEK_SESSION_MAX_BYTES` | `268435456` | no | Heap budget of the in-memory session store in bytes (256 MiB). |
+| `ADNEK_SESSION_MAX_BYTES` | 25 % of the container memory limit, else `268435456` | no | Heap budget of the in-memory session store in bytes (see [Memory](#memory)). |
 | `ADNEK_COLLECTOR_RATE` | `50` | no | Events per second per client address on the collector; `0` disables. |
 | `ADNEK_COLLECTOR_BURST` | `200` | no | Burst of the collector token bucket. |
 | `ADNEK_QUERY_CONCURRENCY_PER_ORG` | `4` | no | Analytics queries running at once per organization; `0` disables. |
 | `ADNEK_QUERY_CONCURRENCY_TOTAL` | `32` | no | Analytics queries running at once in one process, all organizations together; `0` disables. |
 | `ADNEK_WEBHOOK_MAX_PER_HOUR` | `500` | no | Deliveries of one event webhook in any hour; `0` disables (see Abuse limits). |
-| `ADNEK_SECRET_KEY` | – | recommended | 32 random bytes, base64 (`openssl rand -base64 32`): key-encryption key for TOTP secrets, passkey state and notification channel URLs and webhook secrets. Without it TOTP, passkeys and notification channels (Slack, Teams, webhooks) are off; password sign-in and email alerts work. |
+| `ADNEK_SECRET_KEY` | – | recommended | 32 random bytes, base64 (`openssl rand -base64 32`): key-encryption key for TOTP secrets, passkey state, SSO client secrets, notification channel URLs and webhook secrets, and the default key of user-id pseudonyms and visit links. Set it before the first event: without it user ids are dropped and several features are off ([Without a secret key](#without-a-secret-key)). |
 | `ADNEK_SECRET_KEY_FILE` | – | no | Read `ADNEK_SECRET_KEY` from this file (Docker/Kubernetes secrets). |
 | `ADNEK_SECRET_KEY_PREVIOUS` | – | no | During a key rotation: the old key. It only opens secrets sealed with it, until `adnek secrets rotate` has re-sealed them. `ADNEK_SECRET_KEY_PREVIOUS_FILE` reads it from a file. |
 | `ADNEK_PSEUDONYM_KEY` | `ADNEK_SECRET_KEY` | no | Key of user-id pseudonyms, audit id hashes and visit links. Pin it to the current secret key before the first rotation, so stored pseudonyms keep matching (GDPR lookups by user id). `ADNEK_PSEUDONYM_KEY_FILE` reads it from a file. |
@@ -78,13 +78,23 @@ the [sizing tiers](install/README.md#sizing) and the chart's pod limits; tune th
 | Variable / setting | Default | What it bounds |
 |---|---|---|
 | `ADNEK_HTTP_READ_TIMEOUT` | `15s` | Read deadline for request headers and body on the main port (slowloris). Lifted once the body is read, so `/live` (SSE) and `/mcp` keep streaming. |
-| `ADNEK_SESSION_MAX_BYTES` | `268435456` (256 MiB) | Estimated heap of the in-process session store, in bytes (worker without Valkey; fits the chart's 1 GiB worker limit). When full, the visitors idle the longest are evicted (their next event starts a new visit). Metrics `adnek_session_store_bytes`, `adnek_session_evicted_total`. |
+| `ADNEK_SESSION_MAX_BYTES` | 25 % of the container memory limit; 256 MiB without one | Estimated heap of the in-process session store, in bytes (worker without Valkey). Unset or `0` follows the limit ([Memory](#memory)), so a smaller pod gets a smaller store instead of an OOM kill. When full, the visitors idle the longest are evicted (their next event starts a new visit). Metrics `adnek_session_store_bytes`, `adnek_session_evicted_total`. |
 | `ADNEK_COLLECTOR_RATE`, `ADNEK_COLLECTOR_BURST` | `50`, `200` | Token bucket per client address (IPv4 address, IPv6 /64) on the tracking endpoints, in events per second; beyond it `429` (the tracker ignores responses; log importers and SDKs should retry). Visitors behind one corporate NAT or carrier-grade NAT share a bucket: raise it for large single-NAT audiences and for bulk imports from one host, `0` disables it. Events of app sites with a `vid` count per install (address and `vid`) with this limit, and together against 20 times it per address ([mobile apps](tracking/mobile-apps.md#retries-and-duplicates)). Counted per collector process; with `ADNEK_VALKEY_URL` across all of them (a fixed window of burst ÷ rate seconds, at least 1 s, holding rate × window events). Needs a correct `ADNEK_TRUSTED_PROXIES`, otherwise all visitors share the proxy's bucket. |
 | `ADNEK_QUERY_CONCURRENCY_PER_ORG` | `4` | Analytics queries running at once per organization (REST `/api/v1/query`, goals, realtime, MCP `query`). Up to 8 more wait up to 2 s, then get `429` with `Retry-After` (`adnek_query_rejected_total`). `0` disables it. Public dashboards (share links) do not use these slots: all links of an organization share one slot of their own, each link is built once at a time, and its answer is reused for 60 s (10 s when a widget was busy). |
 | `ADNEK_QUERY_CONCURRENCY_TOTAL` | `32` | Analytics queries running at once in one process across all organizations, on top of the per-organization limit (same 2 s wait and `429`). Keep it at or below what ClickHouse should run for adnek per api/mcp pod; with the read-only user ClickHouse also enforces `max_concurrent_queries_for_user`. `0` disables it. |
 | `ADNEK_WEBHOOK_MAX_PER_HOUR` | `500` | Deliveries of one event webhook (goal reached, orders) within any hour. Goal and order events come from visitors' browsers, so anybody can trigger them; events over the limit are dropped, counted in `adnek_notify_event_deliveries_dropped_total` and shown as one failed row per webhook and hour in its delivery log ("Dropped N events in this hour"). The notifications job sends the outbox round robin across organizations, up to 2 posts per organization at once. `0` disables the limit. |
 | Sign-in and abuse limits (built in) | Failed passwords: 5 per account and client address and 30 per client address (IPv6 /64) in 15 min; second factor: 5 tries per sign-in and 10 failures per account and hour; reset and verification mails: 3 per address and 20 per client address per hour; invalid bearer tokens: 100 per client address in 5 min; invitations: 50 per organization per day; OAuth client registration: 10 per client address per hour; public dashboards, organization creation | `429` with `Retry-After` (reset mails: dropped silently). The account owner is emailed after 10 failed passwords in an hour and when the second factor locks a sign-in out after a correct password. Failures from one address never lock the owner out at another. **With `ADNEK_VALKEY_URL`** all api and mcp processes share the counts (hashed keys, no addresses or emails in Valkey); without it each process counts on its own, so N replicas allow N times the value. If Valkey becomes unreachable, the limits fall back to per-process counts (a warning is logged) rather than refusing sign-ins. |
 | Allowed hosts (Settings › Privacy, per site) | site domain | Events are accepted only when the page URL's host is the site's domain, a subdomain of it, or listed in the site's allowed hosts (e.g. a staging host). Loopback hosts (`localhost`, `127.0.0.1`, `::1`) are not implicit: they count only when the site domain is `localhost` or they are listed. Other events are dropped (`adnek_collector_dropped_total{reason="host"}`). |
+
+## Memory
+
+At start adnek reads the container's memory limit (cgroup v2 `memory.max` or v1 `memory.limit_in_bytes`) and sets the
+Go runtime's soft memory limit to 90 % of it, so the garbage collector works harder near the limit instead of the pod
+being OOM-killed. A `GOMEMLIMIT` you set yourself wins. Unless `ADNEK_SESSION_MAX_BYTES` is set, the in-memory session
+store gets 25 % of the limit (256 MiB when no limit is found, e.g. outside a container). adnek logs the values once at
+start (`msg=memory` with `container_limit_bytes`, `go_memory_limit_bytes` and `session_max_bytes`; `0` means no
+limit). Set `ADNEK_SESSION_MAX_BYTES` only when the session store should get a different share, e.g. on a worker pod
+that does little else.
 
 ## Read-only ClickHouse user
 
@@ -116,6 +126,25 @@ With the Altinity operator, the same goes into the `ClickHouseInstallation` unde
 `users` (the keys of `clickhouse-reader.xml`). `max_concurrent_queries_for_user` counts every adnek pod together; keep
 it above `ADNEK_QUERY_CONCURRENCY_TOTAL` × the number of api/mcp pods, or ClickHouse answers some queries with an error
 instead of adnek with `429`.
+
+## Without a secret key
+
+adnek starts without `ADNEK_SECRET_KEY` (and without `ADNEK_PSEUDONYM_KEY`), but then:
+
+- **User ids are dropped.** The collector discards every user id (`uid`) it receives, because it can only store
+  pseudonyms of them; events are kept without it. Ids dropped this way cannot be recovered later; they are counted in
+  `adnek_collector_dropped_total{reason="user_id_no_key"}`.
+- **Single sign-on** (OIDC, SAML) is off: its endpoints answer 503, as client secrets are stored encrypted.
+- **Notification channels** (Slack, Teams, webhooks) cannot be created or used. Email alerts and reports still work
+  with SMTP.
+- **Authenticator apps (TOTP) and passkeys** are off. Password sign-in works.
+- **Links to visits and visitors** stop working after every restart (their key is random per process), and audit
+  log id hashes cannot be compared across restarts, so GDPR lookups do not find older audit rows.
+
+adnek logs one warning at start that lists what is off. API tokens and passwords do not depend on the key (they are
+stored as hashes). Generate a key with
+`openssl rand -base64 32` and keep a copy outside the server; adding it later turns these features on from then on.
+The Helm chart refuses to create its Secret without `secrets.secretKey` unless `secrets.allowMissingSecretKey: true`.
 
 ## Rotating the secret key
 
@@ -156,5 +185,9 @@ show "IP Geolocation by DB-IP (https://db-ip.com)" wherever geo data is displaye
 dashboard footer). MaxMind GeoLite2/GeoIP2 City files work as well: put the `.mmdb` into the volume and point
 `ADNEK_GEOIP_PATH` at it (and remove the `geoip` dependency in your override).
 
-Outside compose (Helm, a source build), download the file yourself, e.g. with `make geoip` from a checkout
-(saves `data/geoip/dbip-city-lite.mmdb`), and mount it where `ADNEK_GEOIP_PATH` points.
+Outside compose, `adnek geoip download --out FILE` does the same download with the binary alone (the image has no
+shell): it keeps a file younger than 32 days, tries this month's file, then last month's, keeps an existing file when
+both fail, and checks that the result opens as an MMDB (`--url` for a mirror; `{month}` becomes `YYYY-MM`). The Helm
+chart runs it as an init container with `geoip.download.enabled=true`
+([Helm guide](install/kubernetes-helm.md#what-the-chart-does)). From a checkout, `make geoip` saves
+`data/geoip/dbip-city-lite.mmdb`; mount the file where `ADNEK_GEOIP_PATH` points.

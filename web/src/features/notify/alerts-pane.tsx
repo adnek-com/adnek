@@ -31,11 +31,15 @@ import { currentLocale } from '@/lib/locale'
 import { DeliveryLog, TargetsFieldset } from './common'
 import {
   type Alert,
+  type AlertKind,
   type AlertRule,
   alertErrors,
   CONDITIONS,
   type Condition,
+  defaultMinChange,
   isChange,
+  KIND_OPTIONS,
+  kindOf,
   PERIODS,
   type Period,
   previewSummary,
@@ -366,6 +370,8 @@ interface Form {
   metric: string
   condition: Condition
   threshold: string
+  minChange: string
+  weeks: string
   period: Period
   filter: string
   members: number[]
@@ -378,6 +384,8 @@ const formOf = (a: Alert | undefined, me?: number): Form => ({
   metric: a?.metric ?? 'visits',
   condition: a?.condition ?? 'below',
   threshold: a ? String(a.threshold) : '',
+  minChange: a?.min_change ? String(a.min_change) : '10',
+  weeks: String(a?.baseline_weeks || 6),
   period: a?.period ?? 'day',
   filter: a?.filter ?? '',
   members: a?.channels.member_ids ?? (me ? [me] : []),
@@ -448,6 +456,24 @@ function AlertEditor({
   }
   const body = useRef<HTMLDivElement>(null)
   const metricName = metricLabel(metrics, form.metric)
+  const kind = kindOf(form.condition)
+  function setKind(k: AlertKind) {
+    if (k === kind) return
+    if (k === 'unusual')
+      set({ condition: 'unusual', threshold: '3', minChange: defaultMinChange(unit) })
+    else if (k === 'stopped') set({ condition: 'tracking_stopped', threshold: '6' })
+    else set({ condition: 'below', threshold: '' })
+  }
+  // The rule as the API takes it: tracking stops ignores metric, period and filter; only unusual has a baseline.
+  const rule = () => ({
+    metric: form.metric,
+    filter: kind === 'stopped' ? '' : form.filter.trim(),
+    period: kind === 'stopped' ? ('hour' as const) : form.period,
+    condition: form.condition,
+    threshold: Number(form.threshold.replace(',', '.')),
+    baseline_weeks: kind === 'unusual' ? Number(form.weeks) : 0,
+    min_change: kind === 'unusual' ? Number(form.minChange.replace(',', '.')) : 0,
+  })
   const sentence = ruleText(
     { condition: form.condition, threshold: Number(form.threshold) || 0, period: form.period },
     metricName,
@@ -471,11 +497,7 @@ function AlertEditor({
       {
         id: alert?.id,
         name: form.name.trim(),
-        metric: form.metric,
-        filter: form.filter.trim(),
-        period: form.period,
-        condition: form.condition,
-        threshold: Number(form.threshold.replace(',', '.')),
+        ...rule(),
         channels: { member_ids: form.members, channel_ids: form.channels },
         enabled: form.enabled,
       },
@@ -484,18 +506,15 @@ function AlertEditor({
   }
   submitRef.current = submit
 
-  const debounced = useDebounced(
-    JSON.stringify({
-      metric: form.metric,
-      filter: form.filter.trim(),
-      period: form.period,
-      condition: form.condition,
-      threshold: Number(form.threshold.replace(',', '.')),
-    }),
-    400,
-  )
+  const debounced = useDebounced(JSON.stringify(rule()), 400)
   const previewRule: AlertRule | undefined =
-    allErrors.metric || allErrors.threshold ? undefined : (JSON.parse(debounced) as AlertRule)
+    allErrors.metric || allErrors.threshold || allErrors.minChange
+      ? undefined
+      : (JSON.parse(debounced) as AlertRule)
+  // Unusual shows its sensitivity error under its own field.
+  const thresholdError = kind === 'unusual' ? undefined : errors.threshold
+  const changeSuffix =
+    unit === 'percent' ? 'pp' : unit === 'seconds' ? 's' : unit === 'currency' ? site.currency : ''
   const segmentMatch = (segments.data ?? []).find((s) => s.filter === form.filter.trim())
   const [asText, setAsText] = useState(false)
   const suffix = isChange(form.condition)
@@ -528,115 +547,201 @@ function AlertEditor({
       </Field>
       <fieldset className="flex min-w-0 flex-col gap-1.5">
         <legend className="mb-1.5 text-headline text-fg">{t('When')}</legend>
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="min-w-44 flex-1">
-            <Select
-              aria-label={t('Metric')}
-              value={form.metric}
-              onValueChange={(v) => set({ metric: v })}
-              options={metrics.map((m) => ({ value: m.value, label: m.label }))}
-            />
+        <Select
+          aria-label={t('Alert type')}
+          value={kind}
+          onValueChange={(v) => setKind(v as AlertKind)}
+          options={KIND_OPTIONS}
+        />
+        {kind === 'stopped' ? (
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-body text-fg-muted">{t('No events for')}</span>
+            <div className="w-28">
+              <Input
+                aria-label={t('Hours without events')}
+                aria-invalid={errors.threshold ? true : undefined}
+                aria-describedby={`${id}-thr`}
+                inputMode="numeric"
+                autoComplete="off"
+                value={form.threshold}
+                placeholder={t('e.g. {example}', { example: 6 })}
+                className="tabular-nums"
+                onChange={(e) => set({ threshold: e.target.value })}
+              />
+            </div>
+            <span className="text-body text-fg-muted">{t('hours')}</span>
           </div>
-          <div className="w-32">
-            <Select
-              aria-label={t('Condition')}
-              value={form.condition}
-              onValueChange={(v) => set({ condition: v as Condition })}
-              options={CONDITIONS}
-            />
-          </div>
-          <div className="relative w-28">
-            <Input
-              aria-label={t('Threshold')}
-              aria-invalid={errors.threshold ? true : undefined}
-              aria-describedby={`${id}-thr`}
-              inputMode="decimal"
-              autoComplete="off"
-              value={form.threshold}
-              placeholder={t('e.g. {example}', { example: 100 })}
-              className={suffix ? 'pr-9 tabular-nums' : 'tabular-nums'}
-              onChange={(e) => set({ threshold: e.target.value })}
-            />
-            {suffix && (
-              <span
-                aria-hidden="true"
-                className="pointer-events-none absolute top-1/2 right-2.5 -translate-y-1/2 text-callout text-fg-muted"
-              >
-                {suffix}
-              </span>
+        ) : (
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="min-w-44 flex-1">
+              <Select
+                aria-label={t('Metric')}
+                value={form.metric}
+                onValueChange={(v) => set({ metric: v })}
+                options={metrics.map((m) => ({ value: m.value, label: m.label }))}
+              />
+            </div>
+            {kind === 'threshold' && (
+              <>
+                <div className="w-32">
+                  <Select
+                    aria-label={t('Condition')}
+                    value={form.condition}
+                    onValueChange={(v) => set({ condition: v as Condition })}
+                    options={CONDITIONS}
+                  />
+                </div>
+                <div className="relative w-28">
+                  <Input
+                    aria-label={t('Threshold')}
+                    aria-invalid={errors.threshold ? true : undefined}
+                    aria-describedby={`${id}-thr`}
+                    inputMode="decimal"
+                    autoComplete="off"
+                    value={form.threshold}
+                    placeholder={t('e.g. {example}', { example: 100 })}
+                    className={suffix ? 'pr-9 tabular-nums' : 'tabular-nums'}
+                    onChange={(e) => set({ threshold: e.target.value })}
+                  />
+                  {suffix && (
+                    <span
+                      aria-hidden="true"
+                      className="pointer-events-none absolute top-1/2 right-2.5 -translate-y-1/2 text-callout text-fg-muted"
+                    >
+                      {suffix}
+                    </span>
+                  )}
+                </div>
+              </>
             )}
+            <span className="text-body text-fg-muted">
+              {isChange(form.condition) ? t('vs previous') : t('per')}
+            </span>
+            <div className="w-28">
+              <Select
+                aria-label={t('Period')}
+                value={form.period}
+                onValueChange={(v) => set({ period: v as Period })}
+                options={PERIODS}
+              />
+            </div>
           </div>
-          <span className="text-body text-fg-muted">
-            {isChange(form.condition) ? t('vs previous') : t('per')}
-          </span>
-          <div className="w-28">
-            <Select
-              aria-label={t('Period')}
-              value={form.period}
-              onValueChange={(v) => set({ period: v as Period })}
-              options={PERIODS}
-            />
-          </div>
-        </div>
+        )}
         <p
           id={`${id}-thr`}
-          role={errors.threshold ? 'alert' : undefined}
-          className={errors.threshold ? 'text-callout text-danger' : 'text-callout text-fg-muted'}
+          role={thresholdError ? 'alert' : undefined}
+          className={thresholdError ? 'text-callout text-danger' : 'text-callout text-fg-muted'}
         >
-          {errors.threshold ??
-            t(
-              'Complete periods in the site’s time zone. A rise or fall compares with the period before.',
-            )}
+          {thresholdError ??
+            (kind === 'stopped'
+              ? t(
+                  'Alerts once when the website or app sends no events at all for this many hours, and once when events arrive again. Choose more hours than your quietest stretch, such as the night.',
+                )
+              : kind === 'unusual'
+                ? t(
+                    'Compares each period with the same weekday (and hour) of recent weeks and alerts when the value leaves its usual range, in either direction.',
+                  )
+                : t(
+                    'Complete periods in the site’s time zone. A rise or fall compares with the period before.',
+                  ))}
         </p>
       </fieldset>
-      <div className="flex flex-col gap-1.5">
-        <Label htmlFor={`${id}-seg`}>{t('Only for')}</Label>
-        <Select
-          id={`${id}-seg`}
-          value={segmentMatch ? String(segmentMatch.id) : form.filter.trim() ? 'custom' : 'all'}
-          onValueChange={(v) => {
-            if (v === 'all') set({ filter: '' })
-            else if (v !== 'custom') {
-              const s = segments.data?.find((x) => String(x.id) === v)
-              if (s) set({ filter: s.filter })
-            }
-          }}
-          options={[
-            { value: 'all', label: t('All visits') },
-            ...(segments.data ?? []).map((s) => ({ value: String(s.id), label: s.name })),
-            ...(form.filter.trim() && !segmentMatch
-              ? [{ value: 'custom', label: t('Custom filter') }]
-              : []),
-          ]}
-        />
-        {/* The raw syntax hides behind "Edit as text" unless the filter is already custom. */}
-        {asText || (form.filter.trim() && !segmentMatch) ? (
-          <>
-            <Input
-              aria-label={t('Filter in segment syntax')}
-              className={form.filter ? 'font-mono' : undefined}
-              spellCheck={false}
-              autoComplete="off"
-              placeholder={t('e.g. country==DE;device_type==mobile')}
-              value={form.filter}
-              onChange={(e) => set({ filter: e.target.value })}
-            />
-            <p className="text-callout text-fg-muted">
-              {t('The same syntax as the report filters.')}
-            </p>
-          </>
-        ) : (
-          <Button
-            variant="ghost"
-            size="sm"
-            className="-ml-2 self-start"
-            onClick={() => setAsText(true)}
-          >
-            {t('Edit as text')}
-          </Button>
-        )}
-      </div>
-      <Preview siteId={site.id} rule={previewRule} period={form.period} />
+      {kind === 'unusual' && (
+        <div className="flex flex-col gap-1.5">
+          <div className="grid grid-cols-3 items-start gap-3">
+            <Field label={t('Sensitivity')} error={errors.threshold}>
+              <Input
+                inputMode="decimal"
+                autoComplete="off"
+                value={form.threshold}
+                placeholder={t('e.g. {example}', { example: 3 })}
+                className="tabular-nums"
+                onChange={(e) => set({ threshold: e.target.value })}
+              />
+            </Field>
+            <Field label={t('Minimum change')} error={errors.minChange}>
+              <Input
+                inputMode="decimal"
+                autoComplete="off"
+                value={form.minChange}
+                placeholder={t('e.g. {example}', { example: 10 })}
+                className="tabular-nums"
+                onChange={(e) => set({ minChange: e.target.value })}
+              />
+            </Field>
+            <Field label={t('Compare with')}>
+              <Select
+                value={form.weeks}
+                onValueChange={(v) => set({ weeks: v })}
+                options={[4, 5, 6, 7, 8].map((w) => ({
+                  value: String(w),
+                  label: t('last {count} weeks', { count: w }),
+                }))}
+              />
+            </Field>
+          </div>
+          <p className="text-callout text-fg-muted">
+            {changeSuffix
+              ? t(
+                  'A higher sensitivity alerts less often (3 is a good start). Changes smaller than the minimum change ({unit}) never alert, so small numbers stay quiet.',
+                  { unit: changeSuffix },
+                )
+              : t(
+                  'A higher sensitivity alerts less often (3 is a good start). Changes smaller than the minimum change never alert, so small numbers stay quiet.',
+                )}
+          </p>
+        </div>
+      )}
+      {kind !== 'stopped' && (
+        <div className="flex flex-col gap-1.5">
+          <Label htmlFor={`${id}-seg`}>{t('Only for')}</Label>
+          <Select
+            id={`${id}-seg`}
+            value={segmentMatch ? String(segmentMatch.id) : form.filter.trim() ? 'custom' : 'all'}
+            onValueChange={(v) => {
+              if (v === 'all') set({ filter: '' })
+              else if (v !== 'custom') {
+                const s = segments.data?.find((x) => String(x.id) === v)
+                if (s) set({ filter: s.filter })
+              }
+            }}
+            options={[
+              { value: 'all', label: t('All visits') },
+              ...(segments.data ?? []).map((s) => ({ value: String(s.id), label: s.name })),
+              ...(form.filter.trim() && !segmentMatch
+                ? [{ value: 'custom', label: t('Custom filter') }]
+                : []),
+            ]}
+          />
+          {/* The raw syntax hides behind "Edit as text" unless the filter is already custom. */}
+          {asText || (form.filter.trim() && !segmentMatch) ? (
+            <>
+              <Input
+                aria-label={t('Filter in segment syntax')}
+                className={form.filter ? 'font-mono' : undefined}
+                spellCheck={false}
+                autoComplete="off"
+                placeholder={t('e.g. country==DE;device_type==mobile')}
+                value={form.filter}
+                onChange={(e) => set({ filter: e.target.value })}
+              />
+              <p className="text-callout text-fg-muted">
+                {t('The same syntax as the report filters.')}
+              </p>
+            </>
+          ) : (
+            <Button
+              variant="ghost"
+              size="sm"
+              className="-ml-2 self-start"
+              onClick={() => setAsText(true)}
+            >
+              {t('Edit as text')}
+            </Button>
+          )}
+        </div>
+      )}
+      <Preview siteId={site.id} rule={previewRule} period={form.period} kind={kind} />
       <TargetsFieldset
         recipients={recipients.data ?? []}
         loading={recipients.isPending}
@@ -779,13 +884,15 @@ function Preview({
   siteId,
   rule,
   period,
+  kind,
 }: {
   siteId: number
   rule: AlertRule | undefined
   period: Period
+  kind: AlertKind
 }) {
   const p = useAlertPreview(siteId, rule)
-  const summary = p.data ? previewSummary(p.data, period) : undefined
+  const summary = p.data && kind !== 'stopped' ? previewSummary(p.data, period) : undefined
   return (
     <div className="flex flex-col gap-1 rounded-md bg-subtle p-3">
       <p className="text-callout text-fg-muted">{t('Preview')}</p>
@@ -798,6 +905,17 @@ function Preview({
           <span className="text-fg-muted">{t('Checking…')}</span>
         ) : p.isError ? (
           <span className="text-danger">{p.error.message}</span>
+        ) : kind === 'stopped' && p.data ? (
+          p.data.last_event_at ? (
+            <>
+              <span className="font-medium">{t('Last event')}</span>{' '}
+              <RelTime iso={p.data.last_event_at} />
+            </>
+          ) : (
+            <span className="text-fg-muted">
+              {t('No events yet. The alert starts watching after the first event.')}
+            </span>
+          )
         ) : summary ? (
           <>
             <span className="font-medium">{summary.headline}</span>

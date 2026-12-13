@@ -177,6 +177,13 @@ var ruleKeys = map[string][4]string{
 	PeriodWeek: {"%s above %s per week", "%s below %s per week", "%s up %s vs previous week", "%s down %s vs previous week"},
 }
 
+// unusualKeys are the unusual-change rule sentences per period.
+var unusualKeys = map[string]string{
+	PeriodHour: "%s unusual for this hour of the week",
+	PeriodDay:  "%s unusual for this weekday",
+	PeriodWeek: "%s unusual compared with recent weeks",
+}
+
 // ruleText is an alert rule in words: "Visits below 100 per day", "Bounce rate up 5 pp vs previous week".
 func ruleText(l labels, r AlertRule, currency string) string {
 	name, unit, _ := l.metric(r.Metric)
@@ -185,6 +192,13 @@ func ruleText(l labels, r AlertRule, currency string) string {
 		keys = ruleKeys[PeriodDay]
 	}
 	switch r.Condition {
+	case TrackingStopped:
+		if r.Threshold == 1 {
+			return l.t("No events for 1 hour")
+		}
+		return l.t("No events for %d hours", int(r.Threshold))
+	case Unusual:
+		return l.t(unusualKeys[r.Period], name)
 	case Above:
 		return l.t(keys[0], name, formatValue(l.lang, r.Threshold, unit, currency))
 	case Below:

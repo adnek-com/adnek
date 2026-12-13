@@ -2,7 +2,7 @@ adnek {{ .Chart.AppVersion }} is deployed as release "{{ .Release.Name }}" in na
 {{- $fullname := include "adnek.fullname" . }}
 {{- $api := printf "%s-%s" $fullname (ternary "all" "api" (eq .Values.mode "all")) }}
 
-1. Check the pods (migrations ran in the pre-install/pre-upgrade Job "{{ $fullname }}-migrate"):
+1. Check the pods (migrations run in the Job with app.kubernetes.io/component=migrate, migrations.hook={{ .Values.migrations.hook }}):
    kubectl -n {{ .Release.Namespace }} get pods -l app.kubernetes.io/instance={{ .Release.Name }}
 
 2. Create the first administrator, organisation and site (prints a one-time password link and the tracking snippet):
@@ -22,8 +22,25 @@ WARNING: config.ADNEK_TRUSTED_PROXIES is empty, so X-Forwarded-For from the ingr
    gets the ingress pod's IP (visitor counts, geo, IP exclusions and per-IP rate limits are wrong). Set it to your
    ingress controller's pod CIDR only (e.g. 10.244.0.0/16), never a broad range such as 10.0.0.0/8 (see values.yaml).
 {{- end }}
-{{- if and (not .Values.secrets.existingSecret) (not .Values.secrets.secretKey) }}
+{{- if and .Values.config.ADNEK_TRUSTED_PROXIES (not .Values.networkPolicy.enabled) }}
 
-NOTE: secrets.secretKey (ADNEK_SECRET_KEY) is not set, so authenticator apps (TOTP) and passkeys are disabled.
+WARNING: config.ADNEK_TRUSTED_PROXIES is set but networkPolicy.enabled is false: every pod inside the trusted range
+   (in practice the whole pod network) can reach adnek directly and forge X-Forwarded-For. Enable networkPolicy with
+   ingressFrom set to your ingress controller's namespace, or restrict access to port 8080 another way.
+{{- end }}
+{{- $baseHost := (urlParse (toString .Values.config.ADNEK_BASE_URL)).hostname }}
+{{- if and .Values.ingress.enabled (ne .Values.ingress.host $baseHost) }}
+
+WARNING: ingress.host ({{ .Values.ingress.host }}) differs from the host of config.ADNEK_BASE_URL ({{ $baseHost }}).
+   Snippets, the OAuth issuer, passkeys and links use ADNEK_BASE_URL; list extra UI hosts in config.ADNEK_ADMIN_HOSTS.
+{{- end }}
+{{- if and (include "adnek.createSecret" .) (not .Values.secrets.secretKey) }}
+
+WARNING: secrets.secretKey (ADNEK_SECRET_KEY) is not set (secrets.allowMissingSecretKey). Until it is:
+   - the collector drops every user ID (lost for good, they cannot be recovered later),
+   - SSO sign-in is refused,
+   - notification channels (Slack, Teams, webhooks) are off,
+   - authenticator apps (TOTP) and passkeys are off,
+   - links to visits and visitors stop working after every restart.
    Generate one with `openssl rand -base64 32` and keep a backup of it.
 {{- end }}

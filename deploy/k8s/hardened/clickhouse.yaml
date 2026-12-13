@@ -1,0 +1,177 @@
+# Single-node ClickHouse for a hardened cluster (docs/install/kubernetes-helm.md, "ClickHouse on a hardened cluster"):
+# passes Pod Security "restricted" (uid/gid 101, no capabilities, RuntimeDefault seccomp, read-only root filesystem),
+# keeps its data on one PVC that survives deleting the StatefulSet, is tuned for a small node, and backs up nightly to
+# S3-compatible storage with the credentials in the server's environment, never in a query.
+#
+# Before applying, create the Secret "clickhouse-credentials" (e.g. as a SealedSecret) with the keys
+#   password               password of the user adnek  -> ADNEK_CLICKHOUSE_URL=clickhouse://adnek:<password>@clickhouse:9000/adnek
+#   s3-access-key-id       access key of the backup bucket
+#   s3-secret-access-key   its secret
+# and replace https://s3.example.com/my-bucket/adnek-ch/ (every place in this file) with your bucket's URL. Optional read-only user
+# for the analytics queries (ADNEK_CLICKHOUSE_READ_URL, docs/configuration.md "Read-only ClickHouse user"):
+#   kubectl create configmap clickhouse-reader --from-file=adnek-reader.xml=deploy/compose/clickhouse-reader.xml
+# plus the key reader-password in the Secret above.
+#   kubectl -n adnek apply -f clickhouse.yaml
+apiVersion: v1
+kind: ConfigMap
+metadata: { name: clickhouse-config, labels: { app.kubernetes.io/name: clickhouse, app.kubernetes.io/part-of: adnek } }
+data:
+  # config.d: small-node tuning, no system log tables (they write constantly), logs to the console, S3 credentials
+  # for BACKUP ... TO S3() from the environment (matched by URL prefix).
+  adnek.xml: |
+    <clickhouse>
+        <logger><level>information</level><console>1</console></logger>
+        <mark_cache_size>134217728</mark_cache_size>
+        <uncompressed_cache_size>0</uncompressed_cache_size>
+        <max_server_memory_usage_to_ram_ratio>0.85</max_server_memory_usage_to_ram_ratio>
+        <query_log remove="1"/>
+        <query_thread_log remove="1"/>
+        <query_views_log remove="1"/>
+        <query_metric_log remove="1"/>
+        <trace_log remove="1"/>
+        <text_log remove="1"/>
+        <metric_log remove="1"/>
+        <asynchronous_metric_log remove="1"/>
+        <asynchronous_insert_log remove="1"/>
+        <processors_profile_log remove="1"/>
+        <part_log remove="1"/>
+        <latency_log remove="1"/>
+        <error_log remove="1"/>
+        <session_log remove="1"/>
+        <opentelemetry_span_log remove="1"/>
+        <backup_log remove="1"/>
+        <s3queue_log remove="1"/>
+        <blob_storage_log remove="1"/>
+        <s3>
+            <adnek_backup>
+                <endpoint>https://s3.example.com/my-bucket/adnek-ch/</endpoint>
+                <access_key_id from_env="S3_ACCESS_KEY_ID"/>
+                <secret_access_key from_env="S3_SECRET_ACCESS_KEY"/>
+            </adnek_backup>
+        </s3>
+    </clickhouse>
+  # users.d: limits of the default profile (the user adnek uses it) for a node with ~1.5 GiB for ClickHouse.
+  adnek-profile.xml: |
+    <clickhouse>
+        <profiles>
+            <default>
+                <max_threads>2</max_threads>
+                <max_memory_usage>805306368</max_memory_usage>
+            </default>
+        </profiles>
+    </clickhouse>
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: clickhouse
+  labels: { app.kubernetes.io/name: clickhouse, app.kubernetes.io/part-of: adnek }
+  annotations:
+    # Argo CD: never delete or prune the database together with the Application.
+    argocd.argoproj.io/sync-options: Delete=false,Prune=false
+spec:
+  serviceName: clickhouse
+  replicas: 1
+  selector: { matchLabels: { app.kubernetes.io/name: clickhouse } }
+  # Deleting the StatefulSet (or scaling it down) keeps the data PVC.
+  persistentVolumeClaimRetentionPolicy: { whenDeleted: Retain, whenScaled: Retain }
+  template:
+    metadata: { labels: { app.kubernetes.io/name: clickhouse, app.kubernetes.io/part-of: adnek } }
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 101          # the image's clickhouse user
+        runAsGroup: 101
+        fsGroup: 101            # makes the PVC and the emptyDirs writable for it
+        fsGroupChangePolicy: OnRootMismatch
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: clickhouse
+          image: clickhouse/clickhouse-server:25.8
+          env:
+            - { name: CLICKHOUSE_DB, value: adnek }
+            - { name: CLICKHOUSE_USER, value: adnek }
+            - { name: CLICKHOUSE_PASSWORD, valueFrom: { secretKeyRef: { name: clickhouse-credentials, key: password } } }
+            - { name: CLICKHOUSE_DO_NOT_CHOWN, value: "1" }   # the entrypoint must not chown as non-root
+            - { name: S3_ACCESS_KEY_ID, valueFrom: { secretKeyRef: { name: clickhouse-credentials, key: s3-access-key-id } } }
+            - { name: S3_SECRET_ACCESS_KEY, valueFrom: { secretKeyRef: { name: clickhouse-credentials, key: s3-secret-access-key } } }
+            - { name: ADNEK_READER_PASSWORD, valueFrom: { secretKeyRef: { name: clickhouse-credentials, key: reader-password, optional: true } } }
+          ports: [{ name: native, containerPort: 9000 }, { name: http, containerPort: 8123 }]
+          startupProbe: { httpGet: { path: /ping, port: http }, periodSeconds: 5, failureThreshold: 60 }
+          readinessProbe: { httpGet: { path: /ping, port: http }, periodSeconds: 5 }
+          livenessProbe: { httpGet: { path: /ping, port: http }, periodSeconds: 10, failureThreshold: 6 }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: [ALL] }
+          # ClickHouse caps itself at 85% of the limit (max_server_memory_usage_to_ram_ratio above).
+          resources:
+            requests: { cpu: 250m, memory: 1Gi }
+            limits: { memory: 2Gi }
+          volumeMounts:
+            - { name: data, mountPath: /var/lib/clickhouse }
+            - { name: config, mountPath: /etc/clickhouse-server/config.d/adnek.xml, subPath: adnek.xml }
+            # The entrypoint writes the user adnek into users.d, so it is an emptyDir; the profile sits on top.
+            - { name: users-d, mountPath: /etc/clickhouse-server/users.d }
+            - { name: config, mountPath: /etc/clickhouse-server/users.d/adnek-profile.xml, subPath: adnek-profile.xml }
+            - { name: reader, mountPath: /etc/clickhouse-server/users.d/adnek-reader.xml, subPath: adnek-reader.xml }
+            - { name: logs, mountPath: /var/log/clickhouse-server }
+            - { name: tmp, mountPath: /tmp }
+      volumes:
+        - { name: config, configMap: { name: clickhouse-config } }
+        - { name: reader, configMap: { name: clickhouse-reader, optional: true } }
+        - { name: users-d, emptyDir: { sizeLimit: 16Mi } }
+        - { name: logs, emptyDir: { sizeLimit: 256Mi } }
+        - { name: tmp, emptyDir: { sizeLimit: 1Gi } }
+  volumeClaimTemplates:
+    - metadata: { name: data }
+      spec:
+        accessModes: [ReadWriteOnce]
+        resources: { requests: { storage: 20Gi } }
+---
+apiVersion: v1
+kind: Service
+metadata: { name: clickhouse, labels: { app.kubernetes.io/name: clickhouse, app.kubernetes.io/part-of: adnek } }
+spec:
+  selector: { app.kubernetes.io/name: clickhouse }
+  ports: [{ name: native, port: 9000 }, { name: http, port: 8123 }]
+---
+# Nightly BACKUP to S3. The server holds the credentials (s3 section above); the query only names the target.
+# Restore: RESTORE DATABASE adnek FROM S3('https://s3.example.com/my-bucket/adnek-ch/<date>') with adnek scaled to 0.
+apiVersion: batch/v1
+kind: CronJob
+metadata: { name: clickhouse-backup, labels: { app.kubernetes.io/name: clickhouse-backup, app.kubernetes.io/part-of: adnek } }
+spec:
+  schedule: "30 3 * * *"
+  concurrencyPolicy: Forbid
+  jobTemplate:
+    spec:
+      backoffLimit: 2
+      template:
+        metadata: { labels: { app.kubernetes.io/name: clickhouse-backup, app.kubernetes.io/part-of: adnek } }
+        spec:
+          restartPolicy: Never
+          automountServiceAccountToken: false
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 101
+            runAsGroup: 101
+            seccompProfile: { type: RuntimeDefault }
+          containers:
+            - name: backup
+              image: clickhouse/clickhouse-server:25.8
+              env:
+                - { name: CLICKHOUSE_PASSWORD, valueFrom: { secretKeyRef: { name: clickhouse-credentials, key: password } } }
+              command: [sh, -euc]
+              args:
+                - >-
+                  clickhouse-client --host clickhouse --user adnek --password "$CLICKHOUSE_PASSWORD"
+                  --query "BACKUP DATABASE adnek TO S3('https://s3.example.com/my-bucket/adnek-ch/$(date -u +%F)')"
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities: { drop: [ALL] }
+              resources:
+                requests: { cpu: 10m, memory: 64Mi }
+                limits: { memory: 512Mi }

@@ -27,6 +27,8 @@ import (
 const (
 	alertsDescription = "Alerts watch one metric of a site per complete hour, day or week (site time zone) and notify " +
 		"org members by email and notification channels once when the condition starts to hold and once when it stops. " +
+		"Two more conditions: tracking_stopped (no event on the site for threshold hours) and unusual (the value leaves " +
+		"the range expected from the same weekday, and hour, of the last baseline_weeks weeks). " +
 		"Reading needs stats:read on the site, writing alerts:write."
 	reportsDescription = "Scheduled reports email key figures and top lists of one or more sites to org members " +
 		"(verified addresses with stats:read on every site of the report, checked at send time). Listing shows the " +
@@ -46,14 +48,16 @@ type AlertFields struct {
 
 // AlertPatch changes some fields of an alert; omitted fields stay. Changing the rule resets its state.
 type AlertPatch struct {
-	Name      *string         `json:"name,omitempty" minLength:"1" maxLength:"100"`
-	Metric    *string         `json:"metric,omitempty" minLength:"1" maxLength:"100"`
-	Filter    *string         `json:"filter,omitempty" maxLength:"4000"`
-	Period    *string         `json:"period,omitempty" enum:"hour,day,week"`
-	Condition *string         `json:"condition,omitempty" enum:"above,below,change_pct_up,change_pct_down"`
-	Threshold *float64        `json:"threshold,omitempty"`
-	Channels  *notify.Targets `json:"channels,omitempty"`
-	Enabled   *bool           `json:"enabled,omitempty"`
+	Name          *string         `json:"name,omitempty" minLength:"1" maxLength:"100"`
+	Metric        *string         `json:"metric,omitempty" minLength:"1" maxLength:"100"`
+	Filter        *string         `json:"filter,omitempty" maxLength:"4000"`
+	Period        *string         `json:"period,omitempty" enum:"hour,day,week"`
+	Condition     *string         `json:"condition,omitempty" enum:"above,below,change_pct_up,change_pct_down,tracking_stopped,unusual"`
+	Threshold     *float64        `json:"threshold,omitempty"`
+	BaselineWeeks *int            `json:"baseline_weeks,omitempty" minimum:"0" maximum:"8"`
+	MinChange     *float64        `json:"min_change,omitempty" minimum:"0"`
+	Channels      *notify.Targets `json:"channels,omitempty"`
+	Enabled       *bool           `json:"enabled,omitempty"`
 }
 
 // AlertView is an alert with what the caller may do.
@@ -426,6 +430,8 @@ func registerAlerts(api huma.API, h *handlers) {
 		set(&a.Period, b.Period)
 		set(&a.Condition, b.Condition)
 		set(&a.Threshold, b.Threshold)
+		set(&a.BaselineWeeks, b.BaselineWeeks)
+		set(&a.MinChange, b.MinChange)
 		set(&a.Channels, b.Channels)
 		set(&a.Enabled, b.Enabled)
 		a.Name = strings.TrimSpace(a.Name)

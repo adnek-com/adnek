@@ -40,9 +40,11 @@ var (
 
 // FunnelStep is one ordered step of a funnel.
 type FunnelStep struct {
-	Type  string `json:"type" enum:"path_equals,path_starts_with,path_contains,event_name,goal_id" doc:"A pageview whose path equals, starts with or contains value, a custom event named value, or an action that converts the goal with id value." jsonschema:"path_equals, path_starts_with, path_contains (value = path starting with /), event_name (value = custom event name) or goal_id (value = goal id from list_goals)."`
+	Type  string `json:"type" enum:"path_equals,path_starts_with,path_contains,path_matches,event_name,goal_id" doc:"A pageview whose path equals, starts with, contains or matches (path_matches, * = any characters) value, a custom event named value, or an action that converts the goal with id value." jsonschema:"path_equals, path_starts_with, path_contains, path_matches (value = path starting with /; path_matches: * = any characters), event_name (value = custom event name) or goal_id (value = goal id from list_goals)."`
 	Value string `json:"value" minLength:"1" maxLength:"512" doc:"Path (starting with /), event name or goal id; case-sensitive." jsonschema:"Path (starting with /), event name or goal id; case-sensitive."`
 	Label string `json:"label,omitempty" maxLength:"100" doc:"Optional display name of the step." jsonschema:"Optional display name of the step."`
+	// Conditions narrow an event_name step to events whose custom properties match (AND).
+	Conditions []PropCondition `json:"conditions,omitempty" maxItems:"5" doc:"event_name steps only: up to 5 custom property conditions, all must match on the step's event." jsonschema:"event_name steps only: up to 5 custom property conditions {key, op (eq, neq, contains, starts_with), value}, all must match."`
 }
 
 // FunnelDefinition is what a funnel counts; it is evaluated at query time on stored events (retroactive).
@@ -97,7 +99,7 @@ func (d *FunnelDefinition) Validate() error {
 			return bad("step %d: label must be at most %d characters", n, MaxStepLabel)
 		}
 		switch s.Type {
-		case MatchPathEquals, MatchPathStartsWith, MatchPathContains:
+		case MatchPathEquals, MatchPathStartsWith, MatchPathContains, MatchPathMatches:
 			if !strings.HasPrefix(s.Value, "/") {
 				return bad("step %d: a path must start with /", n)
 			}
@@ -107,7 +109,16 @@ func (d *FunnelDefinition) Validate() error {
 				return bad("step %d: value must be a goal id", n)
 			}
 		default:
-			return bad("step %d: type must be path_equals, path_starts_with, path_contains, event_name or goal_id", n)
+			return bad("step %d: type must be path_equals, path_starts_with, path_contains, path_matches, event_name or goal_id", n)
+		}
+		if len(s.Conditions) > 0 && s.Type != MatchEventName {
+			return bad("step %d: property conditions need type event_name", n)
+		}
+		if err := validateConditions(s.Conditions); err != nil {
+			return bad("step %d: %s", n, err)
+		}
+		if len(s.Conditions) == 0 {
+			s.Conditions = nil
 		}
 	}
 	switch d.Mode {

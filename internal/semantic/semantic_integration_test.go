@@ -190,4 +190,36 @@ func TestIntegrationEngine(t *testing.T) {
 			}
 		})
 	}
+
+	// T-14: visit_bot flags 3+ actions within 1 s. Site 2, so the cases above keep their numbers:
+	// visit 20 loads three pages in 0.6 s, visit 21 is visit A's pace.
+	bot := func(session uint64, at time.Duration, path string) event.Event {
+		e := ev(session, session, at, event.TypePageview, path, "", "/")
+		e.SiteID = 2
+		return e
+	}
+	if err := db.WriteEvents(ctx, []event.Event{
+		bot(20, 9*time.Hour, "/"), bot(20, 9*time.Hour+300*time.Millisecond, "/a"), bot(20, 9*time.Hour+600*time.Millisecond, "/b"),
+		bot(21, 9*time.Hour, "/"), bot(21, 9*time.Hour+30*time.Second, "/a"), bot(21, 9*time.Hour+60*time.Second, "/b"),
+	}); err != nil {
+		t.Fatal(err)
+	}
+	for name, q := range map[string]semantic.Query{
+		"by visit_bot": {Metrics: []string{"visits"}, Dimensions: []string{"visit_bot"}, Sort: []semantic.Sort{{Field: "visit_bot"}}},
+		"without suspected bots": {Metrics: []string{"visits"},
+			Filters: []semantic.Filter{{Dimension: "visit_bot", Op: "eq", Values: []string{"not suspected"}}}},
+	} {
+		q.SiteIDs, q.From, q.To = []uint32{2}, base.From, base.To
+		res, err := eng.Run(ctx, semantic.Scope{OrgID: 1, SiteIDs: q.SiteIDs}, q)
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		want := [][]any{{"not suspected", uint64(1)}, {"suspected", uint64(1)}}
+		if len(q.Filters) > 0 {
+			want = [][]any{{uint64(1)}}
+		}
+		if !reflect.DeepEqual(res.Rows, want) {
+			t.Errorf("%s: rows = %#v, want %#v", name, res.Rows, want)
+		}
+	}
 }

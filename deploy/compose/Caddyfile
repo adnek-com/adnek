@@ -37,5 +37,14 @@ https:// {
 		on_demand
 	}
 	encode zstd gzip
+	# sendBeacon sends the browser's cookies for the tracking host, i.e. every cookie the tracked sites set for their
+	# whole domain (app session cookies too). adnek reads only its opt-out cookie adnek_ignore (docs/tracking/multi-domain.md):
+	# drop every other cookie here, so none reaches adnek or a log.
+	@cookies {
+		header Cookie *
+		not header_regexp Cookie (^|;\s*)adnek_ignore=1(;|$)
+	}
+	request_header @cookies -Cookie
+	request_header Cookie (^|.*;\s*)(adnek_ignore=1)(;.*|$) $2
 	reverse_proxy adnek:8080
 }

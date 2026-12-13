@@ -71,6 +71,10 @@ func (failingStore) Session(context.Context, uint32, uint64, time.Time, session.
 	return session.Session{}, errors.New("valkey down")
 }
 
+func (failingStore) Adopt(context.Context, uint32, uint64, uint64, time.Time) error {
+	return errors.New("valkey down")
+}
+
 func raw(site uint32, vid uint64, at time.Time, url string) event.Raw {
 	return event.Raw{EventID: uuid.New(), SiteID: site, VisitorID: vid, Timestamp: at, URL: url}
 }

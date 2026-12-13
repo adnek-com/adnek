@@ -51,6 +51,15 @@ for (const [id, dir] of [...mods].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0
   pkgs.push({ id, section: 'go', files: licenseFiles(dir) })
 }
 
+// Data vendored into the repository and embedded in the binary, each directory with its licence file.
+const DATA = [
+  {
+    id: 'crawler-user-agents (github.com/monperrus/crawler-user-agents), bot list',
+    dir: 'internal/bots/data',
+  },
+]
+for (const d of DATA) pkgs.push({ id: d.id, section: 'data', files: licenseFiles(d.dir) })
+
 // JS: production dependencies of the web UI (a superset of what the bundle contains). The tracker has none.
 const byLicense = JSON.parse(
   // execSync: pnpm is a .cmd shim on Windows, which execFile cannot start.
@@ -96,6 +105,9 @@ const out = [
   '',
   'Go modules linked into the adnek binary:',
   ...pkgs.filter((p) => p.section === 'go').map((p) => `  ${p.id}`),
+  '',
+  'Data embedded in the adnek binary:',
+  ...DATA.map((d) => `  ${d.id}`),
   '',
   'JavaScript packages of the web UI:',
   ...js.map((p) => `  ${p.id}`),

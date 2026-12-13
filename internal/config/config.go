@@ -81,8 +81,9 @@ type Config struct {
 
 	// Abuse limits (docs/configuration.md). HTTPReadTimeout bounds reading request headers and body on the main port.
 	HTTPReadTimeout time.Duration `env:"ADNEK_HTTP_READ_TIMEOUT" envDefault:"15s"`
-	// SessionMaxBytes is the heap budget of the in-memory session store (default 256 MiB, for a 1 GiB worker).
-	SessionMaxBytes int `env:"ADNEK_SESSION_MAX_BYTES" envDefault:"268435456"`
+	// SessionMaxBytes is the heap budget of the in-memory session store; 0 (unset): 25 % of the container memory
+	// limit, 256 MiB without one (app.tuneMemory).
+	SessionMaxBytes int `env:"ADNEK_SESSION_MAX_BYTES"`
 	// CollectorRate/Burst: per client address (IPv4 address, IPv6 /64) token bucket of tracked events; rate 0 disables.
 	CollectorRate  float64 `env:"ADNEK_COLLECTOR_RATE" envDefault:"50"`
 	CollectorBurst int     `env:"ADNEK_COLLECTOR_BURST" envDefault:"200"`

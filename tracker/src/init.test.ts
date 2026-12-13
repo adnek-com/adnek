@@ -8,6 +8,8 @@ const API = 'https://analytics.example.com/api/event'
 const beacon = vi.fn<(url: string | URL, data?: BodyInit | null) => boolean>(() => true)
 type adnek = (...args: unknown[]) => void
 const adnek: adnek = (...args) => (window as unknown as { adnek: adnek }).adnek(...args)
+// SPA pageviews wait a task (so routers can set the title first).
+const tick = () => new Promise((r) => setTimeout(r))
 
 // Returns the payloads sent since the last call.
 async function sent() {
@@ -52,27 +54,48 @@ describe('tracker', () => {
     const [early, pv, ...rest] = await sent()
     expect(rest).toEqual([])
     expect(early).toMatchObject({ site: 7, type: 'event', name: 'early' })
+    // Without consent nothing is read from the device: no screen size, no language (the collector takes the
+    // Accept-Language header), no storage.
     expect(pv).toEqual({
       site: 7,
       type: 'pageview',
       url: location.href,
       title: 'Home',
-      screen: `${screen.width}x${screen.height}`,
-      lang: navigator.language,
       consent: false,
     })
+    expect(localStorage.length).toBe(0)
   })
 
-  it('tracks SPA navigations once per URL, ignoring fragments', async () => {
+  it('tracks SPA navigations once per URL, ignoring fragments, after the router set the title', async () => {
     history.pushState({}, '', '/a?x=1')
+    document.title = 'Page A' // routers set the title right after navigating
+    await tick()
     history.replaceState({}, '', '/a?x=1')
     history.pushState({}, '', '/a?x=1#section')
     window.dispatchEvent(new PopStateEvent('popstate'))
-    history.pushState({}, '', '/b')
-    expect((await sent()).map((p) => [p.type, new URL(p.url).pathname])).toEqual([
-      ['pageview', '/a'],
-      ['pageview', '/b'],
+    await tick()
+    history.pushState({}, '', '/redirect')
+    history.replaceState({}, '', '/b') // a redirect in the same task: one pageview
+    await tick()
+    expect((await sent()).map((p) => [p.type, new URL(p.url).pathname, p.title])).toEqual([
+      ['pageview', '/a', 'Page A'],
+      ['pageview', '/b', 'Page A'],
     ])
+  })
+
+  it('sends virtual pageviews with url, title and props', async () => {
+    adnek('pageview', { url: '/workouts/:id', title: 'Workout', props: { plan: 'pro', bad: null } })
+    const [pv, ...rest] = await sent()
+    expect(rest).toEqual([])
+    expect(pv).toMatchObject({
+      type: 'pageview',
+      url: `${location.origin}/workouts/:id`,
+      title: 'Workout',
+      props: { plan: 'pro' },
+    })
+    history.pushState({}, '', '/b#x') // same real page: still no automatic pageview
+    await tick()
+    expect(await sent()).toEqual([])
   })
 
   it('tracks outlinks and downloads, not internal links or right-clicks', async () => {
@@ -116,40 +139,50 @@ describe('tracker', () => {
     expect(localStorage.getItem('adnek_vid')).toBeNull()
     adnek('event', 'without')
     const [withC, withoutC] = await sent()
-    expect(withC).toMatchObject({ consent: true, vid })
+    expect(withC).toMatchObject({
+      consent: true,
+      vid,
+      screen: `${screen.width}x${screen.height}`,
+      lang: navigator.language,
+    })
     expect(withoutC.consent).toBe(false)
-    expect(withoutC.vid).toBeUndefined()
+    expect([withoutC.vid, withoutC.screen, withoutC.lang]).toEqual([
+      undefined,
+      undefined,
+      undefined,
+    ])
   })
 
-  it('sends nothing when opted out', async () => {
-    localStorage.setItem('adnek_ignore', '1')
-    adnek('pageview')
-    adnek('event', 'x')
-    expect(await sent()).toEqual([])
-    localStorage.removeItem('adnek_ignore')
-  })
-
-  it('opts out and back in via adnek("optout") / adnek("optin")', async () => {
+  it('opts out and back in through the tracking host (adnek("optout") / adnek("optin"))', async () => {
+    const fetchMock = vi.fn(() => Promise.resolve(new Response(null, { status: 204 })))
+    vi.stubGlobal('fetch', fetchMock)
     adnek('consent', true)
     adnek('optout')
-    expect(localStorage.getItem('adnek_ignore')).toBe('1')
-    expect(localStorage.getItem('adnek_vid')).toBeNull()
+    expect(fetchMock).toHaveBeenLastCalledWith(
+      new URL('https://analytics.example.com/api/optout'),
+      expect.objectContaining({ method: 'POST', credentials: 'include' }),
+    )
+    expect(localStorage.length).toBe(0) // the opt-out lives in the tracking host's cookie; the consent id is gone
     adnek('event', 'x')
     expect(await sent()).toEqual([])
     adnek('optin')
-    expect(localStorage.getItem('adnek_ignore')).toBeNull()
+    expect(fetchMock).toHaveBeenLastCalledWith(
+      new URL('https://analytics.example.com/api/optin'),
+      expect.anything(),
+    )
     adnek('event', 'y')
     expect((await sent()).map((p) => p.name)).toEqual(['y'])
+    vi.unstubAllGlobals()
   })
 
-  it('falls back to fetch keepalive when sendBeacon refuses', () => {
+  it('falls back to fetch keepalive with credentials (the opt-out cookie) when sendBeacon refuses', () => {
     const fetchMock = vi.fn(() => Promise.resolve(new Response(null, { status: 202 })))
     vi.stubGlobal('fetch', fetchMock)
     beacon.mockReturnValueOnce(false)
     adnek('event', 'fallback')
     expect(fetchMock).toHaveBeenCalledWith(
       API,
-      expect.objectContaining({ method: 'POST', keepalive: true, credentials: 'omit' }),
+      expect.objectContaining({ method: 'POST', keepalive: true, credentials: 'include' }),
     )
     vi.unstubAllGlobals()
     beacon.mockClear()

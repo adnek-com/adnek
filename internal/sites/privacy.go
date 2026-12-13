@@ -17,6 +17,7 @@ const (
 	MaxExcludedUserAgents  = 50
 	MaxExcludedQueryParams = 50
 	MaxAllowedHosts        = 50
+	MaxReferralExclusions  = 50
 	maxUAPattern           = 200
 	maxParamName           = 100
 )
@@ -31,7 +32,8 @@ const DefaultRetentionMonths = 25
 var DefaultExcludedQueryParams = []string{
 	"email", "e-mail", "mail", "token", "access_token", "auth", "password", "pass", "pwd", "key", "apikey",
 	"api_key", "session", "sessionid", "sid", "code", "otp", "phone", "tel",
-	"adnek_xd", // cross-domain linking parameter: read by tracker and collector, never stored
+	"adnek_xd",    // cross-domain linking parameter: read by tracker and collector, never stored
+	"adnek_debug", // debug mode of the tracker (docs/tracking/README.md#troubleshooting)
 }
 
 // ErrInvalidPrivacy wraps every Privacy.Validate error.
@@ -47,6 +49,7 @@ type Privacy struct {
 	ExcludedUserAgents  []string `json:"excluded_user_agents" nullable:"false" maxItems:"50" doc:"Requests whose user agent contains one of these strings (case-insensitive) are dropped."`
 	ExcludedQueryParams []string `json:"excluded_query_params" nullable:"false" maxItems:"50" doc:"Query parameter names (case-insensitive) removed from page URLs and referrers before storage, in addition to the defaults. utm_* and mtm_* cannot be removed."`
 	AllowedHosts        []string `json:"allowed_hosts" nullable:"false" maxItems:"50" doc:"Extra host names whose pages may send events for this site (each with its subdomains), e.g. a staging host or localhost. The site domain and its subdomains are always allowed; events from other hosts are dropped."`
+	ReferralExclusions  []string `json:"referral_exclusions" nullable:"false" maxItems:"50" doc:"Host names (each with its subdomains) that never count as a referrer of this site, e.g. checkout.stripe.com or accounts.google.com: a visit arriving from them is direct. Referrers on the site's own (registrable) domain and its allowed hosts never count anyway."`
 	// RetentionRanAt is read-only: when the retention job last finished for the site.
 	RetentionRanAt *time.Time `json:"retention_ran_at" readOnly:"true" doc:"When the daily retention job last finished for this site; null if it has not run."`
 	ConsentMode    string     `json:"consent_mode" enum:"optional,cookieless,required" doc:"optional: cookieless counting, and visitors who consent get a persistent visitor id; cookieless: never a persistent id, consent is ignored; required: events without consent are dropped (use data-require-consent in the snippet). See docs/privacy-and-compliance.md."`
@@ -86,7 +89,7 @@ func (s Site) PrivacySettings() Privacy {
 func DefaultPrivacy() Privacy {
 	return Privacy{RetentionMonths: DefaultRetentionMonths, RespectDNT: true,
 		ExcludedIPs: []string{}, ExcludedUserAgents: []string{}, ExcludedQueryParams: []string{}, AllowedHosts: []string{},
-		ConsentMode: ConsentOptional, LocationDetail: LocationCity}
+		ReferralExclusions: []string{}, ConsentMode: ConsentOptional, LocationDetail: LocationCity}
 }
 
 // Validate normalises the lists in place (trimmed, empty entries and duplicates dropped, user agents and
@@ -147,7 +150,18 @@ func (p *Privacy) Validate() error {
 	if err != nil {
 		return err
 	}
+	refs, err := normalize(p.ReferralExclusions, MaxReferralExclusions, "referral_exclusions", func(s string) (string, error) {
+		h, err := NormalizeDomain(s)
+		if err != nil {
+			return "", fmt.Errorf("%q is not a host name, e.g. checkout.stripe.com", s)
+		}
+		return strings.TrimPrefix(h, "www."), nil
+	})
+	if err != nil {
+		return err
+	}
 	p.ExcludedIPs, p.ExcludedUserAgents, p.ExcludedQueryParams, p.AllowedHosts = ips, uas, params, hosts
+	p.ReferralExclusions = refs
 	return nil
 }
 

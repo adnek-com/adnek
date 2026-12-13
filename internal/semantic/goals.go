@@ -38,8 +38,8 @@ type goalSpec struct {
 	cond  string // trusted SQL condition matching one converting action; "0" if no goal applies
 	args  []any
 	value float64 // revenue per conversion
-	// tracked: a manual goal's revenue is the value sent with its conversion (the highest in the visit), value
-	// where none was sent; once per converting visit like the conversion.
+	// tracked: a manual goal's (or a value_mode event goal's) revenue is the value sent with its conversion (the
+	// highest in the visit), value where none was sent; once per converting visit like the conversion.
 	tracked bool
 }
 
@@ -63,8 +63,11 @@ func goalCondition(g sites.Goal, scope string, scopeArgs []any) (string, []any) 
 		c = "type = 'pageview' AND startsWith(path, ?)"
 	case sites.MatchPathContains:
 		c = "type = 'pageview' AND position(path, ?) > 0"
+	case sites.MatchPathMatches: // * = any characters; LIKE metacharacters of the pattern are escaped
+		return "(site_id = ? AND type = 'pageview' AND path LIKE ?)", []any{g.SiteID, sites.LikePattern(g.MatchValue)}
 	case sites.MatchEventName:
-		c = "type = 'event' AND name = ?"
+		c, a := propConditions(g.Conditions)
+		return "(site_id = ? AND type = 'event' AND name = ?" + c + ")", append([]any{g.SiteID, g.MatchValue}, a...)
 	case sites.MatchManual: // the id is a number: safe to inline
 		return "(site_id = ? AND type = 'event' AND name = 'goal:" + strconv.FormatInt(g.ID, 10) + "')", []any{g.SiteID}
 	case sites.MatchVisitDuration, sites.MatchPagesPerVisit:
@@ -87,6 +90,23 @@ func goalCondition(g sites.Goal, scope string, scopeArgs []any) (string, []any) 
 		return "0", nil
 	}
 	return "(site_id = ? AND " + c + ")", []any{g.SiteID, g.MatchValue}
+}
+
+// propConditions returns " AND <condition>" per prop condition (key and value bound, never inlined) and the args.
+// The op is checked against the four supported ones; anything else matches nothing (the store validates first).
+func propConditions(cs []sites.PropCondition) (string, []any) {
+	var b strings.Builder
+	var args []any
+	for _, c := range cs {
+		switch c.Op {
+		case sites.CondEq, sites.CondNeq, sites.CondContains, sites.CondStartsWith:
+			b.WriteString(" AND " + condition("props[?]", c.Op, 1))
+			args = append(args, c.Key, c.Value)
+		default:
+			b.WriteString(" AND 0")
+		}
+	}
+	return b.String(), args
 }
 
 // usesGoals reports whether any metric id needs goal definitions.
@@ -143,7 +163,9 @@ func (c *Catalog) resolveGoalMetric(id string, siteIDs []uint32, goals []sites.G
 	}
 	g := goals[i]
 	cond, args := goalCondition(g, scope, scopeArgs)
-	spec := &goalSpec{kind: kind, key: strconv.FormatInt(gid, 10), cond: cond, args: args, tracked: g.MatchType == sites.MatchManual}
+	spec := &goalSpec{kind: kind, key: strconv.FormatInt(gid, 10), cond: cond, args: args,
+		tracked: g.MatchType == sites.MatchManual || g.ValueMode == sites.ValueEvent}
+
 	if g.Value != nil {
 		spec.value = *g.Value
 	}
@@ -166,39 +188,43 @@ func goalSQL(g *goalSpec, hits, visits string) string {
 	return hits
 }
 
-// goalCache caches each org's goals for ttl.
-// ponytail: entries are never evicted (one small slice per org that queried goals); add eviction for many orgs.
-type goalCache struct {
-	src GoalSource
-	ttl time.Duration
+// orgCache caches each org's definitions (goals, calculated metrics) for ttl.
+// ponytail: entries are never evicted (one small slice per org that queried them); add eviction for many orgs.
+type orgCache[T any] struct {
+	load func(ctx context.Context, orgID uint32) ([]T, error)
+	ttl  time.Duration
 
 	mu sync.Mutex
-	m  map[uint32]cachedGoals
+	m  map[uint32]cachedList[T]
 }
 
-type cachedGoals struct {
-	at    time.Time
-	goals []sites.Goal
+type cachedList[T any] struct {
+	at   time.Time
+	list []T
 }
 
-func (c *goalCache) get(ctx context.Context, orgID uint32, fresh bool) ([]sites.Goal, error) {
+func newOrgCache[T any](load func(ctx context.Context, orgID uint32) ([]T, error), ttl time.Duration) *orgCache[T] {
+	return &orgCache[T]{load: load, ttl: ttl, m: map[uint32]cachedList[T]{}}
+}
+
+func (c *orgCache[T]) get(ctx context.Context, orgID uint32, fresh bool) ([]T, error) {
 	c.mu.Lock()
 	e, ok := c.m[orgID]
 	c.mu.Unlock()
 	if ok && !fresh && time.Since(e.at) < c.ttl {
-		return e.goals, nil
+		return e.list, nil
 	}
-	goals, err := c.src.ListGoalsByOrg(ctx, orgID)
+	list, err := c.load(ctx, orgID)
 	if err != nil {
 		return nil, err
 	}
 	c.mu.Lock()
-	c.m[orgID] = cachedGoals{at: time.Now(), goals: goals}
+	c.m[orgID] = cachedList[T]{at: time.Now(), list: list}
 	c.mu.Unlock()
-	return goals, nil
+	return list, nil
 }
 
-func (c *goalCache) forget(orgID uint32) {
+func (c *orgCache[T]) forget(orgID uint32) {
 	c.mu.Lock()
 	delete(c.m, orgID)
 	c.mu.Unlock()
@@ -207,7 +233,8 @@ func (c *goalCache) forget(orgID uint32) {
 // UseGoals makes goal metrics resolve against src, cached per org for ttl. Without it "conversions"
 // is 0 and every goal:<id> metric is unknown.
 func (e *Engine) UseGoals(src GoalSource, ttl time.Duration) {
-	e.goals = &goalCache{src: src, ttl: ttl, m: map[uint32]cachedGoals{}}
+	e.goals = newOrgCache(src.ListGoalsByOrg, ttl)
+
 }
 
 // ForgetGoals drops the cached goals of an org (call after writing them, so this process sees the change

@@ -4,23 +4,30 @@
 type Opts = { value?: unknown; props?: unknown }
 type Payload = { type: string; [field: string]: unknown }
 type Rec = Record<string, unknown>
-type Command = ((...args: unknown[]) => void) & { q?: ArrayLike<unknown>[]; l?: 1 }
+type Command = ((...args: unknown[]) => void) & { q?: ArrayLike<unknown>[]; l?: 1; d?: unknown[][] }
 
 const DOWNLOAD =
   /\.(7z|apk|avi|bz2|csv|deb|dmg|docx?|epub|exe|gz|iso|mkv|mov|mp3|mp4|msi|odp|ods|odt|pdf|pkg|pptx?|rar|rpm|tar|tgz|wav|xlsx?|xz|zip)$/i
 const PROP_KEY = /^[\w.-]{1,64}$/
 
-// Returns the auto-tracked link type for a click on <a>, or undefined.
-export function linkType(a: HTMLAnchorElement): 'outlink' | 'download' | undefined {
+// Reports whether a host name is one of hosts or a subdomain of one.
+const inHosts = (h: string, hosts: string[]) => hosts.some((d) => h === d || h.endsWith(`.${d}`))
+
+// Returns the auto-tracked link type for a click on <a>, or undefined. Links to the site's own domains
+// (data-domains, subdomains included) are no outlinks.
+export function linkType(
+  a: HTMLAnchorElement,
+  own: string[] = [],
+): 'outlink' | 'download' | undefined {
   const u = new URL(a.href)
   if (!/^https?:$/.test(u.protocol)) return
   if (a.hasAttribute('download') || DOWNLOAD.test(u.pathname)) return 'download'
-  if (u.host !== location.host) return 'outlink'
+  if (u.host !== location.host && !inHosts(u.hostname, own)) return 'outlink'
 }
 
 // Reports whether a link leads to another of the hosts (or their subdomains) of a cross-domain site.
 export const xdHost = (a: HTMLAnchorElement, hosts: string[]) =>
-  a.host !== location.host && hosts.some((h) => a.hostname === h || a.hostname.endsWith(`.${h}`))
+  a.host !== location.host && inHosts(a.hostname, hosts)
 
 // Keeps only what the collector accepts (max 30 keys, valid key, string value <= 256 chars),
 // so one bad prop cannot get the whole event rejected.
@@ -70,16 +77,6 @@ export function ecommerce(type: string, o: Rec): Payload {
   }
 }
 
-// localStorage throws when blocked (sandboxed iframe, strict privacy settings).
-// ponytail: blocked storage means no consent vid and no opt-out flag; nothing else to fall back to.
-const store = <T>(fn: (s: Storage) => T): T | undefined => {
-  try {
-    return fn(localStorage)
-  } catch {
-    return undefined
-  }
-}
-
 const hex = (bytes: Uint8Array) =>
   Array.from(bytes, (x) => x.toString(16).padStart(2, '0')).join('')
 
@@ -98,14 +95,23 @@ export function init(): void {
   if (!(site > 0 && Number.isInteger(site))) return
   const api = data.api || (script.src && `${new URL(script.src).origin}/api/event`)
   if (!api) return
-  let last = ''
+  // Debug mode (data-debug="true" or ?adnek_debug=1): requests wait in dq for the console logger of adnek-ext.js
+  // (debug in ext.ts), which sends them and logs their fate.
+  const dq =
+    data.debug === 'true' || /adnek_debug=1/.test(location.search) ? ([] as unknown[][]) : 0
+  let last = '' // URL of the current page, for its engagement reports
+  let lk = '' // its key (data-spa-query): an SPA navigation to another key is a pageview
   // data-404="true" (on the 404 template): the first pageview carries status=404.
   let notFound = data['404'] === 'true'
   // data-require-consent="true" or adnek('requireConsent') before the first pageview: events wait in memory
-  // (max 30) until adnek('setConsent', true); with a stored consent id (an earlier consent) they go out at
-  // once. granted covers blocked storage for this page.
-  let held: object[] | undefined = data.requireConsent === 'true' ? [] : undefined
+  // (max 30) until adnek('setConsent', true) on this page. granted covers blocked storage for this page.
+  let held: Payload[] | undefined = data.requireConsent === 'true' ? [] : undefined
   let granted = false
+  // Device access (tracking.md, privacy): without consent on this page the tracker reads and stores nothing on the
+  // device. The consent id is read, created or adopted only by adnek('consent', true) and kept in vid; the
+  // opt-out is a cookie of the tracking host that the collector honours (adnek('optout')), never read here.
+  let vid: string | undefined
+  let out = false // opted out on this page
   // Tracking extensions: user id, engaged time, Web Vitals from adnek-ext.js.
   let uid: string | undefined
   let shown = document.hidden ? 0 : Date.now() // visible since (0 = hidden)
@@ -115,7 +121,8 @@ export function init(): void {
   let timer: ReturnType<typeof setTimeout> | undefined
   // data-heartbeat: first heartbeat after this many seconds (default 15, 0 = off), doubling up to 4 minutes.
   const hb = Number(data.heartbeat ?? 15) * 1e3
-  // High-entropy User-Agent Client Hints (Chromium), sent with pageviews for device detection (§10).
+  // High-entropy User-Agent Client Hints (Chromium), sent with pageviews for device detection (§10); only with
+  // data-hints="true" and consent before the first pageview.
   let uadata: unknown
   let sentAt = Date.now()
   let vitals: Rec | undefined = {} // filled by adnek('vitals', …); sent once, with the first engagement
@@ -129,27 +136,72 @@ export function init(): void {
     history.replaceState(history.state, '', xu.href)
   }
   // data-cookieless="true" (sites in consent mode cookieless, e.g. the CNIL preset; the snippet in Settings › Tracking
-  // adds it): no visitor id is ever stored, whatever the page calls, and one from an earlier consent is removed.
+  // adds it): no visitor id is ever read or stored, whatever the page calls.
   const noId = data.cookieless === 'true'
-  if (noId) store((s) => s.removeItem('adnek_vid'))
-  if (xvid) store((s) => s.getItem('adnek_vid') && s.setItem('adnek_vid', xvid))
+  // The consent id: localStorage of this origin, or with data-cookie-domain="example.com" a first-party cookie on
+  // that domain, shared by its subdomains (SameSite=Lax, Secure, 393 days). vs(v) writes v ('' deletes), then
+  // returns what is stored, so blocked storage (sandboxed iframe, privacy settings) reads back as undefined.
+  const cd = data.cookieDomain
+  const vs = (v?: string) => {
+    try {
+      if (v != null && cd)
+        // biome-ignore lint/suspicious/noDocumentCookie: the Cookie Store API is async and missing in Firefox/Safari
+        document.cookie = `adnek_vid=${v};domain=${cd};path=/;max-age=${v ? 34e6 : 0};samesite=lax;secure`
+      else if (v != null)
+        v ? localStorage.setItem('adnek_vid', v) : localStorage.removeItem('adnek_vid')
+      return (
+        (cd
+          ? /(?:^|; )adnek_vid=(\w+)/.exec(document.cookie)?.[1]
+          : localStorage.getItem('adnek_vid')) || undefined
+      )
+    } catch {}
+  }
+  // data-exclude="/admin/* /account/*": nothing is sent from pages whose path matches (* = any characters).
+  const ex = data.exclude
+    ? RegExp(
+        `^(${data.exclude
+          .trim()
+          .split(/[\s,]+/)
+          .map((g) => g.replace(/[^\w/*-]/g, '\\$&').replace(/\*/g, '.*'))
+          .join('|')})$`,
+      )
+    : undefined
+  // data-spa-query="ignore [key …]": an SPA navigation that changes only the query string (filters, tabs, search as
+  // you type) is no pageview, unless one of the listed keys changed.
+  const sq = data.spaQuery?.split(/[\s,]+/)
+  const key = () => {
+    const u = new URL(page())
+    return sq?.[0] === 'ignore'
+      ? u.origin + u.pathname + sq.map((k) => u.searchParams.get(k))
+      : u.href
+  }
 
-  const post = (ev: object) => {
-    if (store((s) => s.getItem('adnek_ignore')) === '1') return
-    const vid = store((s) => s.getItem('adnek_vid')) || undefined
-    if (held && !vid && !granted) {
-      if (held.length < 30) held.push(ev)
+  const post = (ev: Payload) => {
+    if (out) return
+    if (held && !granted) {
+      // Engagement reports are not held: the next one after consent carries the page's total (T-16).
+      if (ev.type !== 'page_engagement' && held.length < 30) held.push(ev)
       return
     }
     sentAt = Date.now()
-    // The user id only goes with consent (a stored visitor id), like the collector keeps it: never cookieless.
-    const body = JSON.stringify({ ...ev, consent: !!vid, vid, uid: vid && uid })
+    // The user id, screen size and language only go with consent (a stored visitor id): never cookieless. Without
+    // them the collector takes the language from the request's Accept-Language header.
+    const body = JSON.stringify({
+      ...ev,
+      consent: !!vid,
+      vid,
+      uid: vid && uid,
+      screen: vid && `${screen.width}x${screen.height}`,
+      lang: vid && navigator.language,
+    })
+    if (dq) return void dq.push([api, body, ev.type])
     if (navigator.sendBeacon?.(api, new Blob([body], { type: 'text/plain' }))) return
+    // Credentials like sendBeacon: the tracking host's opt-out cookie must reach the collector.
     fetch(api, {
       method: 'POST',
       body,
       keepalive: true,
-      credentials: 'omit',
+      credentials: 'include',
       headers: { 'Content-Type': 'text/plain' },
     }).catch(() => {})
   }
@@ -157,15 +209,15 @@ export function init(): void {
   // Page fields are taken now, so a held event keeps the page it happened on.
   const send = (p: Payload) => {
     try {
-      post({
-        site,
-        url: location.href.slice(0, 2048),
-        ref: document.referrer.slice(0, 2048) || undefined,
-        title: document.title.slice(0, 512) || undefined,
-        screen: `${screen.width}x${screen.height}`,
-        lang: navigator.language,
-        ...p,
-      })
+      const url = String(p.url || location.href).slice(0, 2048)
+      if (!ex?.test(new URL(url).pathname))
+        post({
+          site,
+          ref: document.referrer.slice(0, 2048) || undefined,
+          ...p,
+          url,
+          title: String(p.title || document.title).slice(0, 512) || undefined,
+        })
     } catch {
       // never break the host page
     }
@@ -204,17 +256,25 @@ export function init(): void {
   })
   addEventListener('pagehide', flush)
 
-  const pageview = (nf?: boolean) => {
+  // adnek('pageview', {url, title, props}): url and title replace the page's (virtual pageviews, masked URLs).
+  const pageview = (nf?: unknown, o: Rec = {}) => {
     flush()
-    last = page()
+    lk = key()
+    last = o.url ? new URL(String(o.url), location.href).href : page()
     engaged = 0
     pv = Date.now().toString(36)
     beat(hb)
-    send({ type: 'pageview', uadata, props: nf || notFound ? { status: '404' } : undefined })
+    send({
+      type: 'pageview',
+      url: o.url && last,
+      title: o.title,
+      uadata,
+      props: cleanProps({ ...(o.props as Rec), ...((nf || notFound) && { status: '404' }) }),
+    })
     notFound = false
   }
   const auto = () => {
-    if (page() !== last) pageview()
+    if (key() !== lk) pageview()
   }
 
   const cmd: Command = (type, a, b, c, d) => {
@@ -222,8 +282,8 @@ export function init(): void {
       // adnek('goal', id, revenue?) is Matomo's trackGoal: the event goal:<id> that manual goals count.
       if (type === 'goal' && /^[1-9]\d{0,9}$/.test(String(a)))
         [type, a, b] = ['event', `goal:${a}`, { value: b }]
-      if (type === 'pageview') pageview()
-      else if (type === 'notfound') pageview(true)
+      if (type === 'pageview') pageview(0, (a || {}) as Rec)
+      else if (type === 'notfound') pageview(1)
       else if (type === 'event' && typeof a === 'string' && a) {
         const o = (b || {}) as Opts
         send({
@@ -244,47 +304,53 @@ export function init(): void {
       } else if (type === 'setUserId') uid = a ? String(a).slice(0, 200) : undefined
       else if (type === 'vitals') vitals && Object.assign(vitals, a)
       else if (type === 'requireConsent') held ||= []
+      else if (type === 'getVisitorId' && typeof a === 'function')
+        a(vid) // the consented id, else undefined
       else if (type === 'consent' || type === 'setConsent') {
         granted = a === true
-        store((s) =>
-          granted && !noId
-            ? xvid
-              ? s.setItem('adnek_vid', xvid)
-              : s.getItem('adnek_vid') ||
-                s.setItem('adnek_vid', hex(crypto.getRandomValues(new Uint8Array(8))))
-            : s.removeItem('adnek_vid'),
-        )
+        // Consent keeps (or creates, or adopts the cross-domain) id; a refusal deletes it. data-cookieless: no access.
+        if (!noId)
+          vid = vs(granted ? xvid || vs() || hex(crypto.getRandomValues(new Uint8Array(8))) : '')
         // Consent sends what waited; a refusal drops it.
         for (const ev of held?.splice(0) || []) if (granted) post(ev)
-      } else if (type === 'optout') {
-        // Opting out also forgets the consent id.
-        store((s) => {
-          s.setItem('adnek_ignore', '1')
-          s.removeItem('adnek_vid')
-        })
-      } else if (type === 'optin') store((s) => s.removeItem('adnek_ignore'))
+      } else if (type === 'optout' || type === 'optin') {
+        // The tracking host sets (or deletes) its opt-out cookie adnek_ignore; the collector drops every request that
+        // carries it, from any site that sends to this host. Opting out also forgets the consent id.
+        out = type === 'optout'
+        if (out && !noId) vid = vs('')
+        fetch(new URL(type, new URL(api, location.href)), {
+          method: 'POST',
+          credentials: 'include',
+          keepalive: true,
+        }).catch(() => {})
+      }
     } catch {
       // never break the host page (e.g. hostile props getters)
     }
   }
   cmd.l = 1
+  if (dq) cmd.d = dq
   const queued = w.adnek?.q || []
   w.adnek = cmd
   for (const args of queued) cmd(...Array.from(args))
 
+  // The SPA pageview waits a task, so routers that set document.title right after navigating are covered.
+  const later = () => setTimeout(auto)
   if (data.spa !== 'false') {
     for (const m of ['pushState', 'replaceState'] as const) {
       const orig = history[m]
       history[m] = function (this: History, ...args: Parameters<History['pushState']>) {
         orig.apply(this, args)
-        auto()
+        later()
       }
     }
-    addEventListener('popstate', auto)
+    addEventListener('popstate', later)
   }
 
   const outlinks = data.outlinks !== 'false'
   const downloads = data.downloads !== 'false'
+  // data-domains="example.com": the site's own domains; links to them and their subdomains are no outlinks.
+  const own = data.domains?.split(/[\s,]+/)
   const onClick = (e: MouseEvent) => {
     if (e.button > 1) return // auxclick also fires for right-click
     try {
@@ -292,7 +358,7 @@ export function init(): void {
       if (!a) return
       // A link to another domain of the site is no outlink (adnek-ext.js adds the consented id to it, §6).
       if (xdHost(a, xdHosts)) return
-      const t = linkType(a)
+      const t = linkType(a, own)
       if (t && (t === 'outlink' ? outlinks : downloads)) {
         send({ type: t, name: a.href.slice(0, 2048) })
       }
@@ -305,7 +371,7 @@ export function init(): void {
   document.addEventListener('auxclick', onClick, { capture: true, passive: true })
 
   // Web Vitals, content tracking and link decoration live in adnek-ext.js (§8), loaded only when enabled.
-  if ((data.vitals === 'true' || data.content === 'true' || xdHosts[0]) && script.src) {
+  if ((data.vitals === 'true' || data.content === 'true' || xdHosts[0] || dq) && script.src) {
     const x = document.createElement('script')
     x.src = new URL('adnek-ext.js', script.src).href
     document.head.append(x)
@@ -317,12 +383,13 @@ export function init(): void {
       ? document.addEventListener('prerenderingchange', auto, { once: true })
       : auto()
   // The first pageview waits for the client hints (a few ms): device fields are taken from a visit's first action.
+  // They are read only with data-hints="true" and consent given before the first pageview (never cookieless).
   const uad = (
     navigator as Navigator & {
       userAgentData?: { getHighEntropyValues(h: string[]): Promise<unknown> }
     }
   ).userAgentData
-  if (uad)
+  if (uad && vid && data.hints === 'true')
     uad
       .getHighEntropyValues(['platformVersion', 'model'])
       .then(

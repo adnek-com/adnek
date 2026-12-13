@@ -2,9 +2,11 @@ name: Cleanup
 
 # Keeps Actions and registry storage bounded:
 #   - closed pull request / deleted branch: its Actions caches (Go, pnpm, Docker layers)
-#   - daily: rolling builds from publish.yml; the 5 newest per branch (main-*, develop-*) stay, and with them whatever
-#     latest and develop point to. Then untagged images, overwritten 0.0.0-* channel charts and orphaned cosign
-#     signatures go. Release versions (0.0.1, 1.2.3, ...) are never deleted.
+#   - daily: rolling builds from publish.yml. Per-build charts (0.0.0-develop.<run>.g<sha7>, 0.0.0-latest.*) and
+#     build images (develop-*, main-*) stay at least 30 days, plus the 20 newest older than that; an image that a
+#     remaining per-build chart pins is never deleted, nor what latest and develop point to. Then untagged images,
+#     overwritten 0.0.0-develop / 0.0.0-latest charts and orphaned cosign signatures go (platform children and
+#     signatures of an image that stays are kept). Release versions (0.0.1, 1.2.3, ...) are never deleted.
 # Registry cleanup needs the Admin role for this repository in each package's Settings › Manage Actions access
 # (adnek and charts/adnek). First run: Actions › Cleanup › Run workflow with dry-run.
 on:
@@ -48,22 +50,61 @@ jobs:
     concurrency:
       group: cleanup-registry # the action is not safe to run in parallel on one package
     steps:
-      - name: Rolling main builds, keep the 5 newest
+      # older-than limits every rule to versions past 30 days; of those, keep-n-tagged keeps the 20 newest.
+      - name: Per-build main charts, keep 30 days and the 20 newest older ones
+        uses: dataaxiom/ghcr-cleanup-action@ac45a8c04b1eb4b27974ca79a0a74f344c93664b # v1.3.0
+        with:
+          package: charts/adnek
+          delete-tags: 0.0.0-latest.*
+          exclude-tags: 0.0.0-develop,0.0.0-latest
+          older-than: 30 days
+          keep-n-tagged: 20
+          dry-run: ${{ inputs.dry-run == true }}
+      - name: Per-build develop charts, keep 30 days and the 20 newest older ones
+        uses: dataaxiom/ghcr-cleanup-action@ac45a8c04b1eb4b27974ca79a0a74f344c93664b # v1.3.0
+        with:
+          package: charts/adnek
+          delete-tags: 0.0.0-develop.*
+          exclude-tags: 0.0.0-develop,0.0.0-latest
+          older-than: 30 days
+          keep-n-tagged: 20
+          dry-run: ${{ inputs.dry-run == true }}
+      # After the chart cleanup, so it sees the charts that stay (in a dry run all of them, which protects more).
+      # A failure here stops the job before any image is deleted.
+      - id: pinned
+        name: Build images pinned by the remaining per-build charts
+        env:
+          GH_TOKEN: ${{ github.token }}
+          OWNER: ${{ github.repository_owner }}
+        run: |
+          set -euo pipefail
+          scope=users; [ "$(gh api "users/${OWNER}" --jq .type)" = Organization ] && scope=orgs
+          tags=$(gh api --paginate "${scope}/${OWNER}/packages/container/charts%2Fadnek/versions?per_page=100" \
+            --jq '.[].metadata.container.tags[]' \
+            | sed -nE 's/^0\.0\.0-develop\.[0-9]+\.g([0-9a-f]{7})$/develop-\1/p; s/^0\.0\.0-latest\.[0-9]+\.g([0-9a-f]{7})$/main-\1/p' \
+            | sort -u | paste -sd, -)
+          echo "Pinned by per-build charts: ${tags:-none}"
+          echo "exclude=latest,develop${tags:+,$tags}" >> "$GITHUB_OUTPUT"
+      - name: Rolling main builds, keep 30 days and the 20 newest older ones
         uses: dataaxiom/ghcr-cleanup-action@ac45a8c04b1eb4b27974ca79a0a74f344c93664b # v1.3.0
         with:
           package: adnek
           delete-tags: main-*
-          keep-n-tagged: 5
-          exclude-tags: latest,develop
+          exclude-tags: ${{ steps.pinned.outputs.exclude }}
+          older-than: 30 days
+          keep-n-tagged: 20
           dry-run: ${{ inputs.dry-run == true }}
-      - name: Rolling develop builds, keep the 5 newest
+      - name: Rolling develop builds, keep 30 days and the 20 newest older ones
         uses: dataaxiom/ghcr-cleanup-action@ac45a8c04b1eb4b27974ca79a0a74f344c93664b # v1.3.0
         with:
           package: adnek
           delete-tags: develop-*
-          keep-n-tagged: 5
-          exclude-tags: latest,develop
+          exclude-tags: ${{ steps.pinned.outputs.exclude }}
+          older-than: 30 days
+          keep-n-tagged: 20
           dry-run: ${{ inputs.dry-run == true }}
+      # The action never counts the platform children, referrers or cosign signatures of an image that stays as
+      # untagged, so only manifests nothing references go.
       - name: Untagged images, overwritten channel charts, orphaned signatures
         uses: dataaxiom/ghcr-cleanup-action@ac45a8c04b1eb4b27974ca79a0a74f344c93664b # v1.3.0
         with:

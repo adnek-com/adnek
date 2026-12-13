@@ -22,6 +22,27 @@ breaking changes; they are listed under **Changed** or **Removed** with what to 
 - Tracking: an optional client event id `eid` per event makes retries idempotent; a `400` for a batch lists every
   invalid event (`invalid: [{index, detail}]`); app installs get their own rate bucket behind shared addresses; the
   compatible endpoint honours `cdt` within the last 24 hours.
+- Goals and funnel steps on event properties: an event goal or event step can require up to 5 property conditions
+  (`eq`, `neq`, `contains`, `starts_with`, e.g. `subscription_started` where `plan` is `pro`); goals and steps of the
+  new type `path_matches` match a path pattern with `*`; an event goal can take its revenue from the event's `value`
+  (`value_mode: "event"`). All evaluated at query time, so they apply to past data; webhooks for `goal.reached` follow
+  the same rules ([Tracking › Goals and funnel steps](docs/tracking/README.md#goals-and-funnel-steps-on-events-and-properties)).
+  PostgreSQL migration 00060.
+- Numeric custom properties: the metrics `sum:props.<key>` and `avg:props.<key>` in queries and the Explorer.
+- Calculated metrics per organization: the ratio or difference of two metrics, formatted as a number, percent or
+  amount, queried as `calc:<id>` in the API, the Explorer (managed there under "Calculated…") and dashboard widgets.
+  REST `…/orgs/{id}/calculated-metrics`, `GET /api/v1/catalog?org_id=` and MCP `get_catalog` list them
+  ([API](docs/api-and-mcp.md#rest-api)).
+- Property discovery: `GET /api/v1/sites/{id}/event-props` and the MCP tool `list_event_props` list the custom
+  property keys of the last 30 days; an event's detail page shows them as breakdown tabs, and the Explorer and the
+  custom dimension form suggest them.
+- Alert "Tracking stops" (`condition: tracking_stopped`): one message when a website or app has sent no event for
+  1–72 hours (default 6) and one when events arrive again, checked every 5 minutes, never before the first event.
+- Alert "A number looks unusual" (`condition: unusual`) for any alert metric: the value is compared with the same
+  weekday (and hour) of the last 4–8 weeks (median ± sensitivity × scaled MAD, with a minimum change so small
+  websites don't flap); messages and webhooks show the expected range next to the actual value
+  ([API › Alert conditions](docs/api-and-mcp.md#alert-conditions)). PostgreSQL migration 00061.
+
 - Rolling builds: every push to `main` publishes `ghcr.io/adnek-com/adnek:latest` and the chart version
   `0.0.0-latest`, every push to `develop` publishes `:develop` and `0.0.0-develop`
   ([deploy/README.md](deploy/README.md#rolling-builds-latest-and-develop)).
@@ -31,8 +52,55 @@ breaking changes; they are listed under **Changed** or **Removed** with what to 
   with an optional comparison, `…/funnels/run` for list headlines) and the MCP tools `list_group_funnels` and
   `run_group_funnel`. Viewing needs `stats:read`, editing `funnels:write` on every member site; deleting a group
   deletes its funnels ([Privacy and compliance › Site groups](docs/privacy-and-compliance.md#5-site-groups-shared-visitor-identity-across-sites)).
+- adnek reads the container memory limit (cgroup v2 or v1) at start and sets the Go soft memory limit to 90 % of it
+  unless `GOMEMLIMIT` is set, so the GC runs harder instead of the pod being OOM-killed; the values are logged once
+  ([Configuration › Memory](docs/configuration.md#memory)).
+- `adnek_collector_dropped_total{reason="user_id_no_key"}` counts user ids the collector drops because
+  `ADNEK_SECRET_KEY` is not set (the events are kept).
+- Tracker URL controls: `data-spa-query="ignore [key …]"` (query-only SPA changes are no pageview, except for the
+  listed keys), `data-exclude="/admin/* …"` (nothing is sent from matching paths) and virtual pageviews
+  `adnek('pageview', { url, title, props })` for masked URLs and pageview properties
+  ([Tracking › Single-page apps](docs/tracking/README.md#single-page-apps)).
+- `data-domains="example.com"`: links to the website's own domains and their subdomains are no outlinks (separate
+  from cross-domain linking).
+- Opt-out on the tracking host: `adnek('optout')` / `adnek('optin')` call `POST /api/optout` / `/api/optin`, which
+  set or delete the tracking host's cookie `adnek_ignore` (13 months); the collector drops every event that carries
+  it (`adnek_collector_dropped_total{reason="optout"}`), so an opt-out holds on every subdomain that tracks through
+  the host. `GET /api/optout` gives the widget its state. Tracking hosts serve the new paths.
+- `data-cookie-domain="example.com"`: after consent the consent id `adnek_vid` is a first-party cookie on that domain
+  (SameSite=Lax, Secure, 393 days), shared by sibling subdomains
+  ([Multi-domain › Sibling subdomains](docs/tracking/multi-domain.md#sibling-subdomains-one-brand-several-hosts)).
+- `data-hints="true"` turns on the high-entropy client hints (OS version, Android model); `adnek('getVisitorId', cb)`
+  returns the consent id (or nothing).
+- Consent given during a visit keeps the visit: the collector passes the request's cookieless id along with
+  consented events, and the worker continues the open cookieless visit under the consent id, with its campaign
+  (`session.Store.Adopt`).
+- [Data inventory](docs/privacy/data-inventory.md): device access per mode, every stored field, and the legal basis
+  commonly relied on per mode.
+- Referral exclusions per website (Settings › Privacy, `referral_exclusions`, Postgres migration 00049): hosts such as
+  `checkout.stripe.com` or `accounts.google.com` whose visits count as direct.
+- Drop diagnostics: the collector counts dropped events per website and reason for the last hour (no IP, user agent
+  or URL; shared through Valkey when configured). Settings › Tracking › Status and the first-run card show them with
+  what to do ("9 × Do Not Track or Global Privacy Control"); API `GET /api/v1/sites/{id}/drops`.
+- Debug mode: `data-debug="true"` or `?adnek_debug=1` on a page logs each event's fate to the browser console
+  (adnek-ext.js); requests with `adnek_debug=1` get `X-Adnek-Drop: <reason>` for their own events only.
+- The empty User IDs report names the missing precondition ("Keep user IDs" off, no `ADNEK_SECRET_KEY`, user ids
+  sent without consent); the SaaS profile names the three preconditions.
+- Bot filtering with a maintained list: the collector recognises bots by the community list crawler-user-agents
+  (MIT, about 1,500 patterns, embedded and updated with releases, `make bots`) plus the earlier rules, in a few
+  microseconds per request. Settings › Tracking › Status shows the dropped bots per website by kind (search engines,
+  AI crawlers and agents, link previews, monitors, scripts and headless browsers, other crawlers, no user agent);
+  the drop reasons are `bot_<kind>` there and in `X-Adnek-Drop`, while `adnek_collector_dropped_total` keeps
+  `reason="bot"` ([Tracking › Bot filtering](docs/tracking/README.md#bot-filtering)).
+- Visit dimension "Suspected bot" (`visit_bot`): visits with 3 or more actions within 1 second, computed at query
+  time; filter on `not suspected` to leave them out.
 
 ### Changed
+
+- More user agents are dropped as bots: HTTP libraries such as `Go-http-client`, `okhttp`, `axios`, `node-fetch`
+  and `Apache-HttpClient`, AI agents, monitors and many crawlers that the old rules missed. Server-side senders must
+  forward the visitor's user agent.
+- The README and contributor docs state the tracker size as about 3.1 KB gzip (budget 3.125 KB), not "under 3 KB".
 
 - The image tag `latest` follows the `main` branch; releases no longer move it (before 1.0 they never did). Pin a
   version for production.
@@ -49,6 +117,37 @@ breaking changes; they are listed under **Changed** or **Removed** with what to 
 - `ADNEK_QUERY_CONCURRENCY_TOTAL` (default `32`) caps the analytics queries of one process across all organizations,
   on top of `ADNEK_QUERY_CONCURRENCY_PER_ORG`. Realtime snapshots now run under the same memory caps as every other
   report query.
+- Rolling builds (`latest`, `develop`): the charts pin the image by digest (`image.digest`), and every build also
+  gets an immutable chart version `0.0.0-<channel>.<run>.g<commit>` for GitOps pinning. Builds stay at least 30 days
+  (and the 20 newest older ones) instead of only the 5 newest, and an image a remaining per-build chart pins is never
+  deleted. [Rolling builds](deploy/README.md#rolling-builds-latest-and-develop) has the cosign verify command.
+- `ADNEK_SESSION_MAX_BYTES` defaults to 25 % of the container memory limit (256 MiB when none is found, as before);
+  an explicit value still wins. `0` now means this default instead of an unbounded store.
+- Without `ADNEK_SECRET_KEY`, adnek logs one warning at start listing every feature that is off (user ids, single
+  sign-on, notification channels, TOTP, passkeys, stable visit links and audit id hashes) instead of several scattered
+  messages.
+- **Tracker, breaking:** call `adnek('consent', true)` on every page load while consent stands (consent tools report
+  the stored choice on each load). The tracker reads the stored consent id only after this call; a page that does
+  not call it counts cookieless, and `data-require-consent` pages wait for it.
+- **Tracker:** opt-outs stored by earlier versions in `localStorage` (`adnek_ignore`) are no longer read; visitors
+  who opted out before must opt out again (the new opt-out is a cookie of the tracking host).
+- The SPA pageview waits one task after `pushState` / `replaceState` / `popstate`, so the router's new
+  `document.title` is sent and a redirect in the same task makes one pageview.
+- The tracker's fetch fallback sends credentials like `sendBeacon` (the opt-out cookie must reach the collector).
+  The shipped Caddy configuration removes every other cookie on tracking hosts.
+- The `adnek.js` size budget is 3.125 KB gzip (was 2.75 KB) for the device-access rules, the tracking-host opt-out,
+  the cookie domain and the URL controls; the script is about 3.1 KB gzip.
+- UI copy no longer says that no consent banner is needed: "Cookieless by default. Check with your data protection
+  officer whether your setup needs consent."
+- No self-referrals: a referrer on the website's registrable domain (sibling subdomains such as `www`, `app`,
+  `timer`), its tracking host or its allowed hosts makes a new visit direct, with no referrer stored. Referrers of
+  another website of the organization keep the `own_network` channel. Applies to new visits.
+- One snippet source: `GET /api/v1/sites/{id}` returns `snippet`, built in Go with the consent mode
+  (`data-require-consent`/`data-cookieless`), modules, `data-domains`, `data-cookie-domain` and `data-cross-domain`.
+  Tracking & snippets, the first-run card, ⌘K, the setup wizard, `createSite`, the tracking-host check and
+  `adnek bootstrap` all show this one snippet (before, three of them dropped the consent attributes).
+- The consent calls in Tracking & snippets say to pass `adnek('consent', true)` on every page load while consent
+  stands.
 
 ### Security
 
@@ -110,6 +209,107 @@ breaking changes; they are listed under **Changed** or **Removed** with what to 
   and pieces are stripped like page URLs.
 - The tracker sends the user id (`setUserId`) only with consent; with `data-cookieless` or before consent it stays in
   the browser.
+
+### Privacy
+
+- Without consent the tracker reads and stores nothing on the device: no `localStorage`, no cookie, no screen size,
+  no `navigator.language`, no client hints (default mode before `adnek('consent', true)`, and always with
+  `data-cookieless`). The collector takes the language of such events from the `Accept-Language` header; the screen
+  dimension stays empty for cookieless visits. High-entropy client hints need `data-hints="true"` and consent.
+- In require-consent mode engaged-time reports are not held while waiting for consent, so they no longer fill the
+  30-event queue and push out real events.
+- Docs: `sendBeacon` sends the tracking host's cookies (the docs said it sends none); props may carry a pseudonymous
+  customer key on consented events, never e-mail addresses or names.
+
+### Upgrade notes (chart)
+
+Check these before the next `helm upgrade`; the first four can stop a render that worked before.
+
+- **`secrets.secretKey` is required** when the chart creates the Secret (no `existingSecret`). Without
+  `ADNEK_SECRET_KEY` the collector drops every user ID, and SSO, notification channels, authenticator apps, passkeys
+  and visit links after a restart do not work. Generate one with `openssl rand -base64 32`, or set
+  `secrets.allowMissingSecretKey: true` to keep running without it (the install notes list what is off).
+- **`example.com` is refused**: the render fails while `config.ADNEK_BASE_URL` or, with the Ingress on, `ingress.host`
+  still contains `example.com`. Set your own names (`allowExampleHosts: true` exists for tests only). The install
+  notes warn when `ingress.host` differs from the host of `ADNEK_BASE_URL`.
+- **No credentials under `config`**: the schema rejects `ADNEK_SECRET_KEY`, `ADNEK_SECRET_KEY_PREVIOUS`,
+  `ADNEK_PSEUDONYM_KEY`, `ADNEK_*PASSWORD`, `ADNEK_POSTGRES_URL`, `ADNEK_CLICKHOUSE_URL`, `ADNEK_CLICKHOUSE_READ_URL`,
+  `ADNEK_NATS_URL` and `ADNEK_VALKEY_URL` there (they ended up in a plaintext ConfigMap). Move them under `secrets` or
+  into your `existingSecret`; the `*_FILE` variants are still allowed.
+- **`secrets.create: false` needs `secrets.existingSecret`**; the error lists the keys that Secret must have.
+- The chart-made Secret and the migration hook Secret moved to `templates/secret.yaml` behind `secrets.create`
+  (default `true`, so nothing changes for quick starts). Production with `existingSecret`: set `secrets.create: false`;
+  a vendored chart can drop `templates/secret.yaml`, the only template with `kind: Secret`. A chart-made Secret no
+  longer carries empty `ADNEK_NATS_URL`/`ADNEK_VALKEY_URL` keys.
+- Pods now get a soft pod anti-affinity per component (`podAntiAffinity: soft`, replicas preferably on different
+  nodes) and a `checksum/secret` annotation, so the first upgrade rolls every pod once. `podAntiAffinity: hard`
+  requires one node per replica (and a spare node for rolling updates); `""` turns it off. An `affinity` that has
+  its own `podAntiAffinity` wins over the preset.
+- `Chart.yaml` in the repository now says `version: 0.0.0-develop`, `appVersion: develop`: a chart vendored from a
+  checkout defaults to the rolling `:develop` image. Published charts are unchanged (release and channel workflows
+  set the versions); pin `image.tag` or `image.digest` when you vendor from git.
+- New values (all optional): `image.digest` (`sha256:…`; renders `repository:tag@digest`, or `repository@digest`
+  with an empty tag); `global` (accepted and ignored, for shared GitOps values); `podLabels`,
+  `deploymentAnnotations`, `priorityClassName`, `revisionHistoryLimit` (default 10), `extraEnvFrom`; per component
+  (`components.<name>` or `all`) `nodeSelector`, `tolerations`, `affinity` (replace the global ones when set) and
+  `podAntiAffinity`; for the migration Job `migrations.podLabels`, `podAnnotations`, `ttlSecondsAfterFinished`,
+  `volumes`, `volumeMounts`, `affinity`.
+- Connection URLs from other Secrets: `secrets.postgresURLFrom`, `clickhouseURLFrom`, `clickhouseReadURLFrom`,
+  `natsURLFrom`, `valkeyURLFrom` (`{ name, key }`) override the combined Secret in every Deployment and in the
+  migration Job, e.g. CloudNativePG's `{ name: <cluster>-app, key: uri }`. For `sslmode=verify-full`, mount the CA
+  Secret through `migrations.volumes` and the component volumes (example in `values.yaml`).
+- `secrets.rolloutChecksum`: the chart cannot see changes to an `existingSecret`; bump this string to roll the pods,
+  or use Stakater Reloader through `deploymentAnnotations`.
+- With `config.ADNEK_TRUSTED_PROXIES` set and `networkPolicy.enabled: false`, the install notes warn that any pod
+  in the trusted range can forge `X-Forwarded-For`.
+- `config.ADNEK_SESSION_MAX_BYTES` is no longer set by the chart (it was `268435456`, which turned off the automatic
+  size): the in-memory session store now takes 25 % of the worker's memory limit. Set it under `config` or
+  `components.worker.env` to keep the old fixed 256 MiB.
+- `networkPolicy.egress` (off by default): Egress rules per component, only what its roles use (DNS, Postgres,
+  ClickHouse, NATS, Valkey with overridable `to` peers and ports, public internet on 443/465/587 for api and mcp,
+  `extra`), plus a NetworkPolicy for the migration Job ordered before it. Needed in namespaces with default-deny
+  egress; table in `docs/install/kubernetes-helm.md` "Network traffic".
+- `migrations.hook: helm | argocd | none` (default `helm`, unchanged). `argocd` runs the Job as an Argo CD Sync hook
+  in wave `-1` and puts the chart-made Secret in wave `-2`; `none` renders a plain Job named after its spec hash
+  (`docs/install/gitops.md`). The migration hook Secret is now rendered only with `helm`.
+- `geoip.download.enabled`: an init container (the adnek image, new command `adnek geoip download`) fetches DB-IP
+  City Lite into an emptyDir on every pod with the worker role and sets `ADNEK_GEOIP_PATH`; needs HTTPS egress to
+  `download.db-ip.com`; CC BY 4.0 attribution required.
+- `prometheusRule`: opt-in alerts `targetDown`, `noEvents` (`minutes`), `dropRatio` (`ratio`), `queryRejections`
+  (`threshold`) and `orgMismatch`.
+- The rolling channel charts now set `image.tag` to the build tag next to `image.digest`, so pods show
+  `repository:<branch>-<sha7>@sha256:…` instead of `repository@sha256:…`.
+
+### Documentation
+
+- New [GitOps guide](docs/install/gitops.md) (Argo CD and Flux): sync waves and retries, why the migration hook runs
+  as PreSync on every sync and how to avoid the first-sync deadlock, the keys of the Secret, what the `lookup` checks
+  skip, protecting databases from deletion, and the first administrator without `kubectl exec`.
+- ClickHouse on a hardened cluster: new [`deploy/k8s/hardened/clickhouse.yaml`](deploy/k8s/hardened/clickhouse.yaml)
+  (Pod Security `restricted`, read-only root filesystem, small-node tuning, PVC kept on delete, S3 backups with the
+  credentials in the server's environment), and the options PVC, managed ClickHouse over TLS (`?secure=true`, the
+  grants adnek needs) and object storage (not tested yet) in the Helm guide. The ClickHouse and Postgres pods of
+  `deploy/k8s/k3s/deps.yaml`, the k3s backup CronJob, the operator example and the documented ClickHouse backup
+  CronJob now pass `restricted` too (existing k3s installs: re-apply `deps.yaml` and `backup.yaml`; the pods restart
+  as the users they already ran as).
+- Topologies and real cost in the Helm guide, with a new `ci/ha-small-values.yaml` (`mode: all`, 2 replicas,
+  external NATS and Valkey); resource requests in `deploy/k8s/examples/nats-values.yaml`; NATS on ephemeral storage
+  and its trade-off.
+- One sizing table ([Installing › Sizing](docs/install/README.md#sizing)); the other guides link to it.
+- Client addresses behind a cloud load balancer (PROXY protocol, Traefik `proxyProtocol.trustedIPs`); trusting the pod
+  network is documented as safe only together with `networkPolicy.ingressFrom`; Traefik's namespace is no longer
+  assumed to be `kube-system`.
+- One list of what is off without `ADNEK_SECRET_KEY` ([Configuration](docs/configuration.md#without-a-secret-key)):
+  user ids dropped, SSO, notification channels, TOTP, passkeys, visit links after a restart. API tokens never
+  depended on it.
+- The Kubernetes restore no longer scales every Deployment to 2 (it restores the previous replica counts); the k3s
+  guide installs Helm; Valkey is documented as one primary Service (Sentinel not verified); one set of example host
+  names across the install guides; stale version notes fixed (`:0.1` does not exist, `latest` is the rolling `main`
+  build, 0.0.1 is published).
+- New [Consent managers](docs/tracking/consent-managers.md) page: callbacks that pass the analytics choice of
+  Usercentrics, Cookiebot, OneTrust, Klaro, consentmanager.net and Borlabs Cookie to `adnek('consent', …)` on accept,
+  on withdrawal and on every page load, a `dataLayer` hook that follows Google Consent Mode v2 `analytics_storage`
+  updates, which consent mode fits, and how to check the result.
 
 ## [0.0.1] - 2026-12-12
 

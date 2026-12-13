@@ -24,6 +24,12 @@ const (
 	MatchManual = "manual"
 )
 
+// Goal value modes: the fixed value per conversion, or the value sent with the converting event (event goals).
+const (
+	ValueFixed = "fixed"
+	ValueEvent = "event"
+)
+
 // Visit goal thresholds.
 const (
 	MaxGoalDuration = 86400 // seconds
@@ -49,16 +55,20 @@ var (
 // Goal is a conversion definition of a site. Goals are evaluated at query time on raw events
 // (retroactive): a new or edited goal applies to all stored history.
 type Goal struct {
-	ID         int64     `json:"id"`
-	OrgID      uint32    `json:"-"`
-	SiteID     uint32    `json:"site_id"`
-	Name       string    `json:"name" doc:"Display name, unique per site (1-100 characters)."`
-	MatchType  string    `json:"match_type" enum:"path_equals,path_starts_with,path_contains,event_name,visit_duration,pages_per_visit,manual" doc:"What converts: a pageview whose path equals, starts with or contains match_value; a custom event named match_value; a visit of at least match_value seconds (visit_duration) or pageviews (pages_per_visit); manual: the tracker's goal command (event goal:<id>, revenue from the command)."`
-	MatchValue string    `json:"match_value" doc:"Path (starting with /) or event name, case-sensitive (1-512 characters); whole seconds (1-86400) or pageviews (1-1000); empty for manual goals."`
-	Value      *float64  `json:"value" doc:"Revenue per conversion in the site currency; null = no revenue."`
-	Archived   bool      `json:"archived" doc:"Archived goals are hidden from reports and excluded from conversions; their per-goal metrics stay queryable."`
-	CreatedAt  time.Time `json:"created_at"`
-	UpdatedAt  time.Time `json:"updated_at"`
+	ID         int64  `json:"id"`
+	OrgID      uint32 `json:"-"`
+	SiteID     uint32 `json:"site_id"`
+	Name       string `json:"name" doc:"Display name, unique per site (1-100 characters)."`
+	MatchType  string `json:"match_type" enum:"path_equals,path_starts_with,path_contains,path_matches,event_name,visit_duration,pages_per_visit,manual" doc:"What converts: a pageview whose path equals, starts with, contains or matches (path_matches, * = any characters) match_value; a custom event named match_value; a visit of at least match_value seconds (visit_duration) or pageviews (pages_per_visit); manual: the tracker's goal command (event goal:<id>, revenue from the command)."`
+	MatchValue string `json:"match_value" doc:"Path (starting with /) or event name, case-sensitive (1-512 characters); whole seconds (1-86400) or pageviews (1-1000); empty for manual goals."`
+	// Conditions narrow an event_name goal to events whose custom properties match (AND).
+	Conditions []PropCondition `json:"conditions,omitempty" maxItems:"5" doc:"event_name goals only: up to 5 custom property conditions, all must match on the converting event."`
+	Value      *float64        `json:"value" doc:"Revenue per conversion in the site currency; null = no revenue."`
+	// ValueMode event takes the revenue from the converting event's value (highest per visit), Value where it sent none.
+	ValueMode string    `json:"value_mode" enum:"fixed,event" doc:"fixed: value per conversion; event (event_name goals only): the value sent with the converting event (the highest in the visit), value where none was sent."`
+	Archived  bool      `json:"archived" doc:"Archived goals are hidden from reports and excluded from conversions; their per-goal metrics stay queryable."`
+	CreatedAt time.Time `json:"created_at"`
+	UpdatedAt time.Time `json:"updated_at"`
 }
 
 // Validate trims Name and MatchValue in place, normalises a zero Value to nil and checks all fields;
@@ -78,7 +88,7 @@ func (g *Goal) Validate() error {
 		return bad("match_value must be 1-%d characters", MaxGoalMatchValue)
 	}
 	switch g.MatchType {
-	case MatchPathEquals, MatchPathStartsWith, MatchPathContains:
+	case MatchPathEquals, MatchPathStartsWith, MatchPathContains, MatchPathMatches:
 		if !strings.HasPrefix(g.MatchValue, "/") {
 			return bad("a path match_value must start with /")
 		}
@@ -94,7 +104,27 @@ func (g *Goal) Validate() error {
 		}
 		g.MatchValue = strconv.Itoa(n) // one spelling: "007" -> "7"
 	default:
-		return bad("match_type must be path_equals, path_starts_with, path_contains, event_name, visit_duration, pages_per_visit or manual")
+		return bad("match_type must be path_equals, path_starts_with, path_contains, path_matches, event_name, visit_duration, pages_per_visit or manual")
+	}
+	if len(g.Conditions) > 0 && g.MatchType != MatchEventName {
+		return bad("property conditions need match_type event_name")
+	}
+	if err := validateConditions(g.Conditions); err != nil {
+		return bad("%s", err)
+	}
+	if len(g.Conditions) == 0 {
+		g.Conditions = nil // one representation of "none"
+	}
+	switch g.ValueMode {
+	case "":
+		g.ValueMode = ValueFixed
+	case ValueFixed:
+	case ValueEvent:
+		if g.MatchType != MatchEventName {
+			return bad("value_mode event needs match_type event_name")
+		}
+	default:
+		return bad("value_mode must be fixed or event")
 	}
 	if g.Value != nil && (math.IsNaN(*g.Value) || *g.Value < 0 || *g.Value >= MaxGoalValue) {
 		return bad("value must be between 0 and 99999999999999.9999")

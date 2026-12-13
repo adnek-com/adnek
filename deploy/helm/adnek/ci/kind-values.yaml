@@ -5,6 +5,7 @@ image: { repository: adnek, tag: dev, pullPolicy: Never }
 secrets:
   postgresURL: postgres://adnek:adnek@postgres:5432/adnek?sslmode=disable
   clickhouseURL: clickhouse://adnek:adnek@clickhouse:9000/adnek
+  allowMissingSecretKey: true   # the install test runs without ADNEK_SECRET_KEY
 config:
   ADNEK_BASE_URL: http://localhost:8080
 all:

@@ -89,18 +89,13 @@ var (
 	screenRe  = regexp.MustCompile(`^[0-9]{1,5}x[0-9]{1,5}$`)
 	vidRe     = regexp.MustCompile(`^[0-9a-f]{16}$`)
 
-	// botSubstrings mark a bot anywhere in the user agent; they never occur in browser user agents. Words ending in bot
-	// and preview are checked per token instead (isBot), so phones like CUBOT are not dropped.
-	// ponytail: a short heuristic list; route detected bots to bot_requests, or use a maintained list, when needed.
-	botSubstrings = []string{"crawler", "spider", "headless", "curl/", "wget/", "python-requests", "web preview"}
-
 	eventsTotal = promauto.NewCounterVec(prometheus.CounterOpts{
 		Name: "adnek_collector_events_total",
 		Help: "Events received by the collector by source (adnek|matomo) and result (accepted|invalid|dropped).",
 	}, []string{"source", "result"})
 	droppedTotal = promauto.NewCounterVec(prometheus.CounterOpts{
 		Name: "adnek_collector_dropped_total",
-		Help: "Events dropped by the collector by source (adnek|matomo) and reason (bot|dnt|ip|user_agent|host|tracking_host|consent|rate|stale|unsupported).",
+		Help: "Events dropped by the collector by source (adnek|matomo) and reason (bot|optout|dnt|ip|user_agent|host|tracking_host|consent|rate|stale|unsupported); user_id_no_key counts kept events whose user id was dropped (no ADNEK_SECRET_KEY).",
 	}, []string{"source", "reason"})
 )
 
@@ -146,6 +141,7 @@ func (c *Collector) Routes(mux *http.ServeMux) {
 		w.Header().Set("Allow", "POST, OPTIONS")
 		http.Error(w, http.StatusText(http.StatusMethodNotAllowed), http.StatusMethodNotAllowed)
 	})
+	optOutRoutes(mux) // optout.go
 	c.matomoRoutes(mux)
 }
 
@@ -208,8 +204,15 @@ type payload struct {
 
 func (c *Collector) handleEvent(w http.ResponseWriter, r *http.Request) {
 	setCORS(w.Header())
-	if isBot(r.UserAgent()) {
+	if reason := botReason(r.UserAgent()); reason != "" { // bots.go
 		drop(srcAdnek, "bot", 1)
+		c.recordEarly(w, r, reason) // drops.go
+		w.WriteHeader(http.StatusAccepted)
+		return
+	}
+	if optedOut(r) { // optout.go
+		drop(srcAdnek, "optout", 1)
+		c.recordEarly(w, r, "optout") // drops.go
 		w.WriteHeader(http.StatusAccepted)
 		return
 	}
@@ -218,6 +221,7 @@ func (c *Collector) handleEvent(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ps, err := c.decodeValid(r.Context(), body) // batch.go
+	headerLang(ps, r)                           // hints.go: language from Accept-Language when the event has none
 	if err != nil {
 		eventsTotal.WithLabelValues(srcAdnek, "invalid").Add(float64(max(len(ps), 1)))
 		invalidPayload(w, err) // batch.go: lists every invalid event
@@ -252,6 +256,7 @@ func (c *Collector) publish(w http.ResponseWriter, r *http.Request, ps []payload
 	ip := clientIP(r, c.o.TrustedProxies)
 	if !c.allowRequest(r.Context(), ip, ps, c.o.Now()) { // ratelimit.go
 		drop(src, "rate", len(ps))
+		recordDrops(w, r, ps, "rate") // drops.go
 		w.Header().Set("Retry-After", "1")
 		problem(w, http.StatusTooManyRequests, "Too many events", "rate limit per client address exceeded")
 		return false
@@ -268,20 +273,24 @@ func (c *Collector) publish(w http.ResponseWriter, r *http.Request, ps []payload
 		}
 		if !hostAllowed(site, p.URL) {
 			drop(src, "host", 1)
+			recordDrop(w, r, p.Site, "host", 1)
 			continue
 		}
 		if !viaTrackingHost(site, reqHost) {
 			drop(src, "tracking_host", 1)
+			recordDrop(w, r, p.Site, "tracking_host", 1)
 			continue
 		}
 		if reason := excluded(site.PrivacySettings(), ip, cmp.Or(p.ua, r.UserAgent()), dnt); reason != "" {
 			drop(src, reason, 1)
+			recordDrop(w, r, p.Site, reason, 1)
 			continue
 		}
 		switch site.PrivacySettings().ConsentMode { // docs/privacy-and-compliance.md
 		case sites.ConsentRequired:
 			if !p.Consent {
 				drop(src, "consent", 1)
+				recordDrop(w, r, p.Site, "consent", 1)
 				continue
 			}
 		case sites.ConsentCookieless: // never a persistent id (nor anything that needs consent)
@@ -339,6 +348,7 @@ func (c *Collector) publish(w http.ResponseWriter, r *http.Request, ps []payload
 		if site.Profile == sites.ProfileApp && !p.Consent && vidRe.MatchString(p.VID) { // per-launch id, never stored raw
 			vid = appVisitorID(salt, p.Site, p.VID)
 		}
+		cookieless := vid // alias.go
 		if p.Consent && vidRe.MatchString(p.VID) {
 			vid, _ = strconv.ParseUint(p.VID, 16, 64)
 		}
@@ -359,7 +369,12 @@ func (c *Collector) publish(w http.ResponseWriter, r *http.Request, ps []payload
 		linked := priv.CrossDomain || (site.Group != nil && site.Group.Consented)
 		raw.VisitorID = crossDomainVID(raw.VisitorID, p.URL, p.Consent, linked, now)
 		raw.Props = stripProps(withSearch(p, site, priv), priv)
+		raw.Props = withAlias(raw.Props, raw.VisitorID, cookieless, priv)
 		raw.UserID = userID(c.o.UserIDKey, site, p.UID, p.Consent, priv)
+		recordUserID(w, r, c.o.UserIDKey, p, priv, raw.UserID) // drops.go
+		if len(c.o.UserIDKey) == 0 && strings.TrimSpace(p.UID) != "" && p.Consent && priv.UserIDEnabled {
+			droppedTotal.WithLabelValues(src, "user_id_no_key").Inc() // the event is kept, only its user id is lost
+		}
 		raw.DurationMS = uint32(p.Engaged)
 		raw.App, raw.Stack = p.App, p.Stack
 		hdr := r.Header
@@ -486,31 +501,7 @@ func excluded(p sites.Privacy, ip netip.Addr, ua string, dnt bool) string {
 	return ""
 }
 
-// stripParams: see strip.go.
-
-func isBot(ua string) bool {
-	if ua == "" {
-		return true
-	}
-	if sdk, _, ok := strings.Cut(ua, " ("); ok && strings.HasPrefix(ua, "adnek-") {
-		ua = sdk // app SDKs (adnek-<sdk>/<version> (<os>; <device>) <app id>/<version>): app ids and models are no bot marks
-	}
-	ua = strings.ToLower(ua)
-	for _, m := range botSubstrings {
-		if strings.Contains(ua, m) {
-			return true
-		}
-	}
-	// Tokens (letters and digits): googlebot, bingbot, slackbot, bot; bingpreview, skypeuripreview. Not cubot (a phone
-	// brand) and not a bare "preview" (beta browsers and webviews).
-	for _, tok := range strings.FieldsFunc(ua, func(r rune) bool { return (r < 'a' || r > 'z') && (r < '0' || r > '9') }) {
-		if tok != "cubot" && (strings.HasSuffix(tok, "bot") || strings.HasSuffix(tok, "bots")) ||
-			tok != "preview" && strings.HasSuffix(tok, "preview") {
-			return true
-		}
-	}
-	return false
-}
+// stripParams: see strip.go. isBot, botReason: see bots.go.
 
 // clientIP is the visitor's address (X-Forwarded-For only from trusted proxies); shared with the IAM rate limits.
 var clientIP = auth.ClientIP

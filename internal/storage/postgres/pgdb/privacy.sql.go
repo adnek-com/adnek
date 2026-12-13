@@ -42,7 +42,7 @@ func (q *Queries) FinishSiteDeletion(ctx context.Context, arg FinishSiteDeletion
 
 const getSitePrivacy = `-- name: GetSitePrivacy :one
 SELECT retention_months, respect_dnt, store_ip_none, excluded_ips, excluded_user_agents, excluded_query_params,
-    retention_ran_at, allowed_hosts, consent_mode, location_detail, cross_domain_linking, user_id_enabled
+    retention_ran_at, allowed_hosts, consent_mode, location_detail, cross_domain_linking, user_id_enabled, referral_exclusions
 FROM sites WHERE org_id = $1 AND id = $2
 `
 
@@ -64,6 +64,7 @@ type GetSitePrivacyRow struct {
 	LocationDetail      string
 	CrossDomainLinking  bool
 	UserIDEnabled       bool
+	ReferralExclusions  []string
 }
 
 func (q *Queries) GetSitePrivacy(ctx context.Context, arg GetSitePrivacyParams) (GetSitePrivacyRow, error) {
@@ -82,6 +83,7 @@ func (q *Queries) GetSitePrivacy(ctx context.Context, arg GetSitePrivacyParams) 
 		&i.LocationDetail,
 		&i.CrossDomainLinking,
 		&i.UserIDEnabled,
+		&i.ReferralExclusions,
 	)
 	return i, err
 }
@@ -89,7 +91,7 @@ func (q *Queries) GetSitePrivacy(ctx context.Context, arg GetSitePrivacyParams) 
 const listSitePrivacy = `-- name: ListSitePrivacy :many
 
 SELECT id, retention_months, respect_dnt, store_ip_none, excluded_ips, excluded_user_agents, excluded_query_params,
-    allowed_hosts, consent_mode, location_detail, cross_domain_linking, user_id_enabled, search_params
+    allowed_hosts, consent_mode, location_detail, cross_domain_linking, user_id_enabled, search_params, referral_exclusions
 FROM sites
 `
 
@@ -107,6 +109,7 @@ type ListSitePrivacyRow struct {
 	CrossDomainLinking  bool
 	UserIDEnabled       bool
 	SearchParams        []string
+	ReferralExclusions  []string
 }
 
 // Privacy and retention queries (kept apart from queries.sql). API queries are scoped by org_id.
@@ -133,6 +136,7 @@ func (q *Queries) ListSitePrivacy(ctx context.Context) ([]ListSitePrivacyRow, er
 			&i.CrossDomainLinking,
 			&i.UserIDEnabled,
 			&i.SearchParams,
+			&i.ReferralExclusions,
 		); err != nil {
 			return nil, err
 		}
@@ -249,10 +253,10 @@ UPDATE sites SET retention_months = $1, respect_dnt = $2,
     excluded_user_agents = $5, excluded_query_params = $6,
     allowed_hosts = $7, consent_mode = $8,
     location_detail = $9, cross_domain_linking = $10,
-    user_id_enabled = $11
-WHERE org_id = $12 AND id = $13
+    user_id_enabled = $11, referral_exclusions = $12
+WHERE org_id = $13 AND id = $14
 RETURNING retention_months, respect_dnt, store_ip_none, excluded_ips, excluded_user_agents, excluded_query_params,
-    retention_ran_at, allowed_hosts, consent_mode, location_detail, cross_domain_linking, user_id_enabled
+    retention_ran_at, allowed_hosts, consent_mode, location_detail, cross_domain_linking, user_id_enabled, referral_exclusions
 `
 
 type UpdateSitePrivacyParams struct {
@@ -267,6 +271,7 @@ type UpdateSitePrivacyParams struct {
 	LocationDetail      string
 	CrossDomainLinking  bool
 	UserIDEnabled       bool
+	ReferralExclusions  []string
 	OrgID               int32
 	ID                  int32
 }
@@ -284,6 +289,7 @@ type UpdateSitePrivacyRow struct {
 	LocationDetail      string
 	CrossDomainLinking  bool
 	UserIDEnabled       bool
+	ReferralExclusions  []string
 }
 
 func (q *Queries) UpdateSitePrivacy(ctx context.Context, arg UpdateSitePrivacyParams) (UpdateSitePrivacyRow, error) {
@@ -299,6 +305,7 @@ func (q *Queries) UpdateSitePrivacy(ctx context.Context, arg UpdateSitePrivacyPa
 		arg.LocationDetail,
 		arg.CrossDomainLinking,
 		arg.UserIDEnabled,
+		arg.ReferralExclusions,
 		arg.OrgID,
 		arg.ID,
 	)
@@ -316,6 +323,7 @@ func (q *Queries) UpdateSitePrivacy(ctx context.Context, arg UpdateSitePrivacyPa
 		&i.LocationDetail,
 		&i.CrossDomainLinking,
 		&i.UserIDEnabled,
+		&i.ReferralExclusions,
 	)
 	return i, err
 }

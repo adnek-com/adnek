@@ -14,16 +14,15 @@ NATS store in single-node mode.
 | `helm/adnek/examples` | Example values (`k3s-single-node-values.yaml`) |
 | `k8s/examples` | Operator manifests for the datastores (CloudNativePG, Altinity ClickHouse + Keeper, NATS values) |
 | `k8s/k3s` | Single-node k3s: Postgres + ClickHouse StatefulSets, nightly backup CronJob, Traefik and Let's Encrypt manifests ([k3s guide](../docs/install/k3s.md)) |
+| `k8s/hardened` | ClickHouse for Pod Security `restricted`: non-root, read-only root filesystem, small-node tuning, S3 backups ([ClickHouse on a hardened cluster](../docs/install/kubernetes-helm.md#clickhouse-on-a-hardened-cluster)) |
 
 ## Scaling tiers
 
-Numbers are starting values; validate them with load tests.
-
-| Tier | Events / month | Setup |
-|---|---|---|
-| **S** | up to ~5M | `docker compose` on one VM (2 vCPU, 4–8 GB): `adnek` with `ADNEK_ROLES=all` (embedded NATS, in-memory sessions), Postgres, single-node ClickHouse |
-| **M** | up to ~500M | Kubernetes + this chart: collector 2–4, worker 2–4, api 2. ClickHouse 1 shard × 2 replicas + Keeper ×3 (replicated ClickHouse not yet verified with the chart, see [What has been verified](../docs/install/kubernetes-helm.md#what-has-been-verified-on-a-cluster)), CNPG, NATS ×3 (JetStream R3), Valkey |
-| **L** | billions | As M, plus ClickHouse multi-shard (`Distributed` tables, sharding key `cityHash64(org_id, site_id, visitor_id)`), dedicated collector node pools, CDN in front of the collector, regional collectors |
+Tiers, event ranges, topology and hardware: [Installing › Sizing](../docs/install/README.md#sizing) (the one table).
+Tier M's replicated ClickHouse is not yet verified with the chart
+([What has been verified](../docs/install/kubernetes-helm.md#what-has-been-verified-on-a-cluster)). Tier L adds
+ClickHouse shards (`Distributed` tables, sharding key `cityHash64(org_id, site_id, visitor_id)`), dedicated collector
+node pools, a CDN in front of the collector and regional collectors.
 
 What scales on what: collector → request rate, worker → queue lag, api → users/queries, ClickHouse → data volume
 (shards) and query load (replicas).
@@ -34,7 +33,7 @@ What scales on what: collector → request rate, worker → queue lag, api → u
 cd deploy/compose
 echo "ADNEK_DB_PASSWORD=$(openssl rand -hex 24)" > .env
 docker compose up -d --build
-docker compose exec adnek /adnek bootstrap --admin-email you@example.com --org "My Org" --site "My Site" --domain example.com
+docker compose exec adnek /adnek bootstrap --admin-email you@example.com --org "My Org" --site "My Site" --domain example.org
 ```
 
 `bootstrap` prints a one-time link to set the admin password, the site id and the tracking snippet. Put a TLS reverse proxy
@@ -54,9 +53,11 @@ For production use the override with Caddy (TLS), GeoIP and backups: [Docker Com
      `nats-auth` Secret, see the file). Give Valkey a password too, and restrict both to the adnek pods with a
      NetworkPolicy ([Helm guide](../docs/install/kubernetes-helm.md#ingress-and-datastore-security)).
    - **Valkey:** required as soon as more than one worker runs (sessions are shared state). Use a managed
-     Valkey/Redis-compatible service or a Valkey chart with Sentinel/replica. Losing it only splits sessions once.
+     Valkey/Redis-compatible service or a Valkey chart's primary Service (one address that always reaches the
+     primary; Sentinel addressing is not verified). Losing it only splits sessions once.
 2. Connection Secret with the keys `ADNEK_POSTGRES_URL`, `ADNEK_CLICKHOUSE_URL`, `ADNEK_NATS_URL`,
-   `ADNEK_VALKEY_URL` and `ADNEK_SECRET_KEY` (TOTP and passkeys; optionally `ADNEK_SMTP_PASSWORD`), e.g. via
+   `ADNEK_VALKEY_URL` and `ADNEK_SECRET_KEY` ([what is off without it](../docs/configuration.md#without-a-secret-key);
+   optionally `ADNEK_SMTP_PASSWORD`), e.g. via
    External Secrets, assembled from the CNPG `adnek-pg-app` Secret:
    ```sh
    kubectl create secret generic adnek-connections \
@@ -74,16 +75,20 @@ For production use the override with Caddy (TLS), GeoIP and backups: [Docker Com
      --set secrets.existingSecret=adnek-connections \
      --set ingress.enabled=true --set ingress.host=analytics.example.com \
      --set config.ADNEK_BASE_URL=https://analytics.example.com \
-     --set config.ADNEK_TRUSTED_PROXIES=10.244.0.0/16   # your ingress controller's pod CIDR
+     --set config.ADNEK_TRUSTED_PROXIES=10.244.0.0/16 \
+     --set-json 'networkPolicy.ingressFrom=[{"namespaceSelector":{"matchLabels":{"kubernetes.io/metadata.name":"ingress-nginx"}}}]'
    ```
    Migrations run as a `pre-install,pre-upgrade` hook Job (`adnek migrate`); pods start with
    `ADNEK_MIGRATE_ON_START=false`. The Ingress sends `/api/event`, `/adnek.js` and the compatible tracking paths to the
    collector, `/mcp` to the mcp component when `components.mcp.enabled`, and everything else (UI, `/api/v1`, `/mcp`
    otherwise) to the api component; sites' tracking hosts
    (`ingress.trackingHosts`, [multi-domain tracking](../docs/tracking/multi-domain.md)) get the collector paths only. Set `config.ADNEK_TRUSTED_PROXIES` to your ingress
-   controller's pod CIDR only (default empty: `X-Forwarded-For` is ignored); never a broad range such as
-   `10.0.0.0/8`, which SNAT from `externalTrafficPolicy: Cluster` makes spoofable.
-4. Bootstrap: see the chart's NOTES (`kubectl exec deploy/adnek-api -- /adnek bootstrap ...`).
+   controller's pod CIDR (default empty: `X-Forwarded-For` is ignored). That is usually the whole pod network, so it
+   is safe only with `networkPolicy.ingressFrom` limited to the ingress controller's namespace, as above; never a
+   broad range such as `10.0.0.0/8`, which SNAT from `externalTrafficPolicy: Cluster` makes spoofable. Behind a cloud
+   load balancer, see [PROXY protocol](../docs/install/kubernetes-helm.md#ingress-and-datastore-security).
+4. Bootstrap: see the chart's NOTES (`kubectl exec deploy/adnek-api -- /adnek bootstrap ...`), or without exec
+   `config.ADNEK_ADMIN_EMAIL` plus the Secret key `ADNEK_ADMIN_PASSWORD` ([GitOps](../docs/install/gitops.md#first-administrator-without-kubectl-exec)).
 
 Pods run as non-root (65532) with a read-only root filesystem, all capabilities dropped and the RuntimeDefault
 seccomp profile. Every component exposes `/healthz` (liveness), `/readyz` (readiness) and, on the separate port 9090 that the
@@ -91,8 +96,10 @@ Ingress never routes to, `/metrics` (Prometheus; `serviceMonitor.enabled=true` w
 Pods sleep 5s in `preStop` before draining (needs Kubernetes >= 1.30); keep `terminationGracePeriodSeconds`
 >= 5s + `ADNEK_SHUTDOWN_TIMEOUT` + 5s.
 
-Sizing: `mode: all` (one pod, embedded queue) for tier S, `mode: split` with HPAs, PDBs, topology spread and an
-external NATS cluster for M/L; examples in `helm/adnek/ci/{small,medium,large}-values.yaml`, details and the
+Sizing: `mode: all` (one pod, embedded queue) for tier S, `mode: all` with 2 replicas plus NATS and Valkey for a
+small HA install, `mode: split` with HPAs, PDBs, topology spread and an external NATS cluster for M/L; examples in
+`helm/adnek/ci/{small,ha-small,medium,large}-values.yaml`, their cost in
+[Topologies and real cost](../docs/install/kubernetes-helm.md#topologies-and-real-cost), details and the
 Kubernetes backup/restore guide in the [Helm guide](../docs/install/kubernetes-helm.md#backups-and-restore-on-kubernetes).
 
 Lint the chart locally: `make helm-lint` (every `ci/*-values.yaml` plus the configurations that must be refused).
@@ -158,17 +165,47 @@ for test instances that want changes before the next release. These builds are u
 CHANGELOG section and may contain migrations that a later release changes: use them only for instances whose data you
 can lose or restore.
 
-| Branch | Image | Helm chart | Immutable build tag |
+| Branch | Image | Channel chart (moves) | Per build (immutable): image tag, chart version |
 |---|---|---|---|
-| `main` | `ghcr.io/adnek-com/adnek:latest` | `oci://ghcr.io/adnek-com/charts/adnek --version 0.0.0-latest` | `main-<commit>` |
-| `develop` | `ghcr.io/adnek-com/adnek:develop` | `oci://ghcr.io/adnek-com/charts/adnek --version 0.0.0-develop` | `develop-<commit>` |
+| `main` | `ghcr.io/adnek-com/adnek:latest` | `oci://ghcr.io/adnek-com/charts/adnek --version 0.0.0-latest` | `main-<commit>`, `0.0.0-latest.<run>.g<commit>` |
+| `develop` | `ghcr.io/adnek-com/adnek:develop` | `oci://ghcr.io/adnek-com/charts/adnek --version 0.0.0-develop` | `develop-<commit>`, `0.0.0-develop.<run>.g<commit>` |
 
-The channel chart pins the newest build tag, so the same command installs and updates:
+`<commit>` is the first 7 characters of the commit hash, `<run>` the workflow run number (it grows with every build).
+Both charts of a build pin its image by digest (`image.digest`, rendered as `ghcr.io/adnek-com/adnek@sha256:…`;
+`appVersion` names the build tag), so the same command installs and updates to the newest build:
 
 ```sh
 helm upgrade --install adnek oci://ghcr.io/adnek-com/charts/adnek --version 0.0.0-develop -n adnek -f values.yaml --wait
 ```
 
-`helm install` without `--version` ignores these pre-release charts and installs the newest release. Rolling builds
-are cosign signed by `publish.yml` (identity `...workflows/publish.yml@refs/heads/develop`) and have no SBOM or
-provenance attestations. The registry keeps the five newest builds per branch; older ones are deleted daily.
+`helm install` without `--version` ignores these pre-release charts and installs the newest release.
+
+**Pinning a build** (GitOps, reproducible rollouts). Either pin the per-build chart version, whose values already
+carry the digest:
+
+```sh
+helm show chart oci://ghcr.io/adnek-com/charts/adnek --version 0.0.0-develop   # appVersion: develop-<commit>
+helm upgrade --install adnek oci://ghcr.io/adnek-com/charts/adnek --version 0.0.0-develop.<run>.g<commit> -n adnek -f values.yaml --wait
+```
+
+or keep any chart and set the image yourself: `image.digest: sha256:…` (from
+`docker buildx imagetools inspect ghcr.io/adnek-com/adnek:develop-<commit>`). The digest decides what runs: if you set
+`image.tag` on a channel or per-build chart, set `image.digest` too (or `""`), otherwise the chart's digest stays.
+
+**Retention.** Per-build image tags and chart versions stay at least 30 days, and of the older ones the 20 newest per
+branch stay too. An image that a remaining per-build chart pins is never deleted, nor what `latest` and `develop`
+point to. Older builds, and the replaced versions behind `0.0.0-develop` / `0.0.0-latest`, are deleted daily
+(`.github/workflows/cleanup.yml`). Pin a build you run for longer than that by mirroring it into your own registry, or
+move to a release: release versions are never deleted.
+
+**Signatures.** Rolling images and charts are cosign signed by `publish.yml`; they have no SBOM or provenance
+attestations. Verify by digest, with the branch in the identity (`refs/heads/main` for `main` builds):
+
+```sh
+cosign verify ghcr.io/adnek-com/adnek@sha256:<digest> \
+  --certificate-identity https://github.com/adnek-com/adnek/.github/workflows/publish.yml@refs/heads/develop \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com
+```
+
+Charts verify the same way: `cosign verify ghcr.io/adnek-com/charts/adnek:0.0.0-develop.<run>.g<commit>` with the same
+two flags.

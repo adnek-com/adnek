@@ -34,14 +34,16 @@ Main endpoints (the OpenAPI spec has the complete list):
 | Area | Endpoints |
 |---|---|
 | Query | `POST /api/v1/query` (metrics, dimensions, filters, period, `interval` for time series, comparison period), `POST /api/v1/query/export` (CSV, TSV, Excel) |
-| Catalog | `GET /api/v1/catalog`: every metric and dimension with its definition |
+| Catalog | `GET /api/v1/catalog`: every metric and dimension with its definition; `?org_id=` adds that organization's calculated metrics as `calculated` |
+| Calculated metrics | `GET` and `POST /api/v1/orgs/{id}/calculated-metrics`, `PATCH` and `DELETE …/{metricId}`: a name, two metric ids and `op` `ratio` (a ÷ b, empty where b is 0) or `difference` (a − b), `format` `number`, `percent` (a ratio × 100) or `currency`. Query them as `calc:<id>` like any metric (both operands are computed in the same query; a visit-level operand makes the query visit-level). Listing needs `org:read`, writing `goals:write` for the organization |
+| Properties | `GET /api/v1/sites/{id}/event-props[?event=<name>]`: custom property keys of the last 30 days, most used first (top 50); numeric ones work as the metrics `sum:props.<key>` and `avg:props.<key>` ([tracking](tracking/README.md#custom-events-values-and-properties)) |
 | Real time | `GET /api/v1/sites/{id}/realtime` (snapshot), `GET /api/v1/sites/{id}/live` (Server-Sent Events) |
 | Apps | `GET /api/v1/sites/{id}/exceptions/{fingerprint}`: an exception group with its latest stack trace ([mobile apps](tracking/mobile-apps.md)) |
 | Visits | `GET /api/v1/sites/{id}/visits`, `…/visits/{visit_id}`, `…/visitors/{visitor_id}` (needs `visits:read`) |
-| Configuration | sites, goals, funnels (incl. `…/funnels/{id}/run`), segments, dashboards, annotations, alerts, scheduled reports, webhooks |
+| Configuration | sites, goals (with property conditions, `value_mode` and `path_matches`, [details](tracking/README.md#goals-and-funnel-steps-on-events-and-properties)), funnels (incl. `…/funnels/{id}/run`), segments, dashboards, annotations, alerts, scheduled reports, webhooks |
 | Site groups | `GET /api/v1/site-groups`, `…/site-groups/{groupId}/journeys`, saved cross-site funnels `…/site-groups/{groupId}/funnels` (list, create, get, change, delete; `…/funnels/{funnelId}/run` with an optional comparison period, `…/funnels/run` for up to 50 headlines), ad-hoc or preview funnel `POST …/site-groups/{groupId}/funnel`. Viewing needs `stats:read` on every member site, editing `funnels:write` on every member; partial access is `403` |
 | Privacy | `POST /api/v1/sites/{id}/gdpr/search`, `…/gdpr/export`, `…/gdpr/delete` ([GDPR tools](privacy-and-compliance.md#4-gdpr-tools-data-subject-requests)) |
-| Tracking | `POST /api/event` (public, [server-side tracking](tracking/server-side.md)) |
+| Tracking | `POST /api/event` (public, [server-side tracking](tracking/server-side.md)); `GET /api/v1/sites/{id}` carries the website's `snippet`; `GET /api/v1/sites/{id}/drops`: events dropped in the last hour by reason ([troubleshooting](tracking/README.md#troubleshooting)) |
 
 Example:
 
@@ -56,8 +58,10 @@ curl -s https://analytics.example.com/api/v1/query \
 adnek serves an MCP server (Streamable HTTP, stateless) at `https://analytics.example.com/mcp`, answered by the same
 semantic layer as the UI. Tools (a test keeps this list in step with the code):
 
-- read-only: `list_sites`, `get_catalog`, `query`, `get_realtime`, `get_transitions`, `get_exception`, `list_goals`,
-  `list_custom_dimensions`, `list_funnels`, `run_funnel`, `list_segments`, `list_reports`, `list_annotations`,
+- read-only: `list_sites`, `get_catalog` (also the organization's calculated metrics, `calc:<id>`), `query`,
+  `get_realtime`, `get_transitions`, `get_exception`, `list_goals`, `list_custom_dimensions`, `list_event_props` (custom property
+  keys of the last 30 days), `list_funnels`, `run_funnel`, `list_segments`, `list_reports`, `list_annotations`,
+
   `get_insights`, `get_site_network`, `list_site_groups`, `get_group_journeys`, `list_group_funnels`,
   `run_group_funnel` (a saved cross-site funnel or ad-hoc steps, people per step). A `query` or `run_funnel` call that
   groups or filters by a visitor-level dimension (needs `visits:read`) is audited as `visits.read`, as in REST;
@@ -152,7 +156,7 @@ curl -s https://analytics.example.com/mcp -H "Authorization: Bearer adks_..." \
 
 The `adnek` binary is also a client for the REST API of any instance: no database access, just a URL and a token
 (Settings › API tokens, or a service-account token). Get the binary from the release page or run it from the image
-(`docker run --rm -e ADNEK_URL -e ADNEK_TOKEN ghcr.io/adnek-com/adnek:0.1 sites list`; `:1` from v1.0).
+(`docker run --rm -e ADNEK_URL -e ADNEK_TOKEN ghcr.io/adnek-com/adnek:<version> sites list`, e.g. `0.0.1`; from 1.0 also `:1`).
 
 ```sh
 # Log in once: the token comes from stdin (or ADNEK_TOKEN), is checked against GET /api/v1/sites and saved with
@@ -186,7 +190,7 @@ every chart of the site:
   env:
     ADNEK_URL: https://analytics.example.com
     ADNEK_TOKEN: ${{ secrets.ADNEK_TOKEN }}
-  run: docker run --rm -e ADNEK_URL -e ADNEK_TOKEN ghcr.io/adnek-com/adnek:0.1 annotate --site 1 --note "Deploy ${GITHUB_SHA::7}"
+  run: docker run --rm -e ADNEK_URL -e ADNEK_TOKEN ghcr.io/adnek-com/adnek:0.0.1 annotate --site 1 --note "Deploy ${GITHUB_SHA::7}"
 ```
 
 `annotate` takes `--day` (default today), `--end-day` for a range and `--private` (only the token's owner sees it).
@@ -198,6 +202,31 @@ and notify org members by email and **notification channels** (Settings › Orga
 Slack and Microsoft Teams incoming webhooks, and generic webhooks. An alert sends once when its condition starts to
 hold (`alert.fired`) and once when it stops (`alert.resolved`); "Send test" sends `alert.test`. Scheduled reports
 go by email only. Messages carry aggregated figures only, never visitor-level data.
+
+### Alert conditions
+
+| Type (UI) | `condition` | Fires when | `threshold` |
+|---|---|---|---|
+| A number crosses a line | `above`, `below` | the value of the last complete period is above or below the threshold | the line |
+| | `change_pct_up`, `change_pct_down` | the value rose or fell vs the previous period by at least the threshold | percent (percentage points for percent metrics such as `bounce_rate`) |
+| A number looks unusual | `unusual` | the value leaves the range expected from the same weekday of recent weeks | the sensitivity *k* (0–10, 3 is a good start) |
+| Tracking stops | `tracking_stopped` | the site received no event at all for *threshold* hours | hours, 1–72 (the UI suggests 6) |
+
+**Unusual** works with any metric and period. The baseline is the same period of the week in each of the last
+`baseline_weeks` weeks (4–8, default 6): the same weekday for daily alerts, the same hour of the same weekday for
+hourly alerts, the previous weeks for weekly alerts. The expected range is the median of those periods ± the larger of
+*k* × the scaled median absolute deviation (MAD × 1.4826, so *k* reads like a z-score) and `min_change`, the smallest
+difference that counts, in the metric's unit (required, more than 0; the UI suggests 10, 5 pp for percent metrics,
+30 s for durations). The median and MAD ignore a single odd week (an outage, a campaign), and `min_change` keeps
+small or very steady websites from alerting on tiny moves. Periods before the site's first event are left out; with
+fewer than 4 baseline periods the alert waits. Messages show the actual value, the expected range and the typical
+value (the median).
+
+**Tracking stops** watches the whole website or app (no `filter`; `metric` and `period` play no part) and is checked
+every 5 minutes. It sends "Tracking stopped" once when the last event is *threshold* hours old and "Tracking resumed"
+once when events arrive again, never in between, and it does not fire before the site's first event. Choose more hours
+than the quietest stretch of the site, such as the night of a small website. `last_value` is the hours since the last
+event.
 
 adnek posts only over `https` to public internet addresses (the resolved address is checked when connecting, so
 DNS tricks cannot reach private networks), follows no redirects and gives up after 10 seconds. A `2xx` answer is a
@@ -233,8 +262,10 @@ answers fail at once. Every attempt is in the delivery log (`GET /api/v1/orgs/{i
 }
 ```
 
-`condition` is `above`, `below`, `change_pct_up` or `change_pct_down` (vs the previous period; percent metrics such
-as `bounce_rate` change in percentage points). The signing secret (`whsec_…`) is shown once when the channel is
+`condition` is one of the [alert conditions](#alert-conditions). `unusual` alerts add `alert.baseline_weeks`,
+`alert.min_change` and `"expected": { "typical": 1000, "low": 820, "high": 1180 }` (absent while the history is too
+short); `previous_value` is 0 for them. `tracking_stopped` alerts add `last_event_at` (the site's latest event), their
+`value` is the hours since it, and `period` runs from that event to the check. The signing secret (`whsec_…`) is shown once when the channel is
 created or its secret is rotated.
 
 ### Verifying the signature

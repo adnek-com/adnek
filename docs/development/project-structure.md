@@ -17,6 +17,7 @@ adnek/
 │   ├── httpserver/            The HTTP port (/healthz, /readyz, panic recovery, graceful shutdown, host separation hosts.go) + internal port (/metrics, /internal/tls-allowed)
 │   ├── observability/         slog logger factory, HTTP metrics/logging middleware
 │   ├── collector/             POST /api/event and a compatible legacy tracking endpoint: validation, opt-out/bot drop, visitor id, IP anonymisation, publish
+│   ├── bots/                  Bot user-agent classifier: embedded crawler-user-agents list (data/, MIT, `make bots`) + heuristics, one trigram matcher
 │   ├── queue/                 NATS JetStream: embedded server, stream, publisher, durable batch consumer
 │   ├── enrich/                Raw -> Event: URL/UTM parsing, channel, user agent, geo (MMDB)
 │   ├── session/               Session ids: in-memory store (one worker) or Valkey (many workers)
@@ -52,7 +53,7 @@ adnek/
 │       ├── components/layout/ App shell, ledger (sidebar), page container, toolbar
 │       ├── components/settings/ Settings pane templates (page, save bar, list editor)
 │       └── lib/               Cross-cutting: API client + schema.gen.ts, i18n (en, de), format, dates, filters, search params, theme
-├── tracker/                   adnek.js browser tracker (TypeScript, esbuild, < 2.75 KB gzip, scripts/size.mjs); embed.go serves dist
+├── tracker/                   adnek.js browser tracker (TypeScript, esbuild, gzip budget 3.125 KB in scripts/size.mjs); embed.go serves dist
 ├── api/openapi.json           Generated OpenAPI spec (CI fails on drift); input for web/src/lib/api/schema.gen.ts
 ├── deploy/
 │   ├── compose/               docker-compose.yml (tier S, full stack), docker-compose.dev.yml (dev dependencies)

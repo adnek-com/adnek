@@ -1,9 +1,8 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { api, type Site, unwrap } from '@/lib/api/client'
+import { type QueryClient, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { api, siteDetailQuery, unwrap, useSiteDetail } from '@/lib/api/client'
 import type { paths } from '@/lib/api/schema.gen'
 import { customDimensionNames } from '@/lib/areas'
 import { t } from '@/lib/i18n'
-import { hasModule } from '@/lib/modules'
 
 type Json<T> = T extends { content: { 'application/json': infer B } } ? B : never
 export type CustomDimension = Json<
@@ -31,6 +30,25 @@ export const SCOPES: { value: DimensionScope; label: string; description: string
 
 /** Client mirror of the API's key rule (the server validates again). */
 export const PROP_KEY = /^[A-Za-z0-9_.-]{1,64}$/
+
+/**
+ * Custom property keys seen in the last 30 days, most used first (top 50); with `event` only that custom
+ * event's. For suggestions and the event detail's property tabs.
+ */
+export function usePropKeys(siteId: number | undefined, event?: string) {
+  return useQuery({
+    queryKey: ['event-props', siteId, event ?? ''],
+    queryFn: () =>
+      unwrap(
+        api.GET('/api/v1/sites/{id}/event-props', {
+          params: { path: { id: siteId as number }, query: event ? { event } : {} },
+        }),
+      ),
+    enabled: siteId !== undefined,
+    select: (d) => (d.keys ?? []).map((k) => k.key),
+    staleTime: 5 * 60_000,
+  })
+}
 
 /** All custom dimensions of a site, active first. */
 export function useCustomDimensions(siteId: number | undefined) {
@@ -127,37 +145,22 @@ export const parseParams = (s: string) => [
 ]
 
 /**
- * The snippet attributes a site's feature modules ask for: Performance →
- * data-vitals, Content tracking → data-content, Behavior off → no heartbeat.
+ * The tracking snippet is built in one place, on the server (sites.Snippet, the `snippet` of GET /api/v1/sites/{id}),
+ * with the site's consent mode, feature modules, tracking host and hosts. Everything that shows or copies it uses
+ * useSnippet or fetchSnippet (tracking.test.ts checks that); undefined while loading.
  */
-export const siteSnippetAttrs = (
-  site: Pick<Site, 'modules' | 'rollup'>,
-  crossDomain: string[] = [],
-): string =>
-  snippetAttrs({
-    vitals: hasModule(site, 'performance'),
-    content: hasModule(site, 'content'),
-    heartbeat: hasModule(site, 'behavior'),
-    crossDomain,
-  })
+export const useSnippet = (siteId: number | undefined) => useSiteDetail(siteId).data?.snippet
 
-/** The snippet attributes of the tracking extensions. */
-export interface SnippetOptions {
-  vitals: boolean
-  content: boolean
-  /** The engagement heartbeat (tracker default on); false adds data-heartbeat="0". */
-  heartbeat?: boolean
-  /** Hosts of a site with cross-domain linking: its domain and allowed hosts; empty when off. */
-  crossDomain: string[]
-}
+/** useSnippet for event handlers (⌘K): the same cached query. */
+export const fetchSnippet = async (qc: QueryClient, siteId: number) =>
+  (await qc.fetchQuery(siteDetailQuery(siteId))).snippet ?? ''
 
-export function snippetAttrs(o: SnippetOptions): string {
-  return [
-    o.vitals && ' data-vitals="true"',
-    o.content && ' data-content="true"',
-    o.heartbeat === false && ' data-heartbeat="0"',
-    o.crossDomain.length > 0 && ` data-cross-domain="${o.crossDomain.join(' ')}"`,
-  ]
-    .filter(Boolean)
-    .join('')
-}
+/** The value of a snippet attribute, e.g. the hosts of data-cross-domain; '' when absent. */
+export const snippetAttr = (snippet: string, name: string) =>
+  new RegExp(` ${name}="([^"]*)"`).exec(snippet)?.[1] ?? ''
+
+/** The snippet as a Next.js <Script> element (same attributes). */
+export const nextScript = (snippet: string) =>
+  snippet
+    .replace('<script defer ', '<Script ')
+    .replace('></script>', ' strategy="afterInteractive" />')

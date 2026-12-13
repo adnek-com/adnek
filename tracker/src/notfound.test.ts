@@ -23,6 +23,7 @@ it('marks the first pageview of a data-404 page and adnek("notfound") pageviews 
   expect(await sent()).toMatchObject([{ type: 'pageview', props: { status: '404' } }])
 
   history.pushState({}, '', '/next') // later navigations are normal pageviews
+  await new Promise((r) => setTimeout(r))
   const [next] = await sent()
   expect(next.type).toBe('pageview')
   expect(next.props).toBeUndefined()

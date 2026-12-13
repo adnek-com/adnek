@@ -1,5 +1,6 @@
 {{- if .Values.prometheusRule.enabled }}
-# Queue backlog alerts (docs/operations.md "Monitoring"): the worker reports the NATS stream every 15 s.
+# Queue backlog alerts (docs/operations.md "Monitoring"): the worker reports the NATS stream every 15 s. Opt-in
+# health alerts below.
 apiVersion: monitoring.coreos.com/v1
 kind: PrometheusRule
 metadata:
@@ -40,4 +41,55 @@ spec:
             severity: warning
           annotations:
             summary: Poison messages wait in the dead-letter stream; see the worker logs.
+    {{- $p := .Values.prometheusRule }}
+    {{- $ns := printf "namespace=%q" .Release.Namespace }}
+    {{- if or $p.targetDown.enabled $p.noEvents.enabled $p.dropRatio.enabled $p.queryRejections.enabled $p.orgMismatch.enabled }}
+    # Opt-in health alerts (metrics: internal/collector, internal/querylimit, internal/ingest/orgs.go).
+    - name: adnek.health
+      rules:
+        {{- if $p.targetDown.enabled }}
+        - alert: AdnekTargetDown
+          # job = the Service name (<fullname>-<component>) the ServiceMonitor scrapes.
+          expr: up{ {{- $ns }}, job=~"{{ include "adnek.fullname" . }}-.+"} == 0
+          for: 5m
+          labels:
+            severity: warning
+          annotations:
+            summary: "adnek pod {{ "{{ $labels.pod }}" }} cannot be scraped; check its readiness and logs."
+        {{- end }}
+        {{- if $p.noEvents.enabled }}
+        - alert: AdnekNoAcceptedEvents
+          expr: (sum(increase(adnek_collector_events_total{ {{- $ns }}, result="accepted"}[{{ $p.noEvents.minutes }}m])) or vector(0)) == 0
+          for: 5m
+          labels:
+            severity: warning
+          annotations:
+            summary: No event accepted in {{ $p.noEvents.minutes }} minutes; check the ingress, the tracker snippet and adnek_collector_dropped_total.
+        {{- end }}
+        {{- if $p.dropRatio.enabled }}
+        - alert: AdnekHighDropRatio
+          expr: sum(rate(adnek_collector_dropped_total{ {{- $ns }}, reason!~"bot|dnt|consent|user_id_no_key"}[15m])) / sum(rate(adnek_collector_events_total{ {{- $ns }}}[15m])) > {{ $p.dropRatio.ratio }}
+          for: 15m
+          labels:
+            severity: warning
+          annotations:
+            summary: "More than {{ mulf $p.dropRatio.ratio 100 }} % of events are dropped (host, tracking host, rate limit, exclusions); see adnek_collector_dropped_total by reason."
+        {{- end }}
+        {{- if $p.queryRejections.enabled }}
+        - alert: AdnekQueryRejections
+          expr: sum(increase(adnek_query_rejected_total{ {{- $ns }}}[15m])) > {{ $p.queryRejections.threshold }}
+          labels:
+            severity: warning
+          annotations:
+            summary: Analytics queries are rejected at the concurrency limit (429); raise ADNEK_QUERY_CONCURRENCY_* or add api/mcp pods.
+        {{- end }}
+        {{- if $p.orgMismatch.enabled }}
+        - alert: AdnekIngestOrgMismatch
+          expr: sum(increase(adnek_ingest_org_mismatch_total{ {{- $ns }}}[1h])) > 0
+          labels:
+            severity: critical
+          annotations:
+            summary: The worker dropped queued events whose org does not match their site (forged queue messages); check who can publish to NATS.
+        {{- end }}
+    {{- end }}
 {{- end }}

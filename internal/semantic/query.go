@@ -118,7 +118,7 @@ func invalid(format string, a ...any) error {
 // definitions for goal metrics. All user-supplied values are returned as bound args; validation errors
 // wrap ErrInvalidQuery.
 func (c *Catalog) Compile(orgID uint32, q Query, goals ...sites.Goal) (sql string, args []any, err error) {
-	cq, err := c.compile(orgID, q, goals)
+	cq, err := c.compile(orgID, q, goals, nil)
 	if err != nil {
 		return "", nil, err
 	}
@@ -138,7 +138,7 @@ func (c *Catalog) Compile(orgID uint32, q Query, goals ...sites.Goal) (sql strin
 //
 // Goal metrics are visit counts in both modes: event mode uniqIf(session_id, <goal condition>), session
 // mode a per-visit countIf(<goal condition>) column in the inner query, counted where > 0.
-func (c *Catalog) compile(orgID uint32, q Query, goals []sites.Goal) (*compiled, error) {
+func (c *Catalog) compile(orgID uint32, q Query, goals []sites.Goal, calcs []sites.CalculatedMetric) (*compiled, error) {
 	if len(q.SiteIDs) == 0 || len(q.SiteIDs) > maxSites {
 		return nil, invalid("site_ids must contain 1-%d sites", maxSites)
 	}
@@ -167,22 +167,40 @@ func (c *Catalog) compile(orgID uint32, q Query, goals []sites.Goal) (*compiled,
 	// The events of the range's visits (a day around it): visit filters, visit goals and exits read them.
 	visitScope, visitScopeArgs := eventScope(orgID, q.SiteIDs, start.Add(-24*time.Hour), end.Add(24*time.Hour))
 
+	resolve := func(id string) (Metric, error) {
+		m, isGoal, err := c.resolveGoalMetric(id, q.SiteIDs, goals, visitScope, visitScopeArgs)
+		if err != nil || isGoal {
+			return m, err
+		}
+		if m, ok := c.metric(id); ok {
+			return m, nil
+		}
+		return Metric{}, invalid("unknown metric %q", id)
+	}
 	metrics := make([]Metric, len(q.Metrics))
 	sessionMode := false
 	for i, id := range q.Metrics {
-		m, isGoal, err := c.resolveGoalMetric(id, q.SiteIDs, goals, visitScope, visitScopeArgs)
+		cm, isCalc, err := calcByID(id, calcs)
 		if err != nil {
 			return nil, err
 		}
-		ok := isGoal
-		if !isGoal {
-			m, ok = c.metricByID[id]
-		}
-		if !ok {
-			return nil, invalid("unknown metric %q", id)
+		var m Metric
+		if isCalc { // operands resolve like top-level metrics (no nesting: sites.CalculatedMetric.Validate)
+			a, err := resolve(cm.MetricA)
+			if err != nil {
+				return nil, invalid("calculated metric %q: %s", id, strings.TrimPrefix(err.Error(), ErrInvalidQuery.Error()+": "))
+			}
+			b, err := resolve(cm.MetricB)
+			if err != nil {
+				return nil, invalid("calculated metric %q: %s", id, strings.TrimPrefix(err.Error(), ErrInvalidQuery.Error()+": "))
+			}
+			m = Metric{ID: id, Name: cm.Name, Unit: calcUnit(cm.Format), GoodDirection: GoodNeutral,
+				calc: &calcSpec{op: cm.Op, format: cm.Format, a: a, b: b}}
+		} else if m, err = resolve(id); err != nil {
+			return nil, err
 		}
 		metrics[i] = m
-		sessionMode = sessionMode || m.session()
+		sessionMode = sessionMode || m.forcesSession()
 	}
 	for _, id := range q.Dimensions { // per-visit aggregates (exit_page) exist only in session mode
 		if d, _, ok := c.dimension(id); ok && d.agg != "" {
@@ -325,12 +343,21 @@ func (c *Catalog) compile(orgID uint32, q Query, goals []sites.Goal) (*compiled,
 		goalArgs    []any                 // their args, in order
 		goalAliases = map[string]string{} // goalSpec.key -> inner column alias
 	)
-	for i, m := range metrics {
-		if _, dup := alias[m.ID]; dup {
-			return nil, invalid("duplicate metric %q", m.ID)
-		}
+	// exprOf compiles one metric for the mode and appends its args in SQL order (a calculated metric: its operands).
+	var exprOf func(m Metric) (string, error)
+	exprOf = func(m Metric) (string, error) {
 		expr := m.expr
 		switch {
+		case m.calc != nil:
+			a, err := exprOf(m.calc.a)
+			if err != nil {
+				return "", err
+			}
+			b, err := exprOf(m.calc.b)
+			if err != nil {
+				return "", err
+			}
+			expr = m.calc.sql(a, b)
 		case m.goal != nil && sessionMode:
 			col, seen := goalAliases[m.goal.key]
 			if !seen {
@@ -359,7 +386,7 @@ func (c *Catalog) compile(orgID uint32, q Query, goals []sites.Goal) (*compiled,
 			selArgs = append(selArgs, m.goal.args...)
 		case sessionMode:
 			if m.sessionExpr == "" { // a per-action metric (tracking.go) has no per-visit form
-				return nil, invalid("metric %q is per action and cannot be combined with visit-level metrics or dimensions", m.ID)
+				return "", invalid("metric %q is per action and cannot be combined with visit-level metrics or dimensions", m.ID)
 			}
 			expr = m.sessionExpr
 		case m.exit:
@@ -368,6 +395,16 @@ func (c *Catalog) compile(orgID uint32, q Query, goals []sites.Goal) (*compiled,
 			selArgs = append(selArgs, a...)
 		case pageScoped && m.pageExpr != "":
 			expr = m.pageExpr
+		}
+		return expr, nil
+	}
+	for i, m := range metrics {
+		if _, dup := alias[m.ID]; dup {
+			return nil, invalid("duplicate metric %q", m.ID)
+		}
+		expr, err := exprOf(m)
+		if err != nil {
+			return nil, err
 		}
 		a2 := "m" + strconv.Itoa(i)
 		sel = append(sel, expr+" AS "+a2)
@@ -470,10 +507,11 @@ func (c *Catalog) compile(orgID uint32, q Query, goals []sites.Goal) (*compiled,
 // without a matching action in session mode) keep event mode.
 func (c *Catalog) perVisit(q Query, metrics []Metric) bool {
 	for _, m := range metrics {
-		if m.sessionExpr == "" && m.goal == nil {
+		if !m.perVisitForm() {
 			return false
 		}
 	}
+
 	for _, id := range q.Dimensions {
 		if d, _, ok := c.dimension(id); !ok || !d.session && d.visit == "" {
 			return false

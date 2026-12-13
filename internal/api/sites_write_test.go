@@ -172,7 +172,7 @@ func TestCreateSite(t *testing.T) {
 		t.Fatal(err)
 	}
 	if got.OrgID != 1 || got.Domain != "shop.example" || got.FirstEventAt != nil ||
-		got.Snippet != `<script defer src="https://stats.example/adnek.js" data-site="101"></script>` {
+		got.Snippet != `<script defer src="https://stats.example/adnek.js" data-site="101" data-domains="shop.example"></script>` {
 		t.Errorf("created = %+v", got)
 	}
 	if s, ok := store.m[got.ID]; !ok || s.Timezone != "Europe/Berlin" || s.Currency != "USD" {

@@ -322,10 +322,10 @@ export const en = {
   Platform: 'Platform',
   'Copy code': 'Copy code',
   'Consent banner': 'Consent banner',
-  'Consent is required: nothing is counted until your banner calls this. The snippet above already waits for it.':
-    'Consent is required: nothing is counted until your banner calls this. The snippet above already waits for it.',
-  'Optional: visitors are counted without cookies. When your banner gets consent, call this to recognise returning visitors.':
-    'Optional: visitors are counted without cookies. When your banner gets consent, call this to recognise returning visitors.',
+  'Consent is required: nothing is counted until your banner calls this on the page. Call it on every page load while consent stands; the snippet above already waits for it.':
+    'Consent is required: nothing is counted until your banner calls this on the page. Call it on every page load while consent stands; the snippet above already waits for it.',
+  'Optional: visitors are counted without cookies. Call this on every page load while consent stands to recognize returning visitors; adnek doesn’t read a stored choice by itself.':
+    'Optional: visitors are counted without cookies. Call this on every page load while consent stands to recognize returning visitors; adnek doesn’t read a stored choice by itself.',
   'Copy consent calls': 'Copy consent calls',
   'Features in the snippet': 'Features in the snippet',
   features: 'features',
@@ -1826,6 +1826,7 @@ export const en = {
   'Visit duration': 'Visit duration',
   'Actions per visit': 'Actions per visit',
   'Visit number': 'Visit number',
+  'Suspected bot': 'Suspected bot',
   Mon: 'Mon',
   Tue: 'Tue',
   Wed: 'Wed',
@@ -2267,6 +2268,38 @@ export const en = {
   'Would not have fired in the {range}.': 'Would not have fired in the {range}.',
   'Would have fired {value} in the {range}.': 'Would have fired {value} in the {range}.',
   'Fired on {map}.': 'Fired on {map}.',
+  // alert conditions: unusual change, tracking stops
+  'A number crosses a line': 'A number crosses a line',
+  'A number looks unusual': 'A number looks unusual',
+  'Tracking stops': 'Tracking stops',
+  'Alert type': 'Alert type',
+  'No events for': 'No events for',
+  'Hours without events': 'Hours without events',
+  'No events for {count} hours': {
+    one: 'No events for {count} hour',
+    other: 'No events for {count} hours',
+  },
+  '{metricName} unusual for this hour of the week':
+    '{metricName} unusual for this hour of the week',
+  '{metricName} unusual for this weekday': '{metricName} unusual for this weekday',
+  '{metricName} unusual compared with recent weeks':
+    '{metricName} unusual compared with recent weeks',
+  'Enter whole hours from 1 to 72.': 'Enter whole hours from 1 to 72.',
+  'Enter a sensitivity above 0 and up to 10.': 'Enter a sensitivity above 0 and up to 10.',
+  'Enter a minimum change of more than 0.': 'Enter a minimum change of more than 0.',
+  'Alerts once when the website or app sends no events at all for this many hours, and once when events arrive again. Choose more hours than your quietest stretch, such as the night.':
+    'Alerts once when the website or app sends no events at all for this many hours, and once when events arrive again. Choose more hours than your quietest stretch, such as the night.',
+  'Compares each period with the same weekday (and hour) of recent weeks and alerts when the value leaves its usual range, in either direction.':
+    'Compares each period with the same weekday (and hour) of recent weeks and alerts when the value leaves its usual range, in either direction.',
+  Sensitivity: 'Sensitivity',
+  'Minimum change': 'Minimum change',
+  'last {count} weeks': 'last {count} weeks',
+  'A higher sensitivity alerts less often (3 is a good start). Changes smaller than the minimum change ({unit}) never alert, so small numbers stay quiet.':
+    'A higher sensitivity alerts less often (3 is a good start). Changes smaller than the minimum change ({unit}) never alert, so small numbers stay quiet.',
+  'A higher sensitivity alerts less often (3 is a good start). Changes smaller than the minimum change never alert, so small numbers stay quiet.':
+    'A higher sensitivity alerts less often (3 is a good start). Changes smaller than the minimum change never alert, so small numbers stay quiet.',
+  'No events yet. The alert starts watching after the first event.':
+    'No events yet. The alert starts watching after the first event.',
   'Retrying ({attempts} of 5)': 'Retrying ({attempts} of 5)',
   Queued: 'Queued',
   'Failed: {error}': 'Failed: {error}',
@@ -2364,8 +2397,8 @@ export const en = {
   'Avg. duration': 'Avg. duration',
   'Waiting for the first pageview': 'Waiting for the first pageview',
   'Add this snippet to the': 'Add this snippet to the',
-  'of every page on {domain}. Cookieless by default; no consent banner is needed in most EU setups.':
-    'of every page on {domain}. Cookieless by default; no consent banner is needed in most EU setups.',
+  'of every page on {domain}. Cookieless by default. Check with your data protection officer whether your setup needs consent.':
+    'of every page on {domain}. Cookieless by default. Check with your data protection officer whether your setup needs consent.',
   'Listening for events from {domain}… Open your site in another tab.':
     'Listening for events from {domain}… Open your site in another tab.',
   'Visitor ID': 'Visitor ID',
@@ -2378,11 +2411,11 @@ export const en = {
   'Visits with an action whose property or dimension equals the value exactly, e.g. props.customer_id.':
     'Visits with an action whose property or dimension equals the value exactly, e.g. props.customer_id.',
   Optional: 'Optional',
-  'Everyone is counted without cookies. Call adnek(‘setConsent’, true) from your consent banner to recognise returning visitors.':
-    'Everyone is counted without cookies. Call adnek(‘setConsent’, true) from your consent banner to recognise returning visitors.',
+  'Everyone is counted without cookies. Call adnek(‘setConsent’, true) from your consent banner on every page load to recognise returning visitors.':
+    'Everyone is counted without cookies. Call adnek(‘setConsent’, true) from your consent banner on every page load to recognise returning visitors.',
   'Cookieless only': 'Cookieless only',
-  'Every visit is counted without cookies; consent is ignored. Use the snippet from Tracking: it adds data-cookieless="true", so the browser never stores an id. No banner needed for adnek.':
-    'Every visit is counted without cookies; consent is ignored. Use the snippet from Tracking: it adds data-cookieless="true", so the browser never stores an id. No banner needed for adnek.',
+  'Every visit is counted without cookies; consent is ignored. Use the snippet from Tracking: it adds data-cookieless="true", so the tracker reads and stores nothing on the device. Check with your data protection officer whether your setup needs consent.':
+    'Every visit is counted without cookies; consent is ignored. Use the snippet from Tracking: it adds data-cookieless="true", so the tracker reads and stores nothing on the device. Check with your data protection officer whether your setup needs consent.',
   Required: 'Required',
   'Nothing is counted without consent. Add data-require-consent="true" to the snippet; visitors who decline aren’t counted.':
     'Nothing is counted without consent. Add data-require-consent="true" to the snippet; visitors who decline aren’t counted.',
@@ -3057,8 +3090,8 @@ export const en = {
   'Online shop': 'Online shop',
   'Adds ecommerce, funnels and Web Vitals.': 'Adds ecommerce, funnels and Web Vitals.',
   'SaaS or web app': 'SaaS or web app',
-  'Adds funnels and Web Vitals; user IDs fit well.':
-    'Adds funnels and Web Vitals; user IDs fit well.',
+  'Adds funnels and Web Vitals. User IDs need “Keep user IDs” in Privacy, a server key and consent.':
+    'Adds funnels and Web Vitals. User IDs need “Keep user IDs” in Privacy, a server key and consent.',
   'Landing pages or campaigns': 'Landing pages or campaigns',
   'Adds funnels; sources come first.': 'Adds funnels; sources come first.',
   'Site not found': 'Site not found',
@@ -3395,8 +3428,8 @@ export const en = {
   'Busiest: {day} {hour} · times in {timezone}': 'Busiest: {day} {hour} · times in {timezone}',
   "You get a one-line snippet for the site's pages. Add it once, before the closing {tag}.":
     "You get a one-line snippet for the site's pages. Add it once, before the closing {tag}.",
-  'Add this snippet to the {head} of every page on {domain}. Cookieless by default; no consent banner is needed in most EU setups.':
-    'Add this snippet to the {head} of every page on {domain}. Cookieless by default; no consent banner is needed in most EU setups.',
+  'Add this snippet to the {head} of every page on {domain}. Cookieless by default. Check with your data protection officer whether your setup needs consent.':
+    'Add this snippet to the {head} of every page on {domain}. Cookieless by default. Check with your data protection officer whether your setup needs consent.',
   "Performance is on, but the snippet on {domain} doesn't send Web Vitals yet. Copy the current snippet from {link} and replace the old one: each page load then reports its loading, responsiveness and layout stability.":
     "Performance is on, but the snippet on {domain} doesn't send Web Vitals yet. Copy the current snippet from {link} and replace the old one: each page load then reports its loading, responsiveness and layout stability.",
   'Turn on Performance in {link} and update the snippet on {domain}. Each page load then reports its loading, responsiveness and layout stability.':
@@ -3530,4 +3563,106 @@ export const en = {
   'Installs and updates by version and platform': 'Installs and updates by version and platform',
   'By version': 'By version',
   'By platform': 'By platform',
+  'Referral exclusions': 'Referral exclusions',
+  'Not a host name. Enter it like checkout.stripe.com.':
+    'Not a host name. Enter it like checkout.stripe.com.',
+  'Edit referral exclusions': 'Edit referral exclusions',
+  'Visits arriving from these hosts count as direct, not as referrals, e.g. a payment provider or a sign-in page. Each includes its subdomains. {domain}, its sibling subdomains and the allowed hosts never count as referrers.':
+    'Visits arriving from these hosts count as direct, not as referrals, e.g. a payment provider or a sign-in page. Each includes its subdomains. {domain}, its sibling subdomains and the allowed hosts never count as referrers.',
+  'Do Not Track or Global Privacy Control': 'Do Not Track or Global Privacy Control',
+  'The browser asks not to be tracked (Brave does by default). Test in another browser, or turn off “Honor Do Not Track and Global Privacy Control” in Privacy.':
+    'The browser asks not to be tracked (Brave does by default). Test in another browser, or turn off “Honor Do Not Track and Global Privacy Control” in Privacy.',
+  'Page on a host that isn’t allowed': 'Page on a host that isn’t allowed',
+  'Pages on other hosts, such as localhost or a staging host, are dropped. Add the host to the allowed hosts in Privacy.':
+    'Pages on other hosts, such as localhost or a staging host, are dropped. Add the host to the allowed hosts in Privacy.',
+  'Not sent through the tracking domain': 'Not sent through the tracking domain',
+  'Strict mode drops events that arrive through another host. Put the current snippet on every page.':
+    'Strict mode drops events that arrive through another host. Put the current snippet on every page.',
+  'Excluded IP address': 'Excluded IP address',
+  'Often your own office network. Test from another network, or edit the excluded IP addresses in Privacy.':
+    'Often your own office network. Test from another network, or edit the excluded IP addresses in Privacy.',
+  'Excluded user agent': 'Excluded user agent',
+  'Edit the excluded user agents in Privacy.': 'Edit the excluded user agents in Privacy.',
+  'Bot or headless browser': 'Bot or headless browser',
+  Bots: 'Bots',
+  'AI crawlers and agents': 'AI crawlers and agents',
+  'Link previews': 'Link previews',
+  'Uptime and speed monitors': 'Uptime and speed monitors',
+  'Scripts and headless browsers': 'Scripts and headless browsers',
+  'No user agent': 'No user agent',
+  'Server-side tracking must forward the visitor’s user agent.':
+    'Server-side tracking must forward the visitor’s user agent.',
+  'Other crawlers': 'Other crawlers',
+  'Headless browsers and tools such as curl are dropped. Test in a normal browser, or give automated tests a normal user agent.':
+    'Headless browsers and tools such as curl are dropped. Test in a normal browser, or give automated tests a normal user agent.',
+  'Opted out in this browser': 'Opted out in this browser',
+  'Run {code} in the browser console of that website to count this browser again.':
+    'Run {code} in the browser console of that website to count this browser again.',
+  'No consent': 'No consent',
+  'The website requires consent: nothing is counted until your consent banner calls {code}.':
+    'The website requires consent: nothing is counted until your consent banner calls {code}.',
+  'Too many events from one address': 'Too many events from one address',
+  'Raise ADNEK_COLLECTOR_RATE if many visitors share one network address.':
+    'Raise ADNEK_COLLECTOR_RATE if many visitors share one network address.',
+  '{count} events dropped in the last hour': {
+    one: '{count} event dropped in the last hour',
+    other: '{count} events dropped in the last hour',
+  },
+  '{count} × {reason}': '{count} × {reason}',
+  'Still nothing? Open {link} and check the browser console: it shows what happens to each event.':
+    'Still nothing? Open {link} and check the browser console: it shows what happens to each event.',
+  '“Keep user IDs” is off for this website. Turn it on in Privacy.':
+    '“Keep user IDs” is off for this website. Turn it on in Privacy.',
+  'The server has no ADNEK_SECRET_KEY, so user IDs are dropped. Set it and restart adnek.':
+    'The server has no ADNEK_SECRET_KEY, so user IDs are dropped. Set it and restart adnek.',
+  '{count} user IDs in the last hour came without consent and were dropped.': {
+    one: '{count} user ID in the last hour came without consent and was dropped.',
+    other: '{count} user IDs in the last hour came without consent and were dropped.',
+  },
+  'Call {code} on every page load while signed in, before the first pageview. User IDs are kept only with consent.':
+    'Call {code} on every page load while signed in, before the first pageview. User IDs are kept only with consent.',
+  'No user IDs in this period': 'No user IDs in this period',
+  // goal conditions, numeric properties, calculated metrics (P-02, U-03)
+  'Add condition': 'Add condition',
+  'Add metric': 'Add metric',
+  'Amount (currency)': 'Amount (currency)',
+  'Average of {key}': 'Average of {key}',
+  'Calculated metric': 'Calculated metric',
+  'Calculated metrics': 'Calculated metrics',
+  'Calculated…': 'Calculated…',
+  'Condition {n} operator': 'Condition {n} operator',
+  'Condition {n} value': 'Condition {n} value',
+  'Custom properties': 'Custom properties',
+  'Edit {name}': 'Edit {name}',
+  'Enter a value for every condition.': 'Enter a value for every condition.',
+  'First metric': 'First metric',
+  'Fixed amount': 'Fixed amount',
+  Format: 'Format',
+  'No calculated metrics yet.': 'No calculated metrics yet.',
+  'Only when a property matches…': 'Only when a property matches…',
+  Operation: 'Operation',
+  'Page matches': 'Page matches',
+  'Page path matches': 'Page path matches',
+  Pattern: 'Pattern',
+  Percent: 'Percent',
+  Properties: 'Properties',
+  'Property conditions': 'Property conditions',
+  'Property keys use letters, digits, _ . or - (at most 64).':
+    'Property keys use letters, digits, _ . or - (at most 64).',
+  'Property {n}': 'Property {n}',
+  'Reads the property as a number.': 'Reads the property as a number.',
+  'Remove condition {n}': 'Remove condition {n}',
+  'Revenue is the value sent with the event, e.g. {example}; the amount here counts when none is sent.':
+    'Revenue is the value sent with the event, e.g. {example}; the amount here counts when none is sent.',
+  'Second metric': 'Second metric',
+  'Step {i} property conditions': 'Step {i} property conditions',
+  'Sum of {key}': 'Sum of {key}',
+  'The event’s value': 'The event’s value',
+  'The ratio is multiplied by 100.': 'The ratio is multiplied by 100.',
+  'Value source': 'Value source',
+  'divided by': 'divided by',
+  'e.g. Pages per visitor': 'e.g. Pages per visitor',
+  minus: 'minus',
+  '* stands for any characters, e.g. {example}. Case-sensitive.':
+    '* stands for any characters, e.g. {example}. Case-sensitive.',
 } satisfies Record<string, Message>

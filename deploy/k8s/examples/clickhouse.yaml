@@ -34,9 +34,18 @@ spec:
     podTemplates:
       - name: keeper
         spec:
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 101
+            runAsGroup: 101
+            fsGroup: 101
+            seccompProfile: { type: RuntimeDefault }
           containers:
             - name: clickhouse-keeper
               image: clickhouse/clickhouse-keeper:25.8
+              securityContext:
+                allowPrivilegeEscalation: false
+                capabilities: { drop: [ALL] }
               resources:
                 requests: { cpu: 100m, memory: 256Mi }
                 limits: { memory: 512Mi }
@@ -76,12 +85,31 @@ spec:
     podTemplates:
       - name: clickhouse
         spec:
+          # Pod Security "restricted": the image's clickhouse user (101), no capabilities, RuntimeDefault seccomp.
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 101
+            runAsGroup: 101
+            fsGroup: 101
+            fsGroupChangePolicy: OnRootMismatch
+            seccompProfile: { type: RuntimeDefault }
           containers:
             - name: clickhouse
               image: clickhouse/clickhouse-server:25.8
+              env:
+                - { name: CLICKHOUSE_DO_NOT_CHOWN, value: "1" }
+              securityContext:
+                allowPrivilegeEscalation: false
+                capabilities: { drop: [ALL] }
+              volumeMounts:
+                # Optional small-node tuning: the ConfigMap clickhouse-config of deploy/k8s/hardened/clickhouse.yaml
+                # (caches, memory ratio, no system log tables). Skipped while that ConfigMap does not exist.
+                - { name: adnek-config, mountPath: /etc/clickhouse-server/config.d/adnek.xml, subPath: adnek.xml }
               resources:
                 requests: { cpu: "1", memory: 4Gi }
                 limits: { memory: 8Gi }
+          volumes:
+            - { name: adnek-config, configMap: { name: clickhouse-config, optional: true } }
     volumeClaimTemplates:
       - name: data
         spec:

@@ -4,10 +4,11 @@ name: Publish
 # a branch instead of a release:
 #   main    → ghcr.io/<owner>/adnek:latest   + chart oci://ghcr.io/<owner>/charts/adnek --version 0.0.0-latest
 #   develop → ghcr.io/<owner>/adnek:develop  + chart oci://ghcr.io/<owner>/charts/adnek --version 0.0.0-develop
-# Each build also gets the immutable tag <branch>-<sha7>, which the channel chart pins (appVersion), so
-# `helm upgrade --version 0.0.0-develop` always rolls the pods to the newest build. cleanup.yml keeps the 5 newest
-# builds per branch. Releases (v* tags) are published by release.yml; `helm install` without --version ignores the
-# 0.0.0-* pre-release charts.
+# Each build also gets the immutable image tag <branch>-<sha7> and an immutable chart version
+# 0.0.0-<channel>.<run_number>.g<sha7>. Both charts pin the build's image digest (image.digest) and its tag
+# (appVersion), so `helm upgrade --version 0.0.0-develop` always rolls the pods to the newest build and a per-build
+# chart version never changes. cleanup.yml keeps builds at least 30 days. Releases (v* tags) are published by
+# release.yml; `helm install` without --version ignores the 0.0.0-* pre-release charts.
 on:
   push:
     branches: [main, develop]
@@ -70,21 +71,33 @@ jobs:
           OWNER: ${{ steps.v.outputs.owner }}
         run: cosign sign --yes "ghcr.io/${OWNER}/adnek@${DIGEST}"
       - uses: azure/setup-helm@1a275c3b69536ee54be43f2070a358922e12c8d4 # v4.3.1
-      - name: Package, push and sign the channel chart
+      - name: Package, push and sign the per-build and channel charts
         env:
           BUILD: ${{ steps.v.outputs.build }}
           OWNER: ${{ steps.v.outputs.owner }}
+          IMAGE_DIGEST: ${{ steps.build.outputs.digest }}
+          RUN: ${{ github.run_number }}
           ACTOR: ${{ github.actor }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
-          version="0.0.0-${CHANNEL}"
-          sed -i "s|repository: ghcr.io/adnek-com/adnek|repository: ghcr.io/${OWNER}/adnek|" deploy/helm/adnek/values.yaml
-          # image.tag defaults to appVersion: the immutable build tag, so every new chart changes the pods.
-          helm package deploy/helm/adnek --version "$version" --app-version "$BUILD" -d dist
+          if ! [[ "$IMAGE_DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]]; then echo "::error::bad image digest '$IMAGE_DIGEST'"; exit 1; fi
+          values=deploy/helm/adnek/values.yaml
+          sed -i "s|repository: ghcr.io/adnek-com/adnek|repository: ghcr.io/${OWNER}/adnek|" "$values"
+          # Pin the image by digest (tags move, the digest is what was built and signed) and keep the immutable build
+          # tag in front of it, so pods read repository:<branch>-<sha7>@sha256:... (with digest and an empty tag the
+          # chart renders repository@digest). Every new chart changes the pods.
+          sed -i "s|^  tag: \"\"|  tag: \"${BUILD}\"|; s|^  digest: \"\"|  digest: \"${IMAGE_DIGEST}\"|" "$values"
+          if ! grep -q "^  tag: \"${BUILD}\"" "$values"; then echo "::error::no image.tag line in $values"; exit 1; fi
+          if ! grep -q "^  digest: \"${IMAGE_DIGEST}\"" "$values"; then echo "::error::no image.digest line in $values"; exit 1; fi
           echo "$GH_TOKEN" | helm registry login ghcr.io -u "$ACTOR" --password-stdin
-          helm push "dist/adnek-${version}.tgz" "oci://ghcr.io/${OWNER}/charts" 2>&1 | tee push.log
-          digest=$(grep -o 'sha256:[0-9a-f]*' push.log | head -1)
-          if [ -z "$digest" ]; then echo "::error::no digest in helm push output"; exit 1; fi
           echo "$GH_TOKEN" | cosign login ghcr.io -u "$ACTOR" --password-stdin
-          cosign sign --yes "ghcr.io/${OWNER}/charts/adnek@${digest}"
+          # Versions are set here, whatever Chart.yaml says. The per-build version first, so the moving channel
+          # version never points to a build without one. "g" keeps a numeric sha7 with a leading zero valid SemVer.
+          for version in "0.0.0-${CHANNEL}.${RUN}.g${GITHUB_SHA::7}" "0.0.0-${CHANNEL}"; do
+            helm package deploy/helm/adnek --version "$version" --app-version "$BUILD" -d dist
+            helm push "dist/adnek-${version}.tgz" "oci://ghcr.io/${OWNER}/charts" 2>&1 | tee push.log
+            digest=$(grep -o 'sha256:[0-9a-f]*' push.log | head -1)
+            if [ -z "$digest" ]; then echo "::error::no digest in helm push output"; exit 1; fi
+            cosign sign --yes "ghcr.io/${OWNER}/charts/adnek@${digest}"
+          done

@@ -38,7 +38,7 @@ const clientUsage = `API client (any instance; token from "adnek login" or ADNEK
               [--interval day] [--filter "country eq DE"]... [--limit 100] [--timezone TZ] [--format table|csv|json]
   adnek export (query flags) --format csv|tsv|xlsx [-o FILE]
   adnek goals list --site 1 [--format table|csv|json]
-  adnek goals create --site 1 --name NAME --match path_equals|path_starts_with|path_contains|event_name|... [--value /thanks] [--revenue 9.90]
+  adnek goals create --site 1 --name NAME --match path_equals|path_starts_with|path_contains|path_matches|event_name|... [--value /thanks] [--revenue 9.90]
   adnek annotate --site 1 --note "Deploy v1.2" [--day YYYY-MM-DD] [--end-day YYYY-MM-DD] [--private]
   adnek realtime --site 1 [--format table|json]
   Dates default to the last 30 days (today included). Exit codes: 0 ok, 1 error, 2 usage,
@@ -571,7 +571,7 @@ func goalCreate(ctx context.Context, args []string, stdout, stderr io.Writer) er
 	fs := clientFlags("goals create", "goals create --site 1 --name Signup --match path_equals --value /welcome [--revenue 9.90]", stderr)
 	site := siteFlag(fs)
 	name := fs.String("name", "", "display name, unique per site (required)")
-	match := fs.String("match", "", "path_equals, path_starts_with, path_contains, event_name, visit_duration, pages_per_visit or manual (required)")
+	match := fs.String("match", "", "path_equals, path_starts_with, path_contains, path_matches, event_name, visit_duration, pages_per_visit or manual (required)")
 	value := fs.String("value", "", "path, event name, seconds or pageviews to match (not for manual)")
 	revenue := fs.String("revenue", "", "revenue per conversion in the site currency")
 	if err := clientParse(fs, args); err != nil {

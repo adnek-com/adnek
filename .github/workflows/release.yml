@@ -20,8 +20,7 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  # Cheap checks first: a malformed tag, a Chart.yaml that was not bumped or a missing CHANGELOG section stop the
-  # release before the long CI run.
+  # Cheap checks first: a malformed tag or a missing CHANGELOG section stops the release before the long CI run.
   verify:
     runs-on: ubuntu-latest
     outputs:
@@ -31,18 +30,14 @@ jobs:
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
       - id: v
-        name: Check tag, Chart.yaml and CHANGELOG.md
+        name: Check tag and CHANGELOG.md
         run: |
           set -euo pipefail
           tag="${GITHUB_REF_NAME}"
           re='^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z.-]+)?$'
           if ! [[ "$tag" =~ $re ]]; then echo "::error::tag $tag is not vMAJOR.MINOR.PATCH[-PRERELEASE]"; exit 1; fi
           version="${tag#v}"
-          base="${version%%-*}" # a pre-release (0.0.1-rc.1) checks against the release it leads to
-          for key in version appVersion; do
-            got=$(sed -n "s/^${key}: *\"\{0,1\}\([^\"]*\)\"\{0,1\}$/\1/p" deploy/helm/adnek/Chart.yaml)
-            if [ "$got" != "$base" ]; then echo "::error::deploy/helm/adnek/Chart.yaml $key is $got, tag is $version"; exit 1; fi
-          done
+          # Chart.yaml keeps placeholder versions; the chart job sets version and appVersion from the tag.
           prerelease=false; [[ "$version" == *-* ]] && prerelease=true
           # Final releases need their dated CHANGELOG section (the release notes); pre-releases point to it.
           if [ "$prerelease" = false ]; then bash .github/scripts/release-notes.sh "$version" > /dev/null; fi

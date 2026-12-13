@@ -1,11 +1,13 @@
 # Values for `helm lint` / `helm template` in CI (the chart requires connection URLs on purpose).
+# Example hosts (example.com) are fine in a CI render.
+allowExampleHosts: true
 secrets:
-  postgresURL: postgres://adnek:secret@adnek-pg-rw:5432/adnek?sslmode=require
-  clickhouseURL: clickhouse://adnek:secret@clickhouse-adnek:9000/adnek
+  postgresURL: postgres://adnek:<password>@adnek-pg-rw:5432/adnek?sslmode=require
+  clickhouseURL: clickhouse://adnek:<password>@clickhouse-adnek:9000/adnek
   natsURL: nats://nats:4222
   valkeyURL: redis://valkey:6379
   secretKey: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
-  smtpPassword: secret
+  smtpPassword: <password>
 config:
   ADNEK_SMTP_URL: smtp://adnek@mail.example.com:587
   ADNEK_MAIL_FROM: analytics@example.com
@@ -18,6 +20,11 @@ ingress:
   trackingHosts: [analytics.example.org, analytics.example.net]
 prometheusRule:
   enabled: true
+  targetDown: { enabled: true }
+  noEvents: { enabled: true, minutes: 30 }
+  dropRatio: { enabled: true, ratio: 0.25 }
+  queryRejections: { enabled: true, threshold: 10 }
+  orgMismatch: { enabled: true }
 serviceMonitor:
   enabled: true
 networkPolicy:
@@ -29,3 +36,10 @@ components:
     env: { ADNEK_GEOIP_PATH: /geoip/dbip-city-lite.mmdb }
     volumes: [{ name: geoip, persistentVolumeClaim: { claimName: adnek-geoip, readOnly: true } }]
     volumeMounts: [{ name: geoip, mountPath: /geoip, readOnly: true }]
+    # Per-component scheduling overrides (the global podAntiAffinity preset is soft).
+    nodeSelector: { node-pool: workers }
+    tolerations: [{ key: dedicated, operator: Equal, value: workers, effect: NoSchedule }]
+  collector:
+    podAntiAffinity: hard
+  api:
+    podAntiAffinity: ""

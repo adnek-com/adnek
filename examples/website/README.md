@@ -7,9 +7,9 @@ numbers in adnek. See the [tracking guide](../../docs/tracking/README.md) for th
 |---|---|
 | `index.html` | Pageview, custom event with value and property (`adnek('event', 'signup_click', {value: 49, props: {plan: 'pro'}})`) |
 | `about.html` | Automatic outlink (`https://example.com/partner`) and download (`/files/brochure.pdf`) tracking |
-| `privacy.html` | Opt-out widget (`adnek('optout')` / `adnek('optin')`), button to change the consent choice |
+| `privacy.html` | Opt-out widget (`adnek('optout')` / `adnek('optin')`, state from the tracking host's `GET /api/optout`), button to change the consent choice |
 | `app/` | Single-page app with history routing (`/app/`, `/app/reports`, `/app/settings`): each route is a pageview without tracking code |
-| all pages | Consent banner: Accept → `adnek('consent', true)`, Decline → `adnek('consent', false)` |
+| all pages | Consent banner: Accept → `adnek('consent', true)`, Decline → `adnek('consent', false)`; a stored acceptance is reported again on every page load |
 
 No inline scripts (`site.js`, `app/app.js`), so the pages work under a strict CSP.
 
@@ -49,8 +49,8 @@ ADNEK_URL=https://analytics.example.com ADNEK_SITE=1 ADNEK_TOKEN=adks_... npx pl
 | `ADNEK_INSECURE_TLS=1` | Accept a self-signed certificate (test stacks with Caddy `tls internal`) |
 
 The test lands with a unique `utm_campaign`, declines consent, sends the custom event, clicks the download and the
-outlink, walks the SPA (three `pushState` routes and one back-button `popstate`), opts out and checks that nothing is
-sent, opts in, accepts consent and starts a second visit. It then polls `POST /api/v1/query` (filtered on its own
+outlink, walks the SPA (three `pushState` routes and one back-button `popstate`), opts out (the widget then shows the
+state stored by the tracking host), opts in, accepts consent and starts a second visit. It then polls `POST /api/v1/query` (filtered on its own
 campaign, so runs never interfere) until it sees: pageviews for all six paths, the `signup_click` event with
 `props.plan = pro`, one outlink, one download, one visit with channel `email` and entry page `/`, no pageview from
 the opted-out phase, and the visit after consent.

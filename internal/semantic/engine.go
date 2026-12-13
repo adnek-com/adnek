@@ -12,6 +12,8 @@ import (
 
 	ch "github.com/ClickHouse/clickhouse-go/v2"
 	"github.com/ClickHouse/clickhouse-go/v2/lib/driver"
+
+	"github.com/adnek-com/adnek/internal/sites"
 )
 
 // Engine runs semantic queries against ClickHouse.
@@ -19,10 +21,11 @@ type Engine struct {
 	conn    driver.Conn
 	cat     *Catalog
 	timeout time.Duration
-	goals   *goalCache    // nil until UseGoals
-	sites   SiteSource    // nil until UseSites (currency check, ecommerce.go)
-	network OrgSiteSource // nil until UseNetwork (own_network channel, site network: network.go)
-	zones   SiteLister    // nil until UseSiteZones (local-day rollups of sites outside UTC: rollup.go)
+	goals   *orgCache[sites.Goal]             // nil until UseGoals
+	calcs   *orgCache[sites.CalculatedMetric] // nil until UseCalculatedMetrics (calcmetrics.go)
+	sites   SiteSource                        // nil until UseSites (currency check, ecommerce.go)
+	network OrgSiteSource                     // nil until UseNetwork (own_network channel, site network: network.go)
+	zones   SiteLister                        // nil until UseSiteZones (local-day rollups of sites outside UTC: rollup.go)
 }
 
 // NewEngine returns an engine; timeout bounds every query (client context and ClickHouse max_execution_time).
@@ -40,15 +43,22 @@ func (e *Engine) Run(ctx context.Context, s Scope, q Query) (*Result, error) {
 	if err := cat.check(s, q); err != nil {
 		return nil, err
 	}
-	if err := e.checkCurrency(ctx, q); err != nil {
+	orgID := s.OrgID
+	calcs, err := e.calcsFor(ctx, orgID, q) // calcmetrics.go
+	if err != nil {
+		return nil, fmt.Errorf("load calculated metrics: %w", err)
+	}
+	qx := q // the metric ids with the operands of calculated metrics, for the checks below
+	qx.Metrics = withOperands(q.Metrics, calcs)
+	if err := e.checkCurrency(ctx, qx); err != nil {
 		return nil, err
 	}
-	orgID := s.OrgID
-	goals, err := e.goalsFor(ctx, orgID, q)
+	goals, err := e.goalsFor(ctx, orgID, qx)
 	if err != nil {
 		return nil, fmt.Errorf("load goals: %w", err)
 	}
-	cq, err := cat.compile(orgID, q, goals)
+	cq, err := cat.compile(orgID, q, goals, calcs)
+
 	if err != nil {
 		return nil, err
 	}

@@ -42,10 +42,12 @@ import { ymd } from '@/lib/dates'
 import { formatDay, formatMetric, formatRelativeDelta } from '@/lib/format'
 import { joinAnd, lower, t } from '@/lib/i18n'
 import { useMoreContrast } from '@/lib/media'
-import { toFraction, useMetricInfo } from '@/lib/metrics'
+import { toFraction, useCalculatedMetrics, useMetricInfo } from '@/lib/metrics'
 import { useIsDark } from '@/lib/theme'
 import { cn } from '@/lib/utils'
 import { fileStem } from '../export/export'
+import { usePropKeys } from '../tracking/tracking-api'
+import { CalcMetricsDialog } from './calc-metrics'
 import {
   type CustomReport,
   definitionQuery,
@@ -138,8 +140,12 @@ export function ExplorerPage({
 }) {
   const ctx = useSite()
   const { site, base, period, comparison } = ctx
-  const info = useMetricInfo()
+  const info = useMetricInfo(site.org_id)
   const catalog = useCatalog()
+  const calcs = useCalculatedMetrics(site.org_id).data ?? []
+  const propKeys = usePropKeys(site.id).data ?? []
+  const canEditCalcs = useCan('goals:write')
+  const [calcOpen, setCalcOpen] = useState(false)
   const dims = useDimensions()
   const reports = useCustomReports(site.id)
   const report = reports.data?.find((r) => r.id === search.report)
@@ -170,14 +176,43 @@ export function ExplorerPage({
   const prevRows = qPrev.data ? toRecords(qPrev.data) : []
   const prevByKey = new Map(prevRows.map((r) => [keyOf(r, dimIds), r]))
 
-  const metricOptions = (catalog.data?.metrics ?? []).map((m) => ({
-    value: m.id,
-    label: m.name,
-    hint: m.description,
-  }))
-  const dimOptions = (catalog.data?.dimensions ?? [])
-    .filter((d) => !d.id.includes('<'))
-    .map((d) => ({ value: d.id, label: d.name, hint: d.description }))
+  // Built-in metrics, then numeric reads of the custom properties seen lately (U-03): what a formula can use.
+  const baseOptions = [
+    ...(catalog.data?.metrics ?? []).map((m) => ({
+      value: m.id,
+      label: m.name,
+      hint: m.description,
+    })),
+    ...propKeys.flatMap((k) =>
+      (['sum', 'avg'] as const).map((agg) => ({
+        value: `${agg}:props.${k}`,
+        label: info(`${agg}:props.${k}`).label,
+        hint: t('Reads the property as a number.'),
+        group: t('Custom properties'),
+      })),
+    ),
+  ]
+  const metricOptions = [
+    ...baseOptions,
+    ...calcs.map((c) => ({
+      value: c.metric,
+      label: c.name,
+      hint: t('Calculated metric'),
+      group: t('Calculated metrics'),
+    })),
+  ]
+  const catalogDims = (catalog.data?.dimensions ?? []).filter((d) => !d.id.includes('<'))
+  const dimOptions = [
+    ...catalogDims.map((d) => ({ value: d.id, label: d.name, hint: d.description })),
+    ...propKeys
+      .filter((k) => !catalogDims.some((d) => d.id === `props.${k}`))
+      .map((k) => ({
+        value: `props.${k}`,
+        label: k,
+        hint: t('Custom property'),
+        group: t('Custom properties'),
+      })),
+  ]
 
   const set = (patch: Partial<ReportDefinition>) => setExplore(searchOf({ ...def, ...patch }))
 
@@ -291,6 +326,11 @@ export function ExplorerPage({
               names={(id) => info(id).label}
               options={metricOptions}
               onChange={(metrics) => set({ metrics: metrics.length ? metrics : ['visitors'] })}
+              action={
+                <Button variant="ghost" size="sm" onClick={() => setCalcOpen(true)}>
+                  {t('Calculated…')}
+                </Button>
+              }
             />
             <PickList
               className="@min-[64rem]/page:col-span-4"
@@ -324,6 +364,16 @@ export function ExplorerPage({
             </Field>
           </CardContent>
         </Card>
+        <Dialog open={calcOpen} onOpenChange={setCalcOpen}>
+          {calcOpen && (
+            <CalcMetricsDialog
+              orgId={site.org_id}
+              options={baseOptions}
+              canEdit={canEditCalcs}
+              onCreated={(id) => def.metrics.length < 10 && set({ metrics: [...def.metrics, id] })}
+            />
+          )}
+        </Dialog>
         {q.isError && <Banner tone="danger">{errorText(q.error)}</Banner>}
         {!q.isError && chart !== 'table' && (
           <ResultChart
@@ -403,14 +453,17 @@ function PickList({
   max,
   onChange,
   className,
+  action,
 }: {
   label: string
   values: string[]
   names: (id: string) => string
-  options: { value: string; label: string; hint?: string }[]
+  options: { value: string; label: string; hint?: string; group?: string }[]
   max: number
   onChange: (v: string[]) => void
   className?: string
+  /** A quiet action after the picker, in the chip row (label rows of all columns stay aligned). */
+  action?: React.ReactNode
 }) {
   return (
     <div className={cn('flex flex-col gap-1.5', className)}>
@@ -441,6 +494,7 @@ function PickList({
             className="w-auto min-w-28"
           />
         )}
+        {action}
       </div>
     </div>
   )
@@ -464,8 +518,9 @@ function ResultChart({
   controls: React.ReactNode
 }) {
   const { site } = useSite()
-  const info = useMetricInfo()
+  const info = useMetricInfo(site.org_id)
   const dims = useDimensions()
+
   const dark = useIsDark()
   const contrast = useMoreContrast()
   const dimIds = def.dimensions ?? []

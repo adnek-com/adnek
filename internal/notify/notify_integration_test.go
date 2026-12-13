@@ -412,3 +412,168 @@ func TestIntegrationNotify(t *testing.T) {
 		t.Errorf("delete another org's channel: %v", err)
 	}
 }
+
+// TestIntegrationConditions runs the unusual and tracking_stopped conditions through the job against real
+// ClickHouse data: the semantic engine computes the baseline, site activity drives tracking_stopped.
+func TestIntegrationConditions(t *testing.T) {
+	ctx := authz.System(t.Context())
+	pgc, err := tcpostgres.Run(ctx, "postgres:17-alpine",
+		tcpostgres.WithDatabase("adnek"), tcpostgres.WithUsername("adnek"), tcpostgres.WithPassword("adnek"),
+		tcpostgres.BasicWaitStrategies())
+	testcontainers.CleanupContainer(t, pgc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	chc, err := tcclickhouse.Run(ctx, "clickhouse/clickhouse-server:25.8-alpine",
+		tcclickhouse.WithDatabase("adnek"), tcclickhouse.WithUsername("adnek"), tcclickhouse.WithPassword("adnek"))
+	testcontainers.CleanupContainer(t, chc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pgURL, _ := pgc.ConnectionString(ctx, "sslmode=disable")
+	chURL, _ := chc.ConnectionString(ctx)
+	if err := postgres.Migrate(ctx, pgURL); err != nil {
+		t.Fatal(err)
+	}
+	if err := clickhouse.Migrate(ctx, chURL); err != nil {
+		t.Fatal(err)
+	}
+	pg, err := postgres.Open(ctx, pgURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(pg.Close)
+	ch, err := clickhouse.Open(ctx, chURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = ch.Close() })
+
+	org, _ := pg.CreateOrg(ctx, "Acme")
+	site, err := pg.CreateSite(ctx, org.ID, "App", "app.example", "UTC", "EUR")
+	if err != nil {
+		t.Fatal(err)
+	}
+	verified := time.Now()
+	owner, _ := pg.CreateUser(ctx, iam.User{Email: "owner@acme.example", EmailVerifiedAt: &verified, Name: "Owner", Status: "active", Locale: "en"})
+	if err := pg.AddMembership(ctx, org.ID, owner.ID, authz.Membership{Role: authz.RoleOwner}, 0); err != nil {
+		t.Fatal(err)
+	}
+
+	// The same weekday of the six weeks before yesterday had about 100 pageviews; yesterday only 20, and nothing since.
+	now := time.Now().UTC().Truncate(24 * time.Hour).Add(12 * time.Hour)
+	yesterday := now.Truncate(24 * time.Hour).Add(-24 * time.Hour)
+	var evs []event.Event
+	add := func(day time.Time, n int, sess uint64) {
+		for i := range n {
+			evs = append(evs, event.Event{OrgID: org.ID, SiteID: site.ID, EventID: uuid.New(), SessionID: sess + uint64(i), VisitorID: uint64(i),
+				Timestamp: day.Add(time.Duration(i) * time.Minute), Type: event.TypePageview, Path: "/", URL: "https://app.example/", Channel: "direct"})
+		}
+	}
+	for k := 1; k <= 6; k++ {
+		add(yesterday.AddDate(0, 0, -7*k), 96+2*k, uint64(k)*1000)
+	}
+	add(yesterday, 20, 9000)
+	if err := ch.WriteEvents(ctx, evs); err != nil {
+		t.Fatal(err)
+	}
+
+	box := &outbox{}
+	clock := now
+	svc := &notify.Service{Store: pg, Sites: pg, Users: pg, Goals: pg, Orgs: pg, Catalog: semantic.DefaultCatalog(),
+		Runner: querylimit.New(2, time.Second).Runner(semantic.NewEngine(ch.Conn, semantic.DefaultCatalog(), 30*time.Second)),
+		Activity: func(ctx context.Context, orgID uint32, _ ...uint32) (map[uint32]sites.Activity, error) {
+			return ch.Activity(ctx, orgID)
+		},
+		Mail: box, BaseURL: "https://adnek.example", Now: func() time.Time { return clock }}
+	job := &notify.Job{Svc: svc}
+
+	unusual := notify.AlertRule{Metric: "pageviews", Period: notify.PeriodDay, Condition: notify.Unusual, Threshold: 3, MinChange: 10}
+	stopped := notify.AlertRule{Metric: "visits", Period: notify.PeriodHour, Condition: notify.TrackingStopped, Threshold: 6}
+	targets := notify.Targets{MemberIDs: []int64{owner.ID}, ChannelIDs: []int64{}}
+	ua, err := pg.CreateAlert(ctx, notify.Alert{OrgID: org.ID, SiteID: site.ID, Name: "Odd", AlertRule: unusual, Enabled: true, State: notify.StateOK, Channels: targets})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ua.MinChange != 10 || ua.Condition != notify.Unusual {
+		t.Errorf("stored rule %+v", ua.AlertRule)
+	}
+	sa, err := pg.CreateAlert(ctx, notify.Alert{OrgID: org.ID, SiteID: site.ID, Name: "Silent", AlertRule: stopped, Enabled: true, State: notify.StateOK, Channels: targets})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Previews: yesterday is unusual; tracking_stopped reports the latest event.
+	p, err := svc.PreviewAlert(ctx, site, unusual)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := len(p.Points); n != 30 || p.Points[n-1].Value != 20 || !p.Points[n-1].Fired {
+		t.Errorf("unusual preview fires=%d last=%+v", p.Fires, p.Points[len(p.Points)-1])
+	}
+	if p, err := svc.PreviewAlert(ctx, site, stopped); err != nil || p.LastEventAt == nil || !p.LastEventAt.Equal(yesterday.Add(19*time.Minute)) {
+		t.Errorf("stopped preview %+v %v", p, err)
+	}
+
+	// Run 1: both fire once.
+	if ran, err := job.RunOnce(ctx); !ran || err != nil {
+		t.Fatalf("run: %v %v", ran, err)
+	}
+	subjects := func() []string {
+		var s []string
+		for _, m := range box.msgs {
+			s = append(s, m.Subject)
+		}
+		return s
+	}
+	if len(box.msgs) != 2 {
+		t.Fatalf("emails %v", subjects())
+	}
+	for _, m := range box.msgs {
+		switch m.Subject {
+		case "Alert: Pageviews unusual for this weekday on App":
+			if !strings.Contains(m.Body, "Pageviews, ") || !strings.Contains(m.Body, ": 20\n") || !strings.Contains(m.Body, "Expected 90 – 116") ||
+				!strings.Contains(m.Body, "Typical: 103") {
+				t.Errorf("unusual email:\n%s", m.Body)
+			}
+		case "Tracking stopped on App":
+			if !strings.Contains(m.Body, "Alert after 6 h") {
+				t.Errorf("stopped email:\n%s", m.Body)
+			}
+		default:
+			t.Errorf("unexpected email %q", m.Subject)
+		}
+	}
+	sa, _ = pg.GetAlert(ctx, org.ID, sa.ID)
+	if sa.State != notify.StateFiring || sa.LastValue == nil || *sa.LastValue < 12 {
+		t.Errorf("stopped alert %+v", sa)
+	}
+
+	// Run 2, ten minutes later: still stopped, no repeat.
+	clock = now.Add(10 * time.Minute)
+	if _, err := job.RunOnce(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if len(box.msgs) != 2 {
+		t.Fatalf("repeat: %v", subjects())
+	}
+
+	// Run 3: an event arrives, tracking resumes (one message); the unusual day is not re-evaluated.
+	if err := ch.WriteEvents(ctx, []event.Event{{OrgID: org.ID, SiteID: site.ID, EventID: uuid.New(), SessionID: 99999, VisitorID: 1,
+		Timestamp: now.Add(12 * time.Minute), Type: event.TypePageview, Path: "/", URL: "https://app.example/", Channel: "direct"}}); err != nil {
+		t.Fatal(err)
+	}
+	clock = now.Add(15 * time.Minute)
+	if _, err := job.RunOnce(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if got := subjects(); len(got) != 3 || got[2] != "Tracking resumed on App" {
+		t.Fatalf("resume: %v", got)
+	}
+	if sa, _ = pg.GetAlert(ctx, org.ID, sa.ID); sa.State != notify.StateOK {
+		t.Errorf("after resume %+v", sa)
+	}
+	if ua, _ = pg.GetAlert(ctx, org.ID, ua.ID); ua.State != notify.StateFiring || ua.LastValue == nil || *ua.LastValue != 20 {
+		t.Errorf("unusual alert %+v", ua)
+	}
+}

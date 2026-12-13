@@ -130,12 +130,13 @@ func (c *Catalog) fillBuckets(res *Result, q Query) {
 			row = make([]any, len(res.Columns))
 			row[0] = k
 			for i, col := range res.Columns[1:] {
-				switch m, known := c.metricByID[col.ID]; {
-				case !known || m.Unit == UnitCount: // goal metrics are counts too
+				switch m, known := c.metric(col.ID); {
+				case !known && strings.HasPrefix(col.ID, goalPrefix) || known && m.Unit == UnitCount: // goal metrics are counts too
 					row[i+1] = uint64(0)
-				case m.Unit == UnitCurrency:
+				case known && (m.Unit == UnitCurrency || strings.HasPrefix(col.ID, propSumPrefix)): // amounts
 					row[i+1] = 0.0
 				}
+
 			}
 		}
 		rows = append(rows, row)

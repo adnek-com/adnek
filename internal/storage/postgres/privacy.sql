@@ -2,12 +2,12 @@
 
 -- name: ListSitePrivacy :many
 SELECT id, retention_months, respect_dnt, store_ip_none, excluded_ips, excluded_user_agents, excluded_query_params,
-    allowed_hosts, consent_mode, location_detail, cross_domain_linking, user_id_enabled, search_params
+    allowed_hosts, consent_mode, location_detail, cross_domain_linking, user_id_enabled, search_params, referral_exclusions
 FROM sites;
 
 -- name: GetSitePrivacy :one
 SELECT retention_months, respect_dnt, store_ip_none, excluded_ips, excluded_user_agents, excluded_query_params,
-    retention_ran_at, allowed_hosts, consent_mode, location_detail, cross_domain_linking, user_id_enabled
+    retention_ran_at, allowed_hosts, consent_mode, location_detail, cross_domain_linking, user_id_enabled, referral_exclusions
 FROM sites WHERE org_id = $1 AND id = $2;
 
 -- name: UpdateSitePrivacy :one
@@ -16,10 +16,10 @@ UPDATE sites SET retention_months = sqlc.arg(retention_months), respect_dnt = sq
     excluded_user_agents = sqlc.arg(excluded_user_agents), excluded_query_params = sqlc.arg(excluded_query_params),
     allowed_hosts = sqlc.arg(allowed_hosts), consent_mode = sqlc.arg(consent_mode),
     location_detail = sqlc.arg(location_detail), cross_domain_linking = sqlc.arg(cross_domain_linking),
-    user_id_enabled = sqlc.arg(user_id_enabled)
+    user_id_enabled = sqlc.arg(user_id_enabled), referral_exclusions = sqlc.arg(referral_exclusions)
 WHERE org_id = sqlc.arg(org_id) AND id = sqlc.arg(id)
 RETURNING retention_months, respect_dnt, store_ip_none, excluded_ips, excluded_user_agents, excluded_query_params,
-    retention_ran_at, allowed_hosts, consent_mode, location_detail, cross_domain_linking, user_id_enabled;
+    retention_ran_at, allowed_hosts, consent_mode, location_detail, cross_domain_linking, user_id_enabled, referral_exclusions;
 
 -- RetentionDue lists the sites with a retention period whose job has not finished since day_start.
 -- name: RetentionDue :many

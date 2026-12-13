@@ -79,11 +79,12 @@ func TestAppSiteSnippet(t *testing.T) {
 		t.Fatalf("create = %d: %s", resp.Code, resp.Body)
 	}
 	want := fmt.Sprintf("await Adnek.init(const AdnekConfig(endpoint: 'https://stats.example', siteId: %d));\nAdnek.captureErrors();\n", got.ID)
-	if got.Domain != "com.example.my_app" || got.SnippetKind != SnippetFlutter || !strings.HasSuffix(got.Snippet, want) ||
+	if got.Domain != "com.example.my_app" || got.SnippetKind != sites.SnippetFlutter || !strings.HasSuffix(got.Snippet, want) ||
 		!strings.Contains(got.Snippet, "url: https://github.com/adnek-com/adnek-flutter.git\n      ref: main") || !slices.Contains(got.Modules, "app") {
 		t.Errorf("app site = %+v", got)
 	}
-	if s, kind := Snippet("https://stats.example/", sites.Site{ID: 3}); kind != SnippetHTML || !strings.HasPrefix(s, "<script defer src=\"https://stats.example/adnek.js\"") {
+	website := sites.Site{ID: 3}
+	if s, kind := sites.Snippet("https://stats.example/", website, nil, nil), sites.SnippetKind(website); kind != sites.SnippetHTML || !strings.HasPrefix(s, "<script defer src=\"https://stats.example/adnek.js\"") {
 		t.Errorf("website snippet = %q %q", s, kind)
 	}
 }

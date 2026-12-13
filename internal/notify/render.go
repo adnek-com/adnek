@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"html/template"
+	"math"
 	"strings"
 	"time"
 
@@ -57,36 +58,80 @@ type notice struct {
 	Value       float64
 	Previous    float64
 	ValueText   string
+	PrevLabel   string // "Previous day", "Typical"; empty: no comparison line (tracking_stopped)
 	PrevText    string
-	Threshold   string // the threshold's value or change ("100", "20 %")
+	Threshold   string // the threshold's value or change ("100", "20 %"), the expected range, or the hours
+	Limit       string // Threshold with its label: "Threshold 100", "Expected 80 – 120", "Alert after 6 h"
+	LimitLabel  string // the label alone, for fact lists
 	Change      string
 	ChangeTone  string
+	Expected    *Band      // unusual
+	LastEvent   *time.Time // tracking_stopped
 	URL         string
 	SettingsURL string
 }
 
-// alertNotice describes an alert event for cur (value) against the previous period (prev), in lang.
-func (s *Service) alertNotice(ctx context.Context, a Alert, site sites.Site, event string, cur Window, value, prev float64, loc *time.Location, lang string) notice {
+// alertNotice describes an alert event for cur (value) with what the verdict compared it to, in lang: the previous
+// period, the expected range (unusual) or the latest event (tracking_stopped).
+func (s *Service) alertNotice(ctx context.Context, a Alert, site sites.Site, event string, cur Window, value float64, v verdict, loc *time.Location, lang string) notice {
 	l := s.labels(ctx, a.OrgID, lang)
 	name, unit, good := l.metric(a.Metric)
 	org, _ := s.orgName(ctx, a.OrgID, l.lang)
-	thr := formatValue(l.lang, a.Threshold, unit, site.Currency)
-	if a.Condition == ChangePctUp || a.Condition == ChangePctDown {
-		thr = strings.TrimPrefix(ruleText(l, a.AlertRule, site.Currency), name+" ")
-	}
-	ch, tone := change(l.lang, value, prev, unit, good)
-	return notice{
+	n := notice{
 		lang: l.lang, Event: event, Org: org, Site: site, Alert: a, Metric: name, Rule: ruleText(l, a.AlertRule, site.Currency),
-		PeriodKind: a.Period, Period: cur, PeriodText: periodText(l.lang, a.Period, cur, loc), Value: value, Previous: prev,
-		ValueText: formatValue(l.lang, value, unit, site.Currency), PrevText: formatValue(l.lang, prev, unit, site.Currency),
-		Threshold: thr, Change: ch, ChangeTone: tone, URL: s.siteURL(site, cur, loc, a.Filter),
+		PeriodKind: a.Period, Period: cur, PeriodText: periodText(l.lang, a.Period, cur, loc), Value: value,
+		ValueText: formatValue(l.lang, value, unit, site.Currency), URL: s.siteURL(site, cur, loc, a.Filter),
 		SettingsURL: strings.TrimRight(s.BaseURL, "/") + "/settings/alerts",
 	}
+	fmtV := func(x float64) string { return formatValue(l.lang, x, unit, site.Currency) }
+	switch a.Condition {
+	case TrackingStopped:
+		n.Metric, n.LastEvent = l.t("Last event"), v.last
+		n.PeriodText, n.ValueText = l.t("none yet"), "–"
+		if v.last != nil {
+			n.Period = Window{*v.last, cur.End}
+			n.PeriodText = i18n.Date(l.lang, v.last.In(loc), "2 Jan 2006, 15:04") + " " + v.last.In(loc).Format("MST")
+			n.ValueText = l.t("%s ago", formatValue(l.lang, cur.End.Sub(*v.last).Seconds(), semantic.UnitSeconds, ""))
+			n.URL = s.siteURL(site, n.Period, loc, "")
+		}
+		n.Threshold = l.t("%d h", int(a.Threshold))
+		n.LimitLabel, n.Limit = l.t("Alert after"), l.t("Alert after %s", n.Threshold)
+	case Unusual:
+		n.LimitLabel, n.Threshold = l.t("Expected"), l.t("not enough history yet")
+		if v.band != nil {
+			lo, hi := v.band.Low, v.band.High
+			if unit == semantic.UnitCount && math.Ceil(lo) <= math.Floor(hi) { // whole counts: round inward, so a shown bound is never flagged
+				lo, hi = math.Ceil(lo), math.Floor(hi)
+			}
+			n.Expected, n.Threshold = v.band, fmtV(lo)+l.t(" – ")+fmtV(hi)
+			n.PrevLabel, n.PrevText, n.Previous = l.t("Typical"), fmtV(v.band.Typical), v.band.Typical
+			n.Change, n.ChangeTone = change(l.lang, value, v.band.Typical, unit, good)
+		}
+		n.Limit = l.t("Expected %s", n.Threshold)
+	default:
+		n.Threshold = fmtV(a.Threshold)
+		if a.Condition == ChangePctUp || a.Condition == ChangePctDown {
+			n.Threshold = strings.TrimPrefix(n.Rule, name+" ")
+		}
+		n.LimitLabel, n.Limit = l.t("Threshold"), l.t("Threshold %s", n.Threshold)
+		if v.prev != nil {
+			n.Previous = *v.prev
+			n.PrevLabel, n.PrevText = previousLabel(l.lang, a.Period), fmtV(n.Previous)
+			n.Change, n.ChangeTone = change(l.lang, value, n.Previous, unit, good)
+		}
+	}
+	return n
 }
 
 func (n notice) t(key string, args ...any) string { return i18n.T(n.lang, key, args...) }
 
 func (n notice) subject() string {
+	if n.Alert.Condition == TrackingStopped && n.Event != EventTest {
+		if n.Event == EventResolved {
+			return n.t("Tracking resumed on %s", n.Site.Name)
+		}
+		return n.t("Tracking stopped on %s", n.Site.Name)
+	}
 	switch n.Event {
 	case EventResolved:
 		return n.t("Back to normal: %s on %s", n.Rule, n.Site.Name)
@@ -97,23 +142,48 @@ func (n notice) subject() string {
 }
 
 func (n notice) eventLabel() string {
-	switch n.Event {
-	case EventResolved:
-		return n.t("Back to normal")
-	case EventTest:
+	switch {
+	case n.Event == EventTest:
 		return n.t("Test message")
+	case n.Alert.Condition == TrackingStopped && n.Event == EventResolved:
+		return n.t("Tracking resumed")
+	case n.Alert.Condition == TrackingStopped:
+		return n.t("Tracking stopped")
+	case n.Event == EventResolved:
+		return n.t("Back to normal")
 	}
 	return n.t("Alert fired")
 }
 
 func (n notice) explanation() string {
-	switch n.Event {
-	case EventResolved:
-		return n.t("The condition no longer holds. You will get a new alert if it starts to hold again.")
-	case EventTest:
+	switch {
+	case n.Event == EventTest:
 		return n.t("This is a test with the latest complete period. Real alerts are sent once when the condition starts to hold, and once when it is back to normal.")
+	case n.Alert.Condition == TrackingStopped && n.Event == EventResolved:
+		return n.t("Events are arriving again. You get a new alert if they stop again.")
+	case n.Alert.Condition == TrackingStopped:
+		return n.t("No events have arrived for %s. Check that the tracking code still runs on the website or in the app. adnek tells you once when events arrive again.", n.Threshold)
+	case n.Event == EventResolved:
+		return n.t("The condition no longer holds. You will get a new alert if it starts to hold again.")
+	case n.Alert.Condition == Unusual:
+		w := n.Alert.weeks()
+		switch n.PeriodKind {
+		case PeriodHour:
+			return n.t("The value is outside the range expected from the same hour on the same weekday in the last %d weeks. adnek tells you when it is back to normal.", w)
+		case PeriodWeek:
+			return n.t("The value is outside the range expected from the last %d weeks. adnek tells you when it is back to normal.", w)
+		}
+		return n.t("The value is outside the range expected from the same weekday in the last %d weeks. adnek tells you when it is back to normal.", w)
 	}
 	return n.t("You get this alert once. adnek tells you when the value is back to normal.")
+}
+
+// comparison is the line after the limit: " · Previous day: 412 ▼ 79 %"; empty without a comparison.
+func (n notice) comparison() string {
+	if n.PrevLabel == "" {
+		return ""
+	}
+	return strings.TrimRight(" · "+n.PrevLabel+": "+n.PrevText+" "+n.Change, " ")
 }
 
 // previousLabel is "Previous day" (week, hour, month).
@@ -136,7 +206,7 @@ func (n notice) email() (email, error) {
 		"Lang": n.lang, "Subject": n.subject(), "Org": n.Org, "SettingsURL": n.SettingsURL, "Why": why,
 		"Alert": map[string]any{
 			"Lang": n.lang, "Site": n.Site.Name, "EventLabel": n.eventLabel(), "Rule": n.Rule, "Metric": n.Metric, "Period": n.PeriodText,
-			"Value": n.ValueText, "Threshold": n.t("Threshold %s", n.Threshold), "PrevLabel": previousLabel(n.lang, n.PeriodKind), "Previous": n.PrevText,
+			"Value": n.ValueText, "Threshold": n.Limit, "PrevLabel": n.PrevLabel, "Previous": n.PrevText,
 			"Change": n.Change, "ChangeColor": template.CSS(toneColor[n.ChangeTone]), "Explanation": n.explanation(), "URL": n.URL, //nolint:gosec // G203: a fixed colour from toneColor, never user input
 		},
 	}
@@ -144,18 +214,18 @@ func (n notice) email() (email, error) {
 	if err := emailTmpl.ExecuteTemplate(&b, "email", data); err != nil {
 		return email{}, err
 	}
-	text := fmt.Sprintf("%s · %s\n\n%s\n\n%s, %s: %s\n%s · %s: %s %s\n\n%s\n\n%s: %s\n\n-- \n%s %s: %s\n%s\n",
-		n.Site.Name, n.eventLabel(), n.Rule, n.Metric, n.PeriodText, n.ValueText, n.t("Threshold %s", n.Threshold),
-		previousLabel(n.lang, n.PeriodKind), n.PrevText, n.Change, n.explanation(), n.t("Open the report"), n.URL,
+	text := fmt.Sprintf("%s · %s\n\n%s\n\n%s, %s: %s\n%s%s\n\n%s\n\n%s: %s\n\n-- \n%s %s: %s\n%s\n",
+		n.Site.Name, n.eventLabel(), n.Rule, n.Metric, n.PeriodText, n.ValueText, n.Limit,
+		n.comparison(), n.explanation(), n.t("Open the report"), n.URL,
 		why, n.t("Change or stop it in Settings"), n.SettingsURL, n.t("adnek Analytics · aggregated data only, no personal data."))
 	return email{Subject: n.subject(), Text: text, HTML: b.String()}, nil
 }
 
 // slack renders an incoming-webhook message (mrkdwn).
 func (n notice) slack() []byte {
-	text := fmt.Sprintf("*%s* · %s\n%s: *%s* (%s · %s: %s %s) · %s\n<%s|%s>",
-		escapeSlack(n.subject()), n.eventLabel(), escapeSlack(n.Metric), n.ValueText, n.t("Threshold %s", n.Threshold),
-		previousLabel(n.lang, n.PeriodKind), n.PrevText, n.Change, n.PeriodText, n.URL, n.t("Open the report"))
+	text := fmt.Sprintf("*%s* · %s\n%s: *%s* (%s%s) · %s\n<%s|%s>",
+		escapeSlack(n.subject()), n.eventLabel(), escapeSlack(n.Metric), n.ValueText, n.Limit,
+		n.comparison(), n.PeriodText, n.URL, n.t("Open the report"))
 	b, _ := json.Marshal(map[string]any{"text": text})
 	return b
 }
@@ -172,12 +242,7 @@ func (n notice) teams() []byte {
 		"body": []any{
 			map[string]any{"type": "TextBlock", "text": n.Site.Name + " · " + n.eventLabel(), "isSubtle": true, "wrap": true},
 			map[string]any{"type": "TextBlock", "text": n.Rule, "size": "Large", "weight": "Bolder", "wrap": true},
-			map[string]any{"type": "FactSet", "facts": []any{
-				map[string]any{"title": n.Metric, "value": n.ValueText},
-				map[string]any{"title": n.t("Threshold"), "value": n.Threshold},
-				map[string]any{"title": previousLabel(n.lang, n.PeriodKind), "value": strings.TrimSpace(n.PrevText + " " + n.Change)},
-				map[string]any{"title": n.t("Period"), "value": n.PeriodText},
-			}},
+			map[string]any{"type": "FactSet", "facts": n.facts()},
 		},
 		"actions": []any{map[string]any{"type": "Action.OpenUrl", "title": n.t("Open the report"), "url": n.URL}},
 	}
@@ -185,6 +250,22 @@ func (n notice) teams() []byte {
 		map[string]any{"contentType": "application/vnd.microsoft.card.adaptive", "content": card},
 	}})
 	return b
+}
+
+// facts are the Teams card's fact list.
+func (n notice) facts() []any {
+	first := n.ValueText
+	if n.Alert.Condition == TrackingStopped && n.LastEvent != nil {
+		first = n.PeriodText + " · " + n.ValueText
+	}
+	fs := []any{map[string]any{"title": n.Metric, "value": first}, map[string]any{"title": n.LimitLabel, "value": n.Threshold}}
+	if n.PrevLabel != "" {
+		fs = append(fs, map[string]any{"title": n.PrevLabel, "value": strings.TrimSpace(n.PrevText + " " + n.Change)})
+	}
+	if n.Alert.Condition != TrackingStopped { // its "period" is the last event, already the first fact
+		fs = append(fs, map[string]any{"title": n.t("Period"), "value": n.PeriodText})
+	}
+	return fs
 }
 
 // WebhookPayload is the JSON body of generic webhooks (docs/api-and-mcp.md).
@@ -202,19 +283,25 @@ type WebhookPayload struct {
 		Domain string `json:"domain"`
 	} `json:"site"`
 	Alert struct {
-		ID        int64   `json:"id"`
-		Name      string  `json:"name"`
-		Metric    string  `json:"metric"`
-		Filter    string  `json:"filter"`
-		Period    string  `json:"period"`
-		Condition string  `json:"condition"`
-		Threshold float64 `json:"threshold"`
-		Rule      string  `json:"rule"`
+		ID            int64   `json:"id"`
+		Name          string  `json:"name"`
+		Metric        string  `json:"metric"`
+		Filter        string  `json:"filter"`
+		Period        string  `json:"period"`
+		Condition     string  `json:"condition"`
+		Threshold     float64 `json:"threshold"`
+		BaselineWeeks int     `json:"baseline_weeks,omitempty"`
+		MinChange     float64 `json:"min_change,omitempty"`
+		Rule          string  `json:"rule"`
 	} `json:"alert"`
 	Period        Window  `json:"period"`
 	Value         float64 `json:"value"`
 	PreviousValue float64 `json:"previous_value"`
 	URL           string  `json:"url"`
+	// Expected is the expected range of an unusual alert (absent while its history is too short).
+	Expected *Band `json:"expected,omitempty"`
+	// LastEventAt is the latest event of a tracking_stopped alert's site.
+	LastEventAt *time.Time `json:"last_event_at,omitempty"`
 }
 
 // webhook renders the generic webhook body; the signature is added per attempt.
@@ -229,7 +316,11 @@ func (n notice) webhook(now time.Time) []byte {
 	p.Alert.ID, p.Alert.Name, p.Alert.Metric, p.Alert.Filter = a.ID, a.Name, a.Metric, a.Filter
 	p.Alert.Period, p.Alert.Condition, p.Alert.Threshold, p.Alert.Rule = a.Period, a.Condition, a.Threshold, n.Rule
 	p.Period = Window{n.Period.Start.UTC(), n.Period.End.UTC()}
+	if a.Condition == Unusual {
+		p.Alert.BaselineWeeks, p.Alert.MinChange = a.weeks(), a.MinChange
+	}
 	p.Value, p.PreviousValue, p.URL = n.Value, n.Previous, n.URL
+	p.Expected, p.LastEventAt = n.Expected, n.LastEvent
 	b, _ := json.Marshal(p)
 	return b
 }

@@ -1,4 +1,6 @@
 # Tier L (well above 50M events/month, multi-zone): role split with MCP in its own pods, HPA on collector, worker and
+# Example hosts (example.com) are fine in a CI render.
+allowExampleHosts: true
 # api, hard spread across nodes, NetworkPolicies, credentials from an existing Secret (External Secrets, Vault, ...).
 # Also rendered in CI (helm lint --strict, helm template); the Secret check runs at install time via lookup.
 mode: split
@@ -47,6 +49,12 @@ networkPolicy:
     - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: ingress-nginx } }
   metricsFrom:
     - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: monitoring } }
+  egress:
+    enabled: true
+    internet: { enabled: true, ports: [443] }
+    extra:   # a mail relay inside the cluster network
+      - to: [{ ipBlock: { cidr: 10.0.12.25/32 } }]
+        ports: [{ port: 587, protocol: TCP }]
 ingress:
   enabled: true
   className: nginx

@@ -2,7 +2,6 @@ package app
 
 import (
 	"context"
-	"log/slog"
 
 	"github.com/adnek-com/adnek/internal/api"
 	"github.com/adnek-com/adnek/internal/audit"
@@ -13,13 +12,10 @@ import (
 
 // newVisitLog wires the visits log behind the query limit and the audit pseudonymiser, both keyed by
 // ADNEK_SECRET_KEY.
-func newVisitLog(cfg config.Config, eng *semantic.Engine, lim *querylimit.Limiter, log *slog.Logger) (api.VisitLog, *audit.IDHasher, error) {
+func newVisitLog(cfg config.Config, eng *semantic.Engine, lim *querylimit.Limiter) (api.VisitLog, *audit.IDHasher, error) {
 	key, err := cfg.PseudonymKeyBytes() // pseudonyms and visit links outlive key rotations
 	if err != nil {
 		return nil, nil, err
-	}
-	if key == nil {
-		log.Warn("ADNEK_SECRET_KEY is not set: links to visits and visitors stop working after a restart")
 	}
 	vl, err := semantic.NewVisitLog(eng, key)
 	if err != nil {

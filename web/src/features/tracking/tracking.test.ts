@@ -1,31 +1,62 @@
+import { readdirSync, readFileSync, statSync } from 'node:fs'
+import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { areaById, dimensionName, METRICS } from '@/lib/areas'
 import { formatMilliseconds } from '@/lib/format'
 import { installGuides } from '../settings/tracking'
 import { rate, VITALS } from './performance'
-import { parseParams, siteSnippetAttrs, snippetAttrs } from './tracking-api'
+import { nextScript, parseParams, snippetAttr } from './tracking-api'
 
-describe('tracking extensions', () => {
-  it('builds the snippet attributes of the extensions', () => {
-    expect(snippetAttrs({ vitals: false, content: false, crossDomain: [] })).toBe('')
-    expect(siteSnippetAttrs({ modules: ['performance', 'search'] })).toBe(
-      ' data-vitals="true" data-heartbeat="0"',
-    )
-    expect(siteSnippetAttrs({ modules: ['behavior', 'content'] })).toBe(' data-content="true"')
-    const attrs = snippetAttrs({
-      vitals: true,
-      content: true,
-      crossDomain: ['a.example', 'b.example'],
-    })
-    expect(attrs).toBe(
-      ' data-vitals="true" data-content="true" data-cross-domain="a.example b.example"',
-    )
-    const html = installGuides(4, 'https://t.example', false, attrs).find((g) => g.id === 'html')
-    expect(html?.code).toBe(
-      `<script defer src="https://t.example/adnek.js" data-site="4"${attrs}></script>`,
-    )
+describe('tracking snippet', () => {
+  // The snippets of a required and a cookieless site as the server builds them (sites.Snippet, snippet_test.go).
+  const required =
+    '<script defer src="https://t.example/adnek.js" data-site="4" data-require-consent="true" data-vitals="true" data-domains="example.com" data-cross-domain="a.example b.example"></script>'
+  const cookieless =
+    '<script defer src="https://t.example/adnek.js" data-site="4" data-cookieless="true" data-domains="example.com"></script>'
+
+  it('wraps the one server snippet in every guide, unchanged', () => {
+    for (const snippet of [required, cookieless]) {
+      const g = Object.fromEntries(
+        installGuides(4, snippet, 'https://t.example').map((x) => [x.id, x.code]),
+      )
+      expect(g.html).toBe(snippet)
+      expect(g.gtm).toBe(snippet)
+      expect(g.wordpress).toContain(`echo '${snippet}'`)
+      expect(g.react).toContain(
+        snippet
+          .replace('<script defer ', '<Script ')
+          .replace('></script>', ' strategy="afterInteractive" />'),
+      )
+    }
+    expect(snippetAttr(required, 'data-cross-domain')).toBe('a.example b.example')
+    expect(snippetAttr(cookieless, 'data-cross-domain')).toBe('')
+    expect(nextScript(cookieless)).toContain('data-cookieless="true"')
   })
 
+  // U-01: the snippet was built in four places, three of which dropped the consent attributes.
+  it('is built nowhere in the web app: every call site reads it from the server', () => {
+    const src = join(__dirname, '..', '..')
+    const files = (dir: string): string[] =>
+      readdirSync(dir).flatMap((f) => {
+        const p = join(dir, f)
+        if (statSync(p).isDirectory()) return files(p)
+        return /\.tsx?$/.test(f) && !f.includes('.test.') ? [p] : []
+      })
+    for (const f of [
+      'features/settings/tracking.tsx',
+      'features/overview/overview.tsx',
+      'components/layout/app-palette.tsx',
+      'features/iam/setup-wizard.tsx',
+    ])
+      expect(readFileSync(join(src, f), 'utf8'), f).toMatch(/\b(useSnippet|fetchSnippet)\(/)
+    for (const f of files(src))
+      expect(readFileSync(f, 'utf8'), f).not.toMatch(
+        /adnek\.js" data-site=|data-require-consent="true"'/,
+      )
+  })
+})
+
+describe('tracking extensions', () => {
   it('parses site search parameters', () => {
     expect(parseParams(' Q, query  s,,q ')).toEqual(['q', 'query', 's'])
     expect(parseParams('')).toEqual([])

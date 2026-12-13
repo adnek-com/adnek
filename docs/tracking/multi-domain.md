@@ -28,8 +28,9 @@ issued automatically.
 3. **Host separation.** adnek looks at the request host (the `Host` header; `X-Forwarded-Host` only from
    `ADNEK_TRUSTED_PROXIES`):
    - **admin hosts** (the host of `ADNEK_BASE_URL` plus `ADNEK_ADMIN_HOSTS`) serve everything, as before;
-   - **tracking hosts** serve only the collector surface: `GET /adnek.js`, `POST`/`OPTIONS /api/event`,
-     the [compatible tracking paths](compatibility.md) and `GET /healthz`. Everything else (UI, `/api/v1`, `/mcp`, `/oauth`,
+   - **tracking hosts** serve only the collector surface: `GET /adnek.js` and `/adnek-ext.js`, `POST`/`OPTIONS
+     /api/event`, the opt-out endpoints `POST /api/optout`, `POST /api/optin` and `GET /api/optout`, the
+     [compatible tracking paths](compatibility.md) and `GET /healthz`. Everything else (UI, `/api/v1`, `/mcp`, `/oauth`,
      `/.well-known`, `/readyz`) answers a plain `404 page not found`, the same body as any unknown path, so a tracking
      host reveals nothing about the instance. A process without the collector role (an api pod) answers only
      `/healthz` on a tracking host;
@@ -140,8 +141,8 @@ ingress:
   trackingTLS: true                    # one TLS entry per tracking host (secret <release>-tracking-<host>)
 ```
 
-Each tracking host gets an ingress rule for the collector paths only (`/adnek.js`, `/api/event`, the compatible
-tracking paths, `/healthz`) to the collector Service; other paths have no rule (404 at the ingress, and 404 from
+Each tracking host gets an ingress rule for the collector paths only (`/adnek.js`, `/adnek-ext.js`, `/api/event`,
+`/api/optout`, `/api/optin`, the compatible tracking paths, `/healthz`) to the collector Service; other paths have no rule (404 at the ingress, and 404 from
 adnek). The collector Deployment scales horizontally as before (`components.collector.autoscaling`). Then set the
 same host per site in Settings (step 2 above): adnek answers 404 on hosts it does not know as tracking hosts when
 `ADNEK_STRICT_HOSTS=true`, and strict mode per site needs it. Adding a website = one line in `trackingHosts`
@@ -150,6 +151,54 @@ same host per site in Settings (step 2 above): adnek answers 404 on hosts it doe
 If you cannot list hosts in advance, run Caddy (or another proxy with on-demand TLS) as the ingress in front of the
 collector Service and point its `ask` at `http://<release>-collector:9090/internal/tls-allowed` (allow that port in
 your NetworkPolicy from the proxy only).
+
+## Sibling subdomains: one brand, several hosts
+
+A brand often runs several hosts under one registrable domain: `example.com` (marketing), `app.example.com` (web
+app), `timer.example.com` (a tool). Track them as **one website** with domain `example.com` (subdomains are accepted
+automatically) and one tracking host, e.g. `analytics.example.com`. Then:
+
+| Concern | How it works across the subdomains |
+|---|---|
+| Referrers | A referrer on `example.com` or any subdomain is internal: the visit continues (no self-referral). |
+| Outlinks | The snippet carries `data-domains="example.com"`: links between the subdomains are no outlinks. |
+| Cookieless visits | The cookieless id is per website, so a visitor moving from `www` to `app` stays one visitor and one visit (same day, same browser). Nothing is stored on the device. |
+| Opt-out | `adnek('optout')` on any subdomain sets the opt-out cookie on the tracking host, which every subdomain sends to: the opt-out holds on all of them, and the pages themselves store nothing. Without consent, nothing but this opt-out (on request) is ever stored. |
+| Consent | Your consent tool should store the choice for the whole domain (most offer a domain-wide cookie) and report it on every page load (`adnek('consent', true)`). Add `data-cookie-domain="example.com"` to the snippet so the consent id `adnek_vid` is a cookie on `example.com` (SameSite=Lax, Secure, 393 days), shared by all subdomains: one visitor instead of one per subdomain. Without it the id lives in each origin's `localStorage`. |
+| Redirects | Logins, OAuth returns and form posts between the subdomains need nothing: no URL parameter is involved. |
+
+Use separate websites (and a [site group](../privacy-and-compliance.md#5-site-groups-shared-visitor-identity-across-sites))
+only when the hosts belong to different controllers or must be reported apart. *Cross-domain linking*
+(`data-cross-domain`, `adnek_xd`) is for **other registrable domains** (`example.com` and `example-shop.de`), not for
+subdomains.
+
+## Cookies on a tracking host
+
+`navigator.sendBeacon` sends the browser's cookies for the tracking host. For `analytics.example.com` that includes
+every cookie your websites set for `.example.com` (often a session cookie of the app). adnek reads only its own opt-out
+cookie `adnek_ignore`; strip the rest at the proxy so it never reaches adnek or any log. The shipped
+[`Caddyfile`](../../deploy/compose/Caddyfile) does it for every tracking host:
+
+```caddyfile
+ {
+	header Cookie *
+	not header_regexp Cookie (^|;\s*)adnek_ignore=1(;|$)
+}
+request_header  -Cookie
+request_header Cookie (^|.*;\s*)(adnek_ignore=1)(;.*|$) $2
+```
+
+nginx (tracking-host server block):
+
+```nginx
+set $adnek_cookie "";
+if ($cookie_adnek_ignore = "1") { set $adnek_cookie "adnek_ignore=1"; }
+proxy_set_header Cookie $adnek_cookie;
+```
+
+Kubernetes with ingress-nginx: the same three lines as a `nginx.ingress.kubernetes.io/configuration-snippet`
+annotation on the tracking-host ingress (snippet annotations must be allowed by the controller). Traefik has no
+built-in cookie filter; put Caddy or nginx in front of the collector, or accept that adnek ignores the cookies.
 
 ## Demonstrating that data stays within the site's domain
 
@@ -178,14 +227,15 @@ Adapt to your setup and legal basis; this is not legal advice.
 > **Web analytics.** We measure the use of this website with adnek, an open-source analytics software that we
 > operate ourselves [or: that [operator] operates for us as a processor]. The analytics script is loaded from
 > analytics.example.com, a subdomain of this website; usage data is sent only there. No data is transferred to
-> third parties, and no cookies or similar identifiers are stored on your device. We process: the page visited, the
-> referring page, browser language, screen size, browser and operating system type[, and an approximate location
-> derived from your IP address]. Your IP address is shortened (IPv4 to /24, IPv6 to /48) before storage. To count
+> third parties, and nothing is stored on or read from your device [unless you consent: then a random identifier
+> recognises your browser on later visits]. We process: the page visited, the referring page, browser language,
+> browser and operating system type[, and an approximate location derived from your IP address]. Your IP address is shortened (IPv4 to /24, IPv6 to /48) before storage. To count
 > visitors, a pseudonymous hash is computed with a secret key that changes every day, so visits on different days
 > cannot be linked to each other or to you. If your
 > browser sends "Do Not Track" or "Global Privacy Control", you are not counted. Data is kept for [25] months.
 > Legal basis: Art. 6(1)(f) GDPR (our legitimate interest in understanding how the website is used). You can opt
-> out here: [opt-out checkbox from Settings › Tracking & snippets].
+> out here: [opt-out checkbox from Settings › Tracking & snippets]. Your opt-out is remembered with a cookie of
+> analytics.example.com (13 months) that serves no other purpose.
 
 ## Reference
 

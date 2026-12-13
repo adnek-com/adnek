@@ -6,6 +6,8 @@
 {{- $component := printf "%s-%s" $fullname $name }}
 {{- /* mode all with the queue inside the pod: one replica, Recreate, a data volume for JetStream. */ -}}
 {{- $embedded := and (eq $name "all") $c.embeddedNATS }}
+{{- /* geoip.download: an init container fills an emptyDir with the GeoIP database for the worker role. */ -}}
+{{- $geoip := include "adnek.geoipDownload" (dict "root" $root "c" $c) }}
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -14,10 +16,15 @@ metadata:
   labels:
     {{- include "adnek.labels" $root | nindent 4 }}
     app.kubernetes.io/component: {{ $name }}
+  {{- with $root.Values.deploymentAnnotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
 spec:
   {{- if not $c.autoscaling.enabled }}
   replicas: {{ $c.replicas }}
   {{- end }}
+  revisionHistoryLimit: {{ $root.Values.revisionHistoryLimit }}
   {{- if $embedded }}
   # Two pods must never run the embedded queue on the same volume.
   strategy:
@@ -30,15 +37,23 @@ spec:
   template:
     metadata:
       labels:
+        {{- with $root.Values.podLabels }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
         {{- include "adnek.selectorLabels" $root | nindent 8 }}
         app.kubernetes.io/component: {{ $name }}
       annotations:
         checksum/config: {{ include (print $root.Template.BasePath "/config.yaml") $root | sha256sum }}
+        # Rolls the pods when the chart-made Secret or secrets.rolloutChecksum changes (an existingSecret is not seen).
+        checksum/secret: {{ print (include (print $root.Template.BasePath "/secret.yaml") $root) $root.Values.secrets.rolloutChecksum | sha256sum }}
         {{- with $root.Values.podAnnotations }}
         {{- toYaml . | nindent 8 }}
         {{- end }}
     spec:
       automountServiceAccountToken: false
+      {{- with $root.Values.priorityClassName }}
+      priorityClassName: {{ . }}
+      {{- end }}
       {{- with $root.Values.imagePullSecrets }}
       imagePullSecrets:
         {{- toYaml . | nindent 8 }}
@@ -47,6 +62,21 @@ spec:
         {{- include "adnek.podSecurityContext" $root | nindent 8 }}
       # Must be >= preStop sleep + ADNEK_SHUTDOWN_TIMEOUT + 5s so in-flight requests and batches drain.
       terminationGracePeriodSeconds: {{ $root.Values.terminationGracePeriodSeconds }}
+      {{- if $geoip }}
+      initContainers:
+        # DB-IP City Lite (CC BY 4.0): this month's file, else last month's (docs/configuration.md "GeoIP").
+        - name: geoip
+          image: {{ include "adnek.image" $root }}
+          imagePullPolicy: {{ $root.Values.image.pullPolicy }}
+          args: [geoip, download, --out, /geoip-download/dbip-city-lite.mmdb, --url, {{ $root.Values.geoip.download.url | quote }}]
+          resources:
+            {{- toYaml $root.Values.geoip.download.resources | nindent 12 }}
+          securityContext:
+            {{- include "adnek.securityContext" $root | nindent 12 }}
+          volumeMounts:
+            - name: geoip-download
+              mountPath: /geoip-download
+      {{- end }}
       containers:
         - name: adnek
           image: {{ include "adnek.image" $root }}
@@ -67,12 +97,18 @@ spec:
                 name: {{ $fullname }}
             - secretRef:
                 name: {{ include "adnek.secretName" $root }}
+            {{- with $root.Values.extraEnvFrom }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
           env:
             # The binary defaults to loopback; the metrics port above must listen on the pod address.
             - name: ADNEK_METRICS_ADDR
               value: ":9090"
             - name: ADNEK_ROLES
               value: {{ $c.roles | quote }}
+            {{- $urls := list "ADNEK_POSTGRES_URL" "ADNEK_CLICKHOUSE_URL" "ADNEK_CLICKHOUSE_READ_URL" "ADNEK_VALKEY_URL" }}
+            {{- if not $embedded }}{{ $urls = append $urls "ADNEK_NATS_URL" }}{{ end }}
+            {{- with include "adnek.urlRefs" (dict "root" $root "keys" $urls) | trim }}{{ . | nindent 12 }}{{ end }}
             {{- if $embedded }}
             - name: ADNEK_NATS_URL
               value: ""
@@ -85,6 +121,10 @@ spec:
             - name: ADNEK_QUEUE_MAX_BYTES
               value: "1073741824"
             {{- end }}
+            {{- end }}
+            {{- if and $geoip (not (hasKey $c.env "ADNEK_GEOIP_PATH")) }}
+            - name: ADNEK_GEOIP_PATH
+              value: /geoip-download/dbip-city-lite.mmdb
             {{- end }}
             {{- range $k, $v := $c.env }}
             - name: {{ $k }}
@@ -113,21 +153,30 @@ spec:
             {{- toYaml $c.resources | nindent 12 }}
           securityContext:
             {{- include "adnek.securityContext" $root | nindent 12 }}
-          {{- if or $c.volumeMounts $embedded }}
+          {{- if or $c.volumeMounts $embedded $geoip }}
           volumeMounts:
             {{- if $embedded }}
             - name: nats-data
               mountPath: /data
             {{- end }}
+            {{- if $geoip }}
+            - name: geoip-download
+              mountPath: /geoip-download
+              readOnly: true
+            {{- end }}
             {{- with $c.volumeMounts }}
             {{- toYaml . | nindent 12 }}
             {{- end }}
           {{- end }}
-      {{- if or $c.volumes $embedded }}
+      {{- if or $c.volumes $embedded $geoip }}
       volumes:
         {{- if $embedded }}
         - name: nats-data
           {{- toYaml ($c.natsVolume | default (dict "emptyDir" (dict "sizeLimit" "2Gi"))) | nindent 10 }}
+        {{- end }}
+        {{- if $geoip }}
+        - name: geoip-download
+          emptyDir: { sizeLimit: 512Mi }   # the City Lite file is ~130 MB
         {{- end }}
         {{- with $c.volumes }}
         {{- toYaml . | nindent 8 }}
@@ -151,17 +200,17 @@ spec:
         {{- end }}
         {{- end }}
       {{- end }}
-      {{- with $root.Values.nodeSelector }}
+      {{- with $c.nodeSelector | default $root.Values.nodeSelector }}
       nodeSelector:
         {{- toYaml . | nindent 8 }}
       {{- end }}
-      {{- with $root.Values.tolerations }}
+      {{- with $c.tolerations | default $root.Values.tolerations }}
       tolerations:
         {{- toYaml . | nindent 8 }}
       {{- end }}
-      {{- with $root.Values.affinity }}
+      {{- with include "adnek.affinity" (dict "root" $root "name" $name "c" $c) }}
       affinity:
-        {{- toYaml . | nindent 8 }}
+        {{- . | nindent 8 }}
       {{- end }}
 ---
 apiVersion: v1

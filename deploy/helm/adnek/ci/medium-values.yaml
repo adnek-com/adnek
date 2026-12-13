@@ -1,12 +1,14 @@
 # Tier M (up to ~50M events/month, HA): role split with 2+ pods each, HPA on collector and api, external NATS
+# Example hosts (example.com) are fine in a CI render.
+allowExampleHosts: true
 # JetStream cluster (R3, deploy/k8s/examples/nats-values.yaml) and Valkey for shared sessions.
 # Also rendered in CI (helm lint --strict, helm template).
 mode: split
 secrets:
-  postgresURL: postgres://adnek:secret@adnek-pg-rw:5432/adnek?sslmode=require
-  clickhouseURL: clickhouse://adnek:secret@clickhouse-adnek:9000/adnek
-  natsURL: nats://adnek:secret@nats:4222
-  valkeyURL: redis://:secret@valkey:6379
+  postgresURL: postgres://adnek:<password>@adnek-pg-rw:5432/adnek?sslmode=require
+  clickhouseURL: clickhouse://adnek:<password>@clickhouse-adnek:9000/adnek
+  natsURL: nats://adnek:<password>@nats:4222
+  valkeyURL: redis://:<password>@valkey:6379
   secretKey: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
 config:
   ADNEK_BASE_URL: https://analytics.example.com
@@ -42,3 +44,14 @@ serviceMonitor:
 networkPolicy:
   metricsFrom:   # Prometheus scrapes the metrics port only from its namespace (NetworkPolicy is on by default)
     - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: monitoring } }
+  # Default-deny egress namespaces: each pod reaches only what its roles use (docs/install/kubernetes-helm.md).
+  egress:
+    enabled: true
+    postgres:
+      to: [{ podSelector: { matchLabels: { cnpg.io/cluster: adnek-pg } } }]
+      ports: [5432]
+    clickhouse:
+      to: [{ namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: clickhouse } } }]
+      ports: [9000]
+geoip:
+  download: { enabled: true }   # DB-IP City Lite into an emptyDir on the worker pods (egress 443 opened for them)

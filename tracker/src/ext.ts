@@ -1,5 +1,5 @@
 // adnek tracker extension (adnek-ext.js): Web Vitals and content tracking. adnek.js
-// loads it only when the snippet sets data-vitals="true" or data-content="true", so sites without them never pay
+// loads it only for data-vitals, data-content, data-cross-domain or debug mode, so sites without them never pay
 // for its bytes. It talks to the tracker through the public command API only.
 
 import { xdHost } from './tracker'
@@ -119,12 +119,11 @@ export function crossDomain(hosts: string[]): void {
   const decorate = (e: MouseEvent) => {
     const a = (e.target as Element | null)?.closest?.('a[href]') as HTMLAnchorElement | null
     if (!a || !xdHost(a, hosts)) return
-    let vid: string | null = null
-    try {
-      vid = localStorage.getItem('adnek_vid')
-    } catch {
-      // storage blocked: no consented id to carry
-    }
+    // The tracker's consent id (set only by adnek('consent', true) on this page): the extension reads no storage.
+    let vid: string | undefined
+    cmd('getVisitorId', (v: string | undefined) => {
+      vid = v
+    })
     const u = new URL(a.href)
     u.searchParams.delete('adnek_xd')
     if (vid) u.searchParams.set('adnek_xd', `${vid}.${Math.floor(Date.now() / 1e3).toString(36)}`)
@@ -134,10 +133,38 @@ export function crossDomain(hosts: string[]): void {
   document.addEventListener('auxclick', decorate, { capture: true, passive: true })
 }
 
+// Debug mode (docs/tracking/README.md#troubleshooting): adnek.js leaves each request in adnek.d; it is sent here with
+// adnek_debug=1, and the collector's answer (X-Adnek-Drop: why it dropped the event, else accepted) goes to the console.
+export function debug(q: unknown[][]): void {
+  const send = ([api, body, type]: unknown[]) =>
+    fetch(`${api}?adnek_debug=1`, {
+      method: 'POST',
+      body: body as string,
+      keepalive: true,
+      credentials: 'include',
+      headers: { 'Content-Type': 'text/plain' },
+    }).then(
+      (r) =>
+        console.info(
+          'adnek:',
+          type,
+          r.headers.get('X-Adnek-Drop') || (r.ok ? 'accepted' : r.status),
+        ),
+      (e) => console.info('adnek:', type, e),
+    )
+  for (const a of q.splice(0)) send(a)
+  q.push = (...a) => {
+    for (const x of a) send(x)
+    return 0
+  }
+}
+
 export function initExt(): void {
   const data =
     (document.querySelector('script[data-site]') as HTMLScriptElement | null)?.dataset || {}
   if (data.vitals === 'true' && 'PerformanceObserver' in window) vitals()
   if (data.content === 'true' && 'IntersectionObserver' in window) content()
   if (data.crossDomain) crossDomain(data.crossDomain.split(/[\s,]+/))
+  const d = (window as unknown as { adnek?: { d?: unknown[][] } }).adnek?.d
+  if (d) debug(d)
 }

@@ -87,3 +87,14 @@ func unquote(v string) string {
 	}
 	return strings.Trim(strings.TrimSpace(v), `"`)
 }
+
+// headerLang gives events without a language (the tracker sends navigator.language only with consent, so it reads
+// nothing from the device without it) the first tag of the request's Accept-Language header, which every browser
+// sends with every request anyway.
+func headerLang(ps []payload, r *http.Request) {
+	for i := range ps {
+		if ps[i].Lang == "" {
+			ps[i].Lang = truncate(firstLanguage(r.Header.Get("Accept-Language")), maxLang)
+		}
+	}
+}

@@ -11,9 +11,9 @@ import (
 // Every route of a full ("all" roles) process, by host kind: admin hosts serve all, tracking hosts only the
 // collector surface, unknown hosts all unless strict.
 func TestHostPolicy(t *testing.T) {
-	routes := []string{"/adnek.js", "/api/event", "/matomo.php", "/piwik.php", "/healthz", "/readyz", "/", "/sites/1",
+	routes := []string{"/adnek.js", "/api/event", "/api/optout", "/api/optin", "/matomo.php", "/piwik.php", "/healthz", "/readyz", "/", "/sites/1",
 		"/api/v1/sites", "/mcp", "/oauth/token", "/.well-known/oauth-authorization-server", "/settings/tracking"}
-	collector := map[string]bool{"/adnek.js": true, "/api/event": true, "/matomo.php": true, "/piwik.php": true, "/healthz": true}
+	collector := map[string]bool{"/adnek.js": true, "/api/event": true, "/api/optout": true, "/api/optin": true, "/matomo.php": true, "/piwik.php": true, "/healthz": true}
 	for _, strict := range []bool{false, true} {
 		s := newTestServer()
 		s.SetInstanceID("abc")

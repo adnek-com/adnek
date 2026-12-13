@@ -239,7 +239,9 @@ func (e *Engine) UseSites(s SiteSource) { e.sites = s }
 // is one site (dimension site, no totals). Without a SiteSource it checks nothing.
 func (e *Engine) checkCurrency(ctx context.Context, q Query) error {
 	if e.sites == nil || len(q.SiteIDs) < 2 || !slices.ContainsFunc(q.Metrics, func(id string) bool {
-		return e.cat.metricByID[id].Unit == UnitCurrency
+		m, _ := e.cat.metric(id)
+		return m.Unit == UnitCurrency
+
 	}) {
 		return nil
 	}

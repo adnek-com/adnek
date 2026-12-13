@@ -53,6 +53,21 @@ export const kindLabel = (k: string) => KINDS.find((x) => x.value === k)?.label 
 
 export const isChange = (c: Condition) => c === 'change_pct_up' || c === 'change_pct_down'
 
+/** What an alert watches: a threshold or change, an unusual value, or the site going silent. */
+export type AlertKind = 'threshold' | 'unusual' | 'stopped'
+export const kindOf = (c: Condition): AlertKind =>
+  c === 'unusual' ? 'unusual' : c === 'tracking_stopped' ? 'stopped' : 'threshold'
+
+export const KIND_OPTIONS: { value: AlertKind; label: string }[] = [
+  { value: 'threshold', label: t('A number crosses a line') },
+  { value: 'unusual', label: t('A number looks unusual') },
+  { value: 'stopped', label: t('Tracking stops') },
+]
+
+/** Default minimum change of an unusual alert by metric unit (the server requires more than 0). */
+export const defaultMinChange = (unit: string) =>
+  unit === 'percent' ? '5' : unit === 'seconds' ? '30' : '10'
+
 /**
  * The alert rule in words, as the server writes it in messages: "Visits below 100 per day",
  * "Bounce rate up 5 pp vs previous week" (percent metrics change in percentage points).
@@ -65,6 +80,14 @@ export function ruleText(
 ): string {
   const period = PERIODS.find((p) => p.value === r.period)?.label ?? r.period
   switch (r.condition) {
+    case 'tracking_stopped':
+      return t('No events for {count} hours', { count: r.threshold })
+    case 'unusual':
+      return r.period === 'hour'
+        ? t('{metricName} unusual for this hour of the week', { metricName })
+        : r.period === 'week'
+          ? t('{metricName} unusual compared with recent weeks', { metricName })
+          : t('{metricName} unusual for this weekday', { metricName })
     case 'above':
       return t('{metricName} above {threshold} per {period}', {
         metricName,
@@ -130,16 +153,26 @@ export function alertErrors(f: {
   metric: string
   threshold: string
   condition: Condition
+  minChange?: string
   members: number[]
   channels: number[]
 }) {
-  const e: Partial<Record<'name' | 'metric' | 'threshold' | 'targets', string>> = {}
+  const e: Partial<Record<'name' | 'metric' | 'threshold' | 'minChange' | 'targets', string>> = {}
   if (!f.name.trim()) e.name = t('Enter a name.')
   else if ([...f.name.trim()].length > 100) e.name = t('Use at most 100 characters.')
   if (!f.metric) e.metric = t('Choose a metric.')
   const n = Number(f.threshold.replace(',', '.'))
   if (!f.threshold.trim() || !Number.isFinite(n)) e.threshold = t('Enter a number.')
   else if (isChange(f.condition) && n <= 0) e.threshold = t('Enter a change of more than 0.')
+  else if (f.condition === 'tracking_stopped' && !(Number.isInteger(n) && n >= 1 && n <= 72))
+    e.threshold = t('Enter whole hours from 1 to 72.')
+  else if (f.condition === 'unusual' && !(n > 0 && n <= 10))
+    e.threshold = t('Enter a sensitivity above 0 and up to 10.')
+  if (f.condition === 'unusual') {
+    const m = Number((f.minChange ?? '').replace(',', '.'))
+    if (!(f.minChange ?? '').trim() || !Number.isFinite(m) || m <= 0)
+      e.minChange = t('Enter a minimum change of more than 0.')
+  }
   if (f.members.length + f.channels.length === 0)
     e.targets = t('Choose at least one person or channel to notify.')
   return e

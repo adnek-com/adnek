@@ -9,6 +9,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 	"net/mail"
 	"net/url"
 	"regexp"
@@ -44,6 +45,12 @@ const (
 	Below         = "below"
 	ChangePctUp   = "change_pct_up"
 	ChangePctDown = "change_pct_down"
+	// TrackingStopped holds while the site has received no event for Threshold hours (it never holds before the
+	// first event). Metric, period and filter play no part.
+	TrackingStopped = "tracking_stopped"
+	// Unusual holds while the value leaves the range expected from the same period of the week in the last
+	// BaselineWeeks weeks (expected): Threshold is the sensitivity k, MinChange the smallest difference that counts.
+	Unusual = "unusual"
 
 	StateOK     = "ok"
 	StateFiring = "firing"
@@ -97,9 +104,23 @@ type AlertRule struct {
 	Metric    string  `json:"metric" minLength:"1" maxLength:"100" doc:"Metric id from the catalog, or a goal metric (conversions, goal:<id>:conversions, ...)."`
 	Filter    string  `json:"filter" maxLength:"4000" doc:"Optional segment in the Matomo segment syntax (the web UI's f parameter); empty = all visits."`
 	Period    string  `json:"period" enum:"hour,day,week" doc:"Evaluated period: the last complete hour, day or week (Monday-Sunday) in the site's time zone."`
-	Condition string  `json:"condition" enum:"above,below,change_pct_up,change_pct_down" doc:"above/below compare the value with threshold; change_pct_up/down compare with the previous period (percent, or percentage points for percent metrics)."`
-	Threshold float64 `json:"threshold" doc:"Threshold value, or the change in percent (percentage points for percent metrics)."`
+	Condition string  `json:"condition" enum:"above,below,change_pct_up,change_pct_down,tracking_stopped,unusual" doc:"above/below compare the value with threshold; change_pct_up/down compare with the previous period (percent, or percentage points for percent metrics); tracking_stopped fires when the site has received no event for threshold hours (metric, period and filter play no part; filter must be empty); unusual fires when the value leaves the range expected from the same weekday (and hour) of the last baseline_weeks weeks."`
+	Threshold float64 `json:"threshold" doc:"Threshold value, or the change in percent (percentage points for percent metrics). tracking_stopped: hours without any event, 1-72. unusual: the sensitivity k, more than 0 and at most 10; the expected range is the median ± k × the scaled median absolute deviation (3 is a good start, higher fires less)."`
+	// BaselineWeeks and MinChange belong to unusual only.
+	BaselineWeeks int     `json:"baseline_weeks" required:"false" minimum:"0" maximum:"8" doc:"unusual: weeks of history the expected range is built from, 4-8; 0 means 6."`
+	MinChange     float64 `json:"min_change" required:"false" minimum:"0" doc:"unusual: the smallest difference from the typical value that counts, in the metric's unit (keeps small websites from flapping); must be more than 0."`
 }
+
+// weeks returns the baseline weeks of an unusual rule (0 means defaultWeeks).
+func (r AlertRule) weeks() int {
+	if r.BaselineWeeks == 0 {
+		return defaultWeeks
+	}
+	return r.BaselineWeeks
+}
+
+// defaultWeeks is the baseline of unusual alerts when none is set.
+const defaultWeeks = 6
 
 // Alert is a threshold alert on one site.
 type Alert struct {
@@ -111,7 +132,7 @@ type Alert struct {
 	Channels    Targets    `json:"channels"`
 	Enabled     bool       `json:"enabled"`
 	State       string     `json:"state" enum:"ok,firing" doc:"firing from the period the condition started to hold until it stops."`
-	LastValue   *float64   `json:"last_value" doc:"Metric value of the last evaluated period."`
+	LastValue   *float64   `json:"last_value" doc:"Metric value of the last evaluated period; tracking_stopped: hours since the last event (null before the first event)."`
 	LastPeriod  *time.Time `json:"last_period" doc:"Start of the last evaluated period."`
 	LastFiredAt *time.Time `json:"last_fired_at"`
 	CreatedBy   int64      `json:"-"`
@@ -286,11 +307,31 @@ func ValidateRule(cat *semantic.Catalog, r AlertRule) error {
 	if !slices.Contains([]string{PeriodHour, PeriodDay, PeriodWeek}, r.Period) {
 		return invalid("period must be hour, day or week")
 	}
-	if !slices.Contains([]string{Above, Below, ChangePctUp, ChangePctDown}, r.Condition) {
+	if !slices.Contains([]string{Above, Below, ChangePctUp, ChangePctDown, TrackingStopped, Unusual}, r.Condition) {
 		return invalid("unknown condition %q", r.Condition)
 	}
-	if (r.Condition == ChangePctUp || r.Condition == ChangePctDown) && r.Threshold <= 0 {
-		return invalid("a change threshold must be more than 0")
+	switch r.Condition {
+	case ChangePctUp, ChangePctDown:
+		if r.Threshold <= 0 {
+			return invalid("a change threshold must be more than 0")
+		}
+	case TrackingStopped:
+		if r.Threshold < 1 || r.Threshold > 72 || r.Threshold != math.Trunc(r.Threshold) {
+			return invalid("hours without events must be a whole number from 1 to 72")
+		}
+		if strings.TrimSpace(r.Filter) != "" {
+			return invalid("tracking stopped watches the whole website or app: leave the filter empty")
+		}
+	case Unusual:
+		if r.Threshold <= 0 || r.Threshold > 10 {
+			return invalid("the sensitivity must be more than 0 and at most 10")
+		}
+		if r.BaselineWeeks != 0 && (r.BaselineWeeks < 4 || r.BaselineWeeks > 8) {
+			return invalid("baseline_weeks must be 4 to 8")
+		}
+		if !(r.MinChange > 0) || math.IsInf(r.MinChange, 0) {
+			return invalid("set a minimum change of more than 0")
+		}
 	}
 	if _, err := Filters(cat, r.Filter); err != nil {
 		return err

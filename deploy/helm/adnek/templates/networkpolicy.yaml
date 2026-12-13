@@ -1,12 +1,26 @@
 {{- if .Values.networkPolicy.enabled }}
-{{- /* Ingress only: HTTP for serving components (from ingressFrom, empty = anywhere), metrics only from metricsFrom
+{{- /* Ingress: HTTP for serving components (from ingressFrom, empty = anywhere), metrics only from metricsFrom
        (empty = nobody: /metrics and /internal/tls-allowed are unauthenticated). Kubelet probes come from the node and
-       are not subject to NetworkPolicy on common CNIs. Egress stays open (datastore locations differ per cluster). */ -}}
+       are not subject to NetworkPolicy on common CNIs. Egress (networkPolicy.egress.enabled): only what the
+       component's roles use (internal/app/app.go needsFor; api delivers notifications and webhooks, the worker only
+       queues them). */ -}}
 {{- $root := . -}}
 {{- $np := .Values.networkPolicy -}}
+{{- $e := $np.egress -}}
 {{- range $name, $c := include "adnek.components" . | fromYaml }}
 {{- if $c.enabled }}
 {{- $http := ne $c.roles "worker" }}
+{{- $r := include "adnek.roles" $c.roles | fromYaml }}
+{{- $peers := list }}
+{{- $internet := list }}
+{{- if $e.enabled }}
+{{- if or $r.collector $r.worker $r.api $r.mcp }}{{ $peers = append $peers "postgres" }}{{ end }}
+{{- if or $r.worker $r.api $r.mcp }}{{ $peers = append $peers "clickhouse" }}{{ end }}
+{{- if and (or $r.collector $r.worker) (not (and (eq $name "all") $c.embeddedNATS)) }}{{ $peers = append $peers "nats" }}{{ end }}
+{{- if or $r.collector $r.worker $r.api $r.mcp }}{{ $peers = append $peers "valkey" }}{{ end }}
+{{- if and $e.internet.enabled (or $r.api $r.mcp) }}{{ range $e.internet.ports }}{{ $internet = append $internet (int .) }}{{ end }}{{ end }}
+{{- if include "adnek.geoipDownload" (dict "root" $root "c" $c) }}{{ $internet = append $internet 443 }}{{ end }}
+{{- end }}
 ---
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
@@ -20,7 +34,7 @@ spec:
     matchLabels:
       {{- include "adnek.selectorLabels" $root | nindent 6 }}
       app.kubernetes.io/component: {{ $name }}
-  policyTypes: [Ingress]
+  policyTypes: {{ ternary "[Ingress, Egress]" "[Ingress]" $e.enabled }}
   {{- if not (or $http $np.metricsFrom) }}
   ingress: []
   {{- else }}
@@ -38,6 +52,39 @@ spec:
         {{- toYaml . | nindent 8 }}
     {{- end }}
   {{- end }}
+  {{- if $e.enabled }}
+  {{- with include "adnek.egressRules" (dict "root" $root "peers" $peers "internetPorts" (uniq $internet)) | trim }}
+  egress:
+    {{- . | nindent 4 }}
+  {{- else }}
+  egress: []
+  {{- end }}
+  {{- end }}
 {{- end }}
+{{- end }}
+{{- if and $e.enabled .Values.migrations.enabled }}
+---
+# The migration Job: no ingress; egress to Postgres and ClickHouse. Ordered like the Job (migrations.hook), so it
+# exists before the Job's pod starts.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "adnek.fullname" . }}-migrate
+  labels:
+    {{- include "adnek.labels" . | nindent 4 }}
+    app.kubernetes.io/component: migrate
+  {{- with include "adnek.migrateHookAnnotations" (dict "root" . "kind" "policy") | trim }}
+  annotations:
+    {{- . | nindent 4 }}
+  {{- end }}
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "adnek.selectorLabels" . | nindent 6 }}
+      app.kubernetes.io/component: migrate
+  policyTypes: [Ingress, Egress]
+  ingress: []
+  egress:
+    {{- include "adnek.egressRules" (dict "root" . "peers" (list "postgres" "clickhouse")) | trim | nindent 4 }}
 {{- end }}
 {{- end }}

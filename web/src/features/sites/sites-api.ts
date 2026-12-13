@@ -35,6 +35,7 @@ export function useUpdateSite(siteId: number) {
         (d) => d && { sites: d.sites.map((s) => (s.id === siteId ? site : s)) },
       )
       void qc.invalidateQueries({ queryKey: ['tracking-setup', siteId] })
+      void qc.invalidateQueries({ queryKey: ['site', siteId] }) // the snippet (getSite only) follows modules and host
     },
   })
 }

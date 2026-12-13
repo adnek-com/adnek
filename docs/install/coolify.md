@@ -7,20 +7,16 @@ from [`deploy/coolify/docker-compose.yml`](../../deploy/coolify/docker-compose.y
 This guide is for adnek **0.0.1** and Coolify **v4.7** (older v4 releases name some pages differently).
 [What has been verified](#what-has-been-verified) says what was run and what is documented only.
 
+> **Names used in this guide:** admin host `analytics.example.com` (UI, API, MCP; you sign in here), website
+> `www.example.org`, its first-party tracking host `analytics.example.org`. Replace them with your own.
+
 ## Before you start
 
 - A server managed by Coolify with ports 80 and 443 reachable, and Coolify's proxy running.
-- **Sizing** (the server also runs Coolify itself, so add about 1 GB RAM):
-
-  | Traffic | Server |
-  |---|---|
-  | Up to ~1M events/month | 2 vCPU, 4 GB RAM, 40 GB SSD |
-  | 1M–5M events/month | 2 vCPU, 8 GB RAM, 80–120 GB SSD |
-  | 5M–50M events/month | 4 vCPU, 16 GB RAM; disk ~1.5 GB per 1M events kept |
-
-  Details: [Sizing](README.md#sizing). More, or high availability: [Kubernetes (Helm)](kubernetes-helm.md).
+- **Sizing:** [Sizing](README.md#sizing) (tier S), plus about 1 GB RAM for Coolify itself. More, or high
+  availability: [Kubernetes (Helm)](kubernetes-helm.md).
 - **Host names**, each with an `A` (and `AAAA`) record pointing at the Coolify server:
-  - the **admin host**, e.g. `adnek.example.com`: web UI, API, MCP. You sign in here; tracking from it works too.
+  - the **admin host**, e.g. `analytics.example.com`: web UI, API, MCP. You sign in here; tracking from it works too.
   - optional **tracking hosts**, one per website on the website's own domain, e.g. `analytics.example.org` for
     `www.example.org`. A tracking host serves only the tracker script and the collector (`/adnek.js`,
     `/api/event` and the other collector paths) and answers 404 for everything else. Because the requests stay
@@ -45,8 +41,8 @@ DB-IP City Lite location database and exits; it is excluded from the health stat
 
 ## 2. Domain of the admin host
 
-On **Domains**, add a domain for the service `adnek`: `https://adnek.example.com:8080`. The `:8080` is the port
-inside the container, not a public port; visitors use `https://adnek.example.com`. (In older v4 releases, set it in
+On **Domains**, add a domain for the service `adnek`: `https://analytics.example.com:8080`. The `:8080` is the port
+inside the container, not a public port; visitors use `https://analytics.example.com`. (In older v4 releases, set it in
 the **Domains** field of the `adnek` card.)
 
 Coolify passes the **first** domain of the service to adnek as `ADNEK_BASE_URL` (via `SERVICE_URL_ADNEK`). Keep the
@@ -87,7 +83,7 @@ Click **Deploy**. The first start pulls the images, creates the databases, runs 
 GeoIP database; then `adnek`, `postgres` and `clickhouse` report healthy and the proxy gets the certificate.
 
 While no user exists, adnek logs a one-time setup URL. Open the **Logs** of the `adnek` component and look for
-`no user exists yet`; the `setup_url` field holds `https://adnek.example.com/setup?token=…`. Open it: a wizard
+`no user exists yet`; the `setup_url` field holds `https://analytics.example.com/setup?token=…`. Open it: a wizard
 creates your administrator account, the organization and the first site. The URL is single use, a new one is logged
 at every start, and all of them stop working once a user exists.
 
@@ -96,7 +92,7 @@ Alternatively, on the server via SSH (the adnek image has no shell, so Coolify's
 ```sh
 docker ps --format '{{.Names}}' | grep '^adnek-'        # adnek-<resource id>
 docker exec adnek-<resource id> /adnek bootstrap --admin-email you@example.com \
-  --org "My Org" --site "My Site" --domain example.com --timezone Europe/Berlin
+  --org "My Org" --site "My Site" --domain example.org --timezone Europe/Berlin
 ```
 
 It prints a one-time link (24 h) to set the password, the site id and the snippet.
@@ -106,7 +102,7 @@ It prints a one-time link (24 h) to set the password, the site id and the snippe
 Copy the snippet from **Settings › Tracking & snippets** in adnek into the `<head>` of every page of your website:
 
 ```html
-<script defer src="https://adnek.example.com/adnek.js" data-site="1"></script>
+<script defer src="https://analytics.example.com/adnek.js" data-site="1"></script>
 ```
 
 Open the website, then **Realtime** in adnek. Frameworks, events, consent and CSP: [Tracking](../tracking/README.md).
@@ -118,11 +114,11 @@ For each website, e.g. `www.example.org` with tracking host `analytics.example.o
 1. In adnek, **Settings › Site › Tracking & snippets › Tracking domain**: enter `analytics.example.org`, save.
 2. Create the `A`/`AAAA` records for `analytics.example.org` pointing at the Coolify server.
 3. In Coolify, add a second domain to the service `adnek`: `https://analytics.example.org:8080` (keep
-   `https://adnek.example.com:8080` first), then **Redeploy**.
+   `https://analytics.example.com:8080` first), then **Redeploy**.
 4. In adnek, click **Check**: DNS, HTTPS certificate and "Reaches this instance" should pass. Then replace the
    snippet on the website with the one shown in the pane.
 
-The stored domain list then reads `https://adnek.example.com:8080,https://analytics.example.org:8080`. adnek serves
+The stored domain list then reads `https://analytics.example.com:8080,https://analytics.example.org:8080`. adnek serves
 only the collector on `analytics.example.org`; the UI stays on the admin host.
 
 ## Updates
@@ -208,7 +204,7 @@ For Prometheus, run it in the same Docker network. What to monitor: [Operations]
 
 ## What has been verified
 
-On 2026-12-12, with an image built from the repository (adnek 0.0.1 is not published yet) and Docker Desktop
+On 2026-12-12, with an image built from the repository (before 0.0.1 was published) and Docker Desktop
 (Compose 2.23):
 
 - The variable names and generators were checked against the Coolify documentation and the Coolify source
@@ -217,7 +213,7 @@ On 2026-12-12, with an image built from the repository (adnek 0.0.1 is not publi
 - The compose file was run with plain Docker as project `adnek-coolifytest`, with the Coolify-only line
   (`exclude_from_hc`) removed, the three `SERVICE_*` variables set by hand (`openssl rand -hex 32`,
   `openssl rand -base64 32`, a local URL) and a loopback port added for the test: all services healthy in 20 s,
-  GeoIP downloaded, `bootstrap` worked, `/readyz` ok; a pageview sent with `Host: analytics.example.com` (a
+  GeoIP downloaded, `bootstrap` worked, `/readyz` ok; a pageview sent with `Host: analytics.example.org` (a
   configured tracking host) and an `X-Forwarded-For` was accepted with the right country (the private ranges were
   trusted); the UI answered 404 on the tracking host; `adnek migrate` ran; a `pg_dump` and a ClickHouse
   `BACKUP … TO File(…)` were restored with the commands above (events and sites back, adnek ready). Torn down

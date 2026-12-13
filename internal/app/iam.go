@@ -67,6 +67,21 @@ type identity struct {
 	sso   *sso.Service  // nil: no ADNEK_SECRET_KEY (client secrets are stored encrypted)
 }
 
+// warnWithoutSecretKey logs once what is off without ADNEK_SECRET_KEY (docs/configuration.md "Without a secret key").
+func warnWithoutSecretKey(cfg config.Config, log *slog.Logger) {
+	if cfg.SecretKey != "" {
+		return
+	}
+	off := []string{"single sign-on (503)", "notification channels (Slack, Teams, webhooks)",
+		"authenticator apps (TOTP)", "passkeys"}
+	if cfg.PseudonymKey == "" { // the pseudonym key falls back to the secret key
+		off = append(off, "user ids (dropped by the collector, adnek_collector_dropped_total{reason=\"user_id_no_key\"})",
+			"links to visits and visitors after a restart", "audit id hashes across restarts")
+	}
+	log.Warn("ADNEK_SECRET_KEY is not set, these features are off: " + strings.Join(off, "; ") +
+		". Password sign-in works. Generate a key with: openssl rand -base64 32")
+}
+
 func newIdentity(cfg config.Config, pg *postgres.DB, log *slog.Logger) (identity, error) {
 	key, err := cfg.Key()
 	if err != nil {
@@ -74,8 +89,7 @@ func newIdentity(cfg config.Config, pg *postgres.DB, log *slog.Logger) (identity
 	}
 	rpID, origins := cfg.Passkey()
 	switch {
-	case key == nil:
-		log.Warn("ADNEK_SECRET_KEY is not set: passkeys and authenticator apps are disabled (password sign-in works); generate one with: openssl rand -base64 32")
+	case key == nil: // logged once by warnWithoutSecretKey
 		rpID = ""
 	case net.ParseIP(rpID) != nil:
 		log.Warn("passkeys are disabled: WebAuthn needs a domain name, not an IP address (set ADNEK_BASE_URL or ADNEK_PASSKEY_RP_ID)")

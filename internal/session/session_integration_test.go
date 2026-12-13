@@ -56,6 +56,15 @@ func TestValkeyIntegration(t *testing.T) {
 		}
 	})
 
+	t.Run("adopt", func(t *testing.T) {
+		v30, err := NewValkey("redis://"+addr, 30*time.Minute) // testAdopt's timeout (site 9: no other subtest uses it)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(v30.Close)
+		testAdopt(t, v30)
+	})
+
 	t.Run("event-time timeout", func(t *testing.T) {
 		first := Attribution{Channel: "direct", EntryPath: "/"}
 		a, err := v.Session(ctx, 1, 2, time.Now(), first)

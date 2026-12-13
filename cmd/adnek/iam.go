@@ -320,10 +320,33 @@ func bootstrap(ctx context.Context, args []string, stdout, stderr io.Writer) err
 			orgID, plain, t.ExpiresAt.UTC().Format(time.DateOnly))
 	}
 	if siteID != 0 {
-		_, err = fmt.Fprintf(stdout, "site id:   %d\n\nTracking snippet:\n  <script defer src=\"%s/adnek.js\" data-site=\"%d\"></script>\n",
-			siteID, strings.TrimRight(c.cfg.BaseURL, "/"), siteID)
+		snippet, err := c.snippet(ctx, orgID, siteID)
+		if err != nil {
+			return err
+		}
+		_, err = fmt.Fprintf(stdout, "site id:   %d\n\nTracking snippet:\n  %s\n", siteID, snippet)
+		return err
 	}
-	return err
+	return nil
+}
+
+// snippet is the site's tracking snippet, built like the UI's (sites.Snippet).
+func (c *cli) snippet(ctx context.Context, orgID, siteID uint32) (string, error) {
+	org, err := c.db.ListSitesByOrg(ctx, orgID)
+	if err != nil {
+		return "", err
+	}
+	i := slices.IndexFunc(org, func(s sites.Site) bool { return s.ID == siteID })
+	if i < 0 {
+		return "", fmt.Errorf("site %d not found", siteID)
+	}
+	p, err := c.db.GetPrivacy(ctx, orgID, siteID)
+	if err != nil {
+		return "", err
+	}
+	s := org[i]
+	s.Privacy = &p
+	return sites.Snippet(c.cfg.BaseURL, s, org, nil), nil // a new site is in no site group
 }
 
 // userCmd implements "user create|reset-password|verify-email|instance-admin".

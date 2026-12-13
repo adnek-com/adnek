@@ -5,6 +5,9 @@ import (
 	"log/slog"
 	"time"
 
+	"github.com/adnek-com/adnek/internal/api"
+	"github.com/adnek-com/adnek/internal/collector"
+	"github.com/adnek-com/adnek/internal/config"
 	"github.com/adnek-com/adnek/internal/sites"
 )
 
@@ -22,4 +25,19 @@ func refreshSites(reg *sites.Registry, log *slog.Logger) func() {
 			log.Warn("site registry refresh after site write failed", "err", err)
 		}
 	}
+}
+
+// dropCounts is the source of getSiteDrops: the collector's counts when this process runs the collector or the
+// collectors share them through Valkey; nil otherwise (an api pod would only see its own empty counts).
+func dropCounts(cfg config.Config) api.DropsFunc {
+	if cfg.HasRole(config.RoleCollector) || cfg.ValkeyURL != "" {
+		return collector.RecentDrops
+	}
+	return nil
+}
+
+// hasUserIDKey reports whether the collector can keep user ids (a pseudonym key, or the secret key it falls back to).
+func hasUserIDKey(cfg config.Config) bool {
+	k, _ := cfg.PseudonymKeyBytes()
+	return len(k) > 0
 }

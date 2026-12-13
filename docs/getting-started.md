@@ -12,7 +12,7 @@ The stack is adnek (all roles in one process), PostgreSQL and ClickHouse:
 git clone https://github.com/adnek-com/adnek.git && cd adnek/deploy/compose
 echo "ADNEK_VERSION=0.0.1" > .env
 echo "ADNEK_DB_PASSWORD=$(openssl rand -hex 24)" >> .env
-echo "ADNEK_SECRET_KEY=$(openssl rand -base64 32)" >> .env   # enables passkeys, authenticator apps, notification channels
+echo "ADNEK_SECRET_KEY=$(openssl rand -base64 32)" >> .env   # user ids, SSO, 2FA, passkeys, channels: docs/configuration.md
 docker compose pull adnek
 docker compose up -d --wait
 ```
@@ -61,7 +61,7 @@ The visit appears in Realtime within seconds.
 - **Port 8080 taken?** Add `ADNEK_PORT=18080` and `ADNEK_BASE_URL=http://localhost:18080` to `.env` (the base URL
   feeds the snippet and links).
 - **Git Bash on Windows** rewrites `/adnek` to a Windows path: prefix the `exec` line with `MSYS_NO_PATHCONV=1`.
-- **`202` but nothing in reports:** requests with `DNT: 1` / `Sec-GPC: 1`, a bot user agent (`curl`,
+- **`202` but nothing in reports:** requests with `DNT: 1` / `Sec-GPC: 1`, a bot user agent (`curl`, HTTP libraries,
   `HeadlessChrome`, `bot`, …) or a host that is not the site's are accepted with `202` and dropped. The reason is
   counted in `adnek_collector_dropped_total` on the internal metrics port; more in
   [Tracking › Troubleshooting](tracking/README.md#troubleshooting).

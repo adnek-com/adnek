@@ -31,6 +31,7 @@ it('data-require-consent holds events until adnek("consent", true) and drops the
 
   const url = location.href
   history.pushState({}, '', '/later')
+  await new Promise((r) => setTimeout(r))
   adnek('consent', true) // consent: what waited goes out with the consent id and its original page
   const vid = localStorage.getItem('adnek_vid')
   expect(vid).toMatch(/^[0-9a-f]{16}$/)

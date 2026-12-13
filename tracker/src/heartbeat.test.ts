@@ -21,7 +21,14 @@ beforeAll(() => {
   const s = document.createElement('script')
   s.src = 'https://analytics.example.com/adnek.js'
   s.dataset.site = '7'
+  s.dataset.hints = 'true'
   document.head.append(s)
+  const w = window as unknown as { adnek: ((...a: unknown[]) => void) & { q?: unknown[][] } }
+  w.adnek = (...a: unknown[]) => {
+    w.adnek.q = w.adnek.q || []
+    w.adnek.q.push(a)
+  }
+  w.adnek('consent', true) // hints only with data-hints and consent before the first pageview
 })
 
 it('waits for the client hints and sends them with the pageview', async () => {
@@ -54,6 +61,7 @@ it('beats only after input, with the running total, backing off', async () => {
 
 it('restarts at the base interval with a new page id on a pageview', async () => {
   history.pushState({}, '', '/next')
+  await vi.advanceTimersByTimeAsync(0)
   const [eng, pv] = await sent()
   expect([eng.type, pv.type]).toEqual(['page_engagement', 'pageview'])
   await vi.advanceTimersByTimeAsync(1)

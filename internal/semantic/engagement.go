@@ -46,6 +46,12 @@ func engagementDimensions() []Dimension {
 		vd("engagement", "Engagement", "engaged: the visit has more than one action; bounced: exactly one.",
 			"The split behind bounce_rate: bounced visits / all visits = bounce rate.",
 			"if(s_actions > 1, 'engaged', 'bounced')", []string{"engaged", "bounced"}),
+		// ponytail: one timing signal; add engaged time or input once visit rows carry them (sessions table).
+		vd("visit_bot", "Suspected bot", "suspected: 3 or more actions within 1 second, faster than a person clicks; "+
+			"not suspected: every other visit.",
+			"Known bots are dropped by user agent at collection; this flags the rest by behaviour: headless browsers with a "+
+				"browser user agent, uptime checks, prefetchers. Filter visit_bot = not suspected to leave them out.",
+			"if(s_actions >= 3 AND s_dur < 1, 'suspected', 'not suspected')", []string{"suspected", "not suspected"}),
 		withHistory(vd("visitor_type", "New vs returning", "new: the visitor's first visit; returning: the visitor visited before.",
 			"A visit is returning when its visitor has an earlier visit on the queried sites within the last year."+cookieless,
 			"if(s_visitno = 1, 'new', 'returning')", []string{"new", "returning"})),

@@ -51,6 +51,11 @@ Example Prometheus rules (the Helm chart renders them as a `PrometheusRule` with
   annotations: {summary: "Backlog older than 48 h; events expire after 72 h"}
 ```
 
+The chart's `PrometheusRule` also has opt-in alerts on scrape targets down (`up`), no accepted events
+(`adnek_collector_events_total{result="accepted"}`), the share of dropped events
+(`adnek_collector_dropped_total`), rejected queries (`adnek_query_rejected_total`) and forged queue messages
+(`adnek_ingest_org_mismatch_total`): [Helm guide › What the chart does](install/kubernetes-helm.md#what-the-chart-does).
+
 ## Alerts and scheduled reports
 
 What the server needs for the alerts, scheduled reports and webhooks users set up in the UI
@@ -60,7 +65,9 @@ What the server needs for the alerts, scheduled reports and webhooks users set u
 - The **api** role runs the notifications job: every minute it evaluates alerts whose period ended at least 10
   minutes ago (site time zone), sends scheduled reports whose send hour has passed, and delivers the outbox
   (`notification_deliveries`) with retries. With several api pods one holds the Postgres advisory lock
-  `0x61646e656b6e7466` ("adnekntf") per run; the others skip it, so any number of pods is safe.
+  `0x61646e656b6e7466` ("adnekntf") per run; the others skip it, so any number of pods is safe. "Tracking stops"
+  alerts are checked every 5 minutes against each site's latest event (one ClickHouse scan per org, cached for a
+  minute).
 - Queries run through the per-org query limit (`ADNEK_QUERY_CONCURRENCY_PER_ORG`) like the UI's.
 - **Email needs SMTP** (`ADNEK_SMTP_URL`, `ADNEK_MAIL_FROM`). Recipients are org members with a verified address
   who can read every site in the message, checked at send time; free-form addresses are not accepted.

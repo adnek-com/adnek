@@ -35,7 +35,10 @@ export function useSavePrivacy(siteId: number) {
   return useMutation({
     mutationFn: (body: PrivacyPatch) =>
       unwrap(api.PATCH('/api/v1/sites/{id}/privacy', { params: { path: { id: siteId } }, body })),
-    onSuccess: (p) => qc.setQueryData(['privacy', siteId], p),
+    onSuccess: (p) => {
+      qc.setQueryData(['privacy', siteId], p)
+      void qc.invalidateQueries({ queryKey: ['site', siteId] }) // the snippet follows the consent mode and hosts
+    },
   })
 }
 
@@ -58,6 +61,7 @@ export function validIPRange(s: string): boolean {
 
 export type ListField =
   | 'allowed_hosts'
+  | 'referral_exclusions'
   | 'excluded_ips'
   | 'excluded_user_agents'
   | 'excluded_query_params'
@@ -88,6 +92,17 @@ export const PRIVACY_LISTS = {
     validate: (v) =>
       /[\s@,]/.test(v) || v.length > 253
         ? t('Not a host name. Enter it like staging.example.com.')
+        : undefined,
+  },
+  refs: {
+    field: 'referral_exclusions',
+    label: t('Referral exclusions'),
+    entry: t('Host'),
+    placeholder: 'checkout.stripe.com',
+    max: 50,
+    validate: (v) =>
+      /[\s@,/]/.test(v) || v.length > 253
+        ? t('Not a host name. Enter it like checkout.stripe.com.')
         : undefined,
   },
   ips: {
@@ -125,7 +140,9 @@ export const PRIVACY_LISTS = {
 } as const satisfies Record<string, PrivacyList>
 
 /** The copy-paste opt-out widget for a site's privacy policy page. Uses the tracker's command queue,
- *  so it works before and after adnek.js has loaded. */
+ *  so it works before and after adnek.js has loaded. The opt-out is a cookie of the tracking host
+ *  (docs/tracking/README.md, opt-out): the widget reads its state from GET …/api/optout next to the
+ *  tracker's event endpoint, never from the page's storage. */
 export const OPT_OUT_SNIPPET = `<div id="adnek-optout">
   <input type="checkbox" id="adnek-optout-box" checked>
   <label for="adnek-optout-box">Include my visits in this website's anonymous statistics</label>
@@ -141,7 +158,11 @@ export const OPT_OUT_SNIPPET = `<div id="adnek-optout">
       ? 'Your visits are counted anonymously, without cookies.'
       : 'You are opted out. Your visits in this browser are not counted.';
   }
-  try { box.checked = localStorage.getItem('adnek_ignore') !== '1' } catch (e) {}
+  var s = document.querySelector('script[data-site]');
+  if (s) fetch(new URL('optout', new URL(s.dataset.api || 'api/event', s.src)), { credentials: 'include' })
+    .then(function (r) { return r.json() })
+    .then(function (j) { box.checked = !j.opted_out; show() })
+    .catch(function () {});
   box.addEventListener('change', function () { window.adnek(box.checked ? 'optin' : 'optout'); show() });
   show();
 })();

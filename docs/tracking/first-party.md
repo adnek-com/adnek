@@ -5,8 +5,8 @@ domain under a neutral path avoids that and also removes the [CSP entries](READM
 
 **Without a proxy of your own: a tracking domain.** Give the site a subdomain of its own domain
 (`analytics.example.org` for `www.example.org`), point it at the adnek instance with an A/AAAA record and set it in
-Settings › Tracking & snippets. adnek serves only `/adnek.js`, `/adnek-ext.js`, `/api/event`, the [compatible
-tracking paths](compatibility.md) and `/healthz` on it, Caddy (compose) or cert-manager (Kubernetes) issues its certificate, and the snippet loads from it.
+Settings › Tracking & snippets. adnek serves only `/adnek.js`, `/adnek-ext.js`, `/api/event`, the opt-out endpoints
+`/api/optout` and `/api/optin`, the [compatible tracking paths](compatibility.md) and `/healthz` on it, Caddy (compose) or cert-manager (Kubernetes) issues its certificate, and the snippet loads from it.
 One instance serves any number of sites this way, each on its own domain; nothing to proxy, no IP forwarding to set
 up. See [multi-domain tracking](multi-domain.md). The rest of this page is the alternative: proxying through the
 website's own server under a path.
@@ -44,8 +44,8 @@ header from the right and skips addresses in `ADNEK_TRUSTED_PROXIES`. So:
 
    and set `ADNEK_TRUSTED_PROXIES=172.30.53.0/24,203.0.113.10/32` (compose network + your proxy).
 
-Proxy the paths only; never forward cookies (`/api/event` ignores them anyway) and keep `/stats/e` free of
-caching. All four snippets were run against a real adnek stack (see Verification at the end).
+Proxy the paths only; forward no cookie except adnek's opt-out cookie `adnek_ignore` (see
+[opt-out through a proxy](#opt-out-through-a-proxy)) and keep `/stats/e` free of caching. All four snippets were run against a real adnek stack (see Verification at the end).
 
 ## nginx
 
@@ -171,6 +171,37 @@ The Worker forwards `DNT` / `Sec-GPC` so the visitor's choice still applies, and
 Cloudflare subrequests leave from Cloudflare's network, so trust Cloudflare's published ranges
 (<https://www.cloudflare.com/ips/>) in Caddy's `trusted_proxies` and in `ADNEK_TRUSTED_PROXIES`, or the
 `X-Forwarded-For` set here is ignored.
+
+## Opt-out through a proxy
+
+`adnek('optout')` and `adnek('optin')` post next to the event endpoint: with `data-api="/stats/e"` to
+`/stats/optout` and `/stats/optin`, which adnek serves as `/api/optout` and `/api/optin` (the opt-out widget reads
+`GET /stats/optout`). adnek answers with a `Set-Cookie` for `adnek_ignore`, which then lives on your website's own
+host, and drops every event that carries it. So the proxy must
+
+1. route `/stats/optout` → `/api/optout` and `/stats/optin` → `/api/optin` (GET and POST) and pass `Set-Cookie`
+   back,
+2. forward the cookie `adnek_ignore` (and no other) on `/stats/e` and `/stats/optout`.
+
+nginx, in addition to the two locations above (replace `proxy_set_header Cookie "";` in `/stats/e` with the two
+cookie lines):
+
+```nginx
+location ~ ^/stats/(optout|optin)$ {
+    proxy_pass https://analytics.example.com/api/$1;
+    proxy_set_header Host analytics.example.com;
+    proxy_ssl_server_name on;
+    set $adnek_cookie "";
+    if ($cookie_adnek_ignore = "1") { set $adnek_cookie "adnek_ignore=1"; }
+    proxy_set_header Cookie $adnek_cookie;
+}
+```
+
+Caddy: add `/stats/optout` and `/stats/optin` handles like `/stats/e` (`rewrite * /api/optout`, `/api/optin`), and
+filter the cookie as in [multi-domain tracking › cookies](multi-domain.md#cookies-on-a-tracking-host).
+Cloudflare Worker: add both paths to `ROUTES`, and set `Cookie: adnek_ignore=1` on the subrequest when the visitor's
+cookie has it. Traefik forwards all cookies and cannot filter them; adnek ignores every cookie but `adnek_ignore`.
+These additions are newer than the verification below.
 
 ## What has been verified
 

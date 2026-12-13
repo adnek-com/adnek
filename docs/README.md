@@ -38,6 +38,7 @@ Documentation for people who install, run, integrate and contribute to adnek.
 | Page | Contents |
 |---|---|
 | [Privacy and compliance](privacy-and-compliance.md) | Privacy defaults, compliance presets (Standard, CNIL exemption, Strict EU), consent, GDPR tools, site groups |
+| [Data inventory](privacy/data-inventory.md) | What the tracker reads and stores on the device per mode, every stored field, legal basis per mode |
 | [Users, roles and SSO](sso-and-users.md) | First administrator, roles, two-step verification, API tokens, single sign-on (OIDC, SAML) |
 
 ## Contributing

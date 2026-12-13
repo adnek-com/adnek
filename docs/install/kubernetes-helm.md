@@ -3,28 +3,62 @@
 For more than one VM, high availability or > ~50M events/month use the Helm chart
 (`oci://ghcr.io/adnek-com/charts/adnek`, source `deploy/helm/adnek`): collector, worker and api Deployments (or one
 all-in-one Deployment), optional mcp pods, HPAs, PodDisruptionBudgets, a migration hook Job, Ingress, NetworkPolicies,
-ServiceMonitor, non-root read-only pods. Datastores run on operators (CloudNativePG, Altinity
-ClickHouse, NATS, Valkey). Step by step (datastores, connection Secret, install, bootstrap):
+ServiceMonitor, non-root read-only pods. The datastores are not part of the chart: Postgres on the CloudNativePG
+operator, ClickHouse as a StatefulSet or on the Altinity operator (or a managed service), NATS from its official Helm
+chart, Valkey from any chart or a managed service. Step by step (datastores, connection Secret, install, bootstrap):
 [deploy/README.md › Tier M/L](../../deploy/README.md#tier-ml-kubernetes); all values:
-[`values.yaml`](../../deploy/helm/adnek/values.yaml). A single-node k3s server with HTTPS: [k3s guide](k3s.md).
+[`values.yaml`](../../deploy/helm/adnek/values.yaml). A single-node k3s server with HTTPS: [k3s guide](k3s.md). From a
+Git repository with Argo CD or Flux: [GitOps](gitops.md).
+
+> **Names used in this guide:** admin host `analytics.example.com` (UI, API, MCP; you sign in here), website
+> `www.example.org`, its first-party tracking host `analytics.example.org`. Replace them with your own.
 
 ```sh
 helm install adnek oci://ghcr.io/adnek-com/charts/adnek --version 0.0.1 \
   --set secrets.existingSecret=adnek-connections \
   --set ingress.enabled=true --set ingress.host=analytics.example.com \
   --set config.ADNEK_BASE_URL=https://analytics.example.com \
-  --set config.ADNEK_TRUSTED_PROXIES=10.244.0.0/16   # your ingress controller's pod CIDR
+  --set config.ADNEK_TRUSTED_PROXIES=10.244.0.0/16 \
+  --set-json 'networkPolicy.ingressFrom=[{"namespaceSelector":{"matchLabels":{"kubernetes.io/metadata.name":"ingress-nginx"}}}]'
 ```
-## Topology: role split or all-in-one
 
-`mode` picks the layout. Sizing examples that also run in CI (`make helm-lint`): [`ci/small-values.yaml`](../../deploy/helm/adnek/ci/small-values.yaml),
-[`ci/medium-values.yaml`](../../deploy/helm/adnek/ci/medium-values.yaml), [`ci/large-values.yaml`](../../deploy/helm/adnek/ci/large-values.yaml).
+The last two lines go together: trust `X-Forwarded-For` from the pod network only while the NetworkPolicy lets
+nothing but the ingress controller reach adnek ([Trusted proxies](#ingress-and-datastore-security)).
 
-| Tier | `mode` | Pods | Needs | Example |
+## Topologies and real cost
+
+`mode` picks the layout. Which tier fits which traffic: [Sizing](README.md#sizing). Every example also runs in CI
+(`make helm-lint`).
+
+| Topology | `mode` | adnek pods | Datastores | Memory requests (from the repository's files) |
 |---|---|---|---|---|
-| S, up to ~5M events/month | `all` | 1 pod with every role and the embedded NATS queue (Recreate rollouts) | Postgres, ClickHouse | `small-values.yaml`: 0.5–2 GB, the queue on a PVC |
-| M, up to ~50M, HA | `split` | collector, worker, api (2+ each), HPA on collector and api | + NATS JetStream (R3), Valkey | `medium-values.yaml` |
-| L, beyond, multi-zone | `split` | + `mcp` in its own pods, HPA on every tier, hard spread across nodes, NetworkPolicies, `existingSecret` | same | `large-values.yaml` |
+| Single pod ([`ci/small-values.yaml`](../../deploy/helm/adnek/ci/small-values.yaml)) | `all` | 1 with every role and the embedded queue, Recreate rollouts | Postgres, ClickHouse | adnek 0.5–1 GiB + ClickHouse 1 GiB + Postgres 0.25–0.5 GiB ≈ **1.75–2.5 GiB** |
+| Small HA ([`ci/ha-small-values.yaml`](../../deploy/helm/adnek/ci/ha-small-values.yaml)) | `all`, `all.embeddedNATS: false` | 2 with every role, PDB, one per node | + NATS × 3 (R3), Valkey | adnek 2 × 256 MiB + ClickHouse 1 GiB + CloudNativePG 2 × 512 MiB + NATS 3 × 128 MiB + Valkey 64 MiB ≈ **3 GiB** |
+| Split ([`ci/medium-values.yaml`](../../deploy/helm/adnek/ci/medium-values.yaml), [`ci/large-values.yaml`](../../deploy/helm/adnek/ci/large-values.yaml)) | `split` | collector, worker, api (2+ each, HPAs), optional `mcp` | same, ClickHouse replicated | adnek 1.75 GiB (6 pods) + ClickHouse 2 × 4 GiB + Keeper 3 × 256 MiB + CloudNativePG 3 × 512 MiB + NATS + Valkey ≈ **12.5 GiB** |
+
+Measured at idle (Docker, 2026-12-13, one container each): adnek with every role 143 MiB, ClickHouse 25.8 with the
+small-node tuning of the [hardened manifest](../../deploy/k8s/hardened/clickhouse.yaml) 317 MiB, Postgres 17 47 MiB,
+a NATS 2.15 JetStream node 7 MiB, Valkey 8 12 MiB. Under load adnek grows with live visits (1.5 GB at 12,500
+events/s in one process, [Performance](../performance.md)); NATS grows with the backlog it holds in memory caches,
+ClickHouse with report size. The requests above are the floor the scheduler reserves, not a capacity figure; measured
+numbers per pod under load on cluster hardware are pending.
+
+**Small HA** keeps one Deployment (every role in each pod) but moves the queue and the visit sessions out of the pod,
+because two pods cannot share the embedded queue or in-memory sessions. That adds two stateful systems: a NATS
+JetStream cluster (3 nodes for R3, so one node may fail) and Valkey. Going from one pod to HA therefore adds about
+1 GiB of requests and two more things to run and back up, not just a second replica.
+
+**NATS on emptyDir instead of PVCs.** In clusters without PVCs, the NATS file store can live in the pod's ephemeral
+storage (in the NATS chart, `config.jetstream.fileStore.pvc.enabled: false`; not tested with adnek yet). With R3 one
+NATS pod may restart and catches up from the other two. If all three restart at once (a full cluster restart, a node
+pool replacement), the backlog is lost: events the collector already answered with `202` but the worker had not yet
+written to ClickHouse, normally a few seconds' worth, during a ClickHouse outage everything since it began. adnek
+recreates its stream at start. Ephemeral storage is usually small: lower `ADNEK_QUEUE_MAX_BYTES` (e.g. `1073741824`
+for 1 GiB, set under `all.env` or `components.<name>.env`) and give each NATS node at least 1.1 times that as
+`config.jetstream.fileStore.maxSize` plus an `ephemeral-storage` request; a full queue makes the collector answer
+`503` until the worker catches up.
+
+### What the chart does
 
 - **Components.** `components.<name>` is one Deployment + Service (+ HPA, PDB) with its own `roles`, `replicas`,
   `resources`, `autoscaling`, `pdb`, `env`, `volumes`. `components.mcp.enabled=true` moves MCP (AI clients) to its
@@ -45,16 +79,34 @@ helm install adnek oci://ghcr.io/adnek-com/charts/adnek --version 0.0.1 \
   scheduling only: after a drain and uncordon the pods stay where they were rescheduled until the next rollout.
 - **Probes.** `startupProbe` (`/healthz`, up to 60 s), `livenessProbe` (`/healthz`, no dependencies, so a database
   outage never restarts pods) and `readinessProbe` (`/readyz`: Postgres, ClickHouse, NATS, Valkey as the role needs).
-- **Migrations** run once per install/upgrade in the `pre-install,pre-upgrade` hook Job, never on pod start
-  (`ADNEK_MIGRATE_ON_START=false`), so many replicas never race on the schema.
+- **Migrations** run once per install/upgrade in a Job, never on pod start (`ADNEK_MIGRATE_ON_START=false`), so many
+  replicas never race on the schema. `migrations.hook` picks how the Job is ordered: `helm` (default) is a
+  `pre-install,pre-upgrade` hook; `argocd` an Argo CD Sync hook in sync wave `-1`, after your Secret in wave `-2` and
+  before the Deployments; `none` a plain Job named after a hash of its spec (a new image renders a new Job), which
+  nothing orders: pods that start before it finished restart until the schema is there. Details:
+  [GitOps](gitops.md).
 - **NetworkPolicy** (on by default; `networkPolicy.enabled=false` turns it off): HTTP only from
   `networkPolicy.ingressFrom` (empty = from anywhere; e.g. the ingress controller's namespace), the metrics port
   (`/metrics`, unauthenticated) only from `networkPolicy.metricsFrom` (empty = from nowhere); the worker accepts no HTTP
-  traffic. Egress is left open; lock down NATS and Valkey on their side (below). Policies only take effect with a CNI
-  that enforces them (Calico, Cilium, k3s, most managed clusters).
+  traffic. Egress stays open unless `networkPolicy.egress.enabled=true` ([Network traffic](#network-traffic)); lock
+  down NATS and Valkey on their side as well (below). Policies only take effect with a CNI that enforces them (Calico,
+  Cilium, k3s, most managed clusters).
 - **Monitoring:** `serviceMonitor.enabled=true` (Prometheus Operator) scrapes port 9090 of every component; set
   `networkPolicy.metricsFrom` to Prometheus' namespace with it (the chart refuses to render a ServiceMonitor the
-  NetworkPolicy would block).
+  NetworkPolicy would block). `prometheusRule.enabled=true` adds the queue backlog alerts; opt in to more under
+  `prometheusRule`: `targetDown` (a scraped pod down for 5 min), `noEvents` (no accepted event in `minutes`; for
+  sites with steady traffic), `dropRatio` (events dropped for host, tracking host, rate limit, exclusions or
+  unsupported input above `ratio`; bot, DNT and consent drops are expected and not counted), `queryRejections`
+  (more than `threshold` analytics queries refused with `429` in 15 min) and `orgMismatch` (queued events whose
+  organization does not match their site: forged queue messages, critical).
+- **GeoIP without a volume:** `geoip.download.enabled=true` adds an init container (the adnek image,
+  `adnek geoip download`) to every pod with the worker role. It downloads this month's DB-IP City Lite file (last
+  month's early in the month) into an emptyDir and points `ADNEK_GEOIP_PATH` at it; the pod does not start while both
+  downloads fail. It needs HTTPS to `download.db-ip.com` (with `networkPolicy.egress` the chart opens 443 for those
+  pods). Pods keep the file they started with: restart the worker monthly
+  (`kubectl rollout restart deploy/<release>-worker`) to pick up DB-IP's new file. DB-IP Lite is
+  [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/): show "IP Geolocation by DB-IP (https://db-ip.com)" where
+  geo data is displayed ([GeoIP](../configuration.md#geoip-db-ip-lite)).
 - **Read-only ClickHouse user** (optional, recommended): `secrets.clickhouseReadURL` (or the key
   `ADNEK_CLICKHOUSE_READ_URL` of `existingSecret`) runs the analytics queries as a user that can only read, within
   fixed limits; how to create it: [Read-only ClickHouse user](../configuration.md#read-only-clickhouse-user).
@@ -79,18 +131,45 @@ With less NATS refuses it (`no suitable peers for placement, insufficient storag
 the collector and worker pods crash-loop. On first start the pods may also restart once while the NATS cluster
 elects its leader (`ensure stream … context deadline exceeded`); that clears on its own.
 
-**Valkey** holds the live visit sessions once more than one worker runs. A managed Redis-compatible service or a
-Valkey chart with a replica and Sentinel both work; losing it only splits the visits that were open at that moment.
+**Valkey** holds the live visit sessions once more than one worker runs. Point `ADNEK_VALKEY_URL` at one Service that
+always reaches the current primary: a managed Redis-compatible service, or a Valkey chart's primary Service. Sentinel
+addressing (a master set across Sentinel nodes) is not verified with adnek; with a Sentinel-managed install, use a
+Service that follows the primary. Losing Valkey only splits the visits that were open at that moment.
 
 ## Ingress and datastore security
 
 **Trusted proxies.** `ADNEK_TRUSTED_PROXIES` defaults to empty in the chart: `X-Forwarded-For` is ignored and every
 visitor gets the ingress pod's address (wrong visitor counts, geo, IP exclusions and per-IP limits, but nothing can be
-spoofed; `helm install` prints a warning). Set it to the pod CIDR of your ingress controller only
-(`kubectl get pods -n ingress-nginx -o wide`, or the cluster pod CIDR). Never trust a broad range such as `10.0.0.0/8`:
-a `LoadBalancer` Service with `externalTrafficPolicy: Cluster` SNATs clients to node addresses, which then fall inside
-the trusted range, and every client can forge `X-Forwarded-For` (bypassing login and token rate limits, forging audit
-log IPs and visitor ids).
+spoofed; `helm install` prints a warning). Set it to the addresses your ingress controller's pods get. On most
+clusters that is the whole pod network (`kubectl get pods -n ingress-nginx -o wide` shows addresses from the cluster
+pod CIDR, e.g. `10.244.0.0/16`, `10.42.0.0/16` on k3s), so every pod in the cluster could then forge
+`X-Forwarded-For`. Trusting the pod CIDR is safe only together with `networkPolicy.enabled` (the default) and
+`networkPolicy.ingressFrom` limited to the ingress controller's namespace, so no other pod reaches adnek's HTTP port.
+Never trust a broad range such as `10.0.0.0/8`: a `LoadBalancer` Service with `externalTrafficPolicy: Cluster` SNATs
+clients to node addresses, which then fall inside the trusted range, and every client can forge `X-Forwarded-For`
+(bypassing login and token rate limits, forging audit log IPs and visitor ids).
+
+**Behind a cloud load balancer.** A load balancer that forwards TCP (most cloud load balancers in front of an ingress
+controller) hides the visitor's address: the ingress controller sees the load balancer's, and every visitor shares it.
+Enable the PROXY protocol on both ends: on the load balancer (usually an annotation on the ingress controller's
+`LoadBalancer` Service, e.g. `load-balancer.hetzner.cloud/uses-proxyprotocol: "true"` or
+`service.beta.kubernetes.io/aws-load-balancer-proxy-protocol: "*"`; see your provider) and on the ingress controller,
+trusting only the load balancer's source addresses. Traefik:
+
+```yaml
+# Traefik Helm values (or k3s' HelmChartConfig, see the k3s guide)
+ports:
+  websecure:
+    proxyProtocol: { trustedIPs: ["10.0.0.2/32"] }   # the load balancer's (private) source address(es)
+  web:
+    proxyProtocol: { trustedIPs: ["10.0.0.2/32"] }
+```
+
+ingress-nginx: `use-proxy-protocol: "true"` and `proxy-real-ip-cidr: "10.0.0.2/32"` in the controller ConfigMap.
+Keep the controller's forwarded-headers trust off for clients (Traefik `forwardedHeaders.trustedIPs` empty): it then
+writes `X-Forwarded-For` from the PROXY header and replaces whatever the client sent, and adnek trusts the controller's
+pods as above. `externalTrafficPolicy: Local` is not needed with the PROXY protocol. Turn both ends on together:
+an ingress controller that expects the PROXY header rejects plain connections, and one that does not expects HTTP.
 
 **Slow clients.** adnek cuts header and body reads after `ADNEK_HTTP_READ_TIMEOUT` (15 s). Bound them at the ingress
 too, but keep its upstream read timeout above the 10-minute SSE stream (`/api/v1/sites/{id}/live`). ingress-nginx:
@@ -119,6 +198,99 @@ spec:
     - from: [{ podSelector: { matchLabels: { app.kubernetes.io/name: nats } } }]   # cluster routes, monitoring
       ports: [{ port: 6222 }, { port: 8222 }]
 ```
+
+**CloudNativePG's app user** (the `<cluster>-app` Secret) is neither superuser nor allowed `CREATEROLE`. Migrations
+still run: they skip creating the roles `adnek_app` (migration 00042) and `adnek_system` (00044) with a notice.
+Row-level security then binds the app user itself, which owns the tables, so tenant isolation still holds; and every
+pod logs at start `postgres: row-level security binds the database user itself: the role adnek_app is missing or
+not granted to it (no CREATEROLE)`. To get the dedicated roles, let the app user create roles before the first
+migration: `kubectl cnpg psql adnek-pg -- -c 'ALTER ROLE app CREATEROLE'`. 00042 and 00044 run once, so a grant
+after the first install does not create the roles for an existing database
+([Security checklist](../operations.md#security-checklist)).
+
+## Network traffic
+
+Without `networkPolicy.egress.enabled` the chart leaves egress open. With it, each pod may reach only what its roles
+use, and the migration Job gets a NetworkPolicy of its own (ordered like the Job, so it exists before the Job's pod
+starts). Needed in namespaces with a default-deny egress policy:
+
+| Pod (role) | Destination | Port | Why |
+| --- | --- | --- | --- |
+| every pod, migration Job | cluster DNS (`kube-system`, `k8s-app: kube-dns`) | 53 UDP/TCP | names of the datastores and public hosts |
+| collector | Postgres | 5432 | sites and daily salts (at start, then refreshed) |
+| collector | NATS | 4222 | publishes accepted events |
+| collector | Valkey | 6379 | collector rate limit shared across pods (with `ADNEK_VALKEY_URL`) |
+| worker | NATS | 4222 | consumes events, replays dead letters, backlog gauges |
+| worker | ClickHouse | 9000 / 9440 (TLS) | writes events and visits, retention deletes |
+| worker | Postgres | 5432 | sites, goals, retention, event webhooks into the delivery outbox |
+| worker | Valkey | 6379 | live visit sessions (required with more than one worker pod) |
+| worker with `geoip.download` | `download.db-ip.com` | 443 | GeoIP init container |
+| api, mcp | Postgres | 5432 | users, tokens, sites, settings, audit log |
+| api, mcp | ClickHouse | 9000 / 9440 (TLS) | analytics queries, daily rollups |
+| api, mcp | Valkey | 6379 | sign-in and abuse limits shared across pods |
+| api | public internet | 465, 587 | SMTP (invitations, password resets, alert and report emails) |
+| api | public internet | 443 | notification channels and webhooks (the outbox is delivered from api pods), SSO identity providers |
+| api, mcp | public internet | 443 | OAuth client metadata documents of MCP clients |
+| migration Job | Postgres, ClickHouse | 5432, 9000 / 9440 | schema migrations |
+
+`mode: all` gets the union (NATS only with `all.embeddedNATS: false`); the rules follow each component's `roles`, so
+`components.api.roles: api,mcp,web` gets the api and mcp rows. Datastore rules allow their ports to any address until
+you set `to` (e.g. `networkPolicy.egress.postgres.to: [{ podSelector: { matchLabels: { cnpg.io/cluster: adnek-pg } } }]`);
+change `ports` for non-default ports. "Public internet" is `0.0.0.0/0` and `::/0` without the private (RFC 1918, ULA),
+link-local and CGNAT ranges, on `networkPolicy.egress.internet.ports` (`internet.enabled=false` closes it). Anything
+inside your network goes into `networkPolicy.egress.extra` (rules for every pod): a mail relay, an SSO identity
+provider with `ADNEK_SSO_PRIVATE_ISSUERS`, a webhook on another port, or NodeLocal DNSCache (`169.254.20.10`, also
+add it to `dns.to`). Run `adnek dead-letters` in a worker pod: api pods have no route to NATS. Outbound HTTP ignores
+`HTTPS_PROXY`, so a cluster that forces egress through a proxy cannot deliver webhooks or fetch client metadata.
+
+## ClickHouse on a hardened cluster
+
+ClickHouse is required, and self-hosted ClickHouse keeps its tables on local disk: it needs persistent storage. Pick
+one of these:
+
+**(a) A PVC, under Pod Security `restricted`.** [`deploy/k8s/hardened/clickhouse.yaml`](../../deploy/k8s/hardened/clickhouse.yaml)
+is a single-node StatefulSet that passes the `restricted` profile: the image's `clickhouse` user (uid/gid 101,
+`fsGroup` 101), `CLICKHOUSE_DO_NOT_CHOWN=1`, no capabilities, `RuntimeDefault` seccomp, a read-only root filesystem
+with emptyDirs for `/tmp`, the logs and `users.d` (the image's entrypoint writes the user there). It carries the
+small-node tuning as a ConfigMap (128 MiB mark cache, no uncompressed cache, at most 85% of the memory limit, at most
+2 threads and 768 MiB per query, no system log tables), keeps its PVC when the StatefulSet is deleted
+(`persistentVolumeClaimRetentionPolicy: Retain`, plus the Argo CD annotation `Delete=false,Prune=false`), and backs
+up nightly to S3-compatible storage with the credentials in the server's environment (`from_env`), so the backup query
+holds none. The same security settings are in [`deploy/k8s/k3s/deps.yaml`](../../deploy/k8s/k3s/deps.yaml) and the
+operator example [`deploy/k8s/examples/clickhouse.yaml`](../../deploy/k8s/examples/clickhouse.yaml), which can mount
+the same tuning ConfigMap.
+
+```sh
+kubectl label namespace adnek pod-security.kubernetes.io/enforce=restricted
+kubectl -n adnek apply -f deploy/k8s/hardened/clickhouse.yaml     # after creating the Secret clickhouse-credentials
+# ADNEK_CLICKHOUSE_URL=clickhouse://adnek:<password>@clickhouse:9000/adnek
+```
+
+**(b) A managed ClickHouse service, over TLS.** Use the native protocol's TLS port and `secure=true`:
+
+```sh
+ADNEK_CLICKHOUSE_URL='clickhouse://adnek:<password>@<host>:9440/adnek?secure=true'
+```
+
+The certificate is verified against the system's CA bundle; for a private CA mount its certificate into the pods and
+set `SSL_CERT_FILE=/path/ca.crt` (e.g. under `all.env` or `components.<name>.env`, and the volume in the migration Job
+too). `skip_verify=true` turns verification off; do not use it beyond a test. The `adnek` user runs the migrations
+(tables, materialized views, column changes, backfills), inserts and deletions, so it needs on its database:
+
+```sql
+CREATE DATABASE adnek;
+CREATE USER adnek IDENTIFIED BY '<password>';
+GRANT SELECT, INSERT, ALTER, CREATE TABLE, CREATE VIEW, DROP TABLE, DROP VIEW, TRUNCATE, OPTIMIZE ON adnek.* TO adnek;
+```
+
+Add the [read-only user](../configuration.md#read-only-clickhouse-user) for the queries. adnek creates MergeTree-family tables
+without replication settings; replication (a `Replicated` database, `ON CLUSTER`) is something you set up on self-managed
+clusters only, a managed service handles it itself.
+
+**(c) Object storage.** ClickHouse can keep table data on an S3 disk, but a plain `s3` disk still keeps its metadata on
+local disk, so on an emptyDir the tables are gone after a restart. Whether adnek's `ReplacingMergeTree` and
+`AggregatingMergeTree` tables work on an `s3_plain_rewritable` disk without local state has not been tested; until
+it has, use (a) or (b).
 
 ## Backups and restore on Kubernetes
 
@@ -161,15 +333,20 @@ spec:
 ```
 
 ```sh
-kubectl scale deploy -l app.kubernetes.io/instance=adnek --replicas=0   # HPAs pause while a Deployment is at 0
+# remember every Deployment's replica count, then stop adnek (HPAs pause while a Deployment is at 0)
+kubectl get deploy -l app.kubernetes.io/instance=adnek \
+  -o jsonpath='{range .items[*]}{.metadata.name}={.spec.replicas}{"\n"}{end}' > adnek-replicas.txt
+kubectl scale deploy -l app.kubernetes.io/instance=adnek --replicas=0
 kubectl apply -f adnek-pg-restore.yaml && kubectl wait cluster/adnek-pg-restore --for=condition=Ready --timeout=30m
 # put adnek-pg-restore-rw into ADNEK_POSTGRES_URL of your Secret (password: Secret adnek-pg-restore-app), then
-kubectl scale deploy -l app.kubernetes.io/instance=adnek --replicas=2   # HPAs take over again from here
+# bring back exactly the counts from before (mode: all with the embedded queue must stay at 1)
+while IFS='=' read -r d n; do kubectl scale deploy/"$d" --replicas="$n"; done < adnek-replicas.txt
 ```
 
-With the URL in the chart values (`secrets.postgresURL`) instead, `helm upgrade` with the new URL does the switch: the
-migration Job runs against the restored database (a no-op) and Deployments without an HPA return to their
-`replicas`; those with an HPA stay at 0 until the `kubectl scale` above.
+HPAs take over again once their Deployment runs. With the URL in the chart values (`secrets.postgresURL`) instead,
+`helm upgrade` with the new URL does the switch: the migration Job runs against the restored database (a no-op) and
+Deployments without an HPA return to their `replicas`; those with an HPA stay at 0 until the loop above. With Argo CD
+self-heal, pause automated sync for the restore, or it scales adnek back up at once.
 
 Give the restored cluster its own `plugins` section (and a new `serverName`) before it archives WAL itself, so it
 never writes into the origin's backup path.
@@ -193,6 +370,12 @@ spec:
       template:
         spec:
           restartPolicy: Never
+          automountServiceAccountToken: false
+          securityContext:     # Pod Security "restricted"
+            runAsNonRoot: true
+            runAsUser: 101
+            runAsGroup: 101
+            seccompProfile: { type: RuntimeDefault }
           containers:
             - name: backup
               image: clickhouse/clickhouse-server:25.8
@@ -202,7 +385,15 @@ spec:
                 - >-
                   clickhouse-client --host clickhouse-adnek --user backup --password "$CLICKHOUSE_PASSWORD"
                   --query "BACKUP DATABASE adnek ON CLUSTER adnek TO S3('$S3_URL/$(date +%F)', '$S3_KEY_ID', '$S3_SECRET')"
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities: { drop: [ALL] }
 ```
+
+The S3 credentials then appear in the query (and in ClickHouse's query log, if enabled). To keep them out, put them
+into the server's configuration instead, as the [hardened manifest](../../deploy/k8s/hardened/clickhouse.yaml) does
+(an `<s3>` endpoint block with `from_env` credentials), and send only `BACKUP DATABASE adnek TO S3('<url>/<date>')`.
 
 Restore with adnek scaled to 0 (as above), on any ClickHouse pod:
 

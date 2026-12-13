@@ -98,7 +98,7 @@ func TestTrackingSetup(t *testing.T) {
 	resp = api.Get("/api/v1/sites/1/tracking-host", bearer("analyst1"))
 	_ = json.Unmarshal(resp.Body.Bytes(), &got)
 	if got.TrackingHost != "t.example.org" || got.CSP != "script-src https://t.example.org; connect-src https://t.example.org" ||
-		got.Snippet != `<script defer src="https://t.example.org/adnek.js" data-site="1"></script>` {
+		got.Snippet != `<script defer src="https://t.example.org/adnek.js" data-site="1" data-domains="example.org"></script>` { // shop.example.org is another website: no shared cookie domain
 		t.Errorf("with host: %+v", got)
 	}
 	if resp := api.Get("/api/v1/sites/3/tracking-host", bearer("admin1")); resp.Code != 404 {

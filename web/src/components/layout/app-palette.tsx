@@ -1,3 +1,4 @@
+import { useQueryClient } from '@tanstack/react-query'
 import { useNavigate, useRouterState } from '@tanstack/react-router'
 import {
   Activity,
@@ -38,18 +39,15 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import { toast } from '@/components/ui/toast'
-import { flutterSetup } from '@/features/app/app-model'
 import { ECOMMERCE_VIEWS, type EcommerceView } from '@/features/ecommerce/ecommerce-api'
 import { paneBlock, SETTINGS_PANES, usePaneAccess } from '@/features/settings/panes'
-import { trackingSnippet } from '@/features/settings/tracking'
-import { trackingOrigin } from '@/features/settings/tracking-domain'
-import { siteSnippetAttrs } from '@/features/tracking/tracking-api'
+import { fetchSnippet } from '@/features/tracking/tracking-api'
 import type { Site } from '@/lib/api/client'
 import { AREAS } from '@/lib/areas'
 import { copyText } from '@/lib/clipboard'
 import { t } from '@/lib/i18n'
 import { recentSites } from '@/lib/last-site'
-import { hasModule, isAppSite, type ModuleId, screenLabel } from '@/lib/modules'
+import { hasModule, type ModuleId, screenLabel } from '@/lib/modules'
 import {
   clickShortcutTarget,
   SHORTCUTS,
@@ -79,6 +77,7 @@ export function AppPalette({
   ledgerHidden: boolean
 }) {
   const navigate = useNavigate()
+  const queryClient = useQueryClient()
   const paneAccess = usePaneAccess()
   const location = useRouterState({ select: (s) => s.location })
   const onSitePage = location.pathname.startsWith('/sites/') && site
@@ -398,12 +397,7 @@ export function AppPalette({
             icon: Code,
             keywords: ['Tracking code', 'Install', 'Script'],
             onSelect: () =>
-              void copyText(
-                isAppSite(site)
-                  ? flutterSetup(site.id, trackingOrigin(site)).main
-                  : trackingSnippet(site.id, trackingOrigin(site), false, siteSnippetAttrs(site)),
-                t('Snippet'),
-              ),
+              void fetchSnippet(queryClient, site.id).then((s) => copyText(s, t('Snippet'))),
           },
         ]
       : []),

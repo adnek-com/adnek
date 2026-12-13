@@ -336,6 +336,8 @@ func TestIAMEndToEnd(t *testing.T) {
 		t.Fatalf("no-SMTP invitation must return the link: %s", inv.raw)
 	}
 	goal := s.must(http.StatusCreated, s.do(a, http.MethodPost, fmt.Sprintf("/api/v1/sites/%d/goals", siteA), map[string]any{"name": "Signup", "match_type": "event_name", "match_value": "signup"})).num("id")
+	calcBody := map[string]any{"name": "Pages per visitor", "op": "ratio", "metric_a": "pageviews", "metric_b": "visitors", "format": "number"}
+	calcA := s.must(http.StatusCreated, s.do(a, http.MethodPost, fmt.Sprintf("/api/v1/orgs/%d/calculated-metrics", orgA), calcBody)).num("id")
 	segment := s.must(http.StatusCreated, s.do(a, http.MethodPost, "/api/v1/segments", map[string]any{"site_id": siteA, "name": "DE", "filter": "country==DE", "visibility": "org"})).num("id")
 	kpiWidget := map[string]any{"id": "k", "type": "kpi", "x": 0, "y": 0, "w": 12, "h": 2, "metrics": []string{"visitors"}}
 	dashboard := s.must(http.StatusCreated, s.do(a, http.MethodPost, "/api/v1/dashboards", map[string]any{"site_id": siteA, "name": "Board", "visibility": "org", "widgets": []any{kpiWidget}})).num("id")
@@ -382,7 +384,7 @@ func TestIAMEndToEnd(t *testing.T) {
 		"token_id": fmt.Sprint(saTok), "share_id": fmt.Sprint(dashShare),
 		"alertId": fmt.Sprint(alertID), "reportId": fmt.Sprint(reportID), "channelId": fmt.Sprint(channelID),
 		"domain": "a.example", "groupId": fmt.Sprint(siteGroupA), // SSO domains (internal/api/sso.go); a site group of org A
-		"funnelId": fmt.Sprint(funnelA),
+		"funnelId": fmt.Sprint(funnelA), "metricId": fmt.Sprint(calcA),
 		"visit_id": "x", "visitor_id": "x", "webhookId": "1", "dimensionId": "1", "fingerprint": "x", // opaque keys; the site check answers first
 	}
 	idFor := func(path string) string { // {id} means a different object per path
@@ -443,13 +445,15 @@ func TestIAMEndToEnd(t *testing.T) {
 		"exportSitePDF":             map[string]any{"title": "x", "from": "2026-01-01", "to": "2026-01-01", "blocks": []map[string]any{{"kind": "kpis", "metrics": []string{"visits"}}}},
 		"updateSiteSearch":          map[string]any{"params": []string{"q"}},
 		"createCustomDimension":     map[string]any{"name": "x", "key": "x", "scope": "visit"},
-		"updateSSO":                 map[string]any{"issuer": "https://idp.example", "client_id": "x", "client_secret": "x", "jit_enabled": true, "default_role": "viewer", "enabled": false, "required": false},
-		"testSSO":                   map[string]any{"issuer": "https://idp.example"},
-		"addOrgDomain":              map[string]any{"domain": "b.example"},
-		"runSiteGroupFunnel":        map[string]any{"from": "2026-01-01", "to": "2026-01-01", "steps": []map[string]any{{"site_id": siteA}, {"site_id": siteA2}}},
-		"createGroupFunnel":         map[string]any{"name": "x", "steps": []map[string]any{{"site_id": siteA}, {"site_id": siteA2}}},
-		"runGroupFunnel":            map[string]any{"from": "2026-01-01", "to": "2026-01-01"},
-		"runGroupFunnels":           map[string]any{"from": "2026-01-01", "to": "2026-01-01"},
+		"createCalculatedMetric":    calcBody,
+
+		"updateSSO":          map[string]any{"issuer": "https://idp.example", "client_id": "x", "client_secret": "x", "jit_enabled": true, "default_role": "viewer", "enabled": false, "required": false},
+		"testSSO":            map[string]any{"issuer": "https://idp.example"},
+		"addOrgDomain":       map[string]any{"domain": "b.example"},
+		"runSiteGroupFunnel": map[string]any{"from": "2026-01-01", "to": "2026-01-01", "steps": []map[string]any{{"site_id": siteA}, {"site_id": siteA2}}},
+		"createGroupFunnel":  map[string]any{"name": "x", "steps": []map[string]any{{"site_id": siteA}, {"site_id": siteA2}}},
+		"runGroupFunnel":     map[string]any{"from": "2026-01-01", "to": "2026-01-01"},
+		"runGroupFunnels":    map[string]any{"from": "2026-01-01", "to": "2026-01-01"},
 	}
 	var spec struct {
 		Paths map[string]map[string]struct {
@@ -505,7 +509,8 @@ func TestIAMEndToEnd(t *testing.T) {
 	for _, id := range []string{"listAuditEvents", "exportAuditEvents", "resendInvitation", "listOrgTokens", "revokeOrgToken", "updateSegment", "deleteSegment",
 		"updateAlert", "deleteAlert", "testAlert", "updateReport", "testReport", "testNotificationChannel", "listDeliveries",
 		"listVisits", "getVisit", "getVisitorProfile",
-		"getDashboard", "updateDashboard", "deleteDashboard", "duplicateDashboard", "createDashboardShare", "revokeDashboardShare", "runWidget"} {
+		"getDashboard", "updateDashboard", "deleteDashboard", "duplicateDashboard", "createDashboardShare", "revokeDashboardShare", "runWidget",
+		"createCalculatedMetric", "updateCalculatedMetric", "deleteCalculatedMetric", "listEventProps"} {
 		if !seen[id] {
 			t.Errorf("isolation did not cover %s", id)
 		}

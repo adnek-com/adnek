@@ -56,16 +56,25 @@
       "AlertFields": {
         "additionalProperties": false,
         "properties": {
+          "baseline_weeks": {
+            "description": "unusual: weeks of history the expected range is built from, 4-8; 0 means 6.",
+            "format": "int64",
+            "maximum": 8,
+            "minimum": 0,
+            "type": "integer"
+          },
           "channels": {
             "$ref": "#/components/schemas/Targets"
           },
           "condition": {
-            "description": "above/below compare the value with threshold; change_pct_up/down compare with the previous period (percent, or percentage points for percent metrics).",
+            "description": "above/below compare the value with threshold; change_pct_up/down compare with the previous period (percent, or percentage points for percent metrics); tracking_stopped fires when the site has received no event for threshold hours (metric, period and filter play no part; filter must be empty); unusual fires when the value leaves the range expected from the same weekday (and hour) of the last baseline_weeks weeks.",
             "enum": [
               "above",
               "below",
               "change_pct_up",
-              "change_pct_down"
+              "change_pct_down",
+              "tracking_stopped",
+              "unusual"
             ],
             "type": "string"
           },
@@ -84,6 +93,12 @@
             "minLength": 1,
             "type": "string"
           },
+          "min_change": {
+            "description": "unusual: the smallest difference from the typical value that counts, in the metric's unit (keeps small websites from flapping); must be more than 0.",
+            "format": "double",
+            "minimum": 0,
+            "type": "number"
+          },
           "name": {
             "maxLength": 100,
             "minLength": 1,
@@ -99,7 +114,7 @@
             "type": "string"
           },
           "threshold": {
-            "description": "Threshold value, or the change in percent (percentage points for percent metrics).",
+            "description": "Threshold value, or the change in percent (percentage points for percent metrics). tracking_stopped: hours without any event, 1-72. unusual: the sensitivity k, more than 0 and at most 10; the expected range is the median ± k × the scaled median absolute deviation (3 is a good start, higher fires less).",
             "format": "double",
             "type": "number"
           }
@@ -118,6 +133,12 @@
       "AlertPatch": {
         "additionalProperties": false,
         "properties": {
+          "baseline_weeks": {
+            "format": "int64",
+            "maximum": 8,
+            "minimum": 0,
+            "type": "integer"
+          },
           "channels": {
             "$ref": "#/components/schemas/Targets"
           },
@@ -126,7 +147,9 @@
               "above",
               "below",
               "change_pct_up",
-              "change_pct_down"
+              "change_pct_down",
+              "tracking_stopped",
+              "unusual"
             ],
             "type": "string"
           },
@@ -141,6 +164,11 @@
             "maxLength": 100,
             "minLength": 1,
             "type": "string"
+          },
+          "min_change": {
+            "format": "double",
+            "minimum": 0,
+            "type": "number"
           },
           "name": {
             "maxLength": 100,
@@ -165,13 +193,22 @@
       "AlertRule": {
         "additionalProperties": false,
         "properties": {
+          "baseline_weeks": {
+            "description": "unusual: weeks of history the expected range is built from, 4-8; 0 means 6.",
+            "format": "int64",
+            "maximum": 8,
+            "minimum": 0,
+            "type": "integer"
+          },
           "condition": {
-            "description": "above/below compare the value with threshold; change_pct_up/down compare with the previous period (percent, or percentage points for percent metrics).",
+            "description": "above/below compare the value with threshold; change_pct_up/down compare with the previous period (percent, or percentage points for percent metrics); tracking_stopped fires when the site has received no event for threshold hours (metric, period and filter play no part; filter must be empty); unusual fires when the value leaves the range expected from the same weekday (and hour) of the last baseline_weeks weeks.",
             "enum": [
               "above",
               "below",
               "change_pct_up",
-              "change_pct_down"
+              "change_pct_down",
+              "tracking_stopped",
+              "unusual"
             ],
             "type": "string"
           },
@@ -186,6 +223,12 @@
             "minLength": 1,
             "type": "string"
           },
+          "min_change": {
+            "description": "unusual: the smallest difference from the typical value that counts, in the metric's unit (keeps small websites from flapping); must be more than 0.",
+            "format": "double",
+            "minimum": 0,
+            "type": "number"
+          },
           "period": {
             "description": "Evaluated period: the last complete hour, day or week (Monday-Sunday) in the site's time zone.",
             "enum": [
@@ -196,7 +239,7 @@
             "type": "string"
           },
           "threshold": {
-            "description": "Threshold value, or the change in percent (percentage points for percent metrics).",
+            "description": "Threshold value, or the change in percent (percentage points for percent metrics). tracking_stopped: hours without any event, 1-72. unusual: the sensitivity k, more than 0 and at most 10; the expected range is the median ± k × the scaled median absolute deviation (3 is a good start, higher fires less).",
             "format": "double",
             "type": "number"
           }
@@ -213,16 +256,25 @@
       "AlertView": {
         "additionalProperties": false,
         "properties": {
+          "baseline_weeks": {
+            "description": "unusual: weeks of history the expected range is built from, 4-8; 0 means 6.",
+            "format": "int64",
+            "maximum": 8,
+            "minimum": 0,
+            "type": "integer"
+          },
           "channels": {
             "$ref": "#/components/schemas/Targets"
           },
           "condition": {
-            "description": "above/below compare the value with threshold; change_pct_up/down compare with the previous period (percent, or percentage points for percent metrics).",
+            "description": "above/below compare the value with threshold; change_pct_up/down compare with the previous period (percent, or percentage points for percent metrics); tracking_stopped fires when the site has received no event for threshold hours (metric, period and filter play no part; filter must be empty); unusual fires when the value leaves the range expected from the same weekday (and hour) of the last baseline_weeks weeks.",
             "enum": [
               "above",
               "below",
               "change_pct_up",
-              "change_pct_down"
+              "change_pct_down",
+              "tracking_stopped",
+              "unusual"
             ],
             "type": "string"
           },
@@ -262,7 +314,7 @@
             ]
           },
           "last_value": {
-            "description": "Metric value of the last evaluated period.",
+            "description": "Metric value of the last evaluated period; tracking_stopped: hours since the last event (null before the first event).",
             "format": "double",
             "type": [
               "number",
@@ -274,6 +326,12 @@
             "maxLength": 100,
             "minLength": 1,
             "type": "string"
+          },
+          "min_change": {
+            "description": "unusual: the smallest difference from the typical value that counts, in the metric's unit (keeps small websites from flapping); must be more than 0.",
+            "format": "double",
+            "minimum": 0,
+            "type": "number"
           },
           "name": {
             "type": "string"
@@ -306,7 +364,7 @@
             "type": "string"
           },
           "threshold": {
-            "description": "Threshold value, or the change in percent (percentage points for percent metrics).",
+            "description": "Threshold value, or the change in percent (percentage points for percent metrics). tracking_stopped: hours without any event, 1-72. unusual: the sensitivity k, more than 0 and at most 10; the expected range is the median ± k × the scaled median absolute deviation (3 is a good start, higher fires less).",
             "format": "double",
             "type": "number"
           },
@@ -640,9 +698,181 @@
         ],
         "type": "object"
       },
+      "CalcMetric": {
+        "additionalProperties": false,
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "format": {
+            "description": "number; percent (a ratio is multiplied by 100); currency (site currency).",
+            "enum": [
+              "number",
+              "percent",
+              "currency"
+            ],
+            "type": "string"
+          },
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "metric": {
+            "description": "Metric id for queries: calc:\u003cid\u003e.",
+            "readOnly": true,
+            "type": "string"
+          },
+          "metric_a": {
+            "description": "First metric id from the catalog: a built-in metric, goal:\u003cid\u003e:\u003ckind\u003e or sum:/avg:props.\u003ckey\u003e.",
+            "type": "string"
+          },
+          "metric_b": {
+            "description": "Second metric id, as metric_a.",
+            "type": "string"
+          },
+          "name": {
+            "description": "Display name, unique per organization (1-100 characters).",
+            "type": "string"
+          },
+          "op": {
+            "description": "ratio: metric_a / metric_b (null where metric_b is 0); difference: metric_a - metric_b.",
+            "enum": [
+              "ratio",
+              "difference"
+            ],
+            "type": "string"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "metric",
+          "id",
+          "name",
+          "op",
+          "metric_a",
+          "metric_b",
+          "format",
+          "created_at",
+          "updated_at"
+        ],
+        "type": "object"
+      },
+      "CalcMetricFields": {
+        "additionalProperties": false,
+        "properties": {
+          "format": {
+            "description": "How values read: number, percent (a ratio is multiplied by 100) or currency (site currency).",
+            "enum": [
+              "number",
+              "percent",
+              "currency"
+            ],
+            "type": "string"
+          },
+          "metric_a": {
+            "description": "Metric id from getCatalog, a goal metric goal:\u003cid\u003e:\u003ckind\u003e or sum:/avg:props.\u003ckey\u003e; no calculated metric.",
+            "maxLength": 200,
+            "minLength": 1,
+            "type": "string"
+          },
+          "metric_b": {
+            "description": "Second metric id, as metric_a.",
+            "maxLength": 200,
+            "minLength": 1,
+            "type": "string"
+          },
+          "name": {
+            "description": "Display name, unique per organization.",
+            "maxLength": 100,
+            "minLength": 1,
+            "type": "string"
+          },
+          "op": {
+            "description": "ratio: metric_a / metric_b; difference: metric_a - metric_b.",
+            "enum": [
+              "ratio",
+              "difference"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "op",
+          "metric_a",
+          "metric_b",
+          "format"
+        ],
+        "type": "object"
+      },
+      "CalcMetricPatch": {
+        "additionalProperties": false,
+        "properties": {
+          "format": {
+            "enum": [
+              "number",
+              "percent",
+              "currency"
+            ],
+            "type": "string"
+          },
+          "metric_a": {
+            "maxLength": 200,
+            "minLength": 1,
+            "type": "string"
+          },
+          "metric_b": {
+            "maxLength": 200,
+            "minLength": 1,
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 100,
+            "minLength": 1,
+            "type": "string"
+          },
+          "op": {
+            "enum": [
+              "ratio",
+              "difference"
+            ],
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "CalcMetricsOutputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "metrics": {
+            "items": {
+              "$ref": "#/components/schemas/CalcMetric"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "metrics"
+        ],
+        "type": "object"
+      },
       "CatalogOutputBody": {
         "additionalProperties": false,
         "properties": {
+          "calculated": {
+            "description": "With org_id: the organization's calculated metrics (ids calc:\u003cid\u003e).",
+            "items": {
+              "$ref": "#/components/schemas/Metric"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
           "dimensions": {
             "items": {
               "$ref": "#/components/schemas/Dimension"
@@ -2196,6 +2426,56 @@
         ],
         "type": "object"
       },
+      "DropCount": {
+        "additionalProperties": false,
+        "properties": {
+          "events": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "reason": {
+            "description": "bot_search, bot_ai, bot_preview, bot_monitor, bot_automation (headless browsers, HTTP libraries, curl), bot_crawler (other crawlers) or bot_no_ua (empty user agent); optout, dnt (Do Not Track or Global Privacy Control), ip, user_agent, host, tracking_host, consent or rate; uid_no_consent, uid_disabled and uid_no_key count kept events whose user id was dropped.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "reason",
+          "events"
+        ],
+        "type": "object"
+      },
+      "DropsOutputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "available": {
+            "description": "Whether this process can see the collector's counts: it runs the collector, or the collectors share them through Valkey (ADNEK_VALKEY_URL). False: reasons is empty.",
+            "type": "boolean"
+          },
+          "dropped": {
+            "description": "Events dropped in the last hour (the uid_* reasons are not drops).",
+            "format": "int64",
+            "type": "integer"
+          },
+          "reasons": {
+            "description": "By reason, most first.",
+            "items": {
+              "$ref": "#/components/schemas/DropCount"
+            },
+            "type": "array"
+          },
+          "user_id_key": {
+            "description": "Whether the server can keep user ids at all (ADNEK_SECRET_KEY or ADNEK_PSEUDONYM_KEY is set).",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "available",
+          "dropped",
+          "reasons",
+          "user_id_key"
+        ],
+        "type": "object"
+      },
       "EmailInputBody": {
         "additionalProperties": false,
         "properties": {
@@ -2279,6 +2559,21 @@
             "type": "string"
           }
         },
+        "type": "object"
+      },
+      "EventPropsOutputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "keys": {
+            "items": {
+              "$ref": "#/components/schemas/PropKey"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "keys"
+        ],
         "type": "object"
       },
       "EventWebhookFields": {
@@ -3072,17 +3367,29 @@
       "FunnelStep": {
         "additionalProperties": false,
         "properties": {
+          "conditions": {
+            "description": "event_name steps only: up to 5 custom property conditions, all must match on the step's event.",
+            "items": {
+              "$ref": "#/components/schemas/PropCondition"
+            },
+            "maxItems": 5,
+            "type": [
+              "array",
+              "null"
+            ]
+          },
           "label": {
             "description": "Optional display name of the step.",
             "maxLength": 100,
             "type": "string"
           },
           "type": {
-            "description": "A pageview whose path equals, starts with or contains value, a custom event named value, or an action that converts the goal with id value.",
+            "description": "A pageview whose path equals, starts with, contains or matches (path_matches, * = any characters) value, a custom event named value, or an action that converts the goal with id value.",
             "enum": [
               "path_equals",
               "path_starts_with",
               "path_contains",
+              "path_matches",
               "event_name",
               "goal_id"
             ],
@@ -3104,6 +3411,17 @@
       "FunnelStepResult": {
         "additionalProperties": false,
         "properties": {
+          "conditions": {
+            "description": "event_name steps only: up to 5 custom property conditions, all must match on the step's event.",
+            "items": {
+              "$ref": "#/components/schemas/PropCondition"
+            },
+            "maxItems": 5,
+            "type": [
+              "array",
+              "null"
+            ]
+          },
           "count": {
             "description": "Tries (visits, or visitors with across_visits) that reached this step.",
             "format": "int64",
@@ -3140,11 +3458,12 @@
             ]
           },
           "type": {
-            "description": "A pageview whose path equals, starts with or contains value, a custom event named value, or an action that converts the goal with id value.",
+            "description": "A pageview whose path equals, starts with, contains or matches (path_matches, * = any characters) value, a custom event named value, or an action that converts the goal with id value.",
             "enum": [
               "path_equals",
               "path_starts_with",
               "path_contains",
+              "path_matches",
               "event_name",
               "goal_id"
             ],
@@ -3197,6 +3516,17 @@
             "description": "Archived goals are hidden from reports and excluded from conversions; their per-goal metrics stay queryable.",
             "type": "boolean"
           },
+          "conditions": {
+            "description": "event_name goals only: up to 5 custom property conditions, all must match on the converting event.",
+            "items": {
+              "$ref": "#/components/schemas/PropCondition"
+            },
+            "maxItems": 5,
+            "type": [
+              "array",
+              "null"
+            ]
+          },
           "created_at": {
             "format": "date-time",
             "type": "string"
@@ -3206,11 +3536,12 @@
             "type": "integer"
           },
           "match_type": {
-            "description": "What converts: a pageview whose path equals, starts with or contains match_value; a custom event named match_value; a visit of at least match_value seconds (visit_duration) or pageviews (pages_per_visit); manual: the tracker's goal command (event goal:\u003cid\u003e, revenue from the command).",
+            "description": "What converts: a pageview whose path equals, starts with, contains or matches (path_matches, * = any characters) match_value; a custom event named match_value; a visit of at least match_value seconds (visit_duration) or pageviews (pages_per_visit); manual: the tracker's goal command (event goal:\u003cid\u003e, revenue from the command).",
             "enum": [
               "path_equals",
               "path_starts_with",
               "path_contains",
+              "path_matches",
               "event_name",
               "visit_duration",
               "pages_per_visit",
@@ -3242,6 +3573,14 @@
               "number",
               "null"
             ]
+          },
+          "value_mode": {
+            "description": "fixed: value per conversion; event (event_name goals only): the value sent with the converting event (the highest in the visit), value where none was sent.",
+            "enum": [
+              "fixed",
+              "event"
+            ],
+            "type": "string"
           }
         },
         "required": [
@@ -3251,6 +3590,7 @@
           "match_type",
           "match_value",
           "value",
+          "value_mode",
           "archived",
           "created_at",
           "updated_at"
@@ -3260,12 +3600,24 @@
       "GoalFields": {
         "additionalProperties": false,
         "properties": {
+          "conditions": {
+            "description": "event_name goals only: up to 5 custom property conditions (AND) the converting event must meet, e.g. plan eq pro.",
+            "items": {
+              "$ref": "#/components/schemas/PropCondition"
+            },
+            "maxItems": 5,
+            "type": [
+              "array",
+              "null"
+            ]
+          },
           "match_type": {
-            "description": "What converts: a pageview whose path equals, starts with or contains match_value; a custom event named match_value; a visit of at least match_value seconds (visit_duration) or pageviews (pages_per_visit); manual: the tracker's goal command adnek('goal', \u003cid\u003e, revenue?) or Matomo's trackGoal(\u003cid\u003e).",
+            "description": "What converts: a pageview whose path equals, starts with, contains or matches (path_matches, * = any characters) match_value; a custom event named match_value; a visit of at least match_value seconds (visit_duration) or pageviews (pages_per_visit); manual: the tracker's goal command adnek('goal', \u003cid\u003e, revenue?) or Matomo's trackGoal(\u003cid\u003e).",
             "enum": [
               "path_equals",
               "path_starts_with",
               "path_contains",
+              "path_matches",
               "event_name",
               "visit_duration",
               "pages_per_visit",
@@ -3289,6 +3641,14 @@
             "format": "double",
             "minimum": 0,
             "type": "number"
+          },
+          "value_mode": {
+            "description": "fixed (default): value per conversion; event (event_name goals only): the value sent with the converting event, value where none was sent.",
+            "enum": [
+              "fixed",
+              "event"
+            ],
+            "type": "string"
           }
         },
         "required": [
@@ -3304,11 +3664,20 @@
             "description": "Archive (true) or restore (false) the goal.",
             "type": "boolean"
           },
+          "conditions": {
+            "description": "Replaces the property conditions; [] removes them. Changing the type away from event_name drops them (and value_mode event) unless sent.",
+            "items": {
+              "$ref": "#/components/schemas/PropCondition"
+            },
+            "maxItems": 5,
+            "type": "array"
+          },
           "match_type": {
             "enum": [
               "path_equals",
               "path_starts_with",
               "path_contains",
+              "path_matches",
               "event_name",
               "visit_duration",
               "pages_per_visit",
@@ -3330,6 +3699,13 @@
             "format": "double",
             "minimum": 0,
             "type": "number"
+          },
+          "value_mode": {
+            "enum": [
+              "fixed",
+              "event"
+            ],
+            "type": "string"
           }
         },
         "type": "object"
@@ -5407,6 +5783,11 @@
             "format": "int64",
             "type": "integer"
           },
+          "last_event_at": {
+            "description": "tracking_stopped: the site's latest event; absent before the first event.",
+            "format": "date-time",
+            "type": "string"
+          },
           "points": {
             "items": {
               "$ref": "#/components/schemas/Point"
@@ -5497,6 +5878,14 @@
             "readOnly": true,
             "type": "string"
           },
+          "referral_exclusions": {
+            "description": "Host names (each with its subdomains) that never count as a referrer of this site, e.g. checkout.stripe.com or accounts.google.com: a visit arriving from them is direct. Referrers on the site's own (registrable) domain and its allowed hosts never count anyway.",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 50,
+            "type": "array"
+          },
           "respect_dnt": {
             "description": "Drop requests that send Do Not Track (DNT: 1) or Global Privacy Control (Sec-GPC: 1).",
             "type": "boolean"
@@ -5541,6 +5930,7 @@
           "excluded_user_agents",
           "excluded_query_params",
           "allowed_hosts",
+          "referral_exclusions",
           "retention_ran_at",
           "consent_mode",
           "location_detail",
@@ -5608,6 +5998,14 @@
               "strict_eu"
             ],
             "type": "string"
+          },
+          "referral_exclusions": {
+            "description": "Hosts that never count as a referrer (payment providers, single sign-on).",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 50,
+            "type": "array"
           },
           "respect_dnt": {
             "type": "boolean"
@@ -5718,6 +6116,58 @@
           "region",
           "city",
           "visits"
+        ],
+        "type": "object"
+      },
+      "PropCondition": {
+        "additionalProperties": false,
+        "properties": {
+          "key": {
+            "description": "Custom property key, e.g. plan (letters, digits, _ . -, max 64).",
+            "pattern": "^[A-Za-z0-9_.-]{1,64}$",
+            "type": "string"
+          },
+          "op": {
+            "description": "eq, neq (also true for events without the property), contains or starts_with; case-sensitive.",
+            "enum": [
+              "eq",
+              "neq",
+              "contains",
+              "starts_with"
+            ],
+            "type": "string"
+          },
+          "value": {
+            "description": "Value to compare with (1-512 characters).",
+            "maxLength": 512,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "op",
+          "value"
+        ],
+        "type": "object"
+      },
+      "PropKey": {
+        "additionalProperties": false,
+        "properties": {
+          "events": {
+            "description": "Actions in the window that carried it.",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "key": {
+            "description": "Property key, e.g. plan; query it as props.\u003ckey\u003e (dimension) or sum:/avg:props.\u003ckey\u003e (metrics).",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "events"
         ],
         "type": "object"
       },
@@ -7849,6 +8299,10 @@
               "type": "integer"
             },
             "type": "array"
+          },
+          "snippet": {
+            "description": "getSite only: the tracking snippet of the site, built from its consent mode, feature modules, tracking host, allowed hosts and site group (docs/tracking/README.md); for apps the Flutter SDK setup. Every place that shows the snippet uses this one. Empty for roll-ups and in listings.",
+            "type": "string"
           },
           "timezone": {
             "type": "string"
@@ -10456,6 +10910,20 @@
     "/api/v1/catalog": {
       "get": {
         "operationId": "getCatalog",
+        "parameters": [
+          {
+            "description": "Optional organization id: also list its calculated metrics (needs org:read).",
+            "explode": false,
+            "in": "query",
+            "name": "org_id",
+            "schema": {
+              "description": "Optional organization id: also list its calculated metrics (needs org:read).",
+              "format": "int32",
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {
@@ -12844,6 +13312,265 @@
           "orgs"
         ],
         "x-adnek-permission": "account"
+      }
+    },
+    "/api/v1/orgs/{id}/calculated-metrics": {
+      "get": {
+        "description": "Calculated metrics are formulas over two catalog metrics (ratio or difference), saved per organization and queried as calc:\u003cid\u003e with runQuery like any metric (both operands are computed in the same query, so a visit-level operand makes the query visit-level). getCatalog?org_id= and MCP get_catalog list them.",
+        "operationId": "listCalculatedMetrics",
+        "parameters": [
+          {
+            "description": "Organization id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "Organization id",
+              "format": "int32",
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CalcMetricsOutputBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "stats:read"
+            ]
+          }
+        ],
+        "summary": "List calculated metrics",
+        "tags": [
+          "query"
+        ],
+        "x-adnek-permission": "stats:read"
+      },
+      "post": {
+        "description": "Calculated metrics are formulas over two catalog metrics (ratio or difference), saved per organization and queried as calc:\u003cid\u003e with runQuery like any metric (both operands are computed in the same query, so a visit-level operand makes the query visit-level). getCatalog?org_id= and MCP get_catalog list them.",
+        "operationId": "createCalculatedMetric",
+        "parameters": [
+          {
+            "description": "Organization id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "Organization id",
+              "format": "int32",
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CalcMetricFields"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CalcMetric"
+                }
+              }
+            },
+            "description": "Created"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "goals:write"
+            ]
+          }
+        ],
+        "summary": "Create a calculated metric",
+        "tags": [
+          "query"
+        ],
+        "x-adnek-permission": "goals:write"
+      }
+    },
+    "/api/v1/orgs/{id}/calculated-metrics/{metricId}": {
+      "delete": {
+        "description": "Saved reports and dashboard widgets that use it show an error until they are changed.",
+        "operationId": "deleteCalculatedMetric",
+        "parameters": [
+          {
+            "description": "Organization id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "Organization id",
+              "format": "int32",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Calculated metric id",
+            "in": "path",
+            "name": "metricId",
+            "required": true,
+            "schema": {
+              "description": "Calculated metric id",
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "goals:write"
+            ]
+          }
+        ],
+        "summary": "Delete a calculated metric",
+        "tags": [
+          "query"
+        ],
+        "x-adnek-permission": "goals:write"
+      },
+      "patch": {
+        "description": "Omitted fields stay. Calculated metrics are formulas over two catalog metrics (ratio or difference), saved per organization and queried as calc:\u003cid\u003e with runQuery like any metric (both operands are computed in the same query, so a visit-level operand makes the query visit-level). getCatalog?org_id= and MCP get_catalog list them.",
+        "operationId": "updateCalculatedMetric",
+        "parameters": [
+          {
+            "description": "Organization id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "Organization id",
+              "format": "int32",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Calculated metric id",
+            "in": "path",
+            "name": "metricId",
+            "required": true,
+            "schema": {
+              "description": "Calculated metric id",
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CalcMetricPatch"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CalcMetric"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "goals:write"
+            ]
+          }
+        ],
+        "summary": "Change a calculated metric",
+        "tags": [
+          "query"
+        ],
+        "x-adnek-permission": "goals:write"
       }
     },
     "/api/v1/orgs/{id}/deliveries": {
@@ -17979,7 +18706,7 @@
     },
     "/api/v1/sites/{id}/alerts": {
       "get": {
-        "description": "Alerts watch one metric of a site per complete hour, day or week (site time zone) and notify org members by email and notification channels once when the condition starts to hold and once when it stops. Reading needs stats:read on the site, writing alerts:write.",
+        "description": "Alerts watch one metric of a site per complete hour, day or week (site time zone) and notify org members by email and notification channels once when the condition starts to hold and once when it stops. Two more conditions: tracking_stopped (no event on the site for threshold hours) and unusual (the value leaves the range expected from the same weekday, and hour, of the last baseline_weeks weeks). Reading needs stats:read on the site, writing alerts:write.",
         "operationId": "listAlerts",
         "parameters": [
           {
@@ -18034,7 +18761,7 @@
         "x-adnek-permission": "stats:read"
       },
       "post": {
-        "description": "Alerts watch one metric of a site per complete hour, day or week (site time zone) and notify org members by email and notification channels once when the condition starts to hold and once when it stops. Reading needs stats:read on the site, writing alerts:write.",
+        "description": "Alerts watch one metric of a site per complete hour, day or week (site time zone) and notify org members by email and notification channels once when the condition starts to hold and once when it stops. Two more conditions: tracking_stopped (no event on the site for threshold hours) and unusual (the value leaves the range expected from the same weekday, and hour, of the last baseline_weeks weeks). Reading needs stats:read on the site, writing alerts:write.",
         "operationId": "createAlert",
         "parameters": [
           {
@@ -18168,7 +18895,7 @@
     },
     "/api/v1/sites/{id}/alerts/{alertId}": {
       "delete": {
-        "description": "Deletes the alert and its delivery log. Alerts watch one metric of a site per complete hour, day or week (site time zone) and notify org members by email and notification channels once when the condition starts to hold and once when it stops. Reading needs stats:read on the site, writing alerts:write.",
+        "description": "Deletes the alert and its delivery log. Alerts watch one metric of a site per complete hour, day or week (site time zone) and notify org members by email and notification channels once when the condition starts to hold and once when it stops. Two more conditions: tracking_stopped (no event on the site for threshold hours) and unusual (the value leaves the range expected from the same weekday, and hour, of the last baseline_weeks weeks). Reading needs stats:read on the site, writing alerts:write.",
         "operationId": "deleteAlert",
         "parameters": [
           {
@@ -18227,7 +18954,7 @@
         "x-adnek-permission": "alerts:write"
       },
       "patch": {
-        "description": "Omitted fields stay. Changing the rule resets the alert to normal. Alerts watch one metric of a site per complete hour, day or week (site time zone) and notify org members by email and notification channels once when the condition starts to hold and once when it stops. Reading needs stats:read on the site, writing alerts:write.",
+        "description": "Omitted fields stay. Changing the rule resets the alert to normal. Alerts watch one metric of a site per complete hour, day or week (site time zone) and notify org members by email and notification channels once when the condition starts to hold and once when it stops. Two more conditions: tracking_stopped (no event on the site for threshold hours) and unusual (the value leaves the range expected from the same weekday, and hour, of the last baseline_weeks weeks). Reading needs stats:read on the site, writing alerts:write.",
         "operationId": "updateAlert",
         "parameters": [
           {
@@ -18628,6 +19355,131 @@
           "tracking"
         ],
         "x-adnek-permission": "sites:manage"
+      }
+    },
+    "/api/v1/sites/{id}/drops": {
+      "get": {
+        "description": "Events the collector dropped in the last hour, by reason, for setup diagnostics. Counts only: no IP address, user agent or URL is kept. Kept in memory per process (shared through Valkey when configured).",
+        "operationId": "getSiteDrops",
+        "parameters": [
+          {
+            "description": "Site id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "Site id",
+              "format": "int32",
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DropsOutputBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "sites:read"
+            ]
+          }
+        ],
+        "summary": "Why events of a site were dropped",
+        "tags": [
+          "sites"
+        ],
+        "x-adnek-permission": "sites:read"
+      }
+    },
+    "/api/v1/sites/{id}/event-props": {
+      "get": {
+        "description": "The custom property keys of the site's pageviews and custom events in the last 30 days, most used first (top 50); with event, only those of that custom event. Query a key as the dimension props.\u003ckey\u003e, or as the metrics sum:props.\u003ckey\u003e / avg:props.\u003ckey\u003e when it carries numbers.",
+        "operationId": "listEventProps",
+        "parameters": [
+          {
+            "description": "Site id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "Site id",
+              "format": "int32",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Custom event name; empty lists the keys of all pageviews and custom events.",
+            "explode": false,
+            "in": "query",
+            "name": "event",
+            "schema": {
+              "description": "Custom event name; empty lists the keys of all pageviews and custom events.",
+              "maxLength": 1024,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventPropsOutputBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "stats:read"
+            ]
+          }
+        ],
+        "summary": "Custom property keys seen on a site",
+        "tags": [
+          "query"
+        ],
+        "x-adnek-permission": "stats:read"
       }
     },
     "/api/v1/sites/{id}/exceptions/{fingerprint}": {
@@ -19448,7 +20300,7 @@
     },
     "/api/v1/sites/{id}/goals": {
       "get": {
-        "description": "Active goals first, then archived ones, each by name. Goals are evaluated at query time on stored events (retroactive): a new or edited goal applies to the whole history. A visit converts a goal at most once. Query them with the metrics conversions, conversion_rate (all active goals) and goal:\u003cid\u003e:conversions, goal:\u003cid\u003e:conversion_rate, goal:\u003cid\u003e:revenue.",
+        "description": "Active goals first, then archived ones, each by name. Goals are evaluated at query time on stored events (retroactive): a new or edited goal applies to the whole history, also its property conditions. A visit converts a goal at most once. Query them with the metrics conversions, conversion_rate (all active goals) and goal:\u003cid\u003e:conversions, goal:\u003cid\u003e:conversion_rate, goal:\u003cid\u003e:revenue.",
         "operationId": "listGoals",
         "parameters": [
           {
@@ -19503,7 +20355,7 @@
         "x-adnek-permission": "stats:read"
       },
       "post": {
-        "description": "Goals are evaluated at query time on stored events (retroactive): a new or edited goal applies to the whole history. A visit converts a goal at most once. Query them with the metrics conversions, conversion_rate (all active goals) and goal:\u003cid\u003e:conversions, goal:\u003cid\u003e:conversion_rate, goal:\u003cid\u003e:revenue.",
+        "description": "Goals are evaluated at query time on stored events (retroactive): a new or edited goal applies to the whole history, also its property conditions. A visit converts a goal at most once. Query them with the metrics conversions, conversion_rate (all active goals) and goal:\u003cid\u003e:conversions, goal:\u003cid\u003e:conversion_rate, goal:\u003cid\u003e:revenue.",
         "operationId": "createGoal",
         "parameters": [
           {
@@ -19629,7 +20481,7 @@
         "x-adnek-permission": "goals:write"
       },
       "patch": {
-        "description": "Omitted fields stay as they are. Goals are evaluated at query time on stored events (retroactive): a new or edited goal applies to the whole history. A visit converts a goal at most once. Query them with the metrics conversions, conversion_rate (all active goals) and goal:\u003cid\u003e:conversions, goal:\u003cid\u003e:conversion_rate, goal:\u003cid\u003e:revenue.",
+        "description": "Omitted fields stay as they are. Goals are evaluated at query time on stored events (retroactive): a new or edited goal applies to the whole history, also its property conditions. A visit converts a goal at most once. Query them with the metrics conversions, conversion_rate (all active goals) and goal:\u003cid\u003e:conversions, goal:\u003cid\u003e:conversion_rate, goal:\u003cid\u003e:revenue.",
         "operationId": "updateGoal",
         "parameters": [
           {

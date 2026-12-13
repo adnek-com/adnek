@@ -300,7 +300,7 @@ func TestCompile(t *testing.T) {
 
 func TestCompileColumns(t *testing.T) {
 	cq, err := DefaultCatalog().compile(1, Query{SiteIDs: []uint32{1}, From: "2026-01-01", To: "2026-01-02",
-		Metrics: []string{"visitors"}, Dimensions: []string{"channel"}, Interval: "month"}, nil)
+		Metrics: []string{"visitors"}, Dimensions: []string{"channel"}, Interval: "month"}, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -447,7 +447,7 @@ func TestCatalogMetadata(t *testing.T) {
 	}
 	wantSession := []string{"entry_page", "exit_page", "referrer_host", "channel", "search_engine", "social_network", "utm_source", "utm_medium", "utm_campaign", "utm_term", "utm_content",
 		"country", "region", "city", "device_type", "os", "browser", "browser_version", "screen", "language", "site",
-		"visit_hour", "visit_weekday", "visit_duration", "visit_actions", "engagement", "visitor_type", "visit_number", "app_version", "app_build", "platform"}
+		"visit_hour", "visit_weekday", "visit_duration", "visit_actions", "engagement", "visit_bot", "visitor_type", "visit_number", "app_version", "app_build", "platform"}
 	if !reflect.DeepEqual(session, wantSession) {
 		t.Errorf("session-level dimensions = %v, want %v", session, wantSession)
 	}

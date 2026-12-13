@@ -65,14 +65,25 @@ type Options struct {
 	Goals    GoalStore       // nil: goal endpoints answer 503
 	// GoalsChanged is called with the org id after a goal write (drops the query engine's goal cache).
 	GoalsChanged func(orgID uint32)
+	// CalcMetrics stores calculated metrics (calcmetrics.go); nil: those endpoints answer 503. CalcChanged is called
+	// with the org id after a write (drops the engine's cache).
+	CalcMetrics CalcStore
+	CalcChanged func(orgID uint32)
+	// PropKeys lists the custom property keys of a site (semantic.Engine.PropKeys behind the query limit); nil:
+	// listEventProps answers 503.
+	PropKeys semantic.PropKeysFunc
 	// PublicEngine runs the widgets of public dashboards under their own per-org limit (PublicQueriesPerOrg), apart
 	// from members' queries; nil: Engine.
 	PublicEngine QueryRunner
-	Privacy      PrivacyStore     // nil: privacy endpoints answer 503
-	Preferences  PreferenceStore  // nil: the preferences endpoints answer 503 (network.go)
-	Tracking     TrackingStore    // nil: custom dimension and site search endpoints answer 503 (tracking.go)
-	SiteWriter   SiteWriter       // nil: site create/update/delete answer 503
-	SiteEvents   SiteEventDeleter // nil: deleting a site keeps its events
+	Privacy      PrivacyStore // nil: privacy endpoints answer 503
+	// Drops reads the collector's drop counts (collector.RecentDrops); nil: getSiteDrops answers available false.
+	Drops DropsFunc
+	// UserIDKey: the collector can pseudonymise user ids (a secret or pseudonym key is set), for getSiteDrops.
+	UserIDKey   bool
+	Preferences PreferenceStore  // nil: the preferences endpoints answer 503 (network.go)
+	Tracking    TrackingStore    // nil: custom dimension and site search endpoints answer 503 (tracking.go)
+	SiteWriter  SiteWriter       // nil: site create/update/delete answer 503
+	SiteEvents  SiteEventDeleter // nil: deleting a site keeps its events
 	// SitesChanged is called after a site is created, changed or deleted (refreshes the collector's site registry).
 	SitesChanged func()
 	OAuthGrants  OAuthGrantStore // nil: connected-apps endpoints answer 503
@@ -150,6 +161,8 @@ type Site struct {
 	FirstEventAt *time.Time `json:"first_event_at" doc:"Time of the first received event; null if none yet"`
 	LastEventAt  *time.Time `json:"last_event_at" doc:"Time of the latest received event; null if none yet"`
 	Modules      []string   `json:"modules" nullable:"false" doc:"Feature modules that are on: ecommerce, funnels, behavior (transitions, engagement), performance (Web Vitals), search (site search), content (content tracking), insights, app (App reports: versions, installs, crashes). Off modules are hidden in the UI and left out of the snippet; their data is still collected and stays queryable."`
+	// Snippet is set by getSite only (snippet.go).
+	Snippet string `json:"snippet,omitempty" doc:"getSite only: the tracking snippet of the site, built from its consent mode, feature modules, tracking host, allowed hosts and site group (docs/tracking/README.md); for apps the Flutter SDK setup. Every place that shows the snippet uses this one. Empty for roll-ups and in listings."`
 }
 
 // SiteOutput is the response of getSite.
@@ -167,7 +180,14 @@ type CatalogOutput struct {
 	Body struct {
 		Metrics    []semantic.Metric    `json:"metrics" nullable:"false"`
 		Dimensions []semantic.Dimension `json:"dimensions" nullable:"false"`
+		// Calculated is set with org_id: that org's calculated metrics (calc:<id>), apart from the built-in metrics.
+		Calculated []semantic.Metric `json:"calculated,omitempty" doc:"With org_id: the organization's calculated metrics (ids calc:<id>)."`
 	}
+}
+
+// CatalogInput is the request of getCatalog.
+type CatalogInput struct {
+	OrgID uint32 `query:"org_id" doc:"Optional organization id: also list its calculated metrics (needs org:read)."`
 }
 
 // SitesOutput is the response of listSites.
@@ -260,9 +280,19 @@ func Register(mux *http.ServeMux, o Options) huma.API {
 	huma.Register(api, op(huma.Operation{
 		OperationID: "getCatalog", Method: http.MethodGet, Path: "/api/v1/catalog",
 		Summary: "Metric and dimension catalog", Tags: []string{"query"},
-	}, permAuthenticated, false), func(ctx context.Context, _ *struct{}) (*CatalogOutput, error) {
+	}, permAuthenticated, false), func(ctx context.Context, in *CatalogInput) (*CatalogOutput, error) {
 		out := &CatalogOutput{}
 		out.Body.Metrics, out.Body.Dimensions = o.Catalog.Metrics(), o.Catalog.DimensionsFor(h.visitorAnywhere(ctx))
+		if in.OrgID != 0 && o.CalcMetrics != nil {
+			if _, err := h.require(ctx, authz.OrgRead, authz.Org(in.OrgID)); err != nil {
+				return nil, err
+			}
+			list, err := o.CalcMetrics.ListCalculatedMetrics(ctx, in.OrgID)
+			if err != nil {
+				return nil, calcError(ctx, err)
+			}
+			out.Body.Calculated = semantic.CalculatedMetrics(list)
+		}
 		return out, nil
 	})
 
@@ -313,7 +343,11 @@ func Register(mux *http.ServeMux, o Options) huma.API {
 		if len(list) == 0 {
 			return nil, errNotFound("site")
 		}
-		return &SiteOutput{Body: WithActivity(ctx, list, h.activity, s.OrgID)[0]}, nil
+		out := &SiteOutput{Body: WithActivity(ctx, list, h.activity, s.OrgID)[0]}
+		if !out.Body.Rollup {
+			out.Body.Snippet = h.snippet(ctx, s)
+		}
+		return out, nil
 	})
 
 	huma.Register(api, op(huma.Operation{
@@ -355,8 +389,10 @@ func Register(mux *http.ServeMux, o Options) huma.API {
 	registerEcommerce(api, h)
 	registerApps(api, h)
 	registerGoals(api, h)
+	registerCalcMetrics(api, h) // calcmetrics.go: calculated metrics, event-props
 	registerFunnels(api, h)
 	registerPrivacy(api, h)
+	registerDrops(api, h)
 	registerTracking(api, h)
 	registerGDPR(api, h)
 	registerAuth(api, h)

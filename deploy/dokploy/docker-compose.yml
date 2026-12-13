@@ -1,7 +1,7 @@
 # adnek on Dokploy (Docker Compose service). Dokploy's Traefik terminates TLS and routes the domain(s) you add in
 # the Domains tab (service `adnek`, container port 8080) to this stack; nothing here publishes a port.
 # Guide: docs/install/dokploy.md. Set in the Environment tab (Dokploy writes it to .env next to this file):
-#   ADNEK_DOMAIN=adnek.example.com
+#   ADNEK_DOMAIN=analytics.example.com
 #   ADNEK_DB_PASSWORD=<openssl rand -hex 32>        hex only: it is embedded in connection URLs
 #   ADNEK_SECRET_KEY=<openssl rand -base64 32>      back it up, never change it
 #   ADNEK_VERSION=0.0.1
@@ -13,7 +13,7 @@ services:
     restart: unless-stopped
     stop_grace_period: 30s
     environment:
-      - ADNEK_BASE_URL=https://${ADNEK_DOMAIN:?set ADNEK_DOMAIN, e.g. adnek.example.com}
+      - ADNEK_BASE_URL=https://${ADNEK_DOMAIN:?set ADNEK_DOMAIN, e.g. analytics.example.com}
       - ADNEK_ROLES=all
       # /metrics and the internal endpoints on the Docker network (never routed by the proxy); the binary defaults to loopback.
       - ADNEK_METRICS_ADDR=:9090

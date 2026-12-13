@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api, type Query, unwrap } from '@/lib/api/client'
 import type { paths } from '@/lib/api/schema.gen'
 import { t } from '@/lib/i18n'
+import { conditionsSummary } from './prop-conditions'
 
 type Json<T> = T extends { content: { 'application/json': infer B } } ? B : never
 export type Goal = Json<
@@ -29,6 +30,12 @@ export const MATCH_TYPES: { value: MatchType; label: string; field: string; exam
     field: t('Path'),
     example: '/thank-you',
   },
+  {
+    value: 'path_matches',
+    label: t('Page path matches'),
+    field: t('Pattern'),
+    example: '/blog/*/comments',
+  },
   { value: 'event_name', label: t('Custom event is'), field: t('Event name'), example: 'signup' },
   // Visit goals: the number is seconds or pageviews (≥).
   {
@@ -49,29 +56,43 @@ export const goalCommand = (id?: number) => `adnek('goal', ${id ?? '<id>'})`
 
 /**
  * The query filter that selects visits a goal rule would match (the live preview); undefined for
- * visit and manual goals (no filter expresses them). ponytail: an approximation of the goal
+ * visit, manual and pattern goals (no filter expresses them). ponytail: an approximation of the goal
  * evaluation: `event_name` also matches outlink/download targets.
  */
 export function goalFilter(type: MatchType, value: string): QueryFilter | undefined {
+  return goalFilters(type, value)?.[0]
+}
+
+/** goalFilter plus one filter per property condition (all event-level, so they meet on the same event). */
+export function goalFilters(
+  type: MatchType,
+  value: string,
+  conditions: { key: string; op: QueryFilter['op']; value: string }[] = [],
+): QueryFilter[] | undefined {
   const op: Partial<Record<MatchType, QueryFilter['op']>> = {
     path_equals: 'eq',
     path_starts_with: 'starts_with',
     path_contains: 'contains',
   }
-  if (type === 'event_name') return { dimension: 'event_name', op: 'eq', values: [value] }
+  if (type === 'event_name')
+    return [
+      { dimension: 'event_name', op: 'eq', values: [value] },
+      ...conditions.map((c) => ({ dimension: `props.${c.key}`, op: c.op, values: [c.value] })),
+    ]
   const o = op[type]
-  return o ? { dimension: 'page', op: o, values: [value] } : undefined
+  return o ? [{ dimension: 'page', op: o, values: [value] }] : undefined
 }
 
 /** "Page path is /signup" — one line describing what converts. */
 export function matchSummary(
-  g: Pick<Goal, 'match_type' | 'match_value'> & { id?: number },
+  g: Pick<Goal, 'match_type' | 'match_value'> & { id?: number; conditions?: Goal['conditions'] },
 ): string {
   if (g.match_type === 'manual')
     return t('Tracker command {goalCommand}', { goalCommand: goalCommand(g.id) })
   const item = MATCH_TYPES.find((m) => m.value === g.match_type)
   const unit = g.match_type === 'visit_duration' ? t(' seconds') : ''
-  return `${item?.label ?? g.match_type} ${g.match_value}${unit}`
+  const where = g.conditions?.length ? ` · ${conditionsSummary(g.conditions)}` : ''
+  return `${item?.label ?? g.match_type} ${g.match_value}${unit}${where}`
 }
 
 /** All goals of a site, active first (archived ones included). */
@@ -104,7 +125,7 @@ export function useSaveGoal(siteId: number) {
         : unwrap(
             api.PATCH('/api/v1/sites/{id}/goals/{goalId}', {
               params: { path: { id: siteId, goalId: id } },
-              body,
+              body: { ...body, conditions: body.conditions ?? undefined },
             }),
           ),
     onSuccess: (g) => {

@@ -91,6 +91,7 @@ version, restore the backups taken before the upgrade. From 1.0 on, patch releas
 downgrading within a minor version series needs no restore; before 1.0 any release may contain migrations.
 
 With Helm, migrations run as a `pre-install,pre-upgrade` hook Job (`adnek migrate`) and pods start with
-`ADNEK_MIGRATE_ON_START=false`; `helm upgrade` fails and leaves the old pods running if the Job fails.
+`ADNEK_MIGRATE_ON_START=false`; `helm upgrade` fails and leaves the old pods running if the Job fails. Argo CD and
+other GitOps tools: `migrations.hook` ([GitOps](install/gitops.md)).
 
 On Kubernetes see also [Helm guide](install/kubernetes-helm.md).

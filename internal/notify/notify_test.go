@@ -74,8 +74,8 @@ func TestHoldsAndSimulate(t *testing.T) {
 		}
 	}
 	// Fires once when crossing, again only after resolving.
-	h, fired := simulate(Below, 100, []float64{150, 90, 80, 120, 70, 60}, false)
-	if want := []bool{false, true, false, false, true, false}; !equal(fired, want) {
+	h := []bool{false, true, true, false, true, true}
+	if fired, want := fires(h), []bool{false, true, false, false, true, false}; !equal(fired, want) {
 		t.Errorf("fired %v, want %v (holds %v)", fired, want, h)
 	}
 }
@@ -185,7 +185,8 @@ func testNotice() notice {
 	a := Alert{ID: 9, OrgID: 1, SiteID: 3, Name: "Low traffic", AlertRule: AlertRule{Metric: "visits", Period: PeriodDay, Condition: Below, Threshold: 100, Filter: "country==DE"}}
 	s := &Service{Catalog: semantic.DefaultCatalog(), BaseURL: "https://adnek.example/"}
 	w := Window{time.Date(2026, 12, 9, 0, 0, 0, 0, time.UTC), time.Date(2026, 12, 10, 0, 0, 0, 0, time.UTC)}
-	return s.alertNotice(context.Background(), a, site, EventFired, w, 87, 412, time.UTC, i18n.EN)
+	prev := 412.0
+	return s.alertNotice(context.Background(), a, site, EventFired, w, 87, verdict{prev: &prev}, time.UTC, i18n.EN)
 }
 
 func TestAlertMessages(t *testing.T) {

@@ -15,6 +15,7 @@ import { toFraction } from '@/lib/metrics'
 import { screenArea, screenLabel } from '@/lib/modules'
 import { parseSort } from '@/lib/search-params'
 import { fileStem, type PageExport } from '../export/export'
+import { UserIdsEmpty } from '../tracking/drops'
 import { dimensionColumns, NoDataEmpty } from './breakdown'
 import { MetricsPanel } from './metrics-panel'
 import { useRowGestures } from './row-actions'
@@ -196,6 +197,8 @@ export function AreaReport({ area: areaDef }: { area: Area }) {
                       <EmptyState title={t('Nothing matches “{term}”', { term })}>
                         {t('Try another search.')}
                       </EmptyState>
+                    ) : area.id === 'users' ? (
+                      <UserIdsEmpty siteId={site.id} />
                     ) : (
                       <NoDataEmpty />
                     )

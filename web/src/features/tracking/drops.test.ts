@@ -1,0 +1,32 @@
+import { describe, expect, it } from 'vitest'
+import { dropRows } from './drops'
+
+describe('dropRows', () => {
+  it('groups the bot kinds into one Bots row at the place of the largest kind', () => {
+    const rows = dropRows([
+      { reason: 'dnt', events: 9 },
+      { reason: 'bot_search', events: 5 },
+      { reason: 'host', events: 4 },
+      { reason: 'bot_automation', events: 3 },
+      { reason: 'uid_no_consent', events: 2 },
+      { reason: 'bot_no_ua', events: 1 },
+    ])
+    expect(rows.map((r) => [r.reason, r.label, r.events])).toEqual([
+      ['dnt', 'Do Not Track or Global Privacy Control', 9],
+      ['bots', 'Bots', 9],
+      ['host', 'Page on a host that isn’t allowed', 4],
+    ])
+    const kinds = rows[1]?.kinds ?? []
+    expect(kinds.map((k) => [k.reason, k.label, k.events])).toEqual([
+      ['bot_search', 'Search engines', 5],
+      ['bot_automation', 'Scripts and headless browsers', 3],
+      ['bot_no_ua', 'No user agent', 1],
+    ])
+    expect(kinds[0]?.fix).toBe('')
+    expect(kinds[1]?.fix).toContain('curl')
+  })
+
+  it('has no Bots row without bots', () => {
+    expect(dropRows([{ reason: 'rate', events: 1 }]).map((r) => r.reason)).toEqual(['rate'])
+  })
+})

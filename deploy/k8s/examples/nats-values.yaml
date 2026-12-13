@@ -31,6 +31,12 @@ container:
         secretKeyRef:
           name: nats-auth
           key: password
+    GOMEMLIMIT: 450MiB   # ~90% of the memory limit below, so the Go runtime collects before the kernel kills
+  # A JetStream node idles at a few MiB; memory grows with the backlog it caches. Raise both for a large backlog.
+  merge:
+    resources:
+      requests: { cpu: 100m, memory: 128Mi }
+      limits: { memory: 512Mi }
 podTemplate:
   topologySpreadConstraints:
     kubernetes.io/hostname:

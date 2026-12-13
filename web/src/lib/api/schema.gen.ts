@@ -876,6 +876,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/orgs/{id}/calculated-metrics": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List calculated metrics
+         * @description Calculated metrics are formulas over two catalog metrics (ratio or difference), saved per organization and queried as calc:<id> with runQuery like any metric (both operands are computed in the same query, so a visit-level operand makes the query visit-level). getCatalog?org_id= and MCP get_catalog list them.
+         */
+        get: operations["listCalculatedMetrics"];
+        put?: never;
+        /**
+         * Create a calculated metric
+         * @description Calculated metrics are formulas over two catalog metrics (ratio or difference), saved per organization and queried as calc:<id> with runQuery like any metric (both operands are computed in the same query, so a visit-level operand makes the query visit-level). getCatalog?org_id= and MCP get_catalog list them.
+         */
+        post: operations["createCalculatedMetric"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orgs/{id}/calculated-metrics/{metricId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete a calculated metric
+         * @description Saved reports and dashboard widgets that use it show an error until they are changed.
+         */
+        delete: operations["deleteCalculatedMetric"];
+        options?: never;
+        head?: never;
+        /**
+         * Change a calculated metric
+         * @description Omitted fields stay. Calculated metrics are formulas over two catalog metrics (ratio or difference), saved per organization and queried as calc:<id> with runQuery like any metric (both operands are computed in the same query, so a visit-level operand makes the query visit-level). getCatalog?org_id= and MCP get_catalog list them.
+         */
+        patch: operations["updateCalculatedMetric"];
+        trace?: never;
+    };
     "/api/v1/orgs/{id}/deliveries": {
         parameters: {
             query?: never;
@@ -1970,13 +2018,13 @@ export interface paths {
         };
         /**
          * List the alerts of a site
-         * @description Alerts watch one metric of a site per complete hour, day or week (site time zone) and notify org members by email and notification channels once when the condition starts to hold and once when it stops. Reading needs stats:read on the site, writing alerts:write.
+         * @description Alerts watch one metric of a site per complete hour, day or week (site time zone) and notify org members by email and notification channels once when the condition starts to hold and once when it stops. Two more conditions: tracking_stopped (no event on the site for threshold hours) and unusual (the value leaves the range expected from the same weekday, and hour, of the last baseline_weeks weeks). Reading needs stats:read on the site, writing alerts:write.
          */
         get: operations["listAlerts"];
         put?: never;
         /**
          * Create an alert
-         * @description Alerts watch one metric of a site per complete hour, day or week (site time zone) and notify org members by email and notification channels once when the condition starts to hold and once when it stops. Reading needs stats:read on the site, writing alerts:write.
+         * @description Alerts watch one metric of a site per complete hour, day or week (site time zone) and notify org members by email and notification channels once when the condition starts to hold and once when it stops. Two more conditions: tracking_stopped (no event on the site for threshold hours) and unusual (the value leaves the range expected from the same weekday, and hour, of the last baseline_weeks weeks). Reading needs stats:read on the site, writing alerts:write.
          */
         post: operations["createAlert"];
         delete?: never;
@@ -2017,14 +2065,14 @@ export interface paths {
         post?: never;
         /**
          * Delete an alert
-         * @description Deletes the alert and its delivery log. Alerts watch one metric of a site per complete hour, day or week (site time zone) and notify org members by email and notification channels once when the condition starts to hold and once when it stops. Reading needs stats:read on the site, writing alerts:write.
+         * @description Deletes the alert and its delivery log. Alerts watch one metric of a site per complete hour, day or week (site time zone) and notify org members by email and notification channels once when the condition starts to hold and once when it stops. Two more conditions: tracking_stopped (no event on the site for threshold hours) and unusual (the value leaves the range expected from the same weekday, and hour, of the last baseline_weeks weeks). Reading needs stats:read on the site, writing alerts:write.
          */
         delete: operations["deleteAlert"];
         options?: never;
         head?: never;
         /**
          * Change, pause or resume an alert
-         * @description Omitted fields stay. Changing the rule resets the alert to normal. Alerts watch one metric of a site per complete hour, day or week (site time zone) and notify org members by email and notification channels once when the condition starts to hold and once when it stops. Reading needs stats:read on the site, writing alerts:write.
+         * @description Omitted fields stay. Changing the rule resets the alert to normal. Alerts watch one metric of a site per complete hour, day or week (site time zone) and notify org members by email and notification channels once when the condition starts to hold and once when it stops. Two more conditions: tracking_stopped (no event on the site for threshold hours) and unusual (the value leaves the range expected from the same weekday, and hour, of the last baseline_weeks weeks). Reading needs stats:read on the site, writing alerts:write.
          */
         patch: operations["updateAlert"];
         trace?: never;
@@ -2095,6 +2143,46 @@ export interface paths {
          * @description Omitted fields stay as they are. Custom dimensions name the custom props a site sends (adnek('event', name, {props}), Matomo dimensionN) and say how reports read them: action scope per action (dimension props.<key>), visit scope as the visit's first non-empty value (visit_props.<key>). Props are always stored, so a new dimension reports past data too.
          */
         patch: operations["updateCustomDimension"];
+        trace?: never;
+    };
+    "/api/v1/sites/{id}/drops": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Why events of a site were dropped
+         * @description Events the collector dropped in the last hour, by reason, for setup diagnostics. Counts only: no IP address, user agent or URL is kept. Kept in memory per process (shared through Valkey when configured).
+         */
+        get: operations["getSiteDrops"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sites/{id}/event-props": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Custom property keys seen on a site
+         * @description The custom property keys of the site's pageviews and custom events in the last 30 days, most used first (top 50); with event, only those of that custom event. Query a key as the dimension props.<key>, or as the metrics sum:props.<key> / avg:props.<key> when it carries numbers.
+         */
+        get: operations["listEventProps"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/v1/sites/{id}/exceptions/{fingerprint}": {
@@ -2298,13 +2386,13 @@ export interface paths {
         };
         /**
          * List the goals of a site
-         * @description Active goals first, then archived ones, each by name. Goals are evaluated at query time on stored events (retroactive): a new or edited goal applies to the whole history. A visit converts a goal at most once. Query them with the metrics conversions, conversion_rate (all active goals) and goal:<id>:conversions, goal:<id>:conversion_rate, goal:<id>:revenue.
+         * @description Active goals first, then archived ones, each by name. Goals are evaluated at query time on stored events (retroactive): a new or edited goal applies to the whole history, also its property conditions. A visit converts a goal at most once. Query them with the metrics conversions, conversion_rate (all active goals) and goal:<id>:conversions, goal:<id>:conversion_rate, goal:<id>:revenue.
          */
         get: operations["listGoals"];
         put?: never;
         /**
          * Create a goal
-         * @description Goals are evaluated at query time on stored events (retroactive): a new or edited goal applies to the whole history. A visit converts a goal at most once. Query them with the metrics conversions, conversion_rate (all active goals) and goal:<id>:conversions, goal:<id>:conversion_rate, goal:<id>:revenue.
+         * @description Goals are evaluated at query time on stored events (retroactive): a new or edited goal applies to the whole history, also its property conditions. A visit converts a goal at most once. Query them with the metrics conversions, conversion_rate (all active goals) and goal:<id>:conversions, goal:<id>:conversion_rate, goal:<id>:revenue.
          */
         post: operations["createGoal"];
         delete?: never;
@@ -2332,7 +2420,7 @@ export interface paths {
         head?: never;
         /**
          * Change, archive or restore a goal
-         * @description Omitted fields stay as they are. Goals are evaluated at query time on stored events (retroactive): a new or edited goal applies to the whole history. A visit converts a goal at most once. Query them with the metrics conversions, conversion_rate (all active goals) and goal:<id>:conversions, goal:<id>:conversion_rate, goal:<id>:revenue.
+         * @description Omitted fields stay as they are. Goals are evaluated at query time on stored events (retroactive): a new or edited goal applies to the whole history, also its property conditions. A visit converts a goal at most once. Query them with the metrics conversions, conversion_rate (all active goals) and goal:<id>:conversions, goal:<id>:conversion_rate, goal:<id>:revenue.
          */
         patch: operations["updateGoal"];
         trace?: never;
@@ -2714,18 +2802,28 @@ export interface components {
             state: string;
         };
         AlertFields: {
+            /**
+             * Format: int64
+             * @description unusual: weeks of history the expected range is built from, 4-8; 0 means 6.
+             */
+            baseline_weeks?: number;
             channels: components["schemas"]["Targets"];
             /**
-             * @description above/below compare the value with threshold; change_pct_up/down compare with the previous period (percent, or percentage points for percent metrics).
+             * @description above/below compare the value with threshold; change_pct_up/down compare with the previous period (percent, or percentage points for percent metrics); tracking_stopped fires when the site has received no event for threshold hours (metric, period and filter play no part; filter must be empty); unusual fires when the value leaves the range expected from the same weekday (and hour) of the last baseline_weeks weeks.
              * @enum {string}
              */
-            condition: "above" | "below" | "change_pct_up" | "change_pct_down";
+            condition: "above" | "below" | "change_pct_up" | "change_pct_down" | "tracking_stopped" | "unusual";
             /** @description Default true. */
             enabled?: boolean;
             /** @description Optional segment in the Matomo segment syntax (the web UI's f parameter); empty = all visits. */
             filter: string;
             /** @description Metric id from the catalog, or a goal metric (conversions, goal:<id>:conversions, ...). */
             metric: string;
+            /**
+             * Format: double
+             * @description unusual: the smallest difference from the typical value that counts, in the metric's unit (keeps small websites from flapping); must be more than 0.
+             */
+            min_change?: number;
             name: string;
             /**
              * @description Evaluated period: the last complete hour, day or week (Monday-Sunday) in the site's time zone.
@@ -2734,17 +2832,21 @@ export interface components {
             period: "hour" | "day" | "week";
             /**
              * Format: double
-             * @description Threshold value, or the change in percent (percentage points for percent metrics).
+             * @description Threshold value, or the change in percent (percentage points for percent metrics). tracking_stopped: hours without any event, 1-72. unusual: the sensitivity k, more than 0 and at most 10; the expected range is the median ± k × the scaled median absolute deviation (3 is a good start, higher fires less).
              */
             threshold: number;
         };
         AlertPatch: {
+            /** Format: int64 */
+            baseline_weeks?: number;
             channels?: components["schemas"]["Targets"];
             /** @enum {string} */
-            condition?: "above" | "below" | "change_pct_up" | "change_pct_down";
+            condition?: "above" | "below" | "change_pct_up" | "change_pct_down" | "tracking_stopped" | "unusual";
             enabled?: boolean;
             filter?: string;
             metric?: string;
+            /** Format: double */
+            min_change?: number;
             name?: string;
             /** @enum {string} */
             period?: "hour" | "day" | "week";
@@ -2753,14 +2855,24 @@ export interface components {
         };
         AlertRule: {
             /**
-             * @description above/below compare the value with threshold; change_pct_up/down compare with the previous period (percent, or percentage points for percent metrics).
+             * Format: int64
+             * @description unusual: weeks of history the expected range is built from, 4-8; 0 means 6.
+             */
+            baseline_weeks?: number;
+            /**
+             * @description above/below compare the value with threshold; change_pct_up/down compare with the previous period (percent, or percentage points for percent metrics); tracking_stopped fires when the site has received no event for threshold hours (metric, period and filter play no part; filter must be empty); unusual fires when the value leaves the range expected from the same weekday (and hour) of the last baseline_weeks weeks.
              * @enum {string}
              */
-            condition: "above" | "below" | "change_pct_up" | "change_pct_down";
+            condition: "above" | "below" | "change_pct_up" | "change_pct_down" | "tracking_stopped" | "unusual";
             /** @description Optional segment in the Matomo segment syntax (the web UI's f parameter); empty = all visits. */
             filter: string;
             /** @description Metric id from the catalog, or a goal metric (conversions, goal:<id>:conversions, ...). */
             metric: string;
+            /**
+             * Format: double
+             * @description unusual: the smallest difference from the typical value that counts, in the metric's unit (keeps small websites from flapping); must be more than 0.
+             */
+            min_change?: number;
             /**
              * @description Evaluated period: the last complete hour, day or week (Monday-Sunday) in the site's time zone.
              * @enum {string}
@@ -2768,17 +2880,22 @@ export interface components {
             period: "hour" | "day" | "week";
             /**
              * Format: double
-             * @description Threshold value, or the change in percent (percentage points for percent metrics).
+             * @description Threshold value, or the change in percent (percentage points for percent metrics). tracking_stopped: hours without any event, 1-72. unusual: the sensitivity k, more than 0 and at most 10; the expected range is the median ± k × the scaled median absolute deviation (3 is a good start, higher fires less).
              */
             threshold: number;
         };
         AlertView: {
+            /**
+             * Format: int64
+             * @description unusual: weeks of history the expected range is built from, 4-8; 0 means 6.
+             */
+            baseline_weeks?: number;
             channels: components["schemas"]["Targets"];
             /**
-             * @description above/below compare the value with threshold; change_pct_up/down compare with the previous period (percent, or percentage points for percent metrics).
+             * @description above/below compare the value with threshold; change_pct_up/down compare with the previous period (percent, or percentage points for percent metrics); tracking_stopped fires when the site has received no event for threshold hours (metric, period and filter play no part; filter must be empty); unusual fires when the value leaves the range expected from the same weekday (and hour) of the last baseline_weeks weeks.
              * @enum {string}
              */
-            condition: "above" | "below" | "change_pct_up" | "change_pct_down";
+            condition: "above" | "below" | "change_pct_up" | "change_pct_down" | "tracking_stopped" | "unusual";
             /** Format: date-time */
             created_at: string;
             /** @description You hold alerts:write on the site. */
@@ -2797,11 +2914,16 @@ export interface components {
             last_period: string | null;
             /**
              * Format: double
-             * @description Metric value of the last evaluated period.
+             * @description Metric value of the last evaluated period; tracking_stopped: hours since the last event (null before the first event).
              */
             last_value: number | null;
             /** @description Metric id from the catalog, or a goal metric (conversions, goal:<id>:conversions, ...). */
             metric: string;
+            /**
+             * Format: double
+             * @description unusual: the smallest difference from the typical value that counts, in the metric's unit (keeps small websites from flapping); must be more than 0.
+             */
+            min_change?: number;
             name: string;
             /** Format: int32 */
             org_id: number;
@@ -2819,7 +2941,7 @@ export interface components {
             state: "ok" | "firing";
             /**
              * Format: double
-             * @description Threshold value, or the change in percent (percentage points for percent metrics).
+             * @description Threshold value, or the change in percent (percentage points for percent metrics). tracking_stopped: hours without any event, 1-72. unusual: the sensitivity k, more than 0 and at most 10; the expected range is the median ± k × the scaled median absolute deviation (3 is a good start, higher fires less).
              */
             threshold: number;
             /** Format: date-time */
@@ -2945,7 +3067,65 @@ export interface components {
             /** @description Pass as cursor for older events; absent on the last page */
             next_cursor?: string;
         };
+        CalcMetric: {
+            /** Format: date-time */
+            created_at: string;
+            /**
+             * @description number; percent (a ratio is multiplied by 100); currency (site currency).
+             * @enum {string}
+             */
+            format: "number" | "percent" | "currency";
+            /** Format: int64 */
+            id: number;
+            /** @description Metric id for queries: calc:<id>. */
+            readonly metric: string;
+            /** @description First metric id from the catalog: a built-in metric, goal:<id>:<kind> or sum:/avg:props.<key>. */
+            metric_a: string;
+            /** @description Second metric id, as metric_a. */
+            metric_b: string;
+            /** @description Display name, unique per organization (1-100 characters). */
+            name: string;
+            /**
+             * @description ratio: metric_a / metric_b (null where metric_b is 0); difference: metric_a - metric_b.
+             * @enum {string}
+             */
+            op: "ratio" | "difference";
+            /** Format: date-time */
+            updated_at: string;
+        };
+        CalcMetricFields: {
+            /**
+             * @description How values read: number, percent (a ratio is multiplied by 100) or currency (site currency).
+             * @enum {string}
+             */
+            format: "number" | "percent" | "currency";
+            /** @description Metric id from getCatalog, a goal metric goal:<id>:<kind> or sum:/avg:props.<key>; no calculated metric. */
+            metric_a: string;
+            /** @description Second metric id, as metric_a. */
+            metric_b: string;
+            /** @description Display name, unique per organization. */
+            name: string;
+            /**
+             * @description ratio: metric_a / metric_b; difference: metric_a - metric_b.
+             * @enum {string}
+             */
+            op: "ratio" | "difference";
+        };
+        CalcMetricPatch: {
+            /** @enum {string} */
+            format?: "number" | "percent" | "currency";
+            metric_a?: string;
+            metric_b?: string;
+            name?: string;
+            /** @enum {string} */
+            op?: "ratio" | "difference";
+        };
+        CalcMetricsOutputBody: {
+            metrics: components["schemas"]["CalcMetric"][];
+        };
         CatalogOutputBody: {
+            /** @description With org_id: the organization's calculated metrics (ids calc:<id>). */
+            calculated?: components["schemas"]["Metric"][] | null;
             dimensions: components["schemas"]["Dimension"][];
             metrics: components["schemas"]["Metric"][];
         };
@@ -3458,6 +3638,25 @@ export interface components {
             /** @description e.g. example.com */
             domain: string;
         };
+        DropCount: {
+            /** Format: int64 */
+            events: number;
+            /** @description bot_search, bot_ai, bot_preview, bot_monitor, bot_automation (headless browsers, HTTP libraries, curl), bot_crawler (other crawlers) or bot_no_ua (empty user agent); optout, dnt (Do Not Track or Global Privacy Control), ip, user_agent, host, tracking_host, consent or rate; uid_no_consent, uid_disabled and uid_no_key count kept events whose user id was dropped. */
+            reason: string;
+        };
+        DropsOutputBody: {
+            /** @description Whether this process can see the collector's counts: it runs the collector, or the collectors share them through Valkey (ADNEK_VALKEY_URL). False: reasons is empty. */
+            available: boolean;
+            /**
+             * Format: int64
+             * @description Events dropped in the last hour (the uid_* reasons are not drops).
+             */
+            dropped: number;
+            /** @description By reason, most first. */
+            reasons: components["schemas"]["DropCount"][];
+            /** @description Whether the server can keep user ids at all (ADNEK_SECRET_KEY or ADNEK_PSEUDONYM_KEY is set). */
+            user_id_key: boolean;
+        };
         EmailInputBody: {
             email: string;
         };
@@ -3501,6 +3700,9 @@ export interface components {
              * @example https://example.com/errors/example
              */
             type: string;
+        };
+        EventPropsOutputBody: {
+            keys: components["schemas"]["PropKey"][];
         };
         EventWebhookFields: {
             /**
@@ -3795,17 +3997,21 @@ export interface components {
             to: string;
         };
         FunnelStep: {
+            /** @description event_name steps only: up to 5 custom property conditions, all must match on the step's event. */
+            conditions?: components["schemas"]["PropCondition"][] | null;
             /** @description Optional display name of the step. */
             label?: string;
             /**
-             * @description A pageview whose path equals, starts with or contains value, a custom event named value, or an action that converts the goal with id value.
+             * @description A pageview whose path equals, starts with, contains or matches (path_matches, * = any characters) value, a custom event named value, or an action that converts the goal with id value.
              * @enum {string}
              */
-            type: "path_equals" | "path_starts_with" | "path_contains" | "event_name" | "goal_id";
+            type: "path_equals" | "path_starts_with" | "path_contains" | "path_matches" | "event_name" | "goal_id";
             /** @description Path (starting with /), event name or goal id; case-sensitive. */
             value: string;
         };
         FunnelStepResult: {
+            /** @description event_name steps only: up to 5 custom property conditions, all must match on the step's event. */
+            conditions?: components["schemas"]["PropCondition"][] | null;
             /**
              * Format: int64
              * @description Tries (visits, or visitors with across_visits) that reached this step.
@@ -3834,10 +4040,10 @@ export interface components {
              */
             median_seconds_to_next: number | null;
             /**
-             * @description A pageview whose path equals, starts with or contains value, a custom event named value, or an action that converts the goal with id value.
+             * @description A pageview whose path equals, starts with, contains or matches (path_matches, * = any characters) value, a custom event named value, or an action that converts the goal with id value.
              * @enum {string}
              */
-            type: "path_equals" | "path_starts_with" | "path_contains" | "event_name" | "goal_id";
+            type: "path_equals" | "path_starts_with" | "path_contains" | "path_matches" | "event_name" | "goal_id";
             /** @description Path (starting with /), event name or goal id; case-sensitive. */
             value: string;
             /**
@@ -3852,15 +4058,17 @@ export interface components {
         Goal: {
             /** @description Archived goals are hidden from reports and excluded from conversions; their per-goal metrics stay queryable. */
             archived: boolean;
+            /** @description event_name goals only: up to 5 custom property conditions, all must match on the converting event. */
+            conditions?: components["schemas"]["PropCondition"][] | null;
             /** Format: date-time */
             created_at: string;
             /** Format: int64 */
             id: number;
             /**
-             * @description What converts: a pageview whose path equals, starts with or contains match_value; a custom event named match_value; a visit of at least match_value seconds (visit_duration) or pageviews (pages_per_visit); manual: the tracker's goal command (event goal:<id>, revenue from the command).
+             * @description What converts: a pageview whose path equals, starts with, contains or matches (path_matches, * = any characters) match_value; a custom event named match_value; a visit of at least match_value seconds (visit_duration) or pageviews (pages_per_visit); manual: the tracker's goal command (event goal:<id>, revenue from the command).
              * @enum {string}
              */
-            match_type: "path_equals" | "path_starts_with" | "path_contains" | "event_name" | "visit_duration" | "pages_per_visit" | "manual";
+            match_type: "path_equals" | "path_starts_with" | "path_contains" | "path_matches" | "event_name" | "visit_duration" | "pages_per_visit" | "manual";
             /** @description Path (starting with /) or event name, case-sensitive (1-512 characters); whole seconds (1-86400) or pageviews (1-1000); empty for manual goals. */
             match_value: string;
             /** @description Display name, unique per site (1-100 characters). */
@@ -3874,13 +4082,20 @@ export interface components {
              * @description Revenue per conversion in the site currency; null = no revenue.
              */
             value: number | null;
-        };
-        GoalFields: {
             /**
-             * @description What converts: a pageview whose path equals, starts with or contains match_value; a custom event named match_value; a visit of at least match_value seconds (visit_duration) or pageviews (pages_per_visit); manual: the tracker's goal command adnek('goal', <id>, revenue?) or Matomo's trackGoal(<id>).
+             * @description fixed: value per conversion; event (event_name goals only): the value sent with the converting event (the highest in the visit), value where none was sent.
              * @enum {string}
              */
-            match_type: "path_equals" | "path_starts_with" | "path_contains" | "event_name" | "visit_duration" | "pages_per_visit" | "manual";
+            value_mode: "fixed" | "event";
+        };
+        GoalFields: {
+            /** @description event_name goals only: up to 5 custom property conditions (AND) the converting event must meet, e.g. plan eq pro. */
+            conditions?: components["schemas"]["PropCondition"][] | null;
+            /**
+             * @description What converts: a pageview whose path equals, starts with, contains or matches (path_matches, * = any characters) match_value; a custom event named match_value; a visit of at least match_value seconds (visit_duration) or pageviews (pages_per_visit); manual: the tracker's goal command adnek('goal', <id>, revenue?) or Matomo's trackGoal(<id>).
+             * @enum {string}
+             */
+            match_type: "path_equals" | "path_starts_with" | "path_contains" | "path_matches" | "event_name" | "visit_duration" | "pages_per_visit" | "manual";
             /** @description Path (starting with /) or event name, case-sensitive; whole seconds (1-86400) or pageviews (1-1000) for visit goals; omitted for manual goals. */
             match_value?: string;
             /** @description Display name, unique per site. */
@@ -3890,12 +4105,19 @@ export interface components {
              * @description Revenue per conversion in the site currency; omit or 0 for none.
              */
             value?: number;
+            /**
+             * @description fixed (default): value per conversion; event (event_name goals only): the value sent with the converting event, value where none was sent.
+             * @enum {string}
+             */
+            value_mode?: "fixed" | "event";
         };
         GoalPatch: {
             /** @description Archive (true) or restore (false) the goal. */
             archived?: boolean;
+            /** @description Replaces the property conditions; [] removes them. Changing the type away from event_name drops them (and value_mode event) unless sent. */
+            conditions?: components["schemas"]["PropCondition"][];
             /** @enum {string} */
-            match_type?: "path_equals" | "path_starts_with" | "path_contains" | "event_name" | "visit_duration" | "pages_per_visit" | "manual";
+            match_type?: "path_equals" | "path_starts_with" | "path_contains" | "path_matches" | "event_name" | "visit_duration" | "pages_per_visit" | "manual";
             match_value?: string;
             name?: string;
             /**
@@ -3903,6 +4125,8 @@ export interface components {
              * @description Revenue per conversion; 0 removes it.
              */
             value?: number;
+            /** @enum {string} */
+            value_mode?: "fixed" | "event";
         };
         GoalsOutputBody: {
             goals: components["schemas"]["Goal"][];
@@ -4679,6 +4903,11 @@ export interface components {
              * @description How often the alert would have fired.
              */
             fires: number;
+            /**
+             * Format: date-time
+             * @description tracking_stopped: the site's latest event; absent before the first event.
+             */
+            last_event_at?: string;
             points: components["schemas"]["Point"][];
         };
         Privacy: {
@@ -4709,6 +4938,8 @@ export interface components {
              * @enum {string}
              */
             readonly preset: "standard" | "cnil" | "strict_eu" | "custom";
+            /** @description Host names (each with its subdomains) that never count as a referrer of this site, e.g. checkout.stripe.com or accounts.google.com: a visit arriving from them is direct. Referrers on the site's own (registrable) domain and its allowed hosts never count anyway. */
+            referral_exclusions: string[];
             /** @description Drop requests that send Do Not Track (DNT: 1) or Global Privacy Control (Sec-GPC: 1). */
             respect_dnt: boolean;
             /**
@@ -4743,6 +4974,8 @@ export interface components {
              * @enum {string}
              */
             preset?: "standard" | "cnil" | "strict_eu";
+            /** @description Hosts that never count as a referrer (payment providers, single sign-on). */
+            referral_exclusions?: string[];
             respect_dnt?: boolean;
             /**
              * Format: int64
@@ -4779,6 +5012,26 @@ export interface components {
             region: string;
             /** Format: int64 */
             visits: number;
+        };
+        PropCondition: {
+            /** @description Custom property key, e.g. plan (letters, digits, _ . -, max 64). */
+            key: string;
+            /**
+             * @description eq, neq (also true for events without the property), contains or starts_with; case-sensitive.
+             * @enum {string}
+             */
+            op: "eq" | "neq" | "contains" | "starts_with";
+            /** @description Value to compare with (1-512 characters). */
+            value: string;
+        };
+        PropKey: {
+            /**
+             * Format: int64
+             * @description Actions in the window that carried it.
+             */
+            events: number;
+            /** @description Property key, e.g. plan; query it as props.<key> (dimension) or sum:/avg:props.<key> (metrics). */
+            key: string;
         };
         PublicDashboard: {
             /** @description null when comparison is off. */
@@ -5500,6 +5753,8 @@ export interface components {
             rollup?: boolean;
             /** @description Roll-ups only: the member sites, all of the roll-up's organization. */
             rollup_site_ids?: number[];
+            /** @description getSite only: the tracking snippet of the site, built from its consent mode, feature modules, tracking host, allowed hosts and site group (docs/tracking/README.md); for apps the Flutter SDK setup. Every place that shows the snippet uses this one. Empty for roll-ups and in listings. */
+            snippet?: string;
             timezone: string;
             /** @description First-party host that serves adnek.js and receives the events of this site, e.g. adnek.example.com for www.example.com; empty: the adnek host of ADNEK_BASE_URL. Must share the site domain's registrable domain. */
             tracking_host: string;
@@ -6686,7 +6941,10 @@ export interface operations {
     };
     getCatalog: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Optional organization id: also list its calculated metrics (needs org:read). */
+                org_id?: number;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -8090,6 +8348,144 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["OrgInfo"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    listCalculatedMetrics: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Organization id */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CalcMetricsOutputBody"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    createCalculatedMetric: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Organization id */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CalcMetricFields"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CalcMetric"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    deleteCalculatedMetric: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Organization id */
+                id: number;
+                /** @description Calculated metric id */
+                metricId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    updateCalculatedMetric: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Organization id */
+                id: number;
+                /** @description Calculated metric id */
+                metricId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CalcMetricPatch"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CalcMetric"];
                 };
             };
             /** @description Error */
@@ -11086,6 +11482,73 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CustomDimension"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    getSiteDrops: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Site id */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DropsOutputBody"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    listEventProps: {
+        parameters: {
+            query?: {
+                /** @description Custom event name; empty lists the keys of all pageviews and custom events. */
+                event?: string;
+            };
+            header?: never;
+            path: {
+                /** @description Site id */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EventPropsOutputBody"];
                 };
             };
             /** @description Error */

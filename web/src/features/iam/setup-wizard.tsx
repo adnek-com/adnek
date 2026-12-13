@@ -18,6 +18,7 @@ import {
   siteErrors,
   timeZoneOptions,
 } from '@/features/sites/sites-api'
+import { useSnippet } from '@/features/tracking/tracking-api'
 import { ApiError, api, useSiteDetail } from '@/lib/api/client'
 import { t, tr } from '@/lib/i18n'
 import { setLastSite } from '@/lib/last-site'
@@ -578,6 +579,7 @@ function SiteStep({
 function InstallStep({ siteId, domain }: { siteId: number; domain: string }) {
   const navigate = useNavigate()
   const site = useSiteDetail(siteId, true).data
+  const snippet = useSnippet(siteId)
   const live = !!site?.last_event_at
   const open = () => {
     sessionStorage.removeItem(KEY)
@@ -592,10 +594,7 @@ function InstallStep({ siteId, domain }: { siteId: number; domain: string }) {
           value: normalizeDomain(domain) ?? domain,
         })}
       </p>
-      <CodeBlock
-        code={`<script defer src="${window.location.origin}/adnek.js" data-site="${siteId}"></script>`}
-        label={t('Copy snippet')}
-      />
+      <CodeBlock code={snippet ?? ''} label={t('Copy snippet')} />
       <p aria-live="polite" className="flex items-center gap-2 text-body text-fg">
         {live ? (
           <>

@@ -43,7 +43,8 @@ func TestGermanAlert(t *testing.T) {
 	s := &Service{Store: store, Users: fakeMembers{}, Sites: fakeMembers{}, Catalog: semantic.DefaultCatalog(), BaseURL: "https://adnek.example"}
 	w := Window{time.Date(2026, 12, 9, 0, 0, 0, 0, time.UTC), time.Date(2026, 12, 10, 0, 0, 0, 0, time.UTC)}
 	notice := func(lang string) notice {
-		return s.alertNotice(t.Context(), a, site, EventFired, w, 870.5, 1234.5, time.UTC, lang)
+		prev := 1234.5
+		return s.alertNotice(t.Context(), a, site, EventFired, w, 870.5, verdict{prev: &prev}, time.UTC, lang)
 	}
 
 	m, err := notice("de").email()

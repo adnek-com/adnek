@@ -120,12 +120,16 @@ export function useCatalog() {
   })
 }
 
-/** One site (first/last event, currency); `untilFirstEvent` polls every 5 s until an event exists. */
+/** The query of one site (GET /api/v1/sites/{id}), shared by useSiteDetail and fetchQuery callers. */
+export const siteDetailQuery = (id: number | undefined) => ({
+  queryKey: ['site', id],
+  queryFn: () => unwrap(api.GET('/api/v1/sites/{id}', { params: { path: { id: id as number } } })),
+})
+
+/** One site (first/last event, currency, snippet); `untilFirstEvent` polls every 5 s until an event exists. */
 export function useSiteDetail(id: number | undefined, untilFirstEvent = false) {
   return useQuery({
-    queryKey: ['site', id],
-    queryFn: () =>
-      unwrap(api.GET('/api/v1/sites/{id}', { params: { path: { id: id as number } } })),
+    ...siteDetailQuery(id),
     enabled: id !== undefined,
     refetchInterval: (q) => (untilFirstEvent && !q.state.data?.last_event_at ? 5000 : false),
   })

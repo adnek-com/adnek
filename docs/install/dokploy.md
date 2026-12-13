@@ -7,20 +7,16 @@ Let's Encrypt certificates; the stack is adnek (all roles in one process), Postg
 This guide is for adnek **0.0.1**; the Dokploy steps follow the Dokploy documentation (Docker Compose service,
 Domains tab). [What has been verified](#what-has-been-verified) says what was run and what is documented only.
 
+> **Names used in this guide:** admin host `analytics.example.com` (UI, API, MCP; you sign in here), website
+> `www.example.org`, its first-party tracking host `analytics.example.org`. Replace them with your own.
+
 ## Before you start
 
 - A server managed by Dokploy with ports 80 and 443 reachable.
-- **Sizing** (the server also runs Dokploy itself, so add about 1 GB RAM):
-
-  | Traffic | Server |
-  |---|---|
-  | Up to ~1M events/month | 2 vCPU, 4 GB RAM, 40 GB SSD |
-  | 1M–5M events/month | 2 vCPU, 8 GB RAM, 80–120 GB SSD |
-  | 5M–50M events/month | 4 vCPU, 16 GB RAM; disk ~1.5 GB per 1M events kept |
-
-  Details: [Sizing](README.md#sizing). More, or high availability: [Kubernetes (Helm)](kubernetes-helm.md).
+- **Sizing:** [Sizing](README.md#sizing) (tier S), plus about 1 GB RAM for Dokploy itself. More, or high
+  availability: [Kubernetes (Helm)](kubernetes-helm.md).
 - **Host names**, each with an `A` (and `AAAA`) record pointing at the Dokploy server:
-  - the **admin host**, e.g. `adnek.example.com`: web UI, API, MCP. You sign in here; tracking from it works too.
+  - the **admin host**, e.g. `analytics.example.com`: web UI, API, MCP. You sign in here; tracking from it works too.
   - optional **tracking hosts**, one per website on the website's own domain, e.g. `analytics.example.org` for
     `www.example.org`. A tracking host serves only the tracker script and the collector (`/adnek.js`,
     `/api/event` and the other collector paths) and answers 404 for everything else. Because the requests stay on
@@ -53,13 +49,14 @@ openssl rand -base64 32     # ADNEK_SECRET_KEY
 In the **Environment** tab enter (Dokploy writes them to the `.env` file next to the compose file):
 
 ```sh
-ADNEK_DOMAIN=adnek.example.com
+ADNEK_DOMAIN=analytics.example.com
 ADNEK_DB_PASSWORD=<64 hex characters>
 ADNEK_SECRET_KEY=<base64 of 32 bytes>
 ADNEK_VERSION=0.0.1
 ```
 
-**Keep `ADNEK_SECRET_KEY` in your password manager.** It encrypts 2FA secrets and passkeys; database backups are
+**Keep `ADNEK_SECRET_KEY` in your password manager.** It encrypts 2FA, passkey, SSO and channel secrets and keys user-id
+pseudonyms ([what it is needed for](../configuration.md#without-a-secret-key)); database backups are
 useless for those without it. Never change it or `ADNEK_DB_PASSWORD` after the first deploy (the databases keep the
 old password; for the key see [Rotating the secret key](../configuration.md#rotating-the-secret-key)).
 
@@ -84,7 +81,7 @@ In the **Domains** tab, **Add Domain**:
 | Field | Value |
 |---|---|
 | Service Name | `adnek` |
-| Host | `adnek.example.com` (the same as `ADNEK_DOMAIN`) |
+| Host | `analytics.example.com` (the same as `ADNEK_DOMAIN`) |
 | Path | `/` |
 | Container Port | `8080` |
 | HTTPS | on |
@@ -99,7 +96,7 @@ Click **Deploy**. The first start pulls the images, creates the databases, runs 
 GeoIP database; Traefik gets the certificate within a few seconds after that.
 
 While no user exists, adnek logs a one-time setup URL. Open the **Logs** tab, pick the `adnek` container and look
-for `no user exists yet`; the `setup_url` field holds `https://adnek.example.com/setup?token=…`. Open it: a wizard
+for `no user exists yet`; the `setup_url` field holds `https://analytics.example.com/setup?token=…`. Open it: a wizard
 creates your administrator account, the organization and the first site. The URL is single use, a new one is logged
 at every start, and all of them stop working once a user exists.
 
@@ -108,7 +105,7 @@ Alternatively, on the server via SSH (the adnek image has no shell, so a contain
 ```sh
 docker ps --format '{{.Names}}' | grep -- '-adnek-1$'     # <app name>-adnek-1
 docker exec <app name>-adnek-1 /adnek bootstrap --admin-email you@example.com \
-  --org "My Org" --site "My Site" --domain example.com --timezone Europe/Berlin
+  --org "My Org" --site "My Site" --domain example.org --timezone Europe/Berlin
 ```
 
 It prints a one-time link (24 h) to set the password, the site id and the snippet.
@@ -118,7 +115,7 @@ It prints a one-time link (24 h) to set the password, the site id and the snippe
 Copy the snippet from **Settings › Tracking & snippets** in adnek into the `<head>` of every page of your website:
 
 ```html
-<script defer src="https://adnek.example.com/adnek.js" data-site="1"></script>
+<script defer src="https://analytics.example.com/adnek.js" data-site="1"></script>
 ```
 
 Open the website, then **Realtime** in adnek. Frameworks, events, consent and CSP: [Tracking](../tracking/README.md).
@@ -219,7 +216,7 @@ For Prometheus, run it in the same Docker network. What to monitor: [Operations]
 
 ## What has been verified
 
-On 2026-12-12, with an image built from the repository (adnek 0.0.1 is not published yet) and Docker Desktop
+On 2026-12-12, with an image built from the repository (before 0.0.1 was published) and Docker Desktop
 (Compose 2.23):
 
 - `docker compose config` fails with the documented message when `ADNEK_DOMAIN` is missing.

@@ -163,8 +163,9 @@ func (db *DB) ChannelUsage(ctx context.Context, orgID uint32) (map[int64]int, er
 
 func alert(r pgdb.Alert) notify.Alert {
 	a := notify.Alert{ID: r.ID, OrgID: uint32(r.OrgID), SiteID: uint32(r.SiteID), Name: r.Name,
-		AlertRule: notify.AlertRule{Metric: r.Metric, Filter: r.Filter, Period: r.Period, Condition: r.Condition, Threshold: r.Threshold},
-		Enabled:   r.Enabled, State: r.LastState, LastPeriod: r.LastPeriod, LastFiredAt: r.LastFiredAt,
+		AlertRule: notify.AlertRule{Metric: r.Metric, Filter: r.Filter, Period: r.Period, Condition: r.Condition, Threshold: r.Threshold,
+			BaselineWeeks: int(r.BaselineWeeks), MinChange: r.MinChange},
+		Enabled: r.Enabled, State: r.LastState, LastPeriod: r.LastPeriod, LastFiredAt: r.LastFiredAt,
 		CreatedBy: r.CreatedByUserID.Int64, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt}
 	if r.LastValue.Valid {
 		a.LastValue = &r.LastValue.Float64
@@ -221,7 +222,8 @@ func (db *DB) CreateAlert(ctx context.Context, a notify.Alert) (notify.Alert, er
 	}
 	ch, _ := json.Marshal(a.Channels)
 	r, err := db.q.CreateAlert(ctx, pgdb.CreateAlertParams{OrgID: oid, SiteID: sid, Name: a.Name, Metric: a.Metric,
-		Filter: a.Filter, Period: a.Period, Condition: a.Condition, Threshold: a.Threshold, Channels: ch, Enabled: a.Enabled,
+		Filter: a.Filter, Period: a.Period, Condition: a.Condition, Threshold: a.Threshold, BaselineWeeks: int16(a.BaselineWeeks), //nolint:gosec // 0 or 4-8 (ValidateRule)
+		MinChange: a.MinChange, Channels: ch, Enabled: a.Enabled,
 		CreatedByUserID: id8(a.CreatedBy)})
 	if err != nil {
 		return notify.Alert{}, notifyErr("create alert", err)
@@ -237,7 +239,8 @@ func (db *DB) UpdateAlert(ctx context.Context, a notify.Alert) (notify.Alert, er
 	}
 	ch, _ := json.Marshal(a.Channels)
 	p := pgdb.UpdateAlertParams{OrgID: oid, ID: a.ID, Name: a.Name, Metric: a.Metric, Filter: a.Filter, Period: a.Period,
-		Condition: a.Condition, Threshold: a.Threshold, Channels: ch, Enabled: a.Enabled, LastState: a.State, LastPeriod: a.LastPeriod}
+		Condition: a.Condition, Threshold: a.Threshold, BaselineWeeks: int16(a.BaselineWeeks), MinChange: a.MinChange, //nolint:gosec // 0 or 4-8 (ValidateRule)
+		Channels: ch, Enabled: a.Enabled, LastState: a.State, LastPeriod: a.LastPeriod}
 	if a.LastValue != nil {
 		p.LastValue = pgtype.Float8{Float64: *a.LastValue, Valid: true}
 	}

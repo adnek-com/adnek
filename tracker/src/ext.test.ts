@@ -21,9 +21,12 @@ it('adds the consented id to links to the other domains of the site only', () =>
     a.addEventListener('click', (e) => e.preventDefault())
   const x = document.getElementById('x') as HTMLAnchorElement
   const y = document.getElementById('y') as HTMLAnchorElement
+  let vid: string | undefined
+  ;(window as unknown as { adnek: (...a: unknown[]) => void }).adnek = (c, cb) =>
+    c === 'getVisitorId' && (cb as (v?: string) => void)(vid)
   x.click()
   expect(x.href).toBe('https://shop.example/a') // no consent: no id, and a stale one is removed
-  localStorage.setItem('adnek_vid', '0123456789abcdef')
+  vid = '0123456789abcdef' // the tracker's consent id
   x.click()
   expect(new URL(x.href).searchParams.get('adnek_xd')).toMatch(/^0123456789abcdef\.\w+$/)
   y.click()

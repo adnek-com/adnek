@@ -318,10 +318,10 @@ export const de: Catalog = {
   Platform: 'Plattform',
   'Copy code': 'Code kopieren',
   'Consent banner': 'Consent-Banner',
-  'Consent is required: nothing is counted until your banner calls this. The snippet above already waits for it.':
-    'Einwilligung erforderlich: Gezählt wird erst, wenn das Banner dies aufruft. Das Snippet oben wartet bereits darauf.',
-  'Optional: visitors are counted without cookies. When your banner gets consent, call this to recognise returning visitors.':
-    'Optional: Besucher werden ohne Cookies gezählt. Nach Einwilligung im Banner dies aufrufen, um wiederkehrende Besucher zu erkennen.',
+  'Consent is required: nothing is counted until your banner calls this on the page. Call it on every page load while consent stands; the snippet above already waits for it.':
+    'Einwilligung erforderlich: Gezählt wird erst, wenn das Banner dies auf der Seite aufruft. Bei jedem Seitenaufruf aufrufen, solange die Einwilligung gilt; das Snippet oben wartet bereits darauf.',
+  'Optional: visitors are counted without cookies. Call this on every page load while consent stands to recognize returning visitors; adnek doesn’t read a stored choice by itself.':
+    'Optional: Besucher werden ohne Cookies gezählt. Bei jedem Seitenaufruf aufrufen, solange die Einwilligung gilt, um wiederkehrende Besucher zu erkennen; adnek liest keine gespeicherte Wahl von selbst.',
   'Copy consent calls': 'Consent-Aufrufe kopieren',
   'Features in the snippet': 'Funktionen im Snippet',
   features: 'Funktionen',
@@ -1840,6 +1840,7 @@ export const de: Catalog = {
   'Visit duration': 'Besuchsdauer',
   'Actions per visit': 'Aktionen pro Besuch',
   'Visit number': 'Besuchsnummer',
+  'Suspected bot': 'Verdächtiger Bot',
   Mon: 'Mo',
   Tue: 'Di',
   Wed: 'Mi',
@@ -2293,6 +2294,38 @@ export const de: Catalog = {
   'Would not have fired in the {range}.': 'Hätte in den {range} nicht ausgelöst.',
   'Would have fired {value} in the {range}.': 'Hätte in den {range} {value} ausgelöst.',
   'Fired on {map}.': 'Ausgelöst am {map}.',
+  // alert conditions: unusual change, tracking stops
+  'A number crosses a line': 'Eine Zahl überschreitet eine Grenze',
+  'A number looks unusual': 'Eine Zahl ist ungewöhnlich',
+  'Tracking stops': 'Tracking stoppt',
+  'Alert type': 'Art des Alarms',
+  'No events for': 'Keine Ereignisse seit',
+  'Hours without events': 'Stunden ohne Ereignisse',
+  'No events for {count} hours': {
+    one: 'Seit {count} Stunde keine Ereignisse',
+    other: 'Seit {count} Stunden keine Ereignisse',
+  },
+  '{metricName} unusual for this hour of the week':
+    '{metricName} ungewöhnlich für diese Stunde der Woche',
+  '{metricName} unusual for this weekday': '{metricName} ungewöhnlich für diesen Wochentag',
+  '{metricName} unusual compared with recent weeks':
+    '{metricName} ungewöhnlich im Vergleich zu den letzten Wochen',
+  'Enter whole hours from 1 to 72.': 'Ganze Stunden von 1 bis 72 eingeben.',
+  'Enter a sensitivity above 0 and up to 10.': 'Eine Empfindlichkeit über 0 und bis 10 eingeben.',
+  'Enter a minimum change of more than 0.': 'Eine Mindestveränderung über 0 eingeben.',
+  'Alerts once when the website or app sends no events at all for this many hours, and once when events arrive again. Choose more hours than your quietest stretch, such as the night.':
+    'Meldet sich einmal, wenn die Website oder App so viele Stunden gar keine Ereignisse sendet, und einmal, wenn wieder Ereignisse ankommen. Mehr Stunden wählen als die ruhigste Zeit, etwa die Nacht.',
+  'Compares each period with the same weekday (and hour) of recent weeks and alerts when the value leaves its usual range, in either direction.':
+    'Vergleicht jeden Zeitraum mit demselben Wochentag (und derselben Stunde) der letzten Wochen und meldet sich, wenn der Wert seinen üblichen Bereich verlässt, nach oben oder unten.',
+  Sensitivity: 'Empfindlichkeit',
+  'Minimum change': 'Mindestveränderung',
+  'last {count} weeks': 'letzte {count} Wochen',
+  'A higher sensitivity alerts less often (3 is a good start). Changes smaller than the minimum change ({unit}) never alert, so small numbers stay quiet.':
+    'Eine höhere Empfindlichkeit meldet sich seltener (3 ist ein guter Anfang). Veränderungen unter der Mindestveränderung ({unit}) lösen nie aus, damit kleine Zahlen ruhig bleiben.',
+  'A higher sensitivity alerts less often (3 is a good start). Changes smaller than the minimum change never alert, so small numbers stay quiet.':
+    'Eine höhere Empfindlichkeit meldet sich seltener (3 ist ein guter Anfang). Veränderungen unter der Mindestveränderung lösen nie aus, damit kleine Zahlen ruhig bleiben.',
+  'No events yet. The alert starts watching after the first event.':
+    'Noch keine Ereignisse. Der Alarm beginnt mit dem ersten Ereignis zu wachen.',
   'Retrying ({attempts} of 5)': 'Neuer Versuch ({attempts} von 5)',
   Queued: 'In Warteschlange',
   'Failed: {error}': 'Fehlgeschlagen: {error}',
@@ -2392,8 +2425,8 @@ export const de: Catalog = {
   'Avg. duration': 'Ø Dauer',
   'Waiting for the first pageview': 'Warten auf den ersten Seitenaufruf',
   'Add this snippet to the': 'Dieses Snippet einfügen in den',
-  'of every page on {domain}. Cookieless by default; no consent banner is needed in most EU setups.':
-    'jeder Seite von {domain}. Standardmäßig ohne Cookies; in den meisten EU-Setups ist kein Consent-Banner nötig.',
+  'of every page on {domain}. Cookieless by default. Check with your data protection officer whether your setup needs consent.':
+    'jeder Seite von {domain}. Standardmäßig ohne Cookies. Mit dem Datenschutzbeauftragten klären, ob das Setup eine Einwilligung braucht.',
   'Listening for events from {domain}… Open your site in another tab.':
     'Warten auf Ereignisse von {domain} … Die Website in einem anderen Tab öffnen.',
   'Visitor ID': 'Besucher-ID',
@@ -2406,11 +2439,11 @@ export const de: Catalog = {
   'Visits with an action whose property or dimension equals the value exactly, e.g. props.customer_id.':
     'Besuche mit einer Aktion, deren Eigenschaft oder Dimension genau dem Wert entspricht, z. B. props.customer_id.',
   Optional: 'Optional',
-  'Everyone is counted without cookies. Call adnek(‘setConsent’, true) from your consent banner to recognise returning visitors.':
-    'Alle werden ohne Cookies gezählt. adnek(‘setConsent’, true) aus dem Consent-Banner aufrufen, um wiederkehrende Besucher zu erkennen.',
+  'Everyone is counted without cookies. Call adnek(‘setConsent’, true) from your consent banner on every page load to recognise returning visitors.':
+    'Alle werden ohne Cookies gezählt. adnek(‘setConsent’, true) bei jedem Seitenaufruf aus dem Consent-Banner aufrufen, um wiederkehrende Besucher zu erkennen.',
   'Cookieless only': 'Nur ohne Cookies',
-  'Every visit is counted without cookies; consent is ignored. Use the snippet from Tracking: it adds data-cookieless="true", so the browser never stores an id. No banner needed for adnek.':
-    'Jeder Besuch wird ohne Cookies gezählt; Einwilligung wird ignoriert. Das Snippet aus Tracking verwenden: Es enthält data-cookieless="true", damit der Browser nie eine ID speichert. Für adnek ist kein Banner nötig.',
+  'Every visit is counted without cookies; consent is ignored. Use the snippet from Tracking: it adds data-cookieless="true", so the tracker reads and stores nothing on the device. Check with your data protection officer whether your setup needs consent.':
+    'Jeder Besuch wird ohne Cookies gezählt; Einwilligung wird ignoriert. Das Snippet aus Tracking verwenden: Es enthält data-cookieless="true", damit der Tracker nichts auf dem Gerät liest oder speichert. Mit dem Datenschutzbeauftragten klären, ob das Setup eine Einwilligung braucht.',
   Required: 'Erforderlich',
   'Nothing is counted without consent. Add data-require-consent="true" to the snippet; visitors who decline aren’t counted.':
     'Ohne Einwilligung wird nichts gezählt. data-require-consent="true" zum Snippet hinzufügen; Besucher, die ablehnen, werden nicht gezählt.',
@@ -3095,8 +3128,8 @@ export const de: Catalog = {
   'Online shop': 'Onlineshop',
   'Adds ecommerce, funnels and Web Vitals.': 'Mit E-Commerce, Trichtern und Web Vitals.',
   'SaaS or web app': 'SaaS oder Web-App',
-  'Adds funnels and Web Vitals; user IDs fit well.':
-    'Mit Trichtern und Web Vitals; User-IDs passen gut.',
+  'Adds funnels and Web Vitals. User IDs need “Keep user IDs” in Privacy, a server key and consent.':
+    'Mit Trichtern und Web Vitals. User-IDs brauchen „User-IDs behalten“ im Datenschutz, einen Server-Schlüssel und Einwilligung.',
   'Landing pages or campaigns': 'Landingpages oder Kampagnen',
   'Adds funnels; sources come first.': 'Mit Trichtern; Quellen stehen vorn.',
   'Site not found': 'Website nicht gefunden',
@@ -3418,8 +3451,8 @@ export const de: Catalog = {
     'Am meisten los: {day}, {hour} · Zeiten in {timezone}',
   "You get a one-line snippet for the site's pages. Add it once, before the closing {tag}.":
     'Es gibt ein einzeiliges Snippet für die Seiten der Website. Einmal einfügen, vor dem schließenden {tag}.',
-  'Add this snippet to the {head} of every page on {domain}. Cookieless by default; no consent banner is needed in most EU setups.':
-    'Dieses Snippet in den {head} jeder Seite von {domain} einfügen. Standardmäßig ohne Cookies; in den meisten EU-Setups ist kein Consent-Banner nötig.',
+  'Add this snippet to the {head} of every page on {domain}. Cookieless by default. Check with your data protection officer whether your setup needs consent.':
+    'Dieses Snippet in den {head} jeder Seite von {domain} einfügen. Standardmäßig ohne Cookies. Mit dem Datenschutzbeauftragten klären, ob das Setup eine Einwilligung braucht.',
   "Performance is on, but the snippet on {domain} doesn't send Web Vitals yet. Copy the current snippet from {link} and replace the old one: each page load then reports its loading, responsiveness and layout stability.":
     'Performance ist eingeschaltet, aber das Snippet auf {domain} sendet noch keine Web Vitals. Das aktuelle Snippet unter {link} kopieren und das alte ersetzen: Jeder Seitenladevorgang meldet dann Ladezeit, Reaktionsfähigkeit und Layoutstabilität.',
   'Turn on Performance in {link} and update the snippet on {domain}. Each page load then reports its loading, responsiveness and layout stability.':
@@ -3555,4 +3588,107 @@ export const de: Catalog = {
     'Installationen und Updates nach Version und Plattform',
   'By version': 'Nach Version',
   'By platform': 'Nach Plattform',
+  'Referral exclusions': 'Ausgeschlossene Verweise',
+  'Not a host name. Enter it like checkout.stripe.com.':
+    'Kein Hostname. Eingabe etwa so: checkout.stripe.com.',
+  'Edit referral exclusions': 'Ausgeschlossene Verweise bearbeiten',
+  'Visits arriving from these hosts count as direct, not as referrals, e.g. a payment provider or a sign-in page. Each includes its subdomains. {domain}, its sibling subdomains and the allowed hosts never count as referrers.':
+    'Besuche von diesen Hosts zählen als direkt, nicht als Verweis, z. B. von einem Zahlungsanbieter oder einer Anmeldeseite. Jeder Host schließt seine Subdomains ein. {domain}, ihre Schwester-Subdomains und die erlaubten Hosts zählen nie als Verweis.',
+  'Do Not Track or Global Privacy Control': 'Do Not Track oder Global Privacy Control',
+  'The browser asks not to be tracked (Brave does by default). Test in another browser, or turn off “Honor Do Not Track and Global Privacy Control” in Privacy.':
+    'Der Browser bittet, nicht erfasst zu werden (Brave tut das standardmäßig). In einem anderen Browser testen oder „Do Not Track und Global Privacy Control beachten“ im Datenschutz ausschalten.',
+  'Page on a host that isn’t allowed': 'Seite auf einem nicht erlaubten Host',
+  'Pages on other hosts, such as localhost or a staging host, are dropped. Add the host to the allowed hosts in Privacy.':
+    'Seiten auf anderen Hosts, etwa localhost oder ein Staging-Host, werden verworfen. Den Host im Datenschutz bei den erlaubten Hosts eintragen.',
+  'Not sent through the tracking domain': 'Nicht über die Tracking-Domain gesendet',
+  'Strict mode drops events that arrive through another host. Put the current snippet on every page.':
+    'Der strikte Modus verwirft Events, die über einen anderen Host ankommen. Das aktuelle Snippet auf jeder Seite einbauen.',
+  'Excluded IP address': 'Ausgeschlossene IP-Adresse',
+  'Often your own office network. Test from another network, or edit the excluded IP addresses in Privacy.':
+    'Oft das eigene Büronetz. Aus einem anderen Netz testen oder die ausgeschlossenen IP-Adressen im Datenschutz ändern.',
+  'Excluded user agent': 'Ausgeschlossener User-Agent',
+  'Edit the excluded user agents in Privacy.':
+    'Die ausgeschlossenen User-Agents im Datenschutz ändern.',
+  'Bot or headless browser': 'Bot oder Headless-Browser',
+  Bots: 'Bots',
+  'AI crawlers and agents': 'KI-Crawler und -Agenten',
+  'Link previews': 'Linkvorschauen',
+  'Uptime and speed monitors': 'Verfügbarkeits- und Geschwindigkeitsmonitore',
+  'Scripts and headless browsers': 'Skripte und Headless-Browser',
+  'No user agent': 'Kein User-Agent',
+  'Server-side tracking must forward the visitor’s user agent.':
+    'Serverseitiges Tracking muss den User-Agent des Besuchers weitergeben.',
+  'Other crawlers': 'Andere Crawler',
+  'Headless browsers and tools such as curl are dropped. Test in a normal browser, or give automated tests a normal user agent.':
+    'Headless-Browser und Werkzeuge wie curl werden verworfen. In einem normalen Browser testen oder automatisierten Tests einen normalen User-Agent geben.',
+  'Opted out in this browser': 'In diesem Browser abgemeldet',
+  'Run {code} in the browser console of that website to count this browser again.':
+    '{code} in der Browser-Konsole dieser Website ausführen, um diesen Browser wieder zu zählen.',
+  'No consent': 'Keine Einwilligung',
+  'The website requires consent: nothing is counted until your consent banner calls {code}.':
+    'Die Website verlangt eine Einwilligung: Gezählt wird erst, wenn das Consent-Banner {code} aufruft.',
+  'Too many events from one address': 'Zu viele Events von einer Adresse',
+  'Raise ADNEK_COLLECTOR_RATE if many visitors share one network address.':
+    'ADNEK_COLLECTOR_RATE erhöhen, wenn sich viele Besucher eine Netzwerkadresse teilen.',
+  '{count} events dropped in the last hour': {
+    one: '{count} Event in der letzten Stunde verworfen',
+    other: '{count} Events in der letzten Stunde verworfen',
+  },
+  '{count} × {reason}': '{count} × {reason}',
+  'Still nothing? Open {link} and check the browser console: it shows what happens to each event.':
+    'Immer noch nichts? {link} öffnen und in die Browser-Konsole schauen: Sie zeigt, was mit jedem Event passiert.',
+  '“Keep user IDs” is off for this website. Turn it on in Privacy.':
+    '„User-IDs behalten“ ist für diese Website aus. Im Datenschutz einschalten.',
+  'The server has no ADNEK_SECRET_KEY, so user IDs are dropped. Set it and restart adnek.':
+    'Der Server hat keinen ADNEK_SECRET_KEY, daher werden User-IDs verworfen. Setzen und adnek neu starten.',
+  '{count} user IDs in the last hour came without consent and were dropped.': {
+    one: '{count} User-ID kam in der letzten Stunde ohne Einwilligung und wurde verworfen.',
+    other: '{count} User-IDs kamen in der letzten Stunde ohne Einwilligung und wurden verworfen.',
+  },
+  'Call {code} on every page load while signed in, before the first pageview. User IDs are kept only with consent.':
+    '{code} nach jedem Laden einer Seite aufrufen, solange angemeldet, bevor der erste Seitenaufruf gesendet wird. User-IDs werden nur mit Einwilligung behalten.',
+  'No user IDs in this period': 'Keine User-IDs in diesem Zeitraum',
+  // goal conditions, numeric properties, calculated metrics (P-02, U-03)
+  'Add condition': 'Bedingung hinzufügen',
+  'Add metric': 'Metrik hinzufügen',
+  'Amount (currency)': 'Betrag (Währung)',
+  'Average of {key}': 'Durchschnitt von {key}',
+  'Calculated metric': 'Berechnete Metrik',
+  'Calculated metrics': 'Berechnete Metriken',
+  'Calculated…': 'Berechnet…',
+  'Condition {n} operator': 'Operator von Bedingung {n}',
+  'Condition {n} value': 'Wert von Bedingung {n}',
+  'Custom properties': 'Eigene Eigenschaften',
+  'Edit {name}': '{name} bearbeiten',
+  'Enter a value for every condition.': 'Für jede Bedingung einen Wert eingeben.',
+  'First metric': 'Erste Metrik',
+  'Fixed amount': 'Fester Betrag',
+  Format: 'Format',
+  'No calculated metrics yet.': 'Noch keine berechneten Metriken.',
+  'Only when a property matches…': 'Nur wenn eine Eigenschaft passt…',
+  Operation: 'Rechenart',
+  'Page matches': 'Seite passt auf',
+  'Page path matches': 'Seitenpfad passt auf',
+  Pattern: 'Muster',
+  Percent: 'Prozent',
+  Properties: 'Eigenschaften',
+  'Property conditions': 'Bedingungen an Eigenschaften',
+  'Property keys use letters, digits, _ . or - (at most 64).':
+    'Eigenschaftsschlüssel bestehen aus Buchstaben, Ziffern, _ . oder - (höchstens 64).',
+  'Property {n}': 'Eigenschaft {n}',
+  'Reads the property as a number.': 'Liest die Eigenschaft als Zahl.',
+  'Remove condition {n}': 'Bedingung {n} entfernen',
+  'Revenue is the value sent with the event, e.g. {example}; the amount here counts when none is sent.':
+    'Umsatz ist der mit dem Event gesendete Wert, z. B. {example}; der Betrag hier zählt, wenn keiner gesendet wird.',
+  'Second metric': 'Zweite Metrik',
+  'Step {i} property conditions': 'Bedingungen an Eigenschaften in Schritt {i}',
+  'Sum of {key}': 'Summe von {key}',
+  'The event’s value': 'Wert des Events',
+  'The ratio is multiplied by 100.': 'Das Verhältnis wird mit 100 multipliziert.',
+  'Value source': 'Herkunft des Werts',
+  'divided by': 'geteilt durch',
+  'e.g. Pages per visitor': 'z. B. Seiten pro Besucher',
+  minus: 'minus',
+  '* stands for any characters, e.g. {example}. Case-sensitive.':
+    '* steht für beliebige Zeichen, z. B. {example}. Groß- und Kleinschreibung zählt.',
 }

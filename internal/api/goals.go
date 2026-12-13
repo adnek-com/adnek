@@ -25,18 +25,24 @@ type GoalStore interface {
 // GoalFields are the writable fields of a goal.
 type GoalFields struct {
 	Name       string   `json:"name" minLength:"1" maxLength:"100" doc:"Display name, unique per site."`
-	MatchType  string   `json:"match_type" enum:"path_equals,path_starts_with,path_contains,event_name,visit_duration,pages_per_visit,manual" doc:"What converts: a pageview whose path equals, starts with or contains match_value; a custom event named match_value; a visit of at least match_value seconds (visit_duration) or pageviews (pages_per_visit); manual: the tracker's goal command adnek('goal', <id>, revenue?) or Matomo's trackGoal(<id>)."`
+	MatchType  string   `json:"match_type" enum:"path_equals,path_starts_with,path_contains,path_matches,event_name,visit_duration,pages_per_visit,manual" doc:"What converts: a pageview whose path equals, starts with, contains or matches (path_matches, * = any characters) match_value; a custom event named match_value; a visit of at least match_value seconds (visit_duration) or pageviews (pages_per_visit); manual: the tracker's goal command adnek('goal', <id>, revenue?) or Matomo's trackGoal(<id>)."`
 	MatchValue string   `json:"match_value,omitempty" required:"false" maxLength:"512" doc:"Path (starting with /) or event name, case-sensitive; whole seconds (1-86400) or pageviews (1-1000) for visit goals; omitted for manual goals."`
 	Value      *float64 `json:"value,omitempty" minimum:"0" doc:"Revenue per conversion in the site currency; omit or 0 for none."`
+	// Conditions and ValueMode apply to event_name goals only.
+	Conditions []sites.PropCondition `json:"conditions,omitempty" maxItems:"5" doc:"event_name goals only: up to 5 custom property conditions (AND) the converting event must meet, e.g. plan eq pro."`
+	ValueMode  string                `json:"value_mode,omitempty" enum:"fixed,event" doc:"fixed (default): value per conversion; event (event_name goals only): the value sent with the converting event, value where none was sent."`
 }
 
 // GoalPatch changes some fields of a goal; omitted fields stay as they are.
 type GoalPatch struct {
-	Name       *string  `json:"name,omitempty" minLength:"1" maxLength:"100"`
-	MatchType  *string  `json:"match_type,omitempty" enum:"path_equals,path_starts_with,path_contains,event_name,visit_duration,pages_per_visit,manual"`
-	MatchValue *string  `json:"match_value,omitempty" maxLength:"512"`
-	Value      *float64 `json:"value,omitempty" minimum:"0" doc:"Revenue per conversion; 0 removes it."`
-	Archived   *bool    `json:"archived,omitempty" doc:"Archive (true) or restore (false) the goal."`
+	Name       *string                `json:"name,omitempty" minLength:"1" maxLength:"100"`
+	MatchType  *string                `json:"match_type,omitempty" enum:"path_equals,path_starts_with,path_contains,path_matches,event_name,visit_duration,pages_per_visit,manual"`
+	MatchValue *string                `json:"match_value,omitempty" maxLength:"512"`
+	Value      *float64               `json:"value,omitempty" minimum:"0" doc:"Revenue per conversion; 0 removes it."`
+	Archived   *bool                  `json:"archived,omitempty" doc:"Archive (true) or restore (false) the goal."`
+	Conditions *[]sites.PropCondition `json:"conditions,omitempty" maxItems:"5" doc:"Replaces the property conditions; [] removes them. Changing the type away from event_name drops them (and value_mode event) unless sent."`
+
+	ValueMode *string `json:"value_mode,omitempty" enum:"fixed,event"`
 }
 
 // GoalsOutput is the response of listGoals.
@@ -70,7 +76,7 @@ type GoalPatchInput struct {
 }
 
 const goalsDescription = "Goals are evaluated at query time on stored events (retroactive): a new or edited goal " +
-	"applies to the whole history. A visit converts a goal at most once. Query them with the metrics conversions, " +
+	"applies to the whole history, also its property conditions. A visit converts a goal at most once. Query them with the metrics conversions, " +
 	"conversion_rate (all active goals) and goal:<id>:conversions, goal:<id>:conversion_rate, goal:<id>:revenue."
 
 func registerGoals(api huma.API, h *handlers) {
@@ -117,6 +123,7 @@ func registerGoals(api huma.API, h *handlers) {
 		}
 		g, err := o.Goals.CreateGoal(ctx, orgID, sites.Goal{
 			SiteID: in.ID, Name: in.Body.Name, MatchType: in.Body.MatchType, MatchValue: in.Body.MatchValue, Value: in.Body.Value,
+			Conditions: in.Body.Conditions, ValueMode: in.Body.ValueMode,
 		})
 		if err != nil {
 			return nil, goalError(ctx, err)
@@ -143,6 +150,16 @@ func registerGoals(api huma.API, h *handlers) {
 		set(&g.MatchType, b.MatchType)
 		set(&g.MatchValue, b.MatchValue)
 		set(&g.Archived, b.Archived)
+		set(&g.Conditions, b.Conditions)
+		set(&g.ValueMode, b.ValueMode)
+		if g.MatchType != sites.MatchEventName { // event-only settings end with the type unless sent explicitly
+			if b.Conditions == nil {
+				g.Conditions = nil
+			}
+			if b.ValueMode == nil {
+				g.ValueMode = sites.ValueFixed
+			}
+		}
 		if b.Value != nil {
 			g.Value = b.Value // 0 is normalised to "none" by the store
 		}

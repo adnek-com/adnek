@@ -227,8 +227,11 @@ describe('Site › Tracking & snippets', () => {
   })
 
   it('builds the guides from adnek.js and the Matomo endpoint', () => {
-    const g = Object.fromEntries(installGuides(4, 'https://a.example').map((x) => [x.id, x.code]))
-    expect(g.html).toBe('<script defer src="https://a.example/adnek.js" data-site="4"></script>')
+    const snippet = '<script defer src="https://a.example/adnek.js" data-site="4"></script>'
+    const g = Object.fromEntries(
+      installGuides(4, snippet, 'https://a.example').map((x) => [x.id, x.code]),
+    )
+    expect(g.html).toBe(snippet)
     expect(g.gtm).toBe(g.html)
     expect(g.wordpress).toContain("add_action('wp_head'")
     expect(g.react).toContain('data-site="4"')
@@ -273,6 +276,12 @@ describe('Site › Tracking & snippets › Tracking domain', () => {
       expect.objectContaining({ body: { tracking_host: 'analytics.shop.example' } }),
     )
     qc.setQueryData(['tracking-setup', 1], setup('analytics.shop.example'))
+    qc.setQueryData(['site', 1], {
+      ...SITE,
+      tracking_host: 'analytics.shop.example',
+      snippet:
+        '<script defer src="https://analytics.shop.example/adnek.js" data-site="1"></script>',
+    })
     expect(await screen.findByText(/Visitors’ browsers send data only to/)).toHaveTextContent(
       'Visitors’ browsers send data only to analytics.shop.example (same domain as shop.example). No third-party services are involved.',
     )

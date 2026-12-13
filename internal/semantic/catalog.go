@@ -40,6 +40,7 @@ type Metric struct {
 	goal        *goalSpec // goal metric: expressions are built per query from the org's goals (goals.go)
 	itemExpr    string    // items mode: trusted aggregate over ecommerce_items rows; "" = not an item metric (ecommerce.go)
 	exit        bool      // exits / exit_rate: event mode only, built per query (exitSQL, query.go)
+	calc        *calcSpec // calculated metric: two resolved operands combined per query (calcmetrics.go)
 }
 
 // session reports whether the metric is only defined per visit and forces session mode.
@@ -332,7 +333,10 @@ func (c *Catalog) Dimensions() []Dimension {
 		ID:          propsPrefix + "<key>",
 		Name:        "Custom property",
 		Description: "Custom property sent by the tracker, e.g. props.plan.",
-		Details:     "Replace <key> with the property name (letters, digits, _ . -, max 64 chars). Event-level: cannot be combined with visit-level metrics.",
+		Details: "Replace <key> with the property name (letters, digits, _ . -, max 64 chars). Event-level: cannot be combined with visit-level metrics. " +
+			"Numeric values: the metrics sum:props.<key> and avg:props.<key> read the property as a number (other values are skipped). " +
+			"GET /api/v1/sites/{id}/event-props lists the keys seen in the last 30 days.",
+
 		Type:        "string",
 		Sensitivity: SensitivityAggregate,
 	}, Dimension{

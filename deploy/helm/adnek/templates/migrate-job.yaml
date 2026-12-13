@@ -1,81 +1,99 @@
+{{- /* The Job's spec; hashed into its name with migrations.hook=none (a Job's pod template is immutable). */ -}}
+{{- define "adnek.migrateJobSpec" -}}
+{{- $fullname := include "adnek.fullname" . }}
+{{- $m := .Values.migrations }}
+{{- /* Helm hooks run before the release's Secret exists: without existingSecret they read the hook Secret from
+       secret.yaml. argocd and none use the release's Secret (argocd puts it in sync wave -2). *URLFrom wins. */}}
+{{- $secret := .Values.secrets.existingSecret | default (ternary (printf "%s-migrate" $fullname) $fullname (eq ($m.hook | default "helm") "helm")) }}
+{{- $refs := dict "ADNEK_POSTGRES_URL" .Values.secrets.postgresURLFrom "ADNEK_CLICKHOUSE_URL" .Values.secrets.clickhouseURLFrom }}
+backoffLimit: {{ $m.backoffLimit }}
+activeDeadlineSeconds: {{ $m.activeDeadlineSeconds }}
+{{- if hasKey $m "ttlSecondsAfterFinished" }}
+ttlSecondsAfterFinished: {{ $m.ttlSecondsAfterFinished }}
+{{- end }}
+template:
+  metadata:
+    labels:
+      {{- with $m.podLabels }}
+      {{- toYaml . | nindent 6 }}
+      {{- end }}
+      {{- include "adnek.selectorLabels" . | nindent 6 }}
+      app.kubernetes.io/component: migrate
+    {{- with $m.podAnnotations }}
+    annotations:
+      {{- toYaml . | nindent 6 }}
+    {{- end }}
+  spec:
+    restartPolicy: Never
+    automountServiceAccountToken: false
+    {{- with .Values.priorityClassName }}
+    priorityClassName: {{ . }}
+    {{- end }}
+    {{- with .Values.imagePullSecrets }}
+    imagePullSecrets:
+      {{- toYaml . | nindent 6 }}
+    {{- end }}
+    securityContext:
+      {{- include "adnek.podSecurityContext" . | nindent 6 }}
+    containers:
+      - name: migrate
+        image: {{ include "adnek.image" . }}
+        imagePullPolicy: {{ .Values.image.pullPolicy }}
+        args: [migrate]
+        env:
+          - name: ADNEK_LOG_FORMAT
+            value: {{ .Values.config.ADNEK_LOG_FORMAT | default "json" | quote }}
+          {{- range $key, $ref := $refs }}
+          - name: {{ $key }}
+            valueFrom:
+              secretKeyRef:
+                name: {{ $ref.name | default $secret }}
+                key: {{ $ref.key | default $key }}
+          {{- end }}
+        resources:
+          {{- toYaml $m.resources | nindent 10 }}
+        securityContext:
+          {{- include "adnek.securityContext" . | nindent 10 }}
+        {{- with $m.volumeMounts }}
+        volumeMounts:
+          {{- toYaml . | nindent 10 }}
+        {{- end }}
+    {{- with $m.volumes }}
+    volumes:
+      {{- toYaml . | nindent 6 }}
+    {{- end }}
+    {{- with .Values.nodeSelector }}
+    nodeSelector:
+      {{- toYaml . | nindent 6 }}
+    {{- end }}
+    {{- with .Values.tolerations }}
+    tolerations:
+      {{- toYaml . | nindent 6 }}
+    {{- end }}
+    {{- with $m.affinity | default .Values.affinity }}
+    affinity:
+      {{- toYaml . | nindent 6 }}
+    {{- end }}
+{{- end -}}
 {{- if .Values.migrations.enabled }}
 {{- $fullname := include "adnek.fullname" . }}
-{{- /*
-Hooks run before the release's regular resources exist, so the Job cannot use the chart Secret on first install.
-Without existingSecret it gets its own short-lived hook Secret (deleted once the hooks succeed).
-*/}}
-{{- $secret := .Values.secrets.existingSecret | default (printf "%s-migrate" $fullname) }}
-{{- if not .Values.secrets.existingSecret }}
-apiVersion: v1
-kind: Secret
-metadata:
-  name: {{ $secret }}
-  labels:
-    {{- include "adnek.labels" . | nindent 4 }}
-    app.kubernetes.io/component: migrate
-  annotations:
-    helm.sh/hook: pre-install,pre-upgrade
-    helm.sh/hook-weight: "-10"
-    helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
-type: Opaque
-stringData:
-  ADNEK_POSTGRES_URL: {{ .Values.secrets.postgresURL | quote }}
-  ADNEK_CLICKHOUSE_URL: {{ .Values.secrets.clickhouseURL | quote }}
----
-{{- end }}
+{{- $spec := include "adnek.migrateJobSpec" . }}
 apiVersion: batch/v1
 kind: Job
 metadata:
+  {{- if eq .Values.migrations.hook "none" }}
+  {{- /* Job names must fit the 63-character job-name label. */}}
+  name: {{ printf "%s-migrate-%s" ($fullname | trunc 46 | trimSuffix "-") ($spec | sha256sum | trunc 8) }}
+  {{- else }}
   name: {{ $fullname }}-migrate
+  {{- end }}
   labels:
     {{- include "adnek.labels" . | nindent 4 }}
     app.kubernetes.io/component: migrate
+  {{- with include "adnek.migrateHookAnnotations" (dict "root" . "kind" "job") | trim }}
   annotations:
-    helm.sh/hook: pre-install,pre-upgrade
-    helm.sh/hook-weight: "0"
-    helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+    {{- . | nindent 4 }}
+  {{- end }}
 spec:
-  backoffLimit: {{ .Values.migrations.backoffLimit }}
-  activeDeadlineSeconds: {{ .Values.migrations.activeDeadlineSeconds }}
-  template:
-    metadata:
-      labels:
-        {{- include "adnek.selectorLabels" . | nindent 8 }}
-        app.kubernetes.io/component: migrate
-    spec:
-      restartPolicy: Never
-      automountServiceAccountToken: false
-      {{- with .Values.imagePullSecrets }}
-      imagePullSecrets:
-        {{- toYaml . | nindent 8 }}
-      {{- end }}
-      securityContext:
-        {{- include "adnek.podSecurityContext" . | nindent 8 }}
-      containers:
-        - name: migrate
-          image: {{ include "adnek.image" . }}
-          imagePullPolicy: {{ .Values.image.pullPolicy }}
-          args: [migrate]
-          env:
-            - name: ADNEK_LOG_FORMAT
-              value: {{ .Values.config.ADNEK_LOG_FORMAT | default "json" | quote }}
-            {{- range $key := list "ADNEK_POSTGRES_URL" "ADNEK_CLICKHOUSE_URL" }}
-            - name: {{ $key }}
-              valueFrom:
-                secretKeyRef:
-                  name: {{ $secret }}
-                  key: {{ $key }}
-            {{- end }}
-          resources:
-            {{- toYaml .Values.migrations.resources | nindent 12 }}
-          securityContext:
-            {{- include "adnek.securityContext" . | nindent 12 }}
-      {{- with .Values.nodeSelector }}
-      nodeSelector:
-        {{- toYaml . | nindent 8 }}
-      {{- end }}
-      {{- with .Values.tolerations }}
-      tolerations:
-        {{- toYaml . | nindent 8 }}
-      {{- end }}
+  {{- $spec | nindent 2 }}
 {{- end }}

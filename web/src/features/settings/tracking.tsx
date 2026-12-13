@@ -15,8 +15,9 @@ import { SegmentedControl } from '@/components/ui/segmented-control'
 import { OPT_OUT_SNIPPET, usePrivacy } from '@/features/privacy/privacy-api'
 import { useSiteGroups } from '@/features/sites/groups-api'
 import { useMayManage } from '@/features/sites/site-general-pane'
+import { DebugHint, DropSummary } from '@/features/tracking/drops'
 import { SiteSearch } from '@/features/tracking/site-search'
-import { siteSnippetAttrs } from '@/features/tracking/tracking-api'
+import { nextScript, snippetAttr, useSnippet } from '@/features/tracking/tracking-api'
 import { type Site, useSiteDetail, useSites } from '@/lib/api/client'
 import { t, tr } from '@/lib/i18n'
 import { hasModule, isAppSite } from '@/lib/modules'
@@ -25,16 +26,6 @@ import { AppSetup } from '../app/app-setup'
 import { trackingFact } from './overview'
 import { useCurrentSite } from './panes'
 import { TrackingDomain, trackingOrigin } from './tracking-domain'
-
-/** The tracking snippet of a site (also copied from ⌘K). */
-export const trackingSnippet = (
-  siteId: number,
-  origin = window.location.origin,
-  requireConsent = false,
-  /** Tracking extension attributes (snippetAttrs). */
-  attrs = '',
-) =>
-  `<script defer src="${origin}/adnek.js" data-site="${siteId}"${requireConsent ? ' data-require-consent="true"' : ''}${attrs}></script>`
 
 /** The snippet-relevant modules that are on, for the Tracking pane ("Web Vitals, heartbeat"). */
 function snippetFeatures(site: Site): string {
@@ -48,7 +39,7 @@ function snippetFeatures(site: Site): string {
 
 /** What a consent banner calls (docs/privacy-and-compliance.md); cookieless sites need none. */
 export const CONSENT_SNIPPET =
-  "adnek('setConsent', true)  // the visitor accepted statistics\nadnek('setConsent', false) // declined or withdrew"
+  "// on every page load while consent stands, and when the visitor accepts:\nadnek('consent', true)\n// when the visitor declines or withdraws:\nadnek('consent', false)"
 
 export interface InstallGuide {
   id: string
@@ -59,14 +50,15 @@ export interface InstallGuide {
   code: string
 }
 
-/** settings.md §7: one guide per platform; the snippets follow docs/tracking/README.md. */
+/**
+ * settings.md §7: one guide per platform; the snippets follow docs/tracking/README.md. `snippet` is the
+ * site's snippet (useSnippet); the guides only wrap it.
+ */
 export function installGuides(
   siteId: number,
+  snippet: string,
   origin = window.location.origin,
-  requireConsent = false,
-  attrs = '',
 ): InstallGuide[] {
-  const snippet = trackingSnippet(siteId, origin, requireConsent, attrs)
   return [
     {
       id: 'html',
@@ -93,7 +85,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     <html lang="en">
       <body>
         {children}
-        <Script src="${origin}/adnek.js" data-site="${siteId}"${requireConsent ? ' data-require-consent="true"' : ''}${attrs} strategy="afterInteractive" />
+        ${nextScript(snippet)}
       </body>
     </html>
   )
@@ -152,6 +144,7 @@ export function TrackingPane() {
   const [platform, setPlatform] = useState('html')
   const privacy = usePrivacy(site?.id).data
   const groups = useSiteGroups(site?.org_id).data
+  const snippet = useSnippet(site?.id) ?? ''
   const consent = privacy?.consent_mode
   useEffect(() => {
     if (search.action)
@@ -186,29 +179,15 @@ export function TrackingPane() {
       </FormPage>
     )
   }
-  const origin = trackingOrigin(site)
-  // Cross-domain linking (Privacy) names the site's hosts in the snippet.
-  // A site group sharing consented ids adds every member's hosts.
+  // Cross-domain linking (Privacy, or a site group sharing consented ids) is in the snippet; the row names it.
   const group = groups?.find(
     (g) =>
       g.sharing.consented &&
       g.site_ids.includes(site.id) &&
       !g.conflicts.some((c) => c.site_id === site.id),
   )
-  const crossDomain = [
-    ...new Set([
-      ...(privacy?.cross_domain_linking ? [site.domain, ...(privacy.allowed_hosts ?? [])] : []),
-      ...(group?.hosts ?? []),
-    ]),
-  ]
-  const guides = installGuides(
-    site.id,
-    origin,
-    consent === 'required',
-    // Cookieless sites (CNIL preset): the tracker never stores an id, whatever the page calls (docs/privacy-and-compliance.md).
-    siteSnippetAttrs(site, crossDomain) +
-      (consent === 'cookieless' ? ' data-cookieless="true"' : ''),
-  )
+  const crossDomain = snippetAttr(snippet, 'data-cross-domain').split(' ').filter(Boolean)
+  const guides = installGuides(site.id, snippet, trackingOrigin(site))
   const guide = guides.find((g) => g.id === platform) ?? guides[0]
   return (
     <FormPage
@@ -240,10 +219,10 @@ export function TrackingPane() {
             <p className="text-callout text-fg-muted">
               {consent === 'required'
                 ? t(
-                    'Consent is required: nothing is counted until your banner calls this. The snippet above already waits for it.',
+                    'Consent is required: nothing is counted until your banner calls this on the page. Call it on every page load while consent stands; the snippet above already waits for it.',
                   )
                 : t(
-                    'Optional: visitors are counted without cookies. When your banner gets consent, call this to recognise returning visitors.',
+                    'Optional: visitors are counted without cookies. Call this on every page load while consent stands to recognize returning visitors; adnek doesn’t read a stored choice by itself.',
                   )}
             </p>
             <CodeBlock code={CONSENT_SNIPPET} label={t('Copy consent calls')} />
@@ -368,6 +347,8 @@ function Status({ site }: { site: Site }) {
               )}
         </p>
       )}
+      <DropSummary siteId={site.id} />
+      {!detail.last_event_at && <DebugHint domain={site.domain} />}
     </Aside>
   )
 }

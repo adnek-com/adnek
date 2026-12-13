@@ -86,7 +86,9 @@ func Run(ctx context.Context, cfg config.Config, version string) error {
 	if err != nil {
 		return err
 	}
-	slog.SetDefault(log) // api, auth and mcpserver log through slog.Default
+	slog.SetDefault(log)               // api, auth and mcpserver log through slog.Default
+	tuneMemory(&cfg, log, os.ReadFile) // GOMEMLIMIT and the session store budget from the container limit
+	warnWithoutSecretKey(cfg, log)
 
 	n := needsFor(cfg)
 	srv := httpserver.New(cfg.HTTPAddr, cfg.MetricsAddr, log)
@@ -237,6 +239,7 @@ func Run(ctx context.Context, cfg config.Config, version string) error {
 				return err
 			}
 			defer func() { _ = enr.Close() }()
+			enr.UseInternalHosts(reg) // referrers on the site's own domains count as direct (sites.InternalReferrer)
 			var store session.Store = session.NewMemory(cfg.SessionTimeout, cfg.SessionMaxBytes)
 			if cfg.ValkeyURL != "" {
 				v, err := session.NewValkey(cfg.ValkeyURL, cfg.SessionTimeout)
@@ -262,11 +265,12 @@ func Run(ctx context.Context, cfg config.Config, version string) error {
 	if n.query {
 		cat := semantic.DefaultCatalog().WithSessionTimeout(cfg.SessionTimeout) // visits in the sessions table
 		eng := semantic.NewEngine(chread.Conn, cat, cfg.QueryTimeout)
-		eng.UseGoals(pg, 30*time.Second) // goal metrics resolve per query from Postgres, cached per org
-		eng.UseSites(reg)                // currency amounts are never summed across currencies
-		eng.UseNetwork(reg)              // own_network channel and the site network
-		eng.UseSiteZones(reg)            // rollup days also in each non-UTC site's own zone
-		rollupEng := eng                 // rollups write: the main user, also when reads use the read-only one
+		eng.UseGoals(pg, 30*time.Second)             // goal metrics resolve per query from Postgres, cached per org
+		eng.UseCalculatedMetrics(pg, 30*time.Second) // calc:<id> metrics likewise
+		eng.UseSites(reg)                            // currency amounts are never summed across currencies
+		eng.UseNetwork(reg)                          // own_network channel and the site network
+		eng.UseSiteZones(reg)                        // rollup days also in each non-UTC site's own zone
+		rollupEng := eng                             // rollups write: the main user, also when reads use the read-only one
 		if chread != chdb {
 			rollupEng = semantic.NewEngine(chdb.Conn, cat, cfg.QueryTimeout)
 			rollupEng.UseSiteZones(reg)
@@ -285,7 +289,7 @@ func Run(ctx context.Context, cfg config.Config, version string) error {
 		// One realtime snapshot per site per 4 s, shared by REST, /live streams (5 s ticks) and MCP.
 		rt := semantic.NewRealtimeCache(lim.Realtime(eng.Realtime), 4*time.Second)
 		if cfg.HasRole(config.RoleAPI) {
-			visits, auditIDs, err := newVisitLog(cfg, eng, lim, log)
+			visits, auditIDs, err := newVisitLog(cfg, eng, lim)
 			if err != nil {
 				return err
 			}
@@ -293,7 +297,7 @@ func Run(ctx context.Context, cfg config.Config, version string) error {
 			if err != nil {
 				return err
 			}
-			notifier, err := newNotifier(cfg, pg, runner, cat, id.mail, log)
+			notifier, err := newNotifier(cfg, pg, runner, chread.Activity, cat, id.mail, log)
 			if err != nil {
 				return err
 			}
@@ -305,7 +309,9 @@ func Run(ctx context.Context, cfg config.Config, version string) error {
 				Sites: pg, Activity: chread, Names: pg, Engine: runner, PublicEngine: public, Catalog: cat, Version: version,
 				Auth: id.auth, IAM: id.svc, Audit: id.audit, Mail: id.mail, BaseURL: cfg.BaseURL,
 				Realtime: rt, Shutdown: ctx.Done(), Goals: pg, GoalsChanged: eng.ForgetGoals,
-				Privacy: pg, Tracking: pg,
+				CalcMetrics: pg, CalcChanged: eng.ForgetCalculatedMetrics, PropKeys: lim.PropKeys(eng.PropKeys),
+
+				Privacy: pg, Tracking: pg, Drops: dropCounts(cfg), UserIDKey: hasUserIDKey(cfg),
 				SiteWriter: pg, SiteEvents: chdb, SitesChanged: refreshSites(reg, log),
 				OAuthGrants: pg, AuditLog: pg, Segments: pg,
 				Transitions: lim.Transitions(eng.Transitions),
@@ -339,6 +345,8 @@ func Run(ctx context.Context, cfg config.Config, version string) error {
 			mux.Handle("/mcp", mcpserver.Handler(mcpserver.Options{
 				Sites: pg, Activity: chread, Engine: runner, Catalog: cat, Auth: id.auth, Version: version,
 				Realtime: rt, Goals: pg, OAuth: challenger, Segments: pg, Dimensions: pg,
+				CalcMetrics: pg, PropKeys: lim.PropKeys(eng.PropKeys),
+
 				Transitions: lim.Transitions(eng.Transitions),
 				Exception:   lim.Exception(eng.Exception),
 				Funnels:     pg, RunFunnel: lim.Funnel(eng.Funnel),

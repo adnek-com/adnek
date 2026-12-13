@@ -79,6 +79,9 @@ type Session struct {
 // event by more than the timeout belongs to an earlier visit and gets its own session.
 type Store interface {
 	Session(ctx context.Context, siteID uint32, visitorID uint64, at time.Time, first Attribution) (Session, error)
+	// Adopt gives visitor to a copy of visitor from's live visit at time at, unless to has a live visit of its own
+	// (alias.go: a visit that started cookieless continues after consent).
+	Adopt(ctx context.Context, siteID uint32, from, to uint64, at time.Time) error
 }
 
 // newID returns a random non-zero session id.

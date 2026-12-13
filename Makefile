@@ -27,7 +27,7 @@ GEOIP_DIR ?= data/geoip
 NO_ADNEK_ENV = env $$(env | sed -n 's/^\(ADNEK_[A-Z0-9_]*\)=.*/-u \1/p')
 
 .PHONY: help deps-up deps-down dev dev-api dev-web build-web build-tracker build test test-integration \
-	lint generate licenses migrate bootstrap geoip docker helm-lint clean
+	lint generate licenses migrate bootstrap geoip bots docker helm-lint clean
 
 help: ## Show this help
 	@awk 'BEGIN {FS = ":.*## "} /^[a-zA-Z_-]+:.*## / {printf "  %-18s %s\n", $$1, $$2}' Makefile
@@ -110,22 +110,69 @@ geoip: ## Download the free DB-IP City Lite geo database (CC BY 4.0) to data/geo
 	done; \
 	echo "geoip: download failed" >&2; exit 1
 
+# Before a release: refresh the embedded bot list (MIT), then update the commit in internal/bots/bots.go, run
+# go test ./internal/bots/ (the browser fixtures must still pass) and make licenses.
+BOTS_URL = https://raw.githubusercontent.com/monperrus/crawler-user-agents/master
+bots: ## Update the embedded bot list internal/bots/data (crawler-user-agents, MIT)
+	curl -fsSL --retry 2 -o internal/bots/data/crawler-user-agents.json $(BOTS_URL)/crawler-user-agents.json
+	curl -fsSL --retry 2 -o internal/bots/data/LICENSE $(BOTS_URL)/LICENSE
+	$(GO) test ./internal/bots/
+
 docker: ## Build the container image (IMAGE, VERSION overridable)
 	docker build --pull --build-arg VERSION=$(VERSION) -t $(IMAGE):$(VERSION) .
 
 helm-lint: ## Lint and render the Helm chart with every ci/ and examples/ values file, plus the guards that must fail (uses `go run` if helm is not installed)
-	set -e; for f in deploy/helm/adnek/ci/*-values.yaml deploy/helm/adnek/examples/*-values.yaml; do \
+	set -e; for f in deploy/helm/adnek/ci/*-values.yaml; do \
 	  $(HELM) lint deploy/helm/adnek --strict -f $$f; \
 	  $(HELM) template adnek deploy/helm/adnek -f $$f --kube-version 1.30.0 > /dev/null; \
 	done
+	@# The examples keep example.com for the reader to replace, which the chart refuses unless allowed.
+	set -e; for f in deploy/helm/adnek/examples/*-values.yaml; do \
+	  $(HELM) lint deploy/helm/adnek --strict -f $$f --set allowExampleHosts=true; \
+	  $(HELM) template adnek deploy/helm/adnek -f $$f --set allowExampleHosts=true --kube-version 1.30.0 > /dev/null; \
+	done
+	@# The GitOps combination (mode all, existingSecret, no NetworkPolicy) renders no Secret; only secret.yaml has one;
+	@# image.digest pins the image.
+	set -e; t="$(HELM) template adnek deploy/helm/adnek --kube-version 1.30.0"; \
+	  ! $$t -f deploy/helm/adnek/ci/gitops-values.yaml | grep -q 'kind: Secret' || exit 1; \
+	  test "$$(grep -l 'kind: Secret' deploy/helm/adnek/templates/*)" = deploy/helm/adnek/templates/secret.yaml; \
+	  $$t -f deploy/helm/adnek/ci/gitops-values.yaml | grep -q 'image: ghcr.io/adnek-com/adnek:develop-0000000@sha256:0000'; \
+	  $$t -f deploy/helm/adnek/ci/medium-values.yaml --set secrets.secretKey= --set secrets.allowMissingSecretKey=true > /dev/null
+	@# migrations.hook: argocd (gitops) renders a Sync hook and no Helm hook, none a plain Job named by its spec hash;
+	@# egress (medium) gives every component and the migration Job (a Helm hook before the Job) Egress rules; the GeoIP
+	@# download adds the init container (gitops: the all pod; medium: the worker only).
+	set -e; t="$(HELM) template adnek deploy/helm/adnek --kube-version 1.30.0"; \
+	  g="$$($$t -f deploy/helm/adnek/ci/gitops-values.yaml)"; \
+	  echo "$$g" | grep -q 'argocd.argoproj.io/hook: Sync'; \
+	  ! echo "$$g" | grep -q 'helm.sh/hook' || exit 1; \
+	  echo "$$g" | grep -q 'args: \[geoip, download'; \
+	  n="$$($$t -f deploy/helm/adnek/ci/medium-values.yaml --set migrations.hook=none)"; \
+	  echo "$$n" | grep -Eq 'name: adnek-migrate-[0-9a-f]{8}$$'; \
+	  ! echo "$$n" | grep -Eq 'helm.sh/hook|argocd.argoproj.io/hook' || exit 1; \
+	  m="$$($$t -f deploy/helm/adnek/ci/medium-values.yaml)"; \
+	  test "$$(echo "$$m" | grep -c 'policyTypes: \[Ingress, Egress\]')" = 4; \
+	  echo "$$m" | grep -q 'helm.sh/hook-weight: "-5"'; \
+	  test "$$(echo "$$m" | grep -c 'args: \[geoip, download')" = 1
 	@# Guards: several pods with in-memory sessions or an embedded queue, a ServiceMonitor the NetworkPolicy would block,
-	@# and invalid values must not render.
+	@# a missing secret key, example hosts, credentials in the ConfigMap, create=false without existingSecret and invalid
+	@# values must not render.
 	set -e; t="$(HELM) template adnek deploy/helm/adnek --kube-version 1.30.0 -f deploy/helm/adnek/ci/medium-values.yaml"; \
+	  $$t > /dev/null; \
+	  ! $$t --set secrets.secretKey= > /dev/null 2>&1 || exit 1; \
+	  ! $$t --set allowExampleHosts=false > /dev/null 2>&1 || exit 1; \
+	  ! $$t --set config.ADNEK_SECRET_KEY=x > /dev/null 2>&1 || exit 1; \
+	  ! $$t --set config.ADNEK_SMTP_PASSWORD=x > /dev/null 2>&1 || exit 1; \
+	  ! $$t --set config.ADNEK_POSTGRES_URL=x > /dev/null 2>&1 || exit 1; \
+	  ! $$t --set secrets.create=false > /dev/null 2>&1 || exit 1; \
+	  ! $$t --set image.digest=sha256:abc > /dev/null 2>&1 || exit 1; \
 	  ! $$t --set secrets.valkeyURL= > /dev/null 2>&1 || exit 1; \
 	  ! $$t --set secrets.natsURL= > /dev/null 2>&1 || exit 1; \
 	  ! $$t --set mode=all --set all.replicas=2 > /dev/null 2>&1 || exit 1; \
 	  ! $$t --set mode=both > /dev/null 2>&1 || exit 1; \
 	  ! $$t --set-json 'networkPolicy.metricsFrom=[]' > /dev/null 2>&1 || exit 1; \
+	  ! $$t --set migrations.hook=flux > /dev/null 2>&1 || exit 1; \
+	  ! $$t --set-json 'networkPolicy.egress.postgres.ports=[]' > /dev/null 2>&1 || exit 1; \
+	  ! $$t --set geoip.download.url=ftp://x > /dev/null 2>&1 || exit 1; \
 	  echo "helm guards ok"
 
 clean: ## Remove build output (keeps the embed placeholders)
