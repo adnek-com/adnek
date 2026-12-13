@@ -30,11 +30,11 @@ const attributionDescription = `Credit the conversions of a period to the visits
 
 - conversion: conversions (a visit reaching any active goal, default), goal:<id> (one goal from list_goals; revenue = its value) or orders (ecommerce).
 - dimension: what gets the credit: channel (default), custom_channel (the organization's own channel rules, see get_catalog), referrer_host, search_engine, social_network, utm_source, utm_medium, utm_campaign, utm_term, utm_content or entry_page.
-- model: last_non_direct (default; the last visit not coming in direct), first_touch, linear (equal shares), position_based (40 % first, 40 % last, 20 % between) or visit (the converting visit only, as query's goal metrics).
-- lookback_days: 30 (default) or 90 days before a conversion.
+- model: last_non_direct (default; the last visit not coming in direct), first_touch, linear (equal shares), position_based (40 % first, 40 % last, 20 % between), time_decay (a visit's share halves every half_life_days before the conversion), last_touch or visit (both: the converting visit only, as query's goal metrics).
+- lookback_days: 30 (default) or 90 days before a conversion. half_life_days: time_decay only, default 7 (1-90; ages in whole days).
 - from / to: the conversions' days (max 92), timezone default the site's.
 
-Returns rows {value, conversions, revenue} (credited, fractions under linear and position_based; the rows add up to conversions), plus identified (conversions credited across visits: people with a user id or a consented visitor id) and multi_visit. Say that cookieless visitor ids rotate daily, so cookieless conversions are credited to the converting visit under every model; when identified is small compared to conversions, the models barely differ.` + untrustedNote
+Returns rows {value, conversions, revenue} (credited, fractions under linear, position_based and time_decay; the rows add up to conversions), plus identified (conversions credited across visits: people with a user id or a consented visitor id) and multi_visit. Say that cookieless visitor ids rotate daily, so cookieless conversions are credited to the converting visit under every model; when identified is small compared to conversions, the models barely differ.` + untrustedNote
 
 func (t tools) addAttribution(srv *mcp.Server, ann *mcp.ToolAnnotations) {
 	if t.o.Attribution == nil {
