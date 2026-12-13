@@ -3952,8 +3952,8 @@ export const de: Catalog = {
   'Optional: add {release} and {env} to the snippet from your build, so errors show which release they are new in.':
     'Optional: {release} und {env} beim Build in das Snippet schreiben, damit Fehler zeigen, in welchem Release sie neu sind.',
   'Accept events without a key': 'Ereignisse ohne Schlüssel annehmen',
-  'Off: snippets and apps without a key stop sending. {link}':
-    'Aus: Snippets und Apps ohne Schlüssel senden nicht mehr. {link}',
+  'Off: events without a key are dropped. {link}':
+    'Aus: Ereignisse ohne Schlüssel werden verworfen. {link}',
   'Events without a key are accepted': 'Ereignisse ohne Schlüssel werden angenommen',
   'Events without a key are dropped': 'Ereignisse ohne Schlüssel werden verworfen',
   'No publishable key': 'Kein öffentlicher Schlüssel',

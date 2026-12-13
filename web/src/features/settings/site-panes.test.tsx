@@ -470,7 +470,7 @@ describe('Error tracking settings', () => {
     renderAt('/settings/privacy')
     const user = userEvent.setup()
     const sw = await screen.findByRole('switch', { name: /Accept events without a key/ })
-    expect(screen.getByText(/Off: snippets and apps without a key stop sending/)).toBeVisible()
+    expect(screen.getByText(/Off: events without a key are dropped\./)).toBeVisible()
     await user.click(sw)
     expect(http.PATCH).toHaveBeenCalledWith(
       '/api/v1/sites/{id}/privacy',

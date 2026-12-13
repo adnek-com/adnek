@@ -3933,8 +3933,7 @@ export const en = {
   'Optional: add {release} and {env} to the snippet from your build, so errors show which release they are new in.':
     'Optional: add {release} and {env} to the snippet from your build, so errors show which release they are new in.',
   'Accept events without a key': 'Accept events without a key',
-  'Off: snippets and apps without a key stop sending. {link}':
-    'Off: snippets and apps without a key stop sending. {link}',
+  'Off: events without a key are dropped. {link}': 'Off: events without a key are dropped. {link}',
   'Events without a key are accepted': 'Events without a key are accepted',
   'Events without a key are dropped': 'Events without a key are dropped',
   'No publishable key': 'No publishable key',

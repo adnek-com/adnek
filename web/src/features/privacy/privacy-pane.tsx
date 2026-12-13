@@ -376,7 +376,7 @@ function PrivacyContent({ site, saved }: { site: Site; saved: Privacy }) {
           <SwitchRow
             id="privacy-without-key"
             label={t('Accept events without a key')}
-            description={tr('Off: snippets and apps without a key stop sending. {link}', {
+            description={tr('Off: events without a key are dropped. {link}', {
               link: (
                 <Link
                   to="/settings/$pane"
