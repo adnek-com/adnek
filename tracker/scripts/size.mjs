@@ -3,12 +3,13 @@
 // every site, were added: tracking.md §8; 2.75 KB until the device-access rules, the tracking-host opt-out, the cookie
 // domain and the URL controls data-domains, data-spa-query, data-exclude and virtual pageviews; 3.125 KB until SPA
 // navigations kept their own URL, so back right after a click loses no pageview, scroll depth and init(cfg) for
-// the npm package). Web Vitals, content
-// tracking and link decoration live in adnek-ext.js, loaded only by sites that enable them, with a budget of its own.
+// the npm package; 3.25 KB until adnek('form' | 'media') and their extension switches). Web Vitals, content
+// tracking, form and media analytics and link decoration live in adnek-ext.js, loaded only by sites that enable them,
+// with a budget of its own (1.5 KB until forms and media).
 import { readFileSync } from 'node:fs'
 import { gzipSync } from 'node:zlib'
 
-const BUDGETS = { 'adnek.js': 3328, 'adnek-ext.js': 1536 } // bytes gzip
+const BUDGETS = { 'adnek.js': 3360, 'adnek-ext.js': 3840 } // bytes gzip
 let over = false
 for (const [file, budget] of Object.entries(BUDGETS)) {
   const code = readFileSync(new URL(`../dist/${file}`, import.meta.url))
