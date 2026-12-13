@@ -4,7 +4,7 @@ import { beforeEach, expect, it, vi } from 'vitest'
 const record = vi.fn((_o: Record<string, unknown>) => () => {})
 vi.mock('rrweb', () => ({ record }))
 
-const { endpoint, parts, startRecorder } = await import('./rec')
+const { endpoint, parts, startRecorder, storedGzip } = await import('./rec')
 // The runtime's CompressionStream (the suite stubs it) and a Blob with stream(), which jsdom's lacks.
 const NativeCompression = globalThis.CompressionStream
 class StreamBlob {
@@ -77,4 +77,37 @@ it('stops for good when the collector answers anything but 202 (403: not recorde
   expect(JSON.parse(sessionStorage.getItem('adnek_rec') || '{}').on).toBe(false)
   vi.unstubAllGlobals()
   vi.useRealTimers()
+})
+
+it('wraps text in a gzip stream synchronously (stored blocks), readable by any gunzip', async () => {
+  for (const s of ['', '[{"type":2}]', `["${'ä€'.repeat(40000)}"]`]) {
+    const z = storedGzip(s)
+    expect([z[0], z[1]]).toEqual([0x1f, 0x8b]) // the collector checks the gzip magic
+    const out = await new Response(
+      new Response(z).body?.pipeThrough(new DecompressionStream('gzip')),
+    ).text()
+    expect(out).toBe(s)
+  }
+})
+
+it('uploads the snapshot at once and the rest synchronously when the page goes away', async () => {
+  vi.stubGlobal('CompressionStream', NativeCompression)
+  vi.stubGlobal('Blob', StreamBlob)
+  let emit: (e: unknown) => void = () => {}
+  record.mockImplementationOnce((o) => {
+    emit = o.emit as (e: unknown) => void
+    emit({ type: 4, timestamp: 1 })
+    emit({ type: 2, timestamp: 1 })
+    return () => {}
+  })
+  const fetch = vi.fn(async (_u: string, _o: RequestInit) => new Response(null, { status: 202 }))
+  vi.stubGlobal('fetch', fetch)
+  expect(startRecorder({ recordings: '100' }, 'https://a.example/api/event', 1)).toBe(true)
+  await vi.waitFor(() => expect(fetch).toHaveBeenCalledTimes(1)) // seq 0, the full snapshot, before any interval
+  emit({ type: 3, timestamp: 900 })
+  dispatchEvent(new Event('pagehide'))
+  // No await in between: the keepalive request starts while the page is still there.
+  expect(fetch).toHaveBeenCalledTimes(2)
+  expect(fetch.mock.calls[1][1]).toMatchObject({ keepalive: true, credentials: 'include' })
+  vi.unstubAllGlobals()
 })

@@ -71,8 +71,9 @@ loads resources from adnek itself), so they show as empty areas.
 
 ## Storage, limits and retention
 
-Uploads are gzip-compressed rrweb events, sent every 10 seconds and when the page is hidden, in parts of at most
-60 KB. They are stored
+Uploads are gzip-compressed rrweb events: the page's first snapshot at once, then every 5 seconds, in parts of at most
+60 KB. When the page is hidden or left, the rest goes out immediately (gzip without compression, up to 48 KB), so a page
+left within seconds is still in the recording. They are stored
 
 - in an **S3-compatible bucket** when `ADNEK_RECORDINGS_S3_ENDPOINT` is set (AWS S3, MinIO, Cloudflare R2, Ceph …;
   path-style addressing), under `recordings/<organization>/<site>/<recording>/`, with only their metadata in

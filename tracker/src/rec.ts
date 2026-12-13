@@ -12,7 +12,10 @@ type State = { id: string; seq: number; at: number; on: boolean; bytes: number }
 const cmd: Cmd = (...a) => (window as unknown as { adnek?: Cmd }).adnek?.(...a)
 const KEY = 'adnek_rec' // sessionStorage: the tab's recording, kept across its page loads
 const PART = 60000 // bytes per request: the collector takes 64 KB bodies
-const EVERY = 10e3 // upload interval, ms
+// The last upload when the page goes away: sent at once (keepalive), so at most this much, leaving room in the
+// browser's 64 KB keepalive budget for the tracker's own beacons.
+const UNLOAD = 48000
+const EVERY = 5e3 // upload interval, ms: keeps the delta a page leaves with small
 const IDLE = 29 * 60e3 // a pause this long ends the visit (default ADNEK_SESSION_TIMEOUT 30 min): stop
 const MAX_SEQ = 3000 // the collector's limit
 const MAX_BYTES = 10 << 20 // compressed, the server's default cap (ADNEK_RECORDINGS_MAX_MB)
@@ -34,6 +37,35 @@ const gzip = async (s: string) =>
       new Blob([s]).stream().pipeThrough(new CompressionStream('gzip')),
     ).arrayBuffer(),
   )
+
+const CRC = Uint32Array.from({ length: 256 }, (_, n) => {
+  for (let k = 0; k < 8; k++) n = n & 1 ? 0xedb88320 ^ (n >>> 1) : n >>> 1
+  return n
+})
+
+// storedGzip wraps s in a gzip stream of uncompressed (stored) deflate blocks, synchronously: a page that is going
+// away cannot wait for CompressionStream. The collector and the player read it like any other gzip upload.
+export function storedGzip(s: string): Uint8Array<ArrayBuffer> {
+  const d = new TextEncoder().encode(s)
+  const n = Math.max(1, Math.ceil(d.length / 65535))
+  const out = new Uint8Array(18 + 5 * n + d.length)
+  const v = new DataView(out.buffer)
+  out.set([0x1f, 0x8b, 8, 0, 0, 0, 0, 0, 0, 255])
+  let p = 10
+  for (let i = 0; i < n; i++) {
+    const b = d.subarray(i * 65535, (i + 1) * 65535)
+    out[p] = i === n - 1 ? 1 : 0 // BFINAL, BTYPE 00 (stored)
+    v.setUint16(p + 1, b.length, true)
+    v.setUint16(p + 3, ~b.length & 0xffff, true)
+    out.set(b, p + 5)
+    p += 5 + b.length
+  }
+  let c = ~0
+  for (const x of d) c = CRC[(c ^ x) & 255] ^ (c >>> 8)
+  v.setUint32(p, ~c >>> 0, true)
+  v.setUint32(p + 4, d.length, true)
+  return out
+}
 
 const hex = (n: number) =>
   Array.from(crypto.getRandomValues(new Uint8Array(n)), (x) =>
@@ -105,8 +137,8 @@ export function startRecorder(
     const seq = st.seq++
     st.at = now()
     save(st)
-    busy = busy.then(async () => {
-      const ps = parts(await gzip(JSON.stringify(events)))
+    const json = JSON.stringify(events)
+    const send = async (ps: Uint8Array<ArrayBuffer>[]) => {
       st.bytes += ps.reduce((n, p) => n + p.length, 0)
       save(st)
       for (const [part, p] of ps.entries()) {
@@ -129,7 +161,14 @@ export function startRecorder(
         }).catch(() => undefined)
         if (r && r.status !== 202) return end() // not recorded for this visitor (any more), or a bad upload
       }
-    })
+    }
+    // The page is going away: no time for CompressionStream, the fetch must start now. Stored (uncompressed) gzip, if
+    // it fits the keepalive budget; a bigger rest goes the async way and may be lost.
+    // ponytail: an upload still being compressed when the page goes (a few ms after each interval) is lost; queue the
+    // uncompressed events and send them here too if that shows in recordings.
+    const z = unload && json.length <= UNLOAD && storedGzip(json)
+    if (z && z.length <= UNLOAD) void send([z])
+    else busy = busy.then(async () => send(parts(await gzip(json))))
   }
   stop = record({
     emit: (e) => {
@@ -146,6 +185,7 @@ export function startRecorder(
     sampling: { mousemove: 100, scroll: 150, input: 'last' },
   })
   const timer = setInterval(upload, EVERY)
+  upload() // the full snapshot at once: a page left within the first interval is still recorded
   addEventListener('pagehide', () => upload(true))
   addEventListener('visibilitychange', () => document.hidden && upload(true))
   return true
