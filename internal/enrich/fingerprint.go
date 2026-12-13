@@ -7,7 +7,6 @@ import (
 	"regexp"
 	"slices"
 	"strings"
-	"unicode"
 )
 
 // GroupingV2 is the props grouping value of exceptions fingerprinted by the per-format parser (event.PropGrouping).
@@ -489,10 +488,15 @@ var (
 	verSegment = regexp.MustCompile(`^v?\d+(?:\.\d+)+$|^[0-9a-fA-F]{7,}$`)
 	allDigits  = regexp.MustCompile(`^\d+$`)
 	hexToken   = regexp.MustCompile(`^[0-9a-fA-F]{8,}$`)
-	nameToken  = regexp.MustCompile(`[.\-_]?[^.\-_]*`) // a file name token with its leading separator
+	nameToken  = regexp.MustCompile(`[-_]?[^-_]*`) // a token of a dot-separated file name part, with its leading separator
+	base64Run  = regexp.MustCompile(`^[\w-]+$`)
+	camelHump  = regexp.MustCompile(`[a-z][A-Z]`)
+	base32Hash = regexp.MustCompile(`^[A-Z2-7]{8}$`) // esbuild's hashes
 )
 
-// jsPath replaces version and build-id directories with <v> and removes content hashes from the file name.
+// jsPath replaces version and build-id directories with <v> and removes content hashes from the file name: whole
+// dot-separated parts (app.3f9a1c.js, 4521.8e2f1c.chunk.js) and hash suffixes (index-DiwrgTda.js, index-B_x9Lk2a.js,
+// chunk-ABCD1234.js); the name's first token stays, an all-digit chunk name becomes <n>.
 func jsPath(p string) string {
 	segs := strings.Split(p, "/")
 	for i, s := range segs[:len(segs)-1] {
@@ -502,34 +506,70 @@ func jsPath(p string) string {
 	}
 	base := segs[len(segs)-1]
 	ext := path.Ext(base)
-	var name strings.Builder
-	for i, t := range nameToken.FindAllString(strings.TrimSuffix(base, ext), -1) {
-		switch {
-		case t == "":
-		case i == 0 && allDigits.MatchString(t):
-			name.WriteString("<n>")
-		case i == 0 || !contentHash(t[1:]):
-			name.WriteString(t)
+	var kept []string
+	for i, part := range strings.Split(strings.TrimSuffix(base, ext), ".") {
+		if s := stripHashes(part, i == 0); s != "" || part == "" {
+			kept = append(kept, s)
 		}
 	}
-	segs[len(segs)-1] = name.String() + ext
+	segs[len(segs)-1] = strings.Join(kept, ".") + ext
 	return strings.Join(segs, "/")
 }
 
-// contentHash reports whether a file name token (not the first) is a build hash: it has a digit, is 8+ hex, or is
-// 8+ letters of mixed case (Vite's base64 hashes such as DiwrgTda).
-func contentHash(t string) bool {
-	if strings.ContainsAny(t, "0123456789") || hexToken.MatchString(t) {
-		return true
+// stripHashes removes the content hashes from one dot-separated part of a file name (name: the first part, whose
+// first token is the name and stays). The trailing run of -/_-joined tokens that first reaches 8 characters is a hash
+// when hashRun says so: Rollup and Vite hashes are base64url, so they may hold - and _ themselves. Any other token
+// with a digit or of 8+ hex is a hash too (jquery-3.6.0.min.js).
+// ponytail: a name whose last two tokens make 8 characters with a digit (foo-bar-baz1.js) loses them, and a real hash
+// of 8 base64url characters without a digit and without a lower-upper pair (Abcdefgh) stays; a dictionary of words
+// would tell them apart.
+func stripHashes(part string, name bool) string {
+	toks := nameToken.FindAllString(part, -1)
+	first := 0 // the first token that may be a hash
+	if name {
+		first = 1
 	}
-	if len(t) < 8 {
+	end := len(toks)
+	for k := end - 1; k >= first; k-- {
+		run := strings.Join(toks[k:], "")
+		if k > 0 {
+			run = run[1:] // the separator before the run
+		}
+		if len(run) >= 8 {
+			if hashRun(run, k == len(toks)-1) {
+				end = k
+			}
+			break
+		}
+	}
+	var b strings.Builder
+	for j, t := range toks[:end] {
+		switch {
+		case j < first && allDigits.MatchString(t):
+			b.WriteString("<n>")
+		case j < first || !hashToken(strings.TrimLeft(t, "-_")):
+			b.WriteString(t)
+		}
+	}
+	return b.String()
+}
+
+// hashToken reports whether a file name token is a build hash: it has a digit or is 8+ hex.
+func hashToken(t string) bool {
+	return strings.ContainsAny(t, "0123456789") || hexToken.MatchString(t)
+}
+
+// hashRun reports whether the trailing run of a file name part (one token, or several joined by - or _) is a build
+// hash: base64url, and a hash token on its own, or 8 characters (the length of Rollup's, Vite's and esbuild's hashes)
+// with a digit, a lower-upper pair (DiwrgTda) or only esbuild's base32 alphabet (KDTZLVQC).
+func hashRun(r string, single bool) bool {
+	if !base64Run.MatchString(r) {
 		return false
 	}
-	var up, low bool
-	for _, r := range t {
-		up, low = up || unicode.IsUpper(r), low || unicode.IsLower(r)
+	if single && hashToken(r) {
+		return true
 	}
-	return up && low
+	return len(r) == 8 && (strings.ContainsAny(r, "0123456789") || camelHump.MatchString(r) || base32Hash.MatchString(r))
 }
 
 var (

@@ -326,8 +326,40 @@ func TestJSPath(t *testing.T) {
 			t.Errorf("jsPath(%q) = %q, want %q", in, got, want)
 		}
 	}
+	// Build hashes of real bundlers go, real names stay.
 	for in, want := range map[string]string{
-		"webpack://shop/./src/cart.ts":                              "src/cart.ts",
+		// Vite / Rollup: base64url hashes, which may hold - and _.
+		"index-DiwrgTda.js": "index.js", "index-B_x9Lk2a.js": "index.js", "index-Cq3-ab_Z.js": "index.js",
+		"index-D-3PCk2a.js": "index.js", "index--bcdefg1.js": "index.js", "vendor-react-BkXq2mZs.js": "vendor-react.js",
+		"Home-Ck_9xQz1.js": "Home.js", "_plugin-vue_export-helper-DlAUqK2U.js": "_plugin-vue_export-helper.js",
+		"index.es-DtB2s9aQ.js": "index.es.js", "index.3f9a1c2b.js": "index.js", // Vite 2
+		// esbuild (Angular, Remix, tsup): 8 characters of base32.
+		"chunk-ABCD1234.js": "chunk.js", "chunk-KDTZLVQC.js": "chunk.js", "main-5XQ6WJ7N.js": "main.js",
+		"polyfills-2Z5Q3XGR.js": "polyfills.js", "styles-5INURTSO.css": "styles.css",
+		// webpack, Create React App, Vue CLI.
+		"main.8e2f1c3a.js": "main.js", "main.8e2f1c3a.chunk.js": "main.chunk.js", "2.8e2f1c3a.chunk.js": "<n>.chunk.js",
+		"runtime~main.8e2f1c3a.js": "runtime~main.js", "vendors~main.0a1b2c3d4e5f6a7b8c9d.js": "vendors~main.js",
+		"chunk-vendors.4f5a6b7c.js": "chunk-vendors.js", "bundle.js": "bundle.js",
+		"vendors-node_modules_react-dom_index_js.js": "vendors-node_modules_react-dom_index_js.js",
+		"src_pages_Home_tsx.chunk.js": "src_pages_Home_tsx.chunk.js", "app-UserProfile-Card.js": "app-UserProfile-Card.js",
+		// Next.js.
+		"webpack-59c5c889f52620d6.js": "webpack.js", "framework-2c79e2a64abdb08b.js": "framework.js",
+		"main-app-1a2b3c4d5e6f7a8b.js": "main-app.js", "_app-9a8b7c6d5e4f3a2b.js": "_app.js", "[slug]-c67a75d1b6f99dc8.js": "[slug].js",
+		"117-1a2b3c4d5e6f7a8b.js": "<n>.js", "_buildManifest.js": "_buildManifest.js",
+		// Parcel.
+		"index.a1b2c3d4.js": "index.js", "src.6f7e8d9c.js": "src.js",
+		// Real names.
+		"react-dom.production.min.js": "react-dom.production.min.js", "my_module.js": "my_module.js",
+		"vendor-react.js": "vendor-react.js", "chunk-vendors.js": "chunk-vendors.js", "order-Overview.js": "order-Overview.js",
+		"bootstrap.bundle.min.js": "bootstrap.bundle.min.js", "react-dom_client.js": "react-dom_client.js",
+		"angular-route.js": "angular-route.js", "jquery-3.6.0.min.js": "jquery.min.js",
+	} {
+		if got := jsPath("assets/" + in); got != "assets/"+want {
+			t.Errorf("jsPath(%q) = %q, want assets/%s", in, got, want)
+		}
+	}
+	for in, want := range map[string]string{
+		"webpack://shop/./src/cart.ts":                             "src/cart.ts",
 		"http://localhost:5173/@fs/home/me/shop/src/cart.ts?t=1702": "home/me/shop/src/cart.ts",
 		"https://shop.example/assets/app.js#x":                      "assets/app.js",
 	} {
