@@ -38,8 +38,8 @@ test('first run: setup wizard creates admin, org and site, then waits for the fi
   await page.getByRole('button', { name: 'Continue' }).click()
 
   await expect(page.getByRole('heading', { name: 'First website' })).toBeVisible()
-  await page.getByLabel('Domain').fill('https://www.first-site.e2e.test/landing')
-  await page.getByLabel('Domain').blur()
+  await page.getByRole('textbox', { name: 'Domain' }).fill('https://www.first-site.e2e.test/landing')
+  await page.getByRole('textbox', { name: 'Domain' }).blur()
   await expect(page.getByLabel('Name', { exact: true })).toHaveValue('first-site.e2e.test')
   await page.getByRole('button', { name: 'Finish setup' }).click()
 

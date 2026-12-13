@@ -3,6 +3,7 @@
 package semantic_test
 
 import (
+	"errors"
 	"reflect"
 	"strings"
 	"testing"
@@ -208,7 +209,7 @@ func TestIntegrationRetention(t *testing.T) {
 		site uint32
 		id   string
 	}{{1, user}, {3, strings.Repeat("0", 64)}, {3, "not-a-hash"}} {
-		if _, err := vl.User(ctx, 1, bad.site, bad.id); err != semantic.ErrVisitNotFound {
+		if _, err := vl.User(ctx, 1, bad.site, bad.id); !errors.Is(err, semantic.ErrVisitNotFound) {
 			t.Errorf("user %d/%s: err = %v", bad.site, bad.id, err)
 		}
 	}

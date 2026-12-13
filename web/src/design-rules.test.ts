@@ -81,7 +81,8 @@ describe('design rules in the source', () => {
 
   // design-system §4.10 (i18n): user-facing JSX text goes through t()/tr(). Literal text is only
   // allowed inside code and key caps, plus the wordmark.
-  it('has no raw text in JSX outside code', () => {
+  // Parses every .tsx file: slower than the default 5 s while the whole suite runs in parallel.
+  it('has no raw text in JSX outside code', { timeout: 20_000 }, () => {
     const allowed = new Set(['adnek', 'DB-IP'])
     const bad = sources()
       .filter((p) => p.endsWith('.tsx'))
