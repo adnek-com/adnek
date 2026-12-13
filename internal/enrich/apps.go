@@ -16,6 +16,8 @@ const fingerprintFrames = 5
 var (
 	hexAddrRe = regexp.MustCompile(`0[xX][0-9a-fA-F]+`)
 	numberRe  = regexp.MustCompile(`[0-9]+`)
+	frameRe   = regexp.MustCompile(`^\s*(?:#\d+\s|at\s|\d+:?\s)`)
+	virtRe    = regexp.MustCompile(`\bvirt +([0-9a-fA-F]+)(.*)`)
 )
 
 // applyApp takes the app context of an app event (docs/tracking/mobile-apps.md): version, build and platform, and
@@ -55,23 +57,44 @@ func applyException(ev *event.Event, stack string) {
 }
 
 // ExceptionFingerprint groups exceptions: the first 16 hex characters of SHA-256 over the type and the first five
-// non-empty stack frames, with hex addresses and all numbers (line and column positions, frame indices, offsets)
-// removed, so the same error at the same place groups across builds, devices and app launches.
+// stack frames, with hex addresses and all numbers (line and column positions, frame indices, offsets) removed, so
+// the same error at the same place groups across builds, devices and app launches. Frames are the lines that look
+// like one (#0 …, at …, 0 … or 0: … of native traces); header lines (the message, Dart's pid:, build_id: and
+// isolate_dso_base: of a non-symbolic trace) do not count. A stack without such lines uses its first five non-empty
+// lines. A non-symbolic Dart frame (abs <address> virt <offset> <symbol>) counts by its virt offset, which is the same
+// in every launch of a build (abs is not): such traces group per build until they are symbolicated.
 func ExceptionFingerprint(typ, stack string) string {
-	h := sha256.New()
-	h.Write([]byte(strings.TrimSpace(typ)))
-	n := 0
+	var frames, lines []string
 	for line := range strings.SplitSeq(stack, "\n") {
-		frame := numberRe.ReplaceAllString(hexAddrRe.ReplaceAllString(line, ""), "")
-		frame = strings.Join(strings.Fields(frame), " ")
-		if frame == "" {
-			continue
-		}
-		h.Write([]byte{'\n'})
-		h.Write([]byte(frame))
-		if n++; n == fingerprintFrames {
+		if len(frames) == fingerprintFrames {
 			break
 		}
+		if m := virtRe.FindStringSubmatch(line); m != nil {
+			frames = append(frames, "virt "+strings.TrimLeft(m[1], "0")+" "+normalizeFrame(m[2]))
+			continue
+		}
+		frame := normalizeFrame(line)
+		switch {
+		case frame == "":
+		case frameRe.MatchString(line):
+			frames = append(frames, frame)
+		case len(lines) < fingerprintFrames:
+			lines = append(lines, frame)
+		}
+	}
+	if len(frames) == 0 {
+		frames = lines
+	}
+	h := sha256.New()
+	h.Write([]byte(strings.TrimSpace(typ)))
+	for _, f := range frames {
+		h.Write([]byte{'\n'})
+		h.Write([]byte(f))
 	}
 	return hex.EncodeToString(h.Sum(nil))[:16]
+}
+
+// normalizeFrame drops hex addresses, numbers and repeated blanks from a stack line.
+func normalizeFrame(line string) string {
+	return strings.Join(strings.Fields(numberRe.ReplaceAllString(hexAddrRe.ReplaceAllString(line, ""), "")), " ")
 }

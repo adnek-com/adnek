@@ -167,24 +167,55 @@ func stripInvisible(s string, keepLines bool) string {
 var (
 	emailRe = regexp.MustCompile(`[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}`)
 	ipv4Re  = regexp.MustCompile(`\b(?:\d{1,3}\.){3}\d{1,3}\b`)
-	// ipv6Re finds candidates (hex groups with at least two colons); netip decides.
-	ipv6Re   = regexp.MustCompile(`[0-9A-Fa-f]{0,4}(?::[0-9A-Fa-f]{0,4}){2,7}`)
-	digitsRe = regexp.MustCompile(`\d{8,}`)
+	// ipv6Re finds candidates (hex groups with at least two colons); isIPv6 decides.
+	ipv6Re = regexp.MustCompile(`[0-9A-Fa-f]{0,4}(?::[0-9A-Fa-f]{0,4}){2,7}`)
+	// digitsRe finds runs of 8 or more digits as whole tokens. Its first alternatives match hex addresses (0x…, and
+	// the abs/virt operands of Dart's non-symbolic frames), which scrub keeps: Go's regexp has no lookbehind.
+	digitsRe = regexp.MustCompile(`0[xX][0-9a-fA-F]+|\b(?:abs|virt) +[0-9a-fA-F]+|\b\d{8,}\b`)
 )
 
 // scrub replaces personal data that error messages and stack traces tend to carry: e-mail addresses (<email>), IPv4
-// and IPv6 addresses (<ip>) and runs of 8 or more digits such as phone, account or card numbers (<num>).
-// ponytail: pattern-based; names or free text in messages pass. Apps should not put user data into exceptions.
+// and IPv6 addresses (<ip>) and runs of 8 or more digits such as phone, account or card numbers (<num>). Frame
+// addresses and qualified names (std::vector<int>::at, Foo::bar) stay intact, so traces still group and symbolicate.
+// ponytail: pattern-based; names or free text in messages pass, and so do digits inside identifiers (user12345678).
+// Apps should not put user data into exceptions.
 func scrub(s string) string {
 	s = emailRe.ReplaceAllString(s, "<email>")
 	s = ipv4Re.ReplaceAllString(s, "<ip>")
-	s = ipv6Re.ReplaceAllStringFunc(s, func(m string) string {
-		if a, err := netip.ParseAddr(m); err == nil && a.Is6() {
-			return "<ip>"
+	var b strings.Builder
+	last := 0
+	for _, m := range ipv6Re.FindAllStringIndex(s, -1) {
+		if isIPv6(s, m[0], m[1]) {
+			b.WriteString(s[last:m[0]])
+			b.WriteString("<ip>")
+			last = m[1]
 		}
-		return m
+	}
+	b.WriteString(s[last:])
+	return digitsRe.ReplaceAllStringFunc(b.String(), func(m string) string {
+		if strings.Trim(m, "0123456789") == "" {
+			return "<num>"
+		}
+		return m // a hex address
 	})
-	return digitsRe.ReplaceAllString(s, "<num>")
+}
+
+// isIPv6 reports whether the candidate s[i:j] is an IPv6 address: not part of an identifier (the :: of Foo::bar), with
+// at least two groups and a decimal digit (so ::1 and Bad::Face pass; loopback is not personal), and valid for netip.
+func isIPv6(s string, i, j int) bool {
+	ident := func(c byte) bool { return c == '_' || c >= '0' && c <= '9' || c|0x20 >= 'a' && c|0x20 <= 'z' }
+	if i > 0 && ident(s[i-1]) || j < len(s) && ident(s[j]) {
+		return false
+	}
+	m := s[i:j]
+	groups := 0
+	for g := range strings.SplitSeq(m, ":") {
+		if g != "" {
+			groups++
+		}
+	}
+	a, err := netip.ParseAddr(m)
+	return err == nil && a.Is6() && groups >= 2 && strings.ContainsAny(m, "0123456789")
 }
 
 // cutBytes cuts s to at most n bytes without splitting a UTF-8 sequence.

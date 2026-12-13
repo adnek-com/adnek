@@ -90,7 +90,9 @@ Apps follow their consent mode ([privacy and compliance](../privacy-and-complian
   exclusions, Do Not Track handling and rate limits to apps too.
 - **Error texts are scrubbed** before they reach the queue. The exception type, its message and the stack trace lose
   control, bidi and zero-width characters. E-mail addresses become `<email>`, IPv4 and IPv6 addresses become
-  `<ip>`, and runs of 8 or more digits (phone, account or card numbers) become `<num>`. This is pattern-based, so do
+  `<ip>`, and stand-alone runs of 8 or more digits (phone, account or card numbers) become `<num>`. Frame addresses
+  (`0x…`, Dart's `abs`/`virt` offsets), qualified names such as `Foo::bar` and digits inside identifiers are kept,
+  so traces still group and can be symbolicated. This is pattern-based, so do
   not put user data into exception messages.
 - Stack traces are stored once per exception group and app version (the latest wins). The app's retention period
   removes them together with its events. Deleting the app deletes them too.
@@ -127,7 +129,7 @@ URLs (Flutter web). For a deep link or campaign, the first screen after it carri
 |---|---|---|
 | `app_install` | none | Once, on the first launch after an install. Passive: no action, does not change the bounce rate. Send it together with the first event of the launch and with that event's `url` (a deep link's campaign included): an event with a new campaign starts a new visit, so an install sent ahead of the campaign screen would lose its campaign. |
 | `app_update` | `props.prev_version` | On the first launch with a new version. Passive. Sent like `app_install`. |
-| `exception` | `name` = exception type (1–200), `props.message` (≤ 256), `props.fatal` (`"1"` or `"0"`), `stack` (string) | Handled and unhandled errors; counts as an action. A stack over 16 KiB is cut. adnek groups exceptions by a fingerprint: SHA-256 of the type and the first five stack frames without numbers and hex addresses. |
+| `exception` | `name` = exception type (1–200), `props.message` (≤ 256), `props.fatal` (`"1"` or `"0"`), `stack` (string) | Handled and unhandled errors; counts as an action. A stack over 16 KiB is cut. adnek groups exceptions by a fingerprint: SHA-256 of the type and the first five stack frames (lines such as `#0 …`, `at …` or `0 …`; header lines do not count) without numbers and hex addresses. A non-symbolic Dart frame counts by its `virt` offset, so such traces group per build. |
 
 Everything else uses the existing types: `pageview`, `event` (goals as `goal:<id>`), `outlink`, `download`,
 `search`, `content_impression`, `content_interaction`, `product_view`, `cart_update` and `order`. The user id goes in

@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/adnek-com/adnek/internal/enrich"
 	"github.com/adnek-com/adnek/internal/event"
 	"github.com/adnek-com/adnek/internal/sites"
 )
@@ -130,12 +131,19 @@ func TestAppCookielessIgnoresConsent(t *testing.T) {
 
 func TestScrub(t *testing.T) {
 	for in, want := range map[string]string{
-		"user a.b+c@mail.example.org failed": "user <email> failed",
-		"connect 10.0.0.12:443 refused":      "connect <ip>:443 refused",
-		"host fe80::1 and ::1 down":          "host <ip> and <ip> down",
-		"order 1234567 / iban 12345678":      "order 1234567 / iban <num>",
-		"main.dart:42:7 at 12:30:45":         "main.dart:42:7 at 12:30:45",
-		"version 2.4.1":                      "version 2.4.1",
+		"user a.b+c@mail.example.org failed":  "user <email> failed",
+		"connect 10.0.0.12:443 refused":       "connect <ip>:443 refused",
+		"host fe80::1 and ::1 down":           "host <ip> and ::1 down",
+		"peer [2001:db8:85a3::8a2e:370:7334]": "peer [<ip>]",
+		"order 1234567 / iban 12345678":       "order 1234567 / iban <num>",
+		"main.dart:42:7 at 12:30:45":          "main.dart:42:7 at 12:30:45",
+		"version 2.4.1":                       "version 2.4.1",
+		// Frame addresses and qualified names are kept.
+		"0   MyApp  0x000000019b7f3c2c main + 52":          "0   MyApp  0x000000019b7f3c2c main + 52",
+		"#00 abs 0000007b2c6e1f43 virt 0000000000012e6c x": "#00 abs 0000007b2c6e1f43 virt 0000000000012e6c x",
+		"#01 abs 0000000012345678 virt 0000000012345678":   "#01 abs 0000000012345678 virt 0000000012345678",
+		"std::vector<int>::at Foo::bar Bad::Face a::b":     "std::vector<int>::at Foo::bar Bad::Face a::b",
+		"core::panicking::panic_fmt::h1234567890abcdef":    "core::panicking::panic_fmt::h1234567890abcdef",
 	} {
 		if got := scrub(in); got != want {
 			t.Errorf("scrub(%q) = %q, want %q", in, got, want)
@@ -146,6 +154,40 @@ func TestScrub(t *testing.T) {
 	}
 	if got := cutBytes("aé", 2); got != "a" {
 		t.Errorf("cutBytes = %q", got)
+	}
+}
+
+// TestScrubbedStacksGroup runs native and Dart AOT traces of two launches (other load addresses, DSO base and pid)
+// through scrub and enrich.ExceptionFingerprint: each pair groups, and different places do not.
+func TestScrubbedStacksGroup(t *testing.T) {
+	ios := func(base string) string {
+		return "0   MyApp   0x00000001" + base + "3c2c main + 52\n1   libswiftCore.dylib   0x00000001" + base + "1a10 Swift.Array.subscript.getter + 12\n2   UIKitCore   0x000000019b7f0000 -[UIApplication sendAction:to:from:forEvent:] + 96"
+	}
+	dart := func(pid, base, abs string) string {
+		return "*** *** *** *** *** *** *** *** *** *** *** *** *** *** *** ***\npid: " + pid + ", tid: " + pid + ", name 1.ui\n" +
+			"os: android arch: arm64 comp: yes sim: no\nbuild_id: '0123456789abcdef0123456789abcdef'\n" +
+			"isolate_dso_base: " + base + ", vm_dso_base: " + base + "\nisolate_instructions: " + base + "1000, vm_instructions: " + base + "0000\n" +
+			"    #00 abs 0000007" + abs + "1f43 virt 000000000023ef43 _kDartIsolateSnapshotInstructions+0x1cdf43\n" +
+			"    #01 abs 0000007" + abs + "1a10 virt 000000000023ea10 _kDartIsolateSnapshotInstructions+0x1cda10\n"
+	}
+	other := strings.ReplaceAll(dart("1234", "7b2c4a3000", "b2c6e"), "23ef43", "24ffff")
+	for name, c := range map[string][2]string{
+		"ios":  {ios("9b7f"), ios("0a12")},
+		"dart": {dart("1234", "7b2c4a3000", "b2c6e"), dart("98765", "6e00012000", "e0015")},
+		"cpp":  {"#0 std::vector<int>::at(unsigned long) 0x0000000102345678\n#1 Foo::bar() 0x0000000102345600", "#0 std::vector<int>::at(unsigned long) 0x0000000209876543\n#1 Foo::bar() 0x0000000209876500"},
+		"kotlin": {"java.lang.IllegalStateException: order 12345678 failed\n\tat com.shop.Pay.pay(Pay.kt:42)\n\tat com.shop.Main.run(Main.kt:9)",
+			"java.lang.IllegalStateException: order 87654321 failed\n\tat com.shop.Pay.pay(Pay.kt:42)\n\tat com.shop.Main.run(Main.kt:9)"},
+	} {
+		a, b := enrich.ExceptionFingerprint("E", scrub(c[0])), enrich.ExceptionFingerprint("E", scrub(c[1]))
+		if a != b {
+			t.Errorf("%s: launches group apart (%s, %s):\n%s\n%s", name, a, b, scrub(c[0]), scrub(c[1]))
+		}
+	}
+	if enrich.ExceptionFingerprint("E", scrub(dart("1", "7b2c4a3000", "b2c6e"))) == enrich.ExceptionFingerprint("E", scrub(other)) {
+		t.Error("Dart AOT traces at another virt offset group together")
+	}
+	if s := scrub("#0 std::vector<int>::at 0x0000000102345678\n   0: core::panicking::panic_fmt"); s != "#0 std::vector<int>::at 0x0000000102345678\n   0: core::panicking::panic_fmt" {
+		t.Errorf("names or addresses changed: %q", s)
 	}
 }
 
