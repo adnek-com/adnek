@@ -191,7 +191,8 @@ function useDimensionValues(dimension: string, selected?: string): string[] {
 
 /**
  * The list filters in the card header: source (websites), state, release, environment. Phones get one
- * "Filters (n)" button that opens them, labelled and full width, in a bottom sheet.
+ * "Group filters (n)" button (apart from the toolbar's report Filters) that opens them, labelled and full
+ * width, in a bottom sheet.
  */
 function Filters({
   app,
@@ -260,12 +261,12 @@ function Filters({
     return (
       <>
         <Button size="sm" aria-haspopup="dialog" onClick={() => setOpen(true)}>
-          {n ? t('Filters ({count})', { count: n }) : t('Filters')}
+          {n ? t('Group filters ({count})', { count: n }) : t('Group filters')}
         </Button>
         <Sheet open={open} onOpenChange={setOpen}>
           <SheetContent side="bottom" aria-describedby={undefined}>
             <DialogHeader>
-              <DialogTitle>{t('Filters')}</DialogTitle>
+              <DialogTitle>{t('Group filters')}</DialogTitle>
             </DialogHeader>
             {!app && (
               <Field label={t('Source')}>
