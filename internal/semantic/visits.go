@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/adnek-com/adnek/internal/event"
 	"github.com/adnek-com/adnek/internal/sites"
 )
 
@@ -185,7 +186,7 @@ func NewVisitLog(e *Engine, secret []byte) (*VisitLog, error) {
 // array expression, %[2]s the extra WHERE condition, %[3]d the limit, %[4]s the channel expression (network-aware). FINAL: a queue redelivery must not show an
 // action twice (few rows: the condition selects single visits or one visitor).
 const visitSummarySQL = `SELECT session_id, any(visitor_id), max(consent), min(ts) AS s_start, max(ts),
- count(), countIf(type = 'pageview'), countIf(type = 'event'), countIf(type = 'outlink'), countIf(type = 'download'),
+ countIf(type NOT IN ` + passiveTypes + `), countIf(type = 'pageview'), countIf(type = 'event'), countIf(type = 'outlink'), countIf(type = 'download'),
  any(entry_path), argMaxIf(path, ts, type = 'pageview'), any(toString(%[4]s)), any(referrer_host), any(utm_source),
  any(utm_medium), any(utm_campaign), any(country), any(region), any(city), any(device_type), any(os), any(browser),
  groupUniqArrayArray(%[1]s), countIf(type = 'order'), sumIf(toFloat64(revenue), type = 'order')
@@ -195,7 +196,7 @@ GROUP BY session_id
 ORDER BY s_start DESC, session_id DESC
 LIMIT %[3]d`
 
-// visitActionsSQL lists the actions of one visit in order; %[1]s is the goal array expression.
+// visitActionsSQL lists the actions of one visit in order, with its exceptions; %[1]s is the goal array expression.
 const visitActionsSQL = `SELECT ts, type, path, title, name, value, toFloat64(revenue), props['search'], %[1]s
 FROM events FINAL
 WHERE org_id = ? AND site_id = ? AND ts >= ? AND ts < ? AND session_id = ?
@@ -483,14 +484,20 @@ func (v *VisitLog) Visit(ctx context.Context, orgID, siteID uint32, key string) 
 	return d, visitor.ID, nil
 }
 
-// timeline sets each action's offset from the first action and the time until the next one.
+// timeline sets each action's offset from the first action and the time until the next one. An exception annotates
+// the page it happened on (a passive row, no action): it has no duration and does not cut the action before it short.
 func timeline(as []VisitAction) {
-	for i := range as {
+	next := -1 // the next action that is not an exception
+	for i := len(as) - 1; i >= 0; i-- {
 		as[i].Offset = int64(as[i].TS.Sub(as[0].TS) / time.Second)
-		if i+1 < len(as) {
-			d := int64(as[i+1].TS.Sub(as[i].TS) / time.Second)
+		if as[i].Type == event.TypeException {
+			continue
+		}
+		if next >= 0 {
+			d := int64(as[next].TS.Sub(as[i].TS) / time.Second)
 			as[i].Duration = &d
 		}
+		next = i
 	}
 }
 
