@@ -158,22 +158,30 @@ func exceptionFields(site sites.Site, p *payload, props map[string]string) {
 	}
 }
 
-// httpURLRe finds http(s) URLs in free text (stack frames, messages); lineCol is a frame's trailing :line[:column].
+// urlRe finds URLs in free text (stack frames, messages, routes): http(s) and scheme-relative ones anywhere, and
+// absolute paths that carry a query or fragment after a space, quote, bracket, =, @ or comma (or at the start).
+// lineCol is a frame's trailing :line[:column].
 var (
-	httpURLRe = regexp.MustCompile("(?i)https?://[^\\s\"'<>()\\[\\]{}`]+")
-	lineCol   = regexp.MustCompile(`(:\d+){1,2}$`)
+	urlRe = regexp.MustCompile("(?i)(?:https?:)?//[^\\s\"'<>()\\[\\]{}`]+" +
+		"|(?:^|[\\s\"'(\\[<=@,`])/[^\\s\"'<>()\\[\\]{}`?#]*[?#][^\\s\"'<>()\\[\\]{}`]*")
+	lineCol = regexp.MustCompile(`(:\d+){1,2}$`)
 )
 
-// stripURLQueries removes query strings and fragments from every http(s) URL in s (exception texts, §9: they carry
-// tokens, e-mail addresses and search terms). A stack frame's trailing :line:column survives, so
-// "at f (https://x.example/app.js?v=3:10:5)" becomes "at f (https://x.example/app.js:10:5)".
+// stripURLQueries removes query strings and fragments from every URL in s (exception texts, §9: they carry tokens,
+// e-mail addresses and search terms): "GET /api/users?email=a@b.c 500" becomes "GET /api/users 500". A stack frame's
+// trailing :line:column survives, so "at f (https://x.example/app.js?v=3:10:5)" becomes
+// "at f (https://x.example/app.js:10:5)".
 func stripURLQueries(s string) string {
-	return httpURLRe.ReplaceAllStringFunc(s, func(u string) string {
-		i := strings.IndexAny(u, "?#")
+	return urlRe.ReplaceAllStringFunc(s, func(u string) string {
+		i := strings.IndexAny(u, "?#") // the leading boundary of a path is never ? or #
 		if i < 0 {
 			return u
 		}
-		return u[:i] + lineCol.FindString(u[i:])
+		tail := lineCol.FindString(u[i:])
+		if last := u[len(u)-1:]; tail == "" && strings.ContainsAny(last, ",.;") { // prose punctuation after the URL
+			tail = last
+		}
+		return u[:i] + tail
 	})
 }
 

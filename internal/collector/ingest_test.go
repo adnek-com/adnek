@@ -341,6 +341,25 @@ func TestStripURLQueries(t *testing.T) {
 		"see HTTP://X.example/p#frag and http://y.example": "see HTTP://X.example/p and http://y.example",
 		"no url ?q=1": "no url ?q=1",
 		"Shop + 12345678 https://cdn.example/a.js?x=1": "Shop + 12345678 https://cdn.example/a.js",
+		// Scheme-relative URLs and absolute paths with a query or fragment.
+		"load //cdn.example/x.js?token=abc failed": "load //cdn.example/x.js failed",
+		"GET /api/users?email=a@b.c 500":           "GET /api/users 500",
+		"/users/:id?x=1":                           "/users/:id",
+		"/users/:id#top":                           "/users/:id",
+		"fetch(\"/api/q?s=secret\") failed":        "fetch(\"/api/q\") failed",
+		"url=/a?b=1, next=/c#d":                    "url=/a, next=/c",
+		"see /docs?q=1.":                           "see /docs.",
+		"at f (/app/a.js?v=1:10:5)":                "at f (/app/a.js:10:5)",
+		// Stack frame formats survive.
+		"    at fn (https://x/a.js?v=1:10:5)": "    at fn (https://x/a.js:10:5)",
+		"fn@https://x/a.js?v=1:10:5":          "fn@https://x/a.js:10:5",
+		"fn@/a.js?v=1:10:5":                   "fn@/a.js:10:5",
+		"  File \"/app/x.py\", line 3, in f":  "  File \"/app/x.py\", line 3, in f",
+		"\t/srv/x.go:12 +0x1d":                "\t/srv/x.go:12 +0x1d",
+		"#0 /var/www/x.php(12): f()":          "#0 /var/www/x.php(12): f()",
+		"#1 {main}":                           "#1 {main}",
+		"a/b?c and 1/2? and path / ? x":       "a/b?c and 1/2? and path / ? x",
+		"x // comment?":                       "x // comment?",
 	} {
 		if got := stripURLQueries(in); got != want {
 			t.Errorf("stripURLQueries(%q) = %q, want %q", in, got, want)
