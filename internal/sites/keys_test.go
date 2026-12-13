@@ -17,6 +17,16 @@ func TestNormalizeKey(t *testing.T) {
 	if err != nil || name != "Website" || !slices.Equal(got, []string{"https://www.example.com", "http://localhost:5173"}) {
 		t.Fatalf("got %q %v %v", name, got, err)
 	}
+	// Default ports are dropped (browsers never send them in Origin), other ports kept; host and scheme lower-cased.
+	got, err = NormalizeKey(&name, []string{"HTTPS://X.Example:443", "https://x.example", "http://x.example:80/", "https://x.example:8443",
+		"http://x.example:443", "https://[::1]:443", "https://y.example:"})
+	if want := []string{"https://x.example", "http://x.example", "https://x.example:8443", "http://x.example:443", "https://[::1]",
+		"https://y.example"}; err != nil || !slices.Equal(got, want) {
+		t.Errorf("ports: %v %v, want %v", got, err, want)
+	}
+	if !(Key{AllowedOrigins: got}).AllowsOrigin("https://x.example") {
+		t.Error("the browser's origin does not match a key saved with :443")
+	}
 	for _, bad := range []string{"www.example.com", "https://x.example/path", "ftp://x.example", "https://u@x.example", "https://x.example?q=1"} {
 		n := "k"
 		if _, err := NormalizeKey(&n, []string{bad}); !errors.Is(err, ErrInvalidKey) {

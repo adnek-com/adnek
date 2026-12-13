@@ -57,8 +57,8 @@ func (k Key) AllowsOrigin(origin string) bool {
 	return slices.Contains(k.AllowedOrigins, origin)
 }
 
-// NormalizeKey trims the name and normalises the allowed origins in place (lower case, no trailing slash, duplicates
-// dropped) and checks them; errors wrap ErrInvalidKey.
+// NormalizeKey trims the name and normalises the allowed origins (lower case, no trailing slash, no default port, as
+// browsers send them in Origin; duplicates dropped) and checks them; errors wrap ErrInvalidKey.
 func NormalizeKey(name *string, origins []string) ([]string, error) {
 	*name = strings.TrimSpace(*name)
 	if *name == "" || utf8.RuneCountInString(*name) > MaxKeyName {
@@ -67,7 +67,7 @@ func NormalizeKey(name *string, origins []string) ([]string, error) {
 	out := make([]string, 0, len(origins))
 	for _, o := range origins {
 		o = strings.TrimSuffix(strings.ToLower(strings.TrimSpace(o)), "/")
-		if o == "" || slices.Contains(out, o) {
+		if o == "" {
 			continue
 		}
 		u, err := url.Parse(o)
@@ -75,7 +75,12 @@ func NormalizeKey(name *string, origins []string) ([]string, error) {
 			u.Path != "" || u.RawQuery != "" || u.Fragment != "" || len(o) > maxOrigin {
 			return nil, fmt.Errorf("%w: %q is not an origin such as https://www.example.com", ErrInvalidKey, o)
 		}
-		out = append(out, o)
+		if p := u.Port(); p == "" || (u.Scheme == "https" && p == "443") || (u.Scheme == "http" && p == "80") {
+			o = strings.TrimSuffix(o, ":"+p)
+		}
+		if !slices.Contains(out, o) {
+			out = append(out, o)
+		}
 	}
 	if len(out) > MaxAllowedOrigins {
 		return nil, fmt.Errorf("%w: at most %d allowed origins", ErrInvalidKey, MaxAllowedOrigins)
