@@ -44,8 +44,10 @@ describe('errorMetricLabel', () => {
   })
 
   it('names the release dimension, never its id', () => {
-    expect(dimensionColumns('exception_release', ['exceptions', 'crashes', 'visitors'], true, {
-      kind: 'website',
-    }).map((c) => c.header)).toEqual(['Release', 'Errors', 'Unhandled', 'Visitors'])
+    expect(
+      dimensionColumns('exception_release', ['exceptions', 'crashes', 'visitors'], true, {
+        kind: 'website',
+      }).map((c) => c.header),
+    ).toEqual(['Release', 'Errors', 'Unhandled', 'Visitors'])
   })
 })
