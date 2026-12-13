@@ -212,6 +212,7 @@ const PATH_FEATURE: Record<string, FeatureId> = {
   subscriptions: 'subscriptions',
   funnels: 'funnels',
   transitions: 'behavior',
+  paths: 'behavior',
   engagement: 'behavior',
   performance: 'performance',
   insights: 'insights',

@@ -5,6 +5,7 @@ describe('featureOfPath', () => {
   it('maps feature reports and leaves core areas alone', () => {
     expect(featureOfPath('/sites/1/ecommerce/products')).toBe('ecommerce')
     expect(featureOfPath('/sites/1/transitions')).toBe('behavior')
+    expect(featureOfPath('/sites/1/paths')).toBe('behavior')
     expect(featureOfPath('/sites/12/search')).toBe('internal_search')
     expect(featureOfPath('/sites/1/pages')).toBeUndefined()
     expect(featureOfPath('/sites/1')).toBeUndefined()
