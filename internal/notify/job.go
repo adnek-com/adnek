@@ -73,6 +73,10 @@ func (j *Job) RunOnce(ctx context.Context) (ran bool, err error) {
 		}
 	}
 
+	if err := s.errorGroupEvents(ctx, now); err != nil { // errors.go: error_group webhooks
+		s.log().Error("error group webhooks failed", "err", err)
+	}
+
 	reports, err := s.Store.EnabledReports(ctx)
 	if err != nil {
 		return true, err

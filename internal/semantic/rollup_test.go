@@ -11,14 +11,14 @@ import (
 func TestRollupMirrorsMetricExpressions(t *testing.T) {
 	want := map[string][3]string{ // expr, pageExpr, sessionExpr
 		"visitors":           {"uniq(visitor_id)", "uniqIf(visitor_id, type = 'pageview')", "uniq(s_visitor)"},
-		"visits":             {"uniq(session_id)", "uniqIf(session_id, type = 'pageview')", "count()"},
+		"visits":             {"uniqIf(session_id, session_id != 0)", "uniqIf(session_id, type = 'pageview')", "count()"},
 		"pageviews":          {"countIf(type = 'pageview')", "", "sum(s_pv)"},
 		"events":             {"countIf(type = 'event')", "", "sum(s_ev)"},
 		"outlinks":           {"countIf(type = 'outlink')", "", "sum(s_ol)"},
 		"downloads":          {"countIf(type = 'download')", "", "sum(s_dl)"},
 		"bounce_rate":        {"", "", "round(100 * countIf(s_actions = 1) / count(), 1)"},
 		"avg_visit_duration": {"", "", "round(sum(round(s_dur * 1000)) / count() / 1000)"},
-		"views_per_visit": {"round(countIf(type = 'pageview') / greatest(uniq(session_id), 1), 2)",
+		"views_per_visit": {"round(countIf(type = 'pageview') / greatest(uniqIf(session_id, session_id != 0), 1), 2)",
 			"round(countIf(type = 'pageview') / greatest(uniqIf(session_id, type = 'pageview'), 1), 2)",
 			"round(sum(s_pv) / greatest(count(), 1), 2)"},
 	}

@@ -44,3 +44,40 @@ func testAdopt(t *testing.T, s Store) {
 		t.Fatal(err)
 	}
 }
+
+func TestMemoryLive(t *testing.T) { testLive(t, NewMemory(30*time.Minute, 0)) }
+
+// testLive: Live finds the visit that is live at a time without starting one, and does not extend it (site 11: no
+// other subtest uses it).
+func testLive(t *testing.T, s Store) {
+	t.Helper()
+	ctx := t.Context()
+	t0 := time.Now().Truncate(time.Millisecond)
+	if _, ok, err := s.Live(ctx, 11, 1, t0); err != nil || ok {
+		t.Fatalf("live visit before any event: %v %v", ok, err)
+	}
+	if _, ok, _ := s.Live(ctx, 11, 1, t0); ok {
+		t.Fatal("Live started a visit")
+	}
+	v, err := s.Session(ctx, 11, 1, t0, Attribution{Channel: "search", EntryPath: "/"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, at := range []time.Time{t0.Add(29 * time.Minute), t0.Add(-29 * time.Minute)} {
+		got, ok, err := s.Live(ctx, 11, 1, at)
+		if err != nil || !ok || got.ID != v.ID || got.Channel != "search" {
+			t.Errorf("Live at %v: %+v %v %v", at.Sub(t0), got, ok, err)
+		}
+	}
+	if _, ok, _ := s.Live(ctx, 11, 1, t0.Add(31*time.Minute)); ok {
+		t.Error("a visit idle for longer than the timeout is live")
+	}
+	// Live did not move the visit's latest event: a pageview 31 minutes after the first starts a new visit.
+	next, err := s.Session(ctx, 11, 1, t0.Add(31*time.Minute), Attribution{})
+	if err != nil || next.ID == v.ID {
+		t.Errorf("Live extended the visit: %+v %v", next, err)
+	}
+	if _, ok, _ := s.Live(ctx, 11, 2, t0); ok {
+		t.Error("another visitor's visit is live")
+	}
+}

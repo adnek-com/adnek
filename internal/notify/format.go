@@ -192,6 +192,8 @@ func ruleText(l labels, r AlertRule, currency string) string {
 		keys = ruleKeys[PeriodDay]
 	}
 	switch r.Condition {
+	case NewErrorGroup:
+		return l.t("New or regressed error groups")
 	case TrackingStopped:
 		if r.Threshold == 1 {
 			return l.t("No events for 1 hour")

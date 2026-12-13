@@ -507,7 +507,7 @@ func (v *VisitLog) Visitor(ctx context.Context, orgID, siteID uint32, key string
 		now := v.now().UTC()
 		lo, hi = now.Add(-profileLookback), now.Add(time.Hour)
 	}
-	list, err := v.summaries(ctx, orgID, siteID, lo, hi, "visitor_id = ?", []any{ref.ID}, profileMaxVisits+1)
+	list, err := v.summaries(ctx, orgID, siteID, lo, hi, "visitor_id = ? AND "+linked, []any{ref.ID}, profileMaxVisits+1)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -534,7 +534,7 @@ func (v *VisitLog) User(ctx context.Context, orgID, siteID uint32, userID string
 	now := v.now().UTC()
 	lo, hi := now.Add(-profileLookback), now.Add(time.Hour)
 	list, err := v.summaries(ctx, orgID, siteID, lo, hi,
-		"session_id IN (SELECT session_id FROM events WHERE org_id = ? AND site_id = ? AND ts >= ? AND ts < ? AND user_id = ?)",
+		"session_id IN (SELECT session_id FROM events WHERE org_id = ? AND site_id = ? AND ts >= ? AND ts < ? AND user_id = ? AND "+linked+")",
 		[]any{orgID, siteID, lo, hi, userID}, profileMaxVisits+1)
 	if err != nil {
 		return nil, err

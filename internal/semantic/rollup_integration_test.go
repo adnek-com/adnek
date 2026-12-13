@@ -215,7 +215,7 @@ func TestIntegrationRollupEquivalence(t *testing.T) {
 			erase = append(erase, e.SessionID)
 		}
 	}
-	if err := db.DeleteVisits(ctx, 1, 1, erase); err != nil {
+	if err := db.DeleteVisits(ctx, 1, 1, erase, nil, nil); err != nil {
 		t.Fatal(err)
 	}
 	// Retention at a UTC midnight: a cutoff within a day deletes events by ts but visit rows by start, so the raw and

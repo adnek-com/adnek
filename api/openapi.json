@@ -67,14 +67,15 @@
             "$ref": "#/components/schemas/Targets"
           },
           "condition": {
-            "description": "above/below compare the value with threshold; change_pct_up/down compare with the previous period (percent, or percentage points for percent metrics); tracking_stopped fires when the site has received no event for threshold hours (metric, period and filter play no part; filter must be empty); unusual fires when the value leaves the range expected from the same weekday (and hour) of the last baseline_weeks weeks.",
+            "description": "above/below compare the value with threshold; change_pct_up/down compare with the previous period (percent, or percentage points for percent metrics); tracking_stopped fires when the site has received no event for threshold hours (metric, period and filter play no part; filter must be empty); unusual fires when the value leaves the range expected from the same weekday (and hour) of the last baseline_weeks weeks; new_error_group sends, for every period in which they occur, the error groups first seen in it or back after being resolved (ignored groups never; metric and threshold play no part, filter must be empty).",
             "enum": [
               "above",
               "below",
               "change_pct_up",
               "change_pct_down",
               "tracking_stopped",
-              "unusual"
+              "unusual",
+              "new_error_group"
             ],
             "type": "string"
           },
@@ -149,7 +150,8 @@
               "change_pct_up",
               "change_pct_down",
               "tracking_stopped",
-              "unusual"
+              "unusual",
+              "new_error_group"
             ],
             "type": "string"
           },
@@ -201,14 +203,15 @@
             "type": "integer"
           },
           "condition": {
-            "description": "above/below compare the value with threshold; change_pct_up/down compare with the previous period (percent, or percentage points for percent metrics); tracking_stopped fires when the site has received no event for threshold hours (metric, period and filter play no part; filter must be empty); unusual fires when the value leaves the range expected from the same weekday (and hour) of the last baseline_weeks weeks.",
+            "description": "above/below compare the value with threshold; change_pct_up/down compare with the previous period (percent, or percentage points for percent metrics); tracking_stopped fires when the site has received no event for threshold hours (metric, period and filter play no part; filter must be empty); unusual fires when the value leaves the range expected from the same weekday (and hour) of the last baseline_weeks weeks; new_error_group sends, for every period in which they occur, the error groups first seen in it or back after being resolved (ignored groups never; metric and threshold play no part, filter must be empty).",
             "enum": [
               "above",
               "below",
               "change_pct_up",
               "change_pct_down",
               "tracking_stopped",
-              "unusual"
+              "unusual",
+              "new_error_group"
             ],
             "type": "string"
           },
@@ -267,14 +270,15 @@
             "$ref": "#/components/schemas/Targets"
           },
           "condition": {
-            "description": "above/below compare the value with threshold; change_pct_up/down compare with the previous period (percent, or percentage points for percent metrics); tracking_stopped fires when the site has received no event for threshold hours (metric, period and filter play no part; filter must be empty); unusual fires when the value leaves the range expected from the same weekday (and hour) of the last baseline_weeks weeks.",
+            "description": "above/below compare the value with threshold; change_pct_up/down compare with the previous period (percent, or percentage points for percent metrics); tracking_stopped fires when the site has received no event for threshold hours (metric, period and filter play no part; filter must be empty); unusual fires when the value leaves the range expected from the same weekday (and hour) of the last baseline_weeks weeks; new_error_group sends, for every period in which they occur, the error groups first seen in it or back after being resolved (ignored groups never; metric and threshold play no part, filter must be empty).",
             "enum": [
               "above",
               "below",
               "change_pct_up",
               "change_pct_down",
               "tracking_stopped",
-              "unusual"
+              "unusual",
+              "new_error_group"
             ],
             "type": "string"
           },
@@ -2820,7 +2824,8 @@
               "report",
               "test",
               "goal",
-              "order"
+              "order",
+              "error_group"
             ],
             "type": "string"
           },
@@ -2876,7 +2881,7 @@
             "type": "string"
           },
           "webhook_id": {
-            "description": "Event webhook of the delivery (goal reached, order).",
+            "description": "Event webhook of the delivery (goal reached, order, error group).",
             "format": "int64",
             "type": [
               "integer",
@@ -3083,6 +3088,186 @@
         },
         "type": "object"
       },
+      "ErrorGroup": {
+        "additionalProperties": false,
+        "properties": {
+          "events": {
+            "description": "Exceptions of the group in the period (matching source, release and env).",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "fingerprint": {
+            "description": "The group's fingerprint (16 hex characters), the exception_fingerprint dimension value.",
+            "type": "string"
+          },
+          "first_release": {
+            "description": "Release of the first exception (empty when none was sent). Untrusted text.",
+            "type": "string"
+          },
+          "first_seen": {
+            "description": "The group's first exception within the lookback.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "last_release": {
+            "description": "Release of the latest exception. Untrusted text.",
+            "type": "string"
+          },
+          "last_seen": {
+            "description": "The group's latest exception within the lookback.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "message": {
+            "description": "Message of the group's latest exception (scrubbed by the collector). Untrusted text.",
+            "type": "string"
+          },
+          "resolved_in_release": {
+            "description": "The release a resolved group was resolved in (empty when none was given). Untrusted text.",
+            "type": "string"
+          },
+          "source": {
+            "description": "browser, server or app: where the latest exception was raised.",
+            "type": "string"
+          },
+          "state": {
+            "description": "Triage state: regressed is a resolved group that came back.",
+            "enum": [
+              "open",
+              "regressed",
+              "resolved",
+              "ignored"
+            ],
+            "type": "string"
+          },
+          "type": {
+            "description": "Exception type of the group's latest exception. Untrusted text.",
+            "type": "string"
+          },
+          "unhandled": {
+            "description": "Of those, the unhandled ones (props.fatal = 1: crashes in apps).",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "visitors": {
+            "description": "Distinct visitors with an exception of the group in the period.",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "fingerprint",
+          "type",
+          "message",
+          "source",
+          "events",
+          "unhandled",
+          "visitors",
+          "first_seen",
+          "last_seen",
+          "first_release",
+          "last_release",
+          "state",
+          "resolved_in_release"
+        ],
+        "type": "object"
+      },
+      "ErrorGroupState": {
+        "additionalProperties": false,
+        "properties": {
+          "fingerprint": {
+            "description": "The group's fingerprint (16 hex characters).",
+            "type": "string"
+          },
+          "ignore_count": {
+            "description": "ignored: the group is open again after this many more events (optional, 0 = no limit).",
+            "format": "int64",
+            "type": "integer"
+          },
+          "ignored_until": {
+            "description": "ignored: the group is open again from this time (optional).",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "note": {
+            "description": "Free text, e.g. a ticket link (at most 500 characters). Written by org members: untrusted text.",
+            "type": "string"
+          },
+          "resolved_in_release": {
+            "description": "resolved: the release that fixes the group (optional).",
+            "type": "string"
+          },
+          "state": {
+            "description": "The stored state; listErrorGroups and getException show a resolved group that came back as regressed.",
+            "enum": [
+              "open",
+              "resolved",
+              "ignored"
+            ],
+            "type": "string"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "fingerprint",
+          "state",
+          "resolved_in_release",
+          "ignored_until",
+          "ignore_count",
+          "note",
+          "updated_at"
+        ],
+        "type": "object"
+      },
+      "ErrorGroupStateInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "ignore_count": {
+            "description": "ignored: open again after this many more events.",
+            "format": "int64",
+            "maximum": 1000000,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "ignored_until": {
+            "description": "ignored: open again from this time.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "note": {
+            "description": "Free text, e.g. a ticket link.",
+            "maxLength": 500,
+            "type": "string"
+          },
+          "resolved_in_release": {
+            "description": "resolved: the release that fixes it; events of older releases seen before do not reopen it.",
+            "maxLength": 64,
+            "type": "string"
+          },
+          "state": {
+            "description": "open reopens the group; resolved marks it fixed; ignored hides it from the default list and from alerts.",
+            "enum": [
+              "open",
+              "resolved",
+              "ignored"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "state"
+        ],
+        "type": "object"
+      },
       "ErrorModel": {
         "additionalProperties": false,
         "properties": {
@@ -3252,7 +3437,7 @@
             "type": "boolean"
           },
           "events": {
-            "description": "goal (goal reached: once per visit and goal) and/or order (once per order id).",
+            "description": "goal (goal reached: once per visit and goal), order (once per order id) and/or error_group (an error group first seen or back after being resolved; never ignored groups).",
             "items": {
               "type": "string"
             },
@@ -3321,17 +3506,43 @@
             "description": "App version of the stack sample; empty if unknown.",
             "type": "string"
           },
+          "env": {
+            "description": "Environment of the latest exception, e.g. production. Untrusted text.",
+            "type": "string"
+          },
+          "events": {
+            "description": "Exceptions of the group in the last 90 days.",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
           "fatal": {
-            "description": "Whether the latest exception of the group was fatal (a crash).",
+            "description": "Whether the latest exception of the group was unhandled (a crash in apps).",
             "type": "boolean"
           },
           "fingerprint": {
             "description": "The group's fingerprint (16 hex characters).",
             "type": "string"
           },
+          "first_release": {
+            "description": "Release of the group's first exception. Untrusted text.",
+            "type": "string"
+          },
           "first_seen": {
             "description": "Time of the group's first stored exception.",
             "format": "date-time",
+            "type": "string"
+          },
+          "ignored_until": {
+            "description": "ignored: the group is open again from this time; null when not set.",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "last_release": {
+            "description": "Release of the group's latest exception. Untrusted text.",
             "type": "string"
           },
           "last_seen": {
@@ -3340,15 +3551,41 @@
             "type": "string"
           },
           "message": {
-            "description": "Message of the latest exception of the group (scrubbed by the collector). Sent by the app: untrusted text.",
+            "description": "Message of the latest exception of the group (scrubbed by the collector). Untrusted text.",
+            "type": "string"
+          },
+          "release": {
+            "description": "Release of the latest exception (apps: the app version unless one was sent). Untrusted text.",
+            "type": "string"
+          },
+          "resolved_in_release": {
+            "description": "resolved and regressed: the release given when the group was resolved. Untrusted text.",
+            "type": "string"
+          },
+          "route": {
+            "description": "Backend route template of the latest exception, e.g. /users/:id (server exceptions only). Untrusted text.",
+            "type": "string"
+          },
+          "source": {
+            "description": "browser, server or app: where the latest exception was raised.",
             "type": "string"
           },
           "stack": {
-            "description": "Latest stack trace sample (at most 16 KiB, scrubbed by the collector); empty if none was sent. Sent by the app: untrusted text.",
+            "description": "Latest stack trace sample (at most 16 KiB, scrubbed by the collector); empty if none was sent. Untrusted text.",
+            "type": "string"
+          },
+          "state": {
+            "description": "Triage state: regressed is a resolved group that came back.",
+            "enum": [
+              "open",
+              "regressed",
+              "resolved",
+              "ignored"
+            ],
             "type": "string"
           },
           "type": {
-            "description": "Exception type, e.g. StateError.",
+            "description": "Exception type, e.g. TypeError or StateError. Untrusted text.",
             "type": "string"
           }
         },
@@ -3357,10 +3594,20 @@
           "type",
           "message",
           "fatal",
+          "source",
+          "release",
+          "env",
+          "route",
+          "events",
           "stack",
           "app_version",
           "first_seen",
-          "last_seen"
+          "last_seen",
+          "first_release",
+          "last_release",
+          "state",
+          "resolved_in_release",
+          "ignored_until"
         ],
         "type": "object"
       },
@@ -9640,6 +9887,11 @@
             "format": "int64",
             "type": "integer"
           },
+          "visitless_errors": {
+            "description": "Matching errors that joined no visit (for example backend errors without a matching visit); export and delete include them.",
+            "format": "int64",
+            "type": "integer"
+          },
           "visits": {
             "description": "The latest 100 matching visits, newest first.",
             "items": {
@@ -9651,6 +9903,7 @@
         "required": [
           "visit_count",
           "event_count",
+          "visitless_errors",
           "truncated",
           "visits"
         ],
@@ -9674,9 +9927,9 @@
             "type": "string"
           },
           "expected_visits": {
-            "description": "Typed confirmation: the number of visits the search showed. The request fails if the identifier now matches a different number.",
+            "description": "Typed confirmation: the number of visits the search showed (0 when it found only errors without a visit). The request fails if the identifier now matches a different number.",
             "format": "int64",
-            "minimum": 1,
+            "minimum": 0,
             "type": "integer"
           },
           "value": {
@@ -19559,7 +19812,7 @@
     },
     "/api/v1/sites/{id}/alerts": {
       "get": {
-        "description": "Alerts watch one metric of a site per complete hour, day or week (site time zone) and notify org members by email and notification channels once when the condition starts to hold and once when it stops. Two more conditions: tracking_stopped (no event on the site for threshold hours) and unusual (the value leaves the range expected from the same weekday, and hour, of the last baseline_weeks weeks). Reading needs stats:read on the site, writing alerts:write.",
+        "description": "Alerts watch one metric of a site per complete hour, day or week (site time zone) and notify org members by email and notification channels once when the condition starts to hold and once when it stops. Two more conditions: tracking_stopped (no event on the site for threshold hours) and unusual (the value leaves the range expected from the same weekday, and hour, of the last baseline_weeks weeks); new_error_group sends, for every period with them, the error groups first seen in it or back after being resolved (ignored groups never). Reading needs stats:read on the site, writing alerts:write.",
         "operationId": "listAlerts",
         "parameters": [
           {
@@ -19614,7 +19867,7 @@
         "x-adnek-permission": "stats:read"
       },
       "post": {
-        "description": "Alerts watch one metric of a site per complete hour, day or week (site time zone) and notify org members by email and notification channels once when the condition starts to hold and once when it stops. Two more conditions: tracking_stopped (no event on the site for threshold hours) and unusual (the value leaves the range expected from the same weekday, and hour, of the last baseline_weeks weeks). Reading needs stats:read on the site, writing alerts:write.",
+        "description": "Alerts watch one metric of a site per complete hour, day or week (site time zone) and notify org members by email and notification channels once when the condition starts to hold and once when it stops. Two more conditions: tracking_stopped (no event on the site for threshold hours) and unusual (the value leaves the range expected from the same weekday, and hour, of the last baseline_weeks weeks); new_error_group sends, for every period with them, the error groups first seen in it or back after being resolved (ignored groups never). Reading needs stats:read on the site, writing alerts:write.",
         "operationId": "createAlert",
         "parameters": [
           {
@@ -19748,7 +20001,7 @@
     },
     "/api/v1/sites/{id}/alerts/{alertId}": {
       "delete": {
-        "description": "Deletes the alert and its delivery log. Alerts watch one metric of a site per complete hour, day or week (site time zone) and notify org members by email and notification channels once when the condition starts to hold and once when it stops. Two more conditions: tracking_stopped (no event on the site for threshold hours) and unusual (the value leaves the range expected from the same weekday, and hour, of the last baseline_weeks weeks). Reading needs stats:read on the site, writing alerts:write.",
+        "description": "Deletes the alert and its delivery log. Alerts watch one metric of a site per complete hour, day or week (site time zone) and notify org members by email and notification channels once when the condition starts to hold and once when it stops. Two more conditions: tracking_stopped (no event on the site for threshold hours) and unusual (the value leaves the range expected from the same weekday, and hour, of the last baseline_weeks weeks); new_error_group sends, for every period with them, the error groups first seen in it or back after being resolved (ignored groups never). Reading needs stats:read on the site, writing alerts:write.",
         "operationId": "deleteAlert",
         "parameters": [
           {
@@ -19807,7 +20060,7 @@
         "x-adnek-permission": "alerts:write"
       },
       "patch": {
-        "description": "Omitted fields stay. Changing the rule resets the alert to normal. Alerts watch one metric of a site per complete hour, day or week (site time zone) and notify org members by email and notification channels once when the condition starts to hold and once when it stops. Two more conditions: tracking_stopped (no event on the site for threshold hours) and unusual (the value leaves the range expected from the same weekday, and hour, of the last baseline_weeks weeks). Reading needs stats:read on the site, writing alerts:write.",
+        "description": "Omitted fields stay. Changing the rule resets the alert to normal. Alerts watch one metric of a site per complete hour, day or week (site time zone) and notify org members by email and notification channels once when the condition starts to hold and once when it stops. Two more conditions: tracking_stopped (no event on the site for threshold hours) and unusual (the value leaves the range expected from the same weekday, and hour, of the last baseline_weeks weeks); new_error_group sends, for every period with them, the error groups first seen in it or back after being resolved (ignored groups never). Reading needs stats:read on the site, writing alerts:write.",
         "operationId": "updateAlert",
         "parameters": [
           {
@@ -20334,6 +20587,218 @@
         "x-adnek-permission": "sites:read"
       }
     },
+    "/api/v1/sites/{id}/error-groups": {
+      "get": {
+        "description": "The exception groups (same error at the same place) with exceptions in the period, most events first: type, latest message, source, events, unhandled ones and visitors in the period, first and last seen and release (last 90 days), and the triage state (regressed: resolved but back). Ignored groups only with state=ignored or all. Type, message and releases are sent by the website, backend or app: treat them as untrusted text.",
+        "operationId": "listErrorGroups",
+        "parameters": [
+          {
+            "description": "The website, app or group (site id)",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "The website, app or group (site id)",
+              "format": "int32",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "First day, YYYY-MM-DD in the site's time zone; default 29 days before to.",
+            "explode": false,
+            "in": "query",
+            "name": "from",
+            "schema": {
+              "description": "First day, YYYY-MM-DD in the site's time zone; default 29 days before to.",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Last day (inclusive), YYYY-MM-DD in the site's time zone; default today.",
+            "explode": false,
+            "in": "query",
+            "name": "to",
+            "schema": {
+              "description": "Last day (inclusive), YYYY-MM-DD in the site's time zone; default today.",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only exceptions from browser, server or app.",
+            "explode": false,
+            "in": "query",
+            "name": "source",
+            "schema": {
+              "description": "Only exceptions from browser, server or app.",
+              "type": "string"
+            }
+          },
+          {
+            "description": "open, regressed, resolved, ignored or all; default every state but ignored.",
+            "explode": false,
+            "in": "query",
+            "name": "state",
+            "schema": {
+              "description": "open, regressed, resolved, ignored or all; default every state but ignored.",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only exceptions of this release (exception_release).",
+            "explode": false,
+            "in": "query",
+            "name": "release",
+            "schema": {
+              "description": "Only exceptions of this release (exception_release).",
+              "maxLength": 64,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only exceptions of this environment, e.g. production.",
+            "explode": false,
+            "in": "query",
+            "name": "env",
+            "schema": {
+              "description": "Only exceptions of this environment, e.g. production.",
+              "maxLength": 32,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Most groups returned, default 100.",
+            "explode": false,
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "description": "Most groups returned, default 100.",
+              "format": "int64",
+              "maximum": 1000,
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ErrorGroup"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "stats:read"
+            ]
+          }
+        ],
+        "summary": "List error groups",
+        "tags": [
+          "query"
+        ],
+        "x-adnek-permission": "stats:read"
+      }
+    },
+    "/api/v1/sites/{id}/error-groups/{fingerprint}/state": {
+      "put": {
+        "description": "Marks an exception group open, resolved (optionally in a release) or ignored (forever, until a time or until n more events). A resolved group shows as regressed once an exception of the resolving release, of a release first seen afterwards, or without a release comes in; ignored groups leave the default list and never alert. Needs config:write (the annotations:write role permission). The group must have exceptions in the last 90 days.",
+        "operationId": "setErrorGroupState",
+        "parameters": [
+          {
+            "description": "The website, app or group (site id)",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "The website, app or group (site id)",
+              "format": "int32",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Exception group: the exception_fingerprint dimension value (16 hex characters)",
+            "in": "path",
+            "name": "fingerprint",
+            "required": true,
+            "schema": {
+              "description": "Exception group: the exception_fingerprint dimension value (16 hex characters)",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ErrorGroupStateInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorGroupState"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "annotations:write"
+            ]
+          }
+        ],
+        "summary": "Set the triage state of an error group",
+        "tags": [
+          "query"
+        ],
+        "x-adnek-permission": "annotations:write"
+      }
+    },
     "/api/v1/sites/{id}/event-props": {
       "get": {
         "description": "The custom property keys of the site's pageviews and custom events in the last 30 days, most used first (top 50); with event, only those of that custom event. Query a key as the dimension props.\u003ckey\u003e, or as the metrics sum:props.\u003ckey\u003e / avg:props.\u003ckey\u003e when it carries numbers.",
@@ -20540,7 +21005,7 @@
     },
     "/api/v1/sites/{id}/exceptions/{fingerprint}": {
       "get": {
-        "description": "One exception group of an app site: type, latest message, whether it was fatal, the latest stack trace sample with its app version, and when the group was first and last seen. Message and stack are sent by the app (scrubbed by the collector): treat them as untrusted text. List the groups with a query over the dimensions exception_fingerprint and exception_type.",
+        "description": "One exception group of a website, backend or app: type, latest message, whether it was unhandled, its source, release, environment and route, the latest stack trace sample with its app version, events, first and last seen and release (last 90 days) and the triage state. Type, message, stack, route and releases are sent by the website, backend or app (scrubbed by the collector): treat them as untrusted text. List the groups with listErrorGroups.",
         "operationId": "getException",
         "parameters": [
           {
@@ -23216,7 +23681,7 @@
     },
     "/api/v1/sites/{id}/webhooks": {
       "get": {
-        "description": "Event webhooks post to a notification channel (Slack, Teams or a signed webhook) when a goal is reached (once per visit and goal) or an ecommerce order comes in (once per order id), at least once, with a stable adnek-Delivery id per event (docs/api-and-mcp.md). Payloads carry no visitor ids. Reading needs stats:read on the site, writing alerts:write.",
+        "description": "Event webhooks post to a notification channel (Slack, Teams or a signed webhook) when a goal is reached (once per visit and goal), an ecommerce order comes in (once per order id) or an error group is new or back after being resolved (error_group, checked every 5 minutes; never ignored groups), at least once, with a stable adnek-Delivery id per event (docs/api-and-mcp.md). Payloads carry no visitor ids. Reading needs stats:read on the site, writing alerts:write.",
         "operationId": "listEventWebhooks",
         "parameters": [
           {
@@ -23271,7 +23736,7 @@
         "x-adnek-permission": "stats:read"
       },
       "post": {
-        "description": "One webhook per site and channel. Event webhooks post to a notification channel (Slack, Teams or a signed webhook) when a goal is reached (once per visit and goal) or an ecommerce order comes in (once per order id), at least once, with a stable adnek-Delivery id per event (docs/api-and-mcp.md). Payloads carry no visitor ids. Reading needs stats:read on the site, writing alerts:write.",
+        "description": "One webhook per site and channel. Event webhooks post to a notification channel (Slack, Teams or a signed webhook) when a goal is reached (once per visit and goal), an ecommerce order comes in (once per order id) or an error group is new or back after being resolved (error_group, checked every 5 minutes; never ignored groups), at least once, with a stable adnek-Delivery id per event (docs/api-and-mcp.md). Payloads carry no visitor ids. Reading needs stats:read on the site, writing alerts:write.",
         "operationId": "createEventWebhook",
         "parameters": [
           {
@@ -23338,7 +23803,7 @@
     },
     "/api/v1/sites/{id}/webhooks/{webhookId}": {
       "delete": {
-        "description": "Event webhooks post to a notification channel (Slack, Teams or a signed webhook) when a goal is reached (once per visit and goal) or an ecommerce order comes in (once per order id), at least once, with a stable adnek-Delivery id per event (docs/api-and-mcp.md). Payloads carry no visitor ids. Reading needs stats:read on the site, writing alerts:write.",
+        "description": "Event webhooks post to a notification channel (Slack, Teams or a signed webhook) when a goal is reached (once per visit and goal), an ecommerce order comes in (once per order id) or an error group is new or back after being resolved (error_group, checked every 5 minutes; never ignored groups), at least once, with a stable adnek-Delivery id per event (docs/api-and-mcp.md). Payloads carry no visitor ids. Reading needs stats:read on the site, writing alerts:write.",
         "operationId": "deleteEventWebhook",
         "parameters": [
           {
@@ -23397,7 +23862,7 @@
         "x-adnek-permission": "alerts:write"
       },
       "patch": {
-        "description": "Omitted fields stay. Event webhooks post to a notification channel (Slack, Teams or a signed webhook) when a goal is reached (once per visit and goal) or an ecommerce order comes in (once per order id), at least once, with a stable adnek-Delivery id per event (docs/api-and-mcp.md). Payloads carry no visitor ids. Reading needs stats:read on the site, writing alerts:write.",
+        "description": "Omitted fields stay. Event webhooks post to a notification channel (Slack, Teams or a signed webhook) when a goal is reached (once per visit and goal), an ecommerce order comes in (once per order id) or an error group is new or back after being resolved (error_group, checked every 5 minutes; never ignored groups), at least once, with a stable adnek-Delivery id per event (docs/api-and-mcp.md). Payloads carry no visitor ids. Reading needs stats:read on the site, writing alerts:write.",
         "operationId": "updateEventWebhook",
         "parameters": [
           {

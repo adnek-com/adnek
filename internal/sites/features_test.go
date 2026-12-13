@@ -34,6 +34,22 @@ func TestFeatures(t *testing.T) {
 	if err := fresh.Normalize(); err != nil || fresh.Kind != KindWebsite || !slices.Equal(fresh.FeatureList(), Presets[PresetBlog]) {
 		t.Fatalf("fresh: %+v %v", fresh, err)
 	}
+	// Error tracking: on for web apps (saas), off for the other presets, apps and groups (apps have App › Crashes).
+	var saas Site
+	if err := saas.ApplyPreset(PresetSaaS); err != nil || !saas.HasFeature(FeatureErrors) {
+		t.Fatalf("saas: %v %v", saas.FeatureList(), err)
+	}
+	for _, p := range []string{PresetBlog, PresetShop, PresetLanding} {
+		if slices.Contains(Presets[p], FeatureErrors) {
+			t.Errorf("preset %s switches errors on", p)
+		}
+	}
+	if slices.Contains(AppFeatures, FeatureErrors) || slices.Contains(GroupFeatures, FeatureErrors) {
+		t.Error("errors on for new apps or groups")
+	}
+	if err := saas.SetFeature(FeatureErrors, false); err != nil || saas.HasFeature(FeatureErrors) {
+		t.Errorf("errors off: %v %v", saas.FeatureList(), err)
+	}
 	if bad := (Site{Name: "X", Domain: "x.example", Kind: "shop"}); bad.Normalize() == nil {
 		t.Fatal("unknown kind accepted")
 	}

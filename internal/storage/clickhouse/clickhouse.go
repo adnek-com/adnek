@@ -3,6 +3,7 @@ package clickhouse
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"embed"
@@ -200,7 +201,8 @@ func dedupToken(events []event.Event) string {
 }
 
 // writeStacks stores the stack trace samples of the batch's exceptions in app_exception_stacks: one row per org,
-// site, fingerprint and app version, the latest wins on merge (ClickHouse 00011). Reads use FINAL.
+// site, fingerprint, app version and release (props.release, else the app version), the latest wins on merge
+// (ClickHouse 00011, 00031), with the visitor of that exception (GDPR erasure). Reads use FINAL.
 func (db *DB) writeStacks(ctx context.Context, events []event.Event) error {
 	var batch driver.Batch
 	for i := range events {
@@ -210,12 +212,12 @@ func (db *DB) writeStacks(ctx context.Context, events []event.Event) error {
 		}
 		if batch == nil {
 			var err error
-			if batch, err = db.Conn.PrepareBatch(ctx, "INSERT INTO app_exception_stacks (org_id, site_id, fingerprint, app_version, ts, type, message, stack)"); err != nil {
+			if batch, err = db.Conn.PrepareBatch(ctx, "INSERT INTO app_exception_stacks (org_id, site_id, fingerprint, app_version, release, visitor_id, ts, type, message, stack)"); err != nil {
 				return fmt.Errorf("write exception stacks: prepare: %w", err)
 			}
 			defer batch.Close()
 		}
-		if err := batch.Append(e.OrgID, e.SiteID, e.Props[event.PropFingerprint], e.AppVersion, e.Timestamp, e.Name,
+		if err := batch.Append(e.OrgID, e.SiteID, e.Props[event.PropFingerprint], e.AppVersion, cmp.Or(e.Props[event.PropRelease], e.AppVersion), e.VisitorID, e.Timestamp, e.Name,
 			e.Props[event.PropMessage], e.Stack); err != nil {
 			return fmt.Errorf("write exception stacks: append: %w", err)
 		}

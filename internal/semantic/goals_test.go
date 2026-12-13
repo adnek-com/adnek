@@ -55,7 +55,7 @@ func TestCompileGoals(t *testing.T) {
 			name: "event mode: conversions and rate over all active goals, values bound",
 			q: Query{SiteIDs: []uint32{1}, From: "2026-01-01", To: "2026-01-01", Dimensions: []string{"host"},
 				Metrics: []string{"conversions", "conversion_rate"}},
-			wantSQL: "SELECT host AS d0, uniqIf(session_id, " + any1 + ") AS m0, round(100 * uniqIf(session_id, " + any1 + ") / greatest(uniq(session_id), 1), 1) AS m1" +
+			wantSQL: "SELECT host AS d0, uniqIf(session_id, " + any1 + ") AS m0, round(100 * uniqIf(session_id, " + any1 + ") / greatest(uniqIf(session_id, session_id != 0), 1), 1) AS m1" +
 				src + " GROUP BY d0 ORDER BY m0 DESC LIMIT 100",
 			wantArgs: cat2(a1, a2, a1, a2, day(1)),
 		},
@@ -78,7 +78,7 @@ func TestCompileGoals(t *testing.T) {
 			name: "site without goals: conversions is 0",
 			q:    Query{SiteIDs: []uint32{3}, From: "2026-01-01", To: "2026-01-01", Metrics: []string{"conversions"}},
 			wantSQL: "SELECT countIf(g0 > 0) AS m0 FROM (" + inner + ", countIf((0)) AS g0" + src +
-				" GROUP BY session_id HAVING s_start >= ? AND s_start < ?) ORDER BY m0 DESC LIMIT 100",
+				" AND session_id != 0 GROUP BY session_id HAVING s_start >= ? AND s_start < ?) ORDER BY m0 DESC LIMIT 100",
 			wantArgs: []any{uint32(7), uint32(3), utc("2025-12-31T00:00:00Z"), utc("2026-01-03T00:00:00Z"), utc("2026-01-01T00:00:00Z"), utc("2026-01-02T00:00:00Z")},
 		},
 		{
@@ -98,7 +98,7 @@ func TestCompileGoals(t *testing.T) {
 			wantSQL: "SELECT round(100 * countIf(s_actions = 1) / count(), 1) AS m0, countIf(g0 > 0) AS m1, countIf(g1 > 0) AS m2," +
 				" round(toFloat64(countIf(g1 > 0)) * 9.5, 2) AS m3, round(100 * countIf(g0 > 0) / greatest(count(), 1), 1) AS m4 FROM (" + innerMatch("path = ?") +
 				", countIf((" + any1 + ") AND (path = ?)) AS g0, countIf((" + g2 + ") AND (path = ?)) AS g1" + src +
-				" GROUP BY session_id HAVING s_start >= ? AND s_start < ? AND countIf(type = 'pageview' AND path = ?) > 0) ORDER BY m0 DESC LIMIT 100",
+				" AND session_id != 0 GROUP BY session_id HAVING s_start >= ? AND s_start < ? AND countIf(type = 'pageview' AND path = ?) > 0) ORDER BY m0 DESC LIMIT 100",
 			wantArgs: cat2([]any{"/a", "/a", "/a", "/a", "/a", "/a", "/a", "/a"}, a1, a2, []any{"/a"}, a2, []any{"/a"}, visits, []any{"/a"}),
 		},
 		{
@@ -107,7 +107,7 @@ func TestCompileGoals(t *testing.T) {
 				Metrics: []string{"avg_visit_duration", "goal:1:conversions"}, Dimensions: []string{"entry_page"}},
 			wantSQL: "SELECT toDate(s_start, 'UTC') AS t, d0, round(sum(round(s_dur * 1000)) / count() / 1000) AS m0, countIf(g0 > 0) AS m1 FROM (" + inner +
 				", countIf((" + g1 + ")) AS g0, any(entry_path) AS d0" + src +
-				" GROUP BY session_id HAVING s_start >= ? AND s_start < ?) GROUP BY t, d0 ORDER BY t ASC LIMIT 100",
+				" AND session_id != 0 GROUP BY session_id HAVING s_start >= ? AND s_start < ?) GROUP BY t, d0 ORDER BY t ASC LIMIT 100",
 			wantArgs: cat2(a1, visits),
 		},
 	}

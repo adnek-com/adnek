@@ -67,3 +67,35 @@ func (v *Valkey) Adopt(ctx context.Context, siteID uint32, from, to uint64, at t
 	}
 	return nil
 }
+
+// Live implements Store: the visit of visitor that is live at time at (within the timeout of its latest event, on
+// either side), unchanged.
+func (s *Memory) Live(_ context.Context, siteID uint32, visitorID uint64, at time.Time) (Session, bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	e, ok := s.m[memKey{siteID, visitorID}]
+	if ns, timeout := at.UnixNano(), int64(s.timeout); !ok || ns-e.last > timeout || e.last-ns > timeout {
+		return Session{}, false, nil
+	}
+	return Session{ID: e.id, Attribution: unpack(e.attr)}, true, nil
+}
+
+// Live implements Store like Memory.Live (one GET). A value written before event times were stored counts as live
+// while its key exists, as in Session.
+func (v *Valkey) Live(ctx context.Context, siteID uint32, visitorID uint64, at time.Time) (Session, bool, error) {
+	raw, err := v.c.Do(ctx, v.c.B().Get().Key(valkeyKey(siteID, visitorID)).Build()).ToString()
+	if valkey.IsValkeyNil(err) {
+		return Session{}, false, nil
+	}
+	if err != nil {
+		return Session{}, false, fmt.Errorf("valkey get: %w", err)
+	}
+	cur, ok := decode(raw)
+	if !ok {
+		return Session{}, false, nil
+	}
+	if last := time.UnixMilli(cur.Last); cur.Last != 0 && (at.Sub(last) > v.timeout || last.Sub(at) > v.timeout) {
+		return Session{}, false, nil
+	}
+	return cur.Session, true, nil
+}

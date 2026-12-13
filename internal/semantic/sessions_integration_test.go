@@ -128,7 +128,7 @@ func TestIntegrationSessionsEquivalence(t *testing.T) {
 		tracking := []string{"search_keyword", "search_no_result", "search_category", "content_name", "content_piece",
 			"content_target", "lcp_rating", "inp_rating", "cls_rating", "user_id",
 			"os_version", "device_model", // Client Hints (tracking.md §10): read from events, so history shows
-			"exception_type", "exception_fingerprint", // apps.go: per action
+			"exception_type", "exception_fingerprint", "exception_source", "exception_release", "exception_env", "exception_route", // apps.go: per action
 			"signed_in", "scroll_depth"} // per-visit aggregates of user_id / scroll reports, not in the visits table
 		if strings.HasPrefix(d.ID, "props.") || strings.HasPrefix(d.ID, "visit_props.") || strings.HasPrefix(d.ID, "product_") ||
 			slices.Contains(tracking, d.ID) ||

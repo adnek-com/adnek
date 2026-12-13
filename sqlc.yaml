@@ -17,6 +17,7 @@ sql:
       - internal/storage/postgres/reports.sql
       - internal/storage/postgres/sso.sql
       - internal/storage/postgres/sitekeys.sql
+      - internal/storage/postgres/errorgroups.sql
     gen:
       go:
         package: pgdb

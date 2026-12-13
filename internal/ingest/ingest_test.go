@@ -75,6 +75,10 @@ func (failingStore) Adopt(context.Context, uint32, uint64, uint64, time.Time) er
 	return errors.New("valkey down")
 }
 
+func (failingStore) Live(context.Context, uint32, uint64, time.Time) (session.Session, bool, error) {
+	return session.Session{}, false, errors.New("valkey down")
+}
+
 func raw(site uint32, vid uint64, at time.Time, url string) event.Raw {
 	return event.Raw{EventID: uuid.New(), SiteID: site, VisitorID: vid, Timestamp: at, URL: url}
 }
@@ -203,5 +207,63 @@ func TestHandleErrors(t *testing.T) {
 	w = &fakeWriter{}
 	if err := handle(NewWorker(w, failingStore{}, fakeEnricher{}, log), batch); err == nil || w.calls != 0 {
 		t.Errorf("session error must fail the batch before writing (err=%v, writes=%d)", err, w.calls)
+	}
+}
+
+// TestHandleExceptionsNeverOpenVisits: an exception joins the visitor's live visit (also one that starts later in the
+// same batch) without extending it; without a live visit it is stored visitless (session id 0), and the next pageview
+// still starts a fresh visit.
+func TestHandleExceptionsNeverOpenVisits(t *testing.T) {
+	log := slog.New(slog.NewTextHandler(io.Discard, nil))
+	t0 := time.Date(2026, 5, 1, 9, 0, 0, 0, time.UTC)
+	exc := func(vid uint64, at time.Time) event.Raw {
+		r := raw(1, vid, at, "/x")
+		r.Type = event.TypeException
+		return r
+	}
+	pv := func(vid uint64, at time.Time, u string) event.Raw {
+		r := raw(1, vid, at, u)
+		r.Type = event.TypePageview
+		return r
+	}
+	w := &fakeWriter{}
+	worker := NewWorker(w, session.NewMemory(30*time.Minute, 0), fakeEnricher{}, log)
+	if err := handle(worker, []event.Raw{
+		exc(7, t0), // before the pageview of the same batch: joins its visit
+		pv(7, t0.Add(time.Second), "/?utm_source=x"),
+		exc(8, t0),                     // visitor 8 has no visit: visitless
+		exc(7, t0.Add(29*time.Minute)), // within the timeout of the pageview
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := handle(worker, []event.Raw{
+		exc(7, t0.Add(40*time.Minute)), // the visit timed out: visitless
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := handle(worker, []event.Raw{
+		pv(7, t0.Add(75*time.Minute), "/next"), // 35 min after the last exception: a new visit (exceptions did not extend it)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	by := map[string][]event.Event{}
+	for _, e := range w.events {
+		k := strconv.FormatUint(e.VisitorID, 10) + e.Type
+		by[k] = append(by[k], e)
+	}
+	visit := by["7pageview"][0]
+	for i, e := range by["7exception"][:2] {
+		if e.SessionID != visit.SessionID || e.Channel != "campaign" {
+			t.Errorf("exception %d: session %d channel %q, want the visit %d and its attribution", i, e.SessionID, e.Channel, visit.SessionID)
+		}
+	}
+	if e := by["7exception"][2]; e.SessionID != 0 {
+		t.Errorf("exception after the timeout joined session %d", e.SessionID)
+	}
+	if by["8exception"][0].SessionID != 0 {
+		t.Error("an exception opened a visit")
+	}
+	if next := by["7pageview"][1]; next.SessionID == 0 || next.SessionID == visit.SessionID {
+		t.Errorf("pageview after the gap: session %d (visit %d)", next.SessionID, visit.SessionID)
 	}
 }

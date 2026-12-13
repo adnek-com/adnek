@@ -378,7 +378,7 @@ func (c *Catalog) compile(orgID uint32, q Query, goals []sites.Goal, calcs []sit
 				strconv.FormatFloat(m.goal.value, 'f', -1, 64) + ")], " + m.goal.cond + ")).2), 2)"
 			selArgs = append(selArgs, m.goal.args...)
 		case m.goal != nil:
-			visits := "uniq(session_id)"
+			visits := "uniqIf(session_id, " + linked + ")"
 			if pageScoped {
 				visits = "uniqIf(session_id, type = 'pageview')"
 			}
@@ -460,7 +460,8 @@ func (c *Catalog) compile(orgID uint32, q Query, goals []sites.Goal, calcs []sit
 		if extra := append(goalCols, inDims...); len(extra) > 0 {
 			inner += ", " + strings.Join(extra, ", ")
 		}
-		source = "(" + inner + " FROM " + source + " GROUP BY session_id HAVING " + strings.Join(append(having, negTerms...), " AND ") + ")"
+		// Exceptions that joined no visit (session_id 0) are no visit of their own.
+		source = "(" + inner + " FROM " + source + " AND " + linked + " GROUP BY session_id HAVING " + strings.Join(append(having, negTerms...), " AND ") + ")"
 		// Bind order: counterMatch in s_pv, s_ev, s_ol, s_dl, s_inst, s_upd, s_exc and s_crash, goal columns, WHERE, HAVING (selArgs is empty
 		// in session mode: the outer SELECT only reads inner aliases).
 		args = slices.Concat(matchArgs, matchArgs, matchArgs, matchArgs, matchArgs, matchArgs, matchArgs, matchArgs, goalArgs, whereArgs, havingArgs, negArgs)

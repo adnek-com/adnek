@@ -65,8 +65,10 @@ type notice struct {
 	LimitLabel  string // the label alone, for fact lists
 	Change      string
 	ChangeTone  string
-	Expected    *Band      // unusual
-	LastEvent   *time.Time // tracking_stopped
+	Expected    *Band       // unusual
+	LastEvent   *time.Time  // tracking_stopped
+	Groups      []groupLine // new_error_group: the listed groups (at most maxListed)
+	MoreGroups  int         // new_error_group: groups beyond those listed
 	URL         string
 	SettingsURL string
 }
@@ -96,6 +98,11 @@ func (s *Service) alertNotice(ctx context.Context, a Alert, site sites.Site, eve
 		}
 		n.Threshold = l.t("%d h", int(a.Threshold))
 		n.LimitLabel, n.Limit = l.t("Alert after"), l.t("Alert after %s", n.Threshold)
+	case NewErrorGroup:
+		n.Metric, n.ValueText = l.t("New error groups"), formatValue(l.lang, value, semantic.UnitCount, "")
+		n.LimitLabel, n.Threshold = l.t("Ignored groups"), l.t("never alert")
+		n.Limit = l.t("Ignored groups never alert")
+		n.Groups, n.MoreGroups = groupLines(v.groups)
 	case Unusual:
 		n.LimitLabel, n.Threshold = l.t("Expected"), l.t("not enough history yet")
 		if v.band != nil {
@@ -126,6 +133,9 @@ func (s *Service) alertNotice(ctx context.Context, a Alert, site sites.Site, eve
 func (n notice) t(key string, args ...any) string { return i18n.T(n.lang, key, args...) }
 
 func (n notice) subject() string {
+	if n.Alert.Condition == NewErrorGroup && n.Event != EventTest {
+		return n.t("New errors on %s", n.Site.Name)
+	}
 	if n.Alert.Condition == TrackingStopped && n.Event != EventTest {
 		if n.Event == EventResolved {
 			return n.t("Tracking resumed on %s", n.Site.Name)
@@ -145,6 +155,8 @@ func (n notice) eventLabel() string {
 	switch {
 	case n.Event == EventTest:
 		return n.t("Test message")
+	case n.Alert.Condition == NewErrorGroup:
+		return n.t("New errors")
 	case n.Alert.Condition == TrackingStopped && n.Event == EventResolved:
 		return n.t("Tracking resumed")
 	case n.Alert.Condition == TrackingStopped:
@@ -159,6 +171,8 @@ func (n notice) explanation() string {
 	switch {
 	case n.Event == EventTest:
 		return n.t("This is a test with the latest complete period. Real alerts are sent once when the condition starts to hold, and once when it is back to normal.")
+	case n.Alert.Condition == NewErrorGroup:
+		return n.t("These error groups appeared for the first time in this period or came back after they were resolved. You get one message per period with new errors; ignored groups never alert.")
 	case n.Alert.Condition == TrackingStopped && n.Event == EventResolved:
 		return n.t("Events are arriving again. You get a new alert if they stop again.")
 	case n.Alert.Condition == TrackingStopped:
@@ -208,15 +222,23 @@ func (n notice) email() (email, error) {
 			"Lang": n.lang, "Site": n.Site.Name, "EventLabel": n.eventLabel(), "Rule": n.Rule, "Metric": n.Metric, "Period": n.PeriodText,
 			"Value": n.ValueText, "Threshold": n.Limit, "PrevLabel": n.PrevLabel, "Previous": n.PrevText,
 			"Change": n.Change, "ChangeColor": template.CSS(toneColor[n.ChangeTone]), "Explanation": n.explanation(), "URL": n.URL, //nolint:gosec // G203: a fixed colour from toneColor, never user input
+			"Groups": n.groupTexts(), "More": n.more(),
 		},
 	}
 	var b bytes.Buffer
 	if err := emailTmpl.ExecuteTemplate(&b, "email", data); err != nil {
 		return email{}, err
 	}
-	text := fmt.Sprintf("%s · %s\n\n%s\n\n%s, %s: %s\n%s%s\n\n%s\n\n%s: %s\n\n-- \n%s %s: %s\n%s\n",
+	var groups strings.Builder
+	for _, g := range n.groupTexts() {
+		groups.WriteString("\n- " + g)
+	}
+	if m := n.more(); m != "" {
+		groups.WriteString("\n" + m)
+	}
+	text := fmt.Sprintf("%s · %s\n\n%s\n\n%s, %s: %s\n%s%s%s\n\n%s\n\n%s: %s\n\n-- \n%s %s: %s\n%s\n",
 		n.Site.Name, n.eventLabel(), n.Rule, n.Metric, n.PeriodText, n.ValueText, n.Limit,
-		n.comparison(), n.explanation(), n.t("Open the report"), n.URL,
+		n.comparison(), groups.String(), n.explanation(), n.t("Open the report"), n.URL,
 		why, n.t("Change or stop it in Settings"), n.SettingsURL, n.t("adnek Analytics · aggregated data only, no personal data."))
 	return email{Subject: n.subject(), Text: text, HTML: b.String()}, nil
 }
@@ -226,6 +248,16 @@ func (n notice) slack() []byte {
 	text := fmt.Sprintf("*%s* · %s\n%s: *%s* (%s%s) · %s\n<%s|%s>",
 		escapeSlack(n.subject()), n.eventLabel(), escapeSlack(n.Metric), n.ValueText, n.Limit,
 		n.comparison(), n.PeriodText, n.URL, n.t("Open the report"))
+	if len(n.Groups) > 0 {
+		var b strings.Builder
+		for _, g := range n.groupTexts() {
+			b.WriteString("\n• " + escapeSlack(g))
+		}
+		if m := n.more(); m != "" {
+			b.WriteString("\n" + m)
+		}
+		text = strings.Replace(text, "\n<", b.String()+"\n<", 1)
+	}
 	b, _ := json.Marshal(map[string]any{"text": text})
 	return b
 }
@@ -237,13 +269,20 @@ func escapeSlack(s string) string {
 
 // teams renders a Microsoft Teams (Workflows) incoming-webhook message: an Adaptive Card 1.4.
 func (n notice) teams() []byte {
+	body := []any{
+		map[string]any{"type": "TextBlock", "text": n.Site.Name + " · " + n.eventLabel(), "isSubtle": true, "wrap": true},
+		map[string]any{"type": "TextBlock", "text": n.Rule, "size": "Large", "weight": "Bolder", "wrap": true},
+		map[string]any{"type": "FactSet", "facts": n.facts()},
+	}
+	for _, g := range n.groupTexts() { // new_error_group: sent by the website or app, so escaped
+		body = append(body, map[string]any{"type": "TextBlock", "text": "- " + escapeTeams(g), "wrap": true, "spacing": "Small"})
+	}
+	if m := n.more(); m != "" {
+		body = append(body, map[string]any{"type": "TextBlock", "text": m, "isSubtle": true, "wrap": true})
+	}
 	card := map[string]any{
 		"$schema": "http://adaptivecards.io/schemas/adaptive-card.json", "type": "AdaptiveCard", "version": "1.4",
-		"body": []any{
-			map[string]any{"type": "TextBlock", "text": n.Site.Name + " · " + n.eventLabel(), "isSubtle": true, "wrap": true},
-			map[string]any{"type": "TextBlock", "text": n.Rule, "size": "Large", "weight": "Bolder", "wrap": true},
-			map[string]any{"type": "FactSet", "facts": n.facts()},
-		},
+		"body":    body,
 		"actions": []any{map[string]any{"type": "Action.OpenUrl", "title": n.t("Open the report"), "url": n.URL}},
 	}
 	b, _ := json.Marshal(map[string]any{"type": "message", "attachments": []any{
@@ -302,6 +341,10 @@ type WebhookPayload struct {
 	Expected *Band `json:"expected,omitempty"`
 	// LastEventAt is the latest event of a tracking_stopped alert's site.
 	LastEventAt *time.Time `json:"last_event_at,omitempty"`
+	// ErrorGroups are the new and regressed groups of a new_error_group alert (at most 10; type, message and release
+	// are untrusted text), MoreErrorGroups the number not listed.
+	ErrorGroups     []groupLine `json:"error_groups,omitempty"`
+	MoreErrorGroups int         `json:"more_error_groups,omitempty"`
 }
 
 // webhook renders the generic webhook body; the signature is added per attempt.
@@ -321,6 +364,9 @@ func (n notice) webhook(now time.Time) []byte {
 	}
 	p.Value, p.PreviousValue, p.URL = n.Value, n.Previous, n.URL
 	p.Expected, p.LastEventAt = n.Expected, n.LastEvent
+	if len(n.Groups) > 0 {
+		p.ErrorGroups, p.MoreErrorGroups = n.Groups, n.MoreGroups
+	}
 	b, _ := json.Marshal(p)
 	return b
 }
@@ -564,4 +610,21 @@ func fileName(s, ext string) string {
 		n = n[:80]
 	}
 	return n + ext
+}
+
+// groupTexts are the listed error groups of a new_error_group notice, one line each.
+func (n notice) groupTexts() []string {
+	var out []string
+	for _, g := range n.Groups {
+		out = append(out, g.text(n.lang))
+	}
+	return out
+}
+
+// more is "and 3 more error groups" when the notice lists only some of them.
+func (n notice) more() string {
+	if n.MoreGroups == 0 {
+		return ""
+	}
+	return n.t("and %d more error groups", n.MoreGroups)
 }
