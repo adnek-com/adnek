@@ -1,8 +1,9 @@
 // @adnek/tracker: the adnek browser tracker as an ES module with types (README.md). The same code as adnek.js and
-// adnek-ext.js; init() takes the snippet's data- attributes as options. Use it instead of the snippet, not with it.
+// adnek-ext.js and adnek-hm.js; init() takes the snippet's data- attributes as options. Use it instead of the snippet, not with it.
 
 import { content, crossDomain, debug, vitals } from './ext'
-import { init as start } from './tracker'
+import { heatmaps } from './hm'
+import { hmOn, init as start } from './tracker'
 
 /** Prop values; each is sent as a string of at most 256 characters, at most 30 props per call. */
 export type Props = Record<string, string | number | boolean | null | undefined>
@@ -39,6 +40,10 @@ export interface Options {
   /** Web Vitals and content tracking (data-vitals, data-content). */
   vitals?: boolean
   content?: boolean
+  /** Percent of page loads that capture heatmap data, 1-100 (data-heatmaps); send it only with consent if the
+   * website's privacy profile asks for it (data-heatmaps-consent). */
+  heatmaps?: number
+  heatmapsConsent?: boolean
   /** Log every request and the server's verdict to the console (data-debug). */
   debug?: boolean
   /** The first pageview is a not-found page (data-404). */
@@ -95,6 +100,7 @@ export function init(o: Options): void {
     if (o.content && 'IntersectionObserver' in window) content()
     if (o.crossDomain?.length) crossDomain(o.crossDomain)
     if (w.adnek?.d) debug(w.adnek.d)
+    if (hmOn(cfg)) heatmaps(cfg)
   } catch {
     // never break the host page
   }

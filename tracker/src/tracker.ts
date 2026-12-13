@@ -80,6 +80,12 @@ export function ecommerce(type: string, o: Rec): Payload {
 const hex = (bytes: Uint8Array) =>
   Array.from(bytes, (x) => x.toString(16).padStart(2, '0')).join('')
 
+// Heatmaps (adnek-hm.js): inside the adnek UI's overlay (framed, #adnek-heatmap=<UI origin>) a page counts nothing;
+// elsewhere data-heatmaps="<percent>" of page loads capture clicks, moves and scroll reach (docs/tracking/heatmaps.md).
+export const hmOverlay = () => /^#adnek-heatmap=/.test(location.hash) && parent !== window
+export const hmOn = (d: Record<string, string | undefined>) =>
+  hmOverlay() || Math.random() * 100 < +(d.heatmaps || 0)
+
 // Strips the fragment: anchor jumps are not pageviews.
 // ponytail: hash-based routers are not tracked; add a data-hash option if someone needs it.
 const page = () => location.href.split('#')[0]
@@ -115,7 +121,7 @@ export function init(cfg?: Record<string, string>): void {
   // device. The consent id is read, created or adopted only by adnek('consent', true) and kept in vid; the
   // opt-out is a cookie of the tracking host that the collector honours (adnek('optout')), never read here.
   let vid: string | undefined
-  let out = false // opted out on this page
+  let out = hmOverlay() // opted out on this page, or the heatmap overlay
   // Tracking extensions: user id, engaged time, Web Vitals from adnek-ext.js.
   let uid: string | undefined
   let shown = document.hidden ? 0 : Date.now() // visible since (0 = hidden)
@@ -321,7 +327,9 @@ export function init(cfg?: Record<string, string>): void {
           type: `content_${a}`,
           props: cleanProps({ content_name: b, content_piece: c, content_target: d }),
         })
-      } else if (type === 'setUserId') uid = a ? String(a).slice(0, 200) : undefined
+      } else if (type === 'heatmap' && a)
+        send({ ...(a as Rec), type }) // from adnek-hm.js: {url, hm}
+      else if (type === 'setUserId') uid = a ? String(a).slice(0, 200) : undefined
       else if (type === 'vitals') vitals && Object.assign(vitals, a)
       else if (type === 'requireConsent') held ||= []
       else if (type === 'getVisitorId' && typeof a === 'function')
@@ -404,11 +412,16 @@ export function init(cfg?: Record<string, string>): void {
   document.addEventListener('auxclick', onClick, { capture: true, passive: true })
 
   // Web Vitals, content tracking and link decoration live in adnek-ext.js (§8), loaded only when enabled, from next
-  // to the script: <name>-ext.js for <name>.js (adnek.js, the tracking host alias a.js, a proxy's s.js).
-  if ((data.vitals === 'true' || data.content === 'true' || xdHosts[0] || dq) && script?.src) {
+  // to the script: <name>-ext.js for <name>.js (adnek.js, the tracking host alias a.js, a proxy's s.js); heatmaps
+  // likewise in <name>-hm.js.
+  const load = (n: string) => {
     const x = document.createElement('script')
-    x.src = script.src.replace(/\.js(\?|$)/, '-ext.js$1')
+    x.src = (script as HTMLScriptElement).src.replace(/\.js(\?|$)/, `-${n}.js$1`)
     document.head.append(x)
+  }
+  if (script?.src) {
+    if (data.vitals === 'true' || data.content === 'true' || xdHosts[0] || dq) load('ext')
+    if (hmOn(data)) load('hm')
   }
 
   // Prerendered pages (speculation rules) run scripts the user may never see: count on activation.

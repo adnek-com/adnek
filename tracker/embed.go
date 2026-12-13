@@ -25,3 +25,13 @@ func Extension() []byte {
 	}
 	return b
 }
+
+// Heatmaps returns the heatmap module dist/adnek-hm.js (capture on sampled page loads, the overlay in the UI; loaded
+// by adnek.js only then), or nil if it has not been built.
+func Heatmaps() []byte {
+	b, err := dist.ReadFile("dist/adnek-hm.js")
+	if err != nil {
+		return nil
+	}
+	return b
+}
