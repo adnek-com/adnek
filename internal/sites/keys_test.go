@@ -6,6 +6,7 @@ import (
 	"io"
 	"log/slog"
 	"slices"
+	"strconv"
 	"testing"
 	"time"
 )
@@ -52,23 +53,25 @@ func TestKeyAllowsOrigin(t *testing.T) {
 }
 
 func TestRegistryCredentials(t *testing.T) {
-	calls, fail := 0, false
+	siteLoads, credLoads, fail := 0, 0, false
 	var seen []Usage
+	creds := Credentials{Keys: map[string]Key{"kh": {ID: 3, SiteID: 1}},
+		Tokens: map[string]IngestToken{"th": {ID: 4, OrgID: 9, Sites: []uint32{1}}}}
 	reg := NewRegistry(func(context.Context) ([]Site, error) {
+		siteLoads++
 		return []Site{{ID: 1, OrgID: 9}}, nil
 	}, time.Hour, slog.New(slog.NewTextHandler(io.Discard, nil))).UseCredentials(
-		func(_ context.Context, list []Site, used Usage) (Credentials, error) {
-			calls++
-			seen = append(seen, used)
+		func(_ context.Context, list []Site) (Credentials, error) {
+			credLoads++
 			if fail {
 				return Credentials{}, errors.New("db down")
 			}
 			if len(list) != 1 {
 				t.Errorf("sites %v", list)
 			}
-			return Credentials{Keys: map[string]Key{"kh": {ID: 3, SiteID: 1}},
-				Tokens: map[string]IngestToken{"th": {ID: 4, OrgID: 9, Sites: []uint32{1}}}}, nil
-		})
+			return creds, nil
+		},
+		func(_ context.Context, used Usage) { seen = append(seen, used) })
 	ctx := context.Background()
 	if err := reg.Refresh(ctx); err != nil {
 		t.Fatal(err)
@@ -79,14 +82,20 @@ func TestRegistryCredentials(t *testing.T) {
 	if tk, ok := reg.IngestToken(ctx, "th"); !ok || !tk.Covers(1) || tk.Covers(2) {
 		t.Errorf("token %v %v", tk, ok)
 	}
-	// A miss reloads (rate-limited), so a key created a moment ago works at once.
-	if _, ok := reg.Key(ctx, "nope"); ok || calls != 2 {
-		t.Errorf("miss: calls %d", calls)
+	// A miss reloads only the credentials (rate-limited), so a key created a moment ago works at once.
+	if _, ok := reg.Key(ctx, "nope"); ok || credLoads != 2 || siteLoads != 1 {
+		t.Errorf("miss: cred loads %d, site loads %d", credLoads, siteLoads)
 	}
-	reg.MarkUsed(3, false)
-	reg.MarkUsed(3, false)
-	reg.MarkUsed(4, true)
+	// The same unknown hash does not reload again, also once the miss interval has passed.
+	reg.lastMiss = time.Time{}
+	if _, ok := reg.Key(ctx, "nope"); ok || credLoads != 2 {
+		t.Errorf("unknown hash reloaded: cred loads %d", credLoads)
+	}
+	// A failed reload remembers nothing.
 	fail = true
+	if _, ok := reg.IngestToken(ctx, "later"); ok || credLoads != 3 {
+		t.Errorf("failed reload: cred loads %d", credLoads)
+	}
 	if err := reg.Refresh(ctx); err == nil {
 		t.Fatal("refresh error swallowed")
 	}
@@ -94,15 +103,59 @@ func TestRegistryCredentials(t *testing.T) {
 		t.Error("a failed refresh dropped the credentials")
 	}
 	fail = false
+	reg.lastMiss = time.Time{}
+	creds.Tokens["later"] = IngestToken{ID: 5, OrgID: 9, Sites: []uint32{1}}
+	if _, ok := reg.IngestToken(ctx, "later"); !ok {
+		t.Error("a hash whose reload failed is not remembered as unknown")
+	}
+	// A refresh that finds a remembered hash forgets it (a token that gained ingest:write).
+	creds.Keys["nope"] = Key{ID: 6, SiteID: 1}
 	if err := reg.Refresh(ctx); err != nil {
 		t.Fatal(err)
 	}
-	// The usage of the failed refresh is offered again, once per id.
-	last := seen[len(seen)-1]
-	if !slices.Equal(last.Keys, []int64{3}) || !slices.Equal(last.Tokens, []int64{4}) {
+	if _, ok := reg.Key(ctx, "nope"); !ok {
+		t.Error("refresh kept a found hash unknown")
+	}
+	delete(creds.Keys, "nope")
+
+	// Usage is stored by the periodic refresh only, once per id; requests and on-demand refreshes never write.
+	reg.MarkUsed(3, false)
+	reg.MarkUsed(3, false)
+	reg.MarkUsed(4, true)
+	reg.lastMiss = time.Time{}
+	reg.Key(ctx, "other")
+	if err := reg.Refresh(ctx); err != nil || len(seen) != 0 {
+		t.Fatalf("usage stored outside the periodic refresh: %+v %v", seen, err)
+	}
+	reg.storeUsage(ctx)
+	if len(seen) != 1 || !slices.Equal(seen[0].Keys, []int64{3}) || !slices.Equal(seen[0].Tokens, []int64{4}) {
 		t.Errorf("usage %+v", seen)
 	}
-	if err := reg.Refresh(ctx); err != nil || len(seen[len(seen)-1].Keys) != 0 {
-		t.Errorf("usage kept after a successful refresh: %+v", seen)
+	reg.storeUsage(ctx)
+	if len(seen) != 1 {
+		t.Errorf("empty usage recorded: %+v", seen)
+	}
+}
+
+func TestNegCacheBounds(t *testing.T) {
+	var c negCache
+	now := time.Date(2026, 12, 13, 10, 0, 0, 0, time.UTC)
+	c.add("old", now)
+	if !c.has("old", now.Add(unknownTTL-time.Second)) || c.has("old", now.Add(unknownTTL)) {
+		t.Error("ttl")
+	}
+	for i := range unknownMax {
+		c.add(strconv.Itoa(i), now.Add(time.Second))
+	}
+	if len(c.at) != unknownMax || len(c.q) != unknownMax || c.has("old", now.Add(time.Second)) || !c.has("0", now.Add(time.Second)) {
+		t.Errorf("cap: %d entries, %d queued", len(c.at), len(c.q))
+	}
+	c.add("new", now.Add(2*time.Second))
+	if len(c.at) != unknownMax || c.has("0", now.Add(2*time.Second)) || !c.has("new", now.Add(2*time.Second)) {
+		t.Errorf("oldest not evicted: %d entries", len(c.at))
+	}
+	c.add("late", now.Add(unknownTTL+2*time.Second)) // everything else expired: swept on insert
+	if len(c.at) != 1 || len(c.q) != 1 {
+		t.Errorf("expired entries kept: %d entries, %d queued", len(c.at), len(c.q))
 	}
 }
