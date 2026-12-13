@@ -24,38 +24,57 @@ func TestCompileApps(t *testing.T) {
 	}
 
 	// Versions: visit-level, so the visits table serves them with the crash-free shares.
-	sql, _, err = c.Compile(7, day(Query{Metrics: []string{"visits", "crashes", "crash_free_visits", "crash_free_visitors", "installs", "updates"},
+	sql, _, err = c.Compile(7, day(Query{Metrics: []string{"visits", "crash_free_visits", "crash_free_visitors", "installs", "updates"},
 		Dimensions: []string{"app_version"}}))
 	if err != nil {
 		t.Fatal(err)
 	}
-	want = "SELECT d0, count() AS m0, sum(s_crash) AS m1, round(100 * countIf(s_crashed = 0) / count(), 1) AS m2, " +
-		"round(100 - 100 * uniqIf(s_visitor, s_crashed > 0) / uniq(s_visitor), 1) AS m3, sum(s_inst) AS m4, sum(s_upd) AS m5 FROM " +
+	want = "SELECT d0, count() AS m0, round(100 * countIf(s_crashed = 0) / count(), 1) AS m1, " +
+		"round(100 - 100 * uniqIf(s_visitor, s_crashed > 0) / uniq(s_visitor), 1) AS m2, sum(s_inst) AS m3, sum(s_upd) AS m4 FROM " +
 		sessionsFrom("", "app_version") + " GROUP BY d0 ORDER BY m0 DESC LIMIT 100"
 	if sql != want {
 		t.Errorf("versions:\n got %s\nwant %s", sql, want)
 	}
 
-	// A group's versions: a positive exception filter keeps session mode on raw events; the counters follow the match,
-	// the crash-free share does not.
-	sql, args, err := c.Compile(7, day(Query{Metrics: []string{"exceptions", "crash_free_visits"}, Dimensions: []string{"platform"},
+	// Exceptions and crashes are per action (errors that joined no visit count), so they keep event mode, where the
+	// visit-based shares and visits count only rows of visits (session_id != 0).
+	sql, _, err = c.Compile(7, day(Query{Metrics: []string{"crashes", "crash_free_visits", "crash_free_visitors", "visits"}}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want = "SELECT countIf(type = 'exception' AND props['fatal'] = '1') AS m0, " +
+		"round(100 - 100 * uniqIf(session_id, type = 'exception' AND props['fatal'] = '1' AND session_id != 0) / uniqIf(session_id, session_id != 0), 1) AS m1, " +
+		"round(100 - 100 * uniqIf(visitor_id, type = 'exception' AND props['fatal'] = '1' AND session_id != 0) / uniqIf(visitor_id, session_id != 0), 1) AS m2, " +
+		"uniqIf(session_id, session_id != 0) AS m3 FROM events WHERE org_id = ? AND site_id IN (?) AND ts >= ? AND ts < ? ORDER BY m0 DESC LIMIT 100"
+	if sql != want {
+		t.Errorf("crashes:\n got %s\nwant %s", sql, want)
+	}
+	if _, _, err := c.Compile(7, day(Query{Metrics: []string{"exceptions", "bounce_rate"}})); err == nil {
+		t.Error("exceptions combined with a visit-level metric")
+	}
+
+	// A positive exception filter on visit-level metrics keeps session mode on raw events, without the visitless rows;
+	// the counters follow the match, the crash-free share does not.
+	sql, args, err := c.Compile(7, day(Query{Metrics: []string{"visits", "crash_free_visits"}, Dimensions: []string{"platform"},
 		Filters: []Filter{{Dimension: "exception_fingerprint", Op: "eq", Values: []string{"0123456789abcdef"}}}}))
 	if err != nil {
 		t.Fatal(err)
 	}
 	if !strings.Contains(sql, "countIf(type = 'exception' AND (props['fingerprint'] = ?)) AS s_exc") ||
-		!strings.Contains(sql, "countIf(type = 'exception' AND props['fatal'] = '1') AS s_crashed") || !strings.Contains(sql, "any(platform) AS d0") {
+		!strings.Contains(sql, "countIf(type = 'exception' AND props['fatal'] = '1') AS s_crashed") || !strings.Contains(sql, "any(platform) AS d0") ||
+		!strings.Contains(sql, "AND session_id != 0 GROUP BY session_id") {
 		t.Errorf("group versions: %s", sql)
 	}
 	if n := strings.Count(sql, "?"); n != len(args) {
 		t.Errorf("%d placeholders, %d args", n, len(args))
 	}
 
-	// Event mode (by page): the per-visit shares fall back to event rows.
+	// Event mode (by page): the per-visit shares fall back to event rows of visits.
 	sql, _, err = c.Compile(7, day(Query{Metrics: []string{"crash_free_visits"}, Dimensions: []string{"page"}}))
-	if err != nil || !strings.Contains(sql, "round(100 - 100 * uniqIf(session_id, type = 'exception' AND props['fatal'] = '1') / uniq(session_id), 1) AS m0") {
+	if err != nil || !strings.Contains(sql, "round(100 - 100 * uniqIf(session_id, type = 'exception' AND props['fatal'] = '1' AND session_id != 0) / uniqIf(session_id, session_id != 0), 1) AS m0") {
 		t.Errorf("event mode: %s %v", sql, err)
 	}
+
 }
 
 func TestExceptionFingerprintFormat(t *testing.T) {

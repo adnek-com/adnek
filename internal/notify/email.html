@@ -38,6 +38,7 @@
 <p style="margin:4px 0 0;color:#5e646a;font-size:14px;font-variant-numeric:tabular-nums;">{{.Threshold}}{{if .PrevLabel}} · {{.PrevLabel}}: {{.Previous}}{{if .Change}} <span style="color:{{.ChangeColor}};font-weight:600;">{{.Change}}</span>{{end}}{{end}}</p>
 </td></tr>
 </table>
+{{if .Groups}}<ul style="margin:16px 0 0;padding-left:20px;font-size:14px;line-height:1.45;word-break:break-word;">{{range .Groups}}<li style="margin:0 0 6px;">{{.}}</li>{{end}}</ul>{{if .More}}<p style="margin:4px 0 0;color:#5e646a;font-size:14px;">{{.More}}</p>{{end}}{{end}}
 <p style="margin:16px 0 20px;">{{.Explanation}}</p>
 <a href="{{.URL}}" style="display:inline-block;padding:12px 20px;background:#0e1012;color:#ffffff;text-decoration:none;border-radius:8px;font-weight:600;">{{t .Lang "Open the report for %s" .Site}}</a>
 {{end}}

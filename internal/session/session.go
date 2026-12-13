@@ -82,6 +82,9 @@ type Store interface {
 	// Adopt gives visitor to a copy of visitor from's live visit at time at, unless to has a live visit of its own
 	// (alias.go: a visit that started cookieless continues after consent).
 	Adopt(ctx context.Context, siteID uint32, from, to uint64, at time.Time) error
+	// Live returns the visitor's visit that is live at time at without starting one or extending it; ok is false when
+	// there is none (passive events that never open a visit, such as exceptions, design errors §5.3).
+	Live(ctx context.Context, siteID uint32, visitorID uint64, at time.Time) (s Session, ok bool, err error)
 }
 
 // newID returns a random non-zero session id.

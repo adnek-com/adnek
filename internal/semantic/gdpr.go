@@ -8,6 +8,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/google/uuid"
+
 	"github.com/adnek-com/adnek/internal/privacy"
 )
 
@@ -36,13 +38,16 @@ type SubjectQuery struct {
 
 // Subject is what a data-subject search found.
 type Subject struct {
-	VisitCount int     `json:"visit_count" doc:"Matching visits (at most 5000 are counted)."`
-	EventCount uint64  `json:"event_count" doc:"Actions of the matching visits."`
-	Truncated  bool    `json:"truncated" doc:"More than 5000 visits match: the identifier is not one person's. Export and delete refuse it."`
-	Visits     []Visit `json:"visits" nullable:"false" doc:"The latest 100 matching visits, newest first."`
+	VisitCount      int     `json:"visit_count" doc:"Matching visits (at most 5000 are counted)."`
+	EventCount      uint64  `json:"event_count" doc:"Actions of the matching visits."`
+	VisitlessErrors int     `json:"visitless_errors" doc:"Matching errors that joined no visit (for example backend errors without a matching visit); export and delete include them."`
+	Truncated       bool    `json:"truncated" doc:"More than 5000 visits match: the identifier is not one person's. Export and delete refuse it."`
+	Visits          []Visit `json:"visits" nullable:"false" doc:"The latest 100 matching visits, newest first."`
 	// SessionIDs are the stored ids of the matching visits (export and deletion), never sent to clients.
 	SessionIDs []uint64 `json:"-"`
-	// VisitorIDs are the stored visitor ids of the matching visits (audit pseudonyms only).
+	// Visitless are the event ids of matching exceptions that joined no visit (export and deletion), never sent.
+	Visitless []uuid.UUID `json:"-"`
+	// VisitorIDs are the stored visitor ids of the matching visits and visitless errors (audit pseudonyms only).
 	VisitorIDs []uint64 `json:"-"`
 }
 
@@ -151,7 +156,7 @@ func (v *VisitLog) FindSubject(ctx context.Context, orgID, siteID uint32, q Subj
 	qctx, cancel := v.e.queryContext(ctx)
 	defer cancel()
 	rows, err := v.e.conn.Query(qctx, "SELECT session_id, any(visitor_id), count() FROM events WHERE org_id = ? AND site_id = ? AND ts >= ? AND ts < ? AND session_id IN "+
-		"(SELECT session_id FROM events WHERE org_id = ? AND site_id = ? AND ts >= ? AND ts < ? AND "+cond+") GROUP BY session_id LIMIT ?",
+		"(SELECT session_id FROM events WHERE org_id = ? AND site_id = ? AND ts >= ? AND ts < ? AND "+cond+" AND "+linked+") GROUP BY session_id LIMIT ?",
 		append(append([]any{orgID, siteID, lo.Add(-24 * time.Hour), hi, orgID, siteID, lo, hi}, args...), SubjectMaxVisits+1)...)
 	if err != nil {
 		return nil, fmt.Errorf("subject query: %w", err)
@@ -177,6 +182,9 @@ func (v *VisitLog) FindSubject(ctx context.Context, orgID, siteID uint32, q Subj
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("subject rows: %w", err)
 	}
+	if err := v.visitless(qctx, out, orgID, siteID, lo, hi, cond, args, seen); err != nil {
+		return nil, err
+	}
 	out.VisitCount = len(out.SessionIDs)
 	if out.VisitCount == 0 || out.Truncated { // a truncated match is refused anyway
 		return out, nil
@@ -185,12 +193,54 @@ func (v *VisitLog) FindSubject(ctx context.Context, orgID, siteID uint32, q Subj
 	return out, err
 }
 
-// SubjectEvents returns every action and ecommerce line of the visits sessionIDs (from FindSubject), oldest first.
+// visitless adds the matching exceptions that joined no visit (session_id 0, design errors §5.3) to out: their event
+// ids, count and visitors. More than SubjectMaxVisits of them truncate the subject like visits do.
+func (v *VisitLog) visitless(ctx context.Context, out *Subject, orgID, siteID uint32, lo, hi time.Time, cond string, args []any, seen map[uint64]bool) error {
+	rows, err := v.e.conn.Query(ctx, "SELECT event_id, visitor_id FROM events WHERE org_id = ? AND site_id = ? AND ts >= ? AND ts < ? AND session_id = 0 AND "+
+		cond+" LIMIT ?", append(append([]any{orgID, siteID, lo, hi}, args...), SubjectMaxVisits+1)...)
+	if err != nil {
+		return fmt.Errorf("subject visitless query: %w", err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id uuid.UUID
+		var vid uint64
+		if err := rows.Scan(&id, &vid); err != nil {
+			return fmt.Errorf("subject visitless scan: %w", err)
+		}
+		if len(out.Visitless) == SubjectMaxVisits {
+			out.Truncated = true
+			continue
+		}
+		out.Visitless = append(out.Visitless, id)
+		if !seen[vid] {
+			seen[vid] = true
+			out.VisitorIDs = append(out.VisitorIDs, vid)
+		}
+	}
+	out.VisitlessErrors, out.EventCount = len(out.Visitless), out.EventCount+uint64(len(out.Visitless))
+	return rows.Err()
+}
+
+// SubjectEvents returns every action and ecommerce line of the visits sessionIDs and the exceptions without a visit
+// visitless (from FindSubject), oldest first; visitless rows have no visit id.
 // ponytail: whole result in memory; at SubjectMaxVisits visits that is at most a few hundred thousand rows.
-func (v *VisitLog) SubjectEvents(ctx context.Context, orgID, siteID uint32, sessionIDs []uint64) ([]SubjectEvent, []SubjectItem, error) {
+func (v *VisitLog) SubjectEvents(ctx context.Context, orgID, siteID uint32, sessionIDs []uint64, visitless []uuid.UUID) ([]SubjectEvent, []SubjectItem, error) {
 	events, items := []SubjectEvent{}, []SubjectItem{}
-	if len(sessionIDs) == 0 {
+	if len(sessionIDs) == 0 && len(visitless) == 0 {
 		return events, items, nil
+	}
+	var conds []string
+	args := []any{orgID, siteID}
+	if len(sessionIDs) > 0 {
+		conds, args = append(conds, "has(?, session_id)"), append(args, sessionIDs)
+	}
+	if len(visitless) > 0 {
+		ids := make([]string, len(visitless))
+		for i, id := range visitless {
+			ids[i] = id.String()
+		}
+		conds, args = append(conds, "session_id = 0 AND has(arrayMap(x -> toUUID(x), ?), event_id)"), append(args, ids)
 	}
 	qctx, cancel := v.e.queryContext(ctx)
 	defer cancel()
@@ -205,7 +255,7 @@ func (v *VisitLog) SubjectEvents(ctx context.Context, orgID, siteID uint32, sess
 	rows, err := v.e.conn.Query(qctx, `SELECT session_id, ts, type, url, title, referrer, name, value, props, user_id, consent,
  if(channel = 'website', 'other_websites', channel), utm_source, utm_medium, utm_campaign, utm_term, utm_content, country, region, city, device_type, os, browser,
  browser_version, screen, language, toFloat64(revenue), order_id, currency, os_version, device_model
-FROM events FINAL WHERE org_id = ? AND site_id = ? AND has(?, session_id) ORDER BY ts, event_id`, orgID, siteID, sessionIDs)
+FROM events FINAL WHERE org_id = ? AND site_id = ? AND (`+strings.Join(conds, " OR ")+`) ORDER BY ts, event_id`, args...)
 	if err != nil {
 		return nil, nil, fmt.Errorf("subject events: %w", err)
 	}
@@ -223,12 +273,17 @@ FROM events FINAL WHERE org_id = ? AND site_id = ? AND has(?, session_id) ORDER 
 			return nil, nil, fmt.Errorf("subject events scan: %w", err)
 		}
 		e.TS, e.Consent = e.TS.UTC(), consent > 0
-		e.VisitID = visitKey(sid, e.TS)
+		if sid != 0 {
+			e.VisitID = visitKey(sid, e.TS)
+		}
 		events = append(events, e)
 	}
 	_ = rows.Close()
 	if err := rows.Err(); err != nil {
 		return nil, nil, fmt.Errorf("subject events rows: %w", err)
+	}
+	if len(sessionIDs) == 0 {
+		return events, items, nil
 	}
 	rows, err = v.e.conn.Query(qctx, `SELECT session_id, ts, kind, order_id, sku, name, category, toFloat64(price), quantity, currency
 FROM ecommerce_items FINAL WHERE org_id = ? AND site_id = ? AND has(?, session_id) ORDER BY ts, sku`, orgID, siteID, sessionIDs)

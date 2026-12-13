@@ -18,6 +18,7 @@ import (
 
 	"github.com/adnek-com/adnek/internal/event"
 	"github.com/adnek-com/adnek/internal/i18n"
+	"github.com/adnek-com/adnek/internal/semantic"
 	"github.com/adnek-com/adnek/internal/sites"
 )
 
@@ -38,7 +39,7 @@ type EventWebhook struct {
 	OrgID     uint32    `json:"org_id"`
 	SiteID    uint32    `json:"site_id"`
 	ChannelID int64     `json:"channel_id" doc:"Notification channel of the org (Slack, Teams or a signed webhook)."`
-	Events    []string  `json:"events" nullable:"false" doc:"goal (goal reached: once per visit and goal) and/or order (once per order id)."`
+	Events    []string  `json:"events" nullable:"false" doc:"goal (goal reached: once per visit and goal), order (once per order id) and/or error_group (an error group first seen or back after being resolved; never ignored groups)."`
 	GoalIDs   []int64   `json:"goal_ids" nullable:"false" doc:"Goals that post goal reached; empty = every goal of the site."`
 	Enabled   bool      `json:"enabled"`
 	CreatedBy int64     `json:"-"`
@@ -71,11 +72,11 @@ type EventStore interface {
 
 // ValidateEventWebhook checks events and goal ids (the caller checks that the channel and goals exist).
 func ValidateEventWebhook(w EventWebhook) error {
-	if len(w.Events) == 0 || len(w.Events) > 2 {
-		return invalid("choose goal reached, orders or both")
+	if len(w.Events) == 0 || len(w.Events) > 3 {
+		return invalid("choose goal reached, orders, error groups or several of them")
 	}
 	for _, e := range w.Events {
-		if e != EventGoal && e != EventOrder {
+		if e != EventGoal && e != EventOrder && e != EventErrorGroup {
 			return invalid("unknown event %q", e)
 		}
 	}
@@ -98,6 +99,7 @@ type occurrence struct {
 	At        time.Time
 	Goal      *sites.Goal
 	Order     *event.Ecommerce
+	Error     *semantic.ErrorGroup // error_group.new or error_group.regressed
 	Path      string
 	Channel   string
 	RefHost   string
@@ -125,10 +127,11 @@ type EventPayload struct {
 		Domain   string `json:"domain"`
 		Currency string `json:"currency"`
 	} `json:"site"`
-	Goal  *PayloadGoal  `json:"goal,omitempty"`
-	Order *PayloadOrder `json:"order,omitempty"`
-	Page  *PayloadPage  `json:"page,omitempty"`
-	Visit struct {
+	Goal       *PayloadGoal       `json:"goal,omitempty"`
+	Order      *PayloadOrder      `json:"order,omitempty"`
+	ErrorGroup *PayloadErrorGroup `json:"error_group,omitempty"`
+	Page       *PayloadPage       `json:"page,omitempty"`
+	Visit      struct {
 		Channel      string `json:"channel"`
 		ReferrerHost string `json:"referrer_host"`
 		UTMSource    string `json:"utm_source"`
@@ -158,6 +161,20 @@ type PayloadOrder struct {
 	Items    []event.Item `json:"items"`
 }
 
+// PayloadErrorGroup is the group of an error_group.new or error_group.regressed event. Type, message and releases are
+// sent by the website, backend or app: untrusted text.
+type PayloadErrorGroup struct {
+	Fingerprint  string    `json:"fingerprint"`
+	Type         string    `json:"type"`
+	Message      string    `json:"message"`
+	Source       string    `json:"source"`
+	Events       uint64    `json:"events"`
+	FirstSeen    time.Time `json:"first_seen"`
+	FirstRelease string    `json:"first_release"`
+	LastRelease  string    `json:"last_release"`
+	State        string    `json:"state"`
+}
+
 // PayloadPage is the converting page of a goal.reached event (path only, no query string).
 type PayloadPage struct {
 	Path string `json:"path"`
@@ -178,6 +195,9 @@ func (o occurrence) webhook(now time.Time) []byte {
 		}
 		p.Order = &PayloadOrder{e.OrderID, e.Revenue, e.Subtotal, e.Tax, e.Shipping, e.Discount, items}
 	}
+	if g := o.Error; g != nil {
+		p.ErrorGroup = &PayloadErrorGroup{g.Fingerprint, g.Type, g.Message, g.Source, g.Events, g.FirstSeen.UTC(), g.FirstRelease, g.LastRelease, g.State}
+	}
 	if o.Path != "" {
 		p.Page = &PayloadPage{o.Path}
 	}
@@ -190,6 +210,11 @@ func (o occurrence) webhook(now time.Time) []byte {
 
 // headline is the one-line summary: "Goal reached: Newsletter" / "New order 129.90 EUR".
 func (o occurrence) headline() string {
+	if g := o.Error; g != nil && g.Regressed {
+		return o.t("Error is back: %s", g.Type)
+	} else if g != nil {
+		return o.t("New error: %s", g.Type)
+	}
 	if o.Order != nil {
 		return o.t("New order %s", formatValue(o.lang, o.Order.Revenue, "currency", o.Site.Currency))
 	}
@@ -201,6 +226,13 @@ func (o occurrence) t(key string, args ...any) string { return i18n.T(o.lang, ke
 // facts are the label/value lines of Slack and Teams messages.
 func (o occurrence) facts() [][2]string {
 	var f [][2]string
+	if g := o.Error; g != nil { // an error group is no visit: its own facts only
+		f = append(f, [2]string{o.t("Message"), g.Message}, [2]string{o.t("Events"), fmt.Sprint(g.Events)})
+		if g.LastRelease != "" {
+			f = append(f, [2]string{o.t("Release"), g.LastRelease})
+		}
+		return f
+	}
 	if o.Order != nil {
 		f = append(f, [2]string{o.t("Order"), o.Order.OrderID}, [2]string{o.t("Items"), fmt.Sprint(len(o.Order.Items))})
 	}

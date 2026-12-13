@@ -35,15 +35,18 @@ adnek.captureException(err, { req, route: '/users/:id', props: { job: 'import' }
 Express and Fastify errors are reported when their status is 500 or more (`err.status` / `err.statusCode`, default
 500), with the route template and `props.status`; client errors (4xx) are not. `captureUncaught()` keeps Node's
 behaviour: without other listeners the process prints the error and exits with code 1, once the event has been sent.
-Call `await adnek.flush()` before a planned exit; the queue is also sent when the event loop drains.
+Call `await adnek.flush()` before a planned exit; the queue is also sent when the event loop drains, in one attempt
+without retries, and retry waits never keep the process alive.
 
 ## Linking an error to the visit
 
 With `req`, the visitor's IP address and User-Agent go along as `ip` and `ua`, so adnek joins the error to the
 visitor's open visit exactly as for their pageviews (cookieless, nothing extra in the browser); an error never starts
-a visit of its own. The IP is the socket's address; behind a reverse proxy set `trustProxy: true` to take the first
-`X-Forwarded-For` entry instead (only if your proxy sets that header). A visitor who sends `DNT: 1` or `Sec-GPC: 1`
-is honoured as in the browser.
+a visit of its own. The IP is the socket's address; behind your own reverse proxy set `trustProxy: true` to take the
+`X-Forwarded-For` entry that proxy appended instead (the rightmost: entries to its left come from the client and can be
+forged). With several proxies that each append, give their number, e.g. `trustProxy: 2` for a CDN in front of a load
+balancer. Express apps with `app.set('trust proxy', …)` use `req.ip`. A visitor who sends `DNT: 1` or `Sec-GPC: 1` is
+honoured as in the browser.
 
 ## What is sent
 
@@ -56,7 +59,8 @@ out of error messages.
 
 Events wait at most `flushInterval` (1 s) and go out in batches of up to 50, with a 2 s timeout per request. `429`,
 `5xx` and network errors are retried three times (after `Retry-After`, else 1, 2 and 4 s); on `400` only the events
-the server lists as invalid are dropped and the rest resent; `401` (wrong token) logs one warning. At most 1000 events
+the server lists as invalid are dropped and the rest resent; `401` (wrong token) logs one warning. Each event carries a
+random id (`eid`) that stays the same in retries, so the server stores it once. At most 1000 events
 wait while the endpoint is unreachable. Nothing is ever thrown into your app.
 
 Licence: MIT.

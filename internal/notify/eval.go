@@ -185,10 +185,11 @@ func lookback(r AlertRule, w Window, loc *time.Location) time.Time {
 
 // verdict is the outcome of a rule for one period, with what a message shows next to the value.
 type verdict struct {
-	holds bool
-	prev  *float64   // threshold and change rules: the previous period's value
-	band  *Band      // unusual: the expected range; nil while the history is too short
-	last  *time.Time // tracking_stopped: the latest event; nil before the first one
+	holds  bool
+	prev   *float64              // threshold and change rules: the previous period's value
+	band   *Band                 // unusual: the expected range; nil while the history is too short
+	last   *time.Time            // tracking_stopped: the latest event; nil before the first one
+	groups []semantic.ErrorGroup // new_error_group: the new and regressed groups of the period
 }
 
 // judge decides metric rule r for period w from values keyed by period start (absent = 0). Unusual rules use only
@@ -371,6 +372,9 @@ func (s *Service) PreviewAlert(ctx context.Context, site sites.Site, r AlertRule
 	if err != nil {
 		return Preview{}, err
 	}
+	if r.Condition == NewErrorGroup { // ponytail: no simulation; it would take one error group query per period
+		return Preview{Points: []Point{}}, nil
+	}
 	if r.Condition == TrackingStopped {
 		a, ok, err := s.activity(ctx, site)
 		if err != nil || !ok {
@@ -434,7 +438,13 @@ func (s *Service) evaluateAlert(ctx context.Context, a Alert, site sites.Site, n
 	if a.LastPeriod != nil && !cur.Start.After(*a.LastPeriod) {
 		return false, nil
 	}
-	x, v, err := s.check(ctx, a.AlertRule, site, cur, loc)
+	check := s.check
+	if a.Condition == NewErrorGroup {
+		check = func(ctx context.Context, _ AlertRule, site sites.Site, cur Window, _ *time.Location) (float64, verdict, error) {
+			return s.newGroups(ctx, site, cur)
+		}
+	}
+	x, v, err := check(ctx, a.AlertRule, site, cur, loc)
 	if err != nil {
 		return false, err
 	}
@@ -447,6 +457,11 @@ func (s *Service) record(ctx context.Context, a Alert, site sites.Site, cur Wind
 	e := AlertEvaluation{OrgID: a.OrgID, ID: a.ID, State: a.State, Value: value, Period: cur.Start, LastFiredAt: a.LastFiredAt}
 	var event string
 	switch {
+	case a.Condition == NewErrorGroup: // every period with new groups notifies; there is nothing to resolve
+		e.State = StateOK
+		if v.holds {
+			e.State, e.LastFiredAt, event = StateFiring, &now, EventFired
+		}
 	case v.holds && a.State != StateFiring:
 		e.State, e.LastFiredAt, event = StateFiring, &now, EventFired
 	case !v.holds && a.State == StateFiring:

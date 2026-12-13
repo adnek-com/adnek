@@ -99,9 +99,13 @@ type Options struct {
 	// Subscriptions computes a site's Subscriptions report (semantic.Engine.Subscriptions behind the query limit); nil:
 	// getSubscriptions answers 503.
 	Subscriptions semantic.SubscriptionsFunc
-	// Exception reads an exception group of an app site (semantic.Engine.Exception behind the query limit); nil:
-	// getException answers 503.
+	// Exception reads an exception group of a site (semantic.Engine.Exception behind the query limit); nil:
+	// getException and setErrorGroupState answer 503.
 	Exception semantic.ExceptionFunc
+	// ErrorGroups lists a site's error groups (semantic.Engine.ErrorGroups behind the query limit), ErrorStates stores
+	// their triage states (errorgroups.go); nil: listErrorGroups or setErrorGroupState answer 503.
+	ErrorGroups semantic.ErrorGroupsFunc
+	ErrorStates ErrorStateStore
 	// Orgs creates, renames and deletes organizations (orgs_manage.go); nil: those endpoints answer 503.
 	Orgs OrgStore
 	// ResourceOrgs resolves the org of a resource addressed by id in the path, before it is read (row-level security
@@ -412,6 +416,7 @@ func Register(mux *http.ServeMux, o Options) huma.API {
 	registerNetwork(api, h) // network.go: site network, domain check, preferences
 	registerEcommerce(api, h)
 	registerApps(api, h)
+	registerErrorGroups(api, h)
 	registerGoals(api, h)
 	registerCalcMetrics(api, h) // calcmetrics.go: calculated metrics, event-props
 	registerFunnels(api, h)

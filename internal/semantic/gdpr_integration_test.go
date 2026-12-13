@@ -71,6 +71,8 @@ func TestIntegrationGDPR(t *testing.T) {
 		ev(1, 2, 7, 0xc8, t0, event.TypePageview), // same visitor id on a sibling site
 		ev(2, 1, 8, 0xc8, t0, event.TypePageview), // same ids under another org
 		grouped, orphaned, shared,
+		ev(1, 1, 0, 0xc8, t0.Add(3*time.Hour), event.TypeException), // an error of the visitor that joined no visit
+		ev(1, 1, 0, 0x01, t0.Add(3*time.Hour), event.TypeException), // someone else's: never part of the subject
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -89,7 +91,7 @@ func TestIntegrationGDPR(t *testing.T) {
 	}
 	byVID := semantic.SubjectQuery{By: semantic.SubjectVisitor, Value: "00000000000000C8"}
 	s := find(byVID)
-	if s.VisitCount != 2 || s.EventCount != 4 || len(s.Visits) != 2 || s.Truncated {
+	if s.VisitCount != 2 || s.EventCount != 5 || len(s.Visits) != 2 || s.Truncated || s.VisitlessErrors != 1 || len(s.Visitless) != 1 {
 		t.Fatalf("by visitor id: %d visits, %d events, %d listed", s.VisitCount, s.EventCount, len(s.Visits))
 	}
 	if s := find(semantic.SubjectQuery{By: semantic.SubjectUserID, Value: "alice@example.com"}); s.VisitCount != 1 || s.SessionIDs[0] != 3 {
@@ -124,19 +126,23 @@ func TestIntegrationGDPR(t *testing.T) {
 		t.Fatalf("by visitor key: %d visits", k.VisitCount)
 	}
 
-	events, items, err := vl.SubjectEvents(ctx, 1, 1, s.SessionIDs)
+	events, items, err := vl.SubjectEvents(ctx, 1, 1, s.SessionIDs, s.Visitless)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(events) != 4 || len(items) != 1 || items[0].SKU != "s-1" || events[0].VisitID == "" || events[0].VisitID != items[0].VisitID {
+	if len(events) != 5 || len(items) != 1 || items[0].SKU != "s-1" || events[0].VisitID == "" || events[0].VisitID != items[0].VisitID ||
+		events[4].Type != event.TypeException || events[4].VisitID != "" {
 		t.Fatalf("export: %d events, %d items %+v", len(events), len(items), items)
 	}
 
-	if err := db.DeleteVisits(ctx, 1, 1, s.SessionIDs); err != nil {
+	if err := db.DeleteVisits(ctx, 1, 1, s.SessionIDs, s.Visitless, s.VisitorIDs); err != nil {
 		t.Fatal(err)
 	}
-	if s := find(byVID); s.VisitCount != 0 {
-		t.Fatalf("after delete: %d visits", s.VisitCount)
+	if s := find(byVID); s.VisitCount != 0 || s.VisitlessErrors != 0 {
+		t.Fatalf("after delete: %d visits, %d visitless errors", s.VisitCount, s.VisitlessErrors)
+	}
+	if s := find(semantic.SubjectQuery{By: semantic.SubjectVisitor, Value: "0000000000000001"}); s.VisitCount != 1 || s.VisitlessErrors != 1 {
+		t.Fatalf("another visitor's visitless error went too: %+v", s)
 	}
 	count := func(table, where string, args ...any) (n uint64) {
 		t.Helper()
@@ -150,7 +156,7 @@ func TestIntegrationGDPR(t *testing.T) {
 			t.Errorf("%s keeps %d rows of the erased visits", table, n)
 		}
 	}
-	if count("events", "org_id = 1 AND site_id = 1") != 3 || count("events", "site_id = 2") != 1 || count("events", "org_id = 2") != 1 ||
+	if count("events", "org_id = 1 AND site_id = 1") != 4 || count("events", "site_id = 2") != 1 || count("events", "org_id = 2") != 1 ||
 		count("visits", "org_id = 1 AND site_id = 1") != 3 {
 		t.Error("deletion touched other visits, sites or orgs")
 	}

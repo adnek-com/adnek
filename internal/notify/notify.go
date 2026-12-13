@@ -51,6 +51,10 @@ const (
 	// Unusual holds while the value leaves the range expected from the same period of the week in the last
 	// BaselineWeeks weeks (expected): Threshold is the sensitivity k, MinChange the smallest difference that counts.
 	Unusual = "unusual"
+	// NewErrorGroup holds while exception groups appeared for the first time in the period, or resolved groups came back
+	// in it (errors.go); ignored groups never count. It notifies for every period in which it holds. Metric and threshold
+	// play no part; the filter must be empty.
+	NewErrorGroup = "new_error_group"
 
 	StateOK     = "ok"
 	StateFiring = "firing"
@@ -104,7 +108,7 @@ type AlertRule struct {
 	Metric    string  `json:"metric" minLength:"1" maxLength:"100" doc:"Metric id from the catalog, or a goal metric (conversions, goal:<id>:conversions, ...)."`
 	Filter    string  `json:"filter" maxLength:"4000" doc:"Optional segment in the Matomo segment syntax (the web UI's f parameter); empty = all visits."`
 	Period    string  `json:"period" enum:"hour,day,week" doc:"Evaluated period: the last complete hour, day or week (Monday-Sunday) in the site's time zone."`
-	Condition string  `json:"condition" enum:"above,below,change_pct_up,change_pct_down,tracking_stopped,unusual" doc:"above/below compare the value with threshold; change_pct_up/down compare with the previous period (percent, or percentage points for percent metrics); tracking_stopped fires when the site has received no event for threshold hours (metric, period and filter play no part; filter must be empty); unusual fires when the value leaves the range expected from the same weekday (and hour) of the last baseline_weeks weeks."`
+	Condition string  `json:"condition" enum:"above,below,change_pct_up,change_pct_down,tracking_stopped,unusual,new_error_group" doc:"above/below compare the value with threshold; change_pct_up/down compare with the previous period (percent, or percentage points for percent metrics); tracking_stopped fires when the site has received no event for threshold hours (metric, period and filter play no part; filter must be empty); unusual fires when the value leaves the range expected from the same weekday (and hour) of the last baseline_weeks weeks; new_error_group sends, for every period in which they occur, the error groups first seen in it or back after being resolved (ignored groups never; metric and threshold play no part, filter must be empty)."`
 	Threshold float64 `json:"threshold" doc:"Threshold value, or the change in percent (percentage points for percent metrics). tracking_stopped: hours without any event, 1-72. unusual: the sensitivity k, more than 0 and at most 10; the expected range is the median ± k × the scaled median absolute deviation (3 is a good start, higher fires less)."`
 	// BaselineWeeks and MinChange belong to unusual only.
 	BaselineWeeks int     `json:"baseline_weeks" required:"false" minimum:"0" maximum:"8" doc:"unusual: weeks of history the expected range is built from, 4-8; 0 means 6."`
@@ -197,8 +201,8 @@ type Delivery struct {
 	AlertID       *int64     `json:"alert_id"`
 	ReportID      *int64     `json:"report_id"`
 	ChannelID     *int64     `json:"channel_id"`
-	WebhookID     *int64     `json:"webhook_id" doc:"Event webhook of the delivery (goal reached, order)."`
-	Event         string     `json:"event" enum:"fired,resolved,report,test,goal,order"`
+	WebhookID     *int64     `json:"webhook_id" doc:"Event webhook of the delivery (goal reached, order, error group)."`
+	Event         string     `json:"event" enum:"fired,resolved,report,test,goal,order,error_group"`
 	Kind          string     `json:"kind" enum:"email,slack,teams,webhook"`
 	Target        string     `json:"target" doc:"Recipient email or channel name."`
 	Status        string     `json:"status" enum:"pending,sent,failed"`
@@ -307,7 +311,7 @@ func ValidateRule(cat *semantic.Catalog, r AlertRule) error {
 	if !slices.Contains([]string{PeriodHour, PeriodDay, PeriodWeek}, r.Period) {
 		return invalid("period must be hour, day or week")
 	}
-	if !slices.Contains([]string{Above, Below, ChangePctUp, ChangePctDown, TrackingStopped, Unusual}, r.Condition) {
+	if !slices.Contains([]string{Above, Below, ChangePctUp, ChangePctDown, TrackingStopped, Unusual, NewErrorGroup}, r.Condition) {
 		return invalid("unknown condition %q", r.Condition)
 	}
 	switch r.Condition {
@@ -321,6 +325,10 @@ func ValidateRule(cat *semantic.Catalog, r AlertRule) error {
 		}
 		if strings.TrimSpace(r.Filter) != "" {
 			return invalid("tracking stopped watches the whole website or app: leave the filter empty")
+		}
+	case NewErrorGroup:
+		if strings.TrimSpace(r.Filter) != "" {
+			return invalid("new error groups watch the whole website or app: leave the filter empty")
 		}
 	case Unusual:
 		if r.Threshold <= 0 || r.Threshold > 10 {

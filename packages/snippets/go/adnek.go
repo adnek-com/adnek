@@ -13,6 +13,7 @@ package adnek
 import (
 	"bytes"
 	"context"
+	"crypto/rand"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -30,7 +31,8 @@ import (
 type Client struct {
 	Release    string // release of your code (max 64 characters)
 	Env        string // environment, lower-case a-z 0-9 _ - (max 32), e.g. "production"
-	TrustProxy bool   // take the visitor IP from the first X-Forwarded-For entry (only behind a proxy that sets it)
+	TrustProxy bool   // behind your own proxy: visitor IP from the X-Forwarded-For entry it appended (the rightmost)
+	ProxyHops  int    // with TrustProxy: proxies that append to X-Forwarded-For, e.g. 2 for CDN + load balancer; default 1
 	URL        string // URL of errors outside a request; default http://<host name>/
 
 	api, token string
@@ -111,6 +113,7 @@ func (c *Client) capture(r *http.Request, err error, handled bool, stack []byte,
 	ev := map[string]any{
 		"site": c.site, "type": "exception", "name": cut(name, 200), "props": p,
 		"stack": cut(string(stack), 16<<10), "url": c.URL, "ts": time.Now().UnixMilli(),
+		"eid": uuid4(), // kept across retries: the server stores the event once
 	}
 	if c.Release != "" {
 		ev["release"] = cut(c.Release, 64)
@@ -128,8 +131,12 @@ func (c *Client) capture(r *http.Request, err error, handled bool, stack []byte,
 		if splitErr != nil {
 			ip = r.RemoteAddr
 		}
-		if fwd := r.Header.Get("X-Forwarded-For"); c.TrustProxy && fwd != "" {
-			ip = strings.TrimSpace(strings.Split(fwd, ",")[0])
+		// Entries left of the ones the trusted proxies appended come from the client and can be forged.
+		fwd := strings.FieldsFunc(strings.Join(r.Header.Values("X-Forwarded-For"), ","), func(r rune) bool {
+			return r == ',' || r == ' ' || r == '\t'
+		})
+		if c.TrustProxy && len(fwd) > 0 {
+			ip = fwd[max(0, len(fwd)-max(c.ProxyHops, 1))]
 		}
 		ev["ip"], ev["ua"] = ip, r.UserAgent()
 		if r.Header.Get("DNT") == "1" || r.Header.Get("Sec-GPC") == "1" {
@@ -193,7 +200,7 @@ func (c *Client) run() {
 }
 
 // post sends one batch: retries 429, 5xx and network errors (Retry-After, else 1, 2, 4 s), drops the invalid events
-// of a 400 and resends the rest.
+// of a 400 and resends the rest, splits a 413 in halves.
 func (c *Client) post(batch []map[string]any) {
 	for attempt := 0; attempt <= 3 && len(batch) > 0; attempt++ {
 		body, err := json.Marshal(batch)
@@ -214,6 +221,11 @@ func (c *Client) post(batch []map[string]any) {
 			_ = json.NewDecoder(res.Body).Decode(&problem)
 			_ = res.Body.Close()
 			switch {
+			case res.StatusCode == http.StatusRequestEntityTooLarge && len(batch) > 1:
+				h := len(batch) / 2 // too large: send each half (a single event that is still too large is dropped)
+				c.post(batch[:h])
+				c.post(batch[h:])
+				return
 			case res.StatusCode == http.StatusBadRequest && len(problem.Invalid) > 0:
 				bad := map[int]bool{}
 				for _, i := range problem.Invalid {
@@ -232,7 +244,7 @@ func (c *Client) post(batch []map[string]any) {
 				attempt--
 				continue
 			case res.StatusCode != http.StatusTooManyRequests && res.StatusCode < 500:
-				return // accepted, or rejected for good (400, 401, 413)
+				return // accepted, or rejected for good (400, 401, 413 of one event)
 			}
 			if s, err := strconv.Atoi(res.Header.Get("Retry-After")); err == nil {
 				wait = time.Duration(min(s, 60)) * time.Second
@@ -242,6 +254,14 @@ func (c *Client) post(batch []map[string]any) {
 			time.Sleep(wait)
 		}
 	}
+}
+
+func uuid4() string {
+	var b [16]byte
+	_, _ = rand.Read(b[:])
+	b[6] = b[6]&0x0f | 0x40
+	b[8] = b[8]&0x3f | 0x80
+	return fmt.Sprintf("%x-%x-%x-%x-%x", b[:4], b[4:6], b[6:8], b[8:10], b[10:])
 }
 
 func cut(s string, n int) string {

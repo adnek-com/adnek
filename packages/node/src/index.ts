@@ -1,6 +1,7 @@
 // @adnek/node: sends server exceptions to adnek's ingest endpoint (POST /api/v1/ingest/events, secret token). Zero
 // dependencies (fetch, Node 18+). Never throws into the app: events are batched (max 50) and sent in the background
 // with a 2 s timeout, retried on 429/5xx and network errors, dropped on 400 (only the invalid ones) and 401.
+import { randomUUID } from 'node:crypto'
 import { hostname } from 'node:os'
 
 /** Prop values; each is sent as a string of at most 256 characters, at most 30 props per exception. */
@@ -13,6 +14,8 @@ export interface RequestLike {
   baseUrl?: string
   protocol?: string
   route?: { path?: unknown }
+  ip?: string
+  app?: { get?: (setting: string) => unknown }
   headers: Record<string, string | string[] | undefined>
   socket?: { remoteAddress?: string; encrypted?: boolean } | null
 }
@@ -28,8 +31,13 @@ export interface Options {
   release?: string
   /** Environment, at most 32 characters a-z 0-9 _ -, e.g. "production"; default ADNEK_ENV. */
   env?: string
-  /** Take the visitor's IP from the first X-Forwarded-For entry; only behind a proxy that sets it. Default false. */
-  trustProxy?: boolean
+  /**
+   * Behind your own reverse proxy: take the visitor's IP from X-Forwarded-For, the entry your proxy appended (the
+   * rightmost; earlier entries come from the client and can be forged). A number is the count of proxies that append
+   * to it, e.g. 2 for a CDN in front of a load balancer; true is 1. Express apps with 'trust proxy' set use req.ip
+   * anyway. Default false.
+   */
+  trustProxy?: boolean | number
   /** URL of errors outside a request (jobs, startup); default http://<host name>/. */
   url?: string
   /** Milliseconds a captured error may wait for others to share its request; default 1000. */
@@ -120,7 +128,8 @@ const statusOf = (err: unknown) => {
   return s >= 400 && s < 600 ? s : 500
 }
 
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
+// Unref'd: a retry wait never keeps the process alive.
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms).unref())
 
 export function createAdnek(o: Options): Adnek {
   const api = new URL('api/v1/ingest/events', o.endpoint.replace(/\/?$/, '/')).href
@@ -128,6 +137,7 @@ export function createAdnek(o: Options): Adnek {
   const env = (o.env ?? process.env.ADNEK_ENV)?.toLowerCase()
   const fallbackUrl = o.url ?? `http://${hostname().toLowerCase()}/`
   const interval = o.flushInterval ?? 1000
+  const hops = Number(o.trustProxy ?? 0)
   const queue: Event[] = []
   let timer: ReturnType<typeof setTimeout> | undefined
   let warned = false
@@ -201,7 +211,13 @@ export function createAdnek(o: Options): Adnek {
         const path = (req.originalUrl ?? req.url ?? '/').split(/[?#]/)[0]
         const proto = req.protocol ?? (req.socket?.encrypted ? 'https' : 'http')
         if (host) url = `${proto}://${host}${path}`
-        const fwd = o.trustProxy ? header(req, 'x-forwarded-for')?.split(',')[0].trim() : ''
+        // The entry the trusted proxy appended, counted from the right (the leftmost with fewer entries).
+        const list = hops
+          ? (header(req, 'x-forwarded-for')?.split(',') ?? []).map((s) => s.trim()).filter(Boolean)
+          : []
+        const fwd = req.app?.get?.('trust proxy')
+          ? req.ip // Express already walked X-Forwarded-For by its own setting
+          : list[Math.max(0, list.length - hops)]
         ip = (fwd || req.socket?.remoteAddress || '').replace(/^::ffff:/, '') || undefined
         ua = header(req, 'user-agent')
         if (!route && typeof req.route?.path === 'string')
@@ -232,6 +248,7 @@ export function createAdnek(o: Options): Adnek {
         dnt:
           req && (header(req, 'dnt') === '1' || header(req, 'sec-gpc') === '1') ? true : undefined,
         ts: Date.now(),
+        eid: randomUUID(), // kept across retries: the server stores the event once
       })
       if (queue.length >= 50) void flush()
       else timer ??= setTimeout(flush, interval).unref()
@@ -240,9 +257,10 @@ export function createAdnek(o: Options): Adnek {
     }
   }
 
-  // Unref'd timers do not keep the process alive; what is queued goes out when the event loop drains.
+  // Unref'd timers do not keep the process alive; what is queued goes out when the event loop drains, in one attempt
+  // (2 s timeout, no retry waits), so the exit is never held up for long.
   process.on('beforeExit', () => {
-    if (queue.length) void flush()
+    if (queue.length) void send(0)
   })
 
   return {
