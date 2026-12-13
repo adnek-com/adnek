@@ -171,6 +171,25 @@ describe('DataTable settings modes (settings.md §4)', () => {
       within(items[1] as HTMLElement).getByRole('button', { name: 'Actions for /c' }),
     ).toHaveAttribute('tabindex', '0')
   })
+
+  it('list rows without actions keep the ⋯ slot, so trailing values align', () => {
+    wrap(
+      <DataTable
+        caption="Keys"
+        rows={rows}
+        rowId={(r) => r.page}
+        columns={columns}
+        listRow={{ trailing: (r) => (r.page === '/c' ? 'Revoked' : 'Active') }}
+        rowActions={[{ label: 'Revoke…', hidden: (r) => r.page === '/c', onSelect: () => {} }]}
+      />,
+    )
+    const items = within(screen.getByRole('list', { name: 'Keys' })).getAllByRole('listitem')
+    const revoked = items.find((li) => li.textContent?.includes('Revoked')) as HTMLElement
+    expect(within(revoked).queryByRole('button', { name: /Actions for/ })).toBeNull()
+    const slot = revoked.querySelector('[data-slot="row-actions"]')
+    expect(slot).toHaveAttribute('aria-hidden', 'true')
+    expect(slot).toHaveClass('size-7')
+  })
 })
 
 describe('KPI strip and Delta', () => {

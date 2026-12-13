@@ -299,7 +299,7 @@ export function DataTable<T>({
                     data-row-id={id}
                     aria-current={current || undefined}
                     className={cn(
-                      'group flex items-center border-b pr-2 last:border-0',
+                      'group flex items-center gap-2 border-b pr-2 last:border-0',
                       !hasActions && 'pr-(--card-p)',
                       current && 'current-tick bg-selected',
                     )}
@@ -318,7 +318,7 @@ export function DataTable<T>({
                     ) : (
                       <div className={line}>{body}</div>
                     )}
-                    {actionsFor(row).length ? (
+                    {actionsFor(row).some((a) => !a.hidden?.(row)) ? (
                       <RowMenu
                         label={t('Actions for {c0Title}', { c0Title: c0Title(columns, row) })}
                         actions={actionsFor(row)}
@@ -328,6 +328,13 @@ export function DataTable<T>({
                         onClosed={() => rowRefs.current[i]?.focus()}
                         tabbable
                         visible={rowActionsVisible}
+                      />
+                    ) : hasActions ? (
+                      // A row without actions (a revoked key) keeps the ⋯ slot: trailing values align.
+                      <span
+                        data-slot="row-actions"
+                        aria-hidden="true"
+                        className="size-7 shrink-0"
                       />
                     ) : null}
                   </li>
