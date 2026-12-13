@@ -1,7 +1,7 @@
 // @adnek/tracker: the adnek browser tracker as an ES module with types (README.md). The same code as adnek.js and
 // adnek-ext.js; init() takes the snippet's data- attributes as options. Use it instead of the snippet, not with it.
 
-import { content, crossDomain, debug, vitals } from './ext'
+import { content, crossDomain, debug, errors, vitals } from './ext'
 import { init as start } from './tracker'
 
 /** Prop values; each is sent as a string of at most 256 characters, at most 30 props per call. */
@@ -43,6 +43,20 @@ export interface Options {
   debug?: boolean
   /** The first pageview is a not-found page (data-404). */
   notFound?: boolean
+  /** Capture uncaught errors and unhandled rejections, and send captureException() calls (data-errors). */
+  errors?: boolean
+  /** Release of your code sent with exceptions, at most 64 characters, e.g. "2026.12.13+abc123" (data-release). */
+  release?: string
+  /** Environment sent with exceptions, at most 32 characters a-z 0-9 _ -, e.g. "production" (data-env). */
+  env?: string
+}
+
+/** Options of captureException(). */
+export interface CaptureOptions {
+  /** false for an error your code did not handle (shown as unhandled); default true. */
+  handled?: boolean
+  /** Context such as the area of the app, sent like event props (never personal data). */
+  props?: Props
 }
 
 export interface Item {
@@ -64,7 +78,13 @@ export interface Order {
   items?: Item[]
 }
 
-type Command = ((...args: unknown[]) => void) & { q?: unknown[][]; d?: unknown[][]; l?: 1 }
+type Command = ((...args: unknown[]) => void) & {
+  q?: unknown[][]
+  d?: unknown[][]
+  l?: 1
+  e?: unknown[]
+  x?: (p: Record<string, unknown>) => void
+}
 const win = () =>
   typeof window === 'undefined' ? undefined : (window as unknown as { adnek?: Command })
 
@@ -94,6 +114,7 @@ export function init(o: Options): void {
     if (o.vitals && 'PerformanceObserver' in window) vitals()
     if (o.content && 'IntersectionObserver' in window) content()
     if (o.crossDomain?.length) crossDomain(o.crossDomain)
+    if (w.adnek?.e && w.adnek.x) errors(w.adnek.e, w.adnek.x, o.release, o.env)
     if (w.adnek?.d) debug(w.adnek.d)
   } catch {
     // never break the host page
@@ -131,6 +152,8 @@ export const optout = () => cmd('optout')
 export const optin = () => cmd('optin')
 /** A pseudonymous user id (never an e-mail address), sent only with consent; undefined clears it. */
 export const setUserId = (id?: string | null) => cmd('setUserId', id)
+/** A caught error, sent as an exception event; needs errors: true in init(). */
+export const captureException = (error: unknown, o?: CaptureOptions) => cmd('exception', error, o)
 /** The consented visitor id, or undefined (no consent, cookieless, or before init()). */
 export function getVisitorId(): string | undefined {
   let vid: string | undefined
