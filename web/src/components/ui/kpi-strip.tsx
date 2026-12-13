@@ -29,7 +29,7 @@ export function KpiStrip({
   className?: string
 }) {
   // Columns follow the item count, so no row ends in a hole: one row from 1280; 768–1279 up to 5
-  // in a row, else 3 + 3 (6) or 4 + 4 (8); phones 2 per row.
+  // in a row, else 3 + 3 (6) or 4 + 4 (8); phones 2 per row, an odd last item across both.
   const n = React.Children.toArray(children).length
   const mid = n <= 5 ? n : n % 3 === 0 ? 3 : 4
   return (
@@ -39,7 +39,7 @@ export function KpiStrip({
         role="group"
         aria-label={label}
         className={cn(
-          'grid grid-cols-2 overflow-hidden rounded-lg border bg-card md:grid-cols-[repeat(var(--kpi-mid),minmax(0,1fr))] xl:grid-cols-[repeat(var(--kpi-n),minmax(0,1fr))]',
+          'grid grid-cols-2 overflow-hidden rounded-lg border bg-card max-md:[&>:last-child:nth-child(odd)]:col-span-2 md:grid-cols-[repeat(var(--kpi-mid),minmax(0,1fr))] xl:grid-cols-[repeat(var(--kpi-n),minmax(0,1fr))]',
           // Hairline separators: each item draws 1 px right/bottom; the container clips the outer edges.
           '[&>*]:shadow-[1px_0_0_var(--border),0_1px_0_var(--border)]',
           className,

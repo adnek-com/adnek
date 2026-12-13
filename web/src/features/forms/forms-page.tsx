@@ -72,7 +72,7 @@ function FormsList() {
     count('starters', t('Starters')),
     rate('start_rate', t('Start rate')),
     count('submissions', t('Submissions')),
-    rate('conversion_rate', t('Conversion rate'), false),
+    rate('conversion_rate', t('Conversion rate')),
     seconds('avg_seconds_to_submit', t('Time to submit')),
   ]
   return (
@@ -134,7 +134,8 @@ function FormDetail({ form }: { form: string }) {
       render: (r) => r.field,
       title: (r) => r.field,
     },
-    { ...count<FormField>('reached', t('Reached'), false), emphasis: true },
+    // Phones: the share column already shows how many reached the field.
+    { ...count<FormField>('reached', t('Reached')), emphasis: true },
     count('drop_offs', t('Drop-offs'), false),
     seconds('avg_seconds', t('Time in field')),
     seconds('avg_hesitation_seconds', t('Hesitation')),

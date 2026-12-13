@@ -67,6 +67,7 @@ function MediaList() {
       kind: 'metric',
       value: (r) => r.completion_rate ?? -1,
       render: (r) => formatPercent(fraction(r.completion_rate)),
+      className: 'max-md:hidden',
     },
     {
       id: 'avg_watch_seconds',
