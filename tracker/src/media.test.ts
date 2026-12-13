@@ -82,3 +82,29 @@ it('enables the YouTube API and reads its player messages', () => {
     'https://www.youtube.com/watch?v=abc123 progress100 Demo',
   ])
 })
+
+it('subscribes to a loaded Vimeo player on its ping answer and follows its events', () => {
+  const calls: Sent[] = []
+  document.body.innerHTML = `<iframe title="Tour" src="https://player.vimeo.com/video/42"></iframe>`
+  const f = document.querySelector('iframe') as HTMLIFrameElement
+  const posted: unknown[] = []
+  vi.spyOn(f.contentWindow as Window, 'postMessage').mockImplementation((m) => posted.push(m))
+  media((...a) => calls.push(a as Sent))
+  expect(posted).toEqual([{ method: 'ping' }])
+  const msg = (data: unknown) =>
+    dispatchEvent(
+      new MessageEvent('message', { data: JSON.stringify(data), source: f.contentWindow }),
+    )
+  msg({ method: 'ping', value: 42 })
+  expect(posted).toContainEqual({ method: 'addEventListener', value: 'timeupdate' })
+  msg({ event: 'play', data: { seconds: 0, duration: 60 } })
+  msg({ event: 'ended', data: { seconds: 60, duration: 60 } })
+  expect(calls.map(([, n, o]) => `${n} ${o.props.action}${o.props.progress ?? ''}`)).toEqual([
+    'https://vimeo.com/42 impression',
+    'https://vimeo.com/42 play',
+    'https://vimeo.com/42 progress25',
+    'https://vimeo.com/42 progress50',
+    'https://vimeo.com/42 progress75',
+    'https://vimeo.com/42 progress100',
+  ])
+})

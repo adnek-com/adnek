@@ -2,6 +2,8 @@
 // adnek-ext.js; init() takes the snippet's data- attributes as options. Use it instead of the snippet, not with it.
 
 import { content, crossDomain, debug, vitals } from './ext'
+import { forms } from './forms'
+import { media } from './media'
 import { init as start } from './tracker'
 
 /** Prop values; each is sent as a string of at most 256 characters, at most 30 props per call. */
@@ -39,6 +41,9 @@ export interface Options {
   /** Web Vitals and content tracking (data-vitals, data-content). */
   vitals?: boolean
   content?: boolean
+  /** Form and media analytics (data-forms, data-media; docs/tracking/forms-and-media.md). */
+  forms?: boolean
+  media?: boolean
   /** Log every request and the server's verdict to the console (data-debug). */
   debug?: boolean
   /** The first pageview is a not-found page (data-404). */
@@ -92,7 +97,11 @@ export function init(o: Options): void {
   try {
     start(cfg)
     if (o.vitals && 'PerformanceObserver' in window) vitals()
-    if (o.content && 'IntersectionObserver' in window) content()
+    if ('IntersectionObserver' in window) {
+      if (o.content) content()
+      if (o.forms) forms(cmd)
+      if (o.media) media(cmd)
+    }
     if (o.crossDomain?.length) crossDomain(o.crossDomain)
     if (w.adnek?.d) debug(w.adnek.d)
   } catch {

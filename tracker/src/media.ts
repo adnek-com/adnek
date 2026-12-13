@@ -158,11 +158,12 @@ export function media(cmd: Cmd): void {
       }
       players.set(f.contentWindow as object, (d) => {
         const x = (d.data || {}) as Record<string, number>
-        if (d.event === 'ready') for (const e in ev) post({ method: 'addEventListener', value: e })
+        if (d.event === 'ready' || d.method === 'ping')
+          for (const e in ev) post({ method: 'addEventListener', value: e })
         else if (typeof d.event === 'string' && d.event in ev)
           upd(m, x.seconds ?? m.pos, x.duration, ev[d.event])
       })
-      post({ method: 'ping' }) // an already loaded player answers ready
+      post({ method: 'ping' }) // an already loaded player answers the ping, a loading one sends ready
       return
     }
     if (u.searchParams.get('enablejsapi') !== '1') {
