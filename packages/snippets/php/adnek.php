@@ -39,7 +39,11 @@ function adnek_init(array $options): void
 
 function adnek_capture(Throwable $e, bool $handled = true, array $props = []): void
 {
-    adnek_event(get_class($e), $e->getMessage(), adnek_stack($e), $handled, $props);
+    try {
+        adnek_event(get_class($e), $e->getMessage(), adnek_stack($e), $handled, $props);
+    } catch (Throwable $ignored) {
+        // never break the app
+    }
 }
 
 // The trace in PHP's format ("#0 /app/src/Cart.php(42): Cart->total()", then "#n {main}") with empty parentheses:
@@ -49,8 +53,8 @@ function adnek_stack(Throwable $e): string
 {
     $s = '';
     for ($d = 0; $e && $d <= 5; $e = $e->getPrevious(), $d++) {
-        $s .= ($d ? "\nCaused by: " : '') . get_class($e) . ': ' . $e->getMessage() . ' in ' . $e->getFile() . ':' . $e->getLine()
-            . "\nStack trace:";
+        $s .= ($d ? "\nCaused by: " : '') . get_class($e) . ': ' . $e->getMessage()
+            . ' in ' . $e->getFile() . ':' . $e->getLine() . "\nStack trace:";
         $trace = $e->getTrace();
         foreach ($trace as $i => $f) {
             $at = isset($f['file']) ? $f['file'] . '(' . ($f['line'] ?? 0) . ')' : '[internal function]';
@@ -68,16 +72,21 @@ function adnek_event(string $name, string $message, string $stack, bool $handled
     }
     $o = $GLOBALS['adnek']['o'];
     $cut = fn ($s, $n) => function_exists('mb_strcut') ? mb_strcut((string) $s, 0, $n, 'UTF-8') : substr((string) $s, 0, $n);
+    // Props as the collector takes them: valid keys, strings; null and resources are skipped, arrays and objects sent
+    // as JSON (cut like every value).
+    $json = fn ($v) => json_encode($v, JSON_INVALID_UTF8_SUBSTITUTE | JSON_UNESCAPED_SLASHES);
     $p = [];
-    foreach (array_slice($props, 0, 28, true) as $k => $v) {
-        if ($v !== null) {
+    foreach ($props as $k => $v) {
+        $v = is_bool($v) ? ($v ? 'true' : 'false')
+            : (is_scalar($v) ? (string) $v : (is_array($v) || is_object($v) ? $json($v) : false));
+        if (count($p) < 28 && is_string($v) && preg_match('/^[\w.-]{1,64}$/', (string) $k)) {
             $p[$k] = $cut($v, 256);
         }
     }
     $p['message'] = $cut($message, 256);
     $p['fatal'] = $handled ? '0' : '1';
     $ev = [
-        'site' => $o['site'], 'type' => 'exception', 'name' => $cut($name, 200), 'props' => $p,
+        'site' => $o['site'] ?? null, 'type' => 'exception', 'name' => $cut($name, 200), 'props' => $p,
         'stack' => $cut($stack, 16384), 'ts' => (int) (microtime(true) * 1000),
         'url' => $o['url'] ?? 'http://' . strtolower(gethostname()) . '/',
         'eid' => adnek_uuid4(), // kept across retries: the server stores the event once
@@ -94,7 +103,8 @@ function adnek_event(string $name, string $message, string $stack, bool $handled
         $ev['url'] = $cut(($https ? 'https' : 'http') . '://' . $s['HTTP_HOST'] . strtok($s['REQUEST_URI'], '?#'), 2048);
         $ip = $s['REMOTE_ADDR'] ?? null;
         // Entries left of the ones the trusted proxies appended come from the client and can be forged.
-        $fwd = array_values(array_filter(array_map('trim', explode(',', (string) ($s['HTTP_X_FORWARDED_FOR'] ?? ''))), 'strlen'));
+        $fwd = explode(',', (string) ($s['HTTP_X_FORWARDED_FOR'] ?? ''));
+        $fwd = array_values(array_filter(array_map('trim', $fwd), 'strlen'));
         if (!empty($o['trust_proxy']) && $fwd) {
             $ip = $fwd[max(0, count($fwd) - (int) $o['trust_proxy'])]; // true counts as 1
         }
@@ -125,7 +135,11 @@ function adnek_flush(): void
     if (function_exists('fastcgi_finish_request')) {
         fastcgi_finish_request(); // the visitor does not wait for the report
     }
-    adnek_post(array_values($batch));
+    try {
+        adnek_post(array_values($batch));
+    } catch (Throwable $ignored) {
+        // a bad endpoint option: never break the app
+    }
 }
 
 // Sends one batch: 429/5xx retried twice, a 400 drops the invalid events and resends the rest, a 413 sends each half
@@ -151,7 +165,9 @@ function adnek_post(array $batch): void
             return;
         }
         if ($status === 400) {
-            $bad = array_column(json_decode((string) $body, true)['invalid'] ?? [], 'index');
+            $problem = json_decode((string) $body, true); // the server's list, or anything a proxy answered
+            $bad = is_array($problem['invalid'] ?? null) ? array_column($problem['invalid'], 'index') : [];
+            $bad = array_filter($bad, 'is_int');
             $rest = array_values(array_diff_key($batch, array_flip($bad)));
             if (count($rest) === count($batch)) {
                 return;

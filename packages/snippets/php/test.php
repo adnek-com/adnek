@@ -14,13 +14,31 @@ if (PHP_SAPI === 'cli-server') { // ingest endpoint at /<mode>/
         'auth' => getallheaders()['Authorization'] ?? '',
         'body' => $body,
     ]) . "\n", FILE_APPEND);
-    // uncaught: the first request gets 503 (retried); split: 413 unless the batch has two events; else 202
+    // uncaught: the first request gets 503 (retried); split: 413 unless the batch has two events; props: a 400 with
+    // a body the snippet cannot use; else 202
     http_response_code(match ($mode) {
         'uncaught' => $n === 0 ? 503 : 202,
         'split' => count($body) === 2 ? 202 : 413,
+        'props' => 400,
         default => 202,
     });
+    echo $mode === 'props' ? '{"invalid":"not a list"}' : '';
     return true;
+}
+
+if (($argv[1] ?? '') === 'props') { // props of every type, then a 400 the snippet cannot read: no warning, no throw
+    require __DIR__ . '/adnek.php';
+    set_error_handler(function (int $no, string $msg) {
+        echo "WARNING: $msg\n";
+        return true;
+    });
+    adnek_init(['endpoint' => $argv[2], 'token' => 'adks_test', 'site' => 7]);
+    adnek_capture(new RuntimeException('props'), true, [
+        'int' => 42, 'bool' => true, 'none' => null, 'list' => [1, 2], 'obj' => (object) ['a' => str_repeat('x', 300)],
+        'res' => STDIN, 'bad key' => 'x', 0 => 'y', 'float' => 1.5,
+    ]);
+    echo "captured\n";
+    exit;
 }
 
 if (($argv[1] ?? '') === 'proxy') { // a forged X-Forwarded-For entry, then the ones the trusted proxies appended
@@ -81,8 +99,10 @@ for ($i = 0; $i < 50 && !@fsockopen('127.0.0.1', $port); $i++) {
     usleep(100000);
 }
 $endpoint = "http://127.0.0.1:$port/";
-foreach (['uncaught', 'fatal', 'split', 'proxy'] as $mode) {
+foreach (['uncaught', 'fatal', 'split', 'proxy', 'props'] as $mode) {
+    $out = [];
     exec(escapeshellarg(PHP_BINARY) . ' -d zend.exception_ignore_args=0 -d zend.exception_string_param_max_len=15 ' . escapeshellarg(__FILE__) . " $mode " . escapeshellarg("$endpoint$mode/") . ' 2>&1', $out, $code);
+    $outs[$mode] = implode("\n", $out);
 }
 proc_terminate($server);
 
@@ -117,6 +137,10 @@ $fatal['name'] === 'FatalError' && str_contains($fatal['props']['message'], 'All
 // split: 413 for all three, 413 for "a" alone (dropped), then "b" and "c" accepted
 $split = array_map(fn ($r) => array_map(fn ($e) => $e['props']['message'], $r['body']), $by['split']);
 $split === [['a', 'b', 'c'], ['a'], ['b', 'c']] || $fail('413 split: ' . json_encode($split));
+$props = $by['props'][0]['body'][0]['props'];
+[$props['int'], $props['bool'], $props['list'], $props['float'], strlen($props['obj'])] === ['42', 'true', '[1,2]', '1.5', 256]
+    && array_keys($props) === ['int', 'bool', 'list', 'obj', 0, 'float', 'message', 'fatal'] || $fail('props: ' . json_encode($props));
+count($by['props']) === 1 && $outs['props'] === 'captured' || $fail('props: ' . $outs['props']);
 array_column($by['proxy'][0]['body'], 'ip') === ['198.51.100.1', '198.51.100.7'] || $fail('proxy: ' . json_encode($by['proxy']));
 @unlink($log);
 echo "ok\n";
