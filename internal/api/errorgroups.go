@@ -11,6 +11,7 @@ import (
 
 	"github.com/danielgtaylor/huma/v2"
 
+	"github.com/adnek-com/adnek/internal/audit"
 	"github.com/adnek-com/adnek/internal/authz"
 	"github.com/adnek-com/adnek/internal/querylimit"
 	"github.com/adnek-com/adnek/internal/semantic"
@@ -163,6 +164,8 @@ func registerErrorGroups(api huma.API, h *handlers) {
 			slog.ErrorContext(ctx, "set error group state", "err", err)
 			return nil, huma.Error500InternalServerError("saving the state failed")
 		}
+		h.audit(ctx, audit.Event{OrgID: s.OrgID, SiteID: s.ID, Action: "error_group.state_set", TargetType: "error_group",
+			TargetID: st.Fingerprint, Details: map[string]any{"state": st.State}})
 		return &ErrorGroupStateOutput{Body: st}, nil
 	})
 }
