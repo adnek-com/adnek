@@ -118,6 +118,8 @@ export function init(cfg?: Record<string, string>): void {
   const eb: unknown[] | 0 = data.errors === 'true' ? [] : 0
   const ep = (x: unknown) => eb && (x as ErrorEvent).error !== null && eb.length < 30 && eb.push(x)
   if (eb) for (const t of ['error', 'unhandledrejection']) addEventListener(t, ep)
+  // Exceptions wait for the first pageview (on a prerendered page: its activation), so none goes out before it.
+  let xq: Rec[] | 0 = []
   let last = '' // URL of the current page, for its engagement reports
   let lk = '' // its key (data-spa-query): an SPA navigation to another key is a pageview
   // data-404="true" (on the 404 template): the first pageview carries status=404.
@@ -307,6 +309,9 @@ export function init(cfg?: Record<string, string>): void {
       props: cleanProps({ ...(o.props as Rec), ...((nf || notFound) && { status: '404' }) }),
     })
     notFound = false
+    const h = xq || []
+    xq = 0
+    for (const p of h) cmd.x?.(p)
   }
   const auto = () => {
     if (key() !== lk) pageview()
@@ -368,7 +373,7 @@ export function init(cfg?: Record<string, string>): void {
   if (dq) cmd.d = dq
   if (eb) {
     cmd.e = eb
-    cmd.x = (p) => send({ ...p, type: 'exception', props: cleanProps(p.props) })
+    cmd.x = (p) => (xq ? xq.push(p) : send({ ...p, type: 'exception', props: cleanProps(p.props) }))
   }
   const queued = w.adnek?.q || []
   w.adnek = cmd
