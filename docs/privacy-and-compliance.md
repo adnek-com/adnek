@@ -174,7 +174,8 @@ formulas in cells are neutralised.
 
 **Delete** (Art. 17): erases the matching visits from `events`, `visits` and `ecommerce_items` with
 ClickHouse lightweight DELETEs. Apps also lose the stored stack trace of every exception group and app version the
-visits' exceptions belong to; the group's next exception stores a new one. Each waits until the rows are masked, so reports stop counting them when the
+visits' exceptions belong to; the group's next exception stores a new one. For websites, a group's stored stack trace
+is deleted when the person's error was the latest one ([error tracking](#6-error-tracking)). <!-- verify: erasure semantics for website stack samples (visitor_id column, D7) vs the app behaviour described here --> Each waits until the rows are masked, so reports stop counting them when the
 call returns. The `visits` table (AggregatingMergeTree, one row per visit and UTC day) loses every day row
 of those visits, so no partial aggregate survives. `ALTER TABLE … APPLY DELETED MASK` then rewrites the affected
 parts in the background, so the rows are physically gone shortly afterwards and not only at some later merge
@@ -249,3 +250,15 @@ confirmation, and only its member websites and apps stay included; an organizati
 with the setting off and an audit entry `cross_site.migration_needs_review`, so the owner decides (sharing is never
 widened silently). Site groups with saved cross-site funnels become groups with the same name and members, and their
 funnels become funnels of those groups.
+
+## 6. Error tracking
+
+[Error tracking](tracking/errors.md) (feature *Errors*) follows the rules above exactly like pageviews: the consent
+mode, Do Not Track and Global Privacy Control, exclusions, the bot filter and retention apply unchanged, and in the
+browser an error report waits for consent wherever a pageview would. adnek stores the error type, its message, the
+stack trace and the page or request URL; never request or response bodies, headers, cookies, form values, local
+variables, breadcrumbs or screenshots. Query strings and fragments are removed from every URL in an error report,
+and e-mail addresses, IP addresses and long numbers are replaced before storage. Stack traces are kept once per error
+group and release and deleted with the retention period and with the website or app; GDPR erasure removes a person's
+error events and the stack trace their latest error left. Scrubbing is pattern-based, so keep personal data out of
+error messages, and name error tracking in your privacy notice ([suggested wording](tracking/errors.md#privacy)).

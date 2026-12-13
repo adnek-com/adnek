@@ -41,16 +41,16 @@ Main endpoints (the OpenAPI spec has the complete list):
 | Custom channels | `GET` and `PUT /api/v1/orgs/{id}/channel-rules`: the organization's ordered rules (name, 1-5 conditions on `utm_source`, `utm_medium`, `utm_campaign`, `referrer_host` or `channel`; `eq`, `neq`, `contains`, `starts_with`, `ends_with`), queried as the dimension `custom_channel`. Reading needs `org:read`, writing `org:manage`; audited as `channel_rules.changed` ([tracking](tracking/README.md#custom-channels)) |
 | Properties | `GET /api/v1/sites/{id}/event-props[?event=<name>]`: custom property keys of the last 30 days, most used first (top 50); numeric ones work as the metrics `sum:props.<key>` and `avg:props.<key>` ([tracking](tracking/README.md#custom-events-values-and-properties)) |
 | Real time | `GET /api/v1/sites/{id}/realtime` (snapshot), `GET /api/v1/sites/{id}/live` (Server-Sent Events) |
-| Apps | `GET /api/v1/sites/{id}/exceptions/{fingerprint}`: an exception group with its latest stack trace ([mobile apps](tracking/mobile-apps.md)) |
+| Errors | `GET /api/v1/sites/{id}/error-groups`: the error groups of a period (filters `source`, `state`, `release`, `env`; events, unhandled, visitors, first and last seen and release, state); `GET /api/v1/sites/{id}/exceptions/{fingerprint}`: one group with its latest stack trace; `PUT /api/v1/sites/{id}/error-groups/{fingerprint}/state`: `open`, `resolved` (optionally `resolved_in_release`) or `ignored` (`ignored_until`, `ignore_count`), needs `config:write` ([error tracking](tracking/errors.md#alerts-webhooks-api-and-mcp), [mobile apps](tracking/mobile-apps.md)) |
 | Ecommerce and subscriptions | `GET /api/v1/sites/{id}/orders`: the orders log (amounts in the site currency, refunded amount, the original currency and amount of converted orders); `GET /api/v1/sites/{id}/subscriptions`: the Subscriptions report of a period, in total and per plan ([subscriptions](tracking/subscriptions.md)) |
 | Visits | `GET /api/v1/sites/{id}/visits`, `…/visits/{visit_id}`, `…/visitors/{visitor_id}` (needs `visits:read`) |
 | Raw data | `GET /api/v1/sites/{id}/events`: the stored events of a website or app, oldest first, up to 10,000 per page with a cursor, as JSON or NDJSON (needs `visits:read`, every page audited); `GET`, `PUT`, `DELETE /api/v1/orgs/{org_id}/data-export`: the bucket of the daily raw data export (`org:manage`; [data export](data-export.md)) |
-| Websites and apps | A site is a website, an app or a group of them (the website or app is addressed by `site_id`). `GET /api/v1/sites` lists them with `kind` (`website`, `app`, `group`), `features` (`ecommerce`, `subscriptions`, `funnels`, `behavior`, `performance`, `internal_search`, `content`, `insights`, `app`) and, for groups, `site_ids`; an organization with two or more websites and apps has the automatic group **All websites and apps** (`all: true`, created with the second, members resolved at query time, listed only for callers who can read every website and app; it cannot be renamed, given members or deleted). Websites and apps carry `cross_site` (included in cross-site visitors, default `true`). `POST /api/v1/sites` takes `kind` (default `website`), `name`, `domain` (an app id for apps), `timezone`, `currency`, `preset` (`blog`, `shop`, `saas`, `landing`; websites only, seeds the features once and is not stored), `features`, and for a group `site_ids` (2-100 websites and apps; `stats:read` on each). `PATCH` (a group also takes `features`; a website or app `cross_site`) and `DELETE /api/v1/sites/{id}`. `GET /api/v1/own-website-traffic?site_ids=…&from=…&to=…`: visits and conversions between own websites, outlink clicks |
+| Websites and apps | A site is a website, an app or a group of them (the website or app is addressed by `site_id`). `GET /api/v1/sites` lists them with `kind` (`website`, `app`, `group`), `features` (`ecommerce`, `subscriptions`, `funnels`, `behavior`, `performance`, `internal_search`, `content`, `insights`, `app`, `errors`) and, for groups, `site_ids`; an organization with two or more websites and apps has the automatic group **All websites and apps** (`all: true`, created with the second, members resolved at query time, listed only for callers who can read every website and app; it cannot be renamed, given members or deleted). Websites and apps carry `cross_site` (included in cross-site visitors, default `true`). `POST /api/v1/sites` takes `kind` (default `website`), `name`, `domain` (an app id for apps), `timezone`, `currency`, `preset` (`blog`, `shop`, `saas`, `landing`; websites only, seeds the features once and is not stored), `features`, and for a group `site_ids` (2-100 websites and apps; `stats:read` on each). `PATCH` (a group also takes `features`; a website or app `cross_site`) and `DELETE /api/v1/sites/{id}`. `GET /api/v1/own-website-traffic?site_ids=…&from=…&to=…`: visits and conversions between own websites, outlink clicks |
 | Configuration | goals (with property conditions, `value_mode` and `path_matches`, [details](tracking/README.md#goals-and-funnel-steps-on-events-and-properties)), funnels (incl. `…/funnels/{id}/run`), segments, dashboards, annotations, alerts, scheduled reports, webhooks |
 | Groups | Funnels of a group are ordinary funnels on its site id (`/api/v1/sites/{group}/funnels…`): a step may carry `site_id` (a member; goal steps must), steps on different members need `mode: across_visits`, which counts people joined by cross-site visitors (with the setting off, each member's visitors separately). `GET /api/v1/journeys?site_id=<group>&from=…&to=…[&timezone=…&window_days=…]`: people across the members, flows between them and assisted conversions (`cross_site`, `estimated`). Viewing needs `stats:read` on every member, editing funnels `funnels:write` on every member; partial access is `403` |
 | Cross-site visitors | `GET /api/v1/orgs/{org_id}` returns `cross_site_visitors` (`cookieless`, `consented`, `user_ids`), `controller_confirmed_at`, `controller_confirmed_by` and `cross_site_paused` (included websites and apps paused by the CNIL exemption or Strict EU preset). `PATCH /api/v1/orgs/{org_id}` with `cross_site_visitors` changes it: owner only, session with step-up; turning a mechanism on needs `controller_confirmed: true`; audited as `cross_site.changed` ([privacy](privacy-and-compliance.md)) |
 | Privacy | `POST /api/v1/sites/{id}/gdpr/search`, `…/gdpr/export`, `…/gdpr/delete` ([GDPR tools](privacy-and-compliance.md#4-gdpr-tools-data-subject-requests)) |
-| Tracking | `POST /api/event` (public, [server-side tracking](tracking/server-side.md)); `GET /api/v1/sites/{id}` carries the website's `snippet`; `GET /api/v1/sites/{id}/drops`: events dropped in the last hour by reason ([troubleshooting](tracking/README.md#troubleshooting)) |
+| Tracking | `POST /api/v1/ingest/events` (ingest token, publishable key or none) and `POST /api/event` (public, the same without a credential) ([server-side tracking](tracking/server-side.md)); `GET`, `POST /api/v1/sites/{id}/keys`, `PATCH`, `DELETE …/keys/{key_id}`: publishable keys (`config:write` to change, audited); `GET /api/v1/sites/{id}` carries the website's `snippet`; `GET /api/v1/sites/{id}/drops`: events dropped in the last hour by reason ([troubleshooting](tracking/README.md#troubleshooting)) |
 
 Example:
 
@@ -66,18 +66,21 @@ adnek serves an MCP server (Streamable HTTP, stateless) at `https://analytics.ex
 semantic layer as the UI. Tools (a test keeps this list in step with the code):
 
 - read-only: `list_sites`, `get_catalog` (also the organization's calculated metrics, `calc:<id>`, and its custom channel rules), `query`,
-  `get_realtime`, `get_transitions`, `get_exception`, `list_goals`, `list_custom_dimensions`, `list_event_props` (custom property
+  `get_realtime`, `get_transitions`, `get_exception`, `list_error_groups` (error groups by events, with first and last
+  seen and source), `list_goals`, `list_custom_dimensions`, `list_event_props` (custom property
   keys of the last 30 days), `list_funnels`, `run_funnel`, `list_segments`, `list_reports`, `list_annotations`,
   `get_insights`, `get_own_website_traffic` (traffic between own websites), `get_journeys` (people across a group's websites and
   apps; `list_funnels` and `run_funnel` also take a group's site id), `get_attribution` (conversions credited across visits), `get_retention` (retention cohorts of consented visitors or
   user IDs, aggregates only). A `query` or `run_funnel` call that
   groups or filters by a visitor-level dimension (needs `visits:read`) is audited as `visits.read`, as in REST;
-- write: `create_annotation` (shared notes need `annotations:write` or `config:write`). Write tools are listed and
+- write: `create_annotation` (shared notes need `annotations:write` or `config:write`), `set_error_group_state`
+  (open, resolve or ignore an error group; needs `config:write`). Write tools are listed and
   callable only while an org owner has turned on **Allow MCP write tools** (Settings › Security › Security policies ›
   AI and MCP, API `mcp_write_enabled`); that applies to every client, OAuth connections and personal or service
   tokens alike. Off (the default), MCP is read-only for everyone. That switch, the write scope on the token or
   OAuth grant (unticked by default on the consent screen) and an audit entry per write are the human controls;
-  there is no per-call confirmation prompt (annotations are low-impact, visible and easy to delete).
+  there is no per-call confirmation prompt (annotations and error group states are low-impact, visible and easy to
+  undo). <!-- verify: set_error_group_state confirmation tier "plain write" matches "no per-call confirmation prompt" -->
 
 It accepts two kinds of credentials:
 
@@ -218,6 +221,7 @@ go by email only. Messages carry aggregated figures only, never visitor-level da
 | | `change_pct_up`, `change_pct_down` | the value rose or fell vs the previous period by at least the threshold | percent (percentage points for percent metrics such as `bounce_rate`) |
 | A number looks unusual | `unusual` | the value leaves the range expected from the same weekday of recent weeks | the sensitivity *k* (0–10, 3 is a good start) |
 | Tracking stops | `tracking_stopped` | the site received no event at all for *threshold* hours | hours, 1–72 (the UI suggests 6) |
+| A new error group | `new_error_group` | an error group was first seen in the last hour, or came back after 14 silent days; one message lists up to 10 new groups ("+ n more"); ignored groups never alert ([error tracking](tracking/errors.md#alerts-webhooks-api-and-mcp)) | none <!-- verify: threshold unused; metric/period ignored like tracking_stopped --> |
 
 **Unusual** works with any metric and period. The baseline is the same period of the week in each of the last
 `baseline_weeks` weeks (4–8, default 6): the same weekday for daily alerts, the same hour of the same weekday for
@@ -342,6 +346,11 @@ starting `evt_test_`). Payloads carry no visitor id, session id, IP or city:
 "category", "price", "quantity"}]}` (site currency) instead of `goal` and `page`. API: `GET|POST
 /api/v1/sites/{id}/webhooks`, `PATCH|DELETE …/webhooks/{webhookId}`, `POST …/{webhookId}/test`, log:
 `GET /api/v1/orgs/{id}/deliveries?webhook_id=…`.
+
+`error_group` posts once when a new error group appears and once when a resolved group regresses, with the website or
+app, the group (fingerprint, type, message, source), its first release and a link to it; no stack trace and no visitor
+data. Type and message come from your visitors' browsers or your backend: treat them as untrusted text
+([error tracking](tracking/errors.md#alerts-webhooks-api-and-mcp)). <!-- verify: error_group payload field names and event type value(s) in adnek-Event -->
 
 **Do not act on these payloads as facts.** Goals and orders are reported by the visitor's browser through the
 public tracking endpoint, so anybody can send a made-up order or goal for your site. A valid `adnek-Signature` only
