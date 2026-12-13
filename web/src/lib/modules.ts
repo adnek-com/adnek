@@ -73,7 +73,7 @@ export const MODULES: ModuleDef[] = [
 
 export const moduleById = (id: ModuleId) => MODULES.find((m) => m.id === id) as ModuleDef
 
-export type ProfileId = 'website' | 'shop' | 'saas' | 'landing' | 'app'
+export type ProfileId = Site['profile']
 export type NavGroupId = 'traffic' | 'behavior' | 'conversions' | 'ecommerce' | 'app' | 'explore'
 
 export interface ProfileDef {

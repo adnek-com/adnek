@@ -259,6 +259,19 @@ export function AppPalette({
               navigate({ to: '/sites/$siteId/app', params: { siteId }, search: keep as never }),
           },
           {
+            id: 'app-installs',
+            label: t('Installs & updates'),
+            group: 'Go to' as const,
+            icon: Smartphone,
+            keywords: ['App', 'Installs', 'Updates', 'Downloads', 'Releases'],
+            onSelect: () =>
+              navigate({
+                to: '/sites/$siteId/app/installs',
+                params: { siteId },
+                search: keep as never,
+              }),
+          },
+          {
             id: 'app-crashes',
             label: t('Crashes'),
             group: 'Go to' as const,

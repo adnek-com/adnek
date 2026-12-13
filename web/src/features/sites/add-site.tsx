@@ -15,7 +15,6 @@ import { t, tr } from '@/lib/i18n'
 import { setLastSite } from '@/lib/last-site'
 import type { ProfileId } from '@/lib/modules'
 import { usePageTitle } from '@/lib/page-title'
-import { asApiProfile } from '../app/app-api'
 import { appHosts, appSiteErrors } from '../app/app-model'
 import { ProfilePicker, RelatedSiteHint } from './site-profile'
 import {
@@ -109,7 +108,7 @@ export function AddSite() {
         domain: app ? (appIds?.domain ?? '') : form.domain.trim(),
         timezone: form.timezone,
         currency: form.currency,
-        profile: asApiProfile(profile),
+        profile,
       },
       {
         onSuccess: async (s) => {

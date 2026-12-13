@@ -30,7 +30,6 @@ import { api, unwrap, useSites } from '@/lib/api/client'
 import { t } from '@/lib/i18n'
 import { PROFILES, type ProfileId } from '@/lib/modules'
 import { cn } from '@/lib/utils'
-import { asApiProfile } from '../app/app-api'
 import { errorText, holds, type MeOrg, roleLabel, setCurrentOrg, useCurrentOrg, useMe } from './api'
 import { withReauth } from './reauth'
 import { ReauthGate } from './reauth-dialog'
@@ -54,7 +53,7 @@ const setDefaultProfile = (org: number, profile: ProfileId) =>
   unwrap(
     api.PATCH('/api/v1/orgs/{org_id}', {
       params: { path: { org_id: org } },
-      body: { default_site_profile: asApiProfile(profile) },
+      body: { default_site_profile: profile },
     }),
   )
 

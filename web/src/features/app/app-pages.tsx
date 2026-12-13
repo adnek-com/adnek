@@ -10,7 +10,6 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { useSite } from '@/features/report/site-context'
 import { SiteToolbar } from '@/features/report/site-toolbar'
 import { ApiError, toRecords, useStats } from '@/lib/api/client'
-import { METRICS } from '@/lib/areas'
 import { tokensFor } from '@/lib/chart-theme'
 import { eachDay, ymd } from '@/lib/dates'
 import {
@@ -23,6 +22,7 @@ import {
 } from '@/lib/format'
 import { t } from '@/lib/i18n'
 import { useMoreContrast } from '@/lib/media'
+import { toFraction, useMetricInfo } from '@/lib/metrics'
 import { parseSort } from '@/lib/search-params'
 import { useIsDark } from '@/lib/theme'
 import { NoDataEmpty, TopRows } from '../report/breakdown'
@@ -72,6 +72,35 @@ export function VersionsPage() {
               title={t('Platforms')}
               dimension="platform"
               metrics={['visitors', 'installs']}
+            />
+          </CardGrid>
+        </Stack>
+      ) : (
+        <NoAppData />
+      )}
+    </>
+  )
+}
+
+/** App › Installs & updates: both over time (KPI strip + trend), then by version and platform. */
+export function InstallsPage() {
+  const { site } = useSite()
+  return (
+    <>
+      <SiteToolbar title={t('Installs & updates')} />
+      {site.first_event_at ? (
+        <Stack>
+          <MetricsPanel kpis={['installs', 'updates']} />
+          <CardGrid layout="6-6">
+            <TopCard
+              title={t('By version')}
+              dimension="app_version"
+              metrics={['installs', 'updates']}
+            />
+            <TopCard
+              title={t('By platform')}
+              dimension="platform"
+              metrics={['installs', 'updates']}
             />
           </CardGrid>
         </Stack>
@@ -181,6 +210,7 @@ function AdoptionCard() {
 export function CrashesPage() {
   const { site, base, period, search, setSearch } = useSite()
   const navigate = useNavigate()
+  const info = useMetricInfo()
   const sort = parseSort(search.sort) ?? { id: 'crashes', desc: true }
   const metrics = ['crashes', 'exceptions', 'visitors']
   const q = useStats(
@@ -213,10 +243,10 @@ export function CrashesPage() {
     },
     ...metrics.map<DataTableColumn<Row>>((m, i) => ({
       id: m,
-      header: METRICS[m]?.label ?? m,
+      header: info(m).label,
       kind: 'metric',
       value: (r) => Number(r[m] ?? 0),
-      render: (r) => formatMetric(Number(r[m] ?? 0), 'count', 'table'),
+      render: (r) => formatMetric(toFraction(info(m).unit, r[m]), info(m).unit, 'table'),
       className: i > 0 ? 'max-md:hidden' : undefined,
     })),
   ]

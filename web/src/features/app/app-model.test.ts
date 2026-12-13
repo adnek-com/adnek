@@ -43,7 +43,7 @@ describe('appSiteErrors', () => {
 describe('flutterSetup', () => {
   it('names the instance origin and site id', () => {
     const s = flutterSetup(7, 'https://adnek.example.com')
-    expect(s.pubspec).toContain('adnek_flutter:')
+    expect(s.pubspec).toContain('url: https://github.com/adnek-com/adnek-flutter.git')
     expect(s.main).toContain("endpoint: 'https://adnek.example.com', siteId: 7")
   })
 })

@@ -47,20 +47,25 @@ export function appSiteErrors(
   return out
 }
 
-/** The adnek_flutter setup: the pubspec line and main.dart (endpoint = the instance origin). */
+/** The adnek_flutter setup: pubspec and main.dart (endpoint = the instance base URL; the SDK adds /api/event). */
 export function flutterSetup(siteId: number, origin: string) {
   return {
-    pubspec: 'dependencies:\n  adnek_flutter: ^0.1.0',
+    // Not on pub.dev yet: a git dependency until the first release.
+    pubspec: `dependencies:
+  adnek_flutter:
+    git:
+      url: https://github.com/adnek-com/adnek-flutter.git
+      ref: main`,
     main: `import 'package:adnek_flutter/adnek_flutter.dart';
 
 Future<void> main() async {
   await Adnek.init(const AdnekConfig(endpoint: '${origin}', siteId: ${siteId}));
-  Adnek.captureErrors(); // crash reports
+  Adnek.captureErrors();
   runApp(const MyApp());
 }
 
-// Screen views: pass the observer to your MaterialApp (or to GoRouter's observers):
-//   MaterialApp(navigatorObservers: [AdnekNavigatorObserver()], ...)`,
+// In your MaterialApp:
+// navigatorObservers: [AdnekNavigatorObserver()],`,
   }
 }
 

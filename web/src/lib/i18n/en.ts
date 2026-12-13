@@ -3429,7 +3429,6 @@ export const en = {
   'App versions': 'App versions',
   Crashes: 'Crashes',
   Versions: 'Versions',
-  'Adoption, installs and platforms': 'Adoption, installs and platforms',
   'Crash-free rate and crash groups': 'Crash-free rate and crash groups',
   '“{id}” is not an app ID. Enter it like com.example.shop.':
     '“{id}” is not an app ID. Enter it like com.example.shop.',
@@ -3523,4 +3522,10 @@ export const en = {
   'Screen name': 'Screen name',
   'App ID': 'App ID',
   'Avg. time on screen': 'Avg. time on screen',
+  'Installs & updates': 'Installs & updates',
+  '{pct} crash-free': '{pct} crash-free',
+  'Adoption, crash-free rate and platforms': 'Adoption, crash-free rate and platforms',
+  'Installs and updates by version and platform': 'Installs and updates by version and platform',
+  'By version': 'By version',
+  'By platform': 'By platform',
 } satisfies Record<string, Message>

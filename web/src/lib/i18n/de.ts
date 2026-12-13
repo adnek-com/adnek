@@ -3452,7 +3452,6 @@ export const de: Catalog = {
   'App versions': 'App-Versionen',
   Crashes: 'Abstürze',
   Versions: 'Versionen',
-  'Adoption, installs and platforms': 'Verbreitung, Installationen und Plattformen',
   'Crash-free rate and crash groups': 'Absturzfreie Quote und Absturzgruppen',
   '“{id}” is not an app ID. Enter it like com.example.shop.':
     '„{id}“ ist keine App-ID. Im Format com.example.shop eingeben.',
@@ -3547,4 +3546,11 @@ export const de: Catalog = {
   'Screen name': 'Screenname',
   'App ID': 'App-ID',
   'Avg. time on screen': 'Ø Zeit auf dem Screen',
+  'Installs & updates': 'Installationen & Updates',
+  '{pct} crash-free': '{pct} absturzfrei',
+  'Adoption, crash-free rate and platforms': 'Verbreitung, absturzfreie Quote und Plattformen',
+  'Installs and updates by version and platform':
+    'Installationen und Updates nach Version und Plattform',
+  'By version': 'Nach Version',
+  'By platform': 'Nach Plattform',
 }

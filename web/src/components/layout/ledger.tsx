@@ -213,7 +213,7 @@ export function ReportIndex({
           <DashboardsNavItem siteId={site.id} current={areaNow === 'dashboards'} page={page} />
         )}
         {/* An app's first question is its health (mobile-apps-ui.md §2): App leads the groups. */}
-        <AppGroup site={site} variant={variant} filter={q} />
+        <AppGroup site={site} search={search} period={ix.period} variant={variant} filter={q} />
         {!page && (
           <NavGroupHeader
             label={t('Traffic')}
