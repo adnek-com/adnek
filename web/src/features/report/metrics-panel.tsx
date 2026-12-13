@@ -5,7 +5,7 @@ import { KpiItem, KpiStrip } from '@/components/ui/kpi-strip'
 import { type Query, toRecords, useStats } from '@/lib/api/client'
 import { type Comparability, checkComparability, computeDelta, includesToday } from '@/lib/compare'
 import { dayKey, eachDay, ymd } from '@/lib/dates'
-import { isAppSite, screenLabel } from '@/lib/features'
+import { errorMetricLabel, isAppSite, screenLabel } from '@/lib/features'
 import { formatDayRange, formatMetric, formatPercent } from '@/lib/format'
 import { t } from '@/lib/i18n'
 import { useMediaQuery } from '@/lib/media'
@@ -137,7 +137,7 @@ export function MetricsPanel({
             return (
               <KpiItem
                 key={k.id}
-                label={labels?.[k.id] ?? screenLabel(k.label, site)}
+                label={labels?.[k.id] ?? errorMetricLabel(k.id, site) ?? screenLabel(k.label, site)}
                 description={k.description}
                 details={k.details}
                 value={formatMetric(
@@ -176,7 +176,9 @@ export function MetricsPanel({
         dailyPrevious={dailyPrevious}
         comparable={Boolean(check?.ok)}
         metric={sel.id}
-        metricName={labels?.[sel.id] ?? screenLabel(sel.label, site)}
+        metricName={
+          labels?.[sel.id] ?? errorMetricLabel(sel.id, site) ?? screenLabel(sel.label, site)
+        }
         unit={sel.unit}
         currency={site.currency}
         total={num(cur, sel.id)}

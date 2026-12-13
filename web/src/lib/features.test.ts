@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { featureOfPath, hasFeature, screenLabel } from './features'
+import { dimensionColumns } from '@/features/report/breakdown'
+import { errorMetricLabel, featureOfPath, hasFeature, screenLabel } from './features'
 
 describe('featureOfPath', () => {
   it('maps feature reports and leaves core areas alone', () => {
@@ -28,5 +29,23 @@ describe('screenLabel', () => {
     expect(screenLabel('Pages', { kind: 'website' })).toBe('Pages')
     expect(screenLabel('Pages')).toBe('Pages')
     expect(featureOfPath('/sites/3/app/crashes')).toBe('app')
+  })
+})
+
+describe('errorMetricLabel', () => {
+  it('says errors on websites and keeps the catalog words on apps', () => {
+    const web = { kind: 'website' as const }
+    expect(errorMetricLabel('exceptions', web)).toBe('Errors')
+    expect(errorMetricLabel('crashes', web)).toBe('Unhandled')
+    expect(errorMetricLabel('crash_free_visits', web)).toBe('Error-free visits')
+    expect(errorMetricLabel('visitors', web)).toBeUndefined()
+    expect(errorMetricLabel('crashes', { kind: 'app' })).toBeUndefined()
+    expect(errorMetricLabel('crashes')).toBeUndefined()
+  })
+
+  it('names the release dimension, never its id', () => {
+    expect(dimensionColumns('exception_release', ['exceptions', 'crashes', 'visitors'], true, {
+      kind: 'website',
+    }).map((c) => c.header)).toEqual(['Release', 'Errors', 'Unhandled', 'Visitors'])
   })
 })

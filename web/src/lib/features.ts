@@ -194,6 +194,18 @@ export const featureOfPath = (pathname: string): FeatureId | undefined =>
 /** An app: screens are pageviews with app:// URLs (mobile-apps.md §5). */
 export const isAppSite = (site?: KindSource): boolean => siteKind(site) === 'app'
 
+/**
+ * Websites say errors where apps say exceptions and crashes (errors.md §10): Errors, Unhandled, Error-free visits.
+ * By metric id, so catalog names are covered too; undefined where the catalog or local label stands.
+ */
+export function errorMetricLabel(metric: string, site?: KindSource): string | undefined {
+  if (!site || siteKind(site) !== 'website') return undefined
+  if (metric === 'exceptions') return t('Errors')
+  if (metric === 'crashes') return t('Unhandled')
+  if (metric === 'crash_free_visits') return t('Error-free visits')
+  return undefined
+}
+
 let screenWords: Map<string, string> | undefined
 
 /**

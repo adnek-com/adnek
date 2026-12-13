@@ -67,11 +67,12 @@ import {
 const APP_KPIS = ['crash_free_visitors', 'crashes', 'exceptions', 'visitors']
 const WEB_KPIS = ['exceptions', 'crashes', 'crash_free_visits', 'exception_visitors']
 
-/** UX-12: German KPI labels never truncate; the ⓘ keeps the catalog name. */
-const kpiLabels = (app: boolean): Record<string, string> =>
-  app
-    ? { crash_free_visitors: t('Crash-free visitors|short') }
-    : { crashes: t('Unhandled'), crash_free_visits: t('Error-free visits') }
+/**
+ * UX-12: German KPI labels never truncate; the ⓘ keeps the catalog name. Websites' Errors / Unhandled /
+ * Error-free visits come from errorMetricLabel (every KPI strip and table of a website).
+ */
+const kpiLabels = (app: boolean): Record<string, string> | undefined =>
+  app ? { crash_free_visitors: t('Crash-free visitors|short') } : undefined
 
 /** Carries range, comparison and filter chips; drops per-page state. */
 const carry = (s: Record<string, unknown>) => ({ ...s, sort: undefined, metric: undefined })
@@ -554,7 +555,7 @@ export function ErrorGroupPage({ fingerprint }: { fingerprint: string }) {
       <Stack>
         <MetricsPanel
           kpis={app ? ['crashes', 'exceptions', 'visitors'] : ['exceptions', 'crashes', 'visitors']}
-          labels={app ? undefined : { crashes: t('Unhandled'), visitors: t('Affected visitors') }}
+          labels={app ? undefined : { visitors: t('Affected visitors') }}
           extraFilters={filter}
         />
         <CardGrid layout="6-6">

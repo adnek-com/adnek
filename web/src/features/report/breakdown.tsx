@@ -9,7 +9,7 @@ import { type Query, type Site, toRecords, useStats } from '@/lib/api/client'
 import { areaById, dimensionName, METRICS } from '@/lib/areas'
 import { firstRunPreset } from '@/lib/calendar'
 import { ymd } from '@/lib/dates'
-import { screenArea, screenLabel } from '@/lib/features'
+import { errorMetricLabel, screenArea, screenLabel } from '@/lib/features'
 import { dimensionValueLabel, formatDay, formatMetric, middleTruncate } from '@/lib/format'
 import { lower, t } from '@/lib/i18n'
 import { toFraction } from '@/lib/metrics'
@@ -77,7 +77,7 @@ export function dimensionColumns(
     },
     ...metrics.map<DataTableColumn<Row>>((m, i) => ({
       id: m,
-      header: screenLabel(METRICS[m]?.label ?? m, site),
+      header: errorMetricLabel(m, site) ?? screenLabel(METRICS[m]?.label ?? m, site),
       kind: 'metric',
       value: (r) => Number(r[m] ?? 0),
       // Percent metrics (bounce rate, interaction rate) arrive as 0–100.

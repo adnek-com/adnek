@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { alertErrors, kindOf, ruleText } from '@/features/notify/notify-api'
 import { api } from '@/lib/api/client'
+import { errorMetricLabel } from '@/lib/features'
 import { initI18n, t } from '@/lib/i18n'
 import {
   type ErrorGroup,
@@ -46,7 +47,7 @@ vi.mock('@/features/report/metrics-panel', () => ({
   MetricsPanel: ({ kpis, labels }: { kpis: string[]; labels?: Record<string, string> }) => (
     <ul aria-label="KPIs">
       {kpis.map((k) => (
-        <li key={k}>{labels?.[k] ?? k}</li>
+        <li key={k}>{labels?.[k] ?? errorMetricLabel(k, { kind: ctx.kind }) ?? k}</li>
       ))}
     </ul>
   ),
@@ -218,6 +219,7 @@ describe('Errors report', () => {
     renderIt(<ErrorGroupsPage />)
     expect(screen.getByRole('heading', { name: 'Errors' })).toBeInTheDocument()
     const kpis = screen.getByRole('list', { name: 'KPIs' })
+    expect(within(kpis).getByText('Errors')).toBeInTheDocument()
     expect(within(kpis).getByText('Unhandled')).toBeInTheDocument()
     expect(within(kpis).getByText('Error-free visits')).toBeInTheDocument()
     expect(await within(kpis).findByText('exception_visitors')).toBeInTheDocument()
