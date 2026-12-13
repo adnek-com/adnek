@@ -83,7 +83,7 @@ describe('heatmaps', () => {
     renderPage()
     expect(await screen.findByText('Most-clicked elements', { selector: 'h2' })).toBeInTheDocument()
     expect(screen.getByText('#buy', { selector: 'code' })).toBeInTheDocument()
-    expect(screen.getByText('Top 20 %')).toBeInTheDocument()
+    expect(screen.getByText('Top 20%')).toBeInTheDocument()
     expect(post).toHaveBeenCalledWith('/api/v1/sites/{id}/heatmap', {
       params: { path: { id: 1 } },
       body: expect.objectContaining({ device: 'mobile', type: 'click', from: '2026-10-01' }),

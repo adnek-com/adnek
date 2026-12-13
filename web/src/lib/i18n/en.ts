@@ -3988,8 +3988,10 @@ export const en = {
   'No clicks on this device class': 'No clicks on this device class',
   'Scroll reach': 'Scroll reach',
   'Page height': 'Page height',
-  'Top {depth} %': 'Top {depth} %',
+  'Top {depth}': 'Top {depth}',
   'No page loads on this device class': 'No page loads on this device class',
+  'No sampled page loads of this page on this device class':
+    'No sampled page loads of this page on this device class',
   '{kind} by {dimension}, {range}': '{kind} by {dimension}, {range}',
   '{title}: AI referrals, agent visits, AI fetches and AI crawler requests per day':
     '{title}: AI referrals, agent visits, AI fetches and AI crawler requests per day',

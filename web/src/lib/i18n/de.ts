@@ -4007,8 +4007,10 @@ export const de: Catalog = {
   'No clicks on this device class': 'Keine Klicks in dieser Geräteklasse',
   'Scroll reach': 'Scrolltiefe',
   'Page height': 'Seitenhöhe',
-  'Top {depth} %': 'Obere {depth} %',
+  'Top {depth}': 'Obere {depth}',
   'No page loads on this device class': 'Keine Seitenladevorgänge in dieser Geräteklasse',
+  'No sampled page loads of this page on this device class':
+    'Keine erfassten Seitenladevorgänge dieser Seite in dieser Geräteklasse',
   '{kind} by {dimension}, {range}': '{kind} nach {dimension}, {range}',
   '{title}: AI referrals, agent visits, AI fetches and AI crawler requests per day':
     '{title}: KI-Verweise, Agentenbesuche, KI-Abrufe und KI-Crawler-Anfragen pro Tag',

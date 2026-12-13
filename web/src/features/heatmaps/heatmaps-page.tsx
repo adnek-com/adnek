@@ -11,7 +11,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { useSite } from '@/features/report/site-context'
 import { SiteToolbar } from '@/features/report/site-toolbar'
 import { ApiError } from '@/lib/api/client'
-import { formatCount, middleTruncate } from '@/lib/format'
+import { formatCount, formatPercent, middleTruncate } from '@/lib/format'
 import { t, tr } from '@/lib/i18n'
 import {
   type Device,
@@ -88,7 +88,16 @@ export function HeatmapsPage() {
       </EmptyState>
     )
   else if (!data?.pages.length) frame = <NoHeatmapData />
+  // The page has loads on other device classes only: one line, not an unmarked page and two empty tables.
+  else if (!data.views)
+    frame = (
+      <EmptyState
+        title={t('No sampled page loads of this page on this device class')}
+        className="px-0"
+      />
+    )
   else frame = <Overlay heatmap={data} device={device} />
+  const shown = Boolean(data?.pages.length && data.views)
 
   return (
     <>
@@ -136,7 +145,7 @@ export function HeatmapsPage() {
             </div>
           </CardHeader>
           <CardContent>{frame}</CardContent>
-          {data && data.pages.length > 0 && (
+          {data && shown && (
             <CardFooter className="text-callout font-normal text-fg-muted">
               {t(
                 '{views} sampled page loads and {clicks} clicks on this device class. Desktop is 1024 px wide and more, tablet 768 to 1023 px, mobile less.',
@@ -145,7 +154,7 @@ export function HeatmapsPage() {
             </CardFooter>
           )}
         </Card>
-        {data && data.pages.length > 0 && (
+        {data && shown && (
           <CardGrid layout="6-6">
             <ElementsCard heatmap={data} busy={q.isPlaceholderData} />
             <ScrollCard heatmap={data} busy={q.isPlaceholderData} />
@@ -318,7 +327,7 @@ function ScrollCard({ heatmap, busy }: { heatmap: Heatmap; busy: boolean }) {
           rowId={(r) => String(r.depth)}
           share={{ value: (r) => r.views, total: heatmap.views }}
           shareBase={t('page loads')}
-          sort={{ id: 'views', desc: false }}
+          sort={{ id: 'depth', desc: false }}
           columns={[
             {
               id: 'depth',
@@ -326,7 +335,7 @@ function ScrollCard({ heatmap, busy }: { heatmap: Heatmap; busy: boolean }) {
               kind: 'dimension',
               sortable: false,
               value: (r) => r.depth,
-              render: (r) => t('Top {depth} %', { depth: r.depth }),
+              render: (r) => t('Top {depth}', { depth: formatPercent(r.depth / 100) }),
             },
             {
               id: 'views',
