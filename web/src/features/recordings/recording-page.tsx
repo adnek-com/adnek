@@ -221,13 +221,21 @@ function Player({ events, seek }: { events: RecordedEvent[]; seek?: { at: number
     }
   }, [events])
 
+  // Fit the card's width and most of the window's height, never enlarged: a phone recording would
+  // otherwise grow to twice its size and push the controls below the fold.
   useEffect(() => {
     const el = box.current
     if (!el) return
-    const o = new ResizeObserver(() => setScale(el.clientWidth / size.w))
+    const fit = () =>
+      setScale(Math.min(1, el.clientWidth / size.w, (window.innerHeight * 0.7) / size.h))
+    const o = new ResizeObserver(fit)
     o.observe(el)
-    return () => o.disconnect()
-  }, [size.w])
+    addEventListener('resize', fit)
+    return () => {
+      o.disconnect()
+      removeEventListener('resize', fit)
+    }
+  }, [size.w, size.h])
 
   useEffect(() => {
     if (!playing || !player) return
@@ -260,20 +268,21 @@ function Player({ events, seek }: { events: RecordedEvent[]; seek?: { at: number
     <div className="flex flex-col gap-3">
       <div
         ref={box}
-        className="relative w-full overflow-hidden rounded-md border bg-subtle"
-        style={{ height: size.h * scale }}
+        className="flex w-full justify-center overflow-hidden rounded-md border bg-subtle"
       >
-        <div
-          ref={stage}
-          aria-label={t('Recording')}
-          role="img"
-          style={{
-            width: size.w,
-            height: size.h,
-            transform: `scale(${scale})`,
-            transformOrigin: '0 0',
-          }}
-        />
+        <div className="overflow-hidden" style={{ width: size.w * scale, height: size.h * scale }}>
+          <div
+            ref={stage}
+            aria-label={t('Recording')}
+            role="img"
+            style={{
+              width: size.w,
+              height: size.h,
+              transform: `scale(${scale})`,
+              transformOrigin: '0 0',
+            }}
+          />
+        </div>
       </div>
       <div className="relative pb-2">
         <input

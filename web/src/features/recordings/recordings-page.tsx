@@ -23,6 +23,7 @@ import { hasFeature } from '@/lib/features'
 import { serializeFilters } from '@/lib/filters'
 import { formatDuration, middleTruncate } from '@/lib/format'
 import { t } from '@/lib/i18n'
+import { useMediaQuery } from '@/lib/media'
 import { cn } from '@/lib/utils'
 import { isNoAccess, PAGE_SIZE, type Recording, useRecordingPages } from './recordings-api'
 
@@ -44,6 +45,7 @@ const PAGES = [0, 2, 3, 5]
  */
 export function RecordingsPage() {
   const { site, period, chips, filterError } = useSite()
+  const wide = useMediaQuery('(min-width: 768px)')
   const s = useSearch({ strict: false }) as RecordingsSearch
   const navigate = useNavigate()
   const set = (p: RecordingsSearch) =>
@@ -135,42 +137,43 @@ export function RecordingsPage() {
     )
   }
 
+  const narrow = (className: string) => (wide ? className : 'min-w-0 flex-1')
+  const filters = site.visitor_log_enabled && (
+    <>
+      <Select
+        aria-label={t('Minimum length')}
+        className={narrow('w-36')}
+        value={String(s.dur ?? 0)}
+        onValueChange={(v) => set({ dur: Number(v) || undefined })}
+        options={LENGTHS.map((n) => ({
+          value: String(n),
+          label: n ? t('{length} or longer', { length: formatDuration(n) }) : t('Any length'),
+        }))}
+      />
+      <Select
+        aria-label={t('Minimum pages')}
+        className={narrow('w-36')}
+        value={String(s.pages ?? 0)}
+        onValueChange={(v) => set({ pages: Number(v) || undefined })}
+        options={PAGES.map((n) => ({
+          value: String(n),
+          label: n ? t('{count}+ pages', { count: n }) : t('Any pages'),
+        }))}
+      />
+    </>
+  )
+
   return (
     <>
+      {/* Phones: the head row has no room beside the title, so the two list filters get a row of their own. */}
       <SiteToolbar
         title={t('Recordings')}
         compare={false}
         scope={site.visitor_log_enabled}
         share={false}
-        actions={
-          site.visitor_log_enabled && (
-            <>
-              <Select
-                aria-label={t('Minimum length')}
-                className="w-36"
-                value={String(s.dur ?? 0)}
-                onValueChange={(v) => set({ dur: Number(v) || undefined })}
-                options={LENGTHS.map((n) => ({
-                  value: String(n),
-                  label: n
-                    ? t('{length} or longer', { length: formatDuration(n) })
-                    : t('Any length'),
-                }))}
-              />
-              <Select
-                aria-label={t('Minimum pages')}
-                className="w-36"
-                value={String(s.pages ?? 0)}
-                onValueChange={(v) => set({ pages: Number(v) || undefined })}
-                options={PAGES.map((n) => ({
-                  value: String(n),
-                  label: n ? t('{count}+ pages', { count: n }) : t('Any pages'),
-                }))}
-              />
-            </>
-          )
-        }
+        actions={wide && filters}
       />
+      {!wide && filters && <div className="mb-3 flex gap-2">{filters}</div>}
       {!site.visitor_log_enabled ? (
         <EmptyState size="page" title={t('The visits log is off')}>
           {t(
