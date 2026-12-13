@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"regexp"
 	"strconv"
+	"strings"
 
 	"github.com/google/uuid"
 
@@ -69,6 +70,9 @@ func (c *Collector) handleRecording(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	site, known := c.o.Sites.Lookup(r.Context(), m.Site)
+	if known {
+		recCORS(w, r, site)
+	}
 	if !known || !site.Records() || !vidRe.MatchString(m.VID) {
 		drop(srcRecording, "consent", 1)
 		problem(w, http.StatusForbidden, "Not recorded", "this site does not record this visitor")
@@ -120,6 +124,26 @@ func (c *Collector) handleRecording(w http.ResponseWriter, r *http.Request) {
 	}
 	eventsTotal.WithLabelValues(srcRecording, "accepted").Inc()
 	w.WriteHeader(http.StatusAccepted)
+}
+
+// recCORS lets the recorder read the answer of its credentialed upload (credentials: the tracking host's opt-out
+// cookie, which optedOut checks): the page's origin with credentials instead of "*", only when the origin is one of
+// the site's hosts. The recorder stops on any answer but 202, so it must be able to read a 403.
+func recCORS(w http.ResponseWriter, r *http.Request, site sites.Site) {
+	w.Header().Add("Vary", "Origin")
+	if o := r.Header.Get("Origin"); (strings.HasPrefix(o, "https://") || strings.HasPrefix(o, "http://")) && hostAllowed(site, o) {
+		w.Header().Set("Access-Control-Allow-Origin", o)
+		w.Header().Set("Access-Control-Allow-Credentials", "true")
+	}
+}
+
+// recPreflight answers a preflight of /api/rec (the recorder's uploads are simple requests and need none; a proxy
+// or extension may still send one): the origin with credentials, like recCORS. The upload's own answer decides
+// whether the page may read it.
+func recPreflight(w http.ResponseWriter, r *http.Request) {
+	setCORS(w.Header())
+	optOutCORS(w, r)
+	w.WriteHeader(http.StatusNoContent)
 }
 
 // validRecording checks an upload's metadata and data (the data is checked for the gzip header only: a part of a

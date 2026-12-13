@@ -142,7 +142,7 @@ func (c *Collector) Routes(mux *http.ServeMux) {
 		http.Error(w, http.StatusText(http.StatusMethodNotAllowed), http.StatusMethodNotAllowed)
 	})
 	mux.HandleFunc("POST /api/rec", c.handleRecording) // recording.go
-	mux.HandleFunc("OPTIONS /api/rec", handlePreflight)
+	mux.HandleFunc("OPTIONS /api/rec", recPreflight)
 	optOutRoutes(mux) // optout.go
 	aliasRoutes(mux)  // aliases.go
 	c.matomoRoutes(mux)

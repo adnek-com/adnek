@@ -5,6 +5,14 @@ const record = vi.fn((_o: Record<string, unknown>) => () => {})
 vi.mock('rrweb', () => ({ record }))
 
 const { endpoint, parts, startRecorder } = await import('./rec')
+// The runtime's CompressionStream (the suite stubs it) and a Blob with stream(), which jsdom's lacks.
+const NativeCompression = globalThis.CompressionStream
+class StreamBlob {
+  constructor(private parts: unknown[]) {}
+  stream() {
+    return new Response(this.parts.join('')).body
+  }
+}
 
 let vid: string | undefined
 beforeEach(() => {
@@ -46,4 +54,27 @@ it('records only consented visitors in the sample, masked, never with Do Not Tra
   sessionStorage.clear()
   startRecorder({ recordings: '100', recordingsText: 'true' }, 'https://a.example/api/event', 1)
   expect(record.mock.calls[1][0].maskTextSelector).toBe('[data-adnek-mask]')
+})
+
+it('stops for good when the collector answers anything but 202 (403: not recorded)', async () => {
+  vi.useFakeTimers()
+  vi.stubGlobal('CompressionStream', NativeCompression)
+  vi.stubGlobal('Blob', StreamBlob)
+  const stop = vi.fn()
+  record.mockImplementationOnce((o) => {
+    ;(o.emit as (e: unknown) => void)({ type: 2, timestamp: 1 })
+    return stop
+  })
+  const fetch = vi.fn(async () => new Response(null, { status: 403 }))
+  vi.stubGlobal('fetch', fetch)
+  expect(startRecorder({ recordings: '100' }, 'https://a.example/api/event', 1)).toBe(true)
+  await vi.advanceTimersByTimeAsync(10e3)
+  await vi.waitFor(() => expect(stop).toHaveBeenCalled())
+  expect(fetch).toHaveBeenCalledWith(
+    'https://a.example/api/rec',
+    expect.objectContaining({ credentials: 'include' }),
+  )
+  expect(JSON.parse(sessionStorage.getItem('adnek_rec') || '{}').on).toBe(false)
+  vi.unstubAllGlobals()
+  vi.useRealTimers()
 })

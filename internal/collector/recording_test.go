@@ -86,3 +86,40 @@ func TestRecordingUpload(t *testing.T) {
 		t.Error("another visitor must not join the recording")
 	}
 }
+
+// The recorder uploads with credentials (the opt-out cookie) and stops on a 403, so the page's origin must be echoed
+// with Allow-Credentials when it is one of the site's hosts; any other origin keeps "*" (the browser hides the answer).
+func TestRecordingCORS(t *testing.T) {
+	mux := http.NewServeMux()
+	New(Options{
+		Sites: fakeSites{1: {ID: 1, OrgID: 9, Domain: "shop.de", Features: "recordings"}, 2: {ID: 2, OrgID: 9, Domain: "shop.de"}},
+		Salts: &fakeSalts{}, Publisher: &fakePub{}, Log: slog.New(slog.NewTextHandler(io.Discard, nil)),
+		Now: func() time.Time { return time.Date(2026, 3, 4, 10, 0, 0, 0, time.UTC) },
+	}).Routes(mux)
+	do := func(method, site, origin string) *httptest.ResponseRecorder {
+		body := `{"site":` + site + `,"id":"00112233445566778899aabbccddeeff","vid":"0123456789abcdef","seq":0,"part":0,"parts":1,` +
+			`"start":1772618400000,"end":1772618405000,"url":"https://www.shop.de/"}` + "\n\x1f\x8bdata"
+		req := httptest.NewRequest(method, "/api/rec", strings.NewReader(body))
+		req.RemoteAddr = "198.51.100.23:5555"
+		req.Header.Set("User-Agent", chromeUA)
+		req.Header.Set("Origin", origin)
+		rec := httptest.NewRecorder()
+		mux.ServeHTTP(rec, req)
+		return rec
+	}
+	for name, c := range map[string]struct {
+		method, site, origin string
+		code                 int
+		allow, creds         string
+	}{
+		"accepted":       {http.MethodPost, "1", "https://www.shop.de", http.StatusAccepted, "https://www.shop.de", "true"},
+		"feature off":    {http.MethodPost, "2", "https://shop.de", http.StatusForbidden, "https://shop.de", "true"},
+		"foreign origin": {http.MethodPost, "1", "https://evil.example", http.StatusAccepted, "*", ""},
+		"preflight":      {http.MethodOptions, "1", "https://www.shop.de", http.StatusNoContent, "https://www.shop.de", "true"},
+	} {
+		rec := do(c.method, c.site, c.origin)
+		if h := rec.Header(); rec.Code != c.code || h.Get("Access-Control-Allow-Origin") != c.allow || h.Get("Access-Control-Allow-Credentials") != c.creds {
+			t.Errorf("%s: %d %v", name, rec.Code, h)
+		}
+	}
+}
