@@ -187,7 +187,7 @@ type Site struct {
 	sites.Site
 	FirstEventAt *time.Time `json:"first_event_at" doc:"Time of the first received event; null if none yet"`
 	LastEventAt  *time.Time `json:"last_event_at" doc:"Time of the latest received event; null if none yet"`
-	Features     []string   `json:"features" nullable:"false" doc:"Features that are on: ecommerce, funnels, behavior (transitions, engagement), performance (Web Vitals), internal_search (searches on the website or in the app), content (content tracking), heatmaps (click, move and scroll heatmaps), insights, app (App reports: versions, installs, crashes). Off features are hidden in the UI and left out of the snippet; their data is still collected and stays queryable."`
+	Features     []string   `json:"features" nullable:"false" doc:"Features that are on: ecommerce, funnels, behavior (transitions, engagement), performance (Web Vitals), internal_search (searches on the website or in the app), content (content tracking), forms (form analytics), media (media analytics), heatmaps (click, move and scroll heatmaps), insights, app (App reports: versions, installs, crashes), subscriptions, recordings (session recordings). Off features are hidden in the UI and left out of the snippet; their data is still collected and stays queryable."`
 	// Snippet is set by getSite only (snippet.go).
 	Snippet string `json:"snippet,omitempty" doc:"getSite only: the tracking snippet of the site, built from its consent mode, features, tracking host, allowed hosts and cross-site visitors (docs/tracking/README.md); for apps the Flutter SDK setup. Every place that shows the snippet uses this one. Empty for groups and in listings."`
 }

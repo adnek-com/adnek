@@ -46,7 +46,7 @@ type SiteCreate struct {
 	TrackingHost       string   `json:"tracking_host,omitempty" maxLength:"2048" doc:"Optional first-party tracking host, e.g. adnek.example.com for www.example.com: the website domain's registrable domain or a subdomain of it, not the adnek admin host, and not used by another organization (409)."`
 	TrackingHostStrict bool     `json:"tracking_host_strict,omitempty" doc:"Accept this website's or app's events only via tracking_host."`
 	Preset             string   `json:"preset,omitempty" enum:"blog,shop,saas,landing" doc:"Websites only: what the website is for; seeds the features once and is not stored (default blog: behavior, internal_search, insights; shop adds ecommerce, funnels, performance; saas adds funnels, performance; landing adds funnels). Apps start with app, funnels, behavior, internal_search, insights; groups with funnels, behavior, internal_search, insights."`
-	Features           []string `json:"features,omitempty" maxItems:"8" doc:"Features to turn on instead of the preset's (see the site's features field)."`
+	Features           []string `json:"features,omitempty" maxItems:"16" doc:"Features to turn on instead of the preset's (see the site's features field)."`
 	SiteIDs            []uint32 `json:"site_ids,omitempty" maxItems:"100" doc:"Groups only (required): the 2-100 websites and apps in the group (site ids of the organization, no groups). Needs stats:read on each."`
 	// Profile is the 0.0.x field; it maps to kind and preset (sites.LegacyProfile).
 	Profile string `json:"profile,omitempty" enum:"website,shop,saas,landing,app" deprecated:"true" doc:"Deprecated (0.0.x), use kind and preset: website = kind website with preset blog, shop/saas/landing = that preset, app = kind app."`
@@ -79,7 +79,7 @@ type SitePatch struct {
 	VisitorLogEnabled  *bool     `json:"visitor_log_enabled,omitempty" doc:"Record individual visits for the visits log; off = aggregated reports only"`
 	TrackingHost       *string   `json:"tracking_host,omitempty" maxLength:"2048" doc:"First-party tracking host (same rules as createSite); empty string removes it and turns strict mode off."`
 	TrackingHostStrict *bool     `json:"tracking_host_strict,omitempty" doc:"Accept this site's events only via tracking_host (needs one)."`
-	Features           *[]string `json:"features,omitempty" maxItems:"8" doc:"The complete list of features that are on (replaces the current list). Data collection is not affected."`
+	Features           *[]string `json:"features,omitempty" maxItems:"16" doc:"The complete list of features that are on (replaces the current list). Data collection is not affected."`
 	SiteIDs            *[]uint32 `json:"site_ids,omitempty" minItems:"2" maxItems:"100" doc:"Groups only: the complete list of its websites and apps (replaces the current list; stats:read on each). Not for the automatic group (all)."`
 	CrossSite          *bool     `json:"cross_site,omitempty" doc:"Websites and apps: include in (true) or exclude from (false) the organization's cross-site visitors setting. Ids already stored keep their scope."`
 	HeatmapSample      *int      `json:"heatmap_sample,omitempty" minimum:"1" maximum:"100" doc:"Websites: percent of page loads that capture heatmap data while the heatmaps feature is on (1-100). Changes the snippet (data-heatmaps)."`

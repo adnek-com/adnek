@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"reflect"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -320,5 +322,16 @@ func TestSiteWritesUnavailable(t *testing.T) {
 	resp := api.Post("/api/v1/sites", bearer("admin1"), map[string]any{"name": "X", "domain": "x.example", "timezone": "UTC", "currency": "EUR"})
 	if resp.Code != http.StatusServiceUnavailable {
 		t.Errorf("create without writer = %d", resp.Code)
+	}
+}
+
+// TestFeatureListFitsSchema: createSite and updateSite accept every known feature at once (the schema's maxItems
+// must not fall behind sites.AllFeatures).
+func TestFeatureListFitsSchema(t *testing.T) {
+	for _, typ := range []reflect.Type{reflect.TypeFor[SiteCreate](), reflect.TypeFor[SitePatch]()} {
+		f, _ := typ.FieldByName("Features")
+		if n, err := strconv.Atoi(f.Tag.Get("maxItems")); err != nil || n < len(sites.AllFeatures) {
+			t.Errorf("%s.Features maxItems = %q, want >= %d (sites.AllFeatures)", typ.Name(), f.Tag.Get("maxItems"), len(sites.AllFeatures))
+		}
 	}
 }
