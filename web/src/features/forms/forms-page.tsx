@@ -77,7 +77,7 @@ function FormsList() {
   ]
   return (
     <>
-      <SiteToolbar title={t('Forms')} compare={false} />
+      <SiteToolbar title={t('Forms')} compare={false} filters={false} />
       <Card>
         <CardHeader>
           <CardTitle>{t('All forms')}</CardTitle>
@@ -144,7 +144,7 @@ function FormDetail({ form }: { form: string }) {
   ]
   return (
     <>
-      <SiteToolbar title={form} crumbs={[back, { label: form }]} compare={false} />
+      <SiteToolbar title={form} crumbs={[back, { label: form }]} compare={false} filters={false} />
       {!row && !loading && !q.isError ? (
         <EmptyState size="page" title={t('This form had no views in this period')}>
           {t('Pick another range, or go back to all forms.')}

@@ -87,7 +87,7 @@ function MediaList() {
   ]
   return (
     <>
-      <SiteToolbar title={t('Media')} compare={false} />
+      <SiteToolbar title={t('Media')} compare={false} filters={false} />
       <Card>
         <CardHeader>
           <CardTitle>{t('Videos and audio')}</CardTitle>
@@ -137,7 +137,7 @@ function MediaDetail({ media }: { media: string }) {
   const steps = row ? progressSteps(row) : []
   return (
     <>
-      <SiteToolbar title={name} crumbs={[back, { label: name }]} compare={false} />
+      <SiteToolbar title={name} crumbs={[back, { label: name }]} compare={false} filters={false} />
       {!row && !loading && !q.isError ? (
         <EmptyState size="page" title={t('This media had no impressions in this period')}>
           {t('Pick another range, or go back to all media.')}
