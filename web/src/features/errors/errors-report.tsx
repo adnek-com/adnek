@@ -203,7 +203,7 @@ function Filters({
           onValueChange={(v) => onChange({ state: v === 'default' ? undefined : v })}
           options={[
             { value: 'default', label: t('All but ignored') },
-            { value: 'open', label: t('Open') },
+            { value: 'open', label: t('Open|state') },
             { value: 'regressed', label: t('Regressed') },
             { value: 'resolved', label: t('Resolved') },
             { value: 'ignored', label: t('Ignored') },

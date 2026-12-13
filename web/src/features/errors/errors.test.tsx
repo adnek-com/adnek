@@ -5,7 +5,14 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { alertErrors, kindOf, ruleText } from '@/features/notify/notify-api'
 import { api } from '@/lib/api/client'
-import { type ErrorGroup, errorMarkdown, isNew, validateErrorFilters } from './errors-api'
+import { initI18n, t } from '@/lib/i18n'
+import {
+  type ErrorGroup,
+  errorMarkdown,
+  isNew,
+  stateLabel,
+  validateErrorFilters,
+} from './errors-api'
 import { ErrorGroupPage, ErrorGroupsPage } from './errors-report'
 
 // Radix measures with ResizeObserver, which jsdom lacks.
@@ -167,6 +174,16 @@ describe('error helpers', () => {
     expect(md).toContain('- https://a/x')
     expect(md).toContain("```\nx\n'''\ny\n```")
     expect(md).not.toContain('Route')
+  })
+
+  it('names the open state apart from the Open action (German Offen, not Öffnen)', async () => {
+    await initI18n('de')
+    try {
+      expect(stateLabel('open')).toBe('Offen')
+      expect(t('Open')).toBe('Öffnen')
+    } finally {
+      await initI18n('en')
+    }
   })
 
   it('knows the new error group alert', () => {

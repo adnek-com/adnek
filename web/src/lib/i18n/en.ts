@@ -4034,6 +4034,7 @@ export const en = {
   'No errors yet': 'No errors yet',
   'No release sent': 'No release sent',
   'Optional. The release that contains the fix.': 'Optional. The release that contains the fix.',
+  'Open|state': 'Open',
   Regressed: 'Regressed',
   Release: 'Release',
   Releases: 'Releases',

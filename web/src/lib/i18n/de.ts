@@ -4056,6 +4056,7 @@ export const de: Catalog = {
   'No errors yet': 'Noch keine Fehler',
   'No release sent': 'Kein Release gesendet',
   'Optional. The release that contains the fix.': 'Optional. Das Release mit der Korrektur.',
+  'Open|state': 'Offen',
   Regressed: 'Zurückgekehrt',
   Release: 'Release',
   Releases: 'Releases',

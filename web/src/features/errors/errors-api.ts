@@ -75,7 +75,7 @@ export const sourceLabel = (s: string) =>
 
 export const stateLabel = (s: string) =>
   ({
-    open: t('Open'),
+    open: t('Open|state'),
     regressed: t('Regressed'),
     resolved: t('Resolved'),
     ignored: t('Ignored'),
