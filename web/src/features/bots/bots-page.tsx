@@ -71,7 +71,7 @@ export function BotsPage() {
 
   return (
     <>
-      <SiteToolbar title={t('Bots')} />
+      <SiteToolbar title={t('Bots')} filters={false} />
       <Stack>
         {r && !serverSide && (
           <Banner>
@@ -167,7 +167,8 @@ function TrendCard() {
     const tok = tokensFor(dark, contrast)
     return {
       grid: { left: 8, right: 8, top: 28, bottom: 8 },
-      legend: { show: true },
+      // One line with paging on narrow cards; a wrapped legend would run into the plot.
+      legend: { show: true, type: 'scroll' },
       tooltip: {
         trigger: 'axis',
         axisPointer: { type: 'shadow' },

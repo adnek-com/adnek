@@ -81,7 +81,7 @@ export function AITrafficPage() {
   const total = (r: AITrafficReport | undefined, k: AIKind) => r?.[k].total
   return (
     <>
-      <SiteToolbar title={t('AI traffic')} />
+      <SiteToolbar title={t('AI traffic')} filters={false} />
       <Stack>
         {now.isError ? (
           <Card>
@@ -167,7 +167,8 @@ function TrendCard({
     const tok = tokensFor(dark, contrast)
     return {
       grid: { left: 8, right: 8, top: 28, bottom: 8 },
-      legend: { show: true },
+      // One line with paging on narrow cards; a wrapped legend would run into the plot.
+      legend: { show: true, type: 'scroll' },
       tooltip: { trigger: 'axis', valueFormatter: (v) => formatCount(Number(v)) },
       xAxis: { type: 'category', boundaryGap: false, data: days.map((d) => formatDay(d)) },
       yAxis: {
