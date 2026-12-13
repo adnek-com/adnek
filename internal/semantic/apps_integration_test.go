@@ -96,6 +96,16 @@ func TestIntegrationApps(t *testing.T) {
 		[][]any{{fp, "StateError", uint64(2), uint64(1), uint64(2)}}; !reflect.DeepEqual(got, want) {
 		t.Errorf("groups = %v, want %v", got, want)
 	}
+	// A group's pages: under the group filter per-page visitors and visits are those with the error there (no pageview rows).
+	res, err := eng(semantic.DefaultCatalog()).Run(ctx, scope, semantic.Query{SiteIDs: []uint32{1}, From: day.Format(time.DateOnly),
+		To: day.Format(time.DateOnly), Metrics: []string{"exceptions", "visitors", "visits", "exception_visitors"}, Dimensions: []string{"page"},
+		Filters: []semantic.Filter{{Dimension: "exception_fingerprint", Op: "eq", Values: []string{fp}}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := [][]any{{"/", uint64(2), uint64(2), uint64(2), uint64(2)}}; !reflect.DeepEqual(res.Rows, want) {
+		t.Errorf("group pages = %v, want %v", res.Rows, want)
+	}
 
 	// An exception of the group older than semantic.ExceptionDays is not read (first_seen stays).
 	old := exc(ev(4, 0, event.TypeException, "0.9", "ios"), "1", "ancient", "")

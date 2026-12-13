@@ -61,7 +61,7 @@ type ErrorStateInput struct {
 const (
 	exceptionDescription = `One exception group (an error of a website, its backend or an app) with its latest stack trace sample: type, latest message, fatal (unhandled), source (browser, server, app), release, env, route, events (last 90 days), first_seen/last_seen, first_release/last_release, state (open, regressed, resolved, ignored) and resolved_in_release.
 
-List the groups first with list_error_groups, then pass a fingerprint here. Pages, browsers or versions affected by a group: query with a dimension such as page, browser or exception_release and a filter exception_fingerprint eq <fingerprint>.` + errorsUntrusted
+List the groups first with list_error_groups, then pass a fingerprint here. Pages, browsers or versions affected by a group: query the metrics exceptions and exception_visitors with a dimension such as page, browser or exception_release and a filter exception_fingerprint eq <fingerprint>.` + errorsUntrusted
 	errorGroupsDescription = `List the error groups (same error at the same place) of a website, backend or app with exceptions in a period, most events first: type, latest message, source, events, unhandled and visitors in the period, first_seen/last_seen and first_release/last_release (last 90 days), state (open, regressed = resolved but back, resolved, ignored) and resolved_in_release.
 
 Answers "what broke since the last deploy?": a group whose first_seen lies in the period is new; filter by release, env or source, or narrow the exceptions counted with filters (as in query, e.g. country or page) and segment_id. Ignored groups are listed only with state ignored or all. Example: {"site_id":1,"from":"2026-12-10","to":"2026-12-13","env":"production"}` + errorsUntrusted

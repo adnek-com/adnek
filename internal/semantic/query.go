@@ -223,6 +223,7 @@ func (c *Catalog) compile(orgID uint32, q Query, goals []sites.Goal, calcs []sit
 		inDims     []string              // session mode: any(<column>) AS d<i> in the inner query
 		visitCols  []string              // session mode: <column> of each dimension, in order
 		pageScoped bool                  // event mode: visitors/visits count pageview rows only
+		noPV       bool                  // event mode: the rows read hold no pageviews (withoutPageviews), so nothing is page-scoped
 		rowConds   []string              // event mode: action rows the grouped dimensions read (Dimension.rows)
 		aggDims    bool                  // session mode: a per-visit aggregate dimension (raw path only)
 		timeCol    = "ts"
@@ -274,6 +275,7 @@ func (c *Catalog) compile(orgID uint32, q Query, goals []sites.Goal, calcs []sit
 		if d.rows != "" && !slices.Contains(rowConds, d.rows) {
 			rowConds = append(rowConds, d.rows)
 		}
+		noPV = noPV || withoutPageviews(d.rows)
 		group = append(group, a2)
 		cols = append(cols, Column{ID: id, Kind: "dimension", Type: "string"})
 		alias[id] = a2
@@ -330,9 +332,13 @@ func (c *Catalog) compile(orgID uint32, q Query, goals []sites.Goal, calcs []sit
 			whereArgs = append(whereArgs, fargs...)
 			visitCond = append(visitCond, cond)
 			visitArgs = append(visitArgs, fargs...)
+			if _, neg := negated[f.Op]; !neg && !slices.Contains(f.Values, "") { // rows of other types hold ""
+				noPV = noPV || withoutPageviews(d.rows)
+			}
 		}
 		pageScoped = pageScoped || d.page
 	}
+	pageScoped = pageScoped && !noPV
 
 	counterMatch := "" // session mode: positive event-level filters restrict the action counters
 	if len(match) > 0 {
@@ -695,3 +701,11 @@ func stringsToAny(vs []string) []any {
 }
 
 func placeholders(n int) string { return strings.TrimSuffix(strings.Repeat("?, ", n), ", ") }
+
+// withoutPageviews reports whether rows (a dimension's trusted row condition) selects action types other than
+// pageviews only (exceptions, custom events, outlinks, content blocks, vitals). Grouped by such a dimension, or under a
+// positive filter on one, the query reads no pageview: per-page visitors and visits then count the rows read (the
+// visitors with that error on the page) instead of pageviews, which would always be 0.
+func withoutPageviews(rows string) bool {
+	return strings.HasPrefix(rows, "type ") && !strings.Contains(rows, "'pageview'")
+}

@@ -152,14 +152,17 @@ func DefaultCatalog() *Catalog {
 			ID: "visitors", Name: "Visitors", Unit: UnitCount, GoodDirection: GoodUp,
 			Description: "Unique visitors in the period.",
 			Details: "Distinct visitor ids of the visits starting in the period" + periodNote + " Cookieless visitor ids rotate daily, so over multi-day ranges a returning cookieless visitor counts once per day. " +
-				"Under page, URL or title only visitors with a pageview of that page count, so per-page visitors never exceed pageviews.",
+				"Under page, URL or title only visitors with a pageview of that page count, so per-page visitors never exceed pageviews; " +
+				"under a filter on (or breakdown by) actions that are no pageviews, such as exceptions or custom events, the visitors of those " +
+				"actions count. Errors that joined no visit are not counted here; exception_visitors counts them.",
 			expr: "uniqIf(visitor_id, " + linked + ")", pageExpr: "uniqIf(visitor_id, type = 'pageview')", sessionExpr: "uniq(s_visitor)",
 		},
 		{
 			ID: "visits", Name: "Visits", Unit: UnitCount, GoodDirection: GoodUp,
 			Description: "Sessions: a series of actions by one visitor without a 30 minute gap.",
 			Details: "Visits starting in the period" + periodNote + " A visit ends after 30 minutes of inactivity; a new campaign (utm_source or utm_campaign) also starts a new visit. " +
-				"Under page, URL or title only visits with a pageview of that page count.",
+				"Under page, URL or title only visits with a pageview of that page count; under a filter on (or breakdown by) actions " +
+				"that are no pageviews, such as exceptions or custom events, the visits with those actions.",
 			// Session mode has exactly one row per visit, so count() is exact (and cheaper than uniq).
 			expr: "uniqIf(session_id, " + linked + ")", pageExpr: "uniqIf(session_id, type = 'pageview')", sessionExpr: "count()",
 		},
@@ -253,7 +256,8 @@ func DefaultCatalog() *Catalog {
 	}
 	dims := []Dimension{
 		ev("page", "Page", "URL path without query string or fragment, e.g. /pricing.",
-			"Per-page visitors and visits count only visitors/visits with a pageview of that page.", "path", true),
+			"Per-page visitors and visits count only visitors/visits with a pageview of that page; under a filter on exceptions, custom "+
+				"events or other actions that are no pageviews, those with such an action on the page (an error: where it was raised).", "path", true),
 		ev("url", "URL", "Full page URL including query string.",
 			"Per-URL visitors and visits count only visitors/visits with a pageview of that URL.", "url", true),
 		ev("title", "Page title", "Document title of the page.",
