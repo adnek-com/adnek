@@ -234,7 +234,8 @@ value (the median).
 **New errors** watches the whole website or app (no `filter`; `metric` and `threshold` play no part). It sends one
 message for every complete period with new or regressed error groups, listing up to 10 of them (type, message,
 events) and how many more there are; quiet periods send nothing and there is no "back to normal". A group is new when
-its first exception within the last 90 days lies in the period; a resolved group counts when its first regressing
+its first exception within the last 90 days lies in the period, or when it comes back in the period after 14 days
+without an exception; a resolved group counts when its first regressing
 exception after it was resolved lies in it (an exception of the resolving release, of a release first seen
 afterwards, or without a release; exceptions of older releases in between stay resolved and change nothing). Ignored
 groups never count. Webhook payloads add `error_groups` (`fingerprint`, `type`, `message`, `events`, `kind` `new` or
@@ -327,8 +328,9 @@ their webhook URL is the secret (stored encrypted, never shown again).
 ### Event webhooks: goal reached, orders and error groups
 
 Settings › Site › **Webhooks** subscribes a notification channel to a site's events: `goal.reached` posts once per visit and goal (all goals or
-chosen ones), `error_group.new` and `error_group.regressed` once per new error group and per regression of a resolved
-one (kind `error_group`; checked every 5 minutes, ignored groups never post), `order.created` once per order id and visitor (a reloaded thank-you page posts once; the same id
+chosen ones), `error_group.new` and `error_group.regressed` once per new error group (again when a group comes back
+after 14 days without an exception) and per regression of a resolved one (kind `error_group`; checked every 5 minutes,
+ignored groups never post), `order.created` once per order id and visitor (a reloaded thank-you page posts once; the same id
 from another visitor is another order). The ingest worker matches events as they are written, so a post
 leaves within about a minute of the hit; delivery is **at least once** with the retries above. `adnek-Delivery` and
 `Idempotency-Key` carry the event's stable id (the same on retries and if the worker processes a batch twice): drop

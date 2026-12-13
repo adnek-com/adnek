@@ -113,10 +113,11 @@ func TestIntegrationErrorGroups(t *testing.T) {
 	}
 	ga, gb, ge := all[1], all[0], all[3]
 	if ga.Events != 1 || ga.Unhandled != 1 || ga.Visitors != 1 || ga.Source != "browser" || ga.FirstRelease != "r1" || ga.LastRelease != "r2" ||
-		!ga.FirstSeen.Equal(daysAgo(20)) || !ga.LastSeen.Equal(daysAgo(1)) || ga.Type != "TypeError" || ga.Message != "boom a" || ga.New {
+		!ga.FirstSeen.Equal(daysAgo(20)) || !ga.LastSeen.Equal(daysAgo(1)) || ga.Type != "TypeError" || ga.Message != "boom a" ||
+		!ga.New || !ga.Returned.Equal(daysAgo(20).Add(time.Minute)) { // silent for 19 days before the period: new again
 		t.Errorf("group a = %+v", ga)
 	}
-	if gb.Events != 3 || gb.Visitors != 2 || gb.Source != "server" || !gb.New || gb.Regressed {
+	if gb.Events != 3 || gb.Visitors != 2 || gb.Source != "server" || !gb.New || !gb.Returned.IsZero() || gb.Regressed {
 		t.Errorf("group b = %+v", gb)
 	}
 	if !ge.Regressed || ge.New || ge.ResolvedInRelease != "" {

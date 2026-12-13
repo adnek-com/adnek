@@ -76,13 +76,15 @@ func TestIntegrationErrorGroups(t *testing.T) {
 	hour := time.Now().UTC().Truncate(time.Hour)
 	now, recent := hour.Add(50*time.Minute), hour.Add(-5*time.Minute)
 	const newFP, oldFP, ignoredFP, resolvedFP = "aaaaaaaaaaaaaaaa", "bbbbbbbbbbbbbbbb", "cccccccccccccccc", "dddddddddddddddd"
+	const returnedFP = "eeeeeeeeeeeeeeee" // silent for 20 days, then back: new again
 	exc := func(fp string, at time.Time) event.Event {
 		return event.Event{OrgID: org.ID, SiteID: site.ID, EventID: uuid.New(), SessionID: 1, VisitorID: 1, Timestamp: at,
 			Type: event.TypeException, Name: "TypeError", Path: "/", URL: "https://shop.example/",
 			Props: map[string]string{event.PropFingerprint: fp, event.PropMessage: "boom " + fp[:1], event.PropSource: "browser"}}
 	}
 	if err := ch.WriteEvents(ctx, []event.Event{exc(newFP, recent), exc(oldFP, hour.AddDate(0, 0, -3)), exc(oldFP, recent),
-		exc(ignoredFP, recent), exc(resolvedFP, hour.AddDate(0, 0, -3)), exc(resolvedFP, recent)}); err != nil {
+		exc(ignoredFP, recent), exc(resolvedFP, hour.AddDate(0, 0, -3)), exc(resolvedFP, recent),
+		exc(returnedFP, hour.AddDate(0, 0, -20)), exc(returnedFP, recent)}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := pg.SetErrorGroupState(ctx, sites.ErrorGroupState{OrgID: org.ID, SiteID: site.ID, Fingerprint: ignoredFP, State: sites.ErrorIgnored}); err != nil {
@@ -131,11 +133,12 @@ func TestIntegrationErrorGroups(t *testing.T) {
 	m := box.msgs[0]
 	if m.Subject != "New errors on Shop" || !strings.Contains(m.Body, "TypeError: boom a · 1 event · new") ||
 		!strings.Contains(m.Body, "TypeError: boom d · 1 event · back after being resolved") ||
+		!strings.Contains(m.Body, "TypeError: boom e · 1 event · new") ||
 		strings.Contains(m.Body, "boom b") || strings.Contains(m.Body, "boom c") {
 		t.Errorf("email %q:\n%s", m.Subject, m.Body)
 	}
 	log, err := pg.ListDeliveries(ctx, notify.DeliveryFilter{OrgID: org.ID, WebhookID: wh.ID, Limit: 10})
-	if err != nil || len(log) != 2 {
+	if err != nil || len(log) != 3 {
 		t.Fatalf("webhook deliveries %+v %v", log, err)
 	}
 	for _, d := range log {
@@ -154,7 +157,7 @@ func TestIntegrationErrorGroups(t *testing.T) {
 			kinds[p.Type+":"+p.ErrorGroup.Fingerprint] = true
 		}
 	}
-	if len(pending) > 0 && (!kinds["error_group.new:"+newFP] || !kinds["error_group.regressed:"+resolvedFP]) {
+	if len(pending) > 0 && (!kinds["error_group.new:"+newFP] || !kinds["error_group.regressed:"+resolvedFP] || !kinds["error_group.new:"+returnedFP]) {
 		t.Errorf("payloads %v", kinds)
 	}
 }

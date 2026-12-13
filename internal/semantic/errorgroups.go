@@ -50,10 +50,14 @@ type ErrorGroup struct {
 	State             string    `json:"state" enum:"open,regressed,resolved,ignored" doc:"Triage state: regressed is a resolved group that came back."`
 	ResolvedInRelease string    `json:"resolved_in_release" doc:"The release a resolved group was resolved in (empty when none was given). Untrusted text."`
 	// New and Regressed say what happened in the period (new_error_group alerts, error_group webhooks): the group's first
-	// exception lies in it, or the group regressed with its first regressing exception after it was resolved lying in it
-	// (sites.ErrorGroupState.Regresses: exceptions of older releases that stay resolved do not count).
+	// exception lies in it, or it came back after ErrorSilenceDays without an exception (Returned), or the group regressed
+	// with its first regressing exception after it was resolved lying in it (sites.ErrorGroupState.Regresses: exceptions
+	// of older releases that stay resolved do not count).
 	New       bool `json:"-"`
 	Regressed bool `json:"-"`
+	// Returned is, for a group that is new because it came back after the silence, its latest exception before it
+	// (zero otherwise): a return is keyed by it.
+	Returned time.Time `json:"-"`
 	// StateSince is when the stored state was set (zero without one): a regression is keyed by the resolution it undoes.
 	StateSince time.Time `json:"-"`
 
@@ -62,6 +66,9 @@ type ErrorGroup struct {
 	total             uint64    // exceptions in the lookback
 	previous          time.Time // the latest exception before the period (zero: none)
 }
+
+// ErrorSilenceDays is how long a group must have had no exception for its next one to count as new again.
+const ErrorSilenceDays = 14
 
 // ErrorGroupsFunc lists error groups (Engine.ErrorGroups); querylimit wraps it.
 type ErrorGroupsFunc func(ctx context.Context, orgID, siteID uint32, q ErrorGroupQuery) ([]ErrorGroup, error)
@@ -170,7 +177,10 @@ func (e *Engine) errorGroups(ctx context.Context, orgID, siteID uint32, q ErrorG
 		if g.previous.Unix() <= 0 {
 			g.previous = time.Time{}
 		}
-		g.State, g.New = sites.ErrorOpen, !g.FirstSeen.Before(q.From)
+		g.State, g.New = sites.ErrorOpen, g.previous.IsZero() // previous is zero when the first exception lies in the period
+		if !g.New && !g.previous.After(q.From.AddDate(0, 0, -ErrorSilenceDays)) {
+			g.New, g.Returned = true, g.previous.UTC()
+		}
 		if st := states[g.Fingerprint]; st != nil {
 			g.stored = st
 			g.StateSince = st.UpdatedAt

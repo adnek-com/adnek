@@ -140,6 +140,9 @@ func (s *Service) errorGroupEvents(ctx context.Context, now time.Time) error {
 				Key: eventKey("error_group:%d:%s:new:%d", site.ID, g.Fingerprint, g.FirstSeen.UnixMilli()),
 				URL: fmt.Sprintf("%s/sites/%d?from=%s&to=%s", strings.TrimRight(s.BaseURL, "/"), site.ID,
 					g.FirstSeen.UTC().Format(time.DateOnly), now.UTC().Format(time.DateOnly))}
+			if !g.Returned.IsZero() { // back after semantic.ErrorSilenceDays: new again, once per return
+				o.Key = eventKey("error_group:%d:%s:returned:%d", site.ID, g.Fingerprint, g.Returned.UnixMilli())
+			}
 			if g.Regressed {
 				o.Type, o.Key = "error_group.regressed", eventKey("error_group:%d:%s:regressed:%d", site.ID, g.Fingerprint, g.StateSince.UnixMilli())
 			}
