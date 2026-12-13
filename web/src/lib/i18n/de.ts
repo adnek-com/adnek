@@ -4079,6 +4079,8 @@ export const de: Catalog = {
   Unhandled: 'Unbehandelt',
   'Until n more': 'Bis n weitere',
   'in {release}': 'in {release}',
+  'last seen in {release}': 'zuletzt gesehen in {release}',
+  'resolved in {release}': 'erledigt in {release}',
   'until {date}': 'bis {date}',
   "This error group couldn't load.": 'Diese Fehlergruppe konnte nicht geladen werden.',
 }

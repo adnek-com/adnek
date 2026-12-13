@@ -26,7 +26,6 @@ import { toast } from '@/components/ui/toast'
 import { useCrashGroup } from '@/features/app/app-api'
 import { crashCounts } from '@/features/app/app-model'
 import { errorText, useCan } from '@/features/iam/api'
-import { formatDate } from '@/features/iam/common'
 import { useSite } from '@/features/report/site-context'
 import { SiteToolbar } from '@/features/report/site-toolbar'
 import { ApiError, type Query, toRecords, useCatalog, useStats } from '@/lib/api/client'
@@ -40,7 +39,7 @@ import {
   formatRelativeTime,
   MISSING,
 } from '@/lib/format'
-import { t } from '@/lib/i18n'
+import { t, tr } from '@/lib/i18n'
 import { useMediaQuery } from '@/lib/media'
 import { parseSort, type SiteSearch } from '@/lib/search-params'
 import { TopRows } from '../report/breakdown'
@@ -514,7 +513,7 @@ export function ErrorGroupPage({ fingerprint }: { fingerprint: string }) {
   const releaseNote = (r: string) => (r ? ` · ${r}` : '')
   const facts: [string, React.ReactNode][] = g
     ? [
-        [t('State'), <GroupState key="state" g={g} />],
+        [t('State'), <GroupState key="state" g={g} timezone={timezone} />],
         ...(app ? [] : [[t('Source'), sourceLabel(g.source)] as [string, string]]),
         [app ? t('Crashes') : t('Unhandled'), count(counts?.crashes)],
         [app ? t('Handled exceptions') : t('Handled'), count(counts?.handled)],
@@ -653,18 +652,53 @@ export function ErrorGroupPage({ fingerprint }: { fingerprint: string }) {
   )
 }
 
-/** The state with its detail: "Resolved · in 2026.12.13", "Ignored · until 20 Dec 2026". */
-function GroupState({ g }: { g: ExceptionGroup }) {
-  const detail =
-    (g.state === 'resolved' || g.state === 'regressed') && g.resolved_in_release
-      ? t('in {release}', { release: g.resolved_in_release })
-      : g.state === 'ignored' && g.ignored_until
-        ? t('until {date}', { date: formatDate(g.ignored_until) })
-        : ''
+/** A release or app version, in one typeface wherever it shows. */
+export function Release({ r }: { r: string }) {
+  return <span className="font-mono text-callout">{r}</span>
+}
+
+/**
+ * The state with its detail: "Resolved · in 2026.12.13", "Ignored · until Dec 20, 2026", "Regressed · last seen
+ * in 2026.12.2 · resolved in 2026.12.1" (the API has the regressing event's release only as last_release).
+ */
+function GroupState({ g, timezone }: { g: ExceptionGroup; timezone: string }) {
+  const rel = (r: string) => <Release r={r} />
+  const details: [string, React.ReactNode][] =
+    g.state === 'regressed'
+      ? [
+          ...(g.last_release
+            ? [['last', tr('last seen in {release}', { release: rel(g.last_release) })] as const]
+            : []),
+          ...(g.resolved_in_release
+            ? [
+                [
+                  'resolved',
+                  tr('resolved in {release}', { release: rel(g.resolved_in_release) }),
+                ] as const,
+              ]
+            : []),
+        ]
+      : g.state === 'resolved' && g.resolved_in_release
+        ? [['resolved', tr('in {release}', { release: rel(g.resolved_in_release) })]]
+        : g.state === 'ignored' && g.ignored_until
+          ? [
+              [
+                'until',
+                t('until {date}', {
+                  date: formatDay(ymd(new Date(g.ignored_until), timezone), 'medium'),
+                }),
+              ],
+            ]
+          : []
   return (
     <span className="inline-flex flex-wrap items-center justify-end gap-x-1.5">
       <StateLabel state={g.state} />
-      {detail && <span className="text-callout text-fg-muted">{detail}</span>}
+      {details.map(([k, d]) => (
+        <span key={k} className="text-callout text-fg-muted">
+          <span aria-hidden="true">· </span>
+          {d}
+        </span>
+      ))}
     </span>
   )
 }

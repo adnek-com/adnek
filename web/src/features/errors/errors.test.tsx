@@ -267,7 +267,10 @@ describe('Errors report', () => {
     setWide(true)
     renderIt(<ErrorGroupPage fingerprint="0123456789abcdef" />)
     expect(await screen.findByRole('heading', { name: 'TypeError' })).toBeInTheDocument()
-    expect(screen.getByText('in 2026.12.01')).toBeInTheDocument()
+    // Regressed: the release of the regressing event and the one it was resolved in, never "in <resolving>".
+    const state = screen.getByText('Regressed').closest('dd') as HTMLElement
+    expect(state).toHaveTextContent('Regressed· last seen in 2026.12.12· resolved in 2026.12.01')
+    expect(within(state).getByText('2026.12.12')).toHaveClass('font-mono')
     expect(screen.getByText('rows of page')).toBeInTheDocument()
     expect(screen.getByText('rows of browser')).toBeInTheDocument()
     expect(screen.getByText('Latest sample, release 2026.12.12')).toBeInTheDocument()

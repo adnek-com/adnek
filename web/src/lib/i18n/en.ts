@@ -4057,6 +4057,8 @@ export const en = {
   Unhandled: 'Unhandled',
   'Until n more': 'Until n more',
   'in {release}': 'in {release}',
+  'last seen in {release}': 'last seen in {release}',
+  'resolved in {release}': 'resolved in {release}',
   'until {date}': 'until {date}',
   "This error group couldn't load.": "This error group couldn't load.",
 } satisfies Record<string, Message>
