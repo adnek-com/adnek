@@ -3,3 +3,4 @@ packages:
   - tracker
   - e2e
   - examples/react
+  - packages/*

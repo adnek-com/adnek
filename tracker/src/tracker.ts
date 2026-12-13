@@ -4,7 +4,13 @@
 type Opts = { value?: unknown; props?: unknown }
 type Payload = { type: string; [field: string]: unknown }
 type Rec = Record<string, unknown>
-type Command = ((...args: unknown[]) => void) & { q?: ArrayLike<unknown>[]; l?: 1; d?: unknown[][] }
+type Command = ((...args: unknown[]) => void) & {
+  q?: ArrayLike<unknown>[]
+  l?: 1
+  d?: unknown[][]
+  e?: unknown[]
+  x?: (p: Rec) => void
+}
 
 const DOWNLOAD =
   /\.(7z|apk|avi|bz2|csv|deb|dmg|docx?|epub|exe|gz|iso|mkv|mov|mp3|mp4|msi|odp|ods|odt|pdf|pkg|pptx?|rar|rpm|tar|tgz|wav|xlsx?|xz|zip)$/i
@@ -103,6 +109,12 @@ export function init(cfg?: Record<string, string>): void {
   // (debug in ext.ts), which sends them and logs their fate.
   const dq =
     data.debug === 'true' || /adnek_debug=1/.test(location.search) ? ([] as unknown[][]) : 0
+  // Error tracking (data-errors="true"): uncaught errors and adnek('exception', error, opts) wait in eb (max 10)
+  // until adnek-ext.js takes them over (errors in ext.ts), which builds and filters the events. The listeners are
+  // not capturing, so load errors of images and scripts (which do not bubble) never reach them.
+  const eb: unknown[] | 0 = data.errors === 'true' ? [] : 0
+  const ep = (x: unknown) => eb && eb.length < 10 && eb.push(x)
+  if (eb) for (const t of ['error', 'unhandledrejection']) addEventListener(t, ep)
   let last = '' // URL of the current page, for its engagement reports
   let lk = '' // its key (data-spa-query): an SPA navigation to another key is a pageview
   // data-404="true" (on the 404 template): the first pageview carries status=404.
@@ -324,6 +336,7 @@ export function init(cfg?: Record<string, string>): void {
       } else if (type === 'setUserId') uid = a ? String(a).slice(0, 200) : undefined
       else if (type === 'vitals') vitals && Object.assign(vitals, a)
       else if (type === 'requireConsent') held ||= []
+      else if (type === 'exception') ep([a, b])
       else if (type === 'getVisitorId' && typeof a === 'function')
         a(vid) // the consented id, else undefined
       else if (type === 'consent' || type === 'setConsent') {
@@ -350,6 +363,10 @@ export function init(cfg?: Record<string, string>): void {
   }
   cmd.l = 1
   if (dq) cmd.d = dq
+  if (eb) {
+    cmd.e = eb
+    cmd.x = (p) => send({ ...p, type: 'exception', props: cleanProps(p.props) })
+  }
   const queued = w.adnek?.q || []
   w.adnek = cmd
   for (const args of queued) cmd(...Array.from(args))
@@ -403,9 +420,13 @@ export function init(cfg?: Record<string, string>): void {
   document.addEventListener('click', onClick, { capture: true, passive: true })
   document.addEventListener('auxclick', onClick, { capture: true, passive: true })
 
-  // Web Vitals, content tracking and link decoration live in adnek-ext.js (§8), loaded only when enabled, from next
-  // to the script: <name>-ext.js for <name>.js (adnek.js, the tracking host alias a.js, a proxy's s.js).
-  if ((data.vitals === 'true' || data.content === 'true' || xdHosts[0] || dq) && script?.src) {
+  // Web Vitals, content tracking, link decoration and error capture live in adnek-ext.js (§8), loaded only when
+  // enabled, from next to the script: <name>-ext.js for <name>.js (adnek.js, the tracking host alias a.js, a proxy's
+  // s.js).
+  if (
+    (data.vitals === 'true' || data.content === 'true' || xdHosts[0] || dq || eb) &&
+    script?.src
+  ) {
     const x = document.createElement('script')
     x.src = script.src.replace(/\.js(\?|$)/, '-ext.js$1')
     document.head.append(x)

@@ -30,7 +30,37 @@ setUserId('customer-4711') // a pseudonymous key, sent only with consent
 ```
 
 Every other call of the snippet's `adnek()` command API has a typed function: `pageview`, `notFound`, `goal`,
-`search`, `trackContent`, `productView`, `cartUpdate`, `requireConsent`, `optout`, `optin` and `getVisitorId`.
+`search`, `trackContent`, `productView`, `cartUpdate`, `requireConsent`, `optout`, `optin`, `getVisitorId` and
+`captureException`.
+
+## Error tracking
+
+```ts
+import { captureException, init } from '@adnek/tracker'
+
+init({
+  site: 1,
+  api: 'https://m.example.com/e',
+  errors: true,
+  release: '2026.12.13+abc123',
+  env: 'production',
+})
+
+try {
+  await checkout()
+} catch (err) {
+  captureException(err, { props: { area: 'checkout' } }) // handled: true by default
+}
+```
+
+`errors: true` (the snippet's `data-errors="true"`) captures uncaught errors and unhandled promise rejections as
+exception events (unhandled) and sends `captureException()` calls; without it `captureException()` does nothing.
+`release` (at most 64 characters) and `env` (at most 32, lower-case `a-z 0-9 _ -`) are sent with every exception. Each
+event carries the error type, the message (256 characters) and the stack (50 lines, 16 KiB, with `Caused by:` causes);
+never local variables, the DOM or console output. Noise from browser extensions, `ResizeObserver` loop notices and
+cross-origin `Script error.` is dropped; an error repeated on a page counts once, and at most 10 are sent per page
+load. Exceptions follow the consent rules of every other event. Components for React, Vue, Svelte and Angular:
+[`@adnek/errors`](../packages/errors/).
 Calls before `init()` wait and are sent once it runs; on the server (SSR) every function does nothing.
 
 Without consent the tracker reads and stores nothing on the device, exactly like the snippet. Page views of
