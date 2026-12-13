@@ -27,7 +27,7 @@ func optOutRoutes(mux *http.ServeMux) {
 	set := func(on bool) http.HandlerFunc {
 		return func(w http.ResponseWriter, r *http.Request) {
 			optOutCORS(w, r)
-			c := &http.Cookie{Name: optOutCookie, Value: "1", Path: "/", MaxAge: optOutMaxAge, HttpOnly: true, Secure: true,
+			c := &http.Cookie{Name: optOutCookie, Value: "1", Path: "/", MaxAge: optOutMaxAge, HttpOnly: true, Secure: true, //nolint:gosec // G124: SameSite=None on purpose (see below); Secure and HttpOnly are set, the value is only a flag
 				// None, not Lax: an instance on another site than the page (no tracking host) still gets it where the
 				// browser allows third-party cookies. Same-site tracking hosts and first-party proxies get it everywhere.
 				SameSite: http.SameSiteNoneMode}

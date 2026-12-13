@@ -22,13 +22,13 @@ const defaultGeoIPURL = "https://download.db-ip.com/free/dbip-city-lite-{month}.
 // Like deploy/compose's geoip service: keep a file younger than 32 days, else try this month's file, then last
 // month's (DB-IP publishes early in the month), and keep an existing file if both fail.
 func geoipCmd(ctx context.Context, args []string, stdout, stderr io.Writer) error {
-	if len(args) == 0 || args[0] != "download" {
+	if len(args) == 0 || args[0] != "download" { //nolint:gosec // G602 false positive: length checked first
 		return fmt.Errorf("%w: adnek geoip download [--out FILE] [--url URL]", errUsage)
 	}
 	fs := newFlags("geoip download", stderr)
 	out := fs.String("out", envOr("ADNEK_GEOIP_PATH", "dbip-city-lite.mmdb"), "target file")
 	url := fs.String("url", defaultGeoIPURL, "download URL; {month} is replaced by YYYY-MM (this month, then last month); .gz is unpacked")
-	if err := parse(fs, args[1:]); err != nil {
+	if err := parse(fs, args[1:]); err != nil { //nolint:gosec // G602 false positive: len(args) >= 1 after the check above
 		return err
 	}
 	if st, err := os.Stat(*out); err == nil && st.Size() > 0 && time.Since(st.ModTime()) < 32*24*time.Hour {
