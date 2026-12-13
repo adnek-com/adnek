@@ -8,7 +8,8 @@
   <!-- adnek snippet. serve.mjs fills in the placeholders (ADNEK_URL, ADNEK_SITE). -->
   <script defer src="{{ADNEK_URL}}/adnek.js" data-site="{{ADNEK_SITE}}" data-errors="true" data-release="demo-1"
     data-env="demo"></script>
-  <script defer src="/site.js"></script>
+  <!-- The query string is a cache-buster; error stacks keep the URL without it (e2e/tests/errors.spec.ts). -->
+  <script defer src="/site.js?v=demo-1"></script>
 </head>
 <body>
 <header>

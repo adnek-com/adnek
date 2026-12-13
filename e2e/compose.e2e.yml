@@ -8,5 +8,8 @@ services:
     environment:
       ADNEK_SECRET_KEY: ${ADNEK_SECRET_KEY:?set ADNEK_SECRET_KEY}
       ADNEK_LOG_FORMAT: json
+      # The host reaches the published port through Docker's network (gateway or proxy address): trusting it lets
+      # errors.spec.ts give the browser a known client address (X-Forwarded-For) to link backend errors by ip + ua.
+      ADNEK_TRUSTED_PROXIES: 10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,127.0.0.0/8,::1/128
     ports:
       - "127.0.0.1:${E2E_METRICS_PORT:-18590}:9090"
