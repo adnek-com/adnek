@@ -210,8 +210,8 @@ func TestHandleErrors(t *testing.T) {
 	}
 }
 
-// TestHandleExceptionsNeverOpenVisits: an exception joins the visitor's live visit (also one that starts later in the
-// same batch) without extending it; without a live visit it is stored visitless (session id 0), and the next pageview
+// TestHandleExceptionsNeverOpenVisits: an exception joins the visitor's live visit (also one whose pageview follows
+// within seconds in the same batch) without extending it; without a live visit it is stored visitless (session id 0), and the next pageview
 // still starts a fresh visit.
 func TestHandleExceptionsNeverOpenVisits(t *testing.T) {
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
@@ -265,5 +265,42 @@ func TestHandleExceptionsNeverOpenVisits(t *testing.T) {
 	}
 	if next := by["7pageview"][1]; next.SessionID == 0 || next.SessionID == visit.SessionID {
 		t.Errorf("pageview after the gap: session %d (visit %d)", next.SessionID, visit.SessionID)
+	}
+}
+
+// TestHandleExceptionOfflineBatch: a batch holds two visits hours apart (an app or page that was offline); the crash of
+// the first joins the first, not the second, and an exception on the pageview's timestamp still joins its visit.
+func TestHandleExceptionOfflineBatch(t *testing.T) {
+	log := slog.New(slog.NewTextHandler(io.Discard, nil))
+	t0 := time.Date(2026, 5, 1, 9, 0, 0, 0, time.UTC)
+	typed := func(typ string, vid uint64, at time.Time, u string) event.Raw {
+		r := raw(1, vid, at, u)
+		r.Type = typ
+		return r
+	}
+	w := &fakeWriter{}
+	if err := handle(NewWorker(w, session.NewMemory(30*time.Minute, 0), fakeEnricher{}, log), []event.Raw{
+		typed(event.TypePageview, 7, t0.Add(2*time.Hour), "/second"),
+		typed(event.TypeException, 7, t0.Add(5*time.Minute), "/first"),
+		typed(event.TypePageview, 7, t0, "/first"),
+		typed(event.TypePageview, 7, t0.Add(10*time.Minute), "/first/more"),
+		typed(event.TypeException, 8, t0, "/x"), // same timestamp as its pageview, listed first
+		typed(event.TypePageview, 8, t0, "/x"),
+	}); err != nil {
+		t.Fatal(err)
+	}
+	session := map[string]uint64{}
+	for _, e := range w.events {
+		session[strconv.FormatUint(e.VisitorID, 10)+e.Type+e.URL] = e.SessionID
+	}
+	first, second := session["7pageview/first"], session["7pageview/second"]
+	if first == 0 || second == 0 || first == second || session["7pageview/first/more"] != first {
+		t.Fatalf("visits: %v", session)
+	}
+	if got := session["7exception/first"]; got != first {
+		t.Errorf("crash of the first visit: session %d, want %d (second visit %d)", got, first, second)
+	}
+	if got := session["8exception/x"]; got == 0 || got != session["8pageview/x"] {
+		t.Errorf("exception on its pageview's timestamp: session %d, want %d", got, session["8pageview/x"])
 	}
 }

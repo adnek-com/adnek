@@ -87,7 +87,21 @@ func (w *Worker) write(ctx context.Context, events []event.Event) error {
 	}
 }
 
-// Handle matches queue.Handler: it sorts the batch by time (in place), enriches each event,
+// exceptionGrace is how long an exception may precede the pageview of its visit in the same batch and still join it
+// (a page that throws while loading reports the error before its pageview is sent).
+const exceptionGrace = 2 * time.Second
+
+// sortTime orders a batch: by time, an exception as if exceptionGrace later, so on a tie or just before a pageview the
+// pageview goes first and the exception finds its visit (Live looks a timeout to both sides). Exceptions do not go
+// last: an offline batch of two visits hours apart must join a crash to the first.
+func sortTime(r event.Raw) time.Time {
+	if r.Type == event.TypeException {
+		return r.Timestamp.Add(exceptionGrace)
+	}
+	return r.Timestamp
+}
+
+// Handle matches queue.Handler: it sorts the batch by time (in place, see sortTime), enriches each event,
 // assigns its session (an exception only joins a live one and otherwise stays visitless, session id 0), stamps the
 // session's visit-level fields (attribution, entry page, geo, device) on it, and returns the commit that writes the
 // batch once (queue.Consume runs it while the next batch is handled; sessions are still assigned batch by batch in
@@ -116,20 +130,9 @@ func (w *Worker) Handle(ctx context.Context, batch []event.Raw) (func(context.Co
 		return nil, err
 	}
 	w.convert(batch) // currency.go
-	slices.SortStableFunc(batch, func(a, b event.Raw) int { return a.Timestamp.Compare(b.Timestamp) })
+	slices.SortStableFunc(batch, func(a, b event.Raw) int { return sortTime(a).Compare(sortTime(b)) })
 	events := make([]event.Event, len(batch))
-	// Exceptions go last: one sent just before the pageview of the same batch still finds that visit (Live looks a
-	// timeout to both sides).
-	order := make([]int, 0, len(batch))
-	for _, exc := range []bool{false, true} {
-		for i, r := range batch {
-			if (r.Type == event.TypeException) == exc {
-				order = append(order, i)
-			}
-		}
-	}
-	for _, i := range order {
-		r := batch[i]
+	for i, r := range batch {
 		if err := w.adopt(ctx, r); err != nil { // alias.go: before Enrich, which must not see the alias prop
 			return nil, err
 		}
