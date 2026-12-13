@@ -7,14 +7,23 @@ describes wire protocol v1.
 
 ## SDKs
 
-- **Flutter:** `adnek_flutter` (on pub.dev soon; until then a git dependency, see below), source at
-  [github.com/adnek-com/adnek-flutter](https://github.com/adnek-com/adnek-flutter). It is pure Dart, so the same
-  code runs on iOS, Android, web and desktop.
-- **Android (Kotlin), iOS (Swift) and React Native** SDKs follow. They will use the same protocol and the same
-  method names.
+All four SDKs speak this protocol, share method names and are at version 0.1.0. Package registries (Maven Central,
+pub.dev, npm) follow; until then install from the Git tag:
 
-An SDK queues events on the device and sends them in batches. It sends right away on reconnect and when the app goes
-to the background. It persists the queue, so events survive an app restart.
+| SDK | Platforms | Install (0.1.0) | Source |
+|---|---|---|---|
+| Flutter `adnek_flutter` | iOS, Android, web, macOS, Windows, Linux (pure Dart) | `pubspec.yaml`: git dependency with `ref: v0.1.0` (below) | [adnek-flutter](https://github.com/adnek-com/adnek-flutter) |
+| Android `com.adnek:adnek-android` | Android 6+ (Kotlin, Java) | JitPack: `maven("https://jitpack.io")` and `implementation("com.github.adnek-com:adnek-android:v0.1.0")` | [adnek-android](https://github.com/adnek-com/adnek-android) |
+| iOS/macOS `Adnek` | iOS 15+, macOS 12+ (Swift) | Swift Package Manager: `https://github.com/adnek-com/adnek-ios`, from `0.1.0` | [adnek-ios](https://github.com/adnek-com/adnek-ios) |
+| React Native `@adnek/react-native` | Expo Go, Expo dev builds, bare React Native, react-native-web (pure TypeScript) | `npm install github:adnek-com/adnek-react-native#v0.1.0` plus `@react-native-async-storage/async-storage` | [adnek-react-native](https://github.com/adnek-com/adnek-react-native) |
+
+Each repository's README has the quick start, consent handling, what is stored on the device and the answers for
+the App Store privacy labels and Google Play's data safety form. The Android and iOS SDKs also capture native
+crashes; the Flutter and React Native SDKs capture Dart and JavaScript errors.
+
+An SDK queues events on the device and sends them in batches, at the latest when the app goes to the background, and
+retries with backoff after network errors (the iOS SDK also sends as soon as the network returns). It persists the
+queue, so events survive an app restart.
 
 ## Add an app
 
@@ -34,7 +43,7 @@ to the background. It persists the queue, so events survive an app restart.
      adnek_flutter:
        git:
          url: https://github.com/adnek-com/adnek-flutter.git
-         ref: main
+         ref: v0.1.0
    ```
 
    ```dart
