@@ -201,6 +201,8 @@ var de = map[string]string{
 	"Crash-free visits": "Absturzfreie Besuche", "Crash-free visitors": "Absturzfreie Besucher",
 	"App version": "App-Version", "App build": "App-Build", "Platform": "Plattform",
 	"Exception type": "Ausnahmetyp", "Exception group": "Ausnahmegruppe",
+	"Exception source": "Ausnahmequelle", "Exception release": "Ausnahme-Release", "Exception environment": "Ausnahmeumgebung",
+	"Exception route":         "Ausnahmeroute",
 	"Device type":             "Gerätetyp",
 	"Engagement":              "Engagement",
 	"Entry page":              "Einstiegsseite",
