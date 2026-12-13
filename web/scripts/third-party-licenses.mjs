@@ -57,6 +57,10 @@ const DATA = [
     id: 'crawler-user-agents (github.com/monperrus/crawler-user-agents), bot list',
     dir: 'internal/bots/data',
   },
+  {
+    id: 'ECB euro foreign exchange reference rates (www.ecb.europa.eu), exchange rates',
+    dir: 'internal/fx/data',
+  },
 ]
 for (const d of DATA) pkgs.push({ id: d.id, section: 'data', files: licenseFiles(d.dir) })
 

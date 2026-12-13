@@ -8,6 +8,7 @@ import { t } from '@/lib/i18n'
 /** Features: optional report areas a site switches on or off. */
 export type FeatureId =
   | 'ecommerce'
+  | 'subscriptions'
   | 'funnels'
   | 'behavior'
   | 'performance'
@@ -33,6 +34,11 @@ export const FEATURES: FeatureDef[] = [
     description: t('Sales, products, categories and orders.'),
   },
   {
+    id: 'subscriptions',
+    label: t('Subscriptions'),
+    description: t('New subscriptions, trials, MRR and churn per plan, under Conversions.'),
+  },
+  {
     id: 'funnels',
     label: t('Funnels'),
     description: t('Step-by-step conversion paths under Conversions.'),
@@ -40,7 +46,9 @@ export const FEATURES: FeatureDef[] = [
   {
     id: 'behavior',
     label: t('Behavior'),
-    description: t('Transitions and engagement; time-on-page heartbeat in the snippet.'),
+    description: t(
+      'Transitions and engagement; time-on-page heartbeat and scroll depth in the snippet.',
+    ),
     snippet: 'data-heartbeat',
   },
   {
@@ -160,6 +168,7 @@ export const hasFeature = (
 /** First path segment under /sites/<id>/ → the feature whose report it is (core areas have none). */
 const PATH_FEATURE: Record<string, FeatureId> = {
   ecommerce: 'ecommerce',
+  subscriptions: 'subscriptions',
   funnels: 'funnels',
   transitions: 'behavior',
   engagement: 'behavior',

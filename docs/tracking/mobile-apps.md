@@ -55,6 +55,9 @@ never depends on them: change them later under Settings › Features.
 - **App › Installs and updates:** `installs` and `updates` over time, by app version and platform.
 - **App › Crashes:** exception groups (one per error and place in the code), how often each occurred, crashes,
   affected visitors and the latest stack trace.
+- **In-app purchases and subscriptions:** orders in the store's currency are converted to the app's currency;
+  subscription starts, trials, renewals, cancellations and refunds follow the [subscription events](subscriptions.md)
+  and fill Conversions › Subscriptions (feature *Subscriptions*).
 
 Catalog additions (`GET /api/v1/catalog`, MCP `get_catalog`):
 
@@ -132,7 +135,7 @@ URLs (Flutter web). For a deep link or campaign, the first screen after it carri
 | `exception` | `name` = exception type (1–200), `props.message` (≤ 256), `props.fatal` (`"1"` or `"0"`), `stack` (string) | Handled and unhandled errors; counts as an action. A stack over 16 KiB is cut. adnek groups exceptions by a fingerprint: SHA-256 of the type and the first five stack frames (lines such as `#0 …`, `at …` or `0 …`; header lines do not count) without numbers and hex addresses. A non-symbolic Dart frame counts by its `virt` offset, so such traces group per build. |
 
 Everything else uses the existing types: `pageview`, `event` (goals as `goal:<id>`), `outlink`, `download`,
-`search`, `content_impression`, `content_interaction`, `product_view`, `cart_update` and `order`. The user id goes in
+`search`, `content_impression`, `content_interaction`, `product_view`, `cart_update`, `order` and `refund`. The user id goes in
 the `uid` field (kept only with consent).
 
 **Responses:**

@@ -11,6 +11,7 @@ export interface SettingsPane {
     | 'general'
     | 'features'
     | 'tracking'
+    | 'setup'
     | 'goals'
     | 'dimensions'
     | 'alerts'
@@ -27,6 +28,8 @@ export interface SettingsPane {
     | 'reports'
     | 'channels'
     | 'org-privacy'
+    | 'custom-channels'
+    | 'data-export'
     | 'profile'
     | 'security'
     | 'tokens'
@@ -60,6 +63,7 @@ export interface SettingsPane {
 }
 
 export type SectionId =
+  | 'org'
   | 'tracking'
   | 'notifications'
   | 'privacy'
@@ -70,6 +74,7 @@ export type SectionId =
 
 /** Section labels (settings.md §2.1, ≤ 15 ledger rows). */
 export const SECTION_LABELS: Record<SectionId, string> = {
+  org: t('General'),
   tracking: t('Tracking'),
   notifications: t('Notifications'),
   privacy: t('Privacy'),
@@ -130,6 +135,25 @@ export const SETTINGS_PANES: SettingsPane[] = [
     template: 'form',
     model: 'read-only',
     keywords: ['Tracking code', 'Snippet', 'Install', 'Script', 'Opt-out'],
+  },
+  {
+    // U-04: one place with the state of a multi-host setup; each item links to the pane that sets it.
+    id: 'setup',
+    section: 'tracking',
+    label: t('Setup checklist'),
+    group: 'site',
+    template: 'form',
+    model: 'read-only',
+    keywords: [
+      'Checklist',
+      'Subdomains',
+      'Allowed hosts',
+      'Tracking host',
+      'Consent',
+      'User IDs',
+      'Dropped events',
+      'No data',
+    ],
   },
   {
     id: 'goals',
@@ -205,6 +229,7 @@ export const SETTINGS_PANES: SettingsPane[] = [
   },
   {
     id: 'org-general',
+    section: 'org',
     label: t('General'),
     group: 'org',
     template: 'form',
@@ -228,6 +253,44 @@ export const SETTINGS_PANES: SettingsPane[] = [
       'Site groups',
     ],
     perm: 'org:read',
+  },
+  {
+    // Ordered rules that name visits' custom channel (custom_channel), first match wins.
+    id: 'custom-channels',
+    section: 'org',
+    label: t('Custom channels'),
+    group: 'org',
+    template: 'collection',
+    model: 'server',
+    keywords: [
+      'Channel groupings',
+      'Channel rules',
+      'Attribution',
+      'UTM',
+      'Influencer',
+      'Paid social',
+    ],
+    perm: 'org:read',
+  },
+  {
+    // The daily raw data export to the org's S3-compatible bucket (data-export.md).
+    id: 'data-export',
+    label: t('Data export'),
+    group: 'org',
+    template: 'form',
+    model: 'server',
+    keywords: [
+      'Raw data',
+      'Warehouse',
+      'S3',
+      'Bucket',
+      'BigQuery',
+      'Snowflake',
+      'NDJSON',
+      'Export events',
+    ],
+    perm: 'org:manage',
+    hideWithoutPerm: true,
   },
   {
     id: 'members',
@@ -511,8 +574,12 @@ export function visiblePanes(site?: Site, access?: PaneAccess) {
   return SETTINGS_PANES.filter(
     (p) =>
       !(p.hideWithoutPerm && paneBlock(p, access)) &&
-      // A group is never tracked: only its General and Features panes apply.
-      !(site?.kind === 'group' && p.group === 'site' && p.id !== 'general' && p.id !== 'features'),
+      // A group is never tracked: only its General, Features and Setup checklist (its members) panes apply.
+      !(
+        site?.kind === 'group' &&
+        p.group === 'site' &&
+        !['general', 'features', 'setup'].includes(p.id)
+      ),
   )
 }
 

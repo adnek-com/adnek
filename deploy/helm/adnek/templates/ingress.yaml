@@ -5,6 +5,8 @@
 {{- $api := ternary (printf "%s-all" $fullname) (printf "%s-api" $fullname) $all }}
 {{- $mcp := and (not $all) .Values.components.mcp.enabled }}
 {{- $collectorPaths := list "/api/event" "/api/optout" "/api/optin" "/adnek.js" "/adnek-ext.js" "/matomo.php" "/piwik.php" }}
+{{- /* Neutral aliases of the tracker paths (internal/collector/aliases.go), used by snippets on tracking hosts. */}}
+{{- $aliasPaths := list "/e" "/optout" "/optin" "/a.js" "/a-ext.js" }}
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
@@ -72,7 +74,7 @@ spec:
     - host: {{ . | quote }}
       http:
         paths:
-          {{- range (append $collectorPaths "/healthz") }}
+          {{- range (concat $collectorPaths $aliasPaths (list "/healthz")) }}
           - path: {{ . }}
             pathType: {{ ternary "ImplementationSpecific" "Exact" (contains "." .) }}
             backend:

@@ -12,6 +12,11 @@ export type VisitAction = VisitDetail['action_list'][number]
 export type VisitorProfile = Json<
   paths['/api/v1/sites/{id}/visitors/{visitor_id}']['get']['responses']['200']
 >
+export type UserProfile = Json<
+  paths['/api/v1/sites/{id}/users/{user_id}']['get']['responses']['200']
+>
+/** What visitor and user profiles share: the visits and the totals over them. */
+export type ProfileSummary = Omit<VisitorProfile, 'visitor_id' | 'persistent'>
 
 /** What every visits-log request of the page shares: site, range (site time zone) and the `f` filter. */
 export interface VisitsScope {
@@ -91,6 +96,21 @@ export const useVisitor = (siteId: number, id: string | undefined) =>
       unwrap(
         api.GET('/api/v1/sites/{id}/visitors/{visitor_id}', {
           params: { path: { id: siteId, visitor_id: id ?? '' } },
+        }),
+      ),
+    enabled: Boolean(id),
+    retry,
+    staleTime: 60_000,
+  })
+
+/** The profile of one pseudonymised user id (64 hex): every visit with it, from every device. */
+export const useUserProfile = (siteId: number, id: string | undefined) =>
+  useQuery({
+    queryKey: ['user-profile', siteId, id],
+    queryFn: () =>
+      unwrap(
+        api.GET('/api/v1/sites/{id}/users/{user_id}', {
+          params: { path: { id: siteId, user_id: id ?? '' } },
         }),
       ),
     enabled: Boolean(id),

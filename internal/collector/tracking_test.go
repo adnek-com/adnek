@@ -48,6 +48,16 @@ func TestTrackingExtensions(t *testing.T) {
 				t.Errorf("event = %+v", ev)
 			}
 		}},
+		{"scroll depth rounded", `{"site":5,"type":"page_engagement","url":"https://shop.de/","engaged":1000,"props":{"scroll":"74.6","lcp":"900"}}`, func(t *testing.T) {
+			if ev := h.last(); ev.Props["scroll"] != "75" || ev.Props["lcp"] != "900" {
+				t.Errorf("props = %v", ev.Props)
+			}
+		}},
+		{"broken scroll depth dropped, report kept", `{"site":5,"type":"page_engagement","url":"https://shop.de/","engaged":1000,"props":{"scroll":"Infinity"}}`, func(t *testing.T) {
+			if ev := h.last(); ev.DurationMS != 1000 || len(ev.Props) != 0 {
+				t.Errorf("event = %+v", ev)
+			}
+		}},
 		{"heartbeat keeps its page id", `{"site":5,"type":"page_engagement","url":"https://shop.de/","name":"mxitbdt1","engaged":15000}`, func(t *testing.T) {
 			if ev := h.last(); ev.Name != "mxitbdt1" || ev.DurationMS != 15000 {
 				t.Errorf("event = %+v", ev)

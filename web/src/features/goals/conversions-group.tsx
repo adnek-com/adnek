@@ -11,6 +11,7 @@ import { formatCount, formatWholePercent } from '@/lib/format'
 import { t } from '@/lib/i18n'
 import { isNotable } from '@/lib/index-figures'
 import { chipsOf, type SiteSearch } from '@/lib/search-params'
+import { SUBSCRIPTION_ALIASES } from '../subscriptions/subscriptions-api'
 import { useGoals } from './goals-api'
 
 /** Same carry rule as the ledger: keep range, comparison and filters; drop per-page state. */
@@ -35,6 +36,8 @@ export function ConversionsGroup({
   comparable,
   current,
   funnelsCurrent = false,
+  subscriptionsCurrent = false,
+  experimentsCurrent = false,
   variant,
   filter,
   onDelta,
@@ -47,6 +50,10 @@ export function ConversionsGroup({
   current: boolean
   /** The Funnels area is open. */
   funnelsCurrent?: boolean
+  /** The Subscriptions report is open. */
+  subscriptionsCurrent?: boolean
+  /** The Experiments report is open. */
+  experimentsCurrent?: boolean
   variant: 'column' | 'page'
   /** The ledger's row filter (phone Reports page), lower case. */
   filter: string
@@ -56,7 +63,12 @@ export function ConversionsGroup({
   const [groupOpen, toggle] = useNavGroup(
     'conversions',
     site,
-    page || Boolean(filter) || current || funnelsCurrent,
+    page ||
+      Boolean(filter) ||
+      current ||
+      funnelsCurrent ||
+      subscriptionsCurrent ||
+      experimentsCurrent,
   )
   const group = site.kind === 'group'
   const goals = useGoals(group ? undefined : site.id)
@@ -91,7 +103,16 @@ export function ConversionsGroup({
     isNotable({ kind: 'count', current: cur, previous: prev }, comparable)
   const change = prev ? ((cur ?? 0) - prev) / prev : 0
   const visible =
-    !filter || ['goals', 'conversions', 'objectives', 'funnels'].some((x) => x.includes(filter))
+    !filter ||
+    [
+      'goals',
+      'conversions',
+      'objectives',
+      'funnels',
+      'experiments',
+      'a/b tests',
+      ...SUBSCRIPTION_ALIASES,
+    ].some((x) => x.includes(filter))
   useEffect(() => onDelta(notable && groupOpen), [notable, groupOpen, onDelta])
   // A group has no goals of its own; its Conversions hold only Funnels (steps on its members).
   if (!visible || (group && !hasFeature(site, 'funnels'))) return null
@@ -157,6 +178,37 @@ export function ConversionsGroup({
         )}
         {hasFeature(site, 'funnels') && (
           <FunnelsNavItem site={site} current={funnelsCurrent} page={page} />
+        )}
+        {!group && hasFeature(site, 'subscriptions') && (
+          <NavItem
+            label={t('Subscriptions')}
+            current={subscriptionsCurrent}
+            page={page}
+            render={(p) => (
+              <Link
+                to="/sites/$siteId/subscriptions"
+                params={{ siteId: String(site.id) }}
+                search={carry as never}
+                {...p}
+              />
+            )}
+          />
+        )}
+        {/* Experiments compare a goal per variant: listed once the website or app has an active goal. */}
+        {!group && (any || experimentsCurrent) && (
+          <NavItem
+            label={t('Experiments')}
+            current={experimentsCurrent}
+            page={page}
+            render={(p) => (
+              <Link
+                to="/sites/$siteId/experiments"
+                params={{ siteId: String(site.id) }}
+                search={carry as never}
+                {...p}
+              />
+            )}
+          />
         )}
       </div>
     </>

@@ -18,9 +18,11 @@ More in this section:
 | [Privacy and compliance](../privacy-and-compliance.md) | Presets (Standard, CNIL exemption, Strict EU), consent, GDPR tools |
 
 `https://analytics.example.com` stands for your adnek instance (`ADNEK_BASE_URL`) throughout. If the website has a
-**tracking domain** (a subdomain of the website's own domain served by adnek, e.g. `analytics.example.org` for
+**tracking domain** (a subdomain of the website's own domain served by adnek, e.g. `m.example.org` for
 `www.example.org`), use that host instead wherever this guide loads `adnek.js` or posts events: the snippet in
-Settings › Tracking & snippets already does. Setup: [multi-domain tracking](multi-domain.md).
+Settings › Tracking & snippets already does, under the neutral paths `/a.js` and `/e`
+([first-party serving](first-party.md#neutral-paths)). Pick a neutral host name such as `m.` or `t.`: filter lists
+block names like `analytics.` or `stats.`. Setup: [multi-domain tracking](multi-domain.md).
 
 ## The snippet
 
@@ -35,14 +37,14 @@ Copy it from Settings › Tracking & snippets: adnek builds it in one place (the
 domain (and no other website of the organization is), and `data-cross-domain` from cross-domain linking or from recognizing visitors across websites and apps.
 The first-run card, ⌘K "Copy tracking snippet", the setup wizard and `adnek bootstrap` print the same snippet. After
 changing those settings, update the snippet on your pages.
-The script is about 6.4 KB minified (3.1 KB gzipped), reads and stores nothing on the device without consent, has no
+The script is about 6.6 KB minified (3.2 KB gzipped), reads and stores nothing on the device without consent, has no
 dependencies and never throws into your page.
 Put it in `<head>`. `defer` and `async` both work; `defer` keeps execution order with your own deferred scripts.
 
 | Attribute | Default | Meaning |
 |---|---|---|
 | `data-site` | required | Numeric id of the website (`site_id`). Without a valid positive integer the script does nothing. |
-| `data-api` | `<script origin>/api/event` | Where events are sent. Absolute or root-relative (`/stats/event`). Needed when you proxy the script under another path ([first-party serving](first-party.md)). |
+| `data-api` | `<script origin>/api/event` | Where events are sent. Absolute or root-relative (`/stats/event`). Needed when you proxy the script under another path ([first-party serving](first-party.md)); the snippet of a website with a tracking domain sets the neutral `https://<tracking domain>/e`. |
 | `data-spa` | on | `"false"` disables automatic pageviews on `history.pushState` / `replaceState` / `popstate`. |
 | `data-spa-query` | none | `"ignore"`: an SPA navigation that changes only the query string (filters, tabs, search as you type) is no pageview. `"ignore tab page"`: the same, except when one of the listed query keys changes ([single-page apps](#single-page-apps)). |
 | `data-exclude` | none | Paths (space or comma separated, `*` matches any characters, the pattern covers the whole path) from which nothing is sent, e.g. `"/admin/* /account"`. |
@@ -52,11 +54,11 @@ Put it in `<head>`. `defer` and `async` both work; `defer` keeps execution order
 | `data-debug` | off | `"true"` (or `?adnek_debug=1` in the page URL): every event goes by `fetch` and its fate is logged to the browser console, including why the server dropped it ([troubleshooting](#troubleshooting)). For testing; remove it again. |
 | `data-outlinks` | on | `"false"` disables automatic outlink tracking (clicks on `http(s)` links to another host). |
 | `data-404` | off | `"true"` on your not-found page template: the first pageview carries `status=404` ([not-found pages](#not-found-pages-404)). |
-| `data-heartbeat` | 15 | Seconds until the first heartbeat: while the page is visible and the visitor used mouse, touch, keyboard or scroll since the last request, the engaged time so far is sent after 15 s, then after 30, 60, 120 and every 240 s. Keeps time on page and visit duration when a tab or browser is killed. `"0"` turns it off (time is then sent only when the page is hidden or left). |
+| `data-heartbeat` | 15 | Seconds until the first heartbeat: while the page is visible and the visitor used mouse, touch, keyboard or scroll since the last request, the engaged time so far is sent after 15 s, then after 30, 60, 120 and every 240 s. Keeps time on page and visit duration when a tab or browser is killed. The reports also carry the page's scroll depth ([tracking extensions](#tracking-extensions)). `"0"` turns it off (time is then sent only when the page is hidden or left, without scroll depth); the snippet sets it when the Behavior feature is off. |
 | `data-require-consent` | off | `"true"`: send nothing until `adnek('consent', true)`; events wait in memory ([consent](#privacy-cookieless-by-default-consent-optional)). Same as queuing `adnek('requireConsent')`. |
 | `data-downloads` | on | `"false"` disables automatic download tracking (links with a `download` attribute or a file extension such as `.pdf`, `.zip`, `.docx`, `.mp4`, `.csv`, `.dmg`, `.exe`). |
 | `data-cookieless` | off | `"true"`: the tracker never reads or stores a visitor id, even after `adnek('setConsent', true)`. The snippet of websites in consent mode *cookieless* (CNIL preset) carries it ([consent](#privacy-cookieless-by-default-consent-optional)). |
-| `data-vitals`, `data-content` | off | `"true"` loads `/adnek-ext.js` for Web Vitals or content tracking ([tracking extensions](#tracking-extensions)). |
+| `data-vitals`, `data-content` | off | `"true"` loads the extension for Web Vitals or content tracking from next to the script: `/adnek-ext.js`, or `/a-ext.js` for `/a.js` (`<name>-ext.js` for `<name>.js`) ([tracking extensions](#tracking-extensions)). |
 | `data-cross-domain` | none | Hosts (space or comma separated) whose links carry the consented visitor id `adnek_xd`; set by the snippet when cross-domain linking is on ([tracking extensions](#tracking-extensions)). |
 
 The script finds its own tag through `document.currentScript`, or the first `script[data-site]` when it is loaded
@@ -121,20 +123,47 @@ data. Send a masked virtual URL instead (next section) with `data-spa="false"`, 
 <script defer src="https://analytics.example.com/adnek.js" data-site="1"></script>
 ```
 
-Custom events from components:
+Custom events and consent from components, typed (the [queue stub](#calling-adnek-before-the-script-has-loaded) in
+`index.html` keeps calls made before `adnek.js` loads):
 
 ```tsx
+type Props = Record<string, string | number | boolean>
+
 declare global {
   interface Window {
-    adnek?: (cmd: string, ...args: unknown[]) => void
+    adnek?: {
+      (cmd: 'event', name: string, opts?: { value?: number; props?: Props }): void
+      (cmd: 'pageview', opts?: { url?: string; title?: string; props?: Props }): void
+      (cmd: 'consent' | 'setConsent', granted: boolean): void // two names, one command
+      (cmd: 'setUserId', id: string | null): void
+    }
   }
 }
 
-export const track = (name: string, opts?: { value?: number; props?: Record<string, string | number | boolean> }) =>
-  window.adnek?.('event', name, opts)
+export const track = (name: string, opts?: { value?: number; props?: Props }) => window.adnek?.('event', name, opts)
+// From your consent tool: on every page load while consent stands, and when the visitor decides.
+export const setConsent = (granted: boolean) => window.adnek?.('consent', granted)
 
 // <button onClick={() => track('signup_click', { props: { plan: 'pro' } })}>Sign up</button>
 ```
+
+Routers that write filter or tab state into the query with `history.replaceState` (React Router's `setSearchParams`,
+TanStack Router search params) make every change a pageview; add `data-spa-query="ignore"` to the snippet
+([query strings](#single-page-apps)).
+
+**Or the npm package** [`@adnek/tracker`](../../tracker/README.md): the same tracker as an ES module with TypeScript
+types, bundled into your app (no external `script-src`). Use it instead of the snippet, not with it:
+
+```tsx
+import { consent, event, init } from '@adnek/tracker'
+
+init({ site: 1, api: 'https://analytics.example.com/api/event', requireConsent: true })
+consent(true) // from your consent tool, on every page load while consent stands
+event('signup_click', { props: { plan: 'pro' } })
+```
+
+Options mirror the snippet's attributes (`requireConsent`, `cookieless`, `domains`, `heartbeat`, `vitals`, …); copy
+them from the snippet in Settings › Tracking & snippets. Example: [`examples/react`](../../examples/react/).
 
 ### Next.js (App Router and Pages Router)
 
@@ -227,7 +256,7 @@ adnek('event', 'purchase', { value: 49.9, props: { plan: 'pro', billing: 'yearly
 | Field | Rules (collector) |
 |---|---|
 | name | 1–200 characters, required. |
-| `value` | Finite number (e.g. revenue in the website's currency). Anything else is dropped. |
+| `value` | Finite number (e.g. revenue in the website's currency). Anything else is dropped. Goal revenue uses it only for event goals with `value_mode: "event"` ([goals](#goals-and-funnel-steps-on-events-and-properties)). |
 | `props` | Up to 30 keys matching `^[A-Za-z0-9_.-]{1,64}$`; values become strings of at most 256 characters. The tracker silently drops invalid keys and `null` values so one bad prop cannot reject the event. |
 
 Query them as the `event_name` dimension, the `events` metric and `props.<key>` dimensions, e.g.
@@ -252,13 +281,85 @@ when a report runs, so a new or changed goal also counts the past.
   expressions are not offered (they could make reports slow).
 - **Value:** a fixed amount per conversion, or **the event's value** (`value_mode: "event"`): revenue is the `value`
   sent with the converting event (the highest one per visit, since a visit converts a goal once), the fixed amount
-  where the event sent none. `adnek('event', 'purchase', { value: 49 })` then books 49.
+  where the event sent none. `adnek('event', 'purchase', { value: 49 })` then books 49. With the default fixed amount
+  (`value_mode: "fixed"`) the event's own `value` is ignored for goal revenue.
 - **Path patterns:** goals and funnel steps of type `path_matches` match a page path where `*` stands for any
   characters (also `/`), e.g. `/blog/*/comments`; everything else is literal.
 
 API: `POST /api/v1/sites/{id}/goals` with
 `{"name":"Pro","match_type":"event_name","match_value":"subscription_started","conditions":[{"key":"plan","op":"eq","value":"pro"}],"value_mode":"event"}`;
 funnel steps take `conditions` the same way.
+
+### Attribution across visits
+
+Goal reports count a conversion on the visit it happened in. Where conversions come from (a goal's Channels and
+Entry pages) can also credit the visits before it: pick a model above the breakdowns, **Last non-direct** by default.
+
+| Model | Credit of one conversion |
+|---|---|
+| Last non-direct | the last visit that did not come in direct; the converting visit if all did |
+| First touch | the first visit in the lookback window |
+| Linear | every visit in the window the same share |
+| Position-based | 40 % the first, 40 % the last, 20 % shared by the visits between |
+| Converting visit | the converting visit only (the visit-level count) |
+
+The lookback window is 30 or 90 days before the conversion. Visits are joined only per person: a **user ID**, or a
+**consented visitor ID** (with the user ID it carried in any of its visits). Cookieless visitor IDs change every day,
+so a conversion without consent and without a user ID keeps its converting visit as the only touch under every
+model; the report says how many conversions were credited across visits. Shares are fractions, so rows show two
+decimals; they always add up to the conversions. A goal with a value splits its revenue the same way.
+Evaluated at query time, like goals: a model applies to the whole history that is still retained.
+
+API: `POST /api/v1/sites/{id}/attribution` with
+`{"from":"2026-03-01","to":"2026-03-31","conversion":"goal:7","dimension":"channel","model":"position_based","lookback_days":90}`
+(`conversion`: `conversions` for any goal, `goal:<id>` or `orders`; dimensions `channel`, `custom_channel`,
+`referrer_host`, `search_engine`, `social_network`, `utm_*`, `entry_page`; range up to 92 days); MCP
+`get_attribution`.
+
+### Retention cohorts
+
+Behavior › Retention groups people by the day, week (Monday to Sunday) or month of their first **start** action in the
+date range and shows, per later period, how many of them **came back**. The start is the first visit (no visit in the
+year before), a goal or a custom event; coming back is any visit, a goal or a custom event. "Of the people who did
+their first workout in week 40, how many trained in weeks 41 to 48" is start and return `workout`, by week. Each cell
+shows the share and the number of people; *All cohorts* is the average over the cohorts whose period has ended, and
+figures of a period that is still running are in italics. The range widens to whole periods; day cohorts cover up to
+92 days, weeks 371, months 731; the table shows 14 days, 8 weeks or 6 months after each cohort.
+
+A person is a **consented visitor ID** (*Visitors with consent*) or a **user ID** (*Users*, across devices).
+Cookieless visitor IDs change every day, so a visitor without consent can never come back in a later period: they are
+left out, and an empty table says how many there were. Retention therefore needs consent or user IDs. On a group, a
+person counts once across its websites and apps only when the organization recognizes that kind of ID across them
+(consented IDs for visitors, user IDs for users); otherwise each website or app counts its own people. Filters select
+visits, as in funnels: only actions of matching visits count. The table holds aggregates only.
+
+API: `POST /api/v1/sites/{id}/retention` with
+`{"from":"2026-10-01","to":"2026-11-30","granularity":"week","by":"user","entry":{"type":"event_name","value":"workout"},"return":{"type":"event_name","value":"workout"}}`
+(`entry.type`: `first_visit`, `goal_id` or `event_name`; `return.type`: `any_visit`, `goal_id` or `event_name`;
+optional `periods` and `filters`; needs `stats:read`); MCP `get_retention`.
+
+### Experiments
+
+adnek does not assign variants; your website or testing tool does. Send the variant each visitor sees as the property
+`exp_<name>` on a pageview or event of each visit in the test, for example
+`adnek('pageview', { props: { exp_checkout: 'b' } })` (with `data-spa="false"`, see
+[manual pageviews](#manual-pageviews)) or on an event such as `adnek('event', 'checkout_view', { props: { exp_checkout:
+'b' } })`. Name the baseline `control` (otherwise the first variant by name is the baseline). Keep a visitor in one
+variant: store the assignment on your side.
+
+Conversions › Experiments (listed once the website or app has a goal) shows, per experiment seen in the date range
+(up to 10, most used first), the visits, visitors, conversions and conversion rate of the chosen goal per variant, the
+**uplift** against the control and a **two-sided two-proportion z-test** at the 95 % level. The unit is the visit, as
+in the Goals report: a visit counts for the first variant it carried and converts once. A variant and the control each
+need 100 visits and 5 conversions before the test runs; until then the report says *Too little data*, and an
+insignificant difference reads *Not significant yet*. Decide the sample size before you start: looking every day and
+stopping at the first significant result, or testing many variants at once, finds differences that are not there
+(each variant is tested on its own, without a correction). Repeat visits of one visitor are treated as independent,
+which makes the test somewhat optimistic when visitors come back often. Filters select the visits compared.
+
+API: `POST /api/v1/sites/{id}/experiments` with `{"from":"2026-11-01","to":"2026-11-30","goal_id":7}` (optional
+`experiment` for one experiment by name and `filters`; needs `stats:read`). The variants are also an ordinary
+dimension: `visit_props.exp_checkout` in any query.
 
 
 Never put e-mail addresses, names, phone numbers or free text typed by visitors into event names or props. A
@@ -285,22 +386,64 @@ adnek('order', {
 ```
 
 Wire format (`POST /api/event`): `type` `product_view` (exactly one item), `cart_update` (`revenue` = cart total,
-0–100 items) or `order` (`order_id`, `revenue`, optional `subtotal`, `tax`, `shipping`, `discount`, `currency`,
-0–100 items); a `pageview` may carry one item (a product page view). Items are
+0–100 items), `order` (`order_id`, `revenue`, optional `subtotal`, `tax`, `shipping`, `discount`, `currency`,
+0–100 items) or `refund` ([refunds](#refunds)); a `pageview` may carry one item (a product page view). Items are
 `{sku, name?, category?, price?, quantity?}`. The collector rejects the event (`400`) when:
 
 | Field | Rule |
 |---|---|
 | `order_id` | 1–100 characters, required for orders. An order the same visitor sends again (same website, order id and visitor, e.g. a reloaded thank-you page) is dropped by the worker (`adnek_ingest_duplicate_orders_total`). Another visitor sending the same id is kept as another order, so nobody can claim upcoming order ids to suppress the real ones; cookieless visitor ids change daily, so a reload on a later day counts again. |
 | `revenue`, `subtotal`, `tax`, `shipping`, `discount`, `price` | Numbers from 0 to 10¹². `revenue` is the grand total you report; adnek does not recompute it. |
-| `currency` | ISO 4217 in upper case; defaults to the website's currency, and any other currency is rejected (no conversion). |
+| `currency` | ISO 4217 in upper case; defaults to the website's currency. Another currency with an ECB reference rate is converted ([currencies](#currencies-and-conversion)), one without is rejected. |
 | `items` | At most 100. `sku` 1–100 characters, `name` and `category` ≤ 200, `quantity` an integer 1–1,000,000 (default 1). Lines with the same SKU are merged. |
 
-Reports: metrics `revenue`, `orders`, `average_order_value`, `ecommerce_conversion_rate`, `abandoned_carts`,
-`revenue_per_visit`, `cart_visits`, `order_visits`, and per product `products_sold`, `product_views` with the
-dimensions `product_sku`, `product_name`, `product_category`. Product views are no action of their own, so a
+Reports: metrics `revenue` (net of refunds), `orders`, `average_order_value`, `ecommerce_conversion_rate`,
+`abandoned_carts`, `revenue_per_visit`, `cart_visits`, `order_visits`, `refunds`, `refunded_revenue`, and per product
+`products_sold`, `product_views` with the dimensions `product_sku`, `product_name`, `product_category`. Product views are no action of their own, so a
 product page still bounces when nothing else happens. Order ids are listed in the Orders log
 (`GET /api/v1/sites/{id}/orders`) but are not a query dimension (they can identify a customer in your shop system).
+
+#### Currencies and conversion
+
+An order may be sent in any currency that has an ECB euro reference rate (EUR plus about 30 others: USD, GBP, CHF,
+JPY, SEK, NOK, DKK, PLN, CZK, AUD, CAD, …). The worker converts it to the website's or app's currency with the rate of
+the order's day (UTC), or the last rate published before it (weekends, holidays). Every amount of the order, its
+items included, is converted and rounded to 4 decimals; the event keeps the amount and currency as sent
+(`original_revenue`, `original_currency`) and the rate used (`fx_rate`), and the Orders log shows them ("Sent as").
+A currency without an ECB rate, or a website currency without one, is rejected with `400` unless it equals the
+website's currency.
+
+The rates come from the [European Central Bank](https://www.ecb.europa.eu/stats/policy_and_exchange_rates/euro_reference_exchange_rates/html/index.en.html)
+(source: ECB; reference rates are published for information purposes). The binary embeds the last 90 days before its
+release; the worker adds the daily file once per working day ([`ADNEK_FX_RATES_URL`](../configuration.md), `off`
+for no outbound request). An order older than every known rate uses the oldest one. Conversion is for reporting, not
+accounting: reports in another currency than the shop's books differ by the rate and its day.
+
+#### Refunds
+
+Book a refund from your shop backend against a stored order: `type` `refund`, the `order_id`, the refunded amount in
+`revenue` (omitted or `0`: the whole order) and optionally `currency` and a refund id in `props.refund_id`.
+
+```sh
+curl -i https://analytics.example.com/api/event -H 'Content-Type: application/json' -A 'adnek-shop/1.0' \
+  -d '{"site":1,"type":"refund","url":"https://shop.example/","order_id":"A-10023","revenue":14.9,"props":{"refund_id":"R-2001"}}'
+```
+
+- The refund takes its order's time, visit and visitor: revenue, `average_order_value` and `revenue_per_visit` of
+  the order's day and channel are net of it, and no visit or visitor is added. It is no action (bounce rate stays).
+  The metrics `refunds` and `refunded_revenue` count refunds on their order's day; the Orders log shows the refunded
+  amount per order.
+- One refund per order and refund id: a resend with the same `refund_id` (or a second refund without one) is dropped
+  (`adnek_ingest_refunds_dropped_total{reason="duplicate"}`). Partial refunds need distinct refund ids.
+- A refund for an order id that is not stored on the website is dropped (`reason="unknown_order"`); send it after the
+  order (the worker writes orders within seconds). An order sent twice by different visitors is refunded on the first.
+- The amount is converted like an order; in the order's original currency it uses the order's own rate, so a full
+  refund nets the order to exactly 0. Product revenue (price × quantity of the items) is not reduced.
+- From a server: send a user agent starting with `adnek-` (other library agents are dropped as bots, see
+  [server-side tracking](server-side.md)); the visitor id the collector derives is not used. Under consent mode
+  *Required* send `"consent": true`: the refund carries no identifier of its own, only its order's.
+
+Subscriptions and in-app purchases have their own convention and report: [Subscriptions](subscriptions.md).
 
 ## Outlinks and downloads
 
@@ -358,6 +501,18 @@ hosts that must never count as a source, typically a payment provider or a sign-
 `referral_exclusions` of `PATCH /api/v1/sites/{id}/privacy`, up to 50 hosts). Campaign parameters still win over
 both. This applies to new visits; stored visits keep their channel.
 
+### Custom channels
+
+The built-in channel follows fixed rules. For groupings of your own (`utm_medium=influencer` → "Influencer", paid
+social, newsletters), add rules under Settings › Organization › **Custom channels**: each rule has a name and up to 5
+conditions that must all hold, on UTM source, UTM medium, UTM campaign, referrer host or the built-in channel, with
+*is*, *is not*, *contains*, *starts with* or *ends with* (case-insensitive). Rules are tested in order and the first
+match names the visit's **custom channel** (`custom_channel`); visits no rule matches keep their built-in channel.
+The built-in `channel` stays as it is. Rules apply at query time to the whole history, in every report, filter,
+funnel breakdown and attribution, for every website and app of the organization (up to 50 rules; editing needs
+the organization's admin rights). API: `GET`/`PUT /api/v1/orgs/{id}/channel-rules`; `GET /api/v1/catalog?org_id=` and
+MCP `get_catalog` list the rules under `custom_channel`.
+
 ## Privacy: cookieless by default, consent optional
 
 **Without consent (the default)** adnek stores no identifier on the visitor's device. The collector derives the visitor
@@ -366,7 +521,9 @@ midnight in the website's time zone, where its daily reports cut anyway (with co
 [recognized across websites and apps](../privacy-and-compliance.md#5-recognize-visitors-across-websites-and-apps):
 in one time zone for the whole organization), and old salts are deleted after a few days, so the id
 cannot be linked across days or websites and cannot be reversed to an IP. A visit that is open at local midnight still
-ends there, and its continuation counts as a new visit of a new visitor.
+ends there, and its continuation counts as a new visit of a new visitor. Over several days a returning visitor
+without consent therefore counts once per day: the Visitors figure of a multi-day range says so in a line under the
+key figures, with the share of visits that had consent (an app says that every launch counts as a new visitor).
 Until 2026-12-11 the salt rotated at UTC midnight everywhere, which split visits and double-counted visitors in
 the middle of the local day outside UTC. On the day this fix is deployed, websites outside UTC see one extra
 rotation: ids switch from the UTC-date salt to the local-date salt at the deploy, so visitors active across that
@@ -527,6 +684,12 @@ adnek('search', 'red mug', 'Kitchen', 0) // keyword, optional category, optional
 **Time on page** is measured automatically: the tracker reports the visible time of each page when it is hidden or
 left (Pages › Avg. time on page).
 
+**Scroll depth** comes with the same reports while the heartbeat is on (the Behavior feature): the deepest point of
+the page the visitor scrolled to, as the bottom of the viewport in percent of the page height, so a page that fits the
+screen counts 100 %. It is read from the page layout only, nothing is stored on the device. Reports: Pages ›
+Avg. scroll depth per page, and Behavior › Engagement › Scroll depth (the deepest point per visit, in buckets); query ids
+`avg_scroll_depth` and `scroll_depth`.
+
 **Web Vitals and content tracking** load an extension (`/adnek-ext.js`, about 1 KB) only when the snippet asks for it:
 
 ```html
@@ -578,6 +741,14 @@ adnek stores only a keyed hash of the id, never the id itself. The tracker sends
 `adnek('consent', true)` on the page), so with `data-cookieless` or before consent it never leaves the browser, and
 the collector drops ids without consent, without *Keep user IDs* or without `ADNEK_SECRET_KEY`, silently: an empty
 Traffic › User IDs report (needs the visitor-data permission) means one of these is missing.
+
+**User profiles.** In Traffic › User IDs, a row's menu › **User profile** opens every visit of the last 366 days that
+carried this user ID, from all browsers and devices, with totals, devices, locations and goals (the visitor profile's
+panel; `GET /api/v1/sites/{id}/users/{user_id}` with the hashed id the report shows). It needs `visits:read` and the
+visitor log switch, like visitor profiles, and every view is written to the audit log with the user ID only as a keyed
+hash. Profiles are per website or app. **Logged-in users only** (the first entry under Filter) adds the filter
+`signed_in = yes`: visits with at least one action that carried a user ID, as a whole. It works in every report and
+needs no visitor-level permission.
 
 ## Troubleshooting
 

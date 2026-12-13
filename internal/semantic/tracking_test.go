@@ -33,6 +33,10 @@ func TestTrackingQueries(t *testing.T) {
 		{"visit-scoped custom dimension as a filter", q([]string{"pageviews"}, nil, Filter{Dimension: "visit_props.plan", Op: "eq", Values: []string{"pro"}}),
 			[]string{"session_id IN (SELECT session_id FROM events WHERE", "HAVING argMinIf(props['plan'], ts, props['plan'] != '') = ?"}, 20},
 		{"users", q([]string{"users", "user_visits"}, nil), []string{"uniqIf(user_id, user_id != '')"}, 4},
+		{"scroll depth per page: the deepest report of each pageview", q([]string{"avg_scroll_depth"}, []string{"page"}),
+			[]string{"round(arrayAvg(maxMapIf([if(name = '', cityHash64(event_id), cityHash64(session_id, name))], [toFloat64OrZero(props['scroll'])], type = 'page_engagement' AND mapContains(props, 'scroll')).2))"}, 4},
+		{"scroll depth buckets count visits", q([]string{"visits"}, []string{"scroll_depth"}),
+			[]string{"multiIf(maxIf(toFloat64OrZero(props['scroll']), type = 'page_engagement' AND mapContains(props, 'scroll')) < 25, '0-24%'", "FROM events WHERE"}, 6},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			sql, args, err := c.Compile(9, tc.q)
@@ -61,5 +65,24 @@ func TestTrackingQueries(t *testing.T) {
 	}
 	if !c.VisitorLevel(q([]string{"visits"}, []string{"user_id"})) {
 		t.Error("user_id must be visitor-level")
+	}
+}
+
+// TestSignedIn: the logged-in users shortcut selects whole visits with a user id, in event and session mode.
+func TestSignedIn(t *testing.T) {
+	c := DefaultCatalog()
+	f := Filter{Dimension: "signed_in", Op: "eq", Values: []string{"yes"}}
+	for _, m := range []string{"pageviews", "bounce_rate"} {
+		sql, args, err := c.Compile(1, Query{SiteIDs: []uint32{1}, From: "2026-01-01", To: "2026-01-31", Metrics: []string{m}, Filters: []Filter{f}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(sql, "session_id IN (SELECT session_id FROM events WHERE") ||
+			!strings.Contains(sql, "HAVING if(countIf(user_id != '') > 0, 'yes', 'no') = ?") || strings.Count(sql, "?") != len(args) {
+			t.Errorf("%s: %s", m, sql)
+		}
+	}
+	if c.VisitorLevel(Query{Filters: []Filter{f}}) {
+		t.Error("signed_in is an aggregate dimension: no visits:read needed")
 	}
 }

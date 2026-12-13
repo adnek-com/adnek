@@ -557,6 +557,164 @@
         ],
         "type": "object"
       },
+      "Attribution": {
+        "additionalProperties": false,
+        "properties": {
+          "conversions": {
+            "description": "Converting visits in the period; the rows add up to it under every model.",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "dimension": {
+            "type": "string"
+          },
+          "has_revenue": {
+            "description": "Whether the conversion carries revenue (a goal with a value, orders).",
+            "type": "boolean"
+          },
+          "identified": {
+            "description": "Conversions of identified people (consented visitor id or user id), credited across their visits; the rest are cookieless and credited to the converting visit.",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "lookback_days": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "model": {
+            "type": "string"
+          },
+          "multi_visit": {
+            "description": "Conversions with more than one visit in the lookback window.",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "revenue": {
+            "description": "Their revenue, 2 decimals.",
+            "format": "double",
+            "type": "number"
+          },
+          "rows": {
+            "description": "Most credited first.",
+            "items": {
+              "$ref": "#/components/schemas/AttributionRow"
+            },
+            "type": "array"
+          },
+          "truncated": {
+            "description": "More distinct visit paths than read (50000): the figures leave the rarest out.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "model",
+          "dimension",
+          "lookback_days",
+          "rows",
+          "conversions",
+          "revenue",
+          "has_revenue",
+          "identified",
+          "multi_visit",
+          "truncated"
+        ],
+        "type": "object"
+      },
+      "AttributionQuery": {
+        "additionalProperties": false,
+        "properties": {
+          "conversion": {
+            "description": "What converts: conversions (a visit reaching any active goal, default), goal:\u003cid\u003e (one goal, revenue = its value) or orders (ecommerce orders, revenue = order revenue).",
+            "type": "string"
+          },
+          "dimension": {
+            "description": "What gets the credit; default channel.",
+            "enum": [
+              "channel",
+              "custom_channel",
+              "referrer_host",
+              "search_engine",
+              "social_network",
+              "utm_source",
+              "utm_medium",
+              "utm_campaign",
+              "utm_term",
+              "utm_content",
+              "entry_page"
+            ],
+            "type": "string"
+          },
+          "from": {
+            "description": "First day of the conversions, YYYY-MM-DD, inclusive.",
+            "type": "string"
+          },
+          "limit": {
+            "description": "Max rows, default 100, max 1000.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "lookback_days": {
+            "description": "Days before a conversion whose visits count; 30 (default) or 90.",
+            "enum": [
+              30,
+              90
+            ],
+            "format": "int64",
+            "type": "integer"
+          },
+          "model": {
+            "description": "Attribution model; default last_non_direct. visit: the converting visit only.",
+            "enum": [
+              "last_non_direct",
+              "first_touch",
+              "linear",
+              "position_based",
+              "visit"
+            ],
+            "type": "string"
+          },
+          "timezone": {
+            "description": "IANA time zone of the day boundaries; default UTC.",
+            "type": "string"
+          },
+          "to": {
+            "description": "Last day, YYYY-MM-DD, inclusive. Max range 92 days.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "from",
+          "to"
+        ],
+        "type": "object"
+      },
+      "AttributionRow": {
+        "additionalProperties": false,
+        "properties": {
+          "conversions": {
+            "description": "Credited conversions (fractions under linear and position_based), 2 decimals.",
+            "format": "double",
+            "type": "number"
+          },
+          "revenue": {
+            "description": "Credited revenue in the site currency, 2 decimals; 0 without revenue.",
+            "format": "double",
+            "type": "number"
+          },
+          "value": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "value",
+          "conversions",
+          "revenue"
+        ],
+        "type": "object"
+      },
       "AuditActor": {
         "additionalProperties": false,
         "properties": {
@@ -892,6 +1050,45 @@
         ],
         "type": "object"
       },
+      "ChannelCondition": {
+        "additionalProperties": false,
+        "properties": {
+          "field": {
+            "description": "The visit field: utm_source, utm_medium, utm_campaign, referrer_host or channel (the built-in channel id, e.g. social).",
+            "enum": [
+              "utm_source",
+              "utm_medium",
+              "utm_campaign",
+              "referrer_host",
+              "channel"
+            ],
+            "type": "string"
+          },
+          "op": {
+            "description": "eq, neq, contains, starts_with or ends_with; case-insensitive.",
+            "enum": [
+              "eq",
+              "neq",
+              "contains",
+              "starts_with",
+              "ends_with"
+            ],
+            "type": "string"
+          },
+          "value": {
+            "description": "Value to compare with (1-200 characters).",
+            "maxLength": 200,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "field",
+          "op",
+          "value"
+        ],
+        "type": "object"
+      },
       "ChannelFields": {
         "additionalProperties": false,
         "properties": {
@@ -975,6 +1172,48 @@
             "type": "string"
           }
         },
+        "type": "object"
+      },
+      "ChannelRule": {
+        "additionalProperties": false,
+        "properties": {
+          "conditions": {
+            "description": "All must match (AND), 1-5.",
+            "items": {
+              "$ref": "#/components/schemas/ChannelCondition"
+            },
+            "maxItems": 5,
+            "minItems": 1,
+            "type": "array"
+          },
+          "name": {
+            "description": "Custom channel name, e.g. Influencer.",
+            "maxLength": 64,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "conditions"
+        ],
+        "type": "object"
+      },
+      "ChannelRulesBody": {
+        "additionalProperties": false,
+        "properties": {
+          "rules": {
+            "description": "Ordered rules, first match wins; visits no rule matches keep their built-in channel id.",
+            "items": {
+              "$ref": "#/components/schemas/ChannelRule"
+            },
+            "maxItems": 50,
+            "type": "array"
+          }
+        },
+        "required": [
+          "rules"
+        ],
         "type": "object"
       },
       "ChannelView": {
@@ -2222,6 +2461,189 @@
         ],
         "type": "object"
       },
+      "DataExportDestination": {
+        "additionalProperties": false,
+        "properties": {
+          "access_key_id": {
+            "type": "string"
+          },
+          "bucket": {
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "enabled": {
+            "description": "Off pauses the daily export; the settings stay.",
+            "type": "boolean"
+          },
+          "endpoint": {
+            "description": "S3-compatible endpoint, e.g. https://s3.eu-central-1.amazonaws.com",
+            "type": "string"
+          },
+          "prefix": {
+            "description": "Key prefix without slashes at the ends; empty = the bucket root.",
+            "type": "string"
+          },
+          "region": {
+            "type": "string"
+          },
+          "secret_set": {
+            "description": "A secret access key is stored (encrypted).",
+            "type": "boolean"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "visitor_ids": {
+            "description": "Visitor-level export: visitor_id and user_id, for websites and apps whose visitor log is on.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "enabled",
+          "endpoint",
+          "bucket",
+          "prefix",
+          "region",
+          "access_key_id",
+          "secret_set",
+          "visitor_ids",
+          "created_at",
+          "updated_at"
+        ],
+        "type": "object"
+      },
+      "DataExportInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "access_key_id": {
+            "maxLength": 256,
+            "minLength": 1,
+            "type": "string"
+          },
+          "bucket": {
+            "maxLength": 63,
+            "minLength": 3,
+            "type": "string"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "endpoint": {
+            "description": "https://host[:port] of the S3-compatible service; http and private addresses only with ADNEK_EXPORT_PRIVATE_ENDPOINTS.",
+            "maxLength": 512,
+            "minLength": 1,
+            "type": "string"
+          },
+          "prefix": {
+            "description": "Key prefix, e.g. adnek; files go to \u003cprefix\u003e/site=\u003cid\u003e/date=YYYY-MM-DD/.",
+            "maxLength": 512,
+            "type": "string"
+          },
+          "region": {
+            "description": "Default us-east-1 (MinIO and most others accept any).",
+            "maxLength": 64,
+            "type": "string"
+          },
+          "secret_access_key": {
+            "description": "Required the first time; empty keeps the stored key. Stored encrypted, never returned.",
+            "maxLength": 256,
+            "type": "string"
+          },
+          "visitor_ids": {
+            "description": "Include visitor_id and user_id (visitor-level data) for websites and apps whose visitor log is on. Default false.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "enabled",
+          "endpoint",
+          "bucket",
+          "access_key_id"
+        ],
+        "type": "object"
+      },
+      "DataExportSettings": {
+        "additionalProperties": false,
+        "properties": {
+          "destination": {
+            "$ref": "#/components/schemas/DataExportDestination",
+            "description": "null = not set up"
+          },
+          "sites": {
+            "items": {
+              "$ref": "#/components/schemas/DataExportSite"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "destination",
+          "sites"
+        ],
+        "type": "object"
+      },
+      "DataExportSite": {
+        "additionalProperties": false,
+        "properties": {
+          "error": {
+            "description": "Why the latest attempt failed (retried hourly).",
+            "type": "string"
+          },
+          "events": {
+            "description": "Events in the file of last_day.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "failed_attempts": {
+            "description": "Attempts of the failing day so far.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "last_day": {
+            "description": "Latest UTC day written (YYYY-MM-DD); null if none in the last 8 days.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "last_run_at": {
+            "description": "When the latest attempt finished.",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "ok": {
+            "description": "The latest attempt succeeded.",
+            "type": "boolean"
+          },
+          "site_id": {
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "visits": {
+            "description": "Visits in the file of last_day.",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "site_id",
+          "last_day",
+          "events",
+          "visits",
+          "last_run_at",
+          "ok",
+          "failed_attempts"
+        ],
+        "type": "object"
+      },
       "DeleteOrgInputBody": {
         "additionalProperties": false,
         "properties": {
@@ -2831,6 +3253,187 @@
         ],
         "type": "object"
       },
+      "Experiment": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "description": "The experiment name: the property without exp_.",
+            "type": "string"
+          },
+          "property": {
+            "description": "The custom property, exp_\u003cname\u003e; query it as visit_props.exp_\u003cname\u003e.",
+            "type": "string"
+          },
+          "variants": {
+            "description": "The control first, then by name.",
+            "items": {
+              "$ref": "#/components/schemas/ExperimentVariant"
+            },
+            "type": "array"
+          },
+          "visits": {
+            "description": "Visits with a variant.",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "name",
+          "property",
+          "visits",
+          "variants"
+        ],
+        "type": "object"
+      },
+      "ExperimentVariant": {
+        "additionalProperties": false,
+        "properties": {
+          "control": {
+            "description": "The baseline: the variant named control, else the first by name.",
+            "type": "boolean"
+          },
+          "conversion_rate": {
+            "description": "conversions / visits (0-1).",
+            "format": "double",
+            "type": "number"
+          },
+          "conversions": {
+            "description": "Of those visits, the ones that converted the goal.",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "p_value": {
+            "description": "Two-sided p-value of the two-proportion z-test against the control; absent for the control and below the minimum sample.",
+            "format": "double",
+            "type": "number"
+          },
+          "status": {
+            "description": "control; insufficient_data (fewer than min_visits visits or min_conversions conversions in this variant or the control); not_significant; significant (p_value below alpha).",
+            "enum": [
+              "control",
+              "insufficient_data",
+              "not_significant",
+              "significant"
+            ],
+            "type": "string"
+          },
+          "uplift": {
+            "description": "Relative change of the conversion rate against the control (0.12 = 12 % higher); absent for the control and when the control has no conversions.",
+            "format": "double",
+            "type": "number"
+          },
+          "variant": {
+            "description": "The value of exp_\u003cname\u003e.",
+            "type": "string"
+          },
+          "visitors": {
+            "description": "Unique visitors of those visits (cookieless visitors count once per day).",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "visits": {
+            "description": "Visits whose first value of exp_\u003cname\u003e was this variant.",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "variant",
+          "visits",
+          "visitors",
+          "conversions",
+          "conversion_rate",
+          "status"
+        ],
+        "type": "object"
+      },
+      "ExperimentsQuery": {
+        "additionalProperties": false,
+        "properties": {
+          "experiment": {
+            "description": "One experiment by name (the property exp_\u003cname\u003e without the prefix); default every experiment seen in the period, most used first (max 10).",
+            "maxLength": 60,
+            "type": "string"
+          },
+          "filters": {
+            "description": "Filters (AND, max 20) as in runQuery; they select the visits compared.",
+            "items": {
+              "$ref": "#/components/schemas/Filter"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "from": {
+            "description": "First day, YYYY-MM-DD, inclusive.",
+            "type": "string"
+          },
+          "goal_id": {
+            "description": "The goal whose conversion rate is compared (a goal of this website or app).",
+            "format": "int64",
+            "minimum": 1,
+            "type": "integer"
+          },
+          "timezone": {
+            "description": "IANA time zone of the day boundaries; default the site's.",
+            "type": "string"
+          },
+          "to": {
+            "description": "Last day, YYYY-MM-DD, inclusive.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "from",
+          "to",
+          "goal_id"
+        ],
+        "type": "object"
+      },
+      "ExperimentsResult": {
+        "additionalProperties": false,
+        "properties": {
+          "alpha": {
+            "description": "Significance level of the two-sided test.",
+            "format": "double",
+            "type": "number"
+          },
+          "experiments": {
+            "description": "Experiments with at least one variant in the period.",
+            "items": {
+              "$ref": "#/components/schemas/Experiment"
+            },
+            "type": "array"
+          },
+          "goal_id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "min_conversions": {
+            "description": "Conversions a variant and the control each need before the test runs.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "min_visits": {
+            "description": "Visits a variant and the control each need before the test runs.",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "goal_id",
+          "min_visits",
+          "min_conversions",
+          "alpha",
+          "experiments"
+        ],
+        "type": "object"
+      },
       "Filter": {
         "additionalProperties": false,
         "properties": {
@@ -2885,7 +3488,7 @@
             "type": "integer"
           },
           "mode": {
-            "description": "same_visit (default): one visit is one try, counts are visits. across_visits: the visits of one visitor within the window, counts are visitors (cookieless visitor ids rotate daily, so this links visits of one UTC day unless the visitor consented).",
+            "description": "same_visit (default): one visit is one try, counts are visits. across_visits: the visits of one visitor within the window, counts are visitors (cookieless visitor ids rotate at midnight in the time zone of the website or app, so this links visits of one local day unless the visitor consented).",
             "enum": [
               "same_visit",
               "across_visits"
@@ -3048,7 +3651,7 @@
         "additionalProperties": false,
         "properties": {
           "mode": {
-            "description": "same_visit (default): one visit is one try, counts are visits. across_visits: the visits of one visitor within the window, counts are visitors (cookieless visitor ids rotate daily, so this links visits of one UTC day unless the visitor consented).",
+            "description": "same_visit (default): one visit is one try, counts are visits. across_visits: the visits of one visitor within the window, counts are visitors (cookieless visitor ids rotate at midnight in the time zone of the website or app, so this links visits of one local day unless the visitor consented).",
             "enum": [
               "same_visit",
               "across_visits"
@@ -3263,7 +3866,7 @@
             "type": "string"
           },
           "mode": {
-            "description": "same_visit (default): one visit is one try, counts are visits. across_visits: the visits of one visitor within the window, counts are visitors (cookieless visitor ids rotate daily, so this links visits of one UTC day unless the visitor consented).",
+            "description": "same_visit (default): one visit is one try, counts are visits. across_visits: the visits of one visitor within the window, counts are visitors (cookieless visitor ids rotate at midnight in the time zone of the website or app, so this links visits of one local day unless the visitor consented).",
             "enum": [
               "same_visit",
               "across_visits"
@@ -4837,6 +5440,17 @@
           "order_id": {
             "type": "string"
           },
+          "original_currency": {
+            "type": "string"
+          },
+          "original_revenue": {
+            "format": "double",
+            "type": "number"
+          },
+          "refunded": {
+            "format": "double",
+            "type": "number"
+          },
           "revenue": {
             "format": "double",
             "type": "number"
@@ -4867,7 +5481,10 @@
           "shipping",
           "discount",
           "currency",
-          "items"
+          "items",
+          "refunded",
+          "original_currency",
+          "original_revenue"
         ],
         "type": "object"
       },
@@ -6037,6 +6654,225 @@
         ],
         "type": "object"
       },
+      "RawEvent": {
+        "additionalProperties": false,
+        "properties": {
+          "app_build": {
+            "type": "string"
+          },
+          "app_version": {
+            "type": "string"
+          },
+          "browser": {
+            "type": "string"
+          },
+          "browser_version": {
+            "type": "string"
+          },
+          "channel": {
+            "type": "string"
+          },
+          "city": {
+            "type": "string"
+          },
+          "consent": {
+            "description": "The visitor id comes from consent and is kept across days.",
+            "type": "boolean"
+          },
+          "country": {
+            "description": "ISO 3166-1 alpha-2; empty if unknown.",
+            "type": "string"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "device_model": {
+            "type": "string"
+          },
+          "device_type": {
+            "type": "string"
+          },
+          "duration_ms": {
+            "description": "page_engagement: engaged time in milliseconds.",
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "host": {
+            "type": "string"
+          },
+          "id": {
+            "description": "Event id (UUID), unique per event.",
+            "type": "string"
+          },
+          "language": {
+            "type": "string"
+          },
+          "name": {
+            "description": "Event name; outlinks and downloads: the target URL; exceptions: the type.",
+            "type": "string"
+          },
+          "order_id": {
+            "type": "string"
+          },
+          "os": {
+            "type": "string"
+          },
+          "os_version": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "platform": {
+            "type": "string"
+          },
+          "props": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "Event properties and custom dimensions.",
+            "type": "object"
+          },
+          "referrer": {
+            "type": "string"
+          },
+          "referrer_host": {
+            "type": "string"
+          },
+          "region": {
+            "type": "string"
+          },
+          "revenue": {
+            "description": "Orders: the grand total; cart updates: the cart total.",
+            "format": "double",
+            "type": "number"
+          },
+          "screen": {
+            "type": "string"
+          },
+          "site_id": {
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "title": {
+            "type": "string"
+          },
+          "ts": {
+            "description": "Event time, UTC, milliseconds.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "type": {
+            "description": "pageview, event, outlink, download, search, product_view, cart_update, order, page_engagement, content_impression, content_interaction, app_install, app_update or exception.",
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          },
+          "user_id": {
+            "description": "Pseudonymised user id (HMAC of the id passed to setUserId); empty without one, null without visitor-level access.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "utm_campaign": {
+            "type": "string"
+          },
+          "utm_content": {
+            "type": "string"
+          },
+          "utm_medium": {
+            "type": "string"
+          },
+          "utm_source": {
+            "type": "string"
+          },
+          "utm_term": {
+            "type": "string"
+          },
+          "value": {
+            "format": "double",
+            "type": "number"
+          },
+          "visit_id": {
+            "description": "The visit (16 hex digits): joins events with the visits export. Random per visit, it identifies nobody.",
+            "type": "string"
+          },
+          "visitor_id": {
+            "description": "Visitor id (16 hex digits): with consent the id the tracker keeps (adnek_vid), else the cookieless daily id. null without visitor-level access.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "site_id",
+          "ts",
+          "visit_id",
+          "visitor_id",
+          "user_id",
+          "consent",
+          "type",
+          "name",
+          "url",
+          "path",
+          "host",
+          "title",
+          "referrer",
+          "referrer_host",
+          "channel",
+          "utm_source",
+          "utm_medium",
+          "utm_campaign",
+          "utm_term",
+          "utm_content",
+          "country",
+          "region",
+          "city",
+          "device_type",
+          "device_model",
+          "os",
+          "os_version",
+          "browser",
+          "browser_version",
+          "screen",
+          "language",
+          "value",
+          "duration_ms",
+          "revenue",
+          "order_id",
+          "currency",
+          "app_version",
+          "app_build",
+          "platform",
+          "props"
+        ],
+        "type": "object"
+      },
+      "RawEventPage": {
+        "additionalProperties": false,
+        "properties": {
+          "events": {
+            "items": {
+              "$ref": "#/components/schemas/RawEvent"
+            },
+            "type": "array"
+          },
+          "next_cursor": {
+            "description": "Pass as cursor for the next page; absent on the last page.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "events"
+        ],
+        "type": "object"
+      },
       "Realtime": {
         "additionalProperties": false,
         "properties": {
@@ -6793,6 +7629,222 @@
         "required": [
           "columns",
           "rows"
+        ],
+        "type": "object"
+      },
+      "RetentionCell": {
+        "additionalProperties": false,
+        "properties": {
+          "period": {
+            "description": "N: the N-th period after the cohort period.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "rate": {
+            "description": "returned / cohort size (0-1, 4 decimals).",
+            "format": "double",
+            "type": "number"
+          },
+          "returned": {
+            "description": "People of the cohort with a return action in this period.",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "running": {
+            "description": "The period has not ended yet, so the figure can still grow.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "period",
+          "returned",
+          "rate"
+        ],
+        "type": "object"
+      },
+      "RetentionCohort": {
+        "additionalProperties": false,
+        "properties": {
+          "cells": {
+            "description": "Periods 1..N that have started; recent cohorts have fewer.",
+            "items": {
+              "$ref": "#/components/schemas/RetentionCell"
+            },
+            "type": "array"
+          },
+          "period": {
+            "description": "Start of the cohort period, YYYY-MM-DD.",
+            "type": "string"
+          },
+          "size": {
+            "description": "People whose first entry action in the range fell in this period.",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "period",
+          "size",
+          "cells"
+        ],
+        "type": "object"
+      },
+      "RetentionCondition": {
+        "additionalProperties": false,
+        "properties": {
+          "type": {
+            "description": "Entry: first_visit (the person's first visit within a year before), goal_id or event_name. Return: any_visit, goal_id or event_name.",
+            "enum": [
+              "first_visit",
+              "any_visit",
+              "goal_id",
+              "event_name"
+            ],
+            "type": "string"
+          },
+          "value": {
+            "description": "goal_id: the goal id; event_name: the custom event name (case-sensitive). Empty for first_visit and any_visit.",
+            "maxLength": 512,
+            "type": "string"
+          }
+        },
+        "required": [
+          "type"
+        ],
+        "type": "object"
+      },
+      "RetentionQuery": {
+        "additionalProperties": false,
+        "properties": {
+          "by": {
+            "description": "Who is a person: visitor (consented visitor ids; default) or user (user ids sent with setUserId).",
+            "enum": [
+              "visitor",
+              "user"
+            ],
+            "type": "string"
+          },
+          "entry": {
+            "$ref": "#/components/schemas/RetentionCondition",
+            "description": "What puts a person into a cohort; default first_visit."
+          },
+          "filters": {
+            "description": "Filters (AND, max 20). They select visits: only actions of matching visits count, for entry and return.",
+            "items": {
+              "$ref": "#/components/schemas/Filter"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "from": {
+            "description": "First day of the entry range, YYYY-MM-DD; widened to the start of its period.",
+            "type": "string"
+          },
+          "granularity": {
+            "description": "Length of a period; default week (weeks start on Monday).",
+            "enum": [
+              "day",
+              "week",
+              "month"
+            ],
+            "type": "string"
+          },
+          "periods": {
+            "description": "Periods after the cohort period to report; default 14 days, 8 weeks or 6 months; max 31, 26 or 18.",
+            "format": "int64",
+            "maximum": 31,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "return": {
+            "$ref": "#/components/schemas/RetentionCondition",
+            "description": "What counts as coming back; default any_visit."
+          },
+          "timezone": {
+            "description": "IANA time zone of the period boundaries; default the site's.",
+            "type": "string"
+          },
+          "to": {
+            "description": "Last day of the entry range, YYYY-MM-DD; widened to the end of its period. Max 92 days (day), 371 (week), 731 (month).",
+            "type": "string"
+          }
+        },
+        "required": [
+          "from",
+          "to"
+        ],
+        "type": "object"
+      },
+      "RetentionResult": {
+        "additionalProperties": false,
+        "properties": {
+          "average": {
+            "description": "Per period: returned and rate over the cohorts whose period has ended (weighted by size).",
+            "items": {
+              "$ref": "#/components/schemas/RetentionCell"
+            },
+            "type": "array"
+          },
+          "by": {
+            "enum": [
+              "visitor",
+              "user"
+            ],
+            "type": "string"
+          },
+          "cohorts": {
+            "description": "Cohort periods with at least one person, oldest first.",
+            "items": {
+              "$ref": "#/components/schemas/RetentionCohort"
+            },
+            "type": "array"
+          },
+          "cookieless_visitors": {
+            "description": "Only when no cohort qualifies (by = visitor): visitors without consent in the range. Their ids rotate daily, so they cannot be followed across periods.",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "from": {
+            "description": "Start of the first cohort period (from widened).",
+            "type": "string"
+          },
+          "granularity": {
+            "enum": [
+              "day",
+              "week",
+              "month"
+            ],
+            "type": "string"
+          },
+          "people": {
+            "description": "People in all cohorts.",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "periods": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "to": {
+            "description": "Last day of the last cohort period (to widened).",
+            "type": "string"
+          }
+        },
+        "required": [
+          "granularity",
+          "by",
+          "from",
+          "to",
+          "periods",
+          "people",
+          "cohorts",
+          "average"
         ],
         "type": "object"
       },
@@ -8429,6 +9481,116 @@
         ],
         "type": "object"
       },
+      "SubscriptionFigures": {
+        "additionalProperties": false,
+        "properties": {
+          "active": {
+            "description": "Paid subscriptions active at the end of the period: payments whose interval has not ended.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "cancellations": {
+            "description": "subscription_cancelled in the period (churned subscriptions).",
+            "format": "int64",
+            "type": "integer"
+          },
+          "churn_rate": {
+            "description": "Cancellations per active subscription at the start of the period, in percent (1 decimal); null without any.",
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "mrr": {
+            "description": "Monthly recurring revenue proxy at the end of the period: the active payments normalised to one month (a year counts 1/12), minus refunds in their interval. Site currency, 2 decimals.",
+            "format": "double",
+            "type": "number"
+          },
+          "new_subscriptions": {
+            "description": "Paid starts: subscription_started plus trial_converted in the period.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "plan": {
+            "description": "The plan (prop plan); empty when the events carried none. Empty in totals.",
+            "type": "string"
+          },
+          "refunds": {
+            "description": "subscription_refunded in the period.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "renewals": {
+            "description": "subscription_renewed in the period.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "revenue": {
+            "description": "Payments (starts, conversions, renewals) minus refunds in the period, site currency.",
+            "format": "double",
+            "type": "number"
+          },
+          "trial_conversions": {
+            "description": "trial_converted in the period.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "trial_to_paid_rate": {
+            "description": "Trial conversions per trial started in the period, in percent (1 decimal); null without trials. A period proxy, not a cohort.",
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "trials": {
+            "description": "trial_started in the period.",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "plan",
+          "new_subscriptions",
+          "trials",
+          "trial_conversions",
+          "trial_to_paid_rate",
+          "renewals",
+          "cancellations",
+          "churn_rate",
+          "refunds",
+          "revenue",
+          "active",
+          "mrr"
+        ],
+        "type": "object"
+      },
+      "SubscriptionsOutputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "currency": {
+            "description": "The site currency of every amount.",
+            "type": "string"
+          },
+          "plans": {
+            "description": "Per plan, by MRR, then new subscriptions.",
+            "items": {
+              "$ref": "#/components/schemas/SubscriptionFigures"
+            },
+            "type": "array"
+          },
+          "totals": {
+            "$ref": "#/components/schemas/SubscriptionFigures"
+          }
+        },
+        "required": [
+          "currency",
+          "totals",
+          "plans"
+        ],
+        "type": "object"
+      },
       "TOTPOutputBody": {
         "additionalProperties": false,
         "properties": {
@@ -8905,6 +10067,120 @@
             "type": "boolean"
           }
         },
+        "type": "object"
+      },
+      "UserProfile": {
+        "additionalProperties": false,
+        "properties": {
+          "actions": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "devices": {
+            "items": {
+              "$ref": "#/components/schemas/ProfileDevice"
+            },
+            "type": "array"
+          },
+          "duration": {
+            "description": "Sum of the visit durations, seconds.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "first_seen": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "goal_revenue": {
+            "description": "Sum of the visits' goal revenue; null when none.",
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "goals": {
+            "items": {
+              "$ref": "#/components/schemas/ProfileGoal"
+            },
+            "type": "array"
+          },
+          "last_seen": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "locations": {
+            "items": {
+              "$ref": "#/components/schemas/ProfileLocation"
+            },
+            "type": "array"
+          },
+          "order_revenue": {
+            "description": "Sum of the orders' grand totals (site currency).",
+            "format": "double",
+            "type": "number"
+          },
+          "orders": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "searched_from": {
+            "description": "Start of the searched window.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "searched_to": {
+            "description": "End of the searched window.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "truncated": {
+            "description": "More visits exist; the latest 200 are listed and aggregated.",
+            "type": "boolean"
+          },
+          "user_id": {
+            "description": "Pseudonymised user id (HMAC, 64 hex characters); the raw id is never stored.",
+            "type": "string"
+          },
+          "visit_count": {
+            "description": "Visits listed (at most 200).",
+            "format": "int64",
+            "type": "integer"
+          },
+          "visitors": {
+            "description": "Distinct visitor ids (browsers or devices; cookieless ones per day) the listed visits came from.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "visits": {
+            "description": "Newest first.",
+            "items": {
+              "$ref": "#/components/schemas/Visit"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "user_id",
+          "visitors",
+          "searched_from",
+          "searched_to",
+          "visit_count",
+          "actions",
+          "duration",
+          "first_seen",
+          "last_seen",
+          "devices",
+          "locations",
+          "goals",
+          "goal_revenue",
+          "orders",
+          "order_revenue",
+          "visits",
+          "truncated"
+        ],
         "type": "object"
       },
       "Visit": {
@@ -10384,12 +11660,12 @@
         "operationId": "getCatalog",
         "parameters": [
           {
-            "description": "Optional organization id: also list its calculated metrics (needs org:read).",
+            "description": "Optional organization id: also list its calculated metrics and describe its custom channel rules under custom_channel (needs org:read).",
             "explode": false,
             "in": "query",
             "name": "org_id",
             "schema": {
-              "description": "Optional organization id: also list its calculated metrics (needs org:read).",
+              "description": "Optional organization id: also list its calculated metrics and describe its custom channel rules under custom_channel (needs org:read).",
               "format": "int32",
               "minimum": 0,
               "type": "integer"
@@ -13146,6 +14422,128 @@
         "x-adnek-permission": "goals:write"
       }
     },
+    "/api/v1/orgs/{id}/channel-rules": {
+      "get": {
+        "description": "An organization's custom channel rules: ordered, first match wins, each a name and 1-5 conditions (all must match) on utm_source, utm_medium, utm_campaign, referrer_host or channel (eq, neq, contains, starts_with, ends_with; case-insensitive). Queried as the dimension custom_channel at query time, so they apply to the whole history; visits no rule matches keep their built-in channel id. The built-in dimension channel is unchanged.",
+        "operationId": "getChannelRules",
+        "parameters": [
+          {
+            "description": "Organization id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "Organization id",
+              "format": "int32",
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChannelRulesBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "org:read"
+            ]
+          }
+        ],
+        "summary": "Custom channel rules",
+        "tags": [
+          "query"
+        ],
+        "x-adnek-permission": "org:read"
+      },
+      "put": {
+        "description": "An organization's custom channel rules: ordered, first match wins, each a name and 1-5 conditions (all must match) on utm_source, utm_medium, utm_campaign, referrer_host or channel (eq, neq, contains, starts_with, ends_with; case-insensitive). Queried as the dimension custom_channel at query time, so they apply to the whole history; visits no rule matches keep their built-in channel id. The built-in dimension channel is unchanged. Needs org:manage; audited as channel_rules.changed.",
+        "operationId": "updateChannelRules",
+        "parameters": [
+          {
+            "description": "Organization id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "Organization id",
+              "format": "int32",
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChannelRulesBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChannelRulesBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "org:manage"
+            ]
+          }
+        ],
+        "summary": "Replace the custom channel rules",
+        "tags": [
+          "query"
+        ],
+        "x-adnek-permission": "org:manage"
+      }
+    },
     "/api/v1/orgs/{id}/deliveries": {
       "get": {
         "description": "The delivery log of alerts and scheduled reports, newest first (kept 90 days). Without alert_id or report_id it needs alerts:write on the organization.",
@@ -14649,6 +16047,176 @@
           "audit"
         ],
         "x-adnek-permission": "audit:read"
+      }
+    },
+    "/api/v1/orgs/{org_id}/data-export": {
+      "delete": {
+        "description": "Stops the daily export and forgets the bucket and its key; files already written stay in the bucket. Owners and admins.",
+        "operationId": "deleteDataExport",
+        "parameters": [
+          {
+            "description": "Organization id",
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "description": "Organization id",
+              "format": "int32",
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "org:manage"
+            ]
+          }
+        ],
+        "summary": "Remove the organization's data export",
+        "tags": [
+          "data-export"
+        ],
+        "x-adnek-permission": "org:manage"
+      },
+      "get": {
+        "description": "The bucket the worker writes the daily raw data export to (without the secret access key) and the latest status per website or app. Owners and admins.",
+        "operationId": "getDataExport",
+        "parameters": [
+          {
+            "description": "Organization id",
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "description": "Organization id",
+              "format": "int32",
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DataExportSettings"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "org:manage"
+            ]
+          }
+        ],
+        "summary": "Get the organization's data export",
+        "tags": [
+          "data-export"
+        ],
+        "x-adnek-permission": "org:manage"
+      },
+      "put": {
+        "description": "Creates or replaces the S3-compatible bucket of the daily export: per website or app and UTC day \u003cprefix\u003e/site=\u003cid\u003e/date=YYYY-MM-DD/events.ndjson.gz and visits.ndjson.gz, from the day before setup on. The secret access key is stored encrypted (needs ADNEK_SECRET_KEY) and never returned. Owners and admins.",
+        "operationId": "updateDataExport",
+        "parameters": [
+          {
+            "description": "Organization id",
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "description": "Organization id",
+              "format": "int32",
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DataExportInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DataExportSettings"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "org:manage"
+            ]
+          }
+        ],
+        "summary": "Set up the organization's data export",
+        "tags": [
+          "data-export"
+        ],
+        "x-adnek-permission": "org:manage"
       }
     },
     "/api/v1/orgs/{org_id}/domains": {
@@ -17651,6 +19219,73 @@
         "x-adnek-permission": "alerts:write"
       }
     },
+    "/api/v1/sites/{id}/attribution": {
+      "post": {
+        "description": "Credits the conversions of a period (converting visits starting in it: any active goal, one goal or orders) to the visits that led to them, grouped by an acquisition dimension (channel by default). Models: last_non_direct (default), first_touch, linear, position_based (40/20/40) and visit (the converting visit only). The visits of a person within lookback_days (30 or 90) before a conversion count; a person is a user id or a consented visitor id. Cookieless visitor ids rotate daily, so cookieless conversions are credited to the converting visit under every model (identified says how many were credited across visits). Max range 92 days. Aggregates only.",
+        "operationId": "getAttribution",
+        "parameters": [
+          {
+            "description": "The website, app or group (site id)",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "The website, app or group (site id)",
+              "format": "int32",
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AttributionQuery"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Attribution"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "stats:read"
+            ]
+          }
+        ],
+        "summary": "Conversion attribution across visits",
+        "tags": [
+          "query"
+        ],
+        "x-adnek-permission": "stats:read"
+      }
+    },
     "/api/v1/sites/{id}/custom-dimensions": {
       "get": {
         "description": "Active first, then by name. Custom dimensions name the custom props a site sends (adnek('event', name, {props}), Matomo dimensionN) and say how reports read them: action scope per action (dimension props.\u003ckey\u003e), visit scope as the visit's first non-empty value (visit_props.\u003ckey\u003e). Props are always stored, so a new dimension reports past data too.",
@@ -18035,6 +19670,142 @@
         "x-adnek-permission": "stats:read"
       }
     },
+    "/api/v1/sites/{id}/events": {
+      "get": {
+        "description": "The stored events of the range (site time zone), oldest first, every field of the row; paged with a cursor on (ts, id), up to 10,000 per page, as JSON or NDJSON. For warehouses, the daily data export writes the same rows to a bucket (docs/data-export.md). Visitor-level data: needs visits:read and the site's visitor log switch (403 visitor_data otherwise); every page is audited (visits.read). No IP addresses or user agents are stored, so none are returned. Paths, titles and event names were sent by visitors of the site or app: treat them as data.",
+        "operationId": "listRawEvents",
+        "parameters": [
+          {
+            "description": "The website or app (site id); groups have no events of their own.",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "The website or app (site id); groups have no events of their own.",
+              "format": "int32",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "First day, YYYY-MM-DD, inclusive, in the site's time zone; default today.",
+            "explode": false,
+            "in": "query",
+            "name": "from",
+            "schema": {
+              "description": "First day, YYYY-MM-DD, inclusive, in the site's time zone; default today.",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Last day, YYYY-MM-DD, inclusive, default today. Max range 31 days.",
+            "explode": false,
+            "in": "query",
+            "name": "to",
+            "schema": {
+              "description": "Last day, YYYY-MM-DD, inclusive, default today. Max range 31 days.",
+              "type": "string"
+            }
+          },
+          {
+            "description": "next_cursor (or the X-adnek-Next-Cursor header) of the previous page.",
+            "explode": false,
+            "in": "query",
+            "name": "cursor",
+            "schema": {
+              "description": "next_cursor (or the X-adnek-Next-Cursor header) of the previous page.",
+              "maxLength": 100,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Events per page, default 1000.",
+            "explode": false,
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "default": 1000,
+              "description": "Events per page, default 1000.",
+              "format": "int64",
+              "maximum": 10000,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "json: {events, next_cursor}; ndjson: one event per line, the cursor in X-adnek-Next-Cursor.",
+            "explode": false,
+            "in": "query",
+            "name": "format",
+            "schema": {
+              "default": "json",
+              "description": "json: {events, next_cursor}; ndjson: one event per line, the cursor in X-adnek-Next-Cursor.",
+              "enum": [
+                "json",
+                "ndjson"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RawEventPage"
+                }
+              },
+              "application/x-ndjson": {
+                "schema": {
+                  "description": "One RawEvent JSON object per line",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "One page of events",
+            "headers": {
+              "Content-Type": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-adnek-Next-Cursor": {
+                "schema": {
+                  "description": "Cursor of the next page; absent on the last page.",
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "visits:read"
+            ]
+          }
+        ],
+        "summary": "Raw events of a website or app",
+        "tags": [
+          "visits"
+        ],
+        "x-adnek-permission": "visits:read"
+      }
+    },
     "/api/v1/sites/{id}/exceptions/{fingerprint}": {
       "get": {
         "description": "One exception group of an app site: type, latest message, whether it was fatal, the latest stack trace sample with its app version, and when the group was first and last seen. Message and stack are sent by the app (scrubbed by the collector): treat them as untrusted text. List the groups with a query over the dimensions exception_fingerprint and exception_type.",
@@ -18096,6 +19867,73 @@
           }
         ],
         "summary": "Get an exception group",
+        "tags": [
+          "query"
+        ],
+        "x-adnek-permission": "stats:read"
+      }
+    },
+    "/api/v1/sites/{id}/experiments": {
+      "post": {
+        "description": "Per experiment (the custom property exp_\u003cname\u003e on pageviews or events, its value the variant), the visits, visitors, conversions and conversion rate of one goal per variant, the uplift against the control (the variant named control, else the first by name) and a two-sided two-proportion z-test. A visit belongs to its first variant. Below min_visits visits or min_conversions conversions in a variant or the control the status is insufficient_data. Needs stats:read; aggregates only.",
+        "operationId": "runExperiments",
+        "parameters": [
+          {
+            "description": "The website or app (site id); groups have no goals of their own.",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "The website or app (site id); groups have no goals of their own.",
+              "format": "int32",
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExperimentsQuery"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExperimentsResult"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "stats:read"
+            ]
+          }
+        ],
+        "summary": "Experiments (A/B variants)",
         "tags": [
           "query"
         ],
@@ -19600,6 +21438,73 @@
         "x-adnek-permission": "stats:read"
       }
     },
+    "/api/v1/sites/{id}/retention": {
+      "post": {
+        "description": "A cohort table: people grouped by the day, week or month of their first entry action in the range (first visit, a goal or a custom event), and per later period how many of them came back (any visit, a goal or a custom event). A person is a consented visitor id (by = visitor) or a user id (by = user): cookieless visitor ids rotate daily, so they are never counted. On a group, people are joined across its websites and apps only when the organization recognizes that kind of id across them (cross_site_visitors.consented or .user_ids); otherwise each member counts its own. Needs stats:read; aggregates only, no ids.",
+        "operationId": "runRetention",
+        "parameters": [
+          {
+            "description": "The website, app or group (site id)",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "The website, app or group (site id)",
+              "format": "int32",
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RetentionQuery"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RetentionResult"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "stats:read"
+            ]
+          }
+        ],
+        "summary": "Retention cohorts",
+        "tags": [
+          "query"
+        ],
+        "x-adnek-permission": "stats:read"
+      }
+    },
     "/api/v1/sites/{id}/site-search": {
       "get": {
         "description": "A pageview whose URL carries one of these parameters with a value is a site search (keyword = the value; metrics searches, no_result_searches, dimension search_keyword). adnek('search', keyword, category, count) tracks searches without URL parameters and with result counts. Applies within the site refresh interval.",
@@ -19720,6 +21625,93 @@
           "tracking"
         ],
         "x-adnek-permission": "sites:manage"
+      }
+    },
+    "/api/v1/sites/{id}/subscriptions": {
+      "get": {
+        "description": "Subscription figures of a website or app in a day range, from the subscription events (subscription_started, trial_started, trial_converted, subscription_renewed, subscription_cancelled, subscription_refunded): new subscriptions, trials and trial-to-paid rate, renewals, cancellations and churn rate, revenue, and at the end of the range the active subscriptions and an MRR proxy; in total and per plan (site currency). No visit or visitor data.",
+        "operationId": "getSubscriptions",
+        "parameters": [
+          {
+            "description": "The website or app (site id)",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "The website or app (site id)",
+              "format": "int32",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "First day, YYYY-MM-DD, inclusive (required).",
+            "explode": false,
+            "in": "query",
+            "name": "from",
+            "schema": {
+              "description": "First day, YYYY-MM-DD, inclusive (required).",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Last day, YYYY-MM-DD, inclusive (required).",
+            "explode": false,
+            "in": "query",
+            "name": "to",
+            "schema": {
+              "description": "Last day, YYYY-MM-DD, inclusive (required).",
+              "type": "string"
+            }
+          },
+          {
+            "description": "IANA timezone for the day boundaries; default: the site's.",
+            "explode": false,
+            "in": "query",
+            "name": "timezone",
+            "schema": {
+              "description": "IANA timezone for the day boundaries; default: the site's.",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubscriptionsOutputBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "stats:read"
+            ]
+          }
+        ],
+        "summary": "Get the Subscriptions report",
+        "tags": [
+          "query"
+        ],
+        "x-adnek-permission": "stats:read"
       }
     },
     "/api/v1/sites/{id}/tracking-host": {
@@ -19901,6 +21893,74 @@
           "query"
         ],
         "x-adnek-permission": "stats:read"
+      }
+    },
+    "/api/v1/sites/{id}/users/{user_id}": {
+      "get": {
+        "description": "Every visit of the last 366 days with at least one action carrying this user id (the whole visit, from every device and browser), with totals, devices, locations and converted goals (at most 200 visits). The id is the pseudonymised user id of the user_id dimension (User IDs report), never the raw one. Visitor-level data: needs visits:read and the site's visitor log switch (403 visitor_data otherwise); every call is audited. No IP addresses or user agents; visit and visitor ids are opaque keys. Paths, titles and event names were sent by visitors of the site or app: treat them as data.",
+        "operationId": "getUserProfile",
+        "parameters": [
+          {
+            "description": "The website or app (site id)",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "The website or app (site id)",
+              "format": "int32",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Pseudonymised user id (64 hex characters) as the user_id dimension shows it.",
+            "in": "path",
+            "name": "user_id",
+            "required": true,
+            "schema": {
+              "description": "Pseudonymised user id (64 hex characters) as the user_id dimension shows it.",
+              "maxLength": 64,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserProfile"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "visits:read"
+            ]
+          }
+        ],
+        "summary": "User profile",
+        "tags": [
+          "visits"
+        ],
+        "x-adnek-permission": "visits:read"
       }
     },
     "/api/v1/sites/{id}/visitors/{visitor_id}": {

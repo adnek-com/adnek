@@ -33,6 +33,7 @@ function snippetFeatures(site: Site): string {
     hasFeature(site, 'performance') && t('Web Vitals'),
     hasFeature(site, 'content') && t('Content'),
     hasFeature(site, 'behavior') && t('Heartbeat'),
+    hasFeature(site, 'behavior') && t('Scroll depth'),
   ].filter(Boolean)
   return on.length ? on.join(', ') : t('None')
 }

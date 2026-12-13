@@ -28,7 +28,7 @@ func TestSnippet(t *testing.T) {
 				`data-domains="example.com shop.example.net"></script>`},
 		{"defaults, tracking host, sibling site", Site{ID: 5, OrgID: 1, Domain: "app.example.com", TrackingHost: "a.example.com"},
 			[]Site{{ID: 6, OrgID: 1, Domain: "www.example.com"}}, nil,
-			`<script defer src="https://a.example.com/adnek.js" data-site="5" data-heartbeat="0" data-domains="app.example.com"></script>`},
+			`<script defer src="https://a.example.com/a.js" data-site="5" data-api="https://a.example.com/e" data-heartbeat="0" data-domains="app.example.com"></script>`},
 	} {
 		if got := Snippet("https://adnek.example.net/", c.s, c.org, c.g); got != c.want {
 			t.Errorf("%s:\n got %s\nwant %s", c.name, got, c.want)

@@ -54,7 +54,7 @@ type FunnelStep struct {
 type FunnelDefinition struct {
 	Steps         []FunnelStep `json:"steps" minItems:"2" maxItems:"10" nullable:"false" doc:"2-10 ordered steps." jsonschema:"2-10 ordered steps."`
 	WindowSeconds int          `json:"window_seconds,omitempty" minimum:"0" maximum:"2592000" doc:"Max seconds from the first to the last step; 0 = no limit (the whole visit). across_visits needs 60-2592000 (30 days)." jsonschema:"Max seconds from the first to the last step; 0 = no limit (whole visit). across_visits needs 60-2592000 (30 days)."`
-	Mode          string       `json:"mode,omitempty" enum:"same_visit,across_visits" doc:"same_visit (default): one visit is one try, counts are visits. across_visits: the visits of one visitor within the window, counts are visitors (cookieless visitor ids rotate daily, so this links visits of one UTC day unless the visitor consented)." jsonschema:"same_visit (default; counts visits) or across_visits (counts visitors; cookieless visitor ids rotate daily)."`
+	Mode          string       `json:"mode,omitempty" enum:"same_visit,across_visits" doc:"same_visit (default): one visit is one try, counts are visits. across_visits: the visits of one visitor within the window, counts are visitors (cookieless visitor ids rotate at midnight in the time zone of the website or app, so this links visits of one local day unless the visitor consented)." jsonschema:"same_visit (default; counts visits) or across_visits (counts visitors; cookieless visitor ids rotate daily)."`
 	StrictOrder   bool         `json:"strict_order,omitempty" doc:"Each step must be the next pageview after the previous step (custom events that are no step are ignored)." jsonschema:"true: each step must be the next pageview after the previous one."`
 }
 

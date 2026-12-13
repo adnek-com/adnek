@@ -48,6 +48,9 @@ type Worker struct {
 	sites  SiteLookup // nil: org ids are not verified (see VerifyOrgs)
 	orders OrderStore // nil: orders are not deduplicated (see DedupOrders)
 	known  EventStore // nil: redeliveries are not checked (see DedupRedeliveries)
+	fx     Rates      // nil: amounts in another currency are stored as 0 (see ConvertCurrencies)
+
+	refundStore RefundStore // nil: refunds are dropped (see BookRefunds)
 
 	mu      sync.Mutex        // guards pending
 	pending map[orderKey]bool // orders of batches being written (newOrders)
@@ -107,6 +110,11 @@ func (w *Worker) Handle(ctx context.Context, batch []event.Raw) (func(context.Co
 			w.release(orders)
 		}
 	}()
+	batch, refunds, err := w.refunds(ctx, batch) // refunds.go: booked against their stored orders, not sessionised
+	if err != nil {
+		return nil, err
+	}
+	w.convert(batch) // currency.go
 	slices.SortStableFunc(batch, func(a, b event.Raw) int { return a.Timestamp.Compare(b.Timestamp) })
 	events := make([]event.Event, len(batch))
 	for i, r := range batch {
@@ -142,6 +150,7 @@ func (w *Worker) Handle(ctx context.Context, batch []event.Raw) (func(context.Co
 		ev.AppVersion, ev.AppBuild, ev.Platform = a.AppVersion, a.AppBuild, a.Platform
 		events[i] = ev
 	}
+	events = append(events, refunds...)
 	written = true
 	return func(ctx context.Context) error {
 		defer w.release(orders)

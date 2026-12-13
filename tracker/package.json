@@ -1,12 +1,36 @@
 {
   "name": "@adnek/tracker",
-  "private": true,
   "version": "0.0.0",
+  "description": "adnek browser tracker: privacy-first web analytics, cookieless by default",
+  "license": "AGPL-3.0-only",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/adnek-com/adnek.git",
+    "directory": "tracker"
+  },
   "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "types": "./lib/index.d.ts",
+      "import": "./lib/index.js"
+    }
+  },
+  "types": "./lib/index.d.ts",
+  "module": "./lib/index.js",
+  "files": [
+    "lib/index.js",
+    "lib/index.d.ts",
+    "README.md"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
   "scripts": {
-    "build": "node scripts/build.mjs",
+    "build": "node scripts/build.mjs && tsc -p tsconfig.lib.json",
     "test": "vitest run",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit && tsc -p tsconfig.lib.json",
+    "prepublishOnly": "pnpm run build"
   },
   "devDependencies": {
     "esbuild": "^0.28.2",

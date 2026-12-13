@@ -77,6 +77,9 @@ What the server needs for the alerts, scheduled reports and webhooks users set u
   loopback, link-local, CGNAT and NAT64 ranges are refused after DNS resolution, redirects are not followed, 10 s
   timeout). Allow outbound 443 from the api pods to the hooks you use; an internal webhook receiver must be reachable
   under a public address.
+- **Exchange rates:** the worker downloads the ECB's daily reference rates once per working day (after 15:00 UTC, one pod)
+  over `https` through the same guard. Allow outbound 443 from the worker pods to `www.ecb.europa.eu`, or set
+  `ADNEK_FX_RATES_URL=off`: orders in other currencies are then converted with the rates embedded in the binary.
 - The delivery log keeps 90 days.
 
 ## Command reference

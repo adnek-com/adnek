@@ -3,13 +3,40 @@
 Filter lists block requests to known analytics hosts and paths. Serving the script and the endpoint from your own
 domain under a neutral path avoids that and also removes the [CSP entries](README.md#content-security-policy-on-your-website).
 
-**Without a proxy of your own: a tracking domain.** Give the website a subdomain of its own domain
-(`analytics.example.org` for `www.example.org`), point it at the adnek instance with an A/AAAA record and set it in
-Settings › Tracking & snippets. adnek serves only `/adnek.js`, `/adnek-ext.js`, `/api/event`, the opt-out endpoints
-`/api/optout` and `/api/optin`, the [compatible tracking paths](compatibility.md) and `/healthz` on it, Caddy (compose) or cert-manager (Kubernetes) issues its certificate, and the snippet loads from it.
+**Without a proxy of your own: a tracking domain.** Give the website a subdomain of its own domain with a neutral
+name (`m.example.org` for `www.example.org`; not `analytics.` or `stats.`, which filter lists match), point it at the
+adnek instance with an A/AAAA record and set it in Settings › Tracking & snippets. adnek serves only `/adnek.js`,
+`/adnek-ext.js`, `/api/event`, the opt-out endpoints `/api/optout` and `/api/optin`, their
+[neutral paths](#neutral-paths), the [compatible tracking paths](compatibility.md) and `/healthz` on it, Caddy (compose)
+or cert-manager (Kubernetes) issues its certificate, and the snippet loads from it.
 One instance serves any number of websites this way, each on its own domain; nothing to proxy, no IP forwarding to set
 up. See [multi-domain tracking](multi-domain.md). The rest of this page is the alternative: proxying through the
 website's own server under a path.
+
+## Neutral paths
+
+Filter lists match well-known script and endpoint names (`adnek.js`, `/api/event`) as well as host names. adnek
+therefore serves every tracker path under a short neutral name too, on every host:
+
+| Neutral path | Same as |
+|---|---|
+| `GET /a.js` | `/adnek.js` |
+| `GET /a-ext.js` | `/adnek-ext.js` (loaded by `/a.js` for Web Vitals, content tracking, cross-domain linking) |
+| `POST /e` | `/api/event` |
+| `POST /optout`, `POST /optin`, `GET /optout` | `/api/optout`, `/api/optin` |
+
+The snippet of a website with a tracking domain uses them:
+
+```html
+<script defer src="https://m.example.org/a.js" data-site="1" data-api="https://m.example.org/e"></script>
+```
+
+The tracker loads its extension from next to itself (`<name>-ext.js` for `<name>.js`) and posts opt-outs next to the
+endpoint (`/optout` next to `/e`), so nothing in the page names adnek. Snippets copied before keep working: the old
+paths stay. Whether a given filter list blocks a host or path changes over time; test with your visitors' common
+blockers.
+
+## Proxy through your website
 
 Proxy two paths:
 
@@ -24,6 +51,9 @@ and point the tracker at the proxied endpoint (`data-api` is required here; with
 ```html
 <script defer src="/stats/s.js" data-site="1" data-api="/stats/e"></script>
 ```
+
+With Web Vitals, content tracking or cross-domain linking also proxy `/stats/s-ext.js` → `/adnek-ext.js`: the tracker
+loads its extension from next to itself.
 
 **The visitor IP must survive the extra hop**, or every visitor looks like your proxy (one visitor id per user
 agent, wrong geo, IP exclusions useless). Your proxy appends the visitor IP to `X-Forwarded-For`; adnek walks that

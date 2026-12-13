@@ -79,7 +79,7 @@ For production use the override with Caddy (TLS), GeoIP and backups: [Docker Com
      --set-json 'networkPolicy.ingressFrom=[{"namespaceSelector":{"matchLabels":{"kubernetes.io/metadata.name":"ingress-nginx"}}}]'
    ```
    Migrations run as a `pre-install,pre-upgrade` hook Job (`adnek migrate`); pods start with
-   `ADNEK_MIGRATE_ON_START=false`. The Ingress sends `/api/event`, `/adnek.js` and the compatible tracking paths to the
+   `ADNEK_MIGRATE_ON_START=false`. The Ingress sends `/api/event`, `/adnek.js` (on tracking hosts also their neutral paths) and the compatible tracking paths to the
    collector, `/mcp` to the mcp component when `components.mcp.enabled`, and everything else (UI, `/api/v1`, `/mcp`
    otherwise) to the api component; sites' tracking hosts
    (`ingress.trackingHosts`, [multi-domain tracking](../docs/tracking/multi-domain.md)) get the collector paths only. Set `config.ADNEK_TRUSTED_PROXIES` to your ingress

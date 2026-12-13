@@ -2,3 +2,4 @@ packages:
   - web
   - tracker
   - e2e
+  - examples/react

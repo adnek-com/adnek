@@ -110,6 +110,13 @@ export function formatPercent(fraction: number | null | undefined, locale?: stri
   }).format(rounded === 0 ? 0 : rounded)
 }
 
+/** A p-value: three decimals, "< 0.001" below that. */
+export function formatPValue(p: number | null | undefined, locale?: string): string {
+  if (!finite(p)) return MISSING
+  const f = nf(loc(locale), { minimumFractionDigits: 3, maximumFractionDigits: 3 })
+  return p < 0.001 ? `< ${f.format(0.001)}` : f.format(p)
+}
+
 /** A fraction as a whole percent, unsigned callers add the arrow ("12%"): ledger deltas and shares. */
 export function formatWholePercent(fraction: number | null | undefined, locale?: string): string {
   if (!finite(fraction)) return MISSING
@@ -247,6 +254,13 @@ export function formatDay(
   return df(loc(locale), opts).format(d)
 }
 
+/** The month of a YYYY-MM-DD day: "Oct 2026" (retention cohorts by month). */
+export function formatMonth(day: string, locale?: string): string {
+  const d = utcDate(day)
+  if (Number.isNaN(d.getTime())) return MISSING
+  return df(loc(locale), { month: 'short', year: 'numeric' }).format(d)
+}
+
 /** An inclusive range: "Nov 11 – Dec 10, 2026" (year shown when `withYear` or years differ). */
 export function formatDayRange(
   from: string,
@@ -352,7 +366,7 @@ const UNKNOWN_DIMENSIONS = new Set([
 /** Human label for a dimension value (T10): empty values never show as "(none)". */
 /** Channel and device type ids in the UI language (the API sends lowercase ids). */
 function valueLabel(dimension: string, s: string): string | undefined {
-  if (dimension === 'channel')
+  if (dimension === 'channel' || dimension === 'custom_channel')
     return (
       {
         search: t('Search|channel'),
@@ -364,6 +378,8 @@ function valueLabel(dimension: string, s: string): string | undefined {
         campaign: t('Campaign'),
       } as Record<string, string>
     )[s]
+  if (dimension === 'signed_in')
+    return ({ yes: t('Yes'), no: t('No') } as Record<string, string>)[s]
   if (dimension === 'visitor_type')
     return ({ new: t('New|visitor'), returning: t('Returning|visitor') } as Record<string, string>)[
       s
@@ -420,7 +436,8 @@ export function dimensionValueLabel(
   if (dimension === 'page_status')
     return s === '' ? t('Found') : s === '404' ? t('404 Not found') : s
   if (s === '') {
-    if (dimension === 'referrer_host' || dimension === 'channel') return t('Direct / none')
+    if (dimension === 'referrer_host' || dimension === 'channel' || dimension === 'custom_channel')
+      return t('Direct / none')
     if (UNKNOWN_DIMENSIONS.has(dimension)) return t('Unknown')
     return t('Not set')
   }

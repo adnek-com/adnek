@@ -9,6 +9,9 @@ website sends its data **only to a subdomain of its own domain**:
 | `www.example.org` | `analytics.example.org` | the same adnek instance |
 | (admin UI, API, MCP) | `adnek.example.net` (`ADNEK_BASE_URL`) | the same adnek instance |
 
+Pick neutral tracking host names: filter lists block hosts such as `analytics.` or `stats.`, so prefer something
+like `m.example.com` (this page keeps `analytics.` only to make the examples obvious).
+
 Nothing is edited in a config file per website: the tracking host is a setting of the website
 (Settings › Tracking & snippets, or the API), DNS points it at the instance, and TLS certificates are
 issued automatically.
@@ -23,13 +26,15 @@ issued automatically.
    A host may be shared by several websites **of one organization** (e.g. `www.example.com` and `shop.example.com` both
    on `analytics.example.com`); a host used by one organization can never be claimed by another (409, enforced by
    a database exclusion constraint).
-2. **Snippet.** With a tracking host the snippet loads `https://<tracking host>/adnek.js`; the tracker posts to the
-   origin it was loaded from, so events go to `https://<tracking host>/api/event`. Nothing else changes for the website.
+2. **Snippet.** With a tracking host the snippet loads `https://<tracking host>/a.js` and posts to
+   `https://<tracking host>/e`, the [neutral paths](first-party.md#neutral-paths) of `/adnek.js` and `/api/event`.
+   Nothing else changes for the website.
 3. **Host separation.** adnek looks at the request host (the `Host` header; `X-Forwarded-Host` only from
    `ADNEK_TRUSTED_PROXIES`):
    - **admin hosts** (the host of `ADNEK_BASE_URL` plus `ADNEK_ADMIN_HOSTS`) serve everything, as before;
    - **tracking hosts** serve only the collector surface: `GET /adnek.js` and `/adnek-ext.js`, `POST`/`OPTIONS
-     /api/event`, the opt-out endpoints `POST /api/optout`, `POST /api/optin` and `GET /api/optout`, the
+     /api/event`, the opt-out endpoints `POST /api/optout`, `POST /api/optin` and `GET /api/optout`, their
+     [neutral paths](first-party.md#neutral-paths) (`/a.js`, `/a-ext.js`, `/e`, `/optout`, `/optin`), the
      [compatible tracking paths](compatibility.md) and `GET /healthz`. Everything else (UI, `/api/v1`, `/mcp`, `/oauth`,
      `/.well-known`, `/readyz`) answers a plain `404 page not found`, the same body as any unknown path, so a tracking
      host reveals nothing about the instance. A process without the collector role (an api pod) answers only
@@ -142,7 +147,7 @@ ingress:
 ```
 
 Each tracking host gets an ingress rule for the collector paths only (`/adnek.js`, `/adnek-ext.js`, `/api/event`,
-`/api/optout`, `/api/optin`, the compatible tracking paths, `/healthz`) to the collector Service; other paths have no rule (404 at the ingress, and 404 from
+`/api/optout`, `/api/optin`, their neutral paths, the compatible tracking paths, `/healthz`) to the collector Service; other paths have no rule (404 at the ingress, and 404 from
 adnek). The collector Deployment scales horizontally as before (`components.collector.autoscaling`). Then set the
 same host per website in Settings (step 2 above): adnek answers 404 on hosts it does not know as tracking hosts when
 `ADNEK_STRICT_HOSTS=true`, and strict mode per website needs it. Adding a website = one line in `trackingHosts`
@@ -172,6 +177,13 @@ Use separate websites only when the hosts must be reported apart (different team
 belong in different organizations. *Cross-domain linking*
 (`data-cross-domain`, `adnek_xd`) is for **other registrable domains** (`example.com` and `example-shop.de`), not for
 subdomains.
+
+**Settings › Tracking › Setup checklist** shows the state of such a setup in one list, each item linked to the pane
+that sets it: the domains covered (domain and allowed hosts), the internal hosts (`data-domains`), the tracking host,
+the consent mode with the shared consent cookie, whether user IDs can be kept (switch, `ADNEK_SECRET_KEY`, consent),
+the hosts that sent events in the last 30 days (allowed hosts without events are flagged) and the events dropped in the
+last hour by reason. On a group it lists the members with their tracking status and the organization's cross-site
+visitors setting. *Add website* asks "Part of a larger website?"; answering yes opens the checklist after adding.
 
 ## Groups: reports over several websites and apps
 

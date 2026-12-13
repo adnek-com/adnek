@@ -1,0 +1,10 @@
+eurofxref-hist-90d.xml: euro foreign exchange reference rates of the last 90 days, as published by the
+European Central Bank at https://www.ecb.europa.eu/stats/eurofxref/eurofxref-hist-90d.xml (refreshed with
+`make fx`). adnek's worker also fetches the daily file
+https://www.ecb.europa.eu/stats/eurofxref/eurofxref-daily.xml (ADNEK_FX_RATES_URL).
+
+Source: European Central Bank (ECB), euro foreign exchange reference rates. The ECB permits reproduction of its
+statistics provided that the source is acknowledged; see the ECB's copyright and disclaimer notice at
+https://www.ecb.europa.eu/home/disclaimer/html/index.en.html. The rates are published for information purposes
+only; the ECB accepts no responsibility for their use. adnek uses them to convert reported amounts between
+currencies in analytics reports, not for transactions.

@@ -96,6 +96,7 @@ var columns = []string{
 	"revenue", "revenue_subtotal", "revenue_tax", "revenue_shipping", "revenue_discount", "order_id", "currency",
 	"device_model",
 	"app_version", "app_build", "platform",
+	"original_currency", "original_revenue", "fx_rate",
 }
 
 var insertSQL = "INSERT INTO events (" + strings.Join(columns, ", ") + ")"
@@ -116,6 +117,7 @@ func row(e *event.Event) []any {
 		decimal(ec.Revenue), decimal(ec.Subtotal), decimal(ec.Tax), decimal(ec.Shipping), decimal(ec.Discount), ec.OrderID, ec.Currency,
 		e.DeviceModel,
 		e.AppVersion, e.AppBuild, e.Platform,
+		ec.OriginalCurrency, decimal(ec.OriginalRevenue), ec.FXRate,
 	}
 }
 

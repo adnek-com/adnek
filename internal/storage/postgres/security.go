@@ -76,6 +76,7 @@ var sealedColumns = [][3]string{
 	{"sso_connections", "id", "saml_sp_key_enc"},
 	{"notification_channels", "id", "url_sealed"},
 	{"notification_channels", "id", "secret_sealed"},
+	{"export_destinations", "org_id", "secret_sealed"},
 }
 
 // ResealSecrets passes every sealed value to reseal and stores the result when it reports a change, in one

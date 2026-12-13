@@ -78,7 +78,7 @@ func TestEcommerceInvalid(t *testing.T) {
 		{"order id too long", `{"site":5,"type":"order","url":"https://shop.de/","order_id":"` + strings.Repeat("x", 101) + `"}`},
 		{"negative revenue", `{"site":5,"type":"order","url":"https://shop.de/","order_id":"a","revenue":-1}`},
 		{"huge tax", `{"site":5,"type":"order","url":"https://shop.de/","order_id":"a","tax":1e13}`},
-		{"other currency", `{"site":5,"type":"order","url":"https://shop.de/","order_id":"a","currency":"USD"}`},
+		{"currency without a reference rate", `{"site":5,"type":"order","url":"https://shop.de/","order_id":"a","currency":"ARS"}`},
 		{"unknown currency", `{"site":5,"type":"order","url":"https://shop.de/","order_id":"a","currency":"EURO"}`},
 		{"lower-case currency", `{"site":5,"type":"order","url":"https://shop.de/","order_id":"a","currency":"eur"}`},
 		{"too many items", `{"site":5,"type":"cart_update","url":"https://shop.de/",` + item(many) + `}`},

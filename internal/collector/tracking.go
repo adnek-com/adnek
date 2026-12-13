@@ -33,6 +33,9 @@ const (
 	xdMaxSkew = 2 * time.Minute
 )
 
+// propScroll is the scroll depth prop of a page_engagement event: the deepest scroll of the page in % (0-100).
+const propScroll = "scroll"
+
 // vitalMax is the largest accepted value per Web Vital prop (ms; CLS unitless): beyond it the measurement is broken.
 var vitalMax = map[string]float64{"lcp": 120_000, "inp": 60_000, "fcp": 120_000, "ttfb": 120_000, "cls": 100}
 
@@ -58,6 +61,14 @@ func validateExt(p *payload) error {
 			return fmt.Errorf("engaged must be 0-%d milliseconds", maxEngagedMS)
 		}
 		for k, v := range p.Props {
+			if k == propScroll { // scroll depth in % (semantic avg_scroll_depth); a broken one is dropped, not the report
+				if f, err := strconv.ParseFloat(v, 64); err == nil && f >= 0 && f <= 100 {
+					p.Props[k] = strconv.Itoa(int(math.Round(f)))
+				} else {
+					delete(p.Props, k)
+				}
+				continue
+			}
 			hi, ok := vitalMax[k]
 			f, err := strconv.ParseFloat(v, 64)
 			if !ok || err != nil || math.IsNaN(f) || f < 0 || f > hi {

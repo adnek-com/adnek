@@ -1,3 +1,4 @@
+import type { UseQueryResult } from '@tanstack/react-query'
 import { Badge } from '@/components/ui/badge'
 import {
   DialogDescription,
@@ -11,36 +12,97 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { formatDuration } from '@/lib/format'
 import { t } from '@/lib/i18n'
 import { deviceText, fullTime, money, placeText, shortDay, VisitRow } from './visit-row'
-import { pseudonym, useVisitor, type VisitorProfile } from './visits-api'
+import { type ProfileSummary, pseudonym, useUserProfile, useVisitor } from './visits-api'
+
+interface PanelProps {
+  siteId: number
+  tz: string
+  currency: string
+  returnTo?: HTMLElement | null
+  onClose: () => void
+}
 
 /**
  * The visitor profile: a side panel with the pseudonym, its lifetime
  * in words, totals, devices, locations, goals and the visits. Esc closes; focus returns to the
  * pseudonym button (`returnTo`).
  */
-export function VisitorPanel({
+export function VisitorPanel({ visitorKey, ...props }: PanelProps & { visitorKey: string }) {
+  const q = useVisitor(props.siteId, visitorKey)
+  const p = q.data
+  return (
+    <ProfileSheet
+      {...props}
+      q={q}
+      name={`Visitor ${pseudonym(visitorKey)}`}
+      badge={p && (p.persistent ? t('Consented id') : t('Daily pseudonym'))}
+      description={
+        !p
+          ? t('Pseudonymous visitor. Viewing this profile is recorded in the audit log.')
+          : p.persistent
+            ? t(
+                'This visitor agreed to be recognised, so their id is kept across days. Visits of the last 366 days are shown.',
+              )
+            : t(
+                'Without consent the visitor id changes every day, so this profile covers one day only. The same person on another day is a different visitor here.',
+              )
+      }
+      errorTitle={t("This visitor couldn't load.")}
+    />
+  )
+}
+
+/**
+ * The user profile (P-08): every visit with one pseudonymised user id, from all its devices, in the
+ * same panel as a visitor profile. Opened from the User IDs report.
+ */
+export function UserPanel({ userId, ...props }: PanelProps & { userId: string }) {
+  const q = useUserProfile(props.siteId, userId)
+  const p = q.data
+  return (
+    <ProfileSheet
+      {...props}
+      q={q}
+      name={t('User {id}', { id: userId.slice(0, 8) })}
+      badge={t('User ID')}
+      description={
+        p
+          ? t(
+              '{count} browsers or devices. Visits with this user ID in the last 366 days are shown.',
+              {
+                count: p.visitors,
+              },
+            )
+          : t('Pseudonymous user. Viewing this profile is recorded in the audit log.')
+      }
+      errorTitle={t("This user couldn't load.")}
+    />
+  )
+}
+
+function ProfileSheet({
   siteId,
-  visitorKey,
   tz,
   currency,
   returnTo,
   onClose,
-}: {
-  siteId: number
-  visitorKey: string
-  tz: string
-  currency: string
-  returnTo?: HTMLElement | null
-  onClose: () => void
+  q,
+  name,
+  badge,
+  description,
+  errorTitle,
+}: PanelProps & {
+  q: UseQueryResult<ProfileSummary, unknown>
+  name: string
+  badge?: string | false
+  description: string
+  errorTitle: string
 }) {
-  const q = useVisitor(siteId, visitorKey)
-  const p = q.data
-  const name = `Visitor ${pseudonym(visitorKey)}`
   return (
     <Sheet open onOpenChange={(o) => !o && onClose()}>
       <SheetContent
         variant="overlay"
-        aria-describedby="visitor-lifetime"
+        aria-describedby="profile-lifetime"
         onCloseAutoFocus={(e) => {
           if (returnTo?.isConnected) {
             e.preventDefault()
@@ -51,19 +113,9 @@ export function VisitorPanel({
         <DialogHeader>
           <DialogTitle className="flex flex-wrap items-center gap-2">
             <span className="font-mono">{name}</span>
-            {p && <Badge>{p.persistent ? t('Consented id') : t('Daily pseudonym')}</Badge>}
+            {badge && <Badge>{badge}</Badge>}
           </DialogTitle>
-          <DialogDescription id="visitor-lifetime">
-            {!p
-              ? t('Pseudonymous visitor. Viewing this profile is recorded in the audit log.')
-              : p.persistent
-                ? t(
-                    'This visitor agreed to be recognised, so their id is kept across days. Visits of the last 366 days are shown.',
-                  )
-                : t(
-                    'Without consent the visitor id changes every day, so this profile covers one day only. The same person on another day is a different visitor here.',
-                  )}
-          </DialogDescription>
+          <DialogDescription id="profile-lifetime">{description}</DialogDescription>
         </DialogHeader>
         {q.isPending ? (
           <div className="flex flex-col gap-3">
@@ -73,7 +125,7 @@ export function VisitorPanel({
         ) : q.isError ? (
           <EmptyState
             error
-            title={t("This visitor couldn't load.")}
+            title={errorTitle}
             className="px-0"
             onRetry={() => q.refetch()}
             details={q.error instanceof Error ? q.error.message : undefined}
@@ -92,7 +144,7 @@ function Profile({
   tz,
   currency,
 }: {
-  p: VisitorProfile
+  p: ProfileSummary
   siteId: number
   tz: string
   currency: string

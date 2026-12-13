@@ -84,16 +84,20 @@ const hex = (bytes: Uint8Array) =>
 // ponytail: hash-based routers are not tracked; add a data-hash option if someone needs it.
 const page = () => location.href.split('#')[0]
 
-export function init(): void {
+// init() reads its options from the snippet's data- attributes; the npm package (index.ts) passes them as cfg
+// instead (no script element: no default endpoint, and the package starts the extension itself).
+export function init(cfg?: Record<string, string>): void {
   const w = window as unknown as { adnek?: Command }
   if (w.adnek?.l) return // loaded twice
-  const script = (document.currentScript ||
-    document.querySelector('script[data-site]')) as HTMLScriptElement | null
-  if (!script) return
-  const data = script.dataset
+  const script = cfg
+    ? undefined
+    : ((document.currentScript ||
+        document.querySelector('script[data-site]')) as HTMLScriptElement | null)
+  const data = cfg || script?.dataset
+  if (!data) return
   const site = Number(data.site)
   if (!(site > 0 && Number.isInteger(site))) return
-  const api = data.api || (script.src && `${new URL(script.src).origin}/api/event`)
+  const api = data.api || (script?.src && `${new URL(script.src).origin}/api/event`)
   if (!api) return
   // Debug mode (data-debug="true" or ?adnek_debug=1): requests wait in dq for the console logger of adnek-ext.js
   // (debug in ext.ts), which sends them and logs their fate.
@@ -118,6 +122,7 @@ export function init(): void {
   let engaged = 0 // visible ms of the current page up to `shown`
   let pv = '' // id of the page in `last`: its engagement reports share it, the server keeps their max (§3)
   let act = 0 // last user input (heartbeat)
+  let sd = 0 // scroll depth of the page in `last`, % (depth)
   let timer: ReturnType<typeof setTimeout> | undefined
   // data-heartbeat: first heartbeat after this many seconds (default 15, 0 = off), doubling up to 4 minutes.
   const hb = Number(data.heartbeat ?? 15) * 1e3
@@ -233,11 +238,25 @@ export function init(): void {
       shown = Date.now()
     }
     const ms = Math.min(engaged, 18e5)
-    const v = b !== 1 && vitals && Object.keys(vitals).length ? cleanProps(vitals) : undefined
+    const v = b !== 1 && vitals && Object.keys(vitals).length ? vitals : undefined
     if (v) vitals = undefined
     if (last && (ms > 0 || v) && Date.now() - sentAt < 174e4)
-      send({ type: 'page_engagement', url: last, name: pv, engaged: Math.round(ms), props: v })
+      send({
+        type: 'page_engagement',
+        url: last,
+        name: pv,
+        engaged: Math.round(ms),
+        // Scroll depth only with the heartbeat on (the Behavior feature; data-heartbeat="0" is off).
+        props: cleanProps({ ...v, scroll: hb > 0 ? depth() : null }),
+      })
   }
+  // Scroll depth (props.scroll): the deepest viewport bottom of the page in % of the document height, so a page that
+  // fits the viewport is 100. The collector drops a value outside 0-100 (an empty document).
+  const depth = () =>
+    (sd = Math.max(
+      sd,
+      Math.round((100 * (scrollY + innerHeight)) / document.documentElement.scrollHeight),
+    ))
   // Heartbeat (§3): while the page is visible and there was input since the last request, the engaged time so far
   // goes out after g ms, then twice as long (max 4 min), restarting per pageview. A killed tab or browser keeps it.
   const beat = (g: number) => {
@@ -250,6 +269,7 @@ export function init(): void {
   }
   for (const t of ['pointerdown', 'pointermove', 'keydown', 'scroll'])
     addEventListener(t, () => (act = Date.now()), { capture: true, passive: true })
+  addEventListener('scroll', depth, { capture: true, passive: true })
   addEventListener('visibilitychange', () => {
     if (document.hidden) flush()
     shown = document.hidden ? 0 : Date.now()
@@ -261,7 +281,7 @@ export function init(): void {
     flush()
     lk = key()
     last = o.url ? new URL(String(o.url), location.href).href : page()
-    engaged = 0
+    engaged = sd = 0
     pv = Date.now().toString(36)
     beat(hb)
     send({
@@ -383,10 +403,11 @@ export function init(): void {
   document.addEventListener('click', onClick, { capture: true, passive: true })
   document.addEventListener('auxclick', onClick, { capture: true, passive: true })
 
-  // Web Vitals, content tracking and link decoration live in adnek-ext.js (§8), loaded only when enabled.
-  if ((data.vitals === 'true' || data.content === 'true' || xdHosts[0] || dq) && script.src) {
+  // Web Vitals, content tracking and link decoration live in adnek-ext.js (§8), loaded only when enabled, from next
+  // to the script: <name>-ext.js for <name>.js (adnek.js, the tracking host alias a.js, a proxy's s.js).
+  if ((data.vitals === 'true' || data.content === 'true' || xdHosts[0] || dq) && script?.src) {
     const x = document.createElement('script')
-    x.src = new URL('adnek-ext.js', script.src).href
+    x.src = script.src.replace(/\.js(\?|$)/, '-ext.js$1')
     document.head.append(x)
   }
 

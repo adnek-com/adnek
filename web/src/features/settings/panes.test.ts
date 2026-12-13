@@ -101,9 +101,11 @@ describe('settings panes', () => {
 })
 
 describe('settings panes of a group', () => {
-  it('lists only General and Features for a group', () => {
+  it('lists only General, Features and the setup checklist for a group', () => {
     const group = { id: 9, kind: 'group', name: 'Sprona web', features: [] } as never
     const site = visiblePanes(group).filter((p) => p.group === 'site')
-    expect(site.map((p) => p.id)).toEqual(['general', 'features'])
+    expect(site.map((p) => p.id)).toEqual(['general', 'features', 'setup'])
+    // Its Tracking row holds only the checklist.
+    expect(sectionPanes('tracking', group).map((p) => p.id)).toEqual(['setup'])
   })
 })

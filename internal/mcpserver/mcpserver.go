@@ -73,10 +73,16 @@ type Options struct {
 	CrossSite CrossSiteReader
 	// Journeys computes a group's journeys (behind the query limit; journeys.go); nil: get_journeys is not offered.
 	Journeys semantic.JourneysFunc
+	// Retention computes cohort tables (behind the query limit; retention.go); nil: get_retention is not offered.
+	Retention semantic.RetentionFunc
 	// CalcMetrics lists calculated metrics for get_catalog (props.go); nil: get_catalog lists built-in metrics only.
 	CalcMetrics CalcSource
 	// PropKeys lists custom property keys (behind the query limit); nil: list_event_props is not offered.
 	PropKeys semantic.PropKeysFunc
+	// Attribution credits conversions across visits (behind the query limit; attribution.go); nil: get_attribution is not
+	// offered. ChannelRules describes the org's custom channel rules under custom_channel in get_catalog; nil: not described.
+	Attribution  semantic.AttributionFunc
+	ChannelRules ChannelRuleSource
 }
 
 // Challenger builds the OAuth challenges of /mcp; *oauth.Server implements it.
@@ -95,7 +101,8 @@ var toolPerms = map[string]authz.Permission{
 	"get_transitions": authz.StatsRead, "list_funnels": authz.StatsRead, "run_funnel": authz.StatsRead,
 	"get_insights": authz.StatsRead, "list_reports": authz.StatsRead, "list_annotations": authz.StatsRead,
 	"create_annotation": authz.AnnotationsWrite, "get_own_website_traffic": authz.StatsRead,
-	"get_journeys": authz.StatsRead, "list_event_props": authz.StatsRead,
+	"get_journeys": authz.StatsRead, "list_event_props": authz.StatsRead, "get_retention": authz.StatsRead,
+	"get_attribution": authz.StatsRead,
 }
 
 // writeTools change data. For every client type (OAuth grants, personal and service tokens) they are listed and
@@ -130,7 +137,7 @@ const queryDescription = `Run an analytics query: metrics, optionally grouped by
 - metrics: ids from get_catalog, e.g. ["visitors","pageviews"]. Exit pages: dimensions ["page"], metrics ["exits","visits","exit_rate"]. Visit metrics bounce_rate (percent) and avg_visit_duration (seconds) are computed per visit; a visit counts on the day it starts. Goals: conversions and conversion_rate (visits reaching any active goal), or per goal goal:<id>:conversions, goal:<id>:conversion_rate, goal:<id>:revenue (ids from list_goals); they cover the whole history. Ecommerce: revenue, orders, average_order_value (amounts in the site currency of list_sites; sites with different currencies only per site, dimension site, without totals), visit metrics ecommerce_conversion_rate, abandoned_carts, revenue_per_visit, cart_visits, order_visits.
 - products: dimensions product_sku, product_name, product_category read the items of orders, carts and product views; they combine only with revenue (price × quantity, no tax or shipping), orders, products_sold, product_views, site and an interval, e.g. top products: {"metrics":["revenue","products_sold"],"dimensions":["product_name"]}.
 - dimensions: optional ids from get_catalog (or props.<key> for custom properties), e.g. ["channel"], ["entry_page"], ["site"] (compare sites). Visit metrics only combine with visit-level dimensions (not page, url, title, host, event_name, props.*).
-- tracking (per action, event-level): site search searches, search_visits, searches_per_visit, no_result_searches with dimensions search_keyword, search_no_result, search_category; avg_time_on_page (engaged seconds per pageview, e.g. by page); Web Vitals lcp_p75, inp_p75, cls_p75, fcp_p75, ttfb_p75 (ms, CLS unitless; good/poor thresholds in get_catalog) with vitals_samples and dimensions lcp_rating, inp_rating, cls_rating; content_impressions, content_interactions, content_interaction_rate by content_name, content_piece, content_target; users and user_visits (pseudonymised user ids). Custom dimensions: list_custom_dimensions gives props.<key> or visit_props.<key>.
+- tracking (per action, event-level): site search searches, search_visits, searches_per_visit, no_result_searches with dimensions search_keyword, search_no_result, search_category; avg_time_on_page (engaged seconds per pageview, e.g. by page); avg_scroll_depth (deepest scroll per pageview, percent) and the visit buckets scroll_depth; Web Vitals lcp_p75, inp_p75, cls_p75, fcp_p75, ttfb_p75 (ms, CLS unitless; good/poor thresholds in get_catalog) with vitals_samples and dimensions lcp_rating, inp_rating, cls_rating; content_impressions, content_interactions, content_interaction_rate by content_name, content_piece, content_target; users and user_visits (pseudonymised user ids). Custom dimensions: list_custom_dimensions gives props.<key> or visit_props.<key>.
 - interval: optional hour|day|week|month for a time series; adds a leading "date" column.
 - filters: optional, ANDed, e.g. [{"dimension":"country","op":"in","values":["DE","AT"]}]. Ops: eq, neq, contains, not_contains, starts_with, in, not_in.
 - segment_id: optional saved segment from list_segments; its filters are ANDed with filters.
@@ -177,8 +184,10 @@ func Handler(o Options) http.Handler {
 	t.addFunnels(srv, readOnly)
 	t.addSegments(srv, readOnly)
 	t.addExplore(srv, readOnly)
-	t.addNetwork(srv, readOnly)  // network.go: get_own_website_traffic
-	t.addJourneys(srv, readOnly) // journeys.go: get_journeys
+	t.addNetwork(srv, readOnly)     // network.go: get_own_website_traffic
+	t.addJourneys(srv, readOnly)    // journeys.go: get_journeys
+	t.addRetention(srv, readOnly)   // retention.go: get_retention
+	t.addAttribution(srv, readOnly) // attribution.go: get_attribution
 	srv.AddReceivingMiddleware(filterTools, scopeTenant)
 
 	// Stateless: no server->client requests are needed, and it scales horizontally without sticky sessions.
@@ -439,7 +448,15 @@ func (t tools) getCatalog(ctx context.Context, req *mcp.CallToolRequest, _ struc
 			slog.WarnContext(ctx, "list calculated metrics", "err", err)
 		}
 	}
-	return nil, CatalogOutput{Metrics: metrics, Dimensions: t.o.Catalog.DimensionsFor(visitor)}, nil
+	dims := t.o.Catalog.DimensionsFor(visitor)
+	if t.o.ChannelRules != nil { // attribution.go: custom_channel lists the org's rules
+		if rules, err := t.o.ChannelRules.ChannelRules(ctx, p.OrgID); err == nil {
+			dims = semantic.ChannelRulesDimensions(dims, rules)
+		} else {
+			slog.WarnContext(ctx, "channel rules", "err", err)
+		}
+	}
+	return nil, CatalogOutput{Metrics: metrics, Dimensions: dims}, nil
 
 }
 

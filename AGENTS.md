@@ -51,8 +51,8 @@ Commit generated files (`internal/storage/postgres/pgdb`, `api/openapi.json`, `w
   must not import `internal/storage/...` or `internal/app`. Declare a small interface at the consumer; only
   `internal/app` (and admin commands in `cmd/adnek`) wire concrete implementations.
 - Storage packages import only `internal/event` and `internal/sites` (`storage/postgres` also `internal/iam`,
-  `internal/authz`, `internal/oauth`, `internal/audit`, `internal/notify` and `internal/sso`, for their store types
-  only).
+  `internal/authz`, `internal/oauth`, `internal/audit`, `internal/notify`, `internal/sso` and `internal/export`, for
+  their store types only).
 - The raw client IP never leaves `internal/collector`. Never log IPs, tokens or full user agents.
 - Public docs (`docs/`, root Markdown files) describe adnek on its own terms; `go test ./docs/` enforces their scope
   and checks every link.

@@ -18,6 +18,7 @@ import {
   Moon,
   PanelLeft,
   Plus,
+  Repeat,
   Rows3,
   Settings,
   ShieldCheck,
@@ -207,6 +208,19 @@ export function AppPalette({
                 })) as never,
               }),
           },
+          {
+            id: 'subscriptions',
+            label: t('Subscriptions'),
+            group: 'Go to' as const,
+            icon: Repeat,
+            keywords: ['MRR', 'Trials', 'Churn', 'Renewals', 'Plans'],
+            onSelect: () =>
+              navigate({
+                to: '/sites/$siteId/subscriptions',
+                params: { siteId },
+                search: keep as never,
+              }),
+          },
           // Feature modules that are off stay findable with a hint.
           {
             id: 'engagement',
@@ -217,6 +231,19 @@ export function AppPalette({
             onSelect: () =>
               navigate({
                 to: '/sites/$siteId/engagement',
+                params: { siteId },
+                search: keep as never,
+              }),
+          },
+          {
+            id: 'retention',
+            label: t('Retention'),
+            group: 'Go to' as const,
+            icon: Split,
+            keywords: ['Cohorts', 'Returning users', 'Week 1 retention', 'Churn'],
+            onSelect: () =>
+              navigate({
+                to: '/sites/$siteId/retention',
                 params: { siteId },
                 search: keep as never,
               }),
@@ -564,6 +591,7 @@ function moduleOfItem(id: string): FeatureId | undefined {
       insights: 'insights',
       funnels: 'funnels',
       'new-funnel': 'funnels',
+      subscriptions: 'subscriptions',
       'area-search': 'internal_search',
       'area-content': 'content',
     } as Record<string, FeatureId>

@@ -77,6 +77,7 @@ Go modules linked into the adnek binary:
 
 Data embedded in the adnek binary:
   crawler-user-agents (github.com/monperrus/crawler-user-agents), bot list
+  ECB euro foreign exchange reference rates (www.ecb.europa.eu), exchange rates
 
 JavaScript packages of the web UI:
   @floating-ui/core 1.8.0 (MIT)
@@ -3506,6 +3507,21 @@ FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR
 COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER
 IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
 CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+==============================================================================
+Used by: ECB euro foreign exchange reference rates (www.ecb.europa.eu), exchange rates (LICENSE)
+==============================================================================
+
+eurofxref-hist-90d.xml: euro foreign exchange reference rates of the last 90 days, as published by the
+European Central Bank at https://www.ecb.europa.eu/stats/eurofxref/eurofxref-hist-90d.xml (refreshed with
+`make fx`). adnek's worker also fetches the daily file
+https://www.ecb.europa.eu/stats/eurofxref/eurofxref-daily.xml (ADNEK_FX_RATES_URL).
+
+Source: European Central Bank (ECB), euro foreign exchange reference rates. The ECB permits reproduction of its
+statistics provided that the source is acknowledged; see the ECB's copyright and disclaimer notice at
+https://www.ecb.europa.eu/home/disclaimer/html/index.en.html. The rates are published for information purposes
+only; the ECB accepts no responsibility for their use. adnek uses them to convert reported amounts between
+currencies in analytics reports, not for transactions.
 
 ==============================================================================
 Used by: @floating-ui/core 1.8.0 (MIT) (LICENSE)

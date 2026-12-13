@@ -1,9 +1,11 @@
+import { UserCheck } from 'lucide-react'
 import { type FormEvent, useId, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { ComboboxList } from '@/components/ui/combobox'
 import { Input, Label } from '@/components/ui/input'
 import { Select } from '@/components/ui/select'
 import { useCan } from '@/features/iam/api'
+import { usePrivacy } from '@/features/privacy/privacy-api'
 import { useCustomDimensions } from '@/features/tracking/tracking-api'
 import { toRecords, useStats } from '@/lib/api/client'
 import { AREAS, dimensionName } from '@/lib/areas'
@@ -40,12 +42,25 @@ export function FilterBuilder({
     ...DIMENSIONS.filter((d) => canVisits || !AREAS.find((a) => a.label === d.group)?.perm),
     ...custom.map((d) => ({ value: d.dimension, label: d.name, group: t('Custom dimensions') })),
   ]
+  // The logged-in users shortcut: shown where user ids can exist (a group: on any member).
+  const userIds = usePrivacy(site.kind === 'group' ? undefined : site.id).data?.user_id_enabled
+  const signedIn = site.kind === 'group' || Boolean(userIds)
   const nameOf = (id: string) => custom.find((d) => d.dimension === id)?.name ?? dimensionName(id)
 
   if (!dimension) {
     return (
       <div className="w-72">
         <p className="px-2 pt-1 pb-2 text-headline text-fg-muted">{t('Filter by')}</p>
+        {signedIn && !initial && (
+          <Button
+            variant="ghost"
+            className="mb-1 w-full justify-start"
+            onClick={() => onApply({ dimension: 'signed_in', op: 'is', values: ['yes'] })}
+          >
+            <UserCheck aria-hidden="true" />
+            {t('Logged-in users only')}
+          </Button>
+        )}
         <ComboboxList
           options={options}
           groups={AREAS.map((a) => a.label)}

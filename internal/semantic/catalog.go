@@ -6,6 +6,8 @@ package semantic
 import (
 	"strings"
 	"time"
+
+	"github.com/adnek-com/adnek/internal/sites"
 )
 
 // Metric units.
@@ -83,6 +85,8 @@ type Catalog struct {
 	// target; netInternal resolves the internal network dimensions.
 	netReferrer, netOutlink string
 	netInternal             bool
+
+	channelRules []sites.ChannelRule // custom_channel rules of the queried org (channels.go, withChannelRules)
 }
 
 // RawOnly returns a copy of c that compiles every query against raw events, never the visits table.
@@ -116,7 +120,7 @@ func (c *Catalog) WithSessionTimeout(d time.Duration) *Catalog {
 const sessionInner = "SELECT session_id, any(visitor_id) AS s_visitor, min(ts) AS s_start, countIf(type NOT IN " + passiveTypes + ") AS s_actions," +
 	" countIf(type = 'pageview'%[1]s) AS s_pv, countIf(type = 'event'%[1]s) AS s_ev, countIf(type = 'outlink'%[1]s) AS s_ol," +
 	" countIf(type = 'download'%[1]s) AS s_dl, (toUnixTimestamp64Milli(max(ts)) - toUnixTimestamp64Milli(min(ts))) / 1000 AS s_dur," +
-	" countIf(type = 'order') AS s_ord, countIf(type = 'cart_update') AS s_cart, sumIf(revenue, type = 'order') AS s_rev" +
+	" countIf(type = 'order') AS s_ord, countIf(type = 'cart_update') AS s_cart, sumIf(revenue, type IN ('order', 'refund')) AS s_rev" +
 	", countIf(type = 'app_install'%[1]s) AS s_inst, countIf(type = 'app_update'%[1]s) AS s_upd, countIf(" + exceptionRows + "%[1]s) AS s_exc," +
 	" countIf(" + crashRows + "%[1]s) AS s_crash, countIf(" + crashRows + ") AS s_crashed"
 
@@ -310,6 +314,7 @@ func DefaultCatalog() *Catalog {
 	dims = append(dims, engagementDimensions()...)
 	metrics, dims = append(metrics, trackingMetrics()...), append(dims, trackingDimensions()...) // tracking.go
 	metrics, dims = append(metrics, appMetrics()...), append(dims, appDimensions()...)           // apps.go
+	dims = append(dims, customChannelDimension())                                                // channels.go
 	c := &Catalog{metrics: metrics, dimensions: dims, metricByID: map[string]Metric{}, dimByID: map[string]Dimension{},
 		visitGap: 30 * time.Minute} // the ADNEK_SESSION_TIMEOUT default
 	for _, m := range metrics {
@@ -363,6 +368,9 @@ func (c *Catalog) dimension(id string) (d Dimension, args []any, ok bool) {
 			return Dimension{}, nil, false
 		}
 		return visitPropDimension(id, key), nil, true
+	}
+	if id == customChannelDim { // channels.go: the org's rules over the (network-aware) channel
+		return c.customChannel(), nil, true
 	}
 	if d, ok := c.networkDimension(id); ok { // network.go: own_websites channel, internal network dimensions
 		return d, nil, true

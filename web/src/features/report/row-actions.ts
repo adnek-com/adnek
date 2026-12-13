@@ -1,5 +1,5 @@
 import { useNavigate } from '@tanstack/react-router'
-import { Copy, ExternalLink, Filter, FilterX, PanelRightOpen, Split } from 'lucide-react'
+import { Copy, ExternalLink, Filter, FilterX, PanelRightOpen, Split, UserRound } from 'lucide-react'
 import type { RowAction } from '@/components/ui/data-table'
 import { areaOfDimension } from '@/lib/areas'
 import { copyText } from '@/lib/clipboard'
@@ -59,6 +59,28 @@ export function useRowGestures(dimension: string) {
                   sort: undefined,
                   metric: undefined,
                   page: raw(r),
+                } as never,
+              }),
+          },
+        ]
+      : []),
+    // User IDs: every visit of the user, from all devices (P-08; the visits log's user panel).
+    ...(dimension === 'user_id' && site.kind !== 'group'
+      ? [
+          {
+            label: t('User profile'),
+            icon: UserRound,
+            hidden: (r: Row) => !raw(r),
+            onSelect: (r: Row) =>
+              navigate({
+                to: '/sites/$siteId/visits',
+                params: { siteId: String(site.id) },
+                search: {
+                  ...search,
+                  tab: undefined,
+                  sort: undefined,
+                  metric: undefined,
+                  user: raw(r),
                 } as never,
               }),
           },

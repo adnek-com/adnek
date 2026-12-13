@@ -26,6 +26,7 @@ type VisitLog interface {
 	Visits(ctx context.Context, orgID, siteID uint32, q semantic.VisitsQuery) (*semantic.VisitList, error)
 	Visit(ctx context.Context, orgID, siteID uint32, key string) (*semantic.VisitDetail, uint64, error)
 	Visitor(ctx context.Context, orgID, siteID uint32, key string) (*semantic.VisitorProfile, uint64, error)
+	User(ctx context.Context, orgID, siteID uint32, userID string) (*semantic.UserProfile, error)
 }
 
 // VisitsInput is the request of listVisits.
@@ -64,6 +65,17 @@ type VisitorInput struct {
 // VisitorOutput is the response of getVisitorProfile.
 type VisitorOutput struct {
 	Body *semantic.VisitorProfile
+}
+
+// UserProfileInput is the request of getUserProfile.
+type UserProfileInput struct {
+	ID     uint32 `path:"id" doc:"The website or app (site id)"`
+	UserID string `path:"user_id" maxLength:"64" doc:"Pseudonymised user id (64 hex characters) as the user_id dimension shows it."`
+}
+
+// UserProfileOutput is the response of getUserProfile.
+type UserProfileOutput struct {
+	Body *semantic.UserProfile
 }
 
 const visitsNote = " Visitor-level data: needs visits:read and the site's visitor log switch (403 visitor_data otherwise); " +
@@ -184,12 +196,46 @@ func registerVisits(api huma.API, h *handlers) {
 		h.auditVisitor(ctx, s, vid, "profile", res.VisitCount)
 		return &VisitorOutput{Body: res}, nil
 	})
+
+	huma.Register(api, op(huma.Operation{
+		OperationID: "getUserProfile", Method: http.MethodGet, Path: "/api/v1/sites/{id}/users/{user_id}",
+		Summary: "User profile",
+		Description: "Every visit of the last 366 days with at least one action carrying this user id (the whole visit, from " +
+			"every device and browser), with totals, devices, locations and converted goals (at most 200 visits). The id is " +
+			"the pseudonymised user id of the user_id dimension (User IDs report), never the raw one." + visitsNote,
+		Tags: []string{"visits"},
+	}, string(authz.VisitsRead), false), func(ctx context.Context, in *UserProfileInput) (*UserProfileOutput, error) {
+		_, s, err := h.visitorSite(ctx, in.ID)
+		if err != nil {
+			return nil, err
+		}
+		res, err := h.o.Visits.User(ctx, s.OrgID, s.ID, in.UserID)
+		if err != nil {
+			return nil, visitsError(ctx, err, "user")
+		}
+		target := ""
+		if h.o.AuditIDs != nil {
+			target = h.o.AuditIDs.Hash(s.OrgID, in.UserID)
+		}
+		h.audit(ctx, audit.Event{OrgID: s.OrgID, SiteID: s.ID, Action: "visits.read", TargetType: "user", TargetID: target,
+			Details: map[string]any{"view": "profile", "rows": res.VisitCount}})
+		return &UserProfileOutput{Body: res}, nil
+	})
 }
 
 // visitorSite authorizes visits:read on one site: invisible sites are 404; a role without visitor
 // data and a site whose visitor log is off are both 403 visitor_data (the detail tells them apart). Denials are
 // audited (§4.8: every denial of visits:read).
 func (h *handlers) visitorSite(ctx context.Context, id uint32) (authz.Principal, sites.Site, error) {
+	p, s, err := h.visitorAccess(ctx, id)
+	if err == nil && h.o.Visits == nil {
+		err = huma.Error503ServiceUnavailable("the visits log is not available")
+	}
+	return p, s, err
+}
+
+// visitorAccess is visitorSite without the visits log: the authorization and the audited denial.
+func (h *handlers) visitorAccess(ctx context.Context, id uint32) (authz.Principal, sites.Site, error) {
 	p, s, err := h.site(ctx, authz.VisitsRead, id)
 	var pe *Problem
 	if err != nil && errors.As(err, &pe) && pe.Status == http.StatusForbidden {
@@ -200,9 +246,6 @@ func (h *handlers) visitorSite(ctx context.Context, id uint32) (authz.Principal,
 			return p, s, problem(http.StatusForbidden, authz.ReasonVisitorData,
 				"the visitor log is turned off for this site; an admin can turn it on in Settings › Site › General")
 		}
-	}
-	if err == nil && h.o.Visits == nil {
-		err = huma.Error503ServiceUnavailable("the visits log is not available")
 	}
 	return p, s, err
 }

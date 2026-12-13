@@ -158,6 +158,17 @@ func (q *Queries) GetCalculatedMetric(ctx context.Context, arg GetCalculatedMetr
 	return i, err
 }
 
+const getChannelRules = `-- name: GetChannelRules :one
+SELECT rules FROM channel_rules WHERE org_id = $1
+`
+
+func (q *Queries) GetChannelRules(ctx context.Context, orgID int32) ([]byte, error) {
+	row := q.db.QueryRow(ctx, getChannelRules, orgID)
+	var rules []byte
+	err := row.Scan(&rules)
+	return rules, err
+}
+
 const getGoal = `-- name: GetGoal :one
 SELECT id, org_id, site_id, name, match_type, match_value, value, archived, created_at, updated_at, conditions, value_mode
 FROM goals WHERE org_id = $1 AND site_id = $2 AND id = $3
@@ -304,6 +315,21 @@ func (q *Queries) ListGoalsBySite(ctx context.Context, arg ListGoalsBySiteParams
 		return nil, err
 	}
 	return items, nil
+}
+
+const setChannelRules = `-- name: SetChannelRules :exec
+INSERT INTO channel_rules (org_id, rules) VALUES ($1, $2)
+ON CONFLICT (org_id) DO UPDATE SET rules = EXCLUDED.rules, updated_at = now()
+`
+
+type SetChannelRulesParams struct {
+	OrgID int32
+	Rules []byte
+}
+
+func (q *Queries) SetChannelRules(ctx context.Context, arg SetChannelRulesParams) error {
+	_, err := q.db.Exec(ctx, setChannelRules, arg.OrgID, arg.Rules)
+	return err
 }
 
 const updateCalculatedMetric = `-- name: UpdateCalculatedMetric :one

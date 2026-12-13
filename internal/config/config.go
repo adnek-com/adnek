@@ -60,6 +60,10 @@ type Config struct {
 	// GeoIPPath points to an MMDB file (DB-IP Lite or MaxMind). Empty => geo enrichment disabled.
 	GeoIPPath string `env:"ADNEK_GEOIP_PATH"`
 
+	// FXRatesURL is the ECB daily reference rate file the worker downloads to convert amounts in other currencies
+	// (internal/fx). "off" => no download: the rates embedded in the binary (90 days up to its release) are used.
+	FXRatesURL string `env:"ADNEK_FX_RATES_URL" envDefault:"https://www.ecb.europa.eu/stats/eurofxref/eurofxref-daily.xml"`
+
 	// TrustedProxies are CIDRs whose X-Forwarded-For (and X-Forwarded-Host) header is trusted.
 	TrustedProxies []netip.Prefix `env:"ADNEK_TRUSTED_PROXIES" envSeparator:","`
 
@@ -128,6 +132,9 @@ type Config struct {
 	// SSOPrivateIssuers lets single sign-on reach identity providers on private addresses and over http (an internal
 	// Keycloak or ADFS); off, issuer requests go through the SSRF guard like webhooks.
 	SSOPrivateIssuers bool `env:"ADNEK_SSO_PRIVATE_ISSUERS"`
+	// ExportPrivateEndpoints lets the raw data export write to buckets on private addresses and over http (an
+	// in-cluster MinIO); off, export endpoints must be https on public addresses (SSRF guard).
+	ExportPrivateEndpoints bool `env:"ADNEK_EXPORT_PRIVATE_ENDPOINTS"`
 	// AuditRetentionMonths is how long audit events are kept; gdpr.* and instance.* events at least 36 months.
 	// 0 keeps everything.
 	AuditRetentionMonths int `env:"ADNEK_AUDIT_RETENTION_MONTHS" envDefault:"13"`

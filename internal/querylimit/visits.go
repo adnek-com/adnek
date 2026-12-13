@@ -44,3 +44,13 @@ func (v VisitLog) Visitor(ctx context.Context, orgID, siteID uint32, key string)
 	defer release()
 	return v.log.Visitor(ctx, orgID, siteID, key)
 }
+
+// User is semantic.VisitLog.User behind the limit.
+func (v VisitLog) User(ctx context.Context, orgID, siteID uint32, userID string) (*semantic.UserProfile, error) {
+	release, err := v.l.Acquire(ctx, orgID)
+	if err != nil {
+		return nil, err
+	}
+	defer release()
+	return v.log.User(ctx, orgID, siteID, userID)
+}

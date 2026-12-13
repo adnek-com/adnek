@@ -109,6 +109,12 @@ type CalculatedMetric struct {
 	UpdatedAt time.Time
 }
 
+type ChannelRule struct {
+	OrgID     int32
+	Rules     []byte
+	UpdatedAt time.Time
+}
+
 type CustomDimension struct {
 	ID          int64
 	OrgID       int32
@@ -188,6 +194,32 @@ type EventWebhook struct {
 	UpdatedAt       time.Time
 }
 
+type ExportDestination struct {
+	OrgID        int32
+	Enabled      bool
+	Endpoint     string
+	Bucket       string
+	Prefix       string
+	Region       string
+	AccessKeyID  string
+	SecretSealed []byte
+	VisitorIds   bool
+	CreatedAt    time.Time
+	UpdatedAt    time.Time
+}
+
+type ExportRun struct {
+	OrgID      int32
+	SiteID     int32
+	Day        time.Time
+	Ok         bool
+	Attempts   int32
+	Events     int64
+	Visits     int64
+	Error      string
+	FinishedAt time.Time
+}
+
 type Funnel struct {
 	ID            int64
 	OrgID         int32
@@ -200,6 +232,12 @@ type Funnel struct {
 	Archived      bool
 	CreatedAt     time.Time
 	UpdatedAt     time.Time
+}
+
+type FxRate struct {
+	Day      time.Time
+	Currency string
+	Rate     float64
 }
 
 type Goal struct {

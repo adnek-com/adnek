@@ -68,7 +68,7 @@ func TestSessionsBackfillAndView(t *testing.T) {
 	}
 	// Before migration 00005 the events table has no ecommerce columns (before 00008 no device_model, before 00011 no app
 	// columns): write those rows with the columns of then.
-	old := len(columns) - 11
+	old := slices.Index(columns, "revenue") // the columns of 00001-00003
 	for b := range slices.Chunk(evs[:split], 300) {
 		batch, err := db.Conn.PrepareBatch(ctx, "INSERT INTO events ("+strings.Join(columns[:old], ", ")+")")
 		if err != nil {

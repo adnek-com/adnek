@@ -20,6 +20,14 @@ import { lower, t } from '@/lib/i18n'
 import { dimensionColumns, NoDataEmpty } from '../report/breakdown'
 import { MetricsPanel } from '../report/metrics-panel'
 import { useRowGestures } from '../report/row-actions'
+import {
+  AttributedBreakdown,
+  AttributionBar,
+  type AttributionModel,
+  DEFAULT_MODEL,
+  type Lookback,
+  useAttribution,
+} from './attribution'
 import { type Goal, goalMetric, matchSummary, useGoals } from './goals-api'
 import { GoalEditorSheet } from './goals-pane'
 
@@ -211,7 +219,14 @@ function GoalsTable({ goals }: { goals: Goal[] }) {
 }
 
 /** One goal: what converts, KPI strip + trend, and where conversions come from. */
-export function GoalDetail({ goalId }: { goalId: number }) {
+export function GoalDetail({
+  goalId,
+  attribution = { model: DEFAULT_MODEL, lookback: 30, onChange: () => {} },
+}: {
+  goalId: number
+  /** The attribution model and lookback of the breakdowns (URL state of the route). */
+  attribution?: AttributionState
+}) {
   const { site, search } = useSite()
   const goals = useGoals(site.id)
   const canEdit = useMayManage('goals:write')
@@ -300,13 +315,66 @@ export function GoalDetail({ goalId }: { goalId: number }) {
             )}
           </p>
           <MetricsPanel kpis={[metrics[0] as string, metrics[1] as string, 'visits']} />
-          <CardGrid layout="6-6">
-            {['channel', 'entry_page'].map((d) => (
-              <GoalBreakdown key={d} dimension={d} metrics={metrics} currency={site.currency} />
-            ))}
-          </CardGrid>
+          <GoalSources goal={goal} metrics={metrics} attribution={attribution} />
         </Stack>
       </SheetDock>
+    </>
+  )
+}
+
+export interface AttributionState {
+  model: AttributionModel
+  lookback: Lookback
+  onChange: (model: AttributionModel, lookback: Lookback) => void
+}
+
+/**
+ * Where conversions come from: the attribution bar, then Channels and Entry pages credited by the model, or
+ * counted on the converting visit (model "visit", or while filters select single visits).
+ */
+function GoalSources({
+  goal,
+  metrics,
+  attribution: { model, lookback, onChange },
+}: {
+  goal: Goal
+  metrics: string[]
+  attribution: AttributionState
+}) {
+  const { site, base } = useSite()
+  const filtered = Boolean(base.filters?.length)
+  const across = !filtered && model !== 'visit'
+  // Same query as the Channels card: shared through the query cache.
+  const summary = useAttribution(goal.id, 'channel', model, lookback, across)
+  const titles = { channel: t('Channels'), entry_page: t('Entry pages') }
+  return (
+    <>
+      <AttributionBar
+        model={model}
+        lookback={lookback}
+        onChange={onChange}
+        filtered={filtered}
+        identified={summary.data?.identified}
+        conversions={summary.data?.conversions}
+      />
+      <CardGrid layout="6-6">
+        {(['channel', 'entry_page'] as const).map((d) =>
+          across ? (
+            <AttributedBreakdown
+              key={d}
+              goalId={goal.id}
+              dimension={d}
+              model={model}
+              lookback={lookback}
+              title={titles[d]}
+              currency={site.currency}
+              hasValue={Boolean(goal.value)}
+            />
+          ) : (
+            <GoalBreakdown key={d} dimension={d} metrics={metrics} currency={site.currency} />
+          ),
+        )}
+      </CardGrid>
     </>
   )
 }

@@ -3,6 +3,8 @@
 package clickhouse
 
 import (
+	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -43,7 +45,18 @@ func TestVisitsRename(t *testing.T) {
 			Type: "pageview", URL: "https://shop.example/", Path: "/", Host: "shop.example", Channel: channel, Referrer: "https://blog.example/",
 			ReferrerHost: "blog.example", EntryPath: "/"}
 	}
-	if err := db.WriteEvents(ctx, []event.Event{ev(1, "a", "website", at), ev(1, "b", "website", at.Add(time.Minute)), ev(2, "c", "direct", at)}); err != nil {
+	// Written with the columns of 00011 (later migrations add more).
+	cols := columns[:slices.Index(columns, "platform")+1]
+	batch, err := db.Conn.PrepareBatch(ctx, "INSERT INTO events ("+strings.Join(cols, ", ")+")")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range []event.Event{ev(1, "a", "website", at), ev(1, "b", "website", at.Add(time.Minute)), ev(2, "c", "direct", at)} {
+		if err := batch.Append(row(&e)[:len(cols)]...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := batch.Send(); err != nil {
 		t.Fatal(err)
 	}
 	if err := Migrate(ctx, url); err != nil {

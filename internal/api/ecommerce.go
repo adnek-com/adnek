@@ -29,6 +29,7 @@ type OrdersOutput struct {
 // registerEcommerce adds the orders log. Products and categories are semantic queries (POST /api/v1/query with
 // product_sku, product_name or product_category).
 func registerEcommerce(api huma.API, h *handlers) {
+	registerSubscriptions(api, h) // subscriptions.go
 	huma.Register(api, op(huma.Operation{
 		OperationID: "listOrders", Method: http.MethodGet, Path: "/api/v1/sites/{id}/orders",
 		Summary: "List ecommerce orders",

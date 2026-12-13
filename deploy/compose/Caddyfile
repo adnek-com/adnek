@@ -31,7 +31,8 @@
 
 # Every other host name, e.g. analytics.example.org for www.example.org: certificate on demand (see `ask`), then
 # the same upstream. Caddy keeps the Host header, so adnek serves only the collector paths on a tracking host
-# (tracker scripts, event and compatible collector endpoints, /healthz) and 404 for everything else.
+# (tracker scripts, event and compatible collector endpoints, their neutral aliases /a.js, /e, …, /healthz) and 404
+# for everything else; no path list to keep here.
 https:// {
 	tls {
 		on_demand

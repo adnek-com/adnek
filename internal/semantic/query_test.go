@@ -23,10 +23,10 @@ func innerMatch(m string) string {
 	if m != "" {
 		m = " AND (" + m + ")"
 	}
-	return "SELECT session_id, any(visitor_id) AS s_visitor, min(ts) AS s_start, countIf(type NOT IN ('product_view', 'page_engagement', 'content_impression', 'app_install', 'app_update')) AS s_actions," +
+	return "SELECT session_id, any(visitor_id) AS s_visitor, min(ts) AS s_start, countIf(type NOT IN ('product_view', 'page_engagement', 'content_impression', 'app_install', 'app_update', 'refund')) AS s_actions," +
 		" countIf(type = 'pageview'" + m + ") AS s_pv, countIf(type = 'event'" + m + ") AS s_ev, countIf(type = 'outlink'" + m + ") AS s_ol," +
 		" countIf(type = 'download'" + m + ") AS s_dl, (toUnixTimestamp64Milli(max(ts)) - toUnixTimestamp64Milli(min(ts))) / 1000 AS s_dur," +
-		" countIf(type = 'order') AS s_ord, countIf(type = 'cart_update') AS s_cart, sumIf(revenue, type = 'order') AS s_rev" +
+		" countIf(type = 'order') AS s_ord, countIf(type = 'cart_update') AS s_cart, sumIf(revenue, type IN ('order', 'refund')) AS s_rev" +
 		", countIf(type = 'app_install'" + m + ") AS s_inst, countIf(type = 'app_update'" + m + ") AS s_upd, countIf(type = 'exception'" + m + ") AS s_exc," +
 		" countIf(type = 'exception' AND props['fatal'] = '1'" + m + ") AS s_crash, countIf(type = 'exception' AND props['fatal'] = '1') AS s_crashed"
 }
@@ -448,7 +448,7 @@ func TestCatalogMetadata(t *testing.T) {
 	}
 	wantSession := []string{"entry_page", "exit_page", "referrer_host", "channel", "search_engine", "social_network", "utm_source", "utm_medium", "utm_campaign", "utm_term", "utm_content",
 		"country", "region", "city", "device_type", "os", "browser", "browser_version", "screen", "language", "site",
-		"visit_hour", "visit_weekday", "visit_duration", "visit_actions", "engagement", "visit_bot", "visitor_type", "visit_number", "app_version", "app_build", "platform"}
+		"visit_hour", "visit_weekday", "visit_duration", "visit_actions", "engagement", "visit_bot", "visitor_type", "visit_number", "signed_in", "scroll_depth", "app_version", "app_build", "platform", "custom_channel"}
 	if !reflect.DeepEqual(session, wantSession) {
 		t.Errorf("session-level dimensions = %v, want %v", session, wantSession)
 	}

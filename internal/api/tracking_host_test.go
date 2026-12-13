@@ -74,7 +74,7 @@ func TestTrackingHostWrites(t *testing.T) {
 	// createSite takes the host and returns a snippet that loads from it.
 	resp = api.Post("/api/v1/sites", bearer("admin1"), map[string]any{"name": "New", "domain": "new.example.org", "timezone": "UTC",
 		"currency": "EUR", "tracking_host": "t.example.org"})
-	if resp.Code != 201 || !strings.Contains(resp.Body.String(), `src=\"https://t.example.org/adnek.js\"`) {
+	if resp.Code != 201 || !strings.Contains(resp.Body.String(), `src=\"https://t.example.org/a.js\"`) {
 		t.Errorf("create = %d: %s", resp.Code, resp.Body)
 	}
 	if resp := api.Post("/api/v1/sites", bearer("admin1"), map[string]any{"name": "Bad", "domain": "x.example.org", "timezone": "UTC",
@@ -98,7 +98,7 @@ func TestTrackingSetup(t *testing.T) {
 	resp = api.Get("/api/v1/sites/1/tracking-host", bearer("analyst1"))
 	_ = json.Unmarshal(resp.Body.Bytes(), &got)
 	if got.TrackingHost != "t.example.org" || got.CSP != "script-src https://t.example.org; connect-src https://t.example.org" ||
-		got.Snippet != `<script defer src="https://t.example.org/adnek.js" data-site="1" data-domains="example.org"></script>` { // shop.example.org is another website: no shared cookie domain
+		got.Snippet != `<script defer src="https://t.example.org/a.js" data-site="1" data-api="https://t.example.org/e" data-domains="example.org"></script>` { // shop.example.org is another website: no shared cookie domain
 		t.Errorf("with host: %+v", got)
 	}
 	if resp := api.Get("/api/v1/sites/3/tracking-host", bearer("admin1")); resp.Code != 404 {

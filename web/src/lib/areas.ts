@@ -91,6 +91,7 @@ export const METRICS: Record<string, MetricDef> = {
   searches_per_visit: { id: 'searches_per_visit', label: t('Searches per visit'), unit: 'ratio' },
   no_result_searches: { id: 'no_result_searches', label: t('Without results'), unit: 'count' },
   avg_time_on_page: { id: 'avg_time_on_page', label: t('Avg. time on page'), unit: 'seconds' },
+  avg_scroll_depth: { id: 'avg_scroll_depth', label: t('Avg. scroll depth'), unit: 'percent' },
   content_impressions: { id: 'content_impressions', label: t('Impressions'), unit: 'count' },
   content_interactions: { id: 'content_interactions', label: t('Interactions'), unit: 'count' },
   content_interaction_rate: {
@@ -135,8 +136,13 @@ export const AREAS: Area[] = [
     label: t('Pages'),
     icon: FileText,
     tabs: [
-      // Avg. time on page: engaged time per pageview; not on the Overview cards.
-      { id: 'page', label: t('Paths'), metrics: ['visitors', 'pageviews', 'avg_time_on_page'] },
+      // Avg. time on page: engaged time per pageview; not on the Overview cards. Avg. scroll depth: only with the
+      // Behavior feature (AreaReport).
+      {
+        id: 'page',
+        label: t('Paths'),
+        metrics: ['visitors', 'pageviews', 'avg_time_on_page', 'avg_scroll_depth'],
+      },
       { id: 'entry_page', label: t('Entry pages') },
       // Pages with exits: exits, visits that viewed the page, exit rate. The tab id
       // stays exit_page (URLs); rows are pages, so row gestures act on the page.
@@ -146,14 +152,18 @@ export const AREAS: Area[] = [
         dimension: 'page',
         metrics: ['exits', 'visits', 'exit_rate'],
       },
-      { id: 'title', label: t('Titles'), metrics: ['visitors', 'pageviews', 'avg_time_on_page'] },
+      {
+        id: 'title',
+        label: t('Titles'),
+        metrics: ['visitors', 'pageviews', 'avg_time_on_page', 'avg_scroll_depth'],
+      },
       { id: 'host', label: t('Hosts') },
       // 404 tracking (adnek('notfound') / data-404): pick "404 Not found", then Paths lists the not-found pages.
       { id: 'page_status', label: t('Status codes') },
     ],
     metrics: ['visitors', 'pageviews'],
     kpis: OVERVIEW_KPIS,
-    aliases: ['Behavior', 'Behaviour', 'Page URLs', 'Page titles', 'Time on page'],
+    aliases: ['Behavior', 'Behaviour', 'Page URLs', 'Page titles', 'Time on page', 'Scroll depth'],
     headline: { kind: 'count', metric: 'pageviews' },
   },
   {
@@ -166,6 +176,7 @@ export const AREAS: Area[] = [
       { id: 'utm_campaign', label: t('Campaigns') },
       { id: 'utm_source', label: t('UTM sources') },
       { id: 'utm_medium', label: t('UTM mediums') },
+      { id: 'custom_channel', label: t('Custom channels') },
     ],
     metrics: ['visitors', 'visits'],
     kpis: OVERVIEW_KPIS,
@@ -307,6 +318,7 @@ export const DIMENSION_NAMES: Record<string, string> = {
   social_network: t('Social network'),
   referrer_host: t('Referrer'),
   channel: t('Channel'),
+  custom_channel: t('Custom channel'),
   utm_source: t('UTM source'),
   utm_medium: t('UTM medium'),
   utm_campaign: t('Campaign'),
@@ -335,6 +347,7 @@ export const DIMENSION_NAMES: Record<string, string> = {
   inp_rating: t('INP rating'),
   cls_rating: t('CLS rating'),
   user_id: t('User ID'),
+  signed_in: t('Signed in'),
   app_version: t('App version'),
   app_build: t('Build'),
   platform: t('Platform'),

@@ -27,7 +27,7 @@ GEOIP_DIR ?= data/geoip
 NO_ADNEK_ENV = env $$(env | sed -n 's/^\(ADNEK_[A-Z0-9_]*\)=.*/-u \1/p')
 
 .PHONY: help deps-up deps-down dev dev-api dev-web build-web build-tracker build test test-integration \
-	lint generate licenses migrate bootstrap geoip bots docker helm-lint clean
+	lint generate licenses migrate bootstrap geoip bots fx docker helm-lint clean
 
 help: ## Show this help
 	@awk 'BEGIN {FS = ":.*## "} /^[a-zA-Z_-]+:.*## / {printf "  %-18s %s\n", $$1, $$2}' Makefile
@@ -117,6 +117,11 @@ bots: ## Update the embedded bot list internal/bots/data (crawler-user-agents, M
 	curl -fsSL --retry 2 -o internal/bots/data/crawler-user-agents.json $(BOTS_URL)/crawler-user-agents.json
 	curl -fsSL --retry 2 -o internal/bots/data/LICENSE $(BOTS_URL)/LICENSE
 	$(GO) test ./internal/bots/
+
+# Before a release: refresh the embedded ECB exchange rates (the fallback when the worker cannot download them).
+fx: ## Update the embedded ECB reference rates internal/fx/data (last 90 days)
+	curl -fsSL --retry 2 -o internal/fx/data/eurofxref-hist-90d.xml https://www.ecb.europa.eu/stats/eurofxref/eurofxref-hist-90d.xml
+	$(GO) test ./internal/fx/
 
 docker: ## Build the container image (IMAGE, VERSION overridable)
 	docker build --pull --build-arg VERSION=$(VERSION) -t $(IMAGE):$(VERSION) .

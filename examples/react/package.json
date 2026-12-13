@@ -1,0 +1,14 @@
+{
+  "name": "@adnek/example-react",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@adnek/tracker": "workspace:*",
+    "@types/react": "^19.3.3",
+    "typescript": "^5.9.3"
+  }
+}

@@ -47,7 +47,7 @@ it('beats only after input, with the running total, backing off', async () => {
   const [b1] = await sent()
   expect(b1).toMatchObject({ type: 'page_engagement', engaged: 45_000 })
   expect(b1.name).toMatch(/^[0-9a-z]+$/)
-  expect(b1.props).toBeUndefined()
+  expect(Object.keys(b1.props)).toEqual(['scroll']) // no vitals with a heartbeat
   await vi.advanceTimersByTimeAsync(1_000)
   dispatchEvent(new Event('scroll'))
   await vi.advanceTimersByTimeAsync(58_000)

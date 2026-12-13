@@ -96,7 +96,7 @@ func TestProfileAggregates(t *testing.T) {
 			OS: "iOS", Country: "DE", City: "Berlin", Goals: []VisitGoal{{ID: 1, Name: "Signup"}}, GoalRevenue: &r, Orders: 1, OrderRevenue: 99.5},
 		{Start: t0, End: t0.Add(time.Minute), Duration: 60, Actions: 2, DeviceType: "mobile", Browser: "Safari", OS: "iOS", Country: "DE", City: "Hamburg"},
 	}
-	p := &VisitorProfile{}
+	p := &ProfileSummary{}
 	profileAggregates(p, list)
 	if p.VisitCount != 2 || p.Actions != 6 || p.Duration != 3660 || !p.FirstSeen.Equal(t0) || !p.LastSeen.Equal(t0.Add(3*time.Hour)) {
 		t.Errorf("totals = %+v", p)

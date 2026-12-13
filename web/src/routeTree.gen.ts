@@ -25,11 +25,14 @@ import { Route as AppSitesNewRouteImport } from './routes/_app.sites.new'
 import { Route as ShareDTokenRouteImport } from './routes/share.d.$token'
 import { Route as AppSitesSiteIdIndexRouteImport } from './routes/_app.sites.$siteId.index'
 import { Route as AppSitesSiteIdEngagementRouteImport } from './routes/_app.sites.$siteId.engagement'
+import { Route as AppSitesSiteIdExperimentsRouteImport } from './routes/_app.sites.$siteId.experiments'
 import { Route as AppSitesSiteIdExploreRouteImport } from './routes/_app.sites.$siteId.explore'
 import { Route as AppSitesSiteIdInsightsRouteImport } from './routes/_app.sites.$siteId.insights'
 import { Route as AppSitesSiteIdPerformanceRouteImport } from './routes/_app.sites.$siteId.performance'
 import { Route as AppSitesSiteIdRealtimeRouteImport } from './routes/_app.sites.$siteId.realtime'
 import { Route as AppSitesSiteIdReportsRouteImport } from './routes/_app.sites.$siteId.reports'
+import { Route as AppSitesSiteIdRetentionRouteImport } from './routes/_app.sites.$siteId.retention'
+import { Route as AppSitesSiteIdSubscriptionsRouteImport } from './routes/_app.sites.$siteId.subscriptions'
 import { Route as AppSitesSiteIdTransitionsRouteImport } from './routes/_app.sites.$siteId.transitions'
 import { Route as AppSitesSiteIdVisitsRouteImport } from './routes/_app.sites.$siteId.visits'
 import { Route as AppSitesSiteIdAreaIndexRouteImport } from './routes/_app.sites.$siteId.$area.index'
@@ -127,6 +130,12 @@ const AppSitesSiteIdEngagementRoute =
     path: '/engagement',
     getParentRoute: () => AppSitesSiteIdRoute,
   } as any)
+const AppSitesSiteIdExperimentsRoute =
+  AppSitesSiteIdExperimentsRouteImport.update({
+    id: '/experiments',
+    path: '/experiments',
+    getParentRoute: () => AppSitesSiteIdRoute,
+  } as any)
 const AppSitesSiteIdExploreRoute = AppSitesSiteIdExploreRouteImport.update({
   id: '/explore',
   path: '/explore',
@@ -153,6 +162,17 @@ const AppSitesSiteIdReportsRoute = AppSitesSiteIdReportsRouteImport.update({
   path: '/reports',
   getParentRoute: () => AppSitesSiteIdRoute,
 } as any)
+const AppSitesSiteIdRetentionRoute = AppSitesSiteIdRetentionRouteImport.update({
+  id: '/retention',
+  path: '/retention',
+  getParentRoute: () => AppSitesSiteIdRoute,
+} as any)
+const AppSitesSiteIdSubscriptionsRoute =
+  AppSitesSiteIdSubscriptionsRouteImport.update({
+    id: '/subscriptions',
+    path: '/subscriptions',
+    getParentRoute: () => AppSitesSiteIdRoute,
+  } as any)
 const AppSitesSiteIdTransitionsRoute =
   AppSitesSiteIdTransitionsRouteImport.update({
     id: '/transitions',
@@ -262,11 +282,14 @@ export interface FileRoutesByFullPath {
   '/settings/': typeof AppSettingsIndexRoute
   '/sites/': typeof AppSitesIndexRoute
   '/sites/$siteId/engagement': typeof AppSitesSiteIdEngagementRoute
+  '/sites/$siteId/experiments': typeof AppSitesSiteIdExperimentsRoute
   '/sites/$siteId/explore': typeof AppSitesSiteIdExploreRoute
   '/sites/$siteId/insights': typeof AppSitesSiteIdInsightsRoute
   '/sites/$siteId/performance': typeof AppSitesSiteIdPerformanceRoute
   '/sites/$siteId/realtime': typeof AppSitesSiteIdRealtimeRoute
   '/sites/$siteId/reports': typeof AppSitesSiteIdReportsRoute
+  '/sites/$siteId/retention': typeof AppSitesSiteIdRetentionRoute
+  '/sites/$siteId/subscriptions': typeof AppSitesSiteIdSubscriptionsRoute
   '/sites/$siteId/transitions': typeof AppSitesSiteIdTransitionsRoute
   '/sites/$siteId/visits': typeof AppSitesSiteIdVisitsRoute
   '/sites/$siteId/': typeof AppSitesSiteIdIndexRoute
@@ -299,11 +322,14 @@ export interface FileRoutesByTo {
   '/settings': typeof AppSettingsIndexRoute
   '/sites': typeof AppSitesIndexRoute
   '/sites/$siteId/engagement': typeof AppSitesSiteIdEngagementRoute
+  '/sites/$siteId/experiments': typeof AppSitesSiteIdExperimentsRoute
   '/sites/$siteId/explore': typeof AppSitesSiteIdExploreRoute
   '/sites/$siteId/insights': typeof AppSitesSiteIdInsightsRoute
   '/sites/$siteId/performance': typeof AppSitesSiteIdPerformanceRoute
   '/sites/$siteId/realtime': typeof AppSitesSiteIdRealtimeRoute
   '/sites/$siteId/reports': typeof AppSitesSiteIdReportsRoute
+  '/sites/$siteId/retention': typeof AppSitesSiteIdRetentionRoute
+  '/sites/$siteId/subscriptions': typeof AppSitesSiteIdSubscriptionsRoute
   '/sites/$siteId/transitions': typeof AppSitesSiteIdTransitionsRoute
   '/sites/$siteId/visits': typeof AppSitesSiteIdVisitsRoute
   '/sites/$siteId': typeof AppSitesSiteIdIndexRoute
@@ -339,11 +365,14 @@ export interface FileRoutesById {
   '/_app/settings/': typeof AppSettingsIndexRoute
   '/_app/sites/': typeof AppSitesIndexRoute
   '/_app/sites/$siteId/engagement': typeof AppSitesSiteIdEngagementRoute
+  '/_app/sites/$siteId/experiments': typeof AppSitesSiteIdExperimentsRoute
   '/_app/sites/$siteId/explore': typeof AppSitesSiteIdExploreRoute
   '/_app/sites/$siteId/insights': typeof AppSitesSiteIdInsightsRoute
   '/_app/sites/$siteId/performance': typeof AppSitesSiteIdPerformanceRoute
   '/_app/sites/$siteId/realtime': typeof AppSitesSiteIdRealtimeRoute
   '/_app/sites/$siteId/reports': typeof AppSitesSiteIdReportsRoute
+  '/_app/sites/$siteId/retention': typeof AppSitesSiteIdRetentionRoute
+  '/_app/sites/$siteId/subscriptions': typeof AppSitesSiteIdSubscriptionsRoute
   '/_app/sites/$siteId/transitions': typeof AppSitesSiteIdTransitionsRoute
   '/_app/sites/$siteId/visits': typeof AppSitesSiteIdVisitsRoute
   '/_app/sites/$siteId/': typeof AppSitesSiteIdIndexRoute
@@ -379,11 +408,14 @@ export interface FileRouteTypes {
     | '/settings/'
     | '/sites/'
     | '/sites/$siteId/engagement'
+    | '/sites/$siteId/experiments'
     | '/sites/$siteId/explore'
     | '/sites/$siteId/insights'
     | '/sites/$siteId/performance'
     | '/sites/$siteId/realtime'
     | '/sites/$siteId/reports'
+    | '/sites/$siteId/retention'
+    | '/sites/$siteId/subscriptions'
     | '/sites/$siteId/transitions'
     | '/sites/$siteId/visits'
     | '/sites/$siteId/'
@@ -416,11 +448,14 @@ export interface FileRouteTypes {
     | '/settings'
     | '/sites'
     | '/sites/$siteId/engagement'
+    | '/sites/$siteId/experiments'
     | '/sites/$siteId/explore'
     | '/sites/$siteId/insights'
     | '/sites/$siteId/performance'
     | '/sites/$siteId/realtime'
     | '/sites/$siteId/reports'
+    | '/sites/$siteId/retention'
+    | '/sites/$siteId/subscriptions'
     | '/sites/$siteId/transitions'
     | '/sites/$siteId/visits'
     | '/sites/$siteId'
@@ -455,11 +490,14 @@ export interface FileRouteTypes {
     | '/_app/settings/'
     | '/_app/sites/'
     | '/_app/sites/$siteId/engagement'
+    | '/_app/sites/$siteId/experiments'
     | '/_app/sites/$siteId/explore'
     | '/_app/sites/$siteId/insights'
     | '/_app/sites/$siteId/performance'
     | '/_app/sites/$siteId/realtime'
     | '/_app/sites/$siteId/reports'
+    | '/_app/sites/$siteId/retention'
+    | '/_app/sites/$siteId/subscriptions'
     | '/_app/sites/$siteId/transitions'
     | '/_app/sites/$siteId/visits'
     | '/_app/sites/$siteId/'
@@ -604,6 +642,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppSitesSiteIdEngagementRouteImport
       parentRoute: typeof AppSitesSiteIdRoute
     }
+    '/_app/sites/$siteId/experiments': {
+      id: '/_app/sites/$siteId/experiments'
+      path: '/experiments'
+      fullPath: '/sites/$siteId/experiments'
+      preLoaderRoute: typeof AppSitesSiteIdExperimentsRouteImport
+      parentRoute: typeof AppSitesSiteIdRoute
+    }
     '/_app/sites/$siteId/explore': {
       id: '/_app/sites/$siteId/explore'
       path: '/explore'
@@ -637,6 +682,20 @@ declare module '@tanstack/react-router' {
       path: '/reports'
       fullPath: '/sites/$siteId/reports'
       preLoaderRoute: typeof AppSitesSiteIdReportsRouteImport
+      parentRoute: typeof AppSitesSiteIdRoute
+    }
+    '/_app/sites/$siteId/retention': {
+      id: '/_app/sites/$siteId/retention'
+      path: '/retention'
+      fullPath: '/sites/$siteId/retention'
+      preLoaderRoute: typeof AppSitesSiteIdRetentionRouteImport
+      parentRoute: typeof AppSitesSiteIdRoute
+    }
+    '/_app/sites/$siteId/subscriptions': {
+      id: '/_app/sites/$siteId/subscriptions'
+      path: '/subscriptions'
+      fullPath: '/sites/$siteId/subscriptions'
+      preLoaderRoute: typeof AppSitesSiteIdSubscriptionsRouteImport
       parentRoute: typeof AppSitesSiteIdRoute
     }
     '/_app/sites/$siteId/transitions': {
@@ -756,11 +815,14 @@ declare module '@tanstack/react-router' {
 
 interface AppSitesSiteIdRouteChildren {
   AppSitesSiteIdEngagementRoute: typeof AppSitesSiteIdEngagementRoute
+  AppSitesSiteIdExperimentsRoute: typeof AppSitesSiteIdExperimentsRoute
   AppSitesSiteIdExploreRoute: typeof AppSitesSiteIdExploreRoute
   AppSitesSiteIdInsightsRoute: typeof AppSitesSiteIdInsightsRoute
   AppSitesSiteIdPerformanceRoute: typeof AppSitesSiteIdPerformanceRoute
   AppSitesSiteIdRealtimeRoute: typeof AppSitesSiteIdRealtimeRoute
   AppSitesSiteIdReportsRoute: typeof AppSitesSiteIdReportsRoute
+  AppSitesSiteIdRetentionRoute: typeof AppSitesSiteIdRetentionRoute
+  AppSitesSiteIdSubscriptionsRoute: typeof AppSitesSiteIdSubscriptionsRoute
   AppSitesSiteIdTransitionsRoute: typeof AppSitesSiteIdTransitionsRoute
   AppSitesSiteIdVisitsRoute: typeof AppSitesSiteIdVisitsRoute
   AppSitesSiteIdIndexRoute: typeof AppSitesSiteIdIndexRoute
@@ -782,11 +844,14 @@ interface AppSitesSiteIdRouteChildren {
 
 const AppSitesSiteIdRouteChildren: AppSitesSiteIdRouteChildren = {
   AppSitesSiteIdEngagementRoute: AppSitesSiteIdEngagementRoute,
+  AppSitesSiteIdExperimentsRoute: AppSitesSiteIdExperimentsRoute,
   AppSitesSiteIdExploreRoute: AppSitesSiteIdExploreRoute,
   AppSitesSiteIdInsightsRoute: AppSitesSiteIdInsightsRoute,
   AppSitesSiteIdPerformanceRoute: AppSitesSiteIdPerformanceRoute,
   AppSitesSiteIdRealtimeRoute: AppSitesSiteIdRealtimeRoute,
   AppSitesSiteIdReportsRoute: AppSitesSiteIdReportsRoute,
+  AppSitesSiteIdRetentionRoute: AppSitesSiteIdRetentionRoute,
+  AppSitesSiteIdSubscriptionsRoute: AppSitesSiteIdSubscriptionsRoute,
   AppSitesSiteIdTransitionsRoute: AppSitesSiteIdTransitionsRoute,
   AppSitesSiteIdVisitsRoute: AppSitesSiteIdVisitsRoute,
   AppSitesSiteIdIndexRoute: AppSitesSiteIdIndexRoute,

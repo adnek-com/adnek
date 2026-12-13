@@ -382,7 +382,11 @@ func (e *Engine) Funnel(ctx context.Context, s Scope, def sites.FunnelDefinition
 
 func (e *Engine) runFunnel(ctx context.Context, orgID uint32, ids []uint32, perSite bool, def sites.FunnelDefinition, goals []sites.Goal,
 	from, to, tz string, filters []Filter, breakdown string) (*FunnelResult, error) {
-	cf, err := e.catalogFor(orgID, Query{}).compileFunnel(orgID, ids, perSite, def, goals, from, to, tz, filters, breakdown)
+	cat, err := e.rulesCatalog(ctx, orgID, e.catalogFor(orgID, Query{}), Query{Dimensions: []string{breakdown}, Filters: filters}) // channels.go
+	if err != nil {
+		return nil, err
+	}
+	cf, err := cat.compileFunnel(orgID, ids, perSite, def, goals, from, to, tz, filters, breakdown)
 	if err != nil {
 		return nil, err
 	}
@@ -562,7 +566,11 @@ func (e *Engine) FunnelBatch(ctx context.Context, s Scope, defs []sites.FunnelDe
 			out[i].Error, skip[i] = strings.TrimPrefix(err.Error(), ErrInvalidQuery.Error()+": "), true
 		}
 	}
-	cb, err := e.catalogFor(s.OrgID, Query{}).compileFunnelBatch(s.OrgID, s.SiteIDs, q.PerSite, defs, goals, skip, q.From, q.To, q.Timezone, q.Filters)
+	cat, err := e.rulesCatalog(ctx, s.OrgID, e.catalogFor(s.OrgID, Query{}), Query{Filters: q.Filters}) // channels.go
+	if err != nil {
+		return nil, err
+	}
+	cb, err := cat.compileFunnelBatch(s.OrgID, s.SiteIDs, q.PerSite, defs, goals, skip, q.From, q.To, q.Timezone, q.Filters)
 	if err != nil || len(cb.parts) == 0 {
 		return out, err
 	}

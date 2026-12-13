@@ -96,7 +96,7 @@ it('reports engaged time and the Web Vitals once when the page is hidden', async
   const [eng2, pv] = await sent()
   expect(eng2).toMatchObject({ type: 'page_engagement', url: page, name: eng.name })
   expect(eng2.engaged).toBe(eng.engaged + 3000)
-  expect(eng2.props).toBeUndefined()
+  expect(Object.keys(eng2.props)).toEqual(['scroll']) // no vitals (scroll depth: scroll.test.ts)
   expect(pv).toMatchObject({ type: 'pageview', url: `${location.origin}/next` })
   vi.useRealTimers()
 })

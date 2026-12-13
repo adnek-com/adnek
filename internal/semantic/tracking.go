@@ -52,6 +52,15 @@ const (
 	engagedPageviews = "uniqExactIf(" + engagedKey + ", type = 'page_engagement')"
 )
 
+// Scroll depth: page_engagement rows carry the deepest scroll of their pageview so far in props.scroll (0-100 %,
+// with the heartbeat, i.e. the Behavior feature). Per pageview the largest report counts, as for engaged time.
+const (
+	scrollRows = "type = 'page_engagement' AND mapContains(props, 'scroll')"
+	scrollMax  = "maxMapIf([" + engagedKey + "], [toFloat64OrZero(props['scroll'])], " + scrollRows + ").2"
+	// scrollVisit is the deepest scroll of a visit, over all its pages.
+	scrollVisit = "maxIf(toFloat64OrZero(props['scroll']), " + scrollRows + ")"
+)
+
 // vitalRows are the page_engagement rows that carry a value of vital key (trusted SQL; keys are constants).
 func vitalRows(key string) string {
 	return "type = 'page_engagement' AND mapContains(props, '" + key + "')"
@@ -94,6 +103,14 @@ func trackingMetrics() []Metric {
 				"Pageviews without a report (closed before the tracker loaded, Matomo snippets, imported data) are left out; " +
 				"null (not measured) when no pageview sent one." + perAction,
 			expr: "if(" + engagedPageviews + " = 0, nan, round(" + engagedMS + " / 1000 / " + engagedPageviews + "))",
+		},
+		{
+			ID: "avg_scroll_depth", Name: "Avg. scroll depth", Unit: UnitPercent, GoodDirection: GoodUp,
+			Description: "How far down the page visitors scrolled, on average per pageview.",
+			Details: "The deepest scroll position of each pageview (bottom of the viewport in percent of the page height; a page that fits " +
+				"the screen is 100), averaged over the pageviews that reported it, in whole percent. Reported with the engaged time when the " +
+				"Behavior feature is on (the snippet's heartbeat); null (not measured) when no pageview reported it." + perAction,
+			expr: "if(countIf(" + scrollRows + ") = 0, nan, round(arrayAvg(" + scrollMax + ")))",
 		},
 		{
 			ID: "content_impressions", Name: "Content impressions", Unit: UnitCount, GoodDirection: GoodUp,
@@ -180,7 +197,24 @@ func trackingDimensions() []Dimension {
 		"HMAC-SHA256 of the id sent with adnek('setUserId') under the server secret, per site. Reads only actions with a user id. "+
 			"Visitor-level: needs visits:read.", "user_id", "user_id != ''")
 	uid.Sensitivity = SensitivityVisitor
-	return append(dims, uid)
+	signedIn := Dimension{ID: "signed_in", Name: "Signed in", Type: "string", session: true,
+		agg: "if(countIf(user_id != '') > 0, 'yes', 'no')", Values: []string{"yes", "no"},
+		Description: "yes: the visit has an action with a user id (a signed-in visitor); no: it has none.",
+		Details: "Computed per visit from its actions: a visit that signs in halfway is yes as a whole. Filter signed_in = yes " +
+			"for logged-in users. Only sites with user ids enabled keep them, and only for events with consent."}
+	return append(dims, uid, signedIn, scrollDimension())
+}
+
+// scrollDimension buckets the deepest scroll of each visit (scrollVisit); visits without a report are empty.
+func scrollDimension() Dimension {
+	m := scrollVisit
+	return Dimension{ID: "scroll_depth", Name: "Scroll depth", Type: "string", session: true,
+		Description: "Deepest scroll position the visit reached on any of its pages, in buckets.",
+		Details: "Buckets of the visit's deepest scroll depth (see avg_scroll_depth); empty for visits that reported none (Behavior " +
+			"feature off, apps, other trackers). Computed per visit from its actions: combines with visit counting only.",
+		agg: "if(countIf(" + scrollRows + ") = 0, '', multiIf(" + m + " < 25, '0-24%', " + m + " < 50, '25-49%', " + m + " < 75, '50-74%', " +
+			m + " < 100, '75-99%', '100%'))",
+		Values: []string{"0-24%", "25-49%", "50-74%", "75-99%", "100%"}}
 }
 
 // visitPropDimension returns the visit-scoped custom dimension of a prop key (validated by propKeyRe, so it is safe

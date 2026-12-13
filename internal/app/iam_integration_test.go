@@ -438,6 +438,7 @@ func TestIAMEndToEnd(t *testing.T) {
 		"runFunnel":                 map[string]any{"from": "2026-01-01", "to": "2026-01-01"},
 		"runFunnels":                map[string]any{"from": "2026-01-01", "to": "2026-01-01"},
 		"getInsights":               map[string]any{"from": "2026-01-01", "to": "2026-01-01"},
+		"runRetention":              map[string]any{"from": "2026-01-01", "to": "2026-01-01"},
 		"findDataSubject":           map[string]any{"by": "visitor_id", "value": "0123456789abcdef"},
 		"exportDataSubject":         map[string]any{"by": "visitor_id", "value": "0123456789abcdef"},
 		"deleteDataSubject":         map[string]any{"by": "visitor_id", "value": "0123456789abcdef", "expected_visits": 1},
@@ -446,9 +447,12 @@ func TestIAMEndToEnd(t *testing.T) {
 		"updateSiteSearch":          map[string]any{"params": []string{"q"}},
 		"createCustomDimension":     map[string]any{"name": "x", "key": "x", "scope": "visit"},
 		"createCalculatedMetric":    calcBody,
+		"getAttribution":            map[string]any{"from": "2026-01-01", "to": "2026-01-01"},
+		"updateChannelRules":        map[string]any{"rules": []map[string]any{{"name": "x", "conditions": []map[string]string{{"field": "utm_medium", "op": "eq", "value": "x"}}}}},
 
 		"updateSSO":          map[string]any{"issuer": "https://idp.example", "client_id": "x", "client_secret": "x", "jit_enabled": true, "default_role": "viewer", "enabled": false, "required": false},
 		"testSSO":            map[string]any{"issuer": "https://idp.example"},
+		"updateDataExport":   map[string]any{"enabled": true, "endpoint": "https://s3.example.com", "bucket": "bkt", "access_key_id": "x", "secret_access_key": "x"},
 		"addOrgDomain":       map[string]any{"domain": "b.example"},
 		"runSiteGroupFunnel": map[string]any{"from": "2026-01-01", "to": "2026-01-01", "steps": []map[string]any{{"site_id": siteA}, {"site_id": siteA2}}},
 		"createGroupFunnel":  map[string]any{"name": "x", "steps": []map[string]any{{"site_id": siteA}, {"site_id": siteA2}}},
@@ -508,9 +512,11 @@ func TestIAMEndToEnd(t *testing.T) {
 	}
 	for _, id := range []string{"listAuditEvents", "exportAuditEvents", "resendInvitation", "listOrgTokens", "revokeOrgToken", "updateSegment", "deleteSegment",
 		"updateAlert", "deleteAlert", "testAlert", "updateReport", "testReport", "testNotificationChannel", "listDeliveries",
-		"listVisits", "getVisit", "getVisitorProfile",
+		"listVisits", "getVisit", "getVisitorProfile", "getUserProfile", "runRetention",
+		"listRawEvents", "getDataExport", "updateDataExport", "deleteDataExport",
 		"getDashboard", "updateDashboard", "deleteDashboard", "duplicateDashboard", "createDashboardShare", "revokeDashboardShare", "runWidget",
-		"createCalculatedMetric", "updateCalculatedMetric", "deleteCalculatedMetric", "listEventProps"} {
+		"createCalculatedMetric", "updateCalculatedMetric", "deleteCalculatedMetric", "listEventProps",
+		"getAttribution", "getChannelRules", "updateChannelRules"} {
 		if !seen[id] {
 			t.Errorf("isolation did not cover %s", id)
 		}

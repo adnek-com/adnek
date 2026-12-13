@@ -16,7 +16,7 @@ import { t, tr } from '@/lib/i18n'
 import { setLastSite } from '@/lib/last-site'
 import { usePageTitle } from '@/lib/page-title'
 import { appHosts, appSiteErrors } from '../app/app-model'
-import { PresetPicker, RelatedSiteHint } from './site-profile'
+import { LargerWebsiteQuestion, PresetPicker, RelatedSiteHint } from './site-profile'
 import {
   browserTimeZone,
   currencyOptions,
@@ -70,6 +70,8 @@ export function AddSite() {
     }))
   }, [sites.data, org])
   const [preset, setPreset] = useState<PresetId>('blog')
+  // U-06: one of several hosts of a brand → the setup checklist next, instead of the Overview.
+  const [partOf, setPartOf] = useState(false)
   // An app is identified by its app ids (iOS bundle id, Android package name), not a domain.
   const [ids, setIds] = useState({ ios: '', android: '' })
   const appIds = appHosts(ids.ios, ids.android)
@@ -141,7 +143,8 @@ export function AddSite() {
               : t('Install the snippet to start counting.'),
             tone: 'success',
           })
-          navigate({ to: '/sites/$siteId', params: { siteId: String(s.id) } })
+          if (!app && partOf) navigate({ to: '/settings/$pane', params: { pane: 'setup' } })
+          else navigate({ to: '/sites/$siteId', params: { siteId: String(s.id) } })
         },
       },
     )
@@ -183,6 +186,7 @@ export function AddSite() {
               {server && <Banner tone="danger">{server}</Banner>}
               <form ref={fields} noValidate onSubmit={submit} className="flex flex-col gap-4">
                 {!app && <PresetPicker value={preset} onChange={setPreset} />}
+                {!app && <LargerWebsiteQuestion value={partOf} onChange={setPartOf} />}
                 {app ? (
                   <>
                     <Field
@@ -236,9 +240,13 @@ export function AddSite() {
                     helper={
                       host && host !== form.domain.trim()
                         ? t('Saved as {host}', { host })
-                        : t(
-                            'Where the website runs, e.g. shop.example.com. Pasting a URL works too.',
-                          )
+                        : partOf
+                          ? t(
+                              'The main domain, e.g. example.com: its subdomains count for this website too.',
+                            )
+                          : t(
+                              'Where the website runs, e.g. shop.example.com. Pasting a URL works too.',
+                            )
                     }
                     error={
                       conflict

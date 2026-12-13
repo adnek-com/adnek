@@ -103,6 +103,99 @@ breaking changes; they are listed under **Changed** or **Removed** with what to 
   `reason="bot"` ([Tracking › Bot filtering](docs/tracking/README.md#bot-filtering)).
 - Visit dimension "Suspected bot" (`visit_bot`): visits with 3 or more actions within 1 second, computed at query
   time; filter on `not suspected` to leave them out.
+- Scroll depth: with the Behavior feature (the snippet's heartbeat) the tracker sends the deepest scroll position of
+  each page (percent of the page height) with its engagement reports, read from the layout only, nothing stored. New
+  metric `avg_scroll_depth` (Pages › Paths and Titles) and visit dimension `scroll_depth` (deepest scroll per visit in
+  buckets, Behavior › Engagement). No migration: it is the prop `scroll` of `page_engagement` events
+  ([Tracking › Tracking extensions](docs/tracking/README.md#tracking-extensions)).
+- Neutral tracker paths for ad-blocker resilience: every host also serves `/a.js`, `/a-ext.js`, `/e`, `/optout` and
+  `/optin` as `/adnek.js`, `/adnek-ext.js`, `/api/event`, `/api/optout` and `/api/optin`, and the snippet of a website
+  with a tracking domain uses `/a.js` with `data-api="https://<host>/e"`. The Helm ingress routes them on tracking
+  hosts; the docs recommend neutral tracking host names (`m.example.com`, not `analytics.`)
+  ([First-party serving › Neutral paths](docs/tracking/first-party.md#neutral-paths)).
+- npm package `@adnek/tracker` (not published yet): the tracker as an ES module with TypeScript types, `init({ site,
+  api, ... })` and typed `event`, `pageview`, `order`, `consent`, `optout`, `getVisitorId`, `setUserId` and the other
+  commands; the snippet stays the default ([tracker/README.md](tracker/README.md), example `examples/react`).
+- Retention cohorts (Behavior › Retention): people grouped by the day, week or month of their first visit, goal or
+  custom event, and per later period the share and number who came back (any visit, a goal or an event), as a shaded
+  cohort table with an average row. People are consented visitor ids or user ids; cookieless ids rotate daily and are
+  left out, and an empty table says how many cookieless visitors there were. Groups join people only when the
+  organization recognizes that kind of id across its websites and apps. `POST /api/v1/sites/{id}/retention` and the
+  read-only MCP tool `get_retention` (`stats:read`, aggregates only)
+  ([Tracking › Retention cohorts](docs/tracking/README.md#retention-cohorts)). No migration.
+- User profiles: every visit of one user id from all devices, opened from the User IDs report (row menu › User
+  profile); `GET /api/v1/sites/{id}/users/{user_id}`, `visits:read` and the visitor log switch, audited like visitor
+  profiles. The visit dimension `signed_in` (yes/no) and the filter shortcut **Logged-in users only**.
+- Raw data export ([docs/data-export.md](docs/data-export.md)): once a day the worker writes every website's and app's
+  events and visits of the previous UTC day to the organization's S3-compatible bucket as
+  `<prefix>/site=<id>/date=YYYY-MM-DD/events.ndjson.gz` and `visits.ndjson.gz` (NDJSON only: no Parquet writer
+  without a heavy dependency). Set up under Settings › Organization › Data export (owners and admins) with the
+  latest file and error per website or app; the secret access key is sealed with `ADNEK_SECRET_KEY` and re-sealed by
+  `adnek secrets rotate`; uploads are signed with SigV4 (stdlib) and go through the egress guard
+  (`ADNEK_EXPORT_PRIVATE_ENDPOINTS` for an in-cluster MinIO); a written day is never rewritten, a failed one retried
+  hourly for seven days. `visitor_id` and `user_id` only with **Include visitor IDs**, for websites and apps whose
+  visitor log is on. REST `GET`/`PUT`/`DELETE /api/v1/orgs/{org_id}/data-export` (`org:manage`, audited as
+  `data_export.saved` and `data_export.deleted`). PostgreSQL migration `00086_data_export` (additive).
+- Raw events API: `GET /api/v1/sites/{id}/events` pages the stored events of a website or app (up to 31 days, 10,000
+  per page, cursor on time and event id, JSON or NDJSON), `visits:read` and the visitor log switch, every page audited
+  as `visits.read`.
+- Attribution across visits ([tracking › Attribution across visits](docs/tracking/README.md#attribution-across-visits)):
+  a goal's Channels and Entry pages credit the visits before a conversion with the models **Last non-direct**
+  (default), First touch, Linear, Position-based (40/20/40) or Converting visit, over 30 or 90 days (in the URL as
+  `model` and `lookback`). People are joined by user ID or consented visitor ID; cookieless visitor IDs rotate daily,
+  so those conversions keep the converting visit, and the report says how many conversions were credited across
+  visits. While filters are set the breakdowns stay visit-level. Query time, no new storage: REST
+  `POST /api/v1/sites/{id}/attribution` (conversions, one goal with its revenue, or orders; up to 92 days), MCP
+  `get_attribution`.
+- Custom channels ([tracking › Custom channels](docs/tracking/README.md#custom-channels)): ordered organization rules
+  (up to 50, each 1-5 conditions on UTM source, medium or campaign, referrer host or the built-in channel; is, is not,
+  contains, starts with, ends with; case-insensitive) name a visit's channel in the new dimension `custom_channel`,
+  applied at query time to the whole history; the built-in `channel` is unchanged. Edited under Settings ›
+  Organization › General › Custom channels (owners and admins), reported under Sources › Custom channels, usable in
+  filters, funnel breakdowns and attribution. REST `GET`/`PUT /api/v1/orgs/{id}/channel-rules` (`org:read` /
+  `org:manage`, audited as `channel_rules.changed`); `GET /api/v1/catalog?org_id=` and MCP `get_catalog` list the
+  rules under `custom_channel`. PostgreSQL migration `00084_channel_rules` (additive).
+
+- Orders in other currencies ([tracking › Currencies](docs/tracking/README.md#currencies-and-conversion)): any
+  currency with an ECB euro reference rate is accepted (was `400`) and converted by the worker to the website's or
+  app's currency with the rate of the order's day, or the last one before it; amounts and item prices are rounded to
+  4 decimals. Events keep the amount and currency as sent and the rate (ClickHouse `original_revenue`,
+  `original_currency`, `fx_rate`); the Orders log shows them ("Sent as"). The binary embeds the ECB rates of the 90
+  days before its release; the worker downloads the daily file once per working day (one pod, advisory lock, through
+  the outbound guard, at most 256 KiB) into PostgreSQL (`fx_rates`). New setting `ADNEK_FX_RATES_URL` (`off`: no
+  download). Exchange rate data: source European Central Bank, reproduction permitted with attribution
+  (`internal/fx/data/LICENSE`, listed in the third-party licences); `make fx` refreshes the embedded file.
+- Refunds ([tracking › Refunds](docs/tracking/README.md#refunds)): event type `refund` with `order_id`, the refunded
+  amount in `revenue` (0 = the whole order), optional `currency` and `props.refund_id`, sent from the shop backend.
+  The worker books it with the order's time, visit and visitor and a negative revenue, so `revenue`,
+  `average_order_value` and `revenue_per_visit` are net of refunds on the order's day and channel, without a new
+  visit or action. One refund per order and refund id; refunds of unknown orders and resends are dropped
+  (`adnek_ingest_refunds_dropped_total`). New metrics `refunds` and `refunded_revenue`; the Orders log
+  (`GET /api/v1/sites/{id}/orders`) gains `refunded`, `original_currency` and `original_revenue`.
+- Subscriptions ([tracking › Subscriptions](docs/tracking/subscriptions.md)): a documented event convention
+  (`subscription_started`, `trial_started`, `trial_converted`, `subscription_renewed`, `subscription_cancelled`,
+  `subscription_refunded` with the props `plan`, `interval`, `amount`, `currency`; amounts converted like orders) and
+  the report Conversions › Subscriptions behind the new feature `subscriptions`: new subscriptions, trial-to-paid
+  rate, MRR estimate and churned subscriptions with their change, then per plan with trials, active subscriptions and
+  revenue. REST `GET /api/v1/sites/{id}/subscriptions` (`stats:read`). PostgreSQL migrations `00082_fx_rates`,
+  `00083_feature_subscriptions`; ClickHouse `00020_currency_conversion` (additive), `00021_refund_visits` (the visit
+  rows count refunds in revenue and not as actions; rows written before are unchanged).
+
+- Experiments ([tracking › Experiments](docs/tracking/README.md#experiments)): a documented convention, the variant a
+  visitor sees as the property `exp_<name>` on a pageview or event, and the report Conversions › Experiments (listed
+  once a website or app has a goal): per experiment the visits, visitors, conversions and conversion rate of a chosen
+  goal per variant, the uplift against the control and a two-sided two-proportion z-test that says *Not significant
+  yet* or *Too little data* (below 100 visits or 5 conversions) instead of guessing. Through the semantic layer
+  (`visit_props.exp_<name>` with the goal's conversions); REST `POST /api/v1/sites/{id}/experiments` (`stats:read`).
+  No feature switch and no migration.
+- Setup checklist (Settings › Tracking › Setup checklist): the domains covered, internal hosts, tracking host, consent
+  mode and shared consent cookie, whether user IDs can be kept (switch, `ADNEK_SECRET_KEY`, consent), the hosts that
+  sent events in the last 30 days (allowed hosts without events are flagged) and the events dropped in the last hour,
+  each linked to the pane that sets it; on a group its members' tracking status and the organization's cross-site
+  visitors setting. *Add website* asks "Part of a larger website?" and opens the checklist after adding.
+- Over a multi-day range a line under the key figures explains that a visitor without consent counts once per day,
+  with the share of visits that had consent (hidden when all had it); apps say that every launch counts as a new
+  visitor.
 
 ### Changed
 
@@ -198,6 +291,15 @@ breaking changes; they are listed under **Changed** or **Removed** with what to 
   `adnek bootstrap` all show this one snippet (before, three of them dropped the consent attributes).
 - The consent calls in Tracking & snippets say to pass `adnek('consent', true)` on every page load while consent
   stands.
+- The tracker loads its extension from next to its own URL, `<name>-ext.js` for `<name>.js` (was always
+  `adnek-ext.js`). Proxies that serve the script under another name and use Web Vitals, content tracking or
+  cross-domain linking proxy `<name>-ext.js` → `/adnek-ext.js`. The `adnek.js` size budget is 3.25 KB gzip (was
+  3.125 KB) for scroll depth and the npm package's options; the script is about 3.2 KB gzip.
+- Copy the snippet again on websites with a tracking domain to switch to the neutral paths; the old one keeps working.
+
+- `revenue` (and with it `average_order_value`, `revenue_per_visit` and the Sales figures) is net of refunds. Roll out
+  the workers before the collectors: a worker of the previous release writes an order in another currency
+  unconverted and a refund as a visit.
 
 ### Removed
 
@@ -373,6 +475,14 @@ Check these before the next `helm upgrade`; the first four can stop a render tha
   Usercentrics, Cookiebot, OneTrust, Klaro, consentmanager.net and Borlabs Cookie to `adnek('consent', …)` on accept,
   on withdrawal and on every page load, a `dataLayer` hook that follows Google Consent Mode v2 `analytics_storage`
   updates, which consent mode fits, and how to check the result.
+- New [BI tools](docs/bi-tools.md) page: Grafana (ClickHouse data source, or Infinity over the CSV query export),
+  Metabase (ClickHouse with the read-only user) and Looker Studio (a Google Sheet filled from the query API by Apps
+  Script), direct read-only ClickHouse access with per-organization row policies, and a dashboard token with
+  `stats:read`. The Helm guide notes that the worker needs egress to a data export bucket.
+- Doc drifts fixed: the funnel `across_visits` description (REST API) says the cookieless id rotates at local
+  midnight, not UTC; event `value` versus goal revenue is explicit (`value_mode`); the React section has a typed
+  `window.adnek` with `consent` and `setConsent` and notes `data-spa-query="ignore"` for routers that write the query
+  with `replaceState`.
 
 ## [0.0.1] - 2026-12-12
 

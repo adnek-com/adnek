@@ -23,6 +23,7 @@ adnek/
 │   ├── session/               Session ids: in-memory store (one worker) or Valkey (many workers)
 │   ├── ingest/                Worker batch handler: sort, enrich, sessionise, write to ClickHouse
 │   ├── retention/             Worker job: daily per-site event deletion (Postgres advisory lock, one pod)
+│   ├── export/                Worker job: daily raw data export to each org's S3-compatible bucket (stdlib SigV4 PUT, egress guard); settings service
 │   ├── semantic/              Metric/dimension catalog, query validation, SQL compiler, query engine
 │   ├── querylimit/            Per-org cap of concurrent analytics queries around the engine (REST, MCP, realtime → 429)
 │   ├── auth/                  Authentication: session cookie or bearer token by prefix -> authz.Principal (via iam), client IP, session cookie helpers
@@ -53,7 +54,7 @@ adnek/
 │       ├── components/layout/ App shell, ledger (sidebar), page container, toolbar
 │       ├── components/settings/ Settings pane templates (page, save bar, list editor)
 │       └── lib/               Cross-cutting: API client + schema.gen.ts, i18n (en, de), format, dates, filters, search params, theme
-├── tracker/                   adnek.js browser tracker (TypeScript, esbuild, gzip budget 3.25 KB in scripts/size.mjs); embed.go serves dist
+├── tracker/                   adnek.js browser tracker (TypeScript, esbuild, gzip budget 3.25 KB in scripts/size.mjs); embed.go serves dist; src/index.ts is the npm package @adnek/tracker (lib/)
 ├── api/openapi.json           Generated OpenAPI spec (CI fails on drift); input for web/src/lib/api/schema.gen.ts
 ├── deploy/
 │   ├── compose/               docker-compose.yml (tier S, full stack), docker-compose.dev.yml (dev dependencies)
@@ -62,6 +63,7 @@ adnek/
 ├── docs/                      User, operator and contributor documentation (contributors: docs/development/)
 ├── e2e/                       Playwright acceptance suite on a fresh compose stack
 ├── examples/website/          Demo website using every tracker feature, with its own Playwright test
+├── examples/react/            Typecheck-only React example of the npm package (pnpm -r typecheck)
 ├── Dockerfile                 node (web + tracker) -> go (static binary) -> distroless
 ├── Makefile                   Developer tasks (`make` lists them)
 └── sqlc.yaml                  sqlc config for internal/storage/postgres
@@ -77,14 +79,15 @@ cmd/adnek ──► app ──► everything below (the only place that knows co
 collector, ingest, enrich, session, queue,      ──► event, sites, auth, semantic, session (as needed)
 semantic, auth, api, mcpserver                      + small interfaces declared locally
 auth                                            ──► authz, iam (credential verification)
-api, mcpserver                                  ──► auth, authz, iam, audit, mail (api), notify (api), semantic, sites
+api, mcpserver                                  ──► auth, authz, iam, audit, mail (api), notify (api), export (api), semantic, sites
+export                                          ──► semantic, sites (+ export.Store, export.Source; app passes the sealer and the egress client)
 notify                                          ──► authz, iam, mail, semantic, sites (+ notify.Store; app passes the egress client)
 
 iam                                             ──► authz (+ iam.Store, implemented by storage/postgres)
 oauth                                           ──► authz, iam, sites, audit (+ oauth.Store, implemented by storage/postgres)
 authz                                           ──► nothing (pure; auth imports authz, never the reverse)
 
-storage/postgres, storage/clickhouse            ──► event, sites (+ iam, authz, oauth, audit, notify, sso for the IAM/OAuth/audit/notification/SSO row and grant types)
+storage/postgres, storage/clickhouse            ──► event, sites (+ iam, authz, oauth, audit, notify, sso, export for the IAM/OAuth/audit/notification/SSO/export row and grant types)
 ```
 
 - Domain packages (collector, ingest, enrich, session, queue, semantic, auth, api, mcpserver)
@@ -92,7 +95,7 @@ storage/postgres, storage/clickhouse            ──► event, sites (+ iam, a
   interface they consume (`collector.SaltSource`, `ingest.Writer`, `api.SiteStore`, ...),
   and `internal/app` passes the concrete type.
 - Storage packages import only `internal/event` and `internal/sites`; `storage/postgres` also imports `internal/iam`,
-  `internal/authz`, `internal/oauth`, `internal/audit`, `internal/notify` and `internal/sso` for the types of `iam.Store`, `oauth.Store`, `audit.Store`, `notify.Store` and `sso.Store` (as it uses
+  `internal/authz`, `internal/oauth`, `internal/audit`, `internal/notify`, `internal/sso` and `internal/export` for the types of `iam.Store`, `oauth.Store`, `audit.Store`, `notify.Store`, `sso.Store` and `export.Store` (as it uses
   `sites.Goal`), never their logic.
 - `cmd/adnek` may use storage directly for admin commands (bootstrap, token create, user); IAM changes go through `iam`
   with a `KindSystem` principal and are audited as `actor_type = 'cli'`.
@@ -160,6 +163,8 @@ its batch, then stores and NATS close.
 4. Metrics that depend on per-org configuration (goals) are not catalog expressions: `internal/semantic/goals.go`
    resolves them per query from a consumer-side source (`GoalSource`, cached in the engine) into bound-parameter
    conditions, then compiles them like visit counts in both modes. Follow that pattern for funnels or segments.
+   A per-org dimension works the same way: `custom_channel` (`channels.go`) loads the org's channel rules only when a
+   query uses it and inlines user text as `unhex('<hex>')` literals (session mode inlines dimension columns).
 
 ### Add a REST endpoint
 

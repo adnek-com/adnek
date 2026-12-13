@@ -9,7 +9,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { toRecords, useStats } from '@/lib/api/client'
 import type { Area } from '@/lib/areas'
 import { dimensionName, METRICS, SCOPED_TOTAL } from '@/lib/areas'
-import { screenArea, screenLabel } from '@/lib/features'
+import { hasFeature, isAppSite, screenArea, screenLabel } from '@/lib/features'
 import { formatMetric } from '@/lib/format'
 import { lower, t } from '@/lib/i18n'
 import { toFraction } from '@/lib/metrics'
@@ -35,7 +35,10 @@ export function AreaReport({ area: areaDef }: { area: Area }) {
     ? (search.tab as string)
     : (area.tabs[0]?.id ?? '')
   const tabDef = area.tabs.find((item) => item.id === tab)
-  const metrics = tabDef?.metrics ?? area.metrics
+  // Scroll depth is reported only by websites with the Behavior feature (the snippet's heartbeat).
+  const metrics = (tabDef?.metrics ?? area.metrics).filter(
+    (m) => m !== 'avg_scroll_depth' || (hasFeature(site, 'behavior') && !isAppSite(site)),
+  )
   // The dimension the tab queries (Exit pages: page rows with exits).
   const dim = tabDef?.dimension ?? tab
   // m15: the table sorts by the pressed KPI's metric when it is a column (Pages: pageviews).

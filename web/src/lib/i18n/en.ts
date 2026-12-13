@@ -1769,6 +1769,39 @@ export const en = {
     '{pct} of visits ordered · {count} carts abandoned',
   'Revenue {exact}.{value}': 'Revenue {exact}.{value}',
   Sales: 'Sales',
+  // subscriptions (P-03)
+  Subscriptions: 'Subscriptions',
+  "The subscription figures couldn't load.": "The subscription figures couldn't load.",
+  'New subscriptions': 'New subscriptions',
+  'Paid starts in the period: subscriptions without a trial plus converted trials.':
+    'Paid starts in the period: subscriptions without a trial plus converted trials.',
+  'Trial to paid': 'Trial to paid',
+  'Trials converted in the period per trial started in it.':
+    'Trials converted in the period per trial started in it.',
+  'A period figure, not a cohort: a trial started late in the period may convert in the next one.':
+    'A period figure, not a cohort: a trial started late in the period may convert in the next one.',
+  MRR: 'MRR',
+  'Monthly recurring revenue at the end of the period, an estimate.':
+    'Monthly recurring revenue at the end of the period, an estimate.',
+  'Every payment counts until its interval ends, converted to one month (a yearly plan counts a twelfth); refunded payments are subtracted.':
+    'Every payment counts until its interval ends, converted to one month (a yearly plan counts a twelfth); refunded payments are subtracted.',
+  Churned: 'Churned',
+  'Subscriptions cancelled in the period.': 'Subscriptions cancelled in the period.',
+  'By plan': 'By plan',
+  'Subscriptions by plan, {range}': 'Subscriptions by plan, {range}',
+  'MRR and active subscriptions are read at the end of the period; the other figures count the period. Amounts in {currency}.':
+    'MRR and active subscriptions are read at the end of the period; the other figures count the period. Amounts in {currency}.',
+  Plan: 'Plan',
+  'No plan': 'No plan',
+  Trials: 'Trials',
+  'No subscriptions in this period': 'No subscriptions in this period',
+  'Send {started}, {renewed} and {cancelled} events with the props plan, interval and amount.':
+    'Send {started}, {renewed} and {cancelled} events with the props plan, interval and amount.',
+  'New subscriptions, trials, MRR and churn per plan, under Conversions.':
+    'New subscriptions, trials, MRR and churn per plan, under Conversions.',
+  '{amount} refunded': '{amount} refunded',
+  Refunded: 'Refunded',
+  'Sent as': 'Sent as',
   'Cart to order': 'Cart to order',
   "The cart figures couldn't load.": "The cart figures couldn't load.",
   'Cart to order, {from}': 'Cart to order, {from}',
@@ -2874,6 +2907,9 @@ export const en = {
   'Searches per visit': 'Searches per visit',
   'Without results': 'Without results',
   'Avg. time on page': 'Avg. time on page',
+  'Avg. scroll depth': 'Avg. scroll depth',
+  'Scroll depth': 'Scroll depth',
+  'Deepest scroll': 'Deepest scroll',
   Impressions: 'Impressions',
   Interactions: 'Interactions',
   'Interaction rate': 'Interaction rate',
@@ -2978,8 +3014,8 @@ export const en = {
   'Sales, products, categories and orders.': 'Sales, products, categories and orders.',
   'Step-by-step conversion paths under Conversions.':
     'Step-by-step conversion paths under Conversions.',
-  'Transitions and engagement; time-on-page heartbeat in the snippet.':
-    'Transitions and engagement; time-on-page heartbeat in the snippet.',
+  'Transitions and engagement; time-on-page heartbeat and scroll depth in the snippet.':
+    'Transitions and engagement; time-on-page heartbeat and scroll depth in the snippet.',
   'Web Vitals of real visits (LCP, INP, CLS).': 'Web Vitals of real visits (LCP, INP, CLS).',
   'Keywords visitors search for on the website or in the app.':
     'Keywords visitors search for on the website or in the app.',
@@ -3610,6 +3646,43 @@ export const en = {
     'Paused for {names}: the CNIL exemption and Strict EU don’t allow recognizing visitors across websites and apps.',
   'Turned off, a website or app keeps its own visitor ids.':
     'Turned off, a website or app keeps its own visitor ids.',
+  // data export (Settings › Organization › Data export)
+  'Data export': 'Data export',
+  'Couldn’t load the data export.': 'Couldn’t load the data export.',
+  Bucket: 'Bucket',
+  Destination: 'Destination',
+  Endpoint: 'Endpoint',
+  Prefix: 'Prefix',
+  'Access key ID': 'Access key ID',
+  'Secret access key': 'Secret access key',
+  Contents: 'Contents',
+  Export: 'Export',
+  'Daily export': 'Daily export',
+  'Daily, after 02:00 UTC': 'Daily, after 02:00 UTC',
+  'Include visitor IDs': 'Include visitor IDs',
+  Failing: 'Failing',
+  Waiting: 'Waiting',
+  'No file yet': 'No file yet',
+  'Last file {day} · Events: {events} · Visits: {visits}':
+    'Last file {day} · Events: {events} · Visits: {visits}',
+  'e.g. https://s3.eu-central-1.amazonaws.com': 'e.g. https://s3.eu-central-1.amazonaws.com',
+  'Empty means us-east-1, which most S3-compatible services accept.':
+    'Empty means us-east-1, which most S3-compatible services accept.',
+  'Optional folder in the bucket, e.g. adnek': 'Optional folder in the bucket, e.g. adnek',
+  'Off pauses the export; the settings stay.': 'Off pauses the export; the settings stay.',
+  'Once a day, adnek writes the raw events and visits of every website and app to your S3-compatible bucket, one file each per UTC day. Warehouses and BI tools load them from there.':
+    'Once a day, adnek writes the raw events and visits of every website and app to your S3-compatible bucket, one file each per UTC day. Warehouses and BI tools load them from there.',
+  'Files are named {path}. A day is written again only if it failed; failed days are retried every hour for a week.':
+    'Files are named {path}. A day is written again only if it failed; failed days are retried every hour for a week.',
+  'Without visitor IDs, events and visits still share a visit ID, so they can be joined.':
+    'Without visitor IDs, events and visits still share a visit ID, so they can be joined.',
+  'Adds visitor and user IDs for websites and apps whose visitor log is on. Visitor-level data: check your legal basis.':
+    'Adds visitor and user IDs for websites and apps whose visitor log is on. Visitor-level data: check your legal basis.',
+  'Remove data export': 'Remove data export',
+  'Remove data export…': 'Remove data export…',
+  'Remove data export?': 'Remove data export?',
+  'Stops the export and forgets the bucket and its key. Files already written stay.':
+    'Stops the export and forgets the bucket and its key. Files already written stay.',
   'Paused: {preset}': 'Paused: {preset}',
   Included: 'Included',
   'Not included': 'Not included',
@@ -3648,4 +3721,205 @@ export const en = {
   'Any website or app': 'Any website or app',
   'Recognize visitors across websites and apps is off, so steps on different websites or apps don’t join.':
     'Recognize visitors across websites and apps is off, so steps on different websites or apps don’t join.',
+  Retention: 'Retention',
+  'Who comes back, by cohort': 'Who comes back, by cohort',
+  'This range is too long for {unit} cohorts': 'This range is too long for {unit} cohorts',
+  'Pick up to {days} days or a longer period length.':
+    'Pick up to {days} days or a longer period length.',
+  "Retention couldn't load.": "Retention couldn't load.",
+  'Counts signed-in users by their user ID, across devices.':
+    'Counts signed-in users by their user ID, across devices.',
+  'Counts visitors who agreed to be recognised. Without consent the visitor id changes every day, so those visitors can’t return in a later period and are left out. Use user IDs to follow signed-in users.':
+    'Counts visitors who agreed to be recognised. Without consent the visitor id changes every day, so those visitors can’t return in a later period and are left out. Use user IDs to follow signed-in users.',
+  'Period length': 'Period length',
+  Days: 'Days',
+  Weeks: 'Weeks',
+  Months: 'Months',
+  daily: 'daily',
+  weekly: 'weekly',
+  monthly: 'monthly',
+  'Visitors with consent': 'Visitors with consent',
+  'Starts with': 'Starts with',
+  'First visit': 'First visit',
+  'Comes back with': 'Comes back with',
+  'Any visit': 'Any visit',
+  'Custom event…': 'Custom event…',
+  '{label}: event name': '{label}: event name',
+  'e.g. workout': 'e.g. workout',
+  'Retention by user needs websites or apps that keep user IDs, with consent.':
+    'Retention by user needs websites or apps that keep user IDs, with consent.',
+  'No visitors with consent in this period': 'No visitors with consent in this period',
+  '{count} visitors came without consent. Their visitor id changes every day, so they can’t be followed from one period to the next. Retention needs consent or user IDs.':
+    {
+      one: '{count} visitor came without consent. Their visitor id changes every day, so they can’t be followed from one period to the next. Retention needs consent or user IDs.',
+      other:
+        '{count} visitors came without consent. Their visitor id changes every day, so they can’t be followed from one period to the next. Retention needs consent or user IDs.',
+    },
+  'Retention needs visitors who agreed to be recognised, or user IDs. Widen the date range or check the start condition.':
+    'Retention needs visitors who agreed to be recognised, or user IDs. Widen the date range or check the start condition.',
+  'Day {n}': 'Day {n}',
+  'Week {n}': 'Week {n}',
+  'Month {n}': 'Month {n}',
+  'All cohorts': 'All cohorts',
+  'Retention by {unit} cohort': 'Retention by {unit} cohort',
+  'Week of': 'Week of',
+  Cohort: 'Cohort',
+  'Not started yet': 'Not started yet',
+  '{returned} of {size} came back ({rate})': '{returned} of {size} came back ({rate})',
+  'All cohorts: average over the cohorts whose period has ended. Italic figures belong to a period that is still running.':
+    'All cohorts: average over the cohorts whose period has ended. Italic figures belong to a period that is still running.',
+  '{count} browsers or devices. Visits with this user ID in the last 366 days are shown.': {
+    one: '{count} browser or device. Visits with this user ID in the last 366 days are shown.',
+    other: '{count} browsers or devices. Visits with this user ID in the last 366 days are shown.',
+  },
+  'Pseudonymous user. Viewing this profile is recorded in the audit log.':
+    'Pseudonymous user. Viewing this profile is recorded in the audit log.',
+  "This user couldn't load.": "This user couldn't load.",
+  'User {id}': 'User {id}',
+  'User profile': 'User profile',
+  'Logged-in users only': 'Logged-in users only',
+  // attribution and custom channels (P-06)
+  'Last non-direct': 'Last non-direct',
+  'First touch': 'First touch',
+  Linear: 'Linear',
+  'Position-based': 'Position-based',
+  'Converting visit': 'Converting visit',
+  '{count} days': { one: '{count} day', other: '{count} days' },
+  Attribution: 'Attribution',
+  'Attribution model': 'Attribution model',
+  'Lookback window': 'Lookback window',
+  'Filters select single visits, so conversions count for the converting visit.':
+    'Filters select single visits, so conversions count for the converting visit.',
+  'Credits the visits of people with consent or a user ID up to {days} days before. Cookieless visitor IDs change daily, so those conversions count for the converting visit.':
+    'Credits the visits of people with consent or a user ID up to {days} days before. Cookieless visitor IDs change daily, so those conversions count for the converting visit.',
+  '{identified} of {conversions} conversions were credited across visits.':
+    '{identified} of {conversions} conversions were credited across visits.',
+  'Each conversion counts for the visit it happened in.':
+    'Each conversion counts for the visit it happened in.',
+  'Credited conversions by {dimensionName}': 'Credited conversions by {dimensionName}',
+  'ends with': 'ends with',
+  'Use at most {max} characters.': 'Use at most {max} characters.',
+  'Add at least one condition.': 'Add at least one condition.',
+  'Custom channels': 'Custom channels',
+  'Custom channel': 'Custom channel',
+  'Couldn’t save the rules': 'Couldn’t save the rules',
+  'Group traffic your own way, e.g. UTM medium influencer as Influencer. Rules apply in order to every website and app of the organization, including past visits; visits no rule matches keep their channel.':
+    'Group traffic your own way, e.g. UTM medium influencer as Influencer. Rules apply in order to every website and app of the organization, including past visits; visits no rule matches keep their channel.',
+  'New rule': 'New rule',
+  'Reports show them as Custom channel, next to the built-in Channel, and in goal attribution.':
+    'Reports show them as Custom channel, next to the built-in Channel, and in goal attribution.',
+  '{name} deleted': '{name} deleted',
+  'Custom channel rules of {name}, first match wins':
+    'Custom channel rules of {name}, first match wins',
+  'Edit rule': 'Edit rule',
+  'Move up': 'Move up',
+  'Move down': 'Move down',
+  'Order saved': 'Order saved',
+  'Delete rule': 'Delete rule',
+  'No custom channels yet': 'No custom channels yet',
+  'Until you add a rule, Custom channel shows the built-in channel.':
+    'Until you add a rule, Custom channel shows the built-in channel.',
+  'New custom channel': 'New custom channel',
+  'Visits that match every condition get this channel, unless an earlier rule matched.':
+    'Visits that match every condition get this channel, unless an earlier rule matched.',
+  Conditions: 'Conditions',
+  'Condition {n} field': 'Condition {n} field',
+  'All conditions must match. Upper and lower case are the same.':
+    'All conditions must match. Upper and lower case are the same.',
+  'Delete {name}? Reports show the built-in channel for its visits again.':
+    'Delete {name}? Reports show the built-in channel for its visits again.',
+  'Create rule': 'Create rule',
+  // U-04 setup checklist, U-06 add website, U-07 visitors note, P-11 experiments
+  Experiments: 'Experiments',
+  'An experiment compares the conversion rate of a goal. Create a goal first.':
+    'An experiment compares the conversion rate of a goal. Create a goal first.',
+  "Experiments couldn't load.": "Experiments couldn't load.",
+  'No experiments in this period': 'No experiments in this period',
+  'Send the variant each visitor sees as the property {prop}, e.g. {code}.':
+    'Send the variant each visitor sees as the property {prop}, e.g. {code}.',
+  'Significant: a two-sided z-test at the 95 % level, per variant against the control, once both have {visits} visits and {conversions} conversions. Fix the sample size before you start; checking daily and stopping at the first significant result overstates it.':
+    'Significant: a two-sided z-test at the 95 % level, per variant against the control, once both have {visits} visits and {conversions} conversions. Fix the sample size before you start; checking daily and stopping at the first significant result overstates it.',
+  'Compares the conversion rate of a goal per variant. A visit counts for the first variant it saw; adnek doesn’t assign variants.':
+    'Compares the conversion rate of a goal per variant. A visit counts for the first variant it saw; adnek doesn’t assign variants.',
+  'Variants of {name}, {range}': 'Variants of {name}, {range}',
+  Control: 'Control',
+  Significant: 'Significant',
+  'Not significant yet': 'Not significant yet',
+  'Too little data': 'Too little data',
+  Variant: 'Variant',
+  '(control)': '(control)',
+  Uplift: 'Uplift',
+  'p-value': 'p-value',
+  'Setup checklist': 'Setup checklist',
+  'Domains covered': 'Domains covered',
+  '{domain} and its subdomains, plus {hosts}': '{domain} and its subdomains, plus {hosts}',
+  '{domain} and its subdomains': '{domain} and its subdomains',
+  'Events from other app IDs are dropped.': 'Events from other app IDs are dropped.',
+  'Events from other hosts are dropped. Add a second domain or a staging host as an allowed host.':
+    'Events from other hosts are dropped. Add a second domain or a staging host as an allowed host.',
+  'Internal hosts': 'Internal hosts',
+  'Links and referrers between these hosts and their subdomains continue the visit; every other host is an outlink or a referral.':
+    'Links and referrers between these hosts and their subdomains continue the visit; every other host is an outlink or a referral.',
+  'Tracking host': 'Tracking host',
+  strict: 'strict',
+  'adnek.js and the events go through your own subdomain.':
+    'adnek.js and the events go through your own subdomain.',
+  'Optional: a subdomain of your own serves adnek.js first-party, is blocked less often and lets subdomains share the consent id.':
+    'Optional: a subdomain of your own serves adnek.js first-party, is blocked less often and lets subdomains share the consent id.',
+  'shared across {domain}': 'shared across {domain}',
+  '{count} events without consent dropped in the last hour': {
+    one: '{count} event without consent dropped in the last hour',
+    other: '{count} events without consent dropped in the last hour',
+  },
+  'Your consent banner calls {code} on every page load while consent stands. Use the current snippet from Tracking & snippets.':
+    'Your consent banner calls {code} on every page load while consent stands. Use the current snippet from Tracking & snippets.',
+  '{count} user IDs sent in the last hour': {
+    one: '{count} user ID sent in the last hour',
+    other: '{count} user IDs sent in the last hour',
+  },
+  'Turn on “Keep user IDs” to follow signed-in users across devices.':
+    'Turn on “Keep user IDs” to follow signed-in users across devices.',
+  'No ADNEK_SECRET_KEY on the server': 'No ADNEK_SECRET_KEY on the server',
+  'User IDs are dropped until the key is set and adnek restarts.':
+    'User IDs are dropped until the key is set and adnek restarts.',
+  'Cookieless only ignores consent': 'Cookieless only ignores consent',
+  'User IDs are kept only with consent, so none are kept in this mode.':
+    'User IDs are kept only with consent, so none are kept in this mode.',
+  Ready: 'Ready',
+  'Call {code} while signed in; user IDs are kept only with consent.':
+    'Call {code} while signed in; user IDs are kept only with consent.',
+  '{count} hosts in 30 days': {
+    one: '{count} host in 30 days',
+    other: '{count} hosts in 30 days',
+  },
+  'No events from {hosts}': 'No events from {hosts}',
+  'Events per app ID': 'Events per app ID',
+  'Events per host': 'Events per host',
+  'Not visible on this server': 'Not visible on this server',
+  'The counts live in the collector; share them through Valkey (ADNEK_VALKEY_URL).':
+    'The counts live in the collector; share them through Valkey (ADNEK_VALKEY_URL).',
+  'None in the last hour': 'None in the last hour',
+  'Dropped events': 'Dropped events',
+  'How {name} is set up, in one place. Each item links to where it is set.':
+    'How {name} is set up, in one place. Each item links to where it is set.',
+  'How {name} is set up across its hosts, in one place. Each item links to where it is set.':
+    'How {name} is set up across its hosts, in one place. Each item links to where it is set.',
+  'The websites and apps in {name} and whether they send events.':
+    'The websites and apps in {name} and whether they send events.',
+  'The group counts people once, and its funnels join steps across its members.':
+    'The group counts people once, and its funnels join steps across its members.',
+  'Visitors are summed across the members.': 'Visitors are summed across the members.',
+  'No, it stands on its own': 'No, it stands on its own',
+  'Yes, it is one of several hosts of a brand': 'Yes, it is one of several hosts of a brand',
+  'For example www, app and shop under one domain. After adding, the setup checklist shows the allowed hosts, tracking host and consent across them.':
+    'For example www, app and shop under one domain. After adding, the setup checklist shows the allowed hosts, tracking host and consent across them.',
+  'Part of a larger website?': 'Part of a larger website?',
+  'The main domain, e.g. example.com: its subdomains count for this website too.':
+    'The main domain, e.g. example.com: its subdomains count for this website too.',
+  'Without consent, every app launch counts as a new visitor.':
+    'Without consent, every app launch counts as a new visitor.',
+  'Without consent, a visitor is counted once per day.':
+    'Without consent, a visitor is counted once per day.',
+  'Without consent, a visitor is counted once per day. {share} of visits in this period had consent.':
+    'Without consent, a visitor is counted once per day. {share} of visits in this period had consent.',
 } satisfies Record<string, Message>

@@ -6,7 +6,7 @@ needed (the endpoint is public, like the browser beacon). Fields:
 | Field | Type | Notes |
 |---|---|---|
 | `site` | number | required: the id of the website or app (`site_id`), must exist |
-| `type` | string | `pageview`, `event`, `outlink` or `download` |
+| `type` | string | `pageview`, `event`, `outlink` or `download`; `order` and `refund` with their fields in [ecommerce](README.md#ecommerce-product-views-carts-and-orders) ([refunds](README.md#refunds)); subscription events are `event`s ([subscriptions](subscriptions.md)) |
 | `url` | string | required, absolute `http(s)` URL, max 2048 |
 | `name` | string | `event`: 1–200 characters. `outlink`/`download`: the target `http(s)` URL. Ignored for pageviews. |
 | `ref` | string | referrer URL, max 2048 |

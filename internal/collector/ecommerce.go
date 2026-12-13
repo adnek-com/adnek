@@ -27,10 +27,12 @@ const (
 
 // ecommerce validates the ecommerce fields of p for its type and returns them as event.Ecommerce (nil for
 // types without ecommerce data, whose ecommerce fields are ignored). The currency defaults to the site's;
-// another currency is rejected, so a site's sums never mix currencies.
+// another one is converted to it by the worker (currency.go), so a site's sums never mix currencies.
 func (p *payload) ecommerce(site sites.Site) (*event.Ecommerce, error) {
 	switch p.Type {
-	case event.TypeProductView, event.TypeCartUpdate, event.TypeOrder:
+	case event.TypeEvent:
+		return p.subscription(site) // currency.go
+	case event.TypeProductView, event.TypeCartUpdate, event.TypeOrder, event.TypeRefund:
 	case event.TypePageview:
 		if len(p.Items) == 0 {
 			return nil, nil
@@ -41,18 +43,16 @@ func (p *payload) ecommerce(site sites.Site) (*event.Ecommerce, error) {
 	default:
 		return nil, nil
 	}
-	cur := site.Currency
-	if p.Currency != "" {
-		if !sites.ValidCurrency(p.Currency) {
-			return nil, errors.New("currency must be an ISO 4217 code such as EUR")
-		}
-		if cur != "" && p.Currency != cur {
-			return nil, fmt.Errorf("currency %s does not match the site currency %s", p.Currency, cur)
-		}
-		cur = p.Currency
+	cur, orig, err := currency(p.Currency, site.Currency) // currency.go
+	if err != nil {
+		return nil, err
 	}
-	ec := &event.Ecommerce{Currency: cur}
+	ec := &event.Ecommerce{Currency: cur, OriginalCurrency: orig}
 	switch p.Type {
+	case event.TypeRefund:
+		if err := p.refund(ec); err != nil { // currency.go
+			return nil, err
+		}
 	case event.TypeProductView:
 		if len(p.Items) != 1 {
 			return nil, errors.New("product_view needs exactly one item")

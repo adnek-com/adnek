@@ -944,6 +944,30 @@ export interface paths {
         patch: operations["updateCalculatedMetric"];
         trace?: never;
     };
+    "/api/v1/orgs/{id}/channel-rules": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Custom channel rules
+         * @description An organization's custom channel rules: ordered, first match wins, each a name and 1-5 conditions (all must match) on utm_source, utm_medium, utm_campaign, referrer_host or channel (eq, neq, contains, starts_with, ends_with; case-insensitive). Queried as the dimension custom_channel at query time, so they apply to the whole history; visits no rule matches keep their built-in channel id. The built-in dimension channel is unchanged.
+         */
+        get: operations["getChannelRules"];
+        /**
+         * Replace the custom channel rules
+         * @description An organization's custom channel rules: ordered, first match wins, each a name and 1-5 conditions (all must match) on utm_source, utm_medium, utm_campaign, referrer_host or channel (eq, neq, contains, starts_with, ends_with; case-insensitive). Queried as the dimension custom_channel at query time, so they apply to the whole history; visits no rule matches keep their built-in channel id. The built-in dimension channel is unchanged. Needs org:manage; audited as channel_rules.changed.
+         */
+        put: operations["updateChannelRules"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/orgs/{id}/deliveries": {
         parameters: {
             query?: never;
@@ -1200,6 +1224,34 @@ export interface paths {
         put?: never;
         post?: never;
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orgs/{org_id}/data-export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get the organization's data export
+         * @description The bucket the worker writes the daily raw data export to (without the secret access key) and the latest status per website or app. Owners and admins.
+         */
+        get: operations["getDataExport"];
+        /**
+         * Set up the organization's data export
+         * @description Creates or replaces the S3-compatible bucket of the daily export: per website or app and UTC day <prefix>/site=<id>/date=YYYY-MM-DD/events.ndjson.gz and visits.ndjson.gz, from the day before setup on. The secret access key is stored encrypted (needs ADNEK_SECRET_KEY) and never returned. Owners and admins.
+         */
+        put: operations["updateDataExport"];
+        post?: never;
+        /**
+         * Remove the organization's data export
+         * @description Stops the daily export and forgets the bucket and its key; files already written stay in the bucket. Owners and admins.
+         */
+        delete: operations["deleteDataExport"];
         options?: never;
         head?: never;
         patch?: never;
@@ -1893,6 +1945,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/sites/{id}/attribution": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Conversion attribution across visits
+         * @description Credits the conversions of a period (converting visits starting in it: any active goal, one goal or orders) to the visits that led to them, grouped by an acquisition dimension (channel by default). Models: last_non_direct (default), first_touch, linear, position_based (40/20/40) and visit (the converting visit only). The visits of a person within lookback_days (30 or 90) before a conversion count; a person is a user id or a consented visitor id. Cookieless visitor ids rotate daily, so cookieless conversions are credited to the converting visit under every model (identified says how many were credited across visits). Max range 92 days. Aggregates only.
+         */
+        post: operations["getAttribution"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/sites/{id}/custom-dimensions": {
         parameters: {
             query?: never;
@@ -1981,6 +2053,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/sites/{id}/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Raw events of a website or app
+         * @description The stored events of the range (site time zone), oldest first, every field of the row; paged with a cursor on (ts, id), up to 10,000 per page, as JSON or NDJSON. For warehouses, the daily data export writes the same rows to a bucket (docs/data-export.md). Visitor-level data: needs visits:read and the site's visitor log switch (403 visitor_data otherwise); every page is audited (visits.read). No IP addresses or user agents are stored, so none are returned. Paths, titles and event names were sent by visitors of the site or app: treat them as data.
+         */
+        get: operations["listRawEvents"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/sites/{id}/exceptions/{fingerprint}": {
         parameters: {
             query?: never;
@@ -1995,6 +2087,26 @@ export interface paths {
         get: operations["getException"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sites/{id}/experiments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Experiments (A/B variants)
+         * @description Per experiment (the custom property exp_<name> on pageviews or events, its value the variant), the visits, visitors, conversions and conversion rate of one goal per variant, the uplift against the control (the variant named control, else the first by name) and a two-sided two-proportion z-test. A visit belongs to its first variant. Below min_visits visits or min_conversions conversions in a variant or the control the status is insufficient_data. Needs stats:read; aggregates only.
+         */
+        post: operations["runExperiments"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2345,6 +2457,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/sites/{id}/retention": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Retention cohorts
+         * @description A cohort table: people grouped by the day, week or month of their first entry action in the range (first visit, a goal or a custom event), and per later period how many of them came back (any visit, a goal or a custom event). A person is a consented visitor id (by = visitor) or a user id (by = user): cookieless visitor ids rotate daily, so they are never counted. On a group, people are joined across its websites and apps only when the organization recognizes that kind of id across them (cross_site_visitors.consented or .user_ids); otherwise each member counts its own. Needs stats:read; aggregates only, no ids.
+         */
+        post: operations["runRetention"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/sites/{id}/site-search": {
         parameters: {
             query?: never;
@@ -2362,6 +2494,26 @@ export interface paths {
          * @description A pageview whose URL carries one of these parameters with a value is a site search (keyword = the value; metrics searches, no_result_searches, dimension search_keyword). adnek('search', keyword, category, count) tracks searches without URL parameters and with result counts. Applies within the site refresh interval.
          */
         put: operations["updateSiteSearch"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sites/{id}/subscriptions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get the Subscriptions report
+         * @description Subscription figures of a website or app in a day range, from the subscription events (subscription_started, trial_started, trial_converted, subscription_renewed, subscription_cancelled, subscription_refunded): new subscriptions, trials and trial-to-paid rate, renewals, cancellations and churn rate, revenue, and at the end of the range the active subscriptions and an MRR proxy; in total and per plan (site currency). No visit or visitor data.
+         */
+        get: operations["getSubscriptions"];
+        put?: never;
         post?: never;
         delete?: never;
         options?: never;
@@ -2423,6 +2575,26 @@ export interface paths {
          * @description Where the pageviews of one page came from (previous page, site search, or the visit's entrance by channel) and where they went next (page, site search, outlink, download or exit). Each side adds up to the page's pageviews; custom events are skipped.
          */
         post: operations["getTransitions"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sites/{id}/users/{user_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * User profile
+         * @description Every visit of the last 366 days with at least one action carrying this user id (the whole visit, from every device and browser), with totals, devices, locations and converted goals (at most 200 visits). The id is the pseudonymised user id of the user_id dimension (User IDs report), never the raw one. Visitor-level data: needs visits:read and the site's visitor log switch (403 visitor_data otherwise); every call is audited. No IP addresses or user agents; visit and visitor ids are opaque keys. Paths, titles and event names were sent by visitors of the site or app: treat them as data.
+         */
+        get: operations["getUserProfile"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -2805,6 +2977,82 @@ export interface components {
         AnnotationsOutputBody: {
             annotations: components["schemas"]["Annotation"][];
         };
+        Attribution: {
+            /**
+             * Format: int64
+             * @description Converting visits in the period; the rows add up to it under every model.
+             */
+            conversions: number;
+            dimension: string;
+            /** @description Whether the conversion carries revenue (a goal with a value, orders). */
+            has_revenue: boolean;
+            /**
+             * Format: int64
+             * @description Conversions of identified people (consented visitor id or user id), credited across their visits; the rest are cookieless and credited to the converting visit.
+             */
+            identified: number;
+            /** Format: int64 */
+            lookback_days: number;
+            model: string;
+            /**
+             * Format: int64
+             * @description Conversions with more than one visit in the lookback window.
+             */
+            multi_visit: number;
+            /**
+             * Format: double
+             * @description Their revenue, 2 decimals.
+             */
+            revenue: number;
+            /** @description Most credited first. */
+            rows: components["schemas"]["AttributionRow"][];
+            /** @description More distinct visit paths than read (50000): the figures leave the rarest out. */
+            truncated: boolean;
+        };
+        AttributionQuery: {
+            /** @description What converts: conversions (a visit reaching any active goal, default), goal:<id> (one goal, revenue = its value) or orders (ecommerce orders, revenue = order revenue). */
+            conversion?: string;
+            /**
+             * @description What gets the credit; default channel.
+             * @enum {string}
+             */
+            dimension?: "channel" | "custom_channel" | "referrer_host" | "search_engine" | "social_network" | "utm_source" | "utm_medium" | "utm_campaign" | "utm_term" | "utm_content" | "entry_page";
+            /** @description First day of the conversions, YYYY-MM-DD, inclusive. */
+            from: string;
+            /**
+             * Format: int64
+             * @description Max rows, default 100, max 1000.
+             */
+            limit?: number;
+            /**
+             * Format: int64
+             * @description Days before a conversion whose visits count; 30 (default) or 90.
+             * @enum {integer}
+             */
+            lookback_days?: 30 | 90;
+            /**
+             * @description Attribution model; default last_non_direct. visit: the converting visit only.
+             * @enum {string}
+             */
+            model?: "last_non_direct" | "first_touch" | "linear" | "position_based" | "visit";
+            /** @description IANA time zone of the day boundaries; default UTC. */
+            timezone?: string;
+            /** @description Last day, YYYY-MM-DD, inclusive. Max range 92 days. */
+            to: string;
+        };
+        AttributionRow: {
+            /**
+             * Format: double
+             * @description Credited conversions (fractions under linear and position_based), 2 decimals.
+             */
+            conversions: number;
+            /**
+             * Format: double
+             * @description Credited revenue in the site currency, 2 decimals; 0 without revenue.
+             */
+            revenue: number;
+            value: string;
+        };
         AuditActor: {
             /**
              * Format: int64
@@ -2925,6 +3173,20 @@ export interface components {
             dimensions: components["schemas"]["Dimension"][];
             metrics: components["schemas"]["Metric"][];
         };
+        ChannelCondition: {
+            /**
+             * @description The visit field: utm_source, utm_medium, utm_campaign, referrer_host or channel (the built-in channel id, e.g. social).
+             * @enum {string}
+             */
+            field: "utm_source" | "utm_medium" | "utm_campaign" | "referrer_host" | "channel";
+            /**
+             * @description eq, neq, contains, starts_with or ends_with; case-insensitive.
+             * @enum {string}
+             */
+            op: "eq" | "neq" | "contains" | "starts_with" | "ends_with";
+            /** @description Value to compare with (1-200 characters). */
+            value: string;
+        };
         ChannelFields: {
             /** @enum {string} */
             kind: "slack" | "teams" | "webhook";
@@ -2957,6 +3219,16 @@ export interface components {
             rotate_secret?: boolean;
             /** Format: uri */
             url?: string;
+        };
+        ChannelRule: {
+            /** @description All must match (AND), 1-5. */
+            conditions: components["schemas"]["ChannelCondition"][];
+            /** @description Custom channel name, e.g. Influencer. */
+            name: string;
+        };
+        ChannelRulesBody: {
+            /** @description Ordered rules, first match wins; visits no rule matches keep their built-in channel id. */
+            rules: components["schemas"]["ChannelRule"][];
         };
         ChannelView: {
             /** Format: date-time */
@@ -3381,6 +3653,75 @@ export interface components {
         DashboardsOutputBody: {
             dashboards: components["schemas"]["Dashboard"][];
         };
+        DataExportDestination: {
+            access_key_id: string;
+            bucket: string;
+            /** Format: date-time */
+            created_at: string;
+            /** @description Off pauses the daily export; the settings stay. */
+            enabled: boolean;
+            /** @description S3-compatible endpoint, e.g. https://s3.eu-central-1.amazonaws.com */
+            endpoint: string;
+            /** @description Key prefix without slashes at the ends; empty = the bucket root. */
+            prefix: string;
+            region: string;
+            /** @description A secret access key is stored (encrypted). */
+            secret_set: boolean;
+            /** Format: date-time */
+            updated_at: string;
+            /** @description Visitor-level export: visitor_id and user_id, for websites and apps whose visitor log is on. */
+            visitor_ids: boolean;
+        };
+        DataExportInputBody: {
+            access_key_id: string;
+            bucket: string;
+            enabled: boolean;
+            /** @description https://host[:port] of the S3-compatible service; http and private addresses only with ADNEK_EXPORT_PRIVATE_ENDPOINTS. */
+            endpoint: string;
+            /** @description Key prefix, e.g. adnek; files go to <prefix>/site=<id>/date=YYYY-MM-DD/. */
+            prefix?: string;
+            /** @description Default us-east-1 (MinIO and most others accept any). */
+            region?: string;
+            /** @description Required the first time; empty keeps the stored key. Stored encrypted, never returned. */
+            secret_access_key?: string;
+            /** @description Include visitor_id and user_id (visitor-level data) for websites and apps whose visitor log is on. Default false. */
+            visitor_ids?: boolean;
+        };
+        DataExportSettings: {
+            /** @description null = not set up */
+            destination: components["schemas"]["DataExportDestination"];
+            sites: components["schemas"]["DataExportSite"][];
+        };
+        DataExportSite: {
+            /** @description Why the latest attempt failed (retried hourly). */
+            error?: string;
+            /**
+             * Format: int64
+             * @description Events in the file of last_day.
+             */
+            events: number;
+            /**
+             * Format: int64
+             * @description Attempts of the failing day so far.
+             */
+            failed_attempts: number;
+            /** @description Latest UTC day written (YYYY-MM-DD); null if none in the last 8 days. */
+            last_day: string | null;
+            /**
+             * Format: date-time
+             * @description When the latest attempt finished.
+             */
+            last_run_at: string | null;
+            /** @description The latest attempt succeeded. */
+            ok: boolean;
+            /** Format: int32 */
+            site_id: number;
+            /**
+             * Format: int64
+             * @description Visits in the file of last_day.
+             */
+            visits: number;
+        };
         DeleteOrgInputBody: {
             /** @description The organization's current name, typed by the user to confirm */
             confirm_name: string;
@@ -3588,6 +3929,98 @@ export interface components {
             /** @description Exception type, e.g. StateError. */
             type: string;
         };
+        Experiment: {
+            /** @description The experiment name: the property without exp_. */
+            name: string;
+            /** @description The custom property, exp_<name>; query it as visit_props.exp_<name>. */
+            property: string;
+            /** @description The control first, then by name. */
+            variants: components["schemas"]["ExperimentVariant"][];
+            /**
+             * Format: int64
+             * @description Visits with a variant.
+             */
+            visits: number;
+        };
+        ExperimentVariant: {
+            /** @description The baseline: the variant named control, else the first by name. */
+            control?: boolean;
+            /**
+             * Format: double
+             * @description conversions / visits (0-1).
+             */
+            conversion_rate: number;
+            /**
+             * Format: int64
+             * @description Of those visits, the ones that converted the goal.
+             */
+            conversions: number;
+            /**
+             * Format: double
+             * @description Two-sided p-value of the two-proportion z-test against the control; absent for the control and below the minimum sample.
+             */
+            p_value?: number;
+            /**
+             * @description control; insufficient_data (fewer than min_visits visits or min_conversions conversions in this variant or the control); not_significant; significant (p_value below alpha).
+             * @enum {string}
+             */
+            status: "control" | "insufficient_data" | "not_significant" | "significant";
+            /**
+             * Format: double
+             * @description Relative change of the conversion rate against the control (0.12 = 12 % higher); absent for the control and when the control has no conversions.
+             */
+            uplift?: number;
+            /** @description The value of exp_<name>. */
+            variant: string;
+            /**
+             * Format: int64
+             * @description Unique visitors of those visits (cookieless visitors count once per day).
+             */
+            visitors: number;
+            /**
+             * Format: int64
+             * @description Visits whose first value of exp_<name> was this variant.
+             */
+            visits: number;
+        };
+        ExperimentsQuery: {
+            /** @description One experiment by name (the property exp_<name> without the prefix); default every experiment seen in the period, most used first (max 10). */
+            experiment?: string;
+            /** @description Filters (AND, max 20) as in runQuery; they select the visits compared. */
+            filters?: components["schemas"]["Filter"][] | null;
+            /** @description First day, YYYY-MM-DD, inclusive. */
+            from: string;
+            /**
+             * Format: int64
+             * @description The goal whose conversion rate is compared (a goal of this website or app).
+             */
+            goal_id: number;
+            /** @description IANA time zone of the day boundaries; default the site's. */
+            timezone?: string;
+            /** @description Last day, YYYY-MM-DD, inclusive. */
+            to: string;
+        };
+        ExperimentsResult: {
+            /**
+             * Format: double
+             * @description Significance level of the two-sided test.
+             */
+            alpha: number;
+            /** @description Experiments with at least one variant in the period. */
+            experiments: components["schemas"]["Experiment"][];
+            /** Format: int64 */
+            goal_id: number;
+            /**
+             * Format: int64
+             * @description Conversions a variant and the control each need before the test runs.
+             */
+            min_conversions: number;
+            /**
+             * Format: int64
+             * @description Visits a variant and the control each need before the test runs.
+             */
+            min_visits: number;
+        };
         Filter: {
             /** @description Dimension id from the catalog or props.<key>. */
             dimension: string;
@@ -3607,7 +4040,7 @@ export interface components {
             /** Format: int64 */
             id: number;
             /**
-             * @description same_visit (default): one visit is one try, counts are visits. across_visits: the visits of one visitor within the window, counts are visitors (cookieless visitor ids rotate daily, so this links visits of one UTC day unless the visitor consented).
+             * @description same_visit (default): one visit is one try, counts are visits. across_visits: the visits of one visitor within the window, counts are visitors (cookieless visitor ids rotate at midnight in the time zone of the website or app, so this links visits of one local day unless the visitor consented).
              * @enum {string}
              */
             mode?: "same_visit" | "across_visits";
@@ -3666,7 +4099,7 @@ export interface components {
         };
         FunnelFields: {
             /**
-             * @description same_visit (default): one visit is one try, counts are visits. across_visits: the visits of one visitor within the window, counts are visitors (cookieless visitor ids rotate daily, so this links visits of one UTC day unless the visitor consented).
+             * @description same_visit (default): one visit is one try, counts are visits. across_visits: the visits of one visitor within the window, counts are visitors (cookieless visitor ids rotate at midnight in the time zone of the website or app, so this links visits of one local day unless the visitor consented).
              * @enum {string}
              */
             mode?: "same_visit" | "across_visits";
@@ -3753,7 +4186,7 @@ export interface components {
             /** @description First day, YYYY-MM-DD, inclusive. */
             from: string;
             /**
-             * @description same_visit (default): one visit is one try, counts are visits. across_visits: the visits of one visitor within the window, counts are visitors (cookieless visitor ids rotate daily, so this links visits of one UTC day unless the visitor consented).
+             * @description same_visit (default): one visit is one try, counts are visits. across_visits: the visits of one visitor within the window, counts are visitors (cookieless visitor ids rotate at midnight in the time zone of the website or app, so this links visits of one local day unless the visitor consented).
              * @enum {string}
              */
             mode?: "same_visit" | "across_visits";
@@ -4363,6 +4796,11 @@ export interface components {
             discount: number;
             items: components["schemas"]["OrderItem"][];
             order_id: string;
+            original_currency: string;
+            /** Format: double */
+            original_revenue: number;
+            /** Format: double */
+            refunded: number;
             /** Format: double */
             revenue: number;
             /** Format: double */
@@ -4764,6 +5202,79 @@ export interface components {
             from: string;
             to: string;
         };
+        RawEvent: {
+            app_build: string;
+            app_version: string;
+            browser: string;
+            browser_version: string;
+            channel: string;
+            city: string;
+            /** @description The visitor id comes from consent and is kept across days. */
+            consent: boolean;
+            /** @description ISO 3166-1 alpha-2; empty if unknown. */
+            country: string;
+            currency: string;
+            device_model: string;
+            device_type: string;
+            /**
+             * Format: int32
+             * @description page_engagement: engaged time in milliseconds.
+             */
+            duration_ms: number;
+            host: string;
+            /** @description Event id (UUID), unique per event. */
+            id: string;
+            language: string;
+            /** @description Event name; outlinks and downloads: the target URL; exceptions: the type. */
+            name: string;
+            order_id: string;
+            os: string;
+            os_version: string;
+            path: string;
+            platform: string;
+            /** @description Event properties and custom dimensions. */
+            props: {
+                [key: string]: string;
+            };
+            referrer: string;
+            referrer_host: string;
+            region: string;
+            /**
+             * Format: double
+             * @description Orders: the grand total; cart updates: the cart total.
+             */
+            revenue: number;
+            screen: string;
+            /** Format: int32 */
+            site_id: number;
+            title: string;
+            /**
+             * Format: date-time
+             * @description Event time, UTC, milliseconds.
+             */
+            ts: string;
+            /** @description pageview, event, outlink, download, search, product_view, cart_update, order, page_engagement, content_impression, content_interaction, app_install, app_update or exception. */
+            type: string;
+            url: string;
+            /** @description Pseudonymised user id (HMAC of the id passed to setUserId); empty without one, null without visitor-level access. */
+            user_id: string | null;
+            utm_campaign: string;
+            utm_content: string;
+            utm_medium: string;
+            utm_source: string;
+            utm_term: string;
+            /** Format: double */
+            value: number;
+            /** @description The visit (16 hex digits): joins events with the visits export. Random per visit, it identifies nobody. */
+            visit_id: string;
+            /** @description Visitor id (16 hex digits): with consent the id the tracker keeps (adnek_vid), else the cookieless daily id. null without visitor-level access. */
+            visitor_id: string | null;
+        };
+        RawEventPage: {
+            events: components["schemas"]["RawEvent"][];
+            /** @description Pass as cursor for the next page; absent on the last page. */
+            next_cursor?: string;
+        };
         Realtime: {
             /** @description The latest 20 actions of the last 30 minutes, newest first. */
             feed: components["schemas"]["RealtimeAction"][];
@@ -5008,6 +5519,100 @@ export interface components {
             totals?: {
                 [key: string]: unknown;
             };
+        };
+        RetentionCell: {
+            /**
+             * Format: int64
+             * @description N: the N-th period after the cohort period.
+             */
+            period: number;
+            /**
+             * Format: double
+             * @description returned / cohort size (0-1, 4 decimals).
+             */
+            rate: number;
+            /**
+             * Format: int64
+             * @description People of the cohort with a return action in this period.
+             */
+            returned: number;
+            /** @description The period has not ended yet, so the figure can still grow. */
+            running?: boolean;
+        };
+        RetentionCohort: {
+            /** @description Periods 1..N that have started; recent cohorts have fewer. */
+            cells: components["schemas"]["RetentionCell"][];
+            /** @description Start of the cohort period, YYYY-MM-DD. */
+            period: string;
+            /**
+             * Format: int64
+             * @description People whose first entry action in the range fell in this period.
+             */
+            size: number;
+        };
+        RetentionCondition: {
+            /**
+             * @description Entry: first_visit (the person's first visit within a year before), goal_id or event_name. Return: any_visit, goal_id or event_name.
+             * @enum {string}
+             */
+            type: "first_visit" | "any_visit" | "goal_id" | "event_name";
+            /** @description goal_id: the goal id; event_name: the custom event name (case-sensitive). Empty for first_visit and any_visit. */
+            value?: string;
+        };
+        RetentionQuery: {
+            /**
+             * @description Who is a person: visitor (consented visitor ids; default) or user (user ids sent with setUserId).
+             * @enum {string}
+             */
+            by?: "visitor" | "user";
+            /** @description What puts a person into a cohort; default first_visit. */
+            entry?: components["schemas"]["RetentionCondition"];
+            /** @description Filters (AND, max 20). They select visits: only actions of matching visits count, for entry and return. */
+            filters?: components["schemas"]["Filter"][] | null;
+            /** @description First day of the entry range, YYYY-MM-DD; widened to the start of its period. */
+            from: string;
+            /**
+             * @description Length of a period; default week (weeks start on Monday).
+             * @enum {string}
+             */
+            granularity?: "day" | "week" | "month";
+            /**
+             * Format: int64
+             * @description Periods after the cohort period to report; default 14 days, 8 weeks or 6 months; max 31, 26 or 18.
+             */
+            periods?: number;
+            /** @description What counts as coming back; default any_visit. */
+            return?: components["schemas"]["RetentionCondition"];
+            /** @description IANA time zone of the period boundaries; default the site's. */
+            timezone?: string;
+            /** @description Last day of the entry range, YYYY-MM-DD; widened to the end of its period. Max 92 days (day), 371 (week), 731 (month). */
+            to: string;
+        };
+        RetentionResult: {
+            /** @description Per period: returned and rate over the cohorts whose period has ended (weighted by size). */
+            average: components["schemas"]["RetentionCell"][];
+            /** @enum {string} */
+            by: "visitor" | "user";
+            /** @description Cohort periods with at least one person, oldest first. */
+            cohorts: components["schemas"]["RetentionCohort"][];
+            /**
+             * Format: int64
+             * @description Only when no cohort qualifies (by = visitor): visitors without consent in the range. Their ids rotate daily, so they cannot be followed across periods.
+             */
+            cookieless_visitors?: number;
+            /** @description Start of the first cohort period (from widened). */
+            from: string;
+            /** @enum {string} */
+            granularity: "day" | "week" | "month";
+            /**
+             * Format: int64
+             * @description People in all cohorts.
+             */
+            people: number;
+            /** Format: int64 */
+            periods: number;
+            /** @description Last day of the last cohort period (to widened). */
+            to: string;
         };
         RoleInfo: {
             description: string;
@@ -5588,6 +6193,72 @@ export interface components {
             /** @description The identifier or dimension value (exact, case-sensitive). */
             value: string;
         };
+        SubscriptionFigures: {
+            /**
+             * Format: int64
+             * @description Paid subscriptions active at the end of the period: payments whose interval has not ended.
+             */
+            active: number;
+            /**
+             * Format: int64
+             * @description subscription_cancelled in the period (churned subscriptions).
+             */
+            cancellations: number;
+            /**
+             * Format: double
+             * @description Cancellations per active subscription at the start of the period, in percent (1 decimal); null without any.
+             */
+            churn_rate: number | null;
+            /**
+             * Format: double
+             * @description Monthly recurring revenue proxy at the end of the period: the active payments normalised to one month (a year counts 1/12), minus refunds in their interval. Site currency, 2 decimals.
+             */
+            mrr: number;
+            /**
+             * Format: int64
+             * @description Paid starts: subscription_started plus trial_converted in the period.
+             */
+            new_subscriptions: number;
+            /** @description The plan (prop plan); empty when the events carried none. Empty in totals. */
+            plan: string;
+            /**
+             * Format: int64
+             * @description subscription_refunded in the period.
+             */
+            refunds: number;
+            /**
+             * Format: int64
+             * @description subscription_renewed in the period.
+             */
+            renewals: number;
+            /**
+             * Format: double
+             * @description Payments (starts, conversions, renewals) minus refunds in the period, site currency.
+             */
+            revenue: number;
+            /**
+             * Format: int64
+             * @description trial_converted in the period.
+             */
+            trial_conversions: number;
+            /**
+             * Format: double
+             * @description Trial conversions per trial started in the period, in percent (1 decimal); null without trials. A period proxy, not a cohort.
+             */
+            trial_to_paid_rate: number | null;
+            /**
+             * Format: int64
+             * @description trial_started in the period.
+             */
+            trials: number;
+        };
+        SubscriptionsOutputBody: {
+            /** @description The site currency of every amount. */
+            currency: string;
+            /** @description Per plan, by MRR, then new subscriptions. */
+            plans: components["schemas"]["SubscriptionFigures"][];
+            totals: components["schemas"]["SubscriptionFigures"];
+        };
         TOTPOutputBody: {
             /** @description otpauth:// URI for the QR code */
             otpauth_uri: string;
@@ -5748,6 +6419,60 @@ export interface components {
             /** @enum {string} */
             role?: "admin" | "analyst" | "viewer" | "member";
             visitor_data?: boolean;
+        };
+        UserProfile: {
+            /** Format: int64 */
+            actions: number;
+            devices: components["schemas"]["ProfileDevice"][];
+            /**
+             * Format: int64
+             * @description Sum of the visit durations, seconds.
+             */
+            duration: number;
+            /** Format: date-time */
+            first_seen: string;
+            /**
+             * Format: double
+             * @description Sum of the visits' goal revenue; null when none.
+             */
+            goal_revenue: number | null;
+            goals: components["schemas"]["ProfileGoal"][];
+            /** Format: date-time */
+            last_seen: string;
+            locations: components["schemas"]["ProfileLocation"][];
+            /**
+             * Format: double
+             * @description Sum of the orders' grand totals (site currency).
+             */
+            order_revenue: number;
+            /** Format: int64 */
+            orders: number;
+            /**
+             * Format: date-time
+             * @description Start of the searched window.
+             */
+            searched_from: string;
+            /**
+             * Format: date-time
+             * @description End of the searched window.
+             */
+            searched_to: string;
+            /** @description More visits exist; the latest 200 are listed and aggregated. */
+            truncated: boolean;
+            /** @description Pseudonymised user id (HMAC, 64 hex characters); the raw id is never stored. */
+            user_id: string;
+            /**
+             * Format: int64
+             * @description Visits listed (at most 200).
+             */
+            visit_count: number;
+            /**
+             * Format: int64
+             * @description Distinct visitor ids (browsers or devices; cookieless ones per day) the listed visits came from.
+             */
+            visitors: number;
+            /** @description Newest first. */
+            visits: components["schemas"]["Visit"][];
         };
         Visit: {
             /** Format: int64 */
@@ -6557,7 +7282,7 @@ export interface operations {
     getCatalog: {
         parameters: {
             query?: {
-                /** @description Optional organization id: also list its calculated metrics (needs org:read). */
+                /** @description Optional organization id: also list its calculated metrics and describe its custom channel rules under custom_channel (needs org:read). */
                 org_id?: number;
             };
             header?: never;
@@ -8154,6 +8879,74 @@ export interface operations {
             };
         };
     };
+    getChannelRules: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Organization id */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChannelRulesBody"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    updateChannelRules: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Organization id */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChannelRulesBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChannelRulesBody"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
     listDeliveries: {
         parameters: {
             query?: {
@@ -8810,6 +9603,104 @@ export interface operations {
                 content: {
                     "text/csv": string;
                 };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    getDataExport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Organization id */
+                org_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DataExportSettings"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    updateDataExport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Organization id */
+                org_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DataExportInputBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DataExportSettings"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    deleteDataExport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Organization id */
+                org_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Error */
             default: {
@@ -10457,6 +11348,42 @@ export interface operations {
             };
         };
     };
+    getAttribution: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The website, app or group (site id) */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AttributionQuery"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Attribution"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
     listCustomDimensions: {
         parameters: {
             query?: never;
@@ -10662,6 +11589,52 @@ export interface operations {
             };
         };
     };
+    listRawEvents: {
+        parameters: {
+            query?: {
+                /** @description First day, YYYY-MM-DD, inclusive, in the site's time zone; default today. */
+                from?: string;
+                /** @description Last day, YYYY-MM-DD, inclusive, default today. Max range 31 days. */
+                to?: string;
+                /** @description next_cursor (or the X-adnek-Next-Cursor header) of the previous page. */
+                cursor?: string;
+                /** @description Events per page, default 1000. */
+                limit?: number;
+                /** @description json: {events, next_cursor}; ndjson: one event per line, the cursor in X-adnek-Next-Cursor. */
+                format?: "json" | "ndjson";
+            };
+            header?: never;
+            path: {
+                /** @description The website or app (site id); groups have no events of their own. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page of events */
+            200: {
+                headers: {
+                    "Content-Type"?: string;
+                    "X-adnek-Next-Cursor"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RawEventPage"];
+                    "application/x-ndjson": string;
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
     getException: {
         parameters: {
             query?: never;
@@ -10683,6 +11656,42 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ExceptionGroup"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    runExperiments: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The website or app (site id); groups have no goals of their own. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExperimentsQuery"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExperimentsResult"];
                 };
             };
             /** @description Error */
@@ -11474,6 +12483,42 @@ export interface operations {
             };
         };
     };
+    runRetention: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The website, app or group (site id) */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RetentionQuery"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RetentionResult"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
     getSiteSearch: {
         parameters: {
             query?: never;
@@ -11529,6 +12574,45 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SiteSearch"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    getSubscriptions: {
+        parameters: {
+            query?: {
+                /** @description First day, YYYY-MM-DD, inclusive (required). */
+                from?: string;
+                /** @description Last day, YYYY-MM-DD, inclusive (required). */
+                to?: string;
+                /** @description IANA timezone for the day boundaries; default: the site's. */
+                timezone?: string;
+            };
+            header?: never;
+            path: {
+                /** @description The website or app (site id) */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SubscriptionsOutputBody"];
                 };
             };
             /** @description Error */
@@ -11629,6 +12713,40 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Transitions"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    getUserProfile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The website or app (site id) */
+                id: number;
+                /** @description Pseudonymised user id (64 hex characters) as the user_id dimension shows it. */
+                user_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserProfile"];
                 };
             };
             /** @description Error */

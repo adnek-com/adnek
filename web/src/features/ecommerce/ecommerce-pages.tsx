@@ -547,7 +547,14 @@ function OrderRow({ order: o, time }: { order: Order; time: string }) {
             <span className="text-fg-muted">{t('No items sent')}</span>
           )}
         </td>
-        <td className="px-3 py-2 text-right font-medium tabular-nums">{money(o.revenue)}</td>
+        <td className="px-3 py-2 text-right font-medium tabular-nums">
+          {money(o.revenue)}
+          {o.refunded > 0 && (
+            <span className="block text-callout font-normal text-fg-muted">
+              {t('{amount} refunded', { amount: money(o.refunded) })}
+            </span>
+          )}
+        </td>
       </tr>
       <tr id={id} hidden={!open} className="border-b bg-subtle">
         <td colSpan={4} className="px-3 pt-1 pb-3">
@@ -609,6 +616,20 @@ function OrderRow({ order: o, time }: { order: Order; time: string }) {
               ))}
             <dt className="font-medium text-fg">{t('Revenue')}</dt>
             <dd className="text-right font-medium">{money(o.revenue)}</dd>
+            {o.refunded > 0 && (
+              <>
+                <dt className="text-fg-muted">{t('Refunded')}</dt>
+                <dd className="text-right">{`−${money(o.refunded)}`}</dd>
+              </>
+            )}
+            {o.original_currency && (
+              <>
+                <dt className="text-fg-muted">{t('Sent as')}</dt>
+                <dd className="text-right">
+                  {formatMoney(o.original_revenue, o.original_currency)}
+                </dd>
+              </>
+            )}
           </dl>
         </td>
       </tr>

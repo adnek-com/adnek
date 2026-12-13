@@ -20,8 +20,15 @@ func Snippet(origin string, s Site, org []Site, shared []string) string {
 	}
 	p := s.PrivacySettings()
 	var b strings.Builder
-	fmt.Fprintf(&b, `<script defer src="%s/adnek.js" data-site="%d"`, strings.TrimRight(origin, "/"), s.ID)
+	origin = strings.TrimRight(origin, "/")
 	attr := func(name, value string) { fmt.Fprintf(&b, ` %s="%s"`, name, value) }
+	if s.TrackingHost != "" {
+		// The tracking host's neutral paths (docs/tracking/first-party.md#neutral-paths), out of filter lists' reach.
+		fmt.Fprintf(&b, `<script defer src="%s/a.js" data-site="%d"`, origin, s.ID)
+		attr("data-api", origin+"/e")
+	} else {
+		fmt.Fprintf(&b, `<script defer src="%s/adnek.js" data-site="%d"`, origin, s.ID)
+	}
 	switch p.ConsentMode {
 	case ConsentRequired:
 		attr("data-require-consent", "true")

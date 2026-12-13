@@ -53,6 +53,55 @@ export function PresetPicker({
 }
 
 /**
+ * U-06 "Part of a larger website?" in Add website: yes leads into the setup checklist after adding
+ * (allowed hosts, tracking host, consent across hosts, recognizing visitors across websites).
+ */
+export function LargerWebsiteQuestion({
+  value,
+  onChange,
+}: {
+  value: boolean
+  onChange: (v: boolean) => void
+}) {
+  const id = useId()
+  const options = [
+    { value: false, label: t('No, it stands on its own') },
+    {
+      value: true,
+      label: t('Yes, it is one of several hosts of a brand'),
+      description: t(
+        'For example www, app and shop under one domain. After adding, the setup checklist shows the allowed hosts, tracking host and consent across them.',
+      ),
+    },
+  ]
+  return (
+    <fieldset className="flex flex-col gap-1.5">
+      <legend className="mb-1.5 text-headline text-fg">{t('Part of a larger website?')}</legend>
+      <div className="flex flex-col rounded-md border">
+        {options.map((o) => (
+          <label
+            key={String(o.value)}
+            className="flex min-h-11 cursor-pointer items-baseline gap-3 border-t px-3 py-2 first:border-t-0 has-checked:bg-subtle"
+          >
+            <input
+              type="radio"
+              name={id}
+              checked={value === o.value}
+              onChange={() => onChange(o.value)}
+              className="relative top-0.5 size-4 shrink-0 accent-(--primary)"
+            />
+            <span className="flex min-w-0 flex-col">
+              <span className="text-body text-fg">{o.label}</span>
+              {o.description && <span className="text-callout text-fg-muted">{o.description}</span>}
+            </span>
+          </label>
+        ))}
+      </div>
+    </fieldset>
+  )
+}
+
+/**
  * Level 2 of the site network: when the new domain is a subdomain of,
  * or shares the registrable domain with, a site you can read, ask whether it is the same user
  * journey. Same journey → add the domain as a host of that site (journeys, funnels and transitions

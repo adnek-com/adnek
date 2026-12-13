@@ -18,6 +18,10 @@ const (
 	TypeProductView = "product_view"
 	TypeCartUpdate  = "cart_update"
 	TypeOrder       = "order"
+	// TypeRefund books a refund against a stored order (order_id; the refund id in PropRefundID): ingest writes it
+	// with the order's time and visit and a negative revenue, so revenue reports are net of refunds (refunds.go in
+	// ingest). Passive: no action of its own.
+	TypeRefund = "refund"
 
 	// Tracking extensions.
 	// TypeSearch is a site search without a pageview of its own (adnek('search', …)); its keyword, category and
@@ -53,7 +57,30 @@ const (
 	PropMessage     = "message"      // exception: the message (scrubbed by the collector)
 	PropFatal       = "fatal"        // exception: "1" for a crash, else "0"
 	PropFingerprint = "fingerprint"  // exception: the group (ingest, ExceptionFingerprint)
+
+	PropRefundID = "refund_id" // refund: the shop's refund id; one refund per order and refund id
 )
+
+// Subscription events (docs/tracking/subscriptions.md): custom events (TypeEvent) with these names. Their props
+// PropPlan, PropInterval, PropAmount and PropCurrency describe the plan; the collector moves the amount into the
+// Ecommerce part (revenue columns, converted to the site currency like an order's).
+const (
+	SubscriptionStarted   = "subscription_started"   // a paid subscription starts without a trial
+	TrialStarted          = "trial_started"          // a free trial starts
+	TrialConverted        = "trial_converted"        // a trial turns into a paid subscription (its first payment)
+	SubscriptionRenewed   = "subscription_renewed"   // a paid period renews
+	SubscriptionCancelled = "subscription_cancelled" // the subscriber cancels (it ends with the paid period)
+	SubscriptionRefunded  = "subscription_refunded"  // a subscription payment is refunded
+
+	PropPlan     = "plan"
+	PropInterval = "interval" // day, week, month (default), quarter or year
+	PropAmount   = "amount"   // price of one interval, a decimal number
+	PropCurrency = "currency" // ISO 4217; default the site currency
+)
+
+// SubscriptionEvents are the names of the subscription events.
+var SubscriptionEvents = []string{SubscriptionStarted, TrialStarted, TrialConverted, SubscriptionRenewed,
+	SubscriptionCancelled, SubscriptionRefunded}
 
 // VitalProps are the Web Vitals props of an engagement event: LCP, INP, FCP and TTFB in milliseconds, CLS unitless.
 var VitalProps = []string{"lcp", "inp", "cls", "fcp", "ttfb"}
@@ -62,8 +89,9 @@ var VitalProps = []string{"lcp", "inp", "cls", "fcp", "ttfb"}
 // no action of their own: they do not count as actions (bounce rate). Product
 // views (TypeProductView) annotate a page, engagement (TypeEngagement) closes one, content impressions
 // (TypeContentImpression) record what was seen, app installs and updates (TypeAppInstall, TypeAppUpdate) mark a
-// launch. The visits_mv view (ClickHouse 00012) and storage/clickhouse.visitsSelect repeat the list.
-const PassiveTypesSQL = "('product_view', 'page_engagement', 'content_impression', 'app_install', 'app_update')" //nolint:gosec // G101 false positive: event type names, no credentials
+// launch, refunds (TypeRefund) correct an order. The visits_mv view (ClickHouse 00021) and
+// storage/clickhouse.visitsSelect repeat the list.
+const PassiveTypesSQL = "('product_view', 'page_engagement', 'content_impression', 'app_install', 'app_update', 'refund')" //nolint:gosec // G101 false positive: event type names, no credentials
 
 // PropStatus is the pageview prop carrying the page's HTTP status ("404" for not-found pages, sent by
 // adnek('notfound') / data-404 and Matomo's 404 title convention); the catalog dimension page_status reads it.
@@ -71,7 +99,7 @@ const PropStatus = "status"
 
 // ValidTypes are the event types the collector accepts.
 var ValidTypes = map[string]bool{TypePageview: true, TypeEvent: true, TypeOutlink: true, TypeDownload: true,
-	TypeProductView: true, TypeCartUpdate: true, TypeOrder: true,
+	TypeProductView: true, TypeCartUpdate: true, TypeOrder: true, TypeRefund: true,
 	TypeSearch: true, TypeEngagement: true, TypeContentImpression: true, TypeContentInteraction: true,
 	TypeAppInstall: true, TypeAppUpdate: true, TypeException: true}
 
@@ -85,7 +113,12 @@ type Item struct {
 }
 
 // Ecommerce is the ecommerce part of an event (product_view, cart_update, order, or a Matomo pageview with
-// a product). Revenue is the order's grand total or the cart's total; Currency is always the site's.
+// a product, a refund, a subscription event with an amount). Revenue is the order's grand total, the cart's total,
+// the refunded amount (negative once ingest booked it) or a subscription's amount; Currency is always the site's.
+//
+// An amount sent in another currency: the collector sets OriginalCurrency and leaves the amounts in it (FXRate 0);
+// ingest converts them to Currency with the rate of the event's day and sets OriginalRevenue and FXRate
+// (Revenue = OriginalRevenue × FXRate, rounded to 4 decimals). FXRate stays 0 when no rate was found.
 type Ecommerce struct {
 	OrderID  string  `json:"oid,omitempty"`
 	Revenue  float64 `json:"rev,omitempty"`
@@ -95,6 +128,10 @@ type Ecommerce struct {
 	Discount float64 `json:"disc,omitempty"`
 	Currency string  `json:"cur,omitempty"`
 	Items    []Item  `json:"items,omitempty"`
+
+	OriginalCurrency string  `json:"ocur,omitempty"`
+	OriginalRevenue  float64 `json:"orev,omitempty"`
+	FXRate           float64 `json:"fx,omitempty"`
 }
 
 // ItemKind returns the ecommerce_items kind of an event's items: "view", "cart", "order" or "" (no item rows).

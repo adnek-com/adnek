@@ -34,7 +34,16 @@ func (f *fakeVisits) Visitor(_ context.Context, _, _ uint32, key string) (*seman
 	if key != "p1" {
 		return nil, 0, semantic.ErrVisitNotFound
 	}
-	return &semantic.VisitorProfile{VisitorID: "p1", VisitCount: 1}, 0xabc, nil
+	return &semantic.VisitorProfile{VisitorID: "p1", ProfileSummary: semantic.ProfileSummary{VisitCount: 1}}, 0xabc, nil
+}
+
+const testUserID = "ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12"
+
+func (f *fakeVisits) User(_ context.Context, _, _ uint32, id string) (*semantic.UserProfile, error) {
+	if id != testUserID {
+		return nil, semantic.ErrVisitNotFound
+	}
+	return &semantic.UserProfile{UserID: id, Visitors: 2, ProfileSummary: semantic.ProfileSummary{VisitCount: 3}}, nil
 }
 
 type auditLog struct {
@@ -95,6 +104,11 @@ func TestVisitsAccess(t *testing.T) {
 		"admin profile":       {"admin", "/api/v1/sites/1/visitors/p1", http.StatusOK, ""},
 		"unknown visit":       {"admin", "/api/v1/sites/1/visits/zz", http.StatusNotFound, ""},
 		"unknown visitor":     {"admin", "/api/v1/sites/1/visitors/zz", http.StatusNotFound, ""},
+		"user profile":        {"vd", "/api/v1/sites/1/users/" + testUserID, http.StatusOK, "\"visitors\":2"},
+		"unknown user":        {"admin", "/api/v1/sites/1/users/zz", http.StatusNotFound, ""},
+		"user no add-on":      {"analyst", "/api/v1/sites/1/users/" + testUserID, http.StatusForbidden, "add-on"},
+		"user log off":        {"admin", "/api/v1/sites/3/users/" + testUserID, http.StatusForbidden, "turned off"},
+		"user foreign site":   {"admin", "/api/v1/sites/2/users/" + testUserID, http.StatusNotFound, ""},
 		"analyst add-on":      {"vd", strings.Replace(list, "%s", "1", 1), http.StatusOK, ""},
 		"analyst no add-on":   {"analyst", strings.Replace(list, "%s", "1", 1), http.StatusForbidden, "add-on"},
 		"log off":             {"admin", strings.Replace(list, "%s", "3", 1), http.StatusForbidden, "turned off"},
@@ -129,17 +143,21 @@ func TestVisitsAccess(t *testing.T) {
 		api.Get(strings.Replace(list, "%s", "1", 1), bearer("admin"))
 	}
 	api.Get("/api/v1/sites/1/visitors/p1", bearer("admin"))
+	api.Get("/api/v1/sites/1/users/"+testUserID, bearer("admin"))
 	api.Get(strings.Replace(list, "%s", "1", 1), bearer("analyst"))
 	got := strings.Join(log.actions(), " ")
-	if got != "visits.read:visits_log visits.read:visitor authz.denied:" {
+	if got != "visits.read:visits_log visits.read:visitor visits.read:user authz.denied:" {
 		t.Errorf("audit = %q", got)
 	}
 	e := log.evs[1]
 	if e.TargetID != hasher.Hash(1, "0000000000000abc") {
 		t.Errorf("visitor target = %q, want the HMAC of the visitor id", e.TargetID)
 	}
-	if log.evs[2].Details["permission"] != "visits:read" || log.evs[2].Outcome != audit.Denied {
-		t.Errorf("denial = %+v", log.evs[2])
+	if u := log.evs[2]; u.TargetID != hasher.Hash(1, testUserID) || u.Details["view"] != "profile" {
+		t.Errorf("user target = %+v, want the HMAC of the stored user id", u)
+	}
+	if log.evs[3].Details["permission"] != "visits:read" || log.evs[3].Outcome != audit.Denied {
+		t.Errorf("denial = %+v", log.evs[3])
 	}
 }
 

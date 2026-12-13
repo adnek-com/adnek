@@ -15,8 +15,9 @@ import (
 	"github.com/adnek-com/adnek/internal/sites"
 )
 
-// orderRevenue is the revenue of order rows in event mode.
-const orderRevenue = "toFloat64(sumIf(revenue, type = 'order'))"
+// orderRevenue is the revenue of order rows in event mode, net of refunds (refund rows carry a negative revenue on
+// their order's day and visit).
+const orderRevenue = "toFloat64(sumIf(revenue, type IN ('order', 'refund')))"
 
 func ecommerceMetrics() []Metric {
 	const visitLevel = " Visit-level: it combines only with visit-level dimensions (channel, country, entry_page, ...)."
@@ -25,9 +26,24 @@ func ecommerceMetrics() []Metric {
 		{
 			ID: "revenue", Name: "Revenue", Unit: UnitCurrency, GoodDirection: GoodUp,
 			Description: "Order revenue in the site currency.",
-			Details: "Sum of the revenue (grand total) of all orders." + currency +
-				" Under product dimensions (product_sku, product_name, product_category) it is the product revenue: price × quantity of the ordered items, without tax, shipping or discounts.",
+			Details: "Sum of the revenue (grand total) of all orders, minus their refunds: a refund lowers the revenue of its order's day, visit and channel." + currency +
+				" Orders in other currencies count converted with the ECB reference rate of their day." +
+				" Under product dimensions (product_sku, product_name, product_category) it is the product revenue: price × quantity of the ordered items, without tax, shipping, discounts or refunds.",
 			expr: orderRevenue, sessionExpr: "toFloat64(sum(s_rev))", itemExpr: "toFloat64(sumIf(toDecimal128(price, 4) * quantity, kind = 'order'))",
+		},
+		{
+			ID: "refunds", Name: "Refunds", Unit: UnitCount, GoodDirection: GoodDown,
+			Description: "Refunds booked against orders.",
+			Details: "Refunds sent with type refund for a stored order, counted on the day of their order (not the day of the refund). " +
+				"Per action: not combinable with visit-level metrics.",
+			expr: "countIf(type = 'refund')",
+		},
+		{
+			ID: "refunded_revenue", Name: "Refunded revenue", Unit: UnitCurrency, GoodDirection: GoodDown,
+			Description: "Order revenue refunded, in the site currency.",
+			Details: "Sum of the refunded amounts, counted on the day of their order; revenue is already net of them." + currency +
+				" Per action: not combinable with visit-level metrics.",
+			expr: "toFloat64(-sumIf(revenue, type = 'refund'))",
 		},
 		{
 			ID: "orders", Name: "Orders", Unit: UnitCount, GoodDirection: GoodUp,
@@ -271,6 +287,11 @@ type Order struct {
 	Discount float64     `json:"discount"`
 	Currency string      `json:"currency"`
 	Items    []OrderItem `json:"items" nullable:"false"`
+	// Refunded is the amount refunded on the order (site currency, positive); Revenue is before refunds.
+	Refunded float64 `json:"refunded"`
+	// OriginalCurrency and OriginalRevenue: the order as sent, when its currency was not the site's ("" and 0 otherwise).
+	OriginalCurrency string  `json:"original_currency"`
+	OriginalRevenue  float64 `json:"original_revenue"`
 }
 
 // OrderItem is one line of an order.
@@ -310,10 +331,13 @@ func (e *Engine) Orders(ctx context.Context, orgID, siteID uint32, q OrdersQuery
 	s := Scope{OrgID: orgID}
 	ctx, cancel := e.queryContext(ctx)
 	defer cancel()
-	rows, err := e.conn.Query(ctx, "SELECT order_id, any(ts) AS t, toFloat64(any(revenue)), toFloat64(any(revenue_subtotal)), "+
-		"toFloat64(any(revenue_tax)), toFloat64(any(revenue_shipping)), toFloat64(any(revenue_discount)), any(currency) "+
-		"FROM events WHERE org_id = ? AND site_id = ? AND ts >= ? AND ts < ? AND type = 'order' "+
-		"GROUP BY order_id ORDER BY t DESC, order_id LIMIT ?", s.OrgID, siteID, start, end, limit)
+	// Refunds carry their order's time, so they fall in the same range.
+	rows, err := e.conn.Query(ctx, "SELECT order_id, anyIf(ts, type = 'order') AS t, toFloat64(anyIf(revenue, type = 'order')), "+
+		"toFloat64(anyIf(revenue_subtotal, type = 'order')), toFloat64(anyIf(revenue_tax, type = 'order')), "+
+		"toFloat64(anyIf(revenue_shipping, type = 'order')), toFloat64(anyIf(revenue_discount, type = 'order')), anyIf(currency, type = 'order'), "+
+		"toFloat64(-sumIf(revenue, type = 'refund')), anyIf(original_currency, type = 'order'), toFloat64(anyIf(original_revenue, type = 'order')) "+
+		"FROM events WHERE org_id = ? AND site_id = ? AND ts >= ? AND ts < ? AND type IN ('order', 'refund') "+
+		"GROUP BY order_id HAVING countIf(type = 'order') > 0 ORDER BY t DESC, order_id LIMIT ?", s.OrgID, siteID, start, end, limit)
 	if err != nil {
 		return nil, fmt.Errorf("list orders: %w", err)
 	}
@@ -322,7 +346,8 @@ func (e *Engine) Orders(ctx context.Context, orgID, siteID uint32, q OrdersQuery
 	ids := []any{s.OrgID, siteID}
 	for rows.Next() {
 		var o Order
-		if err := rows.Scan(&o.OrderID, &o.Time, &o.Revenue, &o.Subtotal, &o.Tax, &o.Shipping, &o.Discount, &o.Currency); err != nil {
+		if err := rows.Scan(&o.OrderID, &o.Time, &o.Revenue, &o.Subtotal, &o.Tax, &o.Shipping, &o.Discount, &o.Currency,
+			&o.Refunded, &o.OriginalCurrency, &o.OriginalRevenue); err != nil {
 			_ = rows.Close()
 			return nil, fmt.Errorf("list orders: scan: %w", err)
 		}

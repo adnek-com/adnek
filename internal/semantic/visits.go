@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -128,8 +129,20 @@ type ProfileGoal struct {
 
 // VisitorProfile is every visit of one visitor id within its lifetime, with aggregates over them.
 type VisitorProfile struct {
-	VisitorID    string            `json:"visitor_id"`
-	Persistent   bool              `json:"persistent" doc:"true: consented id, searched over the last 366 days; false: cookieless id, which rotates daily at midnight in the site's time zone, so the profile covers one day."`
+	VisitorID  string `json:"visitor_id"`
+	Persistent bool   `json:"persistent" doc:"true: consented id, searched over the last 366 days; false: cookieless id, which rotates daily at midnight in the site's time zone, so the profile covers one day."`
+	ProfileSummary
+}
+
+// UserProfile is every visit with one user id in the last 366 days, from every device and browser, with aggregates.
+type UserProfile struct {
+	UserID   string `json:"user_id" doc:"Pseudonymised user id (HMAC, 64 hex characters); the raw id is never stored."`
+	Visitors int    `json:"visitors" doc:"Distinct visitor ids (browsers or devices; cookieless ones per day) the listed visits came from."`
+	ProfileSummary
+}
+
+// ProfileSummary is the visits of a visitor or user profile and the aggregates over them.
+type ProfileSummary struct {
 	From         time.Time         `json:"searched_from" doc:"Start of the searched window."`
 	To           time.Time         `json:"searched_to" doc:"End of the searched window."`
 	VisitCount   int               `json:"visit_count" doc:"Visits listed (at most 200)."`
@@ -501,16 +514,49 @@ func (v *VisitLog) Visitor(ctx context.Context, orgID, siteID uint32, key string
 	if len(list) == 0 {
 		return nil, 0, ErrVisitNotFound
 	}
-	p := &VisitorProfile{VisitorID: key, Persistent: ref.Persistent, From: lo, To: hi}
+	p := &VisitorProfile{VisitorID: key, Persistent: ref.Persistent, ProfileSummary: ProfileSummary{From: lo, To: hi}}
 	if len(list) > profileMaxVisits {
 		list, p.Truncated = list[:profileMaxVisits], true
 	}
-	profileAggregates(p, list)
+	profileAggregates(&p.ProfileSummary, list)
 	return p, ref.ID, nil
 }
 
+// userIDRe matches a stored (pseudonymised) user id.
+var userIDRe = regexp.MustCompile(`^[0-9a-f]{64}$`)
+
+// User returns the profile of one stored user id (the 64-hex hash the user_id dimension shows): every visit of the
+// last 366 days with at least one action carrying it, whole (actions before the sign-in included), from any device.
+func (v *VisitLog) User(ctx context.Context, orgID, siteID uint32, userID string) (*UserProfile, error) {
+	if !userIDRe.MatchString(userID) {
+		return nil, ErrVisitNotFound
+	}
+	now := v.now().UTC()
+	lo, hi := now.Add(-profileLookback), now.Add(time.Hour)
+	list, err := v.summaries(ctx, orgID, siteID, lo, hi,
+		"session_id IN (SELECT session_id FROM events WHERE org_id = ? AND site_id = ? AND ts >= ? AND ts < ? AND user_id = ?)",
+		[]any{orgID, siteID, lo, hi, userID}, profileMaxVisits+1)
+	if err != nil {
+		return nil, err
+	}
+	if len(list) == 0 {
+		return nil, ErrVisitNotFound
+	}
+	p := &UserProfile{UserID: userID, ProfileSummary: ProfileSummary{From: lo, To: hi}}
+	if len(list) > profileMaxVisits {
+		list, p.Truncated = list[:profileMaxVisits], true
+	}
+	profileAggregates(&p.ProfileSummary, list)
+	seen := map[string]bool{}
+	for _, x := range list {
+		seen[x.VisitorID] = true
+	}
+	p.Visitors = len(seen)
+	return p, nil
+}
+
 // profileAggregates fills the profile's totals and lists from its visits (newest first).
-func profileAggregates(p *VisitorProfile, list []Visit) {
+func profileAggregates(p *ProfileSummary, list []Visit) {
 	p.Visits, p.VisitCount = list, len(list)
 	p.LastSeen, p.FirstSeen = list[0].End, list[len(list)-1].Start
 	type devKey struct{ t, b, o string }

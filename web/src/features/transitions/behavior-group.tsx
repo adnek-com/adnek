@@ -56,6 +56,9 @@ export function BehaviorGroup({
       'new vs returning',
       'returning visitors',
       'visit duration',
+      'retention',
+      'cohorts',
+      'returning users',
     ].some((x) => x.includes(filter))
   const inVisits = useRouterState({
     select: (s) => /^\/sites\/\d+\/(visits|performance)/.test(s.location.pathname),
@@ -63,10 +66,13 @@ export function BehaviorGroup({
   const inEngagement = useRouterState({
     select: (s) => /^\/sites\/\d+\/engagement/.test(s.location.pathname),
   })
+  const inRetention = useRouterState({
+    select: (s) => /^\/sites\/\d+\/retention/.test(s.location.pathname),
+  })
   const [groupOpen, toggle] = useNavGroup(
     'behavior',
     site,
-    page || Boolean(filter) || current || inVisits || inEngagement,
+    page || Boolean(filter) || current || inVisits || inEngagement || inRetention,
   )
   if (!visible) return null
   return (
@@ -114,6 +120,21 @@ export function BehaviorGroup({
             )}
           />
         )}
+        {/* Cohorts of consented visitors or user ids: core, on websites, apps and groups. */}
+        <NavItem
+          label={t('Retention')}
+          current={inRetention}
+          page={page}
+          description={t('Who comes back, by cohort')}
+          render={(p) => (
+            <Link
+              to="/sites/$siteId/retention"
+              params={{ siteId: String(siteId) }}
+              search={carry as never}
+              {...p}
+            />
+          )}
+        />
         {performance && <PerformanceNavItem siteId={siteId} page={page} />}
         {!group && <VisitsNavItem siteId={siteId} page={page} />}
       </div>

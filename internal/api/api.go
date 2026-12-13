@@ -94,6 +94,9 @@ type Options struct {
 	Transitions semantic.TransitionsFunc
 	// Orders lists a site's ecommerce orders (semantic.Engine.Orders behind the query limit); nil: listOrders answers 503.
 	Orders semantic.OrdersFunc
+	// Subscriptions computes a site's Subscriptions report (semantic.Engine.Subscriptions behind the query limit); nil:
+	// getSubscriptions answers 503.
+	Subscriptions semantic.SubscriptionsFunc
 	// Exception reads an exception group of an app site (semantic.Engine.Exception behind the query limit); nil:
 	// getException answers 503.
 	Exception semantic.ExceptionFunc
@@ -137,6 +140,21 @@ type Options struct {
 	// behind the query limit), both crosssite.go. nil: those parts answer 503 (getOrg leaves the setting at its zero value).
 	CrossSite CrossSiteStore
 	Journeys  semantic.JourneysFunc
+	// RawEvents pages a site's stored events (semantic.Engine behind the query limit), Export keeps the org's data
+	// export bucket (export.Service); both export.go. nil: those endpoints answer 503.
+	RawEvents semantic.RawEventsFunc
+	Export    ExportSettings
+	// Retention computes cohort tables (semantic.Engine behind the query limit; retention.go); nil: getRetention answers 503.
+	Retention semantic.RetentionFunc
+	// Experiments computes the Experiments report (semantic.Engine behind the query limit; experiments.go); nil:
+	// runExperiments answers 503.
+	Experiments semantic.ExperimentsFunc
+	// Attribution credits conversions across visits (semantic.Engine behind the query limit); ChannelRules keeps each
+	// org's custom channel rules, ChannelRulesChanged is called after a write (the engine forgets its cache). Both
+	// attribution.go; nil: those endpoints answer 503.
+	Attribution         semantic.AttributionFunc
+	ChannelRules        ChannelRuleStore
+	ChannelRulesChanged func(orgID uint32)
 }
 
 // activityTTL bounds how stale first/last event times in site listings may be.
@@ -180,7 +198,7 @@ type CatalogOutput struct {
 
 // CatalogInput is the request of getCatalog.
 type CatalogInput struct {
-	OrgID uint32 `query:"org_id" doc:"Optional organization id: also list its calculated metrics (needs org:read)."`
+	OrgID uint32 `query:"org_id" doc:"Optional organization id: also list its calculated metrics and describe its custom channel rules under custom_channel (needs org:read)."`
 }
 
 // SitesOutput is the response of listSites.
@@ -285,6 +303,17 @@ func Register(mux *http.ServeMux, o Options) huma.API {
 				return nil, calcError(ctx, err)
 			}
 			out.Body.Calculated = semantic.CalculatedMetrics(list)
+		}
+		if in.OrgID != 0 && o.ChannelRules != nil { // custom_channel lists the org's rules (attribution.go)
+			if _, err := h.require(ctx, authz.OrgRead, authz.Org(in.OrgID)); err != nil {
+				return nil, err
+			}
+			rules, err := o.ChannelRules.ChannelRules(ctx, in.OrgID)
+			if err != nil {
+				slog.ErrorContext(ctx, "channel rules", "err", err)
+				return nil, huma.Error500InternalServerError("could not load the channel rules")
+			}
+			out.Body.Dimensions = semantic.ChannelRulesDimensions(out.Body.Dimensions, rules)
 		}
 		return out, nil
 	})
@@ -400,11 +429,15 @@ func Register(mux *http.ServeMux, o Options) huma.API {
 	registerOrgManage(api, h)
 	registerNotify(api, h)
 	registerVisits(api, h)
+	registerExport(api, h) // export.go: raw events, data export to a bucket
 	registerDashboards(api, h)
 	registerDistribution(api, h)
 	registerExplore(api, h)
 	registerSSO(api, h)
-	registerJourneys(api, h) // crosssite.go
+	registerJourneys(api, h)    // crosssite.go
+	registerAttribution(api, h) // attribution.go: attribution, custom channel rules
+	registerRetention(api, h)
+	registerExperiments(api, h)
 	return api
 }
 

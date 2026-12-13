@@ -32,6 +32,7 @@ non-secret variables go under `config` and secrets under `secrets` (see [`values
 | `ADNEK_QUEUE_MAX_BYTES` | `0` (automatic) | no | Byte limit of the event queue; dead letters get a tenth of it on top. When full, the collector rejects new events until the worker catches up. `0`: 10 GiB with external NATS; with embedded NATS half the free disk space at `ADNEK_NATS_DATA_DIR` when adnek starts, at most 10 GiB (logged at start). Below 1 GiB free adnek refuses to start and says so: free disk space, move the data dir, or set this explicitly. A smaller value than a stream already holds is not applied until the backlog drains (nothing is deleted). |
 | `ADNEK_VALKEY_URL` | – | with more than one worker process | Valkey/Redis for visitor sessions (`redis://`, `rediss://`). Empty = in-memory (single worker): every restart of the worker (each deploy) ends all open visits, and their next actions start new visits (mid-page entry, channel `direct`), so a restart with 300 live visitors adds about 300 visits. Use Valkey from tier M, or where deploys happen during traffic. Also shares the sign-in and abuse limits and the collector rate limit across processes (see Abuse limits). |
 | `ADNEK_GEOIP_PATH` | – | no | MMDB file (DB-IP Lite or MaxMind) for country/region/city. Empty = no geo. |
+| `ADNEK_FX_RATES_URL` | `https://www.ecb.europa.eu/stats/eurofxref/eurofxref-daily.xml` | no | ECB daily euro reference rates, downloaded by the worker once per working day (through the outbound guard, at most 256 KiB) to convert amounts in other currencies to a website's or app's currency ([currencies](tracking/README.md#currencies-and-conversion)). `off` = no outbound request (air-gapped instances); the rates embedded in the binary (the 90 days before its release) are used, and orders after them get the last embedded rate. |
 | `ADNEK_TRUSTED_PROXIES` | – | no | Comma list of CIDRs whose `X-Forwarded-For` (client IP) and `X-Forwarded-Host` (host separation) are trusted. Empty = headers ignored. |
 | `ADNEK_ADMIN_HOSTS` | – | no | Comma list of extra host names that serve the full surface (UI, API, MCP, OAuth) besides the host of `ADNEK_BASE_URL`, e.g. `localhost` or an internal name. Websites' tracking hosts serve only the collector paths ([multi-domain tracking](tracking/multi-domain.md)). |
 | `ADNEK_STRICT_HOSTS` | `false` | no | `true`: 404 for every request whose host is neither an admin host nor a configured tracking host (except `/healthz` and `/readyz` on IP addresses and `localhost`, for probes). `false` keeps single-host installs reachable under any name. |
@@ -67,6 +68,7 @@ non-secret variables go under `config` and secrets under `secrets` (see [`values
 | `ADNEK_OAUTH_DCR` | `true` | no | Dynamic Client Registration (`/oauth/register`) for MCP clients without a metadata document; default on until 2027-07. |
 | `ADNEK_ALLOW_ORG_CREATE` | `true` | no | Every signed-in user may create organizations (account menu › Create organization…, `POST /api/v1/orgs`) and becomes their owner. `false`: instance administrators only (the first user), e.g. for a shared instance where an operator hands out organizations. |
 | `ADNEK_SSO_PRIVATE_ISSUERS` | `false` | no | Single sign-on may reach identity providers on private addresses (RFC 1918, IPv6 ULA) and over `http` (an internal Keycloak or ADFS); loopback, link-local and cloud metadata addresses stay blocked. Also covers SAML metadata URLs. Off, IdP requests go through the same SSRF guard as webhooks (public addresses, `https`). See [single sign-on](sso-and-users.md#single-sign-on-oidc-and-saml). |
+| `ADNEK_EXPORT_PRIVATE_ENDPOINTS` | `false` | no | The [raw data export](data-export.md) may write to buckets on private addresses (RFC 1918, IPv6 ULA) and over `http` (an in-cluster MinIO); loopback, link-local and cloud metadata addresses stay blocked. Off, export endpoints must be `https` on public addresses. Set it on the worker (which uploads) and the api role (which validates the endpoint). |
 | `ADNEK_SOURCE_URL` | `https://github.com/adnek-com/adnek` | no | Where `/source` (Settings › About › Source code) redirects: the source code of the running version (AGPL-3.0 §13). If you run a modified adnek, point it at your modified source (e.g. your fork's tag). The image also ships `/licenses` (LICENSE, NOTICE, third-party licences; served at `/third-party-licenses.txt`). |
 | `ADNEK_AUDIT_RETENTION_MONTHS` | `13` | no | How long the audit log keeps events; a daily job (one pod at a time) deletes older ones and drops whole monthly partitions. GDPR requests (`gdpr.*`) and instance-admin actions (`instance.*`) stay at least 36 months (GDPR Art. 5(2) accountability). `0` keeps everything. Instance admins (the first user; more via `adnek user instance-admin --email E --grant`) read the log of every organization under Settings › Instance › Audit log. |
 
@@ -137,6 +139,8 @@ adnek starts without `ADNEK_SECRET_KEY` (and without `ADNEK_PSEUDONYM_KEY`), but
 - **Single sign-on** (OIDC, SAML) is off: its endpoints answer 503, as client secrets are stored encrypted.
 - **Notification channels** (Slack, Teams, webhooks) cannot be created or used. Email alerts and reports still work
   with SMTP.
+- **The raw data export** to a bucket is unavailable (its secret access key is stored encrypted); the raw events API
+  works.
 - **Authenticator apps (TOTP) and passkeys** are off. Password sign-in works.
 - **Links to visits and visitors** stop working after every restart (their key is random per process), and audit
   log id hashes cannot be compared across restarts, so GDPR lookups do not find older audit rows.
@@ -149,9 +153,9 @@ The Helm chart refuses to create its Secret without `secrets.secretKey` unless `
 ## Rotating the secret key
 
 `ADNEK_SECRET_KEY` seals TOTP secrets, SSO client secrets and SAML SP keys, notification channel URLs and webhook
-secrets. Each sealed value names the key that sealed it (a 4-byte key id; values from before 2026-12 have none and
-still open). It also keyed the pseudonyms (user ids, audit ids, visit links); those move to `ADNEK_PSEUDONYM_KEY` and
-are never rotated, because ClickHouse stores them.
+secrets, and the secret access keys of data export buckets. Each sealed value names the key that sealed it (a 4-byte
+key id; values from before 2026-12 have none and still open). It also keyed the pseudonyms (user ids, audit ids, visit
+links); those move to `ADNEK_PSEUDONYM_KEY` and are never rotated, because ClickHouse stores them.
 
 1. Pin the pseudonyms: `ADNEK_PSEUDONYM_KEY=<current ADNEK_SECRET_KEY>` (once; skip if already set).
 2. Set `ADNEK_SECRET_KEY_PREVIOUS=<current key>` and `ADNEK_SECRET_KEY=$(openssl rand -base64 32)`, restart every

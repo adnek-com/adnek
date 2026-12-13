@@ -170,6 +170,48 @@ describe('visits log', () => {
     ).toBeInTheDocument()
   })
 
+  it('opens the user profile of a user id: every visit from all devices', async () => {
+    const uid = 'ab12'.repeat(16)
+    nav.search = { user: uid }
+    const get = vi.spyOn(api, 'GET').mockImplementation(((path: string) =>
+      path.endsWith('{user_id}')
+        ? ok({
+            user_id: uid,
+            visitors: 2,
+            searched_from: '2025-12-10T00:00:00Z',
+            searched_to: '2026-12-10T00:00:00Z',
+            visit_count: 2,
+            actions: 14,
+            duration: 504,
+            first_seen: '2026-12-09T10:00:00Z',
+            last_seen: '2026-12-10T14:02:00Z',
+            devices: [
+              { device_type: 'desktop', browser: 'Chrome', os: 'Windows', visits: 1 },
+              { device_type: 'mobile', browser: 'Safari', os: 'iOS', visits: 1 },
+            ],
+            locations: [],
+            goals: [],
+            goal_revenue: null,
+            orders: 0,
+            order_revenue: 0,
+            visits: [visit('a', '2026-12-10T14:02:00Z'), visit('b', '2026-12-09T10:00:00Z')],
+            truncated: false,
+          })
+        : ok({ visits: [] })) as never)
+    renderPage()
+    const panel = await screen.findByRole('dialog')
+    expect(within(panel).getByText('User ab12ab12')).toBeInTheDocument()
+    expect(
+      await within(panel).findByText(
+        '2 browsers or devices. Visits with this user ID in the last 366 days are shown.',
+      ),
+    ).toBeInTheDocument()
+    expect(get).toHaveBeenCalledWith('/api/v1/sites/{id}/users/{user_id}', {
+      params: { path: { id: 1, user_id: uid } },
+    })
+    nav.search = {}
+  })
+
   it('pages with Load 25 more', async () => {
     const get = vi
       .spyOn(api, 'GET')

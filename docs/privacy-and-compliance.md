@@ -31,7 +31,8 @@ Every website and app starts with these settings (Settings › Privacy, or `PATC
   for your privacy policy. The opt-out is stored by the tracking host and holds on every website and subdomain that
   tracks through it ([sibling subdomains](tracking/multi-domain.md#sibling-subdomains-one-brand-several-hosts)). IP ranges and user agents (e.g. uptime monitors) can be excluded per website or app.
 - **No third parties.** Browsers send events only to your own instance. adnek makes outbound requests only for
-  features you configure (GeoIP download, email, webhooks and chat channels, single sign-on).
+  features you configure (GeoIP download, email, webhooks and chat channels, single sign-on) and, from the worker, for the
+  ECB's daily exchange rates (`ADNEK_FX_RATES_URL`, a static file without any data from your instance; `off` disables it).
 
 ## 1. Switches a preset sets
 

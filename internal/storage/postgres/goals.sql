@@ -49,3 +49,10 @@ RETURNING *;
 
 -- name: DeleteCalculatedMetric :execrows
 DELETE FROM calculated_metrics WHERE org_id = $1 AND id = $2;
+
+-- name: GetChannelRules :one
+SELECT rules FROM channel_rules WHERE org_id = $1;
+
+-- name: SetChannelRules :exec
+INSERT INTO channel_rules (org_id, rules) VALUES ($1, $2)
+ON CONFLICT (org_id) DO UPDATE SET rules = EXCLUDED.rules, updated_at = now();

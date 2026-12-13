@@ -47,7 +47,7 @@ line: `adnek user create --email E --org-id N [--role viewer]` prints a one-time
 | **Analyst for {website or app}** | website or app | For one website or app: same as Analyst (`site_analyst`). |
 | **Viewer for {website or app}** | website or app | For one website or app: same as Viewer (`site_viewer`). |
 
-**Visitor data** (the visits log, visitor profiles, the live visitor feed) is a separate permission. Owner, Admin and
+**Visitor data** (the visits log, visitor and user profiles, the live visitor feed) is a separate permission. Owner, Admin and
 Admin for a website or app have it; Analyst, Viewer and Analyst or Viewer for a website or app get it only when the
 "visitor data" option is set on their membership or grant. Nobody can assign a role above their own, and only owners can change owners. The role
 picker shows what each role can and cannot do; the full matrix is
@@ -180,7 +180,7 @@ held via an org role apply to all websites and apps of the org; via a role for a
 | `sites:manage` | site | ✓ | ✓ | – | – | – | – | ✓ | – | – | – | Tracking settings, exclusions, retention within org bounds, visitor-log switch |
 | `sites:delete` | site | ✓ | ✓ | – | – | – | – | – | – | – | – | Delete a website, app or group and its data |
 | `stats:read` | site | ✓ | ✓ | ✓ | ✓ | – | – | ✓ | ✓ | ✓ | ✓ | Aggregated reports, query API, catalog, real-time counters, exports |
-| `visits:read` | site | ✓ | ✓ | (v) | (v) | – | – | ✓ | (v) | (v) | ✓ | Visitor-level data: visits log, visitor profile, live visitor feed, filters on visitor/user id. OAuth only if org policy `mcp_visitor_data` is on |
+| `visits:read` | site | ✓ | ✓ | (v) | (v) | – | – | ✓ | (v) | (v) | ✓ | Visitor-level data: visits log, visitor and user profiles, live visitor feed, filters on visitor/user id. OAuth only if org policy `mcp_visitor_data` is on |
 | `goals:write` | site | ✓ | ✓ | ✓ | – | – | – | ✓ | ✓ | – | ✓ | Goals |
 | `funnels:write` | site | ✓ | ✓ | ✓ | – | – | – | ✓ | ✓ | – | ✓ | Funnels |
 | `segments:write` | site | ✓ | ✓ | ✓ | – | – | – | ✓ | ✓ | – | ✓ | Shared segments (personal segments only need `stats:read`) |

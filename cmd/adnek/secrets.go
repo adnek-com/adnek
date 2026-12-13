@@ -11,8 +11,9 @@ import (
 	"github.com/adnek-com/adnek/internal/storage/postgres"
 )
 
-// secretsCmd: `adnek secrets rotate` re-seals every stored secret (TOTP, SSO, channel URLs and secrets) with
-// ADNEK_SECRET_KEY, opening old values with ADNEK_SECRET_KEY_PREVIOUS (docs/configuration.md "Rotating the secret key").
+// secretsCmd: `adnek secrets rotate` re-seals every stored secret (TOTP, SSO, channel URLs and secrets, data export
+// keys) with ADNEK_SECRET_KEY, opening old values with ADNEK_SECRET_KEY_PREVIOUS (docs/configuration.md "Rotating the
+// secret key").
 func secretsCmd(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 	if len(args) == 0 || args[0] != "rotate" { //nolint:gosec // G602 false positive: the length is checked first
 		return fmt.Errorf("%w: secrets rotate", errUsage)

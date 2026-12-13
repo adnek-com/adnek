@@ -271,6 +271,8 @@ export function ReportIndex({
           comparable={ix.comparable}
           current={areaNow === 'goals'}
           funnelsCurrent={areaNow === 'funnels'}
+          subscriptionsCurrent={areaNow === 'subscriptions'}
+          experimentsCurrent={areaNow === 'experiments'}
           variant={variant}
           filter={q}
           onDelta={setGoalsDelta}

@@ -5,8 +5,8 @@ import { KpiItem, KpiStrip } from '@/components/ui/kpi-strip'
 import { type Query, toRecords, useStats } from '@/lib/api/client'
 import { type Comparability, checkComparability, computeDelta, includesToday } from '@/lib/compare'
 import { dayKey, eachDay, ymd } from '@/lib/dates'
-import { screenLabel } from '@/lib/features'
-import { formatDayRange, formatMetric } from '@/lib/format'
+import { isAppSite, screenLabel } from '@/lib/features'
+import { formatDayRange, formatMetric, formatPercent } from '@/lib/format'
 import { t } from '@/lib/i18n'
 import { useMediaQuery } from '@/lib/media'
 import { toFraction, useMetricInfo } from '@/lib/metrics'
@@ -166,6 +166,7 @@ export function MetricsPanel({
           })}
         </KpiStrip>
       )}
+      {metrics.includes('visitors') && <VisitorsNote query={q} period={period} />}
       <TrendChart
         timezone={timezone}
         today={today}
@@ -186,5 +187,49 @@ export function MetricsPanel({
         }
       />
     </div>
+  )
+}
+
+/**
+ * U-07: what "Visitors" means without consent, in one muted line under the KPI strip (terminology.md
+ * §5.5, never a badge): an app counts every launch, a website a visitor once per day over several
+ * days. The share of consented visits says how much it matters; all consented hides the line.
+ */
+export function VisitorsNote({
+  query,
+  period,
+}: {
+  query: Pick<Query, 'site_ids' | 'timezone' | 'filters'>
+  period: { from: string; to: string }
+}) {
+  const { site } = useSite()
+  const app = isAppSite(site)
+  const multiDay = period.from !== period.to
+  const visits = useStats(
+    !app && multiDay
+      ? { ...query, ...period, metrics: ['visits'], dimensions: ['consent'] }
+      : undefined,
+  )
+  if (!app && !multiDay) return null
+  if (app)
+    return (
+      <p className="-mt-2 text-caption text-fg-muted">
+        {t('Without consent, every app launch counts as a new visitor.')}
+      </p>
+    )
+  const rows = visits.data ? toRecords(visits.data) : []
+  const total = rows.reduce((n, r) => n + Number(r.visits ?? 0), 0)
+  const consented = Number(rows.find((r) => r.consent === 'consented')?.visits ?? 0)
+  const share = total > 0 ? consented / total : undefined
+  if (share === 1) return null
+  return (
+    <p className="-mt-2 text-caption text-fg-muted">
+      {share === undefined
+        ? t('Without consent, a visitor is counted once per day.')
+        : t(
+            'Without consent, a visitor is counted once per day. {share} of visits in this period had consent.',
+            { share: formatPercent(share) },
+          )}
+    </p>
   )
 }

@@ -18,14 +18,15 @@ import (
 
 // Engine runs semantic queries against ClickHouse.
 type Engine struct {
-	conn    driver.Conn
-	cat     *Catalog
-	timeout time.Duration
-	goals   *orgCache[sites.Goal]             // nil until UseGoals
-	calcs   *orgCache[sites.CalculatedMetric] // nil until UseCalculatedMetrics (calcmetrics.go)
-	sites   SiteSource                        // nil until UseSites (currency check, ecommerce.go)
-	network OrgSiteSource                     // nil until UseNetwork (own_websites channel, own-website traffic: network.go)
-	zones   SiteLister                        // nil until UseSiteZones (local-day rollups of sites outside UTC: rollup.go)
+	conn         driver.Conn
+	cat          *Catalog
+	timeout      time.Duration
+	goals        *orgCache[sites.Goal]             // nil until UseGoals
+	calcs        *orgCache[sites.CalculatedMetric] // nil until UseCalculatedMetrics (calcmetrics.go)
+	sites        SiteSource                        // nil until UseSites (currency check, ecommerce.go)
+	network      OrgSiteSource                     // nil until UseNetwork (own_websites channel, own-website traffic: network.go)
+	zones        SiteLister                        // nil until UseSiteZones (local-day rollups of sites outside UTC: rollup.go)
+	channelRules *orgCache[sites.ChannelRule]      // nil until UseChannelRules (custom_channel: channels.go)
 }
 
 // NewEngine returns an engine; timeout bounds every query (client context and ClickHouse max_execution_time).
@@ -39,7 +40,10 @@ func (e *Engine) Run(ctx context.Context, s Scope, q Query) (*Result, error) {
 	if q.CompareFrom != "" || q.CompareTo != "" { // the query twice, second result as Comparison (compare.go)
 		return e.runCompared(ctx, s, q)
 	}
-	cat := e.catalogFor(s.OrgID, q) // network.go
+	cat, err := e.rulesCatalog(ctx, s.OrgID, e.catalogFor(s.OrgID, q), q) // network.go, channels.go
+	if err != nil {
+		return nil, err
+	}
 	if err := cat.check(s, q); err != nil {
 		return nil, err
 	}

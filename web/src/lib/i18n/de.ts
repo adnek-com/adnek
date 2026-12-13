@@ -1781,6 +1781,39 @@ export const de: Catalog = {
     '{pct} der Besuche bestellten · {count} Warenkörbe abgebrochen',
   'Revenue {exact}.{value}': 'Umsatz {exact}.{value}',
   Sales: 'Verkäufe',
+  // subscriptions (P-03)
+  Subscriptions: 'Abonnements',
+  "The subscription figures couldn't load.": 'Die Abo-Zahlen konnten nicht geladen werden.',
+  'New subscriptions': 'Neue Abos',
+  'Paid starts in the period: subscriptions without a trial plus converted trials.':
+    'Bezahlte Starts im Zeitraum: Abos ohne Testphase plus umgewandelte Testphasen.',
+  'Trial to paid': 'Test zu bezahlt',
+  'Trials converted in the period per trial started in it.':
+    'Im Zeitraum umgewandelte Testphasen je im Zeitraum gestarteter Testphase.',
+  'A period figure, not a cohort: a trial started late in the period may convert in the next one.':
+    'Eine Zeitraumzahl, keine Kohorte: Eine spät gestartete Testphase kann im nächsten Zeitraum umgewandelt werden.',
+  MRR: 'MRR',
+  'Monthly recurring revenue at the end of the period, an estimate.':
+    'Monatlich wiederkehrender Umsatz am Ende des Zeitraums, geschätzt.',
+  'Every payment counts until its interval ends, converted to one month (a yearly plan counts a twelfth); refunded payments are subtracted.':
+    'Jede Zahlung zählt bis zum Ende ihres Intervalls, umgerechnet auf einen Monat (ein Jahresplan zählt ein Zwölftel); erstattete Zahlungen werden abgezogen.',
+  Churned: 'Gekündigt',
+  'Subscriptions cancelled in the period.': 'Im Zeitraum gekündigte Abos.',
+  'By plan': 'Nach Plan',
+  'Subscriptions by plan, {range}': 'Abos nach Plan, {range}',
+  'MRR and active subscriptions are read at the end of the period; the other figures count the period. Amounts in {currency}.':
+    'MRR und aktive Abos gelten am Ende des Zeitraums, die übrigen Zahlen zählen den Zeitraum. Beträge in {currency}.',
+  Plan: 'Plan',
+  'No plan': 'Ohne Plan',
+  Trials: 'Testphasen',
+  'No subscriptions in this period': 'Keine Abos in diesem Zeitraum',
+  'Send {started}, {renewed} and {cancelled} events with the props plan, interval and amount.':
+    'Events {started}, {renewed} und {cancelled} mit den Props plan, interval und amount senden.',
+  'New subscriptions, trials, MRR and churn per plan, under Conversions.':
+    'Neue Abos, Testphasen, MRR und Kündigungen je Plan, unter Conversions.',
+  '{amount} refunded': '{amount} erstattet',
+  Refunded: 'Erstattet',
+  'Sent as': 'Gesendet als',
   'Cart to order': 'Vom Warenkorb zur Bestellung',
   "The cart figures couldn't load.": 'Die Warenkorbzahlen konnten nicht geladen werden.',
   'Cart to order, {from}': 'Vom Warenkorb zur Bestellung, {from}',
@@ -2902,6 +2935,9 @@ export const de: Catalog = {
   'Searches per visit': 'Suchen pro Besuch',
   'Without results': 'Ohne Ergebnisse',
   'Avg. time on page': 'Ø Zeit auf der Seite',
+  'Avg. scroll depth': 'Ø Scrolltiefe',
+  'Scroll depth': 'Scrolltiefe',
+  'Deepest scroll': 'Tiefster Scrollpunkt',
   Impressions: 'Impressionen',
   Interactions: 'Interaktionen',
   'Interaction rate': 'Interaktionsrate',
@@ -3006,8 +3042,8 @@ export const de: Catalog = {
   'Sales, products, categories and orders.': 'Verkäufe, Produkte, Kategorien und Bestellungen.',
   'Step-by-step conversion paths under Conversions.':
     'Schrittweise Conversion-Pfade unter Conversions.',
-  'Transitions and engagement; time-on-page heartbeat in the snippet.':
-    'Übergänge und Engagement; Heartbeat für die Zeit auf der Seite im Snippet.',
+  'Transitions and engagement; time-on-page heartbeat and scroll depth in the snippet.':
+    'Übergänge und Engagement; Heartbeat für die Zeit auf der Seite und Scrolltiefe im Snippet.',
   'Web Vitals of real visits (LCP, INP, CLS).': 'Web Vitals echter Besuche (LCP, INP, CLS).',
   'Keywords visitors search for on the website or in the app.':
     'Suchbegriffe, nach denen Besucher auf der Website oder in der App suchen.',
@@ -3627,6 +3663,43 @@ export const de: Catalog = {
     'Pausiert für {names}: CNIL-Ausnahme und Strikt EU erlauben kein Wiedererkennen über Websites und Apps hinweg.',
   'Turned off, a website or app keeps its own visitor ids.':
     'Ausgeschaltet behält eine Website oder App ihre eigenen Besucher-IDs.',
+  'Data export': 'Datenexport',
+  'Couldn’t load the data export.': 'Datenexport konnte nicht geladen werden.',
+  Bucket: 'Bucket',
+  Destination: 'Ziel',
+  Endpoint: 'Endpunkt',
+  Prefix: 'Präfix',
+  'Access key ID': 'Access-Key-ID',
+  'Secret access key': 'Secret Access Key',
+  Contents: 'Inhalt',
+  Export: 'Export',
+  'Daily export': 'Täglicher Export',
+  'Daily, after 02:00 UTC': 'Täglich, nach 02:00 UTC',
+  'Include visitor IDs': 'Besucher-IDs einschließen',
+  Failing: 'Fehlgeschlagen',
+  Waiting: 'Ausstehend',
+  'No file yet': 'Noch keine Datei',
+  'Last file {day} · Events: {events} · Visits: {visits}':
+    'Letzte Datei {day} · Events: {events} · Besuche: {visits}',
+  'e.g. https://s3.eu-central-1.amazonaws.com': 'z. B. https://s3.eu-central-1.amazonaws.com',
+  'Empty means us-east-1, which most S3-compatible services accept.':
+    'Leer bedeutet us-east-1, das die meisten S3-kompatiblen Dienste akzeptieren.',
+  'Optional folder in the bucket, e.g. adnek': 'Optionaler Ordner im Bucket, z. B. adnek',
+  'Off pauses the export; the settings stay.':
+    'Aus pausiert den Export; die Einstellungen bleiben.',
+  'Once a day, adnek writes the raw events and visits of every website and app to your S3-compatible bucket, one file each per UTC day. Warehouses and BI tools load them from there.':
+    'Einmal am Tag schreibt adnek die Rohdaten-Events und Besuche jeder Website und App in den S3-kompatiblen Bucket der Organisation, je eine Datei pro UTC-Tag. Data Warehouses und BI-Tools laden sie von dort.',
+  'Files are named {path}. A day is written again only if it failed; failed days are retried every hour for a week.':
+    'Die Dateien heißen {path}. Ein Tag wird nur erneut geschrieben, wenn er fehlgeschlagen ist; fehlgeschlagene Tage werden eine Woche lang stündlich wiederholt.',
+  'Without visitor IDs, events and visits still share a visit ID, so they can be joined.':
+    'Auch ohne Besucher-IDs teilen Events und Besuche eine Besuchs-ID und lassen sich verknüpfen.',
+  'Adds visitor and user IDs for websites and apps whose visitor log is on. Visitor-level data: check your legal basis.':
+    'Fügt Besucher- und User-IDs für Websites und Apps mit eingeschaltetem Besuchsprotokoll hinzu. Daten auf Besucherebene: Rechtsgrundlage prüfen.',
+  'Remove data export': 'Datenexport entfernen',
+  'Remove data export…': 'Datenexport entfernen …',
+  'Remove data export?': 'Datenexport entfernen?',
+  'Stops the export and forgets the bucket and its key. Files already written stay.':
+    'Beendet den Export und vergisst Bucket und Schlüssel. Bereits geschriebene Dateien bleiben.',
   'Paused: {preset}': 'Pausiert: {preset}',
   Included: 'Einbezogen',
   'Not included': 'Nicht einbezogen',
@@ -3666,4 +3739,205 @@ export const de: Catalog = {
   'Any website or app': 'Beliebige Website oder App',
   'Recognize visitors across websites and apps is off, so steps on different websites or apps don’t join.':
     'Besucher über Websites und Apps hinweg wiedererkennen ist aus, daher verbinden sich Schritte auf verschiedenen Websites oder Apps nicht.',
+  Retention: 'Bindung',
+  'Who comes back, by cohort': 'Wer wiederkommt, nach Kohorte',
+  'This range is too long for {unit} cohorts': 'Dieser Zeitraum ist zu lang für {unit} Kohorten',
+  'Pick up to {days} days or a longer period length.':
+    'Wähle bis zu {days} Tage oder eine längere Periode.',
+  "Retention couldn't load.": 'Die Bindung konnte nicht geladen werden.',
+  'Counts signed-in users by their user ID, across devices.':
+    'Zählt angemeldete Nutzer anhand ihrer User-ID, über Geräte hinweg.',
+  'Counts visitors who agreed to be recognised. Without consent the visitor id changes every day, so those visitors can’t return in a later period and are left out. Use user IDs to follow signed-in users.':
+    'Zählt Besucher, die dem Wiedererkennen zugestimmt haben. Ohne Einwilligung wechselt die Besucher-ID täglich, daher können diese Besucher in einer späteren Periode nicht wiederkommen und fehlen hier. Mit User-IDs lassen sich angemeldete Nutzer verfolgen.',
+  'Period length': 'Periodenlänge',
+  Days: 'Tage',
+  Weeks: 'Wochen',
+  Months: 'Monate',
+  daily: 'tägliche',
+  weekly: 'wöchentliche',
+  monthly: 'monatliche',
+  'Visitors with consent': 'Besucher mit Einwilligung',
+  'Starts with': 'Beginnt mit',
+  'First visit': 'Erster Besuch',
+  'Comes back with': 'Kommt wieder mit',
+  'Any visit': 'Beliebiger Besuch',
+  'Custom event…': 'Eigenes Ereignis…',
+  '{label}: event name': '{label}: Ereignisname',
+  'e.g. workout': 'z. B. workout',
+  'Retention by user needs websites or apps that keep user IDs, with consent.':
+    'Bindung nach Nutzer braucht Websites oder Apps, die User-IDs speichern, mit Einwilligung.',
+  'No visitors with consent in this period': 'Keine Besucher mit Einwilligung in diesem Zeitraum',
+  '{count} visitors came without consent. Their visitor id changes every day, so they can’t be followed from one period to the next. Retention needs consent or user IDs.':
+    {
+      one: '{count} Besucher kam ohne Einwilligung. Die Besucher-ID wechselt täglich, daher lässt sich niemand von einer Periode zur nächsten verfolgen. Bindung braucht Einwilligung oder User-IDs.',
+      other:
+        '{count} Besucher kamen ohne Einwilligung. Ihre Besucher-ID wechselt täglich, daher lassen sie sich nicht von einer Periode zur nächsten verfolgen. Bindung braucht Einwilligung oder User-IDs.',
+    },
+  'Retention needs visitors who agreed to be recognised, or user IDs. Widen the date range or check the start condition.':
+    'Bindung braucht Besucher, die dem Wiedererkennen zugestimmt haben, oder User-IDs. Erweitere den Zeitraum oder prüfe die Startbedingung.',
+  'Day {n}': 'Tag {n}',
+  'Week {n}': 'Woche {n}',
+  'Month {n}': 'Monat {n}',
+  'All cohorts': 'Alle Kohorten',
+  'Retention by {unit} cohort': 'Bindung nach {unit} Kohorte',
+  'Week of': 'Woche ab',
+  Cohort: 'Kohorte',
+  'Not started yet': 'Noch nicht begonnen',
+  '{returned} of {size} came back ({rate})': '{returned} von {size} kamen wieder ({rate})',
+  'All cohorts: average over the cohorts whose period has ended. Italic figures belong to a period that is still running.':
+    'Alle Kohorten: Durchschnitt über die Kohorten, deren Periode vorbei ist. Kursive Werte gehören zu einer laufenden Periode.',
+  '{count} browsers or devices. Visits with this user ID in the last 366 days are shown.': {
+    one: '{count} Browser oder Gerät. Besuche mit dieser User-ID aus den letzten 366 Tagen.',
+    other: '{count} Browser oder Geräte. Besuche mit dieser User-ID aus den letzten 366 Tagen.',
+  },
+  'Pseudonymous user. Viewing this profile is recorded in the audit log.':
+    'Pseudonymer Nutzer. Das Ansehen dieses Profils wird im Audit-Log protokolliert.',
+  "This user couldn't load.": 'Dieser Nutzer konnte nicht geladen werden.',
+  'User {id}': 'Nutzer {id}',
+  'User profile': 'Nutzerprofil',
+  'Logged-in users only': 'Nur angemeldete Nutzer',
+  // attribution and custom channels (P-06)
+  'Last non-direct': 'Letzter nicht direkter',
+  'First touch': 'Erster Kontakt',
+  Linear: 'Linear',
+  'Position-based': 'Positionsbasiert',
+  'Converting visit': 'Konvertierender Besuch',
+  '{count} days': { one: '{count} Tag', other: '{count} Tage' },
+  Attribution: 'Attribution',
+  'Attribution model': 'Attributionsmodell',
+  'Lookback window': 'Rückblickzeitraum',
+  'Filters select single visits, so conversions count for the converting visit.':
+    'Filter wählen einzelne Besuche aus, daher zählen Conversions für den konvertierenden Besuch.',
+  'Credits the visits of people with consent or a user ID up to {days} days before. Cookieless visitor IDs change daily, so those conversions count for the converting visit.':
+    'Rechnet die Besuche von Personen mit Einwilligung oder Nutzer-ID bis zu {days} Tage davor an. Besucher-IDs ohne Cookies wechseln täglich, daher zählen diese Conversions für den konvertierenden Besuch.',
+  '{identified} of {conversions} conversions were credited across visits.':
+    '{identified} von {conversions} Conversions wurden über mehrere Besuche angerechnet.',
+  'Each conversion counts for the visit it happened in.':
+    'Jede Conversion zählt für den Besuch, in dem sie geschah.',
+  'Credited conversions by {dimensionName}': 'Angerechnete Conversions nach {dimensionName}',
+  'ends with': 'endet mit',
+  'Use at most {max} characters.': 'Höchstens {max} Zeichen verwenden.',
+  'Add at least one condition.': 'Mindestens eine Bedingung hinzufügen.',
+  'Custom channels': 'Eigene Kanäle',
+  'Custom channel': 'Eigener Kanal',
+  'Couldn’t save the rules': 'Regeln konnten nicht gespeichert werden',
+  'Group traffic your own way, e.g. UTM medium influencer as Influencer. Rules apply in order to every website and app of the organization, including past visits; visits no rule matches keep their channel.':
+    'Traffic nach eigenen Regeln gruppieren, z. B. UTM-Medium influencer als Influencer. Die Regeln gelten der Reihe nach für alle Websites und Apps der Organisation, auch für vergangene Besuche; Besuche ohne passende Regel behalten ihren Kanal.',
+  'New rule': 'Neue Regel',
+  'Reports show them as Custom channel, next to the built-in Channel, and in goal attribution.':
+    'Berichte zeigen sie als „Eigener Kanal“ neben dem eingebauten Kanal und in der Ziel-Attribution.',
+  '{name} deleted': '{name} gelöscht',
+  'Custom channel rules of {name}, first match wins':
+    'Regeln für eigene Kanäle von {name}, die erste passende gewinnt',
+  'Edit rule': 'Regel bearbeiten',
+  'Move up': 'Nach oben',
+  'Move down': 'Nach unten',
+  'Order saved': 'Reihenfolge gespeichert',
+  'Delete rule': 'Regel löschen',
+  'No custom channels yet': 'Noch keine eigenen Kanäle',
+  'Until you add a rule, Custom channel shows the built-in channel.':
+    'Bis eine Regel existiert, zeigt „Eigener Kanal“ den eingebauten Kanal.',
+  'New custom channel': 'Neuer eigener Kanal',
+  'Visits that match every condition get this channel, unless an earlier rule matched.':
+    'Besuche, die alle Bedingungen erfüllen, erhalten diesen Kanal, sofern keine frühere Regel gepasst hat.',
+  Conditions: 'Bedingungen',
+  'Condition {n} field': 'Bedingung {n} Feld',
+  'All conditions must match. Upper and lower case are the same.':
+    'Alle Bedingungen müssen zutreffen. Groß- und Kleinschreibung spielt keine Rolle.',
+  'Delete {name}? Reports show the built-in channel for its visits again.':
+    '{name} löschen? Berichte zeigen für diese Besuche wieder den eingebauten Kanal.',
+  'Create rule': 'Regel anlegen',
+  // U-04 setup checklist, U-06 add website, U-07 visitors note, P-11 experiments
+  Experiments: 'Experimente',
+  'An experiment compares the conversion rate of a goal. Create a goal first.':
+    'Ein Experiment vergleicht die Conversion-Rate eines Ziels. Zuerst ein Ziel anlegen.',
+  "Experiments couldn't load.": 'Experimente konnten nicht geladen werden.',
+  'No experiments in this period': 'Keine Experimente in diesem Zeitraum',
+  'Send the variant each visitor sees as the property {prop}, e.g. {code}.':
+    'Die Variante, die ein Besucher sieht, als Eigenschaft {prop} senden, z. B. {code}.',
+  'Significant: a two-sided z-test at the 95 % level, per variant against the control, once both have {visits} visits and {conversions} conversions. Fix the sample size before you start; checking daily and stopping at the first significant result overstates it.':
+    'Signifikant: zweiseitiger z-Test auf dem 95-%-Niveau, je Variante gegen die Kontrolle, sobald beide {visits} Besuche und {conversions} Conversions haben. Die Stichprobengröße vor dem Start festlegen; täglich nachsehen und beim ersten signifikanten Ergebnis aufhören überschätzt den Unterschied.',
+  'Compares the conversion rate of a goal per variant. A visit counts for the first variant it saw; adnek doesn’t assign variants.':
+    'Vergleicht die Conversion-Rate eines Ziels je Variante. Ein Besuch zählt für die erste Variante, die er gesehen hat; adnek teilt keine Varianten zu.',
+  'Variants of {name}, {range}': 'Varianten von {name}, {range}',
+  Control: 'Kontrolle',
+  Significant: 'Signifikant',
+  'Not significant yet': 'Noch nicht signifikant',
+  'Too little data': 'Zu wenig Daten',
+  Variant: 'Variante',
+  '(control)': '(Kontrolle)',
+  Uplift: 'Uplift',
+  'p-value': 'p-Wert',
+  'Setup checklist': 'Einrichtungs-Checkliste',
+  'Domains covered': 'Erfasste Domains',
+  '{domain} and its subdomains, plus {hosts}': '{domain} und Subdomains, dazu {hosts}',
+  '{domain} and its subdomains': '{domain} und Subdomains',
+  'Events from other app IDs are dropped.': 'Events von anderen App-IDs werden verworfen.',
+  'Events from other hosts are dropped. Add a second domain or a staging host as an allowed host.':
+    'Events von anderen Hosts werden verworfen. Eine zweite Domain oder einen Staging-Host als erlaubten Host eintragen.',
+  'Internal hosts': 'Interne Hosts',
+  'Links and referrers between these hosts and their subdomains continue the visit; every other host is an outlink or a referral.':
+    'Links und Verweise zwischen diesen Hosts und ihren Subdomains setzen den Besuch fort; jeder andere Host ist ein ausgehender Link oder ein Verweis.',
+  'Tracking host': 'Tracking-Host',
+  strict: 'strikt',
+  'adnek.js and the events go through your own subdomain.':
+    'adnek.js und die Events laufen über die eigene Subdomain.',
+  'Optional: a subdomain of your own serves adnek.js first-party, is blocked less often and lets subdomains share the consent id.':
+    'Optional: Eine eigene Subdomain liefert adnek.js als First Party aus, wird seltener blockiert und lässt Subdomains die Einwilligungs-ID teilen.',
+  'shared across {domain}': 'geteilt über {domain}',
+  '{count} events without consent dropped in the last hour': {
+    one: '{count} Event ohne Einwilligung in der letzten Stunde verworfen',
+    other: '{count} Events ohne Einwilligung in der letzten Stunde verworfen',
+  },
+  'Your consent banner calls {code} on every page load while consent stands. Use the current snippet from Tracking & snippets.':
+    'Das Consent-Banner ruft {code} bei jedem Seitenaufruf auf, solange die Einwilligung besteht. Das aktuelle Snippet aus Tracking & Snippets verwenden.',
+  '{count} user IDs sent in the last hour': {
+    one: '{count} Nutzer-ID in der letzten Stunde gesendet',
+    other: '{count} Nutzer-IDs in der letzten Stunde gesendet',
+  },
+  'Turn on “Keep user IDs” to follow signed-in users across devices.':
+    '„Nutzer-IDs speichern“ einschalten, um angemeldete Nutzer geräteübergreifend zu verfolgen.',
+  'No ADNEK_SECRET_KEY on the server': 'Kein ADNEK_SECRET_KEY auf dem Server',
+  'User IDs are dropped until the key is set and adnek restarts.':
+    'Nutzer-IDs werden verworfen, bis der Schlüssel gesetzt ist und adnek neu startet.',
+  'Cookieless only ignores consent': '„Nur ohne Cookies“ ignoriert Einwilligungen',
+  'User IDs are kept only with consent, so none are kept in this mode.':
+    'Nutzer-IDs werden nur mit Einwilligung gespeichert, in diesem Modus also nie.',
+  Ready: 'Bereit',
+  'Call {code} while signed in; user IDs are kept only with consent.':
+    '{code} aufrufen, solange angemeldet; Nutzer-IDs werden nur mit Einwilligung gespeichert.',
+  '{count} hosts in 30 days': {
+    one: '{count} Host in 30 Tagen',
+    other: '{count} Hosts in 30 Tagen',
+  },
+  'No events from {hosts}': 'Keine Events von {hosts}',
+  'Events per app ID': 'Events je App-ID',
+  'Events per host': 'Events je Host',
+  'Not visible on this server': 'Auf diesem Server nicht sichtbar',
+  'The counts live in the collector; share them through Valkey (ADNEK_VALKEY_URL).':
+    'Die Zahlen liegen im Collector; über Valkey (ADNEK_VALKEY_URL) teilen.',
+  'None in the last hour': 'Keine in der letzten Stunde',
+  'Dropped events': 'Verworfene Events',
+  'How {name} is set up, in one place. Each item links to where it is set.':
+    'Wie {name} eingerichtet ist, an einem Ort. Jeder Punkt führt dorthin, wo er eingestellt wird.',
+  'How {name} is set up across its hosts, in one place. Each item links to where it is set.':
+    'Wie {name} über seine Hosts eingerichtet ist, an einem Ort. Jeder Punkt führt dorthin, wo er eingestellt wird.',
+  'The websites and apps in {name} and whether they send events.':
+    'Die Websites und Apps in {name} und ob sie Events senden.',
+  'The group counts people once, and its funnels join steps across its members.':
+    'Die Gruppe zählt Personen einmal, und ihre Funnels verbinden Schritte über ihre Mitglieder.',
+  'Visitors are summed across the members.': 'Besucher werden über die Mitglieder addiert.',
+  'No, it stands on its own': 'Nein, sie steht für sich',
+  'Yes, it is one of several hosts of a brand': 'Ja, sie ist einer von mehreren Hosts einer Marke',
+  'For example www, app and shop under one domain. After adding, the setup checklist shows the allowed hosts, tracking host and consent across them.':
+    'Zum Beispiel www, app und shop unter einer Domain. Nach dem Hinzufügen zeigt die Einrichtungs-Checkliste erlaubte Hosts, Tracking-Host und Einwilligung über alle hinweg.',
+  'Part of a larger website?': 'Teil einer größeren Website?',
+  'The main domain, e.g. example.com: its subdomains count for this website too.':
+    'Die Hauptdomain, z. B. example.com: Ihre Subdomains zählen ebenfalls für diese Website.',
+  'Without consent, every app launch counts as a new visitor.':
+    'Ohne Einwilligung zählt jeder App-Start als neuer Besucher.',
+  'Without consent, a visitor is counted once per day.':
+    'Ohne Einwilligung wird ein Besucher einmal pro Tag gezählt.',
+  'Without consent, a visitor is counted once per day. {share} of visits in this period had consent.':
+    'Ohne Einwilligung wird ein Besucher einmal pro Tag gezählt. {share} der Besuche in diesem Zeitraum hatten eine Einwilligung.',
 }

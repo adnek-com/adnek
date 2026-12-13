@@ -48,9 +48,11 @@ func TestRowMatchesColumns(t *testing.T) {
 			f.Index(0).SetUint(uint64(i))
 		case reflect.Struct: // time.Time: zero value is fine, it is the only struct field
 		case reflect.Pointer: // Ecommerce: its totals go to the revenue*, order_id and currency columns
-			f.Set(reflect.ValueOf(&event.Ecommerce{OrderID: "o", Revenue: 1.5, Subtotal: 2, Tax: 3, Shipping: 4, Discount: 5.25, Currency: "EUR"}))
+			f.Set(reflect.ValueOf(&event.Ecommerce{OrderID: "o", Revenue: 1.5, Subtotal: 2, Tax: 3, Shipping: 4, Discount: 5.25, Currency: "EUR",
+				OriginalCurrency: "USD", OriginalRevenue: 1.75, FXRate: 0.8}))
 			for col, v := range map[string]any{"revenue": "1.5000", "revenue_subtotal": "2.0000", "revenue_tax": "3.0000",
-				"revenue_shipping": "4.0000", "revenue_discount": "5.2500", "order_id": "o", "currency": "EUR"} {
+				"revenue_shipping": "4.0000", "revenue_discount": "5.2500", "order_id": "o", "currency": "EUR",
+				"original_currency": "USD", "original_revenue": "1.7500", "fx_rate": 0.8} {
 				want[col] = v
 			}
 			continue

@@ -16,7 +16,7 @@ import { t } from '@/lib/i18n'
 import { useNow } from '@/lib/realtime'
 import { cn } from '@/lib/utils'
 import { shortDay, VisitRow } from './visit-row'
-import { VisitorPanel } from './visitor-panel'
+import { UserPanel, VisitorPanel } from './visitor-panel'
 import {
   isNoAccess,
   mergeVisits,
@@ -97,7 +97,10 @@ function VisitsLog({
 }) {
   const { site, period, chips, filterError, today } = useSite()
   const navigate = useNavigate()
-  const visitorKey = (useSearch({ strict: false }) as { visitor?: string }).visitor
+  const { visitor: visitorKey, user: userId } = useSearch({ strict: false }) as {
+    visitor?: string
+    user?: string
+  }
   const tz = site.timezone || 'UTC'
   const currency = site.currency || 'EUR'
   const filter = serializeFilters(chips) || undefined
@@ -151,7 +154,7 @@ function VisitsLog({
   const closeVisitor = () =>
     navigate({
       to: '.',
-      search: ((s: object) => ({ ...s, visitor: undefined })) as never,
+      search: ((s: object) => ({ ...s, visitor: undefined, user: undefined })) as never,
       resetScroll: false,
     })
 
@@ -293,6 +296,16 @@ function VisitsLog({
         <VisitorPanel
           siteId={site.id}
           visitorKey={visitorKey}
+          tz={tz}
+          currency={currency}
+          returnTo={returnTo}
+          onClose={closeVisitor}
+        />
+      )}
+      {userId && !visitorKey && (
+        <UserPanel
+          siteId={site.id}
+          userId={userId}
           tz={tz}
           currency={currency}
           returnTo={returnTo}

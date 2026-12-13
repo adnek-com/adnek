@@ -7,6 +7,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { useSite } from '@/features/report/site-context'
 import { SiteToolbar } from '@/features/report/site-toolbar'
 import { toRecords, useStats } from '@/lib/api/client'
+import { isAppSite } from '@/lib/features'
 import { formatCount, weekdayName } from '@/lib/format'
 import { t } from '@/lib/i18n'
 import { MetricsPanel } from '../report/metrics-panel'
@@ -17,22 +18,32 @@ const KPIS = ['visits', 'bounce_rate', 'avg_visit_duration', 'views_per_visit']
 
 /**
  * Behavior › Engagement: KPIs + trend, the weekday × hour heatmap, then
- * the visit buckets in catalog order (zero rows kept).
+ * the visit buckets in catalog order (zero rows kept), scroll depth among them.
  */
 export function EngagementPage() {
+  const { site } = useSite()
+  const app = isAppSite(site) // apps report no scroll depth
   return (
     <>
       <SiteToolbar title={t('Engagement')} />
       <Stack>
         <MetricsPanel kpis={KPIS} />
         <TimeOfDayCard />
-        <CardGrid layout="6-6">
+        <CardGrid layout={app ? '6-6' : '4-4-4'}>
           <BucketCard
             dimension="visitor_type"
             title={t('New vs returning')}
             column={t('Visitor')}
           />
           <BucketCard dimension="engagement" title={t('Engaged vs bounced')} column={t('Visit')} />
+          {/* The deepest scroll per visit; visits without a report (no heartbeat) are left out. */}
+          {!app && (
+            <BucketCard
+              dimension="scroll_depth"
+              title={t('Scroll depth')}
+              column={t('Deepest scroll')}
+            />
+          )}
         </CardGrid>
         <CardGrid layout="4-4-4">
           <BucketCard
@@ -135,7 +146,6 @@ function BucketCard({
     metrics: ['visits'],
     dimensions: [dimension],
     limit: 100,
-    totals: true,
   })
   const rows = useMemo<Row[]>(() => {
     const got = new Map(
@@ -144,7 +154,11 @@ function BucketCard({
     const order = dims.get(dimension)?.values ?? [...got.keys()]
     return order.map((value) => ({ value, visits: got.get(value) ?? 0 }))
   }, [q.data, dims, dimension])
-  const total = Math.max(1, Number(q.data?.totals?.visits ?? 0))
+  // Share of the visits in the buckets: all visits, except for scroll depth (only visits that reported one).
+  const total = Math.max(
+    1,
+    rows.reduce((s, r) => s + r.visits, 0),
+  )
   return (
     <Card>
       <CardHeader>

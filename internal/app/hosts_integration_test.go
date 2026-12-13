@@ -104,8 +104,8 @@ func TestHostSeparation(t *testing.T) {
 	ev := func(site uint32, host string) string {
 		return fmt.Sprintf(`{"site":%d,"type":"pageview","url":"https://%s/"}`, site, host)
 	}
-	collector := map[string]bool{"/adnek.js": true, "/api/event": true, "/matomo.php": true, "/piwik.php": true, "/healthz": true}
-	routes := []string{"/adnek.js", "/api/event", "/matomo.php", "/piwik.php", "/healthz", "/readyz", "/", "/settings/tracking",
+	collector := map[string]bool{"/adnek.js": true, "/api/event": true, "/matomo.php": true, "/piwik.php": true, "/healthz": true, "/a.js": true, "/e": true}
+	routes := []string{"/adnek.js", "/api/event", "/a.js", "/e", "/matomo.php", "/piwik.php", "/healthz", "/readyz", "/", "/settings/tracking",
 		"/api/v1/me", "/api/v1/sites", "/mcp", "/.well-known/oauth-authorization-server", "/oauth/token", "/oauth/register"}
 	for _, tc := range []struct {
 		name, addr, host string
@@ -122,7 +122,7 @@ func TestHostSeparation(t *testing.T) {
 	} {
 		for _, path := range routes {
 			method, body := http.MethodGet, ""
-			if path == "/api/event" {
+			if path == "/api/event" || path == "/e" {
 				method, body = http.MethodPost, ev(siteA.ID, "www.site-a.test")
 			}
 			code, _, err := request(ctx, method, tc.addr, tc.host, path, body)

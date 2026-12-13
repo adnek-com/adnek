@@ -142,6 +142,7 @@ var de = map[string]string{
 	"Abandoned carts":           "Abgebrochene Warenkörbe",
 	"Avg. order value":          "Ø Bestellwert",
 	"Avg. time on page":         "Ø Zeit auf der Seite",
+	"Avg. scroll depth":         "Ø Scrolltiefe",
 	"Avg. visit duration":       "Ø Verweildauer",
 	"Bounce rate":               "Absprungrate",
 	"CLS (p75)":                 "CLS (p75)",
@@ -164,6 +165,8 @@ var de = map[string]string{
 	"Pageviews":                 "Seitenaufrufe",
 	"Product views":             "Produktansichten",
 	"Products sold":             "Verkaufte Produkte",
+	"Refunded revenue":          "Erstatteter Umsatz",
+	"Refunds":                   "Erstattungen",
 	"Revenue":                   "Umsatz",
 	"Revenue per visit":         "Umsatz pro Besuch",
 	"Searches":                  "Suchen",
@@ -223,6 +226,7 @@ var de = map[string]string{
 	"Search category":         "Suchkategorie",
 	"Search engine":           "Suchmaschine",
 	"Search keyword":          "Suchbegriff",
+	"Signed in":               "Angemeldet",
 	"Site":                    "Website",
 	"Social network":          "Soziales Netzwerk",
 	"Suspected bot":           "Verdächtiger Bot",
@@ -235,5 +239,8 @@ var de = map[string]string{
 	"User ID":                 "User-ID",
 	"Visit duration":          "Besuchsdauer",
 	"Visit number":            "Besuchsnummer",
+	"Scroll depth":            "Scrolltiefe",
 	"Weekday":                 "Wochentag",
+	// Custom channels (semantic/channels.go).
+	"Custom channel": "Eigener Kanal",
 }

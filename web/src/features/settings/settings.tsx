@@ -7,6 +7,8 @@ import { SaveBar } from '@/components/settings/save-bar'
 import { EmptyState } from '@/components/ui/empty-state'
 import { t } from '@/lib/i18n'
 import { usePageTitle } from '@/lib/page-title'
+import { CustomChannelsPane } from '../channels/custom-channels-pane'
+import { DataExportPane } from '../data-export/data-export-pane'
 import { GoalsPane } from '../goals/goals-pane'
 import { IAM_PANES } from '../iam/panes'
 import { NOTIFY_PANES } from '../notify/panes'
@@ -27,6 +29,7 @@ import {
   usePaneAccess,
 } from './panes'
 import { PreferencesPane } from './preferences'
+import { SetupChecklistPane } from './setup-checklist'
 import { TrackingPane } from './tracking'
 
 /** Pane id → component (settings.md §10). Each pane renders its own template and head row. */
@@ -37,11 +40,14 @@ const PANES: Record<string, ComponentType> = {
   general: GeneralPane,
   features: FeaturesPane,
   tracking: TrackingPane,
+  setup: SetupChecklistPane,
   goals: GoalsPane,
   dimensions: DimensionsPane,
   privacy: PrivacyPane,
   gdpr: GdprPane,
   'org-privacy': OrgPrivacyPane,
+  'custom-channels': CustomChannelsPane,
+  'data-export': DataExportPane,
   preferences: PreferencesPane,
   about: AboutPane,
 }

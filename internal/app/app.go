@@ -19,6 +19,8 @@ import (
 	"github.com/adnek-com/adnek/internal/collector"
 	"github.com/adnek-com/adnek/internal/config"
 	"github.com/adnek-com/adnek/internal/enrich"
+	"github.com/adnek-com/adnek/internal/export"
+	"github.com/adnek-com/adnek/internal/fx"
 	"github.com/adnek-com/adnek/internal/httpserver"
 	"github.com/adnek-com/adnek/internal/iam"
 	"github.com/adnek-com/adnek/internal/ingest"
@@ -188,6 +190,8 @@ func Run(ctx context.Context, cfg config.Config, version string) error {
 		oauthSrv     *oauth.Server
 		notifyJob    *notify.Job         // alerts, scheduled reports, delivery outbox (one pod via advisory lock)
 		rollupJob    *semantic.RollupJob // daily rollups of closed days (one pod via advisory lock, semantic/rollup.go)
+		exportJob    *export.Job         // daily raw data export to each org's bucket (worker role, one pod via advisory lock)
+		fxJob        *fx.Job             // exchange rates of the ingest worker (worker role, downloaded on one pod via advisory lock)
 	)
 	if n.queue {
 		url, storeDir := cfg.NATSURL, ""
@@ -250,7 +254,9 @@ func Run(ctx context.Context, cfg config.Config, version string) error {
 				srv.AddReadinessCheck("valkey", v.Ping)
 				store = v
 			}
-			w := ingest.NewWorker(withEventHook(chdb, pg, reg, cfg, log), store, enr, log).VerifyOrgs(reg).DedupOrders(chdb).DedupRedeliveries(chdb)
+			fxJob = newFXJob(cfg, pg, log) // fx.go
+			w := ingest.NewWorker(withEventHook(chdb, pg, reg, cfg, log), store, enr, log).VerifyOrgs(reg).DedupOrders(chdb).DedupRedeliveries(chdb).
+				ConvertCurrencies(fxJob.Rates).BookRefunds(chdb)
 			worker = func(ctx context.Context) error {
 				if n, err := queue.ReplayDeadLetters(ctx, js); err != nil || n > 0 { // once per start (queue.go)
 					log.Warn("dead letters replayed into the event stream", "messages", n, "err", err)
@@ -258,6 +264,9 @@ func Run(ctx context.Context, cfg config.Config, version string) error {
 				return queue.Consume(ctx, js, consumerName, cfg.IngestBatchSize, cfg.IngestFlushInterval, w.Handle, log)
 			}
 			retentionJob = &retention.Job{Store: pg, Events: chdb, Log: log, Deletions: pg, Purger: chdb}
+			if exportJob, err = newExportJob(cfg, pg, chdb, reg, log); err != nil {
+				return err
+			}
 			backlog = func(ctx context.Context) error { return queue.WatchBacklog(ctx, js, consumerName, 15*time.Second, log) }
 		}
 	}
@@ -267,6 +276,7 @@ func Run(ctx context.Context, cfg config.Config, version string) error {
 		eng := semantic.NewEngine(chread.Conn, cat, cfg.QueryTimeout)
 		eng.UseGoals(pg, 30*time.Second)             // goal metrics resolve per query from Postgres, cached per org
 		eng.UseCalculatedMetrics(pg, 30*time.Second) // calc:<id> metrics likewise
+		eng.UseChannelRules(pg, 30*time.Second)      // custom_channel: each org's rules, likewise
 		eng.UseSites(reg)                            // currency amounts are never summed across currencies
 		eng.UseNetwork(reg)                          // own_network channel and the site network
 		eng.UseSiteZones(reg)                        // rollup days also in each non-UTC site's own zone
@@ -302,6 +312,10 @@ func Run(ctx context.Context, cfg config.Config, version string) error {
 				return err
 			}
 			notifyJob = &notify.Job{Svc: notifier}
+			exportSvc, err := newExportService(cfg, pg) // data export settings (export.go)
+			if err != nil {
+				return err
+			}
 			// Share links get their own small budget per org, so anonymous traffic never takes members' slots.
 			public := querylimit.New(api.PublicQueriesPerOrg, 2*time.Second).Within(total).Runner(eng)
 			api.Register(mux, api.Options{
@@ -316,7 +330,7 @@ func Run(ctx context.Context, cfg config.Config, version string) error {
 				OAuthGrants: pg, AuditLog: pg, Segments: pg,
 				Transitions: lim.Transitions(eng.Transitions),
 				Funnels:     pg, RunFunnel: lim.Funnel(eng.Funnel), RunFunnels: lim.FunnelBatch(eng.FunnelBatch),
-				Orders: lim.Orders(eng.Orders), Exception: lim.Exception(eng.Exception),
+				Orders: lim.Orders(eng.Orders), Subscriptions: lim.Subscriptions(eng.Subscriptions), Exception: lim.Exception(eng.Exception),
 				Orgs: pg, AllowOrgCreate: cfg.AllowOrgCreate, ResourceOrgs: pg,
 				AdminHosts: hosts.Admin, InstanceID: cfg.InstanceID(), PublicIPs: cfg.PublicIPs,
 				Dashboards: pg,
@@ -325,6 +339,10 @@ func Run(ctx context.Context, cfg config.Config, version string) error {
 				Preferences:   pg,
 				SSO:           id.sso,
 				CrossSite:     pg, Journeys: lim.Journeys(eng.Journeys),
+				RawEvents: lim.RawEvents(eng.RawEvents), Export: exportSvc,
+				Retention:   lim.Retention(eng.Retention),
+				Experiments: lim.Experiments(eng.Experiments),
+				Attribution: lim.Attribution(eng.Attribution), ChannelRules: pg, ChannelRulesChanged: eng.ForgetChannelRules,
 			})
 			if err := id.bootstrap(authz.System(ctx), cfg, log); err != nil {
 				return err
@@ -350,6 +368,8 @@ func Run(ctx context.Context, cfg config.Config, version string) error {
 				Funnels:     pg, RunFunnel: lim.Funnel(eng.Funnel),
 				Explore: pg, Audit: id.audit,
 				CrossSite: pg, Journeys: lim.Journeys(eng.Journeys),
+				Retention:   lim.Retention(eng.Retention),
+				Attribution: lim.Attribution(eng.Attribution), ChannelRules: pg,
 			}))
 		}
 	}
@@ -369,6 +389,12 @@ func Run(ctx context.Context, cfg config.Config, version string) error {
 	sys := authz.System(gctx)
 	if reg != nil {
 		g.Go(func() error { return reg.Run(gctx) })
+	}
+	if exportJob != nil {
+		g.Go(func() error { return exportJob.Run(sys) })
+	}
+	if fxJob != nil {
+		g.Go(func() error { return fxJob.Run(sys) })
 	}
 	if retentionJob != nil {
 		g.Go(func() error { return retentionJob.Run(sys) })
