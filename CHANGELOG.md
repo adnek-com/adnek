@@ -26,7 +26,7 @@ breaking changes; they are listed under **Changed** or **Removed** with what to 
   in a frame (the page must allow framing by the adnek origin), with the most-clicked elements and the scroll reach as
   tables; REST `getHeatmap` and MCP `get_heatmap`. In consent mode required and with the Strict EU preset heatmap data
   needs consent. `adnek.js` grows by about 90 B gzip (budget 3.375 KB). The UI's CSP allows `frame-src https:`.
-  Migrations (additive): Postgres `00089_heatmaps`, ClickHouse `00023_heatmaps`. Proxies that serve the tracker under
+  Migrations (additive): Postgres `00087_heatmaps`, ClickHouse `00022_heatmaps`. Proxies that serve the tracker under
   another name also proxy `<name>-hm.js` → `/adnek-hm.js` for heatmaps.
 - Mobile and desktop app analytics ([docs/tracking/mobile-apps.md](docs/tracking/mobile-apps.md)): the site kind
   **App** (app ids as domain) with the App module; the collector accepts `app://` screen URLs, client timestamps up to

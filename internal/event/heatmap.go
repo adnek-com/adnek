@@ -50,7 +50,7 @@ type HeatmapPoint struct {
 }
 
 // HeatmapRow is a row of the ClickHouse heatmaps table: counts per site, page, device class, kind and hour, with no
-// visitor, visit or user id (ClickHouse 00023).
+// visitor, visit or user id (ClickHouse 00022).
 type HeatmapRow struct {
 	OrgID, SiteID      uint32
 	Hour               time.Time
