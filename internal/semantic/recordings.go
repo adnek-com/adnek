@@ -90,8 +90,8 @@ func (v *VisitLog) Recordings(ctx context.Context, orgID, siteID uint32, q Recor
 		if !ok || err != nil || uerr != nil {
 			return nil, invalid("cursor is invalid")
 		}
-		having += " AND (toUnixTimestamp64Milli(r_start) < ? OR (toUnixTimestamp64Milli(r_start) = ? AND recording_id < ?))"
-		hargs = append(hargs, ms, ms, id)
+		having += " AND (toUnixTimestamp64Milli(r_start) < ? OR (toUnixTimestamp64Milli(r_start) = ? AND recording_id < toUUID(?)))"
+		hargs = append(hargs, ms, ms, id.String())
 	}
 	list, err := v.recordings(ctx, orgID, siteID, where, having, slices.Concat(args, hargs), limit+1)
 	if err != nil {
@@ -113,7 +113,7 @@ func (v *VisitLog) Recording(ctx context.Context, orgID, siteID uint32, id strin
 	if err != nil {
 		return nil, 0, ErrVisitNotFound
 	}
-	list, err := v.recordings(ctx, orgID, siteID, "recording_id = ?", "1", []any{rid}, 1)
+	list, err := v.recordings(ctx, orgID, siteID, "recording_id = toUUID(?)", "1", []any{rid.String()}, 1)
 	if err != nil {
 		return nil, 0, err
 	}

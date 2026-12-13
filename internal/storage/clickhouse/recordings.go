@@ -44,7 +44,7 @@ func (db *DB) RecordingUsage(ctx context.Context, orgID, siteID uint32, since ti
 	}
 	per := map[uuid.UUID]uint64{}
 	rows, err := db.Conn.Query(ctx, "SELECT recording_id, sum(bytes) FROM recording_chunks WHERE org_id = ? AND site_id = ?"+
-		" AND has(?, recording_id) GROUP BY recording_id", orgID, siteID, ids)
+		" AND has(arrayMap(x -> toUUID(x), ?), recording_id) GROUP BY recording_id", orgID, siteID, uuidStrings(ids))
 	if err != nil {
 		return 0, nil, fmt.Errorf("recording usage: %w", err)
 	}
@@ -64,7 +64,7 @@ func (db *DB) RecordingUsage(ctx context.Context, orgID, siteID uint32, since ti
 // data (empty when it lives in object storage); none for unknown or foreign recordings.
 func (db *DB) RecordingChunks(ctx context.Context, orgID, siteID uint32, id uuid.UUID) ([]event.RecordingChunk, error) {
 	rows, err := db.Conn.Query(ctx, "SELECT seq, part, parts, data FROM recording_chunks"+
-		" WHERE org_id = ? AND site_id = ? AND recording_id = ? ORDER BY seq, part LIMIT 1 BY seq, part", orgID, siteID, id)
+		" WHERE org_id = ? AND site_id = ? AND recording_id = toUUID(?) ORDER BY seq, part LIMIT 1 BY seq, part", orgID, siteID, id.String())
 	if err != nil {
 		return nil, fmt.Errorf("recording chunks: %w", err)
 	}
@@ -137,4 +137,13 @@ func (db *DB) DeleteRecordingChunks(ctx context.Context, orgID, siteID uint32, s
 		return fmt.Errorf("delete recording chunks: %w", err)
 	}
 	return nil
+}
+
+// uuidStrings binds UUIDs as strings (ClickHouse arrays of UUID need toUUID).
+func uuidStrings(ids []uuid.UUID) []string {
+	out := make([]string, len(ids))
+	for i, id := range ids {
+		out[i] = id.String()
+	}
+	return out
 }
