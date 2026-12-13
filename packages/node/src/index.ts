@@ -151,8 +151,9 @@ export function createAdnek(o: Options): Adnek {
             invalid = JSON.parse(text).invalid ?? []
           } catch {}
           const bad = new Set(invalid.map((i) => i.index))
-          if (!bad.size) return
-          batch = batch.filter((_, i) => !bad.has(i))
+          const rest = batch.filter((_, i) => !bad.has(i))
+          if (rest.length === batch.length) return // no usable list: drop the batch
+          batch = rest
           attempt--
           continue
         }
