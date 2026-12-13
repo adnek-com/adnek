@@ -280,6 +280,7 @@ func Run(ctx context.Context, cfg config.Config, version string) error {
 		eng.UseSites(reg)                            // currency amounts are never summed across currencies
 		eng.UseNetwork(reg)                          // own_network channel and the site network
 		eng.UseSiteZones(reg)                        // rollup days also in each non-UTC site's own zone
+		eng.UseErrorStates(pg)                       // error groups read their triage states (Postgres error_groups)
 		rollupEng := eng                             // rollups write: the main user, also when reads use the read-only one
 		if chread != chdb {
 			rollupEng = semantic.NewEngine(chdb.Conn, cat, cfg.QueryTimeout)
@@ -331,6 +332,7 @@ func Run(ctx context.Context, cfg config.Config, version string) error {
 				Transitions: lim.Transitions(eng.Transitions),
 				Funnels:     pg, RunFunnel: lim.Funnel(eng.Funnel), RunFunnels: lim.FunnelBatch(eng.FunnelBatch),
 				Orders: lim.Orders(eng.Orders), Subscriptions: lim.Subscriptions(eng.Subscriptions), Exception: lim.Exception(eng.Exception),
+				ErrorGroups: lim.ErrorGroups(eng.ErrorGroups), ErrorStates: pg,
 				Orgs: pg, AllowOrgCreate: cfg.AllowOrgCreate, ResourceOrgs: pg,
 				AdminHosts: hosts.Admin, InstanceID: cfg.InstanceID(), PublicIPs: cfg.PublicIPs,
 				Dashboards: pg,
@@ -365,7 +367,8 @@ func Run(ctx context.Context, cfg config.Config, version string) error {
 
 				Transitions: lim.Transitions(eng.Transitions),
 				Exception:   lim.Exception(eng.Exception),
-				Funnels:     pg, RunFunnel: lim.Funnel(eng.Funnel),
+				ErrorGroups: lim.ErrorGroups(eng.ErrorGroups), ErrorStates: pg,
+				Funnels: pg, RunFunnel: lim.Funnel(eng.Funnel),
 				Explore: pg, Audit: id.audit,
 				CrossSite: pg, Journeys: lim.Journeys(eng.Journeys),
 				Retention:   lim.Retention(eng.Retention),
