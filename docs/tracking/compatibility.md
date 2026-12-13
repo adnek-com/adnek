@@ -69,14 +69,30 @@ The same rules as for adnek's own tracker apply:
   `_id`. Do Not Track and Global Privacy Control are honoured.
 - **User id** (`uid`) is kept only with consent and when the site's **Keep user IDs** switch is on, and is stored as
   a keyed hash, never raw.
-- **No overrides from the client.** `cip`, `cdt`, `cid`, `country`, `region`, `city`, `lat`, `long` and `token_auth`
-  are ignored: the public endpoint never takes identity, address or time from the client. Server-side SDKs should
+- **No overrides from the client.** `cip`, `cid`, `country`, `region`, `city`, `lat`, `long` and `token_auth`
+  are ignored: the public endpoint never takes identity or address from the client. `cdt` (the time of a queued
+  request) counts only within the last 24 hours, like `ts` on `/api/event`: a later time counts as now, an older
+  request is dropped (reason `stale`). Server-side SDKs should
   therefore pass `ua` and `lang` per visitor, or use [`POST /api/event`](server-side.md) behind a trusted proxy that
   forwards `X-Forwarded-For`.
 - The endpoint reads no cookies. Cross-origin requests get their `Origin` echoed with
   `Access-Control-Allow-Credentials: true`, because the JavaScript tracker sends requests with credentials.
 
 Details of the consent modes: [Privacy and compliance](../privacy-and-compliance.md).
+
+> **Mobile apps via Matomo SDKs: limits**
+>
+> - **Host check.** The mobile SDKs send URLs such as `http://com.example.shop/catalog`. Add the bundle id or package
+>   name as an allowed host of the site (Settings › Privacy), or create an [app site](mobile-apps.md) with it as
+>   domain; otherwise the requests are dropped (reason `host`).
+> - **Visitors.** Without `consent=1` the SDK's `_id` is ignored and the visitor is the cookieless daily hash of
+>   address and user agent. Behind carrier-grade NAT many devices share both, so app visitors are undercounted. A
+>   stable visitor id needs consent.
+> - **Time.** `cdt` counts for requests queued up to 24 hours; older queued requests are dropped. There is no clock
+>   correction for devices with a wrong clock.
+> - **Ignored:** `cid`, `token_auth` and the other overrides above, the SDKs' custom variables and plugin requests
+>   (media and form analytics, `ca=1` without an event). App version, platform and crash reports need adnek's own
+>   protocol ([mobile apps](mobile-apps.md)).
 
 ## Routing
 

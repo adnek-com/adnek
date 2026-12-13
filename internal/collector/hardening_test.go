@@ -96,13 +96,13 @@ func TestCollectorRateLimit(t *testing.T) {
 	if len(pub.evs) != 13 {
 		t.Errorf("published %d, want 13", len(pub.evs))
 	}
-	l := newRateLimiter(2, 5)
+	l := newRateLimiter("collector", 2, 5)
 	l.allow(netip.MustParseAddr("192.0.2.1"), 1, now)
 	l.allow(netip.MustParseAddr("192.0.2.2"), 1, now.Add(time.Minute)) // sweep drops the refilled bucket
 	if len(l.buckets) != 1 {
 		t.Errorf("%d buckets after sweep, want 1", len(l.buckets))
 	}
-	if newRateLimiter(0, 5) != nil {
+	if newRateLimiter("collector", 0, 5) != nil {
 		t.Error("rate 0 must disable the limit")
 	}
 }

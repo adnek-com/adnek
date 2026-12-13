@@ -17,6 +17,9 @@ breaking changes; they are listed under **Changed** or **Removed** with what to 
   `crashes`, `crash_free_visits`, `crash_free_visitors`; `GET /api/v1/sites/{id}/exceptions/{fingerprint}` and the
   MCP tool `get_exception`; for app sites `createSite` and the tracking setup return the Flutter setup (`snippet_kind`).
   The Flutter SDK is `adnek_flutter` (a git dependency until it is published on pub.dev).
+- Tracking: an optional client event id `eid` per event makes retries idempotent; a `400` for a batch lists every
+  invalid event (`invalid: [{index, detail}]`); app installs get their own rate bucket behind shared addresses; the
+  compatible endpoint honours `cdt` within the last 24 hours.
 - Rolling builds: every push to `main` publishes `ghcr.io/adnek-com/adnek:latest` and the chart version
   `0.0.0-latest`, every push to `develop` publishes `:develop` and `0.0.0-develop`
   ([deploy/README.md](deploy/README.md#rolling-builds-latest-and-develop)).

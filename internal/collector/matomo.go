@@ -144,7 +144,8 @@ func parseMatomo(rawQuery string, body []byte) ([]url.Values, bool, error) {
 
 // fromMatomo maps one Matomo tracking request onto an adnek event. A non-empty reason means the request is
 // dropped on purpose (bot, unsupported); err means it is invalid. Overrides that need token_auth in
-// Matomo (cip, cdt, cid, geo) are ignored: a public endpoint never takes them from the client. uid is kept only with
+// Matomo (cip, cid, geo) are ignored: a public endpoint never takes them from the client. cdt counts within the last 24 h
+// (matomo_apps.go), where Matomo needs no token either. uid is kept only with
 // consent and pseudonymised (tracking.go).
 func fromMatomo(r *http.Request, q url.Values) (payload, string, error) {
 	if q.Get("rec") != "1" {
@@ -167,6 +168,7 @@ func fromMatomo(r *http.Request, q url.Values) (payload, string, error) {
 		// matomo.js resends the stored attribution campaign on every hit; enrich uses it only when the
 		// page URL carries no campaign parameter (internal/enrich/campaign.go).
 		rcn: truncate(q.Get("_rcn"), maxPropValue), rck: truncate(q.Get("_rck"), maxPropValue),
+		TS: matomoTime(q.Get("cdt")), // queued requests of the mobile SDKs (matomo_apps.go)
 	}
 	if s := q.Get("res"); screenRe.MatchString(s) {
 		p.Screen = s

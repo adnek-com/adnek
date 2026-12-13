@@ -118,8 +118,9 @@ func drop(src, reason string, n int) {
 
 // Collector serves the tracking endpoint.
 type Collector struct {
-	o    Options
-	rate *rateLimiter // nil: no limit
+	o     Options
+	rate  *rateLimiter // nil: no limit
+	appIP *rateLimiter // per-address ceiling of app installs (allowRequest); nil: no limit
 
 	mu    sync.Mutex // guards salts
 	salts map[time.Time][]byte
@@ -133,7 +134,8 @@ func New(o Options) *Collector {
 	if o.Now == nil {
 		o.Now = time.Now
 	}
-	return &Collector{o: o, rate: newRateLimiter(o.Rate, o.Burst)}
+	return &Collector{o: o, rate: newRateLimiter("collector", o.Rate, o.Burst),
+		appIP: newRateLimiter("collector-app", o.Rate*appIPFactor, o.Burst*appIPFactor)}
 }
 
 // Routes mounts the endpoint. Other methods get 405, also when the SPA is mounted at "/".
@@ -182,6 +184,7 @@ type payload struct {
 	// Apps (apps.go): client time of a queued event (Unix ms), the app context and an exception's stack trace.
 	TS    int64      `json:"ts"`
 	Sent  int64      `json:"sent"` // client clock at send time (Unix ms): corrects ts for a device clock that is off
+	EID   string     `json:"eid"`  // client event id (UUID v4): retries keep the event id (idempotency.go)
 	App   *event.App `json:"app"`
 	Stack string     `json:"stack"`
 
@@ -214,13 +217,10 @@ func (c *Collector) handleEvent(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	ps, err := decode(body)
-	if err == nil {
-		err = c.validate(r.Context(), ps)
-	}
+	ps, err := c.decodeValid(r.Context(), body) // batch.go
 	if err != nil {
 		eventsTotal.WithLabelValues(srcAdnek, "invalid").Add(float64(max(len(ps), 1)))
-		problem(w, http.StatusBadRequest, "Invalid payload", err.Error())
+		invalidPayload(w, err) // batch.go: lists every invalid event
 		return
 	}
 	if c.publish(w, r, ps, srcAdnek) {
@@ -250,7 +250,7 @@ func readBody(w http.ResponseWriter, r *http.Request, src string) ([]byte, bool)
 // client cannot tell excluded from accepted).
 func (c *Collector) publish(w http.ResponseWriter, r *http.Request, ps []payload, src string) bool {
 	ip := clientIP(r, c.o.TrustedProxies)
-	if !c.rate.allow(ip, len(ps), c.o.Now()) {
+	if !c.allowRequest(r.Context(), ip, ps, c.o.Now()) { // ratelimit.go
 		drop(src, "rate", len(ps))
 		w.Header().Set("Retry-After", "1")
 		problem(w, http.StatusTooManyRequests, "Too many events", "rate limit per client address exceeded")
@@ -351,7 +351,7 @@ func (c *Collector) publish(w http.ResponseWriter, r *http.Request, ps []payload
 			evIP = "" // no geo either: the worker gets no address at all
 		}
 		raw := event.Raw{
-			EventID: eventID(reqKey, i), OrgID: site.OrgID, SiteID: p.Site, Timestamp: at,
+			EventID: eventIDOf(reqKey, i, site.OrgID, p), OrgID: site.OrgID, SiteID: p.Site, Timestamp: at,
 			Type: p.Type, Name: name, URL: stripParams(p.URL, priv), Referrer: stripParams(p.Ref, priv),
 			Title: p.Title, Screen: p.Screen, Language: p.Lang, UserAgent: ua, IP: evIP, VisitorID: vid,
 			Value: p.Value, Props: p.Props, Consent: p.Consent, Campaign: p.rcn, CampaignKeyword: p.rck, Ecommerce: p.ec,
@@ -381,33 +381,26 @@ func (c *Collector) publish(w http.ResponseWriter, r *http.Request, ps []payload
 func decode(body []byte) ([]payload, error) {
 	body = bytes.TrimSpace(body)
 	if len(body) > 0 && body[0] == '[' {
-		var ps []payload
-		if err := json.Unmarshal(body, &ps); err != nil {
+		var raws []json.RawMessage // element by element, so a wrongly typed field names its event (batch.go)
+		if err := json.Unmarshal(body, &raws); err != nil {
 			return nil, fmt.Errorf("malformed JSON: %w", err)
 		}
-		if len(ps) == 0 || len(ps) > maxEvents {
-			return ps, fmt.Errorf("batch must contain 1 to %d events", maxEvents)
+		if len(raws) == 0 || len(raws) > maxEvents {
+			return make([]payload, len(raws)), fmt.Errorf("batch must contain 1 to %d events", maxEvents)
 		}
-		return ps, nil
+		ps, errs := make([]payload, len(raws)), batchError{}
+		for i, raw := range raws {
+			if err := json.Unmarshal(raw, &ps[i]); err != nil {
+				errs.add(i, len(raws), fmt.Errorf("malformed JSON: %w", err))
+			}
+		}
+		return ps, errs.orNil()
 	}
 	var p payload
 	if err := json.Unmarshal(body, &p); err != nil {
 		return nil, fmt.Errorf("malformed JSON: %w", err)
 	}
 	return []payload{p}, nil
-}
-
-// validate checks every event; the request is rejected as a whole if one is invalid.
-func (c *Collector) validate(ctx context.Context, ps []payload) error {
-	for i := range ps {
-		if err := c.validateOne(ctx, &ps[i]); err != nil {
-			if len(ps) > 1 {
-				return fmt.Errorf("event %d: %w", i, err)
-			}
-			return err
-		}
-	}
-	return nil
 }
 
 func (c *Collector) validateOne(ctx context.Context, p *payload) error {

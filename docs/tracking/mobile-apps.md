@@ -116,9 +116,10 @@ URLs (Flutter web). For a deep link or campaign, the first screen after it carri
 | Field | Type | Rule |
 |---|---|---|
 | `ts` | integer | Client time of the event in Unix milliseconds, set when the event happens. After the `sent` correction, a time later than the server's counts as now, and events older than **24 hours** are dropped (reason `stale`). Without `ts` the server time counts. |
-| `sent` | integer | The client clock in Unix milliseconds at the moment the request is sent: set at send time, never when queuing, the same on every event of one request. If the server clock differs from it by 60 seconds or more, the collector moves `ts` by that difference, so a device clock that is off (set by hand, reset after a dead battery) keeps correct times. Ignored without `ts` and when not positive. Limit: a clock changed between the event and the upload cannot be detected. |
+| `sent` | integer | The client clock in Unix milliseconds at the moment the request is sent: set at send time, never when queuing, the same on every event of one request. If the server clock differs from it by 60 seconds or more, the collector moves `ts` by that difference (rounded to whole minutes), so a device clock that is off (set by hand, reset after a dead battery) keeps correct times. Ignored without `ts` and when not positive. Limit: a clock changed between the event and the upload cannot be detected. |
 | `app` | object | The app context: `version` (≤ 32), `build` (≤ 32), `platform` (`ios`, `android`, `web`, `macos`, `windows`, `linux`), `os` (≤ 32), `os_version` (≤ 32), `device` (model, ≤ 64), `device_type` (`mobile`, `tablet`, `desktop`, `tv`), `sdk` (e.g. `flutter/0.1.0`, ≤ 32). Leave out unknown values; unknown keys are ignored. Websites' events ignore the object. |
 | `vid` | string | 16 lowercase hex characters: per launch and in memory only without consent, the persisted install id with `consent: true`. |
+| `eid` | string | A random UUID v4 per event (canonical form, e.g. `3b241101-e2bb-4255-8caf-4136c566a962`), created when the event is queued and kept with it, so a retry sends the same value. See [retries and duplicates](#retries-and-duplicates). Other values are ignored. |
 
 **Event types:**
 
@@ -137,10 +138,38 @@ the `uid` field (kept only with consent).
 | Status | What the SDK does |
 |---|---|
 | `202` | Done. Dropped events (bots, exclusions, stale) get `202` too. |
-| `400` | The batch is invalid: retry each of its events once on its own, then drop the ones that still fail. |
+| `400` | The batch is rejected as a whole. The problem body lists every invalid event (below): drop those and resend the rest. |
 | `413` | Split the batch. |
 | `429` | Wait for `Retry-After` seconds (exposed to browsers for web builds). |
 | `5xx`, network error | Keep the queue and back off exponentially (2 s up to 5 min, with jitter). |
+
+The `400` body is problem JSON with the extension member `invalid`, one entry per invalid event (`index` counts from
+0 in the request; `detail` starts with `event <index>: ` in a batch). It is missing only when the body as a whole cannot
+be read (not JSON, an empty batch or more than 50 events):
+
+```json
+{"title": "Invalid payload", "detail": "event 1: name is required for type exception: the exception type (max 200 characters)",
+ "invalid": [{"index": 1, "detail": "event 1: name is required for type exception: the exception type (max 200 characters)"},
+             {"index": 4, "detail": "event 4: malformed JSON: …"}]}
+```
+
+### Retries and duplicates
+
+A request that timed out may still have been stored, so the SDK resends it with the same `eid` values. adnek derives
+the stored event id from `eid` (scoped to the site), so:
+
+- **Within 30 seconds** of the first attempt, the queue drops the resent events: they are stored exactly once.
+- **Later**, the copy is stored too and collapses with the first one when ClickHouse merges the table in the background.
+  Reports read without merging first, so until then the event can count twice. The copies collapse only if they
+  have the same time and visitor: a client `ts` (and a clock correction with `sent`, which is rounded to whole
+  minutes for this reason), and the same visitor id. A cookieless visitor id changes at the site's midnight, so a
+  retry across midnight stays a second event.
+- Without `eid`, only an identical resend of a whole batch within 30 seconds is dropped.
+
+**Rate limits.** The collector limits events per client address (`ADNEK_COLLECTOR_RATE`, `ADNEK_COLLECTOR_BURST`,
+[configuration](../configuration.md)). Events of app sites that carry a `vid` count per install instead, each with that
+limit, and together against 20 times the limit per address, so many devices behind one carrier-grade NAT address are
+not throttled.
 
 Example:
 

@@ -60,7 +60,7 @@ const clockSkew = time.Minute
 
 // eventTime is the time of an event sent with client time ts (Unix ms, 0 = none): now without one. With sent (the
 // client clock when the request was sent, Unix ms; 0 or less = none), a device clock that is off by clockSkew or more
-// is corrected first: ts + (now - sent). The corrected time must lie in [now - maxClientAge, now]; a future one is
+// is corrected first: ts + (now - sent), rounded to whole minutes. The corrected time must lie in [now - maxClientAge, now]; a future one is
 // clamped to now (a device clock that runs ahead must not lose its events). ok is false for an older one (dropped as
 // stale). A clock changed between the event and the upload cannot be detected.
 func eventTime(ts, sent int64, now time.Time) (time.Time, bool) {
@@ -70,7 +70,9 @@ func eventTime(ts, sent int64, now time.Time) (time.Time, bool) {
 	at := time.UnixMilli(ts).UTC()
 	if sent > 0 {
 		if drift := now.Sub(time.UnixMilli(sent)); drift >= clockSkew || drift <= -clockSkew {
-			at = at.Add(drift)
+			// Whole minutes: a retry measures a slightly different drift (latency), and the events table collapses a resent
+			// event only with the same ts (idempotency.go). A clock this far off loses at most 30 s of precision.
+			at = at.Add(drift.Round(time.Minute))
 		}
 	}
 	switch {

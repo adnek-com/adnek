@@ -1,10 +1,13 @@
 package collector
 
 import (
+	"encoding/json"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strconv"
 	"strings"
 	"testing"
@@ -221,5 +224,151 @@ func TestSentCorrectsQueuedBatch(t *testing.T) {
 	}
 	if code := postApp(mux, `{"site":1,"type":"pageview","url":"app://com.example.shop/","sent":"soon"}`, appUA); code != http.StatusBadRequest {
 		t.Errorf("non-numeric sent: status %d", code)
+	}
+}
+
+// TestMatomoIOSReplay replays a bulk request in the format of the Matomo iOS SDK (testdata/matomo-ios.json; written after
+// the SDK's request format, not captured from a device): URLs http://<bundle id>/…, queued times in cdt, no consent.
+func TestMatomoIOSReplay(t *testing.T) {
+	body, err := os.ReadFile("testdata/matomo-ios.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	const iosUA = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148"
+	post := func(mux *http.ServeMux, body string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(http.MethodPost, "/matomo.php", strings.NewReader(body))
+		req.RemoteAddr = "198.51.100.23:5555"
+		req.Header.Set("User-Agent", iosUA)
+		req.Header.Set("Content-Type", "application/json; charset=utf-8")
+		rec := httptest.NewRecorder()
+		mux.ServeHTTP(rec, req)
+		return rec
+	}
+	mux, pub, now := appHarness(t, sites.ConsentOptional)
+	if rec := post(mux, string(body)); rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"tracked":3`) {
+		t.Fatalf("status %d: %s", rec.Code, rec.Body)
+	}
+	// The app site (domain = the bundle id) keeps the two recent hits at their queued time, a future cdt counts as now;
+	// the hit queued two days ago is dropped as stale.
+	if len(pub.evs) != 2 {
+		t.Fatalf("published %d events, want 2: %+v", len(pub.evs), pub.evs)
+	}
+	pv, ev := pub.evs[0], pub.evs[1]
+	if pv.Type != event.TypePageview || pv.URL != "http://com.example.shop/catalog/mugs" || !pv.Timestamp.Equal(time.Date(2026, 12, 13, 8, 0, 0, 0, time.UTC)) {
+		t.Errorf("pageview %+v", pv)
+	}
+	if ev.Type != event.TypeEvent || ev.Name != "Cart/Add" || !ev.Timestamp.Equal(now) {
+		t.Errorf("event %+v", ev)
+	}
+	if pv.Consent || pv.VisitorID == 0x5c4e3f2a1b0d9e8f || pv.VisitorID != ev.VisitorID {
+		t.Errorf("without consent the SDK's _id is not the visitor: %x", pv.VisitorID)
+	}
+	// A website without the bundle id as allowed host drops them (host check).
+	pub.evs = nil
+	if rec := post(mux, strings.ReplaceAll(string(body), "idsite=1", "idsite=2")); rec.Code != http.StatusOK || len(pub.evs) != 0 {
+		t.Errorf("website: status %d, published %+v", rec.Code, pub.evs)
+	}
+	if matomoTime("1765612800") != 1765612800000 || matomoTime("2026-12-13 08:00:00.250") != time.Date(2026, 12, 13, 8, 0, 0, 250e6, time.UTC).UnixMilli() ||
+		matomoTime("yesterday") != 0 || matomoTime("-5") != 0 {
+		t.Error("matomoTime formats")
+	}
+}
+
+func TestBatchListsInvalidEvents(t *testing.T) {
+	mux, pub, _ := appHarness(t, sites.ConsentOptional)
+	req := httptest.NewRequest(http.MethodPost, "/api/event", strings.NewReader(`[
+		{"site":1,"type":"pageview","url":"app://com.example.shop/"},
+		{"site":1,"type":"exception","url":"app://com.example.shop/"},
+		{"site":1,"type":"pageview","url":"app://com.example.shop/","sent":"soon"},
+		{"site":1,"type":"pageview","url":"app://com.example.shop/a"}]`))
+	req.Header.Set("User-Agent", appUA)
+	rec := httptest.NewRecorder()
+	mux.ServeHTTP(rec, req)
+	var p struct {
+		Title, Detail string
+		Invalid       []struct {
+			Index  int
+			Detail string
+		}
+	}
+	if err := json.NewDecoder(rec.Body).Decode(&p); err != nil || rec.Code != http.StatusBadRequest || len(pub.evs) != 0 {
+		t.Fatalf("status %d, %v, published %d", rec.Code, err, len(pub.evs))
+	}
+	if len(p.Invalid) != 2 || p.Invalid[0].Index != 1 || p.Invalid[1].Index != 2 || !strings.HasPrefix(p.Invalid[1].Detail, "event 2: malformed JSON") ||
+		p.Detail != p.Invalid[0].Detail || !strings.HasPrefix(p.Detail, "event 1: name is required for type exception") {
+		t.Errorf("problem = %+v", p)
+	}
+}
+
+func TestClientEventID(t *testing.T) {
+	const eid = "3b241101-e2bb-4255-8caf-4136c566a962"
+	a, ok := clientEventID(1, 1, eid)
+	b, _ := clientEventID(1, 2, eid)
+	c, _ := clientEventID(2, 1, eid)
+	if !ok || a == b || a == c || a.String() == eid {
+		t.Errorf("ids %v %v %v: scoped by org and site, never the client's", a, b, c)
+	}
+	for _, bad := range []string{"", "3b241101e2bb42558caf4136c566a962", "3b241101-e2bb-1255-8caf-4136c566a962", "urn:uuid:3b241101-e2bb-4255-8caf-4136c566a962"} {
+		if _, ok := clientEventID(1, 1, bad); ok {
+			t.Errorf("%q accepted", bad)
+		}
+	}
+
+	// A retried request (other sent, another position in the batch) publishes the same ids and times.
+	mux, pub, now := appHarness(t, sites.ConsentOptional)
+	ts := strconv.FormatInt(now.Add(-time.Hour).UnixMilli(), 10)
+	ev := func(eid string) string {
+		return `{"site":1,"type":"pageview","url":"app://com.example.shop/","vid":"0123456789abcdef","consent":true,"ts":` + ts + `,"eid":"` + eid + `"}`
+	}
+	postApp(mux, `[`+ev(eid)+`,`+ev("6ba7b810-9dad-41d1-80b4-00c04fd430c8")+`]`, appUA)
+	postApp(mux, `[`+ev("6ba7b810-9dad-41d1-80b4-00c04fd430c8")+`,`+ev(eid)+`]`, appUA)
+	if len(pub.evs) != 4 || pub.evs[0].EventID != pub.evs[3].EventID || pub.evs[1].EventID != pub.evs[2].EventID ||
+		pub.evs[0].EventID == pub.evs[1].EventID || !pub.evs[0].Timestamp.Equal(pub.evs[3].Timestamp) || pub.evs[0].VisitorID != pub.evs[3].VisitorID {
+		t.Errorf("retried events: %+v", pub.evs)
+	}
+}
+
+func TestAppRateLimitPerInstall(t *testing.T) {
+	now := time.Date(2026, 12, 13, 10, 0, 0, 0, time.UTC)
+	priv := sites.DefaultPrivacy()
+	pub := &fakePub{}
+	mux := http.NewServeMux()
+	New(Options{
+		Sites: fakeSites{1: {ID: 1, OrgID: 9, Domain: "com.example.shop", Profile: sites.ProfileApp, Privacy: &priv},
+			2: {ID: 2, OrgID: 9, Domain: "shop.de", Privacy: &priv}},
+		Salts: &fakeSalts{}, Publisher: pub, Log: slog.New(slog.NewTextHandler(io.Discard, nil)),
+		Now: func() time.Time { return now }, Rate: 1, Burst: 2, // per client: 2 events; per address for apps: 40
+	}).Routes(mux)
+	app := func(vid string) string {
+		return `{"site":1,"type":"pageview","url":"app://com.example.shop/","vid":"` + vid + `"}`
+	}
+	// Many devices behind one address: each install has its own bucket.
+	for i := range 15 {
+		vid := fmt.Sprintf("%016x", i+1)
+		for range 2 {
+			if code := postApp(mux, app(vid), appUA); code != http.StatusAccepted {
+				t.Fatalf("install %d: status %d", i, code)
+			}
+		}
+	}
+	if code := postApp(mux, app(fmt.Sprintf("%016x", 1)), appUA); code != http.StatusTooManyRequests {
+		t.Errorf("one install over its limit: status %d", code)
+	}
+	// Websites keep the per-address bucket.
+	web := `{"site":2,"type":"pageview","url":"https://shop.de/"}`
+	postApp(mux, web, chromeUA)
+	postApp(mux, web, chromeUA)
+	if code := postApp(mux, web, chromeUA); code != http.StatusTooManyRequests {
+		t.Errorf("website over the per-address limit: status %d", code)
+	}
+	// A client rotating vids hits the per-address ceiling (40 = 20 × the burst; 30 taken above, 1 refused).
+	n := 0
+	for i := range 20 {
+		if postApp(mux, app(fmt.Sprintf("%016x", 1000+i)), appUA) == http.StatusAccepted {
+			n++
+		}
+	}
+	if n != 9 {
+		t.Errorf("rotating vids: %d accepted, want 9 up to the ceiling", n)
 	}
 }
