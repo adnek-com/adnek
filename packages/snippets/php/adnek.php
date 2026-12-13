@@ -1,0 +1,126 @@
+<?php
+// Reports uncaught exceptions and fatal errors of a PHP app to adnek (POST /api/v1/ingest/events with a secret ingest
+// token). Needs the curl extension; copy this file into your project. MIT licence.
+//
+//   require __DIR__ . '/adnek.php';
+//   adnek_init(['endpoint' => 'https://analytics.example.com', 'token' => getenv('ADNEK_TOKEN'), 'site' => 1,
+//               'release' => getenv('GIT_SHA') ?: null, 'env' => 'production']);
+//   adnek_capture($e, true, ['job' => 'import']); // a caught exception, by hand
+//
+// Events are collected during the request and sent in one batch at shutdown, after the response went out where
+// fastcgi_finish_request() exists (PHP-FPM); 2 s timeout, 429/5xx retried twice, a 400 drops only the invalid events.
+// Options: endpoint, token, site, release, env, trust_proxy (visitor IP from the first X-Forwarded-For entry, only
+// behind your proxy), url (of errors outside a request, default http://<host name>/).
+
+function adnek_init(array $options): void
+{
+    $GLOBALS['adnek'] = ['o' => $options, 'events' => []];
+    $previous = set_exception_handler(function (Throwable $e) use (&$previous) {
+        adnek_capture($e, false);
+        if ($previous) {
+            $previous($e);
+            return;
+        }
+        // PHP's default: log the error, answer 500.
+        error_log('PHP Fatal error:  Uncaught ' . $e);
+        if (!headers_sent()) {
+            http_response_code(500);
+        }
+    });
+    register_shutdown_function(function () {
+        $err = error_get_last();
+        if ($err && in_array($err['type'], [E_ERROR, E_PARSE, E_CORE_ERROR, E_COMPILE_ERROR], true)) {
+            adnek_event('FatalError', $err['message'], $err['file'] . ':' . $err['line'], false, []);
+        }
+        adnek_flush();
+    });
+}
+
+function adnek_capture(Throwable $e, bool $handled = true, array $props = []): void
+{
+    adnek_event(get_class($e), $e->getMessage(), (string) $e, $handled, $props); // (string): trace and previous
+}
+
+function adnek_event(string $name, string $message, string $stack, bool $handled, array $props): void
+{
+    if (!isset($GLOBALS['adnek']) || count($GLOBALS['adnek']['events']) >= 50) {
+        return;
+    }
+    $o = $GLOBALS['adnek']['o'];
+    $cut = fn ($s, $n) => function_exists('mb_strcut') ? mb_strcut((string) $s, 0, $n, 'UTF-8') : substr((string) $s, 0, $n);
+    $p = [];
+    foreach (array_slice($props, 0, 28, true) as $k => $v) {
+        if ($v !== null) {
+            $p[$k] = $cut($v, 256);
+        }
+    }
+    $p['message'] = $cut($message, 256);
+    $p['fatal'] = $handled ? '0' : '1';
+    $ev = [
+        'site' => $o['site'], 'type' => 'exception', 'name' => $cut($name, 200), 'props' => $p,
+        'stack' => $cut($stack, 16384), 'ts' => (int) (microtime(true) * 1000),
+        'url' => $o['url'] ?? 'http://' . strtolower(gethostname()) . '/',
+    ];
+    if (!empty($o['release'])) {
+        $ev['release'] = $cut($o['release'], 64);
+    }
+    if (!empty($o['env'])) {
+        $ev['env'] = $cut(strtolower($o['env']), 32);
+    }
+    $s = $_SERVER;
+    if (isset($s['HTTP_HOST'], $s['REQUEST_URI'])) {
+        $https = !empty($s['HTTPS']) && $s['HTTPS'] !== 'off';
+        $ev['url'] = $cut(($https ? 'https' : 'http') . '://' . $s['HTTP_HOST'] . strtok($s['REQUEST_URI'], '?#'), 2048);
+        $ip = $s['REMOTE_ADDR'] ?? null;
+        if (!empty($o['trust_proxy']) && !empty($s['HTTP_X_FORWARDED_FOR'])) {
+            $ip = trim(explode(',', $s['HTTP_X_FORWARDED_FOR'])[0]);
+        }
+        $ev['ip'] = $ip;
+        $ev['ua'] = $s['HTTP_USER_AGENT'] ?? null;
+        if (($s['HTTP_DNT'] ?? '') === '1' || ($s['HTTP_SEC_GPC'] ?? '') === '1') {
+            $ev['dnt'] = true; // honoured as in the browser
+        }
+    }
+    $GLOBALS['adnek']['events'][] = array_filter($ev, fn ($v) => $v !== null);
+}
+
+function adnek_flush(): void
+{
+    $batch = $GLOBALS['adnek']['events'] ?? [];
+    $GLOBALS['adnek']['events'] = [];
+    if (!$batch || !function_exists('curl_init')) {
+        return;
+    }
+    if (function_exists('fastcgi_finish_request')) {
+        fastcgi_finish_request(); // the visitor does not wait for the report
+    }
+    $o = $GLOBALS['adnek']['o'];
+    for ($attempt = 0; $batch && $attempt <= 2; $attempt++) {
+        $ch = curl_init(rtrim($o['endpoint'], '/') . '/api/v1/ingest/events');
+        curl_setopt_array($ch, [
+            CURLOPT_POST => true,
+            CURLOPT_POSTFIELDS => json_encode(array_values($batch), JSON_INVALID_UTF8_SUBSTITUTE | JSON_UNESCAPED_SLASHES),
+            CURLOPT_HTTPHEADER => ['Authorization: Bearer ' . $o['token'], 'Content-Type: application/json'],
+            CURLOPT_RETURNTRANSFER => true,
+            CURLOPT_TIMEOUT => 2,
+        ]);
+        $body = curl_exec($ch);
+        $status = curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
+        if ($status === 400) {
+            $bad = array_column(json_decode((string) $body, true)['invalid'] ?? [], 'index');
+            $rest = array_diff_key(array_values($batch), array_flip($bad));
+            if (count($rest) === count($batch)) {
+                return;
+            }
+            $batch = $rest;
+            $attempt--;
+            continue;
+        }
+        if ($status && $status !== 429 && $status < 500) {
+            return; // accepted, or 401/413: dropped
+        }
+        if ($attempt < 2) {
+            usleep(500000 << $attempt); // 0.5 s, 1 s
+        }
+    }
+}
