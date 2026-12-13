@@ -230,7 +230,7 @@ var subjectCSVHeader = []string{"visit_id", "ts", "type", "url", "title", "refer
 	"os_version", "device_model"}
 
 // subjectCSV writes one row per action; props as a JSON object. Cells that a spreadsheet would run as a formula
-// get a leading apostrophe (the values were sent by website visitors).
+// get a leading apostrophe (the values were sent by visitors of the site or app).
 func subjectCSV(events []semantic.SubjectEvent) ([]byte, error) {
 	var b bytes.Buffer
 	w := csv.NewWriter(&b)

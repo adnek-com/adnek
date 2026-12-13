@@ -165,3 +165,61 @@ func TestCORSExposesRetryAfterAndDate(t *testing.T) {
 		t.Errorf("Access-Control-Expose-Headers = %q", got)
 	}
 }
+
+func TestEventTimeClockSkew(t *testing.T) {
+	now := time.Date(2026, 12, 13, 10, 0, 0, 0, time.UTC)
+	ms := func(t time.Time) int64 { return t.UnixMilli() }
+	for name, tc := range map[string]struct {
+		ts, sent time.Time
+		want     time.Time
+		ok       bool
+	}{
+		// The device clock is 3 days behind; the event was queued 2 h before the upload.
+		"clock 3 days behind": {now.Add(-72*time.Hour - 2*time.Hour), now.Add(-72 * time.Hour), now.Add(-2 * time.Hour), true},
+		"10 s drift kept":     {now.Add(-time.Hour), now.Add(-10 * time.Second), now.Add(-time.Hour), true},
+		"clock 2 days ahead":  {now.Add(48*time.Hour - 30*time.Minute), now.Add(48 * time.Hour), now.Add(-30 * time.Minute), true},
+		"queued 25 h, right":  {now.Add(-25 * time.Hour), now, time.Time{}, false},
+		"no sent: clamp":      {now.Add(48 * time.Hour), time.Time{}, now, true},
+		"no sent: stale":      {now.Add(-25 * time.Hour), time.Time{}, time.Time{}, false},
+		"no sent: as sent":    {now.Add(-time.Hour), time.Time{}, now.Add(-time.Hour), true},
+	} {
+		sent := int64(0)
+		if !tc.sent.IsZero() {
+			sent = ms(tc.sent)
+		}
+		got, ok := eventTime(ms(tc.ts), sent, now)
+		if ok != tc.ok || !got.Equal(tc.want) {
+			t.Errorf("%s: %v %v, want %v %v", name, got, ok, tc.want, tc.ok)
+		}
+	}
+	if got, ok := eventTime(0, ms(now.Add(-72*time.Hour)), now); !ok || !got.Equal(now) {
+		t.Errorf("sent without ts: %v %v", got, ok)
+	}
+	if got, ok := eventTime(ms(now.Add(-time.Hour)), -5, now); !ok || !got.Equal(now.Add(-time.Hour)) {
+		t.Errorf("implausible sent: %v %v", got, ok)
+	}
+}
+
+func TestSentCorrectsQueuedBatch(t *testing.T) {
+	mux, pub, now := appHarness(t, sites.ConsentOptional)
+	behind := now.Add(-72 * time.Hour) // the device clock
+	body := `[{"site":1,"type":"pageview","url":"app://com.example.shop/a","ts":` + strconv.FormatInt(behind.Add(-2*time.Hour).UnixMilli(), 10) +
+		`,"sent":%d},{"site":1,"type":"pageview","url":"app://com.example.shop/b","ts":` + strconv.FormatInt(behind.Add(-time.Hour).UnixMilli(), 10) + `,"sent":%d}]`
+	send := func(sent time.Time) {
+		ms := sent.UnixMilli()
+		if code := postApp(mux, strings.ReplaceAll(strings.Replace(body, "%d", strconv.FormatInt(ms, 10), 1), "%d", strconv.FormatInt(ms, 10)), appUA); code != http.StatusAccepted {
+			t.Fatalf("status %d", code)
+		}
+	}
+	send(behind)
+	send(behind.Add(time.Second)) // a retry: sent differs, the event ids must not
+	if len(pub.evs) != 4 || !pub.evs[0].Timestamp.Equal(now.Add(-2*time.Hour)) || !pub.evs[1].Timestamp.Equal(now.Add(-time.Hour)) {
+		t.Fatalf("published %+v", pub.evs)
+	}
+	if pub.evs[0].EventID != pub.evs[2].EventID || pub.evs[1].EventID != pub.evs[3].EventID {
+		t.Error("a resent batch got new event ids (sent must not enter the request key)")
+	}
+	if code := postApp(mux, `{"site":1,"type":"pageview","url":"app://com.example.shop/","sent":"soon"}`, appUA); code != http.StatusBadRequest {
+		t.Errorf("non-numeric sent: status %d", code)
+	}
+}

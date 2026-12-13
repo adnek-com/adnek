@@ -55,7 +55,8 @@ type SiteCreateInput struct {
 // CreatedSite is a new site with its tracking snippet.
 type CreatedSite struct {
 	Site
-	Snippet string `json:"snippet" doc:"Tracking code to add to the <head> of every page of the site"`
+	Snippet     string `json:"snippet" doc:"Setup code: for websites the tracking code to add to the <head> of every page; for app sites (profile app) the Flutter package setup (snippet_kind)."`
+	SnippetKind string `json:"snippet_kind" enum:"html,flutter" doc:"What snippet holds: html (the adnek.js script tag) or flutter (pubspec.yaml dependency and the lines for main.dart)."`
 }
 
 // CreatedSiteOutput is the response of createSite.
@@ -95,10 +96,35 @@ type SiteDeleteInput struct {
 const siteWritesDescription = "Domains are unique within an organization (409 otherwise), and so is a tracking host " +
 	"across organizations. The collector accepts events for a new site right away."
 
-// Snippet is the tracking code of a site served from baseURL (TrackingOrigin).
-func Snippet(baseURL string, siteID uint32) string {
-	return fmt.Sprintf(`<script defer src="%s/adnek.js" data-site="%d"></script>`, strings.TrimRight(baseURL, "/"), siteID)
+// Snippet kinds (CreatedSite.SnippetKind, TrackingSetup.SnippetKind).
+const (
+	SnippetHTML    = "html"
+	SnippetFlutter = "flutter"
+)
+
+// Snippet is the setup code of site s served from origin (TrackingOrigin) and its kind: the adnek.js tag for websites,
+// the adnek_flutter setup (docs/tracking/mobile-apps.md) for app sites.
+// ponytail: Flutter only; return the Android, iOS and React Native setup by a kind parameter once those SDKs ship.
+func Snippet(origin string, s sites.Site) (snippet, kind string) {
+	origin = strings.TrimRight(origin, "/")
+	if s.Profile == sites.ProfileApp {
+		return fmt.Sprintf(flutterSnippet, origin, s.ID), SnippetFlutter
+	}
+	return fmt.Sprintf(`<script defer src="%s/adnek.js" data-site="%d"></script>`, origin, s.ID), SnippetHTML
 }
+
+// flutterSnippet: %[1]s is the tracking origin, %[2]d the site id.
+const flutterSnippet = `# pubspec.yaml
+dependencies:
+  adnek_flutter:
+    git:
+      url: https://github.com/adnek-com/adnek-flutter.git
+      ref: main
+
+// main.dart, before runApp
+await Adnek.init(const AdnekConfig(endpoint: '%[1]s', siteId: %[2]d));
+Adnek.captureErrors();
+`
 
 // TrackingOrigin is where a site's browsers load adnek.js from and send events to: https://<tracking host>, or
 // baseURL (ADNEK_BASE_URL) without one.
@@ -182,7 +208,8 @@ func registerSiteWrites(api huma.API, h *handlers) {
 		h.audit(ctx, audit.Event{OrgID: orgID, SiteID: s.ID, Action: "site.created", TargetType: "site", TargetID: fmt.Sprint(s.ID),
 			Details: details})
 		changed()
-		return &CreatedSiteOutput{Body: CreatedSite{Site: Site{Site: s, Modules: s.ModuleList()}, Snippet: Snippet(TrackingOrigin(o.BaseURL, s), s.ID)}}, nil
+		snippet, kind := Snippet(TrackingOrigin(o.BaseURL, s), s)
+		return &CreatedSiteOutput{Body: CreatedSite{Site: Site{Site: s, Modules: s.ModuleList()}, Snippet: snippet, SnippetKind: kind}}, nil
 	})
 
 	huma.Register(api, op(huma.Operation{

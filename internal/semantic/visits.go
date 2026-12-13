@@ -43,7 +43,7 @@ type VisitGoal struct {
 }
 
 // Visit is one visit of the visits log. Privacy: no IP, no user agent, no stored ids; visit and visitor are
-// opaque site-bound keys. Text values were sent by website visitors.
+// opaque site-bound keys. Text values were sent by visitors of the site or app.
 type Visit struct {
 	ID                string      `json:"id" doc:"Opaque visit key for GET /api/v1/sites/{id}/visits/{visit_id}."`
 	VisitorID         string      `json:"visitor_id" doc:"Opaque visitor key (pseudonym) for GET /api/v1/sites/{id}/visitors/{visitor_id}."`

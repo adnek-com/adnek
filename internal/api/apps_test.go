@@ -2,14 +2,17 @@ package api
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/adnek-com/adnek/internal/querylimit"
 	"github.com/adnek-com/adnek/internal/semantic"
+	"github.com/adnek-com/adnek/internal/sites"
 )
 
 func TestGetException(t *testing.T) {
@@ -58,5 +61,29 @@ func TestGetException(t *testing.T) {
 				t.Errorf("status = %d, want %d: %s", resp.Code, tc.want, resp.Body)
 			}
 		})
+	}
+}
+
+func TestAppSiteSnippet(t *testing.T) {
+	api, _, _, _ := newSitesAPI(t)
+	resp := api.Post("/api/v1/sites", bearer("admin1"), map[string]any{"name": "Shop app", "domain": "com.example.my_app",
+		"timezone": "UTC", "currency": "EUR", "profile": "app"})
+	var got struct {
+		ID          uint32   `json:"id"`
+		Domain      string   `json:"domain"`
+		Modules     []string `json:"modules"`
+		Snippet     string   `json:"snippet"`
+		SnippetKind string   `json:"snippet_kind"`
+	}
+	if err := json.Unmarshal(resp.Body.Bytes(), &got); err != nil || resp.Code != http.StatusCreated {
+		t.Fatalf("create = %d: %s", resp.Code, resp.Body)
+	}
+	want := fmt.Sprintf("await Adnek.init(const AdnekConfig(endpoint: 'https://stats.example', siteId: %d));\nAdnek.captureErrors();\n", got.ID)
+	if got.Domain != "com.example.my_app" || got.SnippetKind != SnippetFlutter || !strings.HasSuffix(got.Snippet, want) ||
+		!strings.Contains(got.Snippet, "url: https://github.com/adnek-com/adnek-flutter.git\n      ref: main") || !slices.Contains(got.Modules, "app") {
+		t.Errorf("app site = %+v", got)
+	}
+	if s, kind := Snippet("https://stats.example/", sites.Site{ID: 3}); kind != SnippetHTML || !strings.HasPrefix(s, "<script defer src=\"https://stats.example/adnek.js\"") {
+		t.Errorf("website snippet = %q %q", s, kind)
 	}
 }

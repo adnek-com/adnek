@@ -31,7 +31,8 @@ type TrackingSetup struct {
 	TrackingHostStrict bool     `json:"tracking_host_strict"`
 	AdminHost          string   `json:"admin_host" doc:"Host of this instance's UI and API (ADNEK_BASE_URL)."`
 	PublicIPs          []string `json:"public_ips" nullable:"false" doc:"Addresses the tracking host's A/AAAA records must point at (ADNEK_PUBLIC_IPS); empty if not configured."`
-	Snippet            string   `json:"snippet" doc:"Tracking code; loads adnek.js from the tracking host when set."`
+	Snippet            string   `json:"snippet" doc:"Setup code (snippet_kind): the adnek.js tag, loaded from the tracking host when set; for app sites the Flutter package setup."`
+	SnippetKind        string   `json:"snippet_kind" enum:"html,flutter" doc:"html (script tag) or flutter (pubspec.yaml dependency and main.dart lines)."`
 	CSP                string   `json:"csp" doc:"Content-Security-Policy sources the site needs for the tracker."`
 }
 
@@ -98,8 +99,9 @@ func registerTrackingHost(api huma.API, h *handlers) {
 		if len(h.o.AdminHosts) > 0 {
 			admin = h.o.AdminHosts[0]
 		}
+		snippet, kind := Snippet(origin, s)
 		return &TrackingSetupOutput{Body: TrackingSetup{TrackingHost: s.TrackingHost, TrackingHostStrict: s.TrackingHostStrict,
-			AdminHost: admin, PublicIPs: ips, Snippet: Snippet(origin, s.ID),
+			AdminHost: admin, PublicIPs: ips, Snippet: snippet, SnippetKind: kind,
 			CSP: "script-src " + origin + "; connect-src " + origin}}, nil
 	})
 

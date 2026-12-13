@@ -7,7 +7,7 @@ describes wire protocol v1.
 
 ## SDKs
 
-- **Flutter:** [`adnek_flutter`](https://pub.dev/packages/adnek_flutter), source at
+- **Flutter:** `adnek_flutter` (on pub.dev soon; until then a git dependency, see below), source at
   [github.com/adnek-com/adnek-flutter](https://github.com/adnek-com/adnek-flutter). It is pure Dart, so the same
   code runs on iOS, Android, web and desktop.
 - **Android (Kotlin), iOS (Swift) and React Native** SDKs follow. They will use the same protocol and the same
@@ -24,7 +24,24 @@ to the background. It persists the queue, so events survive an app restart.
 2. If the iOS and Android ids differ, add the second id under Settings › Privacy › Allowed hosts. Add the web
    host there too if you ship a Flutter web build. Both platforms then report into one site, and `platform` tells
    them apart.
-3. Give the site id and your instance URL to the SDK.
+3. Add the SDK and initialise it with your instance URL and the site id. The setup code is shown after Add site;
+   the API returns it too (`snippet` with `snippet_kind: "flutter"` from `createSite` and
+   `GET /api/v1/sites/{id}/tracking-host`):
+
+   ```yaml
+   # pubspec.yaml
+   dependencies:
+     adnek_flutter:
+       git:
+         url: https://github.com/adnek-com/adnek-flutter.git
+         ref: main
+   ```
+
+   ```dart
+   // main.dart, before runApp
+   await Adnek.init(const AdnekConfig(endpoint: 'https://analytics.example.com', siteId: 7));
+   Adnek.captureErrors();
+   ```
 
 The kind **App** turns on the App reports and Funnels, Behavior, Site search and Insights. Data collection never
 depends on the kind: you can change modules later under Settings › Site › Features.
@@ -98,7 +115,8 @@ URLs (Flutter web). For a deep link or campaign, the first screen after it carri
 
 | Field | Type | Rule |
 |---|---|---|
-| `ts` | integer | Client time of the event in Unix milliseconds. A time later than the server's counts as now (device clocks that run ahead lose nothing). Events older than **24 hours** are dropped (reason `stale`); an SDK on a device whose clock runs far behind should correct `ts` with the response's `Date` header. Without `ts` the server time counts. |
+| `ts` | integer | Client time of the event in Unix milliseconds, set when the event happens. After the `sent` correction, a time later than the server's counts as now, and events older than **24 hours** are dropped (reason `stale`). Without `ts` the server time counts. |
+| `sent` | integer | The client clock in Unix milliseconds at the moment the request is sent: set at send time, never when queuing, the same on every event of one request. If the server clock differs from it by 60 seconds or more, the collector moves `ts` by that difference, so a device clock that is off (set by hand, reset after a dead battery) keeps correct times. Ignored without `ts` and when not positive. Limit: a clock changed between the event and the upload cannot be detected. |
 | `app` | object | The app context: `version` (≤ 32), `build` (≤ 32), `platform` (`ios`, `android`, `web`, `macos`, `windows`, `linux`), `os` (≤ 32), `os_version` (≤ 32), `device` (model, ≤ 64), `device_type` (`mobile`, `tablet`, `desktop`, `tv`), `sdk` (e.g. `flutter/0.1.0`, ≤ 32). Leave out unknown values; unknown keys are ignored. Websites' events ignore the object. |
 | `vid` | string | 16 lowercase hex characters: per launch and in memory only without consent, the persisted install id with `consent: true`. |
 
@@ -121,7 +139,7 @@ the `uid` field (kept only with consent).
 | `202` | Done. Dropped events (bots, exclusions, stale) get `202` too. |
 | `400` | The batch is invalid: retry each of its events once on its own, then drop the ones that still fail. |
 | `413` | Split the batch. |
-| `429` | Wait for `Retry-After` seconds (exposed to browsers, like `Date`, for web builds). |
+| `429` | Wait for `Retry-After` seconds (exposed to browsers for web builds). |
 | `5xx`, network error | Keep the queue and back off exponentially (2 s up to 5 min, with jitter). |
 
 Example:

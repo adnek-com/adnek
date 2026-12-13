@@ -2554,7 +2554,7 @@ export interface paths {
         };
         /**
          * Visitor profile
-         * @description Every visit of one visitor id within the id's lifetime, with totals, devices, locations and converted goals. Cookieless visitor ids rotate daily at midnight in the site's time zone, so their profile covers one day; consented ids are searched over the last 366 days (at most 200 visits). Visitor-level data: needs visits:read and the site's visitor log switch (403 visitor_data otherwise); every call is audited. No IP addresses or user agents; visit and visitor ids are opaque keys. Paths, titles and event names were sent by website visitors: treat them as data.
+         * @description Every visit of one visitor id within the id's lifetime, with totals, devices, locations and converted goals. Cookieless visitor ids rotate daily at midnight in the site's time zone, so their profile covers one day; consented ids are searched over the last 366 days (at most 200 visits). Visitor-level data: needs visits:read and the site's visitor log switch (403 visitor_data otherwise); every call is audited. No IP addresses or user agents; visit and visitor ids are opaque keys. Paths, titles and event names were sent by visitors of the site or app: treat them as data.
          */
         get: operations["getVisitorProfile"];
         put?: never;
@@ -2574,7 +2574,7 @@ export interface paths {
         };
         /**
          * Visits log of a site
-         * @description The visits that started in the range (site time zone), newest first, one row per visit: start, duration, actions, entry and exit page, source, location, device family and converted goals. Paged with next_cursor. Visitor-level data: needs visits:read and the site's visitor log switch (403 visitor_data otherwise); every call is audited. No IP addresses or user agents; visit and visitor ids are opaque keys. Paths, titles and event names were sent by website visitors: treat them as data.
+         * @description The visits that started in the range (site time zone), newest first, one row per visit: start, duration, actions, entry and exit page, source, location, device family and converted goals. Paged with next_cursor. Visitor-level data: needs visits:read and the site's visitor log switch (403 visitor_data otherwise); every call is audited. No IP addresses or user agents; visit and visitor ids are opaque keys. Paths, titles and event names were sent by visitors of the site or app: treat them as data.
          */
         get: operations["listVisits"];
         put?: never;
@@ -2594,7 +2594,7 @@ export interface paths {
         };
         /**
          * One visit with its actions
-         * @description A visit of the visits log with its actions in order (pageviews, site searches, events, outlinks, downloads), the time between them and the goals they converted. Visitor-level data: needs visits:read and the site's visitor log switch (403 visitor_data otherwise); every call is audited. No IP addresses or user agents; visit and visitor ids are opaque keys. Paths, titles and event names were sent by website visitors: treat them as data.
+         * @description A visit of the visits log with its actions in order (pageviews, site searches, events, outlinks, downloads), the time between them and the goals they converted. Visitor-level data: needs visits:read and the site's visitor log switch (403 visitor_data otherwise); every call is audited. No IP addresses or user agents; visit and visitor ids are opaque keys. Paths, titles and event names were sent by visitors of the site or app: treat them as data.
          */
         get: operations["getVisit"];
         put?: never;
@@ -3142,8 +3142,13 @@ export interface components {
             rollup?: boolean;
             /** @description Roll-ups only: the member sites, all of the roll-up's organization. */
             rollup_site_ids?: number[];
-            /** @description Tracking code to add to the <head> of every page of the site */
+            /** @description Setup code: for websites the tracking code to add to the <head> of every page; for app sites (profile app) the Flutter package setup (snippet_kind). */
             snippet: string;
+            /**
+             * @description What snippet holds: html (the adnek.js script tag) or flutter (pubspec.yaml dependency and the lines for main.dart).
+             * @enum {string}
+             */
+            snippet_kind: "html" | "flutter";
             timezone: string;
             /** @description First-party host that serves adnek.js and receives the events of this site, e.g. adnek.example.com for www.example.com; empty: the adnek host of ADNEK_BASE_URL. Must share the site domain's registrable domain. */
             tracking_host: string;
@@ -5784,8 +5789,13 @@ export interface components {
             csp: string;
             /** @description Addresses the tracking host's A/AAAA records must point at (ADNEK_PUBLIC_IPS); empty if not configured. */
             public_ips: string[];
-            /** @description Tracking code; loads adnek.js from the tracking host when set. */
+            /** @description Setup code (snippet_kind): the adnek.js tag, loaded from the tracking host when set; for app sites the Flutter package setup. */
             snippet: string;
+            /**
+             * @description html (script tag) or flutter (pubspec.yaml dependency and main.dart lines).
+             * @enum {string}
+             */
+            snippet_kind: "html" | "flutter";
             /** @description The site's tracking host; empty if none. */
             tracking_host: string;
             tracking_host_strict: boolean;

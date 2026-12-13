@@ -181,6 +181,7 @@ type payload struct {
 
 	// Apps (apps.go): client time of a queued event (Unix ms), the app context and an exception's stack trace.
 	TS    int64      `json:"ts"`
+	Sent  int64      `json:"sent"` // client clock at send time (Unix ms): corrects ts for a device clock that is off
 	App   *event.App `json:"app"`
 	Stack string     `json:"stack"`
 
@@ -261,7 +262,7 @@ func (c *Collector) publish(w http.ResponseWriter, r *http.Request, ps []payload
 	kept := ps[:0]
 	for _, p := range ps {
 		site, _ := c.o.Sites.Lookup(r.Context(), p.Site) // existence checked in validate
-		if _, ok := eventTime(p.TS, now); !ok {          // queued by an app for longer than a day
+		if _, ok := eventTime(p.TS, p.Sent, now); !ok {  // queued by an app for longer than a day
 			drop(src, "stale", 1)
 			continue
 		}
@@ -341,7 +342,7 @@ func (c *Collector) publish(w http.ResponseWriter, r *http.Request, ps []payload
 		if p.Consent && vidRe.MatchString(p.VID) {
 			vid, _ = strconv.ParseUint(p.VID, 16, 64)
 		}
-		at, _ := eventTime(p.TS, now) // stale events were dropped above
+		at, _ := eventTime(p.TS, p.Sent, now) // stale events were dropped above
 		name, evIP := p.Name, anonIP
 		if p.Type == event.TypeOutlink || p.Type == event.TypeDownload {
 			name = stripParams(name, priv)
@@ -606,6 +607,7 @@ func requestKey(salt []byte, ip netip.Addr, ua string, ps []payload) []byte {
 	m.Write([]byte{0})
 	m.Write([]byte(ua))
 	for _, p := range ps {
+		p.Sent = 0              // set anew for every attempt: a resent request must keep its event ids
 		b, _ := json.Marshal(p) // plain fields: cannot fail
 		m.Write([]byte{0})
 		m.Write(b)
