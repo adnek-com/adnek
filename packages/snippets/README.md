@@ -11,8 +11,9 @@ own. Copy the file into your project; standard library only. For Node.js use [`@
 | PHP                | [php/adnek.php](php/adnek.php)     | `set_exception_handler`, `register_shutdown_function` + `error_get_last()`, `adnek_capture` | `cd php && php test.php` (curl extension)    |
 
 Each one sends the error type, message (256 characters), stack (16 KiB), the request URL without query string, the
-route where the framework knows it, the visitor's IP and User-Agent (so the error joins their visit; behind a proxy
-opt in to `X-Forwarded-For`), `dnt` for visitors who send `DNT: 1` or `Sec-GPC: 1`, release and environment. Never
+route where the framework knows it, the visitor's IP and User-Agent (so the error joins their visit; behind your own
+proxy opt in to the `X-Forwarded-For` entry it appended, the rightmost, or give the number of proxies that append),
+`dnt` for visitors who send `DNT: 1` or `Sec-GPC: 1`, release and environment. Never
 request bodies, cookies or other headers. Go and Python send from the background in batches of up to 50 with a 2 s
 timeout and retry `429`/`5xx` three times; PHP sends one batch per request at shutdown, after the response where
 `fastcgi_finish_request()` exists. All drop only the invalid events of a `400`, split a batch that gets `413` in

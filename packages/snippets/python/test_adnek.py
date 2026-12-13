@@ -67,13 +67,25 @@ class AdnekTest(unittest.TestCase):
             raise ValueError("bad id")
 
         scope = {"type": "http", "scheme": "http", "path": "/items/9", "client": ("10.0.0.2", 5000),
-                 "headers": [(b"host", b"api.example.com"), (b"x-forwarded-for", b"198.51.100.1, 10.0.0.1"),
+                 "headers": [(b"host", b"api.example.com"), (b"x-forwarded-for", b"203.0.113.66, 198.51.100.1"),
                              (b"dnt", b"1")]}
         with self.assertRaises(ValueError):
             asyncio.run(self.adnek.asgi(app)(scope, None, None))
         self.adnek.flush()
         ev = got[0][2][0]
         self.assertEqual((ev["ip"], ev["dnt"], ev["url"]), ("198.51.100.1", True, "http://api.example.com/items/9"))
+
+    def test_trusted_proxies_count_from_the_right(self):
+        self.adnek.trust_proxy = 2  # CDN + load balancer
+        for fwd in ("203.0.113.66, 198.51.100.7, 10.0.0.1", "198.51.100.8"):
+            self.adnek.capture_exception(RuntimeError(fwd), environ={
+                "HTTP_HOST": "a.example.com", "REMOTE_ADDR": "10.0.0.2", "HTTP_X_FORWARDED_FOR": fwd})
+        scope = {"type": "http", "path": "/", "client": ("10.0.0.2", 1), "headers": [
+            (b"x-forwarded-for", b"203.0.113.66, 198.51.100.9"), (b"x-forwarded-for", b"10.0.0.1")]}
+        self.adnek.capture_exception(RuntimeError("asgi"), scope=scope)
+        self.adnek.flush()
+        ips = [ev["ip"] for _, _, body in got for ev in body]
+        self.assertEqual(ips, ["198.51.100.7", "198.51.100.8", "198.51.100.9"])
 
     def test_batches_retries_and_drops_invalid(self):
         replies.extend([(503, b""), (400, b'{"invalid":[{"index":0,"detail":"bad"}]}')])

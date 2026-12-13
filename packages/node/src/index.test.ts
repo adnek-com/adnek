@@ -71,8 +71,9 @@ it('sends an exception with the request URL without query, visitor IP and UA, re
 
 it('trusts X-Forwarded-For only when asked, honours DNT and names non-errors', async () => {
   const adnek = make({ trustProxy: true, url: 'https://worker.example.com/' })
+  // The client sent a forged entry; the proxy appended the address it saw.
   adnek.captureException('boom', {
-    req: req({ 'x-forwarded-for': '198.51.100.1, 10.0.0.1', 'sec-gpc': '1' }),
+    req: req({ 'x-forwarded-for': '203.0.113.66, 198.51.100.1', 'sec-gpc': '1' }),
   })
   adnek.captureException({ code: 1, user: 'x' })
   await adnek.flush()
@@ -88,6 +89,23 @@ it('trusts X-Forwarded-For only when asked, honours DNT and names non-errors', a
     props: { message: 'Object with keys: code, user' },
   })
   expect(b.ip).toBeUndefined()
+})
+
+it('counts trusted proxies from the right and prefers req.ip of Express with trust proxy', async () => {
+  const two = make({ trustProxy: 2 })
+  two.captureException(new Error('cdn'), {
+    req: req({ 'x-forwarded-for': '203.0.113.66, 198.51.100.7, 10.0.0.1' }),
+  })
+  two.captureException(new Error('direct'), { req: req({ 'x-forwarded-for': '198.51.100.8' }) })
+  await two.flush()
+  expect(got[0].body.map((e) => e.ip)).toEqual(['198.51.100.7', '198.51.100.8'])
+  const express = make()
+  const app = { get: (k: string) => k === 'trust proxy' && 'loopback' }
+  express.captureException(new Error('x'), {
+    req: { ...req({ 'x-forwarded-for': '198.51.100.1' }), ip: '198.51.100.9', app },
+  })
+  await express.flush()
+  expect(got[1].body[0].ip).toBe('198.51.100.9')
 })
 
 it('batches up to 50 events per request and flushes on its own', async () => {

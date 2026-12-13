@@ -128,3 +128,21 @@ func TestTooLargeSplitsTheBatch(t *testing.T) {
 		t.Errorf("sent %s", m)
 	}
 }
+
+func TestTrustProxyTakesTheEntryTheProxyAppended(t *testing.T) {
+	srv, got := ingest(t)
+	ad := New(srv.URL, "adks_test", 7)
+	ad.TrustProxy = true
+	r := httptest.NewRequest(http.MethodGet, "/", nil)
+	r.Header.Set("X-Forwarded-For", "203.0.113.66, 198.51.100.1") // a forged entry, then the one the proxy saw
+	ad.Capture(r, errors.New("one proxy"), true, nil)
+	ad.ProxyHops = 2
+	r.Header.Set("X-Forwarded-For", "203.0.113.66, 198.51.100.7")
+	r.Header.Add("X-Forwarded-For", "10.0.0.1")
+	ad.Capture(r, errors.New("two proxies"), true, nil)
+	ad.Close()
+	b := got()
+	if len(b) != 1 || len(b[0]) != 2 || b[0][0]["ip"] != "198.51.100.1" || b[0][1]["ip"] != "198.51.100.7" {
+		t.Errorf("sent %v", b)
+	}
+}

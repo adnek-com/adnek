@@ -41,9 +41,11 @@ Call `await adnek.flush()` before a planned exit; the queue is also sent when th
 
 With `req`, the visitor's IP address and User-Agent go along as `ip` and `ua`, so adnek joins the error to the
 visitor's open visit exactly as for their pageviews (cookieless, nothing extra in the browser); an error never starts
-a visit of its own. The IP is the socket's address; behind a reverse proxy set `trustProxy: true` to take the first
-`X-Forwarded-For` entry instead (only if your proxy sets that header). A visitor who sends `DNT: 1` or `Sec-GPC: 1`
-is honoured as in the browser.
+a visit of its own. The IP is the socket's address; behind your own reverse proxy set `trustProxy: true` to take the
+`X-Forwarded-For` entry that proxy appended instead (the rightmost: entries to its left come from the client and can be
+forged). With several proxies that each append, give their number, e.g. `trustProxy: 2` for a CDN in front of a load
+balancer. Express apps with `app.set('trust proxy', …)` use `req.ip`. A visitor who sends `DNT: 1` or `Sec-GPC: 1` is
+honoured as in the browser.
 
 ## What is sent
 

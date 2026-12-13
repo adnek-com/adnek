@@ -30,7 +30,8 @@ import (
 type Client struct {
 	Release    string // release of your code (max 64 characters)
 	Env        string // environment, lower-case a-z 0-9 _ - (max 32), e.g. "production"
-	TrustProxy bool   // take the visitor IP from the first X-Forwarded-For entry (only behind a proxy that sets it)
+	TrustProxy bool   // behind your own proxy: visitor IP from the X-Forwarded-For entry it appended (the rightmost)
+	ProxyHops  int    // with TrustProxy: proxies that append to X-Forwarded-For, e.g. 2 for CDN + load balancer; default 1
 	URL        string // URL of errors outside a request; default http://<host name>/
 
 	api, token string
@@ -128,8 +129,12 @@ func (c *Client) capture(r *http.Request, err error, handled bool, stack []byte,
 		if splitErr != nil {
 			ip = r.RemoteAddr
 		}
-		if fwd := r.Header.Get("X-Forwarded-For"); c.TrustProxy && fwd != "" {
-			ip = strings.TrimSpace(strings.Split(fwd, ",")[0])
+		// Entries left of the ones the trusted proxies appended come from the client and can be forged.
+		fwd := strings.FieldsFunc(strings.Join(r.Header.Values("X-Forwarded-For"), ","), func(r rune) bool {
+			return r == ',' || r == ' ' || r == '\t'
+		})
+		if c.TrustProxy && len(fwd) > 0 {
+			ip = fwd[max(0, len(fwd)-max(c.ProxyHops, 1))]
 		}
 		ev["ip"], ev["ua"] = ip, r.UserAgent()
 		if r.Header.Get("DNT") == "1" || r.Header.Get("Sec-GPC") == "1" {

@@ -23,6 +23,18 @@ if (PHP_SAPI === 'cli-server') { // ingest endpoint at /<mode>/
     return true;
 }
 
+if (($argv[1] ?? '') === 'proxy') { // a forged X-Forwarded-For entry, then the ones the trusted proxies appended
+    require __DIR__ . '/adnek.php';
+    adnek_init(['endpoint' => $argv[2], 'token' => 'adks_test', 'site' => 7, 'trust_proxy' => true]);
+    $_SERVER += ['HTTP_HOST' => 'shop.example.com', 'REQUEST_URI' => '/', 'REMOTE_ADDR' => '10.0.0.2'];
+    $_SERVER['HTTP_X_FORWARDED_FOR'] = '203.0.113.66, 198.51.100.1';
+    adnek_capture(new RuntimeException('one proxy'));
+    $GLOBALS['adnek']['o']['trust_proxy'] = 2;
+    $_SERVER['HTTP_X_FORWARDED_FOR'] = '203.0.113.66, 198.51.100.7, 10.0.0.1';
+    adnek_capture(new RuntimeException('two proxies'));
+    exit;
+}
+
 if (($argv[1] ?? '') === 'split') { // three exceptions, each batch above two events is too large
     require __DIR__ . '/adnek.php';
     adnek_init(['endpoint' => $argv[2], 'token' => 'adks_test', 'site' => 7]);
@@ -69,7 +81,7 @@ for ($i = 0; $i < 50 && !@fsockopen('127.0.0.1', $port); $i++) {
     usleep(100000);
 }
 $endpoint = "http://127.0.0.1:$port/";
-foreach (['uncaught', 'fatal', 'split'] as $mode) {
+foreach (['uncaught', 'fatal', 'split', 'proxy'] as $mode) {
     exec(escapeshellarg(PHP_BINARY) . ' -d zend.exception_ignore_args=0 -d zend.exception_string_param_max_len=15 ' . escapeshellarg(__FILE__) . " $mode " . escapeshellarg("$endpoint$mode/") . ' 2>&1', $out, $code);
 }
 proc_terminate($server);
@@ -102,5 +114,6 @@ $fatal['name'] === 'FatalError' && str_contains($fatal['props']['message'], 'All
 // split: 413 for all three, 413 for "a" alone (dropped), then "b" and "c" accepted
 $split = array_map(fn ($r) => array_map(fn ($e) => $e['props']['message'], $r['body']), $by['split']);
 $split === [['a', 'b', 'c'], ['a'], ['b', 'c']] || $fail('413 split: ' . json_encode($split));
+array_column($by['proxy'][0]['body'], 'ip') === ['198.51.100.1', '198.51.100.7'] || $fail('proxy: ' . json_encode($by['proxy']));
 @unlink($log);
 echo "ok\n";

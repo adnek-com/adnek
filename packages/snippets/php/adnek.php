@@ -9,8 +9,9 @@
 //
 // Events are collected during the request and sent in one batch at shutdown, after the response went out where
 // fastcgi_finish_request() exists (PHP-FPM); 2 s timeout, 429/5xx retried twice, a 400 drops only the invalid events, a 413 splits the batch.
-// Options: endpoint, token, site, release, env, trust_proxy (visitor IP from the first X-Forwarded-For entry, only
-// behind your proxy), url (of errors outside a request, default http://<host name>/).
+// Options: endpoint, token, site, release, env, trust_proxy (behind your own proxy: visitor IP from the X-Forwarded-For
+// entry it appended, the rightmost; a number counts proxies that append, e.g. 2 for CDN + load balancer), url (of
+// errors outside a request, default http://<host name>/).
 
 function adnek_init(array $options): void
 {
@@ -91,8 +92,10 @@ function adnek_event(string $name, string $message, string $stack, bool $handled
         $https = !empty($s['HTTPS']) && $s['HTTPS'] !== 'off';
         $ev['url'] = $cut(($https ? 'https' : 'http') . '://' . $s['HTTP_HOST'] . strtok($s['REQUEST_URI'], '?#'), 2048);
         $ip = $s['REMOTE_ADDR'] ?? null;
-        if (!empty($o['trust_proxy']) && !empty($s['HTTP_X_FORWARDED_FOR'])) {
-            $ip = trim(explode(',', $s['HTTP_X_FORWARDED_FOR'])[0]);
+        // Entries left of the ones the trusted proxies appended come from the client and can be forged.
+        $fwd = array_values(array_filter(array_map('trim', explode(',', (string) ($s['HTTP_X_FORWARDED_FOR'] ?? ''))), 'strlen'));
+        if (!empty($o['trust_proxy']) && $fwd) {
+            $ip = $fwd[max(0, count($fwd) - (int) $o['trust_proxy'])]; // true counts as 1
         }
         $ev['ip'] = $ip;
         $ev['ua'] = $s['HTTP_USER_AGENT'] ?? null;

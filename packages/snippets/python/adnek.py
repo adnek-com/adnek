@@ -35,7 +35,9 @@ class Adnek:
         self.token, self.site = token, site
         self.release = release and _cut(release, 64)
         self.env = env and _cut(env.lower(), 32)
-        self.trust_proxy = trust_proxy  # visitor IP from the first X-Forwarded-For entry (behind your proxy only)
+        # Behind your own proxy: the visitor IP is the X-Forwarded-For entry it appended (the rightmost; entries to its
+        # left come from the client and can be forged). A number counts proxies that append, e.g. 2 for CDN + balancer.
+        self.trust_proxy = trust_proxy
         self.url = url or "http://%s/" % socket.gethostname().lower()  # errors outside a request
         self.flush_interval = flush_interval
         self._queue = queue.Queue(maxsize=1000)  # full (endpoint down): new events are dropped
@@ -68,14 +70,18 @@ class Adnek:
             scheme, host = environ.get("wsgi.url_scheme", "http"), h("HOST") or environ.get("SERVER_NAME")
             path, ip = environ.get("SCRIPT_NAME", "") + environ.get("PATH_INFO", ""), environ.get("REMOTE_ADDR")
         elif scope is not None and scope.get("type") in ("http", "websocket"):
-            headers = {k.decode("latin-1").lower(): v.decode("latin-1") for k, v in scope.get("headers", [])}
+            headers = {}
+            for k, v in scope.get("headers", []):
+                k = k.decode("latin-1").lower()
+                headers[k] = headers[k] + "," + v.decode("latin-1") if k in headers else v.decode("latin-1")
             h = lambda k: headers.get(k.lower().replace("_", "-"))  # noqa: E731
             scheme, host = scope.get("scheme", "http"), h("HOST")
             path, ip = scope.get("root_path", "") + scope.get("path", ""), (scope.get("client") or [None])[0]
         else:
             return {}
-        if self.trust_proxy and h("X_FORWARDED_FOR"):
-            ip = h("X_FORWARDED_FOR").split(",")[0].strip()
+        fwd = [s.strip() for s in (h("X_FORWARDED_FOR") or "").split(",") if s.strip()]
+        if self.trust_proxy and fwd:
+            ip = fwd[max(0, len(fwd) - int(self.trust_proxy))]  # True counts as 1
         out = {"ip": ip, "ua": h("USER_AGENT")}
         if host:
             out["url"] = _cut("%s://%s%s" % (scheme, host, path), 2048)
