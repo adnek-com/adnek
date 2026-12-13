@@ -16,7 +16,7 @@ func TestBotTools(t *testing.T) {
 	var gotBots semantic.BotsQuery
 	bots := func(_ context.Context, orgID, siteID uint32, q semantic.BotsQuery) (*semantic.BotsReport, error) {
 		gotBots = q
-		return &semantic.BotsReport{Hits: 2, TopBots: []semantic.BotFigures{{Bot: "GPTBot‮", Category: "ai", Hits: 2}},
+		return &semantic.BotsReport{Hits: 2, TopBots: []semantic.BotFigures{{Bot: "GPTBot\u202e", Category: "ai", Hits: 2}},
 			TopPages: []semantic.BotPage{{Path: injection, Hits: 2}}}, nil
 	}
 	ai := func(_ context.Context, orgID, siteID uint32, q semantic.AITrafficQuery) (*semantic.AITrafficReport, error) {
@@ -33,7 +33,7 @@ func TestBotTools(t *testing.T) {
 		t.Fatalf("get_bots = %v, %v", res, err)
 	}
 	text := res.Content[0].(*mcp.TextContent).Text
-	if !strings.HasPrefix(text, UntrustedNotice) || strings.Contains(text, "‮") || gotBots.Category != "ai" || gotBots.Timezone != "Europe/Berlin" {
+	if !strings.HasPrefix(text, UntrustedNotice) || strings.Contains(text, "\u202e") || gotBots.Category != "ai" || gotBots.Timezone != "Europe/Berlin" {
 		t.Errorf("get_bots: %q, query %+v", text, gotBots)
 	}
 	if res, text := call(t, cs, "get_ai_traffic", map[string]any{"site_id": 1, "from": "2026-03-01", "to": "2026-03-31"}); res.IsError ||
