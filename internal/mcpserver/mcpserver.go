@@ -83,6 +83,11 @@ type Options struct {
 	// offered. ChannelRules describes the org's custom channel rules under custom_channel in get_catalog; nil: not described.
 	Attribution  semantic.AttributionFunc
 	ChannelRules ChannelRuleSource
+	// Paths computes page paths (behind the query limit; paths.go); nil: get_paths is not offered.
+	Paths semantic.PathsFunc
+	// Experiments computes the Experiments report (behind the query limit; experiments.go); nil: get_experiments is
+	// not offered.
+	Experiments semantic.ExperimentsFunc
 }
 
 // Challenger builds the OAuth challenges of /mcp; *oauth.Server implements it.
@@ -102,7 +107,7 @@ var toolPerms = map[string]authz.Permission{
 	"get_insights": authz.StatsRead, "list_reports": authz.StatsRead, "list_annotations": authz.StatsRead,
 	"create_annotation": authz.AnnotationsWrite, "get_own_website_traffic": authz.StatsRead,
 	"get_journeys": authz.StatsRead, "list_event_props": authz.StatsRead, "get_retention": authz.StatsRead,
-	"get_attribution": authz.StatsRead,
+	"get_attribution": authz.StatsRead, "get_paths": authz.StatsRead, "get_experiments": authz.StatsRead,
 }
 
 // writeTools change data. For every client type (OAuth grants, personal and service tokens) they are listed and
@@ -188,6 +193,8 @@ func Handler(o Options) http.Handler {
 	t.addJourneys(srv, readOnly)    // journeys.go: get_journeys
 	t.addRetention(srv, readOnly)   // retention.go: get_retention
 	t.addAttribution(srv, readOnly) // attribution.go: get_attribution
+	t.addPaths(srv, readOnly)       // paths.go: get_paths
+	t.addExperiments(srv, readOnly) // experiments.go: get_experiments
 	srv.AddReceivingMiddleware(filterTools, scopeTenant)
 
 	// Stateless: no server->client requests are needed, and it scales horizontally without sticky sessions.

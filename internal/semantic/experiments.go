@@ -40,12 +40,12 @@ const (
 
 // ExperimentsQuery asks for the experiments of a website or app.
 type ExperimentsQuery struct {
-	From       string   `json:"from" doc:"First day, YYYY-MM-DD, inclusive."`
-	To         string   `json:"to" doc:"Last day, YYYY-MM-DD, inclusive."`
-	Timezone   string   `json:"timezone,omitempty" doc:"IANA time zone of the day boundaries; default the site's."`
-	GoalID     int64    `json:"goal_id" minimum:"1" doc:"The goal whose conversion rate is compared (a goal of this website or app)."`
-	Experiment string   `json:"experiment,omitempty" maxLength:"60" doc:"One experiment by name (the property exp_<name> without the prefix); default every experiment seen in the period, most used first (max 10)."`
-	Filters    []Filter `json:"filters,omitempty" doc:"Filters (AND, max 20) as in runQuery; they select the visits compared."`
+	From       string   `json:"from" doc:"First day, YYYY-MM-DD, inclusive." jsonschema:"First day, YYYY-MM-DD, inclusive."`
+	To         string   `json:"to" doc:"Last day, YYYY-MM-DD, inclusive." jsonschema:"Last day, YYYY-MM-DD, inclusive."`
+	Timezone   string   `json:"timezone,omitempty" doc:"IANA time zone of the day boundaries; default the site's." jsonschema:"IANA timezone of the day boundaries, default the site's."`
+	GoalID     int64    `json:"goal_id" minimum:"1" doc:"The goal whose conversion rate is compared (a goal of this website or app)." jsonschema:"The goal whose conversion rate is compared (id from list_goals)."`
+	Experiment string   `json:"experiment,omitempty" maxLength:"60" doc:"One experiment by name (the property exp_<name> without the prefix); default every experiment seen in the period, most used first (max 10)." jsonschema:"One experiment by name (exp_<name> without exp_); default every experiment in the range, most used first (max 10)."`
+	Filters    []Filter `json:"filters,omitempty" doc:"Filters (AND, max 20) as in runQuery; they select the visits compared." jsonschema:"Filters (AND, max 20) as in query; they select the visits compared."`
 }
 
 // ExperimentVariant is one variant of an experiment.

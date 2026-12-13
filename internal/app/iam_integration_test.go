@@ -440,6 +440,7 @@ func TestIAMEndToEnd(t *testing.T) {
 		"getInsights":               map[string]any{"from": "2026-01-01", "to": "2026-01-01"},
 		"runRetention":              map[string]any{"from": "2026-01-01", "to": "2026-01-01"},
 		"runExperiments":            map[string]any{"from": "2026-01-01", "to": "2026-01-01", "goal_id": 1},
+		"getPaths":                  map[string]any{"from": "2026-01-01", "to": "2026-01-01"},
 		"findDataSubject":           map[string]any{"by": "visitor_id", "value": "0123456789abcdef"},
 		"exportDataSubject":         map[string]any{"by": "visitor_id", "value": "0123456789abcdef"},
 		"deleteDataSubject":         map[string]any{"by": "visitor_id", "value": "0123456789abcdef", "expected_visits": 1},
