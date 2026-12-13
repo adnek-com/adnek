@@ -5,7 +5,7 @@ import { DataTable } from '@/components/ui/data-table'
 import { EmptyState } from '@/components/ui/empty-state'
 import type { Annotation } from '@/features/explore/explore-api'
 import { type QueryResult, toRecords } from '@/lib/api/client'
-import { tokensFor } from '@/lib/chart-theme'
+import { showLineSymbols, tokensFor } from '@/lib/chart-theme'
 import { chartSummary, type Delta } from '@/lib/compare'
 import { dayKey, eachDay, type Period } from '@/lib/dates'
 import { formatDay, formatDayRange, formatMetric, type MetricUnit } from '@/lib/format'
@@ -69,11 +69,8 @@ export function TrendChart({
       new Map(records.map((r) => [dayKey(r.date, tz), r]))
     // Percent metrics arrive as 0–100; the formatters expect fractions.
     const scale = unit === 'percent' ? 0.01 : 1
-    const series = (records: Record<string, unknown>[], days: string[]) => {
-      const byDay = byDayOf(records)
-      return days.map((d) => Number(byDay.get(d)?.[metric] ?? 0) * scale)
-    }
-    // Comparison: days without data are gaps, not zeros (T2: drawn only where data exist).
+    // Days without a value are gaps, not zeros (T2: drawn only where data exist): a rate such as
+    // crash-free visitors is null on a day without visitors; counts arrive as 0.
     const gaps = (records: Record<string, unknown>[], days: string[]) => {
       const byDay = byDayOf(records)
       return days.map((d) => {
@@ -84,7 +81,7 @@ export function TrendChart({
     const days = eachDay(period)
     const prevDays = eachDay(previous)
     const records = toRecords(q.data)
-    const current = series(records, days)
+    const current = gaps(records, days)
     // A comparison of another length lines up by position (day 1 with day 1); extra days are left out.
     const before =
       p.data && comparable ? gaps(toRecords(p.data), prevDays.slice(0, days.length)) : []
@@ -99,7 +96,7 @@ export function TrendChart({
       // Legend, series and column name; says so when the periods differ in length.
       beforeName:
         prevDays.length === days.length ? t('Previous period') : t('Comparison, by day position'),
-      empty: records.length === 0,
+      empty: current.every((v) => v === null),
     }
   }, [q.data, p.data, comparable, period, previous, metric, tz, unit, today])
 
@@ -141,7 +138,12 @@ export function TrendChart({
           )
           return [
             `<div style="color:${item.fgMuted};margin-bottom:4px">${i === data.partial ? t('Today (so far)') : formatDay(day, 'tooltip')}</div>`,
-            row(item.series[0] as string, false, metricName, fmt(data.current[i] ?? 0)),
+            row(
+              item.series[0] as string,
+              false,
+              metricName,
+              data.current[i] == null ? '–' : fmt(data.current[i] as number),
+            ),
             prevDay && data.hasBefore
               ? row(
                   item.compare,
@@ -187,8 +189,8 @@ export function TrendChart({
           data: solid,
           z: 2,
           color: item.series[0],
-          // A one- or two-day range has no line to draw: show the points (hourly buckets: backend).
-          showSymbol: data.days.length <= 2,
+          // A one- or two-day range, or a lone day between gaps, has no line to draw: show the points.
+          showSymbol: showLineSymbols(solid),
           symbolSize: 8,
           lineStyle: { width: 2 },
           areaStyle: { color: item.series[0], opacity: item.areaOpacity },
@@ -234,7 +236,10 @@ export function TrendChart({
         from: period.from,
         to: period.to,
         total,
-        points: data.days.map((day, i) => ({ day, value: data.current[i] ?? 0 })),
+        points: data.days.flatMap((day, i) => {
+          const value = data.current[i]
+          return value == null ? [] : [{ day, value }]
+        }),
         delta,
         comparisonLabel,
       })
@@ -263,7 +268,7 @@ export function TrendChart({
             className="h-full"
             pointCount={data?.days.length ?? 0}
             describePoint={(i) =>
-              `${i === data?.partial ? t('Today (so far)') : formatDay(data?.days[i] ?? '', 'tooltip')}: ${formatMetric(data?.current[i] ?? 0, unit, 'table', undefined, currency)} ${lower(metricName)}${data?.hasBefore ? `, ${t('previous period {value}', { value: formatMetric(data.before[i] ?? undefined, unit, 'table', undefined, currency) })}` : ''}`
+              `${i === data?.partial ? t('Today (so far)') : formatDay(data?.days[i] ?? '', 'tooltip')}: ${formatMetric(data?.current[i], unit, 'table', undefined, currency)} ${lower(metricName)}${data?.hasBefore ? `, ${t('previous period {value}', { value: formatMetric(data.before[i] ?? undefined, unit, 'table', undefined, currency) })}` : ''}`
             }
           />
         )
@@ -274,7 +279,7 @@ export function TrendChart({
             caption={t('{metricName} per day', { metricName })}
             rows={data.days.map((day, i) => ({
               day,
-              value: data.current[i] ?? 0,
+              value: data.current[i] ?? undefined,
               before: data.before[i] ?? undefined,
             }))}
             rowId={(r) => r.day}
@@ -292,7 +297,7 @@ export function TrendChart({
                 header: metricName,
                 kind: 'metric',
                 sortable: false,
-                value: (r) => r.value,
+                value: (r) => r.value ?? 0,
                 render: (r) => formatMetric(r.value, unit, 'table', undefined, currency),
               },
               ...(data.hasBefore

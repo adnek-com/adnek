@@ -10,7 +10,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { useSite } from '@/features/report/site-context'
 import { SiteToolbar } from '@/features/report/site-toolbar'
 import { ApiError, toRecords, useStats } from '@/lib/api/client'
-import { tokensFor } from '@/lib/chart-theme'
+import { showLineSymbols, tokensFor } from '@/lib/chart-theme'
 import { eachDay, ymd } from '@/lib/dates'
 import {
   dimensionValueLabel,
@@ -35,7 +35,11 @@ type Row = Record<string, unknown>
 
 /** Versions KPIs: is the app healthy and growing (mobile-apps-ui.md §2). */
 const VERSION_KPIS = ['crash_free_visitors', 'installs', 'updates', 'visitors']
-const CRASH_KPIS = ['crash_free_visitors', 'crash_free_visits', 'crashes', 'exceptions']
+// Visitors, not crash-free visits: with app launches as visits the two rates are near-identical (catalog),
+// while visitors put the crash count in scale.
+const CRASH_KPIS = ['crash_free_visitors', 'crashes', 'exceptions', 'visitors']
+/** UX-12: German KPI labels never truncate, also two to a row on a phone; the ⓘ keeps the name. */
+const crashFreeLabels = () => ({ crash_free_visitors: t('Crash-free visitors|short') })
 
 /** Before the first event: the setup in place of empty charts. */
 function NoAppData() {
@@ -60,7 +64,7 @@ export function VersionsPage() {
       <SiteToolbar title={t('Versions')} />
       {site.first_event_at ? (
         <Stack>
-          <MetricsPanel kpis={VERSION_KPIS} />
+          <MetricsPanel kpis={VERSION_KPIS} labels={crashFreeLabels()} />
           <AdoptionCard />
           <CardGrid layout="6-6">
             <TopCard
@@ -167,6 +171,8 @@ function AdoptionCard() {
         type: 'value',
         min: 0,
         max: 1,
+        // The trend charts' 20-point steps; the automatic ones (0, 30, 60, 90, 100) crowd the top.
+        interval: 0.2,
         axisLabel: { formatter: (v: number) => formatPercent(v) },
       },
       series: series.map((s, i) => ({
@@ -175,7 +181,7 @@ function AdoptionCard() {
         data: s.shares,
         color: tok.series[i],
         lineStyle: { width: 2 },
-        showSymbol: days.length <= 2,
+        showSymbol: showLineSymbols(s.shares),
         symbolSize: 8,
         connectNulls: false,
       })),
@@ -255,7 +261,7 @@ export function CrashesPage() {
       <SiteToolbar title={t('Crashes')} />
       {site.first_event_at ? (
         <Stack>
-          <MetricsPanel kpis={CRASH_KPIS} />
+          <MetricsPanel kpis={CRASH_KPIS} labels={crashFreeLabels()} />
           <Card>
             <CardHeader>
               <CardTitle>{t('Crash groups')}</CardTitle>

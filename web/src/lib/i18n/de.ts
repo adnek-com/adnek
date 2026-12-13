@@ -3548,6 +3548,8 @@ export const de: Catalog = {
   'Avg. time on screen': 'Ø Zeit auf dem Screen',
   'Installs & updates': 'Installationen & Updates',
   '{pct} crash-free': '{pct} absturzfrei',
+  'Crash-free': 'Absturzfrei',
+  'Crash-free visitors|short': 'Absturzfrei',
   'Adoption, crash-free rate and platforms': 'Verbreitung, absturzfreie Quote und Plattformen',
   'Installs and updates by version and platform':
     'Installationen und Updates nach Version und Plattform',

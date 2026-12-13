@@ -3524,6 +3524,8 @@ export const en = {
   'Avg. time on screen': 'Avg. time on screen',
   'Installs & updates': 'Installs & updates',
   '{pct} crash-free': '{pct} crash-free',
+  'Crash-free': 'Crash-free',
+  'Crash-free visitors|short': 'Crash-free visitors',
   'Adoption, crash-free rate and platforms': 'Adoption, crash-free rate and platforms',
   'Installs and updates by version and platform': 'Installs and updates by version and platform',
   'By version': 'By version',

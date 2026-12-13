@@ -72,7 +72,11 @@ export function Overview() {
             // Eight in one row: short labels so none is cut (§2.5).
             labels={
               site.ecommerce_enabled || app
-                ? { views_per_visit: t('Views/visit'), avg_visit_duration: t('Avg. duration') }
+                ? {
+                    views_per_visit: t('Views/visit'),
+                    avg_visit_duration: t('Avg. duration'),
+                    crash_free_visitors: t('Crash-free'),
+                  }
                 : undefined
             }
           />

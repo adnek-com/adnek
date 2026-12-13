@@ -25,20 +25,36 @@ export function CodeBlock({
   }, [copied])
   // Wraps instead of scrolling sideways (nothing scrolls horizontally, navigation.md §9.2),
   // at spaces only: each token is an inline-block, so "data-site" never breaks at its hyphen;
-  // a token breaks only when it alone is wider than the block (m4).
+  // a token breaks only when it alone is wider than the block (m4). A wrapped line continues with a
+  // hanging indent (its own indent + 4ch), so a stack frame or a long call never looks like a new line.
   const pre = (
     <pre className="p-3 pr-12 font-mono text-[0.8125rem] leading-5 whitespace-pre-wrap text-fg">
       <code>
-        {code.split(/(\s+)/).map((item, i) =>
-          /^\s*$/.test(item) ? (
-            item
-          ) : (
-            // biome-ignore lint/suspicious/noArrayIndexKey: tokens of a static string.
-            <span key={i} className="inline-block max-w-full [overflow-wrap:anywhere]">
-              {item}
+        {code.split('\n').map((line, l) => {
+          const hang = `${(line.match(/^\s*/)?.[0].length ?? 0) + 4}ch`
+          return (
+            <span
+              // biome-ignore lint/suspicious/noArrayIndexKey: lines of a static string.
+              key={l}
+              className="block min-h-5"
+              style={{ paddingLeft: hang, textIndent: `-${hang}` }}
+            >
+              {line.split(/(\s+)/).map((item, i) =>
+                /^\s*$/.test(item) ? (
+                  item
+                ) : (
+                  <span
+                    // biome-ignore lint/suspicious/noArrayIndexKey: tokens of a static string.
+                    key={i}
+                    className="inline-block max-w-full indent-0 [overflow-wrap:anywhere]"
+                  >
+                    {item}
+                  </span>
+                ),
+              )}
             </span>
-          ),
-        )}
+          )
+        })}
       </code>
     </pre>
   )

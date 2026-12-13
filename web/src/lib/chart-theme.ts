@@ -175,3 +175,14 @@ export function tokensFor(dark: boolean, contrast: boolean): ChartTokens {
   if (contrast) return dark ? contrastDarkTokens : contrastLightTokens
   return dark ? darkTokens : lightTokens
 }
+
+/**
+ * Line series draw no symbols beyond two days, so a value between two gaps (a rate on a lone day with
+ * visitors) would be invisible: such series show their symbols.
+ */
+export function showLineSymbols(values: (number | null)[]): boolean {
+  return (
+    values.length <= 2 ||
+    values.some((v, i) => v != null && values[i - 1] == null && values[i + 1] == null)
+  )
+}

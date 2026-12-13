@@ -88,8 +88,15 @@ export function MetricsPanel({
     if (!daily.data) return {} as Record<string, number[]>
     const byDay = new Map(toRecords(daily.data).map((r) => [dayKey(r.date, timezone), r]))
     const days = eachDay(period)
+    // A rate is null on a day without visits: left out, never drawn as 0 (counts arrive as 0).
     return Object.fromEntries(
-      metrics.map((m) => [m, days.map((d) => Number(byDay.get(d)?.[m] ?? 0))]),
+      metrics.map((m) => [
+        m,
+        days.flatMap((d) => {
+          const v = byDay.get(d)?.[m]
+          return v == null ? [] : [Number(v)]
+        }),
+      ]),
     ) as Record<string, number[]>
   }, [daily.data, period, timezone, metrics])
 
