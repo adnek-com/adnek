@@ -271,6 +271,13 @@ func TestGroupExceptionRules(t *testing.T) {
 	if fp("TypeError", "a", lib) == fp("TypeError", "b", lib) {
 		t.Error(".min. file not grouped coarsely")
 	}
+	// An anonymous top frame (a callback) names no function: unrelated errors of one bundle must not merge.
+	for _, anon := range []string{"TypeError: x\n    at https://shop.example/assets/app.js:1:2\n    at boot (https://shop.example/assets/app.js:9:9)",
+		"@https://shop.example/assets/app.js:1:2\nboot@https://shop.example/assets/app.js:9:9"} {
+		if fp("TypeError", "x is undefined", anon) == fp("TypeError", "totally different", anon) {
+			t.Errorf("anonymous top frame grouped by its frames: %q", anon)
+		}
+	}
 
 	// Only library frames: the first ones that are not runtime count; extension and tracker frames never in-app.
 	onlyLib := "Error: x\n    at query (/srv/app/node_modules/pg/lib/client.js:1:2)\n    at node:internal/process/task_queues:95:5"
@@ -341,7 +348,7 @@ func TestJSPath(t *testing.T) {
 		"runtime~main.8e2f1c3a.js": "runtime~main.js", "vendors~main.0a1b2c3d4e5f6a7b8c9d.js": "vendors~main.js",
 		"chunk-vendors.4f5a6b7c.js": "chunk-vendors.js", "bundle.js": "bundle.js",
 		"vendors-node_modules_react-dom_index_js.js": "vendors-node_modules_react-dom_index_js.js",
-		"src_pages_Home_tsx.chunk.js": "src_pages_Home_tsx.chunk.js", "app-UserProfile-Card.js": "app-UserProfile-Card.js",
+		"src_pages_Home_tsx.chunk.js":                "src_pages_Home_tsx.chunk.js", "app-UserProfile-Card.js": "app-UserProfile-Card.js",
 		// Next.js.
 		"webpack-59c5c889f52620d6.js": "webpack.js", "framework-2c79e2a64abdb08b.js": "framework.js",
 		"main-app-1a2b3c4d5e6f7a8b.js": "main-app.js", "_app-9a8b7c6d5e4f3a2b.js": "_app.js", "[slug]-c67a75d1b6f99dc8.js": "[slug].js",
@@ -359,7 +366,7 @@ func TestJSPath(t *testing.T) {
 		}
 	}
 	for in, want := range map[string]string{
-		"webpack://shop/./src/cart.ts":                             "src/cart.ts",
+		"webpack://shop/./src/cart.ts":                              "src/cart.ts",
 		"http://localhost:5173/@fs/home/me/shop/src/cart.ts?t=1702": "home/me/shop/src/cart.ts",
 		"https://shop.example/assets/app.js#x":                      "assets/app.js",
 	} {

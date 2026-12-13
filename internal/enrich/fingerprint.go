@@ -64,8 +64,9 @@ const (
 // Dart, Apple, Kotlin/Native, C++ and Rust traces keep their groups byte for byte.
 //
 // v2 rules: network errors group per type and chunk-load errors into one group; otherwise the first five in-app frames
-// (path|function, never line or column) identify the group, minified code groups coarsely by type, message and the
-// top frame's file, and an exception without a usable stack groups by type and normalised message.
+// (path|function, never line or column) identify the group, minified code and an anonymous top frame (whose missing
+// function name would merge unrelated errors of one bundle) group coarsely by type, message and the top frame's file,
+// and an exception without a usable stack groups by type and normalised message.
 func GroupException(typ, message, stack string) (fingerprint, grouping string) {
 	typ = strings.TrimSpace(typ)
 	lines := strings.Split(stack, "\n")
@@ -90,7 +91,7 @@ func GroupException(typ, message, stack string) (fingerprint, grouping string) {
 		return hash(typ, "message", NormalizeMessage(message)), GroupingV2
 	}
 	top := frames[0]
-	if (format == fmtV8 || format == fmtGecko) && (minifiedFn.MatchString(top.fn) || strings.Contains(path.Base(top.path), ".min.")) {
+	if (format == fmtV8 || format == fmtGecko) && (top.fn == "" || minifiedFn.MatchString(top.fn) || strings.Contains(path.Base(top.path), ".min.")) {
 		return hash(typ, "minified", NormalizeMessage(message), path.Base(top.path)), GroupingV2
 	}
 	parts := append([]string{typ}, causes...)
