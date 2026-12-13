@@ -18,7 +18,7 @@ func TestCompileApps(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := "SELECT props['fingerprint'] AS d0, name AS d1, countIf(type = 'exception') AS m0, countIf(type = 'exception' AND props['fatal'] = '1') AS m1, " +
-		"uniq(visitor_id) AS m2 FROM events WHERE org_id = ? AND site_id IN (?) AND ts >= ? AND ts < ? AND type = 'exception' GROUP BY d0, d1 ORDER BY m0 DESC LIMIT 100"
+		"uniqIf(visitor_id, session_id != 0) AS m2 FROM events WHERE org_id = ? AND site_id IN (?) AND ts >= ? AND ts < ? AND type = 'exception' GROUP BY d0, d1 ORDER BY m0 DESC LIMIT 100"
 	if sql != want {
 		t.Errorf("groups:\n got %s\nwant %s", sql, want)
 	}

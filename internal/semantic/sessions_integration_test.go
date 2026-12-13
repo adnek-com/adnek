@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/testcontainers/testcontainers-go"
 	tcclickhouse "github.com/testcontainers/testcontainers-go/modules/clickhouse"
 
@@ -64,6 +65,10 @@ func TestIntegrationSessionsEquivalence(t *testing.T) {
 				time.Duration(1+g.Intn(600))*time.Second)
 		}
 		evs = g.Events(&v, at, benchdata.VisitorID(&v, day), dev, evs)
+	}
+	for i := range 60 { // exceptions without a visit (session_id 0): errors, never traffic in either mode
+		evs = append(evs, event.Event{OrgID: 1, SiteID: 1, EventID: uuid.New(), SessionID: 0, VisitorID: uint64(1)<<62 + uint64(i),
+			Timestamp: first.Add(time.Duration(i) * 3 * time.Hour), Type: event.TypeException, Name: "TypeError", Channel: "search", Country: "DE"})
 	}
 	slices.SortFunc(evs, func(a, b event.Event) int { return a.Timestamp.Compare(b.Timestamp) })
 	for b := range slices.Chunk(evs, 400) { // like the worker: visits split across insert blocks

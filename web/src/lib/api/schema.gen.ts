@@ -12102,7 +12102,7 @@ export interface operations {
             query?: {
                 /** @description First day, YYYY-MM-DD in the site's time zone; default 29 days before to. */
                 from?: string;
-                /** @description Last day (inclusive), YYYY-MM-DD in the site's time zone; default today. */
+                /** @description Last day (inclusive), YYYY-MM-DD in the site's time zone; default today. Max range 3660 days. */
                 to?: string;
                 /** @description Only exceptions from browser, server or app. */
                 source?: string;

@@ -10,7 +10,7 @@ import (
 // must change rollup.go too (and rollup_integration_test.go proves the pair equal).
 func TestRollupMirrorsMetricExpressions(t *testing.T) {
 	want := map[string][3]string{ // expr, pageExpr, sessionExpr
-		"visitors":           {"uniq(visitor_id)", "uniqIf(visitor_id, type = 'pageview')", "uniq(s_visitor)"},
+		"visitors":           {"uniqIf(visitor_id, session_id != 0)", "uniqIf(visitor_id, type = 'pageview')", "uniq(s_visitor)"},
 		"visits":             {"uniqIf(session_id, session_id != 0)", "uniqIf(session_id, type = 'pageview')", "count()"},
 		"pageviews":          {"countIf(type = 'pageview')", "", "sum(s_pv)"},
 		"events":             {"countIf(type = 'event')", "", "sum(s_ev)"},

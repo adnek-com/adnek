@@ -240,6 +240,31 @@ func TestGroupExceptionRules(t *testing.T) {
 	if fp("TypeError", "Failed to fetch", "") == fp("AbortError", "The user aborted a request.", "") {
 		t.Error("network errors of two types merged")
 	}
+	gecko := "load@https://shop.example/assets/app.js:1:2"
+	if fp("TypeError", "NetworkError when attempting to fetch resource.", gecko) != fp("TypeError", "Load failed", "") ||
+		fp("NetworkError", "A network error occurred.", "") != fp("NetworkError", "Failed to execute 'send'", v8("send")) {
+		t.Error("browser network errors split")
+	}
+	// Only the browsers' own messages of a TypeError, and only browser stacks: backends group normally.
+	network := fp("TypeError", "Failed to fetch", "")
+	for _, c := range []struct{ typ, msg, stack string }{
+		{"TypeError", "Failed to fetch rates", v8("rates")},
+		{"TypeError", "Failed to fetch rates", ""},
+		{"Error", "Failed to fetch", v8("load")},
+		{"TypeError", "Load failed for user 42", ""},
+		{"RuntimeError", "Failed to fetch", "Traceback (most recent call last):\n  File \"/srv/app/rates.py\", line 3, in load\nRuntimeError: Failed to fetch"},
+		{"TypeError", "Failed to fetch", "Traceback (most recent call last):\n  File \"/srv/app/rates.py\", line 3, in load\nTypeError: Failed to fetch"},
+		{"*errors.errorString", "Failed to fetch", "goroutine 1 [running]:\nmain.load()\n\t/srv/app/main.go:12 +0x1d"},
+		{"AbortError", "aborted", "#0 /srv/app/src/Rates.php(12): App\\Rates->load()"},
+	} {
+		if fp(c.typ, c.msg, c.stack) == network || c.typ == "AbortError" && fp(c.typ, c.msg, c.stack) == fp("AbortError", "aborted", "") {
+			t.Errorf("%s %q (%.20q) grouped as a browser network error", c.typ, c.msg, c.stack)
+		}
+	}
+	if a, b := fp("TypeError", "Failed to fetch rates", "Traceback (most recent call last):\n  File \"/srv/app/rates.py\", line 3, in load\n"),
+		fp("TypeError", "Failed to fetch users", "Traceback (most recent call last):\n  File \"/srv/app/users.py\", line 9, in load\n"); a == b {
+		t.Error("backend fetch errors at different places merged")
+	}
 	chunk := fp("ChunkLoadError", "Loading chunk 712 failed.", v8("a"))
 	for _, c := range [][2]string{{"TypeError", "Failed to fetch dynamically imported module: https://x/assets/a-1.js"},
 		{"Error", "Loading CSS chunk 9 failed. (/assets/9.css)"}, {"TypeError", "error loading dynamically imported module"},
@@ -271,6 +296,13 @@ func TestGroupExceptionRules(t *testing.T) {
 	if fp("TypeError", "a", lib) == fp("TypeError", "b", lib) {
 		t.Error(".min. file not grouped coarsely")
 	}
+	// An anonymous top frame (a callback) names no function: unrelated errors of one bundle must not merge.
+	for _, anon := range []string{"TypeError: x\n    at https://shop.example/assets/app.js:1:2\n    at boot (https://shop.example/assets/app.js:9:9)",
+		"@https://shop.example/assets/app.js:1:2\nboot@https://shop.example/assets/app.js:9:9"} {
+		if fp("TypeError", "x is undefined", anon) == fp("TypeError", "totally different", anon) {
+			t.Errorf("anonymous top frame grouped by its frames: %q", anon)
+		}
+	}
 
 	// Only library frames: the first ones that are not runtime count; extension and tracker frames never in-app.
 	onlyLib := "Error: x\n    at query (/srv/app/node_modules/pg/lib/client.js:1:2)\n    at node:internal/process/task_queues:95:5"
@@ -298,6 +330,14 @@ func TestGroupExceptionRules(t *testing.T) {
 	if fp("Error", "x", multi) != fp("Error", "x", "Error: other\n    at boot (https://s/app.js:5:5)") {
 		t.Error("message lines counted as frames")
 	}
+	// A header that looks like a Gecko frame does not make the stack Gecko.
+	mail := "Error: bad mail x@y.z:12\n    at send (https://s/app.js:1:1)\n    at boot (https://s/app.js:2:2)"
+	if f := detect(strings.Split(mail, "\n")); f != fmtV8 {
+		t.Errorf("header like a Gecko frame: format %d, want V8", f)
+	}
+	if fp("Error", "x", mail) != fp("Error", "x", "Error: y\n    at send (https://s/app.js:5:5)\n    at boot (https://s/app.js:6:6)") {
+		t.Error("the header counted as a frame")
+	}
 	eval := "Error: x\n    at eval (eval at boot (https://s/app.js:1:2), <anonymous>:1:1)"
 	if f := parseV8(strings.Split(eval, "\n")); len(f) != 1 || f[0].path != "app.js" || f[0].fn != "eval" {
 		t.Errorf("eval frame %+v", f)
@@ -324,6 +364,38 @@ func TestJSPath(t *testing.T) {
 	} {
 		if got := jsPath(in); got != want {
 			t.Errorf("jsPath(%q) = %q, want %q", in, got, want)
+		}
+	}
+	// Build hashes of real bundlers go, real names stay.
+	for in, want := range map[string]string{
+		// Vite / Rollup: base64url hashes, which may hold - and _.
+		"index-DiwrgTda.js": "index.js", "index-B_x9Lk2a.js": "index.js", "index-Cq3-ab_Z.js": "index.js",
+		"index-D-3PCk2a.js": "index.js", "index--bcdefg1.js": "index.js", "vendor-react-BkXq2mZs.js": "vendor-react.js",
+		"Home-Ck_9xQz1.js": "Home.js", "_plugin-vue_export-helper-DlAUqK2U.js": "_plugin-vue_export-helper.js",
+		"index.es-DtB2s9aQ.js": "index.es.js", "index.3f9a1c2b.js": "index.js", // Vite 2
+		// esbuild (Angular, Remix, tsup): 8 characters of base32.
+		"chunk-ABCD1234.js": "chunk.js", "chunk-KDTZLVQC.js": "chunk.js", "main-5XQ6WJ7N.js": "main.js",
+		"polyfills-2Z5Q3XGR.js": "polyfills.js", "styles-5INURTSO.css": "styles.css",
+		// webpack, Create React App, Vue CLI.
+		"main.8e2f1c3a.js": "main.js", "main.8e2f1c3a.chunk.js": "main.chunk.js", "2.8e2f1c3a.chunk.js": "<n>.chunk.js",
+		"runtime~main.8e2f1c3a.js": "runtime~main.js", "vendors~main.0a1b2c3d4e5f6a7b8c9d.js": "vendors~main.js",
+		"chunk-vendors.4f5a6b7c.js": "chunk-vendors.js", "bundle.js": "bundle.js",
+		"vendors-node_modules_react-dom_index_js.js": "vendors-node_modules_react-dom_index_js.js",
+		"src_pages_Home_tsx.chunk.js":                "src_pages_Home_tsx.chunk.js", "app-UserProfile-Card.js": "app-UserProfile-Card.js",
+		// Next.js.
+		"webpack-59c5c889f52620d6.js": "webpack.js", "framework-2c79e2a64abdb08b.js": "framework.js",
+		"main-app-1a2b3c4d5e6f7a8b.js": "main-app.js", "_app-9a8b7c6d5e4f3a2b.js": "_app.js", "[slug]-c67a75d1b6f99dc8.js": "[slug].js",
+		"117-1a2b3c4d5e6f7a8b.js": "<n>.js", "_buildManifest.js": "_buildManifest.js",
+		// Parcel.
+		"index.a1b2c3d4.js": "index.js", "src.6f7e8d9c.js": "src.js",
+		// Real names.
+		"react-dom.production.min.js": "react-dom.production.min.js", "my_module.js": "my_module.js",
+		"vendor-react.js": "vendor-react.js", "chunk-vendors.js": "chunk-vendors.js", "order-Overview.js": "order-Overview.js",
+		"bootstrap.bundle.min.js": "bootstrap.bundle.min.js", "react-dom_client.js": "react-dom_client.js",
+		"angular-route.js": "angular-route.js", "jquery-3.6.0.min.js": "jquery.min.js",
+	} {
+		if got := jsPath("assets/" + in); got != "assets/"+want {
+			t.Errorf("jsPath(%q) = %q, want assets/%s", in, got, want)
 		}
 	}
 	for in, want := range map[string]string{

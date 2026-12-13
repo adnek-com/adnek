@@ -142,13 +142,13 @@ func trackingMetrics() []Metric {
 			Description: "Distinct user ids (adnek('setUserId')) in the period.",
 			Details: "Distinct pseudonymised user ids. Only sites with user ids enabled keep them, and only for events with consent." +
 				perAction,
-			expr: "uniqIf(user_id, user_id != '')",
+			expr: "uniqIf(user_id, user_id != '' AND " + linked + ")",
 		},
 		{
 			ID: "user_visits", Name: "Visits with user id", Unit: UnitCount, GoodDirection: GoodUp,
 			Description: "Visits with at least one action that carried a user id.",
 			Details:     "Visits of signed-in visitors (see users)." + perAction,
-			expr:        "uniqIf(session_id, user_id != '')",
+			expr:        "uniqIf(session_id, user_id != '' AND " + linked + ")",
 		},
 	}
 	for _, v := range vitals {

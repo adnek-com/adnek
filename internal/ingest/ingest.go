@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -14,6 +15,7 @@ import (
 
 	"github.com/adnek-com/adnek/internal/event"
 	"github.com/adnek-com/adnek/internal/session"
+	"github.com/adnek-com/adnek/internal/sites"
 )
 
 // Writer persists enriched events (ClickHouse in production).
@@ -87,8 +89,23 @@ func (w *Worker) write(ctx context.Context, events []event.Event) error {
 	}
 }
 
-// Handle matches queue.Handler: it sorts the batch by time (in place), enriches each event,
-// assigns its session (an exception only joins a live one and otherwise stays visitless, session id 0), stamps the
+// exceptionGrace is how long an exception may precede the pageview of its visit in the same batch and still join it
+// (a page that throws while loading reports the error before its pageview is sent).
+const exceptionGrace = 2 * time.Second
+
+// sortTime orders a batch: by time, an exception as if exceptionGrace later, so on a tie or just before a pageview the
+// pageview goes first and the exception finds its visit (Live looks a timeout to both sides). Exceptions do not go
+// last: an offline batch of two visits hours apart must join a crash to the first.
+func sortTime(r event.Raw) time.Time {
+	if r.Type == event.TypeException {
+		return r.Timestamp.Add(exceptionGrace)
+	}
+	return r.Timestamp
+}
+
+// Handle matches queue.Handler: it sorts the batch by time (in place, see sortTime), enriches each event,
+// assigns its session (a website or backend exception only joins a live one and otherwise stays visitless, session id 0;
+// an app exception joins or opens one, see appException), stamps the
 // session's visit-level fields (attribution, entry page, geo, device) on it, and returns the commit that writes the
 // batch once (queue.Consume runs it while the next batch is handled; sessions are still assigned batch by batch in
 // delivery order).
@@ -116,20 +133,9 @@ func (w *Worker) Handle(ctx context.Context, batch []event.Raw) (func(context.Co
 		return nil, err
 	}
 	w.convert(batch) // currency.go
-	slices.SortStableFunc(batch, func(a, b event.Raw) int { return a.Timestamp.Compare(b.Timestamp) })
+	slices.SortStableFunc(batch, func(a, b event.Raw) int { return sortTime(a).Compare(sortTime(b)) })
 	events := make([]event.Event, len(batch))
-	// Exceptions go last: one sent just before the pageview of the same batch still finds that visit (Live looks a
-	// timeout to both sides).
-	order := make([]int, 0, len(batch))
-	for _, exc := range []bool{false, true} {
-		for i, r := range batch {
-			if (r.Type == event.TypeException) == exc {
-				order = append(order, i)
-			}
-		}
-	}
-	for _, i := range order {
-		r := batch[i]
+	for i, r := range batch {
 		if err := w.adopt(ctx, r); err != nil { // alias.go: before Enrich, which must not see the alias prop
 			return nil, err
 		}
@@ -140,7 +146,7 @@ func (w *Worker) Handle(ctx context.Context, batch []event.Raw) (func(context.Co
 			ref, rh = "", ""
 		}
 		var s session.Session
-		if r.Type == event.TypeException { // never opens a visit: joins the live one or stays visitless (session_id 0)
+		if r.Type == event.TypeException && !w.appException(ctx, r) { // never opens a visit: joins the live one or stays visitless (session_id 0)
 			live, ok, err := w.s.Live(ctx, r.SiteID, r.VisitorID, r.Timestamp)
 			if err != nil {
 				return nil, fmt.Errorf("look up session: %w", err)
@@ -188,4 +194,19 @@ func (w *Worker) Handle(ctx context.Context, batch []event.Raw) (func(context.Co
 		w.log.Debug("batch written", "events", len(events), "took", time.Since(start))
 		return nil
 	}, nil
+}
+
+// appException reports whether an exception comes from an app (props.source app, an app:// screen or an app site):
+// it keeps the visit behaviour of apps and joins or opens a visit, still passive. An app SDK sends a native crash
+// with the next launch, often as the only event of the crashed launch, and crash-free visits need it in a visit.
+func (w *Worker) appException(ctx context.Context, r event.Raw) bool {
+	if r.Props[event.PropSource] == "app" || strings.HasPrefix(r.URL, "app://") {
+		return true
+	}
+	if w.sites != nil {
+		if s, ok := w.sites.Lookup(ctx, r.SiteID); ok {
+			return s.Kind == sites.KindApp
+		}
+	}
+	return false
 }

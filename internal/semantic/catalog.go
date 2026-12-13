@@ -153,7 +153,7 @@ func DefaultCatalog() *Catalog {
 			Description: "Unique visitors in the period.",
 			Details: "Distinct visitor ids of the visits starting in the period" + periodNote + " Cookieless visitor ids rotate daily, so over multi-day ranges a returning cookieless visitor counts once per day. " +
 				"Under page, URL or title only visitors with a pageview of that page count, so per-page visitors never exceed pageviews.",
-			expr: "uniq(visitor_id)", pageExpr: "uniqIf(visitor_id, type = 'pageview')", sessionExpr: "uniq(s_visitor)",
+			expr: "uniqIf(visitor_id, " + linked + ")", pageExpr: "uniqIf(visitor_id, type = 'pageview')", sessionExpr: "uniq(s_visitor)",
 		},
 		{
 			ID: "visits", Name: "Visits", Unit: UnitCount, GoodDirection: GoodUp,

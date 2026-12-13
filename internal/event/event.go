@@ -97,9 +97,9 @@ var VitalProps = []string{"lcp", "inp", "cls", "fcp", "ttfb"}
 // no action of their own: they do not count as actions (bounce rate). Product
 // views (TypeProductView) annotate a page, engagement (TypeEngagement) closes one, content impressions
 // (TypeContentImpression) record what was seen, app installs and updates (TypeAppInstall, TypeAppUpdate) mark a
-// launch, refunds (TypeRefund) correct an order, exceptions (TypeException) report an error (they never open a
-// visit either: ingest stores one without a live visit with session_id 0). The visits_mv view (ClickHouse 00030) and
-// storage/clickhouse.visitsSelect repeat the list.
+// launch, refunds (TypeRefund) correct an order, exceptions (TypeException) report an error (one of a website or
+// backend never opens a visit: ingest stores it without a live visit with session_id 0; an app's may). The visits_mv
+// view (ClickHouse 00030) and storage/clickhouse.visitsSelect repeat the list.
 const PassiveTypesSQL = "('product_view', 'page_engagement', 'content_impression', 'app_install', 'app_update', 'refund', 'exception')" //nolint:gosec // G101 false positive: event type names, no credentials
 
 // PropStatus is the pageview prop carrying the page's HTTP status ("404" for not-found pages, sent by

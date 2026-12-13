@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/adnek-com/adnek/internal/audit"
 	"github.com/adnek-com/adnek/internal/querylimit"
 	"github.com/adnek-com/adnek/internal/semantic"
 	"github.com/adnek-com/adnek/internal/sites"
@@ -81,7 +82,8 @@ func TestSetErrorGroupState(t *testing.T) {
 		return &semantic.ExceptionGroup{Fingerprint: fp, Events: 41}, nil
 	}
 	store := &fakeErrorStates{}
-	api := newTestAPIWith(t, Options{Exception: exc, ErrorStates: store})
+	log := &auditLog{}
+	api := newTestAPIWith(t, Options{Exception: exc, ErrorStates: store, Audit: &audit.Writer{Store: log}})
 	const path = "/api/v1/sites/1/error-groups/%s/state"
 	resp := api.Put(fmt.Sprintf(path, "0123456789abcdef"), bearer("writer"), map[string]any{"state": "ignored", "ignore_count": 10, "note": " JIRA-7 "})
 	if resp.Code != http.StatusOK || !strings.Contains(resp.Body.String(), `"state":"ignored"`) || !strings.Contains(resp.Body.String(), `"ignore_count":10`) {
@@ -90,6 +92,11 @@ func TestSetErrorGroupState(t *testing.T) {
 	if s := store.got[0]; s.OrgID != 1 || s.SiteID != 1 || s.IgnoreBase != 41 || s.Note != "JIRA-7" || s.Fingerprint != "0123456789abcdef" {
 		t.Errorf("stored %+v", s)
 	}
+	if got := log.actions(); len(got) != 1 || got[0] != "error_group.state_set:error_group" ||
+		log.evs[0].TargetID != "0123456789abcdef" || log.evs[0].SiteID != 1 || log.evs[0].Details["state"] != "ignored" {
+		t.Errorf("audit = %v %+v", got, log.evs)
+	}
+	log.evs = nil
 	for name, tc := range map[string]struct {
 		fp, tok string
 		body    map[string]any
@@ -112,5 +119,15 @@ func TestSetErrorGroupState(t *testing.T) {
 	}
 	if resp := api.Put(fmt.Sprintf("/api/v1/sites/2/error-groups/%s/state", "0123456789abcdef"), bearer("writer"), map[string]any{"state": "open"}); resp.Code != http.StatusNotFound {
 		t.Errorf("foreign site: %d", resp.Code)
+	}
+}
+
+// The period is bounded like the other reports (the engine checks it before any query): 422.
+func TestListErrorGroupsRange(t *testing.T) {
+	eng := semantic.NewEngine(nil, semantic.DefaultCatalog(), time.Second) // never queried
+	api := newTestAPIWith(t, Options{ErrorGroups: eng.ErrorGroups})
+	resp := api.Get("/api/v1/sites/1/error-groups?from=2010-01-01&to=2026-12-07", bearer("org1"))
+	if resp.Code != http.StatusUnprocessableEntity || !strings.Contains(resp.Body.String(), "range must not exceed 3660 days") {
+		t.Errorf("status = %d: %s", resp.Code, resp.Body)
 	}
 }
