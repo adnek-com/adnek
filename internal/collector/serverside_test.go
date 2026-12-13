@@ -84,7 +84,8 @@ func TestParseCloudFront(t *testing.T) {
 	}
 	rec, res := lp.parse("2026-10-10\t13:55:36\tFRA56-C1\t512\t203.0.113.7\tGET\td111.cloudfront.net\t/docs\t200\t-\tMozilla/5.0%20(compatible;%20Googlebot/2.1)\tq=1\t-\tHit\tREQ123==\tshop.de\thttps")
 	want := logRecord{ip: netip.MustParseAddr("203.0.113.7"), at: time.Date(2026, 10, 10, 13, 55, 36, 0, time.UTC), method: "GET",
-		scheme: "https", host: "shop.de", uri: "/docs?q=1", status: 200, ua: "Mozilla/5.0 (compatible; Googlebot/2.1)", key: "REQ123=="}
+		scheme: "https", host: "shop.de", uri: "/docs?q=1", status: 200, ua: "Mozilla/5.0 (compatible; Googlebot/2.1)", key: "REQ123==",
+		source: event.BotSourceCloudFront} // auto-detected: still a CloudFront bot hit
 	if res != recOK || rec != want {
 		t.Errorf("got %+v (%d)\nwant %+v", rec, res, want)
 	}
@@ -96,7 +97,7 @@ func TestParseCloudflare(t *testing.T) {
 			`"ClientRequestUserAgent":"x","EdgeResponseStatus":200,"EdgeStartTimestamp":` + ts + `,"RayID":"8f00","VerifiedBotCategory":"AI Assistant",` +
 			`"RequestHeaders":{"signature-agent":"\"https://chatgpt.com\""}}`)
 		if res != recOK || !rec.at.Equal(time.Date(2026, 10, 10, 13, 55, 36, 0, time.UTC)) || rec.key != "8f00" || rec.botCat != bots.AIUser ||
-			rec.agent != `"https://chatgpt.com"` || rec.uri != "/a?b=1" || rec.host != "shop.de" {
+			rec.agent != `"https://chatgpt.com"` || rec.uri != "/a?b=1" || rec.host != "shop.de" || rec.source != event.BotSourceCloudflare {
 			t.Errorf("%s: %+v (%d)", ts, rec, res)
 		}
 	}

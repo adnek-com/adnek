@@ -133,7 +133,7 @@ func (s ServerIngest) serve(w http.ResponseWriter, r *http.Request, cloudflare b
 		return
 	}
 	imp := &importer{c: s.C, targets: targets, now: s.C.o.Now().UTC(), pageviews: !cloudflare, scheme: "https",
-		source: event.BotSourceCloudflare, byHost: map[string]*sites.Site{}, salts: map[string][]byte{},
+		byHost: map[string]*sites.Site{}, salts: map[string][]byte{},
 		res: IngestResult{Skipped: map[string]int{}}}
 	if v := q.Get("pageviews"); v != "" {
 		if imp.pageviews, err = strconv.ParseBool(v); err != nil {
@@ -157,10 +157,6 @@ func (s ServerIngest) serve(w http.ResponseWriter, r *http.Request, cloudflare b
 			return
 		}
 		parse = lp.parse
-		imp.source = event.BotSourceLog
-		if q.Get("format") == "cloudfront" {
-			imp.source = event.BotSourceCloudFront
-		}
 	}
 
 	rc := http.NewResponseController(w) // big logs take longer than the server's read timeout
@@ -268,7 +264,6 @@ type importer struct {
 	now       time.Time
 	pageviews bool // people's requests become pageviews (else only bot hits)
 	scheme    string
-	source    string
 	exclude   []string
 	byHost    map[string]*sites.Site // nil value: no target
 	salts     map[string][]byte      // per event day
@@ -318,7 +313,7 @@ func (imp *importer) line(ctx context.Context, line string, parse func(string) (
 	if cat != "" {
 		raw := event.Raw{EventID: id, OrgID: site.OrgID, SiteID: site.ID, Timestamp: rec.at, Type: event.TypeBotHit,
 			URL: stripParams(pageURL, priv),
-			Bot: &event.BotHit{Name: name, Category: cat, Status: uint16(min(max(rec.status, 0), 999)), Source: imp.source}} //nolint:gosec // clamped to 0-999
+			Bot: &event.BotHit{Name: name, Category: cat, Status: uint16(min(max(rec.status, 0), 999)), Source: cmp.Or(rec.source, event.BotSourceLog)}} //nolint:gosec // clamped to 0-999
 		if err := imp.publish(ctx, raw); err != nil {
 			return err
 		}

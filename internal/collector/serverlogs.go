@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/adnek-com/adnek/internal/bots"
+	"github.com/adnek-com/adnek/internal/event"
 )
 
 // logRecord is one request of a server log.
@@ -35,6 +36,7 @@ type logRecord struct {
 	agent   string // Signature-Agent header (Web Bot Auth), when the log carries it
 	botCat  string // the CDN's verified bot category as a bots category; "" when none
 	key     string // what identifies the request for the deduplication: request id, else the line
+	source  string // the bot hit source: event.BotSourceCloudFront or BotSourceCloudflare; "" for other logs (BotSourceLog)
 }
 
 // Parse outcomes.
@@ -256,7 +258,7 @@ func (lp *logParser) parseW3C(line string) (logRecord, int) {
 		}
 		return ""
 	}
-	rec := logRecord{key: line, method: get("cs-method"), scheme: get("cs-protocol"), uri: get("cs-uri-stem"),
+	rec := logRecord{key: line, source: event.BotSourceCloudFront, method: get("cs-method"), scheme: get("cs-protocol"), uri: get("cs-uri-stem"),
 		referer: w3cDecode(get("cs(Referer)")), ua: w3cDecode(get("cs(User-Agent)")),
 		host: cleanHost(cmp.Or(get("x-host-header"), get("cs(Host)")))}
 	rec.at, _ = time.Parse("2006-01-02 15:04:05", get("date")+" "+get("time"))
@@ -309,7 +311,7 @@ func parseCloudflare(line string) (logRecord, int) {
 	if err := json.Unmarshal([]byte(line), &l); err != nil || l.ClientRequestURI == "" {
 		return logRecord{}, recInvalid // also Logpush's test upload ({"content":"test"})
 	}
-	rec := logRecord{key: cmp.Or(l.RayID, line), method: l.ClientRequestMethod, scheme: l.ClientRequestScheme,
+	rec := logRecord{key: cmp.Or(l.RayID, line), source: event.BotSourceCloudflare, method: l.ClientRequestMethod, scheme: l.ClientRequestScheme,
 		host: cleanHost(l.ClientRequestHost), uri: l.ClientRequestURI, status: l.EdgeResponseStatus,
 		referer: l.ClientRequestReferer, ua: l.ClientRequestUserAgent, at: cfTime(l.EdgeStartTimestamp)}
 	rec.ip, _ = netip.ParseAddr(l.ClientIP)
