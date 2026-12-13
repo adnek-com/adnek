@@ -110,10 +110,14 @@ func (c *Catalog) WithSessionTimeout(d time.Duration) *Catalog {
 // event-level filters or goals read the sessions table instead (sessionRow, sessionMerge).
 // Product views are no action of their own (they annotate a page); the ecommerce counters s_ord, s_cart and s_rev
 // always cover the whole visit.
-const sessionInner = "SELECT session_id, any(visitor_id) AS s_visitor, min(ts) AS s_start, countIf(type NOT IN ('product_view', 'page_engagement', 'content_impression')) AS s_actions," +
+// The app counters s_inst, s_upd, s_exc and s_crash follow the match like s_pv; s_crashed (the visit crashed, for the
+// crash-free shares) always covers the whole visit (apps.go).
+const sessionInner = "SELECT session_id, any(visitor_id) AS s_visitor, min(ts) AS s_start, countIf(type NOT IN " + passiveTypes + ") AS s_actions," +
 	" countIf(type = 'pageview'%[1]s) AS s_pv, countIf(type = 'event'%[1]s) AS s_ev, countIf(type = 'outlink'%[1]s) AS s_ol," +
 	" countIf(type = 'download'%[1]s) AS s_dl, (toUnixTimestamp64Milli(max(ts)) - toUnixTimestamp64Milli(min(ts))) / 1000 AS s_dur," +
-	" countIf(type = 'order') AS s_ord, countIf(type = 'cart_update') AS s_cart, sumIf(revenue, type = 'order') AS s_rev"
+	" countIf(type = 'order') AS s_ord, countIf(type = 'cart_update') AS s_cart, sumIf(revenue, type = 'order') AS s_rev" +
+	", countIf(type = 'app_install'%[1]s) AS s_inst, countIf(type = 'app_update'%[1]s) AS s_upd, countIf(" + exceptionRows + "%[1]s) AS s_exc," +
+	" countIf(" + crashRows + "%[1]s) AS s_crash, countIf(" + crashRows + ") AS s_crashed"
 
 // sessionRow and sessionMerge produce the same columns as sessionInner from the sessions table (ClickHouse
 // migration 00004): one row per visit and UTC day, filled by a materialized view. sessionRow reads a visit
@@ -122,11 +126,13 @@ const sessionInner = "SELECT session_id, any(visitor_id) AS s_visitor, min(ts) A
 const (
 	sessionRow = "SELECT session_id, visitor_id AS s_visitor, start AS s_start, actions AS s_actions, pageviews AS s_pv," +
 		" events AS s_ev, outlinks AS s_ol, downloads AS s_dl, (toUnixTimestamp64Milli(end) - toUnixTimestamp64Milli(start)) / 1000 AS s_dur," +
-		" orders AS s_ord, carts AS s_cart, revenue AS s_rev"
+		" orders AS s_ord, carts AS s_cart, revenue AS s_rev" +
+		", installs AS s_inst, updates AS s_upd, exceptions AS s_exc, crashes AS s_crash, crashes AS s_crashed"
 	sessionMerge = "SELECT session_id, any(visitor_id) AS s_visitor, min(start) AS s_start, sum(actions) AS s_actions, sum(pageviews) AS s_pv," +
 		" sum(events) AS s_ev, sum(outlinks) AS s_ol, sum(downloads) AS s_dl," +
 		" (toUnixTimestamp64Milli(max(end)) - toUnixTimestamp64Milli(min(start))) / 1000 AS s_dur," +
-		" sum(orders) AS s_ord, sum(carts) AS s_cart, sum(revenue) AS s_rev"
+		" sum(orders) AS s_ord, sum(carts) AS s_cart, sum(revenue) AS s_rev" +
+		", sum(installs) AS s_inst, sum(updates) AS s_upd, sum(exceptions) AS s_exc, sum(crashes) AS s_crash, sum(crashes) AS s_crashed"
 )
 
 // periodNote is the period rule of the count metrics: one number alone, next to visit-level metrics and as a totals
@@ -302,6 +308,7 @@ func DefaultCatalog() *Catalog {
 	metrics, dims = append(metrics, ecommerceMetrics()...), append(dims, ecommerceDimensions()...)
 	dims = append(dims, engagementDimensions()...)
 	metrics, dims = append(metrics, trackingMetrics()...), append(dims, trackingDimensions()...) // tracking.go
+	metrics, dims = append(metrics, appMetrics()...), append(dims, appDimensions()...)         // apps.go
 	c := &Catalog{metrics: metrics, dimensions: dims, metricByID: map[string]Metric{}, dimByID: map[string]Dimension{},
 		visitGap: 30 * time.Minute} // the ADNEK_SESSION_TIMEOUT default
 	for _, m := range metrics {

@@ -156,7 +156,7 @@ func Handler(o Options) http.Handler {
 	readOnly := &mcp.ToolAnnotations{ReadOnlyHint: true, IdempotentHint: true}
 	mcp.AddTool(srv, &mcp.Tool{
 		Name: "list_sites", Title: "List sites", Annotations: readOnly,
-		Description: "List the websites/apps (sites) tracked in your organization with id, name, domain, timezone, currency (ISO 4217 of revenue values) and first_event_at/last_event_at (null = no data received yet; query only within that range), profile (website, shop, saas, landing) and modules (the feature areas that are on, e.g. ecommerce, funnels, performance; data of off modules is still collected and queryable). Use the id in query's site_ids and the timezone as query's timezone.",
+		Description: "List the websites/apps (sites) tracked in your organization with id, name, domain, timezone, currency (ISO 4217 of revenue values) and first_event_at/last_event_at (null = no data received yet; query only within that range), profile (website, shop, saas, landing, app) and modules (the feature areas that are on, e.g. ecommerce, funnels, performance; data of off modules is still collected and queryable). Use the id in query's site_ids and the timezone as query's timezone.",
 	}, t.listSites)
 	mcp.AddTool(srv, &mcp.Tool{
 		Name: "get_catalog", Title: "Get metric and dimension catalog", Annotations: readOnly,

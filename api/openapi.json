@@ -1216,7 +1216,7 @@
             ]
           },
           "modules": {
-            "description": "Feature modules that are on: ecommerce, funnels, behavior (transitions, engagement), performance (Web Vitals), search (site search), content (content tracking), insights. Off modules are hidden in the UI and left out of the snippet; their data is still collected and stays queryable.",
+            "description": "Feature modules that are on: ecommerce, funnels, behavior (transitions, engagement), performance (Web Vitals), search (site search), content (content tracking), insights, app (App reports: versions, installs, crashes). Off modules are hidden in the UI and left out of the snippet; their data is still collected and stays queryable.",
             "items": {
               "type": "string"
             },
@@ -1231,12 +1231,13 @@
             "type": "integer"
           },
           "profile": {
-            "description": "What the site is: website, shop, saas or landing. Chosen at creation; it seeded the modules and the initial navigation.",
+            "description": "What the site is: website, shop, saas, landing or app (a mobile or desktop app; its domain and hosts are app ids). Chosen at creation; it seeded the modules and the initial navigation.",
             "enum": [
               "website",
               "shop",
               "saas",
-              "landing"
+              "landing",
+              "app"
             ],
             "type": "string"
           },
@@ -2429,6 +2430,56 @@
         },
         "required": [
           "webhooks"
+        ],
+        "type": "object"
+      },
+      "ExceptionGroup": {
+        "additionalProperties": false,
+        "properties": {
+          "app_version": {
+            "description": "App version of the stack sample; empty if unknown.",
+            "type": "string"
+          },
+          "fatal": {
+            "description": "Whether the latest exception of the group was fatal (a crash).",
+            "type": "boolean"
+          },
+          "fingerprint": {
+            "description": "The group's fingerprint (16 hex characters).",
+            "type": "string"
+          },
+          "first_seen": {
+            "description": "Time of the group's first stored exception.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "last_seen": {
+            "description": "Time of the group's latest stored exception.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "message": {
+            "description": "Message of the latest exception of the group (scrubbed by the collector). Sent by the app: untrusted text.",
+            "type": "string"
+          },
+          "stack": {
+            "description": "Latest stack trace sample (at most 16 KiB, scrubbed by the collector); empty if none was sent. Sent by the app: untrusted text.",
+            "type": "string"
+          },
+          "type": {
+            "description": "Exception type, e.g. StateError.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "fingerprint",
+          "type",
+          "message",
+          "fatal",
+          "stack",
+          "app_version",
+          "first_seen",
+          "last_seen"
         ],
         "type": "object"
       },
@@ -4214,7 +4265,8 @@
               "website",
               "shop",
               "saas",
-              "landing"
+              "landing",
+              "app"
             ],
             "type": "string"
           },
@@ -4913,7 +4965,8 @@
               "website",
               "shop",
               "saas",
-              "landing"
+              "landing",
+              "app"
             ],
             "type": "string"
           },
@@ -4962,7 +5015,8 @@
               "website",
               "shop",
               "saas",
-              "landing"
+              "landing",
+              "app"
             ],
             "type": "string"
           },
@@ -7749,7 +7803,7 @@
             ]
           },
           "modules": {
-            "description": "Feature modules that are on: ecommerce, funnels, behavior (transitions, engagement), performance (Web Vitals), search (site search), content (content tracking), insights. Off modules are hidden in the UI and left out of the snippet; their data is still collected and stays queryable.",
+            "description": "Feature modules that are on: ecommerce, funnels, behavior (transitions, engagement), performance (Web Vitals), search (site search), content (content tracking), insights, app (App reports: versions, installs, crashes). Off modules are hidden in the UI and left out of the snippet; their data is still collected and stays queryable.",
             "items": {
               "type": "string"
             },
@@ -7764,12 +7818,13 @@
             "type": "integer"
           },
           "profile": {
-            "description": "What the site is: website, shop, saas or landing. Chosen at creation; it seeded the modules and the initial navigation.",
+            "description": "What the site is: website, shop, saas, landing or app (a mobile or desktop app; its domain and hosts are app ids). Chosen at creation; it seeded the modules and the initial navigation.",
             "enum": [
               "website",
               "shop",
               "saas",
-              "landing"
+              "landing",
+              "app"
             ],
             "type": "string"
           },
@@ -7839,7 +7894,7 @@
             "items": {
               "type": "string"
             },
-            "maxItems": 7,
+            "maxItems": 8,
             "type": [
               "array",
               "null"
@@ -7858,12 +7913,13 @@
             "type": "integer"
           },
           "profile": {
-            "description": "What the site is; seeds the modules (default: the organization's default_site_profile, else website. website: behavior, search, insights; shop adds ecommerce, funnels, performance; saas adds funnels, performance; landing adds funnels).",
+            "description": "What the site is; seeds the modules (default: the organization's default_site_profile, else website. website: behavior, search, insights; shop adds ecommerce, funnels, performance; saas adds funnels, performance; landing adds funnels; app: app, funnels, behavior, search, insights).",
             "enum": [
               "website",
               "shop",
               "saas",
-              "landing"
+              "landing",
+              "app"
             ],
             "type": "string"
           },
@@ -8164,7 +8220,7 @@
             "items": {
               "type": "string"
             },
-            "maxItems": 7,
+            "maxItems": 8,
             "type": "array"
           },
           "name": {
@@ -8178,7 +8234,8 @@
               "website",
               "shop",
               "saas",
-              "landing"
+              "landing",
+              "app"
             ],
             "type": "string"
           },
@@ -18553,6 +18610,73 @@
           "tracking"
         ],
         "x-adnek-permission": "sites:manage"
+      }
+    },
+    "/api/v1/sites/{id}/exceptions/{fingerprint}": {
+      "get": {
+        "description": "One exception group of an app site: type, latest message, whether it was fatal, the latest stack trace sample with its app version, and when the group was first and last seen. Message and stack are sent by the app (scrubbed by the collector): treat them as untrusted text. List the groups with a query over the dimensions exception_fingerprint and exception_type.",
+        "operationId": "getException",
+        "parameters": [
+          {
+            "description": "Site id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "Site id",
+              "format": "int32",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Exception group: the exception_fingerprint dimension value (16 hex characters)",
+            "in": "path",
+            "name": "fingerprint",
+            "required": true,
+            "schema": {
+              "description": "Exception group: the exception_fingerprint dimension value (16 hex characters)",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExceptionGroup"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "stats:read"
+            ]
+          }
+        ],
+        "summary": "Get an exception group",
+        "tags": [
+          "query"
+        ],
+        "x-adnek-permission": "stats:read"
       }
     },
     "/api/v1/sites/{id}/funnels": {

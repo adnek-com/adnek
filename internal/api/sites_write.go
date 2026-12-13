@@ -43,8 +43,8 @@ type SiteCreate struct {
 	// TrackingHost and TrackingHostStrict: docs/tracking/multi-domain.md.
 	TrackingHost       string   `json:"tracking_host,omitempty" maxLength:"2048" doc:"Optional first-party tracking host, e.g. adnek.example.com for www.example.com: the site domain's registrable domain or a subdomain of it, not the adnek admin host, and not used by another organization (409)."`
 	TrackingHostStrict bool     `json:"tracking_host_strict,omitempty" doc:"Accept this site's events only via tracking_host."`
-	Profile            string   `json:"profile,omitempty" enum:"website,shop,saas,landing" doc:"What the site is; seeds the modules (default: the organization's default_site_profile, else website. website: behavior, search, insights; shop adds ecommerce, funnels, performance; saas adds funnels, performance; landing adds funnels)."`
-	Modules            []string `json:"modules,omitempty" maxItems:"7" doc:"Feature modules to turn on instead of the profile's (see the site's modules field)."`
+	Profile            string   `json:"profile,omitempty" enum:"website,shop,saas,landing,app" doc:"What the site is; seeds the modules (default: the organization's default_site_profile, else website. website: behavior, search, insights; shop adds ecommerce, funnels, performance; saas adds funnels, performance; landing adds funnels; app: app, funnels, behavior, search, insights)."`
+	Modules            []string `json:"modules,omitempty" maxItems:"8" doc:"Feature modules to turn on instead of the profile's (see the site's modules field)."`
 }
 
 // SiteCreateInput is the request of createSite.
@@ -74,8 +74,8 @@ type SitePatch struct {
 	TrackingHost       *string   `json:"tracking_host,omitempty" maxLength:"2048" doc:"First-party tracking host (same rules as createSite); empty string removes it and turns strict mode off."`
 	TrackingHostStrict *bool     `json:"tracking_host_strict,omitempty" doc:"Accept this site's events only via tracking_host (needs one)."`
 	EcommerceEnabled   *bool     `json:"ecommerce_enabled,omitempty" doc:"Turn the ecommerce module on or off (same as adding it to or removing it from modules)"`
-	Profile            *string   `json:"profile,omitempty" enum:"website,shop,saas,landing" doc:"What the site is (initial navigation state); changing it leaves the modules as they are."`
-	Modules            *[]string `json:"modules,omitempty" maxItems:"7" doc:"The complete list of feature modules that are on (replaces the current list). Data collection is not affected."`
+	Profile            *string   `json:"profile,omitempty" enum:"website,shop,saas,landing,app" doc:"What the site is (initial navigation state); changing it leaves the modules as they are."`
+	Modules            *[]string `json:"modules,omitempty" maxItems:"8" doc:"The complete list of feature modules that are on (replaces the current list). Data collection is not affected."`
 }
 
 // SitePatchInput is the request of updateSite.

@@ -83,6 +83,9 @@ type Options struct {
 	Transitions semantic.TransitionsFunc
 	// Orders lists a site's ecommerce orders (semantic.Engine.Orders behind the query limit); nil: listOrders answers 503.
 	Orders semantic.OrdersFunc
+	// Exception reads an exception group of an app site (semantic.Engine.Exception behind the query limit); nil:
+	// getException answers 503.
+	Exception semantic.ExceptionFunc
 	// Orgs creates, renames and deletes organizations (orgs_manage.go); nil: those endpoints answer 503.
 	Orgs OrgStore
 	// ResourceOrgs resolves the org of a resource addressed by id in the path, before it is read (row-level security
@@ -146,7 +149,7 @@ type Site struct {
 	sites.Site
 	FirstEventAt *time.Time `json:"first_event_at" doc:"Time of the first received event; null if none yet"`
 	LastEventAt  *time.Time `json:"last_event_at" doc:"Time of the latest received event; null if none yet"`
-	Modules      []string   `json:"modules" nullable:"false" doc:"Feature modules that are on: ecommerce, funnels, behavior (transitions, engagement), performance (Web Vitals), search (site search), content (content tracking), insights. Off modules are hidden in the UI and left out of the snippet; their data is still collected and stays queryable."`
+	Modules      []string   `json:"modules" nullable:"false" doc:"Feature modules that are on: ecommerce, funnels, behavior (transitions, engagement), performance (Web Vitals), search (site search), content (content tracking), insights, app (App reports: versions, installs, crashes). Off modules are hidden in the UI and left out of the snippet; their data is still collected and stays queryable."`
 }
 
 // SiteOutput is the response of getSite.
@@ -350,6 +353,7 @@ func Register(mux *http.ServeMux, o Options) huma.API {
 	registerTransitions(api, h)
 	registerNetwork(api, h) // network.go: site network, domain check, preferences
 	registerEcommerce(api, h)
+	registerApps(api, h)
 	registerGoals(api, h)
 	registerFunnels(api, h)
 	registerPrivacy(api, h)

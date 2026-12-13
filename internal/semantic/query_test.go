@@ -22,10 +22,12 @@ func innerMatch(m string) string {
 	if m != "" {
 		m = " AND (" + m + ")"
 	}
-	return "SELECT session_id, any(visitor_id) AS s_visitor, min(ts) AS s_start, countIf(type NOT IN ('product_view', 'page_engagement', 'content_impression')) AS s_actions," +
+	return "SELECT session_id, any(visitor_id) AS s_visitor, min(ts) AS s_start, countIf(type NOT IN ('product_view', 'page_engagement', 'content_impression', 'app_install', 'app_update')) AS s_actions," +
 		" countIf(type = 'pageview'" + m + ") AS s_pv, countIf(type = 'event'" + m + ") AS s_ev, countIf(type = 'outlink'" + m + ") AS s_ol," +
 		" countIf(type = 'download'" + m + ") AS s_dl, (toUnixTimestamp64Milli(max(ts)) - toUnixTimestamp64Milli(min(ts))) / 1000 AS s_dur," +
-		" countIf(type = 'order') AS s_ord, countIf(type = 'cart_update') AS s_cart, sumIf(revenue, type = 'order') AS s_rev"
+		" countIf(type = 'order') AS s_ord, countIf(type = 'cart_update') AS s_cart, sumIf(revenue, type = 'order') AS s_rev" +
+		", countIf(type = 'app_install'" + m + ") AS s_inst, countIf(type = 'app_update'" + m + ") AS s_upd, countIf(type = 'exception'" + m + ") AS s_exc," +
+		" countIf(type = 'exception' AND props['fatal'] = '1'" + m + ") AS s_crash, countIf(type = 'exception' AND props['fatal'] = '1') AS s_crashed"
 }
 
 var inner = innerMatch("")
@@ -34,9 +36,11 @@ var inner = innerMatch("")
 // filter SQL filter ("" or " AND ..."), with the default 30-minute visit gap.
 func sessionsFrom(filter string, cols ...string) string {
 	row := "SELECT session_id, visitor_id AS s_visitor, start AS s_start, actions AS s_actions, pageviews AS s_pv, events AS s_ev, outlinks AS s_ol, downloads AS s_dl," +
-		" (toUnixTimestamp64Milli(end) - toUnixTimestamp64Milli(start)) / 1000 AS s_dur, orders AS s_ord, carts AS s_cart, revenue AS s_rev"
+		" (toUnixTimestamp64Milli(end) - toUnixTimestamp64Milli(start)) / 1000 AS s_dur, orders AS s_ord, carts AS s_cart, revenue AS s_rev" +
+		", installs AS s_inst, updates AS s_upd, exceptions AS s_exc, crashes AS s_crash, crashes AS s_crashed"
 	merged := "SELECT session_id, any(visitor_id) AS s_visitor, min(start) AS s_start, sum(actions) AS s_actions, sum(pageviews) AS s_pv, sum(events) AS s_ev, sum(outlinks) AS s_ol, sum(downloads) AS s_dl," +
-		" (toUnixTimestamp64Milli(max(end)) - toUnixTimestamp64Milli(min(start))) / 1000 AS s_dur, sum(orders) AS s_ord, sum(carts) AS s_cart, sum(revenue) AS s_rev"
+		" (toUnixTimestamp64Milli(max(end)) - toUnixTimestamp64Milli(min(start))) / 1000 AS s_dur, sum(orders) AS s_ord, sum(carts) AS s_cart, sum(revenue) AS s_rev" +
+		", sum(installs) AS s_inst, sum(updates) AS s_upd, sum(exceptions) AS s_exc, sum(crashes) AS s_crash, sum(crashes) AS s_crashed"
 	for i, c := range cols {
 		row += ", " + c + " AS d" + string(rune('0'+i))
 		merged += ", any(" + c + ") AS d" + string(rune('0'+i))
@@ -216,7 +220,7 @@ func TestCompile(t *testing.T) {
 				Filters: []Filter{{Dimension: "event_name", Op: "eq", Values: []string{"signup"}}}},
 			wantSQL: "SELECT sum(s_pv) AS m0, sum(s_ev) AS m1, round(100 * countIf(s_actions = 1) / count(), 1) AS m2 FROM (" + innerMatch("name = ?") +
 				" FROM events WHERE org_id = ? AND site_id IN (?) AND ts >= ? AND ts < ? GROUP BY session_id HAVING s_start >= ? AND s_start < ? AND countIf(name = ?) > 0) ORDER BY m0 DESC LIMIT 100",
-			wantArgs: append([]any{"signup", "signup", "signup", "signup"}, append(day1Visits[:6:6], "signup")...),
+			wantArgs: append([]any{"signup", "signup", "signup", "signup", "signup", "signup", "signup", "signup"}, append(day1Visits[:6:6], "signup")...),
 		},
 		{
 			name: "session mode with visit dimensions, bucket of visit start, WHERE and HAVING filters, totals",
@@ -239,6 +243,7 @@ func TestCompile(t *testing.T) {
 				" AND countIf(name IN (?, ?)) = 0 AND countIf(props[?] = ?) = 0 AND countIf(position(title, ?) > 0) = 0)" +
 				" GROUP BY t, d0, d1 WITH TOTALS ORDER BY m0 ASC LIMIT 100",
 			wantArgs: []any{"/blog", "example.com", "/blog", "example.com", "/blog", "example.com", "/blog", "example.com",
+				"/blog", "example.com", "/blog", "example.com", "/blog", "example.com", "/blog", "example.com",
 				uint32(7), uint32(1), utc("2026-06-29T22:00:00Z"), utc("2026-07-02T22:00:00Z"), "DE",
 				utc("2026-06-30T22:00:00Z"), utc("2026-07-01T22:00:00Z"), "/blog", "example.com", "a", "b", "plan", "free", "404"},
 		},
@@ -259,7 +264,7 @@ func TestCompile(t *testing.T) {
 				}},
 			wantSQL: "SELECT round(100 * countIf(s_actions = 1) / count(), 1) AS m0 FROM (" + innerMatch("path = ?") +
 				" FROM events WHERE org_id = ? AND site_id IN (?) AND ts >= ? AND ts < ? AND utm_source = ? GROUP BY session_id HAVING s_start >= ? AND s_start < ? AND countIf(type = 'pageview' AND path = ?) > 0) ORDER BY m0 DESC LIMIT 100",
-			wantArgs: []any{inj, inj, inj, inj, uint32(7), uint32(1), utc("2025-12-31T00:00:00Z"), utc("2026-01-03T00:00:00Z"),
+			wantArgs: []any{inj, inj, inj, inj, inj, inj, inj, inj, uint32(7), uint32(1), utc("2025-12-31T00:00:00Z"), utc("2026-01-03T00:00:00Z"),
 				"' UNION SELECT * FROM system.users --", utc("2026-01-01T00:00:00Z"), utc("2026-01-02T00:00:00Z"), inj},
 		},
 		{
@@ -442,7 +447,7 @@ func TestCatalogMetadata(t *testing.T) {
 	}
 	wantSession := []string{"entry_page", "exit_page", "referrer_host", "channel", "search_engine", "social_network", "utm_source", "utm_medium", "utm_campaign", "utm_term", "utm_content",
 		"country", "region", "city", "device_type", "os", "browser", "browser_version", "screen", "language", "site",
-		"visit_hour", "visit_weekday", "visit_duration", "visit_actions", "engagement", "visitor_type", "visit_number"}
+		"visit_hour", "visit_weekday", "visit_duration", "visit_actions", "engagement", "visitor_type", "visit_number", "app_version", "app_build", "platform"}
 	if !reflect.DeepEqual(session, wantSession) {
 		t.Errorf("session-level dimensions = %v, want %v", session, wantSession)
 	}

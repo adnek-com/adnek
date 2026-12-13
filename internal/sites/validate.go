@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/netip"
 	"net/url"
+	"regexp"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -25,6 +26,10 @@ var (
 // MaxSiteName is the longest site name in characters.
 const MaxSiteName = 100
 
+// appIDRe matches app ids (iOS bundle ids, Android package names) with an underscore, which IDNA rejects: dot-separated
+// labels of letters, digits, "_" and "-". App sites use them as domain and hosts (docs/tracking/mobile-apps.md).
+var appIDRe = regexp.MustCompile(`^[a-z0-9_-]{1,63}(\.[a-z0-9_-]{1,63})+$`)
+
 // maxDomain is the DNS limit for a full host name (RFC 1035), checked after punycode conversion.
 const maxDomain = 253
 
@@ -35,7 +40,11 @@ func (s *Site) Normalize() error {
 	if s.Name == "" || utf8.RuneCountInString(s.Name) > MaxSiteName {
 		return fmt.Errorf("%w: name must be 1 to %d characters", ErrInvalidSite, MaxSiteName)
 	}
-	d, err := NormalizeDomain(s.Domain)
+	normalize := NormalizeDomain
+	if s.Profile == ProfileApp {
+		normalize = NormalizeAppID
+	}
+	d, err := normalize(s.Domain)
 	if err != nil {
 		return err
 	}
@@ -121,4 +130,14 @@ func NormalizeDomain(in string) (string, error) {
 		return "", fmt.Errorf("%w: %q is not a valid domain", ErrInvalidSite, in)
 	}
 	return ascii, nil
+}
+
+// NormalizeAppID is NormalizeDomain that also accepts app ids with an underscore (an Android package name such as
+// com.example.my_app), which are no DNS names. App sites use it for their domain; allowed hosts use it for every
+// site, as a second app id of an app is an allowed host (a "_" host never matches a web page's host).
+func NormalizeAppID(in string) (string, error) {
+	if lower := strings.ToLower(strings.TrimSpace(in)); len(lower) <= maxDomain && appIDRe.MatchString(lower) && strings.Contains(lower, "_") {
+		return lower, nil
+	}
+	return NormalizeDomain(in)
 }

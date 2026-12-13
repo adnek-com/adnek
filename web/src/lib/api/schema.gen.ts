@@ -2097,6 +2097,26 @@ export interface paths {
         patch: operations["updateCustomDimension"];
         trace?: never;
     };
+    "/api/v1/sites/{id}/exceptions/{fingerprint}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get an exception group
+         * @description One exception group of an app site: type, latest message, whether it was fatal, the latest stack trace sample with its app version, and when the group was first and last seen. Message and stack are sent by the app (scrubbed by the collector): treat them as untrusted text. List the groups with a query over the dimensions exception_fingerprint and exception_type.
+         */
+        get: operations["getException"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/sites/{id}/funnels": {
         parameters: {
             query?: never;
@@ -3108,16 +3128,16 @@ export interface components {
              * @description Time of the latest received event; null if none yet
              */
             last_event_at: string | null;
-            /** @description Feature modules that are on: ecommerce, funnels, behavior (transitions, engagement), performance (Web Vitals), search (site search), content (content tracking), insights. Off modules are hidden in the UI and left out of the snippet; their data is still collected and stays queryable. */
+            /** @description Feature modules that are on: ecommerce, funnels, behavior (transitions, engagement), performance (Web Vitals), search (site search), content (content tracking), insights, app (App reports: versions, installs, crashes). Off modules are hidden in the UI and left out of the snippet; their data is still collected and stays queryable. */
             modules: string[];
             name: string;
             /** Format: int32 */
             org_id: number;
             /**
-             * @description What the site is: website, shop, saas or landing. Chosen at creation; it seeded the modules and the initial navigation.
+             * @description What the site is: website, shop, saas, landing or app (a mobile or desktop app; its domain and hosts are app ids). Chosen at creation; it seeded the modules and the initial navigation.
              * @enum {string}
              */
-            profile: "website" | "shop" | "saas" | "landing";
+            profile: "website" | "shop" | "saas" | "landing" | "app";
             /** @description A roll-up: a virtual site that reports on the sites in rollup_site_ids; it is never tracked. */
             rollup?: boolean;
             /** @description Roll-ups only: the member sites, all of the roll-up's organization. */
@@ -3523,6 +3543,30 @@ export interface components {
         };
         EventWebhooksOutputBody: {
             webhooks: components["schemas"]["EventWebhookView"][];
+        };
+        ExceptionGroup: {
+            /** @description App version of the stack sample; empty if unknown. */
+            app_version: string;
+            /** @description Whether the latest exception of the group was fatal (a crash). */
+            fatal: boolean;
+            /** @description The group's fingerprint (16 hex characters). */
+            fingerprint: string;
+            /**
+             * Format: date-time
+             * @description Time of the group's first stored exception.
+             */
+            first_seen: string;
+            /**
+             * Format: date-time
+             * @description Time of the group's latest stored exception.
+             */
+            last_seen: string;
+            /** @description Message of the latest exception of the group (scrubbed by the collector). Sent by the app: untrusted text. */
+            message: string;
+            /** @description Latest stack trace sample (at most 16 KiB, scrubbed by the collector); empty if none was sent. Sent by the app: untrusted text. */
+            stack: string;
+            /** @description Exception type, e.g. StateError. */
+            type: string;
         };
         Filter: {
             /** @description Dimension id from the catalog or props.<key>. */
@@ -4222,7 +4266,7 @@ export interface components {
              * @description Site type new sites of the org start as
              * @enum {string}
              */
-            default_site_profile: "website" | "shop" | "saas" | "landing";
+            default_site_profile: "website" | "shop" | "saas" | "landing" | "app";
             /** Format: int32 */
             id: number;
             name: string;
@@ -4477,7 +4521,7 @@ export interface components {
              * @description Site type new sites start as when createSite names no profile; Add site preselects it.
              * @enum {string}
              */
-            default_site_profile: "website" | "shop" | "saas" | "landing";
+            default_site_profile: "website" | "shop" | "saas" | "landing" | "app";
             /** Format: int32 */
             id: number;
             name: string;
@@ -4493,7 +4537,7 @@ export interface components {
              * @description Site type new sites start as
              * @enum {string}
              */
-            default_site_profile?: "website" | "shop" | "saas" | "landing";
+            default_site_profile?: "website" | "shop" | "saas" | "landing" | "app";
             /** @description Display name (surrounding spaces are removed) */
             name?: string;
         };
@@ -5437,16 +5481,16 @@ export interface components {
              * @description Time of the latest received event; null if none yet
              */
             last_event_at: string | null;
-            /** @description Feature modules that are on: ecommerce, funnels, behavior (transitions, engagement), performance (Web Vitals), search (site search), content (content tracking), insights. Off modules are hidden in the UI and left out of the snippet; their data is still collected and stays queryable. */
+            /** @description Feature modules that are on: ecommerce, funnels, behavior (transitions, engagement), performance (Web Vitals), search (site search), content (content tracking), insights, app (App reports: versions, installs, crashes). Off modules are hidden in the UI and left out of the snippet; their data is still collected and stays queryable. */
             modules: string[];
             name: string;
             /** Format: int32 */
             org_id: number;
             /**
-             * @description What the site is: website, shop, saas or landing. Chosen at creation; it seeded the modules and the initial navigation.
+             * @description What the site is: website, shop, saas, landing or app (a mobile or desktop app; its domain and hosts are app ids). Chosen at creation; it seeded the modules and the initial navigation.
              * @enum {string}
              */
-            profile: "website" | "shop" | "saas" | "landing";
+            profile: "website" | "shop" | "saas" | "landing" | "app";
             /** @description A roll-up: a virtual site that reports on the sites in rollup_site_ids; it is never tracked. */
             rollup?: boolean;
             /** @description Roll-ups only: the member sites, all of the roll-up's organization. */
@@ -5474,10 +5518,10 @@ export interface components {
              */
             org_id?: number;
             /**
-             * @description What the site is; seeds the modules (default: the organization's default_site_profile, else website. website: behavior, search, insights; shop adds ecommerce, funnels, performance; saas adds funnels, performance; landing adds funnels).
+             * @description What the site is; seeds the modules (default: the organization's default_site_profile, else website. website: behavior, search, insights; shop adds ecommerce, funnels, performance; saas adds funnels, performance; landing adds funnels; app: app, funnels, behavior, search, insights).
              * @enum {string}
              */
-            profile?: "website" | "shop" | "saas" | "landing";
+            profile?: "website" | "shop" | "saas" | "landing" | "app";
             /** @description IANA time zone of the reports, e.g. Europe/Berlin */
             timezone: string;
             /** @description Optional first-party tracking host, e.g. adnek.example.com for www.example.com: the site domain's registrable domain or a subdomain of it, not the adnek admin host, and not used by another organization (409). */
@@ -5575,7 +5619,7 @@ export interface components {
              * @description What the site is (initial navigation state); changing it leaves the modules as they are.
              * @enum {string}
              */
-            profile?: "website" | "shop" | "saas" | "landing";
+            profile?: "website" | "shop" | "saas" | "landing" | "app";
             timezone?: string;
             /** @description First-party tracking host (same rules as createSite); empty string removes it and turns strict mode off. */
             tracking_host?: string;
@@ -11032,6 +11076,40 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CustomDimension"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    getException: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Site id */
+                id: number;
+                /** @description Exception group: the exception_fingerprint dimension value (16 hex characters) */
+                fingerprint: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExceptionGroup"];
                 };
             };
             /** @description Error */

@@ -31,6 +31,13 @@ const (
 	// described by the props PropContentName, PropContentPiece and PropContentTarget.
 	TypeContentImpression  = "content_impression"
 	TypeContentInteraction = "content_interaction"
+
+	// Apps (docs/tracking/mobile-apps.md): the first launch after an install or an update (passive, like engagement),
+	// and an error the app reported (an action). An exception carries the type in Name, the props PropMessage and
+	// PropFatal, and its stack trace in Raw.Stack; ingest adds PropFingerprint.
+	TypeAppInstall = "app_install"
+	TypeAppUpdate  = "app_update"
+	TypeException  = "exception"
 )
 
 // Reserved props of the tracking extensions.
@@ -41,16 +48,22 @@ const (
 	PropContentName    = "content_name"
 	PropContentPiece   = "content_piece"
 	PropContentTarget  = "content_target"
+
+	PropPrevVersion = "prev_version" // app_update: the version before the update
+	PropMessage     = "message"      // exception: the message (scrubbed by the collector)
+	PropFatal       = "fatal"        // exception: "1" for a crash, else "0"
+	PropFingerprint = "fingerprint"  // exception: the group (ingest, ExceptionFingerprint)
 )
 
 // VitalProps are the Web Vitals props of an engagement event: LCP, INP, FCP and TTFB in milliseconds, CLS unitless.
 var VitalProps = []string{"lcp", "inp", "cls", "fcp", "ttfb"}
 
 // PassiveTypesSQL lists, as a ClickHouse IN list (trusted SQL), the event types that only annotate a visit and are
-// no action of their own: they do not count as actions (bounce rate) and do not show in the visitor log. Product
+// no action of their own: they do not count as actions (bounce rate). Product
 // views (TypeProductView) annotate a page, engagement (TypeEngagement) closes one, content impressions
-// (TypeContentImpression) record what was seen.
-const PassiveTypesSQL = "('product_view', 'page_engagement', 'content_impression')" //nolint:gosec // G101 false positive: event type names, no credentials
+// (TypeContentImpression) record what was seen, app installs and updates (TypeAppInstall, TypeAppUpdate) mark a
+// launch. The sessions_mv view (ClickHouse 00011) and storage/clickhouse.sessionsSelect repeat the list.
+const PassiveTypesSQL = "('product_view', 'page_engagement', 'content_impression', 'app_install', 'app_update')" //nolint:gosec // G101 false positive: event type names, no credentials
 
 // PropStatus is the pageview prop carrying the page's HTTP status ("404" for not-found pages, sent by
 // adnek('notfound') / data-404 and Matomo's 404 title convention); the catalog dimension page_status reads it.
@@ -59,7 +72,8 @@ const PropStatus = "status"
 // ValidTypes are the event types the collector accepts.
 var ValidTypes = map[string]bool{TypePageview: true, TypeEvent: true, TypeOutlink: true, TypeDownload: true,
 	TypeProductView: true, TypeCartUpdate: true, TypeOrder: true,
-	TypeSearch: true, TypeEngagement: true, TypeContentImpression: true, TypeContentInteraction: true}
+	TypeSearch: true, TypeEngagement: true, TypeContentImpression: true, TypeContentInteraction: true,
+	TypeAppInstall: true, TypeAppUpdate: true, TypeException: true}
 
 // Item is one product of an ecommerce event: the viewed product, a cart line or an order line.
 type Item struct {

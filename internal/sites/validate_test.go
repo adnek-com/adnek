@@ -93,3 +93,24 @@ func TestTrackingHost(t *testing.T) {
 		t.Errorf("cleared = %+v, %v", s, err)
 	}
 }
+
+func TestAppSiteDomain(t *testing.T) {
+	for in, want := range map[string]string{"com.example.shop": "com.example.shop", "Com.Example.My_App": "com.example.my_app"} {
+		s := Site{Name: "App", Domain: in, Profile: ProfileApp}
+		if err := s.Normalize(); err != nil || s.Domain != want {
+			t.Errorf("app domain %q = %q, %v; want %q", in, s.Domain, err, want)
+		}
+	}
+	if err := (&Site{Name: "Web", Domain: "a_b.example"}).Normalize(); !errors.Is(err, ErrInvalidSite) {
+		t.Errorf("website with underscore domain: %v", err)
+	}
+	var s Site
+	if err := s.ApplyProfile(ProfileApp); err != nil || !s.HasModule(ModuleApp) || s.HasModule(ModuleEcommerce) {
+		t.Errorf("app profile: %v %v", s.ModuleList(), err)
+	}
+	p := DefaultPrivacy()
+	p.AllowedHosts = []string{"com.example.my_app"}
+	if err := p.Validate(); err != nil || p.AllowedHosts[0] != "com.example.my_app" {
+		t.Errorf("app id as allowed host: %v %v", p.AllowedHosts, err)
+	}
+}

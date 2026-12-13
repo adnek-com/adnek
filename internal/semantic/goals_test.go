@@ -99,7 +99,7 @@ func TestCompileGoals(t *testing.T) {
 				" round(toFloat64(countIf(g1 > 0)) * 9.5, 2) AS m3, round(100 * countIf(g0 > 0) / greatest(count(), 1), 1) AS m4 FROM (" + innerMatch("path = ?") +
 				", countIf((" + any1 + ") AND (path = ?)) AS g0, countIf((" + g2 + ") AND (path = ?)) AS g1" + src +
 				" GROUP BY session_id HAVING s_start >= ? AND s_start < ? AND countIf(type = 'pageview' AND path = ?) > 0) ORDER BY m0 DESC LIMIT 100",
-			wantArgs: cat2([]any{"/a", "/a", "/a", "/a"}, a1, a2, []any{"/a"}, a2, []any{"/a"}, visits, []any{"/a"}),
+			wantArgs: cat2([]any{"/a", "/a", "/a", "/a", "/a", "/a", "/a", "/a"}, a1, a2, []any{"/a"}, a2, []any{"/a"}, visits, []any{"/a"}),
 		},
 		{
 			name: "session mode with a visit dimension and interval",

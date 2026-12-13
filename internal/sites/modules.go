@@ -18,10 +18,11 @@ const (
 	ModuleSearch      = "search"      // site search
 	ModuleContent     = "content"     // content tracking (data-content)
 	ModuleInsights    = "insights"
+	ModuleApp         = "app" // App reports: versions, installs and updates, crashes (docs/tracking/mobile-apps.md)
 )
 
 // Modules lists every module in display order.
-var Modules = []string{ModuleEcommerce, ModuleFunnels, ModuleBehavior, ModulePerformance, ModuleSearch, ModuleContent, ModuleInsights}
+var Modules = []string{ModuleEcommerce, ModuleFunnels, ModuleBehavior, ModulePerformance, ModuleSearch, ModuleContent, ModuleInsights, ModuleApp}
 
 // Site profiles: chosen when a site is created; they seed its modules and the initial navigation state.
 const (
@@ -29,6 +30,8 @@ const (
 	ProfileShop    = "shop"
 	ProfileSaaS    = "saas"
 	ProfileLanding = "landing"
+	// ProfileApp is a mobile or desktop app: its domain and hosts are app ids (bundle id, package name).
+	ProfileApp = "app"
 )
 
 // Profiles maps each profile to the modules it switches on. Website is the default.
@@ -37,6 +40,7 @@ var Profiles = map[string][]string{
 	ProfileShop:    {ModuleEcommerce, ModuleFunnels, ModuleBehavior, ModulePerformance, ModuleSearch, ModuleInsights},
 	ProfileSaaS:    {ModuleFunnels, ModuleBehavior, ModulePerformance, ModuleSearch, ModuleInsights},
 	ProfileLanding: {ModuleFunnels, ModuleBehavior, ModuleSearch, ModuleInsights},
+	ProfileApp:     {ModuleFunnels, ModuleBehavior, ModuleSearch, ModuleInsights, ModuleApp},
 }
 
 // ModuleList returns s's modules in display order.
@@ -89,7 +93,7 @@ func (s *Site) ApplyProfile(profile string) error {
 	}
 	mods, ok := Profiles[profile]
 	if !ok {
-		return fmt.Errorf("%w: unknown profile %q (website, shop, saas or landing)", ErrInvalidSite, profile)
+		return fmt.Errorf("%w: unknown profile %q (website, shop, saas, landing or app)", ErrInvalidSite, profile)
 	}
 	s.Profile = profile
 	return s.SetModules(mods)
@@ -105,7 +109,7 @@ func (s *Site) normalizeModules() error {
 		s.Profile = ProfileWebsite
 	}
 	if _, ok := Profiles[s.Profile]; !ok {
-		return fmt.Errorf("%w: unknown profile %q (website, shop, saas or landing)", ErrInvalidSite, s.Profile)
+		return fmt.Errorf("%w: unknown profile %q (website, shop, saas, landing or app)", ErrInvalidSite, s.Profile)
 	}
 	list := s.ModuleList()
 	if s.EcommerceEnabled && !slices.Contains(list, ModuleEcommerce) {

@@ -138,7 +138,7 @@ func (p *Privacy) Validate() error {
 		return err
 	}
 	hosts, err := normalize(p.AllowedHosts, MaxAllowedHosts, "allowed_hosts", func(s string) (string, error) {
-		h, err := NormalizeDomain(s)
+		h, err := NormalizeAppID(s)
 		if err != nil {
 			return "", fmt.Errorf("%q is not a host name, e.g. staging.example.com", s)
 		}

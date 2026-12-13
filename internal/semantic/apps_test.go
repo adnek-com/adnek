@@ -1,0 +1,68 @@
+package semantic
+
+import (
+	"context"
+	"errors"
+	"strings"
+	"testing"
+)
+
+func TestCompileApps(t *testing.T) {
+	c := DefaultCatalog()
+	day := func(q Query) Query { q.SiteIDs, q.From, q.To = []uint32{1}, "2026-01-01", "2026-01-01"; return q }
+
+	// The exception groups list: event mode over exception rows.
+	sql, _, err := c.Compile(7, day(Query{Metrics: []string{"exceptions", "crashes", "visitors"},
+		Dimensions: []string{"exception_fingerprint", "exception_type"}}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := "SELECT props['fingerprint'] AS d0, name AS d1, countIf(type = 'exception') AS m0, countIf(type = 'exception' AND props['fatal'] = '1') AS m1, " +
+		"uniq(visitor_id) AS m2 FROM events WHERE org_id = ? AND site_id IN (?) AND ts >= ? AND ts < ? AND type = 'exception' GROUP BY d0, d1 ORDER BY m0 DESC LIMIT 100"
+	if sql != want {
+		t.Errorf("groups:\n got %s\nwant %s", sql, want)
+	}
+
+	// Versions: visit-level, so the sessions table serves them with the crash-free shares.
+	sql, _, err = c.Compile(7, day(Query{Metrics: []string{"visits", "crashes", "crash_free_visits", "crash_free_visitors", "installs", "updates"},
+		Dimensions: []string{"app_version"}}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want = "SELECT d0, count() AS m0, sum(s_crash) AS m1, round(100 * countIf(s_crashed = 0) / count(), 1) AS m2, " +
+		"round(100 - 100 * uniqIf(s_visitor, s_crashed > 0) / uniq(s_visitor), 1) AS m3, sum(s_inst) AS m4, sum(s_upd) AS m5 FROM " +
+		sessionsFrom("", "app_version") + " GROUP BY d0 ORDER BY m0 DESC LIMIT 100"
+	if sql != want {
+		t.Errorf("versions:\n got %s\nwant %s", sql, want)
+	}
+
+	// A group's versions: a positive exception filter keeps session mode on raw events; the counters follow the match,
+	// the crash-free share does not.
+	sql, args, err := c.Compile(7, day(Query{Metrics: []string{"exceptions", "crash_free_visits"}, Dimensions: []string{"platform"},
+		Filters: []Filter{{Dimension: "exception_fingerprint", Op: "eq", Values: []string{"0123456789abcdef"}}}}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(sql, "countIf(type = 'exception' AND (props['fingerprint'] = ?)) AS s_exc") ||
+		!strings.Contains(sql, "countIf(type = 'exception' AND props['fatal'] = '1') AS s_crashed") || !strings.Contains(sql, "any(platform) AS d0") {
+		t.Errorf("group versions: %s", sql)
+	}
+	if n := strings.Count(sql, "?"); n != len(args) {
+		t.Errorf("%d placeholders, %d args", n, len(args))
+	}
+
+	// Event mode (by page): the per-visit shares fall back to event rows.
+	sql, _, err = c.Compile(7, day(Query{Metrics: []string{"crash_free_visits"}, Dimensions: []string{"page"}}))
+	if err != nil || !strings.Contains(sql, "round(100 - 100 * uniqIf(session_id, type = 'exception' AND props['fatal'] = '1') / uniq(session_id), 1) AS m0") {
+		t.Errorf("event mode: %s %v", sql, err)
+	}
+}
+
+func TestExceptionFingerprintFormat(t *testing.T) {
+	var e Engine // no connection: a malformed fingerprint never reaches ClickHouse
+	for _, fp := range []string{"", "0123", "0123456789ABCDEF", "0123456789abcdeg", "0123456789abcdef0"} {
+		if _, err := e.Exception(context.Background(), 1, 1, fp); !errors.Is(err, ErrExceptionNotFound) {
+			t.Errorf("%q: %v", fp, err)
+		}
+	}
+}

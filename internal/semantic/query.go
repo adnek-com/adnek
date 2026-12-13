@@ -424,9 +424,9 @@ func (c *Catalog) compile(orgID uint32, q Query, goals []sites.Goal) (*compiled,
 			inner += ", " + strings.Join(extra, ", ")
 		}
 		source = "(" + inner + " FROM " + source + " GROUP BY session_id HAVING " + strings.Join(append(having, negTerms...), " AND ") + ")"
-		// Bind order: counterMatch in s_pv, s_ev, s_ol and s_dl, goal columns, WHERE, HAVING (selArgs is empty
+		// Bind order: counterMatch in s_pv, s_ev, s_ol, s_dl, s_inst, s_upd, s_exc and s_crash, goal columns, WHERE, HAVING (selArgs is empty
 		// in session mode: the outer SELECT only reads inner aliases).
-		args = slices.Concat(matchArgs, matchArgs, matchArgs, matchArgs, goalArgs, whereArgs, havingArgs, negArgs)
+		args = slices.Concat(matchArgs, matchArgs, matchArgs, matchArgs, matchArgs, matchArgs, matchArgs, matchArgs, goalArgs, whereArgs, havingArgs, negArgs)
 	}
 	if visitNo {
 		var hargs []any

@@ -28,7 +28,7 @@ type Site struct {
 	// Since migration 00028 it mirrors the ecommerce module (SetModules keeps both in step).
 	EcommerceEnabled bool `json:"ecommerce_enabled" doc:"Whether the ecommerce module is on, i.e. the UI shows the Ecommerce reports (Sales, Products, Categories, Orders). Same as modules containing ecommerce. Ecommerce events are accepted either way."`
 	// Profile is what the site is (modules.go): it seeded the modules and sets the initial navigation state.
-	Profile string `json:"profile" enum:"website,shop,saas,landing" doc:"What the site is: website, shop, saas or landing. Chosen at creation; it seeded the modules and the initial navigation."`
+	Profile string `json:"profile" enum:"website,shop,saas,landing,app" doc:"What the site is: website, shop, saas, landing or app (a mobile or desktop app; its domain and hosts are app ids). Chosen at creation; it seeded the modules and the initial navigation."`
 	// Modules are the feature modules that are on, comma-separated in display order (a string keeps Site
 	// comparable; api.Site lists them). Use ModuleList, HasModule, SetModules.
 	Modules string `json:"-"`

@@ -59,7 +59,7 @@ type MeOrg struct {
 	VisitorData bool     `json:"visitor_data"`
 	Permissions []string `json:"permissions" nullable:"false" doc:"Effective org-wide permissions (role ∩ token scopes)"`
 	// DefaultSiteProfile: the site type Add site preselects.
-	DefaultSiteProfile string `json:"default_site_profile" enum:"website,shop,saas,landing" doc:"Site type new sites of the org start as"`
+	DefaultSiteProfile string `json:"default_site_profile" enum:"website,shop,saas,landing,app" doc:"Site type new sites of the org start as"`
 	// SSORequired: members must sign in through the org's SSO connection.
 	SSORequired bool `json:"sso_required" doc:"Sessions: the org requires single sign-on from you and this session did not come from its connection; continue at GET /api/v1/auth/sso/start"`
 }

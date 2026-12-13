@@ -54,7 +54,7 @@ type OrgInfo struct {
 	ID                 uint32 `json:"id"`
 	Name               string `json:"name"`
 	Role               string `json:"role" doc:"The caller's org role (owner, admin, analyst, viewer, member, billing)"`
-	DefaultSiteProfile string `json:"default_site_profile" enum:"website,shop,saas,landing" doc:"Site type new sites start as when createSite names no profile; Add site preselects it."`
+	DefaultSiteProfile string `json:"default_site_profile" enum:"website,shop,saas,landing,app" doc:"Site type new sites start as when createSite names no profile; Add site preselects it."`
 }
 
 // OrgsOutput is the response of listOrgs.
@@ -82,7 +82,7 @@ type CreateOrgInput struct {
 // OrgUpdateBody changes some settings of an organization; omitted fields stay.
 type OrgUpdateBody struct {
 	Name               string `json:"name,omitempty" maxLength:"200" doc:"Display name (surrounding spaces are removed)"`
-	DefaultSiteProfile string `json:"default_site_profile,omitempty" enum:"website,shop,saas,landing" doc:"Site type new sites start as"`
+	DefaultSiteProfile string `json:"default_site_profile,omitempty" enum:"website,shop,saas,landing,app" doc:"Site type new sites start as"`
 }
 
 // UpdateOrgInput is the request of updateOrg.
