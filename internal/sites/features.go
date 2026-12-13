@@ -54,6 +54,10 @@ var Presets = map[string][]string{
 // AppFeatures are the features a new app starts with; a new group starts with the blog preset's.
 var AppFeatures = []string{FeatureFunnels, FeatureBehavior, FeatureInternalSearch, FeatureInsights, FeatureApp}
 
+// GroupFeatures are the features a new group starts with: the landing preset's (funnels across the members, the
+// usual reports). The automatic group (All websites and apps) and groups made from site groups (migration 00070) too.
+var GroupFeatures = []string{FeatureFunnels, FeatureBehavior, FeatureInternalSearch, FeatureInsights}
+
 // LegacyProfile maps the profile of the 0.0.x site API ("website", "shop", "saas", "landing", "app") to a kind and
 // a preset, so old create requests keep working; ok is false for anything else.
 func LegacyProfile(profile string) (kind, preset string, ok bool) {
@@ -124,7 +128,7 @@ func (s *Site) ApplyPreset(preset string) error {
 	case s.Kind == KindApp && preset == "":
 		return s.SetFeatures(AppFeatures)
 	case s.Kind == KindGroup && preset == "":
-		return s.SetFeatures(Presets[PresetBlog])
+		return s.SetFeatures(GroupFeatures)
 	case s.Kind != KindWebsite:
 		return fmt.Errorf("%w: preset is for websites only", ErrInvalidSite)
 	case preset == "":

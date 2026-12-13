@@ -91,7 +91,7 @@ func withSearch(p payload, site sites.Site, priv sites.Privacy) map[string]strin
 
 // crossDomainVID returns the visitor id carried by a fresh adnek_xd parameter ("<16 hex vid>.<unix seconds,
 // base 36>", added by the tracker to links between the site's domains) in the page URL, if the site links domains
-// (linked: its own cross_domain_linking, or a site group that shares consented ids) and the event has consent; else
+// (linked: its own cross_domain_linking, or cross-site visitors with consented ids) and the event has consent; else
 // vid. The parameter itself is stripped from every stored URL (sites.DefaultExcludedQueryParams). The tracker on the
 // landing page normally removes it before the first pageview and adopts the id itself; this covers landing pages
 // tracked by other clients (Matomo snippets).
@@ -128,15 +128,15 @@ func parseXD(v string, now time.Time) (uint64, bool) {
 }
 
 // userID pseudonymises a user id (privacy.UserIDHash): only for events with consent on sites that keep user ids,
-// and only with a server secret. A site in a group that shares user ids hashes per group (privacy.GroupUserIDHash).
+// and only with a server secret. A site that shares user ids across its org hashes per org (privacy.OrgUserIDHash).
 // The raw id never leaves the collector.
 func userID(key []byte, site sites.Site, raw string, consent bool, priv sites.Privacy) string {
 	raw = strings.TrimSpace(raw)
 	if raw == "" || !consent || !priv.UserIDEnabled || len(key) == 0 {
 		return ""
 	}
-	if site.Group != nil && site.Group.UserIDs {
-		return privacy.GroupUserIDHash(key, int64(site.Group.ID), raw)
+	if site.Identity != nil && site.Identity.UserIDs {
+		return privacy.OrgUserIDHash(key, int64(site.Identity.OrgID), raw)
 	}
 	return privacy.UserIDHash(key, int64(site.ID), raw)
 }

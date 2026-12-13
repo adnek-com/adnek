@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"regexp"
-	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -120,17 +119,17 @@ func (v *VisitLog) subjectCond(ctx context.Context, orgID, siteID uint32, q Subj
 		}
 		return "visitor_id = ?", []any{ref.ID}, lo, hi, nil
 	case SubjectUserID:
-		// Site groups hash per group while the site is a member with user-id sharing on. The site may have left that
-		// group, sharing may be off, or the group may be empty or deleted by now (SEC-07), so the hash of every group id
-		// ever issued is tried: the condition is scoped to this site, and a group hash can only match its rows if the
-		// site was in that group.
-		// ponytail: one IN list over all group ids of the instance (about 70 bytes each); past a few thousand groups it
-		// nears ClickHouse's max_query_size: batch the search or keep a membership history then.
-		groups, err := v.groupIDs(ctx, orgID)
+		// A user id is hashed per site, per org while the site shares user ids through cross-site visitors, and, before
+		// 0.1.0, per site group. The site may have left the setting, the setting may be off, or its old group may be
+		// deleted by now (SEC-07), so the org hash and the hash of every site group id ever issued are tried: the
+		// condition is scoped to this site, and an org or group hash can only match its rows if the site shared with it.
+		// ponytail: one IN list over all former group ids of the instance (about 70 bytes each); past a few thousand
+		// groups it nears ClickHouse's max_query_size: batch the search then.
+		groups, err := v.groupIDs(ctx)
 		if err != nil {
 			return "", nil, lo, hi, err
 		}
-		hashes := []any{privacy.UserIDHash(v.secret, int64(siteID), val)}
+		hashes := []any{privacy.UserIDHash(v.secret, int64(siteID), val), privacy.OrgUserIDHash(v.secret, int64(orgID), val)}
 		for _, g := range groups {
 			hashes = append(hashes, privacy.GroupUserIDHash(v.secret, int64(g), val))
 		}
@@ -259,9 +258,9 @@ func (v *VisitLog) UseGroupIDs(maxGroupID func(context.Context) (uint32, error))
 	return v
 }
 
-// groupIDs returns the site group ids whose user id hash a search must try: 1 to the highest id ever issued, and
-// the org's groups that have member sites (the registry; all of them without UseGroupIDs).
-func (v *VisitLog) groupIDs(ctx context.Context, orgID uint32) ([]uint32, error) {
+// groupIDs returns the former site group ids (before 0.1.0) whose user id hash a search must try: 1 to the highest id
+// ever issued (none without UseGroupIDs).
+func (v *VisitLog) groupIDs(ctx context.Context) ([]uint32, error) {
 	var ids []uint32
 	if v.maxGroupID != nil {
 		n, err := v.maxGroupID(ctx)
@@ -270,14 +269,6 @@ func (v *VisitLog) groupIDs(ctx context.Context, orgID uint32) ([]uint32, error)
 		}
 		for g := uint32(1); g <= n; g++ {
 			ids = append(ids, g)
-		}
-	}
-	if v.e.network == nil {
-		return ids, nil
-	}
-	for _, s := range v.e.network.OrgSites(orgID) {
-		if s.Group != nil && !slices.Contains(ids, s.Group.ID) {
-			ids = append(ids, s.Group.ID)
 		}
 	}
 	return ids, nil

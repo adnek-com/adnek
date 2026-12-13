@@ -130,7 +130,7 @@ func TestIntegrationSiteNetwork(t *testing.T) {
 
 	// Funnels, transitions and the visits log read the same network-aware channel (breakdown, filters, entrances, rows).
 	thanks := sites.FunnelDefinition{Steps: []sites.FunnelStep{{Type: "path_equals", Value: "/"}, {Type: "path_equals", Value: "/thanks"}}}
-	fr, err := eng.Funnel(ctx, scope, 2, thanks, semantic.FunnelRun{From: "2026-03-10", To: "2026-03-10", Breakdown: "channel"})
+	fr, err := eng.Funnel(ctx, semantic.Scope{OrgID: 1, SiteIDs: []uint32{2}}, thanks, semantic.FunnelRun{From: "2026-03-10", To: "2026-03-10", Breakdown: "channel"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -141,7 +141,7 @@ func TestIntegrationSiteNetwork(t *testing.T) {
 	if c := byChannel["own_websites"]; len(byChannel) != 2 || len(c) != 2 || c[0] != 2 || c[1] != 1 || byChannel["other_websites"][0] != 1 {
 		t.Errorf("funnel by channel = %v", byChannel)
 	}
-	fr, err = eng.Funnel(ctx, scope, 2, thanks, semantic.FunnelRun{From: "2026-03-10", To: "2026-03-10",
+	fr, err = eng.Funnel(ctx, semantic.Scope{OrgID: 1, SiteIDs: []uint32{2}}, thanks, semantic.FunnelRun{From: "2026-03-10", To: "2026-03-10",
 		Filters: []semantic.Filter{{Dimension: "channel", Op: "eq", Values: []string{"own_websites"}}}})
 	if err != nil || fr.Steps[0].Count != 2 || fr.Steps[1].Count != 1 {
 		t.Errorf("funnel own_network filter = %+v, %v", fr, err)

@@ -324,8 +324,7 @@ func Run(ctx context.Context, cfg config.Config, version string) error {
 				CustomReports: pg,
 				Preferences:   pg,
 				SSO:           id.sso,
-				SiteGroups:    pg, GroupJourneys: lim.GroupJourneys(eng.GroupJourneys), GroupFunnel: lim.GroupFunnel(eng.GroupFunnel),
-				GroupFunnels: pg, GroupFunnelBatch: lim.GroupFunnelBatch(eng.GroupFunnelBatch),
+				CrossSite:     pg, Journeys: lim.Journeys(eng.Journeys),
 			})
 			if err := id.bootstrap(authz.System(ctx), cfg, log); err != nil {
 				return err
@@ -350,8 +349,7 @@ func Run(ctx context.Context, cfg config.Config, version string) error {
 				Exception:   lim.Exception(eng.Exception),
 				Funnels:     pg, RunFunnel: lim.Funnel(eng.Funnel),
 				Explore: pg, Audit: id.audit,
-				Groups: pg, GroupJourneys: lim.GroupJourneys(eng.GroupJourneys),
-				GroupFunnels: pg, GroupFunnel: lim.GroupFunnel(eng.GroupFunnel),
+				CrossSite: pg, Journeys: lim.Journeys(eng.Journeys),
 			}))
 		}
 	}

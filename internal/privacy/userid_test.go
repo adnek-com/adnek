@@ -14,3 +14,14 @@ func TestUserIDHash(t *testing.T) {
 		}
 	}
 }
+
+func TestOrgUserIDHashDomains(t *testing.T) {
+	k := []byte("secret")
+	org := OrgUserIDHash(k, 7, "alice")
+	if org != OrgUserIDHash(k, 7, "alice") || org == OrgUserIDHash(k, 8, "alice") {
+		t.Fatal("org hash must be stable per org and differ between orgs")
+	}
+	if org == UserIDHash(k, 7, "alice") || org == GroupUserIDHash(k, 7, "alice") {
+		t.Fatal("org, site and group hashes of equal ids must differ")
+	}
+}

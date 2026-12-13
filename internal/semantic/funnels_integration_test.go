@@ -116,7 +116,7 @@ func TestIntegrationFunnels(t *testing.T) {
 		if q.From == "" {
 			q.From, q.To = "2026-03-10", "2026-03-10"
 		}
-		r, err := eng.Funnel(ctx, scope, 1, d, q)
+		r, err := eng.Funnel(ctx, scope, d, q)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -193,7 +193,7 @@ func TestIntegrationFunnels(t *testing.T) {
 		def("path_equals /", "goal_id 99"),
 	}
 	filters := []semantic.Filter{{Dimension: "page", Op: "neq", Values: []string{"/features"}}}
-	heads, err := eng.FunnelBatch(ctx, scope, 1, batchDefs, semantic.FunnelBatchRun{From: "2026-03-10", To: "2026-03-10", Filters: filters})
+	heads, err := eng.FunnelBatch(ctx, scope, batchDefs, semantic.FunnelBatchRun{From: "2026-03-10", To: "2026-03-10", Filters: filters})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -225,11 +225,11 @@ func TestIntegrationFunnels(t *testing.T) {
 	// Errors: unknown goal, invalid definition, visitor-level (or, until the catalog has one, unknown) filter, foreign site.
 	for name, f := range map[string]func() error{
 		"unknown goal": func() error {
-			_, err := eng.Funnel(ctx, scope, 1, def("path_equals /", "goal_id 99"), semantic.FunnelRun{From: "2026-03-10", To: "2026-03-10"})
+			_, err := eng.Funnel(ctx, scope, def("path_equals /", "goal_id 99"), semantic.FunnelRun{From: "2026-03-10", To: "2026-03-10"})
 			return err
 		},
 		"one step": func() error {
-			_, err := eng.Funnel(ctx, scope, 1, def("path_equals /"), semantic.FunnelRun{From: "2026-03-10", To: "2026-03-10"})
+			_, err := eng.Funnel(ctx, scope, def("path_equals /"), semantic.FunnelRun{From: "2026-03-10", To: "2026-03-10"})
 			return err
 		},
 	} {
@@ -237,11 +237,8 @@ func TestIntegrationFunnels(t *testing.T) {
 			t.Errorf("%s: %v", name, err)
 		}
 	}
-	if _, err := eng.Funnel(ctx, scope, 1, pages, semantic.FunnelRun{From: "2026-03-10", To: "2026-03-10",
+	if _, err := eng.Funnel(ctx, scope, pages, semantic.FunnelRun{From: "2026-03-10", To: "2026-03-10",
 		Filters: []semantic.Filter{{Dimension: "visitor_id", Op: "eq", Values: []string{"1"}}}}); !errors.Is(err, semantic.ErrVisitorLevel) && !errors.Is(err, semantic.ErrInvalidQuery) {
 		t.Errorf("visitor-level filter: %v", err)
-	}
-	if _, err := eng.Funnel(ctx, scope, 2, pages, semantic.FunnelRun{From: "2026-03-10", To: "2026-03-10"}); err == nil {
-		t.Error("site outside the scope: no error")
 	}
 }

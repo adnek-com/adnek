@@ -2,65 +2,66 @@ package sites
 
 import (
 	"errors"
-	"slices"
 	"time"
 )
 
-// Site groups: sites of one org that share visitor identity, opt-in per group.
+// Groups (kind group) and cross-site visitors.
+//
+// A group is a saved set of websites and apps reported together (group_sites); every organization also has one
+// automatic group, "All websites and apps" (Site.All), whose members are every website and app of the org, resolved
+// at query time. Cross-site visitors is one organization setting: the websites and apps that are included
+// (Site.CrossSite) share visitor identity through the mechanisms that are on. A group counts people across its
+// members only through those shared ids; it never re-identifies anyone itself.
 
-// Group limits.
+// Group member limits (the semantic layer queries at most 100 sites at once).
 const (
 	MinGroupSites = 2
-	MaxGroupSites = 50
+	MaxGroupSites = 100
 )
 
-// Group errors of the store.
-var (
-	ErrGroupNotFound = errors.New("site group not found")
-	// ErrGroupConflict: a site is already in another group, or the name is taken.
-	ErrGroupConflict = errors.New("site group conflict")
-	// ErrInvalidGroup: a member is no tracked site of the group's org.
-	ErrInvalidGroup = errors.New("invalid site group")
-)
+// ErrInvalidGroup means a group's members are not 2-100 websites and apps of its org, or the group is the automatic
+// one (not editable).
+var ErrInvalidGroup = errors.New("invalid group")
 
-// GroupSharing are the identity mechanisms a group turns on.
-type GroupSharing struct {
-	Cookieless bool `json:"cookieless" doc:"Cookieless visitor ids are derived per group instead of per site: the same network and browser on the same day are one visitor across the sites (an estimate). The day is that of the group's time zone: the zone of its member with the lowest site id."`
-	Consented  bool `json:"consented" doc:"The cross-domain link parameter (adnek_xd) carries the consented visitor id between all domains of the group."`
-	UserIDs    bool `json:"user_ids" doc:"User ids are pseudonymised per group instead of per site, so the same user id is one person on every member (sites that keep user ids only)."`
+// AllGroupName is the stored name of the automatic group; the UI shows its own localized name (Site.All).
+const AllGroupName = "All websites and apps"
+
+// CrossSiteVisitors are the identity mechanisms an organization turns on for its included websites and apps.
+type CrossSiteVisitors struct {
+	Cookieless bool `json:"cookieless" doc:"Cookieless visitor ids are derived per organization instead of per website or app: the same network and browser on the same day are one visitor across the included websites and apps (an estimate). The day is that of the zone of the included website or app with the lowest site id."`
+	Consented  bool `json:"consented" doc:"The cross-domain link parameter (adnek_xd) carries the consented visitor id between all domains of the included websites."`
+	UserIDs    bool `json:"user_ids" doc:"User ids are pseudonymised per organization instead of per website or app, so the same user id is one person on every included website and app (those that keep user ids only)."`
 }
 
 // Any reports whether at least one mechanism is on.
-func (s GroupSharing) Any() bool { return s.Cookieless || s.Consented || s.UserIDs }
+func (v CrossSiteVisitors) Any() bool { return v.Cookieless || v.Consented || v.UserIDs }
 
-// Group is a site group.
-type Group struct {
-	ID      uint32       `json:"id"`
-	OrgID   uint32       `json:"org_id"`
-	Name    string       `json:"name"`
-	Sharing GroupSharing `json:"sharing"`
-	SiteIDs []uint32     `json:"site_ids" nullable:"false" doc:"Member sites; a site is in at most one group."`
-	// ConfirmedAt and ConfirmedBy record the controller confirmation (same data controller under GDPR).
-	ConfirmedAt time.Time `json:"controller_confirmed_at" doc:"When an admin last confirmed that the members belong to the same controller."`
-	ConfirmedBy *int64    `json:"controller_confirmed_by" doc:"User id of that admin; null once the user is deleted."`
-	CreatedAt   time.Time `json:"created_at"`
-	// Hosts are the members' domains and allowed hosts: the snippet's data-cross-domain with consented sharing.
-	Hosts []string `json:"hosts" nullable:"false" doc:"Domains and allowed hosts of the members. With consented sharing, every member's snippet lists them in data-cross-domain."`
+// Widens reports whether v turns on a mechanism that old has off (needs a new controller confirmation).
+func (v CrossSiteVisitors) Widens(old CrossSiteVisitors) bool {
+	return v.Cookieless && !old.Cookieless || v.Consented && !old.Consented || v.UserIDs && !old.UserIDs
 }
 
-// GroupIdentity is what the collector needs of a site's group (Site.Group): the group id and the mechanisms
-// that apply to this site.
-type GroupIdentity struct {
-	ID uint32
-	GroupSharing
-	// Timezone is the group's zone, the one of its member with the lowest site id: shared cookieless ids rotate at
-	// midnight there on every member.
+// OrgCrossSite is an organization's cross-site visitors setting with its controller confirmation.
+type OrgCrossSite struct {
+	CrossSiteVisitors
+	// ConfirmedAt and ConfirmedBy record the last confirmation that the org's websites and apps belong to one data
+	// controller (GDPR); nil before the first.
+	ConfirmedAt *time.Time
+	ConfirmedBy *int64
+}
+
+// CrossSiteIdentity is what the collector needs of a site that shares visitor identity (Site.Identity).
+type CrossSiteIdentity struct {
+	OrgID uint32
+	CrossSiteVisitors
+	// Timezone is the zone of the org's included website or app with the lowest site id: shared cookieless ids
+	// rotate at midnight there on every included site (organizations have no zone of their own).
 	Timezone string
 }
 
-// GroupConflict returns the compliance preset that keeps a site with privacy p out of identity sharing (cnil or
+// CrossSiteConflict returns the compliance preset that keeps a site with privacy p out of identity sharing (cnil or
 // strict_eu), else "". The CNIL exemption forbids tracking a person across sites; Strict EU forbids linking.
-func GroupConflict(p Privacy) string {
+func CrossSiteConflict(p Privacy) string {
 	switch id := p.Preset(); id {
 	case "cnil", "strict_eu":
 		return id
@@ -68,54 +69,30 @@ func GroupConflict(p Privacy) string {
 	return ""
 }
 
-// AttachGroups sets Site.Group on the members of groups whose privacy allows it (GroupConflict); sites outside
-// a group, members with a conflicting preset and groups without any mechanism keep Group nil, so their ids are
-// computed exactly as without groups.
-func AttachGroups(list []Site, groups []Group) {
-	for _, g := range groups {
-		if !g.Sharing.Any() {
+// AttachCrossSite sets Site.Identity on the websites and apps of list that share visitor identity: their org has a
+// mechanism on (orgs), they are included (Site.CrossSite) and their privacy allows it (CrossSiteConflict). Every
+// other site keeps Identity nil, so its ids are computed exactly as without the setting.
+func AttachCrossSite(list []Site, orgs map[uint32]CrossSiteVisitors) {
+	ids := map[uint32]*CrossSiteIdentity{}
+	first := map[uint32]uint32{}
+	for _, s := range list {
+		v := orgs[s.OrgID]
+		if !v.Any() || !s.CrossSite || s.Kind == KindGroup {
 			continue
 		}
-		id := &GroupIdentity{ID: g.ID, GroupSharing: g.Sharing}
-		var first uint32
-		for _, s := range list {
-			if s.OrgID == g.OrgID && slices.Contains(g.SiteIDs, s.ID) && (first == 0 || s.ID < first) {
-				first, id.Timezone = s.ID, s.Timezone
-			}
+		id := ids[s.OrgID]
+		if id == nil {
+			id = &CrossSiteIdentity{OrgID: s.OrgID, CrossSiteVisitors: v}
+			ids[s.OrgID] = id
 		}
-		for i := range list {
-			if list[i].OrgID == g.OrgID && slices.Contains(g.SiteIDs, list[i].ID) && GroupConflict(list[i].PrivacySettings()) == "" {
-				list[i].Group = id
-			}
+		if f, ok := first[s.OrgID]; !ok || s.ID < f {
+			first[s.OrgID], id.Timezone = s.ID, s.Timezone
 		}
 	}
-}
-
-// Cross-site funnel limits (mirrored by CHECK constraints in the group_funnels table, migration 00045).
-const (
-	MaxGroupFunnelPath    = 1024
-	DefaultGroupFunnelWin = 7  // days
-	MaxGroupFunnelWin     = 30 // days
-)
-
-// GroupFunnelStep is one step of a cross-site funnel: a pageview on a member site, optionally under a path prefix,
-// or a goal of that member.
-type GroupFunnelStep struct {
-	SiteID uint32 `json:"site_id" doc:"The member site of the step." jsonschema:"Member site id of the step (from list_site_groups)."`
-	Path   string `json:"path,omitempty" maxLength:"1024" doc:"Optional: a pageview whose path starts with this, e.g. /blog/. Empty: any pageview on the site." jsonschema:"Optional path prefix, e.g. /blog/; empty = any pageview on the site."`
-	GoalID int64  `json:"goal_id,omitempty" doc:"Optional instead of path: a conversion of this goal of the site." jsonschema:"Optional instead of path: a goal id of that site (list_goals)."`
-	Label  string `json:"label,omitempty" maxLength:"100" doc:"Optional display name of the step." jsonschema:"Optional display name of the step."`
-}
-
-// GroupFunnel is a saved cross-site funnel of a site group. It counts people (visitor ids joined across the
-// members) and stores no data: it is evaluated at query time.
-type GroupFunnel struct {
-	ID         int64             `json:"id"`
-	OrgID      uint32            `json:"-"`
-	GroupID    uint32            `json:"group_id"`
-	Name       string            `json:"name" doc:"Display name, unique per group (1-100 characters)."`
-	Steps      []GroupFunnelStep `json:"steps" nullable:"false" doc:"2-10 ordered steps."`
-	WindowDays int               `json:"window_days" doc:"All steps must happen within this many days of the first (1-30)."`
-	CreatedAt  time.Time         `json:"created_at"`
-	UpdatedAt  time.Time         `json:"updated_at"`
+	for i := range list {
+		s := &list[i]
+		if id := ids[s.OrgID]; id != nil && s.CrossSite && s.Kind != KindGroup && CrossSiteConflict(s.PrivacySettings()) == "" {
+			s.Identity = id
+		}
+	}
 }

@@ -45,7 +45,7 @@ type SiteCreate struct {
 	// TrackingHost and TrackingHostStrict: docs/tracking/multi-domain.md.
 	TrackingHost       string   `json:"tracking_host,omitempty" maxLength:"2048" doc:"Optional first-party tracking host, e.g. adnek.example.com for www.example.com: the website domain's registrable domain or a subdomain of it, not the adnek admin host, and not used by another organization (409)."`
 	TrackingHostStrict bool     `json:"tracking_host_strict,omitempty" doc:"Accept this website's or app's events only via tracking_host."`
-	Preset             string   `json:"preset,omitempty" enum:"blog,shop,saas,landing" doc:"Websites only: what the website is for; seeds the features once and is not stored (default blog: behavior, internal_search, insights; shop adds ecommerce, funnels, performance; saas adds funnels, performance; landing adds funnels). Apps start with app, funnels, behavior, internal_search, insights; groups like blog."`
+	Preset             string   `json:"preset,omitempty" enum:"blog,shop,saas,landing" doc:"Websites only: what the website is for; seeds the features once and is not stored (default blog: behavior, internal_search, insights; shop adds ecommerce, funnels, performance; saas adds funnels, performance; landing adds funnels). Apps start with app, funnels, behavior, internal_search, insights; groups with funnels, behavior, internal_search, insights."`
 	Features           []string `json:"features,omitempty" maxItems:"8" doc:"Features to turn on instead of the preset's (see the site's features field)."`
 	SiteIDs            []uint32 `json:"site_ids,omitempty" maxItems:"100" doc:"Groups only (required): the 2-100 websites and apps in the group (site ids of the organization, no groups). Needs stats:read on each."`
 	// Profile is the 0.0.x field; it maps to kind and preset (sites.LegacyProfile).
@@ -79,8 +79,9 @@ type SitePatch struct {
 	VisitorLogEnabled  *bool     `json:"visitor_log_enabled,omitempty" doc:"Record individual visits for the visits log; off = aggregated reports only"`
 	TrackingHost       *string   `json:"tracking_host,omitempty" maxLength:"2048" doc:"First-party tracking host (same rules as createSite); empty string removes it and turns strict mode off."`
 	TrackingHostStrict *bool     `json:"tracking_host_strict,omitempty" doc:"Accept this site's events only via tracking_host (needs one)."`
-	Features           *[]string `json:"features,omitempty" maxItems:"8" doc:"Websites and apps: the complete list of features that are on (replaces the current list). Data collection is not affected."`
-	SiteIDs            *[]uint32 `json:"site_ids,omitempty" minItems:"2" maxItems:"100" doc:"Groups only: the complete list of its websites and apps (replaces the current list; stats:read on each)."`
+	Features           *[]string `json:"features,omitempty" maxItems:"8" doc:"The complete list of features that are on (replaces the current list). Data collection is not affected."`
+	SiteIDs            *[]uint32 `json:"site_ids,omitempty" minItems:"2" maxItems:"100" doc:"Groups only: the complete list of its websites and apps (replaces the current list; stats:read on each). Not for the automatic group (all)."`
+	CrossSite          *bool     `json:"cross_site,omitempty" doc:"Websites and apps: include in (true) or exclude from (false) the organization's cross-site visitors setting. Ids already stored keep their scope."`
 }
 
 // SitePatchInput is the request of updateSite.
@@ -197,7 +198,8 @@ func registerSiteWrites(api huma.API, h *handlers) {
 
 	huma.Register(api, op(huma.Operation{
 		OperationID: "updateSite", Method: http.MethodPatch, Path: "/api/v1/sites/{id}",
-		Summary: "Change a website, app or group", Description: "Omitted fields stay as they are. A group takes name, timezone, currency and site_ids only. " +
+		Summary: "Change a website, app or group", Description: "Omitted fields stay as they are. A group takes name, timezone, currency, features and site_ids only; the automatic " +
+			"group (all) takes timezone, currency and features. " +
 			"A new time zone applies to all reports, including past days. Turning the visitor log off stops visitor-level " +
 			"reads (visits log, profiles) on the site at once. A tracking host is served by every collector within " +
 			"ADNEK_SITE_REFRESH_INTERVAL; check it with checkTrackingHost. " + siteWritesDescription,
@@ -225,6 +227,7 @@ func registerSiteWrites(api huma.API, h *handlers) {
 		set(&s.VisitorLogEnabled, b.VisitorLogEnabled)
 		set(&s.TrackingHost, b.TrackingHost)
 		set(&s.TrackingHostStrict, b.TrackingHostStrict)
+		set(&s.CrossSite, b.CrossSite)
 		if b.Features != nil {
 			if err := s.SetFeatures(*b.Features); err != nil {
 				return nil, siteWriteError(ctx, err)
@@ -258,6 +261,9 @@ func registerSiteWrites(api huma.API, h *handlers) {
 		if before.TrackingHostStrict != s.TrackingHostStrict {
 			diff["tracking_host_strict"] = map[string]bool{"from": before.TrackingHostStrict, "to": s.TrackingHostStrict}
 		}
+		if before.CrossSite != s.CrossSite {
+			diff["cross_site"] = map[string]bool{"from": before.CrossSite, "to": s.CrossSite}
+		}
 		if len(diff) > 0 {
 			h.audit(ctx, audit.Event{OrgID: s.OrgID, SiteID: s.ID, Action: "site.updated", TargetType: "site", TargetID: fmt.Sprint(s.ID), Details: diff})
 			changed()
@@ -278,6 +284,9 @@ func registerSiteWrites(api huma.API, h *handlers) {
 		}
 		if err := available(); err != nil {
 			return nil, err
+		}
+		if s.All {
+			return nil, huma.Error422UnprocessableEntity("the automatic group of all websites and apps cannot be deleted")
 		}
 		if strings.TrimSpace(in.Body.ConfirmName) != s.Name {
 			return nil, huma.Error422UnprocessableEntity("confirm_name does not match the site name")

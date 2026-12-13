@@ -140,7 +140,7 @@ func validateApp(site sites.Site, p *payload) error {
 
 // appVisitorID is the cookieless visitor id of an app event without consent: HMAC-SHA256(salt, siteID || 2 || vid)
 // of the SDK's per-launch random id, so the raw id is never stored and ids cannot be linked across days (the 2
-// separator keeps the input apart from visitorID's and groupVisitorID's).
+// separator keeps the input apart from visitorID's and orgVisitorID's).
 func appVisitorID(salt []byte, siteID uint32, vid string) uint64 {
 	m := hmac.New(sha256.New, salt)
 	m.Write(binary.BigEndian.AppendUint32(nil, siteID))

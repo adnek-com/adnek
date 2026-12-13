@@ -11,19 +11,19 @@ func TestSnippet(t *testing.T) {
 		p.ConsentMode, p.AllowedHosts, p.CrossDomain = mode, []string{"shop.example.net"}, true
 		return &p
 	}
-	site := Site{ID: 3, OrgID: 1, Domain: "www.example.com", Features: "behavior,performance"}
-	group := &Group{SiteIDs: []uint32{3, 4}, Sharing: GroupSharing{Consented: true}, Hosts: []string{"example.com", "example.org"}}
+	site := Site{ID: 3, OrgID: 1, Domain: "www.example.com", Features: "behavior,performance", CrossSite: true}
+	shared := []string{"example.com", "example.org"} // cross-site visitors with consented ids
 	for _, c := range []struct {
 		name string
 		s    Site
 		org  []Site
-		g    *Group
+		g    []string
 		want string
 	}{
-		{"required", withPrivacy(site, priv(ConsentRequired)), nil, group,
+		{"required", withPrivacy(site, priv(ConsentRequired)), nil, shared,
 			`<script defer src="https://adnek.example.net/adnek.js" data-site="3" data-require-consent="true" data-vitals="true" ` +
 				`data-domains="example.com shop.example.net" data-cross-domain="example.com example.org shop.example.net www.example.com"></script>`},
-		{"cookieless", withPrivacy(site, priv(ConsentCookieless)), nil, group,
+		{"cookieless", withPrivacy(site, priv(ConsentCookieless)), nil, shared,
 			`<script defer src="https://adnek.example.net/adnek.js" data-site="3" data-cookieless="true" data-vitals="true" ` +
 				`data-domains="example.com shop.example.net"></script>`},
 		{"defaults, tracking host, sibling site", Site{ID: 5, OrgID: 1, Domain: "app.example.com", TrackingHost: "a.example.com"},

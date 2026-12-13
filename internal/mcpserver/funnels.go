@@ -37,12 +37,14 @@ type RunFunnelInput struct {
 	semantic.FunnelRun
 }
 
-const listFunnelsDescription = `List the funnels of a site: id, name, steps (ordered; type path_equals, path_starts_with, path_contains, path_matches (* = any characters), event_name (optional conditions on custom properties) or goal_id, value, optional label)
+const listFunnelsDescription = `List the funnels of a website, app or group: id, name, steps (ordered; type path_equals, path_starts_with, path_contains, path_matches (* = any characters), event_name (optional conditions on custom properties) or goal_id, value, optional label, and on a group optional site_id: the member the step happens on)
 , mode (same_visit counts visits; across_visits counts visitors within window_seconds), window_seconds (0 = the whole visit), strict_order (each step must be the next pageview) and archived.
 
 Funnels are evaluated on stored events at query time, so they cover the whole history (also before the funnel was created). Run one with run_funnel.`
 
-const runFunnelDescription = `Run a funnel of a site for a date range: how many visits (or visitors) reached each step in order, and where they dropped off.
+const runFunnelDescription = `Run a funnel of a website, app or group for a date range: how many visits (or visitors) reached each step in order, and where they dropped off.
+
+On a group (kind group in list_sites) steps may happen on different members (site_id); across_visits then counts people joined by the organization's cross-site visitors setting. With that setting off each member's visitors are counted apart, so steps on different members do not chain: say so when such a funnel shows no completions.
 
 - site_id: from list_sites; funnel_id: from list_funnels.
 - from / to: inclusive dates YYYY-MM-DD; timezone: IANA, default the site's.
@@ -69,8 +71,11 @@ func (t tools) addFunnels(srv *mcp.Server, ann *mcp.ToolAnnotations) {
 }
 
 func (t tools) listFunnels(ctx context.Context, req *mcp.CallToolRequest, in FunnelsInput) (*mcp.CallToolResult, FunnelsOutput, error) {
-	_, list, err := t.sites(ctx, req, authz.StatsRead, in.SiteID)
+	p, list, err := t.sites(ctx, req, authz.StatsRead, in.SiteID)
 	if err != nil {
+		return nil, FunnelsOutput{}, err
+	}
+	if _, _, err := t.expand(ctx, p, list); err != nil { // a group: every member readable
 		return nil, FunnelsOutput{}, err
 	}
 	funnels, err := t.o.Funnels.ListFunnelsBySite(ctx, list[0].OrgID, in.SiteID)
@@ -100,7 +105,18 @@ func (t tools) runFunnel(ctx context.Context, req *mcp.CallToolRequest, in RunFu
 	}
 	scope := semantic.Scope{OrgID: s.OrgID, SiteIDs: []uint32{s.ID},
 		VisitorLevel: authz.VisitorLevel(p, authz.Site(s.OrgID, s.ID, s.VisitorLogEnabled))}
-	res, err := t.o.RunFunnel(ctx, scope, s.ID, f.FunnelDefinition, q)
+	members, group, err := t.expand(ctx, p, list) // a group: its members, aggregates only
+	if err != nil {
+		return nil, semantic.FunnelResult{}, err
+	}
+	if group {
+		scope.SiteIDs, scope.VisitorLevel = nil, false
+		for _, m := range members {
+			scope.SiteIDs = append(scope.SiteIDs, m.ID)
+		}
+		q.PerSite = !t.crossSite(ctx, s.OrgID).Any()
+	}
+	res, err := t.o.RunFunnel(ctx, scope, f.FunnelDefinition, q)
 	switch {
 	case errors.Is(err, semantic.ErrInvalidQuery), errors.Is(err, querylimit.ErrBusy), errors.Is(err, semantic.ErrVisitorLevel):
 		return nil, semantic.FunnelResult{}, err
@@ -116,7 +132,7 @@ func (t tools) runFunnel(ctx context.Context, req *mcp.CallToolRequest, in RunFu
 	}
 	if t.o.Catalog.VisitorLevel(check) { // every visitor-data access is audited, as in REST
 		t.audit(ctx, p, audit.Event{OrgID: s.OrgID, Action: "visits.read", TargetType: "funnel",
-			Details: map[string]any{"site_ids": []uint32{s.ID}, "via": "mcp"}})
+			Details: map[string]any{"site_ids": scope.SiteIDs, "via": "mcp"}})
 	}
 	out := *res
 	out.Breakdown = append([]semantic.FunnelBreakdownRow(nil), res.Breakdown...)

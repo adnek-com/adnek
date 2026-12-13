@@ -33,14 +33,19 @@ type Site struct {
 	// SiteIDs are a group's members. Set by the API (api.MarkGroups), unset in the store's site rows. A pointer keeps
 	// Site comparable.
 	SiteIDs *[]uint32 `json:"site_ids,omitempty" doc:"Groups only: the websites and apps in the group (site ids), all of the group's organization."`
+	// All marks the automatic group "All websites and apps" of the org: its members are every website and app of
+	// the org, resolved at query time; it cannot be changed or deleted.
+	All bool `json:"all,omitempty" doc:"Groups only: true for the automatic group of every website and app of the organization (All websites and apps). Its members are resolved at query time; it is listed only for callers who can read every member (and only once the organization has two websites or apps) and cannot be changed or deleted."`
+	// CrossSite is the website's or app's include switch of the org's cross-site visitors setting.
+	CrossSite bool `json:"cross_site" doc:"Websites and apps: included in the organization's cross-site visitors setting (default true): visitor identity is shared with the other included websites and apps while the setting is on. False for groups."`
 	// SearchParams are the query parameters that mark a pageview as a site search;
 	// comma-separated, lower case (a string keeps Site comparable); loaded for the registry, "" elsewhere.
 	SearchParams string `json:"-"`
 	// Privacy is loaded for the registry (collector, retention); nil means the defaults. Use PrivacySettings.
 	Privacy *Privacy `json:"-"`
-	// Group is the site's site group with the identity mechanisms that apply to it (groups.go, AttachGroups); loaded
-	// for the registry only. nil: not in a group, or paused by a conflicting preset.
-	Group *GroupIdentity `json:"-"`
+	// Identity is the cross-site visitor identity that applies to the site (groups.go, AttachCrossSite); loaded for
+	// the registry only. nil: the org's setting is off, the site is not included, or a compliance preset pauses it.
+	Identity *CrossSiteIdentity `json:"-"`
 }
 
 // locations caches time.LoadLocation by zone name (it parses the zone data on every call).

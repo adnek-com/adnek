@@ -19,18 +19,14 @@ func TestToolsDocumented(t *testing.T) {
 		Sites: fakeSites{1: {{ID: 1, OrgID: 1}}}, Engine: &fakeEngine{}, Auth: auth.New(writeVerifier{}, nil),
 		Realtime: struct{ RealtimeSource }{}, Goals: struct{ GoalStore }{}, Dimensions: struct{ DimensionStore }{},
 		Segments: struct{ SegmentStore }{}, Funnels: struct{ FunnelStore }{}, Explore: &fakeExplore{},
-		Groups: struct{ GroupReader }{}, GroupFunnels: struct{ GroupFunnelReader }{},
-		GroupFunnel: func(context.Context, uint32, []uint32, semantic.GroupFunnelQuery) (*semantic.GroupFunnelResult, error) {
-			return nil, nil
-		},
 		Transitions: func(context.Context, uint32, uint32, semantic.TransitionsQuery) (*semantic.Transitions, error) {
 			return nil, nil
 		},
 		Exception: func(context.Context, uint32, uint32, string) (*semantic.ExceptionGroup, error) { return nil, nil },
-		RunFunnel: func(context.Context, semantic.Scope, uint32, sites.FunnelDefinition, semantic.FunnelRun) (*semantic.FunnelResult, error) {
+		RunFunnel: func(context.Context, semantic.Scope, sites.FunnelDefinition, semantic.FunnelRun) (*semantic.FunnelResult, error) {
 			return nil, nil
 		},
-		GroupJourneys: func(context.Context, uint32, []uint32, semantic.JourneysQuery) (*semantic.GroupJourneys, error) {
+		Journeys: func(context.Context, uint32, []uint32, semantic.JourneysQuery) (*semantic.Journeys, error) {
 			return nil, nil
 		},
 	}

@@ -37,7 +37,7 @@ type FunnelFields struct {
 type FunnelPatch struct {
 	Name          *string             `json:"name,omitempty" minLength:"1" maxLength:"100"`
 	Steps         *[]sites.FunnelStep `json:"steps,omitempty" minItems:"2" maxItems:"10" doc:"Replaces all steps."`
-	WindowSeconds *int                `json:"window_seconds,omitempty" minimum:"0" maximum:"604800"`
+	WindowSeconds *int                `json:"window_seconds,omitempty" minimum:"0" maximum:"2592000"`
 	Mode          *string             `json:"mode,omitempty" enum:"same_visit,across_visits"`
 	StrictOrder   *bool               `json:"strict_order,omitempty"`
 	Archived      *bool               `json:"archived,omitempty" doc:"Archive (true) or restore (false) the funnel."`
@@ -126,32 +126,62 @@ type FunnelResultOutput struct {
 
 const funnelsDescription = "Funnels are ordered steps evaluated at query time on stored events (retroactive): a new or " +
 	"edited funnel applies to the whole history. same_visit counts visits, across_visits counts visitors (cookieless " +
-	"visitor ids rotate daily)."
+	"visitor ids rotate daily). On a group, steps may name a member (site_id; goal steps must) and need stats:read on every " +
+	"member; steps on different members need across_visits, which counts people joined by the organization's cross-site " +
+	"visitors (with that setting off, each website's or app's visitors are counted apart, so such steps do not chain)."
 
 func registerFunnels(api huma.API, h *handlers) {
 	o := h.o
-	// site authorizes perm on one site; unknown and invisible sites are 404.
+	// site authorizes perm on one site; unknown and invisible sites are 404. A group needs stats:read and perm on
+	// every member (403 otherwise, never a partial funnel).
 	site := func(ctx context.Context, perm authz.Permission, id uint32) (sites.Site, error) {
-		_, s, err := h.site(ctx, perm, id)
+		p, s, err := h.site(ctx, perm, id)
 		if err == nil && o.Funnels == nil {
 			err = huma.Error503ServiceUnavailable("funnels are not available")
 		}
+		if err == nil && s.Kind == sites.KindGroup {
+			_, err = h.groupMembers(ctx, p, s, perm)
+		}
 		return s, err
 	}
-	// goalsExist rejects goal steps whose goal is not a goal of the site.
+	// goalsExist rejects steps on a site outside the funnel's site (a member, for a group) and goal steps whose goal is
+	// not a goal of the step's site. A goal step of a group names its member (site_id).
 	goalsExist := func(ctx context.Context, s sites.Site, d sites.FunnelDefinition) error {
-		if o.Goals == nil {
-			return nil
+		members := []uint32{s.ID}
+		if s.Kind == sites.KindGroup {
+			p, err := principal(ctx)
+			if err != nil {
+				return err
+			}
+			if members, err = h.groupMembers(ctx, p, s, authz.StatsRead); err != nil {
+				return err
+			}
 		}
 		for i, st := range d.Steps {
+			if st.SiteID != 0 && !slices.Contains(members, st.SiteID) {
+				if s.Kind != sites.KindGroup {
+					return huma.Error422UnprocessableEntity(fmt.Sprintf("step %d: site_id is for funnels of a group; omit it here", i+1))
+				}
+				return huma.Error422UnprocessableEntity(fmt.Sprintf("step %d: site %d is not in this group", i+1, st.SiteID))
+			}
 			if st.Type != sites.StepGoal {
+				continue
+			}
+			goalSite := s.ID
+			if s.Kind == sites.KindGroup {
+				if st.SiteID == 0 {
+					return huma.Error422UnprocessableEntity(fmt.Sprintf("step %d: a goal step of a group needs site_id, the member the goal belongs to", i+1))
+				}
+				goalSite = st.SiteID
+			}
+			if o.Goals == nil {
 				continue
 			}
 			ids := sites.FunnelDefinition{Steps: []sites.FunnelStep{st}}.GoalIDs()
 			if len(ids) == 0 { // not a number: the store's validation reports it
 				continue
 			}
-			if _, err := o.Goals.GetGoal(ctx, s.OrgID, s.ID, ids[0]); err != nil {
+			if _, err := o.Goals.GetGoal(ctx, s.OrgID, goalSite, ids[0]); err != nil {
 				if errors.Is(err, sites.ErrGoalNotFound) {
 					return huma.Error422UnprocessableEntity(fmt.Sprintf("step %d: goal %d not found on this site", i+1, ids[0]))
 				}
@@ -326,7 +356,8 @@ func registerFunnels(api huma.API, h *handlers) {
 		for i, f := range list {
 			defs[i] = f.FunnelDefinition
 		}
-		heads, err := h.o.RunFunnels(ctx, scope, s.ID, defs, q)
+		q.PerSite = h.perSite(ctx, s)
+		heads, err := h.o.RunFunnels(ctx, scope, defs, q)
 		if err != nil {
 			return nil, h.funnelQueryError(ctx, "funnel batch", err)
 		}
@@ -367,7 +398,8 @@ func (h *handlers) runFunnel(ctx context.Context, s sites.Site, def sites.Funnel
 	if q.Timezone == "" {
 		q.Timezone = s.Timezone
 	}
-	res, err := h.o.RunFunnel(ctx, scope, s.ID, def, q)
+	q.PerSite = h.perSite(ctx, s)
+	res, err := h.o.RunFunnel(ctx, scope, def, q)
 	if err != nil {
 		return nil, h.funnelQueryError(ctx, "funnel", err)
 	}

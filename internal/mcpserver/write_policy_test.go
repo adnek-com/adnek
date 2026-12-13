@@ -17,8 +17,8 @@ import (
 
 type fakeExplore struct{ created int }
 
-func (*fakeExplore) Rollups(context.Context, uint32) (map[uint32][]uint32, error) { return nil, nil }
-func (*fakeExplore) RollupsByIDs(context.Context, []uint32) (map[uint32][]uint32, error) {
+func (*fakeExplore) Groups(context.Context, uint32) (map[uint32][]uint32, error) { return nil, nil }
+func (*fakeExplore) GroupsByIDs(context.Context, []uint32) (map[uint32][]uint32, error) {
 	return nil, nil
 }
 func (*fakeExplore) ListCustomReports(context.Context, uint32, uint32, sites.Owner) ([]sites.CustomReport, error) {

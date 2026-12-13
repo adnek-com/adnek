@@ -3,6 +3,7 @@ package sites
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -24,7 +25,7 @@ const (
 	MaxFunnelSteps   = 10
 	MaxFunnelName    = 100
 	MaxStepLabel     = 100
-	MaxFunnelWindow  = 7 * 24 * 3600 // seconds
+	MaxFunnelWindow  = 30 * 24 * 3600 // seconds
 	MinFunnelWindow  = 60
 	maxStepValueSize = MaxGoalMatchValue
 )
@@ -43,6 +44,8 @@ type FunnelStep struct {
 	Type  string `json:"type" enum:"path_equals,path_starts_with,path_contains,path_matches,event_name,goal_id" doc:"A pageview whose path equals, starts with, contains or matches (path_matches, * = any characters) value, a custom event named value, or an action that converts the goal with id value." jsonschema:"path_equals, path_starts_with, path_contains, path_matches (value = path starting with /; path_matches: * = any characters), event_name (value = custom event name) or goal_id (value = goal id from list_goals)."`
 	Value string `json:"value" minLength:"1" maxLength:"512" doc:"Path (starting with /), event name or goal id; case-sensitive." jsonschema:"Path (starting with /), event name or goal id; case-sensitive."`
 	Label string `json:"label,omitempty" maxLength:"100" doc:"Optional display name of the step." jsonschema:"Optional display name of the step."`
+	// SiteID restricts the step to one member of a group (0: any member, or the funnel's own website or app).
+	SiteID uint32 `json:"site_id,omitempty" doc:"Funnels of a group only: the member website or app (site id) the step happens on; omitted = any member. A goal step's goal must belong to that member." jsonschema:"Funnels of a group only: the member site id the step happens on (from list_sites site_ids); omitted = any member."`
 	// Conditions narrow an event_name step to events whose custom properties match (AND).
 	Conditions []PropCondition `json:"conditions,omitempty" maxItems:"5" doc:"event_name steps only: up to 5 custom property conditions, all must match on the step's event." jsonschema:"event_name steps only: up to 5 custom property conditions {key, op (eq, neq, contains, starts_with), value}, all must match."`
 }
@@ -50,7 +53,7 @@ type FunnelStep struct {
 // FunnelDefinition is what a funnel counts; it is evaluated at query time on stored events (retroactive).
 type FunnelDefinition struct {
 	Steps         []FunnelStep `json:"steps" minItems:"2" maxItems:"10" nullable:"false" doc:"2-10 ordered steps." jsonschema:"2-10 ordered steps."`
-	WindowSeconds int          `json:"window_seconds,omitempty" minimum:"0" maximum:"604800" doc:"Max seconds from the first to the last step; 0 = no limit (the whole visit). across_visits needs 60-604800." jsonschema:"Max seconds from the first to the last step; 0 = no limit (whole visit). across_visits needs 60-604800."`
+	WindowSeconds int          `json:"window_seconds,omitempty" minimum:"0" maximum:"2592000" doc:"Max seconds from the first to the last step; 0 = no limit (the whole visit). across_visits needs 60-2592000 (30 days)." jsonschema:"Max seconds from the first to the last step; 0 = no limit (whole visit). across_visits needs 60-2592000 (30 days)."`
 	Mode          string       `json:"mode,omitempty" enum:"same_visit,across_visits" doc:"same_visit (default): one visit is one try, counts are visits. across_visits: the visits of one visitor within the window, counts are visitors (cookieless visitor ids rotate daily, so this links visits of one UTC day unless the visitor consented)." jsonschema:"same_visit (default; counts visits) or across_visits (counts visitors; cookieless visitor ids rotate daily)."`
 	StrictOrder   bool         `json:"strict_order,omitempty" doc:"Each step must be the next pageview after the previous step (custom events that are no step are ignored)." jsonschema:"true: each step must be the next pageview after the previous one."`
 }
@@ -134,7 +137,21 @@ func (d *FunnelDefinition) Validate() error {
 	case d.Mode == FunnelAcrossVisits && d.WindowSeconds < MinFunnelWindow:
 		return bad("across_visits needs a window of %d-%d seconds", MinFunnelWindow, MaxFunnelWindow)
 	}
+	if d.Mode != FunnelAcrossVisits && len(d.StepSites()) > 1 {
+		return bad("steps on different websites or apps need mode across_visits (a visit never spans two of them)")
+	}
 	return nil
+}
+
+// StepSites returns the distinct site ids the steps name (Funnels of a group), in step order.
+func (d FunnelDefinition) StepSites() []uint32 {
+	var out []uint32
+	for _, s := range d.Steps {
+		if s.SiteID != 0 && !slices.Contains(out, s.SiteID) {
+			out = append(out, s.SiteID)
+		}
+	}
+	return out
 }
 
 // Validate trims the name and validates the definition; errors wrap ErrInvalidFunnel.

@@ -30,11 +30,11 @@ func TestCompileFunnel(t *testing.T) {
 		{"visit", sites.FunnelSameVisit, 0, false, "", []string{"GROUP BY grp HAVING first >= ?", "mask > 0)", "notEmpty(acc.2[i - 1]) AND 1,", "quantileExactIf(0.5)(toFloat64(times[3] - times[1]), level >= 3)"}},
 		{"strict window breakdown", sites.FunnelSameVisit, 1800, true, "channel",
 			[]string{"OR type = 'pageview'", "<= 1800000", "emptyArrayInt64()),", "GROUP BY d WITH TOTALS", "argMin(dim, ts)"}},
-		{"visitor", sites.FunnelAcrossVisits, 86400, false, "", []string{"SELECT visitor_id AS grp", ") GROUP BY grp)"}},
+		{"visitor", sites.FunnelAcrossVisits, 86400, false, "", []string{"SELECT vk AS grp", ") GROUP BY grp)"}},
 	} {
 		d := def
 		d.Mode, d.WindowSeconds, d.StrictOrder = tc.mode, tc.win, tc.strct
-		cf, err := c.compileFunnel(1, 3, d, goals, "2026-11-01", "2026-11-30", "Europe/Berlin", filters, tc.bd)
+		cf, err := c.compileFunnel(1, []uint32{3}, false, d, goals, "2026-11-01", "2026-11-30", "Europe/Berlin", filters, tc.bd)
 		if err != nil {
 			t.Fatalf("%s: %v", tc.name, err)
 		}
@@ -64,11 +64,11 @@ func TestCompileFunnel(t *testing.T) {
 		{goals: goals, f: []Filter{{Dimension: "nope", Op: "eq", Values: []string{"x"}}}},
 	}
 	for i, b := range bad {
-		if _, err := c.compileFunnel(1, 3, def, b.goals, "2026-11-01", "2026-11-30", "", b.f, b.bd); !errors.Is(err, ErrInvalidQuery) {
+		if _, err := c.compileFunnel(1, []uint32{3}, false, def, b.goals, "2026-11-01", "2026-11-30", "", b.f, b.bd); !errors.Is(err, ErrInvalidQuery) {
 			t.Errorf("%d: got %v", i, err)
 		}
 	}
-	if _, err := c.compileFunnel(1, 3, def, goals, "2026-11-30", "2026-11-01", "", nil, ""); !errors.Is(err, ErrInvalidQuery) {
+	if _, err := c.compileFunnel(1, []uint32{3}, false, def, goals, "2026-11-30", "2026-11-01", "", nil, ""); !errors.Is(err, ErrInvalidQuery) {
 		t.Errorf("reversed range: %v", err)
 	}
 }
@@ -88,7 +88,7 @@ func TestCompileFunnelBatch(t *testing.T) {
 	strict := page("/a", "/b", "/c")
 	strict.StrictOrder = true
 	defs := []sites.FunnelDefinition{page("/", "/x"), across, strict, page("/skip", "/me")}
-	cb, err := c.compileFunnelBatch(1, 3, defs, nil, map[int]bool{3: true}, "2026-11-01", "2026-11-30", "", nil)
+	cb, err := c.compileFunnelBatch(1, []uint32{3}, false, defs, nil, map[int]bool{3: true}, "2026-11-01", "2026-11-30", "", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -98,7 +98,7 @@ func TestCompileFunnelBatch(t *testing.T) {
 	if len(cb.parts) != 2 || len(cb.parts[0]) != 2 || cb.parts[0][1] != 2 || cb.parts[1][0] != 1 {
 		t.Errorf("parts = %v", cb.parts)
 	}
-	for _, w := range []string{" UNION ALL ", "countIf(l1 >= 3)", "m1 > 0 OR type = 'pageview'", "SELECT visitor_id AS grp"} {
+	for _, w := range []string{" UNION ALL ", "countIf(l1 >= 3)", "m1 > 0 OR type = 'pageview'", "SELECT vk AS grp"} {
 		if !strings.Contains(cb.sql, w) {
 			t.Errorf("SQL lacks %q in %s", w, cb.sql)
 		}
@@ -126,5 +126,46 @@ func TestAssembleFunnel(t *testing.T) {
 	empty := assembleFunnel(def, "a", "b", funnelRow{}, nil)
 	if empty.Steps[1].FromFirst != 0 || empty.Steps[1].Count != 0 {
 		t.Errorf("empty = %+v", empty.Steps)
+	}
+}
+
+// A funnel of a group: a step without site_id matches on any member, one with site_id only there; a goal must belong
+// to the step's member; perSite counts each member's visitors apart.
+func TestCompileGroupFunnel(t *testing.T) {
+	c := DefaultCatalog()
+	members := []uint32{3, 4}
+	goals := []sites.Goal{{ID: 7, SiteID: 4, MatchType: sites.MatchPathStartsWith, MatchValue: "/thanks"}}
+	def := sites.FunnelDefinition{Mode: sites.FunnelAcrossVisits, WindowSeconds: 86400, Steps: []sites.FunnelStep{
+		{Type: sites.MatchPathStartsWith, Value: "/"}, {Type: sites.MatchPathEquals, Value: "/pricing", SiteID: 3}, {Type: sites.StepGoal, Value: "7", SiteID: 4},
+	}}
+	if err := def.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	cf, err := c.compileFunnel(1, members, true, def, goals, "2026-11-01", "2026-11-30", "", nil, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, w := range []string{
+		"if(((site_id = ? AND type = 'pageview' AND startsWith(path, ?)) OR (site_id = ? AND type = 'pageview' AND startsWith(path, ?))), 1, 0)",
+		"(site_id, visitor_id) AS vk", "site_id IN (?, ?)",
+	} {
+		if !strings.Contains(cf.sql, w) {
+			t.Errorf("SQL lacks %q in %s", w, cf.sql)
+		}
+	}
+	if cf.args[0] != uint32(3) || cf.args[2] != uint32(4) || cf.args[4] != uint32(3) {
+		t.Errorf("args = %v", cf.args[:6])
+	}
+	for name, d := range map[string]sites.FunnelDefinition{
+		"site outside the group": {Steps: []sites.FunnelStep{{Type: sites.MatchPathEquals, Value: "/"}, {Type: sites.MatchPathEquals, Value: "/", SiteID: 5}}},
+		"goal of another member": {Steps: []sites.FunnelStep{{Type: sites.MatchPathEquals, Value: "/"}, {Type: sites.StepGoal, Value: "7", SiteID: 3}}},
+	} {
+		if _, err := c.compileFunnel(1, members, false, d, goals, "2026-11-01", "2026-11-30", "", nil, ""); !errors.Is(err, ErrInvalidQuery) {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	same := sites.FunnelDefinition{Steps: []sites.FunnelStep{{Type: sites.MatchPathEquals, Value: "/", SiteID: 3}, {Type: sites.MatchPathEquals, Value: "/", SiteID: 4}}}
+	if err := same.Validate(); err == nil || !strings.Contains(err.Error(), "across_visits") {
+		t.Errorf("steps on two members in same_visit: %v", err)
 	}
 }

@@ -65,7 +65,7 @@ func TestGoalPathMatches(t *testing.T) {
 
 func TestFunnelStepConditions(t *testing.T) {
 	s := sites.FunnelStep{Type: sites.MatchEventName, Value: "workout_completed", Conditions: []sites.PropCondition{{Key: "type", Op: "eq", Value: "hiit"}}}
-	sql, args, err := stepCondition(2, 0, s, nil, "", nil)
+	sql, args, err := stepCondition([]uint32{2}, 0, s, nil, "", nil)
 	if err != nil {
 		t.Fatal(err)
 	}

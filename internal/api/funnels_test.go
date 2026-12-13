@@ -92,7 +92,7 @@ func TestFunnels(t *testing.T) {
 	var runs []semantic.Scope
 	var lastDef sites.FunnelDefinition
 	var lastRun semantic.FunnelRun
-	o := Options{Funnels: store, Goals: goals, RunFunnel: func(_ context.Context, s semantic.Scope, siteID uint32, d sites.FunnelDefinition, q semantic.FunnelRun) (*semantic.FunnelResult, error) {
+	o := Options{Funnels: store, Goals: goals, RunFunnel: func(_ context.Context, s semantic.Scope, d sites.FunnelDefinition, q semantic.FunnelRun) (*semantic.FunnelResult, error) {
 		runs, lastDef, lastRun = append(runs, s), d, q
 		if q.Breakdown == "bad" {
 			return nil, semantic.ErrInvalidQuery
@@ -100,7 +100,7 @@ func TestFunnels(t *testing.T) {
 		return &semantic.FunnelResult{Unit: "visits", FunnelFigures: semantic.FunnelFigures{From: q.From, To: q.To, Total: 3, Steps: []semantic.FunnelStepResult{}}}, nil
 	}}
 	var batchDefs int
-	o.RunFunnels = func(_ context.Context, s semantic.Scope, _ uint32, defs []sites.FunnelDefinition, _ semantic.FunnelBatchRun) ([]semantic.FunnelHeadline, error) {
+	o.RunFunnels = func(_ context.Context, s semantic.Scope, defs []sites.FunnelDefinition, _ semantic.FunnelBatchRun) ([]semantic.FunnelHeadline, error) {
 		batchDefs = len(defs)
 		out := make([]semantic.FunnelHeadline, len(defs))
 		for i, d := range defs {

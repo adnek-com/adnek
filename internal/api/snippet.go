@@ -3,7 +3,6 @@ package api
 import (
 	"context"
 	"log/slog"
-	"slices"
 
 	"github.com/adnek-com/adnek/internal/authz"
 	"github.com/adnek-com/adnek/internal/sites"
@@ -26,16 +25,16 @@ func (h *handlers) snippet(ctx context.Context, s sites.Site) string {
 		slog.ErrorContext(ctx, "snippet: sites", "err", err)
 		return ""
 	}
-	var group *sites.Group
-	if h.o.SiteGroups != nil {
-		groups, err := h.o.SiteGroups.ListGroups(ctx, s.OrgID)
+	var shared []string
+	if h.o.CrossSite != nil && s.CrossSite {
+		v, err := h.o.CrossSite.OrgCrossSite(ctx, s.OrgID)
+		if err == nil && v.Consented {
+			shared, err = h.o.CrossSite.CrossSiteHosts(ctx, s.OrgID)
+		}
 		if err != nil {
-			slog.ErrorContext(ctx, "snippet: site groups", "err", err)
+			slog.ErrorContext(ctx, "snippet: cross-site visitors", "err", err)
 			return ""
 		}
-		if i := slices.IndexFunc(groups, func(g sites.Group) bool { return slices.Contains(g.SiteIDs, s.ID) }); i >= 0 {
-			group = &groups[i]
-		}
 	}
-	return sites.Snippet(h.o.BaseURL, s, org, group)
+	return sites.Snippet(h.o.BaseURL, s, org, shared)
 }

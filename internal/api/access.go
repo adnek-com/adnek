@@ -371,7 +371,6 @@ var pathResources = []struct{ prefix, param, kind string }{
 	{"/api/v1/segments/{id}", "id", "segment"},
 	{"/api/v1/annotations/{id}", "id", "annotation"},
 	{"/api/v1/custom-reports/{id}", "id", "custom_report"},
-	{"/api/v1/site-groups/{groupId}", "groupId", "site_group"},
 }
 
 // pathOrg is the org a request path names: the org of an org route (/api/v1/orgs/{org_id}/… or /api/v1/orgs/{id}/…),

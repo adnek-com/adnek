@@ -342,8 +342,8 @@ func (c *Collector) publish(w http.ResponseWriter, r *http.Request, ps []payload
 		}
 		salt := salts[i]
 		vid := visitorID(salt, p.Site, ip, ua)
-		if site.Group != nil && site.Group.Cookieless { // site groups: one cookieless id across the group's sites
-			vid = groupVisitorID(salt, site.Group.ID, ip, ua)
+		if site.Identity != nil && site.Identity.Cookieless { // cross-site visitors: one cookieless id across the org's included sites
+			vid = orgVisitorID(salt, site.Identity.OrgID, ip, ua)
 		}
 		if site.Kind == sites.KindApp && !p.Consent && vidRe.MatchString(p.VID) { // per-launch id, never stored raw
 			vid = appVisitorID(salt, p.Site, p.VID)
@@ -366,7 +366,7 @@ func (c *Collector) publish(w http.ResponseWriter, r *http.Request, ps []payload
 			Title: p.Title, Screen: p.Screen, Language: p.Lang, UserAgent: ua, IP: evIP, VisitorID: vid,
 			Value: p.Value, Props: p.Props, Consent: p.Consent, Campaign: p.rcn, CampaignKeyword: p.rck, Ecommerce: p.ec,
 		}
-		linked := priv.CrossDomain || (site.Group != nil && site.Group.Consented)
+		linked := priv.CrossDomain || (site.Identity != nil && site.Identity.Consented)
 		raw.VisitorID = crossDomainVID(raw.VisitorID, p.URL, p.Consent, linked, now)
 		raw.Props = stripProps(withSearch(p, site, priv), priv)
 		raw.Props = withAlias(raw.Props, raw.VisitorID, cookieless, priv)
@@ -527,13 +527,13 @@ func visitorID(salt []byte, siteID uint32, ip netip.Addr, ua string) uint64 {
 	return binary.BigEndian.Uint64(m.Sum(nil))
 }
 
-// groupVisitorID is visitorID for a site group that shares cookieless ids:
-// HMAC-SHA256(salt, groupID || 1 || ip || 0 || ua). The 1 separator (0 for sites) keeps group inputs apart from site
-// inputs, so a group never shares ids with the site of the same number, and sites outside groups keep theirs.
-func groupVisitorID(salt []byte, groupID uint32, ip netip.Addr, ua string) uint64 {
+// orgVisitorID is visitorID for a site included in its org's cross-site visitors with cookieless ids shared:
+// HMAC-SHA256(salt, orgID || 3 || ip || 0 || ua). The 3 separator (0 for sites, 1 for the former site groups, 2 for
+// app launches) keeps org inputs apart from the others, so an org never shares ids with a site of the same number.
+func orgVisitorID(salt []byte, orgID uint32, ip netip.Addr, ua string) uint64 {
 	m := hmac.New(sha256.New, salt)
-	m.Write(binary.BigEndian.AppendUint32(nil, groupID))
-	m.Write([]byte{1})
+	m.Write(binary.BigEndian.AppendUint32(nil, orgID))
+	m.Write([]byte{3})
 	m.Write(ip.AsSlice())
 	m.Write([]byte{0})
 	m.Write([]byte(ua))
@@ -542,12 +542,12 @@ func groupVisitorID(salt []byte, groupID uint32, ip netip.Addr, ua string) uint6
 
 // saltDay is the date whose salt makes a site's cookieless ids at now: the site's local date, so ids rotate at local
 // midnight, where its daily reports cut anyway (a UTC rotation would split visits and count a visitor twice within
-// one local day). Sites of a group that shares cookieless ids use the group's zone (GroupIdentity.Timezone), so all
-// members rotate together. Returned as midnight UTC of that date (the key of the salt store).
+// one local day). Sites that share cookieless ids across the org use the shared zone (CrossSiteIdentity.Timezone), so all
+// included sites rotate together. Returned as midnight UTC of that date (the key of the salt store).
 func saltDay(site sites.Site, now time.Time) time.Time {
 	tz := site.Timezone
-	if site.Group != nil && site.Group.Cookieless {
-		tz = site.Group.Timezone
+	if site.Identity != nil && site.Identity.Cookieless {
+		tz = site.Identity.Timezone
 	}
 	y, m, d := now.In(sites.Location(tz)).Date()
 	return time.Date(y, m, d, 0, 0, 0, 0, time.UTC)

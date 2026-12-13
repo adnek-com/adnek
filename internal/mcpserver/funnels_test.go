@@ -41,7 +41,7 @@ func TestFunnelTools(t *testing.T) {
 	}
 	var gotScope semantic.Scope
 	var gotRun semantic.FunnelRun
-	run := func(_ context.Context, s semantic.Scope, _ uint32, d sites.FunnelDefinition, q semantic.FunnelRun) (*semantic.FunnelResult, error) {
+	run := func(_ context.Context, s semantic.Scope, d sites.FunnelDefinition, q semantic.FunnelRun) (*semantic.FunnelResult, error) {
 		gotScope, gotRun = s, q
 		return &semantic.FunnelResult{Unit: "visits", FunnelFigures: semantic.FunnelFigures{Total: 9, Steps: []semantic.FunnelStepResult{{FunnelStep: d.Steps[0], Count: 4}}},
 			Breakdown: []semantic.FunnelBreakdownRow{{Value: injection, Total: 9, Counts: []uint64{4, 1}}}}, nil

@@ -20,7 +20,7 @@ import (
 
 // ExploreStore reads saved reports and groups and reads and writes annotations (internal/storage/postgres).
 type ExploreStore interface {
-	api.RollupReader
+	api.GroupReader
 	ListCustomReports(ctx context.Context, orgID, siteID uint32, o sites.Owner) ([]sites.CustomReport, error)
 	ListAnnotations(ctx context.Context, orgID uint32, siteIDs []uint32, from, to string, o sites.Owner) ([]sites.Annotation, error)
 	CreateAnnotation(ctx context.Context, a sites.Annotation) (sites.Annotation, error)

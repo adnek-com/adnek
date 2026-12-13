@@ -69,14 +69,10 @@ type Options struct {
 	// and visitor-level reads (visits.read).
 	Explore ExploreStore
 	Audit   *audit.Writer
-	// Groups lists site groups, GroupJourneys computes their journeys (groups.go); nil: list_site_groups and
-	// get_group_journeys are not offered.
-	Groups        GroupReader
-	GroupJourneys semantic.GroupJourneysFunc
-	// GroupFunnels lists saved cross-site funnels, GroupFunnel computes cross-site funnels (behind the query limit);
-	// nil: list_group_funnels and run_group_funnel are not offered.
-	GroupFunnels GroupFunnelReader
-	GroupFunnel  semantic.GroupFunnelFunc
+	// CrossSite reads the organization setting cross-site visitors (journeys.go, funnels of groups); nil: treated as off.
+	CrossSite CrossSiteReader
+	// Journeys computes a group's journeys (behind the query limit; journeys.go); nil: get_journeys is not offered.
+	Journeys semantic.JourneysFunc
 	// CalcMetrics lists calculated metrics for get_catalog (props.go); nil: get_catalog lists built-in metrics only.
 	CalcMetrics CalcSource
 	// PropKeys lists custom property keys (behind the query limit); nil: list_event_props is not offered.
@@ -99,7 +95,7 @@ var toolPerms = map[string]authz.Permission{
 	"get_transitions": authz.StatsRead, "list_funnels": authz.StatsRead, "run_funnel": authz.StatsRead,
 	"get_insights": authz.StatsRead, "list_reports": authz.StatsRead, "list_annotations": authz.StatsRead,
 	"create_annotation": authz.AnnotationsWrite, "get_own_website_traffic": authz.StatsRead,
-	"list_site_groups": authz.StatsRead, "get_group_journeys": authz.StatsRead, "list_event_props": authz.StatsRead,
+	"get_journeys": authz.StatsRead, "list_event_props": authz.StatsRead,
 }
 
 // writeTools change data. For every client type (OAuth grants, personal and service tokens) they are listed and
@@ -181,8 +177,8 @@ func Handler(o Options) http.Handler {
 	t.addFunnels(srv, readOnly)
 	t.addSegments(srv, readOnly)
 	t.addExplore(srv, readOnly)
-	t.addNetwork(srv, readOnly) // network.go: get_own_website_traffic
-	t.addGroups(srv, readOnly)  // groups.go: list_site_groups, get_group_journeys, list_group_funnels, run_group_funnel
+	t.addNetwork(srv, readOnly)  // network.go: get_own_website_traffic
+	t.addJourneys(srv, readOnly) // journeys.go: get_journeys
 	srv.AddReceivingMiddleware(filterTools, scopeTenant)
 
 	// Stateless: no server->client requests are needed, and it scales horizontally without sticky sessions.

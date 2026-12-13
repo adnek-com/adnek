@@ -52,7 +52,7 @@ func (visitsVerifier) AuthenticateSession(context.Context, string) (authz.Princi
 func TestVisitorLevelAudited(t *testing.T) {
 	sink := &auditSink{}
 	steps := []sites.FunnelStep{{Type: "path_equals", Value: "/"}}
-	run := func(context.Context, semantic.Scope, uint32, sites.FunnelDefinition, semantic.FunnelRun) (*semantic.FunnelResult, error) {
+	run := func(context.Context, semantic.Scope, sites.FunnelDefinition, semantic.FunnelRun) (*semantic.FunnelResult, error) {
 		return &semantic.FunnelResult{Unit: "visits"}, nil
 	}
 	srv := httptest.NewServer(Handler(Options{Sites: fakeSites{1: {{ID: 1, OrgID: 1, VisitorLogEnabled: true}}}, Engine: &fakeEngine{},

@@ -1,6 +1,7 @@
 package api
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -22,7 +23,7 @@ import (
 // Saved Explorer reports, annotations, insights and groups.
 
 // ReportStore stores saved reports, annotations and groups. Errors are sites.ErrReportNotFound,
-// sites.ErrInvalidReport, sites.ErrAnnotationNotFound, sites.ErrInvalidAnnotation and sites.ErrInvalidRollup.
+// sites.ErrInvalidReport, sites.ErrAnnotationNotFound, sites.ErrInvalidAnnotation and sites.ErrInvalidGroup.
 type ReportStore interface {
 	ListCustomReports(ctx context.Context, orgID, siteID uint32, o sites.Owner) ([]sites.CustomReport, error)
 	GetCustomReport(ctx context.Context, id int64) (sites.CustomReport, error)
@@ -34,15 +35,16 @@ type ReportStore interface {
 	CreateAnnotation(ctx context.Context, a sites.Annotation) (sites.Annotation, error)
 	UpdateAnnotation(ctx context.Context, a sites.Annotation) (sites.Annotation, error)
 	DeleteAnnotation(ctx context.Context, orgID uint32, id int64) error
-	RollupReader
-	CreateRollup(ctx context.Context, s sites.Site, memberIDs []uint32) (uint32, error)
-	UpdateRollup(ctx context.Context, s sites.Site, memberIDs []uint32) error
+	GroupReader
+	CreateGroup(ctx context.Context, s sites.Site, memberIDs []uint32) (uint32, error)
+	UpdateGroup(ctx context.Context, s sites.Site, memberIDs []uint32) error
 }
 
-// RollupReader resolves groups to their member sites: Rollups for an org, RollupsByIDs for the groups among ids.
-type RollupReader interface {
-	Rollups(ctx context.Context, orgID uint32) (map[uint32][]uint32, error)
-	RollupsByIDs(ctx context.Context, ids []uint32) (map[uint32][]uint32, error)
+// GroupReader resolves groups to their member sites: Groups for an org, GroupsByIDs for the groups among ids (the
+// automatic group "All websites and apps" with every website and app of its org).
+type GroupReader interface {
+	Groups(ctx context.Context, orgID uint32) (map[uint32][]uint32, error)
+	GroupsByIDs(ctx context.Context, ids []uint32) (map[uint32][]uint32, error)
 }
 
 // ErrGroupMemberDenied: the caller may read a group but not every one of its websites and apps.
@@ -51,18 +53,18 @@ var ErrGroupMemberDenied = errors.New("this group includes websites or apps you 
 // ExpandGroups replaces the groups in list by their member sites (deduplicated, in order) and reports whether it
 // expanded any. check authorizes each member; a group with any member the caller may not read is ErrGroupMemberDenied
 // (never a silently partial number).
-func ExpandGroups(ctx context.Context, rollups RollupReader, store interface {
+func ExpandGroups(ctx context.Context, groups GroupReader, store interface {
 	SitesByIDs(ctx context.Context, ids []uint32) ([]sites.Site, error)
 }, list []sites.Site, check func(sites.Site) bool) ([]sites.Site, bool, error) {
-	if rollups == nil || len(list) == 0 {
+	if groups == nil || len(list) == 0 {
 		return list, false, nil
 	}
 	ids := make([]uint32, len(list))
 	for i, s := range list {
 		ids[i] = s.ID
 	}
-	byRollup, err := rollups.RollupsByIDs(ctx, ids)
-	if err != nil || len(byRollup) == 0 {
+	byGroup, err := groups.GroupsByIDs(ctx, ids)
+	if err != nil || len(byGroup) == 0 {
 		return list, false, err
 	}
 	out := make([]sites.Site, 0, len(list))
@@ -74,8 +76,8 @@ func ExpandGroups(ctx context.Context, rollups RollupReader, store interface {
 		}
 	}
 	for _, s := range list {
-		memberIDs, isRollup := byRollup[s.ID]
-		if !isRollup {
+		memberIDs, isGroup := byGroup[s.ID]
+		if !isGroup {
 			add(s)
 			continue
 		}
@@ -108,18 +110,18 @@ func (h *handlers) withGroups(ctx context.Context, p authz.Principal, orgID uint
 
 // MarkGroups sets SiteIDs (and kind group) on the groups among list (sites of orgID) and drops the groups with a
 // member readable reports false for. Lookup errors leave list unmarked.
-func MarkGroups(ctx context.Context, rollups RollupReader, store interface {
+func MarkGroups(ctx context.Context, groups GroupReader, store interface {
 	ListSitesByOrg(ctx context.Context, orgID uint32) ([]sites.Site, error)
 }, orgID uint32, list []sites.Site, readable func(sites.Site) bool) []sites.Site {
 	if len(list) == 0 {
 		return list
 	}
-	byRollup, err := rollups.Rollups(ctx, orgID)
+	byGroup, err := groups.Groups(ctx, orgID)
 	if err != nil {
 		slog.WarnContext(ctx, "list groups", "err", err)
 		return list
 	}
-	if len(byRollup) == 0 {
+	if len(byGroup) == 0 {
 		return list
 	}
 	all, err := store.ListSitesByOrg(ctx, orgID)
@@ -132,8 +134,9 @@ func MarkGroups(ctx context.Context, rollups RollupReader, store interface {
 	}
 	out := make([]sites.Site, 0, len(list))
 	for _, s := range list {
-		if m, isRollup := byRollup[s.ID]; isRollup {
-			if len(m) == 0 || slices.ContainsFunc(m, func(id uint32) bool { return !ok[id] }) {
+		if m, isGroup := byGroup[s.ID]; isGroup {
+			// The automatic group only once it groups something (two websites or apps), like any group.
+			if len(m) == 0 || s.All && len(m) < sites.MinGroupSites || slices.ContainsFunc(m, func(id uint32) bool { return !ok[id] }) {
 				continue
 			}
 			s.Kind, s.SiteIDs = sites.KindGroup, &m
@@ -143,8 +146,8 @@ func MarkGroups(ctx context.Context, rollups RollupReader, store interface {
 	return out
 }
 
-// rollupActivity is the earliest first and the latest last event of the members; nil without any.
-func rollupActivity(act map[uint32]sites.Activity, members []uint32) (first, last *time.Time) {
+// groupActivity is the earliest first and the latest last event of the members; nil without any.
+func groupActivity(act map[uint32]sites.Activity, members []uint32) (first, last *time.Time) {
 	for _, id := range members {
 		a, ok := act[id]
 		if !ok {
@@ -394,7 +397,7 @@ func registerExplore(api huma.API, h *handlers) {
 			return nil, err
 		}
 		ids := []uint32{s.ID}
-		if m, err := o.CustomReports.RollupsByIDs(ctx, ids); err == nil { // a group also shows its members' notes
+		if m, err := o.CustomReports.GroupsByIDs(ctx, ids); err == nil { // a group also shows its members' notes
 			for _, id := range m[s.ID] {
 				if ms, err := o.Sites.SitesByIDs(ctx, []uint32{id}); err == nil && len(ms) == 1 &&
 					authz.Decide(p, authz.StatsRead, siteResource(ms[0])).Allowed() {
@@ -505,31 +508,42 @@ func (h *handlers) createGroup(ctx context.Context, p authz.Principal, orgID uin
 		return nil, huma.Error422UnprocessableEntity("a group takes no domain, tracking_host or preset")
 	}
 	s := sites.Site{OrgID: orgID, Kind: sites.KindGroup, Name: strings.TrimSpace(b.Name), Timezone: b.Timezone, Currency: b.Currency}
-	if err := h.checkRollup(ctx, p, &s, b.SiteIDs); err != nil {
+	err := s.ApplyPreset("")
+	if err == nil && b.Features != nil {
+		err = s.SetFeatures(b.Features)
+	}
+	if err != nil {
+		return nil, siteWriteError(ctx, err)
+	}
+	if err := h.checkGroup(ctx, p, &s, b.SiteIDs); err != nil {
 		return nil, err
 	}
-	id, err := h.o.CustomReports.CreateRollup(ctx, s, b.SiteIDs)
+	id, err := h.o.CustomReports.CreateGroup(ctx, s, b.SiteIDs)
 	if err != nil {
 		return nil, reportError(ctx, err)
 	}
 	h.audit(ctx, audit.Event{OrgID: orgID, SiteID: id, Action: "site.created", TargetType: "site", TargetID: fmt.Sprint(id),
 		Details: map[string]any{"name": s.Name, "kind": sites.KindGroup, "site_ids": b.SiteIDs}})
-	out, err := h.rollupOutput(ctx, p, id)
+	out, err := h.groupOutput(ctx, p, id)
 	if err != nil {
 		return nil, err
 	}
 	return &CreatedSiteOutput{Body: CreatedSite{Site: out.Body, SnippetKind: sites.SnippetHTML}}, nil
 }
 
-// updateGroup is updateSite for a group s: name, time zone, currency and members; stats:read on every member.
+// updateGroup is updateSite for a group s: name, time zone, currency, features and members; stats:read on every member.
+// The automatic group (all) keeps its name and members.
 func (h *handlers) updateGroup(ctx context.Context, p authz.Principal, s sites.Site, b SitePatch) (*SiteOutput, error) {
 	if h.o.CustomReports == nil {
 		return nil, huma.Error503ServiceUnavailable("groups are not available")
 	}
-	if b.Domain != nil || b.TrackingHost != nil || b.TrackingHostStrict != nil || b.VisitorLogEnabled != nil || b.Features != nil {
-		return nil, huma.Error422UnprocessableEntity("a group takes only name, timezone, currency and site_ids")
+	if b.Domain != nil || b.TrackingHost != nil || b.TrackingHostStrict != nil || b.VisitorLogEnabled != nil || b.CrossSite != nil {
+		return nil, huma.Error422UnprocessableEntity("a group takes only name, timezone, currency, features and site_ids")
 	}
-	current, err := h.o.CustomReports.RollupsByIDs(ctx, []uint32{s.ID})
+	if s.All && (b.Name != nil || b.SiteIDs != nil) {
+		return nil, huma.Error422UnprocessableEntity("the automatic group of all websites and apps keeps its name and members; it takes timezone, currency and features")
+	}
+	current, err := h.o.CustomReports.GroupsByIDs(ctx, []uint32{s.ID})
 	if err != nil {
 		return nil, reportError(ctx, err)
 	}
@@ -539,15 +553,22 @@ func (h *handlers) updateGroup(ctx context.Context, p authz.Principal, s sites.S
 	set(&s.Currency, b.Currency)
 	set(&members, b.SiteIDs)
 	s.Name = strings.TrimSpace(s.Name)
-	if err := h.checkRollup(ctx, p, &s, members); err != nil {
+	beforeFeatures := s.FeatureList()
+	if b.Features != nil {
+		if err := s.SetFeatures(*b.Features); err != nil {
+			return nil, siteWriteError(ctx, err)
+		}
+	}
+	if err := h.checkGroup(ctx, p, &s, members); err != nil {
 		return nil, err
 	}
-	if err := h.o.CustomReports.UpdateRollup(ctx, s, members); err != nil {
+	if err := h.o.CustomReports.UpdateGroup(ctx, s, members); err != nil {
 		return nil, reportError(ctx, err)
 	}
 	h.audit(ctx, audit.Event{OrgID: s.OrgID, SiteID: s.ID, Action: "site.updated", TargetType: "site", TargetID: fmt.Sprint(s.ID),
-		Details: map[string]any{"name": s.Name, "timezone": s.Timezone, "currency": s.Currency, "site_ids": members}})
-	return h.rollupOutput(ctx, p, s.ID)
+		Details: map[string]any{"name": s.Name, "timezone": s.Timezone, "currency": s.Currency, "site_ids": members,
+			"features": map[string][]string{"from": beforeFeatures, "to": s.FeatureList()}}})
+	return h.groupOutput(ctx, p, s.ID)
 }
 
 // CreateAnnotation authorizes and stores a new annotation for the request's principal (REST and MCP).
@@ -698,14 +719,14 @@ func (h *handlers) checkDefinition(d sites.ReportDefinition) error {
 	return nil
 }
 
-// checkRollup validates a group's fields and authorizes stats:read on every member; empty timezone and currency
-// default to the first member's.
-func (h *handlers) checkRollup(ctx context.Context, p authz.Principal, s *sites.Site, memberIDs []uint32) error {
+// checkGroup validates a group's fields and authorizes stats:read on every member (any number for the automatic group);
+// empty timezone and currency default to the first member's.
+func (h *handlers) checkGroup(ctx context.Context, p authz.Principal, s *sites.Site, memberIDs []uint32) error {
 	if s.Name == "" || len([]rune(s.Name)) > 100 {
 		return huma.Error422UnprocessableEntity("name must be 1-100 characters")
 	}
-	if len(memberIDs) < sites.MinRollupSites || len(memberIDs) > sites.MaxRollupSites {
-		return huma.Error422UnprocessableEntity(fmt.Sprintf("a group needs %d-%d websites or apps", sites.MinRollupSites, sites.MaxRollupSites))
+	if !s.All && (len(memberIDs) < sites.MinGroupSites || len(memberIDs) > sites.MaxGroupSites) {
+		return huma.Error422UnprocessableEntity(fmt.Sprintf("a group needs %d-%d websites or apps", sites.MinGroupSites, sites.MaxGroupSites))
 	}
 	members, err := h.o.Sites.SitesByIDs(ctx, memberIDs)
 	if err != nil {
@@ -722,12 +743,10 @@ func (h *handlers) checkRollup(ctx context.Context, p authz.Principal, s *sites.
 			return huma.Error422UnprocessableEntity(fmt.Sprintf("site %d is not a site of this organization you can read", id))
 		}
 	}
-	first := byID[memberIDs[0]]
-	if s.Timezone == "" {
-		s.Timezone = first.Timezone
-	}
-	if s.Currency == "" {
-		s.Currency = first.Currency
+	if len(memberIDs) > 0 {
+		first := byID[memberIDs[0]]
+		s.Timezone = cmp.Or(s.Timezone, first.Timezone)
+		s.Currency = cmp.Or(s.Currency, first.Currency)
 	}
 	if _, err := semantic.ParseTimezone(s.Timezone); err != nil {
 		return huma.Error422UnprocessableEntity("timezone: " + err.Error())
@@ -738,7 +757,7 @@ func (h *handlers) checkRollup(ctx context.Context, p authz.Principal, s *sites.
 	return nil
 }
 
-func (h *handlers) rollupOutput(ctx context.Context, p authz.Principal, id uint32) (*SiteOutput, error) {
+func (h *handlers) groupOutput(ctx context.Context, p authz.Principal, id uint32) (*SiteOutput, error) {
 	list, err := h.o.Sites.SitesByIDs(ctx, []uint32{id})
 	if err != nil || len(list) == 0 {
 		return nil, huma.Error500InternalServerError("could not load the group")
@@ -776,9 +795,40 @@ func reportError(ctx context.Context, err error) error {
 		return errNotFound("report")
 	case errors.Is(err, sites.ErrAnnotationNotFound):
 		return errNotFound("annotation")
-	case errors.Is(err, sites.ErrInvalidReport), errors.Is(err, sites.ErrInvalidAnnotation), errors.Is(err, sites.ErrInvalidRollup):
+	case errors.Is(err, sites.ErrInvalidReport), errors.Is(err, sites.ErrInvalidAnnotation), errors.Is(err, sites.ErrInvalidGroup):
 		return huma.Error422UnprocessableEntity(err.Error())
 	}
 	slog.ErrorContext(ctx, "report store", "err", err)
 	return huma.Error500InternalServerError("operation failed")
+}
+
+// groupMembers returns the members of group s and authorizes stats:read and perm on every one of them: a member the
+// caller cannot read, or lacks perm on, is 403 (never a partial result).
+func (h *handlers) groupMembers(ctx context.Context, p authz.Principal, s sites.Site, perm authz.Permission) ([]uint32, error) {
+	if h.o.CustomReports == nil {
+		return nil, huma.Error503ServiceUnavailable("groups are not available")
+	}
+	byGroup, err := h.o.CustomReports.GroupsByIDs(ctx, []uint32{s.ID})
+	if err != nil {
+		slog.ErrorContext(ctx, "group members", "err", err)
+		return nil, huma.Error500InternalServerError("could not check site access")
+	}
+	ids := byGroup[s.ID]
+	members, err := h.o.Sites.SitesByIDs(ctx, ids)
+	if err != nil {
+		slog.ErrorContext(ctx, "load sites", "err", err)
+		return nil, huma.Error500InternalServerError("could not check site access")
+	}
+	if len(ids) == 0 || len(members) != len(ids) {
+		return nil, problem(http.StatusForbidden, authz.ReasonRole, ErrGroupMemberDenied.Error())
+	}
+	for _, m := range members {
+		if m.OrgID != s.OrgID || !authz.Decide(p, authz.StatsRead, siteResource(m)).Allowed() {
+			return nil, problem(http.StatusForbidden, authz.ReasonRole, ErrGroupMemberDenied.Error())
+		}
+		if !authz.Decide(p, perm, siteResource(m)).Allowed() {
+			return nil, problem(http.StatusForbidden, authz.ReasonRole, fmt.Sprintf("%s is needed on every website and app of this group", perm))
+		}
+	}
+	return ids, nil
 }

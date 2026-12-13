@@ -28,7 +28,7 @@ func (db *DB) AddSite(ctx context.Context, orgID uint32, s sites.Site) (sites.Si
 	if err != nil {
 		return sites.Site{}, fmt.Errorf("add site: %w", siteWriteErr(err))
 	}
-	return site(r.ID, r.OrgID, r.Name, r.Domain, r.Timezone, r.Currency, r.VisitorLogEnabled, r.TrackingHost, r.TrackingHostStrict, r.Kind, r.Features), nil
+	return site(r.ID, r.OrgID, r.Name, r.Domain, r.Timezone, r.Currency, r.VisitorLogEnabled, r.TrackingHost, r.TrackingHostStrict, r.Kind, r.Features, r.CrossSite, r.AllSites), nil
 }
 
 // UpdateSite validates and normalises s and stores its name, domain, timezone, currency, visitor-log switch and
@@ -45,7 +45,7 @@ func (db *DB) UpdateSite(ctx context.Context, orgID uint32, s sites.Site) (sites
 	r, err := db.q.UpdateSite(ctx, pgdb.UpdateSiteParams{
 		OrgID: oid, ID: sid, Name: s.Name, Domain: s.Domain, Timezone: s.Timezone, Currency: s.Currency,
 		VisitorLogEnabled: s.VisitorLogEnabled, TrackingHost: s.TrackingHost, TrackingHostStrict: s.TrackingHostStrict,
-		Features: s.FeatureList(),
+		Features: s.FeatureList(), CrossSite: s.CrossSite,
 	})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return sites.Site{}, sites.ErrSiteNotFound
@@ -53,7 +53,7 @@ func (db *DB) UpdateSite(ctx context.Context, orgID uint32, s sites.Site) (sites
 	if err != nil {
 		return sites.Site{}, fmt.Errorf("update site: %w", siteWriteErr(err))
 	}
-	return site(r.ID, r.OrgID, r.Name, r.Domain, r.Timezone, r.Currency, r.VisitorLogEnabled, r.TrackingHost, r.TrackingHostStrict, r.Kind, r.Features), nil
+	return site(r.ID, r.OrgID, r.Name, r.Domain, r.Timezone, r.Currency, r.VisitorLogEnabled, r.TrackingHost, r.TrackingHostStrict, r.Kind, r.Features, r.CrossSite, r.AllSites), nil
 }
 
 // DeleteSite deletes site siteID of org orgID with its goals, privacy settings and site grants (ON DELETE

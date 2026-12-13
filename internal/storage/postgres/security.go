@@ -195,7 +195,7 @@ const (
 )
 
 // ResourceOrg returns the org of a resource addressed by id in a request path ("site", "dashboard", "segment",
-// "annotation", "custom_report", "site_group"), in any org: a pre-org lookup, so the request can be scoped to that
+// "annotation", "custom_report"), in any org: a pre-org lookup, so the request can be scoped to that
 // org before it reads the resource. 0 = unknown.
 func (db *DB) ResourceOrg(ctx context.Context, kind string, id int64) (uint32, error) {
 	org, err := db.q.ResourceOrg(ctx, pgdb.ResourceOrgParams{Kind: kind, ID: id})

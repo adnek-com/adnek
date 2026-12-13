@@ -133,15 +133,10 @@ type Options struct {
 	CustomReports ReportStore
 	// SSO is single sign-on per organization (sso.go); nil (no ADNEK_SECRET_KEY): those endpoints answer 503.
 	SSO *sso.Service
-	// SiteGroups stores site groups (groups.go); GroupJourneys and GroupFunnel compute their
-	// reports (semantic.Engine behind the query limit). nil: those endpoints answer 503.
-	SiteGroups    GroupStore
-	GroupJourneys semantic.GroupJourneysFunc
-	GroupFunnel   semantic.GroupFunnelFunc
-	// GroupFunnels stores saved cross-site funnels (group_funnels.go); GroupFunnelBatch computes their list headlines
-	// (semantic.Engine.GroupFunnelBatch behind the query limit). nil: those endpoints answer 503.
-	GroupFunnels     GroupFunnelStore
-	GroupFunnelBatch semantic.GroupFunnelBatchFunc
+	// CrossSite keeps the organization setting cross-site visitors; Journeys computes a group's journeys (semantic.Engine
+	// behind the query limit), both crosssite.go. nil: those parts answer 503 (getOrg leaves the setting at its zero value).
+	CrossSite CrossSiteStore
+	Journeys  semantic.JourneysFunc
 }
 
 // activityTTL bounds how stale first/last event times in site listings may be.
@@ -409,8 +404,7 @@ func Register(mux *http.ServeMux, o Options) huma.API {
 	registerDistribution(api, h)
 	registerExplore(api, h)
 	registerSSO(api, h)
-	registerSiteGroups(api, h)   // groups.go: site groups
-	registerGroupFunnels(api, h) // group_funnels.go: saved cross-site funnels
+	registerJourneys(api, h) // crosssite.go
 	return api
 }
 
@@ -455,8 +449,8 @@ func (h *handlers) querySites(ctx context.Context, ids []uint32) (semantic.Scope
 		return scope, huma.Error400BadRequest("site_ids must belong to one organization")
 	}
 	scope.VisitorLevel = authz.VisitorLevel(p, rs...)
-	// Roll-ups report on their members: stats:read on every member, aggregates only.
-	expanded, isRollup, err := ExpandGroups(ctx, h.o.CustomReports, h.o.Sites, list, func(m sites.Site) bool {
+	// Groups report on their members: stats:read on every member, aggregates only.
+	expanded, isGroup, err := ExpandGroups(ctx, h.o.CustomReports, h.o.Sites, list, func(m sites.Site) bool {
 		return authz.Decide(p, authz.StatsRead, authz.Site(m.OrgID, m.ID, m.VisitorLogEnabled)).Allowed()
 	})
 	switch {
@@ -465,7 +459,7 @@ func (h *handlers) querySites(ctx context.Context, ids []uint32) (semantic.Scope
 	case err != nil:
 		slog.ErrorContext(ctx, "expand groups", "err", err)
 		return scope, huma.Error500InternalServerError("could not check site access")
-	case isRollup:
+	case isGroup:
 		scope.SiteIDs, scope.VisitorLevel = nil, false
 		for _, s := range expanded {
 			scope.SiteIDs = append(scope.SiteIDs, s.ID)
@@ -521,7 +515,7 @@ func WithActivity(ctx context.Context, list []sites.Site, activity sites.Activit
 			out[i].FirstEventAt, out[i].LastEventAt = &a.FirstEventAt, &a.LastEventAt
 		}
 		if s.SiteIDs != nil { // a group's activity spans its members'
-			out[i].FirstEventAt, out[i].LastEventAt = rollupActivity(act, *s.SiteIDs)
+			out[i].FirstEventAt, out[i].LastEventAt = groupActivity(act, *s.SiteIDs)
 		}
 	}
 	return out

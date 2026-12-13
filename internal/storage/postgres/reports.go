@@ -226,15 +226,15 @@ func annotation(r pgdb.GetAnnotationRow) sites.Annotation {
 	return a
 }
 
-// Rollups returns the roll-ups of an org with their members.
-func (db *DB) Rollups(ctx context.Context, orgID uint32) (map[uint32][]uint32, error) {
+// Groups returns the groups of an org with their members (the automatic group's resolved).
+func (db *DB) Groups(ctx context.Context, orgID uint32) (map[uint32][]uint32, error) {
 	oid, err := dbID(orgID)
 	if err != nil {
 		return nil, err
 	}
-	rows, err := db.q.RollupsByOrg(ctx, oid)
+	rows, err := db.q.GroupsByOrg(ctx, oid)
 	if err != nil {
-		return nil, fmt.Errorf("list roll-ups: %w", err)
+		return nil, fmt.Errorf("list groups: %w", err)
 	}
 	out := make(map[uint32][]uint32, len(rows))
 	for _, r := range rows {
@@ -243,17 +243,17 @@ func (db *DB) Rollups(ctx context.Context, orgID uint32) (map[uint32][]uint32, e
 	return out, nil
 }
 
-// RollupsByIDs returns the roll-ups among ids with their members; real sites and unknown ids are left out.
-func (db *DB) RollupsByIDs(ctx context.Context, siteIDs []uint32) (map[uint32][]uint32, error) {
+// GroupsByIDs returns the groups among ids with their members; websites, apps and unknown ids are left out.
+func (db *DB) GroupsByIDs(ctx context.Context, siteIDs []uint32) (map[uint32][]uint32, error) {
 	in := make([]int32, 0, len(siteIDs))
 	for _, id := range siteIDs {
 		if sid, err := dbID(id); err == nil {
 			in = append(in, sid)
 		}
 	}
-	rows, err := db.q.RollupsByIDs(ctx, in)
+	rows, err := db.q.GroupsByIDs(ctx, in)
 	if err != nil {
-		return nil, fmt.Errorf("roll-ups by ids: %w", err)
+		return nil, fmt.Errorf("groups by ids: %w", err)
 	}
 	out := make(map[uint32][]uint32, len(rows))
 	for _, r := range rows {
@@ -272,69 +272,73 @@ func (db *DB) ListTrackedSitesWithPrivacy(ctx context.Context) ([]sites.Site, er
 	return slices.DeleteFunc(list, func(s sites.Site) bool { return s.Kind == sites.KindGroup }), nil
 }
 
-// CreateRollup stores a roll-up of s.OrgID (name, timezone, currency of s) over members, all real sites of that org;
-// any other member is sites.ErrInvalidRollup.
-func (db *DB) CreateRollup(ctx context.Context, s sites.Site, memberIDs []uint32) (uint32, error) {
+// CreateGroup stores a group of s.OrgID (name, timezone, currency, features of s) over members, all websites and apps
+// of that org; any other member is sites.ErrInvalidGroup.
+func (db *DB) CreateGroup(ctx context.Context, s sites.Site, memberIDs []uint32) (uint32, error) {
 	oid, err := dbID(s.OrgID)
 	if err != nil {
-		return 0, sites.ErrInvalidRollup
+		return 0, sites.ErrInvalidGroup
 	}
 	var id int32
 	err = pgx.BeginFunc(ctx, db.Pool, func(tx pgx.Tx) error {
 		q := db.q.WithTx(tx)
-		if id, err = q.CreateRollupSite(ctx, pgdb.CreateRollupSiteParams{OrgID: oid, Name: s.Name, Timezone: s.Timezone, Currency: s.Currency}); err != nil {
-			return rollupErr(err)
+		if id, err = q.CreateGroupSite(ctx, pgdb.CreateGroupSiteParams{OrgID: oid, Name: s.Name, Timezone: s.Timezone, Currency: s.Currency, Features: s.FeatureList()}); err != nil {
+			return groupErr(err)
 		}
 		return setMembers(ctx, q, oid, id, memberIDs)
 	})
 	return uint32(id), err
 }
 
-// UpdateRollup replaces name, timezone, currency and members of roll-up s.ID in s.OrgID.
-func (db *DB) UpdateRollup(ctx context.Context, s sites.Site, memberIDs []uint32) error {
+// UpdateGroup replaces name, timezone, currency, features and members of group s.ID in s.OrgID. The automatic group
+// (all) keeps its name and resolves its members itself: memberIDs is ignored for it.
+func (db *DB) UpdateGroup(ctx context.Context, s sites.Site, memberIDs []uint32) error {
 	oid, sid, err := ids(s.OrgID, s.ID)
 	if err != nil {
-		return sites.ErrInvalidRollup
+		return sites.ErrInvalidGroup
 	}
 	return pgx.BeginFunc(ctx, db.Pool, func(tx pgx.Tx) error {
 		q := db.q.WithTx(tx)
-		n, err := q.UpdateRollupSite(ctx, pgdb.UpdateRollupSiteParams{OrgID: oid, ID: sid, Name: s.Name, Timezone: s.Timezone, Currency: s.Currency})
+		n, err := q.UpdateGroupSite(ctx, pgdb.UpdateGroupSiteParams{OrgID: oid, ID: sid, Name: s.Name, Timezone: s.Timezone, Currency: s.Currency, Features: s.FeatureList()})
 		if err != nil {
-			return rollupErr(err)
+			return groupErr(err)
 		}
 		if n == 0 {
-			return fmt.Errorf("%w: not a roll-up of this organization", sites.ErrInvalidRollup)
+			return fmt.Errorf("%w: not a group of this organization", sites.ErrInvalidGroup)
 		}
-		if err := q.ClearRollupMembers(ctx, pgdb.ClearRollupMembersParams{OrgID: oid, GroupID: sid}); err != nil {
+		if s.All {
+			return nil
+		}
+		if err := q.ClearGroupMembers(ctx, pgdb.ClearGroupMembersParams{OrgID: oid, GroupID: sid}); err != nil {
 			return err
 		}
 		return setMembers(ctx, q, oid, sid, memberIDs)
 	})
 }
 
-func setMembers(ctx context.Context, q *pgdb.Queries, orgID, rollupID int32, memberIDs []uint32) error {
+func setMembers(ctx context.Context, q *pgdb.Queries, orgID, groupID int32, memberIDs []uint32) error {
 	in := make([]int32, 0, len(memberIDs))
 	for _, id := range memberIDs {
 		sid, err := dbID(id)
 		if err != nil || slices.Contains(in, sid) {
-			return fmt.Errorf("%w: site %d is not a site of this organization (or listed twice)", sites.ErrInvalidRollup, id)
+			return fmt.Errorf("%w: site %d is not a site of this organization (or listed twice)", sites.ErrInvalidGroup, id)
 		}
 		in = append(in, sid)
 	}
-	n, err := q.AddRollupMembers(ctx, pgdb.AddRollupMembersParams{OrgID: orgID, RollupID: rollupID, SiteIds: in})
+	n, err := q.AddGroupMembers(ctx, pgdb.AddGroupMembersParams{OrgID: orgID, GroupID: groupID, SiteIds: in})
 	if err != nil {
-		return rollupErr(err)
+		return groupErr(err)
 	}
 	if int(n) != len(in) {
-		return fmt.Errorf("%w: every member must be a tracked site (not a roll-up) of this organization", sites.ErrInvalidRollup)
+		return fmt.Errorf("%w: every member must be a website or app (not a group) of this organization", sites.ErrInvalidGroup)
 	}
 	return nil
 }
 
-func rollupErr(err error) error {
+func groupErr(err error) error {
 	var pgErr *pgconn.PgError
 	if errors.As(err, &pgErr) && (pgErr.Code == "23514" || pgErr.Code == "23503") {
-		return fmt.Errorf("%w: %s", sites.ErrInvalidRollup, pgErr.ConstraintName)
+		return fmt.Errorf("%w: %s", sites.ErrInvalidGroup, pgErr.ConstraintName)
 	}
 	return err
 }

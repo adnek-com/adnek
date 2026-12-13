@@ -83,26 +83,26 @@ func TestIntegrationReportsAnnotationsRollups(t *testing.T) {
 	}
 
 	// Roll-ups: no domain, members only real sites of the org, hidden from the collector's registry.
-	id, err := db.CreateRollup(ctx, sites.Site{OrgID: org.ID, Name: "Portfolio", Timezone: "Europe/Berlin", Currency: "EUR"},
+	id, err := db.CreateGroup(ctx, sites.Site{OrgID: org.ID, Name: "Portfolio", Timezone: "Europe/Berlin", Currency: "EUR"},
 		[]uint32{shop.ID, blog.ID})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.CreateRollup(ctx, sites.Site{OrgID: org.ID, Name: "Second", Timezone: "UTC", Currency: "EUR"},
+	if _, err := db.CreateGroup(ctx, sites.Site{OrgID: org.ID, Name: "Second", Timezone: "UTC", Currency: "EUR"},
 		[]uint32{shop.ID, blog.ID}); err != nil {
 		t.Errorf("a second roll-up (both without a domain): %v", err)
 	}
-	if _, err := db.CreateRollup(ctx, sites.Site{OrgID: org.ID, Name: "Bad", Timezone: "UTC", Currency: "EUR"},
-		[]uint32{shop.ID, foreign.ID}); !errors.Is(err, sites.ErrInvalidRollup) {
+	if _, err := db.CreateGroup(ctx, sites.Site{OrgID: org.ID, Name: "Bad", Timezone: "UTC", Currency: "EUR"},
+		[]uint32{shop.ID, foreign.ID}); !errors.Is(err, sites.ErrInvalidGroup) {
 		t.Errorf("foreign member: %v", err)
 	}
-	if err := db.UpdateRollup(ctx, sites.Site{ID: id, OrgID: org.ID, Name: "Portfolio", Timezone: "UTC", Currency: "EUR"},
-		[]uint32{shop.ID, id}); !errors.Is(err, sites.ErrInvalidRollup) {
+	if err := db.UpdateGroup(ctx, sites.Site{ID: id, OrgID: org.ID, Name: "Portfolio", Timezone: "UTC", Currency: "EUR"},
+		[]uint32{shop.ID, id}); !errors.Is(err, sites.ErrInvalidGroup) {
 		t.Errorf("roll-up as its own member: %v", err)
 	}
-	m, err := db.RollupsByIDs(ctx, []uint32{shop.ID, id})
+	m, err := db.GroupsByIDs(ctx, []uint32{shop.ID, id})
 	if err != nil || len(m) != 1 || !slices.Equal(m[id], []uint32{shop.ID, blog.ID}) {
-		t.Errorf("RollupsByIDs = %v, %v", m, err)
+		t.Errorf("GroupsByIDs = %v, %v", m, err)
 	}
 	tracked, err := db.ListTrackedSitesWithPrivacy(ctx)
 	if err != nil || slices.ContainsFunc(tracked, func(s sites.Site) bool { return s.ID == id }) {
@@ -111,7 +111,7 @@ func TestIntegrationReportsAnnotationsRollups(t *testing.T) {
 	if err := db.DeleteSite(ctx, org.ID, blog.ID); err != nil {
 		t.Fatal(err)
 	}
-	if m, _ := db.Rollups(ctx, org.ID); !slices.Equal(m[id], []uint32{shop.ID}) {
+	if m, _ := db.Groups(ctx, org.ID); !slices.Equal(m[id], []uint32{shop.ID}) {
 		t.Errorf("deleted member still listed: %v", m)
 	}
 }

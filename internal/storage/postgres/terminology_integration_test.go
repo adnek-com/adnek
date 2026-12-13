@@ -127,7 +127,7 @@ func TestTerminologyMigration(t *testing.T) {
 	if len(list) != 4 {
 		t.Errorf("sites = %d, want 4", len(list))
 	}
-	groups, err := db.RollupsByIDs(ctx, []uint32{uint32(rollup), uint32(shop)})
+	groups, err := db.GroupsByIDs(ctx, []uint32{uint32(rollup), uint32(shop)})
 	if err != nil || len(groups) != 1 || !slices.Equal(groups[uint32(rollup)], []uint32{uint32(shop), uint32(blog)}) {
 		t.Errorf("group members = %v, %v", groups, err)
 	}
@@ -192,7 +192,7 @@ func TestTerminologyMigration(t *testing.T) {
 	if got := text(`SELECT profile || ' ' || modules::text || ' ' || rollup::text FROM sites WHERE id = $1`, shop); got != "shop {behavior,search} false" {
 		t.Errorf("new pod features -> old columns = %s", got)
 	}
-	g, err := db.CreateRollup(ctx, sites.Site{OrgID: uint32(org), Name: "New group", Timezone: "UTC", Currency: "EUR"}, []uint32{uint32(shop), uint32(app)})
+	g, err := db.CreateGroup(ctx, sites.Site{OrgID: uint32(org), Name: "New group", Timezone: "UTC", Currency: "EUR"}, []uint32{uint32(shop), uint32(app)})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -202,7 +202,7 @@ func TestTerminologyMigration(t *testing.T) {
 	if n := id(`SELECT count(*) FROM site_rollups WHERE rollup_id = $1`, g); n != 2 {
 		t.Errorf("new group members seen by old pods = %d", n)
 	}
-	if _, err := db.CreateRollup(ctx, sites.Site{OrgID: uint32(org), Name: "Nested", Timezone: "UTC", Currency: "EUR"}, []uint32{uint32(shop), g}); err == nil {
+	if _, err := db.CreateGroup(ctx, sites.Site{OrgID: uint32(org), Name: "Nested", Timezone: "UTC", Currency: "EUR"}, []uint32{uint32(shop), g}); err == nil {
 		t.Error("a group accepted as a member")
 	}
 }

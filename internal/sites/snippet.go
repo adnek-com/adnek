@@ -9,9 +9,9 @@ import (
 // Snippet returns the tracking snippet of site s, the one place it is built: the UI (getSite's snippet field) and
 // the bootstrap output use it, so every copy carries the site's consent mode, features and hosts
 // (docs/tracking/README.md#the-snippet). s needs its Privacy (nil: the defaults). origin is the adnek base URL,
-// used when the site has no tracking host. org lists the sites of s's organization (for OwnDomains); group is s's
-// site group, or nil.
-func Snippet(origin string, s Site, org []Site, group *Group) string {
+// used when the site has no tracking host. org lists the sites of s's organization (for OwnDomains); shared are the
+// hosts of the org's websites included in cross-site visitors when consented ids are shared (nil: not shared).
+func Snippet(origin string, s Site, org []Site, shared []string) string {
 	if s.TrackingHost != "" {
 		origin = "https://" + s.TrackingHost
 	}
@@ -40,7 +40,7 @@ func Snippet(origin string, s Site, org []Site, group *Group) string {
 	own := OwnDomains(s, org)
 	// The consent id as a cookie on the registrable domain, shared by sibling subdomains (docs/tracking/multi-domain.md):
 	// only where the tracking host is first-party for that domain, the website owns the whole registrable domain (no
-	// other website of the org under it: that would share an id across websites outside a site group) and an id
+	// other website of the org under it: that would share an id across websites outside cross-site visitors) and an id
 	// may be stored at all.
 	if reg := RegistrableDomain(refHost(s.Domain)); reg != "" && !otherUnder(s, org, reg) && underHost(s.TrackingHost, reg) &&
 		p.ConsentMode != ConsentCookieless {
@@ -49,7 +49,7 @@ func Snippet(origin string, s Site, org []Site, group *Group) string {
 	if len(own) > 0 {
 		attr("data-domains", strings.Join(own, " "))
 	}
-	if xd := crossDomainHosts(s, p, group); len(xd) > 0 {
+	if xd := crossDomainHosts(s, p, shared); len(xd) > 0 {
 		attr("data-cross-domain", strings.Join(xd, " "))
 	}
 	b.WriteString("></script>")
@@ -104,9 +104,9 @@ func OwnDomains(s Site, org []Site) []string {
 }
 
 // crossDomainHosts are the hosts whose links carry the consented visitor id (data-cross-domain): the site's domain
-// and allowed hosts with cross-domain linking, plus every member host of a site group that shares consented ids
-// (unless a compliance preset pauses the site's membership, GroupConflict). None for cookieless sites.
-func crossDomainHosts(s Site, p Privacy, g *Group) []string {
+// and allowed hosts with cross-domain linking, plus the shared hosts of cross-site visitors with consented ids
+// (unless the site is not included or a compliance preset pauses it, CrossSiteConflict). None for cookieless sites.
+func crossDomainHosts(s Site, p Privacy, shared []string) []string {
 	if p.ConsentMode == ConsentCookieless {
 		return nil
 	}
@@ -114,8 +114,8 @@ func crossDomainHosts(s Site, p Privacy, g *Group) []string {
 	if p.CrossDomain {
 		out = append([]string{s.Domain}, p.AllowedHosts...)
 	}
-	if g != nil && g.Sharing.Consented && slices.Contains(g.SiteIDs, s.ID) && GroupConflict(p) == "" {
-		out = append(out, g.Hosts...)
+	if len(shared) > 0 && s.CrossSite && CrossSiteConflict(p) == "" {
+		out = append(out, shared...)
 	}
 	slices.Sort(out)
 	return slices.Compact(out)

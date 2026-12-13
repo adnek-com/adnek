@@ -176,9 +176,9 @@ func TestTools(t *testing.T) {
 	// Same site shape as REST listSites, including activity (null for sites without events).
 	res, text := call(t, cs, "list_sites", map[string]any{})
 	want := `{"sites":[{"id":1,"org_id":1,"name":"Site A","domain":"a.example","timezone":"Europe/Berlin","currency":"EUR",` +
-		`"visitor_log_enabled":false,"tracking_host":"","tracking_host_strict":false,"kind":"","first_event_at":"2026-03-01T10:00:00Z","last_event_at":"2026-03-01T11:00:00Z","features":[]},` +
+		`"visitor_log_enabled":false,"tracking_host":"","tracking_host_strict":false,"kind":"","cross_site":false,"first_event_at":"2026-03-01T10:00:00Z","last_event_at":"2026-03-01T11:00:00Z","features":[]},` +
 		`{"id":3,"org_id":1,"name":"Site C","domain":"c.example","timezone":"UTC","currency":"USD",` +
-		`"visitor_log_enabled":false,"tracking_host":"","tracking_host_strict":false,"kind":"","first_event_at":null,"last_event_at":null,"features":[]}]}`
+		`"visitor_log_enabled":false,"tracking_host":"","tracking_host_strict":false,"kind":"","cross_site":false,"first_event_at":null,"last_event_at":null,"features":[]}]}`
 	var got, wantV any
 	_ = json.Unmarshal([]byte(text), &got)
 	_ = json.Unmarshal([]byte(want), &wantV)

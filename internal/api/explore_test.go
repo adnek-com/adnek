@@ -9,16 +9,16 @@ import (
 	"github.com/adnek-com/adnek/internal/sites"
 )
 
-type fakeRollups struct {
+type fakeGroups struct {
 	members map[uint32][]uint32
 	sites   []sites.Site
 }
 
-func (f fakeRollups) Rollups(context.Context, uint32) (map[uint32][]uint32, error) {
+func (f fakeGroups) Groups(context.Context, uint32) (map[uint32][]uint32, error) {
 	return f.members, nil
 }
 
-func (f fakeRollups) RollupsByIDs(_ context.Context, ids []uint32) (map[uint32][]uint32, error) {
+func (f fakeGroups) GroupsByIDs(_ context.Context, ids []uint32) (map[uint32][]uint32, error) {
 	out := map[uint32][]uint32{}
 	for _, id := range ids {
 		if m, ok := f.members[id]; ok {
@@ -28,17 +28,17 @@ func (f fakeRollups) RollupsByIDs(_ context.Context, ids []uint32) (map[uint32][
 	return out, nil
 }
 
-func (f fakeRollups) SitesByIDs(_ context.Context, ids []uint32) ([]sites.Site, error) {
+func (f fakeGroups) SitesByIDs(_ context.Context, ids []uint32) ([]sites.Site, error) {
 	return slices.DeleteFunc(slices.Clone(f.sites), func(s sites.Site) bool { return !slices.Contains(ids, s.ID) }), nil
 }
 
-func (f fakeRollups) ListSitesByOrg(context.Context, uint32) ([]sites.Site, error) {
+func (f fakeGroups) ListSitesByOrg(context.Context, uint32) ([]sites.Site, error) {
 	return f.sites, nil
 }
 
 func TestGroupExpansion(t *testing.T) {
 	all := []sites.Site{{ID: 1, OrgID: 1}, {ID: 2, OrgID: 1}, {ID: 3, OrgID: 1}, {ID: 9, OrgID: 1, Kind: sites.KindGroup}, {ID: 8, OrgID: 1}}
-	f := fakeRollups{members: map[uint32][]uint32{9: {1, 2}, 8: {2, 3}}, sites: all}
+	f := fakeGroups{members: map[uint32][]uint32{9: {1, 2}, 8: {2, 3}}, sites: all}
 	readable := func(s sites.Site) bool { return s.ID != 3 }
 	byID := func(ids ...uint32) []sites.Site {
 		return slices.DeleteFunc(slices.Clone(all), func(s sites.Site) bool { return !slices.Contains(ids, s.ID) })

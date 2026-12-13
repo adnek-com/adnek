@@ -531,6 +531,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/journeys": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Journeys across a group's websites and apps
+         * @description People across the group (deduplicated by visitor id) next to the sum of each member's visitors, flows of people between the members (consecutive visits) and assisted conversions (a converting visit on one member preceded by the same person's visit on another within window_days). People are joined only by the visitor ids the organization's cross-site visitors setting shares (cross_site); with it off they are counted once per website or app. Needs stats:read on every member (else 403). Aggregates only.
+         */
+        get: operations["getJourneys"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/me": {
         parameters: {
             query?: never;
@@ -1140,7 +1160,7 @@ export interface paths {
         head?: never;
         /**
          * Update an organization
-         * @description Renames it. An omitted name stays.
+         * @description Renames it or changes the cross-site visitors setting (owner only, session with step-up). Omitted fields stay.
          */
         patch: operations["updateOrg"];
         trace?: never;
@@ -1736,190 +1756,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/site-groups": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * List site groups
-         * @description Groups of the organization whose members you can all read (admins see every group). A site group makes several sites of one organization share visitor identity, so journeys across them become visible. Opt-in per group by an org admin with the confirmation that the sites belong to the same controller; a site is in at most one group; not available for sites with the CNIL exemption or Strict EU preset. Mechanisms: cookieless (shared daily visitor hash, an estimate), consented (cross-domain link parameter across the group's domains) and user_ids (user ids hashed per group). Data stored before a site joined keeps its site-scoped ids.
-         */
-        get: operations["listSiteGroups"];
-        put?: never;
-        /**
-         * Create a site group
-         * @description Needs org:manage and sites:manage on every member, and controller_confirmed. Audited. A site group makes several sites of one organization share visitor identity, so journeys across them become visible. Opt-in per group by an org admin with the confirmation that the sites belong to the same controller; a site is in at most one group; not available for sites with the CNIL exemption or Strict EU preset. Mechanisms: cookieless (shared daily visitor hash, an estimate), consented (cross-domain link parameter across the group's domains) and user_ids (user ids hashed per group). Data stored before a site joined keeps its site-scoped ids.
-         */
-        post: operations["createSiteGroup"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/site-groups/{groupId}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Get a site group
-         * @description Needs sites:read on every member, or org:manage. A site group makes several sites of one organization share visitor identity, so journeys across them become visible. Opt-in per group by an org admin with the confirmation that the sites belong to the same controller; a site is in at most one group; not available for sites with the CNIL exemption or Strict EU preset. Mechanisms: cookieless (shared daily visitor hash, an estimate), consented (cross-domain link parameter across the group's domains) and user_ids (user ids hashed per group). Data stored before a site joined keeps its site-scoped ids.
-         */
-        get: operations["getSiteGroup"];
-        put?: never;
-        post?: never;
-        /**
-         * Delete a site group
-         * @description The sites stop sharing identity within the registry refresh interval; stored data keeps its ids. Needs org:manage. Audited.
-         */
-        delete: operations["deleteSiteGroup"];
-        options?: never;
-        head?: never;
-        /**
-         * Change a site group
-         * @description Omitted fields stay. Needs org:manage and sites:manage on every member; adding a site or turning a mechanism on needs controller_confirmed again. Audited. A site group makes several sites of one organization share visitor identity, so journeys across them become visible. Opt-in per group by an org admin with the confirmation that the sites belong to the same controller; a site is in at most one group; not available for sites with the CNIL exemption or Strict EU preset. Mechanisms: cookieless (shared daily visitor hash, an estimate), consented (cross-domain link parameter across the group's domains) and user_ids (user ids hashed per group). Data stored before a site joined keeps its site-scoped ids.
-         */
-        patch: operations["updateSiteGroup"];
-        trace?: never;
-    };
-    "/api/v1/site-groups/{groupId}/funnel": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Cross-site funnel of a site group
-         * @description People who did the steps in order within window_days, joined across the group's sites by visitor id. Each step names a member site and optionally a path prefix or a goal of that site. Needs stats:read on every member (else 403).
-         */
-        post: operations["runSiteGroupFunnel"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/site-groups/{groupId}/funnels": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * List the cross-site funnels of a site group
-         * @description By name. Needs stats:read on every member (else 403). Cross-site funnels count people (visitor ids joined across the group's sites, see site groups) who did the steps in order within window_days. Each step names a member site and optionally a path prefix or a goal of that site. They are evaluated on stored events at query time; periods cover at most 92 days.
-         */
-        get: operations["listGroupFunnels"];
-        put?: never;
-        /**
-         * Create a cross-site funnel
-         * @description Needs funnels:write on every member (else 403); 409 when the name is taken in the group. Cross-site funnels count people (visitor ids joined across the group's sites, see site groups) who did the steps in order within window_days. Each step names a member site and optionally a path prefix or a goal of that site. They are evaluated on stored events at query time; periods cover at most 92 days.
-         */
-        post: operations["createGroupFunnel"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/site-groups/{groupId}/funnels/run": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Run several cross-site funnels (headlines)
-         * @description Entered, completed and conversion of up to 50 saved funnels of a group (the funnel list). Each headline equals runGroupFunnel's first and last step; a funnel that cannot be computed (e.g. a step's site left the group) has an error instead. Needs stats:read on every member (else 403). Cross-site funnels count people (visitor ids joined across the group's sites, see site groups) who did the steps in order within window_days. Each step names a member site and optionally a path prefix or a goal of that site. They are evaluated on stored events at query time; periods cover at most 92 days.
-         */
-        post: operations["runGroupFunnels"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/site-groups/{groupId}/funnels/{funnelId}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Get a cross-site funnel
-         * @description Needs stats:read on every member (else 403). Cross-site funnels count people (visitor ids joined across the group's sites, see site groups) who did the steps in order within window_days. Each step names a member site and optionally a path prefix or a goal of that site. They are evaluated on stored events at query time; periods cover at most 92 days.
-         */
-        get: operations["getGroupFunnel"];
-        put?: never;
-        post?: never;
-        /**
-         * Delete a cross-site funnel
-         * @description Funnels store no data, so nothing else is lost. Needs funnels:write on every member (else 403).
-         */
-        delete: operations["deleteGroupFunnel"];
-        options?: never;
-        head?: never;
-        /**
-         * Change a cross-site funnel
-         * @description Omitted fields stay. Needs funnels:write on every member (else 403). Cross-site funnels count people (visitor ids joined across the group's sites, see site groups) who did the steps in order within window_days. Each step names a member site and optionally a path prefix or a goal of that site. They are evaluated on stored events at query time; periods cover at most 92 days.
-         */
-        patch: operations["updateGroupFunnel"];
-        trace?: never;
-    };
-    "/api/v1/site-groups/{groupId}/funnels/{funnelId}/run": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Run a cross-site funnel
-         * @description People per step, in order (not a rate: compute shares from people), optionally for a comparison period (previous). A step whose site left the group or whose goal was deleted answers 400. Needs stats:read on every member (else 403). Cross-site funnels count people (visitor ids joined across the group's sites, see site groups) who did the steps in order within window_days. Each step names a member site and optionally a path prefix or a goal of that site. They are evaluated on stored events at query time; periods cover at most 92 days.
-         */
-        post: operations["runGroupFunnel"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/site-groups/{groupId}/journeys": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Journeys across a site group's sites
-         * @description People across the group (deduplicated) next to the sum of site visitors, flows of people between the sites (consecutive visits) and assisted conversions (a converting visit on one site preceded by the same person's visit on another within window_days). Needs stats:read on every member (else 403). Aggregates only. With cookieless sharing the figures are estimates (estimated: true).
-         */
-        get: operations["getSiteGroupJourneys"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/v1/sites": {
         parameters: {
             query?: never;
@@ -1964,7 +1800,7 @@ export interface paths {
         head?: never;
         /**
          * Change a website, app or group
-         * @description Omitted fields stay as they are. A group takes name, timezone, currency and site_ids only. A new time zone applies to all reports, including past days. Turning the visitor log off stops visitor-level reads (visits log, profiles) on the site at once. A tracking host is served by every collector within ADNEK_SITE_REFRESH_INTERVAL; check it with checkTrackingHost. Domains are unique within an organization (409 otherwise), and so is a tracking host across organizations. The collector accepts events for a new site right away.
+         * @description Omitted fields stay as they are. A group takes name, timezone, currency, features and site_ids only; the automatic group (all) takes timezone, currency and features. A new time zone applies to all reports, including past days. Turning the visitor log off stops visitor-level reads (visits log, profiles) on the site at once. A tracking host is served by every collector within ADNEK_SITE_REFRESH_INTERVAL; check it with checkTrackingHost. Domains are unique within an organization (409 otherwise), and so is a tracking host across organizations. The collector accepts events for a new site right away.
          */
         patch: operations["updateSite"];
         trace?: never;
@@ -2174,13 +2010,13 @@ export interface paths {
         };
         /**
          * List the funnels of a site
-         * @description Active funnels first, then archived ones, each by name. Funnels are ordered steps evaluated at query time on stored events (retroactive): a new or edited funnel applies to the whole history. same_visit counts visits, across_visits counts visitors (cookieless visitor ids rotate daily).
+         * @description Active funnels first, then archived ones, each by name. Funnels are ordered steps evaluated at query time on stored events (retroactive): a new or edited funnel applies to the whole history. same_visit counts visits, across_visits counts visitors (cookieless visitor ids rotate daily). On a group, steps may name a member (site_id; goal steps must) and need stats:read on every member; steps on different members need across_visits, which counts people joined by the organization's cross-site visitors (with that setting off, each website's or app's visitors are counted apart, so such steps do not chain).
          */
         get: operations["listFunnels"];
         put?: never;
         /**
          * Create a funnel
-         * @description Funnels are ordered steps evaluated at query time on stored events (retroactive): a new or edited funnel applies to the whole history. same_visit counts visits, across_visits counts visitors (cookieless visitor ids rotate daily).
+         * @description Funnels are ordered steps evaluated at query time on stored events (retroactive): a new or edited funnel applies to the whole history. same_visit counts visits, across_visits counts visitors (cookieless visitor ids rotate daily). On a group, steps may name a member (site_id; goal steps must) and need stats:read on every member; steps on different members need across_visits, which counts people joined by the organization's cross-site visitors (with that setting off, each website's or app's visitors are counted apart, so such steps do not chain).
          */
         post: operations["createFunnel"];
         delete?: never;
@@ -2200,7 +2036,7 @@ export interface paths {
         put?: never;
         /**
          * Run an unsaved funnel
-         * @description Runs a funnel definition without saving it (the builder's live preview); same result as runFunnel. Funnels are ordered steps evaluated at query time on stored events (retroactive): a new or edited funnel applies to the whole history. same_visit counts visits, across_visits counts visitors (cookieless visitor ids rotate daily).
+         * @description Runs a funnel definition without saving it (the builder's live preview); same result as runFunnel. Funnels are ordered steps evaluated at query time on stored events (retroactive): a new or edited funnel applies to the whole history. same_visit counts visits, across_visits counts visitors (cookieless visitor ids rotate daily). On a group, steps may name a member (site_id; goal steps must) and need stats:read on every member; steps on different members need across_visits, which counts people joined by the organization's cross-site visitors (with that setting off, each website's or app's visitors are counted apart, so such steps do not chain).
          */
         post: operations["previewFunnel"];
         delete?: never;
@@ -2220,7 +2056,7 @@ export interface paths {
         put?: never;
         /**
          * Run several funnels (headlines)
-         * @description Entered, completed and conversion of up to 50 funnels of a site in one query (the funnel list). Each headline equals runFunnel's first and last step; a funnel that cannot be computed (e.g. its goal was deleted) has an error instead. Unknown ids are left out. Funnels are ordered steps evaluated at query time on stored events (retroactive): a new or edited funnel applies to the whole history. same_visit counts visits, across_visits counts visitors (cookieless visitor ids rotate daily).
+         * @description Entered, completed and conversion of up to 50 funnels of a site in one query (the funnel list). Each headline equals runFunnel's first and last step; a funnel that cannot be computed (e.g. its goal was deleted) has an error instead. Unknown ids are left out. Funnels are ordered steps evaluated at query time on stored events (retroactive): a new or edited funnel applies to the whole history. same_visit counts visits, across_visits counts visitors (cookieless visitor ids rotate daily). On a group, steps may name a member (site_id; goal steps must) and need stats:read on every member; steps on different members need across_visits, which counts people joined by the organization's cross-site visitors (with that setting off, each website's or app's visitors are counted apart, so such steps do not chain).
          */
         post: operations["runFunnels"];
         delete?: never;
@@ -2238,7 +2074,7 @@ export interface paths {
         };
         /**
          * Get a funnel
-         * @description Funnels are ordered steps evaluated at query time on stored events (retroactive): a new or edited funnel applies to the whole history. same_visit counts visits, across_visits counts visitors (cookieless visitor ids rotate daily).
+         * @description Funnels are ordered steps evaluated at query time on stored events (retroactive): a new or edited funnel applies to the whole history. same_visit counts visits, across_visits counts visitors (cookieless visitor ids rotate daily). On a group, steps may name a member (site_id; goal steps must) and need stats:read on every member; steps on different members need across_visits, which counts people joined by the organization's cross-site visitors (with that setting off, each website's or app's visitors are counted apart, so such steps do not chain).
          */
         get: operations["getFunnel"];
         put?: never;
@@ -2252,7 +2088,7 @@ export interface paths {
         head?: never;
         /**
          * Change, archive or restore a funnel
-         * @description Omitted fields stay as they are. Funnels are ordered steps evaluated at query time on stored events (retroactive): a new or edited funnel applies to the whole history. same_visit counts visits, across_visits counts visitors (cookieless visitor ids rotate daily).
+         * @description Omitted fields stay as they are. Funnels are ordered steps evaluated at query time on stored events (retroactive): a new or edited funnel applies to the whole history. same_visit counts visits, across_visits counts visitors (cookieless visitor ids rotate daily). On a group, steps may name a member (site_id; goal steps must) and need stats:read on every member; steps on different members need across_visits, which counts people joined by the organization's cross-site visitors (with that setting off, each website's or app's visitors are counted apart, so such steps do not chain).
          */
         patch: operations["updateFunnel"];
         trace?: never;
@@ -2268,7 +2104,7 @@ export interface paths {
         put?: never;
         /**
          * Run a funnel
-         * @description Per step: count (visits, or visitors with across_visits), unique visitors, conversion from the previous and from the first step, drop-off; optionally per value of one visit-level dimension (breakdown) and for a comparison period (previous). Funnels are ordered steps evaluated at query time on stored events (retroactive): a new or edited funnel applies to the whole history. same_visit counts visits, across_visits counts visitors (cookieless visitor ids rotate daily).
+         * @description Per step: count (visits, or visitors with across_visits), unique visitors, conversion from the previous and from the first step, drop-off; optionally per value of one visit-level dimension (breakdown) and for a comparison period (previous). Funnels are ordered steps evaluated at query time on stored events (retroactive): a new or edited funnel applies to the whole history. same_visit counts visits, across_visits counts visitors (cookieless visitor ids rotate daily). On a group, steps may name a member (site_id; goal steps must) and need stats:read on every member; steps on different members need across_visits, which counts people joined by the organization's cross-site visitors (with that setting off, each website's or app's visitors are counted apart, so such steps do not chain).
          */
         post: operations["runFunnel"];
         delete?: never;
@@ -3251,6 +3087,10 @@ export interface components {
             invite_url?: string;
         };
         CreatedSite: {
+            /** @description Groups only: true for the automatic group of every website and app of the organization (All websites and apps). Its members are resolved at query time; it is listed only for callers who can read every member (and only once the organization has two websites or apps) and cannot be changed or deleted. */
+            all?: boolean;
+            /** @description Websites and apps: included in the organization's cross-site visitors setting (default true): visitor identity is shared with the other included websites and apps while the setting is on. False for groups. */
+            cross_site: boolean;
             /** @description ISO 4217 code of the site's revenue values, e.g. EUR */
             currency: string;
             domain: string;
@@ -3325,6 +3165,23 @@ export interface components {
             token: string;
             /** Format: int64 */
             user_id?: number;
+        };
+        CrossSitePaused: {
+            /**
+             * @description The preset that forbids tracking a person across sites.
+             * @enum {string}
+             */
+            preset: "cnil" | "strict_eu";
+            /** Format: int32 */
+            site_id: number;
+        };
+        CrossSiteVisitors: {
+            /** @description The cross-domain link parameter (adnek_xd) carries the consented visitor id between all domains of the included websites. */
+            consented: boolean;
+            /** @description Cookieless visitor ids are derived per organization instead of per website or app: the same network and browser on the same day are one visitor across the included websites and apps (an estimate). The day is that of the zone of the included website or app with the lowest site id. */
+            cookieless: boolean;
+            /** @description User ids are pseudonymised per organization instead of per website or app, so the same user id is one person on every included website and app (those that keep user ids only). */
+            user_ids: boolean;
         };
         CustomDimension: {
             /** @description Inactive dimensions are hidden from reports; their data stays. */
@@ -3766,7 +3623,7 @@ export interface components {
             updated_at: string;
             /**
              * Format: int64
-             * @description Max seconds from the first to the last step; 0 = no limit (the whole visit). across_visits needs 60-604800.
+             * @description Max seconds from the first to the last step; 0 = no limit (the whole visit). across_visits needs 60-2592000 (30 days).
              */
             window_seconds?: number;
         };
@@ -3821,7 +3678,7 @@ export interface components {
             strict_order?: boolean;
             /**
              * Format: int64
-             * @description Max seconds from the first to the last step; 0 = no limit (the whole visit). across_visits needs 60-604800.
+             * @description Max seconds from the first to the last step; 0 = no limit (the whole visit). across_visits needs 60-2592000 (30 days).
              */
             window_seconds?: number;
         };
@@ -3910,7 +3767,7 @@ export interface components {
             to: string;
             /**
              * Format: int64
-             * @description Max seconds from the first to the last step; 0 = no limit (the whole visit). across_visits needs 60-604800.
+             * @description Max seconds from the first to the last step; 0 = no limit (the whole visit). across_visits needs 60-2592000 (30 days).
              */
             window_seconds?: number;
         };
@@ -3958,6 +3815,11 @@ export interface components {
             /** @description Optional display name of the step. */
             label?: string;
             /**
+             * Format: int32
+             * @description Funnels of a group only: the member website or app (site id) the step happens on; omitted = any member. A goal step's goal must belong to that member.
+             */
+            site_id?: number;
+            /**
              * @description A pageview whose path equals, starts with, contains or matches (path_matches, * = any characters) value, a custom event named value, or an action that converts the goal with id value.
              * @enum {string}
              */
@@ -3995,6 +3857,11 @@ export interface components {
              * @description Median seconds from this step to the next one, over the tries that reached the next step; null on the last step or with fewer than 5 such tries.
              */
             median_seconds_to_next: number | null;
+            /**
+             * Format: int32
+             * @description Funnels of a group only: the member website or app (site id) the step happens on; omitted = any member. A goal step's goal must belong to that member.
+             */
+            site_id?: number;
             /**
              * @description A pageview whose path equals, starts with, contains or matches (path_matches, * = any characters) value, a custom event named value, or an action that converts the goal with id value.
              * @enum {string}
@@ -4086,249 +3953,6 @@ export interface components {
         };
         GoalsOutputBody: {
             goals: components["schemas"]["Goal"][];
-        };
-        GroupAssist: {
-            /**
-             * Format: int64
-             * @description Converting visits on to whose visitor had a visit on from in the window before.
-             */
-            conversions: number;
-            /**
-             * Format: int32
-             * @description The site visited first.
-             */
-            from: number;
-            /**
-             * Format: int32
-             * @description The site of the conversion.
-             */
-            to: number;
-        };
-        GroupFlow: {
-            /** Format: int32 */
-            from: number;
-            /**
-             * Format: int64
-             * @description Distinct visitors with a visit on to right after a visit on from.
-             */
-            people: number;
-            /**
-             * Format: int64
-             * @description Such changes of site in total (a person can switch several times).
-             */
-            steps: number;
-            /** Format: int32 */
-            to: number;
-        };
-        GroupFunnel: {
-            /** Format: date-time */
-            created_at: string;
-            /** Format: int32 */
-            group_id: number;
-            /** Format: int64 */
-            id: number;
-            /** @description Display name, unique per group (1-100 characters). */
-            name: string;
-            /** @description 2-10 ordered steps. */
-            steps: components["schemas"]["GroupFunnelStep"][];
-            /** Format: date-time */
-            updated_at: string;
-            /**
-             * Format: int64
-             * @description All steps must happen within this many days of the first (1-30).
-             */
-            window_days: number;
-        };
-        GroupFunnelBatchBody: {
-            /** @description First day, YYYY-MM-DD, inclusive. */
-            from: string;
-            /** @description Funnels to run, in this order (max 50); default the group's first 50 by name. Unknown ids are left out. */
-            ids?: number[] | null;
-            /** @description IANA time zone of the day boundaries; default UTC. */
-            timezone?: string;
-            /** @description Last day, YYYY-MM-DD, inclusive. Max range 92 days. */
-            to: string;
-        };
-        GroupFunnelBatchOutputBody: {
-            funnels: components["schemas"]["GroupFunnelHeadlineRow"][];
-        };
-        GroupFunnelFields: {
-            /** @description Display name, unique per group. */
-            name: string;
-            /** @description 2-10 ordered steps, each on a member site. */
-            steps: components["schemas"]["GroupFunnelStep"][];
-            /**
-             * Format: int64
-             * @description All steps must happen within this many days of the first; default 7, 1-30.
-             */
-            window_days?: number;
-        };
-        GroupFunnelFigures: {
-            steps: components["schemas"]["GroupFunnelStepResult"][];
-        };
-        GroupFunnelHeadlineRow: {
-            /**
-             * Format: int64
-             * @description People who reached the last step.
-             */
-            completed: number;
-            /**
-             * Format: double
-             * @description completed / entered (0-1, 4 decimals).
-             */
-            conversion: number;
-            /**
-             * Format: int64
-             * @description People who reached step 1.
-             */
-            entered: number;
-            /** @description Why this funnel could not be computed (e.g. a step's site left the group); its figures are 0. */
-            error?: string;
-            /** Format: int64 */
-            id: number;
-        };
-        GroupFunnelPatch: {
-            name?: string;
-            /** @description Replaces all steps. */
-            steps?: components["schemas"]["GroupFunnelStep"][];
-            /** Format: int64 */
-            window_days?: number;
-        };
-        GroupFunnelQuery: {
-            /** @description First day, YYYY-MM-DD, inclusive. */
-            from: string;
-            steps: components["schemas"]["GroupFunnelStep"][];
-            /** @description IANA time zone of the day boundaries; default UTC. */
-            timezone?: string;
-            /** @description Last day, YYYY-MM-DD, inclusive. Max range 92 days. */
-            to: string;
-            /**
-             * Format: int64
-             * @description All steps must happen within this many days of the first; default 7, 1-30.
-             */
-            window_days?: number;
-        };
-        GroupFunnelResult: {
-            /** @description The comparison period (runGroupFunnel with compare). */
-            previous?: components["schemas"]["GroupFunnelFigures"];
-            steps: components["schemas"]["GroupFunnelStepResult"][];
-        };
-        GroupFunnelRunBody: {
-            /** @description Optional comparison period (max 92 days); its steps are returned in previous. */
-            compare?: components["schemas"]["FunnelPeriod"];
-            /** @description First day, YYYY-MM-DD, inclusive. */
-            from: string;
-            /** @description IANA time zone of the day boundaries; default UTC. */
-            timezone?: string;
-            /** @description Last day, YYYY-MM-DD, inclusive. Max range 92 days. */
-            to: string;
-        };
-        GroupFunnelStep: {
-            /**
-             * Format: int64
-             * @description Optional instead of path: a conversion of this goal of the site.
-             */
-            goal_id?: number;
-            /** @description Optional display name of the step. */
-            label?: string;
-            /** @description Optional: a pageview whose path starts with this, e.g. /blog/. Empty: any pageview on the site. */
-            path?: string;
-            /**
-             * Format: int32
-             * @description The member site of the step.
-             */
-            site_id: number;
-        };
-        GroupFunnelStepResult: {
-            /**
-             * Format: int64
-             * @description Optional instead of path: a conversion of this goal of the site.
-             */
-            goal_id?: number;
-            /** @description Optional display name of the step. */
-            label?: string;
-            /** @description Optional: a pageview whose path starts with this, e.g. /blog/. Empty: any pageview on the site. */
-            path?: string;
-            /**
-             * Format: int64
-             * @description People who reached this step after all earlier ones, in order, within the window.
-             */
-            people: number;
-            /**
-             * Format: double
-             * @description people / people of step 1, in percent (1 decimal).
-             */
-            rate: number;
-            /**
-             * Format: int32
-             * @description The member site of the step.
-             */
-            site_id: number;
-        };
-        GroupFunnelsOutputBody: {
-            funnels: components["schemas"]["GroupFunnel"][];
-        };
-        GroupJourneysOutputBody: {
-            /** @description Assisted conversions per pair, most first. */
-            assists: components["schemas"]["GroupAssist"][];
-            /** @description True when cookieless ids are joined: people across sites are an estimate (same network and browser, same UTC day only). */
-            estimated: boolean;
-            /** @description Changes of site per pair, most people first. */
-            flows: components["schemas"]["GroupFlow"][];
-            /**
-             * Format: int64
-             * @description People seen on two or more members.
-             */
-            multi_site: number;
-            /**
-             * Format: int64
-             * @description Distinct visitor ids across all members (deduplicated).
-             */
-            people: number;
-            /**
-             * Format: int64
-             * @description Sum of the members' visitors: people counted once per site.
-             */
-            site_visitors: number;
-            sites: components["schemas"]["GroupSiteFigures"][];
-            /** Format: int64 */
-            window_days: number;
-        };
-        GroupMemberConflict: {
-            /**
-             * @description The preset that forbids tracking a person across sites.
-             * @enum {string}
-             */
-            preset: "cnil" | "strict_eu";
-            /** Format: int32 */
-            site_id: number;
-        };
-        GroupSharing: {
-            /** @description The cross-domain link parameter (adnek_xd) carries the consented visitor id between all domains of the group. */
-            consented: boolean;
-            /** @description Cookieless visitor ids are derived per group instead of per site: the same network and browser on the same day are one visitor across the sites (an estimate). The day is that of the group's time zone: the zone of its member with the lowest site id. */
-            cookieless: boolean;
-            /** @description User ids are pseudonymised per group instead of per site, so the same user id is one person on every member (sites that keep user ids only). */
-            user_ids: boolean;
-        };
-        GroupSiteFigures: {
-            /**
-             * Format: int64
-             * @description Of those, visits whose visitor had a visit on another member in the window before.
-             */
-            assisted: number;
-            /**
-             * Format: int64
-             * @description Visits on this site that reached one of its active goals.
-             */
-            conversions: number;
-            /** Format: int32 */
-            site_id: number;
-            /**
-             * Format: int64
-             * @description Distinct visitor ids on this site.
-             */
-            visitors: number;
         };
         Insights: {
             /**
@@ -4430,6 +4054,86 @@ export interface components {
             /** Format: int32 */
             site_id: number;
             visitor_data?: boolean;
+        };
+        JourneyAssist: {
+            /**
+             * Format: int64
+             * @description Converting visits on to whose visitor had a visit on from in the window before.
+             */
+            conversions: number;
+            /**
+             * Format: int32
+             * @description The site visited first.
+             */
+            from: number;
+            /**
+             * Format: int32
+             * @description The site of the conversion.
+             */
+            to: number;
+        };
+        JourneyFlow: {
+            /** Format: int32 */
+            from: number;
+            /**
+             * Format: int64
+             * @description Distinct visitors with a visit on to right after a visit on from.
+             */
+            people: number;
+            /**
+             * Format: int64
+             * @description Such changes of site in total (a person can switch several times).
+             */
+            steps: number;
+            /** Format: int32 */
+            to: number;
+        };
+        JourneySite: {
+            /**
+             * Format: int64
+             * @description Of those, visits whose visitor had a visit on another member in the window before.
+             */
+            assisted: number;
+            /**
+             * Format: int64
+             * @description Visits on this site that reached one of its active goals.
+             */
+            conversions: number;
+            /** Format: int32 */
+            site_id: number;
+            /**
+             * Format: int64
+             * @description Distinct visitor ids on this site.
+             */
+            visitors: number;
+        };
+        JourneysOutputBody: {
+            /** @description Assisted conversions per pair, most first. */
+            assists: components["schemas"]["JourneyAssist"][];
+            /** @description Whether the organization recognizes visitors across websites and apps (any cross-site visitors mechanism on). Off: visitor ids are per website or app, so people are counted once per site and flows only appear where ids already match (e.g. consented cross-domain links). */
+            cross_site: boolean;
+            /** @description True when cookieless ids are shared: people across websites and apps are an estimate (same network and browser, same day only). */
+            estimated: boolean;
+            /** @description Changes of site per pair, most people first. */
+            flows: components["schemas"]["JourneyFlow"][];
+            /**
+             * Format: int64
+             * @description People seen on two or more members.
+             */
+            multi_site: number;
+            /**
+             * Format: int64
+             * @description Distinct visitor ids across all members (deduplicated).
+             */
+            people: number;
+            /**
+             * Format: int64
+             * @description Sum of the members' visitors: people counted once per site.
+             */
+            site_visitors: number;
+            sites: components["schemas"]["JourneySite"][];
+            /** Format: int64 */
+            window_days: number;
         };
         LoginInputBody: {
             email: string;
@@ -4687,6 +4391,27 @@ export interface components {
             id: number;
             name: string;
         };
+        OrgDetail: {
+            /**
+             * Format: date-time
+             * @description When the owner last confirmed that the organization's websites and apps belong to one data controller; null before the first confirmation.
+             */
+            controller_confirmed_at: string | null;
+            /**
+             * Format: int64
+             * @description User id of that owner; null once the user is deleted or before the first confirmation.
+             */
+            controller_confirmed_by: number | null;
+            /** @description Included websites and apps that use the CNIL exemption or Strict EU preset: identity is not shared for them until they use another preset. */
+            cross_site_paused: components["schemas"]["CrossSitePaused"][];
+            /** @description Recognize visitors across websites and apps: the identity mechanisms that are on for the websites and apps included (their cross_site switch). Off by default. */
+            cross_site_visitors: components["schemas"]["CrossSiteVisitors"];
+            /** Format: int32 */
+            id: number;
+            name: string;
+            /** @description The caller's org role (owner, admin, analyst, viewer, member, billing) */
+            role: string;
+        };
         OrgDomain: {
             domain: string;
             /** @description DNS TXT record to create */
@@ -4708,6 +4433,10 @@ export interface components {
             name: string;
         };
         OrgUpdateBody: {
+            /** @description With cross_site_visitors: the owner confirms that all websites and apps of this organization belong to one data controller (GDPR). Required to turn a mechanism on; recorded and audited. */
+            controller_confirmed?: boolean;
+            /** @description Recognize visitors across websites and apps: the complete set of mechanisms. Owner only, session with step-up (security:manage). Turning a mechanism on needs controller_confirmed. */
+            cross_site_visitors?: components["schemas"]["CrossSiteVisitors"];
             /** @description Display name (surrounding spaces are removed) */
             name?: string;
         };
@@ -5654,6 +5383,10 @@ export interface components {
             shares: components["schemas"]["DashboardShare"][];
         };
         Site: {
+            /** @description Groups only: true for the automatic group of every website and app of the organization (All websites and apps). Its members are resolved at query time; it is listed only for callers who can read every member (and only once the organization has two websites or apps) and cannot be changed or deleted. */
+            all?: boolean;
+            /** @description Websites and apps: included in the organization's cross-site visitors setting (default true): visitor identity is shared with the other included websites and apps while the setting is on. False for groups. */
+            cross_site: boolean;
             /** @description ISO 4217 code of the site's revenue values, e.g. EUR */
             currency: string;
             domain: string;
@@ -5711,7 +5444,7 @@ export interface components {
              */
             org_id?: number;
             /**
-             * @description Websites only: what the website is for; seeds the features once and is not stored (default blog: behavior, internal_search, insights; shop adds ecommerce, funnels, performance; saas adds funnels, performance; landing adds funnels). Apps start with app, funnels, behavior, internal_search, insights; groups like blog.
+             * @description Websites only: what the website is for; seeds the features once and is not stored (default blog: behavior, internal_search, insights; shop adds ecommerce, funnels, performance; saas adds funnels, performance; landing adds funnels). Apps start with app, funnels, behavior, internal_search, insights; groups with funnels, behavior, internal_search, insights.
              * @enum {string}
              */
             preset?: "blog" | "shop" | "saas" | "landing";
@@ -5752,63 +5485,15 @@ export interface components {
             role: "site_admin" | "analyst" | "viewer";
             visitor_data?: boolean;
         };
-        SiteGroup: {
-            /** @description Members paused because they use the CNIL exemption or Strict EU preset: identity is not shared for them until they use another preset. */
-            conflicts: components["schemas"]["GroupMemberConflict"][];
-            /**
-             * Format: date-time
-             * @description When an admin last confirmed that the members belong to the same controller.
-             */
-            controller_confirmed_at: string;
-            /**
-             * Format: int64
-             * @description User id of that admin; null once the user is deleted.
-             */
-            controller_confirmed_by: number | null;
-            /** Format: date-time */
-            created_at: string;
-            /** @description Domains and allowed hosts of the members. With consented sharing, every member's snippet lists them in data-cross-domain. */
-            hosts: string[];
-            /** Format: int32 */
-            id: number;
-            name: string;
-            /** Format: int32 */
-            org_id: number;
-            sharing: components["schemas"]["GroupSharing"];
-            /** @description Member sites; a site is in at most one group. */
-            site_ids: number[];
-        };
-        SiteGroupFields: {
-            /** @description Required: the caller confirms that these sites belong to the same controller (the data controller under GDPR). */
-            controller_confirmed: boolean;
-            name: string;
-            /**
-             * Format: int32
-             * @description Organization of the group. Optional for users with one organization.
-             */
-            org_id?: number;
-            /** @description The identity mechanisms to turn on; at least one. */
-            sharing: components["schemas"]["GroupSharing"];
-            /** @description Member sites (tracked sites of the organization, each in at most one group). */
-            site_ids: number[];
-        };
-        SiteGroupPatch: {
-            /** @description Required when adding a site or turning a mechanism on: the members belong to the same controller. */
-            controller_confirmed?: boolean;
-            name?: string;
-            sharing?: components["schemas"]["GroupSharing"];
-            site_ids?: number[];
-        };
-        SiteGroupsOutputBody: {
-            groups: components["schemas"]["SiteGroup"][];
-        };
         SitePatch: {
+            /** @description Websites and apps: include in (true) or exclude from (false) the organization's cross-site visitors setting. Ids already stored keep their scope. */
+            cross_site?: boolean;
             currency?: string;
             domain?: string;
-            /** @description Websites and apps: the complete list of features that are on (replaces the current list). Data collection is not affected. */
+            /** @description The complete list of features that are on (replaces the current list). Data collection is not affected. */
             features?: string[];
             name?: string;
-            /** @description Groups only: the complete list of its websites and apps (replaces the current list; stats:read on each). */
+            /** @description Groups only: the complete list of its websites and apps (replaces the current list; stats:read on each). Not for the automatic group (all). */
             site_ids?: number[];
             timezone?: string;
             /** @description First-party tracking host (same rules as createSite); empty string removes it and turns strict mode off. */
@@ -7536,6 +7221,46 @@ export interface operations {
             };
         };
     };
+    getJourneys: {
+        parameters: {
+            query: {
+                /** @description The group (site id of kind group, e.g. All websites and apps). */
+                site_id: number;
+                /** @description First day, YYYY-MM-DD, inclusive. */
+                from: string;
+                /** @description Last day, YYYY-MM-DD, inclusive. Max range 92 days. */
+                to: string;
+                /** @description IANA time zone of the day boundaries; default the group's. */
+                timezone?: string;
+                /** @description Assisted conversions: days before a conversion that count; default 7, 1-30. */
+                window_days?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JourneysOutputBody"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
     getMe: {
         parameters: {
             query?: never;
@@ -8902,7 +8627,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["OrgInfo"];
+                    "application/json": components["schemas"]["OrgDetail"];
                 };
             };
             /** @description Error */
@@ -8972,7 +8697,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["OrgInfo"];
+                    "application/json": components["schemas"]["OrgDetail"];
                 };
             };
             /** @description Error */
@@ -10347,492 +10072,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SiteDomainCheckOutputBody"];
-                };
-            };
-            /** @description Error */
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ErrorModel"];
-                };
-            };
-        };
-    };
-    listSiteGroups: {
-        parameters: {
-            query?: {
-                /** @description Organization; optional with one organization. */
-                org_id?: number;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SiteGroupsOutputBody"];
-                };
-            };
-            /** @description Error */
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ErrorModel"];
-                };
-            };
-        };
-    };
-    createSiteGroup: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["SiteGroupFields"];
-            };
-        };
-        responses: {
-            /** @description Created */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SiteGroup"];
-                };
-            };
-            /** @description Error */
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ErrorModel"];
-                };
-            };
-        };
-    };
-    getSiteGroup: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description Site group id */
-                groupId: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SiteGroup"];
-                };
-            };
-            /** @description Error */
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ErrorModel"];
-                };
-            };
-        };
-    };
-    deleteSiteGroup: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description Site group id */
-                groupId: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description No Content */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Error */
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ErrorModel"];
-                };
-            };
-        };
-    };
-    updateSiteGroup: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description Site group id */
-                groupId: number;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["SiteGroupPatch"];
-            };
-        };
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SiteGroup"];
-                };
-            };
-            /** @description Error */
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ErrorModel"];
-                };
-            };
-        };
-    };
-    runSiteGroupFunnel: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description Site group id */
-                groupId: number;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["GroupFunnelQuery"];
-            };
-        };
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["GroupFunnelResult"];
-                };
-            };
-            /** @description Error */
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ErrorModel"];
-                };
-            };
-        };
-    };
-    listGroupFunnels: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description Site group id */
-                groupId: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["GroupFunnelsOutputBody"];
-                };
-            };
-            /** @description Error */
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ErrorModel"];
-                };
-            };
-        };
-    };
-    createGroupFunnel: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description Site group id */
-                groupId: number;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["GroupFunnelFields"];
-            };
-        };
-        responses: {
-            /** @description Created */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["GroupFunnel"];
-                };
-            };
-            /** @description Error */
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ErrorModel"];
-                };
-            };
-        };
-    };
-    runGroupFunnels: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description Site group id */
-                groupId: number;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["GroupFunnelBatchBody"];
-            };
-        };
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["GroupFunnelBatchOutputBody"];
-                };
-            };
-            /** @description Error */
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ErrorModel"];
-                };
-            };
-        };
-    };
-    getGroupFunnel: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description Site group id */
-                groupId: number;
-                /** @description Funnel id */
-                funnelId: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["GroupFunnel"];
-                };
-            };
-            /** @description Error */
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ErrorModel"];
-                };
-            };
-        };
-    };
-    deleteGroupFunnel: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description Site group id */
-                groupId: number;
-                /** @description Funnel id */
-                funnelId: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description No Content */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Error */
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ErrorModel"];
-                };
-            };
-        };
-    };
-    updateGroupFunnel: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description Site group id */
-                groupId: number;
-                /** @description Funnel id */
-                funnelId: number;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["GroupFunnelPatch"];
-            };
-        };
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["GroupFunnel"];
-                };
-            };
-            /** @description Error */
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ErrorModel"];
-                };
-            };
-        };
-    };
-    runGroupFunnel: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description Site group id */
-                groupId: number;
-                /** @description Funnel id */
-                funnelId: number;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["GroupFunnelRunBody"];
-            };
-        };
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["GroupFunnelResult"];
-                };
-            };
-            /** @description Error */
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ErrorModel"];
-                };
-            };
-        };
-    };
-    getSiteGroupJourneys: {
-        parameters: {
-            query?: {
-                /** @description First day, YYYY-MM-DD, inclusive (required). */
-                from?: string;
-                /** @description Last day, YYYY-MM-DD, inclusive (required). Max range 92 days. */
-                to?: string;
-                /** @description IANA time zone of the day boundaries; default UTC. */
-                timezone?: string;
-                /** @description Assisted conversions: days before a conversion that count; default 7, 1-30. */
-                window_days?: number;
-            };
-            header?: never;
-            path: {
-                /** @description Site group id */
-                groupId: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["GroupJourneysOutputBody"];
                 };
             };
             /** @description Error */

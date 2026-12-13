@@ -29,9 +29,10 @@ func (q *Queries) DeleteSite(ctx context.Context, arg DeleteSiteParams) (int64, 
 const updateSite = `-- name: UpdateSite :one
 UPDATE sites SET name = $1, domain = $2, timezone = $3, currency = $4,
     visitor_log_enabled = $5, features = $6::text[],
-    tracking_host = nullif($7::text, ''), tracking_host_strict = $8
-WHERE org_id = $9 AND id = $10
-RETURNING id, org_id, name, domain, timezone, currency, visitor_log_enabled, coalesce(tracking_host, '')::text AS tracking_host, tracking_host_strict, kind, features
+    tracking_host = nullif($7::text, ''), tracking_host_strict = $8,
+    cross_site = $9
+WHERE org_id = $10 AND id = $11
+RETURNING id, org_id, name, domain, timezone, currency, visitor_log_enabled, coalesce(tracking_host, '')::text AS tracking_host, tracking_host_strict, kind, features, cross_site, all_sites
 `
 
 type UpdateSiteParams struct {
@@ -43,6 +44,7 @@ type UpdateSiteParams struct {
 	Features           []string
 	TrackingHost       string
 	TrackingHostStrict bool
+	CrossSite          bool
 	OrgID              int32
 	ID                 int32
 }
@@ -59,6 +61,8 @@ type UpdateSiteRow struct {
 	TrackingHostStrict bool
 	Kind               string
 	Features           []string
+	CrossSite          bool
+	AllSites           bool
 }
 
 func (q *Queries) UpdateSite(ctx context.Context, arg UpdateSiteParams) (UpdateSiteRow, error) {
@@ -71,6 +75,7 @@ func (q *Queries) UpdateSite(ctx context.Context, arg UpdateSiteParams) (UpdateS
 		arg.Features,
 		arg.TrackingHost,
 		arg.TrackingHostStrict,
+		arg.CrossSite,
 		arg.OrgID,
 		arg.ID,
 	)
@@ -87,6 +92,8 @@ func (q *Queries) UpdateSite(ctx context.Context, arg UpdateSiteParams) (UpdateS
 		&i.TrackingHostStrict,
 		&i.Kind,
 		&i.Features,
+		&i.CrossSite,
+		&i.AllSites,
 	)
 	return i, err
 }

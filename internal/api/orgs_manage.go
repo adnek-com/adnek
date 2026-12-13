@@ -15,6 +15,7 @@ import (
 	"github.com/adnek-com/adnek/internal/audit"
 	"github.com/adnek-com/adnek/internal/authz"
 	"github.com/adnek-com/adnek/internal/iam"
+	"github.com/adnek-com/adnek/internal/sites"
 )
 
 // Organization management: list, create, rename, delete. Members, invitations and the rest of
@@ -46,9 +47,20 @@ type OrgsOutput struct {
 	}
 }
 
-// OrgOutput is the response of getOrg, createOrg and updateOrg.
+// OrgOutput is the response of createOrg.
 type OrgOutput struct {
 	Body OrgInfo
+}
+
+// OrgDetail is an organization with its settings (getOrg, updateOrg).
+type OrgDetail struct {
+	OrgInfo
+	OrgCrossSiteInfo
+}
+
+// OrgDetailOutput is the response of getOrg and updateOrg.
+type OrgDetailOutput struct {
+	Body OrgDetail
 }
 
 // OrgNameBody names an organization.
@@ -64,6 +76,9 @@ type CreateOrgInput struct {
 // OrgUpdateBody changes some settings of an organization; omitted fields stay.
 type OrgUpdateBody struct {
 	Name string `json:"name,omitempty" maxLength:"200" doc:"Display name (surrounding spaces are removed)"`
+	// CrossSiteVisitors and ControllerConfirmed change the cross-site visitors setting (crosssite.go).
+	CrossSiteVisitors   *sites.CrossSiteVisitors `json:"cross_site_visitors,omitempty" doc:"Recognize visitors across websites and apps: the complete set of mechanisms. Owner only, session with step-up (security:manage). Turning a mechanism on needs controller_confirmed."`
+	ControllerConfirmed bool                     `json:"controller_confirmed,omitempty" doc:"With cross_site_visitors: the owner confirms that all websites and apps of this organization belong to one data controller (GDPR). Required to turn a mechanism on; recorded and audited."`
 }
 
 // UpdateOrgInput is the request of updateOrg.
@@ -125,12 +140,12 @@ func registerOrgManage(api huma.API, h *handlers) {
 	huma.Register(api, op(huma.Operation{
 		OperationID: "getOrg", Method: http.MethodGet, Path: "/api/v1/orgs/{org_id}",
 		Summary: "Get an organization", Tags: []string{"orgs"},
-	}, string(authz.OrgRead), false), func(ctx context.Context, in *OrgInput) (*OrgOutput, error) {
+	}, string(authz.OrgRead), false), func(ctx context.Context, in *OrgInput) (*OrgDetailOutput, error) {
 		p, err := h.require(ctx, authz.OrgRead, authz.Org(in.OrgID))
 		if err != nil {
 			return nil, err
 		}
-		return &OrgOutput{Body: info(ctx, p, in.OrgID)}, nil
+		return h.orgDetail(ctx, info(ctx, p, in.OrgID)), nil
 	})
 
 	huma.Register(api, op(huma.Operation{
@@ -180,8 +195,8 @@ func registerOrgManage(api huma.API, h *handlers) {
 	huma.Register(api, op(huma.Operation{
 		OperationID: "updateOrg", Method: http.MethodPatch, Path: "/api/v1/orgs/{org_id}",
 		Summary: "Update an organization", Tags: []string{"orgs"},
-		Description: "Renames it. An omitted name stays.",
-	}, string(authz.OrgManage), false), func(ctx context.Context, in *UpdateOrgInput) (*OrgOutput, error) {
+		Description: "Renames it or changes the cross-site visitors setting (owner only, session with step-up). Omitted fields stay.",
+	}, string(authz.OrgManage), false), func(ctx context.Context, in *UpdateOrgInput) (*OrgDetailOutput, error) {
 		p, err := h.require(ctx, authz.OrgManage, authz.Org(in.OrgID))
 		if err != nil {
 			return nil, err
@@ -196,6 +211,11 @@ func registerOrgManage(api huma.API, h *handlers) {
 		} else if err := orgNameError(name); err != nil {
 			return nil, err
 		}
+		if v := in.Body.CrossSiteVisitors; v != nil { // first: it may need step-up (401), then nothing has changed
+			if err := h.setCrossSite(ctx, in.OrgID, *v, in.Body.ControllerConfirmed); err != nil {
+				return nil, err
+			}
+		}
 		if name != before {
 			if err := o.Orgs.RenameOrg(ctx, in.OrgID, name); err != nil {
 				slog.ErrorContext(ctx, "rename org", "err", err)
@@ -204,7 +224,7 @@ func registerOrgManage(api huma.API, h *handlers) {
 			h.audit(ctx, audit.Event{OrgID: in.OrgID, Action: "org.renamed", TargetType: "org", TargetID: fmt.Sprint(in.OrgID),
 				Details: map[string]any{"name": map[string]string{"from": before, "to": name}}})
 		}
-		return &OrgOutput{Body: OrgInfo{ID: in.OrgID, Name: name, Role: string(p.Grants.Orgs[in.OrgID].Role)}}, nil
+		return h.orgDetail(ctx, OrgInfo{ID: in.OrgID, Name: name, Role: string(p.Grants.Orgs[in.OrgID].Role)}), nil
 	})
 
 	huma.Register(api, op(huma.Operation{
@@ -247,4 +267,14 @@ func registerOrgManage(api huma.API, h *handlers) {
 		}
 		return nil, nil
 	})
+}
+
+// orgDetail adds the organization's settings to info.
+func (h *handlers) orgDetail(ctx context.Context, info OrgInfo) *OrgDetailOutput {
+	out := &OrgDetailOutput{Body: OrgDetail{OrgInfo: info}}
+	out.Body.Paused = []CrossSitePaused{}
+	if cs := h.crossSiteInfo(ctx, info.ID); cs != nil {
+		out.Body.OrgCrossSiteInfo = *cs
+	}
+	return out
 }

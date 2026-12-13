@@ -61,33 +61,40 @@ WHERE org_id = sqlc.arg(org_id) AND id = sqlc.arg(id);
 -- name: DeleteAnnotation :execrows
 DELETE FROM annotations WHERE org_id = $1 AND id = $2;
 
--- Groups (kind group): the groups among ids (or of an org) with their members.
--- name: RollupsByIDs :many
-SELECT s.id, coalesce(array_agg(r.site_id ORDER BY r.site_id) FILTER (WHERE r.site_id IS NOT NULL), '{}')::int[] AS members
+-- Groups (kind group): the groups among ids (or of an org) with their members. The automatic group (all_sites) has
+-- every website and app of its org, resolved here.
+-- name: GroupsByIDs :many
+SELECT s.id, CASE WHEN s.all_sites
+    THEN coalesce((SELECT array_agg(m.id ORDER BY m.id) FROM sites m WHERE m.org_id = s.org_id AND m.kind <> 'group'), '{}')
+    ELSE coalesce(array_agg(r.site_id ORDER BY r.site_id) FILTER (WHERE r.site_id IS NOT NULL), '{}') END::int[] AS members
 FROM sites s LEFT JOIN group_sites r ON r.group_id = s.id
 WHERE s.id = ANY(sqlc.arg(ids)::int[]) AND s.kind = 'group'
 GROUP BY s.id;
 
--- name: RollupsByOrg :many
-SELECT s.id, coalesce(array_agg(r.site_id ORDER BY r.site_id) FILTER (WHERE r.site_id IS NOT NULL), '{}')::int[] AS members
+-- name: GroupsByOrg :many
+SELECT s.id, CASE WHEN s.all_sites
+    THEN coalesce((SELECT array_agg(m.id ORDER BY m.id) FROM sites m WHERE m.org_id = s.org_id AND m.kind <> 'group'), '{}')
+    ELSE coalesce(array_agg(r.site_id ORDER BY r.site_id) FILTER (WHERE r.site_id IS NOT NULL), '{}') END::int[] AS members
 FROM sites s LEFT JOIN group_sites r ON r.group_id = s.id
 WHERE s.org_id = $1 AND s.kind = 'group'
 GROUP BY s.id;
 
--- name: CreateRollupSite :one
-INSERT INTO sites (org_id, name, domain, timezone, currency, kind, visitor_log_enabled)
-VALUES (sqlc.arg(org_id), sqlc.arg(name), '', sqlc.arg(timezone), sqlc.arg(currency), 'group', false)
+-- name: CreateGroupSite :one
+INSERT INTO sites (org_id, name, domain, timezone, currency, kind, features, visitor_log_enabled, cross_site)
+VALUES (sqlc.arg(org_id), sqlc.arg(name), '', sqlc.arg(timezone), sqlc.arg(currency), 'group', sqlc.arg(features)::text[], false, false)
 RETURNING id;
 
--- name: UpdateRollupSite :execrows
-UPDATE sites SET name = sqlc.arg(name), timezone = sqlc.arg(timezone), currency = sqlc.arg(currency)
+-- UpdateGroupSite changes a group; the automatic group keeps its name.
+-- name: UpdateGroupSite :execrows
+UPDATE sites SET name = CASE WHEN all_sites THEN name ELSE sqlc.arg(name) END, timezone = sqlc.arg(timezone),
+    currency = sqlc.arg(currency), features = sqlc.arg(features)::text[]
 WHERE org_id = sqlc.arg(org_id) AND id = sqlc.arg(id) AND kind = 'group';
 
--- name: ClearRollupMembers :exec
+-- name: ClearGroupMembers :exec
 DELETE FROM group_sites WHERE org_id = $1 AND group_id = $2;
 
--- AddRollupMembers inserts the members that are websites and apps (not groups) of the org and returns how many it added.
--- name: AddRollupMembers :execrows
+-- AddGroupMembers inserts the members that are websites and apps (not groups) of the org and returns how many it added.
+-- name: AddGroupMembers :execrows
 INSERT INTO group_sites (org_id, group_id, site_id)
-SELECT sqlc.arg(org_id), sqlc.arg(rollup_id), s.id FROM sites s
+SELECT sqlc.arg(org_id), sqlc.arg(group_id), s.id FROM sites s
 WHERE s.org_id = sqlc.arg(org_id) AND s.id = ANY(sqlc.arg(site_ids)::int[]) AND s.kind <> 'group';

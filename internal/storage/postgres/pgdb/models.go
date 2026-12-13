@@ -359,11 +359,16 @@ type OauthToken struct {
 }
 
 type Org struct {
-	ID                 int32
-	Name               string
-	CreatedAt          time.Time
-	Slug               pgtype.Text
-	DefaultSiteProfile string
+	ID                   int32
+	Name                 string
+	CreatedAt            time.Time
+	Slug                 pgtype.Text
+	DefaultSiteProfile   string
+	CrossSiteCookieless  bool
+	CrossSiteConsented   bool
+	CrossSiteUserIds     bool
+	CrossSiteConfirmedAt *time.Time
+	CrossSiteConfirmedBy pgtype.Int8
 }
 
 type OrgDomain struct {
@@ -517,6 +522,8 @@ type Site struct {
 	ReferralExclusions  []string
 	Kind                string
 	Features            []string
+	CrossSite           bool
+	AllSites            bool
 }
 
 type SiteGrant struct {

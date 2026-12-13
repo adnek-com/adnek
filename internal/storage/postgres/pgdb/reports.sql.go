@@ -12,38 +12,38 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
-const addRollupMembers = `-- name: AddRollupMembers :execrows
+const addGroupMembers = `-- name: AddGroupMembers :execrows
 INSERT INTO group_sites (org_id, group_id, site_id)
 SELECT $1, $2, s.id FROM sites s
 WHERE s.org_id = $1 AND s.id = ANY($3::int[]) AND s.kind <> 'group'
 `
 
-type AddRollupMembersParams struct {
-	OrgID    int32
-	RollupID int32
-	SiteIds  []int32
+type AddGroupMembersParams struct {
+	OrgID   int32
+	GroupID int32
+	SiteIds []int32
 }
 
-// AddRollupMembers inserts the members that are websites and apps (not groups) of the org and returns how many it added.
-func (q *Queries) AddRollupMembers(ctx context.Context, arg AddRollupMembersParams) (int64, error) {
-	result, err := q.db.Exec(ctx, addRollupMembers, arg.OrgID, arg.RollupID, arg.SiteIds)
+// AddGroupMembers inserts the members that are websites and apps (not groups) of the org and returns how many it added.
+func (q *Queries) AddGroupMembers(ctx context.Context, arg AddGroupMembersParams) (int64, error) {
+	result, err := q.db.Exec(ctx, addGroupMembers, arg.OrgID, arg.GroupID, arg.SiteIds)
 	if err != nil {
 		return 0, err
 	}
 	return result.RowsAffected(), nil
 }
 
-const clearRollupMembers = `-- name: ClearRollupMembers :exec
+const clearGroupMembers = `-- name: ClearGroupMembers :exec
 DELETE FROM group_sites WHERE org_id = $1 AND group_id = $2
 `
 
-type ClearRollupMembersParams struct {
+type ClearGroupMembersParams struct {
 	OrgID   int32
 	GroupID int32
 }
 
-func (q *Queries) ClearRollupMembers(ctx context.Context, arg ClearRollupMembersParams) error {
-	_, err := q.db.Exec(ctx, clearRollupMembers, arg.OrgID, arg.GroupID)
+func (q *Queries) ClearGroupMembers(ctx context.Context, arg ClearGroupMembersParams) error {
+	_, err := q.db.Exec(ctx, clearGroupMembers, arg.OrgID, arg.GroupID)
 	return err
 }
 
@@ -127,25 +127,27 @@ func (q *Queries) CreateCustomReport(ctx context.Context, arg CreateCustomReport
 	return i, err
 }
 
-const createRollupSite = `-- name: CreateRollupSite :one
-INSERT INTO sites (org_id, name, domain, timezone, currency, kind, visitor_log_enabled)
-VALUES ($1, $2, '', $3, $4, 'group', false)
+const createGroupSite = `-- name: CreateGroupSite :one
+INSERT INTO sites (org_id, name, domain, timezone, currency, kind, features, visitor_log_enabled, cross_site)
+VALUES ($1, $2, '', $3, $4, 'group', $5::text[], false, false)
 RETURNING id
 `
 
-type CreateRollupSiteParams struct {
+type CreateGroupSiteParams struct {
 	OrgID    int32
 	Name     string
 	Timezone string
 	Currency string
+	Features []string
 }
 
-func (q *Queries) CreateRollupSite(ctx context.Context, arg CreateRollupSiteParams) (int32, error) {
-	row := q.db.QueryRow(ctx, createRollupSite,
+func (q *Queries) CreateGroupSite(ctx context.Context, arg CreateGroupSiteParams) (int32, error) {
+	row := q.db.QueryRow(ctx, createGroupSite,
 		arg.OrgID,
 		arg.Name,
 		arg.Timezone,
 		arg.Currency,
+		arg.Features,
 	)
 	var id int32
 	err := row.Scan(&id)
@@ -250,6 +252,76 @@ func (q *Queries) GetCustomReport(ctx context.Context, id int64) (CustomReport, 
 		&i.UpdatedAt,
 	)
 	return i, err
+}
+
+const groupsByIDs = `-- name: GroupsByIDs :many
+SELECT s.id, CASE WHEN s.all_sites
+    THEN coalesce((SELECT array_agg(m.id ORDER BY m.id) FROM sites m WHERE m.org_id = s.org_id AND m.kind <> 'group'), '{}')
+    ELSE coalesce(array_agg(r.site_id ORDER BY r.site_id) FILTER (WHERE r.site_id IS NOT NULL), '{}') END::int[] AS members
+FROM sites s LEFT JOIN group_sites r ON r.group_id = s.id
+WHERE s.id = ANY($1::int[]) AND s.kind = 'group'
+GROUP BY s.id
+`
+
+type GroupsByIDsRow struct {
+	ID      int32
+	Members []int32
+}
+
+// Groups (kind group): the groups among ids (or of an org) with their members. The automatic group (all_sites) has
+// every website and app of its org, resolved here.
+func (q *Queries) GroupsByIDs(ctx context.Context, ids []int32) ([]GroupsByIDsRow, error) {
+	rows, err := q.db.Query(ctx, groupsByIDs, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []GroupsByIDsRow
+	for rows.Next() {
+		var i GroupsByIDsRow
+		if err := rows.Scan(&i.ID, &i.Members); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const groupsByOrg = `-- name: GroupsByOrg :many
+SELECT s.id, CASE WHEN s.all_sites
+    THEN coalesce((SELECT array_agg(m.id ORDER BY m.id) FROM sites m WHERE m.org_id = s.org_id AND m.kind <> 'group'), '{}')
+    ELSE coalesce(array_agg(r.site_id ORDER BY r.site_id) FILTER (WHERE r.site_id IS NOT NULL), '{}') END::int[] AS members
+FROM sites s LEFT JOIN group_sites r ON r.group_id = s.id
+WHERE s.org_id = $1 AND s.kind = 'group'
+GROUP BY s.id
+`
+
+type GroupsByOrgRow struct {
+	ID      int32
+	Members []int32
+}
+
+func (q *Queries) GroupsByOrg(ctx context.Context, orgID int32) ([]GroupsByOrgRow, error) {
+	rows, err := q.db.Query(ctx, groupsByOrg, orgID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []GroupsByOrgRow
+	for rows.Next() {
+		var i GroupsByOrgRow
+		if err := rows.Scan(&i.ID, &i.Members); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const listAnnotations = `-- name: ListAnnotations :many
@@ -386,71 +458,6 @@ func (q *Queries) ListCustomReports(ctx context.Context, arg ListCustomReportsPa
 	return items, nil
 }
 
-const rollupsByIDs = `-- name: RollupsByIDs :many
-SELECT s.id, coalesce(array_agg(r.site_id ORDER BY r.site_id) FILTER (WHERE r.site_id IS NOT NULL), '{}')::int[] AS members
-FROM sites s LEFT JOIN group_sites r ON r.group_id = s.id
-WHERE s.id = ANY($1::int[]) AND s.kind = 'group'
-GROUP BY s.id
-`
-
-type RollupsByIDsRow struct {
-	ID      int32
-	Members []int32
-}
-
-// Groups (kind group): the groups among ids (or of an org) with their members.
-func (q *Queries) RollupsByIDs(ctx context.Context, ids []int32) ([]RollupsByIDsRow, error) {
-	rows, err := q.db.Query(ctx, rollupsByIDs, ids)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []RollupsByIDsRow
-	for rows.Next() {
-		var i RollupsByIDsRow
-		if err := rows.Scan(&i.ID, &i.Members); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const rollupsByOrg = `-- name: RollupsByOrg :many
-SELECT s.id, coalesce(array_agg(r.site_id ORDER BY r.site_id) FILTER (WHERE r.site_id IS NOT NULL), '{}')::int[] AS members
-FROM sites s LEFT JOIN group_sites r ON r.group_id = s.id
-WHERE s.org_id = $1 AND s.kind = 'group'
-GROUP BY s.id
-`
-
-type RollupsByOrgRow struct {
-	ID      int32
-	Members []int32
-}
-
-func (q *Queries) RollupsByOrg(ctx context.Context, orgID int32) ([]RollupsByOrgRow, error) {
-	rows, err := q.db.Query(ctx, rollupsByOrg, orgID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []RollupsByOrgRow
-	for rows.Next() {
-		var i RollupsByOrgRow
-		if err := rows.Scan(&i.ID, &i.Members); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const updateAnnotation = `-- name: UpdateAnnotation :execrows
 UPDATE annotations SET day = $1, end_day = $2, note = $3,
     visibility = $4, updated_at = now()
@@ -523,24 +530,28 @@ func (q *Queries) UpdateCustomReport(ctx context.Context, arg UpdateCustomReport
 	return i, err
 }
 
-const updateRollupSite = `-- name: UpdateRollupSite :execrows
-UPDATE sites SET name = $1, timezone = $2, currency = $3
-WHERE org_id = $4 AND id = $5 AND kind = 'group'
+const updateGroupSite = `-- name: UpdateGroupSite :execrows
+UPDATE sites SET name = CASE WHEN all_sites THEN name ELSE $1 END, timezone = $2,
+    currency = $3, features = $4::text[]
+WHERE org_id = $5 AND id = $6 AND kind = 'group'
 `
 
-type UpdateRollupSiteParams struct {
+type UpdateGroupSiteParams struct {
 	Name     string
 	Timezone string
 	Currency string
+	Features []string
 	OrgID    int32
 	ID       int32
 }
 
-func (q *Queries) UpdateRollupSite(ctx context.Context, arg UpdateRollupSiteParams) (int64, error) {
-	result, err := q.db.Exec(ctx, updateRollupSite,
+// UpdateGroupSite changes a group; the automatic group keeps its name.
+func (q *Queries) UpdateGroupSite(ctx context.Context, arg UpdateGroupSiteParams) (int64, error) {
+	result, err := q.db.Exec(ctx, updateGroupSite,
 		arg.Name,
 		arg.Timezone,
 		arg.Currency,
+		arg.Features,
 		arg.OrgID,
 		arg.ID,
 	)

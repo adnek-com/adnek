@@ -37,6 +37,9 @@ type FunnelRun struct {
 	Filters   []Filter      `json:"filters,omitempty" doc:"Filters (AND, max 20). They select visits: event-level filters keep visits with a matching action (negative ops: visits without one) and never remove single actions." jsonschema:"Filters (AND, max 20) as in query. They select visits and never remove single actions."`
 	Breakdown string        `json:"breakdown,omitempty" doc:"Optional visit-level dimension (channel, device_type, country, entry_page, ...): figures per value of the try's first action, top 10 by entered." jsonschema:"Optional visit-level dimension id (channel, device_type, country, entry_page, ...) to split the funnel by; top 10 values."`
 	Compare   *FunnelPeriod `json:"compare,omitempty" doc:"Optional comparison period; its figures are returned in previous." jsonschema:"Optional comparison period {from, to}; returned as previous."`
+	// PerSite counts each member's visitors separately on a group (set by the API when the org shares no visitor
+	// identity across sites): a person is (site_id, visitor_id), so steps on different members never chain.
+	PerSite bool `json:"-"`
 }
 
 // FunnelStepResult is the figures of one step.
@@ -77,7 +80,7 @@ type FunnelResult struct {
 }
 
 // FunnelFunc computes a funnel (Engine.Funnel); querylimit wraps it.
-type FunnelFunc func(ctx context.Context, s Scope, siteID uint32, def sites.FunnelDefinition, q FunnelRun) (*FunnelResult, error)
+type FunnelFunc func(ctx context.Context, s Scope, def sites.FunnelDefinition, q FunnelRun) (*FunnelResult, error)
 
 // funnelFold returns the arrayFold expression that folds the sorted actions arr of one try (tuples of (ts in ms,
 // event_id, step bitmask)) into the tuple (highest step reached, chain state, step times).
@@ -120,15 +123,30 @@ func funnelFold(n int, windowMs int64, strict, timed bool, arr string) string {
 		"%[3]s, (toUInt8(0), arrayWithConstant(%[4]d, emptyArrayInt64()), emptyArrayInt64()))", next, steps, arr, n)
 }
 
-// stepCondition returns the trusted condition matching one action of step s (bound args).
-func stepCondition(siteID uint32, i int, s sites.FunnelStep, goals []sites.Goal, scope string, scopeArgs []any) (string, []any, error) {
+// stepCondition returns the trusted condition matching one action of step s (bound args) on the funnel's sites ids
+// (one website or app, or a group's members): on the step's site_id, else on any of ids.
+func stepCondition(ids []uint32, i int, s sites.FunnelStep, goals []sites.Goal, scope string, scopeArgs []any) (string, []any, error) {
+	on := ids
+	if s.SiteID != 0 {
+		if !slices.Contains(ids, s.SiteID) {
+			return "", nil, invalid("step %d: site %d is not in this group (see list_sites)", i+1, s.SiteID)
+		}
+		on = []uint32{s.SiteID}
+	}
 	if s.Type != sites.StepGoal {
-		c, a := goalCondition(sites.Goal{SiteID: siteID, MatchType: s.Type, MatchValue: s.Value, Conditions: s.Conditions}, scope, scopeArgs)
-
-		return c, a, nil
+		conds := make([]string, len(on))
+		var args []any
+		for k, id := range on {
+			c, a := goalCondition(sites.Goal{SiteID: id, MatchType: s.Type, MatchValue: s.Value, Conditions: s.Conditions}, scope, scopeArgs)
+			conds[k], args = c, append(args, a...)
+		}
+		if len(conds) == 1 {
+			return conds[0], args, nil
+		}
+		return "(" + strings.Join(conds, " OR ") + ")", args, nil
 	}
 	id, _ := strconv.ParseInt(s.Value, 10, 64)
-	j := slices.IndexFunc(goals, func(g sites.Goal) bool { return g.ID == id && g.SiteID == siteID })
+	j := slices.IndexFunc(goals, func(g sites.Goal) bool { return g.ID == id && slices.Contains(on, g.SiteID) })
 	if j < 0 {
 		return "", nil, invalid("step %d: unknown goal %d for this site (see list_goals)", i+1, id)
 	}
@@ -179,11 +197,11 @@ type compiledFunnel struct {
 const funnelQuantile = "quantileExactIf(0.5)"
 
 // funnelMask returns the expression of the bitmask of the steps of def one action matches (bit i = step i+1).
-func funnelMask(siteID uint32, def sites.FunnelDefinition, goals []sites.Goal, scope string, scopeArgs []any) (string, []any, error) {
+func funnelMask(ids []uint32, def sites.FunnelDefinition, goals []sites.Goal, scope string, scopeArgs []any) (string, []any, error) {
 	var bits []string
 	var args []any
 	for i, s := range def.Steps {
-		cond, a, err := stepCondition(siteID, i, s, goals, scope, scopeArgs)
+		cond, a, err := stepCondition(ids, i, s, goals, scope, scopeArgs)
 		if err != nil {
 			return "", nil, err
 		}
@@ -207,14 +225,13 @@ func funnelArr(mask string, strict bool) string {
 // funnelTries is the source of one funnel mode: the WHERE of the events read, the try key and the HAVING that keeps
 // tries of the period, with their args. same_visit: visits starting in [start, end), their actions read a day around
 // it; across_visits: each visitor's actions inside the range. Filters select visits (visitFilters).
-func (c *Catalog) funnelTries(orgID, siteID uint32, mode string, start, end time.Time, filters []Filter) (where string, args []any, group, having string, havingArgs []any, err error) {
-	ids := []uint32{siteID}
+func (c *Catalog) funnelTries(orgID uint32, ids []uint32, mode string, start, end time.Time, filters []Filter) (where string, args []any, group, having string, havingArgs []any, err error) {
 	wide, wideArgs := eventScope(orgID, ids, start.Add(-24*time.Hour), end.Add(24*time.Hour))
 	scope, scopeArgs := wide, wideArgs
 	group, having, havingArgs = "session_id", " HAVING first >= ? AND first < ?", []any{start, end}
 	if mode == sites.FunnelAcrossVisits {
 		scope, scopeArgs = eventScope(orgID, ids, start, end)
-		group, having, havingArgs = "visitor_id", "", nil
+		group, having, havingArgs = "vk", "", nil
 	}
 	fw, fargs, err := c.visitFilters(filters, wide, wideArgs)
 	if err != nil {
@@ -231,7 +248,7 @@ func (c *Catalog) funnelTries(orgID, siteID uint32, mode string, start, end time
 //
 // ponytail: computed per request, one GROUP BY per visit (or visitor) over the range's raw events, like session mode.
 // A pre-aggregated funnel table is the upgrade if multi-month funnels on very large sites hit the query timeout.
-func (c *Catalog) compileFunnel(orgID, siteID uint32, def sites.FunnelDefinition, goals []sites.Goal, from, to, tz string,
+func (c *Catalog) compileFunnel(orgID uint32, ids []uint32, perSite bool, def sites.FunnelDefinition, goals []sites.Goal, from, to, tz string,
 	filters []Filter, breakdown string) (*compiledFunnel, error) {
 	start, end, _, _, err := parsePeriod(from, to, tz, maxRangeDays)
 	if err != nil {
@@ -246,12 +263,12 @@ func (c *Catalog) compileFunnel(orgID, siteID uint32, def sites.FunnelDefinition
 		dimCol = d.column
 	}
 	n := len(def.Steps)
-	gs, gsArgs := eventScope(orgID, []uint32{siteID}, start.Add(-24*time.Hour), end.Add(24*time.Hour)) // visit goals
-	mask, maskArgs, err := funnelMask(siteID, def, goals, gs, gsArgs)
+	gs, gsArgs := eventScope(orgID, ids, start.Add(-24*time.Hour), end.Add(24*time.Hour)) // visit goals
+	mask, maskArgs, err := funnelMask(ids, def, goals, gs, gsArgs)
 	if err != nil {
 		return nil, err
 	}
-	where, whereArgs, group, having, havingArgs, err := c.funnelTries(orgID, siteID, def.Mode, start, end, filters)
+	where, whereArgs, group, having, havingArgs, err := c.funnelTries(orgID, ids, def.Mode, start, end, filters)
 	if err != nil {
 		return nil, err
 	}
@@ -271,8 +288,8 @@ func (c *Catalog) compileFunnel(orgID, siteID uint32, def sites.FunnelDefinition
 	medians[n-1] = fmt.Sprintf("%s(toFloat64(times[%d] - times[1]), level >= %d)", funnelQuantile, n, n) // to completion
 	sql := "SELECT " + outerDim + "count() AS total, [" + strings.Join(counts, ", ") + "] AS counts, [" + strings.Join(visitors, ", ") +
 		"] AS visitors, [" + strings.Join(medians, ", ") + "] AS medians" +
-		" FROM (SELECT " + group + " AS grp, any(visitor_id) AS vis, min(ts) AS first" + dimAgg + ", " + fold + " AS f, f.1 AS level, f.3 AS times" +
-		" FROM (SELECT session_id, visitor_id, ts, event_id, type, " + mask + " AS mask" + dimSel +
+		" FROM (SELECT " + group + " AS grp, any(vk) AS vis, min(ts) AS first" + dimAgg + ", " + fold + " AS f, f.1 AS level, f.3 AS times" +
+		" FROM (SELECT session_id, " + visitorKey(perSite) + " AS vk, ts, event_id, type, " + mask + " AS mask" + dimSel +
 		" FROM events WHERE " + where + ") GROUP BY grp" + having + ")"
 	args := slices.Concat(maskArgs, whereArgs, havingArgs)
 	if dimCol != "" {
@@ -335,8 +352,8 @@ func assembleFunnel(def sites.FunnelDefinition, from, to string, all funnelRow, 
 
 // Funnel computes def for one site within the authorized scope s (filters and breakdown may not use visitor-level
 // dimensions without s.VisitorLevel). Invalid definitions, filters and periods wrap ErrInvalidQuery.
-func (e *Engine) Funnel(ctx context.Context, s Scope, siteID uint32, def sites.FunnelDefinition, q FunnelRun) (*FunnelResult, error) {
-	check := Query{SiteIDs: []uint32{siteID}, Filters: q.Filters}
+func (e *Engine) Funnel(ctx context.Context, s Scope, def sites.FunnelDefinition, q FunnelRun) (*FunnelResult, error) {
+	check := Query{SiteIDs: s.SiteIDs, Filters: q.Filters}
 	if q.Breakdown != "" {
 		check.Dimensions = []string{q.Breakdown}
 	}
@@ -351,11 +368,11 @@ func (e *Engine) Funnel(ctx context.Context, s Scope, siteID uint32, def sites.F
 	if err != nil {
 		return nil, err
 	}
-	res, err := e.runFunnel(ctx, s.OrgID, siteID, def, goals, q.From, q.To, q.Timezone, q.Filters, q.Breakdown)
+	res, err := e.runFunnel(ctx, s.OrgID, s.SiteIDs, q.PerSite, def, goals, q.From, q.To, q.Timezone, q.Filters, q.Breakdown)
 	if err != nil || q.Compare == nil {
 		return res, err
 	}
-	prev, err := e.runFunnel(ctx, s.OrgID, siteID, def, goals, q.Compare.From, q.Compare.To, q.Timezone, q.Filters, "")
+	prev, err := e.runFunnel(ctx, s.OrgID, s.SiteIDs, q.PerSite, def, goals, q.Compare.From, q.Compare.To, q.Timezone, q.Filters, "")
 	if err != nil {
 		return nil, err
 	}
@@ -363,9 +380,9 @@ func (e *Engine) Funnel(ctx context.Context, s Scope, siteID uint32, def sites.F
 	return res, nil
 }
 
-func (e *Engine) runFunnel(ctx context.Context, orgID, siteID uint32, def sites.FunnelDefinition, goals []sites.Goal,
+func (e *Engine) runFunnel(ctx context.Context, orgID uint32, ids []uint32, perSite bool, def sites.FunnelDefinition, goals []sites.Goal,
 	from, to, tz string, filters []Filter, breakdown string) (*FunnelResult, error) {
-	cf, err := e.catalogFor(orgID, Query{}).compileFunnel(orgID, siteID, def, goals, from, to, tz, filters, breakdown)
+	cf, err := e.catalogFor(orgID, Query{}).compileFunnel(orgID, ids, perSite, def, goals, from, to, tz, filters, breakdown)
 	if err != nil {
 		return nil, err
 	}
@@ -430,6 +447,8 @@ type FunnelBatchRun struct {
 	To       string   `json:"to" doc:"Last day, YYYY-MM-DD, inclusive."`
 	Timezone string   `json:"timezone,omitempty" doc:"IANA timezone for day boundaries, default the site's."`
 	Filters  []Filter `json:"filters,omitempty" doc:"Filters (AND, max 20) as in runFunnel; they select visits."`
+	// PerSite as in FunnelRun.
+	PerSite bool `json:"-"`
 }
 
 // FunnelHeadline is the headline of one funnel of a batch run.
@@ -443,7 +462,7 @@ type FunnelHeadline struct {
 }
 
 // FunnelBatchFunc computes headlines (Engine.FunnelBatch); querylimit wraps it.
-type FunnelBatchFunc func(ctx context.Context, s Scope, siteID uint32, defs []sites.FunnelDefinition, q FunnelBatchRun) ([]FunnelHeadline, error)
+type FunnelBatchFunc func(ctx context.Context, s Scope, defs []sites.FunnelDefinition, q FunnelBatchRun) ([]FunnelHeadline, error)
 
 // compiledBatch is a batch query: one UNION ALL part per funnel mode; parts[p] lists the defs (indexes) of part p.
 type compiledBatch struct {
@@ -455,7 +474,7 @@ type compiledBatch struct {
 // compileFunnelBatch compiles the headline query of defs (validated; invalid ones are left out by the caller via
 // skip): per funnel mode one part that reads the period's events once, computes every funnel's step mask per action
 // and folds each try once per funnel (untimed), then counts entered and completed tries per funnel.
-func (c *Catalog) compileFunnelBatch(orgID, siteID uint32, defs []sites.FunnelDefinition, goals []sites.Goal, skip map[int]bool,
+func (c *Catalog) compileFunnelBatch(orgID uint32, ids []uint32, perSite bool, defs []sites.FunnelDefinition, goals []sites.Goal, skip map[int]bool,
 	from, to, tz string, filters []Filter) (*compiledBatch, error) {
 	start, end, _, _, err := parsePeriod(from, to, tz, maxRangeDays)
 	if err != nil {
@@ -471,8 +490,8 @@ func (c *Catalog) compileFunnelBatch(orgID, siteID uint32, defs []sites.FunnelDe
 			if skip[i] || d.Mode != mode {
 				continue
 			}
-			gs, gsArgs := eventScope(orgID, []uint32{siteID}, start.Add(-24*time.Hour), end.Add(24*time.Hour)) // visit goals
-			mask, a, err := funnelMask(siteID, d, goals, gs, gsArgs)
+			gs, gsArgs := eventScope(orgID, ids, start.Add(-24*time.Hour), end.Add(24*time.Hour)) // visit goals
+			mask, a, err := funnelMask(ids, d, goals, gs, gsArgs)
 			if err != nil {
 				return nil, err
 			}
@@ -489,14 +508,14 @@ func (c *Catalog) compileFunnelBatch(orgID, siteID uint32, defs []sites.FunnelDe
 		if len(idx) == 0 {
 			continue
 		}
-		where, whereArgs, group, having, havingArgs, err := c.funnelTries(orgID, siteID, mode, start, end, filters)
+		where, whereArgs, group, having, havingArgs, err := c.funnelTries(orgID, ids, mode, start, end, filters)
 		if err != nil {
 			return nil, err
 		}
 		parts = append(parts, "SELECT toUInt8("+strconv.Itoa(len(out.parts))+") AS part, count() AS total, ["+strings.Join(entered, ", ")+
 			"] AS entered, ["+strings.Join(completed, ", ")+"] AS completed"+
 			" FROM (SELECT "+group+" AS grp, min(ts) AS first, "+strings.Join(folds, ", ")+
-			" FROM (SELECT session_id, visitor_id, ts, event_id, type, "+strings.Join(masks, ", ")+
+			" FROM (SELECT session_id, "+visitorKey(perSite)+" AS vk, ts, event_id, type, "+strings.Join(masks, ", ")+
 			" FROM events WHERE "+where+") GROUP BY grp"+having+")")
 		out.args = slices.Concat(out.args, maskArgs, whereArgs, havingArgs)
 		out.parts = append(out.parts, idx)
@@ -508,11 +527,11 @@ func (c *Catalog) compileFunnelBatch(orgID, siteID uint32, defs []sites.FunnelDe
 // FunnelBatch computes the headline figures of up to FunnelBatchMax funnels of one site in one query (the funnel
 // list). A funnel that cannot be computed (invalid, or a goal step whose goal is gone) gets Error instead of failing
 // the batch. Each headline equals the corresponding Funnel run.
-func (e *Engine) FunnelBatch(ctx context.Context, s Scope, siteID uint32, defs []sites.FunnelDefinition, q FunnelBatchRun) ([]FunnelHeadline, error) {
+func (e *Engine) FunnelBatch(ctx context.Context, s Scope, defs []sites.FunnelDefinition, q FunnelBatchRun) ([]FunnelHeadline, error) {
 	if len(defs) > FunnelBatchMax {
 		return nil, invalid("at most %d funnels per batch", FunnelBatchMax)
 	}
-	if err := e.cat.check(s, Query{SiteIDs: []uint32{siteID}, Filters: q.Filters}); err != nil {
+	if err := e.cat.check(s, Query{SiteIDs: s.SiteIDs, Filters: q.Filters}); err != nil {
 		return nil, err
 	}
 	out := make([]FunnelHeadline, len(defs))
@@ -539,11 +558,11 @@ func (e *Engine) FunnelBatch(ctx context.Context, s Scope, siteID uint32, defs [
 		if skip[i] {
 			continue
 		}
-		if _, _, err := funnelMask(siteID, d, goals, "", nil); err != nil { // e.g. a deleted goal
+		if _, _, err := funnelMask(s.SiteIDs, d, goals, "", nil); err != nil { // e.g. a deleted goal
 			out[i].Error, skip[i] = strings.TrimPrefix(err.Error(), ErrInvalidQuery.Error()+": "), true
 		}
 	}
-	cb, err := e.catalogFor(s.OrgID, Query{}).compileFunnelBatch(s.OrgID, siteID, defs, goals, skip, q.From, q.To, q.Timezone, q.Filters)
+	cb, err := e.catalogFor(s.OrgID, Query{}).compileFunnelBatch(s.OrgID, s.SiteIDs, q.PerSite, defs, goals, skip, q.From, q.To, q.Timezone, q.Filters)
 	if err != nil || len(cb.parts) == 0 {
 		return out, err
 	}
@@ -570,4 +589,13 @@ func (e *Engine) FunnelBatch(ctx context.Context, s Scope, siteID uint32, defs [
 		}
 	}
 	return out, rows.Err()
+}
+
+// visitorKey is the expression of one person in a funnel: the visitor id, or with perSite the visitor id per website
+// or app (a group whose org shares no visitor identity: sites.CrossSiteVisitors).
+func visitorKey(perSite bool) string {
+	if perSite {
+		return "(site_id, visitor_id)"
+	}
+	return "visitor_id"
 }
