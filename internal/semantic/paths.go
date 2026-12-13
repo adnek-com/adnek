@@ -81,15 +81,17 @@ type PathLink struct {
 // PathsFunc computes paths (Engine.Paths); querylimit wraps it.
 type PathsFunc func(ctx context.Context, s Scope, q PathsQuery) (*Paths, error)
 
-// pathsSQL is the paths query. %[1]s is the per-visit path subquery (column p: the visit's steps, step 1 first),
-// %[2]d the nodes kept per step. The scalar WITH reads the paths once to find the top pages per step; the main query
-// reads them again and counts (step, node, continues, next node) with the rest folded into ” (= other).
+// pathsSQL is the paths query. %[1]s is the per-visit path subquery (column p: the visit's steps, step 1 first, one
+// more than shown, so the last shown step knows whether the path goes on), %[2]d the nodes kept per step, %[3]d the
+// steps shown. The scalar WITH reads the paths once to find the top pages per step; the main query reads them again
+// and counts (step, node, continues, next node) with the rest folded into ” (= other).
 const pathsSQL = `WITH (SELECT groupArray((step, v)) FROM (
-  SELECT step, v FROM (%[1]s) ARRAY JOIN p AS v, arrayEnumerate(p) AS step WHERE v != ''
+  SELECT step, v FROM (%[1]s) ARRAY JOIN p AS v, arrayEnumerate(p) AS step WHERE v != '' AND step <= %[3]d
   GROUP BY step, v ORDER BY count() DESC, v LIMIT %[2]d BY step)) AS top
 SELECT toUInt32(step), if(has(top, (step, v)), v, '') AS node, toUInt8(step < length(p)) AS more,
  if(more = 1 AND has(top, (toUInt32(step + 1), nv)), nv, '') AS next, count()
 FROM (%[1]s) ARRAY JOIN p AS v, arrayEnumerate(p) AS step, arrayPushBack(arrayPopFront(p), '') AS nv
+WHERE step <= %[3]d
 GROUP BY step, node, more, next`
 
 // compilePaths validates q and returns the paths SQL and its args.
@@ -132,8 +134,8 @@ func (c *Catalog) compilePaths(orgID uint32, siteIDs []uint32, q PathsQuery) (st
 	}
 	where, args = append(where, fw...), append(args, fargs...)
 
-	// Per visit: pageviews in order, reloads collapsed (d), cut to the mode's steps (p).
-	n := strconv.Itoa(steps)
+	// Per visit: pageviews in order, reloads collapsed (d), cut to the mode's steps plus one (p: does the last go on?).
+	n := strconv.Itoa(steps + 1)
 	cut, keep := "arraySlice(d, 1, "+n+")", ""
 	switch out.Mode {
 	case PathsStart:
@@ -149,7 +151,7 @@ func (c *Catalog) compilePaths(orgID uint32, siteIDs []uint32, q PathsQuery) (st
 		// Bind order: the cut's ? comes first in the text, the inner query next, the keep's ? last.
 		innerArgs = slices.Concat([]any{out.Page}, innerArgs, []any{out.Page})
 	}
-	return fmt.Sprintf(pathsSQL, inner, nodes), slices.Concat(innerArgs, innerArgs), out, nil
+	return fmt.Sprintf(pathsSQL, inner, nodes, steps), slices.Concat(innerArgs, innerArgs), out, nil
 }
 
 // pathRow is one result row of pathsSQL.
@@ -160,8 +162,9 @@ type pathRow struct {
 	n          uint64
 }
 
-// assemblePaths builds the steps from the rows.
-func assemblePaths(out *Paths, rows []pathRow) *Paths {
+// assemblePaths builds the steps from the rows; a path that goes on after the last shown step (steps) is no drop-off
+// there and gets no link.
+func assemblePaths(out *Paths, rows []pathRow, steps int) *Paths {
 	type nk struct {
 		step uint32
 		node string
@@ -181,9 +184,10 @@ func assemblePaths(out *Paths, rows []pathRow) *Paths {
 			nodes[k] = nd
 		}
 		nd.Visits += r.n
-		if r.more {
+		switch {
+		case r.more && int(r.step) < steps:
 			links[lk{r.step, r.node, r.next}] += r.n
-		} else {
+		case !r.more:
 			nd.DropOff += r.n
 		}
 		last = max(last, r.step)
@@ -254,5 +258,5 @@ func (e *Engine) Paths(ctx context.Context, s Scope, q PathsQuery) (*Paths, erro
 	}); err != nil {
 		return nil, fmt.Errorf("paths: %w", err)
 	}
-	return assemblePaths(out, rows), nil
+	return assemblePaths(out, rows, cmp.Or(q.Steps, pathsDefaultSteps)), nil
 }

@@ -100,6 +100,18 @@ func TestIntegrationPaths(t *testing.T) {
 		t.Errorf("entry paths =\n%+v\nwant\n%+v", got, want)
 	}
 
+	// The last shown step: only paths that end there drop off (visits 3 and 9 end at /docs; 1, 2 and 4 go on).
+	two := run(semantic.PathsQuery{Steps: 2, Nodes: 5})
+	if len(two.Steps) != 2 || two.Steps[1].Visits != 5 || two.Steps[1].DropOff != 2 || len(two.Steps[1].Links) != 0 ||
+		!reflect.DeepEqual(two.Steps[1].Nodes, []semantic.PathNode{{Page: "/pricing", Visits: 3}, {Page: "/docs", Visits: 2, DropOff: 2}}) {
+		t.Errorf("entry paths, 2 steps = %+v", two)
+	}
+	// Backwards the same: /pricing → /docs came from / (visit 2 entered before), / and /blog entered there.
+	endTwo := run(semantic.PathsQuery{EndPage: "/docs", Steps: 2})
+	if len(endTwo.Steps) != 2 || endTwo.Steps[1].DropOff != 2 ||
+		!reflect.DeepEqual(endTwo.Steps[1].Nodes, []semantic.PathNode{{Page: "/", Visits: 1, DropOff: 1}, {Page: "/blog", Visits: 1, DropOff: 1}, {Page: "/pricing", Visits: 1}}) {
+		t.Errorf("end paths, 2 steps = %+v", endTwo)
+	}
 	start := run(semantic.PathsQuery{StartPage: "/pricing", Steps: 2})
 	if start.Mode != semantic.PathsStart || start.Visits != 3 || len(start.Steps) != 2 ||
 		!reflect.DeepEqual(start.Steps[1].Nodes, []semantic.PathNode{{Page: "/signup", Visits: 2, DropOff: 2}, {Page: "/docs", Visits: 1, DropOff: 1}}) {
