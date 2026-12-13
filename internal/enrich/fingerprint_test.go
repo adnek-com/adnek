@@ -8,14 +8,10 @@ import (
 // formatCase is a stack of one format: a variant after a deploy (other line numbers, columns and build hashes) must
 // keep the group, a variant with another function must not.
 type formatCase struct {
-	name, typ, msg   string
-	stack            string
-	deploy, otherFn  string // stack variants
-	wantFrames       []string
-	wantFingerprint  string // golden value: a change here regroups every stored error of the format
-	wantMinified     bool
-	wantNotMinified  bool
-	skipOtherFnCheck bool
+	name, typ, msg  string
+	stack           string
+	deploy, otherFn string // stack variants
+	wantFrames      []string
 }
 
 var formatCases = []formatCase{
@@ -254,7 +250,7 @@ func TestGroupExceptionRules(t *testing.T) {
 	}
 
 	// No stack, or a non-Error throw: type and normalised message.
-	if fp("NonError", "Object with keys: a, b", "") != fp("NonError", "Object with keys: a, b", "") ||
+	if fp("NonError", "Object with keys: a, b", "") != fp("NonError", "Object with keys: a, b", "\n  \n") ||
 		fp("UnhandledRejection", "timeout after 3000 ms", "") != fp("UnhandledRejection", "timeout after 5000 ms", "") ||
 		fp("NonError", "a", "") == fp("NonError", "b", "") {
 		t.Error("message fallback")
