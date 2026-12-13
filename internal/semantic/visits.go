@@ -199,7 +199,7 @@ LIMIT %[3]d`
 const visitActionsSQL = `SELECT ts, type, path, title, name, value, toFloat64(revenue), props['search'], %[1]s
 FROM events FINAL
 WHERE org_id = ? AND site_id = ? AND ts >= ? AND ts < ? AND session_id = ?
- AND type NOT IN ('page_engagement', 'content_impression')
+ AND type NOT IN ('page_engagement', 'content_impression', 'form', 'media')
 ORDER BY ts, event_id
 LIMIT ?`
 

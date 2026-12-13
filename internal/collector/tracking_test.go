@@ -103,6 +103,16 @@ func TestTrackingExtensions(t *testing.T) {
 				t.Errorf("event = %+v", ev)
 			}
 		}},
+		{"form submit, malformed field dropped", `{"site":5,"type":"form","name":"signup","url":"https://shop.de/","value":12.5,"props":{"action":"submit","f.email":"1200,300,2,1,0,0","f.bad":"x"}}`, func(t *testing.T) {
+			if ev := h.last(); ev.Name != "signup" || ev.Value != 12.5 || ev.Props["f.email"] != "1200,300,2,1,0,0" || len(ev.Props) != 2 {
+				t.Errorf("event = %+v", ev)
+			}
+		}},
+		{"media keeps its name, stripped like a URL", `{"site":5,"type":"media","name":"https://cdn.shop.de/a.mp4?token=x","url":"https://shop.de/","value":30,"props":{"action":"progress","progress":"25"}}`, func(t *testing.T) {
+			if ev := h.last(); ev.Name != "https://cdn.shop.de/a.mp4" || ev.Value != 30 {
+				t.Errorf("event = %+v", ev)
+			}
+		}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if rec := h.do(http.MethodPost, tc.body, nil); rec.Code != http.StatusAccepted {
@@ -118,6 +128,10 @@ func TestTrackingExtensions(t *testing.T) {
 		"engaged too long":       `{"site":5,"type":"page_engagement","url":"https://shop.de/","engaged":3600000}`,
 		"engagement other prop":  `{"site":5,"type":"page_engagement","url":"https://shop.de/","props":{"plan":"pro"}}`,
 		"vital out of range":     `{"site":5,"type":"page_engagement","url":"https://shop.de/","props":{"lcp":"-1"}}`,
+		"form without action":    `{"site":5,"type":"form","name":"f","url":"https://shop.de/","props":{"action":"type"}}`,
+		"form without name":      `{"site":5,"type":"form","url":"https://shop.de/","props":{"action":"view"}}`,
+		"media bad progress":     `{"site":5,"type":"media","name":"m","url":"https://shop.de/","props":{"action":"progress","progress":"30"}}`,
+		"media watched too long": `{"site":5,"type":"media","name":"m","url":"https://shop.de/","value":90000,"props":{"action":"time"}}`,
 		"user id over 200 chars": `{"site":5,"type":"pageview","url":"https://shop.de/","uid":"` + strings.Repeat("x", 201) + `"}`,
 	} {
 		if rec := h.do(http.MethodPost, body, nil); rec.Code != http.StatusBadRequest {

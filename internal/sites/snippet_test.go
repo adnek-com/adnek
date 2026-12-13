@@ -36,6 +36,13 @@ func TestSnippet(t *testing.T) {
 	}
 }
 
+func TestSnippetFormsMedia(t *testing.T) {
+	s := Site{ID: 1, Domain: "example.com", Features: "behavior,forms,media"}
+	if got := Snippet("", s, nil, nil); !strings.Contains(got, ` data-forms="true" data-media="true"`) {
+		t.Errorf("forms and media: %s", got)
+	}
+}
+
 func withPrivacy(s Site, p *Privacy) Site {
 	s.Privacy = p
 	return s

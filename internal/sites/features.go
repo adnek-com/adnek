@@ -26,6 +26,8 @@ const (
 	FeaturePerformance    = "performance"     // Web Vitals (data-vitals)
 	FeatureInternalSearch = "internal_search" // searches on the website or in the app
 	FeatureContent        = "content"         // content tracking (data-content)
+	FeatureForms          = "forms"           // form analytics (data-forms)
+	FeatureMedia          = "media"           // media analytics (data-media)
 	FeatureInsights       = "insights"
 	FeatureApp            = "app"           // App reports: versions, installs and updates, crashes (docs/tracking/mobile-apps.md)
 	FeatureSubscriptions  = "subscriptions" // Subscriptions report (docs/tracking/subscriptions.md)
@@ -33,7 +35,7 @@ const (
 
 // AllFeatures lists every feature in display order.
 var AllFeatures = []string{FeatureEcommerce, FeatureSubscriptions, FeatureFunnels, FeatureBehavior, FeaturePerformance,
-	FeatureInternalSearch, FeatureContent, FeatureInsights, FeatureApp}
+	FeatureInternalSearch, FeatureContent, FeatureForms, FeatureMedia, FeatureInsights, FeatureApp}
 
 // Presets: the purpose of a new website, asked once when it is added; a preset only seeds the features and is not
 // stored.
