@@ -81,7 +81,7 @@ func TestAppSiteSnippet(t *testing.T) {
 	}
 	want := fmt.Sprintf("await Adnek.init(const AdnekConfig(endpoint: 'https://stats.example', siteId: %d));\nAdnek.captureErrors();\n", got.ID)
 	if got.Domain != "com.example.my_app" || got.SnippetKind != sites.SnippetFlutter || !strings.HasSuffix(got.Snippet, want) ||
-		!strings.Contains(got.Snippet, "url: https://github.com/adnek-com/adnek-flutter.git\n      ref: main") || got.Kind != sites.KindApp || !slices.Contains(got.Features, "app") {
+		!strings.Contains(got.Snippet, "url: https://github.com/adnek-com/adnek-flutter.git\n      ref: v0.1.0") || got.Kind != sites.KindApp || !slices.Contains(got.Features, "app") {
 		t.Errorf("app site = %+v", got)
 	}
 	website := sites.Site{ID: 3}
