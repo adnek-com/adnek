@@ -3802,6 +3802,12 @@ export const de: Catalog = {
   Linear: 'Linear',
   'Position-based': 'Positionsbasiert',
   'Converting visit': 'Konvertierender Besuch',
+  'Time decay': 'Zeitverfall',
+  'Last touch': 'Letzter Kontakt',
+  'Half-life': 'Halbwertszeit',
+  'Half-life {period}': 'Halbwertszeit {period}',
+  'A visit’s share halves with every {period} it lies before the conversion.':
+    'Der Anteil eines Besuchs halbiert sich je {period} Abstand zur Conversion.',
   '{count} days': { one: '{count} Tag', other: '{count} Tage' },
   Attribution: 'Attribution',
   'Attribution model': 'Attributionsmodell',
@@ -3940,4 +3946,35 @@ export const de: Catalog = {
     'Ohne Einwilligung wird ein Besucher einmal pro Tag gezählt.',
   'Without consent, a visitor is counted once per day. {share} of visits in this period had consent.':
     'Ohne Einwilligung wird ein Besucher einmal pro Tag gezählt. {share} der Besuche in diesem Zeitraum hatten eine Einwilligung.',
+  // paths (Behavior › Paths)
+  'Page sequences, step by step': 'Seitenfolgen, Schritt für Schritt',
+  'Screen sequences, step by step': 'Screenfolgen, Schritt für Schritt',
+  'Paths start': 'Pfade beginnen',
+  'From the entry page': 'Ab der Einstiegsseite',
+  'From the entry screen': 'Ab dem Einstiegsscreen',
+  'From a page': 'Ab einer Seite',
+  'From a screen': 'Ab einem Screen',
+  'To a page': 'Bis zu einer Seite',
+  'To a screen': 'Bis zu einem Screen',
+  'End page': 'Zielseite',
+  'End screen': 'Zielscreen',
+  'Step {n}': 'Schritt {n}',
+  '{count} steps': { one: '{count} Schritt', other: '{count} Schritte' },
+  '{count} steps before': { one: '{count} Schritt davor', other: '{count} Schritte davor' },
+  "Paths couldn't load.": 'Pfade konnten nicht geladen werden.',
+  'No visits with {page} in this period': 'Keine Besuche mit {page} in diesem Zeitraum',
+  'One path per visit that started in the period; the same page twice in a row counts once and custom events are skipped. The top five pages per step are shown, the rest is Others. Filters select visits.':
+    'Ein Pfad je Besuch, der im Zeitraum begann; dieselbe Seite zweimal hintereinander zählt einmal, eigene Ereignisse werden übersprungen. Je Schritt erscheinen die fünf häufigsten Seiten, der Rest unter Andere. Filter wählen Besuche aus.',
+  'Visits per page and step': 'Besuche je Seite und Schritt',
+  'Left here': 'Hier verlassen',
+  'Entered here': 'Hier eingestiegen',
+  'left here': 'hier verlassen',
+  'entered here': 'hier eingestiegen',
+  '{step} · {page}: {visits} visits, {dropOff} {ended} ({rate}).':
+    '{step} · {page}: {visits} Besuche, {dropOff} {ended} ({rate}).',
+  '{visits} · {rate} {ended}': '{visits} · {rate} {ended}',
+  'Paths chart; the table view lists every page per step':
+    'Pfaddiagramm; die Tabellenansicht listet jede Seite je Schritt',
+  'Hover or focus a page to highlight its paths.':
+    'Seite überfahren oder fokussieren, um ihre Pfade hervorzuheben.',
 }

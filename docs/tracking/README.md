@@ -301,18 +301,21 @@ Entry pages) can also credit the visits before it: pick a model above the breakd
 | First touch | the first visit in the lookback window |
 | Linear | every visit in the window the same share |
 | Position-based | 40 % the first, 40 % the last, 20 % shared by the visits between |
+| Time decay | every visit in the window, its share halving with every **half-life** (1, 3, 7, 14 or 30 days; 7 by default) it lies before the conversion, counted in whole days |
+| Last touch | the last visit before the conversion, which is the converting visit: the same credit as *Converting visit*, named for comparison with other tools |
 | Converting visit | the converting visit only (the visit-level count) |
 
 The lookback window is 30 or 90 days before the conversion. Visits are joined only per person: a **user ID**, or a
 **consented visitor ID** (with the user ID it carried in any of its visits). Cookieless visitor IDs change every day,
 so a conversion without consent and without a user ID keeps its converting visit as the only touch under every
-model; the report says how many conversions were credited across visits. Shares are fractions, so rows show two
-decimals; they always add up to the conversions. A goal with a value splits its revenue the same way.
+model; the report says how many conversions were credited across visits. Under Linear, Position-based and Time decay
+shares are fractions, so rows show two decimals; they always add up to the conversions. A goal with a value splits its revenue the same way.
 Evaluated at query time, like goals: a model applies to the whole history that is still retained.
 
 API: `POST /api/v1/sites/{id}/attribution` with
-`{"from":"2026-03-01","to":"2026-03-31","conversion":"goal:7","dimension":"channel","model":"position_based","lookback_days":90}`
-(`conversion`: `conversions` for any goal, `goal:<id>` or `orders`; dimensions `channel`, `custom_channel`,
+`{"from":"2026-03-01","to":"2026-03-31","conversion":"goal:7","dimension":"channel","model":"time_decay","half_life_days":7,"lookback_days":90}`
+(`model`: `last_non_direct`, `first_touch`, `linear`, `position_based`, `time_decay` with `half_life_days` 1-90,
+`last_touch` or `visit`; `conversion`: `conversions` for any goal, `goal:<id>` or `orders`; dimensions `channel`, `custom_channel`,
 `referrer_host`, `search_engine`, `social_network`, `utm_*`, `entry_page`; range up to 92 days); MCP
 `get_attribution`.
 
@@ -338,6 +341,25 @@ API: `POST /api/v1/sites/{id}/retention` with
 (`entry.type`: `first_visit`, `goal_id` or `event_name`; `return.type`: `any_visit`, `goal_id` or `event_name`;
 optional `periods` and `filters`; needs `stats:read`); MCP `get_retention`.
 
+### Paths
+
+Behavior › Paths shows the sequences of pages (screens in apps) visitors went through, step by step, as a Sankey:
+one column per step, each page a bar sized by its visits, ribbons to the pages of the next step. Paths start at the
+**entry page** (default), at a chosen page (*From a page*: what visitors did after it) or run backwards to one (*To a
+page*: how they got there; the chosen page is on the right). Choose 2 to 10 steps. Each step shows its five most
+visited pages; the rest is one *Others* bar. A step's header and each bar say how many paths end there: visitors who
+left the website (forward) or entered it there (backward). Hover or focus a bar to highlight its ribbons; the table
+view lists every bar with its figures.
+
+One path per visit that started in the date range: its pageviews in order, the same page twice in a row counts once,
+and custom events, outlinks and downloads are skipped. With a chosen page, a visit's path starts (or ends) at its first
+pageview of that page; visits without it are left out. Filters select visits, as in funnels. Paths are per website or
+app, so groups have none. The figures are aggregates; computed at query time over up to 92 days.
+
+API: `POST /api/v1/sites/{id}/paths` with `{"from":"2026-11-01","to":"2026-11-30","start_page":"/pricing","steps":4}`
+(`start_page` or `end_page`, `steps` 2-10, `nodes` 1-20 pages per step, optional `filters`; needs `stats:read`); MCP
+`get_paths`.
+
 ### Experiments
 
 adnek does not assign variants; your website or testing tool does. Send the variant each visitor sees as the property
@@ -358,8 +380,8 @@ stopping at the first significant result, or testing many variants at once, find
 which makes the test somewhat optimistic when visitors come back often. Filters select the visits compared.
 
 API: `POST /api/v1/sites/{id}/experiments` with `{"from":"2026-11-01","to":"2026-11-30","goal_id":7}` (optional
-`experiment` for one experiment by name and `filters`; needs `stats:read`). The variants are also an ordinary
-dimension: `visit_props.exp_checkout` in any query.
+`experiment` for one experiment by name and `filters`; needs `stats:read`); MCP `get_experiments`. The variants are
+also an ordinary dimension: `visit_props.exp_checkout` in any query.
 
 
 Never put e-mail addresses, names, phone numbers or free text typed by visitors into event names or props. A

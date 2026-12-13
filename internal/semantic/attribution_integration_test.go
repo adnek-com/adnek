@@ -141,6 +141,18 @@ func TestIntegrationAttribution(t *testing.T) {
 		map[string][2]float64{"direct": {2.33, 23.33}, "search": {0.5, 5}, "social": {0.5, 5}, "campaign": {0.33, 3.33}, "other_websites": {0.33, 3.33}})
 	check("position based", rows(attr(semantic.AttributionQuery{Conversion: "goal:2", Model: semantic.ModelPositionBased})),
 		map[string][2]float64{"direct": {2.4, 24}, "search": {0.5, 5}, "social": {0.5, 5}, "campaign": {0.4, 4}, "other_websites": {0.2, 2}})
+	check("last touch", rows(attr(semantic.AttributionQuery{Model: semantic.ModelLastTouch})), map[string][2]float64{"direct": {4, 0}})
+	// Time decay, half-life 7: A (19, 10, 0 days) campaign 0.10, other_websites 0.24; B (24, 0) search 0.08; D (10, 0)
+	// social 0.27; the converting (direct) visits keep the rest. A half-life of 1 day nearly reduces it to the visit.
+	td := attr(semantic.AttributionQuery{Conversion: "goal:2", Model: semantic.ModelTimeDecay})
+	check("time decay", rows(td), map[string][2]float64{"direct": {3.3, 33}, "search": {0.08, 0.85}, "social": {0.27, 2.71},
+		"campaign": {0.1, 1}, "other_websites": {0.24, 2.44}})
+	if td.HalfLifeDays != 7 || td.Conversions != 4 {
+		t.Errorf("time decay totals = %+v", td)
+	}
+	if r := rows(attr(semantic.AttributionQuery{Model: semantic.ModelTimeDecay, HalfLife: 1})); r["direct"][0] < 3.99 {
+		t.Errorf("time decay, half-life 1 = %v", r)
+	}
 	check("first touch, 90 days", rows(attr(semantic.AttributionQuery{Conversion: "goal:2", Model: semantic.ModelFirstTouch, Lookback: 90})),
 		map[string][2]float64{"campaign": {1, 10}, "social": {2, 20}, "direct": {1, 10}})
 	check("custom channel, first touch", rows(attr(semantic.AttributionQuery{Conversion: "goal:2", Model: semantic.ModelFirstTouch, Dimension: "custom_channel"})),

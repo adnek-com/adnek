@@ -341,7 +341,7 @@ func Run(ctx context.Context, cfg config.Config, version string) error {
 				CrossSite:     pg, Journeys: lim.Journeys(eng.Journeys),
 				RawEvents: lim.RawEvents(eng.RawEvents), Export: exportSvc,
 				Retention:   lim.Retention(eng.Retention),
-				Experiments: lim.Experiments(eng.Experiments),
+				Experiments: lim.Experiments(eng.Experiments), Paths: lim.Paths(eng.Paths),
 				Attribution: lim.Attribution(eng.Attribution), ChannelRules: pg, ChannelRulesChanged: eng.ForgetChannelRules,
 			})
 			if err := id.bootstrap(authz.System(ctx), cfg, log); err != nil {
@@ -370,6 +370,7 @@ func Run(ctx context.Context, cfg config.Config, version string) error {
 				CrossSite: pg, Journeys: lim.Journeys(eng.Journeys),
 				Retention:   lim.Retention(eng.Retention),
 				Attribution: lim.Attribution(eng.Attribution), ChannelRules: pg,
+				Paths: lim.Paths(eng.Paths), Experiments: lim.Experiments(eng.Experiments),
 			}))
 		}
 	}

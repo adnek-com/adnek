@@ -1956,7 +1956,7 @@ export interface paths {
         put?: never;
         /**
          * Conversion attribution across visits
-         * @description Credits the conversions of a period (converting visits starting in it: any active goal, one goal or orders) to the visits that led to them, grouped by an acquisition dimension (channel by default). Models: last_non_direct (default), first_touch, linear, position_based (40/20/40) and visit (the converting visit only). The visits of a person within lookback_days (30 or 90) before a conversion count; a person is a user id or a consented visitor id. Cookieless visitor ids rotate daily, so cookieless conversions are credited to the converting visit under every model (identified says how many were credited across visits). Max range 92 days. Aggregates only.
+         * @description Credits the conversions of a period (converting visits starting in it: any active goal, one goal or orders) to the visits that led to them, grouped by an acquisition dimension (channel by default). Models: last_non_direct (default), first_touch, linear, position_based (40/20/40), time_decay (a visit's share halves every half_life_days, default 7, before the conversion), last_touch and visit (both the converting visit only). The visits of a person within lookback_days (30 or 90) before a conversion count; a person is a user id or a consented visitor id. Cookieless visitor ids rotate daily, so cookieless conversions are credited to the converting visit under every model (identified says how many were credited across visits). Max range 92 days. Aggregates only.
          */
         post: operations["getAttribution"];
         delete?: never;
@@ -2387,6 +2387,26 @@ export interface paths {
         get: operations["listOrders"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sites/{id}/paths": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Page paths (user flow)
+         * @description The page (or app screen) paths of the visits starting in a period, step by step: from the entry page (default), from the visit's first pageview of start_page, or backwards from its first pageview of end_page. One path per visit; reloads collapse and custom events are skipped. Per step the top `nodes` pages are kept and the rest folded into one other node (page "", other true); links connect the nodes of a step to those of the next, and drop_off counts the paths that end at a node (forward: the visit left; backward: it entered there). 2-10 steps, up to 92 days. Needs stats:read; aggregates only.
+         */
+        post: operations["getPaths"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2984,6 +3004,11 @@ export interface components {
              */
             conversions: number;
             dimension: string;
+            /**
+             * Format: int64
+             * @description time_decay only: the half-life used.
+             */
+            half_life_days?: number;
             /** @description Whether the conversion carries revenue (a goal with a value, orders). */
             has_revenue: boolean;
             /**
@@ -3021,6 +3046,11 @@ export interface components {
             from: string;
             /**
              * Format: int64
+             * @description time_decay only: after how many days a visit's share halves; default 7, 1-90. Ages count in whole days.
+             */
+            half_life_days?: number;
+            /**
+             * Format: int64
              * @description Max rows, default 100, max 1000.
              */
             limit?: number;
@@ -3031,10 +3061,10 @@ export interface components {
              */
             lookback_days?: 30 | 90;
             /**
-             * @description Attribution model; default last_non_direct. visit: the converting visit only.
+             * @description Attribution model; default last_non_direct. time_decay: shares halve every half_life_days before the conversion. last_touch and visit: the converting visit only.
              * @enum {string}
              */
-            model?: "last_non_direct" | "first_touch" | "linear" | "position_based" | "visit";
+            model?: "last_non_direct" | "first_touch" | "linear" | "position_based" | "time_decay" | "last_touch" | "visit";
             /** @description IANA time zone of the day boundaries; default UTC. */
             timezone?: string;
             /** @description Last day, YYYY-MM-DD, inclusive. Max range 92 days. */
@@ -3043,7 +3073,7 @@ export interface components {
         AttributionRow: {
             /**
              * Format: double
-             * @description Credited conversions (fractions under linear and position_based), 2 decimals.
+             * @description Credited conversions (fractions under linear, position_based and time_decay), 2 decimals.
              */
             conversions: number;
             /**
@@ -4950,6 +4980,85 @@ export interface components {
         };
         PasswordInputBody: {
             password: string;
+        };
+        PathLink: {
+            /** @description Page at this step (empty: the other node). */
+            from: string;
+            /** @description Page at the next step (empty: the other node). */
+            to: string;
+            /** Format: int64 */
+            visits: number;
+        };
+        PathNode: {
+            /**
+             * Format: int64
+             * @description Paths that end at this node.
+             */
+            drop_off: number;
+            /** @description The pages of this step not kept, folded into one node. */
+            other?: boolean;
+            /** @description The page path; empty for the other node. */
+            page: string;
+            /** Format: int64 */
+            visits: number;
+        };
+        PathStep: {
+            /**
+             * Format: int64
+             * @description Of those, paths that end here (forward: the visit left; backward: it entered here).
+             */
+            drop_off: number;
+            /** @description To the next step, most visits first; empty on the last step. */
+            links: components["schemas"]["PathLink"][];
+            /** @description Most visits first, the other node last. */
+            nodes: components["schemas"]["PathNode"][];
+            /** Format: int64 */
+            step: number;
+            /**
+             * Format: int64
+             * @description Paths that reach this step.
+             */
+            visits: number;
+        };
+        Paths: {
+            /**
+             * @description entry (from the entry page), start (from start_page) or end (backwards from end_page).
+             * @enum {string}
+             */
+            mode: "entry" | "start" | "end";
+            /** @description start_page or end_page. */
+            page?: string;
+            /** @description Step 1 first; steps no path reaches are left out. */
+            steps: components["schemas"]["PathStep"][];
+            /**
+             * Format: int64
+             * @description Paths: visits starting in the period (with start or end: those that viewed the page).
+             */
+            visits: number;
+        };
+        PathsQuery: {
+            /** @description Instead: the paths leading to the visit's first pageview of this page, read backwards (step 1 is this page). Not with start_page. */
+            end_page?: string;
+            /** @description Filters (AND, max 20). They select visits: event-level filters keep visits with a matching action and never remove single pageviews. */
+            filters?: components["schemas"]["Filter"][] | null;
+            /** @description First day, YYYY-MM-DD, inclusive: visits starting in the range. */
+            from: string;
+            /**
+             * Format: int64
+             * @description Pages kept per step, the rest is folded into the other node; 1-20, default 5.
+             */
+            nodes?: number;
+            /** @description Start the paths at the visit's first pageview of this page (a path, e.g. /pricing). Default: the entry page. */
+            start_page?: string;
+            /**
+             * Format: int64
+             * @description Steps per path, 2-10; default 5.
+             */
+            steps?: number;
+            /** @description IANA timezone for day boundaries, default the site's. */
+            timezone?: string;
+            /** @description Last day, YYYY-MM-DD, inclusive. Max range 92 days. */
+            to: string;
         };
         Point: {
             /** @description The alert would have fired for this period (crossed into the condition). */
@@ -12331,6 +12440,42 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["OrdersOutputBody"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    getPaths: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The website or app (site id); page paths are per website or app, so groups have none. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PathsQuery"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Paths"];
                 };
             };
             /** @description Error */

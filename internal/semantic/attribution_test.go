@@ -20,6 +20,8 @@ func TestAttributionWeights(t *testing.T) {
 		want   []float64
 	}{
 		{ModelVisit, journey, []float64{0, 0, 1}},
+		{ModelLastTouch, journey, []float64{0, 0, 1}},
+		{ModelTimeDecay, journey, []float64{0, 0, 1}}, // no ages read: the converting visit
 		{ModelFirstTouch, journey, []float64{1, 0, 0}},
 		{ModelLastNonDirect, journey, []float64{0, 1, 0}},
 		{ModelLastNonDirect, []bool{true, true}, []float64{0, 1}}, // all direct: the converting visit
@@ -32,7 +34,7 @@ func TestAttributionWeights(t *testing.T) {
 		{ModelPositionBased, []bool{false, false, false, false, true}, []float64{0.4, 0.2 / 3, 0.2 / 3, 0.2 / 3, 0.4}},
 		{ModelFirstTouch, nil, []float64{}},
 	} {
-		got := attributionWeights(c.model, c.direct)
+		got := attributionWeights(c.model, c.direct, nil, 7)
 		sum := 0.0
 		for i := range got {
 			sum += got[i]
@@ -47,18 +49,43 @@ func TestAttributionWeights(t *testing.T) {
 	}
 }
 
+// TestAttributionTimeDecay: a touch half_life days before the conversion weighs half the converting visit.
+func TestAttributionTimeDecay(t *testing.T) {
+	for _, c := range []struct {
+		ages     []uint16
+		halfLife int
+		want     []float64
+	}{
+		{[]uint16{0}, 7, []float64{1}},
+		{[]uint16{7, 0}, 7, []float64{1.0 / 3, 2.0 / 3}},
+		{[]uint16{14, 7, 0}, 7, []float64{1.0 / 7, 2.0 / 7, 4.0 / 7}},
+		{[]uint16{2, 1, 0}, 1, []float64{1.0 / 7, 2.0 / 7, 4.0 / 7}},
+		{[]uint16{3, 3}, 30, []float64{0.5, 0.5}}, // same day: equal shares
+	} {
+		got := attributionWeights(ModelTimeDecay, make([]bool, len(c.ages)), c.ages, c.halfLife)
+		for i := range c.want {
+			if math.Abs(got[i]-c.want[i]) > 1e-9 {
+				t.Errorf("ages %v half-life %d = %v, want %v", c.ages, c.halfLife, got, c.want)
+				break
+			}
+		}
+	}
+}
+
 func TestAttributionValidation(t *testing.T) {
 	e := NewEngine(nil, DefaultCatalog(), 0)
 	base := AttributionQuery{From: "2026-03-01", To: "2026-03-31"}
 	for name, q := range map[string]AttributionQuery{
-		"model":      {Model: "time_decay"},
-		"dimension":  {Dimension: "page"},
-		"props":      {Dimension: "props.plan"},
-		"lookback":   {Lookback: 60},
-		"limit":      {Limit: 5000},
-		"conversion": {Conversion: "goal:x"},
-		"range":      {To: "2026-08-01"},
-		"goal":       {Conversion: "goal:7"}, // no goal source: unknown
+		"model":                        {Model: "data_driven"},
+		"half-life":                    {Model: ModelTimeDecay, HalfLife: 91},
+		"half-life without time decay": {Model: ModelLinear, HalfLife: 7},
+		"dimension":                    {Dimension: "page"},
+		"props":                        {Dimension: "props.plan"},
+		"lookback":                     {Lookback: 60},
+		"limit":                        {Limit: 5000},
+		"conversion":                   {Conversion: "goal:x"},
+		"range":                        {To: "2026-08-01"},
+		"goal":                         {Conversion: "goal:7"}, // no goal source: unknown
 	} {
 		if q.From == "" {
 			q.From = base.From
@@ -76,11 +103,14 @@ func TestAttributionValidation(t *testing.T) {
 }
 
 func TestAttributionSQLBounded(t *testing.T) {
-	sql := attributionSQL("utm_source", channelStored, "type = 'order'", "toFloat64(sumIf(revenue, type = 'order'))", "org_id = ?", 90)
-	for _, want := range []string{"groupArray(1000)", "length(t) - 49", "toIntervalDay(90)", "LIMIT 50001", "PARTITION BY vid", "x.1 >= ? AND x.1 < ?"} {
+	sql := attributionSQL("utm_source", channelStored, "type = 'order'", "toFloat64(sumIf(revenue, type = 'order'))", "org_id = ?", 90, false)
+	for _, want := range []string{"groupArray(1000)", "length(t) - 49", "toIntervalDay(90)", "LIMIT 50001", "PARTITION BY vid", "x.1 >= ? AND x.1 < ?", "emptyArrayUInt16() AS ages"} {
 		if !strings.Contains(sql, want) {
 			t.Errorf("attribution SQL lacks %q:\n%s", want, sql)
 		}
+	}
+	if decay := attributionSQL("utm_source", channelStored, "1", "toFloat64(0)", "org_id = ?", 30, true); !strings.Contains(decay, "dateDiff('second', x.1, cst), 86400)") || strings.Count(decay, "?") != 3 {
+		t.Errorf("time decay SQL lacks the touch ages:\n%s", decay)
 	}
 	if n := strings.Count(sql, "?"); n != 3 {
 		t.Errorf("attribution SQL has %d placeholders, want scope + period (3)", n)

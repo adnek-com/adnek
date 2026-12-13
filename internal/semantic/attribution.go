@@ -26,7 +26,12 @@ const (
 	ModelLastNonDirect = "last_non_direct" // the last visit whose channel is not direct; the converting visit if all are
 	ModelLinear        = "linear"          // every visit the same share
 	ModelPositionBased = "position_based"  // 40 % first, 40 % last, 20 % shared by the visits between
+	ModelLastTouch     = "last_touch"      // the last visit before the conversion: the converting visit (same credit as visit)
+	ModelTimeDecay     = "time_decay"      // shares halve with every half_life_days a visit lies before the conversion
 )
+
+// attributionModels lists the accepted models (validation and its message).
+var attributionModels = []string{ModelLastNonDirect, ModelFirstTouch, ModelLinear, ModelPositionBased, ModelTimeDecay, ModelLastTouch, ModelVisit}
 
 // Attribution limits.
 const (
@@ -36,6 +41,8 @@ const (
 	attributionMaxPaths    = 50000 // distinct (path, identified) groups read; more sets Truncated
 	attributionDefaultRows = 100
 	attributionMaxRows     = 1000
+	defaultHalfLifeDays    = 7
+	maxHalfLifeDays        = 90
 )
 
 // attributionDims are the acquisition dimensions a conversion can be credited to (visit-level, aggregate).
@@ -49,15 +56,16 @@ type AttributionQuery struct {
 	Timezone   string `json:"timezone,omitempty" doc:"IANA time zone of the day boundaries; default UTC." jsonschema:"IANA timezone of the day boundaries, default UTC."`
 	Conversion string `json:"conversion,omitempty" doc:"What converts: conversions (a visit reaching any active goal, default), goal:<id> (one goal, revenue = its value) or orders (ecommerce orders, revenue = order revenue)." jsonschema:"conversions (any active goal, default), goal:<id> (one goal from list_goals) or orders (ecommerce)."`
 	Dimension  string `json:"dimension,omitempty" enum:"channel,custom_channel,referrer_host,search_engine,social_network,utm_source,utm_medium,utm_campaign,utm_term,utm_content,entry_page" doc:"What gets the credit; default channel." jsonschema:"Dimension that gets the credit: channel (default), custom_channel, referrer_host, search_engine, social_network, utm_source, utm_medium, utm_campaign, utm_term, utm_content or entry_page."`
-	Model      string `json:"model,omitempty" enum:"last_non_direct,first_touch,linear,position_based,visit" doc:"Attribution model; default last_non_direct. visit: the converting visit only." jsonschema:"last_non_direct (default), first_touch, linear, position_based (40/20/40) or visit (converting visit only)."`
+	Model      string `json:"model,omitempty" enum:"last_non_direct,first_touch,linear,position_based,time_decay,last_touch,visit" doc:"Attribution model; default last_non_direct. time_decay: shares halve every half_life_days before the conversion. last_touch and visit: the converting visit only." jsonschema:"last_non_direct (default), first_touch, linear, position_based (40/20/40), time_decay (shares halve every half_life_days), last_touch or visit (both: the converting visit only)."`
 	Lookback   int    `json:"lookback_days,omitempty" enum:"30,90" doc:"Days before a conversion whose visits count; 30 (default) or 90." jsonschema:"Days before a conversion whose visits count: 30 (default) or 90."`
+	HalfLife   int    `json:"half_life_days,omitempty" minimum:"1" maximum:"90" doc:"time_decay only: after how many days a visit's share halves; default 7, 1-90. Ages count in whole days." jsonschema:"time_decay only: days after which a visit's share halves, default 7 (1-90)."`
 	Limit      int    `json:"limit,omitempty" doc:"Max rows, default 100, max 1000." jsonschema:"Max rows, default 100, max 1000."`
 }
 
 // AttributionRow is the credit of one dimension value.
 type AttributionRow struct {
 	Value       string  `json:"value"`
-	Conversions float64 `json:"conversions" doc:"Credited conversions (fractions under linear and position_based), 2 decimals."`
+	Conversions float64 `json:"conversions" doc:"Credited conversions (fractions under linear, position_based and time_decay), 2 decimals."`
 	Revenue     float64 `json:"revenue" doc:"Credited revenue in the site currency, 2 decimals; 0 without revenue."`
 }
 
@@ -66,6 +74,7 @@ type Attribution struct {
 	Model        string           `json:"model"`
 	Dimension    string           `json:"dimension"`
 	LookbackDays int              `json:"lookback_days"`
+	HalfLifeDays int              `json:"half_life_days,omitempty" doc:"time_decay only: the half-life used."`
 	Rows         []AttributionRow `json:"rows" nullable:"false" doc:"Most credited first."`
 	Conversions  uint64           `json:"conversions" doc:"Converting visits in the period; the rows add up to it under every model."`
 	Revenue      float64          `json:"revenue" doc:"Their revenue, 2 decimals."`
@@ -79,8 +88,9 @@ type Attribution struct {
 type AttributionFunc func(ctx context.Context, orgID uint32, siteIDs []uint32, q AttributionQuery) (*Attribution, error)
 
 // attributionWeights returns each touch's share of one conversion under model; direct[i] tells whether touch i
-// (oldest first, the converting visit last) came in direct. The shares add up to 1.
-func attributionWeights(model string, direct []bool) []float64 {
+// (oldest first, the converting visit last) came in direct, ages[i] how many whole days before the conversion it
+// started (time_decay only; halfLife in days). The shares add up to 1.
+func attributionWeights(model string, direct []bool, ages []uint16, halfLife int) []float64 {
 	n := len(direct)
 	w := make([]float64, n)
 	if n == 0 {
@@ -105,6 +115,19 @@ func attributionWeights(model string, direct []bool) []float64 {
 				w[i] = 0.2 / float64(n-2)
 			}
 		}
+	case ModelTimeDecay:
+		if len(ages) != n || halfLife < 1 { // not read: the converting visit
+			w[n-1] = 1
+			break
+		}
+		sum := 0.0
+		for i, a := range ages {
+			w[i] = math.Exp2(-float64(a) / float64(halfLife))
+			sum += w[i]
+		}
+		for i := range w {
+			w[i] /= sum
+		}
 	case ModelLastNonDirect:
 		i := n - 1
 		for j := n - 1; j >= 0; j-- {
@@ -114,7 +137,7 @@ func attributionWeights(model string, direct []bool) []float64 {
 			}
 		}
 		w[i] = 1
-	default: // ModelVisit
+	default: // ModelVisit, ModelLastTouch
 		w[n-1] = 1
 	}
 	return w
@@ -132,9 +155,17 @@ func (e *Engine) Attribution(ctx context.Context, orgID uint32, siteIDs []uint32
 	}
 	q.Model, q.Dimension, q.Conversion = cmp.Or(q.Model, ModelLastNonDirect), cmp.Or(q.Dimension, "channel"), cmp.Or(q.Conversion, goalConversions)
 	q.Lookback, q.Limit = cmp.Or(q.Lookback, 30), cmp.Or(q.Limit, attributionDefaultRows)
+	decay := q.Model == ModelTimeDecay
+	if decay {
+		q.HalfLife = cmp.Or(q.HalfLife, defaultHalfLifeDays)
+	}
 	switch {
-	case !slices.Contains([]string{ModelLastNonDirect, ModelFirstTouch, ModelLinear, ModelPositionBased, ModelVisit}, q.Model):
-		return nil, invalid("model must be last_non_direct, first_touch, linear, position_based or visit")
+	case !slices.Contains(attributionModels, q.Model):
+		return nil, invalid("model must be one of %s", strings.Join(attributionModels, ", "))
+	case q.HalfLife < 0 || q.HalfLife > maxHalfLifeDays:
+		return nil, invalid("half_life_days must be 1-%d", maxHalfLifeDays)
+	case q.HalfLife != 0 && !decay:
+		return nil, invalid("half_life_days applies to model time_decay only")
 	case !slices.Contains(attributionDims, q.Dimension):
 		return nil, invalid("dimension must be one of %s", strings.Join(attributionDims, ", "))
 	case q.Lookback != 30 && q.Lookback != 90:
@@ -154,9 +185,9 @@ func (e *Engine) Attribution(ctx context.Context, orgID uint32, siteIDs []uint32
 		return nil, err
 	}
 	dim, _, _ := cat.dimension(q.Dimension)
-	sql, args := attributionSQL(dim.column, cat.channelColumn(), conv, rev, scope, q.Lookback), slices.Concat(convArgs, scopeArgs, []any{start, end})
+	sql, args := attributionSQL(dim.column, cat.channelColumn(), conv, rev, scope, q.Lookback, decay), slices.Concat(convArgs, scopeArgs, []any{start, end})
 
-	out := &Attribution{Model: q.Model, Dimension: q.Dimension, LookbackDays: q.Lookback, Rows: []AttributionRow{}, HasRevenue: hasRevenue}
+	out := &Attribution{Model: q.Model, Dimension: q.Dimension, LookbackDays: q.Lookback, HalfLifeDays: q.HalfLife, Rows: []AttributionRow{}, HasRevenue: hasRevenue}
 	credit := map[string]*AttributionRow{}
 	var revenue float64
 	ctx, cancel := e.queryContext(ctx)
@@ -166,11 +197,12 @@ func (e *Engine) Attribution(ctx context.Context, orgID uint32, siteIDs []uint32
 		var (
 			vals  []string
 			dirs  []uint8
+			ages  []uint16
 			ident uint8
 			n     uint64
 			r     float64
 		)
-		if err := scan(&vals, &dirs, &ident, &n, &r); err != nil {
+		if err := scan(&vals, &dirs, &ages, &ident, &n, &r); err != nil {
 			return err
 		}
 		if paths++; paths > attributionMaxPaths || len(vals) != len(dirs) {
@@ -189,7 +221,7 @@ func (e *Engine) Attribution(ctx context.Context, orgID uint32, siteIDs []uint32
 		for i, d := range dirs {
 			direct[i] = d == 1
 		}
-		for i, w := range attributionWeights(q.Model, direct) {
+		for i, w := range attributionWeights(q.Model, direct, ages, q.HalfLife) {
 			if w == 0 {
 				continue
 			}
@@ -307,16 +339,22 @@ func (e *Engine) oneCurrency(ctx context.Context, siteIDs []uint32) error {
 // attributionSQL groups the period's conversions by their path of touches (dimension value, direct), oldest first,
 // the converting visit last, and by whether the person is identified. Per visit (inner): the person's ids, start,
 // dimension, direct, converted and revenue; per person: the visits sorted by start; per conversion in [?, ?): the
-// visits of the lookback window up to it, the last attributionTouchCap of them. Bind order: conv (and rev) args,
-// scope args, period start and end.
+// visits of the lookback window up to it, the last attributionTouchCap of them. With ages, each touch also carries
+// the whole days between its start and the conversion's (time_decay; more distinct paths), else an empty array. Bind
+// order: conv (and rev) args, scope args, period start and end.
 // ponytail: a person with more than attributionVisitCap visits in period + lookback keeps an arbitrary
 // attributionVisitCap of them (bots and kiosks; real people stay far below). The touches are rebuilt from raw events
 // of period + lookback (up to 182 days) per query; reading the non-converting visits from the visits table is the
 // upgrade if attribution on very large sites hits the query timeout.
-func attributionSQL(dim, channel, conv, rev, scope string, lookback int) string {
-	return `SELECT vals, dirs, ident, count() AS n, sum(rev) AS r FROM (
- SELECT arraySlice(t, greatest(1, length(t) - ` + strconv.Itoa(attributionTouchCap-1) + `)) AS p, arrayMap(x -> x.2, p) AS vals, arrayMap(x -> x.3, p) AS dirs, ident, rev FROM (
-  SELECT arrayFilter(x -> x.1 <= c.1 AND x.1 >= c.1 - toIntervalDay(` + strconv.Itoa(lookback) + `), v) AS t, ident, c.5 AS rev FROM (
+func attributionSQL(dim, channel, conv, rev, scope string, lookback int, ages bool) string {
+	age := "emptyArrayUInt16()"
+	if ages {
+		age = "arrayMap(x -> toUInt16(intDiv(dateDiff('second', x.1, cst), 86400)), p)"
+	}
+	return `SELECT vals, dirs, ages, ident, count() AS n, sum(rev) AS r FROM (
+ SELECT arraySlice(t, greatest(1, length(t) - ` + strconv.Itoa(attributionTouchCap-1) + `)) AS p, arrayMap(x -> x.2, p) AS vals, arrayMap(x -> x.3, p) AS dirs,
+  ` + age + ` AS ages, ident, rev FROM (
+  SELECT arrayFilter(x -> x.1 <= c.1 AND x.1 >= c.1 - toIntervalDay(` + strconv.Itoa(lookback) + `), v) AS t, ident, c.5 AS rev, c.1 AS cst FROM (
    SELECT toUInt8(NOT startsWith(person, 's')) AS ident,
     arraySort(x -> x.1, groupArray(` + strconv.Itoa(attributionVisitCap) + `)((st, dim, direct, conv, rev))) AS v
    FROM (
@@ -335,5 +373,5 @@ func attributionSQL(dim, channel, conv, rev, scope string, lookback int) string 
   ) ARRAY JOIN arrayFilter(x -> x.4 AND x.1 >= ? AND x.1 < ?, v) AS c
  )
 )
-GROUP BY vals, dirs, ident ORDER BY n DESC, r DESC LIMIT ` + strconv.Itoa(attributionMaxPaths+1)
+GROUP BY vals, dirs, ages, ident ORDER BY n DESC, r DESC LIMIT ` + strconv.Itoa(attributionMaxPaths+1)
 }

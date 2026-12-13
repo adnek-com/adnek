@@ -53,7 +53,8 @@ type ChannelRulesInput struct {
 
 const attributionDescription = "Credits the conversions of a period (converting visits starting in it: any active goal, one goal or " +
 	"orders) to the visits that led to them, grouped by an acquisition dimension (channel by default). Models: last_non_direct " +
-	"(default), first_touch, linear, position_based (40/20/40) and visit (the converting visit only). The visits of a person within " +
+	"(default), first_touch, linear, position_based (40/20/40), time_decay (a visit's share halves every half_life_days, " +
+	"default 7, before the conversion), last_touch and visit (both the converting visit only). The visits of a person within " +
 	"lookback_days (30 or 90) before a conversion count; a person is a user id or a consented visitor id. Cookieless visitor " +
 	"ids rotate daily, so cookieless conversions are credited to the converting visit under every model (identified says how " +
 	"many were credited across visits). Max range 92 days. Aggregates only."

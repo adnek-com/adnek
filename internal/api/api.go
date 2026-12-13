@@ -149,6 +149,8 @@ type Options struct {
 	// Experiments computes the Experiments report (semantic.Engine behind the query limit; experiments.go); nil:
 	// runExperiments answers 503.
 	Experiments semantic.ExperimentsFunc
+	// Paths computes page paths (semantic.Engine behind the query limit; paths.go); nil: getPaths answers 503.
+	Paths semantic.PathsFunc
 	// Attribution credits conversions across visits (semantic.Engine behind the query limit); ChannelRules keeps each
 	// org's custom channel rules, ChannelRulesChanged is called after a write (the engine forgets its cache). Both
 	// attribution.go; nil: those endpoints answer 503.
@@ -438,6 +440,7 @@ func Register(mux *http.ServeMux, o Options) huma.API {
 	registerAttribution(api, h) // attribution.go: attribution, custom channel rules
 	registerRetention(api, h)
 	registerExperiments(api, h)
+	registerPaths(api, h)
 	return api
 }
 

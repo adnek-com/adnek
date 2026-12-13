@@ -9,6 +9,15 @@ breaking changes; they are listed under **Changed** or **Removed** with what to 
 
 ### Added
 
+- Behavior › Paths (user flow): the page or screen sequences of the visits in a period as a Sankey, from the entry
+  page, from a chosen page or backwards to one, 2-10 steps, the top five pages per step with the rest folded into
+  *Others*, drop-off per step and page, a table view; filters apply. `POST /api/v1/sites/{id}/paths` and the MCP tool
+  `get_paths` (`stats:read`; websites and apps, aggregates only) ([Paths](docs/tracking/README.md#paths)).
+- Attribution: the models **Time decay** (a visit's share halves every `half_life_days`, 1-90, default 7; 1, 3, 7, 14
+  or 30 days in the goal's attribution bar, in the URL as `half_life`) and **Last touch** (the converting visit, named
+  for comparison with other tools), in REST, MCP and the UI.
+- MCP tool `get_experiments`: the Experiments report (A/B variants of one goal with uplift and z-test) for AI clients
+  (`stats:read`; websites and apps).
 - Mobile and desktop app analytics ([docs/tracking/mobile-apps.md](docs/tracking/mobile-apps.md)): the site kind
   **App** (app ids as domain) with the App module; the collector accepts `app://` screen URLs, client timestamps up to
   24 hours old (`ts`, corrected for device clock skew with `sent`), the app context (`app`), per-launch visitor ids
