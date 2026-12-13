@@ -357,16 +357,9 @@ func (s *Service) VerifyToken(ctx context.Context, plaintext string) (authz.Prin
 		return authz.Principal{}, ErrUnauthenticated
 	}
 	ctx = authz.WithTenant(ctx, t.OrgID) // the token acts in its org only (row-level security)
-	scopes := t.Scopes
-	if scopes == nil {
-		scopes = authz.MapLegacyScopes(t.LegacyScopes)
-	}
-	if scopes == nil {
-		scopes = []authz.Permission{} // a token never falls back to plain role permissions (nil = session)
-	}
 	p := authz.Principal{
 		OrgID: t.OrgID, AuthMethod: "token",
-		Cred: authz.Credential{ID: t.ID, Scopes: scopes, SiteIDs: t.SiteIDs},
+		Cred: authz.Credential{ID: t.ID, Scopes: tokenScopes(t), SiteIDs: t.SiteIDs},
 	}
 	switch {
 	case prefix == PrefixPersonal && t.Kind == TokenKindPersonal && t.UserID != 0:
