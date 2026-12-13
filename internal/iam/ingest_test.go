@@ -2,6 +2,7 @@ package iam
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"testing"
 	"time"
@@ -21,10 +22,20 @@ func (s *ingestStore) IngestTokens(context.Context) ([]Token, error) { return s.
 
 func (s *ingestStore) ServiceAccountGrants(_ context.Context, id int64) (authz.Grants, map[uint32]authz.OrgPolicy, error) {
 	s.calls[id]++
-	return s.grants[id], map[uint32]authz.OrgPolicy{}, nil
+	if id == 13 {
+		return authz.Grants{}, nil, errors.New("connection reset")
+	}
+	g, ok := s.grants[id]
+	if !ok { // deleted, disabled or expired since the token query
+		return authz.Grants{}, nil, ErrNotFound
+	}
+	return g, map[uint32]authz.OrgPolicy{}, nil
 }
 
-func (s *ingestStore) OrgPolicy(context.Context, uint32) (authz.OrgPolicy, error) {
+func (s *ingestStore) OrgPolicy(_ context.Context, orgID uint32) (authz.OrgPolicy, error) {
+	if orgID == 3 { // deleted since the token query
+		return authz.OrgPolicy{}, ErrNotFound
+	}
 	return authz.OrgPolicy{}, nil
 }
 
@@ -42,12 +53,15 @@ func TestIngestTokens(t *testing.T) {
 		{ID: 6, OrgID: 1, Kind: TokenKindService, ServiceAccountID: 10, Hash: "disabled", Scopes: ingest},
 		{ID: 7, OrgID: 1, Kind: TokenKindService, Hash: "legacy", LegacyScopes: []string{"ingest"}, OwnerActive: true},
 		{ID: 8, OrgID: 2, Kind: TokenKindService, ServiceAccountID: 10, Hash: "other org", Scopes: ingest, OwnerActive: true},
+		{ID: 9, OrgID: 1, Kind: TokenKindService, ServiceAccountID: 12, Hash: "account gone", Scopes: ingest, OwnerActive: true},
+		{ID: 10, OrgID: 1, Kind: TokenKindService, ServiceAccountID: 12, Hash: "account gone 2", Scopes: ingest, OwnerActive: true},
+		{ID: 11, OrgID: 3, Kind: TokenKindService, Hash: "org gone", LegacyScopes: []string{"ingest"}, OwnerActive: true},
 	}}
 	s, err := New(st, Config{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	got, err := s.IngestTokens(context.Background(), map[uint32][]uint32{1: {3, 4}, 2: {9}})
+	got, err := s.IngestTokens(context.Background(), map[uint32][]uint32{1: {3, 4}, 2: {9}, 3: {7}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -64,8 +78,13 @@ func TestIngestTokens(t *testing.T) {
 			t.Errorf("%s: %v, want %v", h, byHash[h], ids)
 		}
 	}
-	if st.calls[10] != 1 {
-		t.Errorf("grants of one account loaded %d times", st.calls[10])
+	if st.calls[10] != 1 || st.calls[12] != 1 {
+		t.Errorf("grants of one account loaded %v times", st.calls)
+	}
+	// Any other error fails the refresh, which keeps the last good credentials.
+	st.toks = append(st.toks, Token{ID: 12, OrgID: 1, Kind: TokenKindService, ServiceAccountID: 13, Hash: "db error", Scopes: ingest, OwnerActive: true})
+	if _, err := s.IngestTokens(context.Background(), map[uint32][]uint32{1: {3}}); err == nil {
+		t.Error("a store error was swallowed")
 	}
 }
 
