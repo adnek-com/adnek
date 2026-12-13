@@ -70,7 +70,7 @@ To list the exception groups, run a query with the dimensions `exception_fingerp
 metrics `exceptions`, `crashes` and `visitors`. One group with its latest stack trace:
 `GET /api/v1/sites/{id}/exceptions/{fingerprint}` (permission `stats:read`) or the MCP tool `get_exception`. Both
 return the type, the latest message, whether it was fatal, the stack sample with its app version, `first_seen` and
-`last_seen`.
+`last_seen`, read from the last 90 days: a group without exceptions in that time answers 404.
 
 ## Counting visitors
 

@@ -41,7 +41,7 @@ func TestIntegrationApps(t *testing.T) {
 	t.Cleanup(func() { _ = db.Close() })
 
 	const fp = "0123456789abcdef"
-	day := time.Date(2026, 12, 3, 10, 0, 0, 0, time.UTC)
+	day := time.Now().UTC().AddDate(0, 0, -10).Truncate(24 * time.Hour).Add(10 * time.Hour) // within semantic.ExceptionDays
 	ev := func(session uint64, sec int, typ, version, platform string) event.Event {
 		return event.Event{OrgID: 1, SiteID: 1, Timestamp: day.Add(time.Duration(session)*time.Hour + time.Duration(sec)*time.Second),
 			EventID: uuid.New(), SessionID: session, VisitorID: session, Type: typ, Path: "/", URL: "app://com.example.shop/",
@@ -71,7 +71,7 @@ func TestIntegrationApps(t *testing.T) {
 	scope := semantic.Scope{OrgID: 1, SiteIDs: []uint32{1}}
 	run := func(cat *semantic.Catalog, metrics []string, dims ...string) [][]any {
 		t.Helper()
-		res, err := eng(cat).Run(ctx, scope, semantic.Query{SiteIDs: []uint32{1}, From: "2026-12-03", To: "2026-12-03",
+		res, err := eng(cat).Run(ctx, scope, semantic.Query{SiteIDs: []uint32{1}, From: day.Format(time.DateOnly), To: day.Format(time.DateOnly),
 			Metrics: metrics, Dimensions: dims, Sort: sortBy(dims)})
 		if err != nil {
 			t.Fatal(err)
@@ -93,6 +93,12 @@ func TestIntegrationApps(t *testing.T) {
 		t.Errorf("groups = %v, want %v", got, want)
 	}
 
+	// An exception of the group older than semantic.ExceptionDays is not read (first_seen stays).
+	old := exc(ev(4, 0, event.TypeException, "0.9", "ios"), "1", "ancient", "")
+	old.Timestamp = day.AddDate(0, 0, -semantic.ExceptionDays-1)
+	if err := db.WriteEvents(ctx, []event.Event{old}); err != nil {
+		t.Fatal(err)
+	}
 	g, err := eng(semantic.DefaultCatalog()).Exception(ctx, 1, 1, fp)
 	if err != nil {
 		t.Fatal(err)

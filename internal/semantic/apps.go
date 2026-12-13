@@ -93,7 +93,7 @@ func appDimensions() []Dimension {
 }
 
 // ExceptionGroup is one exception group (fingerprint) of a site: the latest message and stack sample, and when it was
-// first and last seen within the site's stored events.
+// first and last seen within the last ExceptionDays days.
 type ExceptionGroup struct {
 	Fingerprint string    `json:"fingerprint" doc:"The group's fingerprint (16 hex characters)."`
 	Type        string    `json:"type" doc:"Exception type, e.g. StateError."`
@@ -105,8 +105,11 @@ type ExceptionGroup struct {
 	LastSeen    time.Time `json:"last_seen" doc:"Time of the group's latest stored exception."`
 }
 
-// ErrExceptionNotFound means the site has no stored exception with the fingerprint.
+// ErrExceptionNotFound means the site has no exception with the fingerprint in the last ExceptionDays days.
 var ErrExceptionNotFound = errors.New("exception group not found")
+
+// ExceptionDays bounds the events an exception group is read from (Engine.Exception).
+const ExceptionDays = 90
 
 var fingerprintRe = regexp.MustCompile(`^[0-9a-f]{16}$`)
 
@@ -115,8 +118,9 @@ type ExceptionFunc func(ctx context.Context, orgID, siteID uint32, fingerprint s
 
 // Exception returns the exception group fingerprint of site siteID of org orgID. The caller authorizes the site
 // (stats:read). The list of groups is a semantic query (dimensions exception_fingerprint, exception_type).
-// ponytail: first/last seen scan the site's exception rows over all stored days (exceptions are rare next to pageviews);
-// keep them in a per-group table if large sites make this slow.
+// ponytail: first/last seen scan the site's rows of the last ExceptionDays days (no skip index on the fingerprint), so
+// a group last seen earlier is not found; keep groups in a per-group table, or take the selected period, if large
+// sites make this slow or need older groups.
 func (e *Engine) Exception(ctx context.Context, orgID, siteID uint32, fingerprint string) (*ExceptionGroup, error) {
 	if !fingerprintRe.MatchString(fingerprint) {
 		return nil, ErrExceptionNotFound
@@ -127,8 +131,8 @@ func (e *Engine) Exception(ctx context.Context, orgID, siteID uint32, fingerprin
 	var n uint64
 	var fatal string
 	err := e.conn.QueryRow(ctx, "SELECT count(), min(ts), max(ts), argMax(name, ts), argMax(props['message'], ts), argMax(props['fatal'], ts)"+
-		" FROM events WHERE org_id = ? AND site_id = ? AND type = 'exception' AND props['fingerprint'] = ?",
-		orgID, siteID, fingerprint).Scan(&n, &g.FirstSeen, &g.LastSeen, &g.Type, &g.Message, &fatal)
+		" FROM events WHERE org_id = ? AND site_id = ? AND ts >= ? AND type = 'exception' AND props['fingerprint'] = ?",
+		orgID, siteID, time.Now().AddDate(0, 0, -ExceptionDays), fingerprint).Scan(&n, &g.FirstSeen, &g.LastSeen, &g.Type, &g.Message, &fatal)
 	if err != nil {
 		return nil, fmt.Errorf("exception group: %w", err)
 	}
