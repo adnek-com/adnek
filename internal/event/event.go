@@ -37,8 +37,8 @@ const (
 	TypeContentInteraction = "content_interaction"
 
 	// Apps (docs/tracking/mobile-apps.md): the first launch after an install or an update (passive, like engagement),
-	// and an error the app reported (an action). An exception carries the type in Name, the props PropMessage and
-	// PropFatal, and its stack trace in Raw.Stack; ingest adds PropFingerprint.
+	// and an error a website, backend or app reported (passive, never opens a visit). An exception carries the type in
+	// Name, the props PropMessage and PropFatal, and its stack trace in Raw.Stack; ingest adds PropFingerprint.
 	TypeAppInstall = "app_install"
 	TypeAppUpdate  = "app_update"
 	TypeException  = "exception"
@@ -97,9 +97,10 @@ var VitalProps = []string{"lcp", "inp", "cls", "fcp", "ttfb"}
 // no action of their own: they do not count as actions (bounce rate). Product
 // views (TypeProductView) annotate a page, engagement (TypeEngagement) closes one, content impressions
 // (TypeContentImpression) record what was seen, app installs and updates (TypeAppInstall, TypeAppUpdate) mark a
-// launch, refunds (TypeRefund) correct an order. The visits_mv view (ClickHouse 00021) and
+// launch, refunds (TypeRefund) correct an order, exceptions (TypeException) report an error (they never open a
+// visit either: ingest stores one without a live visit with session_id 0). The visits_mv view (ClickHouse 00030) and
 // storage/clickhouse.visitsSelect repeat the list.
-const PassiveTypesSQL = "('product_view', 'page_engagement', 'content_impression', 'app_install', 'app_update', 'refund')" //nolint:gosec // G101 false positive: event type names, no credentials
+const PassiveTypesSQL = "('product_view', 'page_engagement', 'content_impression', 'app_install', 'app_update', 'refund', 'exception')" //nolint:gosec // G101 false positive: event type names, no credentials
 
 // PropStatus is the pageview prop carrying the page's HTTP status ("404" for not-found pages, sent by
 // adnek('notfound') / data-404 and Matomo's 404 title convention); the catalog dimension page_status reads it.

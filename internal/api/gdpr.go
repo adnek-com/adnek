@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/danielgtaylor/huma/v2"
+	"github.com/google/uuid"
 
 	"github.com/adnek-com/adnek/internal/audit"
 	"github.com/adnek-com/adnek/internal/authz"
@@ -25,12 +26,13 @@ import (
 // GDPRSource finds data subjects and reads their data (semantic.VisitLog).
 type GDPRSource interface {
 	FindSubject(ctx context.Context, orgID, siteID uint32, q semantic.SubjectQuery) (*semantic.Subject, error)
-	SubjectEvents(ctx context.Context, orgID, siteID uint32, sessionIDs []uint64) ([]semantic.SubjectEvent, []semantic.SubjectItem, error)
+	SubjectEvents(ctx context.Context, orgID, siteID uint32, sessionIDs []uint64, visitless []uuid.UUID) ([]semantic.SubjectEvent, []semantic.SubjectItem, error)
 }
 
-// VisitDeleter erases visits from the event store (storage/clickhouse).
+// VisitDeleter erases visits, exceptions that joined no visit (event ids) and the stack samples of visitors from the
+// event store (storage/clickhouse).
 type VisitDeleter interface {
-	DeleteVisits(ctx context.Context, orgID, siteID uint32, sessionIDs []uint64) error
+	DeleteVisits(ctx context.Context, orgID, siteID uint32, sessionIDs []uint64, visitless []uuid.UUID, visitorIDs []uint64) error
 }
 
 // SubjectInput is the request of findDataSubject.
@@ -75,7 +77,7 @@ type SubjectDeleteInput struct {
 	ID   uint32 `path:"id" doc:"The website, app or group (site id)"`
 	Body struct {
 		semantic.SubjectQuery
-		ExpectedVisits int `json:"expected_visits" minimum:"1" doc:"Typed confirmation: the number of visits the search showed. The request fails if the identifier now matches a different number."`
+		ExpectedVisits int `json:"expected_visits" minimum:"0" doc:"Typed confirmation: the number of visits the search showed (0 when it found only errors without a visit). The request fails if the identifier now matches a different number."`
 	}
 }
 
@@ -143,7 +145,7 @@ func registerGDPR(api huma.API, h *handlers) {
 		if err := whole(sub); err != nil {
 			return nil, err
 		}
-		events, items, err := o.GDPR.SubjectEvents(ctx, s.OrgID, s.ID, sub.SessionIDs)
+		events, items, err := o.GDPR.SubjectEvents(ctx, s.OrgID, s.ID, sub.SessionIDs, sub.Visitless)
 		if err != nil {
 			slog.ErrorContext(ctx, "gdpr export", "err", err)
 			return nil, huma.Error500InternalServerError("export failed")
@@ -180,13 +182,16 @@ func registerGDPR(api huma.API, h *handlers) {
 		if err := whole(sub); err != nil {
 			return nil, err
 		}
+		if sub.VisitCount == 0 && sub.VisitlessErrors == 0 {
+			return nil, huma.Error404NotFound("nothing matches this identifier")
+		}
 		if sub.VisitCount != in.Body.ExpectedVisits {
 			return nil, huma.Error409Conflict(fmt.Sprintf("the identifier now matches %d visits, not %d: search again", sub.VisitCount, in.Body.ExpectedVisits))
 		}
 		if o.VisitDeleter == nil {
 			return nil, huma.Error503ServiceUnavailable("deletion is not available")
 		}
-		err = o.VisitDeleter.DeleteVisits(context.WithoutCancel(ctx), s.OrgID, s.ID, sub.SessionIDs) // a disconnect must not stop it halfway
+		err = o.VisitDeleter.DeleteVisits(context.WithoutCancel(ctx), s.OrgID, s.ID, sub.SessionIDs, sub.Visitless, sub.VisitorIDs) // a disconnect must not stop it halfway
 		if err != nil {
 			slog.ErrorContext(ctx, "gdpr delete", "org_id", s.OrgID, "site_id", s.ID, "err", err)
 			h.auditSubject(ctx, s, "gdpr.deleted", in.Body.SubjectQuery, sub, map[string]any{"error": err.Error()})

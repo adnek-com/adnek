@@ -161,7 +161,7 @@ func DefaultCatalog() *Catalog {
 			Details: "Visits starting in the period" + periodNote + " A visit ends after 30 minutes of inactivity; a new campaign (utm_source or utm_campaign) also starts a new visit. " +
 				"Under page, URL or title only visits with a pageview of that page count.",
 			// Session mode has exactly one row per visit, so count() is exact (and cheaper than uniq).
-			expr: "uniq(session_id)", pageExpr: "uniqIf(session_id, type = 'pageview')", sessionExpr: "count()",
+			expr: "uniqIf(session_id, " + linked + ")", pageExpr: "uniqIf(session_id, type = 'pageview')", sessionExpr: "count()",
 		},
 		{
 			ID: "pageviews", Name: "Pageviews", Unit: UnitCount, GoodDirection: GoodUp,
@@ -191,7 +191,7 @@ func DefaultCatalog() *Catalog {
 			ID: "views_per_visit", Name: "Views per visit", Unit: UnitRatio, GoodDirection: GoodUp,
 			Description: "Average pageviews per visit.",
 			Details:     "Pageviews divided by visits, rounded to 2 decimals.",
-			expr:        "round(countIf(type = 'pageview') / greatest(uniq(session_id), 1), 2)",
+			expr:        "round(countIf(type = 'pageview') / greatest(uniqIf(session_id, " + linked + "), 1), 2)",
 			pageExpr:    "round(countIf(type = 'pageview') / greatest(uniqIf(session_id, type = 'pageview'), 1), 2)",
 			sessionExpr: "round(sum(s_pv) / greatest(count(), 1), 2)",
 		},

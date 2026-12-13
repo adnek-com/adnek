@@ -6,11 +6,11 @@ import (
 	"time"
 )
 
-// visitsSelect is the query of visits_mv (current since migration 00021): the visit rows of a set of events.
+// visitsSelect is the query of visits_mv (current since migration 00030): the visit rows of a set of events.
 // RepairSessions runs it over events FINAL; a migration that changes the view must change it here too
 // (sessions_integration_test.go compares a repaired day with the view's rows).
 const visitsSelect = `SELECT org_id, site_id, session_id, min(ts) AS start, max(ts) AS end, visitor_id,
-    countIf(type NOT IN ('product_view', 'page_engagement', 'content_impression', 'app_install', 'app_update', 'refund')) AS actions,
+    countIf(type NOT IN ('product_view', 'page_engagement', 'content_impression', 'app_install', 'app_update', 'refund', 'exception')) AS actions,
     countIf(type = 'pageview') AS pageviews, countIf(type = 'event') AS events,
     countIf(type = 'outlink') AS outlinks, countIf(type = 'download') AS downloads,
     any(entry_path) AS entry_path, any(referrer_host) AS referrer_host, any(channel) AS channel,
@@ -22,7 +22,7 @@ const visitsSelect = `SELECT org_id, site_id, session_id, min(ts) AS start, max(
     any(app_version) AS app_version, any(app_build) AS app_build, any(platform) AS platform,
     countIf(type = 'app_install') AS installs, countIf(type = 'app_update') AS updates,
     countIf(type = 'exception') AS exceptions, countIf(type = 'exception' AND props['fatal'] = '1') AS crashes
-FROM events FINAL`
+FROM events FINAL WHERE NOT (type = 'exception' AND session_id = 0)`
 
 // RepairSessions rebuilds the visit rows (visits table) of the UTC days [from, to] from the deduplicated events and bumps
 // the change tokens of every site with events on those days, so the daily rollups recompute them.
@@ -40,7 +40,7 @@ func (db *DB) RepairSessions(ctx context.Context, from, to, now time.Time) (int,
 			return n, fmt.Errorf("repair sessions %s: delete: %w", d.Format(time.DateOnly), err)
 		}
 		if err := db.Conn.Exec(ctx, "INSERT INTO visits "+visitsSelect+
-			" WHERE toDate(ts) = ? GROUP BY org_id, site_id, toDate(ts), visitor_id, session_id", d); err != nil {
+			" AND toDate(ts) = ? GROUP BY org_id, site_id, toDate(ts), visitor_id, session_id", d); err != nil {
 			return n, fmt.Errorf("repair sessions %s: insert: %w", d.Format(time.DateOnly), err)
 		}
 		if err := db.Conn.Exec(ctx, "INSERT INTO event_days (org_id, site_id, day, n) SELECT org_id, site_id, toDate(?), 1"+

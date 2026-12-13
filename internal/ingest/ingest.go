@@ -117,7 +117,18 @@ func (w *Worker) Handle(ctx context.Context, batch []event.Raw) (func(context.Co
 	w.convert(batch) // currency.go
 	slices.SortStableFunc(batch, func(a, b event.Raw) int { return a.Timestamp.Compare(b.Timestamp) })
 	events := make([]event.Event, len(batch))
-	for i, r := range batch {
+	// Exceptions go last: one sent just before the pageview of the same batch still finds that visit (Live looks a
+	// timeout to both sides).
+	order := make([]int, 0, len(batch))
+	for _, exc := range []bool{false, true} {
+		for i, r := range batch {
+			if (r.Type == event.TypeException) == exc {
+				order = append(order, i)
+			}
+		}
+	}
+	for _, i := range order {
+		r := batch[i]
 		if err := w.adopt(ctx, r); err != nil { // alias.go: before Enrich, which must not see the alias prop
 			return nil, err
 		}
@@ -127,17 +138,31 @@ func (w *Worker) Handle(ctx context.Context, batch []event.Raw) (func(context.Co
 		if ev.Channel == "direct" { // internal referrer of a visit restarted mid-browsing: not a source
 			ref, rh = "", ""
 		}
-		s, err := w.s.Session(ctx, r.SiteID, r.VisitorID, r.Timestamp, session.Attribution{
-			Channel: ev.Channel, Referrer: ref, ReferrerHost: rh,
-			UTMSource: ev.UTMSource, UTMMedium: ev.UTMMedium, UTMCampaign: ev.UTMCampaign,
-			UTMTerm: ev.UTMTerm, UTMContent: ev.UTMContent, EntryPath: ev.Path,
-			Country: ev.Country, Region: ev.Region, City: ev.City,
-			DeviceType: ev.DeviceType, OS: ev.OS, OSVersion: ev.OSVersion, Browser: ev.Browser, BrowserVersion: ev.BrowserVersion,
-			Screen: ev.Screen, Language: ev.Language, DeviceModel: ev.DeviceModel,
-			AppVersion: ev.AppVersion, AppBuild: ev.AppBuild, Platform: ev.Platform,
-		})
-		if err != nil {
-			return nil, fmt.Errorf("assign session: %w", err)
+		var s session.Session
+		if r.Type == event.TypeException { // never opens a visit: joins the live one or stays visitless (session_id 0)
+			live, ok, err := w.s.Live(ctx, r.SiteID, r.VisitorID, r.Timestamp)
+			if err != nil {
+				return nil, fmt.Errorf("look up session: %w", err)
+			}
+			if !ok {
+				events[i] = ev
+				continue
+			}
+			s = live
+		} else {
+			var err error
+			s, err = w.s.Session(ctx, r.SiteID, r.VisitorID, r.Timestamp, session.Attribution{
+				Channel: ev.Channel, Referrer: ref, ReferrerHost: rh,
+				UTMSource: ev.UTMSource, UTMMedium: ev.UTMMedium, UTMCampaign: ev.UTMCampaign,
+				UTMTerm: ev.UTMTerm, UTMContent: ev.UTMContent, EntryPath: ev.Path,
+				Country: ev.Country, Region: ev.Region, City: ev.City,
+				DeviceType: ev.DeviceType, OS: ev.OS, OSVersion: ev.OSVersion, Browser: ev.Browser, BrowserVersion: ev.BrowserVersion,
+				Screen: ev.Screen, Language: ev.Language, DeviceModel: ev.DeviceModel,
+				AppVersion: ev.AppVersion, AppBuild: ev.AppBuild, Platform: ev.Platform,
+			})
+			if err != nil {
+				return nil, fmt.Errorf("assign session: %w", err)
+			}
 		}
 		a := s.Attribution
 		ev.SessionID = s.ID

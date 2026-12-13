@@ -64,10 +64,10 @@ Catalog additions (`GET /api/v1/catalog`, MCP `get_catalog`):
 | Id | Kind | Meaning |
 |---|---|---|
 | `app_version`, `app_build`, `platform` | visit-level dimensions | From the app context of the visit's first event; empty for websites |
-| `exception_type`, `exception_fingerprint` | event-level dimensions | The exception type and its group; breakdowns read only exceptions |
+| `exception_type`, `exception_fingerprint`, `exception_release`, `exception_source` | event-level dimensions | The exception type, its group, its release (the app version unless the SDK sent one) and `app`; breakdowns read only exceptions |
 | `installs`, `updates` | metrics | First launches after an install or an update |
-| `exceptions`, `crashes` | metrics | Reported errors; crashes are the fatal ones |
-| `crash_free_visits`, `crash_free_visitors` | metrics (percent) | Share of visits or visitors without a crash |
+| `exceptions`, `crashes` | metrics | Reported errors; crashes are the fatal ones. Counted when they happen (per action), so they do not combine with visit-level metrics such as `bounce_rate` |
+| `crash_free_visits`, `crash_free_visitors` | metrics (percent) | Share of visits or visitors without a crash; exceptions that joined no visit do not count |
 
 To list the exception groups, run a query with the dimensions `exception_fingerprint` and `exception_type` and the
 metrics `exceptions`, `crashes` and `visitors`. One group with its latest stack trace:
@@ -132,7 +132,7 @@ URLs (Flutter web). For a deep link or campaign, the first screen after it carri
 |---|---|---|
 | `app_install` | none | Once, on the first launch after an install. Passive: no action, does not change the bounce rate. Send it together with the first event of the launch and with that event's `url` (a deep link's campaign included): an event with a new campaign starts a new visit, so an install sent ahead of the campaign screen would lose its campaign. |
 | `app_update` | `props.prev_version` | On the first launch with a new version. Passive. Sent like `app_install`. |
-| `exception` | `name` = exception type (1–200), `props.message` (≤ 256), `props.fatal` (`"1"` or `"0"`), `stack` (string) | Handled and unhandled errors; counts as an action. A stack over 16 KiB is cut. adnek groups exceptions by a fingerprint: SHA-256 of the type and the first five stack frames (lines such as `#0 …`, `at …` or `0 …`; header lines do not count) without numbers and hex addresses. A non-symbolic Dart frame counts by its `virt` offset, so such traces group per build. |
+| `exception` | `name` = exception type (1–200), `props.message` (≤ 256), `props.fatal` (`"1"` or `"0"`), `stack` (string) | Handled and unhandled errors. An exception is passive: it is no action (no effect on bounces) and never starts a visit; it joins the visit that is open at its time, or is stored without a visit. A stack over 16 KiB is cut. adnek groups exceptions by a fingerprint: Android (JVM) traces by the first five frames of the app's own code (class, method and file, never line numbers); other traces by SHA-256 of the type and the first five stack frames (lines such as `#0 …`, `at …` or `0 …`; header lines do not count) without numbers and hex addresses. A non-symbolic Dart frame counts by its `virt` offset, so such traces group per build. |
 
 Everything else uses the existing types: `pageview`, `event` (goals as `goal:<id>`), `outlink`, `download`,
 `search`, `content_impression`, `content_interaction`, `product_view`, `cart_update`, `order` and `refund`. The user id goes in

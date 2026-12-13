@@ -106,7 +106,7 @@ func TestIntegrationRollupDuplicates(t *testing.T) {
 	compare("session mode after repair", []string{"visits", "pageviews", "bounce_rate"}, true)
 
 	// GDPR erasure of visit 1: the day is recomputed and no older generation keeps its visitor hash.
-	if err := db.DeleteVisits(ctx, 1, 1, []uint64{1}); err != nil {
+	if err := db.DeleteVisits(ctx, 1, 1, []uint64{1}, nil, nil); err != nil {
 		t.Fatal(err)
 	}
 	refresh()

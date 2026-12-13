@@ -67,7 +67,7 @@ func (e *Engine) Realtime(ctx context.Context, orgID, siteID uint32, now time.Ti
 
 	var n uint64
 	var last time.Time
-	if err := e.conn.QueryRow(ctx, "SELECT uniqIf(visitor_id, ts >= ?), uniqIf(session_id, ts >= ?), count(), max(ts)"+scope,
+	if err := e.conn.QueryRow(ctx, "SELECT uniqIf(visitor_id, ts >= ?), uniqIf(session_id, ts >= ? AND "+linked+"), count(), max(ts)"+scope,
 		recent, recent, orgID, siteID, since).Scan(&out.VisitorsNow, &out.VisitsNow, &n, &last); err != nil {
 		return nil, fmt.Errorf("realtime summary: %w", err)
 	}

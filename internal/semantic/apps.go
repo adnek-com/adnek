@@ -21,6 +21,11 @@ const passiveTypes = event.PassiveTypesSQL
 const (
 	exceptionRows = "type = 'exception'"
 	crashRows     = "type = 'exception' AND props['fatal'] = '1'"
+	// linked keeps the rows of visits: an exception that joined no visit is stored with session_id 0 (ingest).
+	linked = "session_id != 0"
+	// exceptionReleaseExpr is the release of an exception row: props.release, for app exceptions sent without one the
+	// app version.
+	exceptionReleaseExpr = "if(props['release'] != '', props['release'], app_version)"
 )
 
 func appMetrics() []Metric {
@@ -40,30 +45,34 @@ func appMetrics() []Metric {
 		},
 		{
 			ID: "exceptions", Name: "Exceptions", Unit: UnitCount, GoodDirection: GoodDown,
-			Description: "Errors reported by an app, handled or not.",
-			Details:     "exception events of the app SDKs; break them down by exception_fingerprint (one group per error) and exception_type." + visitNote,
-			expr:        "countIf(" + exceptionRows + ")", sessionExpr: "sum(s_exc)",
+			Description: "Errors a website, its backend or an app reported, handled or not.",
+			Details: "exception events from the browser, a backend or an app SDK; break them down by exception_fingerprint (one group per " +
+				"error), exception_type and exception_source. Counted when they happen, including errors that joined no visit (a " +
+				"backend error without a matching visit): per action, so not combinable with visit-level metrics such as bounce_rate.",
+			expr: "countIf(" + exceptionRows + ")",
 		},
 		{
 			ID: "crashes", Name: "Crashes", Unit: UnitCount, GoodDirection: GoodDown,
-			Description: "Fatal errors of an app: exceptions that ended the app.",
-			Details:     "exception events sent with props.fatal = 1 (an unhandled error)." + visitNote,
-			expr:        "countIf(" + crashRows + ")", sessionExpr: "sum(s_crash)",
+			Description: "Unhandled errors: crashes of an app, uncaught errors of a website or backend.",
+			Details: "exception events sent with props.fatal = 1: an app crash, or an error no code of the website or backend caught " +
+				"(the web UI says Unhandled for websites). Counted like exceptions, per action, visitless errors included.",
+			expr: "countIf(" + crashRows + ")",
 		},
 		{
 			ID: "crash_free_visits", Name: "Crash-free visits", Unit: UnitPercent, GoodDirection: GoodUp,
-			Description: "Share of visits without a crash.",
-			Details: "Visits without a fatal exception divided by all visits, in percent, rounded to 1 decimal. In cookieless mode an app " +
-				"visit is one app launch. null when there are no visits.",
-			expr:        "round(100 - 100 * uniqIf(session_id, " + crashRows + ") / uniq(session_id), 1)",
+			Description: "Share of visits without an unhandled error (a crash in apps).",
+			Details: "Visits without a fatal exception divided by all visits, in percent, rounded to 1 decimal; errors that joined no " +
+				"visit do not count. In cookieless mode an app visit is one app launch. null when there are no visits.",
+			expr:        "round(100 - 100 * uniqIf(session_id, " + crashRows + " AND " + linked + ") / uniqIf(session_id, " + linked + "), 1)",
 			sessionExpr: "round(100 * countIf(s_crashed = 0) / count(), 1)",
 		},
 		{
 			ID: "crash_free_visitors", Name: "Crash-free visitors", Unit: UnitPercent, GoodDirection: GoodUp,
-			Description: "Share of visitors who had no crash.",
-			Details: "Visitors without a fatal exception in the period divided by all visitors, in percent, rounded to 1 decimal. In " +
-				"cookieless mode app visitors are app launches per day, so this is close to crash_free_visits; with consent it counts installs.",
-			expr:        "round(100 - 100 * uniqIf(visitor_id, " + crashRows + ") / uniq(visitor_id), 1)",
+			Description: "Share of visitors who had no unhandled error (no crash in apps).",
+			Details: "Visitors without a fatal exception in their visits of the period divided by all visitors, in percent, rounded to 1 " +
+				"decimal; errors that joined no visit do not count. In cookieless mode app visitors are app launches per day, so this " +
+				"is close to crash_free_visits; with consent it counts installs.",
+			expr:        "round(100 - 100 * uniqIf(visitor_id, " + crashRows + " AND " + linked + ") / uniqIf(visitor_id, " + linked + "), 1)",
 			sessionExpr: "round(100 - 100 * uniqIf(s_visitor, s_crashed > 0) / uniq(s_visitor), 1)",
 		},
 	}
@@ -80,15 +89,30 @@ func appDimensions() []Dimension {
 	platform := app("platform", "Platform", "App platform: ios, android, web, macos, windows or linux; empty for websites.",
 		"Sent by the app SDK in its app context.")
 	platform.Values = []string{"ios", "android", "web", "macos", "windows", "linux"}
+	source := exc("exception_source", "Exception source", "Where an exception was raised: browser, server (a backend) or app.",
+		"Set by the collector from how the exception arrived: a secret ingest token means server, an app site app, else "+
+			"browser (never sent by the client). Breakdowns read only exceptions.", "props['source']")
+	source.Values = []string{"browser", "server", "app"}
 	return []Dimension{
 		app("app_version", "App version", "Version of the app, e.g. 2.4.1; empty for websites.", "Sent by the app SDK in its app context."),
 		app("app_build", "App build", "Build number of the app, e.g. 412; empty for websites.", "Sent by the app SDK in its app context."),
 		platform,
-		exc("exception_type", "Exception type", "Type of an app exception, e.g. StateError or NullPointerException.",
-			"The exception's class or type name as the app SDK sent it. Breakdowns read only exceptions.", "name"),
-		exc("exception_fingerprint", "Exception group", "Fingerprint of an app exception: the same error at the same place shares one.",
-			"16 hex characters: SHA-256 of the type and the first five stack frames without line numbers and addresses. "+
-				"Breakdowns read only exceptions; get the stack of a group with getException (REST) or get_exception (MCP).", "props['fingerprint']"),
+		exc("exception_type", "Exception type", "Type of an exception, e.g. TypeError, StateError or NullPointerException.",
+			"The exception's class or type name as the browser, backend or app SDK sent it. Breakdowns read only exceptions.", "name"),
+		exc("exception_fingerprint", "Exception group", "Fingerprint of an exception: the same error at the same place shares one.",
+			"16 hex characters: SHA-256 of the type and the first five in-app stack frames (file and function, never line "+
+				"numbers), or of type and normalised message without a usable stack. Breakdowns read only exceptions; list the "+
+				"groups with listErrorGroups / list_error_groups and get one with getException (REST) or get_exception (MCP).",
+			"props['fingerprint']"),
+		source,
+		exc("exception_release", "Exception release", "Release of the code that raised an exception, e.g. 2026.12.13 or 2.4.1.",
+			"props.release sent with the exception (data-release, a backend integration option); app exceptions without one "+
+				"use the app version. Breakdowns read only exceptions.", exceptionReleaseExpr),
+		exc("exception_env", "Exception environment", "Environment an exception came from, e.g. production or staging.",
+			"props.env sent with the exception (lower case); empty when none was sent. Breakdowns read only exceptions.", "props['env']"),
+		exc("exception_route", "Exception route", "Backend route template of an exception, e.g. /users/:id.",
+			"props.route sent by a backend integration with a secret ingest token; empty for browser and app exceptions. "+
+				"Breakdowns read only exceptions.", "props['route']"),
 	}
 }
 

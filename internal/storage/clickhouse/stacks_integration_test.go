@@ -72,14 +72,14 @@ func TestStacksCleanupIntegration(t *testing.T) {
 		return out
 	}
 
-	if err := db.DeleteVisits(ctx, 1, 1, []uint64{1}); err != nil {
+	if err := db.DeleteVisits(ctx, 1, 1, []uint64{1}, nil, nil); err != nil {
 		t.Fatal(err)
 	}
 	want := [][]any{{uint32(1), "aaaaaaaaaaaaaaaa", "1.1"}, {uint32(1), "bbbbbbbbbbbbbbbb", "1.0"}, {uint32(2), "aaaaaaaaaaaaaaaa", "1.0"}}
 	if got := stacks(); !reflect.DeepEqual(got, want) {
 		t.Errorf("after erasure: %v, want %v", got, want)
 	}
-	if err := db.DeleteVisits(ctx, 1, 1, []uint64{9}); err != nil { // no exceptions: nothing to delete
+	if err := db.DeleteVisits(ctx, 1, 1, []uint64{9}, nil, nil); err != nil { // no exceptions: nothing to delete
 		t.Fatal(err)
 	}
 

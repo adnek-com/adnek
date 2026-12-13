@@ -23,7 +23,7 @@ func innerMatch(m string) string {
 	if m != "" {
 		m = " AND (" + m + ")"
 	}
-	return "SELECT session_id, any(visitor_id) AS s_visitor, min(ts) AS s_start, countIf(type NOT IN ('product_view', 'page_engagement', 'content_impression', 'app_install', 'app_update', 'refund')) AS s_actions," +
+	return "SELECT session_id, any(visitor_id) AS s_visitor, min(ts) AS s_start, countIf(type NOT IN ('product_view', 'page_engagement', 'content_impression', 'app_install', 'app_update', 'refund', 'exception')) AS s_actions," +
 		" countIf(type = 'pageview'" + m + ") AS s_pv, countIf(type = 'event'" + m + ") AS s_ev, countIf(type = 'outlink'" + m + ") AS s_ol," +
 		" countIf(type = 'download'" + m + ") AS s_dl, (toUnixTimestamp64Milli(max(ts)) - toUnixTimestamp64Milli(min(ts))) / 1000 AS s_dur," +
 		" countIf(type = 'order') AS s_ord, countIf(type = 'cart_update') AS s_cart, sumIf(revenue, type IN ('order', 'refund')) AS s_rev" +
@@ -190,7 +190,7 @@ func TestCompile(t *testing.T) {
 			q: Query{SiteIDs: []uint32{1}, From: "2026-01-01", To: "2026-01-01",
 				Metrics: []string{"bounce_rate", "avg_visit_duration", "visits", "visitors", "pageviews", "events", "outlinks", "downloads", "views_per_visit"}},
 			wantSQL: "SELECT round(100 * countIf(s_actions = 1) / count(), 1) AS m0, round(sum(round(s_dur * 1000)) / count() / 1000) AS m1, count() AS m2, uniq(s_visitor) AS m3, sum(s_pv) AS m4, sum(s_ev) AS m5, sum(s_ol) AS m6, sum(s_dl) AS m7, round(sum(s_pv) / greatest(count(), 1), 2) AS m8" +
-				" FROM (" + inner + " FROM events WHERE org_id = ? AND site_id IN (?) AND ts >= ? AND ts < ? GROUP BY session_id HAVING s_start >= ? AND s_start < ?) ORDER BY m0 DESC LIMIT 100",
+				" FROM (" + inner + " FROM events WHERE org_id = ? AND site_id IN (?) AND ts >= ? AND ts < ? AND session_id != 0 GROUP BY session_id HAVING s_start >= ? AND s_start < ?) ORDER BY m0 DESC LIMIT 100",
 			wantArgs: day1Visits,
 		},
 		{
@@ -220,7 +220,7 @@ func TestCompile(t *testing.T) {
 			q: Query{SiteIDs: []uint32{1}, From: "2026-01-01", To: "2026-01-01", Metrics: []string{"pageviews", "events", "bounce_rate"},
 				Filters: []Filter{{Dimension: "event_name", Op: "eq", Values: []string{"signup"}}}},
 			wantSQL: "SELECT sum(s_pv) AS m0, sum(s_ev) AS m1, round(100 * countIf(s_actions = 1) / count(), 1) AS m2 FROM (" + innerMatch("name = ?") +
-				" FROM events WHERE org_id = ? AND site_id IN (?) AND ts >= ? AND ts < ? GROUP BY session_id HAVING s_start >= ? AND s_start < ? AND countIf(name = ?) > 0) ORDER BY m0 DESC LIMIT 100",
+				" FROM events WHERE org_id = ? AND site_id IN (?) AND ts >= ? AND ts < ? AND session_id != 0 GROUP BY session_id HAVING s_start >= ? AND s_start < ? AND countIf(name = ?) > 0) ORDER BY m0 DESC LIMIT 100",
 			wantArgs: append([]any{"signup", "signup", "signup", "signup", "signup", "signup", "signup", "signup"}, append(day1Visits[:6:6], "signup")...),
 		},
 		{
@@ -239,7 +239,7 @@ func TestCompile(t *testing.T) {
 				Sort: []Sort{{Field: "bounce_rate"}}, Totals: true,
 			},
 			wantSQL: "SELECT toDate(s_start, 'Europe/Berlin') AS t, d0, d1, round(100 * countIf(s_actions = 1) / count(), 1) AS m0, count() AS m1" +
-				" FROM (" + innerMatch("startsWith(path, ?) AND host IN (?)") + ", any(entry_path) AS d0, any(if(channel = 'website', 'other_websites', channel)) AS d1 FROM events WHERE org_id = ? AND site_id IN (?) AND ts >= ? AND ts < ? AND country = ?" +
+				" FROM (" + innerMatch("startsWith(path, ?) AND host IN (?)") + ", any(entry_path) AS d0, any(if(channel = 'website', 'other_websites', channel)) AS d1 FROM events WHERE org_id = ? AND site_id IN (?) AND ts >= ? AND ts < ? AND country = ? AND session_id != 0" +
 				" GROUP BY session_id HAVING s_start >= ? AND s_start < ? AND countIf(type = 'pageview' AND startsWith(path, ?) AND host IN (?)) > 0" +
 				" AND countIf(name IN (?, ?)) = 0 AND countIf(props[?] = ?) = 0 AND countIf(position(title, ?) > 0) = 0)" +
 				" GROUP BY t, d0, d1 WITH TOTALS ORDER BY m0 ASC LIMIT 100",
@@ -264,7 +264,7 @@ func TestCompile(t *testing.T) {
 					{Dimension: "utm_source", Op: "eq", Values: []string{"' UNION SELECT * FROM system.users --"}},
 				}},
 			wantSQL: "SELECT round(100 * countIf(s_actions = 1) / count(), 1) AS m0 FROM (" + innerMatch("path = ?") +
-				" FROM events WHERE org_id = ? AND site_id IN (?) AND ts >= ? AND ts < ? AND utm_source = ? GROUP BY session_id HAVING s_start >= ? AND s_start < ? AND countIf(type = 'pageview' AND path = ?) > 0) ORDER BY m0 DESC LIMIT 100",
+				" FROM events WHERE org_id = ? AND site_id IN (?) AND ts >= ? AND ts < ? AND utm_source = ? AND session_id != 0 GROUP BY session_id HAVING s_start >= ? AND s_start < ? AND countIf(type = 'pageview' AND path = ?) > 0) ORDER BY m0 DESC LIMIT 100",
 			wantArgs: []any{inj, inj, inj, inj, inj, inj, inj, inj, uint32(7), uint32(1), utc("2025-12-31T00:00:00Z"), utc("2026-01-03T00:00:00Z"),
 				"' UNION SELECT * FROM system.users --", utc("2026-01-01T00:00:00Z"), utc("2026-01-02T00:00:00Z"), inj},
 		},
@@ -572,5 +572,28 @@ func TestChannelAliases(t *testing.T) {
 	got := fmt.Sprint(args)
 	if !strings.Contains(got, "other_websites own_websites search website website") {
 		t.Errorf("args = %s", got)
+	}
+}
+
+// TestCompileErrorDimensions: the error tracking dimensions are event level over exception rows and read the props the
+// collector sets; releases of app exceptions fall back to the app version.
+func TestCompileErrorDimensions(t *testing.T) {
+	c := DefaultCatalog()
+	day := func(q Query) Query { q.SiteIDs, q.From, q.To = []uint32{1}, "2026-01-01", "2026-01-01"; return q }
+	for dim, col := range map[string]string{"exception_source": "props['source']", "exception_env": "props['env']",
+		"exception_route": "props['route']", "exception_release": "if(props['release'] != '', props['release'], app_version)"} {
+		sql, _, err := c.Compile(7, day(Query{Metrics: []string{"exceptions", "visitors"}, Dimensions: []string{dim}}))
+		want := "SELECT " + col + " AS d0, countIf(type = 'exception') AS m0, uniq(visitor_id) AS m1 FROM events WHERE org_id = ? AND site_id IN (?)" +
+			" AND ts >= ? AND ts < ? AND type = 'exception' GROUP BY d0 ORDER BY m0 DESC LIMIT 100"
+		if err != nil || sql != want {
+			t.Errorf("%s:\n got %s %v\nwant %s", dim, sql, err, want)
+		}
+		sql, args, err := c.Compile(7, day(Query{Metrics: []string{"exceptions"}, Filters: []Filter{{Dimension: dim, Op: "eq", Values: []string{"x"}}}}))
+		if err != nil || !strings.Contains(sql, " AND "+col+" = ?") || len(args) != 5 {
+			t.Errorf("%s filter: %s %v %v", dim, sql, args, err)
+		}
+	}
+	if v := c.dimByID["exception_source"].Values; strings.Join(v, ",") != "browser,server,app" {
+		t.Errorf("exception_source values %v", v)
 	}
 }
