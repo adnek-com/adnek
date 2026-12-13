@@ -95,7 +95,7 @@ lookup at install time; helm template / --dry-run cannot see it, so the NATS/Val
 {{- $valkey := or $s.valkeyURL $s.valkeyURLFrom -}}
 {{- $known := not $s.existingSecret -}}
 {{- if not (or $s.create $s.existingSecret) -}}
-{{- fail "secrets.create=false needs secrets.existingSecret, a Secret with the keys ADNEK_POSTGRES_URL, ADNEK_CLICKHOUSE_URL, ADNEK_SECRET_KEY, ADNEK_NATS_URL (mode split, or mode all without embeddedNATS), ADNEK_VALKEY_URL (more than one worker pod) and optionally ADNEK_CLICKHOUSE_READ_URL, ADNEK_SECRET_KEY_PREVIOUS, ADNEK_PSEUDONYM_KEY, ADNEK_SMTP_PASSWORD, ADNEK_ADMIN_PASSWORD (connection URLs may come from secrets.*URLFrom instead)" -}}
+{{- fail "secrets.create=false needs secrets.existingSecret, a Secret with the keys ADNEK_POSTGRES_URL, ADNEK_CLICKHOUSE_URL, ADNEK_SECRET_KEY, ADNEK_NATS_URL (mode split, or mode all without embeddedNATS), ADNEK_VALKEY_URL (more than one worker pod) and optionally ADNEK_CLICKHOUSE_READ_URL, ADNEK_SECRET_KEY_PREVIOUS, ADNEK_PSEUDONYM_KEY, ADNEK_SMTP_PASSWORD, ADNEK_ADMIN_PASSWORD, ADNEK_RECORDINGS_S3_ACCESS_KEY, ADNEK_RECORDINGS_S3_SECRET_KEY (connection URLs may come from secrets.*URLFrom instead)" -}}
 {{- end -}}
 {{- if $s.existingSecret -}}
 {{- $sec := lookup "v1" "Secret" .Release.Namespace $s.existingSecret -}}

@@ -76,6 +76,15 @@ config:
   ADNEK_ADMIN_HOSTS: ""
   ADNEK_STRICT_HOSTS: "false"
   ADNEK_PUBLIC_IPS: ""
+  # Session recordings (docs/tracking/recordings.md): an S3-compatible bucket for the recording data (empty endpoint:
+  # stored in ClickHouse; credentials in secrets.recordingsS3AccessKey/-SecretKey). Kept 1-180 days; caps in MB of
+  # compressed data per recording and per website and UTC day (0: no cap).
+  ADNEK_RECORDINGS_S3_ENDPOINT: ""
+  ADNEK_RECORDINGS_S3_BUCKET: ""
+  ADNEK_RECORDINGS_S3_REGION: "us-east-1"
+  ADNEK_RECORDINGS_RETENTION_DAYS: "30"
+  ADNEK_RECORDINGS_MAX_MB: "10"
+  ADNEK_RECORDINGS_SITE_DAY_MB: "1024"
 
 # Must be >= 5s (preStop sleep) + ADNEK_SHUTDOWN_TIMEOUT + 5s, or pods are killed mid-drain.
 terminationGracePeriodSeconds: 40
@@ -83,8 +92,9 @@ terminationGracePeriodSeconds: 40
 # Credentials. Production: create the Secret yourself (SealedSecrets, External Secrets, Vault, ...), set existingSecret
 # and create: false. Its keys: ADNEK_POSTGRES_URL, ADNEK_CLICKHOUSE_URL, ADNEK_SECRET_KEY, ADNEK_NATS_URL (mode split,
 # or mode all without embeddedNATS), ADNEK_VALKEY_URL (more than one worker pod), optionally ADNEK_CLICKHOUSE_READ_URL,
-# ADNEK_SECRET_KEY_PREVIOUS, ADNEK_PSEUDONYM_KEY, ADNEK_SMTP_PASSWORD, ADNEK_ADMIN_PASSWORD (every key becomes an env
-# var, so the *_FILE variants are not needed). Quick start: leave existingSecret empty and set the values below; the
+# ADNEK_SECRET_KEY_PREVIOUS, ADNEK_PSEUDONYM_KEY, ADNEK_SMTP_PASSWORD, ADNEK_ADMIN_PASSWORD,
+# ADNEK_RECORDINGS_S3_ACCESS_KEY and ADNEK_RECORDINGS_S3_SECRET_KEY (every key becomes an env var, so the *_FILE
+# variants are not needed). Quick start: leave existingSecret empty and set the values below; the
 # chart then renders them into a Secret (templates/secret.yaml, the only template with a Secret).
 secrets:
   create: true       # render templates/secret.yaml from the values below (ignored with existingSecret)
@@ -131,6 +141,9 @@ secrets:
   pseudonymKey: ""       # ADNEK_PSEUDONYM_KEY
   smtpPassword: ""   # ADNEK_SMTP_PASSWORD
   adminPassword: ""  # ADNEK_ADMIN_PASSWORD (with config.ADNEK_ADMIN_EMAIL)
+  # Session recording bucket (with config.ADNEK_RECORDINGS_S3_ENDPOINT): put, get and delete on the bucket.
+  recordingsS3AccessKey: ""  # ADNEK_RECORDINGS_S3_ACCESS_KEY
+  recordingsS3SecretKey: ""  # ADNEK_RECORDINGS_S3_SECRET_KEY
 
 migrations:
   enabled: true      # a Job running `adnek migrate` before the Deployments roll

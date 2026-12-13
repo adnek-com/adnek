@@ -42,6 +42,7 @@ One Secret in the release's namespace, every key an environment variable of ever
 | `ADNEK_CLICKHOUSE_READ_URL` | optional: [read-only ClickHouse user](../configuration.md#read-only-clickhouse-user) |
 | `ADNEK_ADMIN_PASSWORD` | optional: [headless first administrator](#first-administrator-without-kubectl-exec) |
 | `ADNEK_SMTP_PASSWORD`, `ADNEK_PSEUDONYM_KEY`, `ADNEK_SECRET_KEY_PREVIOUS` | optional ([Configuration](../configuration.md#environment-reference)) |
+| `ADNEK_RECORDINGS_S3_ACCESS_KEY`, `ADNEK_RECORDINGS_S3_SECRET_KEY` | with an S3 bucket for [session recordings](../tracking/recordings.md) |
 
 With Sealed Secrets, seal it once from a workstation and commit only the sealed file:
 

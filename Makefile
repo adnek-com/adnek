@@ -168,6 +168,7 @@ helm-lint: ## Lint and render the Helm chart with every ci/ and examples/ values
 	  ! $$t --set config.ADNEK_SECRET_KEY=x > /dev/null 2>&1 || exit 1; \
 	  ! $$t --set config.ADNEK_SMTP_PASSWORD=x > /dev/null 2>&1 || exit 1; \
 	  ! $$t --set config.ADNEK_POSTGRES_URL=x > /dev/null 2>&1 || exit 1; \
+	  ! $$t --set config.ADNEK_RECORDINGS_S3_SECRET_KEY=x > /dev/null 2>&1 || exit 1; \
 	  ! $$t --set secrets.create=false > /dev/null 2>&1 || exit 1; \
 	  ! $$t --set image.digest=sha256:abc > /dev/null 2>&1 || exit 1; \
 	  ! $$t --set secrets.valkeyURL= > /dev/null 2>&1 || exit 1; \
