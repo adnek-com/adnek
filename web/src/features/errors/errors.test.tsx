@@ -312,8 +312,12 @@ describe('Errors report', () => {
     const state = screen.getByText('Regressed').closest('dd') as HTMLElement
     expect(state).toHaveTextContent('Regressed· last seen in 2026.12.12· resolved in 2026.12.01')
     expect(within(state).getByText('2026.12.12')).toHaveClass('font-mono')
-    expect(screen.getByText('rows of page')).toBeInTheDocument()
-    expect(screen.getByText('rows of browser')).toBeInTheDocument()
+    // Details and Releases each span the row (no tall empty card beside Details); pages and browsers pair up.
+    expect(screen.getByText('rows of exception_release').closest('[data-layout]')).toBeNull()
+    expect(screen.getByText('Message').closest('[data-layout]')).toBeNull()
+    expect(screen.getByText('rows of page').closest('[data-layout]')).toBe(
+      screen.getByText('rows of browser').closest('[data-layout="6-6"]'),
+    )
     // Release numbers in one typeface: the sample caption, first and last seen.
     const caption = screen.getByText(/^Latest sample, release/)
     expect(caption).toHaveTextContent('Latest sample, release 2026.12.12')

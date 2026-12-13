@@ -44,6 +44,7 @@ import {
 import { t, tr } from '@/lib/i18n'
 import { useMediaQuery } from '@/lib/media'
 import { parseSort, type SiteSearch } from '@/lib/search-params'
+import { cn } from '@/lib/utils'
 import { TopRows } from '../report/breakdown'
 import { MetricsPanel } from '../report/metrics-panel'
 import {
@@ -638,40 +639,47 @@ export function ErrorGroupPage({ fingerprint }: { fingerprint: string }) {
           labels={app ? undefined : { visitors: t('Affected visitors') }}
           extraFilters={filter}
         />
-        <CardGrid layout="6-6">
-          <Card>
-            <CardHeader>
-              <CardTitle>{t('Details')}</CardTitle>
-            </CardHeader>
-            <CardContent>
-              {q.isPending ? (
-                <Skeleton className="h-40 w-full" />
-              ) : q.isError ? (
-                <EmptyState
-                  error
-                  title={
-                    app
-                      ? t("This crash group couldn't load.")
-                      : t("This error group couldn't load.")
-                  }
-                  className="px-0"
-                  onRetry={() => q.refetch()}
-                  details={q.error.message}
-                />
-              ) : (
-                <dl className="flex flex-col">
+        {/*
+          Details spans the row, its facts in two columns on wide pages: next to a one-release Releases card it
+          left a tall empty card. Releases (versions) follow at full width, then pages and browsers side by side.
+        */}
+        <Card>
+          <CardHeader>
+            <CardTitle>{t('Details')}</CardTitle>
+          </CardHeader>
+          <CardContent>
+            {q.isPending ? (
+              <Skeleton className="h-40 w-full" />
+            ) : q.isError ? (
+              <EmptyState
+                error
+                title={
+                  app ? t("This crash group couldn't load.") : t("This error group couldn't load.")
+                }
+                className="px-0"
+                onRetry={() => q.refetch()}
+                details={q.error.message}
+              />
+            ) : (
+              // The clip hides the last row's hairline.
+              <div className="overflow-hidden">
+                <dl className="-mb-px grid grid-cols-1 gap-x-8 @min-[48rem]/page:grid-cols-2">
                   {g?.message && (
-                    <div className="flex flex-col gap-0.5 border-b py-2">
+                    <div className="flex flex-col gap-0.5 border-b py-2 @min-[48rem]/page:col-span-2">
                       <dt className="text-callout text-fg-muted">{t('Message')}</dt>
                       <dd className="text-body break-words whitespace-pre-line text-fg">
                         {g.message}
                       </dd>
                     </div>
                   )}
-                  {facts.map(([k, v]) => (
+                  {facts.map(([k, v], i) => (
                     <div
                       key={k}
-                      className="flex items-baseline justify-between gap-3 border-b py-2 last:border-0"
+                      className={cn(
+                        'flex items-baseline justify-between gap-3 border-b py-2',
+                        // An odd count: the last fact spans both columns, so no half row stays empty.
+                        i === facts.length - 1 && i % 2 === 0 && '@min-[48rem]/page:col-span-2',
+                      )}
                     >
                       <dt className="shrink-0 text-callout text-fg-muted">{k}</dt>
                       <dd className="min-w-0 text-right text-body break-words text-fg tabular-nums">
@@ -680,16 +688,16 @@ export function ErrorGroupPage({ fingerprint }: { fingerprint: string }) {
                     </div>
                   ))}
                 </dl>
-              )}
-            </CardContent>
-          </Card>
-          <TopCard
-            title={app ? t('Versions affected') : t('Releases')}
-            dimension={app ? 'app_version' : 'exception_release'}
-            metrics={['exceptions', 'crashes', 'visitors']}
-            filters={filter}
-          />
-        </CardGrid>
+              </div>
+            )}
+          </CardContent>
+        </Card>
+        <TopCard
+          title={app ? t('Versions affected') : t('Releases')}
+          dimension={app ? 'app_version' : 'exception_release'}
+          metrics={['exceptions', 'crashes', 'visitors']}
+          filters={filter}
+        />
         {!app && (
           <CardGrid layout="6-6">
             <TopCard
