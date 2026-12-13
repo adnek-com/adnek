@@ -2,6 +2,7 @@
 package event
 
 import (
+	"fmt"
 	"time"
 
 	"github.com/google/uuid"
@@ -189,6 +190,40 @@ type Raw struct {
 	// ClientEID is set by the collector when EventID derives from a client event id (eid): a retry after the queue's
 	// duplicate window brings the same id again, so ingest drops it when it is stored already, like a redelivery.
 	ClientEID bool `json:"ceid,omitempty"`
+	// Recording is set on a session recording upload (Type TypeRecording, docs/tracking/recordings.md): ingest gives
+	// it the visit and hands it to the recording store instead of writing an event row.
+	Recording *RecordingChunk `json:"rec,omitempty"`
+}
+
+// TypeRecording marks a Raw that carries a session recording upload; it never becomes an event row and is not
+// accepted by POST /api/event (not in ValidTypes).
+const TypeRecording = "recording"
+
+// RecordingChunk is one part of a session recording upload: gzip-compressed rrweb events of one tab, as the
+// recorder (adnek-rec.js) sent them. An upload over the collector's body limit arrives in several parts; the player
+// joins the parts of an upload and skips an upload with a part missing.
+type RecordingChunk struct {
+	ID    uuid.UUID `json:"id"`    // the recording (collector: derived from the visitor and the recorder's id)
+	Seq   uint16    `json:"seq"`   // upload number within the recording, from 0
+	Part  uint8     `json:"part"`  // part of the upload, 0..Parts-1
+	Parts uint8     `json:"parts"` // parts of the upload
+	Start int64     `json:"start"` // client time of the upload's first and last rrweb event, Unix ms
+	End   int64     `json:"end"`
+	Data  []byte    `json:"data"` // the part's bytes of the gzip stream; empty once stored in object storage
+
+	// Set by ingest from the Raw and its visit.
+	OrgID     uint32    `json:"-"`
+	SiteID    uint32    `json:"-"`
+	SessionID uint64    `json:"-"`
+	VisitorID uint64    `json:"-"`
+	TS        time.Time `json:"-"` // when the collector received it
+	Path      string    `json:"-"` // page path of the upload (no query string)
+	Bytes     uint32    `json:"-"` // len(Data) as received (kept when Data moves to object storage)
+}
+
+// RecordingObjectKey is the object storage key of a chunk.
+func (c RecordingChunk) RecordingObjectKey() string {
+	return fmt.Sprintf("recordings/%d/%d/%s/%d-%d", c.OrgID, c.SiteID, c.ID, c.Seq, c.Part)
 }
 
 // Hints are User-Agent Client Hints: the Sec-CH-UA* request headers, completed by the

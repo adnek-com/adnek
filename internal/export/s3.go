@@ -106,6 +106,44 @@ func (b Bucket) put(ctx context.Context, key string, body []byte, hash, contentT
 	return &PutError{Status: resp.StatusCode, Code: x.Code, Message: x.Message}
 }
 
+// emptyHash is the SHA-256 of an empty body.
+const emptyHash = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+
+// Get returns the object under key (at most 64 MiB). Session recordings read their chunks with it.
+func (b Bucket) Get(ctx context.Context, key string) ([]byte, error) {
+	return b.call(ctx, http.MethodGet, key)
+}
+
+// Delete removes the object under key; a missing object is no error (S3 answers 204 either way).
+func (b Bucket) Delete(ctx context.Context, key string) error {
+	_, err := b.call(ctx, http.MethodDelete, key)
+	return err
+}
+
+// call sends a bodiless signed request and returns the answer's body, or a *PutError for a non-2xx answer.
+func (b Bucket) call(ctx context.Context, method, key string) ([]byte, error) {
+	req, err := b.request(ctx, method, key, nil)
+	if err != nil {
+		return nil, err
+	}
+	sign(req, emptyHash, b.AccessKey, b.Secret, b.Region, "s3", time.Now())
+	resp, err := b.HTTP.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = resp.Body.Close() }()
+	raw, err := io.ReadAll(io.LimitReader(resp.Body, 64<<20))
+	if resp.StatusCode/100 == 2 {
+		return raw, err
+	}
+	var x struct {
+		Code    string `xml:"Code"`
+		Message string `xml:"Message"`
+	}
+	_ = xml.Unmarshal(raw, &x)
+	return nil, &PutError{Status: resp.StatusCode, Code: x.Code, Message: x.Message}
+}
+
 // request builds a path-style request for key; the path is sent exactly as it is signed.
 func (b Bucket) request(ctx context.Context, method, key string, body io.Reader) (*http.Request, error) {
 	u, err := url.Parse(strings.TrimRight(b.Endpoint, "/"))

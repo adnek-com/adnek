@@ -54,3 +54,23 @@ func (v VisitLog) User(ctx context.Context, orgID, siteID uint32, userID string)
 	defer release()
 	return v.log.User(ctx, orgID, siteID, userID)
 }
+
+// Recordings is semantic.VisitLog.Recordings behind the limit.
+func (v VisitLog) Recordings(ctx context.Context, orgID, siteID uint32, q semantic.RecordingsQuery) (*semantic.RecordingList, error) {
+	release, err := v.l.Acquire(ctx, orgID)
+	if err != nil {
+		return nil, err
+	}
+	defer release()
+	return v.log.Recordings(ctx, orgID, siteID, q)
+}
+
+// Recording is semantic.VisitLog.Recording behind the limit.
+func (v VisitLog) Recording(ctx context.Context, orgID, siteID uint32, id string) (*semantic.Recording, uint64, error) {
+	release, err := v.l.Acquire(ctx, orgID)
+	if err != nil {
+		return nil, 0, err
+	}
+	defer release()
+	return v.log.Recording(ctx, orgID, siteID, id)
+}

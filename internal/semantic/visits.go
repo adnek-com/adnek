@@ -102,6 +102,8 @@ type VisitDetail struct {
 	Visit
 	ActionList []VisitAction `json:"action_list" nullable:"false"`
 	Truncated  bool          `json:"truncated" doc:"The visit has more than 1000 actions; the first 1000 are listed."`
+	// RecordingIDs are the session recordings of the visit (recordings.go), oldest first.
+	RecordingIDs []string `json:"recording_ids" nullable:"false" doc:"Session recordings of the visit (GET /api/v1/sites/{id}/recordings/{recording_id}), oldest first; empty when none."`
 }
 
 // ProfileDevice and ProfileLocation count a visitor's visits per device and place.
@@ -480,6 +482,9 @@ func (v *VisitLog) Visit(ctx context.Context, orgID, siteID uint32, key string) 
 		return nil, 0, fmt.Errorf("visit actions rows: %w", err)
 	}
 	timeline(d.ActionList)
+	if d.RecordingIDs, err = v.visitRecordings(ctx, orgID, siteID, ref.ID, lo, hi); err != nil {
+		return nil, 0, err
+	}
 	return d, visitor.ID, nil
 }
 

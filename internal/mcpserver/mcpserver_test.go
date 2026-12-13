@@ -63,7 +63,8 @@ func (f fakeSites) SitesByIDs(_ context.Context, ids []uint32) ([]sites.Site, er
 type testVerifier struct{}
 
 func (testVerifier) VerifyToken(_ context.Context, tok string) (authz.Principal, error) {
-	scopes := map[string][]authz.Permission{"org1": {authz.StatsRead}, "ingest": {authz.IngestWrite}, "adk_legacy": {authz.StatsRead}}[tok]
+	scopes := map[string][]authz.Permission{"org1": {authz.StatsRead}, "ingest": {authz.IngestWrite}, "adk_legacy": {authz.StatsRead},
+		"visits": {authz.StatsRead, authz.VisitsRead}}[tok]
 	if scopes == nil {
 		return authz.Principal{}, iam.ErrUnauthenticated
 	}

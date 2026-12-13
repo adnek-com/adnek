@@ -562,6 +562,8 @@ type Site struct {
 	Features            []string
 	CrossSite           bool
 	AllSites            bool
+	RecordingSampleRate int32
+	RecordingUnmaskText bool
 }
 
 type SiteGrant struct {
