@@ -210,6 +210,26 @@ describe('KPI strip and Delta', () => {
     expect(onPress).toHaveBeenCalled()
   })
 
+  it('never leaves a hole on phones: 3 tiles in one column, 5 with the last spanning both', () => {
+    const strip = (n: number) => {
+      const { unmount } = wrap(
+        <KpiStrip>
+          {Array.from({ length: n }, (_, i) => (
+            <KpiItem key={String(i)} label={`K${i}`} value="1" comparisonLabel="x" />
+          ))}
+        </KpiStrip>,
+      )
+      const cls = screen.getByRole('group').className
+      unmount()
+      return cls
+    }
+    expect(strip(3)).toMatch(/(^| )grid-cols-1( |$)/)
+    expect(strip(4)).toMatch(/(^| )grid-cols-2( |$)/)
+    expect(strip(4)).not.toContain('col-span-2')
+    expect(strip(5)).toMatch(/(^| )grid-cols-2( |$)/)
+    expect(strip(5)).toContain('max-md:[&>:last-child]:col-span-2')
+  })
+
   it('the delta has its own row under the value at every width, never on the value line', () => {
     // At 375 px "€10,895" and "+19%" shared the value line and overlapped (jsdom has no layout:
     // the rule is the reserved row plus a delta anchored to it, not to the value line).
