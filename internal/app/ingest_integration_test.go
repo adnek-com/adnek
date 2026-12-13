@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/adnek-com/adnek/internal/authz"
 	"github.com/adnek-com/adnek/internal/iam"
@@ -76,9 +77,13 @@ func TestIngestCredentialsEndToEnd(t *testing.T) {
 	}
 	ingest, stats := token("ingest", authz.IngestWrite), token("stats", authz.StatsRead)
 	ev = fmt.Sprintf(`{"site":%d,"type":"exception","name":"PaymentError","url":"https://api.other.test/pay?x=1","ip":"203.0.113.9","ua":%q}`, site.ID, groupUA)
-	if r := post("/api/v1/ingest/events?adnek_debug=1", ingest); r.code != http.StatusAccepted || r.header.Get("X-Adnek-Drop") != "" {
-		t.Errorf("ingest token: %d %q %s", r.code, r.header.Get("X-Adnek-Drop"), r.raw)
-	}
+	// A miss reloads the registry at most every 2 s (sites.MissRefreshInterval); the revoked key above just used one.
+	eventually(t, 10*time.Second, func() error {
+		if r := post("/api/v1/ingest/events?adnek_debug=1", ingest); r.code != http.StatusAccepted || r.header.Get("X-Adnek-Drop") != "" {
+			return fmt.Errorf("ingest token: %d %q %s", r.code, r.header.Get("X-Adnek-Drop"), r.raw)
+		}
+		return nil
+	})
 	if r := post("/api/v1/ingest/events", stats); r.code != http.StatusUnauthorized {
 		t.Errorf("token without ingest:write: %d %s", r.code, r.raw)
 	}
