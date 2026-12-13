@@ -77,7 +77,9 @@ class Adnek:
                 headers[k] = headers[k] + "," + v.decode("latin-1") if k in headers else v.decode("latin-1")
             h = lambda k: headers.get(k.lower().replace("_", "-"))  # noqa: E731
             scheme, host = scope.get("scheme", "http"), h("HOST")
-            path, ip = scope.get("root_path", "") + scope.get("path", ""), (scope.get("client") or [None])[0]
+            # The ASGI spec has path include root_path; older servers send it without.
+            root, path, ip = scope.get("root_path", ""), scope.get("path", ""), (scope.get("client") or [None])[0]
+            path = path if path.startswith(root) else root + path
         else:
             return {}
         fwd = [s.strip() for s in (h("X_FORWARDED_FOR") or "").split(",") if s.strip()]

@@ -76,6 +76,14 @@ class AdnekTest(unittest.TestCase):
         ev = got[0][2][0]
         self.assertEqual((ev["ip"], ev["dnt"], ev["url"]), ("198.51.100.1", True, "http://api.example.com/items/9"))
 
+    def test_asgi_url_with_root_path(self):
+        for path in ("/api/items/9", "/items/9"):  # path with root_path (the ASGI spec), path without (older servers)
+            scope = {"type": "http", "root_path": "/api", "path": path, "headers": [(b"host", b"a.example.com")]}
+            self.adnek.capture_exception(RuntimeError(path), scope=scope)
+        self.adnek.flush()
+        urls = [ev["url"] for _, _, body in got for ev in body]
+        self.assertEqual(urls, ["http://a.example.com/api/items/9", "http://a.example.com/api/items/9"])
+
     def test_trusted_proxies_count_from_the_right(self):
         self.adnek.trust_proxy = 2  # CDN + load balancer
         for fwd in ("203.0.113.66, 198.51.100.7, 10.0.0.1", "198.51.100.8"):
