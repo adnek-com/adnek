@@ -71,8 +71,9 @@ it('sends an exception with the request URL without query, visitor IP and UA, re
 
 it('trusts X-Forwarded-For only when asked, honours DNT and names non-errors', async () => {
   const adnek = make({ trustProxy: true, url: 'https://worker.example.com/' })
+  // The client sent a forged entry; the proxy appended the address it saw.
   adnek.captureException('boom', {
-    req: req({ 'x-forwarded-for': '198.51.100.1, 10.0.0.1', 'sec-gpc': '1' }),
+    req: req({ 'x-forwarded-for': '203.0.113.66, 198.51.100.1', 'sec-gpc': '1' }),
   })
   adnek.captureException({ code: 1, user: 'x' })
   await adnek.flush()
@@ -88,6 +89,23 @@ it('trusts X-Forwarded-For only when asked, honours DNT and names non-errors', a
     props: { message: 'Object with keys: code, user' },
   })
   expect(b.ip).toBeUndefined()
+})
+
+it('counts trusted proxies from the right and prefers req.ip of Express with trust proxy', async () => {
+  const two = make({ trustProxy: 2 })
+  two.captureException(new Error('cdn'), {
+    req: req({ 'x-forwarded-for': '203.0.113.66, 198.51.100.7, 10.0.0.1' }),
+  })
+  two.captureException(new Error('direct'), { req: req({ 'x-forwarded-for': '198.51.100.8' }) })
+  await two.flush()
+  expect(got[0].body.map((e) => e.ip)).toEqual(['198.51.100.7', '198.51.100.8'])
+  const express = make()
+  const app = { get: (k: string) => k === 'trust proxy' && 'loopback' }
+  express.captureException(new Error('x'), {
+    req: { ...req({ 'x-forwarded-for': '198.51.100.1' }), ip: '198.51.100.9', app },
+  })
+  await express.flush()
+  expect(got[1].body[0].ip).toBe('198.51.100.9')
 })
 
 it('batches up to 50 events per request and flushes on its own', async () => {
@@ -112,6 +130,13 @@ it('drops only the invalid events of a 400 and retries 429 and 5xx', async () =>
     ['a', 'c'],
     ['a', 'c'],
   ])
+  // Every event has its own UUID v4, the same in each retry, so the server stores it once.
+  const eids = got.map((g) => g.body.map((e) => e.eid))
+  expect(eids[0][0]).toMatch(
+    /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/,
+  )
+  expect(new Set(eids[0]).size).toBe(3)
+  expect(eids.slice(1)).toEqual([1, 2, 3].map(() => [eids[0][0], eids[0][2]]))
 })
 
 it('never throws and gives up when the endpoint is unreachable', async () => {
@@ -132,6 +157,36 @@ it('never throws and gives up when the endpoint is unreachable', async () => {
   expect(warn).toHaveBeenCalledTimes(1)
   warn.mockRestore()
 }, 20_000)
+
+it('retry waits do not keep the process alive and the exit flush makes one attempt', async () => {
+  const timers: [number | undefined, NodeJS.Timeout][] = []
+  const real = globalThis.setTimeout
+  const spy = vi.spyOn(globalThis, 'setTimeout').mockImplementation(((
+    fn: () => void,
+    ms?: number,
+  ) => {
+    const t = real(fn, ms)
+    timers.push([ms, t])
+    return t
+  }) as typeof setTimeout)
+  replies = [{ status: 503, headers: { 'Retry-After': '1' } }]
+  const adnek = make({ flushInterval: 60_000 })
+  adnek.captureException(new Error('retried'))
+  const done = adnek.flush()
+  await vi.waitFor(() => expect(got).toHaveLength(1))
+  await vi.waitFor(() => expect(timers.find(([ms]) => ms === 1000)?.[1].hasRef()).toBe(false)) // Retry-After: 1
+  spy.mockRestore()
+  await done
+  expect(got).toHaveLength(2)
+
+  got = []
+  replies = [{ status: 503, headers: { 'Retry-After': '0' } }]
+  adnek.captureException(new Error('on exit'))
+  process.emit('beforeExit', 0)
+  await vi.waitFor(() => expect(got).toHaveLength(1))
+  await new Promise((r) => setTimeout(r, 300))
+  expect(got).toHaveLength(1) // no retry on the way out
+})
 
 it('Express middleware reports 5xx errors with the route and passes every error on', async () => {
   const adnek = make()

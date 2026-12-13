@@ -9,7 +9,8 @@ Standard library only; copy this file into your project. MIT licence.
     adnek.capture_exception(exc, handled=True, props={"job": "import"})  # by hand
 
 Events are sent from a background thread in batches of up to 50 with a 2 s timeout; 429, 5xx and network errors are
-retried three times, a 400 drops only the invalid events. Capturing never raises and never blocks the request.
+retried three times, a 400 drops only the invalid events, a 413 splits the batch. Capturing never raises and never
+blocks the request.
 """
 
 import atexit
@@ -21,6 +22,7 @@ import time
 import traceback
 import urllib.error
 import urllib.request
+import uuid
 
 
 def _cut(s, n):
@@ -34,7 +36,9 @@ class Adnek:
         self.token, self.site = token, site
         self.release = release and _cut(release, 64)
         self.env = env and _cut(env.lower(), 32)
-        self.trust_proxy = trust_proxy  # visitor IP from the first X-Forwarded-For entry (behind your proxy only)
+        # Behind your own proxy: the visitor IP is the X-Forwarded-For entry it appended (the rightmost; entries to its
+        # left come from the client and can be forged). A number counts proxies that append, e.g. 2 for CDN + balancer.
+        self.trust_proxy = trust_proxy
         self.url = url or "http://%s/" % socket.gethostname().lower()  # errors outside a request
         self.flush_interval = flush_interval
         self._queue = queue.Queue(maxsize=1000)  # full (endpoint down): new events are dropped
@@ -55,7 +59,7 @@ class Adnek:
             stack = "".join(traceback.format_exception(type(exc), exc, exc.__traceback__))[-16384:]
             ev = {"site": self.site, "type": "exception", "name": _cut(name, 200), "props": p, "stack": stack,
                   "url": self.url, "release": self.release, "env": self.env, "route": route and _cut(route, 200),
-                  "ts": int(time.time() * 1000)}
+                  "ts": int(time.time() * 1000), "eid": str(uuid.uuid4())}  # eid: kept across retries, stored once
             ev.update(self._request(environ, scope))
             self._queue.put_nowait({k: v for k, v in ev.items() if v is not None})
         except Exception:  # never break the app
@@ -67,14 +71,20 @@ class Adnek:
             scheme, host = environ.get("wsgi.url_scheme", "http"), h("HOST") or environ.get("SERVER_NAME")
             path, ip = environ.get("SCRIPT_NAME", "") + environ.get("PATH_INFO", ""), environ.get("REMOTE_ADDR")
         elif scope is not None and scope.get("type") in ("http", "websocket"):
-            headers = {k.decode("latin-1").lower(): v.decode("latin-1") for k, v in scope.get("headers", [])}
+            headers = {}
+            for k, v in scope.get("headers", []):
+                k = k.decode("latin-1").lower()
+                headers[k] = headers[k] + "," + v.decode("latin-1") if k in headers else v.decode("latin-1")
             h = lambda k: headers.get(k.lower().replace("_", "-"))  # noqa: E731
             scheme, host = scope.get("scheme", "http"), h("HOST")
-            path, ip = scope.get("root_path", "") + scope.get("path", ""), (scope.get("client") or [None])[0]
+            # The ASGI spec has path include root_path; older servers send it without.
+            root, path, ip = scope.get("root_path", ""), scope.get("path", ""), (scope.get("client") or [None])[0]
+            path = path if path.startswith(root) else root + path
         else:
             return {}
-        if self.trust_proxy and h("X_FORWARDED_FOR"):
-            ip = h("X_FORWARDED_FOR").split(",")[0].strip()
+        fwd = [s.strip() for s in (h("X_FORWARDED_FOR") or "").split(",") if s.strip()]
+        if self.trust_proxy and fwd:
+            ip = fwd[max(0, len(fwd) - int(self.trust_proxy))]  # True counts as 1
         out = {"ip": ip, "ua": h("USER_AGENT")}
         if host:
             out["url"] = _cut("%s://%s%s" % (scheme, host, path), 2048)
@@ -151,8 +161,12 @@ class Adnek:
                         return
                     batch = rest
                     continue
+                if e.code == 413 and len(batch) > 1:  # too large: each half (one event still too large is dropped)
+                    self._post(batch[:len(batch) // 2])
+                    self._post(batch[len(batch) // 2:])
+                    return
                 if e.code != 429 and e.code < 500:
-                    return  # 401, 413: dropped
+                    return  # 401, 413 of one event: dropped
                 ra = e.headers.get("Retry-After", "")
                 if ra.isdigit():
                     wait = min(int(ra), 60)

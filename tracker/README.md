@@ -59,7 +59,8 @@ exception events (unhandled) and sends `captureException()` calls; without it `c
 event carries the error type, the message (256 characters) and the stack (50 lines, 16 KiB, with `Caused by:` causes);
 never local variables, the DOM or console output. Noise from browser extensions, `ResizeObserver` loop notices and
 cross-origin `Script error.` is dropped; an error repeated on a page counts once, and at most 10 are sent per page
-load. Exceptions follow the consent rules of every other event. Components for React, Vue, Svelte and Angular:
+load. Exceptions follow the consent rules of every other event and go out after the page's first pageview (on a page
+prerendered by speculation rules: once it is shown). Components for React, Vue, Svelte and Angular:
 [`@adnek/errors`](../packages/errors/).
 Calls before `init()` wait and are sent once it runs; on the server (SSR) every function does nothing.
 

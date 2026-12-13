@@ -38,3 +38,4 @@ web/.tanstack/
 # Stray local build output and crash dumps
 /adnek.exe
 *.stackdump
+__pycache__/
