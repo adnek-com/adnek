@@ -9,7 +9,8 @@ Standard library only; copy this file into your project. MIT licence.
     adnek.capture_exception(exc, handled=True, props={"job": "import"})  # by hand
 
 Events are sent from a background thread in batches of up to 50 with a 2 s timeout; 429, 5xx and network errors are
-retried three times, a 400 drops only the invalid events. Capturing never raises and never blocks the request.
+retried three times, a 400 drops only the invalid events, a 413 splits the batch. Capturing never raises and never
+blocks the request.
 """
 
 import atexit
@@ -151,8 +152,12 @@ class Adnek:
                         return
                     batch = rest
                     continue
+                if e.code == 413 and len(batch) > 1:  # too large: each half (one event still too large is dropped)
+                    self._post(batch[:len(batch) // 2])
+                    self._post(batch[len(batch) // 2:])
+                    return
                 if e.code != 429 and e.code < 500:
-                    return  # 401, 413: dropped
+                    return  # 401, 413 of one event: dropped
                 ra = e.headers.get("Retry-After", "")
                 if ra.isdigit():
                     wait = min(int(ra), 60)

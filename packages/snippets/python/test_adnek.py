@@ -87,6 +87,15 @@ class AdnekTest(unittest.TestCase):
         self.assertEqual(sent, [["a", "b"], ["a", "b"], ["b"]])
         self.assertEqual(got[2][2][0]["props"], {"job": "import", "message": "b", "fatal": "0"})
 
+    def test_too_large_splits_the_batch(self):
+        replies.extend([(413, b""), (413, b"")])
+        for m in ("a", "b", "c"):
+            self.adnek.capture_exception(RuntimeError(m))
+        self.adnek.flush()
+        # 413 for all three, 413 for "a" alone (dropped), then "b" and "c" accepted.
+        sent = [[ev["props"]["message"] for ev in body] for _, _, body in got]
+        self.assertEqual(sent, [["a", "b", "c"], ["a"], ["b", "c"]])
+
     def test_never_raises_when_unreachable(self):
         adnek = Adnek("http://127.0.0.1:1", "t", 7)
         adnek._post = lambda batch: None  # skip the retry waits

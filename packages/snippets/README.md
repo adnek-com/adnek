@@ -15,6 +15,7 @@ route where the framework knows it, the visitor's IP and User-Agent (so the erro
 opt in to `X-Forwarded-For`), `dnt` for visitors who send `DNT: 1` or `Sec-GPC: 1`, release and environment. Never
 request bodies, cookies or other headers. Go and Python send from the background in batches of up to 50 with a 2 s
 timeout and retry `429`/`5xx` three times; PHP sends one batch per request at shutdown, after the response where
-`fastcgi_finish_request()` exists. All drop only the invalid events of a `400` and never throw into the app.
+`fastcgi_finish_request()` exists. All drop only the invalid events of a `400`, split a batch that gets `413` in
+halves (a single event that is still too large is dropped) and never throw into the app.
 
 Licence: MIT ([LICENSE](LICENSE)).

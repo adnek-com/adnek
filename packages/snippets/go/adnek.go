@@ -193,7 +193,7 @@ func (c *Client) run() {
 }
 
 // post sends one batch: retries 429, 5xx and network errors (Retry-After, else 1, 2, 4 s), drops the invalid events
-// of a 400 and resends the rest.
+// of a 400 and resends the rest, splits a 413 in halves.
 func (c *Client) post(batch []map[string]any) {
 	for attempt := 0; attempt <= 3 && len(batch) > 0; attempt++ {
 		body, err := json.Marshal(batch)
@@ -214,6 +214,11 @@ func (c *Client) post(batch []map[string]any) {
 			_ = json.NewDecoder(res.Body).Decode(&problem)
 			_ = res.Body.Close()
 			switch {
+			case res.StatusCode == http.StatusRequestEntityTooLarge && len(batch) > 1:
+				h := len(batch) / 2 // too large: send each half (a single event that is still too large is dropped)
+				c.post(batch[:h])
+				c.post(batch[h:])
+				return
 			case res.StatusCode == http.StatusBadRequest && len(problem.Invalid) > 0:
 				bad := map[int]bool{}
 				for _, i := range problem.Invalid {
@@ -232,7 +237,7 @@ func (c *Client) post(batch []map[string]any) {
 				attempt--
 				continue
 			case res.StatusCode != http.StatusTooManyRequests && res.StatusCode < 500:
-				return // accepted, or rejected for good (400, 401, 413)
+				return // accepted, or rejected for good (400, 401, 413 of one event)
 			}
 			if s, err := strconv.Atoi(res.Header.Get("Retry-After")); err == nil {
 				wait = time.Duration(min(s, 60)) * time.Second

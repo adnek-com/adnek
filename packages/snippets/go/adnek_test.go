@@ -3,6 +3,7 @@ package adnek
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -75,5 +76,55 @@ func TestMiddlewareReportsPanicsWithTheRequest(t *testing.T) {
 	}
 	if p := got[2][0]["props"].(map[string]any); p["message"] != "job failed" || p["fatal"] != "0" || p["job"] != "import" {
 		t.Errorf("manual capture = %v", got[2][0])
+	}
+}
+
+// ingest plays the endpoint: it answers with statuses in order (then 202) and records each batch.
+func ingest(t *testing.T, statuses ...int) (*httptest.Server, func() [][]map[string]any) {
+	var mu sync.Mutex
+	var got [][]map[string]any
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		defer mu.Unlock()
+		var batch []map[string]any
+		_ = json.NewDecoder(r.Body).Decode(&batch)
+		got = append(got, batch)
+		status := http.StatusAccepted
+		if len(statuses) > 0 {
+			status, statuses = statuses[0], statuses[1:]
+		}
+		w.Header().Set("Retry-After", "0")
+		w.WriteHeader(status)
+	}))
+	t.Cleanup(srv.Close)
+	return srv, func() [][]map[string]any {
+		mu.Lock()
+		defer mu.Unlock()
+		return got
+	}
+}
+
+func messages(batches [][]map[string]any) [][]string {
+	out := [][]string{}
+	for _, b := range batches {
+		var m []string
+		for _, ev := range b {
+			m = append(m, ev["props"].(map[string]any)["message"].(string))
+		}
+		out = append(out, m)
+	}
+	return out
+}
+
+func TestTooLargeSplitsTheBatch(t *testing.T) {
+	srv, got := ingest(t, http.StatusRequestEntityTooLarge, http.StatusRequestEntityTooLarge)
+	ad := New(srv.URL, "adks_test", 7)
+	for _, m := range []string{"a", "b", "c"} {
+		ad.Capture(nil, errors.New(m), true, nil)
+	}
+	ad.Close()
+	// 413 for all three, 413 for "a" alone (dropped), then "b" and "c" accepted.
+	if m := fmt.Sprint(messages(got())); m != "[[a b c] [a] [b c]]" {
+		t.Errorf("sent %s", m)
 	}
 }

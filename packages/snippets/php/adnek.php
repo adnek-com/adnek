@@ -8,7 +8,7 @@
 //   adnek_capture($e, true, ['job' => 'import']); // a caught exception, by hand
 //
 // Events are collected during the request and sent in one batch at shutdown, after the response went out where
-// fastcgi_finish_request() exists (PHP-FPM); 2 s timeout, 429/5xx retried twice, a 400 drops only the invalid events.
+// fastcgi_finish_request() exists (PHP-FPM); 2 s timeout, 429/5xx retried twice, a 400 drops only the invalid events, a 413 splits the batch.
 // Options: endpoint, token, site, release, env, trust_proxy (visitor IP from the first X-Forwarded-For entry, only
 // behind your proxy), url (of errors outside a request, default http://<host name>/).
 
@@ -94,21 +94,34 @@ function adnek_flush(): void
     if (function_exists('fastcgi_finish_request')) {
         fastcgi_finish_request(); // the visitor does not wait for the report
     }
+    adnek_post(array_values($batch));
+}
+
+// Sends one batch: 429/5xx retried twice, a 400 drops the invalid events and resends the rest, a 413 sends each half
+// (a single event that is still too large is dropped).
+function adnek_post(array $batch): void
+{
     $o = $GLOBALS['adnek']['o'];
     for ($attempt = 0; $batch && $attempt <= 2; $attempt++) {
         $ch = curl_init(rtrim($o['endpoint'], '/') . '/api/v1/ingest/events');
         curl_setopt_array($ch, [
             CURLOPT_POST => true,
-            CURLOPT_POSTFIELDS => json_encode(array_values($batch), JSON_INVALID_UTF8_SUBSTITUTE | JSON_UNESCAPED_SLASHES),
+            CURLOPT_POSTFIELDS => json_encode($batch, JSON_INVALID_UTF8_SUBSTITUTE | JSON_UNESCAPED_SLASHES),
             CURLOPT_HTTPHEADER => ['Authorization: Bearer ' . $o['token'], 'Content-Type: application/json'],
             CURLOPT_RETURNTRANSFER => true,
             CURLOPT_TIMEOUT => 2,
         ]);
         $body = curl_exec($ch);
         $status = curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
+        if ($status === 413 && count($batch) > 1) {
+            $half = intdiv(count($batch), 2);
+            adnek_post(array_slice($batch, 0, $half));
+            adnek_post(array_slice($batch, $half));
+            return;
+        }
         if ($status === 400) {
             $bad = array_column(json_decode((string) $body, true)['invalid'] ?? [], 'index');
-            $rest = array_diff_key(array_values($batch), array_flip($bad));
+            $rest = array_values(array_diff_key($batch, array_flip($bad)));
             if (count($rest) === count($batch)) {
                 return;
             }
@@ -117,7 +130,7 @@ function adnek_flush(): void
             continue;
         }
         if ($status && $status !== 429 && $status < 500) {
-            return; // accepted, or 401/413: dropped
+            return; // accepted, or 401 / 413 of one event: dropped
         }
         if ($attempt < 2) {
             usleep(500000 << $attempt); // 0.5 s, 1 s

@@ -4,15 +4,32 @@
 
 $log = sys_get_temp_dir() . '/adnek-php-test.log';
 
-if (PHP_SAPI === 'cli-server') { // ingest endpoint: the first request gets 503 (retried), the rest 202
+if (PHP_SAPI === 'cli-server') { // ingest endpoint at /<mode>/
     $n = is_file($log) ? count(file($log)) : 0;
+    $mode = explode('/', $_SERVER['REQUEST_URI'])[1];
+    $body = json_decode(file_get_contents('php://input'), true);
     file_put_contents($log, json_encode([
+        'mode' => $mode,
         'path' => $_SERVER['REQUEST_URI'],
         'auth' => getallheaders()['Authorization'] ?? '',
-        'body' => json_decode(file_get_contents('php://input'), true),
+        'body' => $body,
     ]) . "\n", FILE_APPEND);
-    http_response_code($n === 0 ? 503 : 202);
+    // uncaught: the first request gets 503 (retried); split: 413 unless the batch has two events; else 202
+    http_response_code(match ($mode) {
+        'uncaught' => $n === 0 ? 503 : 202,
+        'split' => count($body) === 2 ? 202 : 413,
+        default => 202,
+    });
     return true;
+}
+
+if (($argv[1] ?? '') === 'split') { // three exceptions, each batch above two events is too large
+    require __DIR__ . '/adnek.php';
+    adnek_init(['endpoint' => $argv[2], 'token' => 'adks_test', 'site' => 7]);
+    foreach (['a', 'b', 'c'] as $m) {
+        adnek_capture(new RuntimeException($m));
+    }
+    exit;
 }
 
 if (in_array($argv[1] ?? '', ['uncaught', 'fatal'], true)) { // the failing app
@@ -47,17 +64,22 @@ for ($i = 0; $i < 50 && !@fsockopen('127.0.0.1', $port); $i++) {
     usleep(100000);
 }
 $endpoint = "http://127.0.0.1:$port/";
-foreach (['uncaught', 'fatal'] as $mode) {
-    exec(escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg(__FILE__) . " $mode " . escapeshellarg($endpoint) . ' 2>&1', $out, $code);
+foreach (['uncaught', 'fatal', 'split'] as $mode) {
+    exec(escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg(__FILE__) . " $mode " . escapeshellarg("$endpoint$mode/") . ' 2>&1', $out, $code);
 }
 proc_terminate($server);
 
-$reqs = array_map(fn ($l) => json_decode($l, true), file($log));
+$by = [];
+foreach (file($log) as $l) {
+    $r = json_decode($l, true);
+    $by[$r['mode']][] = $r;
+}
+$reqs = [...$by['uncaught'], ...$by['fatal']];
 // uncaught: 503, then retried; fatal: 202
 count($reqs) === 3 || $fail('want 3 requests, got ' . count($reqs));
 $reqs[0]['body'] === $reqs[1]['body'] || $fail('503 not retried with the same batch');
 [$caught, $uncaught] = $reqs[1]['body'];
-$reqs[1]['path'] === '/api/v1/ingest/events' && $reqs[1]['auth'] === 'Bearer adks_test' || $fail('path or token');
+$reqs[1]['path'] === '/uncaught/api/v1/ingest/events' && $reqs[1]['auth'] === 'Bearer adks_test' || $fail('path or token');
 $caught['props'] === ['job' => 'import', 'message' => 'caught one', 'fatal' => '0'] || $fail('caught: ' . json_encode($caught));
 $uncaught['name'] === 'RuntimeException' && $uncaught['props']['fatal'] === '1' || $fail('uncaught: ' . json_encode($uncaught));
 $uncaught['url'] === 'http://shop.example.com/cart' || $fail('url ' . $uncaught['url']);
@@ -66,5 +88,8 @@ str_contains($uncaught['stack'], 'bad id') || $fail('previous exception missing 
 !str_contains(json_encode($reqs), 'sid=1') || $fail('cookie sent');
 $fatal = end($reqs[2]['body']);
 $fatal['name'] === 'FatalError' && str_contains($fatal['props']['message'], 'Allowed memory size') || $fail('fatal: ' . json_encode($fatal));
+// split: 413 for all three, 413 for "a" alone (dropped), then "b" and "c" accepted
+$split = array_map(fn ($r) => array_map(fn ($e) => $e['props']['message'], $r['body']), $by['split']);
+$split === [['a', 'b', 'c'], ['a'], ['b', 'c']] || $fail('413 split: ' . json_encode($split));
 @unlink($log);
 echo "ok\n";
