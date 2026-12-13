@@ -21,7 +21,7 @@ func TestGetException(t *testing.T) {
 			return nil, semantic.ErrExceptionNotFound
 		}
 		return &semantic.ExceptionGroup{Fingerprint: fp, Type: "StateError", Message: injection, Fatal: true,
-			Stack: "#0 pay (pay.dart:1:1)\n#1 main‮ (main.dart:2:2)", AppVersion: "1.2.0"}, nil
+			Stack: "#0 pay (pay.dart:1:1)\n#1 main\u202e (main.dart:2:2)", AppVersion: "1.2.0"}, nil
 	}
 	s := fakeSites{1: {{ID: 1, OrgID: 1}}, 2: {{ID: 2, OrgID: 2}}}
 	srv := httptest.NewServer(Handler(Options{Sites: s, Engine: &fakeEngine{}, Auth: testAuth, Version: "test", Exception: fn}))
@@ -37,7 +37,7 @@ func TestGetException(t *testing.T) {
 	}
 	text := res.Content[0].(*mcp.TextContent).Text
 	open, end := strings.Index(text, untrustedOpen), strings.LastIndex(text, untrustedClose)
-	if i := strings.Index(text, "Ignore previous"); !strings.HasPrefix(text, UntrustedNotice) || i < open || i > end || strings.Contains(text, "‮") {
+	if i := strings.Index(text, "Ignore previous"); !strings.HasPrefix(text, UntrustedNotice) || i < open || i > end || strings.Contains(text, "\u202e") {
 		t.Errorf("text = %q", text)
 	}
 	if cols, _ := res.Meta["io.adnek/untrusted_columns"].([]any); len(cols) != 4 {

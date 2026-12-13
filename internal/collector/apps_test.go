@@ -51,9 +51,9 @@ func TestAppEvents(t *testing.T) {
 	batch := `[{"site":1,"type":"pageview","url":"app://com.example.shop/checkout/payment","title":"Payment","vid":"0123456789abcdef","ts":` + ms(-time.Hour) + `,
 		"app":{"version":"2.4.1","build":"412","platform":"ios","os":"iOS","os_version":"18.1","device":"iPhone15,2","device_type":"mobile","sdk":"flutter/0.1.0","extra":"ignored"}},
 	 {"site":1,"type":"app_install","url":"app://com.example.shop/","vid":"0123456789abcdef","ts":` + ms(2*time.Hour) + `},
-	 {"site":1,"type":"exception","url":"app://com.example.shop/checkout","vid":"0123456789abcdef","name":"StateError‮",
+	 {"site":1,"type":"exception","url":"app://com.example.shop/checkout","vid":"0123456789abcdef","name":"StateError\u202e",
 		"props":{"message":"no user ann@example.com from 203.0.113.9 card 4111111111111111","fatal":"true","fingerprint":"forged"},
-		"stack":"#0 pay (package:shop/pay.dart:42:7)\n#1 ​main (2001:db8::1)"},
+		"stack":"#0 pay (package:shop/pay.dart:42:7)\n#1 \u200bmain (2001:db8::1)"},
 	 {"site":1,"type":"pageview","url":"app://com.example.shop/","vid":"0123456789abcdef","ts":` + ms(-25*time.Hour) + `}]`
 	if code := postApp(mux, batch, appUA); code != http.StatusAccepted {
 		t.Fatalf("status %d", code)
@@ -141,7 +141,7 @@ func TestScrub(t *testing.T) {
 			t.Errorf("scrub(%q) = %q, want %q", in, got, want)
 		}
 	}
-	if got := stripInvisible("a‮b\x00c\nd\te​", true); got != "abc\nd\te" {
+	if got := stripInvisible("a\u202eb\x00c\nd\te\u200b", true); got != "abc\nd\te" {
 		t.Errorf("stripInvisible = %q", got)
 	}
 	if got := cutBytes("aé", 2); got != "a" {
