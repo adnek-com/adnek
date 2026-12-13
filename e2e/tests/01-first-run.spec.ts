@@ -37,7 +37,7 @@ test('first run: setup wizard creates admin, org and site, then waits for the fi
   await page.getByLabel('Organization name').fill(admin.org)
   await page.getByRole('button', { name: 'Continue' }).click()
 
-  await expect(page.getByRole('heading', { name: 'First site' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'First website' })).toBeVisible()
   await page.getByLabel('Domain').fill('https://www.first-site.e2e.test/landing')
   await page.getByLabel('Domain').blur()
   await expect(page.getByLabel('Name', { exact: true })).toHaveValue('first-site.e2e.test')
@@ -45,8 +45,9 @@ test('first run: setup wizard creates admin, org and site, then waits for the fi
 
   // Snippet + waiting state.
   await expect(page.getByRole('heading', { name: 'Install the snippet' })).toBeVisible()
+  await expect(page.locator('pre code').first()).toContainText('</script>') // filled once the site loads
   const snippet = await page.locator('pre code').first().textContent()
-  const m = snippet?.match(/<script defer src="([^"]+)\/adnek\.js" data-site="(\d+)"><\/script>/)
+  const m = snippet?.match(/<script defer src="([^"]+)\/adnek\.js" data-site="(\d+)"[^>]*><\/script>/)
   expect(m, `snippet: ${snippet}`).toBeTruthy()
   expect(m?.[1]).toBe(new URL(baseURL).origin)
   const siteId = Number(m?.[2])

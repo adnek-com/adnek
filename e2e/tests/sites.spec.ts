@@ -35,20 +35,24 @@ const rows = (body: Record<string, unknown>) => query(context.request, token, { 
 
 test('add a site in the UI and get its snippet', async () => {
   const watch = watchPage(page)
+  // With two websites /sites shows All websites and apps; adding starts from the switcher.
   await page.goto('/sites')
-  await page.getByRole('link', { name: 'Add site' }).click()
+  await page.getByRole('button', { name: /Switch website or app$/ }).click()
+  await page.getByRole('option', { name: 'Add website…' }).click()
   await page.getByLabel('Domain').fill(`https://shop-${run}.e2e.test/`)
   await page.getByLabel('Domain').blur()
   await page.getByLabel('Name', { exact: true }).fill(siteName)
-  await page.getByRole('button', { name: 'Add site' }).click()
+  await page.getByRole('button', { name: 'Add website' }).click()
   await expect(page.getByText(`${siteName} added`, { exact: true })).toBeVisible()
   await expect(page).toHaveURL(/\/sites\/(\d+)/)
   siteId = Number(page.url().match(/\/sites\/(\d+)/)?.[1])
 
   await expect(page.getByText('Waiting for the first pageview')).toBeVisible()
-  await expect(page.locator('pre code')).toHaveText(
-    `<script defer src="${new URL(baseURL).origin}/adnek.js" data-site="${siteId}"></script>`,
+  // The server adds attributes after data-site (data-domains, consent and cookie settings).
+  await expect(page.locator('pre code')).toContainText(
+    `<script defer src="${new URL(baseURL).origin}/adnek.js" data-site="${siteId}"`,
   )
+  await expect(page.locator('pre code')).toHaveText(/><\/script>$/)
   expect(watch.violations).toEqual([])
 })
 
@@ -201,9 +205,9 @@ test('a new goal reports conversions retroactively', async () => {
 test('delete the site with typed confirmation', async () => {
   await page.goto(`/sites/${siteId}`)
   await page.goto('/settings/general')
-  await page.getByRole('button', { name: 'Delete site…' }).click()
+  await page.getByRole('button', { name: 'Delete website…' }).click()
   const dialog = page.getByRole('alertdialog', { name: `Delete ${siteName}?` })
-  const confirm = dialog.getByRole('button', { name: 'Delete site' })
+  const confirm = dialog.getByRole('button', { name: 'Delete website' })
   await expect(confirm).toBeDisabled()
   await dialog.getByLabel(`Type “${siteName}” to confirm`).fill('wrong name')
   await expect(confirm).toBeDisabled()

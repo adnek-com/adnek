@@ -46,9 +46,9 @@ test('invite a member for one site (copy link), accept it in a second browser', 
   await expect(dialog).toHaveAccessibleName(/^Invite people to /)
   await dialog.getByLabel('Email addresses').fill(memberEmail)
   await pickOption(adminPage, dialog.getByRole('combobox', { name: 'Role' }), 'Viewer')
-  await dialog.getByRole('radiogroup', { name: 'Sites' }).getByRole('radio', { name: 'Choose sites' }).click()
+  await dialog.getByRole('radiogroup', { name: 'Websites and apps' }).getByRole('radio', { name: 'Choose websites and apps' }).click()
   await dialog.getByRole('button', { name: 'Invite', exact: true }).click()
-  await expect(dialog.getByRole('alert')).toHaveText('Choose at least one site.')
+  await expect(dialog.getByRole('alert')).toHaveText('Choose at least one website or app.')
   await dialog.getByRole('checkbox', { name: `IAM granted ${run}` }).check()
   await dialog.getByRole('button', { name: 'Invite', exact: true }).click()
 
