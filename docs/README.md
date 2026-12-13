@@ -29,6 +29,7 @@ Documentation for people who install, run, integrate and contribute to adnek.
 | [First-party serving](tracking/first-party.md) | Serve the tracker from your own domain (nginx, Caddy, Traefik, Cloudflare Worker) |
 | [Multi-domain tracking](tracking/multi-domain.md) | One instance, many websites, each on a subdomain of its own domain |
 | [Server-side tracking](tracking/server-side.md) | The HTTP tracking API with examples in curl, Node.js, Python and PHP |
+| [Mobile and desktop apps](tracking/mobile-apps.md) | App SDKs (Flutter), app sites, crash reports and the app wire protocol |
 | [Compatibility with existing tracking code](tracking/compatibility.md) | Existing tracking code and SDKs send to adnek by changing the tracker URL |
 | [API, MCP, CLI and webhooks](api-and-mcp.md) | REST API, MCP for Claude, ChatGPT and other AI clients, the `adnek` CLI, alerts, webhooks, embedded dashboards |
 

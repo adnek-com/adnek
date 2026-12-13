@@ -95,6 +95,7 @@ var columns = []string{
 	"value", "duration_ms", "props", "consent",
 	"revenue", "revenue_subtotal", "revenue_tax", "revenue_shipping", "revenue_discount", "order_id", "currency",
 	"device_model",
+	"app_version", "app_build", "platform",
 }
 
 var insertSQL = "INSERT INTO events (" + strings.Join(columns, ", ") + ")"
@@ -114,6 +115,7 @@ func row(e *event.Event) []any {
 		e.Value, e.DurationMS, e.Props, e.Consent,
 		decimal(ec.Revenue), decimal(ec.Subtotal), decimal(ec.Tax), decimal(ec.Shipping), decimal(ec.Discount), ec.OrderID, ec.Currency,
 		e.DeviceModel,
+		e.AppVersion, e.AppBuild, e.Platform,
 	}
 }
 
@@ -133,6 +135,9 @@ func (db *DB) WriteEvents(ctx context.Context, events []event.Event) error {
 	// failed after the events would be lost for good. Items written twice (events failed, batch redelivered) collapse
 	// on merge (ecommerce_items key, migration 00005).
 	if err := db.writeItems(ctx, events); err != nil {
+		return err
+	}
+	if err := db.writeStacks(ctx, events); err != nil { // samples only: a stack written twice collapses on merge
 		return err
 	}
 	batch, err := db.Conn.PrepareBatch(ctx, insertSQL)
@@ -190,4 +195,34 @@ func dedupToken(events []event.Event) string {
 		h.Write(id[:])
 	}
 	return hex.EncodeToString(h.Sum(nil))
+}
+
+// writeStacks stores the stack trace samples of the batch's exceptions in app_exception_stacks: one row per org,
+// site, fingerprint and app version, the latest wins on merge (ClickHouse 00011). Reads use FINAL.
+func (db *DB) writeStacks(ctx context.Context, events []event.Event) error {
+	var batch driver.Batch
+	for i := range events {
+		e := &events[i]
+		if e.Type != event.TypeException || e.Stack == "" {
+			continue
+		}
+		if batch == nil {
+			var err error
+			if batch, err = db.Conn.PrepareBatch(ctx, "INSERT INTO app_exception_stacks (org_id, site_id, fingerprint, app_version, ts, type, message, stack)"); err != nil {
+				return fmt.Errorf("write exception stacks: prepare: %w", err)
+			}
+			defer batch.Close()
+		}
+		if err := batch.Append(e.OrgID, e.SiteID, e.Props[event.PropFingerprint], e.AppVersion, e.Timestamp, e.Name,
+			e.Props[event.PropMessage], e.Stack); err != nil {
+			return fmt.Errorf("write exception stacks: append: %w", err)
+		}
+	}
+	if batch == nil {
+		return nil
+	}
+	if err := batch.Send(); err != nil {
+		return fmt.Errorf("write exception stacks: send: %w", err)
+	}
+	return nil
 }

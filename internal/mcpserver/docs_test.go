@@ -26,6 +26,7 @@ func TestToolsDocumented(t *testing.T) {
 		Transitions: func(context.Context, uint32, uint32, semantic.TransitionsQuery) (*semantic.Transitions, error) {
 			return nil, nil
 		},
+		Exception: func(context.Context, uint32, uint32, string) (*semantic.ExceptionGroup, error) { return nil, nil },
 		RunFunnel: func(context.Context, semantic.Scope, uint32, sites.FunnelDefinition, semantic.FunnelRun) (*semantic.FunnelResult, error) {
 			return nil, nil
 		},

@@ -142,6 +142,10 @@ type Raw struct {
 	Ecommerce *Ecommerce `json:"ec,omitempty"`
 	// Hints are the browser's User-Agent Client Hints; like UserAgent they are only parsed by enrich, never stored.
 	Hints *Hints `json:"ch,omitempty"`
+	// App is the app context of an event from an app site; Stack the scrubbed stack trace of an exception (ingest
+	// stores it in app_exception_stacks, not on the event row).
+	App   *App   `json:"app,omitempty"`
+	Stack string `json:"stack,omitempty"`
 	// Redelivered is set by the queue consumer (not on the wire) when the message was delivered before: an earlier
 	// attempt may have written it already (ingest drops it then).
 	Redelivered bool `json:"-"`
@@ -156,6 +160,19 @@ type Hints struct {
 	Platform        string  `json:"platform,omitempty"`        // Windows, macOS, Android, Chrome OS, Linux …
 	PlatformVersion string  `json:"platformVersion,omitempty"` // Windows: 1-10 = Windows 10, 13+ = Windows 11
 	Model           string  `json:"model,omitempty"`           // device model, Android only
+}
+
+// App is the app context an app SDK sends with every event (docs/tracking/mobile-apps.md); the JSON names are the
+// wire names. enrich prefers its OS, OS version, device model and device type over the user agent.
+type App struct {
+	Version    string `json:"version,omitempty"`
+	Build      string `json:"build,omitempty"`
+	Platform   string `json:"platform,omitempty"` // ios, android, web, macos, windows, linux
+	OS         string `json:"os,omitempty"`
+	OSVersion  string `json:"os_version,omitempty"`
+	Device     string `json:"device,omitempty"`      // device model
+	DeviceType string `json:"device_type,omitempty"` // mobile, tablet, desktop, tv
+	SDK        string `json:"sdk,omitempty"`         // e.g. flutter/0.1.0
 }
 
 // Brand is one entry of a Client Hints brand list.
@@ -209,6 +226,11 @@ type Event struct {
 	Language       string
 	AIAgent        string
 
+	// App context (ClickHouse 00011): visit-level like the device fields; "" for websites.
+	AppVersion string
+	AppBuild   string
+	Platform   string
+
 	Value      float64
 	DurationMS uint32
 	Props      map[string]string
@@ -217,4 +239,7 @@ type Event struct {
 	// Ecommerce is set for ecommerce events only: its totals go to the events row (revenue, order_id, currency,
 	// revenue_*), its items to ecommerce_items.
 	Ecommerce *Ecommerce
+
+	// Stack is the stack trace of an exception: written to app_exception_stacks, not to the events row.
+	Stack string
 }

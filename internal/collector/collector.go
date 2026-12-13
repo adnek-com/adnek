@@ -100,7 +100,7 @@ var (
 	}, []string{"source", "result"})
 	droppedTotal = promauto.NewCounterVec(prometheus.CounterOpts{
 		Name: "adnek_collector_dropped_total",
-		Help: "Events dropped by the collector by source (adnek|matomo) and reason (bot|dnt|ip|user_agent|host|tracking_host|consent|rate|unsupported).",
+		Help: "Events dropped by the collector by source (adnek|matomo) and reason (bot|dnt|ip|user_agent|host|tracking_host|consent|rate|stale|unsupported).",
 	}, []string{"source", "reason"})
 )
 
@@ -152,6 +152,7 @@ func setCORS(h http.Header) {
 	h.Set("Access-Control-Allow-Methods", "POST, OPTIONS")
 	h.Set("Access-Control-Allow-Headers", "Content-Type")
 	h.Set("Access-Control-Max-Age", "86400")
+	h.Set("Access-Control-Expose-Headers", "Date, Retry-After") // app SDKs in browsers (Flutter web): clock skew, 429 back-off
 }
 
 func handlePreflight(w http.ResponseWriter, _ *http.Request) {
@@ -177,6 +178,11 @@ type payload struct {
 	// Tracking extensions (tracking.go).
 	UID     string  `json:"uid"`     // raw user id (adnek('setUserId')); pseudonymised before publishing
 	Engaged float64 `json:"engaged"` // page_engagement: engaged (visible) time in ms
+
+	// Apps (apps.go): client time of a queued event (Unix ms), the app context and an exception's stack trace.
+	TS    int64      `json:"ts"`
+	App   *event.App `json:"app"`
+	Stack string     `json:"stack"`
 
 	// UAData are the high-entropy Client Hints the tracker read (hints.go); Matomo sends them as uadata.
 	UAData *event.Hints `json:"uadata"`
@@ -250,10 +256,15 @@ func (c *Collector) publish(w http.ResponseWriter, r *http.Request, ps []payload
 		return false
 	}
 	dnt := r.Header.Get("DNT") == "1" || r.Header.Get("Sec-GPC") == "1"
+	now := c.o.Now().UTC()
 	reqHost := auth.RequestHost(r, c.o.TrustedProxies)
 	kept := ps[:0]
 	for _, p := range ps {
 		site, _ := c.o.Sites.Lookup(r.Context(), p.Site) // existence checked in validate
+		if _, ok := eventTime(p.TS, now); !ok {          // queued by an app for longer than a day
+			drop(src, "stale", 1)
+			continue
+		}
 		if !hostAllowed(site, p.URL) {
 			drop(src, "host", 1)
 			continue
@@ -282,7 +293,6 @@ func (c *Collector) publish(w http.ResponseWriter, r *http.Request, ps []payload
 		return true
 	}
 
-	now := c.o.Now().UTC()
 	// Every salt before the first publish: a missing salt fails the request with nothing published.
 	salts := make([][]byte, len(ps))
 	for i, p := range ps {
@@ -325,9 +335,13 @@ func (c *Collector) publish(w http.ResponseWriter, r *http.Request, ps []payload
 		if site.Group != nil && site.Group.Cookieless { // site groups: one cookieless id across the group's sites
 			vid = groupVisitorID(salt, site.Group.ID, ip, ua)
 		}
+		if site.Profile == sites.ProfileApp && !p.Consent && vidRe.MatchString(p.VID) { // per-launch id, never stored raw
+			vid = appVisitorID(salt, p.Site, p.VID)
+		}
 		if p.Consent && vidRe.MatchString(p.VID) {
 			vid, _ = strconv.ParseUint(p.VID, 16, 64)
 		}
+		at, _ := eventTime(p.TS, now) // stale events were dropped above
 		name, evIP := p.Name, anonIP
 		if p.Type == event.TypeOutlink || p.Type == event.TypeDownload {
 			name = stripParams(name, priv)
@@ -336,7 +350,7 @@ func (c *Collector) publish(w http.ResponseWriter, r *http.Request, ps []payload
 			evIP = "" // no geo either: the worker gets no address at all
 		}
 		raw := event.Raw{
-			EventID: eventID(reqKey, i), OrgID: site.OrgID, SiteID: p.Site, Timestamp: now,
+			EventID: eventID(reqKey, i), OrgID: site.OrgID, SiteID: p.Site, Timestamp: at,
 			Type: p.Type, Name: name, URL: stripParams(p.URL, priv), Referrer: stripParams(p.Ref, priv),
 			Title: p.Title, Screen: p.Screen, Language: p.Lang, UserAgent: ua, IP: evIP, VisitorID: vid,
 			Value: p.Value, Props: p.Props, Consent: p.Consent, Campaign: p.rcn, CampaignKeyword: p.rck, Ecommerce: p.ec,
@@ -346,6 +360,7 @@ func (c *Collector) publish(w http.ResponseWriter, r *http.Request, ps []payload
 		raw.Props = stripProps(withSearch(p, site, priv), priv)
 		raw.UserID = userID(c.o.UserIDKey, site, p.UID, p.Consent, priv)
 		raw.DurationMS = uint32(p.Engaged)
+		raw.App, raw.Stack = p.App, p.Stack
 		hdr := r.Header
 		if p.ua != "" { // Matomo's ua override: the request's headers describe another client
 			hdr = nil
@@ -407,8 +422,8 @@ func (c *Collector) validateOne(ctx context.Context, p *payload) error {
 		return err
 	}
 	p.ec = ec
-	if !isHTTPURL(p.URL) {
-		return errors.New("url must be an absolute http(s) URL of at most 2048 characters")
+	if err := validURL(site, p.URL); err != nil {
+		return err
 	}
 	if len(p.Ref) > maxURL {
 		return errors.New("ref too long")
@@ -425,6 +440,7 @@ func (c *Collector) validateOne(ctx context.Context, p *payload) error {
 		if !isHTTPURL(p.Name) {
 			return fmt.Errorf("name must be the target http(s) URL for type %s", p.Type)
 		}
+	case event.TypeException: // the exception type, checked and scrubbed in validateApp
 	case event.TypeEngagement:
 		if len(p.Name) > maxPageID { // the tracker's page id (tracking.go): reports of one pageview share it
 			p.Name = ""
@@ -449,7 +465,10 @@ func (c *Collector) validateOne(ctx context.Context, p *payload) error {
 	if len(p.Lang) > maxLang {
 		return errors.New("lang too long")
 	}
-	return validateExt(p)
+	if err := validateExt(p); err != nil {
+		return err
+	}
+	return validateApp(site, p)
 }
 
 func isHTTPURL(s string) bool {
@@ -478,6 +497,9 @@ func excluded(p sites.Privacy, ip netip.Addr, ua string, dnt bool) string {
 func isBot(ua string) bool {
 	if ua == "" {
 		return true
+	}
+	if sdk, _, ok := strings.Cut(ua, " ("); ok && strings.HasPrefix(ua, "adnek-") {
+		ua = sdk // app SDKs (adnek-<sdk>/<version> (<os>; <device>) <app id>/<version>): app ids and models are no bot marks
 	}
 	ua = strings.ToLower(ua)
 	for _, m := range botSubstrings {

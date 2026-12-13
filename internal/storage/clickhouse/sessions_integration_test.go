@@ -66,9 +66,9 @@ func TestSessionsBackfillAndView(t *testing.T) {
 			}
 		}
 	}
-	// Before migration 00005 the events table has no ecommerce columns (and before 00008 no device_model): write
-	// those rows with the columns of then.
-	old := len(columns) - 8
+	// Before migration 00005 the events table has no ecommerce columns (before 00008 no device_model, before 00011 no app
+	// columns): write those rows with the columns of then.
+	old := len(columns) - 11
 	for b := range slices.Chunk(evs[:split], 300) {
 		batch, err := db.Conn.PrepareBatch(ctx, "INSERT INTO events ("+strings.Join(columns[:old], ", ")+")")
 		if err != nil {

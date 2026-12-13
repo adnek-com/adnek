@@ -340,6 +340,7 @@ func Run(ctx context.Context, cfg config.Config, version string) error {
 				Sites: pg, Activity: chread, Engine: runner, Catalog: cat, Auth: id.auth, Version: version,
 				Realtime: rt, Goals: pg, OAuth: challenger, Segments: pg, Dimensions: pg,
 				Transitions: lim.Transitions(eng.Transitions),
+				Exception:   lim.Exception(eng.Exception),
 				Funnels:     pg, RunFunnel: lim.Funnel(eng.Funnel),
 				Explore: pg, Audit: id.audit,
 				Groups: pg, GroupJourneys: lim.GroupJourneys(eng.GroupJourneys),

@@ -6,8 +6,8 @@ import (
 	"time"
 )
 
-// DeleteEventsBefore deletes a site's events with ts < before, its visit rows (sessions) starting before it and its
-// ecommerce items (ecommerce_items) before it, and returns how many events matched.
+// DeleteEventsBefore deletes a site's events with ts < before, its visit rows (sessions) starting before it, its
+// ecommerce items (ecommerce_items) and exception stack samples (app_exception_stacks) before it, and returns how many events matched.
 // It counts first (cheap on the sorting key) and skips the DELETE when nothing matches, so the daily
 // retention run creates no mutation for sites without old data.
 // ponytail: lightweight DELETE (rows are masked now, removed on merge) is fine at MVP scale; the upgrade
@@ -29,6 +29,9 @@ func (db *DB) DeleteEventsBefore(ctx context.Context, orgID, siteID uint32, befo
 	}
 	if err := db.Conn.Exec(ctx, "DELETE FROM ecommerce_items WHERE org_id = ? AND site_id = ? AND ts < ?", orgID, siteID, before); err != nil {
 		return 0, fmt.Errorf("delete old ecommerce items: %w", err)
+	}
+	if err := db.Conn.Exec(ctx, "DELETE FROM app_exception_stacks WHERE org_id = ? AND site_id = ? AND ts < ?", orgID, siteID, before); err != nil {
+		return 0, fmt.Errorf("delete old exception stacks: %w", err)
 	}
 	if err := db.dropRollupDays(ctx, orgID, siteID, &before); err != nil { // rollup.go
 		return 0, err

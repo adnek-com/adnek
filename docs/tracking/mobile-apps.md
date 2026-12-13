@@ -1,0 +1,137 @@
+# Mobile and desktop apps
+
+adnek tracks apps through the same collector as websites (`POST /api/event`). An app SDK sends screens, events,
+installs, updates and errors; adnek shows them in the usual reports and in its own **App** reports (versions,
+installs and updates, crashes with their stack traces). This page is for app developers and for SDK authors. It
+describes wire protocol v1.
+
+## SDKs
+
+- **Flutter:** [`adnek_flutter`](https://pub.dev/packages/adnek_flutter), source at
+  [github.com/adnek-com/adnek-flutter](https://github.com/adnek-com/adnek-flutter). It is pure Dart, so the same
+  code runs on iOS, Android, web and desktop.
+- **Android (Kotlin), iOS (Swift) and React Native** SDKs follow. They will use the same protocol and the same
+  method names.
+
+An SDK queues events on the device and sends them in batches. It sends right away on reconnect and when the app goes
+to the background. It persists the queue, so events survive an app restart.
+
+## Set up an app site
+
+1. Add a site and choose the kind **App**. As the domain, enter the app id: the iOS bundle id or the Android
+   package name, e.g. `com.example.shop`. Upper-case letters become lower-case. Underscores are allowed
+   (`com.example.my_app`).
+2. If the iOS and Android ids differ, add the second id under Settings › Privacy › Allowed hosts. Add the web
+   host there too if you ship a Flutter web build. Both platforms then report into one site, and `platform` tells
+   them apart.
+3. Give the site id and your instance URL to the SDK.
+
+The kind **App** turns on the App reports and Funnels, Behavior, Site search and Insights. Data collection never
+depends on the kind: you can change modules later under Settings › Site › Features.
+
+## What app sites show
+
+- **The usual reports.** Screens are stored as pageviews with an `app://` URL, so Pages (labelled Screens on app
+  sites), Transitions, Funnels, Goals, Segments and the Explorer work unchanged. Devices and operating systems come
+  from the app context, not from a browser user agent.
+- **App › Versions:** visits, visitors and crash-free shares per `app_version`.
+- **App › Installs and updates:** `installs` and `updates` over time, with the campaign of the install visit.
+- **App › Crashes:** exception groups (one per error and place in the code), how often each occurred, crashes,
+  affected visitors and the latest stack trace.
+
+Catalog additions (`GET /api/v1/catalog`, MCP `get_catalog`):
+
+| Id | Kind | Meaning |
+|---|---|---|
+| `app_version`, `app_build`, `platform` | visit-level dimensions | From the app context of the visit's first event; empty for websites |
+| `exception_type`, `exception_fingerprint` | event-level dimensions | The exception type and its group; breakdowns read only exceptions |
+| `installs`, `updates` | metrics | First launches after an install or an update |
+| `exceptions`, `crashes` | metrics | Reported errors; crashes are the fatal ones |
+| `crash_free_visits`, `crash_free_visitors` | metrics (percent) | Share of visits or visitors without a crash |
+
+To list the exception groups, run a query with the dimensions `exception_fingerprint` and `exception_type` and the
+metrics `exceptions`, `crashes` and `visitors`. One group with its latest stack trace:
+`GET /api/v1/sites/{id}/exceptions/{fingerprint}` (permission `stats:read`) or the MCP tool `get_exception`. Both
+return the type, the latest message, whether it was fatal, the stack sample with its app version, `first_seen` and
+`last_seen`.
+
+## Counting visitors
+
+Apps follow the site's consent mode ([privacy and compliance](../privacy-and-compliance.md)):
+
+- **Without consent** (the default) the SDK keeps a random id in memory for each app launch and stores nothing on the
+  device. The collector never stores this id. It derives the visitor from it with a secret key that changes every day.
+  So in cookieless mode, **visitors count app launches per day**: someone who opens the app three times counts as
+  three visitors. Sessions and crash-free visits are not affected.
+- **With consent** (`setConsent(true)` in the SDK) the SDK keeps a random install id and sends it, as the browser
+  tracker does on the web. Visitors then count installs. Sites in consent mode *cookieless* ignore consent. Sites in
+  mode *required* drop events without it.
+
+## Privacy
+
+- The collector anonymises the IP address as for websites and never stores the raw address. It applies the site's
+  exclusions, Do Not Track handling and rate limits to apps too.
+- **Error texts are scrubbed** before they reach the queue. The exception type, its message and the stack trace lose
+  control, bidi and zero-width characters. E-mail addresses become `<email>`, IPv4 and IPv6 addresses become
+  `<ip>`, and runs of 8 or more digits (phone, account or card numbers) become `<num>`. This is pattern-based, so do
+  not put user data into exception messages.
+- Stack traces are stored once per exception group and app version (the latest wins). The site's retention period
+  removes them together with its events. Deleting the site deletes them too.
+- The MCP server marks exception texts as untrusted data, like page titles.
+
+## Wire protocol v1 (for SDK authors)
+
+Apps use `POST /api/event` with one event object or an array of 1–50 ([server-side tracking](server-side.md) has
+the common fields). The body may be at most 64 KiB; on `413`, split the batch. App events add the following.
+
+**User agent.** `adnek-<sdk>/<version> (<os> <os_version>; <device>) <app id>/<app version>`, e.g.
+`adnek-flutter/0.1.0 (Android 15; Pixel 8) com.example.shop/2.4.1`. The collector uses it for the bot check (only
+the part before ` (` counts) and as visitor input when no `vid` is sent.
+
+**Screens** are `pageview` events with `url` = `app://<app id>/<screen path>` and `title` = the screen name. The path
+is lower-case with `/` between segments, e.g. `app://com.example.shop/checkout/payment`. Only sites of the kind App
+accept `app://` URLs, and the app id must be the site's domain or an allowed host. App sites also accept `http(s)`
+URLs (Flutter web). For a deep link or campaign, the first screen after it carries the link's query string
+(`utm_*`, `mtm_*`), and the visit gets that campaign.
+
+**Fields on every app event:**
+
+| Field | Type | Rule |
+|---|---|---|
+| `ts` | integer | Client time of the event in Unix milliseconds. A time later than the server's counts as now (device clocks that run ahead lose nothing). Events older than **24 hours** are dropped (reason `stale`); an SDK on a device whose clock runs far behind should correct `ts` with the response's `Date` header. Without `ts` the server time counts. |
+| `app` | object | The app context: `version` (≤ 32), `build` (≤ 32), `platform` (`ios`, `android`, `web`, `macos`, `windows`, `linux`), `os` (≤ 32), `os_version` (≤ 32), `device` (model, ≤ 64), `device_type` (`mobile`, `tablet`, `desktop`, `tv`), `sdk` (e.g. `flutter/0.1.0`, ≤ 32). Leave out unknown values; unknown keys are ignored. Websites' events ignore the object. |
+| `vid` | string | 16 lowercase hex characters: per launch and in memory only without consent, the persisted install id with `consent: true`. |
+
+**Event types:**
+
+| Type | Payload | Notes |
+|---|---|---|
+| `app_install` | none | Once, on the first launch after an install. Passive: no action, does not change the bounce rate. |
+| `app_update` | `props.prev_version` | On the first launch with a new version. Passive. |
+| `exception` | `name` = exception type (1–200), `props.message` (≤ 256), `props.fatal` (`"1"` or `"0"`), `stack` (string) | Handled and unhandled errors; counts as an action. A stack over 16 KiB is cut. adnek groups exceptions by a fingerprint: SHA-256 of the type and the first five stack frames without numbers and hex addresses. |
+
+Everything else uses the existing types: `pageview`, `event` (goals as `goal:<id>`), `outlink`, `download`,
+`search`, `content_impression`, `content_interaction`, `product_view`, `cart_update` and `order`. The user id goes in
+the `uid` field (kept only with consent).
+
+**Responses:**
+
+| Status | What the SDK does |
+|---|---|
+| `202` | Done. Dropped events (bots, exclusions, stale) get `202` too. |
+| `400` | The batch is invalid: retry each of its events once on its own, then drop the ones that still fail. |
+| `413` | Split the batch. |
+| `429` | Wait for `Retry-After` seconds (exposed to browsers, like `Date`, for web builds). |
+| `5xx`, network error | Keep the queue and back off exponentially (2 s up to 5 min, with jitter). |
+
+Example:
+
+```sh
+curl -i https://analytics.example.com/api/event \
+  -A 'adnek-flutter/0.1.0 (iOS 18.1; iPhone15,2) com.example.shop/2.4.1' \
+  -d '[{"site":7,"type":"pageview","url":"app://com.example.shop/checkout","title":"Checkout","vid":"3f9a0c1d2e4b5a69",
+        "app":{"version":"2.4.1","build":"412","platform":"ios","os":"iOS","os_version":"18.1",
+        "device":"iPhone15,2","device_type":"mobile","sdk":"flutter/0.1.0"}},
+       {"site":7,"type":"exception","url":"app://com.example.shop/checkout","vid":"3f9a0c1d2e4b5a69","name":"StateError",
+        "props":{"message":"Bad state: no element","fatal":"1"},"stack":"#0 checkout (package:shop/checkout.dart:42:7)"}]'
+```

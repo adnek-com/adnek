@@ -9,6 +9,13 @@ breaking changes; they are listed under **Changed** or **Removed** with what to 
 
 ### Added
 
+- Mobile and desktop app analytics ([docs/tracking/mobile-apps.md](docs/tracking/mobile-apps.md)): the site kind
+  **App** (app ids as domain) with the App module; the collector accepts `app://` screen URLs, client timestamps up to
+  24 hours old (`ts`), the app context (`app`), per-launch visitor ids and the event types `app_install`, `app_update`
+  and `exception` (stack traces scrubbed of e-mail and IP addresses and long numbers). New dimensions `app_version`,
+  `app_build`, `platform`, `exception_type`, `exception_fingerprint`; metrics `installs`, `updates`, `exceptions`,
+  `crashes`, `crash_free_visits`, `crash_free_visitors`; `GET /api/v1/sites/{id}/exceptions/{fingerprint}` and the
+  MCP tool `get_exception`. The Flutter SDK is `adnek_flutter` on pub.dev.
 - Rolling builds: every push to `main` publishes `ghcr.io/adnek-com/adnek:latest` and the chart version
   `0.0.0-latest`, every push to `develop` publishes `:develop` and `0.0.0-develop`
   ([deploy/README.md](deploy/README.md#rolling-builds-latest-and-develop)).

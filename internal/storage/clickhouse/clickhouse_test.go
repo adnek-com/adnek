@@ -61,6 +61,9 @@ func TestRowMatchesColumns(t *testing.T) {
 		if r, ok := rename[col]; ok {
 			col = r
 		}
+		if col == "stack" { // written to app_exception_stacks (writeStacks), not to the events row
+			continue
+		}
 		want[col] = f.Interface()
 	}
 

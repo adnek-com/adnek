@@ -123,6 +123,7 @@ func (w *Worker) Handle(ctx context.Context, batch []event.Raw) (func(context.Co
 			Country: ev.Country, Region: ev.Region, City: ev.City,
 			DeviceType: ev.DeviceType, OS: ev.OS, OSVersion: ev.OSVersion, Browser: ev.Browser, BrowserVersion: ev.BrowserVersion,
 			Screen: ev.Screen, Language: ev.Language, DeviceModel: ev.DeviceModel,
+			AppVersion: ev.AppVersion, AppBuild: ev.AppBuild, Platform: ev.Platform,
 		})
 		if err != nil {
 			return nil, fmt.Errorf("assign session: %w", err)
@@ -135,6 +136,7 @@ func (w *Worker) Handle(ctx context.Context, batch []event.Raw) (func(context.Co
 		ev.Country, ev.Region, ev.City = a.Country, a.Region, a.City
 		ev.DeviceType, ev.OS, ev.OSVersion, ev.Browser, ev.BrowserVersion = a.DeviceType, a.OS, a.OSVersion, a.Browser, a.BrowserVersion
 		ev.Screen, ev.Language, ev.DeviceModel = a.Screen, a.Language, a.DeviceModel
+		ev.AppVersion, ev.AppBuild, ev.Platform = a.AppVersion, a.AppBuild, a.Platform
 		events[i] = ev
 	}
 	written = true

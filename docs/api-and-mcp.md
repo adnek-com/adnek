@@ -36,6 +36,7 @@ Main endpoints (the OpenAPI spec has the complete list):
 | Query | `POST /api/v1/query` (metrics, dimensions, filters, period, `interval` for time series, comparison period), `POST /api/v1/query/export` (CSV, TSV, Excel) |
 | Catalog | `GET /api/v1/catalog`: every metric and dimension with its definition |
 | Real time | `GET /api/v1/sites/{id}/realtime` (snapshot), `GET /api/v1/sites/{id}/live` (Server-Sent Events) |
+| Apps | `GET /api/v1/sites/{id}/exceptions/{fingerprint}`: an exception group with its latest stack trace ([mobile apps](tracking/mobile-apps.md)) |
 | Visits | `GET /api/v1/sites/{id}/visits`, `…/visits/{visit_id}`, `…/visitors/{visitor_id}` (needs `visits:read`) |
 | Configuration | sites, goals, funnels (incl. `…/funnels/{id}/run`), segments, dashboards, annotations, alerts, scheduled reports, webhooks |
 | Site groups | `GET /api/v1/site-groups`, `…/site-groups/{groupId}/journeys`, saved cross-site funnels `…/site-groups/{groupId}/funnels` (list, create, get, change, delete; `…/funnels/{funnelId}/run` with an optional comparison period, `…/funnels/run` for up to 50 headlines), ad-hoc or preview funnel `POST …/site-groups/{groupId}/funnel`. Viewing needs `stats:read` on every member site, editing `funnels:write` on every member; partial access is `403` |
@@ -55,7 +56,7 @@ curl -s https://analytics.example.com/api/v1/query \
 adnek serves an MCP server (Streamable HTTP, stateless) at `https://analytics.example.com/mcp`, answered by the same
 semantic layer as the UI. Tools (a test keeps this list in step with the code):
 
-- read-only: `list_sites`, `get_catalog`, `query`, `get_realtime`, `get_transitions`, `list_goals`,
+- read-only: `list_sites`, `get_catalog`, `query`, `get_realtime`, `get_transitions`, `get_exception`, `list_goals`,
   `list_custom_dimensions`, `list_funnels`, `run_funnel`, `list_segments`, `list_reports`, `list_annotations`,
   `get_insights`, `get_site_network`, `list_site_groups`, `get_group_journeys`, `list_group_funnels`,
   `run_group_funnel` (a saved cross-site funnel or ad-hoc steps, people per step). A `query` or `run_funnel` call that

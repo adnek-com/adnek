@@ -33,7 +33,7 @@ var (
 )
 
 // Attribution holds the visit-level fields taken from the first event of a session: traffic source,
-// entry page, geo and device.
+// entry page, geo, device and app context.
 type Attribution struct {
 	Channel      string `json:"ch,omitempty"`
 	Referrer     string `json:"ref,omitempty"`
@@ -56,6 +56,9 @@ type Attribution struct {
 	Screen         string `json:"sc,omitempty"`
 	Language       string `json:"la,omitempty"`
 	DeviceModel    string `json:"dm,omitempty"`
+	AppVersion     string `json:"av,omitempty"`
+	AppBuild       string `json:"ab,omitempty"`
+	Platform       string `json:"pf,omitempty"`
 }
 
 // newCampaign reports whether an event with attribution a starts a new visit over the stored one:
@@ -103,16 +106,17 @@ type memEntry struct {
 }
 
 // fields lists the attribution's fields in pack order.
-func (a *Attribution) fields() [20]*string {
+func (a *Attribution) fields() [23]*string {
 	return [...]*string{&a.Channel, &a.Referrer, &a.ReferrerHost, &a.UTMSource, &a.UTMMedium, &a.UTMCampaign,
 		&a.UTMTerm, &a.UTMContent, &a.EntryPath, &a.Country, &a.Region, &a.City, &a.DeviceType, &a.OS,
-		&a.OSVersion, &a.Browser, &a.BrowserVersion, &a.Screen, &a.Language, &a.DeviceModel}
+		&a.OSVersion, &a.Browser, &a.BrowserVersion, &a.Screen, &a.Language, &a.DeviceModel,
+		&a.AppVersion, &a.AppBuild, &a.Platform}
 }
 
 // attrCaps are the byte limits of the stored copies, in fields() order: the session store (memory or Valkey) keeps
 // only bounded copies, so visitor-supplied referrers, paths and UTM values cannot inflate it. Events of the visit
 // carry the bounded copies too.
-var attrCaps = [20]int{32, 256, 253, 256, 256, 256, 256, 256, 512, 8, 128, 128, 32, 64, 64, 64, 64, 11, 35, 64}
+var attrCaps = [23]int{32, 256, 253, 256, 256, 256, 256, 256, 512, 8, 128, 128, 32, 64, 64, 64, 64, 11, 35, 64, 32, 32, 8}
 
 // bounded returns a with every field cut to its attrCaps limit (at a rune boundary).
 func (a Attribution) bounded() Attribution {

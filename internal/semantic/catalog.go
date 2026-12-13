@@ -308,7 +308,7 @@ func DefaultCatalog() *Catalog {
 	metrics, dims = append(metrics, ecommerceMetrics()...), append(dims, ecommerceDimensions()...)
 	dims = append(dims, engagementDimensions()...)
 	metrics, dims = append(metrics, trackingMetrics()...), append(dims, trackingDimensions()...) // tracking.go
-	metrics, dims = append(metrics, appMetrics()...), append(dims, appDimensions()...)         // apps.go
+	metrics, dims = append(metrics, appMetrics()...), append(dims, appDimensions()...)           // apps.go
 	c := &Catalog{metrics: metrics, dimensions: dims, metricByID: map[string]Metric{}, dimByID: map[string]Dimension{},
 		visitGap: 30 * time.Minute} // the ADNEK_SESSION_TIMEOUT default
 	for _, m := range metrics {

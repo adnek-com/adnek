@@ -58,6 +58,8 @@ type Options struct {
 	Segments   SegmentStore // nil: list_segments is not offered and query's segment_id finds nothing
 	// Transitions computes a page's previous/next steps (behind the query limit); nil: get_transitions is not offered.
 	Transitions semantic.TransitionsFunc
+	// Exception reads an exception group of an app site (behind the query limit); nil: get_exception is not offered.
+	Exception semantic.ExceptionFunc
 	// Funnels lists funnel definitions, RunFunnel computes them (behind the query limit); nil: list_funnels and
 	// run_funnel are not offered.
 	Funnels   FunnelStore
@@ -168,6 +170,7 @@ func Handler(o Options) http.Handler {
 	}, t.query)
 	t.addRealtime(srv, readOnly)
 	t.addTransitions(srv, readOnly)
+	t.addApps(srv, readOnly) // apps.go: get_exception
 	t.addGoals(srv, readOnly)
 	t.addCustomDimensions(srv, readOnly)
 	t.addFunnels(srv, readOnly)

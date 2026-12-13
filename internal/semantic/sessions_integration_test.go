@@ -127,7 +127,8 @@ func TestIntegrationSessionsEquivalence(t *testing.T) {
 		// Tracking extensions (tracking.go): per-action dimensions, and visit_props.* computed per visit like exit_page.
 		tracking := []string{"search_keyword", "search_no_result", "search_category", "content_name", "content_piece",
 			"content_target", "lcp_rating", "inp_rating", "cls_rating", "user_id",
-			"os_version", "device_model"} // Client Hints (tracking.md §10): read from events, so history shows
+			"os_version", "device_model", // Client Hints (tracking.md §10): read from events, so history shows
+			"exception_type", "exception_fingerprint"} // apps.go: per action
 		if strings.HasPrefix(d.ID, "props.") || strings.HasPrefix(d.ID, "visit_props.") || strings.HasPrefix(d.ID, "product_") ||
 			slices.Contains(tracking, d.ID) ||
 			slices.Contains([]string{"page", "url", "title", "host", "event_name", "page_status", "exit_page", "consent"}, d.ID) {

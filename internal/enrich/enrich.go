@@ -84,6 +84,8 @@ func (e *Enricher) Enrich(r event.Raw) event.Event {
 	ev.Browser, ev.BrowserVersion = c.UserAgent.Family, c.UserAgent.Major
 	ev.DeviceModel = deviceModel(c)
 	applyHints(&ev, r.Hints) // hints.go: what UA reduction hides
+	applyApp(&ev, r.App)     // apps.go: the app context wins over the user agent
+	applyException(&ev, r.Stack)
 
 	if e.geo != nil {
 		e.lookupGeo(r.IP, &ev)
