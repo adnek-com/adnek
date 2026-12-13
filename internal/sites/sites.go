@@ -158,7 +158,12 @@ type Registry struct {
 	byID   map[uint32]Site
 	byOrg  map[uint32][]Site // the sites of byID by org
 	hosts  map[string]uint32 // tracking host -> org id (one org per host, enforced by the database)
+	creds  Credentials       // keys.go
 	loaded bool
+
+	loadCreds CredentialLoader // nil: no ingest credentials
+	usedMu    sync.Mutex
+	used      map[[2]int64]bool // {0 key | 1 token, id} seen since the last refresh
 
 	missMu   sync.Mutex // serialises on-demand refreshes (singleflight)
 	lastMiss time.Time  // start of the last on-demand refresh
@@ -174,7 +179,8 @@ func NewRegistry(load Loader, interval time.Duration, log *slog.Logger) *Registr
 	return &Registry{load: load, interval: interval, log: log, byID: map[uint32]Site{}}
 }
 
-// Refresh reloads all sites.
+// Refresh reloads all sites and, with UseCredentials, the ingest credentials (after storing the usage seen since the
+// last refresh). On an error nothing changes.
 func (r *Registry) Refresh(ctx context.Context) error {
 	list, err := r.load(ctx)
 	if err != nil {
@@ -190,8 +196,16 @@ func (r *Registry) Refresh(ctx context.Context) error {
 			hosts[s.TrackingHost] = s.OrgID
 		}
 	}
+	var creds Credentials
+	if r.loadCreds != nil {
+		used := r.takeUsage()
+		if creds, err = r.loadCreds(ctx, list, used); err != nil {
+			r.restoreUsage(used)
+			return err
+		}
+	}
 	r.mu.Lock()
-	r.byID, r.byOrg, r.hosts, r.loaded = m, byOrg, hosts, true
+	r.byID, r.byOrg, r.hosts, r.creds, r.loaded = m, byOrg, hosts, creds, true
 	r.mu.Unlock()
 	return nil
 }

@@ -148,6 +148,13 @@ func Run(ctx context.Context, cfg config.Config, version string) error {
 			// Every site of every org by design: system scope, like a background job (row-level security).
 			return pg.ListRegistrySites(authz.System(ctx))
 		}, cfg.SiteRefreshInterval, log) // without groups (kind group), with cross-site identities
+		if cfg.HasRole(config.RoleCollector) { // publishable keys and ingest tokens (collector/ingest.go)
+			idSvc, err := iam.New(pg, iam.Config{})
+			if err != nil {
+				return err
+			}
+			reg.UseCredentials(ingestCredentials(pg, idSvc, log))
+		}
 		if err := reg.Refresh(ctx); err != nil {
 			return fmt.Errorf("load sites: %w", err)
 		}
@@ -231,7 +238,9 @@ func Run(ctx context.Context, cfg config.Config, version string) error {
 				Sites: reg, Salts: pg, Publisher: queue.NewPublisher(js),
 				TrustedProxies: cfg.TrustedProxies, Log: log,
 				Rate: cfg.CollectorRate, Burst: cfg.CollectorBurst,
-				UserIDKey: userIDKey,
+				UserIDKey: userIDKey, Credentials: reg,
+				IngestRate: cfg.IngestRate, IngestBurst: cfg.IngestBurst,
+				ExceptionRate: cfg.ExceptionRate, ExceptionBurst: cfg.ExceptionBurst,
 			}).Routes(mux)
 			mux.Handle("GET /adnek.js", trackerHandler(tracker.Script()))
 			mux.Handle("GET /adnek-ext.js", trackerHandler(tracker.Extension())) // vitals + content
@@ -325,7 +334,7 @@ func Run(ctx context.Context, cfg config.Config, version string) error {
 				Realtime: rt, Shutdown: ctx.Done(), Goals: pg, GoalsChanged: eng.ForgetGoals,
 				CalcMetrics: pg, CalcChanged: eng.ForgetCalculatedMetrics, PropKeys: lim.PropKeys(eng.PropKeys),
 
-				Privacy: pg, Tracking: pg, Drops: dropCounts(cfg), UserIDKey: hasUserIDKey(cfg),
+				Privacy: pg, SiteKeys: pg, Tracking: pg, Drops: dropCounts(cfg), UserIDKey: hasUserIDKey(cfg),
 				SiteWriter: pg, SiteEvents: chdb, SitesChanged: refreshSites(reg, log),
 				OAuthGrants: pg, AuditLog: pg, Segments: pg,
 				Transitions: lim.Transitions(eng.Transitions),

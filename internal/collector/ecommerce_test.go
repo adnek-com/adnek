@@ -106,8 +106,8 @@ func TestEcommerceInvalid(t *testing.T) {
 }
 
 func TestEcommerceMergesSKULines(t *testing.T) {
-	p := payload{Type: event.TypeOrder, OrderID: "x", Items: []event.Item{{SKU: "a", Price: 10, Quantity: 1}, {SKU: "b", Price: 1},
-		{SKU: "a", Price: 20, Quantity: 3}}}
+	p := payload{WireEvent: event.WireEvent{Type: event.TypeOrder, OrderID: "x", Items: []event.Item{{SKU: "a", Price: 10, Quantity: 1},
+		{SKU: "b", Price: 1}, {SKU: "a", Price: 20, Quantity: 3}}}}
 	ec, err := p.ecommerce(sites.Site{Currency: "EUR"})
 	if err != nil || len(ec.Items) != 2 || ec.Items[0].Quantity != 4 || ec.Items[0].Price != 17.5 {
 		t.Fatalf("got %+v, %v", ec, err)
@@ -115,7 +115,7 @@ func TestEcommerceMergesSKULines(t *testing.T) {
 }
 
 func TestEcommerceSiteWithoutCurrency(t *testing.T) {
-	p := payload{Type: event.TypeOrder, OrderID: "x", Currency: "CHF"}
+	p := payload{WireEvent: event.WireEvent{Type: event.TypeOrder, OrderID: "x", Currency: "CHF"}}
 	ec, err := p.ecommerce(sites.Site{})
 	if err != nil || ec.Currency != "CHF" {
 		t.Fatalf("got %+v, %v", ec, err)

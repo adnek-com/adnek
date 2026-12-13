@@ -1,0 +1,7 @@
+{
+  "description": "Cart update with the cart total and its lines.",
+  "path": "/api/v1/ingest/events",
+  "body": {"site": 1, "type": "cart_update", "url": "https://shop.de/cart", "currency": "EUR", "revenue": 119.8, "items": [{"sku": "A1", "price": 59.9, "quantity": 2}]},
+  "status": 202,
+  "events": [{"type": "cart_update", "ec": {"cur": "EUR", "rev": 119.8, "items": [{"sku": "A1", "price": 59.9, "quantity": 2}]}}]
+}

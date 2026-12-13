@@ -160,15 +160,18 @@ func fromMatomo(r *http.Request, q url.Values) (payload, string, error) {
 		return payload{}, "bot", nil
 	}
 	p := payload{
-		Site: uint32(site), Type: event.TypePageview, URL: q.Get("url"), Ref: q.Get("urlref"),
-		Title: truncate(q.Get("action_name"), maxTitle), ua: ua,
-		Lang:    truncate(cmp.Or(q.Get("lang"), firstLanguage(r.Header.Get("Accept-Language"))), maxLang),
-		Consent: q.Get("consent") == "1",
-		Props:   map[string]string{},
+		WireEvent: event.WireEvent{
+			Site: uint32(site), Type: event.TypePageview, URL: q.Get("url"), Ref: q.Get("urlref"),
+			Title:   truncate(q.Get("action_name"), maxTitle),
+			Lang:    truncate(cmp.Or(q.Get("lang"), firstLanguage(r.Header.Get("Accept-Language"))), maxLang),
+			Consent: q.Get("consent") == "1",
+			Props:   map[string]string{},
+			TS:      matomoTime(q.Get("cdt")), // queued requests of the mobile SDKs (matomo_apps.go)
+		},
+		ua: ua,
 		// matomo.js resends the stored attribution campaign on every hit; enrich uses it only when the
 		// page URL carries no campaign parameter (internal/enrich/campaign.go).
 		rcn: truncate(q.Get("_rcn"), maxPropValue), rck: truncate(q.Get("_rck"), maxPropValue),
-		TS: matomoTime(q.Get("cdt")), // queued requests of the mobile SDKs (matomo_apps.go)
 	}
 	if s := q.Get("res"); screenRe.MatchString(s) {
 		p.Screen = s

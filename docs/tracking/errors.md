@@ -631,7 +631,7 @@ This is not legal advice; check the wording and the legal basis with your data p
 | `release` / `env` / `route` | 64 / 32 / 200 characters |
 | Browser | 10 errors per page load, each distinct error once |
 | Per website | `ADNEK_EXCEPTION_RATE` errors per second (default 50, burst 500); more are dropped with the reason `exception_rate` in Settings › Tracking & snippets › Status ([abuse limits](../configuration.md#abuse-limits)) |
-| Ingest token | `ADNEK_INGEST_RATE` / `ADNEK_INGEST_BURST` events per second per token (default 200, burst 2,000) ([server-side tracking](server-side.md#ingest-token-backends)) |
+| Ingest token | `ADNEK_INGEST_RATE` / `ADNEK_INGEST_BURST` events per second per token (default 200, burst 2,000) ([server-side tracking](server-side.md#credentials)) |
 | Request | 1–50 events, 64 KiB body |
 | Stack traces kept | one per group and release |
 

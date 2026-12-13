@@ -1,0 +1,8 @@
+{
+  "description": "Anonymous pageview (site 1, shop.de): request address anonymised to /24, request user agent, server time.",
+  "path": "/api/v1/ingest/events",
+  "body": {"site": 1, "type": "pageview", "url": "https://shop.de/pricing?utm_source=news", "ref": "https://google.com/", "title": "Pricing", "screen": "1920x1080", "lang": "de-DE"},
+  "status": 202,
+  "events": [{"org": 9, "site": 1, "type": "pageview", "url": "https://shop.de/pricing?utm_source=news", "ref": "https://google.com/", "title": "Pricing",
+    "screen": "1920x1080", "lang": "de-DE", "ip": "198.51.100.0", "ua": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36", "ts": "2026-03-04T10:00:00Z"}]
+}

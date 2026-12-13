@@ -1,0 +1,7 @@
+{
+  "description": "Page engagement: engaged ms, the page id as name, Web Vitals and scroll depth (rounded).",
+  "path": "/api/v1/ingest/events",
+  "body": {"site": 1, "type": "page_engagement", "url": "https://shop.de/", "name": "lx3k2", "engaged": 15000, "props": {"lcp": "1200.5", "scroll": "74.6"}},
+  "status": 202,
+  "events": [{"type": "page_engagement", "name": "lx3k2", "dur": 15000, "props": {"lcp": "1200.5", "scroll": "75"}}]
+}

@@ -1,0 +1,9 @@
+{
+  "description": "A revoked, unknown or non-ingest token is a 401 for the whole request.",
+  "path": "/api/v1/ingest/events",
+  "headers": {"Authorization": "Bearer adks_AUcNebnzS10ErNkaTMZuLswUQewzusHD1RjpFmFXADO3lVWNX"},
+  "body": {"site": 1, "type": "pageview", "url": "https://shop.de/"},
+  "status": 401,
+  "response": {"title": "Unauthorized"},
+  "response_headers": {"WWW-Authenticate": "Bearer realm=\"adnek ingest\""}
+}

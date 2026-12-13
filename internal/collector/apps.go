@@ -111,30 +111,33 @@ func validateApp(site sites.Site, p *payload) error {
 		}
 	}
 	if p.Type != event.TypeException {
-		p.Stack = ""
+		p.Stack, p.Release, p.Env, p.Route = "", "", "", "" // release, env and route are stored on exceptions only
 		return nil
 	}
-	p.Name = scrub(stripInvisible(p.Name, false))
+	// Query strings and fragments of URLs in the texts and of the page URL are never stored (ingest.go).
+	p.URL = cutQuery(p.URL)
+	p.Name = scrub(stripURLQueries(stripInvisible(p.Name, false)))
 	if strings.TrimSpace(p.Name) == "" || utf8.RuneCountInString(p.Name) > maxName {
 		return fmt.Errorf("name is required for type exception: the exception type (max %d characters)", maxName)
 	}
-	props := make(map[string]string, len(p.Props)+1)
+	props := make(map[string]string, len(p.Props)+4)
 	for k, v := range p.Props {
 		if k != event.PropFingerprint { // set by ingest
 			props[k] = v
 		}
 	}
 	if m, ok := props[event.PropMessage]; ok {
-		props[event.PropMessage] = truncate(scrub(stripInvisible(m, false)), maxPropValue)
+		props[event.PropMessage] = truncate(scrub(stripURLQueries(stripInvisible(m, false))), maxPropValue)
 	}
 	props[event.PropFatal] = "0"
 	if f := p.Props[event.PropFatal]; f == "1" || f == "true" {
 		props[event.PropFatal] = "1"
 	}
+	exceptionFields(site, p, props) // source, release, env, route (ingest.go)
 	p.Props = props
 	// ponytail: a longer stack is cut, not rejected (deep recursion still yields a crash report); its top frames,
 	// which the fingerprint reads, come first.
-	p.Stack = cutBytes(scrub(stripInvisible(p.Stack, true)), maxStack)
+	p.Stack = cutBytes(scrub(stripURLQueries(stripInvisible(p.Stack, true))), maxStack)
 	return nil
 }
 

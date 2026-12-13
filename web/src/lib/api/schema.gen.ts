@@ -431,6 +431,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/ingest/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Send tracking events
+         * @description One event or an array of 1 to 50 (docs/tracking/server-side.md). Credentials, in this order: `Authorization: Bearer adks_…` (a service token with ingest:write on the event's site: no host check, visitor overrides ip, ua, dnt and route, ts without sent correction, rate limit per token), a publishable key (`key` per event or `?key=`; one site, optional allowed origins), or none (anonymous, the same as POST /api/event). The collector answers 202 as soon as the events are queued, also for events it drops on purpose (bots, opt-out, Do Not Track, exclusions, consent, no_key, key_origin, exception_rate: see the drop counts of the site). Served by the collector role; the browser snippet never sends a token.
+         */
+        post: operations["ingestEvents"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/instance/audit-events": {
         parameters: {
             query?: never;
@@ -2353,6 +2373,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/sites/{id}/keys": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the publishable keys of a site
+         * @description Active keys first, then revoked ones. Publishable keys (adkw_…) identify the integration that sends events to POST /api/v1/ingest/events or /api/event (body field key or ?key=): they are public (page source, app binaries), belong to one website or app, and several can be active at once, so a key can be rotated with overlap and revoked without touching the site id. With the privacy setting accept_without_key off, events without a key or ingest token are dropped. Collectors pick up changes within the site refresh interval (default 30 s). Server-side integrations use a service token with ingest:write instead.
+         */
+        get: operations["listSiteKeys"];
+        put?: never;
+        /**
+         * Create a publishable key
+         * @description The response carries the key once (key); only its hash is stored. Groups have no keys. Publishable keys (adkw_…) identify the integration that sends events to POST /api/v1/ingest/events or /api/event (body field key or ?key=): they are public (page source, app binaries), belong to one website or app, and several can be active at once, so a key can be rotated with overlap and revoked without touching the site id. With the privacy setting accept_without_key off, events without a key or ingest token are dropped. Collectors pick up changes within the site refresh interval (default 30 s). Server-side integrations use a service token with ingest:write instead.
+         */
+        post: operations["createSiteKey"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sites/{id}/keys/{key_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Revoke a publishable key
+         * @description Events with the key are rejected (400) once the collectors refreshed (default within 30 s). The key stays listed as revoked. Publishable keys (adkw_…) identify the integration that sends events to POST /api/v1/ingest/events or /api/event (body field key or ?key=): they are public (page source, app binaries), belong to one website or app, and several can be active at once, so a key can be rotated with overlap and revoked without touching the site id. With the privacy setting accept_without_key off, events without a key or ingest token are dropped. Collectors pick up changes within the site refresh interval (default 30 s). Server-side integrations use a service token with ingest:write instead.
+         */
+        delete: operations["revokeSiteKey"];
+        options?: never;
+        head?: never;
+        /**
+         * Rename a publishable key or change its allowed origins
+         * @description Omitted fields stay; revoked keys cannot be changed. Publishable keys (adkw_…) identify the integration that sends events to POST /api/v1/ingest/events or /api/event (body field key or ?key=): they are public (page source, app binaries), belong to one website or app, and several can be active at once, so a key can be rotated with overlap and revoked without touching the site id. With the privacy setting accept_without_key off, events without a key or ingest token are dropped. Collectors pick up changes within the site refresh interval (default 30 s). Server-side integrations use a service token with ingest:write instead.
+         */
+        patch: operations["updateSiteKey"];
+        trace?: never;
+    };
     "/api/v1/sites/{id}/live": {
         parameters: {
             query?: never;
@@ -2977,6 +3045,16 @@ export interface components {
         AnnotationsOutputBody: {
             annotations: components["schemas"]["Annotation"][];
         };
+        App: {
+            build?: string;
+            device?: string;
+            device_type?: string;
+            os?: string;
+            os_version?: string;
+            platform?: string;
+            sdk?: string;
+            version?: string;
+        };
         Attribution: {
             /**
              * Format: int64
@@ -3110,6 +3188,10 @@ export interface components {
             events: components["schemas"]["AuditEventInfo"][];
             /** @description Pass as cursor for older events; absent on the last page */
             next_cursor?: string;
+        };
+        Brand: {
+            brand: string;
+            version: string;
         };
         CalcMetric: {
             /** Format: date-time */
@@ -3404,6 +3486,35 @@ export interface components {
             tracking_host_strict: boolean;
             /** @description Whether visitor-level data (visits log, profiles) may be read on this site */
             visitor_log_enabled: boolean;
+        };
+        CreatedSiteKey: {
+            /** @description Origins (scheme://host[:port]) browsers may send events with this key from; other Origin headers are dropped (reason key_origin). Requests without an Origin header (apps, servers) are accepted. Empty: any origin. */
+            allowed_origins: string[];
+            /** Format: date-time */
+            created_at: string;
+            /**
+             * Format: int64
+             * @description User id of the creator; 0 if unknown or deleted.
+             */
+            created_by: number;
+            /** Format: int64 */
+            id: number;
+            /** @description The publishable key (adkw_…). Shown only once; only its SHA-256 is stored. */
+            key: string;
+            /** @description The last four characters of the key. */
+            last4: string;
+            /**
+             * Format: date-time
+             * @description When an event last arrived with the key (updated at most once per minute); null if never.
+             */
+            last_used_at: string | null;
+            /** @description Display name, e.g. Website snippet or iOS app. */
+            name: string;
+            /**
+             * Format: date-time
+             * @description When the key was revoked; null while active.
+             */
+            revoked_at: string | null;
         };
         CreatedToken: {
             /** Format: date-time */
@@ -4387,6 +4498,13 @@ export interface components {
         GoalsOutputBody: {
             goals: components["schemas"]["Goal"][];
         };
+        Hints: {
+            brands?: components["schemas"]["Brand"][] | null;
+            fullVersionList?: components["schemas"]["Brand"][] | null;
+            model?: string;
+            platform?: string;
+            platformVersion?: string;
+        };
         Insights: {
             /**
              * Format: double
@@ -4488,6 +4606,15 @@ export interface components {
             site_id: number;
             visitor_data?: boolean;
         };
+        Item: {
+            category?: string;
+            name?: string;
+            /** Format: double */
+            price?: number;
+            /** Format: int32 */
+            quantity?: number;
+            sku: string;
+        };
         JourneyAssist: {
             /**
              * Format: int64
@@ -4567,6 +4694,33 @@ export interface components {
             sites: components["schemas"]["JourneySite"][];
             /** Format: int64 */
             window_days: number;
+        };
+        Key: {
+            /** @description Origins (scheme://host[:port]) browsers may send events with this key from; other Origin headers are dropped (reason key_origin). Requests without an Origin header (apps, servers) are accepted. Empty: any origin. */
+            allowed_origins: string[];
+            /** Format: date-time */
+            created_at: string;
+            /**
+             * Format: int64
+             * @description User id of the creator; 0 if unknown or deleted.
+             */
+            created_by: number;
+            /** Format: int64 */
+            id: number;
+            /** @description The last four characters of the key. */
+            last4: string;
+            /**
+             * Format: date-time
+             * @description When an event last arrived with the key (updated at most once per minute); null if never.
+             */
+            last_used_at: string | null;
+            /** @description Display name, e.g. Website snippet or iOS app. */
+            name: string;
+            /**
+             * Format: date-time
+             * @description When the key was revoked; null while active.
+             */
+            revoked_at: string | null;
         };
         LoginInputBody: {
             email: string;
@@ -5025,6 +5179,8 @@ export interface components {
             points: components["schemas"]["Point"][];
         };
         Privacy: {
+            /** @description Accept events that carry neither a publishable key (adkw_…) nor an ingest token. Off: such events are dropped (reason no_key) on every tracking endpoint, so only integrations with a key or token reach the site. */
+            accept_without_key: boolean;
             /** @description Extra host names whose pages may send events for this site (each with its subdomains), e.g. a staging host or localhost. The site domain and its subdomains are always allowed; events from other hosts are dropped. */
             allowed_hosts: string[];
             /**
@@ -5073,6 +5229,8 @@ export interface components {
             user_id_enabled: boolean;
         };
         PrivacyPatch: {
+            /** @description Accept events without a publishable key or ingest token (off: dropped, reason no_key). */
+            accept_without_key?: boolean;
             allowed_hosts?: string[];
             /** @enum {string} */
             consent_mode?: "optional" | "cookieless" | "required";
@@ -6090,6 +6248,20 @@ export interface components {
             role: "site_admin" | "analyst" | "viewer";
             visitor_data?: boolean;
         };
+        SiteKeyCreateInputBody: {
+            /** @description Origins such as https://www.example.com that browsers may use the key from; empty: any. */
+            allowed_origins?: string[] | null;
+            /** @description Display name, e.g. Website snippet or iOS app. */
+            name: string;
+        };
+        SiteKeyPatchInputBody: {
+            /** @description Replaces the stored list; empty: any origin. */
+            allowed_origins?: string[];
+            name?: string;
+        };
+        SiteKeysOutputBody: {
+            keys: components["schemas"]["Key"][];
+        };
         SitePatch: {
             /** @description Websites and apps: include in (true) or exclude from (false) the organization's cross-site visitors setting. Ids already stored keep their scope. */
             cross_site?: boolean;
@@ -6786,6 +6958,101 @@ export interface components {
             /** Format: int64 */
             id: number;
             name: string;
+        };
+        WireEvent: {
+            /** @description App context (app sites only). */
+            app?: components["schemas"]["App"];
+            /** @description The visitor consented: vid is used as visitor id (consent mode optional), events without it are dropped in consent mode required. */
+            consent?: boolean;
+            /** @description ISO 4217 code of the amounts; default the site currency. */
+            currency?: string;
+            /** Format: double */
+            discount?: number;
+            /** @description Ingest token only: the visitor sent Do Not Track or Global Privacy Control. */
+            dnt?: boolean;
+            /** @description Client event id, a random UUID v4 kept per event: a retried event is stored once. */
+            eid?: string;
+            /**
+             * Format: double
+             * @description page_engagement: engaged time in milliseconds.
+             */
+            engaged?: number;
+            /** @description exception: environment such as production or staging (lower-cased, kept as 1-32 characters a-z, 0-9, _ or -, otherwise left out; other types ignore it). */
+            env?: string;
+            /** @description Ingest token only: the visitor's IP address (anonymised by the collector like a request address; visitor id, exclusions and location use it). */
+            ip?: string;
+            /** @description Products of product_view, cart_update and order. */
+            items?: components["schemas"]["Item"][] | null;
+            /** @description Publishable key (adkw_…) of the event's site; ?key= in the URL sets it for every event of the request. */
+            key?: string;
+            /** @description Language tag, e.g. de-DE. */
+            lang?: string;
+            /** @description event: the event name (1-200 characters); outlink and download: the target http(s) URL; exception: the exception type (1-200 characters); page_engagement: the page id. Ignored for other types. */
+            name?: string;
+            /** @description order and refund: the order id. */
+            order_id?: string;
+            /** @description Up to 30 properties, keys [A-Za-z0-9_.-]{1,64}, values up to 256 characters. search needs props.search, content types props.content_name; exception reads props.message and props.fatal. */
+            props?: {
+                [key: string]: string;
+            };
+            /** @description Referrer URL. */
+            ref?: string;
+            /** @description exception: release of the code that raised it, e.g. 2026.12.13+abc123 (other types ignore it; longer values are cut). Apps fall back to app.version. */
+            release?: string;
+            /**
+             * Format: double
+             * @description order: grand total; refund: refunded amount; cart_update: cart total.
+             */
+            revenue?: number;
+            /** @description exception, ingest token only: route template such as /users/:id (longer values are cut). */
+            route?: string;
+            /** @description Screen size, e.g. 1920x1080. */
+            screen?: string;
+            /**
+             * Format: int64
+             * @description Client clock at send time (Unix milliseconds): corrects ts for a device clock that is off. Ignored with an ingest token.
+             */
+            sent?: number;
+            /** Format: double */
+            shipping?: number;
+            /**
+             * Format: int32
+             * @description Id of the website or app (site_id); it must exist.
+             */
+            site: number;
+            /** @description exception: the stack trace (cut at 16 KiB, scrubbed of e-mail and IP addresses, long digit runs and URL query strings). */
+            stack?: string;
+            /** Format: double */
+            subtotal?: number;
+            /** Format: double */
+            tax?: number;
+            /** @description Page title. */
+            title?: string;
+            /**
+             * Format: int64
+             * @description Event time (Unix milliseconds), at most 24 hours old; older events are dropped. Future times count as now.
+             */
+            ts?: number;
+            /**
+             * @description Event type.
+             * @enum {string}
+             */
+            type: "pageview" | "event" | "outlink" | "download" | "product_view" | "cart_update" | "order" | "refund" | "search" | "page_engagement" | "content_impression" | "content_interaction" | "app_install" | "app_update" | "exception";
+            /** @description Ingest token only: the visitor's user agent (bot filter, exclusions, visitor id, device). */
+            ua?: string;
+            /** @description High-entropy User-Agent Client Hints (navigator.userAgentData). */
+            uadata?: components["schemas"]["Hints"];
+            /** @description User id; kept pseudonymised only with consent on sites that keep user ids. */
+            uid?: string;
+            /** @description Page URL: absolute http(s), on app sites also app://<app id>/<screen>. Without an ingest token it must be on the site's domain, a subdomain or an allowed host. Exceptions lose query string and fragment. */
+            url: string;
+            /**
+             * Format: double
+             * @description Numeric value of an event.
+             */
+            value?: number;
+            /** @description Consented visitor id (16 lower-case hex characters); on app sites without consent the per-launch id. */
+            vid?: string;
         };
     };
     responses: never;
@@ -7737,6 +8004,114 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    ingestEvents: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WireEvent"] | components["schemas"]["WireEvent"][];
+                "text/plain": components["schemas"]["WireEvent"] | components["schemas"]["WireEvent"][];
+            };
+        };
+        responses: {
+            /** @description Accepted (queued, or dropped on purpose). */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid payload: malformed JSON, batch size, or invalid events (all listed in invalid; the batch is rejected as a whole). Also an unknown or revoked key, a key of another site, a site the token does not cover, and ip, ua, dnt or route without a token. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        detail?: string;
+                        /** @description 400 only: every invalid event of the request, by its position. */
+                        invalid?: {
+                            detail?: string;
+                            index?: number;
+                        }[];
+                        title?: string;
+                    };
+                };
+            };
+            /** @description The Authorization header holds no active ingest token (unknown, revoked, expired, or without ingest:write on any site). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        detail?: string;
+                        /** @description 400 only: every invalid event of the request, by its position. */
+                        invalid?: {
+                            detail?: string;
+                            index?: number;
+                        }[];
+                        title?: string;
+                    };
+                };
+            };
+            /** @description Body over 64 KiB. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        detail?: string;
+                        /** @description 400 only: every invalid event of the request, by its position. */
+                        invalid?: {
+                            detail?: string;
+                            index?: number;
+                        }[];
+                        title?: string;
+                    };
+                };
+            };
+            /** @description Rate limit exceeded; see Retry-After. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        detail?: string;
+                        /** @description 400 only: every invalid event of the request, by its position. */
+                        invalid?: {
+                            detail?: string;
+                            index?: number;
+                        }[];
+                        title?: string;
+                    };
+                };
+            };
+            /** @description Queue unavailable; retry. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        detail?: string;
+                        /** @description 400 only: every invalid event of the request, by its position. */
+                        invalid?: {
+                            detail?: string;
+                            index?: number;
+                        }[];
+                        title?: string;
+                    };
                 };
             };
         };
@@ -12258,6 +12633,144 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Insights"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    listSiteKeys: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The website, app or group (site id) */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SiteKeysOutputBody"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    createSiteKey: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The website or app (site id) */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SiteKeyCreateInputBody"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CreatedSiteKey"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    revokeSiteKey: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The website or app (site id) */
+                id: number;
+                /** @description The key id */
+                key_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    updateSiteKey: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The website or app (site id) */
+                id: number;
+                /** @description The key id */
+                key_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SiteKeyPatchInputBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Key"];
                 };
             };
             /** @description Error */

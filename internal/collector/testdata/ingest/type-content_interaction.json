@@ -1,0 +1,7 @@
+{
+  "description": "Content interaction.",
+  "path": "/api/v1/ingest/events",
+  "body": {"site": 1, "type": "content_interaction", "url": "https://shop.de/", "props": {"content_name": "Hero", "content_target": "https://shop.de/sale"}},
+  "status": 202,
+  "events": [{"type": "content_interaction", "props": {"content_name": "Hero", "content_target": "https://shop.de/sale"}}]
+}

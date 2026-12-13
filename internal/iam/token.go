@@ -9,8 +9,10 @@ import (
 	"strings"
 )
 
-// Token prefixes (§6.1). OAuth tokens (adko_, adkr_) are issued and verified by internal/oauth.
+// Token prefixes (§6.1). OAuth tokens (adko_, adkr_) are issued and verified by internal/oauth; publishable keys
+// (adkw_, public, one site each) are site settings that only the collector accepts (sites.Key).
 const (
+	PrefixPublishable  = "adkw_"
 	PrefixPersonal     = "adkp_"
 	PrefixService      = "adks_"
 	PrefixOAuthAccess  = "adko_"
@@ -24,7 +26,7 @@ const (
 	legacyLen  = len(PrefixLegacy) + 43 // base64url of 32 bytes
 )
 
-// NewToken returns a token "adk{p|s|o|r}_<43 base62><6 base62 CRC-32>" (54 characters, §6.2).
+// NewToken returns a token "adk{p|s|o|r|w}_<43 base62><6 base62 CRC-32>" (54 characters, §6.2).
 func NewToken(prefix string) string {
 	var b strings.Builder
 	b.WriteString(prefix)
@@ -55,7 +57,7 @@ func checksum(s string) string {
 func ParseToken(s string) (prefix string, ok bool) {
 	switch {
 	case len(s) == tokenLen && (strings.HasPrefix(s, PrefixPersonal) || strings.HasPrefix(s, PrefixService) ||
-		strings.HasPrefix(s, PrefixOAuthAccess) || strings.HasPrefix(s, PrefixOAuthRefresh)):
+		strings.HasPrefix(s, PrefixOAuthAccess) || strings.HasPrefix(s, PrefixOAuthRefresh) || strings.HasPrefix(s, PrefixPublishable)):
 		for _, c := range s[5:] {
 			if !strings.ContainsRune(base62, c) {
 				return "", false

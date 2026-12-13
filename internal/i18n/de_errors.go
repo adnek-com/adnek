@@ -84,6 +84,7 @@ var deErrors = map[string]string{ //nolint:gosec // G101 false positive: German 
 	"webhook":          "Webhook",
 	"goal":             "Ziel",
 	"custom dimension": "Eigene Dimension",
+	"key":              "Schlüssel",
 
 	// Authentication, authorization, limits (access.go).
 	"missing or invalid credential":                          "Anmeldedaten fehlen oder sind ungültig",
@@ -174,6 +175,8 @@ var deErrors = map[string]string{ //nolint:gosec // G101 false positive: German 
 	"preferences are not available":                           "Präferenzen sind nicht verfügbar",
 	"privacy settings are not available":                      "Datenschutzeinstellungen sind nicht verfügbar",
 	"privacy settings unavailable":                            "Datenschutzeinstellungen nicht verfügbar",
+	"publishable keys are not available":                      "Öffentliche Schlüssel sind nicht verfügbar",
+	"publishable keys unavailable":                            "Öffentliche Schlüssel nicht verfügbar",
 	"realtime is not available":                               "Echtzeit ist nicht verfügbar",
 	"saved reports are not available":                         "Gespeicherte Berichte sind nicht verfügbar",
 	"saved reports, annotations and groups are not available": "Gespeicherte Berichte, Anmerkungen und Gruppen sind nicht verfügbar",

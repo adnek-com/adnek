@@ -34,7 +34,7 @@ func (h *harness) matomo(method, target, body string, hdr map[string]string) *ht
 
 func TestMatomoMapping(t *testing.T) {
 	const base = "idsite=1&rec=1&url=https%3A%2F%2Fshop.de%2Fp&urlref=https%3A%2F%2Fgoogle.com%2F&res=1920x1080&_id=0123456789ABCDEF&uid=alice%40x.de&cip=1.2.3.4&cdt=2020-01-01&cid=ffffffffffffffff&send_image=0"
-	pv := payload{Site: 1, Type: "pageview", URL: "https://shop.de/p", Ref: "https://google.com/", Screen: "1920x1080", Lang: "de-DE"}
+	pv := payload{WireEvent: event.WireEvent{Site: 1, Type: "pageview", URL: "https://shop.de/p", Ref: "https://google.com/", Screen: "1920x1080", Lang: "de-DE"}}
 	with := func(f func(*payload)) payload { p := pv; f(&p); return p }
 	for _, tc := range []struct {
 		name, q string

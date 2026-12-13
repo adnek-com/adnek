@@ -16,6 +16,7 @@ sql:
       - internal/storage/postgres/tracking.sql
       - internal/storage/postgres/reports.sql
       - internal/storage/postgres/sso.sql
+      - internal/storage/postgres/sitekeys.sql
     gen:
       go:
         package: pgdb

@@ -1,0 +1,7 @@
+{
+  "description": "Requests without an Origin header (apps, servers) pass a key with allowed origins.",
+  "path": "/api/v1/ingest/events",
+  "body": {"site": 5, "type": "pageview", "url": "https://locked.example/", "key": "adkw_RuvRLMjhcmxnMBDRxlHozrwojfBalQSXBecccHP8Zmg30ZNk8"},
+  "status": 202,
+  "events": [{"site": 5}]
+}

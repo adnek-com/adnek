@@ -1,0 +1,7 @@
+{
+  "description": "Custom event with value and props.",
+  "path": "/api/v1/ingest/events",
+  "body": {"site": 1, "type": "event", "name": "signup", "url": "https://shop.de/", "value": 12.5, "props": {"plan": "pro"}},
+  "status": 202,
+  "events": [{"type": "event", "name": "signup", "value": 12.5, "props": {"plan": "pro"}}]
+}

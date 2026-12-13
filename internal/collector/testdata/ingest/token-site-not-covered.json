@@ -1,0 +1,8 @@
+{
+  "description": "A site outside the token's ingest:write is an invalid event (400), not a 401.",
+  "path": "/api/v1/ingest/events",
+  "headers": {"Authorization": "Bearer adks_50biN13DnTXTWWgg11QsjASUkmc5GyzRAlxneR34PNw4cQC74"},
+  "body": {"site": 3, "type": "pageview", "url": "https://www.example.org/"},
+  "status": 400,
+  "response": {"detail": "site is not covered by the ingest token (ingest:write)", "invalid": [{"index": 0, "detail": "site is not covered by the ingest token (ingest:write)"}]}
+}

@@ -1,0 +1,7 @@
+{
+  "description": "Product view with exactly one item.",
+  "path": "/api/v1/ingest/events",
+  "body": {"site": 1, "type": "product_view", "url": "https://shop.de/p/a1", "currency": "EUR", "items": [{"sku": "A1", "name": "Shoe", "price": 59.9}]},
+  "status": 202,
+  "events": [{"type": "product_view", "ec": {"cur": "EUR", "items": [{"sku": "A1", "name": "Shoe", "price": 59.9}]}}]
+}

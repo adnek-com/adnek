@@ -1,0 +1,9 @@
+{
+  "description": "?key= applies to every event of the request, also on /api/event; a key with allowed origins accepts a listed Origin.",
+  "path": "/api/event",
+  "query": "key=adkw_RuvRLMjhcmxnMBDRxlHozrwojfBalQSXBecccHP8Zmg30ZNk8",
+  "headers": {"Origin": "https://locked.example"},
+  "body": [{"site": 5, "type": "pageview", "url": "https://locked.example/"}, {"site": 5, "type": "event", "name": "cta", "url": "https://locked.example/"}],
+  "status": 202,
+  "events": [{"site": 5, "type": "pageview"}, {"site": 5, "type": "event", "name": "cta"}]
+}

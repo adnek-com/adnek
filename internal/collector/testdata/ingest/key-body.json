@@ -1,0 +1,7 @@
+{
+  "description": "A publishable key in the body admits an event to a site that accepts none without one.",
+  "path": "/api/v1/ingest/events",
+  "body": {"site": 5, "type": "pageview", "url": "https://locked.example/", "key": "adkw_NjFr8Up84AsZRN3IpyJlQt2OcdVH4V7CWamfpzXKPWl1IwBKY"},
+  "status": 202,
+  "events": [{"site": 5, "type": "pageview", "url": "https://locked.example/"}]
+}

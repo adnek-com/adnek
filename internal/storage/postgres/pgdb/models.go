@@ -562,6 +562,7 @@ type Site struct {
 	Features            []string
 	CrossSite           bool
 	AllSites            bool
+	AcceptWithoutKey    bool
 }
 
 type SiteGrant struct {
@@ -592,6 +593,20 @@ type SiteGroupMember struct {
 	SiteID  int32
 	OrgID   int32
 	GroupID int32
+}
+
+type SiteKey struct {
+	ID             int64
+	OrgID          int32
+	SiteID         int32
+	Name           string
+	Hash           string
+	Last4          string
+	AllowedOrigins []string
+	CreatedBy      pgtype.Int8
+	CreatedAt      time.Time
+	LastUsedAt     *time.Time
+	RevokedAt      *time.Time
 }
 
 type SiteRollup struct {

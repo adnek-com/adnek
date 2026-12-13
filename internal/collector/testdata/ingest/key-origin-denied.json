@@ -1,0 +1,9 @@
+{
+  "description": "A browser Origin outside the key's allowed origins is dropped (202, reason key_origin).",
+  "path": "/api/v1/ingest/events",
+  "query": "key=adkw_RuvRLMjhcmxnMBDRxlHozrwojfBalQSXBecccHP8Zmg30ZNk8&adnek_debug=1",
+  "headers": {"Origin": "https://evil.example"},
+  "body": {"site": 5, "type": "pageview", "url": "https://locked.example/"},
+  "status": 202,
+  "response_headers": {"X-Adnek-Drop": "key_origin"}
+}

@@ -1,0 +1,6 @@
+{
+  "description": "ts older than 24 hours is dropped (202).",
+  "path": "/api/v1/ingest/events",
+  "body": {"site": 1, "type": "event", "name": "late", "url": "https://shop.de/", "ts": 1772528400000},
+  "status": 202
+}

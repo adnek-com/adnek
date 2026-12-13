@@ -1,0 +1,8 @@
+{
+  "description": "A site with accept_without_key off drops anonymous events (202, reason no_key), on both paths.",
+  "path": "/api/event",
+  "query": "adnek_debug=1",
+  "body": {"site": 5, "type": "pageview", "url": "https://locked.example/"},
+  "status": 202,
+  "response_headers": {"X-Adnek-Drop": "no_key"}
+}

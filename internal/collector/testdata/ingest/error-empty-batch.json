@@ -1,0 +1,7 @@
+{
+  "description": "A batch holds 1 to 50 events.",
+  "path": "/api/v1/ingest/events",
+  "body": [],
+  "status": 400,
+  "response": {"detail": "batch must contain 1 to 50 events"}
+}

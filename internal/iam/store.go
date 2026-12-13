@@ -226,6 +226,11 @@ type Store interface {
 	CreateToken(ctx context.Context, t Token) (Token, error)
 	TokenByHash(ctx context.Context, hash string) (Token, error) // any state; bumps last_used_at at most once per minute
 	RevokeToken(ctx context.Context, orgID uint32, id int64) error
+	// IngestTokens lists the unrevoked, unexpired service tokens whose scopes may hold ingest:write, with owner state
+	// (the collector's token registry, ingest.go). TouchTokens sets last_used_at of the given tokens to now, at most once
+	// a minute each.
+	IngestTokens(ctx context.Context) ([]Token, error)
+	TouchTokens(ctx context.Context, ids []int64) error
 
 	// Migration step M2
 	UnownedTokens(ctx context.Context) ([]Token, error)

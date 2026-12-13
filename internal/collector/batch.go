@@ -57,8 +57,9 @@ func invalidPayload(w http.ResponseWriter, err error) {
 }
 
 // decodeValid decodes a request body (decode) and validates every event that decoded. The request is rejected as a
-// whole if one event is invalid; the batchError lists them all, decoding and validation errors alike.
-func (c *Collector) decodeValid(ctx context.Context, body []byte) ([]payload, error) {
+// whole if one event is invalid; the batchError lists them all, decoding and validation errors alike. prepare sets the
+// request's credential on each decoded event before validation.
+func (c *Collector) decodeValid(ctx context.Context, body []byte, prepare func(*payload)) ([]payload, error) {
 	ps, err := decode(body)
 	var errs batchError
 	if err != nil && !errors.As(err, &errs) {
@@ -72,7 +73,10 @@ func (c *Collector) decodeValid(ctx context.Context, body []byte) ([]payload, er
 	for i := range ps {
 		if e, ok := bad[i]; ok {
 			out = append(out, e)
-		} else if err := c.validateOne(ctx, &ps[i]); err != nil {
+			continue
+		}
+		prepare(&ps[i])
+		if err := c.validateOne(ctx, &ps[i]); err != nil {
 			out.add(i, len(ps), err)
 		}
 	}

@@ -58,6 +58,8 @@ type Privacy struct {
 	// both apply only to events sent with consent.
 	CrossDomain   bool `json:"cross_domain_linking" doc:"Continue consented visits across the site's domains: the tracker adds a short-lived visitor parameter (adnek_xd) to links to the site domain and allowed hosts. Cookieless visits continue across them without it."`
 	UserIDEnabled bool `json:"user_id_enabled" doc:"Keep user ids sent with adnek('setUserId') on events with consent, pseudonymised (HMAC-SHA256 with the server secret, per site); the raw id is never stored."`
+	// AcceptWithoutKey: events without a publishable key or ingest token are accepted (keys.go).
+	AcceptWithoutKey bool `json:"accept_without_key" doc:"Accept events that carry neither a publishable key (adkw_…) nor an ingest token. Off: such events are dropped (reason no_key) on every tracking endpoint, so only integrations with a key or token reach the site."`
 }
 
 // Consent modes (Privacy.ConsentMode, docs/privacy-and-compliance.md).
@@ -89,7 +91,7 @@ func (s Site) PrivacySettings() Privacy {
 func DefaultPrivacy() Privacy {
 	return Privacy{RetentionMonths: DefaultRetentionMonths, RespectDNT: true,
 		ExcludedIPs: []string{}, ExcludedUserAgents: []string{}, ExcludedQueryParams: []string{}, AllowedHosts: []string{},
-		ReferralExclusions: []string{}, ConsentMode: ConsentOptional, LocationDetail: LocationCity}
+		ReferralExclusions: []string{}, ConsentMode: ConsentOptional, LocationDetail: LocationCity, AcceptWithoutKey: true}
 }
 
 // Validate normalises the lists in place (trimmed, empty entries and duplicates dropped, user agents and

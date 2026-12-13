@@ -34,6 +34,7 @@ func (db *DB) ListSitesWithPrivacy(ctx context.Context) ([]sites.Site, error) {
 		p.ConsentMode, p.LocationDetail = r.ConsentMode, r.LocationDetail
 		p.CrossDomain, p.UserIDEnabled = r.CrossDomainLinking, r.UserIDEnabled
 		p.ReferralExclusions = nonNil(r.ReferralExclusions)
+		p.AcceptWithoutKey = r.AcceptWithoutKey
 		byID[uint32(r.ID)] = p
 		search[uint32(r.ID)] = strings.Join(r.SearchParams, ",")
 	}
@@ -66,6 +67,7 @@ func (db *DB) GetPrivacy(ctx context.Context, orgID, siteID uint32) (sites.Priva
 	p.ConsentMode, p.LocationDetail = r.ConsentMode, r.LocationDetail
 	p.CrossDomain, p.UserIDEnabled = r.CrossDomainLinking, r.UserIDEnabled
 	p.ReferralExclusions = nonNil(r.ReferralExclusions)
+	p.AcceptWithoutKey = r.AcceptWithoutKey
 	return p, nil
 }
 
@@ -92,6 +94,7 @@ func (db *DB) UpdatePrivacy(ctx context.Context, orgID, siteID uint32, p sites.P
 		ConsentMode: p.ConsentMode, LocationDetail: p.LocationDetail,
 		CrossDomainLinking: p.CrossDomain, UserIDEnabled: p.UserIDEnabled,
 		ReferralExclusions: p.ReferralExclusions,
+		AcceptWithoutKey:   p.AcceptWithoutKey,
 	})
 	var pgErr *pgconn.PgError
 	switch {
@@ -107,6 +110,7 @@ func (db *DB) UpdatePrivacy(ctx context.Context, orgID, siteID uint32, p sites.P
 	out.ConsentMode, out.LocationDetail = r.ConsentMode, r.LocationDetail
 	out.CrossDomain, out.UserIDEnabled = r.CrossDomainLinking, r.UserIDEnabled
 	out.ReferralExclusions = nonNil(r.ReferralExclusions)
+	out.AcceptWithoutKey = r.AcceptWithoutKey
 	return out, nil
 }
 
