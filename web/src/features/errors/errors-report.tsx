@@ -730,6 +730,11 @@ function GroupActions({ g, wide }: { g: ExceptionGroup; wide: boolean }) {
   const closed = g.state === 'resolved' || g.state === 'ignored'
   const copyMarkdown = () => void copyText(errorMarkdown(g, window.location.href), t('Markdown'))
   const ignore = canTriage && !closed
+  // A failed attempt's error belongs to that attempt: closing or reopening the dialog clears it.
+  const show = (m: Opened) => {
+    set.reset()
+    setOpen(m)
+  }
   const primary =
     canTriage &&
     (closed ? (
@@ -753,7 +758,7 @@ function GroupActions({ g, wide }: { g: ExceptionGroup; wide: boolean }) {
         {t('Reopen')}
       </Button>
     ) : (
-      <Button variant="primary" aria-haspopup="dialog" onClick={() => setOpen('resolve')}>
+      <Button variant="primary" aria-haspopup="dialog" onClick={() => show('resolve')}>
         {t('Resolve…')}
       </Button>
     ))
@@ -766,7 +771,7 @@ function GroupActions({ g, wide }: { g: ExceptionGroup; wide: boolean }) {
             {t('Copy as Markdown')}
           </Button>
           {ignore && (
-            <Button aria-haspopup="dialog" onClick={() => setOpen('ignore')}>
+            <Button aria-haspopup="dialog" onClick={() => show('ignore')}>
               {t('Ignore…')}
             </Button>
           )}
@@ -791,7 +796,7 @@ function GroupActions({ g, wide }: { g: ExceptionGroup; wide: boolean }) {
                 {t('Copy as Markdown')}
               </MenuItem>
               {ignore && (
-                <MenuItem onSelect={() => setOpen('ignore')}>
+                <MenuItem onSelect={() => show('ignore')}>
                   <EyeOff aria-hidden="true" />
                   {t('Ignore…')}
                 </MenuItem>
@@ -804,7 +809,7 @@ function GroupActions({ g, wide }: { g: ExceptionGroup; wide: boolean }) {
         <StateDialog
           mode={open}
           g={g}
-          onClose={() => setOpen(undefined)}
+          onClose={() => show(undefined)}
           onSubmit={(body, done) =>
             set.mutate(body, {
               onSuccess: () => {
@@ -822,6 +827,9 @@ function GroupActions({ g, wide }: { g: ExceptionGroup; wide: boolean }) {
 }
 
 type IgnoreMode = 'forever' | 'time' | 'count'
+
+/** The API's limit for ignore_count. */
+const MAX_IGNORE_COUNT = 1_000_000
 
 /** Resolve (optionally in a release) or ignore (forever, for a time, until n more events). */
 function StateDialog({
@@ -845,9 +853,10 @@ function StateDialog({
   const [days, setDays] = useState('7')
   const [more, setMore] = useState('100')
   const [tried, setTried] = useState(false)
+  const n = Number(more)
   const moreError =
-    how === 'count' && !(Number.isInteger(Number(more)) && Number(more) >= 1)
-      ? t('Enter a whole number of 1 or more.')
+    how === 'count' && !(Number.isInteger(n) && n >= 1 && n <= MAX_IGNORE_COUNT)
+      ? t('Enter a whole number from 1 to {max}.', { max: MAX_IGNORE_COUNT })
       : undefined
 
   function submit(e: FormEvent) {
@@ -892,7 +901,11 @@ function StateDialog({
                   )}
             </DialogDescription>
           </DialogHeader>
-          {error && <p className="text-callout text-danger">{error}</p>}
+          {error && (
+            <p role="alert" className="text-callout text-danger">
+              {error}
+            </p>
+          )}
           {mode === 'resolve' ? (
             <Field
               label={t('In release')}
@@ -920,7 +933,7 @@ function StateDialog({
                 options={[
                   { value: 'forever', label: t('Forever') },
                   { value: 'time', label: t('For a time') },
-                  { value: 'count', label: t('Until n more') },
+                  { value: 'count', label: t('After more events') },
                 ]}
                 className="self-start"
               />

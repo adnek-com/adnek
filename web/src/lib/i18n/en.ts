@@ -3984,6 +3984,7 @@ export const en = {
   // error tracking: Errors report, group states, alerts
   'Visitors with errors': 'Visitors with errors',
   'A new error group appears': 'A new error group appears',
+  'After more events': 'After more events',
   'Affected visitors': 'Affected visitors',
   'All but ignored': 'All but ignored',
   'All environments': 'All environments',
@@ -3997,7 +3998,6 @@ export const en = {
   'Check every': 'Check every',
   'Copy as Markdown': 'Copy as Markdown',
   'Couldn’t reopen': 'Couldn’t reopen',
-  'Enter a whole number of 1 or more.': 'Enter a whole number of 1 or more.',
   Environment: 'Environment',
   Error: 'Error',
   'Error group ignored': 'Error group ignored',
@@ -4056,7 +4056,6 @@ export const en = {
   'The group opens again after this many more events.':
     'The group opens again after this many more events.',
   Unhandled: 'Unhandled',
-  'Until n more': 'Until n more',
   'in {release}': 'in {release}',
   'last seen in {release}': 'last seen in {release}',
   'resolved in {release}': 'resolved in {release}',

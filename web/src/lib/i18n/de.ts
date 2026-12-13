@@ -4004,6 +4004,7 @@ export const de: Catalog = {
   // error tracking: Errors report, group states, alerts
   'Visitors with errors': 'Besucher mit Fehlern',
   'A new error group appears': 'Eine neue Fehlergruppe tritt auf',
+  'After more events': 'Nach weiteren Ereignissen',
   'Affected visitors': 'Betroffene Besucher',
   'All but ignored': 'Alle außer ignorierten',
   'All environments': 'Alle Umgebungen',
@@ -4018,7 +4019,6 @@ export const de: Catalog = {
   'Check every': 'Prüfen pro',
   'Copy as Markdown': 'Als Markdown kopieren',
   'Couldn’t reopen': 'Konnte nicht wieder geöffnet werden',
-  'Enter a whole number of 1 or more.': 'Eine ganze Zahl ab 1 eingeben.',
   Environment: 'Umgebung',
   Error: 'Fehler',
   'Error group ignored': 'Fehlergruppe ignoriert',
@@ -4078,7 +4078,6 @@ export const de: Catalog = {
   'The group opens again after this many more events.':
     'Die Gruppe öffnet sich nach so vielen weiteren Ereignissen wieder.',
   Unhandled: 'Unbehandelt',
-  'Until n more': 'Bis n weitere',
   'in {release}': 'in {release}',
   'last seen in {release}': 'zuletzt gesehen in {release}',
   'resolved in {release}': 'erledigt in {release}',

@@ -314,6 +314,41 @@ describe('Errors report', () => {
     expect(screen.queryByRole('button', { name: 'Show all frames' })).toBeNull()
   })
 
+  it('caps ignore_count and clears a failed attempt’s error when the dialog opens again', async () => {
+    const put = mockApi()
+    put.mockImplementationOnce((() =>
+      Promise.resolve({
+        error: { title: 'Internal Server Error', status: 500 },
+        response: new Response(null, { status: 500 }),
+      })) as never)
+    setWide(true)
+    renderIt(<ErrorGroupPage fingerprint="0123456789abcdef" />)
+    const user = userEvent.setup()
+    await user.click(await screen.findByRole('button', { name: 'Ignore…' }))
+    let dialog = screen.getByRole('dialog', { name: 'Ignore “TypeError”?' })
+    await user.click(within(dialog).getByRole('radio', { name: 'After more events' }))
+    const input = within(dialog).getByRole('textbox', { name: 'More events' })
+    await user.clear(input)
+    await user.type(input, '1000001')
+    await user.click(within(dialog).getByRole('button', { name: 'Ignore' }))
+    expect(within(dialog).getByRole('alert')).toHaveTextContent(
+      'Enter a whole number from 1 to 1,000,000.',
+    )
+    expect(put).not.toHaveBeenCalled()
+    await user.clear(input)
+    await user.type(input, '1000000')
+    await user.click(within(dialog).getByRole('button', { name: 'Ignore' }))
+    expect(put).toHaveBeenCalledWith(
+      '/api/v1/sites/{id}/error-groups/{fingerprint}/state',
+      expect.objectContaining({ body: { state: 'ignored', ignore_count: 1_000_000 } }),
+    )
+    expect(await within(dialog).findByRole('alert')).toBeInTheDocument()
+    await user.click(within(dialog).getByRole('button', { name: 'Cancel' }))
+    await user.click(screen.getByRole('button', { name: 'Ignore…' }))
+    dialog = screen.getByRole('dialog', { name: 'Ignore “TypeError”?' })
+    expect(within(dialog).queryByRole('alert')).toBeNull()
+  })
+
   it('ignores until n more events and hides state actions without the permission', async () => {
     const put = mockApi()
     const { unmount } = renderIt(<ErrorGroupPage fingerprint="0123456789abcdef" />)
@@ -326,7 +361,7 @@ describe('Errors report', () => {
     expect(screen.getByRole('menuitem', { name: 'Copy as Markdown' })).toBeInTheDocument()
     await user.click(screen.getByRole('menuitem', { name: 'Ignore…' }))
     const dialog = screen.getByRole('dialog', { name: 'Ignore “TypeError”?' })
-    await user.click(within(dialog).getByRole('radio', { name: 'Until n more' }))
+    await user.click(within(dialog).getByRole('radio', { name: 'After more events' }))
     await user.click(within(dialog).getByRole('button', { name: 'Ignore' }))
     expect(put).toHaveBeenCalledWith(
       '/api/v1/sites/{id}/error-groups/{fingerprint}/state',
