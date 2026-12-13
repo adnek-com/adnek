@@ -22,8 +22,12 @@ it('keeps every SPA navigation when the next one comes before the deferred pagev
   back({}, '', '/app/reports')
   dispatchEvent(new PopStateEvent('popstate'))
   await vi.advanceTimersByTimeAsync(0)
-  const sent = await Promise.all(beacon.mock.calls.map(async ([, b]) => JSON.parse(await (b as Blob).text())))
-  const paths = sent.filter((p) => p.type === 'pageview').map((p) => new URL(p.url || 'x:').pathname || p.url)
+  const sent = await Promise.all(
+    beacon.mock.calls.map(async ([, b]) => JSON.parse(await (b as Blob).text())),
+  )
+  const paths = sent
+    .filter((p) => p.type === 'pageview')
+    .map((p) => new URL(p.url || 'x:').pathname || p.url)
   expect(sent.filter((p) => p.type === 'pageview')).toHaveLength(4)
   expect(paths.slice(2)).toEqual(['/app/settings', '/app/reports'])
   vi.useRealTimers()
