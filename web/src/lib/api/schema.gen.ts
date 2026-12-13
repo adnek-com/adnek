@@ -2437,6 +2437,66 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/sites/{id}/recordings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Session recordings of a website
+         * @description The recordings that started in the range (site time zone), newest first: start, length, pages, size and the visit they belong to (as in the visits log). Visit filters and segments select by the visit. Paged with next_cursor. Session recordings are visitor-level data: they need visits:read and the site's visitor log switch (403 visitor_data otherwise); every call is audited. Recordings exist only for visitors who consented, with every input value masked (docs/tracking/recordings.md).
+         */
+        get: operations["listRecordings"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sites/{id}/recordings/{recording_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * One session recording
+         * @description A recording's metadata (start, length, pages in order, size) and its visit. The recorded events are served to the web UI's player only. Session recordings are visitor-level data: they need visits:read and the site's visitor log switch (403 visitor_data otherwise); every call is audited. Recordings exist only for visitors who consented, with every input value masked (docs/tracking/recordings.md).
+         */
+        get: operations["getRecording"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sites/{id}/recordings/{recording_id}/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The recorded events of a session recording
+         * @description The rrweb events of a recording as one JSON array, for the web UI's player. Session only: API tokens and MCP get metadata, never the recording itself. Session recordings are visitor-level data: they need visits:read and the site's visitor log switch (403 visitor_data otherwise); every call is audited. Recordings exist only for visitors who consented, with every input value masked (docs/tracking/recordings.md).
+         */
+        get: operations["getRecordingEvents"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/sites/{id}/report.pdf": {
         parameters: {
             query?: never;
@@ -5052,6 +5112,13 @@ export interface components {
              * @enum {string}
              */
             readonly preset: "standard" | "cnil" | "strict_eu" | "custom";
+            /**
+             * Format: int64
+             * @description Share of consented visits recorded when the recordings feature is on, in percent (1-100); 0 means the default, 10.
+             */
+            recording_sample_rate: number;
+            /** @description Show page text in recordings. Off (default): every text is replaced by asterisks. Input values are always masked; elements marked data-adnek-mask stay masked and data-adnek-block are never recorded. */
+            recording_unmask_text: boolean;
             /** @description Host names (each with its subdomains) that never count as a referrer of this site, e.g. checkout.stripe.com or accounts.google.com: a visit arriving from them is direct. Referrers on the site's own (registrable) domain and its allowed hosts never count anyway. */
             referral_exclusions: string[];
             /** @description Drop requests that send Do Not Track (DNT: 1) or Global Privacy Control (Sec-GPC: 1). */
@@ -5088,6 +5155,13 @@ export interface components {
              * @enum {string}
              */
             preset?: "standard" | "cnil" | "strict_eu";
+            /**
+             * Format: int64
+             * @description Share of consented visits recorded (feature recordings), percent.
+             */
+            recording_sample_rate?: number;
+            /** @description Show page text in recordings (default: masked). */
+            recording_unmask_text?: boolean;
             /** @description Hosts that never count as a referrer (payment providers, single sign-on). */
             referral_exclusions?: string[];
             respect_dnt?: boolean;
@@ -5359,6 +5433,39 @@ export interface components {
         };
         RecipientsOutputBody: {
             recipients: components["schemas"]["Recipient"][];
+        };
+        Recording: {
+            /**
+             * Format: int64
+             * @description Stored size, compressed.
+             */
+            bytes: number;
+            /**
+             * Format: int64
+             * @description Seconds from the first to the last recorded event (the visitor's clock).
+             */
+            duration: number;
+            /** @description Recording id for GET /api/v1/sites/{id}/recordings/{recording_id}. */
+            id: string;
+            /**
+             * Format: int64
+             * @description Distinct page paths recorded.
+             */
+            pages: number;
+            /** @description Page paths in the order they were recorded (repeats collapsed, at most 50). */
+            paths: string[];
+            /**
+             * Format: date-time
+             * @description When the first upload of the recording arrived.
+             */
+            start: string;
+            /** @description The visit the recording belongs to (as in the visits log); absent when its events are gone (erased or past retention). */
+            visit?: components["schemas"]["Visit"];
+        };
+        RecordingList: {
+            /** @description Pass as cursor for the next (older) page; absent on the last page. */
+            next_cursor?: string;
+            recordings: components["schemas"]["Recording"][];
         };
         RecoveryCodesOutputBody: {
             /** @description Single-use codes, shown once */
@@ -6630,6 +6737,8 @@ export interface components {
             pageviews: number;
             /** @description true: the visitor id comes from consent and is kept across days; false: cookieless id, which rotates daily at midnight in the site's time zone. */
             persistent_visitor: boolean;
+            /** @description Session recordings of the visit (GET /api/v1/sites/{id}/recordings/{recording_id}), oldest first; empty when none. */
+            recording_ids: string[];
             referrer_host: string;
             region: string;
             /** Format: date-time */
@@ -12431,6 +12540,123 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Realtime"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    listRecordings: {
+        parameters: {
+            query?: {
+                /** @description First day, YYYY-MM-DD, inclusive, in the site's time zone; default today. */
+                from?: string;
+                /** @description Last day, YYYY-MM-DD, inclusive, default today. Max range 366 days. */
+                to?: string;
+                /** @description Visit filters in segment syntax, e.g. country==DE;device_type==mobile (as for listVisits). */
+                filter?: string;
+                /** @description A saved segment; its filters are ANDed with filter. */
+                segment_id?: number;
+                /** @description Only recordings at least this many seconds long. */
+                min_duration?: number;
+                /** @description Only recordings of at least this many distinct pages. */
+                min_pages?: number;
+                /** @description next_cursor of the previous page. */
+                cursor?: string;
+                /** @description Recordings per page, default 25. */
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                /** @description The website (site id) */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecordingList"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    getRecording: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The website (site id) */
+                id: number;
+                /** @description Recording id from listRecordings or a visit's recording_ids. */
+                recording_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Recording"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    getRecordingEvents: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The website (site id) */
+                id: number;
+                /** @description Recording id from listRecordings or a visit's recording_ids. */
+                recording_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description rrweb events */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
                 };
             };
             /** @description Error */

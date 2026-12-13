@@ -1,5 +1,6 @@
 import { Link, useRouterState } from '@tanstack/react-router'
 import { NavGroupHeader, NavItem } from '@/components/ui/nav-item'
+import { RecordingsNavItem } from '@/features/recordings/recordings-nav-item'
 import { PerformanceNavItem } from '@/features/tracking/performance'
 import { VisitsNavItem } from '@/features/visits/visits-nav-item'
 import type { Site } from '@/lib/api/client'
@@ -36,6 +37,7 @@ export function BehaviorGroup({
   // the Visits log is core (the visitor-log switch governs it).
   const behavior = hasFeature(site, 'behavior')
   const performance = !group && hasFeature(site, 'performance')
+  const recordings = !group && hasFeature(site, 'recordings')
   const visible =
     !filter ||
     [
@@ -59,9 +61,11 @@ export function BehaviorGroup({
       'retention',
       'cohorts',
       'returning users',
+      'recordings',
+      'session replay',
     ].some((x) => x.includes(filter))
   const inVisits = useRouterState({
-    select: (s) => /^\/sites\/\d+\/(visits|performance)/.test(s.location.pathname),
+    select: (s) => /^\/sites\/\d+\/(visits|performance|recordings)/.test(s.location.pathname),
   })
   const inEngagement = useRouterState({
     select: (s) => /^\/sites\/\d+\/engagement/.test(s.location.pathname),
@@ -137,6 +141,7 @@ export function BehaviorGroup({
         />
         {performance && <PerformanceNavItem siteId={siteId} page={page} />}
         {!group && <VisitsNavItem siteId={siteId} page={page} />}
+        {recordings && <RecordingsNavItem siteId={siteId} page={page} />}
       </div>
     </>
   )

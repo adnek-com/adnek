@@ -33,7 +33,7 @@ type Recording struct {
 	Pages    uint64    `json:"pages" doc:"Distinct page paths recorded."`
 	Paths    []string  `json:"paths" nullable:"false" doc:"Page paths in the order they were recorded (repeats collapsed, at most 50)."`
 	Bytes    uint64    `json:"bytes" doc:"Stored size, compressed."`
-	Visit    *Visit    `json:"visit" doc:"The visit the recording belongs to (as in the visits log); null when its events are gone (erased or past retention)."`
+	Visit    *Visit    `json:"visit,omitempty" doc:"The visit the recording belongs to (as in the visits log); absent when its events are gone (erased or past retention)."`
 }
 
 // RecordingList is one page of recordings, newest first.

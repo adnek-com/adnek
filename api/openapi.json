@@ -6185,6 +6185,17 @@
             "readOnly": true,
             "type": "string"
           },
+          "recording_sample_rate": {
+            "description": "Share of consented visits recorded when the recordings feature is on, in percent (1-100); 0 means the default, 10.",
+            "format": "int64",
+            "maximum": 100,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "recording_unmask_text": {
+            "description": "Show page text in recordings. Off (default): every text is replaced by asterisks. Input values are always masked; elements marked data-adnek-mask stay masked and data-adnek-block are never recorded.",
+            "type": "boolean"
+          },
           "referral_exclusions": {
             "description": "Host names (each with its subdomains) that never count as a referrer of this site, e.g. checkout.stripe.com or accounts.google.com: a visit arriving from them is direct. Referrers on the site's own (registrable) domain and its allowed hosts never count anyway.",
             "items": {
@@ -6242,7 +6253,9 @@
           "consent_mode",
           "location_detail",
           "cross_domain_linking",
-          "user_id_enabled"
+          "user_id_enabled",
+          "recording_sample_rate",
+          "recording_unmask_text"
         ],
         "type": "object"
       },
@@ -6305,6 +6318,17 @@
               "strict_eu"
             ],
             "type": "string"
+          },
+          "recording_sample_rate": {
+            "description": "Share of consented visits recorded (feature recordings), percent.",
+            "format": "int64",
+            "maximum": 100,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "recording_unmask_text": {
+            "description": "Show page text in recordings (default: masked).",
+            "type": "boolean"
           },
           "referral_exclusions": {
             "description": "Hosts that never count as a referrer (payment providers, single sign-on).",
@@ -7100,6 +7124,76 @@
         },
         "required": [
           "recipients"
+        ],
+        "type": "object"
+      },
+      "Recording": {
+        "additionalProperties": false,
+        "properties": {
+          "bytes": {
+            "description": "Stored size, compressed.",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "duration": {
+            "description": "Seconds from the first to the last recorded event (the visitor's clock).",
+            "format": "int64",
+            "type": "integer"
+          },
+          "id": {
+            "description": "Recording id for GET /api/v1/sites/{id}/recordings/{recording_id}.",
+            "type": "string"
+          },
+          "pages": {
+            "description": "Distinct page paths recorded.",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "paths": {
+            "description": "Page paths in the order they were recorded (repeats collapsed, at most 50).",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "start": {
+            "description": "When the first upload of the recording arrived.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "visit": {
+            "$ref": "#/components/schemas/Visit",
+            "description": "The visit the recording belongs to (as in the visits log); absent when its events are gone (erased or past retention)."
+          }
+        },
+        "required": [
+          "id",
+          "start",
+          "duration",
+          "pages",
+          "paths",
+          "bytes"
+        ],
+        "type": "object"
+      },
+      "RecordingList": {
+        "additionalProperties": false,
+        "properties": {
+          "next_cursor": {
+            "description": "Pass as cursor for the next (older) page; absent on the last page.",
+            "type": "string"
+          },
+          "recordings": {
+            "items": {
+              "$ref": "#/components/schemas/Recording"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "recordings"
         ],
         "type": "object"
       },
@@ -10518,6 +10612,13 @@
             "description": "true: the visitor id comes from consent and is kept across days; false: cookieless id, which rotates daily at midnight in the site's time zone.",
             "type": "boolean"
           },
+          "recording_ids": {
+            "description": "Session recordings of the visit (GET /api/v1/sites/{id}/recordings/{recording_id}), oldest first; empty when none.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
           "referrer_host": {
             "type": "string"
           },
@@ -10549,6 +10650,7 @@
         "required": [
           "action_list",
           "truncated",
+          "recording_ids",
           "id",
           "visitor_id",
           "persistent_visitor",
@@ -21350,6 +21452,281 @@
           "realtime"
         ],
         "x-adnek-permission": "stats:read"
+      }
+    },
+    "/api/v1/sites/{id}/recordings": {
+      "get": {
+        "description": "The recordings that started in the range (site time zone), newest first: start, length, pages, size and the visit they belong to (as in the visits log). Visit filters and segments select by the visit. Paged with next_cursor. Session recordings are visitor-level data: they need visits:read and the site's visitor log switch (403 visitor_data otherwise); every call is audited. Recordings exist only for visitors who consented, with every input value masked (docs/tracking/recordings.md).",
+        "operationId": "listRecordings",
+        "parameters": [
+          {
+            "description": "The website (site id)",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "The website (site id)",
+              "format": "int32",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "First day, YYYY-MM-DD, inclusive, in the site's time zone; default today.",
+            "explode": false,
+            "in": "query",
+            "name": "from",
+            "schema": {
+              "description": "First day, YYYY-MM-DD, inclusive, in the site's time zone; default today.",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Last day, YYYY-MM-DD, inclusive, default today. Max range 366 days.",
+            "explode": false,
+            "in": "query",
+            "name": "to",
+            "schema": {
+              "description": "Last day, YYYY-MM-DD, inclusive, default today. Max range 366 days.",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Visit filters in segment syntax, e.g. country==DE;device_type==mobile (as for listVisits).",
+            "explode": false,
+            "in": "query",
+            "name": "filter",
+            "schema": {
+              "description": "Visit filters in segment syntax, e.g. country==DE;device_type==mobile (as for listVisits).",
+              "maxLength": 4000,
+              "type": "string"
+            }
+          },
+          {
+            "description": "A saved segment; its filters are ANDed with filter.",
+            "explode": false,
+            "in": "query",
+            "name": "segment_id",
+            "schema": {
+              "description": "A saved segment; its filters are ANDed with filter.",
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Only recordings at least this many seconds long.",
+            "explode": false,
+            "in": "query",
+            "name": "min_duration",
+            "schema": {
+              "description": "Only recordings at least this many seconds long.",
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Only recordings of at least this many distinct pages.",
+            "explode": false,
+            "in": "query",
+            "name": "min_pages",
+            "schema": {
+              "description": "Only recordings of at least this many distinct pages.",
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "next_cursor of the previous page.",
+            "explode": false,
+            "in": "query",
+            "name": "cursor",
+            "schema": {
+              "description": "next_cursor of the previous page.",
+              "maxLength": 200,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Recordings per page, default 25.",
+            "explode": false,
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "default": 25,
+              "description": "Recordings per page, default 25.",
+              "format": "int64",
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecordingList"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "visits:read"
+            ]
+          }
+        ],
+        "summary": "Session recordings of a website",
+        "tags": [
+          "recordings"
+        ],
+        "x-adnek-permission": "visits:read"
+      }
+    },
+    "/api/v1/sites/{id}/recordings/{recording_id}": {
+      "get": {
+        "description": "A recording's metadata (start, length, pages in order, size) and its visit. The recorded events are served to the web UI's player only. Session recordings are visitor-level data: they need visits:read and the site's visitor log switch (403 visitor_data otherwise); every call is audited. Recordings exist only for visitors who consented, with every input value masked (docs/tracking/recordings.md).",
+        "operationId": "getRecording",
+        "parameters": [
+          {
+            "description": "The website (site id)",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "The website (site id)",
+              "format": "int32",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Recording id from listRecordings or a visit's recording_ids.",
+            "in": "path",
+            "name": "recording_id",
+            "required": true,
+            "schema": {
+              "description": "Recording id from listRecordings or a visit's recording_ids.",
+              "maxLength": 36,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Recording"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "visits:read"
+            ]
+          }
+        ],
+        "summary": "One session recording",
+        "tags": [
+          "recordings"
+        ],
+        "x-adnek-permission": "visits:read"
+      }
+    },
+    "/api/v1/sites/{id}/recordings/{recording_id}/events": {
+      "get": {
+        "description": "The rrweb events of a recording as one JSON array, for the web UI's player. Session only: API tokens and MCP get metadata, never the recording itself. Session recordings are visitor-level data: they need visits:read and the site's visitor log switch (403 visitor_data otherwise); every call is audited. Recordings exist only for visitors who consented, with every input value masked (docs/tracking/recordings.md).",
+        "operationId": "getRecordingEvents",
+        "parameters": [
+          {
+            "description": "The website (site id)",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "The website (site id)",
+              "format": "int32",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Recording id from listRecordings or a visit's recording_ids.",
+            "in": "path",
+            "name": "recording_id",
+            "required": true,
+            "schema": {
+              "description": "Recording id from listRecordings or a visit's recording_ids.",
+              "maxLength": 36,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {}
+            },
+            "description": "rrweb events"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "The recorded events of a session recording",
+        "tags": [
+          "recordings"
+        ],
+        "x-adnek-permission": "visits:read"
       }
     },
     "/api/v1/sites/{id}/report.pdf": {

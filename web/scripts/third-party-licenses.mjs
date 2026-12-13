@@ -64,7 +64,10 @@ const DATA = [
 ]
 for (const d of DATA) pkgs.push({ id: d.id, section: 'data', files: licenseFiles(d.dir) })
 
-// JS: production dependencies of the web UI (a superset of what the bundle contains). The tracker has none.
+// JS: production dependencies of the web UI (a superset of what the bundle contains). The tracker's only bundled
+// dependency is rrweb (adnek-rec.js), which the web UI lists too.
+// The rrweb monorepo publishes its packages without a licence file: its LICENSE is vendored in scripts/licenses.
+const VENDORED = /^(rrweb|rrdom|rrweb-snapshot|@rrweb\/.+)$/
 const byLicense = JSON.parse(
   // execSync: pnpm is a .cmd shim on Windows, which execFile cannot start.
   execSync('pnpm --filter @adnek/web licenses list --prod --json', {
@@ -76,7 +79,9 @@ const js = []
 for (const [license, list] of Object.entries(byLicense)) {
   for (const p of list) {
     p.versions.forEach((v, i) => {
-      js.push({ id: `${p.name} ${v} (${license})`, section: 'js', files: licenseFiles(p.paths[i]) })
+      let files = licenseFiles(p.paths[i])
+      if (!files.length && VENDORED.test(p.name)) files = licenseFiles('web/scripts/licenses')
+      js.push({ id: `${p.name} ${v} (${license})`, section: 'js', files })
     })
   }
 }

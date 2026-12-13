@@ -29,6 +29,7 @@ import {
   Target,
   UserPlus,
   Users,
+  Video,
 } from 'lucide-react'
 import { useState } from 'react'
 import { CommandPalette, type PaletteItem } from '@/components/ui/command-palette'
@@ -161,6 +162,23 @@ export function AppPalette({
                   onSelect: () =>
                     navigate({
                       to: '/sites/$siteId/visits',
+                      params: { siteId },
+                      search: keep as never,
+                    }),
+                },
+              ]
+            : []),
+          ...(site?.visitor_log_enabled && hasFeature(site, 'recordings')
+            ? [
+                {
+                  id: 'recordings',
+                  label: t('Recordings'),
+                  group: 'Go to' as const,
+                  icon: Video,
+                  keywords: ['Session recordings', 'Session replay', 'Replays'],
+                  onSelect: () =>
+                    navigate({
+                      to: '/sites/$siteId/recordings',
                       params: { siteId },
                       search: keep as never,
                     }),
