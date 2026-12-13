@@ -4026,6 +4026,7 @@ export const en = {
   'Last version': 'Last version',
   'Latest sample, release {release}': 'Latest sample, release {release}',
   Markdown: 'Markdown',
+  'More actions': 'More actions',
   'More events': 'More events',
   'New or regressed error groups per {period}': 'New or regressed error groups per {period}',
   'No error groups match': 'No error groups match',

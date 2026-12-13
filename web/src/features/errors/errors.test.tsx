@@ -68,6 +68,15 @@ vi.mock('@/features/report/site-context', () => ({
   }),
 }))
 
+/** Viewport: wide (≥ 768 px) or a phone; jsdom has no matchMedia. */
+function setWide(wide: boolean) {
+  globalThis.matchMedia = ((q: string) => ({
+    matches: wide && q.includes('min-width'),
+    addEventListener() {},
+    removeEventListener() {},
+  })) as never
+}
+
 const ok = (data: unknown) =>
   Promise.resolve({ data, response: new Response(null, { status: 200 }) })
 
@@ -184,6 +193,7 @@ describe('Errors report', () => {
     ctx.search = {}
     ctx.setSearch.mockReset()
     ctx.can = true
+    setWide(false)
   })
 
   it('says Errors, Unhandled and Error-free on websites and lists the groups with state', async () => {
@@ -235,6 +245,7 @@ describe('Errors report', () => {
 
   it('shows a group with its state and resolves it in a release', async () => {
     const put = mockApi()
+    setWide(true)
     renderIt(<ErrorGroupPage fingerprint="0123456789abcdef" />)
     expect(await screen.findByRole('heading', { name: 'TypeError' })).toBeInTheDocument()
     expect(screen.getByText('in 2026.12.01')).toBeInTheDocument()
@@ -257,7 +268,13 @@ describe('Errors report', () => {
     const put = mockApi()
     const { unmount } = renderIt(<ErrorGroupPage fingerprint="0123456789abcdef" />)
     const user = userEvent.setup()
-    await user.click(await screen.findByRole('button', { name: 'Ignore…' }))
+    // Phones: one action in the head row, Share, Markdown and Ignore… in the ⋯ menu.
+    expect(await screen.findByRole('button', { name: 'Resolve…' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Ignore…' })).toBeNull()
+    await user.click(screen.getByRole('button', { name: 'More actions' }))
+    expect(screen.getByRole('menuitem', { name: 'Copy link' })).toBeInTheDocument()
+    expect(screen.getByRole('menuitem', { name: 'Copy as Markdown' })).toBeInTheDocument()
+    await user.click(screen.getByRole('menuitem', { name: 'Ignore…' }))
     const dialog = screen.getByRole('dialog', { name: 'Ignore “TypeError”?' })
     await user.click(within(dialog).getByRole('radio', { name: 'Until n more' }))
     await user.click(within(dialog).getByRole('button', { name: 'Ignore' }))
@@ -270,6 +287,8 @@ describe('Errors report', () => {
     renderIt(<ErrorGroupPage fingerprint="0123456789abcdef" />)
     await screen.findByRole('heading', { name: 'TypeError' })
     expect(screen.queryByRole('button', { name: 'Resolve…' })).toBeNull()
-    expect(screen.getByRole('button', { name: /Copy as Markdown/ })).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'More actions' }))
+    expect(screen.getByRole('menuitem', { name: 'Copy as Markdown' })).toBeInTheDocument()
+    expect(screen.queryByRole('menuitem', { name: 'Ignore…' })).toBeNull()
   })
 })

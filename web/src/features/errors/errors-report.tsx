@@ -1,8 +1,8 @@
 import { Link, useNavigate, useRouterState, useSearch } from '@tanstack/react-router'
-import { Check, Copy, EyeOff, RotateCcw } from 'lucide-react'
+import { Check, Copy, EyeOff, Link2, MoreHorizontal, RotateCcw } from 'lucide-react'
 import { type FormEvent, useId, useState } from 'react'
 import { Badge } from '@/components/ui/badge'
-import { Button } from '@/components/ui/button'
+import { Button, IconButton } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { CardGrid, Stack } from '@/components/ui/card-grid'
 import { CodeBlock } from '@/components/ui/code-block'
@@ -17,6 +17,7 @@ import {
 } from '@/components/ui/dialog'
 import { EmptyState } from '@/components/ui/empty-state'
 import { Field, Input } from '@/components/ui/input'
+import { Menu, MenuContent, MenuItem, MenuTrigger } from '@/components/ui/menu'
 import { NavItem } from '@/components/ui/nav-item'
 import { SegmentedControl } from '@/components/ui/segmented-control'
 import { Select } from '@/components/ui/select'
@@ -40,6 +41,7 @@ import {
   MISSING,
 } from '@/lib/format'
 import { t } from '@/lib/i18n'
+import { useMediaQuery } from '@/lib/media'
 import { parseSort, type SiteSearch } from '@/lib/search-params'
 import { TopRows } from '../report/breakdown'
 import { MetricsPanel } from '../report/metrics-panel'
@@ -465,6 +467,7 @@ export function ErrorGroupPage({ fingerprint }: { fingerprint: string }) {
   const raw = useSearch({ strict: false }) as Record<string, unknown>
   const q = useCrashGroup(site.id, fingerprint)
   const g = q.data
+  const wide = useMediaQuery('(min-width: 768px)')
   const filter = [{ dimension: 'exception_fingerprint', op: 'eq' as const, values: [fingerprint] }]
   // The group's unhandled and handled exceptions in the period.
   const totals = useStats({
@@ -543,7 +546,10 @@ export function ErrorGroupPage({ fingerprint }: { fingerprint: string }) {
       <SiteToolbar
         title={title}
         crumbs={[back, { label: title }]}
-        actions={g && <GroupActions g={g} />}
+        actions={g && <GroupActions g={g} wide={wide} />}
+        // Phones: Share moves into the group's ⋯ menu.
+        share={wide}
+        stack
       />
       <Stack>
         <MetricsPanel
@@ -664,53 +670,88 @@ function GroupState({ g }: { g: ExceptionGroup }) {
 
 type Opened = 'resolve' | 'ignore' | undefined
 
-/** Head-row actions: Copy as Markdown; Resolve… and Ignore… or Reopen with annotations:write. */
-function GroupActions({ g }: { g: ExceptionGroup }) {
+/**
+ * Head-row actions: Copy as Markdown; Resolve… and Ignore… or Reopen with annotations:write. Phones keep one
+ * action (Resolve… or Reopen) and put Share, Copy as Markdown and Ignore… into a ⋯ menu.
+ */
+function GroupActions({ g, wide }: { g: ExceptionGroup; wide: boolean }) {
   const { site } = useSite()
   const canTriage = useCan('annotations:write')
   const set = useSetErrorState(site.id, g.fingerprint)
   const [open, setOpen] = useState<Opened>()
   const closed = g.state === 'resolved' || g.state === 'ignored'
+  const copyMarkdown = () => void copyText(errorMarkdown(g, window.location.href), t('Markdown'))
+  const ignore = canTriage && !closed
+  const primary =
+    canTriage &&
+    (closed ? (
+      <Button
+        loading={set.isPending}
+        onClick={() =>
+          set.mutate(
+            { state: 'open' },
+            {
+              onSuccess: () => toast({ title: t('Error group reopened'), tone: 'success' }),
+              onError: (e) =>
+                toast({
+                  title: t('Couldn’t reopen'),
+                  description: errorText(e),
+                  tone: 'error',
+                }),
+            },
+          )
+        }
+      >
+        {t('Reopen')}
+      </Button>
+    ) : (
+      <Button variant="primary" aria-haspopup="dialog" onClick={() => setOpen('resolve')}>
+        {t('Resolve…')}
+      </Button>
+    ))
   return (
     <>
-      <Button
-        variant="ghost"
-        onClick={() => void copyText(errorMarkdown(g, window.location.href), t('Markdown'))}
-      >
-        <Copy aria-hidden="true" />
-        {t('Copy as Markdown')}
-      </Button>
-      {canTriage &&
-        (closed ? (
-          <Button
-            loading={set.isPending}
-            onClick={() =>
-              set.mutate(
-                { state: 'open' },
-                {
-                  onSuccess: () => toast({ title: t('Error group reopened'), tone: 'success' }),
-                  onError: (e) =>
-                    toast({
-                      title: t('Couldn’t reopen'),
-                      description: errorText(e),
-                      tone: 'error',
-                    }),
-                },
-              )
-            }
-          >
-            {t('Reopen')}
+      {wide ? (
+        <>
+          <Button variant="ghost" onClick={copyMarkdown}>
+            <Copy aria-hidden="true" />
+            {t('Copy as Markdown')}
           </Button>
-        ) : (
-          <>
+          {ignore && (
             <Button aria-haspopup="dialog" onClick={() => setOpen('ignore')}>
               {t('Ignore…')}
             </Button>
-            <Button variant="primary" aria-haspopup="dialog" onClick={() => setOpen('resolve')}>
-              {t('Resolve…')}
-            </Button>
-          </>
-        ))}
+          )}
+          {primary}
+        </>
+      ) : (
+        <>
+          {primary}
+          <Menu modal={false}>
+            <MenuTrigger asChild>
+              <IconButton label={t('More actions')} variant="ghost">
+                <MoreHorizontal aria-hidden="true" />
+              </IconButton>
+            </MenuTrigger>
+            <MenuContent align="start">
+              <MenuItem onSelect={() => void copyText(window.location.href, t('Link'))}>
+                <Link2 aria-hidden="true" />
+                {t('Copy link')}
+              </MenuItem>
+              <MenuItem onSelect={copyMarkdown}>
+                <Copy aria-hidden="true" />
+                {t('Copy as Markdown')}
+              </MenuItem>
+              {ignore && (
+                <MenuItem onSelect={() => setOpen('ignore')}>
+                  <EyeOff aria-hidden="true" />
+                  {t('Ignore…')}
+                </MenuItem>
+              )}
+            </MenuContent>
+          </Menu>
+        </>
+      )}
       {open && (
         <StateDialog
           mode={open}

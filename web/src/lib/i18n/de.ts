@@ -4047,6 +4047,7 @@ export const de: Catalog = {
   'Last version': 'Letzte Version',
   'Latest sample, release {release}': 'Neuestes Beispiel, Release {release}',
   Markdown: 'Markdown',
+  'More actions': 'Weitere Aktionen',
   'More events': 'Weitere Ereignisse',
   'New or regressed error groups per {period}':
     'Neue oder zurückgekehrte Fehlergruppen pro {period}',

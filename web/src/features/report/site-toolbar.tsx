@@ -34,6 +34,7 @@ export function SiteToolbar({
   scope = true,
   compare = true,
   share = true,
+  stack,
 }: {
   title: string
   crumbs?: Crumb[]
@@ -50,6 +51,8 @@ export function SiteToolbar({
   compare?: boolean
   /** Off when the page has nothing to share (empty Goals, Funnels, Dashboards list). */
   share?: boolean
+  /** Phones: the title on its own line, the actions under it (Toolbar `stack`). */
+  stack?: boolean
 }) {
   const ctx = useSite()
   // M1/m5: a site without events has nothing to scope or compare: no scope group until the first event.
@@ -68,6 +71,7 @@ export function SiteToolbar({
       <Toolbar
         title={title}
         crumbs={crumbs}
+        stack={stack}
         scope={
           scope && (
             <>
