@@ -3,6 +3,7 @@ import { ChevronLeft } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { NavGroupHeader, NavItem } from '@/components/ui/nav-item'
 import { AppGroup } from '@/features/app/app-group'
+import { BotsGroup } from '@/features/bots/bots-group'
 import { DashboardsNavItem } from '@/features/dashboards/dashboards-nav-item'
 import { isEcommerceView } from '@/features/ecommerce/ecommerce-api'
 import { EcommerceGroup } from '@/features/ecommerce/ecommerce-group'
@@ -295,6 +296,9 @@ export function ReportIndex({
             filter={q}
             onDelta={setSalesDelta}
           />
+        )}
+        {site.kind === 'website' && (
+          <BotsGroup site={site} current={areaNow} variant={variant} filter={q} />
         )}
         <ExploreGroup site={site} current={areaNow} variant={variant} filter={q} />
         {/* Closing group (v2): a rule, All websites and apps (only with ≥ 2), Settings. In the flow. */}

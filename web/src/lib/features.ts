@@ -142,7 +142,14 @@ export const PRESETS: PresetDef[] = [
   },
 ]
 
-export type NavGroupId = 'traffic' | 'behavior' | 'conversions' | 'ecommerce' | 'app' | 'explore'
+export type NavGroupId =
+  | 'traffic'
+  | 'behavior'
+  | 'conversions'
+  | 'ecommerce'
+  | 'app'
+  | 'explore'
+  | 'bots'
 
 /**
  * Navigation groups open by default, from the kind and the features (the group holding the current

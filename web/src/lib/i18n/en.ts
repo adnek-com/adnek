@@ -3922,4 +3922,59 @@ export const en = {
     'Without consent, a visitor is counted once per day.',
   'Without consent, a visitor is counted once per day. {share} of visits in this period had consent.':
     'Without consent, a visitor is counted once per day. {share} of visits in this period had consent.',
+  '{kind} by {dimension}, {range}': '{kind} by {dimension}, {range}',
+  '{title}: AI referrals, agent visits, AI fetches and AI crawler requests per day':
+    '{title}: AI referrals, agent visits, AI fetches and AI crawler requests per day',
+  '{title}: bot requests per day by category': '{title}: bot requests per day by category',
+  'Agentic browsers that do not identify themselves look like a person and are counted as people.':
+    'Agentic browsers that do not identify themselves look like a person and are counted as people.',
+  'AI agent visits': 'AI agent visits',
+  'AI assistants, agents and AI crawlers': 'AI assistants, agents and AI crawlers',
+  'AI crawler requests': 'AI crawler requests',
+  'AI crawlers': 'AI crawlers',
+  'AI fetches': 'AI fetches',
+  'AI referrals': 'AI referrals',
+  'AI traffic': 'AI traffic',
+  'AI traffic per day': 'AI traffic per day',
+  Bot: 'Bot',
+  'Bot requests': 'Bot requests',
+  requests: 'requests',
+  'Bots & AI': 'Bots & AI',
+  'Bots by requests, {range}': 'Bots by requests, {range}',
+  'Crawlers, previews, monitors and scripts': 'Crawlers, previews, monitors and scripts',
+  'Distinct bots, by the name in their user agent.':
+    'Distinct bots, by the name in their user agent.',
+  'Distinct paths that bots requested.': 'Distinct paths that bots requested.',
+  Errors: 'Errors',
+  'Errors are responses with status 400 or higher, known from server logs.':
+    'Errors are responses with status 400 or higher, known from server logs.',
+  Monitors: 'Monitors',
+  'No AI traffic in this period': 'No AI traffic in this period',
+  'No bots in this period': 'No bots in this period',
+  'Only bots that run JavaScript reach the tracker. Import your server logs or connect Cloudflare to see every crawler and AI bot.':
+    'Only bots that run JavaScript reach the tracker. Import your server logs or connect Cloudflare to see every crawler and AI bot.',
+  'Pages an AI assistant fetched because a person asked it, such as ChatGPT-User.':
+    'Pages an AI assistant fetched because a person asked it, such as ChatGPT-User.',
+  'Pages requested': 'Pages requested',
+  'Pages requested by bots, {range}': 'Pages requested by bots, {range}',
+  Requests: 'Requests',
+  'Requests by category': 'Requests by category',
+  'Requests of crawlers that collect pages for AI training and AI search, such as GPTBot.':
+    'Requests of crawlers that collect pages for AI training and AI search, such as GPTBot.',
+  'Requests of crawlers, AI bots, link previews, monitors and scripts.':
+    'Requests of crawlers, AI bots, link previews, monitors and scripts.',
+  'Server logs': 'Server logs',
+  Source: 'Source',
+  'Sources: {sources}.': 'Sources: {sources}.',
+  "The AI traffic figures couldn't load.": "The AI traffic figures couldn't load.",
+  "The bot figures couldn't load.": "The bot figures couldn't load.",
+  'These bots do not run JavaScript: without server logs or Cloudflare they are not measured.':
+    'These bots do not run JavaScript: without server logs or Cloudflare they are not measured.',
+  'Top bots': 'Top bots',
+  Tracker: 'Tracker',
+  'Unnamed bot': 'Unnamed bot',
+  'Visits of AI agents that browse for a person and sign their requests, such as ChatGPT agent.':
+    'Visits of AI agents that browse for a person and sign their requests, such as ChatGPT agent.',
+  'Visits that came from a link in ChatGPT, Claude, Perplexity, Gemini, Copilot and other AI assistants.':
+    'Visits that came from a link in ChatGPT, Claude, Perplexity, Gemini, Copilot and other AI assistants.',
 } satisfies Record<string, Message>

@@ -3,6 +3,7 @@ import { useNavigate, useRouterState } from '@tanstack/react-router'
 import {
   Activity,
   Bell,
+  Bot,
   CalendarDays,
   Code,
   Filter,
@@ -248,6 +249,37 @@ export function AppPalette({
                 search: keep as never,
               }),
           },
+          // Bots & AI: core, websites only.
+          ...(site?.kind === 'website'
+            ? [
+                {
+                  id: 'ai-traffic',
+                  label: t('AI traffic'),
+                  group: 'Go to' as const,
+                  icon: Bot,
+                  keywords: ['ChatGPT', 'GPTBot', 'AI assistants', 'AI crawlers', 'Agents', 'LLM'],
+                  onSelect: () =>
+                    navigate({
+                      to: '/sites/$siteId/ai-traffic',
+                      params: { siteId },
+                      search: keep as never,
+                    }),
+                },
+                {
+                  id: 'bots',
+                  label: t('Bots'),
+                  group: 'Go to' as const,
+                  icon: Bot,
+                  keywords: ['Crawlers', 'Googlebot', 'Spiders', 'SEO', 'Server logs'],
+                  onSelect: () =>
+                    navigate({
+                      to: '/sites/$siteId/bots',
+                      params: { siteId },
+                      search: keep as never,
+                    }),
+                },
+              ]
+            : []),
           {
             id: 'performance',
             label: t('Performance'),

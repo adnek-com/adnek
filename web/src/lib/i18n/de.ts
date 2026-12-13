@@ -3940,4 +3940,59 @@ export const de: Catalog = {
     'Ohne Einwilligung wird ein Besucher einmal pro Tag gezählt.',
   'Without consent, a visitor is counted once per day. {share} of visits in this period had consent.':
     'Ohne Einwilligung wird ein Besucher einmal pro Tag gezählt. {share} der Besuche in diesem Zeitraum hatten eine Einwilligung.',
+  '{kind} by {dimension}, {range}': '{kind} nach {dimension}, {range}',
+  '{title}: AI referrals, agent visits, AI fetches and AI crawler requests per day':
+    '{title}: KI-Verweise, Agentenbesuche, KI-Abrufe und KI-Crawler-Anfragen pro Tag',
+  '{title}: bot requests per day by category': '{title}: Bot-Anfragen pro Tag nach Kategorie',
+  'Agentic browsers that do not identify themselves look like a person and are counted as people.':
+    'Agentische Browser, die sich nicht ausweisen, sehen aus wie ein Mensch und werden als Menschen gezählt.',
+  'AI agent visits': 'KI-Agentenbesuche',
+  'AI assistants, agents and AI crawlers': 'KI-Assistenten, Agenten und KI-Crawler',
+  'AI crawler requests': 'KI-Crawler-Anfragen',
+  'AI crawlers': 'KI-Crawler',
+  'AI fetches': 'KI-Abrufe',
+  'AI referrals': 'KI-Verweise',
+  'AI traffic': 'KI-Traffic',
+  'AI traffic per day': 'KI-Traffic pro Tag',
+  Bot: 'Bot',
+  'Bot requests': 'Bot-Anfragen',
+  requests: 'Anfragen',
+  'Bots & AI': 'Bots & KI',
+  'Bots by requests, {range}': 'Bots nach Anfragen, {range}',
+  'Crawlers, previews, monitors and scripts': 'Crawler, Vorschauen, Monitore und Skripte',
+  'Distinct bots, by the name in their user agent.':
+    'Verschiedene Bots, nach dem Namen in ihrem User-Agent.',
+  'Distinct paths that bots requested.': 'Verschiedene Pfade, die Bots abgerufen haben.',
+  Errors: 'Fehler',
+  'Errors are responses with status 400 or higher, known from server logs.':
+    'Fehler sind Antworten mit Status 400 oder höher, bekannt aus Server-Logs.',
+  Monitors: 'Monitore',
+  'No AI traffic in this period': 'Kein KI-Traffic in diesem Zeitraum',
+  'No bots in this period': 'Keine Bots in diesem Zeitraum',
+  'Only bots that run JavaScript reach the tracker. Import your server logs or connect Cloudflare to see every crawler and AI bot.':
+    'Nur Bots, die JavaScript ausführen, erreichen den Tracker. Server-Logs importieren oder Cloudflare anbinden, um alle Crawler und KI-Bots zu sehen.',
+  'Pages an AI assistant fetched because a person asked it, such as ChatGPT-User.':
+    'Seiten, die ein KI-Assistent abgerufen hat, weil ein Mensch ihn gefragt hat, etwa ChatGPT-User.',
+  'Pages requested': 'Abgerufene Seiten',
+  'Pages requested by bots, {range}': 'Von Bots abgerufene Seiten, {range}',
+  Requests: 'Anfragen',
+  'Requests by category': 'Anfragen nach Kategorie',
+  'Requests of crawlers that collect pages for AI training and AI search, such as GPTBot.':
+    'Anfragen von Crawlern, die Seiten für KI-Training und KI-Suche sammeln, etwa GPTBot.',
+  'Requests of crawlers, AI bots, link previews, monitors and scripts.':
+    'Anfragen von Crawlern, KI-Bots, Linkvorschauen, Monitoren und Skripten.',
+  'Server logs': 'Server-Logs',
+  Source: 'Quelle',
+  'Sources: {sources}.': 'Quellen: {sources}.',
+  "The AI traffic figures couldn't load.": 'Die KI-Traffic-Zahlen konnten nicht geladen werden.',
+  "The bot figures couldn't load.": 'Die Bot-Zahlen konnten nicht geladen werden.',
+  'These bots do not run JavaScript: without server logs or Cloudflare they are not measured.':
+    'Diese Bots führen kein JavaScript aus: Ohne Server-Logs oder Cloudflare werden sie nicht gemessen.',
+  'Top bots': 'Top-Bots',
+  Tracker: 'Tracker',
+  'Unnamed bot': 'Bot ohne Namen',
+  'Visits of AI agents that browse for a person and sign their requests, such as ChatGPT agent.':
+    'Besuche von KI-Agenten, die für einen Menschen surfen und ihre Anfragen signieren, etwa ChatGPT-Agent.',
+  'Visits that came from a link in ChatGPT, Claude, Perplexity, Gemini, Copilot and other AI assistants.':
+    'Besuche über einen Link in ChatGPT, Claude, Perplexity, Gemini, Copilot und anderen KI-Assistenten.',
 }
