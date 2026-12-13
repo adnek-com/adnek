@@ -130,6 +130,13 @@ it('drops only the invalid events of a 400 and retries 429 and 5xx', async () =>
     ['a', 'c'],
     ['a', 'c'],
   ])
+  // Every event has its own UUID v4, the same in each retry, so the server stores it once.
+  const eids = got.map((g) => g.body.map((e) => e.eid))
+  expect(eids[0][0]).toMatch(
+    /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/,
+  )
+  expect(new Set(eids[0]).size).toBe(3)
+  expect(eids.slice(1)).toEqual([1, 2, 3].map(() => [eids[0][0], eids[0][2]]))
 })
 
 it('never throws and gives up when the endpoint is unreachable', async () => {

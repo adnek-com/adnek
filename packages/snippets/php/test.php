@@ -94,7 +94,10 @@ foreach (file($log) as $l) {
 $reqs = [...$by['uncaught'], ...$by['fatal']];
 // uncaught: 503, then retried; fatal: 202
 count($reqs) === 3 || $fail('want 3 requests, got ' . count($reqs));
-$reqs[0]['body'] === $reqs[1]['body'] || $fail('503 not retried with the same batch');
+$reqs[0]['body'] === $reqs[1]['body'] || $fail('503 not retried with the same batch'); // event ids included
+$eids = array_column($reqs[1]['body'], 'eid');
+count($eids) === 2 && $eids[0] !== $eids[1] || $fail('event ids ' . json_encode($eids));
+preg_match('/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/', $eids[0]) || $fail('UUID v4 ' . $eids[0]);
 [$caught, $uncaught] = $reqs[1]['body'];
 $reqs[1]['path'] === '/uncaught/api/v1/ingest/events' && $reqs[1]['auth'] === 'Bearer adks_test' || $fail('path or token');
 $caught['props'] === ['job' => 'import', 'message' => 'caught one', 'fatal' => '0'] || $fail('caught: ' . json_encode($caught));

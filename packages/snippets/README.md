@@ -17,6 +17,7 @@ proxy opt in to the `X-Forwarded-For` entry it appended, the rightmost, or give 
 request bodies, cookies or other headers. Go and Python send from the background in batches of up to 50 with a 2 s
 timeout and retry `429`/`5xx` three times; PHP sends one batch per request at shutdown, after the response where
 `fastcgi_finish_request()` exists. All drop only the invalid events of a `400`, split a batch that gets `413` in
-halves (a single event that is still too large is dropped) and never throw into the app.
+halves (a single event that is still too large is dropped) and never throw into the app. Each event carries a random
+id (`eid`) that stays the same in retries, so the server stores it once.
 
 Licence: MIT ([LICENSE](LICENSE)).

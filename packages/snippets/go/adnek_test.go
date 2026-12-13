@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"regexp"
 	"strings"
 	"sync"
 	"testing"
@@ -144,5 +145,26 @@ func TestTrustProxyTakesTheEntryTheProxyAppended(t *testing.T) {
 	b := got()
 	if len(b) != 1 || len(b[0]) != 2 || b[0][0]["ip"] != "198.51.100.1" || b[0][1]["ip"] != "198.51.100.7" {
 		t.Errorf("sent %v", b)
+	}
+}
+
+func TestRetriesKeepTheEventIDs(t *testing.T) {
+	srv, got := ingest(t, http.StatusServiceUnavailable)
+	ad := New(srv.URL, "adks_test", 7)
+	ad.Capture(nil, errors.New("a"), true, nil)
+	ad.Capture(nil, errors.New("b"), true, nil)
+	ad.Close()
+	var eids [][]any
+	for _, b := range got() {
+		var ids []any
+		for _, ev := range b {
+			ids = append(ids, ev["eid"])
+		}
+		eids = append(eids, ids)
+	}
+	uuid := regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$`)
+	if len(eids) != 2 || len(eids[0]) != 2 || eids[0][0] == eids[0][1] || fmt.Sprint(eids[0]) != fmt.Sprint(eids[1]) ||
+		!uuid.MatchString(fmt.Sprint(eids[0][0])) {
+		t.Errorf("event ids %v, want two UUIDs, the same in the retry", eids)
 	}
 }

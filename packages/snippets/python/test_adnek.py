@@ -4,6 +4,7 @@ import asyncio
 import json
 import threading
 import unittest
+import uuid
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
 from adnek import Adnek
@@ -98,6 +99,11 @@ class AdnekTest(unittest.TestCase):
         sent = [[ev["props"]["message"] for ev in body] for _, _, body in got]
         self.assertEqual(sent, [["a", "b"], ["a", "b"], ["b"]])
         self.assertEqual(got[2][2][0]["props"], {"job": "import", "message": "b", "fatal": "0"})
+        # each event has its own UUID v4, the same in every retry, so the server stores it once
+        eids = [[ev["eid"] for ev in body] for _, _, body in got]
+        self.assertEqual(uuid.UUID(eids[0][0]).version, 4)
+        self.assertNotEqual(eids[0][0], eids[0][1])
+        self.assertEqual(eids, [eids[0], eids[0], eids[0][1:]])
 
     def test_too_large_splits_the_batch(self):
         replies.extend([(413, b""), (413, b"")])

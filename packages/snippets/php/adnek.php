@@ -80,6 +80,7 @@ function adnek_event(string $name, string $message, string $stack, bool $handled
         'site' => $o['site'], 'type' => 'exception', 'name' => $cut($name, 200), 'props' => $p,
         'stack' => $cut($stack, 16384), 'ts' => (int) (microtime(true) * 1000),
         'url' => $o['url'] ?? 'http://' . strtolower(gethostname()) . '/',
+        'eid' => adnek_uuid4(), // kept across retries: the server stores the event once
     ];
     if (!empty($o['release'])) {
         $ev['release'] = $cut($o['release'], 64);
@@ -104,6 +105,14 @@ function adnek_event(string $name, string $message, string $stack, bool $handled
         }
     }
     $GLOBALS['adnek']['events'][] = array_filter($ev, fn ($v) => $v !== null);
+}
+
+function adnek_uuid4(): string
+{
+    $b = random_bytes(16);
+    $b[6] = chr(ord($b[6]) & 0x0f | 0x40);
+    $b[8] = chr(ord($b[8]) & 0x3f | 0x80);
+    return vsprintf('%s%s-%s-%s-%s-%s%s%s', str_split(bin2hex($b), 4));
 }
 
 function adnek_flush(): void

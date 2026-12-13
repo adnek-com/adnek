@@ -1,6 +1,7 @@
 // @adnek/node: sends server exceptions to adnek's ingest endpoint (POST /api/v1/ingest/events, secret token). Zero
 // dependencies (fetch, Node 18+). Never throws into the app: events are batched (max 50) and sent in the background
 // with a 2 s timeout, retried on 429/5xx and network errors, dropped on 400 (only the invalid ones) and 401.
+import { randomUUID } from 'node:crypto'
 import { hostname } from 'node:os'
 
 /** Prop values; each is sent as a string of at most 256 characters, at most 30 props per exception. */
@@ -246,6 +247,7 @@ export function createAdnek(o: Options): Adnek {
         dnt:
           req && (header(req, 'dnt') === '1' || header(req, 'sec-gpc') === '1') ? true : undefined,
         ts: Date.now(),
+        eid: randomUUID(), // kept across retries: the server stores the event once
       })
       if (queue.length >= 50) void flush()
       else timer ??= setTimeout(flush, interval).unref()

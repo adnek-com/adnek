@@ -13,6 +13,7 @@ package adnek
 import (
 	"bytes"
 	"context"
+	"crypto/rand"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -112,6 +113,7 @@ func (c *Client) capture(r *http.Request, err error, handled bool, stack []byte,
 	ev := map[string]any{
 		"site": c.site, "type": "exception", "name": cut(name, 200), "props": p,
 		"stack": cut(string(stack), 16<<10), "url": c.URL, "ts": time.Now().UnixMilli(),
+		"eid": uuid4(), // kept across retries: the server stores the event once
 	}
 	if c.Release != "" {
 		ev["release"] = cut(c.Release, 64)
@@ -252,6 +254,14 @@ func (c *Client) post(batch []map[string]any) {
 			time.Sleep(wait)
 		}
 	}
+}
+
+func uuid4() string {
+	var b [16]byte
+	_, _ = rand.Read(b[:])
+	b[6] = b[6]&0x0f | 0x40
+	b[8] = b[8]&0x3f | 0x80
+	return fmt.Sprintf("%x-%x-%x-%x-%x", b[:4], b[4:6], b[6:8], b[8:10], b[10:])
 }
 
 func cut(s string, n int) string {

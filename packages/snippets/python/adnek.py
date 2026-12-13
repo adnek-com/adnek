@@ -22,6 +22,7 @@ import time
 import traceback
 import urllib.error
 import urllib.request
+import uuid
 
 
 def _cut(s, n):
@@ -58,7 +59,7 @@ class Adnek:
             stack = "".join(traceback.format_exception(type(exc), exc, exc.__traceback__))[-16384:]
             ev = {"site": self.site, "type": "exception", "name": _cut(name, 200), "props": p, "stack": stack,
                   "url": self.url, "release": self.release, "env": self.env, "route": route and _cut(route, 200),
-                  "ts": int(time.time() * 1000)}
+                  "ts": int(time.time() * 1000), "eid": str(uuid.uuid4())}  # eid: kept across retries, stored once
             ev.update(self._request(environ, scope))
             self._queue.put_nowait({k: v for k, v in ev.items() if v is not None})
         except Exception:  # never break the app

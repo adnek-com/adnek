@@ -58,7 +58,8 @@ out of error messages.
 
 Events wait at most `flushInterval` (1 s) and go out in batches of up to 50, with a 2 s timeout per request. `429`,
 `5xx` and network errors are retried three times (after `Retry-After`, else 1, 2 and 4 s); on `400` only the events
-the server lists as invalid are dropped and the rest resent; `401` (wrong token) logs one warning. At most 1000 events
+the server lists as invalid are dropped and the rest resent; `401` (wrong token) logs one warning. Each event carries a
+random id (`eid`) that stays the same in retries, so the server stores it once. At most 1000 events
 wait while the endpoint is unreachable. Nothing is ever thrown into your app.
 
 Licence: MIT.
