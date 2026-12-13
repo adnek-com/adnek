@@ -500,7 +500,7 @@ export function FunnelDetail({ funnelId }: { funnelId: number }) {
           )}
           {r && entered > 0 && entered < 30 && (
             <Banner>
-              {t('Only {entered} entered: rates can change a lot with a few {unit}.', {
+              {t('Only {entered} entered, too few {unit} for stable rates.', {
                 entered: formatCount(entered),
                 unit: unitWord(unit),
               })}
@@ -514,7 +514,7 @@ export function FunnelDetail({ funnelId }: { funnelId: number }) {
                 r?.total
                   ? t('{share} of {label}', {
                       share: formatPercent(entered / r.total),
-                      label: unit,
+                      label: unitWord(unit),
                     })
                   : undefined
               }

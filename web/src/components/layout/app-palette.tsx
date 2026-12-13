@@ -45,7 +45,7 @@ import { fetchSnippet } from '@/features/tracking/tracking-api'
 import type { Site } from '@/lib/api/client'
 import { AREAS } from '@/lib/areas'
 import { copyText } from '@/lib/clipboard'
-import { type FeatureId, hasFeature, kindIcon, screenLabel } from '@/lib/features'
+import { type FeatureId, hasFeature, kindIcon, scopeLabel, screenLabel } from '@/lib/features'
 import { t } from '@/lib/i18n'
 import { recentSites } from '@/lib/last-site'
 import {
@@ -331,7 +331,7 @@ export function AppPalette({
       : []),
     {
       id: 'all-sites',
-      label: t('All websites and apps'),
+      label: scopeLabel(sites),
       group: 'Go to',
       icon: LayoutGrid,
       keywords: ['Websites', 'Apps', 'Sites', 'Groups'],

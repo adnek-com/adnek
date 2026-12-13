@@ -84,6 +84,13 @@ export const siteKind = (site?: KindSource): SiteKind => site?.kind ?? 'website'
 export const kindLabel = (site?: KindSource): string =>
   ({ website: t('Website'), app: t('App'), group: t('Group') })[siteKind(site)]
 
+/**
+ * The name of the list of everything a person reads: "All websites and apps" only when the automatic
+ * All group is readable (terminology.md D4), else "Websites and apps" (someone who reads some of them).
+ */
+export const scopeLabel = (sites?: { all?: boolean }[]) =>
+  sites?.some((s) => s.all) ? t('All websites and apps') : t('Websites and apps')
+
 /** Websites and apps only, no groups: what "All websites and apps · n" counts and groups contain. */
 export const trackedSites = <S extends KindSource>(sites: S[] | undefined): S[] =>
   (sites ?? []).filter((s) => siteKind(s) !== 'group')
@@ -105,7 +112,7 @@ export interface PresetDef {
 export const PRESETS: PresetDef[] = [
   {
     id: 'blog',
-    label: t('Blog or content site'),
+    label: t('Blog or content'),
     description: t('Traffic, behavior, internal search and insights.'),
   },
   {

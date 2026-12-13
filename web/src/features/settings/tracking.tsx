@@ -116,7 +116,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       label: 'Matomo',
       description: t('Keep an existing matomo.js'),
       intro: t(
-        'Point your Matomo tracker at adnek and set its site ID to {siteId}; keep loading matomo.js from your Matomo or your own server.',
+        'Point your Matomo tracker at adnek and set setSiteId to {siteId}; keep loading matomo.js from your Matomo or your own server.',
         { siteId },
       ),
       code: `var _paq = window._paq = window._paq || [];

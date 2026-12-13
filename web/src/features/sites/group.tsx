@@ -21,7 +21,7 @@ import { errorText, useCurrentOrg } from '@/features/iam/api'
 import { useSite } from '@/features/report/site-context'
 import { type Site, toRecords, useSites, useStats } from '@/lib/api/client'
 import { trackedSites } from '@/lib/features'
-import { formatMetric } from '@/lib/format'
+import { formatMetric, formatRelativeTime } from '@/lib/format'
 import { t } from '@/lib/i18n'
 import { toFraction, useMetricInfo } from '@/lib/metrics'
 import { timeZoneOptions, useSaveGroup } from './sites-api'
@@ -75,7 +75,7 @@ function MembersField({
       </ul>
       <p className="text-callout text-fg-muted">
         {t(
-          "At least 2. Days follow the group's time zone; revenue adds up only across websites and apps with the same currency.",
+          "Choose at least two. Days follow the group's time zone; revenue adds up only across websites and apps with the same currency.",
         )}
       </p>
     </fieldset>
@@ -210,7 +210,13 @@ export function GroupGeneralPane({
   return (
     <FormPage
       title={t('General')}
-      readOnly={!canManage}
+      // All websites and apps changes with the organization, for everyone: not "ask an admin".
+      lede={
+        site.all
+          ? t('Includes every website and app of the organization, automatically.')
+          : undefined
+      }
+      readOnly={!canManage && !site.all}
       banner={save.isError && <Banner tone="danger">{errorText(save.error)}</Banner>}
     >
       <Group id="group-details" title={t('Group')}>
@@ -269,14 +275,21 @@ export function GroupGeneralPane({
 
 const PORTFOLIO = ['visitors', 'visits', 'pageviews', 'bounce_rate']
 
-/** A group's Overview starts with its websites and apps side by side. */
+/**
+ * A group's Overview starts with its websites and apps side by side: every member, also one without
+ * visits in the period, with its tracking status (which one stopped sending).
+ */
 export function GroupSitesCard() {
   const { site, sites, base, period } = useSite()
   const info = useMetricInfo()
   const navigate = useNavigate()
   const q = useStats({ ...base, ...period, metrics: PORTFOLIO, dimensions: ['site'], totals: true })
-  const names = new Map(sites.map((s) => [String(s.id), s.name] as const))
-  const rows = q.data ? toRecords(q.data) : []
+  const byId = new Map(sites.map((s) => [String(s.id), s] as const))
+  const stats = new Map((q.data ? toRecords(q.data) : []).map((r) => [String(r.site), r] as const))
+  const rows: Record<string, unknown>[] = (site.site_ids ?? []).map((id) => ({
+    ...stats.get(String(id)),
+    site: String(id),
+  }))
   const totals = q.data?.totals
   return (
     <Card>
@@ -298,16 +311,35 @@ export function GroupSitesCard() {
             id: 'site',
             header: t('Website or app'),
             kind: 'dimension',
-            value: (r) => names.get(String(r.site)) ?? String(r.site),
+            value: (r) => byId.get(String(r.site))?.name ?? String(r.site),
           },
           ...PORTFOLIO.map((m) => ({
             id: m,
             header: info(m).label,
             kind: 'metric' as const,
+            // Phones keep the name, visitors and share.
+            className: m === 'visitors' ? undefined : 'max-md:hidden',
             value: (r: Record<string, unknown>) => Number(r[m] ?? 0),
             render: (r: Record<string, unknown>) =>
-              formatMetric(toFraction(info(m).unit, r[m]), info(m).unit, 'table'),
+              r[m] === undefined
+                ? '–'
+                : formatMetric(toFraction(info(m).unit, r[m]), info(m).unit, 'table'),
           })),
+          {
+            id: 'tracking',
+            header: t('Tracking'),
+            kind: 'metric' as const,
+            // Sortable: the longest-quiet first (never tracked counts as the oldest).
+            value: (r: Record<string, unknown>) => {
+              const s = byId.get(String(r.site))
+              return s?.last_event_at ? Date.parse(s.last_event_at) : 0
+            },
+            className: 'w-52 text-left font-normal max-md:hidden',
+            render: (r: Record<string, unknown>) => {
+              const s = byId.get(String(r.site))
+              return s ? <TrackingStatus site={s} /> : null
+            },
+          },
         ]}
         share={{
           value: (r) => Number(r.visitors ?? 0),
@@ -316,5 +348,32 @@ export function GroupSitesCard() {
         shareBase="visitors"
       />
     </Card>
+  )
+}
+
+/** No events for this long ⇒ "⚠ No events in 24 h" and Needs attention (UX-04). */
+export const QUIET_MS = 86_400_000
+
+/** Whether a website or app still sends events: the owner sees at once which one stopped. */
+export function TrackingStatus({ site }: { site: Site }) {
+  if (!site.last_event_at) return <span className="text-fg-muted">{t('No events yet')}</span>
+  const ago = Date.now() - Date.parse(site.last_event_at)
+  if (ago > QUIET_MS)
+    return (
+      <span className="text-warning-subtle-fg">
+        <span aria-hidden="true">⚠ </span>
+        {ago < 2 * 86_400_000
+          ? t('No events in 24 hours')
+          : t('No events in {floor} days', { floor: Math.floor(ago / 86_400_000) })}
+      </span>
+    )
+  return (
+    <span className="text-fg-muted">
+      <span
+        aria-hidden="true"
+        className="mr-1.5 inline-block size-1.5 rounded-full bg-success align-middle"
+      />
+      {t('Receiving · {relativeTime}', { relativeTime: formatRelativeTime(ago / 1000) })}
+    </span>
   )
 }

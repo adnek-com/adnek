@@ -100,7 +100,7 @@ export function SiteNetwork({
       <CardGrid layout="6-6">
         <Card>
           <CardHeader>
-            <CardTitle as="h3">{t('Between your websites')}</CardTitle>
+            <CardTitle as="h3">{t('From website to website')}</CardTitle>
             <SegmentedControl
               label={t('Show as')}
               value={view}

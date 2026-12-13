@@ -91,6 +91,7 @@ export const de: Catalog = {
   'Add website…': 'Website hinzufügen …',
   'Add app…': 'App hinzufügen …',
   'All websites and apps · {count}': 'Alle Websites und Apps · {count}',
+  'Websites and apps · {count}': 'Websites und Apps · {count}',
   '{count} websites and apps': {
     one: '{count} Website oder App',
     other: '{count} Websites und Apps',
@@ -317,8 +318,8 @@ export const de: Catalog = {
   'Create a tag of type Custom HTML with this code, set its trigger to All Pages, then submit and publish the container.':
     'Ein Tag vom Typ „Benutzerdefiniertes HTML“ mit diesem Code anlegen, als Trigger „Alle Seiten“ wählen, dann den Container einreichen und veröffentlichen.',
   'Keep an existing matomo.js': 'Bestehendes matomo.js behalten',
-  'Point your Matomo tracker at adnek and set its site ID to {siteId}; keep loading matomo.js from your Matomo or your own server.':
-    'Den Matomo-Tracker auf adnek richten und seine Site-ID auf {siteId} setzen; matomo.js weiter vom eigenen Matomo oder Server laden.',
+  'Point your Matomo tracker at adnek and set setSiteId to {siteId}; keep loading matomo.js from your Matomo or your own server.':
+    'Den Matomo-Tracker auf adnek richten und setSiteId auf {siteId} setzen; matomo.js weiter vom eigenen Matomo oder Server laden.',
   'No websites or apps yet': 'Noch keine Websites oder Apps',
   'How to install adnek on {name} and check that events arrive.':
     'So wird adnek auf {name} installiert und der Empfang von Ereignissen geprüft.',
@@ -1326,7 +1327,7 @@ export const de: Catalog = {
   '{outlinks} outlink clicks': '{outlinks} Klicks auf ausgehende Links',
   ", {percent} of {nameOf}'s visits": ', {percent} der Besuche von {nameOf}',
   'Traffic between own websites': 'Traffic zwischen eigenen Websites',
-  'Between your websites': 'Zwischen den eigenen Websites',
+  'From website to website': 'Von Website zu Website',
   'Show as': 'Anzeigen als',
   Map: 'Karte',
   'Traffic between own websites couldn’t load.':
@@ -2013,8 +2014,8 @@ export const de: Catalog = {
   'Edit funnel': 'Trichter bearbeiten',
   'A step uses a goal that no longer exists.':
     'Ein Schritt nutzt ein Ziel, das nicht mehr existiert.',
-  'Only {entered} entered: rates can change a lot with a few {unit}.':
-    'Nur {entered} eingetreten: Raten können sich mit wenigen {unit} stark ändern.',
+  'Only {entered} entered, too few {unit} for stable rates.':
+    'Nur {entered} eingetreten, zu wenige {unit} für stabile Raten.',
   'median {median_seconds_to_complete} to complete':
     'Median {median_seconds_to_complete} bis zum Abschluss',
   Breakdown: 'Aufschlüsselung',
@@ -3012,7 +3013,7 @@ export const de: Catalog = {
   'Views and clicks of marked banners and teasers.':
     'Ansichten und Klicks markierter Banner und Teaser.',
   'What changed since the previous period.': 'Was sich seit dem Vorzeitraum geändert hat.',
-  'Blog or content site': 'Blog oder Inhalte',
+  'Blog or content': 'Blog oder Inhalte',
   'Traffic, behavior, internal search and insights.':
     'Traffic, Verhalten, interne Suche und Insights.',
   'Online shop': 'Onlineshop',
@@ -3585,8 +3586,10 @@ export const de: Catalog = {
   'Added a group': 'Gruppe hinzugefügt',
   'One set of reports for several websites and apps. Nothing is tracked twice.':
     'Gemeinsame Berichte für mehrere Websites und Apps. Nichts wird doppelt erfasst.',
-  "At least 2. Days follow the group's time zone; revenue adds up only across websites and apps with the same currency.":
-    'Mindestens 2. Tage folgen der Zeitzone der Gruppe; Umsatz wird nur über Websites und Apps mit derselben Währung addiert.',
+  "Choose at least two. Days follow the group's time zone; revenue adds up only across websites and apps with the same currency.":
+    'Mindestens zwei auswählen. Tage folgen der Zeitzone der Gruppe; Umsatz wird nur über Websites und Apps mit derselben Währung addiert.',
+  'Includes every website and app of the organization, automatically.':
+    'Umfasst automatisch jede Website und App der Organisation.',
   'Day boundaries of every report, for all its websites and apps.':
     'Tagesgrenzen jedes Berichts, für alle ihre Websites und Apps.',
   'Deletes the group {name}. Its websites, apps and their data stay.':
@@ -3618,8 +3621,8 @@ export const de: Catalog = {
   'Confirmed by {name}': 'Bestätigt von {name}',
   'Groups and All websites and apps then count each person once. Data stored earlier keeps its own visitor ids.':
     'Gruppen und Alle Websites und Apps zählen dann jede Person einmal. Früher gespeicherte Daten behalten ihre eigenen Besucher-IDs.',
-  'Paused for {names}: the CNIL exemption and Strict EU don’t allow recognizing visitors across websites.':
-    'Pausiert für {names}: CNIL-Ausnahme und Strikt EU erlauben kein websiteübergreifendes Wiedererkennen.',
+  'Paused for {names}: the CNIL exemption and Strict EU don’t allow recognizing visitors across websites and apps.':
+    'Pausiert für {names}: CNIL-Ausnahme und Strikt EU erlauben kein Wiedererkennen über Websites und Apps hinweg.',
   'Turned off, a website or app keeps its own visitor ids.':
     'Ausgeschaltet behält eine Website oder App ihre eigenen Besucher-IDs.',
   'Paused: {preset}': 'Pausiert: {preset}',

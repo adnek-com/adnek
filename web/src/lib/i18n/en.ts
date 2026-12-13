@@ -92,6 +92,7 @@ export const en = {
   'Add website…': 'Add website…',
   'Add app…': 'Add app…',
   'All websites and apps · {count}': 'All websites and apps · {count}',
+  'Websites and apps · {count}': 'Websites and apps · {count}',
   '{count} websites and apps': {
     one: '{count} website or app',
     other: '{count} websites and apps',
@@ -321,8 +322,8 @@ export const en = {
   'Create a tag of type Custom HTML with this code, set its trigger to All Pages, then submit and publish the container.':
     'Create a tag of type Custom HTML with this code, set its trigger to All Pages, then submit and publish the container.',
   'Keep an existing matomo.js': 'Keep an existing matomo.js',
-  'Point your Matomo tracker at adnek and set its site ID to {siteId}; keep loading matomo.js from your Matomo or your own server.':
-    'Point your Matomo tracker at adnek and set its site ID to {siteId}; keep loading matomo.js from your Matomo or your own server.',
+  'Point your Matomo tracker at adnek and set setSiteId to {siteId}; keep loading matomo.js from your Matomo or your own server.':
+    'Point your Matomo tracker at adnek and set setSiteId to {siteId}; keep loading matomo.js from your Matomo or your own server.',
   'No websites or apps yet': 'No websites or apps yet',
   'How to install adnek on {name} and check that events arrive.':
     'How to install adnek on {name} and check that events arrive.',
@@ -1316,7 +1317,7 @@ export const en = {
   '{outlinks} outlink clicks': '{outlinks} outlink clicks',
   ", {percent} of {nameOf}'s visits": ", {percent} of {nameOf}'s visits",
   'Traffic between own websites': 'Traffic between own websites',
-  'Between your websites': 'Between your websites',
+  'From website to website': 'From website to website',
   'Show as': 'Show as',
   Map: 'Map',
   'Traffic between own websites couldn’t load.': 'Traffic between own websites couldn’t load.',
@@ -2000,8 +2001,8 @@ export const en = {
   Archived: 'Archived',
   'Edit funnel': 'Edit funnel',
   'A step uses a goal that no longer exists.': 'A step uses a goal that no longer exists.',
-  'Only {entered} entered: rates can change a lot with a few {unit}.':
-    'Only {entered} entered: rates can change a lot with a few {unit}.',
+  'Only {entered} entered, too few {unit} for stable rates.':
+    'Only {entered} entered, too few {unit} for stable rates.',
   'median {median_seconds_to_complete} to complete':
     'median {median_seconds_to_complete} to complete',
   Breakdown: 'Breakdown',
@@ -2984,7 +2985,7 @@ export const en = {
   'Views and clicks of marked banners and teasers.':
     'Views and clicks of marked banners and teasers.',
   'What changed since the previous period.': 'What changed since the previous period.',
-  'Blog or content site': 'Blog or content site',
+  'Blog or content': 'Blog or content',
   'Traffic, behavior, internal search and insights.':
     'Traffic, behavior, internal search and insights.',
   'Online shop': 'Online shop',
@@ -3569,8 +3570,10 @@ export const en = {
   'Added a group': 'Added a group',
   'One set of reports for several websites and apps. Nothing is tracked twice.':
     'One set of reports for several websites and apps. Nothing is tracked twice.',
-  "At least 2. Days follow the group's time zone; revenue adds up only across websites and apps with the same currency.":
-    "At least 2. Days follow the group's time zone; revenue adds up only across websites and apps with the same currency.",
+  "Choose at least two. Days follow the group's time zone; revenue adds up only across websites and apps with the same currency.":
+    "Choose at least two. Days follow the group's time zone; revenue adds up only across websites and apps with the same currency.",
+  'Includes every website and app of the organization, automatically.':
+    'Includes every website and app of the organization, automatically.',
   'Day boundaries of every report, for all its websites and apps.':
     'Day boundaries of every report, for all its websites and apps.',
   'Deletes the group {name}. Its websites, apps and their data stay.':
@@ -3601,8 +3604,8 @@ export const en = {
   'Confirmed by {name}': 'Confirmed by {name}',
   'Groups and All websites and apps then count each person once. Data stored earlier keeps its own visitor ids.':
     'Groups and All websites and apps then count each person once. Data stored earlier keeps its own visitor ids.',
-  'Paused for {names}: the CNIL exemption and Strict EU don’t allow recognizing visitors across websites.':
-    'Paused for {names}: the CNIL exemption and Strict EU don’t allow recognizing visitors across websites.',
+  'Paused for {names}: the CNIL exemption and Strict EU don’t allow recognizing visitors across websites and apps.':
+    'Paused for {names}: the CNIL exemption and Strict EU don’t allow recognizing visitors across websites and apps.',
   'Turned off, a website or app keeps its own visitor ids.':
     'Turned off, a website or app keeps its own visitor ids.',
   'Paused: {preset}': 'Paused: {preset}',

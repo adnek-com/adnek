@@ -118,7 +118,7 @@ function CrossSiteForm({ org, detail }: { org: MeOrg; detail: OrgDetail }) {
       {anyOn && pausedNames.length > 0 && (
         <Banner tone="warning">
           {t(
-            'Paused for {names}: the CNIL exemption and Strict EU don’t allow recognizing visitors across websites.',
+            'Paused for {names}: the CNIL exemption and Strict EU don’t allow recognizing visitors across websites and apps.',
             { names: pausedNames.join(', ') },
           )}
         </Banner>

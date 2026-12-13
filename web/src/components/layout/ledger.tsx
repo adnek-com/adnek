@@ -17,7 +17,14 @@ import { useCustomDimensions } from '@/features/tracking/tracking-api'
 import { BehaviorGroup } from '@/features/transitions/behavior-group'
 import type { Site } from '@/lib/api/client'
 import { AREAS } from '@/lib/areas'
-import { type FeatureId, hasFeature, screenLabel, trackedSites, useNavGroup } from '@/lib/features'
+import {
+  type FeatureId,
+  hasFeature,
+  scopeLabel,
+  screenLabel,
+  trackedSites,
+  useNavGroup,
+} from '@/lib/features'
 import { formatDayRange, formatRelativeTime } from '@/lib/format'
 import { t } from '@/lib/i18n'
 import { useIndexFigures } from '@/lib/index-figures'
@@ -89,7 +96,13 @@ export function Ledger({ sites, site }: { sites: Site[]; site?: Site }) {
         className="sticky top-[min(0px,calc(100dvh-var(--ix-h,0px)))] flex min-h-dvh flex-col px-(--ix-pad-x) pb-6"
       >
         <div className="flex min-h-(--toolbar-h) items-center gap-1 pl-2">
-          <SiteSwitcher sites={sites} current={site} />
+          {/* The name grows past the column (the toolbar row has no rule there) up to half a rem before
+              the content edge, so "All websites and apps" is never cut at ≥ 1024 px; longer names truncate. */}
+          <SiteSwitcher
+            sites={sites}
+            current={site}
+            className="max-w-[calc(var(--ix-w)+var(--gutter)-var(--ix-pad-x)-1rem)] shrink-0"
+          />
         </div>
         {inSettings ? (
           <SettingsIndex site={site} pathname={location.pathname} />
@@ -285,9 +298,9 @@ export function ReportIndex({
         {/* Closing group (v2): a rule, All websites and apps (only with ≥ 2), Settings. In the flow. */}
         <hr className="mx-2 my-3 border-border" />
         {trackedSites(sites).length >= 2 &&
-          match('All websites and apps', ['Websites', 'Apps', 'Sites']) && (
+          match(scopeLabel(sites), ['Websites', 'Apps', 'Sites']) && (
             <NavItem
-              label={t('All websites and apps')}
+              label={scopeLabel(sites)}
               value={String(trackedSites(sites).length)}
               description={t('{count} websites and apps', { count: trackedSites(sites).length })}
               current={Boolean(site.all)}
@@ -436,7 +449,7 @@ function SitesIndex({ sites, pathname }: { sites: Site[]; pathname: string }) {
   return (
     <nav aria-label={t('Websites and apps')} className="mt-1 flex flex-col gap-0.5">
       <NavItem
-        label={t('All websites and apps')}
+        label={scopeLabel(sites)}
         current={pathname === '/sites' || pathname.startsWith('/sites/')}
         value={String(trackedSites(sites).length)}
         render={(p) => <Link to="/sites" activeOptions={{ exact: true }} {...p} />}

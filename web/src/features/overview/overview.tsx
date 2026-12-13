@@ -30,7 +30,8 @@ export function Overview() {
   // knows the first event, so the report starts at once; the 365-day probe only runs when it does not
   // (no data yet, or the activity lookup was unavailable).
   const app = isAppSite(site)
-  const known = Boolean(site.first_event_at)
+  // A group has no snippet of its own: it shows its (empty) reports, never the setup steps.
+  const known = Boolean(site.first_event_at) || site.kind === 'group'
   const ever = useStats(
     known
       ? undefined

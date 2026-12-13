@@ -22,13 +22,14 @@ import {
   MenuTrigger,
 } from '@/components/ui/menu'
 import { Tooltip } from '@/components/ui/tooltip'
-import { NewGroupButton, siteCaption } from '@/features/sites/group'
+import { useCan } from '@/features/iam/api'
+import { NewGroupButton, QUIET_MS, siteCaption, TrackingStatus } from '@/features/sites/group'
 import { SiteNetwork } from '@/features/sites/site-network'
 import { api, type QueryResult, type Site, toRecords, unwrap, useSites } from '@/lib/api/client'
 import { comparisonBlocked, computeDelta } from '@/lib/compare'
 import { dayKey, eachDay, type Period, ymd } from '@/lib/dates'
-import { trackedSites } from '@/lib/features'
-import { formatCount, formatDayRange, formatMoney, formatRelativeTime } from '@/lib/format'
+import { scopeLabel, trackedSites } from '@/lib/features'
+import { formatCount, formatDayRange, formatMoney } from '@/lib/format'
 import { t } from '@/lib/i18n'
 import { usePageTitle } from '@/lib/page-title'
 import {
@@ -54,8 +55,6 @@ type Row = Site & {
   failed?: boolean
 }
 
-/** No events for this long ⇒ "⚠ No events in 24 h" and Needs attention (UX-04). */
-const QUIET_MS = 86_400_000
 /** Needs attention: visitors fell by half against a previous period with at least this many. */
 const DROP = -0.5
 const DROP_FLOOR = 20
@@ -157,10 +156,11 @@ export function AllSites() {
  * and compare, so a visitor count equals its switcher figure and its Overview KPI.
  */
 function Portfolio() {
-  usePageTitle(t('All websites and apps'))
+  const sites = useSites()
+  usePageTitle(scopeLabel(sites.data))
+  const canCreate = useCan('sites:create')
   const navigate = useNavigate()
   const search = useSearch({ strict: false }) as SiteSearch
-  const sites = useSites()
   const list = (sites.data ?? []).filter((s) => !s.all)
   const anyEcommerce = list.some((s) => s.features.includes('ecommerce'))
   const per = list.map((s) => ({ site: s, ...periodsOf(s, search) }))
@@ -259,7 +259,7 @@ function Portfolio() {
   return (
     <Page width="wide">
       <Toolbar
-        title={t('All websites and apps')}
+        title={scopeLabel(sites.data)}
         scope={
           lead && (
             <>
@@ -286,20 +286,22 @@ function Portfolio() {
           )
         }
         actions={
-          <>
-            <NewGroupButton />
-            <Button asChild>
-              <Link to="/sites/new" search={{ kind: 'app' }}>
-                {t('Add app')}
-              </Link>
-            </Button>
-            <Button asChild variant="primary">
-              <Link to="/sites/new">
-                <Plus aria-hidden="true" />
-                {t('Add website')}
-              </Link>
-            </Button>
-          </>
+          canCreate && (
+            <>
+              <NewGroupButton />
+              <Button asChild>
+                <Link to="/sites/new" search={{ kind: 'app' }}>
+                  {t('Add app')}
+                </Link>
+              </Button>
+              <Button asChild variant="primary">
+                <Link to="/sites/new">
+                  <Plus aria-hidden="true" />
+                  {t('Add website')}
+                </Link>
+              </Button>
+            </>
+          )
         }
       />
       {/* UX-04: an agency triages 40 sites here: find one, or only those that need attention. */}
@@ -496,29 +498,6 @@ function Failed() {
     <span className="inline-flex items-center gap-1 text-danger">
       <AlertTriangle aria-hidden="true" className="size-3.5" />
       {t("Couldn't load")}
-    </span>
-  )
-}
-
-function TrackingStatus({ site }: { site: Site }) {
-  if (!site.last_event_at) return <span className="text-fg-muted">{t('No events yet')}</span>
-  const ago = Date.now() - Date.parse(site.last_event_at)
-  if (ago > QUIET_MS)
-    return (
-      <span className="text-warning-subtle-fg">
-        <span aria-hidden="true">⚠ </span>
-        {ago < 2 * 86_400_000
-          ? t('No events in 24 hours')
-          : t('No events in {floor} days', { floor: Math.floor(ago / 86_400_000) })}
-      </span>
-    )
-  return (
-    <span className="text-fg-muted">
-      <span
-        aria-hidden="true"
-        className="mr-1.5 inline-block size-1.5 rounded-full bg-success align-middle"
-      />
-      {t('Receiving · {relativeTime}', { relativeTime: formatRelativeTime(ago / 1000) })}
     </span>
   )
 }

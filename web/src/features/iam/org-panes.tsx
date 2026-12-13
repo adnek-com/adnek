@@ -42,6 +42,7 @@ import { Select } from '@/components/ui/select'
 import { Skeleton } from '@/components/ui/skeleton'
 import { toast } from '@/components/ui/toast'
 import { Tooltip } from '@/components/ui/tooltip'
+import { siteCaption } from '@/features/sites/group'
 import { useSites } from '@/lib/api/client'
 import { lower, t } from '@/lib/i18n'
 import { useMediaQuery } from '@/lib/media'
@@ -514,7 +515,7 @@ export function MembersPane() {
     },
     {
       id: 'mfa',
-      header: '2-step',
+      header: t('2-step'),
       kind: 'metric',
       className: 'w-24 text-left',
       value: (p) => (p.kind === 'invite' ? -1 : p.m.mfa ? 1 : 0),
@@ -755,7 +756,8 @@ function SiteAccessDialog({
 }) {
   const qc = useQueryClient()
   const sites = useSites()
-  const orgSites = (sites.data ?? []).filter((s) => s.org_id === org.id)
+  // All websites and apps is no grant target: it is readable exactly when every member is.
+  const orgSites = (sites.data ?? []).filter((s) => s.org_id === org.id && !s.all)
   const initial = new Map((member.site_grants ?? []).map((g) => [g.site_id, g]))
   const [grants, setGrants] = useState(initial)
   const [visitorData, setVisitorData] = useState(member.visitor_data)
@@ -834,7 +836,7 @@ function SiteAccessDialog({
                     <div className="flex flex-wrap items-center justify-between gap-3">
                       <label htmlFor={`${id}-${s.id}`} className="flex min-w-0 flex-col">
                         <span className="text-body text-fg">{s.name}</span>
-                        <span className="text-callout text-fg-muted">{s.domain}</span>
+                        <span className="text-callout text-fg-muted">{siteCaption(s)}</span>
                       </label>
                       <Select
                         id={`${id}-${s.id}`}
@@ -1030,7 +1032,7 @@ export function InviteDialog({
   const qc = useQueryClient()
   const roles = useRoles()
   const sites = useSites()
-  const orgSites = (sites.data ?? []).filter((s) => s.org_id === org.id)
+  const orgSites = (sites.data ?? []).filter((s) => s.org_id === org.id && !s.all)
   const id = useId()
   const input = useRef<HTMLInputElement>(null)
   const [emails, setEmails] = useState<string[]>([])
@@ -1308,7 +1310,7 @@ export function InviteDialog({
                         key={s.id}
                         id={`${id}-site-${s.id}`}
                         label={s.name}
-                        description={s.domain}
+                        description={siteCaption(s)}
                         checked={siteIds.includes(s.id)}
                         onChange={(on) =>
                           setSiteIds((l) => (on ? [...l, s.id] : l.filter((x) => x !== s.id)))

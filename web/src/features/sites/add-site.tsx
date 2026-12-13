@@ -11,7 +11,7 @@ import { Stepper } from '@/components/ui/stepper'
 import { toast } from '@/components/ui/toast'
 import { useCurrentOrg } from '@/features/iam/api'
 import { ApiError, api, unwrap, useSites } from '@/lib/api/client'
-import type { PresetId } from '@/lib/features'
+import { type PresetId, scopeLabel } from '@/lib/features'
 import { t, tr } from '@/lib/i18n'
 import { setLastSite } from '@/lib/last-site'
 import { usePageTitle } from '@/lib/page-title'
@@ -154,7 +154,7 @@ export function AddSite() {
           first
             ? [{ label: app ? t('Add your first app') : t('Add your first website') }]
             : [
-                { label: t('All websites and apps'), link: { to: '/sites' } },
+                { label: scopeLabel(sites.data), link: { to: '/sites' } },
                 { label: app ? t('Add app') : t('Add website') },
               ]
         }

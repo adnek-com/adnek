@@ -7,7 +7,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { useCan } from '@/features/iam/api'
 import { SiteProvider } from '@/features/report/site-context'
 import { useSites } from '@/lib/api/client'
-import { type FeatureId, featureById, featureOfPath, hasFeature } from '@/lib/features'
+import { type FeatureId, featureById, featureOfPath, hasFeature, scopeLabel } from '@/lib/features'
 import { t } from '@/lib/i18n'
 import { setLastSite } from '@/lib/last-site'
 import { validateSiteSearch } from '@/lib/search-params'
@@ -58,7 +58,7 @@ function SiteLayout() {
             activeOptions={{ exact: true }}
             className="font-medium text-fg underline underline-offset-[3px]"
           >
-            {t('All websites and apps')}
+            {scopeLabel(sites.data)}
           </Link>
         }
       >
