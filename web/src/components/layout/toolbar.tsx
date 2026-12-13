@@ -60,16 +60,13 @@ export function Toolbar({
       {tablet && shell?.scopeSlot && scopeGroup ? createPortal(scopeGroup, shell.scopeSlot) : null}
       {/* v3 §2.3: renders inside <Page>, so the trailing action ends on the content edge. */}
       <div data-slot="page-head" className="mb-4 flex flex-col">
-        <div
-          className={cn(
-            'flex min-h-11 items-center gap-4 pt-1',
-            stack && 'max-md:flex-wrap max-md:gap-y-2',
-          )}
-        >
+        {/* Phones: the actions wrap under the title when both don't fit (a site name and "New key"),
+            so the h1 is never squeezed away; `stack` always gives the title its own line. */}
+        <div className="flex min-h-11 items-center gap-4 pt-1 max-md:flex-wrap max-md:gap-y-2">
           {crumbs?.length ? (
             <nav
               aria-label={t('Breadcrumb')}
-              className={cn('min-w-0 flex-1', stack && 'max-md:basis-full')}
+              className={cn('min-w-0 flex-1 max-md:basis-auto', stack && 'max-md:basis-full')}
             >
               <ol className="flex min-w-0 items-center gap-1">
                 {crumbs.map((c, i) => {
@@ -77,8 +74,11 @@ export function Toolbar({
                   return (
                     <li
                       key={c.label}
+                      // A long parent (a site name) gives way first, so the h1 keeps its words.
                       className={
-                        last ? 'flex min-w-0 items-center' : 'flex shrink-0 items-center gap-1'
+                        last
+                          ? 'flex min-w-0 items-center'
+                          : 'flex min-w-0 shrink-[999] items-center gap-1'
                       }
                     >
                       {last ? (
@@ -91,11 +91,15 @@ export function Toolbar({
                             {...(c.link as unknown as React.ComponentProps<typeof Link>)}
                             // Only the last crumb is the current page.
                             activeOptions={{ exact: true, includeSearch: true }}
-                            className="hit-area rounded-sm text-title1 text-fg-muted hover:text-fg"
+                            // Padding instead of hit-area: the truncating box would clip its overhang.
+                            className="-my-2 block min-w-0 truncate rounded-sm py-2 text-title1 text-fg-muted hover:text-fg"
                           >
                             {c.label}
                           </Link>
-                          <ChevronRight aria-hidden="true" className="size-4 text-fg-subtle" />
+                          <ChevronRight
+                            aria-hidden="true"
+                            className="size-4 shrink-0 text-fg-subtle"
+                          />
                         </>
                       )}
                     </li>
@@ -106,7 +110,7 @@ export function Toolbar({
           ) : (
             <h1
               className={cn(
-                'min-w-0 flex-1 truncate text-title1 text-fg',
+                'min-w-0 flex-1 truncate text-title1 text-fg max-md:basis-auto',
                 stack && 'max-md:basis-full',
               )}
             >
