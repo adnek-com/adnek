@@ -240,7 +240,7 @@ func (c *negCache) add(hash string, now time.Time) {
 		c.at = map[string]time.Time{}
 	}
 	for len(c.q) > 0 && (len(c.q) >= unknownMax || now.Sub(c.q[0].at) >= unknownTTL) {
-		if e := c.q[0]; c.at[e.hash] == e.at {
+		if e := c.q[0]; c.at[e.hash].Equal(e.at) {
 			delete(c.at, e.hash)
 		}
 		c.q = c.q[1:]
