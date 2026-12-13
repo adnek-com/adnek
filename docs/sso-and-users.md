@@ -22,7 +22,9 @@ signed-in user may create organizations; `ADNEK_ALLOW_ORG_CREATE=false` restrict
 ## Members and invitations
 
 Owners and admins invite people under Settings › Organization › Members. With SMTP configured (`ADNEK_SMTP_URL`,
-`ADNEK_MAIL_FROM`) the invitation is emailed; without it the inviter copies the link and passes it on. On the command
+`ADNEK_MAIL_FROM`) the invitation is emailed; without it the inviter copies the link and passes it on. Inviting
+someone as owner, or resending an owner invitation, works only in a browser session with a fresh confirmation
+("Confirm it's you"), like promoting a member to owner; API tokens get `403 session_required`. On the command
 line: `adnek user create --email E --org-id N [--role viewer]` prints a one-time setup link, and
 `adnek user reset-password --email E` prints a reset link (no SMTP needed).
 
@@ -54,7 +56,7 @@ picker shows what each role can and cannot do; the full matrix is
   **Recovery codes** (10, single use) replace one lost factor.
 - **Require two-step verification** (Settings › Organization › Security policies, owners): members without a second factor must enrol on
   their next request, and their tokens stop working for that organization until they do.
-- Sensitive actions (changing owners, creating tokens, security settings) ask for a fresh confirmation ("Confirm
+- Sensitive actions (changing or inviting owners, creating tokens, security settings) ask for a fresh confirmation ("Confirm
   it's you").
 
 ## API tokens and AI clients
@@ -85,7 +87,9 @@ sign-on, owners only). Requirements:
   internal network needs `ADNEK_SSO_PRIVATE_ISSUERS=true`.
 - **Domains:** "Create accounts on first sign-in", account linking by email and "Require single sign-on" work only for
   email domains the org verified with a DNS TXT record `_adnek-challenge.<domain>` = `adnek-verification=<token>`.
-  A verified domain belongs to one organization.
+  A verified domain belongs to one organization. An IdP account already linked to an adnek user signs in only while
+  that user's email domain is still verified by the org: removing a domain, or switching the connection to another
+  IdP, cannot keep reaching accounts outside the org's verified domains.
 
 What adnek requests and checks: Authorization Code flow with PKCE (S256), `state` (sealed cookie, 10 minutes) and
 `nonce`; scopes `openid email profile` (+ `groups` when groups map to roles and the IdP advertises it). The ID token

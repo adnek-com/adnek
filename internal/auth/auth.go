@@ -50,7 +50,7 @@ type Authenticator struct {
 
 // New returns an Authenticator. trusted are the proxies whose X-Forwarded-For is believed (ADNEK_TRUSTED_PROXIES).
 func New(v Verifier, trusted []netip.Prefix) *Authenticator {
-	return &Authenticator{Verifier: v, TrustedProxies: trusted, badTokens: iam.NewLimiter(100, 5*time.Minute)}
+	return &Authenticator{Verifier: v, TrustedProxies: trusted, badTokens: iam.NewLimiter("bad_tokens", 100, 5*time.Minute)}
 }
 
 // Authenticate resolves r's credential. An Authorization header always wins and the cookie is then ignored (§5.5);

@@ -88,6 +88,7 @@
         "existingSecret": { "type": "string" },
         "postgresURL": { "type": "string", "pattern": "^$|^postgres(ql)?://" },
         "clickhouseURL": { "type": "string", "pattern": "^$|^clickhouse://" },
+        "clickhouseReadURL": { "type": "string", "pattern": "^$|^clickhouse://" },
         "natsURL": { "type": "string", "pattern": "^$|^(nats|tls)://" },
         "valkeyURL": { "type": "string", "pattern": "^$|^rediss?://" },
         "secretKey": { "type": "string" },

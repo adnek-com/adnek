@@ -356,6 +356,23 @@ func (q *Queries) RenameOrg(ctx context.Context, arg RenameOrgParams) (int64, er
 	return result.RowsAffected(), nil
 }
 
+const resourceOrg = `-- name: ResourceOrg :one
+SELECT COALESCE(adnek_resource_org($1::text, $2::bigint), 0)::integer AS org_id
+`
+
+type ResourceOrgParams struct {
+	Kind string
+	ID   int64
+}
+
+// ResourceOrg is the org of a resource addressed by id, in any org, 0 if unknown (adnek_resource_org, 00044).
+func (q *Queries) ResourceOrg(ctx context.Context, arg ResourceOrgParams) (int32, error) {
+	row := q.db.QueryRow(ctx, resourceOrg, arg.Kind, arg.ID)
+	var org_id int32
+	err := row.Scan(&org_id)
+	return org_id, err
+}
+
 const setOrgDefaultProfile = `-- name: SetOrgDefaultProfile :execrows
 UPDATE orgs SET default_site_profile = $2 WHERE id = $1
 `
@@ -374,7 +391,7 @@ func (q *Queries) SetOrgDefaultProfile(ctx context.Context, arg SetOrgDefaultPro
 }
 
 const sitesByIDs = `-- name: SitesByIDs :many
-SELECT id, org_id, name, domain, timezone, currency, visitor_log_enabled, coalesce(tracking_host, '')::text AS tracking_host, tracking_host_strict, profile, modules FROM sites WHERE id = ANY($1::int[]) ORDER BY id
+SELECT id, org_id, name, domain, timezone, currency, visitor_log_enabled, coalesce(tracking_host, '')::text AS tracking_host, tracking_host_strict, profile, modules FROM adnek_sites_by_ids($1::int[]) ORDER BY id
 `
 
 type SitesByIDsRow struct {
@@ -391,7 +408,8 @@ type SitesByIDsRow struct {
 	Modules            []string
 }
 
-// SitesByIDs resolves sites to their orgs (the org always comes from the site).
+// SitesByIDs resolves sites to their orgs (the org always comes from the site), in any org: a pre-org lookup
+// (adnek_sites_by_ids, migration 00044).
 func (q *Queries) SitesByIDs(ctx context.Context, ids []int32) ([]SitesByIDsRow, error) {
 	rows, err := q.db.Query(ctx, sitesByIDs, ids)
 	if err != nil {

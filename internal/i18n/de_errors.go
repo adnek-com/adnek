@@ -146,6 +146,7 @@ var deErrors = map[string]string{ //nolint:gosec // G101 false positive: German 
 	"service accounts can be admin, analyst, viewer or member":                      "Dienstkonten können admin, analyst, viewer oder member sein",
 	"session_idle_minutes 15-43200, session_max_hours 1-720, token_max_days 1-3650": "session_idle_minutes 15–43200, session_max_hours 1–720, token_max_days 1–3650",
 	"site needs a domain, an IANA timezone and an ISO 4217 currency":                "Die Website braucht eine Domain, eine IANA-Zeitzone und eine ISO-4217-Währung",
+	"site_ids must list at least one site; omit it for all sites":                   "site_ids muss mindestens eine Website enthalten; für alle Websites weglassen",
 	"the new owner cannot manage service account %q":                                "Der neue Eigentümer kann Dienstkonto %q nicht verwalten",
 	"tokens expire within %d days in this organisation":                             "Tokens laufen in dieser Organisation innerhalb von %d Tagen ab",
 	"unknown role %q":                                                               "Unbekannte Rolle %q",
@@ -160,6 +161,7 @@ var deErrors = map[string]string{ //nolint:gosec // G101 false positive: German 
 	"deletion is not available":                                                   "Löschen ist nicht verfügbar",
 	"event webhooks are not available":                                            "Ereignis-Webhooks sind nicht verfügbar",
 	"funnels are not available":                                                   "Trichter sind nicht verfügbar",
+	"cross-site funnels are not available":                                        "Websiteübergreifende Trichter sind nicht verfügbar",
 	"goals are not available":                                                     "Ziele sind nicht verfügbar",
 	"journeys are not available":                                                  "Pfade sind nicht verfügbar",
 	"notifications are not available":                                             "Benachrichtigungen sind nicht verfügbar",
@@ -234,7 +236,7 @@ var deErrors = map[string]string{ //nolint:gosec // G101 false positive: German 
 	"the invitation email could not be sent; try again later":                       "Die Einladungs-E-Mail konnte nicht gesendet werden; später erneut versuchen",
 	"this server sends invitations by email; use delivery email":                    "Dieser Server versendet Einladungen per E-Mail; delivery email verwenden",
 
-	"too many concurrent queries for this organization; retry in a few seconds": "Zu viele gleichzeitige Abfragen für diese Organisation; in einigen Sekunden erneut versuchen",
+	"too many concurrent analytics queries; retry in a few seconds": "Zu viele gleichzeitige Analyseabfragen; in einigen Sekunden erneut versuchen",
 
 	// Input validation (API handlers, internal/semantic, internal/notify, internal/sso, …).
 	"OR is only supported between values of one dimension and operator": "ODER geht nur zwischen Werten einer Dimension mit demselben Operator",
@@ -339,6 +341,7 @@ var deErrors = map[string]string{ //nolint:gosec // G101 false positive: German 
 	"sort field %q must be a selected metric, dimension or date":                                                  "Sortierfeld %q muss eine gewählte Metrik, Dimension oder das Datum sein",
 	"step %d: goal %d not found on this site":                                                                     "Schritt %d: Ziel %d auf dieser Website nicht gefunden",
 	"step %d: path too long":                                                                                      "Schritt %d: Pfad zu lang",
+	"step %d: label too long":                                                                                     "Schritt %d: Bezeichnung zu lang",
 	"step %d: site %d is not in the group":                                                                        "Schritt %d: Website %d ist nicht in der Gruppe",
 	"step %d: unknown goal %d for this site (see list_goals)":                                                     "Schritt %d: unbekanntes Ziel %d für diese Website (siehe list_goals)",
 	"step %d: unknown goal %d of site %d":                                                                         "Schritt %d: unbekanntes Ziel %d der Website %d",

@@ -58,27 +58,30 @@ func TestEventHook(t *testing.T) {
 	}
 	order := ev(event.TypeOrder, "/checkout", "", 5)
 	order.Ecommerce = &event.Ecommerce{OrderID: "A-1", Revenue: 129.9, Items: []event.Item{{SKU: "S1", Quantity: 1}}}
+	forged := order // the same order id from another visitor (who sent it first) is another order
+	forged.VisitorID = 98
 	batch := []event.Event{
 		ev(event.TypePageview, "/thanks", "", 5), ev(event.TypePageview, "/thanks", "", 5), // one conversion per visit
 		ev(event.TypePageview, "/thanks", "", 6), // another visit
 		ev(event.TypeEvent, "", "demo", 5),       // Demo: both webhooks
 		ev(event.TypePageview, "/other", "", 5),  // no goal (Old is archived)
+		forged,
 		order,
 		{OrgID: 2, SiteID: 7, Type: event.TypePageview, Path: "/thanks"}, // wrong org for the site
 	}
 	if err := h.Events(context.Background(), batch); err != nil {
 		t.Fatal(err)
 	}
-	// CRM: Signup ×2 visits, Demo, order = 4; #sales: Demo only.
+	// CRM: Signup ×2 visits, Demo, 2 orders = 5; #sales: Demo only.
 	count := map[int64]int{}
 	for _, d := range store.rows {
 		count[*d.WebhookID]++
 	}
-	if count[1] != 4 || count[2] != 1 {
-		t.Fatalf("deliveries per webhook = %v, want CRM 4, #sales 1", count)
+	if count[1] != 5 || count[2] != 1 {
+		t.Fatalf("deliveries per webhook = %v, want CRM 5, #sales 1", count)
 	}
 	// A redelivered batch adds nothing.
-	if err := h.Events(context.Background(), batch); err != nil || len(store.rows) != 5 {
+	if err := h.Events(context.Background(), batch); err != nil || len(store.rows) != 6 {
 		t.Fatalf("after redelivery: %d rows, %v", len(store.rows), err)
 	}
 	var orderPayload EventPayload
@@ -90,7 +93,7 @@ func TestEventHook(t *testing.T) {
 		if strings.Contains(body, "Berlin") || strings.Contains(body, "session") || strings.Contains(body, "visitor_id") {
 			t.Fatalf("payload leaks visitor data: %s", body)
 		}
-		if d.Event == EventOrder {
+		if d.Event == EventOrder && d.IdempotencyKey == eventKey("order:%d:%s:%d", 7, "A-1", 99) {
 			_ = json.Unmarshal(d.Payload, &orderPayload)
 		}
 		if d.Kind == KindSlack && !strings.Contains(body, "Goal reached: Demo") {
@@ -98,7 +101,7 @@ func TestEventHook(t *testing.T) {
 		}
 	}
 	if orderPayload.Type != "order.created" || orderPayload.Order == nil || orderPayload.Order.ID != "A-1" ||
-		orderPayload.ID != "evt_"+eventKey("order:%d:%s", 7, "A-1") || orderPayload.Visit.Country != "DE" ||
+		orderPayload.ID != "evt_"+eventKey("order:%d:%s:%d", 7, "A-1", 99) || orderPayload.Visit.Country != "DE" ||
 		orderPayload.Site.Currency != "EUR" || !strings.HasPrefix(orderPayload.URL, "https://adnek.example/sites/7?") {
 		t.Fatalf("order payload: %+v", orderPayload)
 	}
@@ -127,5 +130,57 @@ func TestGoalMatchesManualAndVisitGoals(t *testing.T) {
 	// Visit goals are decided over the whole visit: no webhook from a single action.
 	if goalMatches(sites.Goal{ID: 8, MatchType: sites.MatchPagesPerVisit, MatchValue: "1"}, event.Event{Type: event.TypePageview, Path: "/"}) {
 		t.Error("visit goal matched one action")
+	}
+}
+
+// fakeCapped counts stored rows per webhook and keeps drop markers apart.
+type fakeCapped struct {
+	fakeEvents
+	dropped []Delivery
+}
+
+func (f *fakeCapped) EventDeliveryCounts(context.Context, []int64) (map[int64]int, error) {
+	m := map[int64]int{}
+	for _, d := range f.rows {
+		m[*d.WebhookID]++
+	}
+	return m, nil
+}
+
+func (f *fakeCapped) RecordDroppedEvents(_ context.Context, d Delivery) error {
+	f.dropped = append(f.dropped, d)
+	return nil
+}
+
+// Goal and order events come from browsers: one webhook gets at most MaxPerHour deliveries an hour, the rest are
+// dropped into one failed marker per webhook and hour.
+func TestEventHookCap(t *testing.T) {
+	store := &fakeCapped{fakeEvents: fakeEvents{keys: map[string]bool{}, hooks: []EventWebhook{
+		{ID: 1, OrgID: 1, SiteID: 7, ChannelID: 11, Events: []string{EventOrder}, ChannelKind: KindWebhook, ChannelName: "CRM"},
+	}}}
+	site := sites.Site{ID: 7, OrgID: 1, Name: "Shop"}
+	at := time.Date(2026, 12, 10, 9, 30, 0, 0, time.UTC)
+	h := &EventHook{Store: store, Goals: fakeGoals{}, Site: func(uint32) (sites.Site, bool) { return site, true }, MaxPerHour: 2,
+		Now: func() time.Time { return at }}
+	var batch []event.Event
+	for i := range 5 {
+		batch = append(batch, event.Event{OrgID: 1, SiteID: 7, Timestamp: at, VisitorID: 1, Type: event.TypeOrder,
+			Ecommerce: &event.Ecommerce{OrderID: fmt.Sprint("A-", i)}})
+	}
+	if err := h.Events(context.Background(), batch); err != nil {
+		t.Fatal(err)
+	}
+	if len(store.rows) != 2 || len(store.dropped) != 1 {
+		t.Fatalf("rows %d, markers %d; want 2 and 1", len(store.rows), len(store.dropped))
+	}
+	m := store.dropped[0]
+	if m.Attempts != 3 || m.Status != StatusFailed || m.IdempotencyKey != "cap:2026-12-10T09" || !strings.Contains(m.Error, "{n}") {
+		t.Errorf("marker %+v", m)
+	}
+}
+
+func TestEscapeTeams(t *testing.T) {
+	if got, want := escapeTeams("[x](https://evil.example) **b**\n# h"), `\[x\]\(https://evil\.example\) \*\*b\*\* \# h`; got != want {
+		t.Errorf("escapeTeams = %q, want %q", got, want)
 	}
 }

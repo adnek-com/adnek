@@ -128,7 +128,7 @@ func (s *Server) VerifyToken(ctx context.Context, plaintext, resource string) (a
 	if _, member := grants.Orgs[g.OrgID]; !member || u.Status != "active" || !pols[g.OrgID].MCPEnabled {
 		return authz.Principal{}, iam.ErrUnauthenticated
 	}
-	if err := s.d.Store.TouchOAuthGrant(ctx, g.ID); err != nil {
+	if err := s.d.Store.TouchOAuthGrant(authz.WithTenant(ctx, g.OrgID), g.ID); err != nil { // RLS: the grant's org
 		return authz.Principal{}, err
 	}
 	aal := uint8(1)

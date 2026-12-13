@@ -4,6 +4,7 @@ import (
 	"context"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"time"
 )
 
@@ -367,22 +368,50 @@ func WithPrincipal(ctx context.Context, p Principal) context.Context {
 
 type tenantKey struct{}
 
+// AllOrgs is the tenant of system work (background jobs, admin commands): row-level security lets it read and
+// write every org. Org ids are Postgres integers, so it never collides with a real org.
+const AllOrgs = ^uint32(0)
+
+// tenantSlot is a request's tenant, set by Scope once an authorization decided on an org.
+type tenantSlot struct{ org atomic.Uint32 }
+
 // WithTenant scopes the Postgres row-level security of everything done with ctx to org: rows of
 // other orgs in the protected tables are invisible and cannot be written. It only narrows what a query sees; the
-// permission check stays authz.Decide's job.
+// permission check stays authz.Decide's job. 0 = no org: tenant tables look empty (fail-closed).
 func WithTenant(ctx context.Context, org uint32) context.Context {
 	return context.WithValue(ctx, tenantKey{}, org)
 }
 
+// System scopes ctx to every org (AllOrgs): background jobs and admin commands only, never a request.
+func System(ctx context.Context) context.Context { return WithTenant(ctx, AllOrgs) }
+
+// WithRequestTenant gives a request a tenant that starts empty (tenant tables look empty) and is set by Scope once
+// the request is authorized on an org. Every goroutine of the request shares it.
+func WithRequestTenant(ctx context.Context) context.Context {
+	return context.WithValue(ctx, tenantKey{}, &tenantSlot{})
+}
+
+// Scope sets the tenant of a request context (WithRequestTenant) to org, which an authorization just allowed. A
+// later decision on another org moves it (a request that spans orgs sees one at a time). No-op on other contexts.
+func Scope(ctx context.Context, org uint32) {
+	if s, ok := ctx.Value(tenantKey{}).(*tenantSlot); ok && org != 0 && org != AllOrgs {
+		s.org.Store(org)
+	}
+}
+
 // Tenant returns the org that row-level security is scoped to for ctx: WithTenant's, else the org of an
-// org-bound principal (tokens, OAuth grants). 0 = unscoped (browser sessions outside an org route, jobs,
-// migrations).
+// org-bound principal (tokens, OAuth grants), else the request's (Scope). 0 = none (tenant tables look empty);
+// AllOrgs = system work.
 func Tenant(ctx context.Context) uint32 {
-	if org, ok := ctx.Value(tenantKey{}).(uint32); ok {
+	v := ctx.Value(tenantKey{})
+	if org, ok := v.(uint32); ok {
 		return org
 	}
-	if p, ok := FromContext(ctx); ok {
+	if p, ok := FromContext(ctx); ok && p.OrgID != 0 {
 		return p.OrgID
+	}
+	if s, ok := v.(*tenantSlot); ok {
+		return s.org.Load()
 	}
 	return 0
 }

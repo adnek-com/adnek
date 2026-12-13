@@ -116,6 +116,7 @@ func (s *Service) AcceptInvitation(ctx context.Context, token string, userID int
 	if err != nil {
 		return err
 	}
+	ctx = authz.WithTenant(ctx, inv.OrgID) // row-level security: the invitation's org, found by its token
 	u, err := s.store.UserByID(ctx, userID)
 	if err != nil {
 		return err
@@ -245,6 +246,9 @@ func (s *Service) tokenSpec(ctx context.Context, in TokenRequest, perms []authz.
 	if strings.TrimSpace(in.Name) == "" || len(in.Scopes) == 0 {
 		return nil, fmt.Errorf("%w: name and at least one scope required", ErrInvalidInput)
 	}
+	if in.SiteIDs != nil && len(in.SiteIDs) == 0 { // stored as NULL, which means all sites: the opposite of the intent
+		return nil, fmt.Errorf("%w: site_ids must list at least one site; omit it for all sites", ErrInvalidInput)
+	}
 	for _, sc := range in.Scopes {
 		if _, err := authz.ParseScopes([]string{string(sc)}); err != nil {
 			return nil, fmt.Errorf("%w: %w", ErrInvalidInput, err)
@@ -352,6 +356,7 @@ func (s *Service) VerifyToken(ctx context.Context, plaintext string) (authz.Prin
 	if t.RevokedAt != nil || (t.ExpiresAt != nil && !s.now().Before(*t.ExpiresAt)) || !t.OwnerActive {
 		return authz.Principal{}, ErrUnauthenticated
 	}
+	ctx = authz.WithTenant(ctx, t.OrgID) // the token acts in its org only (row-level security)
 	scopes := t.Scopes
 	if scopes == nil {
 		scopes = authz.MapLegacyScopes(t.LegacyScopes)

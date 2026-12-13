@@ -500,7 +500,7 @@ function TrackingStatus({ site }: { site: Site }) {
 }
 
 /** The bar's compare control on All sites (§5.4 without the custom range, which needs one site). */
-function CompareControl({
+export function CompareControl({
   search,
   onChange,
   note,

@@ -14,6 +14,7 @@ import (
 	tcclickhouse "github.com/testcontainers/testcontainers-go/modules/clickhouse"
 	tcpostgres "github.com/testcontainers/testcontainers-go/modules/postgres"
 
+	"github.com/adnek-com/adnek/internal/authz"
 	"github.com/adnek-com/adnek/internal/event"
 	"github.com/adnek-com/adnek/internal/retention"
 	"github.com/adnek-com/adnek/internal/sites"
@@ -22,7 +23,7 @@ import (
 )
 
 func TestIntegrationRetention(t *testing.T) {
-	ctx := t.Context()
+	ctx := authz.System(t.Context()) // seeding and checks act as the operator (every org, row-level security)
 	pgc, err := tcpostgres.Run(ctx, "postgres:17-alpine",
 		tcpostgres.WithDatabase("adnek"), tcpostgres.WithUsername("adnek"), tcpostgres.WithPassword("adnek"),
 		tcpostgres.BasicWaitStrategies())

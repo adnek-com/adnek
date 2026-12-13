@@ -45,18 +45,20 @@ type Service struct {
 	issuer string
 	now    func() time.Time
 
-	loginAccount *Limiter // password failures per account: 5 / 15 min
+	loginAccount *Limiter // password failures per account and client address (/64): 5 / 15 min
 	loginIP      *Limiter // password failures per IP (/64): 30 / 15 min
 	secondFactor *Limiter // second-factor failures per account: 10 / hour (across IPs and attempts)
+	loginAlert   *Limiter // password failures per account: the owner is emailed at the 10th in an hour
 }
 
 // New returns a Service.
 func New(store Store, cfg Config) (*Service, error) {
 	s := &Service{
 		store: store, issuer: cfg.Issuer, now: time.Now,
-		loginAccount: NewLimiter(5, 15*time.Minute),
-		loginIP:      NewLimiter(30, 15*time.Minute),
-		secondFactor: NewLimiter(10, time.Hour),
+		loginAccount: NewLimiter("login_account", 5, 15*time.Minute),
+		loginIP:      NewLimiter("login_ip", 30, 15*time.Minute),
+		secondFactor: NewLimiter("second_factor", 10, time.Hour),
+		loginAlert:   NewLimiter("login_alert", AlertPasswordFailures, time.Hour),
 	}
 	if s.issuer == "" {
 		s.issuer = "adnek"
@@ -93,6 +95,21 @@ type RateLimitError struct{ RetryAfter time.Duration }
 func (e *RateLimitError) Error() string {
 	return "iam: too many attempts, retry after " + e.RetryAfter.String()
 }
+
+// AlertPasswordFailures is the number of failed passwords per account and hour after which its owner is emailed (§5.6).
+const AlertPasswordFailures = 10
+
+// AlertError wraps a sign-in failure the account owner must be told about by email (§5.6): the AlertPasswordFailures-th
+// failed password in an hour, or a second-factor lockout (the password was right). errors.Is and errors.As see the
+// wrapped error, so callers that ignore the alert answer as before.
+type AlertError struct {
+	Err          error
+	UserID       int64
+	SecondFactor bool
+}
+
+func (e *AlertError) Error() string { return e.Err.Error() }
+func (e *AlertError) Unwrap() error { return e.Err }
 
 // Client describes the caller of an auth endpoint. UserAgent must already be reduced to browser + OS family.
 type Client struct {
@@ -173,12 +190,17 @@ type LoginResult struct {
 	Methods      []string // second factors the user can use: passkey, totp, recovery_code
 }
 
+// accountKey is the login-failure key of an account (§5.6): the address plus the client address (IPv6 /64).
+func accountKey(email string, c Client) string { return "acct:" + email + "|" + IPKey(c.IP) }
+
 // LoginPassword runs the password step. Unknown emails, wrong passwords and disabled users all return
 // ErrInvalidCredentials after the same amount of hashing work.
 func (s *Service) LoginPassword(ctx context.Context, email, password string, c Client) (LoginResult, error) {
 	now := s.now()
 	email = strings.ToLower(strings.TrimSpace(email))
-	acct, ipk := "acct:"+email, "ip:"+IPKey(c.IP)
+	// The account counter is per account and client address, so failures from other addresses never lock the owner
+	// out (an anonymous attacker could otherwise keep any account blocked); loginAlert counts per account only.
+	acct, ipk := accountKey(email, c), "ip:"+IPKey(c.IP)
 	for _, k := range []struct {
 		l   *Limiter
 		key string
@@ -187,14 +209,17 @@ func (s *Service) LoginPassword(ctx context.Context, email, password string, c C
 			return LoginResult{}, &RateLimitError{RetryAfter: ra}
 		}
 	}
-	fail := func() (LoginResult, error) {
-		s.loginAccount.Add(acct, now)
-		s.loginIP.Add(ipk, now)
-		return LoginResult{}, ErrInvalidCredentials
-	}
 	u, err := s.store.UserByEmail(ctx, email)
 	if err != nil && !errors.Is(err, ErrNotFound) {
 		return LoginResult{}, err
+	}
+	fail := func() (LoginResult, error) {
+		s.loginAccount.Add(acct, now)
+		s.loginIP.Add(ipk, now)
+		if u.ID != 0 && u.Status == "active" && s.loginAlert.Add("acct:"+email, now) == AlertPasswordFailures {
+			return LoginResult{}, &AlertError{Err: ErrInvalidCredentials, UserID: u.ID}
+		}
+		return LoginResult{}, ErrInvalidCredentials
 	}
 	hash := u.PasswordHash
 	if hash == "" {
@@ -276,16 +301,22 @@ func (s *Service) completeAttempt(ctx context.Context, attemptToken string, c Cl
 		return NewSession{}, err
 	}
 	if !ok || u.Status != "active" {
-		s.secondFactor.Add(key, now)
+		hourly := s.secondFactor.Add(key, now)
 		n, err := s.store.FailLoginAttempt(ctx, h)
 		if err != nil {
 			return NewSession{}, err
 		}
+		res := ErrInvalidCredentials
 		if n >= AttemptMaxFailures {
 			_ = s.store.DeleteLoginAttempt(ctx, h)
-			return NewSession{}, &RateLimitError{}
+			res = &RateLimitError{}
 		}
-		return NewSession{}, ErrInvalidCredentials
+		// A lockout (this attempt or the hourly limit) after a correct password: tell the owner (§5.6). At most about
+		// twice an hour, since the account allows 10 failures per hour.
+		if n >= AttemptMaxFailures || hourly == 10 {
+			return NewSession{}, &AlertError{Err: res, UserID: u.ID, SecondFactor: true}
+		}
+		return NewSession{}, res
 	}
 	if err := s.store.DeleteLoginAttempt(ctx, h); err != nil {
 		return NewSession{}, err

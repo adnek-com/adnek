@@ -202,3 +202,12 @@ func groupErr(err error) error {
 	}
 	return fmt.Errorf("site group: %w", err)
 }
+
+// MaxSiteGroupID returns the highest site group id ever issued (0 before the first group), deleted groups included:
+// GDPR searches by user id try the hash of every group a site may have been in (SEC-07).
+func (db *DB) MaxSiteGroupID(ctx context.Context) (uint32, error) {
+	var n int64
+	err := db.Pool.QueryRow(ctx,
+		`SELECT coalesce(pg_sequence_last_value(pg_get_serial_sequence('site_groups', 'id')), 0)`).Scan(&n)
+	return uint32(n), err
+}

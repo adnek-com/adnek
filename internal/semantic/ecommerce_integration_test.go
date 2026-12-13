@@ -71,7 +71,7 @@ func TestIntegrationEcommerce(t *testing.T) {
 	}
 
 	known, err := db.KnownOrders(ctx, 1, 1, []string{"A-1", "nope", "B-2"})
-	if err != nil || !reflect.DeepEqual(known, map[string]bool{"A-1": true, "B-2": true}) {
+	if err != nil || !reflect.DeepEqual(known, map[string][]uint64{"A-1": {1}, "B-2": {4}}) {
 		t.Fatalf("known orders %v, %v", known, err)
 	}
 	if other, _ := db.KnownOrders(ctx, 1, 2, []string{"A-1"}); len(other) != 0 {

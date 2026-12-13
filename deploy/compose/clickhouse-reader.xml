@@ -1,0 +1,34 @@
+<!-- Read-only ClickHouse user for adnek's analytics queries (ADNEK_CLICKHOUSE_READ_URL; docs/configuration.md,
+     "Read-only ClickHouse user"). Mounted into /etc/clickhouse-server/users.d/ by docker-compose.yml; the password
+     comes from the ClickHouse container's ADNEK_READER_PASSWORD variable. adnek keeps the main user for inserts,
+     migrations and deletions. -->
+<clickhouse>
+    <profiles>
+        <adnek_reader>
+            <!-- SELECT and SET only. adnek sets its per-query limits (ADNEK_QUERY_TIMEOUT, 4 GiB memory) within the
+                 constraints below; nothing can lift them or the read-only mode. -->
+            <readonly>2</readonly>
+            <max_execution_time>60</max_execution_time>
+            <max_memory_usage>4294967296</max_memory_usage>
+            <!-- Also checked for subqueries: high enough for session-level subqueries over large ranges. -->
+            <max_result_rows>100000000</max_result_rows>
+            <max_concurrent_queries_for_user>64</max_concurrent_queries_for_user>
+            <constraints>
+                <readonly><const/></readonly>
+                <max_execution_time><max>300</max></max_execution_time>
+                <max_memory_usage><max>4294967296</max></max_memory_usage>
+                <max_result_rows><max>100000000</max></max_result_rows>
+                <max_concurrent_queries_for_user><const/></max_concurrent_queries_for_user>
+            </constraints>
+        </adnek_reader>
+    </profiles>
+    <users>
+        <adnek_reader>
+            <password from_env="ADNEK_READER_PASSWORD"/>
+            <networks><ip>::/0</ip></networks>
+            <profile>adnek_reader</profile>
+            <quota>default</quota>
+            <grants><query>GRANT SELECT ON adnek.*</query></grants>
+        </adnek_reader>
+    </users>
+</clickhouse>

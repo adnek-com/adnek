@@ -1,9 +1,11 @@
 package collector
 
 import (
+	"maps"
 	"net/url"
 	"strings"
 
+	"github.com/adnek-com/adnek/internal/event"
 	"github.com/adnek-com/adnek/internal/sites"
 )
 
@@ -91,4 +93,26 @@ func joinNonEmpty(a, sep, b string) string {
 		return a
 	}
 	return a + sep + b
+}
+
+// urlProps are the props that carry URLs (content tracking: the clicked target and the piece, often an image or
+// link URL; Matomo's c_t and c_p map onto them).
+var urlProps = []string{event.PropContentPiece, event.PropContentTarget}
+
+// stripProps applies stripParams to the URL-valued props, on a copy when anything changes.
+func stripProps(props map[string]string, p sites.Privacy) map[string]string {
+	copied := false
+	for _, k := range urlProps {
+		v, ok := props[k]
+		if !ok {
+			continue
+		}
+		if s := stripParams(v, p); s != v {
+			if !copied {
+				props, copied = maps.Clone(props), true
+			}
+			props[k] = s
+		}
+	}
+	return props
 }

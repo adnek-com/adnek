@@ -50,6 +50,4 @@ RETURNING *;
 -- GetDashboardShareByToken returns an active link (not revoked, not expired) and marks it used. The public endpoint
 -- caches its answer for 60 s, so this runs at most once a minute per link and process.
 -- name: GetDashboardShareByToken :one
-UPDATE dashboard_shares SET last_used_at = now()
-WHERE token_hash = $1 AND revoked_at IS NULL AND (expires_at IS NULL OR expires_at > now())
-RETURNING *;
+SELECT * FROM adnek_share_by_token($1); -- any org: the token is the credential (migration 00044)

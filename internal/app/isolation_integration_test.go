@@ -18,6 +18,7 @@ type isolationFixture struct {
 	orgA, orgB, siteA, siteB uint32
 	adminA, channelA         int64
 	segmentA                 int64
+	intact                   map[string]int64 // org A rows the walk and these calls must leave as they were: table -> id
 	today                    string
 	b, bPAT                  cred
 	kpiWidget                map[string]any
@@ -145,5 +146,17 @@ func isolationExtra(t *testing.T, s *stack, f isolationFixture) {
 	}
 	if checked < 5 {
 		t.Errorf("MCP isolation checked only %d tools", checked)
+	}
+
+	// Nothing of org A changed: every org A object org B addressed by id above and in the OpenAPI walk is still there
+	// (read in system scope, past row-level security).
+	for table, id := range f.intact {
+		var n int
+		if err := s.db.Pool.QueryRow(s.ctx, "SELECT count(*) FROM "+table+" WHERE id = $1 AND org_id = $2", id, int32(f.orgA)).Scan(&n); err != nil || n != 1 {
+			t.Errorf("org A %s %d after org B's calls: %d rows, %v", table, id, n, err)
+		}
+	}
+	if len(f.intact) < 8 {
+		t.Errorf("intact check covers only %v", f.intact)
 	}
 }

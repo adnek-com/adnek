@@ -7,6 +7,7 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/adnek-com/adnek/internal/audit"
 	"github.com/adnek-com/adnek/internal/authz"
 	"github.com/adnek-com/adnek/internal/querylimit"
 	"github.com/adnek-com/adnek/internal/semantic"
@@ -107,6 +108,14 @@ func (t tools) runFunnel(ctx context.Context, req *mcp.CallToolRequest, in RunFu
 	case err != nil:
 		slog.ErrorContext(ctx, "funnel", "err", err)
 		return nil, semantic.FunnelResult{}, errors.New("funnel failed")
+	}
+	check := semantic.Query{Filters: q.Filters}
+	if q.Breakdown != "" {
+		check.Dimensions = []string{q.Breakdown}
+	}
+	if t.o.Catalog.VisitorLevel(check) { // every visitor-data access is audited, as in REST
+		t.audit(ctx, p, audit.Event{OrgID: s.OrgID, Action: "visits.read", TargetType: "funnel",
+			Details: map[string]any{"site_ids": []uint32{s.ID}, "via": "mcp"}})
 	}
 	out := *res
 	out.Breakdown = append([]semantic.FunnelBreakdownRow(nil), res.Breakdown...)

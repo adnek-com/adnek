@@ -38,12 +38,14 @@ config:
   ADNEK_INGEST_FLUSH_INTERVAL: "1s"
   ADNEK_SITE_REFRESH_INTERVAL: "30s"
   # Abuse limits (docs/configuration.md "Abuse limits"): read deadline for headers + body; events/s and burst per
-  # client address on the collector (per pod; 0 disables); concurrent analytics queries per org (0 disables);
+  # client address on the collector (per pod; 0 disables); concurrent analytics queries per org and of all orgs per
+  # pod (0 disables);
   # heap budget of the in-memory session store (only without Valkey).
   ADNEK_HTTP_READ_TIMEOUT: "15s"
   ADNEK_COLLECTOR_RATE: "50"
   ADNEK_COLLECTOR_BURST: "200"
   ADNEK_QUERY_CONCURRENCY_PER_ORG: "4"
+  ADNEK_QUERY_CONCURRENCY_TOTAL: "32"
   ADNEK_SESSION_MAX_BYTES: "268435456"
   # OAuth for MCP clients runs when ADNEK_BASE_URL is https. Dynamic Client Registration for clients without a
   # metadata document (default on until 2027-07).
@@ -76,11 +78,14 @@ secrets:
   existingSecret: ""
   postgresURL: ""    # postgres://adnek:PASS@adnek-pg-rw:5432/adnek?sslmode=require
   clickhouseURL: ""  # clickhouse://adnek:PASS@clickhouse-adnek:9000/adnek
+  # Optional read-only ClickHouse user for analytics queries (docs/configuration.md "Read-only ClickHouse user");
+  # empty: clickhouseURL. With existingSecret, add the key ADNEK_CLICKHOUSE_READ_URL instead.
+  clickhouseReadURL: ""  # clickhouse://adnek_reader:PASS@clickhouse-adnek:9000/adnek
   natsURL: ""        # nats://adnek:PASS@nats:4222 (required in mode split, where collector and worker run in separate
                      # pods, and in mode all without embeddedNATS; use auth, see deploy/k8s/examples/nats-values.yaml;
                      # tls:// with TLS)
   valkeyURL: ""      # redis://:PASS@valkey:6379 or rediss://… with TLS (required once more than one worker pod runs:
-                     # in-memory sessions are per process)
+                     # in-memory sessions are per process; also shares sign-in and abuse limits across api pods)
   # With existingSecret the chart reads that Secret at install time (helm lookup) and applies the same NATS/Valkey
   # checks; helm template and --dry-run cannot see it and skip them.
   # ADNEK_SECRET_KEY: 32 random bytes, base64 (`openssl rand -base64 32`). Encrypts TOTP secrets and passkey
@@ -213,11 +218,13 @@ topologySpread:
   hostname: ScheduleAnyway
   zone: ScheduleAnyway
 
-# NetworkPolicy per component (ingress only): HTTP from ingressFrom (empty = from anywhere, e.g. restrict it to your
-# ingress controller's namespace), /metrics from metricsFrom (empty = from anywhere). The worker serves no traffic,
-# only probes and metrics. Egress stays open: lock down NATS and Valkey on their side (docs/install/kubernetes-helm.md).
+# NetworkPolicy per component (ingress only), on by default: HTTP from ingressFrom (empty = from anywhere, e.g. restrict
+# it to your ingress controller's namespace), the metrics port (/metrics, unauthenticated) only from metricsFrom
+# (empty = from nowhere: set it to your Prometheus namespace together with serviceMonitor.enabled). The worker serves
+# no traffic, only probes and metrics. Egress stays open: lock down NATS and Valkey on their side
+# (docs/install/kubernetes-helm.md). Policies only take effect with a CNI that enforces them.
 networkPolicy:
-  enabled: false
+  enabled: true
   ingressFrom: []    # - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: ingress-nginx } }
   metricsFrom: []    # - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: monitoring } }
 

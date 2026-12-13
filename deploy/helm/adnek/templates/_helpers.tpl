@@ -56,6 +56,10 @@ lookup at install time; helm template / --dry-run cannot see it, so the NATS/Val
 {{- $_ := required "secrets.postgresURL is required (or set secrets.existingSecret)" $s.postgresURL -}}
 {{- $_ := required "secrets.clickhouseURL is required (or set secrets.existingSecret)" $s.clickhouseURL -}}
 {{- end -}}
+{{- $np := .Values.networkPolicy -}}
+{{- if and .Values.serviceMonitor.enabled $np.enabled (not $np.metricsFrom) -}}
+{{- fail "serviceMonitor.enabled needs networkPolicy.metricsFrom (e.g. your Prometheus namespace): the NetworkPolicy admits the metrics port only from there, or set networkPolicy.enabled=false" -}}
+{{- end -}}
 {{- if eq .Values.mode "all" -}}
 {{- $a := .Values.all -}}
 {{- $multi := or (gt (int $a.replicas) 1) $a.autoscaling.enabled -}}

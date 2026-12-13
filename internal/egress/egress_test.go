@@ -1,6 +1,8 @@
 package egress
 
 import (
+	"errors"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
@@ -44,5 +46,41 @@ func TestClient(t *testing.T) {
 	resp.Body.Close()
 	if resp.StatusCode != http.StatusFound {
 		t.Errorf("redirect followed: %d", resp.StatusCode)
+	}
+}
+
+func TestInternalIP(t *testing.T) {
+	for addr, want := range map[string]bool{
+		"93.184.216.34": true, "10.1.2.3": true, "192.168.1.10": true, "172.16.0.1": true, "fd12::1": true,
+		"127.0.0.1": false, "::1": false, "169.254.169.254": false, "fe80::1": false, "fd00:ec2::254": false,
+		"100.100.100.200": false, "0.0.0.0": false, "::ffff:127.0.0.1": false, "168.63.129.16": false,
+	} {
+		if got := InternalIP(netip.MustParseAddr(addr)); got != want {
+			t.Errorf("InternalIP(%s) = %v, want %v", addr, got, want)
+		}
+	}
+}
+
+// Every response body is capped: reading past MaxBody fails instead of buffering an endless answer.
+func TestClientBodyLimit(t *testing.T) {
+	ts := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		n := MaxBody
+		if r.URL.Path == "/big" {
+			n++
+		}
+		_, _ = w.Write(make([]byte, n))
+	}))
+	defer ts.Close()
+	c := NewClient(5*time.Second, func(netip.Addr) bool { return true }, ts.Client().Transport.(*http.Transport).TLSClientConfig)
+	for path, wantErr := range map[string]bool{"/fits": false, "/big": true} {
+		resp, err := c.Get(ts.URL + path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		b, err := io.ReadAll(resp.Body)
+		resp.Body.Close()
+		if gotErr := errors.Is(err, ErrBodyTooLarge); gotErr != wantErr || !wantErr && len(b) != MaxBody {
+			t.Errorf("%s: read %d bytes, err %v", path, len(b), err)
+		}
 	}
 }

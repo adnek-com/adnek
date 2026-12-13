@@ -96,7 +96,8 @@ export const stepsSummary = (steps: FunnelStep[], goalName?: (id: number) => str
 export function optionsSummary(d: Partial<Definition>): string {
   const parts = [d.mode === 'across_visits' ? t('Across visits') : t('Same visit')]
   const w = WINDOWS.find((x) => x.value === (d.window_seconds ?? 0))
-  if (d.window_seconds) parts.push(`within ${w?.label ?? `${d.window_seconds} s`}`)
+  if (d.window_seconds)
+    parts.push(t('Within {window}', { window: w?.label ?? `${d.window_seconds} s` }))
   if (d.strict_order) parts.push(t('steps directly in a row'))
   return parts.join(' · ')
 }
@@ -274,4 +275,5 @@ export function useDeleteFunnel(siteId: number) {
 }
 
 /** The funnel's counting unit inside a sentence ("a few visits"). */
-export const unitWord = (unit: string) => (unit === 'visitors' ? t('visitors') : t('visits'))
+export const unitWord = (unit: string) =>
+  unit === 'visitors' ? t('visitors') : unit === 'people' ? t('people') : t('visits')

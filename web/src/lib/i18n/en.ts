@@ -1996,6 +1996,42 @@ export const en = {
   Completed: 'Completed',
   'Funnels of {name}': 'Funnels of {name}',
   'Open funnel': 'Open funnel',
+  // cross-site funnels of a site group (features/funnels/group-*)
+  '{name}: funnels': '{name}: funnels',
+  'Funnels · {count}': 'Funnels · {count}',
+  'Any page': 'Any page',
+  'Step {i} site': 'Step {i} site',
+  '14 days': '14 days',
+  '30 days': '30 days',
+  people: 'people',
+  'Counts people across {name}.': 'Counts people across {name}.',
+  'Within {window}': 'Within {window}',
+  'Use at most 1,024 characters.': 'Use at most 1,024 characters.',
+  'With cookieless sharing only, steps on different sites join only on the same day.':
+    'With cookieless sharing only, steps on different sites join only on the same day.',
+  'Cross-site funnels show where people leave a path across your sites':
+    'Cross-site funnels show where people leave a path across your sites',
+  'Steps can be on different sites of {name}, e.g. an article on the blog, then a purchase in the shop.':
+    'Steps can be on different sites of {name}, e.g. an article on the blog, then a purchase in the shop.',
+  "Cross-site funnels couldn't load.": "Cross-site funnels couldn't load.",
+  'Conversion = completed ÷ entered, for people in the selected period.':
+    'Conversion = completed ÷ entered, for people in the selected period.',
+  "The group started on {date}. Before that, steps on different sites can't be joined, so earlier days undercount.":
+    "The group started on {date}. Before that, steps on different sites can't be joined, so earlier days undercount.",
+  'Cross-site funnels cover at most 92 days. Choose a shorter period.':
+    'Cross-site funnels cover at most 92 days. Choose a shorter period.',
+  'A step uses a site or goal that is no longer in this group.':
+    'A step uses a site or goal that is no longer in this group.',
+  "This group includes sites you can't read": "This group includes sites you can't read",
+  'Ask an admin for access to all of its sites.': 'Ask an admin for access to all of its sites.',
+  'It was deleted or belongs to another group.': 'It was deleted or belongs to another group.',
+  'Its cross-site funnels are deleted too.': 'Its cross-site funnels are deleted too.',
+  '{name} created': '{name} created',
+  '{name} deleted': '{name} deleted',
+  'Paused for {map}: its new visits no longer join across sites.':
+    'Paused for {map}: its new visits no longer join across sites.',
+  'e.g. Blog to purchase': 'e.g. Blog to purchase',
+  'e.g. Read article': 'e.g. Read article',
   'No archived funnels': 'No archived funnels',
   'Conversion = completed ÷ entered, for visits in the selected period.':
     'Conversion = completed ÷ entered, for visits in the selected period.',

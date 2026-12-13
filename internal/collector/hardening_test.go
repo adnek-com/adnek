@@ -27,6 +27,10 @@ func TestStripParamsGaps(t *testing.T) {
 		"https://a.de/#!token=SECRET6&x=1":           "https://a.de/#x=1",
 		"https://a.de/#!/route?code=1&tab=2":         "https://a.de/#!/route?tab=2",
 		"https://a.de/?a=1&&b=2":                     "https://a.de/?a=1&b=2",
+		// Credential-like names beyond the list, in query and fragment; campaign and common params stay.
+		"https://a.de/?id_token=x&client_secret=y&X-Amz-Signature=z&PHPSESSID=s&stripe_key=k&page=2": "https://a.de/?page=2",
+		"https://a.de/#access_token=x&state=1&jwt=y":                                                 "https://a.de/#state=1",
+		"https://a.de/?utm_source=n&utm_campaign=c&gclid=g&fbclid=f&author=a&ref=r&q=x":              "https://a.de/?utm_source=n&utm_campaign=c&gclid=g&fbclid=f&author=a&ref=r&q=x",
 	} {
 		if got := stripParams(in, p); got != want {
 			t.Errorf("stripParams(%q) = %q, want %q", in, got, want)
@@ -100,5 +104,16 @@ func TestCollectorRateLimit(t *testing.T) {
 	}
 	if newRateLimiter(0, 5) != nil {
 		t.Error("rate 0 must disable the limit")
+	}
+}
+
+// Content tracking props carry URLs: they are stripped like page URLs, the caller's map stays untouched.
+func TestStripProps(t *testing.T) {
+	in := map[string]string{"content_target": "https://shop.example/sale?token=abc&x=1", "content_piece": "/img.jpg#sig=1&jwt=2",
+		"content_name": "Hero?token=kept"}
+	got := stripProps(in, sites.Privacy{})
+	if got["content_target"] != "https://shop.example/sale?x=1" || got["content_piece"] != "/img.jpg#sig=1" ||
+		got["content_name"] != "Hero?token=kept" || in["content_target"] != "https://shop.example/sale?token=abc&x=1" {
+		t.Errorf("stripProps = %v (input %v)", got, in)
 	}
 }

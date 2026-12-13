@@ -17,6 +17,7 @@ import (
 	tcclickhouse "github.com/testcontainers/testcontainers-go/modules/clickhouse"
 	tcpostgres "github.com/testcontainers/testcontainers-go/modules/postgres"
 
+	"github.com/adnek-com/adnek/internal/authz"
 	"github.com/adnek-com/adnek/internal/config"
 	"github.com/adnek-com/adnek/internal/sites"
 	"github.com/adnek-com/adnek/internal/storage/postgres"
@@ -62,18 +63,19 @@ func TestHostSeparation(t *testing.T) {
 	if err := Migrate(ctx, cfg); err != nil {
 		t.Fatal(err)
 	}
+	sys := authz.System(ctx) // seeding and checks act as the operator (every org, row-level security)
 	db, err := postgres.Open(ctx, pgURL)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer db.Close()
-	orgA, _ := db.CreateOrg(ctx, "Org A")
-	orgB, _ := db.CreateOrg(ctx, "Org B")
-	siteA, err := db.AddSite(ctx, orgA.ID, sites.Site{Name: "Site A", Domain: "www.site-a.test", TrackingHost: "analytics.site-a.test", TrackingHostStrict: true})
+	orgA, _ := db.CreateOrg(sys, "Org A")
+	orgB, _ := db.CreateOrg(sys, "Org B")
+	siteA, err := db.AddSite(sys, orgA.ID, sites.Site{Name: "Site A", Domain: "www.site-a.test", TrackingHost: "analytics.site-a.test", TrackingHostStrict: true})
 	if err != nil {
 		t.Fatal(err)
 	}
-	siteB, err := db.AddSite(ctx, orgB.ID, sites.Site{Name: "Site B", Domain: "www.site-b.test"})
+	siteB, err := db.AddSite(sys, orgB.ID, sites.Site{Name: "Site B", Domain: "www.site-b.test"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -155,7 +157,7 @@ func TestHostSeparation(t *testing.T) {
 	// On-demand TLS ask (internal port only): admin and tracking hosts yes, anything else no. A host configured after
 	// start (another process wrote it) is found by the rate-limited reload.
 	siteB.TrackingHost = "analytics.site-b.test"
-	if _, err := db.UpdateSite(ctx, orgB.ID, siteB); err != nil {
+	if _, err := db.UpdateSite(sys, orgB.ID, siteB); err != nil {
 		t.Fatal(err)
 	}
 	time.Sleep(2100 * time.Millisecond) // past sites.MissRefreshInterval of the misses above

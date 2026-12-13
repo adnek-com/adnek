@@ -201,6 +201,17 @@ type Goal struct {
 	UpdatedAt  time.Time
 }
 
+type GroupFunnel struct {
+	ID         int64
+	OrgID      int32
+	GroupID    int32
+	Name       string
+	Steps      []byte
+	WindowDays int16
+	CreatedAt  time.Time
+	UpdatedAt  time.Time
+}
+
 type Invitation struct {
 	ID          int64
 	OrgID       int32

@@ -37,12 +37,24 @@ func (s *Service) Mount(mux *http.ServeMux) {
 	mux.HandleFunc("POST "+samlPrefix+"{org}/acs", s.handleACS)
 }
 
-// safeReturn allows same-origin paths only (no open redirect).
+// safeReturn allows same-origin paths only (no open redirect). Browsers drop tabs and line breaks from URLs and read
+// a backslash as a slash, so "/\t/evil.example" or "/\evil.example" would leave the origin: control characters and
+// backslashes are refused anywhere, in the raw value and in its decoded path (a router may decode "/%2F%2Fx" to
+// "//x"), and the value must parse without scheme or host. web/src/lib/auth.ts safeRedirect applies the same rules.
 func safeReturn(v string) string {
-	if strings.HasPrefix(v, "/") && !strings.HasPrefix(v, "//") && !strings.HasPrefix(v, "/\\") && len(v) <= 2048 {
-		return v
+	if len(v) > 2048 || !strings.HasPrefix(v, "/") {
+		return ""
 	}
-	return ""
+	u, err := url.Parse(v)
+	if err != nil || u.Scheme != "" || u.Host != "" || u.User != nil {
+		return ""
+	}
+	for _, s := range []string{v, u.Path} {
+		if strings.HasPrefix(s, "//") || strings.ContainsFunc(s, func(r rune) bool { return r < 0x20 || r == 0x7f || r == '\\' }) {
+			return ""
+		}
+	}
+	return v
 }
 
 func loginError(code string) string { return "/login?sso_error=" + url.QueryEscape(code) }
@@ -161,6 +173,7 @@ func (s *Service) handleCallback(w http.ResponseWriter, r *http.Request) {
 // complete finishes a verified (or failed) IdP round trip of either protocol: the two-step rule of the connection,
 // then the test result, or the sign-in and the redirect back.
 func (s *Service) complete(w http.ResponseWriter, r *http.Request, c Connection, st loginState, id Identity, err error) {
+	r = r.WithContext(authz.WithTenant(r.Context(), c.OrgID)) // row-level security: the connection's org only
 	ctx := r.Context()
 	if err == nil {
 		err = applyMFA(c, &id)
@@ -255,7 +268,8 @@ func (s *Service) finishTest(w http.ResponseWriter, r *http.Request, c Connectio
 // signIn resolves the IdP identity to a user and membership (linking, JIT, role mapping) and sets the session.
 //
 // Rules: the email domain must be in the connection's allowed domains (if any); a known identity
-// (connection, sub) signs in its user; otherwise the email's domain must be verified by the connection's org, and
+// (connection, sub) signs in its user if the user's own email domain is still verified by the connection's org;
+// otherwise the email's domain must be verified by the connection's org, and
 // then an existing user with that email is linked (only if the address is verified), or (JIT) a new verified user is
 // created. A missing membership
 // is added with the mapped or default role when JIT is on. With group mappings the role follows the IdP on every
@@ -265,17 +279,29 @@ func (s *Service) signIn(ctx context.Context, w http.ResponseWriter, r *http.Req
 	if len(c.AllowedDomains) > 0 && !slices.Contains(c.AllowedDomains, domain) {
 		return fail("domain", nil)
 	}
-	verifiedOrg, err := s.store.VerifiedDomainOrg(ctx, domain)
-	if err != nil && !errors.Is(err, iam.ErrNotFound) {
+	domainOK, err := s.domainVerified(ctx, domain, c.OrgID)
+	if err != nil {
 		return err
 	}
-	domainOK := err == nil && verifiedOrg == c.OrgID
 	var u iam.User
 	uid, err := s.store.IdentityUser(ctx, c.ID, id.Subject)
 	switch {
 	case err == nil:
 		if u, err = s.users.User(ctx, uid); err != nil {
 			return err
+		}
+		// Links outlive IdP changes (issuer, OIDC↔SAML) and domain deletions. Requiring the account's domain to be
+		// verified by the org still keeps a reconfigured IdP to the accounts it could link by email anyway.
+		if ud := emailDomain(u.Email); ud != domain {
+			ok, err := s.domainVerified(ctx, ud, c.OrgID)
+			if err != nil {
+				return err
+			}
+			if !ok {
+				return fail("domain", nil)
+			}
+		} else if !domainOK {
+			return fail("domain", nil)
 		}
 	case !errors.Is(err, iam.ErrNotFound):
 		return err

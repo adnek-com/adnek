@@ -123,7 +123,7 @@ func TestTokenFormat(t *testing.T) {
 }
 
 func TestLimiter(t *testing.T) {
-	l := NewLimiter(5, 15*time.Minute)
+	l := NewLimiter("t", 5, 15*time.Minute)
 	t0 := time.Unix(1_000_000, 0)
 	for i := range 5 {
 		if _, b := l.Blocked("k", t0); b {

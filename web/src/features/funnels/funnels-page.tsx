@@ -150,7 +150,7 @@ export function FunnelsPage() {
   function saved(f: Funnel, created: boolean) {
     setTarget(null)
     toast({
-      title: created ? `${f.name} created` : t('Changes saved'),
+      title: created ? t('{name} created', { name: f.name }) : t('Changes saved'),
       description: created ? t('It already covers your stored history.') : undefined,
       tone: 'success',
     })
@@ -664,7 +664,7 @@ export function FunnelDetail({ funnelId }: { funnelId: number }) {
   )
 }
 
-function Stat({
+export function Stat({
   label,
   value,
   note,

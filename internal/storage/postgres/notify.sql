@@ -100,8 +100,13 @@ VALUES (sqlc.arg(org_id), sqlc.narg(alert_id), sqlc.narg(report_id), sqlc.narg(c
         sqlc.narg(payload), sqlc.narg(sent_at), sqlc.narg(webhook_id), sqlc.narg(idempotency_key))
 ON CONFLICT (webhook_id, idempotency_key) WHERE idempotency_key IS NOT NULL DO NOTHING;
 
+-- Round robin over orgs: every org's oldest due row first, then every org's second, and so on, so one org's
+-- backlog (a flood of event webhooks, a slow endpoint) cannot hold back the others.
 -- name: PendingDeliveries :many
-SELECT * FROM notification_deliveries WHERE status = 'pending' AND next_attempt_at <= $1 ORDER BY next_attempt_at, id LIMIT $2;
+SELECT d.* FROM notification_deliveries d
+JOIN (SELECT p.id, row_number() OVER (PARTITION BY p.org_id ORDER BY p.next_attempt_at, p.id) AS rn
+      FROM notification_deliveries p WHERE p.status = 'pending' AND p.next_attempt_at <= $1) r ON r.id = d.id
+ORDER BY r.rn, d.next_attempt_at, d.id LIMIT $2;
 
 -- name: FinishDelivery :exec
 UPDATE notification_deliveries SET status = sqlc.arg(status), attempts = sqlc.arg(attempts),
@@ -152,3 +157,22 @@ SELECT w.*, c.kind AS channel_kind, c.name AS channel_name, c.language AS channe
 FROM event_webhooks w JOIN notification_channels c ON c.id = w.channel_id AND c.org_id = w.org_id
 WHERE w.enabled
 ORDER BY w.org_id, w.id;
+
+-- Database time, like created_at: the clocks of the workers do not matter.
+-- name: EventDeliveryCounts :many
+SELECT webhook_id::bigint AS webhook_id, count(*) AS n FROM notification_deliveries
+WHERE webhook_id = ANY(sqlc.arg(webhook_ids)::bigint[]) AND created_at > now() - interval '1 hour'
+  AND idempotency_key NOT LIKE 'cap:%'
+GROUP BY webhook_id;
+
+-- A webhook's drop marker of one hour: attempts counts the dropped events; on update error is error_template with
+-- "{n}" replaced by the new count.
+-- name: RecordDroppedEvents :exec
+INSERT INTO notification_deliveries (org_id, channel_id, event, kind, target, status, attempts, error, webhook_id,
+                                     idempotency_key)
+VALUES (sqlc.arg(org_id), sqlc.narg(channel_id), sqlc.arg(event), sqlc.arg(kind), sqlc.arg(target), 'failed',
+        sqlc.arg(attempts), sqlc.arg(error), sqlc.arg(webhook_id),
+        sqlc.arg(idempotency_key))
+ON CONFLICT (webhook_id, idempotency_key) WHERE idempotency_key IS NOT NULL DO UPDATE
+SET attempts = LEAST(notification_deliveries.attempts + EXCLUDED.attempts, 32767),
+    error = replace(sqlc.arg(error_template)::text, '{n}', LEAST(notification_deliveries.attempts + EXCLUDED.attempts, 32767)::text);

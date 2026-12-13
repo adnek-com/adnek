@@ -86,7 +86,7 @@ func startStack(t *testing.T) *stack {
 			t.Errorf("Run returned %v after shutdown", err)
 		}
 	})
-	s := &stack{t: t, ctx: ctx, base: "http://" + addr}
+	s := &stack{t: t, ctx: authz.System(ctx), base: "http://" + addr} // seeding and checks act as the operator (every org)
 	eventually(t, 60*time.Second, func() error {
 		res, err := http.Get(s.base + "/readyz")
 		if err != nil {
@@ -341,6 +341,12 @@ func TestIAMEndToEnd(t *testing.T) {
 	dashboard := s.must(http.StatusCreated, s.do(a, http.MethodPost, "/api/v1/dashboards", map[string]any{"site_id": siteA, "name": "Board", "visibility": "org", "widgets": []any{kpiWidget}})).num("id")
 	shareRes := s.must(http.StatusCreated, s.do(a, http.MethodPost, fmt.Sprintf("/api/v1/dashboards/%d/shares", dashboard), map[string]any{}))
 	dashShare := int64(shareRes.body["share"].(map[string]any)["id"].(float64))
+	// Org A objects addressed by their own id (SEC-05: a session of org B must reach none of them).
+	funnelA := s.must(http.StatusCreated, s.do(a, http.MethodPost, fmt.Sprintf("/api/v1/sites/%d/funnels", siteA), map[string]any{"name": "Checkout",
+		"steps": []map[string]any{{"type": "path_equals", "value": "/"}, {"type": "path_equals", "value": "/buy"}}})).num("id")
+	annotationA := s.must(http.StatusCreated, s.do(a, http.MethodPost, "/api/v1/annotations", map[string]any{"site_id": siteA, "day": "2026-01-01", "note": "Deploy A"})).num("id")
+	reportA := s.must(http.StatusCreated, s.do(a, http.MethodPost, "/api/v1/custom-reports", map[string]any{"site_id": siteA, "name": "Report A",
+		"definition": map[string]any{"metrics": []string{"visitors"}}, "visibility": "org"})).num("id")
 	// The public link works without a credential; org B cannot revoke it (isolation below).
 	if r := s.must(http.StatusOK, s.do(anon, http.MethodGet, "/api/v1/public/dashboards/"+shareRes.str("token"), nil)); r.str("name") != "Board" {
 		t.Errorf("public dashboard = %s", r.raw)
@@ -376,7 +382,8 @@ func TestIAMEndToEnd(t *testing.T) {
 		"token_id": fmt.Sprint(saTok), "share_id": fmt.Sprint(dashShare),
 		"alertId": fmt.Sprint(alertID), "reportId": fmt.Sprint(reportID), "channelId": fmt.Sprint(channelID),
 		"domain": "a.example", "groupId": fmt.Sprint(siteGroupA), // SSO domains (internal/api/sso.go); a site group of org A
-		"visit_id": "x", "visitor_id": "x", "funnelId": "1", "webhookId": "1", "dimensionId": "1", // opaque keys; the site check answers first
+		"funnelId": fmt.Sprint(funnelA),
+		"visit_id": "x", "visitor_id": "x", "webhookId": "1", "dimensionId": "1", // opaque keys; the site check answers first
 	}
 	idFor := func(path string) string { // {id} means a different object per path
 		switch {
@@ -394,6 +401,10 @@ func TestIAMEndToEnd(t *testing.T) {
 			return fmt.Sprint(segment)
 		case strings.HasPrefix(path, "/api/v1/dashboards/"):
 			return fmt.Sprint(dashboard)
+		case strings.HasPrefix(path, "/api/v1/annotations/"):
+			return fmt.Sprint(annotationA)
+		case strings.HasPrefix(path, "/api/v1/custom-reports/"):
+			return fmt.Sprint(reportA)
 		}
 		return "1" // passkeys: admin A's first passkey id would be 1
 	}
@@ -436,6 +447,9 @@ func TestIAMEndToEnd(t *testing.T) {
 		"testSSO":                   map[string]any{"issuer": "https://idp.example"},
 		"addOrgDomain":              map[string]any{"domain": "b.example"},
 		"runSiteGroupFunnel":        map[string]any{"from": "2026-01-01", "to": "2026-01-01", "steps": []map[string]any{{"site_id": siteA}, {"site_id": siteA2}}},
+		"createGroupFunnel":         map[string]any{"name": "x", "steps": []map[string]any{{"site_id": siteA}, {"site_id": siteA2}}},
+		"runGroupFunnel":            map[string]any{"from": "2026-01-01", "to": "2026-01-01"},
+		"runGroupFunnels":           map[string]any{"from": "2026-01-01", "to": "2026-01-01"},
 	}
 	var spec struct {
 		Paths map[string]map[string]struct {
@@ -576,7 +590,10 @@ func TestIAMEndToEnd(t *testing.T) {
 	s.must(http.StatusNotFound, s.do(b, http.MethodGet, fmt.Sprintf("/api/v1/site-network?site_ids=%d,%d&from=%s&to=%s", siteBRow.ID, siteA, today, today), nil))
 	s.must(http.StatusNotFound, s.do(b, http.MethodGet, fmt.Sprintf("/api/v1/site-domain-check?domain=x.a.example&org_id=%d", orgA), nil))
 	isolationExtra(t, s, isolationFixture{orgA: orgA, orgB: orgB, siteA: siteA, siteB: siteBRow.ID, adminA: adminID, channelA: channelID,
-		segmentA: segment, today: today, b: b, bPAT: bPAT, kpiWidget: kpiWidget, alertBody: alertBody, reportBody: reportBody})
+		segmentA: segment, today: today, b: b, bPAT: bPAT, kpiWidget: kpiWidget, alertBody: alertBody, reportBody: reportBody,
+		intact: map[string]int64{"sites": int64(siteA), "goals": goal, "segments": segment, "dashboards": dashboard, "dashboard_shares": dashShare,
+			"funnels": funnelA, "annotations": annotationA, "custom_reports": reportA, "alerts": alertID, "scheduled_reports": reportID,
+			"notification_channels": channelID, "site_groups": siteGroupA, "service_accounts": sa, "invitations": invID}})
 
 	// --- Session-only (§12.4): a PAT with matching scopes cannot touch accounts, credentials or policies.
 	saB := s.must(http.StatusCreated, s.do(b, http.MethodPost, fmt.Sprintf("/api/v1/orgs/%d/service-accounts", orgB), map[string]any{"name": "b-ci", "role": "viewer"})).num("id")

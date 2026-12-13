@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"log/slog"
 
 	"github.com/adnek-com/adnek/internal/api"
@@ -33,10 +34,14 @@ func newVisitLog(cfg config.Config, eng *semantic.Engine, lim *querylimit.Limite
 
 // newGDPR returns the GDPR tools' reader (docs/privacy-and-compliance.md): the visits log without the query limit (requests
 // are rare and must not fail on a busy org), keyed like the visits log so visitor keys resolve.
-func newGDPR(cfg config.Config, eng *semantic.Engine) (api.GDPRSource, error) {
+func newGDPR(cfg config.Config, eng *semantic.Engine, groups func(context.Context) (uint32, error)) (api.GDPRSource, error) {
 	key, err := cfg.PseudonymKeyBytes() // pseudonyms and visit links outlive key rotations
 	if err != nil {
 		return nil, err
 	}
-	return semantic.NewVisitLog(eng, key)
+	vl, err := semantic.NewVisitLog(eng, key)
+	if err != nil {
+		return nil, err
+	}
+	return vl.UseGroupIDs(groups), nil // user id hashes of empty and deleted site groups too (SEC-07)
 }

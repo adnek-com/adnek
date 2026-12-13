@@ -90,3 +90,32 @@ func AttachGroups(list []Site, groups []Group) {
 		}
 	}
 }
+
+// Cross-site funnel limits (mirrored by CHECK constraints in the group_funnels table, migration 00045).
+const (
+	MaxGroupFunnelPath    = 1024
+	DefaultGroupFunnelWin = 7  // days
+	MaxGroupFunnelWin     = 30 // days
+)
+
+// GroupFunnelStep is one step of a cross-site funnel: a pageview on a member site, optionally under a path prefix,
+// or a goal of that member.
+type GroupFunnelStep struct {
+	SiteID uint32 `json:"site_id" doc:"The member site of the step." jsonschema:"Member site id of the step (from list_site_groups)."`
+	Path   string `json:"path,omitempty" maxLength:"1024" doc:"Optional: a pageview whose path starts with this, e.g. /blog/. Empty: any pageview on the site." jsonschema:"Optional path prefix, e.g. /blog/; empty = any pageview on the site."`
+	GoalID int64  `json:"goal_id,omitempty" doc:"Optional instead of path: a conversion of this goal of the site." jsonschema:"Optional instead of path: a goal id of that site (list_goals)."`
+	Label  string `json:"label,omitempty" maxLength:"100" doc:"Optional display name of the step." jsonschema:"Optional display name of the step."`
+}
+
+// GroupFunnel is a saved cross-site funnel of a site group. It counts people (visitor ids joined across the
+// members) and stores no data: it is evaluated at query time.
+type GroupFunnel struct {
+	ID         int64             `json:"id"`
+	OrgID      uint32            `json:"-"`
+	GroupID    uint32            `json:"group_id"`
+	Name       string            `json:"name" doc:"Display name, unique per group (1-100 characters)."`
+	Steps      []GroupFunnelStep `json:"steps" nullable:"false" doc:"2-10 ordered steps."`
+	WindowDays int               `json:"window_days" doc:"All steps must happen within this many days of the first (1-30)."`
+	CreatedAt  time.Time         `json:"created_at"`
+	UpdatedAt  time.Time         `json:"updated_at"`
+}

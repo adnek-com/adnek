@@ -1,6 +1,6 @@
 // Package querylimit caps the analytics queries one organization runs at once, so a single tenant (or one
-// LLM-driven MCP client) cannot occupy ClickHouse for everyone. It wraps the semantic engine; REST and MCP map
-// ErrBusy to 429 with Retry-After.
+// LLM-driven MCP client) cannot occupy ClickHouse for everyone, and optionally all queries of the process together.
+// It wraps the semantic engine; REST and MCP map ErrBusy to 429 with Retry-After.
 package querylimit
 
 import (
@@ -15,21 +15,24 @@ import (
 	"github.com/adnek-com/adnek/internal/semantic"
 )
 
-// ErrBusy means the organization already runs its maximum of queries and the wait for a slot timed out.
-var ErrBusy = errors.New("too many concurrent queries for this organization; retry in a few seconds")
+// ErrBusy means the organization (or the whole process) already runs its maximum of queries and the wait for a
+// slot timed out.
+var ErrBusy = errors.New("too many concurrent analytics queries; retry in a few seconds")
 
 // RetryAfter is the Retry-After value (seconds) to send with ErrBusy.
 const RetryAfter = "2"
 
 var rejectedTotal = promauto.NewCounter(prometheus.CounterOpts{
 	Name: "adnek_query_rejected_total",
-	Help: "Analytics queries rejected because their organization was at its concurrency limit.",
+	Help: "Analytics queries rejected because their organization or the process was at its concurrency limit.",
 })
 
-// Limiter admits at most n queries per org at a time; up to 2n more wait at most wait for a slot.
+// Limiter admits at most n queries per org at a time; up to 2n more wait at most wait for a slot. Under a global
+// limiter (Within) every query also needs one of its slots.
 type Limiter struct {
-	n    int
-	wait time.Duration
+	n      int // 0: no per-org cap, only the global one
+	wait   time.Duration
+	global *Limiter // cross-org cap, used with one shared key; nil = none
 
 	mu   sync.Mutex
 	orgs map[uint32]*org
@@ -48,11 +51,44 @@ func New(n int, wait time.Duration) *Limiter {
 	return &Limiter{n: n, wait: wait, orgs: map[uint32]*org{}}
 }
 
-// Acquire takes a slot of orgID, waiting at most the limiter's wait (or until ctx ends). Call release once done.
+// Within puts l under the cross-org cap g (a Limiter from New, used with one shared key) and returns it: a query
+// then needs a slot of its org and one of g. g == nil returns l; l == nil (no per-org cap) still gets g.
+func (l *Limiter) Within(g *Limiter) *Limiter {
+	if g == nil {
+		return l
+	}
+	if l == nil {
+		l = &Limiter{orgs: map[uint32]*org{}}
+	}
+	l.global = g
+	return l
+}
+
+// Acquire takes a slot of orgID and one of the global cap, waiting at most the limiter's wait for each (or until
+// ctx ends). Call release once done.
 func (l *Limiter) Acquire(ctx context.Context, orgID uint32) (release func(), err error) {
 	if l == nil {
 		return func() {}, nil
 	}
+	own := func() {}
+	if l.n > 0 {
+		if own, err = l.acquire(ctx, orgID); err != nil {
+			return nil, err
+		}
+	}
+	if l.global == nil {
+		return own, nil
+	}
+	// The org slot first: an org at its own limit never holds global slots while it waits.
+	g, err := l.global.Acquire(ctx, 0)
+	if err != nil {
+		own()
+		return nil, err
+	}
+	return func() { g(); own() }, nil
+}
+
+func (l *Limiter) acquire(ctx context.Context, orgID uint32) (release func(), err error) {
 	l.mu.Lock()
 	o := l.orgs[orgID]
 	if o == nil {

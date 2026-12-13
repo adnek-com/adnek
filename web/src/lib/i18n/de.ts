@@ -2012,6 +2012,45 @@ export const de: Catalog = {
   Completed: 'Abgeschlossen',
   'Funnels of {name}': 'Trichter von {name}',
   'Open funnel': 'Trichter öffnen',
+  '{name}: funnels': '{name}: Trichter',
+  'Funnels · {count}': 'Trichter · {count}',
+  'Any page': 'Beliebige Seite',
+  'Step {i} site': 'Schritt {i} Website',
+  '14 days': '14 Tage',
+  '30 days': '30 Tage',
+  people: 'Personen',
+  'Counts people across {name}.': 'Zählt Personen über {name}.',
+  'Within {window}': 'Zeitlimit: {window}',
+  'Use at most 1,024 characters.': 'Höchstens 1.024 Zeichen.',
+  'With cookieless sharing only, steps on different sites join only on the same day.':
+    'Nur mit cookieloser Zuordnung werden Schritte auf verschiedenen Websites nur am selben Tag verknüpft.',
+  'Cross-site funnels show where people leave a path across your sites':
+    'Websiteübergreifende Trichter zeigen, wo Personen einen Weg über mehrere Websites abbrechen',
+  'Steps can be on different sites of {name}, e.g. an article on the blog, then a purchase in the shop.':
+    'Schritte können auf verschiedenen Websites von {name} liegen, z. B. ein Artikel im Blog, dann ein Kauf im Shop.',
+  "Cross-site funnels couldn't load.":
+    'Websiteübergreifende Trichter konnten nicht geladen werden.',
+  'Conversion = completed ÷ entered, for people in the selected period.':
+    'Conversion = abgeschlossen ÷ eingestiegen, für Personen im gewählten Zeitraum.',
+  "The group started on {date}. Before that, steps on different sites can't be joined, so earlier days undercount.":
+    'Die Gruppe besteht seit {date}. Davor lassen sich Schritte auf verschiedenen Websites nicht verknüpfen; frühere Tage zählen zu wenig.',
+  'Cross-site funnels cover at most 92 days. Choose a shorter period.':
+    'Websiteübergreifende Trichter umfassen höchstens 92 Tage. Kürzeren Zeitraum wählen.',
+  'A step uses a site or goal that is no longer in this group.':
+    'Ein Schritt nutzt eine Website oder ein Ziel, die nicht mehr zur Gruppe gehören.',
+  "This group includes sites you can't read": 'Diese Gruppe enthält Websites ohne Lesezugriff',
+  'Ask an admin for access to all of its sites.':
+    'Zugriff auf alle ihre Websites bei einem Admin anfragen.',
+  'It was deleted or belongs to another group.':
+    'Er wurde gelöscht oder gehört zu einer anderen Gruppe.',
+  'Its cross-site funnels are deleted too.':
+    'Ihre websiteübergreifenden Trichter werden ebenfalls gelöscht.',
+  '{name} created': '{name} angelegt',
+  '{name} deleted': '{name} gelöscht',
+  'Paused for {map}: its new visits no longer join across sites.':
+    'Pausiert für {map}: neue Besuche dort werden nicht mehr websiteübergreifend verknüpft.',
+  'e.g. Blog to purchase': 'z. B. Blog bis Kauf',
+  'e.g. Read article': 'z. B. Artikel gelesen',
   'No archived funnels': 'Keine archivierten Trichter',
   'Conversion = completed ÷ entered, for visits in the selected period.':
     'Conversion = abgeschlossen ÷ eingetreten, für Besuche im gewählten Zeitraum.',

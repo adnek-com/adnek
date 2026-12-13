@@ -164,15 +164,13 @@ func (q *Queries) GetDashboard(ctx context.Context, id int64) (Dashboard, error)
 }
 
 const getDashboardShareByToken = `-- name: GetDashboardShareByToken :one
-UPDATE dashboard_shares SET last_used_at = now()
-WHERE token_hash = $1 AND revoked_at IS NULL AND (expires_at IS NULL OR expires_at > now())
-RETURNING id, org_id, dashboard_id, site_id, token_hash, token_hint, period, period_from, period_to, compare, filter, embed_origins, created_by_user_id, created_by_service_account_id, created_at, expires_at, revoked_at, last_used_at
+SELECT id, org_id, dashboard_id, site_id, token_hash, token_hint, period, period_from, period_to, compare, filter, embed_origins, created_by_user_id, created_by_service_account_id, created_at, expires_at, revoked_at, last_used_at FROM adnek_share_by_token($1)
 `
 
 // GetDashboardShareByToken returns an active link (not revoked, not expired) and marks it used. The public endpoint
 // caches its answer for 60 s, so this runs at most once a minute per link and process.
-func (q *Queries) GetDashboardShareByToken(ctx context.Context, tokenHash string) (DashboardShare, error) {
-	row := q.db.QueryRow(ctx, getDashboardShareByToken, tokenHash)
+func (q *Queries) GetDashboardShareByToken(ctx context.Context, hash string) (DashboardShare, error) {
+	row := q.db.QueryRow(ctx, getDashboardShareByToken, hash)
 	var i DashboardShare
 	err := row.Scan(
 		&i.ID,

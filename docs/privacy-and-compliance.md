@@ -17,9 +17,13 @@ Every site starts with these settings (Settings › <site> › Privacy, or `PATC
   visitor id is a daily-rotating hash. The raw IP never leaves the collector; an anonymised IP (IPv4 /24, IPv6 /48) is
   used only for the geo lookup and is not stored. Optionally no IP at all reaches processing (no geo then).
 - **Do Not Track and Global Privacy Control are honoured.**
-- **Sensitive URL parameters are stripped** from page URLs and referrers before storage: `email`, `e-mail`, `mail`,
-  `token`, `access_token`, `auth`, `password`, `pass`, `pwd`, `key`, `apikey`, `api_key`, `session`, `sessionid`,
-  `sid`, `code`, `otp`, `phone`, `tel`, plus any names you add. Campaign parameters (`utm_*`, `mtm_*`) are kept.
+- **Sensitive URL parameters are stripped** from page URLs, referrers, outlink and download URLs and content
+  tracking targets and pieces, in the query and in parameter-style fragments, before storage: `email`, `e-mail`,
+  `mail`, `token`, `access_token`, `auth`, `password`, `pass`, `pwd`, `key`, `apikey`, `api_key`, `session`,
+  `sessionid`, `sid`, `code`, `otp`, `phone`, `tel`, every name containing `token`, `secret`, `password`, `passwd`,
+  `jwt`, `signature`, `auth`, `session` or `sessid` or ending in `_key` (`id_token`, `client_secret`,
+  `X-Amz-Signature`, `PHPSESSID` …), plus any names you add. Campaign parameters (`utm_*`, `mtm_*`) and `author` are
+  kept.
 - **Data is kept for 25 months**, then deleted daily (choose 6, 13, 25 or 37 months, or forever).
 - **Opt-out:** visitors can call `adnek('optout')` / `adnek('optin')`; Settings › Privacy has a copy-paste checkbox
   for your privacy policy. IP ranges and user agents (e.g. uptime monitors) can be excluded per site.
@@ -209,6 +213,16 @@ Your part: name the combination of visits across these sites in your privacy not
 use one consent covering all of them if you turn on the consented mechanism. Data stored before a site joined keeps
 its site-scoped ids (nothing is re-linked retroactively); leaving or deleting a group stops sharing at once and leaves
 stored data as it is. Sites outside groups are unaffected: their ids are computed exactly as before.
+
+What a group shows: **All sites** has a section per group whose sites you can all read, with people across the
+sites, journeys between them and assisted conversions. Its **Funnels** link opens the group's **cross-site
+funnels**: ordered steps on different member sites (any page of a site, a page whose path starts with a prefix, or
+a goal of that site), counting people who did them in order within 1, 7, 14 or 30 days. Like site funnels they run
+on stored events (retroactive), cover at most 92 days per period and label their figures like the group (estimated,
+same day only, with cookieless sharing). Days before the group existed undercount, because steps on different sites
+could not be joined then. Viewing a group's funnels needs read access to every member site, creating or changing
+them `funnels:write` on every member; deleting the group deletes its funnels. They are also in the API and MCP
+([API and MCP](api-and-mcp.md)).
 
 GDPR tools: a user-id search on a site tries the per-site pseudonym and the group pseudonym of every site group of
 the organization, so ids stored while the site was in another group, or before a group turned user-id sharing off,

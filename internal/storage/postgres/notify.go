@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strconv"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -640,6 +642,37 @@ func (db *DB) ActiveEventWebhooks(ctx context.Context) ([]notify.EventWebhook, e
 // key) exists are skipped (a redelivered ingest batch).
 func (db *DB) InsertEventDeliveries(ctx context.Context, ds []notify.Delivery) error {
 	return db.InsertDeliveries(ctx, ds)
+}
+
+// EventDeliveryCounts counts the deliveries of each webhook created within the last hour (the ingest workers'
+// cross-org cap check), drop markers excluded.
+func (db *DB) EventDeliveryCounts(ctx context.Context, webhookIDs []int64) (map[int64]int, error) {
+	rows, err := db.q.EventDeliveryCounts(ctx, webhookIDs)
+	if err != nil {
+		return nil, fmt.Errorf("event delivery counts: %w", err)
+	}
+	out := make(map[int64]int, len(rows))
+	for _, r := range rows {
+		out[r.WebhookID] = int(r.N)
+	}
+	return out, nil
+}
+
+// RecordDroppedEvents adds d.Attempts to the webhook's drop marker row of d.IdempotencyKey, creating it.
+func (db *DB) RecordDroppedEvents(ctx context.Context, d notify.Delivery) error {
+	oid, err := orgOnly(d.OrgID)
+	if err != nil {
+		return err
+	}
+	n := int16(min(d.Attempts, 32767))
+	err = db.q.RecordDroppedEvents(ctx, pgdb.RecordDroppedEventsParams{OrgID: oid, ChannelID: int8p(d.ChannelID),
+		Event: d.Event, Kind: d.Kind, Target: d.Target, Attempts: n,
+		Error: strings.ReplaceAll(d.Error, "{n}", strconv.Itoa(int(n))), ErrorTemplate: d.Error,
+		WebhookID: int8p(d.WebhookID), IdempotencyKey: pgtype.Text{String: d.IdempotencyKey, Valid: true}})
+	if err != nil {
+		return notifyErr("record dropped events", err)
+	}
+	return nil
 }
 
 var _ notify.EventStore = (*DB)(nil)

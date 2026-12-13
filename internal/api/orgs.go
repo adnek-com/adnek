@@ -322,9 +322,10 @@ func registerOrgs(api huma.API, h *handlers) {
 		OperationID: "createInvitation", Method: http.MethodPost, Path: "/api/v1/orgs/{org_id}/invitations", DefaultStatus: http.StatusCreated,
 		Summary: "Invite someone", Tags: []string{"invitations"},
 		Description: "With SMTP the invitation is emailed (accepting it verifies the address); if sending fails it is not saved (503). Without SMTP invite_url is returned once " +
-			"for you to pass on; the invitee's address then stays unverified. You can invite up to your own role. 50 per organization per day.",
+			"for you to pass on; the invitee's address then stays unverified. You can invite up to your own role; inviting an owner " +
+			"is session only with step-up. 50 per organization per day.",
 	}, string(authz.MembersManage), false), func(ctx context.Context, in *CreateInvitationInput) (*CreatedInvitationOutput, error) {
-		p, err := h.require(ctx, authz.MembersManage, org(in.OrgID))
+		p, err := h.require(ctx, authz.MembersManage, org(in.OrgID), ownerStepUp(authz.OrgRole(in.Body.Role))...)
 		if err != nil {
 			return nil, err
 		}
@@ -375,8 +376,9 @@ func registerOrgs(api huma.API, h *handlers) {
 		Summary: "Send an invitation again with a new link", Tags: []string{"invitations"},
 		Description: "Replaces the invitation's link (the old one stops working) and restarts its 7-day expiry. With SMTP it is " +
 			"emailed again (delivery link is 422); without SMTP delivery link returns invite_url once to pass on, and the address " +
-			"then stays unverified. You become the inviter, so you can resend only up to your own role. 3 per invitation per " +
-			"hour; resends count towards the 50 invitations per organization per day.",
+			"then stays unverified. You become the inviter, so you can resend only up to your own role; resending an owner " +
+			"invitation is session only with step-up. 3 per invitation per hour; resends count towards the 50 invitations per " +
+			"organization per day.",
 	}, string(authz.MembersManage), false), func(ctx context.Context, in *ResendInvitationInput) (*CreatedInvitationOutput, error) {
 		p, err := h.require(ctx, authz.MembersManage, org(in.OrgID))
 		if err != nil {
@@ -384,6 +386,15 @@ func registerOrgs(api huma.API, h *handlers) {
 		}
 		if err := h.needIAM(); err != nil {
 			return nil, err
+		}
+		list, err := h.o.IAM.Invitations(ctx, in.OrgID)
+		if err != nil {
+			return nil, iamError(ctx, err)
+		}
+		if i := slices.IndexFunc(list, func(inv iam.Invitation) bool { return inv.ID == in.ID }); i >= 0 {
+			if _, err := h.require(ctx, authz.MembersManage, org(in.OrgID), ownerStepUp(list[i].Role)...); err != nil {
+				return nil, err
+			}
 		}
 		delivery := ""
 		if in.Body != nil {
@@ -737,6 +748,15 @@ func registerOrgs(api huma.API, h *handlers) {
 		h.audit(ctx, audit.Event{OrgID: in.OrgID, Action: "policy.changed", Details: map[string]any{"policy": b}})
 		return &PolicyOutput{Body: b}, nil
 	})
+}
+
+// ownerStepUp returns the flags for granting role: making someone owner, by promotion or invitation, needs a session
+// with step-up, so a leaked token cannot plant an owner that outlives its revocation.
+func ownerStepUp(role authz.OrgRole) []authz.Flag {
+	if role == authz.RoleOwner {
+		return []authz.Flag{authz.Sensitive}
+	}
+	return nil
 }
 
 // memberTarget authorizes members:manage in org and loads the target membership. Owner changes, promotions to

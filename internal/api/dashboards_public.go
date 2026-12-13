@@ -5,12 +5,15 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
 
 	"github.com/danielgtaylor/huma/v2"
+	"golang.org/x/sync/singleflight"
 
+	"github.com/adnek-com/adnek/internal/authz"
 	"github.com/adnek-com/adnek/internal/iam"
 	"github.com/adnek-com/adnek/internal/querylimit"
 	"github.com/adnek-com/adnek/internal/semantic"
@@ -24,6 +27,12 @@ const (
 	// publicTTL is how long a public dashboard answer is reused (and the longest a revoked link keeps working on
 	// another replica).
 	publicTTL = time.Minute
+	// publicRetryTTL is how long an incomplete answer (widgets busy or failed) is reused: a flood of requests retries
+	// every few seconds instead of re-running every query each time.
+	publicRetryTTL = 10 * time.Second
+	// PublicQueriesPerOrg is the concurrent query budget of all share links of one org, separate from members'
+	// (internal/app wires it as Options.PublicEngine).
+	PublicQueriesPerOrg = 1
 	// publicPerIP limits public dashboard requests per client address (IPv6 per /64) and minute.
 	publicPerIP      = 60
 	publicCacheLimit = 1000
@@ -56,22 +65,25 @@ type PublicDashboardOutput struct {
 	Body         *PublicDashboard
 }
 
-// publicDashboards serves share links: per-IP limit, 60 s answer cache per token, aggregate-only scope.
+// publicDashboards serves share links: per-IP limit, 60 s answer cache per token (10 s when incomplete; browsers and
+// proxies get the same max-age), one build at a time per token, aggregate-only scope.
 type publicDashboards struct {
-	h     *handlers
-	perIP *iam.Limiter
-	mu    sync.Mutex
-	cache map[string]publicEntry // by token hash
+	h      *handlers
+	perIP  *iam.Limiter
+	flight singleflight.Group // by token hash
+	mu     sync.Mutex
+	cache  map[string]publicEntry // by token hash
 }
 
 type publicEntry struct {
 	body        *PublicDashboard
 	dashboardID int64
 	expires     time.Time
+	ttl         time.Duration // publicTTL, or publicRetryTTL when incomplete; also the response's max-age
 }
 
 func newPublicDashboards(h *handlers) *publicDashboards {
-	return &publicDashboards{h: h, perIP: iam.NewLimiter(publicPerIP, time.Minute), cache: map[string]publicEntry{}}
+	return &publicDashboards{h: h, perIP: iam.NewLimiter("public_dashboard_ip", publicPerIP, time.Minute), cache: map[string]publicEntry{}}
 }
 
 func (pd *publicDashboards) forget(tokenHash string) {
@@ -90,13 +102,11 @@ func (pd *publicDashboards) forgetDashboard(id int64) {
 	}
 }
 
-func (pd *publicDashboards) get(hash string, now time.Time) *PublicDashboard {
+func (pd *publicDashboards) get(hash string, now time.Time) (publicEntry, bool) {
 	pd.mu.Lock()
 	defer pd.mu.Unlock()
-	if e, ok := pd.cache[hash]; ok && now.Before(e.expires) {
-		return e.body
-	}
-	return nil
+	e, ok := pd.cache[hash]
+	return e, ok && now.Before(e.expires)
 }
 
 func (pd *publicDashboards) put(hash string, e publicEntry, now time.Time) {
@@ -121,8 +131,8 @@ func (pd *publicDashboards) register(api huma.API) {
 		Summary: "Read a public dashboard",
 		Description: "No authentication: the token of a share link is the credential. Returns the layout and the aggregate " +
 			"data of every widget for the link's frozen site, period, comparison and filter. Never returns visitor-level data. " +
-			"Cached for 60 seconds; limited to 60 requests per minute per client address. Unknown, expired and revoked links " +
-			"are the same 404.",
+			"Cached for 60 seconds, or 10 seconds while some widgets are busy or failed (Cache-Control max-age says which); " +
+			"limited to 60 requests per minute per client address. Unknown, expired and revoked links are the same 404.",
 		Tags: []string{"dashboards"},
 	}, permPublic, false), func(ctx context.Context, in *PublicDashboardInput) (*PublicDashboardOutput, error) {
 		now := time.Now()
@@ -131,28 +141,46 @@ func (pd *publicDashboards) register(api huma.API) {
 			return nil, rateLimited(ra)
 		}
 		pd.perIP.Add(key, now)
-		out := &PublicDashboardOutput{CacheControl: "public, max-age=60", Robots: "noindex, nofollow"}
 		if !validShareToken(in.Token) || pd.h.o.Dashboards == nil {
 			return nil, errNotFound("dashboard")
 		}
 		hash := iam.HashToken(in.Token)
-		if body := pd.get(hash, now); body != nil {
-			out.Body = body
-			return out, nil
+		answer := func(e publicEntry) *PublicDashboardOutput {
+			return &PublicDashboardOutput{CacheControl: "public, max-age=" + strconv.Itoa(int(e.ttl/time.Second)),
+				Robots: "noindex, nofollow", Body: e.body}
 		}
-		body, dashboardID, complete, err := pd.build(ctx, hash, now)
+		if e, ok := pd.get(hash, now); ok {
+			return answer(e), nil
+		}
+		// One build per token at a time: concurrent requests wait for it and share its answer.
+		v, err, _ := pd.flight.Do(hash, func() (any, error) {
+			if e, ok := pd.get(hash, time.Now()); ok { // a build that finished just before
+				return e, nil
+			}
+			// Detached from the first caller's request, whose disconnect must not fail the others; bounded instead.
+			bctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), publicTTL)
+			defer cancel()
+			body, dashboardID, complete, err := pd.build(bctx, hash, now)
+			if err != nil {
+				return nil, err
+			}
+			ttl := publicTTL
+			if !complete { // widgets that failed (busy, timeout) are retried after a short pause, not by every request
+				ttl = publicRetryTTL
+			}
+			e := publicEntry{body: body, dashboardID: dashboardID, expires: now.Add(ttl), ttl: ttl}
+			pd.put(hash, e, now)
+			return e, nil
+		})
 		if err != nil {
 			return nil, err
 		}
-		if complete { // widgets that failed (busy, timeout) are retried by the next request
-			pd.put(hash, publicEntry{body: body, dashboardID: dashboardID, expires: now.Add(publicTTL)}, now)
-		}
-		out.Body = body
-		return out, nil
+		return answer(v.(publicEntry)), nil
 	})
 }
 
-// build loads the share and runs every widget sequentially (the org's query limit stays free for its members).
+// build loads the share and runs every widget sequentially through Options.PublicEngine, the share links' own
+// per-org query budget (members' slots stay free).
 func (pd *publicDashboards) build(ctx context.Context, hash string, now time.Time) (*PublicDashboard, int64, bool, error) {
 	o := pd.h.o
 	sh, d, err := o.Dashboards.DashboardShareByToken(ctx, hash)
@@ -162,6 +190,7 @@ func (pd *publicDashboards) build(ctx context.Context, hash string, now time.Tim
 		}
 		return nil, 0, false, dashboardError(ctx, err)
 	}
+	ctx = authz.WithTenant(ctx, sh.OrgID) // row-level security: the link's org, found by its token
 	list, err := o.Sites.SitesByIDs(ctx, []uint32{sh.SiteID})
 	if err != nil || len(list) == 0 || list[0].OrgID != sh.OrgID {
 		return nil, 0, false, errNotFound("dashboard")
@@ -184,7 +213,8 @@ func (pd *publicDashboards) build(ctx context.Context, hash string, now time.Tim
 			return nil, 0, false, huma.Error500InternalServerError("this link's filter is no longer valid")
 		}
 	}
-	run := widgetRun{scope: semantic.Scope{OrgID: s.OrgID, SiteIDs: []uint32{s.ID}}, site: s, period: cur, previous: prev, filters: filters}
+	run := widgetRun{scope: semantic.Scope{OrgID: s.OrgID, SiteIDs: []uint32{s.ID}}, site: s, period: cur, previous: prev, filters: filters,
+		engine: o.PublicEngine}
 	body := &PublicDashboard{Name: d.Name, SiteName: s.Name, Timezone: tz, Currency: s.Currency, PeriodKey: sh.Period,
 		Period: cur, Comparison: prev, Filter: sh.Filter, Widgets: d.Widgets, Data: map[string]WidgetData{}, GeneratedAt: now}
 	complete := true

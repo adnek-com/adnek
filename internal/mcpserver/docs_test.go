@@ -19,7 +19,10 @@ func TestToolsDocumented(t *testing.T) {
 		Sites: fakeSites{1: {{ID: 1, OrgID: 1}}}, Engine: &fakeEngine{}, Auth: auth.New(writeVerifier{}, nil),
 		Realtime: struct{ RealtimeSource }{}, Goals: struct{ GoalStore }{}, Dimensions: struct{ DimensionStore }{},
 		Segments: struct{ SegmentStore }{}, Funnels: struct{ FunnelStore }{}, Explore: &fakeExplore{},
-		Groups: struct{ GroupReader }{},
+		Groups: struct{ GroupReader }{}, GroupFunnels: struct{ GroupFunnelReader }{},
+		GroupFunnel: func(context.Context, uint32, []uint32, semantic.GroupFunnelQuery) (*semantic.GroupFunnelResult, error) {
+			return nil, nil
+		},
 		Transitions: func(context.Context, uint32, uint32, semantic.TransitionsQuery) (*semantic.Transitions, error) {
 			return nil, nil
 		},

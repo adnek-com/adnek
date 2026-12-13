@@ -1,5 +1,13 @@
 import { ArrowDown, ArrowUp, Plus, X } from 'lucide-react'
-import { type KeyboardEvent, type RefObject, useEffect, useId, useRef, useState } from 'react'
+import {
+  type KeyboardEvent,
+  type ReactNode,
+  type RefObject,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+} from 'react'
 import { Banner } from '@/components/ui/banner'
 import { Button } from '@/components/ui/button'
 import {
@@ -45,9 +53,59 @@ export type BuilderTarget =
 
 type Row = FunnelStep & { uid: number }
 let uid = 0
+/** A fresh key for a step row (stable across moves). */
+export const nextUid = () => ++uid
 const rows = (steps: FunnelStep[]): Row[] =>
-  steps.map((s) => ({ ...s, label: s.label ?? '', uid: ++uid }))
+  steps.map((s) => ({ ...s, label: s.label ?? '', uid: nextUid() }))
 const blank = (): FunnelStep => ({ type: 'path_equals', value: '', label: '' })
+
+/** What a builder inside EditorSheet gets: the dirty and submit refs and the inline discard question. */
+export type EditorShell = {
+  dirtyRef: RefObject<boolean>
+  submitRef: RefObject<() => void>
+  confirm: boolean
+  onKeep: () => void
+  onCancel: () => void
+  onDiscard: () => void
+}
+
+/**
+ * The sheet of the funnel builders: Ctrl/⌘ S submits, a dirty close asks inline (the footer's
+ * "Discard changes?").
+ */
+export function EditorSheet({
+  onClose,
+  children,
+}: {
+  onClose: () => void
+  children: (shell: EditorShell) => ReactNode
+}) {
+  const dirty = useRef(false)
+  const submit = useRef<() => void>(() => {})
+  const [confirm, setConfirm] = useState(false)
+  const close = () => (dirty.current ? setConfirm(true) : onClose())
+  return (
+    <Sheet open onOpenChange={(o) => !o && close()}>
+      <SheetContent
+        onKeyDown={(e) => {
+          if (e.key.toLowerCase() === 's' && (e.metaKey || e.ctrlKey) && !e.altKey) {
+            e.preventDefault()
+            submit.current()
+          }
+        }}
+      >
+        {children({
+          dirtyRef: dirty,
+          submitRef: submit,
+          confirm,
+          onKeep: () => setConfirm(false),
+          onCancel: close,
+          onDiscard: onClose,
+        })}
+      </SheetContent>
+    </Sheet>
+  )
+}
 
 /**
  * The funnel sheet: name, ordered steps (add, remove, reorder with
@@ -66,57 +124,262 @@ export function FunnelSheet({
   onSaved: (f: Funnel, created: boolean) => void
   onDeleted?: () => void
 }) {
-  const dirty = useRef(false)
-  const submit = useRef<() => void>(() => {})
-  const [confirm, setConfirm] = useState(false)
-  const close = () => (dirty.current ? setConfirm(true) : onClose())
   return (
-    <Sheet open onOpenChange={(o) => !o && close()}>
-      <SheetContent
-        onKeyDown={(e) => {
-          if (e.key.toLowerCase() === 's' && (e.metaKey || e.ctrlKey) && !e.altKey) {
-            e.preventDefault()
-            submit.current()
-          }
-        }}
-      >
+    <EditorSheet onClose={onClose}>
+      {(shell) => (
         <Builder
           site={site}
           target={target}
-          dirtyRef={dirty}
-          submitRef={submit}
-          confirm={confirm}
-          onKeep={() => setConfirm(false)}
-          onCancel={close}
-          onDiscard={onClose}
+          shell={shell}
           onDeleted={onDeleted}
           onSaved={onSaved}
         />
-      </SheetContent>
-    </Sheet>
+      )}
+    </EditorSheet>
+  )
+}
+
+/**
+ * The ordered step cards of a builder: number badge, `head` (the step's main select), ↑ ↓ ✕, then `body`; Alt+↑/↓
+ * moves a step, every move and removal is announced and focus follows the row. Add step appends `newStep(last)`.
+ */
+export function StepRows<T extends { uid: number }>({
+  steps,
+  onChange,
+  newStep,
+  errors = [],
+  renderFields,
+}: {
+  steps: T[]
+  onChange: (steps: T[]) => void
+  newStep: (last: T | undefined) => T
+  /** Error of each step (shown under its card, `role="alert"`). */
+  errors?: (string | undefined)[]
+  /** The card's content; `errId` is the id of the step's error for `aria-describedby`. */
+  renderFields: (s: T, i: number, errId: string | undefined) => { head: ReactNode; body: ReactNode }
+}) {
+  const id = useId()
+  const list = useRef<HTMLDivElement>(null)
+  const [announce, setAnnounce] = useState('')
+  // After a move or removal, focus the same control of the moved step (or the next step).
+  const focusNext = useRef<{ uid: number; part: string } | null>(null)
+  useEffect(() => {
+    const f = focusNext.current
+    if (!f) return
+    focusNext.current = null
+    const root = list.current
+    const el =
+      root?.querySelector<HTMLElement>(`[data-step="${f.uid}"][data-part="${f.part}"]`) ??
+      root?.querySelector<HTMLElement>(`[data-row="${f.uid}"] button, [data-row="${f.uid}"] input`)
+    el?.focus()
+  })
+  function move(i: number, to: number, part: string) {
+    if (to < 0 || to >= steps.length) return
+    const s = steps[i] as T
+    focusNext.current = { uid: s.uid, part }
+    onChange(moveStep(steps, i, to))
+    setAnnounce(t('Step {i} moved to position {to}.', { i: i + 1, to: to + 1 }))
+  }
+  function removeStep(i: number) {
+    if (steps.length <= MIN_STEPS) return
+    const next = steps[i + 1] ?? steps[i - 1]
+    focusNext.current = next ? { uid: next.uid, part: 'value' } : null
+    onChange(steps.filter((_, j) => j !== i))
+    setAnnounce(t('Step {i} removed.', { i: i + 1 }))
+  }
+  function addStep() {
+    if (steps.length >= MAX_STEPS) return
+    const s = newStep(steps[steps.length - 1])
+    focusNext.current = { uid: s.uid, part: 'value' }
+    onChange([...steps, s])
+  }
+  function onStepKey(e: KeyboardEvent, i: number) {
+    if (!e.altKey || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown')) return
+    e.preventDefault()
+    const part = (e.target as HTMLElement).dataset.part ?? 'type'
+    move(i, e.key === 'ArrowUp' ? i - 1 : i + 1, part)
+  }
+  const n = steps.length
+  return (
+    <div ref={list} className="flex flex-col gap-2">
+      <p aria-live="polite" className="sr-only">
+        {announce}
+      </p>
+      <ol className="flex flex-col gap-2">
+        {steps.map((s, i) => {
+          const err = errors[i]
+          const errId = err ? `${id}-step-${s.uid}-err` : undefined
+          const { head, body } = renderFields(s, i, errId)
+          return (
+            <li key={s.uid} data-row={s.uid}>
+              <fieldset
+                className="flex min-w-0 flex-col gap-2 rounded-md border p-3"
+                onKeyDown={(e) => onStepKey(e, i)}
+              >
+                <legend className="sr-only">
+                  {t('Step')} {i + 1}
+                </legend>
+                <div className="flex items-center gap-2">
+                  <span
+                    aria-hidden="true"
+                    className="inline-flex size-6 shrink-0 items-center justify-center rounded-full bg-muted text-caption font-semibold text-fg tabular-nums"
+                  >
+                    {i + 1}
+                  </span>
+                  <div className="min-w-0 flex-1">{head}</div>
+                  <span className="flex shrink-0">
+                    <Button
+                      size="icon-sm"
+                      variant="ghost"
+                      data-step={s.uid}
+                      data-part="up"
+                      aria-label={t('Move step {i} up', { i: i + 1 })}
+                      aria-disabled={i === 0 || undefined}
+                      aria-keyshortcuts="Alt+ArrowUp"
+                      onClick={() => move(i, i - 1, 'up')}
+                    >
+                      <ArrowUp aria-hidden="true" />
+                    </Button>
+                    <Button
+                      size="icon-sm"
+                      variant="ghost"
+                      data-step={s.uid}
+                      data-part="down"
+                      aria-label={t('Move step {i} down', { i: i + 1 })}
+                      aria-disabled={i === n - 1 || undefined}
+                      aria-keyshortcuts="Alt+ArrowDown"
+                      onClick={() => move(i, i + 1, 'down')}
+                    >
+                      <ArrowDown aria-hidden="true" />
+                    </Button>
+                    <Button
+                      size="icon-sm"
+                      variant="ghost"
+                      data-step={s.uid}
+                      data-part="remove"
+                      aria-label={t('Remove step {i}', { i: i + 1 })}
+                      aria-disabled={n <= MIN_STEPS || undefined}
+                      onClick={() => removeStep(i)}
+                    >
+                      <X aria-hidden="true" />
+                    </Button>
+                  </span>
+                </div>
+                {body}
+                {err && (
+                  <p id={errId} role="alert" className="text-callout text-danger">
+                    {err}
+                  </p>
+                )}
+              </fieldset>
+            </li>
+          )
+        })}
+      </ol>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <Button aria-disabled={n >= MAX_STEPS || undefined} onClick={addStep}>
+          <Plus aria-hidden="true" />
+          {t('Add step')}
+        </Button>
+        <p className="text-caption text-fg-subtle pointer-coarse:hidden">
+          {t('Alt ↑ / Alt ↓ moves a step')}
+        </p>
+      </div>
+    </div>
+  )
+}
+
+/**
+ * The builders' footer: "⌘S saves", Cancel and the save button; inline "Discard changes?" while closing dirty and
+ * inline "Delete {name}?" while deleting. `onDelete` adds a Delete button (cross-site funnels, which have no archive).
+ */
+export function BuilderFooter({
+  shell,
+  deleting,
+  onDelete,
+  saveLabel,
+  saveDisabled,
+  saving,
+  onSave,
+}: {
+  shell: Pick<EditorShell, 'confirm' | 'onKeep' | 'onCancel' | 'onDiscard'>
+  deleting?: { name: string; pending: boolean; onKeep: () => void; onDelete: () => void }
+  onDelete?: () => void
+  saveLabel: string
+  saveDisabled: boolean
+  saving: boolean
+  onSave: () => void
+}) {
+  return (
+    <DialogFooter className="justify-between">
+      {deleting ? (
+        <>
+          <p role="status" className="text-callout text-fg">
+            {t('Delete {name}?', { name: deleting.name })}
+          </p>
+          <span className="flex gap-3">
+            <Button autoFocus onClick={deleting.onKeep}>
+              {t('Cancel')}
+            </Button>
+            <Button variant="danger" loading={deleting.pending} onClick={deleting.onDelete}>
+              {t('Delete funnel')}
+            </Button>
+          </span>
+        </>
+      ) : shell.confirm ? (
+        <>
+          <p role="status" className="text-callout text-fg">
+            {t('Discard changes?')}
+          </p>
+          <span className="flex gap-3">
+            <Button autoFocus onClick={shell.onKeep}>
+              {t('Keep editing')}
+            </Button>
+            <Button variant="danger" onClick={shell.onDiscard}>
+              {t('Discard')}
+            </Button>
+          </span>
+        </>
+      ) : (
+        <>
+          {/* Delete takes the hint's place: both would not fit next to the buttons in the sheet. */}
+          {onDelete ? (
+            <Button variant="ghost" className="-ml-2 text-danger" onClick={onDelete}>
+              {t('Delete')}
+            </Button>
+          ) : (
+            <p className="text-caption text-fg-subtle pointer-coarse:invisible">
+              {isMac ? '⌘S' : t('Ctrl S')} {t('saves')}
+            </p>
+          )}
+          <span className="flex gap-3">
+            <Button onClick={shell.onCancel}>{t('Cancel')}</Button>
+            <Button
+              variant="primary"
+              disabled={saveDisabled}
+              loading={saving}
+              aria-keyshortcuts="Control+S Meta+S"
+              onClick={onSave}
+            >
+              {saveLabel}
+            </Button>
+          </span>
+        </>
+      )}
+    </DialogFooter>
   )
 }
 
 function Builder({
   site,
   target,
-  dirtyRef,
-  submitRef,
-  confirm,
-  onKeep,
-  onCancel,
-  onDiscard,
+  shell,
   onDeleted,
   onSaved,
 }: {
   site: Site
   target: BuilderTarget
-  dirtyRef: RefObject<boolean>
-  submitRef: RefObject<() => void>
-  confirm: boolean
-  onKeep: () => void
-  onCancel: () => void
-  onDiscard: () => void
+  shell: EditorShell
   onDeleted: () => void
   onSaved: (f: Funnel, created: boolean) => void
 }) {
@@ -136,12 +399,11 @@ function Builder({
   const [form, setForm] = useState(initial)
   const [submitted, setSubmitted] = useState(false)
   const [deleting, setDeleting] = useState(false)
-  const [announce, setAnnounce] = useState('')
   const body = useRef<HTMLDivElement>(null)
   const plain = (f: typeof form) =>
     JSON.stringify({ ...f, steps: f.steps.map(({ uid: _, ...s }) => s) })
   const dirty = plain(form) !== plain(initial)
-  dirtyRef.current = dirty
+  shell.dirtyRef.current = dirty
   const steps: FunnelStep[] = form.steps.map(({ uid: _, ...s }) => ({
     type: s.type,
     value: s.value.trim(),
@@ -166,45 +428,6 @@ function Builder({
   const setStep = (i: number, p: Partial<FunnelStep>) =>
     patch({ steps: form.steps.map((s, j) => (j === i ? { ...s, ...p } : s)) })
 
-  // After a move or removal, focus the same control of the moved step (or the next step).
-  const focusNext = useRef<{ uid: number; part: string } | null>(null)
-  useEffect(() => {
-    const f = focusNext.current
-    if (!f) return
-    focusNext.current = null
-    const root = body.current
-    const el =
-      root?.querySelector<HTMLElement>(`[data-step="${f.uid}"][data-part="${f.part}"]`) ??
-      root?.querySelector<HTMLElement>(`[data-row="${f.uid}"] button, [data-row="${f.uid}"] input`)
-    el?.focus()
-  })
-  function move(i: number, to: number, part: string) {
-    if (to < 0 || to >= form.steps.length) return
-    const s = form.steps[i] as Row
-    focusNext.current = { uid: s.uid, part }
-    patch({ steps: moveStep(form.steps, i, to) })
-    setAnnounce(t('Step {i} moved to position {to}.', { i: i + 1, to: to + 1 }))
-  }
-  function removeStep(i: number) {
-    if (form.steps.length <= MIN_STEPS) return
-    const next = form.steps[i + 1] ?? form.steps[i - 1]
-    focusNext.current = next ? { uid: next.uid, part: 'value' } : null
-    patch({ steps: form.steps.filter((_, j) => j !== i) })
-    setAnnounce(t('Step {i} removed.', { i: i + 1 }))
-  }
-  function addStep() {
-    if (form.steps.length >= MAX_STEPS) return
-    const s = { ...blank(), uid: ++uid }
-    focusNext.current = { uid: s.uid, part: 'value' }
-    patch({ steps: [...form.steps, s] })
-  }
-  function onStepKey(e: KeyboardEvent, i: number) {
-    if (!e.altKey || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown')) return
-    e.preventDefault()
-    const part = (e.target as HTMLElement).dataset.part ?? 'type'
-    move(i, e.key === 'ArrowUp' ? i - 1 : i + 1, part)
-  }
-
   function submitForm() {
     setSubmitted(true)
     if (save.isPending) return
@@ -223,7 +446,7 @@ function Builder({
       { onSuccess: (f) => onSaved(f, !funnel) },
     )
   }
-  submitRef.current = submitForm
+  shell.submitRef.current = submitForm
 
   const valueOptions = useValueOptions(site)
   const created = funnel
@@ -242,9 +465,6 @@ function Builder({
           {t(', for all your history.')}
         </DialogDescription>
       </DialogHeader>
-      <p aria-live="polite" className="sr-only">
-        {announce}
-      </p>
       {server && !nameTaken && <Banner tone="danger">{server.message}</Banner>}
       <Field
         label={t('Name')}
@@ -263,85 +483,35 @@ function Builder({
 
       <div className="flex flex-col gap-2">
         <h3 className="text-headline text-fg">{t('Steps')}</h3>
-        <ol className="flex flex-col gap-2">
-          {form.steps.map((s, i) => {
+        <StepRows
+          steps={form.steps}
+          onChange={(steps) => patch({ steps })}
+          newStep={() => ({ ...blank(), uid: nextUid() })}
+          errors={errors.steps}
+          renderFields={(s, i, errId) => {
             const item = STEP_TYPES.find((x) => x.value === s.type) ?? STEP_TYPES[0]
-            const err = errors.steps[i]
-            const errId = `${id}-step-${s.uid}-err`
-            const n = form.steps.length
-            return (
-              <li key={s.uid} data-row={s.uid}>
-                <fieldset
-                  className="flex min-w-0 flex-col gap-2 rounded-md border p-3"
-                  onKeyDown={(e) => onStepKey(e, i)}
-                >
-                  <legend className="sr-only">
-                    {t('Step')} {i + 1}
-                  </legend>
-                  <div className="flex items-center gap-2">
-                    <span
-                      aria-hidden="true"
-                      className="inline-flex size-6 shrink-0 items-center justify-center rounded-full bg-muted text-caption font-semibold text-fg tabular-nums"
-                    >
-                      {i + 1}
-                    </span>
-                    <div className="min-w-0 flex-1">
-                      <Select
-                        aria-label={t('Step {i} type', { i: i + 1 })}
-                        value={s.type}
-                        onValueChange={(v) =>
-                          setStep(i, { type: v as StepType, value: v === 'goal_id' ? '' : s.value })
-                        }
-                        options={STEP_TYPES.map((x) => ({
-                          value: x.value,
-                          label: x.label,
-                          disabled: x.value === 'goal_id' && goals.length === 0,
-                        }))}
-                      />
-                    </div>
-                    <span className="flex shrink-0">
-                      <Button
-                        size="icon-sm"
-                        variant="ghost"
-                        data-step={s.uid}
-                        data-part="up"
-                        aria-label={t('Move step {i} up', { i: i + 1 })}
-                        aria-disabled={i === 0 || undefined}
-                        aria-keyshortcuts="Alt+ArrowUp"
-                        onClick={() => move(i, i - 1, 'up')}
-                      >
-                        <ArrowUp aria-hidden="true" />
-                      </Button>
-                      <Button
-                        size="icon-sm"
-                        variant="ghost"
-                        data-step={s.uid}
-                        data-part="down"
-                        aria-label={t('Move step {i} down', { i: i + 1 })}
-                        aria-disabled={i === n - 1 || undefined}
-                        aria-keyshortcuts="Alt+ArrowDown"
-                        onClick={() => move(i, i + 1, 'down')}
-                      >
-                        <ArrowDown aria-hidden="true" />
-                      </Button>
-                      <Button
-                        size="icon-sm"
-                        variant="ghost"
-                        data-step={s.uid}
-                        data-part="remove"
-                        aria-label={t('Remove step {i}', { i: i + 1 })}
-                        aria-disabled={n <= MIN_STEPS || undefined}
-                        onClick={() => removeStep(i)}
-                      >
-                        <X aria-hidden="true" />
-                      </Button>
-                    </span>
-                  </div>
+            return {
+              head: (
+                <Select
+                  aria-label={t('Step {i} type', { i: i + 1 })}
+                  value={s.type}
+                  onValueChange={(v) =>
+                    setStep(i, { type: v as StepType, value: v === 'goal_id' ? '' : s.value })
+                  }
+                  options={STEP_TYPES.map((x) => ({
+                    value: x.value,
+                    label: x.label,
+                    disabled: x.value === 'goal_id' && goals.length === 0,
+                  }))}
+                />
+              ),
+              body: (
+                <>
                   {s.type === 'goal_id' ? (
                     <Select
                       aria-label={t('Step {i} goal', { i: i + 1 })}
-                      aria-invalid={err ? true : undefined}
-                      aria-describedby={err ? errId : undefined}
+                      aria-invalid={errId ? true : undefined}
+                      aria-describedby={errId}
                       value={s.value || undefined}
                       placeholder={t('Choose a goal…')}
                       onValueChange={(v) => setStep(i, { value: v })}
@@ -358,8 +528,8 @@ function Builder({
                         n: i + 1,
                         field: lower(item?.field ?? ''),
                       })}
-                      aria-invalid={err ? true : undefined}
-                      aria-describedby={err ? errId : undefined}
+                      aria-invalid={errId ? true : undefined}
+                      aria-describedby={errId}
                       value={s.value}
                       maxLength={512}
                       autoComplete="off"
@@ -387,16 +557,11 @@ function Builder({
                       onChange={(e) => setStep(i, { label: e.target.value })}
                     />
                   </Field>
-                  {err && (
-                    <p id={errId} role="alert" className="text-callout text-danger">
-                      {err}
-                    </p>
-                  )}
-                </fieldset>
-              </li>
-            )
-          })}
-        </ol>
+                </>
+              ),
+            }
+          }}
+        />
         <datalist id={`${id}-pages`}>
           {valueOptions.pages.map((v) => (
             <option key={v} value={v} />
@@ -407,15 +572,6 @@ function Builder({
             <option key={v} value={v} />
           ))}
         </datalist>
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <Button aria-disabled={form.steps.length >= MAX_STEPS || undefined} onClick={addStep}>
-            <Plus aria-hidden="true" />
-            {t('Add step')}
-          </Button>
-          <p className="text-caption text-fg-subtle pointer-coarse:hidden">
-            {t('Alt ↑ / Alt ↓ moves a step')}
-          </p>
-        </div>
       </div>
 
       <fieldset className="flex min-w-0 flex-col gap-3">
@@ -520,65 +676,29 @@ function Builder({
         </div>
       )}
 
-      <DialogFooter className="justify-between">
-        {deleting && funnel ? (
-          <>
-            <p role="status" className="text-callout text-fg">
-              {t('Delete {name}?', { name: funnel.name })}
-            </p>
-            <span className="flex gap-3">
-              <Button autoFocus onClick={() => setDeleting(false)}>
-                {t('Cancel')}
-              </Button>
-              <Button
-                variant="danger"
-                loading={remove.isPending}
-                onClick={() => remove.mutate(funnel.id, { onSuccess: onDeleted })}
-              >
-                {t('Delete funnel')}
-              </Button>
-            </span>
-          </>
-        ) : confirm ? (
-          <>
-            <p role="status" className="text-callout text-fg">
-              {t('Discard changes?')}
-            </p>
-            <span className="flex gap-3">
-              <Button autoFocus onClick={onKeep}>
-                {t('Keep editing')}
-              </Button>
-              <Button variant="danger" onClick={onDiscard}>
-                {t('Discard')}
-              </Button>
-            </span>
-          </>
-        ) : (
-          <>
-            <p className="text-caption text-fg-subtle pointer-coarse:invisible">
-              {isMac ? '⌘S' : t('Ctrl S')} {t('saves')}
-            </p>
-            <span className="flex gap-3">
-              <Button onClick={onCancel}>{t('Cancel')}</Button>
-              <Button
-                variant="primary"
-                disabled={Boolean(funnel) && !dirty}
-                loading={save.isPending}
-                aria-keyshortcuts="Control+S Meta+S"
-                onClick={submitForm}
-              >
-                {funnel ? t('Save changes') : t('Create funnel')}
-              </Button>
-            </span>
-          </>
-        )}
-      </DialogFooter>
+      <BuilderFooter
+        shell={shell}
+        deleting={
+          deleting && funnel
+            ? {
+                name: funnel.name,
+                pending: remove.isPending,
+                onKeep: () => setDeleting(false),
+                onDelete: () => remove.mutate(funnel.id, { onSuccess: onDeleted }),
+              }
+            : undefined
+        }
+        saveLabel={funnel ? t('Save changes') : t('Create funnel')}
+        saveDisabled={Boolean(funnel) && !dirty}
+        saving={save.isPending}
+        onSave={submitForm}
+      />
     </div>
   )
 }
 
 /** Top pages and custom events of the last 30 days for the value autocomplete (native datalist). */
-function useValueOptions(site: Site) {
+export function useValueOptions(site: Site) {
   const tz = site.timezone || 'UTC'
   const period = periods(30, ymd(new Date(), tz)).current
   const base = { site_ids: [site.id], timezone: tz, ...period, limit: 50 }
@@ -602,7 +722,7 @@ function useValueOptions(site: Site) {
   }
 }
 
-function useDebounced<T>(value: T, ms: number): T {
+export function useDebounced<T>(value: T, ms: number): T {
   const [v, setV] = useState(value)
   useEffect(() => {
     const item = setTimeout(() => setV(value), ms)

@@ -65,6 +65,9 @@ type Options struct {
 	Goals    GoalStore       // nil: goal endpoints answer 503
 	// GoalsChanged is called with the org id after a goal write (drops the query engine's goal cache).
 	GoalsChanged func(orgID uint32)
+	// PublicEngine runs the widgets of public dashboards under their own per-org limit (PublicQueriesPerOrg), apart
+	// from members' queries; nil: Engine.
+	PublicEngine QueryRunner
 	Privacy      PrivacyStore     // nil: privacy endpoints answer 503
 	Preferences  PreferenceStore  // nil: the preferences endpoints answer 503 (network.go)
 	Tracking     TrackingStore    // nil: custom dimension and site search endpoints answer 503 (tracking.go)
@@ -82,6 +85,9 @@ type Options struct {
 	Orders semantic.OrdersFunc
 	// Orgs creates, renames and deletes organizations (orgs_manage.go); nil: those endpoints answer 503.
 	Orgs OrgStore
+	// ResourceOrgs resolves the org of a resource addressed by id in the path, before it is read (row-level security
+	// scope of browser sessions); nil: such requests are scoped only once an authorization allowed them.
+	ResourceOrgs ResourceOrgStore
 	// OrgDefaults is the site type new sites of an org start as; nil: website.
 	OrgDefaults OrgDefaultsStore
 	// AllowOrgCreate (ADNEK_ALLOW_ORG_CREATE): every signed-in user may create organizations; else instance admins only.
@@ -120,6 +126,10 @@ type Options struct {
 	SiteGroups    GroupStore
 	GroupJourneys semantic.GroupJourneysFunc
 	GroupFunnel   semantic.GroupFunnelFunc
+	// GroupFunnels stores saved cross-site funnels (group_funnels.go); GroupFunnelBatch computes their list headlines
+	// (semantic.Engine.GroupFunnelBatch behind the query limit). nil: those endpoints answer 503.
+	GroupFunnels     GroupFunnelStore
+	GroupFunnelBatch semantic.GroupFunnelBatchFunc
 }
 
 // activityTTL bounds how stale first/last event times in site listings may be.
@@ -174,7 +184,7 @@ type QueryOutput struct {
 	Body *semantic.Result
 }
 
-// handlers carries the options and the per-process rate limiters (§5.6).
+// handlers carries the options and the rate limiters (§5.6; shared through Valkey when configured).
 type handlers struct {
 	o           Options
 	activity    sites.ActivityFunc
@@ -218,10 +228,10 @@ func Register(mux *http.ServeMux, o Options) huma.API {
 	}
 	h := &handlers{
 		o:           o,
-		invites:     iam.NewLimiter(50, 24*time.Hour),
-		forgotEmail: iam.NewLimiter(3, time.Hour),
-		forgotIP:    iam.NewLimiter(20, time.Hour),
-		resends:     iam.NewLimiter(3, time.Hour),
+		invites:     iam.NewLimiter("invites", 50, 24*time.Hour),
+		forgotEmail: iam.NewLimiter("forgot_email", 3, time.Hour),
+		forgotIP:    iam.NewLimiter("forgot_ip", 20, time.Hour),
+		resends:     iam.NewLimiter("resends", 3, time.Hour),
 	}
 	if o.Activity != nil {
 		h.activity = sites.NewActivityCache(o.Activity.Activity, activityTTL).Activity
@@ -267,6 +277,7 @@ func Register(mux *http.ServeMux, o Options) huma.API {
 		orgs := readableOrgs(p)
 		slices.Sort(orgs)
 		for _, orgID := range orgs {
+			ctx := authz.WithTenant(ctx, orgID) // one org at a time (row-level security)
 			list, err := o.Sites.ListSitesByOrg(ctx, orgID)
 			if err != nil {
 				slog.ErrorContext(ctx, "list sites", "err", err)
@@ -360,7 +371,8 @@ func Register(mux *http.ServeMux, o Options) huma.API {
 	registerDistribution(api, h)
 	registerExplore(api, h)
 	registerSSO(api, h)
-	registerSiteGroups(api, h) // groups.go: site groups
+	registerSiteGroups(api, h)   // groups.go: site groups
+	registerGroupFunnels(api, h) // group_funnels.go: saved cross-site funnels
 	return api
 }
 
@@ -432,6 +444,7 @@ func (h *handlers) visitorAnywhere(ctx context.Context) bool {
 		return false
 	}
 	for _, orgID := range readableOrgs(p) {
+		ctx := authz.WithTenant(ctx, orgID) // one org at a time (row-level security)
 		list, err := h.o.Sites.ListSitesByOrg(ctx, orgID)
 		if err != nil {
 			return false

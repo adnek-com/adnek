@@ -153,6 +153,10 @@ func (f *fakeEventStore) ActiveEventWebhooks(context.Context) ([]notify.EventWeb
 	return f.ws, nil
 }
 func (f *fakeEventStore) InsertEventDeliveries(context.Context, []notify.Delivery) error { return nil }
+func (f *fakeEventStore) EventDeliveryCounts(context.Context, []int64) (map[int64]int, error) {
+	return nil, nil
+}
+func (f *fakeEventStore) RecordDroppedEvents(context.Context, notify.Delivery) error { return nil }
 
 // TestEventWebhooks: alerts:write creates and edits, viewers read, the channel must be the org's, one webhook per
 // site and channel, other orgs and unreadable sites are 404.

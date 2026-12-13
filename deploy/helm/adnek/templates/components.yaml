@@ -68,6 +68,9 @@ spec:
             - secretRef:
                 name: {{ include "adnek.secretName" $root }}
           env:
+            # The binary defaults to loopback; the metrics port above must listen on the pod address.
+            - name: ADNEK_METRICS_ADDR
+              value: ":9090"
             - name: ADNEK_ROLES
               value: {{ $c.roles | quote }}
             {{- if $embedded }}

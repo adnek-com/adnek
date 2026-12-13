@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"net"
 	"net/http"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -17,6 +18,7 @@ import (
 	"golang.org/x/oauth2"
 
 	"github.com/adnek-com/adnek/internal/authz"
+	"github.com/adnek-com/adnek/internal/egress"
 )
 
 // providerTTL is how long a discovered provider (endpoints and its JWKS cache) is reused. go-oidc refetches the
@@ -141,12 +143,19 @@ func idpError(err error) string {
 		return "the identity provider did not answer in time"
 	case strings.Contains(msg, "no such host"):
 		return "the issuer host does not resolve"
+	case strings.Contains(msg, "connection refused"):
+		return "the identity provider refused the connection"
+	case errors.Is(err, egress.ErrBodyTooLarge):
+		return "the identity provider's answer is larger than 1 MiB"
 	}
-	if len(msg) > 200 {
-		msg = msg[:200]
+	// go-oidc puts the IdP's response body into its errors ("404 Not Found: <body>"): never echo it, only the status.
+	if m := httpStatusRE.FindString(msg); m != "" {
+		return "the identity provider answered HTTP " + m
 	}
-	return msg
+	return "the identity provider's answer could not be used"
 }
+
+var httpStatusRE = regexp.MustCompile(`^[1-5][0-9]{2}\b`)
 
 // Login modes carried in the state cookie.
 const (

@@ -7,7 +7,9 @@ import { t, tr } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 import { type FunnelResult, STEP_FILL, stepName, stepRule, unitWord } from './funnels-api'
 
-type Figures = Pick<FunnelResult, 'steps' | 'total'>
+type Step = FunnelResult['steps'][number]
+/** What the bars need of a step; `describe` names steps that are no site funnel step (cross-site funnels). */
+type Figures = { steps: Pick<Step, 'count' | 'from_first' | 'median_seconds_to_next'>[] }
 
 /** Bar width of a step: its share of step 1, at least a 2 px sliver when anyone reached it. */
 function width(count: number, first: number): string {
@@ -32,6 +34,7 @@ export function FunnelBars({
   dropOff,
   compact = false,
   animate = false,
+  describe,
 }: {
   result: Figures
   previous?: Figures
@@ -48,6 +51,8 @@ export function FunnelBars({
   compact?: boolean
   /** Grow the bars in (first render of a report only; design-system §3.8). */
   animate?: boolean
+  /** Name and rule of step i; default the site funnel step's (stepName, stepRule). */
+  describe?: (i: number) => { name: string; rule: string }
 }) {
   const steps = result.steps
   const list = useRef<HTMLOListElement>(null)
@@ -71,7 +76,10 @@ export function FunnelBars({
   return (
     <ol ref={list} aria-label={t('Funnel steps')} className="flex flex-col">
       {steps.map((s, i) => {
-        const name = stepName(s, goalName)
+        const { name, rule } = describe?.(i) ?? {
+          name: stepName(s as Step, goalName),
+          rule: stepRule(s as Step, goalName),
+        }
         const prev = previous?.steps[i]
         const delta =
           prev && !compact
@@ -154,11 +162,8 @@ export function FunnelBars({
                   {name}
                 </span>
                 {!compact && (
-                  <span
-                    className="block truncate text-caption text-fg-subtle"
-                    title={stepRule(s, goalName)}
-                  >
-                    {stepRule(s, goalName)}
+                  <span className="block truncate text-caption text-fg-subtle" title={rule}>
+                    {rule}
                   </span>
                 )}
                 <span className="sr-only">

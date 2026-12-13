@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
+import { initI18n } from '@/lib/i18n'
 import {
   funnelErrors,
   hasErrors,
@@ -7,6 +8,7 @@ import {
   STEP_FILL,
   stepRule,
   stepsSummary,
+  unitWord,
 } from './funnels-api'
 
 describe('funnels-api', () => {
@@ -66,6 +68,18 @@ describe('funnels-api', () => {
     expect(optionsSummary({ mode: 'same_visit', window_seconds: 0 })).toBe('Same visit')
     expect(
       optionsSummary({ mode: 'across_visits', window_seconds: 86400, strict_order: true }),
-    ).toBe('Across visits · within 1 day · steps directly in a row')
+    ).toBe('Across visits · Within 1 day · steps directly in a row')
+  })
+})
+
+describe('funnels-api in German', () => {
+  afterEach(() => initI18n('en'))
+
+  it('translates the time limit and the people unit', async () => {
+    await initI18n('de')
+    expect(optionsSummary({ mode: 'same_visit', window_seconds: 86400 })).toContain(
+      'Zeitlimit: ', // module-level window labels stay in the language of the first import
+    )
+    expect(unitWord('people')).toBe('Personen')
   })
 })

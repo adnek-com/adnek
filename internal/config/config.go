@@ -33,15 +33,19 @@ var knownRoles = []string{RoleAll, RoleCollector, RoleWorker, RoleAPI, RoleMCP, 
 type Config struct {
 	Roles    []string `env:"ADNEK_ROLES" envDefault:"all" envSeparator:","`
 	HTTPAddr string   `env:"ADNEK_HTTP_ADDR" envDefault:":8080"`
-	// MetricsAddr serves GET /metrics on its own port so it is never routed publicly. Empty disables it.
-	MetricsAddr string `env:"ADNEK_METRICS_ADDR" envDefault:":9090"`
+	// MetricsAddr serves GET /metrics and /internal/tls-allowed on their own port, unauthenticated, so it is never
+	// routed publicly. Loopback by default; containers set ":9090" so Prometheus or Caddy can reach it. Empty disables it.
+	MetricsAddr string `env:"ADNEK_METRICS_ADDR" envDefault:"127.0.0.1:9090"`
 	BaseURL     string `env:"ADNEK_BASE_URL" envDefault:"http://localhost:8080"`
 
 	LogLevel  string `env:"ADNEK_LOG_LEVEL" envDefault:"info"`  // debug|info|warn|error
 	LogFormat string `env:"ADNEK_LOG_FORMAT" envDefault:"json"` // json|text
 
-	PostgresURL   string `env:"ADNEK_POSTGRES_URL" envDefault:"postgres://adnek:adnek@localhost:5432/adnek?sslmode=disable"`
-	ClickHouseURL string `env:"ADNEK_CLICKHOUSE_URL" envDefault:"clickhouse://adnek:adnek@localhost:9000/adnek"`
+	// Required for the roles that use them (Validate); no built-in credentials.
+	PostgresURL   string `env:"ADNEK_POSTGRES_URL"`
+	ClickHouseURL string `env:"ADNEK_CLICKHOUSE_URL"`
+	// ClickHouseReadURL is a read-only ClickHouse user for analytics queries (REST, MCP, reports); empty: ClickHouseURL.
+	ClickHouseReadURL string `env:"ADNEK_CLICKHOUSE_READ_URL"`
 
 	// NATSURL empty => embedded NATS server (only valid when collector and worker run in the same process).
 	NATSURL      string `env:"ADNEK_NATS_URL"`
@@ -84,6 +88,11 @@ type Config struct {
 	CollectorBurst int     `env:"ADNEK_COLLECTOR_BURST" envDefault:"200"`
 	// QueryConcurrencyPerOrg caps the analytics queries one org runs at once (REST, MCP, realtime); 0 disables.
 	QueryConcurrencyPerOrg int `env:"ADNEK_QUERY_CONCURRENCY_PER_ORG" envDefault:"4"`
+	// QueryConcurrencyTotal caps the analytics queries of all orgs together in this process; 0 disables.
+	QueryConcurrencyTotal int `env:"ADNEK_QUERY_CONCURRENCY_TOTAL" envDefault:"32"`
+	// WebhookMaxPerHour caps the deliveries of one event webhook in any hour (goal and order events come from
+	// browsers, so anybody can trigger them); events over it are dropped and logged. 0 disables.
+	WebhookMaxPerHour int `env:"ADNEK_WEBHOOK_MAX_PER_HOUR" envDefault:"500"`
 
 	// IAM. SecretKey is the 32-byte key-encryption key, base64 (ADNEK_SECRET_KEY, or the file in
 	// ADNEK_SECRET_KEY_FILE). TOTP and passkeys need it; without it password login still works.
@@ -236,6 +245,13 @@ func (c Config) Validate() error {
 		}
 	}
 	pipeline := c.HasRole(RoleCollector) || c.HasRole(RoleWorker)
+	query := c.HasRole(RoleAPI) || c.HasRole(RoleMCP)
+	if (pipeline || query) && c.PostgresURL == "" {
+		errs = append(errs, errors.New("ADNEK_POSTGRES_URL is required, e.g. postgres://adnek:PASSWORD@localhost:5432/adnek?sslmode=disable"))
+	}
+	if (query || c.HasRole(RoleWorker)) && c.ClickHouseURL == "" {
+		errs = append(errs, errors.New("ADNEK_CLICKHOUSE_URL is required, e.g. clickhouse://adnek:PASSWORD@localhost:9000/adnek"))
+	}
 	if pipeline && c.NATSURL == "" && !(c.HasRole(RoleCollector) && c.HasRole(RoleWorker)) {
 		errs = append(errs, errors.New("ADNEK_NATS_URL is required when collector and worker run in separate processes (embedded NATS only works in one process)"))
 	}

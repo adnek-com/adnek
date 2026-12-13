@@ -80,7 +80,7 @@ export interface paths {
         put?: never;
         /**
          * Sign in with email and password
-         * @description Users without a second factor get the session cookie right away. Users with a passkey or authenticator app get an attempt_token (no session before the second factor) for /auth/login/mfa or the passkey step. Unknown emails and wrong passwords give the same 401. Limits: 5 failures per account and 30 per IP in 15 minutes (429).
+         * @description Users without a second factor get the session cookie right away. Users with a passkey or authenticator app get an attempt_token (no session before the second factor) for /auth/login/mfa or the passkey step. Unknown emails and wrong passwords give the same 401. Limits: 5 failures per account and client address and 30 per client address in 15 minutes (429); the account owner is emailed after 10 failures in an hour.
          */
         post: operations["login"];
         delete?: never;
@@ -1209,7 +1209,7 @@ export interface paths {
         put?: never;
         /**
          * Invite someone
-         * @description With SMTP the invitation is emailed (accepting it verifies the address); if sending fails it is not saved (503). Without SMTP invite_url is returned once for you to pass on; the invitee's address then stays unverified. You can invite up to your own role. 50 per organization per day.
+         * @description With SMTP the invitation is emailed (accepting it verifies the address); if sending fails it is not saved (503). Without SMTP invite_url is returned once for you to pass on; the invitee's address then stays unverified. You can invite up to your own role; inviting an owner is session only with step-up. 50 per organization per day.
          */
         post: operations["createInvitation"];
         delete?: never;
@@ -1246,7 +1246,7 @@ export interface paths {
         put?: never;
         /**
          * Send an invitation again with a new link
-         * @description Replaces the invitation's link (the old one stops working) and restarts its 7-day expiry. With SMTP it is emailed again (delivery link is 422); without SMTP delivery link returns invite_url once to pass on, and the address then stays unverified. You become the inviter, so you can resend only up to your own role. 3 per invitation per hour; resends count towards the 50 invitations per organization per day.
+         * @description Replaces the invitation's link (the old one stops working) and restarts its 7-day expiry. With SMTP it is emailed again (delivery link is 422); without SMTP delivery link returns invite_url once to pass on, and the address then stays unverified. You become the inviter, so you can resend only up to your own role; resending an owner invitation is session only with step-up. 3 per invitation per hour; resends count towards the 50 invitations per organization per day.
          */
         post: operations["resendInvitation"];
         delete?: never;
@@ -1532,7 +1532,7 @@ export interface paths {
         };
         /**
          * Read a public dashboard
-         * @description No authentication: the token of a share link is the credential. Returns the layout and the aggregate data of every widget for the link's frozen site, period, comparison and filter. Never returns visitor-level data. Cached for 60 seconds; limited to 60 requests per minute per client address. Unknown, expired and revoked links are the same 404.
+         * @description No authentication: the token of a share link is the credential. Returns the layout and the aggregate data of every widget for the link's frozen site, period, comparison and filter. Never returns visitor-level data. Cached for 60 seconds, or 10 seconds while some widgets are busy or failed (Cache-Control max-age says which); limited to 60 requests per minute per client address. Unknown, expired and revoked links are the same 404.
          */
         get: operations["getPublicDashboard"];
         put?: never;
@@ -1774,6 +1774,98 @@ export interface paths {
          * @description People who did the steps in order within window_days, joined across the group's sites by visitor id. Each step names a member site and optionally a path prefix or a goal of that site. Needs stats:read on every member (else 403).
          */
         post: operations["runSiteGroupFunnel"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/site-groups/{groupId}/funnels": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the cross-site funnels of a site group
+         * @description By name. Needs stats:read on every member (else 403). Cross-site funnels count people (visitor ids joined across the group's sites, see site groups) who did the steps in order within window_days. Each step names a member site and optionally a path prefix or a goal of that site. They are evaluated on stored events at query time; periods cover at most 92 days.
+         */
+        get: operations["listGroupFunnels"];
+        put?: never;
+        /**
+         * Create a cross-site funnel
+         * @description Needs funnels:write on every member (else 403); 409 when the name is taken in the group. Cross-site funnels count people (visitor ids joined across the group's sites, see site groups) who did the steps in order within window_days. Each step names a member site and optionally a path prefix or a goal of that site. They are evaluated on stored events at query time; periods cover at most 92 days.
+         */
+        post: operations["createGroupFunnel"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/site-groups/{groupId}/funnels/run": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Run several cross-site funnels (headlines)
+         * @description Entered, completed and conversion of up to 50 saved funnels of a group (the funnel list). Each headline equals runGroupFunnel's first and last step; a funnel that cannot be computed (e.g. a step's site left the group) has an error instead. Needs stats:read on every member (else 403). Cross-site funnels count people (visitor ids joined across the group's sites, see site groups) who did the steps in order within window_days. Each step names a member site and optionally a path prefix or a goal of that site. They are evaluated on stored events at query time; periods cover at most 92 days.
+         */
+        post: operations["runGroupFunnels"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/site-groups/{groupId}/funnels/{funnelId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get a cross-site funnel
+         * @description Needs stats:read on every member (else 403). Cross-site funnels count people (visitor ids joined across the group's sites, see site groups) who did the steps in order within window_days. Each step names a member site and optionally a path prefix or a goal of that site. They are evaluated on stored events at query time; periods cover at most 92 days.
+         */
+        get: operations["getGroupFunnel"];
+        put?: never;
+        post?: never;
+        /**
+         * Delete a cross-site funnel
+         * @description Funnels store no data, so nothing else is lost. Needs funnels:write on every member (else 403).
+         */
+        delete: operations["deleteGroupFunnel"];
+        options?: never;
+        head?: never;
+        /**
+         * Change a cross-site funnel
+         * @description Omitted fields stay. Needs funnels:write on every member (else 403). Cross-site funnels count people (visitor ids joined across the group's sites, see site groups) who did the steps in order within window_days. Each step names a member site and optionally a path prefix or a goal of that site. They are evaluated on stored events at query time; periods cover at most 92 days.
+         */
+        patch: operations["updateGroupFunnel"];
+        trace?: never;
+    };
+    "/api/v1/site-groups/{groupId}/funnels/{funnelId}/run": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Run a cross-site funnel
+         * @description People per step, in order (not a rate: compute shares from people), optionally for a comparison period (previous). A step whose site left the group or whose goal was deleted answers 400. Needs stats:read on every member (else 403). Cross-site funnels count people (visitor ids joined across the group's sites, see site groups) who did the steps in order within window_days. Each step names a member site and optionally a path prefix or a goal of that site. They are evaluated on stored events at query time; periods cover at most 92 days.
+         */
+        post: operations["runGroupFunnel"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2964,7 +3056,7 @@ export interface components {
             org_id: number;
             /** @description Permission strings, e.g. stats:read, config:write; at most what the owner holds */
             scopes: string[] | null;
-            /** @description Restrict the token to these sites; omit for all sites the owner can access */
+            /** @description Restrict the token to these sites; omit for all sites the owner can access (an empty list is 422) */
             site_ids?: number[] | null;
         };
         CreateServiceAccountInputBody: {
@@ -2990,7 +3082,7 @@ export interface components {
             never_expires?: boolean;
             /** @description Permission strings, e.g. stats:read, config:write; at most what the owner holds */
             scopes: string[] | null;
-            /** @description Restrict the token to these sites; omit for all sites the owner can access */
+            /** @description Restrict the token to these sites; omit for all sites the owner can access (an empty list is 422) */
             site_ids?: number[] | null;
         };
         CreatedInvitationOutputBody: {
@@ -3799,6 +3891,80 @@ export interface components {
             /** Format: int32 */
             to: number;
         };
+        GroupFunnel: {
+            /** Format: date-time */
+            created_at: string;
+            /** Format: int32 */
+            group_id: number;
+            /** Format: int64 */
+            id: number;
+            /** @description Display name, unique per group (1-100 characters). */
+            name: string;
+            /** @description 2-10 ordered steps. */
+            steps: components["schemas"]["GroupFunnelStep"][];
+            /** Format: date-time */
+            updated_at: string;
+            /**
+             * Format: int64
+             * @description All steps must happen within this many days of the first (1-30).
+             */
+            window_days: number;
+        };
+        GroupFunnelBatchBody: {
+            /** @description First day, YYYY-MM-DD, inclusive. */
+            from: string;
+            /** @description Funnels to run, in this order (max 50); default the group's first 50 by name. Unknown ids are left out. */
+            ids?: number[] | null;
+            /** @description IANA time zone of the day boundaries; default UTC. */
+            timezone?: string;
+            /** @description Last day, YYYY-MM-DD, inclusive. Max range 92 days. */
+            to: string;
+        };
+        GroupFunnelBatchOutputBody: {
+            funnels: components["schemas"]["GroupFunnelHeadlineRow"][];
+        };
+        GroupFunnelFields: {
+            /** @description Display name, unique per group. */
+            name: string;
+            /** @description 2-10 ordered steps, each on a member site. */
+            steps: components["schemas"]["GroupFunnelStep"][];
+            /**
+             * Format: int64
+             * @description All steps must happen within this many days of the first; default 7, 1-30.
+             */
+            window_days?: number;
+        };
+        GroupFunnelFigures: {
+            steps: components["schemas"]["GroupFunnelStepResult"][];
+        };
+        GroupFunnelHeadlineRow: {
+            /**
+             * Format: int64
+             * @description People who reached the last step.
+             */
+            completed: number;
+            /**
+             * Format: double
+             * @description completed / entered (0-1, 4 decimals).
+             */
+            conversion: number;
+            /**
+             * Format: int64
+             * @description People who reached step 1.
+             */
+            entered: number;
+            /** @description Why this funnel could not be computed (e.g. a step's site left the group); its figures are 0. */
+            error?: string;
+            /** Format: int64 */
+            id: number;
+        };
+        GroupFunnelPatch: {
+            name?: string;
+            /** @description Replaces all steps. */
+            steps?: components["schemas"]["GroupFunnelStep"][];
+            /** Format: int64 */
+            window_days?: number;
+        };
         GroupFunnelQuery: {
             /** @description First day, YYYY-MM-DD, inclusive. */
             from: string;
@@ -3814,7 +3980,19 @@ export interface components {
             window_days?: number;
         };
         GroupFunnelResult: {
+            /** @description The comparison period (runGroupFunnel with compare). */
+            previous?: components["schemas"]["GroupFunnelFigures"];
             steps: components["schemas"]["GroupFunnelStepResult"][];
+        };
+        GroupFunnelRunBody: {
+            /** @description Optional comparison period (max 92 days); its steps are returned in previous. */
+            compare?: components["schemas"]["FunnelPeriod"];
+            /** @description First day, YYYY-MM-DD, inclusive. */
+            from: string;
+            /** @description IANA time zone of the day boundaries; default UTC. */
+            timezone?: string;
+            /** @description Last day, YYYY-MM-DD, inclusive. Max range 92 days. */
+            to: string;
         };
         GroupFunnelStep: {
             /**
@@ -3822,6 +4000,8 @@ export interface components {
              * @description Optional instead of path: a conversion of this goal of the site.
              */
             goal_id?: number;
+            /** @description Optional display name of the step. */
+            label?: string;
             /** @description Optional: a pageview whose path starts with this, e.g. /blog/. Empty: any pageview on the site. */
             path?: string;
             /**
@@ -3836,6 +4016,8 @@ export interface components {
              * @description Optional instead of path: a conversion of this goal of the site.
              */
             goal_id?: number;
+            /** @description Optional display name of the step. */
+            label?: string;
             /** @description Optional: a pageview whose path starts with this, e.g. /blog/. Empty: any pageview on the site. */
             path?: string;
             /**
@@ -3853,6 +4035,9 @@ export interface components {
              * @description The member site of the step.
              */
             site_id: number;
+        };
+        GroupFunnelsOutputBody: {
+            funnels: components["schemas"]["GroupFunnel"][];
         };
         GroupJourneysOutputBody: {
             /** @description Assisted conversions per pair, most first. */
@@ -10002,6 +10187,252 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["GroupFunnelQuery"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GroupFunnelResult"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    listGroupFunnels: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Site group id */
+                groupId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GroupFunnelsOutputBody"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    createGroupFunnel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Site group id */
+                groupId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GroupFunnelFields"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GroupFunnel"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    runGroupFunnels: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Site group id */
+                groupId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GroupFunnelBatchBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GroupFunnelBatchOutputBody"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    getGroupFunnel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Site group id */
+                groupId: number;
+                /** @description Funnel id */
+                funnelId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GroupFunnel"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    deleteGroupFunnel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Site group id */
+                groupId: number;
+                /** @description Funnel id */
+                funnelId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    updateGroupFunnel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Site group id */
+                groupId: number;
+                /** @description Funnel id */
+                funnelId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GroupFunnelPatch"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GroupFunnel"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    runGroupFunnel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Site group id */
+                groupId: number;
+                /** @description Funnel id */
+                funnelId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GroupFunnelRunBody"];
             };
         };
         responses: {

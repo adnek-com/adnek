@@ -323,14 +323,15 @@ func siteGrants(rows []pgdb.UserSiteGrantsRow) map[uint32]authz.SiteGrant {
 }
 
 // UserGrants loads memberships, site grants and the policies of the user's orgs.
-// ponytail: three indexed queries; P2 moves them into the SECURITY DEFINER function auth_load_principal (§4.6).
+// ponytail: four indexed queries, each through a SECURITY DEFINER function keyed by the user (migration 00044); fold
+// them into one auth_load_principal function if the round trips show up in profiles.
 func (db *DB) UserGrants(ctx context.Context, userID int64) (authz.Grants, map[uint32]authz.OrgPolicy, error) {
-	ctx = global(ctx) // every org of the user, also from inside an org-scoped request (row-level security)
+	// Every org of the user, also from inside an org-scoped request: the queries run in pre-org functions (00044).
 	ms, err := db.q.UserMemberships(ctx, userID)
 	if err != nil {
 		return authz.Grants{}, nil, iamErr("user memberships", err)
 	}
-	sg, err := db.q.UserSiteGrants(ctx, nullID(userID))
+	sg, err := db.q.UserSiteGrants(ctx, userID)
 	if err != nil {
 		return authz.Grants{}, nil, iamErr("user site grants", err)
 	}
@@ -551,8 +552,17 @@ func (db *DB) CreateToken(ctx context.Context, t iam.Token) (iam.Token, error) {
 	return t, nil
 }
 
+// TokenByHash resolves the token's org through a pre-org function (migration 00044), then reads the token scoped
+// to that org.
 func (db *DB) TokenByHash(ctx context.Context, hash string) (iam.Token, error) {
-	r, err := db.q.TokenByHash(ctx, hash)
+	org, err := db.q.TokenOrg(ctx, hash)
+	if err == nil && org == 0 {
+		return iam.Token{}, iam.ErrNotFound
+	}
+	if err != nil {
+		return iam.Token{}, iamErr("token org", err)
+	}
+	r, err := db.q.TokenByHash(authz.WithTenant(ctx, uint32(org)), hash)
 	if err != nil {
 		return iam.Token{}, iamErr("token by hash", err)
 	}

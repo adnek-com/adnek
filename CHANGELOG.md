@@ -12,11 +12,91 @@ breaking changes; they are listed under **Changed** or **Removed** with what to 
 - Rolling builds: every push to `main` publishes `ghcr.io/adnek-com/adnek:latest` and the chart version
   `0.0.0-latest`, every push to `develop` publishes `:develop` and `0.0.0-develop`
   ([deploy/README.md](deploy/README.md#rolling-builds-latest-and-develop)).
+- Saved cross-site funnels for site groups: steps on different member sites (any page, a path prefix or a goal of
+  that site), counting people within 1 to 30 days, with a list, a builder with live preview and a result page with
+  comparison, opened from the group's section in All sites. REST `…/site-groups/{groupId}/funnels` (CRUD, `…/run`
+  with an optional comparison, `…/funnels/run` for list headlines) and the MCP tools `list_group_funnels` and
+  `run_group_funnel`. Viewing needs `stats:read`, editing `funnels:write` on every member site; deleting a group
+  deletes its funnels ([Privacy and compliance › Site groups](docs/privacy-and-compliance.md#5-site-groups-shared-visitor-identity-across-sites)).
 
 ### Changed
 
 - The image tag `latest` follows the `main` branch; releases no longer move it (before 1.0 they never did). Pin a
   version for production.
+- **Breaking:** `ADNEK_POSTGRES_URL` and `ADNEK_CLICKHOUSE_URL` have no built-in default any more
+  (`adnek:adnek@localhost`); adnek refuses to start when a role that needs them runs without them. The compose files
+  and the Helm chart already set both; set them wherever you run the bare binary. `make dev-api`, `make migrate` and
+  `make bootstrap` fall back to the `make deps-up` databases.
+- **Breaking:** `ADNEK_METRICS_ADDR` defaults to `127.0.0.1:9090` instead of `:9090`. The compose files (Caddy's
+  on-demand TLS check) and the Helm chart set `:9090`; set it yourself where Prometheus or another container reads
+  `/metrics` or `/internal/tls-allowed` from outside the process.
+- **Helm:** the NetworkPolicy is on by default, and an empty `networkPolicy.metricsFrom` now admits nobody to the
+  metrics port (it admitted everybody). With `serviceMonitor.enabled`, set `metricsFrom` to Prometheus' namespace (the
+  chart refuses to render otherwise), or set `networkPolicy.enabled=false`.
+- `ADNEK_QUERY_CONCURRENCY_TOTAL` (default `32`) caps the analytics queries of one process across all organizations,
+  on top of `ADNEK_QUERY_CONCURRENCY_PER_ORG`. Realtime snapshots now run under the same memory caps as every other
+  report query.
+
+### Security
+
+- PostgreSQL row-level security now fails closed: every request runs scoped to the one organization it is
+  authorized on, and a query without that scope sees no tenant rows (it saw every row before). Lookups that run before
+  the organization is known (credentials, invitation and share links, a site's organization, SSO sign-in) go
+  through narrow database functions; background jobs and admin commands work across organizations. It also covers
+  connected OAuth apps and their authorization codes, the queue of deleted sites and per-organization session
+  activity. This closes the 0.0.1
+  limitation for browser sessions on site routes. adnek logs a warning at startup when row-level security is
+  not fully enforced, e.g. a superuser without the `adnek_app` role
+  ([Operations › Security checklist](docs/operations.md#security-checklist)).
+- Sign-in and abuse limits (failed passwords, second factor, reset and verification mails, invalid bearer tokens,
+  invitations, OAuth client registration, client metadata fetches, public dashboards, organization creation) and the
+  collector rate limit are shared across replicas in Valkey when `ADNEK_VALKEY_URL` is set, so N api pods no longer
+  allow N times the attempts. If Valkey is unreachable they fall back to per-process counts and log a warning
+  ([Configuration › Abuse limits](docs/configuration.md#abuse-limits)).
+- Failed passwords lock an account only for the client address they came from (5 per account and address in
+  15 minutes; 30 per address still apply), so nobody can keep an owner out of their account, or out of step-up, by
+  sending wrong passwords from elsewhere.
+- The account owner is emailed after 10 failed passwords in an hour, and when the second factor locks a sign-in out
+  after a correct password.
+- A GDPR search by user id also finds data hashed under a site group that has since been emptied or deleted.
+- Inviting someone as owner, or resending an owner invitation, now needs a browser session with a fresh
+  confirmation, like promoting a member to owner. API tokens with `members:manage` get `403 session_required`, so a
+  leaked token can no longer plant an owner that outlives its revocation.
+- The MCP tools `query` and `run_funnel` now write a `visits.read` audit entry when they group or filter by a
+  visitor-level dimension, as the REST API already did.
+- Creating a personal or service token with `"site_ids": []` is now `422`; before, the empty list was stored as
+  "all sites".
+- An IdP account already linked to an adnek user signs in only while that user's email domain is still verified by
+  the organization; links no longer outlive a removed domain or a switch to another IdP.
+- Public dashboards (share links) can no longer starve an organization's query limit: all links of an organization
+  share one query slot of their own, concurrent requests for one link build it once, and an answer with busy widgets
+  is reused for 10 seconds instead of being rebuilt by every request.
+- Analytics queries can run as a read-only ClickHouse user (`ADNEK_CLICKHOUSE_READ_URL`) whose settings profile caps
+  execution time, memory, result rows and concurrent queries. Docker Compose creates and uses it by default
+  (`deploy/compose/clickhouse-reader.xml`, optional `ADNEK_DB_READER_PASSWORD`; run `docker compose up -d` to pick it
+  up); for Helm set `secrets.clickhouseReadURL` after creating the user
+  ([Configuration › Read-only ClickHouse user](docs/configuration.md#read-only-clickhouse-user)).
+- `/metrics` and `/internal/tls-allowed` listen on loopback unless configured otherwise (see Changed).
+- Orders are deduplicated per site, order id **and visitor**: anybody could send upcoming order ids first and so
+  suppress the real orders (and their `order.created` webhooks). A reloaded thank-you page still counts once; the
+  same id from another visitor is kept as another order (its items share the item rows of that order id).
+- Event webhooks: one webhook gets at most `ADNEK_WEBHOOK_MAX_PER_HOUR` deliveries (default 500) in any hour; further
+  events are dropped, counted (`adnek_notify_event_deliveries_dropped_total`) and shown as one failed row per hour in
+  the delivery log. The notifications job reads the outbox round robin across organizations and sends up to 2 posts
+  per organization at once, so one flooded or slow endpoint no longer stalls everyone else. Teams cards escape
+  Markdown in visitor-supplied values. The docs now say that goal and order payloads come from browsers and must
+  not be used to fulfil orders ([Event webhooks](docs/api-and-mcp.md#event-webhooks-goal-reached-and-orders)).
+- Redirects after sign-in (`/login?redirect=`, SSO `return_to`) refuse control characters, backslashes and encoded
+  slashes, so `/%09/evil.example` can no longer send users to another site.
+- Outbound requests through the SSRF guard (webhooks, client metadata, SSO discovery, JWKS and SAML metadata) read at
+  most 1 MiB of a response; SSO error messages no longer repeat what the identity provider answered.
+  `ADNEK_SSO_PRIVATE_ISSUERS=true` opens private networks only: loopback, link-local and cloud metadata addresses
+  stay blocked (an IdP on `localhost` needs a non-loopback address now).
+- URL parameters whose name looks like a credential (containing `token`, `secret`, `password`, `passwd`, `jwt`,
+  `signature`, `auth`, `session`, `sessid` or ending in `_key`) are stripped as well, and content tracking targets
+  and pieces are stripped like page URLs.
+- The tracker sends the user id (`setUserId`) only with consent; with `data-cookieless` or before consent it stays in
+  the browser.
 
 ## [0.0.1] - 2026-12-12
 

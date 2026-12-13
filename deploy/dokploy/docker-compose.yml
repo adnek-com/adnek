@@ -15,6 +15,8 @@ services:
     environment:
       - ADNEK_BASE_URL=https://${ADNEK_DOMAIN:?set ADNEK_DOMAIN, e.g. adnek.example.com}
       - ADNEK_ROLES=all
+      # /metrics and the internal endpoints on the Docker network (never routed by the proxy); the binary defaults to loopback.
+      - ADNEK_METRICS_ADDR=:9090
       - ADNEK_POSTGRES_URL=postgres://adnek:${ADNEK_DB_PASSWORD:?set ADNEK_DB_PASSWORD (openssl rand -hex 32)}@postgres:5432/adnek?sslmode=disable
       - ADNEK_CLICKHOUSE_URL=clickhouse://adnek:${ADNEK_DB_PASSWORD}@clickhouse:9000/adnek
       - ADNEK_NATS_DATA_DIR=/data/nats

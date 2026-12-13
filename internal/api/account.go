@@ -114,7 +114,7 @@ type CreatedToken struct {
 type NewTokenFields struct {
 	Name          string   `json:"name" minLength:"1" maxLength:"100"`
 	Scopes        []string `json:"scopes" minItems:"1" doc:"Permission strings, e.g. stats:read, config:write; at most what the owner holds"`
-	SiteIDs       []uint32 `json:"site_ids,omitempty" doc:"Restrict the token to these sites; omit for all sites the owner can access"`
+	SiteIDs       []uint32 `json:"site_ids,omitempty" doc:"Restrict the token to these sites; omit for all sites the owner can access (an empty list is 422)"`
 	ExpiresInDays int      `json:"expires_in_days,omitempty" minimum:"0" maximum:"3650" doc:"Default 90; at most the organization's token_max_days"`
 }
 

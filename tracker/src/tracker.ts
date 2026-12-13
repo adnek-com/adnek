@@ -142,7 +142,8 @@ export function init(): void {
       return
     }
     sentAt = Date.now()
-    const body = JSON.stringify({ ...ev, consent: !!vid, vid })
+    // The user id only goes with consent (a stored visitor id), like the collector keeps it: never cookieless.
+    const body = JSON.stringify({ ...ev, consent: !!vid, vid, uid: vid && uid })
     if (navigator.sendBeacon?.(api, new Blob([body], { type: 'text/plain' }))) return
     fetch(api, {
       method: 'POST',
@@ -163,7 +164,6 @@ export function init(): void {
         title: document.title.slice(0, 512) || undefined,
         screen: `${screen.width}x${screen.height}`,
         lang: navigator.language,
-        uid,
         ...p,
       })
     } catch {

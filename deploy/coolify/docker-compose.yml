@@ -20,6 +20,8 @@ services:
       - SERVICE_URL_ADNEK_8080
       - ADNEK_BASE_URL=${SERVICE_URL_ADNEK}
       - ADNEK_ROLES=all
+      # /metrics and the internal endpoints on the Docker network (never routed by the proxy); the binary defaults to loopback.
+      - ADNEK_METRICS_ADDR=:9090
       - ADNEK_POSTGRES_URL=postgres://adnek:${SERVICE_HEX_64_DB}@postgres:5432/adnek?sslmode=disable
       - ADNEK_CLICKHOUSE_URL=clickhouse://adnek:${SERVICE_HEX_64_DB}@clickhouse:9000/adnek
       - ADNEK_NATS_DATA_DIR=/data/nats

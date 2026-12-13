@@ -39,3 +39,6 @@ ingress:
       hosts: [analytics.example.com]
 serviceMonitor:
   enabled: true
+networkPolicy:
+  metricsFrom:   # Prometheus scrapes the metrics port only from its namespace (NetworkPolicy is on by default)
+    - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: monitoring } }

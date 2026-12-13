@@ -43,14 +43,14 @@ func (q *Queries) AddOrgDomain(ctx context.Context, arg AddOrgDomainParams) (Add
 }
 
 const anySSOEnabled = `-- name: AnySSOEnabled :one
-SELECT EXISTS (SELECT 1 FROM sso_connections WHERE enabled)
+SELECT adnek_any_sso_enabled()::boolean
 `
 
 func (q *Queries) AnySSOEnabled(ctx context.Context) (bool, error) {
 	row := q.db.QueryRow(ctx, anySSOEnabled)
-	var exists bool
-	err := row.Scan(&exists)
-	return exists, err
+	var column_1 bool
+	err := row.Scan(&column_1)
+	return column_1, err
 }
 
 const breakGlassOwners = `-- name: BreakGlassOwners :one
@@ -258,6 +258,18 @@ func (q *Queries) SSOConnectionByID(ctx context.Context, id int64) (SsoConnectio
 	return i, err
 }
 
+const sSOConnectionOrg = `-- name: SSOConnectionOrg :one
+SELECT COALESCE(adnek_sso_connection_org($1::bigint), 0)::integer AS org_id
+`
+
+// SSOConnectionOrg is the org of a connection, in any org, 0 if unknown (adnek_sso_connection_org, migration 00044).
+func (q *Queries) SSOConnectionOrg(ctx context.Context, id int64) (int32, error) {
+	row := q.db.QueryRow(ctx, sSOConnectionOrg, id)
+	var org_id int32
+	err := row.Scan(&org_id)
+	return org_id, err
+}
+
 const sSOEnforced = `-- name: SSOEnforced :one
 SELECT sso_enforced FROM org_policies WHERE org_id = $1
 `
@@ -271,13 +283,12 @@ func (q *Queries) SSOEnforced(ctx context.Context, orgID int32) (bool, error) {
 
 const sSOUserPolicies = `-- name: SSOUserPolicies :many
 SELECT p.org_id, p.sso_token_reauth_days,
-       COALESCE((SELECT max(i.last_login_at) FROM user_identities i JOIN sso_connections c ON c.id = i.connection_id
-        WHERE c.org_id = p.org_id AND i.user_id = u.id), 'epoch')::timestamptz AS last_login_at
-FROM org_policies p
-JOIN memberships m ON m.org_id = p.org_id AND m.user_id = $1 AND m.role <> 'owner'
+       COALESCE((SELECT max(i.last_login_at) FROM user_identities i
+        WHERE i.user_id = u.id AND adnek_sso_connection_org(i.connection_id) = p.org_id), 'epoch')::timestamptz AS last_login_at
+FROM adnek_user_org_policies($1) p
+JOIN adnek_user_memberships($1) m ON m.org_id = p.org_id AND m.role <> 'owner'
 JOIN users u ON u.id = m.user_id
-JOIN org_domains d ON d.org_id = p.org_id AND d.verified_at IS NOT NULL AND d.domain = split_part(u.email, '@', 2)
-WHERE p.sso_enforced
+WHERE p.sso_enforced AND adnek_verified_domain_org(split_part(u.email, '@', 2)) = p.org_id
 `
 
 type SSOUserPoliciesRow struct {
@@ -287,7 +298,7 @@ type SSOUserPoliciesRow struct {
 }
 
 // SSOUserPolicies: the orgs that require SSO from this user (email domain verified by the org, not an owner) with
-// the token re-auth window and the user's last SSO sign-in there.
+// the token re-auth window and the user's last SSO sign-in there. Every org of the user (pre-org functions, 00044).
 func (q *Queries) SSOUserPolicies(ctx context.Context, userID int64) ([]SSOUserPoliciesRow, error) {
 	rows, err := q.db.Query(ctx, sSOUserPolicies, userID)
 	if err != nil {
@@ -424,9 +435,10 @@ func (q *Queries) UpsertSSOConnection(ctx context.Context, arg UpsertSSOConnecti
 }
 
 const verifiedDomainOrg = `-- name: VerifiedDomainOrg :one
-SELECT org_id FROM org_domains WHERE domain = $1 AND verified_at IS NOT NULL
+SELECT org_id::integer FROM adnek_verified_domain_org($1::text) AS org_id WHERE org_id IS NOT NULL
 `
 
+// Any org (adnek_verified_domain_org, 00044): which org holds the domain, whichever is asking.
 func (q *Queries) VerifiedDomainOrg(ctx context.Context, domain string) (int32, error) {
 	row := q.db.QueryRow(ctx, verifiedDomainOrg, domain)
 	var org_id int32

@@ -21,7 +21,7 @@ import (
 // TestIAMMigration applies 00005_iam on top of a database the previous release wrote to (orgs, sites,
 // scaffold tokens), runs step M2 and checks that every legacy token keeps working with exactly its mapped scopes.
 func TestIAMMigration(t *testing.T) {
-	ctx := t.Context()
+	ctx := authz.System(t.Context())
 	ctr, err := tcpostgres.Run(ctx, "postgres:17-alpine",
 		tcpostgres.WithDatabase("adnek"), tcpostgres.WithUsername("adnek"), tcpostgres.WithPassword("adnek"),
 		tcpostgres.BasicWaitStrategies())

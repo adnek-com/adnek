@@ -18,13 +18,14 @@ it('data-cookieless never stores a visitor id, even after setConsent(true), and 
   init()
   expect(localStorage.getItem('adnek_vid')).toBeNull()
   adnek('setConsent', true)
+  adnek('setUserId', 'u-42')
   adnek('event', 'signup')
   expect(localStorage.length).toBe(0)
   const sent = await Promise.all(
     beacon.mock.calls.map(async ([, b]) => JSON.parse(await (b as Blob).text())),
   )
   expect(sent.find((p) => p.name === 'signup')).toMatchObject({ consent: false })
-  for (const p of sent) expect(p.vid).toBeUndefined()
+  for (const p of sent) expect([p.vid, p.uid]).toEqual([undefined, undefined]) // no user id without consent
 
   adnek('optout') // the opt-out choice is the one thing remembered
   expect(localStorage.getItem('adnek_ignore')).toBe('1')

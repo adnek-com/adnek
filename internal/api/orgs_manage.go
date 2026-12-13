@@ -109,7 +109,7 @@ func orgNameError(name string) error {
 
 func registerOrgManage(api huma.API, h *handlers) {
 	o := h.o
-	creates := iam.NewLimiter(orgCreatesPerDay, 24*time.Hour)
+	creates := iam.NewLimiter("org_creates", orgCreatesPerDay, 24*time.Hour)
 	available := func() error {
 		if o.Orgs == nil {
 			return huma.Error503ServiceUnavailable("organization management is not available")

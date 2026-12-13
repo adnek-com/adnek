@@ -300,6 +300,19 @@ func (q *Queries) OAuthCodeByHash(ctx context.Context, codeHash []byte) (OauthCo
 	return i, err
 }
 
+const oAuthCodeOrg = `-- name: OAuthCodeOrg :one
+SELECT COALESCE(adnek_oauth_code_org($1::bytea), 0)::integer AS org_id
+`
+
+// OAuthCodeOrg is the org of a code, in any org, 0 if unknown (adnek_oauth_code_org, migration 00047);
+// OAuthCodeByHash then reads the code scoped to that org.
+func (q *Queries) OAuthCodeOrg(ctx context.Context, codeHash []byte) (int32, error) {
+	row := q.db.QueryRow(ctx, oAuthCodeOrg, codeHash)
+	var org_id int32
+	err := row.Scan(&org_id)
+	return org_id, err
+}
+
 const oAuthOrgs = `-- name: OAuthOrgs :many
 SELECT o.id, o.name, coalesce(p.mcp_client_policy, 'any_https')::text AS client_policy,
        coalesce(p.mcp_client_allowlist, '{}')::text[] AS client_allowlist
@@ -389,6 +402,19 @@ func (q *Queries) OAuthTokenByHash(ctx context.Context, tokenHash []byte) (OAuth
 		&i.RevokedAt,
 	)
 	return i, err
+}
+
+const oAuthTokenOrg = `-- name: OAuthTokenOrg :one
+SELECT COALESCE(adnek_oauth_token_org($1::bytea), 0)::integer AS org_id
+`
+
+// OAuthTokenOrg is the org of a token's grant, in any org, 0 if unknown (adnek_oauth_token_org, migration 00046);
+// OAuthTokenByHash then reads the token scoped to that org.
+func (q *Queries) OAuthTokenOrg(ctx context.Context, tokenHash []byte) (int32, error) {
+	row := q.db.QueryRow(ctx, oAuthTokenOrg, tokenHash)
+	var org_id int32
+	err := row.Scan(&org_id)
+	return org_id, err
 }
 
 const revokeOAuthGrant = `-- name: RevokeOAuthGrant :execrows

@@ -48,7 +48,7 @@ func (o *outbox) Send(_ context.Context, m mail.Message) error {
 }
 
 func TestIntegrationNotify(t *testing.T) {
-	ctx := t.Context()
+	ctx := authz.System(t.Context()) // seeding and checks act as the operator (every org, row-level security)
 	pgc, err := tcpostgres.Run(ctx, "postgres:17-alpine",
 		tcpostgres.WithDatabase("adnek"), tcpostgres.WithUsername("adnek"), tcpostgres.WithPassword("adnek"),
 		tcpostgres.BasicWaitStrategies())
@@ -343,6 +343,46 @@ func TestIntegrationNotify(t *testing.T) {
 	}
 	if d, err := svc.TestEventWebhook(ctx, wh, site); err != nil || d.Status != notify.StatusSent || d.WebhookID == nil {
 		t.Errorf("test event webhook: %+v %v", d, err)
+	}
+	// ADNEK_WEBHOOK_MAX_PER_HOUR: 2 deliveries exist, a cap of 3 keeps one more order; the others are counted in
+	// one failed row of the hour.
+	capped := &notify.EventHook{Store: pg, Goals: pg, Orgs: pg, BaseURL: "https://adnek.example", MaxPerHour: 3, Now: func() time.Time { return clock },
+		Site: func(id uint32) (sites.Site, bool) { return site, id == site.ID }}
+	orderOf := func(id string) event.Event {
+		return event.Event{OrgID: org.ID, SiteID: site.ID, SessionID: 78, VisitorID: 5, Timestamp: clock, Type: event.TypeOrder,
+			Ecommerce: &event.Ecommerce{OrderID: id, Revenue: 1}}
+	}
+	if err := capped.Events(ctx, []event.Event{orderOf("B-1"), orderOf("B-2"), orderOf("B-3")}); err != nil {
+		t.Fatal(err)
+	}
+	if err := capped.Events(ctx, []event.Event{orderOf("B-4")}); err != nil {
+		t.Fatal(err)
+	}
+	log, _ = pg.ListDeliveries(ctx, notify.DeliveryFilter{OrgID: org.ID, WebhookID: wh.ID, Limit: 10})
+	var marks []string
+	for _, d := range log {
+		if d.Status == notify.StatusFailed {
+			marks = append(marks, d.Error)
+		}
+	}
+	if len(log) != 5 || len(marks) != 1 || !strings.HasPrefix(marks[0], "Dropped 3 events in this hour") { // 2 + test + B-1 + marker
+		t.Errorf("capped deliveries %d, markers %q", len(log), marks)
+	}
+
+	// The outbox is read round robin across orgs: a backlog of one org does not hold back another.
+	early := clock.Add(-time.Hour)
+	var backlog []notify.Delivery
+	for range 3 {
+		backlog = append(backlog, notify.Delivery{OrgID: org.ID, Event: notify.EventFired, Kind: notify.KindWebhook, Target: "x",
+			Status: notify.StatusPending, NextAttemptAt: &early})
+	}
+	backlog = append(backlog, notify.Delivery{OrgID: other.ID, Event: notify.EventFired, Kind: notify.KindWebhook, Target: "y",
+		Status: notify.StatusPending, NextAttemptAt: &clock})
+	if err := pg.InsertDeliveries(ctx, backlog); err != nil {
+		t.Fatal(err)
+	}
+	if due, _ := pg.PendingDeliveries(ctx, clock, 2); len(due) != 2 || due[0].OrgID == due[1].OrgID {
+		t.Errorf("pending deliveries not round robin: %+v", due)
 	}
 	if err := pg.DeleteChannel(ctx, org.ID, c.ID); err != nil { // cascades to the webhook and its log
 		t.Fatal(err)

@@ -114,7 +114,7 @@ func TestIntegrationRedeliveryAndRepair(t *testing.T) {
 	if werr == nil {
 		t.Fatal("write with the items table missing: want an error")
 	}
-	if orders, err := db.KnownOrders(ctx, 1, 1, []string{"o-1"}); err != nil || orders["o-1"] {
+	if orders, err := db.KnownOrders(ctx, 1, 1, []string{"o-1"}); err != nil || len(orders["o-1"]) > 0 {
 		t.Errorf("order stored although its items failed: %v, %v", orders, err)
 	}
 	if err := db.WriteEvents(ctx, []event.Event{order, ev(51, time.Hour, event.TypePageview)}); err != nil { // the redelivery

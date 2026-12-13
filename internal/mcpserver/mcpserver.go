@@ -63,13 +63,18 @@ type Options struct {
 	Funnels   FunnelStore
 	RunFunnel semantic.FunnelFunc
 	// Explore reads saved reports and roll-ups and writes annotations (explore.go); nil: list_reports,
-	// list_annotations and create_annotation are not offered and roll-ups are not expanded. Audit records annotations.
+	// list_annotations and create_annotation are not offered and roll-ups are not expanded. Audit records annotations
+	// and visitor-level reads (visits.read).
 	Explore ExploreStore
 	Audit   *audit.Writer
 	// Groups lists site groups, GroupJourneys computes their journeys (groups.go); nil: list_site_groups and
 	// get_group_journeys are not offered.
 	Groups        GroupReader
 	GroupJourneys semantic.GroupJourneysFunc
+	// GroupFunnels lists saved cross-site funnels, GroupFunnel computes cross-site funnels (behind the query limit);
+	// nil: list_group_funnels and run_group_funnel are not offered.
+	GroupFunnels GroupFunnelReader
+	GroupFunnel  semantic.GroupFunnelFunc
 }
 
 // Challenger builds the OAuth challenges of /mcp; *oauth.Server implements it.
@@ -169,7 +174,7 @@ func Handler(o Options) http.Handler {
 	t.addSegments(srv, readOnly)
 	t.addExplore(srv, readOnly)
 	t.addNetwork(srv, readOnly) // network.go: get_site_network
-	t.addGroups(srv, readOnly)  // groups.go: list_site_groups, get_group_journeys
+	t.addGroups(srv, readOnly)  // groups.go: list_site_groups, get_group_journeys, list_group_funnels, run_group_funnel
 	srv.AddReceivingMiddleware(filterTools, scopeTenant)
 
 	// Stateless: no server->client requests are needed, and it scales horizontally without sticky sessions.
@@ -467,6 +472,10 @@ func (t tools) query(ctx context.Context, req *mcp.CallToolRequest, in QueryInpu
 	case err != nil:
 		slog.ErrorContext(ctx, "run query", "err", err)
 		return nil, semantic.Result{}, errors.New("query failed")
+	}
+	if t.o.Catalog.VisitorLevel(q) { // every visitor-data access is audited, as in REST
+		t.audit(ctx, p, audit.Event{OrgID: scope.OrgID, Action: "visits.read", TargetType: "query",
+			Details: map[string]any{"site_ids": scope.SiteIDs, "dimensions": q.Dimensions, "via": "mcp"}})
 	}
 	var untrusted []string // string dimensions carry visitor-supplied values
 	for i, col := range res.Columns {

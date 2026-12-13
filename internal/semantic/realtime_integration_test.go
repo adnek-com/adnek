@@ -4,6 +4,7 @@ package semantic_test
 
 import (
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 
@@ -16,10 +17,15 @@ import (
 	"github.com/adnek-com/adnek/internal/storage/clickhouse"
 )
 
+// Realtime (and a report query) through the read-only user of deploy/compose/clickhouse-reader.xml: its settings
+// profile admits the per-query settings the engine sends, and it cannot write.
 func TestIntegrationRealtime(t *testing.T) {
 	ctx := t.Context()
 	ctr, err := tcclickhouse.Run(ctx, "clickhouse/clickhouse-server:25.8-alpine",
-		tcclickhouse.WithDatabase("adnek"), tcclickhouse.WithUsername("adnek"), tcclickhouse.WithPassword("adnek"))
+		tcclickhouse.WithDatabase("adnek"), tcclickhouse.WithUsername("adnek"), tcclickhouse.WithPassword("adnek"),
+		testcontainers.WithEnv(map[string]string{"ADNEK_READER_PASSWORD": "reader"}),
+		testcontainers.WithFiles(testcontainers.ContainerFile{HostFilePath: "../../deploy/compose/clickhouse-reader.xml",
+			ContainerFilePath: "/etc/clickhouse-server/users.d/adnek-reader.xml", FileMode: 0o644}))
 	testcontainers.CleanupContainer(t, ctr)
 	if err != nil {
 		t.Fatal(err)
@@ -60,7 +66,19 @@ func TestIntegrationRealtime(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	eng := semantic.NewEngine(db.Conn, semantic.DefaultCatalog(), 10*time.Second)
+	reader, err := clickhouse.Open(ctx, strings.Replace(url, "//adnek:adnek@", "//adnek_reader:reader@", 1))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = reader.Close() })
+	if err := reader.WriteEvents(ctx, events[:1]); err == nil {
+		t.Error("the read-only user inserted events")
+	}
+	eng := semantic.NewEngine(reader.Conn, semantic.DefaultCatalog(), 10*time.Second)
+	if _, err := eng.Run(ctx, semantic.Scope{OrgID: 1, SiteIDs: []uint32{1}}, semantic.Query{SiteIDs: []uint32{1},
+		From: "2026-12-10", To: "2026-12-10", Timezone: "UTC", Metrics: []string{"visitors"}, Dimensions: []string{"page"}}); err != nil {
+		t.Fatalf("report query as the read-only user: %v", err)
+	}
 	got, err := eng.Realtime(ctx, 1, 1, now)
 	if err != nil {
 		t.Fatal(err)

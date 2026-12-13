@@ -127,29 +127,34 @@ func (db *DB) ResealSecrets(ctx context.Context, reseal func([]byte) ([]byte, bo
 	return n, tx.Commit(ctx)
 }
 
-// scopeConn sets the row-level security scope (adnek.org_id, migration 00042) of a pooled connection to the tenant
-// of the acquiring context (authz.Tenant; "" = unscoped) before every use. Scoped work also runs as the role
-// adnek_app when the login user may use it, because superusers skip every policy. The connection remembers its
-// scope, so only a change costs a round trip.
+// scopeConn sets the row-level security scope (adnek.org_id, migrations 00042 and 00044) of a pooled connection to
+// the tenant of the acquiring context before every use: authz.Tenant's org, "" without one (tenant tables look
+// empty), "*" for system work (authz.AllOrgs). Request work runs as the role adnek_app when the login user may use
+// it, because superusers and BYPASSRLS roles skip every policy. System work (jobs, admin commands) stays the login
+// role: it needs the owner's rights anyway (audit partitions are created and dropped), and "*" lets it see every
+// org. The connection remembers its scope, so only a change costs a round trip.
 func scopeConn(ctx context.Context, conn *pgx.Conn) (bool, error) {
 	want := ""
-	if org := authz.Tenant(ctx); org != 0 {
+	switch org := authz.Tenant(ctx); org {
+	case 0:
+	case authz.AllOrgs:
+		want = "*"
+	default:
 		want = strconv.FormatUint(uint64(org), 10)
 	}
 	data := conn.PgConn().CustomData()
-	if cur, _ := data[tenantSetting].(string); cur == want {
+	if cur, set := data[tenantSetting].(string); set && cur == want {
 		return true, nil
 	}
 	useRole, ok := data[tenantRole].(bool)
 	if !ok {
-		if err := conn.QueryRow(ctx, `SELECT COALESCE((SELECT pg_has_role(current_user, oid, 'MEMBER') FROM pg_roles
-			WHERE rolname = 'adnek_app'), false)`).Scan(&useRole); err != nil {
+		if err := conn.QueryRow(ctx, appRoleQuery).Scan(&useRole); err != nil {
 			return false, fmt.Errorf("postgres: tenant role: %w", err)
 		}
 		data[tenantRole] = useRole
 	}
 	role := "none"
-	if useRole && want != "" {
+	if useRole && want != "*" {
 		role = "adnek_app"
 	}
 	if _, err := conn.Exec(ctx, "SELECT set_config('"+tenantSetting+"', $1, false), set_config('role', $2, false)", want, role); err != nil {
@@ -159,12 +164,58 @@ func scopeConn(ctx context.Context, conn *pgx.Conn) (bool, error) {
 	return true, nil
 }
 
-// global lifts the row-level security scope for lookups that must see every org by design (a user's memberships
-// across orgs, which org verified a domain). Keep it to such cross-org existence checks: a scoped query that hides
-// another org's row would turn "taken elsewhere" into "free".
-func global(ctx context.Context) context.Context { return authz.WithTenant(ctx, 0) }
+// appRoleQuery reports whether the login user may switch to adnek_app.
+const appRoleQuery = `SELECT COALESCE((SELECT pg_has_role(current_user, oid, 'MEMBER') FROM pg_roles WHERE rolname = 'adnek_app'), false)`
+
+// RowSecurityWarning describes how row-level security falls short on this connection's login role, "" when it is
+// fully enforced: requests run as adnek_app, and adnek_system owns the pre-org functions. Without adnek_app
+// (managed Postgres without CREATEROLE) the policies bind the login role itself, unless it is a superuser or has
+// BYPASSRLS: then they are not enforced at all.
+func (db *DB) RowSecurityWarning(ctx context.Context) (string, error) {
+	var app, sys, bypass bool
+	err := db.Pool.QueryRow(authz.System(ctx), appRoleQuery+`,
+		EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'adnek_system'),
+		(SELECT rolsuper OR rolbypassrls FROM pg_roles WHERE rolname = session_user)`).Scan(&app, &sys, &bypass)
+	switch {
+	case err != nil:
+		return "", fmt.Errorf("postgres: row-level security status: %w", err)
+	case !app && bypass:
+		return "row-level security is NOT enforced: the database user is a superuser or has BYPASSRLS and cannot use the role adnek_app (create it, or connect as a user without those rights)", nil
+	case !app:
+		return "row-level security binds the database user itself: the role adnek_app is missing or not granted to it (no CREATEROLE)", nil
+	case !sys:
+		return "the pre-org lookup functions are owned by the database user: the role adnek_system is missing (no CREATEROLE)", nil
+	}
+	return "", nil
+}
 
 const (
 	tenantSetting = "adnek.org_id"
 	tenantRole    = "adnek.role" // CustomData: the login user may switch to adnek_app
 )
+
+// ResourceOrg returns the org of a resource addressed by id in a request path ("site", "dashboard", "segment",
+// "annotation", "custom_report", "site_group"), in any org: a pre-org lookup, so the request can be scoped to that
+// org before it reads the resource. 0 = unknown.
+func (db *DB) ResourceOrg(ctx context.Context, kind string, id int64) (uint32, error) {
+	org, err := db.q.ResourceOrg(ctx, pgdb.ResourceOrgParams{Kind: kind, ID: id})
+	if err != nil {
+		return 0, fmt.Errorf("resource org: %w", err)
+	}
+	return uint32(org), nil
+}
+
+// scopeTx scopes the rest of tx to org ("*" = every org), transaction-local: for writes the request could not be
+// scoped to beforehand (the rows of an org created in the same transaction, instance setup).
+// The pooled connection's own scope (scopeConn) is back after the transaction.
+func scopeTx(ctx context.Context, tx pgx.Tx, org string) error {
+	if _, err := tx.Exec(ctx, "SELECT set_config('"+tenantSetting+"', $1, true)", org); err != nil {
+		return fmt.Errorf("postgres: scope transaction: %w", err)
+	}
+	return nil
+}
+
+// ownCredentials lets a query keyed by the authenticated user's id reach that user's personal tokens and OAuth grants
+// in every org (list them on /me, revoke one, revoke the recent ones after a password reset). Only for queries that
+// filter by that user id: the rows are the user's own, the org is not what selects them.
+func ownCredentials(ctx context.Context) context.Context { return authz.System(ctx) }

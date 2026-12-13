@@ -221,10 +221,24 @@ func (p Privacy) ExcludesUserAgent(ua string) bool {
 }
 
 // StripsParam reports whether the query parameter name (decoded) is removed: a default or a site-listed name,
-// compared case-insensitively.
+// compared case-insensitively, or a name that looks like a credential (secretParam).
 func (p Privacy) StripsParam(name string) bool {
 	name = strings.ToLower(name)
-	return slices.Contains(DefaultExcludedQueryParams, name) || slices.Contains(p.ExcludedQueryParams, name)
+	return slices.Contains(DefaultExcludedQueryParams, name) || slices.Contains(p.ExcludedQueryParams, name) ||
+		secretParam(name)
+}
+
+// secretWords mark a parameter name (lowercased) as a credential wherever they appear in it: access_token,
+// client_secret, x-amz-signature, jwt, PHPSESSID, oauth_verifier, new_password …
+var secretWords = []string{"token", "secret", "password", "passwd", "jwt", "signature", "auth", "session", "sessid"}
+
+// secretParam reports whether the lowercased name looks like a credential: it contains one of secretWords or ends
+// in _key. Campaign parameters (utm_*, mtm_*) never are, and neither is "author" (WordPress ?author=).
+func secretParam(name string) bool {
+	if strings.HasPrefix(name, "utm_") || strings.HasPrefix(name, "mtm_") || name == "author" {
+		return false
+	}
+	return strings.HasSuffix(name, "_key") || slices.ContainsFunc(secretWords, func(w string) bool { return strings.Contains(name, w) })
 }
 
 // RetentionCutoff returns the instant before which a site's events are deleted at now: midnight in the site's zone

@@ -249,24 +249,24 @@ k3s itself: rerun the install script with a newer `INSTALL_K3S_VERSION` (one min
   at it.
 - Disk: `df -h /var/lib/rancher` on the node. A full disk stops ClickHouse and then the queue.
 - Prometheus metrics on port 9090 of the Service `adnek-all` (never exposed through the Ingress). With the
-  Prometheus Operator, set `serviceMonitor.enabled` and `prometheusRule.enabled` in `values.yaml`. The metrics and
-  alerts worth having are in [Operations](../operations.md#monitoring).
+  Prometheus Operator, set `serviceMonitor.enabled` and `prometheusRule.enabled` in `values.yaml`, and admit
+  Prometheus' namespace in `networkPolicy.metricsFrom` (see below). The metrics and alerts worth having are in [Operations](../operations.md#monitoring).
 
 After a reboot of the node, `adnek-all` may restart once while ClickHouse is still starting; that is expected.
 
 ## Network policies
 
-k3s enforces NetworkPolicies out of the box (its embedded controller). To allow HTTP to adnek only from Traefik, add
-to `values.yaml`:
+k3s enforces NetworkPolicies out of the box (its embedded controller), and the chart installs one per component by
+default: HTTP from anywhere, port 9090 (`/metrics`) from nowhere. To allow HTTP to adnek only from Traefik and
+metrics only from your monitoring namespace, add to `values.yaml`:
 
 ```yaml
 networkPolicy:
-  enabled: true
   ingressFrom:
     - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: kube-system } }   # Traefik
+  metricsFrom:
+    - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: monitoring } }    # Prometheus
 ```
-
-Port 9090 (`/metrics`) stays reachable from inside the cluster unless you also set `networkPolicy.metricsFrom`.
 
 ## Growing beyond one node
 

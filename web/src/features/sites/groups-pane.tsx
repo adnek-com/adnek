@@ -181,7 +181,8 @@ function Groups({ orgId, canEdit }: { orgId: number; canEdit: boolean }) {
               <DialogDescription>
                 {t(
                   'Its sites stop sharing visitor identity within a minute. Data already stored keeps its ids.',
-                )}
+                )}{' '}
+                {t('Its cross-site funnels are deleted too.')}
               </DialogDescription>
             </DialogHeader>
             <DialogFooter>

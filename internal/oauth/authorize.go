@@ -318,9 +318,13 @@ func (s *Server) consentOrgs(r *http.Request, p authz.Principal, ar *authRequest
 		ids = append(ids, id)
 	}
 	slices.Sort(ids)
-	orgs, err := s.d.Store.OAuthOrgs(r.Context(), ids)
-	if err != nil {
-		return nil, err
+	var orgs []Org
+	for _, id := range ids { // each in its own org scope (row-level security: the policies are tenant rows)
+		o, err := s.d.Store.OAuthOrgs(authz.WithTenant(r.Context(), id), []uint32{id})
+		if err != nil {
+			return nil, err
+		}
+		orgs = append(orgs, o...)
 	}
 	out := make([]ConsentOrg, 0, len(orgs))
 	for _, o := range orgs {
@@ -486,7 +490,8 @@ func (s *Server) consent(r *http.Request, p authz.Principal, ar *authRequest, d 
 		CodeChallenge: ar.challenge, Resource: ar.resource, Scopes: scopes, SiteIDs: d.SiteIDs,
 		RefreshDays: d.DurationDays, ExpiresAt: s.now().Add(CodeTTL),
 	}
-	if err := s.d.Store.CreateOAuthCode(r.Context(), c); err != nil {
+	// The org the user chose (validated above): row-level security on oauth_codes (migration 00047).
+	if err := s.d.Store.CreateOAuthCode(authz.WithTenant(r.Context(), d.OrgID), c); err != nil {
 		return "", Code{}, "", err
 	}
 	return code, c, "", nil

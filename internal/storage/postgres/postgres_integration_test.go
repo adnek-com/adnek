@@ -13,6 +13,8 @@ import (
 
 	"github.com/testcontainers/testcontainers-go"
 	tcpostgres "github.com/testcontainers/testcontainers-go/modules/postgres"
+
+	"github.com/adnek-com/adnek/internal/authz"
 )
 
 func setup(t *testing.T) (context.Context, string, *DB) {
@@ -46,7 +48,7 @@ func setup(t *testing.T) (context.Context, string, *DB) {
 		t.Fatal(err)
 	}
 	t.Cleanup(db.Close)
-	return ctx, url, db
+	return authz.System(ctx), url, db // tests act as the operator: every org (row-level security)
 }
 
 func TestIntegration(t *testing.T) {

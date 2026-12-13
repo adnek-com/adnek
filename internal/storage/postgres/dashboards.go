@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/adnek-com/adnek/internal/authz"
 	"github.com/adnek-com/adnek/internal/sites"
 	"github.com/adnek-com/adnek/internal/storage/postgres/pgdb"
 )
@@ -180,7 +181,7 @@ func (db *DB) DashboardShareByToken(ctx context.Context, tokenHash string) (site
 		return sites.DashboardShare{}, sites.Dashboard{}, dashboardErr("dashboard share by token", err)
 	}
 	s := share(r)
-	d, err := db.GetDashboard(ctx, s.DashboardID)
+	d, err := db.GetDashboard(authz.WithTenant(ctx, s.OrgID), s.DashboardID) // the share's org, found by its token
 	if err == nil && d.OrgID != s.OrgID {
 		err = sites.ErrDashboardNotFound // unreachable: CreateDashboardShare copies the dashboard's org
 	}

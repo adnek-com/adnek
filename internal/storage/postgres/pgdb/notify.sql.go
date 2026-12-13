@@ -468,6 +468,39 @@ func (q *Queries) EnabledReports(ctx context.Context) ([]ScheduledReport, error)
 	return items, nil
 }
 
+const eventDeliveryCounts = `-- name: EventDeliveryCounts :many
+SELECT webhook_id::bigint AS webhook_id, count(*) AS n FROM notification_deliveries
+WHERE webhook_id = ANY($1::bigint[]) AND created_at > now() - interval '1 hour'
+  AND idempotency_key NOT LIKE 'cap:%'
+GROUP BY webhook_id
+`
+
+type EventDeliveryCountsRow struct {
+	WebhookID int64
+	N         int64
+}
+
+// Database time, like created_at: the clocks of the workers do not matter.
+func (q *Queries) EventDeliveryCounts(ctx context.Context, webhookIds []int64) ([]EventDeliveryCountsRow, error) {
+	rows, err := q.db.Query(ctx, eventDeliveryCounts, webhookIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []EventDeliveryCountsRow
+	for rows.Next() {
+		var i EventDeliveryCountsRow
+		if err := rows.Scan(&i.WebhookID, &i.N); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const finishDelivery = `-- name: FinishDelivery :exec
 UPDATE notification_deliveries SET status = $1, attempts = $2,
     next_attempt_at = $3, error = $4, sent_at = $5,
@@ -922,7 +955,10 @@ func (q *Queries) ListReports(ctx context.Context, orgID int32) ([]ScheduledRepo
 }
 
 const pendingDeliveries = `-- name: PendingDeliveries :many
-SELECT id, org_id, alert_id, report_id, channel_id, event, kind, target, status, attempts, next_attempt_at, error, payload, created_at, sent_at, webhook_id, idempotency_key FROM notification_deliveries WHERE status = 'pending' AND next_attempt_at <= $1 ORDER BY next_attempt_at, id LIMIT $2
+SELECT d.id, d.org_id, d.alert_id, d.report_id, d.channel_id, d.event, d.kind, d.target, d.status, d.attempts, d.next_attempt_at, d.error, d.payload, d.created_at, d.sent_at, d.webhook_id, d.idempotency_key FROM notification_deliveries d
+JOIN (SELECT p.id, row_number() OVER (PARTITION BY p.org_id ORDER BY p.next_attempt_at, p.id) AS rn
+      FROM notification_deliveries p WHERE p.status = 'pending' AND p.next_attempt_at <= $1) r ON r.id = d.id
+ORDER BY r.rn, d.next_attempt_at, d.id LIMIT $2
 `
 
 type PendingDeliveriesParams struct {
@@ -930,6 +966,8 @@ type PendingDeliveriesParams struct {
 	Limit         int32
 }
 
+// Round robin over orgs: every org's oldest due row first, then every org's second, and so on, so one org's
+// backlog (a flood of event webhooks, a slow endpoint) cannot hold back the others.
 func (q *Queries) PendingDeliveries(ctx context.Context, arg PendingDeliveriesParams) ([]NotificationDelivery, error) {
 	rows, err := q.db.Query(ctx, pendingDeliveries, arg.NextAttemptAt, arg.Limit)
 	if err != nil {
@@ -1008,6 +1046,48 @@ func (q *Queries) RecordAlert(ctx context.Context, arg RecordAlertParams) (int64
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const recordDroppedEvents = `-- name: RecordDroppedEvents :exec
+INSERT INTO notification_deliveries (org_id, channel_id, event, kind, target, status, attempts, error, webhook_id,
+                                     idempotency_key)
+VALUES ($1, $2, $3, $4, $5, 'failed',
+        $6, $7, $8,
+        $9)
+ON CONFLICT (webhook_id, idempotency_key) WHERE idempotency_key IS NOT NULL DO UPDATE
+SET attempts = LEAST(notification_deliveries.attempts + EXCLUDED.attempts, 32767),
+    error = replace($10::text, '{n}', LEAST(notification_deliveries.attempts + EXCLUDED.attempts, 32767)::text)
+`
+
+type RecordDroppedEventsParams struct {
+	OrgID          int32
+	ChannelID      pgtype.Int8
+	Event          string
+	Kind           string
+	Target         string
+	Attempts       int16
+	Error          string
+	WebhookID      pgtype.Int8
+	IdempotencyKey pgtype.Text
+	ErrorTemplate  string
+}
+
+// A webhook's drop marker of one hour: attempts counts the dropped events; on update error is error_template with
+// "{n}" replaced by the new count.
+func (q *Queries) RecordDroppedEvents(ctx context.Context, arg RecordDroppedEventsParams) error {
+	_, err := q.db.Exec(ctx, recordDroppedEvents,
+		arg.OrgID,
+		arg.ChannelID,
+		arg.Event,
+		arg.Kind,
+		arg.Target,
+		arg.Attempts,
+		arg.Error,
+		arg.WebhookID,
+		arg.IdempotencyKey,
+		arg.ErrorTemplate,
+	)
+	return err
 }
 
 const recordReport = `-- name: RecordReport :execrows

@@ -9,8 +9,9 @@ template of every variable is [`.env.example`](../.env.example).
 
 Every `ADNEK_*` variable the server reads (generated from the struct tags in
 [`internal/config/config.go`](../internal/config/config.go); keep it in sync). Durations use Go syntax (`30s`, `5m`),
-lists are comma separated, an empty value means unset. "Required" says when you have to set it yourself: the defaults
-of the base and connection URLs only fit local development (`make deps-up`). In the Helm chart,
+lists are comma separated, an empty value means unset. "Required" says when you have to set it yourself: the database
+URLs have no default (the Makefile sets the ones of `make deps-up` for local development), and the default base URL
+only fits local development. In the Helm chart,
 non-secret variables go under `config` and secrets under `secrets` (see [`values.yaml`](../deploy/helm/adnek/values.yaml));
 `*_FILE` variables read the value from a mounted file and never override an explicitly set value.
 
@@ -18,17 +19,18 @@ non-secret variables go under `config` and secrets under `secrets` (see [`values
 |---|---|---|---|
 | `ADNEK_ROLES` | `all` | no | Roles of this process: `all` or a comma list of `collector`, `worker`, `api`, `mcp`, `web`. |
 | `ADNEK_HTTP_ADDR` | `:8080` | no | Listen address of the public port (tracker, UI, REST, MCP, OAuth, health). |
-| `ADNEK_METRICS_ADDR` | `:9090` | no | Internal port: Prometheus `/metrics` and Caddy's on-demand TLS check `/internal/tls-allowed`; never publish it. Empty disables. |
+| `ADNEK_METRICS_ADDR` | `127.0.0.1:9090` | in containers | Internal port, unauthenticated: Prometheus `/metrics` and Caddy's on-demand TLS check `/internal/tls-allowed`; never publish it. The default listens on loopback only; the compose files and the Helm chart set `:9090` so Prometheus or Caddy can reach it. Empty disables. |
 | `ADNEK_BASE_URL` | `http://localhost:8080` | yes (production) | Public URL without trailing slash: snippets, links in emails, passkey defaults, HSTS (https), OAuth issuer (OAuth runs only when it is https or loopback http). |
 | `ADNEK_LOG_LEVEL` | `info` | no | `debug`, `info`, `warn`, `error`. |
 | `ADNEK_LOG_FORMAT` | `json` | no | `json` (one object per line) or `text`. |
-| `ADNEK_POSTGRES_URL` | `postgres://adnek:adnek@localhost:5432/adnek?sslmode=disable` | yes (production) | PostgreSQL connection URL (metadata, users, settings). |
-| `ADNEK_CLICKHOUSE_URL` | `clickhouse://adnek:adnek@localhost:9000/adnek` | yes (production) | ClickHouse connection URL (events). |
+| `ADNEK_POSTGRES_URL` | – | yes (roles collector, worker, api, mcp) | PostgreSQL connection URL (metadata, users, settings), e.g. `postgres://adnek:PASSWORD@localhost:5432/adnek?sslmode=disable`. adnek refuses to start without it. |
+| `ADNEK_CLICKHOUSE_URL` | – | yes (roles worker, api, mcp) | ClickHouse connection URL (events), e.g. `clickhouse://adnek:PASSWORD@localhost:9000/adnek`: inserts, migrations, rollups, deletions. adnek refuses to start without it. |
+| `ADNEK_CLICKHOUSE_READ_URL` | – (`ADNEK_CLICKHOUSE_URL`) | no | A read-only ClickHouse user for the analytics queries of REST, MCP, reports and exports ([Read-only ClickHouse user](#read-only-clickhouse-user)). The compose files set it. |
 | `ADNEK_NATS_URL` | – | when collector and worker run in separate processes | External NATS JetStream. Empty = embedded NATS (only when collector and worker share one process). |
 | `ADNEK_NATS_DATA_DIR` | `./data/nats` | no | Store of the embedded NATS server (the only runtime disk state). |
 | `ADNEK_NATS_REPLICAS` | `1` | no | JetStream stream replicas on an external NATS cluster (3 for HA). |
 | `ADNEK_QUEUE_MAX_BYTES` | `0` (automatic) | no | Byte limit of the event queue; dead letters get a tenth of it on top. When full, the collector rejects new events until the worker catches up. `0`: 10 GiB with external NATS; with embedded NATS half the free disk space at `ADNEK_NATS_DATA_DIR` when adnek starts, at most 10 GiB (logged at start). Below 1 GiB free adnek refuses to start and says so: free disk space, move the data dir, or set this explicitly. A smaller value than a stream already holds is not applied until the backlog drains (nothing is deleted). |
-| `ADNEK_VALKEY_URL` | – | with more than one worker process | Valkey/Redis for visitor sessions (`redis://`, `rediss://`). Empty = in-memory (single worker): every restart of the worker (each deploy) ends all open visits, and their next actions start new visits (mid-page entry, channel `direct`), so a restart with 300 live visitors adds about 300 visits. Use Valkey from tier M, or where deploys happen during traffic. |
+| `ADNEK_VALKEY_URL` | – | with more than one worker process | Valkey/Redis for visitor sessions (`redis://`, `rediss://`). Empty = in-memory (single worker): every restart of the worker (each deploy) ends all open visits, and their next actions start new visits (mid-page entry, channel `direct`), so a restart with 300 live visitors adds about 300 visits. Use Valkey from tier M, or where deploys happen during traffic. Also shares the sign-in and abuse limits and the collector rate limit across processes (see Abuse limits). |
 | `ADNEK_GEOIP_PATH` | – | no | MMDB file (DB-IP Lite or MaxMind) for country/region/city. Empty = no geo. |
 | `ADNEK_TRUSTED_PROXIES` | – | no | Comma list of CIDRs whose `X-Forwarded-For` (client IP) and `X-Forwarded-Host` (host separation) are trusted. Empty = headers ignored. |
 | `ADNEK_ADMIN_HOSTS` | – | no | Comma list of extra host names that serve the full surface (UI, API, MCP, OAuth) besides the host of `ADNEK_BASE_URL`, e.g. `localhost` or an internal name. Sites' tracking hosts serve only the collector paths ([multi-domain tracking](tracking/multi-domain.md)). |
@@ -46,6 +48,8 @@ non-secret variables go under `config` and secrets under `secrets` (see [`values
 | `ADNEK_COLLECTOR_RATE` | `50` | no | Events per second per client address on the collector; `0` disables. |
 | `ADNEK_COLLECTOR_BURST` | `200` | no | Burst of the collector token bucket. |
 | `ADNEK_QUERY_CONCURRENCY_PER_ORG` | `4` | no | Analytics queries running at once per organization; `0` disables. |
+| `ADNEK_QUERY_CONCURRENCY_TOTAL` | `32` | no | Analytics queries running at once in one process, all organizations together; `0` disables. |
+| `ADNEK_WEBHOOK_MAX_PER_HOUR` | `500` | no | Deliveries of one event webhook in any hour; `0` disables (see Abuse limits). |
 | `ADNEK_SECRET_KEY` | – | recommended | 32 random bytes, base64 (`openssl rand -base64 32`): key-encryption key for TOTP secrets, passkey state and notification channel URLs and webhook secrets. Without it TOTP, passkeys and notification channels (Slack, Teams, webhooks) are off; password sign-in and email alerts work. |
 | `ADNEK_SECRET_KEY_FILE` | – | no | Read `ADNEK_SECRET_KEY` from this file (Docker/Kubernetes secrets). |
 | `ADNEK_SECRET_KEY_PREVIOUS` | – | no | During a key rotation: the old key. It only opens secrets sealed with it, until `adnek secrets rotate` has re-sealed them. `ADNEK_SECRET_KEY_PREVIOUS_FILE` reads it from a file. |
@@ -62,7 +66,7 @@ non-secret variables go under `config` and secrets under `secrets` (see [`values
 | `ADNEK_ADMIN_ORG` | – | no | Name of the organization created with that administrator when no organization exists (empty = `Default`). |
 | `ADNEK_OAUTH_DCR` | `true` | no | Dynamic Client Registration (`/oauth/register`) for MCP clients without a metadata document; default on until 2027-07. |
 | `ADNEK_ALLOW_ORG_CREATE` | `true` | no | Every signed-in user may create organizations (account menu › Create organization…, `POST /api/v1/orgs`) and becomes their owner. `false`: instance administrators only (the first user), e.g. for a shared instance where an operator hands out organizations. |
-| `ADNEK_SSO_PRIVATE_ISSUERS` | `false` | no | Single sign-on may reach identity providers on private, loopback or link-local addresses and over `http` (an internal Keycloak or ADFS). Also covers SAML metadata URLs. Off, IdP requests go through the same SSRF guard as webhooks (public addresses, `https`). See [single sign-on](sso-and-users.md#single-sign-on-oidc-and-saml). |
+| `ADNEK_SSO_PRIVATE_ISSUERS` | `false` | no | Single sign-on may reach identity providers on private addresses (RFC 1918, IPv6 ULA) and over `http` (an internal Keycloak or ADFS); loopback, link-local and cloud metadata addresses stay blocked. Also covers SAML metadata URLs. Off, IdP requests go through the same SSRF guard as webhooks (public addresses, `https`). See [single sign-on](sso-and-users.md#single-sign-on-oidc-and-saml). |
 | `ADNEK_SOURCE_URL` | `https://github.com/adnek-com/adnek` | no | Where `/source` (Settings › About › Source code) redirects: the source code of the running version (AGPL-3.0 §13). If you run a modified adnek, point it at your modified source (e.g. your fork's tag). The image also ships `/licenses` (LICENSE, NOTICE, third-party licences; served at `/third-party-licenses.txt`). |
 | `ADNEK_AUDIT_RETENTION_MONTHS` | `13` | no | How long the audit log keeps events; a daily job (one pod at a time) deletes older ones and drops whole monthly partitions. GDPR requests (`gdpr.*`) and instance-admin actions (`instance.*`) stay at least 36 months (GDPR Art. 5(2) accountability). `0` keeps everything. Instance admins (the first user; more via `adnek user instance-admin --email E --grant`) read the log of every organization under Settings › Instance › Audit log. |
 
@@ -75,10 +79,43 @@ the [sizing tiers](install/README.md#sizing) and the chart's pod limits; tune th
 |---|---|---|
 | `ADNEK_HTTP_READ_TIMEOUT` | `15s` | Read deadline for request headers and body on the main port (slowloris). Lifted once the body is read, so `/live` (SSE) and `/mcp` keep streaming. |
 | `ADNEK_SESSION_MAX_BYTES` | `268435456` (256 MiB) | Estimated heap of the in-process session store, in bytes (worker without Valkey; fits the chart's 1 GiB worker limit). When full, the visitors idle the longest are evicted (their next event starts a new visit). Metrics `adnek_session_store_bytes`, `adnek_session_evicted_total`. |
-| `ADNEK_COLLECTOR_RATE`, `ADNEK_COLLECTOR_BURST` | `50`, `200` | Token bucket per client address (IPv4 address, IPv6 /64) on the tracking endpoints, in events per second; beyond it `429` (the tracker ignores responses; log importers and SDKs should retry). Visitors behind one corporate NAT or carrier-grade NAT share a bucket: raise it for large single-NAT audiences and for bulk imports from one host, `0` disables it. Per collector process. Needs a correct `ADNEK_TRUSTED_PROXIES`, otherwise all visitors share the proxy's bucket. |
-| `ADNEK_QUERY_CONCURRENCY_PER_ORG` | `4` | Analytics queries running at once per organization (REST `/api/v1/query`, goals, realtime, MCP `query`). Up to 8 more wait up to 2 s, then get `429` with `Retry-After` (`adnek_query_rejected_total`). `0` disables it. |
-| Sign-in and abuse limits (built in) | 5 failed passwords per account per 15 min, 3 reset mails per address per hour, invitations, OAuth client registration, public dashboards | **Per process.** With several api replicas (HPA) each pod counts on its own, so the effective limit is the replica count times the value. Keep api replicas few, or put a WAF or ingress rate limit in front of `/api/v1/auth/*`; a Valkey-backed limiter is planned. |
+| `ADNEK_COLLECTOR_RATE`, `ADNEK_COLLECTOR_BURST` | `50`, `200` | Token bucket per client address (IPv4 address, IPv6 /64) on the tracking endpoints, in events per second; beyond it `429` (the tracker ignores responses; log importers and SDKs should retry). Visitors behind one corporate NAT or carrier-grade NAT share a bucket: raise it for large single-NAT audiences and for bulk imports from one host, `0` disables it. Counted per collector process; with `ADNEK_VALKEY_URL` across all of them (a fixed window of burst ÷ rate seconds, at least 1 s, holding rate × window events). Needs a correct `ADNEK_TRUSTED_PROXIES`, otherwise all visitors share the proxy's bucket. |
+| `ADNEK_QUERY_CONCURRENCY_PER_ORG` | `4` | Analytics queries running at once per organization (REST `/api/v1/query`, goals, realtime, MCP `query`). Up to 8 more wait up to 2 s, then get `429` with `Retry-After` (`adnek_query_rejected_total`). `0` disables it. Public dashboards (share links) do not use these slots: all links of an organization share one slot of their own, each link is built once at a time, and its answer is reused for 60 s (10 s when a widget was busy). |
+| `ADNEK_QUERY_CONCURRENCY_TOTAL` | `32` | Analytics queries running at once in one process across all organizations, on top of the per-organization limit (same 2 s wait and `429`). Keep it at or below what ClickHouse should run for adnek per api/mcp pod; with the read-only user ClickHouse also enforces `max_concurrent_queries_for_user`. `0` disables it. |
+| `ADNEK_WEBHOOK_MAX_PER_HOUR` | `500` | Deliveries of one event webhook (goal reached, orders) within any hour. Goal and order events come from visitors' browsers, so anybody can trigger them; events over the limit are dropped, counted in `adnek_notify_event_deliveries_dropped_total` and shown as one failed row per webhook and hour in its delivery log ("Dropped N events in this hour"). The notifications job sends the outbox round robin across organizations, up to 2 posts per organization at once. `0` disables the limit. |
+| Sign-in and abuse limits (built in) | Failed passwords: 5 per account and client address and 30 per client address (IPv6 /64) in 15 min; second factor: 5 tries per sign-in and 10 failures per account and hour; reset and verification mails: 3 per address and 20 per client address per hour; invalid bearer tokens: 100 per client address in 5 min; invitations: 50 per organization per day; OAuth client registration: 10 per client address per hour; public dashboards, organization creation | `429` with `Retry-After` (reset mails: dropped silently). The account owner is emailed after 10 failed passwords in an hour and when the second factor locks a sign-in out after a correct password. Failures from one address never lock the owner out at another. **With `ADNEK_VALKEY_URL`** all api and mcp processes share the counts (hashed keys, no addresses or emails in Valkey); without it each process counts on its own, so N replicas allow N times the value. If Valkey becomes unreachable, the limits fall back to per-process counts (a warning is logged) rather than refusing sign-ins. |
 | Allowed hosts (Settings › Privacy, per site) | site domain | Events are accepted only when the page URL's host is the site's domain, a subdomain of it, or listed in the site's allowed hosts (e.g. a staging host). Loopback hosts (`localhost`, `127.0.0.1`, `::1`) are not implicit: they count only when the site domain is `localhost` or they are listed. Other events are dropped (`adnek_collector_dropped_total{reason="host"}`). |
+
+## Read-only ClickHouse user
+
+With `ADNEK_CLICKHOUSE_READ_URL` the analytics queries (REST, MCP, reports, exports, realtime) run as a ClickHouse user
+that can only read the adnek database, under limits it cannot lift; the user of `ADNEK_CLICKHOUSE_URL` keeps inserts,
+migrations, rollups and deletions. A bug or a crafted query in the read path then cannot write, drop tables or run
+unbounded. adnek checks the read user in `/readyz` (`clickhouse-read`).
+
+**Docker Compose** sets it up by default: [`deploy/compose/clickhouse-reader.xml`](../deploy/compose/clickhouse-reader.xml)
+is mounted into ClickHouse's `users.d` and creates `adnek_reader` with the password `ADNEK_DB_READER_PASSWORD` (falls
+back to `ADNEK_DB_PASSWORD`). Existing installs pick it up with `docker compose up -d` (ClickHouse restarts with the
+new mount).
+
+**Helm, the ClickHouse operator or a managed service:** create the user with an administrator account, then put its
+URL into `secrets.clickhouseReadURL` (or the key `ADNEK_CLICKHOUSE_READ_URL` of `secrets.existingSecret`):
+
+```sql
+CREATE SETTINGS PROFILE adnek_reader SETTINGS
+  readonly = 2 CONST,                                  -- SELECT and SET only, cannot be lifted
+  max_execution_time = 60 MAX 300,                     -- adnek sends ADNEK_QUERY_TIMEOUT: keep it <= 300 s
+  max_memory_usage = 4294967296 MAX 4294967296,        -- adnek sends 4 GiB per query
+  max_result_rows = 100000000 MAX 100000000,           -- also checked for subqueries
+  max_concurrent_queries_for_user = 64 CONST;
+CREATE USER adnek_reader IDENTIFIED BY 'PASSWORD' SETTINGS PROFILE adnek_reader;
+GRANT SELECT ON adnek.* TO adnek_reader;
+```
+
+With the Altinity operator, the same goes into the `ClickHouseInstallation` under `spec.configuration.profiles` and
+`users` (the keys of `clickhouse-reader.xml`). `max_concurrent_queries_for_user` counts every adnek pod together; keep
+it above `ADNEK_QUERY_CONCURRENCY_TOTAL` × the number of api/mcp pods, or ClickHouse answers some queries with an error
+instead of adnek with `429`.
 
 ## Rotating the secret key
 

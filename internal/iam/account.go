@@ -291,7 +291,7 @@ func (s *Service) ReauthPassword(ctx context.Context, old Session, password, cod
 	if err != nil {
 		return NewSession{}, err
 	}
-	acct, second := "acct:"+u.Email, "2fa:"+itoa(u.ID)
+	acct, second := accountKey(u.Email, c), "2fa:"+itoa(u.ID)
 	for _, k := range []struct {
 		l   *Limiter
 		key string

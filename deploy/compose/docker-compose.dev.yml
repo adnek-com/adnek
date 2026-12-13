@@ -1,5 +1,5 @@
 # Local development dependencies only (adnek itself runs via `go run`, see Makefile).
-# Credentials match the defaults in internal/config/config.go and .env.example. Bound to 127.0.0.1 only.
+# Credentials match .env.example and the Makefile's development defaults. Bound to 127.0.0.1 only.
 #   make deps-up | make deps-down
 name: adnek-dev
 

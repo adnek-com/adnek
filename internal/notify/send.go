@@ -2,6 +2,7 @@ package notify
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/hmac"
 	"crypto/sha256"
@@ -13,6 +14,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/adnek-com/adnek/internal/mail"
@@ -144,33 +146,72 @@ func Sign(secret []byte, timestamp string, body []byte) string {
 	return hex.EncodeToString(m.Sum(nil))
 }
 
-// deliverPending sends due outbox rows and records the outcome: sent, retried with backoff, or failed.
+// Concurrency of the notifications job: posts per org at once, and in all. A slow endpoint (10 s timeout) holds
+// at most perOrgSends slots, so other orgs keep moving.
+const (
+	perOrgSends = 2
+	totalSends  = 16
+)
+
+// deliverPending sends due outbox rows and records the outcome: sent, retried with backoff, or failed. Rows come
+// round robin across orgs (PendingDeliveries); each org's rows are sent at most perOrgSends at a time.
 func (s *Service) deliverPending(ctx context.Context, now time.Time) (sent, failed int, err error) {
 	ds, err := s.Store.PendingDeliveries(ctx, now, 200)
 	if err != nil {
 		return 0, 0, err
 	}
+	var (
+		mu    sync.Mutex
+		wg    sync.WaitGroup
+		total = make(chan struct{}, totalSends)
+		orgs  = map[uint32]chan struct{}{}
+	)
 	for _, d := range ds {
-		if ctx.Err() != nil {
-			break
+		org := orgs[d.OrgID]
+		if org == nil {
+			org = make(chan struct{}, perOrgSends)
+			orgs[d.OrgID] = org
 		}
-		retry, derr := s.deliver(ctx, d)
-		d.Attempts++
-		switch {
-		case derr == nil:
-			t := s.now()
-			d.Status, d.SentAt, d.NextAttemptAt, d.Error = StatusSent, &t, nil, ""
-			sent++
-		case retry && d.Attempts < maxAttempts:
-			next := s.now().Add(backoff[min(d.Attempts, len(backoff))-1])
-			d.NextAttemptAt, d.Error = &next, derr.Error()
-		default:
-			d.Status, d.NextAttemptAt, d.Error = StatusFailed, nil, derr.Error()
-			failed++
-		}
-		if err := s.Store.FinishDelivery(ctx, d); err != nil {
-			return sent, failed, err
-		}
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			org <- struct{}{} // the org's slot first: rows waiting on a slow org hold no global slot
+			defer func() { <-org }()
+			total <- struct{}{}
+			defer func() { <-total }()
+			if ctx.Err() != nil {
+				return
+			}
+			ok, ferr := s.finishOne(ctx, d)
+			mu.Lock()
+			defer mu.Unlock()
+			switch {
+			case ferr != nil:
+				err = cmp.Or(err, ferr)
+			case ok == StatusSent:
+				sent++
+			case ok == StatusFailed:
+				failed++
+			}
+		}()
 	}
-	return sent, failed, nil
+	wg.Wait()
+	return sent, failed, err
+}
+
+// finishOne attempts d once and records the outcome; it returns d's new status.
+func (s *Service) finishOne(ctx context.Context, d Delivery) (string, error) {
+	retry, derr := s.deliver(ctx, d)
+	d.Attempts++
+	switch {
+	case derr == nil:
+		t := s.now()
+		d.Status, d.SentAt, d.NextAttemptAt, d.Error = StatusSent, &t, nil, ""
+	case retry && d.Attempts < maxAttempts:
+		next := s.now().Add(backoff[min(d.Attempts, len(backoff))-1])
+		d.NextAttemptAt, d.Error = &next, derr.Error()
+	default:
+		d.Status, d.NextAttemptAt, d.Error = StatusFailed, nil, derr.Error()
+	}
+	return d.Status, s.Store.FinishDelivery(ctx, d)
 }

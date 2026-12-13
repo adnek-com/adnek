@@ -7,6 +7,8 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/adnek-com/adnek/internal/authz"
+	"github.com/adnek-com/adnek/internal/iam"
 	"github.com/adnek-com/adnek/internal/oauth"
 	"github.com/adnek-com/adnek/internal/storage/postgres/pgdb"
 )
@@ -83,8 +85,17 @@ func (db *DB) CreateOAuthCode(ctx context.Context, c oauth.Code) error {
 	}))
 }
 
+// OAuthCode resolves the code's org through a pre-org function (migration 00047), then reads the code scoped to that
+// org.
 func (db *DB) OAuthCode(ctx context.Context, hash []byte) (oauth.Code, error) {
-	r, err := db.q.OAuthCodeByHash(ctx, hash)
+	org, err := db.q.OAuthCodeOrg(ctx, hash)
+	if err == nil && org == 0 {
+		return oauth.Code{}, iam.ErrNotFound
+	}
+	if err != nil {
+		return oauth.Code{}, iamErr("oauth code org", err)
+	}
+	r, err := db.q.OAuthCodeByHash(authz.WithTenant(ctx, uint32(org)), hash)
 	if err != nil {
 		return oauth.Code{}, iamErr("oauth code", err)
 	}
@@ -142,8 +153,17 @@ func (db *DB) RedeemOAuthCode(ctx context.Context, codeHash []byte, g oauth.Gran
 	return g, nil
 }
 
+// OAuthToken resolves the token's org through a pre-org function (migration 00046), then reads token and grant scoped
+// to that org.
 func (db *DB) OAuthToken(ctx context.Context, hash []byte) (oauth.Token, oauth.Grant, error) {
-	r, err := db.q.OAuthTokenByHash(ctx, hash)
+	org, err := db.q.OAuthTokenOrg(ctx, hash)
+	if err == nil && org == 0 {
+		return oauth.Token{}, oauth.Grant{}, iam.ErrNotFound
+	}
+	if err != nil {
+		return oauth.Token{}, oauth.Grant{}, iamErr("oauth token org", err)
+	}
+	r, err := db.q.OAuthTokenByHash(authz.WithTenant(ctx, uint32(org)), hash)
 	if err != nil {
 		return oauth.Token{}, oauth.Grant{}, iamErr("oauth token", err)
 	}
@@ -207,7 +227,7 @@ func (db *DB) OAuthOrgs(ctx context.Context, ids []uint32) ([]oauth.Org, error) 
 }
 
 func (db *DB) ListUserOAuthGrants(ctx context.Context, userID int64) ([]oauth.UserGrant, error) {
-	rows, err := db.q.ListUserOAuthGrants(ctx, userID)
+	rows, err := db.q.ListUserOAuthGrants(ownCredentials(ctx), userID) // the user's grants in all their orgs (/me)
 	if err != nil {
 		return nil, iamErr("list oauth grants", err)
 	}
@@ -223,6 +243,6 @@ func (db *DB) ListUserOAuthGrants(ctx context.Context, userID int64) ([]oauth.Us
 }
 
 func (db *DB) RevokeUserOAuthGrant(ctx context.Context, userID, id int64) error {
-	n, err := db.q.RevokeUserOAuthGrant(ctx, pgdb.RevokeUserOAuthGrantParams{UserID: userID, ID: id})
+	n, err := db.q.RevokeUserOAuthGrant(ownCredentials(ctx), pgdb.RevokeUserOAuthGrantParams{UserID: userID, ID: id})
 	return one("revoke oauth grant", n, err)
 }

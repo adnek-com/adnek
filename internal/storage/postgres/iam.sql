@@ -73,7 +73,7 @@ SELECT id, created_at, last_seen_at FROM s;
 SELECT id, token_hash, user_id, auth_method, aal, auth_time, created_at, last_seen_at, expires_at,
        COALESCE(ip_prefix::text, '')::text AS ip_prefix, user_agent, revoked_at,
        COALESCE(sso_connection_id, 0)::bigint AS sso_connection_id,
-       COALESCE((SELECT c.org_id FROM sso_connections c WHERE c.id = sessions.sso_connection_id), 0)::integer AS sso_org_id,
+       COALESCE(adnek_sso_connection_org(sessions.sso_connection_id), 0)::integer AS sso_org_id,
        idp_mfa, aal_from_idp
 FROM sessions WHERE token_hash = $1;
 
@@ -86,7 +86,7 @@ ON CONFLICT (session_id, org_id) DO UPDATE SET last_seen_at = now()
 WHERE session_org_activity.last_seen_at < now() - interval '1 minute';
 
 -- name: SessionOrgActivity :many
-SELECT org_id, last_seen_at FROM session_org_activity WHERE session_id = $1;
+SELECT org_id, last_seen_at FROM adnek_session_org_activity($1); -- every org of the session (migration 00046)
 
 -- name: RevokeSession :exec
 UPDATE sessions SET revoked_at = now() WHERE id = $1 AND revoked_at IS NULL;
@@ -116,7 +116,7 @@ FROM org_policies WHERE org_id = $1;
 -- name: UserOrgPolicies :many
 SELECT p.org_id, p.mfa_required, p.session_idle_minutes, p.session_max_hours, p.token_max_days,
        p.allow_non_expiring_tokens, p.mcp_enabled, p.mcp_write_enabled
-FROM org_policies p JOIN memberships m ON m.org_id = p.org_id WHERE m.user_id = $1;
+FROM adnek_user_org_policies($1) p;
 
 -- name: AddMembership :exec
 INSERT INTO memberships (org_id, user_id, role, visitor_data, created_by) VALUES ($1, $2, $3, $4, sqlc.narg(created_by));
@@ -125,10 +125,10 @@ INSERT INTO memberships (org_id, user_id, role, visitor_data, created_by) VALUES
 SELECT role, visitor_data FROM memberships WHERE org_id = $1 AND user_id = $2;
 
 -- name: UserMemberships :many
-SELECT org_id, role, visitor_data FROM memberships WHERE user_id = $1;
+SELECT org_id, role, visitor_data FROM adnek_user_memberships($1); -- every org of the user (migration 00044)
 
 -- name: UserSiteGrants :many
-SELECT org_id, site_id, role, visitor_data FROM site_grants WHERE user_id = $1;
+SELECT org_id, site_id, role, visitor_data FROM adnek_user_site_grants($1);
 
 -- name: ServiceAccountSiteGrants :many
 SELECT org_id, site_id, role, visitor_data FROM site_grants WHERE service_account_id = $1;
@@ -145,7 +145,7 @@ RETURNING id, created_at;
 -- name: InvitationByHash :one
 SELECT id, org_id, email, role, visitor_data, site_grants, delivery, token_hash, COALESCE(invited_by, 0)::bigint AS invited_by,
        created_at, expires_at, accepted_at, revoked_at
-FROM invitations WHERE token_hash = $1;
+FROM adnek_invitation_by_hash($1); -- any org: the token is the credential (migration 00044)
 
 -- name: MarkInvitationAccepted :execrows
 UPDATE invitations SET accepted_at = now(), accepted_by = sqlc.arg(user_id)
@@ -177,6 +177,11 @@ INSERT INTO api_tokens (org_id, name, token_hash, scopes, kind, user_id, service
 VALUES ($1, $2, $3, '{}', $4, sqlc.narg(user_id), sqlc.narg(service_account_id), $5, sqlc.narg(site_ids),
     $6, sqlc.narg(created_by), sqlc.narg(expires_at))
 RETURNING id, created_at;
+
+-- TokenOrg is the org of a token in any org, 0 if unknown (adnek_token_org, migration 00044); TokenByHash then
+-- reads it scoped to that org.
+-- name: TokenOrg :one
+SELECT COALESCE(adnek_token_org(sqlc.arg(token_hash)::text), 0)::integer AS org_id;
 
 -- TokenByHash returns a token in any state with its owner's state and bumps last_used_at at most once per minute.
 -- name: TokenByHash :one

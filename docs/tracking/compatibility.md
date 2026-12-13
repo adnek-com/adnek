@@ -41,7 +41,7 @@ site id: `_paq.push(['addTracker', 'https://analytics.example.com/matomo.php', 1
 | `link`, `download` | Outlink or download with that target URL. |
 | `search`, `search_cat`, `search_count` | Site search: a pageview with those properties. |
 | `idgoal` (> 0), `revenue` | Custom event `goal:<idgoal>` with value `revenue`. Create an adnek goal that matches it (match type *manual* with the same id, or *event name* `goal:<id>`). URL-based goals are evaluated by adnek's own goal definitions. |
-| `idgoal=0` with `ec_id` | Ecommerce order: `ec_id` (order id), `revenue`, `ec_st`, `ec_tx`, `ec_sh`, `ec_dt` (subtotal, tax, shipping, discount), `ec_items` (up to 100 items). A re-sent order id counts once. |
+| `idgoal=0` with `ec_id` | Ecommerce order: `ec_id` (order id), `revenue`, `ec_st`, `ec_tx`, `ec_sh`, `ec_dt` (subtotal, tax, shipping, discount), `ec_items` (up to 100 items). An order id the same visitor re-sends counts once. |
 | `idgoal=0` without `ec_id` | Cart update with `revenue` as the cart total and `ec_items`. |
 | `_pks`, `_pkn`, `_pkc`, `_pkp` | Product page view (SKU, name, category, price). |
 | `c_n`, `c_p`, `c_t`, `c_i` | Content impression, or content interaction when `c_i` is set. |

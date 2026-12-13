@@ -13,13 +13,16 @@ import (
 	"sync"
 	"time"
 
+	"github.com/prometheus/client_golang/prometheus"
+	"github.com/prometheus/client_golang/prometheus/promauto"
+
 	"github.com/adnek-com/adnek/internal/event"
 	"github.com/adnek-com/adnek/internal/i18n"
 	"github.com/adnek-com/adnek/internal/sites"
 )
 
 // Event webhooks: a site posts to a notification channel when a goal is reached
-// (once per visit and goal) or an order comes in (once per order id). The ingest worker matches each batch before
+// (once per visit and goal) or an order comes in (once per order id and visitor). The ingest worker matches each batch before
 // it is written and stores outbox rows keyed by event (a redelivered batch adds nothing); the notifications job
 // sends them with the alerts' retries, SSRF guard and signature.
 
@@ -58,6 +61,12 @@ type EventStore interface {
 	ActiveEventWebhooks(ctx context.Context) ([]EventWebhook, error)
 	// InsertEventDeliveries stores pending deliveries; a row whose (webhook, idempotency key) exists is skipped.
 	InsertEventDeliveries(ctx context.Context, ds []Delivery) error
+	// EventDeliveryCounts counts the deliveries of each webhook created within the last hour (database time), drop
+	// markers excluded.
+	EventDeliveryCounts(ctx context.Context, webhookIDs []int64) (map[int64]int, error)
+	// RecordDroppedEvents adds d.Attempts dropped events to the failed marker row (webhook, d.IdempotencyKey),
+	// creating it; "{n}" in d.Error becomes the row's total.
+	RecordDroppedEvents(ctx context.Context, d Delivery) error
 }
 
 // ValidateEventWebhook checks events and goal ids (the caller checks that the channel and goals exist).
@@ -228,13 +237,13 @@ func (o occurrence) slack() []byte {
 func (o occurrence) teams() []byte {
 	facts := []any{}
 	for _, f := range o.facts() {
-		facts = append(facts, map[string]any{"title": f[0], "value": f[1]})
+		facts = append(facts, map[string]any{"title": f[0], "value": escapeTeams(f[1])})
 	}
 	card := map[string]any{
 		"$schema": "http://adaptivecards.io/schemas/adaptive-card.json", "type": "AdaptiveCard", "version": "1.4",
 		"body": []any{
-			map[string]any{"type": "TextBlock", "text": o.Site.Name, "isSubtle": true, "wrap": true},
-			map[string]any{"type": "TextBlock", "text": o.headline(), "size": "Large", "weight": "Bolder", "wrap": true},
+			map[string]any{"type": "TextBlock", "text": escapeTeams(o.Site.Name), "isSubtle": true, "wrap": true},
+			map[string]any{"type": "TextBlock", "text": escapeTeams(o.headline()), "size": "Large", "weight": "Bolder", "wrap": true},
 			map[string]any{"type": "FactSet", "facts": facts},
 		},
 		"actions": []any{map[string]any{"type": "Action.OpenUrl", "title": o.t("Open the report"), "url": o.URL}},
@@ -243,6 +252,22 @@ func (o occurrence) teams() []byte {
 		map[string]any{"contentType": "application/vnd.microsoft.card.adaptive", "content": card},
 	}})
 	return b
+}
+
+// escapeTeams backslash-escapes the Markdown of Adaptive Card text: paths, order ids, referrers and UTM values
+// come from visitors' browsers and must not render as links or formatting in the channel.
+func escapeTeams(s string) string {
+	var b strings.Builder
+	for _, r := range s {
+		switch {
+		case r == '\n' || r == '\r':
+			r = ' '
+		case strings.ContainsRune(`\`+"`*_~[]()<>#!|-+.{}", r):
+			b.WriteByte('\\')
+		}
+		b.WriteRune(r)
+	}
+	return b.String()
 }
 
 // delivery is the outbox row of o for webhook w (pending, keyed).
@@ -294,8 +319,12 @@ type EventHook struct {
 	Site    func(id uint32) (sites.Site, bool) // the worker's site registry
 	BaseURL string
 	TTL     time.Duration // default 30 s
-	Log     *slog.Logger
-	Now     func() time.Time
+	// MaxPerHour caps the deliveries of one webhook in any hour (0: no cap): events are asserted by browsers, so
+	// without it anybody could flood a receiver and the shared outbox. Events over it are dropped and counted in a
+	// failed row of the delivery log (one per webhook and clock hour).
+	MaxPerHour int
+	Log        *slog.Logger
+	Now        func() time.Time
 
 	mu     sync.Mutex
 	loaded time.Time
@@ -386,7 +415,10 @@ func (h *EventHook) Events(ctx context.Context, evs []event.Event) error {
 		var gids []int64
 		if e.Type == event.TypeOrder && e.Ecommerce != nil && e.Ecommerce.OrderID != "" {
 			o := base
-			o.Type, o.Order, o.Key = "order.created", e.Ecommerce, eventKey("order:%d:%s", site.ID, e.Ecommerce.OrderID)
+			// The visitor is part of the key, like in ingest's order dedup: an order id claimed first by another
+			// visitor must not swallow the real order's webhook.
+			o.Type, o.Order = "order.created", e.Ecommerce
+			o.Key = eventKey("order:%d:%s:%d", site.ID, e.Ecommerce.OrderID, e.VisitorID)
 			occ, gids = append(occ, o), append(gids, 0)
 		}
 		for _, g := range goals[e.SiteID] {
@@ -416,7 +448,63 @@ func (h *EventHook) Events(ctx context.Context, evs []event.Event) error {
 	if len(ds) == 0 {
 		return nil
 	}
+	ds, dropped, err := h.capped(ctx, ds, now)
+	if err != nil {
+		return err
+	}
+	for _, d := range dropped {
+		if err := h.Store.RecordDroppedEvents(ctx, d); err != nil {
+			return err
+		}
+	}
+	if len(ds) == 0 {
+		return nil
+	}
 	return h.Store.InsertEventDeliveries(ctx, ds)
+}
+
+var droppedEventsTotal = promauto.NewCounter(prometheus.CounterOpts{
+	Name: "adnek_notify_event_deliveries_dropped_total",
+	Help: "Event webhook deliveries dropped because their webhook reached ADNEK_WEBHOOK_MAX_PER_HOUR.",
+})
+
+// capped keeps at most MaxPerHour deliveries per webhook within the last hour and returns the others as one drop
+// marker per webhook. ponytail: the count is read before the insert, so parallel workers can overshoot the cap by a
+// batch each, and a redelivered batch's rows count twice (they are already stored); a counter row per webhook and
+// hour, updated in the insert's transaction, would be exact.
+func (h *EventHook) capped(ctx context.Context, ds []Delivery, now time.Time) (kept, dropped []Delivery, err error) {
+	if h.MaxPerHour <= 0 {
+		return ds, nil, nil
+	}
+	var ids []int64
+	for _, d := range ds {
+		if !slices.Contains(ids, *d.WebhookID) {
+			ids = append(ids, *d.WebhookID)
+		}
+	}
+	used, err := h.Store.EventDeliveryCounts(ctx, ids)
+	if err != nil {
+		return nil, nil, err
+	}
+	marker := map[int64]int{} // webhook → index in dropped
+	for _, d := range ds {
+		id := *d.WebhookID
+		if used[id] < h.MaxPerHour {
+			used[id]++
+			kept = append(kept, d)
+			continue
+		}
+		droppedEventsTotal.Inc()
+		i, ok := marker[id]
+		if !ok {
+			i, marker[id] = len(dropped), len(dropped)
+			dropped = append(dropped, Delivery{OrgID: d.OrgID, ChannelID: d.ChannelID, WebhookID: d.WebhookID, Event: d.Event,
+				Kind: d.Kind, Target: d.Target, Status: StatusFailed, IdempotencyKey: "cap:" + now.UTC().Format("2006-01-02T15"),
+				Error: fmt.Sprintf("Dropped {n} events in this hour: over the limit of %d deliveries per webhook and hour.", h.MaxPerHour)})
+		}
+		dropped[i].Attempts++
+	}
+	return kept, dropped, nil
 }
 
 // TestEventWebhook posts a sample event of w (goal reached, or an order when w only has orders) now and logs it.

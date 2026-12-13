@@ -15,10 +15,12 @@ import (
 
 	"github.com/adnek-com/adnek/internal/api"
 	"github.com/adnek-com/adnek/internal/audit"
+	"github.com/adnek-com/adnek/internal/authz"
 	"github.com/adnek-com/adnek/internal/collector"
 	"github.com/adnek-com/adnek/internal/config"
 	"github.com/adnek-com/adnek/internal/enrich"
 	"github.com/adnek-com/adnek/internal/httpserver"
+	"github.com/adnek-com/adnek/internal/iam"
 	"github.com/adnek-com/adnek/internal/ingest"
 	"github.com/adnek-com/adnek/internal/mcpserver"
 	"github.com/adnek-com/adnek/internal/notify"
@@ -92,6 +94,17 @@ func Run(ctx context.Context, cfg config.Config, version string) error {
 	mux := srv.Mux()
 	srv.Use(web.SecurityHeaders(cfg.BaseURL)) // CSP, nosniff, Referrer-/Permissions-Policy, HSTS on https
 
+	// Brute-force and abuse limits (§5.6) and the collector rate count across replicas in Valkey; without it, per
+	// process. A Valkey outage at runtime falls back to per-process counts (iam.ShareLimits), no readiness check.
+	if cfg.ValkeyURL != "" && (n.query || cfg.HasRole(config.RoleCollector)) {
+		limitKey, _ := cfg.PseudonymKeyBytes() // keys the hashed counter names; nil without ADNEK_SECRET_KEY
+		stop, err := iam.ShareLimits(cfg.ValkeyURL, limitKey)
+		if err != nil {
+			return err
+		}
+		defer stop()
+	}
+
 	if cfg.MigrateOnStart {
 		if n.postgres {
 			if err := retryConn(ctx, log, "postgres", retryFirstDelay, retryBudget, func(ctx context.Context) error {
@@ -115,6 +128,9 @@ func Run(ctx context.Context, cfg config.Config, version string) error {
 			return err
 		}
 		defer pg.Close()
+		if warn, err := pg.RowSecurityWarning(ctx); err != nil || warn != "" {
+			log.Warn("postgres: "+warn, "err", err) // docs/operations.md, security checklist
+		}
 		// Not for collector-only pods: a Postgres blip must not pull them out of the Service and lose beacons.
 		if n.query {
 			srv.AddReadinessCheck("postgres", pg.Ping)
@@ -124,7 +140,10 @@ func Run(ctx context.Context, cfg config.Config, version string) error {
 	// orgs, and the HTTP layer tells tracking hosts apart from the admin host (docs/tracking/multi-domain.md).
 	var reg *sites.Registry
 	if n.postgres {
-		reg = sites.NewRegistry(pg.ListRegistrySites, cfg.SiteRefreshInterval, log) // without roll-ups, with site groups
+		reg = sites.NewRegistry(func(ctx context.Context) ([]sites.Site, error) {
+			// Every site of every org by design: system scope, like a background job (row-level security).
+			return pg.ListRegistrySites(authz.System(ctx))
+		}, cfg.SiteRefreshInterval, log) // without roll-ups, with site groups
 		if err := reg.Refresh(ctx); err != nil {
 			return fmt.Errorf("load sites: %w", err)
 		}
@@ -146,6 +165,16 @@ func Run(ctx context.Context, cfg config.Config, version string) error {
 		}
 		defer func() { _ = chdb.Close() }()
 		srv.AddReadinessCheck("clickhouse", chdb.Ping)
+	}
+	// Analytics reads (REST, MCP, reports) go through a read-only ClickHouse user when one is configured; inserts,
+	// rollups, migrations and deletions keep the main user.
+	chread := chdb
+	if n.query && cfg.ClickHouseReadURL != "" {
+		if chread, err = clickhouse.Open(ctx, cfg.ClickHouseReadURL); err != nil {
+			return fmt.Errorf("ADNEK_CLICKHOUSE_READ_URL: %w", err)
+		}
+		defer func() { _ = chread.Close() }()
+		srv.AddReadinessCheck("clickhouse-read", chread.Ping)
 	}
 
 	// Background components start only once everything is wired, so an early return leaks nothing.
@@ -232,14 +261,21 @@ func Run(ctx context.Context, cfg config.Config, version string) error {
 
 	if n.query {
 		cat := semantic.DefaultCatalog().WithSessionTimeout(cfg.SessionTimeout) // visits in the sessions table
-		eng := semantic.NewEngine(chdb.Conn, cat, cfg.QueryTimeout)
+		eng := semantic.NewEngine(chread.Conn, cat, cfg.QueryTimeout)
 		eng.UseGoals(pg, 30*time.Second) // goal metrics resolve per query from Postgres, cached per org
 		eng.UseSites(reg)                // currency amounts are never summed across currencies
 		eng.UseNetwork(reg)              // own_network channel and the site network
 		eng.UseSiteZones(reg)            // rollup days also in each non-UTC site's own zone
-		rollupJob = &semantic.RollupJob{Engine: eng, Lock: pg, Log: log}
+		rollupEng := eng                 // rollups write: the main user, also when reads use the read-only one
+		if chread != chdb {
+			rollupEng = semantic.NewEngine(chdb.Conn, cat, cfg.QueryTimeout)
+			rollupEng.UseSiteZones(reg)
+		}
+		rollupJob = &semantic.RollupJob{Engine: rollupEng, Lock: pg, Log: log}
 		// Per-org cap of concurrent analytics queries (REST, MCP, realtime snapshots); excess waits 2 s, then 429.
-		lim := querylimit.New(cfg.QueryConcurrencyPerOrg, 2*time.Second)
+		// Every query also needs a slot of the process-wide cap.
+		total := querylimit.New(cfg.QueryConcurrencyTotal, 2*time.Second)
+		lim := querylimit.New(cfg.QueryConcurrencyPerOrg, 2*time.Second).Within(total)
 		runner := lim.Runner(eng)
 		id, err := newIdentity(cfg, pg, log)
 		if err != nil {
@@ -253,7 +289,7 @@ func Run(ctx context.Context, cfg config.Config, version string) error {
 			if err != nil {
 				return err
 			}
-			gdpr, err := newGDPR(cfg, eng)
+			gdpr, err := newGDPR(cfg, eng, pg.MaxSiteGroupID)
 			if err != nil {
 				return err
 			}
@@ -262,9 +298,11 @@ func Run(ctx context.Context, cfg config.Config, version string) error {
 				return err
 			}
 			notifyJob = &notify.Job{Svc: notifier}
+			// Share links get their own small budget per org, so anonymous traffic never takes members' slots.
+			public := querylimit.New(api.PublicQueriesPerOrg, 2*time.Second).Within(total).Runner(eng)
 			api.Register(mux, api.Options{
 				Visits: visits, AuditIDs: auditIDs, Notify: notifier,
-				Sites: pg, Activity: chdb, Names: pg, Engine: runner, Catalog: cat, Version: version,
+				Sites: pg, Activity: chread, Names: pg, Engine: runner, PublicEngine: public, Catalog: cat, Version: version,
 				Auth: id.auth, IAM: id.svc, Audit: id.audit, Mail: id.mail, BaseURL: cfg.BaseURL,
 				Realtime: rt, Shutdown: ctx.Done(), Goals: pg, GoalsChanged: eng.ForgetGoals,
 				Privacy: pg, Tracking: pg,
@@ -273,7 +311,7 @@ func Run(ctx context.Context, cfg config.Config, version string) error {
 				Transitions: lim.Transitions(eng.Transitions),
 				Funnels:     pg, RunFunnel: lim.Funnel(eng.Funnel), RunFunnels: lim.FunnelBatch(eng.FunnelBatch),
 				Orders: lim.Orders(eng.Orders),
-				Orgs:   pg, AllowOrgCreate: cfg.AllowOrgCreate,
+				Orgs:   pg, AllowOrgCreate: cfg.AllowOrgCreate, ResourceOrgs: pg,
 				AdminHosts: hosts.Admin, InstanceID: cfg.InstanceID(), PublicIPs: cfg.PublicIPs,
 				Dashboards: pg,
 				GDPR:       gdpr, VisitDeleter: chdb,
@@ -282,8 +320,9 @@ func Run(ctx context.Context, cfg config.Config, version string) error {
 				SSO:           id.sso,
 				OrgDefaults:   pg,
 				SiteGroups:    pg, GroupJourneys: lim.GroupJourneys(eng.GroupJourneys), GroupFunnel: lim.GroupFunnel(eng.GroupFunnel),
+				GroupFunnels: pg, GroupFunnelBatch: lim.GroupFunnelBatch(eng.GroupFunnelBatch),
 			})
-			if err := id.bootstrap(ctx, cfg, log); err != nil {
+			if err := id.bootstrap(authz.System(ctx), cfg, log); err != nil {
 				return err
 			}
 			if id.sso != nil {
@@ -298,12 +337,13 @@ func Run(ctx context.Context, cfg config.Config, version string) error {
 		}
 		if cfg.HasRole(config.RoleMCP) {
 			mux.Handle("/mcp", mcpserver.Handler(mcpserver.Options{
-				Sites: pg, Activity: chdb, Engine: runner, Catalog: cat, Auth: id.auth, Version: version,
+				Sites: pg, Activity: chread, Engine: runner, Catalog: cat, Auth: id.auth, Version: version,
 				Realtime: rt, Goals: pg, OAuth: challenger, Segments: pg, Dimensions: pg,
 				Transitions: lim.Transitions(eng.Transitions),
 				Funnels:     pg, RunFunnel: lim.Funnel(eng.Funnel),
 				Explore: pg, Audit: id.audit,
 				Groups: pg, GroupJourneys: lim.GroupJourneys(eng.GroupJourneys),
+				GroupFunnels: pg, GroupFunnel: lim.GroupFunnel(eng.GroupFunnel),
 			}))
 		}
 	}
@@ -317,29 +357,33 @@ func Run(ctx context.Context, cfg config.Config, version string) error {
 	}
 
 	g, gctx := errgroup.WithContext(ctx)
+	// Background jobs see every org (system scope, row-level security): each job works across orgs by design (retention,
+	// salts, audit partitions, rollups, alerts and reports, site deletions, the ingest worker's webhooks), and the
+	// audit job drops partitions, which needs the owner's rights. Requests never get this scope.
+	sys := authz.System(gctx)
 	if reg != nil {
 		g.Go(func() error { return reg.Run(gctx) })
 	}
 	if retentionJob != nil {
-		g.Go(func() error { return retentionJob.Run(gctx) })
+		g.Go(func() error { return retentionJob.Run(sys) })
 	}
 	if auditJob != nil {
-		g.Go(func() error { return auditJob.Run(gctx) })
+		g.Go(func() error { return auditJob.Run(sys) })
 	}
 	if notifyJob != nil {
-		g.Go(func() error { return notifyJob.Run(gctx) })
+		g.Go(func() error { return notifyJob.Run(sys) })
 	}
 	if rollupJob != nil {
-		g.Go(func() error { return rollupJob.Run(gctx) })
+		g.Go(func() error { return rollupJob.Run(sys) })
 	}
 	if oauthSrv != nil {
-		g.Go(func() error { oauthSrv.RunCleanup(gctx); return nil })
+		g.Go(func() error { oauthSrv.RunCleanup(sys); return nil })
 	}
 	// The consumer keeps running while the HTTP server drains and is stopped right after it.
 	consumeCtx, stopConsumer := context.WithCancel(context.WithoutCancel(gctx))
 	defer stopConsumer()
 	if worker != nil {
-		g.Go(func() error { return worker(consumeCtx) })
+		g.Go(func() error { return worker(authz.System(consumeCtx)) })
 		g.Go(func() error { return backlog(gctx) })
 	}
 	g.Go(func() error {

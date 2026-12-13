@@ -99,7 +99,7 @@ type SubjectItem struct {
 var trackerVID = regexp.MustCompile(`^[0-9a-f]{16}$`)
 
 // subjectCond turns q into a condition on events rows and the time window to search ([lo, hi)).
-func (v *VisitLog) subjectCond(orgID, siteID uint32, q SubjectQuery) (string, []any, time.Time, time.Time, error) {
+func (v *VisitLog) subjectCond(ctx context.Context, orgID, siteID uint32, q SubjectQuery) (string, []any, time.Time, time.Time, error) {
 	lo, hi := time.Date(2000, 1, 1, 0, 0, 0, 0, time.UTC), v.now().UTC().Add(24*time.Hour)
 	val := strings.TrimSpace(q.Value)
 	if val == "" {
@@ -121,11 +121,17 @@ func (v *VisitLog) subjectCond(orgID, siteID uint32, q SubjectQuery) (string, []
 		return "visitor_id = ?", []any{ref.ID}, lo, hi, nil
 	case SubjectUserID:
 		// Site groups hash per group while the site is a member with user-id sharing on. The site may have left that
-		// group or sharing may be off by now (SEC-07), so every group of the org is searched: a group hash can only
-		// match this site's rows if the site was in that group. ponytail: a group that no longer has any member site
-		// is not known here; keep a membership history if that case matters.
+		// group, sharing may be off, or the group may be empty or deleted by now (SEC-07), so the hash of every group id
+		// ever issued is tried: the condition is scoped to this site, and a group hash can only match its rows if the
+		// site was in that group.
+		// ponytail: one IN list over all group ids of the instance (about 70 bytes each); past a few thousand groups it
+		// nears ClickHouse's max_query_size: batch the search or keep a membership history then.
+		groups, err := v.groupIDs(ctx, orgID)
+		if err != nil {
+			return "", nil, lo, hi, err
+		}
 		hashes := []any{privacy.UserIDHash(v.secret, int64(siteID), val)}
-		for _, g := range v.orgGroups(orgID) {
+		for _, g := range groups {
 			hashes = append(hashes, privacy.GroupUserIDHash(v.secret, int64(g), val))
 		}
 		return "user_id IN (?" + strings.Repeat(", ?", len(hashes)-1) + ")", hashes, lo, hi, nil
@@ -139,7 +145,7 @@ func (v *VisitLog) subjectCond(orgID, siteID uint32, q SubjectQuery) (string, []
 
 // FindSubject returns the visits of site siteID that match q.
 func (v *VisitLog) FindSubject(ctx context.Context, orgID, siteID uint32, q SubjectQuery) (*Subject, error) {
-	cond, args, lo, hi, err := v.subjectCond(orgID, siteID, q)
+	cond, args, lo, hi, err := v.subjectCond(ctx, orgID, siteID, q)
 	if err != nil {
 		return nil, err
 	}
@@ -246,18 +252,33 @@ FROM ecommerce_items FINAL WHERE org_id = ? AND site_id = ? AND has(?, session_i
 	return events, items, rows.Err()
 }
 
-// siteGroup is the site group identity of a site, from the engine's site registry; nil
-// without one or without a registry.
-// orgGroups returns the ids of the org's site groups (those with at least one member site).
-func (v *VisitLog) orgGroups(orgID uint32) []uint32 {
+// UseGroupIDs makes GDPR searches by user id try every site group id up to maxGroupID (the highest ever issued,
+// deleted groups included), not only the groups that have members now (SEC-07).
+func (v *VisitLog) UseGroupIDs(maxGroupID func(context.Context) (uint32, error)) *VisitLog {
+	v.maxGroupID = maxGroupID
+	return v
+}
+
+// groupIDs returns the site group ids whose user id hash a search must try: 1 to the highest id ever issued, and
+// the org's groups that have member sites (the registry; all of them without UseGroupIDs).
+func (v *VisitLog) groupIDs(ctx context.Context, orgID uint32) ([]uint32, error) {
 	var ids []uint32
+	if v.maxGroupID != nil {
+		n, err := v.maxGroupID(ctx)
+		if err != nil {
+			return nil, fmt.Errorf("site group ids: %w", err)
+		}
+		for g := uint32(1); g <= n; g++ {
+			ids = append(ids, g)
+		}
+	}
 	if v.e.network == nil {
-		return nil
+		return ids, nil
 	}
 	for _, s := range v.e.network.OrgSites(orgID) {
 		if s.Group != nil && !slices.Contains(ids, s.Group.ID) {
 			ids = append(ids, s.Group.ID)
 		}
 	}
-	return ids
+	return ids, nil
 }

@@ -680,7 +680,7 @@ func (q *Queries) InsertSiteGrant(ctx context.Context, arg InsertSiteGrantParams
 const invitationByHash = `-- name: InvitationByHash :one
 SELECT id, org_id, email, role, visitor_data, site_grants, delivery, token_hash, COALESCE(invited_by, 0)::bigint AS invited_by,
        created_at, expires_at, accepted_at, revoked_at
-FROM invitations WHERE token_hash = $1
+FROM adnek_invitation_by_hash($1)
 `
 
 type InvitationByHashRow struct {
@@ -699,8 +699,8 @@ type InvitationByHashRow struct {
 	RevokedAt   *time.Time
 }
 
-func (q *Queries) InvitationByHash(ctx context.Context, tokenHash []byte) (InvitationByHashRow, error) {
-	row := q.db.QueryRow(ctx, invitationByHash, tokenHash)
+func (q *Queries) InvitationByHash(ctx context.Context, hash []byte) (InvitationByHashRow, error) {
+	row := q.db.QueryRow(ctx, invitationByHash, hash)
 	var i InvitationByHashRow
 	err := row.Scan(
 		&i.ID,
@@ -1378,6 +1378,7 @@ func (q *Queries) MarkEmailVerified(ctx context.Context, id int64) (int64, error
 }
 
 const markInvitationAccepted = `-- name: MarkInvitationAccepted :execrows
+
 UPDATE invitations SET accepted_at = now(), accepted_by = $1
 WHERE id = $2 AND accepted_at IS NULL AND revoked_at IS NULL AND expires_at > now()
 `
@@ -1387,6 +1388,7 @@ type MarkInvitationAcceptedParams struct {
 	ID     int64
 }
 
+// any org: the token is the credential (migration 00044)
 func (q *Queries) MarkInvitationAccepted(ctx context.Context, arg MarkInvitationAcceptedParams) (int64, error) {
 	result, err := q.db.Exec(ctx, markInvitationAccepted, arg.UserID, arg.ID)
 	if err != nil {
@@ -1676,9 +1678,11 @@ func (q *Queries) RevokePersonalTokensSince(ctx context.Context, arg RevokePerso
 }
 
 const revokeSession = `-- name: RevokeSession :exec
+
 UPDATE sessions SET revoked_at = now() WHERE id = $1 AND revoked_at IS NULL
 `
 
+// every org of the session (migration 00046)
 func (q *Queries) RevokeSession(ctx context.Context, id int64) error {
 	_, err := q.db.Exec(ctx, revokeSession, id)
 	return err
@@ -1816,7 +1820,7 @@ const sessionByHash = `-- name: SessionByHash :one
 SELECT id, token_hash, user_id, auth_method, aal, auth_time, created_at, last_seen_at, expires_at,
        COALESCE(ip_prefix::text, '')::text AS ip_prefix, user_agent, revoked_at,
        COALESCE(sso_connection_id, 0)::bigint AS sso_connection_id,
-       COALESCE((SELECT c.org_id FROM sso_connections c WHERE c.id = sessions.sso_connection_id), 0)::integer AS sso_org_id,
+       COALESCE(adnek_sso_connection_org(sessions.sso_connection_id), 0)::integer AS sso_org_id,
        idp_mfa, aal_from_idp
 FROM sessions WHERE token_hash = $1
 `
@@ -1865,7 +1869,7 @@ func (q *Queries) SessionByHash(ctx context.Context, tokenHash []byte) (SessionB
 }
 
 const sessionOrgActivity = `-- name: SessionOrgActivity :many
-SELECT org_id, last_seen_at FROM session_org_activity WHERE session_id = $1
+SELECT org_id, last_seen_at FROM adnek_session_org_activity($1)
 `
 
 type SessionOrgActivityRow struct {
@@ -1873,8 +1877,8 @@ type SessionOrgActivityRow struct {
 	LastSeenAt time.Time
 }
 
-func (q *Queries) SessionOrgActivity(ctx context.Context, sessionID int64) ([]SessionOrgActivityRow, error) {
-	rows, err := q.db.Query(ctx, sessionOrgActivity, sessionID)
+func (q *Queries) SessionOrgActivity(ctx context.Context, sid int64) ([]SessionOrgActivityRow, error) {
+	rows, err := q.db.Query(ctx, sessionOrgActivity, sid)
 	if err != nil {
 		return nil, err
 	}
@@ -2038,6 +2042,19 @@ func (q *Queries) TokenByHash(ctx context.Context, tokenHash string) (TokenByHas
 		&i.OwnerHasMfa,
 	)
 	return i, err
+}
+
+const tokenOrg = `-- name: TokenOrg :one
+SELECT COALESCE(adnek_token_org($1::text), 0)::integer AS org_id
+`
+
+// TokenOrg is the org of a token in any org, 0 if unknown (adnek_token_org, migration 00044); TokenByHash then
+// reads it scoped to that org.
+func (q *Queries) TokenOrg(ctx context.Context, tokenHash string) (int32, error) {
+	row := q.db.QueryRow(ctx, tokenOrg, tokenHash)
+	var org_id int32
+	err := row.Scan(&org_id)
+	return org_id, err
 }
 
 const touchSession = `-- name: TouchSession :exec
@@ -2406,7 +2423,7 @@ func (q *Queries) UserByID(ctx context.Context, id int64) (UserByIDRow, error) {
 }
 
 const userMemberships = `-- name: UserMemberships :many
-SELECT org_id, role, visitor_data FROM memberships WHERE user_id = $1
+SELECT org_id, role, visitor_data FROM adnek_user_memberships($1)
 `
 
 type UserMembershipsRow struct {
@@ -2415,8 +2432,8 @@ type UserMembershipsRow struct {
 	VisitorData bool
 }
 
-func (q *Queries) UserMemberships(ctx context.Context, userID int64) ([]UserMembershipsRow, error) {
-	rows, err := q.db.Query(ctx, userMemberships, userID)
+func (q *Queries) UserMemberships(ctx context.Context, uid int64) ([]UserMembershipsRow, error) {
+	rows, err := q.db.Query(ctx, userMemberships, uid)
 	if err != nil {
 		return nil, err
 	}
@@ -2438,7 +2455,7 @@ func (q *Queries) UserMemberships(ctx context.Context, userID int64) ([]UserMemb
 const userOrgPolicies = `-- name: UserOrgPolicies :many
 SELECT p.org_id, p.mfa_required, p.session_idle_minutes, p.session_max_hours, p.token_max_days,
        p.allow_non_expiring_tokens, p.mcp_enabled, p.mcp_write_enabled
-FROM org_policies p JOIN memberships m ON m.org_id = p.org_id WHERE m.user_id = $1
+FROM adnek_user_org_policies($1) p
 `
 
 type UserOrgPoliciesRow struct {
@@ -2452,8 +2469,8 @@ type UserOrgPoliciesRow struct {
 	McpWriteEnabled        bool
 }
 
-func (q *Queries) UserOrgPolicies(ctx context.Context, userID int64) ([]UserOrgPoliciesRow, error) {
-	rows, err := q.db.Query(ctx, userOrgPolicies, userID)
+func (q *Queries) UserOrgPolicies(ctx context.Context, uid int64) ([]UserOrgPoliciesRow, error) {
+	rows, err := q.db.Query(ctx, userOrgPolicies, uid)
 	if err != nil {
 		return nil, err
 	}
@@ -2482,7 +2499,8 @@ func (q *Queries) UserOrgPolicies(ctx context.Context, userID int64) ([]UserOrgP
 }
 
 const userSiteGrants = `-- name: UserSiteGrants :many
-SELECT org_id, site_id, role, visitor_data FROM site_grants WHERE user_id = $1
+
+SELECT org_id, site_id, role, visitor_data FROM adnek_user_site_grants($1)
 `
 
 type UserSiteGrantsRow struct {
@@ -2492,8 +2510,9 @@ type UserSiteGrantsRow struct {
 	VisitorData bool
 }
 
-func (q *Queries) UserSiteGrants(ctx context.Context, userID pgtype.Int8) ([]UserSiteGrantsRow, error) {
-	rows, err := q.db.Query(ctx, userSiteGrants, userID)
+// every org of the user (migration 00044)
+func (q *Queries) UserSiteGrants(ctx context.Context, uid int64) ([]UserSiteGrantsRow, error) {
+	rows, err := q.db.Query(ctx, userSiteGrants, uid)
 	if err != nil {
 		return nil, err
 	}

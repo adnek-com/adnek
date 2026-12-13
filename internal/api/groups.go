@@ -286,7 +286,7 @@ func registerSiteGroups(api huma.API, h *handlers) {
 			"estimates (estimated: true).",
 		Tags: []string{"query"},
 	}, string(authz.StatsRead), false), func(ctx context.Context, in *GroupJourneysInput) (*GroupJourneysOutput, error) {
-		g, err := h.groupScope(ctx, in.ID)
+		g, err := h.groupScope(ctx, in.ID, authz.StatsRead)
 		if err != nil {
 			return nil, err
 		}
@@ -309,7 +309,7 @@ func registerSiteGroups(api huma.API, h *handlers) {
 			"names a member site and optionally a path prefix or a goal of that site. Needs stats:read on every member (else 403).",
 		Tags: []string{"query"},
 	}, string(authz.StatsRead), false), func(ctx context.Context, in *GroupFunnelInput) (*GroupFunnelOutput, error) {
-		g, err := h.groupScope(ctx, in.ID)
+		g, err := h.groupScope(ctx, in.ID, authz.StatsRead)
 		if err != nil {
 			return nil, err
 		}
@@ -346,6 +346,7 @@ func (h *handlers) findGroup(ctx context.Context, id uint32) (authz.Principal, s
 		return p, sites.Group{}, huma.Error503ServiceUnavailable("site groups are not available")
 	}
 	for _, orgID := range readableOrgs(p) {
+		ctx := authz.WithTenant(ctx, orgID) // one org at a time (row-level security)
 		g, err := h.o.SiteGroups.GetGroup(ctx, orgID, id)
 		if errors.Is(err, sites.ErrGroupNotFound) {
 			continue
@@ -359,9 +360,10 @@ func (h *handlers) findGroup(ctx context.Context, id uint32) (authz.Principal, s
 	return p, sites.Group{}, errNotFound("site group")
 }
 
-// groupScope loads a group for a report: stats:read on every member, else 403 (never a partial number); a group
-// the caller can read no member of is 404.
-func (h *handlers) groupScope(ctx context.Context, id uint32) (sites.Group, error) {
+// groupScope loads a group for a report or an edit: stats:read on every member, else 403 (never a partial number);
+// a group the caller can read no member of is 404. perm beyond stats:read (funnels:write) is needed on every
+// member as well, else 403. The request is then scoped to the group's org (row-level security).
+func (h *handlers) groupScope(ctx context.Context, id uint32, perm authz.Permission) (sites.Group, error) {
 	p, g, err := h.findGroup(ctx, id)
 	if err != nil {
 		return g, err
@@ -371,10 +373,13 @@ func (h *handlers) groupScope(ctx context.Context, id uint32) (sites.Group, erro
 		slog.ErrorContext(ctx, "load sites", "err", err)
 		return g, huma.Error500InternalServerError("could not check site access")
 	}
-	readable := 0
+	readable, allowed := 0, 0
 	for _, m := range members {
 		if authz.Decide(p, authz.StatsRead, siteResource(m)).Allowed() {
 			readable++
+		}
+		if authz.Decide(p, perm, siteResource(m)).Allowed() {
+			allowed++
 		}
 	}
 	switch {
@@ -382,7 +387,10 @@ func (h *handlers) groupScope(ctx context.Context, id uint32) (sites.Group, erro
 		return g, errNotFound("site group")
 	case readable < len(g.SiteIDs):
 		return g, problem(http.StatusForbidden, authz.ReasonRole, "this site group includes sites you cannot read; ask an admin for access to all of its sites")
+	case allowed < len(g.SiteIDs):
+		return g, problem(http.StatusForbidden, authz.ReasonRole, fmt.Sprintf("%s is needed on every site of this group", perm))
 	}
+	authz.Scope(ctx, g.OrgID)
 	h.touchOrg(ctx, p, g.OrgID)
 	return g, nil
 }

@@ -664,6 +664,7 @@ type widgetRun struct {
 	period   sites.Range
 	previous *sites.Range
 	filters  []semantic.Filter
+	engine   QueryRunner // nil: Options.Engine (public dashboards: Options.PublicEngine)
 }
 
 // runWidget executes one widget through the semantic layer (the only query logic of dashboards; the authenticated
@@ -673,13 +674,17 @@ func (h *handlers) runWidget(ctx context.Context, r widgetRun, w sites.Widget) (
 	if tz == "" {
 		tz = "UTC"
 	}
+	engine := h.o.Engine
+	if r.engine != nil {
+		engine = r.engine
+	}
 	q := func(rg sites.Range, metrics []string, extra func(*semantic.Query)) (*semantic.Result, error) {
 		sq := semantic.Query{SiteIDs: slices.Clone(r.scope.SiteIDs), From: rg.From, To: rg.To, Timezone: tz, Metrics: metrics, // a roll-up's members
 			Filters: slices.Clone(r.filters)}
 		if extra != nil {
 			extra(&sq)
 		}
-		return h.o.Engine.Run(ctx, r.scope, sq)
+		return engine.Run(ctx, r.scope, sq)
 	}
 	out := &WidgetData{}
 	var err error

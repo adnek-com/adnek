@@ -1055,7 +1055,7 @@
             ]
           },
           "site_ids": {
-            "description": "Restrict the token to these sites; omit for all sites the owner can access",
+            "description": "Restrict the token to these sites; omit for all sites the owner can access (an empty list is 422)",
             "items": {
               "format": "int32",
               "minimum": 0,
@@ -1145,7 +1145,7 @@
             ]
           },
           "site_ids": {
-            "description": "Restrict the token to these sites; omit for all sites the owner can access",
+            "description": "Restrict the token to these sites; omit for all sites the owner can access (an empty list is 422)",
             "items": {
               "format": "int32",
               "minimum": 0,
@@ -3352,6 +3352,213 @@
         ],
         "type": "object"
       },
+      "GroupFunnel": {
+        "additionalProperties": false,
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "group_id": {
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "name": {
+            "description": "Display name, unique per group (1-100 characters).",
+            "type": "string"
+          },
+          "steps": {
+            "description": "2-10 ordered steps.",
+            "items": {
+              "$ref": "#/components/schemas/GroupFunnelStep"
+            },
+            "type": "array"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "window_days": {
+            "description": "All steps must happen within this many days of the first (1-30).",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "group_id",
+          "name",
+          "steps",
+          "window_days",
+          "created_at",
+          "updated_at"
+        ],
+        "type": "object"
+      },
+      "GroupFunnelBatchBody": {
+        "additionalProperties": false,
+        "properties": {
+          "from": {
+            "description": "First day, YYYY-MM-DD, inclusive.",
+            "type": "string"
+          },
+          "ids": {
+            "description": "Funnels to run, in this order (max 50); default the group's first 50 by name. Unknown ids are left out.",
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "maxItems": 50,
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "timezone": {
+            "description": "IANA time zone of the day boundaries; default UTC.",
+            "type": "string"
+          },
+          "to": {
+            "description": "Last day, YYYY-MM-DD, inclusive. Max range 92 days.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "from",
+          "to"
+        ],
+        "type": "object"
+      },
+      "GroupFunnelBatchOutputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "funnels": {
+            "items": {
+              "$ref": "#/components/schemas/GroupFunnelHeadlineRow"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "funnels"
+        ],
+        "type": "object"
+      },
+      "GroupFunnelFields": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "description": "Display name, unique per group.",
+            "maxLength": 100,
+            "minLength": 1,
+            "type": "string"
+          },
+          "steps": {
+            "description": "2-10 ordered steps, each on a member site.",
+            "items": {
+              "$ref": "#/components/schemas/GroupFunnelStep"
+            },
+            "maxItems": 10,
+            "minItems": 2,
+            "type": "array"
+          },
+          "window_days": {
+            "description": "All steps must happen within this many days of the first; default 7, 1-30.",
+            "format": "int64",
+            "maximum": 30,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "name",
+          "steps"
+        ],
+        "type": "object"
+      },
+      "GroupFunnelFigures": {
+        "additionalProperties": false,
+        "properties": {
+          "steps": {
+            "items": {
+              "$ref": "#/components/schemas/GroupFunnelStepResult"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "steps"
+        ],
+        "type": "object"
+      },
+      "GroupFunnelHeadlineRow": {
+        "additionalProperties": false,
+        "properties": {
+          "completed": {
+            "description": "People who reached the last step.",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "conversion": {
+            "description": "completed / entered (0-1, 4 decimals).",
+            "format": "double",
+            "type": "number"
+          },
+          "entered": {
+            "description": "People who reached step 1.",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "error": {
+            "description": "Why this funnel could not be computed (e.g. a step's site left the group); its figures are 0.",
+            "type": "string"
+          },
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "entered",
+          "completed",
+          "conversion"
+        ],
+        "type": "object"
+      },
+      "GroupFunnelPatch": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "maxLength": 100,
+            "minLength": 1,
+            "type": "string"
+          },
+          "steps": {
+            "description": "Replaces all steps.",
+            "items": {
+              "$ref": "#/components/schemas/GroupFunnelStep"
+            },
+            "maxItems": 10,
+            "minItems": 2,
+            "type": "array"
+          },
+          "window_days": {
+            "format": "int64",
+            "maximum": 30,
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
       "GroupFunnelQuery": {
         "additionalProperties": false,
         "properties": {
@@ -3391,6 +3598,10 @@
       "GroupFunnelResult": {
         "additionalProperties": false,
         "properties": {
+          "previous": {
+            "$ref": "#/components/schemas/GroupFunnelFigures",
+            "description": "The comparison period (runGroupFunnel with compare)."
+          },
           "steps": {
             "items": {
               "$ref": "#/components/schemas/GroupFunnelStepResult"
@@ -3403,6 +3614,32 @@
         ],
         "type": "object"
       },
+      "GroupFunnelRunBody": {
+        "additionalProperties": false,
+        "properties": {
+          "compare": {
+            "$ref": "#/components/schemas/FunnelPeriod",
+            "description": "Optional comparison period (max 92 days); its steps are returned in previous."
+          },
+          "from": {
+            "description": "First day, YYYY-MM-DD, inclusive.",
+            "type": "string"
+          },
+          "timezone": {
+            "description": "IANA time zone of the day boundaries; default UTC.",
+            "type": "string"
+          },
+          "to": {
+            "description": "Last day, YYYY-MM-DD, inclusive. Max range 92 days.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "from",
+          "to"
+        ],
+        "type": "object"
+      },
       "GroupFunnelStep": {
         "additionalProperties": false,
         "properties": {
@@ -3410,6 +3647,11 @@
             "description": "Optional instead of path: a conversion of this goal of the site.",
             "format": "int64",
             "type": "integer"
+          },
+          "label": {
+            "description": "Optional display name of the step.",
+            "maxLength": 100,
+            "type": "string"
           },
           "path": {
             "description": "Optional: a pageview whose path starts with this, e.g. /blog/. Empty: any pageview on the site.",
@@ -3435,6 +3677,11 @@
             "description": "Optional instead of path: a conversion of this goal of the site.",
             "format": "int64",
             "type": "integer"
+          },
+          "label": {
+            "description": "Optional display name of the step.",
+            "maxLength": 100,
+            "type": "string"
           },
           "path": {
             "description": "Optional: a pageview whose path starts with this, e.g. /blog/. Empty: any pageview on the site.",
@@ -3463,6 +3710,21 @@
           "people",
           "rate",
           "site_id"
+        ],
+        "type": "object"
+      },
+      "GroupFunnelsOutputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "funnels": {
+            "items": {
+              "$ref": "#/components/schemas/GroupFunnel"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "funnels"
         ],
         "type": "object"
       },
@@ -9698,7 +9960,7 @@
     },
     "/api/v1/auth/login": {
       "post": {
-        "description": "Users without a second factor get the session cookie right away. Users with a passkey or authenticator app get an attempt_token (no session before the second factor) for /auth/login/mfa or the passkey step. Unknown emails and wrong passwords give the same 401. Limits: 5 failures per account and 30 per IP in 15 minutes (429).",
+        "description": "Users without a second factor get the session cookie right away. Users with a passkey or authenticator app get an attempt_token (no session before the second factor) for /auth/login/mfa or the passkey step. Unknown emails and wrong passwords give the same 401. Limits: 5 failures per account and client address and 30 per client address in 15 minutes (429); the account owner is emailed after 10 failures in an hour.",
         "operationId": "login",
         "requestBody": {
           "content": {
@@ -14247,7 +14509,7 @@
         "x-adnek-permission": "members:manage"
       },
       "post": {
-        "description": "With SMTP the invitation is emailed (accepting it verifies the address); if sending fails it is not saved (503). Without SMTP invite_url is returned once for you to pass on; the invitee's address then stays unverified. You can invite up to your own role. 50 per organization per day.",
+        "description": "With SMTP the invitation is emailed (accepting it verifies the address); if sending fails it is not saved (503). Without SMTP invite_url is returned once for you to pass on; the invitee's address then stays unverified. You can invite up to your own role; inviting an owner is session only with step-up. 50 per organization per day.",
         "operationId": "createInvitation",
         "parameters": [
           {
@@ -14368,7 +14630,7 @@
     },
     "/api/v1/orgs/{org_id}/invitations/{id}/resend": {
       "post": {
-        "description": "Replaces the invitation's link (the old one stops working) and restarts its 7-day expiry. With SMTP it is emailed again (delivery link is 422); without SMTP delivery link returns invite_url once to pass on, and the address then stays unverified. You become the inviter, so you can resend only up to your own role. 3 per invitation per hour; resends count towards the 50 invitations per organization per day.",
+        "description": "Replaces the invitation's link (the old one stops working) and restarts its 7-day expiry. With SMTP it is emailed again (delivery link is 422); without SMTP delivery link returns invite_url once to pass on, and the address then stays unverified. You become the inviter, so you can resend only up to your own role; resending an owner invitation is session only with step-up. 3 per invitation per hour; resends count towards the 50 invitations per organization per day.",
         "operationId": "resendInvitation",
         "parameters": [
           {
@@ -15711,7 +15973,7 @@
     },
     "/api/v1/public/dashboards/{token}": {
       "get": {
-        "description": "No authentication: the token of a share link is the credential. Returns the layout and the aggregate data of every widget for the link's frozen site, period, comparison and filter. Never returns visitor-level data. Cached for 60 seconds; limited to 60 requests per minute per client address. Unknown, expired and revoked links are the same 404.",
+        "description": "No authentication: the token of a share link is the credential. Returns the layout and the aggregate data of every widget for the link's frozen site, period, comparison and filter. Never returns visitor-level data. Cached for 60 seconds, or 10 seconds while some widgets are busy or failed (Cache-Control max-age says which); limited to 60 requests per minute per client address. Unknown, expired and revoked links are the same 404.",
         "operationId": "getPublicDashboard",
         "parameters": [
           {
@@ -16695,6 +16957,478 @@
         "summary": "Cross-site funnel of a site group",
         "tags": [
           "query"
+        ],
+        "x-adnek-permission": "stats:read"
+      }
+    },
+    "/api/v1/site-groups/{groupId}/funnels": {
+      "get": {
+        "description": "By name. Needs stats:read on every member (else 403). Cross-site funnels count people (visitor ids joined across the group's sites, see site groups) who did the steps in order within window_days. Each step names a member site and optionally a path prefix or a goal of that site. They are evaluated on stored events at query time; periods cover at most 92 days.",
+        "operationId": "listGroupFunnels",
+        "parameters": [
+          {
+            "description": "Site group id",
+            "in": "path",
+            "name": "groupId",
+            "required": true,
+            "schema": {
+              "description": "Site group id",
+              "format": "int32",
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GroupFunnelsOutputBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "stats:read"
+            ]
+          }
+        ],
+        "summary": "List the cross-site funnels of a site group",
+        "tags": [
+          "funnels"
+        ],
+        "x-adnek-permission": "stats:read"
+      },
+      "post": {
+        "description": "Needs funnels:write on every member (else 403); 409 when the name is taken in the group. Cross-site funnels count people (visitor ids joined across the group's sites, see site groups) who did the steps in order within window_days. Each step names a member site and optionally a path prefix or a goal of that site. They are evaluated on stored events at query time; periods cover at most 92 days.",
+        "operationId": "createGroupFunnel",
+        "parameters": [
+          {
+            "description": "Site group id",
+            "in": "path",
+            "name": "groupId",
+            "required": true,
+            "schema": {
+              "description": "Site group id",
+              "format": "int32",
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GroupFunnelFields"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GroupFunnel"
+                }
+              }
+            },
+            "description": "Created"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "funnels:write"
+            ]
+          }
+        ],
+        "summary": "Create a cross-site funnel",
+        "tags": [
+          "funnels"
+        ],
+        "x-adnek-permission": "funnels:write"
+      }
+    },
+    "/api/v1/site-groups/{groupId}/funnels/run": {
+      "post": {
+        "description": "Entered, completed and conversion of up to 50 saved funnels of a group (the funnel list). Each headline equals runGroupFunnel's first and last step; a funnel that cannot be computed (e.g. a step's site left the group) has an error instead. Needs stats:read on every member (else 403). Cross-site funnels count people (visitor ids joined across the group's sites, see site groups) who did the steps in order within window_days. Each step names a member site and optionally a path prefix or a goal of that site. They are evaluated on stored events at query time; periods cover at most 92 days.",
+        "operationId": "runGroupFunnels",
+        "parameters": [
+          {
+            "description": "Site group id",
+            "in": "path",
+            "name": "groupId",
+            "required": true,
+            "schema": {
+              "description": "Site group id",
+              "format": "int32",
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GroupFunnelBatchBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GroupFunnelBatchOutputBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "stats:read"
+            ]
+          }
+        ],
+        "summary": "Run several cross-site funnels (headlines)",
+        "tags": [
+          "query",
+          "funnels"
+        ],
+        "x-adnek-permission": "stats:read"
+      }
+    },
+    "/api/v1/site-groups/{groupId}/funnels/{funnelId}": {
+      "delete": {
+        "description": "Funnels store no data, so nothing else is lost. Needs funnels:write on every member (else 403).",
+        "operationId": "deleteGroupFunnel",
+        "parameters": [
+          {
+            "description": "Site group id",
+            "in": "path",
+            "name": "groupId",
+            "required": true,
+            "schema": {
+              "description": "Site group id",
+              "format": "int32",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Funnel id",
+            "in": "path",
+            "name": "funnelId",
+            "required": true,
+            "schema": {
+              "description": "Funnel id",
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "funnels:write"
+            ]
+          }
+        ],
+        "summary": "Delete a cross-site funnel",
+        "tags": [
+          "funnels"
+        ],
+        "x-adnek-permission": "funnels:write"
+      },
+      "get": {
+        "description": "Needs stats:read on every member (else 403). Cross-site funnels count people (visitor ids joined across the group's sites, see site groups) who did the steps in order within window_days. Each step names a member site and optionally a path prefix or a goal of that site. They are evaluated on stored events at query time; periods cover at most 92 days.",
+        "operationId": "getGroupFunnel",
+        "parameters": [
+          {
+            "description": "Site group id",
+            "in": "path",
+            "name": "groupId",
+            "required": true,
+            "schema": {
+              "description": "Site group id",
+              "format": "int32",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Funnel id",
+            "in": "path",
+            "name": "funnelId",
+            "required": true,
+            "schema": {
+              "description": "Funnel id",
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GroupFunnel"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "stats:read"
+            ]
+          }
+        ],
+        "summary": "Get a cross-site funnel",
+        "tags": [
+          "funnels"
+        ],
+        "x-adnek-permission": "stats:read"
+      },
+      "patch": {
+        "description": "Omitted fields stay. Needs funnels:write on every member (else 403). Cross-site funnels count people (visitor ids joined across the group's sites, see site groups) who did the steps in order within window_days. Each step names a member site and optionally a path prefix or a goal of that site. They are evaluated on stored events at query time; periods cover at most 92 days.",
+        "operationId": "updateGroupFunnel",
+        "parameters": [
+          {
+            "description": "Site group id",
+            "in": "path",
+            "name": "groupId",
+            "required": true,
+            "schema": {
+              "description": "Site group id",
+              "format": "int32",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Funnel id",
+            "in": "path",
+            "name": "funnelId",
+            "required": true,
+            "schema": {
+              "description": "Funnel id",
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GroupFunnelPatch"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GroupFunnel"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "funnels:write"
+            ]
+          }
+        ],
+        "summary": "Change a cross-site funnel",
+        "tags": [
+          "funnels"
+        ],
+        "x-adnek-permission": "funnels:write"
+      }
+    },
+    "/api/v1/site-groups/{groupId}/funnels/{funnelId}/run": {
+      "post": {
+        "description": "People per step, in order (not a rate: compute shares from people), optionally for a comparison period (previous). A step whose site left the group or whose goal was deleted answers 400. Needs stats:read on every member (else 403). Cross-site funnels count people (visitor ids joined across the group's sites, see site groups) who did the steps in order within window_days. Each step names a member site and optionally a path prefix or a goal of that site. They are evaluated on stored events at query time; periods cover at most 92 days.",
+        "operationId": "runGroupFunnel",
+        "parameters": [
+          {
+            "description": "Site group id",
+            "in": "path",
+            "name": "groupId",
+            "required": true,
+            "schema": {
+              "description": "Site group id",
+              "format": "int32",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Funnel id",
+            "in": "path",
+            "name": "funnelId",
+            "required": true,
+            "schema": {
+              "description": "Funnel id",
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GroupFunnelRunBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GroupFunnelResult"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "stats:read"
+            ]
+          }
+        ],
+        "summary": "Run a cross-site funnel",
+        "tags": [
+          "query",
+          "funnels"
         ],
         "x-adnek-permission": "stats:read"
       }

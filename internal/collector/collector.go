@@ -343,7 +343,7 @@ func (c *Collector) publish(w http.ResponseWriter, r *http.Request, ps []payload
 		}
 		linked := priv.CrossDomain || (site.Group != nil && site.Group.Consented)
 		raw.VisitorID = crossDomainVID(raw.VisitorID, p.URL, p.Consent, linked, now)
-		raw.Props = withSearch(p, site, priv)
+		raw.Props = stripProps(withSearch(p, site, priv), priv)
 		raw.UserID = userID(c.o.UserIDKey, site, p.UID, p.Consent, priv)
 		raw.DurationMS = uint32(p.Engaged)
 		hdr := r.Header

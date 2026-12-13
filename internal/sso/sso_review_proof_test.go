@@ -38,6 +38,33 @@ func TestReviewSSOLinksUnverifiedAccount(t *testing.T) {
 	}
 }
 
+// A known IdP link signs in only while the account's email domain is verified by the org: links survive IdP changes
+// and domain removal, and must not keep reaching an account the org no longer vouches for.
+func TestSSOKnownLinkNeedsVerifiedDomain(t *testing.T) {
+	h := newHarness(t)
+	sc := cookie(h.login(t, StartPath+"?email=ada@corp.example", nil), sessionCookie)
+	if sc == nil || h.store.identities["sub-1"] == 0 {
+		t.Fatal("first sign-in did not link")
+	}
+	// corp.example is removed; the IdP (perhaps a new one) still asserts sub-1, now with an address at another
+	// verified domain of the org.
+	now := time.Now()
+	h.store.domains["other.example"] = &Domain{Domain: "other.example", VerifiedAt: &now}
+	if err := h.svc.DeleteDomain(t.Context(), 1, "corp.example"); err != nil {
+		t.Fatal(err)
+	}
+	h.idp.claims = map[string]any{"email": "ada@other.example"}
+	res := h.login(t, StartPath+"?email=ada@other.example", nil)
+	if loc := res.Header.Get("Location"); loc != "/login?sso_error=domain" || cookie(res, sessionCookie) != nil {
+		t.Fatalf("known link after domain removal = %q, want sso_error=domain and no session", loc)
+	}
+	// Verified again, the link works.
+	h.store.domains["corp.example"] = &Domain{Domain: "corp.example", VerifiedAt: &now}
+	if res := h.login(t, StartPath+"?email=ada@other.example", nil); cookie(res, sessionCookie) == nil {
+		t.Fatalf("known link with a verified domain = %q", res.Header.Get("Location"))
+	}
+}
+
 // SEC-09 regression: a step-up counts only with the IdP's proof of a fresh sign-in (auth_time within 10 minutes); a
 // plain sign-in without auth_time gets a session that is too old for step-up.
 func TestSSOStepUpNeedsFreshAuthTime(t *testing.T) {

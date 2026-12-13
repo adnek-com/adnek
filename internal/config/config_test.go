@@ -102,3 +102,36 @@ func TestHostConfig(t *testing.T) {
 		t.Error("invalid ADNEK_PUBLIC_IPS accepted")
 	}
 }
+
+func TestMain(m *testing.M) {
+	// The database URLs have no defaults; the other tests are about everything else.
+	_ = os.Setenv("ADNEK_POSTGRES_URL", "postgres://u:p@db:5432/adnek")
+	_ = os.Setenv("ADNEK_CLICKHOUSE_URL", "clickhouse://u:p@ch:9000/adnek")
+	os.Exit(m.Run())
+}
+
+// No built-in credentials: the roles that use a database refuse to start without its URL.
+func TestDatabaseURLsRequired(t *testing.T) {
+	for _, tc := range []struct {
+		roles, unset string
+		ok           bool
+	}{
+		{"all", "ADNEK_POSTGRES_URL", false},
+		{"all", "ADNEK_CLICKHOUSE_URL", false},
+		{"collector,worker", "ADNEK_CLICKHOUSE_URL", false},
+		{"collector", "ADNEK_CLICKHOUSE_URL", true},
+		{"web", "ADNEK_POSTGRES_URL", true},
+	} {
+		t.Run(tc.roles+" without "+tc.unset, func(t *testing.T) {
+			t.Setenv("ADNEK_NATS_URL", "nats://nats:4222") // split roles need it
+			t.Setenv("ADNEK_ROLES", tc.roles)
+			t.Setenv(tc.unset, "")
+			if _, err := Load(); (err == nil) != tc.ok {
+				t.Errorf("Load() error %v, want ok=%v", err, tc.ok)
+			}
+		})
+	}
+	if c, err := Load(); err != nil || c.MetricsAddr != "127.0.0.1:9090" {
+		t.Errorf("metrics address %q (%v), want loopback by default", c.MetricsAddr, err)
+	}
+}

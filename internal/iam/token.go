@@ -7,8 +7,6 @@ import (
 	"hash/crc32"
 	"net/netip"
 	"strings"
-	"sync"
-	"time"
 )
 
 // Token prefixes (§6.1). OAuth tokens (adko_, adkr_) are issued and verified by internal/oauth.
@@ -80,70 +78,6 @@ func ParseToken(s string) (prefix string, ok bool) {
 func HashToken(plaintext string) string {
 	sum := sha256.Sum256([]byte(plaintext))
 	return hex.EncodeToString(sum[:])
-}
-
-// Limiter counts events per key in a sliding window (brute-force limits, §5.6). Pure apart from its own
-// mutex; time is passed in, so tests need no clock.
-// ponytail: in-memory per process; a cluster needs the Valkey variant (same pattern as internal/session).
-type Limiter struct {
-	limit  int
-	window time.Duration
-	mu     sync.Mutex
-	hits   map[string][]time.Time
-	swept  time.Time // last full sweep
-}
-
-// NewLimiter allows limit events per window per key.
-func NewLimiter(limit int, window time.Duration) *Limiter {
-	return &Limiter{limit: limit, window: window, hits: map[string][]time.Time{}}
-}
-
-// Blocked reports whether key reached the limit at now, and for how long it stays blocked.
-func (l *Limiter) Blocked(key string, now time.Time) (retryAfter time.Duration, blocked bool) {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	h := l.prune(key, now)
-	if len(h) < l.limit {
-		return 0, false
-	}
-	return h[len(h)-l.limit].Add(l.window).Sub(now), true
-}
-
-// Add records one event (a failure) for key.
-func (l *Limiter) Add(key string, now time.Time) {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	l.hits[key] = append(l.prune(key, now), now)
-	// Large maps (IP sprays) are swept at most 4 times per window, so the O(n) sweep under the lock is amortised
-	// and stale keys live at most 1.25 windows.
-	if len(l.hits) > 100_000 && now.Sub(l.swept) >= l.window/4 {
-		l.swept = now
-		for k := range l.hits {
-			l.prune(k, now)
-		}
-	}
-}
-
-// Reset forgets key (after a successful login).
-func (l *Limiter) Reset(key string) {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	delete(l.hits, key)
-}
-
-func (l *Limiter) prune(key string, now time.Time) []time.Time {
-	h := l.hits[key]
-	i := 0
-	for i < len(h) && now.Sub(h[i]) >= l.window {
-		i++
-	}
-	h = h[i:]
-	if len(h) == 0 {
-		delete(l.hits, key)
-		return nil
-	}
-	l.hits[key] = h
-	return h
 }
 
 // IPKey returns the rate-limit key of a client address: the address, IPv6 per /64 (§5.6).

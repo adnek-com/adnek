@@ -3,6 +3,7 @@
 package semantic_test
 
 import (
+	"context"
 	"errors"
 	"testing"
 	"time"
@@ -57,6 +58,9 @@ func TestIntegrationGDPR(t *testing.T) {
 	// SEC-07: site 3 stored alice under group 7's hash; the group has since stopped sharing user ids.
 	grouped := ev(1, 3, 10, 0x55, t0, event.TypeEvent)
 	grouped.UserID = privacy.GroupUserIDHash(secret, 7, "alice@example.com")
+	// SEC-07: site 4 stored alice under group 9's hash; group 9 has no member left (deleted or emptied).
+	orphaned := ev(1, 4, 11, 0x56, t0, event.TypeEvent)
+	orphaned.UserID = privacy.GroupUserIDHash(secret, 9, "alice@example.com")
 	if err := db.WriteEvents(ctx, []event.Event{
 		ev(1, 1, 1, 0xc8, t0, event.TypePageview), ev(1, 1, 1, 0xc8, t0.Add(time.Minute), event.TypePageview),
 		ev(1, 1, 2, 0xc8, t0.Add(-30*24*time.Hour), event.TypePageview), order, // a month earlier, other partition
@@ -64,7 +68,7 @@ func TestIntegrationGDPR(t *testing.T) {
 		ev(1, 1, 9, 0x01, t0, event.TypePageview), // someone else
 		ev(1, 2, 7, 0xc8, t0, event.TypePageview), // same visitor id on a sibling site
 		ev(2, 1, 8, 0xc8, t0, event.TypePageview), // same ids under another org
-		grouped,
+		grouped, orphaned,
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -98,6 +102,17 @@ func TestIntegrationGDPR(t *testing.T) {
 	if s, err := vlg.FindSubject(ctx, 1, 3, semantic.SubjectQuery{By: semantic.SubjectUserID, Value: "alice@example.com"}); err != nil ||
 		s.VisitCount != 1 || s.SessionIDs[0] != 10 {
 		t.Fatalf("by user id under a former group hash: %+v %v", s, err)
+	}
+	alice := semantic.SubjectQuery{By: semantic.SubjectUserID, Value: "alice@example.com"}
+	if s, err := vlg.FindSubject(ctx, 1, 4, alice); err != nil || s.VisitCount != 0 {
+		t.Fatalf("group 9 is unknown without UseGroupIDs: %+v %v", s, err)
+	}
+	vlg.UseGroupIDs(func(context.Context) (uint32, error) { return 9, nil }) // the highest site group id ever issued
+	if s, err := vlg.FindSubject(ctx, 1, 4, alice); err != nil || s.VisitCount != 1 || s.SessionIDs[0] != 11 {
+		t.Fatalf("by user id under the hash of a group without members: %+v %v", s, err)
+	}
+	if s, err := vlg.FindSubject(ctx, 1, 3, alice); err != nil || s.VisitCount != 1 || s.SessionIDs[0] != 10 {
+		t.Fatalf("site 3 with UseGroupIDs: %+v %v", s, err)
 	}
 	if s := find(semantic.SubjectQuery{By: semantic.SubjectDimension, Dimension: "props.customer_id", Value: "c-42"}); s.VisitCount != 1 || s.SessionIDs[0] != 4 {
 		t.Fatalf("by property: %+v", s.SessionIDs)

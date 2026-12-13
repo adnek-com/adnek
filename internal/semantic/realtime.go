@@ -3,11 +3,8 @@ package semantic
 import (
 	"context"
 	"fmt"
-	"math"
 	"sync"
 	"time"
-
-	ch "github.com/ClickHouse/clickhouse-go/v2"
 )
 
 // Realtime windows. "Now" is the last 5 minutes; the chart and the feed cover the last 30.
@@ -59,12 +56,8 @@ type Realtime struct {
 
 // Realtime computes the live snapshot of site siteID (org orgID) at now. All SQL is fixed; values are bound.
 func (e *Engine) Realtime(ctx context.Context, orgID, siteID uint32, now time.Time) (*Realtime, error) {
-	ctx, cancel := context.WithTimeout(ctx, e.timeout)
+	ctx, cancel := e.queryContext(ctx) // timeout and memory caps of every report query
 	defer cancel()
-	ctx = ch.Context(ctx, ch.WithSettings(ch.Settings{
-		"max_execution_time":                          max(1, int(math.Ceil(e.timeout.Seconds()))),
-		"do_not_merge_across_partitions_select_final": 1,
-	}))
 	now = now.UTC()
 	end := now.Truncate(time.Minute).Add(time.Minute) // end of the current minute
 	since, recent := end.Add(-RealtimeMinutes*time.Minute), now.Add(-RealtimeNow)

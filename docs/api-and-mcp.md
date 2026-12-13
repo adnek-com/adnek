@@ -19,7 +19,8 @@ and their totals cover the visitors with such an action ("Total with a pageview"
 - **Conventions:** JSON, `snake_case`, [RFC 9457](https://www.rfc-editor.org/rfc/rfc9457) problem details for errors.
   Versioned under `/api/v1`; breaking changes only in a new version, announced with `Deprecation`/`Sunset` headers.
 - **Authentication:** `Authorization: Bearer <token>` with a personal token (`adkp_…`) or a service token
-  (`adks_…`). Tokens are bound to one organization, optionally to sites, carry scopes (`sites:read`, `stats:read`,
+  (`adks_…`). Tokens are bound to one organization, optionally to sites (`site_ids`; omit it for all sites, an empty
+  list is `422`), carry scopes (`sites:read`, `stats:read`,
   `visits:read` for visitor-level data, `config:write`, `ingest:write`, …) and expire (90 days by default). The
   effective rights are the token's scopes intersected with its owner's current role, on every request. Create them
   under Settings › You › API tokens, Settings › Organization › Service accounts or with `adnek token create`
@@ -37,6 +38,7 @@ Main endpoints (the OpenAPI spec has the complete list):
 | Real time | `GET /api/v1/sites/{id}/realtime` (snapshot), `GET /api/v1/sites/{id}/live` (Server-Sent Events) |
 | Visits | `GET /api/v1/sites/{id}/visits`, `…/visits/{visit_id}`, `…/visitors/{visitor_id}` (needs `visits:read`) |
 | Configuration | sites, goals, funnels (incl. `…/funnels/{id}/run`), segments, dashboards, annotations, alerts, scheduled reports, webhooks |
+| Site groups | `GET /api/v1/site-groups`, `…/site-groups/{groupId}/journeys`, saved cross-site funnels `…/site-groups/{groupId}/funnels` (list, create, get, change, delete; `…/funnels/{funnelId}/run` with an optional comparison period, `…/funnels/run` for up to 50 headlines), ad-hoc or preview funnel `POST …/site-groups/{groupId}/funnel`. Viewing needs `stats:read` on every member site, editing `funnels:write` on every member; partial access is `403` |
 | Privacy | `POST /api/v1/sites/{id}/gdpr/search`, `…/gdpr/export`, `…/gdpr/delete` ([GDPR tools](privacy-and-compliance.md#4-gdpr-tools-data-subject-requests)) |
 | Tracking | `POST /api/event` (public, [server-side tracking](tracking/server-side.md)) |
 
@@ -55,7 +57,9 @@ semantic layer as the UI. Tools (a test keeps this list in step with the code):
 
 - read-only: `list_sites`, `get_catalog`, `query`, `get_realtime`, `get_transitions`, `list_goals`,
   `list_custom_dimensions`, `list_funnels`, `run_funnel`, `list_segments`, `list_reports`, `list_annotations`,
-  `get_insights`, `get_site_network`, `list_site_groups`, `get_group_journeys`;
+  `get_insights`, `get_site_network`, `list_site_groups`, `get_group_journeys`, `list_group_funnels`,
+  `run_group_funnel` (a saved cross-site funnel or ad-hoc steps, people per step). A `query` or `run_funnel` call that
+  groups or filters by a visitor-level dimension (needs `visits:read`) is audited as `visits.read`, as in REST;
 - write: `create_annotation` (shared notes need `annotations:write` or `config:write`). Write tools are listed and
   callable only while an org owner has turned on **Allow MCP write tools** (Settings › Security › Security policies ›
   AI and MCP, API `mcp_write_enabled`); that applies to every client, OAuth connections and personal or service
@@ -270,7 +274,8 @@ their webhook URL is the secret (stored encrypted, never shown again).
 ### Event webhooks: goal reached and orders
 
 Settings › Site › **Webhooks** subscribes a notification channel to a site's events: `goal.reached` posts once per visit and goal (all goals or
-chosen ones), `order.created` once per order id. The ingest worker matches events as they are written, so a post
+chosen ones), `order.created` once per order id and visitor (a reloaded thank-you page posts once; the same id
+from another visitor is another order). The ingest worker matches events as they are written, so a post
 leaves within about a minute of the hit; delivery is **at least once** with the retries above. `adnek-Delivery` and
 `Idempotency-Key` carry the event's stable id (the same on retries and if the worker processes a batch twice): drop
 duplicates by it. Signature and headers are the same as for alerts; "Send test" posts a sample event (an id
@@ -298,6 +303,13 @@ starting `evt_test_`). Payloads carry no visitor id, session id, IP or city:
 "category", "price", "quantity"}]}` (site currency) instead of `goal` and `page`. API: `GET|POST
 /api/v1/sites/{id}/webhooks`, `PATCH|DELETE …/webhooks/{webhookId}`, `POST …/{webhookId}/test`, log:
 `GET /api/v1/orgs/{id}/deliveries?webhook_id=…`.
+
+**Do not act on these payloads as facts.** Goals and orders are reported by the visitor's browser through the
+public tracking endpoint, so anybody can send a made-up order or goal for your site. A valid `adnek-Signature` only
+proves that adnek sent the post, not that the order exists or was paid: never ship goods, grant access or book
+revenue from an `order.created` webhook; check the order in your shop system first. One webhook gets at most
+`ADNEK_WEBHOOK_MAX_PER_HOUR` deliveries (default 500) in any hour; further events of that hour are dropped and show as
+one failed row ("Dropped N events in this hour") in its delivery log ([Abuse limits](configuration.md#abuse-limits)).
 
 ### Exports and PDF reports
 

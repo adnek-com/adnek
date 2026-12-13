@@ -13,6 +13,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/adnek-com/adnek/internal/audit"
+	"github.com/adnek-com/adnek/internal/authz"
 	"github.com/adnek-com/adnek/internal/iam"
 	"github.com/adnek-com/adnek/internal/storage/postgres/pgdb"
 )
@@ -57,6 +58,9 @@ func (db *DB) ListAuditEvents(ctx context.Context, f audit.Filter) ([]audit.Reco
 	oid, err := dbID(f.OrgID)
 	if err != nil || (f.OrgID == 0 && !f.AllOrgs) {
 		return nil, nil
+	}
+	if f.AllOrgs { // the instance-wide log (instance admins only, api.requireInstance): every org and instance events
+		ctx = authz.System(ctx)
 	}
 	p := pgdb.ListAuditEventsParams{
 		FromAt: f.From, ToAt: f.To,

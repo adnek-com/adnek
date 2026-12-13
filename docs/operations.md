@@ -103,14 +103,17 @@ The same binary is also a client for the REST API of any instance (`adnek login`
 
 The HTTP surface is one port (`ADNEK_HTTP_ADDR`, default `:8080`): `/api/event`, `/adnek.js`
 (collector), `/api/v1/*` and `/api/docs` (REST), `/mcp` (MCP), `/` (UI), `/healthz`, `/readyz`. Prometheus
-`/metrics` is on a separate internal port (`ADNEK_METRICS_ADDR`, default `:9090`) that must never be published.
+`/metrics` is on a separate internal port (`ADNEK_METRICS_ADDR`: loopback `127.0.0.1:9090` by default, `:9090` in the
+compose files and the Helm chart) that must never be published.
 
 ## Security checklist
 
 - [ ] `.env` is `chmod 600`, not in git; `ADNEK_DB_PASSWORD` and `ADNEK_SECRET_KEY` are random and unique to this instance.
 - [ ] `ADNEK_SECRET_KEY` is backed up separately from the database backups (and `ADNEK_PSEUDONYM_KEY` once set).
-- [ ] Postgres: the app may switch to the role `adnek_app` that migration 00042 creates (needs `CREATEROLE` at migration
-  time). Without it, row-level security holds only when the app user is not a superuser (managed Postgres).
+- [ ] Postgres: the app may switch to the role `adnek_app` (migration 00042), and the role `adnek_system` owns the
+  lookups that run before a request knows its organization (00044); both need `CREATEROLE` at migration time.
+  Without them (managed Postgres) row-level security binds the app user itself, which then must not be a superuser or
+  have `BYPASSRLS`. adnek logs a warning at startup when row-level security is not fully enforced.
 - [ ] Only ports 22, 80 and 443 are open on the VM (cloud firewall or `ufw`); adnek, Postgres and ClickHouse publish no ports.
 - [ ] `ADNEK_TRUSTED_PROXIES` lists only your own proxies (compose network, plus CDN/first-party proxy ranges if any; on Kubernetes the ingress controller's pod CIDR, never `10.0.0.0/8`).
 - [ ] Kubernetes: NATS and Valkey require a password (or TLS client certs) and a NetworkPolicy admits only adnek pods ([Helm guide](install/kubernetes-helm.md#ingress-and-datastore-security)).

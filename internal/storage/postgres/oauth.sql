@@ -21,6 +21,11 @@ INSERT INTO oauth_codes (code_hash, client_id, user_id, org_id, redirect_uri, co
                          refresh_days, expires_at)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11);
 
+-- OAuthCodeOrg is the org of a code, in any org, 0 if unknown (adnek_oauth_code_org, migration 00047);
+-- OAuthCodeByHash then reads the code scoped to that org.
+-- name: OAuthCodeOrg :one
+SELECT COALESCE(adnek_oauth_code_org(sqlc.arg(code_hash)::bytea), 0)::integer AS org_id;
+
 -- name: OAuthCodeByHash :one
 SELECT code_hash, client_id, user_id, org_id, redirect_uri, code_challenge, resource, scopes, site_ids, refresh_days,
        expires_at, used_at, grant_id
@@ -42,6 +47,11 @@ UPDATE oauth_clients SET last_used_at = now() WHERE client_id = $1;
 
 -- name: InsertOAuthToken :exec
 INSERT INTO oauth_tokens (token_hash, grant_id, kind, expires_at) VALUES ($1, $2, $3, $4);
+
+-- OAuthTokenOrg is the org of a token's grant, in any org, 0 if unknown (adnek_oauth_token_org, migration 00046);
+-- OAuthTokenByHash then reads the token scoped to that org.
+-- name: OAuthTokenOrg :one
+SELECT COALESCE(adnek_oauth_token_org(sqlc.arg(token_hash)::bytea), 0)::integer AS org_id;
 
 -- name: OAuthTokenByHash :one
 SELECT t.token_hash, t.grant_id, t.kind, t.expires_at, t.used_at,

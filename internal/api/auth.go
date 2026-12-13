@@ -62,6 +62,30 @@ func (h *handlers) notify(ctx context.Context, userID int64, what mail.Notice) {
 	}
 }
 
+// signInAlert emails the owner of an account under attack (§5.6) when err carries an iam.AlertError. In the background,
+// so the response takes as long as any other failure and does not reveal that the account exists.
+func (h *handlers) signInAlert(ctx context.Context, err error) {
+	var a *iam.AlertError
+	if !errors.As(err, &a) {
+		return
+	}
+	n := mail.Notice{
+		EN: "There were 10 failed sign-in attempts on your adnek account within an hour. If this was not you, " +
+			"use a strong, unique password and add a passkey or an authenticator app under Account.",
+		DE: "Für Ihr adnek-Konto gab es innerhalb einer Stunde 10 fehlgeschlagene Anmeldeversuche. Falls Sie das nicht waren, " +
+			"verwenden Sie ein starkes, nur hier genutztes Passwort und richten Sie unter Konto einen Passkey oder eine Authenticator-App ein.",
+	}
+	if a.SecondFactor {
+		n = mail.Notice{
+			EN: "Someone entered the correct password for your adnek account, but the second factor failed repeatedly. " +
+				"If this was not you, change your password now.",
+			DE: "Jemand hat das richtige Passwort Ihres adnek-Kontos eingegeben, aber der zweite Faktor ist wiederholt fehlgeschlagen. " +
+				"Falls Sie das nicht waren, ändern Sie jetzt Ihr Passwort.",
+		}
+	}
+	go h.notify(context.WithoutCancel(ctx), a.UserID, n)
+}
+
 func (h *handlers) mailFailed(ctx context.Context, err error) {
 	h.audit(ctx, audit.Event{ActorType: audit.ActorSystem, Action: "mail.failed", Outcome: audit.Failure, Details: map[string]any{"error": err.Error()}})
 }
@@ -161,7 +185,7 @@ func registerAuth(api huma.API, h *handlers) {
 		Summary: "Sign in with email and password", Tags: tags,
 		Description: "Users without a second factor get the session cookie right away. Users with a passkey or authenticator app get an " +
 			"attempt_token (no session before the second factor) for /auth/login/mfa or the passkey step. Unknown emails and wrong " +
-			"passwords give the same 401. Limits: 5 failures per account and 30 per IP in 15 minutes (429).",
+			"passwords give the same 401. Limits: 5 failures per account and client address and 30 per client address in 15 minutes (429); the account owner is emailed after 10 failures in an hour.",
 	}, permPublic, false), func(ctx context.Context, in *LoginInput) (*SessionOutput, error) {
 		if err := h.needIAM(); err != nil {
 			return nil, err
@@ -169,6 +193,7 @@ func registerAuth(api huma.API, h *handlers) {
 		res, err := h.o.IAM.LoginPassword(ctx, in.Body.Email, in.Body.Password, client(ctx))
 		if err != nil {
 			h.loginAudit(ctx, "auth.login", 0, strings.ToLower(strings.TrimSpace(in.Body.Email)), err)
+			h.signInAlert(ctx, err)
 			return nil, iamError(ctx, err)
 		}
 		if res.Session != nil {
@@ -200,6 +225,7 @@ func registerAuth(api huma.API, h *handlers) {
 		}
 		if err != nil {
 			h.loginAudit(ctx, action, 0, "", err)
+			h.signInAlert(ctx, err)
 			return nil, iamError(ctx, err)
 		}
 		h.loginAudit(ctx, action, ns.Session.UserID, "", nil)

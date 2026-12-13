@@ -3,6 +3,9 @@
 
 # Local overrides (see .env.example). Values must not contain '#' or spaces.
 -include .env
+# Development databases of `make deps-up` unless .env sets them (the server itself has no built-in credentials).
+ADNEK_POSTGRES_URL ?= postgres://adnek:adnek@localhost:5432/adnek?sslmode=disable
+ADNEK_CLICKHOUSE_URL ?= clickhouse://adnek:adnek@localhost:9000/adnek
 export
 
 GO       ?= go
@@ -115,12 +118,14 @@ helm-lint: ## Lint and render the Helm chart with every ci/ and examples/ values
 	  $(HELM) lint deploy/helm/adnek --strict -f $$f; \
 	  $(HELM) template adnek deploy/helm/adnek -f $$f --kube-version 1.30.0 > /dev/null; \
 	done
-	@# Guards: several pods with in-memory sessions or an embedded queue, and invalid values, must not render.
+	@# Guards: several pods with in-memory sessions or an embedded queue, a ServiceMonitor the NetworkPolicy would block,
+	@# and invalid values must not render.
 	set -e; t="$(HELM) template adnek deploy/helm/adnek --kube-version 1.30.0 -f deploy/helm/adnek/ci/medium-values.yaml"; \
 	  ! $$t --set secrets.valkeyURL= > /dev/null 2>&1 || exit 1; \
 	  ! $$t --set secrets.natsURL= > /dev/null 2>&1 || exit 1; \
 	  ! $$t --set mode=all --set all.replicas=2 > /dev/null 2>&1 || exit 1; \
 	  ! $$t --set mode=both > /dev/null 2>&1 || exit 1; \
+	  ! $$t --set-json 'networkPolicy.metricsFrom=[]' > /dev/null 2>&1 || exit 1; \
 	  echo "helm guards ok"
 
 clean: ## Remove build output (keeps the embed placeholders)

@@ -16,9 +16,10 @@ SELECT id, org_id, name, domain, timezone, currency, visitor_log_enabled, coales
 -- name: ListSitesByOrg :many
 SELECT id, org_id, name, domain, timezone, currency, visitor_log_enabled, coalesce(tracking_host, '')::text AS tracking_host, tracking_host_strict, profile, modules FROM sites WHERE org_id = $1 ORDER BY id;
 
--- SitesByIDs resolves sites to their orgs (the org always comes from the site).
+-- SitesByIDs resolves sites to their orgs (the org always comes from the site), in any org: a pre-org lookup
+-- (adnek_sites_by_ids, migration 00044).
 -- name: SitesByIDs :many
-SELECT id, org_id, name, domain, timezone, currency, visitor_log_enabled, coalesce(tracking_host, '')::text AS tracking_host, tracking_host_strict, profile, modules FROM sites WHERE id = ANY(sqlc.arg(ids)::int[]) ORDER BY id;
+SELECT id, org_id, name, domain, timezone, currency, visitor_log_enabled, coalesce(tracking_host, '')::text AS tracking_host, tracking_host_strict, profile, modules FROM adnek_sites_by_ids(sqlc.arg(ids)::int[]) ORDER BY id;
 
 -- name: GetOrg :one
 SELECT id, name, created_at FROM orgs WHERE id = $1;
@@ -60,3 +61,7 @@ SELECT default_site_profile FROM orgs WHERE id = $1;
 
 -- name: SetOrgDefaultProfile :execrows
 UPDATE orgs SET default_site_profile = $2 WHERE id = $1;
+
+-- ResourceOrg is the org of a resource addressed by id, in any org, 0 if unknown (adnek_resource_org, 00044).
+-- name: ResourceOrg :one
+SELECT COALESCE(adnek_resource_org(sqlc.arg(kind)::text, sqlc.arg(id)::bigint), 0)::integer AS org_id;

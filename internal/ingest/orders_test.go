@@ -3,8 +3,10 @@ package ingest
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
+	"slices"
 	"testing"
 	"time"
 
@@ -15,18 +17,18 @@ import (
 )
 
 type fakeOrders struct {
-	known map[uint32][]string // site → stored order ids
+	known map[uint32][]string // site → order ids stored by visitor 1
 	err   error
 	calls int
 }
 
-func (f *fakeOrders) KnownOrders(_ context.Context, _, siteID uint32, ids []string) (map[string]bool, error) {
+func (f *fakeOrders) KnownOrders(_ context.Context, _, siteID uint32, ids []string) (map[string][]uint64, error) {
 	f.calls++
-	m := map[string]bool{}
+	m := map[string][]uint64{}
 	for _, k := range f.known[siteID] {
 		for _, id := range ids {
 			if k == id {
-				m[id] = true
+				m[id] = []uint64{1}
 			}
 		}
 	}
@@ -64,6 +66,32 @@ func TestDedupOrders(t *testing.T) {
 	if err := handle(NewWorker(&fakeWriter{}, session.NewMemory(30*time.Minute, 0), fakeEnricher{}, log).DedupOrders(failing),
 		[]event.Raw{order(1, "x", 0)}); err == nil {
 		t.Error("a failed lookup must fail the batch")
+	}
+}
+
+// Order ids come from unauthenticated hits: a visitor who sends an order id first must not suppress another
+// visitor's order with that id, while the same visitor's reload is still dropped.
+func TestDedupOrdersPerVisitor(t *testing.T) {
+	log := slog.New(slog.NewTextHandler(io.Discard, nil))
+	t0 := time.Date(2026, 5, 1, 9, 0, 0, 0, time.UTC)
+	order := func(vid uint64, id string) event.Raw {
+		r := raw(1, vid, t0, "https://shop.de/thanks")
+		r.Type, r.Ecommerce = event.TypeOrder, &event.Ecommerce{OrderID: id, Revenue: 10}
+		return r
+	}
+	// "A-1" is stored by visitor 1 (the attacker who claimed it first).
+	batch := []event.Raw{order(2, "A-1"), order(1, "A-1"), order(3, "B-2"), order(3, "B-2"), order(4, "B-2")}
+	w := &fakeWriter{}
+	wk := NewWorker(w, session.NewMemory(30*time.Minute, 0), fakeEnricher{}, log).DedupOrders(&fakeOrders{known: map[uint32][]string{1: {"A-1"}}})
+	if err := handle(wk, batch); err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, e := range w.events {
+		got = append(got, fmt.Sprintf("%s/%d", e.Ecommerce.OrderID, e.VisitorID))
+	}
+	if want := []string{"A-1/2", "B-2/3", "B-2/4"}; !slices.Equal(got, want) {
+		t.Errorf("kept orders %v, want %v", got, want)
 	}
 }
 

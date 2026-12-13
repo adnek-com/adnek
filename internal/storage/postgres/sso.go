@@ -40,20 +40,30 @@ func ssoConnection(r pgdb.SsoConnection) (sso.Connection, error) {
 	return c, nil
 }
 
+// SSOConnection reads an org's connection in that org's scope: sign-in looks it up before anyone is authenticated
+// (the org comes from a verified email domain or the connection id in the state).
 func (db *DB) SSOConnection(ctx context.Context, orgID uint32) (sso.Connection, error) {
 	oid, err := orgID32(orgID)
 	if err != nil {
 		return sso.Connection{}, err
 	}
-	r, err := db.q.SSOConnection(ctx, oid)
+	r, err := db.q.SSOConnection(authz.WithTenant(ctx, orgID), oid)
 	if err != nil {
 		return sso.Connection{}, iamErr("sso connection", err)
 	}
 	return ssoConnection(r)
 }
 
+// SSOConnectionByID resolves the connection's org through a pre-org function (migration 00044), then reads it there.
 func (db *DB) SSOConnectionByID(ctx context.Context, id int64) (sso.Connection, error) {
-	r, err := db.q.SSOConnectionByID(ctx, id)
+	org, err := db.q.SSOConnectionOrg(ctx, id)
+	if err == nil && org == 0 {
+		return sso.Connection{}, iam.ErrNotFound
+	}
+	if err != nil {
+		return sso.Connection{}, iamErr("sso connection org", err)
+	}
+	r, err := db.q.SSOConnectionByID(authz.WithTenant(ctx, uint32(org)), id)
 	if err != nil {
 		return sso.Connection{}, iamErr("sso connection", err)
 	}
@@ -127,7 +137,7 @@ func (db *DB) SSOEnforced(ctx context.Context, orgID uint32) (bool, error) {
 }
 
 func (db *DB) VerifiedDomainOrg(ctx context.Context, domain string) (uint32, error) {
-	id, err := db.q.VerifiedDomainOrg(global(ctx), domain) // which org holds it, whichever is asking
+	id, err := db.q.VerifiedDomainOrg(ctx, domain) // which org holds it, whichever is asking (pre-org function)
 	return uint32(id), iamErr("verified domain", err)
 }
 

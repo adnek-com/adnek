@@ -47,11 +47,17 @@ helm install adnek oci://ghcr.io/adnek-com/charts/adnek --version 0.0.1 \
   outage never restarts pods) and `readinessProbe` (`/readyz`: Postgres, ClickHouse, NATS, Valkey as the role needs).
 - **Migrations** run once per install/upgrade in the `pre-install,pre-upgrade` hook Job, never on pod start
   (`ADNEK_MIGRATE_ON_START=false`), so many replicas never race on the schema.
-- **NetworkPolicy** (`networkPolicy.enabled=true`): HTTP only from `networkPolicy.ingressFrom` (e.g. the ingress
-  controller's namespace), `/metrics` only from `networkPolicy.metricsFrom`; the worker accepts no HTTP traffic.
-  Egress is left open; lock down NATS and Valkey on their side (below). Policies only take effect with a CNI that
-  enforces them (Calico, Cilium, most managed clusters).
-- **Monitoring:** `serviceMonitor.enabled=true` (Prometheus Operator) scrapes port 9090 of every component.
+- **NetworkPolicy** (on by default; `networkPolicy.enabled=false` turns it off): HTTP only from
+  `networkPolicy.ingressFrom` (empty = from anywhere; e.g. the ingress controller's namespace), the metrics port
+  (`/metrics`, unauthenticated) only from `networkPolicy.metricsFrom` (empty = from nowhere); the worker accepts no HTTP
+  traffic. Egress is left open; lock down NATS and Valkey on their side (below). Policies only take effect with a CNI
+  that enforces them (Calico, Cilium, k3s, most managed clusters).
+- **Monitoring:** `serviceMonitor.enabled=true` (Prometheus Operator) scrapes port 9090 of every component; set
+  `networkPolicy.metricsFrom` to Prometheus' namespace with it (the chart refuses to render a ServiceMonitor the
+  NetworkPolicy would block).
+- **Read-only ClickHouse user** (optional, recommended): `secrets.clickhouseReadURL` (or the key
+  `ADNEK_CLICKHOUSE_READ_URL` of `existingSecret`) runs the analytics queries as a user that can only read, within
+  fixed limits; how to create it: [Read-only ClickHouse user](../configuration.md#read-only-clickhouse-user).
 - **Pods** run as user 65532, non-root, read-only root filesystem, no capabilities, RuntimeDefault seccomp, no service
   account token.
 

@@ -221,7 +221,7 @@ Wire format (`POST /api/event`): `type` `product_view` (exactly one item), `cart
 
 | Field | Rule |
 |---|---|
-| `order_id` | 1–100 characters, required for orders. A re-sent order (same site and order id, e.g. a reloaded thank-you page) is dropped by the worker (`adnek_ingest_duplicate_orders_total`). |
+| `order_id` | 1–100 characters, required for orders. An order the same visitor sends again (same site, order id and visitor, e.g. a reloaded thank-you page) is dropped by the worker (`adnek_ingest_duplicate_orders_total`). Another visitor sending the same id is kept as another order, so nobody can claim upcoming order ids to suppress the real ones; cookieless visitor ids change daily, so a reload on a later day counts again. |
 | `revenue`, `subtotal`, `tax`, `shipping`, `discount`, `price` | Numbers from 0 to 10¹². `revenue` is the grand total you report; adnek does not recompute it. |
 | `currency` | ISO 4217 in upper case; defaults to the site currency, and any other currency is rejected (no conversion). |
 | `items` | At most 100. `sku` 1–100 characters, `name` and `category` ≤ 200, `quantity` an integer 1–1,000,000 (default 1). Lines with the same SKU are merged. |
@@ -442,8 +442,9 @@ across domains, list the other domains under Allowed hosts, and copy the snippet
 adnek('setUserId', 'customer-4711') // after login; adnek('setUserId', null) after logout
 ```
 
-adnek stores only a keyed hash of the id, never the id itself. Reports: Traffic › User IDs (needs the visitor-data
-permission).
+adnek stores only a keyed hash of the id, never the id itself. The tracker sends the id only with consent (a stored
+visitor id), so with `data-cookieless` or before consent it never leaves the browser. Reports: Traffic › User IDs
+(needs the visitor-data permission).
 
 ## Troubleshooting
 

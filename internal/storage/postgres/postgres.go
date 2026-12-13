@@ -7,7 +7,6 @@ import (
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
-	"database/sql"
 	"embed"
 	"encoding/base64"
 	"encoding/hex"
@@ -21,7 +20,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
-	_ "github.com/jackc/pgx/v5/stdlib" // database/sql driver "pgx" for goose
+	"github.com/jackc/pgx/v5/stdlib" // database/sql for goose
 	"github.com/pressly/goose/v3"
 	"github.com/pressly/goose/v3/lock"
 
@@ -90,11 +89,15 @@ func (db *DB) Close() { db.Pool.Close() }
 func (db *DB) Ping(ctx context.Context) error { return db.Pool.Ping(ctx) }
 
 // Migrate applies all pending migrations. A Postgres advisory session lock serialises concurrent callers (pods).
+// Migrations see every org (adnek.org_id '*', migration 00044), so a data migration on a tenant table is not
+// emptied by row-level security when the migrating user is not a superuser.
 func Migrate(ctx context.Context, url string) error {
-	sqlDB, err := sql.Open("pgx", url)
+	cc, err := pgx.ParseConfig(url)
 	if err != nil {
-		return fmt.Errorf("postgres migrate: open: %w", err)
+		return fmt.Errorf("postgres migrate: parse url: %w", err)
 	}
+	cc.RuntimeParams[tenantSetting] = "*"
+	sqlDB := stdlib.OpenDB(*cc)
 	defer sqlDB.Close()
 	fsys, err := fs.Sub(migrations, "migrations")
 	if err != nil {

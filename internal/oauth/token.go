@@ -95,6 +95,9 @@ func (s *Server) exchangeCode(w http.ResponseWriter, r *http.Request, cl Client)
 		s.serverError(w, r, err)
 		return
 	}
+	// The code's org (the store found it by the code hash, migration 00047): redeeming, or revoking on reuse, runs
+	// scoped to it under the row-level security of oauth_codes and oauth_grants.
+	ctx = authz.WithTenant(ctx, code.OrgID)
 	if code.UsedAt != nil {
 		s.replay(ctx, r, code.GrantID, code.UserID, code.OrgID, cl.ID, "oauth.code_reuse")
 		tokenError(w, "invalid_grant", "authorization code was already used; the grant has been revoked")
@@ -153,6 +156,7 @@ func (s *Server) refresh(w http.ResponseWriter, r *http.Request, cl Client) {
 		s.serverError(w, r, err)
 		return
 	}
+	ctx = authz.WithTenant(ctx, g.OrgID) // the grant's org: row-level security on oauth_grants (migration 00046)
 	now := s.now()
 	switch {
 	case t.Kind != KindRefresh || g.ClientID != cl.ID || g.RevokedAt != nil:
@@ -236,7 +240,7 @@ func (s *Server) handleRevoke(w http.ResponseWriter, r *http.Request) {
 		_, g, err := s.d.Store.OAuthToken(r.Context(), sha(plain))
 		switch {
 		case err == nil && g.ClientID == c.ID && g.RevokedAt == nil:
-			if err := s.d.Store.RevokeOAuthGrant(r.Context(), g.ID); err != nil {
+			if err := s.d.Store.RevokeOAuthGrant(authz.WithTenant(r.Context(), g.OrgID), g.ID); err != nil {
 				s.serverError(w, r, err)
 				return
 			}

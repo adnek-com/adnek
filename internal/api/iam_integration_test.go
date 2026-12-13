@@ -82,7 +82,7 @@ const pw = "correct horse battery staple"
 
 func newHarness(t *testing.T) *harness {
 	t.Helper()
-	ctx := t.Context()
+	ctx := authz.System(t.Context()) // seeding and checks act as the operator (every org, row-level security)
 	ctr, err := tcpostgres.Run(ctx, "postgres:17-alpine",
 		tcpostgres.WithDatabase("adnek"), tcpostgres.WithUsername("adnek"), tcpostgres.WithPassword("adnek"),
 		tcpostgres.BasicWaitStrategies())
@@ -322,6 +322,8 @@ func TestIAMHandlers(t *testing.T) {
 		h.expect(http.StatusUnprocessableEntity, h.do(viewer, http.MethodPost, path, map[string]any{"org_id": h.org, "name": "t", "scopes": []string{"stats:read"}, "expires_in_days": 400}))
 		h.expect(http.StatusNotFound, h.do(viewer, http.MethodPost, path, map[string]any{"org_id": 999, "name": "t", "scopes": []string{"stats:read"}}))
 		h.expect(http.StatusNotFound, h.do(viewer, http.MethodPost, path, map[string]any{"org_id": h.org, "name": "t", "scopes": []string{"stats:read"}, "site_ids": []int{999}}))
+		// An empty list would be stored as NULL (all sites), the opposite of a restriction.
+		h.expect(http.StatusUnprocessableEntity, h.do(viewer, http.MethodPost, path, map[string]any{"org_id": h.org, "name": "t", "scopes": []string{"stats:read"}, "site_ids": []int{}}))
 		m := h.expect(http.StatusCreated, h.do(viewer, http.MethodPost, path, map[string]any{"org_id": h.org, "name": "t", "scopes": []string{"stats:read"}, "site_ids": []uint32{h.site}}))
 		tok := c(m["token"].(string))
 		patID = m["id"].(float64)
@@ -476,6 +478,37 @@ func TestIAMHandlers(t *testing.T) {
 		if r := h.do(owner, http.MethodPost, rp, nil); r.Code != http.StatusTooManyRequests || r.Header().Get("Retry-After") == "" {
 			t.Errorf("4th resend within an hour = %d %s", r.Code, r.Body)
 		}
+
+		// Inviting or resending an owner invitation is session only with step-up, like promoting to owner: a leaked
+		// token must not plant an owner that outlives its revocation.
+		_, owner2 := h.member("inv-owner2@a.example", authz.RoleOwner, true) // its token's events stay out of owner's audit trail
+		pat := c(h.expect(http.StatusCreated, h.do(owner2, http.MethodPost, "/api/v1/me/tokens",
+			map[string]any{"org_id": h.org, "name": "inv", "scopes": []string{"members:manage"}, "expires_in_days": 30}))["token"].(string))
+		ownerInv := map[string]any{"email": "boss@a.example", "role": "owner"}
+		if p := h.expect(http.StatusForbidden, h.do(pat, http.MethodPost, ip, ownerInv)); p["type"] != authz.ReasonSessionRequired {
+			t.Errorf("owner invitation with a token = %v", p)
+		}
+		h.expect(http.StatusCreated, h.do(pat, http.MethodPost, ip, map[string]any{"email": "pat-viewer@a.example", "role": "viewer"}))
+		if _, err := h.db.Pool.Exec(h.ctx, `UPDATE sessions SET auth_time = now() - interval '1 hour'`); err != nil {
+			t.Fatal(err)
+		}
+		if p := h.expect(http.StatusUnauthorized, h.do(owner, http.MethodPost, ip, ownerInv)); p["type"] != "reauth_required" {
+			t.Errorf("owner invitation with a stale session = %v", p)
+		}
+		owner = session(h.do(owner, http.MethodPost, "/api/v1/auth/reauth", map[string]any{"password": pw}))
+		oid := int64(h.expect(http.StatusCreated, h.do(owner, http.MethodPost, ip, ownerInv))["invitation"].(map[string]any)["id"].(float64))
+		orp := h.orgPath("/invitations/%d/resend", oid)
+		if p := h.expect(http.StatusForbidden, h.do(pat, http.MethodPost, orp, nil)); p["type"] != authz.ReasonSessionRequired {
+			t.Errorf("owner resend with a token = %v", p)
+		}
+		if _, err := h.db.Pool.Exec(h.ctx, `UPDATE sessions SET auth_time = now() - interval '1 hour'`); err != nil {
+			t.Fatal(err)
+		}
+		if p := h.expect(http.StatusUnauthorized, h.do(owner, http.MethodPost, orp, nil)); p["type"] != "reauth_required" {
+			t.Errorf("owner resend with a stale session = %v", p)
+		}
+		owner = session(h.do(owner, http.MethodPost, "/api/v1/auth/reauth", map[string]any{"password": pw}))
+		h.expect(http.StatusOK, h.do(owner, http.MethodPost, orp, nil))
 	})
 
 	t.Run("service accounts and service tokens", func(t *testing.T) {
@@ -489,6 +522,7 @@ func TestIAMHandlers(t *testing.T) {
 		tp := h.orgPath("/service-accounts/%d/tokens", id)
 		h.expect(http.StatusForbidden, h.do(owner, http.MethodPost, tp, map[string]any{"name": "t", "scopes": []string{"members:manage"}}))
 		h.expect(http.StatusUnprocessableEntity, h.do(owner, http.MethodPost, tp, map[string]any{"name": "t", "scopes": []string{"stats:read"}, "never_expires": true}))
+		h.expect(http.StatusUnprocessableEntity, h.do(owner, http.MethodPost, tp, map[string]any{"name": "t", "scopes": []string{"stats:read"}, "site_ids": []int{}}))
 		tok := h.expect(http.StatusCreated, h.do(owner, http.MethodPost, tp, map[string]any{"name": "t", "scopes": []string{"stats:read", "goals:write"}, "expires_in_days": 30}))
 		if !strings.HasPrefix(tok["token"].(string), "adks_") || tok["kind"] != "service" {
 			t.Errorf("service token = %v", tok)

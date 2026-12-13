@@ -13,6 +13,7 @@ import (
 	"math/big"
 	"net/http"
 	"net/http/httptest"
+	"net/netip"
 	"net/url"
 	"strings"
 	"sync"
@@ -117,7 +118,9 @@ func (s *stack) ssoLogin(idp *testIdP, email, sub string) string {
 // TestSSOEndToEnd: an owner configures OIDC and a verified domain, a new user signs in through the IdP (JIT), then
 // "SSO required" sends password sessions of domain members to SSO while owners keep their password (break-glass).
 func TestSSOEndToEnd(t *testing.T) {
-	t.Setenv("ADNEK_SSO_PRIVATE_ISSUERS", "true") // the test IdP listens on 127.0.0.1
+	t.Setenv("ADNEK_SSO_PRIVATE_ISSUERS", "true")        // http issuer
+	testSSOAllow = func(netip.Addr) bool { return true } // the test IdP listens on 127.0.0.1 (loopback stays blocked)
+	t.Cleanup(func() { testSSOAllow = nil })
 	s := startStack(t)
 	idp := newTestIdP(t)
 	tok, _ := s.svc.SetupToken(s.ctx)

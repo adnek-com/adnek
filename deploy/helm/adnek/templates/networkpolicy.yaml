@@ -1,10 +1,12 @@
 {{- if .Values.networkPolicy.enabled }}
-{{- /* Ingress only: HTTP for serving components, metrics for all. Kubelet probes come from the node and are not
-       subject to NetworkPolicy on common CNIs. Egress stays open (datastore locations differ per cluster). */ -}}
+{{- /* Ingress only: HTTP for serving components (from ingressFrom, empty = anywhere), metrics only from metricsFrom
+       (empty = nobody: /metrics and /internal/tls-allowed are unauthenticated). Kubelet probes come from the node and
+       are not subject to NetworkPolicy on common CNIs. Egress stays open (datastore locations differ per cluster). */ -}}
 {{- $root := . -}}
 {{- $np := .Values.networkPolicy -}}
 {{- range $name, $c := include "adnek.components" . | fromYaml }}
 {{- if $c.enabled }}
+{{- $http := ne $c.roles "worker" }}
 ---
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
@@ -19,19 +21,23 @@ spec:
       {{- include "adnek.selectorLabels" $root | nindent 6 }}
       app.kubernetes.io/component: {{ $name }}
   policyTypes: [Ingress]
+  {{- if not (or $http $np.metricsFrom) }}
+  ingress: []
+  {{- else }}
   ingress:
-    {{- if ne $c.roles "worker" }}
+    {{- if $http }}
     - ports: [{ port: http }]
       {{- with $np.ingressFrom }}
       from:
         {{- toYaml . | nindent 8 }}
       {{- end }}
     {{- end }}
+    {{- with $np.metricsFrom }}
     - ports: [{ port: metrics }]
-      {{- with $np.metricsFrom }}
       from:
         {{- toYaml . | nindent 8 }}
-      {{- end }}
+    {{- end }}
+  {{- end }}
 {{- end }}
 {{- end }}
 {{- end }}

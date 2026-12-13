@@ -66,8 +66,13 @@ chart are signed with cosign; verify them as shown in [deploy/README.md](deploy/
 
 Still open, by design for now:
 
-- Postgres row-level security is a first, fail-open stage: it is enforced for tokens, MCP and organization routes, not
-  yet for browser sessions on site routes, the collector or background jobs. The application check
-  (`authz`) and the `org_id` predicate in every ClickHouse query remain the primary isolation.
-- Sign-in and abuse rate limits are counted per process; with several api replicas they allow proportionally more
-  attempts ([Configuration › Abuse limits](docs/configuration.md#abuse-limits)).
+- Postgres row-level security fails closed: every request is scoped to the one organization it is authorized on, and
+  a query without that scope sees no tenant rows. Background jobs and admin commands work across organizations by
+  design (system scope); the instance-wide audit log and the personal tokens on your own account are the two
+  request paths that read several organizations in one query. Superusers skip row-level security, so it holds only when the
+  app may switch to the role `adnek_app` or does not connect as a superuser; adnek logs a warning at startup
+  otherwise. The application check (`authz`) and the `org_id` predicate in every ClickHouse query remain the
+  primary isolation.
+- Without `ADNEK_VALKEY_URL`, sign-in and abuse rate limits are counted per process; with several api replicas they
+  allow proportionally more attempts. With Valkey they are shared, and fall back to per-process counts while Valkey
+  is unreachable ([Configuration › Abuse limits](docs/configuration.md#abuse-limits)).

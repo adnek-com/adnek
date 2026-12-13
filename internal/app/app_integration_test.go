@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"net"
 	"net/http"
+	"strings"
 	"testing"
 	"time"
 
@@ -16,6 +17,7 @@ import (
 	tcclickhouse "github.com/testcontainers/testcontainers-go/modules/clickhouse"
 	tcpostgres "github.com/testcontainers/testcontainers-go/modules/postgres"
 
+	"github.com/adnek-com/adnek/internal/authz"
 	"github.com/adnek-com/adnek/internal/config"
 	"github.com/adnek-com/adnek/internal/storage/postgres"
 )
@@ -36,8 +38,12 @@ func TestEndToEnd(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// With the read-only user of deploy/compose: every query below reads through it, inserts and rollups do not.
 	chc, err := tcclickhouse.Run(ctx, "clickhouse/clickhouse-server:25.8-alpine",
-		tcclickhouse.WithDatabase("adnek"), tcclickhouse.WithUsername("adnek"), tcclickhouse.WithPassword("adnek"))
+		tcclickhouse.WithDatabase("adnek"), tcclickhouse.WithUsername("adnek"), tcclickhouse.WithPassword("adnek"),
+		testcontainers.WithEnv(map[string]string{"ADNEK_READER_PASSWORD": "reader"}),
+		testcontainers.WithFiles(testcontainers.ContainerFile{HostFilePath: "../../deploy/compose/clickhouse-reader.xml",
+			ContainerFilePath: "/etc/clickhouse-server/users.d/adnek-reader.xml", FileMode: 0o644}))
 	testcontainers.CleanupContainer(t, chc)
 	if err != nil {
 		t.Fatal(err)
@@ -46,6 +52,11 @@ func TestEndToEnd(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	readURL := strings.Replace(chURL, "//adnek:adnek@", "//adnek_reader:reader@", 1)
+	if readURL == chURL {
+		t.Fatalf("unexpected ClickHouse URL %s", chURL)
+	}
+	t.Setenv("ADNEK_CLICKHOUSE_READ_URL", readURL)
 
 	l, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
@@ -76,20 +87,21 @@ func TestEndToEnd(t *testing.T) {
 	if err := postgres.Migrate(ctx, pgURL); err != nil {
 		t.Fatal(err)
 	}
+	sys := authz.System(ctx) // seeding and checks act as the operator (every org, row-level security)
 	db, err := postgres.Open(ctx, pgURL)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer db.Close()
-	org, err := db.CreateOrg(ctx, "Acme")
+	org, err := db.CreateOrg(sys, "Acme")
 	if err != nil {
 		t.Fatal(err)
 	}
-	site, err := db.CreateSite(ctx, org.ID, "Web", "example.com", "UTC", "")
+	site, err := db.CreateSite(sys, org.ID, "Web", "example.com", "UTC", "")
 	if err != nil {
 		t.Fatal(err)
 	}
-	token, _, err := db.CreateAPIToken(ctx, org.ID, "e2e", []string{"read:stats"})
+	token, _, err := db.CreateAPIToken(sys, org.ID, "e2e", []string{"read:stats"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -97,7 +109,7 @@ func TestEndToEnd(t *testing.T) {
 		t.Fatal(err)
 	}
 	var owner *int64
-	if err := db.Pool.QueryRow(ctx, `SELECT service_account_id FROM api_tokens WHERE name = 'e2e'`).Scan(&owner); err != nil || owner == nil {
+	if err := db.Pool.QueryRow(sys, `SELECT service_account_id FROM api_tokens WHERE name = 'e2e'`).Scan(&owner); err != nil || owner == nil {
 		t.Fatalf("legacy token not migrated to a service account: %v %v", owner, err)
 	}
 

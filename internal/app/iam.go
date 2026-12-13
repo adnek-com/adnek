@@ -38,7 +38,7 @@ func migratePostgres(ctx context.Context, url string, log *slog.Logger) error {
 	if err != nil {
 		return err
 	}
-	n, err := svc.MigrateLegacyTokens(ctx)
+	n, err := svc.MigrateLegacyTokens(authz.System(ctx)) // a migration step: every org
 	if err != nil {
 		return fmt.Errorf("migrate legacy tokens: %w", err)
 	}
@@ -51,6 +51,10 @@ func migratePostgres(ctx context.Context, url string, log *slog.Logger) error {
 // testOAuthDeps lets integration tests adjust the OAuth collaborators (a CIMD client that reaches loopback).
 // ponytail: package-level test seam; Run takes no options yet. Never set outside tests.
 var testOAuthDeps func(*oauth.Deps)
+
+// testSSOAllow replaces the SSO egress guard in integration tests (the test IdP listens on loopback, which
+// ADNEK_SSO_PRIVATE_ISSUERS does not open). Never set outside tests.
+var testSSOAllow func(netip.Addr) bool
 
 // identity is the IAM side of the api and mcp roles: user management, authentication, audit log and email.
 type identity struct {
@@ -121,7 +125,10 @@ func newIdentity(cfg config.Config, pg *postgres.DB, log *slog.Logger) (identity
 		}
 		allow := egress.PublicIP
 		if cfg.SSOPrivateIssuers { // self-hosted IdPs on the internal network (Keycloak, ADFS)
-			allow = func(netip.Addr) bool { return true }
+			allow = egress.InternalIP // still not loopback, link-local or cloud metadata
+		}
+		if testSSOAllow != nil {
+			allow = testSSOAllow
 		}
 		if id.sso, err = sso.New(pg, svc, sso.Config{
 			BaseURL: cfg.BaseURL, Sealer: sealer, HTTP: egress.NewClient(10*time.Second, allow, nil), AllowHTTP: cfg.SSOPrivateIssuers,

@@ -12,9 +12,9 @@ import (
 	"github.com/adnek-com/adnek/internal/event"
 )
 
-// OrderStore tells which order ids of a site are already stored (ClickHouse in production).
+// OrderStore tells which order ids of a site are already stored, and by which visitors (ClickHouse in production).
 type OrderStore interface {
-	KnownOrders(ctx context.Context, orgID, siteID uint32, ids []string) (map[string]bool, error)
+	KnownOrders(ctx context.Context, orgID, siteID uint32, ids []string) (map[string][]uint64, error)
 }
 
 // EventStore tells which event ids of a site are already stored in [from, to] (ClickHouse in production).
@@ -25,7 +25,7 @@ type EventStore interface {
 var (
 	duplicateOrdersTotal = promauto.NewCounter(prometheus.CounterOpts{
 		Name: "adnek_ingest_duplicate_orders_total",
-		Help: "Order events dropped because their order id was already tracked for the site (reloaded thank-you pages).",
+		Help: "Order events dropped because their visitor already sent the order id on the site (reloaded thank-you pages).",
 	})
 	redeliveredKnownTotal = promauto.NewCounter(prometheus.CounterOpts{
 		Name: "adnek_ingest_redelivered_known_total",
@@ -33,8 +33,14 @@ var (
 	})
 )
 
-// DedupOrders makes the worker drop orders whose (site, order id) is already stored, is in a batch whose write is
-// still running, or appears earlier in the batch: a reloaded thank-you page must not count an order twice.
+// DedupOrders makes the worker drop orders whose (site, order id, visitor) is already stored, is in a batch whose
+// write is still running, or appears earlier in the batch: a reloaded thank-you page must not count an order twice.
+// The visitor is part of the key because order ids come from unauthenticated hits: a key of (site, order id) alone
+// let anyone claim upcoming order ids first and so suppress the real orders. A visitor whose id changed in between
+// (cookieless ids rotate daily) counts a reload again.
+// ponytail: ecommerce_items is keyed by (site, order id, sku), so the items of two visitors' orders with the same
+// id collapse on merge (the events rows, and so revenue and order counts, stay apart); a visitor column in that
+// sort key would need a table rebuild.
 // ponytail: two workers handling the same order id in the same moment both write it; ecommerce_items collapses
 // the items on merge, the events row stays. Route a site's events to one consumer if that ever matters.
 func (w *Worker) DedupOrders(s OrderStore) *Worker {
@@ -116,10 +122,11 @@ func maxTime(a, b time.Time) time.Time {
 	return a
 }
 
-// orderKey is an order of a site.
+// orderKey is an order of a site, as sent by one visitor.
 type orderKey struct {
 	site
-	id string
+	id      string
+	visitor uint64
 }
 
 // newOrders returns batch without re-sent orders (in place) and the orders it kept, which count as pending until
@@ -139,13 +146,17 @@ func (w *Worker) newOrders(ctx context.Context, batch []event.Raw) ([]event.Raw,
 	if len(ids) == 0 {
 		return batch, nil, nil
 	}
-	known := map[site]map[string]bool{}
+	known := map[orderKey]bool{}
 	for k, list := range ids {
 		m, err := w.orders.KnownOrders(ctx, k.org, k.id, list)
 		if err != nil {
 			return nil, nil, fmt.Errorf("look up orders: %w", err)
 		}
-		known[k] = m
+		for id, vids := range m {
+			for _, v := range vids {
+				known[orderKey{k, id, v}] = true
+			}
+		}
 	}
 	w.mu.Lock()
 	defer w.mu.Unlock()
@@ -153,12 +164,12 @@ func (w *Worker) newOrders(ctx context.Context, batch []event.Raw) ([]event.Raw,
 	var added []orderKey
 	for _, r := range batch {
 		if r.Type == event.TypeOrder && r.Ecommerce != nil {
-			k := orderKey{site{r.OrgID, r.SiteID}, r.Ecommerce.OrderID}
-			if known[k.site][k.id] || w.pending[k] {
+			k := orderKey{site{r.OrgID, r.SiteID}, r.Ecommerce.OrderID, r.VisitorID}
+			if known[k] || w.pending[k] {
 				duplicateOrdersTotal.Inc()
 				continue
 			}
-			known[k.site][k.id] = true // a second copy in the same batch
+			known[k] = true // a second copy in the same batch
 			if w.pending == nil {
 				w.pending = map[orderKey]bool{}
 			}

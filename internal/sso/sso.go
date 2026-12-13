@@ -403,6 +403,15 @@ func emailDomain(email string) string {
 	return d
 }
 
+// domainVerified reports whether domain is verified by org.
+func (s *Service) domainVerified(ctx context.Context, domain string, org uint32) (bool, error) {
+	o, err := s.store.VerifiedDomainOrg(ctx, domain)
+	if errors.Is(err, iam.ErrNotFound) {
+		return false, nil
+	}
+	return err == nil && o == org, err
+}
+
 func randomString() string {
 	b := make([]byte, 32)
 	_, _ = rand.Read(b)

@@ -220,7 +220,7 @@ type Server struct {
 	cimd       *http.Client
 	dcrLimiter *iam.Limiter
 	// cimdLimiter bounds uncached metadata document fetches per client address.
-	// ponytail: per process like every iam.Limiter; replicas multiply the limit.
+	// Shared across replicas through Valkey when configured, like every iam.Limiter.
 	cimdLimiter *iam.Limiter
 	now         func() time.Time
 }
@@ -250,7 +250,7 @@ func New(cfg Config, d Deps) (*Server, error) {
 	}
 	return &Server{
 		cfg: cfg, d: d, issuer: cfg.BaseURL, mcp: cfg.BaseURL + "/mcp", api: cfg.BaseURL + "/api/v1",
-		cimd: cimd, dcrLimiter: iam.NewLimiter(10, time.Hour), cimdLimiter: iam.NewLimiter(cimdFetchLimit, cimdFetchWindow),
+		cimd: cimd, dcrLimiter: iam.NewLimiter("dcr_ip", 10, time.Hour), cimdLimiter: iam.NewLimiter("cimd_fetch", cimdFetchLimit, cimdFetchWindow),
 		now: time.Now,
 	}, nil
 }

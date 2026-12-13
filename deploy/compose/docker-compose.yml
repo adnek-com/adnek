@@ -28,8 +28,12 @@ services:
       ADNEK_BASE_URL: ${ADNEK_BASE_URL:-http://localhost:8080}
       ADNEK_TRUSTED_PROXIES: ${ADNEK_TRUSTED_PROXIES:-}
       ADNEK_LOG_LEVEL: ${ADNEK_LOG_LEVEL:-info}
+      # /metrics and /internal/tls-allowed (Caddy's on-demand TLS ask) on the compose network only; never published.
+      ADNEK_METRICS_ADDR: ":9090"
       ADNEK_POSTGRES_URL: postgres://adnek:${ADNEK_DB_PASSWORD}@postgres:5432/adnek?sslmode=disable
       ADNEK_CLICKHOUSE_URL: clickhouse://adnek:${ADNEK_DB_PASSWORD}@clickhouse:9000/adnek
+      # Analytics reads use the read-only user of clickhouse-reader.xml (password: ADNEK_DB_READER_PASSWORD, else the DB password).
+      ADNEK_CLICKHOUSE_READ_URL: clickhouse://adnek_reader:${ADNEK_DB_READER_PASSWORD:-${ADNEK_DB_PASSWORD}}@clickhouse:9000/adnek
       ADNEK_NATS_DATA_DIR: /data/nats
       ADNEK_GEOIP_PATH: ${ADNEK_GEOIP_PATH:-}
       # 32 random bytes, base64 (openssl rand -base64 32). Without it TOTP and passkeys are unavailable.
@@ -89,8 +93,10 @@ services:
       CLICKHOUSE_DB: adnek
       CLICKHOUSE_USER: adnek
       CLICKHOUSE_PASSWORD: *db-password
+      ADNEK_READER_PASSWORD: ${ADNEK_DB_READER_PASSWORD:-${ADNEK_DB_PASSWORD}}
     volumes:
       - clickhouse-data:/var/lib/clickhouse
+      - ./clickhouse-reader.xml:/etc/clickhouse-server/users.d/adnek-reader.xml:ro
     ulimits:
       nofile: { soft: 262144, hard: 262144 }
     # Query via the container's own hostname (its network IP), not localhost: on a fresh volume the entrypoint

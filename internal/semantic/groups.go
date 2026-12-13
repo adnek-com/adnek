@@ -3,11 +3,14 @@ package semantic
 import (
 	"cmp"
 	"context"
+	"errors"
 	"fmt"
+	"math"
 	"slices"
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/adnek-com/adnek/internal/sites"
 )
@@ -221,13 +224,8 @@ func (e *Engine) scanRows(ctx context.Context, sql string, args []any, each func
 	return rows.Err()
 }
 
-// GroupFunnelStep is one step of a cross-site funnel: a pageview on a member, optionally under a path prefix, or a
-// goal of that member.
-type GroupFunnelStep struct {
-	SiteID uint32 `json:"site_id" doc:"The member site of the step."`
-	Path   string `json:"path,omitempty" maxLength:"1024" doc:"Optional: a pageview whose path starts with this, e.g. /blog/. Empty: any pageview on the site."`
-	GoalID int64  `json:"goal_id,omitempty" doc:"Optional instead of path: a conversion of this goal of the site."`
-}
+// GroupFunnelStep is one step of a cross-site funnel (sites.GroupFunnelStep, the type saved funnels store).
+type GroupFunnelStep = sites.GroupFunnelStep
 
 // GroupFunnelQuery asks for a cross-site funnel.
 type GroupFunnelQuery struct {
@@ -236,11 +234,19 @@ type GroupFunnelQuery struct {
 	Timezone   string            `json:"timezone,omitempty" doc:"IANA time zone of the day boundaries; default UTC."`
 	WindowDays int               `json:"window_days,omitempty" doc:"All steps must happen within this many days of the first; default 7, 1-30."`
 	Steps      []GroupFunnelStep `json:"steps" minItems:"2" maxItems:"10" nullable:"false"`
+	// Compare is the comparison period of a saved funnel's run (runGroupFunnel), computed with the same call.
+	Compare *FunnelPeriod `json:"-"`
+}
+
+// GroupFunnelFigures are a cross-site funnel's people per step in one period.
+type GroupFunnelFigures struct {
+	Steps []GroupFunnelStepResult `json:"steps" nullable:"false"`
 }
 
 // GroupFunnelResult is a cross-site funnel: people per step, in order.
 type GroupFunnelResult struct {
-	Steps []GroupFunnelStepResult `json:"steps" nullable:"false"`
+	GroupFunnelFigures
+	Previous *GroupFunnelFigures `json:"previous,omitempty" doc:"The comparison period (runGroupFunnel with compare)."`
 }
 
 // GroupFunnelStepResult is one step's figures.
@@ -253,45 +259,79 @@ type GroupFunnelStepResult struct {
 // GroupFunnelFunc computes a cross-site funnel (Engine.GroupFunnel); querylimit wraps it.
 type GroupFunnelFunc func(ctx context.Context, orgID uint32, siteIDs []uint32, q GroupFunnelQuery) (*GroupFunnelResult, error)
 
+// CheckGroupFunnel validates a cross-site funnel against its group: 2-10 steps, a window of 1-30 days (0 = the
+// default), each step on a member site, a goal step's goal a goal of that same site (goals: the org's goals,
+// archived ones included), paths and labels within their limits. Errors wrap ErrInvalidQuery. Saving and running
+// a funnel both use it.
+func CheckGroupFunnel(steps []GroupFunnelStep, windowDays int, siteIDs []uint32, goals []sites.Goal) error {
+	if windowDays < 0 || windowDays > sites.MaxGroupFunnelWin {
+		return invalid("window_days must be 1-%d", sites.MaxGroupFunnelWin)
+	}
+	if len(steps) < 2 || len(steps) > maxGroupFunnelSteps {
+		return invalid("a funnel needs 2-%d steps", maxGroupFunnelSteps)
+	}
+	for i, s := range steps {
+		if !slices.Contains(siteIDs, s.SiteID) {
+			return invalid("step %d: site %d is not in the group", i+1, s.SiteID)
+		}
+		if s.GoalID != 0 && !slices.ContainsFunc(goals, func(g sites.Goal) bool { return g.ID == s.GoalID && g.SiteID == s.SiteID }) {
+			return invalid("step %d: unknown goal %d of site %d", i+1, s.GoalID, s.SiteID)
+		}
+		if len(s.Path) > sites.MaxGroupFunnelPath {
+			return invalid("step %d: path too long", i+1)
+		}
+		if utf8.RuneCountInString(s.Label) > sites.MaxStepLabel {
+			return invalid("step %d: label too long", i+1)
+		}
+	}
+	return nil
+}
+
 // GroupFunnel counts the people of siteIDs (one group's members) who did the steps in order within the window,
-// joined by visitor id across the sites (windowFunnel per visitor).
+// joined by visitor id across the sites (windowFunnel per visitor); with q.Compare also for that period.
 func (e *Engine) GroupFunnel(ctx context.Context, orgID uint32, siteIDs []uint32, q GroupFunnelQuery) (*GroupFunnelResult, error) {
-	start, end, _, _, err := parsePeriod(q.From, q.To, q.Timezone, journeysMaxDays)
-	if err != nil {
-		return nil, err
-	}
-	days := cmp.Or(q.WindowDays, defaultAssistDays)
-	if days < 1 || days > maxAssistDays {
-		return nil, invalid("window_days must be 1-%d", maxAssistDays)
-	}
-	if len(q.Steps) < 2 || len(q.Steps) > maxGroupFunnelSteps {
-		return nil, invalid("a funnel needs 2-%d steps", maxGroupFunnelSteps)
-	}
-	scope, scopeArgs := eventScope(orgID, siteIDs, start, end)
 	var goals []sites.Goal
 	if e.goals != nil && slices.ContainsFunc(q.Steps, func(s GroupFunnelStep) bool { return s.GoalID != 0 }) {
+		var err error
 		if goals, err = e.goals.get(ctx, orgID, true); err != nil {
 			return nil, fmt.Errorf("load goals: %w", err)
 		}
 	}
+	if err := CheckGroupFunnel(q.Steps, q.WindowDays, siteIDs, goals); err != nil {
+		return nil, err
+	}
+	steps, err := e.groupFunnel(ctx, orgID, siteIDs, q, q.From, q.To, goals)
+	if err != nil {
+		return nil, err
+	}
+	out := &GroupFunnelResult{GroupFunnelFigures: GroupFunnelFigures{Steps: steps}}
+	if q.Compare != nil {
+		prev, err := e.groupFunnel(ctx, orgID, siteIDs, q, q.Compare.From, q.Compare.To, goals)
+		if err != nil {
+			return nil, err
+		}
+		out.Previous = &GroupFunnelFigures{Steps: prev}
+	}
+	return out, nil
+}
+
+// groupFunnel runs a checked cross-site funnel over from-to.
+func (e *Engine) groupFunnel(ctx context.Context, orgID uint32, siteIDs []uint32, q GroupFunnelQuery, from, to string, goals []sites.Goal) ([]GroupFunnelStepResult, error) {
+	start, end, _, _, err := parsePeriod(from, to, q.Timezone, journeysMaxDays)
+	if err != nil {
+		return nil, err
+	}
+	days := cmp.Or(q.WindowDays, defaultAssistDays)
+	scope, scopeArgs := eventScope(orgID, siteIDs, start, end)
 	conds := make([]string, len(q.Steps))
 	var condArgs []any
 	for i, s := range q.Steps {
-		if !slices.Contains(siteIDs, s.SiteID) {
-			return nil, invalid("step %d: site %d is not in the group", i+1, s.SiteID)
-		}
 		switch {
 		case s.GoalID != 0:
 			j := slices.IndexFunc(goals, func(g sites.Goal) bool { return g.ID == s.GoalID && g.SiteID == s.SiteID })
-			if j < 0 {
-				return nil, invalid("step %d: unknown goal %d of site %d", i+1, s.GoalID, s.SiteID)
-			}
-			c, a := goalCondition(goals[j], scope, scopeArgs)
+			c, a := goalCondition(goals[j], scope, scopeArgs) // CheckGroupFunnel found it
 			conds[i], condArgs = c, append(condArgs, a...)
 		case s.Path != "":
-			if len(s.Path) > maxValueLen {
-				return nil, invalid("step %d: path too long", i+1)
-			}
 			conds[i], condArgs = "(site_id = ? AND type = 'pageview' AND startsWith(path, ?))", append(condArgs, s.SiteID, s.Path)
 		default:
 			conds[i], condArgs = "(site_id = ? AND type = 'pageview')", append(condArgs, s.SiteID)
@@ -315,13 +355,56 @@ func (e *Engine) GroupFunnel(ctx context.Context, orgID uint32, siteIDs []uint32
 	}); err != nil {
 		return nil, fmt.Errorf("group funnel: %w", err)
 	}
-	out := &GroupFunnelResult{Steps: make([]GroupFunnelStepResult, len(q.Steps))}
+	out := make([]GroupFunnelStepResult, len(q.Steps))
 	for i, s := range q.Steps {
 		r := GroupFunnelStepResult{GroupFunnelStep: s, People: reached[i+1]}
 		if reached[1] > 0 {
 			r.Rate = float64(reached[i+1]*1000/reached[1]) / 10
 		}
-		out.Steps[i] = r
+		out[i] = r
+	}
+	return out, nil
+}
+
+// GroupFunnelHeadline is the headline of one saved cross-site funnel of a batch run (the group's funnel list).
+type GroupFunnelHeadline struct {
+	Entered    uint64  `json:"entered" doc:"People who reached step 1."`
+	Completed  uint64  `json:"completed" doc:"People who reached the last step."`
+	Conversion float64 `json:"conversion" doc:"completed / entered (0-1, 4 decimals)."`
+	Error      string  `json:"error,omitempty" doc:"Why this funnel could not be computed (e.g. a step's site left the group); its figures are 0."`
+}
+
+// GroupFunnelBatchFunc computes headlines (Engine.GroupFunnelBatch); querylimit wraps it.
+type GroupFunnelBatchFunc func(ctx context.Context, orgID uint32, siteIDs []uint32, qs []GroupFunnelQuery) ([]GroupFunnelHeadline, error)
+
+// GroupFunnelBatch computes the headlines of up to FunnelBatchMax cross-site funnels of one group, one after the
+// other. A funnel that cannot be computed (ErrInvalidQuery, e.g. a step's site left the group) gets Error; any
+// other error fails the batch.
+func (e *Engine) GroupFunnelBatch(ctx context.Context, orgID uint32, siteIDs []uint32, qs []GroupFunnelQuery) ([]GroupFunnelHeadline, error) {
+	if len(qs) > FunnelBatchMax {
+		return nil, invalid("at most %d funnels per batch", FunnelBatchMax)
+	}
+	out := make([]GroupFunnelHeadline, len(qs))
+	if len(qs) > 0 { // a bad period fails the batch, not each funnel
+		if _, _, _, _, err := parsePeriod(qs[0].From, qs[0].To, qs[0].Timezone, journeysMaxDays); err != nil {
+			return nil, err
+		}
+	}
+	// ponytail: sequential per funnel in one slot; one ClickHouse query if lists grow.
+	for i, q := range qs {
+		r, err := e.GroupFunnel(ctx, orgID, siteIDs, q)
+		if errors.Is(err, ErrInvalidQuery) {
+			out[i].Error = strings.TrimPrefix(err.Error(), ErrInvalidQuery.Error()+": ")
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		h := &out[i]
+		h.Entered, h.Completed = r.Steps[0].People, r.Steps[len(r.Steps)-1].People
+		if h.Entered > 0 {
+			h.Conversion = math.Round(float64(h.Completed)/float64(h.Entered)*1e4) / 1e4
+		}
 	}
 	return out, nil
 }

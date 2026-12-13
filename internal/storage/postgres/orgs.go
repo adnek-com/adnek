@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strconv"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -24,6 +25,9 @@ func (db *DB) CreateOrgWithOwner(ctx context.Context, name string, userID int64)
 			return fmt.Errorf("create org: %w", err)
 		}
 		id = o.ID
+		if err := scopeTx(ctx, tx, strconv.Itoa(int(o.ID))); err != nil { // the new org (row-level security)
+			return err
+		}
 		err = q.AddMembership(ctx, pgdb.AddMembershipParams{OrgID: o.ID, UserID: userID, Role: string(authz.RoleOwner), CreatedBy: pgtype.Int8{Int64: userID, Valid: true}})
 		if err != nil {
 			return fmt.Errorf("add owner: %w", err)

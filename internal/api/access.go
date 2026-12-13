@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"math"
 	"net/http"
 	"strconv"
 	"strings"
@@ -187,11 +188,16 @@ func (h *handlers) authMiddleware() func(huma.Context, func(huma.Context)) {
 			hctx.SetHeader("Sunset", auth.Sunset)
 		}
 		ctx = authz.WithPrincipal(ctx, p)
-		// Row-level security: org-bound credentials are scoped to their org by authz.Tenant; a session
-		// on an org route to the org in the path. It only narrows; a missing org filter in a query then still
-		// cannot reach another tenant's rows.
-		if org, err := strconv.ParseUint(hctx.Param("org_id"), 10, 32); err == nil && p.OrgID == 0 && org != 0 {
-			ctx = authz.WithTenant(ctx, uint32(org))
+		// Row-level security (fail-closed): an org-bound credential is scoped to its org by authz.Tenant. Any other
+		// request starts with no org, so tenant tables look empty, and is scoped to the org an authorization allowed
+		// (require); on an org route of a member, to the org in the path at once.
+		if p.OrgID == 0 {
+			ctx = authz.WithRequestTenant(ctx)
+			if org, ok := h.pathOrg(ctx, hctx); ok {
+				if _, member := p.Grants.Orgs[org]; member {
+					authz.Scope(ctx, org)
+				}
+			}
 		}
 		if sess != nil {
 			ctx = auth.WithSession(ctx, sess)
@@ -240,6 +246,7 @@ func (h *handlers) require(ctx context.Context, perm authz.Permission, r authz.R
 		}
 		return p, decisionError(d)
 	}
+	authz.Scope(ctx, r.OrgID) // row-level security: the request now reads and writes this org
 	h.touchOrg(ctx, p, r.OrgID)
 	return p, nil
 }
@@ -296,7 +303,8 @@ func (h *handlers) site(ctx context.Context, perm authz.Permission, id uint32, f
 	return p, s, err
 }
 
-// readableOrgs is where a principal may look for sites: the token's org, or every org of a session user.
+// readableOrgs is where a principal may look for sites: the token's org, or every org of a session user. A
+// handler that walks them reads each with authz.WithTenant(ctx, org): a session request spans its orgs one at a time.
 func readableOrgs(p authz.Principal) []uint32 {
 	if p.OrgID != 0 {
 		return []uint32{p.OrgID}
@@ -349,4 +357,55 @@ func (h *handlers) needIAM() error {
 		return huma.Error503ServiceUnavailable("user management is not available")
 	}
 	return nil
+}
+
+// ResourceOrgStore resolves the org of a resource addressed by id, in any org (a pre-org lookup; 0 = unknown).
+type ResourceOrgStore interface {
+	ResourceOrg(ctx context.Context, kind string, id int64) (uint32, error)
+}
+
+// pathResources are the routes that address a resource by id without its org or site in the path: the request is
+// scoped to the resource's org (for a member) before the handler reads it. Site routes are scoped by h.site.
+var pathResources = []struct{ prefix, param, kind string }{
+	{"/api/v1/dashboards/{id}", "id", "dashboard"},
+	{"/api/v1/segments/{id}", "id", "segment"},
+	{"/api/v1/annotations/{id}", "id", "annotation"},
+	{"/api/v1/custom-reports/{id}", "id", "custom_report"},
+	{"/api/v1/site-groups/{groupId}", "groupId", "site_group"},
+}
+
+// pathOrg is the org a request path names: the org of an org route (/api/v1/orgs/{org_id}/… or /api/v1/orgs/{id}/…),
+// or the org of the resource of a pathResources route.
+func (h *handlers) pathOrg(ctx context.Context, hctx huma.Context) (uint32, bool) {
+	op := hctx.Operation()
+	if op == nil {
+		return 0, false
+	}
+	param, kind := "org_id", ""
+	if strings.HasPrefix(op.Path, "/api/v1/orgs/{id}") {
+		param = "id"
+	}
+	for _, r := range pathResources {
+		if strings.HasPrefix(op.Path, r.prefix) {
+			param, kind = r.param, r.kind
+		}
+	}
+	id, err := strconv.ParseInt(hctx.Param(param), 10, 64)
+	if err != nil || id <= 0 {
+		return 0, false
+	}
+	if kind == "" {
+		if id > math.MaxUint32 {
+			return 0, false
+		}
+		return uint32(id), true
+	}
+	if h.o.ResourceOrgs == nil {
+		return 0, false
+	}
+	org, err := h.o.ResourceOrgs.ResourceOrg(ctx, kind, id)
+	if err != nil {
+		slog.WarnContext(ctx, "resolve resource org", "kind", kind, "err", err) // the request stays unscoped: 404
+	}
+	return org, org != 0
 }

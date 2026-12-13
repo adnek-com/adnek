@@ -45,7 +45,7 @@ func email(prefix string) string { return fmt.Sprintf("%s%d@example.com", prefix
 
 func setup(t *testing.T) env {
 	t.Helper()
-	ctx := t.Context()
+	ctx := authz.System(t.Context()) // seeding and checks act as the operator (every org, row-level security)
 	ctr, err := tcpostgres.Run(ctx, "postgres:17-alpine",
 		tcpostgres.WithDatabase("adnek"), tcpostgres.WithUsername("adnek"), tcpostgres.WithPassword("adnek"),
 		tcpostgres.BasicWaitStrategies())
@@ -211,6 +211,30 @@ func TestIntegration(t *testing.T) {
 		if _, err := e.svc.LoginPassword(e.ctx, u.Email, password, client); !errors.As(err, &rl) || rl.RetryAfter <= 0 {
 			t.Errorf("6th attempt = %v", err)
 		}
+		// Failures from the attacker's address never lock the owner out: the right password from another address
+		// (here an IPv6 /64) signs in, also for step-up.
+		owner := iam.Client{IP: netip.MustParseAddr("2001:db8:1:2::7"), UserAgent: client.UserAgent}
+		res, err := e.svc.LoginPassword(e.ctx, u.Email, password, owner)
+		if err != nil || res.Session == nil {
+			t.Fatalf("owner from another address = %+v, %v; want signed in", res, err)
+		}
+		if _, err := e.svc.ReauthPassword(e.ctx, res.Session.Session, password, "", owner); err != nil {
+			t.Errorf("owner step-up from another address = %v", err)
+		}
+		// The 10th failure within an hour (after the 15-minute block) asks the caller to email the owner (§5.6).
+		later := time.Now().Add(16 * time.Minute)
+		e.svc.SetNow(func() time.Time { return later })
+		defer e.svc.SetNow(time.Now)
+		for i := 6; i <= iam.AlertPasswordFailures; i++ {
+			_, err := e.svc.LoginPassword(e.ctx, u.Email, "wrong password, long enough", client)
+			var alert *iam.AlertError
+			if got := errors.As(err, &alert); got != (i == iam.AlertPasswordFailures) || !errors.Is(err, iam.ErrInvalidCredentials) {
+				t.Fatalf("failure %d = %v; alert %v", i, err, got)
+			}
+			if alert != nil && (alert.UserID != u.ID || alert.SecondFactor) {
+				t.Errorf("alert = %+v", alert)
+			}
+		}
 	})
 
 	t.Run("totp second factor and recovery codes", func(t *testing.T) {
@@ -275,8 +299,9 @@ func TestIntegration(t *testing.T) {
 			}
 		}
 		var rl *iam.RateLimitError
-		if _, err := e.svc.LoginTOTP(e.ctx, res.AttemptToken, "999998", client); !errors.As(err, &rl) {
-			t.Errorf("5th failure = %v", err)
+		var alert *iam.AlertError
+		if _, err := e.svc.LoginTOTP(e.ctx, res.AttemptToken, "999998", client); !errors.As(err, &rl) || !errors.As(err, &alert) || !alert.SecondFactor || alert.UserID != u.ID {
+			t.Errorf("5th failure = %v; want a lockout that alerts the owner", err)
 		}
 		if _, err := e.svc.LoginTOTP(e.ctx, res.AttemptToken, totpNow(t, secret, 0), client); !errors.Is(err, iam.ErrUnauthenticated) {
 			t.Errorf("attempt after lockout = %v", err)

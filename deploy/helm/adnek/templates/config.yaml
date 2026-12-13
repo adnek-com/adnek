@@ -22,6 +22,9 @@ type: Opaque
 stringData:
   ADNEK_POSTGRES_URL: {{ .Values.secrets.postgresURL | quote }}
   ADNEK_CLICKHOUSE_URL: {{ .Values.secrets.clickhouseURL | quote }}
+  {{- with .Values.secrets.clickhouseReadURL }}
+  ADNEK_CLICKHOUSE_READ_URL: {{ . | quote }}
+  {{- end }}
   ADNEK_NATS_URL: {{ .Values.secrets.natsURL | quote }}
   ADNEK_VALKEY_URL: {{ .Values.secrets.valkeyURL | quote }}
   {{- with .Values.secrets.secretKey }}

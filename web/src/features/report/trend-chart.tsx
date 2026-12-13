@@ -135,7 +135,7 @@ export function TrendChart({
           const day = data.days[i] ?? ''
           const prevDay = data.prevDays[i]
           const row = (color: string, dashed: boolean, name: string, value: string) =>
-            `<div style="display:flex;align-items:center;gap:8px;min-width:200px"><span style="width:8px;height:${dashed ? 0 : 2}px;border-top:${dashed ? `2px dashed ${color}` : 'none'};background:${dashed ? 'none' : color}"></span><span style="color:${item.fgMuted};flex:1">${name}</span><span style="font-weight:500;font-variant-numeric:tabular-nums">${value}</span></div>`
+            `<div style="display:flex;align-items:center;gap:8px;min-width:200px"><span style="width:8px;height:${dashed ? 0 : 2}px;border-top:${dashed ? `2px dashed ${color}` : 'none'};background:${dashed ? 'none' : color}"></span><span style="color:${item.fgMuted};flex:1">${escapeHtml(name)}</span><span style="font-weight:500;font-variant-numeric:tabular-nums">${value}</span></div>`
           const notes = (annotations ?? []).filter(
             (a) => a.day <= day && (a.end_day || a.day) >= day,
           )

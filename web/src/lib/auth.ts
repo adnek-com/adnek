@@ -23,11 +23,29 @@ export const clearToken = (): void => {
   }
 }
 
-/** Only same-origin paths are allowed as post-login redirect (prevents open redirects). */
+// C0 control characters, DEL and backslash (and space when asked): browsers drop tabs and line breaks from URLs and
+// read "\" as "/", so "/\t/evil.example" would leave the origin.
+const unsafe = (s: string, space: boolean) =>
+  [...s].some((c) => c < ' ' || c === '\u007f' || c === '\\' || (space && c === ' '))
+
+/**
+ * Only same-origin paths are allowed as post-login redirect (prevents open redirects): no control character, space
+ * or backslash, no "//" at the start of the value or of its decoded path ("/%2F%2Fx"), and the URL must resolve to
+ * this origin. internal/sso safeReturn applies the same rules to the SSO return_to.
+ */
 export function safeRedirect(v: unknown): string | undefined {
-  return typeof v === 'string' && v.startsWith('/') && !v.startsWith('//') && !v.startsWith('/\\')
-    ? v
-    : undefined
+  if (typeof v !== 'string' || v.length > 2048 || !v.startsWith('/') || v.startsWith('//'))
+    return undefined
+  if (unsafe(v, true)) return undefined
+  try {
+    const u = new URL(v, window.location.origin)
+    const path = decodeURIComponent(u.pathname)
+    if (u.origin !== window.location.origin || path.startsWith('//') || unsafe(path, false))
+      return undefined
+  } catch {
+    return undefined
+  }
+  return v
 }
 
 /** Routes that work without a session; a 401 there never bounces to /login. */

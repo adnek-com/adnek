@@ -14,6 +14,7 @@ import (
 
 	"github.com/adnek-com/adnek/internal/api"
 	"github.com/adnek-com/adnek/internal/app"
+	"github.com/adnek-com/adnek/internal/authz"
 	"github.com/adnek-com/adnek/internal/config"
 )
 
@@ -69,6 +70,8 @@ func main() {
 }
 
 func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
+	// Admin commands (bootstrap, token, user, secrets) act on the database directly: system scope, every org
+	// (row-level security). serve scopes each request itself.
 	if len(args) == 0 {
 		return fmt.Errorf("%w: missing command", errUsage)
 	}
@@ -78,11 +81,11 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 	case "migrate":
 		return migrate(ctx, rest, stdout, stderr)
 	case "bootstrap":
-		return bootstrap(ctx, rest, stdout, stderr)
+		return bootstrap(authz.System(ctx), rest, stdout, stderr)
 	case "token":
-		return tokenCreate(ctx, rest, stdout, stderr)
+		return tokenCreate(authz.System(ctx), rest, stdout, stderr)
 	case "user":
-		return userCmd(ctx, rest, stdout, stderr)
+		return userCmd(authz.System(ctx), rest, stdout, stderr)
 	case "openapi":
 		return openapi(rest, stdout, stderr)
 	case "version", "--version", "-v":
@@ -111,7 +114,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 	case "dead-letters":
 		return deadLetters(ctx, rest, stdout, stderr)
 	case "secrets":
-		return secretsCmd(ctx, rest, stdout, stderr)
+		return secretsCmd(authz.System(ctx), rest, stdout, stderr)
 	case "help", "-h", "--help":
 		return flag.ErrHelp
 	default:

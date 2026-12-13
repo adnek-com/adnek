@@ -66,7 +66,7 @@ type env struct {
 
 func setup(t *testing.T) *env {
 	t.Helper()
-	ctx := t.Context()
+	ctx := authz.System(t.Context()) // seeding and checks act as the operator (every org, row-level security)
 	ctr, err := tcpostgres.Run(ctx, "postgres:17-alpine",
 		tcpostgres.WithDatabase("adnek"), tcpostgres.WithUsername("adnek"), tcpostgres.WithPassword("adnek"),
 		tcpostgres.BasicWaitStrategies())

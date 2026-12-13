@@ -52,10 +52,11 @@ func (db *DB) writeItems(ctx context.Context, events []event.Event) error {
 	return nil
 }
 
-// KnownOrders returns which of ids are already stored as orders of the site (ingest drops re-sent orders). The
-// bloom filter index on order_id (migration 00005) skips the granules without them.
-func (db *DB) KnownOrders(ctx context.Context, orgID, siteID uint32, ids []string) (map[string]bool, error) {
-	known := map[string]bool{}
+// KnownOrders returns, for each of ids already stored as an order of the site, the visitors that sent it: ingest
+// drops an order its visitor re-sends (a reloaded thank-you page), not one another visitor claims with the same id.
+// The bloom filter index on order_id (migration 00005) skips the granules without them.
+func (db *DB) KnownOrders(ctx context.Context, orgID, siteID uint32, ids []string) (map[string][]uint64, error) {
+	known := map[string][]uint64{}
 	if len(ids) == 0 {
 		return known, nil
 	}
@@ -63,7 +64,7 @@ func (db *DB) KnownOrders(ctx context.Context, orgID, siteID uint32, ids []strin
 	for _, id := range ids {
 		args = append(args, id)
 	}
-	q := "SELECT DISTINCT order_id FROM events WHERE org_id = ? AND site_id = ? AND type = 'order' AND order_id IN (" +
+	q := "SELECT DISTINCT order_id, visitor_id FROM events WHERE org_id = ? AND site_id = ? AND type = 'order' AND order_id IN (" +
 		strings.TrimSuffix(strings.Repeat("?, ", len(ids)), ", ") + ")"
 	rows, err := db.Conn.Query(ctx, q, args...)
 	if err != nil {
@@ -72,10 +73,11 @@ func (db *DB) KnownOrders(ctx context.Context, orgID, siteID uint32, ids []strin
 	defer rows.Close()
 	for rows.Next() {
 		var id string
-		if err := rows.Scan(&id); err != nil {
+		var vid uint64
+		if err := rows.Scan(&id, &vid); err != nil {
 			return nil, fmt.Errorf("known orders: scan: %w", err)
 		}
-		known[id] = true
+		known[id] = append(known[id], vid)
 	}
 	return known, rows.Err()
 }

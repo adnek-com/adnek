@@ -1,3 +1,5 @@
+import { Link, useSearch } from '@tanstack/react-router'
+import { ChevronRight } from 'lucide-react'
 import { useState } from 'react'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { CardGrid } from '@/components/ui/card-grid'
@@ -9,6 +11,7 @@ import type { Site } from '@/lib/api/client'
 import type { Period } from '@/lib/dates'
 import { formatCount, formatPercent } from '@/lib/format'
 import { t } from '@/lib/i18n'
+import { useGroupFunnels } from '../funnels/group-funnels-api'
 import { honestLabel, type SiteGroup, useGroupJourneys, useSiteGroups } from './groups-api'
 import { type MapText, NetworkMap } from './site-network'
 import type { NetEdge, NetNode } from './site-network-model'
@@ -82,6 +85,8 @@ function GroupJourneys({
   timezone: string
 }) {
   const j = useGroupJourneys(group.id, period, timezone)
+  const funnels = useGroupFunnels(group.id)
+  const search = useSearch({ strict: false })
   const [view, setView] = useState<'map' | 'table'>('map')
   const name = (id: number) => sites.find((s) => s.id === id)?.name ?? `Site ${id}`
   const d = j.data
@@ -108,7 +113,25 @@ function GroupJourneys({
         <h2 id={titleId} className="text-title2 text-fg">
           {t('{name}: journeys across sites', { name: group.name })}
         </h2>
-        <p className="text-callout text-fg-muted">{honestLabel(group.sharing)}</p>
+        <p className="text-callout text-fg-muted">
+          {honestLabel(group.sharing)}
+          {funnels.isSuccess && (
+            <>
+              <span aria-hidden="true"> · </span>
+              <Link
+                to="/groups/$groupId/funnels"
+                params={{ groupId: String(group.id) }}
+                search={search as never}
+                className="hit-area inline-flex items-center gap-0.5 rounded-sm font-medium text-fg hover:underline"
+              >
+                {t('Funnels · {count}', {
+                  count: funnels.data.length || t('None yet'),
+                })}
+                <ChevronRight aria-hidden="true" className="size-3.5" />
+              </Link>
+            </>
+          )}
+        </p>
       </div>
       <KpiStrip pressable={false} label={t('{name}, people across sites', { name: group.name })}>
         <KpiItem

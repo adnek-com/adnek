@@ -34,6 +34,10 @@ func (db *DB) Bootstrap(ctx context.Context, b iam.BootstrapRows) (iam.Bootstrap
 		if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext('adnek_bootstrap'))`); err != nil {
 			return iamErr("bootstrap lock", err)
 		}
+		// Instance setup: the first user becomes owner of every org (guarded by "no user yet" under the lock).
+		if err := scopeTx(ctx, tx, "*"); err != nil {
+			return err
+		}
 		q := db.q.WithTx(tx)
 		n, err := q.CountUsers(ctx)
 		if err != nil {
@@ -169,6 +173,9 @@ func (db *DB) ListTokens(ctx context.Context, f iam.TokenFilter) ([]iam.Token, e
 		}
 		p.OrgID = pgtype.Int4{Int32: oid, Valid: true}
 	}
+	if f.OrgID == 0 && f.UserID != 0 {
+		ctx = ownCredentials(ctx) // the user's tokens in all their orgs (/me)
+	}
 	rows, err := db.q.ListTokens(ctx, p)
 	if err != nil {
 		return nil, iamErr("list tokens", err)
@@ -185,11 +192,13 @@ func (db *DB) ListTokens(ctx context.Context, f iam.TokenFilter) ([]iam.Token, e
 }
 
 func (db *DB) RevokePersonalToken(ctx context.Context, userID, id int64) error {
+	ctx = ownCredentials(ctx)
 	n, err := db.q.RevokePersonalToken(ctx, pgdb.RevokePersonalTokenParams{UserID: nullID(userID), ID: id})
 	return one("revoke token", n, err)
 }
 
 func (db *DB) RevokeRecentCredentials(ctx context.Context, userID int64, since time.Time) error {
+	ctx = ownCredentials(ctx)
 	return pgx.BeginFunc(ctx, db.Pool, func(tx pgx.Tx) error {
 		q := db.q.WithTx(tx)
 		if err := q.RevokePersonalTokensSince(ctx, pgdb.RevokePersonalTokensSinceParams{UserID: nullID(userID), Since: since}); err != nil {

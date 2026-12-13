@@ -95,3 +95,34 @@ func TestLimiterQueue(t *testing.T) {
 		t.Errorf("disabled limiter: %v", err)
 	}
 }
+
+// The global cap bounds all orgs together; a per-org limiter under it (or none) still respects it.
+func TestLimiterGlobal(t *testing.T) {
+	g := New(2, 30*time.Millisecond)
+	l := New(5, 30*time.Millisecond).Within(g)
+	r1, err := l.Acquire(t.Context(), 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r2, err := l.Acquire(t.Context(), 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := l.Acquire(t.Context(), 3); !errors.Is(err, ErrBusy) {
+		t.Fatalf("third org past the global cap: %v, want ErrBusy", err)
+	}
+	if len(l.orgs) != 2 { // the rejected org gave its own slot back
+		t.Errorf("%d orgs in the map, want 2", len(l.orgs))
+	}
+	r1()
+	only := (*Limiter)(nil).Within(g) // no per-org cap, global only
+	r3, err := only.Acquire(t.Context(), 1)
+	if err != nil {
+		t.Fatalf("freed global slot: %v", err)
+	}
+	r2()
+	r3()
+	if len(g.orgs) != 0 || len(l.orgs) != 0 {
+		t.Errorf("slots leaked: global %d, per-org %d", len(g.orgs), len(l.orgs))
+	}
+}

@@ -30,5 +30,6 @@ func (w hookedWriter) WriteEvents(ctx context.Context, events []event.Event) err
 // withEventHook wraps the worker's writer with the event webhook hook (Postgres webhooks and goals, the site
 // registry for site names).
 func withEventHook(w ingest.Writer, pg *postgres.DB, reg *sites.Registry, cfg config.Config, log *slog.Logger) ingest.Writer {
-	return hookedWriter{Writer: w, hook: &notify.EventHook{Store: pg, Goals: pg, Orgs: pg, Site: reg.Get, BaseURL: cfg.BaseURL, Log: log}}
+	return hookedWriter{Writer: w, hook: &notify.EventHook{Store: pg, Goals: pg, Orgs: pg, Site: reg.Get, BaseURL: cfg.BaseURL,
+		MaxPerHour: cfg.WebhookMaxPerHour, Log: log}}
 }
