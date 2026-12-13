@@ -158,6 +158,36 @@ it('never throws and gives up when the endpoint is unreachable', async () => {
   warn.mockRestore()
 }, 20_000)
 
+it('retry waits do not keep the process alive and the exit flush makes one attempt', async () => {
+  const timers: [number | undefined, NodeJS.Timeout][] = []
+  const real = globalThis.setTimeout
+  const spy = vi.spyOn(globalThis, 'setTimeout').mockImplementation(((
+    fn: () => void,
+    ms?: number,
+  ) => {
+    const t = real(fn, ms)
+    timers.push([ms, t])
+    return t
+  }) as typeof setTimeout)
+  replies = [{ status: 503, headers: { 'Retry-After': '1' } }]
+  const adnek = make({ flushInterval: 60_000 })
+  adnek.captureException(new Error('retried'))
+  const done = adnek.flush()
+  await vi.waitFor(() => expect(got).toHaveLength(1))
+  await vi.waitFor(() => expect(timers.find(([ms]) => ms === 1000)?.[1].hasRef()).toBe(false)) // Retry-After: 1
+  spy.mockRestore()
+  await done
+  expect(got).toHaveLength(2)
+
+  got = []
+  replies = [{ status: 503, headers: { 'Retry-After': '0' } }]
+  adnek.captureException(new Error('on exit'))
+  process.emit('beforeExit', 0)
+  await vi.waitFor(() => expect(got).toHaveLength(1))
+  await new Promise((r) => setTimeout(r, 300))
+  expect(got).toHaveLength(1) // no retry on the way out
+})
+
 it('Express middleware reports 5xx errors with the route and passes every error on', async () => {
   const adnek = make()
   const next = vi.fn()

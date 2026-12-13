@@ -128,7 +128,8 @@ const statusOf = (err: unknown) => {
   return s >= 400 && s < 600 ? s : 500
 }
 
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
+// Unref'd: a retry wait never keeps the process alive.
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms).unref())
 
 export function createAdnek(o: Options): Adnek {
   const api = new URL('api/v1/ingest/events', o.endpoint.replace(/\/?$/, '/')).href
@@ -256,9 +257,10 @@ export function createAdnek(o: Options): Adnek {
     }
   }
 
-  // Unref'd timers do not keep the process alive; what is queued goes out when the event loop drains.
+  // Unref'd timers do not keep the process alive; what is queued goes out when the event loop drains, in one attempt
+  // (2 s timeout, no retry waits), so the exit is never held up for long.
   process.on('beforeExit', () => {
-    if (queue.length) void flush()
+    if (queue.length) void send(0)
   })
 
   return {

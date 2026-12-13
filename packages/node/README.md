@@ -35,7 +35,8 @@ adnek.captureException(err, { req, route: '/users/:id', props: { job: 'import' }
 Express and Fastify errors are reported when their status is 500 or more (`err.status` / `err.statusCode`, default
 500), with the route template and `props.status`; client errors (4xx) are not. `captureUncaught()` keeps Node's
 behaviour: without other listeners the process prints the error and exits with code 1, once the event has been sent.
-Call `await adnek.flush()` before a planned exit; the queue is also sent when the event loop drains.
+Call `await adnek.flush()` before a planned exit; the queue is also sent when the event loop drains, in one attempt
+without retries, and retry waits never keep the process alive.
 
 ## Linking an error to the visit
 
