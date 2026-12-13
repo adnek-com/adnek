@@ -25,3 +25,13 @@ func Extension() []byte {
 	}
 	return b
 }
+
+// Recorder returns the session recorder dist/adnek-rec.js (rrweb, loaded by adnek.js only for consented, sampled
+// visitors of websites that record; docs/tracking/recordings.md), or nil if it has not been built.
+func Recorder() []byte {
+	b, err := dist.ReadFile("dist/adnek-rec.js")
+	if err != nil {
+		return nil
+	}
+	return b
+}
