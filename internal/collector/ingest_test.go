@@ -282,6 +282,31 @@ func TestIngestKeyCeiling(t *testing.T) {
 	}
 }
 
+func TestIngestKeyCeilingIgnoresRefusedRequests(t *testing.T) {
+	h, _ := newIngestHarness(t, func(o *Options) { o.Rate, o.Burst = 1, 1 }) // ceiling 20 per key
+	ev := `{"site":5,"type":"event","name":"x","url":"https://locked.example/"}`
+	send := func(addr string) int {
+		req := httptest.NewRequest(http.MethodPost, IngestPath+"?key="+testKey5, strings.NewReader(ev))
+		req.RemoteAddr = addr + ":1"
+		req.Header.Set("User-Agent", chromeUA)
+		rec := httptest.NewRecorder()
+		h.mux.ServeHTTP(rec, req)
+		return rec.Code
+	}
+	for i := range 30 { // one address hammering: refused by its own bucket, never by the key's ceiling
+		want := http.StatusTooManyRequests
+		if i == 0 {
+			want = http.StatusAccepted
+		}
+		if got := send("192.0.2.1"); got != want {
+			t.Fatalf("request %d: %d, want %d", i, got, want)
+		}
+	}
+	if got := send("192.0.2.2"); got != http.StatusAccepted {
+		t.Errorf("another address with the same key: %d", got)
+	}
+}
+
 func TestExceptionRatePerSite(t *testing.T) {
 	h, _ := newIngestHarness(t, func(o *Options) { o.ExceptionRate, o.ExceptionBurst = 1, 2 })
 	exc := `{"site":1,"type":"exception","url":"https://shop.de/","name":"TypeError"}`
