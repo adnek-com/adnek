@@ -6,6 +6,7 @@
       "web/**",
       "tracker/**",
       "examples/react/**",
+      "packages/**",
       "!**/dist",
       "!**/routeTree.gen.ts",
       "!**/schema.gen.ts"

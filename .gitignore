@@ -18,8 +18,9 @@ web/dist/*
 !web/dist/.gitkeep
 tracker/dist/*
 !tracker/dist/.gitkeep
-# npm package build (tracker/README.md)
+# npm package builds (tracker/README.md, packages/*/README.md)
 tracker/lib/
+packages/*/dist/
 
 # Env / secrets
 .env
