@@ -49,7 +49,7 @@ never depends on them: change them later under Settings › Features.
 ## What apps show
 
 - **The usual reports.** Screens are stored as pageviews with an `app://` URL, so Pages (labelled Screens on
-  apps), Transitions, Funnels, Goals, Segments and the Explorer work unchanged. Devices and operating systems come
+  apps), Transitions, Paths, Funnels, Goals, Segments and the Explorer work unchanged. Devices and operating systems come
   from the app context, not from a browser user agent; the browser stays empty for native apps.
 - **App › Versions:** visits, visitors and crash-free shares per `app_version`.
 - **App › Installs and updates:** `installs` and `updates` over time, by app version and platform.
