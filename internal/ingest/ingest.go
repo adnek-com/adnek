@@ -88,9 +88,10 @@ func (w *Worker) write(ctx context.Context, events []event.Event) error {
 }
 
 // Handle matches queue.Handler: it sorts the batch by time (in place), enriches each event,
-// assigns its session, stamps the session's visit-level fields (attribution, entry page, geo, device)
-// on it, and returns the commit that writes the batch once (queue.Consume runs it while the next batch
-// is handled; sessions are still assigned batch by batch in delivery order).
+// assigns its session (an exception only joins a live one and otherwise stays visitless, session id 0), stamps the
+// session's visit-level fields (attribution, entry page, geo, device) on it, and returns the commit that writes the
+// batch once (queue.Consume runs it while the next batch is handled; sessions are still assigned batch by batch in
+// delivery order).
 // A failed INSERT is retried in place (see write); any other error fails the whole batch so the queue
 // redelivers it.
 func (w *Worker) Handle(ctx context.Context, batch []event.Raw) (func(context.Context) error, error) {

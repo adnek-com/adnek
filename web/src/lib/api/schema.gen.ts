@@ -1866,13 +1866,13 @@ export interface paths {
         };
         /**
          * List the alerts of a site
-         * @description Alerts watch one metric of a site per complete hour, day or week (site time zone) and notify org members by email and notification channels once when the condition starts to hold and once when it stops. Two more conditions: tracking_stopped (no event on the site for threshold hours) and unusual (the value leaves the range expected from the same weekday, and hour, of the last baseline_weeks weeks). Reading needs stats:read on the site, writing alerts:write.
+         * @description Alerts watch one metric of a site per complete hour, day or week (site time zone) and notify org members by email and notification channels once when the condition starts to hold and once when it stops. Two more conditions: tracking_stopped (no event on the site for threshold hours) and unusual (the value leaves the range expected from the same weekday, and hour, of the last baseline_weeks weeks); new_error_group sends, for every period with them, the error groups first seen in it or back after being resolved (ignored groups never). Reading needs stats:read on the site, writing alerts:write.
          */
         get: operations["listAlerts"];
         put?: never;
         /**
          * Create an alert
-         * @description Alerts watch one metric of a site per complete hour, day or week (site time zone) and notify org members by email and notification channels once when the condition starts to hold and once when it stops. Two more conditions: tracking_stopped (no event on the site for threshold hours) and unusual (the value leaves the range expected from the same weekday, and hour, of the last baseline_weeks weeks). Reading needs stats:read on the site, writing alerts:write.
+         * @description Alerts watch one metric of a site per complete hour, day or week (site time zone) and notify org members by email and notification channels once when the condition starts to hold and once when it stops. Two more conditions: tracking_stopped (no event on the site for threshold hours) and unusual (the value leaves the range expected from the same weekday, and hour, of the last baseline_weeks weeks); new_error_group sends, for every period with them, the error groups first seen in it or back after being resolved (ignored groups never). Reading needs stats:read on the site, writing alerts:write.
          */
         post: operations["createAlert"];
         delete?: never;
@@ -1913,14 +1913,14 @@ export interface paths {
         post?: never;
         /**
          * Delete an alert
-         * @description Deletes the alert and its delivery log. Alerts watch one metric of a site per complete hour, day or week (site time zone) and notify org members by email and notification channels once when the condition starts to hold and once when it stops. Two more conditions: tracking_stopped (no event on the site for threshold hours) and unusual (the value leaves the range expected from the same weekday, and hour, of the last baseline_weeks weeks). Reading needs stats:read on the site, writing alerts:write.
+         * @description Deletes the alert and its delivery log. Alerts watch one metric of a site per complete hour, day or week (site time zone) and notify org members by email and notification channels once when the condition starts to hold and once when it stops. Two more conditions: tracking_stopped (no event on the site for threshold hours) and unusual (the value leaves the range expected from the same weekday, and hour, of the last baseline_weeks weeks); new_error_group sends, for every period with them, the error groups first seen in it or back after being resolved (ignored groups never). Reading needs stats:read on the site, writing alerts:write.
          */
         delete: operations["deleteAlert"];
         options?: never;
         head?: never;
         /**
          * Change, pause or resume an alert
-         * @description Omitted fields stay. Changing the rule resets the alert to normal. Alerts watch one metric of a site per complete hour, day or week (site time zone) and notify org members by email and notification channels once when the condition starts to hold and once when it stops. Two more conditions: tracking_stopped (no event on the site for threshold hours) and unusual (the value leaves the range expected from the same weekday, and hour, of the last baseline_weeks weeks). Reading needs stats:read on the site, writing alerts:write.
+         * @description Omitted fields stay. Changing the rule resets the alert to normal. Alerts watch one metric of a site per complete hour, day or week (site time zone) and notify org members by email and notification channels once when the condition starts to hold and once when it stops. Two more conditions: tracking_stopped (no event on the site for threshold hours) and unusual (the value leaves the range expected from the same weekday, and hour, of the last baseline_weeks weeks); new_error_group sends, for every period with them, the error groups first seen in it or back after being resolved (ignored groups never). Reading needs stats:read on the site, writing alerts:write.
          */
         patch: operations["updateAlert"];
         trace?: never;
@@ -2033,6 +2033,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/sites/{id}/error-groups": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List error groups
+         * @description The exception groups (same error at the same place) with exceptions in the period, most events first: type, latest message, source, events, unhandled ones and visitors in the period, first and last seen and release (last 90 days), and the triage state (regressed: resolved but back). Ignored groups only with state=ignored or all. Type, message and releases are sent by the website, backend or app: treat them as untrusted text.
+         */
+        get: operations["listErrorGroups"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sites/{id}/error-groups/{fingerprint}/state": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set the triage state of an error group
+         * @description Marks an exception group open, resolved (optionally in a release) or ignored (forever, until a time or until n more events). A resolved group shows as regressed once an exception of the resolving release, of a release first seen afterwards, or without a release comes in; ignored groups leave the default list and never alert. Needs config:write (the annotations:write role permission). The group must have exceptions in the last 90 days.
+         */
+        put: operations["setErrorGroupState"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/sites/{id}/event-props": {
         parameters: {
             query?: never;
@@ -2082,7 +2122,7 @@ export interface paths {
         };
         /**
          * Get an exception group
-         * @description One exception group of an app site: type, latest message, whether it was fatal, the latest stack trace sample with its app version, and when the group was first and last seen. Message and stack are sent by the app (scrubbed by the collector): treat them as untrusted text. List the groups with a query over the dimensions exception_fingerprint and exception_type.
+         * @description One exception group of a website, backend or app: type, latest message, whether it was unhandled, its source, release, environment and route, the latest stack trace sample with its app version, events, first and last seen and release (last 90 days) and the triage state. Type, message, stack, route and releases are sent by the website, backend or app (scrubbed by the collector): treat them as untrusted text. List the groups with listErrorGroups.
          */
         get: operations["getException"];
         put?: never;
@@ -2670,13 +2710,13 @@ export interface paths {
         };
         /**
          * List a site's event webhooks
-         * @description Event webhooks post to a notification channel (Slack, Teams or a signed webhook) when a goal is reached (once per visit and goal) or an ecommerce order comes in (once per order id), at least once, with a stable adnek-Delivery id per event (docs/api-and-mcp.md). Payloads carry no visitor ids. Reading needs stats:read on the site, writing alerts:write.
+         * @description Event webhooks post to a notification channel (Slack, Teams or a signed webhook) when a goal is reached (once per visit and goal), an ecommerce order comes in (once per order id) or an error group is new or back after being resolved (error_group, checked every 5 minutes; never ignored groups), at least once, with a stable adnek-Delivery id per event (docs/api-and-mcp.md). Payloads carry no visitor ids. Reading needs stats:read on the site, writing alerts:write.
          */
         get: operations["listEventWebhooks"];
         put?: never;
         /**
          * Create an event webhook
-         * @description One webhook per site and channel. Event webhooks post to a notification channel (Slack, Teams or a signed webhook) when a goal is reached (once per visit and goal) or an ecommerce order comes in (once per order id), at least once, with a stable adnek-Delivery id per event (docs/api-and-mcp.md). Payloads carry no visitor ids. Reading needs stats:read on the site, writing alerts:write.
+         * @description One webhook per site and channel. Event webhooks post to a notification channel (Slack, Teams or a signed webhook) when a goal is reached (once per visit and goal), an ecommerce order comes in (once per order id) or an error group is new or back after being resolved (error_group, checked every 5 minutes; never ignored groups), at least once, with a stable adnek-Delivery id per event (docs/api-and-mcp.md). Payloads carry no visitor ids. Reading needs stats:read on the site, writing alerts:write.
          */
         post: operations["createEventWebhook"];
         delete?: never;
@@ -2697,14 +2737,14 @@ export interface paths {
         post?: never;
         /**
          * Delete an event webhook
-         * @description Event webhooks post to a notification channel (Slack, Teams or a signed webhook) when a goal is reached (once per visit and goal) or an ecommerce order comes in (once per order id), at least once, with a stable adnek-Delivery id per event (docs/api-and-mcp.md). Payloads carry no visitor ids. Reading needs stats:read on the site, writing alerts:write.
+         * @description Event webhooks post to a notification channel (Slack, Teams or a signed webhook) when a goal is reached (once per visit and goal), an ecommerce order comes in (once per order id) or an error group is new or back after being resolved (error_group, checked every 5 minutes; never ignored groups), at least once, with a stable adnek-Delivery id per event (docs/api-and-mcp.md). Payloads carry no visitor ids. Reading needs stats:read on the site, writing alerts:write.
          */
         delete: operations["deleteEventWebhook"];
         options?: never;
         head?: never;
         /**
          * Change, pause or resume an event webhook
-         * @description Omitted fields stay. Event webhooks post to a notification channel (Slack, Teams or a signed webhook) when a goal is reached (once per visit and goal) or an ecommerce order comes in (once per order id), at least once, with a stable adnek-Delivery id per event (docs/api-and-mcp.md). Payloads carry no visitor ids. Reading needs stats:read on the site, writing alerts:write.
+         * @description Omitted fields stay. Event webhooks post to a notification channel (Slack, Teams or a signed webhook) when a goal is reached (once per visit and goal), an ecommerce order comes in (once per order id) or an error group is new or back after being resolved (error_group, checked every 5 minutes; never ignored groups), at least once, with a stable adnek-Delivery id per event (docs/api-and-mcp.md). Payloads carry no visitor ids. Reading needs stats:read on the site, writing alerts:write.
          */
         patch: operations["updateEventWebhook"];
         trace?: never;
@@ -2777,10 +2817,10 @@ export interface components {
             baseline_weeks?: number;
             channels: components["schemas"]["Targets"];
             /**
-             * @description above/below compare the value with threshold; change_pct_up/down compare with the previous period (percent, or percentage points for percent metrics); tracking_stopped fires when the site has received no event for threshold hours (metric, period and filter play no part; filter must be empty); unusual fires when the value leaves the range expected from the same weekday (and hour) of the last baseline_weeks weeks.
+             * @description above/below compare the value with threshold; change_pct_up/down compare with the previous period (percent, or percentage points for percent metrics); tracking_stopped fires when the site has received no event for threshold hours (metric, period and filter play no part; filter must be empty); unusual fires when the value leaves the range expected from the same weekday (and hour) of the last baseline_weeks weeks; new_error_group sends, for every period in which they occur, the error groups first seen in it or back after being resolved (ignored groups never; metric and threshold play no part, filter must be empty).
              * @enum {string}
              */
-            condition: "above" | "below" | "change_pct_up" | "change_pct_down" | "tracking_stopped" | "unusual";
+            condition: "above" | "below" | "change_pct_up" | "change_pct_down" | "tracking_stopped" | "unusual" | "new_error_group";
             /** @description Default true. */
             enabled?: boolean;
             /** @description Optional segment in the Matomo segment syntax (the web UI's f parameter); empty = all visits. */
@@ -2809,7 +2849,7 @@ export interface components {
             baseline_weeks?: number;
             channels?: components["schemas"]["Targets"];
             /** @enum {string} */
-            condition?: "above" | "below" | "change_pct_up" | "change_pct_down" | "tracking_stopped" | "unusual";
+            condition?: "above" | "below" | "change_pct_up" | "change_pct_down" | "tracking_stopped" | "unusual" | "new_error_group";
             enabled?: boolean;
             filter?: string;
             metric?: string;
@@ -2828,10 +2868,10 @@ export interface components {
              */
             baseline_weeks?: number;
             /**
-             * @description above/below compare the value with threshold; change_pct_up/down compare with the previous period (percent, or percentage points for percent metrics); tracking_stopped fires when the site has received no event for threshold hours (metric, period and filter play no part; filter must be empty); unusual fires when the value leaves the range expected from the same weekday (and hour) of the last baseline_weeks weeks.
+             * @description above/below compare the value with threshold; change_pct_up/down compare with the previous period (percent, or percentage points for percent metrics); tracking_stopped fires when the site has received no event for threshold hours (metric, period and filter play no part; filter must be empty); unusual fires when the value leaves the range expected from the same weekday (and hour) of the last baseline_weeks weeks; new_error_group sends, for every period in which they occur, the error groups first seen in it or back after being resolved (ignored groups never; metric and threshold play no part, filter must be empty).
              * @enum {string}
              */
-            condition: "above" | "below" | "change_pct_up" | "change_pct_down" | "tracking_stopped" | "unusual";
+            condition: "above" | "below" | "change_pct_up" | "change_pct_down" | "tracking_stopped" | "unusual" | "new_error_group";
             /** @description Optional segment in the Matomo segment syntax (the web UI's f parameter); empty = all visits. */
             filter: string;
             /** @description Metric id from the catalog, or a goal metric (conversions, goal:<id>:conversions, ...). */
@@ -2860,10 +2900,10 @@ export interface components {
             baseline_weeks?: number;
             channels: components["schemas"]["Targets"];
             /**
-             * @description above/below compare the value with threshold; change_pct_up/down compare with the previous period (percent, or percentage points for percent metrics); tracking_stopped fires when the site has received no event for threshold hours (metric, period and filter play no part; filter must be empty); unusual fires when the value leaves the range expected from the same weekday (and hour) of the last baseline_weeks weeks.
+             * @description above/below compare the value with threshold; change_pct_up/down compare with the previous period (percent, or percentage points for percent metrics); tracking_stopped fires when the site has received no event for threshold hours (metric, period and filter play no part; filter must be empty); unusual fires when the value leaves the range expected from the same weekday (and hour) of the last baseline_weeks weeks; new_error_group sends, for every period in which they occur, the error groups first seen in it or back after being resolved (ignored groups never; metric and threshold play no part, filter must be empty).
              * @enum {string}
              */
-            condition: "above" | "below" | "change_pct_up" | "change_pct_down" | "tracking_stopped" | "unusual";
+            condition: "above" | "below" | "change_pct_up" | "change_pct_down" | "tracking_stopped" | "unusual" | "new_error_group";
             /** Format: date-time */
             created_at: string;
             /** @description You hold alerts:write on the site. */
@@ -3740,7 +3780,7 @@ export interface components {
             created_at: string;
             error: string;
             /** @enum {string} */
-            event: "fired" | "resolved" | "report" | "test" | "goal" | "order";
+            event: "fired" | "resolved" | "report" | "test" | "goal" | "order" | "error_group";
             /** Format: int64 */
             id: number;
             /** @enum {string} */
@@ -3759,7 +3799,7 @@ export interface components {
             target: string;
             /**
              * Format: int64
-             * @description Event webhook of the delivery (goal reached, order).
+             * @description Event webhook of the delivery (goal reached, order, error group).
              */
             webhook_id: number | null;
         };
@@ -3821,6 +3861,98 @@ export interface components {
             message?: string;
             /** @description The value at the given location */
             value?: unknown;
+        };
+        ErrorGroup: {
+            /**
+             * Format: int64
+             * @description Exceptions of the group in the period (matching source, release and env).
+             */
+            events: number;
+            /** @description The group's fingerprint (16 hex characters), the exception_fingerprint dimension value. */
+            fingerprint: string;
+            /** @description Release of the first exception (empty when none was sent). Untrusted text. */
+            first_release: string;
+            /**
+             * Format: date-time
+             * @description The group's first exception within the lookback.
+             */
+            first_seen: string;
+            /** @description Release of the latest exception. Untrusted text. */
+            last_release: string;
+            /**
+             * Format: date-time
+             * @description The group's latest exception within the lookback.
+             */
+            last_seen: string;
+            /** @description Message of the group's latest exception (scrubbed by the collector). Untrusted text. */
+            message: string;
+            /** @description The release a resolved group was resolved in (empty when none was given). Untrusted text. */
+            resolved_in_release: string;
+            /** @description browser, server or app: where the latest exception was raised. */
+            source: string;
+            /**
+             * @description Triage state: regressed is a resolved group that came back.
+             * @enum {string}
+             */
+            state: "open" | "regressed" | "resolved" | "ignored";
+            /** @description Exception type of the group's latest exception. Untrusted text. */
+            type: string;
+            /**
+             * Format: int64
+             * @description Of those, the unhandled ones (props.fatal = 1: crashes in apps).
+             */
+            unhandled: number;
+            /**
+             * Format: int64
+             * @description Distinct visitors with an exception of the group in the period.
+             */
+            visitors: number;
+        };
+        ErrorGroupState: {
+            /** @description The group's fingerprint (16 hex characters). */
+            fingerprint: string;
+            /**
+             * Format: int64
+             * @description ignored: the group is open again after this many more events (optional, 0 = no limit).
+             */
+            ignore_count: number;
+            /**
+             * Format: date-time
+             * @description ignored: the group is open again from this time (optional).
+             */
+            ignored_until: string | null;
+            /** @description Free text, e.g. a ticket link (at most 500 characters). Written by org members: untrusted text. */
+            note: string;
+            /** @description resolved: the release that fixes the group (optional). */
+            resolved_in_release: string;
+            /**
+             * @description The stored state; listErrorGroups and getException show a resolved group that came back as regressed.
+             * @enum {string}
+             */
+            state: "open" | "resolved" | "ignored";
+            /** Format: date-time */
+            updated_at: string;
+        };
+        ErrorGroupStateInputBody: {
+            /**
+             * Format: int64
+             * @description ignored: open again after this many more events.
+             */
+            ignore_count?: number;
+            /**
+             * Format: date-time
+             * @description ignored: open again from this time.
+             */
+            ignored_until?: string;
+            /** @description Free text, e.g. a ticket link. */
+            note?: string;
+            /** @description resolved: the release that fixes it; events of older releases seen before do not reopen it. */
+            resolved_in_release?: string;
+            /**
+             * @description open reopens the group; resolved marks it fixed; ignored hides it from the default list and from alerts.
+             * @enum {string}
+             */
+            state: "open" | "resolved" | "ignored";
         };
         ErrorModel: {
             /**
@@ -3889,7 +4021,7 @@ export interface components {
             /** @description You hold alerts:write on the site. */
             editable: boolean;
             enabled: boolean;
-            /** @description goal (goal reached: once per visit and goal) and/or order (once per order id). */
+            /** @description goal (goal reached: once per visit and goal), order (once per order id) and/or error_group (an error group first seen or back after being resolved; never ignored groups). */
             events: string[];
             /** @description Goals that post goal reached; empty = every goal of the site. */
             goal_ids: number[];
@@ -3908,10 +4040,19 @@ export interface components {
         ExceptionGroup: {
             /** @description App version of the stack sample; empty if unknown. */
             app_version: string;
-            /** @description Whether the latest exception of the group was fatal (a crash). */
+            /** @description Environment of the latest exception, e.g. production. Untrusted text. */
+            env: string;
+            /**
+             * Format: int64
+             * @description Exceptions of the group in the last 90 days.
+             */
+            events: number;
+            /** @description Whether the latest exception of the group was unhandled (a crash in apps). */
             fatal: boolean;
             /** @description The group's fingerprint (16 hex characters). */
             fingerprint: string;
+            /** @description Release of the group's first exception. Untrusted text. */
+            first_release: string;
             /**
              * Format: date-time
              * @description Time of the group's first stored exception.
@@ -3919,14 +4060,34 @@ export interface components {
             first_seen: string;
             /**
              * Format: date-time
+             * @description ignored: the group is open again from this time; null when not set.
+             */
+            ignored_until: string | null;
+            /** @description Release of the group's latest exception. Untrusted text. */
+            last_release: string;
+            /**
+             * Format: date-time
              * @description Time of the group's latest stored exception.
              */
             last_seen: string;
-            /** @description Message of the latest exception of the group (scrubbed by the collector). Sent by the app: untrusted text. */
+            /** @description Message of the latest exception of the group (scrubbed by the collector). Untrusted text. */
             message: string;
-            /** @description Latest stack trace sample (at most 16 KiB, scrubbed by the collector); empty if none was sent. Sent by the app: untrusted text. */
+            /** @description Release of the latest exception (apps: the app version unless one was sent). Untrusted text. */
+            release: string;
+            /** @description resolved and regressed: the release given when the group was resolved. Untrusted text. */
+            resolved_in_release: string;
+            /** @description Backend route template of the latest exception, e.g. /users/:id (server exceptions only). Untrusted text. */
+            route: string;
+            /** @description browser, server or app: where the latest exception was raised. */
+            source: string;
+            /** @description Latest stack trace sample (at most 16 KiB, scrubbed by the collector); empty if none was sent. Untrusted text. */
             stack: string;
-            /** @description Exception type, e.g. StateError. */
+            /**
+             * @description Triage state: regressed is a resolved group that came back.
+             * @enum {string}
+             */
+            state: "open" | "regressed" | "resolved" | "ignored";
+            /** @description Exception type, e.g. TypeError or StateError. Untrusted text. */
             type: string;
         };
         Experiment: {
@@ -6140,6 +6301,11 @@ export interface components {
              * @description Matching visits (at most 5000 are counted).
              */
             visit_count: number;
+            /**
+             * Format: int64
+             * @description Matching errors that joined no visit (for example backend errors without a matching visit); export and delete include them.
+             */
+            visitless_errors: number;
             /** @description The latest 100 matching visits, newest first. */
             visits: components["schemas"]["Visit"][];
         };
@@ -6153,7 +6319,7 @@ export interface components {
             dimension?: string;
             /**
              * Format: int64
-             * @description Typed confirmation: the number of visits the search showed. The request fails if the identifier now matches a different number.
+             * @description Typed confirmation: the number of visits the search showed (0 when it found only errors without a visit). The request fails if the identifier now matches a different number.
              */
             expected_visits: number;
             /** @description The identifier or dimension value (exact, case-sensitive). */
@@ -11541,6 +11707,91 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DropsOutputBody"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    listErrorGroups: {
+        parameters: {
+            query?: {
+                /** @description First day, YYYY-MM-DD in the site's time zone; default 29 days before to. */
+                from?: string;
+                /** @description Last day (inclusive), YYYY-MM-DD in the site's time zone; default today. */
+                to?: string;
+                /** @description Only exceptions from browser, server or app. */
+                source?: string;
+                /** @description open, regressed, resolved, ignored or all; default every state but ignored. */
+                state?: string;
+                /** @description Only exceptions of this release (exception_release). */
+                release?: string;
+                /** @description Only exceptions of this environment, e.g. production. */
+                env?: string;
+                /** @description Most groups returned, default 100. */
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                /** @description The website, app or group (site id) */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorGroup"][];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    setErrorGroupState: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The website, app or group (site id) */
+                id: number;
+                /** @description Exception group: the exception_fingerprint dimension value (16 hex characters) */
+                fingerprint: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ErrorGroupStateInputBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorGroupState"];
                 };
             };
             /** @description Error */
