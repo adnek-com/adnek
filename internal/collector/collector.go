@@ -6,7 +6,6 @@ package collector
 
 import (
 	"bytes"
-	"cmp"
 	"context"
 	"crypto/hmac"
 	"crypto/sha256"
@@ -312,7 +311,7 @@ func (c *Collector) publish(w http.ResponseWriter, r *http.Request, ps []payload
 			reason = "key_origin"
 		}
 		if reason == "" {
-			reason = excluded(site.PrivacySettings(), p.clientAddr(ip), cmp.Or(p.ua, r.UserAgent()), dnt || p.DNT)
+			reason = excluded(site.PrivacySettings(), p.clientAddr(ip), p.visitorUA(r), dnt || p.DNT)
 		}
 		if reason != "" {
 			metric := reason
@@ -379,7 +378,7 @@ func (c *Collector) publish(w http.ResponseWriter, r *http.Request, ps []payload
 	for i, p := range ps {
 		site, _ := c.o.Sites.Lookup(r.Context(), p.Site) // existence checked in validate
 		priv := site.PrivacySettings()
-		ua := cmp.Or(p.ua, r.UserAgent())
+		ua := p.visitorUA(r)
 		if len(ua) > maxUA {
 			ua = ua[:maxUA]
 		}

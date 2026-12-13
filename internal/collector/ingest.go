@@ -108,6 +108,16 @@ func (c *Collector) validateCred(ctx context.Context, site sites.Site, p *payloa
 	return nil
 }
 
+// visitorUA is the event's visitor user agent: an override (Matomo's ua, an ingest token's ua), else the request's. A
+// token request without ua has none: the backend's own client says nothing about the visitor (visitor id from the
+// address only, no device or browser).
+func (p payload) visitorUA(r *http.Request) string {
+	if p.ua != "" || p.token != nil {
+		return p.ua
+	}
+	return r.UserAgent()
+}
+
 // clientAddr is the event's visitor address: an ingest token's ip override, else the request's.
 func (p payload) clientAddr(req netip.Addr) netip.Addr {
 	if p.addr.IsValid() {

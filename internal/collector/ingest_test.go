@@ -388,11 +388,11 @@ func TestIngestUsesOverriddenIPForExclusions(t *testing.T) {
 	if rec := ingest(h, `{"site":2,"type":"event","name":"x","url":"https://b.de/","ip":"198.51.100.200","dnt":true}`, tok); len(h.pub.evs) != 0 {
 		t.Errorf("forwarded dnt: %d, %d events", rec.Code, len(h.pub.evs))
 	}
-	if rec := ingest(h, `{"site":2,"type":"event","name":"x","url":"https://b.de/","ip":"198.51.100.200"}`, tok); len(h.pub.evs) != 1 ||
+	if rec := ingest(h, `{"site":2,"type":"event","name":"x","url":"https://b.de/","ip":"198.51.100.200","ua":"`+chromeUA+`"}`, tok); len(h.pub.evs) != 1 ||
 		h.pub.evs[0].IP != "198.51.100.0" {
 		t.Errorf("visitor ip: %d %+v", rec.Code, h.pub.evs)
 	}
-	// The visitor id is the browser's: same site, address and user agent give the same cookieless id.
+	// The visitor id is the browser's: same site, address and forwarded user agent give the same cookieless id.
 	h2, _ := newIngestHarness(t, nil)
 	req := httptest.NewRequest(http.MethodPost, IngestPath, strings.NewReader(`{"site":2,"type":"pageview","url":"https://b.de/"}`))
 	req.RemoteAddr = "198.51.100.200:1"

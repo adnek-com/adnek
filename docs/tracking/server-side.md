@@ -77,7 +77,8 @@ curl -i https://analytics.example.com/api/v1/ingest/events \
 ```
 
 Forward the visitor's IP and user agent as `ip` and `ua`: the event then gets the same cookieless visitor id as the
-visitor's pageviews and joins their visit. Without them it counts under your server's address.
+visitor's pageviews and joins their visit. Without `ip` it counts under your server's address; without `ua` it has no
+user agent (your server's own `User-Agent` header is never taken as the visitor's), so no device or browser.
 
 ## Without a token
 

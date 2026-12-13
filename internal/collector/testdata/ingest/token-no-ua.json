@@ -1,0 +1,10 @@
+{
+  "description": "Ingest token without ua: the backend's own User-Agent header (node) is never taken as the visitor's; the event has no user agent and no client hints (visitor id from the visitor ip only, no device or browser).",
+  "path": "/api/v1/ingest/events",
+  "headers": {"Authorization": "Bearer adks_50biN13DnTXTWWgg11QsjASUkmc5GyzRAlxneR34PNw4cQC74", "User-Agent": "node", "Sec-CH-UA-Platform": "\"Linux\""},
+  "body": {"site": 2, "type": "event", "name": "signup", "url": "https://api.example.net/signup", "ip": "203.0.113.77"},
+  "status": 202,
+  "events": [
+    {"site": 2, "type": "event", "name": "signup", "ip": "203.0.113.0", "ua": null, "ch": null}
+  ]
+}
