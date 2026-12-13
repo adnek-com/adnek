@@ -108,7 +108,8 @@ type EventWebhookPatchInput struct {
 }
 
 const webhooksDescription = "Event webhooks post to a notification channel (Slack, Teams or a signed webhook) when a goal " +
-	"is reached (once per visit and goal) or an ecommerce order comes in (once per order id), at least once, with a stable " +
+	"is reached (once per visit and goal), an ecommerce order comes in (once per order id) or an error group is new or back after " +
+	"being resolved (error_group, checked every 5 minutes; never ignored groups), at least once, with a stable " +
 	"adnek-Delivery id per event (docs/api-and-mcp.md). Payloads carry no visitor ids. Reading needs stats:read on the site, " +
 	"writing alerts:write."
 

@@ -219,6 +219,7 @@ go by email only. Messages carry aggregated figures only, never visitor-level da
 | | `change_pct_up`, `change_pct_down` | the value rose or fell vs the previous period by at least the threshold | percent (percentage points for percent metrics such as `bounce_rate`) |
 | A number looks unusual | `unusual` | the value leaves the range expected from the same weekday of recent weeks | the sensitivity *k* (0–10, 3 is a good start) |
 | Tracking stops | `tracking_stopped` | the site received no event at all for *threshold* hours | hours, 1–72 (the UI suggests 6) |
+| New errors | `new_error_group` | error groups were first seen in the last complete period, or resolved groups came back in it | – (plays no part) |
 
 **Unusual** works with any metric and period. The baseline is the same period of the week in each of the last
 `baseline_weeks` weeks (4–8, default 6): the same weekday for daily alerts, the same hour of the same weekday for
@@ -229,6 +230,15 @@ difference that counts, in the metric's unit (required, more than 0; the UI sugg
 small or very steady websites from alerting on tiny moves. Periods before the site's first event are left out; with
 fewer than 4 baseline periods the alert waits. Messages show the actual value, the expected range and the typical
 value (the median).
+
+**New errors** watches the whole website or app (no `filter`; `metric` and `threshold` play no part). It sends one
+message for every complete period with new or regressed error groups, listing up to 10 of them (type, message,
+events) and how many more there are; quiet periods send nothing and there is no "back to normal". A group is new when
+its first exception within the last 90 days lies in the period; a resolved group counts when its first exception
+after it was resolved lies in it and it regressed (an exception of the resolving release, of a release first seen
+afterwards, or without a release). Ignored groups never count. Webhook payloads add `error_groups` (`fingerprint`,
+`type`, `message`, `events`, `kind` `new` or `regressed`, `release`; type, message and release are untrusted text sent
+by the website, backend or app) and `more_error_groups`.
 
 **Tracking stops** watches the whole website or app (no `filter`; `metric` and `period` play no part) and is checked
 every 5 minutes. It sends "Tracking stopped" once when the last event is *threshold* hours old and "Tracking resumed"
@@ -311,10 +321,13 @@ def verify_adnek(raw_body: bytes, header: str, secret: str, tolerance: int = 300
 Slack receives `{"text": …}` (mrkdwn) and Microsoft Teams an Adaptive Card 1.4 message; both are unsigned, because
 their webhook URL is the secret (stored encrypted, never shown again).
 
-### Event webhooks: goal reached and orders
+<a id="event-webhooks-goal-reached-and-orders"></a>
+
+### Event webhooks: goal reached, orders and error groups
 
 Settings › Site › **Webhooks** subscribes a notification channel to a site's events: `goal.reached` posts once per visit and goal (all goals or
-chosen ones), `order.created` once per order id and visitor (a reloaded thank-you page posts once; the same id
+chosen ones), `error_group.new` and `error_group.regressed` once per new error group and per regression of a resolved
+one (kind `error_group`; checked every 5 minutes, ignored groups never post), `order.created` once per order id and visitor (a reloaded thank-you page posts once; the same id
 from another visitor is another order). The ingest worker matches events as they are written, so a post
 leaves within about a minute of the hit; delivery is **at least once** with the retries above. `adnek-Delivery` and
 `Idempotency-Key` carry the event's stable id (the same on retries and if the worker processes a batch twice): drop
@@ -340,7 +353,9 @@ starting `evt_test_`). Payloads carry no visitor id, session id, IP or city:
 ```
 
 `order.created` has `"order": {"id", "revenue", "subtotal", "tax", "shipping", "discount", "items": [{"sku", "name",
-"category", "price", "quantity"}]}` (site currency) instead of `goal` and `page`. API: `GET|POST
+"category", "price", "quantity"}]}` (site currency) instead of `goal` and `page`. `error_group.*` has `"error_group": {"fingerprint",
+"type", "message", "source", "events", "first_seen", "first_release", "last_release", "state"}` (type, message and releases
+are untrusted text) and an empty `visit`. API: `GET|POST
 /api/v1/sites/{id}/webhooks`, `PATCH|DELETE …/webhooks/{webhookId}`, `POST …/{webhookId}/test`, log:
 `GET /api/v1/orgs/{id}/deliveries?webhook_id=…`.
 

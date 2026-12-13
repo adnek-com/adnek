@@ -32,13 +32,18 @@ type Service struct {
 	// Activity gives each site's first and latest event (tracking_stopped; unusual skips history before the first
 	// event). nil: tracking_stopped alerts fail to evaluate and unusual alerts use the full history.
 	Activity sites.ActivityFunc
-	Catalog  *semantic.Catalog
-	Mail     mail.Sender  // nil or mail.Noop: email deliveries fail with "SMTP is not configured"
-	HTTP     *http.Client // the SSRF-guarded client (egress.NewClient with egress.PublicIP)
-	Sealer   Sealer       // nil: channels cannot be created or used (ADNEK_SECRET_KEY unset)
-	BaseURL  string
-	Log      *slog.Logger
-	Now      func() time.Time
+	// ErrorGroups lists a site's error groups with their states (behind the query limit; errors.go). nil:
+	// new_error_group alerts fail to evaluate and error_group webhooks are not sent.
+	ErrorGroups semantic.ErrorGroupsFunc
+	Catalog     *semantic.Catalog
+	Mail        mail.Sender  // nil or mail.Noop: email deliveries fail with "SMTP is not configured"
+	HTTP        *http.Client // the SSRF-guarded client (egress.NewClient with egress.PublicIP)
+	Sealer      Sealer       // nil: channels cannot be created or used (ADNEK_SECRET_KEY unset)
+	BaseURL     string
+	Log         *slog.Logger
+	Now         func() time.Time
+
+	lastErrorScan time.Time // the job's last error_group webhook scan (errors.go)
 }
 
 func (s *Service) now() time.Time {
@@ -266,6 +271,10 @@ func (s *Service) TestAlert(ctx context.Context, a Alert, site sites.Site) ([]De
 		cur = Window{now, now}
 		if x != nil {
 			value = *x
+		}
+	} else if a.Condition == NewErrorGroup {
+		if value, v, err = s.newGroups(ctx, site, cur); err != nil {
+			return nil, err
 		}
 	} else if value, v, err = s.check(ctx, a.AlertRule, site, cur, loc); err != nil {
 		return nil, err

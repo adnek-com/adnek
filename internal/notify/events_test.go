@@ -120,6 +120,9 @@ func TestValidateEventWebhook(t *testing.T) {
 	if err := ValidateEventWebhook(EventWebhook{Events: []string{EventGoal, EventOrder}, GoalIDs: []int64{1}}); err != nil {
 		t.Fatal(err)
 	}
+	if err := ValidateEventWebhook(EventWebhook{Events: []string{EventGoal, EventOrder, EventErrorGroup}}); err != nil {
+		t.Fatal(err)
+	}
 }
 
 func TestGoalMatchesManualAndVisitGoals(t *testing.T) {

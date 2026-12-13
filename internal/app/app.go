@@ -312,6 +312,7 @@ func Run(ctx context.Context, cfg config.Config, version string) error {
 			if err != nil {
 				return err
 			}
+			notifier.ErrorGroups = lim.ErrorGroups(eng.ErrorGroups) // new_error_group alerts, error_group webhooks
 			notifyJob = &notify.Job{Svc: notifier}
 			exportSvc, err := newExportService(cfg, pg) // data export settings (export.go)
 			if err != nil {

@@ -53,6 +53,8 @@ type ErrorGroup struct {
 	// exception lies in it, or the group regressed with its first exception after it was resolved lying in it.
 	New       bool `json:"-"`
 	Regressed bool `json:"-"`
+	// StateSince is when the stored state was set (zero without one): a regression is keyed by the resolution it undoes.
+	StateSince time.Time `json:"-"`
 
 	stored               *sites.ErrorGroupState
 	env, route, fatal    string
@@ -160,6 +162,7 @@ func (e *Engine) errorGroups(ctx context.Context, orgID, siteID uint32, q ErrorG
 		g.State, g.New = sites.ErrorOpen, !g.FirstSeen.Before(q.From)
 		if st := states[g.Fingerprint]; st != nil {
 			g.stored = st
+			g.StateSince = st.UpdatedAt
 			g.State = st.Effective(now, g.total, g.LastSeen, g.LastRelease, g.lastReleaseFirstSeen)
 			if st.State == sites.ErrorResolved {
 				g.ResolvedInRelease = st.ResolvedInRelease
