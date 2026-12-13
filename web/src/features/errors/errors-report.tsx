@@ -344,6 +344,8 @@ export function ErrorGroupsPage({ noData }: { noData?: React.ReactNode }) {
   const sort = parsed ? { ...parsed, id: SORT_ALIASES[parsed.id] ?? parsed.id } : defaultSort
   const setFilters = (p: ErrorFilters) => setSearch(p as Partial<SiteSearch>)
   const title = app ? t('Crashes') : t('Errors')
+  // The DataTable's breakpoint: below it the groups are list rows.
+  const wide = useMediaQuery('(min-width: 768px)')
 
   const columns: DataTableColumn<ErrorGroup>[] = [
     {
@@ -358,6 +360,13 @@ export function ErrorGroupsPage({ noData }: { noData?: React.ReactNode }) {
             <span className="truncate">{dimensionValueLabel('exception_type', g.type)}</span>
             {isNew(g.first_seen) && (
               <span className="shrink-0 text-callout font-normal text-fg-muted">{t('New')}</span>
+            )}
+            {/* List rows: the state ends the type line, so the message and the figures get the
+                full width (a state beside them cut the release). */}
+            {!wide && (
+              <span className="ml-auto shrink-0 text-callout font-normal">
+                <StateLabel state={g.state} />
+              </span>
             )}
           </span>
           <span className="truncate text-callout font-normal text-fg-muted">
@@ -504,23 +513,29 @@ export function ErrorGroupsPage({ noData }: { noData?: React.ReactNode }) {
                 })
               }
               listRow={{
-                // The type cell already has the message: the second line has the figures.
+                // The type cell already has the message (and the state): the last line has the figures.
+                // It wraps between figures instead of cutting the release.
                 secondary: (g) => (
-                  <>
-                    {app
-                      ? t('{count} crashes', { count: g.unhandled })
-                      : t('{count} events', { count: g.events })}
+                  <span className="whitespace-normal">
+                    <span className="whitespace-nowrap">
+                      {app
+                        ? t('{count} crashes', { count: g.unhandled })
+                        : t('{count} events', { count: g.events })}
+                    </span>
                     {' · '}
-                    {t('{count} visitors', { count: g.visitors })}
+                    <span className="whitespace-nowrap">
+                      {t('{count} visitors', { count: g.visitors })}
+                    </span>
                     {g.last_release && (
                       <>
                         {' · '}
-                        <Release r={g.last_release} />
+                        <span className="wrap-anywhere">
+                          <Release r={g.last_release} />
+                        </span>
                       </>
                     )}
-                  </>
+                  </span>
                 ),
-                trailing: (g) => <StateLabel state={g.state} />,
               }}
               stickyClassName="top-(--toolbar-h)"
               empty={

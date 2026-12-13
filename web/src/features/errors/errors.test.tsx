@@ -264,6 +264,12 @@ describe('Errors report', () => {
     expect(within(row).getAllByText(/^Cannot read properties/)).toHaveLength(1)
     expect(row).toHaveTextContent('42 events · 7 visitors · 2026.12.12')
     expect(within(row).getByText('2026.12.12')).toHaveClass('font-mono')
+    // The state ends the type line, so the figures and the release get the full width and wrap, never cut.
+    const typeLine = within(row).getByText('TypeError').parentElement as HTMLElement
+    expect(typeLine).toHaveTextContent(/^TypeError.*Open$/)
+    const figures = within(row).getByText('2026.12.12').closest('.whitespace-normal') as HTMLElement
+    expect(figures).toHaveTextContent('42 events · 7 visitors · 2026.12.12')
+    expect(figures).not.toHaveTextContent('Open')
   })
 
   it('shows a message with line breaks on one line in the list, as sent in Details', async () => {
