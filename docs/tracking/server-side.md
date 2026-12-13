@@ -55,10 +55,10 @@ fields in [ecommerce](README.md#ecommerce-product-views-carts-and-orders) ([refu
 `props.message`, `props.fatal`, `stack`) as in the [app wire protocol](mobile-apps.md#wire-protocol-v1-for-sdk-authors).
 Subscription events are `event`s ([subscriptions](subscriptions.md)).
 
-Exceptions lose query strings and fragments: of `url` and of every URL in the type, message, stack and route; e-mail
-addresses, IP addresses and runs of 8 or more digits are replaced. The collector sets `props.source` (`server` with a
-token, `app` on app sites, else `browser`) and caps exceptions per site (`ADNEK_EXCEPTION_RATE`, reason
-`exception_rate`).
+Exceptions lose query strings and fragments: of `url` and of every URL (also `//host/…`) and absolute path (`/api/users?…`) in
+the type, message, stack and route; e-mail addresses, IP addresses and runs of 8 or more digits are replaced. The
+collector sets `props.source` (`server` with a token, `app` on app sites, else `browser`) and caps exceptions per site,
+with a separate bucket for token requests (`ADNEK_EXCEPTION_RATE`, reason `exception_rate`).
 
 Responses: `202` accepted (also for dropped requests, see [troubleshooting](README.md#troubleshooting)), `400` invalid payload or unknown website or app
 (`application/problem+json` with a `detail`; when single events are invalid, the member `invalid` lists each as
@@ -77,7 +77,8 @@ curl -i https://analytics.example.com/api/v1/ingest/events \
 ```
 
 Forward the visitor's IP and user agent as `ip` and `ua`: the event then gets the same cookieless visitor id as the
-visitor's pageviews and joins their visit. Without them it counts under your server's address.
+visitor's pageviews and joins their visit. Without `ip` it counts under your server's address; without `ua` it has no
+user agent (your server's own `User-Agent` header is never taken as the visitor's), so no device or browser.
 
 ### Node.js (18+)
 

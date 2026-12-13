@@ -161,9 +161,11 @@ type Registry struct {
 	creds  Credentials       // keys.go
 	loaded bool
 
-	loadCreds CredentialLoader // nil: no ingest credentials
-	usedMu    sync.Mutex
-	used      map[[2]int64]bool // {0 key | 1 token, id} seen since the last refresh
+	loadCreds   CredentialLoader // nil: no ingest credentials
+	recordUsage UsageRecorder
+	unknown     negCache // credential hashes a reload did not find (keys.go)
+	usedMu      sync.Mutex
+	used        map[[2]int64]bool // {0 key | 1 token, id} seen since the last periodic refresh
 
 	missMu   sync.Mutex // serialises on-demand refreshes (singleflight)
 	lastMiss time.Time  // start of the last on-demand refresh
@@ -179,8 +181,7 @@ func NewRegistry(load Loader, interval time.Duration, log *slog.Logger) *Registr
 	return &Registry{load: load, interval: interval, log: log, byID: map[uint32]Site{}}
 }
 
-// Refresh reloads all sites and, with UseCredentials, the ingest credentials (after storing the usage seen since the
-// last refresh). On an error nothing changes.
+// Refresh reloads all sites and, with UseCredentials, the ingest credentials. On an error nothing changes.
 func (r *Registry) Refresh(ctx context.Context) error {
 	list, err := r.load(ctx)
 	if err != nil {
@@ -198,19 +199,19 @@ func (r *Registry) Refresh(ctx context.Context) error {
 	}
 	var creds Credentials
 	if r.loadCreds != nil {
-		used := r.takeUsage()
-		if creds, err = r.loadCreds(ctx, list, used); err != nil {
-			r.restoreUsage(used)
+		if creds, err = r.loadCreds(ctx, list); err != nil {
 			return err
 		}
 	}
 	r.mu.Lock()
 	r.byID, r.byOrg, r.hosts, r.creds, r.loaded = m, byOrg, hosts, creds, true
 	r.mu.Unlock()
+	r.unknown.forget(creds)
 	return nil
 }
 
-// Run refreshes periodically until ctx is done. Refresh errors are logged; the last good state is kept.
+// Run refreshes periodically until ctx is done, after storing the credentials' usage (UseCredentials). Refresh errors
+// are logged; the last good state is kept.
 func (r *Registry) Run(ctx context.Context) error {
 	t := time.NewTicker(r.interval)
 	defer t.Stop()
@@ -219,6 +220,7 @@ func (r *Registry) Run(ctx context.Context) error {
 		case <-ctx.Done():
 			return nil
 		case <-t.C:
+			r.storeUsage(ctx)
 			if err := r.Refresh(ctx); err != nil && ctx.Err() == nil {
 				r.log.Warn("site registry refresh failed", "err", err)
 			}
@@ -241,23 +243,30 @@ func (r *Registry) Lookup(ctx context.Context, id uint32) (Site, bool) {
 	if s, ok := r.Get(id); ok {
 		return s, true
 	}
-	r.refreshOnMiss(ctx)
+	r.refreshOnMiss(ctx, false)
 	return r.Get(id)
 }
 
-// refreshOnMiss reloads the sites, at most once per MissRefreshInterval; concurrent callers share one reload.
-func (r *Registry) refreshOnMiss(ctx context.Context) {
+// refreshOnMiss reloads the sites (credsOnly: only the ingest credentials), at most once per MissRefreshInterval;
+// concurrent callers share one reload. It reports whether a reload ran and succeeded.
+func (r *Registry) refreshOnMiss(ctx context.Context, credsOnly bool) bool {
 	r.missMu.Lock()
 	defer r.missMu.Unlock()
 	if time.Since(r.lastMiss) < MissRefreshInterval {
-		return
+		return false
 	}
 	r.lastMiss = time.Now()
 	rctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), missRefreshTimeout)
 	defer cancel()
-	if err := r.Refresh(rctx); err != nil {
-		r.log.Warn("site registry refresh on unknown site failed", "err", err)
+	refresh := r.Refresh
+	if credsOnly {
+		refresh = r.refreshCreds
 	}
+	if err := refresh(rctx); err != nil {
+		r.log.Warn("site registry refresh on a miss failed", "creds_only", credsOnly, "err", err)
+		return false
+	}
+	return true
 }
 
 // OrgSites returns the sites of org orgID (with their privacy settings, hence allowed hosts), in no particular order.
@@ -293,7 +302,7 @@ func (r *Registry) LookupTrackingHost(ctx context.Context, host string) bool {
 	if r.IsTrackingHost(host) {
 		return true
 	}
-	r.refreshOnMiss(ctx)
+	r.refreshOnMiss(ctx, false)
 	return r.IsTrackingHost(host)
 }
 

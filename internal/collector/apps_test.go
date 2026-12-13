@@ -414,14 +414,15 @@ func TestAppRateLimitPerInstall(t *testing.T) {
 	if code := postApp(mux, web, chromeUA); code != http.StatusTooManyRequests {
 		t.Errorf("website over the per-address limit: status %d", code)
 	}
-	// A client rotating vids hits the per-address ceiling (40 = 20 × the burst; 30 taken above, 1 refused).
+	// A client rotating vids hits the per-address ceiling (40 = 20 × the burst; 30 taken above; the install refused
+	// above took nothing from it).
 	n := 0
 	for i := range 20 {
 		if postApp(mux, app(fmt.Sprintf("%016x", 1000+i)), appUA) == http.StatusAccepted {
 			n++
 		}
 	}
-	if n != 9 {
-		t.Errorf("rotating vids: %d accepted, want 9 up to the ceiling", n)
+	if n != 10 {
+		t.Errorf("rotating vids: %d accepted, want 10 up to the ceiling", n)
 	}
 }

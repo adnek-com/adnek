@@ -282,6 +282,31 @@ func TestIngestKeyCeiling(t *testing.T) {
 	}
 }
 
+func TestIngestKeyCeilingIgnoresRefusedRequests(t *testing.T) {
+	h, _ := newIngestHarness(t, func(o *Options) { o.Rate, o.Burst = 1, 1 }) // ceiling 20 per key
+	ev := `{"site":5,"type":"event","name":"x","url":"https://locked.example/"}`
+	send := func(addr string) int {
+		req := httptest.NewRequest(http.MethodPost, IngestPath+"?key="+testKey5, strings.NewReader(ev))
+		req.RemoteAddr = addr + ":1"
+		req.Header.Set("User-Agent", chromeUA)
+		rec := httptest.NewRecorder()
+		h.mux.ServeHTTP(rec, req)
+		return rec.Code
+	}
+	for i := range 30 { // one address hammering: refused by its own bucket, never by the key's ceiling
+		want := http.StatusTooManyRequests
+		if i == 0 {
+			want = http.StatusAccepted
+		}
+		if got := send("192.0.2.1"); got != want {
+			t.Fatalf("request %d: %d, want %d", i, got, want)
+		}
+	}
+	if got := send("192.0.2.2"); got != http.StatusAccepted {
+		t.Errorf("another address with the same key: %d", got)
+	}
+}
+
 func TestExceptionRatePerSite(t *testing.T) {
 	h, _ := newIngestHarness(t, func(o *Options) { o.ExceptionRate, o.ExceptionBurst = 1, 2 })
 	exc := `{"site":1,"type":"exception","url":"https://shop.de/","name":"TypeError"}`
@@ -298,6 +323,14 @@ func TestExceptionRatePerSite(t *testing.T) {
 	if rec := ingest(h, `{"site":2,"type":"exception","url":"https://b.de/","name":"E"}`, nil); rec.Code != http.StatusAccepted || len(h.pub.evs) != 4 {
 		t.Errorf("site 2: %d, %d events", rec.Code, len(h.pub.evs))
 	}
+	// Token requests have their own bucket: forged anonymous exceptions (site 1 is exhausted) cannot silence a backend.
+	tok := map[string]string{"Authorization": "Bearer " + testToken}
+	if rec := ingest(h, "["+exc+","+exc+"]", tok); rec.Code != http.StatusAccepted || len(h.pub.evs) != 6 {
+		t.Errorf("token exceptions: %d, %d events", rec.Code, len(h.pub.evs))
+	}
+	if rec := ingest(h, exc, tok); rec.Code != http.StatusAccepted || len(h.pub.evs) != 6 {
+		t.Errorf("token bucket over its limit: %d, %d events", rec.Code, len(h.pub.evs))
+	}
 }
 
 func TestStripURLQueries(t *testing.T) {
@@ -308,6 +341,25 @@ func TestStripURLQueries(t *testing.T) {
 		"see HTTP://X.example/p#frag and http://y.example": "see HTTP://X.example/p and http://y.example",
 		"no url ?q=1": "no url ?q=1",
 		"Shop + 12345678 https://cdn.example/a.js?x=1": "Shop + 12345678 https://cdn.example/a.js",
+		// Scheme-relative URLs and absolute paths with a query or fragment.
+		"load //cdn.example/x.js?token=abc failed": "load //cdn.example/x.js failed",
+		"GET /api/users?email=a@b.c 500":           "GET /api/users 500",
+		"/users/:id?x=1":                           "/users/:id",
+		"/users/:id#top":                           "/users/:id",
+		"fetch(\"/api/q?s=secret\") failed":        "fetch(\"/api/q\") failed",
+		"url=/a?b=1, next=/c#d":                    "url=/a, next=/c",
+		"see /docs?q=1.":                           "see /docs.",
+		"at f (/app/a.js?v=1:10:5)":                "at f (/app/a.js:10:5)",
+		// Stack frame formats survive.
+		"    at fn (https://x/a.js?v=1:10:5)": "    at fn (https://x/a.js:10:5)",
+		"fn@https://x/a.js?v=1:10:5":          "fn@https://x/a.js:10:5",
+		"fn@/a.js?v=1:10:5":                   "fn@/a.js:10:5",
+		"  File \"/app/x.py\", line 3, in f":  "  File \"/app/x.py\", line 3, in f",
+		"\t/srv/x.go:12 +0x1d":                "\t/srv/x.go:12 +0x1d",
+		"#0 /var/www/x.php(12): f()":          "#0 /var/www/x.php(12): f()",
+		"#1 {main}":                           "#1 {main}",
+		"a/b?c and 1/2? and path / ? x":       "a/b?c and 1/2? and path / ? x",
+		"x // comment?":                       "x // comment?",
 	} {
 		if got := stripURLQueries(in); got != want {
 			t.Errorf("stripURLQueries(%q) = %q, want %q", in, got, want)
@@ -355,11 +407,11 @@ func TestIngestUsesOverriddenIPForExclusions(t *testing.T) {
 	if rec := ingest(h, `{"site":2,"type":"event","name":"x","url":"https://b.de/","ip":"198.51.100.200","dnt":true}`, tok); len(h.pub.evs) != 0 {
 		t.Errorf("forwarded dnt: %d, %d events", rec.Code, len(h.pub.evs))
 	}
-	if rec := ingest(h, `{"site":2,"type":"event","name":"x","url":"https://b.de/","ip":"198.51.100.200"}`, tok); len(h.pub.evs) != 1 ||
+	if rec := ingest(h, `{"site":2,"type":"event","name":"x","url":"https://b.de/","ip":"198.51.100.200","ua":"`+chromeUA+`"}`, tok); len(h.pub.evs) != 1 ||
 		h.pub.evs[0].IP != "198.51.100.0" {
 		t.Errorf("visitor ip: %d %+v", rec.Code, h.pub.evs)
 	}
-	// The visitor id is the browser's: same site, address and user agent give the same cookieless id.
+	// The visitor id is the browser's: same site, address and forwarded user agent give the same cookieless id.
 	h2, _ := newIngestHarness(t, nil)
 	req := httptest.NewRequest(http.MethodPost, IngestPath, strings.NewReader(`{"site":2,"type":"pageview","url":"https://b.de/"}`))
 	req.RemoteAddr = "198.51.100.200:1"

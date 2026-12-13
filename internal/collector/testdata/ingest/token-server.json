@@ -1,5 +1,5 @@
 {
-  "description": "Ingest token (backend): any page host, also on a site that requires a key (5); visitor ip (anonymised) and ua overrides; route on exceptions; ts without sent correction; source server; long digit runs scrubbed; the backend's own user agent is ignored.",
+  "description": "Ingest token (backend): any page host, also on a site that requires a key (5); visitor ip (anonymised) and ua overrides; route on exceptions; ts without sent correction; source server; long digit runs scrubbed; the forwarded ua is the visitor's, never the backend's own User-Agent (see token-no-ua).",
   "path": "/api/v1/ingest/events",
   "headers": {"Authorization": "Bearer adks_50biN13DnTXTWWgg11QsjASUkmc5GyzRAlxneR34PNw4cQC74", "User-Agent": "node"},
   "body": [

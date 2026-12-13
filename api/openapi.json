@@ -11488,7 +11488,7 @@
         "type": "object"
       },
       "WireEvent": {
-        "additionalProperties": false,
+        "additionalProperties": true,
         "properties": {
           "app": {
             "$ref": "#/components/schemas/App",
