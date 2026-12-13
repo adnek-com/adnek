@@ -14,6 +14,7 @@ export type FeatureId =
   | 'performance'
   | 'internal_search'
   | 'content'
+  | 'heatmaps'
   | 'insights'
   | 'app'
 
@@ -67,6 +68,14 @@ export const FEATURES: FeatureDef[] = [
     label: t('Content tracking'),
     description: t('Views and clicks of marked banners and teasers.'),
     snippet: 'data-content',
+  },
+  {
+    id: 'heatmaps',
+    label: t('Heatmaps'),
+    description: t(
+      'Clicks, mouse moves and scroll reach of a sample of page loads, under Behavior.',
+    ),
+    snippet: 'data-heatmaps',
   },
   {
     id: 'insights',
@@ -176,6 +185,7 @@ const PATH_FEATURE: Record<string, FeatureId> = {
   insights: 'insights',
   search: 'internal_search',
   content: 'content',
+  heatmaps: 'heatmaps',
   app: 'app',
 }
 

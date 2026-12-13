@@ -1,15 +1,16 @@
 import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
-import { useState } from 'react'
+import { Fragment, useState } from 'react'
 import { Aside, FormPage, Group, Row, Value } from '@/components/settings/page'
 import { EmptyState } from '@/components/ui/empty-state'
+import { Select } from '@/components/ui/select'
 import { toast } from '@/components/ui/toast'
 import { SwitchRow } from '@/features/iam/common'
 import { useCurrentSite } from '@/features/settings/panes'
 import { api, type Query, type Site, toRecords, unwrap, useSiteDetail } from '@/lib/api/client'
 import { periods, ymd } from '@/lib/dates'
 import { FEATURES, type FeatureDef, type FeatureId } from '@/lib/features'
-import { formatCount } from '@/lib/format'
+import { formatCount, formatPercent } from '@/lib/format'
 import { t, tr } from '@/lib/i18n'
 import { useMayManage } from './site-general-pane'
 import { useUpdateSite } from './sites-api'
@@ -166,7 +167,7 @@ function FeaturesEditor({ site }: { site: Site }) {
               )}
             </>
           )
-          return canManage ? (
+          const row = canManage ? (
             <SwitchRow
               key={m.id}
               id={`module-${m.id}`}
@@ -180,8 +181,65 @@ function FeaturesEditor({ site }: { site: Site }) {
               <Value>{on.has(m.id) ? t('On') : t('Off')}</Value>
             </Row>
           )
+          return m.id === 'heatmaps' && on.has(m.id) && !group && site.kind !== 'app' ? (
+            <Fragment key={m.id}>
+              {row}
+              <HeatmapSampleRow site={site} canManage={canManage} />
+            </Fragment>
+          ) : (
+            row
+          )
         })}
       </Group>
     </FormPage>
+  )
+}
+
+/** Percent choices for the heatmap sample (the API takes 1-100). */
+const SAMPLES = [1, 5, 10, 25, 50, 100]
+
+/** Under the Heatmaps switch: the share of page loads that record heatmap data (data-heatmaps). */
+function HeatmapSampleRow({ site, canManage }: { site: Site; canManage: boolean }) {
+  const save = useUpdateSite(site.id)
+  const value =
+    (save.isPending ? save.variables?.heatmap_sample : undefined) ?? site.heatmap_sample ?? 10
+  return (
+    <Row
+      label={t('Sampled page loads')}
+      description={t(
+        'Share of page loads that record heatmap data. More shows detail sooner, fewer keeps requests down.',
+      )}
+      htmlFor={canManage ? 'heatmap-sample' : undefined}
+    >
+      {canManage ? (
+        <Select
+          id="heatmap-sample"
+          value={String(value)}
+          onValueChange={(v) =>
+            save.mutate(
+              { heatmap_sample: Number(v) },
+              {
+                onSuccess: () =>
+                  toast({
+                    title: t('Heatmap sample set to {percent}', {
+                      percent: formatPercent(Number(v) / 100),
+                    }),
+                    description: t('Update the snippet on your website to apply it.'),
+                    tone: 'success',
+                  }),
+                onError: (e) =>
+                  toast({
+                    title: t('Couldn’t save: {message}', { message: e.message }),
+                    tone: 'error',
+                  }),
+              },
+            )
+          }
+          options={SAMPLES.map((n) => ({ value: String(n), label: formatPercent(n / 100) }))}
+        />
+      ) : (
+        <Value>{formatPercent(value / 100)}</Value>
+      )}
+    </Row>
   )
 }

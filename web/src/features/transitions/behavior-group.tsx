@@ -36,6 +36,8 @@ export function BehaviorGroup({
   // the Visits log is core (the visitor-log switch governs it).
   const behavior = hasFeature(site, 'behavior')
   const performance = !group && hasFeature(site, 'performance')
+  // Heatmaps are recorded per website.
+  const heatmaps = !group && site.kind !== 'app' && hasFeature(site, 'heatmaps')
   const visible =
     !filter ||
     [
@@ -59,6 +61,9 @@ export function BehaviorGroup({
       'retention',
       'cohorts',
       'returning users',
+      'heatmaps',
+      'clicks',
+      'scroll',
     ].some((x) => x.includes(filter))
   const inVisits = useRouterState({
     select: (s) => /^\/sites\/\d+\/(visits|performance)/.test(s.location.pathname),
@@ -69,10 +74,13 @@ export function BehaviorGroup({
   const inRetention = useRouterState({
     select: (s) => /^\/sites\/\d+\/retention/.test(s.location.pathname),
   })
+  const inHeatmaps = useRouterState({
+    select: (s) => /^\/sites\/\d+\/heatmaps/.test(s.location.pathname),
+  })
   const [groupOpen, toggle] = useNavGroup(
     'behavior',
     site,
-    page || Boolean(filter) || current || inVisits || inEngagement || inRetention,
+    page || Boolean(filter) || current || inVisits || inEngagement || inRetention || inHeatmaps,
   )
   if (!visible) return null
   return (
@@ -135,6 +143,22 @@ export function BehaviorGroup({
             />
           )}
         />
+        {heatmaps && (
+          <NavItem
+            label={t('Heatmaps')}
+            current={inHeatmaps}
+            page={page}
+            description={t('Clicks, moves and scroll reach on the page')}
+            render={(p) => (
+              <Link
+                to="/sites/$siteId/heatmaps"
+                params={{ siteId: String(siteId) }}
+                search={carry as never}
+                {...p}
+              />
+            )}
+          />
+        )}
         {performance && <PerformanceNavItem siteId={siteId} page={page} />}
         {!group && <VisitsNavItem siteId={siteId} page={page} />}
       </div>

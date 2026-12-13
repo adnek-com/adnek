@@ -16,6 +16,7 @@ import {
   Mail,
   Monitor,
   Moon,
+  MousePointerClick,
   PanelLeft,
   Plus,
   Repeat,
@@ -257,6 +258,19 @@ export function AppPalette({
             onSelect: () =>
               navigate({
                 to: '/sites/$siteId/performance',
+                params: { siteId },
+                search: keep as never,
+              }),
+          },
+          {
+            id: 'heatmaps',
+            label: t('Heatmaps'),
+            group: 'Go to' as const,
+            icon: MousePointerClick,
+            keywords: ['Clicks', 'Click map', 'Scroll map', 'Mouse moves', 'Page overlay'],
+            onSelect: () =>
+              navigate({
+                to: '/sites/$siteId/heatmaps',
                 params: { siteId },
                 search: keep as never,
               }),
