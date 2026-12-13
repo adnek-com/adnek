@@ -57,6 +57,14 @@ const (
 	PropMessage     = "message"      // exception: the message (scrubbed by the collector)
 	PropFatal       = "fatal"        // exception: "1" for a crash, else "0"
 	PropFingerprint = "fingerprint"  // exception: the group (ingest, ExceptionFingerprint)
+	// Error tracking for websites and backends (adnek-internal design/errors.md). The collector sets source from the
+	// credential and kind (never from the client), release and env from the event's release/env fields and route
+	// from a backend; ingest sets grouping, the version of the fingerprint algorithm.
+	PropSource   = "source"   // exception: "browser", "server" or "app"
+	PropRelease  = "release"  // exception: release of the code that raised it (≤ 64), apps fall back to app.version
+	PropEnv      = "env"      // exception: environment, lower-case (≤ 32), e.g. production
+	PropRoute    = "route"    // exception from a backend: route template such as /users/:id (≤ 200)
+	PropGrouping = "grouping" // exception: fingerprint algorithm version, "2" for the per-format parser
 
 	PropRefundID = "refund_id" // refund: the shop's refund id; one refund per order and refund id
 )
