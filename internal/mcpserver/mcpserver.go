@@ -75,6 +75,8 @@ type Options struct {
 	Journeys semantic.JourneysFunc
 	// Retention computes cohort tables (behind the query limit; retention.go); nil: get_retention is not offered.
 	Retention semantic.RetentionFunc
+	// Heatmap computes a page's heatmap (behind the query limit; heatmap.go); nil: get_heatmap is not offered.
+	Heatmap semantic.HeatmapFunc
 	// CalcMetrics lists calculated metrics for get_catalog (props.go); nil: get_catalog lists built-in metrics only.
 	CalcMetrics CalcSource
 	// PropKeys lists custom property keys (behind the query limit); nil: list_event_props is not offered.
@@ -107,7 +109,8 @@ var toolPerms = map[string]authz.Permission{
 	"get_insights": authz.StatsRead, "list_reports": authz.StatsRead, "list_annotations": authz.StatsRead,
 	"create_annotation": authz.AnnotationsWrite, "get_own_website_traffic": authz.StatsRead,
 	"get_journeys": authz.StatsRead, "list_event_props": authz.StatsRead, "get_retention": authz.StatsRead,
-	"get_attribution": authz.StatsRead, "get_paths": authz.StatsRead, "get_experiments": authz.StatsRead,
+	"get_heatmap": authz.StatsRead, "get_attribution": authz.StatsRead, "get_paths": authz.StatsRead,
+	"get_experiments": authz.StatsRead,
 }
 
 // writeTools change data. For every client type (OAuth grants, personal and service tokens) they are listed and
@@ -192,6 +195,7 @@ func Handler(o Options) http.Handler {
 	t.addNetwork(srv, readOnly)     // network.go: get_own_website_traffic
 	t.addJourneys(srv, readOnly)    // journeys.go: get_journeys
 	t.addRetention(srv, readOnly)   // retention.go: get_retention
+	t.addHeatmap(srv, readOnly)     // heatmap.go: get_heatmap
 	t.addAttribution(srv, readOnly) // attribution.go: get_attribution
 	t.addPaths(srv, readOnly)       // paths.go: get_paths
 	t.addExperiments(srv, readOnly) // experiments.go: get_experiments

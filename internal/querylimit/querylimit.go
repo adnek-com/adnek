@@ -176,3 +176,15 @@ func (l *Limiter) Transitions(fetch semantic.TransitionsFunc) semantic.Transitio
 		return fetch(ctx, orgID, siteID, q)
 	}
 }
+
+// Heatmap wraps a heatmap query (Engine.Heatmap) so it counts against the limit.
+func (l *Limiter) Heatmap(fetch semantic.HeatmapFunc) semantic.HeatmapFunc {
+	return func(ctx context.Context, orgID, siteID uint32, q semantic.HeatmapQuery) (*semantic.Heatmap, error) {
+		release, err := l.Acquire(ctx, orgID)
+		if err != nil {
+			return nil, err
+		}
+		defer release()
+		return fetch(ctx, orgID, siteID, q)
+	}
+}

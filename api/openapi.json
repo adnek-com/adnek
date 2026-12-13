@@ -1682,7 +1682,7 @@
             "type": "string"
           },
           "features": {
-            "description": "Features that are on: ecommerce, funnels, behavior (transitions, engagement), performance (Web Vitals), internal_search (searches on the website or in the app), content (content tracking), insights, app (App reports: versions, installs, crashes). Off features are hidden in the UI and left out of the snippet; their data is still collected and stays queryable.",
+            "description": "Features that are on: ecommerce, funnels, behavior (transitions, engagement), performance (Web Vitals), internal_search (searches on the website or in the app), content (content tracking), heatmaps (click, move and scroll heatmaps), insights, app (App reports: versions, installs, crashes). Off features are hidden in the UI and left out of the snippet; their data is still collected and stays queryable.",
             "items": {
               "type": "string"
             },
@@ -1695,6 +1695,13 @@
               "string",
               "null"
             ]
+          },
+          "heatmap_sample": {
+            "description": "Websites: percent of page loads that capture heatmap data (clicks, moves, scroll reach) while the heatmaps feature is on, 1-100 (default 10). Part of the snippet (data-heatmaps).",
+            "format": "int64",
+            "maximum": 100,
+            "minimum": 0,
+            "type": "integer"
           },
           "id": {
             "format": "int32",
@@ -4395,6 +4402,247 @@
         },
         "required": [
           "goals"
+        ],
+        "type": "object"
+      },
+      "Heatmap": {
+        "additionalProperties": false,
+        "properties": {
+          "clicks": {
+            "description": "Clicks on the page on this device class.",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "device": {
+            "enum": [
+              "desktop",
+              "tablet",
+              "mobile"
+            ],
+            "type": "string"
+          },
+          "elements": {
+            "description": "Most-clicked elements by CSS selector, most clicks first (max 50).",
+            "items": {
+              "$ref": "#/components/schemas/HeatmapElement"
+            },
+            "type": "array"
+          },
+          "frame_origin": {
+            "description": "REST only: the origin of url when its host is the site's domain or an allowed host, e.g. https://www.example.com. The UI frames the page and sends it the heatmap only then (docs/tracking/heatmaps.md#security).",
+            "type": "string"
+          },
+          "pages": {
+            "description": "Pages with heatmap data in the range, all device classes, most page views first (max 50).",
+            "items": {
+              "$ref": "#/components/schemas/HeatmapPage"
+            },
+            "type": "array"
+          },
+          "points": {
+            "description": "type click: click points (selector, position in the element, page position); move: mouse cells (page position); most frequent first (max 2000). Empty for scroll.",
+            "items": {
+              "$ref": "#/components/schemas/HeatmapPoint"
+            },
+            "type": "array"
+          },
+          "scroll": {
+            "description": "Scroll reach: per 10 % of the page height the page views that saw it (100 %: the bottom).",
+            "items": {
+              "$ref": "#/components/schemas/HeatmapReach"
+            },
+            "type": "array"
+          },
+          "type": {
+            "enum": [
+              "click",
+              "move",
+              "scroll"
+            ],
+            "type": "string"
+          },
+          "url": {
+            "description": "The page (empty when no page has heatmap data in the range).",
+            "type": "string"
+          },
+          "views": {
+            "description": "Page views of the page on this device class with heatmap capture (sampled page loads).",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "url",
+          "device",
+          "type",
+          "views",
+          "clicks",
+          "pages",
+          "elements",
+          "scroll",
+          "points"
+        ],
+        "type": "object"
+      },
+      "HeatmapElement": {
+        "additionalProperties": false,
+        "properties": {
+          "clicks": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "selector": {
+            "description": "CSS selector from ids and tag positions, e.g. #pricing\u003ediv:nth-of-type(2)\u003ea.",
+            "type": "string"
+          },
+          "share": {
+            "description": "clicks / all clicks of the page (0-1, 4 decimals).",
+            "format": "double",
+            "type": "number"
+          }
+        },
+        "required": [
+          "selector",
+          "clicks",
+          "share"
+        ],
+        "type": "object"
+      },
+      "HeatmapPage": {
+        "additionalProperties": false,
+        "properties": {
+          "clicks": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "url": {
+            "type": "string"
+          },
+          "views": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "url",
+          "views",
+          "clicks"
+        ],
+        "type": "object"
+      },
+      "HeatmapPoint": {
+        "additionalProperties": false,
+        "properties": {
+          "n": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "px": {
+            "description": "Page position: ‰ of the document width.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "py": {
+            "description": "Page position: CSS px from the top.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "selector": {
+            "description": "Clicks: the element.",
+            "type": "string"
+          },
+          "x": {
+            "description": "Clicks: position in the element, % of its width.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "y": {
+            "description": "Clicks: position in the element, % of its height.",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "px",
+          "py",
+          "n"
+        ],
+        "type": "object"
+      },
+      "HeatmapQuery": {
+        "additionalProperties": false,
+        "properties": {
+          "device": {
+            "description": "Viewport width class: desktop (default, 1024 px and wider), tablet (768-1023 px) or mobile (below 768 px).",
+            "enum": [
+              "desktop",
+              "tablet",
+              "mobile"
+            ],
+            "type": "string"
+          },
+          "from": {
+            "description": "First day, YYYY-MM-DD, inclusive.",
+            "type": "string"
+          },
+          "timezone": {
+            "description": "IANA timezone for day boundaries, default the site's.",
+            "type": "string"
+          },
+          "to": {
+            "description": "Last day, YYYY-MM-DD, inclusive. Max range 366 days.",
+            "type": "string"
+          },
+          "type": {
+            "description": "The points to return: click (default), move or scroll (no points; scroll reach is always returned).",
+            "enum": [
+              "click",
+              "move",
+              "scroll"
+            ],
+            "type": "string"
+          },
+          "url": {
+            "description": "Page URL without query, e.g. https://www.example.com/pricing (one of pages); empty: the page with the most page views.",
+            "maxLength": 2048,
+            "type": "string"
+          }
+        },
+        "required": [
+          "from",
+          "to"
+        ],
+        "type": "object"
+      },
+      "HeatmapReach": {
+        "additionalProperties": false,
+        "properties": {
+          "depth": {
+            "description": "Percent of the page height: 10, 20 … 100.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "share": {
+            "description": "views / all page views of the page (0-1, 4 decimals).",
+            "format": "double",
+            "type": "number"
+          },
+          "views": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "depth",
+          "views",
+          "share"
         ],
         "type": "object"
       },
@@ -9126,7 +9374,7 @@
             "type": "string"
           },
           "features": {
-            "description": "Features that are on: ecommerce, funnels, behavior (transitions, engagement), performance (Web Vitals), internal_search (searches on the website or in the app), content (content tracking), insights, app (App reports: versions, installs, crashes). Off features are hidden in the UI and left out of the snippet; their data is still collected and stays queryable.",
+            "description": "Features that are on: ecommerce, funnels, behavior (transitions, engagement), performance (Web Vitals), internal_search (searches on the website or in the app), content (content tracking), heatmaps (click, move and scroll heatmaps), insights, app (App reports: versions, installs, crashes). Off features are hidden in the UI and left out of the snippet; their data is still collected and stays queryable.",
             "items": {
               "type": "string"
             },
@@ -9139,6 +9387,13 @@
               "string",
               "null"
             ]
+          },
+          "heatmap_sample": {
+            "description": "Websites: percent of page loads that capture heatmap data (clicks, moves, scroll reach) while the heatmaps feature is on, 1-100 (default 10). Part of the snippet (data-heatmaps).",
+            "format": "int64",
+            "maximum": 100,
+            "minimum": 0,
+            "type": "integer"
           },
           "id": {
             "format": "int32",
@@ -9409,6 +9664,13 @@
             },
             "maxItems": 8,
             "type": "array"
+          },
+          "heatmap_sample": {
+            "description": "Websites: percent of page loads that capture heatmap data while the heatmaps feature is on (1-100). Changes the snippet (data-heatmaps).",
+            "format": "int64",
+            "maximum": 100,
+            "minimum": 1,
+            "type": "integer"
           },
           "name": {
             "maxLength": 100,
@@ -21146,6 +21408,73 @@
           "goals"
         ],
         "x-adnek-permission": "goals:write"
+      }
+    },
+    "/api/v1/sites/{id}/heatmap": {
+      "post": {
+        "description": "Clicks, mouse moves and scroll reach of one page of a website on one device class (viewport width), from the sampled page loads of the heatmaps feature: the pages with heatmap data, the most-clicked elements, the scroll reach per 10 % of the page height and the click or move points for the overlay. frame_origin is the page's origin when its host is the website's domain or an allowed host. Aggregates only; heatmaps hold no visitor data.",
+        "operationId": "getHeatmap",
+        "parameters": [
+          {
+            "description": "The website (site id)",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "The website (site id)",
+              "format": "int32",
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HeatmapQuery"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Heatmap"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "stats:read"
+            ]
+          }
+        ],
+        "summary": "Heatmap of a page",
+        "tags": [
+          "query"
+        ],
+        "x-adnek-permission": "stats:read"
       }
     },
     "/api/v1/sites/{id}/insights": {

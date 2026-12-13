@@ -26,7 +26,9 @@ Also in every mode, in the page's memory only and never stored on the device: th
 (what the event describes), the page's visibility and the time of the last input (for engaged time and the
 heartbeat), and with `data-vitals="true"` the browser's performance timings (Web Vitals). Turn the heartbeat off
 with `data-heartbeat="0"` (Behavior feature off) and Web Vitals with the Performance feature, if your assessment
-treats them as device access.
+treats them as device access. With the Heatmaps feature, a sampled page load also reads the pointer position, the
+clicked element's place in the page structure and the scroll position (never text or form input), sent without any
+id ([heatmaps](../tracking/heatmaps.md#privacy)).
 
 Why screen size and language count: both come from browser APIs that describe the device, and a broad reading of
 the ePrivacy rules (EDPB Guidelines 2/2023 on the technical scope of Art. 5(3)) covers such reads, not only cookies.
@@ -68,7 +70,9 @@ worker copies them from the visit's first event.
 Table `ecommerce_items`: one row per product of a product view, cart or order (`sku`, `name`, `category`,
 `price`, `quantity`, `order_id`, `currency`), with the event's `session_id` and time. Table `visits`: one row per
 visit and day, aggregated from `events` (start, end, counts, and the visit-level fields above). Rollup tables hold
-daily aggregates without visitor ids.
+daily aggregates without visitor ids. Table `heatmaps`: counts per website, page URL (no query), device class and
+hour of clicks (CSS selector, position), mouse cells and scroll reach steps, without any visitor, visit or user id
+([heatmaps](../tracking/heatmaps.md#privacy)).
 
 Never stored: the IP address (raw or anonymised), the user agent, client hints, cookies of any kind, the raw user id,
 the cookieless id of a consented request (used by the worker to continue a visit that began before consent, then

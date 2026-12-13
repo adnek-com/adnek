@@ -3977,4 +3977,36 @@ export const de: Catalog = {
     'Pfaddiagramm; die Tabellenansicht listet jede Seite je Schritt',
   'Hover or focus a page to highlight its paths.':
     'Seite überfahren oder fokussieren, um ihre Pfade hervorzuheben.',
+  // heatmaps
+  Heatmaps: 'Heatmaps',
+  'Clicks, mouse moves and scroll reach of a sample of page loads, under Behavior.':
+    'Klicks, Mausbewegungen und Scrolltiefe einer Stichprobe der Seitenladevorgänge, unter Verhalten.',
+  'Clicks, moves and scroll reach on the page': 'Klicks, Bewegungen und Scrolltiefe auf der Seite',
+  'Sampled page loads': 'Erfasste Seitenladevorgänge',
+  'Share of page loads that record heatmap data. More shows detail sooner, fewer keeps requests down.':
+    'Anteil der Seitenladevorgänge, die Heatmap-Daten aufzeichnen. Mehr zeigt Details früher, weniger hält die Anfragen gering.',
+  'Heatmap sample set to {percent}': 'Heatmap-Stichprobe auf {percent} gesetzt',
+  '{count} page loads': { one: '{count} Seitenladevorgang', other: '{count} Seitenladevorgänge' },
+  "The heatmap couldn't load.": 'Die Heatmap konnte nicht geladen werden.',
+  Clicks: 'Klicks',
+  Moves: 'Bewegungen',
+  Scroll: 'Scrollen',
+  '{views} sampled page loads and {clicks} clicks on this device class. Desktop is 1024 px wide and more, tablet 768 to 1023 px, mobile less.':
+    '{views} erfasste Seitenladevorgänge und {clicks} Klicks in dieser Geräteklasse. Desktop ist ab 1024 px breit, Tablet 768 bis 1023 px, Mobil schmaler.',
+  'No heatmap data in this period': 'Keine Heatmap-Daten in diesem Zeitraum',
+  'Heatmaps record a sample of page loads once Heatmaps is on in {link} and the updated snippet is on {domain}.':
+    'Heatmaps zeichnen eine Stichprobe der Seitenladevorgänge auf, sobald Heatmaps in {link} aktiv ist und das aktualisierte Snippet auf {domain} eingebunden ist.',
+  'This page is not on the domain or an allowed host of the website, so it isn’t shown here. The tables below hold its data.':
+    'Diese Seite liegt nicht auf der Domain oder einem erlaubten Host der Website und wird deshalb hier nicht angezeigt. Die Tabellen unten enthalten ihre Daten.',
+  'The page didn’t answer. It may not allow framing (X-Frame-Options or CSP frame-ancestors) or not load the current snippet. The tables below hold its data.':
+    'Die Seite hat nicht geantwortet. Vielleicht erlaubt sie keine Einbettung (X-Frame-Options oder CSP frame-ancestors) oder lädt das aktuelle Snippet nicht. Die Tabellen unten enthalten ihre Daten.',
+  'Heatmap of {page}': 'Heatmap von {page}',
+  'Most-clicked elements': 'Meistgeklickte Elemente',
+  clicks: 'Klicks',
+  Element: 'Element',
+  'No clicks on this device class': 'Keine Klicks in dieser Geräteklasse',
+  'Scroll reach': 'Scrolltiefe',
+  'Page height': 'Seitenhöhe',
+  'Top {depth} %': 'Obere {depth} %',
+  'No page loads on this device class': 'Keine Seitenladevorgänge in dieser Geräteklasse',
 }

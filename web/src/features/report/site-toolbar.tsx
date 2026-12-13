@@ -33,6 +33,7 @@ export function SiteToolbar({
   actions,
   scope = true,
   compare = true,
+  filters = true,
   share = true,
 }: {
   title: string
@@ -48,6 +49,8 @@ export function SiteToolbar({
   scope?: boolean
   /** Off where a comparison means nothing (Transitions). */
   compare?: boolean
+  /** Off where filters and segments mean nothing (Heatmaps: no visitor data). */
+  filters?: boolean
   /** Off when the page has nothing to share (empty Goals, Funnels, Dashboards list). */
   share?: boolean
 }) {
@@ -82,34 +85,36 @@ export function SiteToolbar({
                 />
               </span>
               {!fold && compare && <CompareMenu />}
-              <Popover open={adding} onOpenChange={setAdding}>
-                <PopoverTrigger data-shortcut="filter" className={ghost}>
-                  {fold
-                    ? `${t('Filters')}${!tablet && ctx.chips.length ? ` (${ctx.chips.length})` : ''}`
-                    : t('Filter')}
-                </PopoverTrigger>
-                <PopoverContent
-                  align={tablet ? 'start' : 'end'}
-                  aria-label={fold ? t('Comparison and filters') : t('Add filter')}
-                  className="w-auto max-w-[calc(100vw-1rem)] p-2"
-                >
-                  {fold && compare && (
-                    <div className="mb-3 flex flex-col gap-1.5 border-b px-1 pb-3">
-                      <span id="fold-compare" className="text-headline text-fg-muted">
-                        {t('Compare')}
-                      </span>
-                      <CompareSelect />
-                    </div>
-                  )}
-                  <FilterBuilder
-                    onApply={(chip) => {
-                      setAdding(false)
-                      ctx.setChips([...ctx.chips, chip])
-                    }}
-                  />
-                </PopoverContent>
-              </Popover>
-              <SegmentsMenu />
+              {filters && (
+                <Popover open={adding} onOpenChange={setAdding}>
+                  <PopoverTrigger data-shortcut="filter" className={ghost}>
+                    {fold
+                      ? `${t('Filters')}${!tablet && ctx.chips.length ? ` (${ctx.chips.length})` : ''}`
+                      : t('Filter')}
+                  </PopoverTrigger>
+                  <PopoverContent
+                    align={tablet ? 'start' : 'end'}
+                    aria-label={fold ? t('Comparison and filters') : t('Add filter')}
+                    className="w-auto max-w-[calc(100vw-1rem)] p-2"
+                  >
+                    {fold && compare && (
+                      <div className="mb-3 flex flex-col gap-1.5 border-b px-1 pb-3">
+                        <span id="fold-compare" className="text-headline text-fg-muted">
+                          {t('Compare')}
+                        </span>
+                        <CompareSelect />
+                      </div>
+                    )}
+                    <FilterBuilder
+                      onApply={(chip) => {
+                        setAdding(false)
+                        ctx.setChips([...ctx.chips, chip])
+                      }}
+                    />
+                  </PopoverContent>
+                </Popover>
+              )}
+              {filters && <SegmentsMenu />}
             </>
           )
         }
@@ -122,7 +127,7 @@ export function SiteToolbar({
           )
         }
       />
-      {scope && <FilterBar />}
+      {scope && filters && <FilterBar />}
     </>
   )
 }

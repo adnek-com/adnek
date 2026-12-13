@@ -235,6 +235,7 @@ func Run(ctx context.Context, cfg config.Config, version string) error {
 			}).Routes(mux)
 			mux.Handle("GET /adnek.js", trackerHandler(tracker.Script()))
 			mux.Handle("GET /adnek-ext.js", trackerHandler(tracker.Extension())) // vitals + content
+			mux.Handle("GET /adnek-hm.js", trackerHandler(tracker.Heatmaps()))   // heatmap capture + overlay
 		}
 
 		if cfg.HasRole(config.RoleWorker) {
@@ -256,7 +257,7 @@ func Run(ctx context.Context, cfg config.Config, version string) error {
 			}
 			fxJob = newFXJob(cfg, pg, log) // fx.go
 			w := ingest.NewWorker(withEventHook(chdb, pg, reg, cfg, log), store, enr, log).VerifyOrgs(reg).DedupOrders(chdb).DedupRedeliveries(chdb).
-				ConvertCurrencies(fxJob.Rates).BookRefunds(chdb)
+				ConvertCurrencies(fxJob.Rates).BookRefunds(chdb).StoreHeatmaps(chdb)
 			worker = func(ctx context.Context) error {
 				if n, err := queue.ReplayDeadLetters(ctx, js); err != nil || n > 0 { // once per start (queue.go)
 					log.Warn("dead letters replayed into the event stream", "messages", n, "err", err)
@@ -341,6 +342,7 @@ func Run(ctx context.Context, cfg config.Config, version string) error {
 				CrossSite:     pg, Journeys: lim.Journeys(eng.Journeys),
 				RawEvents: lim.RawEvents(eng.RawEvents), Export: exportSvc,
 				Retention:   lim.Retention(eng.Retention),
+				Heatmap:     lim.Heatmap(eng.Heatmap),
 				Experiments: lim.Experiments(eng.Experiments), Paths: lim.Paths(eng.Paths),
 				Attribution: lim.Attribution(eng.Attribution), ChannelRules: pg, ChannelRulesChanged: eng.ForgetChannelRules,
 			})
@@ -369,6 +371,7 @@ func Run(ctx context.Context, cfg config.Config, version string) error {
 				Explore: pg, Audit: id.audit,
 				CrossSite: pg, Journeys: lim.Journeys(eng.Journeys),
 				Retention:   lim.Retention(eng.Retention),
+				Heatmap:     lim.Heatmap(eng.Heatmap),
 				Attribution: lim.Attribution(eng.Attribution), ChannelRules: pg,
 				Paths: lim.Paths(eng.Paths), Experiments: lim.Experiments(eng.Experiments),
 			}))

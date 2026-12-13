@@ -3958,4 +3958,36 @@ export const en = {
   'Paths chart; the table view lists every page per step':
     'Paths chart; the table view lists every page per step',
   'Hover or focus a page to highlight its paths.': 'Hover or focus a page to highlight its paths.',
+  // heatmaps
+  Heatmaps: 'Heatmaps',
+  'Clicks, mouse moves and scroll reach of a sample of page loads, under Behavior.':
+    'Clicks, mouse moves and scroll reach of a sample of page loads, under Behavior.',
+  'Clicks, moves and scroll reach on the page': 'Clicks, moves and scroll reach on the page',
+  'Sampled page loads': 'Sampled page loads',
+  'Share of page loads that record heatmap data. More shows detail sooner, fewer keeps requests down.':
+    'Share of page loads that record heatmap data. More shows detail sooner, fewer keeps requests down.',
+  'Heatmap sample set to {percent}': 'Heatmap sample set to {percent}',
+  '{count} page loads': { one: '{count} page load', other: '{count} page loads' },
+  "The heatmap couldn't load.": "The heatmap couldn't load.",
+  Clicks: 'Clicks',
+  Moves: 'Moves',
+  Scroll: 'Scroll',
+  '{views} sampled page loads and {clicks} clicks on this device class. Desktop is 1024 px wide and more, tablet 768 to 1023 px, mobile less.':
+    '{views} sampled page loads and {clicks} clicks on this device class. Desktop is 1024 px wide and more, tablet 768 to 1023 px, mobile less.',
+  'No heatmap data in this period': 'No heatmap data in this period',
+  'Heatmaps record a sample of page loads once Heatmaps is on in {link} and the updated snippet is on {domain}.':
+    'Heatmaps record a sample of page loads once Heatmaps is on in {link} and the updated snippet is on {domain}.',
+  'This page is not on the domain or an allowed host of the website, so it isn’t shown here. The tables below hold its data.':
+    'This page is not on the domain or an allowed host of the website, so it isn’t shown here. The tables below hold its data.',
+  'The page didn’t answer. It may not allow framing (X-Frame-Options or CSP frame-ancestors) or not load the current snippet. The tables below hold its data.':
+    'The page didn’t answer. It may not allow framing (X-Frame-Options or CSP frame-ancestors) or not load the current snippet. The tables below hold its data.',
+  'Heatmap of {page}': 'Heatmap of {page}',
+  'Most-clicked elements': 'Most-clicked elements',
+  clicks: 'clicks',
+  Element: 'Element',
+  'No clicks on this device class': 'No clicks on this device class',
+  'Scroll reach': 'Scroll reach',
+  'Page height': 'Page height',
+  'Top {depth} %': 'Top {depth} %',
+  'No page loads on this device class': 'No page loads on this device class',
 } satisfies Record<string, Message>

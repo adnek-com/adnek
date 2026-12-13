@@ -485,4 +485,11 @@ var deErrors = map[string]string{ //nolint:gosec // G101 false positive: German 
 	"start_page and end_page are paths of at most %d bytes":                     "start_page und end_page sind Pfade mit höchstens %d Bytes",
 	"steps must be %d-%d": "steps muss %d-%d sein",
 	"nodes must be 1-%d":  "nodes muss 1-%d sein",
+	// Heatmaps.
+	"heatmaps are not available":               "Heatmaps sind nicht verfügbar",
+	"heatmap failed":                           "Die Heatmap konnte nicht berechnet werden",
+	"heatmaps are recorded per website":        "Heatmaps werden je Website erfasst",
+	"device must be desktop, tablet or mobile": "device muss desktop, tablet oder mobile sein",
+	"type must be click, move or scroll":       "type muss click, move oder scroll sein",
+	"url must be at most %d bytes":             "url darf höchstens %d Bytes lang sein",
 }

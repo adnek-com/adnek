@@ -71,7 +71,9 @@ semantic layer as the UI. Tools (a test keeps this list in step with the code):
   keys of the last 30 days), `list_funnels`, `run_funnel`, `list_segments`, `list_reports`, `list_annotations`,
   `get_insights`, `get_own_website_traffic` (traffic between own websites), `get_journeys` (people across a group's websites and
   apps; `list_funnels` and `run_funnel` also take a group's site id), `get_attribution` (conversions credited across visits), `get_retention` (retention cohorts of consented visitors or
-  user IDs, aggregates only), `get_paths` (page paths step by step), `get_experiments` (A/B variants of one goal). A `query`, `run_funnel`, `get_paths` or `get_experiments` call that
+  user IDs, aggregates only), `get_paths` (page paths step by step), `get_experiments` (A/B variants of one goal),
+  `get_heatmap` (most-clicked elements and scroll reach of a page, [heatmaps](tracking/heatmaps.md)). A `query`,
+  `run_funnel`, `get_paths` or `get_experiments` call that
   groups or filters by a visitor-level dimension (needs `visits:read`) is audited as `visits.read`, as in REST;
 - write: `create_annotation` (shared notes need `annotations:write` or `config:write`). Write tools are listed and
   callable only while an org owner has turned on **Allow MCP write tools** (Settings › Security › Security policies ›

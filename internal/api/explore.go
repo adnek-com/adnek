@@ -537,7 +537,7 @@ func (h *handlers) updateGroup(ctx context.Context, p authz.Principal, s sites.S
 	if h.o.CustomReports == nil {
 		return nil, huma.Error503ServiceUnavailable("groups are not available")
 	}
-	if b.Domain != nil || b.TrackingHost != nil || b.TrackingHostStrict != nil || b.VisitorLogEnabled != nil || b.CrossSite != nil {
+	if b.Domain != nil || b.TrackingHost != nil || b.TrackingHostStrict != nil || b.VisitorLogEnabled != nil || b.CrossSite != nil || b.HeatmapSample != nil {
 		return nil, huma.Error422UnprocessableEntity("a group takes only name, timezone, currency, features and site_ids")
 	}
 	if s.All && (b.Name != nil || b.SiteIDs != nil) {

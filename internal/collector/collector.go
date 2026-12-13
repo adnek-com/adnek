@@ -95,7 +95,7 @@ var (
 	}, []string{"source", "result"})
 	droppedTotal = promauto.NewCounterVec(prometheus.CounterOpts{
 		Name: "adnek_collector_dropped_total",
-		Help: "Events dropped by the collector by source (adnek|matomo) and reason (bot|optout|dnt|ip|user_agent|host|tracking_host|consent|rate|stale|unsupported); user_id_no_key counts kept events whose user id was dropped (no ADNEK_SECRET_KEY).",
+		Help: "Events dropped by the collector by source (adnek|matomo) and reason (bot|optout|dnt|ip|user_agent|host|tracking_host|consent|rate|stale|unsupported|feature); user_id_no_key counts kept events whose user id was dropped (no ADNEK_SECRET_KEY).",
 	}, []string{"source", "reason"})
 )
 
@@ -184,6 +184,9 @@ type payload struct {
 	EID   string     `json:"eid"`  // client event id (UUID v4): retries keep the event id (idempotency.go)
 	App   *event.App `json:"app"`
 	Stack string     `json:"stack"`
+
+	// HM is the heatmap part of a heatmap event (heatmaps.go).
+	HM *hmPayload `json:"hm,omitempty"`
 
 	// UAData are the high-entropy Client Hints the tracker read (hints.go); Matomo sends them as uadata.
 	UAData *event.Hints `json:"uadata"`
@@ -297,6 +300,17 @@ func (c *Collector) publish(w http.ResponseWriter, r *http.Request, ps []payload
 		case sites.ConsentCookieless: // never a persistent id (nor anything that needs consent)
 			p.Consent = false
 		}
+		if p.Type == event.TypeHeatmap {
+			if !site.HasFeature(sites.FeatureHeatmaps) { // a stale snippet: the feature is off
+				drop(src, "feature", 1)
+				continue
+			}
+			if sites.HeatmapsNeedConsent(site.PrivacySettings()) && !p.Consent {
+				drop(src, "consent", 1)
+				recordDrop(w, r, p.Site, "consent", 1)
+				continue
+			}
+		}
 		kept = append(kept, p)
 	}
 	ps = kept
@@ -384,6 +398,9 @@ func (c *Collector) publish(w http.ResponseWriter, r *http.Request, ps []payload
 			hdr = nil
 		}
 		raw.Hints = hints(p.UAData, hdr)
+		if p.Type == event.TypeHeatmap {
+			raw = heatmapRaw(raw, p)
+		}
 		if err := c.o.Publisher.Publish(pctx, raw); err != nil {
 			c.o.Log.Error("publish event failed", "site", p.Site, "err", err)
 			problem(w, http.StatusServiceUnavailable, "Service unavailable", "try again later")
@@ -477,6 +494,9 @@ func (c *Collector) validateOne(ctx context.Context, p *payload) error {
 		return errors.New("lang too long")
 	}
 	if err := validateExt(p); err != nil {
+		return err
+	}
+	if err := validateHeatmap(p); err != nil {
 		return err
 	}
 	return validateApp(site, p)

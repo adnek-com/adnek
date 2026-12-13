@@ -50,7 +50,8 @@ type Worker struct {
 	known  EventStore // nil: redeliveries are not checked (see DedupRedeliveries)
 	fx     Rates      // nil: amounts in another currency are stored as 0 (see ConvertCurrencies)
 
-	refundStore RefundStore // nil: refunds are dropped (see BookRefunds)
+	refundStore RefundStore   // nil: refunds are dropped (see BookRefunds)
+	heatmaps    HeatmapWriter // nil: heatmap events are dropped (see StoreHeatmaps)
 
 	mu      sync.Mutex        // guards pending
 	pending map[orderKey]bool // orders of batches being written (newOrders)
@@ -96,6 +97,7 @@ func (w *Worker) write(ctx context.Context, events []event.Event) error {
 func (w *Worker) Handle(ctx context.Context, batch []event.Raw) (func(context.Context) error, error) {
 	start := time.Now()
 	batch = w.verified(ctx, batch)
+	batch, heat := splitHeatmaps(batch) // heatmaps.go: never sessionised, never an events row
 	batch, err := w.unwritten(ctx, batch)
 	if err != nil {
 		return nil, err
@@ -156,6 +158,9 @@ func (w *Worker) Handle(ctx context.Context, batch []event.Raw) (func(context.Co
 		defer w.release(orders)
 		if err := w.write(ctx, events); err != nil {
 			return fmt.Errorf("write %d events: %w", len(events), err)
+		}
+		if err := w.writeHeatmaps(ctx, heat); err != nil { // after the events: a redelivery skips those as written
+			return err
 		}
 		eventsTotal.Add(float64(len(events)))
 		batchDuration.Observe(time.Since(start).Seconds())

@@ -29,6 +29,9 @@ func TestToolsDocumented(t *testing.T) {
 		Journeys: func(context.Context, uint32, []uint32, semantic.JourneysQuery) (*semantic.Journeys, error) {
 			return nil, nil
 		},
+		Heatmap: func(context.Context, uint32, uint32, semantic.HeatmapQuery) (*semantic.Heatmap, error) {
+			return nil, nil
+		},
 	}
 	srv := httptest.NewServer(Handler(o))
 	t.Cleanup(srv.Close)

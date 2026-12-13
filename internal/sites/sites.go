@@ -38,6 +38,9 @@ type Site struct {
 	All bool `json:"all,omitempty" doc:"Groups only: true for the automatic group of every website and app of the organization (All websites and apps). Its members are resolved at query time; it is listed only for callers who can read every member (and only once the organization has two websites or apps) and cannot be changed or deleted."`
 	// CrossSite is the website's or app's include switch of the org's cross-site visitors setting.
 	CrossSite bool `json:"cross_site" doc:"Websites and apps: included in the organization's cross-site visitors setting (default true): visitor identity is shared with the other included websites and apps while the setting is on. False for groups."`
+	// HeatmapSample is the percent of page loads that capture heatmap data while the heatmaps feature is on (0 when
+	// not loaded: DefaultHeatmapSample).
+	HeatmapSample int `json:"heatmap_sample,omitempty" minimum:"0" maximum:"100" doc:"Websites: percent of page loads that capture heatmap data (clicks, moves, scroll reach) while the heatmaps feature is on, 1-100 (default 10). Part of the snippet (data-heatmaps)."`
 	// SearchParams are the query parameters that mark a pageview as a site search;
 	// comma-separated, lower case (a string keeps Site comparable); loaded for the registry, "" elsewhere.
 	SearchParams string `json:"-"`
