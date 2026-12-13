@@ -199,6 +199,7 @@ export function screenLabel(label: string, site?: KindSource): string {
     [t('Host'), t('App ID')],
     [t('Avg. time on page'), t('Avg. time on screen')],
     [t('Total with a pageview'), t('Total with a screen view')],
+    [t('Search pages…'), t('Search screens…')],
   ])
   return screenWords.get(label) ?? label
 }

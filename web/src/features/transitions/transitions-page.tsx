@@ -11,6 +11,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { useSite } from '@/features/report/site-context'
 import { SiteToolbar } from '@/features/report/site-toolbar'
 import { ApiError, toRecords, useStats } from '@/lib/api/client'
+import { screenLabel } from '@/lib/features'
 import { formatCount, middleTruncate } from '@/lib/format'
 import { t } from '@/lib/i18n'
 import { useReducedMotion } from '@/lib/media'
@@ -28,7 +29,7 @@ const LOW_DATA = 30
  * pageviews came from on the left, where they went next on the right. `page=` is the URL state.
  */
 export function TransitionsPage() {
-  const { base, period, setSearch } = useSite()
+  const { base, period, setSearch, site } = useSite()
   const navigate = useNavigate()
   const page = (useSearch({ strict: false }) as { page?: string }).page
   const reducedMotion = useReducedMotion()
@@ -236,7 +237,7 @@ export function TransitionsPage() {
               onValueChange={(v) => focusPage(v)}
               options={options}
               placeholder={top.isPending ? t('Loading pages…') : t('Choose a page')}
-              searchPlaceholder={t('Search pages…')}
+              searchPlaceholder={screenLabel(t('Search pages…'), site)}
               emptyText={t('No page matches')}
               className="min-w-0 max-w-96 flex-1 shrink"
               aria-describedby="transitions-page-label"

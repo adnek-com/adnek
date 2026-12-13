@@ -2814,6 +2814,7 @@ export const de: Catalog = {
   'Loading pages…': 'Seiten werden geladen …',
   'Choose a page': 'Seite wählen',
   'Search pages…': 'Seiten suchen …',
+  'Search screens…': 'Screens suchen …',
   'No page matches': 'Keine passende Seite',
   'Walked path': 'Gegangener Pfad',
   "Each side adds up to the page's pageviews. The next step is the first page, outlink or download after it; custom events are skipped. Filters select visits.":

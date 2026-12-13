@@ -2787,6 +2787,7 @@ export const en = {
   'Loading pages…': 'Loading pages…',
   'Choose a page': 'Choose a page',
   'Search pages…': 'Search pages…',
+  'Search screens…': 'Search screens…',
   'No page matches': 'No page matches',
   'Walked path': 'Walked path',
   "Each side adds up to the page's pageviews. The next step is the first page, outlink or download after it; custom events are skipped. Filters select visits.":

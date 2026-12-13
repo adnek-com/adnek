@@ -52,7 +52,7 @@ never depends on them: change them later under Settings › Features.
   apps), Transitions, Funnels, Goals, Segments and the Explorer work unchanged. Devices and operating systems come
   from the app context, not from a browser user agent; the browser stays empty for native apps.
 - **App › Versions:** visits, visitors and crash-free shares per `app_version`.
-- **App › Installs and updates:** `installs` and `updates` over time, with the campaign of the install visit.
+- **App › Installs and updates:** `installs` and `updates` over time, by app version and platform.
 - **App › Crashes:** exception groups (one per error and place in the code), how often each occurred, crashes,
   affected visitors and the latest stack trace.
 
