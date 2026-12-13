@@ -7,6 +7,7 @@ import {
   kindOf,
   previewSummary,
   ruleText,
+  suggestedName,
 } from './notify-api'
 import { reportErrors, scheduleText } from './reports-pane'
 
@@ -137,5 +138,19 @@ describe('reports', () => {
     const e = reportErrors(f)
     expect(e.sections).toMatch(/dimension/)
     expect(e.members).toMatch(/recipient/)
+  })
+})
+
+describe('suggestedName', () => {
+  it('follows the alert type while the person has not edited the name', () => {
+    // Start from: Error spike, then the type "A new error group appears".
+    const spike = suggestedName('', '', 'Error spike')
+    expect(spike).toBe('Error spike')
+    expect(suggestedName(spike, 'Error spike', 'New error groups')).toBe('New error groups')
+    // An edited name stays.
+    expect(suggestedName('Checkout errors', 'Error spike', 'New error groups')).toBe(
+      'Checkout errors',
+    )
+    expect(suggestedName('  ', 'Error spike', 'New error groups')).toBe('New error groups')
   })
 })

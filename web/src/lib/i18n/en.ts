@@ -4032,6 +4032,7 @@ export const en = {
   Markdown: 'Markdown',
   'More actions': 'More actions',
   'More events': 'More events',
+  'New error groups': 'New error groups',
   'New or regressed error groups per {period}': 'New or regressed error groups per {period}',
   'No error groups match': 'No error groups match',
   'No errors in this period': 'No errors in this period',

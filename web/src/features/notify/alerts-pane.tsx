@@ -45,6 +45,7 @@ import {
   type Period,
   previewSummary,
   ruleText,
+  suggestedName,
   useAlertPreview,
   useAlerts,
   useChannels,
@@ -460,15 +461,32 @@ function AlertEditor({
   const kind = kindOf(form.condition)
   // Error alerts are offered where errors are tracked: the errors feature, or an app's crashes.
   const errorsOn = site.kind !== 'group' && (hasFeature(site, 'errors') || hasFeature(site, 'app'))
+  // A name the sheet filled in (the Error spike preset, new error groups) follows the alert type until edited.
+  const [autoName, setAutoName] = useState('')
+  const suggest = (name: string) => {
+    setAutoName(name)
+    return { name: suggestedName(form.name, autoName, name) }
+  }
   function setKind(k: AlertKind) {
     if (k === kind) return
     if (k === 'unusual')
-      set({ condition: 'unusual', threshold: '3', minChange: defaultMinChange(unit) })
-    else if (k === 'stopped') set({ condition: 'tracking_stopped', threshold: '6' })
+      set({
+        condition: 'unusual',
+        threshold: '3',
+        minChange: defaultMinChange(unit),
+        ...suggest(''),
+      })
+    else if (k === 'stopped') set({ condition: 'tracking_stopped', threshold: '6', ...suggest('') })
     // The server takes a known metric but reads none for new error groups.
     else if (k === 'errors')
-      set({ condition: 'new_error_group', metric: 'exceptions', threshold: '0', filter: '' })
-    else set({ condition: 'below', threshold: '' })
+      set({
+        condition: 'new_error_group',
+        metric: 'exceptions',
+        threshold: '0',
+        filter: '',
+        ...suggest(t('New error groups')),
+      })
+    else set({ condition: 'below', threshold: '', ...suggest('') })
   }
   // The rule as the API takes it: tracking stops ignores metric, period and filter; only unusual has a baseline.
   const rule = () => ({
@@ -549,7 +567,7 @@ function AlertEditor({
             size="sm"
             onClick={() =>
               set({
-                name: form.name.trim() ? form.name : t('Error spike'),
+                ...suggest(t('Error spike')),
                 condition: 'unusual',
                 metric: 'exceptions',
                 threshold: '3',

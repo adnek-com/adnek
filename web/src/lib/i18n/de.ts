@@ -4053,6 +4053,7 @@ export const de: Catalog = {
   Markdown: 'Markdown',
   'More actions': 'Weitere Aktionen',
   'More events': 'Weitere Ereignisse',
+  'New error groups': 'Neue Fehlergruppen',
   'New or regressed error groups per {period}':
     'Neue oder zurückgekehrte Fehlergruppen pro {period}',
   'No error groups match': 'Keine passenden Fehlergruppen',

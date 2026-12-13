@@ -475,3 +475,10 @@ export function useDeliveries(
     refetchInterval: 15_000,
   })
 }
+
+/**
+ * The alert name after the sheet suggests one (a preset, the alert type): it replaces an empty name or the last
+ * suggestion, never a name the person typed.
+ */
+export const suggestedName = (current: string, lastSuggested: string, next: string) =>
+  !current.trim() || current === lastSuggested ? next : current
