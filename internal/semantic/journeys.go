@@ -85,6 +85,7 @@ func (e *Engine) Journeys(ctx context.Context, orgID uint32, siteIDs []uint32, q
 	}
 	out := &Journeys{WindowDays: days, Sites: []JourneySite{}, Flows: []JourneyFlow{}, Assists: []JourneyAssist{}}
 	scope, args := eventScope(orgID, siteIDs, start, end)
+	scope += " AND " + linked // a visitless exception is no visit of a person
 	ctx, cancel := e.queryContext(ctx)
 	defer cancel()
 
@@ -134,6 +135,7 @@ GROUP BY a, b`
 	// Assisted conversions: converting visits (any active goal of a member) and the same person's visits on other
 	// members up to window days before.
 	wide, wideArgs := eventScope(orgID, siteIDs, start.Add(-time.Duration(days)*24*time.Hour), end)
+	wide += " AND " + linked
 	conv, convArgs, err := e.groupConversion(ctx, orgID, siteIDs, wide, wideArgs)
 	if err != nil {
 		return nil, err

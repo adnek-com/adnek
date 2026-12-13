@@ -82,7 +82,7 @@ func TestCompile(t *testing.T) {
 			name: "timeseries in timezone",
 			q: Query{SiteIDs: []uint32{1, 2}, From: "2026-07-01", To: "2026-07-07", Timezone: "Europe/Berlin",
 				Metrics: []string{"visitors"}, Dimensions: []string{"host"}, Interval: "day"},
-			wantSQL:  "SELECT toDate(ts, 'Europe/Berlin') AS t, host AS d0, uniq(visitor_id) AS m0 FROM events WHERE org_id = ? AND site_id IN (?, ?) AND ts >= ? AND ts < ? GROUP BY t, d0 ORDER BY t ASC LIMIT 100",
+			wantSQL:  "SELECT toDate(ts, 'Europe/Berlin') AS t, host AS d0, uniqIf(visitor_id, session_id != 0) AS m0 FROM events WHERE org_id = ? AND site_id IN (?, ?) AND ts >= ? AND ts < ? GROUP BY t, d0 ORDER BY t ASC LIMIT 100",
 			wantArgs: []any{uint32(7), uint32(1), uint32(2), utc("2026-06-30T22:00:00Z"), utc("2026-07-07T22:00:00Z")},
 		},
 		{
@@ -153,7 +153,7 @@ func TestCompile(t *testing.T) {
 			name: "host is not scoped, event_name reads event rows only",
 			q: Query{SiteIDs: []uint32{1}, From: "2026-01-01", To: "2026-01-01", Metrics: []string{"visitors"},
 				Dimensions: []string{"host", "event_name"}},
-			wantSQL: "SELECT host AS d0, name AS d1, uniq(visitor_id) AS m0 FROM events WHERE org_id = ? AND site_id IN (?) AND ts >= ? AND ts < ?" +
+			wantSQL: "SELECT host AS d0, name AS d1, uniqIf(visitor_id, session_id != 0) AS m0 FROM events WHERE org_id = ? AND site_id IN (?) AND ts >= ? AND ts < ?" +
 				" AND type IN ('event', 'outlink', 'download') GROUP BY d0, d1 ORDER BY m0 DESC LIMIT 100",
 			wantArgs: day1,
 		},
@@ -583,7 +583,7 @@ func TestCompileErrorDimensions(t *testing.T) {
 	for dim, col := range map[string]string{"exception_source": "props['source']", "exception_env": "props['env']",
 		"exception_route": "props['route']", "exception_release": "if(props['release'] != '', props['release'], app_version)"} {
 		sql, _, err := c.Compile(7, day(Query{Metrics: []string{"exceptions", "visitors"}, Dimensions: []string{dim}}))
-		want := "SELECT " + col + " AS d0, countIf(type = 'exception') AS m0, uniq(visitor_id) AS m1 FROM events WHERE org_id = ? AND site_id IN (?)" +
+		want := "SELECT " + col + " AS d0, countIf(type = 'exception') AS m0, uniqIf(visitor_id, session_id != 0) AS m1 FROM events WHERE org_id = ? AND site_id IN (?)" +
 			" AND ts >= ? AND ts < ? AND type = 'exception' GROUP BY d0 ORDER BY m0 DESC LIMIT 100"
 		if err != nil || sql != want {
 			t.Errorf("%s:\n got %s %v\nwant %s", dim, sql, err, want)

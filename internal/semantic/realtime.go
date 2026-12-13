@@ -67,7 +67,7 @@ func (e *Engine) Realtime(ctx context.Context, orgID, siteID uint32, now time.Ti
 
 	var n uint64
 	var last time.Time
-	if err := e.conn.QueryRow(ctx, "SELECT uniqIf(visitor_id, ts >= ?), uniqIf(session_id, ts >= ? AND "+linked+"), count(), max(ts)"+scope,
+	if err := e.conn.QueryRow(ctx, "SELECT uniqIf(visitor_id, ts >= ? AND "+linked+"), uniqIf(session_id, ts >= ? AND "+linked+"), count(), max(ts)"+scope,
 		recent, recent, orgID, siteID, since).Scan(&out.VisitorsNow, &out.VisitsNow, &n, &last); err != nil {
 		return nil, fmt.Errorf("realtime summary: %w", err)
 	}
@@ -104,10 +104,10 @@ func (e *Engine) Realtime(ctx context.Context, orgID, siteID uint32, now time.Ti
 	if err := top("SELECT path AS d, uniq(visitor_id) AS v"+scope+" AND type = 'pageview' GROUP BY d ORDER BY v DESC, d LIMIT ?", &out.TopPages); err != nil {
 		return nil, fmt.Errorf("realtime pages: %w", err)
 	}
-	if err := top("SELECT "+channelStored+" AS d, uniq(visitor_id) AS v"+scope+" GROUP BY d ORDER BY v DESC, d LIMIT ?", &out.TopChannels); err != nil {
+	if err := top("SELECT "+channelStored+" AS d, uniq(visitor_id) AS v"+scope+" AND "+linked+" GROUP BY d ORDER BY v DESC, d LIMIT ?", &out.TopChannels); err != nil {
 		return nil, fmt.Errorf("realtime channels: %w", err)
 	}
-	if err := top("SELECT country AS d, uniq(visitor_id) AS v"+scope+" GROUP BY d ORDER BY v DESC, d LIMIT ?", &out.TopCountries); err != nil {
+	if err := top("SELECT country AS d, uniq(visitor_id) AS v"+scope+" AND "+linked+" GROUP BY d ORDER BY v DESC, d LIMIT ?", &out.TopCountries); err != nil {
 		return nil, fmt.Errorf("realtime countries: %w", err)
 	}
 

@@ -228,6 +228,7 @@ func (c *Catalog) compileRetention(orgID uint32, ids []uint32, q RetentionQuery,
 		return "", nil, err
 	}
 	scope, scopeArgs := eventScope(orgID, ids, w.lo, w.hi)
+	scope += " AND " + linked // a visitless exception is no return
 	key, who := "visitor_id", "consent > 0"
 	if q.By == RetentionByUser {
 		key, who = "user_id", "user_id != ''"
