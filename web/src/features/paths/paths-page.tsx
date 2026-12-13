@@ -3,7 +3,7 @@ import { useSearch } from '@tanstack/react-router'
 import { useMemo, useState } from 'react'
 import { Card, CardFooter, CardHeader } from '@/components/ui/card'
 import { Combobox } from '@/components/ui/combobox'
-import { DataTable } from '@/components/ui/data-table'
+import { DataTable, type SortState } from '@/components/ui/data-table'
 import { EmptyState } from '@/components/ui/empty-state'
 import { SegmentedControl } from '@/components/ui/segmented-control'
 import { Select } from '@/components/ui/select'
@@ -159,8 +159,10 @@ export function PathsPage() {
       <SiteToolbar title={t('Paths')} compare={false} />
       <Card>
         <CardHeader className="flex-wrap gap-y-2">
-          <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
+          {/* basis-96: on a narrow card the view switch wraps below instead of squeezing these controls. */}
+          <div className="flex min-w-0 flex-1 basis-96 flex-wrap items-center gap-2">
             <SegmentedControl<Mode>
+              className="max-w-full overflow-x-auto"
               label={t('Paths start')}
               value={mode}
               onValueChange={setMode}
@@ -179,7 +181,7 @@ export function PathsPage() {
                 placeholder={top.isPending ? t('Loading pages…') : t('Choose a page')}
                 searchPlaceholder={noun(t('Search pages…'))}
                 emptyText={t('No page matches')}
-                className="min-w-0 max-w-80 flex-1 shrink"
+                className="min-w-0 max-w-80 flex-1 basis-48"
               />
             )}
             <Select
@@ -231,10 +233,14 @@ function PathsTable({
 }) {
   const rows = pathRows(steps)
   type Row = (typeof rows)[number]
+  // Step order first (the sort is stable, so pages stay ranked within a step), not the table's default by visits.
+  const [sort, setSort] = useState<SortState>({ id: 'step', desc: false })
   return (
     <DataTable<Row>
       caption={t('Visits per page and step')}
       rows={rows}
+      sort={sort}
+      onSortChange={setSort}
       rowId={(r) => r.id}
       stickyClassName="top-(--toolbar-h)"
       share={{ value: (r) => r.visits, total: Math.max(1, total) }}
