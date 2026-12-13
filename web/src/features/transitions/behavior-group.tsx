@@ -1,5 +1,6 @@
 import { Link, useRouterState } from '@tanstack/react-router'
 import { NavGroupHeader, NavItem } from '@/components/ui/nav-item'
+import { ErrorsNavItem } from '@/features/errors/errors-report'
 import { PerformanceNavItem } from '@/features/tracking/performance'
 import { VisitsNavItem } from '@/features/visits/visits-nav-item'
 import type { Site } from '@/lib/api/client'
@@ -36,6 +37,8 @@ export function BehaviorGroup({
   // the Visits log is core (the visitor-log switch governs it).
   const behavior = hasFeature(site, 'behavior')
   const performance = !group && hasFeature(site, 'performance')
+  // Websites only: apps report their errors under App › Crashes.
+  const errors = !group && site.kind !== 'app' && hasFeature(site, 'errors')
   const visible =
     !filter ||
     [
@@ -51,6 +54,9 @@ export function BehaviorGroup({
       'performance',
       'web vitals',
       'page speed',
+      'errors',
+      'exceptions',
+      'stack trace',
       'engagement',
       'time of day',
       'new vs returning',
@@ -61,7 +67,7 @@ export function BehaviorGroup({
       'returning users',
     ].some((x) => x.includes(filter))
   const inVisits = useRouterState({
-    select: (s) => /^\/sites\/\d+\/(visits|performance)/.test(s.location.pathname),
+    select: (s) => /^\/sites\/\d+\/(visits|performance|errors)/.test(s.location.pathname),
   })
   const inEngagement = useRouterState({
     select: (s) => /^\/sites\/\d+\/engagement/.test(s.location.pathname),
@@ -136,6 +142,7 @@ export function BehaviorGroup({
           )}
         />
         {performance && <PerformanceNavItem siteId={siteId} page={page} />}
+        {errors && <ErrorsNavItem siteId={siteId} page={page} />}
         {!group && <VisitsNavItem siteId={siteId} page={page} />}
       </div>
     </>

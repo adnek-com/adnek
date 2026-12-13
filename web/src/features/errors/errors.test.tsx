@@ -1,0 +1,275 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { render, screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { TooltipProvider } from '@/components/ui/tooltip'
+import { alertErrors, kindOf, ruleText } from '@/features/notify/notify-api'
+import { api } from '@/lib/api/client'
+import { type ErrorGroup, errorMarkdown, isNew, validateErrorFilters } from './errors-api'
+import { ErrorGroupPage, ErrorGroupsPage } from './errors-report'
+
+// Radix measures with ResizeObserver, which jsdom lacks.
+globalThis.ResizeObserver ??= class {
+  observe() {}
+  unobserve() {}
+  disconnect() {}
+}
+
+const ctx = vi.hoisted(() => ({
+  kind: 'website' as 'website' | 'app',
+  search: {} as Record<string, unknown>,
+  setSearch: vi.fn(),
+  can: true,
+}))
+vi.mock('@tanstack/react-router', () => ({
+  Link: ({ children }: { children: React.ReactNode }) => <a href="/x">{children}</a>,
+  useNavigate: () => vi.fn(),
+  useSearch: () => ctx.search,
+  useRouterState: () => false,
+}))
+vi.mock('@/features/report/site-toolbar', () => ({
+  SiteToolbar: ({ title, actions }: { title: string; actions?: React.ReactNode }) => (
+    <header>
+      <h1>{title}</h1>
+      {actions}
+    </header>
+  ),
+}))
+vi.mock('@/features/report/metrics-panel', () => ({
+  MetricsPanel: ({ kpis, labels }: { kpis: string[]; labels?: Record<string, string> }) => (
+    <ul aria-label="KPIs">
+      {kpis.map((k) => (
+        <li key={k}>{labels?.[k] ?? k}</li>
+      ))}
+    </ul>
+  ),
+}))
+vi.mock('@/features/report/breakdown', () => ({
+  TopRows: ({ dimension }: { dimension: string }) => <p>{`rows of ${dimension}`}</p>,
+}))
+vi.mock('@/features/iam/api', async (orig) => ({
+  ...(await orig<typeof import('@/features/iam/api')>()),
+  useCan: () => ctx.can,
+}))
+vi.mock('@/features/report/site-context', () => ({
+  useSite: () => ({
+    site: {
+      id: 1,
+      name: 'Shop',
+      kind: ctx.kind,
+      timezone: 'UTC',
+      first_event_at: '2026-01-01T00:00:00Z',
+    },
+    base: { site_ids: [1], timezone: 'UTC' },
+    period: { from: '2026-12-01', to: '2026-12-13' },
+    search: {},
+    setSearch: ctx.setSearch,
+    timezone: 'UTC',
+  }),
+}))
+
+const ok = (data: unknown) =>
+  Promise.resolve({ data, response: new Response(null, { status: 200 }) })
+
+const group = (p: Partial<ErrorGroup>): ErrorGroup => ({
+  fingerprint: '0123456789abcdef',
+  type: 'TypeError',
+  message: "Cannot read properties of undefined (reading 'id')",
+  source: 'browser',
+  events: 42,
+  unhandled: 40,
+  visitors: 7,
+  first_seen: '2026-11-01T10:00:00Z',
+  last_seen: '2026-12-12T10:00:00Z',
+  first_release: '2026.11.01',
+  last_release: '2026.12.12',
+  state: 'open',
+  resolved_in_release: '',
+  ...p,
+})
+
+const detail = {
+  ...group({ state: 'regressed', resolved_in_release: '2026.12.01' }),
+  app_version: '',
+  env: 'production',
+  fatal: true,
+  ignored_until: null,
+  release: '2026.12.12',
+  route: '',
+  stack: 'TypeError: x\n    at f (https://shop.example/app.js:1:2)',
+}
+
+function mockApi() {
+  vi.spyOn(api, 'GET').mockImplementation(((path: string) => {
+    if (path === '/api/v1/catalog')
+      return ok({
+        metrics: [{ id: 'exception_visitors', name: 'Visitors with errors' }],
+        dimensions: [],
+      })
+    if (path === '/api/v1/sites/{id}/error-groups')
+      return ok([
+        group({}),
+        group({
+          fingerprint: 'fedcba9876543210',
+          type: 'ChunkLoadError',
+          message: '',
+          state: 'regressed',
+          source: 'server',
+        }),
+      ])
+    if (path === '/api/v1/sites/{id}/exceptions/{fingerprint}') return ok(detail)
+    return ok({})
+  }) as never)
+  vi.spyOn(api, 'POST').mockImplementation((() => ok({ columns: [], rows: [] })) as never)
+  return vi
+    .spyOn(api, 'PUT')
+    .mockImplementation(((_: string, o: { body: object }) =>
+      ok({ fingerprint: detail.fingerprint, ...o.body })) as never)
+}
+
+function renderIt(node: React.ReactNode) {
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  return render(
+    <QueryClientProvider client={qc}>
+      <TooltipProvider>{node}</TooltipProvider>
+    </QueryClientProvider>,
+  )
+}
+
+describe('error helpers', () => {
+  it('keeps only known filter values from the URL', () => {
+    expect(
+      validateErrorFilters({ source: 'server', state: 'all', release: '1.2', env: '', x: 1 }),
+    ).toEqual({ source: 'server', state: 'all', release: '1.2' })
+    expect(validateErrorFilters({ source: 'app', state: 'new' })).toEqual({})
+  })
+
+  it('marks groups first seen within 7 days as new', () => {
+    const now = Date.parse('2026-12-13T00:00:00Z')
+    expect(isNew('2026-12-07T00:00:01Z', now)).toBe(true)
+    expect(isNew('2026-12-05T00:00:00Z', now)).toBe(false)
+  })
+
+  it('writes Markdown with untrusted text in code spans and the stack in a block', () => {
+    const md = errorMarkdown({ ...detail, message: 'a `b` c', stack: 'x\n```\ny' }, 'https://a/x')
+    expect(md).toContain("## `TypeError` `a 'b' c`")
+    expect(md).toContain('- First seen: 2026-11-01T10:00:00Z (`2026.11.01`)')
+    expect(md).toContain('- Environment: `production`')
+    expect(md).toContain('- https://a/x')
+    expect(md).toContain("```\nx\n'''\ny\n```")
+    expect(md).not.toContain('Route')
+  })
+
+  it('knows the new error group alert', () => {
+    expect(kindOf('new_error_group')).toBe('errors')
+    const f = {
+      name: 'New errors',
+      metric: 'exceptions',
+      threshold: '',
+      members: [1],
+      channels: [],
+    }
+    expect(alertErrors({ ...f, condition: 'new_error_group' }).threshold).toBeUndefined()
+    expect(alertErrors({ ...f, condition: 'above' }).threshold).toBe('Enter a number.')
+    expect(
+      ruleText({ condition: 'new_error_group', threshold: 0, period: 'hour' }, '', false),
+    ).toBe('New or regressed error groups per hour')
+  })
+})
+
+describe('Errors report', () => {
+  beforeEach(() => {
+    vi.restoreAllMocks()
+    ctx.kind = 'website'
+    ctx.search = {}
+    ctx.setSearch.mockReset()
+    ctx.can = true
+  })
+
+  it('says Errors, Unhandled and Error-free on websites and lists the groups with state', async () => {
+    mockApi()
+    renderIt(<ErrorGroupsPage />)
+    expect(screen.getByRole('heading', { name: 'Errors' })).toBeInTheDocument()
+    const kpis = screen.getByRole('list', { name: 'KPIs' })
+    expect(within(kpis).getByText('Unhandled')).toBeInTheDocument()
+    expect(within(kpis).getByText('Error-free visits')).toBeInTheDocument()
+    expect(await within(kpis).findByText('exception_visitors')).toBeInTheDocument()
+    expect((await screen.findAllByText('ChunkLoadError')).length).toBeGreaterThan(0)
+    expect(screen.getAllByText('Regressed').length).toBeGreaterThan(0)
+    expect(api.GET).toHaveBeenCalledWith('/api/v1/sites/{id}/error-groups', {
+      params: { path: { id: 1 }, query: { from: '2026-12-01', to: '2026-12-13', limit: 500 } },
+    })
+  })
+
+  it('passes the URL filters to the list and writes changes back', async () => {
+    mockApi()
+    ctx.search = { source: 'server', state: 'ignored' }
+    renderIt(<ErrorGroupsPage />)
+    await screen.findAllByText('ChunkLoadError')
+    expect(api.GET).toHaveBeenCalledWith('/api/v1/sites/{id}/error-groups', {
+      params: {
+        path: { id: 1 },
+        query: {
+          from: '2026-12-01',
+          to: '2026-12-13',
+          source: 'server',
+          state: 'ignored',
+          limit: 500,
+        },
+      },
+    })
+    await userEvent.setup().click(screen.getByRole('radio', { name: 'All sources' }))
+    expect(ctx.setSearch).toHaveBeenCalledWith({ source: undefined })
+  })
+
+  it('keeps the app wording on App › Crashes', async () => {
+    mockApi()
+    ctx.kind = 'app'
+    renderIt(<ErrorGroupsPage />)
+    expect(screen.getByRole('heading', { name: 'Crashes' })).toBeInTheDocument()
+    const kpis = screen.getByRole('list', { name: 'KPIs' })
+    expect(within(kpis).getByText(/^Crash-free/)).toBeInTheDocument()
+    expect(within(kpis).queryByText('Unhandled')).toBeNull()
+    expect(screen.queryByRole('radio', { name: 'All sources' })).toBeNull()
+  })
+
+  it('shows a group with its state and resolves it in a release', async () => {
+    const put = mockApi()
+    renderIt(<ErrorGroupPage fingerprint="0123456789abcdef" />)
+    expect(await screen.findByRole('heading', { name: 'TypeError' })).toBeInTheDocument()
+    expect(screen.getByText('in 2026.12.01')).toBeInTheDocument()
+    expect(screen.getByText('rows of page')).toBeInTheDocument()
+    expect(screen.getByText('rows of browser')).toBeInTheDocument()
+    expect(screen.getByText('Latest sample, release 2026.12.12')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Copy as Markdown/ })).toBeInTheDocument()
+    const user = userEvent.setup()
+    await user.click(screen.getByRole('button', { name: 'Resolve…' }))
+    const dialog = screen.getByRole('dialog', { name: 'Resolve “TypeError”?' })
+    await user.type(within(dialog).getByRole('textbox', { name: 'In release' }), '2026.12.14')
+    await user.click(within(dialog).getByRole('button', { name: 'Resolve' }))
+    expect(put).toHaveBeenCalledWith('/api/v1/sites/{id}/error-groups/{fingerprint}/state', {
+      params: { path: { id: 1, fingerprint: '0123456789abcdef' } },
+      body: { state: 'resolved', resolved_in_release: '2026.12.14' },
+    })
+  })
+
+  it('ignores until n more events and hides state actions without the permission', async () => {
+    const put = mockApi()
+    const { unmount } = renderIt(<ErrorGroupPage fingerprint="0123456789abcdef" />)
+    const user = userEvent.setup()
+    await user.click(await screen.findByRole('button', { name: 'Ignore…' }))
+    const dialog = screen.getByRole('dialog', { name: 'Ignore “TypeError”?' })
+    await user.click(within(dialog).getByRole('radio', { name: 'Until n more' }))
+    await user.click(within(dialog).getByRole('button', { name: 'Ignore' }))
+    expect(put).toHaveBeenCalledWith(
+      '/api/v1/sites/{id}/error-groups/{fingerprint}/state',
+      expect.objectContaining({ body: { state: 'ignored', ignore_count: 100 } }),
+    )
+    unmount()
+    ctx.can = false
+    renderIt(<ErrorGroupPage fingerprint="0123456789abcdef" />)
+    await screen.findByRole('heading', { name: 'TypeError' })
+    expect(screen.queryByRole('button', { name: 'Resolve…' })).toBeNull()
+    expect(screen.getByRole('button', { name: /Copy as Markdown/ })).toBeInTheDocument()
+  })
+})

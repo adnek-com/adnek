@@ -3,6 +3,7 @@ import { useNavigate, useRouterState } from '@tanstack/react-router'
 import {
   Activity,
   Bell,
+  Bug,
   CalendarDays,
   Code,
   Filter,
@@ -257,6 +258,19 @@ export function AppPalette({
             onSelect: () =>
               navigate({
                 to: '/sites/$siteId/performance',
+                params: { siteId },
+                search: keep as never,
+              }),
+          },
+          {
+            id: 'errors',
+            label: t('Errors'),
+            group: 'Go to' as const,
+            icon: Bug,
+            keywords: ['Exceptions', 'Error groups', 'Stack trace', 'Unhandled', 'Crashes'],
+            onSelect: () =>
+              navigate({
+                to: '/sites/$siteId/errors',
                 params: { siteId },
                 search: keep as never,
               }),
@@ -588,6 +602,7 @@ function moduleOfItem(id: string): FeatureId | undefined {
       transitions: 'behavior',
       engagement: 'behavior',
       performance: 'performance',
+      errors: 'errors',
       insights: 'insights',
       funnels: 'funnels',
       'new-funnel': 'funnels',

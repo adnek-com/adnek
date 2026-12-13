@@ -180,6 +180,7 @@ const PATH_FEATURE: Record<string, FeatureId> = {
   transitions: 'behavior',
   engagement: 'behavior',
   performance: 'performance',
+  errors: 'errors',
   insights: 'insights',
   search: 'internal_search',
   content: 'content',
