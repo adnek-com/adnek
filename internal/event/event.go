@@ -149,6 +149,9 @@ type Raw struct {
 	// Redelivered is set by the queue consumer (not on the wire) when the message was delivered before: an earlier
 	// attempt may have written it already (ingest drops it then).
 	Redelivered bool `json:"-"`
+	// ClientEID is set by the collector when EventID derives from a client event id (eid): a retry after the queue's
+	// duplicate window brings the same id again, so ingest drops it when it is stored already, like a redelivery.
+	ClientEID bool `json:"ceid,omitempty"`
 }
 
 // Hints are User-Agent Client Hints: the Sec-CH-UA* request headers, completed by the

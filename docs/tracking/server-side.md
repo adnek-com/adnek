@@ -16,7 +16,7 @@ needed (the endpoint is public, like the browser beacon). Fields:
 | `screen` | string | `1920x1080` |
 | `lang` | string | max 35, e.g. `de-DE` |
 | `consent`, `vid` | bool, string | `vid` (16 lowercase hex characters) replaces the cookieless id when `consent` is `true` |
-| `eid` | string | optional client event id, a random UUID v4 kept per event: a retry within 30 s is stored once, a later copy collapses on merge ([retries and duplicates](mobile-apps.md#retries-and-duplicates)) |
+| `eid` | string | optional client event id, a random UUID v4 kept per event: a retry is stored once (after 30 s only with a client `ts`, [retries and duplicates](mobile-apps.md#retries-and-duplicates)) |
 
 Responses: `202` accepted (also for dropped requests, see [troubleshooting](README.md#troubleshooting)), `400` invalid payload or unknown website or app
 (`application/problem+json` with a `detail`; when single events are invalid, the member `invalid` lists each as

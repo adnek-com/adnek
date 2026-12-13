@@ -176,4 +176,12 @@ func TestDedupRedeliveries(t *testing.T) {
 	if err := handle(wk, []event.Raw{raw(1, 4, t0, "https://shop.de/d")}); err != nil || known.calls != 1 {
 		t.Errorf("first deliveries must not be looked up: err %v, lookups %d", err, known.calls)
 	}
+	// An SDK resend after the queue's duplicate window is a first delivery with a known client event id.
+	resent, newer := raw(1, 5, t0, "https://shop.de/e"), raw(1, 6, t0, "https://shop.de/f")
+	resent.ClientEID, newer.ClientEID = true, true
+	known.ids[resent.EventID] = true
+	w.events = nil
+	if err := handle(wk, []event.Raw{resent, newer}); err != nil || known.calls != 2 || len(w.events) != 1 || w.events[0].EventID != newer.EventID {
+		t.Errorf("resent client event: err %v, lookups %d, wrote %d events, want only the new one", err, known.calls, len(w.events))
+	}
 }

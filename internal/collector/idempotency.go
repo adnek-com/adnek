@@ -2,7 +2,7 @@ package collector
 
 // Idempotent events (docs/tracking/mobile-apps.md): a client event id (eid, a random UUID v4 per event, kept with the
 // event in the SDK's queue) makes a retried request publish the same event ids, so JetStream drops the copies within
-// its duplicate window and the events table collapses later ones on merge.
+// its duplicate window. Later copies carry event.Raw.ClientEID, and ingest drops them when their id is stored already.
 
 import (
 	"crypto/sha256"

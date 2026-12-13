@@ -29,7 +29,7 @@ var (
 	})
 	redeliveredKnownTotal = promauto.NewCounter(prometheus.CounterOpts{
 		Name: "adnek_ingest_redelivered_known_total",
-		Help: "Redelivered events dropped because an earlier delivery already wrote them (e.g. the ack was lost).",
+		Help: "Redelivered or resent (client event id) events dropped because an earlier delivery already wrote them (e.g. the ack was lost).",
 	})
 )
 
@@ -48,11 +48,14 @@ func (w *Worker) DedupOrders(s OrderStore) *Worker {
 	return w
 }
 
-// DedupRedeliveries makes the worker drop redelivered events that are already stored. A batch is redelivered when
-// its ack was lost or a later step failed after the INSERT succeeded; regrouped with other events it carries another
-// insert deduplication token, so without this check its events would be written twice (and the sessions table and
-// the daily rollups would keep the duplicates). Only redeliveries pay
-// for the lookup.
+// DedupRedeliveries makes the worker drop redelivered and resent events that are already stored. A batch is
+// redelivered when its ack was lost or a later step failed after the INSERT succeeded; regrouped with other events it
+// carries another insert deduplication token, so without this check its events would be written twice (and the
+// sessions table, the visits and the daily rollups would keep the duplicates). An event with a client event id
+// (event.Raw.ClientEID) is resent by its SDK when a request timed out; past the queue's duplicate window it arrives as
+// a new message with the same id. Only these two kinds pay for the lookup.
+// ponytail: two copies of a client event in batches handled at the same moment are both written (neither is stored
+// yet); track pending ids like newOrders if SDK retries ever race their first attempt.
 func (w *Worker) DedupRedeliveries(s EventStore) *Worker {
 	w.known = s
 	return w
@@ -61,7 +64,10 @@ func (w *Worker) DedupRedeliveries(s EventStore) *Worker {
 // site keys per-site lookups.
 type site struct{ org, id uint32 }
 
-// unwritten returns batch without redelivered events that are already stored (in place).
+// resendSlack widens the lookup of a client event: a resend's clock correction (sent) may round to the next minute.
+const resendSlack = time.Minute
+
+// unwritten returns batch without redelivered or resent events that are already stored (in place).
 func (w *Worker) unwritten(ctx context.Context, batch []event.Raw) ([]event.Raw, error) {
 	if w.known == nil {
 		return batch, nil
@@ -72,16 +78,20 @@ func (w *Worker) unwritten(ctx context.Context, batch []event.Raw) ([]event.Raw,
 	}
 	spans := map[site]*span{}
 	for _, r := range batch {
-		if !r.Redelivered {
+		if !r.Redelivered && !r.ClientEID {
 			continue
+		}
+		from, to := r.Timestamp, r.Timestamp
+		if r.ClientEID {
+			from, to = from.Add(-resendSlack), to.Add(resendSlack)
 		}
 		k := site{r.OrgID, r.SiteID}
 		s := spans[k]
 		if s == nil {
-			s = &span{from: r.Timestamp, to: r.Timestamp}
+			s = &span{from: from, to: to}
 			spans[k] = s
 		}
-		s.from, s.to = minTime(s.from, r.Timestamp), maxTime(s.to, r.Timestamp)
+		s.from, s.to = minTime(s.from, from), maxTime(s.to, to)
 		s.ids = append(s.ids, r.EventID)
 	}
 	if len(spans) == 0 {
@@ -99,7 +109,7 @@ func (w *Worker) unwritten(ctx context.Context, batch []event.Raw) ([]event.Raw,
 	}
 	kept := batch[:0]
 	for _, r := range batch {
-		if r.Redelivered && known[r.EventID] {
+		if (r.Redelivered || r.ClientEID) && known[r.EventID] {
 			redeliveredKnownTotal.Inc()
 			continue
 		}

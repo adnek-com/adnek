@@ -161,11 +161,11 @@ A request that timed out may still have been stored, so the SDK resends it with 
 the stored event id from `eid` (scoped to the app), so:
 
 - **Within 30 seconds** of the first attempt, the queue drops the resent events: they are stored exactly once.
-- **Later**, the copy is stored too and collapses with the first one when ClickHouse merges the table in the background.
-  Reports read without merging first, so until then the event can count twice. The copies collapse only if they
-  have the same time and visitor: a client `ts` (and a clock correction with `sent`, which is rounded to whole
-  minutes for this reason), and the same visitor id. A cookieless visitor id changes at the app's midnight, so a
-  retry across midnight stays a second event.
+- **Later**, the ingest worker looks the event id up among the app's stored events within one minute of the copy's
+  time and drops the copy if the first attempt was stored. This needs the same time on both attempts: send a client
+  `ts` (a clock correction with `sent` is rounded to whole minutes for this reason). Without `ts` the copy gets the
+  time it arrives, so a retry more than a minute later is stored as a second event.
+- A copy that reaches the worker while the first attempt is still being written can be stored twice.
 - Without `eid`, only an identical resend of a whole batch within 30 seconds is dropped.
 
 **Rate limits.** The collector limits events per client address (`ADNEK_COLLECTOR_RATE`, `ADNEK_COLLECTOR_BURST`,

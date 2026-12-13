@@ -70,8 +70,8 @@ func eventTime(ts, sent int64, now time.Time) (time.Time, bool) {
 	at := time.UnixMilli(ts).UTC()
 	if sent > 0 {
 		if drift := now.Sub(time.UnixMilli(sent)); drift >= clockSkew || drift <= -clockSkew {
-			// Whole minutes: a retry measures a slightly different drift (latency), and the events table collapses a resent
-			// event only with the same ts (idempotency.go). A clock this far off loses at most 30 s of precision.
+			// Whole minutes: a retry measures a slightly different drift (latency), and ingest finds a resent event only
+			// near its first ts (idempotency.go). A clock this far off loses at most 30 s of precision.
 			at = at.Add(drift.Round(time.Minute))
 		}
 	}

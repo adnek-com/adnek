@@ -368,6 +368,15 @@ func TestClientEventID(t *testing.T) {
 		pub.evs[0].EventID == pub.evs[1].EventID || !pub.evs[0].Timestamp.Equal(pub.evs[3].Timestamp) || pub.evs[0].VisitorID != pub.evs[3].VisitorID {
 		t.Errorf("retried events: %+v", pub.evs)
 	}
+	// Events with a client event id are marked for ingest's stored-id check; others are not.
+	pub.evs = nil
+	postApp(mux, `[`+ev(eid)+`,`+ev("not-a-uuid")+`]`, appUA)
+	if len(pub.evs) != 2 || !pub.evs[0].ClientEID || pub.evs[1].ClientEID {
+		t.Errorf("client eid flags: %+v", pub.evs)
+	}
+	if b, _ := json.Marshal(pub.evs[0]); !strings.Contains(string(b), `"ceid":true`) {
+		t.Errorf("the flag must survive the queue: %s", b)
+	}
 }
 
 func TestAppRateLimitPerInstall(t *testing.T) {

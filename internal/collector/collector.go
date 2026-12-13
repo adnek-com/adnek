@@ -366,6 +366,7 @@ func (c *Collector) publish(w http.ResponseWriter, r *http.Request, ps []payload
 			Title: p.Title, Screen: p.Screen, Language: p.Lang, UserAgent: ua, IP: evIP, VisitorID: vid,
 			Value: p.Value, Props: p.Props, Consent: p.Consent, Campaign: p.rcn, CampaignKeyword: p.rck, Ecommerce: p.ec,
 		}
+		_, raw.ClientEID = clientEventID(site.OrgID, p.Site, p.EID) // idempotency.go
 		linked := priv.CrossDomain || (site.Identity != nil && site.Identity.Consented)
 		raw.VisitorID = crossDomainVID(raw.VisitorID, p.URL, p.Consent, linked, now)
 		raw.Props = stripProps(withSearch(p, site, priv), priv)
