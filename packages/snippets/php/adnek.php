@@ -38,7 +38,26 @@ function adnek_init(array $options): void
 
 function adnek_capture(Throwable $e, bool $handled = true, array $props = []): void
 {
-    adnek_event(get_class($e), $e->getMessage(), (string) $e, $handled, $props); // (string): trace and previous
+    adnek_event(get_class($e), $e->getMessage(), adnek_stack($e), $handled, $props);
+}
+
+// The trace in PHP's format ("#0 /app/src/Cart.php(42): Cart->total()", then "#n {main}") with empty parentheses:
+// (string) $e and getTraceAsString() carry the call arguments (personal data, secrets) unless
+// zend.exception_ignore_args=1. Previous exceptions follow as "Caused by: <class>: <message>" blocks (max 5).
+function adnek_stack(Throwable $e): string
+{
+    $s = '';
+    for ($d = 0; $e && $d <= 5; $e = $e->getPrevious(), $d++) {
+        $s .= ($d ? "\nCaused by: " : '') . get_class($e) . ': ' . $e->getMessage() . ' in ' . $e->getFile() . ':' . $e->getLine()
+            . "\nStack trace:";
+        $trace = $e->getTrace();
+        foreach ($trace as $i => $f) {
+            $at = isset($f['file']) ? $f['file'] . '(' . ($f['line'] ?? 0) . ')' : '[internal function]';
+            $s .= "\n#$i $at: " . ($f['class'] ?? '') . ($f['type'] ?? '') . $f['function'] . '()';
+        }
+        $s .= "\n#" . count($trace) . ' {main}';
+    }
+    return $s;
 }
 
 function adnek_event(string $name, string $message, string $stack, bool $handled, array $props): void

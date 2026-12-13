@@ -46,6 +46,11 @@ if (in_array($argv[1] ?? '', ['uncaught', 'fatal'], true)) { // the failing app
         ini_set('memory_limit', '8M');
         str_repeat('x', 64 << 20); // Allowed memory size exhausted: E_ERROR, seen only at shutdown
     }
+    adnek_test_fail('secret-arg');
+}
+
+function adnek_test_fail(string $secret): void
+{
     throw new RuntimeException('db down', 0, new InvalidArgumentException('bad id'));
 }
 
@@ -65,7 +70,7 @@ for ($i = 0; $i < 50 && !@fsockopen('127.0.0.1', $port); $i++) {
 }
 $endpoint = "http://127.0.0.1:$port/";
 foreach (['uncaught', 'fatal', 'split'] as $mode) {
-    exec(escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg(__FILE__) . " $mode " . escapeshellarg("$endpoint$mode/") . ' 2>&1', $out, $code);
+    exec(escapeshellarg(PHP_BINARY) . ' -d zend.exception_ignore_args=0 -d zend.exception_string_param_max_len=15 ' . escapeshellarg(__FILE__) . " $mode " . escapeshellarg("$endpoint$mode/") . ' 2>&1', $out, $code);
 }
 proc_terminate($server);
 
@@ -84,7 +89,13 @@ $caught['props'] === ['job' => 'import', 'message' => 'caught one', 'fatal' => '
 $uncaught['name'] === 'RuntimeException' && $uncaught['props']['fatal'] === '1' || $fail('uncaught: ' . json_encode($uncaught));
 $uncaught['url'] === 'http://shop.example.com/cart' || $fail('url ' . $uncaught['url']);
 [$uncaught['ip'], $uncaught['ua'], $uncaught['release'], $uncaught['env']] === ['203.0.113.9', 'UA test', 'v1', 'production'] || $fail('request fields');
-str_contains($uncaught['stack'], 'bad id') || $fail('previous exception missing from the stack');
+// PHP's trace format without call arguments, the previous exception as a block of its own
+$lines = explode("\n", $uncaught['stack']);
+str_starts_with($uncaught['stack'], 'RuntimeException: db down in ') || $fail('stack header: ' . $lines[0]);
+preg_match('/^#0 .+test\.php\(\d+\): adnek_test_fail\(\)$/m', $uncaught['stack']) || $fail('frame: ' . $uncaught['stack']);
+preg_match('/^#1 \{main\}$/m', $uncaught['stack']) || $fail('{main}: ' . $uncaught['stack']);
+str_contains($uncaught['stack'], "\nCaused by: InvalidArgumentException: bad id in ") || $fail('previous: ' . $uncaught['stack']);
+!str_contains($uncaught['stack'], 'secret-arg') || $fail('call argument sent: ' . $uncaught['stack']);
 !str_contains(json_encode($reqs), 'sid=1') || $fail('cookie sent');
 $fatal = end($reqs[2]['body']);
 $fatal['name'] === 'FatalError' && str_contains($fatal['props']['message'], 'Allowed memory size') || $fail('fatal: ' . json_encode($fatal));
