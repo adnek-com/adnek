@@ -2932,6 +2932,7 @@ export const de: Catalog = {
   Pieces: 'Elemente',
   Targets: 'Ziele',
   'Total with a pageview': 'Gesamt mit Seitenaufruf',
+  'Total with a screen view': 'Gesamt mit Screenaufruf',
   'Total with an event': 'Gesamt mit Ereignis',
   'Exit page': 'Ausstiegsseite',
   'Page title': 'Seitentitel',

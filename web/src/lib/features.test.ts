@@ -23,6 +23,7 @@ describe('screenLabel', () => {
     expect(screenLabel('Pages', app)).toBe('Screens')
     expect(screenLabel('Pageviews', app)).toBe('Screen views')
     expect(screenLabel('Entry page', app)).toBe('Entry screen')
+    expect(screenLabel('Total with a pageview', app)).toBe('Total with a screen view')
     expect(screenLabel('Countries', app)).toBe('Countries')
     expect(screenLabel('Pages', { kind: 'website' })).toBe('Pages')
     expect(screenLabel('Pages')).toBe('Pages')

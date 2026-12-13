@@ -2904,6 +2904,7 @@ export const en = {
   Pieces: 'Pieces',
   Targets: 'Targets',
   'Total with a pageview': 'Total with a pageview',
+  'Total with a screen view': 'Total with a screen view',
   'Total with an event': 'Total with an event',
   'Exit page': 'Exit page',
   'Page title': 'Page title',

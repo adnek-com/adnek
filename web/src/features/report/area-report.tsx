@@ -142,7 +142,7 @@ export function AreaReport({ area: areaDef }: { area: Area }) {
               <TableSearch
                 value={text}
                 onChange={setText}
-                placeholder={t('Search {tabLabel}…', { tabLabel: tabLabel.toLowerCase() })}
+                placeholder={t('Search {tabLabel}…', { tabLabel: lower(tabLabel) })}
                 // Stays while a search is active, even when it narrows the rows below 10.
                 rowCount={text || term ? Number.POSITIVE_INFINITY : all.length}
               />
@@ -165,7 +165,7 @@ export function AreaReport({ area: areaDef }: { area: Area }) {
                   totals={
                     totalRow && !term
                       ? {
-                          ...(SCOPED_TOTAL[dim] && { [dim]: SCOPED_TOTAL[dim] }),
+                          ...(SCOPED_TOTAL[dim] && { [dim]: screenLabel(SCOPED_TOTAL[dim], site) }),
                           ...Object.fromEntries(
                             metrics.map((m) => [
                               m,
