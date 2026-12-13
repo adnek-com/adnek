@@ -32,7 +32,7 @@ func TestTrackingQueries(t *testing.T) {
 			[]string{"argMinIf(props['plan'], ts, props['plan'] != '') AS d0", "FROM events WHERE"}, 6},
 		{"visit-scoped custom dimension as a filter", q([]string{"pageviews"}, nil, Filter{Dimension: "visit_props.plan", Op: "eq", Values: []string{"pro"}}),
 			[]string{"session_id IN (SELECT session_id FROM events WHERE", "HAVING argMinIf(props['plan'], ts, props['plan'] != '') = ?"}, 20},
-		{"users", q([]string{"users", "user_visits"}, nil), []string{"uniqIf(user_id, user_id != '')"}, 4},
+		{"users", q([]string{"users", "user_visits"}, nil), []string{"uniqIf(user_id, user_id != '' AND session_id != 0)", "uniqIf(session_id, user_id != '' AND session_id != 0)"}, 4},
 		{"scroll depth per page: the deepest report of each pageview", q([]string{"avg_scroll_depth"}, []string{"page"}),
 			[]string{"round(arrayAvg(maxMapIf([if(name = '', cityHash64(event_id), cityHash64(session_id, name))], [toFloat64OrZero(props['scroll'])], type = 'page_engagement' AND mapContains(props, 'scroll')).2))"}, 4},
 		{"scroll depth buckets count visits", q([]string{"visits"}, []string{"scroll_depth"}),

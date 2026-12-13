@@ -2,6 +2,7 @@ package iam
 
 import (
 	"context"
+	"errors"
 
 	"github.com/adnek-com/adnek/internal/authz"
 )
@@ -19,14 +20,17 @@ type IngestGrant struct {
 // events for, with the same rules as a request (scopes, the token's site list, the service account's role and grants;
 // user-management §6.2). The collector keeps the result in its registry and recomputes it at every refresh, so a
 // revocation or a narrowed account takes effect within the refresh interval. Tokens covering no site are left out.
+// A token whose service account or org disappears or expires between the queries is left out too, so one such token
+// never fails the whole refresh (nor a collector's start).
 func (s *Service) IngestTokens(ctx context.Context, siteIDs map[uint32][]uint32) ([]IngestGrant, error) {
 	toks, err := s.store.IngestTokens(ctx)
 	if err != nil {
 		return nil, err
 	}
 	type grants struct {
-		g   authz.Grants
-		pol map[uint32]authz.OrgPolicy
+		g    authz.Grants
+		pol  map[uint32]authz.OrgPolicy
+		gone bool // the account was not found (deleted, disabled or expired since the token query)
 	}
 	byAccount := map[int64]grants{}
 	now := s.now()
@@ -42,6 +46,9 @@ func (s *Service) IngestTokens(ctx context.Context, siteIDs map[uint32][]uint32)
 		}
 		if t.ServiceAccountID == 0 { // not migrated yet (before M2): its future legacy account's role admin, as in VerifyToken
 			pol, err := s.store.OrgPolicy(ctx, t.OrgID)
+			if errors.Is(err, ErrNotFound) { // the org was deleted since the token query
+				continue
+			}
 			if err != nil {
 				return nil, err
 			}
@@ -50,10 +57,14 @@ func (s *Service) IngestTokens(ctx context.Context, siteIDs map[uint32][]uint32)
 		} else {
 			g, ok := byAccount[t.ServiceAccountID]
 			if !ok {
-				if g.g, g.pol, err = s.store.ServiceAccountGrants(ctx, t.ServiceAccountID); err != nil {
+				g.g, g.pol, err = s.store.ServiceAccountGrants(ctx, t.ServiceAccountID)
+				if g.gone = errors.Is(err, ErrNotFound); err != nil && !g.gone {
 					return nil, err
 				}
 				byAccount[t.ServiceAccountID] = g
+			}
+			if g.gone {
+				continue
 			}
 			p.Grants, p.Policies = g.g, g.pol
 		}

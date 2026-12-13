@@ -30,7 +30,7 @@ type ExceptionInput struct {
 type ErrorGroupsInput struct {
 	SiteID   uint32 `json:"site_id" jsonschema:"The website or app (site_id from list_sites)."`
 	From     string `json:"from" jsonschema:"First day, YYYY-MM-DD in timezone."`
-	To       string `json:"to" jsonschema:"Last day (inclusive), YYYY-MM-DD in timezone."`
+	To       string `json:"to" jsonschema:"Last day (inclusive), YYYY-MM-DD in timezone. Max range 3660 days."`
 	Timezone string `json:"timezone,omitempty" jsonschema:"IANA time zone of from and to; default the site's (list_sites)."`
 	Source   string `json:"source,omitempty" jsonschema:"Only exceptions from browser, server (backends) or app."`
 	State    string `json:"state,omitempty" jsonschema:"open, regressed, resolved, ignored or all; default every state but ignored."`

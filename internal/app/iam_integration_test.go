@@ -385,7 +385,7 @@ func TestIAMEndToEnd(t *testing.T) {
 		"alertId": fmt.Sprint(alertID), "reportId": fmt.Sprint(reportID), "channelId": fmt.Sprint(channelID),
 		"domain":   "a.example", // SSO domains (internal/api/sso.go)
 		"funnelId": fmt.Sprint(funnelA), "metricId": fmt.Sprint(calcA),
-		"visit_id": "x", "visitor_id": "x", "webhookId": "1", "dimensionId": "1", "fingerprint": "x", // opaque keys; the site check answers first
+		"visit_id": "x", "visitor_id": "x", "webhookId": "1", "dimensionId": "1", "fingerprint": "x", "key_id": "1", // opaque keys; the site check answers first
 	}
 	idFor := func(path string) string { // {id} means a different object per path
 		switch {
@@ -455,6 +455,7 @@ func TestIAMEndToEnd(t *testing.T) {
 		"testSSO":            map[string]any{"issuer": "https://idp.example"},
 		"updateDataExport":   map[string]any{"enabled": true, "endpoint": "https://s3.example.com", "bucket": "bkt", "access_key_id": "x", "secret_access_key": "x"},
 		"addOrgDomain":       map[string]any{"domain": "b.example"},
+		"createSiteKey":      map[string]any{"name": "x"},
 		"runSiteGroupFunnel": map[string]any{"from": "2026-01-01", "to": "2026-01-01", "steps": []map[string]any{{"site_id": siteA}, {"site_id": siteA2}}},
 		"createGroupFunnel":  map[string]any{"name": "x", "steps": []map[string]any{{"site_id": siteA}, {"site_id": siteA2}}},
 		"runGroupFunnel":     map[string]any{"from": "2026-01-01", "to": "2026-01-01"},

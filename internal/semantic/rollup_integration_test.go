@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/testcontainers/testcontainers-go"
 	tcclickhouse "github.com/testcontainers/testcontainers-go/modules/clickhouse"
 
@@ -81,6 +82,10 @@ func TestIntegrationRollupEquivalence(t *testing.T) {
 		}
 	}
 	base := slices.Concat(visits(first, 6000, 9), visits(time.Date(2026, 3, 27, 0, 0, 0, 0, time.UTC), 1500, 5)) // + DST
+	for i := range 60 {                                                                                          // exceptions without a visit (session_id 0): no traffic, so the rollup still matches
+		base = append(base, event.Event{OrgID: 1, SiteID: 1, EventID: uuid.New(), SessionID: 0, VisitorID: uint64(1)<<62 + uint64(i),
+			Timestamp: first.Add(time.Duration(i) * 3 * time.Hour), Type: event.TypeException, Name: "TypeError", Channel: "search", Country: "DE"})
+	}
 	t.Logf("written %d events", len(base))
 	write(base)
 	t.Log("write done")

@@ -10,25 +10,32 @@ breaking changes; they are listed under **Changed** or **Removed** with what to 
 ### Added
 
 - **Error tracking** for websites and backends ([docs/tracking/errors.md](docs/tracking/errors.md)), feature
-  *Errors* (preset on for *Web app*): `data-errors="true"` (with `data-release`, `data-env`) or npm
-  `init({ errors: true })` reports uncaught errors and unhandled rejections, `adnek('exception', error, {handled,
-  props})` / `captureException` reports caught ones; noise from extensions and third parties is filtered in the
-  browser, at most 10 errors per page load. Framework helpers `@adnek/errors` (React, Vue, Svelte, Angular) and
-  `@adnek/node`; Go, Python and PHP snippets. Grouping v2 parses browser, Node.js, Go, Python, PHP, JVM and .NET
-  stacks and ignores line numbers and build hashes; groups have states (open, resolved in a release, ignored,
-  regressed). New: `release` and `env` event fields, dimensions `exception_source`, `exception_release`,
-  `exception_env`, `exception_route`, the Errors report, alert condition `new_error_group` and an "Error spike"
-  preset, webhook kind `error_group`, REST `…/error-groups` and `…/error-groups/{fingerprint}/state`, MCP
-  `list_error_groups` and `set_error_group_state`. Errors are passive and never start a visit; query strings are
-  removed from every URL in an error; per-website limit `ADNEK_EXCEPTION_RATE` (drop reason `exception_rate`).
-  <!-- verify: migration numbers (Postgres 00100+, ClickHouse 00030+) to list here once merged -->
+  *Errors* (on in the *Web app or SaaS* preset), shown under Behavior › Errors: `data-errors="true"` (with
+  `data-release`, `data-env`) or npm `init({ errors: true })` reports uncaught errors and unhandled rejections,
+  `adnek('exception', error, {handled, props})` / `captureException` caught ones; noise from extensions and third
+  parties is filtered in the browser, each error once and at most 10 per page load, sent after the first pageview.
+  Packages `@adnek/errors` (React error boundary, Vue plugin, SvelteKit hook, Angular `ErrorHandler`) and
+  `@adnek/node` (`createAdnek`: Express, Fastify, uncaught exceptions), Go, Python and PHP files in
+  `packages/snippets/`. Grouping version 2 parses browser, Node.js, Go, Python, PHP, Java (Android included) and .NET
+  stacks, ignores line numbers and build hashes, groups minified and anonymous frames coarser and network and
+  chunk-load errors together; other app stack formats group as before. Groups have states (open, resolved in a
+  release, ignored, regressed). New: `release`, `env` and `route` exception fields, dimensions `exception_source`,
+  `exception_release`, `exception_env`, `exception_route`, metric `exception_visitors`, alert condition
+  `new_error_group` and an "Error spike" preset, webhook kind `error_group` (`error_group.new`,
+  `error_group.regressed`), REST `…/error-groups` and `…/error-groups/{fingerprint}/state`, MCP `list_error_groups`
+  and `set_error_group_state`. Errors are passive; website and backend errors never start a visit (without one they
+  are stored visitless: in the error figures, not in traffic figures). Query strings are removed from every URL in an
+  error; per-website limit `ADNEK_EXCEPTION_RATE` / `ADNEK_EXCEPTION_BURST` (drop reason `exception_rate`).
+  Migrations: Postgres `00101_error_groups`, ClickHouse `00030_passive_exceptions` (`visits_mv`: exceptions are no
+  actions, visitless ones get no visit row) and `00031_stack_release` (stack samples per release, with the visitor for GDPR erasure).
 - **Versioned ingest endpoint** `POST /api/v1/ingest/events` ([docs/tracking/server-side.md](docs/tracking/server-side.md)),
-  the same handler as `/api/event` (which stays unchanged). It takes an **ingest token** (`adks_…` with
-  `ingest:write`, `Authorization: Bearer`; may set the visitor's `ip`, `ua`, `dnt` and `route`, skips the host check,
-  own limit `ADNEK_INGEST_RATE` / `ADNEK_INGEST_BURST`), a **publishable key** (`adkw_…`, per website or app, in the
-  body `key` or `?key=`, optional allowed origins, revocable; REST `…/sites/{id}/keys`, audited) or nothing. The
-  per-website setting *Accept events without a key* (`accept_without_key`, default on) drops anonymous events when
-  off. New drop reasons `no_key` and `key_origin`; `401` for an invalid credential.
+  the same handler as `/api/event`. It takes an **ingest token** (`adks_…` with `ingest:write`, `Authorization:
+  Bearer`; may set the visitor's `ip`, `ua`, `dnt` and `route`, skips the host check, own limit `ADNEK_INGEST_RATE` /
+  `ADNEK_INGEST_BURST`), a **publishable key** (`adkw_…`, per website or app, in the body `key` or `?key=` on both
+  endpoints, optional allowed origins, revocable; REST `…/sites/{id}/keys`, audited) or nothing. The per-website
+  setting *Accept events without a key* (`accept_without_key`, default on) drops anonymous events when off. New drop
+  reasons `no_key` and `key_origin`. An invalid or personal token is a `401` for the request; an unknown, revoked or
+  foreign key, or a website the token does not cover, a `400` for that event. Migration: Postgres `00100_site_keys`.
 - Mobile and desktop app analytics ([docs/tracking/mobile-apps.md](docs/tracking/mobile-apps.md)): the site kind
   **App** (app ids as domain) with the App module; the collector accepts `app://` screen URLs, client timestamps up to
   24 hours old (`ts`, corrected for device clock skew with `sent`), the app context (`app`), per-launch visitor ids

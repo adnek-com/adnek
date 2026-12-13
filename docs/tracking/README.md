@@ -33,7 +33,7 @@ block names like `analytics.` or `stats.`. Setup: [multi-domain tracking](multi-
 
 Copy it from Settings › Tracking & snippets: adnek builds it in one place (the `snippet` field of
 `GET /api/v1/sites/{id}`) with every attribute the website's settings call for: `data-require-consent` or
-`data-cookieless` from the consent mode, `data-vitals`, `data-content` and `data-heartbeat` from the features,
+`data-cookieless` from the consent mode, `data-vitals`, `data-content`, `data-errors` and `data-heartbeat` from the features,
 `data-domains` from its domain and allowed hosts, `data-cookie-domain` when its tracking host is on its own registrable
 domain (and no other website of the organization is), and `data-cross-domain` from cross-domain linking or from recognizing visitors across websites and apps.
 The first-run card, ⌘K "Copy tracking snippet", the setup wizard and `adnek bootstrap` print the same snippet. After
@@ -60,7 +60,8 @@ Put it in `<head>`. `defer` and `async` both work; `defer` keeps execution order
 | `data-downloads` | on | `"false"` disables automatic download tracking (links with a `download` attribute or a file extension such as `.pdf`, `.zip`, `.docx`, `.mp4`, `.csv`, `.dmg`, `.exe`). |
 | `data-cookieless` | off | `"true"`: the tracker never reads or stores a visitor id, even after `adnek('setConsent', true)`. The snippet of websites in consent mode *cookieless* (CNIL preset) carries it ([consent](#privacy-cookieless-by-default-consent-optional)). |
 | `data-vitals`, `data-content` | off | `"true"` loads the extension for Web Vitals or content tracking from next to the script: `/adnek-ext.js`, or `/a-ext.js` for `/a.js` (`<name>-ext.js` for `<name>.js`) ([tracking extensions](#tracking-extensions)). |
-| `data-errors` | off | `"true"` loads the extension and reports JavaScript errors; `data-release` and `data-env` name the code's version and environment ([error tracking](errors.md)). |
+| `data-errors` | off | `"true"` loads the extension, reports uncaught JavaScript errors and unhandled rejections, and enables `adnek('exception', …)`; the snippet sets it when the Errors feature is on ([error tracking](errors.md)). |
+| `data-release`, `data-env` | none | The version of your code (up to 64 characters) and its environment (up to 32 of `a-z`, `0-9`, `_`, `-`, e.g. `production`), sent with every error. Set them from your build; the snippet does not ([releases](errors.md#releases-and-environments)). |
 | `data-cross-domain` | none | Hosts (space or comma separated) whose links carry the consented visitor id `adnek_xd`; set by the snippet when cross-domain linking is on ([tracking extensions](#tracking-extensions)). |
 
 The script finds its own tag through `document.currentScript`, or the first `script[data-site]` when it is loaded

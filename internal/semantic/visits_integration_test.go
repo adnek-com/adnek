@@ -84,6 +84,12 @@ func TestIntegrationVisitLog(t *testing.T) {
 			events = append(events, e)
 		}
 	}
+	// Passive rows inside visit A (an error, an engagement report): no actions of their own.
+	for i, typ := range []string{event.TypeException, "page_engagement"} {
+		e := events[0]
+		e.EventID, e.Type, e.Name, e.Timestamp = uuid.New(), typ, "", e.Timestamp.Add(time.Duration(10+i)*time.Second)
+		events = append(events, e)
+	}
 	if err := db.WriteEvents(ctx, events); err != nil {
 		t.Fatal(err)
 	}
@@ -155,12 +161,15 @@ func TestIntegrationVisitLog(t *testing.T) {
 
 	// Visit detail: actions in order with offsets, durations, goal marks and order revenue.
 	d, vid, err := vl.Visit(ctx, 1, 1, a.ID)
-	if err != nil || vid != 100 || len(d.ActionList) != 4 {
+	if err != nil || vid != 100 || len(d.ActionList) != 5 || d.Actions != 4 {
 		t.Fatalf("detail = %+v %d %v", d, vid, err)
 	}
-	ev := d.ActionList[1]
+	if exc := d.ActionList[1]; exc.Type != event.TypeException || exc.Duration != nil || *d.ActionList[0].Duration != 42 {
+		t.Errorf("the exception in the timeline: %+v", d.ActionList[:2])
+	}
+	ev := d.ActionList[2]
 	if ev.Type != "event" || ev.Name != "signup" || ev.Value != 5 || ev.Offset != 42 || *ev.Duration != 42 || len(ev.Goals) != 1 ||
-		d.ActionList[3].Name != "https://github.com/adnek" || d.ActionList[3].Duration != nil {
+		d.ActionList[4].Name != "https://github.com/adnek" || d.ActionList[4].Duration != nil {
 		t.Errorf("actions = %+v", d.ActionList)
 	}
 	if cd, _, err := vl.Visit(ctx, 1, 1, c.ID); err != nil || cd.ActionList[1].Revenue != 129.5 {

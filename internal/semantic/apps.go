@@ -14,8 +14,9 @@ import (
 // Mobile and desktop apps (docs/tracking/mobile-apps.md): app version, build and platform are visit-level columns
 // (stamped by ingest from the visit's first action, like the device fields; ClickHouse 00011), installs and updates are
 // event types. Exceptions come from apps, browsers and backends: rows carry the type in name and the props message,
-// fatal, source, release, env, route (collector) and fingerprint, grouping (ingest); an exception that joined no visit
-// has session_id 0. Their stack samples live in app_exception_stacks, their triage states in Postgres (errorgroups.go).
+// fatal, source, release, env, route (collector) and fingerprint, grouping (ingest); a website or backend exception
+// that joined no visit has session_id 0. Their stack samples live in app_exception_stacks, their triage states in
+// Postgres (errorgroups.go).
 
 // passiveTypes are the event types that are no action of their own (bounce rate, s_actions).
 const passiveTypes = event.PassiveTypesSQL

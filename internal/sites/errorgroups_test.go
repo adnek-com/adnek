@@ -36,31 +36,42 @@ func TestErrorGroupStateEffective(t *testing.T) {
 	}
 	for name, c := range map[string]struct {
 		s         ErrorGroupState
-		last      time.Time
 		release   string
-		firstSeen time.Time // of the latest event's release
-		want      string
+		firstSeen time.Time // of the event's release
+		want      bool
 	}{
-		"no row":                          {ErrorGroupState{}, after, "", before, ErrorOpen},
-		"resolved, quiet":                 {resolved(""), before, "1.0", before, ErrorResolved},
-		"resolved, any event":             {resolved(""), after, "1.0", before, ErrorRegressed},
-		"resolved in 2.0, old 1.0 client": {resolved("2.0"), after, "1.0", before, ErrorResolved},
-		"resolved in 2.0, 2.0 event":      {resolved("2.0"), after, "2.0", after, ErrorRegressed},
-		"resolved in 2.0, newer 2.1":      {resolved("2.0"), after, "2.1", after, ErrorRegressed},
-		"resolved in 2.0, no release":     {resolved("2.0"), after, "", before, ErrorRegressed},
-		"ignored forever":                 {ErrorGroupState{State: ErrorIgnored}, after, "", before, ErrorIgnored},
+		"resolved, any release":           {resolved(""), "1.0", before, true},
+		"resolved in 2.0, old 1.0 client": {resolved("2.0"), "1.0", before, false},
+		"resolved in 2.0, 2.0 event":      {resolved("2.0"), "2.0", before, true},
+		"resolved in 2.0, newer 2.1":      {resolved("2.0"), "2.1", after, true},
+		"resolved in 2.0, no release":     {resolved("2.0"), "", before, true},
 	} {
-		if got := c.s.Effective(t0.Add(2*time.Hour), 5, c.last, c.release, c.firstSeen); got != c.want {
+		if got := c.s.Regresses(c.release, c.firstSeen); got != c.want {
+			t.Errorf("%s: regresses %v, want %v", name, got, c.want)
+		}
+	}
+	for name, c := range map[string]struct {
+		s           ErrorGroupState
+		regressedAt time.Time
+		want        string
+	}{
+		"no row":            {ErrorGroupState{}, after, ErrorOpen},
+		"resolved, quiet":   {resolved(""), time.Time{}, ErrorResolved},
+		"resolved, back":    {resolved("2.0"), after, ErrorRegressed},
+		"resolved, earlier": {resolved(""), before, ErrorResolved},
+		"ignored forever":   {ErrorGroupState{State: ErrorIgnored}, after, ErrorIgnored},
+	} {
+		if got := c.s.Effective(t0.Add(2*time.Hour), 5, c.regressedAt); got != c.want {
 			t.Errorf("%s: %s, want %s", name, got, c.want)
 		}
 	}
 	until := t0.Add(time.Hour)
 	ig := ErrorGroupState{State: ErrorIgnored, IgnoredUntil: &until}
-	if ig.Effective(t0, 0, t0, "", t0) != ErrorIgnored || ig.Effective(until, 0, t0, "", t0) != ErrorOpen {
+	if ig.Effective(t0, 0, time.Time{}) != ErrorIgnored || ig.Effective(until, 0, time.Time{}) != ErrorOpen {
 		t.Error("ignore until a time")
 	}
 	byCount := ErrorGroupState{State: ErrorIgnored, IgnoreCount: 10, IgnoreBase: 40}
-	if byCount.Effective(t0, 49, t0, "", t0) != ErrorIgnored || byCount.Effective(t0, 50, t0, "", t0) != ErrorOpen {
+	if byCount.Effective(t0, 49, time.Time{}) != ErrorIgnored || byCount.Effective(t0, 50, time.Time{}) != ErrorOpen {
 		t.Error("ignore until n more events")
 	}
 }

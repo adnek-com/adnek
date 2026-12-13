@@ -95,7 +95,10 @@ const appIPFactor = 20
 // Events of app sites (kind app) with a vid count per install, in the bucket of (address[, key], vid) with the normal
 // per-client limit, and together against a per-address ceiling of appIPFactor times that limit, so one NAT address
 // with many devices is not throttled while one client rotating vids still is.
-// ponytail: a request refused by a later bucket has already taken tokens from the earlier ones; a 429 is rare enough.
+// The most specific bucket is taken first and the shared per-key ceiling last, so a request refused by its own install
+// or address bucket takes nothing from buckets other clients share (with Valkey even a refused take counts).
+// ponytail: a request refused by a later bucket has already taken tokens from its own earlier ones; that only slows
+// the client that hit the ceiling.
 func (c *Collector) allowRequest(ctx context.Context, ip netip.Addr, ps []payload, now time.Time) bool {
 	if len(ps) > 0 && ps[0].token != nil { // the token is the request's, so every event has it
 		return c.toks.take("t"+strconv.FormatInt(ps[0].token.ID, 10), len(ps), now)
@@ -115,8 +118,8 @@ func (c *Collector) allowRequest(ctx context.Context, ip netip.Addr, ps []payloa
 			web[base]++
 		}
 	}
-	for id, n := range perKey {
-		if !c.keys.take("k"+strconv.FormatInt(id, 10), n, now) {
+	for k, n := range install {
+		if !c.rate.take(k, n, now) {
 			return false
 		}
 	}
@@ -130,8 +133,8 @@ func (c *Collector) allowRequest(ctx context.Context, ip netip.Addr, ps []payloa
 			return false
 		}
 	}
-	for k, n := range install {
-		if !c.rate.take(k, n, now) {
+	for id, n := range perKey {
+		if !c.keys.take("k"+strconv.FormatInt(id, 10), n, now) {
 			return false
 		}
 	}

@@ -72,9 +72,10 @@ func TestVisitConds(t *testing.T) {
 
 func TestTimelineAndGoals(t *testing.T) {
 	t0 := time.Date(2026, 3, 1, 10, 0, 0, 0, time.UTC)
-	as := []VisitAction{{TS: t0}, {TS: t0.Add(42 * time.Second)}, {TS: t0.Add(45 * time.Second)}}
+	as := []VisitAction{{TS: t0}, {TS: t0.Add(10 * time.Second), Type: "exception"}, {TS: t0.Add(42 * time.Second)}, {TS: t0.Add(45 * time.Second)}}
 	timeline(as)
-	if as[1].Offset != 42 || *as[0].Duration != 42 || *as[1].Duration != 3 || as[2].Duration != nil {
+	// The exception has no duration and does not cut the page before it short.
+	if as[1].Offset != 10 || as[1].Duration != nil || as[2].Offset != 42 || *as[0].Duration != 42 || *as[2].Duration != 3 || as[3].Duration != nil {
 		t.Errorf("timeline = %+v", as)
 	}
 	v := 49.0

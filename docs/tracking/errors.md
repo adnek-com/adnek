@@ -15,8 +15,8 @@ pageviews and events are the context, for people who may see visits.
 ## Turn it on
 
 1. Turn on the feature **Errors** in Settings › Features of the website. It shows the Errors report and adds
-   `data-errors="true"` to the snippet in Settings › Tracking & snippets. New websites with the *Web app* preset
-   start with it on. <!-- verify: feature name "Errors" (constant `errors`), Settings › Features, snippet builder adds data-errors when the feature is on, saas preset on -->
+   `data-errors="true"` to the snippet in Settings › Tracking & snippets. New websites with the *Web app or SaaS*
+   preset start with it on.
 2. Copy the snippet again, or add the attributes yourself:
 
    ```html
@@ -27,12 +27,12 @@ pageviews and events are the context, for people who may see visits.
 | Attribute | Meaning |
 |---|---|
 | `data-errors` | `"true"`: capture uncaught errors and unhandled promise rejections, and accept `adnek('exception', …)`. It loads the tracking extension (`/adnek-ext.js`, or `<name>-ext.js` next to a renamed script) like `data-vitals` does. |
-| `data-release` | Optional: the version of your code, up to 64 characters, e.g. a date, a version number or a commit hash. Set it from your build. |
-| `data-env` | Optional: the environment, up to 32 characters of `a-z`, `0-9`, `_` and `-`, e.g. `production` or `staging`. |
+| `data-release` | Optional: the version of your code, up to 64 characters (longer is cut), e.g. a date, a version number or a commit hash. Set it from your build; the snippet in Settings does not carry it. |
+| `data-env` | Optional: the environment, up to 32 characters of `a-z`, `0-9`, `_` and `-` (lower-cased), e.g. `production` or `staging`. Any other value is left out. |
 
 The collector accepts exception events whether the feature is on or not, as for every feature: it decides what
-the reports show, not what is stored. Without `data-errors` the tracker captures nothing.
-<!-- verify: collector accepts exceptions with the feature off; adnek('exception') is ignored without data-errors (handled by adnek-ext.js) -->
+the reports show, not what is stored. Without `data-errors` the tracker captures nothing, and `adnek('exception', …)`
+does nothing.
 
 **With the npm package** [`@adnek/tracker`](../../tracker/README.md), pass the same as options:
 
@@ -49,21 +49,20 @@ try {
 }
 ```
 
-<!-- verify: npm init options `errors`, `release`, `env`; export name `captureException` and its options (same as adnek('exception') third argument) -->
+`captureException(error, { handled, props })` takes the same options as `adnek('exception', …)` ([below](#report-errors-yourself)).
 
 ## What is captured
 
 - **Uncaught errors** (`window` `error` events) and **unhandled promise rejections** are reported as *unhandled*
-  (`props.fatal = "1"`). A rejection with something other than an `Error` becomes the type `UnhandledRejection` with
-  the value as its message.
+  (`props.fatal = "1"`).
 - **Errors you report yourself** ([below](#report-errors-yourself)) are *handled* unless you say otherwise.
 - Each report carries the error's type (`TypeError`), its message (cut to 256 characters), its stack (cut to 16 KiB
-  and 50 frames), the `cause` chain (up to 5 levels, appended as `Caused by: …`; up to 10 errors of an
-  `AggregateError`), the page URL, and `release` and `env` when set. Values thrown that are no `Error` (a string, an
-  object) become the type `NonError` without a stack.
+  and 50 lines), the `cause` chain (up to 5 levels, appended as `Caused by: …`; up to 10 errors of an
+  `AggregateError`), the page URL, and `release` and `env` when set.
+- A value that is no `Error` has no stack. A promise rejected with one becomes the type `UnhandledRejection`, any
+  other thrown or reported one (a string, an object) the type `NonError`. The message is the value as text, for an
+  object only its keys (`Object with keys: code, detail`), never its values.
 - Failed loads of images, scripts and styles are no JavaScript errors and are not reported.
-
-<!-- verify: tracker limits — 50 frames client side, 5 cause levels, 10 AggregateError children, NonError/UnhandledRejection type names -->
 
 **Filtered in the browser** (never sent), because they are not your code's errors or carry no information:
 
@@ -80,13 +79,14 @@ Network errors (`Failed to fetch`, `Load failed`, `NetworkError when attempting 
 code-split chunks (`ChunkLoadError`, `Failed to fetch dynamically imported module`) **are** sent: they are real
 failures for the visitor, often right after a deploy. Each kind forms one group ([grouping](#how-errors-are-grouped)).
 
-**Duplicates and caps.** An error with the same type, message and first stack line is sent once per page load, so an
-error in a loop costs one event. At most **10 errors per page load** are sent; route changes in a single-page app do
-not reset the count. Errors go through the same queue as pageviews, so consent applies to them unchanged
-([privacy](#privacy)). <!-- verify: manual adnek('exception') calls count against the same dedupe and 10-per-page cap -->
+**Duplicates and caps.** An error with the same type, message and first stack frame is sent once per page load, so
+an error in a loop costs one event. At most **10 errors per page load** are sent; route changes in a single-page app
+do not reset the count. Both apply to errors you report yourself as well. Errors go through the same queue as
+pageviews, so consent applies to them unchanged ([privacy](#privacy)), and they go out only after the page's first
+pageview (on a prerendered page, once it is shown).
 
-Errors raised before `adnek.js` runs are not seen. Between `adnek.js` and its extension, errors are held and sent
-once the extension has loaded. <!-- verify: early buffer in adnek.js covers errors between adnek.js and adnek-ext.js -->
+Errors raised before `adnek.js` runs are not seen. Between `adnek.js` and its extension, up to 30 errors are held and
+sent once the extension has loaded.
 
 ### "Script error." from scripts on another host
 
@@ -118,9 +118,7 @@ adnek('exception', error, { handled: false }) // an error your code could not re
 | Option | Meaning |
 |---|---|
 | `handled` | Default `true`. `false` counts the error as *unhandled*, like an uncaught one. |
-| `props` | Custom properties, by the rules of [event properties](README.md#custom-events-values-and-properties). The keys adnek sets itself (`message`, `fatal`, `source`, `release`, `env`, `route`, `grouping`) are ignored. |
-
-<!-- verify: reserved prop keys are dropped/overwritten (not rejected) for client-sent props -->
+| `props` | Custom properties, by the rules of [event properties](README.md#custom-events-values-and-properties). The keys adnek sets itself (`message`, `fatal`, `source`, `release`, `env`, `route`, `grouping`, `fingerprint`) are overwritten or dropped, never rejected. |
 
 TypeScript: extend the `Window` declaration from the [tracking guide](README.md#react-vite-create-react-app-react-router)
 with `(cmd: 'exception', error: unknown, opts?: { handled?: boolean; props?: Props }): void`.
@@ -130,9 +128,10 @@ with `(cmd: 'exception', error: unknown, opts?: { handled?: boolean; props?: Pro
 Every framework has one place where errors end up that it caught itself. Hook adnek in there. Errors the framework
 does not catch still reach the browser's handler and are captured by `data-errors` without code.
 
-The optional package **`@adnek/errors`** contains the same few lines for each framework
-(`@adnek/errors/react`, `…/vue`, `…/svelte`, `…/angular`). The snippets below need no package.
-<!-- verify: package name @adnek/errors, subpath entry names, published to npm -->
+The optional package [**`@adnek/errors`**](../../packages/errors/README.md) contains the same few lines for each
+framework: `AdnekErrorBoundary` from `@adnek/errors/react`, `AdnekVue` from `…/vue`, `adnekHandleError` from
+`…/svelte` and `AdnekErrorHandler` from `…/angular`; each entry also exports `captureException`. The snippets below
+need no package.
 
 ### React and Next.js
 
@@ -155,7 +154,7 @@ import { AdnekErrorBoundary } from '@adnek/errors/react'
 </AdnekErrorBoundary>
 ```
 
-<!-- verify: AdnekErrorBoundary export and `fallback` prop -->
+`fallback` is a node or a function of `{ error, reset }`; errors the boundary catches count as unhandled.
 
 Next.js App Router: report from `app/global-error.tsx` (and `app/error.tsx` for segments):
 
@@ -185,17 +184,17 @@ Errors in server components, route handlers and server actions happen on the ser
 // instrumentation.ts
 export async function onRequestError(error: unknown, request: { path: string; headers: Record<string, string | string[] | undefined> }, context: { routePath: string }) {
   if (process.env.NEXT_RUNTIME !== 'nodejs') return
-  const { captureException } = await import('@adnek/node')
-  await captureException(error, {
-    url: `https://example.com${request.path.split('?')[0]}`,
+  const { adnek } = await import('./lib/adnek') // createAdnek({ …, trustProxy: true }), see Node.js below
+  adnek.captureException(error, {
+    req: { url: request.path, headers: request.headers, protocol: 'https' },
     route: context.routePath,
-    ip: String(request.headers['x-forwarded-for'] ?? '').split(',')[0].trim(),
-    ua: String(request.headers['user-agent'] ?? ''),
+    handled: false,
   })
+  await adnek.flush()
 }
 ```
 
-<!-- verify: @adnek/node captureException option names url/route/ip/ua and that it is awaitable -->
+`request` has no socket, so the visitor's address comes from `X-Forwarded-For` (`trustProxy`).
 
 ### Vue and Nuxt
 
@@ -236,8 +235,27 @@ export const handleError: HandleClientError = ({ error, status }) => {
 ```
 
 `hooks.server.ts` has the same hook (`HandleServerError`) for errors on the server: report those with
-[`@adnek/node`](#nodejs-express-fastify) (`url`: `event.url.origin + event.url.pathname`, `route`:
-`event.route.id`, `ip`: `event.getClientAddress()`).
+[`@adnek/node`](#nodejs-express-fastify):
+
+```ts
+// src/hooks.server.ts
+import type { HandleServerError } from '@sveltejs/kit'
+import { adnek } from '$lib/server/adnek' // createAdnek({ … }), see Node.js below
+
+export const handleError: HandleServerError = ({ error, event, status }) => {
+  if (status === 404) return
+  adnek.captureException(error, {
+    req: {
+      url: event.url.pathname,
+      protocol: event.url.protocol.slice(0, -1),
+      headers: Object.fromEntries(event.request.headers),
+      socket: { remoteAddress: event.getClientAddress() },
+    },
+    route: event.route.id ?? undefined,
+    handled: false,
+  })
+}
+```
 
 Svelte 5 without SvelteKit, for a part of the page:
 
@@ -274,8 +292,9 @@ Backends send their errors to [`POST /api/v1/ingest/events`](server-side.md) wit
 token with the permission `ingest:write`, limited to the website (Settings › Organization › Service accounts, or
 `adnek token create --org-id 1 --name "API errors" --scopes ingest:write --site-ids 1`). Keep it in your server's
 secrets; never put it into a page or an app. The token lets the backend pass on the visitor's IP address and user
-agent (`ip`, `ua`) and allows any `http(s)` URL as `url`, such as your API host.
-<!-- verify: ingest token creation path in the UI (design mentions "Organization › Tokens") -->
+agent (`ip`, `ua`) and allows any `http(s)` URL as `url`, such as your API host. A personal token (`adkp_…`), an
+unknown or revoked token, or one without `ingest:write` on any website gets `401` for the whole request; a token that
+does not cover the event's website gets `400` for that event.
 
 An exception from a backend:
 
@@ -297,43 +316,56 @@ An exception from a backend:
 | `props.fatal` | `"1"` for an error that reached your framework's error handler or crashed the request, `"0"` for one you caught and reported. |
 | `stack` | The stack trace as your language prints it, cut to 16 KiB. |
 | `url` | The request URL; the query string and fragment are removed anyway. For jobs without a request, a URL that names the job, e.g. `https://worker.example.com/jobs/nightly-invoices`. |
-| `route` | Optional: the route template (`/orders/{id}`, `/users/:id`), up to 200 characters. Accepted with a token only. |
+| `route` | Optional: the route template (`/orders/{id}`, `/users/:id`), up to 200 characters (longer is cut). With a token only: without one it is a `400` on `/api/v1/ingest/events` and ignored on `/api/event`. |
 | `release`, `env` | Optional, as in the browser. |
 | `ip`, `ua` | The visitor's IP address and user agent, so the error joins the visit ([linking](#link-backend-errors-to-the-visit)). |
 
 Custom props such as `status` (the HTTP status) follow the rules of
 [event properties](README.md#custom-events-values-and-properties). adnek marks the error's source as *server*
-itself, from the token. <!-- verify: route is token-only and silently dropped otherwise; props.status is a plain custom prop (not reserved) -->
+itself, from the token.
 
 Rules for every integration: send in the background with a timeout of about 2 seconds, never let reporting throw
-into the request, batch up to 50 events, retry `429` and `5xx` with backoff, drop the batch on `400`. Full, tested
-versions of the snippets below are in `packages/snippets/` of the adnek repository.
-<!-- verify: packages/snippets/ exists with go/python/php files after merge -->
+into the request, batch up to 50 events, retry `429` and `5xx` with backoff, and on `400` drop the events the
+response lists in `invalid` and send the rest again. Complete, tested versions of the Go, Python and PHP snippets
+below, with batching, retries and proxy handling, are in [`packages/snippets/`](../../packages/snippets/README.md):
+copy the file into your project.
 
 ### Node.js (Express, Fastify)
 
 `@adnek/node` has no dependencies and uses `fetch` (Node.js 18+):
 
 ```js
-import { captureException, errorHandler, init } from '@adnek/node'
+import { createAdnek } from '@adnek/node'
 
-init({
+export const adnek = createAdnek({
   endpoint: 'https://analytics.example.com',
   site: 1,
-  token: process.env.ADNEK_INGEST_TOKEN,
-  release: process.env.GIT_SHA,
-  env: 'production',
+  token: process.env.ADNEK_INGEST_TOKEN ?? '',
+  release: process.env.GIT_SHA, // default: ADNEK_RELEASE
+  env: 'production', // default: ADNEK_ENV
+  // trustProxy: true, // behind your own reverse proxy: the X-Forwarded-For entry it appended
 })
 
 // Express: after your routes, before your own error handler
-app.use(errorHandler())
+app.use(adnek.expressErrorHandler)
 
 // Fastify
-fastify.addHook('onError', async (request, reply, error) => captureException(error, { request }))
+fastify.addHook('onError', adnek.fastifyOnError)
+
+// Uncaught exceptions and unhandled rejections of the process (opt-in)
+adnek.captureUncaught()
+
+// By hand, with or without a request
+adnek.captureException(error, { req, route: '/orders/:id', props: { job: 'import' } })
 ```
 
-It reports `uncaughtException` and `unhandledRejection` of the process as well, and takes the request's URL,
-route, IP address and user agent from `request`. <!-- verify: @adnek/node API — init options (endpoint/site/token/release/env), errorHandler(), captureException(error, {request}), process hooks, published on npm -->
+Express and Fastify errors with a status of 500 or more are reported as unhandled, with the route template and
+`props.status`; client errors (4xx) are not. With `req`, the request URL without query string, the visitor's IP
+address (the socket's, or with `trustProxy` the `X-Forwarded-For` entry your proxy appended) and user agent go
+along, and `DNT: 1` or `Sec-GPC: 1` is honoured. `captureException` never throws: it queues the event, and the queue
+goes out within a second in batches of up to 50. Call `await adnek.flush()` before a planned exit and at the end of
+a serverless function. `captureUncaught()` keeps Node's behaviour: without other listeners the process prints the
+error and exits once the event is sent. Details: [`@adnek/node`](../../packages/node/README.md).
 
 ### Go (`net/http`)
 
@@ -487,34 +519,44 @@ of preference:
 3. **User id.** For signed-in users with consent and *Keep user IDs* on, send `uid`, as the browser does
    ([user IDs](README.md#tracking-extensions)).
 
-An error never starts a visit of its own. Without an open visit it is stored without one (a crawler hitting a broken
-API, a nightly job): it counts in the error figures but adds no visit or visitor, and visit-based figures such as
-*error-free visits* count only errors linked to a visit. Errors are passive: they do not change the bounce rate or
-the number of actions. <!-- verify: visitless exceptions (session_id 0) and exception in PassiveTypesSQL (mobile-apps.md already updated to match) -->
+An error of a website or backend never starts a visit of its own. Without an open visit it is stored without one (a
+crawler hitting a broken API, a nightly job). An app's exception is different: it joins the open visit or starts one,
+so a crash sent with the next launch still makes a crashed visit ([apps](mobile-apps.md)). Errors are passive either
+way: they do not change the bounce rate or the number of actions in the visitor log.
+
+Traffic figures (visitors, users, real-time, journeys, retention) count only events in a visit, so an error without
+one adds no visit or visitor there. Error figures count every error, with a visit or without: `exceptions`,
+`crashes` and `exception_visitors`. Only the visit-based shares, *error-free visits* (`crash_free_visits`) and
+`crash_free_visitors`, count only errors linked to a visit.
 
 ## How errors are grouped
 
 adnek puts errors with the same cause into one group, so a bug that hit 3,000 visitors is one row:
 
-- **Same error type at the same place in your code.** adnek reads the stack trace, keeps the frames from your own
-  code (it skips frames from browser extensions, `node_modules`, the standard library, vendored packages and the
-  runtime) and uses the file and function names of the first five of them.
-- **Line numbers, columns and build hashes are ignored**, so a deploy does not split a group: `app.3f9a1c.js` and
-  `app.8b2e07.js` count as the same file, and so do build ids in paths.
-- **Minified code is grouped coarser.** When the top frame comes from minified code (one- or two-letter function
-  names, a `.min.` file), adnek groups by the error type, its message and the file name, because minified names and
-  positions change with every build. Two different bugs with the same message in the same bundle can then share a
-  group.
-- **Network and chunk-load errors form one group each**: `Failed to fetch` and its variants in every browser are one
-  group per type, failed code-split chunks are one group. Their cause is the network or a deploy, not a line of code.
+- **Same error type at the same place in your code.** adnek parses the stack trace by its format, keeps the frames
+  from your own code (it skips frames from browser extensions, `node_modules`, the standard library, vendored
+  packages and the runtime; without any frame of your own it takes the first library frames) and uses the file and
+  function names of the first five of them. Java traces add the types of their `Caused by:` exceptions.
+- **Line numbers, columns and build hashes are ignored**, so a deploy does not split a group: file names lose their
+  build hashes (`app.3f9a1c.js` and `app.8b2e07.js`, `index-DiwrgTda.js` and `index-B_x9Lk2a.js` count as one file),
+  and version and build-id directories in paths count as one.
+- **Minified and anonymous code is grouped coarser.** When the top frame comes from minified code (one- or two-letter
+  function names, a `.min.` file) or has no function name, adnek groups by the error type, its message and the file
+  name, because minified names change with every build and a missing name would merge unrelated errors of one
+  bundle. Two different bugs with the same message in the same file can then share a group.
+- **Network and chunk-load errors form one group each**: in the browser, `Failed to fetch` and its variants in every
+  browser, `AbortError` and `NetworkError` are one group per type, and failed code-split chunks and dynamic imports
+  are one group. Their cause is the network or a deploy, not a line of code.
 - **Without a usable stack**, the type and the message decide. Numbers, ids, e-mail addresses, URLs, dates and quoted
   values in the message are replaced by placeholders first, so `Order 4711 not found` and `Order 4712 not found` are
   one group. Quoted names that look like code stay: in `Cannot read properties of undefined (reading 'id')` the
-  property name is the bug.
+  property name is the bug. The coarse minified rule uses the message the same way.
 
-Stacks from browsers, Node.js, Deno, Go, Python, PHP, Java and .NET are read frame by frame. The rules carry a
-version: a later improvement applies to new errors only, so existing groups never split after an upgrade. Grouping
-cannot be set from the client. <!-- verify: grouping version "2" wording; JVM/.NET parsers shipped in the first build -->
+These rules (grouping version 2) read stacks from browsers, Node.js, Deno, Go, Python, PHP, Java (Android apps
+included) and .NET frame by frame. Other app stacks (Flutter/Dart, Apple, Kotlin/Native, C++, Rust) keep the app
+grouping from [apps](mobile-apps.md): the type and the first five stack lines without numbers. Each event stores the
+version that grouped it and stored events are never regrouped, so a later change of the rules does not rewrite past
+groups. Grouping cannot be set from the client.
 
 ## Releases and environments
 
@@ -523,28 +565,28 @@ cannot be set from the client. <!-- verify: grouping version "2" wording; JVM/.N
 commit hash, e.g. `GIT_SHA`). Apps use their app version as the release when none is sent.
 
 - The Errors report filters by release and environment, so staging noise stays out of production figures.
-- A group shows the first and the last release it was seen in: "new in 2026.12.13", "still in the latest release".
+- A group shows the first and the last release it was seen in, and its detail page the releases it occurred in.
 - Marking a group **resolved in release X** lets adnek tell a real regression (the error in a later release) from
   stragglers that still run the old code.
 - One stack trace is kept per group and release (the latest wins).
 
 ## The Errors report
 
-**Errors** sits next to Performance in the navigation once the feature is on. <!-- verify: navigation placement (Behavior › Errors?) and labels -->
+**Errors** sits under Behavior, after Performance, once the feature is on.
 
-- **Key figures:** errors, unhandled errors, error-free visits and affected visitors.
+- **Key figures:** Exceptions, Unhandled, Error-free visits and Visitors with errors.
 - **Groups:** type and message, source (Browser or Server), events, affected visitors, first seen, last release and
-  a trend line. Filter by source, release, environment, browser and page. Groups first seen within the last 7 days
-  are marked *New*.
-- **Group detail:** the figures and a chart for the group, its top pages and browsers, the latest stack trace with
-  its release, first and last seen, the releases it occurred in, and **Copy as Markdown** for a ticket.
+  state. Filter by source, state (all but ignored by default), release and environment. Groups first seen within the
+  last 7 days are marked *New*.
+- **Group detail:** the figures and a chart for the group, its releases, top pages and browsers, the latest stack
+  trace with its release, first and last seen, the state, and **Copy as Markdown** for a ticket.
 
 Apps show the same report under App › Crashes, labelled *Crashes* and *Crash-free*.
 
-The data is in the catalog for queries, dashboards and the Explorer: the metrics `exceptions`, `crashes` (unhandled
-errors on websites) and `crash_free_visits` / `crash_free_visitors` (error-free on websites), and the event-level
-dimensions `exception_type`, `exception_fingerprint` (the group), `exception_source` (`browser`, `server`, `app`),
-`exception_release`, `exception_env` and `exception_route`.
+The data is in the catalog for queries, dashboards and the Explorer: the metrics `exceptions`, `crashes` (*Unhandled*
+on websites), `crash_free_visits` (*Error-free visits* on websites), `crash_free_visitors` and `exception_visitors`
+(*Visitors with errors*), and the event-level dimensions `exception_type`, `exception_fingerprint` (the group),
+`exception_source` (`browser`, `server`, `app`), `exception_release`, `exception_env` and `exception_route`.
 
 ### States
 
@@ -554,25 +596,29 @@ Each group has a state, so the list works as a to-do list:
 |---|---|
 | Open | The default. |
 | Resolved | You fixed it, optionally "in release X". |
-| Regressed | Set by adnek when a resolved group occurs again: in a release after X, or at all when no release was given. It can alert. |
+| Regressed | Set by adnek when a resolved group occurs again in release X, in a release first seen after the resolution, or without a release; at all when no release was given. Errors of older releases (clients not updated yet) leave it resolved. It can alert. |
 | Ignored | Forever, until a date, or until n more events. Ignored groups still count in the figures but leave the default list and never alert. |
 
-Changing a state needs the permission `config:write` on the website.
+Changing a state needs the permission `annotations:write` on the website, which comes with `config:write`.
 
 ## Alerts, webhooks, API and MCP
 
-**Alerts** (Settings › Site › Alerts, [alert conditions](../api-and-mcp.md#alert-conditions)):
+**Alerts** (Settings › Alerts, [alert conditions](../api-and-mcp.md#alert-conditions)):
 
-- **New error group** (`condition: new_error_group`): one message per error group first seen in the last hour,
-  several new groups in one message (up to 10 listed, "+ n more"). A group that was silent for 14 days and comes
-  back counts as new. <!-- verify: check interval (hourly), 14-day silence rule, batching -->
+- **New errors** (`condition: new_error_group`): one message for every complete period of the rule with new or
+  regressed error groups, listing up to 10 (type, message, events) and how many more. A group is new when it was
+  first seen in the period or comes back after 14 or more days without an exception; a resolved group counts when it
+  regressed in the period. Ignored groups never alert; quiet periods send nothing.
 - **Error spike**: a preset of *A number looks unusual* (`unusual`) on the metric `exceptions`, optionally filtered by
   group or source.
 
-**Webhooks** (Settings › Site › Webhooks, [event webhooks](../api-and-mcp.md#event-webhooks-goal-reached-and-orders)): the
-kind `error_group` posts when a new group appears and when a group regresses, to Slack, Microsoft Teams or a signed
-webhook. The payload carries the website, the group, its type and message, the first release and a link; no
-visitor data, no stack. Treat the message as untrusted text. <!-- verify: webhook event type names (e.g. error_group.new / error_group.regressed) and payload field names -->
+**Webhooks** (Settings › Webhooks, [event webhooks](../api-and-mcp.md#event-webhooks-goal-reached-and-orders)): the
+kind `error_group` posts `error_group.new` when a group is new (first seen, or back after 14 silent days) and
+`error_group.regressed` when a resolved group regresses, to Slack, Microsoft Teams or a signed webhook. adnek checks
+every 5 minutes over the last hour and posts at most 20 groups per website and check; ignored groups never post. The
+payload's `error_group` carries `fingerprint`, `type`, `message`, `source`, `events`, `first_seen`, `first_release`,
+`last_release` and `state`, next to the website and a link; no visitor data, no stack. Treat type, message and
+releases as untrusted text.
 
 **REST** (permission `stats:read` for reading):
 
@@ -580,7 +626,7 @@ visitor data, no stack. Treat the message as untrusted text. <!-- verify: webhoo
 |---|---|
 | List groups | `GET /api/v1/sites/{id}/error-groups?from=&to=&source=&state=&release=&env=&limit=`: fingerprint, type, message, source, events, unhandled, visitors, first and last seen, first and last release, state |
 | One group | `GET /api/v1/sites/{id}/exceptions/{fingerprint}`: the above plus the latest stack trace, environment, route and the state's details |
-| Set the state | `PUT /api/v1/sites/{id}/error-groups/{fingerprint}/state` with `{"state": "resolved", "resolved_in_release": "2026.12.13"}` (`open`, `resolved` or `ignored`; `ignored_until`, `ignore_count`); needs `config:write` |
+| Set the state | `PUT /api/v1/sites/{id}/error-groups/{fingerprint}/state` with `{"state": "resolved", "resolved_in_release": "2026.12.13"}` (`open`, `resolved` or `ignored`; `ignored_until`, `ignore_count`, `note`); needs `annotations:write` (part of `config:write`) |
 
 **MCP:** `list_error_groups` (groups sorted by events, with first and last seen and source: "what broke since the
 last deploy?"), `get_exception` (one group with its stack trace) and `set_error_group_state` (a write tool, available
@@ -628,13 +674,11 @@ This is not legal advice; check the wording and the legal basis with your data p
 | Exception type (`name`) | 1–200 characters |
 | Message (`props.message`) | 256 characters, longer is cut |
 | Stack (`stack`) | 16 KiB, longer is cut (the tracker also cuts to 50 frames) |
-| `release` / `env` / `route` | 64 / 32 / 200 characters |
-| Browser | 10 errors per page load, each distinct error once |
-| Per website | `ADNEK_EXCEPTION_RATE` errors per second (default 50, burst 500); more are dropped with the reason `exception_rate` in Settings › Tracking & snippets › Status ([abuse limits](../configuration.md#abuse-limits)) |
+| `release` / `env` / `route` | 64 / 32 / 200 characters; a longer release or route is cut, an invalid env left out |
+| Browser | 10 errors per page load, each distinct error once; 30 held before the extension loads |
+| Per website or app | `ADNEK_EXCEPTION_RATE` / `ADNEK_EXCEPTION_BURST` errors per second (default 50, burst 500), counted separately for requests with an ingest token and for all others; more are dropped with the reason `exception_rate` in Settings › Tracking & snippets › Status ([abuse limits](../configuration.md#abuse-limits)) |
 | Ingest token | `ADNEK_INGEST_RATE` / `ADNEK_INGEST_BURST` events per second per token (default 200, burst 2,000) ([server-side tracking](server-side.md#credentials)) |
 | Request | 1–50 events, 64 KiB body |
 | Stack traces kept | one per group and release |
-
-<!-- verify: ADNEK_EXCEPTION_RATE default 50/s and the burst variable name (ADNEK_EXCEPTION_BURST?) default 500; ADNEK_INGEST_RATE/_BURST defaults 200/2000; both documented in configuration.md -->
 
 Not yet: source maps. Minified code groups by the coarse rule above until they arrive.

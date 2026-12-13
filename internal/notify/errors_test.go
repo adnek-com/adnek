@@ -151,3 +151,35 @@ func TestErrorGroupWebhooks(t *testing.T) {
 		t.Errorf("slack %s", text)
 	}
 }
+
+// A group back after semantic.ErrorSilenceDays posts error_group.new again, once per return, also when its only
+// exception before the silence was the one its first new post was keyed by.
+func TestErrorGroupWebhookReturn(t *testing.T) {
+	now := time.Date(2026, 12, 13, 8, 0, 0, 0, time.UTC)
+	ev := &fakeEvents{keys: map[string]bool{}, hooks: []EventWebhook{
+		{ID: 1, OrgID: 1, SiteID: 3, Events: []string{EventErrorGroup}, ChannelKind: KindWebhook, ChannelName: "hook"},
+	}}
+	first := now.AddDate(0, 0, -30)
+	g := group("aaaaaaaaaaaaaaaa", 1, true, false, sites.ErrorOpen)
+	g.FirstSeen = first
+	fg := &fakeGroups{groups: []semantic.ErrorGroup{g}}
+	s := &Service{Events: ev, Sites: fakeMembers{}, ErrorGroups: fg.list, BaseURL: "https://adnek.example", Now: func() time.Time { return now }}
+	scan := func(at time.Time) {
+		t.Helper()
+		if err := s.errorGroupEvents(t.Context(), at); err != nil {
+			t.Fatal(err)
+		}
+	}
+	scan(now.AddDate(0, 0, -30)) // new
+	g.Returned = first           // back after 30 silent days
+	fg.groups = []semantic.ErrorGroup{g}
+	scan(now)
+	scan(now.Add(errorScanEvery)) // the next scan still sees the return: no second post
+	if len(ev.rows) != 2 {
+		t.Fatalf("deliveries %+v, want the first post and one for the return", ev.rows)
+	}
+	var p EventPayload
+	if err := json.Unmarshal(ev.rows[1].Payload, &p); err != nil || p.Type != "error_group.new" {
+		t.Errorf("return: %+v %v", p, err)
+	}
+}

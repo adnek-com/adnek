@@ -61,14 +61,17 @@ func (s ErrorGroupState) Validate() error {
 	return nil
 }
 
-// Effective returns the state the group shows now, given how many events it has in the last 90 days (events), when
-// its latest event happened (last), and the release of that event and when that release first raised the group
-// (lastRelease, lastReleaseFirst). An expired ignore (its time passed, or ignore_count more events) is open again; a
-// resolved group with an event after it was resolved is regressed when that event's release is unknown, is the
-// resolving release, or first raised the group after it was resolved (any release when none was given).
-// ponytail: only the latest event's release is judged; a later release's event followed by an older release's event
-// reads as resolved until the next event of the later release.
-func (s ErrorGroupState) Effective(now time.Time, events uint64, last time.Time, lastRelease string, lastReleaseFirst time.Time) string {
+// Regresses reports whether an event of release, after the group was resolved, makes a resolved group regressed: its
+// release is unknown, is the resolving release, or first raised the group (releaseFirst) after it was resolved; any
+// release when none was given. Events of older releases (clients not updated yet) do not.
+func (s ErrorGroupState) Regresses(release string, releaseFirst time.Time) bool {
+	return s.ResolvedInRelease == "" || release == "" || release == s.ResolvedInRelease || releaseFirst.After(s.UpdatedAt)
+}
+
+// Effective returns the state the group shows now, given how many events it has in the last 90 days (events) and when
+// its first regressing event after it was resolved happened (regressedAt, zero: none; see Regresses). An expired
+// ignore (its time passed, or ignore_count more events) is open again.
+func (s ErrorGroupState) Effective(now time.Time, events uint64, regressedAt time.Time) string {
 	switch s.State {
 	case ErrorIgnored:
 		if s.IgnoredUntil != nil && !now.Before(*s.IgnoredUntil) || s.IgnoreCount > 0 && events >= s.IgnoreBase+uint64(s.IgnoreCount) {
@@ -76,8 +79,7 @@ func (s ErrorGroupState) Effective(now time.Time, events uint64, last time.Time,
 		}
 		return ErrorIgnored
 	case ErrorResolved:
-		if last.After(s.UpdatedAt) && (s.ResolvedInRelease == "" || lastRelease == "" || lastRelease == s.ResolvedInRelease ||
-			lastReleaseFirst.After(s.UpdatedAt)) {
+		if regressedAt.After(s.UpdatedAt) {
 			return ErrorRegressed
 		}
 		return ErrorResolved

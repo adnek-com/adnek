@@ -41,7 +41,7 @@ Main endpoints (the OpenAPI spec has the complete list):
 | Custom channels | `GET` and `PUT /api/v1/orgs/{id}/channel-rules`: the organization's ordered rules (name, 1-5 conditions on `utm_source`, `utm_medium`, `utm_campaign`, `referrer_host` or `channel`; `eq`, `neq`, `contains`, `starts_with`, `ends_with`), queried as the dimension `custom_channel`. Reading needs `org:read`, writing `org:manage`; audited as `channel_rules.changed` ([tracking](tracking/README.md#custom-channels)) |
 | Properties | `GET /api/v1/sites/{id}/event-props[?event=<name>]`: custom property keys of the last 30 days, most used first (top 50); numeric ones work as the metrics `sum:props.<key>` and `avg:props.<key>` ([tracking](tracking/README.md#custom-events-values-and-properties)) |
 | Real time | `GET /api/v1/sites/{id}/realtime` (snapshot), `GET /api/v1/sites/{id}/live` (Server-Sent Events) |
-| Errors | `GET /api/v1/sites/{id}/error-groups?from=&to=&source=&state=&release=&env=&limit=`: the exception groups with exceptions in the period (days in the site's time zone, default the last 30), most events first, with type, latest message, `source`, `events`, `unhandled`, `visitors`, `first_seen`/`last_seen`, `first_release`/`last_release` (last 90 days), `state` (`open`, `regressed`, `resolved`, `ignored`; ignored groups only with `state=ignored` or `all`) and `resolved_in_release`; `GET /api/v1/sites/{id}/exceptions/{fingerprint}`: one group with its latest stack trace, release, environment, route and state; `PUT …/error-groups/{fingerprint}/state` `{state, resolved_in_release?, ignored_until?, ignore_count?, note?}` (needs `config:write`, the role permission `annotations:write`): resolve a group (it shows as `regressed` once an exception of the resolving release, of a release first seen afterwards or without a release comes in) or ignore it (forever, until a time or for n more events) ([error tracking](tracking/errors.md#alerts-webhooks-api-and-mcp), [mobile apps](tracking/mobile-apps.md)) |
+| Errors | `GET /api/v1/sites/{id}/error-groups?from=&to=&source=&state=&release=&env=&limit=`: the exception groups with exceptions in the period (days in the site's time zone, default the last 30, at most 3660), most events first, with type, latest message, `source`, `events`, `unhandled`, `visitors`, `first_seen`/`last_seen`, `first_release`/`last_release` (last 90 days), `state` (`open`, `regressed`, `resolved`, `ignored`; ignored groups only with `state=ignored` or `all`) and `resolved_in_release`; `GET /api/v1/sites/{id}/exceptions/{fingerprint}`: one group with its latest stack trace, release, environment, route and state; `PUT …/error-groups/{fingerprint}/state` `{state, resolved_in_release?, ignored_until?, ignore_count?, note?}` (needs `config:write`, the role permission `annotations:write`): resolve a group (it shows as `regressed` once an exception of the resolving release, of a release first seen afterwards or without a release comes in) or ignore it (forever, until a time or for n more events) ([error tracking](tracking/errors.md#alerts-webhooks-api-and-mcp), [mobile apps](tracking/mobile-apps.md)) |
 | Ecommerce and subscriptions | `GET /api/v1/sites/{id}/orders`: the orders log (amounts in the site currency, refunded amount, the original currency and amount of converted orders); `GET /api/v1/sites/{id}/subscriptions`: the Subscriptions report of a period, in total and per plan ([subscriptions](tracking/subscriptions.md)) |
 | Visits | `GET /api/v1/sites/{id}/visits`, `…/visits/{visit_id}`, `…/visitors/{visitor_id}` (needs `visits:read`) |
 | Raw data | `GET /api/v1/sites/{id}/events`: the stored events of a website or app, oldest first, up to 10,000 per page with a cursor, as JSON or NDJSON (needs `visits:read`, every page audited); `GET`, `PUT`, `DELETE /api/v1/orgs/{org_id}/data-export`: the bucket of the daily raw data export (`org:manage`; [data export](data-export.md)) |
@@ -219,7 +219,7 @@ go by email only. Messages carry aggregated figures only, never visitor-level da
 | | `change_pct_up`, `change_pct_down` | the value rose or fell vs the previous period by at least the threshold | percent (percentage points for percent metrics such as `bounce_rate`) |
 | A number looks unusual | `unusual` | the value leaves the range expected from the same weekday of recent weeks | the sensitivity *k* (0–10, 3 is a good start) |
 | Tracking stops | `tracking_stopped` | the site received no event at all for *threshold* hours | hours, 1–72 (the UI suggests 6) |
-| New errors | `new_error_group` | error groups were first seen in the last complete period, or resolved groups came back in it ([error tracking](tracking/errors.md#alerts-webhooks-api-and-mcp)) | – (plays no part) |
+| New errors | `new_error_group` | error groups were first seen in the last complete period, came back after 14 or more silent days, or resolved groups regressed in it; ignored groups never alert ([error tracking](tracking/errors.md#alerts-webhooks-api-and-mcp)) | – (plays no part) |
 
 **Unusual** works with any metric and period. The baseline is the same period of the week in each of the last
 `baseline_weeks` weeks (4–8, default 6): the same weekday for daily alerts, the same hour of the same weekday for
@@ -234,11 +234,13 @@ value (the median).
 **New errors** watches the whole website or app (no `filter`; `metric` and `threshold` play no part). It sends one
 message for every complete period with new or regressed error groups, listing up to 10 of them (type, message,
 events) and how many more there are; quiet periods send nothing and there is no "back to normal". A group is new when
-its first exception within the last 90 days lies in the period; a resolved group counts when its first exception
-after it was resolved lies in it and it regressed (an exception of the resolving release, of a release first seen
-afterwards, or without a release). Ignored groups never count. Webhook payloads add `error_groups` (`fingerprint`,
-`type`, `message`, `events`, `kind` `new` or `regressed`, `release`; type, message and release are untrusted text sent
-by the website, backend or app) and `more_error_groups`.
+its first exception within the last 90 days lies in the period, or when it comes back in the period after 14 days
+without an exception; a resolved group counts when its first regressing
+exception after it was resolved lies in it (an exception of the resolving release, of a release first seen
+afterwards, or without a release; exceptions of older releases in between stay resolved and change nothing). Ignored
+groups never count. Webhook payloads add `error_groups` (`fingerprint`, `type`, `message`, `events`, `kind` `new` or
+`regressed`, `release`; type, message and release are untrusted text sent by the website, backend or app) and
+`more_error_groups`.
 
 **Tracking stops** watches the whole website or app (no `filter`; `metric` and `period` play no part) and is checked
 every 5 minutes. It sends "Tracking stopped" once when the last event is *threshold* hours old and "Tracking resumed"
@@ -326,8 +328,9 @@ their webhook URL is the secret (stored encrypted, never shown again).
 ### Event webhooks: goal reached, orders and error groups
 
 Settings › Site › **Webhooks** subscribes a notification channel to a site's events: `goal.reached` posts once per visit and goal (all goals or
-chosen ones), `error_group.new` and `error_group.regressed` once per new error group and per regression of a resolved
-one (kind `error_group`; checked every 5 minutes, ignored groups never post), `order.created` once per order id and visitor (a reloaded thank-you page posts once; the same id
+chosen ones), `error_group.new` and `error_group.regressed` once per new error group (again when a group comes back
+after 14 days without an exception) and per regression of a resolved one (kind `error_group`; checked every 5 minutes,
+ignored groups never post), `order.created` once per order id and visitor (a reloaded thank-you page posts once; the same id
 from another visitor is another order). The ingest worker matches events as they are written, so a post
 leaves within about a minute of the hit; delivery is **at least once** with the retries above. `adnek-Delivery` and
 `Idempotency-Key` carry the event's stable id (the same on retries and if the worker processes a batch twice): drop

@@ -45,18 +45,22 @@ func hasUserIDKey(cfg config.Config) bool {
 	return len(k) > 0
 }
 
-// ingestCredentials loads the collector's publishable keys and ingest tokens with every registry refresh, after
-// storing last_used_at of those the collector accepted since the previous one. Only the collector role needs them.
+// ingestCredentials loads the collector's publishable keys and ingest tokens with every registry refresh, and stores
+// last_used_at of those the collector accepted with every periodic one (never on a request). Only the collector role
+// needs them.
 // ponytail: a failed last_used_at update is logged and that interval's usage forgotten; "last used" is a hint.
-func ingestCredentials(pg *postgres.DB, svc *iam.Service, log *slog.Logger) sites.CredentialLoader {
-	return func(ctx context.Context, list []sites.Site, used sites.Usage) (sites.Credentials, error) {
-		ctx = authz.System(ctx) // every org's credentials by design, like the sites themselves
+func ingestCredentials(pg *postgres.DB, svc *iam.Service, log *slog.Logger) (sites.CredentialLoader, sites.UsageRecorder) {
+	record := func(ctx context.Context, used sites.Usage) {
+		ctx = authz.System(ctx)
 		if err := pg.TouchSiteKeys(ctx, used.Keys); err != nil {
 			log.Warn("site keys: last used not stored", "err", err)
 		}
 		if err := svc.TouchTokens(ctx, used.Tokens); err != nil {
 			log.Warn("ingest tokens: last used not stored", "err", err)
 		}
+	}
+	return func(ctx context.Context, list []sites.Site) (sites.Credentials, error) {
+		ctx = authz.System(ctx) // every org's credentials by design, like the sites themselves
 		keys, err := pg.ActiveSiteKeys(ctx)
 		if err != nil {
 			return sites.Credentials{}, err
@@ -76,5 +80,5 @@ func ingestCredentials(pg *postgres.DB, svc *iam.Service, log *slog.Logger) site
 			toks[g.Hash] = sites.IngestToken{ID: g.ID, OrgID: g.OrgID, Sites: g.SiteIDs}
 		}
 		return sites.Credentials{Keys: keys, Tokens: toks}, nil
-	}
+	}, record
 }
