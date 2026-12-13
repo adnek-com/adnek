@@ -3428,12 +3428,13 @@ export const en = {
   "This crash group couldn't load.": "This crash group couldn't load.",
   Message: 'Message',
   'Versions affected': 'Versions affected',
+  'Show all frames': 'Show all frames',
+  'Show fewer frames': 'Show fewer frames',
   'Stack trace': 'Stack trace',
   'Latest sample, version {version}': 'Latest sample, version {version}',
   'Copy stack trace': 'Copy stack trace',
-  'No stack trace sent': 'No stack trace sent',
-  'Handled exceptions without a stack show only their type and message.':
-    'Handled exceptions without a stack show only their type and message.',
+  'No stack trace sent: handled exceptions without a stack show only their type and message.':
+    'No stack trace sent: handled exceptions without a stack show only their type and message.',
   'Add the adnek package to {file} of your Flutter app:':
     'Add the adnek package to {file} of your Flutter app:',
   'Copy dependency': 'Copy dependency',

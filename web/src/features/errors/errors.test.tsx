@@ -116,7 +116,7 @@ const detail = {
   stack: 'TypeError: x\n    at f (https://shop.example/app.js:1:2)',
 }
 
-function mockApi() {
+function mockApi(d: Partial<typeof detail> = {}) {
   vi.spyOn(api, 'GET').mockImplementation(((path: string) => {
     if (path === '/api/v1/catalog')
       return ok({
@@ -134,7 +134,7 @@ function mockApi() {
           source: 'server',
         }),
       ])
-    if (path === '/api/v1/sites/{id}/exceptions/{fingerprint}') return ok(detail)
+    if (path === '/api/v1/sites/{id}/exceptions/{fingerprint}') return ok({ ...detail, ...d })
     return ok({})
   }) as never)
   vi.spyOn(api, 'POST').mockImplementation((() => ok({ columns: [], rows: [] })) as never)
@@ -284,6 +284,34 @@ describe('Errors report', () => {
       params: { path: { id: 1, fingerprint: '0123456789abcdef' } },
       body: { state: 'resolved', resolved_in_release: '2026.12.14' },
     })
+  })
+
+  it('keeps stack lines unbroken in a sideways scroll and folds a long stack', async () => {
+    const frames = Array.from(
+      { length: 20 },
+      (_, i) => `    at f${i} (https://shop.example/app.js:1:${i})`,
+    )
+    mockApi({ stack: ['TypeError: x', ...frames].join('\n') })
+    renderIt(<ErrorGroupPage fingerprint="0123456789abcdef" />)
+    const region = await screen.findByRole('region', { name: 'Stack trace' })
+    expect(region).toHaveClass('overflow-auto', 'max-h-96')
+    expect(region.querySelector('pre')).toHaveClass('whitespace-pre')
+    const toggle = screen.getByRole('button', { name: 'Show all frames' })
+    expect(toggle).toHaveAttribute('aria-expanded', 'false')
+    expect(toggle).toHaveAttribute('aria-controls', region.id)
+    await userEvent.setup().click(toggle)
+    expect(region).not.toHaveClass('max-h-96')
+    expect(screen.getByRole('button', { name: 'Show fewer frames' })).toHaveAttribute(
+      'aria-expanded',
+      'true',
+    )
+  })
+
+  it('says in one line that no stack was sent', async () => {
+    mockApi({ stack: '' })
+    renderIt(<ErrorGroupPage fingerprint="0123456789abcdef" />)
+    expect(await screen.findByText(/^No stack trace sent: /)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Show all frames' })).toBeNull()
   })
 
   it('ignores until n more events and hides state actions without the permission', async () => {

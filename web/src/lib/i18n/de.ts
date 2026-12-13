@@ -3441,12 +3441,13 @@ export const de: Catalog = {
   "This crash group couldn't load.": 'Diese Absturzgruppe konnte nicht geladen werden.',
   Message: 'Meldung',
   'Versions affected': 'Betroffene Versionen',
+  'Show all frames': 'Alle Frames anzeigen',
+  'Show fewer frames': 'Weniger Frames anzeigen',
   'Stack trace': 'Stacktrace',
   'Latest sample, version {version}': 'Neuestes Beispiel, Version {version}',
   'Copy stack trace': 'Stacktrace kopieren',
-  'No stack trace sent': 'Kein Stacktrace gesendet',
-  'Handled exceptions without a stack show only their type and message.':
-    'Abgefangene Ausnahmen ohne Stack zeigen nur Typ und Meldung.',
+  'No stack trace sent: handled exceptions without a stack show only their type and message.':
+    'Kein Stacktrace gesendet: Abgefangene Ausnahmen ohne Stack zeigen nur Typ und Meldung.',
   'Add the adnek package to {file} of your Flutter app:':
     'Das adnek-Paket in {file} der Flutter-App eintragen:',
   'Copy dependency': 'Abhängigkeit kopieren',

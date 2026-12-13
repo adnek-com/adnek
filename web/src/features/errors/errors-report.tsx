@@ -634,21 +634,49 @@ export function ErrorGroupPage({ fingerprint }: { fingerprint: string }) {
               {q.isPending ? (
                 <Skeleton className="h-60 w-full" />
               ) : g?.stack ? (
-                <CodeBlock
-                  code={g.stack}
-                  label={t('Copy stack trace')}
-                  scrollLabel={t('Stack trace')}
-                />
+                <StackSample stack={g.stack} />
               ) : (
-                <EmptyState title={t('No stack trace sent')} className="px-0">
-                  {t('Handled exceptions without a stack show only their type and message.')}
-                </EmptyState>
+                <EmptyState
+                  size="note"
+                  title={t(
+                    'No stack trace sent: handled exceptions without a stack show only their type and message.',
+                  )}
+                  className="min-h-0"
+                />
               )}
             </CardContent>
           </Card>
         )}
       </Stack>
     </>
+  )
+}
+
+/** Frames beyond this fold behind "Show all frames" (24rem of 20 px lines, less the scroll bar). */
+const FOLD_LINES = 16
+
+/** The latest stack sample: lines keep their breaks and scroll sideways in the block; long ones fold. */
+function StackSample({ stack }: { stack: string }) {
+  const id = useId()
+  const [all, setAll] = useState(false)
+  const long = stack.split('\n').length > FOLD_LINES
+  return (
+    <div className="flex flex-col items-start gap-2">
+      <CodeBlock
+        code={stack}
+        label={t('Copy stack trace')}
+        scrollLabel={t('Stack trace')}
+        wrap={false}
+        id={id}
+        expanded={all}
+        className="w-full"
+      />
+      {long && (
+        <Button variant="link" aria-expanded={all} aria-controls={id} onClick={() => setAll(!all)}>
+          {all ? t('Show fewer frames') : t('Show all frames')}
+        </Button>
+      )}
+    </div>
   )
 }
 

@@ -10,12 +10,24 @@ export function CodeBlock({
   label = t('Copy code'),
   className,
   scrollLabel,
+  wrap = true,
+  id,
+  expanded = false,
 }: {
   code: string
   label?: string
   className?: string
   /** Long text (stack traces): the block scrolls from 24rem and is one tab stop with this name. */
   scrollLabel?: string
+  /**
+   * false: lines keep their breaks and scroll sideways inside the block only (stack traces, where a wrapped
+   * frame reads as a new one); the page itself never scrolls sideways.
+   */
+  wrap?: boolean
+  /** The scroll region's id (aria-controls of a "Show all" toggle next to the block). */
+  id?: string
+  /** With scrollLabel: no 24rem limit, the block shows every line. */
+  expanded?: boolean
 }) {
   const [copied, setCopied] = useState(false)
   useEffect(() => {
@@ -23,11 +35,15 @@ export function CodeBlock({
     const item = setTimeout(() => setCopied(false), 2000)
     return () => clearTimeout(item)
   }, [copied])
-  // Wraps instead of scrolling sideways (nothing scrolls horizontally, navigation.md §9.2),
+  // By default wraps instead of scrolling sideways (nothing scrolls horizontally, navigation.md §9.2),
   // at spaces only: each token is an inline-block, so "data-site" never breaks at its hyphen;
   // a token breaks only when it alone is wider than the block (m4). A wrapped line continues with a
   // hanging indent (its own indent + 4ch), so a stack frame or a long call never looks like a new line.
-  const pre = (
+  const pre = !wrap ? (
+    <pre className="w-max min-w-full p-3 pr-12 font-mono text-[0.8125rem] leading-5 whitespace-pre text-fg">
+      <code>{code}</code>
+    </pre>
+  ) : (
     <pre className="p-3 pr-12 font-mono text-[0.8125rem] leading-5 whitespace-pre-wrap text-fg">
       <code>
         {code.split('\n').map((line, l) => {
@@ -65,7 +81,12 @@ export function CodeBlock({
           aria-label={scrollLabel}
           // biome-ignore lint/a11y/noNoninteractiveTabindex: a scrolling region must be reachable by keyboard.
           tabIndex={0}
-          className="max-h-96 overflow-y-auto rounded-md"
+          id={id}
+          className={cn(
+            'rounded-md',
+            wrap ? 'overflow-y-auto' : 'overflow-auto',
+            !expanded && 'max-h-96',
+          )}
         >
           {pre}
         </section>
