@@ -72,9 +72,10 @@ The same rules as for adnek's own tracker apply:
 - **No overrides from the client.** `cip`, `cid`, `country`, `region`, `city`, `lat`, `long` and `token_auth`
   are ignored: the public endpoint never takes identity or address from the client. `cdt` (the time of a queued
   request) counts only within the last 24 hours, like `ts` on `/api/event`: a later time counts as now, an older
-  request is dropped (reason `stale`). Replaying web server logs (Matomo's `import_logs.py` sends each line's time as
-  `cdt`) therefore stores only the lines of the last 24 hours; adnek has no log import for older traffic. Server-side
-  SDKs should
+  request is dropped (reason `stale`). Replaying web server logs through this endpoint (Matomo's `import_logs.py`
+  sends each line's time as `cdt`) therefore stores only the lines of the last 24 hours. For older traffic use adnek's
+  own [log import](server-logs.md) (`adnek import-logs`): it takes the same nginx and Apache log formats, keeps each
+  line's time, stores bots separately and can be run again without counting twice. Server-side SDKs should
   therefore pass `ua` and `lang` per visitor, or use [`POST /api/event`](server-side.md) behind a trusted proxy that
   forwards `X-Forwarded-For`.
 - The endpoint reads no cookies. Cross-origin requests get their `Origin` echoed with

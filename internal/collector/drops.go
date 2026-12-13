@@ -187,6 +187,9 @@ func (c *Collector) recordEarly(w http.ResponseWriter, r *http.Request, reason s
 			recordDrop(w, r, p.Site, reason, 1)
 		}
 	}
+	if strings.HasPrefix(reason, "bot_") {
+		c.storeBotHits(r, ps) // bots.go
+	}
 }
 
 // recordUserID counts an event that keeps no user id although it sent one (kept is userID's result), by why.

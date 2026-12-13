@@ -195,6 +195,45 @@ type Raw struct {
 	// ClientEID is set by the collector when EventID derives from a client event id (eid): a retry after the queue's
 	// duplicate window brings the same id again, so ingest drops it when it is stored already, like a redelivery.
 	ClientEID bool `json:"ceid,omitempty"`
+	// AIAgent names the AI agent that loaded the page for a person, from the Signature-Agent header of a signed
+	// agent (Web Bot Auth, collector): its host, e.g. chatgpt.com. The visit is kept and marked (Event.AIAgent).
+	AIAgent string `json:"agent,omitempty"`
+	// Bot is set on a bot request (Type TypeBotHit) only: ingest writes it to bot_hits, never to events.
+	Bot *BotHit `json:"bot,omitempty"`
+}
+
+// TypeBotHit marks a queued bot request (Raw.Bot): a crawler, AI fetcher or script seen by the tracker or in a
+// server log. It is no event type of the wire format (not in ValidTypes) and never reaches the events table.
+const TypeBotHit = "bot_hit"
+
+// Bot hit sources.
+const (
+	BotSourceTracker    = "tracker"    // the bot ran the tracker (JavaScript), seen by the collector
+	BotSourceLog        = "log"        // a server access log (nginx, Apache) imported via /api/v1/ingest/logs
+	BotSourceCloudFront = "cloudfront" // a CloudFront standard access log imported the same way
+	BotSourceCloudflare = "cloudflare" // Cloudflare Logpush or a Cloudflare Worker (/api/v1/ingest/cloudflare)
+)
+
+// BotHit describes a bot request; its time, URL and id (the hit id) are the Raw's. No IP or user agent is kept.
+type BotHit struct {
+	Name     string `json:"name,omitempty"`   // product token, e.g. GPTBot (bots.Identify)
+	Category string `json:"cat"`              // bots.Identify category: search, ai, ai_user, preview, monitor, automation, crawler, no_ua
+	Status   uint16 `json:"status,omitempty"` // HTTP status of the response, 0 when unknown (tracker hits)
+	Source   string `json:"src"`              // BotSource*
+}
+
+// BotRow is one row of the bot_hits table (ClickHouse 00023).
+type BotRow struct {
+	OrgID     uint32
+	SiteID    uint32
+	Timestamp time.Time
+	HitID     uuid.UUID
+	Bot       string
+	Category  string
+	Host      string
+	Path      string
+	Status    uint16
+	Source    string
 }
 
 // Hints are User-Agent Client Hints: the Sec-CH-UA* request headers, completed by the

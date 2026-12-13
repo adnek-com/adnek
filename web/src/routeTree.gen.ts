@@ -24,6 +24,8 @@ import { Route as AppSitesSiteIdRouteImport } from './routes/_app.sites.$siteId'
 import { Route as AppSitesNewRouteImport } from './routes/_app.sites.new'
 import { Route as ShareDTokenRouteImport } from './routes/share.d.$token'
 import { Route as AppSitesSiteIdIndexRouteImport } from './routes/_app.sites.$siteId.index'
+import { Route as AppSitesSiteIdAiTrafficRouteImport } from './routes/_app.sites.$siteId.ai-traffic'
+import { Route as AppSitesSiteIdBotsRouteImport } from './routes/_app.sites.$siteId.bots'
 import { Route as AppSitesSiteIdEngagementRouteImport } from './routes/_app.sites.$siteId.engagement'
 import { Route as AppSitesSiteIdExperimentsRouteImport } from './routes/_app.sites.$siteId.experiments'
 import { Route as AppSitesSiteIdExploreRouteImport } from './routes/_app.sites.$siteId.explore'
@@ -124,6 +126,16 @@ const ShareDTokenRoute = ShareDTokenRouteImport.update({
 const AppSitesSiteIdIndexRoute = AppSitesSiteIdIndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => AppSitesSiteIdRoute,
+} as any)
+const AppSitesSiteIdAiTrafficRoute = AppSitesSiteIdAiTrafficRouteImport.update({
+  id: '/ai-traffic',
+  path: '/ai-traffic',
+  getParentRoute: () => AppSitesSiteIdRoute,
+} as any)
+const AppSitesSiteIdBotsRoute = AppSitesSiteIdBotsRouteImport.update({
+  id: '/bots',
+  path: '/bots',
   getParentRoute: () => AppSitesSiteIdRoute,
 } as any)
 const AppSitesSiteIdEngagementRoute =
@@ -293,6 +305,8 @@ export interface FileRoutesByFullPath {
   '/share/d/$token': typeof ShareDTokenRoute
   '/settings/': typeof AppSettingsIndexRoute
   '/sites/': typeof AppSitesIndexRoute
+  '/sites/$siteId/ai-traffic': typeof AppSitesSiteIdAiTrafficRoute
+  '/sites/$siteId/bots': typeof AppSitesSiteIdBotsRoute
   '/sites/$siteId/engagement': typeof AppSitesSiteIdEngagementRoute
   '/sites/$siteId/experiments': typeof AppSitesSiteIdExperimentsRoute
   '/sites/$siteId/explore': typeof AppSitesSiteIdExploreRoute
@@ -335,6 +349,8 @@ export interface FileRoutesByTo {
   '/share/d/$token': typeof ShareDTokenRoute
   '/settings': typeof AppSettingsIndexRoute
   '/sites': typeof AppSitesIndexRoute
+  '/sites/$siteId/ai-traffic': typeof AppSitesSiteIdAiTrafficRoute
+  '/sites/$siteId/bots': typeof AppSitesSiteIdBotsRoute
   '/sites/$siteId/engagement': typeof AppSitesSiteIdEngagementRoute
   '/sites/$siteId/experiments': typeof AppSitesSiteIdExperimentsRoute
   '/sites/$siteId/explore': typeof AppSitesSiteIdExploreRoute
@@ -380,6 +396,8 @@ export interface FileRoutesById {
   '/share/d/$token': typeof ShareDTokenRoute
   '/_app/settings/': typeof AppSettingsIndexRoute
   '/_app/sites/': typeof AppSitesIndexRoute
+  '/_app/sites/$siteId/ai-traffic': typeof AppSitesSiteIdAiTrafficRoute
+  '/_app/sites/$siteId/bots': typeof AppSitesSiteIdBotsRoute
   '/_app/sites/$siteId/engagement': typeof AppSitesSiteIdEngagementRoute
   '/_app/sites/$siteId/experiments': typeof AppSitesSiteIdExperimentsRoute
   '/_app/sites/$siteId/explore': typeof AppSitesSiteIdExploreRoute
@@ -425,6 +443,8 @@ export interface FileRouteTypes {
     | '/share/d/$token'
     | '/settings/'
     | '/sites/'
+    | '/sites/$siteId/ai-traffic'
+    | '/sites/$siteId/bots'
     | '/sites/$siteId/engagement'
     | '/sites/$siteId/experiments'
     | '/sites/$siteId/explore'
@@ -467,6 +487,8 @@ export interface FileRouteTypes {
     | '/share/d/$token'
     | '/settings'
     | '/sites'
+    | '/sites/$siteId/ai-traffic'
+    | '/sites/$siteId/bots'
     | '/sites/$siteId/engagement'
     | '/sites/$siteId/experiments'
     | '/sites/$siteId/explore'
@@ -511,6 +533,8 @@ export interface FileRouteTypes {
     | '/share/d/$token'
     | '/_app/settings/'
     | '/_app/sites/'
+    | '/_app/sites/$siteId/ai-traffic'
+    | '/_app/sites/$siteId/bots'
     | '/_app/sites/$siteId/engagement'
     | '/_app/sites/$siteId/experiments'
     | '/_app/sites/$siteId/explore'
@@ -657,6 +681,20 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/sites/$siteId/'
       preLoaderRoute: typeof AppSitesSiteIdIndexRouteImport
+      parentRoute: typeof AppSitesSiteIdRoute
+    }
+    '/_app/sites/$siteId/ai-traffic': {
+      id: '/_app/sites/$siteId/ai-traffic'
+      path: '/ai-traffic'
+      fullPath: '/sites/$siteId/ai-traffic'
+      preLoaderRoute: typeof AppSitesSiteIdAiTrafficRouteImport
+      parentRoute: typeof AppSitesSiteIdRoute
+    }
+    '/_app/sites/$siteId/bots': {
+      id: '/_app/sites/$siteId/bots'
+      path: '/bots'
+      fullPath: '/sites/$siteId/bots'
+      preLoaderRoute: typeof AppSitesSiteIdBotsRouteImport
       parentRoute: typeof AppSitesSiteIdRoute
     }
     '/_app/sites/$siteId/engagement': {
@@ -852,6 +890,8 @@ declare module '@tanstack/react-router' {
 }
 
 interface AppSitesSiteIdRouteChildren {
+  AppSitesSiteIdAiTrafficRoute: typeof AppSitesSiteIdAiTrafficRoute
+  AppSitesSiteIdBotsRoute: typeof AppSitesSiteIdBotsRoute
   AppSitesSiteIdEngagementRoute: typeof AppSitesSiteIdEngagementRoute
   AppSitesSiteIdExperimentsRoute: typeof AppSitesSiteIdExperimentsRoute
   AppSitesSiteIdExploreRoute: typeof AppSitesSiteIdExploreRoute
@@ -883,6 +923,8 @@ interface AppSitesSiteIdRouteChildren {
 }
 
 const AppSitesSiteIdRouteChildren: AppSitesSiteIdRouteChildren = {
+  AppSitesSiteIdAiTrafficRoute: AppSitesSiteIdAiTrafficRoute,
+  AppSitesSiteIdBotsRoute: AppSitesSiteIdBotsRoute,
   AppSitesSiteIdEngagementRoute: AppSitesSiteIdEngagementRoute,
   AppSitesSiteIdExperimentsRoute: AppSitesSiteIdExperimentsRoute,
   AppSitesSiteIdExploreRoute: AppSitesSiteIdExploreRoute,

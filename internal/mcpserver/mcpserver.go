@@ -90,6 +90,10 @@ type Options struct {
 	// Experiments computes the Experiments report (behind the query limit; experiments.go); nil: get_experiments is
 	// not offered.
 	Experiments semantic.ExperimentsFunc
+	// Bots and AITraffic compute the Bots and AI traffic reports (behind the query limit; bots.go); nil: get_bots and
+	// get_ai_traffic are not offered.
+	Bots      semantic.BotsFunc
+	AITraffic semantic.AITrafficFunc
 }
 
 // Challenger builds the OAuth challenges of /mcp; *oauth.Server implements it.
@@ -110,7 +114,7 @@ var toolPerms = map[string]authz.Permission{
 	"create_annotation": authz.AnnotationsWrite, "get_own_website_traffic": authz.StatsRead,
 	"get_journeys": authz.StatsRead, "list_event_props": authz.StatsRead, "get_retention": authz.StatsRead,
 	"get_heatmap": authz.StatsRead, "get_attribution": authz.StatsRead, "get_paths": authz.StatsRead,
-	"get_experiments": authz.StatsRead,
+	"get_experiments": authz.StatsRead, "get_bots": authz.StatsRead, "get_ai_traffic": authz.StatsRead,
 }
 
 // writeTools change data. For every client type (OAuth grants, personal and service tokens) they are listed and
@@ -199,6 +203,7 @@ func Handler(o Options) http.Handler {
 	t.addAttribution(srv, readOnly) // attribution.go: get_attribution
 	t.addPaths(srv, readOnly)       // paths.go: get_paths
 	t.addExperiments(srv, readOnly) // experiments.go: get_experiments
+	t.addBots(srv, readOnly)        // bots.go: get_bots, get_ai_traffic
 	srv.AddReceivingMiddleware(filterTools, scopeTenant)
 
 	// Stateless: no server->client requests are needed, and it scales horizontally without sticky sessions.

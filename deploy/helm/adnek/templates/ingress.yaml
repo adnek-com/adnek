@@ -7,6 +7,8 @@
 {{- $collectorPaths := list "/api/event" "/api/optout" "/api/optin" "/adnek.js" "/adnek-ext.js" "/adnek-hm.js" "/matomo.php" "/piwik.php" }}
 {{- /* Neutral aliases of the tracker paths (internal/collector/aliases.go), used by snippets on tracking hosts. */}}
 {{- $aliasPaths := list "/e" "/optout" "/optin" "/a.js" "/a-ext.js" "/a-hm.js" }}
+{{- /* Server-side ingestion (internal/collector/serverside.go): bearer tokens, admin host only. */}}
+{{- $ingestPaths := list "/api/v1/ingest/logs" "/api/v1/ingest/cloudflare" }}
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
@@ -41,7 +43,7 @@ spec:
           # Public tracking endpoints -> collector; /mcp -> mcp when that component runs; the rest (UI, REST) -> api.
           {{- /* ingress-nginx >= 1.12 refuses "." in Exact/Prefix paths (strict-validate-path-type), so file names
                  use ImplementationSpecific (a prefix match there and on most controllers; harmless for them). */}}
-          {{- range $collectorPaths }}
+          {{- range (concat $collectorPaths $ingestPaths) }}
           - path: {{ . }}
             pathType: {{ ternary "ImplementationSpecific" "Exact" (contains "." .) }}
             backend:

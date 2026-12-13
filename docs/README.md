@@ -30,6 +30,9 @@ Documentation for people who install, run, integrate and contribute to adnek.
 | [Multi-domain tracking](tracking/multi-domain.md) | One instance, many websites, each on a subdomain of its own domain |
 | [Server-side tracking](tracking/server-side.md) | The HTTP tracking API with examples in curl, Node.js, Python and PHP |
 | [Heatmaps](tracking/heatmaps.md) | Click, move and scroll heatmaps on the live page: setup, framing, security and privacy |
+| [Server log import](tracking/server-logs.md) | nginx, Apache and CloudFront access logs: bot hits and historical pageviews, `adnek import-logs` |
+| [Cloudflare](tracking/cloudflare.md) | Logpush HTTP destination and a Worker that forward what Cloudflare sees |
+| [Bots and AI traffic](tracking/bots-and-ai.md) | The Bots and AI traffic reports, their sources and what can be detected |
 | [Subscriptions](tracking/subscriptions.md) | Subscription and in-app purchase events, refunds and the Subscriptions report |
 | [Mobile and desktop apps](tracking/mobile-apps.md) | App SDKs (Flutter), apps in adnek, crash reports and the app wire protocol |
 | [Compatibility with existing tracking code](tracking/compatibility.md) | Existing tracking code and SDKs send to adnek by changing the tracker URL |

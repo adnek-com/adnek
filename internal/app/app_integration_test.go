@@ -120,6 +120,10 @@ func TestEndToEnd(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	ingestToken, _, err := db.CreateAPIToken(sys, org.ID, "logs", []string{"ingest"}) // ingest:write after M2
+	if err != nil {
+		t.Fatal(err)
+	}
 	if err := Migrate(ctx, cfg); err != nil {
 		t.Fatal(err)
 	}
@@ -366,6 +370,51 @@ func TestEndToEnd(t *testing.T) {
 	if res.StatusCode != http.StatusOK || res.Header.Get("Deprecation") != "true" || res.Header.Get("Sunset") == "" {
 		t.Errorf("legacy token after M2: %d, Deprecation %q, Sunset %q", res.StatusCode, res.Header.Get("Deprecation"), res.Header.Get("Sunset"))
 	}
+
+	// Server log import (docs/tracking/server-logs.md): a person's pageview three days ago (past the 24 h limit of the
+	// tracker path) and a GPTBot hit; importing the log twice stores both once.
+	old := today.AddDate(0, 0, -3)
+	stamp := old.Format("02/Jan/2006") + ":10:00:00 +0000"
+	log := fmt.Sprintf("example.com:443 203.0.113.7 - - [%s] \"GET /imported HTTP/1.1\" 200 5 \"-\" \"%s\"\n"+
+		"example.com:443 20.15.240.1 - - [%s] \"GET /imported HTTP/1.1\" 200 5 \"-\" \"GPTBot/1.2 (+https://openai.com/gptbot)\"\n",
+		stamp, uaB, stamp)
+	importLog := func(tok string) int {
+		req, _ := http.NewRequestWithContext(ctx, http.MethodPost, base+"/api/v1/ingest/logs?format=vhost_combined", strings.NewReader(log))
+		req.Header.Set("Authorization", "Bearer "+tok)
+		res, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		res.Body.Close()
+		return res.StatusCode
+	}
+	if code := importLog(token); code != http.StatusForbidden { // read:stats only
+		t.Errorf("import with a stats token = %d, want 403", code)
+	}
+	for range 2 {
+		if code := importLog(ingestToken); code != http.StatusOK {
+			t.Fatalf("import = %d", code)
+		}
+	}
+	day := old.Format(time.DateOnly)
+	eventually(t, 30*time.Second, func() error {
+		var bots struct{ Hits int }
+		if err := get(fmt.Sprintf("/api/v1/sites/%d/bots?from=%s&to=%s", site.ID, day, day), &bots); err != nil {
+			return err
+		}
+		q := fmt.Sprintf(`{"site_ids":[%d],"from":%q,"to":%q,"metrics":["pageviews"],"totals":true}`, site.ID, day, day)
+		req, _ := http.NewRequestWithContext(ctx, http.MethodPost, base+"/api/v1/query", bytes.NewBufferString(q))
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("Authorization", "Bearer "+token)
+		var r result
+		if err := do(req, &r); err != nil {
+			return err
+		}
+		if bots.Hits != 1 || fmt.Sprint(r.Totals["pageviews"]) != "1" {
+			return fmt.Errorf("imported: %d bot hits, %v pageviews; want 1 and 1", bots.Hits, r.Totals["pageviews"])
+		}
+		return nil
+	})
 }
 
 type result struct {

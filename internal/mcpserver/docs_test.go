@@ -32,6 +32,12 @@ func TestToolsDocumented(t *testing.T) {
 		Heatmap: func(context.Context, uint32, uint32, semantic.HeatmapQuery) (*semantic.Heatmap, error) {
 			return nil, nil
 		},
+		Bots: func(context.Context, uint32, uint32, semantic.BotsQuery) (*semantic.BotsReport, error) {
+			return nil, nil
+		},
+		AITraffic: func(context.Context, uint32, uint32, semantic.AITrafficQuery) (*semantic.AITrafficReport, error) {
+			return nil, nil
+		},
 	}
 	srv := httptest.NewServer(Handler(o))
 	t.Cleanup(srv.Close)

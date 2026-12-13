@@ -1857,6 +1857,26 @@ export interface paths {
         patch: operations["updateSite"];
         trace?: never;
     };
+    "/api/v1/sites/{id}/ai-traffic": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get the AI traffic report
+         * @description AI traffic of a website in a day range, in four kinds: visits referred by AI assistants (channel ai_assistant), visits of AI agents that sign their requests (Signature-Agent), pages AI assistants fetched because a person asked (ChatGPT-User, …) and AI crawler requests (GPTBot, …); per kind the total, top sources and pages, and per day. Fetches and crawlers mostly come from server logs. No visit or visitor data.
+         */
+        get: operations["getAITraffic"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/sites/{id}/alerts": {
         parameters: {
             query?: never;
@@ -1959,6 +1979,26 @@ export interface paths {
          * @description Credits the conversions of a period (converting visits starting in it: any active goal, one goal or orders) to the visits that led to them, grouped by an acquisition dimension (channel by default). Models: last_non_direct (default), first_touch, linear, position_based (40/20/40), time_decay (a visit's share halves every half_life_days, default 7, before the conversion), last_touch and visit (both the converting visit only). The visits of a person within lookback_days (30 or 90) before a conversion count; a person is a user id or a consented visitor id. Cookieless visitor ids rotate daily, so cookieless conversions are credited to the converting visit under every model (identified says how many were credited across visits). Max range 92 days. Aggregates only.
          */
         post: operations["getAttribution"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sites/{id}/bots": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get the Bots report
+         * @description Crawlers, AI bots, link previews, monitors and scripts that requested the website in a day range: hits per category and source, the top bots and pages, and hits per day and category. Bots are seen by the tracker only when they run JavaScript; server logs (log import, CloudFront, Cloudflare) show the others. No visit or visitor data.
+         */
+        get: operations["getBots"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -2793,6 +2833,52 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        AIPage: {
+            /** Format: int64 */
+            count: number;
+            /** @description Referrals and agents: the entry page of the visit; fetches and crawlers: the requested path. */
+            path: string;
+        };
+        AISource: {
+            /**
+             * Format: int64
+             * @description Visits (referrals, agents) or requests (fetches, crawlers).
+             */
+            count: number;
+            /** @description Referrals: the referring host or utm_source (chatgpt.com); agents: the agent's host (chatgpt.com); fetches and crawlers: the bot (ChatGPT-User, GPTBot). */
+            name: string;
+        };
+        AITrafficGroup: {
+            /** @description Up to 10, most first. */
+            pages: components["schemas"]["AIPage"][];
+            /** @description Up to 10, most first. */
+            sources: components["schemas"]["AISource"][];
+            /**
+             * Format: int64
+             * @description Visits (referrals, agents) or requests (fetches, crawlers) in the period.
+             */
+            total: number;
+        };
+        AITrafficReport: {
+            /** @description Visits of AI agents browsing for a person that sign their requests (Signature-Agent header, e.g. ChatGPT agent). Agentic browsers that do not identify themselves count as people. */
+            agents: components["schemas"]["AITrafficGroup"];
+            /** @description AI crawler requests for training and AI search (GPTBot, ClaudeBot, PerplexityBot, CCBot, …): bot hits of category ai; mostly seen in server logs. */
+            crawlers: components["schemas"]["AITrafficGroup"];
+            /** @description Pages AI assistants fetched because a person asked (ChatGPT-User, Claude-User, Perplexity-User, …): bot hits of category ai_user; mostly seen in server logs. */
+            fetches: components["schemas"]["AITrafficGroup"];
+            /** @description Visits referred by AI assistants (channel ai_assistant: ChatGPT, Claude, Perplexity, Gemini, Copilot, …). */
+            referrals: components["schemas"]["AITrafficGroup"];
+            /** @description Per day and kind (days without traffic are left out). */
+            trend: components["schemas"]["AITrendPoint"][];
+        };
+        AITrendPoint: {
+            /** Format: int64 */
+            count: number;
+            /** @description YYYY-MM-DD in the query's timezone. */
+            day: string;
+            /** @enum {string} */
+            kind: "referrals" | "agents" | "fetches" | "crawlers";
+        };
         AcceptInvitationInputBody: {
             name?: string;
             /** @description New accounts only (15 characters or more) */
@@ -3160,6 +3246,80 @@ export interface components {
             events: components["schemas"]["AuditEventInfo"][];
             /** @description Pass as cursor for older events; absent on the last page */
             next_cursor?: string;
+        };
+        BotCount: {
+            /** Format: int64 */
+            hits: number;
+            /** @description The category or source. */
+            name: string;
+        };
+        BotFigures: {
+            /** @description Product token of the user agent (GPTBot, Googlebot, curl); empty without a user agent or for a bot only the CDN recognised. */
+            bot: string;
+            category: string;
+            /**
+             * Format: int64
+             * @description Hits answered with status 400 or higher (server logs only; tracker hits have no status unless the page reported a 404).
+             */
+            errors: number;
+            /** Format: int64 */
+            hits: number;
+            /** @description Time of its latest hit in the period, RFC 3339. */
+            last_seen: string;
+            /**
+             * Format: int64
+             * @description Distinct paths it requested.
+             */
+            pages: number;
+        };
+        BotPage: {
+            /**
+             * Format: int64
+             * @description Distinct bots that requested it.
+             */
+            bots: number;
+            /**
+             * Format: int64
+             * @description Hits answered with status 400 or higher.
+             */
+            errors: number;
+            /** Format: int64 */
+            hits: number;
+            path: string;
+        };
+        BotTrendPoint: {
+            category: string;
+            /** @description YYYY-MM-DD in the query's timezone. */
+            day: string;
+            /** Format: int64 */
+            hits: number;
+        };
+        BotsReport: {
+            /**
+             * Format: int64
+             * @description Distinct bots.
+             */
+            bots: number;
+            /** @description Hits per category, most first. */
+            categories: components["schemas"]["BotCount"][];
+            /**
+             * Format: int64
+             * @description Bot requests in the period.
+             */
+            hits: number;
+            /**
+             * Format: int64
+             * @description Distinct paths requested by bots.
+             */
+            pages: number;
+            /** @description Hits per source: tracker (bots that ran the tracker), log, cloudfront or cloudflare. */
+            sources: components["schemas"]["BotCount"][];
+            /** @description Up to 100 bots, most hits first. */
+            top_bots: components["schemas"]["BotFigures"][];
+            /** @description Up to 100 paths, most hits first. */
+            top_pages: components["schemas"]["BotPage"][];
+            /** @description Hits per day and category (days without hits are left out). */
+            trend: components["schemas"]["BotTrendPoint"][];
         };
         CalcMetric: {
             /** Format: date-time */
@@ -11390,6 +11550,45 @@ export interface operations {
             };
         };
     };
+    getAITraffic: {
+        parameters: {
+            query?: {
+                /** @description First day, YYYY-MM-DD, inclusive (required). */
+                from?: string;
+                /** @description Last day, YYYY-MM-DD, inclusive (required). */
+                to?: string;
+                /** @description IANA timezone for the day boundaries; default: the site's. */
+                timezone?: string;
+            };
+            header?: never;
+            path: {
+                /** @description The website (site id) */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AITrafficReport"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
     listAlerts: {
         parameters: {
             query?: never;
@@ -11621,6 +11820,49 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Attribution"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    getBots: {
+        parameters: {
+            query?: {
+                /** @description First day, YYYY-MM-DD, inclusive (required). */
+                from?: string;
+                /** @description Last day, YYYY-MM-DD, inclusive (required). */
+                to?: string;
+                /** @description IANA timezone for the day boundaries; default: the site's. */
+                timezone?: string;
+                /** @description Only bots of this category: search, ai (AI crawlers), ai_user (AI assistants fetching for a person), preview, monitor, automation, crawler or no_ua (no user agent). */
+                category?: "search" | "ai" | "ai_user" | "preview" | "monitor" | "automation" | "crawler" | "no_ua";
+                /** @description Only this bot (a name from top_bots, e.g. GPTBot). */
+                bot?: string;
+            };
+            header?: never;
+            path: {
+                /** @description The website (site id) */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BotsReport"];
                 };
             };
             /** @description Error */
