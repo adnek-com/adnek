@@ -24,11 +24,11 @@ func (db *DB) AddSite(ctx context.Context, orgID uint32, s sites.Site) (sites.Si
 		return sites.Site{}, err
 	}
 	r, err := db.q.CreateSite(ctx, pgdb.CreateSiteParams{OrgID: oid, Name: s.Name, Domain: s.Domain, Timezone: s.Timezone, Currency: s.Currency,
-		TrackingHost: s.TrackingHost, TrackingHostStrict: s.TrackingHostStrict, Profile: s.Profile, Modules: s.ModuleList()})
+		TrackingHost: s.TrackingHost, TrackingHostStrict: s.TrackingHostStrict, Kind: s.Kind, Features: s.FeatureList()})
 	if err != nil {
 		return sites.Site{}, fmt.Errorf("add site: %w", siteWriteErr(err))
 	}
-	return site(r.ID, r.OrgID, r.Name, r.Domain, r.Timezone, r.Currency, r.VisitorLogEnabled, r.TrackingHost, r.TrackingHostStrict, r.Profile, r.Modules), nil
+	return site(r.ID, r.OrgID, r.Name, r.Domain, r.Timezone, r.Currency, r.VisitorLogEnabled, r.TrackingHost, r.TrackingHostStrict, r.Kind, r.Features), nil
 }
 
 // UpdateSite validates and normalises s and stores its name, domain, timezone, currency, visitor-log switch and
@@ -45,7 +45,7 @@ func (db *DB) UpdateSite(ctx context.Context, orgID uint32, s sites.Site) (sites
 	r, err := db.q.UpdateSite(ctx, pgdb.UpdateSiteParams{
 		OrgID: oid, ID: sid, Name: s.Name, Domain: s.Domain, Timezone: s.Timezone, Currency: s.Currency,
 		VisitorLogEnabled: s.VisitorLogEnabled, TrackingHost: s.TrackingHost, TrackingHostStrict: s.TrackingHostStrict,
-		Profile: s.Profile, Modules: s.ModuleList(),
+		Features: s.FeatureList(),
 	})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return sites.Site{}, sites.ErrSiteNotFound
@@ -53,7 +53,7 @@ func (db *DB) UpdateSite(ctx context.Context, orgID uint32, s sites.Site) (sites
 	if err != nil {
 		return sites.Site{}, fmt.Errorf("update site: %w", siteWriteErr(err))
 	}
-	return site(r.ID, r.OrgID, r.Name, r.Domain, r.Timezone, r.Currency, r.VisitorLogEnabled, r.TrackingHost, r.TrackingHostStrict, r.Profile, r.Modules), nil
+	return site(r.ID, r.OrgID, r.Name, r.Domain, r.Timezone, r.Currency, r.VisitorLogEnabled, r.TrackingHost, r.TrackingHostStrict, r.Kind, r.Features), nil
 }
 
 // DeleteSite deletes site siteID of org orgID with its goals, privacy settings and site grants (ON DELETE

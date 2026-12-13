@@ -89,6 +89,7 @@ func (s *Service) SetupToken(ctx context.Context) (string, error) {
 type Bootstrap struct {
 	Email, Name, Password                         string
 	OrgName, SiteName, Domain, Timezone, Currency string
+	Preset                                        string // the first website's preset (sites.Presets); "" = blog
 }
 
 // BootstrapAdmin creates the first user: verified (the operator vouches), instance admin, owner of the existing
@@ -123,6 +124,9 @@ func (s *Service) BootstrapAdmin(ctx context.Context, in Bootstrap) (BootstrapRe
 		}
 		if _, err := time.LoadLocation(site.Timezone); err != nil || site.Domain == "" || !sites.ValidCurrency(site.Currency) {
 			return BootstrapResult{}, fmt.Errorf("%w: site needs a domain, an IANA timezone and an ISO 4217 currency", ErrInvalidInput)
+		}
+		if err := site.ApplyPreset(in.Preset); err != nil {
+			return BootstrapResult{}, fmt.Errorf("%w: unknown preset (blog, shop, saas or landing)", ErrInvalidInput)
 		}
 		rows.Site = &site
 	}

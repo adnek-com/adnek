@@ -228,6 +228,12 @@ type GroupFunnel struct {
 	UpdatedAt  time.Time
 }
 
+type GroupSite struct {
+	OrgID   int32
+	GroupID int32
+	SiteID  int32
+}
+
 type Invitation struct {
 	ID          int64
 	OrgID       int32
@@ -509,6 +515,8 @@ type Site struct {
 	Profile             string
 	Modules             []string
 	ReferralExclusions  []string
+	Kind                string
+	Features            []string
 }
 
 type SiteGrant struct {

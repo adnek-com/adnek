@@ -30,11 +30,11 @@ var (
 	ErrAnnotationNotFound = errors.New("annotation not found")
 	// ErrInvalidAnnotation wraps every Annotation.Validate error.
 	ErrInvalidAnnotation = errors.New("invalid annotation")
-	// ErrInvalidRollup means a roll-up's members are not 2-100 real sites of its org.
-	ErrInvalidRollup = errors.New("invalid roll-up")
+	// ErrInvalidRollup means a group's (kind group) members are not 2-100 websites and apps of its org.
+	ErrInvalidRollup = errors.New("invalid group")
 )
 
-// Roll-up member limits (the semantic layer queries at most 100 sites at once).
+// Group (kind group) member limits (the semantic layer queries at most 100 sites at once).
 const (
 	MinRollupSites = 2
 	MaxRollupSites = 100

@@ -2,6 +2,7 @@ package semantic
 
 import (
 	"errors"
+	"fmt"
 	"reflect"
 	"strings"
 	"testing"
@@ -32,7 +33,7 @@ func innerMatch(m string) string {
 
 var inner = innerMatch("")
 
-// sessionsFrom is the session-mode source over the sessions table for dimension columns cols and the visit-level
+// sessionsFrom is the session-mode source over the visits table for dimension columns cols and the visit-level
 // filter SQL filter ("" or " AND ..."), with the default 30-minute visit gap.
 func sessionsFrom(filter string, cols ...string) string {
 	row := "SELECT session_id, visitor_id AS s_visitor, start AS s_start, actions AS s_actions, pageviews AS s_pv, events AS s_ev, outlinks AS s_ol, downloads AS s_dl," +
@@ -46,7 +47,7 @@ func sessionsFrom(filter string, cols ...string) string {
 		merged += ", any(" + c + ") AS d" + string(rune('0'+i))
 	}
 	const edge = "(toUnixTimestamp(start) % 86400 < 1800 OR toUnixTimestamp(end) % 86400 >= 84600)"
-	scope := " FROM sessions FINAL WHERE org_id = ? AND site_id IN (?) AND start >= ? AND start < ?"
+	scope := " FROM visits FINAL WHERE org_id = ? AND site_id IN (?) AND start >= ? AND start < ?"
 	if len(cols) > 0 && cols[0] == "toString(site_id)" {
 		scope = strings.Replace(scope, "IN (?)", "IN (?, ?)", 1)
 	}
@@ -60,7 +61,7 @@ func TestCompile(t *testing.T) {
 	day1 := []any{uint32(7), uint32(1), utc("2026-01-01T00:00:00Z"), utc("2026-01-02T00:00:00Z")}
 	// session mode reads a day around the range (WHERE) and keeps visits starting in it (HAVING)
 	day1Visits := []any{uint32(7), uint32(1), utc("2025-12-31T00:00:00Z"), utc("2026-01-03T00:00:00Z"), utc("2026-01-01T00:00:00Z"), utc("2026-01-02T00:00:00Z")}
-	// session mode over the sessions table: visits within a day of the range, then stitched visits starting in it
+	// session mode over the visits table: visits within a day of the range, then stitched visits starting in it
 	day1Sessions := append(day1[:4:4], uint32(7), uint32(1), utc("2025-12-31T00:00:00Z"), utc("2026-01-03T00:00:00Z"), utc("2026-01-01T00:00:00Z"), utc("2026-01-02T00:00:00Z"))
 	tests := []struct {
 		name     string
@@ -110,7 +111,7 @@ func TestCompile(t *testing.T) {
 				Limit: 10,
 			},
 			wantSQL: "SELECT path AS d0, props[?] AS d1, countIf(type = 'pageview') AS m0, round(countIf(type = 'pageview') / greatest(uniqIf(session_id, type = 'pageview'), 1), 2) AS m1 FROM events" +
-				" WHERE org_id = ? AND site_id IN (?) AND ts >= ? AND ts < ? AND country IN (?, ?) AND props[?] = ? AND position(path, ?) > 0 AND position(title, ?) = 0 AND startsWith(url, ?) AND channel != ? AND browser NOT IN (?)" +
+				" WHERE org_id = ? AND site_id IN (?) AND ts >= ? AND ts < ? AND country IN (?, ?) AND props[?] = ? AND position(path, ?) > 0 AND position(title, ?) = 0 AND startsWith(url, ?) AND if(channel = 'website', 'other_websites', channel) != ? AND browser NOT IN (?)" +
 				" GROUP BY d0, d1 ORDER BY d1 ASC, m0 DESC LIMIT 10",
 			wantArgs: []any{"plan", uint32(7), uint32(3), utc("2026-01-01T00:00:00Z"), utc("2026-01-02T00:00:00Z"),
 				"DE", "AT", "tier", "gold", "blog", "x", "https://", "direct", "IE"},
@@ -193,7 +194,7 @@ func TestCompile(t *testing.T) {
 			wantArgs: day1Visits,
 		},
 		{
-			name: "session mode reads the sessions table",
+			name: "session mode reads the visits table",
 			q: Query{SiteIDs: []uint32{1}, From: "2026-01-01", To: "2026-01-01",
 				Metrics: []string{"bounce_rate", "avg_visit_duration", "visits", "visitors", "pageviews", "events", "outlinks", "downloads", "views_per_visit"}},
 			wantSQL: "SELECT round(100 * countIf(s_actions = 1) / count(), 1) AS m0, round(sum(round(s_dur * 1000)) / count() / 1000) AS m1, count() AS m2, uniq(s_visitor) AS m3, sum(s_pv) AS m4, sum(s_ev) AS m5, sum(s_ol) AS m6, sum(s_dl) AS m7, round(sum(s_pv) / greatest(count(), 1), 2) AS m8" +
@@ -209,7 +210,7 @@ func TestCompile(t *testing.T) {
 				Filters: []Filter{{Dimension: "country", Op: "eq", Values: []string{"DE"}}, {Dimension: "browser", Op: "not_in", Values: []string{"IE", "x' OR 1=1 --"}}},
 				Totals:  true},
 			wantSQL: "SELECT toDate(s_start, 'Europe/Berlin') AS t, d0, d1, round(100 * countIf(s_actions = 1) / count(), 1) AS m0, count() AS m1" +
-				" FROM " + sessionsFrom(" AND country = ? AND browser NOT IN (?, ?)", "entry_path", "channel") + " GROUP BY t, d0, d1 WITH TOTALS ORDER BY t ASC LIMIT 100",
+				" FROM " + sessionsFrom(" AND country = ? AND browser NOT IN (?, ?)", "entry_path", channelStored) + " GROUP BY t, d0, d1 WITH TOTALS ORDER BY t ASC LIMIT 100",
 			wantArgs: []any{uint32(7), uint32(1), utc("2026-06-30T22:00:00Z"), utc("2026-07-01T22:00:00Z"), "DE", "IE", "x' OR 1=1 --",
 				uint32(7), uint32(1), utc("2026-06-29T22:00:00Z"), utc("2026-07-02T22:00:00Z"), "DE", "IE", "x' OR 1=1 --",
 				utc("2026-06-30T22:00:00Z"), utc("2026-07-01T22:00:00Z")},
@@ -238,7 +239,7 @@ func TestCompile(t *testing.T) {
 				Sort: []Sort{{Field: "bounce_rate"}}, Totals: true,
 			},
 			wantSQL: "SELECT toDate(s_start, 'Europe/Berlin') AS t, d0, d1, round(100 * countIf(s_actions = 1) / count(), 1) AS m0, count() AS m1" +
-				" FROM (" + innerMatch("startsWith(path, ?) AND host IN (?)") + ", any(entry_path) AS d0, any(channel) AS d1 FROM events WHERE org_id = ? AND site_id IN (?) AND ts >= ? AND ts < ? AND country = ?" +
+				" FROM (" + innerMatch("startsWith(path, ?) AND host IN (?)") + ", any(entry_path) AS d0, any(if(channel = 'website', 'other_websites', channel)) AS d1 FROM events WHERE org_id = ? AND site_id IN (?) AND ts >= ? AND ts < ? AND country = ?" +
 				" GROUP BY session_id HAVING s_start >= ? AND s_start < ? AND countIf(type = 'pageview' AND startsWith(path, ?) AND host IN (?)) > 0" +
 				" AND countIf(name IN (?, ?)) = 0 AND countIf(props[?] = ?) = 0 AND countIf(position(title, ?) > 0) = 0)" +
 				" GROUP BY t, d0, d1 WITH TOTALS ORDER BY m0 ASC LIMIT 100",
@@ -545,7 +546,7 @@ func TestCompileSessionsRouting(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if got := strings.Contains(sql, "FROM sessions FINAL"); got != tt.sessions {
+			if got := strings.Contains(sql, "FROM visits FINAL"); got != tt.sessions {
 				t.Errorf("sessions table = %v, want %v: %s", got, tt.sessions, sql)
 			}
 		})
@@ -553,5 +554,23 @@ func TestCompileSessionsRouting(t *testing.T) {
 	sql, _, _ := DefaultCatalog().WithSessionTimeout(2*time.Hour).Compile(1, base)
 	if !strings.Contains(sql, "% 86400 < 7200 OR toUnixTimestamp(end) % 86400 >= 79200)") {
 		t.Errorf("stitching window does not follow the session timeout: %s", sql)
+	}
+}
+
+// TestChannelAliases: filters with the channel ids of 0.0.x (website, own_network) are rewritten to the current ones;
+// other dimensions and substring operators keep their values.
+func TestChannelAliases(t *testing.T) {
+	q := Query{SiteIDs: []uint32{1}, From: "2026-03-01", To: "2026-03-01", Metrics: []string{"visits"}, Filters: []Filter{
+		{Dimension: "channel", Op: "in", Values: []string{"website", "own_network", "search"}},
+		{Dimension: "channel", Op: "contains", Values: []string{"website"}},
+		{Dimension: "referrer_host", Op: "eq", Values: []string{"website"}},
+	}}
+	_, args, err := DefaultCatalog().Compile(1, q)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := fmt.Sprint(args)
+	if !strings.Contains(got, "other_websites own_websites search website website") {
+		t.Errorf("args = %s", got)
 	}
 }

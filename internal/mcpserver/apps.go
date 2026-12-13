@@ -17,7 +17,7 @@ const maxStackRunes = 8000
 
 // ExceptionInput is the argument of get_exception.
 type ExceptionInput struct {
-	SiteID      uint32 `json:"site_id" jsonschema:"Site id from list_sites (an app site, profile app)."`
+	SiteID      uint32 `json:"site_id" jsonschema:"The app (site_id from list_sites, kind app)."`
 	Fingerprint string `json:"fingerprint" jsonschema:"Exception group: a value of the exception_fingerprint dimension (16 hex characters)."`
 }
 

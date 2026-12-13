@@ -67,12 +67,12 @@ func (q *Queries) CreateOrg(ctx context.Context, name string) (CreateOrgRow, err
 }
 
 const createSite = `-- name: CreateSite :one
-INSERT INTO sites (org_id, name, domain, timezone, currency, tracking_host, tracking_host_strict, profile, modules)
+INSERT INTO sites (org_id, name, domain, timezone, currency, tracking_host, tracking_host_strict, kind, features)
 VALUES ($1, $2, $3, $4, $5,
     nullif($6::text, ''), $7,
-    -- Callers that pass no profile or modules (nil) get the website profile, as the column defaults say.
-    coalesce(nullif($8::text, ''), 'website'), coalesce($9::text[], '{behavior,search,insights}'))
-RETURNING id, org_id, name, domain, timezone, currency, visitor_log_enabled, coalesce(tracking_host, '')::text AS tracking_host, tracking_host_strict, profile, modules
+    -- Callers that pass no kind or features (nil) get a website with the blog preset's features.
+    coalesce(nullif($8::text, ''), 'website'), coalesce($9::text[], '{behavior,internal_search,insights}'))
+RETURNING id, org_id, name, domain, timezone, currency, visitor_log_enabled, coalesce(tracking_host, '')::text AS tracking_host, tracking_host_strict, kind, features
 `
 
 type CreateSiteParams struct {
@@ -83,8 +83,8 @@ type CreateSiteParams struct {
 	Currency           string
 	TrackingHost       string
 	TrackingHostStrict bool
-	Profile            string
-	Modules            []string
+	Kind               string
+	Features           []string
 }
 
 type CreateSiteRow struct {
@@ -97,8 +97,8 @@ type CreateSiteRow struct {
 	VisitorLogEnabled  bool
 	TrackingHost       string
 	TrackingHostStrict bool
-	Profile            string
-	Modules            []string
+	Kind               string
+	Features           []string
 }
 
 func (q *Queries) CreateSite(ctx context.Context, arg CreateSiteParams) (CreateSiteRow, error) {
@@ -110,8 +110,8 @@ func (q *Queries) CreateSite(ctx context.Context, arg CreateSiteParams) (CreateS
 		arg.Currency,
 		arg.TrackingHost,
 		arg.TrackingHostStrict,
-		arg.Profile,
-		arg.Modules,
+		arg.Kind,
+		arg.Features,
 	)
 	var i CreateSiteRow
 	err := row.Scan(
@@ -124,8 +124,8 @@ func (q *Queries) CreateSite(ctx context.Context, arg CreateSiteParams) (CreateS
 		&i.VisitorLogEnabled,
 		&i.TrackingHost,
 		&i.TrackingHostStrict,
-		&i.Profile,
-		&i.Modules,
+		&i.Kind,
+		&i.Features,
 	)
 	return i, err
 }
@@ -180,17 +180,6 @@ func (q *Queries) GetOrg(ctx context.Context, id int32) (GetOrgRow, error) {
 	return i, err
 }
 
-const getOrgDefaultProfile = `-- name: GetOrgDefaultProfile :one
-SELECT default_site_profile FROM orgs WHERE id = $1
-`
-
-func (q *Queries) GetOrgDefaultProfile(ctx context.Context, id int32) (string, error) {
-	row := q.db.QueryRow(ctx, getOrgDefaultProfile, id)
-	var default_site_profile string
-	err := row.Scan(&default_site_profile)
-	return default_site_profile, err
-}
-
 const insertDailySalt = `-- name: InsertDailySalt :exec
 INSERT INTO daily_salts (day, salt) VALUES ($1, $2) ON CONFLICT (day) DO NOTHING
 `
@@ -206,7 +195,7 @@ func (q *Queries) InsertDailySalt(ctx context.Context, arg InsertDailySaltParams
 }
 
 const listSites = `-- name: ListSites :many
-SELECT id, org_id, name, domain, timezone, currency, visitor_log_enabled, coalesce(tracking_host, '')::text AS tracking_host, tracking_host_strict, profile, modules FROM sites ORDER BY id
+SELECT id, org_id, name, domain, timezone, currency, visitor_log_enabled, coalesce(tracking_host, '')::text AS tracking_host, tracking_host_strict, kind, features FROM sites ORDER BY id
 `
 
 type ListSitesRow struct {
@@ -219,8 +208,8 @@ type ListSitesRow struct {
 	VisitorLogEnabled  bool
 	TrackingHost       string
 	TrackingHostStrict bool
-	Profile            string
-	Modules            []string
+	Kind               string
+	Features           []string
 }
 
 func (q *Queries) ListSites(ctx context.Context) ([]ListSitesRow, error) {
@@ -242,8 +231,8 @@ func (q *Queries) ListSites(ctx context.Context) ([]ListSitesRow, error) {
 			&i.VisitorLogEnabled,
 			&i.TrackingHost,
 			&i.TrackingHostStrict,
-			&i.Profile,
-			&i.Modules,
+			&i.Kind,
+			&i.Features,
 		); err != nil {
 			return nil, err
 		}
@@ -256,7 +245,7 @@ func (q *Queries) ListSites(ctx context.Context) ([]ListSitesRow, error) {
 }
 
 const listSitesByOrg = `-- name: ListSitesByOrg :many
-SELECT id, org_id, name, domain, timezone, currency, visitor_log_enabled, coalesce(tracking_host, '')::text AS tracking_host, tracking_host_strict, profile, modules FROM sites WHERE org_id = $1 ORDER BY id
+SELECT id, org_id, name, domain, timezone, currency, visitor_log_enabled, coalesce(tracking_host, '')::text AS tracking_host, tracking_host_strict, kind, features FROM sites WHERE org_id = $1 ORDER BY id
 `
 
 type ListSitesByOrgRow struct {
@@ -269,8 +258,8 @@ type ListSitesByOrgRow struct {
 	VisitorLogEnabled  bool
 	TrackingHost       string
 	TrackingHostStrict bool
-	Profile            string
-	Modules            []string
+	Kind               string
+	Features           []string
 }
 
 func (q *Queries) ListSitesByOrg(ctx context.Context, orgID int32) ([]ListSitesByOrgRow, error) {
@@ -292,8 +281,8 @@ func (q *Queries) ListSitesByOrg(ctx context.Context, orgID int32) ([]ListSitesB
 			&i.VisitorLogEnabled,
 			&i.TrackingHost,
 			&i.TrackingHostStrict,
-			&i.Profile,
-			&i.Modules,
+			&i.Kind,
+			&i.Features,
 		); err != nil {
 			return nil, err
 		}
@@ -373,25 +362,8 @@ func (q *Queries) ResourceOrg(ctx context.Context, arg ResourceOrgParams) (int32
 	return org_id, err
 }
 
-const setOrgDefaultProfile = `-- name: SetOrgDefaultProfile :execrows
-UPDATE orgs SET default_site_profile = $2 WHERE id = $1
-`
-
-type SetOrgDefaultProfileParams struct {
-	ID                 int32
-	DefaultSiteProfile string
-}
-
-func (q *Queries) SetOrgDefaultProfile(ctx context.Context, arg SetOrgDefaultProfileParams) (int64, error) {
-	result, err := q.db.Exec(ctx, setOrgDefaultProfile, arg.ID, arg.DefaultSiteProfile)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
-}
-
 const sitesByIDs = `-- name: SitesByIDs :many
-SELECT id, org_id, name, domain, timezone, currency, visitor_log_enabled, coalesce(tracking_host, '')::text AS tracking_host, tracking_host_strict, profile, modules FROM adnek_sites_by_ids($1::int[]) ORDER BY id
+SELECT id, org_id, name, domain, timezone, currency, visitor_log_enabled, coalesce(tracking_host, '')::text AS tracking_host, tracking_host_strict, kind, features FROM adnek_sites_by_ids($1::int[]) ORDER BY id
 `
 
 type SitesByIDsRow struct {
@@ -404,8 +376,8 @@ type SitesByIDsRow struct {
 	VisitorLogEnabled  bool
 	TrackingHost       string
 	TrackingHostStrict bool
-	Profile            string
-	Modules            []string
+	Kind               string
+	Features           []string
 }
 
 // SitesByIDs resolves sites to their orgs (the org always comes from the site), in any org: a pre-org lookup
@@ -429,8 +401,8 @@ func (q *Queries) SitesByIDs(ctx context.Context, ids []int32) ([]SitesByIDsRow,
 			&i.VisitorLogEnabled,
 			&i.TrackingHost,
 			&i.TrackingHostStrict,
-			&i.Profile,
-			&i.Modules,
+			&i.Kind,
+			&i.Features,
 		); err != nil {
 			return nil, err
 		}

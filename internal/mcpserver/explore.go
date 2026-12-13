@@ -16,9 +16,9 @@ import (
 	"github.com/adnek-com/adnek/internal/sites"
 )
 
-// Saved reports, annotations, insights and roll-ups.
+// Saved reports, annotations, insights and groups.
 
-// ExploreStore reads saved reports and roll-ups and reads and writes annotations (internal/storage/postgres).
+// ExploreStore reads saved reports and groups and reads and writes annotations (internal/storage/postgres).
 type ExploreStore interface {
 	api.RollupReader
 	ListCustomReports(ctx context.Context, orgID, siteID uint32, o sites.Owner) ([]sites.CustomReport, error)
@@ -59,7 +59,7 @@ type CreateAnnotationInput struct {
 
 // InsightsInput is the argument of get_insights.
 type InsightsInput struct {
-	SiteID uint32 `json:"site_id" jsonschema:"Site id from list_sites (a roll-up compares all its sites)."`
+	SiteID uint32 `json:"site_id" jsonschema:"Site id from list_sites (a group compares all its websites and apps)."`
 	semantic.InsightsQuery
 }
 
@@ -96,16 +96,16 @@ func (t tools) addExplore(srv *mcp.Server, ann *mcp.ToolAnnotations) {
 	}, t.createAnnotation)
 }
 
-// expand replaces roll-ups in list by their members (api.ExpandRollups); expanded results are aggregates only.
+// expand replaces groups in list by their members (api.ExpandGroups); expanded results are aggregates only.
 func (t tools) expand(ctx context.Context, p authz.Principal, list []sites.Site) ([]sites.Site, bool, error) {
 	if t.o.Explore == nil {
 		return list, false, nil
 	}
-	out, ok, err := api.ExpandRollups(ctx, t.o.Explore, t.o.Sites, list, func(s sites.Site) bool {
+	out, ok, err := api.ExpandGroups(ctx, t.o.Explore, t.o.Sites, list, func(s sites.Site) bool {
 		return authz.Decide(p, authz.StatsRead, authz.Site(s.OrgID, s.ID, s.VisitorLogEnabled)).Allowed()
 	})
-	if err != nil && !errors.Is(err, api.ErrRollupDenied) {
-		slog.ErrorContext(ctx, "expand roll-ups", "err", err)
+	if err != nil && !errors.Is(err, api.ErrGroupMemberDenied) {
+		slog.ErrorContext(ctx, "expand groups", "err", err)
 		err = errors.New("could not check site access")
 	}
 	return out, ok, err

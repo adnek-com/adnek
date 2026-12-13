@@ -19,7 +19,7 @@ func TestCompileVisitDimensions(t *testing.T) {
 			[]string{"dateName('weekday', s_start, 'Europe/Berlin') AS v0", "formatDateTime(s_start, '%H', 'Europe/Berlin') AS v1",
 				"count() AS m0", "GROUP BY v0, v1", "0 AS d0"}, true},
 		{"after a regular dimension", func(q *Query) { q.Dimensions = []string{"channel", "engagement"} },
-			[]string{"channel AS d0", "if(s_actions > 1, 'engaged', 'bounced') AS v1", "GROUP BY d0, v1"}, true},
+			[]string{"if(channel = 'website', 'other_websites', channel) AS d0", "if(s_actions > 1, 'engaged', 'bounced') AS v1", "GROUP BY d0, v1"}, true},
 		{"filter in the outer query", func(q *Query) {
 			q.Filters = []Filter{{Dimension: "visit_duration", Op: "in", Values: []string{"0-10 s", "10-30 s"}}}
 		}, []string{") WHERE multiIf(s_dur < 10, '0-10 s'"}, true},
@@ -44,7 +44,7 @@ func TestCompileVisitDimensions(t *testing.T) {
 					t.Errorf("missing %q in %s", c, sql)
 				}
 			}
-			if got := strings.Contains(sql, "FROM sessions FINAL"); got != tt.sessions {
+			if got := strings.Contains(sql, "FROM visits FINAL"); got != tt.sessions {
 				t.Errorf("sessions table = %v, want %v", got, tt.sessions)
 			}
 			if n := strings.Count(sql, "?"); n != len(args) {
@@ -57,7 +57,7 @@ func TestCompileVisitDimensions(t *testing.T) {
 	q := base
 	q.Dimensions = []string{"visit_number"}
 	sql, args, err := cat.RawOnly().Compile(7, q)
-	if err != nil || strings.Contains(sql, "sessions") || strings.Count(sql, "?") != len(args) {
+	if err != nil || strings.Contains(sql, "FROM visits") || strings.Count(sql, "?") != len(args) {
 		t.Errorf("raw visit number: %v %s", err, sql)
 	}
 

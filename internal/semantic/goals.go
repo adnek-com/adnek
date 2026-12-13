@@ -53,7 +53,7 @@ func (g *goalSpec) trackedRevenue(cond string) string {
 // (the N-th pageview; the first action at least N seconds after the start), among the visit's events in scope
 // (eventScope: a day around the range, as session mode reads visits); scope is not read for other goals.
 // ponytail: a visit goal scans and groups the scope's events per visit in an IN subquery (like the raw session
-// path); a sessions-table form is the upgrade if goal reports over long ranges time out.
+// path); a visits-table form is the upgrade if goal reports over long ranges time out.
 func goalCondition(g sites.Goal, scope string, scopeArgs []any) (string, []any) {
 	var c string
 	switch g.MatchType {

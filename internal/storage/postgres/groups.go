@@ -172,7 +172,7 @@ func setGroupMembers(ctx context.Context, tx pgx.Tx, orgID, groupID int32, membe
 		}
 		// Roll-ups are no members: they are never tracked.
 		tag, err := tx.Exec(ctx, `INSERT INTO site_group_members (site_id, org_id, group_id)
- SELECT id, org_id, $3 FROM sites WHERE id = $1 AND org_id = $2 AND NOT rollup`, sid, orgID, groupID)
+ SELECT id, org_id, $3 FROM sites WHERE id = $1 AND org_id = $2 AND kind <> 'group'`, sid, orgID, groupID)
 		if err != nil {
 			return groupErr(err)
 		}

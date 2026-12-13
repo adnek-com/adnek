@@ -67,11 +67,12 @@ func TestGetException(t *testing.T) {
 func TestAppSiteSnippet(t *testing.T) {
 	api, _, _, _ := newSitesAPI(t)
 	resp := api.Post("/api/v1/sites", bearer("admin1"), map[string]any{"name": "Shop app", "domain": "com.example.my_app",
-		"timezone": "UTC", "currency": "EUR", "profile": "app"})
+		"timezone": "UTC", "currency": "EUR", "kind": "app"})
 	var got struct {
 		ID          uint32   `json:"id"`
 		Domain      string   `json:"domain"`
-		Modules     []string `json:"modules"`
+		Kind        string   `json:"kind"`
+		Features    []string `json:"features"`
 		Snippet     string   `json:"snippet"`
 		SnippetKind string   `json:"snippet_kind"`
 	}
@@ -80,7 +81,7 @@ func TestAppSiteSnippet(t *testing.T) {
 	}
 	want := fmt.Sprintf("await Adnek.init(const AdnekConfig(endpoint: 'https://stats.example', siteId: %d));\nAdnek.captureErrors();\n", got.ID)
 	if got.Domain != "com.example.my_app" || got.SnippetKind != sites.SnippetFlutter || !strings.HasSuffix(got.Snippet, want) ||
-		!strings.Contains(got.Snippet, "url: https://github.com/adnek-com/adnek-flutter.git\n      ref: main") || !slices.Contains(got.Modules, "app") {
+		!strings.Contains(got.Snippet, "url: https://github.com/adnek-com/adnek-flutter.git\n      ref: main") || got.Kind != sites.KindApp || !slices.Contains(got.Features, "app") {
 		t.Errorf("app site = %+v", got)
 	}
 	website := sites.Site{ID: 3}

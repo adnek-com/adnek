@@ -35,16 +35,21 @@ const siteEventsDeleteTimeout = 10 * time.Minute
 
 // SiteCreate is the request body of createSite.
 type SiteCreate struct {
-	OrgID    uint32 `json:"org_id,omitempty" doc:"Organization of the new site. Optional for tokens (their org) and for users with one organization."`
-	Name     string `json:"name" minLength:"1" maxLength:"100" doc:"Display name"`
-	Domain   string `json:"domain" minLength:"1" maxLength:"2048" doc:"Host name, e.g. shop.example.com. A pasted URL is reduced to its host (lower case, no scheme, port or path; international names in punycode, at most 253 characters). Unique within the organization."`
-	Timezone string `json:"timezone" minLength:"1" maxLength:"64" doc:"IANA time zone of the reports, e.g. Europe/Berlin"`
-	Currency string `json:"currency" pattern:"^[A-Z]{3}$" doc:"ISO 4217 code of revenue values, e.g. EUR"`
+	OrgID uint32 `json:"org_id,omitempty" doc:"Organization of the new website, app or group. Optional for tokens (their org) and for users with one organization."`
+	Kind  string `json:"kind,omitempty" enum:"website,app,group" doc:"What to add: website (default), app or group (a saved set of websites and apps reported together, listed in site_ids)."`
+	Name  string `json:"name" minLength:"1" maxLength:"100" doc:"Display name"`
+	// Domain is required for websites and apps; groups have none.
+	Domain   string `json:"domain,omitempty" maxLength:"2048" doc:"Websites and apps (required): the host name, e.g. shop.example.com, or for an app its app id (bundle id or package name). A pasted URL is reduced to its host (lower case, no scheme, port or path; international names in punycode, at most 253 characters). Unique within the organization. Groups: omit."`
+	Timezone string `json:"timezone,omitempty" maxLength:"64" doc:"IANA time zone of the reports, e.g. Europe/Berlin. Required for websites and apps; a group defaults to its first member's."`
+	Currency string `json:"currency,omitempty" pattern:"^[A-Z]{3}$" doc:"ISO 4217 code of revenue values, e.g. EUR. Required for websites and apps; a group defaults to its first member's."`
 	// TrackingHost and TrackingHostStrict: docs/tracking/multi-domain.md.
-	TrackingHost       string   `json:"tracking_host,omitempty" maxLength:"2048" doc:"Optional first-party tracking host, e.g. adnek.example.com for www.example.com: the site domain's registrable domain or a subdomain of it, not the adnek admin host, and not used by another organization (409)."`
-	TrackingHostStrict bool     `json:"tracking_host_strict,omitempty" doc:"Accept this site's events only via tracking_host."`
-	Profile            string   `json:"profile,omitempty" enum:"website,shop,saas,landing,app" doc:"What the site is; seeds the modules (default: the organization's default_site_profile, else website. website: behavior, search, insights; shop adds ecommerce, funnels, performance; saas adds funnels, performance; landing adds funnels; app: app, funnels, behavior, search, insights)."`
-	Modules            []string `json:"modules,omitempty" maxItems:"8" doc:"Feature modules to turn on instead of the profile's (see the site's modules field)."`
+	TrackingHost       string   `json:"tracking_host,omitempty" maxLength:"2048" doc:"Optional first-party tracking host, e.g. adnek.example.com for www.example.com: the website domain's registrable domain or a subdomain of it, not the adnek admin host, and not used by another organization (409)."`
+	TrackingHostStrict bool     `json:"tracking_host_strict,omitempty" doc:"Accept this website's or app's events only via tracking_host."`
+	Preset             string   `json:"preset,omitempty" enum:"blog,shop,saas,landing" doc:"Websites only: what the website is for; seeds the features once and is not stored (default blog: behavior, internal_search, insights; shop adds ecommerce, funnels, performance; saas adds funnels, performance; landing adds funnels). Apps start with app, funnels, behavior, internal_search, insights; groups like blog."`
+	Features           []string `json:"features,omitempty" maxItems:"8" doc:"Features to turn on instead of the preset's (see the site's features field)."`
+	SiteIDs            []uint32 `json:"site_ids,omitempty" maxItems:"100" doc:"Groups only (required): the 2-100 websites and apps in the group (site ids of the organization, no groups). Needs stats:read on each."`
+	// Profile is the 0.0.x field; it maps to kind and preset (sites.LegacyProfile).
+	Profile string `json:"profile,omitempty" enum:"website,shop,saas,landing,app" deprecated:"true" doc:"Deprecated (0.0.x), use kind and preset: website = kind website with preset blog, shop/saas/landing = that preset, app = kind app."`
 }
 
 // SiteCreateInput is the request of createSite.
@@ -55,7 +60,7 @@ type SiteCreateInput struct {
 // CreatedSite is a new site with its tracking snippet.
 type CreatedSite struct {
 	Site
-	Snippet     string `json:"snippet" doc:"Setup code: for websites the tracking code to add to the <head> of every page; for app sites (profile app) the Flutter package setup (snippet_kind)."`
+	Snippet     string `json:"snippet" doc:"Setup code: for websites the tracking code to add to the <head> of every page; for apps the Flutter package setup (snippet_kind); empty for groups."`
 	SnippetKind string `json:"snippet_kind" enum:"html,flutter" doc:"What snippet holds: html (the adnek.js script tag) or flutter (pubspec.yaml dependency and the lines for main.dart)."`
 }
 
@@ -74,9 +79,8 @@ type SitePatch struct {
 	VisitorLogEnabled  *bool     `json:"visitor_log_enabled,omitempty" doc:"Record individual visits for the visits log; off = aggregated reports only"`
 	TrackingHost       *string   `json:"tracking_host,omitempty" maxLength:"2048" doc:"First-party tracking host (same rules as createSite); empty string removes it and turns strict mode off."`
 	TrackingHostStrict *bool     `json:"tracking_host_strict,omitempty" doc:"Accept this site's events only via tracking_host (needs one)."`
-	EcommerceEnabled   *bool     `json:"ecommerce_enabled,omitempty" doc:"Turn the ecommerce module on or off (same as adding it to or removing it from modules)"`
-	Profile            *string   `json:"profile,omitempty" enum:"website,shop,saas,landing,app" doc:"What the site is (initial navigation state); changing it leaves the modules as they are."`
-	Modules            *[]string `json:"modules,omitempty" maxItems:"8" doc:"The complete list of feature modules that are on (replaces the current list). Data collection is not affected."`
+	Features           *[]string `json:"features,omitempty" maxItems:"8" doc:"Websites and apps: the complete list of features that are on (replaces the current list). Data collection is not affected."`
+	SiteIDs            *[]uint32 `json:"site_ids,omitempty" minItems:"2" maxItems:"100" doc:"Groups only: the complete list of its websites and apps (replaces the current list; stats:read on each)."`
 }
 
 // SitePatchInput is the request of updateSite.
@@ -130,7 +134,7 @@ func registerSiteWrites(api huma.API, h *handlers) {
 
 	huma.Register(api, op(huma.Operation{
 		OperationID: "createSite", Method: http.MethodPost, Path: "/api/v1/sites", DefaultStatus: http.StatusCreated,
-		Summary: "Create a site", Description: "Returns the site and its tracking snippet. " + siteWritesDescription,
+		Summary: "Add a website, app or group", Description: "Returns it with its tracking snippet (none for groups). " + siteWritesDescription + " " + groupsDescription,
 		Tags: []string{"sites"},
 	}, string(authz.SitesCreate), false), func(ctx context.Context, in *SiteCreateInput) (*CreatedSiteOutput, error) {
 		p, err := principal(ctx)
@@ -152,17 +156,27 @@ func registerSiteWrites(api huma.API, h *handlers) {
 			return nil, err
 		}
 		b := in.Body
+		if b.Profile != "" && b.Kind == "" && b.Preset == "" { // 0.0.x request
+			kind, preset, ok := sites.LegacyProfile(b.Profile)
+			if !ok {
+				return nil, huma.Error422UnprocessableEntity("unknown profile; use kind and preset")
+			}
+			b.Kind, b.Preset = kind, preset
+		}
+		if b.Kind == sites.KindGroup {
+			return h.createGroup(ctx, p, orgID, b)
+		}
+		if b.Domain == "" || b.Timezone == "" || b.Currency == "" || len(b.SiteIDs) > 0 {
+			return nil, huma.Error422UnprocessableEntity("a website or app needs domain, timezone and currency, and takes no site_ids")
+		}
 		if err := h.adminHostError(b.TrackingHost); err != nil {
 			return nil, err
 		}
-		ns := sites.Site{Name: b.Name, Domain: b.Domain, Timezone: b.Timezone, Currency: b.Currency,
+		ns := sites.Site{Kind: b.Kind, Name: b.Name, Domain: b.Domain, Timezone: b.Timezone, Currency: b.Currency,
 			TrackingHost: b.TrackingHost, TrackingHostStrict: b.TrackingHostStrict}
-		if b.Profile == "" {
-			b.Profile = h.orgDefaultProfile(ctx, orgID)
-		}
-		err = ns.ApplyProfile(b.Profile)
-		if err == nil && b.Modules != nil {
-			err = ns.SetModules(b.Modules)
+		err = ns.ApplyPreset(b.Preset)
+		if err == nil && b.Features != nil {
+			err = ns.SetFeatures(b.Features)
 		}
 		if err != nil {
 			return nil, siteWriteError(ctx, err)
@@ -171,25 +185,25 @@ func registerSiteWrites(api huma.API, h *handlers) {
 		if err != nil {
 			return nil, siteWriteError(ctx, err)
 		}
-		details := map[string]any{"name": s.Name, "domain": s.Domain, "profile": s.Profile, "modules": s.ModuleList()}
+		details := map[string]any{"name": s.Name, "domain": s.Domain, "kind": s.Kind, "features": s.FeatureList()}
 		if s.TrackingHost != "" {
 			details["tracking_host"], details["tracking_host_strict"] = s.TrackingHost, s.TrackingHostStrict
 		}
 		h.audit(ctx, audit.Event{OrgID: orgID, SiteID: s.ID, Action: "site.created", TargetType: "site", TargetID: fmt.Sprint(s.ID),
 			Details: details})
 		changed()
-		return &CreatedSiteOutput{Body: CreatedSite{Site: Site{Site: s, Modules: s.ModuleList()}, Snippet: h.snippet(ctx, s), SnippetKind: sites.SnippetKind(s)}}, nil
+		return &CreatedSiteOutput{Body: CreatedSite{Site: Site{Site: s, Features: s.FeatureList()}, Snippet: h.snippet(ctx, s), SnippetKind: sites.SnippetKind(s)}}, nil
 	})
 
 	huma.Register(api, op(huma.Operation{
 		OperationID: "updateSite", Method: http.MethodPatch, Path: "/api/v1/sites/{id}",
-		Summary: "Change a site's name, domain, time zone, currency, visitor log, feature modules or tracking host", Description: "Omitted fields stay as they are. " +
+		Summary: "Change a website, app or group", Description: "Omitted fields stay as they are. A group takes name, timezone, currency and site_ids only. " +
 			"A new time zone applies to all reports, including past days. Turning the visitor log off stops visitor-level " +
 			"reads (visits log, profiles) on the site at once. A tracking host is served by every collector within " +
 			"ADNEK_SITE_REFRESH_INTERVAL; check it with checkTrackingHost. " + siteWritesDescription,
 		Tags: []string{"sites"},
 	}, string(authz.SitesManage), false), func(ctx context.Context, in *SitePatchInput) (*SiteOutput, error) {
-		_, s, err := h.site(ctx, authz.SitesManage, in.ID)
+		p, s, err := h.site(ctx, authz.SitesManage, in.ID)
 		if err != nil {
 			return nil, err
 		}
@@ -198,6 +212,12 @@ func registerSiteWrites(api huma.API, h *handlers) {
 		}
 		before := s
 		b := in.Body
+		if s.Kind == sites.KindGroup {
+			return h.updateGroup(ctx, p, s, b)
+		}
+		if b.SiteIDs != nil {
+			return nil, huma.Error422UnprocessableEntity("site_ids is for groups only")
+		}
 		set(&s.Name, b.Name)
 		set(&s.Domain, b.Domain)
 		set(&s.Timezone, b.Timezone)
@@ -205,14 +225,8 @@ func registerSiteWrites(api huma.API, h *handlers) {
 		set(&s.VisitorLogEnabled, b.VisitorLogEnabled)
 		set(&s.TrackingHost, b.TrackingHost)
 		set(&s.TrackingHostStrict, b.TrackingHostStrict)
-		set(&s.Profile, b.Profile)
-		if b.Modules != nil {
-			if err := s.SetModules(*b.Modules); err != nil {
-				return nil, siteWriteError(ctx, err)
-			}
-		}
-		if b.EcommerceEnabled != nil {
-			if err := s.SetModule(sites.ModuleEcommerce, *b.EcommerceEnabled); err != nil {
+		if b.Features != nil {
+			if err := s.SetFeatures(*b.Features); err != nil {
 				return nil, siteWriteError(ctx, err)
 			}
 		}
@@ -230,7 +244,7 @@ func registerSiteWrites(api huma.API, h *handlers) {
 		diff := map[string]any{}
 		for k, v := range map[string][2]string{"name": {before.Name, s.Name}, "domain": {before.Domain, s.Domain},
 			"timezone": {before.Timezone, s.Timezone}, "currency": {before.Currency, s.Currency},
-			"tracking_host": {before.TrackingHost, s.TrackingHost}, "profile": {before.Profile, s.Profile}} {
+			"tracking_host": {before.TrackingHost, s.TrackingHost}} {
 			if v[0] != v[1] {
 				diff[k] = map[string]string{"from": v[0], "to": v[1]}
 			}
@@ -238,11 +252,8 @@ func registerSiteWrites(api huma.API, h *handlers) {
 		if before.VisitorLogEnabled != s.VisitorLogEnabled {
 			diff["visitor_log_enabled"] = map[string]bool{"from": before.VisitorLogEnabled, "to": s.VisitorLogEnabled}
 		}
-		if before.EcommerceEnabled != s.EcommerceEnabled {
-			diff["ecommerce_enabled"] = map[string]bool{"from": before.EcommerceEnabled, "to": s.EcommerceEnabled}
-		}
-		if before.Modules != s.Modules {
-			diff["modules"] = map[string][]string{"from": before.ModuleList(), "to": s.ModuleList()}
+		if before.Features != s.Features {
+			diff["features"] = map[string][]string{"from": before.FeatureList(), "to": s.FeatureList()}
 		}
 		if before.TrackingHostStrict != s.TrackingHostStrict {
 			diff["tracking_host_strict"] = map[string]bool{"from": before.TrackingHostStrict, "to": s.TrackingHostStrict}

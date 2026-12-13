@@ -69,12 +69,12 @@ func (db *DB) Bootstrap(ctx context.Context, b iam.BootstrapRows) (iam.Bootstrap
 			}
 			ids, res.CreatedOrg = []int32{o.ID}, true
 			if s := b.Site; s != nil {
-				var mods []string // nil: the website profile's modules (CreateSite)
-				if s.Profile != "" {
-					mods = s.ModuleList()
+				var feats []string // nil: a website with the blog preset's features (CreateSite)
+				if s.Features != "" {
+					feats = s.FeatureList()
 				}
 				sr, err := q.CreateSite(ctx, pgdb.CreateSiteParams{OrgID: o.ID, Name: s.Name, Domain: s.Domain, Timezone: s.Timezone, Currency: s.Currency,
-					Profile: s.Profile, Modules: mods})
+					Kind: s.Kind, Features: feats})
 				if err != nil {
 					return iamErr("create site", err)
 				}

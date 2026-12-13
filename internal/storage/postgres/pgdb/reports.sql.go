@@ -13,9 +13,9 @@ import (
 )
 
 const addRollupMembers = `-- name: AddRollupMembers :execrows
-INSERT INTO site_rollups (org_id, rollup_id, site_id)
+INSERT INTO group_sites (org_id, group_id, site_id)
 SELECT $1, $2, s.id FROM sites s
-WHERE s.org_id = $1 AND s.id = ANY($3::int[]) AND NOT s.rollup
+WHERE s.org_id = $1 AND s.id = ANY($3::int[]) AND s.kind <> 'group'
 `
 
 type AddRollupMembersParams struct {
@@ -24,7 +24,7 @@ type AddRollupMembersParams struct {
 	SiteIds  []int32
 }
 
-// AddRollupMembers inserts the members that are real (non-roll-up) sites of the org and returns how many it added.
+// AddRollupMembers inserts the members that are websites and apps (not groups) of the org and returns how many it added.
 func (q *Queries) AddRollupMembers(ctx context.Context, arg AddRollupMembersParams) (int64, error) {
 	result, err := q.db.Exec(ctx, addRollupMembers, arg.OrgID, arg.RollupID, arg.SiteIds)
 	if err != nil {
@@ -34,16 +34,16 @@ func (q *Queries) AddRollupMembers(ctx context.Context, arg AddRollupMembersPara
 }
 
 const clearRollupMembers = `-- name: ClearRollupMembers :exec
-DELETE FROM site_rollups WHERE org_id = $1 AND rollup_id = $2
+DELETE FROM group_sites WHERE org_id = $1 AND group_id = $2
 `
 
 type ClearRollupMembersParams struct {
-	OrgID    int32
-	RollupID int32
+	OrgID   int32
+	GroupID int32
 }
 
 func (q *Queries) ClearRollupMembers(ctx context.Context, arg ClearRollupMembersParams) error {
-	_, err := q.db.Exec(ctx, clearRollupMembers, arg.OrgID, arg.RollupID)
+	_, err := q.db.Exec(ctx, clearRollupMembers, arg.OrgID, arg.GroupID)
 	return err
 }
 
@@ -128,8 +128,8 @@ func (q *Queries) CreateCustomReport(ctx context.Context, arg CreateCustomReport
 }
 
 const createRollupSite = `-- name: CreateRollupSite :one
-INSERT INTO sites (org_id, name, domain, timezone, currency, rollup, visitor_log_enabled)
-VALUES ($1, $2, '', $3, $4, true, false)
+INSERT INTO sites (org_id, name, domain, timezone, currency, kind, visitor_log_enabled)
+VALUES ($1, $2, '', $3, $4, 'group', false)
 RETURNING id
 `
 
@@ -386,34 +386,10 @@ func (q *Queries) ListCustomReports(ctx context.Context, arg ListCustomReportsPa
 	return items, nil
 }
 
-const rollupIDs = `-- name: RollupIDs :many
-SELECT id FROM sites WHERE rollup
-`
-
-func (q *Queries) RollupIDs(ctx context.Context) ([]int32, error) {
-	rows, err := q.db.Query(ctx, rollupIDs)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []int32
-	for rows.Next() {
-		var id int32
-		if err := rows.Scan(&id); err != nil {
-			return nil, err
-		}
-		items = append(items, id)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const rollupsByIDs = `-- name: RollupsByIDs :many
 SELECT s.id, coalesce(array_agg(r.site_id ORDER BY r.site_id) FILTER (WHERE r.site_id IS NOT NULL), '{}')::int[] AS members
-FROM sites s LEFT JOIN site_rollups r ON r.rollup_id = s.id
-WHERE s.id = ANY($1::int[]) AND s.rollup
+FROM sites s LEFT JOIN group_sites r ON r.group_id = s.id
+WHERE s.id = ANY($1::int[]) AND s.kind = 'group'
 GROUP BY s.id
 `
 
@@ -422,7 +398,7 @@ type RollupsByIDsRow struct {
 	Members []int32
 }
 
-// Roll-ups: the roll-up sites among ids (or of an org) with their members.
+// Groups (kind group): the groups among ids (or of an org) with their members.
 func (q *Queries) RollupsByIDs(ctx context.Context, ids []int32) ([]RollupsByIDsRow, error) {
 	rows, err := q.db.Query(ctx, rollupsByIDs, ids)
 	if err != nil {
@@ -445,8 +421,8 @@ func (q *Queries) RollupsByIDs(ctx context.Context, ids []int32) ([]RollupsByIDs
 
 const rollupsByOrg = `-- name: RollupsByOrg :many
 SELECT s.id, coalesce(array_agg(r.site_id ORDER BY r.site_id) FILTER (WHERE r.site_id IS NOT NULL), '{}')::int[] AS members
-FROM sites s LEFT JOIN site_rollups r ON r.rollup_id = s.id
-WHERE s.org_id = $1 AND s.rollup
+FROM sites s LEFT JOIN group_sites r ON r.group_id = s.id
+WHERE s.org_id = $1 AND s.kind = 'group'
 GROUP BY s.id
 `
 
@@ -549,7 +525,7 @@ func (q *Queries) UpdateCustomReport(ctx context.Context, arg UpdateCustomReport
 
 const updateRollupSite = `-- name: UpdateRollupSite :execrows
 UPDATE sites SET name = $1, timezone = $2, currency = $3
-WHERE org_id = $4 AND id = $5 AND rollup
+WHERE org_id = $4 AND id = $5 AND kind = 'group'
 `
 
 type UpdateRollupSiteParams struct {

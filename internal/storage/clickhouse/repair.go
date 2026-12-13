@@ -6,10 +6,10 @@ import (
 	"time"
 )
 
-// sessionsSelect is the query of sessions_mv (current since migration 00011): the visit rows of a set of events.
+// visitsSelect is the query of visits_mv (current since migration 00012): the visit rows of a set of events.
 // RepairSessions runs it over events FINAL; a migration that changes the view must change it here too
 // (sessions_integration_test.go compares a repaired day with the view's rows).
-const sessionsSelect = `SELECT org_id, site_id, session_id, min(ts) AS start, max(ts) AS end, visitor_id,
+const visitsSelect = `SELECT org_id, site_id, session_id, min(ts) AS start, max(ts) AS end, visitor_id,
     countIf(type NOT IN ('product_view', 'page_engagement', 'content_impression', 'app_install', 'app_update')) AS actions,
     countIf(type = 'pageview') AS pageviews, countIf(type = 'event') AS events,
     countIf(type = 'outlink') AS outlinks, countIf(type = 'download') AS downloads,
@@ -24,7 +24,7 @@ const sessionsSelect = `SELECT org_id, site_id, session_id, min(ts) AS start, ma
     countIf(type = 'exception') AS exceptions, countIf(type = 'exception' AND props['fatal'] = '1') AS crashes
 FROM events FINAL`
 
-// RepairSessions rebuilds the visit rows (sessions) of the UTC days [from, to] from the deduplicated events and bumps
+// RepairSessions rebuilds the visit rows (visits table) of the UTC days [from, to] from the deduplicated events and bumps
 // the change tokens of every site with events on those days, so the daily rollups recompute them.
 // It is for closed days: events written to a day while it runs may be counted twice, so
 // days from today on are refused. Returns the number of days repaired.
@@ -36,10 +36,10 @@ func (db *DB) RepairSessions(ctx context.Context, from, to, now time.Time) (int,
 	}
 	n := 0
 	for d := from; !d.After(to); d = d.AddDate(0, 0, 1) {
-		if err := db.Conn.Exec(ctx, "DELETE FROM sessions WHERE toDate(start) = ?", d); err != nil {
+		if err := db.Conn.Exec(ctx, "DELETE FROM visits WHERE toDate(start) = ?", d); err != nil {
 			return n, fmt.Errorf("repair sessions %s: delete: %w", d.Format(time.DateOnly), err)
 		}
-		if err := db.Conn.Exec(ctx, "INSERT INTO sessions "+sessionsSelect+
+		if err := db.Conn.Exec(ctx, "INSERT INTO visits "+visitsSelect+
 			" WHERE toDate(ts) = ? GROUP BY org_id, site_id, toDate(ts), visitor_id, session_id", d); err != nil {
 			return n, fmt.Errorf("repair sessions %s: insert: %w", d.Format(time.DateOnly), err)
 		}

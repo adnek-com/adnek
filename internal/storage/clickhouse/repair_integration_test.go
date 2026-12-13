@@ -57,7 +57,7 @@ func TestIntegrationRedeliveryAndRepair(t *testing.T) {
 		}
 	}
 	visits := func() [][]any {
-		rows, err := db.Conn.Query(ctx, "SELECT session_id, actions, pageviews, events, start, end, country FROM sessions FINAL ORDER BY session_id")
+		rows, err := db.Conn.Query(ctx, "SELECT session_id, actions, pageviews, events, start, end, country FROM visits FINAL ORDER BY session_id")
 		if err != nil {
 			t.Fatal(err)
 		}

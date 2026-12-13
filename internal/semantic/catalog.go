@@ -76,7 +76,7 @@ type Catalog struct {
 	metricByID map[string]Metric
 	dimByID    map[string]Dimension
 
-	raw      bool          // never read the sessions table (RawOnly)
+	raw      bool          // never read the visits table (RawOnly)
 	visitGap time.Duration // longest gap between two actions of one visit (WithSessionTimeout)
 
 	// Site network (network.go, withNetwork): trusted expressions of the org site of the referrer and of an outlink
@@ -85,7 +85,7 @@ type Catalog struct {
 	netInternal             bool
 }
 
-// RawOnly returns a copy of c that compiles every query against raw events, never the sessions table.
+// RawOnly returns a copy of c that compiles every query against raw events, never the visits table.
 // For equivalence tests and for comparing a suspicious result.
 func (c *Catalog) RawOnly() *Catalog {
 	cp := *c
@@ -108,7 +108,7 @@ func (c *Catalog) WithSessionTimeout(d time.Duration) *Catalog {
 // actions only (as event mode does), while s_actions and s_dur always cover the whole visit.
 // Selected session-level dimensions are appended as any(<column>) AS d<i>.
 // This raw path rebuilds visits per query (GROUP BY session_id over the whole range); queries without
-// event-level filters or goals read the sessions table instead (sessionRow, sessionMerge).
+// event-level filters or goals read the visits table instead (sessionRow, sessionMerge).
 // Product views are no action of their own (they annotate a page); the ecommerce counters s_ord, s_cart and s_rev
 // always cover the whole visit.
 // The app counters s_inst, s_upd, s_exc and s_crash follow the match like s_pv; s_crashed (the visit crashed, for the
@@ -120,7 +120,7 @@ const sessionInner = "SELECT session_id, any(visitor_id) AS s_visitor, min(ts) A
 	", countIf(type = 'app_install'%[1]s) AS s_inst, countIf(type = 'app_update'%[1]s) AS s_upd, countIf(" + exceptionRows + "%[1]s) AS s_exc," +
 	" countIf(" + crashRows + "%[1]s) AS s_crash, countIf(" + crashRows + ") AS s_crashed"
 
-// sessionRow and sessionMerge produce the same columns as sessionInner from the sessions table (ClickHouse
+// sessionRow and sessionMerge produce the same columns as sessionInner from the visits table (ClickHouse
 // migration 00004): one row per visit and UTC day, filled by a materialized view. sessionRow reads a visit
 // that lies within one UTC day (read with FINAL), sessionMerge stitches the day rows of a visit across midnight
 // (GROUP BY session_id). Selected session-level dimensions are appended as <column> or any(<column>) AS d<i>.
@@ -268,11 +268,11 @@ func DefaultCatalog() *Catalog {
 			Details: "URL path of the visit's last pageview (empty for visits without one). Computed per visit from its actions, " +
 				"so breakdowns by exit page always use visit counting (pageviews = all pageviews of those visits)."},
 		attr("referrer_host", "Referrer", "Website the visitor came from; empty for direct traffic.", "Hostname of the referring website.", "referrer_host"),
-		attr("channel", "Channel", "Traffic channel: direct, search, social, ai_assistant, campaign, email, website or own_network.",
-			"Derived from campaign parameters and the referrer. own_network: the referrer is a page of another site of the same "+
+		attr("channel", "Channel", "Traffic channel: direct, search, social, ai_assistant, campaign, email, other_websites or own_websites.",
+			"Derived from campaign parameters and the referrer. own_websites: the referrer is a page of another website or app of the same "+
 				"organization (its domain, tracking host or an allowed host, or a subdomain of one; www. ignored, the most specific "+
-				"host wins); a referrer on the visit's own site counts as direct. own_network is decided at query time, so it also "+
-				"applies to past visits.", "channel"),
+				"host wins); a referrer on the visit's own website counts as direct. own_websites is decided at query time, so it also "+
+				"applies to past visits. other_websites: any other referring website (0.0.x: website, still accepted in filters).", channelStored),
 		// Derived at query time from stored columns (no column of their own): the registrable domain of the
 		// referrer of search / social visits, so l.facebook.com and m.facebook.com count as facebook.com.
 		attr("search_engine", "Search engine", "Search engine the visit came from, e.g. google.de; empty unless the channel is search.",
@@ -364,7 +364,7 @@ func (c *Catalog) dimension(id string) (d Dimension, args []any, ok bool) {
 		}
 		return visitPropDimension(id, key), nil, true
 	}
-	if d, ok := c.networkDimension(id); ok { // network.go: own_network channel, internal network dimensions
+	if d, ok := c.networkDimension(id); ok { // network.go: own_websites channel, internal network dimensions
 		return d, nil, true
 	}
 	d, ok = c.dimByID[id]

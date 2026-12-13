@@ -42,7 +42,7 @@ func TestOrgManagement(t *testing.T) {
 	opts := api.Options{
 		Sites: h.db, Names: h.db, Auth: auth.New(h.svc, nil), IAM: h.svc, Audit: &audit.Writer{Store: h.db}, Mail: h.mail,
 		BaseURL: "https://adnek.test", Version: "test", AuditLog: h.db, SiteWriter: h.db,
-		Orgs: h.db, OrgDefaults: h.db, AllowOrgCreate: true, SiteEvents: events, SitesChanged: func() { refreshed++ },
+		Orgs: h.db, CustomReports: h.db, AllowOrgCreate: true, SiteEvents: events, SitesChanged: func() { refreshed++ },
 	}
 	h.api = humatest.Wrap(t, api.Register(http.NewServeMux(), opts))
 	owner := h.login("owner@a.example")
@@ -91,23 +91,8 @@ func TestOrgManagement(t *testing.T) {
 		t.Errorf("get after rename = %v", m)
 	}
 
-	// Default site type: org:manage sets it alone (the name stays), /me and createSite
-	// without a profile use it, an explicit profile still wins. Sites go to Extra, so Org A's deletion below is unchanged.
-	if m := h.expect(http.StatusOK, h.do(analyst, http.MethodGet, path, nil)); m["default_site_profile"] != "website" {
-		t.Errorf("default profile before = %v", m)
-	}
-	h.expect(http.StatusForbidden, h.do(analyst, http.MethodPatch, path, map[string]any{"default_site_profile": "shop"}))
-	h.expect(http.StatusUnprocessableEntity, h.do(admin, http.MethodPatch, path, map[string]any{"default_site_profile": "blog"}))
-	if m := h.expect(http.StatusOK, h.do(admin, http.MethodPatch, path, map[string]any{"default_site_profile": "saas"})); m["name"] != "Org A2" || m["default_site_profile"] != "saas" {
-		t.Errorf("default profile set = %v", m)
-	}
-	extraPath := fmt.Sprintf("/api/v1/orgs/%d", extra)
-	h.expect(http.StatusOK, h.do(owner, http.MethodPatch, extraPath, map[string]any{"default_site_profile": "shop"}))
-	for _, o := range h.expect(http.StatusOK, h.do(owner, http.MethodGet, "/api/v1/me", nil))["orgs"].([]any) {
-		if o := o.(map[string]any); o["id"] == float64(extra) && o["default_site_profile"] != "shop" {
-			t.Errorf("me org = %v", o)
-		}
-	}
+	// Kind and preset: createSite seeds the features from the preset (never stored), the 0.0.x profile maps to kind
+	// and preset, and a group lists its websites and apps. Sites go to Extra, so Org A's deletion below is unchanged.
 	newSite := func(domain string, more map[string]any) map[string]any {
 		body := map[string]any{"org_id": extra, "name": domain, "domain": domain, "timezone": "UTC", "currency": "EUR"}
 		for k, v := range more {
@@ -115,12 +100,31 @@ func TestOrgManagement(t *testing.T) {
 		}
 		return h.expect(http.StatusCreated, h.do(owner, http.MethodPost, "/api/v1/sites", body))
 	}
-	if s := newSite("shop.extra.example", nil); s["profile"] != "shop" || !slices.Contains(s["modules"].([]any), any("ecommerce")) {
-		t.Errorf("site with the org default = %v / %v", s["profile"], s["modules"])
+	shop := newSite("shop.extra.example", map[string]any{"preset": "shop"})
+	if shop["kind"] != "website" || !slices.Contains(shop["features"].([]any), any("ecommerce")) || shop["preset"] != nil {
+		t.Errorf("shop preset = %v", shop)
 	}
-	if s := newSite("blog.extra.example", map[string]any{"profile": "website"}); s["profile"] != "website" {
-		t.Errorf("explicit profile = %v", s["profile"])
+	blog := newSite("blog.extra.example", map[string]any{"profile": "website"})
+	if blog["kind"] != "website" || slices.Contains(blog["features"].([]any), any("ecommerce")) || !slices.Contains(blog["features"].([]any), any("internal_search")) {
+		t.Errorf("legacy profile website = %v", blog)
 	}
+	if app := newSite("com.extra.app", map[string]any{"profile": "app"}); app["kind"] != "app" || !slices.Contains(app["features"].([]any), any("app")) {
+		t.Errorf("legacy profile app = %v", app)
+	}
+	h.expect(http.StatusUnprocessableEntity, h.do(owner, http.MethodPost, "/api/v1/sites",
+		map[string]any{"org_id": extra, "kind": "app", "preset": "shop", "name": "x", "domain": "com.extra.x", "timezone": "UTC", "currency": "EUR"}))
+	group := h.expect(http.StatusCreated, h.do(owner, http.MethodPost, "/api/v1/sites",
+		map[string]any{"org_id": extra, "kind": "group", "name": "Extra web", "site_ids": []any{shop["id"], blog["id"]}}))
+	if group["kind"] != "group" || len(group["site_ids"].([]any)) != 2 || group["domain"] != "" {
+		t.Errorf("group = %v", group)
+	}
+	h.expect(http.StatusUnprocessableEntity, h.do(owner, http.MethodPost, "/api/v1/sites",
+		map[string]any{"org_id": extra, "kind": "group", "name": "Too small", "site_ids": []any{shop["id"]}}))
+	groupPath := fmt.Sprintf("/api/v1/sites/%v", group["id"])
+	if g := h.expect(http.StatusOK, h.do(owner, http.MethodPatch, groupPath, map[string]any{"name": "Extra all", "site_ids": []any{shop["id"], blog["id"]}})); g["name"] != "Extra all" || g["kind"] != "group" {
+		t.Errorf("group patch = %v", g)
+	}
+	h.expect(http.StatusUnprocessableEntity, h.do(owner, http.MethodPatch, groupPath, map[string]any{"domain": "x.example"}))
 
 	// Delete: owner only, session only, typed confirmation, step-up.
 	h.expect(http.StatusForbidden, h.do(admin, http.MethodDelete, path, map[string]any{"confirm_name": "Org A2"}))

@@ -102,8 +102,6 @@ type Options struct {
 	// ResourceOrgs resolves the org of a resource addressed by id in the path, before it is read (row-level security
 	// scope of browser sessions); nil: such requests are scoped only once an authorization allowed them.
 	ResourceOrgs ResourceOrgStore
-	// OrgDefaults is the site type new sites of an org start as; nil: website.
-	OrgDefaults OrgDefaultsStore
 	// AllowOrgCreate (ADNEK_ALLOW_ORG_CREATE): every signed-in user may create organizations; else instance admins only.
 	AllowOrgCreate bool
 	// Tracking hosts (tracking_host.go, docs/tracking/multi-domain.md): the admin hosts a tracking host must not be
@@ -130,8 +128,8 @@ type Options struct {
 	// GDPR finds and exports data subjects, VisitDeleter erases them (gdpr.go); nil: those endpoints answer 503.
 	GDPR         GDPRSource
 	VisitDeleter VisitDeleter
-	// CustomReports stores saved Explorer reports, annotations and roll-ups (explore.go); nil: those endpoints answer
-	// 503 and roll-ups are not expanded.
+	// CustomReports stores saved Explorer reports, annotations and groups (explore.go); nil: those endpoints answer
+	// 503 and groups are not expanded.
 	CustomReports ReportStore
 	// SSO is single sign-on per organization (sso.go); nil (no ADNEK_SECRET_KEY): those endpoints answer 503.
 	SSO *sso.Service
@@ -160,9 +158,9 @@ type Site struct {
 	sites.Site
 	FirstEventAt *time.Time `json:"first_event_at" doc:"Time of the first received event; null if none yet"`
 	LastEventAt  *time.Time `json:"last_event_at" doc:"Time of the latest received event; null if none yet"`
-	Modules      []string   `json:"modules" nullable:"false" doc:"Feature modules that are on: ecommerce, funnels, behavior (transitions, engagement), performance (Web Vitals), search (site search), content (content tracking), insights, app (App reports: versions, installs, crashes). Off modules are hidden in the UI and left out of the snippet; their data is still collected and stays queryable."`
+	Features     []string   `json:"features" nullable:"false" doc:"Features that are on: ecommerce, funnels, behavior (transitions, engagement), performance (Web Vitals), internal_search (searches on the website or in the app), content (content tracking), insights, app (App reports: versions, installs, crashes). Off features are hidden in the UI and left out of the snippet; their data is still collected and stays queryable."`
 	// Snippet is set by getSite only (snippet.go).
-	Snippet string `json:"snippet,omitempty" doc:"getSite only: the tracking snippet of the site, built from its consent mode, feature modules, tracking host, allowed hosts and site group (docs/tracking/README.md); for apps the Flutter SDK setup. Every place that shows the snippet uses this one. Empty for roll-ups and in listings."`
+	Snippet string `json:"snippet,omitempty" doc:"getSite only: the tracking snippet of the site, built from its consent mode, features, tracking host, allowed hosts and site group (docs/tracking/README.md); for apps the Flutter SDK setup. Every place that shows the snippet uses this one. Empty for groups and in listings."`
 }
 
 // SiteOutput is the response of getSite.
@@ -322,7 +320,7 @@ func Register(mux *http.ServeMux, o Options) huma.API {
 					readable = append(readable, s)
 				}
 			}
-			readable = h.withRollups(ctx, p, orgID, readable) // explore.go
+			readable = h.withGroups(ctx, p, orgID, readable) // explore.go
 			if len(readable) > 0 {
 				h.touchOrg(ctx, p, orgID)
 				out.Body.Sites = append(out.Body.Sites, WithActivity(ctx, readable, h.activity, orgID)...)
@@ -339,12 +337,12 @@ func Register(mux *http.ServeMux, o Options) huma.API {
 		if err != nil {
 			return nil, err
 		}
-		list := h.withRollups(ctx, p, s.OrgID, []sites.Site{s}) // explore.go
+		list := h.withGroups(ctx, p, s.OrgID, []sites.Site{s}) // explore.go
 		if len(list) == 0 {
 			return nil, errNotFound("site")
 		}
 		out := &SiteOutput{Body: WithActivity(ctx, list, h.activity, s.OrgID)[0]}
-		if !out.Body.Rollup {
+		if out.Body.Kind != sites.KindGroup {
 			out.Body.Snippet = h.snippet(ctx, s)
 		}
 		return out, nil
@@ -361,7 +359,7 @@ func Register(mux *http.ServeMux, o Options) huma.API {
 		if err != nil {
 			return nil, err
 		}
-		in.Body.SiteIDs = scope.SiteIDs // roll-ups expanded to their members (explore.go)
+		in.Body.SiteIDs = scope.SiteIDs // groups expanded to their members (explore.go)
 		res, err := o.Engine.Run(ctx, scope, in.Body)
 		switch {
 		case errors.Is(err, semantic.ErrVisitorLevel):
@@ -458,14 +456,14 @@ func (h *handlers) querySites(ctx context.Context, ids []uint32) (semantic.Scope
 	}
 	scope.VisitorLevel = authz.VisitorLevel(p, rs...)
 	// Roll-ups report on their members: stats:read on every member, aggregates only.
-	expanded, isRollup, err := ExpandRollups(ctx, h.o.CustomReports, h.o.Sites, list, func(m sites.Site) bool {
+	expanded, isRollup, err := ExpandGroups(ctx, h.o.CustomReports, h.o.Sites, list, func(m sites.Site) bool {
 		return authz.Decide(p, authz.StatsRead, authz.Site(m.OrgID, m.ID, m.VisitorLogEnabled)).Allowed()
 	})
 	switch {
-	case errors.Is(err, ErrRollupDenied):
+	case errors.Is(err, ErrGroupMemberDenied):
 		return scope, problem(http.StatusForbidden, authz.ReasonRole, err.Error())
 	case err != nil:
-		slog.ErrorContext(ctx, "expand roll-ups", "err", err)
+		slog.ErrorContext(ctx, "expand groups", "err", err)
 		return scope, huma.Error500InternalServerError("could not check site access")
 	case isRollup:
 		scope.SiteIDs, scope.VisitorLevel = nil, false
@@ -505,8 +503,8 @@ func WithActivity(ctx context.Context, list []sites.Site, activity sites.Activit
 	if activity != nil {
 		ids := make([]uint32, 0, len(list)) // a site still waiting for its first event refreshes within 5 s (e2e D2)
 		for _, s := range list {
-			if s.Rollup && s.RollupSiteIDs != nil { // never tracked: its members are asked for instead
-				ids = append(ids, *s.RollupSiteIDs...)
+			if s.SiteIDs != nil { // a group is never tracked: its members are asked for instead
+				ids = append(ids, *s.SiteIDs...)
 			} else {
 				ids = append(ids, s.ID)
 			}
@@ -518,12 +516,12 @@ func WithActivity(ctx context.Context, list []sites.Site, activity sites.Activit
 	}
 	out := make([]Site, len(list))
 	for i, s := range list {
-		out[i].Site, out[i].Modules = s, s.ModuleList()
+		out[i].Site, out[i].Features = s, s.FeatureList()
 		if a, ok := act[s.ID]; ok {
 			out[i].FirstEventAt, out[i].LastEventAt = &a.FirstEventAt, &a.LastEventAt
 		}
-		if s.Rollup && s.RollupSiteIDs != nil { // a roll-up's activity spans its members'
-			out[i].FirstEventAt, out[i].LastEventAt = rollupActivity(act, *s.RollupSiteIDs)
+		if s.SiteIDs != nil { // a group's activity spans its members'
+			out[i].FirstEventAt, out[i].LastEventAt = rollupActivity(act, *s.SiteIDs)
 		}
 	}
 	return out

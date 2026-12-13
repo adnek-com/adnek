@@ -28,8 +28,8 @@ func appHarness(t *testing.T, mode string) (*http.ServeMux, *fakePub, time.Time)
 	pub := &fakePub{}
 	mux := http.NewServeMux()
 	New(Options{
-		Sites: fakeSites{1: {ID: 1, OrgID: 9, Domain: "com.example.shop", Profile: sites.ProfileApp, Privacy: &priv},
-			2: {ID: 2, OrgID: 9, Domain: "shop.de", Profile: sites.ProfileWebsite, Privacy: &priv}},
+		Sites: fakeSites{1: {ID: 1, OrgID: 9, Domain: "com.example.shop", Kind: sites.KindApp, Privacy: &priv},
+			2: {ID: 2, OrgID: 9, Domain: "shop.de", Kind: sites.KindWebsite, Privacy: &priv}},
 		Salts: &fakeSalts{}, Publisher: pub, Log: slog.New(slog.NewTextHandler(io.Discard, nil)),
 		Now: func() time.Time { return now },
 	}).Routes(mux)
@@ -334,7 +334,7 @@ func TestAppRateLimitPerInstall(t *testing.T) {
 	pub := &fakePub{}
 	mux := http.NewServeMux()
 	New(Options{
-		Sites: fakeSites{1: {ID: 1, OrgID: 9, Domain: "com.example.shop", Profile: sites.ProfileApp, Privacy: &priv},
+		Sites: fakeSites{1: {ID: 1, OrgID: 9, Domain: "com.example.shop", Kind: sites.KindApp, Privacy: &priv},
 			2: {ID: 2, OrgID: 9, Domain: "shop.de", Privacy: &priv}},
 		Salts: &fakeSalts{}, Publisher: pub, Log: slog.New(slog.NewTextHandler(io.Discard, nil)),
 		Now: func() time.Time { return now }, Rate: 1, Burst: 2, // per client: 2 events; per address for apps: 40

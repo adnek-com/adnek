@@ -238,8 +238,8 @@ func TestUpdateSite(t *testing.T) {
 	if resp.Code != http.StatusOK || !strings.Contains(resp.Body.String(), `"visitor_log_enabled":false`) || store.m[1].VisitorLogEnabled || *refreshed != 2 {
 		t.Errorf("visitor log off = %d (refreshed %d): %s", resp.Code, *refreshed, resp.Body)
 	}
-	resp = api.Patch("/api/v1/sites/1", bearer("admin1"), map[string]any{"ecommerce_enabled": true})
-	if resp.Code != http.StatusOK || !strings.Contains(resp.Body.String(), `"ecommerce_enabled":true`) || !store.m[1].EcommerceEnabled || *refreshed != 3 {
+	resp = api.Patch("/api/v1/sites/1", bearer("admin1"), map[string]any{"features": []string{"ecommerce", "search"}})
+	if resp.Code != http.StatusOK || !strings.Contains(resp.Body.String(), `"features":["ecommerce","internal_search"]`) || !store.m[1].HasFeature(sites.FeatureEcommerce) || *refreshed != 3 {
 		t.Errorf("ecommerce on = %d (refreshed %d): %s", resp.Code, *refreshed, resp.Body)
 	}
 	_, _ = store.AddSite(t.Context(), 1, sites.Site{Name: "Other", Domain: "other.example"})

@@ -96,7 +96,7 @@ func TestTrackingHost(t *testing.T) {
 
 func TestAppSiteDomain(t *testing.T) {
 	for in, want := range map[string]string{"com.example.shop": "com.example.shop", "Com.Example.My_App": "com.example.my_app"} {
-		s := Site{Name: "App", Domain: in, Profile: ProfileApp}
+		s := Site{Name: "App", Domain: in, Kind: KindApp}
 		if err := s.Normalize(); err != nil || s.Domain != want {
 			t.Errorf("app domain %q = %q, %v; want %q", in, s.Domain, err, want)
 		}
@@ -104,9 +104,9 @@ func TestAppSiteDomain(t *testing.T) {
 	if err := (&Site{Name: "Web", Domain: "a_b.example"}).Normalize(); !errors.Is(err, ErrInvalidSite) {
 		t.Errorf("website with underscore domain: %v", err)
 	}
-	var s Site
-	if err := s.ApplyProfile(ProfileApp); err != nil || !s.HasModule(ModuleApp) || s.HasModule(ModuleEcommerce) {
-		t.Errorf("app profile: %v %v", s.ModuleList(), err)
+	s := Site{Kind: KindApp}
+	if err := s.ApplyPreset(""); err != nil || !s.HasFeature(FeatureApp) || s.HasFeature(FeatureEcommerce) {
+		t.Errorf("app features: %v %v", s.FeatureList(), err)
 	}
 	p := DefaultPrivacy()
 	p.AllowedHosts = []string{"com.example.my_app"}

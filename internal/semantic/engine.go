@@ -24,7 +24,7 @@ type Engine struct {
 	goals   *orgCache[sites.Goal]             // nil until UseGoals
 	calcs   *orgCache[sites.CalculatedMetric] // nil until UseCalculatedMetrics (calcmetrics.go)
 	sites   SiteSource                        // nil until UseSites (currency check, ecommerce.go)
-	network OrgSiteSource                     // nil until UseNetwork (own_network channel, site network: network.go)
+	network OrgSiteSource                     // nil until UseNetwork (own_websites channel, own-website traffic: network.go)
 	zones   SiteLister                        // nil until UseSiteZones (local-day rollups of sites outside UTC: rollup.go)
 }
 
@@ -126,7 +126,7 @@ func (e *Engine) queryContext(ctx context.Context) (context.Context, context.Can
 		// ponytail: fixed per-query limits; make them configurable next to the timeout if a deployment needs it.
 		"max_bytes_before_external_group_by": 1 << 30,
 		"max_memory_usage":                   4 << 30,
-		// Session mode over the sessions table reads with FINAL: its key includes the visit day, so a key never
+		// Session mode over the visits table reads with FINAL: its key includes the visit day, so a key never
 		// spans two (monthly) partitions, and WHERE must filter merged rows, not the parts before merging.
 		"do_not_merge_across_partitions_select_final": 1,
 		"optimize_move_to_prewhere_if_final":          0,

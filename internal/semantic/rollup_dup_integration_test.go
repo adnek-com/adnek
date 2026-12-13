@@ -17,7 +17,7 @@ import (
 )
 
 // TestIntegrationRollupDuplicates is the backend review's B1 scenario: a pageview stored twice by a queue redelivery
-// after a successful INSERT (another insert token). The rollup must not freeze the duplicate: the sessions table keeps
+// after a successful INSERT (another insert token). The rollup must not freeze the duplicate: the visits table keeps
 // it until `adnek repair-sessions`, which rebuilds the day and bumps its token, so the rollup is recomputed and agrees
 // with the live path (rebuilt from events, where ClickHouse merged the duplicate away). A GDPR erasure then leaves no
 // older rollup generation behind (B12).

@@ -41,7 +41,7 @@ func (s *Site) Normalize() error {
 		return fmt.Errorf("%w: name must be 1 to %d characters", ErrInvalidSite, MaxSiteName)
 	}
 	normalize := NormalizeDomain
-	if s.Profile == ProfileApp {
+	if s.Kind == KindApp {
 		normalize = NormalizeAppID
 	}
 	d, err := normalize(s.Domain)
@@ -65,7 +65,7 @@ func (s *Site) Normalize() error {
 	if !ValidCurrency(s.Currency) {
 		return fmt.Errorf("%w: unknown currency %q (ISO 4217 code, e.g. EUR)", ErrInvalidSite, s.Currency)
 	}
-	return s.normalizeModules()
+	return s.normalizeFeatures()
 }
 
 // normalizeTrackingHost normalises TrackingHost like a domain and checks that it shares the site domain's

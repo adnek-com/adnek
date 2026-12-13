@@ -6,11 +6,11 @@ import (
 )
 
 // gdprTables hold rows of a visit: actions, visit rows (one per visit and UTC day) and ecommerce lines.
-var gdprTables = []string{"events", "sessions", "ecommerce_items"}
+var gdprTables = []string{"events", "visits", "ecommerce_items"}
 
 // DeleteVisits erases the visits sessionIDs of a site (GDPR erasure, docs/privacy-and-compliance.md) from every table that
 // holds visit data. Each lightweight DELETE waits until the rows are masked (lightweight_deletes_sync), so reports
-// stop showing them when this returns; sessions loses every day row of the visits, so no partial aggregate of a
+// stop showing them when this returns; visits loses every day row of the visits, so no partial aggregate of a
 // visit survives. APPLY DELETED MASK then rewrites the affected parts in the background, so the rows are
 // physically gone soon instead of at some later merge (old partitions may never merge again).
 // ponytail: synchronous in the request; a very large table can take minutes per DELETE. Upgrade path: a

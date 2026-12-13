@@ -119,7 +119,7 @@ func TestEvents(t *testing.T) {
 			}
 		}
 	}
-	for _, ch := range []string{"direct", "search", "social", "ai_assistant", "campaign", "email", "website"} {
+	for _, ch := range []string{"direct", "search", "social", "ai_assistant", "campaign", "email", "other_websites"} {
 		if channels[ch] == 0 {
 			t.Errorf("channel %s never generated (got %v)", ch, channels)
 		}

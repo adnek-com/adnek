@@ -180,7 +180,7 @@ func TestOAuthGates(t *testing.T) {
 		return out
 	}
 	// The analyst's role covers every tool: all stay listed although the token only has sites:read (step-up).
-	if got := names("sites-only"); !slices.Equal(got, []string{"get_catalog", "get_insights", "get_realtime", "get_site_network", "list_sites", "query"}) {
+	if got := names("sites-only"); !slices.Equal(got, []string{"get_catalog", "get_insights", "get_own_website_traffic", "get_realtime", "list_sites", "query"}) {
 		t.Errorf("analyst tools = %v", got)
 	}
 	// A member without site grants holds neither sites:read nor stats:read.

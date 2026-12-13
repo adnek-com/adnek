@@ -35,10 +35,10 @@ func TestChannel(t *testing.T) {
 		{"facebook link shim", "l.facebook.com", "shop.de", "", "", "", ChannelSocial},
 		{"t.co", "t.co", "shop.de", "", "", "", ChannelSocial},
 		{"pinterest ccTLD", "pinterest.de", "shop.de", "", "", "", ChannelSocial},
-		{"not a brand lookalike", "google.example.com", "shop.de", "", "", "", ChannelWebsite},
-		{"googleusercontent", "googleusercontent.com", "shop.de", "", "", "", ChannelWebsite},
-		{"other site", "heise.de", "shop.de", "", "", "", ChannelWebsite},
-		{"parent of page is external", "shop.de", "blog.shop.de", "", "", "", ChannelWebsite},
+		{"not a brand lookalike", "google.example.com", "shop.de", "", "", "", ChannelOtherWebsites},
+		{"googleusercontent", "googleusercontent.com", "shop.de", "", "", "", ChannelOtherWebsites},
+		{"other site", "heise.de", "shop.de", "", "", "", ChannelOtherWebsites},
+		{"parent of page is external", "shop.de", "blog.shop.de", "", "", "", ChannelOtherWebsites},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if got := Channel(tc.ref, tc.page, tc.src, tc.med, tc.campaign); got != tc.want {
@@ -194,7 +194,7 @@ func TestEnrichInternalReferrer(t *testing.T) {
 		{"https://app.example.com/", "https://shop.example.net/cart", "", ChannelDirect},
 		{"https://example.com/", "https://accounts.google.com/o/oauth2", "", ChannelDirect}, // would be search
 		{"https://example.com/", "https://www.google.com/", "", ChannelSearch},
-		{"https://example.com/", "https://docs.example.com/", "", ChannelWebsite},                       // own_network at query time
+		{"https://example.com/", "https://docs.example.com/", "", ChannelOtherWebsites},                 // own_websites at query time
 		{"https://example.com/", "https://www.example.com/", "?utm_source=newsletter", ChannelCampaign}, // campaigns win
 	} {
 		ev := e.Enrich(event.Raw{OrgID: 7, SiteID: 1, URL: c.page + c.utm, Referrer: c.ref})
@@ -203,10 +203,10 @@ func TestEnrichInternalReferrer(t *testing.T) {
 		}
 	}
 	// Unknown site: the page-host rule.
-	if ev := e.Enrich(event.Raw{OrgID: 7, SiteID: 9, URL: "https://app.example.com/", Referrer: "https://www.example.com/"}); ev.Channel != ChannelWebsite {
+	if ev := e.Enrich(event.Raw{OrgID: 7, SiteID: 9, URL: "https://app.example.com/", Referrer: "https://www.example.com/"}); ev.Channel != ChannelOtherWebsites {
 		t.Errorf("unknown site: channel %q, want website", ev.Channel)
 	}
-	if got := Channel("www.example.com", "app.example.com", "", "", ""); got != ChannelWebsite {
+	if got := Channel("www.example.com", "app.example.com", "", "", ""); got != ChannelOtherWebsites {
 		t.Errorf("Channel without site context = %q, want website (no site hosts known)", got)
 	}
 }

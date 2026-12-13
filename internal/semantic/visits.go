@@ -58,7 +58,7 @@ type Visit struct {
 	Downloads         uint64      `json:"downloads"`
 	EntryPage         string      `json:"entry_page"`
 	ExitPage          string      `json:"exit_page" doc:"Path of the last pageview; empty without pageviews."`
-	Channel           string      `json:"channel" doc:"direct, search, social, ai_assistant, campaign, email, website or own_network (referred by another site of the organization); empty means direct."`
+	Channel           string      `json:"channel" doc:"direct, search, social, ai_assistant, campaign, email, other_websites or own_websites (referred by another website or app of the organization); empty means direct."`
 	ReferrerHost      string      `json:"referrer_host"`
 	UTMSource         string      `json:"utm_source"`
 	UTMMedium         string      `json:"utm_medium"`
@@ -288,7 +288,7 @@ func visitGoals(ids []int64, goals map[int64]sites.Goal) ([]VisitGoal, *float64)
 	return out, rev
 }
 
-// visitConds turns filters into conditions on visit rows (sessions table), like transitions: visit-level filters
+// visitConds turns filters into conditions on visit rows (visits table), like transitions: visit-level filters
 // compare the visit's column; event-level filters keep visits with a matching action (page/url/title: a matching
 // pageview; negative ops: visits without one) and never remove single actions.
 func (c *Catalog) visitConds(orgID, siteID uint32, start, end time.Time, filters []Filter) ([]string, []any, error) {
@@ -322,7 +322,7 @@ func (c *Catalog) visitConds(orgID, siteID uint32, start, end time.Time, filters
 // Visits returns one page of the visits of site siteID that started in the range and match the filters,
 // newest first (keyset paging on start and visit).
 //
-// ponytail: two queries per page (visit ids from the sessions table, then their summaries from events). A visit
+// ponytail: two queries per page (visit ids from the visits table, then their summaries from events). A visit
 // list of the busiest sites over a long range sorts all matching visits for the first page; narrow the range or add
 // filters if that hits the query timeout.
 func (v *VisitLog) Visits(ctx context.Context, orgID, siteID uint32, q VisitsQuery) (*VisitList, error) {

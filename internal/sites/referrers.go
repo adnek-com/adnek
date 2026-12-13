@@ -9,7 +9,7 @@ import "strings"
 // specific matching host among the domain, the tracking host and the allowed hosts of org's sites (each with its
 // subdomains; "www." is ignored), the same rule as the site network (semantic/network.go); a host that matches no
 // site belongs to s when it is under the registrable domain of s's domain (www, app and timer of example.com are one
-// brand). A referrer of another site of the org is not internal: it keeps its referrer and so the own_network
+// brand). A referrer of another site of the org is not internal: it keeps its referrer and so the own_websites
 // channel. org lists the sites of s's organization; s may be among them.
 func InternalReferrer(s Site, org []Site, ref string) bool {
 	ref = refHost(ref)
@@ -38,7 +38,7 @@ func InternalReferrer(s Site, org []Site, ref string) bool {
 	}
 	match(s)
 	for _, o := range org {
-		if o.ID != s.ID && !o.Rollup {
+		if o.ID != s.ID && o.Kind != KindGroup {
 			match(o)
 		}
 	}

@@ -18,7 +18,7 @@ import (
 )
 
 // TestIntegrationApps checks app analytics on a real ClickHouse: installs are passive, the app counters and crash-free
-// shares agree between raw events and the sessions table, and an exception group reads its latest stack sample.
+// shares agree between raw events and the visits table, and an exception group reads its latest stack sample.
 func TestIntegrationApps(t *testing.T) {
 	ctx := t.Context()
 	ctr, err := tcclickhouse.Run(ctx, "clickhouse/clickhouse-server:25.8-alpine",

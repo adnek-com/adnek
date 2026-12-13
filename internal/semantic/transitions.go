@@ -39,7 +39,7 @@ type Transitions struct {
 // TransitionGroup is one kind of step (and channel, for entrances) with its top items.
 type TransitionGroup struct {
 	Kind        string           `json:"kind" enum:"page,site_search,entrance,outlink,download,exit"`
-	Channel     string           `json:"channel,omitempty" doc:"Entrances only: the visit's channel (direct, search, social, ai_assistant, campaign, email, website, own_network)."`
+	Channel     string           `json:"channel,omitempty" doc:"Entrances only: the visit's channel (direct, search, social, ai_assistant, campaign, email, other_websites, own_websites)."`
 	Count       uint64           `json:"count"`
 	Share       float64          `json:"share" doc:"count / pageviews (0-1, 4 decimals)."`
 	Items       []TransitionItem `json:"items" nullable:"false" doc:"Top values: page paths, site-search keywords, referrer hosts (campaign and email entrances: campaign name), outlink hosts or download URLs. Empty for exits."`

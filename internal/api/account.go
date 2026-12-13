@@ -58,8 +58,6 @@ type MeOrg struct {
 	Role        string   `json:"role"`
 	VisitorData bool     `json:"visitor_data"`
 	Permissions []string `json:"permissions" nullable:"false" doc:"Effective org-wide permissions (role ∩ token scopes)"`
-	// DefaultSiteProfile: the site type Add site preselects.
-	DefaultSiteProfile string `json:"default_site_profile" enum:"website,shop,saas,landing,app" doc:"Site type new sites of the org start as"`
 	// SSORequired: members must sign in through the org's SSO connection.
 	SSORequired bool `json:"sso_required" doc:"Sessions: the org requires single sign-on from you and this session did not come from its connection; continue at GET /api/v1/auth/sso/start"`
 }
@@ -584,7 +582,7 @@ func (h *handlers) me(ctx context.Context, p authz.Principal) (*MeOutput, error)
 	slices.Sort(orgs)
 	for _, id := range orgs {
 		m := p.Grants.Orgs[id]
-		mo := MeOrg{ID: id, Role: string(m.Role), VisitorData: m.VisitorData, Permissions: []string{}, DefaultSiteProfile: h.orgDefaultProfile(ctx, id)}
+		mo := MeOrg{ID: id, Role: string(m.Role), VisitorData: m.VisitorData, Permissions: []string{}}
 		mo.SSORequired = p.Policies[id].SSORequired && p.Cred.Type == authz.CredSession && p.SSOOrgID != id
 		for _, perm := range m.Role.Permissions(m.VisitorData) {
 			if p.Cred.Scopes == nil || authz.Covers(p.Cred.Scopes, perm) {

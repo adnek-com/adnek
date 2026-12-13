@@ -1,7 +1,7 @@
 package semantic
 
 // Ecommerce metrics and product dimensions. Order and cart totals are event rows
-// (type order / cart_update, columns revenue and order_id), visit counters live in the sessions table (s_ord,
+// (type order / cart_update, columns revenue and order_id), visit counters live in the visits table (s_ord,
 // s_cart, s_rev); product dimensions and item metrics read ecommerce_items ("items mode", compileItems).
 
 import (

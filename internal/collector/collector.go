@@ -345,7 +345,7 @@ func (c *Collector) publish(w http.ResponseWriter, r *http.Request, ps []payload
 		if site.Group != nil && site.Group.Cookieless { // site groups: one cookieless id across the group's sites
 			vid = groupVisitorID(salt, site.Group.ID, ip, ua)
 		}
-		if site.Profile == sites.ProfileApp && !p.Consent && vidRe.MatchString(p.VID) { // per-launch id, never stored raw
+		if site.Kind == sites.KindApp && !p.Consent && vidRe.MatchString(p.VID) { // per-launch id, never stored raw
 			vid = appVisitorID(salt, p.Site, p.VID)
 		}
 		cookieless := vid // alias.go

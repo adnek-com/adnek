@@ -262,18 +262,14 @@ func (db *DB) RollupsByIDs(ctx context.Context, siteIDs []uint32) (map[uint32][]
 	return out, nil
 }
 
-// ListTrackedSitesWithPrivacy is ListSitesWithPrivacy without roll-ups: the collector's registry, so events for a
-// roll-up id are rejected like those for an unknown site.
+// ListTrackedSitesWithPrivacy is ListSitesWithPrivacy without groups: the collector's registry, so events for a
+// group id are rejected like those for an unknown site.
 func (db *DB) ListTrackedSitesWithPrivacy(ctx context.Context) ([]sites.Site, error) {
 	list, err := db.ListSitesWithPrivacy(ctx)
 	if err != nil {
 		return nil, err
 	}
-	rollups, err := db.q.RollupIDs(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("list roll-ups: %w", err)
-	}
-	return slices.DeleteFunc(list, func(s sites.Site) bool { return slices.Contains(rollups, int32(s.ID)) }), nil
+	return slices.DeleteFunc(list, func(s sites.Site) bool { return s.Kind == sites.KindGroup }), nil
 }
 
 // CreateRollup stores a roll-up of s.OrgID (name, timezone, currency of s) over members, all real sites of that org;
@@ -309,7 +305,7 @@ func (db *DB) UpdateRollup(ctx context.Context, s sites.Site, memberIDs []uint32
 		if n == 0 {
 			return fmt.Errorf("%w: not a roll-up of this organization", sites.ErrInvalidRollup)
 		}
-		if err := q.ClearRollupMembers(ctx, pgdb.ClearRollupMembersParams{OrgID: oid, RollupID: sid}); err != nil {
+		if err := q.ClearRollupMembers(ctx, pgdb.ClearRollupMembersParams{OrgID: oid, GroupID: sid}); err != nil {
 			return err
 		}
 		return setMembers(ctx, q, oid, sid, memberIDs)

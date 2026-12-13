@@ -11,7 +11,7 @@ import (
 	"time"
 )
 
-// Site is a tracked website/app.
+// Site is a website, an app or a group of them (Kind); "site" is the technical word for all three.
 type Site struct {
 	ID       uint32 `json:"id"`
 	OrgID    uint32 `json:"org_id"`
@@ -25,18 +25,14 @@ type Site struct {
 	TrackingHost string `json:"tracking_host" doc:"First-party host that serves adnek.js and receives the events of this site, e.g. adnek.example.com for www.example.com; empty: the adnek host of ADNEK_BASE_URL. Must share the site domain's registrable domain."`
 	// TrackingHostStrict: the collector drops events for this site that do not arrive via TrackingHost.
 	TrackingHostStrict bool `json:"tracking_host_strict" doc:"Accept events for this site only when they arrive via tracking_host (dropped otherwise, reason tracking_host)."`
-	// EcommerceEnabled shows the Ecommerce reports; tracking works either way.
-	// Since migration 00028 it mirrors the ecommerce module (SetModules keeps both in step).
-	EcommerceEnabled bool `json:"ecommerce_enabled" doc:"Whether the ecommerce module is on, i.e. the UI shows the Ecommerce reports (Sales, Products, Categories, Orders). Same as modules containing ecommerce. Ecommerce events are accepted either way."`
-	// Profile is what the site is (modules.go): it seeded the modules and sets the initial navigation state.
-	Profile string `json:"profile" enum:"website,shop,saas,landing,app" doc:"What the site is: website, shop, saas, landing or app (a mobile or desktop app; its domain and hosts are app ids). Chosen at creation; it seeded the modules and the initial navigation."`
-	// Modules are the feature modules that are on, comma-separated in display order (a string keeps Site
-	// comparable; api.Site lists them). Use ModuleList, HasModule, SetModules.
-	Modules string `json:"-"`
-	// Rollup marks a roll-up: a virtual site that reports on RollupSiteIDs. Set by the API
-	// (api.MarkRollups), unset in the store's site rows. A pointer keeps Site comparable.
-	Rollup        bool      `json:"rollup,omitempty" doc:"A roll-up: a virtual site that reports on the sites in rollup_site_ids; it is never tracked."`
-	RollupSiteIDs *[]uint32 `json:"rollup_site_ids,omitempty" doc:"Roll-ups only: the member sites, all of the roll-up's organization."`
+	// Kind is what the site is (features.go): website, app or group. Chosen at creation, never changed.
+	Kind string `json:"kind" enum:"website,app,group" doc:"What it is: website, app (a mobile or desktop app; its domain and hosts are app ids) or group (a saved set of websites and apps reported together, listed in site_ids; never tracked, no domain). Chosen at creation."`
+	// Features are the features that are on, comma-separated in display order (a string keeps Site comparable;
+	// api.Site lists them). Use FeatureList, HasFeature, SetFeatures.
+	Features string `json:"-"`
+	// SiteIDs are a group's members. Set by the API (api.MarkGroups), unset in the store's site rows. A pointer keeps
+	// Site comparable.
+	SiteIDs *[]uint32 `json:"site_ids,omitempty" doc:"Groups only: the websites and apps in the group (site ids), all of the group's organization."`
 	// SearchParams are the query parameters that mark a pageview as a site search;
 	// comma-separated, lower case (a string keeps Site comparable); loaded for the registry, "" elsewhere.
 	SearchParams string `json:"-"`

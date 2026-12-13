@@ -48,7 +48,7 @@ func TestDeleteSiteEventsIntegration(t *testing.T) {
 	if err := db.DeleteSiteEvents(ctx, 1, 1); err != nil {
 		t.Fatal(err)
 	}
-	for _, table := range []string{"events", "sessions"} { // sessions: filled by sessions_mv, one row per visit and day
+	for _, table := range []string{"events", "visits"} { // visits: filled by visits_mv, one row per visit and day
 		count := func(org, site uint32) (n uint64) {
 			if err := db.Conn.QueryRow(ctx, "SELECT count() FROM "+table+" WHERE org_id = ? AND site_id = ?", org, site).Scan(&n); err != nil {
 				t.Fatal(err)

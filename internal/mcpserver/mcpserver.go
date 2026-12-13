@@ -64,8 +64,8 @@ type Options struct {
 	// run_funnel are not offered.
 	Funnels   FunnelStore
 	RunFunnel semantic.FunnelFunc
-	// Explore reads saved reports and roll-ups and writes annotations (explore.go); nil: list_reports,
-	// list_annotations and create_annotation are not offered and roll-ups are not expanded. Audit records annotations
+	// Explore reads saved reports and groups and writes annotations (explore.go); nil: list_reports,
+	// list_annotations and create_annotation are not offered and groups are not expanded. Audit records annotations
 	// and visitor-level reads (visits.read).
 	Explore ExploreStore
 	Audit   *audit.Writer
@@ -98,7 +98,7 @@ var toolPerms = map[string]authz.Permission{
 	"get_realtime": authz.StatsRead, "list_goals": authz.StatsRead, "list_segments": authz.StatsRead,
 	"get_transitions": authz.StatsRead, "list_funnels": authz.StatsRead, "run_funnel": authz.StatsRead,
 	"get_insights": authz.StatsRead, "list_reports": authz.StatsRead, "list_annotations": authz.StatsRead,
-	"create_annotation": authz.AnnotationsWrite, "get_site_network": authz.StatsRead,
+	"create_annotation": authz.AnnotationsWrite, "get_own_website_traffic": authz.StatsRead,
 	"list_site_groups": authz.StatsRead, "get_group_journeys": authz.StatsRead, "list_event_props": authz.StatsRead,
 }
 
@@ -162,7 +162,7 @@ func Handler(o Options) http.Handler {
 	readOnly := &mcp.ToolAnnotations{ReadOnlyHint: true, IdempotentHint: true}
 	mcp.AddTool(srv, &mcp.Tool{
 		Name: "list_sites", Title: "List sites", Annotations: readOnly,
-		Description: "List the websites/apps (sites) tracked in your organization with id, name, domain, timezone, currency (ISO 4217 of revenue values) and first_event_at/last_event_at (null = no data received yet; query only within that range), profile (website, shop, saas, landing, app) and modules (the feature areas that are on, e.g. ecommerce, funnels, performance; data of off modules is still collected and queryable). Use the id in query's site_ids and the timezone as query's timezone.",
+		Description: "List the websites and apps (sites) of your organization, and its groups, with id (site_id), name, domain (an app id for apps), timezone, currency (ISO 4217 of revenue values), first_event_at/last_event_at (null = no data received yet; query only within that range), kind (website, app or group; a group reports on the websites and apps in site_ids) and features (the report areas that are on, e.g. ecommerce, funnels, internal_search; data of off features is still collected and queryable). Use the id in query's site_ids and the timezone as query's timezone.",
 	}, t.listSites)
 	mcp.AddTool(srv, &mcp.Tool{
 		Name: "get_catalog", Title: "Get metric and dimension catalog", Annotations: readOnly,
@@ -181,7 +181,7 @@ func Handler(o Options) http.Handler {
 	t.addFunnels(srv, readOnly)
 	t.addSegments(srv, readOnly)
 	t.addExplore(srv, readOnly)
-	t.addNetwork(srv, readOnly) // network.go: get_site_network
+	t.addNetwork(srv, readOnly) // network.go: get_own_website_traffic
 	t.addGroups(srv, readOnly)  // groups.go: list_site_groups, get_group_journeys, list_group_funnels, run_group_funnel
 	srv.AddReceivingMiddleware(filterTools, scopeTenant)
 
@@ -411,8 +411,8 @@ func (t tools) listSites(ctx context.Context, req *mcp.CallToolRequest, _ struct
 			readable = append(readable, s)
 		}
 	}
-	if t.o.Explore != nil { // roll-ups: rollup + rollup_site_ids, only when every member is readable (explore.go)
-		readable = api.MarkRollups(ctx, t.o.Explore, t.o.Sites, p.OrgID, readable, func(s sites.Site) bool {
+	if t.o.Explore != nil { // groups: kind group + site_ids, only when every member is readable (explore.go)
+		readable = api.MarkGroups(ctx, t.o.Explore, t.o.Sites, p.OrgID, readable, func(s sites.Site) bool {
 			return authz.Decide(p, authz.StatsRead, authz.Site(s.OrgID, s.ID, s.VisitorLogEnabled)).Allowed()
 		})
 	}
@@ -471,7 +471,7 @@ func (t tools) query(ctx context.Context, req *mcp.CallToolRequest, in QueryInpu
 		rs = append(rs, authz.Site(s.OrgID, s.ID, s.VisitorLogEnabled))
 	}
 	scope.VisitorLevel = authz.VisitorLevel(p, rs...)
-	if members, rollup, err := t.expand(ctx, p, list); err != nil { // roll-ups: members, aggregates only (explore.go)
+	if members, rollup, err := t.expand(ctx, p, list); err != nil { // groups: members, aggregates only (explore.go)
 		return nil, semantic.Result{}, err
 	} else if rollup {
 		scope.SiteIDs, scope.VisitorLevel = nil, false

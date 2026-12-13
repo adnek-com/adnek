@@ -16,13 +16,13 @@ import (
 
 // Channels.
 const (
-	ChannelDirect      = "direct"
-	ChannelSearch      = "search"
-	ChannelSocial      = "social"
-	ChannelAIAssistant = "ai_assistant"
-	ChannelCampaign    = "campaign"
-	ChannelEmail       = "email"
-	ChannelWebsite     = "website"
+	ChannelDirect        = "direct"
+	ChannelSearch        = "search"
+	ChannelSocial        = "social"
+	ChannelAIAssistant   = "ai_assistant"
+	ChannelCampaign      = "campaign"
+	ChannelEmail         = "email"
+	ChannelOtherWebsites = "other_websites" // "website" before 0.1.0 (still in stored visits, semantic.channelStored)
 )
 
 // InternalHosts decides whether a referrer host is internal to a site (e.g. *sites.Registry, sites.InternalReferrer):
@@ -204,7 +204,7 @@ func classify(referrerHost, utmSource, utmMedium, utmCampaign string, internal f
 	case inSet(ref, socialHosts) || hasBrand(ref, socialBrands):
 		return ChannelSocial
 	}
-	return ChannelWebsite
+	return ChannelOtherWebsites
 }
 
 // normHost lowercases and strips a leading "www." and a trailing dot.

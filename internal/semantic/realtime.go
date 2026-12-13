@@ -104,7 +104,7 @@ func (e *Engine) Realtime(ctx context.Context, orgID, siteID uint32, now time.Ti
 	if err := top("SELECT path AS d, uniq(visitor_id) AS v"+scope+" AND type = 'pageview' GROUP BY d ORDER BY v DESC, d LIMIT ?", &out.TopPages); err != nil {
 		return nil, fmt.Errorf("realtime pages: %w", err)
 	}
-	if err := top("SELECT channel AS d, uniq(visitor_id) AS v"+scope+" GROUP BY d ORDER BY v DESC, d LIMIT ?", &out.TopChannels); err != nil {
+	if err := top("SELECT "+channelStored+" AS d, uniq(visitor_id) AS v"+scope+" GROUP BY d ORDER BY v DESC, d LIMIT ?", &out.TopChannels); err != nil {
 		return nil, fmt.Errorf("realtime channels: %w", err)
 	}
 	if err := top("SELECT country AS d, uniq(visitor_id) AS v"+scope+" GROUP BY d ORDER BY v DESC, d LIMIT ?", &out.TopCountries); err != nil {
@@ -120,7 +120,7 @@ func (e *Engine) Realtime(ctx context.Context, orgID, siteID uint32, now time.Ti
 		a.TS = a.TS.UTC()
 		out.Feed = append(out.Feed, a)
 		return nil
-	}, "SELECT ts, type, path, title, name, country, device_type, channel"+scope+
+	}, "SELECT ts, type, path, title, name, country, device_type, "+channelStored+scope+
 		" AND type NOT IN ('page_engagement', 'content_impression') ORDER BY ts DESC, event_id LIMIT ?",
 		orgID, siteID, since, RealtimeFeedSize); err != nil {
 		return nil, fmt.Errorf("realtime feed: %w", err)

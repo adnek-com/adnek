@@ -7,7 +7,7 @@ import (
 )
 
 // Snippet returns the tracking snippet of site s, the one place it is built: the UI (getSite's snippet field) and
-// the bootstrap output use it, so every copy carries the site's consent mode, modules and hosts
+// the bootstrap output use it, so every copy carries the site's consent mode, features and hosts
 // (docs/tracking/README.md#the-snippet). s needs its Privacy (nil: the defaults). origin is the adnek base URL,
 // used when the site has no tracking host. org lists the sites of s's organization (for OwnDomains); group is s's
 // site group, or nil.
@@ -15,7 +15,7 @@ func Snippet(origin string, s Site, org []Site, group *Group) string {
 	if s.TrackingHost != "" {
 		origin = "https://" + s.TrackingHost
 	}
-	if s.Profile == ProfileApp {
+	if s.Kind == KindApp {
 		return fmt.Sprintf(flutterSnippet, strings.TrimRight(origin, "/"), s.ID)
 	}
 	p := s.PrivacySettings()
@@ -28,13 +28,13 @@ func Snippet(origin string, s Site, org []Site, group *Group) string {
 	case ConsentCookieless: // never a stored id, whatever the page calls (CNIL preset)
 		attr("data-cookieless", "true")
 	}
-	if s.HasModule(ModulePerformance) {
+	if s.HasFeature(FeaturePerformance) {
 		attr("data-vitals", "true")
 	}
-	if s.HasModule(ModuleContent) {
+	if s.HasFeature(FeatureContent) {
 		attr("data-content", "true")
 	}
-	if !s.HasModule(ModuleBehavior) {
+	if !s.HasFeature(FeatureBehavior) {
 		attr("data-heartbeat", "0")
 	}
 	own := OwnDomains(s, org)
@@ -66,7 +66,7 @@ const (
 // (docs/tracking/mobile-apps.md) for apps.
 // ponytail: Flutter only; return the Android, iOS and React Native setup by a kind parameter once those SDKs ship.
 func SnippetKind(s Site) string {
-	if s.Profile == ProfileApp {
+	if s.Kind == KindApp {
 		return SnippetFlutter
 	}
 	return SnippetHTML
@@ -123,5 +123,5 @@ func crossDomainHosts(s Site, p Privacy, g *Group) []string {
 
 // otherUnder reports whether another website of org has its domain under reg.
 func otherUnder(s Site, org []Site, reg string) bool {
-	return slices.ContainsFunc(org, func(o Site) bool { return o.ID != s.ID && !o.Rollup && underHost(refHost(o.Domain), reg) })
+	return slices.ContainsFunc(org, func(o Site) bool { return o.ID != s.ID && o.Kind != KindGroup && underHost(refHost(o.Domain), reg) })
 }

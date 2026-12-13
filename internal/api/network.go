@@ -14,33 +14,33 @@ import (
 	"github.com/adnek-com/adnek/internal/sites"
 )
 
-// Site network, the site-domain check and the navigation preferences.
+// Traffic between own websites, the site-domain check and the navigation preferences.
 
-// SiteNetworkInput is the request of getSiteNetwork.
-type SiteNetworkInput struct {
-	SiteIDs  []uint32 `query:"site_ids" required:"true" minItems:"1" maxItems:"100" doc:"The sites to show, comma-separated (one organization); a roll-up stands for its members. Other sites of the organization appear only together as site 0."`
+// OwnWebsiteTrafficInput is the request of getOwnWebsiteTraffic.
+type OwnWebsiteTrafficInput struct {
+	SiteIDs  []uint32 `query:"site_ids" required:"true" minItems:"1" maxItems:"100" doc:"The websites and apps to show (site ids), comma-separated (one organization); a group stands for its members. Other websites and apps of the organization appear only together as site 0."`
 	From     string   `query:"from" required:"true" doc:"First day, YYYY-MM-DD, inclusive."`
 	To       string   `query:"to" required:"true" doc:"Last day, YYYY-MM-DD, inclusive."`
 	Timezone string   `query:"timezone" doc:"IANA time zone of the day boundaries; default UTC."`
 }
 
-// NetworkSiteNode is a node of the site network with its name.
+// NetworkSiteNode is a node of the own-website traffic with its name.
 type NetworkSiteNode struct {
 	semantic.NetworkNode
-	Name   string `json:"name" doc:"Site name; \"Other sites\" for site 0."`
-	Domain string `json:"domain" doc:"Site domain; empty for site 0."`
+	Name   string `json:"name" doc:"Name of the website or app; \"Other websites and apps\" for site 0."`
+	Domain string `json:"domain" doc:"Its domain or app id; empty for site 0."`
 }
 
-// SiteNetworkOutput is the response of getSiteNetwork.
-type SiteNetworkOutput struct {
+// OwnWebsiteTrafficOutput is the response of getOwnWebsiteTraffic.
+type OwnWebsiteTrafficOutput struct {
 	Body struct {
 		Nodes []NetworkSiteNode      `json:"nodes" nullable:"false" doc:"The requested sites by visits, then site 0 when an edge leads to or from other sites."`
-		Edges []semantic.NetworkEdge `json:"edges" nullable:"false" doc:"Traffic between the sites, largest first. Visits by referrer (the own_network channel of to), outlinks by target host."`
+		Edges []semantic.NetworkEdge `json:"edges" nullable:"false" doc:"Traffic between the sites, largest first. Visits by referrer (the own_websites channel of to), outlinks by target host."`
 	}
 }
 
-// SiteNetwork runs the network queries for the authorized scope (shared with MCP get_site_network).
-func SiteNetwork(ctx context.Context, run QueryRunner, store SiteStore, scope semantic.Scope, from, to, tz string) ([]NetworkSiteNode, []semantic.NetworkEdge, error) {
+// OwnWebsiteTraffic runs the network queries for the authorized scope (shared with MCP get_own_website_traffic).
+func OwnWebsiteTraffic(ctx context.Context, run QueryRunner, store SiteStore, scope semantic.Scope, from, to, tz string) ([]NetworkSiteNode, []semantic.NetworkEdge, error) {
 	q := semantic.NetworkQuery{SiteIDs: scope.SiteIDs, From: from, To: to, Timezone: tz}
 	qs := semantic.NetworkQueries(q)
 	visits, err := run.Run(ctx, scope, qs[0])
@@ -58,7 +58,7 @@ func SiteNetwork(ctx context.Context, run QueryRunner, store SiteStore, scope se
 	}
 	nodes := make([]NetworkSiteNode, len(n.Nodes))
 	for i, nd := range n.Nodes {
-		nodes[i] = NetworkSiteNode{NetworkNode: nd, Name: "Other sites"}
+		nodes[i] = NetworkSiteNode{NetworkNode: nd, Name: "Other websites and apps"}
 		if j := slices.IndexFunc(list, func(s sites.Site) bool { return s.ID == nd.SiteID }); j >= 0 && nd.SiteID != 0 {
 			nodes[i].Name, nodes[i].Domain = list[j].Name, list[j].Domain
 		}
@@ -85,7 +85,7 @@ type SiteDomainCheckOutput struct {
 
 // PreferencesBody are a user's server-side UI preferences.
 type PreferencesBody struct {
-	NavGroups map[string]bool `json:"nav_groups" nullable:"false" doc:"Open state of report navigation groups, keyed <profile>:<group>, e.g. shop:ecommerce."`
+	NavGroups map[string]bool `json:"nav_groups" nullable:"false" doc:"Open state of report navigation sections, keyed <kind>:<section>, e.g. website:ecommerce (0.0.x profile keys such as shop:ecommerce are still accepted)."`
 }
 
 // PreferencesOutput is the response of getMyPreferences and updateMyPreferences.
@@ -105,28 +105,28 @@ type PreferenceStore interface {
 }
 
 // navGroupKeyRe: <profile>:<group>; bounded, so the stored object stays small.
-var navGroupKeyRe = regexp.MustCompile(`^(website|shop|saas|landing|app):(traffic|behavior|conversions|ecommerce|explore|app)$`)
+var navGroupKeyRe = regexp.MustCompile(`^(website|app|group|shop|saas|landing):(traffic|behavior|conversions|ecommerce|explore|app)$`)
 
 func registerNetwork(api huma.API, h *handlers) {
 	o := h.o
 	huma.Register(api, op(huma.Operation{
-		OperationID: "getSiteNetwork", Method: http.MethodGet, Path: "/api/v1/site-network",
-		Summary: "Traffic between your own sites",
-		Description: "The site network: visits per site, visits that came from another site of the organization (by referrer; the " +
-			"own_network channel), their conversions, and outlink clicks from one site to another. Hosts match a site's domain, " +
+		OperationID: "getOwnWebsiteTraffic", Method: http.MethodGet, Path: "/api/v1/own-website-traffic",
+		Summary: "Traffic between own websites",
+		Description: "Traffic between own websites: visits per website or app, visits that came from another website or app of the organization (by referrer; the " +
+			"own_websites channel), their conversions, and outlink clicks from one to another. Hosts match a website's domain, " +
 			"tracking host and allowed hosts with their subdomains (the most specific wins). Aggregated and consent-free. " +
-			"Sites outside site_ids, or that you cannot read, appear only together as site 0 (\"Other sites\").",
+			"Websites and apps outside site_ids, or that you cannot read, appear only together as site 0 (\"Other websites and apps\").",
 		Tags: []string{"query"},
-	}, string(authz.StatsRead), false), func(ctx context.Context, in *SiteNetworkInput) (*SiteNetworkOutput, error) {
-		scope, err := h.querySites(ctx, in.SiteIDs) // stats:read on every site; roll-ups become their members
+	}, string(authz.StatsRead), false), func(ctx context.Context, in *OwnWebsiteTrafficInput) (*OwnWebsiteTrafficOutput, error) {
+		scope, err := h.querySites(ctx, in.SiteIDs) // stats:read on every site; groups become their members
 		if err != nil {
 			return nil, err
 		}
-		nodes, edges, err := SiteNetwork(ctx, o.Engine, o.Sites, scope, in.From, in.To, in.Timezone)
+		nodes, edges, err := OwnWebsiteTraffic(ctx, o.Engine, o.Sites, scope, in.From, in.To, in.Timezone)
 		if err != nil {
 			return nil, queryError(ctx, err)
 		}
-		out := &SiteNetworkOutput{}
+		out := &OwnWebsiteTrafficOutput{}
 		out.Body.Nodes, out.Body.Edges = nodes, edges
 		return out, nil
 	})

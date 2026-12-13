@@ -11,7 +11,7 @@ func TestSnippet(t *testing.T) {
 		p.ConsentMode, p.AllowedHosts, p.CrossDomain = mode, []string{"shop.example.net"}, true
 		return &p
 	}
-	site := Site{ID: 3, OrgID: 1, Domain: "www.example.com", Modules: "behavior,performance"}
+	site := Site{ID: 3, OrgID: 1, Domain: "www.example.com", Features: "behavior,performance"}
 	group := &Group{SiteIDs: []uint32{3, 4}, Sharing: GroupSharing{Consented: true}, Hosts: []string{"example.com", "example.org"}}
 	for _, c := range []struct {
 		name string
@@ -42,7 +42,7 @@ func withPrivacy(s Site, p *Privacy) Site {
 }
 
 func TestSnippetCookieDomain(t *testing.T) {
-	s := Site{ID: 1, Domain: "www.example.com", TrackingHost: "analytics.example.com", Modules: "behavior"}
+	s := Site{ID: 1, Domain: "www.example.com", TrackingHost: "analytics.example.com", Features: "behavior"}
 	if got := Snippet("", s, nil, nil); !strings.Contains(got, ` data-cookie-domain="example.com"`) {
 		t.Errorf("own registrable domain with a tracking host: %s", got)
 	}

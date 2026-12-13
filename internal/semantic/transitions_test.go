@@ -118,7 +118,7 @@ func TestCompileExitPage(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(sql, "argMaxIf(path, ts, type = 'pageview') AS d0") || strings.Contains(sql, "FROM sessions") {
+	if !strings.Contains(sql, "argMaxIf(path, ts, type = 'pageview') AS d0") || strings.Contains(sql, "FROM visits") {
 		t.Errorf("exit_page dimension: %s", sql)
 	}
 	if strings.Count(sql, "?") != len(args) {

@@ -28,10 +28,10 @@ func (q *Queries) DeleteSite(ctx context.Context, arg DeleteSiteParams) (int64, 
 
 const updateSite = `-- name: UpdateSite :one
 UPDATE sites SET name = $1, domain = $2, timezone = $3, currency = $4,
-    visitor_log_enabled = $5, profile = $6, modules = $7::text[],
-    tracking_host = nullif($8::text, ''), tracking_host_strict = $9
-WHERE org_id = $10 AND id = $11
-RETURNING id, org_id, name, domain, timezone, currency, visitor_log_enabled, coalesce(tracking_host, '')::text AS tracking_host, tracking_host_strict, profile, modules
+    visitor_log_enabled = $5, features = $6::text[],
+    tracking_host = nullif($7::text, ''), tracking_host_strict = $8
+WHERE org_id = $9 AND id = $10
+RETURNING id, org_id, name, domain, timezone, currency, visitor_log_enabled, coalesce(tracking_host, '')::text AS tracking_host, tracking_host_strict, kind, features
 `
 
 type UpdateSiteParams struct {
@@ -40,8 +40,7 @@ type UpdateSiteParams struct {
 	Timezone           string
 	Currency           string
 	VisitorLogEnabled  bool
-	Profile            string
-	Modules            []string
+	Features           []string
 	TrackingHost       string
 	TrackingHostStrict bool
 	OrgID              int32
@@ -58,8 +57,8 @@ type UpdateSiteRow struct {
 	VisitorLogEnabled  bool
 	TrackingHost       string
 	TrackingHostStrict bool
-	Profile            string
-	Modules            []string
+	Kind               string
+	Features           []string
 }
 
 func (q *Queries) UpdateSite(ctx context.Context, arg UpdateSiteParams) (UpdateSiteRow, error) {
@@ -69,8 +68,7 @@ func (q *Queries) UpdateSite(ctx context.Context, arg UpdateSiteParams) (UpdateS
 		arg.Timezone,
 		arg.Currency,
 		arg.VisitorLogEnabled,
-		arg.Profile,
-		arg.Modules,
+		arg.Features,
 		arg.TrackingHost,
 		arg.TrackingHostStrict,
 		arg.OrgID,
@@ -87,8 +85,8 @@ func (q *Queries) UpdateSite(ctx context.Context, arg UpdateSiteParams) (UpdateS
 		&i.VisitorLogEnabled,
 		&i.TrackingHost,
 		&i.TrackingHostStrict,
-		&i.Profile,
-		&i.Modules,
+		&i.Kind,
+		&i.Features,
 	)
 	return i, err
 }

@@ -61,36 +61,33 @@ WHERE org_id = sqlc.arg(org_id) AND id = sqlc.arg(id);
 -- name: DeleteAnnotation :execrows
 DELETE FROM annotations WHERE org_id = $1 AND id = $2;
 
--- Roll-ups: the roll-up sites among ids (or of an org) with their members.
+-- Groups (kind group): the groups among ids (or of an org) with their members.
 -- name: RollupsByIDs :many
 SELECT s.id, coalesce(array_agg(r.site_id ORDER BY r.site_id) FILTER (WHERE r.site_id IS NOT NULL), '{}')::int[] AS members
-FROM sites s LEFT JOIN site_rollups r ON r.rollup_id = s.id
-WHERE s.id = ANY(sqlc.arg(ids)::int[]) AND s.rollup
+FROM sites s LEFT JOIN group_sites r ON r.group_id = s.id
+WHERE s.id = ANY(sqlc.arg(ids)::int[]) AND s.kind = 'group'
 GROUP BY s.id;
 
 -- name: RollupsByOrg :many
 SELECT s.id, coalesce(array_agg(r.site_id ORDER BY r.site_id) FILTER (WHERE r.site_id IS NOT NULL), '{}')::int[] AS members
-FROM sites s LEFT JOIN site_rollups r ON r.rollup_id = s.id
-WHERE s.org_id = $1 AND s.rollup
+FROM sites s LEFT JOIN group_sites r ON r.group_id = s.id
+WHERE s.org_id = $1 AND s.kind = 'group'
 GROUP BY s.id;
 
--- name: RollupIDs :many
-SELECT id FROM sites WHERE rollup;
-
 -- name: CreateRollupSite :one
-INSERT INTO sites (org_id, name, domain, timezone, currency, rollup, visitor_log_enabled)
-VALUES (sqlc.arg(org_id), sqlc.arg(name), '', sqlc.arg(timezone), sqlc.arg(currency), true, false)
+INSERT INTO sites (org_id, name, domain, timezone, currency, kind, visitor_log_enabled)
+VALUES (sqlc.arg(org_id), sqlc.arg(name), '', sqlc.arg(timezone), sqlc.arg(currency), 'group', false)
 RETURNING id;
 
 -- name: UpdateRollupSite :execrows
 UPDATE sites SET name = sqlc.arg(name), timezone = sqlc.arg(timezone), currency = sqlc.arg(currency)
-WHERE org_id = sqlc.arg(org_id) AND id = sqlc.arg(id) AND rollup;
+WHERE org_id = sqlc.arg(org_id) AND id = sqlc.arg(id) AND kind = 'group';
 
 -- name: ClearRollupMembers :exec
-DELETE FROM site_rollups WHERE org_id = $1 AND rollup_id = $2;
+DELETE FROM group_sites WHERE org_id = $1 AND group_id = $2;
 
--- AddRollupMembers inserts the members that are real (non-roll-up) sites of the org and returns how many it added.
+-- AddRollupMembers inserts the members that are websites and apps (not groups) of the org and returns how many it added.
 -- name: AddRollupMembers :execrows
-INSERT INTO site_rollups (org_id, rollup_id, site_id)
+INSERT INTO group_sites (org_id, group_id, site_id)
 SELECT sqlc.arg(org_id), sqlc.arg(rollup_id), s.id FROM sites s
-WHERE s.org_id = sqlc.arg(org_id) AND s.id = ANY(sqlc.arg(site_ids)::int[]) AND NOT s.rollup;
+WHERE s.org_id = sqlc.arg(org_id) AND s.id = ANY(sqlc.arg(site_ids)::int[]) AND s.kind <> 'group';

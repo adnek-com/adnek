@@ -36,8 +36,8 @@ func (f fakeRollups) ListSitesByOrg(context.Context, uint32) ([]sites.Site, erro
 	return f.sites, nil
 }
 
-func TestRollupExpansion(t *testing.T) {
-	all := []sites.Site{{ID: 1, OrgID: 1}, {ID: 2, OrgID: 1}, {ID: 3, OrgID: 1}, {ID: 9, OrgID: 1, Rollup: true}, {ID: 8, OrgID: 1}}
+func TestGroupExpansion(t *testing.T) {
+	all := []sites.Site{{ID: 1, OrgID: 1}, {ID: 2, OrgID: 1}, {ID: 3, OrgID: 1}, {ID: 9, OrgID: 1, Kind: sites.KindGroup}, {ID: 8, OrgID: 1}}
 	f := fakeRollups{members: map[uint32][]uint32{9: {1, 2}, 8: {2, 3}}, sites: all}
 	readable := func(s sites.Site) bool { return s.ID != 3 }
 	byID := func(ids ...uint32) []sites.Site {
@@ -45,21 +45,21 @@ func TestRollupExpansion(t *testing.T) {
 	}
 
 	// A roll-up next to one of its members: members once, in order.
-	got, ok, err := ExpandRollups(t.Context(), f, f, byID(1, 9), readable)
+	got, ok, err := ExpandGroups(t.Context(), f, f, byID(1, 9), readable)
 	if err != nil || !ok || len(got) != 2 || got[0].ID != 1 || got[1].ID != 2 {
 		t.Errorf("expand = %v %v %v", got, ok, err)
 	}
 	// Plain sites stay as they are.
-	if got, ok, err := ExpandRollups(t.Context(), f, f, byID(1), readable); err != nil || ok || len(got) != 1 {
+	if got, ok, err := ExpandGroups(t.Context(), f, f, byID(1), readable); err != nil || ok || len(got) != 1 {
 		t.Errorf("plain = %v %v %v", got, ok, err)
 	}
 	// One unreadable member denies the whole roll-up: never a partial number.
-	if _, _, err := ExpandRollups(t.Context(), f, f, byID(8), readable); !errors.Is(err, ErrRollupDenied) {
+	if _, _, err := ExpandGroups(t.Context(), f, f, byID(8), readable); !errors.Is(err, ErrGroupMemberDenied) {
 		t.Errorf("unreadable member: %v", err)
 	}
 	// Listing hides that roll-up and marks the other.
-	marked := MarkRollups(t.Context(), f, f, 1, byID(1, 8, 9), readable)
-	if len(marked) != 2 || !marked[1].Rollup || marked[1].ID != 9 || !slices.Equal(*marked[1].RollupSiteIDs, []uint32{1, 2}) {
+	marked := MarkGroups(t.Context(), f, f, 1, byID(1, 8, 9), readable)
+	if len(marked) != 2 || marked[1].Kind != sites.KindGroup || marked[1].ID != 9 || !slices.Equal(*marked[1].SiteIDs, []uint32{1, 2}) {
 		t.Errorf("marked = %+v", marked)
 	}
 }

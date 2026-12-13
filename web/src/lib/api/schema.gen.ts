@@ -1140,7 +1140,7 @@ export interface paths {
         head?: never;
         /**
          * Update an organization
-         * @description Renames it and/or sets the site type its new sites start as (default_site_profile). Omitted fields stay.
+         * @description Renames it. An omitted name stays.
          */
         patch: operations["updateOrg"];
         trace?: never;
@@ -1551,6 +1551,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/own-website-traffic": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Traffic between own websites
+         * @description Traffic between own websites: visits per website or app, visits that came from another website or app of the organization (by referrer; the own_websites channel), their conversions, and outlink clicks from one to another. Hosts match a website's domain, tracking host and allowed hosts with their subdomains (the most specific wins). Aggregated and consent-free. Websites and apps outside site_ids, or that you cannot read, appear only together as site 0 ("Other websites and apps").
+         */
+        get: operations["getOwnWebsiteTraffic"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/privacy/presets": {
         parameters: {
             query?: never;
@@ -1646,46 +1666,6 @@ export interface paths {
         options?: never;
         head?: never;
         patch?: never;
-        trace?: never;
-    };
-    "/api/v1/rollups": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Create a roll-up of several sites
-         * @description Needs sites:create on the organization and stats:read on every member. A roll-up is a virtual site that reports on several tracked sites of one organization (site_id IN (...)); every report, saved report and annotation works on it. It is never tracked. Reading it needs stats:read on the roll-up and on every member (else 403, never a partial number); visitor-level data is not available on roll-ups. Day boundaries use the roll-up's time zone for all members; revenue sums only across members with the same currency.
-         */
-        post: operations["createRollup"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/rollups/{id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        /**
-         * Change a roll-up's name, time zone, currency or members
-         * @description Omitted fields stay as they are. Needs sites:manage on the roll-up and stats:read on every member. Delete a roll-up with deleteSite. A roll-up is a virtual site that reports on several tracked sites of one organization (site_id IN (...)); every report, saved report and annotation works on it. It is never tracked. Reading it needs stats:read on the roll-up and on every member (else 403, never a partial number); visitor-level data is not available on roll-ups. Day boundaries use the roll-up's time zone for all members; revenue sums only across members with the same currency.
-         */
-        patch: operations["updateRollup"];
         trace?: never;
     };
     "/api/v1/segments": {
@@ -1940,26 +1920,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/site-network": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Traffic between your own sites
-         * @description The site network: visits per site, visits that came from another site of the organization (by referrer; the own_network channel), their conversions, and outlink clicks from one site to another. Hosts match a site's domain, tracking host and allowed hosts with their subdomains (the most specific wins). Aggregated and consent-free. Sites outside site_ids, or that you cannot read, appear only together as site 0 ("Other sites").
-         */
-        get: operations["getSiteNetwork"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/v1/sites": {
         parameters: {
             query?: never;
@@ -1974,8 +1934,8 @@ export interface paths {
         get: operations["listSites"];
         put?: never;
         /**
-         * Create a site
-         * @description Returns the site and its tracking snippet. Domains are unique within an organization (409 otherwise), and so is a tracking host across organizations. The collector accepts events for a new site right away.
+         * Add a website, app or group
+         * @description Returns it with its tracking snippet (none for groups). Domains are unique within an organization (409 otherwise), and so is a tracking host across organizations. The collector accepts events for a new site right away. A group (kind group) reports on several websites and apps of one organization (site_id IN (...)); every report, saved report and annotation works on it. It is never tracked. Reading it needs stats:read on the group and on every member (else 403, never a partial number); visitor-level data is not available on groups. Day boundaries use the group's time zone for all members; revenue sums only across members with the same currency.
          */
         post: operations["createSite"];
         delete?: never;
@@ -2003,8 +1963,8 @@ export interface paths {
         options?: never;
         head?: never;
         /**
-         * Change a site's name, domain, time zone, currency, visitor log, feature modules or tracking host
-         * @description Omitted fields stay as they are. A new time zone applies to all reports, including past days. Turning the visitor log off stops visitor-level reads (visits log, profiles) on the site at once. A tracking host is served by every collector within ADNEK_SITE_REFRESH_INTERVAL; check it with checkTrackingHost. Domains are unique within an organization (409 otherwise), and so is a tracking host across organizations. The collector accepts events for a new site right away.
+         * Change a website, app or group
+         * @description Omitted fields stay as they are. A group takes name, timezone, currency and site_ids only. A new time zone applies to all reports, including past days. Turning the visitor log off stops visitor-level reads (visits log, profiles) on the site at once. A tracking host is served by every collector within ADNEK_SITE_REFRESH_INTERVAL; check it with checkTrackingHost. Domains are unique within an organization (409 otherwise), and so is a tracking host across organizations. The collector accepts events for a new site right away.
          */
         patch: operations["updateSite"];
         trace?: never;
@@ -2988,7 +2948,7 @@ export interface components {
             note: string;
             /**
              * Format: int32
-             * @description The site (or roll-up) the note belongs to.
+             * @description The site (or group) the note belongs to.
              */
             site_id: number;
             /**
@@ -3294,8 +3254,8 @@ export interface components {
             /** @description ISO 4217 code of the site's revenue values, e.g. EUR */
             currency: string;
             domain: string;
-            /** @description Whether the ecommerce module is on, i.e. the UI shows the Ecommerce reports (Sales, Products, Categories, Orders). Same as modules containing ecommerce. Ecommerce events are accepted either way. */
-            ecommerce_enabled: boolean;
+            /** @description Features that are on: ecommerce, funnels, behavior (transitions, engagement), performance (Web Vitals), internal_search (searches on the website or in the app), content (content tracking), insights, app (App reports: versions, installs, crashes). Off features are hidden in the UI and left out of the snippet; their data is still collected and stays queryable. */
+            features: string[];
             /**
              * Format: date-time
              * @description Time of the first received event; null if none yet
@@ -3304,25 +3264,21 @@ export interface components {
             /** Format: int32 */
             id: number;
             /**
+             * @description What it is: website, app (a mobile or desktop app; its domain and hosts are app ids) or group (a saved set of websites and apps reported together, listed in site_ids; never tracked, no domain). Chosen at creation.
+             * @enum {string}
+             */
+            kind: "website" | "app" | "group";
+            /**
              * Format: date-time
              * @description Time of the latest received event; null if none yet
              */
             last_event_at: string | null;
-            /** @description Feature modules that are on: ecommerce, funnels, behavior (transitions, engagement), performance (Web Vitals), search (site search), content (content tracking), insights, app (App reports: versions, installs, crashes). Off modules are hidden in the UI and left out of the snippet; their data is still collected and stays queryable. */
-            modules: string[];
             name: string;
             /** Format: int32 */
             org_id: number;
-            /**
-             * @description What the site is: website, shop, saas, landing or app (a mobile or desktop app; its domain and hosts are app ids). Chosen at creation; it seeded the modules and the initial navigation.
-             * @enum {string}
-             */
-            profile: "website" | "shop" | "saas" | "landing" | "app";
-            /** @description A roll-up: a virtual site that reports on the sites in rollup_site_ids; it is never tracked. */
-            rollup?: boolean;
-            /** @description Roll-ups only: the member sites, all of the roll-up's organization. */
-            rollup_site_ids?: number[];
-            /** @description Setup code: for websites the tracking code to add to the <head> of every page; for app sites (profile app) the Flutter package setup (snippet_kind). */
+            /** @description Groups only: the websites and apps in the group (site ids), all of the group's organization. */
+            site_ids?: number[];
+            /** @description Setup code: for websites the tracking code to add to the <head> of every page; for apps the Flutter package setup (snippet_kind); empty for groups. */
             snippet: string;
             /**
              * @description What snippet holds: html (the adnek.js script tag) or flutter (pubspec.yaml dependency and the lines for main.dart).
@@ -3450,7 +3406,7 @@ export interface components {
             name: string;
             /**
              * Format: int32
-             * @description The site (or roll-up) the report belongs to.
+             * @description The site (or group) the report belongs to.
              */
             site_id: number;
             /**
@@ -4491,11 +4447,6 @@ export interface components {
             status: "authenticated" | "second_factor_required";
         };
         MeOrg: {
-            /**
-             * @description Site type new sites of the org start as
-             * @enum {string}
-             */
-            default_site_profile: "website" | "shop" | "saas" | "landing" | "app";
             /** Format: int32 */
             id: number;
             name: string;
@@ -4656,9 +4607,9 @@ export interface components {
              * @description Visits that reached a goal; 0 for other sites.
              */
             conversions: number;
-            /** @description Site domain; empty for site 0. */
+            /** @description Its domain or app id; empty for site 0. */
             domain: string;
-            /** @description Site name; "Other sites" for site 0. */
+            /** @description Name of the website or app; "Other websites and apps" for site 0. */
             name: string;
             /**
              * Format: int32
@@ -4746,11 +4697,6 @@ export interface components {
             verified_at: string | null;
         };
         OrgInfo: {
-            /**
-             * @description Site type new sites start as when createSite names no profile; Add site preselects it.
-             * @enum {string}
-             */
-            default_site_profile: "website" | "shop" | "saas" | "landing" | "app";
             /** Format: int32 */
             id: number;
             name: string;
@@ -4762,16 +4708,17 @@ export interface components {
             name: string;
         };
         OrgUpdateBody: {
-            /**
-             * @description Site type new sites start as
-             * @enum {string}
-             */
-            default_site_profile?: "website" | "shop" | "saas" | "landing" | "app";
             /** @description Display name (surrounding spaces are removed) */
             name?: string;
         };
         OrgsOutputBody: {
             orgs: components["schemas"]["OrgInfo"][];
+        };
+        OwnWebsiteTrafficOutputBody: {
+            /** @description Traffic between the sites, largest first. Visits by referrer (the own_websites channel of to), outlinks by target host. */
+            edges: components["schemas"]["NetworkEdge"][];
+            /** @description The requested sites by visits, then site 0 when an edge leads to or from other sites. */
+            nodes: components["schemas"]["NetworkSiteNode"][];
         };
         PDFBlock: {
             /** @description top: the dimension id (aggregate dimensions only). */
@@ -4873,7 +4820,7 @@ export interface components {
             token_max_days: number;
         };
         PreferencesBody: {
-            /** @description Open state of report navigation groups, keyed <profile>:<group>, e.g. shop:ecommerce. */
+            /** @description Open state of report navigation sections, keyed <kind>:<section>, e.g. website:ecommerce (0.0.x profile keys such as shop:ecommerce are still accepted). */
             nav_groups: {
                 [key: string]: boolean;
             };
@@ -5345,26 +5292,6 @@ export interface components {
         RolesOutputBody: {
             roles: components["schemas"]["RoleInfo"][];
         };
-        RollupFields: {
-            /** @description Revenue currency; default the first member's. Revenue sums only when all members share it. */
-            currency?: string;
-            name: string;
-            /**
-             * Format: int32
-             * @description Organization of the roll-up. Optional for tokens and for users with one organization.
-             */
-            org_id?: number;
-            /** @description Member sites (2-100 tracked sites of the organization, no roll-ups). */
-            site_ids: number[];
-            /** @description IANA time zone of the roll-up's day boundaries; default the first member's. */
-            timezone?: string;
-        };
-        RollupPatch: {
-            currency?: string;
-            name?: string;
-            site_ids?: number[];
-            timezone?: string;
-        };
         SSOConnectionBody: {
             /** @description Empty = every verified domain of the org */
             allowed_domains: string[];
@@ -5650,7 +5577,12 @@ export interface components {
             /** @description New installs: organization name (default Default) */
             org_name?: string;
             password: string;
-            /** @description New installs: first site (optional) */
+            /**
+             * @description New installs: what the first website is for; seeds its features (default blog, as createSite)
+             * @enum {string}
+             */
+            preset?: "blog" | "shop" | "saas" | "landing";
+            /** @description New installs: name of the first website (optional) */
             site_name?: string;
             /** @description IANA timezone of the site (default UTC) */
             timezone?: string;
@@ -5725,8 +5657,8 @@ export interface components {
             /** @description ISO 4217 code of the site's revenue values, e.g. EUR */
             currency: string;
             domain: string;
-            /** @description Whether the ecommerce module is on, i.e. the UI shows the Ecommerce reports (Sales, Products, Categories, Orders). Same as modules containing ecommerce. Ecommerce events are accepted either way. */
-            ecommerce_enabled: boolean;
+            /** @description Features that are on: ecommerce, funnels, behavior (transitions, engagement), performance (Web Vitals), internal_search (searches on the website or in the app), content (content tracking), insights, app (App reports: versions, installs, crashes). Off features are hidden in the UI and left out of the snippet; their data is still collected and stays queryable. */
+            features: string[];
             /**
              * Format: date-time
              * @description Time of the first received event; null if none yet
@@ -5735,25 +5667,21 @@ export interface components {
             /** Format: int32 */
             id: number;
             /**
+             * @description What it is: website, app (a mobile or desktop app; its domain and hosts are app ids) or group (a saved set of websites and apps reported together, listed in site_ids; never tracked, no domain). Chosen at creation.
+             * @enum {string}
+             */
+            kind: "website" | "app" | "group";
+            /**
              * Format: date-time
              * @description Time of the latest received event; null if none yet
              */
             last_event_at: string | null;
-            /** @description Feature modules that are on: ecommerce, funnels, behavior (transitions, engagement), performance (Web Vitals), search (site search), content (content tracking), insights, app (App reports: versions, installs, crashes). Off modules are hidden in the UI and left out of the snippet; their data is still collected and stays queryable. */
-            modules: string[];
             name: string;
             /** Format: int32 */
             org_id: number;
-            /**
-             * @description What the site is: website, shop, saas, landing or app (a mobile or desktop app; its domain and hosts are app ids). Chosen at creation; it seeded the modules and the initial navigation.
-             * @enum {string}
-             */
-            profile: "website" | "shop" | "saas" | "landing" | "app";
-            /** @description A roll-up: a virtual site that reports on the sites in rollup_site_ids; it is never tracked. */
-            rollup?: boolean;
-            /** @description Roll-ups only: the member sites, all of the roll-up's organization. */
-            rollup_site_ids?: number[];
-            /** @description getSite only: the tracking snippet of the site, built from its consent mode, feature modules, tracking host, allowed hosts and site group (docs/tracking/README.md); for apps the Flutter SDK setup. Every place that shows the snippet uses this one. Empty for roll-ups and in listings. */
+            /** @description Groups only: the websites and apps in the group (site ids), all of the group's organization. */
+            site_ids?: number[];
+            /** @description getSite only: the tracking snippet of the site, built from its consent mode, features, tracking host, allowed hosts and site group (docs/tracking/README.md); for apps the Flutter SDK setup. Every place that shows the snippet uses this one. Empty for groups and in listings. */
             snippet?: string;
             timezone: string;
             /** @description First-party host that serves adnek.js and receives the events of this site, e.g. adnek.example.com for www.example.com; empty: the adnek host of ADNEK_BASE_URL. Must share the site domain's registrable domain. */
@@ -5764,29 +5692,42 @@ export interface components {
             visitor_log_enabled: boolean;
         };
         SiteCreate: {
-            /** @description ISO 4217 code of revenue values, e.g. EUR */
-            currency: string;
-            /** @description Host name, e.g. shop.example.com. A pasted URL is reduced to its host (lower case, no scheme, port or path; international names in punycode, at most 253 characters). Unique within the organization. */
-            domain: string;
-            /** @description Feature modules to turn on instead of the profile's (see the site's modules field). */
-            modules?: string[] | null;
+            /** @description ISO 4217 code of revenue values, e.g. EUR. Required for websites and apps; a group defaults to its first member's. */
+            currency?: string;
+            /** @description Websites and apps (required): the host name, e.g. shop.example.com, or for an app its app id (bundle id or package name). A pasted URL is reduced to its host (lower case, no scheme, port or path; international names in punycode, at most 253 characters). Unique within the organization. Groups: omit. */
+            domain?: string;
+            /** @description Features to turn on instead of the preset's (see the site's features field). */
+            features?: string[] | null;
+            /**
+             * @description What to add: website (default), app or group (a saved set of websites and apps reported together, listed in site_ids).
+             * @enum {string}
+             */
+            kind?: "website" | "app" | "group";
             /** @description Display name */
             name: string;
             /**
              * Format: int32
-             * @description Organization of the new site. Optional for tokens (their org) and for users with one organization.
+             * @description Organization of the new website, app or group. Optional for tokens (their org) and for users with one organization.
              */
             org_id?: number;
             /**
-             * @description What the site is; seeds the modules (default: the organization's default_site_profile, else website. website: behavior, search, insights; shop adds ecommerce, funnels, performance; saas adds funnels, performance; landing adds funnels; app: app, funnels, behavior, search, insights).
+             * @description Websites only: what the website is for; seeds the features once and is not stored (default blog: behavior, internal_search, insights; shop adds ecommerce, funnels, performance; saas adds funnels, performance; landing adds funnels). Apps start with app, funnels, behavior, internal_search, insights; groups like blog.
+             * @enum {string}
+             */
+            preset?: "blog" | "shop" | "saas" | "landing";
+            /**
+             * @deprecated
+             * @description Deprecated (0.0.x), use kind and preset: website = kind website with preset blog, shop/saas/landing = that preset, app = kind app.
              * @enum {string}
              */
             profile?: "website" | "shop" | "saas" | "landing" | "app";
-            /** @description IANA time zone of the reports, e.g. Europe/Berlin */
-            timezone: string;
-            /** @description Optional first-party tracking host, e.g. adnek.example.com for www.example.com: the site domain's registrable domain or a subdomain of it, not the adnek admin host, and not used by another organization (409). */
+            /** @description Groups only (required): the 2-100 websites and apps in the group (site ids of the organization, no groups). Needs stats:read on each. */
+            site_ids?: number[] | null;
+            /** @description IANA time zone of the reports, e.g. Europe/Berlin. Required for websites and apps; a group defaults to its first member's. */
+            timezone?: string;
+            /** @description Optional first-party tracking host, e.g. adnek.example.com for www.example.com: the website domain's registrable domain or a subdomain of it, not the adnek admin host, and not used by another organization (409). */
             tracking_host?: string;
-            /** @description Accept this site's events only via tracking_host. */
+            /** @description Accept this website's or app's events only via tracking_host. */
             tracking_host_strict?: boolean;
         };
         SiteDeleteInputBody: {
@@ -5861,25 +5802,14 @@ export interface components {
         SiteGroupsOutputBody: {
             groups: components["schemas"]["SiteGroup"][];
         };
-        SiteNetworkOutputBody: {
-            /** @description Traffic between the sites, largest first. Visits by referrer (the own_network channel of to), outlinks by target host. */
-            edges: components["schemas"]["NetworkEdge"][];
-            /** @description The requested sites by visits, then site 0 when an edge leads to or from other sites. */
-            nodes: components["schemas"]["NetworkSiteNode"][];
-        };
         SitePatch: {
             currency?: string;
             domain?: string;
-            /** @description Turn the ecommerce module on or off (same as adding it to or removing it from modules) */
-            ecommerce_enabled?: boolean;
-            /** @description The complete list of feature modules that are on (replaces the current list). Data collection is not affected. */
-            modules?: string[];
+            /** @description Websites and apps: the complete list of features that are on (replaces the current list). Data collection is not affected. */
+            features?: string[];
             name?: string;
-            /**
-             * @description What the site is (initial navigation state); changing it leaves the modules as they are.
-             * @enum {string}
-             */
-            profile?: "website" | "shop" | "saas" | "landing" | "app";
+            /** @description Groups only: the complete list of its websites and apps (replaces the current list; stats:read on each). */
+            site_ids?: number[];
             timezone?: string;
             /** @description First-party tracking host (same rules as createSite); empty string removes it and turns strict mode off. */
             tracking_host?: string;
@@ -6056,7 +5986,7 @@ export interface components {
             tracking_host_strict: boolean;
         };
         TransitionGroup: {
-            /** @description Entrances only: the visit's channel (direct, search, social, ai_assistant, campaign, email, website, own_network). */
+            /** @description Entrances only: the visit's channel (direct, search, social, ai_assistant, campaign, email, other_websites, own_websites). */
             channel?: string;
             /** Format: int64 */
             count: number;
@@ -6139,7 +6069,7 @@ export interface components {
             actions: number;
             /** @description Browser family (never the user agent). */
             browser: string;
-            /** @description direct, search, social, ai_assistant, campaign, email, website or own_network (referred by another site of the organization); empty means direct. */
+            /** @description direct, search, social, ai_assistant, campaign, email, other_websites or own_websites (referred by another website or app of the organization); empty means direct. */
             channel: string;
             city: string;
             /** @description ISO 3166-1 alpha-2; empty if unknown. */
@@ -6240,7 +6170,7 @@ export interface components {
             actions: number;
             /** @description Browser family (never the user agent). */
             browser: string;
-            /** @description direct, search, social, ai_assistant, campaign, email, website or own_network (referred by another site of the organization); empty means direct. */
+            /** @description direct, search, social, ai_assistant, campaign, email, other_websites or own_websites (referred by another website or app of the organization); empty means direct. */
             channel: string;
             city: string;
             /** @description ISO 3166-1 alpha-2; empty if unknown. */
@@ -6459,7 +6389,7 @@ export interface operations {
     listAnnotations: {
         parameters: {
             query: {
-                /** @description Site id; for a roll-up also the notes of its member sites. */
+                /** @description Site id; for a group also the notes of its member sites. */
                 site_id: number;
                 /** @description First day, YYYY-MM-DD. */
                 from: string;
@@ -10062,6 +9992,44 @@ export interface operations {
             };
         };
     };
+    getOwnWebsiteTraffic: {
+        parameters: {
+            query: {
+                /** @description The websites and apps to show (site ids), comma-separated (one organization); a group stands for its members. Other websites and apps of the organization appear only together as site 0. */
+                site_ids: number[] | null;
+                /** @description First day, YYYY-MM-DD, inclusive. */
+                from: string;
+                /** @description Last day, YYYY-MM-DD, inclusive. */
+                to: string;
+                /** @description IANA time zone of the day boundaries; default UTC. */
+                timezone?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OwnWebsiteTrafficOutputBody"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
     listCompliancePresets: {
         parameters: {
             query?: never;
@@ -10214,75 +10182,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RolesOutputBody"];
-                };
-            };
-            /** @description Error */
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ErrorModel"];
-                };
-            };
-        };
-    };
-    createRollup: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["RollupFields"];
-            };
-        };
-        responses: {
-            /** @description Created */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Site"];
-                };
-            };
-            /** @description Error */
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ErrorModel"];
-                };
-            };
-        };
-    };
-    updateRollup: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description Site id */
-                id: number;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["RollupPatch"];
-            };
-        };
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Site"];
                 };
             };
             /** @description Error */
@@ -10934,44 +10833,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["GroupJourneysOutputBody"];
-                };
-            };
-            /** @description Error */
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ErrorModel"];
-                };
-            };
-        };
-    };
-    getSiteNetwork: {
-        parameters: {
-            query: {
-                /** @description The sites to show, comma-separated (one organization); a roll-up stands for its members. Other sites of the organization appear only together as site 0. */
-                site_ids: number[] | null;
-                /** @description First day, YYYY-MM-DD, inclusive. */
-                from: string;
-                /** @description Last day, YYYY-MM-DD, inclusive. */
-                to: string;
-                /** @description IANA time zone of the day boundaries; default UTC. */
-                timezone?: string;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SiteNetworkOutputBody"];
                 };
             };
             /** @description Error */

@@ -166,7 +166,7 @@ func registerAuth(api huma.API, h *handlers) {
 		}
 		b := in.Body
 		res, err := h.o.IAM.CompleteSetup(ctx, b.Token, iam.Bootstrap{Email: b.Email, Name: b.Name, Password: b.Password,
-			OrgName: b.OrgName, SiteName: b.SiteName, Domain: b.Domain, Timezone: b.Timezone, Currency: b.Currency})
+			OrgName: b.OrgName, SiteName: b.SiteName, Domain: b.Domain, Timezone: b.Timezone, Currency: b.Currency, Preset: b.Preset})
 		if errors.Is(err, iam.ErrLinkInvalid) {
 			return nil, errNotFound("setup")
 		}
@@ -447,10 +447,11 @@ type (
 			Name     string `json:"name,omitempty" maxLength:"200"`
 			Password string `json:"password" minLength:"15" maxLength:"256"`
 			OrgName  string `json:"org_name,omitempty" maxLength:"200" doc:"New installs: organization name (default Default)"`
-			SiteName string `json:"site_name,omitempty" maxLength:"200" doc:"New installs: first site (optional)"`
+			SiteName string `json:"site_name,omitempty" maxLength:"200" doc:"New installs: name of the first website (optional)"`
 			Domain   string `json:"domain,omitempty" maxLength:"253"`
 			Timezone string `json:"timezone,omitempty" doc:"IANA timezone of the site (default UTC)"`
 			Currency string `json:"currency,omitempty" doc:"ISO 4217 currency of the site (default EUR)"`
+			Preset   string `json:"preset,omitempty" enum:"blog,shop,saas,landing" doc:"New installs: what the first website is for; seeds its features (default blog, as createSite)"`
 		}
 	}
 	SetupOutput struct {

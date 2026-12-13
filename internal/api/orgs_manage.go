@@ -15,7 +15,6 @@ import (
 	"github.com/adnek-com/adnek/internal/audit"
 	"github.com/adnek-com/adnek/internal/authz"
 	"github.com/adnek-com/adnek/internal/iam"
-	"github.com/adnek-com/adnek/internal/sites"
 )
 
 // Organization management: list, create, rename, delete. Members, invitations and the rest of
@@ -30,31 +29,14 @@ type OrgStore interface {
 	DeleteOrg(ctx context.Context, orgID uint32) error
 }
 
-// OrgDefaultsStore reads and sets the site type new sites of an org start as.
-type OrgDefaultsStore interface {
-	OrgDefaultProfile(ctx context.Context, orgID uint32) (string, error)
-	SetOrgDefaultProfile(ctx context.Context, orgID uint32, profile string) error
-}
-
-// orgDefaultProfile is the site type new sites of org start as; website without a store or on error.
-func (h *handlers) orgDefaultProfile(ctx context.Context, orgID uint32) string {
-	if h.o.OrgDefaults != nil {
-		if p, err := h.o.OrgDefaults.OrgDefaultProfile(ctx, orgID); err == nil && p != "" {
-			return p
-		}
-	}
-	return sites.ProfileWebsite
-}
-
 // orgCreatesPerDay bounds how many organizations one user creates per day (abuse, not a quota).
 const orgCreatesPerDay = 10
 
 // OrgInfo is an organization with the caller's role in it.
 type OrgInfo struct {
-	ID                 uint32 `json:"id"`
-	Name               string `json:"name"`
-	Role               string `json:"role" doc:"The caller's org role (owner, admin, analyst, viewer, member, billing)"`
-	DefaultSiteProfile string `json:"default_site_profile" enum:"website,shop,saas,landing,app" doc:"Site type new sites start as when createSite names no profile; Add site preselects it."`
+	ID   uint32 `json:"id"`
+	Name string `json:"name"`
+	Role string `json:"role" doc:"The caller's org role (owner, admin, analyst, viewer, member, billing)"`
 }
 
 // OrgsOutput is the response of listOrgs.
@@ -81,8 +63,7 @@ type CreateOrgInput struct {
 
 // OrgUpdateBody changes some settings of an organization; omitted fields stay.
 type OrgUpdateBody struct {
-	Name               string `json:"name,omitempty" maxLength:"200" doc:"Display name (surrounding spaces are removed)"`
-	DefaultSiteProfile string `json:"default_site_profile,omitempty" enum:"website,shop,saas,landing,app" doc:"Site type new sites start as"`
+	Name string `json:"name,omitempty" maxLength:"200" doc:"Display name (surrounding spaces are removed)"`
 }
 
 // UpdateOrgInput is the request of updateOrg.
@@ -117,7 +98,7 @@ func registerOrgManage(api huma.API, h *handlers) {
 		return nil
 	}
 	info := func(ctx context.Context, p authz.Principal, id uint32) OrgInfo {
-		return OrgInfo{ID: id, Name: h.orgName(ctx, id), Role: string(p.Grants.Orgs[id].Role), DefaultSiteProfile: h.orgDefaultProfile(ctx, id)}
+		return OrgInfo{ID: id, Name: h.orgName(ctx, id), Role: string(p.Grants.Orgs[id].Role)}
 	}
 
 	huma.Register(api, op(huma.Operation{
@@ -193,13 +174,13 @@ func registerOrgManage(api huma.API, h *handlers) {
 		creates.Add(key, now)
 		h.audit(ctx, audit.Event{OrgID: id, Action: "org.created", TargetType: "org", TargetID: fmt.Sprint(id),
 			Details: map[string]any{"name": name}})
-		return &OrgOutput{Body: OrgInfo{ID: id, Name: name, Role: string(authz.RoleOwner), DefaultSiteProfile: sites.ProfileWebsite}}, nil
+		return &OrgOutput{Body: OrgInfo{ID: id, Name: name, Role: string(authz.RoleOwner)}}, nil
 	})
 
 	huma.Register(api, op(huma.Operation{
 		OperationID: "updateOrg", Method: http.MethodPatch, Path: "/api/v1/orgs/{org_id}",
 		Summary: "Update an organization", Tags: []string{"orgs"},
-		Description: "Renames it and/or sets the site type its new sites start as (default_site_profile). Omitted fields stay.",
+		Description: "Renames it. An omitted name stays.",
 	}, string(authz.OrgManage), false), func(ctx context.Context, in *UpdateOrgInput) (*OrgOutput, error) {
 		p, err := h.require(ctx, authz.OrgManage, authz.Org(in.OrgID))
 		if err != nil {
@@ -223,20 +204,7 @@ func registerOrgManage(api huma.API, h *handlers) {
 			h.audit(ctx, audit.Event{OrgID: in.OrgID, Action: "org.renamed", TargetType: "org", TargetID: fmt.Sprint(in.OrgID),
 				Details: map[string]any{"name": map[string]string{"from": before, "to": name}}})
 		}
-		profile := h.orgDefaultProfile(ctx, in.OrgID)
-		if want := in.Body.DefaultSiteProfile; want != "" && want != profile {
-			if o.OrgDefaults == nil {
-				return nil, huma.Error503ServiceUnavailable("organization defaults are not available")
-			}
-			if err := o.OrgDefaults.SetOrgDefaultProfile(ctx, in.OrgID, want); err != nil {
-				slog.ErrorContext(ctx, "set org default profile", "err", err)
-				return nil, huma.Error500InternalServerError("could not save the default site type")
-			}
-			h.audit(ctx, audit.Event{OrgID: in.OrgID, Action: "org.updated", TargetType: "org", TargetID: fmt.Sprint(in.OrgID),
-				Details: map[string]any{"default_site_profile": map[string]string{"from": profile, "to": want}}})
-			profile = want
-		}
-		return &OrgOutput{Body: OrgInfo{ID: in.OrgID, Name: name, Role: string(p.Grants.Orgs[in.OrgID].Role), DefaultSiteProfile: profile}}, nil
+		return &OrgOutput{Body: OrgInfo{ID: in.OrgID, Name: name, Role: string(p.Grants.Orgs[in.OrgID].Role)}}, nil
 	})
 
 	huma.Register(api, op(huma.Operation{

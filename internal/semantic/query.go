@@ -133,7 +133,7 @@ func (c *Catalog) Compile(orgID uint32, q Query, goals ...sites.Goal) (sql strin
 //     action counters to matching actions, so count metrics equal event mode); event-level dimensions are
 //     rejected.
 //   - session mode with only visit-level inputs (no event-level filter, no goal metric): the same outer query
-//     over visit rows of the sessions table (sessionsSource), the dominant cost of the raw shape being its
+//     over visit rows of the visits table (sessionsSource), the dominant cost of the raw shape being its
 //     GROUP BY session_id over every action.
 //
 // Goal metrics are visit counts in both modes: event mode uniqIf(session_id, <goal condition>), session
@@ -258,7 +258,7 @@ func (c *Catalog) compile(orgID uint32, q Query, goals []sites.Goal, calcs []sit
 				return nil, invalid("dimension %q is per action and cannot be combined with visit-level metrics "+
 					"(bounce_rate, avg_visit_duration); use a visit-level dimension such as entry_page or channel", id)
 			}
-			if d.agg != "" { // computed from the visit's actions: the sessions table cannot serve it
+			if d.agg != "" { // computed from the visit's actions: the visits table cannot serve it
 				inDims = append(inDims, d.agg+" AS "+a2)
 				aggDims = true
 			} else {
@@ -443,7 +443,7 @@ func (c *Catalog) compile(orgID uint32, q Query, goals []sites.Goal, calcs []sit
 	args := append(selArgs, whereArgs...)
 	switch {
 	case sessionMode && !c.raw && !aggDims && len(match) == 0 && len(negTerms) == 0 && len(goalCols) == 0:
-		// Every input is visit-level: read the sessions table instead of rebuilding visits from events.
+		// Every input is visit-level: read the visits table instead of rebuilding visits from events.
 		source, args = c.sessionsSource(orgID, q.SiteIDs, start, end, visitCols, visitCond, visitArgs)
 	case sessionMode:
 		having := []string{"s_start >= ?", "s_start < ?"}
@@ -526,7 +526,7 @@ func (c *Catalog) perVisit(q Query, metrics []Metric) bool {
 	return true
 }
 
-// sessionsSource returns the session-mode subquery over the sessions table (ClickHouse migration 00004) and its
+// sessionsSource returns the session-mode subquery over the visits table (ClickHouse migration 00004) and its
 // args: one row per visit with the columns of sessionInner, for visits starting in [start, end). cols are the
 // trusted columns of the selected dimensions (aliased d<i>), conds/condArgs the visit-level filters.
 //
@@ -558,8 +558,8 @@ func (c *Catalog) sessionsSource(orgID uint32, siteIDs []uint32, start, end time
 		}
 		return append(a, lo, hi)
 	}
-	sql := "(" + row + " FROM sessions FINAL WHERE " + scope + " AND NOT " + edge + filter +
-		" UNION ALL " + merged + " FROM sessions FINAL WHERE " + scope + " AND " + edge + filter +
+	sql := "(" + row + " FROM visits FINAL WHERE " + scope + " AND NOT " + edge + filter +
+		" UNION ALL " + merged + " FROM visits FINAL WHERE " + scope + " AND " + edge + filter +
 		" GROUP BY session_id HAVING s_start >= ? AND s_start < ?)"
 	args := slices.Concat(scopeArgs(start, end), condArgs, scopeArgs(start.Add(-24*time.Hour), end.Add(24*time.Hour)), condArgs, []any{start, end})
 	return sql, args
@@ -633,7 +633,7 @@ func eventScope(orgID uint32, siteIDs []uint32, lo, hi time.Time) (string, []any
 // its visit's last pageview among the events of visitScope (eventScope, a day around the range, so visits crossing
 // the range edge end where they really end).
 // ponytail: the IN set holds one (session_id, ts) per visit of the range; a stored exit flag per pageview (ingest
-// cannot know it) or a sessions-table column would avoid the scan if exit reports over years time out.
+// cannot know it) or a visits-table column would avoid the scan if exit reports over years time out.
 func exitSQL(id, visitScope string, visitScopeArgs []any) (string, []any) {
 	exits := "uniqIf(session_id, type = 'pageview' AND (session_id, ts) IN (SELECT session_id, max(ts) FROM events WHERE " +
 		visitScope + " AND type = 'pageview' GROUP BY session_id))"
@@ -652,6 +652,15 @@ func (c *Catalog) filterSQL(f Filter, visitScope string, visitScopeArgs []any) (
 		return d, "", nil, invalid("unknown filter dimension %q", f.Dimension)
 	}
 	multi := f.Op == "in" || f.Op == "not_in"
+	if f.Dimension == "channel" && (multi || f.Op == "eq" || f.Op == "neq") { // 0.0.x channel ids (network.go)
+		vs := slices.Clone(f.Values)
+		for i, v := range vs {
+			if n, ok := channelAliases[v]; ok {
+				vs[i] = n
+			}
+		}
+		f.Values = vs
+	}
 	if multi && (len(f.Values) == 0 || len(f.Values) > maxValues) {
 		return d, "", nil, invalid("filter %q: op %s needs 1-%d values", f.Dimension, f.Op, maxValues)
 	}

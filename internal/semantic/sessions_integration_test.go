@@ -19,7 +19,7 @@ import (
 )
 
 // TestIntegrationSessionsEquivalence runs the same session-mode queries through the raw path (visits rebuilt from
-// events) and the sessions table, on generated visits written like the worker writes them (small blocks that
+// events) and the visits table, on generated visits written like the worker writes them (small blocks that
 // split visits, many visits across midnight and a month boundary, a retried block), and requires identical
 // results: every metric is exact in both paths (uniq is deterministic, so merging partial states equals one pass).
 func TestIntegrationSessionsEquivalence(t *testing.T) {
@@ -121,7 +121,7 @@ func TestIntegrationSessionsEquivalence(t *testing.T) {
 			}
 		})},
 	}
-	// Every visit-level dimension once (exit_page is computed per visit from raw events: never the sessions table;
+	// Every visit-level dimension once (exit_page is computed per visit from raw events: never the visits table;
 	// product dimensions read ecommerce_items).
 	for _, d := range cat.Dimensions() {
 		// Tracking extensions (tracking.go): per-action dimensions, and visit_props.* computed per visit like exit_page.
@@ -148,8 +148,8 @@ func TestIntegrationSessionsEquivalence(t *testing.T) {
 			if tt.q.Interval != "" {
 				tt.q.Sort = append([]semantic.Sort{{Field: "date"}}, tt.q.Sort...)
 			}
-			if sql, _, err := cat.Compile(1, tt.q); err != nil || !strings.Contains(sql, "FROM sessions FINAL") {
-				t.Fatalf("not compiled to the sessions table: %v %s", err, sql)
+			if sql, _, err := cat.Compile(1, tt.q); err != nil || !strings.Contains(sql, "FROM visits FINAL") {
+				t.Fatalf("not compiled to the visits table: %v %s", err, sql)
 			}
 			want, err := raw.Run(ctx, semantic.Scope{OrgID: 1, SiteIDs: tt.q.SiteIDs}, tt.q)
 			if err != nil {

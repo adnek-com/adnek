@@ -23,7 +23,7 @@ func TestCompileApps(t *testing.T) {
 		t.Errorf("groups:\n got %s\nwant %s", sql, want)
 	}
 
-	// Versions: visit-level, so the sessions table serves them with the crash-free shares.
+	// Versions: visit-level, so the visits table serves them with the crash-free shares.
 	sql, _, err = c.Compile(7, day(Query{Metrics: []string{"visits", "crashes", "crash_free_visits", "crash_free_visitors", "installs", "updates"},
 		Dimensions: []string{"app_version"}}))
 	if err != nil {

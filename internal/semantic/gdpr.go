@@ -204,7 +204,7 @@ func (v *VisitLog) SubjectEvents(ctx context.Context, orgID, siteID uint32, sess
 		return v.keys.encode(keyVisit, siteID, keyRef{ID: sid, Day: s.Truncate(24 * time.Hour)})
 	}
 	rows, err := v.e.conn.Query(qctx, `SELECT session_id, ts, type, url, title, referrer, name, value, props, user_id, consent,
- channel, utm_source, utm_medium, utm_campaign, utm_term, utm_content, country, region, city, device_type, os, browser,
+ if(channel = 'website', 'other_websites', channel), utm_source, utm_medium, utm_campaign, utm_term, utm_content, country, region, city, device_type, os, browser,
  browser_version, screen, language, toFloat64(revenue), order_id, currency, os_version, device_model
 FROM events FINAL WHERE org_id = ? AND site_id = ? AND has(?, session_id) ORDER BY ts, event_id`, orgID, siteID, sessionIDs)
 	if err != nil {

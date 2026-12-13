@@ -46,7 +46,7 @@ func engagementDimensions() []Dimension {
 		vd("engagement", "Engagement", "engaged: the visit has more than one action; bounced: exactly one.",
 			"The split behind bounce_rate: bounced visits / all visits = bounce rate.",
 			"if(s_actions > 1, 'engaged', 'bounced')", []string{"engaged", "bounced"}),
-		// ponytail: one timing signal; add engaged time or input once visit rows carry them (sessions table).
+		// ponytail: one timing signal; add engaged time or input once visit rows carry them (visits table).
 		vd("visit_bot", "Suspected bot", "suspected: 3 or more actions within 1 second, faster than a person clicks; "+
 			"not suspected: every other visit.",
 			"Known bots are dropped by user agent at collection; this flags the rest by behaviour: headless browsers with a "+
@@ -79,10 +79,10 @@ func visitExpr(d Dimension, tz string) string { return strings.ReplaceAll(d.visi
 
 // withVisitNumber wraps a session-mode source (one row per visit) so its rows also carry s_visitno, the visit's
 // number among its visitor's visits on the sites since historyLookback before start. The earlier visits come
-// from the sessions table (events under RawOnly), grouped per visit instead of read with FINAL; only visitors of
+// from the visits table (events under RawOnly), grouped per visit instead of read with FINAL; only visitors of
 // visits in [start, end) are looked up. Returns the new source and the args appended after the source's own.
 func (c *Catalog) withVisitNumber(source string, orgID uint32, siteIDs []uint32, start, end time.Time) (string, []any) {
-	table, ts := "sessions", "start"
+	table, ts := "visits", "start"
 	if c.raw {
 		table, ts = "events", "ts"
 	}

@@ -146,13 +146,13 @@ func TestIntegrationGDPR(t *testing.T) {
 		}
 		return n
 	}
-	for _, table := range []string{"events", "sessions", "ecommerce_items"} {
+	for _, table := range []string{"events", "visits", "ecommerce_items"} {
 		if n := count(table, "org_id = 1 AND site_id = 1 AND session_id IN (1, 2)"); n != 0 {
 			t.Errorf("%s keeps %d rows of the erased visits", table, n)
 		}
 	}
 	if count("events", "org_id = 1 AND site_id = 1") != 3 || count("events", "site_id = 2") != 1 || count("events", "org_id = 2") != 1 ||
-		count("sessions", "org_id = 1 AND site_id = 1") != 3 {
+		count("visits", "org_id = 1 AND site_id = 1") != 3 {
 		t.Error("deletion touched other visits, sites or orgs")
 	}
 }

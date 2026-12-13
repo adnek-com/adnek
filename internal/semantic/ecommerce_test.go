@@ -24,13 +24,13 @@ func TestCompileEcommerce(t *testing.T) {
 	}{
 		{"order totals count visits", q(func(q *Query) { q.Metrics = []string{"revenue", "orders", "average_order_value"} }),
 			"SELECT toFloat64(sum(s_rev)) AS m0, sum(s_ord) AS m1, round(toFloat64(sum(s_rev)) / sum(s_ord), 2) AS m2 FROM " + sessionsFrom("") + " ORDER BY m0 DESC LIMIT 100", 10},
-		{"visit-level metrics read the sessions table",
+		{"visit-level metrics read the visits table",
 			q(func(q *Query) {
 				q.Metrics = []string{"ecommerce_conversion_rate", "abandoned_carts", "revenue_per_visit", "revenue", "cart_visits", "order_visits"}
 				q.Dimensions = []string{"channel"}
 			}),
 			"SELECT d0, round(100 * countIf(s_ord > 0) / count(), 1) AS m0, countIf(s_cart > 0 AND s_ord = 0) AS m1, round(toFloat64(sum(s_rev)) / count(), 2) AS m2, " +
-				"toFloat64(sum(s_rev)) AS m3, countIf(s_cart > 0) AS m4, countIf(s_ord > 0) AS m5 FROM " + sessionsFrom("", "channel") + " GROUP BY d0 ORDER BY m0 DESC LIMIT 100", 0},
+				"toFloat64(sum(s_rev)) AS m3, countIf(s_cart > 0) AS m4, countIf(s_ord > 0) AS m5 FROM " + sessionsFrom("", channelStored) + " GROUP BY d0 ORDER BY m0 DESC LIMIT 100", 0},
 		{"items mode by product", q(func(q *Query) {
 			q.Metrics = []string{"revenue", "products_sold", "orders", "product_views"}
 			q.Dimensions = []string{"product_sku", "product_name"}

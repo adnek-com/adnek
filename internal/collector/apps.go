@@ -45,10 +45,10 @@ func isAppURL(s string) bool {
 
 // validURL checks a page URL: absolute http(s), and on app sites also app://.
 func validURL(site sites.Site, s string) error {
-	if isHTTPURL(s) || site.Profile == sites.ProfileApp && isAppURL(s) {
+	if isHTTPURL(s) || site.Kind == sites.KindApp && isAppURL(s) {
 		return nil
 	}
-	if site.Profile == sites.ProfileApp {
+	if site.Kind == sites.KindApp {
 		return errors.New("url must be an app://<app id>/<screen> or absolute http(s) URL of at most 2048 characters")
 	}
 	return errors.New("url must be an absolute http(s) URL of at most 2048 characters")
@@ -88,7 +88,7 @@ func eventTime(ts, sent int64, now time.Time) (time.Time, bool) {
 // and the exception and app_update payloads. The app context and exception texts are stored, so they lose control,
 // bidi and zero-width characters here; exception texts are scrubbed of personal data (scrub).
 func validateApp(site sites.Site, p *payload) error {
-	if site.Profile != sites.ProfileApp {
+	if site.Kind != sites.KindApp {
 		p.App = nil
 	}
 	if a := p.App; a != nil {

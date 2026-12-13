@@ -93,7 +93,7 @@ func (l *rateLimiter) take(key string, n int, now time.Time) bool {
 // _BURST): many devices share one address behind carrier-grade NAT.
 const appIPFactor = 20
 
-// allowRequest applies the rate limits to a request's events at now. Events of app sites (profile app) with a vid
+// allowRequest applies the rate limits to a request's events at now. Events of app sites (kind app) with a vid
 // count per install, in the bucket of (address, vid) with the normal per-client limit, and together against a per-address
 // ceiling of appIPFactor times that limit, so one NAT address with many devices is not throttled while one client
 // rotating vids still is. Every other event counts per client address as before.
@@ -102,7 +102,7 @@ func (c *Collector) allowRequest(ctx context.Context, ip netip.Addr, ps []payloa
 	web, apps := 0, 0
 	perInstall := map[string]int{}
 	for _, p := range ps {
-		if site, _ := c.o.Sites.Lookup(ctx, p.Site); site.Profile == sites.ProfileApp && vidRe.MatchString(p.VID) {
+		if site, _ := c.o.Sites.Lookup(ctx, p.Site); site.Kind == sites.KindApp && vidRe.MatchString(p.VID) {
 			perInstall[p.VID]++
 			apps++
 		} else {

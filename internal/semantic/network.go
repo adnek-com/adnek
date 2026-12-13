@@ -25,11 +25,23 @@ type OrgSiteSource interface {
 	OrgSites(orgID uint32) []sites.Site
 }
 
-// UseNetwork turns on the own_network channel and the site network queries (NetworkQueries).
+// UseNetwork turns on the own_websites channel and the own-website-traffic queries (NetworkQueries).
 func (e *Engine) UseNetwork(n OrgSiteSource) { e.network = n }
 
-// ChannelOwnNetwork is the query-time channel of visits referred by another site of the same organization.
-const ChannelOwnNetwork = "own_network"
+// ChannelOwnWebsites is the query-time channel of visits referred by another website of the same organization;
+// ChannelOtherWebsites the stored channel of other referrals (enrich.ChannelOtherWebsites).
+const (
+	ChannelOwnWebsites   = "own_websites"
+	ChannelOtherWebsites = "other_websites"
+)
+
+// channelStored is the stored channel with the id visits recorded before 0.1.0 carry ("website") mapped to the
+// current one. ponytail: maps at query time instead of rewriting ClickHouse (old workers still write "website" during
+// the rollout); one release later rewrite events and visits with ALTER UPDATE and use the bare column again.
+const channelStored = "if(channel = 'website', 'other_websites', channel)"
+
+// channelAliases are the channel ids of 0.0.x; incoming filters may still use them (filterSQL rewrites them).
+var channelAliases = map[string]string{"website": ChannelOtherWebsites, "own_network": ChannelOwnWebsites}
 
 // Internal dimensions of the network queries; they resolve only in queries built by NetworkQueries, so the ids of
 // sites the caller cannot read never show up in other results.
@@ -51,7 +63,7 @@ func networkHosts(list []sites.Site) []netHost {
 	var out []netHost
 	seen := map[string]bool{}
 	for _, s := range slices.SortedFunc(slices.Values(list), func(a, b sites.Site) int { return cmp.Compare(a.ID, b.ID) }) {
-		if s.Rollup {
+		if s.Kind == sites.KindGroup {
 			continue
 		}
 		hosts := []string{s.Domain, s.TrackingHost}
@@ -88,7 +100,7 @@ func siteOfHostSQL(col string, hosts []netHost) string {
 	return b.String()
 }
 
-// withNetwork returns a copy of c whose channel dimension tells own_network from website (and a referrer on the
+// withNetwork returns a copy of c whose channel dimension tells own_websites from other_websites (and a referrer on the
 // visit's own site from a referral), plus the internal network dimensions when internal is set.
 func (c *Catalog) withNetwork(list []sites.Site, internal bool) *Catalog {
 	hosts := networkHosts(list)
@@ -107,8 +119,8 @@ func (c *Catalog) networkDimension(id string) (Dimension, bool) {
 	switch {
 	case id == "channel":
 		d := c.dimByID[id]
-		d.column = fmt.Sprintf("multiIf(channel != 'website', channel, (%[1]s) = 0, channel, (%[1]s) = site_id, 'direct', '%[2]s')",
-			c.netReferrer, ChannelOwnNetwork)
+		d.column = fmt.Sprintf("multiIf(channel NOT IN ('website', '%[3]s'), channel, (%[1]s) = 0, '%[3]s', (%[1]s) = site_id, 'direct', '%[2]s')",
+			c.netReferrer, ChannelOwnWebsites, ChannelOtherWebsites)
 		return d, true
 	case id == netSourceDim && c.netInternal:
 		return Dimension{ID: id, Type: "string", Sensitivity: SensitivityAggregate, session: true, column: "toString(" + c.netReferrer + ")"}, true
@@ -119,7 +131,7 @@ func (c *Catalog) networkDimension(id string) (Dimension, bool) {
 	return Dimension{}, false
 }
 
-// channelColumn is the channel expression of c (row level, over events or sessions): network-aware after
+// channelColumn is the channel expression of c (row level, over events or visits): network-aware after
 // withNetwork, else the stored column. For the hand-written SQL of transitions and the visits log.
 func (c *Catalog) channelColumn() string {
 	d, _, _ := c.dimension("channel")

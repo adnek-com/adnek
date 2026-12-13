@@ -679,7 +679,7 @@ func (h *handlers) runWidget(ctx context.Context, r widgetRun, w sites.Widget) (
 		engine = r.engine
 	}
 	q := func(rg sites.Range, metrics []string, extra func(*semantic.Query)) (*semantic.Result, error) {
-		sq := semantic.Query{SiteIDs: slices.Clone(r.scope.SiteIDs), From: rg.From, To: rg.To, Timezone: tz, Metrics: metrics, // a roll-up's members
+		sq := semantic.Query{SiteIDs: slices.Clone(r.scope.SiteIDs), From: rg.From, To: rg.To, Timezone: tz, Metrics: metrics, // a group's members
 			Filters: slices.Clone(r.filters)}
 		if extra != nil {
 			extra(&sq)

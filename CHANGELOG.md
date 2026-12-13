@@ -51,7 +51,7 @@ breaking changes; they are listed under **Changed** or **Removed** with what to 
   comparison, opened from the group's section in All sites. REST `…/site-groups/{groupId}/funnels` (CRUD, `…/run`
   with an optional comparison, `…/funnels/run` for list headlines) and the MCP tools `list_group_funnels` and
   `run_group_funnel`. Viewing needs `stats:read`, editing `funnels:write` on every member site; deleting a group
-  deletes its funnels ([Privacy and compliance › Site groups](docs/privacy-and-compliance.md#5-site-groups-shared-visitor-identity-across-sites)).
+  deletes its funnels ([Privacy and compliance › Site groups](docs/privacy-and-compliance.md#5-recognize-visitors-across-websites-and-apps)).
 - adnek reads the container memory limit (cgroup v2 or v1) at start and sets the Go soft memory limit to 90 % of it
   unless `GOMEMLIMIT` is set, so the GC runs harder instead of the pod being OOM-killed; the values are logged once
   ([Configuration › Memory](docs/configuration.md#memory)).

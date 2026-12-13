@@ -2,7 +2,6 @@ package postgres
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"strconv"
 
@@ -64,39 +63,6 @@ func (db *DB) DeleteOrg(ctx context.Context, orgID uint32) error {
 	n, err := db.q.DeleteOrg(ctx, oid)
 	if err != nil {
 		return fmt.Errorf("delete org: %w", err)
-	}
-	if n == 0 {
-		return ErrNotFound
-	}
-	return nil
-}
-
-// OrgDefaultProfile returns the site type new sites of the org start as; ErrNotFound if
-// the org does not exist.
-func (db *DB) OrgDefaultProfile(ctx context.Context, orgID uint32) (string, error) {
-	oid, err := dbID(orgID)
-	if err != nil {
-		return "", err
-	}
-	p, err := db.q.GetOrgDefaultProfile(ctx, oid)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return "", ErrNotFound
-	}
-	if err != nil {
-		return "", fmt.Errorf("get org default profile: %w", err)
-	}
-	return p, nil
-}
-
-// SetOrgDefaultProfile changes the site type new sites of the org start as; ErrNotFound if the org does not exist.
-func (db *DB) SetOrgDefaultProfile(ctx context.Context, orgID uint32, profile string) error {
-	oid, err := dbID(orgID)
-	if err != nil {
-		return err
-	}
-	n, err := db.q.SetOrgDefaultProfile(ctx, pgdb.SetOrgDefaultProfileParams{ID: oid, DefaultSiteProfile: profile})
-	if err != nil {
-		return fmt.Errorf("set org default profile: %w", err)
 	}
 	if n == 0 {
 		return ErrNotFound

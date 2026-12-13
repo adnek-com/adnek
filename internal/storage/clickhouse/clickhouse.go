@@ -128,7 +128,7 @@ func (db *DB) WriteEvents(ctx context.Context, events []event.Event) error {
 	}
 	ctx = ch.Context(ctx, ch.WithSettings(ch.Settings{
 		"insert_deduplication_token": dedupToken(events),
-		// Without it a dropped retry still runs sessions_mv and double-counts the visit rows (migration 00004).
+		// Without it a dropped retry still runs visits_mv and double-counts the visit rows (migration 00004).
 		"deduplicate_blocks_in_dependent_materialized_views": 1,
 	}))
 	// Line items first: once the events are stored, a redelivery drops their orders as known (ingest), so items that

@@ -217,7 +217,7 @@ func (e *Engine) rollup(ctx context.Context, cat *Catalog, orgID uint32, q Query
 // the rollup cannot serve it. Local days must hit at least one computed day, else the UTC plan is tried.
 func (e *Engine) rollupServed(ctx context.Context, cat *Catalog, orgID uint32, q Query, local bool) (rollupPlan, []servedDay, bool) {
 	p, ok := cat.rollupPlanIn(q, local)
-	// The job computes with the base catalog: a per-org column (network.go maps channel to own_network) is not stored.
+	// The job computes with the base catalog: a per-org column (network.go maps channel to own_websites) is not stored.
 	if base := e.cat.dimByID[p.dim]; !ok || p.dim != "" && base.column != p.column {
 		return p, nil, false
 	}
@@ -434,7 +434,7 @@ func dayRanges(days []time.Time) [][2]time.Time {
 
 // rollupInserts returns the statements that compute one site's day [start, end) as generation gen into rollup_days,
 // stored as kind key (rollupSession or rollupSession@zone) and day date. One statement per dimension, not GROUPING
-// SETS: over the sessions subquery, GROUPING SETS took 50 s and 4 GiB for a day of the 100M-event site (the source
+// SETS: over the visits subquery, GROUPING SETS took 50 s and 4 GiB for a day of the 100M-event site (the source
 // alone: 0.14 s, 130 MiB; one dimension: 0.2 s, 350 MiB).
 func (c *Catalog) rollupInserts(key string, orgID, siteID uint32, date, start, end time.Time, gen uint64) []stmt {
 	head := "INSERT INTO rollup_days (org_id, site_id, day, kind, dim, value, gen, " + rollupCols + ") SELECT ?, ?, ?, ?, r_dim, r_val, ?, " +
@@ -548,7 +548,7 @@ func (e *Engine) UseSiteZones(l SiteLister) { e.zones = l }
 func (e *Engine) refreshZoneRollups(ctx context.Context, cut time.Time, limit int) (int, error) {
 	done := 0
 	for _, s := range e.zones.AllSites() {
-		if s.Rollup || s.Timezone == "" || s.Timezone == "UTC" || !tzRe.MatchString(s.Timezone) {
+		if s.Kind == sites.KindGroup || s.Timezone == "" || s.Timezone == "UTC" || !tzRe.MatchString(s.Timezone) {
 			continue
 		}
 		loc, err := time.LoadLocation(s.Timezone)

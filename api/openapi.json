@@ -495,7 +495,7 @@
             "type": "string"
           },
           "site_id": {
-            "description": "The site (or roll-up) the note belongs to.",
+            "description": "The site (or group) the note belongs to.",
             "format": "int32",
             "minimum": 0,
             "type": "integer"
@@ -1420,9 +1420,12 @@
           "domain": {
             "type": "string"
           },
-          "ecommerce_enabled": {
-            "description": "Whether the ecommerce module is on, i.e. the UI shows the Ecommerce reports (Sales, Products, Categories, Orders). Same as modules containing ecommerce. Ecommerce events are accepted either way.",
-            "type": "boolean"
+          "features": {
+            "description": "Features that are on: ecommerce, funnels, behavior (transitions, engagement), performance (Web Vitals), internal_search (searches on the website or in the app), content (content tracking), insights, app (App reports: versions, installs, crashes). Off features are hidden in the UI and left out of the snippet; their data is still collected and stays queryable.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
           },
           "first_event_at": {
             "description": "Time of the first received event; null if none yet",
@@ -1437,6 +1440,15 @@
             "minimum": 0,
             "type": "integer"
           },
+          "kind": {
+            "description": "What it is: website, app (a mobile or desktop app; its domain and hosts are app ids) or group (a saved set of websites and apps reported together, listed in site_ids; never tracked, no domain). Chosen at creation.",
+            "enum": [
+              "website",
+              "app",
+              "group"
+            ],
+            "type": "string"
+          },
           "last_event_at": {
             "description": "Time of the latest received event; null if none yet",
             "format": "date-time",
@@ -1444,13 +1456,6 @@
               "string",
               "null"
             ]
-          },
-          "modules": {
-            "description": "Feature modules that are on: ecommerce, funnels, behavior (transitions, engagement), performance (Web Vitals), search (site search), content (content tracking), insights, app (App reports: versions, installs, crashes). Off modules are hidden in the UI and left out of the snippet; their data is still collected and stays queryable.",
-            "items": {
-              "type": "string"
-            },
-            "type": "array"
           },
           "name": {
             "type": "string"
@@ -1460,23 +1465,8 @@
             "minimum": 0,
             "type": "integer"
           },
-          "profile": {
-            "description": "What the site is: website, shop, saas, landing or app (a mobile or desktop app; its domain and hosts are app ids). Chosen at creation; it seeded the modules and the initial navigation.",
-            "enum": [
-              "website",
-              "shop",
-              "saas",
-              "landing",
-              "app"
-            ],
-            "type": "string"
-          },
-          "rollup": {
-            "description": "A roll-up: a virtual site that reports on the sites in rollup_site_ids; it is never tracked.",
-            "type": "boolean"
-          },
-          "rollup_site_ids": {
-            "description": "Roll-ups only: the member sites, all of the roll-up's organization.",
+          "site_ids": {
+            "description": "Groups only: the websites and apps in the group (site ids), all of the group's organization.",
             "items": {
               "format": "int32",
               "minimum": 0,
@@ -1485,7 +1475,7 @@
             "type": "array"
           },
           "snippet": {
-            "description": "Setup code: for websites the tracking code to add to the \u003chead\u003e of every page; for app sites (profile app) the Flutter package setup (snippet_kind).",
+            "description": "Setup code: for websites the tracking code to add to the \u003chead\u003e of every page; for apps the Flutter package setup (snippet_kind); empty for groups.",
             "type": "string"
           },
           "snippet_kind": {
@@ -1517,7 +1507,7 @@
           "snippet_kind",
           "first_event_at",
           "last_event_at",
-          "modules",
+          "features",
           "id",
           "org_id",
           "name",
@@ -1527,8 +1517,7 @@
           "visitor_log_enabled",
           "tracking_host",
           "tracking_host_strict",
-          "ecommerce_enabled",
-          "profile"
+          "kind"
         ],
         "type": "object"
       },
@@ -1856,7 +1845,7 @@
             "type": "string"
           },
           "site_id": {
-            "description": "The site (or roll-up) the report belongs to.",
+            "description": "The site (or group) the report belongs to.",
             "format": "int32",
             "minimum": 0,
             "type": "integer"
@@ -4644,17 +4633,6 @@
       "MeOrg": {
         "additionalProperties": false,
         "properties": {
-          "default_site_profile": {
-            "description": "Site type new sites of the org start as",
-            "enum": [
-              "website",
-              "shop",
-              "saas",
-              "landing",
-              "app"
-            ],
-            "type": "string"
-          },
           "id": {
             "format": "int32",
             "minimum": 0,
@@ -4687,7 +4665,6 @@
           "role",
           "visitor_data",
           "permissions",
-          "default_site_profile",
           "sso_required"
         ],
         "type": "object"
@@ -5056,11 +5033,11 @@
             "type": "integer"
           },
           "domain": {
-            "description": "Site domain; empty for site 0.",
+            "description": "Its domain or app id; empty for site 0.",
             "type": "string"
           },
           "name": {
-            "description": "Site name; \"Other sites\" for site 0.",
+            "description": "Name of the website or app; \"Other websites and apps\" for site 0.",
             "type": "string"
           },
           "site_id": {
@@ -5344,17 +5321,6 @@
       "OrgInfo": {
         "additionalProperties": false,
         "properties": {
-          "default_site_profile": {
-            "description": "Site type new sites start as when createSite names no profile; Add site preselects it.",
-            "enum": [
-              "website",
-              "shop",
-              "saas",
-              "landing",
-              "app"
-            ],
-            "type": "string"
-          },
           "id": {
             "format": "int32",
             "minimum": 0,
@@ -5371,8 +5337,7 @@
         "required": [
           "id",
           "name",
-          "role",
-          "default_site_profile"
+          "role"
         ],
         "type": "object"
       },
@@ -5394,17 +5359,6 @@
       "OrgUpdateBody": {
         "additionalProperties": false,
         "properties": {
-          "default_site_profile": {
-            "description": "Site type new sites start as",
-            "enum": [
-              "website",
-              "shop",
-              "saas",
-              "landing",
-              "app"
-            ],
-            "type": "string"
-          },
           "name": {
             "description": "Display name (surrounding spaces are removed)",
             "maxLength": 200,
@@ -5425,6 +5379,30 @@
         },
         "required": [
           "orgs"
+        ],
+        "type": "object"
+      },
+      "OwnWebsiteTrafficOutputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "edges": {
+            "description": "Traffic between the sites, largest first. Visits by referrer (the own_websites channel of to), outlinks by target host.",
+            "items": {
+              "$ref": "#/components/schemas/NetworkEdge"
+            },
+            "type": "array"
+          },
+          "nodes": {
+            "description": "The requested sites by visits, then site 0 when an edge leads to or from other sites.",
+            "items": {
+              "$ref": "#/components/schemas/NetworkSiteNode"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "nodes",
+          "edges"
         ],
         "type": "object"
       },
@@ -5714,7 +5692,7 @@
             "additionalProperties": {
               "type": "boolean"
             },
-            "description": "Open state of report navigation groups, keyed \u003cprofile\u003e:\u003cgroup\u003e, e.g. shop:ecommerce.",
+            "description": "Open state of report navigation sections, keyed \u003ckind\u003e:\u003csection\u003e, e.g. website:ecommerce (0.0.x profile keys such as shop:ecommerce are still accepted).",
             "type": "object"
           }
         },
@@ -7160,77 +7138,6 @@
         ],
         "type": "object"
       },
-      "RollupFields": {
-        "additionalProperties": false,
-        "properties": {
-          "currency": {
-            "description": "Revenue currency; default the first member's. Revenue sums only when all members share it.",
-            "pattern": "^[A-Z]{3}$",
-            "type": "string"
-          },
-          "name": {
-            "maxLength": 100,
-            "minLength": 1,
-            "type": "string"
-          },
-          "org_id": {
-            "description": "Organization of the roll-up. Optional for tokens and for users with one organization.",
-            "format": "int32",
-            "minimum": 0,
-            "type": "integer"
-          },
-          "site_ids": {
-            "description": "Member sites (2-100 tracked sites of the organization, no roll-ups).",
-            "items": {
-              "format": "int32",
-              "minimum": 0,
-              "type": "integer"
-            },
-            "maxItems": 100,
-            "minItems": 2,
-            "type": "array"
-          },
-          "timezone": {
-            "description": "IANA time zone of the roll-up's day boundaries; default the first member's.",
-            "maxLength": 64,
-            "type": "string"
-          }
-        },
-        "required": [
-          "name",
-          "site_ids"
-        ],
-        "type": "object"
-      },
-      "RollupPatch": {
-        "additionalProperties": false,
-        "properties": {
-          "currency": {
-            "pattern": "^[A-Z]{3}$",
-            "type": "string"
-          },
-          "name": {
-            "maxLength": 100,
-            "minLength": 1,
-            "type": "string"
-          },
-          "site_ids": {
-            "items": {
-              "format": "int32",
-              "minimum": 0,
-              "type": "integer"
-            },
-            "maxItems": 100,
-            "minItems": 2,
-            "type": "array"
-          },
-          "timezone": {
-            "maxLength": 64,
-            "type": "string"
-          }
-        },
-        "type": "object"
-      },
       "SSOConnectionBody": {
         "additionalProperties": false,
         "properties": {
@@ -8029,8 +7936,18 @@
             "minLength": 15,
             "type": "string"
           },
+          "preset": {
+            "description": "New installs: what the first website is for; seeds its features (default blog, as createSite)",
+            "enum": [
+              "blog",
+              "shop",
+              "saas",
+              "landing"
+            ],
+            "type": "string"
+          },
           "site_name": {
-            "description": "New installs: first site (optional)",
+            "description": "New installs: name of the first website (optional)",
             "maxLength": 200,
             "type": "string"
           },
@@ -8236,9 +8153,12 @@
           "domain": {
             "type": "string"
           },
-          "ecommerce_enabled": {
-            "description": "Whether the ecommerce module is on, i.e. the UI shows the Ecommerce reports (Sales, Products, Categories, Orders). Same as modules containing ecommerce. Ecommerce events are accepted either way.",
-            "type": "boolean"
+          "features": {
+            "description": "Features that are on: ecommerce, funnels, behavior (transitions, engagement), performance (Web Vitals), internal_search (searches on the website or in the app), content (content tracking), insights, app (App reports: versions, installs, crashes). Off features are hidden in the UI and left out of the snippet; their data is still collected and stays queryable.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
           },
           "first_event_at": {
             "description": "Time of the first received event; null if none yet",
@@ -8253,6 +8173,15 @@
             "minimum": 0,
             "type": "integer"
           },
+          "kind": {
+            "description": "What it is: website, app (a mobile or desktop app; its domain and hosts are app ids) or group (a saved set of websites and apps reported together, listed in site_ids; never tracked, no domain). Chosen at creation.",
+            "enum": [
+              "website",
+              "app",
+              "group"
+            ],
+            "type": "string"
+          },
           "last_event_at": {
             "description": "Time of the latest received event; null if none yet",
             "format": "date-time",
@@ -8260,13 +8189,6 @@
               "string",
               "null"
             ]
-          },
-          "modules": {
-            "description": "Feature modules that are on: ecommerce, funnels, behavior (transitions, engagement), performance (Web Vitals), search (site search), content (content tracking), insights, app (App reports: versions, installs, crashes). Off modules are hidden in the UI and left out of the snippet; their data is still collected and stays queryable.",
-            "items": {
-              "type": "string"
-            },
-            "type": "array"
           },
           "name": {
             "type": "string"
@@ -8276,23 +8198,8 @@
             "minimum": 0,
             "type": "integer"
           },
-          "profile": {
-            "description": "What the site is: website, shop, saas, landing or app (a mobile or desktop app; its domain and hosts are app ids). Chosen at creation; it seeded the modules and the initial navigation.",
-            "enum": [
-              "website",
-              "shop",
-              "saas",
-              "landing",
-              "app"
-            ],
-            "type": "string"
-          },
-          "rollup": {
-            "description": "A roll-up: a virtual site that reports on the sites in rollup_site_ids; it is never tracked.",
-            "type": "boolean"
-          },
-          "rollup_site_ids": {
-            "description": "Roll-ups only: the member sites, all of the roll-up's organization.",
+          "site_ids": {
+            "description": "Groups only: the websites and apps in the group (site ids), all of the group's organization.",
             "items": {
               "format": "int32",
               "minimum": 0,
@@ -8301,7 +8208,7 @@
             "type": "array"
           },
           "snippet": {
-            "description": "getSite only: the tracking snippet of the site, built from its consent mode, feature modules, tracking host, allowed hosts and site group (docs/tracking/README.md); for apps the Flutter SDK setup. Every place that shows the snippet uses this one. Empty for roll-ups and in listings.",
+            "description": "getSite only: the tracking snippet of the site, built from its consent mode, features, tracking host, allowed hosts and site group (docs/tracking/README.md); for apps the Flutter SDK setup. Every place that shows the snippet uses this one. Empty for groups and in listings.",
             "type": "string"
           },
           "timezone": {
@@ -8323,7 +8230,7 @@
         "required": [
           "first_event_at",
           "last_event_at",
-          "modules",
+          "features",
           "id",
           "org_id",
           "name",
@@ -8333,8 +8240,7 @@
           "visitor_log_enabled",
           "tracking_host",
           "tracking_host_strict",
-          "ecommerce_enabled",
-          "profile"
+          "kind"
         ],
         "type": "object"
       },
@@ -8342,18 +8248,17 @@
         "additionalProperties": false,
         "properties": {
           "currency": {
-            "description": "ISO 4217 code of revenue values, e.g. EUR",
+            "description": "ISO 4217 code of revenue values, e.g. EUR. Required for websites and apps; a group defaults to its first member's.",
             "pattern": "^[A-Z]{3}$",
             "type": "string"
           },
           "domain": {
-            "description": "Host name, e.g. shop.example.com. A pasted URL is reduced to its host (lower case, no scheme, port or path; international names in punycode, at most 253 characters). Unique within the organization.",
+            "description": "Websites and apps (required): the host name, e.g. shop.example.com, or for an app its app id (bundle id or package name). A pasted URL is reduced to its host (lower case, no scheme, port or path; international names in punycode, at most 253 characters). Unique within the organization. Groups: omit.",
             "maxLength": 2048,
-            "minLength": 1,
             "type": "string"
           },
-          "modules": {
-            "description": "Feature modules to turn on instead of the profile's (see the site's modules field).",
+          "features": {
+            "description": "Features to turn on instead of the preset's (see the site's features field).",
             "items": {
               "type": "string"
             },
@@ -8363,6 +8268,15 @@
               "null"
             ]
           },
+          "kind": {
+            "description": "What to add: website (default), app or group (a saved set of websites and apps reported together, listed in site_ids).",
+            "enum": [
+              "website",
+              "app",
+              "group"
+            ],
+            "type": "string"
+          },
           "name": {
             "description": "Display name",
             "maxLength": 100,
@@ -8370,13 +8284,24 @@
             "type": "string"
           },
           "org_id": {
-            "description": "Organization of the new site. Optional for tokens (their org) and for users with one organization.",
+            "description": "Organization of the new website, app or group. Optional for tokens (their org) and for users with one organization.",
             "format": "int32",
             "minimum": 0,
             "type": "integer"
           },
+          "preset": {
+            "description": "Websites only: what the website is for; seeds the features once and is not stored (default blog: behavior, internal_search, insights; shop adds ecommerce, funnels, performance; saas adds funnels, performance; landing adds funnels). Apps start with app, funnels, behavior, internal_search, insights; groups like blog.",
+            "enum": [
+              "blog",
+              "shop",
+              "saas",
+              "landing"
+            ],
+            "type": "string"
+          },
           "profile": {
-            "description": "What the site is; seeds the modules (default: the organization's default_site_profile, else website. website: behavior, search, insights; shop adds ecommerce, funnels, performance; saas adds funnels, performance; landing adds funnels; app: app, funnels, behavior, search, insights).",
+            "deprecated": true,
+            "description": "Deprecated (0.0.x), use kind and preset: website = kind website with preset blog, shop/saas/landing = that preset, app = kind app.",
             "enum": [
               "website",
               "shop",
@@ -8386,27 +8311,36 @@
             ],
             "type": "string"
           },
+          "site_ids": {
+            "description": "Groups only (required): the 2-100 websites and apps in the group (site ids of the organization, no groups). Needs stats:read on each.",
+            "items": {
+              "format": "int32",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "maxItems": 100,
+            "type": [
+              "array",
+              "null"
+            ]
+          },
           "timezone": {
-            "description": "IANA time zone of the reports, e.g. Europe/Berlin",
+            "description": "IANA time zone of the reports, e.g. Europe/Berlin. Required for websites and apps; a group defaults to its first member's.",
             "maxLength": 64,
-            "minLength": 1,
             "type": "string"
           },
           "tracking_host": {
-            "description": "Optional first-party tracking host, e.g. adnek.example.com for www.example.com: the site domain's registrable domain or a subdomain of it, not the adnek admin host, and not used by another organization (409).",
+            "description": "Optional first-party tracking host, e.g. adnek.example.com for www.example.com: the website domain's registrable domain or a subdomain of it, not the adnek admin host, and not used by another organization (409).",
             "maxLength": 2048,
             "type": "string"
           },
           "tracking_host_strict": {
-            "description": "Accept this site's events only via tracking_host.",
+            "description": "Accept this website's or app's events only via tracking_host.",
             "type": "boolean"
           }
         },
         "required": [
-          "name",
-          "domain",
-          "timezone",
-          "currency"
+          "name"
         ],
         "type": "object"
       },
@@ -8638,30 +8572,6 @@
         ],
         "type": "object"
       },
-      "SiteNetworkOutputBody": {
-        "additionalProperties": false,
-        "properties": {
-          "edges": {
-            "description": "Traffic between the sites, largest first. Visits by referrer (the own_network channel of to), outlinks by target host.",
-            "items": {
-              "$ref": "#/components/schemas/NetworkEdge"
-            },
-            "type": "array"
-          },
-          "nodes": {
-            "description": "The requested sites by visits, then site 0 when an edge leads to or from other sites.",
-            "items": {
-              "$ref": "#/components/schemas/NetworkSiteNode"
-            },
-            "type": "array"
-          }
-        },
-        "required": [
-          "nodes",
-          "edges"
-        ],
-        "type": "object"
-      },
       "SitePatch": {
         "additionalProperties": false,
         "properties": {
@@ -8674,12 +8584,8 @@
             "minLength": 1,
             "type": "string"
           },
-          "ecommerce_enabled": {
-            "description": "Turn the ecommerce module on or off (same as adding it to or removing it from modules)",
-            "type": "boolean"
-          },
-          "modules": {
-            "description": "The complete list of feature modules that are on (replaces the current list). Data collection is not affected.",
+          "features": {
+            "description": "Websites and apps: the complete list of features that are on (replaces the current list). Data collection is not affected.",
             "items": {
               "type": "string"
             },
@@ -8691,16 +8597,16 @@
             "minLength": 1,
             "type": "string"
           },
-          "profile": {
-            "description": "What the site is (initial navigation state); changing it leaves the modules as they are.",
-            "enum": [
-              "website",
-              "shop",
-              "saas",
-              "landing",
-              "app"
-            ],
-            "type": "string"
+          "site_ids": {
+            "description": "Groups only: the complete list of its websites and apps (replaces the current list; stats:read on each).",
+            "items": {
+              "format": "int32",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "maxItems": 100,
+            "minItems": 2,
+            "type": "array"
           },
           "timezone": {
             "maxLength": 64,
@@ -9224,7 +9130,7 @@
         "additionalProperties": false,
         "properties": {
           "channel": {
-            "description": "Entrances only: the visit's channel (direct, search, social, ai_assistant, campaign, email, website, own_network).",
+            "description": "Entrances only: the visit's channel (direct, search, social, ai_assistant, campaign, email, other_websites, own_websites).",
             "type": "string"
           },
           "count": {
@@ -9448,7 +9354,7 @@
             "type": "string"
           },
           "channel": {
-            "description": "direct, search, social, ai_assistant, campaign, email, website or own_network (referred by another site of the organization); empty means direct.",
+            "description": "direct, search, social, ai_assistant, campaign, email, other_websites or own_websites (referred by another website or app of the organization); empty means direct.",
             "type": "string"
           },
           "city": {
@@ -9682,7 +9588,7 @@
             "type": "string"
           },
           "channel": {
-            "description": "direct, search, social, ai_assistant, campaign, email, website or own_network (referred by another site of the organization); empty means direct.",
+            "description": "direct, search, social, ai_assistant, campaign, email, other_websites or own_websites (referred by another website or app of the organization); empty means direct.",
             "type": "string"
           },
           "city": {
@@ -10214,13 +10120,13 @@
         "operationId": "listAnnotations",
         "parameters": [
           {
-            "description": "Site id; for a roll-up also the notes of its member sites.",
+            "description": "Site id; for a group also the notes of its member sites.",
             "explode": false,
             "in": "query",
             "name": "site_id",
             "required": true,
             "schema": {
-              "description": "Site id; for a roll-up also the notes of its member sites.",
+              "description": "Site id; for a group also the notes of its member sites.",
               "format": "int32",
               "minimum": 0,
               "type": "integer"
@@ -14574,7 +14480,7 @@
         "x-adnek-permission": "org:read"
       },
       "patch": {
-        "description": "Renames it and/or sets the site type its new sites start as (default_site_profile). Omitted fields stay.",
+        "description": "Renames it. An omitted name stays.",
         "operationId": "updateOrg",
         "parameters": [
           {
@@ -16726,6 +16632,104 @@
         "x-adnek-permission": "tokens:manage"
       }
     },
+    "/api/v1/own-website-traffic": {
+      "get": {
+        "description": "Traffic between own websites: visits per website or app, visits that came from another website or app of the organization (by referrer; the own_websites channel), their conversions, and outlink clicks from one to another. Hosts match a website's domain, tracking host and allowed hosts with their subdomains (the most specific wins). Aggregated and consent-free. Websites and apps outside site_ids, or that you cannot read, appear only together as site 0 (\"Other websites and apps\").",
+        "operationId": "getOwnWebsiteTraffic",
+        "parameters": [
+          {
+            "description": "The websites and apps to show (site ids), comma-separated (one organization); a group stands for its members. Other websites and apps of the organization appear only together as site 0.",
+            "explode": false,
+            "in": "query",
+            "name": "site_ids",
+            "required": true,
+            "schema": {
+              "description": "The websites and apps to show (site ids), comma-separated (one organization); a group stands for its members. Other websites and apps of the organization appear only together as site 0.",
+              "items": {
+                "format": "int32",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "maxItems": 100,
+              "minItems": 1,
+              "type": [
+                "array",
+                "null"
+              ]
+            }
+          },
+          {
+            "description": "First day, YYYY-MM-DD, inclusive.",
+            "explode": false,
+            "in": "query",
+            "name": "from",
+            "required": true,
+            "schema": {
+              "description": "First day, YYYY-MM-DD, inclusive.",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Last day, YYYY-MM-DD, inclusive.",
+            "explode": false,
+            "in": "query",
+            "name": "to",
+            "required": true,
+            "schema": {
+              "description": "Last day, YYYY-MM-DD, inclusive.",
+              "type": "string"
+            }
+          },
+          {
+            "description": "IANA time zone of the day boundaries; default UTC.",
+            "explode": false,
+            "in": "query",
+            "name": "timezone",
+            "schema": {
+              "description": "IANA time zone of the day boundaries; default UTC.",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OwnWebsiteTrafficOutputBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "stats:read"
+            ]
+          }
+        ],
+        "summary": "Traffic between own websites",
+        "tags": [
+          "query"
+        ],
+        "x-adnek-permission": "stats:read"
+      }
+    },
     "/api/v1/privacy/presets": {
       "get": {
         "description": "Named sets of privacy settings with what each guarantees and what stays the site owner's job (not legal advice, docs/privacy-and-compliance.md). Apply one with updatePrivacy {\"preset\": id}.",
@@ -17020,126 +17024,6 @@
           "members"
         ],
         "x-adnek-permission": "authenticated"
-      }
-    },
-    "/api/v1/rollups": {
-      "post": {
-        "description": "Needs sites:create on the organization and stats:read on every member. A roll-up is a virtual site that reports on several tracked sites of one organization (site_id IN (...)); every report, saved report and annotation works on it. It is never tracked. Reading it needs stats:read on the roll-up and on every member (else 403, never a partial number); visitor-level data is not available on roll-ups. Day boundaries use the roll-up's time zone for all members; revenue sums only across members with the same currency.",
-        "operationId": "createRollup",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/RollupFields"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "201": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Site"
-                }
-              }
-            },
-            "description": "Created"
-          },
-          "default": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorModel"
-                }
-              }
-            },
-            "description": "Error"
-          }
-        },
-        "security": [
-          {
-            "session": []
-          },
-          {
-            "bearer": [
-              "sites:create"
-            ]
-          }
-        ],
-        "summary": "Create a roll-up of several sites",
-        "tags": [
-          "sites"
-        ],
-        "x-adnek-permission": "sites:create"
-      }
-    },
-    "/api/v1/rollups/{id}": {
-      "patch": {
-        "description": "Omitted fields stay as they are. Needs sites:manage on the roll-up and stats:read on every member. Delete a roll-up with deleteSite. A roll-up is a virtual site that reports on several tracked sites of one organization (site_id IN (...)); every report, saved report and annotation works on it. It is never tracked. Reading it needs stats:read on the roll-up and on every member (else 403, never a partial number); visitor-level data is not available on roll-ups. Day boundaries use the roll-up's time zone for all members; revenue sums only across members with the same currency.",
-        "operationId": "updateRollup",
-        "parameters": [
-          {
-            "description": "Site id",
-            "in": "path",
-            "name": "id",
-            "required": true,
-            "schema": {
-              "description": "Site id",
-              "format": "int32",
-              "minimum": 0,
-              "type": "integer"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/RollupPatch"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Site"
-                }
-              }
-            },
-            "description": "OK"
-          },
-          "default": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorModel"
-                }
-              }
-            },
-            "description": "Error"
-          }
-        },
-        "security": [
-          {
-            "session": []
-          },
-          {
-            "bearer": [
-              "sites:manage"
-            ]
-          }
-        ],
-        "summary": "Change a roll-up's name, time zone, currency or members",
-        "tags": [
-          "sites"
-        ],
-        "x-adnek-permission": "sites:manage"
       }
     },
     "/api/v1/segments": {
@@ -18333,104 +18217,6 @@
         "x-adnek-permission": "stats:read"
       }
     },
-    "/api/v1/site-network": {
-      "get": {
-        "description": "The site network: visits per site, visits that came from another site of the organization (by referrer; the own_network channel), their conversions, and outlink clicks from one site to another. Hosts match a site's domain, tracking host and allowed hosts with their subdomains (the most specific wins). Aggregated and consent-free. Sites outside site_ids, or that you cannot read, appear only together as site 0 (\"Other sites\").",
-        "operationId": "getSiteNetwork",
-        "parameters": [
-          {
-            "description": "The sites to show, comma-separated (one organization); a roll-up stands for its members. Other sites of the organization appear only together as site 0.",
-            "explode": false,
-            "in": "query",
-            "name": "site_ids",
-            "required": true,
-            "schema": {
-              "description": "The sites to show, comma-separated (one organization); a roll-up stands for its members. Other sites of the organization appear only together as site 0.",
-              "items": {
-                "format": "int32",
-                "minimum": 0,
-                "type": "integer"
-              },
-              "maxItems": 100,
-              "minItems": 1,
-              "type": [
-                "array",
-                "null"
-              ]
-            }
-          },
-          {
-            "description": "First day, YYYY-MM-DD, inclusive.",
-            "explode": false,
-            "in": "query",
-            "name": "from",
-            "required": true,
-            "schema": {
-              "description": "First day, YYYY-MM-DD, inclusive.",
-              "type": "string"
-            }
-          },
-          {
-            "description": "Last day, YYYY-MM-DD, inclusive.",
-            "explode": false,
-            "in": "query",
-            "name": "to",
-            "required": true,
-            "schema": {
-              "description": "Last day, YYYY-MM-DD, inclusive.",
-              "type": "string"
-            }
-          },
-          {
-            "description": "IANA time zone of the day boundaries; default UTC.",
-            "explode": false,
-            "in": "query",
-            "name": "timezone",
-            "schema": {
-              "description": "IANA time zone of the day boundaries; default UTC.",
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SiteNetworkOutputBody"
-                }
-              }
-            },
-            "description": "OK"
-          },
-          "default": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorModel"
-                }
-              }
-            },
-            "description": "Error"
-          }
-        },
-        "security": [
-          {
-            "session": []
-          },
-          {
-            "bearer": [
-              "stats:read"
-            ]
-          }
-        ],
-        "summary": "Traffic between your own sites",
-        "tags": [
-          "query"
-        ],
-        "x-adnek-permission": "stats:read"
-      }
-    },
     "/api/v1/sites": {
       "get": {
         "description": "Sites of the token's organization, or of every organization of a signed-in user, that the caller may read.",
@@ -18474,7 +18260,7 @@
         "x-adnek-permission": "sites:read"
       },
       "post": {
-        "description": "Returns the site and its tracking snippet. Domains are unique within an organization (409 otherwise), and so is a tracking host across organizations. The collector accepts events for a new site right away.",
+        "description": "Returns it with its tracking snippet (none for groups). Domains are unique within an organization (409 otherwise), and so is a tracking host across organizations. The collector accepts events for a new site right away. A group (kind group) reports on several websites and apps of one organization (site_id IN (...)); every report, saved report and annotation works on it. It is never tracked. Reading it needs stats:read on the group and on every member (else 403, never a partial number); visitor-level data is not available on groups. Day boundaries use the group's time zone for all members; revenue sums only across members with the same currency.",
         "operationId": "createSite",
         "requestBody": {
           "content": {
@@ -18518,7 +18304,7 @@
             ]
           }
         ],
-        "summary": "Create a site",
+        "summary": "Add a website, app or group",
         "tags": [
           "sites"
         ],
@@ -18639,7 +18425,7 @@
         "x-adnek-permission": "sites:read"
       },
       "patch": {
-        "description": "Omitted fields stay as they are. A new time zone applies to all reports, including past days. Turning the visitor log off stops visitor-level reads (visits log, profiles) on the site at once. A tracking host is served by every collector within ADNEK_SITE_REFRESH_INTERVAL; check it with checkTrackingHost. Domains are unique within an organization (409 otherwise), and so is a tracking host across organizations. The collector accepts events for a new site right away.",
+        "description": "Omitted fields stay as they are. A group takes name, timezone, currency and site_ids only. A new time zone applies to all reports, including past days. Turning the visitor log off stops visitor-level reads (visits log, profiles) on the site at once. A tracking host is served by every collector within ADNEK_SITE_REFRESH_INTERVAL; check it with checkTrackingHost. Domains are unique within an organization (409 otherwise), and so is a tracking host across organizations. The collector accepts events for a new site right away.",
         "operationId": "updateSite",
         "parameters": [
           {
@@ -18697,7 +18483,7 @@
             ]
           }
         ],
-        "summary": "Change a site's name, domain, time zone, currency, visitor log, feature modules or tracking host",
+        "summary": "Change a website, app or group",
         "tags": [
           "sites"
         ],

@@ -59,7 +59,7 @@ func TestIntegration(t *testing.T) {
 	}
 	// sessions_mv: the dropped retry never reached the view either.
 	visit := func() (actions, pageviews, events uint64, start, end time.Time, country string) {
-		if err := db.Conn.QueryRow(ctx, "SELECT actions, pageviews, events, start, end, country FROM sessions FINAL WHERE org_id = 1 AND site_id = 1 AND session_id = 7").
+		if err := db.Conn.QueryRow(ctx, "SELECT actions, pageviews, events, start, end, country FROM visits FINAL WHERE org_id = 1 AND site_id = 1 AND session_id = 7").
 			Scan(&actions, &pageviews, &events, &start, &end, &country); err != nil {
 			t.Fatal(err)
 		}
@@ -93,10 +93,10 @@ func TestIntegration(t *testing.T) {
 	if _, err := db.DeleteEventsBefore(ctx, 1, 1, now.Add(time.Hour)); err != nil {
 		t.Fatal(err)
 	}
-	if err := db.Conn.QueryRow(ctx, "SELECT count() FROM sessions WHERE org_id = 1 AND site_id = 1").Scan(&n); err != nil || n != 0 {
+	if err := db.Conn.QueryRow(ctx, "SELECT count() FROM visits WHERE org_id = 1 AND site_id = 1").Scan(&n); err != nil || n != 0 {
 		t.Errorf("sessions after retention delete = %d, %v; want 0", n, err)
 	}
-	if err := db.Conn.QueryRow(ctx, "SELECT count() FROM sessions WHERE org_id = 2").Scan(&n); err != nil || n != 1 {
+	if err := db.Conn.QueryRow(ctx, "SELECT count() FROM visits WHERE org_id = 2").Scan(&n); err != nil || n != 1 {
 		t.Errorf("other org's sessions = %d, %v; want 1", n, err)
 	}
 }

@@ -161,13 +161,13 @@ func (db *DB) CreateSite(ctx context.Context, orgID uint32, name, domain, timezo
 		return sites.Site{}, fmt.Errorf("create site: invalid currency %q (ISO 4217 code, e.g. EUR)", currency)
 	}
 	def := sites.Site{}
-	_ = def.ApplyProfile(sites.ProfileWebsite)
+	_ = def.ApplyPreset("")
 	r, err := db.q.CreateSite(ctx, pgdb.CreateSiteParams{OrgID: oid, Name: name, Domain: domain, Timezone: timezone, Currency: currency,
-		Profile: def.Profile, Modules: def.ModuleList()})
+		Kind: def.Kind, Features: def.FeatureList()})
 	if err != nil {
 		return sites.Site{}, fmt.Errorf("create site: %w", mapErr(err))
 	}
-	return site(r.ID, r.OrgID, r.Name, r.Domain, r.Timezone, r.Currency, r.VisitorLogEnabled, r.TrackingHost, r.TrackingHostStrict, r.Profile, r.Modules), nil
+	return site(r.ID, r.OrgID, r.Name, r.Domain, r.Timezone, r.Currency, r.VisitorLogEnabled, r.TrackingHost, r.TrackingHostStrict, r.Kind, r.Features), nil
 }
 
 // ListSites returns all sites of all orgs (for the in-memory site registry).
@@ -178,7 +178,7 @@ func (db *DB) ListSites(ctx context.Context) ([]sites.Site, error) {
 	}
 	out := make([]sites.Site, len(rows))
 	for i, r := range rows {
-		out[i] = site(r.ID, r.OrgID, r.Name, r.Domain, r.Timezone, r.Currency, r.VisitorLogEnabled, r.TrackingHost, r.TrackingHostStrict, r.Profile, r.Modules)
+		out[i] = site(r.ID, r.OrgID, r.Name, r.Domain, r.Timezone, r.Currency, r.VisitorLogEnabled, r.TrackingHost, r.TrackingHostStrict, r.Kind, r.Features)
 	}
 	return out, nil
 }
@@ -195,7 +195,7 @@ func (db *DB) ListSitesByOrg(ctx context.Context, orgID uint32) ([]sites.Site, e
 	}
 	out := make([]sites.Site, len(rows))
 	for i, r := range rows {
-		out[i] = site(r.ID, r.OrgID, r.Name, r.Domain, r.Timezone, r.Currency, r.VisitorLogEnabled, r.TrackingHost, r.TrackingHostStrict, r.Profile, r.Modules)
+		out[i] = site(r.ID, r.OrgID, r.Name, r.Domain, r.Timezone, r.Currency, r.VisitorLogEnabled, r.TrackingHost, r.TrackingHostStrict, r.Kind, r.Features)
 	}
 	return out, nil
 }
@@ -214,7 +214,7 @@ func (db *DB) SitesByIDs(ctx context.Context, ids []uint32) ([]sites.Site, error
 	}
 	out := make([]sites.Site, len(rows))
 	for i, r := range rows {
-		out[i] = site(r.ID, r.OrgID, r.Name, r.Domain, r.Timezone, r.Currency, r.VisitorLogEnabled, r.TrackingHost, r.TrackingHostStrict, r.Profile, r.Modules)
+		out[i] = site(r.ID, r.OrgID, r.Name, r.Domain, r.Timezone, r.Currency, r.VisitorLogEnabled, r.TrackingHost, r.TrackingHostStrict, r.Kind, r.Features)
 	}
 	return out, nil
 }
@@ -321,12 +321,12 @@ func dbID(id uint32) (int32, error) {
 	return int32(id), nil
 }
 
-// site maps a row to sites.Site. Identity columns are always positive, so the conversion is lossless. The modules
-// column only holds known ids (CHECK constraint), so SetModules cannot fail here.
-func site(id, orgID int32, name, domain, tz, currency string, visitorLog bool, trackingHost string, strict bool, profile string, modules []string) sites.Site {
+// site maps a row to sites.Site. Identity columns are always positive, so the conversion is lossless. The features
+// column only holds known ids (CHECK constraint), so SetFeatures cannot fail here.
+func site(id, orgID int32, name, domain, tz, currency string, visitorLog bool, trackingHost string, strict bool, kind string, features []string) sites.Site {
 	s := sites.Site{ID: uint32(id), OrgID: uint32(orgID), Name: name, Domain: domain, Timezone: tz, Currency: currency,
-		VisitorLogEnabled: visitorLog, TrackingHost: trackingHost, TrackingHostStrict: strict, Profile: profile}
-	_ = s.SetModules(modules)
+		VisitorLogEnabled: visitorLog, TrackingHost: trackingHost, TrackingHostStrict: strict, Kind: kind}
+	_ = s.SetFeatures(features)
 	return s
 }
 

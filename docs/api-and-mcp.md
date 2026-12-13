@@ -40,7 +40,8 @@ Main endpoints (the OpenAPI spec has the complete list):
 | Real time | `GET /api/v1/sites/{id}/realtime` (snapshot), `GET /api/v1/sites/{id}/live` (Server-Sent Events) |
 | Apps | `GET /api/v1/sites/{id}/exceptions/{fingerprint}`: an exception group with its latest stack trace ([mobile apps](tracking/mobile-apps.md)) |
 | Visits | `GET /api/v1/sites/{id}/visits`, `…/visits/{visit_id}`, `…/visitors/{visitor_id}` (needs `visits:read`) |
-| Configuration | sites, goals (with property conditions, `value_mode` and `path_matches`, [details](tracking/README.md#goals-and-funnel-steps-on-events-and-properties)), funnels (incl. `…/funnels/{id}/run`), segments, dashboards, annotations, alerts, scheduled reports, webhooks |
+| Websites and apps | A site is a website, an app or a group of them (the website or app is addressed by `site_id`). `GET /api/v1/sites` lists them with `kind` (`website`, `app`, `group`), `features` (`ecommerce`, `funnels`, `behavior`, `performance`, `internal_search`, `content`, `insights`, `app`) and, for groups, `site_ids`. `POST /api/v1/sites` takes `kind` (default `website`), `name`, `domain` (an app id for apps), `timezone`, `currency`, `preset` (`blog`, `shop`, `saas`, `landing`; websites only, seeds the features once and is not stored), `features`, and for a group `site_ids` (2-100 websites and apps; `stats:read` on each). `PATCH` and `DELETE /api/v1/sites/{id}`. `GET /api/v1/own-website-traffic?site_ids=…| Configuration | sites, goalsfrom=…| Configuration | sites, goalsto=…`: visits and conversions between own websites, outlink clicks |
+| Configuration | goals (with property conditions, `value_mode` and `path_matches`, [details](tracking/README.md#goals-and-funnel-steps-on-events-and-properties)), funnels (incl. `…/funnels/{id}/run`), segments, dashboards, annotations, alerts, scheduled reports, webhooks |
 | Site groups | `GET /api/v1/site-groups`, `…/site-groups/{groupId}/journeys`, saved cross-site funnels `…/site-groups/{groupId}/funnels` (list, create, get, change, delete; `…/funnels/{funnelId}/run` with an optional comparison period, `…/funnels/run` for up to 50 headlines), ad-hoc or preview funnel `POST …/site-groups/{groupId}/funnel`. Viewing needs `stats:read` on every member site, editing `funnels:write` on every member; partial access is `403` |
 | Privacy | `POST /api/v1/sites/{id}/gdpr/search`, `…/gdpr/export`, `…/gdpr/delete` ([GDPR tools](privacy-and-compliance.md#4-gdpr-tools-data-subject-requests)) |
 | Tracking | `POST /api/event` (public, [server-side tracking](tracking/server-side.md)); `GET /api/v1/sites/{id}` carries the website's `snippet`; `GET /api/v1/sites/{id}/drops`: events dropped in the last hour by reason ([troubleshooting](tracking/README.md#troubleshooting)) |
@@ -61,8 +62,7 @@ semantic layer as the UI. Tools (a test keeps this list in step with the code):
 - read-only: `list_sites`, `get_catalog` (also the organization's calculated metrics, `calc:<id>`), `query`,
   `get_realtime`, `get_transitions`, `get_exception`, `list_goals`, `list_custom_dimensions`, `list_event_props` (custom property
   keys of the last 30 days), `list_funnels`, `run_funnel`, `list_segments`, `list_reports`, `list_annotations`,
-
-  `get_insights`, `get_site_network`, `list_site_groups`, `get_group_journeys`, `list_group_funnels`,
+  `get_insights`, `get_own_website_traffic` (traffic between own websites), `list_site_groups`, `get_group_journeys`, `list_group_funnels`,
   `run_group_funnel` (a saved cross-site funnel or ad-hoc steps, people per step). A `query` or `run_funnel` call that
   groups or filters by a visitor-level dimension (needs `visits:read`) is audited as `visits.read`, as in REST;
 - write: `create_annotation` (shared notes need `annotations:write` or `config:write`). Write tools are listed and

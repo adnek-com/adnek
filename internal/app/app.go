@@ -145,7 +145,7 @@ func Run(ctx context.Context, cfg config.Config, version string) error {
 		reg = sites.NewRegistry(func(ctx context.Context) ([]sites.Site, error) {
 			// Every site of every org by design: system scope, like a background job (row-level security).
 			return pg.ListRegistrySites(authz.System(ctx))
-		}, cfg.SiteRefreshInterval, log) // without roll-ups, with site groups
+		}, cfg.SiteRefreshInterval, log) // without groups (kind group), with site groups
 		if err := reg.Refresh(ctx); err != nil {
 			return fmt.Errorf("load sites: %w", err)
 		}
@@ -324,7 +324,6 @@ func Run(ctx context.Context, cfg config.Config, version string) error {
 				CustomReports: pg,
 				Preferences:   pg,
 				SSO:           id.sso,
-				OrgDefaults:   pg,
 				SiteGroups:    pg, GroupJourneys: lim.GroupJourneys(eng.GroupJourneys), GroupFunnel: lim.GroupFunnel(eng.GroupFunnel),
 				GroupFunnels: pg, GroupFunnelBatch: lim.GroupFunnelBatch(eng.GroupFunnelBatch),
 			})

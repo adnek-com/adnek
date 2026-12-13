@@ -92,11 +92,11 @@ func TestSessionsBackfillAndView(t *testing.T) {
 		" any(utm_medium), any(utm_campaign), any(utm_term), any(utm_content), any(country), any(region), any(city)," +
 		" any(device_type), any(os), any(browser), any(browser_version), any(screen), any(language)"
 	fromSessions := "SELECT " + fmt.Sprintf(visit, "any(visitor_id), min(start), max(end), sum(actions), sum(pageviews), sum(events), sum(outlinks), sum(downloads)") +
-		" FROM sessions GROUP BY org_id, site_id, session_id"
+		" FROM visits GROUP BY org_id, site_id, session_id"
 	fromEvents := "SELECT " + fmt.Sprintf(visit, "any(visitor_id), min(ts), max(ts), count(), countIf(type = 'pageview'), countIf(type = 'event'), countIf(type = 'outlink'), countIf(type = 'download')") +
 		" FROM events GROUP BY org_id, site_id, session_id"
 	var visits, rows, onlyS, onlyE uint64
-	if err := db.Conn.QueryRow(ctx, "SELECT (SELECT count() FROM ("+fromEvents+")), (SELECT count() FROM sessions),"+
+	if err := db.Conn.QueryRow(ctx, "SELECT (SELECT count() FROM ("+fromEvents+")), (SELECT count() FROM visits),"+
 		" (SELECT count() FROM ("+fromSessions+" EXCEPT "+fromEvents+")), (SELECT count() FROM ("+fromEvents+" EXCEPT "+fromSessions+"))").
 		Scan(&visits, &rows, &onlyS, &onlyE); err != nil {
 		t.Fatal(err)
@@ -108,7 +108,7 @@ func TestSessionsBackfillAndView(t *testing.T) {
 		t.Errorf("sessions rows = %d, want more than %d visits (split blocks and midnight rows not yet merged)", rows, visits)
 	}
 	var spanning uint64 // the invariant semantic.sessionsSource relies on: no row spans a UTC midnight
-	if err := db.Conn.QueryRow(ctx, "SELECT count() FROM sessions WHERE toDate(start) != toDate(end)").Scan(&spanning); err != nil || spanning != 0 {
+	if err := db.Conn.QueryRow(ctx, "SELECT count() FROM visits WHERE toDate(start) != toDate(end)").Scan(&spanning); err != nil || spanning != 0 {
 		t.Errorf("rows spanning midnight = %d, %v", spanning, err)
 	}
 }
