@@ -12,6 +12,7 @@ export type FeatureId =
   | 'funnels'
   | 'behavior'
   | 'performance'
+  | 'errors'
   | 'internal_search'
   | 'content'
   | 'insights'
@@ -56,6 +57,12 @@ export const FEATURES: FeatureDef[] = [
     label: t('Performance'),
     description: t('Web Vitals of real visits (LCP, INP, CLS).'),
     snippet: 'data-vitals',
+  },
+  {
+    id: 'errors',
+    label: t('Errors'),
+    description: t('Browser and server errors, grouped by cause.'),
+    snippet: 'data-errors',
   },
   {
     id: 'internal_search',
@@ -132,7 +139,7 @@ export const PRESETS: PresetDef[] = [
     id: 'saas',
     label: t('Web app or SaaS'),
     description: t(
-      'Adds funnels and Web Vitals. User IDs need “Keep user IDs” in Privacy, a server key and consent.',
+      'Adds funnels, Web Vitals and errors. User IDs need “Keep user IDs” in Privacy, a server key and consent.',
     ),
   },
   {

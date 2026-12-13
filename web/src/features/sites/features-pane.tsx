@@ -31,6 +31,7 @@ const SIGNALS: { module: FeatureId; metric: string; noun: [string, string] }[] =
     noun: [t('content view'), t('content views')],
   },
   { module: 'performance', metric: 'vitals_samples', noun: [t('page load'), t('page loads')] },
+  { module: 'errors', metric: 'exceptions', noun: [t('error'), t('errors')] },
 ]
 
 /**
@@ -60,7 +61,10 @@ function FeaturesEditor({ site }: { site: Site }) {
   const pending = save.isPending ? save.variables?.features : undefined
   const on = new Set<string>(pending ?? site.features)
   const last30 = periods(30, ymd(new Date(), site.timezone || 'UTC')).current
-  const offSignals = SIGNALS.filter((s) => !on.has(s.module))
+  // Apps report their exceptions under App › Crashes, so they get no Errors suggestion.
+  const offSignals = SIGNALS.filter(
+    (s) => !on.has(s.module) && !(s.module === 'errors' && site.kind === 'app'),
+  )
   const q: Query = {
     site_ids: [site.id],
     timezone: site.timezone || 'UTC',

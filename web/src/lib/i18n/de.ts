@@ -337,8 +337,8 @@ export const de: Catalog = {
   'Copy consent calls': 'Consent-Aufrufe kopieren',
   'Features in the snippet': 'Funktionen im Snippet',
   features: 'Funktionen',
-  "Web Vitals (Performance), content tracking and the engagement heartbeat (Behavior) follow the website's {link}.":
-    'Web Vitals (Performance), Content-Tracking und der Engagement-Heartbeat (Verhalten) folgen den {link} der Website.',
+  "Web Vitals (Performance), errors, content tracking and the engagement heartbeat (Behavior) follow the website's {link}.":
+    'Web Vitals (Performance), Fehler, Content-Tracking und der Engagement-Heartbeat (Verhalten) folgen den {link} der Website.',
   'Cross-domain linking': 'Domainübergreifende Verknüpfung',
   'Links between {crossDomain} continue consented visits. Set in Privacy.':
     'Links zwischen {crossDomain} setzen Besuche mit Einwilligung fort. Einstellbar unter Datenschutz.',
@@ -3057,8 +3057,8 @@ export const de: Catalog = {
   'Online shop': 'Onlineshop',
   'Adds ecommerce, funnels and Web Vitals.': 'Mit E-Commerce, Trichtern und Web Vitals.',
   'Web app or SaaS': 'Web-App oder SaaS',
-  'Adds funnels and Web Vitals. User IDs need “Keep user IDs” in Privacy, a server key and consent.':
-    'Mit Trichtern und Web Vitals. User-IDs brauchen „User-IDs behalten“ im Datenschutz, einen Server-Schlüssel und Einwilligung.',
+  'Adds funnels, Web Vitals and errors. User IDs need “Keep user IDs” in Privacy, a server key and consent.':
+    'Mit Trichtern, Web Vitals und Fehlern. User-IDs brauchen „User-IDs behalten“ im Datenschutz, einen Server-Schlüssel und Einwilligung.',
   'Landing pages': 'Landingpages',
   'Adds funnels; sources come first.': 'Mit Trichtern; Quellen stehen vorn.',
   'Website or app not found': 'Website oder App nicht gefunden',
@@ -3940,4 +3940,64 @@ export const de: Catalog = {
     'Ohne Einwilligung wird ein Besucher einmal pro Tag gezählt.',
   'Without consent, a visitor is counted once per day. {share} of visits in this period had consent.':
     'Ohne Einwilligung wird ein Besucher einmal pro Tag gezählt. {share} der Besuche in diesem Zeitraum hatten eine Einwilligung.',
+  // error tracking: feature, publishable keys, drop reasons
+  Errors: 'Fehler',
+  'Browser and server errors, grouped by cause.':
+    'Browser- und Serverfehler, nach Ursache gruppiert.',
+  error: 'Fehler',
+  errors: 'Fehler',
+  'Release and environment of errors': 'Release und Umgebung von Fehlern',
+  'Optional: add {release} and {env} to the snippet from your build, so errors show which release they are new in.':
+    'Optional: {release} und {env} beim Build in das Snippet schreiben, damit Fehler zeigen, in welchem Release sie neu sind.',
+  'Accept events without a key': 'Ereignisse ohne Schlüssel annehmen',
+  'Off: snippets and apps without a key stop sending. {link}':
+    'Aus: Snippets und Apps ohne Schlüssel senden nicht mehr. {link}',
+  'Events without a key are accepted': 'Ereignisse ohne Schlüssel werden angenommen',
+  'Events without a key are dropped': 'Ereignisse ohne Schlüssel werden verworfen',
+  'No publishable key': 'Kein öffentlicher Schlüssel',
+  '“Accept events without a key” is off in Privacy. Add a key from Tracking › Keys to the snippet or app, or turn the switch on again.':
+    '„Ereignisse ohne Schlüssel annehmen“ ist im Datenschutz aus. Einen Schlüssel aus Tracking › Schlüssel in Snippet oder App eintragen oder den Schalter wieder einschalten.',
+  'Key used on an origin that isn’t allowed':
+    'Schlüssel von einem nicht erlaubten Origin verwendet',
+  'The page’s origin isn’t among the key’s allowed origins. Add it to the key in Tracking › Keys.':
+    'Der Origin der Seite gehört nicht zu den erlaubten Origins des Schlüssels. Ihn in Tracking › Schlüssel beim Schlüssel ergänzen.',
+  'Too many errors': 'Zu viele Fehler',
+  'More errors per second than ADNEK_EXCEPTION_RATE allows for one website, usually one error in a loop. Fix it, or raise the limit.':
+    'Mehr Fehler pro Sekunde, als ADNEK_EXCEPTION_RATE für eine Website erlaubt, meist ein Fehler in einer Schleife. Den Fehler beheben oder das Limit erhöhen.',
+  'Publishable keys': 'Öffentliche Schlüssel',
+  Keys: 'Schlüssel',
+  Key: 'Schlüssel',
+  'Allowed origins': 'Erlaubte Origins',
+  'Any origin': 'Jeder Origin',
+  Revoked: 'Widerrufen',
+  'Keys identify the snippets and apps that send events to {name}. They are public: they go into page source and app code. Server-side tracking uses an API token with the ingest permission instead.':
+    'Schlüssel kennzeichnen die Snippets und Apps, die Ereignisse an {name} senden. Sie sind öffentlich: Sie stehen im Seitenquelltext und im App-Code. Serverseitiges Tracking nutzt stattdessen ein API-Token mit der Ingest-Berechtigung.',
+  'New key': 'Neuer Schlüssel',
+  'Revoked keys stop working within 30 seconds. Events without any key are accepted until you turn that off in Privacy.':
+    'Widerrufene Schlüssel funktionieren nach spätestens 30 Sekunden nicht mehr. Ereignisse ohne Schlüssel werden angenommen, bis das im Datenschutz ausgeschaltet wird.',
+  'Publishable keys of {name}': 'Öffentliche Schlüssel von {name}',
+  'No publishable keys yet': 'Noch keine öffentlichen Schlüssel',
+  'Snippets and apps using this key stop sending within 30 seconds. This can’t be undone.':
+    'Snippets und Apps mit diesem Schlüssel senden nach spätestens 30 Sekunden nicht mehr. Das lässt sich nicht rückgängig machen.',
+  'Revoke key': 'Schlüssel widerrufen',
+  'Key created': 'Schlüssel erstellt',
+  key: 'Schlüssel',
+  'This is the only time the key is shown. It isn’t secret: it goes into your page or app.':
+    'Der Schlüssel wird nur dieses eine Mal angezeigt. Er ist nicht geheim: Er gehört in die Seite oder App.',
+  'Use it as the key in your app SDK.': 'Als Schlüssel im App-SDK verwenden.',
+  'Use it as {attr} in the snippet, or as the key in your app SDK.':
+    'Als {attr} im Snippet verwenden oder als Schlüssel im App-SDK.',
+  'Name the key, e.g. “Website snippet” or “iOS app”.':
+    'Den Schlüssel benennen, z. B. „Website-Snippet“ oder „iOS-App“.',
+  '“{origin}” is not an origin such as https://www.example.com.':
+    '„{origin}“ ist kein Origin wie https://www.example.com.',
+  'At most 20 origins.': 'Höchstens 20 Origins.',
+  'New publishable key': 'Neuer öffentlicher Schlüssel',
+  'One key per integration, e.g. the website snippet or an app, so each can be revoked alone.':
+    'Ein Schlüssel pro Integration, z. B. für das Website-Snippet oder eine App, damit sich jeder einzeln widerrufen lässt.',
+  'e.g. Website snippet': 'z. B. Website-Snippet',
+  'Optional. Browsers may use the key only from these origins; apps and servers send no origin and are always accepted. Empty: any origin.':
+    'Optional. Browser dürfen den Schlüssel nur von diesen Origins aus verwenden; Apps und Server senden keinen Origin und werden immer angenommen. Leer: jeder Origin.',
+  'e.g. https://{domain}': 'z. B. https://{domain}',
+  'Create key': 'Schlüssel erstellen',
 }
