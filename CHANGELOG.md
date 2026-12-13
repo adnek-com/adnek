@@ -9,6 +9,17 @@ breaking changes; they are listed under **Changed** or **Removed** with what to 
 
 ### Added
 
+- Form and media analytics ([docs/tracking/forms-and-media.md](docs/tracking/forms-and-media.md)), two optional
+  features (off by default) that add `data-forms` / `data-media` to the snippet and load the tracker extension.
+  Forms: views, starts, submissions and abandons per form, and per field the time, hesitation before typing,
+  refocuses, corrections, invalid reports and the field where visitors give up; field values are never read,
+  `data-adnek-ignore` leaves forms and fields out. Media: HTML5 video and audio, YouTube and Vimeo embeds (through
+  their `postMessage` interfaces, no extra script): impressions, plays, progress at 25/50/75/100 %, time watched.
+  Reports Behavior › Forms and Behavior › Media, `GET /api/v1/sites/{id}/forms` and `…/media`, MCP tools
+  `get_forms` and `get_media`. The new event types `form` and `media` never count as actions, so visit counts and
+  bounce rates stay as they were. Tracker: `adnek.js` 3.35 KB gzipped (+28 B), `adnek-ext.js` 3.6 KB (+2.2 KB, loaded
+  only for Web Vitals, content tracking, forms or media). Migrations (additive): Postgres `00095_feature_forms_media`,
+  ClickHouse `00029_form_media_passive`.
 - Mobile and desktop app analytics ([docs/tracking/mobile-apps.md](docs/tracking/mobile-apps.md)): the site kind
   **App** (app ids as domain) with the App module; the collector accepts `app://` screen URLs, client timestamps up to
   24 hours old (`ts`, corrected for device clock skew with `sent`), the app context (`app`), per-launch visitor ids

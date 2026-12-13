@@ -13,7 +13,7 @@ assistant over MCP. It runs as one binary with PostgreSQL and ClickHouse, from a
 
 ## Features
 
-- **Cookieless tracking by default.** A tracker of about 3.2 KB gzipped (`/adnek.js`) with single-page-app support, custom events
+- **Cookieless tracking by default.** A tracker of about 3.3 KB gzipped (`/adnek.js`) with single-page-app support, custom events
   with properties, outlinks, downloads, 404s, campaigns, ecommerce and an opt-out. The visitor id is a daily-rotating
   hash; the raw IP is never stored. Consent mode, Do Not Track and Global Privacy Control are honoured. Also works
   with [existing tracking code and SDKs](docs/tracking/compatibility.md) by changing only the tracker URL.

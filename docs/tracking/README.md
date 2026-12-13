@@ -32,12 +32,12 @@ block names like `analytics.` or `stats.`. Setup: [multi-domain tracking](multi-
 
 Copy it from Settings › Tracking & snippets: adnek builds it in one place (the `snippet` field of
 `GET /api/v1/sites/{id}`) with every attribute the website's settings call for: `data-require-consent` or
-`data-cookieless` from the consent mode, `data-vitals`, `data-content` and `data-heartbeat` from the features,
-`data-domains` from its domain and allowed hosts, `data-cookie-domain` when its tracking host is on its own registrable
+`data-cookieless` from the consent mode, `data-vitals`, `data-content`, `data-forms`, `data-media` and
+`data-heartbeat` from the features, `data-domains` from its domain and allowed hosts, `data-cookie-domain` when its tracking host is on its own registrable
 domain (and no other website of the organization is), and `data-cross-domain` from cross-domain linking or from recognizing visitors across websites and apps.
 The first-run card, ⌘K "Copy tracking snippet", the setup wizard and `adnek bootstrap` print the same snippet. After
 changing those settings, update the snippet on your pages.
-The script is about 6.6 KB minified (3.2 KB gzipped), reads and stores nothing on the device without consent, has no
+The script is about 6.9 KB minified (3.3 KB gzipped), reads and stores nothing on the device without consent, has no
 dependencies and never throws into your page.
 Put it in `<head>`. `defer` and `async` both work; `defer` keeps execution order with your own deferred scripts.
 
@@ -59,6 +59,7 @@ Put it in `<head>`. `defer` and `async` both work; `defer` keeps execution order
 | `data-downloads` | on | `"false"` disables automatic download tracking (links with a `download` attribute or a file extension such as `.pdf`, `.zip`, `.docx`, `.mp4`, `.csv`, `.dmg`, `.exe`). |
 | `data-cookieless` | off | `"true"`: the tracker never reads or stores a visitor id, even after `adnek('setConsent', true)`. The snippet of websites in consent mode *cookieless* (CNIL preset) carries it ([consent](#privacy-cookieless-by-default-consent-optional)). |
 | `data-vitals`, `data-content` | off | `"true"` loads the extension for Web Vitals or content tracking from next to the script: `/adnek-ext.js`, or `/a-ext.js` for `/a.js` (`<name>-ext.js` for `<name>.js`) ([tracking extensions](#tracking-extensions)). |
+| `data-forms`, `data-media` | off | `"true"` loads the same extension for form or media analytics ([forms and media](forms-and-media.md)). |
 | `data-cross-domain` | none | Hosts (space or comma separated) whose links carry the consented visitor id `adnek_xd`; set by the snippet when cross-domain linking is on ([tracking extensions](#tracking-extensions)). |
 
 The script finds its own tag through `document.currentScript`, or the first `script[data-site]` when it is loaded
@@ -690,7 +691,8 @@ screen counts 100 %. It is read from the page layout only, nothing is stored on 
 Avg. scroll depth per page, and Behavior › Engagement › Scroll depth (the deepest point per visit, in buckets); query ids
 `avg_scroll_depth` and `scroll_depth`.
 
-**Web Vitals and content tracking** load an extension (`/adnek-ext.js`, about 1 KB) only when the snippet asks for it:
+**Web Vitals and content tracking** load an extension (`/adnek-ext.js`, about 3.5 KB gzipped) only when the snippet asks for it
+(it also carries [form and media analytics](forms-and-media.md)):
 
 ```html
 <script defer src="https://analytics.example.com/adnek.js" data-site="1" data-vitals="true" data-content="true"></script>
