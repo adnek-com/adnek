@@ -3784,6 +3784,12 @@ export const en = {
   Linear: 'Linear',
   'Position-based': 'Position-based',
   'Converting visit': 'Converting visit',
+  'Time decay': 'Time decay',
+  'Last touch': 'Last touch',
+  'Half-life': 'Half-life',
+  'Half-life {period}': 'Half-life {period}',
+  'A visit’s share halves with every {period} it lies before the conversion.':
+    'A visit’s share halves with every {period} it lies before the conversion.',
   '{count} days': { one: '{count} day', other: '{count} days' },
   Attribution: 'Attribution',
   'Attribution model': 'Attribution model',

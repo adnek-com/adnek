@@ -3802,6 +3802,12 @@ export const de: Catalog = {
   Linear: 'Linear',
   'Position-based': 'Positionsbasiert',
   'Converting visit': 'Konvertierender Besuch',
+  'Time decay': 'Zeitverfall',
+  'Last touch': 'Letzter Kontakt',
+  'Half-life': 'Halbwertszeit',
+  'Half-life {period}': 'Halbwertszeit {period}',
+  'A visit’s share halves with every {period} it lies before the conversion.':
+    'Der Anteil eines Besuchs halbiert sich je {period} Abstand zur Conversion.',
   '{count} days': { one: '{count} Tag', other: '{count} Tage' },
   Attribution: 'Attribution',
   'Attribution model': 'Attributionsmodell',

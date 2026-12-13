@@ -14,16 +14,22 @@ import { dimensionColumns, NoDataEmpty } from '../report/breakdown'
 type AttributionQuery = components['schemas']['AttributionQuery']
 export type AttributionModel = NonNullable<AttributionQuery['model']>
 export type Lookback = NonNullable<AttributionQuery['lookback_days']>
+/** time_decay: after how many days a visit's share halves. */
+export type HalfLife = 1 | 3 | 7 | 14 | 30
 type Dimension = NonNullable<AttributionQuery['dimension']>
 
 /** The default where attribution applies (docs: tracking › Attribution across visits). */
 export const DEFAULT_MODEL: AttributionModel = 'last_non_direct'
+export const DEFAULT_HALF_LIFE: HalfLife = 7
+export const HALF_LIVES: HalfLife[] = [1, 3, 7, 14, 30]
 
 export const MODELS: { value: AttributionModel; label: string }[] = [
   { value: 'last_non_direct', label: t('Last non-direct') },
   { value: 'first_touch', label: t('First touch') },
   { value: 'linear', label: t('Linear') },
   { value: 'position_based', label: t('Position-based') },
+  { value: 'time_decay', label: t('Time decay') },
+  { value: 'last_touch', label: t('Last touch') },
   { value: 'visit', label: t('Converting visit') },
 ]
 
@@ -33,14 +39,24 @@ const LOOKBACKS: { value: '30' | '90'; label: string }[] = [
 ]
 
 /** Fractional models split one conversion, so their figures keep 2 decimals. */
-export const fractional = (m: AttributionModel) => m === 'linear' || m === 'position_based'
+export const fractional = (m: AttributionModel) =>
+  m === 'linear' || m === 'position_based' || m === 'time_decay'
+
+/** The model, lookback and (time decay) half-life of the breakdowns. */
+export interface AttributionSettings {
+  model: AttributionModel
+  lookback: Lookback
+  halfLife: HalfLife
+}
+
+/** Models that credit only the converting visit need no lookback. */
+export const acrossVisits = (m: AttributionModel) => m !== 'visit' && m !== 'last_touch'
 
 /** The goal's conversions credited by `model` to the values of `dimension` (POST …/attribution). */
 export function useAttribution(
   goalId: number,
   dimension: Dimension,
-  model: AttributionModel,
-  lookback: Lookback,
+  { model, lookback, halfLife }: AttributionSettings,
   enabled = true,
 ) {
   const { site, period, base } = useSite()
@@ -52,6 +68,7 @@ export function useAttribution(
     dimension,
     model,
     lookback_days: lookback,
+    ...(model === 'time_decay' ? { half_life_days: halfLife } : {}),
     limit: 10,
   }
   return useQuery({
@@ -66,25 +83,26 @@ export function useAttribution(
 }
 
 /**
- * The model and lookback above a goal's breakdowns, and one muted line on what they credit. Off (disabled, with
- * the reason) while filters are set: attribution reads every visit of a person, filters select single visits.
+ * The model, lookback and half-life above a goal's breakdowns, and one muted line on what they credit. Off
+ * (disabled, with the reason) while filters are set: attribution reads every visit of a person, filters select
+ * single visits.
  */
 export function AttributionBar({
-  model,
-  lookback,
+  settings,
   onChange,
   identified,
   conversions,
   filtered,
 }: {
-  model: AttributionModel
-  lookback: Lookback
-  onChange: (model: AttributionModel, lookback: Lookback) => void
+  settings: AttributionSettings
+  onChange: (settings: AttributionSettings) => void
   identified?: number
   conversions?: number
   filtered: boolean
 }) {
-  const across = !filtered && model !== 'visit'
+  const { model, lookback, halfLife } = settings
+  const across = !filtered && acrossVisits(model)
+  const set = (patch: Partial<AttributionSettings>) => onChange({ ...settings, ...patch })
   return (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
       <span className="text-headline text-fg">{t('Attribution')}</span>
@@ -93,14 +111,26 @@ export function AttributionBar({
         className="w-auto min-w-44"
         value={filtered ? 'visit' : model}
         disabled={filtered}
-        onValueChange={(v) => onChange(v as AttributionModel, lookback)}
+        onValueChange={(v) => set({ model: v as AttributionModel })}
         options={MODELS}
       />
+      {across && model === 'time_decay' && (
+        <Select
+          aria-label={t('Half-life')}
+          className="w-auto min-w-28"
+          value={String(halfLife)}
+          onValueChange={(v) => set({ halfLife: Number(v) as HalfLife })}
+          options={HALF_LIVES.map((d) => ({
+            value: String(d),
+            label: t('Half-life {period}', { period: t('{count} days', { count: d }) }),
+          }))}
+        />
+      )}
       {across && (
         <SegmentedControl<'30' | '90'>
           label={t('Lookback window')}
           value={String(lookback) as '30' | '90'}
-          onValueChange={(v) => onChange(model, Number(v) as Lookback)}
+          onValueChange={(v) => set({ lookback: Number(v) as Lookback })}
           options={LOOKBACKS}
         />
       )}
@@ -112,6 +142,14 @@ export function AttributionBar({
                 'Credits the visits of people with consent or a user ID up to {days} days before. Cookieless visitor IDs change daily, so those conversions count for the converting visit.',
                 { days: lookback },
               ) +
+              (model === 'time_decay'
+                ? ` ${t(
+                    'A visit’s share halves with every {period} it lies before the conversion.',
+                    {
+                      period: t('{count} days', { count: halfLife }),
+                    },
+                  )}`
+                : '') +
               (conversions
                 ? ` ${t('{identified} of {conversions} conversions were credited across visits.', {
                     identified: formatCount(identified ?? 0),
@@ -130,27 +168,25 @@ type Row = Record<string, unknown> & { conversions: number; revenue: number }
 export function AttributedBreakdown({
   goalId,
   dimension,
-  model,
-  lookback,
+  settings,
   title,
   currency,
   hasValue,
 }: {
   goalId: number
   dimension: Dimension
-  model: AttributionModel
-  lookback: Lookback
+  settings: AttributionSettings
   title: string
   currency: string
   hasValue: boolean
 }) {
-  const q = useAttribution(goalId, dimension, model, lookback)
+  const q = useAttribution(goalId, dimension, settings)
   const rows: Row[] = (q.data?.rows ?? []).map((r) => ({
     [dimension]: r.value,
     conversions: r.conversions,
     revenue: r.revenue,
   }))
-  const count = (v: number) => (fractional(model) ? formatRatio(v) : formatCount(v))
+  const count = (v: number) => (fractional(settings.model) ? formatRatio(v) : formatCount(v))
   const columns: DataTableColumn<Row>[] = [
     ...(dimensionColumns(dimension, []) as DataTableColumn<Row>[]),
     {
