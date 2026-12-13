@@ -109,11 +109,14 @@ export function init(cfg?: Record<string, string>): void {
   // (debug in ext.ts), which sends them and logs their fate.
   const dq =
     data.debug === 'true' || /adnek_debug=1/.test(location.search) ? ([] as unknown[][]) : 0
-  // Error tracking (data-errors="true"): uncaught errors and adnek('exception', error, opts) wait in eb (max 10)
+  // Error tracking (data-errors="true"): uncaught errors and adnek('exception', error, opts) wait in eb (max 30)
   // until adnek-ext.js takes them over (errors in ext.ts), which builds and filters the events. The listeners are
-  // not capturing, so load errors of images and scripts (which do not bubble) never reach them.
+  // not capturing, so load errors of images and scripts (which do not bubble) never reach them. An error event
+  // without an error ("Script error.", which adnek-ext.js drops) takes no slot.
+  // ponytail: repeats of one error are deduplicated only by adnek-ext.js (no bytes left in adnek.js for it), so an
+  // error loop can fill the 30 slots before it loads; dedup here by stack if the budget grows.
   const eb: unknown[] | 0 = data.errors === 'true' ? [] : 0
-  const ep = (x: unknown) => eb && eb.length < 10 && eb.push(x)
+  const ep = (x: unknown) => eb && (x as ErrorEvent).error !== null && eb.length < 30 && eb.push(x)
   if (eb) for (const t of ['error', 'unhandledrejection']) addEventListener(t, ep)
   let last = '' // URL of the current page, for its engagement reports
   let lk = '' // its key (data-spa-query): an SPA navigation to another key is a pageview
