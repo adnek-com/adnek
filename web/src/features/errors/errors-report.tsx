@@ -141,11 +141,15 @@ export function TopCard({
   dimension,
   metrics,
   filters = [],
+  shareOf,
+  labels,
 }: {
   title: string
   dimension: string
   metrics: string[]
   filters?: NonNullable<Query['filters']>
+  shareOf?: string
+  labels?: Record<string, string>
 }) {
   return (
     <Card>
@@ -153,7 +157,14 @@ export function TopCard({
         <CardTitle>{title}</CardTitle>
       </CardHeader>
       <div className="flex flex-1 flex-col pt-3">
-        <TopRows dimension={dimension} metrics={metrics} extraFilters={filters} caption={title} />
+        <TopRows
+          dimension={dimension}
+          metrics={metrics}
+          extraFilters={filters}
+          caption={title}
+          shareOf={shareOf}
+          labels={labels}
+        />
       </div>
     </Card>
   )
@@ -566,6 +577,14 @@ export function ErrorGroupPage({ fingerprint }: { fingerprint: string }) {
     metrics: ['crashes', 'exceptions'],
   })
   const counts = totals.data ? crashCounts(toRecords(totals.data)[0]) : undefined
+  // Affected visitors: the visitors who hit this error (exception_visitors, once the server has it), and
+  // every breakdown's share of the group's errors, never of visits (a browser with 26 of 27 errors is 96 %).
+  const catalog = useCatalog()
+  const affected = catalog.data?.metrics.some((m) => m.id === 'exception_visitors')
+    ? 'exception_visitors'
+    : 'visitors'
+  const affectedLabel = { [affected]: t('Affected visitors') }
+  const breakdown = { filters: filter, shareOf: 'exceptions', labels: affectedLabel }
   const listName = app ? t('Crashes') : t('Errors')
   const back = {
     label: listName,
@@ -653,8 +672,8 @@ export function ErrorGroupPage({ fingerprint }: { fingerprint: string }) {
       />
       <Stack>
         <MetricsPanel
-          kpis={app ? ['crashes', 'exceptions', 'visitors'] : ['exceptions', 'crashes', 'visitors']}
-          labels={app ? undefined : { visitors: t('Affected visitors') }}
+          kpis={app ? ['crashes', 'exceptions', affected] : ['exceptions', 'crashes', affected]}
+          labels={affectedLabel}
           extraFilters={filter}
         />
         {/*
@@ -713,22 +732,22 @@ export function ErrorGroupPage({ fingerprint }: { fingerprint: string }) {
         <TopCard
           title={app ? t('Versions affected') : t('Releases')}
           dimension={app ? 'app_version' : 'exception_release'}
-          metrics={['exceptions', 'crashes', 'visitors']}
-          filters={filter}
+          metrics={['exceptions', 'crashes', affected]}
+          {...breakdown}
         />
         {!app && (
           <CardGrid layout="6-6">
             <TopCard
               title={t('Pages')}
               dimension="page"
-              metrics={['exceptions', 'visitors']}
-              filters={filter}
+              metrics={['exceptions', affected]}
+              {...breakdown}
             />
             <TopCard
               title={t('Browsers')}
               dimension="browser"
-              metrics={['exceptions', 'visitors']}
-              filters={filter}
+              metrics={['exceptions', affected]}
+              {...breakdown}
             />
           </CardGrid>
         )}

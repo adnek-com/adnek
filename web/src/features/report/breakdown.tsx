@@ -219,11 +219,17 @@ export function TopRows({
   metrics,
   extraFilters,
   caption,
+  shareOf: shareOfProp,
+  labels,
 }: {
   dimension: string
   metrics: string[]
   extraFilters: NonNullable<Query['filters']>
   caption: string
+  /** The share's base; default visits for visit dimensions, else the first metric. */
+  shareOf?: string
+  /** Column headers by metric id, e.g. "Affected visitors" on an error group. */
+  labels?: Record<string, string>
 }) {
   const { base, period, site } = useSite()
   const filters = [...(base.filters ?? []), ...extraFilters]
@@ -233,7 +239,8 @@ export function TopRows({
     ...period,
     ...(filters.length ? { filters } : {}),
   }
-  const shareOf = VISIT_DIMENSIONS.has(dimension) ? 'visits' : (metrics[0] as string)
+  const shareOf =
+    shareOfProp ?? (VISIT_DIMENSIONS.has(dimension) ? 'visits' : (metrics[0] as string))
   const q = useStats({
     ...scope,
     metrics: metrics.includes(shareOf) ? metrics : [...metrics, shareOf],
@@ -255,12 +262,14 @@ export function TopRows({
       error={q.isError ? q.error.message : undefined}
       onRetry={() => q.refetch()}
       share={{ value: (r) => Number(r[shareOf] ?? 0), total: Math.max(1, totalValue) }}
-      columns={dimensionColumns(dimension, metrics, true, site)}
+      columns={dimensionColumns(dimension, metrics, true, site).map((c) =>
+        labels?.[c.id] ? { ...c, header: labels[c.id] as string } : c,
+      )}
       rowActions={gestures.actions}
       onRowActivate={gestures.onRowActivate}
       onRowDetail={gestures.onRowDetail}
       // D14: the header names the base; the overlap footnote is automatic.
-      shareBase={lower(METRICS[shareOf]?.label ?? 'visitors')}
+      shareBase={lower(errorMetricLabel(shareOf, site) ?? METRICS[shareOf]?.label ?? 'visitors')}
       empty={<NoDataEmpty />}
     />
   )

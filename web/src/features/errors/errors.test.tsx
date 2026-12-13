@@ -54,7 +54,18 @@ vi.mock('@/features/report/metrics-panel', () => ({
   ),
 }))
 vi.mock('@/features/report/breakdown', () => ({
-  TopRows: ({ dimension }: { dimension: string }) => <p>{`rows of ${dimension}`}</p>,
+  TopRows: (p: {
+    dimension: string
+    metrics: string[]
+    shareOf?: string
+    labels?: Record<string, string>
+  }) => (
+    <p
+      data-metrics={p.metrics.join(',')}
+      data-share={p.shareOf}
+      data-labels={JSON.stringify(p.labels ?? {})}
+    >{`rows of ${p.dimension}`}</p>
+  ),
 }))
 vi.mock('@/features/iam/api', async (orig) => ({
   ...(await orig<typeof import('@/features/iam/api')>()),
@@ -347,6 +358,23 @@ describe('Errors report', () => {
     expect(within(kpis).getByText(/^Crash-free/)).toBeInTheDocument()
     expect(within(kpis).queryByText('Unhandled')).toBeNull()
     expect(screen.queryByRole('radio', { name: 'All sources' })).toBeNull()
+  })
+
+  it('group detail: affected visitors are exception_visitors, shares are of the errors', async () => {
+    mockApi()
+    renderIt(<ErrorGroupPage fingerprint="0123456789abcdef" />)
+    await screen.findByRole('heading', { name: 'TypeError' })
+    const kpis = screen.getByRole('list', { name: 'KPIs' })
+    expect(await within(kpis).findByText('Affected visitors')).toBeInTheDocument()
+    for (const dim of ['exception_release', 'page', 'browser']) {
+      const rows = screen.getByText(`rows of ${dim}`)
+      expect(rows.dataset.metrics).toMatch(/,exception_visitors$/)
+      // A visit dimension such as browser would share by visits (26 + 1 errors in two visits: 50 % each).
+      expect(rows.dataset.share).toBe('exceptions')
+      expect(JSON.parse(rows.dataset.labels ?? '{}')).toEqual({
+        exception_visitors: 'Affected visitors',
+      })
+    }
   })
 
   it('sorts App › Crashes by crashes and keeps the old sort ids working', async () => {
