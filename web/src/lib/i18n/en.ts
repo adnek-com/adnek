@@ -2126,6 +2126,7 @@ export const en = {
   'Goal not found': 'Goal not found',
   'All goals': 'All goals',
   '{value} per conversion': '{value} per conversion',
+  '{value} (default)': '{value} (default)',
   'Edit goal': 'Edit goal',
   Channels: 'Channels',
   'Entry pages': 'Entry pages',

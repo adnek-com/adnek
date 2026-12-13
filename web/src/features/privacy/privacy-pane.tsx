@@ -230,7 +230,7 @@ function PrivacyContent({ site, saved }: { site: Site; saved: Privacy }) {
               onValueChange={(v) => changeRetention(Number(v) as RetentionMonths)}
               options={RETENTION.map((r) => ({
                 value: String(r.value),
-                label: r.value === 25 ? `${r.label} (default)` : r.label,
+                label: r.value === 25 ? t('{value} (default)', { value: r.label }) : r.label,
               }))}
             />
           ) : (
@@ -718,7 +718,7 @@ function RecordingSettings({
             }
             options={SAMPLE_RATES.map((n) => ({
               value: String(n),
-              label: n === 10 ? `${label(n)} (default)` : label(n),
+              label: n === 10 ? t('{value} (default)', { value: label(n) }) : label(n),
             }))}
           />
         ) : (

@@ -2142,6 +2142,7 @@ export const de: Catalog = {
   'Goal not found': 'Ziel nicht gefunden',
   'All goals': 'Alle Ziele',
   '{value} per conversion': '{value} pro Conversion',
+  '{value} (default)': '{value} (Standard)',
   'Edit goal': 'Ziel bearbeiten',
   Channels: 'Kanäle',
   'Entry pages': 'Einstiegsseiten',
