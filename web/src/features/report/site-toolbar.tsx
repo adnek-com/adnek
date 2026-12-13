@@ -12,6 +12,7 @@ import { ExportMenuItems, type PageExport } from '@/features/export/export'
 import { SaveSegmentButton, SegmentsMenu } from '@/features/segments/segments-menu'
 import { dimensionName } from '@/lib/areas'
 import { copyText } from '@/lib/clipboard'
+import { screenLabel } from '@/lib/features'
 import { chipLabel, type FilterChip } from '@/lib/filters'
 import { dimensionValueLabel } from '@/lib/format'
 import { t } from '@/lib/i18n'
@@ -35,6 +36,7 @@ export function SiteToolbar({
   compare = true,
   filters = true,
   share = true,
+  stack,
 }: {
   title: string
   crumbs?: Crumb[]
@@ -54,6 +56,8 @@ export function SiteToolbar({
   filters?: boolean
   /** Off when the page has nothing to share (empty Goals, Funnels, Dashboards list). */
   share?: boolean
+  /** Phones: the title on its own line, the actions under it (Toolbar `stack`). */
+  stack?: boolean
 }) {
   const ctx = useSite()
   // M1/m5: a site without events has nothing to scope or compare: no scope group until the first event.
@@ -72,6 +76,7 @@ export function SiteToolbar({
       <Toolbar
         title={title}
         crumbs={crumbs}
+        stack={stack}
         scope={
           scope && (
             <>
@@ -196,7 +201,8 @@ function EditableChip({
   onRemove: () => void
 }) {
   const [open, setOpen] = useState(false)
-  const label = chipLabel(chip, dimensionName(chip.dimension), (v) =>
+  const { site } = useSite()
+  const label = chipLabel(chip, screenLabel(dimensionName(chip.dimension), site), (v) =>
     dimensionValueLabel(chip.dimension, v),
   )
   return (

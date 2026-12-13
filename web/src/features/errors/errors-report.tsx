@@ -1,8 +1,8 @@
 import { Link, useNavigate, useRouterState, useSearch } from '@tanstack/react-router'
-import { Check, Copy, EyeOff, RotateCcw } from 'lucide-react'
+import { Check, Copy, EyeOff, Link2, MoreHorizontal, RotateCcw } from 'lucide-react'
 import { type FormEvent, useId, useState } from 'react'
 import { Badge } from '@/components/ui/badge'
-import { Button } from '@/components/ui/button'
+import { Button, IconButton } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { CardGrid, Stack } from '@/components/ui/card-grid'
 import { CodeBlock } from '@/components/ui/code-block'
@@ -14,9 +14,12 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
+  Sheet,
+  SheetContent,
 } from '@/components/ui/dialog'
 import { EmptyState } from '@/components/ui/empty-state'
 import { Field, Input } from '@/components/ui/input'
+import { Menu, MenuContent, MenuItem, MenuTrigger } from '@/components/ui/menu'
 import { NavItem } from '@/components/ui/nav-item'
 import { SegmentedControl } from '@/components/ui/segmented-control'
 import { Select } from '@/components/ui/select'
@@ -25,13 +28,13 @@ import { toast } from '@/components/ui/toast'
 import { useCrashGroup } from '@/features/app/app-api'
 import { crashCounts } from '@/features/app/app-model'
 import { errorText, useCan } from '@/features/iam/api'
-import { formatDate } from '@/features/iam/common'
 import { useSite } from '@/features/report/site-context'
 import { SiteToolbar } from '@/features/report/site-toolbar'
 import { ApiError, type Query, toRecords, useCatalog, useStats } from '@/lib/api/client'
 import { copyText } from '@/lib/clipboard'
 import { ymd } from '@/lib/dates'
 import { isAppSite } from '@/lib/features'
+import { serializeFilters } from '@/lib/filters'
 import {
   dimensionValueLabel,
   formatDay,
@@ -39,8 +42,10 @@ import {
   formatRelativeTime,
   MISSING,
 } from '@/lib/format'
-import { t } from '@/lib/i18n'
+import { t, tr } from '@/lib/i18n'
+import { useMediaQuery } from '@/lib/media'
 import { parseSort, type SiteSearch } from '@/lib/search-params'
+import { cn } from '@/lib/utils'
 import { TopRows } from '../report/breakdown'
 import { MetricsPanel } from '../report/metrics-panel'
 import {
@@ -50,6 +55,7 @@ import {
   errorMarkdown,
   ignoreUntil,
   isNew,
+  oneLine,
   type StateChange,
   sourceLabel,
   stateLabel,
@@ -65,11 +71,15 @@ import {
 const APP_KPIS = ['crash_free_visitors', 'crashes', 'exceptions', 'visitors']
 const WEB_KPIS = ['exceptions', 'crashes', 'crash_free_visits', 'exception_visitors']
 
-/** UX-12: German KPI labels never truncate; the ⓘ keeps the catalog name. */
-const kpiLabels = (app: boolean): Record<string, string> =>
-  app
-    ? { crash_free_visitors: t('Crash-free visitors|short') }
-    : { crashes: t('Unhandled'), crash_free_visits: t('Error-free visits') }
+/**
+ * UX-12: German KPI labels never truncate; the ⓘ keeps the catalog name. Websites' Errors / Unhandled /
+ * Error-free visits come from errorMetricLabel (every KPI strip and table of a website).
+ */
+const kpiLabels = (app: boolean): Record<string, string> | undefined =>
+  app ? { crash_free_visitors: t('Crash-free visitors|short') } : undefined
+
+/** Sort ids of the earlier App › Crashes table → the columns of this one. */
+const SORT_ALIASES: Record<string, string> = { crashes: 'unhandled', exceptions: 'events' }
 
 /** Carries range, comparison and filter chips; drops per-page state. */
 const carry = (s: Record<string, unknown>) => ({ ...s, sort: undefined, metric: undefined })
@@ -131,11 +141,15 @@ export function TopCard({
   dimension,
   metrics,
   filters = [],
+  shareOf,
+  labels,
 }: {
   title: string
   dimension: string
   metrics: string[]
   filters?: NonNullable<Query['filters']>
+  shareOf?: string
+  labels?: Record<string, string>
 }) {
   return (
     <Card>
@@ -143,7 +157,14 @@ export function TopCard({
         <CardTitle>{title}</CardTitle>
       </CardHeader>
       <div className="flex flex-1 flex-col pt-3">
-        <TopRows dimension={dimension} metrics={metrics} extraFilters={filters} caption={title} />
+        <TopRows
+          dimension={dimension}
+          metrics={metrics}
+          extraFilters={filters}
+          caption={title}
+          shareOf={shareOf}
+          labels={labels}
+        />
       </div>
     </Card>
   )
@@ -168,7 +189,10 @@ function useDimensionValues(dimension: string, selected?: string): string[] {
   return selected && !values.includes(selected) ? [selected, ...values] : values
 }
 
-/** The list filters in the card header: source (websites), state, release, environment. */
+/**
+ * The list filters in the card header: source (websites), state, release, environment. Phones get one
+ * "Filters (n)" button that opens them, labelled and full width, in a bottom sheet.
+ */
 function Filters({
   app,
   filters,
@@ -178,8 +202,90 @@ function Filters({
   filters: ErrorFilters
   onChange: (p: ErrorFilters) => void
 }) {
+  const wide = useMediaQuery('(min-width: 768px)')
+  const [open, setOpen] = useState(false)
   const releases = useDimensionValues('exception_release', filters.release)
   const envs = useDimensionValues('exception_env', filters.env)
+  const sources = [
+    { value: 'any', label: t('All sources') },
+    { value: 'browser', label: t('Browser') },
+    { value: 'server', label: t('Server') },
+  ]
+  const selects = [
+    {
+      key: 'state',
+      label: t('State'),
+      value: filters.state ?? 'default',
+      onChange: (v: string) => onChange({ state: v === 'default' ? undefined : v }),
+      options: [
+        { value: 'default', label: t('All but ignored') },
+        { value: 'open', label: t('Open|state') },
+        { value: 'regressed', label: t('Regressed') },
+        { value: 'resolved', label: t('Resolved') },
+        { value: 'ignored', label: t('Ignored') },
+        { value: 'all', label: t('All states') },
+      ],
+    },
+    ...(releases.length > 0
+      ? [
+          {
+            key: 'release',
+            label: app ? t('Version') : t('Release'),
+            value: filters.release ?? 'any',
+            onChange: (v: string) => onChange({ release: v === 'any' ? undefined : v }),
+            options: [
+              { value: 'any', label: app ? t('All versions') : t('All releases') },
+              ...releases.map((r) => ({ value: r, label: r, className: 'font-mono text-callout' })),
+            ],
+          },
+        ]
+      : []),
+    ...(envs.length > 0
+      ? [
+          {
+            key: 'env',
+            label: t('Environment'),
+            value: filters.env ?? 'any',
+            onChange: (v: string) => onChange({ env: v === 'any' ? undefined : v }),
+            options: [
+              { value: 'any', label: t('All environments') },
+              ...envs.map((e) => ({ value: e, label: e })),
+            ],
+          },
+        ]
+      : []),
+  ]
+  if (!wide) {
+    const n = Object.keys(filters).length
+    return (
+      <>
+        <Button size="sm" aria-haspopup="dialog" onClick={() => setOpen(true)}>
+          {n ? t('Filters ({count})', { count: n }) : t('Filters')}
+        </Button>
+        <Sheet open={open} onOpenChange={setOpen}>
+          <SheetContent side="bottom" aria-describedby={undefined}>
+            <DialogHeader>
+              <DialogTitle>{t('Filters')}</DialogTitle>
+            </DialogHeader>
+            {!app && (
+              <Field label={t('Source')}>
+                <Select
+                  value={filters.source ?? 'any'}
+                  onValueChange={(v) => onChange({ source: v === 'any' ? undefined : v })}
+                  options={sources}
+                />
+              </Field>
+            )}
+            {selects.map((s) => (
+              <Field key={s.key} label={s.label}>
+                <Select value={s.value} onValueChange={s.onChange} options={s.options} />
+              </Field>
+            ))}
+          </SheetContent>
+        </Sheet>
+      </>
+    )
+  }
   return (
     <div className="flex flex-wrap items-center gap-2">
       {!app && (
@@ -187,54 +293,19 @@ function Filters({
           label={t('Source')}
           value={filters.source ?? 'any'}
           onValueChange={(v) => onChange({ source: v === 'any' ? undefined : v })}
-          options={[
-            { value: 'any', label: t('All sources') },
-            { value: 'browser', label: t('Browser') },
-            { value: 'server', label: t('Server') },
-          ]}
+          options={sources}
         />
       )}
-      <div className="w-44">
-        <Select
-          aria-label={t('State')}
-          value={filters.state ?? 'default'}
-          onValueChange={(v) => onChange({ state: v === 'default' ? undefined : v })}
-          options={[
-            { value: 'default', label: t('All but ignored') },
-            { value: 'open', label: t('Open') },
-            { value: 'regressed', label: t('Regressed') },
-            { value: 'resolved', label: t('Resolved') },
-            { value: 'ignored', label: t('Ignored') },
-            { value: 'all', label: t('All states') },
-          ]}
-        />
-      </div>
-      {releases.length > 0 && (
-        <div className="w-44">
+      {selects.map((s) => (
+        <div key={s.key} className="w-44">
           <Select
-            aria-label={app ? t('Version') : t('Release')}
-            value={filters.release ?? 'any'}
-            onValueChange={(v) => onChange({ release: v === 'any' ? undefined : v })}
-            options={[
-              { value: 'any', label: app ? t('All versions') : t('All releases') },
-              ...releases.map((r) => ({ value: r, label: r })),
-            ]}
+            aria-label={s.label}
+            value={s.value}
+            onValueChange={s.onChange}
+            options={s.options}
           />
         </div>
-      )}
-      {envs.length > 0 && (
-        <div className="w-44">
-          <Select
-            aria-label={t('Environment')}
-            value={filters.env ?? 'any'}
-            onValueChange={(v) => onChange({ env: v === 'any' ? undefined : v })}
-            options={[
-              { value: 'any', label: t('All environments') },
-              ...envs.map((e) => ({ value: e, label: e })),
-            ]}
-          />
-        </div>
-      )}
+      ))}
     </div>
   )
 }
@@ -244,13 +315,21 @@ function Filters({
  * release and environment as URL state. `noData` replaces everything before the first event.
  */
 export function ErrorGroupsPage({ noData }: { noData?: React.ReactNode }) {
-  const { site, period, search, setSearch, timezone } = useSite()
+  const { site, period, search, setSearch, timezone, chips } = useSite()
   const app = isAppSite(site)
   const navigate = useNavigate()
   const raw = useSearch({ strict: false }) as Record<string, unknown>
   const filters = validateErrorFilters(raw)
   const filtered = Object.keys(filters).length > 0
-  const groups = useErrorGroups(site.id, period, filters, Boolean(site.first_event_at))
+  // The toolbar's filters and segment narrow the list like the KPIs; a visitor-level filter without
+  // visits:read answers 403 visitor_data, shown in the table like any failed load.
+  const groups = useErrorGroups(
+    site.id,
+    period,
+    filters,
+    serializeFilters(chips),
+    Boolean(site.first_event_at),
+  )
   const catalog = useCatalog()
   // exception_visitors is newer than some servers: the KPI shows once the catalog has it.
   const kpis = app
@@ -258,7 +337,11 @@ export function ErrorGroupsPage({ noData }: { noData?: React.ReactNode }) {
     : WEB_KPIS.filter(
         (m) => m !== 'exception_visitors' || catalog.data?.metrics.some((x) => x.id === m) === true,
       )
-  const sort = parseSort(search.sort) ?? { id: 'events', desc: true }
+  // Apps sort by crashes, websites by events (the captions say so); the column ids of the old App › Crashes
+  // (sort=crashes.desc, exceptions.asc) still work.
+  const defaultSort = { id: app ? 'unhandled' : 'events', desc: true }
+  const parsed = parseSort(search.sort)
+  const sort = parsed ? { ...parsed, id: SORT_ALIASES[parsed.id] ?? parsed.id } : defaultSort
   const setFilters = (p: ErrorFilters) => setSearch(p as Partial<SiteSearch>)
   const title = app ? t('Crashes') : t('Errors')
 
@@ -268,15 +351,17 @@ export function ErrorGroupsPage({ noData }: { noData?: React.ReactNode }) {
       header: app ? t('Error group') : t('Error'),
       kind: 'dimension',
       value: (g) => g.type,
-      title: (g) => (g.message ? `${g.type}: ${g.message}` : g.type),
+      title: (g) => (g.message ? `${g.type}: ${oneLine(g.message)}` : g.type),
       render: (g) => (
         <span className="flex min-w-0 flex-col">
           <span className="flex min-w-0 items-center gap-2">
             <span className="truncate">{dimensionValueLabel('exception_type', g.type)}</span>
-            {isNew(g.first_seen) && <Badge>{t('New')}</Badge>}
+            {isNew(g.first_seen) && (
+              <span className="shrink-0 text-callout font-normal text-fg-muted">{t('New')}</span>
+            )}
           </span>
-          <span className="truncate text-callout text-fg-muted">
-            {g.message || <span className="font-mono">{g.fingerprint}</span>}
+          <span className="truncate text-callout font-normal text-fg-muted">
+            {g.message ? oneLine(g.message) : <span className="font-mono">{g.fingerprint}</span>}
           </span>
         </span>
       ),
@@ -403,7 +488,9 @@ export function ErrorGroupsPage({ noData }: { noData?: React.ReactNode }) {
               onSortChange={(s) =>
                 setSearch({
                   sort:
-                    s.id === 'events' && s.desc ? undefined : `${s.id}.${s.desc ? 'desc' : 'asc'}`,
+                    s.id === defaultSort.id && s.desc
+                      ? undefined
+                      : `${s.id}.${s.desc ? 'desc' : 'asc'}`,
                 })
               }
               chevron
@@ -417,7 +504,22 @@ export function ErrorGroupsPage({ noData }: { noData?: React.ReactNode }) {
                 })
               }
               listRow={{
-                secondary: (g) => g.message || g.fingerprint,
+                // The type cell already has the message: the second line has the figures.
+                secondary: (g) => (
+                  <>
+                    {app
+                      ? t('{count} crashes', { count: g.unhandled })
+                      : t('{count} events', { count: g.events })}
+                    {' · '}
+                    {t('{count} visitors', { count: g.visitors })}
+                    {g.last_release && (
+                      <>
+                        {' · '}
+                        <Release r={g.last_release} />
+                      </>
+                    )}
+                  </>
+                ),
                 trailing: (g) => <StateLabel state={g.state} />,
               }}
               stickyClassName="top-(--toolbar-h)"
@@ -465,6 +567,7 @@ export function ErrorGroupPage({ fingerprint }: { fingerprint: string }) {
   const raw = useSearch({ strict: false }) as Record<string, unknown>
   const q = useCrashGroup(site.id, fingerprint)
   const g = q.data
+  const wide = useMediaQuery('(min-width: 768px)')
   const filter = [{ dimension: 'exception_fingerprint', op: 'eq' as const, values: [fingerprint] }]
   // The group's unhandled and handled exceptions in the period.
   const totals = useStats({
@@ -474,6 +577,14 @@ export function ErrorGroupPage({ fingerprint }: { fingerprint: string }) {
     metrics: ['crashes', 'exceptions'],
   })
   const counts = totals.data ? crashCounts(toRecords(totals.data)[0]) : undefined
+  // Affected visitors: the visitors who hit this error (exception_visitors, once the server has it), and
+  // every breakdown's share of the group's errors, never of visits (a browser with 26 of 27 errors is 96 %).
+  const catalog = useCatalog()
+  const affected = catalog.data?.metrics.some((m) => m.id === 'exception_visitors')
+    ? 'exception_visitors'
+    : 'visitors'
+  const affectedLabel = { [affected]: t('Affected visitors') }
+  const breakdown = { filters: filter, shareOf: 'exceptions', labels: affectedLabel }
   const listName = app ? t('Crashes') : t('Errors')
   const back = {
     label: listName,
@@ -507,15 +618,25 @@ export function ErrorGroupPage({ fingerprint }: { fingerprint: string }) {
       </>
     )
   }
-  const releaseNote = (r: string) => (r ? ` · ${r}` : '')
+  const seenIn = (iso: string, r: string) => (
+    <>
+      {seen(iso, timezone)}
+      {r && (
+        <>
+          {' · '}
+          <Release r={r} />
+        </>
+      )}
+    </>
+  )
   const facts: [string, React.ReactNode][] = g
     ? [
-        [t('State'), <GroupState key="state" g={g} />],
+        [t('State'), <GroupState key="state" g={g} timezone={timezone} />],
         ...(app ? [] : [[t('Source'), sourceLabel(g.source)] as [string, string]]),
         [app ? t('Crashes') : t('Unhandled'), count(counts?.crashes)],
         [app ? t('Handled exceptions') : t('Handled'), count(counts?.handled)],
-        [t('First seen'), `${seen(g.first_seen, timezone)}${releaseNote(g.first_release)}`],
-        [t('Last seen'), `${seen(g.last_seen, timezone)}${releaseNote(g.last_release)}`],
+        [t('First seen'), seenIn(g.first_seen, g.first_release)],
+        [t('Last seen'), seenIn(g.last_seen, g.last_release)],
         ...(g.env ? [[t('Environment'), g.env] as [string, string]] : []),
         ...(g.route
           ? [
@@ -536,53 +657,66 @@ export function ErrorGroupPage({ fingerprint }: { fingerprint: string }) {
       ]
     : []
   const sample = app
-    ? g?.app_version && t('Latest sample, version {version}', { version: g.app_version })
-    : g?.release && t('Latest sample, release {release}', { release: g.release })
+    ? g?.app_version &&
+      tr('Latest sample, version {version}', { version: <Release r={g.app_version} /> })
+    : g?.release && tr('Latest sample, release {release}', { release: <Release r={g.release} /> })
   return (
     <>
       <SiteToolbar
         title={title}
         crumbs={[back, { label: title }]}
-        actions={g && <GroupActions g={g} />}
+        actions={g && <GroupActions g={g} wide={wide} />}
+        // Phones: Share moves into the group's ⋯ menu.
+        share={wide}
+        stack
       />
       <Stack>
         <MetricsPanel
-          kpis={app ? ['crashes', 'exceptions', 'visitors'] : ['exceptions', 'crashes', 'visitors']}
-          labels={app ? undefined : { crashes: t('Unhandled'), visitors: t('Affected visitors') }}
+          kpis={app ? ['crashes', 'exceptions', affected] : ['exceptions', 'crashes', affected]}
+          labels={affectedLabel}
           extraFilters={filter}
         />
-        <CardGrid layout="6-6">
-          <Card>
-            <CardHeader>
-              <CardTitle>{t('Details')}</CardTitle>
-            </CardHeader>
-            <CardContent>
-              {q.isPending ? (
-                <Skeleton className="h-40 w-full" />
-              ) : q.isError ? (
-                <EmptyState
-                  error
-                  title={
-                    app
-                      ? t("This crash group couldn't load.")
-                      : t("This error group couldn't load.")
-                  }
-                  className="px-0"
-                  onRetry={() => q.refetch()}
-                  details={q.error.message}
-                />
-              ) : (
-                <dl className="flex flex-col">
+        {/*
+          Details spans the row, its facts in two columns on wide pages: next to a one-release Releases card it
+          left a tall empty card. Releases (versions) follow at full width, then pages and browsers side by side.
+        */}
+        <Card>
+          <CardHeader>
+            <CardTitle>{t('Details')}</CardTitle>
+          </CardHeader>
+          <CardContent>
+            {q.isPending ? (
+              <Skeleton className="h-40 w-full" />
+            ) : q.isError ? (
+              <EmptyState
+                error
+                title={
+                  app ? t("This crash group couldn't load.") : t("This error group couldn't load.")
+                }
+                className="px-0"
+                onRetry={() => q.refetch()}
+                details={q.error.message}
+              />
+            ) : (
+              // The clip hides the last row's hairline.
+              <div className="overflow-hidden">
+                <dl className="-mb-px grid grid-cols-1 gap-x-8 @min-[48rem]/page:grid-cols-2">
                   {g?.message && (
-                    <div className="flex flex-col gap-0.5 border-b py-2">
+                    <div className="flex flex-col gap-0.5 border-b py-2 @min-[48rem]/page:col-span-2">
                       <dt className="text-callout text-fg-muted">{t('Message')}</dt>
-                      <dd className="text-body break-words text-fg">{g.message}</dd>
+                      <dd className="text-body break-words whitespace-pre-line text-fg">
+                        {g.message}
+                      </dd>
                     </div>
                   )}
-                  {facts.map(([k, v]) => (
+                  {facts.map(([k, v], i) => (
                     <div
                       key={k}
-                      className="flex items-baseline justify-between gap-3 border-b py-2 last:border-0"
+                      className={cn(
+                        'flex items-baseline justify-between gap-3 border-b py-2',
+                        // An odd count: the last fact spans both columns, so no half row stays empty.
+                        i === facts.length - 1 && i % 2 === 0 && '@min-[48rem]/page:col-span-2',
+                      )}
                     >
                       <dt className="shrink-0 text-callout text-fg-muted">{k}</dt>
                       <dd className="min-w-0 text-right text-body break-words text-fg tabular-nums">
@@ -591,29 +725,29 @@ export function ErrorGroupPage({ fingerprint }: { fingerprint: string }) {
                     </div>
                   ))}
                 </dl>
-              )}
-            </CardContent>
-          </Card>
-          <TopCard
-            title={app ? t('Versions affected') : t('Releases')}
-            dimension={app ? 'app_version' : 'exception_release'}
-            metrics={['exceptions', 'crashes', 'visitors']}
-            filters={filter}
-          />
-        </CardGrid>
+              </div>
+            )}
+          </CardContent>
+        </Card>
+        <TopCard
+          title={app ? t('Versions affected') : t('Releases')}
+          dimension={app ? 'app_version' : 'exception_release'}
+          metrics={['exceptions', 'crashes', affected]}
+          {...breakdown}
+        />
         {!app && (
           <CardGrid layout="6-6">
             <TopCard
               title={t('Pages')}
               dimension="page"
-              metrics={['exceptions', 'visitors']}
-              filters={filter}
+              metrics={['exceptions', affected]}
+              {...breakdown}
             />
             <TopCard
               title={t('Browsers')}
               dimension="browser"
-              metrics={['exceptions', 'visitors']}
-              filters={filter}
+              metrics={['exceptions', affected]}
+              {...breakdown}
             />
           </CardGrid>
         )}
@@ -628,15 +762,15 @@ export function ErrorGroupPage({ fingerprint }: { fingerprint: string }) {
               {q.isPending ? (
                 <Skeleton className="h-60 w-full" />
               ) : g?.stack ? (
-                <CodeBlock
-                  code={g.stack}
-                  label={t('Copy stack trace')}
-                  scrollLabel={t('Stack trace')}
-                />
+                <StackSample stack={g.stack} />
               ) : (
-                <EmptyState title={t('No stack trace sent')} className="px-0">
-                  {t('Handled exceptions without a stack show only their type and message.')}
-                </EmptyState>
+                <EmptyState
+                  size="note"
+                  title={t(
+                    'No stack trace sent: handled exceptions without a stack show only their type and message.',
+                  )}
+                  className="min-h-0"
+                />
               )}
             </CardContent>
           </Card>
@@ -646,76 +780,171 @@ export function ErrorGroupPage({ fingerprint }: { fingerprint: string }) {
   )
 }
 
-/** The state with its detail: "Resolved · in 2026.12.13", "Ignored · until 20 Dec 2026". */
-function GroupState({ g }: { g: ExceptionGroup }) {
-  const detail =
-    (g.state === 'resolved' || g.state === 'regressed') && g.resolved_in_release
-      ? t('in {release}', { release: g.resolved_in_release })
-      : g.state === 'ignored' && g.ignored_until
-        ? t('until {date}', { date: formatDate(g.ignored_until) })
-        : ''
+/** Frames beyond this fold behind "Show all frames" (24rem of 20 px lines, less the scroll bar). */
+const FOLD_LINES = 16
+
+/** The latest stack sample: lines keep their breaks and scroll sideways in the block; long ones fold. */
+function StackSample({ stack }: { stack: string }) {
+  const id = useId()
+  const [all, setAll] = useState(false)
+  const long = stack.split('\n').length > FOLD_LINES
+  return (
+    <div className="flex flex-col items-start gap-2">
+      <CodeBlock
+        code={stack}
+        label={t('Copy stack trace')}
+        scrollLabel={t('Stack trace')}
+        wrap={false}
+        id={id}
+        expanded={all}
+        className="w-full"
+      />
+      {long && (
+        <Button variant="link" aria-expanded={all} aria-controls={id} onClick={() => setAll(!all)}>
+          {all ? t('Show fewer frames') : t('Show all frames')}
+        </Button>
+      )}
+    </div>
+  )
+}
+
+/** A release or app version, in one typeface wherever it shows. */
+export function Release({ r }: { r: string }) {
+  return <span className="font-mono text-callout">{r}</span>
+}
+
+/**
+ * The state with its detail: "Resolved · in 2026.12.13", "Ignored · until Dec 20, 2026", "Regressed · last seen
+ * in 2026.12.2 · resolved in 2026.12.1" (the API has the regressing event's release only as last_release).
+ */
+function GroupState({ g, timezone }: { g: ExceptionGroup; timezone: string }) {
+  const rel = (r: string) => <Release r={r} />
+  const details: [string, React.ReactNode][] = []
+  if (g.state === 'regressed' && g.last_release)
+    details.push(['last', tr('last seen in {release}', { release: rel(g.last_release) })])
+  if (g.state === 'regressed' && g.resolved_in_release)
+    details.push(['resolved', tr('resolved in {release}', { release: rel(g.resolved_in_release) })])
+  if (g.state === 'resolved' && g.resolved_in_release)
+    details.push(['resolved', tr('in {release}', { release: rel(g.resolved_in_release) })])
+  if (g.state === 'ignored' && g.ignored_until)
+    details.push([
+      'until',
+      t('until {date}', { date: formatDay(ymd(new Date(g.ignored_until), timezone), 'medium') }),
+    ])
   return (
     <span className="inline-flex flex-wrap items-center justify-end gap-x-1.5">
       <StateLabel state={g.state} />
-      {detail && <span className="text-callout text-fg-muted">{detail}</span>}
+      {details.map(([k, d]) => (
+        <span key={k} className="text-callout text-fg-muted">
+          <span aria-hidden="true">· </span>
+          {d}
+        </span>
+      ))}
     </span>
   )
 }
 
 type Opened = 'resolve' | 'ignore' | undefined
 
-/** Head-row actions: Copy as Markdown; Resolve… and Ignore… or Reopen with annotations:write. */
-function GroupActions({ g }: { g: ExceptionGroup }) {
-  const { site } = useSite()
+/**
+ * Head-row actions: Copy as Markdown; Resolve… and Ignore… or Reopen with annotations:write. Phones keep one
+ * action (Resolve… or Reopen) and put Share, Copy as Markdown and Ignore… into a ⋯ menu.
+ */
+function GroupActions({ g, wide }: { g: ExceptionGroup; wide: boolean }) {
+  const { site, timezone } = useSite()
+  const app = isAppSite(site)
   const canTriage = useCan('annotations:write')
   const set = useSetErrorState(site.id, g.fingerprint)
   const [open, setOpen] = useState<Opened>()
   const closed = g.state === 'resolved' || g.state === 'ignored'
+  const copyMarkdown = () =>
+    void copyText(errorMarkdown(g, window.location.href, timezone, app), t('Markdown'))
+  const ignore = canTriage && !closed
+  // A failed attempt's error belongs to that attempt: closing or reopening the dialog clears it.
+  const show = (m: Opened) => {
+    set.reset()
+    setOpen(m)
+  }
+  const primary =
+    canTriage &&
+    (closed ? (
+      <Button
+        loading={set.isPending}
+        onClick={() =>
+          set.mutate(
+            { state: 'open' },
+            {
+              onSuccess: () =>
+                toast({
+                  title: app ? t('Crash group reopened') : t('Error group reopened'),
+                  tone: 'success',
+                }),
+              onError: (e) =>
+                toast({
+                  title: t('Couldn’t reopen'),
+                  description: errorText(e),
+                  tone: 'error',
+                }),
+            },
+          )
+        }
+      >
+        {t('Reopen')}
+      </Button>
+    ) : (
+      <Button variant="primary" aria-haspopup="dialog" onClick={() => show('resolve')}>
+        {t('Resolve…')}
+      </Button>
+    ))
   return (
     <>
-      <Button
-        variant="ghost"
-        onClick={() => void copyText(errorMarkdown(g, window.location.href), t('Markdown'))}
-      >
-        <Copy aria-hidden="true" />
-        {t('Copy as Markdown')}
-      </Button>
-      {canTriage &&
-        (closed ? (
-          <Button
-            loading={set.isPending}
-            onClick={() =>
-              set.mutate(
-                { state: 'open' },
-                {
-                  onSuccess: () => toast({ title: t('Error group reopened'), tone: 'success' }),
-                  onError: (e) =>
-                    toast({
-                      title: t('Couldn’t reopen'),
-                      description: errorText(e),
-                      tone: 'error',
-                    }),
-                },
-              )
-            }
-          >
-            {t('Reopen')}
+      {wide ? (
+        <>
+          <Button variant="ghost" onClick={copyMarkdown}>
+            <Copy aria-hidden="true" />
+            {t('Copy as Markdown')}
           </Button>
-        ) : (
-          <>
-            <Button aria-haspopup="dialog" onClick={() => setOpen('ignore')}>
+          {ignore && (
+            <Button aria-haspopup="dialog" onClick={() => show('ignore')}>
               {t('Ignore…')}
             </Button>
-            <Button variant="primary" aria-haspopup="dialog" onClick={() => setOpen('resolve')}>
-              {t('Resolve…')}
-            </Button>
-          </>
-        ))}
+          )}
+          {primary}
+        </>
+      ) : (
+        <>
+          {primary}
+          <Menu modal={false}>
+            <MenuTrigger asChild>
+              <IconButton label={t('More actions')} variant="ghost">
+                <MoreHorizontal aria-hidden="true" />
+              </IconButton>
+            </MenuTrigger>
+            <MenuContent align="start">
+              <MenuItem onSelect={() => void copyText(window.location.href, t('Link'))}>
+                <Link2 aria-hidden="true" />
+                {t('Copy link')}
+              </MenuItem>
+              <MenuItem onSelect={copyMarkdown}>
+                <Copy aria-hidden="true" />
+                {t('Copy as Markdown')}
+              </MenuItem>
+              {ignore && (
+                <MenuItem onSelect={() => show('ignore')}>
+                  <EyeOff aria-hidden="true" />
+                  {t('Ignore…')}
+                </MenuItem>
+              )}
+            </MenuContent>
+          </Menu>
+        </>
+      )}
       {open && (
         <StateDialog
+          app={app}
           mode={open}
           g={g}
-          onClose={() => setOpen(undefined)}
+          onClose={() => show(undefined)}
           onSubmit={(body, done) =>
             set.mutate(body, {
               onSuccess: () => {
@@ -734,8 +963,12 @@ function GroupActions({ g }: { g: ExceptionGroup }) {
 
 type IgnoreMode = 'forever' | 'time' | 'count'
 
+/** The API's limit for ignore_count. */
+const MAX_IGNORE_COUNT = 1_000_000
+
 /** Resolve (optionally in a release) or ignore (forever, for a time, until n more events). */
 function StateDialog({
+  app,
   mode,
   g,
   onClose,
@@ -743,6 +976,7 @@ function StateDialog({
   pending,
   error,
 }: {
+  app: boolean
   mode: 'resolve' | 'ignore'
   g: ExceptionGroup
   onClose: () => void
@@ -756,9 +990,10 @@ function StateDialog({
   const [days, setDays] = useState('7')
   const [more, setMore] = useState('100')
   const [tried, setTried] = useState(false)
+  const n = Number(more)
   const moreError =
-    how === 'count' && !(Number.isInteger(Number(more)) && Number(more) >= 1)
-      ? t('Enter a whole number of 1 or more.')
+    how === 'count' && !(Number.isInteger(n) && n >= 1 && n <= MAX_IGNORE_COUNT)
+      ? t('Enter a whole number from 1 to {max}.', { max: MAX_IGNORE_COUNT })
       : undefined
 
   function submit(e: FormEvent) {
@@ -768,7 +1003,11 @@ function StateDialog({
       const r = release.trim()
       onSubmit(
         { state: 'resolved', ...(r ? { resolved_in_release: r } : {}) },
-        r ? t('Resolved in {release}', { release: r }) : t('Error group resolved'),
+        r
+          ? t('Resolved in {release}', { release: r })
+          : app
+            ? t('Crash group resolved')
+            : t('Error group resolved'),
       )
       return
     }
@@ -779,7 +1018,7 @@ function StateDialog({
         ...(how === 'time' ? { ignored_until: ignoreUntil(Number(days)) } : {}),
         ...(how === 'count' ? { ignore_count: Number(more) } : {}),
       },
-      t('Error group ignored'),
+      app ? t('Crash group ignored') : t('Error group ignored'),
     )
   }
 
@@ -803,7 +1042,11 @@ function StateDialog({
                   )}
             </DialogDescription>
           </DialogHeader>
-          {error && <p className="text-callout text-danger">{error}</p>}
+          {error && (
+            <p role="alert" className="text-callout text-danger">
+              {error}
+            </p>
+          )}
           {mode === 'resolve' ? (
             <Field
               label={t('In release')}
@@ -818,7 +1061,7 @@ function StateDialog({
                 placeholder={
                   g.last_release ? t('e.g. {example}', { example: g.last_release }) : undefined
                 }
-                className={release ? 'font-mono' : undefined}
+                className="font-mono"
                 onChange={(e) => setRelease(e.target.value)}
               />
             </Field>
@@ -831,7 +1074,7 @@ function StateDialog({
                 options={[
                   { value: 'forever', label: t('Forever') },
                   { value: 'time', label: t('For a time') },
-                  { value: 'count', label: t('Until n more') },
+                  { value: 'count', label: t('After more events') },
                 ]}
                 className="self-start"
               />

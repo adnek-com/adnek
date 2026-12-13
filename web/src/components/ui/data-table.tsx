@@ -74,6 +74,8 @@ export interface DataTableProps<T> {
   onRowDetail?: (row: T) => void
   /** Row ⋯ menu (also right-click and the context-menu key); a function for per-row items. */
   rowActions?: RowAction<T>[] | ((row: T) => RowAction<T>[])
+  /** The ⋯ shows on every row, not only on hover and focus (management lists where it is the way in). */
+  rowActionsVisible?: boolean
   selectedIds?: ReadonlySet<string>
   sort?: SortState
   onSortChange?: (s: SortState) => void
@@ -123,6 +125,7 @@ export function DataTable<T>({
   onRowActivate,
   onRowDetail,
   rowActions: rowActionsProp,
+  rowActionsVisible = false,
   selectedIds,
   sort: sortProp,
   onSortChange,
@@ -324,6 +327,7 @@ export function DataTable<T>({
                         onOpenChange={(o) => setMenuFor(o ? id : null)}
                         onClosed={() => rowRefs.current[i]?.focus()}
                         tabbable
+                        visible={rowActionsVisible}
                       />
                     ) : null}
                   </li>
@@ -346,6 +350,7 @@ export function DataTable<T>({
           '[&_tr>:first-child]:pl-(--card-p) [&_tr>:last-child]:pr-(--card-p)',
           // The ⋯ overlays the last cell; on touch it is always shown, so the value keeps clear.
           hasActions && 'pointer-coarse:[&_tr>:last-child]:pr-[calc(var(--card-p)+2.75rem)]',
+          hasActions && rowActionsVisible && '[&_tr>:last-child]:pr-[calc(var(--card-p)+2.25rem)]',
         )}
         aria-busy={loading || undefined}
       >
@@ -477,6 +482,7 @@ export function DataTable<T>({
                         open={menuFor === id}
                         onOpenChange={(o) => setMenuFor(o ? id : null)}
                         onClosed={() => rowRefs.current[i]?.focus()}
+                        visible={rowActionsVisible}
                       />
                     </span>
                   ) : null
@@ -618,6 +624,7 @@ function RowMenu<T>({
   onOpenChange,
   onClosed,
   tabbable = false,
+  visible = false,
 }: {
   label: string
   actions: RowAction<T>[]
@@ -627,6 +634,8 @@ function RowMenu<T>({
   onClosed: () => void
   /** List rows: the ⋯ button is its own tab stop (tables use Shift+F10 on the row). */
   tabbable?: boolean
+  /** Always shown, not only on hover and focus. */
+  visible?: boolean
 }) {
   const shown = actions.filter((a) => !a.hidden?.(row))
   if (shown.length === 0) return null
@@ -637,7 +646,8 @@ function RowMenu<T>({
         tabIndex={tabbable ? 0 : -1}
         className={cn(
           'hit-area inline-flex size-7 items-center justify-center rounded-md bg-muted text-fg-muted hover:bg-selected hover:text-fg',
-          'opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 data-[state=open]:opacity-100 pointer-coarse:opacity-100',
+          !visible &&
+            'opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 data-[state=open]:opacity-100 pointer-coarse:opacity-100',
         )}
       >
         <MoreHorizontal aria-hidden="true" className="size-4" />

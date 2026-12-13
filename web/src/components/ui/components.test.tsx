@@ -10,6 +10,7 @@ import { Delta } from './delta'
 import { FilterChip } from './filter-chip'
 import { KpiItem, KpiStrip } from './kpi-strip'
 import { SegmentedControl } from './segmented-control'
+import { Select } from './select'
 import { TooltipProvider } from './tooltip'
 
 const wrap = (ui: React.ReactElement) => render(<TooltipProvider>{ui}</TooltipProvider>)
@@ -210,6 +211,26 @@ describe('KPI strip and Delta', () => {
     expect(onPress).toHaveBeenCalled()
   })
 
+  it('never leaves a hole on phones: 3 tiles in one column, 5 with the last spanning both', () => {
+    const strip = (n: number) => {
+      const { unmount } = wrap(
+        <KpiStrip>
+          {Array.from({ length: n }, (_, i) => (
+            <KpiItem key={String(i)} label={`K${i}`} value="1" comparisonLabel="x" />
+          ))}
+        </KpiStrip>,
+      )
+      const cls = screen.getByRole('group').className
+      unmount()
+      return cls
+    }
+    expect(strip(3)).toMatch(/(^| )grid-cols-1( |$)/)
+    expect(strip(4)).toMatch(/(^| )grid-cols-2( |$)/)
+    expect(strip(4)).not.toContain('col-span-2')
+    expect(strip(5)).toMatch(/(^| )grid-cols-2( |$)/)
+    expect(strip(5)).toContain('max-md:[&>:last-child]:col-span-2')
+  })
+
   it('the delta has its own row under the value at every width, never on the value line', () => {
     // At 375 px "€10,895" and "+19%" shared the value line and overlapped (jsdom has no layout:
     // the rule is the reserved row plus a delta anchored to it, not to the value line).
@@ -328,5 +349,23 @@ describe('paletteFilter (m7)', () => {
   })
   it('keeps fuzzy hits when nothing matches better', () => {
     expect(paletteFilter(items, 'adt')(['Audit log'])).toBeGreaterThan(0)
+  })
+})
+
+describe('Select', () => {
+  it('styles an option label, in the trigger too (release numbers in monospace)', () => {
+    wrap(
+      <Select
+        aria-label="Release"
+        value="2026.12.2"
+        onValueChange={() => {}}
+        options={[
+          { value: 'any', label: 'All releases' },
+          { value: '2026.12.2', label: '2026.12.2', className: 'font-mono' },
+        ]}
+      />,
+    )
+    const trigger = screen.getByRole('combobox', { name: 'Release' })
+    expect(within(trigger).getByText('2026.12.2')).toHaveClass('font-mono')
   })
 })

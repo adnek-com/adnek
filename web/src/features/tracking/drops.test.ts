@@ -47,3 +47,11 @@ describe('error tracking drop reasons', () => {
     expect(rows[0]?.fix).toContain('Accept events without a key')
   })
 })
+
+describe('no_key drops after the switch is on again', () => {
+  it('drops the remedy: the events were dropped while it was off', () => {
+    const [row] = dropRows([{ reason: 'no_key', events: 3 }], true)
+    expect(row?.label).toBe('No publishable key')
+    expect(row?.fix).toBe('')
+  })
+})

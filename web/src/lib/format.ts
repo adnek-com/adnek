@@ -254,6 +254,25 @@ export function formatDay(
   return df(loc(locale), opts).format(d)
 }
 
+/** A moment in a time zone: "Dec 13, 2026, 2:03 PM UTC" (an unknown zone falls back to UTC). */
+export function formatDateTime(iso: string, timeZone: string, locale?: string): string {
+  const d = new Date(iso)
+  if (Number.isNaN(d.getTime())) return MISSING
+  const opts: Intl.DateTimeFormatOptions = {
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+    hour: 'numeric',
+    minute: '2-digit',
+    timeZoneName: 'short',
+  }
+  try {
+    return df(loc(locale), { ...opts, timeZone }).format(d)
+  } catch {
+    return df(loc(locale), opts).format(d)
+  }
+}
+
 /** The month of a YYYY-MM-DD day: "Oct 2026" (retention cohorts by month). */
 export function formatMonth(day: string, locale?: string): string {
   const d = utcDate(day)

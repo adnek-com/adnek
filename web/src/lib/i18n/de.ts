@@ -1674,6 +1674,7 @@ export const de: Catalog = {
   'Try again in a moment.': 'Gleich erneut versuchen.',
   ' · vs {from}': ' · ggü. {from}',
   Filters: 'Filter',
+  'Filters ({count})': 'Filter ({count})',
   'This dashboard is empty': 'Dieses Dashboard ist leer',
   'Updated {relativeTime} · {timezone}': 'Aktualisiert {relativeTime} · {timezone}',
   'Powered by adnek': 'Bereitgestellt mit adnek',
@@ -3442,12 +3443,13 @@ export const de: Catalog = {
   "This crash group couldn't load.": 'Diese Absturzgruppe konnte nicht geladen werden.',
   Message: 'Meldung',
   'Versions affected': 'Betroffene Versionen',
+  'Show all frames': 'Alle Frames anzeigen',
+  'Show fewer frames': 'Weniger Frames anzeigen',
   'Stack trace': 'Stacktrace',
   'Latest sample, version {version}': 'Neuestes Beispiel, Version {version}',
   'Copy stack trace': 'Stacktrace kopieren',
-  'No stack trace sent': 'Kein Stacktrace gesendet',
-  'Handled exceptions without a stack show only their type and message.':
-    'Abgefangene Ausnahmen ohne Stack zeigen nur Typ und Meldung.',
+  'No stack trace sent: handled exceptions without a stack show only their type and message.':
+    'Kein Stacktrace gesendet: Abgefangene Ausnahmen ohne Stack zeigen nur Typ und Meldung.',
   'Add the adnek package to {file} of your Flutter app:':
     'Das adnek-Paket in {file} der Flutter-App eintragen:',
   'Copy dependency': 'Abhängigkeit kopieren',
@@ -3957,8 +3959,8 @@ export const de: Catalog = {
   'Optional: add {release} and {env} to the snippet from your build, so errors show which release they are new in.':
     'Optional: {release} und {env} beim Build in das Snippet schreiben, damit Fehler zeigen, in welchem Release sie neu sind.',
   'Accept events without a key': 'Ereignisse ohne Schlüssel annehmen',
-  'Off: snippets and apps without a key stop sending. {link}':
-    'Aus: Snippets und Apps ohne Schlüssel senden nicht mehr. {link}',
+  'Off: events without a key are dropped. {link}':
+    'Aus: Ereignisse ohne Schlüssel werden verworfen. {link}',
   'Events without a key are accepted': 'Ereignisse ohne Schlüssel werden angenommen',
   'Events without a key are dropped': 'Ereignisse ohne Schlüssel werden verworfen',
   'No publishable key': 'Kein öffentlicher Schlüssel',
@@ -4010,6 +4012,9 @@ export const de: Catalog = {
   // error tracking: Errors report, group states, alerts
   'Visitors with errors': 'Besucher mit Fehlern',
   'A new error group appears': 'Eine neue Fehlergruppe tritt auf',
+  'After more events': 'Nach weiteren Ereignissen',
+  '{count} crashes': { one: '{count} Absturz', other: '{count} Abstürze' },
+  '{count} events': { one: '{count} Ereignis', other: '{count} Ereignisse' },
   'Affected visitors': 'Betroffene Besucher',
   'All but ignored': 'Alle außer ignorierten',
   'All environments': 'Alle Umgebungen',
@@ -4023,8 +4028,10 @@ export const de: Catalog = {
   'Change or clear the filters.': 'Filter ändern oder zurücksetzen.',
   'Check every': 'Prüfen pro',
   'Copy as Markdown': 'Als Markdown kopieren',
+  'Crash group ignored': 'Absturzgruppe ignoriert',
+  'Crash group reopened': 'Absturzgruppe wieder geöffnet',
+  'Crash group resolved': 'Absturzgruppe erledigt',
   'Couldn’t reopen': 'Konnte nicht wieder geöffnet werden',
-  'Enter a whole number of 1 or more.': 'Eine ganze Zahl ab 1 eingeben.',
   Environment: 'Umgebung',
   Error: 'Fehler',
   'Error group ignored': 'Fehlergruppe ignoriert',
@@ -4054,7 +4061,9 @@ export const de: Catalog = {
   'Last version': 'Letzte Version',
   'Latest sample, release {release}': 'Neuestes Beispiel, Release {release}',
   Markdown: 'Markdown',
+  'More actions': 'Weitere Aktionen',
   'More events': 'Weitere Ereignisse',
+  'New error groups': 'Neue Fehlergruppen',
   'New or regressed error groups per {period}':
     'Neue oder zurückgekehrte Fehlergruppen pro {period}',
   'No error groups match': 'Keine passenden Fehlergruppen',
@@ -4062,6 +4071,7 @@ export const de: Catalog = {
   'No errors yet': 'Noch keine Fehler',
   'No release sent': 'Kein Release gesendet',
   'Optional. The release that contains the fix.': 'Optional. Das Release mit der Korrektur.',
+  'Open|state': 'Offen',
   Regressed: 'Zurückgekehrt',
   Release: 'Release',
   Releases: 'Releases',
@@ -4082,8 +4092,9 @@ export const de: Catalog = {
   'The group opens again after this many more events.':
     'Die Gruppe öffnet sich nach so vielen weiteren Ereignissen wieder.',
   Unhandled: 'Unbehandelt',
-  'Until n more': 'Bis n weitere',
   'in {release}': 'in {release}',
+  'last seen in {release}': 'zuletzt gesehen in {release}',
+  'resolved in {release}': 'erledigt in {release}',
   'until {date}': 'bis {date}',
   "This error group couldn't load.": 'Diese Fehlergruppe konnte nicht geladen werden.',
   // paths (Behavior › Paths)

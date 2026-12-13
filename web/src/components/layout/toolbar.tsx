@@ -4,6 +4,7 @@ import type * as React from 'react'
 import { createPortal } from 'react-dom'
 import { t } from '@/lib/i18n'
 import { useMediaQuery } from '@/lib/media'
+import { cn } from '@/lib/utils'
 import { useShell } from './shell-context'
 
 export interface Crumb {
@@ -25,6 +26,7 @@ export function Toolbar({
   lede,
   banner,
   tabs,
+  stack = false,
 }: {
   /** Page h1 (≤ 15 characters). Ignored when crumbs are given (the last crumb is the h1). */
   title?: string
@@ -39,6 +41,11 @@ export function Toolbar({
   banner?: React.ReactNode
   /** Sub-page tabs right under the head row, at the container's width (settings sections, UX-09). */
   tabs?: React.ReactNode
+  /**
+   * Below 48rem the title keeps its own line and the actions wrap under it (pages whose title and
+   * actions don't fit side by side on a phone, e.g. an error group: long name, Resolve… and ⋯).
+   */
+  stack?: boolean
 }) {
   const shell = useShell()
   const tablet = useMediaQuery('(min-width: 768px)')
@@ -53,9 +60,17 @@ export function Toolbar({
       {tablet && shell?.scopeSlot && scopeGroup ? createPortal(scopeGroup, shell.scopeSlot) : null}
       {/* v3 §2.3: renders inside <Page>, so the trailing action ends on the content edge. */}
       <div data-slot="page-head" className="mb-4 flex flex-col">
-        <div className="flex min-h-11 items-center gap-4 pt-1">
+        <div
+          className={cn(
+            'flex min-h-11 items-center gap-4 pt-1',
+            stack && 'max-md:flex-wrap max-md:gap-y-2',
+          )}
+        >
           {crumbs?.length ? (
-            <nav aria-label={t('Breadcrumb')} className="min-w-0 flex-1">
+            <nav
+              aria-label={t('Breadcrumb')}
+              className={cn('min-w-0 flex-1', stack && 'max-md:basis-full')}
+            >
               <ol className="flex min-w-0 items-center gap-1">
                 {crumbs.map((c, i) => {
                   const last = i === crumbs.length - 1
@@ -89,7 +104,14 @@ export function Toolbar({
               </ol>
             </nav>
           ) : (
-            <h1 className="min-w-0 flex-1 truncate text-title1 text-fg">{title}</h1>
+            <h1
+              className={cn(
+                'min-w-0 flex-1 truncate text-title1 text-fg',
+                stack && 'max-md:basis-full',
+              )}
+            >
+              {title}
+            </h1>
           )}
           {actions && (
             <div className="flex shrink-0 items-center gap-2 [&>[data-variant=ghost]:last-child]:-mr-2">

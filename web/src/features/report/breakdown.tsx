@@ -9,7 +9,7 @@ import { type Query, type Site, toRecords, useStats } from '@/lib/api/client'
 import { areaById, dimensionName, METRICS } from '@/lib/areas'
 import { firstRunPreset } from '@/lib/calendar'
 import { ymd } from '@/lib/dates'
-import { screenArea, screenLabel } from '@/lib/features'
+import { errorMetricLabel, screenArea, screenLabel } from '@/lib/features'
 import { dimensionValueLabel, formatDay, formatMetric, middleTruncate } from '@/lib/format'
 import { lower, t } from '@/lib/i18n'
 import { toFraction } from '@/lib/metrics'
@@ -51,6 +51,9 @@ export function NoDataEmpty() {
   )
 }
 
+/** Release numbers read in one typeface wherever they show (the Errors and Crashes reports, App › Versions). */
+const RELEASE_DIMENSIONS = new Set(['exception_release', 'app_version', 'app_build'])
+
 /** Columns for one dimension + metrics (dimension label from the catalog, URLs middle-truncated). */
 export function dimensionColumns(
   dimension: string,
@@ -68,6 +71,8 @@ export function dimensionColumns(
       value: (r) => dimensionValueLabel(dimension, r[dimension]),
       render: (r) => {
         const text = dimensionValueLabel(dimension, r[dimension])
+        if (RELEASE_DIMENSIONS.has(dimension) && r[dimension])
+          return <span className="font-mono text-callout">{text}</span>
         return ['page', 'entry_page', 'exit_page', 'url'].includes(dimension)
           ? middleTruncate(text)
           : text
@@ -77,7 +82,7 @@ export function dimensionColumns(
     },
     ...metrics.map<DataTableColumn<Row>>((m, i) => ({
       id: m,
-      header: screenLabel(METRICS[m]?.label ?? m, site),
+      header: errorMetricLabel(m, site) ?? screenLabel(METRICS[m]?.label ?? m, site),
       kind: 'metric',
       value: (r) => Number(r[m] ?? 0),
       // Percent metrics (bounce rate, interaction rate) arrive as 0–100.
@@ -214,11 +219,17 @@ export function TopRows({
   metrics,
   extraFilters,
   caption,
+  shareOf: shareOfProp,
+  labels,
 }: {
   dimension: string
   metrics: string[]
   extraFilters: NonNullable<Query['filters']>
   caption: string
+  /** The share's base; default visits for visit dimensions, else the first metric. */
+  shareOf?: string
+  /** Column headers by metric id, e.g. "Affected visitors" on an error group. */
+  labels?: Record<string, string>
 }) {
   const { base, period, site } = useSite()
   const filters = [...(base.filters ?? []), ...extraFilters]
@@ -228,7 +239,8 @@ export function TopRows({
     ...period,
     ...(filters.length ? { filters } : {}),
   }
-  const shareOf = VISIT_DIMENSIONS.has(dimension) ? 'visits' : (metrics[0] as string)
+  const shareOf =
+    shareOfProp ?? (VISIT_DIMENSIONS.has(dimension) ? 'visits' : (metrics[0] as string))
   const q = useStats({
     ...scope,
     metrics: metrics.includes(shareOf) ? metrics : [...metrics, shareOf],
@@ -250,12 +262,14 @@ export function TopRows({
       error={q.isError ? q.error.message : undefined}
       onRetry={() => q.refetch()}
       share={{ value: (r) => Number(r[shareOf] ?? 0), total: Math.max(1, totalValue) }}
-      columns={dimensionColumns(dimension, metrics, true, site)}
+      columns={dimensionColumns(dimension, metrics, true, site).map((c) =>
+        labels?.[c.id] ? { ...c, header: labels[c.id] as string } : c,
+      )}
       rowActions={gestures.actions}
       onRowActivate={gestures.onRowActivate}
       onRowDetail={gestures.onRowDetail}
       // D14: the header names the base; the overlap footnote is automatic.
-      shareBase={lower(METRICS[shareOf]?.label ?? 'visitors')}
+      shareBase={lower(errorMetricLabel(shareOf, site) ?? METRICS[shareOf]?.label ?? 'visitors')}
       empty={<NoDataEmpty />}
     />
   )

@@ -18,8 +18,14 @@ export function useSiteDrops(siteId: number | undefined) {
   })
 }
 
-/** Label and remedy of a drop reason; undefined for the uid_* reasons (kept events, see UserIdHints). */
-function reasonText(reason: string): { label: string; fix: string } | undefined {
+/**
+ * Label and remedy of a drop reason; undefined for the uid_* reasons (kept events, see UserIdHints). With
+ * `acceptWithoutKey` on again, no_key drops are past: no remedy.
+ */
+function reasonText(
+  reason: string,
+  acceptWithoutKey = false,
+): { label: string; fix: string } | undefined {
   switch (reason) {
     case 'dnt':
       return {
@@ -84,9 +90,11 @@ function reasonText(reason: string): { label: string; fix: string } | undefined 
     case 'no_key':
       return {
         label: t('No publishable key'),
-        fix: t(
-          '“Accept events without a key” is off in Privacy. Add a key from Tracking › Keys to the snippet or app, or turn the switch on again.',
-        ),
+        fix: acceptWithoutKey
+          ? ''
+          : t(
+              '“Accept events without a key” is off in Privacy. Add a key from Tracking › Keys to the snippet or app, or turn the switch on again.',
+            ),
       }
     case 'key_origin':
       return {
@@ -149,11 +157,14 @@ export interface DropRow {
  * The rows of DropSummary: one per reason, except that every bot kind goes into one "Bots" row (with the kinds as
  * its breakdown) at the place of the largest kind; the uid_* reasons (kept events) are left out.
  */
-export function dropRows(reasons: { reason: string; events: number }[]): DropRow[] {
+export function dropRows(
+  reasons: { reason: string; events: number }[],
+  acceptWithoutKey = false,
+): DropRow[] {
   const rows: DropRow[] = []
   let bots: DropRow | undefined
   for (const r of reasons) {
-    const text = reasonText(r.reason)
+    const text = reasonText(r.reason, acceptWithoutKey)
     if (!text) continue
     if (!r.reason.startsWith('bot_')) {
       rows.push({ ...r, ...text })
@@ -175,8 +186,9 @@ export function dropRows(reasons: { reason: string; events: number }[]): DropRow
  */
 export function DropSummary({ siteId }: { siteId: number }) {
   const drops = useSiteDrops(siteId).data
+  const acceptWithoutKey = usePrivacy(siteId).data?.accept_without_key ?? false
   if (!drops?.available || drops.dropped === 0) return null
-  const rows = dropRows(drops.reasons)
+  const rows = dropRows(drops.reasons, acceptWithoutKey)
   return (
     <div className="flex flex-col gap-2 text-callout">
       <p className="text-fg">

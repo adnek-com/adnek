@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api, unwrap } from '@/lib/api/client'
 import type { components } from '@/lib/api/schema.gen'
 import type { Period } from '@/lib/dates'
+import { formatCount, formatDateTime } from '@/lib/format'
 import { t } from '@/lib/i18n'
 
 export type ErrorGroup = components['schemas']['ErrorGroup']
@@ -32,14 +33,27 @@ export function validateErrorFilters(s: Record<string, unknown>): ErrorFilters {
   return out
 }
 
-/** The error groups of a period (listErrorGroups), most events first. */
-export function useErrorGroups(siteId: number, period: Period, f: ErrorFilters, enabled = true) {
+/**
+ * The error groups of a period (listErrorGroups), most events first. `filter` is the page's report filters in
+ * segment syntax (the `f` URL parameter; a segment is applied as its filters), so the list counts what the KPIs
+ * and breakdowns count.
+ */
+export function useErrorGroups(
+  siteId: number,
+  period: Period,
+  f: ErrorFilters,
+  filter: string,
+  enabled = true,
+) {
   return useQuery({
-    queryKey: ['error-groups', siteId, period, f],
+    queryKey: ['error-groups', siteId, period, f, filter],
     queryFn: () =>
       unwrap(
         api.GET('/api/v1/sites/{id}/error-groups', {
-          params: { path: { id: siteId }, query: { ...period, ...f, limit: 500 } },
+          params: {
+            path: { id: siteId },
+            query: { ...period, ...f, ...(filter ? { filter } : {}), limit: 500 },
+          },
         }),
       ),
     enabled,
@@ -69,13 +83,16 @@ const DAY = 86_400_000
 /** "New" is derived: first seen within the last 7 days (errors.md §10). */
 export const isNew = (firstSeen: string, now = Date.now()) => now - Date.parse(firstSeen) < 7 * DAY
 
+/** A message on one line (list cells, code spans): line breaks become spaces. */
+export const oneLine = (s: string) => s.replace(/\s*\n\s*/g, ' ')
+
 /** Source in words; apps have no source filter (every exception is an app's). */
 export const sourceLabel = (s: string) =>
   ({ browser: t('Browser'), server: t('Server'), app: t('App') })[s] ?? s
 
 export const stateLabel = (s: string) =>
   ({
-    open: t('Open'),
+    open: t('Open|state'),
     regressed: t('Regressed'),
     resolved: t('Resolved'),
     ignored: t('Ignored'),
@@ -86,8 +103,9 @@ export const ignoreUntil = (days: number, now = Date.now()) =>
   new Date(now + days * DAY).toISOString()
 
 /**
- * The group as Markdown for a ticket ("Copy as Markdown"): heading, facts, link and the stack sample. Type,
- * message and stack were sent by the website or app: they go into a code span or block, never raw Markdown.
+ * The group as Markdown for a ticket ("Copy as Markdown"): the type as heading, the message under it, facts
+ * (dates in the site's time zone, numbers formatted), link and the stack sample. Type, message and stack were
+ * sent by the website or app: they go into a code span or block, never raw Markdown.
  */
 export function errorMarkdown(
   g: Pick<
@@ -107,16 +125,19 @@ export function errorMarkdown(
     | 'stack'
   >,
   link: string,
+  timeZone: string,
+  app = false,
 ): string {
-  const code = (s: string) => `\`${s.replace(/`/g, "'")}\``
+  const code = (s: string) => `\`${oneLine(s).replace(/`/g, "'")}\``
   const release = (r: string) => (r ? ` (${code(r)})` : '')
   const lines = [
-    `## ${code(g.type || 'Error')}${g.message ? ` ${code(g.message)}` : ''}`,
+    `## ${code(g.type || 'Error')}`,
     '',
-    `- ${t('Error group')}: ${code(g.fingerprint)} · ${sourceLabel(g.source)} · ${stateLabel(g.state)}`,
-    `- ${t('Events in 90 days')}: ${g.events}`,
-    `- ${t('First seen')}: ${g.first_seen}${release(g.first_release)}`,
-    `- ${t('Last seen')}: ${g.last_seen}${release(g.last_release)}`,
+    ...(g.message ? [code(g.message), ''] : []),
+    `- ${app ? t('Crash group') : t('Error group')}: ${code(g.fingerprint)} · ${sourceLabel(g.source)} · ${stateLabel(g.state)}`,
+    `- ${t('Events in 90 days')}: ${formatCount(g.events)}`,
+    `- ${t('First seen')}: ${formatDateTime(g.first_seen, timeZone)}${release(g.first_release)}`,
+    `- ${t('Last seen')}: ${formatDateTime(g.last_seen, timeZone)}${release(g.last_release)}`,
     ...(g.env ? [`- ${t('Environment')}: ${code(g.env)}`] : []),
     ...(g.route ? [`- ${t('Route')}: ${code(g.route)}`] : []),
     `- ${link}`,
