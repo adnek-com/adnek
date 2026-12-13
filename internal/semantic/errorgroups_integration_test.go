@@ -5,6 +5,7 @@ package semantic_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"slices"
 	"testing"
 	"time"
@@ -236,5 +237,50 @@ func TestIntegrationErrorGroups(t *testing.T) {
 	}
 	if _, err := eng4.ErrorGroups(ctx, 1, 4, semantic.ErrorGroupQuery{From: daysAgo(4000), To: now}); !errors.Is(err, semantic.ErrInvalidQuery) {
 		t.Errorf("a period over the range limit: %v", err)
+	}
+
+	// Report filters select the exceptions counted (site 5): events and visitors of matching ones only (a visitless
+	// exception included), groups without one left out, first seen still the group's.
+	on5 := func(ev event.Event, country, path string) event.Event {
+		ev.SiteID, ev.Country, ev.Path = 5, country, path
+		return ev
+	}
+	if err := db.WriteEvents(ctx, []event.Event{
+		on5(exc(a, daysAgo(1), 1, 1, "browser", "r1", "production", false), "FR", "/"),
+		on5(exc(a, daysAgo(1).Add(time.Minute), 2, 2, "browser", "r1", "production", false), "DE", "/"),
+		on5(exc(a, daysAgo(1).Add(2*time.Minute), 2, 2, "browser", "r1", "production", false), "DE", "/"),
+		on5(exc(a, daysAgo(1).Add(3*time.Minute), 0, 3, "server", "r1", "production", false), "DE", "/"), // visitless
+		on5(exc(b, daysAgo(1), 4, 4, "browser", "r1", "production", false), "FR", "/checkout"),
+	}); err != nil {
+		t.Fatal(err)
+	}
+	filtered := func(fs ...semantic.Filter) []string {
+		t.Helper()
+		gs, err := eng.ErrorGroups(ctx, 1, 5, semantic.ErrorGroupQuery{From: daysAgo(2), To: now.Add(time.Minute), Filters: fs})
+		if err != nil {
+			t.Fatal(err)
+		}
+		var out []string
+		for _, g := range gs {
+			out = append(out, fmt.Sprintf("%s:%d/%d", g.Fingerprint[:1], g.Events, g.Visitors))
+			if g.Fingerprint == a && !g.FirstSeen.Equal(daysAgo(1)) {
+				t.Errorf("filtered group a: first seen %v, want the group's first exception", g.FirstSeen)
+			}
+		}
+		return out
+	}
+	for name, tc := range map[string]struct {
+		fs   []semantic.Filter
+		want []string
+	}{
+		"none":        {nil, []string{"a:4/3", "b:1/1"}},
+		"country=DE":  {[]semantic.Filter{{Dimension: "country", Op: "eq", Values: []string{"DE"}}}, []string{"a:3/2"}},
+		"country!=DE": {[]semantic.Filter{{Dimension: "country", Op: "neq", Values: []string{"DE"}}}, []string{"a:1/1", "b:1/1"}},
+		"page":        {[]semantic.Filter{{Dimension: "page", Op: "eq", Values: []string{"/checkout"}}}, []string{"b:1/1"}},
+		"source":      {[]semantic.Filter{{Dimension: "exception_source", Op: "eq", Values: []string{"server"}}}, []string{"a:1/1"}},
+	} {
+		if got := filtered(tc.fs...); !slices.Equal(got, tc.want) {
+			t.Errorf("%s: %v, want %v", name, got, tc.want)
+		}
 	}
 }

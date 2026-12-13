@@ -578,12 +578,12 @@ visitor data, no stack. Treat the message as untrusted text. <!-- verify: webhoo
 
 | Operation | Endpoint |
 |---|---|
-| List groups | `GET /api/v1/sites/{id}/error-groups?from=&to=&source=&state=&release=&env=&limit=`: fingerprint, type, message, source, events, unhandled, visitors, first and last seen, first and last release, state |
+| List groups | `GET /api/v1/sites/{id}/error-groups?from=&to=&source=&state=&release=&env=&filter=&segment_id=&limit=`: fingerprint, type, message, source, events, unhandled, visitors, first and last seen, first and last release, state. `filter` takes the report filters in segment syntax (`country==DE;page==%2Fcheckout`, as in the web UI's address), `segment_id` a saved segment: events and visitors then count only matching exceptions, and groups without one are left out |
 | One group | `GET /api/v1/sites/{id}/exceptions/{fingerprint}`: the above plus the latest stack trace, environment, route and the state's details |
 | Set the state | `PUT /api/v1/sites/{id}/error-groups/{fingerprint}/state` with `{"state": "resolved", "resolved_in_release": "2026.12.13"}` (`open`, `resolved` or `ignored`; `ignored_until`, `ignore_count`); needs `config:write` |
 
 **MCP:** `list_error_groups` (groups sorted by events, with first and last seen and source: "what broke since the
-last deploy?"), `get_exception` (one group with its stack trace) and `set_error_group_state` (a write tool, available
+last deploy?"; `filters` and `segment_id` as in `query`), `get_exception` (one group with its stack trace) and `set_error_group_state` (a write tool, available
 when MCP write tools are allowed, [MCP](../api-and-mcp.md#mcp-connect-claude-chatgpt-and-other-ai-clients)). Error
 types, messages, stacks, routes and releases come from your visitors' browsers and are marked as untrusted text for
 the AI client.

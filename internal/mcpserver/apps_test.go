@@ -78,17 +78,22 @@ func TestErrorGroupTools(t *testing.T) {
 	t.Cleanup(srv.Close)
 
 	cs := connect(t, srv.URL, "pat")
-	res, text := call(t, cs, "list_error_groups", map[string]any{"site_id": 1, "from": "2026-12-01", "to": "2026-12-07", "env": "production"})
+	res, text := call(t, cs, "list_error_groups", map[string]any{"site_id": 1, "from": "2026-12-01", "to": "2026-12-07", "env": "production",
+		"filters": []map[string]any{{"dimension": "country", "op": "eq", "values": []string{"DE"}}}})
 	if cols, _ := res.Meta["io.adnek/untrusted_columns"].([]any); res.IsError || len(cols) != 5 || !strings.Contains(text, `"events":4`) {
 		t.Fatalf("list_error_groups = %v %s", res.IsError, text)
 	}
 	berlin, _ := time.LoadLocation("Europe/Berlin")
 	if !gotQ.From.Equal(time.Date(2026, 12, 1, 0, 0, 0, 0, berlin)) || !gotQ.To.Equal(time.Date(2026, 12, 8, 0, 0, 0, 0, berlin)) ||
-		gotQ.Env != "production" || gotQ.Limit != 20 {
+		gotQ.Env != "production" || gotQ.Limit != 20 || gotQ.VisitorLevel ||
+		len(gotQ.Filters) != 1 || gotQ.Filters[0].Dimension != "country" || gotQ.Filters[0].Values[0] != "DE" {
 		t.Errorf("query = %+v", gotQ)
 	}
 	if res, _ := call(t, cs, "list_error_groups", map[string]any{"site_id": 1, "from": "1.12.", "to": "2026-12-07"}); !res.IsError {
 		t.Error("bad dates accepted")
+	}
+	if res, text := call(t, cs, "list_error_groups", map[string]any{"site_id": 1, "from": "2026-12-01", "to": "2026-12-07", "segment_id": 9}); !res.IsError || !strings.Contains(text, "not found") {
+		t.Errorf("unknown segment: %v %s", res.IsError, text)
 	}
 
 	// set_error_group_state is a write tool: off with the org's MCP write policy off, then validated, stored and audited.
@@ -129,6 +134,19 @@ func TestListErrorGroupsRange(t *testing.T) {
 	t.Cleanup(srv.Close)
 	res, text := call(t, connect(t, srv.URL, "pat"), "list_error_groups", map[string]any{"site_id": 1, "from": "2010-01-01", "to": "2026-12-07"})
 	if !res.IsError || !strings.Contains(text, "range must not exceed 3660 days") {
+		t.Errorf("list_error_groups = %v %s", res.IsError, text)
+	}
+}
+
+// A visitor-level filter needs visits:read on the site, as in query.
+func TestListErrorGroupsVisitorLevel(t *testing.T) {
+	eng := semantic.NewEngine(nil, semantic.DefaultCatalog(), time.Second) // never queried
+	srv := httptest.NewServer(Handler(Options{Sites: fakeSites{1: {{ID: 1, OrgID: 1, Timezone: "UTC"}}}, Engine: &fakeEngine{},
+		Auth: auth.New(writeVerifier{}, nil), ErrorGroups: eng.ErrorGroups}))
+	t.Cleanup(srv.Close)
+	res, text := call(t, connect(t, srv.URL, "pat"), "list_error_groups", map[string]any{"site_id": 1, "from": "2026-12-01", "to": "2026-12-07",
+		"filters": []map[string]any{{"dimension": "user_id", "op": "eq", "values": []string{"abc"}}}})
+	if !res.IsError || !strings.Contains(text, "visits:read") {
 		t.Errorf("list_error_groups = %v %s", res.IsError, text)
 	}
 }

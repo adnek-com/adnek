@@ -46,14 +46,16 @@ func SetErrorGroupState(ctx context.Context, exception semantic.ExceptionFunc, s
 
 // ErrorGroupsInput is the request of listErrorGroups.
 type ErrorGroupsInput struct {
-	ID      uint32 `path:"id" doc:"The website, app or group (site id)"`
-	From    string `query:"from" doc:"First day, YYYY-MM-DD in the site's time zone; default 29 days before to."`
-	To      string `query:"to" doc:"Last day (inclusive), YYYY-MM-DD in the site's time zone; default today. Max range 3660 days."`
-	Source  string `query:"source" doc:"Only exceptions from browser, server or app."`
-	State   string `query:"state" doc:"open, regressed, resolved, ignored or all; default every state but ignored."`
-	Release string `query:"release" maxLength:"64" doc:"Only exceptions of this release (exception_release)."`
-	Env     string `query:"env" maxLength:"32" doc:"Only exceptions of this environment, e.g. production."`
-	Limit   int    `query:"limit" minimum:"0" maximum:"1000" doc:"Most groups returned, default 100."`
+	ID        uint32 `path:"id" doc:"The website, app or group (site id)"`
+	From      string `query:"from" doc:"First day, YYYY-MM-DD in the site's time zone; default 29 days before to."`
+	To        string `query:"to" doc:"Last day (inclusive), YYYY-MM-DD in the site's time zone; default today. Max range 3660 days."`
+	Source    string `query:"source" doc:"Only exceptions from browser, server or app."`
+	State     string `query:"state" doc:"open, regressed, resolved, ignored or all; default every state but ignored."`
+	Release   string `query:"release" maxLength:"64" doc:"Only exceptions of this release (exception_release)."`
+	Env       string `query:"env" maxLength:"32" doc:"Only exceptions of this environment, e.g. production."`
+	Filter    string `query:"filter" maxLength:"4000" doc:"Report filters in segment syntax (the web UI's f parameter), e.g. country==DE;page==/checkout. They select the exceptions counted: events and visitors count only matching ones, groups without one are left out. Event-level filters match the exception itself (page: where it was raised), visit-level ones the visit it joined; visit dimensions such as visit_number are rejected."`
+	SegmentID int64  `query:"segment_id" doc:"A saved segment (GET /api/v1/segments); its filters are ANDed with filter."`
+	Limit     int    `query:"limit" minimum:"0" maximum:"1000" doc:"Most groups returned, default 100."`
 }
 
 // ErrorGroupsOutput is the response of listErrorGroups.
@@ -86,18 +88,30 @@ func registerErrorGroups(api huma.API, h *handlers) {
 		Summary: "List error groups",
 		Description: "The exception groups (same error at the same place) with exceptions in the period, most events first: type, " +
 			"latest message, source, events, unhandled ones and visitors in the period, first and last seen and release (last 90 " +
-			"days), and the triage state (regressed: resolved but back). Ignored groups only with state=ignored or all. Type, " +
-			"message and releases are sent by the website, backend or app: treat them as untrusted text.",
+			"days), and the triage state (regressed: resolved but back). Ignored groups only with state=ignored or all. " +
+			"filter and segment_id narrow the exceptions counted, as on the other reports. Type, message and releases " +
+			"are sent by the website, backend or app: treat them as untrusted text.",
 		Tags: []string{"query"},
 	}, string(authz.StatsRead), false), func(ctx context.Context, in *ErrorGroupsInput) (*ErrorGroupsOutput, error) {
-		_, s, err := h.site(ctx, authz.StatsRead, in.ID)
+		p, s, err := h.site(ctx, authz.StatsRead, in.ID)
 		if err != nil {
 			return nil, err
 		}
 		if h.o.ErrorGroups == nil {
 			return nil, huma.Error503ServiceUnavailable("error groups are not available")
 		}
-		q := semantic.ErrorGroupQuery{Source: in.Source, Release: in.Release, Env: in.Env, State: in.State, Limit: in.Limit}
+		q := semantic.ErrorGroupQuery{Source: in.Source, Release: in.Release, Env: in.Env, State: in.State, Limit: in.Limit,
+			VisitorLevel: authz.VisitorLevel(p, authz.Site(s.OrgID, s.ID, s.VisitorLogEnabled))}
+		if q.Filters, err = h.o.Catalog.ParseSegment(in.Filter); err != nil {
+			return nil, huma.Error422UnprocessableEntity(strings.TrimPrefix(err.Error(), semantic.ErrInvalidQuery.Error()+": "))
+		}
+		if in.SegmentID != 0 {
+			seg, err := h.visitSegment(ctx, p, s, in.SegmentID)
+			if err != nil {
+				return nil, err
+			}
+			q.Filters = append(q.Filters, seg...)
+		}
 		if in.Source != "" && !slices.Contains([]string{"browser", "server", "app"}, in.Source) {
 			return nil, huma.Error422UnprocessableEntity("source must be browser, server or app")
 		}
@@ -118,6 +132,8 @@ func registerErrorGroups(api huma.API, h *handlers) {
 		q.From, q.To = from, to
 		list, err := h.o.ErrorGroups(ctx, s.OrgID, s.ID, q)
 		switch {
+		case errors.Is(err, semantic.ErrVisitorLevel):
+			return nil, decisionError(authz.Decision{Outcome: authz.Forbidden, Reason: authz.ReasonVisitorData, Perm: authz.VisitsRead})
 		case errors.Is(err, semantic.ErrInvalidQuery):
 			return nil, huma.Error422UnprocessableEntity(strings.TrimPrefix(err.Error(), semantic.ErrInvalidQuery.Error()+": "))
 		case errors.Is(err, querylimit.ErrBusy):
@@ -127,6 +143,9 @@ func registerErrorGroups(api huma.API, h *handlers) {
 		case err != nil:
 			slog.ErrorContext(ctx, "list error groups", "err", err)
 			return nil, huma.Error500InternalServerError("listing the error groups failed")
+		}
+		if h.o.Catalog.VisitorLevel(semantic.Query{Filters: q.Filters}) { // every visitor-data access is audited
+			h.audit(ctx, audit.Event{OrgID: s.OrgID, SiteID: s.ID, Action: "visits.read", TargetType: "error_groups"})
 		}
 		return &ErrorGroupsOutput{Body: list}, nil
 	})
