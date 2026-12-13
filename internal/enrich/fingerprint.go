@@ -83,7 +83,7 @@ func GroupException(typ, message, stack string) (fingerprint, grouping string) {
 	switch {
 	case chunkLoad(typ, message):
 		return hash("chunk-load"), GroupingV2
-	case networkError(typ, message):
+	case networkError(typ, message, format):
 		return hash(typ, "network-error"), GroupingV2
 	}
 	frames, causes := parse(format, lines)
@@ -622,11 +622,17 @@ func chunkLoad(typ, msg string) bool {
 
 var chunkMsg = regexp.MustCompile(`^Loading (?:CSS )?chunk \S+ failed`)
 
-// networkError reports a failed fetch or an aborted request: one group per type.
-func networkError(typ, msg string) bool {
-	return typ == "AbortError" || strings.HasPrefix(msg, "Failed to fetch") ||
-		strings.HasPrefix(msg, "NetworkError when attempting to fetch resource") || strings.HasPrefix(msg, "Load failed")
+// networkError reports a browser's failed fetch (a TypeError with the browser's own message, which newer Chrome
+// follows with " (host)") or an aborted or failed request (DOMException AbortError, NetworkError): one group per type.
+// Only for a browser stack (V8, Gecko) or none: a backend's "Failed to fetch rates" groups by its frames.
+func networkError(typ, msg string, format int) bool {
+	if format != fmtUnknown && format != fmtV8 && format != fmtGecko {
+		return false
+	}
+	return typ == "AbortError" || typ == "NetworkError" || typ == "TypeError" && networkMsg.MatchString(msg)
 }
+
+var networkMsg = regexp.MustCompile(`^(?:Failed to fetch|Load failed|NetworkError when attempting to fetch resource\.)(?: \([^()]+\))?$`)
 
 // messageRe is the alternation of §6.3: the earliest pattern that matches at a position wins.
 var messageRe = regexp.MustCompile(`([A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,})` + // 1 e-mail

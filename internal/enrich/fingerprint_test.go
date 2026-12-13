@@ -240,6 +240,31 @@ func TestGroupExceptionRules(t *testing.T) {
 	if fp("TypeError", "Failed to fetch", "") == fp("AbortError", "The user aborted a request.", "") {
 		t.Error("network errors of two types merged")
 	}
+	gecko := "load@https://shop.example/assets/app.js:1:2"
+	if fp("TypeError", "NetworkError when attempting to fetch resource.", gecko) != fp("TypeError", "Load failed", "") ||
+		fp("NetworkError", "A network error occurred.", "") != fp("NetworkError", "Failed to execute 'send'", v8("send")) {
+		t.Error("browser network errors split")
+	}
+	// Only the browsers' own messages of a TypeError, and only browser stacks: backends group normally.
+	network := fp("TypeError", "Failed to fetch", "")
+	for _, c := range []struct{ typ, msg, stack string }{
+		{"TypeError", "Failed to fetch rates", v8("rates")},
+		{"TypeError", "Failed to fetch rates", ""},
+		{"Error", "Failed to fetch", v8("load")},
+		{"TypeError", "Load failed for user 42", ""},
+		{"RuntimeError", "Failed to fetch", "Traceback (most recent call last):\n  File \"/srv/app/rates.py\", line 3, in load\nRuntimeError: Failed to fetch"},
+		{"TypeError", "Failed to fetch", "Traceback (most recent call last):\n  File \"/srv/app/rates.py\", line 3, in load\nTypeError: Failed to fetch"},
+		{"*errors.errorString", "Failed to fetch", "goroutine 1 [running]:\nmain.load()\n\t/srv/app/main.go:12 +0x1d"},
+		{"AbortError", "aborted", "#0 /srv/app/src/Rates.php(12): App\\Rates->load()"},
+	} {
+		if fp(c.typ, c.msg, c.stack) == network || c.typ == "AbortError" && fp(c.typ, c.msg, c.stack) == fp("AbortError", "aborted", "") {
+			t.Errorf("%s %q (%.20q) grouped as a browser network error", c.typ, c.msg, c.stack)
+		}
+	}
+	if a, b := fp("TypeError", "Failed to fetch rates", "Traceback (most recent call last):\n  File \"/srv/app/rates.py\", line 3, in load\n"),
+		fp("TypeError", "Failed to fetch users", "Traceback (most recent call last):\n  File \"/srv/app/users.py\", line 9, in load\n"); a == b {
+		t.Error("backend fetch errors at different places merged")
+	}
 	chunk := fp("ChunkLoadError", "Loading chunk 712 failed.", v8("a"))
 	for _, c := range [][2]string{{"TypeError", "Failed to fetch dynamically imported module: https://x/assets/a-1.js"},
 		{"Error", "Loading CSS chunk 9 failed. (/assets/9.css)"}, {"TypeError", "error loading dynamically imported module"},
