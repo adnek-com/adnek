@@ -383,7 +383,7 @@ func TestIAMEndToEnd(t *testing.T) {
 		"alertId": fmt.Sprint(alertID), "reportId": fmt.Sprint(reportID), "channelId": fmt.Sprint(channelID),
 		"domain": "a.example", "groupId": fmt.Sprint(siteGroupA), // SSO domains (internal/api/sso.go); a site group of org A
 		"funnelId": fmt.Sprint(funnelA),
-		"visit_id": "x", "visitor_id": "x", "webhookId": "1", "dimensionId": "1", // opaque keys; the site check answers first
+		"visit_id": "x", "visitor_id": "x", "webhookId": "1", "dimensionId": "1", "fingerprint": "x", // opaque keys; the site check answers first
 	}
 	idFor := func(path string) string { // {id} means a different object per path
 		switch {
