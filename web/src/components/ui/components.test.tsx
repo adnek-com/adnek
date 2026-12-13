@@ -368,6 +368,17 @@ describe('CodeBlock', () => {
     // m4: a token is one inline-block, so "data-site" never breaks at its hyphen.
     expect(token.className).toContain('inline-block')
   })
+
+  it('unwrapped (stack traces): the scroll region leaves a column for Copy', () => {
+    render(
+      <TooltipProvider>
+        <CodeBlock code={'Error: x\n    at f (a.js:1:1)'} wrap={false} scrollLabel="Stack trace" />
+      </TooltipProvider>,
+    )
+    const region = screen.getByRole('region', { name: 'Stack trace' })
+    expect(region.className).toContain('mr-[calc(var(--control-h-sm)+1rem)]')
+    expect(region.contains(screen.getByRole('button', { name: 'Copy code' }))).toBe(false)
+  })
 })
 
 describe('paletteFilter (m7)', () => {

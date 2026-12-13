@@ -40,11 +40,11 @@ export function CodeBlock({
   // a token breaks only when it alone is wider than the block (m4). A wrapped line continues with a
   // hanging indent (its own indent + 4ch), so a stack frame or a long call never looks like a new line.
   const pre = !wrap ? (
-    <pre className="w-max min-w-full p-3 pr-12 font-mono text-[0.8125rem] leading-5 whitespace-pre text-fg">
+    <pre className="w-max min-w-full p-3 font-mono text-[0.8125rem] leading-5 whitespace-pre text-fg">
       <code>{code}</code>
     </pre>
   ) : (
-    <pre className="p-3 pr-12 font-mono text-[0.8125rem] leading-5 whitespace-pre-wrap text-fg">
+    <pre className="p-3 pr-[calc(var(--control-h-sm)+1.25rem)] font-mono text-[0.8125rem] leading-5 whitespace-pre-wrap text-fg">
       <code>
         {code.split('\n').map((line, l) => {
           const hang = `${(line.match(/^\s*/)?.[0].length ?? 0) + 4}ch`
@@ -85,6 +85,8 @@ export function CodeBlock({
           className={cn(
             'rounded-md',
             wrap ? 'overflow-y-auto' : 'overflow-auto',
+            // Unwrapped lines are wider than the block: Copy gets its own column, never over the code.
+            !wrap && 'mr-[calc(var(--control-h-sm)+1rem)]',
             !expanded && 'max-h-96',
           )}
         >
