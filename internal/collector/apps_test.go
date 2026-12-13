@@ -136,10 +136,12 @@ func TestScrub(t *testing.T) {
 		"host fe80::1 and ::1 down":           "host <ip> and ::1 down",
 		"peer [2001:db8:85a3::8a2e:370:7334]": "peer [<ip>]",
 		"order 1234567 / iban 12345678":       "order 1234567 / iban <num>",
+		"call +491701234567":                  "call +<num>",
 		"main.dart:42:7 at 12:30:45":          "main.dart:42:7 at 12:30:45",
 		"version 2.4.1":                       "version 2.4.1",
 		// Frame addresses and qualified names are kept.
 		"0   MyApp  0x000000019b7f3c2c main + 52":          "0   MyApp  0x000000019b7f3c2c main + 52",
+		"3   Shop   0x0000000104a2c000 Shop + 12345678":    "3   Shop   0x0000000104a2c000 Shop + 12345678",
 		"#00 abs 0000007b2c6e1f43 virt 0000000000012e6c x": "#00 abs 0000007b2c6e1f43 virt 0000000000012e6c x",
 		"#01 abs 0000000012345678 virt 0000000012345678":   "#01 abs 0000000012345678 virt 0000000012345678",
 		"std::vector<int>::at Foo::bar Bad::Face a::b":     "std::vector<int>::at Foo::bar Bad::Face a::b",
