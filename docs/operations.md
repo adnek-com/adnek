@@ -63,15 +63,15 @@ What the server needs for the alerts, scheduled reports and webhooks users set u
 
 
 - The **api** role runs the notifications job: every minute it evaluates alerts whose period ended at least 10
-  minutes ago (site time zone), sends scheduled reports whose send hour has passed, and delivers the outbox
+  minutes ago (time zone of the website or app), sends scheduled reports whose send hour has passed, and delivers the outbox
   (`notification_deliveries`) with retries. With several api pods one holds the Postgres advisory lock
   `0x61646e656b6e7466` ("adnekntf") per run; the others skip it, so any number of pods is safe. "Tracking stops"
-  alerts are checked every 5 minutes against each site's latest event (one ClickHouse scan per org, cached for a
+  alerts are checked every 5 minutes against the latest event of each website and app (one ClickHouse scan per org, cached for a
   minute).
 - Queries run through the per-org query limit (`ADNEK_QUERY_CONCURRENCY_PER_ORG`) like the UI's.
 - **Email needs SMTP** (`ADNEK_SMTP_URL`, `ADNEK_MAIL_FROM`). Recipients are org members with a verified address
-  who can read every site in the message, checked at send time; free-form addresses are not accepted.
-- **Channels need `ADNEK_SECRET_KEY`**: URLs and signing secrets are stored encrypted with it. Replacing the key without the
+  who can read every website and app in the message, checked at send time; free-form addresses are not accepted.
+- **Notification channels need `ADNEK_SECRET_KEY`**: URLs and signing secrets are stored encrypted with it. Replacing the key without the
   [rotation procedure](configuration.md#rotating-the-secret-key) makes existing channels fail ("cannot decrypt").
 - **Egress:** webhooks, Slack and Teams posts leave from the api pods over `https` to public addresses only (private,
   loopback, link-local, CGNAT and NAT64 ranges are refused after DNS resolution, redirects are not followed, 10 s
@@ -88,9 +88,9 @@ The `adnek` binary is the server and its admin tool. In compose, run commands wi
 adnek serve [--roles=all|collector,worker,api,mcp,web]   run the server (default: all roles)
 adnek migrate                                            apply Postgres + ClickHouse migrations
 adnek bootstrap --admin-email EMAIL [--name NAME] [--org NAME --site NAME --domain DOMAIN] [--with-token]
-                                                         first admin (+ org, site); prints a one-time setup link
-adnek bootstrap --org NAME --site NAME --domain DOMAIN   org + site + service token, no user (scripted setups)
-                                                         both: [--timezone TZ] [--currency EUR] for the site
+                                                         first admin (+ org, website); prints a one-time setup link
+adnek bootstrap --org NAME --site NAME --domain DOMAIN   org + website + service token, no user (scripted setups)
+                                                         both: [--timezone TZ] [--currency EUR] for the website
 adnek token create --org-id N --name NAME [--scopes stats:read,...] [--expires 90d|never] [--service-account NAME]
                    [--role admin] [--site-ids 1,2]       service token (adks_) of a service account (created if missing)
 adnek user create --email E --org-id N [--role viewer]   add a user; prints a one-time setup link
@@ -124,13 +124,13 @@ compose files and the Helm chart) that must never be published.
 - [ ] Only ports 22, 80 and 443 are open on the VM (cloud firewall or `ufw`); adnek, Postgres and ClickHouse publish no ports.
 - [ ] `ADNEK_TRUSTED_PROXIES` lists only your own proxies (compose network, plus CDN/first-party proxy ranges if any; on Kubernetes the ingress controller's pod CIDR, never `10.0.0.0/8`).
 - [ ] Kubernetes: NATS and Valkey require a password (or TLS client certs) and a NetworkPolicy admits only adnek pods ([Helm guide](install/kubernetes-helm.md#ingress-and-datastore-security)).
-- [ ] Each site's allowed hosts (Settings › Privacy) cover every host it is served from (staging, apps on other domains).
+- [ ] The allowed hosts of each website and app (Settings › Privacy) cover every host it is served from (staging, apps on other domains).
 - [ ] `ADNEK_VERSION` is pinned; image signature verified on upgrade (`cosign verify`, see the release notes).
 - [ ] The bootstrap admin token is stored in a password manager; day-to-day tokens have the narrowest scope (`stats:read` for MCP/AI clients).
 - [ ] Daily backups run, are copied off the host and a restore has been tested.
 - [ ] Docker log size is capped; host OS updates are automatic (`unattended-upgrades`).
 - [ ] The UI is served with the built-in security headers (CSP `script-src 'self'`, `frame-ancestors 'none'`, `Referrer-Policy: same-origin`, `Permissions-Policy`, HSTS). Do not strip them in the proxy.
-- [ ] Privacy defaults reviewed per site (retention, DNT, IP storage, excluded parameters) and the opt-out widget is on your privacy page.
+- [ ] Privacy defaults reviewed per website and app (retention, DNT, IP storage, excluded parameters) and the opt-out widget is on your privacy page.
 - [ ] DB-IP attribution is shown if geo data is enabled.
 
 ## Security headers

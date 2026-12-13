@@ -174,7 +174,9 @@ export function TokenForm({
     name: !name.trim() ? t('Name the token, e.g. “CI deploys”.') : undefined,
     scopes: scopes.length === 0 ? t('Choose at least one kind of access.') : undefined,
     sites:
-      siteMode === 'selected' && siteIds.length === 0 ? t('Choose at least one site.') : undefined,
+      siteMode === 'selected' && siteIds.length === 0
+        ? t('Choose at least one website or app.')
+        : undefined,
   }
   const shown: Partial<typeof errors> = tried ? errors : {}
 
@@ -264,21 +266,21 @@ export function TokenForm({
         )}
       </fieldset>
       <fieldset className="flex flex-col gap-2">
-        <legend className="mb-2 text-headline text-fg">{t('Sites')}</legend>
+        <legend className="mb-2 text-headline text-fg">{t('Websites and apps')}</legend>
         <SegmentedControl
-          label={t('Sites')}
+          label={t('Websites and apps')}
           value={siteMode}
           onValueChange={setSiteMode}
           options={[
-            { value: 'all', label: t('All sites') },
-            { value: 'selected', label: t('Selected sites') },
+            { value: 'all', label: t('All websites and apps') },
+            { value: 'selected', label: t('Selected websites and apps') },
           ]}
         />
         {siteMode === 'selected' && (
           <div aria-describedby={shown.sites ? `${id}-sites-err` : undefined}>
             {orgSites.length === 0 && (
               <p className="text-callout text-fg-muted">
-                {t('This organization has no sites yet.')}
+                {t('This organization has no websites or apps yet.')}
               </p>
             )}
             {orgSites.map((s) => (
@@ -376,8 +378,8 @@ export function TokenList({
                 {scopeSummary(item.scopes)}
                 {' · '}
                 {item.site_ids?.length
-                  ? `${item.site_ids.length} site${item.site_ids.length === 1 ? '' : 's'}`
-                  : t('All sites')}
+                  ? t('{count} websites and apps', { count: item.site_ids.length })
+                  : t('All websites and apps')}
               </span>
               <span className="text-callout text-fg-muted">
                 {tr('Last used {time} ·', {

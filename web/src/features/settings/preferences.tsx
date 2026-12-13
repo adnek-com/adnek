@@ -245,7 +245,7 @@ function Language() {
       title={t('Language & region')}
       footer={
         site &&
-        tr("Times follow each site's time zone. {name} uses {timezone} ({link}).", {
+        tr('Times follow the time zone of each website or app. {name} uses {timezone} ({link}).', {
           name: site.name,
           timezone: site.timezone || 'UTC',
           link: (

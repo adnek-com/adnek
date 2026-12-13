@@ -3,6 +3,7 @@ import { holds, useCurrentOrg, useMe } from '@/features/iam/api'
 import { type Site, useSites } from '@/lib/api/client'
 import { t } from '@/lib/i18n'
 import { getLastSite, resolveSite } from '@/lib/last-site'
+import { kindLabel } from '@/lib/modules'
 
 export interface SettingsPane {
   id:
@@ -98,7 +99,7 @@ export const SETTINGS_PANES: SettingsPane[] = [
     group: 'site',
     template: 'form',
     model: 'server',
-    keywords: ['Site', 'Domain', 'Time zone', 'Currency', 'Rename site', 'Delete site'],
+    keywords: ['Site', 'Domain', 'Time zone', 'Currency', 'Rename site', 'Delete website'],
   },
   {
     // the site's feature modules and site type.
@@ -114,7 +115,7 @@ export const SETTINGS_PANES: SettingsPane[] = [
       'Behavior',
       'Performance',
       'Web Vitals',
-      'Site search',
+      'Internal search',
       'Content tracking',
       'Insights',
       'Site type',
@@ -337,7 +338,7 @@ export const SETTINGS_PANES: SettingsPane[] = [
       'Cross-site journeys',
       'Shared visitor identity',
       'Assisted conversions',
-      'Site network',
+      'Traffic between own websites',
       'Controller',
     ],
     perm: 'org:read',
@@ -476,7 +477,11 @@ export function paneBlock(p: SettingsPane, access?: PaneAccess): 'session' | 'pe
 export function settingsGroups(site?: Site, access?: PaneAccess) {
   return [
     // `kind` names the level next to the name (ledger head), so "Demo shop" and "Demo" read as website and org.
-    { id: 'site', label: site?.name ?? t('Site'), kind: site?.name ? t('Website') : undefined },
+    {
+      id: 'site',
+      label: site?.name ?? t('Website or app'),
+      kind: site?.name ? kindLabel(site) : undefined,
+    },
     {
       id: 'org',
       label: access?.orgName ?? t('Organization'),
@@ -505,7 +510,7 @@ export function visiblePanes(site?: Site, access?: PaneAccess) {
     (p) =>
       !(p.hideWithoutPerm && paneBlock(p, access)) &&
       // A roll-up is never tracked: only its General pane applies.
-      !(site?.rollup && p.group === 'site' && p.id !== 'general'),
+      !(site?.kind === 'group' && p.group === 'site' && p.id !== 'general'),
   )
 }
 

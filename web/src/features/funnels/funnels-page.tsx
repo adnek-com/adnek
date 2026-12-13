@@ -401,7 +401,7 @@ export function FunnelDetail({ funnelId }: { funnelId: number }) {
             </Button>
           }
         >
-          {t('It was deleted or belongs to another site.')}
+          {t('It was deleted or belongs to another website or app.')}
         </EmptyState>
       </>
     )
@@ -869,7 +869,7 @@ function DropOff({
         <ul className="flex flex-col gap-1 text-callout">
           {exits && (
             <li className="flex justify-between gap-3">
-              <span className="text-fg">{t('Left the site')}</span>
+              <span className="text-fg">{t('Exited')}</span>
               <span className="text-fg-muted tabular-nums">{formatPercent(exits.share)}</span>
             </li>
           )}

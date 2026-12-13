@@ -172,7 +172,7 @@ export function ShareDialog({
                 helper={
                   period === 'custom'
                     ? formatDayRange(initial.from, initial.to, { withYear: true })
-                    : t('Rolls forward every day, in the site time zone.')
+                    : t('Rolls forward every day, in the time zone of the reports.')
                 }
               >
                 <Select
@@ -238,7 +238,7 @@ export function ShareDialog({
                 {tr('Allow embedding on other websites{span}', {
                   span: (
                     <span className="block text-callout text-fg-muted">
-                      {t('Only the sites you list may show it in an iframe.')}
+                      {t('Only the websites you list may show it in an iframe.')}
                     </span>
                   ),
                 })}
@@ -246,7 +246,7 @@ export function ShareDialog({
             </label>
             {embed && (
               <Field
-                label={t('Allowed sites')}
+                label={t('Allowed websites')}
                 helper={t(
                   'One origin per line, e.g. https://example.com or https://*.example.com (max 10).',
                 )}

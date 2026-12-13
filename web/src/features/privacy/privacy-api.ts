@@ -18,7 +18,7 @@ export const RETENTION: { value: RetentionMonths; label: string }[] = [
 /** Plain-language consequence of a retention choice. */
 export const retentionConsequence = (m: number) =>
   m === 0
-    ? t('Data is kept until you delete the site.')
+    ? t('Data is kept until you delete the website or app.')
     : t('Data older than {m} months is deleted daily. Deleted data cannot be restored.', { m })
 
 export function usePrivacy(siteId: number | undefined) {

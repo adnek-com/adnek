@@ -234,7 +234,7 @@ export function GoalDetail({ goalId }: { goalId: number }) {
             </Button>
           }
         >
-          {t('It was deleted or belongs to another site.')}
+          {t('It was deleted or belongs to another website or app.')}
         </EmptyState>
       </>
     )

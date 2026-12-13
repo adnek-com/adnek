@@ -50,7 +50,7 @@ export function WebhooksPane() {
   if (!site) {
     return (
       <CollectionPage title={t('Webhooks')}>
-        <EmptyState title={t('No sites yet')} />
+        <EmptyState title={t('No websites or apps yet')} />
       </CollectionPage>
     )
   }

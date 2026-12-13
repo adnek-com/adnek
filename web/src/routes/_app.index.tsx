@@ -13,7 +13,7 @@ function Landing() {
   if (sites.isPending) return <Skeleton className="mt-4 h-40 rounded-lg" />
   if (sites.isError) {
     return (
-      <EmptyState error title={t("Couldn't load your sites")}>
+      <EmptyState error title={t("Couldn't load your websites and apps")}>
         {sites.error.message}
       </EmptyState>
     )

@@ -1497,10 +1497,12 @@ function Expiry({ iso }: { iso: string | null }) {
 
 function useSiteText() {
   const sites = useSites()
-  return (ids: number[] | null, all = t('All sites')) => {
+  return (ids: number[] | null, all = t('All websites and apps')) => {
     if (!ids?.length) return all
     const names = ids.map((id) => sites.data?.find((s) => s.id === id)?.name ?? `Site ${id}`)
-    return names.length === 1 ? (names[0] ?? all) : `${names.length} sites`
+    return names.length === 1
+      ? (names[0] ?? all)
+      : t('{count} websites and apps', { count: names.length })
   }
 }
 
@@ -1579,7 +1581,7 @@ function Tokens({ me }: { me: Me }) {
     },
     {
       id: 'sites',
-      header: t('Sites'),
+      header: t('Websites and apps'),
       kind: 'metric',
       value: (item) => siteText(item.site_ids),
       className: textCol('w-32 truncate'),
@@ -1766,9 +1768,9 @@ function Apps({ me }: { me: Me }) {
     },
     {
       id: 'sites',
-      header: t('Sites'),
+      header: t('Websites and apps'),
       kind: 'metric',
-      value: (g) => siteText(g.site_ids, t('All your sites')),
+      value: (g) => siteText(g.site_ids, t('All your websites and apps')),
       className: textCol('w-32 truncate'),
     },
     {

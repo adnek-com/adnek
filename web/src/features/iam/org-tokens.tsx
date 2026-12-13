@@ -137,8 +137,8 @@ export function OrgTokensPane() {
           <span className="truncate">{scopeSummary(item.scopes)}</span>
           <span className="truncate text-callout text-fg-muted">
             {item.site_ids?.length
-              ? `${item.site_ids.length} site${item.site_ids.length === 1 ? '' : 's'}`
-              : t('All sites')}
+              ? t('{count} websites and apps', { count: item.site_ids.length })
+              : t('All websites and apps')}
           </span>
         </span>
       ),

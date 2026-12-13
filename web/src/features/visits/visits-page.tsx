@@ -65,7 +65,7 @@ function LogOff() {
   return (
     <EmptyState
       size="page"
-      title={t('The visits log is off for this site')}
+      title={t('The visits log is off')}
       action={
         canManage && (
           <Button asChild>
@@ -78,10 +78,10 @@ function LogOff() {
     >
       {canManage
         ? t(
-            'Visitor-level data is switched off under Settings › Site › General. Reports with totals are not affected.',
+            'Visitor-level data is switched off under Settings › General. Reports with totals are not affected.',
           )
         : t(
-            'Visitor-level data is switched off for this site. An admin can turn it on under Settings › Site › General.',
+            'Visitor-level data is switched off. An admin can turn it on under Settings › General.',
           )}
     </EmptyState>
   )
@@ -335,7 +335,7 @@ function NoAccess() {
   return (
     <EmptyState size="page" title={t("Visitor-level data isn't included in your access")}>
       {t(
-        'The visits log needs the visitor data permission for this site. Ask an owner or admin of the organization to add it to your role.',
+        'The visits log needs the visitor data permission for this website or app. Ask an owner or admin of the organization to add it to your role.',
       )}
     </EmptyState>
   )

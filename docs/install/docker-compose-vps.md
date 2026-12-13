@@ -40,7 +40,7 @@ Files in [`deploy/compose`](../../deploy/compose):
 |---|---|
 | `docker-compose.yml` | adnek (all roles, embedded NATS), Postgres 17, ClickHouse 25.8, healthchecks |
 | `docker-compose.prod.yml` | Override: Caddy (ports 80/443, Let's Encrypt), adnek not published, trusted proxy network, GeoIP download, ClickHouse backup disk, required secrets |
-| `Caddyfile` | `{$ADNEK_DOMAIN} { reverse_proxy adnek:8080 }` with compression, plus on-demand TLS for sites' tracking domains ([multi-domain tracking](../tracking/multi-domain.md)) |
+| `Caddyfile` | `{$ADNEK_DOMAIN} { reverse_proxy adnek:8080 }` with compression, plus on-demand TLS for the websites' tracking domains ([multi-domain tracking](../tracking/multi-domain.md)) |
 | `clickhouse-backup.xml` | `backups` disk for `BACKUP`/`RESTORE` |
 | `prod.env.example` | Template for `.env` |
 
@@ -159,8 +159,8 @@ Lite). Caddy requests the certificate for the admin host on the first HTTPS requ
 dc exec adnek /adnek bootstrap --admin-email you@example.com --org "My Org" --site "My Site" --domain example.org --timezone Europe/Berlin
 ```
 
-`bootstrap` creates the first administrator, the organization and the site, and prints a one-time link (valid 24 h)
-to set the admin password, the site id and the snippet with `https://$ADNEK_DOMAIN/adnek.js`. Add `--with-token` for
+`bootstrap` creates the first administrator, the organization and the website, and prints a one-time link (valid
+24 h) to set the admin password, the website's id (`site_id`) and the snippet with `https://$ADNEK_DOMAIN/adnek.js`. Add `--with-token` for
 an admin API token (shown once). Until a user exists, adnek also logs a setup URL at start (`dc logs adnek`, level INFO: needs
 `ADNEK_LOG_LEVEL` `info` or lower). The link is single use, a new one is logged at every start, and all of them stop
 working once any user exists; claim the instance promptly if your logs leave the host.
@@ -177,9 +177,9 @@ Put the snippet that `bootstrap` printed into the `<head>` of every page of your
 ```
 
 Open the website, then **Realtime** in adnek: the visit shows up within seconds. Frameworks, events, consent and
-CSP: [Tracking](../tracking/README.md). More websites: **Add site** on the all-websites page, then use that site's snippet.
+CSP: [Tracking](../tracking/README.md). More websites: **Add website…** in the switcher, then use that website's snippet.
 
-To serve the tracker from the website's own domain instead: in **Settings › Site › Tracking & snippets ›
+To serve the tracker from the website's own domain instead: in **Settings › Tracking & snippets ›
 Tracking domain** enter e.g. `analytics.example.org`, create the `A`/`AAAA` records the pane shows, click
 **Check** (Caddy gets the certificate on that first request), then replace the snippet with the one in the pane.
 Details: [Multi-domain tracking](../tracking/multi-domain.md).
@@ -197,7 +197,7 @@ Details: [Multi-domain tracking](../tracking/multi-domain.md).
   Let's Encrypt rate-limits re-issuing). HTTP/3 is enabled on 443/udp. adnek sends HSTS (`max-age=31536000`,
   no `includeSubDomains`, no preload) because `ADNEK_BASE_URL` is `https://…`. For certificate expiry notices,
   uncomment `email` in the `Caddyfile`.
-- **Tracking domains.** Sites can send their data to a subdomain of their own domain (`analytics.example.org`)
+- **Tracking domains.** Websites can send their data to a subdomain of their own domain (`analytics.example.org`)
   instead of `ADNEK_DOMAIN`: Caddy's catch-all `https://` block gets a certificate for such a host on demand, after
   adnek confirms it on the internal endpoint `http://adnek:9090/internal/tls-allowed`. Host names that are not
   configured get no certificate. Set `ADNEK_PUBLIC_IPS` so Settings shows the DNS target. Step by step:
@@ -249,7 +249,7 @@ and `sudo apt-get update && sudo apt-get -y upgrade`. Postgres and ClickHouse st
 
 ## Backups
 
-Three things to back up: the Postgres database (accounts, sites, settings), the ClickHouse database (all events)
+Three things to back up: the Postgres database (accounts, websites and apps, settings), the ClickHouse database (all events)
 and `.env` (above all `ADNEK_SECRET_KEY`). A daily script, saved as `/opt/adnek/adnek-backup.sh` next to the
 compose files:
 
@@ -279,7 +279,7 @@ Copy `backups/` off the server (object storage, another machine: `rclone`, `rest
 
 **Restore drill.** Once a month, restore the latest backup into a throwaway copy of the stack on another machine
 (or with another project name, `docker compose -p adnek-restoretest …`, and without the Caddy ports), then compare
-`SELECT count() FROM adnek.events` and the site list with production.
+`SELECT count() FROM adnek.events` and the list of websites and apps with production.
 
 **Volume snapshots.** Provider snapshots of the whole server (Hetzner, DigitalOcean) are a useful extra, but a
 snapshot of running databases is only crash-consistent. Keep the dumps above as the primary backup.
@@ -372,7 +372,7 @@ Earlier run (2026-12-10, same method, project `adnek-prodtest`):
   `dbip-city-lite-2026-12`). adnek published no port; `http://` redirected to `https://` (308); `/readyz` via Caddy
   reported `clickhouse`, `nats`, `postgres` ok; every response carried the [security headers](../operations.md#security-headers), including
   HSTS.
-- `bootstrap --admin-email … --with-token` created admin, org, site and token; the demo website e2e test
+- `bootstrap --admin-email … --with-token` created admin, org, website and token; the demo website e2e test
   ([examples/website](../../examples/website)) passed against it.
 - In a real browser (Chromium via Playwright) the UI had **0 CSP violations** on login, Overview (with an ECharts
   tooltip), the Pages report, Realtime (SSE, 7 s of updates), Settings › Privacy and › Appearance, and the command

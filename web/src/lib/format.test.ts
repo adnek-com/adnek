@@ -81,6 +81,8 @@ describe('format', () => {
     expect(dimensionValueLabel('page', null, 'en')).toBe('Not set')
     expect(dimensionValueLabel('country', 'AT', 'en')).toBe('Austria')
     expect(dimensionValueLabel('channel', 'ai_assistant', 'en')).toBe('AI assistant')
+    expect(dimensionValueLabel('channel', 'own_websites', 'en')).toBe('Own websites')
+    expect(dimensionValueLabel('channel', 'other_websites', 'en')).toBe('Other websites')
     expect(dimensionValueLabel('device_type', 'desktop', 'en')).toBe('Desktop')
   })
 

@@ -1,6 +1,6 @@
 # Getting started
 
-Run adnek on your machine with Docker Compose, create the first site and send a pageview. This takes a few minutes
+Run adnek on your machine with Docker Compose, add the first website and send a pageview. This takes a few minutes
 and needs Docker with the compose plugin, `git` and `openssl`. For a production server, continue with
 [Installing adnek](install/README.md) afterwards.
 
@@ -20,16 +20,16 @@ docker compose up -d --wait
 This runs the released image `ghcr.io/adnek-com/adnek:0.0.1`. To build from your checkout instead, run
 `docker compose up -d --build`.
 
-## 2. Create the administrator and the first site
+## 2. Create the administrator and the first website
 
 ```sh
 docker compose exec adnek /adnek bootstrap --admin-email you@example.com \
   --org "My Org" --site "My Site" --domain example.com --timezone Europe/Berlin
 ```
 
-`bootstrap` creates the organization, the site and you as the first administrator (owner and instance
-administrator). It prints a one-time link (valid 24 hours) where you set your password, the site id and the tracking
-snippet. Add `--with-token` for a 30-day API token (shown once).
+`bootstrap` creates the organization, the website (`--site`) and you as the first administrator (owner and instance
+administrator). It prints a one-time link (valid 24 hours) where you set your password, the website's id
+(`site_id`) and the tracking snippet. Add `--with-token` for a 30-day API token (shown once).
 
 Open the link, set a password and sign in at <http://localhost:8080/>.
 
@@ -42,8 +42,8 @@ Other ways to create the first administrator (setup wizard, headless environment
 <script defer src="http://localhost:8080/adnek.js" data-site="1"></script>
 ```
 
-Settings › Tracking & snippets shows the snippet for your site, with guides for React, Next.js, Vue, Astro and plain
-HTML. Events from hosts other than the site's domain (and its subdomains) are dropped: for a local test page, add
+Settings › Tracking & snippets shows the snippet for your website, with guides for React, Next.js, Vue, Astro and plain
+HTML. Events from hosts other than the website's domain (and its subdomains) are dropped: for a local test page, add
 `localhost` under Settings › Privacy › Allowed hosts. Everything about tracking: [Tracking](tracking/README.md).
 
 To check the pipeline without a website, send an event by hand (a browser user agent is needed: `curl`'s own counts as
@@ -62,10 +62,10 @@ The visit appears in Realtime within seconds.
   feeds the snippet and links).
 - **Git Bash on Windows** rewrites `/adnek` to a Windows path: prefix the `exec` line with `MSYS_NO_PATHCONV=1`.
 - **`202` but nothing in reports:** requests with `DNT: 1` / `Sec-GPC: 1`, a bot user agent (`curl`, HTTP libraries,
-  `HeadlessChrome`, `bot`, …) or a host that is not the site's are accepted with `202` and dropped. The reason is
+  `HeadlessChrome`, `bot`, …) or a host that is not the website's are accepted with `202` and dropped. The reason is
   counted in `adnek_collector_dropped_total` on the internal metrics port; more in
   [Tracking › Troubleshooting](tracking/README.md#troubleshooting).
-- A running server picks up sites created later by `bootstrap` on their first event; other changes within 30 s
+- A running server picks up websites and apps created later by `bootstrap` on their first event; other changes within 30 s
   (`ADNEK_SITE_REFRESH_INTERVAL`).
 
 ## Next steps

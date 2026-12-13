@@ -35,7 +35,7 @@ function renderPane(role: string, permissions: string[]) {
     credential_type: 'session',
     user: { id: 1, email: 'ana@acme.example', name: 'Ana' },
     orgs: [
-      { id: 7, name: 'Acme', role, visitor_data: false, permissions, default_site_profile: 'shop' },
+      { id: 7, name: 'Acme', role, visitor_data: false, permissions },
       { id: 8, name: 'Side', role: 'owner', visitor_data: false, permissions },
     ],
   })
@@ -96,17 +96,4 @@ it('shows the name read-only and no danger zone without org:manage', async () =>
   expect(await screen.findByText('Acme')).toBeInTheDocument()
   expect(screen.queryByRole('textbox', { name: 'Name' })).toBeNull()
   expect(screen.queryByRole('button', { name: 'Delete organization…' })).toBeNull()
-})
-
-it('shows the default site type for new sites: a select for org:manage, text otherwise', async () => {
-  renderPane('owner', ['org:read', 'org:manage'])
-  expect(await screen.findByRole('combobox', { name: 'Default site type' })).toHaveTextContent(
-    'Online shop',
-  )
-})
-
-it('shows the default site type read-only without org:manage', async () => {
-  renderPane('viewer', ['org:read'])
-  expect(await screen.findByText('Online shop')).toBeInTheDocument()
-  expect(screen.queryByRole('combobox', { name: 'Default site type' })).toBeNull()
 })

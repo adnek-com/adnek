@@ -60,14 +60,14 @@ const CHANNELS: Record<string, { label: string; icon: LucideIcon }> = {
   social: channel('social', Users),
   // design-system §2: no sparkle icons, also not for AI.
   ai_assistant: channel('ai_assistant', Bot),
-  website: channel('website', Globe),
+  other_websites: channel('other_websites', Globe),
   campaign: channel('campaign', Megaphone),
   email: channel('email', Mail),
   direct: channel('direct', MoveRight),
 }
 
 const KINDS: Record<string, { label: string; icon: LucideIcon }> = {
-  site_search: { label: t('Site search'), icon: TextSearch },
+  site_search: { label: t('Internal search'), icon: TextSearch },
   outlink: { label: t('Outlinks'), icon: ExternalLink },
   download: { label: t('Downloads'), icon: Download },
   exit: { label: t('Exits'), icon: LogOut },
@@ -137,7 +137,7 @@ export function buildSide(side: Side, groups: TransitionGroup[], focus: string):
   other.sort((a, b) => b.count - a.count)
   const sections: FlowSection[] = [
     { id: 'pages', label: t('Pages'), rows: pages },
-    { id: 'search', label: t('Site search'), rows: search },
+    { id: 'search', label: t('Internal search'), rows: search },
     { id: 'other', label: side === 'previous' ? t('Entrances') : t('Leaving'), rows: other },
   ]
   return sections.filter((s) => s.rows.length > 0)

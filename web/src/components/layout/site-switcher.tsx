@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { useNavigate, useRouterState } from '@tanstack/react-router'
 import { Command } from 'cmdk'
-import { Check, ChevronsUpDown, Code2, Globe, Plus } from 'lucide-react'
+import { Check, ChevronsUpDown, Code2, LayoutGrid, Plus } from 'lucide-react'
 import { useState } from 'react'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { toast } from '@/components/ui/toast'
@@ -10,22 +10,26 @@ import { api, type Site, toRecords, unwrap, useSites } from '@/lib/api/client'
 import { ymd } from '@/lib/dates'
 import { formatCount, formatDayRange } from '@/lib/format'
 import { t } from '@/lib/i18n'
+import { kindIcon, siteKind } from '@/lib/modules'
 import { resolvePeriod, validateSiteSearch } from '@/lib/search-params'
 
 /**
- * §5.11 site switcher (pop-up button): search, sites, All sites. Switching keeps the area, range
- * and comparison, drops site-specific filters and offers Undo.
+ * §5.11 switcher (pop-up button): search, websites and apps, All websites and apps, Add website,
+ * Add app. Switching keeps the area, range and comparison, drops item-specific filters and offers Undo.
  */
 export function SiteSwitcher({ sites, current }: { sites: Site[]; current?: Site }) {
   const [open, setOpen] = useState(false)
   const navigate = useNavigate()
   const location = useRouterState({ select: (s) => s.location })
   const org = useCurrentOrg()
-  // v3 §3: on All sites / Add site the head names the organization, not a site.
+  // v3 §3: on All websites and apps / Add website or app the head names the organization.
   const orgScope = /^\/sites(\/new)?\/?$/.test(location.pathname)
-  // "Choose a site" only when there is none to name (an org without sites), never while loading.
+  // "Choose a website or app" only when there is none to name (an org without sites), never while loading.
   const loading = useSites().isPending && !current
-  const head = orgScope ? (org?.name ?? t('All sites')) : (current?.name ?? t('Choose a site'))
+  const KindIcon = !orgScope && current ? kindIcon(current) : undefined
+  const head = orgScope
+    ? (org?.name ?? t('All websites and apps'))
+    : (current?.name ?? t('Choose a website or app'))
   // B16 (partial): visitors per site for the current range, via the `site` dimension; only while open.
   const tz = current?.timezone || 'UTC'
   const { period } = resolvePeriod(
@@ -73,7 +77,7 @@ export function SiteSwitcher({ sites, current }: { sites: Site[]; current?: Site
     if (hadFilters) {
       toast({
         title: t('Switched to {name}', { name: site.name }),
-        description: t('Filters were cleared because they belong to the previous site.'),
+        description: t('Filters were cleared because they belong to the previous website or app.'),
         action: { label: t('Undo'), onClick: () => navigate({ href: back }) },
       })
     }
@@ -83,25 +87,36 @@ export function SiteSwitcher({ sites, current }: { sites: Site[]; current?: Site
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger
         // The accessible name starts with the visible text (WCAG 2.5.3).
-        aria-label={loading && !orgScope ? t('Switch site') : t('{head}. Switch site', { head })}
+        aria-label={
+          loading && !orgScope
+            ? t('Switch website or app')
+            : t('{head}. Switch website or app', { head })
+        }
         className="flex min-h-(--control-h) min-w-0 items-center gap-1.5 rounded-md px-2 text-left text-title2 text-fg hover:bg-muted data-[state=open]:bg-muted"
       >
         {loading && !orgScope ? (
           <span aria-hidden="true" className="inline-block h-4 w-24 rounded-sm bg-muted" />
         ) : (
-          <span className="min-w-0 truncate">{head}</span>
+          <>
+            {KindIcon && <KindIcon aria-hidden="true" className="size-4 shrink-0 text-fg-muted" />}
+            <span className="min-w-0 truncate">{head}</span>
+          </>
         )}
         <ChevronsUpDown aria-hidden="true" className="size-3.5 shrink-0 text-fg-subtle" />
       </PopoverTrigger>
-      <PopoverContent align="start" aria-label={t('Switch site')} className="material w-80 p-1">
-        <Command label={t('Switch site')} className="flex flex-col">
+      <PopoverContent
+        align="start"
+        aria-label={t('Switch website or app')}
+        className="material w-80 p-1"
+      >
+        <Command label={t('Switch website or app')} className="flex flex-col">
           <Command.Input
-            placeholder={t('Find a site…')}
+            placeholder={t('Find a website or app…')}
             className="mb-1 min-h-(--control-h) w-full rounded-md bg-transparent px-2 text-body outline-none placeholder:text-fg-subtle"
           />
           <Command.List className="max-h-80 overflow-y-auto">
             <Command.Empty className="px-2 py-3 text-callout text-fg-muted">
-              {t('No site matches')}
+              {t('No website or app matches')}
             </Command.Empty>
             <Command.Group
               heading={t('Visitors, {range}', { range: formatDayRange(period.from, period.to) })}
@@ -117,8 +132,8 @@ export function SiteSwitcher({ sites, current }: { sites: Site[]; current?: Site
                   <span className="flex min-w-0 flex-1 flex-col leading-tight">
                     <span className="truncate">{s.name}</span>
                     <span className="truncate text-caption font-normal text-fg-muted">
-                      {s.rollup
-                        ? t('Roll-up · {length} sites', { length: s.rollup_site_ids?.length ?? 0 })
+                      {s.kind === 'group'
+                        ? t('Roll-up · {length} sites', { length: s.site_ids?.length ?? 0 })
                         : s.domain}
                     </span>
                   </span>
@@ -128,7 +143,7 @@ export function SiteSwitcher({ sites, current }: { sites: Site[]; current?: Site
                     </span>
                   )}
                   <Check
-                    aria-label={s.id === current?.id ? t('Current site') : undefined}
+                    aria-label={s.id === current?.id ? t('Current website or app') : undefined}
                     aria-hidden={s.id === current?.id ? undefined : true}
                     className={s.id === current?.id ? 'size-4' : 'size-4 invisible'}
                   />
@@ -136,15 +151,17 @@ export function SiteSwitcher({ sites, current }: { sites: Site[]; current?: Site
               ))}
             </Command.Group>
             <Command.Item
-              value="All sites"
+              value="All websites and apps"
               onSelect={() => {
                 setOpen(false)
                 navigate({ to: '/sites' })
               }}
               className="mt-1 flex min-h-(--row-h) cursor-pointer items-center gap-2 rounded-sm border-t px-2 text-body data-[selected=true]:bg-selected"
             >
-              <Globe aria-hidden="true" className="size-4 text-fg-muted" />
-              {t('All sites')}
+              <LayoutGrid aria-hidden="true" className="size-4 text-fg-muted" />
+              {t('All websites and apps · {count}', {
+                count: sites.filter((s) => siteKind(s) !== 'group').length,
+              })}
             </Command.Item>
             <Command.Item
               value="Tracking code"
@@ -158,7 +175,7 @@ export function SiteSwitcher({ sites, current }: { sites: Site[]; current?: Site
               {t('Tracking code')}
             </Command.Item>
             <Command.Item
-              value="Add site"
+              value="Add website"
               onSelect={() => {
                 setOpen(false)
                 navigate({ to: '/sites/new' })
@@ -166,7 +183,18 @@ export function SiteSwitcher({ sites, current }: { sites: Site[]; current?: Site
               className="flex min-h-(--row-h) cursor-pointer items-center gap-2 rounded-sm px-2 text-body data-[selected=true]:bg-selected"
             >
               <Plus aria-hidden="true" className="size-4 text-fg-muted" />
-              {t('Add site…')}
+              {t('Add website…')}
+            </Command.Item>
+            <Command.Item
+              value="Add app"
+              onSelect={() => {
+                setOpen(false)
+                navigate({ to: '/sites/new', search: { kind: 'app' } })
+              }}
+              className="flex min-h-(--row-h) cursor-pointer items-center gap-2 rounded-sm px-2 text-body data-[selected=true]:bg-selected"
+            >
+              <Plus aria-hidden="true" className="size-4 text-fg-muted" />
+              {t('Add app…')}
             </Command.Item>
           </Command.List>
         </Command>

@@ -24,10 +24,10 @@ assistant over MCP. It runs as one binary with PostgreSQL and ClickHouse, from a
 - **AI-ready.** A built-in MCP server lets Claude, ChatGPT and other MCP clients query your analytics through OAuth
   2.1, read-only by default, with the same permissions as the UI.
 - **API and automation.** REST API with an OpenAPI 3.1 spec, a command-line client, server-side tracking, alerts,
-  scheduled email and PDF reports, signed webhooks, Slack and Teams channels, embeddable public dashboards.
+  scheduled email and PDF reports, signed webhooks, Slack and Teams notification channels, embeddable public dashboards.
 - **Privacy and compliance tools.** Presets for common rule sets, retention, IP and parameter exclusions, consent
   modes and GDPR tools to find, export and delete a person's data.
-- **Teams and security.** Organizations, roles and per-site access, passkeys, authenticator apps, single sign-on
+- **Teams and security.** Organizations, roles and access per website or app, passkeys, authenticator apps, single sign-on
   (OIDC and SAML), scoped API tokens and an audit log.
 - **Runs anywhere.** One container image for every role, Docker Compose with automatic HTTPS for one server, a Helm
   chart for high availability, Prometheus metrics, multi-arch signed releases.
@@ -47,7 +47,7 @@ docker compose exec adnek /adnek bootstrap --admin-email you@example.com \
 ```
 
 This runs `ghcr.io/adnek-com/adnek:0.0.1` with PostgreSQL and ClickHouse. `bootstrap` prints a one-time link to set
-your password and the tracking snippet for your site:
+your password and the tracking snippet for your website:
 
 ```html
 <script defer src="http://localhost:8080/adnek.js" data-site="1"></script>

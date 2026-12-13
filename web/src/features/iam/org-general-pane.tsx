@@ -24,11 +24,9 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import { Field, Input } from '@/components/ui/input'
-import { Select } from '@/components/ui/select'
 import { toast } from '@/components/ui/toast'
 import { api, unwrap, useSites } from '@/lib/api/client'
 import { t } from '@/lib/i18n'
-import { PROFILES, type ProfileId } from '@/lib/modules'
 import { cn } from '@/lib/utils'
 import { errorText, holds, type MeOrg, roleLabel, setCurrentOrg, useCurrentOrg, useMe } from './api'
 import { withReauth } from './reauth'
@@ -48,14 +46,6 @@ export const createOrg = (name: string) => unwrap(api.POST('/api/v1/orgs', { bod
 
 const renameOrg = (org: number, name: string) =>
   unwrap(api.PATCH('/api/v1/orgs/{org_id}', { params: { path: { org_id: org } }, body: { name } }))
-
-const setDefaultProfile = (org: number, profile: ProfileId) =>
-  unwrap(
-    api.PATCH('/api/v1/orgs/{org_id}', {
-      params: { path: { org_id: org } },
-      body: { default_site_profile: profile },
-    }),
-  )
 
 const deleteOrg = (org: number, confirmName: string) =>
   withReauth(() =>
@@ -149,46 +139,8 @@ function OrgEditor({ org }: { org: MeOrg }) {
         )}
         {canManage && <GroupSaveActions group={group} />}
       </Group>
-      <NewSites org={org} canManage={canManage} />
       {canDelete && <Danger org={org} />}
     </FormPage>
-  )
-}
-
-/** the site type Add site preselects; commit-per-control like Features › Site type. */
-function NewSites({ org, canManage }: { org: MeOrg; canManage: boolean }) {
-  const qc = useQueryClient()
-  const save = useMutation({
-    mutationFn: (p: ProfileId) => setDefaultProfile(org.id, p),
-    onSuccess: () => {
-      void qc.invalidateQueries({ queryKey: ['me'] })
-      toast({ title: t('Default site type saved'), tone: 'success' })
-    },
-    onError: (e) => toast({ title: t('Couldn’t save'), description: e.message, tone: 'error' }),
-  })
-  const value = (save.isPending && save.variables) || org.default_site_profile
-  return (
-    <Group id="org-new-sites" title={t('New sites')}>
-      <Row
-        label={t('Default site type')}
-        htmlFor={canManage ? 'org-default-profile' : undefined}
-        description={t(
-          'Preselected when someone adds a site. Each site keeps its own type and features.',
-        )}
-      >
-        {canManage ? (
-          <Select
-            id="org-default-profile"
-            value={value}
-            onValueChange={(v) => save.mutate(v as ProfileId)}
-            options={PROFILES.map((p) => ({ value: p.id, label: p.label }))}
-            className="w-56"
-          />
-        ) : (
-          <Value>{PROFILES.find((p) => p.id === value)?.label}</Value>
-        )}
-      </Row>
-    </Group>
   )
 }
 
@@ -200,12 +152,12 @@ function AboutOrg({ org }: { org: MeOrg }) {
         facts={[
           { label: t('Organization ID'), value: <span className="font-mono">{org.id}</span> },
           { label: t('Your role'), value: roleLabel(org.role) },
-          { label: t('Sites'), value: sites ? sites.length : '–' },
+          { label: t('Websites and apps'), value: sites ? sites.length : '–' },
         ]}
       />
       <p className="text-callout text-fg-muted">
         {t(
-          'Sites, members, service accounts and tokens belong to one organization. Owners and admins can rename it; only owners can delete it.',
+          'Websites, apps, members, service accounts and tokens belong to one organization. Owners and admins can rename it; only owners can delete it.',
         )}
       </p>
     </Aside>
@@ -219,7 +171,7 @@ function Danger({ org }: { org: MeOrg }) {
       <Row
         label={t('Delete organization')}
         description={t(
-          'Deletes {name} with all its sites, collected data, members’ access and tokens.',
+          'Deletes {name} with all its websites, apps, collected data, members’ access and tokens.',
           { name: org.name },
         )}
       >
@@ -244,7 +196,7 @@ function DeleteOrgDialog({ org, onClose }: { org: MeOrg; onClose: () => void }) 
       if (next) setCurrentOrg(next.id)
       toast({
         title: `${org.name} deleted`,
-        description: t('Its sites’ data is being removed.'),
+        description: t('The data of its websites and apps is being removed.'),
         tone: 'success',
       })
       void qc.invalidateQueries({ queryKey: ['me'] })
@@ -272,7 +224,7 @@ function DeleteOrgDialog({ org, onClose }: { org: MeOrg; onClose: () => void }) 
               <DialogTitle>{t('Delete {name}?', { name: org.name })}</DialogTitle>
               <DialogDescription id={hint}>
                 {t(
-                  'Every site of {name} and all its data are deleted, and its members, invitations, service accounts and tokens lose access. The audit log is kept. This can’t be undone.',
+                  'Every website and app of {name} and all their data are deleted, and its members, invitations, service accounts and tokens lose access. The audit log is kept. This can’t be undone.',
                   { name: org.name },
                 )}
               </DialogDescription>
@@ -348,7 +300,7 @@ export function CreateOrgDialog({ onClose }: { onClose: () => void }) {
             <DialogTitle>{t('Create organization')}</DialogTitle>
             <DialogDescription>
               {t(
-                'A separate space with its own sites, members and settings. You become its owner.',
+                'One per company, with its own websites, apps, members and settings. Agencies create one per client. You become its owner.',
               )}
             </DialogDescription>
           </DialogHeader>

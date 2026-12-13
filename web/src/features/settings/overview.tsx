@@ -255,7 +255,7 @@ export function SettingsOverviewPage() {
               { name: site.name },
             )
           : t(
-              'Everything that changes how your sites are tracked, who can see them, and how adnek looks for you.',
+              'Everything that changes how your websites and apps are tracked, who can see them, and how adnek looks for you.',
             )
       }
       attention={

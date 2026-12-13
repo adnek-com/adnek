@@ -12,15 +12,17 @@ const FALLBACK: Record<string, string> = {
     'Everything, including security settings, billing and deleting the organization. Every organization has at least one owner.',
   ),
   admin: t(
-    'Manages sites, members, service accounts and integrations. Cannot change security settings or delete the organization.',
+    'Manages websites, apps, members, service accounts and integrations. Cannot change security settings or delete the organization.',
   ),
   analyst: t(
-    'Sees all reports of all sites and builds goals, funnels, segments, dashboards and alerts. Cannot change tracking settings or members.',
+    'Sees all reports of all websites and apps and builds goals, funnels, segments, dashboards and alerts. Cannot change tracking settings or members.',
   ),
   viewer: t(
-    'Sees all reports and dashboards of all sites. Can save personal segments and dashboards.',
+    'Sees all reports and dashboards of all websites and apps. Can save personal segments and dashboards.',
   ),
-  member: t('Belongs to the organization but only sees the sites that are shared with them.'),
+  member: t(
+    'Belongs to the organization but only sees the websites and apps that are shared with them.',
+  ),
   billing: t('Manages plan, invoices and payment details. Sees no analytics data.'),
 }
 

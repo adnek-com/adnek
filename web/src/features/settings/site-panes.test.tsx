@@ -45,9 +45,8 @@ const SITE = {
   visitor_log_enabled: true,
   tracking_host: '',
   tracking_host_strict: false,
-  ecommerce_enabled: false,
-  profile: 'website',
-  modules: ['behavior', 'search', 'insights'],
+  kind: 'website',
+  features: ['behavior', 'internal_search', 'insights'],
 }
 const PRIVACY = {
   retention_months: 25,
@@ -128,9 +127,7 @@ describe('Site › General', () => {
     await user.clear(domain)
     await user.type(domain, 'not a domain')
     expect(screen.getByRole('alert')).toHaveTextContent('is not a domain')
-    expect(document.querySelector('[data-savebar]')).toHaveTextContent(
-      'Unsaved changes in Site details',
-    )
+    expect(document.querySelector('[data-savebar]')).toHaveTextContent('Unsaved changes in Details')
     await user.keyboard('{Control>}s{/Control}')
     expect(http.PATCH).not.toHaveBeenCalled()
     expect(domain).toHaveFocus()
@@ -143,8 +140,8 @@ describe('Site › General', () => {
       expect.objectContaining({ body: { domain: 'shop2.example' } }),
     )
     await waitFor(() => expect(document.querySelector('[data-savebar]')).toBeNull())
-    expect(screen.getByRole('heading', { name: 'About this site' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Delete site…' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'About this website' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Delete website…' })).toBeInTheDocument()
   })
 
   it('is read-only without sites:manage: no fields, no danger zone', async () => {
@@ -153,7 +150,7 @@ describe('Site › General', () => {
       await screen.findByText('You can view these settings. Ask an admin to change them.'),
     ).toBeInTheDocument()
     expect(screen.queryByRole('textbox')).toBeNull()
-    expect(screen.queryByRole('button', { name: 'Delete site…' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Delete website…' })).toBeNull()
     expect(screen.queryByRole('switch', { name: /Visitor log/ })).toBeNull()
     expect(screen.getByText('shop.example')).toBeInTheDocument()
   })
@@ -200,12 +197,12 @@ describe('Site › Features', () => {
     expect(screen.queryByText(/content views in the last 30 days/)).toBeNull()
     const ecommerce = screen.getByRole('switch', { name: /Ecommerce/ })
     expect(ecommerce).not.toBeChecked()
-    expect(screen.getByRole('switch', { name: /Site search/ })).toBeChecked()
+    expect(screen.getByRole('switch', { name: /Internal search/ })).toBeChecked()
     await user.click(ecommerce)
     await waitFor(() =>
       expect(http.PATCH).toHaveBeenCalledWith('/api/v1/sites/{id}', {
         params: { path: { id: 1 } },
-        body: { modules: ['ecommerce', 'behavior', 'search', 'insights'] },
+        body: { features: ['ecommerce', 'behavior', 'internal_search', 'insights'] },
       }),
     )
     expect((await screen.findAllByText('Ecommerce on')).length).toBeGreaterThan(0)

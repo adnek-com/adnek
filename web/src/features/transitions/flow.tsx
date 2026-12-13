@@ -41,13 +41,13 @@ export function describeStep(h: Highlight, focus: string, total: number): string
   if (side === 'previous') {
     if (row.kind === 'entrance')
       return t('Entered on {focus} from {label}: {n}.', { focus, label: row.label, n })
-    if (row.kind === 'site_search') return t('From site search to {focus}: {n}.', { focus, n })
+    if (row.kind === 'site_search') return t('From internal search to {focus}: {n}.', { focus, n })
     return t('From {label} to {focus}: {n}.', { label: row.label, focus, n })
   }
-  if (row.kind === 'exit') return t('Left the site after {focus}: {n}.', { focus, n })
+  if (row.kind === 'exit') return t('Exited after {focus}: {n}.', { focus, n })
   if (row.kind === 'outlink') return t('From {focus} to other websites: {n}.', { focus, n })
   if (row.kind === 'download') return t('From {focus} to a download: {n}.', { focus, n })
-  if (row.kind === 'site_search') return t('From {focus} to site search: {n}.', { focus, n })
+  if (row.kind === 'site_search') return t('From {focus} to internal search: {n}.', { focus, n })
   return t('From {focus} to {label}: {n}.', { focus, label: row.label, n })
 }
 

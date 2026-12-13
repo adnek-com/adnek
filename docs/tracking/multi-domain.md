@@ -9,22 +9,22 @@ website sends its data **only to a subdomain of its own domain**:
 | `www.example.org` | `analytics.example.org` | the same adnek instance |
 | (admin UI, API, MCP) | `adnek.example.net` (`ADNEK_BASE_URL`) | the same adnek instance |
 
-Nothing is edited in a config file per website: the tracking host is a site
-setting (Settings › Site › Tracking & snippets, or the API), DNS points it at the instance, and TLS certificates are
+Nothing is edited in a config file per website: the tracking host is a setting of the website
+(Settings › Tracking & snippets, or the API), DNS points it at the instance, and TLS certificates are
 issued automatically.
 
 ## How it works
 
-1. **Per-site tracking host.** `tracking_host` is stored on the site. It must be the site domain's
+1. **Tracking host per website.** `tracking_host` is stored on the website (`site_id`). It must be the website domain's
    *registrable domain* or a subdomain of it, decided with the Public Suffix List: for `www.example.com` both
    `analytics.example.com` and `example.com` are fine, `analytics.example.org` is not; for `shop.example.co.uk` the
    registrable domain is `example.co.uk`; for `team.github.io` it is `team.github.io` itself (a private suffix), so
    `x.other.github.io` is rejected. IP addresses, `localhost` and the instance's own admin host(s) are rejected.
-   A host may be shared by several sites **of one organization** (e.g. `www.example.com` and `shop.example.com` both
+   A host may be shared by several websites **of one organization** (e.g. `www.example.com` and `shop.example.com` both
    on `analytics.example.com`); a host used by one organization can never be claimed by another (409, enforced by
    a database exclusion constraint).
 2. **Snippet.** With a tracking host the snippet loads `https://<tracking host>/adnek.js`; the tracker posts to the
-   origin it was loaded from, so events go to `https://<tracking host>/api/event`. Nothing else changes for the site.
+   origin it was loaded from, so events go to `https://<tracking host>/api/event`. Nothing else changes for the website.
 3. **Host separation.** adnek looks at the request host (the `Host` header; `X-Forwarded-Host` only from
    `ADNEK_TRUSTED_PROXIES`):
    - **admin hosts** (the host of `ADNEK_BASE_URL` plus `ADNEK_ADMIN_HOSTS`) serve everything, as before;
@@ -37,7 +37,7 @@ issued automatically.
    - **other hosts** are served as before (single-host installs keep working), unless `ADNEK_STRICT_HOSTS=true`:
      then they get 404 as well, except `/healthz` and `/readyz` on IP addresses and `localhost` (probes and the
      container healthcheck connect that way).
-4. **Strict mode (optional, per site).** With `tracking_host_strict` the collector accepts the site's events only
+4. **Strict mode (optional, per website).** With `tracking_host_strict` the collector accepts the website's events only
    when they arrive via its tracking host. Events through any other host (e.g. an old snippet pointing at the admin
    host) are dropped with `202` like every other drop and counted as
    `adnek_collector_dropped_total{reason="tracking_host"}`. Turn it on once every page loads the new snippet.
@@ -45,7 +45,7 @@ issued automatically.
    ("on-demand TLS"), after asking adnek whether the host is configured. Kubernetes: list the hosts in the Helm
    values; cert-manager issues the certificates.
 
-The registry of sites (and so of tracking hosts) is held in memory by every process with Postgres and reloaded
+The registry of websites and apps (and so of tracking hosts) is held in memory by every process with Postgres and reloaded
 every `ADNEK_SITE_REFRESH_INTERVAL` (30 s); the process that saved a change reloads at once, and the TLS `ask`
 reloads on a miss (at most every 2 s).
 
@@ -80,7 +80,7 @@ certificates only for hosts you configured; random names pointed at your VM cann
 1. In `.env` set `ADNEK_DOMAIN=adnek.example.net` (the admin host) and `ADNEK_PUBLIC_IPS` to the VM's public
    address(es), e.g. `ADNEK_PUBLIC_IPS=203.0.113.10,2001:db8::10`. Optionally `ADNEK_STRICT_HOSTS=true`.
    `docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --wait`.
-2. Per website, in **Settings › Site › Tracking & snippets › Tracking domain**: enter `analytics.example.com`,
+2. Per website, in **Settings › Tracking & snippets › Tracking domain**: enter `analytics.example.com`,
    save. The pane shows the DNS records to create.
 3. At the website's DNS provider create the records (A for IPv4, AAAA for IPv6):
 
@@ -144,8 +144,8 @@ ingress:
 Each tracking host gets an ingress rule for the collector paths only (`/adnek.js`, `/adnek-ext.js`, `/api/event`,
 `/api/optout`, `/api/optin`, the compatible tracking paths, `/healthz`) to the collector Service; other paths have no rule (404 at the ingress, and 404 from
 adnek). The collector Deployment scales horizontally as before (`components.collector.autoscaling`). Then set the
-same host per site in Settings (step 2 above): adnek answers 404 on hosts it does not know as tracking hosts when
-`ADNEK_STRICT_HOSTS=true`, and strict mode per site needs it. Adding a website = one line in `trackingHosts`
+same host per website in Settings (step 2 above): adnek answers 404 on hosts it does not know as tracking hosts when
+`ADNEK_STRICT_HOSTS=true`, and strict mode per website needs it. Adding a website = one line in `trackingHosts`
 (`helm upgrade`), one DNS record, one setting.
 
 If you cannot list hosts in advance, run Caddy (or another proxy with on-demand TLS) as the ingress in front of the
@@ -167,10 +167,25 @@ automatically) and one tracking host, e.g. `analytics.example.com`. Then:
 | Consent | Your consent tool should store the choice for the whole domain (most offer a domain-wide cookie) and report it on every page load (`adnek('consent', true)`). Add `data-cookie-domain="example.com"` to the snippet so the consent id `adnek_vid` is a cookie on `example.com` (SameSite=Lax, Secure, 393 days), shared by all subdomains: one visitor instead of one per subdomain. Without it the id lives in each origin's `localStorage`. |
 | Redirects | Logins, OAuth returns and form posts between the subdomains need nothing: no URL parameter is involved. |
 
-Use separate websites (and a [site group](../privacy-and-compliance.md#5-site-groups-shared-visitor-identity-across-sites))
-only when the hosts belong to different controllers or must be reported apart. *Cross-domain linking*
+Use separate websites only when the hosts must be reported apart (different teams, permissions or questions); a
+[group](#groups-reports-over-several-websites-and-apps) still reports them together. Hosts of different controllers
+belong in different organizations. *Cross-domain linking*
 (`data-cross-domain`, `adnek_xd`) is for **other registrable domains** (`example.com` and `example-shop.de`), not for
 subdomains.
+
+## Groups: reports over several websites and apps
+
+A **group** is a saved set of websites and apps of one organization, reported together: **New group…** in the
+switcher, or `POST /api/v1/sites` with `{"kind": "group", "name": "…", "site_ids": [1, 2, 3]}`. Every report works on a
+group; it is never tracked itself (no snippet). Reading a group needs read access to every member, so it never shows
+partial numbers. **All websites and apps** is the automatic group of everything in the organization, for people who
+can read every website and app (for everyone else it lists them one by one).
+
+Visitors are summed across the members, unless the organization turns on [Recognize visitors across websites and
+apps](../privacy-and-compliance.md#5-recognize-visitors-across-websites-and-apps): then a group counts people once and
+its funnels can have steps on different members. The Overview of a group and the All websites and apps page show
+**Traffic between own websites**: visits that came from another website of the organization (channel *Own
+websites*) and outlink clicks between them.
 
 ## Cookies on a tracking host
 
@@ -200,9 +215,9 @@ Kubernetes with ingress-nginx: the same three lines as a `nginx.ingress.kubernet
 annotation on the tracking-host ingress (snippet annotations must be allowed by the controller). Traefik has no
 built-in cookie filter; put Caddy or nginx in front of the collector, or accept that adnek ignores the cookies.
 
-## Demonstrating that data stays within the site's domain
+## Demonstrating that data stays within the website's domain
 
-- **In the browser:** open the website with the developer tools' Network tab, filter by "adnek" or the site: the
+- **In the browser:** open the website with the developer tools' Network tab, filter by "adnek" or the website: the
   only requests are `GET https://analytics.example.com/adnek.js` and `POST https://analytics.example.com/api/event`.
   No request leaves `example.com`. With the CSP below, the browser itself blocks any other destination.
 - **DNS:** `dig +short analytics.example.com` returns your instance's address (A/AAAA), not a CNAME to a vendor.
@@ -211,7 +226,7 @@ built-in cookie filter; put Caddy or nginx in front of the collector, or accept 
 - **The instance:** adnek stores events in its own ClickHouse and metadata in its own Postgres; it makes no
   outbound calls with visitor data (the only optional outbound requests are the GeoIP file download and SMTP).
   The IP address is anonymised before storage ([privacy](README.md#privacy-cookieless-by-default-consent-optional)).
-- **Strict mode** guarantees the reverse direction: the site's data is accepted only via its own tracking host.
+- **Strict mode** guarantees the reverse direction: the website's data is accepted only via its own tracking host.
 
 CSP for the website (shown in the pane):
 
@@ -241,7 +256,7 @@ Adapt to your setup and legal basis; this is not legal advice.
 
 | Setting | Where | Notes |
 |---|---|---|
-| `tracking_host`, `tracking_host_strict` | site (`PATCH /api/v1/sites/{id}`, `POST /api/v1/sites`) | see above; clearing the host turns strict mode off |
+| `tracking_host`, `tracking_host_strict` | website (`PATCH /api/v1/sites/{id}`, `POST /api/v1/sites`) | see above; clearing the host turns strict mode off |
 | `GET /api/v1/sites/{id}/tracking-host` | `sites:read` | DNS target, admin host, snippet, CSP |
 | `POST /api/v1/sites/{id}/tracking-host/check` | `sites:manage` | DNS, TLS, instance; contacts only the saved host |
 | `ADNEK_ADMIN_HOSTS` | env | extra hosts that serve the full surface |

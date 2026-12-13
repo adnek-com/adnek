@@ -2,7 +2,7 @@ import type { ComponentType } from 'react'
 import { useEffect } from 'react'
 import { Page } from '@/components/layout/page'
 import { Toolbar } from '@/components/layout/toolbar'
-import { PaneSection } from '@/components/settings/page'
+import { PaneScope, PaneSection } from '@/components/settings/page'
 import { SaveBar } from '@/components/settings/save-bar'
 import { EmptyState } from '@/components/ui/empty-state'
 import { t } from '@/lib/i18n'
@@ -71,9 +71,11 @@ export function SettingsPage({ pane }: { pane: string }) {
     <>
       <SaveBar />
       {Pane ? (
-        <PaneSection.Provider value={section || undefined}>
-          <Pane />
-        </PaneSection.Provider>
+        <PaneScope.Provider value={def.group === 'site' ? site?.name : undefined}>
+          <PaneSection.Provider value={section || undefined}>
+            <Pane />
+          </PaneSection.Provider>
+        </PaneScope.Provider>
       ) : (
         <Page width="wide">
           <Toolbar title={t('Settings')} />

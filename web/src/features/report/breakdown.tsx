@@ -5,7 +5,7 @@ import { Card, CardFooter, CardHeader, CardTitle } from '@/components/ui/card'
 import { DataTable, type DataTableColumn } from '@/components/ui/data-table'
 import { EmptyState } from '@/components/ui/empty-state'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
-import { type Query, toRecords, useStats } from '@/lib/api/client'
+import { type Query, type Site, toRecords, useStats } from '@/lib/api/client'
 import { areaById, dimensionName, METRICS } from '@/lib/areas'
 import { firstRunPreset } from '@/lib/calendar'
 import { ymd } from '@/lib/dates'
@@ -58,7 +58,7 @@ export function dimensionColumns(
   /** Half-width cards: extra metrics only from 1280 px, so the dimension label keeps room. */
   narrowCard = false,
   /** Headers in the site's nouns (screens on app sites). */
-  site?: { profile?: string },
+  site?: { kind?: Site['kind'] },
 ): DataTableColumn<Row>[] {
   return [
     {

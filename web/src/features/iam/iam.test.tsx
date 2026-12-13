@@ -191,7 +191,7 @@ describe('Token show-once', () => {
     expect(create).not.toHaveBeenCalled()
 
     await user.type(screen.getByRole('textbox', { name: 'Name' }), 'CI deploys')
-    await user.click(screen.getByRole('radio', { name: 'Selected sites' }))
+    await user.click(screen.getByRole('radio', { name: 'Selected websites and apps' }))
     await user.click(screen.getByRole('checkbox', { name: /Shop/ }))
     expect(screen.queryByRole('checkbox', { name: /Other/ })).toBeNull()
     await user.click(screen.getByRole('button', { name: 'Create token' }))

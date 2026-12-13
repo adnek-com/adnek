@@ -14,14 +14,14 @@ import { GroupSaveActions, SaveBar, useDirtyGroup } from './save-bar'
 
 function Form({ onSave }: { onSave: (v: string) => void }) {
   const [v, setV] = useState('Shop')
-  const g = useDirtyGroup('Site details', {
+  const g = useDirtyGroup('Details', {
     dirty: v !== 'Shop',
     onSave: () => onSave(v),
     onDiscard: () => setV('Shop'),
   })
   return (
     <section aria-labelledby="h">
-      <h2 id="h">Site details</h2>
+      <h2 id="h">Details</h2>
       <input aria-label="Name" value={v} onChange={(e) => setV(e.target.value)} />
       <GroupSaveActions group={g} />
     </section>
@@ -52,17 +52,15 @@ describe('useDirtyGroup + SaveBar (settings.md §6)', () => {
 
     await user.type(name, 's')
     expect(screen.getByText('Unsaved changes')).toBeInTheDocument()
-    expect(document.querySelector('[data-savebar]')).toHaveTextContent(
-      'Unsaved changes in Site details',
-    )
+    expect(document.querySelector('[data-savebar]')).toHaveTextContent('Unsaved changes in Details')
     // One save location (v3 §2.10): only the bar has Save/Discard; nothing is inserted inline.
     expect(screen.getAllByRole('button', { name: /Save changes/ })).toHaveLength(1)
-    const live = screen.getByText('Unsaved changes in Site details. Save with Control S.')
+    const live = screen.getByText('Unsaved changes in Details. Save with Control S.')
     expect(live).toHaveAttribute('aria-live', 'polite')
 
     // Further edits don't re-announce.
     await user.type(name, '!')
-    expect(live).toHaveTextContent('Unsaved changes in Site details. Save with Control S.')
+    expect(live).toHaveTextContent('Unsaved changes in Details. Save with Control S.')
 
     // Focus never jumps.
     expect(name).toHaveFocus()
@@ -74,6 +72,6 @@ describe('useDirtyGroup + SaveBar (settings.md §6)', () => {
     await user.click(screen.getByRole('button', { name: 'Discard' }))
     expect(screen.queryByText('Unsaved changes')).toBeNull()
     expect(name).toHaveValue('Shop')
-    expect(screen.getByRole('heading', { name: 'Site details' })).toHaveFocus()
+    expect(screen.getByRole('heading', { name: 'Details' })).toHaveFocus()
   })
 })

@@ -7,10 +7,10 @@ import {
   Code,
   Filter,
   Fingerprint,
-  Globe,
   Keyboard,
   KeyRound,
   LayoutDashboard,
+  LayoutGrid,
   Link2,
   LogOut,
   Mail,
@@ -47,7 +47,7 @@ import { AREAS } from '@/lib/areas'
 import { copyText } from '@/lib/clipboard'
 import { t } from '@/lib/i18n'
 import { recentSites } from '@/lib/last-site'
-import { hasModule, type ModuleId, screenLabel } from '@/lib/modules'
+import { hasModule, kindIcon, type ModuleId, screenLabel } from '@/lib/modules'
 import {
   clickShortcutTarget,
   SHORTCUTS,
@@ -100,7 +100,7 @@ export function AppPalette({
     })
 
   const scopeName: Record<string, string> = {
-    site: site?.name ?? t('Site'),
+    site: site?.name ?? t('Website or app'),
     org: t('Organization'),
     you: t('You'),
     adnek: 'adnek',
@@ -331,10 +331,10 @@ export function AppPalette({
       : []),
     {
       id: 'all-sites',
-      label: t('All sites'),
+      label: t('All websites and apps'),
       group: 'Go to',
-      icon: Globe,
-      keywords: ['Websites', 'Multi-site', 'Roll-up'],
+      icon: LayoutGrid,
+      keywords: ['Websites', 'Apps', 'Sites', 'Roll-up'],
       onSelect: () => navigate({ to: '/sites' }),
     },
     // Sites: the 5 recent until you type (then all).
@@ -342,8 +342,8 @@ export function AppPalette({
       id: `site-${s.id}`,
       label: t('Switch to {name}', { name: s.name }),
       group: 'Go to' as const,
-      icon: Globe,
-      keywords: [s.domain, 'Switch site'],
+      icon: kindIcon(s),
+      keywords: [s.domain, 'Switch website or app'],
       searchOnly: !recent.includes(s.id),
       onSelect: () => navigate({ to: '/sites/$siteId', params: { siteId: String(s.id) } }),
     })),
@@ -564,7 +564,7 @@ function moduleOfItem(id: string): ModuleId | undefined {
       insights: 'insights',
       funnels: 'funnels',
       'new-funnel': 'funnels',
-      'area-search': 'search',
+      'area-search': 'internal_search',
       'area-content': 'content',
     } as Record<string, ModuleId>
   )[id]

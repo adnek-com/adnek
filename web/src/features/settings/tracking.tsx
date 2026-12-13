@@ -63,7 +63,7 @@ export function installGuides(
     {
       id: 'html',
       label: 'HTML',
-      description: t('Static and server-rendered sites'),
+      description: t('Static and server-rendered websites'),
       intro: t(
         'Paste the snippet into the shared {head} template of your pages. Nothing else is needed.',
         { head: '<head>' },
@@ -116,7 +116,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       label: 'Matomo',
       description: t('Keep an existing matomo.js'),
       intro: t(
-        'Point your Matomo tracker at adnek. The site ID is the adnek site ID ({siteId}); keep loading matomo.js from your Matomo or your own server.',
+        'Point your Matomo tracker at adnek and set its site ID to {siteId}; keep loading matomo.js from your Matomo or your own server.',
         { siteId },
       ),
       code: `var _paq = window._paq = window._paq || [];
@@ -153,7 +153,7 @@ export function TrackingPane() {
   if (!site) {
     return (
       <FormPage title={t('Tracking & snippets')}>
-        {!sites.isPending && <EmptyState size="page" title={t('No sites yet')} />}
+        {!sites.isPending && <EmptyState size="page" title={t('No websites or apps yet')} />}
       </FormPage>
     )
   }
@@ -232,7 +232,7 @@ export function TrackingPane() {
         <Row
           label={t('Features in the snippet')}
           description={tr(
-            "Web Vitals (Performance), content tracking and the engagement heartbeat (Behavior) follow the site's {link}.",
+            "Web Vitals (Performance), content tracking and the engagement heartbeat (Behavior) follow the website's {link}.",
             {
               link: (
                 <Link

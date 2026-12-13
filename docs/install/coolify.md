@@ -84,7 +84,7 @@ GeoIP database; then `adnek`, `postgres` and `clickhouse` report healthy and the
 
 While no user exists, adnek logs a one-time setup URL. Open the **Logs** of the `adnek` component and look for
 `no user exists yet`; the `setup_url` field holds `https://analytics.example.com/setup?token=…`. Open it: a wizard
-creates your administrator account, the organization and the first site. The URL is single use, a new one is logged
+creates your administrator account, the organization and the first website. The URL is single use, a new one is logged
 at every start, and all of them stop working once a user exists.
 
 Alternatively, on the server via SSH (the adnek image has no shell, so Coolify's terminal cannot open it):
@@ -95,7 +95,7 @@ docker exec adnek-<resource id> /adnek bootstrap --admin-email you@example.com \
   --org "My Org" --site "My Site" --domain example.org --timezone Europe/Berlin
 ```
 
-It prints a one-time link (24 h) to set the password, the site id and the snippet.
+It prints a one-time link (24 h) to set the password, the website's id (`site_id`) and the snippet.
 
 ## 5. Add the snippet
 
@@ -111,7 +111,7 @@ Open the website, then **Realtime** in adnek. Frameworks, events, consent and CS
 
 For each website, e.g. `www.example.org` with tracking host `analytics.example.org`:
 
-1. In adnek, **Settings › Site › Tracking & snippets › Tracking domain**: enter `analytics.example.org`, save.
+1. In adnek, **Settings › Tracking & snippets › Tracking domain** of the website: enter `analytics.example.org`, save.
 2. Create the `A`/`AAAA` records for `analytics.example.org` pointing at the Coolify server.
 3. In Coolify, add a second domain to the service `adnek`: `https://analytics.example.org:8080` (keep
    `https://analytics.example.com:8080` first), then **Redeploy**.
@@ -216,7 +216,7 @@ On 2026-12-12, with an image built from the repository (before 0.0.1 was publish
   GeoIP downloaded, `bootstrap` worked, `/readyz` ok; a pageview sent with `Host: analytics.example.org` (a
   configured tracking host) and an `X-Forwarded-For` was accepted with the right country (the private ranges were
   trusted); the UI answered 404 on the tracking host; `adnek migrate` ran; a `pg_dump` and a ClickHouse
-  `BACKUP … TO File(…)` were restored with the commands above (events and sites back, adnek ready). Torn down
+  `BACKUP … TO File(…)` were restored with the commands above (events and websites back, adnek ready). Torn down
   with `down -v`.
 
 **Not tested:** a real Coolify instance (the UI steps follow the Coolify documentation), Coolify's proxy and

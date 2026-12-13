@@ -229,12 +229,12 @@ const ACTION = {
   cart_update: { icon: ShoppingCart, label: t('Cart update') },
   order: { icon: ShoppingCart, label: t('Order') },
   // Tracking extensions; passive events never reach the log.
-  search: { icon: Search, label: t('Site search') },
+  search: { icon: Search, label: t('Internal search') },
   content_interaction: { icon: MousePointerClick, label: t('Content click') },
 } as const
 
 function actionKind(a: VisitAction) {
-  if (a.type === 'pageview' && a.search) return { icon: Search, label: t('Site search') }
+  if (a.type === 'pageview' && a.search) return { icon: Search, label: t('Internal search') }
   return (
     ACTION[a.type as keyof typeof ACTION] ?? {
       icon: Circle,

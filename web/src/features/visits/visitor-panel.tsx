@@ -100,7 +100,7 @@ function Profile({
   const facts: [string, string, string?][] = [
     [t('Visits'), String(p.visit_count)],
     [t('Actions'), String(p.actions)],
-    [t('Time on site'), formatDuration(p.duration)],
+    [t('Total time'), formatDuration(p.duration)],
     [t('First seen'), shortDay(p.first_seen, tz), fullTime(p.first_seen, tz)],
     [t('Last seen'), shortDay(p.last_seen, tz), fullTime(p.last_seen, tz)],
   ]

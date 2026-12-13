@@ -78,7 +78,7 @@ describe('useRealtime', () => {
     vi.stubGlobal('fetch', fetchMock)
     const { result } = renderHook(() => useRealtime(9))
     await waitFor(() => expect(result.current.status).toBe('error'))
-    expect(result.current.error).toBe('Site not found')
+    expect(result.current.error).toBe('Website or app not found')
     expect(fetchMock).toHaveBeenCalledTimes(1)
   })
 })

@@ -97,7 +97,7 @@ GeoIP database; Traefik gets the certificate within a few seconds after that.
 
 While no user exists, adnek logs a one-time setup URL. Open the **Logs** tab, pick the `adnek` container and look
 for `no user exists yet`; the `setup_url` field holds `https://analytics.example.com/setup?token=…`. Open it: a wizard
-creates your administrator account, the organization and the first site. The URL is single use, a new one is logged
+creates your administrator account, the organization and the first website. The URL is single use, a new one is logged
 at every start, and all of them stop working once a user exists.
 
 Alternatively, on the server via SSH (the adnek image has no shell, so a container terminal cannot open it):
@@ -108,7 +108,7 @@ docker exec <app name>-adnek-1 /adnek bootstrap --admin-email you@example.com \
   --org "My Org" --site "My Site" --domain example.org --timezone Europe/Berlin
 ```
 
-It prints a one-time link (24 h) to set the password, the site id and the snippet.
+It prints a one-time link (24 h) to set the password, the website's id (`site_id`) and the snippet.
 
 ## 5. Add the snippet
 
@@ -124,7 +124,7 @@ Open the website, then **Realtime** in adnek. Frameworks, events, consent and CS
 
 For each website, e.g. `www.example.org` with tracking host `analytics.example.org`:
 
-1. In adnek, **Settings › Site › Tracking & snippets › Tracking domain**: enter `analytics.example.org`, save.
+1. In adnek, **Settings › Tracking & snippets › Tracking domain** of the website: enter `analytics.example.org`, save.
 2. Create the `A`/`AAAA` records for `analytics.example.org` pointing at the Dokploy server.
 3. In Dokploy, **Domains** › **Add Domain**: service `adnek`, host `analytics.example.org`, container port `8080`,
    HTTPS on, Let's Encrypt. **Redeploy** (domain changes of a Compose service take effect only after a deploy).
@@ -143,7 +143,7 @@ release notes mention changes. Migrations are forward-only: going back means res
 
 ## Backups
 
-ClickHouse holds all events, Postgres the accounts, sites and settings. Back up both with the commands below, on the
+ClickHouse holds all events, Postgres the accounts, websites, apps and settings. Back up both with the commands below, on the
 server via SSH or from cron. Containers are named `<app name>-<service>-1`; the app name is shown in the service's
 **General** tab and in `docker ps`:
 

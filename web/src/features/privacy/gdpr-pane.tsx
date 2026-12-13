@@ -57,7 +57,7 @@ export function GdprPane() {
   if (!site) {
     return (
       <FormPage title={t('GDPR tools')}>
-        <EmptyState size="page" title={t('No sites yet')} />
+        <EmptyState size="page" title={t('No websites or apps yet')} />
       </FormPage>
     )
   }
@@ -420,7 +420,7 @@ function HowItWorks() {
       />
       <p className="text-callout text-fg-muted">
         {t(
-          'IP addresses are never stored, so they can’t be searched. Cookieless visits carry no ID of the person; they are found only through a user ID or a property your site sent.',
+          'IP addresses are never stored, so they can’t be searched. Cookieless visits carry no ID of the person; they are found only through a user ID or a property your website or app sent.',
         )}
       </p>
     </Aside>

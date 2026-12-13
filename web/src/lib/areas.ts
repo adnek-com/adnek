@@ -217,7 +217,7 @@ export const AREAS: Area[] = [
   // Tracking extensions; no ledger figure (the figure query stays at 4).
   {
     id: 'search',
-    label: t('Site search'),
+    label: t('Internal search'),
     icon: Search,
     tabs: [
       { id: 'search_keyword', label: t('Keywords') },
@@ -298,7 +298,7 @@ export const DIMENSION_NAMES: Record<string, string> = {
   page: t('Page'),
   entry_page: t('Entry page'),
   exit_page: t('Exit page'),
-  site: t('Site'),
+  site: t('Website or app'),
   url: 'URL',
   title: t('Page title'),
   host: t('Host'),

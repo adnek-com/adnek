@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { hasModule, profileOf } from '@/lib/modules'
+import { defaultOpenGroups, hasModule, siteKind } from '@/lib/modules'
 import {
   layoutNetwork,
   MAX_MAP_EDGES,
@@ -31,7 +31,7 @@ describe('site network map', () => {
       for (let b = 1; b <= 12; b++) if (a !== b) edges.push(edge(a, b, a * b))
     const map = layoutNetwork(nodes, edges, 560, 320)
     expect(map.nodes).toHaveLength(11) // 10 largest + Other sites
-    expect(map.nodes.at(-1)?.name).toBe('Other sites')
+    expect(map.nodes.at(-1)?.name).toBe('Other websites')
     expect(map.edges).toHaveLength(MAX_MAP_EDGES)
     expect(map.hidden).toBeGreaterThan(0)
     expect(map.edges[0]?.width).toBeGreaterThan(map.edges.at(-1)?.width ?? 0)
@@ -58,22 +58,22 @@ describe('site network map', () => {
 })
 
 describe('sources of a site', () => {
-  it('replaces own_network by the sites it came from, own first, small channels folded', () => {
+  it('replaces own_websites by the sites it came from, own first, small channels folded', () => {
     const rows = sankeyRows(
       [
         { channel: 'search', visits: 600 },
-        { channel: 'own_network', visits: 300 },
+        { channel: 'own_websites', visits: 300 },
         { channel: 'direct', visits: 95 },
         { channel: 'email', visits: 5 },
       ],
       [
         { id: '2', label: 'Blog', visits: 200 },
-        { id: '0', label: 'Other sites', visits: 100 },
+        { id: '0', label: 'Other websites', visits: 100 },
       ],
     )
     expect(rows.map((r) => [r.label, r.visits, r.own])).toEqual([
       ['Blog', 200, true],
-      ['Other sites', 100, true],
+      ['Other websites', 100, true],
       ['Search', 600, false],
       ['Direct', 95, false],
       ['Other sources', 5, false],
@@ -83,10 +83,21 @@ describe('sources of a site', () => {
 
 describe('modules', () => {
   it('reads the site modules; roll-ups show everything', () => {
-    expect(hasModule({ modules: ['funnels'] }, 'funnels')).toBe(true)
-    expect(hasModule({ modules: ['funnels'] }, 'ecommerce')).toBe(false)
-    expect(hasModule({ modules: [], rollup: true }, 'ecommerce')).toBe(true)
-    expect(profileOf({ profile: 'shop' }).open).toEqual(['conversions', 'ecommerce'])
-    expect(profileOf({ profile: undefined as never }).id).toBe('website')
+    expect(hasModule({ features: ['funnels'] }, 'funnels')).toBe(true)
+    expect(hasModule({ features: ['funnels'] }, 'ecommerce')).toBe(false)
+    expect(hasModule({ features: [], kind: 'group' }, 'ecommerce')).toBe(true)
+  })
+  it('takes the kind from the site and opens nav groups by kind and features', () => {
+    expect(siteKind({ kind: 'app' })).toBe('app')
+    expect(siteKind({ kind: 'group' })).toBe('group')
+    expect(siteKind(undefined)).toBe('website')
+    expect(defaultOpenGroups(undefined)).toEqual(['traffic', 'behavior'])
+    expect(defaultOpenGroups({ kind: 'app', features: ['ecommerce'] })).toEqual(['app', 'traffic'])
+    expect(defaultOpenGroups({ features: ['ecommerce', 'funnels'] })).toEqual([
+      'conversions',
+      'ecommerce',
+    ])
+    expect(defaultOpenGroups({ features: ['funnels'] })).toEqual(['traffic', 'conversions'])
+    expect(defaultOpenGroups({ features: ['behavior'] })).toEqual(['traffic', 'behavior'])
   })
 })

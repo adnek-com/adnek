@@ -69,7 +69,7 @@ export function PrivacyPane() {
           )
         }
       >
-        {!site && <EmptyState size="page" title={t('No sites yet')} />}
+        {!site && <EmptyState size="page" title={t('No websites or apps yet')} />}
       </FormPage>
     )
   }
@@ -80,7 +80,7 @@ const LIST_COPY = (site: Site): Record<ListKey, { title: string; description: st
   hosts: {
     title: t('Edit allowed hosts'),
     description: t(
-      'Pages on {domain} and its subdomains are always allowed. Add other hosts that send events for this site, e.g. a staging host or localhost; each includes its subdomains.',
+      'Pages on {domain} and its subdomains are always allowed. Add other hosts that send events for this website, e.g. a staging host or localhost; each includes its subdomains.',
       { domain: site.domain },
     ),
   },
@@ -528,7 +528,7 @@ function Stores({
         ]}
       />
       <p className="text-callout text-fg-muted">
-        {t('Retention applies to all data of this site; the other settings only to new data.')}
+        {t('Retention applies to all stored data; the other settings only to new data.')}
       </p>
     </Aside>
   )

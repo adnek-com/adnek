@@ -51,7 +51,7 @@ export function Overview() {
         <Card>
           <EmptyState
             error
-            title={t("This site's figures couldn't load.")}
+            title={t("The Overview couldn't load.")}
             onRetry={() => ever.refetch()}
             details={ever.error.message}
           />
@@ -65,12 +65,12 @@ export function Overview() {
           <MetricsPanel
             kpis={[
               ...OVERVIEW_KPIS,
-              ...(site.ecommerce_enabled ? ['revenue', 'orders'] : []),
+              ...(site.features.includes('ecommerce') ? ['revenue', 'orders'] : []),
               ...(app ? ['installs', 'crash_free_visitors'] : []),
             ]}
             // Eight in one row: short labels so none is cut (§2.5).
             labels={
-              site.ecommerce_enabled || app
+              site.features.includes('ecommerce') || app
                 ? {
                     views_per_visit: t('Views/visit'),
                     avg_visit_duration: t('Avg. duration'),
@@ -80,7 +80,7 @@ export function Overview() {
             }
           />
           {/* a roll-up's sites side by side (agency portfolio). */}
-          {site.rollup && <RollupSitesCard />}
+          {site.kind === 'group' && <RollupSitesCard />}
           {/* v3 §2.4: two `6-6` rows, equal heights, footers on one line. */}
           {[OVERVIEW_CARDS.slice(0, 2), OVERVIEW_CARDS.slice(2, 4)].map((row) => (
             <CardGrid key={row[0]?.area} layout="6-6">
@@ -90,8 +90,8 @@ export function Overview() {
             </CardGrid>
           ))}
           {/* how the roll-up's sites send visitors to each other. */}
-          {site.rollup && (
-            <SiteNetwork siteIds={site.rollup_site_ids ?? []} period={period} timezone={timezone} />
+          {site.kind === 'group' && (
+            <SiteNetwork siteIds={site.site_ids ?? []} period={period} timezone={timezone} />
           )}
         </Stack>
       ) : (
@@ -150,7 +150,10 @@ function WaitingForFirstEvent() {
         <CardTitle>{t('Waiting for the first pageview')}</CardTitle>
       </CardHeader>
       <CardContent className="flex flex-col gap-4">
-        <Stepper steps={[t('Add site'), t('Install snippet'), t('First pageview')]} current={1} />
+        <Stepper
+          steps={[t('Add website'), t('Install snippet'), t('First pageview')]}
+          current={1}
+        />
         <p className="text-body text-fg-muted">
           {tr(
             'Add this snippet to the {head} of every page on {domain}. Cookieless by default. Check with your data protection officer whether your setup needs consent.',
@@ -160,7 +163,7 @@ function WaitingForFirstEvent() {
         <CodeBlock code={snippet} label={t('Copy snippet')} />
         <p aria-live="polite" className="flex items-center gap-2 text-callout text-fg-muted">
           <Radio aria-hidden="true" className="size-4 motion-safe:animate-pulse-soft" />
-          {t('Listening for events from {domain}… Open your site in another tab.', {
+          {t('Listening for events from {domain}… Open your website in another tab.', {
             domain: site.domain,
           })}
         </p>

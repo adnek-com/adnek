@@ -45,7 +45,7 @@ export function DimensionsPane() {
   if (!site) {
     return (
       <CollectionPage title={t('Custom dimensions')}>
-        <EmptyState title={t('No sites yet')} />
+        <EmptyState title={t('No websites or apps yet')} />
       </CollectionPage>
     )
   }
@@ -93,7 +93,7 @@ function Dimensions({ site }: { site: Site }) {
     <CollectionPage<Status>
       title={t('Custom dimensions')}
       lede={t(
-        'Name the custom properties your site sends with its events and pageviews. Reports show them under Traffic › Custom dimensions, including past data.',
+        'Name the custom properties your website or app sends with its events and pageviews. Reports show them under Traffic › Custom dimensions, including past data.',
       )}
       readOnly={!canEdit}
       action={
@@ -271,7 +271,7 @@ function Editor({
       <DialogHeader>
         <DialogTitle>{dim ? dim.name : t('New custom dimension')}</DialogTitle>
         <DialogDescription>
-          {t('Reads a property your site already sends; past data is included.')}
+          {t('Reads a property your website or app already sends; past data is included.')}
         </DialogDescription>
       </DialogHeader>
       {server && server.status !== 409 && <Banner tone="danger">{server.message}</Banner>}
@@ -291,7 +291,7 @@ function Editor({
         error={
           (submitted ? errors.key : undefined) ??
           (server?.status === 409
-            ? t('This site already has a dimension with this name or key.')
+            ? t('A dimension with this name or key already exists.')
             : undefined)
         }
       >

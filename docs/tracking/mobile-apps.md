@@ -16,15 +16,15 @@ describes wire protocol v1.
 An SDK queues events on the device and sends them in batches. It sends right away on reconnect and when the app goes
 to the background. It persists the queue, so events survive an app restart.
 
-## Set up an app site
+## Add an app
 
-1. Add a site and choose the kind **App**. As the domain, enter the app id: the iOS bundle id or the Android
+1. Choose **Add app…** in the switcher (API: `POST /api/v1/sites` with `"kind": "app"`). As the domain, enter the app id: the iOS bundle id or the Android
    package name, e.g. `com.example.shop`. Upper-case letters become lower-case. Underscores are allowed
    (`com.example.my_app`).
 2. If the iOS and Android ids differ, add the second id under Settings › Privacy › Allowed hosts. Add the web
-   host there too if you ship a Flutter web build. Both platforms then report into one site, and `platform` tells
+   host there too if you ship a Flutter web build. Both platforms then report into one app, and `platform` tells
    them apart.
-3. Add the SDK and initialise it with your instance URL and the site id. The setup code is shown after Add site;
+3. Add the SDK and initialise it with your instance URL and the app's id (`siteId`). The setup code is shown after Add app;
    the API returns it too (`snippet` with `snippet_kind: "flutter"` from `createSite` and
    `GET /api/v1/sites/{id}/tracking-host`):
 
@@ -43,13 +43,13 @@ to the background. It persists the queue, so events survive an app restart.
    Adnek.captureErrors();
    ```
 
-The kind **App** turns on the App reports and Funnels, Behavior, Site search and Insights. Data collection never
-depends on the kind: you can change modules later under Settings › Site › Features.
+A new app starts with the features App reports, Funnels, Behavior, Internal search and Insights. Data collection
+never depends on them: change them later under Settings › Features.
 
-## What app sites show
+## What apps show
 
-- **The usual reports.** Screens are stored as pageviews with an `app://` URL, so Pages (labelled Screens on app
-  sites), Transitions, Funnels, Goals, Segments and the Explorer work unchanged. Devices and operating systems come
+- **The usual reports.** Screens are stored as pageviews with an `app://` URL, so Pages (labelled Screens on
+  apps), Transitions, Funnels, Goals, Segments and the Explorer work unchanged. Devices and operating systems come
   from the app context, not from a browser user agent; the browser stays empty for native apps.
 - **App › Versions:** visits, visitors and crash-free shares per `app_version`.
 - **App › Installs and updates:** `installs` and `updates` over time, with the campaign of the install visit.
@@ -74,26 +74,26 @@ return the type, the latest message, whether it was fatal, the stack sample with
 
 ## Counting visitors
 
-Apps follow the site's consent mode ([privacy and compliance](../privacy-and-compliance.md)):
+Apps follow their consent mode ([privacy and compliance](../privacy-and-compliance.md)):
 
 - **Without consent** (the default) the SDK keeps a random id in memory for each app launch and stores nothing on the
   device. The collector never stores this id. It derives the visitor from it with a secret key that changes every day.
   So in cookieless mode, **visitors count app launches per day**: someone who opens the app three times counts as
   three visitors. Sessions and crash-free visits are not affected.
 - **With consent** (`setConsent(true)` in the SDK) the SDK keeps a random install id and sends it, as the browser
-  tracker does on the web. Visitors then count installs. Sites in consent mode *cookieless* ignore consent. Sites in
+  tracker does on the web. Visitors then count installs. Apps in consent mode *cookieless* ignore consent. Apps in
   mode *required* drop events without it.
 
 ## Privacy
 
-- The collector anonymises the IP address as for websites and never stores the raw address. It applies the site's
+- The collector anonymises the IP address as for websites and never stores the raw address. It applies the app's
   exclusions, Do Not Track handling and rate limits to apps too.
 - **Error texts are scrubbed** before they reach the queue. The exception type, its message and the stack trace lose
   control, bidi and zero-width characters. E-mail addresses become `<email>`, IPv4 and IPv6 addresses become
   `<ip>`, and runs of 8 or more digits (phone, account or card numbers) become `<num>`. This is pattern-based, so do
   not put user data into exception messages.
-- Stack traces are stored once per exception group and app version (the latest wins). The site's retention period
-  removes them together with its events. Deleting the site deletes them too.
+- Stack traces are stored once per exception group and app version (the latest wins). The app's retention period
+  removes them together with its events. Deleting the app deletes them too.
 - The MCP server marks exception texts as untrusted data, like page titles.
 
 ## Wire protocol v1 (for SDK authors)
@@ -106,8 +106,8 @@ the common fields). The body may be at most 64 KiB; on `413`, split the batch. A
 the part before ` (` counts) and as visitor input when no `vid` is sent.
 
 **Screens** are `pageview` events with `url` = `app://<app id>/<screen path>` and `title` = the screen name. The path
-is lower-case with `/` between segments, e.g. `app://com.example.shop/checkout/payment`. Only sites of the kind App
-accept `app://` URLs, and the app id must be the site's domain or an allowed host. App sites also accept `http(s)`
+is lower-case with `/` between segments, e.g. `app://com.example.shop/checkout/payment`. Only apps (kind `app`)
+accept `app://` URLs, and the app id must be the app's domain or an allowed host. Apps also accept `http(s)`
 URLs (Flutter web). For a deep link or campaign, the first screen after it carries the link's query string
 (`utm_*`, `mtm_*`), and the visit gets that campaign.
 
@@ -156,18 +156,18 @@ be read (not JSON, an empty batch or more than 50 events):
 ### Retries and duplicates
 
 A request that timed out may still have been stored, so the SDK resends it with the same `eid` values. adnek derives
-the stored event id from `eid` (scoped to the site), so:
+the stored event id from `eid` (scoped to the app), so:
 
 - **Within 30 seconds** of the first attempt, the queue drops the resent events: they are stored exactly once.
 - **Later**, the copy is stored too and collapses with the first one when ClickHouse merges the table in the background.
   Reports read without merging first, so until then the event can count twice. The copies collapse only if they
   have the same time and visitor: a client `ts` (and a clock correction with `sent`, which is rounded to whole
-  minutes for this reason), and the same visitor id. A cookieless visitor id changes at the site's midnight, so a
+  minutes for this reason), and the same visitor id. A cookieless visitor id changes at the app's midnight, so a
   retry across midnight stays a second event.
 - Without `eid`, only an identical resend of a whole batch within 30 seconds is dropped.
 
 **Rate limits.** The collector limits events per client address (`ADNEK_COLLECTOR_RATE`, `ADNEK_COLLECTOR_BURST`,
-[configuration](../configuration.md)). Events of app sites that carry a `vid` count per install instead, each with that
+[configuration](../configuration.md)). Events of apps that carry a `vid` count per install instead, each with that
 limit, and together against 20 times the limit per address, so many devices behind one carrier-grade NAT address are
 not throttled.
 

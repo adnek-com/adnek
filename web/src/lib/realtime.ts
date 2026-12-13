@@ -132,7 +132,7 @@ class Stream {
         if (e instanceof HttpError && [401, 403, 404].includes(e.status)) {
           this.set({
             status: 'error',
-            error: e.status === 404 ? t('Site not found') : t('Not allowed'),
+            error: e.status === 404 ? t('Website or app not found') : t('Not allowed'),
           })
           return
         }

@@ -27,11 +27,11 @@ import { timeZoneOptions } from '../sites/sites-api'
 import { useSaveRollup } from './explore-api'
 
 /** The tracked sites a roll-up may contain: no roll-ups in roll-ups. */
-const tracked = (sites: Site[] | undefined) => (sites ?? []).filter((s) => !s.rollup)
+const tracked = (sites: Site[] | undefined) => (sites ?? []).filter((s) => s.kind !== 'group')
 
 /** "Roll-up · 3 sites": what a roll-up shows where a site shows its domain. */
 export const rollupLabel = (s: Site) =>
-  s.rollup ? t('Roll-up · {length} sites', { length: s.rollup_site_ids?.length ?? 0 }) : s.domain
+  s.kind === 'group' ? t('Roll-up · {length} sites', { length: s.site_ids?.length ?? 0 }) : s.domain
 
 /** Checkbox list of the org's tracked sites (one org: the roll-up's). */
 function MembersField({
@@ -49,7 +49,9 @@ function MembersField({
   const sites = tracked(useSites().data).filter((s) => s.org_id === orgId)
   return (
     <fieldset className="flex flex-col gap-1.5">
-      <legend className={bare ? 'sr-only' : 'mb-1.5 text-headline text-fg'}>{t('Sites')}</legend>
+      <legend className={bare ? 'sr-only' : 'mb-1.5 text-headline text-fg'}>
+        {t('Websites and apps')}
+      </legend>
       <ul className="flex max-h-64 flex-col overflow-y-auto rounded-md border">
         {sites.map((s) => (
           <li key={s.id} className="border-b last:border-b-0">
@@ -158,7 +160,7 @@ export function RollupGeneralPane({
   const stored = {
     name: site.name,
     timezone: site.timezone || 'UTC',
-    members: site.rollup_site_ids ?? [],
+    members: site.site_ids ?? [],
   }
   const [form, setForm] = useState(stored)
   const sameMembers =
@@ -220,7 +222,7 @@ export function RollupGeneralPane({
                 className="w-72 max-w-full"
               />
             </Row>
-            <Row label={t('Sites')} stacked>
+            <Row label={t('Websites and apps')} stacked>
               <MembersField
                 orgId={site.org_id}
                 value={form.members}
@@ -238,7 +240,7 @@ export function RollupGeneralPane({
             <Row label={t('Time zone')}>
               <Value>{stored.timezone.replaceAll('_', ' ')}</Value>
             </Row>
-            <Row label={t('Sites')}>
+            <Row label={t('Websites and apps')}>
               <Value>{stored.members.map((id) => names.get(id) ?? `#${id}`).join(', ')}</Value>
             </Row>
           </>
@@ -263,7 +265,7 @@ export function RollupSitesCard() {
   return (
     <Card>
       <CardHeader>
-        <CardTitle>{t('Sites')}</CardTitle>
+        <CardTitle>{t('Websites and apps')}</CardTitle>
       </CardHeader>
       <DataTable
         caption={t('Sites of {name}', { name: site.name })}
@@ -278,7 +280,7 @@ export function RollupSitesCard() {
         columns={[
           {
             id: 'site',
-            header: t('Site'),
+            header: t('Website or app'),
             kind: 'dimension',
             value: (r) => names.get(String(r.site)) ?? String(r.site),
           },

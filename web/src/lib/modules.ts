@@ -1,4 +1,5 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { Globe, Layers, type LucideIcon, Smartphone } from 'lucide-react'
 import { useState } from 'react'
 import { useMe } from '@/features/iam/api'
 import { api, type Site, unwrap } from '@/lib/api/client'
@@ -10,7 +11,7 @@ export type ModuleId =
   | 'funnels'
   | 'behavior'
   | 'performance'
-  | 'search'
+  | 'internal_search'
   | 'content'
   | 'insights'
   | 'app'
@@ -49,9 +50,9 @@ export const MODULES: ModuleDef[] = [
     snippet: 'data-vitals',
   },
   {
-    id: 'search',
-    label: t('Site search'),
-    description: t('Keywords visitors search for on the site.'),
+    id: 'internal_search',
+    label: t('Internal search'),
+    description: t('Keywords visitors search for on the website or in the app.'),
   },
   {
     id: 'content',
@@ -73,70 +74,77 @@ export const MODULES: ModuleDef[] = [
 
 export const moduleById = (id: ModuleId) => MODULES.find((m) => m.id === id) as ModuleDef
 
-export type ProfileId = Site['profile']
-export type NavGroupId = 'traffic' | 'behavior' | 'conversions' | 'ecommerce' | 'app' | 'explore'
+/** What a site is (terminology.md §2): the kind sets its noun, fields and URLs; it never changes. */
+export type SiteKind = 'website' | 'app' | 'group'
+type KindSource = { kind?: SiteKind }
 
-export interface ProfileDef {
-  id: ProfileId
+export const siteKind = (site?: KindSource): SiteKind => site?.kind ?? 'website'
+
+/** The item noun by kind: "Website", "App" (groups keep their old name until the groups work). */
+export const kindLabel = (site?: KindSource): string =>
+  ({ website: t('Website'), app: t('App'), group: t('Roll-up') })[siteKind(site)]
+
+/** The kind's icon (switcher trigger, settings head). */
+export const kindIcon = (site?: KindSource): LucideIcon =>
+  ({ website: Globe, app: Smartphone, group: Layers })[siteKind(site)]
+
+/** Purpose presets of "Add website": they seed the features once and are not stored. */
+export type PresetId = 'blog' | 'shop' | 'saas' | 'landing'
+
+export interface PresetDef {
+  id: PresetId
   label: string
   description: string
-  modules: ModuleId[]
-  /** Navigation groups open by default (the group holding the current page is always open). */
-  open: NavGroupId[]
 }
 
-/** Mirrors internal/sites/modules.go Profiles. */
-export const PROFILES: ProfileDef[] = [
+/** The backend seeds each preset's features (internal/sites); the descriptions say which. */
+export const PRESETS: PresetDef[] = [
   {
-    id: 'website',
-    label: t('Website or blog'),
-    description: t('Traffic, behavior, site search and insights.'),
-    modules: ['behavior', 'search', 'insights'],
-    open: ['traffic', 'behavior'],
+    id: 'blog',
+    label: t('Blog or content site'),
+    description: t('Traffic, behavior, internal search and insights.'),
   },
   {
     id: 'shop',
     label: t('Online shop'),
     description: t('Adds ecommerce, funnels and Web Vitals.'),
-    modules: ['ecommerce', 'funnels', 'behavior', 'performance', 'search', 'insights'],
-    open: ['conversions', 'ecommerce'],
   },
   {
     id: 'saas',
-    label: t('SaaS or web app'),
+    label: t('Web app or SaaS'),
     description: t(
       'Adds funnels and Web Vitals. User IDs need “Keep user IDs” in Privacy, a server key and consent.',
     ),
-    modules: ['funnels', 'behavior', 'performance', 'search', 'insights'],
-    open: ['traffic', 'conversions'],
   },
   {
     id: 'landing',
-    label: t('Landing pages or campaigns'),
+    label: t('Landing pages'),
     description: t('Adds funnels; sources come first.'),
-    modules: ['funnels', 'behavior', 'search', 'insights'],
-    open: ['traffic', 'conversions'],
-  },
-  {
-    id: 'app',
-    label: t('Mobile app'),
-    description: t('Versions, installs and crashes; pages are called screens.'),
-    modules: ['funnels', 'behavior', 'search', 'insights', 'app'],
-    open: ['app', 'traffic'],
   },
 ]
 
-export const profileOf = (site?: Pick<Site, 'profile'>): ProfileDef =>
-  PROFILES.find((p) => p.id === site?.profile) ?? (PROFILES[0] as ProfileDef)
+export type NavGroupId = 'traffic' | 'behavior' | 'conversions' | 'ecommerce' | 'app' | 'explore'
+
+/**
+ * Navigation groups open by default, from the kind and the features (the group holding the current
+ * page is always open): apps lead with App, shops with sales, funnels with conversions.
+ */
+export function defaultOpenGroups(site?: KindSource & Pick<Site, 'features'>): NavGroupId[] {
+  if (!site) return ['traffic', 'behavior']
+  if (siteKind(site) === 'app') return ['app', 'traffic']
+  if (hasModule(site, 'ecommerce')) return ['conversions', 'ecommerce']
+  if (hasModule(site, 'funnels')) return ['traffic', 'conversions']
+  return ['traffic', 'behavior']
+}
 
 /**
  * Whether a module is on for the site. A roll-up shows what its members can (its own groups decide),
  * so every module counts as on.
  */
 export const hasModule = (
-  site: Pick<Site, 'modules' | 'rollup'> | undefined,
+  site: (KindSource & Pick<Site, 'features'>) | undefined,
   id: ModuleId,
-): boolean => !site || Boolean(site.rollup) || (site.modules ?? []).includes(id)
+): boolean => !site || siteKind(site) === 'group' || (site.features ?? []).includes(id)
 
 /** First path segment under /sites/<id>/ → the module whose report it is (core areas have none). */
 const PATH_MODULE: Record<string, ModuleId> = {
@@ -146,7 +154,7 @@ const PATH_MODULE: Record<string, ModuleId> = {
   engagement: 'behavior',
   performance: 'performance',
   insights: 'insights',
-  search: 'search',
+  search: 'internal_search',
   content: 'content',
   app: 'app',
 }
@@ -155,8 +163,8 @@ const PATH_MODULE: Record<string, ModuleId> = {
 export const moduleOfPath = (pathname: string): ModuleId | undefined =>
   PATH_MODULE[pathname.match(/^\/sites\/\d+\/([^/]+)/)?.[1] ?? '']
 
-/** An app site (profile app): screens are pageviews with app:// URLs (mobile-apps.md §5). */
-export const isAppSite = (site?: { profile?: string }): boolean => site?.profile === 'app'
+/** An app: screens are pageviews with app:// URLs (mobile-apps.md §5). */
+export const isAppSite = (site?: KindSource): boolean => siteKind(site) === 'app'
 
 let screenWords: Map<string, string> | undefined
 
@@ -164,7 +172,7 @@ let screenWords: Map<string, string> | undefined
  * App sites say "screen" where websites say "page" (mobile-apps.md §2): same reports, other
  * nouns. Maps an already translated label; anything else passes through unchanged.
  */
-export function screenLabel(label: string, site?: { profile?: string }): string {
+export function screenLabel(label: string, site?: KindSource): string {
   if (!isAppSite(site)) return label
   screenWords ??= new Map([
     [t('Pages'), t('Screens')],
@@ -186,7 +194,7 @@ export function screenLabel(label: string, site?: { profile?: string }): string 
 /** An area (or Overview card) with its title and tab labels in the site's nouns. */
 export const screenArea = <A extends { label: string; tabs: { label: string }[] }>(
   area: A,
-  site?: { profile?: string },
+  site?: KindSource,
 ): A =>
   isAppSite(site)
     ? {
@@ -232,22 +240,21 @@ function useNavPrefs() {
 }
 
 /**
- * Open state of a ledger group: the user's choice per profile and group
+ * Open state of a ledger group: the user's choice per kind and group
  * (server-side, so it follows them; localStorage only as an instant cache against flicker), else the
- * profile's default. `pinned` (the group holds the current page, or a filter is typed) forces it open.
+ * default from the kind and features. `pinned` (the group holds the current page, or a filter is typed) forces it open.
  */
 export function useNavGroup(
   group: NavGroupId,
-  site: Pick<Site, 'profile'> | undefined,
+  site: (KindSource & Pick<Site, 'features'>) | undefined,
   pinned = false,
 ): [open: boolean, toggle: () => void] {
-  const profile = profileOf(site)
-  const key = `${profile.id}:${group}`
+  const key = `${siteKind(site)}:${group}`
   const qc = useQueryClient()
   const { session, prefs } = useNavPrefs()
   const [local, setLocal] = useState<Record<string, boolean>>({})
   const server = prefs.data?.nav_groups?.[key]
-  const open = local[key] ?? server ?? readCache(key) ?? profile.open.includes(group)
+  const open = local[key] ?? server ?? readCache(key) ?? defaultOpenGroups(site).includes(group)
   if (server !== undefined && readCache(key) !== server) writeCache(key, server)
   const toggle = () => {
     const next = !open

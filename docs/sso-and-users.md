@@ -1,7 +1,12 @@
 # Users, roles and single sign-on
 
-adnek has organizations, members with roles, per-site grants, passkeys and two-step verification, API tokens and
-per-organization single sign-on (OIDC and SAML 2.0). This page covers what an administrator needs to set them up.
+adnek has organizations, members with roles, grants on single websites and apps, passkeys and two-step verification,
+API tokens and per-organization single sign-on (OIDC and SAML 2.0). This page covers what an administrator needs to
+set them up.
+
+An organization is one company (one data controller) with its websites and apps. An agency creates one organization
+per client and joins each as a member (account menu › Switch organization), so each client keeps its own owner,
+members and data.
 The full permission matrix is at the [end of this page](#permission-matrix).
 
 ## The first administrator
@@ -11,7 +16,7 @@ administrator) and prints a one-time link (24 h) to set the password ([Getting s
 other ways:
 
 - **Setup URL.** While no user exists the server logs a one-time setup URL (`/setup?token=…`, look for
-  `no user exists yet`); it opens a wizard for the admin account, the organization and the first site. A new URL is
+  `no user exists yet`); it opens a wizard for the admin account, the organization and the first website. A new URL is
   logged at every start, and all of them stop working once a user exists.
 - **Headless.** `ADNEK_ADMIN_EMAIL` plus `ADNEK_ADMIN_PASSWORD_FILE` (or `ADNEK_ADMIN_PASSWORD`) create the
   administrator at start while no user exists; `ADNEK_ADMIN_ORG` names the organization.
@@ -33,18 +38,18 @@ line: `adnek user create --email E --org-id N [--role viewer]` prints a one-time
 | Role | Level | What it can do |
 |---|---|---|
 | **Owner** | organization | Everything, including security settings (two-step verification, SSO, sessions) and deleting the organization. Every organization has at least one owner. |
-| **Admin** | organization | Manages sites, members, service accounts and integrations. Cannot change security settings or delete the organization. |
-| **Analyst** | organization | Sees all reports of all sites and builds goals, funnels, segments, dashboards, alerts and scheduled reports. Cannot change tracking settings or members. |
-| **Viewer** | organization | Sees all reports and dashboards of all sites. Can save personal segments and dashboards. |
-| **Member** | organization | Belongs to the organization but sees only the sites shared with them individually. |
+| **Admin** | organization | Manages websites and apps, members, service accounts and integrations. Cannot change security settings or delete the organization. |
+| **Analyst** | organization | Sees all reports of all websites and apps and builds goals, funnels, segments, dashboards, alerts and scheduled reports. Cannot change tracking settings or members. |
+| **Viewer** | organization | Sees all reports and dashboards of all websites and apps. Can save personal segments and dashboards. |
+| **Member** | organization | Belongs to the organization but sees only the websites and apps shared with them individually. |
 | **Billing** | organization | Reserved for the hosted service (plan and invoices); sees no analytics data. |
-| **Site admin** | site | For one site: everything an Analyst can do, plus tracking settings, exclusions and visitor-level data. |
-| **Site analyst** | site | For one site: same as Analyst. |
-| **Site viewer** | site | For one site: same as Viewer. |
+| **Admin for {website or app}** | website or app | For one website or app: everything an Analyst can do, plus tracking settings, exclusions and visitor-level data (`site_admin`). |
+| **Analyst for {website or app}** | website or app | For one website or app: same as Analyst (`site_analyst`). |
+| **Viewer for {website or app}** | website or app | For one website or app: same as Viewer (`site_viewer`). |
 
 **Visitor data** (the visits log, visitor profiles, the live visitor feed) is a separate permission. Owner, Admin and
-Site admin have it; Analyst, Viewer, Site analyst and Site viewer get it only when the "visitor data" option is set on
-their membership or site grant. Nobody can assign a role above their own, and only owners can change owners. The role
+Admin for a website or app have it; Analyst, Viewer and Analyst or Viewer for a website or app get it only when the
+"visitor data" option is set on their membership or grant. Nobody can assign a role above their own, and only owners can change owners. The role
 picker shows what each role can and cannot do; the full matrix is
 [below](#permission-matrix).
 
@@ -68,7 +73,7 @@ picker shows what each role can and cannot do; the full matrix is
 | OAuth tokens | `adko_`, `adkr_` | MCP clients such as Claude or ChatGPT, after you approve them on a consent screen. |
 
 Tokens carry scopes (`stats:read`, `visits:read`, `config:write`, `ingest:write`, …) that can never exceed the
-creator's own permissions, and can be limited to sites. Default lifetime is 90 days. OAuth clients can only ever get
+creator's own permissions, and can be limited to single websites and apps (`site_ids`). Default lifetime is 90 days. OAuth clients can only ever get
 read scopes and `config:write`; member, token, security and privacy management stay in the UI. Connecting AI clients:
 [API and MCP](api-and-mcp.md#mcp-connect-claude-chatgpt-and-other-ai-clients).
 
@@ -150,9 +155,9 @@ sign-in shows whether a sign-in would count. Step-up for sensitive actions alway
 ## Permission matrix
 
 
-`O` Owner, `A` Admin, `An` Analyst, `V` Viewer, `M` Member, `B` Billing, `SA` Site admin, `SAn` Site analyst, `SV` Site viewer.
-✓ = granted, (v) = only with the visitor data add-on, – = no. Site-level permissions held via an org role apply to all sites of the org;
-via a site role only to that site. Column **OAuth** = may be granted to OAuth clients (MCP, third-party apps).
+`O` Owner, `A` Admin, `An` Analyst, `V` Viewer, `M` Member, `B` Billing, `SA`, `SAn`, `SV` Admin, Analyst, Viewer for a website or app.
+✓ = granted, (v) = only with the visitor data add-on, – = no. Level `site` = one website, app or group. These permissions
+held via an org role apply to all websites and apps of the org; via a role for a website or app only to that one. Column **OAuth** = may be granted to OAuth clients (MCP, third-party apps).
 
 | Permission | Level | O | A | An | V | M | B | SA | SAn | SV | OAuth | Meaning |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
@@ -161,7 +166,7 @@ via a site role only to that site. Column **OAuth** = may be granted to OAuth cl
 | `org:delete` | org | ✓ | – | – | – | – | – | – | – | – | – | Delete org (step-up + typed confirmation) |
 | `security:manage` | org | ✓ | – | – | – | – | – | – | – | – | – | MFA enforcement, session policy, SSO, domains, token policy |
 | `members:read` | org | ✓ | ✓ | – | – | – | ✓ | – | – | – | – | Member list with roles |
-| `members:manage` | org | ✓ | ✓ | – | – | – | – | – | – | – | – | Invite, change role, site grants, remove (never above own role) |
+| `members:manage` | org | ✓ | ✓ | – | – | – | – | – | – | – | – | Invite, change role, grants on websites and apps, remove (never above own role) |
 | `service_accounts:manage` | org | ✓ | ✓ | – | – | – | – | – | – | – | – | Create service accounts and their tokens |
 | `tokens:manage` | org | ✓ | ✓ | – | – | – | – | – | – | – | – | See and revoke all tokens and OAuth grants of the org |
 | `audit:read` | org | ✓ | ✓ | – | – | – | – | – | – | – | – | Audit log |
@@ -170,10 +175,10 @@ via a site role only to that site. Column **OAuth** = may be granted to OAuth cl
 | `ai:use` | org | ✓ | ✓ | ✓ | ✓ | ✓ | – | – | – | – | – | Reserved for the planned in-app assistant |
 | `ai:configure` | org | ✓ | ✓ | – | – | – | – | – | – | – | – | Reserved: AI provider settings (planned) |
 | `mcp:connect` | org | ✓ | ✓ | ✓ | ✓ | ✓ | – | – | – | – | – | Approve an MCP/OAuth client for oneself |
-| `sites:create` | org | ✓ | ✓ | – | – | – | – | – | – | – | – | Create sites |
-| `sites:read` | site | ✓ | ✓ | ✓ | ✓ | – | – | ✓ | ✓ | ✓ | ✓ | Site name, domain, timezone, snippet |
+| `sites:create` | org | ✓ | ✓ | – | – | – | – | – | – | – | – | Create websites, apps and groups |
+| `sites:read` | site | ✓ | ✓ | ✓ | ✓ | – | – | ✓ | ✓ | ✓ | ✓ | Name, domain, timezone, snippet |
 | `sites:manage` | site | ✓ | ✓ | – | – | – | – | ✓ | – | – | – | Tracking settings, exclusions, retention within org bounds, visitor-log switch |
-| `sites:delete` | site | ✓ | ✓ | – | – | – | – | – | – | – | – | Delete site and its data |
+| `sites:delete` | site | ✓ | ✓ | – | – | – | – | – | – | – | – | Delete a website, app or group and its data |
 | `stats:read` | site | ✓ | ✓ | ✓ | ✓ | – | – | ✓ | ✓ | ✓ | ✓ | Aggregated reports, query API, catalog, real-time counters, exports |
 | `visits:read` | site | ✓ | ✓ | (v) | (v) | – | – | ✓ | (v) | (v) | ✓ | Visitor-level data: visits log, visitor profile, live visitor feed, filters on visitor/user id. OAuth only if org policy `mcp_visitor_data` is on |
 | `goals:write` | site | ✓ | ✓ | ✓ | – | – | – | ✓ | ✓ | – | ✓ | Goals |
@@ -187,7 +192,7 @@ via a site role only to that site. Column **OAuth** = may be granted to OAuth cl
 | `privacy:gdpr` | site | ✓ | ✓ | – | – | – | – | – | – | – | – | Find, export, delete data subjects (delete needs step-up) |
 
 **Personal objects** (personal segments, personal dashboards, own tokens, own sessions, own OAuth grants) need no permission
-beyond `stats:read` on the site (or nothing, for account settings). Only their creator sees and edits them.
+beyond `stats:read` on the website or app (or nothing, for account settings). Only their creator sees and edits them.
 
 **Hierarchy rules for `members:manage`:** an actor can assign roles up to their own; only owners can create, demote or remove owners;
 Admins cannot change Owners. Changing an owner, or one's own role, needs a fresh confirmation and notifies all owners by email.

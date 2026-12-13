@@ -87,7 +87,7 @@ function rescueFocus(from: HTMLElement | null, g: DirtyGroup | undefined) {
 }
 
 /**
- * Registers one edit-in-place form group ("Site details") with the pane's SaveBar. Render
+ * Registers one edit-in-place form group ('Details') with the pane's SaveBar. Render
  * `<GroupSaveActions group={…} />` after the group's last field.
  */
 export function useDirtyGroup(name: string, opts: DirtyGroupOptions): DirtyGroup {
@@ -125,7 +125,7 @@ export function useDirtyGroup(name: string, opts: DirtyGroupOptions): DirtyGroup
 
 const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform)
 
-/** "Site details" or "2 sections". */
+/** 'Details' or "2 sections". */
 const dirtyLabel = (dirty: DirtyGroup[]) =>
   dirty.length === 1 ? (dirty[0]?.name ?? '') : `${dirty.length} sections`
 

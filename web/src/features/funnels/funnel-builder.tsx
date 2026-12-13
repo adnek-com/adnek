@@ -655,7 +655,7 @@ function Builder({
         <p className="rounded-md bg-subtle p-3 text-callout text-fg-muted">
           {site.first_event_at
             ? t('Complete the steps to see a preview.')
-            : t('The preview appears once the site has data.')}
+            : t('The preview appears once there is data.')}
         </p>
       ) : (
         <Preview site={site} def={def} />

@@ -101,7 +101,7 @@ export function CommandPalette({
               <Command.Input
                 value={search}
                 onValueChange={setSearch}
-                placeholder={t('Search reports, sites, actions…')}
+                placeholder={t('Search reports, websites, apps, actions…')}
                 className="min-h-12 w-full bg-transparent text-prose outline-none placeholder:text-fg-subtle"
               />
             </div>

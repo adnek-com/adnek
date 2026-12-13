@@ -60,6 +60,8 @@ export interface PaneSectionValue {
   tabs: { id: string; label: string; current: boolean }[]
 }
 export const PaneSection = createContext<PaneSectionValue | undefined>(undefined)
+/** The item a site pane belongs to ("sprona.app"): the head reads "sprona.app › General". */
+export const PaneScope = createContext<string | undefined>(undefined)
 
 /** The section's panes as underline tabs (links: each pane keeps its URL) right under the head row. */
 function SectionTabs({ section }: { section: PaneSectionValue }) {
@@ -88,6 +90,7 @@ function SectionTabs({ section }: { section: PaneSectionValue }) {
 function PageHead({ title: own, lede, actions, banner, readOnly }: PageHeadProps) {
   const phone = !useMediaQuery('(min-width: 768px)')
   const section = useContext(PaneSection)
+  const scope = useContext(PaneScope)
   const title = section?.title ?? own
   return (
     <>
@@ -103,6 +106,7 @@ function PageHead({ title: own, lede, actions, banner, readOnly }: PageHeadProps
       )}
       <Toolbar
         title={title}
+        crumbs={scope ? [{ label: scope, link: { to: '/settings' } }, { label: title }] : undefined}
         actions={actions}
         banner={banner}
         tabs={section && <SectionTabs section={section} />}

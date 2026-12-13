@@ -59,8 +59,8 @@ export const ACTION_LABELS: Record<string, string> = {
   'member.enabled': t('Enabled a member'),
   'member.removed': t('Removed a member'),
   'member.role_changed': t('Changed a member’s role'),
-  'member.site_grant_set': t('Gave site access'),
-  'member.site_grant_removed': t('Removed site access'),
+  'member.site_grant_set': t('Gave access to a website or app'),
+  'member.site_grant_removed': t('Removed access to a website or app'),
   'mfa.passkey_added': t('Added a passkey'),
   'mfa.passkey_removed': t('Removed a passkey'),
   'mfa.passkey_renamed': t('Renamed a passkey'),
@@ -79,9 +79,9 @@ export const ACTION_LABELS: Record<string, string> = {
   'service_account.deleted': t('Deleted a service account'),
   'session.revoked': t('Signed out a session'),
   'session.revoked_others': t('Signed out other sessions'),
-  'site.created': t('Added a site'),
-  'site.updated': t('Changed site settings'),
-  'site.deleted': t('Deleted a site'),
+  'site.created': t('Added a website or app'),
+  'site.updated': t('Changed settings of a website or app'),
+  'site.deleted': t('Deleted a website or app'),
   'token.created': t('Created an API token'),
   'token.revoked': t('Revoked an API token'),
   'user.created': t('Created an account'),
@@ -121,9 +121,9 @@ export const ACTION_LABELS: Record<string, string> = {
   'report.tested': t('Sent a test report'),
   'share.created': t('Shared a dashboard'),
   'share.revoked': t('Revoked a dashboard link'),
-  'site.events_deleted': t('Deleted a site’s tracked data'),
+  'site.events_deleted': t('Deleted the tracked data of a website or app'),
   'site.privacy_changed': t('Changed privacy settings'),
-  'site.search_params_changed': t('Changed site search settings'),
+  'site.search_params_changed': t('Changed internal search settings'),
   'site_group.created': t('Created a site group'),
   'site_group.updated': t('Changed a site group'),
   'site_group.deleted': t('Deleted a site group'),
@@ -137,7 +137,8 @@ export const actionLabel = (id: string) => ACTION_LABELS[id] ?? id
 
 /** The row's label: a roll-up is created as a site, so its details tell them apart. */
 export const eventLabel = (e: Pick<AuditEvent, 'action' | 'details'>) =>
-  e.action === 'site.created' && e.details.rollup_site_ids
+  // Older entries carry rollup_site_ids, newer ones kind "group".
+  e.action === 'site.created' && (e.details.kind === 'group' || e.details.rollup_site_ids)
     ? t('Added a roll-up')
     : actionLabel(e.action)
 
@@ -155,7 +156,7 @@ const CATEGORIES = [
   { value: 'token.', label: t('API tokens') },
   { value: 'oauth.', label: t('Connected apps') },
   { value: 'policy.', label: t('Security policies') },
-  { value: 'site.', label: t('Sites') },
+  { value: 'site.', label: t('Websites and apps') },
   { value: 'gdpr.', label: t('GDPR requests') },
   { value: 'authz.', label: t('Denied access') },
   { value: 'auth.', label: t('Sign-in') },
@@ -251,7 +252,8 @@ function useTargetLabel(org: number | undefined, perms: readonly string[]) {
   const members = useMembers(holds(perms, 'members:read') ? org : undefined)
   const sas = useServiceAccounts(org, holds(perms, 'service_accounts:manage'))
   const sites = useSites()
-  const site = (id: number) => sites.data?.find((s) => s.id === id)?.name ?? t('Site #{id}', { id })
+  const site = (id: number) =>
+    sites.data?.find((s) => s.id === id)?.name ?? t('Website or app #{id}', { id })
   return {
     site,
     target(e: AuditEvent): string {
@@ -616,7 +618,7 @@ function AuditDetails({
         ]
       : []),
     ...(e.target_type ? [[t('Target'), target] as [string, string]] : []),
-    ...(e.site_id ? [[t('Site'), site(e.site_id)] as [string, string]] : []),
+    ...(e.site_id ? [[t('Website or app'), site(e.site_id)] as [string, string]] : []),
     [t('IP address'), e.ip || '–'],
     [t('Browser'), e.user_agent || '–'],
     ...(e.request_id ? [[t('Request ID'), e.request_id] as [string, string]] : []),

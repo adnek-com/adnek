@@ -13,7 +13,7 @@ machine). `dc` is the alias from the
 
 | Store | Holds | Loss means |
 |---|---|---|
-| Postgres | orgs, sites, users, tokens, goals, settings, daily salts | Configuration and accounts |
+| Postgres | orgs, websites and apps, users, tokens, goals, settings, daily salts | Configuration and accounts |
 | ClickHouse | all events | Analytics history |
 | `adnek-data` volume | NATS JetStream backlog (events accepted but not yet written) | Seconds of events; not worth backing up |
 | `.env` (`ADNEK_SECRET_KEY`!) | secrets | Encrypted IAM fields become unreadable |
@@ -66,7 +66,7 @@ RESTORE DATABASE adnek FROM S3('https://s3.eu-central-1.amazonaws.com/my-bucket/
 [clickhouse-backup](https://github.com/Altinity/clickhouse-backup) works too if you already use it.
 
 **Test restores**, e.g. monthly into a throwaway project (`docker compose -p adnek-restoretest …`) and compare
-`SELECT count() FROM adnek.events` and the site list. The commands above were run end to end against a test stack
+`SELECT count() FROM adnek.events` and the list of websites and apps. The commands above were run end to end against a test stack
 ([what has been verified](install/docker-compose-vps.md#what-has-been-verified)).
 
 ## Upgrades

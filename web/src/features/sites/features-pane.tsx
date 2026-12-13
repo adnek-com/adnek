@@ -3,7 +3,6 @@ import { Link } from '@tanstack/react-router'
 import { useState } from 'react'
 import { Aside, FormPage, Group, Row, Value } from '@/components/settings/page'
 import { EmptyState } from '@/components/ui/empty-state'
-import { Select } from '@/components/ui/select'
 import { toast } from '@/components/ui/toast'
 import { SwitchRow } from '@/features/iam/common'
 import { useCurrentSite } from '@/features/settings/panes'
@@ -11,7 +10,7 @@ import { api, type Query, type Site, toRecords, unwrap, useSiteDetail } from '@/
 import { periods, ymd } from '@/lib/dates'
 import { formatCount } from '@/lib/format'
 import { t, tr } from '@/lib/i18n'
-import { MODULES, type ModuleDef, type ModuleId, PROFILES, profileOf } from '@/lib/modules'
+import { MODULES, type ModuleDef, type ModuleId } from '@/lib/modules'
 import { useMayManage } from './site-general-pane'
 import { useUpdateSite } from './sites-api'
 
@@ -21,7 +20,11 @@ import { useUpdateSite } from './sites-api'
  */
 const SIGNALS: { module: ModuleId; metric: string; noun: [string, string] }[] = [
   { module: 'ecommerce', metric: 'orders', noun: ['order', 'orders'] },
-  { module: 'search', metric: 'searches', noun: [t('site search'), t('site searches')] },
+  {
+    module: 'internal_search',
+    metric: 'searches',
+    noun: [t('internal search'), t('internal searches')],
+  },
   {
     module: 'content',
     metric: 'content_impressions',
@@ -32,18 +35,18 @@ const SIGNALS: { module: ModuleId; metric: string; noun: [string, string] }[] = 
 
 /**
  * Site › Features: one switch per feature module,
- * commit-per-control with Undo; the site type; a quiet suggestion where data shows up for a module
+ * commit-per-control with Undo; a quiet suggestion where data shows up for a module
  * that is off. Aside: what is always on.
  */
 export function FeaturesPane() {
   const current = useCurrentSite()
   const site = useSiteDetail(current?.id).data ?? current
-  if (!site || site.rollup) {
+  if (!site || site.kind === 'group') {
     return (
       <FormPage title={t('Features')}>
         <EmptyState
           size="page"
-          title={site ? t('Roll-ups have no features of their own') : t('No sites yet')}
+          title={site ? t('Roll-ups have no features of their own') : t('No websites or apps yet')}
         />
       </FormPage>
     )
@@ -55,8 +58,8 @@ function FeaturesEditor({ site }: { site: Site }) {
   const canManage = useMayManage('sites:manage')
   const save = useUpdateSite(site.id)
   const [message, setMessage] = useState('')
-  const pending = save.isPending ? save.variables?.modules : undefined
-  const on = new Set<string>(pending ?? site.modules ?? [])
+  const pending = save.isPending ? save.variables?.features : undefined
+  const on = new Set<string>(pending ?? site.features)
   const last30 = periods(30, ymd(new Date(), site.timezone || 'UTC')).current
   const offSignals = SIGNALS.filter((s) => !on.has(s.module))
   const q: Query = {
@@ -76,7 +79,7 @@ function FeaturesEditor({ site }: { site: Site }) {
   function commit(m: ModuleDef, v: boolean, undo = false) {
     const next = MODULES.filter((x) => (x.id === m.id ? v : on.has(x.id))).map((x) => x.id)
     save.mutate(
-      { modules: next },
+      { features: next },
       {
         onSuccess: () => {
           const done = undo ? t('Change undone') : `${m.label} ${v ? 'on' : 'off'}`
@@ -86,7 +89,7 @@ function FeaturesEditor({ site }: { site: Site }) {
             description: undo
               ? undefined
               : m.snippet
-                ? t('Update the snippet on your site to apply it.')
+                ? t('Update the snippet on your website to apply it.')
                 : v
                   ? undefined
                   : t('Its data is still collected.'),
@@ -106,7 +109,6 @@ function FeaturesEditor({ site }: { site: Site }) {
     )
   }
 
-  const profile = profileOf(site)
   return (
     <FormPage
       title={t('Features')}
@@ -176,36 +178,6 @@ function FeaturesEditor({ site }: { site: Site }) {
             </Row>
           )
         })}
-      </Group>
-      <Group title={t('Site type')}>
-        <Row
-          label={t('Kind of site')}
-          htmlFor="site-profile"
-          description={t(
-            'Chosen when the site was added. Sets which navigation groups start open; the features above stay as they are.',
-          )}
-        >
-          {canManage ? (
-            <Select
-              id="site-profile"
-              value={profile.id}
-              onValueChange={(v) =>
-                save.mutate(
-                  { profile: v as Site['profile'] },
-                  {
-                    onSuccess: () => toast({ title: t('Site type saved'), tone: 'success' }),
-                    onError: (e) =>
-                      toast({ title: t('Couldn’t save'), description: e.message, tone: 'error' }),
-                  },
-                )
-              }
-              options={PROFILES.map((p) => ({ value: p.id, label: p.label }))}
-              className="w-56"
-            />
-          ) : (
-            <Value>{profile.label}</Value>
-          )}
-        </Row>
       </Group>
     </FormPage>
   )

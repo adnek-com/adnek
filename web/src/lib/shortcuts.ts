@@ -16,7 +16,7 @@ export const SHORTCUTS: { keys: string; label: string }[] = [
   {
     keys: t('g then o · r · p · s · l · v · e · a'),
     label: t(
-      'Go to Overview · Realtime · Pages · Sources · Locations · Devices · Events · All sites',
+      'Go to Overview · Realtime · Pages · Sources · Locations · Devices · Events · All websites and apps',
     ),
   },
   { keys: '↑ ↓ / j k', label: t('Move between table rows') },

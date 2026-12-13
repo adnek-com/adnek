@@ -25,10 +25,10 @@ const linkClass =
 
 const ROLE_WORDS: Record<string, string> = {
   owner: t('manage everything, including security settings'),
-  admin: t('manage sites, members and integrations'),
+  admin: t('manage websites, apps, members and integrations'),
   analyst: t('see all reports and build goals, segments and dashboards'),
   viewer: t('see all reports and dashboards'),
-  member: t('see the sites that are shared with you'),
+  member: t('see the websites and apps that are shared with you'),
   billing: t('manage the plan and invoices'),
 }
 

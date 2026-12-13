@@ -367,7 +367,7 @@ function AddChannelDialog({
             >
               <DialogTitle>{t('Add a notification channel')}</DialogTitle>
               <DialogDescription>
-                {t('Alerts of any site in this organization can post to it.')}
+                {t('Alerts of any website or app in this organization can post to it.')}
               </DialogDescription>
             </DialogHeader>
             {server && (

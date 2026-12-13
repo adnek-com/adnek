@@ -429,7 +429,7 @@ function DashboardView({ dashboard }: { dashboard: Dashboard }) {
       />
       {dashboard.site_id === null && (
         <p className="-mt-2 mb-3 text-callout text-fg-muted">
-          {t('All sites · showing {name}', { name: ctx.site.name })}
+          {t('All websites and apps · showing {name}', { name: ctx.site.name })}
         </p>
       )}
       {widgets.length === 0 ? (
@@ -714,9 +714,7 @@ function AddWidgetDialog({
           </div>
         </div>
         {widget.type === 'goals' && (
-          <Banner tone="info">
-            {t("Shows the site's active goals; add goals in Settings › Goals.")}
-          </Banner>
+          <Banner tone="info">{t('Shows the active goals; add goals in Settings › Goals.')}</Banner>
         )}
         <DialogFooter>
           <Button variant="secondary" onClick={onClose}>

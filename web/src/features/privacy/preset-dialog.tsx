@@ -61,7 +61,7 @@ export function PresetDialog({
           <DialogTitle>{t('Compliance preset')}</DialogTitle>
           <DialogDescription>
             {t(
-              'A preset sets retention, consent, location and visitor signals together. Changing one of them later makes the site Custom.',
+              'A preset sets retention, consent, location and visitor signals together. Changing one of them later makes the settings Custom.',
             )}
           </DialogDescription>
         </DialogHeader>
@@ -99,7 +99,7 @@ export function PresetDialog({
         {preset && (
           <div className="grid gap-4 sm:grid-cols-2">
             <section className="flex flex-col gap-2 sm:col-span-2">
-              <h3 className="text-headline text-fg-muted">{t('What changes on this site')}</h3>
+              <h3 className="text-headline text-fg-muted">{t('What changes')}</h3>
               {changes.length ? (
                 <dl className="grid grid-cols-[max-content_minmax(0,1fr)] gap-x-6 gap-y-1 text-callout">
                   {changes.map((c) => (

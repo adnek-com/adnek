@@ -89,7 +89,7 @@ export function AlertsPane() {
   if (!site) {
     return (
       <CollectionPage title={t('Alerts')}>
-        <EmptyState title={t('No sites yet')} />
+        <EmptyState title={t('No websites or apps yet')} />
       </CollectionPage>
     )
   }
@@ -251,7 +251,7 @@ function Alerts({ site }: { site: Site }) {
           : undefined
       }
       footnote={t(
-        'Alerts check complete periods in the site’s time zone, about 10 minutes after the period ends.',
+        'Alerts check complete periods in the time zone of the website or app, about 10 minutes after the period ends.',
       )}
       sheet={
         open !== null && (
@@ -642,7 +642,7 @@ function AlertEditor({
                     'Compares each period with the same weekday (and hour) of recent weeks and alerts when the value leaves its usual range, in either direction.',
                   )
                 : t(
-                    'Complete periods in the site’s time zone. A rise or fall compares with the period before.',
+                    'Complete periods in the time zone of the website or app. A rise or fall compares with the period before.',
                   ))}
         </p>
       </fieldset>

@@ -268,9 +268,9 @@ export const ROLE_LABELS: Record<string, string> = {
   viewer: t('Viewer'),
   member: t('Member'),
   billing: t('Billing'),
-  site_admin: t('Site admin'),
-  site_analyst: t('Site analyst'),
-  site_viewer: t('Site viewer'),
+  site_admin: t('Admin'),
+  site_analyst: t('Analyst'),
+  site_viewer: t('Viewer'),
 }
 export const roleLabel = (id: string) => ROLE_LABELS[id] ?? id
 
@@ -298,10 +298,10 @@ export const PERMISSION_LABELS: Record<string, string> = {
   'ai:use': t('Use Ask adnek'),
   'ai:configure': t('Configure AI providers and limits'),
   'mcp:connect': t('Connect AI assistants (MCP) for themselves'),
-  'sites:create': t('Add sites'),
-  'sites:read': t('See sites and their tracking code'),
+  'sites:create': t('Add websites and apps'),
+  'sites:read': t('See websites, apps and their tracking code'),
   'sites:manage': t('Change tracking settings and exclusions'),
-  'sites:delete': t('Delete sites and their data'),
+  'sites:delete': t('Delete websites, apps and their data'),
   'stats:read': t('Read reports and export data'),
   'visits:read': t('See visitor-level data (visits log, profiles)'),
   'goals:write': t('Create and edit goals'),
@@ -370,7 +370,7 @@ export const TOKEN_SCOPES = [
   },
   {
     scope: 'sites:manage',
-    label: t('Manage sites'),
+    label: t('Manage websites and apps'),
     description: t('Tracking settings and exclusions.'),
   },
   { scope: 'members:read', label: t('Read members'), description: t('Members and their roles.') },

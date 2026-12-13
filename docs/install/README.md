@@ -39,7 +39,7 @@ traffic.
 
 Why one server covers up to ~50M: 50M events a month average about 20 events/s, and one process sustained
 12,500 events/s (p99 47 ms) in the benchmark, so throughput is not the limit; RAM for ClickHouse and disk are.
-Reports over a month of a 5M site take 0.1–0.7 s. adnek's memory grows with live visits (157 MB idle, 1.5 GB at
+Reports over a month of a 5M website take 0.1–0.7 s. adnek's memory grows with live visits (157 MB idle, 1.5 GB at
 12,500 events/s). ClickHouse stores about 580 bytes per event (5M events/month kept for 25 months ≈ 75 GB). Move to
 Kubernetes for high availability or beyond ~50M, not for speed; the worker's ceiling is ~13–15k events/s per process.
 The tier hardware itself has not been benchmarked yet ([Performance › Not yet measured](../performance.md#not-yet-measured)).

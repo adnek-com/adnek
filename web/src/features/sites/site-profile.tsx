@@ -7,26 +7,25 @@ import { toast } from '@/components/ui/toast'
 import { api, unwrap } from '@/lib/api/client'
 import { t } from '@/lib/i18n'
 import { setLastSite } from '@/lib/last-site'
-import { PROFILES, type ProfileId } from '@/lib/modules'
+import { PRESETS, type PresetId } from '@/lib/modules'
 
 /**
- * "What kind of site is it?": seeds the feature modules and which
- * navigation groups start open. One radio list, one line per profile; everything stays editable in
- * Settings › Features.
+ * "Kind of website" in Add website: the purpose seeds the features once and is not stored
+ * (terminology.md §3). One radio list, one line per preset; everything stays editable in Settings › Features.
  */
-export function ProfilePicker({
+export function PresetPicker({
   value,
   onChange,
 }: {
-  value: ProfileId
-  onChange: (p: ProfileId) => void
+  value: PresetId
+  onChange: (p: PresetId) => void
 }) {
   const id = useId()
   return (
     <fieldset className="flex flex-col gap-1.5" aria-describedby={`${id}-help`}>
-      <legend className="mb-1.5 text-headline text-fg">{t('Kind of site')}</legend>
+      <legend className="mb-1.5 text-headline text-fg">{t('Kind of website')}</legend>
       <div className="flex flex-col rounded-md border">
-        {PROFILES.map((p) => (
+        {PRESETS.map((p) => (
           <label
             key={p.id}
             className="flex min-h-11 cursor-pointer items-baseline gap-3 border-t px-3 py-2 first:border-t-0 has-checked:bg-subtle"
@@ -47,9 +46,7 @@ export function ProfilePicker({
         ))}
       </div>
       <p id={`${id}-help`} className="text-callout text-fg-muted">
-        {t(
-          'Sets the features and which report groups start open. Change both later in Settings › Features.',
-        )}
+        {t('Sets the features to start with. Change them later in Settings › Features.')}
       </p>
     </fieldset>
   )
@@ -128,7 +125,7 @@ export function RelatedSiteHint({ host, orgId }: { host?: string; orgId?: number
               { host, name: site.name },
             )}{' '}
         {t(
-          'A separate site gets its own permissions and reports; combine them later with a roll-up.',
+          'A separate website gets its own permissions and reports; combine them later with a roll-up.',
         )}
       </p>
       <div className="mt-2 flex flex-wrap gap-2">
@@ -136,7 +133,7 @@ export function RelatedSiteHint({ host, orgId }: { host?: string; orgId?: number
           {r.covered ? `Use ${site.name}` : t('Add to {name}', { name: site.name })}
         </Button>
         <Button size="sm" variant="ghost" onClick={() => setDismissed(host)}>
-          {t('Create a separate site')}
+          {t('Create a separate website')}
         </Button>
       </div>
     </Banner>

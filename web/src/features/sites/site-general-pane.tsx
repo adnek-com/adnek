@@ -38,6 +38,7 @@ import { periods, ymd } from '@/lib/dates'
 import { formatCount, formatDayRange, formatRelativeTime, MISSING } from '@/lib/format'
 import { t } from '@/lib/i18n'
 import { currentLocale } from '@/lib/locale'
+import { isAppSite, siteKind } from '@/lib/modules'
 import { useNow } from '@/lib/realtime'
 import { cn } from '@/lib/utils'
 import {
@@ -56,8 +57,8 @@ export function useMayManage(perm: string): boolean {
 }
 
 /**
- * Site › General (settings.md §7, T2): "Site details" is an edit-in-place form group (SaveBar,
- * Ctrl/⌘ S, leave guard), "Data collection", the danger zone, and the aside "About this site".
+ * Site › General (settings.md §7, T2): 'Details' is an edit-in-place form group (SaveBar,
+ * Ctrl/⌘ S, leave guard), "Data collection", the danger zone, and the aside 'About this website'.
  */
 export function GeneralPane() {
   const current = useCurrentSite()
@@ -75,7 +76,7 @@ export function GeneralPane() {
   if (!site || deleted) {
     return <FormPage title={t('General')}>{!sites.isPending && !deleted && <NoSites />}</FormPage>
   }
-  if (site.rollup) {
+  if (site.kind === 'group') {
     return <RollupEditor key={site.id} site={site} onDeleted={() => setDeleted(true)} />
   }
   return <GeneralEditor key={site.id} site={site} onDeleted={() => setDeleted(true)} />
@@ -99,15 +100,15 @@ function NoSites() {
   return (
     <EmptyState
       size="page"
-      title={t('No sites yet')}
+      title={t('No websites or apps yet')}
       action={
         <Button onClick={() => navigate({ to: '/sites/new' })}>
           <Plus aria-hidden="true" />
-          {t('Add site')}
+          {t('Add website')}
         </Button>
       }
     >
-      {t('Add a site to set its name, domain and time zone.')}
+      {t('Add a website or app to set its name and time zone.')}
     </EmptyState>
   )
 }
@@ -136,7 +137,7 @@ function GeneralEditor({ site, onDeleted }: { site: Site; onDeleted: () => void 
   const server = save.error instanceof ApiError && !conflict ? save.error.message : undefined
   const host = normalizeDomain(form.domain)
   const domainError = conflict
-    ? t('{host} already has a site in this organization.', { host: host ?? t('This domain') })
+    ? t('{host} is already in this organization.', { host: host ?? t('This domain') })
     : errors.domain
   const invalid = Boolean(errors.name || domainError || errors.timezone)
   const set = (patch: Partial<SiteForm>) => {
@@ -164,7 +165,7 @@ function GeneralEditor({ site, onDeleted }: { site: Site; onDeleted: () => void 
       },
     )
   }
-  const group = useDirtyGroup(t('Site details'), {
+  const group = useDirtyGroup(t('Details'), {
     dirty,
     onSave: submit,
     onDiscard: () => {
@@ -182,7 +183,7 @@ function GeneralEditor({ site, onDeleted }: { site: Site; onDeleted: () => void 
       banner={server && <Banner tone="danger">{server}</Banner>}
       aside={<AboutSite site={site} />}
     >
-      <Group id="site-details" title={t('Site details')}>
+      <Group id="site-details" title={t('Details')}>
         {canManage ? (
           <>
             <EditRow label={t('Name')} error={errors.name} edited={edited.name}>
@@ -384,7 +385,7 @@ export function EditRow({
   )
 }
 
-/** Aside "About this site": facts, one paragraph, the tracking status line. */
+/** Aside 'About this website': facts, one paragraph, the tracking status line. */
 function AboutSite({ site }: { site: Site }) {
   const tz = site.timezone || 'UTC'
   const now = useNow(30_000)
@@ -410,7 +411,7 @@ function AboutSite({ site }: { site: Site }) {
     : MISSING
   return (
     <Aside
-      title={t('About this site')}
+      title={isAppSite(site) ? t('About this app') : t('About this website')}
       status={
         <p className="flex flex-col gap-0.5">
           <span className="text-fg-muted">
@@ -429,11 +430,11 @@ function AboutSite({ site }: { site: Site }) {
       <FactList
         facts={[
           {
-            label: t('Site ID'),
+            label: t('ID'),
             value: (
               // The copy button leads, so every value ends at the same right edge (B30).
               <span className="-my-1.5 inline-flex items-center gap-1 font-mono">
-                <CopyButton value={String(site.id)} label={t('Copy site ID')} />
+                <CopyButton value={String(site.id)} label={t('Copy ID')} />
                 {site.id}
               </span>
             ),
@@ -470,7 +471,7 @@ function AboutSite({ site }: { site: Site }) {
       />
       <p className="text-callout text-fg-muted">
         {t(
-          'Currency is set when the site is added. Comparisons never reach back before the first event.',
+          'The currency is fixed once added. Comparisons never reach back before the first event.',
         )}
       </p>
     </Aside>
@@ -507,21 +508,29 @@ function CopyButton({ value, label }: { value: string; label: string }) {
   )
 }
 
+/** "Delete website" / "Delete app" / "Delete roll-up": the kind names what goes; `more` adds the dialog ellipsis. */
+const deleteLabel = (site: Site, more = false) =>
+  (more
+    ? { website: t('Delete website…'), app: t('Delete app…'), group: t('Delete roll-up…') }
+    : { website: t('Delete website'), app: t('Delete app'), group: t('Delete roll-up') })[
+    siteKind(site)
+  ]
+
 function Danger({ site, onDeleted }: { site: Site; onDeleted: () => void }) {
   const [open, setOpen] = useState(false)
   return (
     <DangerZone>
       <Row
-        label={t('Delete site')}
+        label={deleteLabel(site)}
         description={
-          site.rollup
+          site.kind === 'group'
             ? t('Deletes the roll-up {name}. Its sites and their data stay.', { name: site.name })
             : t('Deletes {name} with its goals, settings and all collected data.', {
                 name: site.name,
               })
         }
       >
-        <DangerButton onClick={() => setOpen(true)}>{t('Delete site…')}</DangerButton>
+        <DangerButton onClick={() => setOpen(true)}>{deleteLabel(site, true)}</DangerButton>
       </Row>
       {open && <DeleteDialog site={site} onClose={() => setOpen(false)} onDeleted={onDeleted} />}
     </DangerZone>
@@ -598,7 +607,7 @@ function DeleteDialog({
               loading={remove.isPending}
               className={cn(!matches && 'cursor-not-allowed')}
             >
-              {t('Delete site')}
+              {deleteLabel(site)}
             </Button>
           </DialogFooter>
         </form>

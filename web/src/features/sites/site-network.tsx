@@ -19,13 +19,13 @@ import { layoutNetwork, type NetEdge, type NetNode, sankeyRows } from './site-ne
 const MAP_W = 560
 const mapHeight = (w: number) => Math.round(Math.min(320, Math.max(260, w * 0.6)))
 
-/** The site network of an org's sites or a roll-up's members (GET /api/v1/site-network). */
+/** The site network of an org's sites or a roll-up's members (GET /api/v1/own-website-traffic). */
 export function useSiteNetwork(siteIds: number[], period: Period | undefined, timezone: string) {
   return useQuery({
-    queryKey: ['site-network', siteIds, period, timezone],
+    queryKey: ['own-website-traffic', siteIds, period, timezone],
     queryFn: () =>
       unwrap(
-        api.GET('/api/v1/site-network', {
+        api.GET('/api/v1/own-website-traffic', {
           params: {
             query: {
               site_ids: siteIds,
@@ -43,7 +43,7 @@ export function useSiteNetwork(siteIds: number[], period: Period | undefined, ti
 }
 
 const nameOf = (nodes: NetNode[], id: number) =>
-  nodes.find((n) => n.site_id === id)?.name ?? t('Other sites')
+  nodes.find((n) => n.site_id === id)?.name ?? t('Other websites')
 
 /** "Blog → Shop: 312 visits, 18 conversions, 40 outlink clicks, 6.2% of Blog's visits." */
 export function describeEdge(nodes: NetNode[], e: NetEdge): string {
@@ -95,12 +95,12 @@ export function SiteNetwork({
   return (
     <section aria-labelledby="site-network-title" className="mt-8 flex flex-col gap-3">
       <h2 id="site-network-title" className="text-title2 text-fg">
-        {t('Site network')}
+        {t('Traffic between own websites')}
       </h2>
       <CardGrid layout="6-6">
         <Card>
           <CardHeader>
-            <CardTitle as="h3">{t('Between your sites')}</CardTitle>
+            <CardTitle as="h3">{t('Between your websites')}</CardTitle>
             <SegmentedControl
               label={t('Show as')}
               value={view}
@@ -118,14 +118,14 @@ export function SiteNetwork({
               <EmptyState
                 error
                 className="px-0"
-                title={t('The site network couldn’t load.')}
+                title={t('Traffic between own websites couldn’t load.')}
                 onRetry={() => net.refetch()}
                 details={net.error.message}
               />
             ) : edges.length === 0 ? (
               <p className="text-callout text-fg-muted">
                 {t(
-                  'No visits between your sites in this period. Links from one of your sites to another show up here.',
+                  'No visits between your websites in this period. Links from one of your websites to another show up here.',
                 )}
               </p>
             ) : view === 'map' ? (
@@ -140,7 +140,7 @@ export function SiteNetwork({
             <CardTitle as="h3">{t('Where visitors come from')}</CardTitle>
             {real.length > 0 && target && (
               <Select
-                aria-label={t('Site')}
+                aria-label={t('Website or app')}
                 value={String(target.site_id)}
                 onValueChange={(v) => setFocusId(Number(v))}
                 options={real.map((n) => ({ value: String(n.site_id), label: n.name }))}
@@ -154,7 +154,7 @@ export function SiteNetwork({
               <EmptyState
                 error
                 className="px-0"
-                title={t('The site network couldn’t load.')}
+                title={t('Traffic between own websites couldn’t load.')}
                 onRetry={() => net.refetch()}
               />
             ) : target ? (
@@ -223,27 +223,37 @@ export function NetworkMap({
             name: shownNode.name,
             visits: formatCount(shownNode.visits),
             value: arrivals
-              ? t('{count} from your other sites', { count: arrivals })
-              : t('none from your other sites'),
+              ? t('{count} from your other websites', { count: arrivals })
+              : t('none from your other websites'),
           })
         : map.edges.length === 1
-          ? t('{length} strongest connection{value}. Hover or focus a site to see its traffic.', {
-              length: map.edges.length,
-              value:
-                map.hidden > 0 ? `; ${t('{count} more in the table', { count: map.hidden })}` : '',
-            })
-          : t('{length} strongest connections{value}. Hover or focus a site to see its traffic.', {
-              length: map.edges.length,
-              value:
-                map.hidden > 0 ? `; ${t('{count} more in the table', { count: map.hidden })}` : '',
-            })
+          ? t(
+              '{length} strongest connection{value}. Hover or focus a website to see its traffic.',
+              {
+                length: map.edges.length,
+                value:
+                  map.hidden > 0
+                    ? `; ${t('{count} more in the table', { count: map.hidden })}`
+                    : '',
+              },
+            )
+          : t(
+              '{length} strongest connections{value}. Hover or focus a website to see its traffic.',
+              {
+                length: map.edges.length,
+                value:
+                  map.hidden > 0
+                    ? `; ${t('{count} more in the table', { count: map.hidden })}`
+                    : '',
+              },
+            )
   return (
     <div ref={box} className="flex flex-col gap-2">
       <svg
         viewBox={`0 0 ${w} ${h}`}
         className="h-auto w-full overflow-visible"
         aria-label={t(
-          'Map of the traffic between your sites; the table view lists every connection',
+          'Map of the traffic between your websites; the table view lists every connection',
         )}
         onMouseLeave={() => setHl({})}
       >
@@ -365,7 +375,7 @@ function NetworkTable({ nodes, edges }: { nodes: NetNode[]; edges: NetEdge[] }) 
   return (
     <DataTable<Row>
       caption={t(
-        'Traffic between your sites: visits by referrer, their conversions, outlink clicks',
+        'Traffic between your websites: visits by referrer, their conversions, outlink clicks',
       )}
       rows={rows}
       rowId={(r) => r.id}
@@ -542,7 +552,7 @@ function SourcesFlow({
       <figcaption className="flex flex-wrap items-center gap-x-4 gap-y-1 text-callout text-fg-muted">
         <span className="inline-flex items-center gap-1.5">
           <span aria-hidden="true" className="size-2 rounded-full bg-(--series-1)" />
-          {t('Your other sites · {ownShare}', { ownShare: formatPercent(ownShare) })}
+          {t('Own websites · {ownShare}', { ownShare: formatPercent(ownShare) })}
         </span>
         <span className="inline-flex items-center gap-1.5">
           <span aria-hidden="true" className="size-2 rounded-full bg-fg-subtle" />

@@ -41,7 +41,7 @@ function SiteLayout() {
     return (
       <EmptyState
         error
-        title={t("Couldn't load the site")}
+        title={t("Couldn't load the website or app")}
         onRetry={() => sites.refetch()}
         details={sites.error.message}
       />
@@ -51,14 +51,14 @@ function SiteLayout() {
     return (
       <EmptyState
         size="page"
-        title={t('Site not found')}
+        title={t('Website or app not found')}
         action={
           <Link
             to="/sites"
             activeOptions={{ exact: true }}
             className="font-medium text-fg underline underline-offset-[3px]"
           >
-            {t('All sites')}
+            {t('All websites and apps')}
           </Link>
         }
       >

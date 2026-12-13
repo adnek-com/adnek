@@ -21,7 +21,7 @@ const people = (n: number) => t('{count} people', { count: n })
 /** The map's wording for person flows: edges are people, nodes are a site's visitors. */
 const personText: MapText = {
   edge: (nodes, e) => {
-    const name = (id: number) => nodes.find((n) => n.site_id === id)?.name ?? t('Other sites')
+    const name = (id: number) => nodes.find((n) => n.site_id === id)?.name ?? t('Other websites')
     return e.outlinks === 1
       ? t('{name} → {name2}: {people}, {outlinks} step.', {
           name: name(e.from),
@@ -41,8 +41,8 @@ const personText: MapText = {
       name: n.name,
       visits: formatCount(n.visits),
       value: arrivals
-        ? t('{people} came from your other sites', { people: people(arrivals) })
-        : t('none came from your other sites'),
+        ? t('{people} came from your other websites', { people: people(arrivals) })
+        : t('none came from your other websites'),
     }),
   value: (n) => t('{count} visitors', { count: formatCount(n.visits, 'compact') }),
 }

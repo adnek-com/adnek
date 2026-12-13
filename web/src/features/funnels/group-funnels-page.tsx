@@ -115,7 +115,7 @@ function useGroupScope(groupId: number) {
     />
   )
   const crumbs = (last?: string): Crumb[] => [
-    { label: t('All sites'), link: { to: '/sites', search: carry({ ...search }) } },
+    { label: t('All websites and apps'), link: { to: '/sites', search: carry({ ...search }) } },
     ...(g
       ? [
           {
@@ -188,7 +188,7 @@ function GroupGate({
         title={t('Page not found')}
         action={
           <Button asChild>
-            <Link to="/sites">{t('All sites')}</Link>
+            <Link to="/sites">{t('All websites and apps')}</Link>
           </Button>
         }
       />

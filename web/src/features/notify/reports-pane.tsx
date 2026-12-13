@@ -114,7 +114,9 @@ function Reports({ orgId, perms }: { orgId: number; perms: string[] }) {
 
   const siteNames = (r: Report) => {
     const names = r.site_ids.map((id) => orgSites.find((s) => s.id === id)?.name ?? `Site ${id}`)
-    return names.length > 2 ? `${names.length} sites` : names.join(', ')
+    return names.length > 2
+      ? t('{count} websites and apps', { count: names.length })
+      : names.join(', ')
   }
   const columns: DataTableColumn<Report>[] = [
     {
@@ -129,7 +131,7 @@ function Reports({ orgId, perms }: { orgId: number; perms: string[] }) {
         </span>
       ),
     },
-    { id: 'sites', header: t('Sites'), kind: 'dimension', value: siteNames },
+    { id: 'sites', header: t('Websites and apps'), kind: 'dimension', value: siteNames },
     {
       id: 'recipients',
       header: t('Recipients'),
@@ -163,7 +165,7 @@ function Reports({ orgId, perms }: { orgId: number; perms: string[] }) {
     <CollectionPage
       title={t('Scheduled reports')}
       lede={t(
-        'Email a summary of your sites to members every day, week or month. Only aggregated figures are sent.',
+        'Email a summary of your websites and apps to members every day, week or month. Only aggregated figures are sent.',
       )}
       readOnly={!canCreate}
       action={
@@ -183,7 +185,7 @@ function Reports({ orgId, perms }: { orgId: number; perms: string[] }) {
       footnote={
         all.length > 0 &&
         t(
-          'Recipients must be members with a verified email who can read every site of the report; others are skipped and listed in the delivery log.',
+          'Recipients must be members with a verified email who can read every website and app of the report; others are skipped and listed in the delivery log.',
         )
       }
       sheet={
@@ -242,7 +244,7 @@ function Reports({ orgId, perms }: { orgId: number; perms: string[] }) {
         empty={
           all.length === 0 ? (
             <EmptyState title={t('No scheduled reports')}>
-              {t('Send a summary of your sites by email every day, week or month.')}
+              {t('Send a summary of your websites and apps by email every day, week or month.')}
             </EmptyState>
           ) : (
             <EmptyState title={t('No reports match')} />
@@ -290,7 +292,7 @@ function formOf(r: Report | undefined, sites: Site[], me?: number): Form {
 export function reportErrors(f: Form) {
   const e: Partial<Record<'name' | 'sites' | 'sections' | 'members', string>> = {}
   if (!f.name.trim()) e.name = 'Enter a name.'
-  if (f.site_ids.length === 0) e.sites = t('Choose at least one site.')
+  if (f.site_ids.length === 0) e.sites = t('Choose at least one website or app.')
   if (f.sections.length === 0) e.sections = t('Add at least one section.')
   else if (f.sections.some((s) => s.metrics.length === 0 || (s.kind === 'top' && !s.dimension)))
     e.sections = t('Every section needs a metric, and top lists a dimension.')
@@ -373,7 +375,9 @@ function ReportEditor({
       </DialogHeader>
       {!editable && (
         <Banner tone="info">
-          {t('You can view this report. Changing it needs alerts permission on all its sites.')}
+          {t(
+            'You can view this report. Changing it needs alerts permission on all its websites and apps.',
+          )}
         </Banner>
       )}
       {server && <Banner tone="danger">{server.message}</Banner>}
@@ -387,7 +391,7 @@ function ReportEditor({
         />
       </Field>
       <fieldset className="flex min-w-0 flex-col" data-invalid={errors.sites ? true : undefined}>
-        <legend className="mb-1 text-headline text-fg">{t('Sites')}</legend>
+        <legend className="mb-1 text-headline text-fg">{t('Websites and apps')}</legend>
         {sites.map((s) => (
           <CheckRow
             key={s.id}
@@ -456,14 +460,16 @@ function ReportEditor({
         <SwitchRow
           id={`${id}-csv`}
           label={t('Attach CSV files')}
-          description={t('One file per section and site.')}
+          description={t('One file per section and per website or app.')}
           checked={form.csv}
           onChange={(csv) => set({ csv })}
         />
         <SwitchRow
           id={`${id}-pdf`}
           label={t('Attach PDF')}
-          description={t('Every site and section in one print-ready file, with a trend chart.')}
+          description={t(
+            'Every website, app and section in one print-ready file, with a trend chart.',
+          )}
           checked={form.pdf}
           onChange={(pdf) => set({ pdf })}
         />

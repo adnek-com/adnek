@@ -39,7 +39,7 @@ export function SiteGroupsPane() {
 
 function Groups({ orgId, canEdit }: { orgId: number; canEdit: boolean }) {
   const groups = useSiteGroups(orgId)
-  const sites = (useSites().data ?? []).filter((s) => s.org_id === orgId && !s.rollup)
+  const sites = (useSites().data ?? []).filter((s) => s.org_id === orgId && s.kind !== 'group')
   const del = useDeleteSiteGroup(orgId)
   const [sort, setSort] = useState<SortState>({ id: 'name', desc: false })
   const [editing, setEditing] = useState<SiteGroup | 'new'>()
@@ -323,7 +323,7 @@ function GroupDialog({
             />
           </Field>
           <fieldset className="flex flex-col gap-1.5">
-            <legend className="mb-1.5 text-headline text-fg">{t('Sites')}</legend>
+            <legend className="mb-1.5 text-headline text-fg">{t('Websites and apps')}</legend>
             <ul className="flex max-h-56 flex-col overflow-y-auto rounded-md border">
               {sites.map((s, i) => {
                 const why = blocked(s, i)

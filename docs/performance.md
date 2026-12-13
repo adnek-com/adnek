@@ -21,12 +21,12 @@ about 580 bytes per event.
 
 | Report | Time |
 |---|---|
-| Overview KPIs (one site) | 0.68 s |
+| Overview KPIs (one website) | 0.68 s |
 | Session KPIs (bounce rate, visit duration) | 0.24 s |
-| Overview across three sites | 1.65 s |
+| Overview of a group of three websites | 1.65 s |
 
 Closed days are served from validated daily rollups; the open day and breakdowns the rollups do not cover (pages,
-event names, custom properties, filtered views) run live and take longer (1.4–3.5 s at this size). A small site (up to
+event names, custom properties, filtered views) run live and take longer (1.4–3.5 s at this size). A small website (up to
 ~5M events/month) answers month reports in 0.1–0.7 s.
 
 ## Not yet measured

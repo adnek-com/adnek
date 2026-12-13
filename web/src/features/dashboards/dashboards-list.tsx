@@ -115,7 +115,7 @@ export function DashboardsList() {
                 kind: 'dimension',
                 value: (d) => d.visibility,
                 render: (d) =>
-                  `${d.visibility === 'org' ? t('Organization') : t('Only you')}${d.site_id === null ? ` · ${t('all sites')}` : ''}`,
+                  `${d.visibility === 'org' ? t('Organization') : t('Only you')}${d.site_id === null ? ` · ${t('all websites and apps')}` : ''}`,
                 className: 'max-md:hidden',
               },
               {

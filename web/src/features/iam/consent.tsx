@@ -21,9 +21,14 @@ import { CheckRow } from './common'
 const SCOPE_TEXT: Record<string, { label: string; description: string }> = {
   'stats:read': {
     label: t('Read aggregated analytics'),
-    description: t('Reports and statistics of the chosen sites. No data about single visitors.'),
+    description: t(
+      'Reports and statistics of the chosen websites and apps. No data about single visitors.',
+    ),
   },
-  'sites:read': { label: t('See your sites'), description: t('Names, domains and time zones.') },
+  'sites:read': {
+    label: t('See your websites and apps'),
+    description: t('Names, domains and time zones.'),
+  },
   'org:read': { label: t('See the organization'), description: t('Its name and your role.') },
   'visits:read': {
     label: t('Read visitor-level data'),
@@ -99,7 +104,7 @@ export function ConsentForm({ query, d }: { query: string; d: ConsentDetails }) 
       return
     }
     if (approve && siteMode === 'selected' && siteIds.length === 0) {
-      setError(t('Choose at least one site, or allow all sites.'))
+      setError(t('Choose at least one website or app, or allow all.'))
       return
     }
     setBusy(approve ? 'allow' : 'deny')
@@ -261,14 +266,14 @@ export function ConsentForm({ query, d }: { query: string; d: ConsentDetails }) 
             </fieldset>
 
             <fieldset className="flex flex-col gap-2">
-              <legend className="mb-2 text-headline text-fg">{t('Sites')}</legend>
+              <legend className="mb-2 text-headline text-fg">{t('Websites and apps')}</legend>
               <SegmentedControl
-                label={t('Sites')}
+                label={t('Websites and apps')}
                 value={siteMode}
                 onValueChange={setSiteMode}
                 options={[
-                  { value: 'all', label: t('All sites I can access') },
-                  { value: 'selected', label: t('Selected sites') },
+                  { value: 'all', label: t('All websites and apps I can access') },
+                  { value: 'selected', label: t('Selected websites and apps') },
                 ]}
               />
               {siteMode === 'selected' &&

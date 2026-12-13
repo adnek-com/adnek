@@ -49,7 +49,6 @@ export function EcommerceGroup({
   onDelta: (notable: boolean) => void
 }) {
   const page = variant === 'page'
-  // the ecommerce module (it replaced ecommerce_enabled, which mirrors it).
   const enabled = hasModule(site, 'ecommerce')
   const [groupOpen, toggle] = useNavGroup(
     'ecommerce',

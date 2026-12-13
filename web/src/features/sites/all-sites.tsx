@@ -62,7 +62,7 @@ const DROP_FLOOR = 20
 
 /** A site to look at first: never tracked, quiet for 24 h, failed to load, or traffic halved. */
 function needsAttention(r: Row): boolean {
-  if (r.rollup) return false
+  if (r.kind === 'group') return false
   if (r.failed || !r.last_event_at) return true
   if (Date.now() - Date.parse(r.last_event_at) > QUIET_MS) return true
   return (
@@ -96,8 +96,8 @@ function batchesOf(
   const groups = new Map<string, Batch>()
   const out: Batch[] = []
   for (const { site, tz, period, comparison } of per) {
-    const revenue = Boolean(site.ecommerce_enabled)
-    if (site.rollup) {
+    const revenue = Boolean(site.features.includes('ecommerce'))
+    if (site.kind === 'group') {
       out.push({ ids: [site.id], split: false, tz, period, comparison, revenue })
       continue
     }
@@ -137,12 +137,12 @@ function periodsOf(s: Site, search: SiteSearch) {
  * compare, so a site's visitors equal its switcher figure and its Overview KPI.
  */
 export function AllSites() {
-  usePageTitle(t('All sites'))
+  usePageTitle(t('All websites and apps'))
   const navigate = useNavigate()
   const search = useSearch({ strict: false }) as SiteSearch
   const sites = useSites()
   const list = sites.data ?? []
-  const anyEcommerce = list.some((s) => s.ecommerce_enabled)
+  const anyEcommerce = list.some((s) => s.features.includes('ecommerce'))
   const per = list.map((s) => ({ site: s, ...periodsOf(s, search) }))
   // UX-04: one batched query pair per group of sites that share time zone, period and comparison (usually
   // one group), split by the site dimension, instead of three queries per site. Roll-ups span their
@@ -210,7 +210,7 @@ export function AllSites() {
       period,
       comparison,
       firstEventDay,
-      revenue: site.ecommerce_enabled ? got.revenue : undefined,
+      revenue: site.features.includes('ecommerce') ? got.revenue : undefined,
     }
   })
   const [query, setQuery] = useState('')
@@ -239,7 +239,7 @@ export function AllSites() {
   return (
     <Page width="wide">
       <Toolbar
-        title={t('All sites')}
+        title={t('All websites and apps')}
         scope={
           lead && (
             <>
@@ -268,10 +268,15 @@ export function AllSites() {
         actions={
           <>
             <NewRollupButton />
+            <Button asChild>
+              <Link to="/sites/new" search={{ kind: 'app' }}>
+                {t('Add app')}
+              </Link>
+            </Button>
             <Button asChild variant="primary">
               <Link to="/sites/new">
                 <Plus aria-hidden="true" />
-                {t('Add site')}
+                {t('Add website')}
               </Link>
             </Button>
           </>
@@ -280,7 +285,12 @@ export function AllSites() {
       {/* UX-04: an agency triages 40 sites here: find one, or only those that need attention. */}
       {list.length > 0 && (
         <CollectionToolbar
-          search={{ value: query, onChange: setQuery, label: t('Find a site'), rows: list.length }}
+          search={{
+            value: query,
+            onChange: setQuery,
+            label: t('Find a website or app'),
+            rows: list.length,
+          }}
           filter={{
             value: view,
             onChange: setView,
@@ -307,13 +317,13 @@ export function AllSites() {
         {sites.isError ? (
           <EmptyState
             error
-            title={t("The site list couldn't load.")}
+            title={t("The list of websites and apps couldn't load.")}
             onRetry={() => sites.refetch()}
             details={sites.error.message}
           />
         ) : (
           <DataTable<Row>
-            caption={t('All sites, visitors in the selected period')}
+            caption={t('All websites and apps, visitors in the selected period')}
             rows={shown}
             rowId={(r) => String(r.id)}
             loading={sites.isPending}
@@ -328,24 +338,24 @@ export function AllSites() {
             }
             empty={
               rows.length === 0 ? (
-                <EmptyState title={t('No sites yet')}>
-                  {t('Add a site to get its tracking snippet.')}
+                <EmptyState title={t('No websites or apps yet')}>
+                  {t('Add a website or app to get its tracking code.')}
                 </EmptyState>
               ) : view === 'attention' && !needle ? (
                 <EmptyState title={t('Nothing needs attention')}>
                   {t(
-                    'Every site sent events in the last 24 hours and none lost half its visitors.',
+                    'Every website and app sent events in the last 24 hours and none lost half its visitors.',
                   )}
                 </EmptyState>
               ) : (
-                <EmptyState title={t('No matching sites')} />
+                <EmptyState title={t('No matching websites or apps')} />
               )
             }
             listRow={{ trailing: (r) => formatCount(r.visitors) }}
             columns={[
               {
                 id: 'name',
-                header: t('Site'),
+                header: t('Name'),
                 kind: 'dimension',
                 value: (r) => r.name,
                 title: (r) => `${r.name}, ${rollupLabel(r)}`,
@@ -408,7 +418,9 @@ export function AllSites() {
                       value: (r: Row) => r.revenue ?? 0,
                       className: 'max-md:hidden',
                       render: (r: Row) =>
-                        r.ecommerce_enabled ? formatMoney(r.revenue, r.currency, 'kpi') : '–',
+                        r.features.includes('ecommerce')
+                          ? formatMoney(r.revenue, r.currency, 'kpi')
+                          : '–',
                     },
                   ]
                 : []),
@@ -428,7 +440,7 @@ export function AllSites() {
       {/* traffic between the sites (readable ones only). */}
       {lead && (
         <SiteNetwork
-          siteIds={list.filter((s) => !s.rollup).map((s) => s.id)}
+          siteIds={list.filter((s) => s.kind !== 'group').map((s) => s.id)}
           period={lead.period}
           timezone={lead.tz}
         />
@@ -436,7 +448,7 @@ export function AllSites() {
       {/* person-level journeys of each site group. */}
       {lead && (
         <SiteGroupsJourneys
-          sites={list.filter((s) => !s.rollup)}
+          sites={list.filter((s) => s.kind !== 'group')}
           period={lead.period}
           timezone={lead.tz}
         />

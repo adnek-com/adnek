@@ -28,7 +28,7 @@ export function InsightsPage() {
     'visits',
     'pageviews',
     'events',
-    ...(site.ecommerce_enabled ? ['revenue'] : []),
+    ...(site.features.includes('ecommerce') ? ['revenue'] : []),
   ]
   const metric = metrics.includes(search.metric ?? '') ? (search.metric as string) : 'visitors'
   const firstDay = site.first_event_at

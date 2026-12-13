@@ -8,7 +8,7 @@ import { CodeBlock } from '@/components/ui/code-block'
 import { Combobox } from '@/components/ui/combobox'
 import { Field, Input } from '@/components/ui/input'
 import { Stepper } from '@/components/ui/stepper'
-import { ProfilePicker } from '@/features/sites/site-profile'
+import { PresetPicker } from '@/features/sites/site-profile'
 import {
   browserTimeZone,
   currencyOptions,
@@ -19,10 +19,9 @@ import {
   timeZoneOptions,
 } from '@/features/sites/sites-api'
 import { useSnippet } from '@/features/tracking/tracking-api'
-import { ApiError, api, useSiteDetail } from '@/lib/api/client'
+import { ApiError, useSiteDetail } from '@/lib/api/client'
 import { t, tr } from '@/lib/i18n'
 import { setLastSite } from '@/lib/last-site'
-import { PROFILES } from '@/lib/modules'
 import { completeSetup, errorText, login, useSetupStatus } from './api'
 import { AuthLayout, Code } from './auth-layout'
 
@@ -129,7 +128,7 @@ export function SetupWizard({ token: urlToken }: { token?: string }) {
         { id: 'token', label: t('Setup token') },
         { id: 'account', label: t('Your account') },
         { id: 'org', label: t('Organization') },
-        { id: 'site', label: t('First site') },
+        { id: 'site', label: t('First website') },
         { id: 'install', label: t('Install') },
       ]
   const index = Math.max(
@@ -157,6 +156,7 @@ export function SetupWizard({ token: urlToken }: { token?: string }) {
                     domain: host,
                     timezone: s.site.timezone,
                     currency: s.site.currency,
+                    preset: s.site.preset ?? 'blog',
                   }
                 : {}),
             }),
@@ -167,17 +167,6 @@ export function SetupWizard({ token: urlToken }: { token?: string }) {
       setPassword('')
       setConfirm('')
       if (res.site_id) setLastSite(res.site_id)
-      // The setup API creates the site as a website; another kind sets its features right after.
-      // Best effort: Settings › Features can change it any time.
-      const kind = PROFILES.find((p) => p.id === s.site.profile)
-      if (res.site_id && kind && kind.id !== 'website') {
-        await api
-          .PATCH('/api/v1/sites/{id}', {
-            params: { path: { id: res.site_id } },
-            body: { profile: kind.id, modules: kind.modules },
-          })
-          .catch(() => undefined)
-      }
       update({
         step: res.site_id ? 'install' : 'done',
         siteId: res.site_id || undefined,
@@ -437,7 +426,9 @@ function OrgStep({
     >
       <h2 className="text-title2 text-fg">{t('Organization')}</h2>
       <p className="text-body text-fg-muted">
-        {t('Sites, members and API tokens belong to an organization. You can add more later.')}
+        {t(
+          'Websites, apps, members and API tokens belong to an organization. You can add more later.',
+        )}
       </p>
       <Field label={t('Organization name')} error={error}>
         <Input
@@ -503,7 +494,7 @@ function SiteStep({
       }}
       className="flex flex-col gap-4"
     >
-      <h2 className="text-title2 text-fg">{t('First site')}</h2>
+      <h2 className="text-title2 text-fg">{t('First website')}</h2>
       <p className="text-body text-fg-muted">
         {t('The website you want to measure. adnek counts visits without cookies.')}
       </p>
@@ -512,7 +503,7 @@ function SiteStep({
         helper={
           host && host !== form.domain.trim()
             ? t('Saved as {host}', { host })
-            : t('Where the site runs, e.g. shop.example.com. Pasting a URL works too.')
+            : t('Where the website runs, e.g. shop.example.com. Pasting a URL works too.')
         }
         error={shown.domain}
       >
@@ -530,7 +521,7 @@ function SiteStep({
       </Field>
       <Field
         label={t('Name')}
-        helper={t('Shown in the site switcher and reports.')}
+        helper={t('Shown in the switcher and in reports.')}
         error={shown.name}
       >
         <Input value={form.name} onChange={(e) => set({ name: e.target.value })} maxLength={100} />
@@ -563,10 +554,10 @@ function SiteStep({
           emptyText={t('No currency matches')}
         />
       </Field>
-      <ProfilePicker value={form.profile ?? 'website'} onChange={(profile) => set({ profile })} />
+      <PresetPicker value={form.preset ?? 'blog'} onChange={(preset) => set({ preset })} />
       <Actions onBack={onBack}>
         <Button variant="ghost" onClick={onSkip} disabled={busy}>
-          {t('Skip, add a site later')}
+          {t('Skip, add a website or app later')}
         </Button>
         <Button type="submit" variant="primary" loading={busy}>
           {t('Finish setup')}
@@ -607,7 +598,7 @@ function InstallStep({ siteId, domain }: { siteId: number; domain: string }) {
               aria-hidden="true"
               className="size-2 rounded-full bg-fg-subtle motion-safe:animate-pulse-soft"
             />
-            {t('Waiting for the first event… Open your site in another tab.')}
+            {t('Waiting for the first event… Open your website in another tab.')}
           </>
         )}
       </p>

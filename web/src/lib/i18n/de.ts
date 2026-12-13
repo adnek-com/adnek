@@ -17,7 +17,7 @@ export const de: Catalog = {
   'Keyboard shortcuts': 'Tastenkürzel',
   'Help and documentation': 'Hilfe und Dokumentation',
   'Sign out': 'Abmelden',
-  Site: 'Website',
+  'Website or app': 'Website oder App',
   Organization: 'Organisation',
   You: 'Persönlich',
   Overview: 'Übersicht',
@@ -32,7 +32,7 @@ export const de: Catalog = {
   Performance: 'Performance',
   Insights: 'Insights',
   Ecommerce: 'E-Commerce',
-  'All sites': 'Alle Websites',
+  'All websites and apps': 'Alle Websites und Apps',
   'Go to': 'Gehe zu',
   'Switch to {name}': 'Zu {name} wechseln',
   Settings: 'Einstellungen',
@@ -69,27 +69,40 @@ export const de: Catalog = {
   'Search (⌘K)': 'Suche (⌘K)',
   'Search (Ctrl+K)': 'Suche (Strg+K)',
   Tabs: 'Tabs',
-  'Site and reports': 'Website und Berichte',
   Traffic: 'Traffic',
   'Settings (Ctrl+,)': 'Einstellungen (Strg+,)',
   'Figures unavailable.': 'Zahlen nicht verfügbar.',
   Retry: 'Erneut versuchen',
   'All settings': 'Alle Einstellungen',
   'None yet': 'Noch keine',
-  Sites: 'Websites',
+  'Websites and apps': 'Websites und Apps',
   'Page not found': 'Seite nicht gefunden',
   'Nothing lives at {path}': 'Unter {path} gibt es nichts',
   'Go to the {link} or press ⌘K to search.': 'Zur {link} wechseln oder mit ⌘K suchen.',
-  'Choose a site': 'Website wählen',
+  'Choose a website or app': 'Website oder App wählen',
   'Switched to {name}': 'Zu {name} gewechselt',
-  'Filters were cleared because they belong to the previous site.':
-    'Filter wurden entfernt, da sie zur vorherigen Website gehören.',
-  'Switch site': 'Website wechseln',
-  'Find a site…': 'Website suchen …',
-  'No site matches': 'Keine passende Website',
-  'Current site': 'Aktuelle Website',
+  'Filters were cleared because they belong to the previous website or app.':
+    'Filter wurden entfernt, da sie zur vorherigen Website oder App gehören.',
+  'Switch website or app': 'Website oder App wechseln',
+  'Find a website or app…': 'Website oder App suchen …',
+  'No website or app matches': 'Keine passende Website oder App',
+  'Current website or app': 'Aktuelle Website oder App',
   'Tracking code': 'Tracking-Code',
-  'Add site…': 'Website hinzufügen …',
+  'Add website…': 'Website hinzufügen …',
+  'Add app…': 'App hinzufügen …',
+  'All websites and apps · {count}': 'Alle Websites und Apps · {count}',
+  '{count} websites and apps': {
+    one: '{count} Website oder App',
+    other: '{count} Websites und Apps',
+  },
+  'Add your first app': 'Erste App hinzufügen',
+  'Add a website instead': 'Stattdessen Website hinzufügen',
+  'Add an app instead': 'Stattdessen App hinzufügen',
+  'About this app': 'Über diese App',
+  'Delete app': 'App löschen',
+  'Delete app…': 'App löschen …',
+  'Delete roll-up': 'Roll-up löschen',
+  'Delete roll-up…': 'Roll-up löschen …',
   Scope: 'Bereich',
   Breadcrumb: 'Brotkrumen',
   'Add row': 'Zeile hinzufügen',
@@ -127,7 +140,7 @@ export const de: Catalog = {
   "{title} couldn't load.": '{title} konnte nicht geladen werden.',
   Copied: 'Kopiert',
   'Command palette': 'Befehlspalette',
-  'Search reports, sites, actions…': 'Berichte, Websites, Aktionen suchen …',
+  'Search reports, websites, apps, actions…': 'Berichte, Websites, Apps, Aktionen suchen …',
   'No results for "{search}"': 'Keine Treffer für „{search}“',
   'To find data such as a country or a page, open a report and use Filter (F).':
     'Daten wie ein Land oder eine Seite finden sich im jeweiligen Bericht über Filter (F).',
@@ -293,7 +306,7 @@ export const de: Catalog = {
   'script-src {origin}; connect-src {origin}': 'script-src {origin}; connect-src {origin}',
   'Copy CSP sources': 'CSP-Quellen kopieren',
   None: 'Keine',
-  'Static and server-rendered sites': 'Statische und serverseitig gerenderte Websites',
+  'Static and server-rendered websites': 'Statische und serverseitig gerenderte Websites',
   React: 'React',
   'Vite, Create React App, Next.js': 'Vite, Create React App, Next.js',
   'React with Vite or Create React App: put the snippet into index.html. Next.js: load it once in the root layout. Route changes are tracked automatically; don’t send pageviews yourself.':
@@ -306,9 +319,9 @@ export const de: Catalog = {
   'Create a tag of type Custom HTML with this code, set its trigger to All Pages, then submit and publish the container.':
     'Ein Tag vom Typ „Benutzerdefiniertes HTML“ mit diesem Code anlegen, als Trigger „Alle Seiten“ wählen, dann den Container einreichen und veröffentlichen.',
   'Keep an existing matomo.js': 'Bestehendes matomo.js behalten',
-  'Point your Matomo tracker at adnek. The site ID is the adnek site ID ({siteId}); keep loading matomo.js from your Matomo or your own server.':
-    'Den Matomo-Tracker auf adnek richten. Die Site-ID ist die adnek-Website-ID ({siteId}); matomo.js weiter vom eigenen Matomo oder Server laden.',
-  'No sites yet': 'Noch keine Websites',
+  'Point your Matomo tracker at adnek and set its site ID to {siteId}; keep loading matomo.js from your Matomo or your own server.':
+    'Den Matomo-Tracker auf adnek richten und seine Site-ID auf {siteId} setzen; matomo.js weiter vom eigenen Matomo oder Server laden.',
+  'No websites or apps yet': 'Noch keine Websites oder Apps',
   'How to install adnek on {name} and check that events arrive.':
     'So wird adnek auf {name} installiert und der Empfang von Ereignissen geprüft.',
   Install: 'Installieren',
@@ -325,7 +338,7 @@ export const de: Catalog = {
   'Copy consent calls': 'Consent-Aufrufe kopieren',
   'Features in the snippet': 'Funktionen im Snippet',
   features: 'Funktionen',
-  "Web Vitals (Performance), content tracking and the engagement heartbeat (Behavior) follow the site's {link}.":
+  "Web Vitals (Performance), content tracking and the engagement heartbeat (Behavior) follow the website's {link}.":
     'Web Vitals (Performance), Content-Tracking und der Engagement-Heartbeat (Verhalten) folgen den {link} der Website.',
   'Cross-domain linking': 'Domainübergreifende Verknüpfung',
   'Links between {crossDomain} continue consented visits. Set in Privacy.':
@@ -349,9 +362,6 @@ export const de: Catalog = {
   Viewer: 'Betrachter',
   Member: 'Mitglied',
   Billing: 'Abrechnung',
-  'Site admin': 'Website-Admin',
-  'Site analyst': 'Website-Analyst',
-  'Site viewer': 'Website-Betrachter',
   'See the organization and its members’ names': 'Organisation und Namen der Mitglieder sehen',
   'Rename the organization and change its defaults': 'Organisation umbenennen und Standards ändern',
   'Delete the organization': 'Organisation löschen',
@@ -368,10 +378,10 @@ export const de: Catalog = {
   'Use Ask adnek': '„adnek fragen“ nutzen',
   'Configure AI providers and limits': 'KI-Anbieter und Limits konfigurieren',
   'Connect AI assistants (MCP) for themselves': 'KI-Assistenten (MCP) für sich verbinden',
-  'Add sites': 'Websites hinzufügen',
-  'See sites and their tracking code': 'Websites und Tracking-Code sehen',
+  'Add websites and apps': 'Websites und Apps hinzufügen',
+  'See websites, apps and their tracking code': 'Websites, Apps und ihren Tracking-Code sehen',
   'Change tracking settings and exclusions': 'Tracking-Einstellungen und Ausschlüsse ändern',
-  'Delete sites and their data': 'Websites und ihre Daten löschen',
+  'Delete websites, apps and their data': 'Websites, Apps und ihre Daten löschen',
   'Read reports and export data': 'Berichte lesen und Daten exportieren',
   'See visitor-level data (visits log, profiles)':
     'Daten einzelner Besucher sehen (Besuchsprotokoll, Profile)',
@@ -395,7 +405,7 @@ export const de: Catalog = {
     'Ziele, Trichter, Segmente, Dashboards und Anmerkungen.',
   'Send events': 'Ereignisse senden',
   'Server-side tracking and imports.': 'Serverseitiges Tracking und Importe.',
-  'Manage sites': 'Websites verwalten',
+  'Manage websites and apps': 'Websites und Apps verwalten',
   'Tracking settings and exclusions.': 'Tracking-Einstellungen und Ausschlüsse.',
   'Read members': 'Mitglieder lesen',
   'Members and their roles.': 'Mitglieder und ihre Rollen.',
@@ -426,8 +436,8 @@ export const de: Catalog = {
   'Enabled a member': 'Mitglied aktiviert',
   'Removed a member': 'Mitglied entfernt',
   'Changed a member’s role': 'Rolle eines Mitglieds geändert',
-  'Gave site access': 'Website-Zugriff erteilt',
-  'Removed site access': 'Website-Zugriff entzogen',
+  'Gave access to a website or app': 'Zugriff auf Website oder App erteilt',
+  'Removed access to a website or app': 'Zugriff auf Website oder App entzogen',
   'Added a passkey': 'Passkey hinzugefügt',
   'Removed a passkey': 'Passkey entfernt',
   'Renamed a passkey': 'Passkey umbenannt',
@@ -446,9 +456,9 @@ export const de: Catalog = {
   'Deleted a service account': 'Dienstkonto gelöscht',
   'Signed out a session': 'Sitzung abgemeldet',
   'Signed out other sessions': 'Andere Sitzungen abgemeldet',
-  'Added a site': 'Website hinzugefügt',
-  'Changed site settings': 'Website-Einstellungen geändert',
-  'Deleted a site': 'Website gelöscht',
+  'Added a website or app': 'Website oder App hinzugefügt',
+  'Changed settings of a website or app': 'Einstellungen einer Website oder App geändert',
+  'Deleted a website or app': 'Website oder App gelöscht',
   'Created an API token': 'API-Token erstellt',
   'Revoked an API token': 'API-Token widerrufen',
   'Created an account': 'Konto angelegt',
@@ -488,9 +498,9 @@ export const de: Catalog = {
   'Sent a test report': 'Testbericht gesendet',
   'Shared a dashboard': 'Dashboard geteilt',
   'Revoked a dashboard link': 'Dashboard-Link widerrufen',
-  'Deleted a site’s tracked data': 'Erfasste Daten einer Website gelöscht',
+  'Deleted the tracked data of a website or app': 'Erfasste Daten einer Website oder App gelöscht',
   'Changed privacy settings': 'Datenschutzeinstellungen geändert',
-  'Changed site search settings': 'Einstellungen der Website-Suche geändert',
+  'Changed internal search settings': 'Einstellungen der internen Suche geändert',
   'Viewed the instance audit log': 'Instanz-Audit-Log angesehen',
   'Exported the instance audit log': 'Instanz-Audit-Log exportiert',
   'Made someone an instance admin': 'Person zum Instanz-Admin gemacht',
@@ -517,7 +527,7 @@ export const de: Catalog = {
   Success: 'Erfolg',
   Denied: 'Verweigert',
   Failed: 'Fehlgeschlagen',
-  'Site #{id}': 'Website #{id}',
+  'Website or app #{id}': 'Website oder App #{id}',
   'The instance audit log': 'Das Instanz-Audit-Log',
   'The audit log': 'Das Audit-Log',
   'instance administrator rights': 'Rechte als Instanz-Administrator',
@@ -549,9 +559,9 @@ export const de: Catalog = {
   Yes: 'Ja',
   No: 'Nein',
   'Read aggregated analytics': 'Aggregierte Analysen lesen',
-  'Reports and statistics of the chosen sites. No data about single visitors.':
-    'Berichte und Statistiken der gewählten Websites. Keine Daten zu einzelnen Besuchern.',
-  'See your sites': 'Websites sehen',
+  'Reports and statistics of the chosen websites and apps. No data about single visitors.':
+    'Berichte und Statistiken der gewählten Websites und Apps. Keine Daten zu einzelnen Besuchern.',
+  'See your websites and apps': 'Websites und Apps sehen',
   'Names, domains and time zones.': 'Namen, Domains und Zeitzonen.',
   'See the organization': 'Organisation sehen',
   'Its name and your role.': 'Name und eigene Rolle.',
@@ -570,8 +580,8 @@ export const de: Catalog = {
   'Connect an app': 'App verbinden',
   'Choose at least one kind of access, or deny.':
     'Mindestens eine Zugriffsart wählen oder ablehnen.',
-  'Choose at least one site, or allow all sites.':
-    'Mindestens eine Website wählen oder alle erlauben.',
+  'Choose at least one website or app, or allow all.':
+    'Mindestens eine Website oder App wählen oder alle erlauben.',
   '{name} asks for access to your adnek data.': '{name} fragt Zugriff auf adnek-Daten an.',
   App: 'App',
   'Unverified (dynamically registered)': 'Nicht verifiziert (dynamisch registriert)',
@@ -586,8 +596,8 @@ export const de: Catalog = {
   '{description} This data goes to {name} and its AI provider.':
     '{description} Diese Daten gehen an {name} und dessen KI-Anbieter.',
   'Not available to you here: {map}.': 'Hier nicht verfügbar: {map}.',
-  'All sites I can access': 'Alle Websites mit Zugriff',
-  'Selected sites': 'Ausgewählte Websites',
+  'All websites and apps I can access': 'Alle Websites und Apps mit Zugriff',
+  'Selected websites and apps': 'Ausgewählte Websites und Apps',
   'Stay connected for': 'Verbunden bleiben für',
   Deny: 'Ablehnen',
   'Allow access': 'Zugriff erlauben',
@@ -595,11 +605,12 @@ export const de: Catalog = {
     '{name} lässt sich jederzeit unter Einstellungen › Verbundene Apps trennen.',
   'manage everything, including security settings':
     'alles verwalten, auch Sicherheitseinstellungen',
-  'manage sites, members and integrations': 'Websites, Mitglieder und Integrationen verwalten',
+  'manage websites, apps, members and integrations':
+    'Websites, Apps, Mitglieder und Integrationen verwalten',
   'see all reports and build goals, segments and dashboards':
     'alle Berichte sehen und Ziele, Segmente und Dashboards erstellen',
   'see all reports and dashboards': 'alle Berichte und Dashboards sehen',
-  'see the sites that are shared with you': 'die freigegebenen Websites sehen',
+  'see the websites and apps that are shared with you': 'die freigegebenen Websites und Apps sehen',
   'manage the plan and invoices': 'Tarif und Rechnungen verwalten',
   'Invitation not valid': 'Einladung ungültig',
   'This invitation link is wrong, expired, revoked or was already used. Ask the person who invited you for a new one.':
@@ -701,29 +712,25 @@ export const de: Catalog = {
   'Changes saved': 'Änderungen gespeichert',
   'Organization details': 'Organisationsdetails',
   Name: 'Name',
-  'Default site type saved': 'Standard-Website-Typ gespeichert',
   'Couldn’t save': 'Speichern fehlgeschlagen',
-  'New sites': 'Neue Websites',
-  'Default site type': 'Standard-Website-Typ',
-  'Preselected when someone adds a site. Each site keeps its own type and features.':
-    'Vorausgewählt beim Hinzufügen einer Website. Jede Website behält ihren eigenen Typ und ihre Funktionen.',
   'About this organization': 'Über diese Organisation',
   'Organization ID': 'Organisations-ID',
   'Your role': 'Eigene Rolle',
-  'Sites, members, service accounts and tokens belong to one organization. Owners and admins can rename it; only owners can delete it.':
-    'Websites, Mitglieder, Dienstkonten und Tokens gehören zu einer Organisation. Inhaber und Admins können sie umbenennen; löschen können sie nur Inhaber.',
+  'Websites, apps, members, service accounts and tokens belong to one organization. Owners and admins can rename it; only owners can delete it.':
+    'Websites, Apps, Mitglieder, Dienstkonten und Tokens gehören zu einer Organisation. Inhaber und Admins können sie umbenennen; löschen können sie nur Inhaber.',
   'Delete organization': 'Organisation löschen',
-  'Deletes {name} with all its sites, collected data, members’ access and tokens.':
-    'Löscht {name} mit allen Websites, erfassten Daten, Mitgliederzugängen und Tokens.',
+  'Deletes {name} with all its websites, apps, collected data, members’ access and tokens.':
+    'Löscht {name} mit allen Websites, Apps, erfassten Daten, Mitgliederzugängen und Tokens.',
   'Delete organization…': 'Organisation löschen …',
-  'Its sites’ data is being removed.': 'Die Daten der Websites werden entfernt.',
+  'The data of its websites and apps is being removed.':
+    'Die Daten der Websites und Apps werden entfernt.',
   'Delete {name}?': '{name} löschen?',
-  'Every site of {name} and all its data are deleted, and its members, invitations, service accounts and tokens lose access. The audit log is kept. This can’t be undone.':
-    'Alle Websites von {name} und ihre Daten werden gelöscht; Mitglieder, Einladungen, Dienstkonten und Tokens verlieren den Zugriff. Das Audit-Log bleibt erhalten. Dies lässt sich nicht rückgängig machen.',
+  'Every website and app of {name} and all their data are deleted, and its members, invitations, service accounts and tokens lose access. The audit log is kept. This can’t be undone.':
+    'Alle Websites und Apps von {name} und ihre Daten werden gelöscht; Mitglieder, Einladungen, Dienstkonten und Tokens verlieren den Zugriff. Das Audit-Log bleibt erhalten. Dies lässt sich nicht rückgängig machen.',
   'Type “{name}” to confirm': 'Zur Bestätigung „{name}“ eingeben',
   'Create organization': 'Organisation anlegen',
-  'A separate space with its own sites, members and settings. You become its owner.':
-    'Ein eigener Bereich mit eigenen Websites, Mitgliedern und Einstellungen. Wer ihn anlegt, wird Inhaber.',
+  'One per company, with its own websites, apps, members and settings. Agencies create one per client. You become its owner.':
+    'Eine pro Unternehmen, mit eigenen Websites, Apps, Mitgliedern und Einstellungen. Agenturen legen eine pro Kunde an. Wer sie anlegt, wird Inhaber.',
   'the admin or owner role': 'die Rolle Admin oder Inhaber',
   'Members are visible to admins and owners.': 'Mitglieder sind für Admins und Inhaber sichtbar.',
   'Couldn’t change the role of {who}.': 'Die Rolle von {who} ließ sich nicht ändern.',
@@ -745,7 +752,7 @@ export const de: Catalog = {
   'The previous link no longer works.': 'Der vorherige Link funktioniert nicht mehr.',
   'Couldn’t send the invitation': 'Einladung konnte nicht gesendet werden',
   'Role of {name}': 'Rolle von {name}',
-  'No sites': 'Keine Websites',
+  'No websites or apps': 'Keine Websites oder Apps',
   Invited: 'Eingeladen',
   Disabled: 'Deaktiviert',
   'Email unverified': 'E-Mail nicht bestätigt',
@@ -756,14 +763,14 @@ export const de: Catalog = {
   'Copy invite link': 'Einladungslink kopieren',
   Resend: 'Erneut senden',
   'Revoke…': 'Widerrufen …',
-  'Site access…': 'Website-Zugriff …',
+  'Access to single websites and apps…': 'Zugriff auf einzelne Websites und Apps …',
   Enable: 'Aktivieren',
   Disable: 'Deaktivieren',
   'Leave organization…': 'Organisation verlassen …',
   'Remove…': 'Entfernen …',
   'Invite people': 'Personen einladen',
-  'People in {name} and what they can see. Roles apply to every site unless site access is limited.':
-    'Personen in {name} und was sie sehen. Rollen gelten für alle Websites, sofern der Website-Zugriff nicht eingeschränkt ist.',
+  'People in {name} and what they can see. Roles apply to every website and app unless access is limited to single ones.':
+    'Personen in {name} und was sie sehen. Rollen gelten für alle Websites und Apps, sofern der Zugriff nicht auf einzelne beschränkt ist.',
   'Find a person': 'Person suchen',
   All: 'Alle',
   Active: 'Aktiv',
@@ -786,20 +793,21 @@ export const de: Catalog = {
   'Make someone else an owner first': 'Zuerst eine andere Person zum Inhaber machen',
   'is the only owner of {name}. An organization needs at least one owner.':
     'ist der einzige Inhaber von {name}. Eine Organisation braucht mindestens einen Inhaber.',
-  'Site access of {who} saved': 'Website-Zugriff von {who} gespeichert',
-  'Site access of {who}': 'Website-Zugriff von {who}',
-  'Site roles add to the organization role ({roleLabel}); they never take access away. To limit someone to some sites, give them the Member role.':
-    'Website-Rollen ergänzen die Organisationsrolle ({roleLabel}); sie nehmen nie Zugriff weg. Um jemanden auf einzelne Websites zu beschränken, die Rolle Mitglied vergeben.',
-  'Visitor-level data on all sites': 'Daten einzelner Besucher auf allen Websites',
+  'Access of {who} saved': 'Zugriff von {who} gespeichert',
+  '{who}: access to single websites and apps': '{who}: Zugriff auf einzelne Websites und Apps',
+  'Roles for single websites and apps add to the organization role ({roleLabel}); they never take access away. To limit someone to some of them, give them the Member role.':
+    'Rollen für einzelne Websites und Apps ergänzen die Organisationsrolle ({roleLabel}); sie nehmen nie Zugriff weg. Um jemanden auf einige davon zu beschränken, die Rolle Mitglied vergeben.',
+  'Visitor-level data on all websites and apps':
+    'Daten einzelner Besucher auf allen Websites und Apps',
   'Also see the visits log and visitor profiles.':
     'Zusätzlich Besuchsprotokoll und Besucherprofile sehen.',
-  'This organization has no sites yet.': 'Diese Organisation hat noch keine Websites.',
-  'No site role': 'Keine Website-Rolle',
-  'Visitor-level data on this site': 'Daten einzelner Besucher auf dieser Website',
+  'This organization has no websites or apps yet.':
+    'Diese Organisation hat noch keine Websites oder Apps.',
+  'No role': 'Keine Rolle',
   'Leave {name}?': '{name} verlassen?',
   'Remove {who}?': '{who} entfernen?',
-  'You lose access to its sites right away. An admin can invite you again.':
-    'Der Zugriff auf die Websites endet sofort. Ein Admin kann erneut einladen.',
+  'You lose access to its websites and apps right away. An admin can invite you again.':
+    'Der Zugriff auf ihre Websites und Apps endet sofort. Ein Admin kann erneut einladen.',
   '{who} loses access to {name} right away and is signed out everywhere. Their account stays.':
     '{who} verliert sofort den Zugriff auf {name} und wird überall abgemeldet. Das Konto bleibt bestehen.',
   'Leave organization': 'Organisation verlassen',
@@ -814,7 +822,7 @@ export const de: Catalog = {
   'Check {invalid}.': '{invalid} prüfen.',
   'Invite at most {MAX_INVITES} people at once.':
     'Höchstens {MAX_INVITES} Personen auf einmal einladen.',
-  'Choose at least one site.': 'Mindestens eine Website wählen.',
+  'Choose at least one website or app.': 'Mindestens eine Website oder App wählen.',
   'Invitation ready': 'Einladung bereit',
   'This server doesn’t send email. Send this link to {email} yourself; it expires in 7 days.':
     'Dieser Server versendet keine E-Mails. Den Link selbst an {email} senden; er läuft in 7 Tagen ab.',
@@ -839,7 +847,7 @@ export const de: Catalog = {
   '(not an email address)': '(keine E-Mail-Adresse)',
   'Paste a list or separate with commas. Up to {MAX_INVITES} at once.':
     'Liste einfügen oder mit Kommas trennen. Bis zu {MAX_INVITES} auf einmal.',
-  'Choose sites': 'Websites wählen',
+  'Choose websites and apps': 'Websites und Apps wählen',
   'Visitor-level data': 'Daten einzelner Besucher',
   'Also see the visits log and visitor profiles. Off by default.':
     'Zusätzlich Besuchsprotokoll und Besucherprofile sehen. Standardmäßig aus.',
@@ -964,14 +972,14 @@ export const de: Catalog = {
   'Confirmation cancelled.': 'Bestätigung abgebrochen.',
   'Everything, including security settings, billing and deleting the organization. Every organization has at least one owner.':
     'Alles, auch Sicherheitseinstellungen, Abrechnung und das Löschen der Organisation. Jede Organisation hat mindestens einen Inhaber.',
-  'Manages sites, members, service accounts and integrations. Cannot change security settings or delete the organization.':
-    'Verwaltet Websites, Mitglieder, Dienstkonten und Integrationen. Kann keine Sicherheitseinstellungen ändern und die Organisation nicht löschen.',
-  'Sees all reports of all sites and builds goals, funnels, segments, dashboards and alerts. Cannot change tracking settings or members.':
-    'Sieht alle Berichte aller Websites und erstellt Ziele, Trichter, Segmente, Dashboards und Alarme. Kann keine Tracking-Einstellungen oder Mitglieder ändern.',
-  'Sees all reports and dashboards of all sites. Can save personal segments and dashboards.':
-    'Sieht alle Berichte und Dashboards aller Websites. Kann persönliche Segmente und Dashboards speichern.',
-  'Belongs to the organization but only sees the sites that are shared with them.':
-    'Gehört zur Organisation, sieht aber nur freigegebene Websites.',
+  'Manages websites, apps, members, service accounts and integrations. Cannot change security settings or delete the organization.':
+    'Verwaltet Websites, Apps, Mitglieder, Dienstkonten und Integrationen. Kann keine Sicherheitseinstellungen ändern und die Organisation nicht löschen.',
+  'Sees all reports of all websites and apps and builds goals, funnels, segments, dashboards and alerts. Cannot change tracking settings or members.':
+    'Sieht alle Berichte aller Websites und Apps und erstellt Ziele, Trichter, Segmente, Dashboards und Alarme. Kann keine Tracking-Einstellungen oder Mitglieder ändern.',
+  'Sees all reports and dashboards of all websites and apps. Can save personal segments and dashboards.':
+    'Sieht alle Berichte und Dashboards aller Websites und Apps. Kann persönliche Segmente und Dashboards speichern.',
+  'Belongs to the organization but only sees the websites and apps that are shared with them.':
+    'Gehört zur Organisation, sieht aber nur freigegebene Websites und Apps.',
   'Manages plan, invoices and payment details. Sees no analytics data.':
     'Verwaltet Tarif, Rechnungen und Zahlungsdaten. Sieht keine Analysedaten.',
   'Only owners can make someone an owner.': 'Nur Inhaber können andere zu Inhabern machen.',
@@ -986,7 +994,7 @@ export const de: Catalog = {
   'The passwords don’t match.': 'Die Passwörter stimmen nicht überein.',
   'Setup token': 'Setup-Token',
   'Your account': 'Konto',
-  'First site': 'Erste Website',
+  'First website': 'Erste Website',
   'The setup token is wrong or was already used. Copy it again from the server log.':
     'Das Setup-Token ist falsch oder wurde bereits benutzt. Erneut aus dem Server-Log kopieren.',
   'adnek is ready': 'adnek ist bereit',
@@ -1007,8 +1015,8 @@ export const de: Catalog = {
   'Create account': 'Konto anlegen',
   'Name the organization, e.g. your company.':
     'Die Organisation benennen, z. B. nach dem Unternehmen.',
-  'Sites, members and API tokens belong to an organization. You can add more later.':
-    'Websites, Mitglieder und API-Tokens gehören zu einer Organisation. Weitere lassen sich später hinzufügen.',
+  'Websites, apps, members and API tokens belong to an organization. You can add more later.':
+    'Websites, Apps, Mitglieder und API-Tokens gehören zu einer Organisation. Weitere lassen sich später hinzufügen.',
   'Organization name': 'Name der Organisation',
   'e.g. Acme Inc.': 'z. B. Acme GmbH',
   'Enter your password again to finish setup.':
@@ -1018,11 +1026,10 @@ export const de: Catalog = {
     'Die Website, die gemessen werden soll. adnek zählt Besuche ohne Cookies.',
   Domain: 'Domain',
   'Saved as {host}': 'Gespeichert als {host}',
-  'Where the site runs, e.g. shop.example.com. Pasting a URL works too.':
+  'Where the website runs, e.g. shop.example.com. Pasting a URL works too.':
     'Wo die Website läuft, z. B. shop.example.com. Eine URL einfügen geht auch.',
   'e.g. shop.example.com': 'z. B. shop.example.com',
-  'Shown in the site switcher and reports.':
-    'Wird in der Website-Auswahl und in Berichten angezeigt.',
+  'Shown in the switcher and in reports.': 'Wird in der Auswahl und in Berichten angezeigt.',
   'Time zone': 'Zeitzone',
   'Days in reports start at midnight in this zone.':
     'Tage in Berichten beginnen um Mitternacht in dieser Zone.',
@@ -1032,14 +1039,14 @@ export const de: Catalog = {
   'For revenue values of goals and events.': 'Für Umsatzwerte von Zielen und Ereignissen.',
   'Find a currency…': 'Währung suchen …',
   'No currency matches': 'Keine passende Währung',
-  'Skip, add a site later': 'Überspringen, Website später hinzufügen',
+  'Skip, add a website or app later': 'Überspringen, Website oder App später hinzufügen',
   'Finish setup': 'Einrichtung abschließen',
   'Install the snippet': 'Snippet installieren',
   'Add this line to the {code} of every page on {value}.':
     'Diese Zeile in den {code} jeder Seite von {value} einfügen.',
   'Copy snippet': 'Snippet kopieren',
   'First event received. Tracking works.': 'Erstes Ereignis empfangen. Das Tracking funktioniert.',
-  'Waiting for the first event… Open your site in another tab.':
+  'Waiting for the first event… Open your website in another tab.':
     'Warten auf das erste Ereignis … Die Website in einem anderen Tab öffnen.',
   'Protect your account: add a passkey or an authenticator app under Settings › Security.':
     'Konto schützen: unter Einstellungen › Sicherheit einen Passkey oder eine Authenticator-App hinzufügen.',
@@ -1217,7 +1224,7 @@ export const de: Catalog = {
     'Apps mit Erlaubnis, adnek im eigenen Namen zu nutzen, zum Beispiel KI-Assistenten über MCP.',
   'Managing connected apps': 'Verbundene Apps verwalten',
   'Unverified app': 'Nicht verifizierte App',
-  'All your sites': 'Alle eigenen Websites',
+  'All your websites and apps': 'Alle eigenen Websites und Apps',
   'Disconnecting takes effect on the app’s next request.':
     'Das Trennen wirkt ab der nächsten Anfrage der App.',
   'Disconnect…': 'Trennen …',
@@ -1228,24 +1235,25 @@ export const de: Catalog = {
   'It will need your approval again to use {org_name}.':
     'Für {org_name} ist dann erneut eine Zustimmung nötig.',
   Disconnect: 'Trennen',
-  'Add site': 'Website hinzufügen',
+  'Add website': 'Website hinzufügen',
   'Install the snippet to start counting.': 'Snippet installieren, um mit dem Zählen zu beginnen.',
-  'Add your first site': 'Erste Website hinzufügen',
+  'Add your first website': 'Erste Website hinzufügen',
   'adnek counts visits without cookies. Add the website you want to measure; the next step gives you the snippet for its pages.':
     'adnek zählt Besuche ohne Cookies. Die zu messende Website hinzufügen; der nächste Schritt liefert das Snippet für ihre Seiten.',
-  '{host} already has a site in this organization.':
-    '{host} hat bereits eine Website in dieser Organisation.',
+  '{host} is already in this organization.': '{host} ist bereits in dieser Organisation.',
   'What happens next': 'Wie es weitergeht',
-  "You get a one-line snippet for the site's pages. Add it once, before the closing":
+  "You get a one-line snippet for the website's pages. Add it once, before the closing":
     'Es gibt ein einzeiliges Snippet für die Seiten der Website. Einmal einfügen, vor dem schließenden',
-  "The site's Overview waits for the first pageview and confirms it within seconds.":
+  "The website's Overview waits for the first pageview and confirms it within seconds.":
     'Die Übersicht der Website wartet auf den ersten Seitenaufruf und bestätigt ihn binnen Sekunden.',
   'You can change the name, time zone and currency later in Settings › General, and the features in Settings › Features.':
     'Name, Zeitzone und Währung lassen sich später unter Einstellungen › Allgemein ändern, die Funktionen unter Einstellungen › Funktionen.',
-  "The site list couldn't load.": 'Die Website-Liste konnte nicht geladen werden.',
-  'All sites, visitors in the selected period': 'Alle Websites, Besucher im gewählten Zeitraum',
-  'Add a site to get its tracking snippet.':
-    'Website hinzufügen, um ihr Tracking-Snippet zu erhalten.',
+  "The list of websites and apps couldn't load.":
+    'Die Liste der Websites und Apps konnte nicht geladen werden.',
+  'All websites and apps, visitors in the selected period':
+    'Alle Websites und Apps, Besucher im gewählten Zeitraum',
+  'Add a website or app to get its tracking code.':
+    'Website oder App hinzufügen, um ihren Tracking-Code zu erhalten.',
   Visitors: 'Besucher',
   Change: 'Änderung',
   Trend: 'Trend',
@@ -1260,7 +1268,7 @@ export const de: Catalog = {
   'Previous period': 'Vorperiode',
   'Same period last year': 'Vorjahreszeitraum',
   'Roll-ups have no features of their own': 'Roll-ups haben keine eigenen Funktionen',
-  'Update the snippet on your site to apply it.':
+  'Update the snippet on your website to apply it.':
     'Das Snippet auf der Website aktualisieren, damit es wirkt.',
   'Its data is still collected.': 'Die Daten werden weiterhin erfasst.',
   'Couldn’t change {label}': '{label} ließ sich nicht ändern',
@@ -1277,14 +1285,9 @@ export const de: Catalog = {
     'Mit „Snippet“ markierte Funktionen ändern den Tracking-Code: nach einer Änderung {link}.',
   '· snippet': '· Snippet',
   'in the last 30 days — turn it on?': 'in den letzten 30 Tagen – einschalten?',
-  'Site type': 'Website-Typ',
-  'Kind of site': 'Art der Website',
-  'Chosen when the site was added. Sets which navigation groups start open; the features above stay as they are.':
-    'Beim Hinzufügen der Website gewählt. Bestimmt, welche Navigationsgruppen offen starten; die Funktionen oben bleiben unverändert.',
-  'Site type saved': 'Website-Typ gespeichert',
-  'Add a site to set its name, domain and time zone.':
-    'Website hinzufügen, um Name, Domain und Zeitzone festzulegen.',
-  'Site details': 'Website-Details',
+  'Kind of website': 'Art der Website',
+  'Add a website or app to set its name and time zone.':
+    'Website oder App hinzufügen, um Name und Zeitzone festzulegen.',
   'Applies to all reports, including past days.':
     'Gilt für alle Berichte, auch für vergangene Tage.',
   'Records individual visits for the Visits log. Off: only aggregated reports.':
@@ -1297,22 +1300,22 @@ export const de: Catalog = {
   'Couldn’t change the visitor log': 'Besuchsprotokoll ließ sich nicht ändern',
   'Data collection': 'Datenerfassung',
   Edited: 'Bearbeitet',
-  'About this site': 'Über diese Website',
-  'Site ID': 'Website-ID',
-  'Copy site ID': 'Website-ID kopieren',
+  'About this website': 'Über diese Website',
+  ID: 'ID',
+  'Copy ID': 'ID kopieren',
   'First event': 'Erstes Ereignis',
   'Last event': 'Letztes Ereignis',
   'Visits, 30 days': 'Besuche, 30 Tage',
   '{from}, 30 complete days ending yesterday': '{from}, 30 volle Tage bis gestern',
-  'Currency is set when the site is added. Comparisons never reach back before the first event.':
-    'Die Währung wird beim Hinzufügen der Website festgelegt. Vergleiche reichen nie vor das erste Ereignis zurück.',
+  'The currency is fixed once added. Comparisons never reach back before the first event.':
+    'Die Währung steht nach dem Hinzufügen fest. Vergleiche reichen nie vor das erste Ereignis zurück.',
   'Copied to clipboard': 'In die Zwischenablage kopiert',
-  'Delete site': 'Website löschen',
+  'Delete website': 'Website löschen',
   'Deletes the roll-up {name}. Its sites and their data stay.':
     'Löscht das Roll-up {name}. Seine Websites und deren Daten bleiben.',
   'Deletes {name} with its goals, settings and all collected data.':
     'Löscht {name} mit Zielen, Einstellungen und allen erfassten Daten.',
-  'Delete site…': 'Website löschen …',
+  'Delete website…': 'Website löschen …',
   'Its data is being removed; reports no longer include it.':
     'Die Daten werden entfernt; Berichte enthalten sie nicht mehr.',
   'All data of {name} ({domain}) is deleted: every pageview and event, its goals and its privacy settings. This can’t be undone. Export anything you need first.':
@@ -1323,28 +1326,30 @@ export const de: Catalog = {
   Campaigns: 'Kampagnen',
   Websites: 'Websites',
   'Other sources': 'Andere Quellen',
-  'Other sites': 'Andere Websites',
+  'Other websites': 'Andere Websites',
+  'Own websites': 'Eigene Websites',
   '{outlinks} outlink click': '{outlinks} Klick auf ausgehende Links',
   '{outlinks} outlink clicks': '{outlinks} Klicks auf ausgehende Links',
   ", {percent} of {nameOf}'s visits": ', {percent} der Besuche von {nameOf}',
-  'Site network': 'Website-Netzwerk',
-  'Between your sites': 'Zwischen den eigenen Websites',
+  'Traffic between own websites': 'Traffic zwischen eigenen Websites',
+  'Between your websites': 'Zwischen den eigenen Websites',
   'Show as': 'Anzeigen als',
   Map: 'Karte',
-  'The site network couldn’t load.': 'Das Website-Netzwerk konnte nicht geladen werden.',
-  'No visits between your sites in this period. Links from one of your sites to another show up here.':
+  'Traffic between own websites couldn’t load.':
+    'Der Traffic zwischen eigenen Websites konnte nicht geladen werden.',
+  'No visits between your websites in this period. Links from one of your websites to another show up here.':
     'Keine Besuche zwischen den eigenen Websites in diesem Zeitraum. Links von einer eigenen Website zu einer anderen erscheinen hier.',
   'Where visitors come from': 'Woher Besucher kommen',
   '{name}: {visits} visits, {value}.': '{name}: {visits} Besuche, {value}.',
-  '{length} strongest connection{value}. Hover or focus a site to see its traffic.':
+  '{length} strongest connection{value}. Hover or focus a website to see its traffic.':
     '{length} stärkste Verbindung{value}. Für den Traffic eine Website mit der Maus oder dem Fokus wählen.',
-  '{length} strongest connections{value}. Hover or focus a site to see its traffic.':
+  '{length} strongest connections{value}. Hover or focus a website to see its traffic.':
     '{length} stärkste Verbindungen{value}. Für den Traffic eine Website mit der Maus oder dem Fokus wählen.',
-  'Map of the traffic between your sites; the table view lists every connection':
+  'Map of the traffic between your websites; the table view lists every connection':
     'Karte des Traffics zwischen den eigenen Websites; die Tabellenansicht listet jede Verbindung',
   '{name}, {visits} visits': '{name}, {visits} Besuche',
   '{visits} visits': '{visits} Besuche',
-  'Traffic between your sites: visits by referrer, their conversions, outlink clicks':
+  'Traffic between your websites: visits by referrer, their conversions, outlink clicks':
     'Traffic zwischen den eigenen Websites: Besuche nach Verweis, Conversions, Klicks auf ausgehende Links',
   From: 'Von',
   To: 'Nach',
@@ -1354,10 +1359,10 @@ export const de: Catalog = {
   'Click-through': 'Durchklickrate',
   'No visits to {name} in this period.': 'Keine Besuche auf {name} in diesem Zeitraum.',
   '{total} visits': '{total} Besuche',
-  'Your other sites · {ownShare}': 'Andere eigene Websites · {ownShare}',
+  'Own websites · {ownShare}': 'Eigene Websites · {ownShare}',
   'External sources': 'Externe Quellen',
-  'Sets the features and which report groups start open. Change both later in Settings › Features.':
-    'Legt die Funktionen fest und welche Berichtsgruppen offen starten. Beides später unter Einstellungen › Funktionen änderbar.',
+  'Sets the features to start with. Change them later in Settings › Features.':
+    'Legt die Funktionen für den Start fest. Später unter Einstellungen › Funktionen änderbar.',
   '{host} added to {name}': '{host} zu {name} hinzugefügt',
   "Add {name}'s snippet to the pages on {host}.":
     'Das Snippet von {name} in die Seiten auf {host} einfügen.',
@@ -1367,14 +1372,14 @@ export const de: Catalog = {
     '{name} zählt {host} bereits: dort sein Snippet einfügen, dann funktionieren Journeys, Trichter und Übergänge über beide hinweg.',
   'Add {host} as a host of {name}: journeys, funnels and transitions then work across both.':
     '{host} als Host von {name} hinzufügen: Journeys, Trichter und Übergänge funktionieren dann über beide hinweg.',
-  'A separate site gets its own permissions and reports; combine them later with a roll-up.':
+  'A separate website gets its own permissions and reports; combine them later with a roll-up.':
     'Eine separate Website erhält eigene Berechtigungen und Berichte; später lassen sie sich per Roll-up kombinieren.',
   'Add to {name}': 'Zu {name} hinzufügen',
-  'Create a separate site': 'Separate Website anlegen',
+  'Create a separate website': 'Separate Website anlegen',
   'What can an {role} do?': 'Was darf {role}?',
   'What can a {role} do?': 'Was darf {role}?',
-  'Everything that changes how your sites are tracked, who can see them, and how adnek looks for you.':
-    'Alles, was das Tracking der Websites, den Zugriff darauf und die Darstellung von adnek bestimmt.',
+  'Everything that changes how your websites and apps are tracked, who can see them, and how adnek looks for you.':
+    'Alles, was das Tracking der Websites und Apps, den Zugriff darauf und die Darstellung von adnek bestimmt.',
   'Account: {line1}{value}': 'Konto: {line1}{value}',
   'Ctrl ,': 'Strg ,',
   'Add member': 'Mitglied hinzufügen',
@@ -1434,8 +1439,8 @@ export const de: Catalog = {
   'Install snippet': 'Snippet installieren',
   'First pageview': 'Erster Seitenaufruf',
   'This domain': 'Diese Domain',
-  'site search': 'Website-Suche',
-  'site searches': 'Website-Suchen',
+  'internal search': 'interne Suche',
+  'internal searches': 'interne Suchen',
   'content view': 'Content-Ansicht',
   'content views': 'Content-Ansichten',
   'page load': 'Seitenladevorgang',
@@ -1637,7 +1642,7 @@ export const de: Catalog = {
   '“{name}” created': '„{name}“ angelegt',
   "Couldn't duplicate": 'Duplizieren fehlgeschlagen',
   Duplicate: 'Duplizieren',
-  'All sites · showing {name}': 'Alle Websites · zeigt {name}',
+  'All websites and apps · showing {name}': 'Alle Websites und Apps · zeigt {name}',
   'Add your first widget': 'Erstes Widget hinzufügen',
   'No widgets yet': 'Noch keine Widgets',
   'Choose Edit to add key metrics, charts, top lists and notes.':
@@ -1656,8 +1661,8 @@ export const de: Catalog = {
   'Rename dashboard': 'Dashboard umbenennen',
   Type: 'Typ',
   Preview: 'Vorschau',
-  "Shows the site's active goals; add goals in Settings › Goals.":
-    'Zeigt die aktiven Ziele der Website; Ziele unter Einstellungen › Ziele hinzufügen.',
+  'Shows the active goals; add goals in Settings › Goals.':
+    'Zeigt die aktiven Ziele; Ziele unter Einstellungen › Ziele hinzufügen.',
   "Couldn't create the dashboard": 'Dashboard ließ sich nicht anlegen',
   'Untitled dashboard': 'Unbenanntes Dashboard',
   'Untitled dashboard {n}': 'Unbenanntes Dashboard {n}',
@@ -1694,8 +1699,8 @@ export const de: Catalog = {
   'Copy embed code': 'Einbettungscode kopieren',
   'Create another': 'Weiteren erstellen',
   Period: 'Zeitraum',
-  'Rolls forward every day, in the site time zone.':
-    'Rückt täglich weiter, in der Zeitzone der Website.',
+  'Rolls forward every day, in the time zone of the reports.':
+    'Rückt täglich weiter, in der Zeitzone der Berichte.',
   'Link expires': 'Link läuft ab',
   'In 7 days': 'In 7 Tagen',
   'In 30 days': 'In 30 Tagen',
@@ -1704,10 +1709,10 @@ export const de: Catalog = {
   'Compare with': 'Vergleichen mit',
   'Last year': 'Vorjahr',
   'Apply the current filters{span}': 'Aktuelle Filter anwenden{span}',
-  'Only the sites you list may show it in an iframe.':
+  'Only the websites you list may show it in an iframe.':
     'Nur die aufgeführten Websites dürfen es in einem iframe zeigen.',
   'Allow embedding on other websites{span}': 'Einbetten auf anderen Websites erlauben{span}',
-  'Allowed sites': 'Erlaubte Websites',
+  'Allowed websites': 'Erlaubte Websites',
   'One origin per line, e.g. https://example.com or https://*.example.com (max 10).':
     'Ein Origin pro Zeile, z. B. https://example.com oder https://*.example.com (max. 10).',
   'Creating…': 'Wird erstellt …',
@@ -1959,8 +1964,7 @@ export const de: Catalog = {
   'No other pages between two steps.': 'Keine anderen Seiten zwischen zwei Schritten.',
   'Steps must follow each other directly{span}': 'Schritte müssen direkt aufeinander folgen{span}',
   'Complete the steps to see a preview.': 'Schritte vervollständigen, um eine Vorschau zu sehen.',
-  'The preview appears once the site has data.':
-    'Die Vorschau erscheint, sobald die Website Daten hat.',
+  'The preview appears once there is data.': 'Die Vorschau erscheint, sobald Daten vorliegen.',
   'Save or discard your changes first.': 'Zuerst Änderungen speichern oder verwerfen.',
   'Restoring lists it again.': 'Wiederherstellen listet ihn wieder auf.',
   'Archiving hides it from the list; nothing is lost.':
@@ -2057,8 +2061,8 @@ export const de: Catalog = {
     'Conversion = abgeschlossen ÷ eingetreten, für Besuche im gewählten Zeitraum.',
   'Funnel not found': 'Trichter nicht gefunden',
   'All funnels': 'Alle Trichter',
-  'It was deleted or belongs to another site.':
-    'Er wurde gelöscht oder gehört zu einer anderen Website.',
+  'It was deleted or belongs to another website or app.':
+    'Er wurde gelöscht oder gehört zu einer anderen Website oder App.',
   Archived: 'Archiviert',
   'Edit funnel': 'Trichter bearbeiten',
   'A step uses a goal that no longer exists.':
@@ -2084,7 +2088,7 @@ export const de: Catalog = {
     '{stepRule} ist keine einzelne Seite, daher lassen sich die nächsten Seiten hier nicht auflisten.',
   'After {page}, all visits that saw it went to:':
     'Nach {page} gingen alle Besuche dieser Seite zu:',
-  'Left the site': 'Website verlassen',
+  Exited: 'Ausgestiegen',
   'By {dimensionName}': 'Nach {dimensionName}',
   'Funnel by {dimensionName}': 'Trichter nach {dimensionName}',
   'Top 10 values by entered. Step columns: share of entered that reached the step.':
@@ -2174,8 +2178,8 @@ export const de: Catalog = {
   'Find an alert': 'Alarm suchen',
   Firing: 'Ausgelöst',
   Paused: 'Pausiert',
-  'Alerts check complete periods in the site’s time zone, about 10 minutes after the period ends.':
-    'Alarme prüfen abgeschlossene Zeiträume in der Zeitzone der Website, etwa 10 Minuten nach Ende des Zeitraums.',
+  'Alerts check complete periods in the time zone of the website or app, about 10 minutes after the period ends.':
+    'Alarme prüfen abgeschlossene Zeiträume in der Zeitzone der Website oder App, etwa 10 Minuten nach Ende des Zeitraums.',
   'Alerts of {name}': 'Alarme von {name}',
   'No alerts yet': 'Noch keine Alarme',
   'An alert emails or posts when a number crosses a line you set.':
@@ -2187,8 +2191,8 @@ export const de: Catalog = {
   Condition: 'Bedingung',
   'vs previous': 'ggü. vorherigem',
   per: 'pro',
-  'Complete periods in the site’s time zone. A rise or fall compares with the period before.':
-    'Abgeschlossene Zeiträume in der Zeitzone der Website. Anstieg oder Rückgang wird mit dem vorherigen Zeitraum verglichen.',
+  'Complete periods in the time zone of the website or app. A rise or fall compares with the period before.':
+    'Abgeschlossene Zeiträume in der Zeitzone der Website oder App. Anstieg oder Rückgang wird mit dem vorherigen Zeitraum verglichen.',
   'Only for': 'Nur für',
   'All visits': 'Alle Besuche',
   'Custom filter': 'Eigener Filter',
@@ -2258,8 +2262,8 @@ export const de: Catalog = {
   'Verify the adnek-Signature header: HMAC-SHA256 of “timestamp.body” (docs/api-and-mcp.md).':
     'Header adnek-Signature prüfen: HMAC-SHA256 von „timestamp.body“ (docs/api-and-mcp.md).',
   'Add a notification channel': 'Benachrichtigungskanal hinzufügen',
-  'Alerts of any site in this organization can post to it.':
-    'Alarme jeder Website dieser Organisation können hierhin senden.',
+  'Alerts of any website or app in this organization can post to it.':
+    'Alarme jeder Website und App dieser Organisation können hierhin senden.',
   'A channel with this name already exists.': 'Ein Kanal mit diesem Namen existiert bereits.',
   'e.g. #ops': 'z. B. #ops',
   'Webhook URL': 'Webhook-URL',
@@ -2342,18 +2346,18 @@ export const de: Catalog = {
   'Daily · {at}': 'Täglich · {at}',
   Recipients: 'Empfänger',
   'Last sent': 'Zuletzt gesendet',
-  'Email a summary of your sites to members every day, week or month. Only aggregated figures are sent.':
-    'Eine Zusammenfassung der Websites täglich, wöchentlich oder monatlich per E-Mail an Mitglieder senden. Nur aggregierte Zahlen werden versendet.',
+  'Email a summary of your websites and apps to members every day, week or month. Only aggregated figures are sent.':
+    'Eine Zusammenfassung der Websites und Apps täglich, wöchentlich oder monatlich per E-Mail an Mitglieder senden. Nur aggregierte Zahlen werden versendet.',
   'New report': 'Neuer Bericht',
   'Find a report': 'Bericht suchen',
-  'Recipients must be members with a verified email who can read every site of the report; others are skipped and listed in the delivery log.':
-    'Empfänger müssen Mitglieder mit bestätigter E-Mail sein, die jede Website des Berichts lesen dürfen; andere werden übersprungen und im Zustellprotokoll aufgeführt.',
+  'Recipients must be members with a verified email who can read every website and app of the report; others are skipped and listed in the delivery log.':
+    'Empfänger müssen Mitglieder mit bestätigter E-Mail sein, die jede Website und App des Berichts lesen dürfen; andere werden übersprungen und im Zustellprotokoll aufgeführt.',
   'No scheduled reports': 'Keine geplanten Berichte',
-  'Send a summary of your sites by email every day, week or month.':
-    'Eine Zusammenfassung der Websites täglich, wöchentlich oder monatlich per E-Mail senden.',
+  'Send a summary of your websites and apps by email every day, week or month.':
+    'Eine Zusammenfassung der Websites und Apps täglich, wöchentlich oder monatlich per E-Mail senden.',
   'No reports match': 'Keine passenden Berichte',
-  'You can view this report. Changing it needs alerts permission on all its sites.':
-    'Dieser Bericht ist nur lesbar. Ändern erfordert die Alarm-Berechtigung auf allen seinen Websites.',
+  'You can view this report. Changing it needs alerts permission on all its websites and apps.':
+    'Dieser Bericht ist nur lesbar. Ändern erfordert die Alarm-Berechtigung auf allen seinen Websites und Apps.',
   'e.g. Monday digest': 'z. B. Montags-Zusammenfassung',
   Schedule: 'Zeitplan',
   Frequency: 'Häufigkeit',
@@ -2361,10 +2365,10 @@ export const de: Catalog = {
   'Daily reports cover yesterday. Weekly reports cover Monday–Sunday and send on Monday. Monthly reports cover the previous month and send on the 1st.':
     'Tägliche Berichte umfassen gestern. Wöchentliche umfassen Montag–Sonntag und kommen am Montag. Monatliche umfassen den Vormonat und kommen am 1.',
   'Attach CSV files': 'CSV-Dateien anhängen',
-  'One file per section and site.': 'Eine Datei pro Abschnitt und Website.',
+  'One file per section and per website or app.': 'Eine Datei pro Abschnitt und Website oder App.',
   'Attach PDF': 'PDF anhängen',
-  'Every site and section in one print-ready file, with a trend chart.':
-    'Alle Websites und Abschnitte in einer druckfertigen Datei, mit Trenddiagramm.',
+  'Every website, app and section in one print-ready file, with a trend chart.':
+    'Alle Websites, Apps und Abschnitte in einer druckfertigen Datei, mit Trenddiagramm.',
   'Paused reports keep their settings.': 'Pausierte Berichte behalten ihre Einstellungen.',
   'Email preview': 'E-Mail-Vorschau',
   'Refresh preview': 'Vorschau aktualisieren',
@@ -2427,7 +2431,7 @@ export const de: Catalog = {
   'Add this snippet to the': 'Dieses Snippet einfügen in den',
   'of every page on {domain}. Cookieless by default. Check with your data protection officer whether your setup needs consent.':
     'jeder Seite von {domain}. Standardmäßig ohne Cookies. Mit dem Datenschutzbeauftragten klären, ob das Setup eine Einwilligung braucht.',
-  'Listening for events from {domain}… Open your site in another tab.':
+  'Listening for events from {domain}… Open your website in another tab.':
     'Warten auf Ereignisse von {domain} … Die Website in einem anderen Tab öffnen.',
   'Visitor ID': 'Besucher-ID',
   'The 16-character ID in the visitor’s browser (localStorage “adnek_vid”, only after consent), or a visitor key copied from the visits log.':
@@ -2488,15 +2492,15 @@ export const de: Catalog = {
   'How it works': 'So funktioniert es',
   Searches: 'Suchen',
   Exports: 'Exporte',
-  'IP addresses are never stored, so they can’t be searched. Cookieless visits carry no ID of the person; they are found only through a user ID or a property your site sent.':
-    'IP-Adressen werden nie gespeichert und lassen sich daher nicht durchsuchen. Besuche ohne Cookies tragen keine ID der Person; sie werden nur über eine User-ID oder eine von der Website gesendete Eigenschaft gefunden.',
+  'IP addresses are never stored, so they can’t be searched. Cookieless visits carry no ID of the person; they are found only through a user ID or a property your website or app sent.':
+    'IP-Adressen werden nie gespeichert und lassen sich daher nicht durchsuchen. Besuche ohne Cookies tragen keine ID der Person; sie werden nur über eine User-ID oder eine von der Website oder App gesendete Eigenschaft gefunden.',
   'Compliance preset': 'Compliance-Vorgabe',
-  'A preset sets retention, consent, location and visitor signals together. Changing one of them later makes the site Custom.':
-    'Eine Vorgabe setzt Aufbewahrung, Einwilligung, Standort und Besuchersignale gemeinsam. Eine spätere Änderung macht die Website „Benutzerdefiniert“.',
+  'A preset sets retention, consent, location and visitor signals together. Changing one of them later makes the settings Custom.':
+    'Eine Vorgabe setzt Aufbewahrung, Einwilligung, Standort und Besuchersignale gemeinsam. Eine spätere Änderung macht die Einstellungen „Benutzerdefiniert“.',
   'Couldn’t apply: {error}': 'Anwenden fehlgeschlagen: {error}',
   Preset: 'Vorgabe',
   '· current': '· aktuell',
-  'What changes on this site': 'Was sich auf dieser Website ändert',
+  'What changes': 'Was sich ändert',
   'Nothing changes.': 'Nichts ändert sich.',
   'Data older than {target} months is deleted within a day. This can’t be undone.':
     'Daten älter als {target} Monate werden binnen eines Tages gelöscht. Dies lässt sich nicht rückgängig machen.',
@@ -2509,7 +2513,8 @@ export const de: Catalog = {
   '25 months': '25 Monate',
   '37 months': '37 Monate',
   Forever: 'Unbegrenzt',
-  'Data is kept until you delete the site.': 'Daten bleiben bis zum Löschen der Website erhalten.',
+  'Data is kept until you delete the website or app.':
+    'Daten bleiben bis zum Löschen der Website oder App erhalten.',
   'Data older than {m} months is deleted daily. Deleted data cannot be restored.':
     'Daten älter als {m} Monate werden täglich gelöscht. Gelöschte Daten lassen sich nicht wiederherstellen.',
   'Allowed hosts': 'Erlaubte Hosts',
@@ -2532,7 +2537,7 @@ export const de: Catalog = {
     'Kein Parametername. Nur den Namen eingeben, z. B. gclid.',
   'Couldn’t load the privacy settings.': 'Datenschutzeinstellungen konnten nicht geladen werden.',
   'Edit allowed hosts': 'Erlaubte Hosts bearbeiten',
-  'Pages on {domain} and its subdomains are always allowed. Add other hosts that send events for this site, e.g. a staging host or localhost; each includes its subdomains.':
+  'Pages on {domain} and its subdomains are always allowed. Add other hosts that send events for this website, e.g. a staging host or localhost; each includes its subdomains.':
     'Seiten auf {domain} und Subdomains sind immer erlaubt. Weitere Hosts hinzufügen, die Ereignisse für diese Website senden, z. B. einen Staging-Host oder localhost; jeder schließt seine Subdomains ein.',
   'Edit excluded IP addresses': 'Ausgeschlossene IP-Adressen bearbeiten',
   'Requests from these addresses or ranges are not counted, e.g. your office.':
@@ -2596,8 +2601,8 @@ export const de: Catalog = {
   'DNT/GPC visits': 'DNT/GPC-Besuche',
   'Device storage': 'Gerätespeicher',
   'Consented visits': 'Besuche mit Einwilligung',
-  'Retention applies to all data of this site; the other settings only to new data.':
-    'Die Aufbewahrung gilt für alle Daten dieser Website, die übrigen Einstellungen nur für neue Daten.',
+  'Retention applies to all stored data; the other settings only to new data.':
+    'Die Aufbewahrung gilt für alle gespeicherten Daten, die übrigen Einstellungen nur für neue Daten.',
   Add: 'Hinzufügen',
   ' Needs consent, so it has no effect while consent is ignored.':
     ' Erfordert Einwilligung und wirkt daher nicht, solange Einwilligung ignoriert wird.',
@@ -2818,8 +2823,8 @@ export const de: Catalog = {
   'Save group': 'Gruppe speichern',
   'Create group': 'Gruppe anlegen',
   'Property key': 'Eigenschaftsschlüssel',
-  'Name the custom properties your site sends with its events and pageviews. Reports show them under Traffic › Custom dimensions, including past data.':
-    'Die eigenen Eigenschaften benennen, die die Website mit Ereignissen und Seitenaufrufen sendet. Berichte zeigen sie unter Traffic › Eigene Dimensionen, auch für vergangene Daten.',
+  'Name the custom properties your website or app sends with its events and pageviews. Reports show them under Traffic › Custom dimensions, including past data.':
+    'Die eigenen Eigenschaften benennen, die die Website oder App mit Ereignissen und Seitenaufrufen sendet. Berichte zeigen sie unter Traffic › Eigene Dimensionen, auch für vergangene Daten.',
   'New dimension': 'Neue Dimension',
   Inactive: 'Inaktiv',
   'Send values with': 'Werte senden mit',
@@ -2830,13 +2835,13 @@ export const de: Catalog = {
   'Send a property such as': 'Eine Eigenschaft senden wie',
   'with your events, then name it here.': 'mit den Ereignissen, dann hier benennen.',
   'New custom dimension': 'Neue eigene Dimension',
-  'Reads a property your site already sends; past data is included.':
-    'Liest eine Eigenschaft, die die Website bereits sendet; vergangene Daten sind enthalten.',
+  'Reads a property your website or app already sends; past data is included.':
+    'Liest eine Eigenschaft, die die Website oder App bereits sendet; vergangene Daten sind enthalten.',
   'e.g. Plan': 'z. B. Tarif',
   'The key sent by the tracker, e.g. plan, or dimension1 from Matomo.':
     'Der vom Tracker gesendete Schlüssel, z. B. plan, oder dimension1 aus Matomo.',
-  'This site already has a dimension with this name or key.':
-    'Diese Website hat bereits eine Dimension mit diesem Namen oder Schlüssel.',
+  'A dimension with this name or key already exists.':
+    'Eine Dimension mit diesem Namen oder Schlüssel gibt es bereits.',
   'e.g. plan': 'z. B. plan',
   'Optional. Shown with the report.': 'Optional. Wird mit dem Bericht angezeigt.',
   'Show in reports': 'In Berichten anzeigen',
@@ -2846,8 +2851,8 @@ export const de: Catalog = {
     '{name} löschen? Die gespeicherten Werte bleiben bei den Ereignissen.',
   'Create dimension': 'Dimension anlegen',
   'Settings › Custom dimensions': 'Einstellungen › Eigene Dimensionen',
-  'Name a property your site sends, such as a plan or a page category, in {link}. Its report includes past data.':
-    'Eine Eigenschaft, die die Website sendet, etwa einen Tarif oder eine Seitenkategorie, unter {link} benennen. Ihr Bericht enthält vergangene Daten.',
+  'Name a property your website or app sends, such as a plan or a page category, in {link}. Its report includes past data.':
+    'Eine Eigenschaft, die die Website oder App sendet, etwa einen Tarif oder eine Seitenkategorie, unter {link} benennen. Ihr Bericht enthält vergangene Daten.',
   Good: 'Gut',
   'Needs improvement': 'Verbesserungsbedarf',
   Poor: 'Schlecht',
@@ -2874,8 +2879,8 @@ export const de: Catalog = {
   'Core Web Vitals per page': 'Core Web Vitals pro Seite',
   'Page loads': 'Seitenladevorgänge',
   'No page loads measured': 'Keine Seitenladevorgänge gemessen',
-  'Site search': 'Website-Suche',
-  'Site search parameters saved': 'Parameter der Website-Suche gespeichert',
+  'Internal search': 'Interne Suche',
+  'Internal search parameters saved': 'Parameter der internen Suche gespeichert',
   'Search detection off': 'Sucherkennung aus',
   'Search parameters': 'Suchparameter',
   'A pageview whose URL has one of these with a value is a search on {domain}. Empty: no detection.':
@@ -2892,12 +2897,12 @@ export const de: Catalog = {
   '{count} pageview, {shareText} of {total}': '{count} Seitenaufruf, {shareText} von {total}',
   '{count} pageviews, {shareText} of {total}': '{count} Seitenaufrufe, {shareText} von {total}',
   'Entered on {focus} from {label}: {n}.': 'Auf {focus} eingestiegen von {label}: {n}.',
-  'From site search to {focus}: {n}.': 'Von der Website-Suche zu {focus}: {n}.',
+  'From internal search to {focus}: {n}.': 'Von der internen Suche zu {focus}: {n}.',
   'From {label} to {focus}: {n}.': 'Von {label} zu {focus}: {n}.',
-  'Left the site after {focus}: {n}.': 'Website nach {focus} verlassen: {n}.',
+  'Exited after {focus}: {n}.': 'Nach {focus} ausgestiegen: {n}.',
   'From {focus} to other websites: {n}.': 'Von {focus} zu anderen Websites: {n}.',
   'From {focus} to a download: {n}.': 'Von {focus} zu einem Download: {n}.',
-  'From {focus} to site search: {n}.': 'Von {focus} zur Website-Suche: {n}.',
+  'From {focus} to internal search: {n}.': 'Von {focus} zur internen Suche: {n}.',
   'From {focus} to {label}: {n}.': 'Von {focus} zu {label}: {n}.',
   '{total} pageview': '{total} Seitenaufruf',
   'Came from': 'Kam von',
@@ -2958,7 +2963,7 @@ export const de: Catalog = {
   'Without consent the visitor id changes every day, so this profile covers one day only. The same person on another day is a different visitor here.':
     'Ohne Einwilligung wechselt die Besucher-ID täglich, dieses Profil umfasst also nur einen Tag. Dieselbe Person an einem anderen Tag ist hier ein anderer Besucher.',
   "This visitor couldn't load.": 'Dieser Besucher konnte nicht geladen werden.',
-  'Time on site': 'Zeit auf der Website',
+  'Total time': 'Gesamtzeit',
   'First seen': 'Zuerst gesehen',
   'Last seen': 'Zuletzt gesehen',
   'Goal revenue': 'Zielumsatz',
@@ -2970,12 +2975,12 @@ export const de: Catalog = {
   'The latest 200 visits are shown and counted.':
     'Die letzten 200 Besuche werden gezeigt und gezählt.',
   'Single visits, pseudonymous': 'Einzelne Besuche, pseudonym',
-  'The visits log is off for this site': 'Das Besuchsprotokoll ist für diese Website aus',
+  'The visits log is off': 'Das Besuchsprotokoll ist aus',
   'Turn on in Settings': 'In den Einstellungen einschalten',
-  'Visitor-level data is switched off under Settings › Site › General. Reports with totals are not affected.':
-    'Daten einzelner Besucher sind unter Einstellungen › Website › Allgemein abgeschaltet. Berichte mit Summen sind nicht betroffen.',
-  'Visitor-level data is switched off for this site. An admin can turn it on under Settings › Site › General.':
-    'Daten einzelner Besucher sind für diese Website abgeschaltet. Ein Admin kann sie unter Einstellungen › Website › Allgemein einschalten.',
+  'Visitor-level data is switched off under Settings › General. Reports with totals are not affected.':
+    'Daten einzelner Besucher sind unter Einstellungen › Allgemein abgeschaltet. Berichte mit Summen sind nicht betroffen.',
+  'Visitor-level data is switched off. An admin can turn it on under Settings › General.':
+    'Daten einzelner Besucher sind abgeschaltet. Ein Admin kann sie unter Einstellungen › Allgemein einschalten.',
   '{fresh} new visits': '{fresh} neue Besuche',
   '{fresh} new visit': '{fresh} neuer Besuch',
   'Paused while you read': 'Beim Lesen pausiert',
@@ -2993,8 +2998,8 @@ export const de: Catalog = {
   'Auto-refresh': 'Automatisch aktualisieren',
   "Visitor-level data isn't included in your access":
     'Daten einzelner Besucher sind im eigenen Zugriff nicht enthalten',
-  'The visits log needs the visitor data permission for this site. Ask an owner or admin of the organization to add it to your role.':
-    'Das Besuchsprotokoll erfordert die Berechtigung für Besucherdaten auf dieser Website. Ein Inhaber oder Admin der Organisation kann sie der Rolle hinzufügen.',
+  'The visits log needs the visitor data permission for this website or app. Ask an owner or admin of the organization to add it to your role.':
+    'Das Besuchsprotokoll erfordert die Berechtigung für Besucherdaten auf dieser Website oder App. Ein Inhaber oder Admin der Organisation kann sie der Rolle hinzufügen.',
   'Views per visit': 'Aufrufe/Besuch',
   'Bounce rate': 'Absprungrate',
   'Avg. visit duration': 'Ø Verweildauer',
@@ -3117,22 +3122,23 @@ export const de: Catalog = {
   'Transitions and engagement; time-on-page heartbeat in the snippet.':
     'Übergänge und Engagement; Heartbeat für die Zeit auf der Seite im Snippet.',
   'Web Vitals of real visits (LCP, INP, CLS).': 'Web Vitals echter Besuche (LCP, INP, CLS).',
-  'Keywords visitors search for on the site.':
-    'Suchbegriffe, nach denen Besucher auf der Website suchen.',
+  'Keywords visitors search for on the website or in the app.':
+    'Suchbegriffe, nach denen Besucher auf der Website oder in der App suchen.',
   'Content tracking': 'Content-Tracking',
   'Views and clicks of marked banners and teasers.':
     'Ansichten und Klicks markierter Banner und Teaser.',
   'What changed since the previous period.': 'Was sich seit dem Vorzeitraum geändert hat.',
-  'Website or blog': 'Website oder Blog',
-  'Traffic, behavior, site search and insights.': 'Traffic, Verhalten, Website-Suche und Insights.',
+  'Blog or content site': 'Blog oder Inhalte',
+  'Traffic, behavior, internal search and insights.':
+    'Traffic, Verhalten, interne Suche und Insights.',
   'Online shop': 'Onlineshop',
   'Adds ecommerce, funnels and Web Vitals.': 'Mit E-Commerce, Trichtern und Web Vitals.',
-  'SaaS or web app': 'SaaS oder Web-App',
+  'Web app or SaaS': 'Web-App oder SaaS',
   'Adds funnels and Web Vitals. User IDs need “Keep user IDs” in Privacy, a server key and consent.':
     'Mit Trichtern und Web Vitals. User-IDs brauchen „User-IDs behalten“ im Datenschutz, einen Server-Schlüssel und Einwilligung.',
-  'Landing pages or campaigns': 'Landingpages oder Kampagnen',
+  'Landing pages': 'Landingpages',
   'Adds funnels; sources come first.': 'Mit Trichtern; Quellen stehen vorn.',
-  'Site not found': 'Website nicht gefunden',
+  'Website or app not found': 'Website oder App nicht gefunden',
   'Not allowed': 'Nicht erlaubt',
   '⌘K / Ctrl K': '⌘K / Strg K',
   '⌘, / Ctrl ,': '⌘, / Strg ,',
@@ -3143,8 +3149,8 @@ export const de: Catalog = {
   'Cycle comparison (previous → last year → off)':
     'Vergleich durchschalten (Vorperiode → Vorjahr → aus)',
   'g then o · r · p · s · l · v · e · a': 'g, dann o · r · p · s · l · v · e · a',
-  'Go to Overview · Realtime · Pages · Sources · Locations · Devices · Events · All sites':
-    'Zu Übersicht · Echtzeit · Seiten · Quellen · Standorte · Geräte · Ereignisse · Alle Websites',
+  'Go to Overview · Realtime · Pages · Sources · Locations · Devices · Events · All websites and apps':
+    'Zu Übersicht · Echtzeit · Seiten · Quellen · Standorte · Geräte · Ereignisse · Alle Websites und Apps',
   'Move between table rows': 'Zwischen Tabellenzeilen wechseln',
   'Enter · Shift Enter': 'Eingabe · Umschalt Eingabe',
   'Filter by the row · open its detail': 'Nach der Zeile filtern · Details öffnen',
@@ -3155,8 +3161,8 @@ export const de: Catalog = {
   'Close the popover, palette or dialog': 'Popover, Palette oder Dialog schließen',
   "This page couldn't load": 'Diese Seite konnte nicht geladen werden',
   'Reload the page if it keeps happening.': 'Die Seite neu laden, falls das wieder passiert.',
-  "Couldn't load your sites": 'Websites konnten nicht geladen werden',
-  "Couldn't load the site": 'Website konnte nicht geladen werden',
+  "Couldn't load your websites and apps": 'Websites und Apps konnten nicht geladen werden',
+  "Couldn't load the website or app": 'Website oder App konnte nicht geladen werden',
   "It doesn't exist or belongs to another organization.":
     'Sie existiert nicht oder gehört zu einer anderen Organisation.',
   '{label} is off for {siteName}': '{label} ist für {siteName} aus',
@@ -3222,14 +3228,14 @@ export const de: Catalog = {
   '{metricName} below {threshold} per {period}': '{metricName} unter {threshold} pro {period}',
   '(no path)': '(kein Pfad)',
   '"{value}" takes one value': '„{value}“ erlaubt nur einen Wert',
-  '{head}. Switch site': '{head}. Website wechseln',
+  '{head}. Switch website or app': '{head}. Website oder App wechseln',
   'Share of the period’s {shareBase}': 'Anteil an den {shareBase} des Zeitraums',
   '(selected)': '(ausgewählt)',
   'Previous period ({comparisonLabel}): {previousText}':
     'Vorperiode ({comparisonLabel}): {previousText}',
   '(done)': '(erledigt)',
   'Only you': 'Nur selbst',
-  'all sites': 'alle Websites',
+  'all websites and apps': 'alle Websites und Apps',
   'Orders, {range}. No visitor data is shown.':
     'Bestellungen, {range}. Es werden keine Besucherdaten angezeigt.',
   'Step 1 “From previous” is entered / all {unit} ({total}); its drop-off counts those who never entered.':
@@ -3237,8 +3243,8 @@ export const de: Catalog = {
   'Enter an amount of 0 or more.': 'Einen Betrag von 0 oder mehr eingeben.',
   'The name sent with the event, case-sensitive.':
     'Der mit dem Ereignis gesendete Name, Groß-/Kleinschreibung beachten.',
-  'Call it on your site; {command} also sends revenue. Matomo’s {trackGoal} counts too.':
-    'Auf der Website aufrufen; {command} sendet zusätzlich Umsatz. Matomos {trackGoal} zählt auch.',
+  'Call it on your website or in your app; {command} also sends revenue. Matomo’s {trackGoal} counts too.':
+    'Auf der Website oder in der App aufrufen; {command} sendet zusätzlich Umsatz. Matomos {trackGoal} zählt auch.',
   'Enter a name for the organization.': 'Namen für die Organisation eingeben.',
   'You can’t change your own role': 'Die eigene Rolle lässt sich nicht ändern',
   'by {name}': 'von {name}',
@@ -3319,8 +3325,8 @@ export const de: Catalog = {
   'Keep the name to 100 characters.': 'Der Name darf höchstens 100 Zeichen haben.',
   '“{bad}” is not a parameter name.': '„{bad}“ ist kein Parametername.',
   'At most 20 parameters.': 'Höchstens 20 Parameter.',
-  'Search pages that keep the keyword out of the URL, or know their result count, call {command}. Reports: Traffic › Site search.':
-    'Suchseiten, die den Suchbegriff nicht in der URL führen oder die Trefferzahl kennen, rufen {command} auf. Berichte: Traffic › Website-Suche.',
+  'Search pages that keep the keyword out of the URL, or know their result count, call {command}. Reports: Traffic › Internal search.':
+    'Suchseiten, die den Suchbegriff nicht in der URL führen oder die Trefferzahl kennen, rufen {command} auf. Berichte: Traffic › Interne Suche.',
   'pageviews,': 'Seitenaufrufe,',
   '{count} other pages': { one: '{count} andere Seite', other: '{count} andere Seiten' },
   '{count} actions': { one: '{count} Aktion', other: '{count} Aktionen' },
@@ -3343,20 +3349,20 @@ export const de: Catalog = {
   'up {n} percent': 'plus {n} Prozent',
   'down {n} percent': 'minus {n} Prozent',
   'Also in Preferences. Emails use it too.': 'Auch unter Präferenzen. Gilt auch für E-Mails.',
-  "Times follow each site's time zone. {name} uses {timezone} ({link}).":
-    'Zeiten folgen der Zeitzone der jeweiligen Website. {name} nutzt {timezone} ({link}).',
+  'Times follow the time zone of each website or app. {name} uses {timezone} ({link}).':
+    'Zeiten folgen der Zeitzone der jeweiligen Website oder App. {name} nutzt {timezone} ({link}).',
   'Also the language of your emails.': 'Gilt auch für E-Mails.',
   'Numbers, dates and the first day of the week.': 'Zahlen, Datumsangaben und der erste Wochentag.',
   'starts {dayName}': 'beginnt am {dayName}',
   'by {dimensions}': 'nach {dimensions}',
   'per {interval}': 'pro {interval}',
-  '{role} on {site}': '{role} auf {site}',
+  '{role} for {site}': '{role} für {site}',
   'peak {count} at {time}': 'Spitze {count} um {time}',
   '{type} on {path}': '{type} auf {path}',
-  '{people} came from your other sites': '{people} kamen von den anderen eigenen Websites',
-  'none came from your other sites': 'niemand kam von den anderen eigenen Websites',
-  '{count} from your other sites': '{count} von den anderen eigenen Websites',
-  'none from your other sites': 'keine von den anderen eigenen Websites',
+  '{people} came from your other websites': '{people} kamen von den anderen eigenen Websites',
+  'none came from your other websites': 'niemand kam von den anderen eigenen Websites',
+  '{count} from your other websites': '{count} von den anderen eigenen Websites',
+  'none from your other websites': 'keine von den anderen eigenen Websites',
   '{count} more in the table': '{count} weitere in der Tabelle',
   'value {value}': 'Wert {value}',
   'Top was {value} in the previous period.': 'In der Vorperiode lag {value} vorn.',
@@ -3381,7 +3387,6 @@ export const de: Catalog = {
   '{count} now': '{count} jetzt',
   'Search|channel': 'Suche',
   'Social|channel': 'Social Media',
-  'Website|channel': 'Websites',
   'Email|channel': 'E-Mail',
   Desktop: 'Desktop',
   Mobile: 'Mobil',
@@ -3436,7 +3441,7 @@ export const de: Catalog = {
   '{label} breakdown': 'Aufschlüsselung {label}',
   // ux-fix (UX review)
   'Views/visit': 'Aufrufe/Besuch',
-  "This site's figures couldn't load.": 'Die Zahlen dieser Website konnten nicht geladen werden.',
+  "The Overview couldn't load.": 'Die Übersicht konnte nicht geladen werden.',
   '{current} ({delta}) vs {range} ({previous}). Values below {min} in both periods are left out.':
     '{current} ({delta}) ggü. {range} ({previous}). Werte unter {min} in beiden Zeiträumen sind ausgelassen.',
   '{current} vs {range} ({previous}). Values below {min} in both periods are left out.':
@@ -3449,7 +3454,7 @@ export const de: Catalog = {
   'Bounced|visit': 'Abgesprungen',
   'Busiest: {day} {hour} · times in {timezone}':
     'Am meisten los: {day}, {hour} · Zeiten in {timezone}',
-  "You get a one-line snippet for the site's pages. Add it once, before the closing {tag}.":
+  "You get a one-line snippet for the website's pages. Add it once, before the closing {tag}.":
     'Es gibt ein einzeiliges Snippet für die Seiten der Website. Einmal einfügen, vor dem schließenden {tag}.',
   'Add this snippet to the {head} of every page on {domain}. Cookieless by default. Check with your data protection officer whether your setup needs consent.':
     'Dieses Snippet in den {head} jeder Seite von {domain} einfügen. Standardmäßig ohne Cookies. Mit dem Datenschutzbeauftragten klären, ob das Setup eine Einwilligung braucht.',
@@ -3458,12 +3463,12 @@ export const de: Catalog = {
   'Turn on Performance in {link} and update the snippet on {domain}. Each page load then reports its loading, responsiveness and layout stability.':
     'Performance unter {link} einschalten und das Snippet auf {domain} aktualisieren. Jeder Seitenladevorgang meldet dann Ladezeit, Reaktionsfähigkeit und Layoutstabilität.',
   'Settings › Features': 'Einstellungen › Funktionen',
-  'Find a site': 'Website suchen',
+  'Find a website or app': 'Website oder App suchen',
   "Some figures couldn't load.": 'Einige Zahlen konnten nicht geladen werden.',
   'Nothing needs attention': 'Alles in Ordnung',
-  'Every site sent events in the last 24 hours and none lost half its visitors.':
-    'Jede Website hat in den letzten 24 Stunden Ereignisse gesendet, keine hat die Hälfte ihrer Besucher verloren.',
-  'No matching sites': 'Keine passenden Websites',
+  'Every website and app sent events in the last 24 hours and none lost half its visitors.':
+    'Jede Website und App hat in den letzten 24 Stunden Ereignisse gesendet, keine hat die Hälfte ihrer Besucher verloren.',
+  'No matching websites or apps': 'Keine passenden Websites oder Apps',
   "Couldn't load": 'Nicht geladen',
   'No events in 24 hours': 'Seit 24 Stunden keine Ereignisse',
   'Only {count} pageviews: shares can change a lot with a few visits.': {
@@ -3564,9 +3569,6 @@ export const de: Catalog = {
   'Exception type': 'Ausnahmetyp',
   'Versions, installs and crashes of a mobile app.':
     'Versionen, Installationen und Abstürze einer mobilen App.',
-  'Mobile app': 'Mobile App',
-  'Versions, installs and crashes; pages are called screens.':
-    'Versionen, Installationen und Abstürze; Seiten heißen Screens.',
   Screens: 'Screens',
   'Screen views': 'Screenaufrufe',
   'Entry screens': 'Einstiegsscreens',

@@ -50,7 +50,7 @@ describe('privacy', () => {
     expect(retentionConsequence(25)).toBe(
       'Data older than 25 months is deleted daily. Deleted data cannot be restored.',
     )
-    expect(retentionConsequence(0)).toBe('Data is kept until you delete the site.')
+    expect(retentionConsequence(0)).toBe('Data is kept until you delete the website or app.')
   })
 
   it('opt-out snippet reads the tracking host’s state and queues optout/optin', async () => {

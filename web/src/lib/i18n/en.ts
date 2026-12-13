@@ -18,7 +18,7 @@ export const en = {
   'Keyboard shortcuts': 'Keyboard shortcuts',
   'Help and documentation': 'Help and documentation',
   'Sign out': 'Sign out',
-  Site: 'Site',
+  'Website or app': 'Website or app',
   Organization: 'Organization',
   You: 'You',
   Overview: 'Overview',
@@ -33,7 +33,7 @@ export const en = {
   Performance: 'Performance',
   Insights: 'Insights',
   Ecommerce: 'Ecommerce',
-  'All sites': 'All sites',
+  'All websites and apps': 'All websites and apps',
   'Go to': 'Go to',
   'Switch to {name}': 'Switch to {name}',
   Settings: 'Settings',
@@ -70,27 +70,40 @@ export const en = {
   'Search (⌘K)': 'Search (⌘K)',
   'Search (Ctrl+K)': 'Search (Ctrl+K)',
   Tabs: 'Tabs',
-  'Site and reports': 'Site and reports',
   Traffic: 'Traffic',
   'Settings (Ctrl+,)': 'Settings (Ctrl+,)',
   'Figures unavailable.': 'Figures unavailable.',
   Retry: 'Retry',
   'All settings': 'All settings',
   'None yet': 'None yet',
-  Sites: 'Sites',
+  'Websites and apps': 'Websites and apps',
   'Page not found': 'Page not found',
   'Nothing lives at {path}': 'Nothing lives at {path}',
   'Go to the {link} or press ⌘K to search.': 'Go to the {link} or press ⌘K to search.',
-  'Choose a site': 'Choose a site',
+  'Choose a website or app': 'Choose a website or app',
   'Switched to {name}': 'Switched to {name}',
-  'Filters were cleared because they belong to the previous site.':
-    'Filters were cleared because they belong to the previous site.',
-  'Switch site': 'Switch site',
-  'Find a site…': 'Find a site…',
-  'No site matches': 'No site matches',
-  'Current site': 'Current site',
+  'Filters were cleared because they belong to the previous website or app.':
+    'Filters were cleared because they belong to the previous website or app.',
+  'Switch website or app': 'Switch website or app',
+  'Find a website or app…': 'Find a website or app…',
+  'No website or app matches': 'No website or app matches',
+  'Current website or app': 'Current website or app',
   'Tracking code': 'Tracking code',
-  'Add site…': 'Add site…',
+  'Add website…': 'Add website…',
+  'Add app…': 'Add app…',
+  'All websites and apps · {count}': 'All websites and apps · {count}',
+  '{count} websites and apps': {
+    one: '{count} website or app',
+    other: '{count} websites and apps',
+  },
+  'Add your first app': 'Add your first app',
+  'Add a website instead': 'Add a website instead',
+  'Add an app instead': 'Add an app instead',
+  'About this app': 'About this app',
+  'Delete app': 'Delete app',
+  'Delete app…': 'Delete app…',
+  'Delete roll-up': 'Delete roll-up',
+  'Delete roll-up…': 'Delete roll-up…',
   Scope: 'Scope',
   Breadcrumb: 'Breadcrumb',
   'Add row': 'Add row',
@@ -127,7 +140,7 @@ export const en = {
   "{title} couldn't load.": "{title} couldn't load.",
   Copied: 'Copied',
   'Command palette': 'Command palette',
-  'Search reports, sites, actions…': 'Search reports, sites, actions…',
+  'Search reports, websites, apps, actions…': 'Search reports, websites, apps, actions…',
   'No results for "{search}"': 'No results for "{search}"',
   'To find data such as a country or a page, open a report and use Filter (F).':
     'To find data such as a country or a page, open a report and use Filter (F).',
@@ -297,7 +310,7 @@ export const en = {
   'script-src {origin}; connect-src {origin}': 'script-src {origin}; connect-src {origin}',
   'Copy CSP sources': 'Copy CSP sources',
   None: 'None',
-  'Static and server-rendered sites': 'Static and server-rendered sites',
+  'Static and server-rendered websites': 'Static and server-rendered websites',
   React: 'React',
   'Vite, Create React App, Next.js': 'Vite, Create React App, Next.js',
   'React with Vite or Create React App: put the snippet into index.html. Next.js: load it once in the root layout. Route changes are tracked automatically; don’t send pageviews yourself.':
@@ -310,9 +323,9 @@ export const en = {
   'Create a tag of type Custom HTML with this code, set its trigger to All Pages, then submit and publish the container.':
     'Create a tag of type Custom HTML with this code, set its trigger to All Pages, then submit and publish the container.',
   'Keep an existing matomo.js': 'Keep an existing matomo.js',
-  'Point your Matomo tracker at adnek. The site ID is the adnek site ID ({siteId}); keep loading matomo.js from your Matomo or your own server.':
-    'Point your Matomo tracker at adnek. The site ID is the adnek site ID ({siteId}); keep loading matomo.js from your Matomo or your own server.',
-  'No sites yet': 'No sites yet',
+  'Point your Matomo tracker at adnek and set its site ID to {siteId}; keep loading matomo.js from your Matomo or your own server.':
+    'Point your Matomo tracker at adnek and set its site ID to {siteId}; keep loading matomo.js from your Matomo or your own server.',
+  'No websites or apps yet': 'No websites or apps yet',
   'How to install adnek on {name} and check that events arrive.':
     'How to install adnek on {name} and check that events arrive.',
   Install: 'Install',
@@ -329,8 +342,8 @@ export const en = {
   'Copy consent calls': 'Copy consent calls',
   'Features in the snippet': 'Features in the snippet',
   features: 'features',
-  "Web Vitals (Performance), content tracking and the engagement heartbeat (Behavior) follow the site's {link}.":
-    "Web Vitals (Performance), content tracking and the engagement heartbeat (Behavior) follow the site's {link}.",
+  "Web Vitals (Performance), content tracking and the engagement heartbeat (Behavior) follow the website's {link}.":
+    "Web Vitals (Performance), content tracking and the engagement heartbeat (Behavior) follow the website's {link}.",
   'Cross-domain linking': 'Cross-domain linking',
   'Links between {crossDomain} continue consented visits. Set in Privacy.':
     'Links between {crossDomain} continue consented visits. Set in Privacy.',
@@ -353,9 +366,6 @@ export const en = {
   Viewer: 'Viewer',
   Member: 'Member',
   Billing: 'Billing',
-  'Site admin': 'Site admin',
-  'Site analyst': 'Site analyst',
-  'Site viewer': 'Site viewer',
   'See the organization and its members’ names': 'See the organization and its members’ names',
   'Rename the organization and change its defaults':
     'Rename the organization and change its defaults',
@@ -373,10 +383,10 @@ export const en = {
   'Use Ask adnek': 'Use Ask adnek',
   'Configure AI providers and limits': 'Configure AI providers and limits',
   'Connect AI assistants (MCP) for themselves': 'Connect AI assistants (MCP) for themselves',
-  'Add sites': 'Add sites',
-  'See sites and their tracking code': 'See sites and their tracking code',
+  'Add websites and apps': 'Add websites and apps',
+  'See websites, apps and their tracking code': 'See websites, apps and their tracking code',
   'Change tracking settings and exclusions': 'Change tracking settings and exclusions',
-  'Delete sites and their data': 'Delete sites and their data',
+  'Delete websites, apps and their data': 'Delete websites, apps and their data',
   'Read reports and export data': 'Read reports and export data',
   'See visitor-level data (visits log, profiles)': 'See visitor-level data (visits log, profiles)',
   'Create and edit goals': 'Create and edit goals',
@@ -399,7 +409,7 @@ export const en = {
     'Goals, funnels, segments, dashboards and annotations.',
   'Send events': 'Send events',
   'Server-side tracking and imports.': 'Server-side tracking and imports.',
-  'Manage sites': 'Manage sites',
+  'Manage websites and apps': 'Manage websites and apps',
   'Tracking settings and exclusions.': 'Tracking settings and exclusions.',
   'Read members': 'Read members',
   'Members and their roles.': 'Members and their roles.',
@@ -430,8 +440,8 @@ export const en = {
   'Enabled a member': 'Enabled a member',
   'Removed a member': 'Removed a member',
   'Changed a member’s role': 'Changed a member’s role',
-  'Gave site access': 'Gave site access',
-  'Removed site access': 'Removed site access',
+  'Gave access to a website or app': 'Gave access to a website or app',
+  'Removed access to a website or app': 'Removed access to a website or app',
   'Added a passkey': 'Added a passkey',
   'Removed a passkey': 'Removed a passkey',
   'Renamed a passkey': 'Renamed a passkey',
@@ -450,9 +460,9 @@ export const en = {
   'Deleted a service account': 'Deleted a service account',
   'Signed out a session': 'Signed out a session',
   'Signed out other sessions': 'Signed out other sessions',
-  'Added a site': 'Added a site',
-  'Changed site settings': 'Changed site settings',
-  'Deleted a site': 'Deleted a site',
+  'Added a website or app': 'Added a website or app',
+  'Changed settings of a website or app': 'Changed settings of a website or app',
+  'Deleted a website or app': 'Deleted a website or app',
   'Created an API token': 'Created an API token',
   'Revoked an API token': 'Revoked an API token',
   'Created an account': 'Created an account',
@@ -492,9 +502,9 @@ export const en = {
   'Sent a test report': 'Sent a test report',
   'Shared a dashboard': 'Shared a dashboard',
   'Revoked a dashboard link': 'Revoked a dashboard link',
-  'Deleted a site’s tracked data': 'Deleted a site’s tracked data',
+  'Deleted the tracked data of a website or app': 'Deleted the tracked data of a website or app',
   'Changed privacy settings': 'Changed privacy settings',
-  'Changed site search settings': 'Changed site search settings',
+  'Changed internal search settings': 'Changed internal search settings',
   'Viewed the instance audit log': 'Viewed the instance audit log',
   'Exported the instance audit log': 'Exported the instance audit log',
   'Made someone an instance admin': 'Made someone an instance admin',
@@ -521,7 +531,7 @@ export const en = {
   Success: 'Success',
   Denied: 'Denied',
   Failed: 'Failed',
-  'Site #{id}': 'Site #{id}',
+  'Website or app #{id}': 'Website or app #{id}',
   'The instance audit log': 'The instance audit log',
   'The audit log': 'The audit log',
   'instance administrator rights': 'instance administrator rights',
@@ -552,9 +562,9 @@ export const en = {
   Yes: 'Yes',
   No: 'No',
   'Read aggregated analytics': 'Read aggregated analytics',
-  'Reports and statistics of the chosen sites. No data about single visitors.':
-    'Reports and statistics of the chosen sites. No data about single visitors.',
-  'See your sites': 'See your sites',
+  'Reports and statistics of the chosen websites and apps. No data about single visitors.':
+    'Reports and statistics of the chosen websites and apps. No data about single visitors.',
+  'See your websites and apps': 'See your websites and apps',
   'Names, domains and time zones.': 'Names, domains and time zones.',
   'See the organization': 'See the organization',
   'Its name and your role.': 'Its name and your role.',
@@ -572,7 +582,8 @@ export const en = {
     'Start the connection again from the app. Nothing was shared.',
   'Connect an app': 'Connect an app',
   'Choose at least one kind of access, or deny.': 'Choose at least one kind of access, or deny.',
-  'Choose at least one site, or allow all sites.': 'Choose at least one site, or allow all sites.',
+  'Choose at least one website or app, or allow all.':
+    'Choose at least one website or app, or allow all.',
   '{name} asks for access to your adnek data.': '{name} asks for access to your adnek data.',
   App: 'App',
   'Unverified (dynamically registered)': 'Unverified (dynamically registered)',
@@ -587,8 +598,8 @@ export const en = {
   '{description} This data goes to {name} and its AI provider.':
     '{description} This data goes to {name} and its AI provider.',
   'Not available to you here: {map}.': 'Not available to you here: {map}.',
-  'All sites I can access': 'All sites I can access',
-  'Selected sites': 'Selected sites',
+  'All websites and apps I can access': 'All websites and apps I can access',
+  'Selected websites and apps': 'Selected websites and apps',
   'Stay connected for': 'Stay connected for',
   Deny: 'Deny',
   'Allow access': 'Allow access',
@@ -596,11 +607,13 @@ export const en = {
     'You can disconnect {name} at any time under Settings › Connected apps.',
   'manage everything, including security settings':
     'manage everything, including security settings',
-  'manage sites, members and integrations': 'manage sites, members and integrations',
+  'manage websites, apps, members and integrations':
+    'manage websites, apps, members and integrations',
   'see all reports and build goals, segments and dashboards':
     'see all reports and build goals, segments and dashboards',
   'see all reports and dashboards': 'see all reports and dashboards',
-  'see the sites that are shared with you': 'see the sites that are shared with you',
+  'see the websites and apps that are shared with you':
+    'see the websites and apps that are shared with you',
   'manage the plan and invoices': 'manage the plan and invoices',
   'Invitation not valid': 'Invitation not valid',
   'This invitation link is wrong, expired, revoked or was already used. Ask the person who invited you for a new one.':
@@ -702,29 +715,25 @@ export const en = {
   'Changes saved': 'Changes saved',
   'Organization details': 'Organization details',
   Name: 'Name',
-  'Default site type saved': 'Default site type saved',
   'Couldn’t save': 'Couldn’t save',
-  'New sites': 'New sites',
-  'Default site type': 'Default site type',
-  'Preselected when someone adds a site. Each site keeps its own type and features.':
-    'Preselected when someone adds a site. Each site keeps its own type and features.',
   'About this organization': 'About this organization',
   'Organization ID': 'Organization ID',
   'Your role': 'Your role',
-  'Sites, members, service accounts and tokens belong to one organization. Owners and admins can rename it; only owners can delete it.':
-    'Sites, members, service accounts and tokens belong to one organization. Owners and admins can rename it; only owners can delete it.',
+  'Websites, apps, members, service accounts and tokens belong to one organization. Owners and admins can rename it; only owners can delete it.':
+    'Websites, apps, members, service accounts and tokens belong to one organization. Owners and admins can rename it; only owners can delete it.',
   'Delete organization': 'Delete organization',
-  'Deletes {name} with all its sites, collected data, members’ access and tokens.':
-    'Deletes {name} with all its sites, collected data, members’ access and tokens.',
+  'Deletes {name} with all its websites, apps, collected data, members’ access and tokens.':
+    'Deletes {name} with all its websites, apps, collected data, members’ access and tokens.',
   'Delete organization…': 'Delete organization…',
-  'Its sites’ data is being removed.': 'Its sites’ data is being removed.',
+  'The data of its websites and apps is being removed.':
+    'The data of its websites and apps is being removed.',
   'Delete {name}?': 'Delete {name}?',
-  'Every site of {name} and all its data are deleted, and its members, invitations, service accounts and tokens lose access. The audit log is kept. This can’t be undone.':
-    'Every site of {name} and all its data are deleted, and its members, invitations, service accounts and tokens lose access. The audit log is kept. This can’t be undone.',
+  'Every website and app of {name} and all their data are deleted, and its members, invitations, service accounts and tokens lose access. The audit log is kept. This can’t be undone.':
+    'Every website and app of {name} and all their data are deleted, and its members, invitations, service accounts and tokens lose access. The audit log is kept. This can’t be undone.',
   'Type “{name}” to confirm': 'Type “{name}” to confirm',
   'Create organization': 'Create organization',
-  'A separate space with its own sites, members and settings. You become its owner.':
-    'A separate space with its own sites, members and settings. You become its owner.',
+  'One per company, with its own websites, apps, members and settings. Agencies create one per client. You become its owner.':
+    'One per company, with its own websites, apps, members and settings. Agencies create one per client. You become its owner.',
   'the admin or owner role': 'the admin or owner role',
   'Members are visible to admins and owners.': 'Members are visible to admins and owners.',
   'Couldn’t change the role of {who}.': 'Couldn’t change the role of {who}.',
@@ -746,7 +755,7 @@ export const en = {
   'The previous link no longer works.': 'The previous link no longer works.',
   'Couldn’t send the invitation': 'Couldn’t send the invitation',
   'Role of {name}': 'Role of {name}',
-  'No sites': 'No sites',
+  'No websites or apps': 'No websites or apps',
   Invited: 'Invited',
   Disabled: 'Disabled',
   'Email unverified': 'Email unverified',
@@ -757,14 +766,14 @@ export const en = {
   'Copy invite link': 'Copy invite link',
   Resend: 'Resend',
   'Revoke…': 'Revoke…',
-  'Site access…': 'Site access…',
+  'Access to single websites and apps…': 'Access to single websites and apps…',
   Enable: 'Enable',
   Disable: 'Disable',
   'Leave organization…': 'Leave organization…',
   'Remove…': 'Remove…',
   'Invite people': 'Invite people',
-  'People in {name} and what they can see. Roles apply to every site unless site access is limited.':
-    'People in {name} and what they can see. Roles apply to every site unless site access is limited.',
+  'People in {name} and what they can see. Roles apply to every website and app unless access is limited to single ones.':
+    'People in {name} and what they can see. Roles apply to every website and app unless access is limited to single ones.',
   'Find a person': 'Find a person',
   All: 'All',
   Active: 'Active',
@@ -788,19 +797,19 @@ export const en = {
   'Make someone else an owner first': 'Make someone else an owner first',
   'is the only owner of {name}. An organization needs at least one owner.':
     'is the only owner of {name}. An organization needs at least one owner.',
-  'Site access of {who} saved': 'Site access of {who} saved',
-  'Site access of {who}': 'Site access of {who}',
-  'Site roles add to the organization role ({roleLabel}); they never take access away. To limit someone to some sites, give them the Member role.':
-    'Site roles add to the organization role ({roleLabel}); they never take access away. To limit someone to some sites, give them the Member role.',
-  'Visitor-level data on all sites': 'Visitor-level data on all sites',
+  'Access of {who} saved': 'Access of {who} saved',
+  '{who}: access to single websites and apps': '{who}: access to single websites and apps',
+  'Roles for single websites and apps add to the organization role ({roleLabel}); they never take access away. To limit someone to some of them, give them the Member role.':
+    'Roles for single websites and apps add to the organization role ({roleLabel}); they never take access away. To limit someone to some of them, give them the Member role.',
+  'Visitor-level data on all websites and apps': 'Visitor-level data on all websites and apps',
   'Also see the visits log and visitor profiles.': 'Also see the visits log and visitor profiles.',
-  'This organization has no sites yet.': 'This organization has no sites yet.',
-  'No site role': 'No site role',
-  'Visitor-level data on this site': 'Visitor-level data on this site',
+  'This organization has no websites or apps yet.':
+    'This organization has no websites or apps yet.',
+  'No role': 'No role',
   'Leave {name}?': 'Leave {name}?',
   'Remove {who}?': 'Remove {who}?',
-  'You lose access to its sites right away. An admin can invite you again.':
-    'You lose access to its sites right away. An admin can invite you again.',
+  'You lose access to its websites and apps right away. An admin can invite you again.':
+    'You lose access to its websites and apps right away. An admin can invite you again.',
   '{who} loses access to {name} right away and is signed out everywhere. Their account stays.':
     '{who} loses access to {name} right away and is signed out everywhere. Their account stays.',
   'Leave organization': 'Leave organization',
@@ -814,7 +823,7 @@ export const en = {
   'Enter at least one email address.': 'Enter at least one email address.',
   'Check {invalid}.': 'Check {invalid}.',
   'Invite at most {MAX_INVITES} people at once.': 'Invite at most {MAX_INVITES} people at once.',
-  'Choose at least one site.': 'Choose at least one site.',
+  'Choose at least one website or app.': 'Choose at least one website or app.',
   'Invitation ready': 'Invitation ready',
   'This server doesn’t send email. Send this link to {email} yourself; it expires in 7 days.':
     'This server doesn’t send email. Send this link to {email} yourself; it expires in 7 days.',
@@ -838,7 +847,7 @@ export const en = {
   '(not an email address)': '(not an email address)',
   'Paste a list or separate with commas. Up to {MAX_INVITES} at once.':
     'Paste a list or separate with commas. Up to {MAX_INVITES} at once.',
-  'Choose sites': 'Choose sites',
+  'Choose websites and apps': 'Choose websites and apps',
   'Visitor-level data': 'Visitor-level data',
   'Also see the visits log and visitor profiles. Off by default.':
     'Also see the visits log and visitor profiles. Off by default.',
@@ -960,14 +969,14 @@ export const en = {
   'Confirmation cancelled.': 'Confirmation cancelled.',
   'Everything, including security settings, billing and deleting the organization. Every organization has at least one owner.':
     'Everything, including security settings, billing and deleting the organization. Every organization has at least one owner.',
-  'Manages sites, members, service accounts and integrations. Cannot change security settings or delete the organization.':
-    'Manages sites, members, service accounts and integrations. Cannot change security settings or delete the organization.',
-  'Sees all reports of all sites and builds goals, funnels, segments, dashboards and alerts. Cannot change tracking settings or members.':
-    'Sees all reports of all sites and builds goals, funnels, segments, dashboards and alerts. Cannot change tracking settings or members.',
-  'Sees all reports and dashboards of all sites. Can save personal segments and dashboards.':
-    'Sees all reports and dashboards of all sites. Can save personal segments and dashboards.',
-  'Belongs to the organization but only sees the sites that are shared with them.':
-    'Belongs to the organization but only sees the sites that are shared with them.',
+  'Manages websites, apps, members, service accounts and integrations. Cannot change security settings or delete the organization.':
+    'Manages websites, apps, members, service accounts and integrations. Cannot change security settings or delete the organization.',
+  'Sees all reports of all websites and apps and builds goals, funnels, segments, dashboards and alerts. Cannot change tracking settings or members.':
+    'Sees all reports of all websites and apps and builds goals, funnels, segments, dashboards and alerts. Cannot change tracking settings or members.',
+  'Sees all reports and dashboards of all websites and apps. Can save personal segments and dashboards.':
+    'Sees all reports and dashboards of all websites and apps. Can save personal segments and dashboards.',
+  'Belongs to the organization but only sees the websites and apps that are shared with them.':
+    'Belongs to the organization but only sees the websites and apps that are shared with them.',
   'Manages plan, invoices and payment details. Sees no analytics data.':
     'Manages plan, invoices and payment details. Sees no analytics data.',
   'Only owners can make someone an owner.': 'Only owners can make someone an owner.',
@@ -982,7 +991,7 @@ export const en = {
   'The passwords don’t match.': 'The passwords don’t match.',
   'Setup token': 'Setup token',
   'Your account': 'Your account',
-  'First site': 'First site',
+  'First website': 'First website',
   'The setup token is wrong or was already used. Copy it again from the server log.':
     'The setup token is wrong or was already used. Copy it again from the server log.',
   'adnek is ready': 'adnek is ready',
@@ -1002,8 +1011,8 @@ export const en = {
     'At least {MIN_PASSWORD} characters. After setup you can add a passkey and an authenticator app under Settings › Security.',
   'Create account': 'Create account',
   'Name the organization, e.g. your company.': 'Name the organization, e.g. your company.',
-  'Sites, members and API tokens belong to an organization. You can add more later.':
-    'Sites, members and API tokens belong to an organization. You can add more later.',
+  'Websites, apps, members and API tokens belong to an organization. You can add more later.':
+    'Websites, apps, members and API tokens belong to an organization. You can add more later.',
   'Organization name': 'Organization name',
   'e.g. Acme Inc.': 'e.g. Acme Inc.',
   'Enter your password again to finish setup.': 'Enter your password again to finish setup.',
@@ -1012,10 +1021,10 @@ export const en = {
     'The website you want to measure. adnek counts visits without cookies.',
   Domain: 'Domain',
   'Saved as {host}': 'Saved as {host}',
-  'Where the site runs, e.g. shop.example.com. Pasting a URL works too.':
-    'Where the site runs, e.g. shop.example.com. Pasting a URL works too.',
+  'Where the website runs, e.g. shop.example.com. Pasting a URL works too.':
+    'Where the website runs, e.g. shop.example.com. Pasting a URL works too.',
   'e.g. shop.example.com': 'e.g. shop.example.com',
-  'Shown in the site switcher and reports.': 'Shown in the site switcher and reports.',
+  'Shown in the switcher and in reports.': 'Shown in the switcher and in reports.',
   'Time zone': 'Time zone',
   'Days in reports start at midnight in this zone.':
     'Days in reports start at midnight in this zone.',
@@ -1025,15 +1034,15 @@ export const en = {
   'For revenue values of goals and events.': 'For revenue values of goals and events.',
   'Find a currency…': 'Find a currency…',
   'No currency matches': 'No currency matches',
-  'Skip, add a site later': 'Skip, add a site later',
+  'Skip, add a website or app later': 'Skip, add a website or app later',
   'Finish setup': 'Finish setup',
   'Install the snippet': 'Install the snippet',
   'Add this line to the {code} of every page on {value}.':
     'Add this line to the {code} of every page on {value}.',
   'Copy snippet': 'Copy snippet',
   'First event received. Tracking works.': 'First event received. Tracking works.',
-  'Waiting for the first event… Open your site in another tab.':
-    'Waiting for the first event… Open your site in another tab.',
+  'Waiting for the first event… Open your website in another tab.':
+    'Waiting for the first event… Open your website in another tab.',
   'Protect your account: add a passkey or an authenticator app under Settings › Security.':
     'Protect your account: add a passkey or an authenticator app under Settings › Security.',
   'Open Overview': 'Open Overview',
@@ -1208,7 +1217,7 @@ export const en = {
     'Apps you approved to use adnek on your behalf, for example AI assistants over MCP.',
   'Managing connected apps': 'Managing connected apps',
   'Unverified app': 'Unverified app',
-  'All your sites': 'All your sites',
+  'All your websites and apps': 'All your websites and apps',
   'Disconnecting takes effect on the app’s next request.':
     'Disconnecting takes effect on the app’s next request.',
   'Disconnect…': 'Disconnect…',
@@ -1219,23 +1228,24 @@ export const en = {
   'It will need your approval again to use {org_name}.':
     'It will need your approval again to use {org_name}.',
   Disconnect: 'Disconnect',
-  'Add site': 'Add site',
+  'Add website': 'Add website',
   'Install the snippet to start counting.': 'Install the snippet to start counting.',
-  'Add your first site': 'Add your first site',
+  'Add your first website': 'Add your first website',
   'adnek counts visits without cookies. Add the website you want to measure; the next step gives you the snippet for its pages.':
     'adnek counts visits without cookies. Add the website you want to measure; the next step gives you the snippet for its pages.',
-  '{host} already has a site in this organization.':
-    '{host} already has a site in this organization.',
+  '{host} is already in this organization.': '{host} is already in this organization.',
   'What happens next': 'What happens next',
-  "You get a one-line snippet for the site's pages. Add it once, before the closing":
-    "You get a one-line snippet for the site's pages. Add it once, before the closing",
-  "The site's Overview waits for the first pageview and confirms it within seconds.":
-    "The site's Overview waits for the first pageview and confirms it within seconds.",
+  "You get a one-line snippet for the website's pages. Add it once, before the closing":
+    "You get a one-line snippet for the website's pages. Add it once, before the closing",
+  "The website's Overview waits for the first pageview and confirms it within seconds.":
+    "The website's Overview waits for the first pageview and confirms it within seconds.",
   'You can change the name, time zone and currency later in Settings › General, and the features in Settings › Features.':
     'You can change the name, time zone and currency later in Settings › General, and the features in Settings › Features.',
-  "The site list couldn't load.": "The site list couldn't load.",
-  'All sites, visitors in the selected period': 'All sites, visitors in the selected period',
-  'Add a site to get its tracking snippet.': 'Add a site to get its tracking snippet.',
+  "The list of websites and apps couldn't load.": "The list of websites and apps couldn't load.",
+  'All websites and apps, visitors in the selected period':
+    'All websites and apps, visitors in the selected period',
+  'Add a website or app to get its tracking code.':
+    'Add a website or app to get its tracking code.',
   Visitors: 'Visitors',
   Change: 'Change',
   Trend: 'Trend',
@@ -1250,7 +1260,8 @@ export const en = {
   'Previous period': 'Previous period',
   'Same period last year': 'Same period last year',
   'Roll-ups have no features of their own': 'Roll-ups have no features of their own',
-  'Update the snippet on your site to apply it.': 'Update the snippet on your site to apply it.',
+  'Update the snippet on your website to apply it.':
+    'Update the snippet on your website to apply it.',
   'Its data is still collected.': 'Its data is still collected.',
   'Couldn’t change {label}': 'Couldn’t change {label}',
   'What {name} shows. Data is collected either way, so turning a feature on later shows its history.':
@@ -1266,14 +1277,9 @@ export const en = {
     'Features marked “snippet” change the tracking code: {link} after a change.',
   '· snippet': '· snippet',
   'in the last 30 days — turn it on?': 'in the last 30 days — turn it on?',
-  'Site type': 'Site type',
-  'Kind of site': 'Kind of site',
-  'Chosen when the site was added. Sets which navigation groups start open; the features above stay as they are.':
-    'Chosen when the site was added. Sets which navigation groups start open; the features above stay as they are.',
-  'Site type saved': 'Site type saved',
-  'Add a site to set its name, domain and time zone.':
-    'Add a site to set its name, domain and time zone.',
-  'Site details': 'Site details',
+  'Kind of website': 'Kind of website',
+  'Add a website or app to set its name and time zone.':
+    'Add a website or app to set its name and time zone.',
   'Applies to all reports, including past days.': 'Applies to all reports, including past days.',
   'Records individual visits for the Visits log. Off: only aggregated reports.':
     'Records individual visits for the Visits log. Off: only aggregated reports.',
@@ -1284,22 +1290,22 @@ export const en = {
   'Couldn’t change the visitor log': 'Couldn’t change the visitor log',
   'Data collection': 'Data collection',
   Edited: 'Edited',
-  'About this site': 'About this site',
-  'Site ID': 'Site ID',
-  'Copy site ID': 'Copy site ID',
+  'About this website': 'About this website',
+  ID: 'ID',
+  'Copy ID': 'Copy ID',
   'First event': 'First event',
   'Last event': 'Last event',
   'Visits, 30 days': 'Visits, 30 days',
   '{from}, 30 complete days ending yesterday': '{from}, 30 complete days ending yesterday',
-  'Currency is set when the site is added. Comparisons never reach back before the first event.':
-    'Currency is set when the site is added. Comparisons never reach back before the first event.',
+  'The currency is fixed once added. Comparisons never reach back before the first event.':
+    'The currency is fixed once added. Comparisons never reach back before the first event.',
   'Copied to clipboard': 'Copied to clipboard',
-  'Delete site': 'Delete site',
+  'Delete website': 'Delete website',
   'Deletes the roll-up {name}. Its sites and their data stay.':
     'Deletes the roll-up {name}. Its sites and their data stay.',
   'Deletes {name} with its goals, settings and all collected data.':
     'Deletes {name} with its goals, settings and all collected data.',
-  'Delete site…': 'Delete site…',
+  'Delete website…': 'Delete website…',
   'Its data is being removed; reports no longer include it.':
     'Its data is being removed; reports no longer include it.',
   'All data of {name} ({domain}) is deleted: every pageview and event, its goals and its privacy settings. This can’t be undone. Export anything you need first.':
@@ -1310,29 +1316,30 @@ export const en = {
   Campaigns: 'Campaigns',
   Websites: 'Websites',
   'Other sources': 'Other sources',
-  'Other sites': 'Other sites',
+  'Other websites': 'Other websites',
+  'Own websites': 'Own websites',
   '{outlinks} outlink click': '{outlinks} outlink click',
   '{outlinks} outlink clicks': '{outlinks} outlink clicks',
   ", {percent} of {nameOf}'s visits": ", {percent} of {nameOf}'s visits",
-  'Site network': 'Site network',
-  'Between your sites': 'Between your sites',
+  'Traffic between own websites': 'Traffic between own websites',
+  'Between your websites': 'Between your websites',
   'Show as': 'Show as',
   Map: 'Map',
-  'The site network couldn’t load.': 'The site network couldn’t load.',
-  'No visits between your sites in this period. Links from one of your sites to another show up here.':
-    'No visits between your sites in this period. Links from one of your sites to another show up here.',
+  'Traffic between own websites couldn’t load.': 'Traffic between own websites couldn’t load.',
+  'No visits between your websites in this period. Links from one of your websites to another show up here.':
+    'No visits between your websites in this period. Links from one of your websites to another show up here.',
   'Where visitors come from': 'Where visitors come from',
   '{name}: {visits} visits, {value}.': '{name}: {visits} visits, {value}.',
-  '{length} strongest connection{value}. Hover or focus a site to see its traffic.':
-    '{length} strongest connection{value}. Hover or focus a site to see its traffic.',
-  '{length} strongest connections{value}. Hover or focus a site to see its traffic.':
-    '{length} strongest connections{value}. Hover or focus a site to see its traffic.',
-  'Map of the traffic between your sites; the table view lists every connection':
-    'Map of the traffic between your sites; the table view lists every connection',
+  '{length} strongest connection{value}. Hover or focus a website to see its traffic.':
+    '{length} strongest connection{value}. Hover or focus a website to see its traffic.',
+  '{length} strongest connections{value}. Hover or focus a website to see its traffic.':
+    '{length} strongest connections{value}. Hover or focus a website to see its traffic.',
+  'Map of the traffic between your websites; the table view lists every connection':
+    'Map of the traffic between your websites; the table view lists every connection',
   '{name}, {visits} visits': '{name}, {visits} visits',
   '{visits} visits': '{visits} visits',
-  'Traffic between your sites: visits by referrer, their conversions, outlink clicks':
-    'Traffic between your sites: visits by referrer, their conversions, outlink clicks',
+  'Traffic between your websites: visits by referrer, their conversions, outlink clicks':
+    'Traffic between your websites: visits by referrer, their conversions, outlink clicks',
   From: 'From',
   To: 'To',
   Visits: 'Visits',
@@ -1341,10 +1348,10 @@ export const en = {
   'Click-through': 'Click-through',
   'No visits to {name} in this period.': 'No visits to {name} in this period.',
   '{total} visits': '{total} visits',
-  'Your other sites · {ownShare}': 'Your other sites · {ownShare}',
+  'Own websites · {ownShare}': 'Own websites · {ownShare}',
   'External sources': 'External sources',
-  'Sets the features and which report groups start open. Change both later in Settings › Features.':
-    'Sets the features and which report groups start open. Change both later in Settings › Features.',
+  'Sets the features to start with. Change them later in Settings › Features.':
+    'Sets the features to start with. Change them later in Settings › Features.',
   '{host} added to {name}': '{host} added to {name}',
   "Add {name}'s snippet to the pages on {host}.": "Add {name}'s snippet to the pages on {host}.",
   'Couldn’t add the host': 'Couldn’t add the host',
@@ -1353,16 +1360,16 @@ export const en = {
     '{name} already counts {host}: add its snippet there, and journeys, funnels and transitions work across both.',
   'Add {host} as a host of {name}: journeys, funnels and transitions then work across both.':
     'Add {host} as a host of {name}: journeys, funnels and transitions then work across both.',
-  'A separate site gets its own permissions and reports; combine them later with a roll-up.':
-    'A separate site gets its own permissions and reports; combine them later with a roll-up.',
+  'A separate website gets its own permissions and reports; combine them later with a roll-up.':
+    'A separate website gets its own permissions and reports; combine them later with a roll-up.',
   'Add to {name}': 'Add to {name}',
-  'Create a separate site': 'Create a separate site',
+  'Create a separate website': 'Create a separate website',
   // added
   'What can an {role} do?': 'What can an {role} do?',
   'What can a {role} do?': 'What can a {role} do?',
   // added
-  'Everything that changes how your sites are tracked, who can see them, and how adnek looks for you.':
-    'Everything that changes how your sites are tracked, who can see them, and how adnek looks for you.',
+  'Everything that changes how your websites and apps are tracked, who can see them, and how adnek looks for you.':
+    'Everything that changes how your websites and apps are tracked, who can see them, and how adnek looks for you.',
   // components/layout/account-menu.tsx components/layout/app-palette.tsx components/layout/app-shell.tsx components/layout/ledger.tsx components/layout/site-switcher.tsx components/settings/list-editor.tsx components/settings/save-bar.tsx components/settings/show-once.tsx components/ui/code-block.tsx components/ui/command-palette.tsx components/ui/data-table.tsx components/ui/delta.tsx features/settings/overview.tsx features/settings/panes.ts features/settings/tracking-domain.tsx features/settings/tracking.tsx features/iam/audit.tsx features/iam/org-panes.tsx features/iam/you-panes.tsx features/sites/add-site.tsx features/sites/all-sites.tsx features/sites/features-pane.tsx features/sites/site-general-pane.tsx
   'Account: {line1}{value}': 'Account: {line1}{value}',
   'Ctrl ,': 'Ctrl ,',
@@ -1423,8 +1430,8 @@ export const en = {
   'Install snippet': 'Install snippet',
   'First pageview': 'First pageview',
   'This domain': 'This domain',
-  'site search': 'site search',
-  'site searches': 'site searches',
+  'internal search': 'internal search',
+  'internal searches': 'internal searches',
   'content view': 'content view',
   'content views': 'content views',
   'page load': 'page load',
@@ -1624,7 +1631,7 @@ export const en = {
   '“{name}” created': '“{name}” created',
   "Couldn't duplicate": "Couldn't duplicate",
   Duplicate: 'Duplicate',
-  'All sites · showing {name}': 'All sites · showing {name}',
+  'All websites and apps · showing {name}': 'All websites and apps · showing {name}',
   'Add your first widget': 'Add your first widget',
   'No widgets yet': 'No widgets yet',
   'Choose Edit to add key metrics, charts, top lists and notes.':
@@ -1643,8 +1650,8 @@ export const en = {
   'Rename dashboard': 'Rename dashboard',
   Type: 'Type',
   Preview: 'Preview',
-  "Shows the site's active goals; add goals in Settings › Goals.":
-    "Shows the site's active goals; add goals in Settings › Goals.",
+  'Shows the active goals; add goals in Settings › Goals.':
+    'Shows the active goals; add goals in Settings › Goals.',
   "Couldn't create the dashboard": "Couldn't create the dashboard",
   'Untitled dashboard': 'Untitled dashboard',
   'Untitled dashboard {n}': 'Untitled dashboard {n}',
@@ -1681,8 +1688,8 @@ export const en = {
   'Copy embed code': 'Copy embed code',
   'Create another': 'Create another',
   Period: 'Period',
-  'Rolls forward every day, in the site time zone.':
-    'Rolls forward every day, in the site time zone.',
+  'Rolls forward every day, in the time zone of the reports.':
+    'Rolls forward every day, in the time zone of the reports.',
   'Link expires': 'Link expires',
   'In 7 days': 'In 7 days',
   'In 30 days': 'In 30 days',
@@ -1691,10 +1698,10 @@ export const en = {
   'Compare with': 'Compare with',
   'Last year': 'Last year',
   'Apply the current filters{span}': 'Apply the current filters{span}',
-  'Only the sites you list may show it in an iframe.':
-    'Only the sites you list may show it in an iframe.',
+  'Only the websites you list may show it in an iframe.':
+    'Only the websites you list may show it in an iframe.',
   'Allow embedding on other websites{span}': 'Allow embedding on other websites{span}',
-  'Allowed sites': 'Allowed sites',
+  'Allowed websites': 'Allowed websites',
   'One origin per line, e.g. https://example.com or https://*.example.com (max 10).':
     'One origin per line, e.g. https://example.com or https://*.example.com (max 10).',
   'Creating…': 'Creating…',
@@ -1945,7 +1952,7 @@ export const en = {
   'No other pages between two steps.': 'No other pages between two steps.',
   'Steps must follow each other directly{span}': 'Steps must follow each other directly{span}',
   'Complete the steps to see a preview.': 'Complete the steps to see a preview.',
-  'The preview appears once the site has data.': 'The preview appears once the site has data.',
+  'The preview appears once there is data.': 'The preview appears once there is data.',
   'Save or discard your changes first.': 'Save or discard your changes first.',
   'Restoring lists it again.': 'Restoring lists it again.',
   'Archiving hides it from the list; nothing is lost.':
@@ -2038,7 +2045,8 @@ export const en = {
     'Conversion = completed ÷ entered, for visits in the selected period.',
   'Funnel not found': 'Funnel not found',
   'All funnels': 'All funnels',
-  'It was deleted or belongs to another site.': 'It was deleted or belongs to another site.',
+  'It was deleted or belongs to another website or app.':
+    'It was deleted or belongs to another website or app.',
   Archived: 'Archived',
   'Edit funnel': 'Edit funnel',
   'A step uses a goal that no longer exists.': 'A step uses a goal that no longer exists.',
@@ -2062,7 +2070,7 @@ export const en = {
   "{stepRule} is not a single page, so next pages can't be listed here.":
     "{stepRule} is not a single page, so next pages can't be listed here.",
   'After {page}, all visits that saw it went to:': 'After {page}, all visits that saw it went to:',
-  'Left the site': 'Left the site',
+  Exited: 'Exited',
   'By {dimensionName}': 'By {dimensionName}',
   'Funnel by {dimensionName}': 'Funnel by {dimensionName}',
   'Top 10 values by entered. Step columns: share of entered that reached the step.':
@@ -2150,8 +2158,8 @@ export const en = {
   'Find an alert': 'Find an alert',
   Firing: 'Firing',
   Paused: 'Paused',
-  'Alerts check complete periods in the site’s time zone, about 10 minutes after the period ends.':
-    'Alerts check complete periods in the site’s time zone, about 10 minutes after the period ends.',
+  'Alerts check complete periods in the time zone of the website or app, about 10 minutes after the period ends.':
+    'Alerts check complete periods in the time zone of the website or app, about 10 minutes after the period ends.',
   'Alerts of {name}': 'Alerts of {name}',
   'No alerts yet': 'No alerts yet',
   'An alert emails or posts when a number crosses a line you set.':
@@ -2163,8 +2171,8 @@ export const en = {
   Condition: 'Condition',
   'vs previous': 'vs previous',
   per: 'per',
-  'Complete periods in the site’s time zone. A rise or fall compares with the period before.':
-    'Complete periods in the site’s time zone. A rise or fall compares with the period before.',
+  'Complete periods in the time zone of the website or app. A rise or fall compares with the period before.':
+    'Complete periods in the time zone of the website or app. A rise or fall compares with the period before.',
   'Only for': 'Only for',
   'All visits': 'All visits',
   'Custom filter': 'Custom filter',
@@ -2232,8 +2240,8 @@ export const en = {
   'Verify the adnek-Signature header: HMAC-SHA256 of “timestamp.body” (docs/api-and-mcp.md).':
     'Verify the adnek-Signature header: HMAC-SHA256 of “timestamp.body” (docs/api-and-mcp.md).',
   'Add a notification channel': 'Add a notification channel',
-  'Alerts of any site in this organization can post to it.':
-    'Alerts of any site in this organization can post to it.',
+  'Alerts of any website or app in this organization can post to it.':
+    'Alerts of any website or app in this organization can post to it.',
   'A channel with this name already exists.': 'A channel with this name already exists.',
   'e.g. #ops': 'e.g. #ops',
   'Webhook URL': 'Webhook URL',
@@ -2316,18 +2324,18 @@ export const en = {
   'Daily · {at}': 'Daily · {at}',
   Recipients: 'Recipients',
   'Last sent': 'Last sent',
-  'Email a summary of your sites to members every day, week or month. Only aggregated figures are sent.':
-    'Email a summary of your sites to members every day, week or month. Only aggregated figures are sent.',
+  'Email a summary of your websites and apps to members every day, week or month. Only aggregated figures are sent.':
+    'Email a summary of your websites and apps to members every day, week or month. Only aggregated figures are sent.',
   'New report': 'New report',
   'Find a report': 'Find a report',
-  'Recipients must be members with a verified email who can read every site of the report; others are skipped and listed in the delivery log.':
-    'Recipients must be members with a verified email who can read every site of the report; others are skipped and listed in the delivery log.',
+  'Recipients must be members with a verified email who can read every website and app of the report; others are skipped and listed in the delivery log.':
+    'Recipients must be members with a verified email who can read every website and app of the report; others are skipped and listed in the delivery log.',
   'No scheduled reports': 'No scheduled reports',
-  'Send a summary of your sites by email every day, week or month.':
-    'Send a summary of your sites by email every day, week or month.',
+  'Send a summary of your websites and apps by email every day, week or month.':
+    'Send a summary of your websites and apps by email every day, week or month.',
   'No reports match': 'No reports match',
-  'You can view this report. Changing it needs alerts permission on all its sites.':
-    'You can view this report. Changing it needs alerts permission on all its sites.',
+  'You can view this report. Changing it needs alerts permission on all its websites and apps.':
+    'You can view this report. Changing it needs alerts permission on all its websites and apps.',
   'e.g. Monday digest': 'e.g. Monday digest',
   Schedule: 'Schedule',
   Frequency: 'Frequency',
@@ -2335,10 +2343,10 @@ export const en = {
   'Daily reports cover yesterday. Weekly reports cover Monday–Sunday and send on Monday. Monthly reports cover the previous month and send on the 1st.':
     'Daily reports cover yesterday. Weekly reports cover Monday–Sunday and send on Monday. Monthly reports cover the previous month and send on the 1st.',
   'Attach CSV files': 'Attach CSV files',
-  'One file per section and site.': 'One file per section and site.',
+  'One file per section and per website or app.': 'One file per section and per website or app.',
   'Attach PDF': 'Attach PDF',
-  'Every site and section in one print-ready file, with a trend chart.':
-    'Every site and section in one print-ready file, with a trend chart.',
+  'Every website, app and section in one print-ready file, with a trend chart.':
+    'Every website, app and section in one print-ready file, with a trend chart.',
   'Paused reports keep their settings.': 'Paused reports keep their settings.',
   'Email preview': 'Email preview',
   'Refresh preview': 'Refresh preview',
@@ -2399,8 +2407,8 @@ export const en = {
   'Add this snippet to the': 'Add this snippet to the',
   'of every page on {domain}. Cookieless by default. Check with your data protection officer whether your setup needs consent.':
     'of every page on {domain}. Cookieless by default. Check with your data protection officer whether your setup needs consent.',
-  'Listening for events from {domain}… Open your site in another tab.':
-    'Listening for events from {domain}… Open your site in another tab.',
+  'Listening for events from {domain}… Open your website in another tab.':
+    'Listening for events from {domain}… Open your website in another tab.',
   'Visitor ID': 'Visitor ID',
   'The 16-character ID in the visitor’s browser (localStorage “adnek_vid”, only after consent), or a visitor key copied from the visits log.':
     'The 16-character ID in the visitor’s browser (localStorage “adnek_vid”, only after consent), or a visitor key copied from the visits log.',
@@ -2460,15 +2468,15 @@ export const en = {
   'How it works': 'How it works',
   Searches: 'Searches',
   Exports: 'Exports',
-  'IP addresses are never stored, so they can’t be searched. Cookieless visits carry no ID of the person; they are found only through a user ID or a property your site sent.':
-    'IP addresses are never stored, so they can’t be searched. Cookieless visits carry no ID of the person; they are found only through a user ID or a property your site sent.',
+  'IP addresses are never stored, so they can’t be searched. Cookieless visits carry no ID of the person; they are found only through a user ID or a property your website or app sent.':
+    'IP addresses are never stored, so they can’t be searched. Cookieless visits carry no ID of the person; they are found only through a user ID or a property your website or app sent.',
   'Compliance preset': 'Compliance preset',
-  'A preset sets retention, consent, location and visitor signals together. Changing one of them later makes the site Custom.':
-    'A preset sets retention, consent, location and visitor signals together. Changing one of them later makes the site Custom.',
+  'A preset sets retention, consent, location and visitor signals together. Changing one of them later makes the settings Custom.':
+    'A preset sets retention, consent, location and visitor signals together. Changing one of them later makes the settings Custom.',
   'Couldn’t apply: {error}': 'Couldn’t apply: {error}',
   Preset: 'Preset',
   '· current': '· current',
-  'What changes on this site': 'What changes on this site',
+  'What changes': 'What changes',
   'Nothing changes.': 'Nothing changes.',
   'Data older than {target} months is deleted within a day. This can’t be undone.':
     'Data older than {target} months is deleted within a day. This can’t be undone.',
@@ -2481,7 +2489,8 @@ export const en = {
   '25 months': '25 months',
   '37 months': '37 months',
   Forever: 'Forever',
-  'Data is kept until you delete the site.': 'Data is kept until you delete the site.',
+  'Data is kept until you delete the website or app.':
+    'Data is kept until you delete the website or app.',
   'Data older than {m} months is deleted daily. Deleted data cannot be restored.':
     'Data older than {m} months is deleted daily. Deleted data cannot be restored.',
   'Allowed hosts': 'Allowed hosts',
@@ -2504,8 +2513,8 @@ export const en = {
     'Not a parameter name. Enter only the name, e.g. gclid.',
   'Couldn’t load the privacy settings.': 'Couldn’t load the privacy settings.',
   'Edit allowed hosts': 'Edit allowed hosts',
-  'Pages on {domain} and its subdomains are always allowed. Add other hosts that send events for this site, e.g. a staging host or localhost; each includes its subdomains.':
-    'Pages on {domain} and its subdomains are always allowed. Add other hosts that send events for this site, e.g. a staging host or localhost; each includes its subdomains.',
+  'Pages on {domain} and its subdomains are always allowed. Add other hosts that send events for this website, e.g. a staging host or localhost; each includes its subdomains.':
+    'Pages on {domain} and its subdomains are always allowed. Add other hosts that send events for this website, e.g. a staging host or localhost; each includes its subdomains.',
   'Edit excluded IP addresses': 'Edit excluded IP addresses',
   'Requests from these addresses or ranges are not counted, e.g. your office.':
     'Requests from these addresses or ranges are not counted, e.g. your office.',
@@ -2565,8 +2574,8 @@ export const en = {
   'DNT/GPC visits': 'DNT/GPC visits',
   'Device storage': 'Device storage',
   'Consented visits': 'Consented visits',
-  'Retention applies to all data of this site; the other settings only to new data.':
-    'Retention applies to all data of this site; the other settings only to new data.',
+  'Retention applies to all stored data; the other settings only to new data.':
+    'Retention applies to all stored data; the other settings only to new data.',
   Add: 'Add',
   ' Needs consent, so it has no effect while consent is ignored.':
     ' Needs consent, so it has no effect while consent is ignored.',
@@ -2783,8 +2792,8 @@ export const en = {
   'Save group': 'Save group',
   'Create group': 'Create group',
   'Property key': 'Property key',
-  'Name the custom properties your site sends with its events and pageviews. Reports show them under Traffic › Custom dimensions, including past data.':
-    'Name the custom properties your site sends with its events and pageviews. Reports show them under Traffic › Custom dimensions, including past data.',
+  'Name the custom properties your website or app sends with its events and pageviews. Reports show them under Traffic › Custom dimensions, including past data.':
+    'Name the custom properties your website or app sends with its events and pageviews. Reports show them under Traffic › Custom dimensions, including past data.',
   'New dimension': 'New dimension',
   Inactive: 'Inactive',
   'Send values with': 'Send values with',
@@ -2795,13 +2804,13 @@ export const en = {
   'Send a property such as': 'Send a property such as',
   'with your events, then name it here.': 'with your events, then name it here.',
   'New custom dimension': 'New custom dimension',
-  'Reads a property your site already sends; past data is included.':
-    'Reads a property your site already sends; past data is included.',
+  'Reads a property your website or app already sends; past data is included.':
+    'Reads a property your website or app already sends; past data is included.',
   'e.g. Plan': 'e.g. Plan',
   'The key sent by the tracker, e.g. plan, or dimension1 from Matomo.':
     'The key sent by the tracker, e.g. plan, or dimension1 from Matomo.',
-  'This site already has a dimension with this name or key.':
-    'This site already has a dimension with this name or key.',
+  'A dimension with this name or key already exists.':
+    'A dimension with this name or key already exists.',
   'e.g. plan': 'e.g. plan',
   'Optional. Shown with the report.': 'Optional. Shown with the report.',
   'Show in reports': 'Show in reports',
@@ -2811,8 +2820,8 @@ export const en = {
     'Delete {name}? The stored values stay with the events.',
   'Create dimension': 'Create dimension',
   'Settings › Custom dimensions': 'Settings › Custom dimensions',
-  'Name a property your site sends, such as a plan or a page category, in {link}. Its report includes past data.':
-    'Name a property your site sends, such as a plan or a page category, in {link}. Its report includes past data.',
+  'Name a property your website or app sends, such as a plan or a page category, in {link}. Its report includes past data.':
+    'Name a property your website or app sends, such as a plan or a page category, in {link}. Its report includes past data.',
   Good: 'Good',
   'Needs improvement': 'Needs improvement',
   Poor: 'Poor',
@@ -2839,8 +2848,8 @@ export const en = {
   'Core Web Vitals per page': 'Core Web Vitals per page',
   'Page loads': 'Page loads',
   'No page loads measured': 'No page loads measured',
-  'Site search': 'Site search',
-  'Site search parameters saved': 'Site search parameters saved',
+  'Internal search': 'Internal search',
+  'Internal search parameters saved': 'Internal search parameters saved',
   'Search detection off': 'Search detection off',
   'Search parameters': 'Search parameters',
   'A pageview whose URL has one of these with a value is a search on {domain}. Empty: no detection.':
@@ -2857,12 +2866,12 @@ export const en = {
   '{count} pageview, {shareText} of {total}': '{count} pageview, {shareText} of {total}',
   '{count} pageviews, {shareText} of {total}': '{count} pageviews, {shareText} of {total}',
   'Entered on {focus} from {label}: {n}.': 'Entered on {focus} from {label}: {n}.',
-  'From site search to {focus}: {n}.': 'From site search to {focus}: {n}.',
+  'From internal search to {focus}: {n}.': 'From internal search to {focus}: {n}.',
   'From {label} to {focus}: {n}.': 'From {label} to {focus}: {n}.',
-  'Left the site after {focus}: {n}.': 'Left the site after {focus}: {n}.',
+  'Exited after {focus}: {n}.': 'Exited after {focus}: {n}.',
   'From {focus} to other websites: {n}.': 'From {focus} to other websites: {n}.',
   'From {focus} to a download: {n}.': 'From {focus} to a download: {n}.',
-  'From {focus} to site search: {n}.': 'From {focus} to site search: {n}.',
+  'From {focus} to internal search: {n}.': 'From {focus} to internal search: {n}.',
   'From {focus} to {label}: {n}.': 'From {focus} to {label}: {n}.',
   '{total} pageview': '{total} pageview',
   'Came from': 'Came from',
@@ -2922,7 +2931,7 @@ export const en = {
   'Without consent the visitor id changes every day, so this profile covers one day only. The same person on another day is a different visitor here.':
     'Without consent the visitor id changes every day, so this profile covers one day only. The same person on another day is a different visitor here.',
   "This visitor couldn't load.": "This visitor couldn't load.",
-  'Time on site': 'Time on site',
+  'Total time': 'Total time',
   'First seen': 'First seen',
   'Last seen': 'Last seen',
   'Goal revenue': 'Goal revenue',
@@ -2933,12 +2942,12 @@ export const en = {
   'Visits, newest first': 'Visits, newest first',
   'The latest 200 visits are shown and counted.': 'The latest 200 visits are shown and counted.',
   'Single visits, pseudonymous': 'Single visits, pseudonymous',
-  'The visits log is off for this site': 'The visits log is off for this site',
+  'The visits log is off': 'The visits log is off',
   'Turn on in Settings': 'Turn on in Settings',
-  'Visitor-level data is switched off under Settings › Site › General. Reports with totals are not affected.':
-    'Visitor-level data is switched off under Settings › Site › General. Reports with totals are not affected.',
-  'Visitor-level data is switched off for this site. An admin can turn it on under Settings › Site › General.':
-    'Visitor-level data is switched off for this site. An admin can turn it on under Settings › Site › General.',
+  'Visitor-level data is switched off under Settings › General. Reports with totals are not affected.':
+    'Visitor-level data is switched off under Settings › General. Reports with totals are not affected.',
+  'Visitor-level data is switched off. An admin can turn it on under Settings › General.':
+    'Visitor-level data is switched off. An admin can turn it on under Settings › General.',
   '{fresh} new visits': '{fresh} new visits',
   '{fresh} new visit': '{fresh} new visit',
   'Paused while you read': 'Paused while you read',
@@ -2956,8 +2965,8 @@ export const en = {
   'Auto-refresh': 'Auto-refresh',
   "Visitor-level data isn't included in your access":
     "Visitor-level data isn't included in your access",
-  'The visits log needs the visitor data permission for this site. Ask an owner or admin of the organization to add it to your role.':
-    'The visits log needs the visitor data permission for this site. Ask an owner or admin of the organization to add it to your role.',
+  'The visits log needs the visitor data permission for this website or app. Ask an owner or admin of the organization to add it to your role.':
+    'The visits log needs the visitor data permission for this website or app. Ask an owner or admin of the organization to add it to your role.',
   'Views per visit': 'Views per visit',
   'Bounce rate': 'Bounce rate',
   'Avg. visit duration': 'Avg. visit duration',
@@ -3080,21 +3089,23 @@ export const en = {
   'Transitions and engagement; time-on-page heartbeat in the snippet.':
     'Transitions and engagement; time-on-page heartbeat in the snippet.',
   'Web Vitals of real visits (LCP, INP, CLS).': 'Web Vitals of real visits (LCP, INP, CLS).',
-  'Keywords visitors search for on the site.': 'Keywords visitors search for on the site.',
+  'Keywords visitors search for on the website or in the app.':
+    'Keywords visitors search for on the website or in the app.',
   'Content tracking': 'Content tracking',
   'Views and clicks of marked banners and teasers.':
     'Views and clicks of marked banners and teasers.',
   'What changed since the previous period.': 'What changed since the previous period.',
-  'Website or blog': 'Website or blog',
-  'Traffic, behavior, site search and insights.': 'Traffic, behavior, site search and insights.',
+  'Blog or content site': 'Blog or content site',
+  'Traffic, behavior, internal search and insights.':
+    'Traffic, behavior, internal search and insights.',
   'Online shop': 'Online shop',
   'Adds ecommerce, funnels and Web Vitals.': 'Adds ecommerce, funnels and Web Vitals.',
-  'SaaS or web app': 'SaaS or web app',
+  'Web app or SaaS': 'Web app or SaaS',
   'Adds funnels and Web Vitals. User IDs need “Keep user IDs” in Privacy, a server key and consent.':
     'Adds funnels and Web Vitals. User IDs need “Keep user IDs” in Privacy, a server key and consent.',
-  'Landing pages or campaigns': 'Landing pages or campaigns',
+  'Landing pages': 'Landing pages',
   'Adds funnels; sources come first.': 'Adds funnels; sources come first.',
-  'Site not found': 'Site not found',
+  'Website or app not found': 'Website or app not found',
   'Not allowed': 'Not allowed',
   '⌘K / Ctrl K': '⌘K / Ctrl K',
   '⌘, / Ctrl ,': '⌘, / Ctrl ,',
@@ -3105,8 +3116,8 @@ export const en = {
   'Previous / next period': 'Previous / next period',
   'Cycle comparison (previous → last year → off)': 'Cycle comparison (previous → last year → off)',
   'g then o · r · p · s · l · v · e · a': 'g then o · r · p · s · l · v · e · a',
-  'Go to Overview · Realtime · Pages · Sources · Locations · Devices · Events · All sites':
-    'Go to Overview · Realtime · Pages · Sources · Locations · Devices · Events · All sites',
+  'Go to Overview · Realtime · Pages · Sources · Locations · Devices · Events · All websites and apps':
+    'Go to Overview · Realtime · Pages · Sources · Locations · Devices · Events · All websites and apps',
   'Move between table rows': 'Move between table rows',
   'Enter · Shift Enter': 'Enter · Shift Enter',
   'Filter by the row · open its detail': 'Filter by the row · open its detail',
@@ -3116,8 +3127,8 @@ export const en = {
   'Close the popover, palette or dialog': 'Close the popover, palette or dialog',
   "This page couldn't load": "This page couldn't load",
   'Reload the page if it keeps happening.': 'Reload the page if it keeps happening.',
-  "Couldn't load your sites": "Couldn't load your sites",
-  "Couldn't load the site": "Couldn't load the site",
+  "Couldn't load your websites and apps": "Couldn't load your websites and apps",
+  "Couldn't load the website or app": "Couldn't load the website or app",
   "It doesn't exist or belongs to another organization.":
     "It doesn't exist or belongs to another organization.",
   '{label} is off for {siteName}': '{label} is off for {siteName}',
@@ -3188,21 +3199,21 @@ export const en = {
   '(no path)': '(no path)',
   '"{value}" takes one value': '"{value}" takes one value',
   // added
-  '{head}. Switch site': '{head}. Switch site',
+  '{head}. Switch website or app': '{head}. Switch website or app',
   'Share of the period’s {shareBase}': 'Share of the period’s {shareBase}',
   '(selected)': '(selected)',
   'Previous period ({comparisonLabel}): {previousText}':
     'Previous period ({comparisonLabel}): {previousText}',
   '(done)': '(done)',
   'Only you': 'Only you',
-  'all sites': 'all sites',
+  'all websites and apps': 'all websites and apps',
   'Orders, {range}. No visitor data is shown.': 'Orders, {range}. No visitor data is shown.',
   'Step 1 “From previous” is entered / all {unit} ({total}); its drop-off counts those who never entered.':
     'Step 1 “From previous” is entered / all {unit} ({total}); its drop-off counts those who never entered.',
   'Enter an amount of 0 or more.': 'Enter an amount of 0 or more.',
   'The name sent with the event, case-sensitive.': 'The name sent with the event, case-sensitive.',
-  'Call it on your site; {command} also sends revenue. Matomo’s {trackGoal} counts too.':
-    'Call it on your site; {command} also sends revenue. Matomo’s {trackGoal} counts too.',
+  'Call it on your website or in your app; {command} also sends revenue. Matomo’s {trackGoal} counts too.':
+    'Call it on your website or in your app; {command} also sends revenue. Matomo’s {trackGoal} counts too.',
   'Enter a name for the organization.': 'Enter a name for the organization.',
   'You can’t change your own role': 'You can’t change your own role',
   'by {name}': 'by {name}',
@@ -3282,8 +3293,8 @@ export const en = {
   'Keep the name to 100 characters.': 'Keep the name to 100 characters.',
   '“{bad}” is not a parameter name.': '“{bad}” is not a parameter name.',
   'At most 20 parameters.': 'At most 20 parameters.',
-  'Search pages that keep the keyword out of the URL, or know their result count, call {command}. Reports: Traffic › Site search.':
-    'Search pages that keep the keyword out of the URL, or know their result count, call {command}. Reports: Traffic › Site search.',
+  'Search pages that keep the keyword out of the URL, or know their result count, call {command}. Reports: Traffic › Internal search.':
+    'Search pages that keep the keyword out of the URL, or know their result count, call {command}. Reports: Traffic › Internal search.',
   'pageviews,': 'pageviews,',
   '{count} other pages': { one: '{count} other page', other: '{count} other pages' },
   '{count} actions': { one: '{count} action', other: '{count} actions' },
@@ -3310,21 +3321,21 @@ export const en = {
   'down {n} percent': 'down {n} percent',
   // added
   'Also in Preferences. Emails use it too.': 'Also in Preferences. Emails use it too.',
-  "Times follow each site's time zone. {name} uses {timezone} ({link}).":
-    "Times follow each site's time zone. {name} uses {timezone} ({link}).",
+  'Times follow the time zone of each website or app. {name} uses {timezone} ({link}).':
+    'Times follow the time zone of each website or app. {name} uses {timezone} ({link}).',
   'Also the language of your emails.': 'Also the language of your emails.',
   'Numbers, dates and the first day of the week.': 'Numbers, dates and the first day of the week.',
   'starts {dayName}': 'starts {dayName}',
   // added
   'by {dimensions}': 'by {dimensions}',
   'per {interval}': 'per {interval}',
-  '{role} on {site}': '{role} on {site}',
+  '{role} for {site}': '{role} for {site}',
   'peak {count} at {time}': 'peak {count} at {time}',
   '{type} on {path}': '{type} on {path}',
-  '{people} came from your other sites': '{people} came from your other sites',
-  'none came from your other sites': 'none came from your other sites',
-  '{count} from your other sites': '{count} from your other sites',
-  'none from your other sites': 'none from your other sites',
+  '{people} came from your other websites': '{people} came from your other websites',
+  'none came from your other websites': 'none came from your other websites',
+  '{count} from your other websites': '{count} from your other websites',
+  'none from your other websites': 'none from your other websites',
   '{count} more in the table': '{count} more in the table',
   'value {value}': 'value {value}',
   'Top was {value} in the previous period.': 'Top was {value} in the previous period.',
@@ -3355,7 +3366,6 @@ export const en = {
   '{count} now': '{count} now',
   'Search|channel': 'Search',
   'Social|channel': 'Social',
-  'Website|channel': 'Website',
   'Email|channel': 'Email',
   Desktop: 'Desktop',
   Mobile: 'Mobile',
@@ -3414,7 +3424,7 @@ export const en = {
   '{label} breakdown': '{label} breakdown',
   // ux-fix (UX review)
   'Views/visit': 'Views/visit',
-  "This site's figures couldn't load.": "This site's figures couldn't load.",
+  "The Overview couldn't load.": "The Overview couldn't load.",
   '{current} ({delta}) vs {range} ({previous}). Values below {min} in both periods are left out.':
     '{current} ({delta}) vs {range} ({previous}). Values below {min} in both periods are left out.',
   '{current} vs {range} ({previous}). Values below {min} in both periods are left out.':
@@ -3426,8 +3436,8 @@ export const en = {
   'Engaged|visit': 'Engaged',
   'Bounced|visit': 'Bounced',
   'Busiest: {day} {hour} · times in {timezone}': 'Busiest: {day} {hour} · times in {timezone}',
-  "You get a one-line snippet for the site's pages. Add it once, before the closing {tag}.":
-    "You get a one-line snippet for the site's pages. Add it once, before the closing {tag}.",
+  "You get a one-line snippet for the website's pages. Add it once, before the closing {tag}.":
+    "You get a one-line snippet for the website's pages. Add it once, before the closing {tag}.",
   'Add this snippet to the {head} of every page on {domain}. Cookieless by default. Check with your data protection officer whether your setup needs consent.':
     'Add this snippet to the {head} of every page on {domain}. Cookieless by default. Check with your data protection officer whether your setup needs consent.',
   "Performance is on, but the snippet on {domain} doesn't send Web Vitals yet. Copy the current snippet from {link} and replace the old one: each page load then reports its loading, responsiveness and layout stability.":
@@ -3435,12 +3445,12 @@ export const en = {
   'Turn on Performance in {link} and update the snippet on {domain}. Each page load then reports its loading, responsiveness and layout stability.':
     'Turn on Performance in {link} and update the snippet on {domain}. Each page load then reports its loading, responsiveness and layout stability.',
   'Settings › Features': 'Settings › Features',
-  'Find a site': 'Find a site',
+  'Find a website or app': 'Find a website or app',
   "Some figures couldn't load.": "Some figures couldn't load.",
   'Nothing needs attention': 'Nothing needs attention',
-  'Every site sent events in the last 24 hours and none lost half its visitors.':
-    'Every site sent events in the last 24 hours and none lost half its visitors.',
-  'No matching sites': 'No matching sites',
+  'Every website and app sent events in the last 24 hours and none lost half its visitors.':
+    'Every website and app sent events in the last 24 hours and none lost half its visitors.',
+  'No matching websites or apps': 'No matching websites or apps',
   "Couldn't load": "Couldn't load",
   'No events in 24 hours': 'No events in 24 hours',
   'Only {count} pageviews: shares can change a lot with a few visits.': {
@@ -3540,9 +3550,6 @@ export const en = {
   'Exception type': 'Exception type',
   'Versions, installs and crashes of a mobile app.':
     'Versions, installs and crashes of a mobile app.',
-  'Mobile app': 'Mobile app',
-  'Versions, installs and crashes; pages are called screens.':
-    'Versions, installs and crashes; pages are called screens.',
   Screens: 'Screens',
   'Screen views': 'Screen views',
   'Entry screens': 'Entry screens',

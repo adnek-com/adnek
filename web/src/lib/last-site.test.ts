@@ -20,7 +20,7 @@ describe('resolveSite', () => {
     expect(resolveSite([{ id: 5 }], null, false)?.id).toBe(5)
   })
 
-  it('is undefined for an org without sites ("Choose a site")', () => {
+  it('is undefined for an org without sites ("Choose a website or app")', () => {
     expect(resolveSite([], null, true)).toBeUndefined()
   })
 })

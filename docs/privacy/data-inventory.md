@@ -25,7 +25,7 @@ headers) is listed separately; the tracker does not read it.
 Also in every mode, in the page's memory only and never stored on the device: the page URL, title and referrer
 (what the event describes), the page's visibility and the time of the last input (for engaged time and the
 heartbeat), and with `data-vitals="true"` the browser's performance timings (Web Vitals). Turn the heartbeat off
-with `data-heartbeat="0"` (Behavior module off) and Web Vitals with the Performance module, if your assessment
+with `data-heartbeat="0"` (Behavior feature off) and Web Vitals with the Performance feature, if your assessment
 treats them as device access.
 
 Why screen size and language count: both come from browser APIs that describe the device, and a broad reading of
@@ -40,18 +40,18 @@ worker copies them from the visit's first event.
 
 | Column | Content | Source and rules |
 |---|---|---|
-| `org_id`, `site_id` | Organization and website | Tenancy |
+| `org_id`, `site_id` | Organization and website or app | Tenancy |
 | `ts` | Time the collector received the event (UTC, ms) | Server clock |
 | `event_id` | Random id of the row (UUIDv7) | Collector |
 | `session_id` | Random id of the visit | Ingest worker |
-| `visitor_id` | 64-bit visitor id | Cookieless: `HMAC-SHA256(daily salt, site id, IP, user agent)`, salt rotated daily and deleted after a few days, so it cannot be linked across days or reversed to an IP. Consented: the random `adnek_vid` from the browser. Consent mode *cookieless*: always the hash |
-| `user_id` | Keyed hash of the user id your website or app passes, or empty | Only with consent, the switch *Keep user IDs* and `ADNEK_SECRET_KEY`; HMAC-SHA256 per website (per group in a site group). The raw id is never stored |
+| `visitor_id` | 64-bit visitor id | Cookieless: `HMAC-SHA256(daily salt, site_id, IP, user agent)`, salt rotated daily and deleted after a few days, so it cannot be linked across days or reversed to an IP. Consented: the random `adnek_vid` from the browser. Consent mode *cookieless*: always the hash |
+| `user_id` | Keyed hash of the user id your website or app passes, or empty | Only with consent, the switch *Keep user IDs* and `ADNEK_SECRET_KEY`; HMAC-SHA256 per website or app (per organization with user IDs shared across websites and apps). The raw id is never stored |
 | `type` | `pageview`, `event`, `outlink`, `download`, `search`, `page_engagement`, `content_impression`, `content_interaction`, `product_view`, `cart_update`, `order` | Tracker |
 | `name` | Event name; target URL of an outlink or download (sensitive parameters stripped); page id of an engagement report | Tracker |
 | `url`, `path`, `host` | Page URL (at most 2048 characters) and its path and host | Sensitive query parameters (`email`, `token`, `password`, …) are stripped before storage |
 | `title` | Page title (at most 512 characters) | Tracker |
 | `referrer`, `referrer_host` | Referring URL and host (visit-level) | Sensitive parameters stripped; internal referrers (the website's own domains) are dropped |
-| `channel` | `direct`, `search`, `social`, `ai_assistant`, `campaign`, `email`, `website` (visit-level) | Derived from referrer and campaign parameters |
+| `channel` | `direct`, `search`, `social`, `ai_assistant`, `campaign`, `email`, `other_websites` (visit-level; reports show `own_websites` instead when the referrer is another website of the organization) | Derived from referrer and campaign parameters |
 | `utm_source`, `utm_medium`, `utm_campaign`, `utm_term`, `utm_content` | Campaign parameters of the visit's first page URL (visit-level) | URL |
 | `entry_path` | Path of the visit's first page (visit-level) | URL |
 | `country`, `region`, `city` | Location as text (visit-level) | GeoIP lookup of the anonymised IP (IPv4 /24, IPv6 /48); cut to the website's location detail setting; empty with *Don't process IP addresses*. The IP itself is never stored |
@@ -61,12 +61,12 @@ worker copies them from the visit's first event.
 | `ai_agent` | Name of an AI agent that fetched the page, or empty | User agent |
 | `value` | Number the website sent with an event | Tracker |
 | `duration_ms` | Engaged (visible) time of a page | `page_engagement` events |
-| `props` | Custom properties the website sent (at most 30 per event), plus adnek's own: website search (`search`, `search_cat`, `search_count`), content tracking (`content_*`), Web Vitals (`lcp`, `inp`, `cls`, `fcp`, `ttfb`), `status=404` | What the site sends; see [properties](#4-properties-and-personal-data) |
+| `props` | Custom properties the website sent (at most 30 per event), plus adnek's own: internal search (`search`, `search_cat`, `search_count`), content tracking (`content_*`), Web Vitals (`lcp`, `inp`, `cls`, `fcp`, `ttfb`), `status=404` | What the website or app sends; see [properties](#4-properties-and-personal-data) |
 | `consent` | 1 with consent, else 0 | Tracker; forced to 0 in consent mode *cookieless* |
 | `revenue`, `revenue_subtotal`, `revenue_tax`, `revenue_shipping`, `revenue_discount`, `order_id`, `currency` | Ecommerce totals | `order` and `cart_update` events |
 
 Table `ecommerce_items`: one row per product of a product view, cart or order (`sku`, `name`, `category`,
-`price`, `quantity`, `order_id`, `currency`), with the event's `session_id` and time. Table `sessions`: one row per
+`price`, `quantity`, `order_id`, `currency`), with the event's `session_id` and time. Table `visits`: one row per
 visit and day, aggregated from `events` (start, end, counts, and the visit-level fields above). Rollup tables hold
 daily aggregates without visitor ids.
 
@@ -88,7 +88,7 @@ laws (in Germany § 25 TDDDG).
 | Optional, after consent | `adnek_vid`, screen size, language, client hints with `data-hints`: needs consent | Consent, Art. 6(1)(a), for the persistent id and what it links | Call `adnek('consent', true)` only after the visitor agreed, on every page load; `adnek('consent', false)` on withdrawal |
 | Required (`data-require-consent`) | Nothing before consent; afterwards as above | Consent, Art. 6(1)(a) | Visitors who decline are not counted at all |
 | User IDs | Only sent with consent | Consent, or the contract with a signed-in customer; assess | Pass a pseudonymous key, never an e-mail address; name it in the notice |
-| Site groups | Cookieless sharing: none. Consented sharing: as consented | Same controller only; Art. 6(1)(f) for cookieless sharing, consent for consented sharing | Name the combination in the notice ([site groups](../privacy-and-compliance.md#5-site-groups-shared-visitor-identity-across-sites)) |
+| Recognize visitors across websites and apps | Cookieless sharing: none. Consented sharing: as consented | Same controller only; Art. 6(1)(f) for cookieless sharing, consent for consented sharing | Name the combination in the notice ([recognize visitors across websites and apps](../privacy-and-compliance.md#5-recognize-visitors-across-websites-and-apps)) |
 
 ## 4. Properties and personal data
 

@@ -176,7 +176,7 @@ datastores (with `wait: true` on that one), so the release is installed only onc
 
 ## First administrator without `kubectl exec`
 
-The [k3s guide](k3s.md#7-first-administrator-and-site) runs `adnek bootstrap` in the pod, which many GitOps setups do
+The [k3s guide](k3s.md#7-first-administrator-and-website) runs `adnek bootstrap` in the pod, which many GitOps setups do
 not allow. Two ways without it:
 
 - **Headless:** set `config.ADNEK_ADMIN_EMAIL` (and `config.ADNEK_ADMIN_ORG`, default `Default`) in the values and the
@@ -184,9 +184,9 @@ not allow. Two ways without it:
   exists, and ignores the settings once one does; remove the password from the Secret after the first sign-in.
 - **Setup link:** without `ADNEK_ADMIN_EMAIL`, adnek logs a one-time setup URL at every start while no user exists
   (`kubectl logs` of an api or `all` pod, look for `no user exists yet`); a wizard creates the administrator, the
-  organization and the first site.
+  organization and the first website.
 
-With the headless administrator, add the first site in the UI after signing in (or with the
+With the headless administrator, add the first website in the UI after signing in (or with the
 [REST API](../api-and-mcp.md) and a token), and set its tracking host there.
 
 ## What has been verified

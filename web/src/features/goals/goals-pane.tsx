@@ -104,7 +104,7 @@ export function GoalsPane() {
   if (!site) {
     return (
       <CollectionPage title={t('Goals')}>
-        <EmptyState title={t('No sites yet')} />
+        <EmptyState title={t('No websites or apps yet')} />
       </CollectionPage>
     )
   }
@@ -654,7 +654,7 @@ function GoalEditor({
       pages_per_visit: t('Counted at the visit’s pageview of that number.'),
       manual: goal
         ? t(
-            'Call it on your site; {command} also sends revenue. Matomo’s {trackGoal} counts too.',
+            'Call it on your website or in your app; {command} also sends revenue. Matomo’s {trackGoal} counts too.',
             {
               command: goalCommand(goal.id).replace(')', ', 9.9)'),
               trackGoal: `trackGoal(${goal.id})`,

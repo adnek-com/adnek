@@ -51,7 +51,7 @@ export function AppGroup({
   filter: string
 }) {
   const page = variant === 'page'
-  const enabled = !site.rollup && hasModule(site, 'app')
+  const enabled = site.kind !== 'group' && hasModule(site, 'app')
   const view = useRouterState({
     select: (s) => s.location.pathname.match(/^\/sites\/\d+\/app(?:\/(crashes|installs))?/),
   })

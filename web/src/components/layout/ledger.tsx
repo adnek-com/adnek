@@ -26,7 +26,7 @@ import { cn } from '@/lib/utils'
 import { SiteSwitcher } from './site-switcher'
 
 /** Traffic areas that are feature modules; the others are core. */
-const AREA_MODULE: Record<string, ModuleId> = { search: 'search', content: 'content' }
+const AREA_MODULE: Record<string, ModuleId> = { search: 'internal_search', content: 'content' }
 
 /**
  * Which index the ledger shows for a path. Only /sites/<id>/… is a site's reports; /sites and
@@ -80,7 +80,7 @@ export function Ledger({ sites, site }: { sites: Site[]; site?: Site }) {
     <aside
       id="ledger"
       tabIndex={-1}
-      aria-label={t('Site and reports')}
+      aria-label={t('Reports')}
       data-notable={(notable && !inSettings) || undefined}
       className="relative z-(--z-sidebar) self-stretch bg-background outline-none after:absolute after:top-(--toolbar-h) after:right-0 after:bottom-0 after:w-px after:bg-border forced-colors:after:bg-[CanvasText]"
     >
@@ -132,13 +132,13 @@ export function ReportIndex({
   const perms = useCurrentOrg()?.permissions ?? []
   // No switch, shown when used: Custom dimensions with ≥ 1 active
   // dimension, User IDs when the privacy switch is on.
-  const dims = useCustomDimensions(site.rollup ? undefined : site.id).data
-  const userIds = usePrivacy(site.rollup ? undefined : site.id).data?.user_id_enabled
+  const dims = useCustomDimensions(site.kind === 'group' ? undefined : site.id).data
+  const userIds = usePrivacy(site.kind === 'group' ? undefined : site.id).data?.user_id_enabled
   const shown = (id: string) =>
     id === 'dimensions'
-      ? Boolean(site.rollup) || Boolean(dims?.some((d) => d.active))
+      ? site.kind === 'group' || Boolean(dims?.some((d) => d.active))
       : id === 'users'
-        ? Boolean(site.rollup) || Boolean(userIds)
+        ? site.kind === 'group' || Boolean(userIds)
         : !AREA_MODULE[id] || hasModule(site, AREA_MODULE[id])
   const areas = AREAS.filter(
     (a) =>
@@ -206,7 +206,7 @@ export function ReportIndex({
             )}
           />
         )}
-        {!site.rollup && match('Realtime', ['Live', 'Visitors now', 'Real-time']) && (
+        {site.kind !== 'group' && match('Realtime', ['Live', 'Visitors now', 'Real-time']) && (
           <RealtimeNavItem siteId={site.id} current={areaNow === 'realtime'} page={page} />
         )}
         {match('Dashboards', ['Dashboard', 'Widgets', 'Widgetize']) && (
@@ -247,10 +247,10 @@ export function ReportIndex({
           current={areaNow === 'transitions'}
           variant={variant}
           filter={q}
-          rollup={site.rollup}
+          rollup={site.kind === 'group'}
         />
         {/* A roll-up has no goals, funnels or orders of its own. */}
-        {!site.rollup && (
+        {site.kind !== 'group' && (
           <ConversionsGroup
             site={site}
             search={search}
@@ -264,7 +264,7 @@ export function ReportIndex({
             onDelta={setGoalsDelta}
           />
         )}
-        {!site.rollup && (
+        {site.kind !== 'group' && (
           <EcommerceGroup
             site={site}
             search={search}
@@ -286,11 +286,11 @@ export function ReportIndex({
         <ExploreGroup site={site} current={areaNow} variant={variant} filter={q} />
         {/* Closing group (v2): a rule, All sites (only with ≥ 2 sites), Settings. In the flow. */}
         <hr className="mx-2 my-3 border-border" />
-        {sites.length >= 2 && match('All sites', ['Websites', 'Sites']) && (
+        {sites.length >= 2 && match('All websites and apps', ['Websites', 'Apps', 'Sites']) && (
           <NavItem
-            label={t('All sites')}
+            label={t('All websites and apps')}
             value={String(sites.length)}
-            description={`${sites.length} sites`}
+            description={t('{count} websites and apps', { count: sites.length })}
             page={page}
             render={(p) => <Link to="/sites" activeOptions={{ exact: true }} {...p} />}
           />
@@ -434,9 +434,9 @@ function usePaneCounts(site: Site | undefined) {
  */
 function SitesIndex({ sites, pathname }: { sites: Site[]; pathname: string }) {
   return (
-    <nav aria-label={t('Sites')} className="mt-1 flex flex-col gap-0.5">
+    <nav aria-label={t('Websites and apps')} className="mt-1 flex flex-col gap-0.5">
       <NavItem
-        label={t('All sites')}
+        label={t('All websites and apps')}
         current={pathname === '/sites' || pathname.startsWith('/sites/')}
         value={String(sites.length)}
         render={(p) => <Link to="/sites" activeOptions={{ exact: true }} {...p} />}

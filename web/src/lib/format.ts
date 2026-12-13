@@ -358,7 +358,8 @@ function valueLabel(dimension: string, s: string): string | undefined {
         search: t('Search|channel'),
         direct: t('Direct'),
         social: t('Social|channel'),
-        website: t('Website|channel'),
+        own_websites: t('Own websites'),
+        other_websites: t('Other websites'),
         email: t('Email|channel'),
         campaign: t('Campaign'),
       } as Record<string, string>

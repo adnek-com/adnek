@@ -144,7 +144,10 @@ describe('Audit log', () => {
     expect(eventLabel({ action: 'site.created', details: { rollup_site_ids: [1, 2] } })).toBe(
       'Added a roll-up',
     )
-    expect(eventLabel({ action: 'site.created', details: {} })).toBe('Added a site')
+    expect(
+      eventLabel({ action: 'site.created', details: { kind: 'group', site_ids: [1, 2] } }),
+    ).toBe('Added a roll-up')
+    expect(eventLabel({ action: 'site.created', details: {} })).toBe('Added a website or app')
     expect(orgLabel({ org_id: 3, org_name: 'Beta' })).toBe('Beta')
     expect(orgLabel({ org_id: 3 })).toBe('Organization #3 (deleted)')
     expect(orgLabel({})).toBe('Instance')

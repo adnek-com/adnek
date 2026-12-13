@@ -4,7 +4,7 @@ Documentation for people who install, run, integrate and contribute to adnek.
 
 ## Start here
 
-- [Getting started](getting-started.md): run adnek locally with Docker Compose, create a site, send a first pageview.
+- [Getting started](getting-started.md): run adnek locally with Docker Compose, add a website, send a first pageview.
 - [Architecture overview](development/architecture.md): the pieces and how data flows through them.
 
 ## Install and operate
@@ -29,7 +29,7 @@ Documentation for people who install, run, integrate and contribute to adnek.
 | [First-party serving](tracking/first-party.md) | Serve the tracker from your own domain (nginx, Caddy, Traefik, Cloudflare Worker) |
 | [Multi-domain tracking](tracking/multi-domain.md) | One instance, many websites, each on a subdomain of its own domain |
 | [Server-side tracking](tracking/server-side.md) | The HTTP tracking API with examples in curl, Node.js, Python and PHP |
-| [Mobile and desktop apps](tracking/mobile-apps.md) | App SDKs (Flutter), app sites, crash reports and the app wire protocol |
+| [Mobile and desktop apps](tracking/mobile-apps.md) | App SDKs (Flutter), apps in adnek, crash reports and the app wire protocol |
 | [Compatibility with existing tracking code](tracking/compatibility.md) | Existing tracking code and SDKs send to adnek by changing the tracker URL |
 | [API, MCP, CLI and webhooks](api-and-mcp.md) | REST API, MCP for Claude, ChatGPT and other AI clients, the `adnek` CLI, alerts, webhooks, embedded dashboards |
 
@@ -37,7 +37,7 @@ Documentation for people who install, run, integrate and contribute to adnek.
 
 | Page | Contents |
 |---|---|
-| [Privacy and compliance](privacy-and-compliance.md) | Privacy defaults, compliance presets (Standard, CNIL exemption, Strict EU), consent, GDPR tools, site groups |
+| [Privacy and compliance](privacy-and-compliance.md) | Privacy defaults, compliance presets (Standard, CNIL exemption, Strict EU), consent, GDPR tools, recognizing visitors across websites and apps |
 | [Data inventory](privacy/data-inventory.md) | What the tracker reads and stores on the device per mode, every stored field, legal basis per mode |
 | [Users, roles and SSO](sso-and-users.md) | First administrator, roles, two-step verification, API tokens, single sign-on (OIDC, SAML) |
 

@@ -23,7 +23,7 @@ export function CustomDimensionsReport({ area }: { area: Area }) {
         <SiteToolbar title={area.label} />
         <EmptyState size="page" title={t('No custom dimensions yet')}>
           {tr(
-            'Name a property your site sends, such as a plan or a page category, in {link}. Its report includes past data.',
+            'Name a property your website or app sends, such as a plan or a page category, in {link}. Its report includes past data.',
             {
               link: (
                 <Link

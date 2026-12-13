@@ -118,7 +118,7 @@ describe('segments', () => {
     expect(post).not.toHaveBeenCalled()
 
     await userEvent.type(screen.getByLabelText('Name'), ' Phones ')
-    await userEvent.click(screen.getByRole('radio', { name: 'All sites' }))
+    await userEvent.click(screen.getByRole('radio', { name: 'All websites and apps' }))
     await userEvent.click(screen.getByRole('radio', { name: 'Organization' }))
     await userEvent.click(screen.getByRole('button', { name: 'Save segment' }))
     await waitFor(() => expect(dialog).not.toBeInTheDocument())

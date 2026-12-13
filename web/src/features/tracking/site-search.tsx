@@ -37,14 +37,16 @@ function SiteSearchForm({
     (params.length > 20 && t('At most 20 parameters.')) ||
     (save.error instanceof ApiError && save.error.status === 422 ? save.error.message : undefined)
 
-  const group = useDirtyGroup(t('Site search'), {
+  const group = useDirtyGroup(t('Internal search'), {
     dirty: edited,
     onSave: () =>
       save.mutate(params, {
         onSuccess: (d) => {
           setValue(d.params.join(', '))
           toast({
-            title: d.params.length ? t('Site search parameters saved') : t('Search detection off'),
+            title: d.params.length
+              ? t('Internal search parameters saved')
+              : t('Search detection off'),
             tone: 'success',
           })
         },
@@ -58,11 +60,11 @@ function SiteSearchForm({
   })
 
   const footer = t(
-    'Search pages that keep the keyword out of the URL, or know their result count, call {command}. Reports: Traffic › Site search.',
+    'Search pages that keep the keyword out of the URL, or know their result count, call {command}. Reports: Traffic › Internal search.',
     { command: "adnek('search', keyword, category, results)" },
   )
   return (
-    <Group id="site-search" title={t('Site search')} footer={footer}>
+    <Group id="site-search" title={t('Internal search')} footer={footer}>
       {canManage ? (
         <>
           <EditRow

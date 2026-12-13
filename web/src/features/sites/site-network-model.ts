@@ -25,7 +25,7 @@ export interface NetEdge {
 
 /** Edges drawn on the map at most; the rest is in the table. */
 export const MAX_MAP_EDGES = 12
-/** Sites placed on the map at most; the rest folds into "Other sites". */
+/** Sites placed on the map at most; the rest folds into 'Other websites'. */
 export const MAX_MAP_NODES = 10
 /** An edge below this share of the strongest one is left off the map. */
 export const EDGE_THRESHOLD = 0.02
@@ -63,7 +63,7 @@ export function layoutNetwork(
   const other = nodes.find((n) => n.site_id === 0)
   const list: NetNode[] = [...kept]
   if (other || folded.size > 0)
-    list.push({ site_id: 0, name: t('Other sites'), domain: '', visits: 0, conversions: 0 })
+    list.push({ site_id: 0, name: t('Other websites'), domain: '', visits: 0, conversions: 0 })
   const max = Math.max(1, ...list.map((n) => n.visits))
   const cx = w / 2
   const cy = h / 2
@@ -78,12 +78,12 @@ export function layoutNetwork(
       ...n,
       x: solo ? cx : cx + rx * Math.cos(a),
       y: solo ? cy : cy + ry * Math.sin(a),
-      // Area follows visits; "Other sites" is a small neutral dot.
+      // Area follows visits; 'Other websites' is a small neutral dot.
       r: n.site_id === 0 ? 5 : 6 + grow * Math.sqrt(n.visits / max),
     }
   })
   const at = new Map(placed.map((p) => [p.site_id, p]))
-  // Folded sites count as "Other sites"; merge their edges.
+  // Folded sites count as 'Other websites'; merge their edges.
   const merged = new Map<string, NetEdge>()
   for (const e of edges) {
     const from = folded.has(e.from) ? 0 : e.from
@@ -145,12 +145,12 @@ export interface SankeyRow {
   id: string
   label: string
   visits: number
-  /** Own site (or "Other sites") vs an external source. */
+  /** Own site (or 'Other websites') vs an external source. */
   own: boolean
 }
 
 /**
- * Sources of one site's visits: its channels with own_network replaced by the sites it came from
+ * Sources of one site's visits: its channels with own_websites replaced by the sites it came from
  * (largest first, own sites before external sources). Channels below 1 % fold into "Other sources".
  */
 export function sankeyRows(
@@ -165,7 +165,7 @@ export function sankeyRows(
   const ext: SankeyRow[] = []
   let rest = 0
   for (const c of channels) {
-    if (c.channel === 'own_network' || c.visits <= 0) continue
+    if (c.channel === 'own_websites' || c.visits <= 0) continue
     if (total > 0 && c.visits / total < 0.01) rest += c.visits
     else
       ext.push({

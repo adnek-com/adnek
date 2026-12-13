@@ -46,8 +46,8 @@ type DialogKind = 'save' | 'manage' | null
 /** "Shared · All sites" — where a segment applies and who sees it. */
 const scopeText = (s: Segment) =>
   s.visibility === 'org'
-    ? t('Shared · {value}', { value: s.site_id === null ? 'All sites' : 'This site' })
-    : t('Only you · {value}', { value: s.site_id === null ? 'All sites' : 'This site' })
+    ? t('Shared · {value}', { value: s.site_id === null ? 'All websites and apps' : 'This site' })
+    : t('Only you · {value}', { value: s.site_id === null ? 'All websites and apps' : 'This site' })
 
 /** The current chips as one line, for the save dialog. */
 export function chipsSummary(chips: FilterChip[]): string {
@@ -234,7 +234,7 @@ function SaveSegmentForm({ onDone }: { onDone: () => void }) {
             onValueChange={setScope}
             options={[
               { value: 'site', label: ctx.site.name },
-              { value: 'all', label: t('All sites') },
+              { value: 'all', label: t('All websites and apps') },
             ]}
           />
         </div>

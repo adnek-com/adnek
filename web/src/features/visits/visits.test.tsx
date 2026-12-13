@@ -157,7 +157,7 @@ describe('visits log', () => {
     ctx.logOn = false
     const get = vi.spyOn(api, 'GET')
     renderPage()
-    expect(screen.getByText('The visits log is off for this site')).toBeInTheDocument()
+    expect(screen.getByText('The visits log is off')).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Turn on in Settings' })).toBeInTheDocument()
     expect(get).not.toHaveBeenCalled()
   })

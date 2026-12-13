@@ -4,7 +4,7 @@ import { api, type Site, unwrap } from '@/lib/api/client'
 import type { components } from '@/lib/api/schema.gen'
 import { t } from '@/lib/i18n'
 import { currentLocale, regionOf } from '@/lib/locale'
-import type { ProfileId } from '@/lib/modules'
+import type { PresetId } from '@/lib/modules'
 
 export type SiteCreate = components['schemas']['SiteCreate']
 export type SitePatch = components['schemas']['SitePatch']
@@ -166,8 +166,8 @@ export interface SiteForm {
   domain: string
   timezone: string
   currency: string
-  /** What the site is; seeds its features. Default website. */
-  profile?: ProfileId
+  /** Purpose of a website ("Kind of website"); seeds its features, not stored. Default blog. */
+  preset?: PresetId
 }
 
 /** Inline errors, mirroring the API rules (the server validates again). */

@@ -99,9 +99,9 @@ import { ShowOnceSecret, scopeSummary, TokenForm, TokenList } from './tokens'
 /** Roles whose org-level visitor data add-on can be switched (§3.1). */
 const VISITOR_DATA_ROLES = ['analyst', 'viewer']
 const SITE_ROLE_LABEL: Record<string, string> = {
-  site_admin: t('Site admin'),
-  analyst: t('Site analyst'),
-  viewer: t('Site viewer'),
+  site_admin: t('Admin'),
+  analyst: t('Analyst'),
+  viewer: t('Viewer'),
 }
 const DAY = 86_400_000
 
@@ -412,17 +412,23 @@ export function MembersPane() {
 
   const sitesOf = (role: string, grants: SiteGrant[]): { text: string; list?: string } => {
     const each = (g: SiteGrant) =>
-      t('{role} on {site}', {
+      t('{role} for {site}', {
         role: SITE_ROLE_LABEL[g.role] ?? roleLabel(g.role),
         site: siteName(g.site_id),
       })
-    if (role === 'billing') return { text: t('No sites') }
+    if (role === 'billing') return { text: t('No websites or apps') }
     if (role !== 'member')
-      return { text: t('All sites'), list: grants.length ? grants.map(each).join(', ') : undefined }
-    if (grants.length === 0) return { text: t('No sites yet') }
+      return {
+        text: t('All websites and apps'),
+        list: grants.length ? grants.map(each).join(', ') : undefined,
+      }
+    if (grants.length === 0) return { text: t('No websites or apps yet') }
     const [first] = grants
     if (grants.length === 1 && first) return { text: siteName(first.site_id), list: each(first) }
-    return { text: `${grants.length} sites`, list: grants.map(each).join(', ') }
+    return {
+      text: t('{count} websites and apps', { count: grants.length }),
+      list: grants.map(each).join(', '),
+    }
   }
   const sitesCell = (p: Person) => {
     const s =
@@ -497,7 +503,7 @@ export function MembersPane() {
     },
     {
       id: 'sites',
-      header: t('Sites'),
+      header: t('Websites and apps'),
       kind: 'metric',
       className: 'w-36 text-left',
       value: (p) =>
@@ -544,7 +550,10 @@ export function MembersPane() {
     const self = p.m.user_id === selfId
     const m = p.m
     return [
-      { label: t('Site access…'), onSelect: () => open({ kind: 'sites', m }, p.id) },
+      {
+        label: t('Access to single websites and apps…'),
+        onSelect: () => open({ kind: 'sites', m }, p.id),
+      },
       ...(self || !assignable(m.role)
         ? []
         : [
@@ -580,7 +589,7 @@ export function MembersPane() {
     <CollectionPage<Status>
       title={t('Members')}
       lede={t(
-        'People in {name} and what they can see. Roles apply to every site unless site access is limited.',
+        'People in {name} and what they can see. Roles apply to every website and app unless access is limited to single ones.',
         { name: org?.name ?? 'this organization' },
       )}
       action={inviteButton('primary')}
@@ -781,7 +790,7 @@ function SiteAccessDialog({
           await setSiteGrant(org.id, member.user_id, s.id, after.role, !!after.visitor_data)
       }
       await qc.invalidateQueries({ queryKey: ['org', org.id, 'members'] })
-      toast({ title: t('Site access of {who} saved', { who }), tone: 'success' })
+      toast({ title: t('Access of {who} saved', { who }), tone: 'success' })
       onClose()
     } catch (e) {
       setError(errorText(e))
@@ -795,10 +804,10 @@ function SiteAccessDialog({
       <DialogContent size="md" onCloseAutoFocus={onCloseAutoFocus}>
         <ReauthGate>
           <DialogHeader>
-            <DialogTitle>{t('Site access of {who}', { who })}</DialogTitle>
+            <DialogTitle>{t('{who}: access to single websites and apps', { who })}</DialogTitle>
             <DialogDescription>
               {t(
-                'Site roles add to the organization role ({roleLabel}); they never take access away. To limit someone to some sites, give them the Member role.',
+                'Roles for single websites and apps add to the organization role ({roleLabel}); they never take access away. To limit someone to some of them, give them the Member role.',
                 { roleLabel: roleLabel(member.role) },
               )}
             </DialogDescription>
@@ -806,14 +815,16 @@ function SiteAccessDialog({
           {orgVisitorData && (
             <CheckRow
               id={`${id}-vd`}
-              label={t('Visitor-level data on all sites')}
+              label={t('Visitor-level data on all websites and apps')}
               description={t('Also see the visits log and visitor profiles.')}
               checked={visitorData}
               onChange={setVisitorData}
             />
           )}
           {orgSites.length === 0 ? (
-            <p className="text-body text-fg-muted">{t('This organization has no sites yet.')}</p>
+            <p className="text-body text-fg-muted">
+              {t('This organization has no websites or apps yet.')}
+            </p>
           ) : (
             <ul className="flex flex-col">
               {orgSites.map((s) => {
@@ -838,7 +849,7 @@ function SiteAccessDialog({
                           )
                         }
                         options={[
-                          { value: 'none', label: t('No site role') },
+                          { value: 'none', label: t('No role') },
                           ...SITE_ROLES.map((r) => ({
                             value: r.value,
                             label: SITE_ROLE_LABEL[r.value] ?? r.value,
@@ -849,7 +860,7 @@ function SiteAccessDialog({
                     {g && g.role !== 'site_admin' && (
                       <CheckRow
                         id={`${id}-${s.id}-vd`}
-                        label={t('Visitor-level data on this site')}
+                        label={t('Visitor-level data')}
                         checked={!!g.visitor_data}
                         onChange={(v) => set(s.id, { ...g, visitor_data: v })}
                       />
@@ -912,7 +923,7 @@ function RemoveMemberDialog({
       title={self ? t('Leave {name}?', { name: org.name }) : t('Remove {who}?', { who })}
       description={
         self
-          ? t('You lose access to its sites right away. An admin can invite you again.')
+          ? t('You lose access to its websites and apps right away. An admin can invite you again.')
           : t(
               '{who} loses access to {name} right away and is signed out everywhere. Their account stays.',
               { who, name: org.name },
@@ -974,7 +985,7 @@ function RemoveMemberDialog({
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 const MAX_INVITES = 20
-/** Org roles offered when inviting; "Member" is "Choose sites" with a per-site role. */
+/** Org roles offered when inviting; "Member" is 'Choose websites and apps' with a per-site role. */
 const INVITE_ROLES = ['owner', 'admin', 'analyst', 'viewer', 'billing'] as const
 /** The site role a chosen-sites invitation grants for each org role. */
 const SITE_GRANT_ROLE: Record<string, string> = {
@@ -1035,7 +1046,8 @@ export function InviteDialog({
   const perSite = role in SITE_GRANT_ROLE
   const limit = perSite && scope === 'some'
   const emailError = emailsError(emails)
-  const sitesError = limit && siteIds.length === 0 ? t('Choose at least one site.') : undefined
+  const sitesError =
+    limit && siteIds.length === 0 ? t('Choose at least one website or app.') : undefined
   const add = (text: string) => {
     const parts = splitEmails(text)
     if (parts.length) setEmails((l) => [...new Set([...l, ...parts])])
@@ -1273,22 +1285,22 @@ export function InviteDialog({
                 className="flex flex-col gap-2"
                 aria-describedby={tried && sitesError ? `${id}-sites-err` : undefined}
               >
-                <legend className="mb-2 text-headline text-fg">{t('Sites')}</legend>
+                <legend className="mb-2 text-headline text-fg">{t('Websites and apps')}</legend>
                 <SegmentedControl
-                  label={t('Sites')}
+                  label={t('Websites and apps')}
                   className="self-start"
                   value={scope}
                   onValueChange={setScope}
                   options={[
-                    { value: 'all', label: t('All sites') },
-                    { value: 'some', label: t('Choose sites') },
+                    { value: 'all', label: t('All websites and apps') },
+                    { value: 'some', label: t('Choose websites and apps') },
                   ]}
                 />
                 {scope === 'some' && (
                   <div>
                     {orgSites.length === 0 && (
                       <p className="text-callout text-fg-muted">
-                        {t('This organization has no sites yet.')}
+                        {t('This organization has no websites or apps yet.')}
                       </p>
                     )}
                     {orgSites.map((s) => (

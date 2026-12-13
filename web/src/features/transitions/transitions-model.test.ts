@@ -53,7 +53,7 @@ describe('buildSide', () => {
   const sections = buildSide('previous', previous, '/pricing')
 
   it('groups pages, site search and entrances (by count) with labels', () => {
-    expect(sections.map((s) => s.label)).toEqual(['Pages', 'Site search', 'Entrances'])
+    expect(sections.map((s) => s.label)).toEqual(['Pages', 'Internal search', 'Entrances'])
     expect(sections[2]?.rows.map((r) => r.label)).toEqual(['Search', 'Direct'])
   })
 

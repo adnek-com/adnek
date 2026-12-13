@@ -3,23 +3,23 @@
 Filter lists block requests to known analytics hosts and paths. Serving the script and the endpoint from your own
 domain under a neutral path avoids that and also removes the [CSP entries](README.md#content-security-policy-on-your-website).
 
-**Without a proxy of your own: a tracking domain.** Give the site a subdomain of its own domain
+**Without a proxy of your own: a tracking domain.** Give the website a subdomain of its own domain
 (`analytics.example.org` for `www.example.org`), point it at the adnek instance with an A/AAAA record and set it in
 Settings › Tracking & snippets. adnek serves only `/adnek.js`, `/adnek-ext.js`, `/api/event`, the opt-out endpoints
 `/api/optout` and `/api/optin`, the [compatible tracking paths](compatibility.md) and `/healthz` on it, Caddy (compose) or cert-manager (Kubernetes) issues its certificate, and the snippet loads from it.
-One instance serves any number of sites this way, each on its own domain; nothing to proxy, no IP forwarding to set
+One instance serves any number of websites this way, each on its own domain; nothing to proxy, no IP forwarding to set
 up. See [multi-domain tracking](multi-domain.md). The rest of this page is the alternative: proxying through the
 website's own server under a path.
 
 Proxy two paths:
 
-| Your site | → adnek |
+| Your website | → adnek |
 |---|---|
 | `GET /stats/s.js` | `GET https://analytics.example.com/adnek.js` |
 | `POST /stats/e` | `POST https://analytics.example.com/api/event` |
 
 and point the tracker at the proxied endpoint (`data-api` is required here; without it the tracker would post to
-`/api/event` on your site):
+`/api/event` on your website):
 
 ```html
 <script defer src="/stats/s.js" data-site="1" data-api="/stats/e"></script>
@@ -85,7 +85,7 @@ example.com {
 			header_up Host {upstream_hostport}
 		}
 	}
-	# ... your site
+	# ... your website
 }
 ```
 
@@ -93,7 +93,7 @@ Caddy sets `X-Forwarded-For` to the client address by itself.
 
 ## Traefik (Docker labels)
 
-Two routers on your site's host with a path-rewriting middleware each, pointing at a service for adnek
+Two routers on your website's host with a path-rewriting middleware each, pointing at a service for adnek
 (Traefik adds `X-Forwarded-For` itself). The labels can sit on any container Traefik watches, e.g. Traefik's own:
 
 ```yaml
@@ -128,7 +128,7 @@ http:
   services:
     adnek:
       loadBalancer:
-        passHostHeader: false # send Host: analytics.example.com, not your site's host
+        passHostHeader: false # send Host: analytics.example.com, not your website's host
         servers:
           - url: https://analytics.example.com
 ```
@@ -209,6 +209,6 @@ On 2026-12-10, against the production compose stack:
 
 - The nginx, Caddy and Traefik snippets ran as containers in front of the stack, the Cloudflare Worker's `fetch`
   handler under Node 24's Fetch API (not in Cloudflare's runtime). Each served the script (`200`, 2717 bytes) and
-  the beacon (`202`). With the visitor address in the site's IP exclusion list each beacon was dropped as
+  the beacon (`202`). With the visitor address in the website's IP exclusion list each beacon was dropped as
   `reason="ip"` (4 of 4), while the same beacon sent from another address was accepted: `X-Forwarded-For` survives
   both hops. The test variants differed only in skipping certificate verification for Caddy's internal CA.

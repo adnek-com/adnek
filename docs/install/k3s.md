@@ -9,7 +9,7 @@ What runs in the end, all in the namespace `adnek`:
 | Pod | What | Storage |
 |---|---|---|
 | `adnek-all` | adnek with every role in one process (`mode: all`), event queue inside the pod | PVC `adnek-nats` (queue backlog, usually empty) |
-| `postgres-0` | PostgreSQL 17: users, sites, settings | PVC `data-postgres-0` |
+| `postgres-0` | PostgreSQL 17: users, websites and apps, settings | PVC `data-postgres-0` |
 | `clickhouse-0` | ClickHouse 25.8: events | PVC `data-clickhouse-0` |
 | `adnek-backup` (nightly Job) | `pg_dump` + ClickHouse `BACKUP` | PVC `adnek-backups` |
 
@@ -188,11 +188,11 @@ The chart runs the database migrations in a Job before adnek starts. After a min
 `kubectl -n adnek describe certificate adnek-tls`, then the `Challenge` it lists (usually DNS not yet pointing to the
 server, or port 80 blocked).
 
-## 7. First administrator and site
+## 7. First administrator and website
 
 Without `kubectl exec` (e.g. under GitOps), set `config.ADNEK_ADMIN_EMAIL` in `values.yaml` and add
 `--from-literal=ADNEK_ADMIN_PASSWORD=...` to the Secret `adnek-env` in step 4: adnek creates that administrator at
-start while no user exists, and you add the site in the UI ([GitOps › First administrator](gitops.md#first-administrator-without-kubectl-exec)).
+start while no user exists, and you add the website in the UI ([GitOps › First administrator](gitops.md#first-administrator-without-kubectl-exec)).
 Otherwise:
 
 ```sh
@@ -200,11 +200,11 @@ kubectl -n adnek exec deploy/adnek-all -- /adnek bootstrap \
   --admin-email you@example.com --org "My Org" --site "My Site" --domain example.org
 ```
 
-It prints a one-time link (valid 24 h) to set the password, the site id and the tracking snippet. Open the link,
-sign in, and put the snippet on your website. With a tracking host, set it for the site in Settings › Tracking &
+It prints a one-time link (valid 24 h) to set the password, the website's id (`site_id`) and the tracking snippet. Open the link,
+sign in, and put the snippet on your website. With a tracking host, set it for the website in Settings › Tracking &
 snippets first; the snippet then loads from that host.
 
-Check that tracking works without a browser (replace the host and site id):
+Check that tracking works without a browser (replace the host and the website's id):
 
 ```sh
 curl -sI https://analytics.example.com/adnek.js | head -1          # HTTP/2 200
@@ -214,7 +214,7 @@ curl -s -o /dev/null -w '%{http_code}\n' -A 'Mozilla/5.0 (X11; Linux x86_64) Chr
   https://analytics.example.com/api/event                            # 202
 ```
 
-The pageview shows up in the site's dashboard within a few seconds (Realtime). A tracking host answers only the
+The pageview shows up in the website's dashboard within a few seconds (Realtime). A tracking host answers only the
 tracking paths; `https://analytics.example.org/` itself returns 404 on purpose.
 
 ## 8. Backups
@@ -346,7 +346,7 @@ in place of Let's Encrypt (which needs a public server):
 
 - Install from empty, the migration Job, certificates issued for the admin host and a tracking host and served by
   Traefik; `http://` redirected to `https://`.
-- Bootstrap, a pageview on the admin host and one on the tracking host (after setting it for the site), both read
+- Bootstrap, a pageview on the admin host and one on the tracking host (after setting it for the website), both read
   back with the query API; the UI on the tracking host answers 404.
 - A forged `X-Forwarded-For` was ignored: adnek recorded the address Traefik saw.
 - `helm upgrade` with changed values (migration re-run, pod replaced); deleting all pods at once (data and queue

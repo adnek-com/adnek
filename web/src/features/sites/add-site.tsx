@@ -1,4 +1,4 @@
-import { Link, useNavigate } from '@tanstack/react-router'
+import { Link, useNavigate, useSearch } from '@tanstack/react-router'
 import { useEffect, useRef, useState } from 'react'
 import { Page } from '@/components/layout/page'
 import { Toolbar } from '@/components/layout/toolbar'
@@ -13,10 +13,10 @@ import { useCurrentOrg } from '@/features/iam/api'
 import { ApiError, api, unwrap, useSites } from '@/lib/api/client'
 import { t, tr } from '@/lib/i18n'
 import { setLastSite } from '@/lib/last-site'
-import type { ProfileId } from '@/lib/modules'
+import type { PresetId } from '@/lib/modules'
 import { usePageTitle } from '@/lib/page-title'
 import { appHosts, appSiteErrors } from '../app/app-model'
-import { ProfilePicker, RelatedSiteHint } from './site-profile'
+import { PresetPicker, RelatedSiteHint } from './site-profile'
 import {
   browserTimeZone,
   currencyOptions,
@@ -29,11 +29,14 @@ import {
 } from './sites-api'
 
 /**
- * §5.10 step "Add site": name, domain, time zone (browser zone) and currency (from the region).
- * On success the new site's Overview shows the install + "waiting for the first event" step.
+ * §5.10 "Add website" (/sites/new) and "Add app" (/sites/new?kind=app): the entry point fixes the kind.
+ * A website asks its purpose (a preset that seeds the features, not stored) and its domain, an app its
+ * app IDs; both then name, time zone (browser zone) and currency (from the region). On success the new
+ * item's Overview shows the install + "waiting for the first event" step.
  */
 export function AddSite() {
-  usePageTitle(t('Add site'))
+  const app = useSearch({ from: '/_app/sites/new' }).kind === 'app'
+  usePageTitle(app ? t('Add app') : t('Add website'))
   const navigate = useNavigate()
   const sites = useSites()
   const first = sites.data?.length === 0
@@ -50,7 +53,9 @@ export function AddSite() {
   // the user changed keeps its value.
   const touched = useRef(new Set<string>())
   useEffect(() => {
-    const own = (sites.data ?? []).filter((s) => !s.rollup && (!org || s.org_id === org.id))
+    const own = (sites.data ?? []).filter(
+      (s) => s.kind !== 'group' && (!org || s.org_id === org.id),
+    )
     const most = (values: string[]) => {
       const n = new Map<string, number>()
       for (const v of values) if (v) n.set(v, (n.get(v) ?? 0) + 1)
@@ -64,11 +69,8 @@ export function AddSite() {
       ...(currency && !touched.current.has('currency') && { currency }),
     }))
   }, [sites.data, org])
-  // The org's default site type (Settings › Organization › General) is preselected.
-  const [picked, setProfile] = useState<ProfileId>()
-  const profile: ProfileId = picked ?? org?.default_site_profile ?? 'website'
+  const [preset, setPreset] = useState<PresetId>('blog')
   // An app is identified by its app ids (iOS bundle id, Android package name), not a domain.
-  const app = profile === 'app'
   const [ids, setIds] = useState({ ios: '', android: '' })
   const appIds = appHosts(ids.ios, ids.android)
   // Errors show after the first submit attempt, then update as the user types.
@@ -108,7 +110,7 @@ export function AddSite() {
         domain: app ? (appIds?.domain ?? '') : form.domain.trim(),
         timezone: form.timezone,
         currency: form.currency,
-        profile,
+        ...(app ? { kind: 'app' as const } : { kind: 'website' as const, preset }),
       },
       {
         onSuccess: async (s) => {
@@ -150,8 +152,11 @@ export function AddSite() {
       <Toolbar
         crumbs={
           first
-            ? [{ label: t('Add your first site') }]
-            : [{ label: t('All sites'), link: { to: '/sites' } }, { label: t('Add site') }]
+            ? [{ label: app ? t('Add your first app') : t('Add your first website') }]
+            : [
+                { label: t('All websites and apps'), link: { to: '/sites' } },
+                { label: app ? t('Add app') : t('Add website') },
+              ]
         }
       />
       {/* v3 §2.2 T2: the form column (stepper + form), then the aside; the aside folds after the
@@ -162,13 +167,13 @@ export function AddSite() {
             steps={
               app
                 ? [t('Add app'), t('Install SDK'), t('First screen view')]
-                : [t('Add site'), t('Install snippet'), t('First pageview')]
+                : [t('Add website'), t('Install snippet'), t('First pageview')]
             }
             current={0}
           />
           <Card>
             <CardContent className="flex flex-col gap-5 pt-5">
-              {first && (
+              {first && !app && (
                 <p className="text-body text-fg-muted">
                   {t(
                     'adnek counts visits without cookies. Add the website you want to measure; the next step gives you the snippet for its pages.',
@@ -177,8 +182,7 @@ export function AddSite() {
               )}
               {server && <Banner tone="danger">{server}</Banner>}
               <form ref={fields} noValidate onSubmit={submit} className="flex flex-col gap-4">
-                {/* The kind decides the fields below (an app has app IDs, not a domain), so it comes first. */}
-                <ProfilePicker value={profile} onChange={setProfile} />
+                {!app && <PresetPicker value={preset} onChange={setPreset} />}
                 {app ? (
                   <>
                     <Field
@@ -188,7 +192,7 @@ export function AddSite() {
                       )}
                       error={
                         conflict && appIds?.domain === ids.ios.trim()
-                          ? t('{host} already has a site in this organization.', {
+                          ? t('{host} is already in this organization.', {
                               host: ids.ios.trim(),
                             })
                           : shown.ios
@@ -210,7 +214,7 @@ export function AddSite() {
                       )}
                       error={
                         conflict && appIds?.domain === ids.android.trim()
-                          ? t('{host} already has a site in this organization.', {
+                          ? t('{host} is already in this organization.', {
                               host: ids.android.trim(),
                             })
                           : shown.android
@@ -232,11 +236,13 @@ export function AddSite() {
                     helper={
                       host && host !== form.domain.trim()
                         ? t('Saved as {host}', { host })
-                        : t('Where the site runs, e.g. shop.example.com. Pasting a URL works too.')
+                        : t(
+                            'Where the website runs, e.g. shop.example.com. Pasting a URL works too.',
+                          )
                     }
                     error={
                       conflict
-                        ? t('{host} already has a site in this organization.', {
+                        ? t('{host} is already in this organization.', {
                             host: host ?? t('This domain'),
                           })
                         : shown.domain
@@ -263,7 +269,7 @@ export function AddSite() {
                 )}
                 <Field
                   label={t('Name')}
-                  helper={t('Shown in the site switcher and reports.')}
+                  helper={t('Shown in the switcher and in reports.')}
                   error={shown.name}
                 >
                   <Input
@@ -302,15 +308,20 @@ export function AddSite() {
                   />
                 </Field>
                 <div className="mt-2 flex flex-wrap justify-end gap-3">
-                  {!first && (
-                    <Button asChild variant="secondary">
+                  <Button asChild variant={first ? 'ghost' : 'secondary'}>
+                    {first ? (
+                      // Nothing to cancel on the first run; the other kind is the way out.
+                      <Link to="/sites/new" search={app ? {} : { kind: 'app' }}>
+                        {app ? t('Add a website instead') : t('Add an app instead')}
+                      </Link>
+                    ) : (
                       <Link to="/sites" activeOptions={{ exact: true }}>
                         {t('Cancel')}
                       </Link>
-                    </Button>
-                  )}
+                    )}
+                  </Button>
                   <Button type="submit" variant="primary" loading={create.isPending}>
-                    {app ? t('Add app') : t('Add site')}
+                    {app ? t('Add app') : t('Add website')}
                   </Button>
                 </div>
               </form>
@@ -341,7 +352,7 @@ export function AddSite() {
             <>
               <p>
                 {tr(
-                  "You get a one-line snippet for the site's pages. Add it once, before the closing {tag}.",
+                  "You get a one-line snippet for the website's pages. Add it once, before the closing {tag}.",
                   {
                     tag: <code className="font-mono text-fg">&lt;/head&gt;</code>,
                   },
@@ -349,7 +360,7 @@ export function AddSite() {
               </p>
               <p>
                 {t(
-                  "The site's Overview waits for the first pageview and confirms it within seconds.",
+                  "The website's Overview waits for the first pageview and confirms it within seconds.",
                 )}
               </p>
             </>

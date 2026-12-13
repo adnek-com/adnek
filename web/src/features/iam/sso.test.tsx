@@ -22,7 +22,6 @@ const ORG = {
   name: 'Acme',
   role: 'owner',
   visitor_data: false,
-  default_site_profile: 'website' as const,
   sso_required: false,
   permissions: ['org:read', 'members:read', 'members:manage', 'security:manage'],
 }

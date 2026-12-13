@@ -12,13 +12,13 @@ More in this section:
 | [First-party serving](first-party.md) | Serve the script and beacon from your own domain through nginx, Caddy, Traefik or a Cloudflare Worker (ad blockers) |
 | [Multi-domain tracking](multi-domain.md) | One instance, many websites, each tracked through a subdomain of its own domain |
 | [Server-side tracking](server-side.md) | The HTTP API for events from your backend (curl, Node.js, Python, PHP) |
-| [Mobile and desktop apps](mobile-apps.md) | App SDKs (Flutter), app sites, crash reports and the app wire protocol |
+| [Mobile and desktop apps](mobile-apps.md) | App SDKs (Flutter), apps in adnek, crash reports and the app wire protocol |
 | [Compatibility with existing tracking code](compatibility.md) | Send data from existing tracking code and SDKs by changing the tracker URL |
 | [Consent managers](consent-managers.md) | Callbacks for Usercentrics, Cookiebot, OneTrust, Klaro, consentmanager.net, Borlabs Cookie and Google Consent Mode v2 |
 | [Privacy and compliance](../privacy-and-compliance.md) | Presets (Standard, CNIL exemption, Strict EU), consent, GDPR tools |
 
-`https://analytics.example.com` stands for your adnek instance (`ADNEK_BASE_URL`) throughout. If the site has a
-**tracking domain** (a subdomain of the site's own domain served by adnek, e.g. `analytics.example.org` for
+`https://analytics.example.com` stands for your adnek instance (`ADNEK_BASE_URL`) throughout. If the website has a
+**tracking domain** (a subdomain of the website's own domain served by adnek, e.g. `analytics.example.org` for
 `www.example.org`), use that host instead wherever this guide loads `adnek.js` or posts events: the snippet in
 Settings › Tracking & snippets already does. Setup: [multi-domain tracking](multi-domain.md).
 
@@ -32,7 +32,7 @@ Copy it from Settings › Tracking & snippets: adnek builds it in one place (the
 `GET /api/v1/sites/{id}`) with every attribute the website's settings call for: `data-require-consent` or
 `data-cookieless` from the consent mode, `data-vitals`, `data-content` and `data-heartbeat` from the features,
 `data-domains` from its domain and allowed hosts, `data-cookie-domain` when its tracking host is on its own registrable
-domain (and no other website of the organization is), and `data-cross-domain` from cross-domain linking or a site group.
+domain (and no other website of the organization is), and `data-cross-domain` from cross-domain linking or from recognizing visitors across websites and apps.
 The first-run card, ⌘K "Copy tracking snippet", the setup wizard and `adnek bootstrap` print the same snippet. After
 changing those settings, update the snippet on your pages.
 The script is about 6.4 KB minified (3.1 KB gzipped), reads and stores nothing on the device without consent, has no
@@ -41,7 +41,7 @@ Put it in `<head>`. `defer` and `async` both work; `defer` keeps execution order
 
 | Attribute | Default | Meaning |
 |---|---|---|
-| `data-site` | required | Numeric site id. Without a valid positive integer the script does nothing. |
+| `data-site` | required | Numeric id of the website (`site_id`). Without a valid positive integer the script does nothing. |
 | `data-api` | `<script origin>/api/event` | Where events are sent. Absolute or root-relative (`/stats/event`). Needed when you proxy the script under another path ([first-party serving](first-party.md)). |
 | `data-spa` | on | `"false"` disables automatic pageviews on `history.pushState` / `replaceState` / `popstate`. |
 | `data-spa-query` | none | `"ignore"`: an SPA navigation that changes only the query string (filters, tabs, search as you type) is no pageview. `"ignore tab page"`: the same, except when one of the listed query keys changes ([single-page apps](#single-page-apps)). |
@@ -55,7 +55,7 @@ Put it in `<head>`. `defer` and `async` both work; `defer` keeps execution order
 | `data-heartbeat` | 15 | Seconds until the first heartbeat: while the page is visible and the visitor used mouse, touch, keyboard or scroll since the last request, the engaged time so far is sent after 15 s, then after 30, 60, 120 and every 240 s. Keeps time on page and visit duration when a tab or browser is killed. `"0"` turns it off (time is then sent only when the page is hidden or left). |
 | `data-require-consent` | off | `"true"`: send nothing until `adnek('consent', true)`; events wait in memory ([consent](#privacy-cookieless-by-default-consent-optional)). Same as queuing `adnek('requireConsent')`. |
 | `data-downloads` | on | `"false"` disables automatic download tracking (links with a `download` attribute or a file extension such as `.pdf`, `.zip`, `.docx`, `.mp4`, `.csv`, `.dmg`, `.exe`). |
-| `data-cookieless` | off | `"true"`: the tracker never reads or stores a visitor id, even after `adnek('setConsent', true)`. The snippet of sites in consent mode *cookieless* (CNIL preset) carries it ([consent](#privacy-cookieless-by-default-consent-optional)). |
+| `data-cookieless` | off | `"true"`: the tracker never reads or stores a visitor id, even after `adnek('setConsent', true)`. The snippet of websites in consent mode *cookieless* (CNIL preset) carries it ([consent](#privacy-cookieless-by-default-consent-optional)). |
 | `data-vitals`, `data-content` | off | `"true"` loads `/adnek-ext.js` for Web Vitals or content tracking ([tracking extensions](#tracking-extensions)). |
 | `data-cross-domain` | none | Hosts (space or comma separated) whose links carry the consented visitor id `adnek_xd`; set by the snippet when cross-domain linking is on ([tracking extensions](#tracking-extensions)). |
 
@@ -190,7 +190,7 @@ export default defineNuxtConfig({
 `is:inline` keeps Astro from bundling the script. With `<ClientRouter />` (view transitions) navigation uses
 `pushState` and is tracked; the script is loaded once and keeps running across navigations.
 
-### Plain HTML / server-rendered sites
+### Plain HTML / server-rendered websites
 
 Put the snippet in the shared `<head>` template. Nothing else is needed.
 
@@ -227,7 +227,7 @@ adnek('event', 'purchase', { value: 49.9, props: { plan: 'pro', billing: 'yearly
 | Field | Rules (collector) |
 |---|---|
 | name | 1–200 characters, required. |
-| `value` | Finite number (e.g. revenue in the site currency). Anything else is dropped. |
+| `value` | Finite number (e.g. revenue in the website's currency). Anything else is dropped. |
 | `props` | Up to 30 keys matching `^[A-Za-z0-9_.-]{1,64}$`; values become strings of at most 256 characters. The tracker silently drops invalid keys and `null` values so one bad prop cannot reject the event. |
 
 Query them as the `event_name` dimension, the `events` metric and `props.<key>` dimensions, e.g.
@@ -268,8 +268,8 @@ pseudonymous customer key (your customer number) is acceptable on consented even
 
 ### Ecommerce: product views, carts and orders
 
-Track a shop with three calls. Amounts are in the site's currency
-(Site › General); turn on the **Ecommerce** module in Settings › Site › Features (the Shop profile does it) to see
+Track a shop with three calls. Amounts are in the website's currency
+(Settings › General); turn on the **Ecommerce** feature in Settings › Features (the *Online shop* preset does it) to see
 Sales, Products, Categories and Orders in the UI. Tracking works either way.
 
 ```js
@@ -291,9 +291,9 @@ Wire format (`POST /api/event`): `type` `product_view` (exactly one item), `cart
 
 | Field | Rule |
 |---|---|
-| `order_id` | 1–100 characters, required for orders. An order the same visitor sends again (same site, order id and visitor, e.g. a reloaded thank-you page) is dropped by the worker (`adnek_ingest_duplicate_orders_total`). Another visitor sending the same id is kept as another order, so nobody can claim upcoming order ids to suppress the real ones; cookieless visitor ids change daily, so a reload on a later day counts again. |
+| `order_id` | 1–100 characters, required for orders. An order the same visitor sends again (same website, order id and visitor, e.g. a reloaded thank-you page) is dropped by the worker (`adnek_ingest_duplicate_orders_total`). Another visitor sending the same id is kept as another order, so nobody can claim upcoming order ids to suppress the real ones; cookieless visitor ids change daily, so a reload on a later day counts again. |
 | `revenue`, `subtotal`, `tax`, `shipping`, `discount`, `price` | Numbers from 0 to 10¹². `revenue` is the grand total you report; adnek does not recompute it. |
-| `currency` | ISO 4217 in upper case; defaults to the site currency, and any other currency is rejected (no conversion). |
+| `currency` | ISO 4217 in upper case; defaults to the website's currency, and any other currency is rejected (no conversion). |
 | `items` | At most 100. `sku` 1–100 characters, `name` and `category` ≤ 200, `quantity` an integer 1–1,000,000 (default 1). Lines with the same SKU are merged. |
 
 Reports: metrics `revenue`, `orders`, `average_order_value`, `ecommerce_conversion_rate`, `abandoned_carts`,
@@ -323,7 +323,7 @@ A 404 is a pageview with the property `status=404`, so it still counts as a page
 report. Report it with the dimension `page_status` (Pages › Status: pick "404 Not found", then Paths lists the
 broken URLs; the referrer shows who links to them).
 
-- **Server-rendered sites:** put `data-404="true"` on the snippet of the not-found template only. The page's
+- **Server-rendered websites:** put `data-404="true"` on the snippet of the not-found template only. The page's
   pageview carries the status; later SPA navigations from it are normal pageviews.
 - **Single-page apps:** the router decides what is "not found", after the URL changed. Track pageviews yourself
   (`data-spa="false"`) and call `adnek('notfound')` instead of `adnek('pageview')` on the not-found route.
@@ -352,7 +352,7 @@ referrer's registrable domain (`google.co.uk`, `facebook.com`) for visits in tho
 A visit whose referrer is the website itself is no referral: its channel is `direct` and no referrer is stored. That
 holds for the website's domain and every host under its registrable domain (`www`, `app` and `timer` of
 `example.com`), its tracking host and its allowed hosts, each with subdomains, unless another website of the
-organization claims the host more specifically: such visits keep their referrer and show as `own_network`. For other
+organization claims the host more specifically: such visits keep their referrer and show in the channel *Own websites* (`own_websites`). For other
 hosts that must never count as a source, typically a payment provider or a sign-in page a visitor returns from
 (`checkout.stripe.com`, `accounts.google.com`), add them under Settings › Privacy › **Referral exclusions** (API:
 `referral_exclusions` of `PATCH /api/v1/sites/{id}/privacy`, up to 50 hosts). Campaign parameters still win over
@@ -361,17 +361,18 @@ both. This applies to new visits; stored visits keep their channel.
 ## Privacy: cookieless by default, consent optional
 
 **Without consent (the default)** adnek stores no identifier on the visitor's device. The collector derives the visitor
-id as `HMAC-SHA256(daily secret salt, site id, IP, user agent)` truncated to 64 bits. The salt rotates every day at
-midnight in the site's time zone (sites of a group that shares cookieless ids: in the zone of its member with the
-lowest site id), where the site's daily reports cut anyway, and old salts are deleted after a few days, so the id
-cannot be linked across days or sites and cannot be reversed to an IP. A visit that is open at local midnight still
+id as `HMAC-SHA256(daily secret salt, site_id, IP, user agent)` truncated to 64 bits. The salt rotates every day at
+midnight in the website's time zone, where its daily reports cut anyway (with cookieless visitors
+[recognized across websites and apps](../privacy-and-compliance.md#5-recognize-visitors-across-websites-and-apps):
+in one time zone for the whole organization), and old salts are deleted after a few days, so the id
+cannot be linked across days or websites and cannot be reversed to an IP. A visit that is open at local midnight still
 ends there, and its continuation counts as a new visit of a new visitor.
-Until 2026-12-11 the salt rotated at UTC midnight for every site, which split visits and double-counted visitors in
-the middle of the local day of sites outside UTC. On the day this fix is deployed, sites outside UTC see one extra
+Until 2026-12-11 the salt rotated at UTC midnight everywhere, which split visits and double-counted visitors in
+the middle of the local day outside UTC. On the day this fix is deployed, websites outside UTC see one extra
 rotation: ids switch from the UTC-date salt to the local-date salt at the deploy, so visitors active across that
 moment count twice that day only.
 The raw IP never leaves the collector process: events carry it anonymised (IPv4 /24, IPv6 /48) for the geo lookup,
-or not at all with the site setting "store no IP". Sensitive URL parameters (`email`, `token`, `password`, …) are
+or not at all with the setting "store no IP". Sensitive URL parameters (`email`, `token`, `password`, …) are
 removed before storage. Full list and settings: [Privacy and compliance › Privacy defaults](../privacy-and-compliance.md#privacy-defaults).
 
 **Device access (not legal advice).** Without consent the tracker reads and stores nothing on the visitor's device:
@@ -383,7 +384,7 @@ consent is a visitor's own opt-out, as a cookie of the tracking host and only wh
 field, with a legal-basis table per mode: [Data inventory](../privacy/data-inventory.md). On that basis the
 ePrivacy consent requirement is commonly considered not to apply to the cookieless mode, and the data is aggregated
 and pseudonymous. You still process personal data briefly (the IP in memory), so name adnek in your privacy policy,
-state the legal basis (usually legitimate interest, Art. 6(1)(f) GDPR), the retention period (site setting, default
+state the legal basis (usually legitimate interest, Art. 6(1)(f) GDPR), the retention period (Settings › Privacy, default
 25 months) and offer the opt-out below. Check with your data protection officer whether your setup needs consent. If
 you self-host, you are the only controller and no data leaves your server.
 
@@ -408,11 +409,11 @@ visit under the consent id with its source and campaign ([privacy and compliance
 A visitor who declines is still counted cookielessly, which is the point of the default mode.
 Ready-made callbacks for common consent tools and for Google Consent Mode v2: [Consent managers](consent-managers.md).
 `adnek('setConsent', true|false)` is the same command under the name most consent platforms expect, and
-`adnek('requireConsent')` (queued before the script loads) equals `data-require-consent="true"`. The site's
+`adnek('requireConsent')` (queued before the script loads) equals `data-require-consent="true"`. The
 **Consent** setting (Settings › Privacy, [privacy and compliance](../privacy-and-compliance.md)) is enforced on the server too: in
 *Required* mode the collector drops events without consent, in *Cookieless only* mode it ignores the consent id
 (and the snippet's `data-cookieless="true"` keeps the tracker from reading or storing one; replace the snippet on your
-pages after switching a site to this mode).
+pages after switching a website to this mode).
 Reports can be filtered by the `consent` dimension (`consented` / `anonymous`).
 
 **Consent required for any tracking** (`data-require-consent="true"`): if your legal assessment says even the
@@ -468,24 +469,24 @@ Blocked storage (sandboxed iframes, some privacy modes) means no consent id: cou
 `…/visitors/{visitor_id}`) show single visits: time, duration, pages, source, city/region/country as text, device,
 browser and OS family, converted goals and orders. They never show an IP address (it is not stored), the user agent,
 full URLs with query strings or custom properties, and the stored visitor id never leaves the server: the UI and API
-use opaque, site-bound keys ("Visitor 3fK9xQ"). A cookieless visitor id lives one day (midnight to midnight in the
-site's time zone), so a profile without
+use opaque keys bound to the website or app ("Visitor 3fK9xQ"). A cookieless visitor id lives one day (midnight to midnight in its
+time zone), so a profile without
 consent covers one day; with consent (`adnek_vid`) it covers the last 366 days. Access needs the `visits:read`
-permission (Owner, Admin, Site admin, or the visitor data add-on) and the site switch Settings › Site › General ›
+permission (Owner, Admin, Admin for the website or app, or the visitor data add-on) and the switch Settings › General ›
 Visitor log (on by default; turn it off to keep visitor-level data out of reach entirely). Every view is written to
 the audit log, with visitor ids only as a keyed hash. MCP clients get no visitor-level tools until the org policy for
 it exists.
 
 ### Do Not Track and Global Privacy Control
 
-With the site setting `respect_dnt` (default **on**) the collector drops every request with `DNT: 1` or
+With the setting `respect_dnt` (default **on**) the collector drops every request with `DNT: 1` or
 `Sec-GPC: 1`. Browsers send these headers themselves (Firefox, Brave, DuckDuckGo, Safari with some settings, any
-browser with a GPC extension). The response is still `202`, so the page cannot tell. Turn it off per site in
+browser with a GPC extension). The response is still `202`, so the page cannot tell. Turn it off per website or app in
 Settings › Privacy or `PATCH /api/v1/sites/{id}/privacy {"respect_dnt": false}` if your legal basis allows it.
 
 ## Content-Security-Policy on your website
 
-If your site sends a CSP, allow the adnek host for the script and for the beacon:
+If your website sends a CSP, allow the adnek host for the script and for the beacon:
 
 ```
 script-src 'self' https://analytics.example.com;
@@ -515,8 +516,8 @@ HTTPS) do not restrict this: no `Cross-Origin-Resource-Policy` is sent.
 value) or *visit* (the visit's first value). Reports: Traffic › Custom dimensions; query ids `props.plan` /
 `visit_props.plan`.
 
-**Site search.** Pageviews whose URL carries a search parameter (default `q`, `query`, `s`, `search`, `keyword`;
-Settings › Tracking & snippets › Site search) are searches automatically. For searches without URL parameters, or to
+**Internal search.** Pageviews whose URL carries a search parameter (default `q`, `query`, `s`, `search`, `keyword`;
+Settings › Tracking & snippets › Internal search) are searches automatically. For searches without URL parameters, or to
 report the number of results (searches with 0 results show under *No results*):
 
 ```js
@@ -538,9 +539,9 @@ Content blocks report an impression when half of them is visible (once per page)
 inside them; piece and target default to the block's first image and link. Manually:
 `adnek('content', 'impression' | 'interaction', name, piece, target)`. Web Vitals: Behavior › Performance.
 
-**Cross-domain linking** (visitors who consented, on sites with several domains): turn on Privacy › Link visits
+**Cross-domain linking** (visitors who consented, on websites with several domains): turn on Privacy › Link visits
 across domains, list the other domains under Allowed hosts, and copy the snippet again (it gains
-`data-cross-domain`). Cookieless visits need nothing: they continue across a site's domains anyway.
+`data-cross-domain`). Cookieless visits need nothing: they continue across a website's domains anyway.
 
 **User IDs** (with consent, Privacy › Keep user IDs, `ADNEK_SECRET_KEY` set). The tracker keeps the id in memory
 only, so **call `setUserId` on every page load while the user is signed in, before the first pageview** (queue it
@@ -597,9 +598,9 @@ is removed from stored URLs like the other default parameters.
 | Symptom | Cause and fix |
 |---|---|
 | No request at all | Snippet missing or `data-site` not a positive integer; ad blocker ([serve first-party](first-party.md)); CSP blocks the script (console shows a CSP error, see [CSP](#content-security-policy-on-your-website)). |
-| `400` `unknown site` | Wrong site id, or the site was created after the server started: the collector reloads sites every 30 s (`ADNEK_SITE_REFRESH_INTERVAL`) and on a miss. Wait and retry. |
+| `400` `unknown site` | Wrong `data-site` id, or the website or app was created after the server started: the collector reloads them every 30 s (`ADNEK_SITE_REFRESH_INTERVAL`) and on a miss. Wait and retry. |
 | `400` other `detail` | The payload breaks a rule ([server-side tracking](server-side.md)); the `detail` names it. One invalid event rejects the whole batch. |
-| `202` but nothing in reports | The request was dropped on purpose; a `202` tells which only in debug mode (above), and Settings › Tracking › Status lists the reasons. Reasons, counted in `adnek_collector_dropped_total{source,reason}` on `:9090/metrics` (`source` names the endpoint): **optout** (the request carries the tracking host's opt-out cookie `adnek_ignore`), **bot** (a known bot, crawler, link preview, monitor, script or headless browser, or no user agent; Status names the kind, see [bot filtering](#bot-filtering)), **dnt** (`DNT: 1` / `Sec-GPC: 1` with `respect_dnt` on), **ip** / **user_agent** (the site's exclusion lists, often your own office IP), **host** (the page URL's host is not the site domain, a subdomain of it or one of the site's allowed hosts in Settings › Privacy, e.g. a staging host or `localhost`), **stale** (an [app event](mobile-apps.md) queued on the device for more than 24 hours), and for the [compatible tracking endpoint](compatibility.md) only **ping** / **unsupported**. |
+| `202` but nothing in reports | The request was dropped on purpose; a `202` tells which only in debug mode (above), and Settings › Tracking › Status lists the reasons. Reasons, counted in `adnek_collector_dropped_total{source,reason}` on `:9090/metrics` (`source` names the endpoint): **optout** (the request carries the tracking host's opt-out cookie `adnek_ignore`), **bot** (a known bot, crawler, link preview, monitor, script or headless browser, or no user agent; Status names the kind, see [bot filtering](#bot-filtering)), **dnt** (`DNT: 1` / `Sec-GPC: 1` with `respect_dnt` on), **ip** / **user_agent** (the exclusion lists in Settings › Privacy, often your own office IP), **host** (the page URL's host is not the website's domain, a subdomain of it or one of its allowed hosts in Settings › Privacy, e.g. a staging host or `localhost`), **stale** (an [app event](mobile-apps.md) queued on the device for more than 24 hours), and for the [compatible tracking endpoint](compatibility.md) only **ping** / **unsupported**. |
 | Headless tests not counted | Headless Chrome sends `HeadlessChrome` in its user agent and is dropped as a bot. Set a normal user agent in Playwright/Puppeteer (`userAgent` option), as `examples/website/e2e` does. |
 | Testing with curl | `curl`'s default agent is a bot: pass `-A 'Mozilla/5.0 …'` ([server-side tracking](server-side.md)). |
 | Data shows up late | Events are written in batches (default every 1 s, `ADNEK_INGEST_FLUSH_INTERVAL`); the realtime view refreshes every 5 s. More than a few seconds means the worker lags: check `adnek` logs and `/readyz`. |

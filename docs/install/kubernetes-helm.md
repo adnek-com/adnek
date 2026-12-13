@@ -95,10 +95,10 @@ for 1 GiB, set under `all.env` or `components.<name>.env`) and give each NATS no
   `networkPolicy.metricsFrom` to Prometheus' namespace with it (the chart refuses to render a ServiceMonitor the
   NetworkPolicy would block). `prometheusRule.enabled=true` adds the queue backlog alerts; opt in to more under
   `prometheusRule`: `targetDown` (a scraped pod down for 5 min), `noEvents` (no accepted event in `minutes`; for
-  sites with steady traffic), `dropRatio` (events dropped for host, tracking host, rate limit, exclusions or
+  websites and apps with steady traffic), `dropRatio` (events dropped for host, tracking host, rate limit, exclusions or
   unsupported input above `ratio`; bot, DNT and consent drops are expected and not counted), `queryRejections`
   (more than `threshold` analytics queries refused with `429` in 15 min) and `orgMismatch` (queued events whose
-  organization does not match their site: forged queue messages, critical).
+  organization does not match their website or app: forged queue messages, critical).
 - **GeoIP without a volume:** `geoip.download.enabled=true` adds an init container (the adnek image,
   `adnek geoip download`) to every pod with the worker role. It downloads this month's DB-IP City Lite file (last
   month's early in the month) into an emptyDir and points `ADNEK_GEOIP_PATH` at it; the pod does not start while both
@@ -181,7 +181,7 @@ too, but keep its upstream read timeout above the 10-minute SSE stream (`/api/v1
 (`adnek.events.*`) or read and rewrite visitor sessions. [`nats-values.yaml`](../../deploy/k8s/examples/nats-values.yaml)
 enables user/password auth from a Secret (`ADNEK_NATS_URL=nats://adnek:<password>@nats:4222`, `tls://…` with TLS);
 for Valkey set `requirepass`/ACLs and use `ADNEK_VALKEY_URL=redis://:<password>@valkey:6379` (`rediss://` with TLS).
-The worker also drops events whose organization does not match the site's. Restrict both ports to the adnek pods with
+The worker also drops events whose organization does not match that of the website or app. Restrict both ports to the adnek pods with
 a NetworkPolicy (the chart's `networkPolicy` covers only the adnek pods, as label selectors of your NATS/Valkey
 installs differ), e.g.:
 
@@ -217,15 +217,15 @@ starts). Needed in namespaces with a default-deny egress policy:
 | Pod (role) | Destination | Port | Why |
 | --- | --- | --- | --- |
 | every pod, migration Job | cluster DNS (`kube-system`, `k8s-app: kube-dns`) | 53 UDP/TCP | names of the datastores and public hosts |
-| collector | Postgres | 5432 | sites and daily salts (at start, then refreshed) |
+| collector | Postgres | 5432 | websites, apps and daily salts (at start, then refreshed) |
 | collector | NATS | 4222 | publishes accepted events |
 | collector | Valkey | 6379 | collector rate limit shared across pods (with `ADNEK_VALKEY_URL`) |
 | worker | NATS | 4222 | consumes events, replays dead letters, backlog gauges |
 | worker | ClickHouse | 9000 / 9440 (TLS) | writes events and visits, retention deletes |
-| worker | Postgres | 5432 | sites, goals, retention, event webhooks into the delivery outbox |
+| worker | Postgres | 5432 | websites, apps, goals, retention, event webhooks into the delivery outbox |
 | worker | Valkey | 6379 | live visit sessions (required with more than one worker pod) |
 | worker with `geoip.download` | `download.db-ip.com` | 443 | GeoIP init container |
-| api, mcp | Postgres | 5432 | users, tokens, sites, settings, audit log |
+| api, mcp | Postgres | 5432 | users, tokens, websites and apps, settings, audit log |
 | api, mcp | ClickHouse | 9000 / 9440 (TLS) | analytics queries, daily rollups |
 | api, mcp | Valkey | 6379 | sign-in and abuse limits shared across pods |
 | api | public internet | 465, 587 | SMTP (invitations, password resets, alert and report emails) |
@@ -408,7 +408,7 @@ weekly) and expire old prefixes with an S3 lifecycle rule. If you already run
 (daily) and `clickhouse-backup restore_remote --rm <name>` on one replica per shard do the same.
 
 **Test restores** monthly into a scratch namespace (restore both stores there, install the chart against them,
-compare `SELECT count() FROM adnek.events` and the site list with production).
+compare `SELECT count() FROM adnek.events` and the list of websites and apps with production).
 
 ## What has been verified on a cluster
 
@@ -433,7 +433,7 @@ Installed on kind (Kubernetes 1.37, 1 control plane + 2 workers in two zones, im
   pod deletion, `helm upgrade` (Recreate, migration re-run); the `lookup` guard refused `all.embeddedNATS=false`
   without `ADNEK_NATS_URL` on `helm upgrade --dry-run=server`.
 - **Backups:** a CloudNativePG on-demand backup (`Backup`, `method: plugin`) to MinIO and the restore manifest above
-  (latest state, so WAL replay included a site created after the base backup), then the chart switched to the
+  (latest state, so WAL replay included a website created after the base backup), then the chart switched to the
   restored cluster; ClickHouse `BACKUP DATABASE adnek TO S3(…)` and `RESTORE` on a single node (2,500 events back).
 
 **NetworkPolicy enforcement** and **TLS at the ingress with cert-manager** (admin host and a tracking host) were
