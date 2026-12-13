@@ -181,6 +181,20 @@ type DashboardShare struct {
 	LastUsedAt                *time.Time
 }
 
+type ErrorGroup struct {
+	OrgID             int32
+	SiteID            int32
+	Fingerprint       string
+	State             string
+	ResolvedInRelease string
+	IgnoredUntil      *time.Time
+	IgnoreCount       int32
+	IgnoreBase        int64
+	Note              string
+	UpdatedBy         pgtype.Int8
+	UpdatedAt         time.Time
+}
+
 type EventWebhook struct {
 	ID              int64
 	OrgID           int32
