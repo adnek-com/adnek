@@ -33,14 +33,27 @@ export function validateErrorFilters(s: Record<string, unknown>): ErrorFilters {
   return out
 }
 
-/** The error groups of a period (listErrorGroups), most events first. */
-export function useErrorGroups(siteId: number, period: Period, f: ErrorFilters, enabled = true) {
+/**
+ * The error groups of a period (listErrorGroups), most events first. `filter` is the page's report filters in
+ * segment syntax (the `f` URL parameter; a segment is applied as its filters), so the list counts what the KPIs
+ * and breakdowns count.
+ */
+export function useErrorGroups(
+  siteId: number,
+  period: Period,
+  f: ErrorFilters,
+  filter: string,
+  enabled = true,
+) {
   return useQuery({
-    queryKey: ['error-groups', siteId, period, f],
+    queryKey: ['error-groups', siteId, period, f, filter],
     queryFn: () =>
       unwrap(
         api.GET('/api/v1/sites/{id}/error-groups', {
-          params: { path: { id: siteId }, query: { ...period, ...f, limit: 500 } },
+          params: {
+            path: { id: siteId },
+            query: { ...period, ...f, ...(filter ? { filter } : {}), limit: 500 },
+          },
         }),
       ),
     enabled,

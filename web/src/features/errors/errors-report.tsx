@@ -34,6 +34,7 @@ import { ApiError, type Query, toRecords, useCatalog, useStats } from '@/lib/api
 import { copyText } from '@/lib/clipboard'
 import { ymd } from '@/lib/dates'
 import { isAppSite } from '@/lib/features'
+import { serializeFilters } from '@/lib/filters'
 import {
   dimensionValueLabel,
   formatDay,
@@ -303,13 +304,21 @@ function Filters({
  * release and environment as URL state. `noData` replaces everything before the first event.
  */
 export function ErrorGroupsPage({ noData }: { noData?: React.ReactNode }) {
-  const { site, period, search, setSearch, timezone } = useSite()
+  const { site, period, search, setSearch, timezone, chips } = useSite()
   const app = isAppSite(site)
   const navigate = useNavigate()
   const raw = useSearch({ strict: false }) as Record<string, unknown>
   const filters = validateErrorFilters(raw)
   const filtered = Object.keys(filters).length > 0
-  const groups = useErrorGroups(site.id, period, filters, Boolean(site.first_event_at))
+  // The toolbar's filters and segment narrow the list like the KPIs; a visitor-level filter without
+  // visits:read answers 403 visitor_data, shown in the table like any failed load.
+  const groups = useErrorGroups(
+    site.id,
+    period,
+    filters,
+    serializeFilters(chips),
+    Boolean(site.first_event_at),
+  )
   const catalog = useCatalog()
   // exception_visitors is newer than some servers: the KPI shows once the catalog has it.
   const kpis = app

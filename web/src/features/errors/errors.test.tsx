@@ -26,6 +26,7 @@ globalThis.ResizeObserver ??= class {
 const ctx = vi.hoisted(() => ({
   kind: 'website' as 'website' | 'app',
   search: {} as Record<string, unknown>,
+  chips: [] as { dimension: string; op: 'is'; values: string[] }[],
   setSearch: vi.fn(),
   can: true,
 }))
@@ -71,6 +72,7 @@ vi.mock('@/features/report/site-context', () => ({
     base: { site_ids: [1], timezone: 'UTC' },
     period: { from: '2026-12-01', to: '2026-12-13' },
     search: ctx.search,
+    chips: ctx.chips,
     setSearch: ctx.setSearch,
     timezone: 'UTC',
   }),
@@ -218,6 +220,7 @@ describe('Errors report', () => {
     ctx.search = {}
     ctx.setSearch.mockReset()
     ctx.can = true
+    ctx.chips = []
     setWide(false)
   })
 
@@ -278,6 +281,49 @@ describe('Errors report', () => {
     })
     await userEvent.setup().click(screen.getByRole('radio', { name: 'All sources' }))
     expect(ctx.setSearch).toHaveBeenCalledWith({ source: undefined })
+  })
+
+  it('passes the toolbar filters (a segment is its filters) to the list in segment syntax', async () => {
+    mockApi()
+    ctx.chips = [
+      { dimension: 'country', op: 'is', values: ['DE'] },
+      { dimension: 'page', op: 'is', values: ['/checkout'] },
+    ]
+    renderIt(<ErrorGroupsPage />)
+    await screen.findAllByText('ChunkLoadError')
+    expect(api.GET).toHaveBeenCalledWith('/api/v1/sites/{id}/error-groups', {
+      params: {
+        path: { id: 1 },
+        query: {
+          from: '2026-12-01',
+          to: '2026-12-13',
+          filter: 'country==DE;page==%2Fcheckout',
+          limit: 500,
+        },
+      },
+    })
+  })
+
+  it('says why a visitor-level filter is refused (403 visitor_data)', async () => {
+    mockApi()
+    vi.mocked(api.GET).mockImplementation(((path: string) =>
+      path === '/api/v1/sites/{id}/error-groups'
+        ? Promise.resolve({
+            error: {
+              status: 403,
+              type: 'visitor_data',
+              detail: 'visitor-level data needs the visitor data add-on',
+            },
+            response: new Response(null, { status: 403 }),
+          })
+        : ok({ metrics: [], dimensions: [] })) as never)
+    ctx.chips = [{ dimension: 'user_id', op: 'is', values: ['u1'] }]
+    renderIt(<ErrorGroupsPage />)
+    expect(
+      await screen.findByText(
+        /You can’t do this: visitor-level data needs the visitor data add-on/,
+      ),
+    ).toBeInTheDocument()
   })
 
   it('phones: one Filters (n) button opens the filters, labelled, in a sheet', async () => {
