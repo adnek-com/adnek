@@ -38,7 +38,13 @@ Every other call of the snippet's `adnek()` command API has a typed function: `p
 ```ts
 import { captureException, init } from '@adnek/tracker'
 
-init({ site: 1, api: 'https://m.example.com/e', errors: true, release: '2026.12.13+abc123', env: 'production' })
+init({
+  site: 1,
+  api: 'https://m.example.com/e',
+  errors: true,
+  release: '2026.12.13+abc123',
+  env: 'production',
+})
 
 try {
   await checkout()
