@@ -8,7 +8,7 @@ packages, and the recipes for the most common changes.
 ```
 adnek/
 ├── cmd/adnek/                 CLI entry point: serve, migrate, bootstrap, token create, user create|reset-password|verify-email|instance-admin, openapi, healthcheck, version;
-│                              operator commands secrets rotate, dead-letters, repair-sessions (maint.go, secrets.go); REST client login|logout|sites|query|export|goals|annotate|realtime (client.go)
+│                              operator commands secrets rotate, dead-letters, repair-sessions (maint.go, secrets.go); REST client login|logout|sites|query|export|goals|annotate|realtime (client.go), import-logs (importlogs.go)
 ├── internal/
 │   ├── app/                   Composition root: opens what the enabled roles need, wires packages, shutdown order
 │   ├── config/                ADNEK_* env config and role constants (no config files)
@@ -16,7 +16,8 @@ adnek/
 │   ├── sites/                 Site model (kind website, app or group; features) + in-memory registry refreshed from Postgres
 │   ├── httpserver/            The HTTP port (/healthz, /readyz, panic recovery, graceful shutdown, host separation hosts.go) + internal port (/metrics, /internal/tls-allowed)
 │   ├── observability/         slog logger factory, HTTP metrics/logging middleware
-│   ├── collector/             POST /api/event and a compatible legacy tracking endpoint: validation, opt-out/bot drop, visitor id, IP anonymisation, publish
+│   ├── collector/             POST /api/event and a compatible legacy tracking endpoint: validation, opt-out/bot drop (bot hits kept), visitor id, IP anonymisation, publish;
+│   │                          server-side ingestion of access logs and Cloudflare logs (serverside.go, serverlogs.go; token with ingest:write)
 │   ├── bots/                  Bot user-agent classifier: embedded crawler-user-agents list (data/, MIT, `make bots`) + heuristics, one trigram matcher
 │   ├── queue/                 NATS JetStream: embedded server, stream, publisher, durable batch consumer
 │   ├── enrich/                Raw -> Event: URL/UTM parsing, channel, user agent, geo (MMDB)
