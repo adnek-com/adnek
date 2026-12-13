@@ -42,8 +42,8 @@ func applyApp(ev *event.Event, a *event.App) {
 	}
 }
 
-// applyException gives an exception event its group (props fingerprint) and keeps its stack for
-// app_exception_stacks.
+// applyException gives an exception event its group (props fingerprint, and grouping "2" when the per-format parser
+// made it; a client-sent grouping is dropped) and keeps its stack for app_exception_stacks.
 func applyException(ev *event.Event, stack string) {
 	if ev.Type != event.TypeException {
 		return
@@ -52,7 +52,12 @@ func applyException(ev *event.Event, stack string) {
 	if ev.Props == nil {
 		ev.Props = map[string]string{}
 	}
-	ev.Props[event.PropFingerprint] = ExceptionFingerprint(ev.Name, stack)
+	fp, grouping := GroupException(ev.Name, ev.Props[event.PropMessage], stack)
+	ev.Props[event.PropFingerprint] = fp
+	delete(ev.Props, event.PropGrouping)
+	if grouping != "" {
+		ev.Props[event.PropGrouping] = grouping
+	}
 	ev.Stack = stack
 }
 
