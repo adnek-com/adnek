@@ -64,9 +64,10 @@ func appMetrics() []Metric {
 		{
 			ID: "exception_visitors", Name: "Visitors with errors", Unit: UnitCount, GoodDirection: GoodDown,
 			Description: "Distinct visitors who hit at least one error, handled or not.",
-			Details: "Visitors with an exception event from the browser, a backend or an app SDK. Errors that joined no visit carry " +
-				"no visitor and are not counted here. Per action like exceptions, so not combinable with visit-level metrics such " +
-				"as bounce_rate.",
+			Details: "Visitors with an exception event from the browser, a backend or an app SDK, as listErrorGroups counts them. " +
+				"Errors that joined no visit count too: a backend that forwards the visitor's IP address and user agent counts the " +
+				"real visitor, while all errors of a backend that does not forward them count as one visitor per day. Per action " +
+				"like exceptions, so not combinable with visit-level metrics such as bounce_rate.",
 			expr: "uniqIf(visitor_id, " + exceptionRows + ")",
 		},
 		{

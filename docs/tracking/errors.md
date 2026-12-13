@@ -488,9 +488,10 @@ of preference:
    ([user IDs](README.md#tracking-extensions)).
 
 An error never starts a visit of its own. Without an open visit it is stored without one (a crawler hitting a broken
-API, a nightly job): it counts in the error figures but adds no visit or visitor, and visit-based figures such as
-*error-free visits* count only errors linked to a visit. Errors are passive: they do not change the bounce rate or
-the number of actions. <!-- verify: visitless exceptions (session_id 0) and exception in PassiveTypesSQL (mobile-apps.md already updated to match) -->
+API, a nightly job): it counts in the error figures, affected visitors included (all errors of a backend that does
+not forward the visitor's IP address and user agent count as one visitor per day), but adds no visit or visitor to
+the traffic figures, and visit-based figures such as *error-free visits* count only errors linked to a visit. Errors
+are passive: they do not change the bounce rate or the number of actions. <!-- verify: visitless exceptions (session_id 0) and exception in PassiveTypesSQL (mobile-apps.md already updated to match) -->
 
 ## How errors are grouped
 
