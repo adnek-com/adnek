@@ -490,7 +490,7 @@ of preference:
 An error never starts a visit of its own. Without an open visit it is stored without one (a crawler hitting a broken
 API, a nightly job): it counts in the error figures but adds no visit or visitor, and visit-based figures such as
 *error-free visits* count only errors linked to a visit. Errors are passive: they do not change the bounce rate or
-the number of actions. <!-- verify: visitless exceptions (session_id 0) and exception in PassiveTypesSQL — and update mobile-apps.md, which still says an exception "counts as an action" -->
+the number of actions. <!-- verify: visitless exceptions (session_id 0) and exception in PassiveTypesSQL (mobile-apps.md already updated to match) -->
 
 ## How errors are grouped
 
