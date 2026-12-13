@@ -27,8 +27,13 @@ var rejectedTotal = promauto.NewCounter(prometheus.CounterOpts{
 	Help: "Analytics queries rejected because their organization or the process was at its concurrency limit.",
 })
 
-// Limiter admits at most n queries per org at a time; up to 2n more wait at most wait for a slot. Under a global
-// limiter (Within) every query also needs one of its slots.
+// maxQueued is how many queries of one org may wait for a slot (each at most the limiter's wait). One page of the
+// UI fires ~20 queries at once (Overview: figures, chart, tables, sidebar); fewer refused part of every page with
+// 429. A waiting query is a parked goroutine, so the cost is small.
+const maxQueued = 30
+
+// Limiter admits at most n queries per org at a time; up to maxQueued more wait at most wait for a slot. Under a
+// global limiter (Within) every query also needs one of its slots.
 type Limiter struct {
 	n      int // 0: no per-org cap, only the global one
 	wait   time.Duration
@@ -95,7 +100,7 @@ func (l *Limiter) acquire(ctx context.Context, orgID uint32) (release func(), er
 		o = &org{slots: make(chan struct{}, l.n)}
 		l.orgs[orgID] = o
 	}
-	if o.refs >= 3*l.n { // n running + 2n queued: reject at once
+	if o.refs >= l.n+maxQueued { // n running + maxQueued waiting: reject at once
 		l.mu.Unlock()
 		rejectedTotal.Inc()
 		return nil, ErrBusy
