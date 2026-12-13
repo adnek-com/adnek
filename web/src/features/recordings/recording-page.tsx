@@ -227,7 +227,7 @@ function Player({ events, seek }: { events: RecordedEvent[]; seek?: { at: number
     const el = box.current
     if (!el) return
     const fit = () =>
-      setScale(Math.min(1, el.clientWidth / size.w, (window.innerHeight * 0.7) / size.h))
+      setScale(Math.min(1, el.clientWidth / size.w, (window.innerHeight * 0.6) / size.h))
     const o = new ResizeObserver(fit)
     o.observe(el)
     addEventListener('resize', fit)
