@@ -28,6 +28,13 @@ heartbeat), and with `data-vitals="true"` the browser's performance timings (Web
 with `data-heartbeat="0"` (Behavior feature off) and Web Vitals with the Performance feature, if your assessment
 treats them as device access.
 
+**Session recordings** (feature Recordings, `data-recordings` in the snippet; [details](../tracking/recordings.md)):
+only after `adnek('consent', true)`, the tracker loads `adnek-rec.js`, which reads the page's DOM, scroll positions
+and pointer movements (input values and, by default, all text masked in the browser before anything is sent) and
+stores the tab's recording id and sample decision in `sessionStorage` (`adnek_rec`, deleted when the tab closes).
+The uploads are stored as recording chunks (compressed, in ClickHouse or an S3-compatible bucket) with the visit's
+`session_id` and `visitor_id`, deleted after `ADNEK_RECORDINGS_RETENTION_DAYS`.
+
 Why screen size and language count: both come from browser APIs that describe the device, and a broad reading of
 the ePrivacy rules (EDPB Guidelines 2/2023 on the technical scope of Art. 5(3)) covers such reads, not only cookies.
 So without consent the tracker sends neither. The language of a cookieless event comes from the `Accept-Language`

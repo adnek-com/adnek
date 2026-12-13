@@ -9,6 +9,17 @@ breaking changes; they are listed under **Changed** or **Removed** with what to 
 
 ### Added
 
+- Session recordings ([docs/tracking/recordings.md](docs/tracking/recordings.md)): the website feature **Recordings**
+  adds `data-recordings` to the snippet; after `adnek('consent', true)` the tracker loads `adnek-rec.js` (rrweb), which
+  records a sampled share of consented tabs (Settings › Privacy › Session recordings, default 10 %) with every input
+  value and, by default, all page text masked (`data-adnek-mask`, `data-adnek-block`). Never in consent mode
+  cookieless and never with Do Not Track or GPC. Uploads go to `POST /api/rec` (`/r` on tracking hosts) and are stored
+  in an S3-compatible bucket (`ADNEK_RECORDINGS_S3_*`) or in ClickHouse, capped per recording and per website and day
+  (`ADNEK_RECORDINGS_MAX_MB`, `ADNEK_RECORDINGS_SITE_DAY_MB`) and kept `ADNEK_RECORDINGS_RETENTION_DAYS` (30); GDPR
+  erasure and site deletion delete them. **Behavior › Recordings** lists them with their visits (filters, segments,
+  minimum length and pages) and plays them (skip inactivity, speed, page timeline); visits link to their recordings.
+  REST `listRecordings`, `getRecording` (`visits:read`), MCP `list_recordings` (metadata only). Migrations: Postgres
+  `00092_recordings`, ClickHouse `00026_recording_chunks`. The `adnek.js` size budget grows to 3392 B.
 - Mobile and desktop app analytics ([docs/tracking/mobile-apps.md](docs/tracking/mobile-apps.md)): the site kind
   **App** (app ids as domain) with the App module; the collector accepts `app://` screen URLs, client timestamps up to
   24 hours old (`ts`, corrected for device clock skew with `sent`), the app context (`app`), per-launch visitor ids

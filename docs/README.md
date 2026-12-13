@@ -30,6 +30,7 @@ Documentation for people who install, run, integrate and contribute to adnek.
 | [Multi-domain tracking](tracking/multi-domain.md) | One instance, many websites, each on a subdomain of its own domain |
 | [Server-side tracking](tracking/server-side.md) | The HTTP tracking API with examples in curl, Node.js, Python and PHP |
 | [Subscriptions](tracking/subscriptions.md) | Subscription and in-app purchase events, refunds and the Subscriptions report |
+| [Session recordings](tracking/recordings.md) | Replays of consented visits: consent rule, masking, storage in S3 or ClickHouse, limits and retention |
 | [Mobile and desktop apps](tracking/mobile-apps.md) | App SDKs (Flutter), apps in adnek, crash reports and the app wire protocol |
 | [Compatibility with existing tracking code](tracking/compatibility.md) | Existing tracking code and SDKs send to adnek by changing the tracker URL |
 | [API, MCP, CLI and webhooks](api-and-mcp.md) | REST API, MCP for Claude, ChatGPT and other AI clients, the `adnek` CLI, alerts, webhooks, embedded dashboards |
