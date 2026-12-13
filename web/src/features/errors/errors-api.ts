@@ -126,6 +126,7 @@ export function errorMarkdown(
   >,
   link: string,
   timeZone: string,
+  app = false,
 ): string {
   const code = (s: string) => `\`${oneLine(s).replace(/`/g, "'")}\``
   const release = (r: string) => (r ? ` (${code(r)})` : '')
@@ -133,7 +134,7 @@ export function errorMarkdown(
     `## ${code(g.type || 'Error')}`,
     '',
     ...(g.message ? [code(g.message), ''] : []),
-    `- ${t('Error group')}: ${code(g.fingerprint)} · ${sourceLabel(g.source)} · ${stateLabel(g.state)}`,
+    `- ${app ? t('Crash group') : t('Error group')}: ${code(g.fingerprint)} · ${sourceLabel(g.source)} · ${stateLabel(g.state)}`,
     `- ${t('Events in 90 days')}: ${formatCount(g.events)}`,
     `- ${t('First seen')}: ${formatDateTime(g.first_seen, timeZone)}${release(g.first_release)}`,
     `- ${t('Last seen')}: ${formatDateTime(g.last_seen, timeZone)}${release(g.last_release)}`,

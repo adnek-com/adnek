@@ -25,7 +25,7 @@ import { useSegments } from '@/features/segments/segments-api'
 import { useCurrentSite } from '@/features/settings/panes'
 import { useMayManage } from '@/features/sites/site-general-pane'
 import { ApiError, type Site, useCatalog } from '@/lib/api/client'
-import { hasFeature } from '@/lib/features'
+import { errorMetricLabel, hasFeature } from '@/lib/features'
 import { MISSING } from '@/lib/format'
 import { t } from '@/lib/i18n'
 import { currentLocale } from '@/lib/locale'
@@ -65,7 +65,8 @@ function useMetricOptions(site: Site) {
   const catalog = useCatalog()
   const goals = useGoals(site.id)
   const opts: { value: string; label: string; unit: string }[] = (catalog.data?.metrics ?? []).map(
-    (m) => ({ value: m.id, label: m.name, unit: m.unit }),
+    // Websites say Errors / Unhandled for the exception metrics (the Error spike sentence too).
+    (m) => ({ value: m.id, label: errorMetricLabel(m.id, site) ?? m.name, unit: m.unit }),
   )
   for (const g of goals.data ?? []) {
     if (!g.archived)

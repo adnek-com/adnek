@@ -195,6 +195,10 @@ describe('error helpers', () => {
     expect(md).toContain('- https://a/x')
     expect(md).toContain("```\nx\n'''\ny\n```")
     expect(md).not.toContain('Route')
+    expect(md).toContain('- Error group: `0123456789abcdef`')
+    expect(errorMarkdown(detail, 'https://a/x', 'UTC', true)).toContain(
+      '- Crash group: `0123456789abcdef`',
+    )
   })
 
   it('names the open state apart from the Open action (German Offen, not Öffnen)', async () => {

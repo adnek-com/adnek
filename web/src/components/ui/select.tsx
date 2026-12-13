@@ -8,6 +8,8 @@ export interface SelectOption {
   value: string
   label: string
   disabled?: boolean
+  /** The label's type style, in the list and the trigger (e.g. font-mono for release numbers). */
+  className?: string
 }
 
 /** §6 Select for ≤ 15 fixed options (use Combobox for searchable lists). */
@@ -61,7 +63,9 @@ export function Select({
                 disabled={o.disabled}
                 className="relative flex min-h-(--row-h) cursor-default select-none items-center rounded-sm pr-8 pl-2 outline-none data-[highlighted]:bg-selected data-[disabled]:opacity-50"
               >
-                <S.ItemText>{o.label}</S.ItemText>
+                <S.ItemText>
+                  {o.className ? <span className={o.className}>{o.label}</span> : o.label}
+                </S.ItemText>
                 <S.ItemIndicator className="absolute right-2 inline-flex">
                   <Check aria-hidden="true" className="size-4" />
                 </S.ItemIndicator>

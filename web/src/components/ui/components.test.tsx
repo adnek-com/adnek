@@ -10,6 +10,7 @@ import { Delta } from './delta'
 import { FilterChip } from './filter-chip'
 import { KpiItem, KpiStrip } from './kpi-strip'
 import { SegmentedControl } from './segmented-control'
+import { Select } from './select'
 import { TooltipProvider } from './tooltip'
 
 const wrap = (ui: React.ReactElement) => render(<TooltipProvider>{ui}</TooltipProvider>)
@@ -348,5 +349,23 @@ describe('paletteFilter (m7)', () => {
   })
   it('keeps fuzzy hits when nothing matches better', () => {
     expect(paletteFilter(items, 'adt')(['Audit log'])).toBeGreaterThan(0)
+  })
+})
+
+describe('Select', () => {
+  it('styles an option label, in the trigger too (release numbers in monospace)', () => {
+    wrap(
+      <Select
+        aria-label="Release"
+        value="2026.12.2"
+        onValueChange={() => {}}
+        options={[
+          { value: 'any', label: 'All releases' },
+          { value: '2026.12.2', label: '2026.12.2', className: 'font-mono' },
+        ]}
+      />,
+    )
+    const trigger = screen.getByRole('combobox', { name: 'Release' })
+    expect(within(trigger).getByText('2026.12.2')).toHaveClass('font-mono')
   })
 })

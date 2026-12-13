@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { dimensionColumns } from '@/features/report/breakdown'
+import { dimensionName } from './areas'
 import { errorMetricLabel, featureOfPath, hasFeature, screenLabel } from './features'
 
 describe('featureOfPath', () => {
@@ -29,6 +30,12 @@ describe('screenLabel', () => {
     expect(screenLabel('Pages', { kind: 'website' })).toBe('Pages')
     expect(screenLabel('Pages')).toBe('Pages')
     expect(featureOfPath('/sites/3/app/crashes')).toBe('app')
+    // The exception_fingerprint dimension: Error group on websites, Crash group on apps.
+    expect(dimensionName('exception_fingerprint')).toBe('Error group')
+    expect(screenLabel(dimensionName('exception_fingerprint'), app)).toBe('Crash group')
+    expect(screenLabel(dimensionName('exception_fingerprint'), { kind: 'website' })).toBe(
+      'Error group',
+    )
   })
 })
 

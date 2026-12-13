@@ -357,7 +357,8 @@ export const DIMENSION_NAMES: Record<string, string> = {
   exception_env: t('Environment'),
   exception_source: t('Source'),
   exception_route: t('Route'),
-  exception_fingerprint: t('Crash group'),
+  // Websites' word; apps say "Crash group" (screenLabel).
+  exception_fingerprint: t('Error group'),
 }
 
 /**

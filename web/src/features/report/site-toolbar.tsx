@@ -12,6 +12,7 @@ import { ExportMenuItems, type PageExport } from '@/features/export/export'
 import { SaveSegmentButton, SegmentsMenu } from '@/features/segments/segments-menu'
 import { dimensionName } from '@/lib/areas'
 import { copyText } from '@/lib/clipboard'
+import { screenLabel } from '@/lib/features'
 import { chipLabel, type FilterChip } from '@/lib/filters'
 import { dimensionValueLabel } from '@/lib/format'
 import { t } from '@/lib/i18n'
@@ -194,7 +195,8 @@ function EditableChip({
   onRemove: () => void
 }) {
   const [open, setOpen] = useState(false)
-  const label = chipLabel(chip, dimensionName(chip.dimension), (v) =>
+  const { site } = useSite()
+  const label = chipLabel(chip, screenLabel(dimensionName(chip.dimension), site), (v) =>
     dimensionValueLabel(chip.dimension, v),
   )
   return (
