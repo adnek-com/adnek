@@ -562,6 +562,7 @@ type Site struct {
 	Features            []string
 	CrossSite           bool
 	AllSites            bool
+	HeatmapSample       int16
 }
 
 type SiteGrant struct {

@@ -2333,6 +2333,26 @@ export interface paths {
         patch: operations["updateGoal"];
         trace?: never;
     };
+    "/api/v1/sites/{id}/heatmap": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Heatmap of a page
+         * @description Clicks, mouse moves and scroll reach of one page of a website on one device class (viewport width), from the sampled page loads of the heatmaps feature: the pages with heatmap data, the most-clicked elements, the scroll reach per 10 % of the page height and the click or move points for the overlay. frame_origin is the page's origin when its host is the website's domain or an allowed host. Aggregates only; heatmaps hold no visitor data.
+         */
+        post: operations["getHeatmap"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/sites/{id}/insights": {
         parameters: {
             query?: never;
@@ -3366,13 +3386,18 @@ export interface components {
             /** @description ISO 4217 code of the site's revenue values, e.g. EUR */
             currency: string;
             domain: string;
-            /** @description Features that are on: ecommerce, funnels, behavior (transitions, engagement), performance (Web Vitals), internal_search (searches on the website or in the app), content (content tracking), insights, app (App reports: versions, installs, crashes). Off features are hidden in the UI and left out of the snippet; their data is still collected and stays queryable. */
+            /** @description Features that are on: ecommerce, funnels, behavior (transitions, engagement), performance (Web Vitals), internal_search (searches on the website or in the app), content (content tracking), heatmaps (click, move and scroll heatmaps), insights, app (App reports: versions, installs, crashes). Off features are hidden in the UI and left out of the snippet; their data is still collected and stays queryable. */
             features: string[];
             /**
              * Format: date-time
              * @description Time of the first received event; null if none yet
              */
             first_event_at: string | null;
+            /**
+             * Format: int64
+             * @description Websites: percent of page loads that capture heatmap data (clicks, moves, scroll reach) while the heatmaps feature is on, 1-100 (default 10). Part of the snippet (data-heatmaps).
+             */
+            heatmap_sample?: number;
             /** Format: int32 */
             id: number;
             /**
@@ -4386,6 +4411,112 @@ export interface components {
         };
         GoalsOutputBody: {
             goals: components["schemas"]["Goal"][];
+        };
+        Heatmap: {
+            /**
+             * Format: int64
+             * @description Clicks on the page on this device class.
+             */
+            clicks: number;
+            /** @enum {string} */
+            device: "desktop" | "tablet" | "mobile";
+            /** @description Most-clicked elements by CSS selector, most clicks first (max 50). */
+            elements: components["schemas"]["HeatmapElement"][];
+            /** @description REST only: the origin of url when its host is the site's domain or an allowed host, e.g. https://www.example.com. The UI frames the page and sends it the heatmap only then (docs/tracking/heatmaps.md#security). */
+            frame_origin?: string;
+            /** @description Pages with heatmap data in the range, all device classes, most page views first (max 50). */
+            pages: components["schemas"]["HeatmapPage"][];
+            /** @description type click: click points (selector, position in the element, page position); move: mouse cells (page position); most frequent first (max 2000). Empty for scroll. */
+            points: components["schemas"]["HeatmapPoint"][];
+            /** @description Scroll reach: per 10 % of the page height the page views that saw it (100 %: the bottom). */
+            scroll: components["schemas"]["HeatmapReach"][];
+            /** @enum {string} */
+            type: "click" | "move" | "scroll";
+            /** @description The page (empty when no page has heatmap data in the range). */
+            url: string;
+            /**
+             * Format: int64
+             * @description Page views of the page on this device class with heatmap capture (sampled page loads).
+             */
+            views: number;
+        };
+        HeatmapElement: {
+            /** Format: int64 */
+            clicks: number;
+            /** @description CSS selector from ids and tag positions, e.g. #pricing>div:nth-of-type(2)>a. */
+            selector: string;
+            /**
+             * Format: double
+             * @description clicks / all clicks of the page (0-1, 4 decimals).
+             */
+            share: number;
+        };
+        HeatmapPage: {
+            /** Format: int64 */
+            clicks: number;
+            url: string;
+            /** Format: int64 */
+            views: number;
+        };
+        HeatmapPoint: {
+            /** Format: int64 */
+            n: number;
+            /**
+             * Format: int64
+             * @description Page position: ‰ of the document width.
+             */
+            px: number;
+            /**
+             * Format: int64
+             * @description Page position: CSS px from the top.
+             */
+            py: number;
+            /** @description Clicks: the element. */
+            selector?: string;
+            /**
+             * Format: int64
+             * @description Clicks: position in the element, % of its width.
+             */
+            x?: number;
+            /**
+             * Format: int64
+             * @description Clicks: position in the element, % of its height.
+             */
+            y?: number;
+        };
+        HeatmapQuery: {
+            /**
+             * @description Viewport width class: desktop (default, 1024 px and wider), tablet (768-1023 px) or mobile (below 768 px).
+             * @enum {string}
+             */
+            device?: "desktop" | "tablet" | "mobile";
+            /** @description First day, YYYY-MM-DD, inclusive. */
+            from: string;
+            /** @description IANA timezone for day boundaries, default the site's. */
+            timezone?: string;
+            /** @description Last day, YYYY-MM-DD, inclusive. Max range 366 days. */
+            to: string;
+            /**
+             * @description The points to return: click (default), move or scroll (no points; scroll reach is always returned).
+             * @enum {string}
+             */
+            type?: "click" | "move" | "scroll";
+            /** @description Page URL without query, e.g. https://www.example.com/pricing (one of pages); empty: the page with the most page views. */
+            url?: string;
+        };
+        HeatmapReach: {
+            /**
+             * Format: int64
+             * @description Percent of the page height: 10, 20 … 100.
+             */
+            depth: number;
+            /**
+             * Format: double
+             * @description views / all page views of the page (0-1, 4 decimals).
+             */
+            share: number;
+            /** Format: int64 */
+            views: number;
         };
         Insights: {
             /**
@@ -5995,13 +6126,18 @@ export interface components {
             /** @description ISO 4217 code of the site's revenue values, e.g. EUR */
             currency: string;
             domain: string;
-            /** @description Features that are on: ecommerce, funnels, behavior (transitions, engagement), performance (Web Vitals), internal_search (searches on the website or in the app), content (content tracking), insights, app (App reports: versions, installs, crashes). Off features are hidden in the UI and left out of the snippet; their data is still collected and stays queryable. */
+            /** @description Features that are on: ecommerce, funnels, behavior (transitions, engagement), performance (Web Vitals), internal_search (searches on the website or in the app), content (content tracking), heatmaps (click, move and scroll heatmaps), insights, app (App reports: versions, installs, crashes). Off features are hidden in the UI and left out of the snippet; their data is still collected and stays queryable. */
             features: string[];
             /**
              * Format: date-time
              * @description Time of the first received event; null if none yet
              */
             first_event_at: string | null;
+            /**
+             * Format: int64
+             * @description Websites: percent of page loads that capture heatmap data (clicks, moves, scroll reach) while the heatmaps feature is on, 1-100 (default 10). Part of the snippet (data-heatmaps).
+             */
+            heatmap_sample?: number;
             /** Format: int32 */
             id: number;
             /**
@@ -6097,6 +6233,11 @@ export interface components {
             domain?: string;
             /** @description The complete list of features that are on (replaces the current list). Data collection is not affected. */
             features?: string[];
+            /**
+             * Format: int64
+             * @description Websites: percent of page loads that capture heatmap data while the heatmaps feature is on (1-100). Changes the snippet (data-heatmaps).
+             */
+            heatmap_sample?: number;
             name?: string;
             /** @description Groups only: the complete list of its websites and apps (replaces the current list; stats:read on each). Not for the automatic group (all). */
             site_ids?: number[];
@@ -12222,6 +12363,42 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Goal"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    getHeatmap: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The website (site id) */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HeatmapQuery"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Heatmap"];
                 };
             };
             /** @description Error */

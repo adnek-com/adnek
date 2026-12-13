@@ -476,4 +476,11 @@ var deErrors = map[string]string{ //nolint:gosec // G101 false positive: German 
 	"experiments are per website or app: a group has no goals of its own":              "Experimente gibt es je Website oder App: Eine Gruppe hat keine eigenen Ziele",
 	"goal_id is required":                                                              "goal_id ist erforderlich",
 	"experiment must be a property name without exp_ (letters, digits, _ . -, max 60)": "experiment muss ein Eigenschaftsname ohne exp_ sein (Buchstaben, Ziffern, _ . -, max. 60)",
+	// Heatmaps.
+	"heatmaps are not available":               "Heatmaps sind nicht verfügbar",
+	"heatmap failed":                           "Die Heatmap konnte nicht berechnet werden",
+	"heatmaps are recorded per website":        "Heatmaps werden je Website erfasst",
+	"device must be desktop, tablet or mobile": "device muss desktop, tablet oder mobile sein",
+	"type must be click, move or scroll":       "type muss click, move oder scroll sein",
+	"url must be at most %d bytes":             "url darf höchstens %d Bytes lang sein",
 }

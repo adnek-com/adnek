@@ -30,9 +30,9 @@ const updateSite = `-- name: UpdateSite :one
 UPDATE sites SET name = $1, domain = $2, timezone = $3, currency = $4,
     visitor_log_enabled = $5, features = $6::text[],
     tracking_host = nullif($7::text, ''), tracking_host_strict = $8,
-    cross_site = $9
-WHERE org_id = $10 AND id = $11
-RETURNING id, org_id, name, domain, timezone, currency, visitor_log_enabled, coalesce(tracking_host, '')::text AS tracking_host, tracking_host_strict, kind, features, cross_site, all_sites
+    cross_site = $9, heatmap_sample = $10
+WHERE org_id = $11 AND id = $12
+RETURNING id, org_id, name, domain, timezone, currency, visitor_log_enabled, coalesce(tracking_host, '')::text AS tracking_host, tracking_host_strict, kind, features, cross_site, all_sites, heatmap_sample
 `
 
 type UpdateSiteParams struct {
@@ -45,6 +45,7 @@ type UpdateSiteParams struct {
 	TrackingHost       string
 	TrackingHostStrict bool
 	CrossSite          bool
+	HeatmapSample      int16
 	OrgID              int32
 	ID                 int32
 }
@@ -63,6 +64,7 @@ type UpdateSiteRow struct {
 	Features           []string
 	CrossSite          bool
 	AllSites           bool
+	HeatmapSample      int16
 }
 
 func (q *Queries) UpdateSite(ctx context.Context, arg UpdateSiteParams) (UpdateSiteRow, error) {
@@ -76,6 +78,7 @@ func (q *Queries) UpdateSite(ctx context.Context, arg UpdateSiteParams) (UpdateS
 		arg.TrackingHost,
 		arg.TrackingHostStrict,
 		arg.CrossSite,
+		arg.HeatmapSample,
 		arg.OrgID,
 		arg.ID,
 	)
@@ -94,6 +97,7 @@ func (q *Queries) UpdateSite(ctx context.Context, arg UpdateSiteParams) (UpdateS
 		&i.Features,
 		&i.CrossSite,
 		&i.AllSites,
+		&i.HeatmapSample,
 	)
 	return i, err
 }

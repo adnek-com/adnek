@@ -82,6 +82,7 @@ type SitePatch struct {
 	Features           *[]string `json:"features,omitempty" maxItems:"8" doc:"The complete list of features that are on (replaces the current list). Data collection is not affected."`
 	SiteIDs            *[]uint32 `json:"site_ids,omitempty" minItems:"2" maxItems:"100" doc:"Groups only: the complete list of its websites and apps (replaces the current list; stats:read on each). Not for the automatic group (all)."`
 	CrossSite          *bool     `json:"cross_site,omitempty" doc:"Websites and apps: include in (true) or exclude from (false) the organization's cross-site visitors setting. Ids already stored keep their scope."`
+	HeatmapSample      *int      `json:"heatmap_sample,omitempty" minimum:"1" maximum:"100" doc:"Websites: percent of page loads that capture heatmap data while the heatmaps feature is on (1-100). Changes the snippet (data-heatmaps)."`
 }
 
 // SitePatchInput is the request of updateSite.
@@ -228,6 +229,7 @@ func registerSiteWrites(api huma.API, h *handlers) {
 		set(&s.TrackingHost, b.TrackingHost)
 		set(&s.TrackingHostStrict, b.TrackingHostStrict)
 		set(&s.CrossSite, b.CrossSite)
+		set(&s.HeatmapSample, b.HeatmapSample)
 		if b.Features != nil {
 			if err := s.SetFeatures(*b.Features); err != nil {
 				return nil, siteWriteError(ctx, err)
@@ -263,6 +265,9 @@ func registerSiteWrites(api huma.API, h *handlers) {
 		}
 		if before.CrossSite != s.CrossSite {
 			diff["cross_site"] = map[string]bool{"from": before.CrossSite, "to": s.CrossSite}
+		}
+		if before.HeatmapSample != s.HeatmapSample {
+			diff["heatmap_sample"] = map[string]int{"from": before.HeatmapSample, "to": s.HeatmapSample}
 		}
 		if len(diff) > 0 {
 			h.audit(ctx, audit.Event{OrgID: s.OrgID, SiteID: s.ID, Action: "site.updated", TargetType: "site", TargetID: fmt.Sprint(s.ID), Details: diff})

@@ -26,6 +26,12 @@ func TestSnippet(t *testing.T) {
 		{"cookieless", withPrivacy(site, priv(ConsentCookieless)), nil, shared,
 			`<script defer src="https://adnek.example.net/adnek.js" data-site="3" data-cookieless="true" data-vitals="true" ` +
 				`data-domains="example.com shop.example.net"></script>`},
+		{"heatmaps, default sample", Site{ID: 3, Domain: "example.com", Features: "behavior,heatmaps"}, nil, nil,
+			`<script defer src="https://adnek.example.net/adnek.js" data-site="3" data-heatmaps="10" data-domains="example.com"></script>`},
+		{"heatmaps with consent (required)", withPrivacy(Site{ID: 3, Domain: "example.com", Features: "behavior,heatmaps", HeatmapSample: 25},
+			priv(ConsentRequired)), nil, nil,
+			`<script defer src="https://adnek.example.net/adnek.js" data-site="3" data-require-consent="true" data-heatmaps="25" ` +
+				`data-heatmaps-consent="true" data-domains="example.com shop.example.net" data-cross-domain="example.com shop.example.net"></script>`},
 		{"defaults, tracking host, sibling site", Site{ID: 5, OrgID: 1, Domain: "app.example.com", TrackingHost: "a.example.com"},
 			[]Site{{ID: 6, OrgID: 1, Domain: "www.example.com"}}, nil,
 			`<script defer src="https://a.example.com/a.js" data-site="5" data-api="https://a.example.com/e" data-heartbeat="0" data-domains="app.example.com"></script>`},

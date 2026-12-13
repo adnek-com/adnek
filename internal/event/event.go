@@ -42,6 +42,10 @@ const (
 	TypeAppInstall = "app_install"
 	TypeAppUpdate  = "app_update"
 	TypeException  = "exception"
+
+	// TypeHeatmap is a batch of heatmap data from one page (Raw.Heatmap, docs/tracking/heatmaps.md): never an events
+	// row and never part of a visit; ingest writes it to the heatmaps table.
+	TypeHeatmap = "heatmap"
 )
 
 // Reserved props of the tracking extensions.
@@ -101,7 +105,7 @@ const PropStatus = "status"
 var ValidTypes = map[string]bool{TypePageview: true, TypeEvent: true, TypeOutlink: true, TypeDownload: true,
 	TypeProductView: true, TypeCartUpdate: true, TypeOrder: true, TypeRefund: true,
 	TypeSearch: true, TypeEngagement: true, TypeContentImpression: true, TypeContentInteraction: true,
-	TypeAppInstall: true, TypeAppUpdate: true, TypeException: true}
+	TypeAppInstall: true, TypeAppUpdate: true, TypeException: true, TypeHeatmap: true}
 
 // Item is one product of an ecommerce event: the viewed product, a cart line or an order line.
 type Item struct {
@@ -186,6 +190,8 @@ type Raw struct {
 	// Redelivered is set by the queue consumer (not on the wire) when the message was delivered before: an earlier
 	// attempt may have written it already (ingest drops it then).
 	Redelivered bool `json:"-"`
+	// Heatmap is the payload of a heatmap event (TypeHeatmap); such an event carries no visitor, user or address.
+	Heatmap *Heatmap `json:"hm,omitempty"`
 	// ClientEID is set by the collector when EventID derives from a client event id (eid): a retry after the queue's
 	// duplicate window brings the same id again, so ingest drops it when it is stored already, like a redelivery.
 	ClientEID bool `json:"ceid,omitempty"`

@@ -65,6 +65,12 @@ func (s *Site) Normalize() error {
 	if !ValidCurrency(s.Currency) {
 		return fmt.Errorf("%w: unknown currency %q (ISO 4217 code, e.g. EUR)", ErrInvalidSite, s.Currency)
 	}
+	if s.HeatmapSample == 0 {
+		s.HeatmapSample = DefaultHeatmapSample
+	}
+	if s.HeatmapSample < 1 || s.HeatmapSample > 100 {
+		return fmt.Errorf("%w: heatmap_sample must be 1 to 100 (percent of page loads)", ErrInvalidSite)
+	}
 	return s.normalizeFeatures()
 }
 

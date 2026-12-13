@@ -1,6 +1,7 @@
 package sites
 
 import (
+	"cmp"
 	"fmt"
 	"slices"
 	"strings"
@@ -41,6 +42,12 @@ func Snippet(origin string, s Site, org []Site, shared []string) string {
 	if s.HasFeature(FeatureContent) {
 		attr("data-content", "true")
 	}
+	if s.HasFeature(FeatureHeatmaps) {
+		attr("data-heatmaps", fmt.Sprint(cmp.Or(s.HeatmapSample, DefaultHeatmapSample)))
+		if HeatmapsNeedConsent(p) {
+			attr("data-heatmaps-consent", "true")
+		}
+	}
 	if !s.HasFeature(FeatureBehavior) {
 		attr("data-heartbeat", "0")
 	}
@@ -62,6 +69,9 @@ func Snippet(origin string, s Site, org []Site, shared []string) string {
 	b.WriteString("></script>")
 	return b.String()
 }
+
+// DefaultHeatmapSample is the percent of page loads that capture heatmap data on a new site.
+const DefaultHeatmapSample = 10
 
 // Snippet kinds (SnippetKind).
 const (
