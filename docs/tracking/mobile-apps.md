@@ -33,7 +33,7 @@ depends on the kind: you can change modules later under Settings › Site › Fe
 
 - **The usual reports.** Screens are stored as pageviews with an `app://` URL, so Pages (labelled Screens on app
   sites), Transitions, Funnels, Goals, Segments and the Explorer work unchanged. Devices and operating systems come
-  from the app context, not from a browser user agent.
+  from the app context, not from a browser user agent; the browser stays empty for native apps.
 - **App › Versions:** visits, visitors and crash-free shares per `app_version`.
 - **App › Installs and updates:** `installs` and `updates` over time, with the campaign of the install visit.
 - **App › Crashes:** exception groups (one per error and place in the code), how often each occurred, crashes,
@@ -106,8 +106,8 @@ URLs (Flutter web). For a deep link or campaign, the first screen after it carri
 
 | Type | Payload | Notes |
 |---|---|---|
-| `app_install` | none | Once, on the first launch after an install. Passive: no action, does not change the bounce rate. |
-| `app_update` | `props.prev_version` | On the first launch with a new version. Passive. |
+| `app_install` | none | Once, on the first launch after an install. Passive: no action, does not change the bounce rate. Send it together with the first event of the launch and with that event's `url` (a deep link's campaign included): an event with a new campaign starts a new visit, so an install sent ahead of the campaign screen would lose its campaign. |
+| `app_update` | `props.prev_version` | On the first launch with a new version. Passive. Sent like `app_install`. |
 | `exception` | `name` = exception type (1–200), `props.message` (≤ 256), `props.fatal` (`"1"` or `"0"`), `stack` (string) | Handled and unhandled errors; counts as an action. A stack over 16 KiB is cut. adnek groups exceptions by a fingerprint: SHA-256 of the type and the first five stack frames without numbers and hex addresses. |
 
 Everything else uses the existing types: `pageview`, `event` (goals as `goal:<id>`), `outlink`, `download`,

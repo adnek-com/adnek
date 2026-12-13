@@ -36,7 +36,7 @@ func TestEnrichApp(t *testing.T) {
 		Props: map[string]string{"message": "x", "fatal": "1"},
 		App:   &event.App{Version: "2.4.1", Build: "412", Platform: "ios", OS: "iOS", OSVersion: "18.1", Device: "iPhone15,2", DeviceType: "mobile"}})
 	if ev.AppVersion != "2.4.1" || ev.AppBuild != "412" || ev.Platform != "ios" || ev.OS != "iOS" || ev.OSVersion != "18.1" ||
-		ev.DeviceModel != "iPhone15,2" || ev.DeviceType != "mobile" {
+		ev.DeviceModel != "iPhone15,2" || ev.DeviceType != "mobile" || ev.Browser != "" || ev.BrowserVersion != "" {
 		t.Errorf("app context not applied: %+v", ev)
 	}
 	if ev.Host != "com.example.shop" || ev.Path != "/checkout" || ev.Stack == "" || ev.Props["fingerprint"] != ExceptionFingerprint("StateError", ev.Stack) {

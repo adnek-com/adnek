@@ -19,12 +19,16 @@ var (
 )
 
 // applyApp takes the app context of an app event (docs/tracking/mobile-apps.md): version, build and platform, and
-// OS, OS version, device model and device type in place of what the user agent said.
+// OS, OS version, device model and device type in place of what the user agent said. A native app has no browser:
+// the SDK's user agent would parse as one (Android, Mobile Safari UI/WKWebView), so browser stays empty there.
 func applyApp(ev *event.Event, a *event.App) {
 	if a == nil {
 		return
 	}
 	ev.AppVersion, ev.AppBuild, ev.Platform = a.Version, a.Build, a.Platform
+	if a.Platform != "web" {
+		ev.Browser, ev.BrowserVersion = "", ""
+	}
 	if a.OS != "" {
 		ev.OS, ev.OSVersion = a.OS, a.OSVersion
 	}
