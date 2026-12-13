@@ -172,7 +172,8 @@ than 5,000 matching visits means the identifier is not one person's: export and 
 formulas in cells are neutralised.
 
 **Delete** (Art. 17): erases the matching visits from `events`, `visits` and `ecommerce_items` with
-ClickHouse lightweight DELETEs. Each waits until the rows are masked, so reports stop counting them when the
+ClickHouse lightweight DELETEs. Apps also lose the stored stack trace of every exception group and app version the
+visits' exceptions belong to; the group's next exception stores a new one. Each waits until the rows are masked, so reports stop counting them when the
 call returns. The `visits` table (AggregatingMergeTree, one row per visit and UTC day) loses every day row
 of those visits, so no partial aggregate survives. `ALTER TABLE … APPLY DELETED MASK` then rewrites the affected
 parts in the background, so the rows are physically gone shortly afterwards and not only at some later merge
