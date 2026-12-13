@@ -121,7 +121,7 @@ func (e *Engine) Realtime(ctx context.Context, orgID, siteID uint32, now time.Ti
 		out.Feed = append(out.Feed, a)
 		return nil
 	}, "SELECT ts, type, path, title, name, country, device_type, "+channelStored+scope+
-		" AND type NOT IN ('page_engagement', 'content_impression', 'form', 'media') ORDER BY ts DESC, event_id LIMIT ?",
+		" AND type NOT IN "+visitHiddenTypes+" ORDER BY ts DESC, event_id LIMIT ?",
 		orgID, siteID, since, RealtimeFeedSize); err != nil {
 		return nil, fmt.Errorf("realtime feed: %w", err)
 	}
