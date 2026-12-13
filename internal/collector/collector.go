@@ -384,6 +384,9 @@ func (c *Collector) publish(w http.ResponseWriter, r *http.Request, ps []payload
 			hdr = nil
 		}
 		raw.Hints = hints(p.UAData, hdr)
+		if hdr != nil {
+			raw.AIAgent = signedAgent(hdr.Get("Signature-Agent")) // bots.go: a signed AI agent browsing for a person
+		}
 		if err := c.o.Publisher.Publish(pctx, raw); err != nil {
 			c.o.Log.Error("publish event failed", "site", p.Site, "err", err)
 			problem(w, http.StatusServiceUnavailable, "Service unavailable", "try again later")

@@ -153,8 +153,8 @@ func TestList(t *testing.T) {
 				break
 			}
 		}
-		if got := m.match(ua) != ""; got != brute {
-			t.Errorf("matcher(%q) = %v, regexps = %v", ua, got, brute)
+		if p, _ := m.match(ua); (p != nil) != brute {
+			t.Errorf("matcher(%q) = %v, regexps = %v", ua, p != nil, brute)
 		}
 		if brute && Classify(ua) == "" {
 			t.Errorf("Classify(%q) = none", ua)
@@ -181,4 +181,26 @@ func BenchmarkClassify(b *testing.B) {
 			Classify(uas[i%len(uas)])
 		}
 	})
+}
+
+func TestIdentify(t *testing.T) {
+	for ua, want := range map[string][2]string{
+		"Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko; compatible; GPTBot/1.2; +https://openai.com/gptbot)":                      {"GPTBot", AI},
+		"Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko); compatible; ChatGPT-User/1.0; +https://openai.com/bot":                   {"ChatGPT-User", AIUser},
+		"Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko; compatible; Perplexity-User/1.0; +https://perplexity.ai/perplexity-user)": {"Perplexity-User", AIUser},
+		"Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko; compatible; ClaudeBot/1.0; +claudebot@anthropic.com)":                     {"ClaudeBot", AI},
+		"Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)":                                                    {"Googlebot", Search},
+		"curl/8.4.0": {"curl", Automation},
+		"Mozilla/5.0 (X11; Linux x86_64) HeadlessChrome/120.0.0.0":       {"HeadlessChrome", Automation},
+		"Mozilla/5.0 (compatible; SomeNewbot/0.1; +https://example.com)": {"SomeNewbot", Crawler},
+		"": {"", NoUA},
+		"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36": {"", ""},
+	} {
+		if name, cat := Identify(ua); name != want[0] || cat != want[1] {
+			t.Errorf("Identify(%q) = %q, %q, want %q, %q", ua, name, cat, want[0], want[1])
+		}
+		if want[1] == AIUser && Classify(ua) != AI {
+			t.Errorf("Classify(%q) = %q, want ai", ua, Classify(ua))
+		}
+	}
 }

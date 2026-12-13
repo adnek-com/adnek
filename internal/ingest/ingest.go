@@ -51,6 +51,7 @@ type Worker struct {
 	fx     Rates      // nil: amounts in another currency are stored as 0 (see ConvertCurrencies)
 
 	refundStore RefundStore // nil: refunds are dropped (see BookRefunds)
+	bots        BotWriter   // nil: bot hits are dropped (see StoreBots)
 
 	mu      sync.Mutex        // guards pending
 	pending map[orderKey]bool // orders of batches being written (newOrders)
@@ -96,6 +97,7 @@ func (w *Worker) write(ctx context.Context, events []event.Event) error {
 func (w *Worker) Handle(ctx context.Context, batch []event.Raw) (func(context.Context) error, error) {
 	start := time.Now()
 	batch = w.verified(ctx, batch)
+	batch, botRows := splitBots(batch) // bots.go: bot hits go to bot_hits only
 	batch, err := w.unwritten(ctx, batch)
 	if err != nil {
 		return nil, err
@@ -154,6 +156,9 @@ func (w *Worker) Handle(ctx context.Context, batch []event.Raw) (func(context.Co
 	written = true
 	return func(ctx context.Context) error {
 		defer w.release(orders)
+		if err := w.writeBots(ctx, botRows); err != nil {
+			return err
+		}
 		if err := w.write(ctx, events); err != nil {
 			return fmt.Errorf("write %d events: %w", len(events), err)
 		}

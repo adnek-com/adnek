@@ -7,7 +7,7 @@ import (
 )
 
 // DeleteEventsBefore deletes a site's events with ts < before, its visit rows (visits) starting before it, its
-// ecommerce items (ecommerce_items) and exception stack samples (app_exception_stacks) before it, and returns how many events matched.
+// ecommerce items (ecommerce_items) and exception stack samples (app_exception_stacks) and bot hits (bot_hits) before it, and returns how many events matched.
 // It counts the old events first (cheap on the sorting key) and skips the DELETEs when none match, so the daily
 // retention run creates no mutation for sites without old data. The events go after the rows derived from them: a
 // DELETE that fails leaves old events behind, so the next run does not skip the tables that still hold old rows.
@@ -22,7 +22,7 @@ func (db *DB) DeleteEventsBefore(ctx context.Context, orgID, siteID uint32, befo
 	if n == 0 {
 		return 0, nil
 	}
-	for _, d := range []struct{ table, ts string }{{"visits", "start"}, {"ecommerce_items", "ts"}, {"app_exception_stacks", "ts"}} {
+	for _, d := range []struct{ table, ts string }{{"visits", "start"}, {"ecommerce_items", "ts"}, {"app_exception_stacks", "ts"}, {"bot_hits", "ts"}} {
 		if err := db.Conn.Exec(ctx, "DELETE FROM "+d.table+" WHERE org_id = ? AND site_id = ? AND "+d.ts+" < ?", orgID, siteID, before); err != nil {
 			return 0, fmt.Errorf("delete old rows of %s: %w", d.table, err)
 		}

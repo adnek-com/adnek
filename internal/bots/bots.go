@@ -15,6 +15,7 @@ import (
 	"encoding/json"
 	"regexp"
 	"regexp/syntax"
+	"slices"
 	"strings"
 	"sync"
 )
@@ -46,10 +47,11 @@ var tagCategory = []struct{ tag, cat string }{
 }
 
 type pattern struct {
-	lit string         // a literal every match contains
-	off int            // offset of the indexed trigram in lit
-	re  *regexp.Regexp // nil: the pattern is lit itself
-	cat string
+	lit  string         // a literal every match contains
+	off  int            // offset of the indexed trigram in lit
+	re   *regexp.Regexp // nil: the pattern is lit itself
+	cat  string
+	user bool // tagged ai-user-fetch: an AI assistant fetching a page for a person (Identify: AIUser)
 }
 
 type matcher struct {
@@ -83,6 +85,7 @@ var list = sync.OnceValue(func() *matcher {
 				}
 			}
 		}
+		user := slices.Contains(e.Tags, "ai-user-fetch")
 		parsed, _ := syntax.Parse(e.Pattern, syntax.Perl) // compiled above, so it parses
 		branches := []*syntax.Regexp{parsed}
 		if parsed.Op == syntax.OpAlternate { // "Chirp|gotosocial": one entry per branch, each with its literal
@@ -90,7 +93,7 @@ var list = sync.OnceValue(func() *matcher {
 		}
 		var bps []*pattern
 		for _, b := range branches {
-			p := &pattern{lit: required(b), re: re, cat: cat}
+			p := &pattern{lit: required(b), re: re, cat: cat, user: user}
 			if len(branches) == 1 && b.Op == syntax.OpLiteral && b.Flags&syntax.FoldCase == 0 {
 				p.re = nil
 			}
@@ -101,7 +104,7 @@ var list = sync.OnceValue(func() *matcher {
 			bps = append(bps, p)
 		}
 		if bps == nil {
-			m.fallback = append(m.fallback, &pattern{re: re, cat: cat})
+			m.fallback = append(m.fallback, &pattern{re: re, cat: cat, user: user})
 			continue
 		}
 		ps = append(ps, bps...)
@@ -157,36 +160,87 @@ func required(re *syntax.Regexp) string {
 	return ""
 }
 
-// match returns the category of the first list pattern ua matches, or "".
-func (m *matcher) match(ua string) string {
+// match returns the first list pattern ua matches and where its match starts in ua, or nil.
+func (m *matcher) match(ua string) (*pattern, int) {
 	for i := 0; i+3 <= len(ua); i++ {
 		k := trigram(ua[i:])
 		if h := hash(k); m.seen[h/64]&(1<<(h%64)) == 0 {
 			continue
 		}
 		for _, p := range m.index[k] {
-			if s := i - p.off; s >= 0 && strings.HasPrefix(ua[s:], p.lit) && (p.re == nil || p.re.MatchString(ua)) {
-				return p.cat
+			if s := i - p.off; s >= 0 && strings.HasPrefix(ua[s:], p.lit) {
+				if p.re == nil {
+					return p, s
+				}
+				if loc := p.re.FindStringIndex(ua); loc != nil {
+					return p, loc[0]
+				}
 			}
 		}
 	}
 	for _, p := range m.fallback {
-		if p.re.MatchString(ua) {
-			return p.cat
+		if loc := p.re.FindStringIndex(ua); loc != nil {
+			return p, loc[0]
 		}
 	}
-	return ""
+	return nil, 0
 }
 
 // Classify returns the category of a bot user agent, or "" for a browser (or an app).
 func Classify(ua string) string {
+	_, cat := identify(ua, false)
+	return cat
+}
+
+// AIUser is a category of Identify only: an AI assistant or agent fetching a page because a person asked it to
+// (ChatGPT-User, Claude-User, Perplexity-User, ...). Classify reports these as AI, like the AI crawlers.
+const AIUser = "ai_user"
+
+// aiAgents are agents the list tags as browser automation that act for a person (Identify: AIUser).
+var aiAgents = []string{"Google-Agent", "Manus-User", "Devin"}
+
+// Identify returns the name and category of a bot user agent, or "", "" for a browser (or an app). The name is the
+// product token of the match ("GPTBot", "Googlebot", "curl"; "" without a user agent); the category is Classify's,
+// except that AI assistants fetching for a person get AIUser instead of AI.
+func Identify(ua string) (name, category string) { return identify(ua, true) }
+
+func identify(ua string, fine bool) (name, category string) {
 	if strings.TrimSpace(ua) == "" {
-		return NoUA
+		return "", NoUA
 	}
-	if c := list().match(ua); c != "" {
-		return c
+	if p, at := list().match(ua); p != nil {
+		name = token(ua, at)
+		switch {
+		case !fine:
+		case p.user, slices.Contains(aiAgents, name):
+			return name, AIUser
+		}
+		return name, p.cat
 	}
-	return heuristic(ua)
+	at, cat := heuristic(ua)
+	if cat == "" {
+		return "", ""
+	}
+	return token(ua, at), cat
+}
+
+// token returns the product token of ua around byte offset at: letters, digits, '-', '_' and '.', after skipping
+// what is not one (a pattern may start with a space or a parenthesis). At most 64 bytes.
+func token(ua string, at int) string {
+	isTok := func(c byte) bool {
+		return c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c == '-' || c == '_' || c == '.'
+	}
+	for at < len(ua) && !isTok(ua[at]) {
+		at++
+	}
+	lo, hi := at, at
+	for lo > 0 && isTok(ua[lo-1]) {
+		lo--
+	}
+	for hi < len(ua) && isTok(ua[hi]) {
+		hi++
+	}
+	return strings.Trim(ua[lo:min(hi, lo+64)], "-_.")
 }
 
 // heuristicSubstrings mark a bot anywhere in the lower-cased user agent; they never occur in browser user agents.
@@ -195,23 +249,39 @@ var heuristicSubstrings = []struct{ s, cat string }{
 	{"wget/", Automation}, {"python-requests", Automation}, {"web preview", Preview},
 }
 
-// heuristic catches bots the list does not know yet. Words ending in bot and preview are checked per token, so
-// phones like CUBOT and beta browsers that say "Preview" are not dropped.
-func heuristic(ua string) string {
-	ua = strings.ToLower(ua)
+// heuristic catches bots the list does not know yet and returns where the mark starts in ua. Words ending in bot and
+// preview are checked per token, so phones like CUBOT and beta browsers that say "Preview" are not dropped.
+func heuristic(ua string) (int, string) {
+	b := []byte(ua) // ASCII lower case only: byte offsets stay those of ua
+	for i, c := range b {
+		if c >= 'A' && c <= 'Z' {
+			b[i] = c + 'a' - 'A'
+		}
+	}
+	ua = string(b)
 	for _, h := range heuristicSubstrings {
-		if strings.Contains(ua, h.s) {
-			return h.cat
+		if i := strings.Index(ua, h.s); i >= 0 {
+			return i, h.cat
 		}
 	}
 	// Tokens (letters and digits): googlebot, bingbot, slackbot, bot; bingpreview, skypeuripreview.
-	for _, tok := range strings.FieldsFunc(ua, func(r rune) bool { return (r < 'a' || r > 'z') && (r < '0' || r > '9') }) {
-		switch {
-		case tok != "cubot" && (strings.HasSuffix(tok, "bot") || strings.HasSuffix(tok, "bots")):
-			return Crawler
-		case tok != "preview" && strings.HasSuffix(tok, "preview"):
-			return Preview
+	isSep := func(r rune) bool { return (r < 'a' || r > 'z') && (r < '0' || r > '9') }
+	for i := 0; i < len(ua); {
+		for i < len(ua) && isSep(rune(ua[i])) {
+			i++
 		}
+		j := i
+		for j < len(ua) && !isSep(rune(ua[j])) {
+			j++
+		}
+		switch tok := ua[i:j]; {
+		case tok == "":
+		case tok != "cubot" && (strings.HasSuffix(tok, "bot") || strings.HasSuffix(tok, "bots")):
+			return i, Crawler
+		case tok != "preview" && strings.HasSuffix(tok, "preview"):
+			return i, Preview
+		}
+		i = j
 	}
-	return ""
+	return 0, ""
 }
