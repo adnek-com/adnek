@@ -30,7 +30,7 @@ func TestMiddlewareReportsPanicsWithTheRequest(t *testing.T) {
 		w.Header().Set("Retry-After", "0")
 		w.WriteHeader(status)
 		if status == http.StatusBadRequest {
-			_, _ = w.Write([]byte(`{"invalid":[{"index":0,"detail":"bad"}]}`))
+			_, _ = w.Write([]byte(`{"invalid":[{"index":1,"detail":"bad"}]}`))
 		}
 	}))
 	defer ingest.Close()
@@ -41,13 +41,15 @@ func TestMiddlewareReportsPanicsWithTheRequest(t *testing.T) {
 	mux.HandleFunc("GET /users/{id}", func(http.ResponseWriter, *http.Request) { panic("nil map") })
 	app := httptest.NewServer(ad.Middleware(mux))
 	defer app.Close()
+	// The manual capture first: the panic follows within milliseconds, so both share a batch (the client may wait
+	// longer for the aborted connection than the 1 s flush tick).
+	ad.Capture(nil, errors.New("job failed"), true, map[string]string{"job": "import"})
 	req, _ := http.NewRequest(http.MethodGet, app.URL+"/users/42?token=secret", nil)
 	req.Header.Set("User-Agent", "UA test")
 	req.Header.Set("Cookie", "sid=1")
 	if res, err := http.DefaultClient.Do(req); err == nil {
 		_ = res.Body.Close() // the server aborts the connection after the re-panic
 	}
-	ad.Capture(nil, errors.New("job failed"), true, map[string]string{"job": "import"})
 	ad.Close()
 
 	mu.Lock()
@@ -55,7 +57,7 @@ func TestMiddlewareReportsPanicsWithTheRequest(t *testing.T) {
 	if len(got) != 3 || len(got[0]) != 2 || len(got[2]) != 1 {
 		t.Fatalf("got batches %v, want 2 events, retried, then 1 after the 400", got)
 	}
-	ev := got[0][0]
+	ev := got[0][1]
 	props := ev["props"].(map[string]any)
 	host := strings.TrimPrefix(app.URL, "http://")
 	for k, want := range map[string]any{
