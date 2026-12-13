@@ -4,6 +4,8 @@ package event
 // (docs/tracking/server-side.md): a request body is one object or an array of 1 to 50. The collector decodes into it,
 // and the OpenAPI schema of the ingest operation is generated from it, so the documented contract is the decoded one.
 type WireEvent struct {
+	_ struct{} `json:"-" additionalProperties:"true"` // unknown fields are ignored: additive fields must not break clients
+
 	Site uint32 `json:"site" minimum:"1" doc:"Id of the website or app (site_id); it must exist."`
 	Type string `json:"type" enum:"pageview,event,outlink,download,product_view,cart_update,order,refund,search,page_engagement,content_impression,content_interaction,app_install,app_update,exception" doc:"Event type."`
 	URL  string `json:"url" maxLength:"2048" doc:"Page URL: absolute http(s), on app sites also app://<app id>/<screen>. Without an ingest token it must be on the site's domain, a subdomain or an allowed host. Exceptions lose query string and fragment."`

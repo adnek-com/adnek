@@ -7053,6 +7053,8 @@ export interface components {
             value?: number;
             /** @description Consented visitor id (16 lower-case hex characters); on app sites without consent the per-launch id. */
             vid?: string;
+        } & {
+            [key: string]: unknown;
         };
     };
     responses: never;

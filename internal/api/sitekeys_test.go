@@ -128,6 +128,7 @@ func TestIngestOperationDocumented(t *testing.T) {
 		} `json:"paths"`
 		Components struct {
 			Schemas map[string]struct {
+				Additional any `json:"additionalProperties"`
 				Properties map[string]struct {
 					Enum []any `json:"enum"`
 				} `json:"properties"`
@@ -140,6 +141,10 @@ func TestIngestOperationDocumented(t *testing.T) {
 	op, ok := doc.Paths[ingestPath]["post"]
 	if !ok || len(op.Security) != 3 {
 		t.Fatalf("ingest operation %+v", op)
+	}
+	// The collector ignores unknown fields; additive fields must not break strict generated clients.
+	if a := doc.Components.Schemas["WireEvent"].Additional; a != true {
+		t.Errorf("WireEvent additionalProperties = %v, want true", a)
 	}
 	enum := doc.Components.Schemas["WireEvent"].Properties["type"].Enum
 	md, err := os.ReadFile("../../docs/tracking/server-side.md")
