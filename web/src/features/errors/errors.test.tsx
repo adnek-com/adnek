@@ -254,6 +254,7 @@ describe('Errors report', () => {
   it('passes the URL filters to the list and writes changes back', async () => {
     mockApi()
     ctx.search = { source: 'server', state: 'ignored' }
+    setWide(true)
     renderIt(<ErrorGroupsPage />)
     await screen.findAllByText('ChunkLoadError')
     expect(api.GET).toHaveBeenCalledWith('/api/v1/sites/{id}/error-groups', {
@@ -270,6 +271,18 @@ describe('Errors report', () => {
     })
     await userEvent.setup().click(screen.getByRole('radio', { name: 'All sources' }))
     expect(ctx.setSearch).toHaveBeenCalledWith({ source: undefined })
+  })
+
+  it('phones: one Filters (n) button opens the filters, labelled, in a sheet', async () => {
+    mockApi()
+    ctx.search = { source: 'server', state: 'ignored' }
+    renderIt(<ErrorGroupsPage />)
+    await screen.findAllByText('ChunkLoadError')
+    expect(screen.queryByRole('radio', { name: 'All sources' })).toBeNull()
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Filters (2)' }))
+    const sheet = screen.getByRole('dialog', { name: 'Filters' })
+    expect(within(sheet).getByRole('combobox', { name: 'Source' })).toHaveTextContent('Server')
+    expect(within(sheet).getByRole('combobox', { name: 'State' })).toHaveTextContent('Ignored')
   })
 
   it('keeps the app wording on App › Crashes', async () => {

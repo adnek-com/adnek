@@ -1663,6 +1663,7 @@ export const en = {
   'Try again in a moment.': 'Try again in a moment.',
   ' · vs {from}': ' · vs {from}',
   Filters: 'Filters',
+  'Filters ({count})': 'Filters ({count})',
   'This dashboard is empty': 'This dashboard is empty',
   'Updated {relativeTime} · {timezone}': 'Updated {relativeTime} · {timezone}',
   'Powered by adnek': 'Powered by adnek',

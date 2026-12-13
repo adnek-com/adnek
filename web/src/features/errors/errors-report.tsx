@@ -14,6 +14,8 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
+  Sheet,
+  SheetContent,
 } from '@/components/ui/dialog'
 import { EmptyState } from '@/components/ui/empty-state'
 import { Field, Input } from '@/components/ui/input'
@@ -171,7 +173,10 @@ function useDimensionValues(dimension: string, selected?: string): string[] {
   return selected && !values.includes(selected) ? [selected, ...values] : values
 }
 
-/** The list filters in the card header: source (websites), state, release, environment. */
+/**
+ * The list filters in the card header: source (websites), state, release, environment. Phones get one
+ * "Filters (n)" button that opens them, labelled and full width, in a bottom sheet.
+ */
 function Filters({
   app,
   filters,
@@ -181,8 +186,90 @@ function Filters({
   filters: ErrorFilters
   onChange: (p: ErrorFilters) => void
 }) {
+  const wide = useMediaQuery('(min-width: 768px)')
+  const [open, setOpen] = useState(false)
   const releases = useDimensionValues('exception_release', filters.release)
   const envs = useDimensionValues('exception_env', filters.env)
+  const sources = [
+    { value: 'any', label: t('All sources') },
+    { value: 'browser', label: t('Browser') },
+    { value: 'server', label: t('Server') },
+  ]
+  const selects = [
+    {
+      key: 'state',
+      label: t('State'),
+      value: filters.state ?? 'default',
+      onChange: (v: string) => onChange({ state: v === 'default' ? undefined : v }),
+      options: [
+        { value: 'default', label: t('All but ignored') },
+        { value: 'open', label: t('Open|state') },
+        { value: 'regressed', label: t('Regressed') },
+        { value: 'resolved', label: t('Resolved') },
+        { value: 'ignored', label: t('Ignored') },
+        { value: 'all', label: t('All states') },
+      ],
+    },
+    ...(releases.length > 0
+      ? [
+          {
+            key: 'release',
+            label: app ? t('Version') : t('Release'),
+            value: filters.release ?? 'any',
+            onChange: (v: string) => onChange({ release: v === 'any' ? undefined : v }),
+            options: [
+              { value: 'any', label: app ? t('All versions') : t('All releases') },
+              ...releases.map((r) => ({ value: r, label: r })),
+            ],
+          },
+        ]
+      : []),
+    ...(envs.length > 0
+      ? [
+          {
+            key: 'env',
+            label: t('Environment'),
+            value: filters.env ?? 'any',
+            onChange: (v: string) => onChange({ env: v === 'any' ? undefined : v }),
+            options: [
+              { value: 'any', label: t('All environments') },
+              ...envs.map((e) => ({ value: e, label: e })),
+            ],
+          },
+        ]
+      : []),
+  ]
+  if (!wide) {
+    const n = Object.keys(filters).length
+    return (
+      <>
+        <Button size="sm" aria-haspopup="dialog" onClick={() => setOpen(true)}>
+          {n ? t('Filters ({count})', { count: n }) : t('Filters')}
+        </Button>
+        <Sheet open={open} onOpenChange={setOpen}>
+          <SheetContent side="bottom" aria-describedby={undefined}>
+            <DialogHeader>
+              <DialogTitle>{t('Filters')}</DialogTitle>
+            </DialogHeader>
+            {!app && (
+              <Field label={t('Source')}>
+                <Select
+                  value={filters.source ?? 'any'}
+                  onValueChange={(v) => onChange({ source: v === 'any' ? undefined : v })}
+                  options={sources}
+                />
+              </Field>
+            )}
+            {selects.map((s) => (
+              <Field key={s.key} label={s.label}>
+                <Select value={s.value} onValueChange={s.onChange} options={s.options} />
+              </Field>
+            ))}
+          </SheetContent>
+        </Sheet>
+      </>
+    )
+  }
   return (
     <div className="flex flex-wrap items-center gap-2">
       {!app && (
@@ -190,54 +277,19 @@ function Filters({
           label={t('Source')}
           value={filters.source ?? 'any'}
           onValueChange={(v) => onChange({ source: v === 'any' ? undefined : v })}
-          options={[
-            { value: 'any', label: t('All sources') },
-            { value: 'browser', label: t('Browser') },
-            { value: 'server', label: t('Server') },
-          ]}
+          options={sources}
         />
       )}
-      <div className="w-44">
-        <Select
-          aria-label={t('State')}
-          value={filters.state ?? 'default'}
-          onValueChange={(v) => onChange({ state: v === 'default' ? undefined : v })}
-          options={[
-            { value: 'default', label: t('All but ignored') },
-            { value: 'open', label: t('Open|state') },
-            { value: 'regressed', label: t('Regressed') },
-            { value: 'resolved', label: t('Resolved') },
-            { value: 'ignored', label: t('Ignored') },
-            { value: 'all', label: t('All states') },
-          ]}
-        />
-      </div>
-      {releases.length > 0 && (
-        <div className="w-44">
+      {selects.map((s) => (
+        <div key={s.key} className="w-44">
           <Select
-            aria-label={app ? t('Version') : t('Release')}
-            value={filters.release ?? 'any'}
-            onValueChange={(v) => onChange({ release: v === 'any' ? undefined : v })}
-            options={[
-              { value: 'any', label: app ? t('All versions') : t('All releases') },
-              ...releases.map((r) => ({ value: r, label: r })),
-            ]}
+            aria-label={s.label}
+            value={s.value}
+            onValueChange={s.onChange}
+            options={s.options}
           />
         </div>
-      )}
-      {envs.length > 0 && (
-        <div className="w-44">
-          <Select
-            aria-label={t('Environment')}
-            value={filters.env ?? 'any'}
-            onValueChange={(v) => onChange({ env: v === 'any' ? undefined : v })}
-            options={[
-              { value: 'any', label: t('All environments') },
-              ...envs.map((e) => ({ value: e, label: e })),
-            ]}
-          />
-        </div>
-      )}
+      ))}
     </div>
   )
 }

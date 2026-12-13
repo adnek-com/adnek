@@ -1674,6 +1674,7 @@ export const de: Catalog = {
   'Try again in a moment.': 'Gleich erneut versuchen.',
   ' · vs {from}': ' · ggü. {from}',
   Filters: 'Filter',
+  'Filters ({count})': 'Filter ({count})',
   'This dashboard is empty': 'Dieses Dashboard ist leer',
   'Updated {relativeTime} · {timezone}': 'Aktualisiert {relativeTime} · {timezone}',
   'Powered by adnek': 'Bereitgestellt mit adnek',
