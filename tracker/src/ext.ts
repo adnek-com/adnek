@@ -187,9 +187,9 @@ const trace = (e: Err, seen: WeakSet<object>, d = 0): string => {
 
 // Error capture (data-errors): takes over the tracker's buffer q of uncaught error and unhandledrejection events and
 // adnek('exception', error, {handled, props}) calls ([error, opts]), then gets each new one through q.push. send is
-// the tracker's exception sender (it cleans the props; consent hold, debug mode and beacon like every event). An uncaught error is fatal
-// ("unhandled"), a manual one only with handled: false. Noise is dropped; one event per name, message and first
-// frame, at most 10 per page load (SPA navigations do not reset it).
+// the tracker's exception sender (it cleans the props; consent hold, debug mode and beacon like every event). An
+// uncaught error is fatal ("unhandled"), a manual one only with handled: false. Noise is dropped; one event per name,
+// message and first frame, at most 10 per page load (SPA navigations do not reset it).
 export function errors(
   q: unknown[],
   send: (p: Record<string, unknown>) => void,
