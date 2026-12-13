@@ -1,5 +1,7 @@
 import { Link, useRouterState } from '@tanstack/react-router'
 import { NavGroupHeader, NavItem } from '@/components/ui/nav-item'
+import { FORM_ALIASES } from '@/features/forms/forms-api'
+import { MEDIA_ALIASES } from '@/features/media/media-api'
 import { PerformanceNavItem } from '@/features/tracking/performance'
 import { VisitsNavItem } from '@/features/visits/visits-nav-item'
 import type { Site } from '@/lib/api/client'
@@ -24,7 +26,7 @@ export function BehaviorGroup({
 }: {
   site: Site
   current: boolean
-  /** A group: Engagement only; no Transitions, Performance or Visits log. */
+  /** A group: Engagement only; no Transitions, Forms, Media, Performance or Visits log. */
   group?: boolean
   variant: 'column' | 'page'
   /** The ledger's row filter (phone Reports page), lower case. */
@@ -36,6 +38,8 @@ export function BehaviorGroup({
   // the Visits log is core (the visitor-log switch governs it).
   const behavior = hasFeature(site, 'behavior')
   const performance = !group && hasFeature(site, 'performance')
+  const forms = !group && hasFeature(site, 'forms')
+  const media = !group && hasFeature(site, 'media')
   const visible =
     !filter ||
     [
@@ -59,6 +63,8 @@ export function BehaviorGroup({
       'retention',
       'cohorts',
       'returning users',
+      ...FORM_ALIASES,
+      ...MEDIA_ALIASES,
     ].some((x) => x.includes(filter))
   const inVisits = useRouterState({
     select: (s) => /^\/sites\/\d+\/(visits|performance)/.test(s.location.pathname),
@@ -69,10 +75,23 @@ export function BehaviorGroup({
   const inRetention = useRouterState({
     select: (s) => /^\/sites\/\d+\/retention/.test(s.location.pathname),
   })
+  const inForms = useRouterState({
+    select: (s) => /^\/sites\/\d+\/forms/.test(s.location.pathname),
+  })
+  const inMedia = useRouterState({
+    select: (s) => /^\/sites\/\d+\/media/.test(s.location.pathname),
+  })
   const [groupOpen, toggle] = useNavGroup(
     'behavior',
     site,
-    page || Boolean(filter) || current || inVisits || inEngagement || inRetention,
+    page ||
+      Boolean(filter) ||
+      current ||
+      inVisits ||
+      inEngagement ||
+      inRetention ||
+      inForms ||
+      inMedia,
   )
   if (!visible) return null
   return (
@@ -135,6 +154,38 @@ export function BehaviorGroup({
             />
           )}
         />
+        {forms && (
+          <NavItem
+            label={t('Forms')}
+            current={inForms}
+            page={page}
+            description={t('Starts, submissions, drop-off fields')}
+            render={(p) => (
+              <Link
+                to="/sites/$siteId/forms"
+                params={{ siteId: String(siteId) }}
+                search={carry as never}
+                {...p}
+              />
+            )}
+          />
+        )}
+        {media && (
+          <NavItem
+            label={t('Media')}
+            current={inMedia}
+            page={page}
+            description={t('Plays, completion, time watched')}
+            render={(p) => (
+              <Link
+                to="/sites/$siteId/media"
+                params={{ siteId: String(siteId) }}
+                search={carry as never}
+                {...p}
+              />
+            )}
+          />
+        )}
         {performance && <PerformanceNavItem siteId={siteId} page={page} />}
         {!group && <VisitsNavItem siteId={siteId} page={page} />}
       </div>

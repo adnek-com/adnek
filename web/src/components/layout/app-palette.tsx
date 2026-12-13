@@ -4,6 +4,7 @@ import {
   Activity,
   Bell,
   CalendarDays,
+  ClipboardList,
   Code,
   Filter,
   Fingerprint,
@@ -17,6 +18,7 @@ import {
   Monitor,
   Moon,
   PanelLeft,
+  Play,
   Plus,
   Repeat,
   Rows3,
@@ -260,6 +262,24 @@ export function AppPalette({
                 params: { siteId },
                 search: keep as never,
               }),
+          },
+          {
+            id: 'forms',
+            label: t('Forms'),
+            group: 'Go to' as const,
+            icon: ClipboardList,
+            keywords: ['Form analytics', 'Form abandonment', 'Fields', 'Drop-off', 'Conversion'],
+            onSelect: () =>
+              navigate({ to: '/sites/$siteId/forms', params: { siteId }, search: keep as never }),
+          },
+          {
+            id: 'media',
+            label: t('Media'),
+            group: 'Go to' as const,
+            icon: Play,
+            keywords: ['Video', 'Audio', 'YouTube', 'Vimeo', 'Plays', 'Completion'],
+            onSelect: () =>
+              navigate({ to: '/sites/$siteId/media', params: { siteId }, search: keep as never }),
           },
           {
             id: 'insights',
@@ -594,6 +614,8 @@ function moduleOfItem(id: string): FeatureId | undefined {
       subscriptions: 'subscriptions',
       'area-search': 'internal_search',
       'area-content': 'content',
+      forms: 'forms',
+      media: 'media',
     } as Record<string, FeatureId>
   )[id]
 }
