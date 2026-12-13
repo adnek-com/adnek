@@ -663,33 +663,18 @@ export function Release({ r }: { r: string }) {
  */
 function GroupState({ g, timezone }: { g: ExceptionGroup; timezone: string }) {
   const rel = (r: string) => <Release r={r} />
-  const details: [string, React.ReactNode][] =
-    g.state === 'regressed'
-      ? [
-          ...(g.last_release
-            ? [['last', tr('last seen in {release}', { release: rel(g.last_release) })] as const]
-            : []),
-          ...(g.resolved_in_release
-            ? [
-                [
-                  'resolved',
-                  tr('resolved in {release}', { release: rel(g.resolved_in_release) }),
-                ] as const,
-              ]
-            : []),
-        ]
-      : g.state === 'resolved' && g.resolved_in_release
-        ? [['resolved', tr('in {release}', { release: rel(g.resolved_in_release) })]]
-        : g.state === 'ignored' && g.ignored_until
-          ? [
-              [
-                'until',
-                t('until {date}', {
-                  date: formatDay(ymd(new Date(g.ignored_until), timezone), 'medium'),
-                }),
-              ],
-            ]
-          : []
+  const details: [string, React.ReactNode][] = []
+  if (g.state === 'regressed' && g.last_release)
+    details.push(['last', tr('last seen in {release}', { release: rel(g.last_release) })])
+  if (g.state === 'regressed' && g.resolved_in_release)
+    details.push(['resolved', tr('resolved in {release}', { release: rel(g.resolved_in_release) })])
+  if (g.state === 'resolved' && g.resolved_in_release)
+    details.push(['resolved', tr('in {release}', { release: rel(g.resolved_in_release) })])
+  if (g.state === 'ignored' && g.ignored_until)
+    details.push([
+      'until',
+      t('until {date}', { date: formatDay(ymd(new Date(g.ignored_until), timezone), 'medium') }),
+    ])
   return (
     <span className="inline-flex flex-wrap items-center justify-end gap-x-1.5">
       <StateLabel state={g.state} />
