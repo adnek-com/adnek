@@ -119,13 +119,16 @@ func TestTerminologyMigration(t *testing.T) {
 		rollup: {sites.KindGroup, []string{"behavior", "internal_search", "insights"}},
 	}
 	for _, s := range list {
+		if s.All { // the automatic group (00070)
+			continue
+		}
 		w := want[int64(s.ID)]
 		if s.Kind != w.kind || !slices.Equal(s.FeatureList(), w.features) {
 			t.Errorf("site %s: kind %q features %v, want %q %v", s.Name, s.Kind, s.FeatureList(), w.kind, w.features)
 		}
 	}
-	if len(list) != 4 {
-		t.Errorf("sites = %d, want 4", len(list))
+	if len(list) != 5 {
+		t.Errorf("sites = %d, want 4 and the automatic group", len(list))
 	}
 	groups, err := db.GroupsByIDs(ctx, []uint32{uint32(rollup), uint32(shop)})
 	if err != nil || len(groups) != 1 || !slices.Equal(groups[uint32(rollup)], []uint32{uint32(shop), uint32(blog)}) {
@@ -192,11 +195,13 @@ func TestTerminologyMigration(t *testing.T) {
 	if got := text(`SELECT profile || ' ' || modules::text || ' ' || rollup::text FROM sites WHERE id = $1`, shop); got != "shop {behavior,search} false" {
 		t.Errorf("new pod features -> old columns = %s", got)
 	}
-	g, err := db.CreateGroup(ctx, sites.Site{OrgID: uint32(org), Name: "New group", Timezone: "UTC", Currency: "EUR"}, []uint32{uint32(shop), uint32(app)})
+	ng := sites.Site{OrgID: uint32(org), Kind: sites.KindGroup, Name: "New group", Timezone: "UTC", Currency: "EUR"}
+	_ = ng.ApplyPreset("")
+	g, err := db.CreateGroup(ctx, ng, []uint32{uint32(shop), uint32(app)})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := text(`SELECT kind || ' ' || rollup::text || ' ' || features::text FROM sites WHERE id = $1`, g); got != "group true {behavior,internal_search,insights}" {
+	if got := text(`SELECT kind || ' ' || rollup::text || ' ' || features::text FROM sites WHERE id = $1`, g); got != "group true {funnels,behavior,internal_search,insights}" {
 		t.Errorf("new group = %s", got)
 	}
 	if n := id(`SELECT count(*) FROM site_rollups WHERE rollup_id = $1`, g); n != 2 {

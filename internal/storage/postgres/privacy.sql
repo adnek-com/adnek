@@ -21,10 +21,11 @@ WHERE org_id = sqlc.arg(org_id) AND id = sqlc.arg(id)
 RETURNING retention_months, respect_dnt, store_ip_none, excluded_ips, excluded_user_agents, excluded_query_params,
     retention_ran_at, allowed_hosts, consent_mode, location_detail, cross_domain_linking, user_id_enabled, referral_exclusions;
 
--- RetentionDue lists the sites with a retention period whose job has not finished since day_start.
+-- RetentionDue lists the websites and apps (groups store no events) with a retention period whose job has not
+-- finished since day_start.
 -- name: RetentionDue :many
 SELECT id, org_id, retention_months FROM sites
-WHERE retention_months > 0 AND (retention_ran_at IS NULL OR retention_ran_at < sqlc.arg(day_start))
+WHERE retention_months > 0 AND kind <> 'group' AND (retention_ran_at IS NULL OR retention_ran_at < sqlc.arg(day_start))
 ORDER BY id;
 
 -- name: MarkRetentionRan :exec

@@ -1,4 +1,4 @@
--- Saved Explorer reports, annotations and roll-ups. Every query is scoped by org_id, except
+-- Saved Explorer reports, annotations and groups. Every query is scoped by org_id, except
 -- the Get* queries: callers authorize on the returned org_id.
 
 -- name: ListCustomReports :many
@@ -26,7 +26,7 @@ RETURNING *;
 -- name: DeleteCustomReport :execrows
 DELETE FROM custom_reports WHERE org_id = $1 AND id = $2;
 
--- ListAnnotations returns the annotations of some sites (a site, or a roll-up and its members) that overlap
+-- ListAnnotations returns the annotations of some sites (a site, or a group and its members) that overlap
 -- [from, to] and are shared or the caller's own, with their author's display name.
 -- name: ListAnnotations :many
 SELECT a.*, coalesce(nullif(u.name, ''), u.email, sa.name, '')::text AS author

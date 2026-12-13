@@ -227,13 +227,13 @@ func TestIntegrationRowLevelSecurity(t *testing.T) {
 
 	scopedA := authz.WithTenant(none, a.ID)
 	for i := range 3 { // several acquisitions: the scope follows the context, not the connection
-		if n := count(scopedA, "SELECT count(*) FROM sites"); n != 1 {
+		if n := count(scopedA, "SELECT count(*) FROM sites WHERE NOT all_sites"); n != 1 {
 			t.Fatalf("round %d: org A scope sees %d sites, want 1", i, n)
 		}
 		if n := count(none, "SELECT count(*) FROM sites"); n != 0 {
 			t.Fatalf("round %d: no tenant sees %d sites, want 0", i, n)
 		}
-		if n := count(sys, "SELECT count(*) FROM sites"); n != 2 {
+		if n := count(sys, "SELECT count(*) FROM sites WHERE NOT all_sites"); n != 2 {
 			t.Fatalf("round %d: system sees %d sites, want 2", i, n)
 		}
 	}
@@ -241,7 +241,7 @@ func TestIntegrationRowLevelSecurity(t *testing.T) {
 		t.Error("org A scope reads org B's site by id")
 	}
 	// An org-bound principal scopes by itself; a request scopes once authorized.
-	if n := count(authz.WithPrincipal(none, authz.Principal{Kind: authz.KindUser, OrgID: b.ID}), "SELECT count(*) FROM sites"); n != 1 {
+	if n := count(authz.WithPrincipal(none, authz.Principal{Kind: authz.KindUser, OrgID: b.ID}), "SELECT count(*) FROM sites WHERE NOT all_sites"); n != 1 {
 		t.Errorf("org-bound principal sees %d sites, want 1", n)
 	}
 	req := authz.WithRequestTenant(none)
@@ -322,7 +322,7 @@ func TestIntegrationRowLevelSecurity(t *testing.T) {
 		t.Errorf("TouchSessionOrg without a tenant = %v, want a row-level security error", err)
 	}
 	// The deleted-site queue trigger writes whatever the caller's scope: an org deleted from an unscoped context takes
-	// its sites along (foreign key cascade) and still queues them.
+	// its sites along (foreign key cascade) and still queues them (its automatic group too).
 	c, _ := db.CreateOrg(sys, "C")
 	sc, err := db.CreateSite(sys, c.ID, "C site", "c.example", "", "")
 	if err != nil {
@@ -331,7 +331,7 @@ func TestIntegrationRowLevelSecurity(t *testing.T) {
 	if _, err := db.Pool.Exec(none, "DELETE FROM orgs WHERE id = $1", int32(c.ID)); err != nil {
 		t.Fatalf("delete org without a tenant: %v", err)
 	}
-	if list, err := db.PendingSiteDeletions(sys); err != nil || len(list) != 2 || !slices.ContainsFunc(list, func(s sites.Site) bool { return s.ID == sc.ID && s.OrgID == c.ID }) {
+	if list, err := db.PendingSiteDeletions(sys); err != nil || len(list) != 3 || !slices.ContainsFunc(list, func(s sites.Site) bool { return s.ID == sc.ID && s.OrgID == c.ID }) {
 		t.Errorf("PendingSiteDeletions (system) = %+v, %v, want the seeded site and org C's", list, err)
 	}
 	if list, err := db.PendingSiteDeletions(none); err != nil || len(list) != 0 {
@@ -404,7 +404,7 @@ func TestIntegrationRowLevelSecurityWithoutCreateRole(t *testing.T) {
 		want int
 	}{"no tenant": {ctx, 0}, "org A": {authz.WithTenant(ctx, a.ID), 1}, "system": {sys, 2}} {
 		var n int
-		if err := db.Pool.QueryRow(c.ctx, "SELECT count(*) FROM sites").Scan(&n); err != nil || n != c.want {
+		if err := db.Pool.QueryRow(c.ctx, "SELECT count(*) FROM sites WHERE NOT all_sites").Scan(&n); err != nil || n != c.want {
 			t.Errorf("%s sees %d sites (%v), want %d", name, n, err, c.want)
 		}
 	}

@@ -7928,7 +7928,7 @@
             "type": "array"
           },
           "snippet": {
-            "description": "getSite only: the tracking snippet of the site, built from its consent mode, features, tracking host, allowed hosts and site group (docs/tracking/README.md); for apps the Flutter SDK setup. Every place that shows the snippet uses this one. Empty for groups and in listings.",
+            "description": "getSite only: the tracking snippet of the site, built from its consent mode, features, tracking host, allowed hosts and cross-site visitors (docs/tracking/README.md); for apps the Flutter SDK setup. Every place that shows the snippet uses this one. Empty for groups and in listings.",
             "type": "string"
           },
           "timezone": {

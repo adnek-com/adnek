@@ -158,10 +158,10 @@ func registerFunnels(api huma.API, h *handlers) {
 			}
 		}
 		for i, st := range d.Steps {
+			if st.SiteID != 0 && s.Kind != sites.KindGroup {
+				return huma.Error422UnprocessableEntity(fmt.Sprintf("step %d: site_id is for funnels of a group; omit it here", i+1))
+			}
 			if st.SiteID != 0 && !slices.Contains(members, st.SiteID) {
-				if s.Kind != sites.KindGroup {
-					return huma.Error422UnprocessableEntity(fmt.Sprintf("step %d: site_id is for funnels of a group; omit it here", i+1))
-				}
 				return huma.Error422UnprocessableEntity(fmt.Sprintf("step %d: site %d is not in this group", i+1, st.SiteID))
 			}
 			if st.Type != sites.StepGoal {

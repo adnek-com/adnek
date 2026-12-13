@@ -46,12 +46,20 @@ breaking changes; they are listed under **Changed** or **Removed** with what to 
 - Rolling builds: every push to `main` publishes `ghcr.io/adnek-com/adnek:latest` and the chart version
   `0.0.0-latest`, every push to `develop` publishes `:develop` and `0.0.0-develop`
   ([deploy/README.md](deploy/README.md#rolling-builds-latest-and-develop)).
-- Saved cross-site funnels for site groups: steps on different member sites (any page, a path prefix or a goal of
-  that site), counting people within 1 to 30 days, with a list, a builder with live preview and a result page with
-  comparison, opened from the group's section in All sites. REST `…/site-groups/{groupId}/funnels` (CRUD, `…/run`
-  with an optional comparison, `…/funnels/run` for list headlines) and the MCP tools `list_group_funnels` and
-  `run_group_funnel`. Viewing needs `stats:read`, editing `funnels:write` on every member site; deleting a group
-  deletes its funnels ([Privacy and compliance › Site groups](docs/privacy-and-compliance.md#5-recognize-visitors-across-websites-and-apps)).
+- Funnels on groups: a funnel of a group is an ordinary funnel (`/api/v1/sites/{group}/funnels…`, MCP `list_funnels`,
+  `run_funnel`) whose steps may name a member (`site_id`; goal steps must); steps on different members need
+  `across_visits` and count people joined by cross-site visitors. Funnel time limits go up to 30 days.
+  Viewing needs `stats:read`, editing `funnels:write` on every member.
+- **Recognize visitors across websites and apps** (cross-site visitors): one organization setting with the mechanisms
+  cookieless, consented and user ids, changed by the owner with step-up and the confirmation that all websites and
+  apps belong to one data controller (`PATCH /api/v1/orgs/{id}` `cross_site_visitors`, `controller_confirmed`; audited
+  `cross_site.changed`), and an include switch per website and app (`cross_site`, default on). CNIL exemption and
+  Strict EU websites and apps stay paused ([Privacy and compliance](docs/privacy-and-compliance.md#5-recognize-visitors-across-websites-and-apps)).
+- **All websites and apps**: every organization has an automatic group (`all: true`) of all its websites and apps,
+  resolved at query time, listed for people who can read every one of them once there are two.
+- `GET /api/v1/journeys?site_id=<group>` and the MCP tool `get_journeys`: people across a group's members, flows
+  between them and assisted conversions. A group's features can be changed (`PATCH /api/v1/sites/{id}` `features`);
+  new groups start with funnels, behavior, internal search and insights.
 - adnek reads the container memory limit (cgroup v2 or v1) at start and sets the Go soft memory limit to 90 % of it
   unless `GOMEMLIMIT` is set, so the GC runs harder instead of the pod being OOM-killed; the values are logged once
   ([Configuration › Memory](docs/configuration.md#memory)).
@@ -121,6 +129,17 @@ breaking changes; they are listed under **Changed** or **Removed** with what to 
   update: a trigger keeps the old columns `profile`, `rollup` and `modules` in step, `site_rollups` stays as a view and
   `sessions` as a read-only `Merge` table. During the rollout, data retention, GDPR erasure and site deletion fail on
   old pods until those pods are replaced (the jobs retry). The next release drops these leftovers.
+- **Site groups are replaced by cross-site visitors and groups** (PostgreSQL migration `00070_cross_site_visitors`,
+  keeps existing data): an organization with exactly one site group takes over its mechanisms and confirmation, and
+  only its members stay included; an organization with several site groups starts with the setting off and gets the
+  audit entry `cross_site.migration_needs_review` per site group (sharing is never widened). Site groups with saved
+  cross-site funnels become groups with the same name and members, their funnels ordinary funnels of those groups
+  (across visits, the window in seconds, path prefixes as `path_starts_with`). Every organization gets its automatic
+  group. Shared cookieless ids and user-id pseudonyms are now keyed by the organization, so ids of included sites
+  start a new series at the upgrade (stored data keeps its ids); the GDPR user-id search tries the site, organization
+  and every former site-group pseudonym. During the rolling update the old tables stay read-only, so creating or
+  changing site groups on old pods fails; the next release drops them. What to do: owners of organizations with
+  several site groups review Settings › Organization › Privacy.
 
 - More user agents are dropped as bots: HTTP libraries such as `Go-http-client`, `okhttp`, `axios`, `node-fetch`
   and `Apache-HttpClient`, AI agents, monitors and many crawlers that the old rules missed. Server-side senders must
@@ -182,6 +201,10 @@ breaking changes; they are listed under **Changed** or **Removed** with what to 
   `GET /api/v1/me`) and the site's site type (`profile` on `PATCH /api/v1/sites/{id}`). What to do: drop the
   fields. The kind is fixed at creation, and a website's preset only seeds its features.
 - `ecommerce_enabled` and `modules` on sites. What to do: use `features` (e.g. add or remove `ecommerce`).
+- `/api/v1/site-groups` and everything under it (journeys, cross-site funnels) and the MCP tools `list_site_groups`,
+  `get_group_journeys`, `list_group_funnels` and `run_group_funnel`. What to do: use `cross_site_visitors` on the
+  organization and `cross_site` on websites and apps, `GET /api/v1/journeys?site_id=<group>` (MCP `get_journeys`), and
+  the funnels of a group (`/api/v1/sites/{group}/funnels`, MCP `list_funnels` and `run_funnel`).
 
 ### Security
 

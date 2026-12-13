@@ -5414,7 +5414,7 @@ export interface components {
             org_id: number;
             /** @description Groups only: the websites and apps in the group (site ids), all of the group's organization. */
             site_ids?: number[];
-            /** @description getSite only: the tracking snippet of the site, built from its consent mode, features, tracking host, allowed hosts and site group (docs/tracking/README.md); for apps the Flutter SDK setup. Every place that shows the snippet uses this one. Empty for groups and in listings. */
+            /** @description getSite only: the tracking snippet of the site, built from its consent mode, features, tracking host, allowed hosts and cross-site visitors (docs/tracking/README.md); for apps the Flutter SDK setup. Every place that shows the snippet uses this one. Empty for groups and in listings. */
             snippet?: string;
             timezone: string;
             /** @description First-party host that serves adnek.js and receives the events of this site, e.g. adnek.example.com for www.example.com; empty: the adnek host of ADNEK_BASE_URL. Must share the site domain's registrable domain. */

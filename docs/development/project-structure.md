@@ -34,7 +34,7 @@ adnek/
 │   ├── notify/                Alerts, scheduled reports, notification channels, delivery outbox; job (advisory lock, api role)
 │   ├── oauth/                 OAuth 2.1 authorization server for MCP: metadata, authorize + consent API, token, revoke, DCR, CIMD, VerifyToken
 │   ├── sso/                   Single sign-on per org: OIDC and SAML connections, verified domains, JIT, group → role mapping
-│   ├── privacy/               Pseudonymisation helpers (user-id HMACs per site or site group) shared by ingest and the GDPR tools
+│   ├── privacy/               Pseudonymisation helpers (user-id HMACs per site, per org for cross-site visitors, legacy site groups) shared by ingest and the GDPR tools
 │   ├── i18n/                  Server text catalog (English, German): emails, PDFs, Slack/Teams texts, API error texts
 │   ├── csvsafe/               Spreadsheet-formula guard for every CSV/TSV the server writes
 │   ├── xlsx/, pdf/            Stdlib XLSX writer and small PDF writer for exports and reports
@@ -192,7 +192,8 @@ its batch, then stores and NATS close.
   or by the Helm pre-upgrade Job. They must be backward compatible with the previous release
   (old pods keep running during a rollout). A rename keeps the old name working for one release and drops it in
   the next: Postgres with a sync trigger or an auto-updatable view (00062: `sites.kind`/`features`, `group_sites`),
-  ClickHouse with a `Merge` table under the old name (00012: `sessions` → `visits`).
+  ClickHouse with a `Merge` table under the old name (00012: `sessions` → `visits`). A replaced table stays one release
+  read-only, its old writes failing loudly (00070: `site_groups`, `site_group_members`, `group_funnels`).
 
 ### Add a web page
 

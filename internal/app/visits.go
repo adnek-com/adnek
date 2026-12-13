@@ -39,5 +39,5 @@ func newGDPR(cfg config.Config, eng *semantic.Engine, groups func(context.Contex
 	if err != nil {
 		return nil, err
 	}
-	return vl.UseGroupIDs(groups), nil // user id hashes of empty and deleted site groups too (SEC-07)
+	return vl.UseGroupIDs(groups), nil // user id hashes of the former site groups too (SEC-07)
 }

@@ -262,7 +262,10 @@ func registerOrgManage(api huma.API, h *handlers) {
 		if o.SitesChanged != nil {
 			o.SitesChanged()
 		}
-		for _, s := range list { // the same background deletion as deleteSite, audited per site
+		for _, s := range list { // the same background deletion as deleteSite, audited per site; groups store no events
+			if s.Kind == sites.KindGroup {
+				continue
+			}
 			h.deleteSiteEvents(ctx, audit.Event{OrgID: s.OrgID, SiteID: s.ID, TargetType: "site", TargetID: fmt.Sprint(s.ID)})
 		}
 		return nil, nil

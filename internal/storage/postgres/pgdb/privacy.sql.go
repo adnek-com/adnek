@@ -216,7 +216,7 @@ func (q *Queries) QueueOrphanSite(ctx context.Context, arg QueueOrphanSiteParams
 
 const retentionDue = `-- name: RetentionDue :many
 SELECT id, org_id, retention_months FROM sites
-WHERE retention_months > 0 AND (retention_ran_at IS NULL OR retention_ran_at < $1)
+WHERE retention_months > 0 AND kind <> 'group' AND (retention_ran_at IS NULL OR retention_ran_at < $1)
 ORDER BY id
 `
 
@@ -226,7 +226,8 @@ type RetentionDueRow struct {
 	RetentionMonths int32
 }
 
-// RetentionDue lists the sites with a retention period whose job has not finished since day_start.
+// RetentionDue lists the websites and apps (groups store no events) with a retention period whose job has not
+// finished since day_start.
 func (q *Queries) RetentionDue(ctx context.Context, dayStart *time.Time) ([]RetentionDueRow, error) {
 	rows, err := q.db.Query(ctx, retentionDue, dayStart)
 	if err != nil {

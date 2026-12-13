@@ -361,7 +361,7 @@ type ListAnnotationsRow struct {
 	Author                    string
 }
 
-// ListAnnotations returns the annotations of some sites (a site, or a roll-up and its members) that overlap
+// ListAnnotations returns the annotations of some sites (a site, or a group and its members) that overlap
 // [from, to] and are shared or the caller's own, with their author's display name.
 func (q *Queries) ListAnnotations(ctx context.Context, arg ListAnnotationsParams) ([]ListAnnotationsRow, error) {
 	rows, err := q.db.Query(ctx, listAnnotations,
@@ -419,7 +419,7 @@ type ListCustomReportsParams struct {
 	ServiceAccountID pgtype.Int8
 }
 
-// Saved Explorer reports, annotations and roll-ups. Every query is scoped by org_id, except
+// Saved Explorer reports, annotations and groups. Every query is scoped by org_id, except
 // the Get* queries: callers authorize on the returned org_id.
 func (q *Queries) ListCustomReports(ctx context.Context, arg ListCustomReportsParams) ([]CustomReport, error) {
 	rows, err := q.db.Query(ctx, listCustomReports,

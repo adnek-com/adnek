@@ -210,8 +210,8 @@ of a person, so it is never on by default:
   controllers never share identity. Turning a mechanism on needs the owner's confirmation that **all websites and
   apps of the organization belong to the same controller**, with a fresh sign-in (step-up). adnek records who
   confirmed and when, and writes it to the audit log.
-- **Include, per website or app** (Settings › Privacy, on by default): turn it off for a website or app that should
-  keep its own visitor ids.
+- **Include, per website or app** (also in Settings › Organization › Privacy, on by default; API `cross_site` on the
+  website or app): turn it off for a website or app that should keep its own visitor ids.
 - **Paused with the CNIL exemption or Strict EU preset.** The CNIL exemption requires that the tool "does not track
   people across sites"; Strict EU allows no linking. A website or app with one of these presets shares no identity
   (from the next refresh, about 30 s), and the organization setting shows the conflict. Standard and custom settings
@@ -219,7 +219,7 @@ of a person, so it is never on by default:
 
 | Mechanism (switch) | What changes for included websites and apps | Consent |
 |---|---|---|
-| Cookieless | The daily-rotating visitor hash is keyed by the organization instead of the website or app: same IP address and browser (user agent) on the same day = one visitor across them. Still no device storage, still rotates daily. | Same legal basis as cookieless counting; reports label it "estimated, same day only". |
+| Cookieless | The daily-rotating visitor hash is keyed by the organization instead of the website or app: same IP address and browser (user agent) on the same day = one visitor across them. Still no device storage, still rotates daily. The day is that of the time zone of the included website or app with the lowest site id (an organization has no time zone of its own), so all included websites and apps rotate at the same midnight. | Same legal basis as cookieless counting; reports label it "estimated, same day only". |
 | Consented | The cross-domain parameter (`adnek_xd`, see [tracking extensions](tracking/README.md#tracking-extensions)) links the domains of all included websites, not only a website's own. | Only events with consent; the parameter lives 2 minutes. |
 | User IDs | `adnek('setUserId')` ids are pseudonymised per organization (HMAC with the server key) instead of per website or app. | Only where **Keep user IDs** is on and events with consent. |
 
@@ -230,12 +230,20 @@ stops sharing at once and leaves stored data as it is. With the setting off, ids
 
 What it shows: **All websites and apps** and every [Group](tracking/multi-domain.md#groups-reports-over-several-websites-and-apps)
 count people once across their members (**People** instead of summed visitors), with journeys between them and
-assisted conversions on their Overview. **Funnels** on a group can have steps on different members (any page, a page
-whose path starts with a prefix, or a goal of that website or app), counting people who did them in order within 1, 7,
-14 or 30 days. They run on stored events (retroactive), cover at most 92 days per period and carry the same label
-(estimated, same day only, with cookieless sharing). Days before the setting was on undercount, because steps on
-different members could not be joined then. Funnels on a group need read access to every member, creating or changing
-them `funnels:write` on every member.
+assisted conversions on their Overview (journeys cover at most 92 days). **Funnels** on a group are ordinary funnels
+whose steps may name a member (any step type; a goal step names the website or app of its goal). Steps on different
+members count people (across visits, a time limit of up to 30 days) who did them in order, joined by the shared ids, and
+carry the same label (estimated, same day only, with cookieless sharing). With the setting off, a group funnel counts
+each member's visitors separately, so steps on different members do not chain (only steps on one member complete).
+Days before the setting was on undercount, because steps on different members could not be joined then. Funnels on a
+group need read access to every member, creating or changing them `funnels:write` on every member.
 
-GDPR tools: a user-id search tries both the pseudonym of the website or app and the organization's, so ids stored
-while it was included and while it was not are found.
+GDPR tools: a user-id search tries the pseudonym of the website or app, the organization's and those of every former
+site group (adnek before 0.1.0 shared identity per site group), so ids stored while it was included, while it was not
+and under an old site group are all found.
+
+Upgrading from a release with site groups: an organization with exactly one site group takes over its mechanisms and
+confirmation, and only its member websites and apps stay included; an organization with several site groups starts
+with the setting off and an audit entry `cross_site.migration_needs_review`, so the owner decides (sharing is never
+widened silently). Site groups with saved cross-site funnels become groups with the same name and members, and their
+funnels become funnels of those groups.

@@ -322,6 +322,7 @@ func TestEndToEnd(t *testing.T) {
 	var list struct {
 		Sites []struct {
 			ID           uint32     `json:"id"`
+			All          bool       `json:"all"`
 			Currency     string     `json:"currency"`
 			FirstEventAt *time.Time `json:"first_event_at"`
 			LastEventAt  *time.Time `json:"last_event_at"`
@@ -329,6 +330,9 @@ func TestEndToEnd(t *testing.T) {
 	}
 	if err := get("/api/v1/sites", &list); err != nil {
 		t.Fatal(err)
+	}
+	if len(list.Sites) == 4 && list.Sites[0].All { // the automatic group (All websites and apps) of the org comes first
+		list.Sites = list.Sites[1:]
 	}
 	if len(list.Sites) != 3 || list.Sites[0].ID != site.ID || list.Sites[0].Currency != "EUR" ||
 		list.Sites[0].FirstEventAt == nil || list.Sites[0].LastEventAt == nil ||

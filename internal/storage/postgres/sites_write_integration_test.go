@@ -64,7 +64,7 @@ func TestIntegrationSiteWrites(t *testing.T) {
 	if err := db.DeleteSite(ctx, org.ID, s.ID); !errors.Is(err, sites.ErrSiteNotFound) {
 		t.Errorf("second delete: %v", err)
 	}
-	if list, _ := db.ListSitesByOrg(ctx, org.ID); len(list) != 1 || list[0].ID != blog.ID {
+	if list, _ := db.ListSitesByOrg(ctx, org.ID); len(ownSites(list)) != 1 || ownSites(list)[0].ID != blog.ID {
 		t.Errorf("sites after delete = %+v", list)
 	}
 	var goals int
@@ -121,7 +121,7 @@ func TestIntegrationSiteTrackingHost(t *testing.T) {
 	if s, err := db.UpdateSite(ctx, orgA.ID, shop); err != nil || s.TrackingHost != "" || s.TrackingHostStrict {
 		t.Errorf("cleared = %+v, %v", s, err)
 	}
-	if byOrg, _ := db.ListSitesByOrg(ctx, orgA.ID); len(byOrg) != 2 || byOrg[0].TrackingHost != "analytics.example.com" {
+	if byOrg, _ := db.ListSitesByOrg(ctx, orgA.ID); len(ownSites(byOrg)) != 2 || ownSites(byOrg)[0].TrackingHost != "analytics.example.com" {
 		t.Errorf("ListSitesByOrg = %+v", byOrg)
 	}
 }

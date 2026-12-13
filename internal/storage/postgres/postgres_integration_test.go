@@ -93,10 +93,12 @@ func TestIntegration(t *testing.T) {
 		}
 
 		all, err := db.ListSites(ctx)
+		all = ownSites(all)
 		if err != nil || len(all) != 2 {
 			t.Fatalf("ListSites = %v, %v", all, err)
 		}
 		mine, err := db.ListSitesByOrg(ctx, org.ID)
+		mine = ownSites(mine)
 		if err != nil || len(mine) != 1 || mine[0] != s {
 			t.Fatalf("ListSitesByOrg = %v, %v", mine, err)
 		}

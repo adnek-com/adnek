@@ -179,11 +179,12 @@ A **group** is a saved set of websites and apps of one organization, reported to
 switcher, or `POST /api/v1/sites` with `{"kind": "group", "name": "…", "site_ids": [1, 2, 3]}`. Every report works on a
 group; it is never tracked itself (no snippet). Reading a group needs read access to every member, so it never shows
 partial numbers. **All websites and apps** is the automatic group of everything in the organization, for people who
-can read every website and app (for everyone else it lists them one by one).
+can read every website and app, once the organization has two of them (for everyone else it lists them one by one);
+it cannot be renamed, given members or deleted.
 
 Visitors are summed across the members, unless the organization turns on [Recognize visitors across websites and
-apps](../privacy-and-compliance.md#5-recognize-visitors-across-websites-and-apps): then a group counts people once and
-its funnels can have steps on different members. The Overview of a group and the All websites and apps page show
+apps](../privacy-and-compliance.md#5-recognize-visitors-across-websites-and-apps): then a group counts people once, and
+its funnels join steps on different members into one person's path. The Overview of a group and the All websites and apps page show
 **Traffic between own websites**: visits that came from another website of the organization (channel *Own
 websites*) and outlink clicks between them.
 

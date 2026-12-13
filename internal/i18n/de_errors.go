@@ -318,7 +318,6 @@ var deErrors = map[string]string{ //nolint:gosec // G101 false positive: German 
 	"key figures take no dimension":                                                                               "Kennzahlen nehmen keine Dimension",
 	"kind must be slack, teams or webhook":                                                                        "kind muss slack, teams oder webhook sein",
 	"limit must be 1-%d":                                                                                          "limit muss 1–%d sein",
-	"members must be tracked sites of the organization (no roll-ups)":                                             "Mitglieder müssen getrackte Websites der Organisation sein (keine Roll-ups)",
 	"metric %q is a %s; insights compare additive metrics (counts or amounts)":                                    "Metrik %q ist vom Typ %s; Insights vergleichen additive Metriken (Anzahlen oder Beträge)",
 	"metric %q is per action and cannot be combined with visit-level metrics or dimensions":                       "Metrik %q gilt pro Aktion und lässt sich nicht mit Metriken oder Dimensionen auf Besuchsebene kombinieren",
 	"metrics must contain 1-%d metrics":                                                                           "metrics muss 1–%d Metriken enthalten",

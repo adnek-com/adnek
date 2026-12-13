@@ -154,7 +154,7 @@ type VisitLog struct {
 	keys   *idKeys
 	now    func() time.Time
 	secret []byte // ADNEK_SECRET_KEY: user id hashes (gdpr.go)
-	// maxGroupID returns the highest site group id ever issued (UseGroupIDs); nil: only the groups in the registry.
+	// maxGroupID returns the highest former site group id ever issued (UseGroupIDs); nil: none are tried.
 	maxGroupID func(context.Context) (uint32, error)
 }
 

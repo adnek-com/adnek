@@ -50,7 +50,7 @@ type ReportDefinition struct {
 	Compare    bool     `json:"compare,omitempty" doc:"Show the previous period next to the current one."`
 }
 
-// CustomReport is a saved Explorer report of a site (a roll-up site reports on its members).
+// CustomReport is a saved Explorer report of a site (a group reports on its members).
 type CustomReport struct {
 	ID          int64            `json:"id"`
 	OrgID       uint32           `json:"-"`

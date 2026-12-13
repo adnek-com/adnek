@@ -52,6 +52,7 @@ func TestIntegrationPrivacy(t *testing.T) {
 	}
 
 	list, err := db.ListSitesWithPrivacy(ctx)
+	list = ownSites(list)
 	if err != nil || len(list) != 2 {
 		t.Fatalf("list = %+v, %v", list, err)
 	}

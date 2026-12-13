@@ -16,7 +16,7 @@ import (
 	"github.com/adnek-com/adnek/internal/storage/postgres/pgdb"
 )
 
-// Saved reports, annotations and roll-ups.
+// Saved reports, annotations and groups.
 
 // ListCustomReports returns the saved reports of a site that are shared or owned by o.
 func (db *DB) ListCustomReports(ctx context.Context, orgID, siteID uint32, o sites.Owner) ([]sites.CustomReport, error) {

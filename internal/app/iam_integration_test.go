@@ -375,15 +375,15 @@ func TestIAMEndToEnd(t *testing.T) {
 	aTokens := s.must(http.StatusOK, s.do(a, http.MethodGet, "/api/v1/me/tokens", nil)).body["tokens"].([]any)
 	aPAT := int64(aTokens[0].(map[string]any)["id"].(float64))
 	siteA2 := s.must(http.StatusCreated, s.do(a, http.MethodPost, "/api/v1/sites", map[string]any{"name": "Site A2", "domain": "a2.example", "timezone": "UTC", "currency": "EUR"})).num("id")
-	siteGroupA := s.must(http.StatusCreated, s.do(a, http.MethodPost, "/api/v1/site-groups", map[string]any{"name": "Group A", "site_ids": []int64{int64(siteA), siteA2},
-		"sharing": map[string]any{"cookieless": true, "consented": false, "user_ids": false}, "controller_confirmed": true})).num("id")
+	groupA := s.must(http.StatusCreated, s.do(a, http.MethodPost, "/api/v1/sites", map[string]any{"kind": "group", "name": "Group A",
+		"site_ids": []int64{int64(siteA), siteA2}})).num("id")
 
 	// --- Tenant isolation (§12.4): every operation with ids, called by org B's owner on org A's ids -> 404.
 	ids := map[string]string{
 		"org_id": fmt.Sprint(orgA), "user_id": fmt.Sprint(adminID), "site_id": fmt.Sprint(siteA), "goalId": fmt.Sprint(goal),
 		"token_id": fmt.Sprint(saTok), "share_id": fmt.Sprint(dashShare),
 		"alertId": fmt.Sprint(alertID), "reportId": fmt.Sprint(reportID), "channelId": fmt.Sprint(channelID),
-		"domain": "a.example", "groupId": fmt.Sprint(siteGroupA), // SSO domains (internal/api/sso.go); a site group of org A
+		"domain":   "a.example", // SSO domains (internal/api/sso.go)
 		"funnelId": fmt.Sprint(funnelA), "metricId": fmt.Sprint(calcA),
 		"visit_id": "x", "visitor_id": "x", "webhookId": "1", "dimensionId": "1", "fingerprint": "x", // opaque keys; the site check answers first
 	}
@@ -594,11 +594,12 @@ func TestIAMEndToEnd(t *testing.T) {
 	s.must(http.StatusNotFound, s.do(b, http.MethodGet, fmt.Sprintf("/api/v1/own-website-traffic?site_ids=%d&from=%s&to=%s", siteA, today, today), nil))
 	s.must(http.StatusNotFound, s.do(b, http.MethodGet, fmt.Sprintf("/api/v1/own-website-traffic?site_ids=%d,%d&from=%s&to=%s", siteBRow.ID, siteA, today, today), nil))
 	s.must(http.StatusNotFound, s.do(b, http.MethodGet, fmt.Sprintf("/api/v1/site-domain-check?domain=x.a.example&org_id=%d", orgA), nil))
+	s.must(http.StatusNotFound, s.do(b, http.MethodGet, fmt.Sprintf("/api/v1/journeys?site_id=%d&from=%s&to=%s", groupA, today, today), nil))
 	isolationExtra(t, s, isolationFixture{orgA: orgA, orgB: orgB, siteA: siteA, siteB: siteBRow.ID, adminA: adminID, channelA: channelID,
 		segmentA: segment, today: today, b: b, bPAT: bPAT, kpiWidget: kpiWidget, alertBody: alertBody, reportBody: reportBody,
 		intact: map[string]int64{"sites": int64(siteA), "goals": goal, "segments": segment, "dashboards": dashboard, "dashboard_shares": dashShare,
 			"funnels": funnelA, "annotations": annotationA, "custom_reports": reportA, "alerts": alertID, "scheduled_reports": reportID,
-			"notification_channels": channelID, "site_groups": siteGroupA, "service_accounts": sa, "invitations": invID}})
+			"notification_channels": channelID, "service_accounts": sa, "invitations": invID}})
 
 	// --- Session-only (§12.4): a PAT with matching scopes cannot touch accounts, credentials or policies.
 	saB := s.must(http.StatusCreated, s.do(b, http.MethodPost, fmt.Sprintf("/api/v1/orgs/%d/service-accounts", orgB), map[string]any{"name": "b-ci", "role": "viewer"})).num("id")
