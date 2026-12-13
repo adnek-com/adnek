@@ -59,6 +59,7 @@ Put it in `<head>`. `defer` and `async` both work; `defer` keeps execution order
 | `data-downloads` | on | `"false"` disables automatic download tracking (links with a `download` attribute or a file extension such as `.pdf`, `.zip`, `.docx`, `.mp4`, `.csv`, `.dmg`, `.exe`). |
 | `data-cookieless` | off | `"true"`: the tracker never reads or stores a visitor id, even after `adnek('setConsent', true)`. The snippet of websites in consent mode *cookieless* (CNIL preset) carries it ([consent](#privacy-cookieless-by-default-consent-optional)). |
 | `data-vitals`, `data-content` | off | `"true"` loads the extension for Web Vitals or content tracking from next to the script: `/adnek-ext.js`, or `/a-ext.js` for `/a.js` (`<name>-ext.js` for `<name>.js`) ([tracking extensions](#tracking-extensions)). |
+| `data-heatmaps` | off | The percent of page loads that record [heatmaps](heatmaps.md) (clicks, mouse moves, scroll reach); they load `adnek-hm.js` from next to the script. `data-heatmaps-consent="true"`: send heatmap data only after consent. Both set by the snippet when the Heatmaps feature is on. |
 | `data-cross-domain` | none | Hosts (space or comma separated) whose links carry the consented visitor id `adnek_xd`; set by the snippet when cross-domain linking is on ([tracking extensions](#tracking-extensions)). |
 
 The script finds its own tag through `document.currentScript`, or the first `script[data-site]` when it is loaded

@@ -9,6 +9,16 @@ breaking changes; they are listed under **Changed** or **Removed** with what to 
 
 ### Added
 
+- Heatmaps ([docs/tracking/heatmaps.md](docs/tracking/heatmaps.md)): the feature **Heatmaps** (off by default) with a
+  per-website sample of page loads (`heatmap_sample`, default 10 %). Sampled page loads fetch `adnek-hm.js` (about
+  2 KB gzip; `/adnek-hm.js`, `/a-hm.js`) and record clicks by stable CSS selector, mouse move cells and scroll reach,
+  per device class by viewport width, without any visitor, visit or user id (new event type `heatmap`, stored in the
+  ClickHouse table `heatmaps`, removed by retention and site deletion). Behavior › Heatmaps draws them on the live page
+  in a frame (the page must allow framing by the adnek origin), with the most-clicked elements and the scroll reach as
+  tables; REST `getHeatmap` and MCP `get_heatmap`. In consent mode required and with the Strict EU preset heatmap data
+  needs consent. `adnek.js` grows by about 90 B gzip (budget 3.375 KB). The UI's CSP allows `frame-src https:`.
+  Migrations (additive): Postgres `00089_heatmaps`, ClickHouse `00023_heatmaps`. Proxies that serve the tracker under
+  another name also proxy `<name>-hm.js` → `/adnek-hm.js` for heatmaps.
 - Mobile and desktop app analytics ([docs/tracking/mobile-apps.md](docs/tracking/mobile-apps.md)): the site kind
   **App** (app ids as domain) with the App module; the collector accepts `app://` screen URLs, client timestamps up to
   24 hours old (`ts`, corrected for device clock skew with `sent`), the app context (`app`), per-launch visitor ids

@@ -29,6 +29,7 @@ Documentation for people who install, run, integrate and contribute to adnek.
 | [First-party serving](tracking/first-party.md) | Serve the tracker from your own domain (nginx, Caddy, Traefik, Cloudflare Worker) |
 | [Multi-domain tracking](tracking/multi-domain.md) | One instance, many websites, each on a subdomain of its own domain |
 | [Server-side tracking](tracking/server-side.md) | The HTTP tracking API with examples in curl, Node.js, Python and PHP |
+| [Heatmaps](tracking/heatmaps.md) | Click, move and scroll heatmaps on the live page: setup, framing, security and privacy |
 | [Subscriptions](tracking/subscriptions.md) | Subscription and in-app purchase events, refunds and the Subscriptions report |
 | [Mobile and desktop apps](tracking/mobile-apps.md) | App SDKs (Flutter), apps in adnek, crash reports and the app wire protocol |
 | [Compatibility with existing tracking code](tracking/compatibility.md) | Existing tracking code and SDKs send to adnek by changing the tracker URL |
