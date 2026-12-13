@@ -487,17 +487,17 @@ func (v *VisitLog) Visit(ctx context.Context, orgID, siteID uint32, key string) 
 // timeline sets each action's offset from the first action and the time until the next one. An exception annotates
 // the page it happened on (a passive row, no action): it has no duration and does not cut the action before it short.
 func timeline(as []VisitAction) {
-	next := -1 // the next action that is not an exception
+	var next *time.Time // the time of the next action that is not an exception
 	for i := len(as) - 1; i >= 0; i-- {
 		as[i].Offset = int64(as[i].TS.Sub(as[0].TS) / time.Second)
 		if as[i].Type == event.TypeException {
 			continue
 		}
-		if next >= 0 {
-			d := int64(as[next].TS.Sub(as[i].TS) / time.Second)
+		if next != nil {
+			d := int64(next.Sub(as[i].TS) / time.Second)
 			as[i].Duration = &d
 		}
-		next = i
+		next = &as[i].TS
 	}
 }
 
