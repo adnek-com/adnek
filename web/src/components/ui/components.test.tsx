@@ -268,6 +268,21 @@ describe('KPI strip and Delta', () => {
     expect(anchor.className).toBe('absolute bottom-3 left-4')
   })
 
+  it('a long label takes two lines, the value stays at the foot of the label block', () => {
+    // "Besucher mit Fehlern" was "Besucher mit Feh…" in a 390 px half tile.
+    wrap(
+      <KpiStrip>
+        <KpiItem label="Besucher mit Fehlern" value="35" comparisonLabel="x" />
+        <KpiItem label="Fehler" value="204" comparisonLabel="x" />
+      </KpiStrip>,
+    )
+    const label = screen.getByText('Besucher mit Fehlern')
+    expect(label).toHaveClass('line-clamp-2')
+    expect(label).not.toHaveClass('truncate')
+    // mt-auto: in a row whose other label wraps, the value moves down to the shared baseline.
+    expect(screen.getByText('204').parentElement).toHaveClass('mt-auto')
+  })
+
   it('delta shows arrow + sign and good/bad color, "–" when not comparable', () => {
     const bad = computeDelta({
       current: 0.44,

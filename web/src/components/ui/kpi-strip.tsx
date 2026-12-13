@@ -13,7 +13,8 @@ const Pressable = React.createContext(true)
  * §4.6 KPI strip: one grouped control in a single card, equal columns divided by hairlines.
  * Each item is a toggle button (aria-pressed); exactly one is pressed and drives the chart.
  * `pressable={false}` (dashboard widgets, D13): plain figures, no toggle and no pressed bar.
- * v3: labels stay on one line, values share one baseline, the strip height is constant (106 px).
+ * v3: values share one baseline and the strip is 106 px tall; a label too long for its tile (German at
+ * 390 px) takes a second line instead of an ellipsis, and its row grows by that line.
  * The delta has its own row under the value at every width (B24): on the value line it overlapped
  * wide values in narrow tiles ("€10,895" + "+19%" at 375 px). The sparkline joins it from 1280.
  */
@@ -56,10 +57,10 @@ export function KpiStrip({
   )
 }
 
-/** Native tooltip with the full label, only while it is cut off. */
+/** Native tooltip with the full label, only while it is cut off (past its second line). */
 function titleIfTruncated(e: React.PointerEvent<HTMLElement>, label: string) {
   const el = e.currentTarget
-  el.title = el.scrollWidth > el.clientWidth ? label : ''
+  el.title = el.scrollWidth > el.clientWidth || el.scrollHeight > el.clientHeight ? label : ''
 }
 
 export function KpiItem({
@@ -115,23 +116,25 @@ export function KpiItem({
           'before:absolute before:inset-x-0 before:top-0 before:h-0.5 before:bg-transparent aria-pressed:before:bg-primary',
         )}
       >
-        {/* One line, always: a fixed label block keeps every value on one baseline (B23). */}
+        {/* Up to two lines (a German label in a phone's half-width tile). Tiles in a row share one
+            height, and the value sits at the foot of the label block (mt-auto), so a row's values
+            keep one baseline (B23) whether their labels take one line or two. */}
         <span
           onPointerEnter={(e) => titleIfTruncated(e, label)}
           className={cn(
-            'block h-[1.125rem] w-full truncate pr-6 text-callout font-medium',
+            'line-clamp-2 w-full pr-6 text-callout font-medium',
             isPressed ? 'text-fg' : 'text-fg-muted',
           )}
         >
           {label}
         </span>{' '}
         {loading ? (
-          <span className="flex h-8 items-center">
+          <span className="mt-auto flex h-8 items-center">
             <Skeleton className="h-7 w-24" />
           </span>
         ) : (
           // Bottom-aligned with leading 1 so the larger pressed value keeps the row's baseline.
-          <span className="flex h-8 items-end pb-1">
+          <span className="mt-auto flex h-8 items-end pb-1">
             <span
               title={exactValue && exactValue !== value ? exactValue : undefined}
               className={cn(
