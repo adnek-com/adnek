@@ -86,11 +86,15 @@ export function useStats(q: Query | undefined) {
   })
 }
 
+/** All websites and apps (the automatic group, `all`) is named by the UI, in its language. */
+const localizeSite = <S extends { all?: boolean; name: string }>(s: S): S =>
+  s.all ? { ...s, name: t('All websites and apps') } : s
+
 export function useSites() {
   return useQuery({
     queryKey: ['sites'],
     queryFn: () => unwrap(api.GET('/api/v1/sites')),
-    select: (d) => d.sites ?? [],
+    select: (d) => (d.sites ?? []).map(localizeSite),
   })
 }
 
@@ -123,7 +127,10 @@ export function useCatalog() {
 /** The query of one site (GET /api/v1/sites/{id}), shared by useSiteDetail and fetchQuery callers. */
 export const siteDetailQuery = (id: number | undefined) => ({
   queryKey: ['site', id],
-  queryFn: () => unwrap(api.GET('/api/v1/sites/{id}', { params: { path: { id: id as number } } })),
+  queryFn: () =>
+    unwrap(api.GET('/api/v1/sites/{id}', { params: { path: { id: id as number } } })).then(
+      localizeSite,
+    ),
 })
 
 /** One site (first/last event, currency, snippet); `untilFirstEvent` polls every 5 s until an event exists. */

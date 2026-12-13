@@ -28,17 +28,17 @@ import { EmptyState } from '@/components/ui/empty-state'
 import { Field, Input } from '@/components/ui/input'
 import { toast } from '@/components/ui/toast'
 import { Tooltip } from '@/components/ui/tooltip'
-import { RollupGeneralPane } from '@/features/explore/rollup'
 import { holds } from '@/features/iam/api'
 import { SwitchRow } from '@/features/iam/common'
 import { trackingFact } from '@/features/settings/overview'
 import { useCurrentSite, usePaneAccess } from '@/features/settings/panes'
+import { GroupGeneralPane } from '@/features/sites/group'
 import { ApiError, type Site, useSiteDetail, useSites, useStats } from '@/lib/api/client'
 import { periods, ymd } from '@/lib/dates'
+import { isAppSite, siteKind } from '@/lib/features'
 import { formatCount, formatDayRange, formatRelativeTime, MISSING } from '@/lib/format'
 import { t } from '@/lib/i18n'
 import { currentLocale } from '@/lib/locale'
-import { isAppSite, siteKind } from '@/lib/modules'
 import { useNow } from '@/lib/realtime'
 import { cn } from '@/lib/utils'
 import {
@@ -77,17 +77,18 @@ export function GeneralPane() {
     return <FormPage title={t('General')}>{!sites.isPending && !deleted && <NoSites />}</FormPage>
   }
   if (site.kind === 'group') {
-    return <RollupEditor key={site.id} site={site} onDeleted={() => setDeleted(true)} />
+    return <GroupEditor key={site.id} site={site} onDeleted={() => setDeleted(true)} />
   }
   return <GeneralEditor key={site.id} site={site} onDeleted={() => setDeleted(true)} />
 }
 
-/** A roll-up's General pane: name, time zone, members; no domain. */
-function RollupEditor({ site, onDeleted }: { site: Site; onDeleted: () => void }) {
-  const canManage = useMayManage('sites:manage')
+/** A group's General pane: name, time zone, members; no domain. All websites and apps is read-only. */
+function GroupEditor({ site, onDeleted }: { site: Site; onDeleted: () => void }) {
+  // All websites and apps follows the organization: nothing to change or delete.
+  const canManage = useMayManage('sites:manage') && !site.all
   const canDelete = useMayManage('sites:delete')
   return (
-    <RollupGeneralPane
+    <GroupGeneralPane
       site={site}
       canManage={canManage}
       danger={canManage && canDelete && <Danger site={site} onDeleted={onDeleted} />}
@@ -508,11 +509,11 @@ function CopyButton({ value, label }: { value: string; label: string }) {
   )
 }
 
-/** "Delete website" / "Delete app" / "Delete roll-up": the kind names what goes; `more` adds the dialog ellipsis. */
+/** "Delete website" / "Delete app" / "Delete group": the kind names what goes; `more` adds the dialog ellipsis. */
 const deleteLabel = (site: Site, more = false) =>
   (more
-    ? { website: t('Delete website…'), app: t('Delete app…'), group: t('Delete roll-up…') }
-    : { website: t('Delete website'), app: t('Delete app'), group: t('Delete roll-up') })[
+    ? { website: t('Delete website…'), app: t('Delete app…'), group: t('Delete group…') }
+    : { website: t('Delete website'), app: t('Delete app'), group: t('Delete group') })[
     siteKind(site)
   ]
 
@@ -524,7 +525,9 @@ function Danger({ site, onDeleted }: { site: Site; onDeleted: () => void }) {
         label={deleteLabel(site)}
         description={
           site.kind === 'group'
-            ? t('Deletes the roll-up {name}. Its sites and their data stay.', { name: site.name })
+            ? t('Deletes the group {name}. Its websites, apps and their data stay.', {
+                name: site.name,
+              })
             : t('Deletes {name} with its goals, settings and all collected data.', {
                 name: site.name,
               })

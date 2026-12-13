@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { defaultOpenGroups, hasModule, siteKind } from '@/lib/modules'
+import { defaultOpenGroups, hasFeature, siteKind } from '@/lib/features'
 import {
   layoutNetwork,
   MAX_MAP_EDGES,
@@ -81,11 +81,11 @@ describe('sources of a site', () => {
   })
 })
 
-describe('modules', () => {
-  it('reads the site modules; roll-ups show everything', () => {
-    expect(hasModule({ features: ['funnels'] }, 'funnels')).toBe(true)
-    expect(hasModule({ features: ['funnels'] }, 'ecommerce')).toBe(false)
-    expect(hasModule({ features: [], kind: 'group' }, 'ecommerce')).toBe(true)
+describe('features', () => {
+  it('reads the features of websites, apps and groups', () => {
+    expect(hasFeature({ features: ['funnels'] }, 'funnels')).toBe(true)
+    expect(hasFeature({ features: ['funnels'] }, 'ecommerce')).toBe(false)
+    expect(hasFeature({ features: [], kind: 'group' }, 'ecommerce')).toBe(false)
   })
   it('takes the kind from the site and opens nav groups by kind and features', () => {
     expect(siteKind({ kind: 'app' })).toBe('app')

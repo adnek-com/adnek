@@ -3,8 +3,8 @@ import { NavGroupHeader, NavItem } from '@/components/ui/nav-item'
 import { PerformanceNavItem } from '@/features/tracking/performance'
 import { VisitsNavItem } from '@/features/visits/visits-nav-item'
 import type { Site } from '@/lib/api/client'
+import { hasFeature, useNavGroup } from '@/lib/features'
 import { t } from '@/lib/i18n'
-import { hasModule, useNavGroup } from '@/lib/modules'
 
 /** Same carry rule as the ledger: keep range, comparison and filters; drop per-page state. */
 const carry = (s: Record<string, unknown>) => ({
@@ -20,12 +20,12 @@ export function BehaviorGroup({
   current,
   variant,
   filter,
-  rollup = false,
+  group = false,
 }: {
   site: Site
   current: boolean
-  /** A roll-up: Engagement only; no Transitions, Performance or Visits log. */
-  rollup?: boolean
+  /** A group: Engagement only; no Transitions, Performance or Visits log. */
+  group?: boolean
   variant: 'column' | 'page'
   /** The ledger's row filter (phone Reports page), lower case. */
   filter: string
@@ -34,8 +34,8 @@ export function BehaviorGroup({
   const siteId = site.id
   // Transitions and Engagement are the behavior module, Performance its own;
   // the Visits log is core (the visitor-log switch governs it).
-  const behavior = hasModule(site, 'behavior')
-  const performance = !rollup && hasModule(site, 'performance')
+  const behavior = hasFeature(site, 'behavior')
+  const performance = !group && hasFeature(site, 'performance')
   const visible =
     !filter ||
     [
@@ -81,7 +81,7 @@ export function BehaviorGroup({
         />
       )}
       <div id={`ledger-behavior-${variant}`} hidden={!groupOpen} className="flex flex-col gap-0.5">
-        {!rollup && behavior && (
+        {!group && behavior && (
           <NavItem
             label={t('Transitions')}
             current={current}
@@ -115,7 +115,7 @@ export function BehaviorGroup({
           />
         )}
         {performance && <PerformanceNavItem siteId={siteId} page={page} />}
-        {!rollup && <VisitsNavItem siteId={siteId} page={page} />}
+        {!group && <VisitsNavItem siteId={siteId} page={page} />}
       </div>
     </>
   )

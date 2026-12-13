@@ -19,7 +19,7 @@ import { layoutNetwork, type NetEdge, type NetNode, sankeyRows } from './site-ne
 const MAP_W = 560
 const mapHeight = (w: number) => Math.round(Math.min(320, Math.max(260, w * 0.6)))
 
-/** The site network of an org's sites or a roll-up's members (GET /api/v1/own-website-traffic). */
+/** Traffic between an organization's websites or a group's members (GET /api/v1/own-website-traffic). */
 export function useSiteNetwork(siteIds: number[], period: Period | undefined, timezone: string) {
   return useQuery({
     queryKey: ['own-website-traffic', siteIds, period, timezone],

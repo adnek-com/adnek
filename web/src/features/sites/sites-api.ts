@@ -2,9 +2,9 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { ComboboxOption } from '@/components/ui/combobox'
 import { api, type Site, unwrap } from '@/lib/api/client'
 import type { components } from '@/lib/api/schema.gen'
+import type { PresetId } from '@/lib/features'
 import { t } from '@/lib/i18n'
 import { currentLocale, regionOf } from '@/lib/locale'
-import type { PresetId } from '@/lib/modules'
 
 export type SiteCreate = components['schemas']['SiteCreate']
 export type SitePatch = components['schemas']['SitePatch']
@@ -36,6 +36,26 @@ export function useUpdateSite(siteId: number) {
       )
       void qc.invalidateQueries({ queryKey: ['tracking-setup', siteId] })
       void qc.invalidateQueries({ queryKey: ['site', siteId] }) // the snippet (getSite only) follows modules and host
+    },
+  })
+}
+
+/** A group: name, members and (optionally) time zone and currency. */
+export type GroupFields = Pick<SiteCreate, 'org_id' | 'name' | 'site_ids' | 'timezone' | 'currency'>
+
+/** Creates (no id) or changes a group; the list and the group refetch. */
+export function useSaveGroup() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: ({ id, org_id, ...body }: GroupFields & { id?: number }) =>
+      id
+        ? unwrap(
+            api.PATCH('/api/v1/sites/{id}', { params: { path: { id } }, body: body as SitePatch }),
+          )
+        : unwrap(api.POST('/api/v1/sites', { body: { ...body, org_id, kind: 'group' } })),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ['sites'] })
+      void qc.invalidateQueries({ queryKey: ['site'] })
     },
   })
 }

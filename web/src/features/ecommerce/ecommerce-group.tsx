@@ -4,11 +4,11 @@ import { useEffect } from 'react'
 import { NavGroupHeader, NavItem } from '@/components/ui/nav-item'
 import { api, type Query, type Site, toRecords, unwrap } from '@/lib/api/client'
 import type { Period } from '@/lib/dates'
+import { hasFeature, useNavGroup } from '@/lib/features'
 import { toApiFilters } from '@/lib/filters'
 import { formatMoney, formatWholePercent } from '@/lib/format'
 import { t } from '@/lib/i18n'
 import { isNotable } from '@/lib/index-figures'
-import { hasModule, useNavGroup } from '@/lib/modules'
 import { chipsOf, type SiteSearch } from '@/lib/search-params'
 import { ECOMMERCE_ALIASES, ECOMMERCE_VIEWS, type EcommerceView } from './ecommerce-api'
 
@@ -49,7 +49,7 @@ export function EcommerceGroup({
   onDelta: (notable: boolean) => void
 }) {
   const page = variant === 'page'
-  const enabled = hasModule(site, 'ecommerce')
+  const enabled = hasFeature(site, 'ecommerce')
   const [groupOpen, toggle] = useNavGroup(
     'ecommerce',
     site,

@@ -5,7 +5,7 @@ import {
   useQuery,
   useQueryClient,
 } from '@tanstack/react-query'
-import { api, unwrap } from '@/lib/api/client'
+import { api, type Site, unwrap, useSites } from '@/lib/api/client'
 import type { paths } from '@/lib/api/schema.gen'
 import { t } from '@/lib/i18n'
 import { conditionsError, conditionsSummary } from '../goals/prop-conditions'
@@ -28,6 +28,7 @@ export type FunnelHeadline = Json<
 >['funnels'][number]
 export type FunnelBatchRun = Json<paths['/api/v1/sites/{id}/funnels/run']['post']['requestBody']>
 export type Definition = Pick<FunnelFields, 'steps' | 'window_seconds' | 'mode' | 'strict_order'>
+type Goal = Json<paths['/api/v1/sites/{id}/goals']['get']['responses']['200']>['goals'][number]
 
 export const STEP_TYPES: { value: StepType; label: string; field: string; example: string }[] = [
   { value: 'path_equals', label: t('Page is'), field: t('Path'), example: '/pricing' },
@@ -50,6 +51,8 @@ export const WINDOWS: { value: number; label: string }[] = [
   { value: 3600, label: t('1 hour') },
   { value: 86400, label: t('1 day') },
   { value: 604800, label: t('7 days') },
+  { value: 1209600, label: t('14 days') },
+  { value: 2592000, label: t('30 days') },
 ]
 
 export const MAX_STEPS = 10
@@ -81,13 +84,22 @@ export const TEMPLATES: { name: string; steps: FunnelStep[] }[] = [
   },
 ]
 
-/** "Page is /pricing", "Goal Signup" — what a step matches. */
-export function stepRule(s: FunnelStep, goalName?: (id: number) => string | undefined): string {
+/** "Page is /pricing", "Goal Signup" — what a step matches; on a group "Shop · Page is /cart". */
+export function stepRule(
+  s: FunnelStep,
+  goalName?: (id: number) => string | undefined,
+  siteName?: (id: number) => string | undefined,
+): string {
+  const on = s.site_id && siteName ? `${siteName(s.site_id) ?? `#${s.site_id}`} · ` : ''
   const item = STEP_TYPES.find((x) => x.value === s.type)
-  if (s.type === 'goal_id') return `Goal ${goalName?.(Number(s.value)) ?? `#${s.value}`}`
+  if (s.type === 'goal_id') return `${on}Goal ${goalName?.(Number(s.value)) ?? `#${s.value}`}`
   const where = s.conditions?.length ? ` · ${conditionsSummary(s.conditions)}` : ''
-  return `${item?.label ?? s.type} ${s.value}${where}`
+  return `${on}${item?.label ?? s.type} ${s.value}${where}`
 }
+
+/** Steps on two different websites or apps: only "Across visits" can join them (a visit stays on one). */
+export const spansSites = (steps: Pick<FunnelStep, 'site_id'>[]) =>
+  new Set(steps.map((s) => s.site_id).filter(Boolean)).size > 1
 
 /** The short name of a step: its label, else its value. */
 export const stepName = (s: FunnelStep, goalName?: (id: number) => string | undefined) =>
@@ -286,3 +298,24 @@ export function useDeleteFunnel(siteId: number) {
 /** The funnel's counting unit inside a sentence ("a few visits"). */
 export const unitWord = (unit: string) =>
   unit === 'visitors' ? t('visitors') : unit === 'people' ? t('people') : t('visits')
+
+/** Goals of several websites and apps by id (the goal steps of a group's funnel). */
+export function useGoalsOf(siteIds: number[]) {
+  const ids = [...new Set(siteIds)].sort((a, b) => a - b)
+  const results = useQueries({
+    queries: ids.map((id) => ({
+      queryKey: ['goals', id],
+      queryFn: () => unwrap(api.GET('/api/v1/sites/{id}/goals', { params: { path: { id } } })),
+      staleTime: 30_000,
+    })),
+  })
+  const byId = new Map<number, Goal>()
+  for (const r of results) for (const g of r.data?.goals ?? []) byId.set(g.id, g)
+  return byId
+}
+
+/** A group's funnel: website or app id → name (a step can name a member); undefined elsewhere. */
+export function useSiteName(site: Site) {
+  const sites = useSites().data
+  return site.kind === 'group' ? (id: number) => sites?.find((s) => s.id === id)?.name : undefined
+}

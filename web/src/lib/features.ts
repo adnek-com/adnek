@@ -1,12 +1,12 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Globe, Layers, type LucideIcon, Smartphone } from 'lucide-react'
+import { Globe, Layers, LayoutGrid, type LucideIcon, Smartphone } from 'lucide-react'
 import { useState } from 'react'
 import { useMe } from '@/features/iam/api'
 import { api, type Site, unwrap } from '@/lib/api/client'
 import { t } from '@/lib/i18n'
 
-/** Feature modules: optional report areas a site switches on or off. */
-export type ModuleId =
+/** Features: optional report areas a site switches on or off. */
+export type FeatureId =
   | 'ecommerce'
   | 'funnels'
   | 'behavior'
@@ -16,8 +16,8 @@ export type ModuleId =
   | 'insights'
   | 'app'
 
-export interface ModuleDef {
-  id: ModuleId
+export interface FeatureDef {
+  id: FeatureId
   label: string
   /** One line in the Features pane: what turns on. */
   description: string
@@ -26,7 +26,7 @@ export interface ModuleDef {
 }
 
 /** Display order of the Features pane (= the API's). */
-export const MODULES: ModuleDef[] = [
+export const FEATURES: FeatureDef[] = [
   {
     id: 'ecommerce',
     label: t('Ecommerce'),
@@ -72,7 +72,7 @@ export const MODULES: ModuleDef[] = [
   },
 ]
 
-export const moduleById = (id: ModuleId) => MODULES.find((m) => m.id === id) as ModuleDef
+export const featureById = (id: FeatureId) => FEATURES.find((m) => m.id === id) as FeatureDef
 
 /** What a site is (terminology.md §2): the kind sets its noun, fields and URLs; it never changes. */
 export type SiteKind = 'website' | 'app' | 'group'
@@ -80,13 +80,17 @@ type KindSource = { kind?: SiteKind }
 
 export const siteKind = (site?: KindSource): SiteKind => site?.kind ?? 'website'
 
-/** The item noun by kind: "Website", "App" (groups keep their old name until the groups work). */
+/** The item noun by kind: "Website", "App", "Group". */
 export const kindLabel = (site?: KindSource): string =>
-  ({ website: t('Website'), app: t('App'), group: t('Roll-up') })[siteKind(site)]
+  ({ website: t('Website'), app: t('App'), group: t('Group') })[siteKind(site)]
 
-/** The kind's icon (switcher trigger, settings head). */
-export const kindIcon = (site?: KindSource): LucideIcon =>
-  ({ website: Globe, app: Smartphone, group: Layers })[siteKind(site)]
+/** Websites and apps only, no groups: what "All websites and apps · n" counts and groups contain. */
+export const trackedSites = <S extends KindSource>(sites: S[] | undefined): S[] =>
+  (sites ?? []).filter((s) => siteKind(s) !== 'group')
+
+/** The kind's icon (switcher trigger, settings head); All websites and apps has the switcher entry's grid. */
+export const kindIcon = (site?: KindSource & { all?: boolean }): LucideIcon =>
+  site?.all ? LayoutGrid : { website: Globe, app: Smartphone, group: Layers }[siteKind(site)]
 
 /** Purpose presets of "Add website": they seed the features once and are not stored. */
 export type PresetId = 'blog' | 'shop' | 'saas' | 'landing'
@@ -132,22 +136,22 @@ export type NavGroupId = 'traffic' | 'behavior' | 'conversions' | 'ecommerce' | 
 export function defaultOpenGroups(site?: KindSource & Pick<Site, 'features'>): NavGroupId[] {
   if (!site) return ['traffic', 'behavior']
   if (siteKind(site) === 'app') return ['app', 'traffic']
-  if (hasModule(site, 'ecommerce')) return ['conversions', 'ecommerce']
-  if (hasModule(site, 'funnels')) return ['traffic', 'conversions']
+  if (hasFeature(site, 'ecommerce')) return ['conversions', 'ecommerce']
+  if (hasFeature(site, 'funnels')) return ['traffic', 'conversions']
   return ['traffic', 'behavior']
 }
 
 /**
- * Whether a module is on for the site. A roll-up shows what its members can (its own groups decide),
- * so every module counts as on.
+ * Whether a feature is on for the website, app or group (a group, All websites and apps included,
+ * has its own features in Settings › Features).
  */
-export const hasModule = (
+export const hasFeature = (
   site: (KindSource & Pick<Site, 'features'>) | undefined,
-  id: ModuleId,
-): boolean => !site || siteKind(site) === 'group' || (site.features ?? []).includes(id)
+  id: FeatureId,
+): boolean => !site || (site.features ?? []).includes(id)
 
-/** First path segment under /sites/<id>/ → the module whose report it is (core areas have none). */
-const PATH_MODULE: Record<string, ModuleId> = {
+/** First path segment under /sites/<id>/ → the feature whose report it is (core areas have none). */
+const PATH_FEATURE: Record<string, FeatureId> = {
   ecommerce: 'ecommerce',
   funnels: 'funnels',
   transitions: 'behavior',
@@ -159,9 +163,9 @@ const PATH_MODULE: Record<string, ModuleId> = {
   app: 'app',
 }
 
-/** The module a site report path belongs to, if any. */
-export const moduleOfPath = (pathname: string): ModuleId | undefined =>
-  PATH_MODULE[pathname.match(/^\/sites\/\d+\/([^/]+)/)?.[1] ?? '']
+/** The feature a site report path belongs to, if any. */
+export const featureOfPath = (pathname: string): FeatureId | undefined =>
+  PATH_FEATURE[pathname.match(/^\/sites\/\d+\/([^/]+)/)?.[1] ?? '']
 
 /** An app: screens are pageviews with app:// URLs (mobile-apps.md §5). */
 export const isAppSite = (site?: KindSource): boolean => siteKind(site) === 'app'

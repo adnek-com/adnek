@@ -20,7 +20,8 @@ import {
 } from '@/components/ui/dialog'
 import { Field, Input } from '@/components/ui/input'
 import { Select } from '@/components/ui/select'
-import { ApiError, type Site, toRecords, useStats } from '@/lib/api/client'
+import { honestLabel, useOrgDetail } from '@/features/privacy/cross-site-api'
+import { ApiError, type Site, toRecords, useSites, useStats } from '@/lib/api/client'
 import { periods, ymd } from '@/lib/dates'
 import { formatCount, formatPercent } from '@/lib/format'
 import { lower, t, tr } from '@/lib/i18n'
@@ -39,10 +40,13 @@ import {
   moveStep,
   STEP_TYPES,
   type StepType,
+  spansSites,
   unitWord,
   useDeleteFunnel,
   useFunnelPreview,
+  useGoalsOf,
   useSaveFunnel,
+  useSiteName,
   WINDOWS,
 } from './funnels-api'
 
@@ -293,12 +297,11 @@ export function StepRows<T extends { uid: number }>({
 
 /**
  * The builders' footer: "⌘S saves", Cancel and the save button; inline "Discard changes?" while closing dirty and
- * inline "Delete {name}?" while deleting. `onDelete` adds a Delete button (cross-site funnels, which have no archive).
+ * inline "Delete {name}?" while deleting.
  */
 export function BuilderFooter({
   shell,
   deleting,
-  onDelete,
   saveLabel,
   saveDisabled,
   saving,
@@ -306,7 +309,6 @@ export function BuilderFooter({
 }: {
   shell: Pick<EditorShell, 'confirm' | 'onKeep' | 'onCancel' | 'onDiscard'>
   deleting?: { name: string; pending: boolean; onKeep: () => void; onDelete: () => void }
-  onDelete?: () => void
   saveLabel: string
   saveDisabled: boolean
   saving: boolean
@@ -344,16 +346,9 @@ export function BuilderFooter({
         </>
       ) : (
         <>
-          {/* Delete takes the hint's place: both would not fit next to the buttons in the sheet. */}
-          {onDelete ? (
-            <Button variant="ghost" className="-ml-2 text-danger" onClick={onDelete}>
-              {t('Delete')}
-            </Button>
-          ) : (
-            <p className="text-caption text-fg-subtle pointer-coarse:invisible">
-              {isMac ? '⌘S' : t('Ctrl S')} {t('saves')}
-            </p>
-          )}
+          <p className="text-caption text-fg-subtle pointer-coarse:invisible">
+            {isMac ? '⌘S' : t('Ctrl S')} {t('saves')}
+          </p>
           <span className="flex gap-3">
             <Button onClick={shell.onCancel}>{t('Cancel')}</Button>
             <Button
@@ -390,7 +385,15 @@ function Builder({
   const template = 'template' in target ? target.template : undefined
   const save = useSaveFunnel(site.id)
   const remove = useDeleteFunnel(site.id)
-  const goals = useGoals(site.id).data ?? []
+  // A group's steps can each name a member (else: any member); goals belong to the members.
+  const group = site.kind === 'group'
+  const members = (useSites().data ?? []).filter((s) => site.site_ids?.includes(s.id))
+  const own = useGoals(group ? undefined : site.id).data ?? []
+  const memberGoals = useGoalsOf(group ? (site.site_ids ?? []) : [])
+  // On a group a goal step names its website or app (the API requires it): goals of that one only.
+  const goalsOf = (siteId?: number) =>
+    group ? [...memberGoals.values()].filter((g) => g.site_id === siteId) : own
+  const sharing = useOrgDetail(group ? site.org_id : undefined).data?.cross_site_visitors
   const [initial] = useState(() => ({
     name: funnel?.name ?? template?.name ?? '',
     steps: rows(funnel?.steps ?? template?.steps ?? [blank(), blank()]),
@@ -407,6 +410,7 @@ function Builder({
   const dirty = plain(form) !== plain(initial)
   shell.dirtyRef.current = dirty
   const steps: FunnelStep[] = form.steps.map(({ uid: _, ...s }) => ({
+    ...(s.site_id ? { site_id: s.site_id } : {}),
     type: s.type,
     value: s.value.trim(),
     ...(s.label?.trim() ? { label: s.label.trim() } : {}),
@@ -432,6 +436,25 @@ function Builder({
   }
   const setStep = (i: number, p: Partial<FunnelStep>) =>
     patch({ steps: form.steps.map((s, j) => (j === i ? { ...s, ...p } : s)) })
+  // Steps on two websites or apps join only across visits: switch to it rather than fail on save.
+  const span = spansSites(steps)
+  function setSite(i: number, siteId: number | undefined) {
+    const next = form.steps.map((s, j) =>
+      j !== i
+        ? s
+        : s.type === 'goal_id'
+          ? // A goal belongs to one website or app: a new choice clears it (Any has no goals).
+            { ...s, site_id: siteId, type: siteId ? s.type : ('path_equals' as const), value: '' }
+          : { ...s, site_id: siteId },
+    )
+    const spans = spansSites(next)
+    patch({
+      steps: next,
+      ...(spans && !across
+        ? { mode: 'across_visits' as const, window_seconds: form.window_seconds || 86400 }
+        : {}),
+    })
+  }
 
   function submitForm() {
     setSubmitted(true)
@@ -491,27 +514,47 @@ function Builder({
         <StepRows
           steps={form.steps}
           onChange={(steps) => patch({ steps })}
-          newStep={() => ({ ...blank(), uid: nextUid() })}
+          newStep={(last) => ({
+            ...blank(),
+            ...(last?.site_id ? { site_id: last.site_id } : {}),
+            uid: nextUid(),
+          })}
           errors={errors.steps}
           renderFields={(s, i, errId) => {
             const item = STEP_TYPES.find((x) => x.value === s.type) ?? STEP_TYPES[0]
+            const goals = goalsOf(s.site_id)
+            const type = (
+              <Select
+                aria-label={t('Step {i} type', { i: i + 1 })}
+                value={s.type}
+                onValueChange={(v) =>
+                  setStep(i, { type: v as StepType, value: v === 'goal_id' ? '' : s.value })
+                }
+                options={STEP_TYPES.map((x) => ({
+                  value: x.value,
+                  label: x.label,
+                  disabled: x.value === 'goal_id' && goals.length === 0,
+                }))}
+              />
+            )
             return {
-              head: (
+              // On a group the step's website or app comes first, then what it matches there.
+              head: group ? (
                 <Select
-                  aria-label={t('Step {i} type', { i: i + 1 })}
-                  value={s.type}
-                  onValueChange={(v) =>
-                    setStep(i, { type: v as StepType, value: v === 'goal_id' ? '' : s.value })
-                  }
-                  options={STEP_TYPES.map((x) => ({
-                    value: x.value,
-                    label: x.label,
-                    disabled: x.value === 'goal_id' && goals.length === 0,
-                  }))}
+                  aria-label={t('Step {i} website or app', { i: i + 1 })}
+                  value={s.site_id ? String(s.site_id) : 'any'}
+                  onValueChange={(v) => setSite(i, v === 'any' ? undefined : Number(v))}
+                  options={[
+                    { value: 'any', label: t('Any website or app') },
+                    ...members.map((m) => ({ value: String(m.id), label: m.name })),
+                  ]}
                 />
+              ) : (
+                type
               ),
               body: (
                 <>
+                  {group && type}
                   {s.type === 'goal_id' ? (
                     <Select
                       aria-label={t('Step {i} goal', { i: i + 1 })}
@@ -605,15 +648,21 @@ function Builder({
               })
             }
             options={[
-              { value: 'same_visit', label: t('Within one visit') },
+              { value: 'same_visit', label: t('Within one visit'), disabled: span },
               { value: 'across_visits', label: t('Across visits of the same visitor') },
             ]}
           />
           {across && (
             <p className="text-callout text-fg-muted">
-              {t(
-                'Without consent, visitor ids change every day (UTC), so visits are linked within one day; visitors who accepted tracking are linked across days.',
-              )}
+              {!group
+                ? t(
+                    'Without consent, visitor ids change every day (UTC), so visits are linked within one day; visitors who accepted tracking are linked across days.',
+                  )
+                : sharing && honestLabel(sharing)
+                  ? honestLabel(sharing)
+                  : t(
+                      'Recognize visitors across websites and apps is off, so steps on different websites or apps don’t join.',
+                    )}
             </p>
           )}
         </div>
@@ -779,6 +828,7 @@ function Preview({ site, def }: { site: Site; def: Definition }) {
   const period = periods(30, ymd(new Date(), tz)).current
   const body = { ...(JSON.parse(key) as Definition), ...period, timezone: tz }
   const q = useFunnelPreview(site.id, body)
+  const siteName = useSiteName(site)
   const unit = def.mode === 'across_visits' ? 'visitors' : 'visits'
   const r = q.data
   const entered = r?.steps[0]?.count ?? 0
@@ -806,7 +856,7 @@ function Preview({ site, def }: { site: Site; def: Definition }) {
       </p>
       {r && !q.isError && (
         <div className={q.isFetching ? 'opacity-60' : undefined}>
-          <FunnelBars result={r} unit={unit} compact />
+          <FunnelBars result={r} unit={unit} siteName={siteName} compact />
         </div>
       )}
     </section>

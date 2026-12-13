@@ -11,9 +11,9 @@ import { GoalsPane } from '../goals/goals-pane'
 import { IAM_PANES } from '../iam/panes'
 import { NOTIFY_PANES } from '../notify/panes'
 import { GdprPane } from '../privacy/gdpr-pane'
+import { OrgPrivacyPane } from '../privacy/org-privacy-pane'
 import { PrivacyPane } from '../privacy/privacy-pane'
 import { FeaturesPane } from '../sites/features-pane'
-import { SiteGroupsPane } from '../sites/groups-pane'
 import { GeneralPane } from '../sites/site-general-pane'
 import { DimensionsPane } from '../tracking/dimensions-pane'
 import { AboutPane } from './about'
@@ -41,7 +41,7 @@ const PANES: Record<string, ComponentType> = {
   dimensions: DimensionsPane,
   privacy: PrivacyPane,
   gdpr: GdprPane,
-  'site-groups': SiteGroupsPane,
+  'org-privacy': OrgPrivacyPane,
   preferences: PreferencesPane,
   about: AboutPane,
 }

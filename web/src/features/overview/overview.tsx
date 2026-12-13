@@ -14,12 +14,13 @@ import { useSnippet } from '@/features/tracking/tracking-api'
 import { api, toRecords, unwrap, useStats } from '@/lib/api/client'
 import { OVERVIEW_CARDS, OVERVIEW_KPIS } from '@/lib/areas'
 import { addDays } from '@/lib/dates'
+import { isAppSite } from '@/lib/features'
 import { t, tr } from '@/lib/i18n'
-import { isAppSite } from '@/lib/modules'
 import { AppSetup } from '../app/app-setup'
-import { RollupSitesCard } from '../explore/rollup'
 import { BreakdownCard } from '../report/breakdown'
 import { MetricsPanel } from '../report/metrics-panel'
+import { GroupSitesCard } from '../sites/group'
+import { Journeys } from '../sites/journeys'
 import { SiteNetwork } from '../sites/site-network'
 
 /** §5.6 Overview: KPI strip → chart → 4 tabbed breakdown cards; setup panel for a site without data. */
@@ -79,8 +80,8 @@ export function Overview() {
                 : undefined
             }
           />
-          {/* a roll-up's sites side by side (agency portfolio). */}
-          {site.kind === 'group' && <RollupSitesCard />}
+          {/* a group's websites and apps side by side. */}
+          {site.kind === 'group' && <GroupSitesCard />}
           {/* v3 §2.4: two `6-6` rows, equal heights, footers on one line. */}
           {[OVERVIEW_CARDS.slice(0, 2), OVERVIEW_CARDS.slice(2, 4)].map((row) => (
             <CardGrid key={row[0]?.area} layout="6-6">
@@ -89,9 +90,12 @@ export function Overview() {
               ))}
             </CardGrid>
           ))}
-          {/* how the roll-up's sites send visitors to each other. */}
+          {/* how a group's websites send visitors to each other, and the people across them. */}
           {site.kind === 'group' && (
-            <SiteNetwork siteIds={site.site_ids ?? []} period={period} timezone={timezone} />
+            <>
+              <SiteNetwork siteIds={site.site_ids ?? []} period={period} timezone={timezone} />
+              <Journeys site={site} period={period} timezone={timezone} />
+            </>
           )}
         </Stack>
       ) : (

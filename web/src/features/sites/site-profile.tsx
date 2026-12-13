@@ -5,9 +5,9 @@ import { Banner } from '@/components/ui/banner'
 import { Button } from '@/components/ui/button'
 import { toast } from '@/components/ui/toast'
 import { api, unwrap } from '@/lib/api/client'
+import { PRESETS, type PresetId } from '@/lib/features'
 import { t } from '@/lib/i18n'
 import { setLastSite } from '@/lib/last-site'
-import { PRESETS, type PresetId } from '@/lib/modules'
 
 /**
  * "Kind of website" in Add website: the purpose seeds the features once and is not stored
@@ -56,7 +56,7 @@ export function PresetPicker({
  * Level 2 of the site network: when the new domain is a subdomain of,
  * or shares the registrable domain with, a site you can read, ask whether it is the same user
  * journey. Same journey → add the domain as a host of that site (journeys, funnels and transitions
- * then work across hosts); separate → continue, combine later with a roll-up. Never merges by itself.
+ * then work across hosts); separate → continue, combine later in a group. Never merges by itself.
  */
 export function RelatedSiteHint({ host, orgId }: { host?: string; orgId?: number }) {
   const navigate = useNavigate()
@@ -125,7 +125,7 @@ export function RelatedSiteHint({ host, orgId }: { host?: string; orgId?: number
               { host, name: site.name },
             )}{' '}
         {t(
-          'A separate website gets its own permissions and reports; combine them later with a roll-up.',
+          'A separate website gets its own permissions and reports; combine them later in a group.',
         )}
       </p>
       <div className="mt-2 flex flex-wrap gap-2">

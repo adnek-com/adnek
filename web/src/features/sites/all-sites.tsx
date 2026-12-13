@@ -1,5 +1,5 @@
 import { useQueries } from '@tanstack/react-query'
-import { Link, useNavigate, useSearch } from '@tanstack/react-router'
+import { Link, Navigate, useNavigate, useSearch } from '@tanstack/react-router'
 import { AlertTriangle, ChevronDown, Plus } from 'lucide-react'
 import { useId, useState } from 'react'
 import { Page } from '@/components/layout/page'
@@ -22,12 +22,12 @@ import {
   MenuTrigger,
 } from '@/components/ui/menu'
 import { Tooltip } from '@/components/ui/tooltip'
-import { NewRollupButton, rollupLabel } from '@/features/explore/rollup'
-import { SiteGroupsJourneys } from '@/features/sites/group-journeys'
+import { NewGroupButton, siteCaption } from '@/features/sites/group'
 import { SiteNetwork } from '@/features/sites/site-network'
 import { api, type QueryResult, type Site, toRecords, unwrap, useSites } from '@/lib/api/client'
 import { comparisonBlocked, computeDelta } from '@/lib/compare'
 import { dayKey, eachDay, type Period, ymd } from '@/lib/dates'
+import { trackedSites } from '@/lib/features'
 import { formatCount, formatDayRange, formatMoney, formatRelativeTime } from '@/lib/format'
 import { t } from '@/lib/i18n'
 import { usePageTitle } from '@/lib/page-title'
@@ -88,7 +88,7 @@ type Batch = {
 
 /**
  * Groups sites with the same time zone, period and comparison into multi-site queries (site dimension);
- * chunks keep 100 sites and 10,000 daily rows per query (the API limits). Roll-ups query alone.
+ * chunks keep 100 sites and 10,000 daily rows per query (the API limits). Groups query alone.
  */
 function batchesOf(
   per: { site: Site; tz: string; period: Period; comparison?: Period }[],
@@ -133,19 +133,39 @@ function periodsOf(s: Site, search: SiteSearch) {
 }
 
 /**
- * §5.11 All sites (v3: `wide` page, D3): the only list of sites. Follows the global range and
- * compare, so a site's visitors equal its switcher figure and its Overview KPI.
+ * All websites and apps: the automatic group's reports when the API lists it (the person can read
+ * every website and app, terminology.md D4), else the portfolio table.
  */
 export function AllSites() {
+  const search = useSearch({ strict: false }) as SiteSearch
+  const sites = useSites().data
+  const all = sites?.find((s) => s.all)
+  if (all && trackedSites(sites).length >= 2)
+    return (
+      <Navigate
+        to="/sites/$siteId"
+        params={{ siteId: String(all.id) }}
+        search={search as never}
+        replace
+      />
+    )
+  return <Portfolio />
+}
+
+/**
+ * §5.11 the portfolio (v3: `wide` page, D3): the list of websites and apps. Follows the global range
+ * and compare, so a visitor count equals its switcher figure and its Overview KPI.
+ */
+function Portfolio() {
   usePageTitle(t('All websites and apps'))
   const navigate = useNavigate()
   const search = useSearch({ strict: false }) as SiteSearch
   const sites = useSites()
-  const list = sites.data ?? []
+  const list = (sites.data ?? []).filter((s) => !s.all)
   const anyEcommerce = list.some((s) => s.features.includes('ecommerce'))
   const per = list.map((s) => ({ site: s, ...periodsOf(s, search) }))
   // UX-04: one batched query pair per group of sites that share time zone, period and comparison (usually
-  // one group), split by the site dimension, instead of three queries per site. Roll-ups span their
+  // one group), split by the site dimension, instead of three queries per site. Groups span their
   // members, so each keeps its own pair.
   const batches = batchesOf(per)
   const results = useQueries({
@@ -267,7 +287,7 @@ export function AllSites() {
         }
         actions={
           <>
-            <NewRollupButton />
+            <NewGroupButton />
             <Button asChild>
               <Link to="/sites/new" search={{ kind: 'app' }}>
                 {t('Add app')}
@@ -358,12 +378,12 @@ export function AllSites() {
                 header: t('Name'),
                 kind: 'dimension',
                 value: (r) => r.name,
-                title: (r) => `${r.name}, ${rollupLabel(r)}`,
+                title: (r) => `${r.name}, ${siteCaption(r)}`,
                 // Two lines in the table (52 px rows) and in the phone list row alike.
                 render: (r) => (
                   <span className="flex min-w-0 flex-col *:truncate">
                     <span className="font-medium text-fg">{r.name}</span>
-                    <span className="text-callout font-normal text-fg-muted">{rollupLabel(r)}</span>
+                    <span className="text-callout font-normal text-fg-muted">{siteCaption(r)}</span>
                   </span>
                 ),
               },
@@ -437,18 +457,10 @@ export function AllSites() {
           />
         )}
       </Card>
-      {/* traffic between the sites (readable ones only). */}
+      {/* traffic between the websites (readable ones only). */}
       {lead && (
         <SiteNetwork
           siteIds={list.filter((s) => s.kind !== 'group').map((s) => s.id)}
-          period={lead.period}
-          timezone={lead.tz}
-        />
-      )}
-      {/* person-level journeys of each site group. */}
-      {lead && (
-        <SiteGroupsJourneys
-          sites={list.filter((s) => s.kind !== 'group')}
           period={lead.period}
           timezone={lead.tz}
         />

@@ -8,6 +8,7 @@ import {
   rowLabel,
   sectionPanes,
   settingsGroups,
+  visiblePanes,
 } from './panes'
 
 describe('settings panes', () => {
@@ -21,6 +22,7 @@ describe('settings panes', () => {
     expect(PANE_REDIRECTS.appearance).toEqual({ pane: 'preferences', hash: 'appearance' })
     expect(PANE_REDIRECTS.language).toEqual({ pane: 'preferences', hash: 'language' })
     expect(PANE_REDIRECTS.keyboard).toEqual({ pane: 'preferences', hash: 'keyboard' })
+    expect(PANE_REDIRECTS['site-groups']).toEqual({ pane: 'org-privacy' })
     for (const id of Object.keys(PANE_REDIRECTS)) expect(paneById(id)).toBeUndefined()
   })
 
@@ -95,5 +97,13 @@ describe('settings panes', () => {
       'adnek',
     ])
     expect(ids({ ...owner, instanceAdmin: true, session: false })).not.toContain('instance')
+  })
+})
+
+describe('settings panes of a group', () => {
+  it('lists only General and Features for a group', () => {
+    const group = { id: 9, kind: 'group', name: 'Sprona web', features: [] } as never
+    const site = visiblePanes(group).filter((p) => p.group === 'site')
+    expect(site.map((p) => p.id)).toEqual(['general', 'features'])
   })
 })

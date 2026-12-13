@@ -5,11 +5,11 @@ import { KpiItem, KpiStrip } from '@/components/ui/kpi-strip'
 import { type Query, toRecords, useStats } from '@/lib/api/client'
 import { type Comparability, checkComparability, computeDelta, includesToday } from '@/lib/compare'
 import { dayKey, eachDay, ymd } from '@/lib/dates'
+import { screenLabel } from '@/lib/features'
 import { formatDayRange, formatMetric } from '@/lib/format'
 import { t } from '@/lib/i18n'
 import { useMediaQuery } from '@/lib/media'
 import { toFraction, useMetricInfo } from '@/lib/metrics'
-import { screenLabel } from '@/lib/modules'
 import { AnnotationsButton } from '../explore/annotations'
 import { useAnnotations } from '../explore/explore-api'
 import { useWithGoalKpis } from '../goals/goal-kpis'
@@ -115,7 +115,7 @@ export function MetricsPanel({
     })
   }
   const sel = defs.find((d) => d.id === selected) ?? defs[0]
-  // the period's notes on the trend (a roll-up: and its members').
+  // the period's notes on the trend (a group: and its members').
   const notes = useAnnotations(site.id, period).data ?? []
   if (!sel) return null
 

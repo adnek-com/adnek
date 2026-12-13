@@ -14,13 +14,6 @@ export type Annotation = Json<
 export type AnnotationFields = Json<paths['/api/v1/annotations']['post']['requestBody']>
 export type Insights = Json<paths['/api/v1/sites/{id}/insights']['post']['responses']['200']>
 export type InsightsQuery = Json<paths['/api/v1/sites/{id}/insights']['post']['requestBody']>
-type SiteCreate = Json<paths['/api/v1/sites']['post']['requestBody']>
-type SitePatch = Json<paths['/api/v1/sites/{id}']['patch']['requestBody']>
-/** A roll-up is a site of kind group: name, members and (optionally) time zone and currency. */
-export type RollupFields = Pick<
-  SiteCreate,
-  'org_id' | 'name' | 'site_ids' | 'timezone' | 'currency'
->
 
 /** DELETE without a body: resolves on 204, throws ApiError otherwise. */
 async function del(call: Promise<{ error?: unknown; response: Response }>) {
@@ -70,7 +63,7 @@ export function useDeleteReport() {
 
 // ---- Annotations
 
-/** The notes of a site (a roll-up: and its members) overlapping the period. */
+/** The notes of a site (a group: and its members) overlapping the period. */
 export function useAnnotations(siteId: number | undefined, period: Period) {
   return useQuery({
     queryKey: ['annotations', siteId, period.from, period.to],
@@ -129,24 +122,6 @@ export function useInsights(siteId: number, body: InsightsQuery | undefined) {
         }),
       ),
     enabled: body !== undefined,
-  })
-}
-
-// ---- Roll-ups
-
-export function useSaveRollup() {
-  const qc = useQueryClient()
-  return useMutation({
-    mutationFn: ({ id, org_id, ...body }: RollupFields & { id?: number }) =>
-      id
-        ? unwrap(
-            api.PATCH('/api/v1/sites/{id}', { params: { path: { id } }, body: body as SitePatch }),
-          )
-        : unwrap(api.POST('/api/v1/sites', { body: { ...body, org_id, kind: 'group' } })),
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ['sites'] })
-      qc.invalidateQueries({ queryKey: ['site'] })
-    },
   })
 }
 

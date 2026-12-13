@@ -8,9 +8,9 @@ import { SwitchRow } from '@/features/iam/common'
 import { useCurrentSite } from '@/features/settings/panes'
 import { api, type Query, type Site, toRecords, unwrap, useSiteDetail } from '@/lib/api/client'
 import { periods, ymd } from '@/lib/dates'
+import { FEATURES, type FeatureDef, type FeatureId } from '@/lib/features'
 import { formatCount } from '@/lib/format'
 import { t, tr } from '@/lib/i18n'
-import { MODULES, type ModuleDef, type ModuleId } from '@/lib/modules'
 import { useMayManage } from './site-general-pane'
 import { useUpdateSite } from './sites-api'
 
@@ -18,7 +18,7 @@ import { useUpdateSite } from './sites-api'
  * Data that shows a switched-off module is in use: one query over the
  * last 30 days. Never switches anything on by itself.
  */
-const SIGNALS: { module: ModuleId; metric: string; noun: [string, string] }[] = [
+const SIGNALS: { module: FeatureId; metric: string; noun: [string, string] }[] = [
   { module: 'ecommerce', metric: 'orders', noun: ['order', 'orders'] },
   {
     module: 'internal_search',
@@ -41,13 +41,10 @@ const SIGNALS: { module: ModuleId; metric: string; noun: [string, string] }[] = 
 export function FeaturesPane() {
   const current = useCurrentSite()
   const site = useSiteDetail(current?.id).data ?? current
-  if (!site || site.kind === 'group') {
+  if (!site) {
     return (
       <FormPage title={t('Features')}>
-        <EmptyState
-          size="page"
-          title={site ? t('Roll-ups have no features of their own') : t('No websites or apps yet')}
-        />
+        <EmptyState size="page" title={t('No websites or apps yet')} />
       </FormPage>
     )
   }
@@ -55,6 +52,8 @@ export function FeaturesPane() {
 }
 
 function FeaturesEditor({ site }: { site: Site }) {
+  // A group has no snippet to update.
+  const group = site.kind === 'group'
   const canManage = useMayManage('sites:manage')
   const save = useUpdateSite(site.id)
   const [message, setMessage] = useState('')
@@ -76,8 +75,8 @@ function FeaturesEditor({ site }: { site: Site }) {
   })
   const counts = stats.data ? toRecords(stats.data)[0] : undefined
 
-  function commit(m: ModuleDef, v: boolean, undo = false) {
-    const next = MODULES.filter((x) => (x.id === m.id ? v : on.has(x.id))).map((x) => x.id)
+  function commit(m: FeatureDef, v: boolean, undo = false) {
+    const next = FEATURES.filter((x) => (x.id === m.id ? v : on.has(x.id))).map((x) => x.id)
     save.mutate(
       { features: next },
       {
@@ -88,7 +87,7 @@ function FeaturesEditor({ site }: { site: Site }) {
             title: done,
             description: undo
               ? undefined
-              : m.snippet
+              : m.snippet && !group
                 ? t('Update the snippet on your website to apply it.')
                 : v
                   ? undefined
@@ -136,25 +135,29 @@ function FeaturesEditor({ site }: { site: Site }) {
       </p>
       <Group
         title={t('Optional reports')}
-        footer={tr('Features marked “snippet” change the tracking code: {link} after a change.', {
-          link: (
-            <Link
-              to="/settings/$pane"
-              params={{ pane: 'tracking' }}
-              className="underline underline-offset-2"
-            >
-              {t('copy it again')}
-            </Link>
-          ),
-        })}
+        footer={
+          group
+            ? undefined
+            : tr('Features marked “snippet” change the tracking code: {link} after a change.', {
+                link: (
+                  <Link
+                    to="/settings/$pane"
+                    params={{ pane: 'tracking' }}
+                    className="underline underline-offset-2"
+                  >
+                    {t('copy it again')}
+                  </Link>
+                ),
+              })
+        }
       >
-        {MODULES.map((m) => {
+        {FEATURES.map((m) => {
           const signal = offSignals.find((s) => s.module === m.id)
           const n = signal && counts ? Number(counts[signal.metric] ?? 0) : 0
           const description = (
             <>
               {m.description}
-              {m.snippet && <span className="text-fg-subtle"> {t('· snippet')}</span>}
+              {m.snippet && !group && <span className="text-fg-subtle"> {t('· snippet')}</span>}
               {signal && n > 0 && (
                 <span className="block text-fg">
                   {formatCount(n)} {n === 1 ? signal.noun[0] : signal.noun[1]}{' '}

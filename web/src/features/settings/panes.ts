@@ -1,9 +1,9 @@
 import { useShell } from '@/components/layout/shell-context'
 import { holds, useCurrentOrg, useMe } from '@/features/iam/api'
 import { type Site, useSites } from '@/lib/api/client'
+import { kindLabel } from '@/lib/features'
 import { t } from '@/lib/i18n'
 import { getLastSite, resolveSite } from '@/lib/last-site'
-import { kindLabel } from '@/lib/modules'
 
 export interface SettingsPane {
   id:
@@ -26,7 +26,7 @@ export interface SettingsPane {
     | 'audit'
     | 'reports'
     | 'channels'
-    | 'site-groups'
+    | 'org-privacy'
     | 'profile'
     | 'security'
     | 'tokens'
@@ -213,6 +213,23 @@ export const SETTINGS_PANES: SettingsPane[] = [
     perm: 'org:read',
   },
   {
+    // "Recognize visitors across websites and apps" (privacy-and-compliance.md §5).
+    id: 'org-privacy',
+    label: t('Privacy'),
+    group: 'org',
+    template: 'form',
+    model: 'server',
+    keywords: [
+      'Recognize visitors across websites and apps',
+      'Cross-site visitors',
+      'Shared visitor identity',
+      'Journeys',
+      'Data controller',
+      'Site groups',
+    ],
+    perm: 'org:read',
+  },
+  {
     id: 'members',
     section: 'members',
     label: t('Members'),
@@ -328,22 +345,6 @@ export const SETTINGS_PANES: SettingsPane[] = [
     perm: 'org:read',
   },
   {
-    // sites of one controller that share visitor identity.
-    id: 'site-groups',
-    label: t('Site groups'),
-    group: 'org',
-    template: 'collection',
-    model: 'server',
-    keywords: [
-      'Cross-site journeys',
-      'Shared visitor identity',
-      'Assisted conversions',
-      'Traffic between own websites',
-      'Controller',
-    ],
-    perm: 'org:read',
-  },
-  {
     id: 'profile',
     section: 'account',
     label: t('Profile'),
@@ -450,6 +451,7 @@ export const PANE_REDIRECTS: Record<
   appearance: { pane: 'preferences', hash: 'appearance' },
   language: { pane: 'preferences', hash: 'language' },
   keyboard: { pane: 'preferences', hash: 'keyboard' },
+  'site-groups': { pane: 'org-privacy' },
 }
 
 export interface PaneAccess {
@@ -504,13 +506,13 @@ export function settingsGroups(site?: Site, access?: PaneAccess) {
     .filter((g) => g.panes.length > 0)
 }
 
-/** The panes the principal sees listed (no hidden ones, roll-ups only General). */
+/** The panes the principal sees listed (no hidden ones; groups only General and Features). */
 export function visiblePanes(site?: Site, access?: PaneAccess) {
   return SETTINGS_PANES.filter(
     (p) =>
       !(p.hideWithoutPerm && paneBlock(p, access)) &&
-      // A roll-up is never tracked: only its General pane applies.
-      !(site?.kind === 'group' && p.group === 'site' && p.id !== 'general'),
+      // A group is never tracked: only its General and Features panes apply.
+      !(site?.kind === 'group' && p.group === 'site' && p.id !== 'general' && p.id !== 'features'),
   )
 }
 

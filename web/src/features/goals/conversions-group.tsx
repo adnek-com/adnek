@@ -5,11 +5,11 @@ import { NavGroupHeader, NavItem } from '@/components/ui/nav-item'
 import { FunnelsNavItem } from '@/features/funnels/funnels-nav-item'
 import { api, type Query, type Site, toRecords, unwrap } from '@/lib/api/client'
 import type { Period } from '@/lib/dates'
+import { hasFeature, useNavGroup } from '@/lib/features'
 import { toApiFilters } from '@/lib/filters'
 import { formatCount, formatWholePercent } from '@/lib/format'
 import { t } from '@/lib/i18n'
 import { isNotable } from '@/lib/index-figures'
-import { hasModule, useNavGroup } from '@/lib/modules'
 import { chipsOf, type SiteSearch } from '@/lib/search-params'
 import { useGoals } from './goals-api'
 
@@ -58,7 +58,8 @@ export function ConversionsGroup({
     site,
     page || Boolean(filter) || current || funnelsCurrent,
   )
-  const goals = useGoals(site.id)
+  const group = site.kind === 'group'
+  const goals = useGoals(group ? undefined : site.id)
   const any = goals.data?.some((g) => !g.archived) ?? false
   let filters: Query['filters'] = []
   try {
@@ -92,7 +93,8 @@ export function ConversionsGroup({
   const visible =
     !filter || ['goals', 'conversions', 'objectives', 'funnels'].some((x) => x.includes(filter))
   useEffect(() => onDelta(notable && groupOpen), [notable, groupOpen, onDelta])
-  if (!visible) return null
+  // A group has no goals of its own; its Conversions hold only Funnels (steps on its members).
+  if (!visible || (group && !hasFeature(site, 'funnels'))) return null
 
   const up = change > 0
   const figure = !goals.data
@@ -137,21 +139,23 @@ export function ConversionsGroup({
         hidden={!groupOpen}
         className="flex flex-col gap-0.5"
       >
-        <NavItem
-          label={t('Goals')}
-          current={current}
-          page={page}
-          {...figure}
-          render={(p) => (
-            <Link
-              to="/sites/$siteId/goals"
-              params={{ siteId: String(site.id) }}
-              search={carry as never}
-              {...p}
-            />
-          )}
-        />
-        {hasModule(site, 'funnels') && (
+        {!group && (
+          <NavItem
+            label={t('Goals')}
+            current={current}
+            page={page}
+            {...figure}
+            render={(p) => (
+              <Link
+                to="/sites/$siteId/goals"
+                params={{ siteId: String(site.id) }}
+                search={carry as never}
+                {...p}
+              />
+            )}
+          />
+        )}
+        {hasFeature(site, 'funnels') && (
           <FunnelsNavItem site={site} current={funnelsCurrent} page={page} />
         )}
       </div>

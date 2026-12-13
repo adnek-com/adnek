@@ -6,19 +6,24 @@ import { useState } from 'react'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { toast } from '@/components/ui/toast'
 import { useCurrentOrg } from '@/features/iam/api'
+import { canGroup, NewGroupDialog, siteCaption } from '@/features/sites/group'
 import { api, type Site, toRecords, unwrap, useSites } from '@/lib/api/client'
 import { ymd } from '@/lib/dates'
+import { kindIcon, trackedSites } from '@/lib/features'
 import { formatCount, formatDayRange } from '@/lib/format'
 import { t } from '@/lib/i18n'
-import { kindIcon, siteKind } from '@/lib/modules'
 import { resolvePeriod, validateSiteSearch } from '@/lib/search-params'
 
 /**
- * §5.11 switcher (pop-up button): search, websites and apps, All websites and apps, Add website,
- * Add app. Switching keeps the area, range and comparison, drops item-specific filters and offers Undo.
+ * §5.11 switcher (pop-up button): search, websites, apps and groups, All websites and apps, Add website,
+ * Add app, New group. Switching keeps the area, range and comparison, drops item-specific filters and offers Undo.
  */
 export function SiteSwitcher({ sites, current }: { sites: Site[]; current?: Site }) {
   const [open, setOpen] = useState(false)
+  const [newGroup, setNewGroup] = useState(false)
+  // All websites and apps (the automatic group) has its own entry below the list, not a row in it.
+  const all = trackedSites(sites).length >= 2 ? sites.find((s) => s.all) : undefined
+  const listed = sites.filter((s) => !s.all)
   const navigate = useNavigate()
   const location = useRouterState({ select: (s) => s.location })
   const org = useCurrentOrg()
@@ -84,121 +89,146 @@ export function SiteSwitcher({ sites, current }: { sites: Site[]; current?: Site
   }
 
   return (
-    <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger
-        // The accessible name starts with the visible text (WCAG 2.5.3).
-        aria-label={
-          loading && !orgScope
-            ? t('Switch website or app')
-            : t('{head}. Switch website or app', { head })
-        }
-        className="flex min-h-(--control-h) min-w-0 items-center gap-1.5 rounded-md px-2 text-left text-title2 text-fg hover:bg-muted data-[state=open]:bg-muted"
-      >
-        {loading && !orgScope ? (
-          <span aria-hidden="true" className="inline-block h-4 w-24 rounded-sm bg-muted" />
-        ) : (
-          <>
-            {KindIcon && <KindIcon aria-hidden="true" className="size-4 shrink-0 text-fg-muted" />}
-            <span className="min-w-0 truncate">{head}</span>
-          </>
-        )}
-        <ChevronsUpDown aria-hidden="true" className="size-3.5 shrink-0 text-fg-subtle" />
-      </PopoverTrigger>
-      <PopoverContent
-        align="start"
-        aria-label={t('Switch website or app')}
-        className="material w-80 p-1"
-      >
-        <Command label={t('Switch website or app')} className="flex flex-col">
-          <Command.Input
-            placeholder={t('Find a website or app…')}
-            className="mb-1 min-h-(--control-h) w-full rounded-md bg-transparent px-2 text-body outline-none placeholder:text-fg-subtle"
-          />
-          <Command.List className="max-h-80 overflow-y-auto">
-            <Command.Empty className="px-2 py-3 text-callout text-fg-muted">
-              {t('No website or app matches')}
-            </Command.Empty>
-            <Command.Group
-              heading={t('Visitors, {range}', { range: formatDayRange(period.from, period.to) })}
-              className="[&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:py-1 [&_[cmdk-group-heading]]:text-headline [&_[cmdk-group-heading]]:text-fg-subtle"
-            >
-              {sites.map((s) => (
+    <>
+      <Popover open={open} onOpenChange={setOpen}>
+        <PopoverTrigger
+          // The accessible name starts with the visible text (WCAG 2.5.3).
+          aria-label={
+            loading && !orgScope
+              ? t('Switch website or app')
+              : t('{head}. Switch website or app', { head })
+          }
+          className="flex min-h-(--control-h) min-w-0 items-center gap-1.5 rounded-md px-2 text-left text-title2 text-fg hover:bg-muted data-[state=open]:bg-muted"
+        >
+          {loading && !orgScope ? (
+            <span aria-hidden="true" className="inline-block h-4 w-24 rounded-sm bg-muted" />
+          ) : (
+            <>
+              {KindIcon && (
+                <KindIcon aria-hidden="true" className="size-4 shrink-0 text-fg-muted" />
+              )}
+              <span className="min-w-0 truncate">{head}</span>
+            </>
+          )}
+          <ChevronsUpDown aria-hidden="true" className="size-3.5 shrink-0 text-fg-subtle" />
+        </PopoverTrigger>
+        <PopoverContent
+          align="start"
+          aria-label={t('Switch website or app')}
+          className="material w-80 p-1"
+        >
+          <Command label={t('Switch website or app')} className="flex flex-col">
+            <Command.Input
+              placeholder={t('Find a website or app…')}
+              className="mb-1 min-h-(--control-h) w-full rounded-md bg-transparent px-2 text-body outline-none placeholder:text-fg-subtle"
+            />
+            <Command.List className="max-h-80 overflow-y-auto">
+              <Command.Empty className="px-2 py-3 text-callout text-fg-muted">
+                {t('No website or app matches')}
+              </Command.Empty>
+              <Command.Group
+                heading={t('Visitors, {range}', { range: formatDayRange(period.from, period.to) })}
+                className="[&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:py-1 [&_[cmdk-group-heading]]:text-headline [&_[cmdk-group-heading]]:text-fg-subtle"
+              >
+                {listed.map((s) => (
+                  <Command.Item
+                    key={s.id}
+                    value={`${s.name} ${s.domain}`}
+                    onSelect={() => switchTo(s)}
+                    className="flex min-h-(--row-h) cursor-pointer items-center gap-2 rounded-sm px-2 text-body data-[selected=true]:bg-selected"
+                  >
+                    <span className="flex min-w-0 flex-1 flex-col leading-tight">
+                      <span className="truncate">{s.name}</span>
+                      <span className="truncate text-caption font-normal text-fg-muted">
+                        {siteCaption(s)}
+                      </span>
+                    </span>
+                    {visitors.has(String(s.id)) && (
+                      <span className="text-callout text-fg-muted tabular-nums">
+                        {formatCount(visitors.get(String(s.id)), 'kpi')}
+                      </span>
+                    )}
+                    <Check
+                      aria-label={s.id === current?.id ? t('Current website or app') : undefined}
+                      aria-hidden={s.id === current?.id ? undefined : true}
+                      className={s.id === current?.id ? 'size-4' : 'size-4 invisible'}
+                    />
+                  </Command.Item>
+                ))}
+              </Command.Group>
+              <Command.Item
+                value="All websites and apps"
+                onSelect={() => {
+                  setOpen(false)
+                  // A full report scope when the API lists the automatic group; else the list page.
+                  if (all) switchTo(all)
+                  else navigate({ to: '/sites' })
+                }}
+                className="mt-1 flex min-h-(--row-h) cursor-pointer items-center gap-2 rounded-sm border-t px-2 text-body data-[selected=true]:bg-selected"
+              >
+                <LayoutGrid aria-hidden="true" className="size-4 text-fg-muted" />
+                <span className="min-w-0 flex-1 truncate">
+                  {t('All websites and apps · {count}', { count: trackedSites(sites).length })}
+                </span>
+                <Check
+                  aria-label={
+                    all && all.id === current?.id ? t('Current website or app') : undefined
+                  }
+                  aria-hidden={all && all.id === current?.id ? undefined : true}
+                  className={all && all.id === current?.id ? 'size-4' : 'size-4 invisible'}
+                />
+              </Command.Item>
+              <Command.Item
+                value="Tracking code"
+                onSelect={() => {
+                  setOpen(false)
+                  navigate({ to: '/settings/$pane', params: { pane: 'tracking' } })
+                }}
+                className="flex min-h-(--row-h) cursor-pointer items-center gap-2 rounded-sm px-2 text-body data-[selected=true]:bg-selected"
+              >
+                <Code2 aria-hidden="true" className="size-4 text-fg-muted" />
+                {t('Tracking code')}
+              </Command.Item>
+              <Command.Item
+                value="Add website"
+                onSelect={() => {
+                  setOpen(false)
+                  navigate({ to: '/sites/new' })
+                }}
+                className="flex min-h-(--row-h) cursor-pointer items-center gap-2 rounded-sm px-2 text-body data-[selected=true]:bg-selected"
+              >
+                <Plus aria-hidden="true" className="size-4 text-fg-muted" />
+                {t('Add website…')}
+              </Command.Item>
+              <Command.Item
+                value="Add app"
+                onSelect={() => {
+                  setOpen(false)
+                  navigate({ to: '/sites/new', search: { kind: 'app' } })
+                }}
+                className="flex min-h-(--row-h) cursor-pointer items-center gap-2 rounded-sm px-2 text-body data-[selected=true]:bg-selected"
+              >
+                <Plus aria-hidden="true" className="size-4 text-fg-muted" />
+                {t('Add app…')}
+              </Command.Item>
+              {canGroup(sites) && (
                 <Command.Item
-                  key={s.id}
-                  value={`${s.name} ${s.domain}`}
-                  onSelect={() => switchTo(s)}
+                  value="New group"
+                  onSelect={() => {
+                    setOpen(false)
+                    setNewGroup(true)
+                  }}
                   className="flex min-h-(--row-h) cursor-pointer items-center gap-2 rounded-sm px-2 text-body data-[selected=true]:bg-selected"
                 >
-                  <span className="flex min-w-0 flex-1 flex-col leading-tight">
-                    <span className="truncate">{s.name}</span>
-                    <span className="truncate text-caption font-normal text-fg-muted">
-                      {s.kind === 'group'
-                        ? t('Roll-up · {length} sites', { length: s.site_ids?.length ?? 0 })
-                        : s.domain}
-                    </span>
-                  </span>
-                  {visitors.has(String(s.id)) && (
-                    <span className="text-callout text-fg-muted tabular-nums">
-                      {formatCount(visitors.get(String(s.id)), 'kpi')}
-                    </span>
-                  )}
-                  <Check
-                    aria-label={s.id === current?.id ? t('Current website or app') : undefined}
-                    aria-hidden={s.id === current?.id ? undefined : true}
-                    className={s.id === current?.id ? 'size-4' : 'size-4 invisible'}
-                  />
+                  <Plus aria-hidden="true" className="size-4 text-fg-muted" />
+                  {t('New group…')}
                 </Command.Item>
-              ))}
-            </Command.Group>
-            <Command.Item
-              value="All websites and apps"
-              onSelect={() => {
-                setOpen(false)
-                navigate({ to: '/sites' })
-              }}
-              className="mt-1 flex min-h-(--row-h) cursor-pointer items-center gap-2 rounded-sm border-t px-2 text-body data-[selected=true]:bg-selected"
-            >
-              <LayoutGrid aria-hidden="true" className="size-4 text-fg-muted" />
-              {t('All websites and apps · {count}', {
-                count: sites.filter((s) => siteKind(s) !== 'group').length,
-              })}
-            </Command.Item>
-            <Command.Item
-              value="Tracking code"
-              onSelect={() => {
-                setOpen(false)
-                navigate({ to: '/settings/$pane', params: { pane: 'tracking' } })
-              }}
-              className="flex min-h-(--row-h) cursor-pointer items-center gap-2 rounded-sm px-2 text-body data-[selected=true]:bg-selected"
-            >
-              <Code2 aria-hidden="true" className="size-4 text-fg-muted" />
-              {t('Tracking code')}
-            </Command.Item>
-            <Command.Item
-              value="Add website"
-              onSelect={() => {
-                setOpen(false)
-                navigate({ to: '/sites/new' })
-              }}
-              className="flex min-h-(--row-h) cursor-pointer items-center gap-2 rounded-sm px-2 text-body data-[selected=true]:bg-selected"
-            >
-              <Plus aria-hidden="true" className="size-4 text-fg-muted" />
-              {t('Add website…')}
-            </Command.Item>
-            <Command.Item
-              value="Add app"
-              onSelect={() => {
-                setOpen(false)
-                navigate({ to: '/sites/new', search: { kind: 'app' } })
-              }}
-              className="flex min-h-(--row-h) cursor-pointer items-center gap-2 rounded-sm px-2 text-body data-[selected=true]:bg-selected"
-            >
-              <Plus aria-hidden="true" className="size-4 text-fg-muted" />
-              {t('Add app…')}
-            </Command.Item>
-          </Command.List>
-        </Command>
-      </PopoverContent>
-    </Popover>
+              )}
+            </Command.List>
+          </Command>
+        </PopoverContent>
+      </Popover>
+      <NewGroupDialog open={newGroup} onOpenChange={setNewGroup} />
+    </>
   )
 }

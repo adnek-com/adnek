@@ -1,5 +1,4 @@
-import { Link, useSearch } from '@tanstack/react-router'
-import { ChevronRight } from 'lucide-react'
+import { Link } from '@tanstack/react-router'
 import { useState } from 'react'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { CardGrid } from '@/components/ui/card-grid'
@@ -7,18 +6,17 @@ import { DataTable } from '@/components/ui/data-table'
 import { KpiItem, KpiStrip } from '@/components/ui/kpi-strip'
 import { SegmentedControl } from '@/components/ui/segmented-control'
 import { Skeleton } from '@/components/ui/skeleton'
-import type { Site } from '@/lib/api/client'
+import { honestLabel, useJourneys, useOrgDetail } from '@/features/privacy/cross-site-api'
+import { type Site, useSites } from '@/lib/api/client'
 import type { Period } from '@/lib/dates'
 import { formatCount, formatPercent } from '@/lib/format'
-import { t } from '@/lib/i18n'
-import { useGroupFunnels } from '../funnels/group-funnels-api'
-import { honestLabel, type SiteGroup, useGroupJourneys, useSiteGroups } from './groups-api'
+import { t, tr } from '@/lib/i18n'
 import { type MapText, NetworkMap } from './site-network'
 import type { NetEdge, NetNode } from './site-network-model'
 
 const people = (n: number) => t('{count} people', { count: n })
 
-/** The map's wording for person flows: edges are people, nodes are a site's visitors. */
+/** The map's wording for person flows: edges are people, nodes are visitors of one website or app. */
 const personText: MapText = {
   edge: (nodes, e) => {
     const name = (id: number) => nodes.find((n) => n.site_id === id)?.name ?? t('Other websites')
@@ -48,47 +46,24 @@ const personText: MapText = {
 }
 
 /**
- * All sites › one section per site group whose sites the user can
- * all read: people across the group, person flows on the level-1 map, assisted conversions.
+ * A group's Overview (and All websites and apps): people across its websites and apps, their
+ * journeys between them on the level-1 map and assisted conversions (GET /journeys). With
+ * "Recognize visitors across websites and apps" off, one muted line says so.
  */
-export function SiteGroupsJourneys({
-  sites,
+export function Journeys({
+  site,
   period,
   timezone,
 }: {
-  sites: Site[]
+  site: Site
   period?: Period
   timezone: string
 }) {
-  const groups = useSiteGroups(sites[0]?.org_id)
-  const readable = (groups.data ?? []).filter((g) =>
-    g.site_ids.every((id) => sites.some((s) => s.id === id)),
-  )
-  return (
-    <>
-      {readable.map((g) => (
-        <GroupJourneys key={g.id} group={g} sites={sites} period={period} timezone={timezone} />
-      ))}
-    </>
-  )
-}
-
-function GroupJourneys({
-  group,
-  sites,
-  period,
-  timezone,
-}: {
-  group: SiteGroup
-  sites: Site[]
-  period?: Period
-  timezone: string
-}) {
-  const j = useGroupJourneys(group.id, period, timezone)
-  const funnels = useGroupFunnels(group.id)
-  const search = useSearch({ strict: false })
+  const j = useJourneys(site.id, period, timezone)
+  const sharing = useOrgDetail(site.org_id).data?.cross_site_visitors
+  const sites = useSites().data ?? []
   const [view, setView] = useState<'map' | 'table'>('map')
-  const name = (id: number) => sites.find((s) => s.id === id)?.name ?? `Site ${id}`
+  const name = (id: number) => sites.find((s) => s.id === id)?.name ?? `#${id}`
   const d = j.data
   const nodes: NetNode[] = (d?.sites ?? []).map((s) => ({
     site_id: s.site_id,
@@ -105,55 +80,57 @@ function GroupJourneys({
     conversions: 0,
     outlinks: f.steps,
   }))
-  const titleId = `group-${group.id}-title`
   const loading = j.isPending
+  const caption =
+    d && !d.cross_site
+      ? tr('{link} is off, so each website and app counts its own visitors.', {
+          link: (
+            <Link
+              to="/settings/$pane"
+              params={{ pane: 'org-privacy' }}
+              className="underline underline-offset-2"
+            >
+              {t('Recognize visitors across websites and apps')}
+            </Link>
+          ),
+        })
+      : sharing && honestLabel(sharing)
+  if ((site.site_ids?.length ?? 0) < 2) return null
   return (
-    <section aria-labelledby={titleId} className="mt-8 flex flex-col gap-3">
+    <section aria-labelledby="journeys-title" className="mt-8 flex flex-col gap-3">
       <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-        <h2 id={titleId} className="text-title2 text-fg">
-          {t('{name}: journeys across sites', { name: group.name })}
+        <h2 id="journeys-title" className="text-title2 text-fg">
+          {t('People across websites and apps')}
         </h2>
-        <p className="text-callout text-fg-muted">
-          {honestLabel(group.sharing)}
-          {funnels.isSuccess && (
-            <>
-              <span aria-hidden="true"> · </span>
-              <Link
-                to="/groups/$groupId/funnels"
-                params={{ groupId: String(group.id) }}
-                search={search as never}
-                className="hit-area inline-flex items-center gap-0.5 rounded-sm font-medium text-fg hover:underline"
-              >
-                {t('Funnels · {count}', {
-                  count: funnels.data.length || t('None yet'),
-                })}
-                <ChevronRight aria-hidden="true" className="size-3.5" />
-              </Link>
-            </>
-          )}
-        </p>
+        {caption && <p className="text-callout text-fg-muted">{caption}</p>}
       </div>
-      <KpiStrip pressable={false} label={t('{name}, people across sites', { name: group.name })}>
+      <KpiStrip pressable={false} label={t('People across websites and apps')}>
         <KpiItem
           label={t('People')}
           value={formatCount(d?.people)}
           comparisonLabel=""
           loading={loading}
-          description={t('Distinct visitors over all sites of the group, each counted once.')}
+          description={t(
+            'Distinct visitors over all websites and apps of the group, each counted once.',
+          )}
         />
         <KpiItem
-          label={t('Site visitors')}
+          label={t('Summed visitors')}
           value={formatCount(d?.site_visitors)}
           comparisonLabel=""
           loading={loading}
-          description={t('Visitors per site added up: a person on two sites counts twice.')}
+          description={t(
+            'Visitors of each website and app added up: a person on two counts twice.',
+          )}
         />
         <KpiItem
-          label={t('On 2+ sites')}
+          label={t('On two or more')}
           value={formatCount(d?.multi_site)}
           comparisonLabel=""
           loading={loading}
-          description={t('People seen on at least two sites of the group in this period.')}
+          description={t(
+            'People seen on at least two websites or apps of the group in this period.',
+          )}
         />
         <KpiItem
           label={t('Assisted conversions')}
@@ -161,14 +138,14 @@ function GroupJourneys({
           comparisonLabel=""
           loading={loading}
           description={t(
-            'Converting visits on one site that followed a visit to another site of the group.',
+            'Converting visits that followed a visit to another website or app of the group.',
           )}
         />
       </KpiStrip>
       <CardGrid layout="6-6">
         <Card>
           <CardHeader>
-            <CardTitle as="h3">{t('Journeys between the sites')}</CardTitle>
+            <CardTitle as="h3">{t('Journeys')}</CardTitle>
             <SegmentedControl
               label={t('Show as')}
               value={view}
@@ -186,13 +163,13 @@ function GroupJourneys({
               <p className="text-callout text-fg-muted">{t('The journeys couldn’t load.')}</p>
             ) : edges.length === 0 ? (
               <p className="text-callout text-fg-muted">
-                {t('Nobody moved between these sites in this period.')}
+                {t('Nobody moved between these websites and apps in this period.')}
               </p>
             ) : view === 'map' ? (
               <NetworkMap nodes={nodes} edges={edges} text={personText} />
             ) : (
               <DataTable
-                caption={t('People who went from one site to another')}
+                caption={t('People who went from one website or app to another')}
                 rows={edges.map((e) => ({ ...e, id: `${e.from}>${e.to}` }))}
                 rowId={(r) => r.id}
                 listRow={{
@@ -232,14 +209,14 @@ function GroupJourneys({
             ) : !d || d.assists.length === 0 ? (
               <p className="text-callout text-fg-muted">
                 {t(
-                  'No conversion on one site followed a visit to another within {window_days} days.',
+                  'No conversion followed a visit to another website or app within {window_days} days.',
                   { window_days: d?.window_days ?? 7 },
                 )}
               </p>
             ) : (
               <>
                 <DataTable
-                  caption={t('Conversions on one site whose visitor visited another site before')}
+                  caption={t('Conversions whose visitor came from another website or app before')}
                   rows={d.assists.map((a) => ({ ...a, id: `${a.from}>${a.to}` }))}
                   rowId={(r) => r.id}
                   listRow={{
@@ -279,7 +256,7 @@ function GroupJourneys({
                 />
                 <p className="text-callout text-fg-muted">
                   {t(
-                    'Share: of the converting visits on that site. Visits up to {window_days} days before count.',
+                    'Share: of the converting visits there. Visits up to {window_days} days before count.',
                     { window_days: d.window_days },
                   )}
                 </p>

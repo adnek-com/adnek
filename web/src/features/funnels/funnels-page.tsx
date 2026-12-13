@@ -19,7 +19,7 @@ import { toast } from '@/components/ui/toast'
 import { usePublishCompareNote, useSite } from '@/features/report/site-context'
 import { SiteToolbar } from '@/features/report/site-toolbar'
 import { useMayManage } from '@/features/sites/site-general-pane'
-import { ApiError, api, toRecords, unwrap, useStats } from '@/lib/api/client'
+import { ApiError, api, type Site, toRecords, unwrap, useStats } from '@/lib/api/client'
 import { dimensionName } from '@/lib/areas'
 import { type Comparability, checkComparability, computeDelta } from '@/lib/compare'
 import { dayKey, eachDay, ymd } from '@/lib/dates'
@@ -51,6 +51,8 @@ import {
   useFunnelHeadlines,
   useFunnelRun,
   useFunnels,
+  useGoalsOf,
+  useSiteName,
 } from './funnels-api'
 
 const BREAKDOWNS = ['channel', 'device_type', 'country', 'entry_page'] as const
@@ -110,11 +112,12 @@ function useComparability(): Comparability | undefined {
     missingDays: days.filter((d) => !withData.has(d)),
   }
 }
-
-/** Goal id → name, for goal steps. */
-function useGoalName(siteId: number) {
-  const goals = useGoals(siteId).data
-  return (id: number) => goals?.find((g) => g.id === id)?.name
+/** Goal id → name, for goal steps (a group's goals are its members'). */
+function useGoalName(site: Site) {
+  const group = site.kind === 'group'
+  const goals = useGoals(group ? undefined : site.id).data
+  const memberGoals = useGoalsOf(group ? (site.site_ids ?? []) : [])
+  return (id: number) => (group ? memberGoals.get(id) : goals?.find((g) => g.id === id))?.name
 }
 
 /** Funnels area (Conversions group): the site's funnels with this period's conversion, templates when empty. */
@@ -137,7 +140,7 @@ export function FunnelsPage() {
         replace: true,
       })
   }, [search.action, navigate])
-  const goalName = useGoalName(site.id)
+  const goalName = useGoalName(site)
   const all = funnels.data ?? []
   const visible = all.filter((f) => f.archived === (status === 'archived'))
   const archivedCount = all.filter((f) => f.archived).length
@@ -362,7 +365,8 @@ export function FunnelDetail({ funnelId }: { funnelId: number }) {
   const funnels = useFunnels(site.id)
   const canEdit = useMayManage('funnels:write')
   const navigate = useNavigate()
-  const goalName = useGoalName(site.id)
+  const goalName = useGoalName(site)
+  const siteName = useSiteName(site)
   const url = useSearch({ strict: false }) as { breakdown?: string; view?: string }
   const breakdown = BREAKDOWNS.find((b) => b === url.breakdown)
   const view = url.view === 'table' ? 'table' : 'chart'
@@ -621,7 +625,7 @@ export function FunnelDetail({ funnelId }: { funnelId: number }) {
                 <NoDataEmpty />
               ) : entered === 0 ? (
                 <EmptyState title={t('Nobody reached step 1 in this period')} className="px-0">
-                  {stepRule(funnel.steps[0] as Funnel['steps'][number], goalName)}
+                  {stepRule(funnel.steps[0] as Funnel['steps'][number], goalName, siteName)}
                 </EmptyState>
               ) : (
                 <div className={run.isFetching ? 'opacity-60 transition-opacity' : undefined}>
@@ -632,6 +636,7 @@ export function FunnelDetail({ funnelId }: { funnelId: number }) {
                       animate={!animated.current}
                       unit={unit}
                       goalName={goalName}
+                      siteName={siteName}
                       comparisonLabel={comparisonLabel}
                       comparability={comparability}
                       open={gap}
@@ -710,6 +715,7 @@ function StepsTable({
   /** §3: the Previous column hides when the comparison fails the trust rules. */
   comparable: boolean
 }) {
+  const siteName = useSiteName(useSite().site)
   type R = FunnelResult['steps'][number] & { i: number }
   const rows: R[] = result.steps.map((s, i) => ({ ...s, i }))
   const prev = comparable ? result.previous?.steps : undefined
@@ -719,7 +725,7 @@ function StepsTable({
       header: t('Step'),
       kind: 'dimension',
       value: (s) => s.i,
-      title: (s) => stepRule(s, goalName),
+      title: (s) => stepRule(s, goalName, siteName),
       render: (s) => `${s.i + 1}. ${stepName(s, goalName)}`,
     },
     {
@@ -796,6 +802,7 @@ function DropOff({
   goalName: (id: number) => string | undefined
 }) {
   const { site, base, period, search } = useSite()
+  const siteName = useSiteName(site)
   const page = step.type === 'path_equals' ? step.value : undefined
   const q = useQuery({
     queryKey: ['transitions', site.id, page, period, base.filters, 5],
@@ -846,7 +853,7 @@ function DropOff({
       <div className="flex flex-col gap-2 rounded-md bg-subtle p-3">
         <p className="text-callout text-fg-muted">
           {t("{stepRule} is not a single page, so next pages can't be listed here.", {
-            stepRule: stepRule(step, goalName),
+            stepRule: stepRule(step, goalName, siteName),
           })}
         </p>
         {links}

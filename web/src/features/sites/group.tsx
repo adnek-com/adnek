@@ -17,23 +17,25 @@ import {
 } from '@/components/ui/dialog'
 import { Field, Input } from '@/components/ui/input'
 import { toast } from '@/components/ui/toast'
-import { errorText } from '@/features/iam/api'
+import { errorText, useCurrentOrg } from '@/features/iam/api'
 import { useSite } from '@/features/report/site-context'
 import { type Site, toRecords, useSites, useStats } from '@/lib/api/client'
+import { trackedSites } from '@/lib/features'
 import { formatMetric } from '@/lib/format'
 import { t } from '@/lib/i18n'
 import { toFraction, useMetricInfo } from '@/lib/metrics'
-import { timeZoneOptions } from '../sites/sites-api'
-import { useSaveRollup } from './explore-api'
+import { timeZoneOptions, useSaveGroup } from './sites-api'
 
-/** The tracked sites a roll-up may contain: no roll-ups in roll-ups. */
-const tracked = (sites: Site[] | undefined) => (sites ?? []).filter((s) => s.kind !== 'group')
+/** The websites and apps a group may contain: no groups in groups. */
+const tracked = trackedSites<Site>
 
-/** "Roll-up · 3 sites": what a roll-up shows where a site shows its domain. */
-export const rollupLabel = (s: Site) =>
-  s.kind === 'group' ? t('Roll-up · {length} sites', { length: s.site_ids?.length ?? 0 }) : s.domain
+/** What a group shows where a website or app shows its domain: "Group · 3 websites and apps". */
+export const siteCaption = (s: Site) =>
+  s.kind === 'group'
+    ? t('Group · {count} websites and apps', { count: s.site_ids?.length ?? 0 })
+    : s.domain
 
-/** Checkbox list of the org's tracked sites (one org: the roll-up's). */
+/** Checkbox list of the organization's websites and apps (the group's organization). */
 function MembersField({
   orgId,
   value,
@@ -73,32 +75,48 @@ function MembersField({
       </ul>
       <p className="text-callout text-fg-muted">
         {t(
-          "At least 2. Day boundaries use the roll-up's time zone; revenue adds up only across sites with the same currency.",
+          "At least 2. Days follow the group's time zone; revenue adds up only across websites and apps with the same currency.",
         )}
       </p>
     </fieldset>
   )
 }
 
-/** All sites › "New roll-up": name and members; time zone and currency default to the first site. */
-export function NewRollupButton() {
-  const sites = tracked(useSites().data)
+/** Whether "New group" applies: the organization has at least two websites or apps. */
+export const canGroup = (sites: Site[] | undefined) => tracked(sites).length >= 2
+
+/** All websites and apps › "New group" (the switcher has "New group…" too). */
+export function NewGroupButton() {
   const [open, setOpen] = useState(false)
-  if (sites.length < 2) return null
+  if (!canGroup(useSites().data)) return null
   return (
     <>
-      <Button onClick={() => setOpen(true)}>{t('New roll-up')}</Button>
-      <Dialog open={open} onOpenChange={setOpen}>
-        {open && <NewRollupForm sites={sites} onDone={() => setOpen(false)} />}
-      </Dialog>
+      <Button onClick={() => setOpen(true)}>{t('New group')}</Button>
+      <NewGroupDialog open={open} onOpenChange={setOpen} />
     </>
   )
 }
 
-function NewRollupForm({ sites, onDone }: { sites: Site[]; onDone: () => void }) {
+/** Name and members; time zone and currency default to the first member. */
+export function NewGroupDialog({
+  open,
+  onOpenChange,
+}: {
+  open: boolean
+  onOpenChange: (open: boolean) => void
+}) {
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      {open && <NewGroupForm onDone={() => onOpenChange(false)} />}
+    </Dialog>
+  )
+}
+
+function NewGroupForm({ onDone }: { onDone: () => void }) {
   const navigate = useNavigate()
-  const save = useSaveRollup()
-  const orgId = sites[0]?.org_id ?? 0
+  const save = useSaveGroup()
+  const sites = tracked(useSites().data)
+  const orgId = useCurrentOrg()?.id ?? sites[0]?.org_id ?? 0
   const [name, setName] = useState('')
   const [members, setMembers] = useState<number[]>([])
   const ok = name.trim() !== '' && members.length >= 2
@@ -107,7 +125,7 @@ function NewRollupForm({ sites, onDone }: { sites: Site[]; onDone: () => void })
     if (!ok) return
     try {
       const r = await save.mutateAsync({ org_id: orgId, name: name.trim(), site_ids: members })
-      toast({ title: t('Roll-up “{name}” created', { name: r.name }), tone: 'success' })
+      toast({ title: t('Group “{name}” created', { name: r.name }), tone: 'success' })
       onDone()
       navigate({ to: '/sites/$siteId', params: { siteId: String(r.id) } })
     } catch {
@@ -117,11 +135,9 @@ function NewRollupForm({ sites, onDone }: { sites: Site[]; onDone: () => void })
   return (
     <DialogContent>
       <DialogHeader>
-        <DialogTitle>{t('New roll-up')}</DialogTitle>
+        <DialogTitle>{t('New group')}</DialogTitle>
         <DialogDescription>
-          {t(
-            "One set of reports for several sites, e.g. a client's portfolio. Nothing is tracked twice.",
-          )}
+          {t('One set of reports for several websites and apps. Nothing is tracked twice.')}
         </DialogDescription>
       </DialogHeader>
       <form onSubmit={submit} className="flex flex-col gap-4" noValidate>
@@ -135,7 +151,7 @@ function NewRollupForm({ sites, onDone }: { sites: Site[]; onDone: () => void })
             {t('Cancel')}
           </Button>
           <Button type="submit" variant="primary" loading={save.isPending} disabled={!ok}>
-            {t('Create roll-up')}
+            {t('Create group')}
           </Button>
         </DialogFooter>
       </form>
@@ -144,10 +160,10 @@ function NewRollupForm({ sites, onDone }: { sites: Site[]; onDone: () => void })
 }
 
 /**
- * Settings › General of a roll-up: name, time zone and members (no domain, no data collection).
- * `danger` is the site pane's delete zone (deleting a roll-up keeps its sites and their data).
+ * Settings › General of a group: name, time zone and members (no domain, no data collection).
+ * `danger` is the delete zone (deleting a group keeps its websites, apps and their data).
  */
-export function RollupGeneralPane({
+export function GroupGeneralPane({
   site,
   canManage,
   danger,
@@ -156,7 +172,7 @@ export function RollupGeneralPane({
   canManage: boolean
   danger?: React.ReactNode
 }) {
-  const save = useSaveRollup()
+  const save = useSaveGroup()
   const stored = {
     name: site.name,
     timezone: site.timezone || 'UTC',
@@ -168,7 +184,7 @@ export function RollupGeneralPane({
     form.members.every((m) => stored.members.includes(m))
   const dirty = form.name !== stored.name || form.timezone !== stored.timezone || !sameMembers
   const invalid = form.name.trim() === '' || form.members.length < 2
-  const group = useDirtyGroup(t('Roll-up'), {
+  const group = useDirtyGroup(t('Group'), {
     dirty,
     invalid,
     saving: save.isPending,
@@ -197,7 +213,7 @@ export function RollupGeneralPane({
       readOnly={!canManage}
       banner={save.isError && <Banner tone="danger">{errorText(save.error)}</Banner>}
     >
-      <Group id="rollup-details" title={t('Roll-up')}>
+      <Group id="group-details" title={t('Group')}>
         {canManage ? (
           <>
             <Row label={t('Name')}>
@@ -211,7 +227,7 @@ export function RollupGeneralPane({
             </Row>
             <Row
               label={t('Time zone')}
-              description={t('Day boundaries of every report, for all its sites.')}
+              description={t('Day boundaries of every report, for all its websites and apps.')}
             >
               <Combobox
                 label={t('Time zone')}
@@ -253,8 +269,8 @@ export function RollupGeneralPane({
 
 const PORTFOLIO = ['visitors', 'visits', 'pageviews', 'bounce_rate']
 
-/** A roll-up's Overview starts with its sites side by side (the agency portfolio, §6). */
-export function RollupSitesCard() {
+/** A group's Overview starts with its websites and apps side by side. */
+export function GroupSitesCard() {
   const { site, sites, base, period } = useSite()
   const info = useMetricInfo()
   const navigate = useNavigate()
@@ -268,7 +284,7 @@ export function RollupSitesCard() {
         <CardTitle>{t('Websites and apps')}</CardTitle>
       </CardHeader>
       <DataTable
-        caption={t('Sites of {name}', { name: site.name })}
+        caption={t('Websites and apps of {name}', { name: site.name })}
         rows={rows}
         rowId={(r) => String(r.site)}
         loading={q.isPending}

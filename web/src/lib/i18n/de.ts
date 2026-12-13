@@ -101,8 +101,6 @@ export const de: Catalog = {
   'About this app': 'Über diese App',
   'Delete app': 'App löschen',
   'Delete app…': 'App löschen …',
-  'Delete roll-up': 'Roll-up löschen',
-  'Delete roll-up…': 'Roll-up löschen …',
   Scope: 'Bereich',
   Breadcrumb: 'Brotkrumen',
   'Add row': 'Zeile hinzufügen',
@@ -505,7 +503,6 @@ export const de: Catalog = {
   'Exported the instance audit log': 'Instanz-Audit-Log exportiert',
   'Made someone an instance admin': 'Person zum Instanz-Admin gemacht',
   'Removed an instance admin': 'Instanz-Admin entfernt',
-  'Added a roll-up': 'Roll-up hinzugefügt',
   'Organization #{org_id} (deleted)': 'Organisation #{org_id} (gelöscht)',
   'All actions': 'Alle Aktionen',
   Invitations: 'Einladungen',
@@ -1267,7 +1264,6 @@ export const de: Catalog = {
   'vs custom range': 'ggü. eigenem Zeitraum',
   'Previous period': 'Vorperiode',
   'Same period last year': 'Vorjahreszeitraum',
-  'Roll-ups have no features of their own': 'Roll-ups haben keine eigenen Funktionen',
   'Update the snippet on your website to apply it.':
     'Das Snippet auf der Website aktualisieren, damit es wirkt.',
   'Its data is still collected.': 'Die Daten werden weiterhin erfasst.',
@@ -1311,8 +1307,6 @@ export const de: Catalog = {
     'Die Währung steht nach dem Hinzufügen fest. Vergleiche reichen nie vor das erste Ereignis zurück.',
   'Copied to clipboard': 'In die Zwischenablage kopiert',
   'Delete website': 'Website löschen',
-  'Deletes the roll-up {name}. Its sites and their data stay.':
-    'Löscht das Roll-up {name}. Seine Websites und deren Daten bleiben.',
   'Deletes {name} with its goals, settings and all collected data.':
     'Löscht {name} mit Zielen, Einstellungen und allen erfassten Daten.',
   'Delete website…': 'Website löschen …',
@@ -1372,8 +1366,6 @@ export const de: Catalog = {
     '{name} zählt {host} bereits: dort sein Snippet einfügen, dann funktionieren Journeys, Trichter und Übergänge über beide hinweg.',
   'Add {host} as a host of {name}: journeys, funnels and transitions then work across both.':
     '{host} als Host von {name} hinzufügen: Journeys, Trichter und Übergänge funktionieren dann über beide hinweg.',
-  'A separate website gets its own permissions and reports; combine them later with a roll-up.':
-    'Eine separate Website erhält eigene Berechtigungen und Berichte; später lassen sie sich per Roll-up kombinieren.',
   'Add to {name}': 'Zu {name} hinzufügen',
   'Create a separate website': 'Separate Website anlegen',
   'What can an {role} do?': 'Was darf {role}?',
@@ -1405,7 +1397,6 @@ export const de: Catalog = {
   'Updated {ago} · ': 'Aktualisiert {ago} · ',
   ' · {filterCount} filters': ' · {filterCount} Filter',
   ' · {filterCount} filter': ' · {filterCount} Filter',
-  'Roll-up · {length} sites': 'Roll-up · {length} Websites',
   'Duplicate: merged when you save.': 'Duplikat: wird beim Speichern zusammengeführt.',
   'Ctrl S': 'Strg S',
   '{What} copied to the clipboard': '{What} in die Zwischenablage kopiert',
@@ -1904,17 +1895,6 @@ export const de: Catalog = {
   Rising: 'Steigend',
   Falling: 'Fallend',
   New: 'Neu',
-  "At least 2. Day boundaries use the roll-up's time zone; revenue adds up only across sites with the same currency.":
-    'Mindestens 2. Tagesgrenzen folgen der Zeitzone des Roll-ups; Umsatz wird nur über Websites mit gleicher Währung summiert.',
-  'New roll-up': 'Neues Roll-up',
-  'Roll-up “{name}” created': 'Roll-up „{name}“ angelegt',
-  "One set of reports for several sites, e.g. a client's portfolio. Nothing is tracked twice.":
-    'Ein Satz Berichte für mehrere Websites, z. B. das Portfolio eines Kunden. Nichts wird doppelt erfasst.',
-  'Create roll-up': 'Roll-up anlegen',
-  'Roll-up': 'Roll-up',
-  'Day boundaries of every report, for all its sites.':
-    'Tagesgrenzen jedes Berichts, für alle seine Websites.',
-  'Sites of {name}': 'Websites von {name}',
   'Export cut at 10,000 rows': 'Export bei 10.000 Zeilen abgeschnitten',
   'Narrow the date range or add a filter to export the rest.':
     'Zeitraum eingrenzen oder Filter hinzufügen, um den Rest zu exportieren.',
@@ -2017,45 +1997,11 @@ export const de: Catalog = {
   Completed: 'Abgeschlossen',
   'Funnels of {name}': 'Trichter von {name}',
   'Open funnel': 'Trichter öffnen',
-  '{name}: funnels': '{name}: Trichter',
-  'Funnels · {count}': 'Trichter · {count}',
-  'Any page': 'Beliebige Seite',
-  'Step {i} site': 'Schritt {i} Website',
   '14 days': '14 Tage',
   '30 days': '30 Tage',
   people: 'Personen',
-  'Counts people across {name}.': 'Zählt Personen über {name}.',
   'Within {window}': 'Zeitlimit: {window}',
-  'Use at most 1,024 characters.': 'Höchstens 1.024 Zeichen.',
-  'With cookieless sharing only, steps on different sites join only on the same day.':
-    'Nur mit cookieloser Zuordnung werden Schritte auf verschiedenen Websites nur am selben Tag verknüpft.',
-  'Cross-site funnels show where people leave a path across your sites':
-    'Websiteübergreifende Trichter zeigen, wo Personen einen Weg über mehrere Websites abbrechen',
-  'Steps can be on different sites of {name}, e.g. an article on the blog, then a purchase in the shop.':
-    'Schritte können auf verschiedenen Websites von {name} liegen, z. B. ein Artikel im Blog, dann ein Kauf im Shop.',
-  "Cross-site funnels couldn't load.":
-    'Websiteübergreifende Trichter konnten nicht geladen werden.',
-  'Conversion = completed ÷ entered, for people in the selected period.':
-    'Conversion = abgeschlossen ÷ eingestiegen, für Personen im gewählten Zeitraum.',
-  "The group started on {date}. Before that, steps on different sites can't be joined, so earlier days undercount.":
-    'Die Gruppe besteht seit {date}. Davor lassen sich Schritte auf verschiedenen Websites nicht verknüpfen; frühere Tage zählen zu wenig.',
-  'Cross-site funnels cover at most 92 days. Choose a shorter period.':
-    'Websiteübergreifende Trichter umfassen höchstens 92 Tage. Kürzeren Zeitraum wählen.',
-  'A step uses a site or goal that is no longer in this group.':
-    'Ein Schritt nutzt eine Website oder ein Ziel, die nicht mehr zur Gruppe gehören.',
-  "This group includes sites you can't read": 'Diese Gruppe enthält Websites ohne Lesezugriff',
-  'Ask an admin for access to all of its sites.':
-    'Zugriff auf alle ihre Websites bei einem Admin anfragen.',
-  'It was deleted or belongs to another group.':
-    'Er wurde gelöscht oder gehört zu einer anderen Gruppe.',
-  'Its cross-site funnels are deleted too.':
-    'Ihre websiteübergreifenden Trichter werden ebenfalls gelöscht.',
   '{name} created': '{name} angelegt',
-  '{name} deleted': '{name} gelöscht',
-  'Paused for {map}: its new visits no longer join across sites.':
-    'Pausiert für {map}: neue Besuche dort werden nicht mehr websiteübergreifend verknüpft.',
-  'e.g. Blog to purchase': 'z. B. Blog bis Kauf',
-  'e.g. Read article': 'z. B. Artikel gelesen',
   'No archived funnels': 'Keine archivierten Trichter',
   'Conversion = completed ÷ entered, for visits in the selected period.':
     'Conversion = abgeschlossen ÷ eingetreten, für Besuche im gewählten Zeitraum.',
@@ -2166,9 +2112,6 @@ export const de: Catalog = {
   Channels: 'Kanäle',
   'Entry pages': 'Einstiegsseiten',
   'Conversions by {dimensionName}': 'Conversions nach {dimensionName}',
-  'Created a site group': 'Website-Gruppe angelegt',
-  'Changed a site group': 'Website-Gruppe geändert',
-  'Deleted a site group': 'Website-Gruppe gelöscht',
   '{name} · conversions': '{name} · Conversions',
   Alert: 'Alarm',
   Notifies: 'Benachrichtigt',
@@ -2729,8 +2672,6 @@ export const de: Catalog = {
     'Es wird für alle in der Organisation entfernt. Links mit seinem Filter funktionieren weiter.',
   'Links with its filter keep working.': 'Links mit seinem Filter funktionieren weiter.',
   'Delete segment': 'Segment löschen',
-  'Links between {crossDomain} continue consented visits (site group {name}).':
-    'Links zwischen {crossDomain} setzen Besuche mit Einwilligung fort (Website-Gruppe {name}).',
   'Custom range…': 'Eigener Zeitraum …',
   'Compare with a custom range': 'Mit eigenem Zeitraum vergleichen',
   Compare: 'Vergleichen',
@@ -2752,75 +2693,18 @@ export const de: Catalog = {
   '{name} → {name2}: {people}, {outlinks} steps.':
     '{name} → {name2}: {people}, {outlinks} Schritte.',
   '{name}: {visits} visitors, {value}.': '{name}: {visits} Besucher, {value}.',
-  '{name}: journeys across sites': '{name}: websiteübergreifende Journeys',
-  '{name}, people across sites': '{name}, Personen über Websites hinweg',
-  'Distinct visitors over all sites of the group, each counted once.':
-    'Eindeutige Besucher über alle Websites der Gruppe, jeder einmal gezählt.',
-  'Visitors per site added up: a person on two sites counts twice.':
-    'Besucher pro Website addiert: Eine Person auf zwei Websites zählt doppelt.',
-  'People seen on at least two sites of the group in this period.':
-    'Personen, die in diesem Zeitraum auf mindestens zwei Websites der Gruppe waren.',
-  'Journeys between the sites': 'Journeys zwischen den Websites',
   'The journeys couldn’t load.': 'Die Journeys konnten nicht geladen werden.',
-  'Nobody moved between these sites in this period.':
-    'In diesem Zeitraum ist niemand zwischen diesen Websites gewechselt.',
-  'People who went from one site to another':
-    'Personen, die von einer Website zu einer anderen gingen',
   People: 'Personen',
   'Assisted conversions': 'Unterstützte Conversions',
-  'No conversion on one site followed a visit to another within {window_days} days.':
-    'Keine Conversion auf einer Website folgte binnen {window_days} Tagen auf einen Besuch einer anderen.',
-  'Conversions on one site whose visitor visited another site before':
-    'Conversions auf einer Website, deren Besucher vorher eine andere Website besucht hat',
   'Visited first': 'Zuerst besucht',
   'Converted on': 'Konvertiert auf',
-  'Share: of the converting visits on that site. Visits up to {window_days} days before count.':
-    'Anteil: an den konvertierenden Besuchen dieser Website. Besuche bis zu {window_days} Tage vorher zählen.',
   Cookieless: 'Ohne Cookies',
   Consented: 'Mit Einwilligung',
-  'Estimated across sites, same day only': 'Websiteübergreifend geschätzt, nur am selben Tag',
-  'Estimated across sites (same day only), exact for {exact}':
-    'Websiteübergreifend geschätzt (nur am selben Tag), exakt für {exact}',
-  'Joined across sites for {exact}': 'Websiteübergreifend verknüpft für {exact}',
-  'Site visitors': 'Besucher der Websites',
-  'On 2+ sites': 'Auf 2+ Websites',
-  'Converting visits on one site that followed a visit to another site of the group.':
-    'Besuche mit Conversion auf einer Website, denen ein Besuch auf einer anderen Website der Gruppe vorausging.',
-  'Paused for {map}': 'Pausiert für {map}',
   Sharing: 'Teilen',
-  'Sites of one controller that share visitor identity, so journeys across them become visible. Off unless you create a group.':
-    'Websites eines Verantwortlichen, die die Besucheridentität teilen, sodass Journeys über sie hinweg sichtbar werden. Aus, solange keine Gruppe angelegt ist.',
   'New group': 'Neue Gruppe',
-  'Not available for sites with the CNIL exemption or Strict EU preset. Data stored before a site joined keeps its own visitor ids.':
-    'Nicht verfügbar für Websites mit der Vorgabe CNIL-Ausnahme oder Strikt EU. Daten von vor dem Beitritt einer Website behalten ihre eigenen Besucher-IDs.',
   'Edit…': 'Bearbeiten …',
-  'No site groups': 'Keine Website-Gruppen',
-  'Group sites of the same controller to see people move between them, e.g. from a blog to a shop.':
-    'Websites desselben Verantwortlichen gruppieren, um zu sehen, wie Personen zwischen ihnen wechseln, z. B. vom Blog in den Shop.',
-  'Its sites stop sharing visitor identity within a minute. Data already stored keeps its ids.':
-    'Ihre Websites teilen binnen einer Minute keine Besucheridentität mehr. Bereits gespeicherte Daten behalten ihre IDs.',
   'Delete group': 'Gruppe löschen',
-  'Cookieless visitors (estimated)': 'Besucher ohne Cookies (geschätzt)',
-  'Same network and browser on the same day count as one person across the sites.':
-    'Gleiches Netz und gleicher Browser am selben Tag zählen websiteübergreifend als eine Person.',
   'Consented visitors': 'Besucher mit Einwilligung',
-  'Links between the sites carry the consented visitor id. Update the snippet on every site.':
-    'Links zwischen den Websites tragen die eingewilligte Besucher-ID. Das Snippet auf jeder Website aktualisieren.',
-  'The same user id is one person on every site. Only on sites that keep user IDs.':
-    'Dieselbe User-ID ist auf jeder Website eine Person. Nur auf Websites, die User-IDs behalten.',
-  'In “{name}”': 'In „{name}“',
-  'Enter a name, e.g. Acme network.': 'Namen eingeben, z. B. Acme-Netzwerk.',
-  'Choose at least 2 sites.': 'Mindestens 2 Websites wählen.',
-  'Turn on at least one.': 'Mindestens eine einschalten.',
-  'Confirm this to share visitor identity.': 'Dies bestätigen, um die Besucheridentität zu teilen.',
-  'New site group': 'Neue Website-Gruppe',
-  'The sites share visitor identity, so reports show people moving between them.':
-    'Die Websites teilen die Besucheridentität, Berichte zeigen also, wie Personen zwischen ihnen wechseln.',
-  'e.g. Acme network': 'z. B. Acme-Netzwerk',
-  'These sites belong to the same controller': 'Diese Websites gehören zum selben Verantwortlichen',
-  'One data controller under GDPR, whose privacy notice covers combining visits across these sites. Recorded in the audit log.':
-    'Ein Verantwortlicher im Sinne der DSGVO, dessen Datenschutzhinweis das Zusammenführen von Besuchen über diese Websites abdeckt. Wird im Audit-Log festgehalten.',
-  'Save group': 'Gruppe speichern',
   'Create group': 'Gruppe anlegen',
   'Property key': 'Eigenschaftsschlüssel',
   'Name the custom properties your website or app sends with its events and pageviews. Reports show them under Traffic › Custom dimensions, including past data.':
@@ -3693,4 +3577,88 @@ export const de: Catalog = {
   minus: 'minus',
   '* stands for any characters, e.g. {example}. Case-sensitive.':
     '* steht für beliebige Zeichen, z. B. {example}. Groß- und Kleinschreibung zählt.',
+  // groups, "Recognize visitors across websites and apps", journeys (terminology.md, 0.1.0)
+  'Group · {count} websites and apps': 'Gruppe · {count} Websites und Apps',
+  'Group “{name}” created': 'Gruppe „{name}“ angelegt',
+  'New group…': 'Neue Gruppe …',
+  'Delete group…': 'Gruppe löschen …',
+  'Added a group': 'Gruppe hinzugefügt',
+  'One set of reports for several websites and apps. Nothing is tracked twice.':
+    'Gemeinsame Berichte für mehrere Websites und Apps. Nichts wird doppelt erfasst.',
+  "At least 2. Days follow the group's time zone; revenue adds up only across websites and apps with the same currency.":
+    'Mindestens 2. Tage folgen der Zeitzone der Gruppe; Umsatz wird nur über Websites und Apps mit derselben Währung addiert.',
+  'Day boundaries of every report, for all its websites and apps.':
+    'Tagesgrenzen jedes Berichts, für alle ihre Websites und Apps.',
+  'Deletes the group {name}. Its websites, apps and their data stay.':
+    'Löscht die Gruppe {name}. Ihre Websites, Apps und deren Daten bleiben.',
+  'Websites and apps of {name}': 'Websites und Apps von {name}',
+  'A separate website gets its own permissions and reports; combine them later in a group.':
+    'Eine eigene Website bekommt eigene Berechtigungen und Berichte; später lassen sie sich in einer Gruppe zusammenfassen.',
+  'Recognize visitors across websites and apps':
+    'Besucher über Websites und Apps hinweg wiedererkennen',
+  'Moved shared visitor identity to the organization setting':
+    'Gemeinsame Besucheridentität in die Organisationseinstellung übernommen',
+  'Recognizing visitors across websites and apps needs a review':
+    'Wiedererkennen von Besuchern über Websites und Apps muss geprüft werden',
+  'Changed recognizing visitors across websites and apps':
+    'Wiedererkennen von Besuchern über Websites und Apps geändert',
+  'Cookieless visitors': 'Besucher ohne Cookies',
+  'Same network and browser on the same day count as one visitor. An estimate.':
+    'Gleiches Netz und gleicher Browser am selben Tag zählen als ein Besucher. Eine Schätzung.',
+  'Links between your websites carry the visitor id of people who consented.':
+    'Links zwischen den eigenen Websites tragen die Besucher-ID von Personen mit Einwilligung.',
+  'The same user ID is one person wherever user IDs are kept.':
+    'Dieselbe User-ID ist überall eine Person, wo User-IDs behalten werden.',
+  'All websites and apps of {name} belong to one data controller':
+    'Alle Websites und Apps von {name} gehören zu einem Verantwortlichen',
+  'Needed to turn this on. Saved with your name in the audit log.':
+    'Nötig zum Einschalten. Wird mit Namen und Zeit im Audit-Log festgehalten.',
+  'One data controller': 'Ein Verantwortlicher',
+  'Confirm this to turn it on.': 'Zum Einschalten bestätigen.',
+  'Confirmed by {name}': 'Bestätigt von {name}',
+  'Groups and All websites and apps then count each person once. Data stored earlier keeps its own visitor ids.':
+    'Gruppen und Alle Websites und Apps zählen dann jede Person einmal. Früher gespeicherte Daten behalten ihre eigenen Besucher-IDs.',
+  'Paused for {names}: the CNIL exemption and Strict EU don’t allow recognizing visitors across websites.':
+    'Pausiert für {names}: CNIL-Ausnahme und Strikt EU erlauben kein websiteübergreifendes Wiedererkennen.',
+  'Turned off, a website or app keeps its own visitor ids.':
+    'Ausgeschaltet behält eine Website oder App ihre eigenen Besucher-IDs.',
+  'Paused: {preset}': 'Pausiert: {preset}',
+  Included: 'Einbezogen',
+  'Not included': 'Nicht einbezogen',
+  '{name} included': '{name} einbezogen',
+  '{name} not included': '{name} nicht einbezogen',
+  'Links between {crossDomain} continue consented visits. Set in Organization › Privacy.':
+    'Links zwischen {crossDomain} setzen Besuche mit Einwilligung fort. Einstellbar unter Organisation › Datenschutz.',
+  'Estimated, same day only': 'Geschätzt, nur am selben Tag',
+  'Estimated (same day only), exact for {exact}':
+    'Geschätzt (nur am selben Tag), genau für {exact}',
+  'Recognized for {exact}': 'Wiedererkannt für {exact}',
+  'People across websites and apps': 'Personen über Websites und Apps',
+  '{link} is off, so each website and app counts its own visitors.':
+    '{link} ist aus, daher zählt jede Website und App ihre eigenen Besucher.',
+  'Distinct visitors over all websites and apps of the group, each counted once.':
+    'Verschiedene Besucher über alle Websites und Apps der Gruppe, jeder einmal gezählt.',
+  'Summed visitors': 'Summierte Besucher',
+  'Visitors of each website and app added up: a person on two counts twice.':
+    'Besucher jeder Website und App addiert: Eine Person auf zweien zählt doppelt.',
+  'On two or more': 'Auf zwei oder mehr',
+  'People seen on at least two websites or apps of the group in this period.':
+    'Personen, die in diesem Zeitraum auf mindestens zwei Websites oder Apps der Gruppe waren.',
+  'Converting visits that followed a visit to another website or app of the group.':
+    'Konvertierende Besuche nach einem Besuch auf einer anderen Website oder App der Gruppe.',
+  Journeys: 'Wege',
+  'Nobody moved between these websites and apps in this period.':
+    'In diesem Zeitraum ist niemand zwischen diesen Websites und Apps gewechselt.',
+  'People who went from one website or app to another':
+    'Personen, die von einer Website oder App zu einer anderen gewechselt sind',
+  'No conversion followed a visit to another website or app within {window_days} days.':
+    'Keine Conversion folgte innerhalb von {window_days} Tagen auf einen Besuch einer anderen Website oder App.',
+  'Conversions whose visitor came from another website or app before':
+    'Conversions, deren Besucher vorher auf einer anderen Website oder App war',
+  'Share: of the converting visits there. Visits up to {window_days} days before count.':
+    'Anteil: an den dortigen konvertierenden Besuchen. Besuche bis zu {window_days} Tage davor zählen.',
+  'Step {i} website or app': 'Schritt {i} Website oder App',
+  'Any website or app': 'Beliebige Website oder App',
+  'Recognize visitors across websites and apps is off, so steps on different websites or apps don’t join.':
+    'Besucher über Websites und Apps hinweg wiedererkennen ist aus, daher verbinden sich Schritte auf verschiedenen Websites oder Apps nicht.',
 }

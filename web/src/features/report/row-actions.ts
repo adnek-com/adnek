@@ -3,8 +3,8 @@ import { Copy, ExternalLink, Filter, FilterX, PanelRightOpen, Split } from 'luci
 import type { RowAction } from '@/components/ui/data-table'
 import { areaOfDimension } from '@/lib/areas'
 import { copyText } from '@/lib/clipboard'
+import { isAppSite } from '@/lib/features'
 import { t } from '@/lib/i18n'
-import { isAppSite } from '@/lib/modules'
 import { useSite, withChip } from './site-context'
 
 type Row = Record<string, unknown>

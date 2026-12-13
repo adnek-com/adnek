@@ -1,8 +1,8 @@
 import { Link } from '@tanstack/react-router'
 import { NavGroupHeader, NavItem } from '@/components/ui/nav-item'
 import type { Site } from '@/lib/api/client'
+import { hasFeature, useNavGroup } from '@/lib/features'
 import { t } from '@/lib/i18n'
-import { hasModule, useNavGroup } from '@/lib/modules'
 
 /** Same carry rule as the ledger: keep range, comparison and filters; drop per-page state. */
 const carry = (s: Record<string, unknown>) => ({
@@ -46,7 +46,7 @@ export function ExploreGroup({
   // Insights is a module; Explorer is core.
   const rows = ROWS.filter(
     (r) =>
-      (r.id !== 'insights' || hasModule(site, 'insights')) &&
+      (r.id !== 'insights' || hasFeature(site, 'insights')) &&
       (!filter || [r.label.toLowerCase(), 'explore', ...r.aliases].some((x) => x.includes(filter))),
   )
   const here = rows.some((r) => r.id === current)

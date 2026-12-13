@@ -129,7 +129,7 @@ describe('Audit log', () => {
     expect(within(sheet).getByText('Browser session')).toBeInTheDocument()
   })
 
-  it('labels the newer event types and roll-ups', () => {
+  it('labels the newer event types and groups', () => {
     for (const id of [
       'gdpr.exported',
       'event_webhook.created',
@@ -139,14 +139,16 @@ describe('Audit log', () => {
       'report.tested',
       'org.renamed',
       'instance.audit_viewed',
+      'cross_site.changed',
+      'cross_site.migration_needs_review',
     ])
       expect(actionLabel(id)).not.toBe(id)
     expect(eventLabel({ action: 'site.created', details: { rollup_site_ids: [1, 2] } })).toBe(
-      'Added a roll-up',
+      'Added a group',
     )
     expect(
       eventLabel({ action: 'site.created', details: { kind: 'group', site_ids: [1, 2] } }),
-    ).toBe('Added a roll-up')
+    ).toBe('Added a group')
     expect(eventLabel({ action: 'site.created', details: {} })).toBe('Added a website or app')
     expect(orgLabel({ org_id: 3, org_name: 'Beta' })).toBe('Beta')
     expect(orgLabel({ org_id: 3 })).toBe('Organization #3 (deleted)')

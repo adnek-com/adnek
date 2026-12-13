@@ -13,6 +13,7 @@ import { SiteToolbar } from '@/features/report/site-toolbar'
 import { toRecords, useStats } from '@/lib/api/client'
 import { tokensFor } from '@/lib/chart-theme'
 import { dayKey, eachDay } from '@/lib/dates'
+import { hasFeature } from '@/lib/features'
 import {
   formatCount,
   formatDay,
@@ -22,7 +23,6 @@ import {
 } from '@/lib/format'
 import { t, tr } from '@/lib/i18n'
 import { useMoreContrast } from '@/lib/media'
-import { hasModule } from '@/lib/modules'
 import { useIsDark } from '@/lib/theme'
 import { cn } from '@/lib/utils'
 
@@ -137,17 +137,17 @@ export function PerformancePage() {
           {/* UX-08: Performance is on (the snippet asks for Web Vitals), so no data means the site still
               runs an older snippet without data-vitals. Off: Settings › Features turns it on. */}
           {tr(
-            hasModule(site, 'performance')
+            hasFeature(site, 'performance')
               ? "Performance is on, but the snippet on {domain} doesn't send Web Vitals yet. Copy the current snippet from {link} and replace the old one: each page load then reports its loading, responsiveness and layout stability."
               : 'Turn on Performance in {link} and update the snippet on {domain}. Each page load then reports its loading, responsiveness and layout stability.',
             {
               link: (
                 <Link
                   to="/settings/$pane"
-                  params={{ pane: hasModule(site, 'performance') ? 'tracking' : 'features' }}
+                  params={{ pane: hasFeature(site, 'performance') ? 'tracking' : 'features' }}
                   className="text-fg underline decoration-border-input underline-offset-[3px] hover:decoration-fg"
                 >
-                  {hasModule(site, 'performance')
+                  {hasFeature(site, 'performance')
                     ? t('Settings › Tracking & snippets')
                     : t('Settings › Features')}
                 </Link>

@@ -32,8 +32,6 @@ import { Route as AppSitesSiteIdRealtimeRouteImport } from './routes/_app.sites.
 import { Route as AppSitesSiteIdReportsRouteImport } from './routes/_app.sites.$siteId.reports'
 import { Route as AppSitesSiteIdTransitionsRouteImport } from './routes/_app.sites.$siteId.transitions'
 import { Route as AppSitesSiteIdVisitsRouteImport } from './routes/_app.sites.$siteId.visits'
-import { Route as AppGroupsGroupIdFunnelsIndexRouteImport } from './routes/_app.groups.$groupId.funnels.index'
-import { Route as AppGroupsGroupIdFunnelsFunnelIdRouteImport } from './routes/_app.groups.$groupId.funnels.$funnelId'
 import { Route as AppSitesSiteIdAreaIndexRouteImport } from './routes/_app.sites.$siteId.$area.index'
 import { Route as AppSitesSiteIdAppIndexRouteImport } from './routes/_app.sites.$siteId.app.index'
 import { Route as AppSitesSiteIdAppInstallsRouteImport } from './routes/_app.sites.$siteId.app.installs'
@@ -166,18 +164,6 @@ const AppSitesSiteIdVisitsRoute = AppSitesSiteIdVisitsRouteImport.update({
   path: '/visits',
   getParentRoute: () => AppSitesSiteIdRoute,
 } as any)
-const AppGroupsGroupIdFunnelsIndexRoute =
-  AppGroupsGroupIdFunnelsIndexRouteImport.update({
-    id: '/groups/$groupId/funnels/',
-    path: '/groups/$groupId/funnels/',
-    getParentRoute: () => AppRoute,
-  } as any)
-const AppGroupsGroupIdFunnelsFunnelIdRoute =
-  AppGroupsGroupIdFunnelsFunnelIdRouteImport.update({
-    id: '/groups/$groupId/funnels/$funnelId',
-    path: '/groups/$groupId/funnels/$funnelId',
-    getParentRoute: () => AppRoute,
-  } as any)
 const AppSitesSiteIdAreaIndexRoute = AppSitesSiteIdAreaIndexRouteImport.update({
   id: '/$area/',
   path: '/$area/',
@@ -284,13 +270,11 @@ export interface FileRoutesByFullPath {
   '/sites/$siteId/transitions': typeof AppSitesSiteIdTransitionsRoute
   '/sites/$siteId/visits': typeof AppSitesSiteIdVisitsRoute
   '/sites/$siteId/': typeof AppSitesSiteIdIndexRoute
-  '/groups/$groupId/funnels/$funnelId': typeof AppGroupsGroupIdFunnelsFunnelIdRoute
   '/sites/$siteId/app/installs': typeof AppSitesSiteIdAppInstallsRoute
   '/sites/$siteId/dashboards/$dashboardId': typeof AppSitesSiteIdDashboardsDashboardIdRoute
   '/sites/$siteId/ecommerce/$view': typeof AppSitesSiteIdEcommerceViewRoute
   '/sites/$siteId/funnels/$funnelId': typeof AppSitesSiteIdFunnelsFunnelIdRoute
   '/sites/$siteId/goals/$goalId': typeof AppSitesSiteIdGoalsGoalIdRoute
-  '/groups/$groupId/funnels/': typeof AppGroupsGroupIdFunnelsIndexRoute
   '/sites/$siteId/$area/': typeof AppSitesSiteIdAreaIndexRoute
   '/sites/$siteId/app/': typeof AppSitesSiteIdAppIndexRoute
   '/sites/$siteId/dashboards/': typeof AppSitesSiteIdDashboardsIndexRoute
@@ -323,13 +307,11 @@ export interface FileRoutesByTo {
   '/sites/$siteId/transitions': typeof AppSitesSiteIdTransitionsRoute
   '/sites/$siteId/visits': typeof AppSitesSiteIdVisitsRoute
   '/sites/$siteId': typeof AppSitesSiteIdIndexRoute
-  '/groups/$groupId/funnels/$funnelId': typeof AppGroupsGroupIdFunnelsFunnelIdRoute
   '/sites/$siteId/app/installs': typeof AppSitesSiteIdAppInstallsRoute
   '/sites/$siteId/dashboards/$dashboardId': typeof AppSitesSiteIdDashboardsDashboardIdRoute
   '/sites/$siteId/ecommerce/$view': typeof AppSitesSiteIdEcommerceViewRoute
   '/sites/$siteId/funnels/$funnelId': typeof AppSitesSiteIdFunnelsFunnelIdRoute
   '/sites/$siteId/goals/$goalId': typeof AppSitesSiteIdGoalsGoalIdRoute
-  '/groups/$groupId/funnels': typeof AppGroupsGroupIdFunnelsIndexRoute
   '/sites/$siteId/$area': typeof AppSitesSiteIdAreaIndexRoute
   '/sites/$siteId/app': typeof AppSitesSiteIdAppIndexRoute
   '/sites/$siteId/dashboards': typeof AppSitesSiteIdDashboardsIndexRoute
@@ -365,13 +347,11 @@ export interface FileRoutesById {
   '/_app/sites/$siteId/transitions': typeof AppSitesSiteIdTransitionsRoute
   '/_app/sites/$siteId/visits': typeof AppSitesSiteIdVisitsRoute
   '/_app/sites/$siteId/': typeof AppSitesSiteIdIndexRoute
-  '/_app/groups/$groupId/funnels/$funnelId': typeof AppGroupsGroupIdFunnelsFunnelIdRoute
   '/_app/sites/$siteId/app/installs': typeof AppSitesSiteIdAppInstallsRoute
   '/_app/sites/$siteId/dashboards/$dashboardId': typeof AppSitesSiteIdDashboardsDashboardIdRoute
   '/_app/sites/$siteId/ecommerce/$view': typeof AppSitesSiteIdEcommerceViewRoute
   '/_app/sites/$siteId/funnels/$funnelId': typeof AppSitesSiteIdFunnelsFunnelIdRoute
   '/_app/sites/$siteId/goals/$goalId': typeof AppSitesSiteIdGoalsGoalIdRoute
-  '/_app/groups/$groupId/funnels/': typeof AppGroupsGroupIdFunnelsIndexRoute
   '/_app/sites/$siteId/$area/': typeof AppSitesSiteIdAreaIndexRoute
   '/_app/sites/$siteId/app/': typeof AppSitesSiteIdAppIndexRoute
   '/_app/sites/$siteId/dashboards/': typeof AppSitesSiteIdDashboardsIndexRoute
@@ -407,13 +387,11 @@ export interface FileRouteTypes {
     | '/sites/$siteId/transitions'
     | '/sites/$siteId/visits'
     | '/sites/$siteId/'
-    | '/groups/$groupId/funnels/$funnelId'
     | '/sites/$siteId/app/installs'
     | '/sites/$siteId/dashboards/$dashboardId'
     | '/sites/$siteId/ecommerce/$view'
     | '/sites/$siteId/funnels/$funnelId'
     | '/sites/$siteId/goals/$goalId'
-    | '/groups/$groupId/funnels/'
     | '/sites/$siteId/$area/'
     | '/sites/$siteId/app/'
     | '/sites/$siteId/dashboards/'
@@ -446,13 +424,11 @@ export interface FileRouteTypes {
     | '/sites/$siteId/transitions'
     | '/sites/$siteId/visits'
     | '/sites/$siteId'
-    | '/groups/$groupId/funnels/$funnelId'
     | '/sites/$siteId/app/installs'
     | '/sites/$siteId/dashboards/$dashboardId'
     | '/sites/$siteId/ecommerce/$view'
     | '/sites/$siteId/funnels/$funnelId'
     | '/sites/$siteId/goals/$goalId'
-    | '/groups/$groupId/funnels'
     | '/sites/$siteId/$area'
     | '/sites/$siteId/app'
     | '/sites/$siteId/dashboards'
@@ -487,13 +463,11 @@ export interface FileRouteTypes {
     | '/_app/sites/$siteId/transitions'
     | '/_app/sites/$siteId/visits'
     | '/_app/sites/$siteId/'
-    | '/_app/groups/$groupId/funnels/$funnelId'
     | '/_app/sites/$siteId/app/installs'
     | '/_app/sites/$siteId/dashboards/$dashboardId'
     | '/_app/sites/$siteId/ecommerce/$view'
     | '/_app/sites/$siteId/funnels/$funnelId'
     | '/_app/sites/$siteId/goals/$goalId'
-    | '/_app/groups/$groupId/funnels/'
     | '/_app/sites/$siteId/$area/'
     | '/_app/sites/$siteId/app/'
     | '/_app/sites/$siteId/dashboards/'
@@ -679,20 +653,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppSitesSiteIdVisitsRouteImport
       parentRoute: typeof AppSitesSiteIdRoute
     }
-    '/_app/groups/$groupId/funnels/': {
-      id: '/_app/groups/$groupId/funnels/'
-      path: '/groups/$groupId/funnels'
-      fullPath: '/groups/$groupId/funnels/'
-      preLoaderRoute: typeof AppGroupsGroupIdFunnelsIndexRouteImport
-      parentRoute: typeof AppRoute
-    }
-    '/_app/groups/$groupId/funnels/$funnelId': {
-      id: '/_app/groups/$groupId/funnels/$funnelId'
-      path: '/groups/$groupId/funnels/$funnelId'
-      fullPath: '/groups/$groupId/funnels/$funnelId'
-      preLoaderRoute: typeof AppGroupsGroupIdFunnelsFunnelIdRouteImport
-      parentRoute: typeof AppRoute
-    }
     '/_app/sites/$siteId/$area/': {
       id: '/_app/sites/$siteId/$area/'
       path: '/$area'
@@ -859,8 +819,6 @@ interface AppRouteChildren {
   AppSitesNewRoute: typeof AppSitesNewRoute
   AppSettingsIndexRoute: typeof AppSettingsIndexRoute
   AppSitesIndexRoute: typeof AppSitesIndexRoute
-  AppGroupsGroupIdFunnelsFunnelIdRoute: typeof AppGroupsGroupIdFunnelsFunnelIdRoute
-  AppGroupsGroupIdFunnelsIndexRoute: typeof AppGroupsGroupIdFunnelsIndexRoute
 }
 
 const AppRouteChildren: AppRouteChildren = {
@@ -870,8 +828,6 @@ const AppRouteChildren: AppRouteChildren = {
   AppSitesNewRoute: AppSitesNewRoute,
   AppSettingsIndexRoute: AppSettingsIndexRoute,
   AppSitesIndexRoute: AppSitesIndexRoute,
-  AppGroupsGroupIdFunnelsFunnelIdRoute: AppGroupsGroupIdFunnelsFunnelIdRoute,
-  AppGroupsGroupIdFunnelsIndexRoute: AppGroupsGroupIdFunnelsIndexRoute,
 }
 
 const AppRouteWithChildren = AppRoute._addFileChildren(AppRouteChildren)

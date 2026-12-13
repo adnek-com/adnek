@@ -102,8 +102,6 @@ export const en = {
   'About this app': 'About this app',
   'Delete app': 'Delete app',
   'Delete app…': 'Delete app…',
-  'Delete roll-up': 'Delete roll-up',
-  'Delete roll-up…': 'Delete roll-up…',
   Scope: 'Scope',
   Breadcrumb: 'Breadcrumb',
   'Add row': 'Add row',
@@ -509,7 +507,6 @@ export const en = {
   'Exported the instance audit log': 'Exported the instance audit log',
   'Made someone an instance admin': 'Made someone an instance admin',
   'Removed an instance admin': 'Removed an instance admin',
-  'Added a roll-up': 'Added a roll-up',
   'Organization #{org_id} (deleted)': 'Organization #{org_id} (deleted)',
   'All actions': 'All actions',
   Invitations: 'Invitations',
@@ -1259,7 +1256,6 @@ export const en = {
   'vs custom range': 'vs custom range',
   'Previous period': 'Previous period',
   'Same period last year': 'Same period last year',
-  'Roll-ups have no features of their own': 'Roll-ups have no features of their own',
   'Update the snippet on your website to apply it.':
     'Update the snippet on your website to apply it.',
   'Its data is still collected.': 'Its data is still collected.',
@@ -1301,8 +1297,6 @@ export const en = {
     'The currency is fixed once added. Comparisons never reach back before the first event.',
   'Copied to clipboard': 'Copied to clipboard',
   'Delete website': 'Delete website',
-  'Deletes the roll-up {name}. Its sites and their data stay.':
-    'Deletes the roll-up {name}. Its sites and their data stay.',
   'Deletes {name} with its goals, settings and all collected data.':
     'Deletes {name} with its goals, settings and all collected data.',
   'Delete website…': 'Delete website…',
@@ -1360,8 +1354,6 @@ export const en = {
     '{name} already counts {host}: add its snippet there, and journeys, funnels and transitions work across both.',
   'Add {host} as a host of {name}: journeys, funnels and transitions then work across both.':
     'Add {host} as a host of {name}: journeys, funnels and transitions then work across both.',
-  'A separate website gets its own permissions and reports; combine them later with a roll-up.':
-    'A separate website gets its own permissions and reports; combine them later with a roll-up.',
   'Add to {name}': 'Add to {name}',
   'Create a separate website': 'Create a separate website',
   // added
@@ -1396,7 +1388,6 @@ export const en = {
   'Updated {ago} · ': 'Updated {ago} · ',
   ' · {filterCount} filters': ' · {filterCount} filters',
   ' · {filterCount} filter': ' · {filterCount} filter',
-  'Roll-up · {length} sites': 'Roll-up · {length} sites',
   'Duplicate: merged when you save.': 'Duplicate: merged when you save.',
   'Ctrl S': 'Ctrl S',
   '{What} copied to the clipboard': '{What} copied to the clipboard',
@@ -1892,17 +1883,6 @@ export const en = {
   Rising: 'Rising',
   Falling: 'Falling',
   New: 'New',
-  "At least 2. Day boundaries use the roll-up's time zone; revenue adds up only across sites with the same currency.":
-    "At least 2. Day boundaries use the roll-up's time zone; revenue adds up only across sites with the same currency.",
-  'New roll-up': 'New roll-up',
-  'Roll-up “{name}” created': 'Roll-up “{name}” created',
-  "One set of reports for several sites, e.g. a client's portfolio. Nothing is tracked twice.":
-    "One set of reports for several sites, e.g. a client's portfolio. Nothing is tracked twice.",
-  'Create roll-up': 'Create roll-up',
-  'Roll-up': 'Roll-up',
-  'Day boundaries of every report, for all its sites.':
-    'Day boundaries of every report, for all its sites.',
-  'Sites of {name}': 'Sites of {name}',
   'Export cut at 10,000 rows': 'Export cut at 10,000 rows',
   'Narrow the date range or add a filter to export the rest.':
     'Narrow the date range or add a filter to export the rest.',
@@ -2004,42 +1984,12 @@ export const en = {
   Completed: 'Completed',
   'Funnels of {name}': 'Funnels of {name}',
   'Open funnel': 'Open funnel',
-  // cross-site funnels of a site group (features/funnels/group-*)
-  '{name}: funnels': '{name}: funnels',
-  'Funnels · {count}': 'Funnels · {count}',
-  'Any page': 'Any page',
-  'Step {i} site': 'Step {i} site',
+  // funnel time limits
   '14 days': '14 days',
   '30 days': '30 days',
   people: 'people',
-  'Counts people across {name}.': 'Counts people across {name}.',
   'Within {window}': 'Within {window}',
-  'Use at most 1,024 characters.': 'Use at most 1,024 characters.',
-  'With cookieless sharing only, steps on different sites join only on the same day.':
-    'With cookieless sharing only, steps on different sites join only on the same day.',
-  'Cross-site funnels show where people leave a path across your sites':
-    'Cross-site funnels show where people leave a path across your sites',
-  'Steps can be on different sites of {name}, e.g. an article on the blog, then a purchase in the shop.':
-    'Steps can be on different sites of {name}, e.g. an article on the blog, then a purchase in the shop.',
-  "Cross-site funnels couldn't load.": "Cross-site funnels couldn't load.",
-  'Conversion = completed ÷ entered, for people in the selected period.':
-    'Conversion = completed ÷ entered, for people in the selected period.',
-  "The group started on {date}. Before that, steps on different sites can't be joined, so earlier days undercount.":
-    "The group started on {date}. Before that, steps on different sites can't be joined, so earlier days undercount.",
-  'Cross-site funnels cover at most 92 days. Choose a shorter period.':
-    'Cross-site funnels cover at most 92 days. Choose a shorter period.',
-  'A step uses a site or goal that is no longer in this group.':
-    'A step uses a site or goal that is no longer in this group.',
-  "This group includes sites you can't read": "This group includes sites you can't read",
-  'Ask an admin for access to all of its sites.': 'Ask an admin for access to all of its sites.',
-  'It was deleted or belongs to another group.': 'It was deleted or belongs to another group.',
-  'Its cross-site funnels are deleted too.': 'Its cross-site funnels are deleted too.',
   '{name} created': '{name} created',
-  '{name} deleted': '{name} deleted',
-  'Paused for {map}: its new visits no longer join across sites.':
-    'Paused for {map}: its new visits no longer join across sites.',
-  'e.g. Blog to purchase': 'e.g. Blog to purchase',
-  'e.g. Read article': 'e.g. Read article',
   'No archived funnels': 'No archived funnels',
   'Conversion = completed ÷ entered, for visits in the selected period.':
     'Conversion = completed ÷ entered, for visits in the selected period.',
@@ -2146,9 +2096,6 @@ export const en = {
   Channels: 'Channels',
   'Entry pages': 'Entry pages',
   'Conversions by {dimensionName}': 'Conversions by {dimensionName}',
-  'Created a site group': 'Created a site group',
-  'Changed a site group': 'Changed a site group',
-  'Deleted a site group': 'Deleted a site group',
   '{name} · conversions': '{name} · conversions',
   Alert: 'Alert',
   Notifies: 'Notifies',
@@ -2700,8 +2647,6 @@ export const en = {
     'It is removed for everyone in the organization. Links with its filter keep working.',
   'Links with its filter keep working.': 'Links with its filter keep working.',
   'Delete segment': 'Delete segment',
-  'Links between {crossDomain} continue consented visits (site group {name}).':
-    'Links between {crossDomain} continue consented visits (site group {name}).',
   'Custom range…': 'Custom range…',
   'Compare with a custom range': 'Compare with a custom range',
   Compare: 'Compare',
@@ -2722,74 +2667,18 @@ export const en = {
   '{name} → {name2}: {people}, {outlinks} step.': '{name} → {name2}: {people}, {outlinks} step.',
   '{name} → {name2}: {people}, {outlinks} steps.': '{name} → {name2}: {people}, {outlinks} steps.',
   '{name}: {visits} visitors, {value}.': '{name}: {visits} visitors, {value}.',
-  '{name}: journeys across sites': '{name}: journeys across sites',
-  '{name}, people across sites': '{name}, people across sites',
-  'Distinct visitors over all sites of the group, each counted once.':
-    'Distinct visitors over all sites of the group, each counted once.',
-  'Visitors per site added up: a person on two sites counts twice.':
-    'Visitors per site added up: a person on two sites counts twice.',
-  'People seen on at least two sites of the group in this period.':
-    'People seen on at least two sites of the group in this period.',
-  'Journeys between the sites': 'Journeys between the sites',
   'The journeys couldn’t load.': 'The journeys couldn’t load.',
-  'Nobody moved between these sites in this period.':
-    'Nobody moved between these sites in this period.',
-  'People who went from one site to another': 'People who went from one site to another',
   People: 'People',
   'Assisted conversions': 'Assisted conversions',
-  'No conversion on one site followed a visit to another within {window_days} days.':
-    'No conversion on one site followed a visit to another within {window_days} days.',
-  'Conversions on one site whose visitor visited another site before':
-    'Conversions on one site whose visitor visited another site before',
   'Visited first': 'Visited first',
   'Converted on': 'Converted on',
-  'Share: of the converting visits on that site. Visits up to {window_days} days before count.':
-    'Share: of the converting visits on that site. Visits up to {window_days} days before count.',
   Cookieless: 'Cookieless',
   Consented: 'Consented',
-  'Estimated across sites, same day only': 'Estimated across sites, same day only',
-  'Estimated across sites (same day only), exact for {exact}':
-    'Estimated across sites (same day only), exact for {exact}',
-  'Joined across sites for {exact}': 'Joined across sites for {exact}',
-  'Site visitors': 'Site visitors',
-  'On 2+ sites': 'On 2+ sites',
-  'Converting visits on one site that followed a visit to another site of the group.':
-    'Converting visits on one site that followed a visit to another site of the group.',
-  'Paused for {map}': 'Paused for {map}',
   Sharing: 'Sharing',
-  'Sites of one controller that share visitor identity, so journeys across them become visible. Off unless you create a group.':
-    'Sites of one controller that share visitor identity, so journeys across them become visible. Off unless you create a group.',
   'New group': 'New group',
-  'Not available for sites with the CNIL exemption or Strict EU preset. Data stored before a site joined keeps its own visitor ids.':
-    'Not available for sites with the CNIL exemption or Strict EU preset. Data stored before a site joined keeps its own visitor ids.',
   'Edit…': 'Edit…',
-  'No site groups': 'No site groups',
-  'Group sites of the same controller to see people move between them, e.g. from a blog to a shop.':
-    'Group sites of the same controller to see people move between them, e.g. from a blog to a shop.',
-  'Its sites stop sharing visitor identity within a minute. Data already stored keeps its ids.':
-    'Its sites stop sharing visitor identity within a minute. Data already stored keeps its ids.',
   'Delete group': 'Delete group',
-  'Cookieless visitors (estimated)': 'Cookieless visitors (estimated)',
-  'Same network and browser on the same day count as one person across the sites.':
-    'Same network and browser on the same day count as one person across the sites.',
   'Consented visitors': 'Consented visitors',
-  'Links between the sites carry the consented visitor id. Update the snippet on every site.':
-    'Links between the sites carry the consented visitor id. Update the snippet on every site.',
-  'The same user id is one person on every site. Only on sites that keep user IDs.':
-    'The same user id is one person on every site. Only on sites that keep user IDs.',
-  'In “{name}”': 'In “{name}”',
-  'Enter a name, e.g. Acme network.': 'Enter a name, e.g. Acme network.',
-  'Choose at least 2 sites.': 'Choose at least 2 sites.',
-  'Turn on at least one.': 'Turn on at least one.',
-  'Confirm this to share visitor identity.': 'Confirm this to share visitor identity.',
-  'New site group': 'New site group',
-  'The sites share visitor identity, so reports show people moving between them.':
-    'The sites share visitor identity, so reports show people moving between them.',
-  'e.g. Acme network': 'e.g. Acme network',
-  'These sites belong to the same controller': 'These sites belong to the same controller',
-  'One data controller under GDPR, whose privacy notice covers combining visits across these sites. Recorded in the audit log.':
-    'One data controller under GDPR, whose privacy notice covers combining visits across these sites. Recorded in the audit log.',
-  'Save group': 'Save group',
   'Create group': 'Create group',
   'Property key': 'Property key',
   'Name the custom properties your website or app sends with its events and pageviews. Reports show them under Traffic › Custom dimensions, including past data.':
@@ -3672,4 +3561,86 @@ export const en = {
   minus: 'minus',
   '* stands for any characters, e.g. {example}. Case-sensitive.':
     '* stands for any characters, e.g. {example}. Case-sensitive.',
+  // groups, "Recognize visitors across websites and apps", journeys (terminology.md, 0.1.0)
+  'Group · {count} websites and apps': 'Group · {count} websites and apps',
+  'Group “{name}” created': 'Group “{name}” created',
+  'New group…': 'New group…',
+  'Delete group…': 'Delete group…',
+  'Added a group': 'Added a group',
+  'One set of reports for several websites and apps. Nothing is tracked twice.':
+    'One set of reports for several websites and apps. Nothing is tracked twice.',
+  "At least 2. Days follow the group's time zone; revenue adds up only across websites and apps with the same currency.":
+    "At least 2. Days follow the group's time zone; revenue adds up only across websites and apps with the same currency.",
+  'Day boundaries of every report, for all its websites and apps.':
+    'Day boundaries of every report, for all its websites and apps.',
+  'Deletes the group {name}. Its websites, apps and their data stay.':
+    'Deletes the group {name}. Its websites, apps and their data stay.',
+  'Websites and apps of {name}': 'Websites and apps of {name}',
+  'A separate website gets its own permissions and reports; combine them later in a group.':
+    'A separate website gets its own permissions and reports; combine them later in a group.',
+  'Recognize visitors across websites and apps': 'Recognize visitors across websites and apps',
+  'Moved shared visitor identity to the organization setting':
+    'Moved shared visitor identity to the organization setting',
+  'Recognizing visitors across websites and apps needs a review':
+    'Recognizing visitors across websites and apps needs a review',
+  'Changed recognizing visitors across websites and apps':
+    'Changed recognizing visitors across websites and apps',
+  'Cookieless visitors': 'Cookieless visitors',
+  'Same network and browser on the same day count as one visitor. An estimate.':
+    'Same network and browser on the same day count as one visitor. An estimate.',
+  'Links between your websites carry the visitor id of people who consented.':
+    'Links between your websites carry the visitor id of people who consented.',
+  'The same user ID is one person wherever user IDs are kept.':
+    'The same user ID is one person wherever user IDs are kept.',
+  'All websites and apps of {name} belong to one data controller':
+    'All websites and apps of {name} belong to one data controller',
+  'Needed to turn this on. Saved with your name in the audit log.':
+    'Needed to turn this on. Saved with your name in the audit log.',
+  'One data controller': 'One data controller',
+  'Confirm this to turn it on.': 'Confirm this to turn it on.',
+  'Confirmed by {name}': 'Confirmed by {name}',
+  'Groups and All websites and apps then count each person once. Data stored earlier keeps its own visitor ids.':
+    'Groups and All websites and apps then count each person once. Data stored earlier keeps its own visitor ids.',
+  'Paused for {names}: the CNIL exemption and Strict EU don’t allow recognizing visitors across websites.':
+    'Paused for {names}: the CNIL exemption and Strict EU don’t allow recognizing visitors across websites.',
+  'Turned off, a website or app keeps its own visitor ids.':
+    'Turned off, a website or app keeps its own visitor ids.',
+  'Paused: {preset}': 'Paused: {preset}',
+  Included: 'Included',
+  'Not included': 'Not included',
+  '{name} included': '{name} included',
+  '{name} not included': '{name} not included',
+  'Links between {crossDomain} continue consented visits. Set in Organization › Privacy.':
+    'Links between {crossDomain} continue consented visits. Set in Organization › Privacy.',
+  'Estimated, same day only': 'Estimated, same day only',
+  'Estimated (same day only), exact for {exact}': 'Estimated (same day only), exact for {exact}',
+  'Recognized for {exact}': 'Recognized for {exact}',
+  'People across websites and apps': 'People across websites and apps',
+  '{link} is off, so each website and app counts its own visitors.':
+    '{link} is off, so each website and app counts its own visitors.',
+  'Distinct visitors over all websites and apps of the group, each counted once.':
+    'Distinct visitors over all websites and apps of the group, each counted once.',
+  'Summed visitors': 'Summed visitors',
+  'Visitors of each website and app added up: a person on two counts twice.':
+    'Visitors of each website and app added up: a person on two counts twice.',
+  'On two or more': 'On two or more',
+  'People seen on at least two websites or apps of the group in this period.':
+    'People seen on at least two websites or apps of the group in this period.',
+  'Converting visits that followed a visit to another website or app of the group.':
+    'Converting visits that followed a visit to another website or app of the group.',
+  Journeys: 'Journeys',
+  'Nobody moved between these websites and apps in this period.':
+    'Nobody moved between these websites and apps in this period.',
+  'People who went from one website or app to another':
+    'People who went from one website or app to another',
+  'No conversion followed a visit to another website or app within {window_days} days.':
+    'No conversion followed a visit to another website or app within {window_days} days.',
+  'Conversions whose visitor came from another website or app before':
+    'Conversions whose visitor came from another website or app before',
+  'Share: of the converting visits there. Visits up to {window_days} days before count.':
+    'Share: of the converting visits there. Visits up to {window_days} days before count.',
+  'Step {i} website or app': 'Step {i} website or app',
+  'Any website or app': 'Any website or app',
+  'Recognize visitors across websites and apps is off, so steps on different websites or apps don’t join.':
+    'Recognize visitors across websites and apps is off, so steps on different websites or apps don’t join.',
 } satisfies Record<string, Message>

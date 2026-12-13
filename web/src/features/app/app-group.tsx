@@ -2,11 +2,11 @@ import { Link, useRouterState } from '@tanstack/react-router'
 import { NavGroupHeader, NavItem } from '@/components/ui/nav-item'
 import { type Query, type Site, toRecords, useStats } from '@/lib/api/client'
 import type { Period } from '@/lib/dates'
+import { hasFeature, useNavGroup } from '@/lib/features'
 import { toApiFilters } from '@/lib/filters'
 import { formatPercent } from '@/lib/format'
 import { t } from '@/lib/i18n'
 import { toFraction } from '@/lib/metrics'
-import { hasModule, useNavGroup } from '@/lib/modules'
 import { chipsOf, type SiteSearch } from '@/lib/search-params'
 
 /** Same carry rule as the ledger: keep range, comparison and filters; drop per-page state. */
@@ -51,7 +51,7 @@ export function AppGroup({
   filter: string
 }) {
   const page = variant === 'page'
-  const enabled = site.kind !== 'group' && hasModule(site, 'app')
+  const enabled = site.kind !== 'group' && hasFeature(site, 'app')
   const view = useRouterState({
     select: (s) => s.location.pathname.match(/^\/sites\/\d+\/app(?:\/(crashes|installs))?/),
   })

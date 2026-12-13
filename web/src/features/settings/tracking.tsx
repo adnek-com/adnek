@@ -12,15 +12,15 @@ import {
 } from '@/components/ui/dialog'
 import { EmptyState } from '@/components/ui/empty-state'
 import { SegmentedControl } from '@/components/ui/segmented-control'
+import { useOrgDetail } from '@/features/privacy/cross-site-api'
 import { OPT_OUT_SNIPPET, usePrivacy } from '@/features/privacy/privacy-api'
-import { useSiteGroups } from '@/features/sites/groups-api'
 import { useMayManage } from '@/features/sites/site-general-pane'
 import { DebugHint, DropSummary } from '@/features/tracking/drops'
 import { SiteSearch } from '@/features/tracking/site-search'
 import { nextScript, snippetAttr, useSnippet } from '@/features/tracking/tracking-api'
 import { type Site, useSiteDetail, useSites } from '@/lib/api/client'
+import { hasFeature, isAppSite } from '@/lib/features'
 import { t, tr } from '@/lib/i18n'
-import { hasModule, isAppSite } from '@/lib/modules'
 import { useNow } from '@/lib/realtime'
 import { AppSetup } from '../app/app-setup'
 import { trackingFact } from './overview'
@@ -30,9 +30,9 @@ import { TrackingDomain, trackingOrigin } from './tracking-domain'
 /** The snippet-relevant modules that are on, for the Tracking pane ("Web Vitals, heartbeat"). */
 function snippetFeatures(site: Site): string {
   const on = [
-    hasModule(site, 'performance') && t('Web Vitals'),
-    hasModule(site, 'content') && t('Content'),
-    hasModule(site, 'behavior') && t('Heartbeat'),
+    hasFeature(site, 'performance') && t('Web Vitals'),
+    hasFeature(site, 'content') && t('Content'),
+    hasFeature(site, 'behavior') && t('Heartbeat'),
   ].filter(Boolean)
   return on.length ? on.join(', ') : t('None')
 }
@@ -143,7 +143,7 @@ export function TrackingPane() {
   const [optOut, setOptOut] = useState(search.action === 'opt-out')
   const [platform, setPlatform] = useState('html')
   const privacy = usePrivacy(site?.id).data
-  const groups = useSiteGroups(site?.org_id).data
+  const org = useOrgDetail(site?.org_id).data
   const snippet = useSnippet(site?.id) ?? ''
   const consent = privacy?.consent_mode
   useEffect(() => {
@@ -179,13 +179,11 @@ export function TrackingPane() {
       </FormPage>
     )
   }
-  // Cross-domain linking (Privacy, or a site group sharing consented ids) is in the snippet; the row names it.
-  const group = groups?.find(
-    (g) =>
-      g.sharing.consented &&
-      g.site_ids.includes(site.id) &&
-      !g.conflicts.some((c) => c.site_id === site.id),
-  )
+  // Cross-domain linking (Privacy, or consented visitors recognized across websites) is in the snippet; the row names it.
+  const shared =
+    Boolean(org?.cross_site_visitors.consented) &&
+    site.cross_site &&
+    !org?.cross_site_paused.some((p) => p.site_id === site.id)
   const crossDomain = snippetAttr(snippet, 'data-cross-domain').split(' ').filter(Boolean)
   const guides = installGuides(site.id, snippet, trackingOrigin(site))
   const guide = guides.find((g) => g.id === platform) ?? guides[0]
@@ -252,11 +250,11 @@ export function TrackingPane() {
           <Row
             label={t('Cross-domain linking')}
             description={
-              group
-                ? t('Links between {crossDomain} continue consented visits (site group {name}).', {
-                    crossDomain: crossDomain.join(', '),
-                    name: group.name,
-                  })
+              shared
+                ? t(
+                    'Links between {crossDomain} continue consented visits. Set in Organization › Privacy.',
+                    { crossDomain: crossDomain.join(', ') },
+                  )
                 : t('Links between {crossDomain} continue consented visits. Set in Privacy.', {
                     crossDomain: crossDomain.join(', '),
                   })

@@ -124,9 +124,15 @@ export const ACTION_LABELS: Record<string, string> = {
   'site.events_deleted': t('Deleted the tracked data of a website or app'),
   'site.privacy_changed': t('Changed privacy settings'),
   'site.search_params_changed': t('Changed internal search settings'),
-  'site_group.created': t('Created a site group'),
-  'site_group.updated': t('Changed a site group'),
-  'site_group.deleted': t('Deleted a site group'),
+  'cross_site.changed': t('Changed recognizing visitors across websites and apps'),
+  'cross_site.migrated': t('Moved shared visitor identity to the organization setting'),
+  'cross_site.migration_needs_review': t(
+    'Recognizing visitors across websites and apps needs a review',
+  ),
+  // Before 0.1.0, site groups held what is now the organization setting; old rows keep their action.
+  'site_group.created': t('Changed recognizing visitors across websites and apps'),
+  'site_group.updated': t('Changed recognizing visitors across websites and apps'),
+  'site_group.deleted': t('Changed recognizing visitors across websites and apps'),
   'instance.audit_viewed': t('Viewed the instance audit log'),
   'instance.audit_exported': t('Exported the instance audit log'),
   'instance.admin_granted': t('Made someone an instance admin'),
@@ -135,11 +141,11 @@ export const ACTION_LABELS: Record<string, string> = {
 
 export const actionLabel = (id: string) => ACTION_LABELS[id] ?? id
 
-/** The row's label: a roll-up is created as a site, so its details tell them apart. */
+/** The row's label: a group is created as a site, so its details tell them apart. */
 export const eventLabel = (e: Pick<AuditEvent, 'action' | 'details'>) =>
   // Older entries carry rollup_site_ids, newer ones kind "group".
   e.action === 'site.created' && (e.details.kind === 'group' || e.details.rollup_site_ids)
-    ? t('Added a roll-up')
+    ? t('Added a group')
     : actionLabel(e.action)
 
 /** The organization of an instance-wide row: its name, or what is left once it is gone. */

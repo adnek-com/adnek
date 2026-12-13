@@ -2,6 +2,7 @@ import { createFileRoute, Navigate } from '@tanstack/react-router'
 import { EmptyState } from '@/components/ui/empty-state'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useSites } from '@/lib/api/client'
+import { trackedSites } from '@/lib/features'
 import { t } from '@/lib/i18n'
 import { getLastSite } from '@/lib/last-site'
 
@@ -19,9 +20,10 @@ function Landing() {
     )
   }
   const last = getLastSite()
+  const tracked = trackedSites(sites.data)
   const target =
-    sites.data.find((s) => s.id === last) ?? (sites.data.length === 1 ? sites.data[0] : undefined)
+    sites.data.find((s) => s.id === last) ?? (tracked.length === 1 ? tracked[0] : undefined)
   if (target) return <Navigate to="/sites/$siteId" params={{ siteId: String(target.id) }} replace />
   // An empty org starts with onboarding: add the first site.
-  return <Navigate to={sites.data.length === 0 ? '/sites/new' : '/sites'} replace />
+  return <Navigate to={tracked.length === 0 ? '/sites/new' : '/sites'} replace />
 }

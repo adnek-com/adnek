@@ -45,9 +45,9 @@ import { fetchSnippet } from '@/features/tracking/tracking-api'
 import type { Site } from '@/lib/api/client'
 import { AREAS } from '@/lib/areas'
 import { copyText } from '@/lib/clipboard'
+import { type FeatureId, hasFeature, kindIcon, screenLabel } from '@/lib/features'
 import { t } from '@/lib/i18n'
 import { recentSites } from '@/lib/last-site'
-import { hasModule, kindIcon, type ModuleId, screenLabel } from '@/lib/modules'
 import {
   clickShortcutTarget,
   SHORTCUTS,
@@ -334,7 +334,7 @@ export function AppPalette({
       label: t('All websites and apps'),
       group: 'Go to',
       icon: LayoutGrid,
-      keywords: ['Websites', 'Apps', 'Sites', 'Roll-up'],
+      keywords: ['Websites', 'Apps', 'Sites', 'Groups'],
       onSelect: () => navigate({ to: '/sites' }),
     },
     // Sites: the 5 recent until you type (then all).
@@ -542,7 +542,7 @@ export function AppPalette({
   ]
   const gated = items.map((it) => {
     const m = moduleOfItem(it.id)
-    if (!m || !site || hasModule(site, m)) return it
+    if (!m || !site || hasFeature(site, m)) return it
     return {
       ...it,
       hint: t('Off — turn on in Features'),
@@ -553,7 +553,7 @@ export function AppPalette({
 }
 
 /** The feature module a palette entry belongs to, if any. */
-function moduleOfItem(id: string): ModuleId | undefined {
+function moduleOfItem(id: string): FeatureId | undefined {
   if (id.startsWith('ecommerce-')) return 'ecommerce'
   if (id.startsWith('app-')) return 'app'
   return (
@@ -566,7 +566,7 @@ function moduleOfItem(id: string): ModuleId | undefined {
       'new-funnel': 'funnels',
       'area-search': 'internal_search',
       'area-content': 'content',
-    } as Record<string, ModuleId>
+    } as Record<string, FeatureId>
   )[id]
 }
 

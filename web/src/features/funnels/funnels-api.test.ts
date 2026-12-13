@@ -6,6 +6,7 @@ import {
   moveStep,
   optionsSummary,
   STEP_FILL,
+  spansSites,
   stepRule,
   stepsSummary,
   unitWord,
@@ -81,5 +82,17 @@ describe('funnels-api in German', () => {
       'Zeitlimit: ', // module-level window labels stay in the language of the first import
     )
     expect(unitWord('people')).toBe('Personen')
+  })
+})
+
+describe('funnels on a group', () => {
+  it('names the step’s website or app and needs Across visits only across two of them', () => {
+    const name = (id: number) => (id === 2 ? 'Shop' : undefined)
+    expect(stepRule({ type: 'path_equals', value: '/cart', site_id: 2 }, undefined, name)).toBe(
+      'Shop · Page is /cart',
+    )
+    expect(stepRule({ type: 'path_equals', value: '/cart' }, undefined, name)).toBe('Page is /cart')
+    expect(spansSites([{ site_id: 1 }, { site_id: 1 }, {}])).toBe(false)
+    expect(spansSites([{ site_id: 1 }, { site_id: 2 }])).toBe(true)
   })
 })

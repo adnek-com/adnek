@@ -17,16 +17,16 @@ import { useCustomDimensions } from '@/features/tracking/tracking-api'
 import { BehaviorGroup } from '@/features/transitions/behavior-group'
 import type { Site } from '@/lib/api/client'
 import { AREAS } from '@/lib/areas'
+import { type FeatureId, hasFeature, screenLabel, trackedSites, useNavGroup } from '@/lib/features'
 import { formatDayRange, formatRelativeTime } from '@/lib/format'
 import { t } from '@/lib/i18n'
 import { useIndexFigures } from '@/lib/index-figures'
-import { hasModule, type ModuleId, screenLabel, useNavGroup } from '@/lib/modules'
 import { type SiteSearch, validateSiteSearch } from '@/lib/search-params'
 import { cn } from '@/lib/utils'
 import { SiteSwitcher } from './site-switcher'
 
 /** Traffic areas that are feature modules; the others are core. */
-const AREA_MODULE: Record<string, ModuleId> = { search: 'internal_search', content: 'content' }
+const AREA_MODULE: Record<string, FeatureId> = { search: 'internal_search', content: 'content' }
 
 /**
  * Which index the ledger shows for a path. Only /sites/<id>/… is a site's reports; /sites and
@@ -139,7 +139,7 @@ export function ReportIndex({
       ? site.kind === 'group' || Boolean(dims?.some((d) => d.active))
       : id === 'users'
         ? site.kind === 'group' || Boolean(userIds)
-        : !AREA_MODULE[id] || hasModule(site, AREA_MODULE[id])
+        : !AREA_MODULE[id] || hasFeature(site, AREA_MODULE[id])
   const areas = AREAS.filter(
     (a) =>
       shown(a.id) &&
@@ -247,23 +247,21 @@ export function ReportIndex({
           current={areaNow === 'transitions'}
           variant={variant}
           filter={q}
-          rollup={site.kind === 'group'}
+          group={site.kind === 'group'}
         />
-        {/* A roll-up has no goals, funnels or orders of its own. */}
-        {site.kind !== 'group' && (
-          <ConversionsGroup
-            site={site}
-            search={search}
-            period={ix.period}
-            comparison={ix.comparison}
-            comparable={ix.comparable}
-            current={areaNow === 'goals'}
-            funnelsCurrent={areaNow === 'funnels'}
-            variant={variant}
-            filter={q}
-            onDelta={setGoalsDelta}
-          />
-        )}
+        {/* A group has no goals or orders of its own; its funnels have steps on its members. */}
+        <ConversionsGroup
+          site={site}
+          search={search}
+          period={ix.period}
+          comparison={ix.comparison}
+          comparable={ix.comparable}
+          current={areaNow === 'goals'}
+          funnelsCurrent={areaNow === 'funnels'}
+          variant={variant}
+          filter={q}
+          onDelta={setGoalsDelta}
+        />
         {site.kind !== 'group' && (
           <EcommerceGroup
             site={site}
@@ -284,17 +282,19 @@ export function ReportIndex({
           />
         )}
         <ExploreGroup site={site} current={areaNow} variant={variant} filter={q} />
-        {/* Closing group (v2): a rule, All sites (only with ≥ 2 sites), Settings. In the flow. */}
+        {/* Closing group (v2): a rule, All websites and apps (only with ≥ 2), Settings. In the flow. */}
         <hr className="mx-2 my-3 border-border" />
-        {sites.length >= 2 && match('All websites and apps', ['Websites', 'Apps', 'Sites']) && (
-          <NavItem
-            label={t('All websites and apps')}
-            value={String(sites.length)}
-            description={t('{count} websites and apps', { count: sites.length })}
-            page={page}
-            render={(p) => <Link to="/sites" activeOptions={{ exact: true }} {...p} />}
-          />
-        )}
+        {trackedSites(sites).length >= 2 &&
+          match('All websites and apps', ['Websites', 'Apps', 'Sites']) && (
+            <NavItem
+              label={t('All websites and apps')}
+              value={String(trackedSites(sites).length)}
+              description={t('{count} websites and apps', { count: trackedSites(sites).length })}
+              current={Boolean(site.all)}
+              page={page}
+              render={(p) => <Link to="/sites" activeOptions={{ exact: true }} {...p} />}
+            />
+          )}
         {match('Settings', ['Administration', 'Preferences']) && (
           <NavItem
             label={t('Settings')}
@@ -438,7 +438,7 @@ function SitesIndex({ sites, pathname }: { sites: Site[]; pathname: string }) {
       <NavItem
         label={t('All websites and apps')}
         current={pathname === '/sites' || pathname.startsWith('/sites/')}
-        value={String(sites.length)}
+        value={String(trackedSites(sites).length)}
         render={(p) => <Link to="/sites" activeOptions={{ exact: true }} {...p} />}
       />
       <hr className="mx-2 my-3 border-border" />

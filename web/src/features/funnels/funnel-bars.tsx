@@ -8,7 +8,7 @@ import { cn } from '@/lib/utils'
 import { type FunnelResult, STEP_FILL, stepName, stepRule, unitWord } from './funnels-api'
 
 type Step = FunnelResult['steps'][number]
-/** What the bars need of a step; `describe` names steps that are no site funnel step (cross-site funnels). */
+/** What the bars need of a step. */
 type Figures = { steps: Pick<Step, 'count' | 'from_first' | 'median_seconds_to_next'>[] }
 
 /** Bar width of a step: its share of step 1, at least a 2 px sliver when anyone reached it. */
@@ -27,6 +27,7 @@ export function FunnelBars({
   previous,
   unit,
   goalName,
+  siteName,
   comparisonLabel = '',
   comparability,
   open,
@@ -34,12 +35,13 @@ export function FunnelBars({
   dropOff,
   compact = false,
   animate = false,
-  describe,
 }: {
   result: Figures
   previous?: Figures
   unit: string
   goalName?: (id: number) => string | undefined
+  /** A group's funnel: the name of a step's website or app. */
+  siteName?: (id: number) => string | undefined
   comparisonLabel?: string
   /** T2: whether the comparison period may be compared (site's first event). */
   comparability?: Comparability
@@ -51,8 +53,6 @@ export function FunnelBars({
   compact?: boolean
   /** Grow the bars in (first render of a report only; design-system §3.8). */
   animate?: boolean
-  /** Name and rule of step i; default the site funnel step's (stepName, stepRule). */
-  describe?: (i: number) => { name: string; rule: string }
 }) {
   const steps = result.steps
   const list = useRef<HTMLOListElement>(null)
@@ -76,10 +76,8 @@ export function FunnelBars({
   return (
     <ol ref={list} aria-label={t('Funnel steps')} className="flex flex-col">
       {steps.map((s, i) => {
-        const { name, rule } = describe?.(i) ?? {
-          name: stepName(s as Step, goalName),
-          rule: stepRule(s as Step, goalName),
-        }
+        const name = stepName(s as Step, goalName)
+        const rule = stepRule(s as Step, goalName, siteName)
         const prev = previous?.steps[i]
         const delta =
           prev && !compact

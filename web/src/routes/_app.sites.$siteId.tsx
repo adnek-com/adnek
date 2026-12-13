@@ -7,9 +7,9 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { useCan } from '@/features/iam/api'
 import { SiteProvider } from '@/features/report/site-context'
 import { useSites } from '@/lib/api/client'
+import { type FeatureId, featureById, featureOfPath, hasFeature } from '@/lib/features'
 import { t } from '@/lib/i18n'
 import { setLastSite } from '@/lib/last-site'
-import { hasModule, type ModuleId, moduleById, moduleOfPath } from '@/lib/modules'
 import { validateSiteSearch } from '@/lib/search-params'
 
 /** Site layout: resolves the site and the URL state (range, compare, f, metric, tab, sort) once. */
@@ -23,7 +23,7 @@ function SiteLayout() {
   const search = Route.useSearch()
   const sites = useSites()
   const site = sites.data?.find((s) => s.id === Number(siteId))
-  const pathModule = moduleOfPath(useRouterState({ select: (s) => s.location.pathname }))
+  const pathModule = featureOfPath(useRouterState({ select: (s) => s.location.pathname }))
   useEffect(() => {
     if (site) setLastSite(site.id)
   }, [site])
@@ -70,7 +70,7 @@ function SiteLayout() {
     <SiteProvider site={site} sites={sites.data ?? []} search={search}>
       {/* v3 §2.1: every site page is a `report` container (head row, filters and cards share edges). */}
       <Page>
-        {pathModule && !hasModule(site, pathModule) ? (
+        {pathModule && !hasFeature(site, pathModule) ? (
           <ModuleOff module={pathModule} siteName={site.name} />
         ) : (
           <Outlet />
@@ -84,12 +84,12 @@ function SiteLayout() {
  * A report of a module that is off for the site, reached by URL. Only the
  * page hides: collection, the query API and MCP keep answering, so turning it on shows the history.
  */
-function ModuleOff({ module, siteName }: { module: ModuleId; siteName: string }) {
+function ModuleOff({ module, siteName }: { module: FeatureId; siteName: string }) {
   const canManage = useCan('sites:manage')
   return (
     <EmptyState
       size="page"
-      title={t('{label} is off for {siteName}', { label: moduleById(module).label, siteName })}
+      title={t('{label} is off for {siteName}', { label: featureById(module).label, siteName })}
       action={
         canManage && (
           <Link
