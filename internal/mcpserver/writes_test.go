@@ -349,7 +349,7 @@ func TestProposeAndApprovals(t *testing.T) {
 	a := d.approvals.list[0]
 	if a.Kind != approval.KindProposal || a.ServiceAccountID != 5 || a.UserID != 0 || len(a.Changes) != 1 ||
 		a.Changes[0].Requests[0].Path != "/api/v1/sites/1/goals" || a.Changes[0].Perm != authz.GoalsWrite ||
-		a.ExpiresAt.Sub(time.Now()) < 6*24*time.Hour || len(a.Evidence) != 1 {
+		time.Until(a.ExpiresAt) < 6*24*time.Hour || len(a.Evidence) != 1 {
 		t.Errorf("approval = %+v", a)
 	}
 	if g, _ := d.goals.ListGoalsBySite(t.Context(), 1, 1); len(g) != 0 {

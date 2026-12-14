@@ -28,8 +28,8 @@ breaking changes; they are listed under **Changed** or **Removed** with what to 
   form in clients with MCP 2026-07-28 elicitation), T2 a person's approval in adnek at `/approve/<id>`, which runs the
   change with the rights of both the approver and the requesting connection (deletions need a fresh sign-in).
   `write_mode` `propose` now turns confirmations into approvals. Agents file proposals (text, evidence, optional
-  changes) with `propose`. Approvals and proposals are listed under Settings › API & apps › Approvals (yours) and Settings ›
-  Security › AI access (the organization's), with Approve and Deny; API `/api/v1/me/approvals`,
+  changes) with `propose`. Approvals and proposals are listed under Settings › API & apps › Approvals (yours) and
+  Settings › Security › AI access (the organization's), with Approve and Deny; API `/api/v1/me/approvals`,
   `/api/v1/orgs/{org_id}/approvals`, `/api/v1/approvals/{id}` (`/approve`, `/deny`). Service accounts can skip
   confirmations (owners only: `PUT /api/v1/orgs/{org_id}/service-accounts/{id}/write-without-confirmation`).
   OAuth connections of `/mcp` can now be granted `sites:create`, `sites:manage`, `alerts:write`, `members:read` and
