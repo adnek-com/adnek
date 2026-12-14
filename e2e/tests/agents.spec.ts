@@ -4,10 +4,14 @@ import { baseURL } from '../lib/stack'
 
 // Connect an agent (Settings › AI access): the wizard creates a service account of kind agent with a group and a
 // supervisor and a read-only token for one site, shows the token once with the MCP URL and snippets; the token
-// works on /mcp; the agent is listed under AI access with its group; Revoke stops the token (401).
+// works on /mcp/readonly; the agent is listed under AI access with its group; Revoke stops the token (401).
 
-const initialize = (r: import('@playwright/test').APIRequestContext, token: string) =>
-  r.post(`${baseURL}/mcp`, {
+const initialize = (
+  r: import('@playwright/test').APIRequestContext,
+  token: string,
+  url = `${baseURL}/mcp`,
+) =>
+  r.post(url, {
     headers: {
       Authorization: `Bearer ${token}`,
       Accept: 'application/json, text/event-stream',
@@ -45,13 +49,13 @@ test('connect an agent: token once with the MCP URL, works over MCP, listed, rev
   const token = ((await dialog.locator('code').first().textContent()) ?? '').trim()
   expect(token).toMatch(/^adks_[0-9A-Za-z]{49}$/)
   const url = await dialog.getByLabel('MCP URL').inputValue()
-  expect(url).toMatch(/\/mcp$/)
+  expect(url).toBe(`${baseURL}/mcp/readonly`)
   await expect(dialog.getByRole('heading', { name: 'Claude Code' })).toBeVisible()
   await dialog.getByRole('button', { name: 'Done' }).click()
   await dialog.getByRole('button', { name: 'Close', exact: true }).click()
   await expect(dialog).toBeHidden()
 
-  expect((await initialize(request, token)).status()).toBe(200)
+  expect((await initialize(request, token, url)).status()).toBe(200)
 
   const row = page.getByRole('row', { name: new RegExp(name) })
   await expect(row).toBeVisible()

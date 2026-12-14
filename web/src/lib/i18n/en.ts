@@ -4418,6 +4418,15 @@ export const en = {
   'Recordings show page text': 'Recordings show page text',
   'Recordings mask page text': 'Recordings mask page text',
   // AI access, Connect an agent (MCP concept §6.8, §8)
+  '/mcp with changes as proposals. The token reads only, so it proposes nothing until it gets more access.':
+    '/mcp with changes as proposals. The token reads only, so it proposes nothing until it gets more access.',
+  '/mcp/readonly lists only read tools, whatever the token allows. Recommended.':
+    '/mcp/readonly lists only read tools, whatever the token allows. Recommended.',
+  'Error messages and stack traces, which can contain text from visitors.':
+    'Error messages and stack traces, which can contain text from visitors.',
+  'Orders, revenue and subscriptions.': 'Orders, revenue and subscriptions.',
+  'Read and propose changes (/mcp)': 'Read and propose changes (/mcp)',
+  'Read only (/mcp/readonly)': 'Read only (/mcp/readonly)',
   'A token that never expires works until someone revokes it. AI access marks the agent with a warning for as long as it exists; allowed networks are recommended.':
     'A token that never expires works until someone revokes it. AI access marks the agent with a warning for as long as it exists; allowed networks are recommended.',
   'AI access': 'AI access',

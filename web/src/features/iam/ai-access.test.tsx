@@ -10,7 +10,7 @@ import userEvent from '@testing-library/user-event'
 import type * as React from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { TooltipProvider } from '@/components/ui/tooltip'
-import { agentSnippets, ConnectAgentDialog, canSupervise } from './agent-wizard'
+import { agentRestrictions, agentSnippets, ConnectAgentDialog, canSupervise } from './agent-wizard'
 import { AiAccessPane } from './ai-access'
 import * as api from './api'
 
@@ -153,6 +153,17 @@ describe('agent helpers', () => {
     ).toBe(false)
   })
 
+  it('turns the endpoint, classes and quota into token restrictions', () => {
+    expect(agentRestrictions('readonly', { commerce: true, errorText: true }, '', '')).toEqual({
+      write_mode: 'read',
+    })
+    expect(agentRestrictions('propose', { commerce: false, errorText: true }, '30', '0')).toEqual({
+      write_mode: 'propose',
+      deny_classes: ['commerce'],
+      limits: { per_min: 30, per_day: undefined },
+    })
+  })
+
   it('builds client snippets that read the token from ADNEK_TOKEN', () => {
     const s = agentSnippets('https://a.example/mcp')
     expect(s.claude).toContain('claude mcp add --transport http adnek https://a.example/mcp')
@@ -256,11 +267,12 @@ describe('Connect an agent', () => {
       name: 'Digest',
       scopes: ['stats:read'],
       site_ids: [4],
+      restrictions: { write_mode: 'read' },
       expires_in_days: 90,
     })
     expect(await screen.findByText('adks_secret')).toBeInTheDocument()
     expect(screen.getByText('Agent connected')).toBeInTheDocument()
-    expect(screen.getByDisplayValue(/\/mcp$/)).toBeInTheDocument()
+    expect(screen.getByDisplayValue(/\/mcp\/readonly$/)).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: 'Claude Code' })).toBeInTheDocument()
     expect(document.body.textContent).toContain('claude mcp add')
   })

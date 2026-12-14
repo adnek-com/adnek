@@ -4447,6 +4447,15 @@ export const de: Catalog = {
   'Recordings show page text': 'Aufzeichnungen zeigen Seitentext',
   'Recordings mask page text': 'Aufzeichnungen maskieren Seitentext',
   // AI access, Connect an agent (MCP concept §6.8, §8)
+  '/mcp with changes as proposals. The token reads only, so it proposes nothing until it gets more access.':
+    '/mcp mit Änderungen als Vorschläge. Das Token liest nur und schlägt daher nichts vor, bis es mehr Zugriff bekommt.',
+  '/mcp/readonly lists only read tools, whatever the token allows. Recommended.':
+    '/mcp/readonly zeigt nur lesende Tools, was immer das Token erlaubt. Empfohlen.',
+  'Error messages and stack traces, which can contain text from visitors.':
+    'Fehlermeldungen und Stacktraces, die Text von Besuchern enthalten können.',
+  'Orders, revenue and subscriptions.': 'Bestellungen, Umsatz und Abos.',
+  'Read and propose changes (/mcp)': 'Lesen und Änderungen vorschlagen (/mcp)',
+  'Read only (/mcp/readonly)': 'Nur lesen (/mcp/readonly)',
   'A token that never expires works until someone revokes it. AI access marks the agent with a warning for as long as it exists; allowed networks are recommended.':
     'Ein Token, das nie abläuft, gilt, bis es jemand widerruft. KI-Zugriff markiert den Agenten mit einer Warnung, solange es besteht; erlaubte Netze werden empfohlen.',
   'AI access': 'KI-Zugriff',

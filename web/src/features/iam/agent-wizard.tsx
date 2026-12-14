@@ -25,6 +25,7 @@ import {
   holds,
   type Member,
   type MeOrg,
+  type Restrictions,
   type RoleInfo,
   type ServiceAccount,
   useMe,
@@ -61,8 +62,31 @@ export function canSupervise(
   return !m.disabled && need.length > 0 && need.every((p) => holds(held, p))
 }
 
-/** The MCP endpoint of this adnek (same origin as the UI). */
-export const mcpUrl = (origin = window.location.origin) => `${origin}/mcp`
+export type AgentEndpoint = 'readonly' | 'propose'
+
+/** The agent's MCP endpoint on this adnek (same origin as the UI): /mcp/readonly lists only read tools. */
+export const mcpUrl = (endpoint: AgentEndpoint, origin = window.location.origin) =>
+  `${origin}${endpoint === 'readonly' ? '/mcp/readonly' : '/mcp'}`
+
+/** The token's MCP restrictions (concept §6.3): the endpoint's write mode, denied classes, call budgets. */
+export function agentRestrictions(
+  endpoint: AgentEndpoint,
+  classes: { commerce: boolean; errorText: boolean },
+  perMin: string,
+  perDay: string,
+): Restrictions {
+  const deny = [
+    ...(classes.commerce ? [] : ['commerce']),
+    ...(classes.errorText ? [] : ['error_text']),
+  ]
+  const n = (v: string) => Math.max(0, Math.trunc(Number(v))) || undefined
+  const limits = { per_min: n(perMin), per_day: n(perDay) }
+  return {
+    write_mode: endpoint === 'readonly' ? 'read' : 'propose',
+    ...(deny.length ? { deny_classes: deny } : {}),
+    ...(limits.per_min || limits.per_day ? { limits } : {}),
+  }
+}
 
 /** Copy-paste configuration for the agent: Claude Code, any HTTP MCP client, stdio. The token comes from ADNEK_TOKEN. */
 export function agentSnippets(url: string) {
@@ -127,7 +151,12 @@ export function ConnectAgentDialog({
   const [supervisor, setSupervisor] = useState<string>(me?.user ? String(me.user.id) : '')
   const [siteMode, setSiteMode] = useState<'all' | 'selected'>('selected')
   const [siteIds, setSiteIds] = useState<number[]>([])
+  const [endpoint, setEndpoint] = useState<AgentEndpoint>('readonly')
   const [visitorData, setVisitorData] = useState(false)
+  const [commerce, setCommerce] = useState(true)
+  const [errorText_, setErrorText] = useState(true)
+  const [perMin, setPerMin] = useState('')
+  const [perDay, setPerDay] = useState('')
   const [cidrs, setCidrs] = useState('')
   const [lifetime, setLifetime] = useState('90')
   const [tried, setTried] = useState(false)
@@ -198,6 +227,12 @@ export function ConnectAgentDialog({
           name: name.trim(),
           scopes: visitorData ? ['stats:read', 'visits:read'] : ['stats:read'],
           site_ids: siteMode === 'selected' ? siteIds : undefined,
+          restrictions: agentRestrictions(
+            endpoint,
+            { commerce, errorText: errorText_ },
+            perMin,
+            perDay,
+          ),
           ...(lifetime === 'never'
             ? { never_expires: true }
             : { expires_in_days: Number(lifetime) }),
@@ -213,7 +248,8 @@ export function ConnectAgentDialog({
 
   const toggle = (list: number[], v: number, on: boolean) =>
     on ? [...list, v] : list.filter((x) => x !== v)
-  const snippets = agentSnippets(mcpUrl())
+  const url = mcpUrl(endpoint)
+  const snippets = agentSnippets(url)
 
   return (
     <Dialog open onOpenChange={(o) => !o && !token && onClose(sa?.id)}>
@@ -237,7 +273,7 @@ export function ConnectAgentDialog({
               extra={
                 <div className="flex flex-col gap-3">
                   <Field label={t('MCP URL')}>
-                    <Input readOnly value={mcpUrl()} className="font-mono" />
+                    <Input readOnly value={url} className="font-mono" />
                   </Field>
                   <h3 className="text-headline text-fg">{t('Claude Code')}</h3>
                   <CodeBlock code={snippets.claude} />
@@ -323,6 +359,27 @@ export function ConnectAgentDialog({
                 </DialogDescription>
               </DialogHeader>
               {error && <Banner tone="danger">{error}</Banner>}
+              <Field
+                label={t('Endpoint')}
+                helper={
+                  endpoint === 'readonly'
+                    ? t(
+                        '/mcp/readonly lists only read tools, whatever the token allows. Recommended.',
+                      )
+                    : t(
+                        '/mcp with changes as proposals. The token reads only, so it proposes nothing until it gets more access.',
+                      )
+                }
+              >
+                <Select
+                  value={endpoint}
+                  onValueChange={(v) => setEndpoint(v as AgentEndpoint)}
+                  options={[
+                    { value: 'readonly', label: t('Read only (/mcp/readonly)') },
+                    { value: 'propose', label: t('Read and propose changes (/mcp)') },
+                  ]}
+                />
+              </Field>
               <fieldset className="flex flex-col gap-2">
                 <legend className="mb-2 text-headline text-fg">{t('Websites and apps')}</legend>
                 <SegmentedControl
@@ -368,6 +425,44 @@ export function ConnectAgentDialog({
                 disabled={!visitorAllowed || !!sa}
                 onChange={setVisitorData}
               />
+              <CheckRow
+                id={`${id}-commerce`}
+                label={t('Commerce data')}
+                description={t('Orders, revenue and subscriptions.')}
+                checked={commerce}
+                onChange={setCommerce}
+              />
+              <CheckRow
+                id={`${id}-errors`}
+                label={t('Error texts')}
+                description={t(
+                  'Error messages and stack traces, which can contain text from visitors.',
+                )}
+                checked={errorText_}
+                onChange={setErrorText}
+              />
+              <div className="grid gap-3 sm:grid-cols-2">
+                <Field label={t('Calls per minute')}>
+                  <Input
+                    type="number"
+                    min={0}
+                    inputMode="numeric"
+                    value={perMin}
+                    placeholder={t('No limit')}
+                    onChange={(e) => setPerMin(e.target.value)}
+                  />
+                </Field>
+                <Field label={t('Calls per day')}>
+                  <Input
+                    type="number"
+                    min={0}
+                    inputMode="numeric"
+                    value={perDay}
+                    placeholder={t('No limit')}
+                    onChange={(e) => setPerDay(e.target.value)}
+                  />
+                </Field>
+              </div>
               <Field
                 label={t('Allowed networks')}
                 helper={t(

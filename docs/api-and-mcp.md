@@ -313,8 +313,10 @@ kind `agent` per agent ([agent accounts](sso-and-users.md#agents)) and a read-on
 1. **Agent:** name, an optional group label (`paperclip`; agents of one group are listed together), the role (Viewer or
    Analyst) and a supervisor, the member who answers for the agent. Only members whose own role covers the agent's are
    offered.
-2. **Access:** the websites and apps it may read (selected by default), visitor-level data (off by default), optional
-   allowed networks and the lifetime: 30 or 90 days. **Never expires** is offered to owners and admins only where the
+2. **Access:** the endpoint, `/mcp/readonly` (recommended, `write_mode` `read`) or `/mcp` with `write_mode`
+   `propose`; the websites and apps it may read (selected by default); the data classes: visitor-level data (off by
+   default), commerce data and error texts (on; off adds them to `deny_classes`); optional calls per minute and per
+   day (restrictions per token, above); optional allowed networks; and the lifetime: 30 or 90 days. **Never expires** is offered to owners and admins only where the
    organization allows non-expiring service tokens (Security policies); AI access then marks the agent with a
    permanent warning. Creating it needs a fresh sign-in and is audited (`token.created` with `never_expires`).
 3. **Result:** the MCP URL and the token, shown once, with configuration for Claude Code, other HTTP clients and stdio.
