@@ -173,10 +173,11 @@ var (
 	// ipv6Re finds candidates (hex groups with at least two colons); isIPv6 decides.
 	ipv6Re = regexp.MustCompile(`[0-9A-Fa-f]{0,4}(?::[0-9A-Fa-f]{0,4}){2,7}`)
 	// digitsRe finds runs of 8 or more digits as whole tokens. Its first alternatives match hex addresses (0x…, and
-	// the abs/virt operands of Dart's non-symbolic frames) and the decimal image offsets of Apple frames
+	// the abs/virt operands of Dart's non-symbolic frames and the values of its isolate_dso_base:, vm_dso_base:,
+	// isolate_instructions: and vm_instructions: header lines, hex even when all digits) and the decimal image offsets of Apple frames
 	// ("Shop + 12345678", the only symbolicatable part of a stripped release build), which scrub keeps: Go's regexp
 	// has no lookbehind.
-	digitsRe = regexp.MustCompile(`0[xX][0-9a-fA-F]+|\b(?:abs|virt) +[0-9a-fA-F]+|\+ \d+|\b\d{8,}\b`)
+	digitsRe = regexp.MustCompile(`0[xX][0-9a-fA-F]+|\b(?:abs|virt|(?:isolate|vm)_(?:dso_base|instructions):) +[0-9a-fA-F]+|\+ \d+|\b\d{8,}\b`)
 )
 
 // scrub replaces personal data that error messages and stack traces tend to carry: e-mail addresses (<email>), IPv4

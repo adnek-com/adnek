@@ -144,8 +144,10 @@ func TestScrub(t *testing.T) {
 		"3   Shop   0x0000000104a2c000 Shop + 12345678":    "3   Shop   0x0000000104a2c000 Shop + 12345678",
 		"#00 abs 0000007b2c6e1f43 virt 0000000000012e6c x": "#00 abs 0000007b2c6e1f43 virt 0000000000012e6c x",
 		"#01 abs 0000000012345678 virt 0000000012345678":   "#01 abs 0000000012345678 virt 0000000012345678",
-		"std::vector<int>::at Foo::bar Bad::Face a::b":     "std::vector<int>::at Foo::bar Bad::Face a::b",
-		"core::panicking::panic_fmt::h1234567890abcdef":    "core::panicking::panic_fmt::h1234567890abcdef",
+		"isolate_dso_base: 7100003000, vm_dso_base: 7100003000\nisolate_instructions: 7100004000, vm_instructions: 7100002000": "isolate_dso_base: 7100003000, vm_dso_base: 7100003000\nisolate_instructions: 7100004000, vm_instructions: 7100002000",
+		"pid: 1, isolate_dso_base: 7b2c4a3000 iban 12345678":                                                                   "pid: 1, isolate_dso_base: 7b2c4a3000 iban <num>",
+		"std::vector<int>::at Foo::bar Bad::Face a::b":                                                                         "std::vector<int>::at Foo::bar Bad::Face a::b",
+		"core::panicking::panic_fmt::h1234567890abcdef":                                                                        "core::panicking::panic_fmt::h1234567890abcdef",
 	} {
 		if got := scrub(in); got != want {
 			t.Errorf("scrub(%q) = %q, want %q", in, got, want)
