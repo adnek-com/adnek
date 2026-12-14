@@ -52,8 +52,8 @@ honoured as in the browser.
 
 The error type, its message (256 characters) and stack (50 lines, 16 KiB, with `Caused by:` causes), the request
 URL without query string and fragment, the route, the visitor's IP (anonymised by adnek, never stored) and User-Agent,
-release, environment and your props. Never request or response bodies, cookies or other headers. Keep personal data
-out of error messages.
+release, environment, your props and the package version as `sdk` (`node/<version>`). Never request or response
+bodies, cookies or other headers. Keep personal data out of error messages.
 
 ## Delivery
 

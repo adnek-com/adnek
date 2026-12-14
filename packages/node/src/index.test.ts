@@ -67,6 +67,9 @@ it('sends an exception with the request URL without query, visitor IP and UA, re
   expect(Date.now() - (ev.ts as number)).toBeLessThan(5000)
   expect(JSON.stringify(ev)).not.toContain('sid=1')
   expect(ev.dnt).toBeUndefined()
+  // The form the collector keeps (event.CleanSDK): <name>/<version>, the version starting with a digit.
+  expect(ev.sdk).toBe(`node/${(await import('../package.json')).version}`)
+  expect(ev.sdk).toMatch(/^[a-z][a-z0-9-]{0,19}\/[0-9][0-9A-Za-z.+-]*$/)
 })
 
 it('trusts X-Forwarded-For only when asked, honours DNT and names non-errors', async () => {

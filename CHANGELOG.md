@@ -11,7 +11,8 @@ breaking changes; they are listed under **Changed** or **Removed** with what to 
 
 - **SDK versions**: every event stores the tracker or SDK that sent it as `<name>/<version>` (ClickHouse migration
   00033, column `sdk`): the browser tracker now sends `sdk` (`web/<version>`, about 10–30 B more per request; the
-  `adnek.js` budget is 3632 B), app SDKs their `app.sdk` (`flutter/0.1.1`), backends may send `sdk` on
+  `adnek.js` budget is 3632 B; `@adnek/errors` reports through it), `@adnek/node` sends `node/<version>`, app SDKs
+  their `app.sdk` (`flutter/0.1.1`), backends may send `sdk` on
   `POST /api/v1/ingest/events`. Only values of that form are kept (at most 32 characters, the version starting with a
   digit); others are dropped and the event kept, where an over-long `app.sdk` used to reject the event. The MCP tool
   `verify_install` lists the versions seen (`sdk_versions`), the dimension `sdk` breaks reports down by them (an SDKs

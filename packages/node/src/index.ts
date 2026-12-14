@@ -2,6 +2,7 @@
 // dependencies (fetch, Node 18+). Never throws into the app: events are batched (max 50) and sent in the background
 // with a 2 s timeout, retried on 429/5xx and network errors, dropped on 400 (only the invalid ones) and 401.
 import { randomUUID } from 'node:crypto'
+import { createRequire } from 'node:module'
 import { hostname } from 'node:os'
 
 /** Prop values; each is sent as a string of at most 256 characters, at most 30 props per exception. */
@@ -83,6 +84,16 @@ export interface Adnek {
 
 type Err = { name?: unknown; message?: unknown; stack?: unknown; cause?: unknown; errors?: unknown }
 type Event = Record<string, unknown>
+
+// Sent as sdk with every event (node/<version>, from package.json one level above src/ and dist/); left out when a
+// bundler moved the code away from it.
+const SDK = (() => {
+  try {
+    return `node/${createRequire(import.meta.url)('../package.json').version}`
+  } catch {
+    return undefined
+  }
+})()
 
 const PROP_KEY = /^[\w.-]{1,64}$/
 
@@ -249,6 +260,7 @@ export function createAdnek(o: Options): Adnek {
           req && (header(req, 'dnt') === '1' || header(req, 'sec-gpc') === '1') ? true : undefined,
         ts: Date.now(),
         eid: randomUUID(), // kept across retries: the server stores the event once
+        sdk: SDK,
       })
       if (queue.length >= 50) void flush()
       else timer ??= setTimeout(flush, interval).unref()
