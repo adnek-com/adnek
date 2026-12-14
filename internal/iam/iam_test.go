@@ -261,3 +261,15 @@ func TestSealerRotation(t *testing.T) {
 		t.Error("opened without the previous key")
 	}
 }
+
+func TestInPrefixes(t *testing.T) {
+	nets := []netip.Prefix{netip.MustParsePrefix("203.0.113.0/24"), netip.MustParsePrefix("2001:db8::/32")}
+	for ip, want := range map[string]bool{"203.0.113.9": true, "::ffff:203.0.113.9": true, "2001:db8::1": true, "198.51.100.1": false} {
+		if got := inPrefixes(nets, netip.MustParseAddr(ip)); got != want {
+			t.Errorf("%s: %v, want %v", ip, got, want)
+		}
+	}
+	if inPrefixes(nets, netip.Addr{}) {
+		t.Error("an unknown address (stdio) passed")
+	}
+}

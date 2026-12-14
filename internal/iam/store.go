@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"net/netip"
 	"time"
 
 	"github.com/adnek-com/adnek/internal/authz"
@@ -140,6 +141,11 @@ type ServiceAccount struct {
 	DisabledAt  *time.Time
 	CreatedBy   int64
 	CreatedAt   time.Time
+
+	// Agents (kind agent, MCP concept §5).
+	Group            string         // agent group label, e.g. "paperclip"; empty for none
+	SupervisorUserID int64          // the member who answers for the agent; 0 once that user is deleted
+	AllowedCIDRs     []netip.Prefix // nil = any address; else its tokens work only from these networks
 }
 
 // Token kinds (api_tokens.kind).
@@ -171,6 +177,8 @@ type Token struct {
 	// Owner state, filled by TokenByHash.
 	OwnerActive bool // user active, or service account neither disabled nor expired, or legacy (no owner)
 	OwnerHasMFA bool // personal tokens: the user has a second factor (AAL 2 for org MFA)
+	// AllowedCIDRs are the owning service account's networks (nil = any), checked by VerifyToken.
+	AllowedCIDRs []netip.Prefix
 }
 
 // Store is the persistence the Service needs. internal/storage/postgres implements it.
@@ -228,6 +236,7 @@ type Store interface {
 	TokenByHash(ctx context.Context, hash string) (Token, error) // any state; bumps last_used_at at most once per minute
 	RevokeToken(ctx context.Context, orgID uint32, id int64) error
 	SetTokenRestrictions(ctx context.Context, orgID uint32, id int64, r authz.Restrictions) error
+	RevokeAgentTokens(ctx context.Context, orgID uint32) (int64, error) // every token of the org's agent accounts
 	// IngestTokens lists the unrevoked, unexpired service tokens whose scopes may hold ingest:write, with owner state
 	// (the collector's token registry, ingest.go). TouchTokens sets last_used_at of the given tokens to now, at most once
 	// a minute each.

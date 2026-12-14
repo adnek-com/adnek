@@ -64,7 +64,7 @@ func (db *DB) ListAuditEvents(ctx context.Context, f audit.Filter) ([]audit.Reco
 	}
 	p := pgdb.ListAuditEventsParams{
 		FromAt: f.From, ToAt: f.To,
-		ActorType: nullText(f.ActorType), ActorID: nullID(f.ActorID), TokenID: nullID(f.TokenID),
+		ActorType: nullText(f.ActorType), ActorID: nullID(f.ActorID), TokenID: nullID(f.TokenID), GrantID: nullID(f.GrantID),
 		Action: nullText(f.ActionPrefix), TargetType: nullText(f.TargetType), TargetID: nullText(f.TargetID),
 		Outcomes: f.Outcomes, RowLimit: int32(min(max(f.Limit, 1), 1000)), //nolint:gosec // clamped
 	}

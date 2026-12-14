@@ -18,6 +18,10 @@ type OAuthGrantStore interface {
 	ListUserOAuthGrants(ctx context.Context, userID int64) ([]oauth.UserGrant, error)
 	RevokeUserOAuthGrant(ctx context.Context, userID, id int64) error
 	SetUserOAuthGrantRestrictions(ctx context.Context, userID, id int64, r authz.Restrictions) error
+	// Org-wide (Settings › AI access, tokens:manage).
+	ListOrgOAuthGrants(ctx context.Context, orgID uint32) ([]oauth.UserGrant, error)
+	RevokeOrgOAuthGrant(ctx context.Context, orgID uint32, id int64) error
+	RevokeOrgOAuthGrants(ctx context.Context, orgID uint32) (int64, error)
 }
 
 // OAuthGrant is an app connected to the caller's account through OAuth (MCP clients, third-party apps).
@@ -37,6 +41,34 @@ type OAuthGrant struct {
 	LastUsedAt   *time.Time         `json:"last_used_at"`
 	ExpiresAt    time.Time          `json:"expires_at" doc:"End of the connection unless renewed by signing in again"`
 	Restrictions authz.Restrictions `json:"restrictions" doc:"What the app may do over MCP, on top of its scopes; write_mode empty = direct"`
+	// Org-wide lists only: who connected the app.
+	UserID    int64  `json:"user_id,omitempty"`
+	UserEmail string `json:"user_email,omitempty"`
+	UserName  string `json:"user_name,omitempty"`
+}
+
+func grantInfo(g oauth.UserGrant) OAuthGrant {
+	og := OAuthGrant{ID: g.ID, OrgID: g.OrgID, OrgName: g.OrgName, ClientID: g.ClientID, ClientName: g.ClientName,
+		Registration: g.Registration, LogoURI: g.LogoURI, Resource: g.Resource, Scopes: []string{}, SiteIDs: g.SiteIDs,
+		CreatedAt: g.CreatedAt, LastUsedAt: g.LastUsedAt, ExpiresAt: g.ExpiresAt, Restrictions: g.Restrictions,
+		UserID: g.UserID, UserEmail: g.UserEmail, UserName: g.UserName}
+	if g.Registration == oauth.RegCIMD {
+		if u, err := url.Parse(g.ClientID); err == nil {
+			og.ClientHost = u.Hostname()
+		}
+	}
+	for _, s := range g.Scopes {
+		og.Scopes = append(og.Scopes, string(s))
+	}
+	return og
+}
+
+// RevokeAllOutput is the response of revokeAllAIAccess.
+type RevokeAllOutput struct {
+	Body struct {
+		GrantsRevoked int64 `json:"grants_revoked" doc:"OAuth connections revoked"`
+		TokensRevoked int64 `json:"tokens_revoked" doc:"Agent tokens revoked"`
+	}
 }
 
 // OAuthGrantsOutput is the response of listMyOAuthGrants.
@@ -66,18 +98,7 @@ func registerOAuthGrants(api huma.API, h *handlers) {
 		out := &OAuthGrantsOutput{}
 		out.Body.Grants = make([]OAuthGrant, len(list))
 		for i, g := range list {
-			og := OAuthGrant{ID: g.ID, OrgID: g.OrgID, OrgName: g.OrgName, ClientID: g.ClientID, ClientName: g.ClientName,
-				Registration: g.Registration, LogoURI: g.LogoURI, Resource: g.Resource, Scopes: []string{}, SiteIDs: g.SiteIDs,
-				CreatedAt: g.CreatedAt, LastUsedAt: g.LastUsedAt, ExpiresAt: g.ExpiresAt, Restrictions: g.Restrictions}
-			if g.Registration == oauth.RegCIMD {
-				if u, err := url.Parse(g.ClientID); err == nil {
-					og.ClientHost = u.Hostname()
-				}
-			}
-			for _, s := range g.Scopes {
-				og.Scopes = append(og.Scopes, string(s))
-			}
-			out.Body.Grants[i] = og
+			out.Body.Grants[i] = grantInfo(g)
 		}
 		return out, nil
 	})
@@ -124,5 +145,79 @@ func registerOAuthGrants(api huma.API, h *handlers) {
 		h.audit(ctx, audit.Event{Action: "oauth.revoked", TargetType: "oauth_grant", TargetID: itoa(in.ID),
 			Details: map[string]any{"by": "user"}})
 		return nil, nil
+	})
+
+	// Org-wide: Settings › AI access (MCP concept §6.8).
+	huma.Register(api, op(huma.Operation{
+		OperationID: "listOrgOAuthGrants", Method: http.MethodGet, Path: "/api/v1/orgs/{org_id}/oauth-grants",
+		Summary: "List the organization's connected apps", Tags: []string{"tokens"},
+		Description: "Active OAuth connections (MCP clients, third-party apps) of every member, with who connected them.",
+	}, string(authz.TokensManage), false), func(ctx context.Context, in *OrgInput) (*OAuthGrantsOutput, error) {
+		if _, err := h.require(ctx, authz.TokensManage, authz.Org(in.OrgID)); err != nil {
+			return nil, err
+		}
+		if h.o.OAuthGrants == nil {
+			return nil, huma.Error503ServiceUnavailable("OAuth is not configured")
+		}
+		list, err := h.o.OAuthGrants.ListOrgOAuthGrants(ctx, in.OrgID)
+		if err != nil {
+			return nil, iamError(ctx, err)
+		}
+		out := &OAuthGrantsOutput{}
+		out.Body.Grants = make([]OAuthGrant, len(list))
+		for i, g := range list {
+			out.Body.Grants[i] = grantInfo(g)
+		}
+		return out, nil
+	})
+
+	huma.Register(api, op(huma.Operation{
+		OperationID: "revokeOrgOAuthGrant", Method: http.MethodDelete, Path: "/api/v1/orgs/{org_id}/oauth-grants/{id}",
+		DefaultStatus: http.StatusNoContent, Summary: "Disconnect any app of the organization", Tags: []string{"tokens"},
+		Description: "Revokes the grant and all its tokens; effective on the app's next request.",
+	}, string(authz.TokensManage), false), func(ctx context.Context, in *OrgObjectInput) (*struct{}, error) {
+		if _, err := h.require(ctx, authz.TokensManage, authz.Org(in.OrgID)); err != nil {
+			return nil, err
+		}
+		if h.o.OAuthGrants == nil {
+			return nil, huma.Error503ServiceUnavailable("OAuth is not configured")
+		}
+		if err := h.o.OAuthGrants.RevokeOrgOAuthGrant(ctx, in.OrgID, in.ID); err != nil {
+			return nil, iamError(ctx, err)
+		}
+		h.audit(ctx, audit.Event{OrgID: in.OrgID, Action: "oauth.revoked", TargetType: "oauth_grant", TargetID: itoa(in.ID),
+			Details: map[string]any{"by": "admin"}})
+		return nil, nil
+	})
+
+	huma.Register(api, op(huma.Operation{
+		OperationID: "revokeAllAIAccess", Method: http.MethodPost, Path: "/api/v1/orgs/{org_id}/ai-access/revoke-all",
+		Summary: "Revoke all AI access", Tags: []string{"tokens"},
+		Description: "Revokes every OAuth connection of the organization and every token of its agent service accounts, " +
+			"effective on their next request. The agents themselves stay (new tokens can be created). Needs " +
+			"tokens:manage and service_accounts:manage. Session only, step-up.",
+	}, string(authz.TokensManage), true), func(ctx context.Context, in *OrgInput) (*RevokeAllOutput, error) {
+		if _, err := h.require(ctx, authz.ServiceAccountsManage, authz.Org(in.OrgID), authz.Sensitive); err != nil {
+			return nil, err
+		}
+		if _, err := h.require(ctx, authz.TokensManage, authz.Org(in.OrgID), authz.Sensitive); err != nil {
+			return nil, err
+		}
+		if err := h.needIAM(); err != nil {
+			return nil, err
+		}
+		out := &RevokeAllOutput{}
+		var err error
+		if h.o.OAuthGrants != nil {
+			if out.Body.GrantsRevoked, err = h.o.OAuthGrants.RevokeOrgOAuthGrants(ctx, in.OrgID); err != nil {
+				return nil, iamError(ctx, err)
+			}
+		}
+		if out.Body.TokensRevoked, err = h.o.IAM.RevokeAgentTokens(ctx, in.OrgID); err != nil {
+			return nil, iamError(ctx, err)
+		}
+		h.audit(ctx, audit.Event{OrgID: in.OrgID, Action: "ai_access.revoked_all",
+			Details: map[string]any{"grants_revoked": out.Body.GrantsRevoked, "tokens_revoked": out.Body.TokensRevoked}})
+		return out, nil
 	})
 }

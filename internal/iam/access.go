@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/netip"
 	"slices"
 	"strings"
 	"time"
@@ -188,9 +189,20 @@ type NewServiceAccount struct {
 	Role        authz.OrgRole
 	VisitorData bool
 	ExpiresAt   *time.Time
+	// Agents only (MCP concept §5): group label, supervisor (required) and the networks its tokens may come from.
+	Group            string
+	SupervisorUserID int64
+	AllowedCIDRs     []netip.Prefix
 }
 
+// AgentMaxTTL is the longest an agent's token may live unless it never expires (MCP concept §5, §12.8).
+const AgentMaxTTL = 90 * 24 * time.Hour
+
+// agentRoles are the roles an agent may hold: Analyst at most (§8.2), never Admin or Owner.
+var agentRoles = []authz.OrgRole{authz.RoleAnalyst, authz.RoleViewer, authz.RoleMember}
+
 // CreateServiceAccount creates a service account; its role is at most Admin and at most the creator's (§2.2).
+// An agent's role is at most Analyst and it needs a supervisor who holds everything the agent's role grants.
 func (s *Service) CreateServiceAccount(ctx context.Context, creator authz.Principal, in NewServiceAccount) (ServiceAccount, error) {
 	if in.Kind == "" {
 		in.Kind = "integration"
@@ -207,13 +219,58 @@ func (s *Service) CreateServiceAccount(ctx context.Context, creator authz.Princi
 	if strings.TrimSpace(in.Name) == "" {
 		return ServiceAccount{}, fmt.Errorf("%w: name required", ErrInvalidInput)
 	}
+	in.Group = strings.TrimSpace(in.Group)
+	if in.Kind != "agent" && (in.Group != "" || in.SupervisorUserID != 0 || in.AllowedCIDRs != nil) {
+		return ServiceAccount{}, fmt.Errorf("%w: group, supervisor and allowed networks are for agents", ErrInvalidInput)
+	}
+	if in.Kind == "agent" {
+		if err := s.checkAgent(ctx, in.OrgID, in.Role, in.VisitorData, in.SupervisorUserID); err != nil {
+			return ServiceAccount{}, err
+		}
+		if len(in.Group) > 50 {
+			return ServiceAccount{}, fmt.Errorf("%w: group has at most 50 characters", ErrInvalidInput)
+		}
+	}
 	if !canAssign(creator, in.OrgID, in.Role) {
 		return ServiceAccount{}, ErrForbidden
 	}
 	return s.store.CreateServiceAccount(ctx, ServiceAccount{
 		OrgID: in.OrgID, Name: strings.TrimSpace(in.Name), Description: in.Description, Kind: in.Kind,
 		Role: in.Role, VisitorData: in.VisitorData, ExpiresAt: in.ExpiresAt, CreatedBy: creator.UserID,
+		Group: in.Group, SupervisorUserID: in.SupervisorUserID, AllowedCIDRs: in.AllowedCIDRs,
 	})
+}
+
+// checkAgent enforces an agent's role (at most Analyst) and its supervisor: an active member of org whose own org
+// role and visitor data add-on cover everything the agent's role grants, so they can judge what it does.
+func (s *Service) checkAgent(ctx context.Context, orgID uint32, role authz.OrgRole, visitorData bool, supervisor int64) error {
+	if !slices.Contains(agentRoles, role) {
+		return fmt.Errorf("%w: agents can be analyst, viewer or member", ErrInvalidInput)
+	}
+	if supervisor == 0 {
+		return fmt.Errorf("%w: an agent needs a supervisor", ErrInvalidInput)
+	}
+	m, err := s.store.Membership(ctx, orgID, supervisor)
+	if errors.Is(err, ErrNotFound) {
+		return fmt.Errorf("%w: the supervisor must be a member of the organization", ErrInvalidInput)
+	}
+	if err != nil {
+		return err
+	}
+	u, err := s.store.UserByID(ctx, supervisor)
+	if err != nil {
+		return err
+	}
+	if u.Status != "active" {
+		return fmt.Errorf("%w: the supervisor's account is disabled", ErrInvalidInput)
+	}
+	held := m.Role.Permissions(m.VisitorData)
+	for _, p := range role.Permissions(visitorData) {
+		if !authz.HeldBy(held, p) {
+			return fmt.Errorf("%w: the supervisor lacks %s, which the agent would get", ErrInvalidInput, p)
+		}
+	}
+	return nil
 }
 
 // TokenRequest is the input of CreatePersonalToken and CreateServiceToken.
@@ -242,8 +299,9 @@ func heldPermissions(g authz.Grants, orgID uint32) []authz.Permission {
 	return perms
 }
 
-// tokenSpec validates scopes ⊆ perms and computes the expiry (§6.3).
-func (s *Service) tokenSpec(ctx context.Context, in *TokenRequest, perms []authz.Permission, service bool) (*time.Time, error) {
+// tokenSpec validates scopes ⊆ perms and computes the expiry (§6.3). An agent's token lives at most AgentMaxTTL
+// unless it never expires, which, as for every service token, the org policy must allow.
+func (s *Service) tokenSpec(ctx context.Context, in *TokenRequest, perms []authz.Permission, service, agent bool) (*time.Time, error) {
 	if strings.TrimSpace(in.Name) == "" || len(in.Scopes) == 0 {
 		return nil, fmt.Errorf("%w: name and at least one scope required", ErrInvalidInput)
 	}
@@ -274,7 +332,11 @@ func (s *Service) tokenSpec(ctx context.Context, in *TokenRequest, perms []authz
 	if in.TTL == 0 {
 		in.TTL = TokenDefaultTTL
 	}
-	if maxDays := max(pol.TokenMaxDays, 1); in.TTL < 0 || in.TTL > time.Duration(maxDays)*24*time.Hour {
+	maxDays := max(pol.TokenMaxDays, 1)
+	if agent {
+		maxDays = min(maxDays, int(AgentMaxTTL/(24*time.Hour)))
+	}
+	if in.TTL < 0 || in.TTL > time.Duration(maxDays)*24*time.Hour {
 		return nil, fmt.Errorf("%w: tokens expire within %d days in this organisation", ErrInvalidInput, maxDays)
 	}
 	exp := s.now().Add(in.TTL)
@@ -291,7 +353,7 @@ func (s *Service) CreatePersonalToken(ctx context.Context, creator authz.Princip
 	if perms == nil {
 		return "", Token{}, ErrForbidden
 	}
-	exp, err := s.tokenSpec(ctx, &in, perms, false)
+	exp, err := s.tokenSpec(ctx, &in, perms, false, false)
 	if err != nil {
 		return "", Token{}, err
 	}
@@ -317,7 +379,7 @@ func (s *Service) CreateServiceToken(ctx context.Context, creator authz.Principa
 	if err != nil {
 		return "", Token{}, err
 	}
-	exp, err := s.tokenSpec(ctx, &in, heldPermissions(g, in.OrgID), true)
+	exp, err := s.tokenSpec(ctx, &in, heldPermissions(g, in.OrgID), true, sa.Kind == "agent")
 	if err != nil {
 		return "", Token{}, err
 	}
@@ -382,6 +444,11 @@ func (s *Service) RevokeToken(ctx context.Context, orgID uint32, id int64) error
 	return s.store.RevokeToken(ctx, orgID, id)
 }
 
+// RevokeAgentTokens revokes every token of org's agent service accounts and returns how many.
+func (s *Service) RevokeAgentTokens(ctx context.Context, orgID uint32) (int64, error) {
+	return s.store.RevokeAgentTokens(ctx, orgID)
+}
+
 // VerifyToken resolves a bearer token (adkp_, adks_ or legacy adk_) to a principal. Malformed tokens fail
 // without a DB lookup; revoked, expired and orphaned ones (removed member, disabled user or service account)
 // return ErrUnauthenticated. Store errors are returned as is (500, never 401).
@@ -399,6 +466,9 @@ func (s *Service) VerifyToken(ctx context.Context, plaintext string) (authz.Prin
 	}
 	if t.RevokedAt != nil || (t.ExpiresAt != nil && !s.now().Before(*t.ExpiresAt)) || !t.OwnerActive {
 		return authz.Principal{}, ErrUnauthenticated
+	}
+	if t.AllowedCIDRs != nil && !inPrefixes(t.AllowedCIDRs, clientIPFrom(ctx)) {
+		return authz.Principal{}, ErrUnauthenticated // an agent's token from outside its networks (stdio has no address)
 	}
 	ctx = authz.WithTenant(ctx, t.OrgID) // the token acts in its org only (row-level security)
 	p := authz.Principal{
@@ -464,4 +534,22 @@ func (s *Service) MigrateLegacyTokens(ctx context.Context) (int, error) {
 		}
 	}
 	return len(toks), s.store.EnsureTokenOwnerConstraint(ctx)
+}
+
+type clientIPKey struct{}
+
+// WithClientIP records the request's client address (trusted-proxy aware) for VerifyToken's network check.
+func WithClientIP(ctx context.Context, ip netip.Addr) context.Context {
+	return context.WithValue(ctx, clientIPKey{}, ip)
+}
+
+func clientIPFrom(ctx context.Context) netip.Addr {
+	ip, _ := ctx.Value(clientIPKey{}).(netip.Addr)
+	return ip
+}
+
+// inPrefixes reports whether ip lies in one of ps; an unknown address never does.
+func inPrefixes(ps []netip.Prefix, ip netip.Addr) bool {
+	ip = ip.Unmap()
+	return ip.IsValid() && slices.ContainsFunc(ps, func(p netip.Prefix) bool { return p.Contains(ip) })
 }

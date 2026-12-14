@@ -256,3 +256,42 @@ func (db *DB) SetUserOAuthGrantRestrictions(ctx context.Context, userID, id int6
 		UserID: userID, ID: id, Restrictions: restrictionsJSON(r)})
 	return one("set oauth grant restrictions", n, err)
 }
+
+func (db *DB) ListOrgOAuthGrants(ctx context.Context, orgID uint32) ([]oauth.UserGrant, error) {
+	oid, err := orgID32(orgID)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := db.q.ListOrgOAuthGrants(ctx, oid)
+	if err != nil {
+		return nil, iamErr("list org oauth grants", err)
+	}
+	out := make([]oauth.UserGrant, len(rows))
+	for i, r := range rows {
+		out[i] = oauth.UserGrant{
+			ID: r.ID, OrgID: orgID, ClientID: r.ClientID, ClientName: r.ClientName, Registration: r.Registration,
+			LogoURI: r.LogoUri.String, Resource: r.Resource, Scopes: perms(r.Scopes), SiteIDs: siteIDsU(r.SiteIds),
+			CreatedAt: r.CreatedAt, LastUsedAt: r.LastUsedAt, ExpiresAt: r.ExpiresAt,
+			UserID: r.UserID, UserEmail: r.UserEmail, UserName: r.UserName, Restrictions: restrictionsOf(r.Restrictions),
+		}
+	}
+	return out, nil
+}
+
+func (db *DB) RevokeOrgOAuthGrant(ctx context.Context, orgID uint32, id int64) error {
+	oid, err := orgID32(orgID)
+	if err != nil {
+		return err
+	}
+	n, err := db.q.RevokeOrgOAuthGrant(ctx, pgdb.RevokeOrgOAuthGrantParams{OrgID: oid, ID: id})
+	return one("revoke oauth grant", n, err)
+}
+
+func (db *DB) RevokeOrgOAuthGrants(ctx context.Context, orgID uint32) (int64, error) {
+	oid, err := orgID32(orgID)
+	if err != nil {
+		return 0, err
+	}
+	n, err := db.q.RevokeOrgOAuthGrants(ctx, oid)
+	return n, iamErr("revoke org oauth grants", err)
+}

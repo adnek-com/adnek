@@ -64,6 +64,7 @@ type Filter struct {
 	ActorID      int64
 	Actor        string // case-insensitive substring of the actor's email or name
 	TokenID      int64  // events made with this API token
+	GrantID      int64  // events made through this OAuth grant
 	ActionPrefix string // e.g. "member." or "token.created"
 	TargetType   string
 	TargetID     string

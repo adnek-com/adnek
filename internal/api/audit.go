@@ -49,6 +49,7 @@ type AuditQuery struct {
 	ActorID    int64     `query:"actor_id" minimum:"0" doc:"User or service account id (with actor_type)"`
 	Actor      string    `query:"actor" maxLength:"200" doc:"Part of the actor's email or name, case-insensitive"`
 	TokenID    int64     `query:"token_id" minimum:"0" doc:"Events made with this API token"`
+	GrantID    int64     `query:"grant_id" minimum:"0" doc:"Events made through this OAuth grant (connected app)"`
 	Action     string    `query:"action" maxLength:"100" pattern:"^[a-z_.]*$" doc:"Action id or prefix, e.g. member. or token.created"`
 	TargetType string    `query:"target_type" maxLength:"50" doc:"e.g. user, token, invitation, service_account, site"`
 	TargetID   string    `query:"target_id" maxLength:"200"`
@@ -221,7 +222,7 @@ func (h *handlers) auditRange(orgID uint32, in AuditQuery) (audit.Filter, error)
 		return audit.Filter{}, huma.Error422UnprocessableEntity("the range spans at most 366 days")
 	}
 	return audit.Filter{OrgID: orgID, From: from, To: to, ActorType: in.ActorType, ActorID: in.ActorID,
-		Actor: strings.TrimSpace(in.Actor), TokenID: in.TokenID, ActionPrefix: in.Action, TargetType: in.TargetType,
+		Actor: strings.TrimSpace(in.Actor), TokenID: in.TokenID, GrantID: in.GrantID, ActionPrefix: in.Action, TargetType: in.TargetType,
 		TargetID: in.TargetID, SiteID: in.SiteID, Outcomes: in.Outcome}, nil
 }
 

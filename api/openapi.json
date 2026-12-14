@@ -1937,8 +1937,24 @@
       "CreateServiceAccountInputBody": {
         "additionalProperties": false,
         "properties": {
+          "allowed_cidrs": {
+            "description": "Agents: its tokens work only from these networks, e.g. 203.0.113.0/24",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 20,
+            "type": [
+              "array",
+              "null"
+            ]
+          },
           "description": {
             "maxLength": 500,
+            "type": "string"
+          },
+          "group": {
+            "description": "Agents: group label, e.g. paperclip, so an agent group is visible and revocable as a unit",
+            "maxLength": 50,
             "type": "string"
           },
           "kind": {
@@ -1956,6 +1972,7 @@
             "type": "string"
           },
           "role": {
+            "description": "Agents: analyst, viewer or member",
             "enum": [
               "admin",
               "analyst",
@@ -1963,6 +1980,11 @@
               "member"
             ],
             "type": "string"
+          },
+          "supervisor_user_id": {
+            "description": "Agents (required): a member whose own role covers the agent's",
+            "format": "int64",
+            "type": "integer"
           },
           "visitor_data": {
             "type": "boolean"
@@ -6833,6 +6855,16 @@
               "array",
               "null"
             ]
+          },
+          "user_email": {
+            "type": "string"
+          },
+          "user_id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "user_name": {
+            "type": "string"
           }
         },
         "required": [
@@ -9658,6 +9690,26 @@
         ],
         "type": "object"
       },
+      "RevokeAllOutputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "grants_revoked": {
+            "description": "OAuth connections revoked",
+            "format": "int64",
+            "type": "integer"
+          },
+          "tokens_revoked": {
+            "description": "Agent tokens revoked",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "grants_revoked",
+          "tokens_revoked"
+        ],
+        "type": "object"
+      },
       "RoleInfo": {
         "additionalProperties": false,
         "properties": {
@@ -10336,6 +10388,16 @@
       "ServiceAccountInfo": {
         "additionalProperties": false,
         "properties": {
+          "allowed_cidrs": {
+            "description": "Networks its tokens work from; null = any",
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
           "created_at": {
             "format": "date-time",
             "type": "string"
@@ -10357,6 +10419,10 @@
               "null"
             ]
           },
+          "group": {
+            "description": "Agent group label, e.g. paperclip; empty for none",
+            "type": "string"
+          },
           "id": {
             "format": "int64",
             "type": "integer"
@@ -10376,6 +10442,11 @@
           "role": {
             "type": "string"
           },
+          "supervisor_user_id": {
+            "description": "The member who answers for the agent; absent once that user is deleted",
+            "format": "int64",
+            "type": "integer"
+          },
           "visitor_data": {
             "type": "boolean"
           }
@@ -10389,7 +10460,9 @@
           "visitor_data",
           "disabled",
           "created_at",
-          "expires_at"
+          "expires_at",
+          "group",
+          "allowed_cidrs"
         ],
         "type": "object"
       },
@@ -14881,6 +14954,18 @@
             }
           },
           {
+            "description": "Events made through this OAuth grant (connected app)",
+            "explode": false,
+            "in": "query",
+            "name": "grant_id",
+            "schema": {
+              "description": "Events made through this OAuth grant (connected app)",
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
             "description": "Action id or prefix, e.g. member. or token.created",
             "explode": false,
             "in": "query",
@@ -15086,6 +15171,18 @@
             "name": "token_id",
             "schema": {
               "description": "Events made with this API token",
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Events made through this OAuth grant (connected app)",
+            "explode": false,
+            "in": "query",
+            "name": "grant_id",
+            "schema": {
+              "description": "Events made through this OAuth grant (connected app)",
               "format": "int64",
               "minimum": 0,
               "type": "integer"
@@ -18055,6 +18152,58 @@
         "x-adnek-permission": "org:manage"
       }
     },
+    "/api/v1/orgs/{org_id}/ai-access/revoke-all": {
+      "post": {
+        "description": "Revokes every OAuth connection of the organization and every token of its agent service accounts, effective on their next request. The agents themselves stay (new tokens can be created). Needs tokens:manage and service_accounts:manage. Session only, step-up.",
+        "operationId": "revokeAllAIAccess",
+        "parameters": [
+          {
+            "description": "Organization id",
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "description": "Organization id",
+              "format": "int32",
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RevokeAllOutputBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Revoke all AI access",
+        "tags": [
+          "tokens"
+        ],
+        "x-adnek-permission": "tokens:manage"
+      }
+    },
     "/api/v1/orgs/{org_id}/audit-events": {
       "get": {
         "description": "Security-relevant events (sign-ins, IAM changes, tokens, policies, site changes, denied writes), newest first. Pages of up to 100 via next_cursor. The range defaults to the last 30 days and spans at most 366 days.",
@@ -18140,6 +18289,18 @@
             "name": "token_id",
             "schema": {
               "description": "Events made with this API token",
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Events made through this OAuth grant (connected app)",
+            "explode": false,
+            "in": "query",
+            "name": "grant_id",
+            "schema": {
+              "description": "Events made through this OAuth grant (connected app)",
               "format": "int64",
               "minimum": 0,
               "type": "integer"
@@ -18356,6 +18517,18 @@
             "name": "token_id",
             "schema": {
               "description": "Events made with this API token",
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Events made through this OAuth grant (connected app)",
+            "explode": false,
+            "in": "query",
+            "name": "grant_id",
+            "schema": {
+              "description": "Events made through this OAuth grant (connected app)",
               "format": "int64",
               "minimum": 0,
               "type": "integer"
@@ -19426,6 +19599,120 @@
         "x-adnek-permission": "members:manage"
       }
     },
+    "/api/v1/orgs/{org_id}/oauth-grants": {
+      "get": {
+        "description": "Active OAuth connections (MCP clients, third-party apps) of every member, with who connected them.",
+        "operationId": "listOrgOAuthGrants",
+        "parameters": [
+          {
+            "description": "Organization id",
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "description": "Organization id",
+              "format": "int32",
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OAuthGrantsOutputBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "tokens:manage"
+            ]
+          }
+        ],
+        "summary": "List the organization's connected apps",
+        "tags": [
+          "tokens"
+        ],
+        "x-adnek-permission": "tokens:manage"
+      }
+    },
+    "/api/v1/orgs/{org_id}/oauth-grants/{id}": {
+      "delete": {
+        "description": "Revokes the grant and all its tokens; effective on the app's next request.",
+        "operationId": "revokeOrgOAuthGrant",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "format": "int32",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "tokens:manage"
+            ]
+          }
+        ],
+        "summary": "Disconnect any app of the organization",
+        "tags": [
+          "tokens"
+        ],
+        "x-adnek-permission": "tokens:manage"
+      }
+    },
     "/api/v1/orgs/{org_id}/policies": {
       "get": {
         "description": "Readable by every member (e.g. to explain an MFA requirement).",
@@ -19845,7 +20132,7 @@
         "x-adnek-permission": "service_accounts:manage"
       },
       "post": {
-        "description": "A service token (adks_) with scopes up to the service account's permissions. Default lifetime 90 days; never_expires only if the organization allows it. The secret is shown once. Session only, step-up.",
+        "description": "A service token (adks_) with scopes up to the service account's permissions. Default lifetime 90 days, at most 90 days for agents; never_expires only if the organization allows it (audited). The secret is shown once. Session only, step-up.",
         "operationId": "createServiceAccountToken",
         "parameters": [
           {

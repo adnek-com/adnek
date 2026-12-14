@@ -162,13 +162,16 @@ UPDATE invitations SET token_hash = sqlc.arg(token_hash), expires_at = sqlc.arg(
 WHERE org_id = sqlc.arg(org_id) AND id = sqlc.arg(id) AND accepted_at IS NULL AND revoked_at IS NULL;
 
 -- name: CreateServiceAccount :one
-INSERT INTO service_accounts (org_id, name, description, kind, role, visitor_data, expires_at, created_by)
-VALUES ($1, $2, $3, $4, $5, $6, sqlc.narg(expires_at), sqlc.narg(created_by))
+INSERT INTO service_accounts (org_id, name, description, kind, role, visitor_data, expires_at, created_by, agent_group,
+    supervisor_user_id, allowed_cidrs)
+VALUES ($1, $2, $3, $4, $5, $6, sqlc.narg(expires_at), sqlc.narg(created_by), sqlc.arg(agent_group),
+    sqlc.narg(supervisor_user_id), sqlc.narg(allowed_cidrs)::cidr[])
 RETURNING id, created_at;
 
 -- name: ServiceAccountByID :one
 SELECT id, org_id, name, description, kind, role, visitor_data, expires_at, disabled_at,
-       COALESCE(created_by, 0)::bigint AS created_by, created_at
+       COALESCE(created_by, 0)::bigint AS created_by, created_at, agent_group,
+       COALESCE(supervisor_user_id, 0)::bigint AS supervisor_user_id, allowed_cidrs::text[] AS allowed_cidrs
 FROM service_accounts WHERE org_id = $1 AND id = $2;
 
 -- name: CreateToken :one
@@ -199,7 +202,8 @@ SELECT t.id, t.org_id, t.name, t.kind, COALESCE(t.user_id, 0)::bigint AS user_id
            WHEN t.service_account_id IS NOT NULL THEN sa.disabled_at IS NULL AND (sa.expires_at IS NULL OR sa.expires_at > now())
            ELSE true
        END)::boolean AS owner_active,
-       (u.totp_secret_enc IS NOT NULL OR EXISTS (SELECT 1 FROM webauthn_credentials w WHERE w.user_id = t.user_id))::boolean AS owner_has_mfa
+       (u.totp_secret_enc IS NOT NULL OR EXISTS (SELECT 1 FROM webauthn_credentials w WHERE w.user_id = t.user_id))::boolean AS owner_has_mfa,
+       sa.allowed_cidrs::text[] AS allowed_cidrs
 FROM t
 LEFT JOIN users u ON u.id = t.user_id
 LEFT JOIN service_accounts sa ON sa.id = t.service_account_id;
@@ -340,12 +344,19 @@ ORDER BY id;
 
 -- name: ListServiceAccounts :many
 SELECT id, org_id, name, description, kind, role, visitor_data, expires_at, disabled_at,
-       COALESCE(created_by, 0)::bigint AS created_by, created_at
+       COALESCE(created_by, 0)::bigint AS created_by, created_at, agent_group,
+       COALESCE(supervisor_user_id, 0)::bigint AS supervisor_user_id, allowed_cidrs::text[] AS allowed_cidrs
 FROM service_accounts WHERE org_id = $1 ORDER BY id;
 
 -- name: UpdateServiceAccount :execrows
 UPDATE service_accounts SET name = $3, description = $4, role = $5, visitor_data = $6, disabled_at = sqlc.narg(disabled_at)
 WHERE org_id = $1 AND id = $2;
+
+-- RevokeAgentTokens revokes every token of the org's agent service accounts ("Revoke all" on AI access).
+-- name: RevokeAgentTokens :execrows
+UPDATE api_tokens t SET revoked_at = now()
+FROM service_accounts sa
+WHERE sa.id = t.service_account_id AND sa.org_id = $1 AND sa.kind = 'agent' AND t.org_id = $1 AND t.revoked_at IS NULL;
 
 -- name: DeleteServiceAccount :execrows
 DELETE FROM service_accounts WHERE org_id = $1 AND id = $2;
@@ -391,6 +402,7 @@ WHERE e.org_id = sqlc.arg(org_id)
        OR u.name ILIKE sqlc.narg(actor)::text OR sa.name ILIKE sqlc.narg(actor)::text)
   AND (sqlc.narg(token_id)::bigint IS NULL OR (e.credential_id = sqlc.narg(token_id)::bigint
        AND e.credential_type IN ('personal_token', 'service_token', 'legacy_token')))
+  AND (sqlc.narg(grant_id)::bigint IS NULL OR (e.credential_id = sqlc.narg(grant_id)::bigint AND e.credential_type = 'oauth'))
   AND (sqlc.narg(action)::text IS NULL OR starts_with(e.action, sqlc.narg(action)::text))
   AND (sqlc.narg(target_type)::text IS NULL OR e.target_type = sqlc.narg(target_type)::text)
   AND (sqlc.narg(target_id)::text IS NULL OR e.target_id = sqlc.narg(target_id)::text)
@@ -424,6 +436,7 @@ WHERE (sqlc.narg(org_id)::integer IS NULL OR e.org_id = sqlc.narg(org_id)::integ
        OR u.name ILIKE sqlc.narg(actor)::text OR sa.name ILIKE sqlc.narg(actor)::text)
   AND (sqlc.narg(token_id)::bigint IS NULL OR (e.credential_id = sqlc.narg(token_id)::bigint
        AND e.credential_type IN ('personal_token', 'service_token', 'legacy_token')))
+  AND (sqlc.narg(grant_id)::bigint IS NULL OR (e.credential_id = sqlc.narg(grant_id)::bigint AND e.credential_type = 'oauth'))
   AND (sqlc.narg(action)::text IS NULL OR starts_with(e.action, sqlc.narg(action)::text))
   AND (sqlc.narg(target_type)::text IS NULL OR e.target_type = sqlc.narg(target_type)::text)
   AND (sqlc.narg(target_id)::text IS NULL OR e.target_id = sqlc.narg(target_id)::text)

@@ -106,3 +106,17 @@ UPDATE oauth_grants SET revoked_at = now() WHERE user_id = $1 AND id = $2 AND re
 
 -- name: SetUserOAuthGrantRestrictions :execrows
 UPDATE oauth_grants SET restrictions = $3 WHERE user_id = $1 AND id = $2 AND revoked_at IS NULL AND expires_at > now();
+
+-- ListOrgOAuthGrants lists the org's active OAuth grants with the user who granted them (Settings › AI access).
+-- name: ListOrgOAuthGrants :many
+SELECT g.id, g.user_id, u.email AS user_email, u.name AS user_name, g.client_id, c.name AS client_name, c.registration,
+       c.logo_uri, g.resource, g.scopes, g.site_ids, g.created_at, g.last_used_at, g.expires_at, g.restrictions
+FROM oauth_grants g JOIN oauth_clients c ON c.client_id = g.client_id JOIN users u ON u.id = g.user_id
+WHERE g.org_id = $1 AND g.revoked_at IS NULL AND g.expires_at > now()
+ORDER BY g.id;
+
+-- name: RevokeOrgOAuthGrant :execrows
+UPDATE oauth_grants SET revoked_at = now() WHERE org_id = $1 AND id = $2 AND revoked_at IS NULL;
+
+-- name: RevokeOrgOAuthGrants :execrows
+UPDATE oauth_grants SET revoked_at = now() WHERE org_id = $1 AND revoked_at IS NULL;

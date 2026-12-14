@@ -7,6 +7,7 @@ package pgdb
 
 import (
 	"context"
+	"net/netip"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgtype"
@@ -250,20 +251,25 @@ func (q *Queries) CreateLoginAttempt(ctx context.Context, arg CreateLoginAttempt
 }
 
 const createServiceAccount = `-- name: CreateServiceAccount :one
-INSERT INTO service_accounts (org_id, name, description, kind, role, visitor_data, expires_at, created_by)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+INSERT INTO service_accounts (org_id, name, description, kind, role, visitor_data, expires_at, created_by, agent_group,
+    supervisor_user_id, allowed_cidrs)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9,
+    $10, $11::cidr[])
 RETURNING id, created_at
 `
 
 type CreateServiceAccountParams struct {
-	OrgID       int32
-	Name        string
-	Description string
-	Kind        string
-	Role        string
-	VisitorData bool
-	ExpiresAt   *time.Time
-	CreatedBy   pgtype.Int8
+	OrgID            int32
+	Name             string
+	Description      string
+	Kind             string
+	Role             string
+	VisitorData      bool
+	ExpiresAt        *time.Time
+	CreatedBy        pgtype.Int8
+	AgentGroup       string
+	SupervisorUserID pgtype.Int8
+	AllowedCidrs     []netip.Prefix
 }
 
 type CreateServiceAccountRow struct {
@@ -281,6 +287,9 @@ func (q *Queries) CreateServiceAccount(ctx context.Context, arg CreateServiceAcc
 		arg.VisitorData,
 		arg.ExpiresAt,
 		arg.CreatedBy,
+		arg.AgentGroup,
+		arg.SupervisorUserID,
+		arg.AllowedCidrs,
 	)
 	var i CreateServiceAccountRow
 	err := row.Scan(&i.ID, &i.CreatedAt)
@@ -744,13 +753,14 @@ WHERE e.org_id = $1
        OR u.name ILIKE $8::text OR sa.name ILIKE $8::text)
   AND ($9::bigint IS NULL OR (e.credential_id = $9::bigint
        AND e.credential_type IN ('personal_token', 'service_token', 'legacy_token')))
-  AND ($10::text IS NULL OR starts_with(e.action, $10::text))
-  AND ($11::text IS NULL OR e.target_type = $11::text)
-  AND ($12::text IS NULL OR e.target_id = $12::text)
-  AND ($13::integer IS NULL OR e.site_id = $13::integer)
-  AND ($14::text[] IS NULL OR e.outcome = ANY($14::text[]))
+  AND ($10::bigint IS NULL OR (e.credential_id = $10::bigint AND e.credential_type = 'oauth'))
+  AND ($11::text IS NULL OR starts_with(e.action, $11::text))
+  AND ($12::text IS NULL OR e.target_type = $12::text)
+  AND ($13::text IS NULL OR e.target_id = $13::text)
+  AND ($14::integer IS NULL OR e.site_id = $14::integer)
+  AND ($15::text[] IS NULL OR e.outcome = ANY($15::text[]))
 ORDER BY e.occurred_at DESC, e.id DESC
-LIMIT $15
+LIMIT $16
 `
 
 type ListAuditEventsParams struct {
@@ -763,6 +773,7 @@ type ListAuditEventsParams struct {
 	ActorID    pgtype.Int8
 	Actor      pgtype.Text
 	TokenID    pgtype.Int8
+	GrantID    pgtype.Int8
 	Action     pgtype.Text
 	TargetType pgtype.Text
 	TargetID   pgtype.Text
@@ -809,6 +820,7 @@ func (q *Queries) ListAuditEvents(ctx context.Context, arg ListAuditEventsParams
 		arg.ActorID,
 		arg.Actor,
 		arg.TokenID,
+		arg.GrantID,
 		arg.Action,
 		arg.TargetType,
 		arg.TargetID,
@@ -877,13 +889,14 @@ WHERE ($1::integer IS NULL OR e.org_id = $1::integer)
        OR u.name ILIKE $8::text OR sa.name ILIKE $8::text)
   AND ($9::bigint IS NULL OR (e.credential_id = $9::bigint
        AND e.credential_type IN ('personal_token', 'service_token', 'legacy_token')))
-  AND ($10::text IS NULL OR starts_with(e.action, $10::text))
-  AND ($11::text IS NULL OR e.target_type = $11::text)
-  AND ($12::text IS NULL OR e.target_id = $12::text)
-  AND ($13::integer IS NULL OR e.site_id = $13::integer)
-  AND ($14::text[] IS NULL OR e.outcome = ANY($14::text[]))
+  AND ($10::bigint IS NULL OR (e.credential_id = $10::bigint AND e.credential_type = 'oauth'))
+  AND ($11::text IS NULL OR starts_with(e.action, $11::text))
+  AND ($12::text IS NULL OR e.target_type = $12::text)
+  AND ($13::text IS NULL OR e.target_id = $13::text)
+  AND ($14::integer IS NULL OR e.site_id = $14::integer)
+  AND ($15::text[] IS NULL OR e.outcome = ANY($15::text[]))
 ORDER BY e.occurred_at DESC, e.id DESC
-LIMIT $15
+LIMIT $16
 `
 
 type ListInstanceAuditEventsParams struct {
@@ -896,6 +909,7 @@ type ListInstanceAuditEventsParams struct {
 	ActorID    pgtype.Int8
 	Actor      pgtype.Text
 	TokenID    pgtype.Int8
+	GrantID    pgtype.Int8
 	Action     pgtype.Text
 	TargetType pgtype.Text
 	TargetID   pgtype.Text
@@ -941,6 +955,7 @@ func (q *Queries) ListInstanceAuditEvents(ctx context.Context, arg ListInstanceA
 		arg.ActorID,
 		arg.Actor,
 		arg.TokenID,
+		arg.GrantID,
 		arg.Action,
 		arg.TargetType,
 		arg.TargetID,
@@ -1177,22 +1192,26 @@ func (q *Queries) ListPasskeys(ctx context.Context, userID int64) ([]ListPasskey
 
 const listServiceAccounts = `-- name: ListServiceAccounts :many
 SELECT id, org_id, name, description, kind, role, visitor_data, expires_at, disabled_at,
-       COALESCE(created_by, 0)::bigint AS created_by, created_at
+       COALESCE(created_by, 0)::bigint AS created_by, created_at, agent_group,
+       COALESCE(supervisor_user_id, 0)::bigint AS supervisor_user_id, allowed_cidrs::text[] AS allowed_cidrs
 FROM service_accounts WHERE org_id = $1 ORDER BY id
 `
 
 type ListServiceAccountsRow struct {
-	ID          int64
-	OrgID       int32
-	Name        string
-	Description string
-	Kind        string
-	Role        string
-	VisitorData bool
-	ExpiresAt   *time.Time
-	DisabledAt  *time.Time
-	CreatedBy   int64
-	CreatedAt   time.Time
+	ID               int64
+	OrgID            int32
+	Name             string
+	Description      string
+	Kind             string
+	Role             string
+	VisitorData      bool
+	ExpiresAt        *time.Time
+	DisabledAt       *time.Time
+	CreatedBy        int64
+	CreatedAt        time.Time
+	AgentGroup       string
+	SupervisorUserID int64
+	AllowedCidrs     []string
 }
 
 func (q *Queries) ListServiceAccounts(ctx context.Context, orgID int32) ([]ListServiceAccountsRow, error) {
@@ -1216,6 +1235,9 @@ func (q *Queries) ListServiceAccounts(ctx context.Context, orgID int32) ([]ListS
 			&i.DisabledAt,
 			&i.CreatedBy,
 			&i.CreatedAt,
+			&i.AgentGroup,
+			&i.SupervisorUserID,
+			&i.AllowedCidrs,
 		); err != nil {
 			return nil, err
 		}
@@ -1598,6 +1620,21 @@ func (q *Queries) RenewInvitation(ctx context.Context, arg RenewInvitationParams
 	return result.RowsAffected(), nil
 }
 
+const revokeAgentTokens = `-- name: RevokeAgentTokens :execrows
+UPDATE api_tokens t SET revoked_at = now()
+FROM service_accounts sa
+WHERE sa.id = t.service_account_id AND sa.org_id = $1 AND sa.kind = 'agent' AND t.org_id = $1 AND t.revoked_at IS NULL
+`
+
+// RevokeAgentTokens revokes every token of the org's agent service accounts ("Revoke all" on AI access).
+func (q *Queries) RevokeAgentTokens(ctx context.Context, orgID int32) (int64, error) {
+	result, err := q.db.Exec(ctx, revokeAgentTokens, orgID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const revokeInvitation = `-- name: RevokeInvitation :execrows
 UPDATE invitations SET revoked_at = now() WHERE org_id = $1 AND id = $2 AND accepted_at IS NULL AND revoked_at IS NULL
 `
@@ -1744,7 +1781,8 @@ func (q *Queries) RevokeUserSessions(ctx context.Context, arg RevokeUserSessions
 
 const serviceAccountByID = `-- name: ServiceAccountByID :one
 SELECT id, org_id, name, description, kind, role, visitor_data, expires_at, disabled_at,
-       COALESCE(created_by, 0)::bigint AS created_by, created_at
+       COALESCE(created_by, 0)::bigint AS created_by, created_at, agent_group,
+       COALESCE(supervisor_user_id, 0)::bigint AS supervisor_user_id, allowed_cidrs::text[] AS allowed_cidrs
 FROM service_accounts WHERE org_id = $1 AND id = $2
 `
 
@@ -1754,17 +1792,20 @@ type ServiceAccountByIDParams struct {
 }
 
 type ServiceAccountByIDRow struct {
-	ID          int64
-	OrgID       int32
-	Name        string
-	Description string
-	Kind        string
-	Role        string
-	VisitorData bool
-	ExpiresAt   *time.Time
-	DisabledAt  *time.Time
-	CreatedBy   int64
-	CreatedAt   time.Time
+	ID               int64
+	OrgID            int32
+	Name             string
+	Description      string
+	Kind             string
+	Role             string
+	VisitorData      bool
+	ExpiresAt        *time.Time
+	DisabledAt       *time.Time
+	CreatedBy        int64
+	CreatedAt        time.Time
+	AgentGroup       string
+	SupervisorUserID int64
+	AllowedCidrs     []string
 }
 
 func (q *Queries) ServiceAccountByID(ctx context.Context, arg ServiceAccountByIDParams) (ServiceAccountByIDRow, error) {
@@ -1782,6 +1823,9 @@ func (q *Queries) ServiceAccountByID(ctx context.Context, arg ServiceAccountByID
 		&i.DisabledAt,
 		&i.CreatedBy,
 		&i.CreatedAt,
+		&i.AgentGroup,
+		&i.SupervisorUserID,
+		&i.AllowedCidrs,
 	)
 	return i, err
 }
@@ -2014,7 +2058,8 @@ SELECT t.id, t.org_id, t.name, t.kind, COALESCE(t.user_id, 0)::bigint AS user_id
            WHEN t.service_account_id IS NOT NULL THEN sa.disabled_at IS NULL AND (sa.expires_at IS NULL OR sa.expires_at > now())
            ELSE true
        END)::boolean AS owner_active,
-       (u.totp_secret_enc IS NOT NULL OR EXISTS (SELECT 1 FROM webauthn_credentials w WHERE w.user_id = t.user_id))::boolean AS owner_has_mfa
+       (u.totp_secret_enc IS NOT NULL OR EXISTS (SELECT 1 FROM webauthn_credentials w WHERE w.user_id = t.user_id))::boolean AS owner_has_mfa,
+       sa.allowed_cidrs::text[] AS allowed_cidrs
 FROM t
 LEFT JOIN users u ON u.id = t.user_id
 LEFT JOIN service_accounts sa ON sa.id = t.service_account_id
@@ -2040,6 +2085,7 @@ type TokenByHashRow struct {
 	Restrictions     []byte
 	OwnerActive      bool
 	OwnerHasMfa      bool
+	AllowedCidrs     []string
 }
 
 // TokenByHash returns a token in any state with its owner's state and bumps last_used_at at most once per minute.
@@ -2066,6 +2112,7 @@ func (q *Queries) TokenByHash(ctx context.Context, tokenHash string) (TokenByHas
 		&i.Restrictions,
 		&i.OwnerActive,
 		&i.OwnerHasMfa,
+		&i.AllowedCidrs,
 	)
 	return i, err
 }

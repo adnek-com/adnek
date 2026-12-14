@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/netip"
 	"time"
 
 	"github.com/google/uuid"
@@ -486,6 +487,7 @@ func (db *DB) CreateServiceAccount(ctx context.Context, sa iam.ServiceAccount) (
 	r, err := db.q.CreateServiceAccount(ctx, pgdb.CreateServiceAccountParams{
 		OrgID: oid, Name: sa.Name, Description: sa.Description, Kind: sa.Kind, Role: string(sa.Role),
 		VisitorData: sa.VisitorData, ExpiresAt: sa.ExpiresAt, CreatedBy: nullID(sa.CreatedBy),
+		AgentGroup: sa.Group, SupervisorUserID: nullID(sa.SupervisorUserID), AllowedCidrs: sa.AllowedCIDRs,
 	})
 	if err != nil {
 		return iam.ServiceAccount{}, iamErr("create service account", err)
@@ -506,7 +508,22 @@ func (db *DB) ServiceAccountByID(ctx context.Context, orgID uint32, id int64) (i
 	return iam.ServiceAccount{
 		ID: r.ID, OrgID: uint32(r.OrgID), Name: r.Name, Description: r.Description, Kind: r.Kind, Role: authz.OrgRole(r.Role),
 		VisitorData: r.VisitorData, ExpiresAt: r.ExpiresAt, DisabledAt: r.DisabledAt, CreatedBy: r.CreatedBy, CreatedAt: r.CreatedAt,
+		Group: r.AgentGroup, SupervisorUserID: r.SupervisorUserID, AllowedCIDRs: prefixes(r.AllowedCidrs),
 	}, nil
+}
+
+// prefixes parses cidr[] read as text[]; nil stays nil (no network restriction).
+func prefixes(ss []string) []netip.Prefix {
+	if ss == nil {
+		return nil
+	}
+	out := make([]netip.Prefix, 0, len(ss))
+	for _, s := range ss {
+		if p, err := netip.ParsePrefix(s); err == nil {
+			out = append(out, p)
+		}
+	}
+	return out
 }
 
 func perms(ss []string) []authz.Permission {
@@ -578,9 +595,18 @@ func (db *DB) TokenByHash(ctx context.Context, hash string) (iam.Token, error) {
 		ID: r.ID, OrgID: uint32(r.OrgID), Name: r.Name, Kind: r.Kind, UserID: r.UserID, ServiceAccountID: r.ServiceAccountID,
 		Hash: r.TokenHash, LegacyScopes: r.Scopes, Scopes: perms(r.ScopesV2), SiteIDs: siteIDs, Last4: r.Last4,
 		CreatedBy: r.CreatedBy, CreatedAt: r.CreatedAt, LastUsedAt: r.LastUsedAt, ExpiresAt: r.ExpiresAt, RevokedAt: r.RevokedAt,
-		OwnerActive: r.OwnerActive, OwnerHasMFA: r.OwnerHasMfa,
+		OwnerActive: r.OwnerActive, OwnerHasMFA: r.OwnerHasMfa, AllowedCIDRs: prefixes(r.AllowedCidrs),
 		Restrictions: restrictionsOf(r.Restrictions),
 	}, nil
+}
+
+func (db *DB) RevokeAgentTokens(ctx context.Context, orgID uint32) (int64, error) {
+	oid, err := orgID32(orgID)
+	if err != nil {
+		return 0, err
+	}
+	n, err := db.q.RevokeAgentTokens(ctx, oid)
+	return n, iamErr("revoke agent tokens", err)
 }
 
 func (db *DB) RevokeToken(ctx context.Context, orgID uint32, id int64) error {

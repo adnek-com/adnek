@@ -59,7 +59,8 @@ func New(v Verifier, trusted []netip.Prefix) *Authenticator {
 // invalid bearer tokens from this address, 429), others (500).
 func (a *Authenticator) Authenticate(r *http.Request, cookies bool) (authz.Principal, *iam.Session, error) {
 	if h := r.Header.Get("Authorization"); h != "" {
-		ip := iam.IPKey(a.ClientIP(r))
+		addr := a.ClientIP(r)
+		ip := iam.IPKey(addr)
 		now := time.Now()
 		if ra, blocked := a.badTokens.Blocked(ip, now); blocked {
 			return authz.Principal{}, nil, &iam.RateLimitError{RetryAfter: ra}
@@ -73,7 +74,7 @@ func (a *Authenticator) Authenticate(r *http.Request, cookies bool) (authz.Princ
 		var err error
 		switch {
 		case !strings.HasPrefix(tok, iam.PrefixOAuthAccess):
-			p, err = a.Verifier.VerifyToken(r.Context(), tok)
+			p, err = a.Verifier.VerifyToken(iam.WithClientIP(r.Context(), addr), tok) // agents' allowed networks
 		case a.OAuth == nil:
 			err = iam.ErrUnauthenticated
 		default: // audience binding (RFC 8707): an /mcp token is rejected at /api/v1 and vice versa

@@ -512,17 +512,20 @@ type Segment struct {
 }
 
 type ServiceAccount struct {
-	ID          int64
-	OrgID       int32
-	Name        string
-	Description string
-	Kind        string
-	Role        string
-	VisitorData bool
-	ExpiresAt   *time.Time
-	DisabledAt  *time.Time
-	CreatedBy   pgtype.Int8
-	CreatedAt   time.Time
+	ID               int64
+	OrgID            int32
+	Name             string
+	Description      string
+	Kind             string
+	Role             string
+	VisitorData      bool
+	ExpiresAt        *time.Time
+	DisabledAt       *time.Time
+	CreatedBy        pgtype.Int8
+	CreatedAt        time.Time
+	AgentGroup       string
+	SupervisorUserID pgtype.Int8
+	AllowedCidrs     []netip.Prefix
 }
 
 type Session struct {

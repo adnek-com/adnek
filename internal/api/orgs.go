@@ -4,6 +4,7 @@ import (
 	"context"
 	"log/slog"
 	"net/http"
+	"net/netip"
 	"slices"
 	"strings"
 	"time"
@@ -79,11 +80,41 @@ type ServiceAccountInfo struct {
 	CreatedBy   int64      `json:"created_by,omitempty"`
 	CreatedAt   time.Time  `json:"created_at"`
 	ExpiresAt   *time.Time `json:"expires_at"`
+	// Agents (kind agent).
+	Group            string   `json:"group" doc:"Agent group label, e.g. paperclip; empty for none"`
+	SupervisorUserID int64    `json:"supervisor_user_id,omitempty" doc:"The member who answers for the agent; absent once that user is deleted"`
+	AllowedCIDRs     []string `json:"allowed_cidrs" doc:"Networks its tokens work from; null = any"`
 }
 
 func saInfo(sa iam.ServiceAccount) ServiceAccountInfo {
+	var cidrs []string
+	for _, p := range sa.AllowedCIDRs {
+		cidrs = append(cidrs, p.String())
+	}
 	return ServiceAccountInfo{ID: sa.ID, Name: sa.Name, Description: sa.Description, Kind: sa.Kind, Role: string(sa.Role),
-		VisitorData: sa.VisitorData, Disabled: sa.DisabledAt != nil, CreatedBy: sa.CreatedBy, CreatedAt: sa.CreatedAt, ExpiresAt: sa.ExpiresAt}
+		VisitorData: sa.VisitorData, Disabled: sa.DisabledAt != nil, CreatedBy: sa.CreatedBy, CreatedAt: sa.CreatedAt, ExpiresAt: sa.ExpiresAt,
+		Group: sa.Group, SupervisorUserID: sa.SupervisorUserID, AllowedCIDRs: cidrs}
+}
+
+// parseCIDRs parses allowed_cidrs (a bare address is its /32 or /128); nil stays nil (any network).
+func parseCIDRs(in []string) ([]netip.Prefix, error) {
+	if in == nil {
+		return nil, nil
+	}
+	out := make([]netip.Prefix, 0, len(in))
+	for _, s := range in {
+		s = strings.TrimSpace(s)
+		p, err := netip.ParsePrefix(s)
+		if err != nil {
+			a, aerr := netip.ParseAddr(s)
+			if aerr != nil {
+				return nil, huma.Error422UnprocessableEntity("allowed_cidrs: " + s + " is not a network, e.g. 203.0.113.0/24")
+			}
+			p = netip.PrefixFrom(a.Unmap(), a.Unmap().BitLen())
+		}
+		out = append(out, p.Masked())
+	}
+	return out, nil
 }
 
 // PolicyFields are the P1 org policy fields (§4.9 org_policies).
@@ -562,13 +593,22 @@ func registerOrgs(api huma.API, h *handlers) {
 			return nil, err
 		}
 		b := in.Body
+		cidrs, err := parseCIDRs(b.AllowedCIDRs)
+		if err != nil {
+			return nil, err
+		}
 		sa, err := h.o.IAM.CreateServiceAccount(ctx, p, iam.NewServiceAccount{OrgID: in.OrgID, Name: b.Name, Description: b.Description,
-			Kind: b.Kind, Role: authz.OrgRole(b.Role), VisitorData: b.VisitorData})
+			Kind: b.Kind, Role: authz.OrgRole(b.Role), VisitorData: b.VisitorData,
+			Group: b.Group, SupervisorUserID: b.SupervisorUserID, AllowedCIDRs: cidrs})
 		if err != nil {
 			return nil, iamError(ctx, err)
 		}
+		details := map[string]any{"role": sa.Role, "kind": sa.Kind}
+		if sa.Kind == "agent" {
+			details["group"], details["supervisor_user_id"], details["allowed_cidrs"] = sa.Group, sa.SupervisorUserID, saInfo(sa).AllowedCIDRs
+		}
 		h.audit(ctx, audit.Event{OrgID: in.OrgID, Action: "service_account.created", TargetType: "service_account", TargetID: itoa(sa.ID),
-			Details: map[string]any{"role": sa.Role, "kind": sa.Kind}})
+			Details: details})
 		return &ServiceAccountOutput{Body: saInfo(sa)}, nil
 	})
 
@@ -636,8 +676,9 @@ func registerOrgs(api huma.API, h *handlers) {
 	huma.Register(api, op(huma.Operation{
 		OperationID: "createServiceAccountToken", Method: http.MethodPost, Path: "/api/v1/orgs/{org_id}/service-accounts/{id}/tokens",
 		DefaultStatus: http.StatusCreated, Summary: "Create a service token", Tags: []string{"service-accounts"},
-		Description: "A service token (adks_) with scopes up to the service account's permissions. Default lifetime 90 days; " +
-			"never_expires only if the organization allows it. The secret is shown once. Session only, step-up.",
+		Description: "A service token (adks_) with scopes up to the service account's permissions. Default lifetime 90 days, " +
+			"at most 90 days for agents; never_expires only if the organization allows it (audited). The secret is shown once. " +
+			"Session only, step-up.",
 	}, string(authz.ServiceAccountsManage), true), func(ctx context.Context, in *CreateServiceTokenInput) (*CreatedTokenOutput, error) {
 		p, err := h.require(ctx, authz.ServiceAccountsManage, org(in.OrgID), authz.Sensitive)
 		if err != nil {
@@ -659,7 +700,7 @@ func registerOrgs(api huma.API, h *handlers) {
 			return nil, iamError(ctx, err)
 		}
 		h.audit(ctx, audit.Event{OrgID: in.OrgID, Action: "token.created", TargetType: "token", TargetID: itoa(t.ID),
-			Details: map[string]any{"kind": t.Kind, "service_account_id": in.ID, "scopes": tokenInfo(t).Scopes}})
+			Details: map[string]any{"kind": t.Kind, "service_account_id": in.ID, "scopes": tokenInfo(t).Scopes, "never_expires": t.ExpiresAt == nil}})
 		return &CreatedTokenOutput{Body: CreatedToken{TokenInfo: tokenInfo(t), Token: plain}}, nil
 	})
 
@@ -1022,8 +1063,12 @@ type (
 			Name        string `json:"name" minLength:"1" maxLength:"100"`
 			Description string `json:"description,omitempty" maxLength:"500"`
 			Kind        string `json:"kind,omitempty" enum:"integration,agent,ci" default:"integration"`
-			Role        string `json:"role" enum:"admin,analyst,viewer,member"`
+			Role        string `json:"role" enum:"admin,analyst,viewer,member" doc:"Agents: analyst, viewer or member"`
 			VisitorData bool   `json:"visitor_data,omitempty"`
+			// Agents only.
+			Group            string   `json:"group,omitempty" maxLength:"50" doc:"Agents: group label, e.g. paperclip, so an agent group is visible and revocable as a unit"`
+			SupervisorUserID int64    `json:"supervisor_user_id,omitempty" doc:"Agents (required): a member whose own role covers the agent's"`
+			AllowedCIDRs     []string `json:"allowed_cidrs,omitempty" maxItems:"20" doc:"Agents: its tokens work only from these networks, e.g. 203.0.113.0/24"`
 		}
 	}
 	UpdateServiceAccountInput struct {

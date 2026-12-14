@@ -178,6 +178,69 @@ func (q *Queries) InsertOAuthToken(ctx context.Context, arg InsertOAuthTokenPara
 	return err
 }
 
+const listOrgOAuthGrants = `-- name: ListOrgOAuthGrants :many
+SELECT g.id, g.user_id, u.email AS user_email, u.name AS user_name, g.client_id, c.name AS client_name, c.registration,
+       c.logo_uri, g.resource, g.scopes, g.site_ids, g.created_at, g.last_used_at, g.expires_at, g.restrictions
+FROM oauth_grants g JOIN oauth_clients c ON c.client_id = g.client_id JOIN users u ON u.id = g.user_id
+WHERE g.org_id = $1 AND g.revoked_at IS NULL AND g.expires_at > now()
+ORDER BY g.id
+`
+
+type ListOrgOAuthGrantsRow struct {
+	ID           int64
+	UserID       int64
+	UserEmail    string
+	UserName     string
+	ClientID     string
+	ClientName   string
+	Registration string
+	LogoUri      pgtype.Text
+	Resource     string
+	Scopes       []string
+	SiteIds      []int32
+	CreatedAt    time.Time
+	LastUsedAt   *time.Time
+	ExpiresAt    time.Time
+	Restrictions []byte
+}
+
+// ListOrgOAuthGrants lists the org's active OAuth grants with the user who granted them (Settings › AI access).
+func (q *Queries) ListOrgOAuthGrants(ctx context.Context, orgID int32) ([]ListOrgOAuthGrantsRow, error) {
+	rows, err := q.db.Query(ctx, listOrgOAuthGrants, orgID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListOrgOAuthGrantsRow
+	for rows.Next() {
+		var i ListOrgOAuthGrantsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.UserID,
+			&i.UserEmail,
+			&i.UserName,
+			&i.ClientID,
+			&i.ClientName,
+			&i.Registration,
+			&i.LogoUri,
+			&i.Resource,
+			&i.Scopes,
+			&i.SiteIds,
+			&i.CreatedAt,
+			&i.LastUsedAt,
+			&i.ExpiresAt,
+			&i.Restrictions,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listUserOAuthGrants = `-- name: ListUserOAuthGrants :many
 SELECT g.id, g.org_id, o.name AS org_name, g.client_id, c.name AS client_name, c.registration, c.logo_uri, g.resource,
        g.scopes, g.site_ids, g.created_at, g.last_used_at, g.expires_at, g.restrictions
@@ -450,6 +513,35 @@ type RevokeOAuthGrantsSinceParams struct {
 func (q *Queries) RevokeOAuthGrantsSince(ctx context.Context, arg RevokeOAuthGrantsSinceParams) error {
 	_, err := q.db.Exec(ctx, revokeOAuthGrantsSince, arg.UserID, arg.Since)
 	return err
+}
+
+const revokeOrgOAuthGrant = `-- name: RevokeOrgOAuthGrant :execrows
+UPDATE oauth_grants SET revoked_at = now() WHERE org_id = $1 AND id = $2 AND revoked_at IS NULL
+`
+
+type RevokeOrgOAuthGrantParams struct {
+	OrgID int32
+	ID    int64
+}
+
+func (q *Queries) RevokeOrgOAuthGrant(ctx context.Context, arg RevokeOrgOAuthGrantParams) (int64, error) {
+	result, err := q.db.Exec(ctx, revokeOrgOAuthGrant, arg.OrgID, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const revokeOrgOAuthGrants = `-- name: RevokeOrgOAuthGrants :execrows
+UPDATE oauth_grants SET revoked_at = now() WHERE org_id = $1 AND revoked_at IS NULL
+`
+
+func (q *Queries) RevokeOrgOAuthGrants(ctx context.Context, orgID int32) (int64, error) {
+	result, err := q.db.Exec(ctx, revokeOrgOAuthGrants, orgID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const revokeUserOAuthGrant = `-- name: RevokeUserOAuthGrant :execrows

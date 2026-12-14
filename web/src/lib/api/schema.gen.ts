@@ -1217,6 +1217,26 @@ export interface paths {
         patch: operations["updateOrg"];
         trace?: never;
     };
+    "/api/v1/orgs/{org_id}/ai-access/revoke-all": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Revoke all AI access
+         * @description Revokes every OAuth connection of the organization and every token of its agent service accounts, effective on their next request. The agents themselves stay (new tokens can be created). Needs tokens:manage and service_accounts:manage. Session only, step-up.
+         */
+        post: operations["revokeAllAIAccess"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/orgs/{org_id}/audit-events": {
         parameters: {
             query?: never;
@@ -1465,6 +1485,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/orgs/{org_id}/oauth-grants": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the organization's connected apps
+         * @description Active OAuth connections (MCP clients, third-party apps) of every member, with who connected them.
+         */
+        get: operations["listOrgOAuthGrants"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orgs/{org_id}/oauth-grants/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Disconnect any app of the organization
+         * @description Revokes the grant and all its tokens; effective on the app's next request.
+         */
+        delete: operations["revokeOrgOAuthGrant"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/orgs/{org_id}/policies": {
         parameters: {
             query?: never;
@@ -1540,7 +1600,7 @@ export interface paths {
         put?: never;
         /**
          * Create a service token
-         * @description A service token (adks_) with scopes up to the service account's permissions. Default lifetime 90 days; never_expires only if the organization allows it. The secret is shown once. Session only, step-up.
+         * @description A service token (adks_) with scopes up to the service account's permissions. Default lifetime 90 days, at most 90 days for agents; never_expires only if the organization allows it (audited). The secret is shown once. Session only, step-up.
          */
         post: operations["createServiceAccountToken"];
         delete?: never;
@@ -3775,15 +3835,27 @@ export interface components {
             site_ids?: number[] | null;
         };
         CreateServiceAccountInputBody: {
+            /** @description Agents: its tokens work only from these networks, e.g. 203.0.113.0/24 */
+            allowed_cidrs?: string[] | null;
             description?: string;
+            /** @description Agents: group label, e.g. paperclip, so an agent group is visible and revocable as a unit */
+            group?: string;
             /**
              * @default integration
              * @enum {string}
              */
             kind: "integration" | "agent" | "ci";
             name: string;
-            /** @enum {string} */
+            /**
+             * @description Agents: analyst, viewer or member
+             * @enum {string}
+             */
             role: "admin" | "analyst" | "viewer" | "member";
+            /**
+             * Format: int64
+             * @description Agents (required): a member whose own role covers the agent's
+             */
+            supervisor_user_id?: number;
             visitor_data?: boolean;
         };
         CreateServiceTokenInputBody: {
@@ -5743,6 +5815,10 @@ export interface components {
             scopes: string[];
             /** @description null = all sites you can access */
             site_ids: number[] | null;
+            user_email?: string;
+            /** Format: int64 */
+            user_id?: number;
+            user_name?: string;
         };
         OAuthGrantsOutputBody: {
             grants: components["schemas"]["OAuthGrant"][];
@@ -6727,6 +6803,18 @@ export interface components {
             /** @description Last day of the last cohort period (to widened). */
             to: string;
         };
+        RevokeAllOutputBody: {
+            /**
+             * Format: int64
+             * @description OAuth connections revoked
+             */
+            grants_revoked: number;
+            /**
+             * Format: int64
+             * @description Agent tokens revoked
+             */
+            tokens_revoked: number;
+        };
         RoleInfo: {
             description: string;
             id: string;
@@ -6972,6 +7060,8 @@ export interface components {
             segments: components["schemas"]["Segment"][];
         };
         ServiceAccountInfo: {
+            /** @description Networks its tokens work from; null = any */
+            allowed_cidrs: string[] | null;
             /** Format: date-time */
             created_at: string;
             /** Format: int64 */
@@ -6980,12 +7070,19 @@ export interface components {
             disabled: boolean;
             /** Format: date-time */
             expires_at: string | null;
+            /** @description Agent group label, e.g. paperclip; empty for none */
+            group: string;
             /** Format: int64 */
             id: number;
             /** @enum {string} */
             kind: "integration" | "agent" | "ci" | "legacy";
             name: string;
             role: string;
+            /**
+             * Format: int64
+             * @description The member who answers for the agent; absent once that user is deleted
+             */
+            supervisor_user_id?: number;
             visitor_data: boolean;
         };
         ServiceAccountsOutputBody: {
@@ -9108,6 +9205,8 @@ export interface operations {
                 actor?: string;
                 /** @description Events made with this API token */
                 token_id?: number;
+                /** @description Events made through this OAuth grant (connected app) */
+                grant_id?: number;
                 /** @description Action id or prefix, e.g. member. or token.created */
                 action?: string;
                 /** @description e.g. user, token, invitation, service_account, site */
@@ -9162,6 +9261,8 @@ export interface operations {
                 actor?: string;
                 /** @description Events made with this API token */
                 token_id?: number;
+                /** @description Events made through this OAuth grant (connected app) */
+                grant_id?: number;
                 /** @description Action id or prefix, e.g. member. or token.created */
                 action?: string;
                 /** @description e.g. user, token, invitation, service_account, site */
@@ -10923,6 +11024,38 @@ export interface operations {
             };
         };
     };
+    revokeAllAIAccess: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Organization id */
+                org_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RevokeAllOutputBody"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
     listAuditEvents: {
         parameters: {
             query?: {
@@ -10937,6 +11070,8 @@ export interface operations {
                 actor?: string;
                 /** @description Events made with this API token */
                 token_id?: number;
+                /** @description Events made through this OAuth grant (connected app) */
+                grant_id?: number;
                 /** @description Action id or prefix, e.g. member. or token.created */
                 action?: string;
                 /** @description e.g. user, token, invitation, service_account, site */
@@ -10992,6 +11127,8 @@ export interface operations {
                 actor?: string;
                 /** @description Events made with this API token */
                 token_id?: number;
+                /** @description Events made through this OAuth grant (connected app) */
+                grant_id?: number;
                 /** @description Action id or prefix, e.g. member. or token.created */
                 action?: string;
                 /** @description e.g. user, token, invitation, service_account, site */
@@ -11509,6 +11646,68 @@ export interface operations {
                 org_id: number;
                 user_id: number;
                 site_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    listOrgOAuthGrants: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Organization id */
+                org_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OAuthGrantsOutputBody"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    revokeOrgOAuthGrant: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org_id: number;
+                id: number;
             };
             cookie?: never;
         };

@@ -145,6 +145,10 @@ type UserGrant struct {
 	LastUsedAt   *time.Time
 	ExpiresAt    time.Time
 	Restrictions authz.Restrictions
+	// Org-wide lists (Settings › AI access): who granted it.
+	UserID    int64
+	UserEmail string
+	UserName  string
 }
 
 // Org is what the consent screen needs per org: name and the client trust policy (§4.9 org_policies).

@@ -266,6 +266,11 @@ func (s *Service) UpdateServiceAccount(ctx context.Context, actor authz.Principa
 	if err := validMembership(authz.Membership{Role: sa.Role, VisitorData: sa.VisitorData}); err != nil {
 		return ServiceAccount{}, err
 	}
+	if sa.Kind == "agent" && (p.Role != nil || p.VisitorData != nil) {
+		if err := s.checkAgent(ctx, orgID, sa.Role, sa.VisitorData, sa.SupervisorUserID); err != nil {
+			return ServiceAccount{}, err
+		}
+	}
 	if p.Disabled != nil {
 		switch {
 		case *p.Disabled && sa.DisabledAt == nil:
