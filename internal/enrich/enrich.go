@@ -7,6 +7,7 @@ import (
 	"net/netip"
 	"net/url"
 	"strings"
+	"sync"
 
 	"github.com/oschwald/maxminddb-golang/v2"
 	"github.com/ua-parser/uap-go/uaparser"
@@ -35,7 +36,8 @@ type InternalHosts interface {
 // Enricher is safe for concurrent use.
 type Enricher struct {
 	ua       *uaparser.Parser
-	geo      *maxminddb.Reader // nil when geo enrichment is disabled
+	geoMu    sync.RWMutex      // guards geo: KeepGeoIP replaces it while events are enriched
+	geo      *maxminddb.Reader // nil when geo enrichment is disabled or not loaded yet
 	internal InternalHosts     // nil: a referrer is internal only on the page host or a subdomain of it
 }
 
@@ -52,8 +54,8 @@ func New(geoIPPath string) (*Enricher, error) {
 	}
 	e := &Enricher{ua: p}
 	if geoIPPath != "" {
-		if e.geo, err = maxminddb.Open(geoIPPath); err != nil {
-			return nil, fmt.Errorf("open geoip db: %w", err)
+		if err := e.LoadGeoIP(geoIPPath); err != nil {
+			return nil, err
 		}
 	}
 	return e, nil
@@ -61,6 +63,8 @@ func New(geoIPPath string) (*Enricher, error) {
 
 // Close releases the GeoIP database.
 func (e *Enricher) Close() error {
+	e.geoMu.Lock()
+	defer e.geoMu.Unlock()
 	if e.geo == nil {
 		return nil
 	}
@@ -112,9 +116,7 @@ func (e *Enricher) Enrich(r event.Raw) event.Event {
 	applyApp(&ev, r.App)     // apps.go: the app context wins over the user agent
 	applyException(&ev, r.Stack)
 
-	if e.geo != nil {
-		e.lookupGeo(r.IP, &ev)
-	}
+	e.lookupGeo(r.IP, &ev)
 	return ev
 }
 
@@ -138,6 +140,11 @@ type geoRecord struct {
 // lookupGeo resolves the (already anonymised) IP; unknown or invalid IPs leave geo empty. Region is
 // the ISO 3166-2 code where known (see regionCode); rows written before Dec 2026 hold the name.
 func (e *Enricher) lookupGeo(ip string, ev *event.Event) {
+	e.geoMu.RLock()
+	defer e.geoMu.RUnlock()
+	if e.geo == nil {
+		return
+	}
 	addr, err := netip.ParseAddr(ip)
 	if err != nil {
 		return

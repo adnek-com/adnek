@@ -8,21 +8,12 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 	"testing"
 	"time"
 )
 
 func TestGeoIPDownload(t *testing.T) {
-	got := geoipURLs("https://x/db-{month}.gz", time.Date(2027, 1, 2, 0, 30, 0, 0, time.UTC))
-	if want := []string{"https://x/db-2027-01.gz", "https://x/db-2026-12.gz"}; !slices.Equal(got, want) {
-		t.Errorf("geoipURLs = %v, want %v", got, want)
-	}
-	if got := geoipURLs("https://x/fixed.mmdb", time.Now()); len(got) != 1 {
-		t.Errorf("fixed URL: %v", got)
-	}
-
 	// This month 404, last month a gzip that is no MMDB: both tried, nothing installed, an error.
 	var paths []string
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

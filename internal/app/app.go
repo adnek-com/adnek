@@ -201,6 +201,7 @@ func Run(ctx context.Context, cfg config.Config, version string) error {
 	var (
 		worker       func(context.Context) error
 		backlog      func(context.Context) error // queue backlog gauges (worker role)
+		geoip        func(context.Context)       // keeps the GeoIP database current (worker role with ADNEK_GEOIP_URL)
 		retentionJob *retention.Job
 		auditJob     *audit.Job // audit_events partitions, IP truncation and retention (api/mcp roles write audit events)
 		oauthSrv     *oauth.Server
@@ -266,12 +267,21 @@ func Run(ctx context.Context, cfg config.Config, version string) error {
 		}
 
 		if cfg.HasRole(config.RoleWorker) {
-			enr, err := enrich.New(cfg.GeoIPPath)
+			// With ADNEK_GEOIP_URL the file is loaded (or first downloaded) in the background, so a slow or failing
+			// download never holds up the start; without it a missing file fails the start.
+			geoPath := cfg.GeoIPPath
+			if cfg.GeoIPURL != "" {
+				geoPath = ""
+			}
+			enr, err := enrich.New(geoPath)
 			if err != nil {
 				return err
 			}
 			defer func() { _ = enr.Close() }()
 			enr.UseInternalHosts(reg) // referrers on the site's own domains count as direct (sites.InternalReferrer)
+			if cfg.GeoIPURL != "" {
+				geoip = func(ctx context.Context) { enr.KeepGeoIP(ctx, cfg.GeoIPURL, cfg.GeoIPPath, log) }
+			}
 			var store session.Store = session.NewMemory(cfg.SessionTimeout, cfg.SessionMaxBytes)
 			if cfg.ValkeyURL != "" {
 				v, err := session.NewValkey(cfg.ValkeyURL, cfg.SessionTimeout)
@@ -437,6 +447,9 @@ func Run(ctx context.Context, cfg config.Config, version string) error {
 	if worker != nil {
 		g.Go(func() error { return worker(authz.System(consumeCtx)) })
 		g.Go(func() error { return backlog(gctx) })
+	}
+	if geoip != nil {
+		g.Go(func() error { geoip(gctx); return nil })
 	}
 	g.Go(func() error {
 		defer stopConsumer()

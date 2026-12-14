@@ -59,6 +59,9 @@ type Config struct {
 
 	// GeoIPPath points to an MMDB file (DB-IP Lite or MaxMind). Empty => geo enrichment disabled.
 	GeoIPPath string `env:"ADNEK_GEOIP_PATH"`
+	// GeoIPURL set: the worker downloads the database from it into GeoIPPath in the background (it runs without geo
+	// until then) and fetches the next month's file once that one is 32 days old (enrich.KeepGeoIP). {month} = YYYY-MM.
+	GeoIPURL string `env:"ADNEK_GEOIP_URL"`
 
 	// FXRatesURL is the ECB daily reference rate file the worker downloads to convert amounts in other currencies
 	// (internal/fx). "off" => no download: the rates embedded in the binary (90 days up to its release) are used.
@@ -284,6 +287,9 @@ func (c Config) Validate() error {
 	}
 	if pipeline && c.NATSURL == "" && !(c.HasRole(RoleCollector) && c.HasRole(RoleWorker)) {
 		errs = append(errs, errors.New("ADNEK_NATS_URL is required when collector and worker run in separate processes (embedded NATS only works in one process)"))
+	}
+	if c.GeoIPURL != "" && c.GeoIPPath == "" {
+		errs = append(errs, errors.New("ADNEK_GEOIP_URL needs ADNEK_GEOIP_PATH (a writable file path the database is downloaded to)"))
 	}
 	if c.QueueMaxBytes != 0 && c.QueueMaxBytes < 1<<20 {
 		errs = append(errs, errors.New("ADNEK_QUEUE_MAX_BYTES must be 0 (automatic) or at least 1048576 (1 MiB)"))
