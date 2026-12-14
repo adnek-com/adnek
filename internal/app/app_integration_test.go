@@ -556,7 +556,10 @@ func mcpStateTools(t *testing.T, base, token string, site uint32, ua string, old
 
 	// mcp.tool_called of an agent (concept §6.8): the agent and its group, and what the call read in ClickHouse.
 	sys := authz.System(ctx)
-	if _, err := db.Pool.Exec(sys, `UPDATE service_accounts SET kind = 'agent', agent_group = 'e2e-agents' WHERE id = $1`, sa); err != nil {
+	// An agent needs a supervisor who holds its role, or its token is refused (agent_unsupervised).
+	if _, err := db.Pool.Exec(sys, `WITH u AS (INSERT INTO users (email) VALUES ('supervisor@e2e.example') RETURNING id),
+		m AS (INSERT INTO memberships (org_id, user_id, role) SELECT sa.org_id, u.id, 'owner' FROM service_accounts sa, u WHERE sa.id = $1)
+		UPDATE service_accounts SET kind = 'agent', agent_group = 'e2e-agents', supervisor_user_id = (SELECT id FROM u) WHERE id = $1`, sa); err != nil {
 		t.Fatal(err)
 	}
 	var rows struct{ Rows [][]any }
