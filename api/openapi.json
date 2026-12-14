@@ -13421,13 +13421,10 @@
         "additionalProperties": false,
         "properties": {
           "enabled": {
-            "description": "true: the account's MCP changes skip the confirmation step (T1). Approvals (T2) stay.",
+            "description": "true: the account's MCP changes skip the confirmation step (T1). Approvals (T2) stay. Omitted: false.",
             "type": "boolean"
           }
         },
-        "required": [
-          "enabled"
-        ],
         "type": "object"
       },
       "WriteWithoutConfirmationOutputBody": {

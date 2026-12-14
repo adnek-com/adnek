@@ -8358,8 +8358,8 @@ export interface components {
             [key: string]: unknown;
         };
         WriteWithoutConfirmationInputBody: {
-            /** @description true: the account's MCP changes skip the confirmation step (T1). Approvals (T2) stay. */
-            enabled: boolean;
+            /** @description true: the account's MCP changes skip the confirmation step (T1). Approvals (T2) stay. Omitted: false. */
+            enabled?: boolean;
         };
         WriteWithoutConfirmationOutputBody: {
             enabled: boolean;

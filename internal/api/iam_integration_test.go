@@ -609,8 +609,8 @@ func TestIAMHandlers(t *testing.T) {
 			t.Errorf("agent token set to direct = %v", r)
 		}
 		h.expect(http.StatusNotFound, h.do(owner, http.MethodPatch, h.orgPath("/service-accounts/%d/tokens/%d", id, int64(at["id"].(float64))), map[string]any{"restrictions": map[string]any{}}))
-		// Goals are not wired in this harness: 503 means authorization passed.
-		h.expect(http.StatusServiceUnavailable, h.do(st, http.MethodPost, fmt.Sprintf("/api/v1/sites/%d/goals", h.site), map[string]any{"name": "g", "match_type": "event_name", "match_value": "g"}))
+		// The service token creates a goal: authorization passed.
+		h.expect(http.StatusCreated, h.do(st, http.MethodPost, fmt.Sprintf("/api/v1/sites/%d/goals", h.site), map[string]any{"name": "g", "match_type": "event_name", "match_value": "g"}))
 		h.expect(http.StatusForbidden, h.do(st, http.MethodGet, h.orgPath("/members"), nil)) // analyst role, no scope
 		if l := h.expect(http.StatusOK, h.do(owner, http.MethodGet, tp, nil))["tokens"].([]any); len(l) != 1 {
 			t.Errorf("service tokens = %v", l)

@@ -561,10 +561,15 @@ func TestIAMEndToEnd(t *testing.T) {
 		id, _ := e.(map[string]any)["org_id"].(float64)
 		instOrgs[id] = true
 	}
-	if !instOrgs[float64(orgA)] || !instOrgs[float64(orgB)] || !instOrgs[0] {
-		t.Errorf("instance log orgs = %v, want A, B and instance-level", instOrgs)
+	// Org B's entries may be older than the last 100 (the isolation sweep audits many denials in org A): filtered below.
+	if !instOrgs[float64(orgA)] || !instOrgs[0] {
+		t.Errorf("instance log orgs = %v, want A and instance-level", instOrgs)
 	}
-	for _, e := range s.must(http.StatusOK, s.do(a, http.MethodGet, fmt.Sprintf("/api/v1/instance/audit-events?org_id=%d", orgB), nil)).body["events"].([]any) {
+	instB := s.must(http.StatusOK, s.do(a, http.MethodGet, fmt.Sprintf("/api/v1/instance/audit-events?org_id=%d", orgB), nil)).body["events"].([]any)
+	if len(instB) == 0 {
+		t.Error("instance log has no entries of org B")
+	}
+	for _, e := range instB {
 		if m := e.(map[string]any); m["org_id"] != float64(orgB) || m["org_name"] != "Org B" {
 			t.Errorf("instance log filtered to org B shows %v", m)
 		}
