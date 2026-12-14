@@ -650,6 +650,13 @@ breaking changes; they are listed under **Changed** or **Removed** with what to 
 - **Heatmaps, forms, media and recordings can be switched on again.** Postgres migration 00101 (error tracking)
   rebuilt the site feature checks without them, so saving a site with one of them failed. Migration 00110 restores
   the full list; a test now fails whenever the database checks and the features in the code disagree.
+- **One current page for every request of the tracker.** After a virtual pageview (`adnek('pageview', {url,
+  title})`) or an automatic SPA pageview, events, engaged time, errors, form and media events, heatmap batches and
+  recording uploads carry that pageview's URL and title until the next one. They used to take `location.href` and
+  `document.title` at the moment they were sent, so a masked URL or title showed up unmasked (or as a generic tab
+  title) on every request but the pageview, and heatmap batches were filed under the real URL. `adnek.js` stays
+  within its 3632 B budget (3624 B); `adnek-hm.js` and `adnek-rec.js` read the page through the new command
+  `adnek('getPage', fn)` ([docs/tracking/README.md](docs/tracking/README.md#manual-pageviews)).
 
 ### Upgrade notes (migrations)
 

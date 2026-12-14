@@ -128,7 +128,10 @@ export function init(cfg?: Record<string, string>): void {
   if (eb) for (const t of ['error', 'unhandledrejection']) addEventListener(t, ep)
   // Exceptions wait for the first pageview (on a prerendered page: its activation), so none goes out before it.
   const xq: Payload[] = []
-  let last = '' // URL of the current page, for its engagement reports
+  // The current page: URL and title of the last pageview (a virtual pageview's masked ones). Every later request
+  // carries them, whatever location.href and document.title say since, until the next pageview.
+  let last = ''
+  let lt = ''
   let lk = '' // its key (data-spa-query): an SPA navigation to another key is a pageview
   // data-404="true" (on the 404 template): the first pageview carries status=404.
   let notFound = data['404'] === 'true'
@@ -237,17 +240,18 @@ export function init(cfg?: Record<string, string>): void {
     }).catch(() => {})
   }
 
-  // Page fields are taken now, so a held event keeps the page it happened on.
+  // Page fields are taken now, so a held event keeps the page it happened on: the current page, before the first
+  // pageview the location.
   const send = (p: Payload) => {
     try {
-      const url = String(p.url || location.href).slice(0, 2048)
+      const url = String(p.url || last || location.href).slice(0, 2048)
       if (!ex?.test(new URL(url).pathname))
         post({
           site,
           ref: document.referrer.slice(0, 2048) || undefined,
           ...p,
           url,
-          title: String(p.title || document.title).slice(0, 512) || undefined,
+          title: String(p.title || lt || document.title).slice(0, 512) || undefined,
         })
     } catch {
       // never break the host page
@@ -307,13 +311,12 @@ export function init(cfg?: Record<string, string>): void {
     flush()
     lk = key()
     last = o.url ? new URL(String(o.url), location.href).href : page()
+    lt = String(o.title || document.title)
     engaged = sd = 0
     pv = Date.now().toString(36)
     beat(hb)
     send({
       type: 'pageview',
-      url: o.url && last,
-      title: o.title,
       uadata,
       props: cleanProps({ ...(o.props as Rec), ...((nf || notFound) && { status: '404' }) }),
     })
@@ -375,6 +378,8 @@ export function init(cfg?: Record<string, string>): void {
       else if (type === 'exception') ep([a, b])
       else if (type === 'getVisitorId' && typeof a === 'function')
         a(vid) // the consented id, else undefined
+      // The current page for adnek-hm.js and adnek-rec.js: URL and title ('' before the first pageview).
+      else if (type === 'getPage' && typeof a === 'function') a(last, lt)
       else if (type === 'consent' || type === 'setConsent') {
         granted = a === true
         // Consent keeps (or creates, or adopts the cross-domain) id; a refusal deletes it. data-cookieless: no access.

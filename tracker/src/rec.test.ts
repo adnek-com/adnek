@@ -20,7 +20,9 @@ beforeEach(() => {
   record.mockClear()
   vid = '0123456789abcdef'
   ;(window as unknown as { adnek: (...a: unknown[]) => void }).adnek = (c, cb) =>
-    c === 'getVisitorId' && (cb as (v?: string) => void)(vid)
+    c === 'getVisitorId'
+      ? (cb as (v?: string) => void)(vid)
+      : c === 'getPage' && (cb as (u: string) => void)('https://a.example/workouts/:id')
   vi.stubGlobal('CompressionStream', class {})
 })
 
@@ -95,9 +97,10 @@ it('uploads the snapshot at once and the rest synchronously when the page goes a
   vi.stubGlobal('CompressionStream', NativeCompression)
   vi.stubGlobal('Blob', StreamBlob)
   let emit: (e: unknown) => void = () => {}
+  const meta = { type: 4, timestamp: 1, data: { href: 'https://a.example/workouts/7f3a' } }
   record.mockImplementationOnce((o) => {
     emit = o.emit as (e: unknown) => void
-    emit({ type: 4, timestamp: 1 })
+    emit(meta)
     emit({ type: 2, timestamp: 1 })
     return () => {}
   })
@@ -110,5 +113,10 @@ it('uploads the snapshot at once and the rest synchronously when the page goes a
   // No await in between: the keepalive request starts while the page is still there.
   expect(fetch).toHaveBeenCalledTimes(2)
   expect(fetch.mock.calls[1][1]).toMatchObject({ keepalive: true, credentials: 'include' })
+  // The tracker's current (masked) page, in the upload and in the recording's page loads.
+  const body = (n: number) =>
+    (fetch.mock.calls[n][1].body as unknown as { parts: string[] }).parts.map(String)
+  expect(JSON.parse(body(1)[0]).url).toBe('https://a.example/workouts/:id')
+  expect(meta.data.href).toBe('https://a.example/workouts/:id')
   vi.unstubAllGlobals()
 })

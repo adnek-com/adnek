@@ -78,7 +78,9 @@ What is sent automatically:
 - **Outlinks and downloads** on click and middle-click (`click` + `auxclick`, captured, passive). The event name is
   the link target URL.
 
-Each event carries the page URL (max 2048 characters), the referrer and the page title; with consent also the screen
+Each event carries the page URL (max 2048 characters), the referrer and the page title: those of the current page,
+which is the last pageview (with a [virtual pageview](#manual-pageviews) its URL and title, not the address bar's),
+before the first pageview the location. With consent also the screen
 size (`1920x1080`) and `navigator.language` (without consent the collector takes the language from the
 `Accept-Language` header). It is sent with `navigator.sendBeacon` (falling back to
 `fetch(…, {keepalive: true, credentials: 'include'})`) as `text/plain` JSON, so the browser sends no CORS preflight.
@@ -245,8 +247,12 @@ window.adnek('pageview', { props: { plan: 'pro', page_type: 'exercise' } }) // w
 ```
 
 `url` may be relative to the page; `title` replaces `document.title`; `props` follow the rules of
-[event properties](#custom-events-values-and-properties) and can be reported as custom dimensions. Engaged time is
-reported for the virtual URL. A virtual pageview with automatic SPA tracking on is counted in addition to the
+[event properties](#custom-events-values-and-properties) and can be reported as custom dimensions. Until the next
+pageview, every request of the page carries the virtual URL and title instead of `location.href` and
+`document.title`: engaged time, events, ecommerce, outlinks, [errors](errors.md), form and media events,
+[heatmap](heatmaps.md) data and [recording](recordings.md) uploads. So a masked URL or a title without personal data
+stays masked in every report. `adnek('getPage', (url, title) => …)` hands you the current page (empty strings before
+the first pageview). A virtual pageview with automatic SPA tracking on is counted in addition to the
 automatic one, so turn `data-spa` off when you send your own.
 
 The URL fragment is always stripped, so for hash routes use `history.replaceState` to put the route into the path

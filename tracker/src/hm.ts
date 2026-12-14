@@ -5,7 +5,12 @@
 
 type Cmd = (...a: unknown[]) => void
 const cmd: Cmd = (...a) => (window as unknown as { adnek?: Cmd }).adnek?.(...a)
-const page = () => location.href.split('#')[0]
+// The tracker's current page: URL and title of its last pageview (a virtual pageview's masked ones), '' before it.
+const page = () => {
+  let p = ['', '']
+  cmd('getPage', (u: string, t: string) => (p = [u, t]))
+  return p
+}
 const root = () => document.documentElement
 // Clicks count on the control they hit, not on the icon or span inside it.
 const CONTROL = 'a,button,input,select,textarea,label,summary,[role=button],[role=link]'
@@ -30,7 +35,7 @@ export function selector(el: Element | null): string {
   return out.join('>').slice(0, 512)
 }
 
-// Capture: per page URL the clicks ([selector, x and y in % of the element, x in ‰ of the document width, y in px]),
+// Capture: per page the clicks ([selector, x and y in % of the element, x in ‰ of the document width, y in px]),
 // mouse positions every 100 ms or more on a grid (1 % of the width × 20 px, counted per cell) and the scroll reach.
 // A batch goes out every 30 s, when the page is hidden or left, and at 50 clicks; scroll reach as the step since the
 // last batch ([from, to] in %), so every page view adds up to one reach. consent: send only with the visitor's
@@ -48,7 +53,8 @@ export function capture(consent: boolean): void {
     const m = Object.entries(moves).map(([k, n]) => [...k.split(',').map(Number), n])
     if (ok && (clicks[0] || m[0] || reach > sent))
       cmd('heatmap', {
-        url,
+        url: url[0],
+        title: url[1],
         hm: { w: innerWidth, c: clicks, m, s: reach > sent ? [sent, reach] : undefined },
       })
     sent = Math.max(sent, reach)
@@ -56,9 +62,9 @@ export function capture(consent: boolean): void {
     moves = {}
   }
   const depth = () => (reach = Math.max(reach, pct(scrollY + innerHeight, root().scrollHeight)))
-  // An SPA navigation: what was seen goes out with the old URL.
+  // A new pageview (SPA navigation, virtual pageview): what was seen goes out with the old page.
   const at = () => {
-    if (page() === url) return
+    if (`${page()}` === `${url}`) return
     flush()
     url = page()
     reach = sent = 0

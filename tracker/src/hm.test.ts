@@ -5,7 +5,11 @@ import { capture, overlay, selector } from './hm'
 const calls: unknown[][] = []
 let vid: string | undefined
 ;(window as unknown as { adnek: (...a: unknown[]) => void }).adnek = (...a) =>
-  a[0] === 'getVisitorId' ? (a[1] as (v?: string) => void)(vid) : calls.push(a)
+  a[0] === 'getVisitorId'
+    ? (a[1] as (v?: string) => void)(vid)
+    : a[0] === 'getPage'
+      ? (a[1] as (u: string, t: string) => void)('https://shop.example/p', 'Product')
+      : calls.push(a)
 
 afterEach(() => {
   calls.length = 0
@@ -54,7 +58,8 @@ it('sends clicks on the control, move cells and the scroll reach step of the pag
     [
       'heatmap',
       {
-        url: location.href,
+        url: 'https://shop.example/p',
+        title: 'Product',
         hm: { w: innerWidth, c: [['#buy', 25, 25, 150, 860]], m: [[330, 400, 2]], s: [0, 20] },
       },
     ],

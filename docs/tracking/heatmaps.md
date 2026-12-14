@@ -28,9 +28,10 @@ On a sampled page load (the sample is drawn per page load, without storing anyth
 | Mouse moves | The mouse position (mouse pointers only, at most every 100 ms), counted per cell | 1 % of the document width × 20 px |
 | Scroll reach | The deepest point the viewport reached, in % of the page height | 1 % |
 
-Each record carries the page URL without query string and fragment, and the device class from the viewport width:
+Each record carries the page URL without query string and fragment (the current page of the tracker: after a
+[virtual pageview](README.md#manual-pageviews) its URL), and the device class from the viewport width:
 **desktop** 1024 px and wider, **tablet** 768 to 1023 px, **mobile** below 768 px. A batch goes out every 30 seconds,
-when the page is hidden or left (also on single-page navigation, with the old URL) and after 50 clicks, through the
+when the page is hidden or left (also after the next pageview, with the old page) and after 50 clicks, through the
 same endpoint and rules as every event: opt-out, `data-exclude`, consent and debug mode apply.
 
 Reports show per page and device class the sampled page loads, the clicks, the most-clicked elements, the scroll reach

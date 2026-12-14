@@ -82,6 +82,16 @@ const consentId = () => {
   return v
 }
 
+// The tracker's current page (a virtual pageview's masked URL), else the location: what uploads and the recording's
+// page loads (rrweb meta events) carry, like every other request of the page.
+const pageUrl = () => {
+  let u = ''
+  cmd('getPage', (x: string) => {
+    u = x
+  })
+  return u || location.href
+}
+
 const load = (): State | undefined => {
   try {
     return JSON.parse(sessionStorage.getItem(KEY) || '')
@@ -152,7 +162,7 @@ export function startRecorder(
           parts: ps.length,
           start,
           end: last,
-          url: location.href,
+          url: pageUrl(),
         }
         const r = await fetch(url, {
           method: 'POST',
@@ -173,6 +183,7 @@ export function startRecorder(
   }
   stop = record({
     emit: (e) => {
+      if (e.type === 4) e.data.href = pageUrl()
       buf.push(e)
     },
     maskAllInputs: true,
