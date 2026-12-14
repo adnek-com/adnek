@@ -43,11 +43,11 @@ type ReportDefinition struct {
 	Interval   string   `json:"interval,omitempty" enum:"hour,day,week,month" doc:"Time bucket: a time series instead of (or in addition to) dimensions."`
 	Filter     string   `json:"filter,omitempty" maxLength:"4000" doc:"Filter in the Matomo segment syntax (the web UI's f parameter)."`
 	SortField  string   `json:"sort_field,omitempty" maxLength:"100" doc:"A selected metric or dimension id, or date; default: the first metric (date with an interval)."`
-	SortDesc   bool     `json:"sort_desc,omitempty"`
+	SortDesc   bool     `json:"sort_desc" required:"false" doc:"Sort descending. Default false."`
 	Limit      int      `json:"limit,omitempty" minimum:"0" maximum:"1000" doc:"Rows, default 50."`
 	Chart      string   `json:"chart,omitempty" enum:"auto,table,bar,line,heatmap" doc:"auto: line with an interval, heatmap for two bucketed dimensions, else bars."`
 	Period     string   `json:"period,omitempty" enum:"today,7d,30d,90d,month,last-month,12m" doc:"Pinned rolling period; empty = the range the viewer has selected."`
-	Compare    bool     `json:"compare,omitempty" doc:"Show the previous period next to the current one."`
+	Compare    bool     `json:"compare" required:"false" doc:"Show the previous period next to the current one. Default false."`
 }
 
 // CustomReport is a saved Explorer report of a site (a group reports on its members).

@@ -104,7 +104,7 @@ type LoginAttempt struct {
 type InvitedSiteGrant struct {
 	SiteID      uint32         `json:"site_id"`
 	Role        authz.SiteRole `json:"role"`
-	VisitorData bool           `json:"visitor_data,omitempty"`
+	VisitorData bool           `json:"visitor_data" required:"false" doc:"The site role also reads visitor-level data. Default false."`
 }
 
 // Invitation is a pending membership.

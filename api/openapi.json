@@ -4465,7 +4465,7 @@
             "type": "array"
           },
           "strict_order": {
-            "description": "Each step must be the next pageview after the previous step (custom events that are no step are ignored).",
+            "description": "Each step must be the next pageview after the previous step (custom events that are no step are ignored). Default false.",
             "type": "boolean"
           },
           "updated_at": {
@@ -4625,7 +4625,7 @@
             "type": "array"
           },
           "strict_order": {
-            "description": "Each step must be the next pageview after the previous step (custom events that are no step are ignored).",
+            "description": "Each step must be the next pageview after the previous step (custom events that are no step are ignored). Default false.",
             "type": "boolean"
           },
           "window_seconds": {
@@ -4834,7 +4834,7 @@
             "type": "array"
           },
           "strict_order": {
-            "description": "Each step must be the next pageview after the previous step (custom events that are no step are ignored).",
+            "description": "Each step must be the next pageview after the previous step (custom events that are no step are ignored). Default false.",
             "type": "boolean"
           },
           "timezone": {
@@ -5885,6 +5885,7 @@
             "type": "integer"
           },
           "visitor_data": {
+            "description": "The site role also reads visitor-level data. Default false.",
             "type": "boolean"
           }
         },
@@ -8996,7 +8997,7 @@
             "type": "string"
           },
           "compare": {
-            "description": "Show the previous period next to the current one.",
+            "description": "Show the previous period next to the current one. Default false.",
             "type": "boolean"
           },
           "dimensions": {
@@ -9055,6 +9056,7 @@
             "type": "string"
           },
           "sort_desc": {
+            "description": "Sort descending. Default false.",
             "type": "boolean"
           },
           "sort_field": {

@@ -4837,7 +4837,7 @@ export interface components {
             site_id: number;
             /** @description 2-10 ordered steps. */
             steps: components["schemas"]["FunnelStep"][];
-            /** @description Each step must be the next pageview after the previous step (custom events that are no step are ignored). */
+            /** @description Each step must be the next pageview after the previous step (custom events that are no step are ignored). Default false. */
             strict_order?: boolean;
             /** Format: date-time */
             updated_at: string;
@@ -4894,7 +4894,7 @@ export interface components {
             name: string;
             /** @description 2-10 ordered steps. */
             steps: components["schemas"]["FunnelStep"][];
-            /** @description Each step must be the next pageview after the previous step (custom events that are no step are ignored). */
+            /** @description Each step must be the next pageview after the previous step (custom events that are no step are ignored). Default false. */
             strict_order?: boolean;
             /**
              * Format: int64
@@ -4979,7 +4979,7 @@ export interface components {
             mode?: "same_visit" | "across_visits";
             /** @description 2-10 ordered steps. */
             steps: components["schemas"]["FunnelStep"][];
-            /** @description Each step must be the next pageview after the previous step (custom events that are no step are ignored). */
+            /** @description Each step must be the next pageview after the previous step (custom events that are no step are ignored). Default false. */
             strict_order?: boolean;
             /** @description IANA timezone for day boundaries, default the site's. */
             timezone?: string;
@@ -5386,6 +5386,7 @@ export interface components {
             role: string;
             /** Format: int32 */
             site_id: number;
+            /** @description The site role also reads visitor-level data. Default false. */
             visitor_data?: boolean;
         };
         Item: {
@@ -6562,7 +6563,7 @@ export interface components {
              * @enum {string}
              */
             chart?: "auto" | "table" | "bar" | "line" | "heatmap";
-            /** @description Show the previous period next to the current one. */
+            /** @description Show the previous period next to the current one. Default false. */
             compare?: boolean;
             /** @description Dimension ids to group by (0-3). */
             dimensions?: string[] | null;
@@ -6585,6 +6586,7 @@ export interface components {
              * @enum {string}
              */
             period?: "today" | "7d" | "30d" | "90d" | "month" | "last-month" | "12m";
+            /** @description Sort descending. Default false. */
             sort_desc?: boolean;
             /** @description A selected metric or dimension id, or date; default: the first metric (date with an interval). */
             sort_field?: string;
