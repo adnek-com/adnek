@@ -122,6 +122,16 @@ type Principal struct {
 	// Agent the credential that asked for the change; Decide allows only what both allow, with the same flags (so a
 	// session-only or sensitive operation never runs for an MCP credential).
 	Agent *Principal
+	// AgentAccount is set when the principal itself is a service account of kind agent (MCP concept §5), filled by
+	// iam.VerifyToken from the token lookup, so neither the REST refusal (agents are MCP-only) nor the MCP audit
+	// needs another query.
+	AgentAccount *AgentAccount
+}
+
+// AgentAccount describes an agent principal (Principal.AgentAccount).
+type AgentAccount struct {
+	Group            string // agent group label, e.g. "paperclip"; empty for none
+	SupervisorUserID int64  // the member who answers for the agent (checked by VerifyToken: it is supervised)
 }
 
 // AALFor is the principal's assurance level for a resource of orgID: an SSO-asserted AAL 2 counts only in the org

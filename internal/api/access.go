@@ -24,7 +24,8 @@ import (
 )
 
 // Problem is an RFC 9457 problem with adnek's problem types: forbidden, session_required,
-// mfa_required, policy_denied, visitor_data, insufficient_scope, reauth_required (with method), csrf, rate_limited.
+// mfa_required, policy_denied, visitor_data, insufficient_scope, reauth_required (with method), csrf, rate_limited,
+// agent_mcp_only, agent_unsupervised, network_not_allowed.
 type Problem struct {
 	huma.ErrorModel
 	Method  string `json:"method,omitempty" doc:"reauth_required: how to re-authenticate (any)"`
@@ -181,6 +182,10 @@ func (h *handlers) authMiddleware() func(huma.Context, func(huma.Context)) {
 			writeErr(hctx, problem(http.StatusForbidden, "agent_unsupervised",
 				"this agent is suspended because it has no supervisor; an owner or admin must assign one under Settings › AI access"))
 			return
+		case errors.Is(err, iam.ErrNetworkNotAllowed):
+			writeErr(hctx, problem(http.StatusForbidden, "network_not_allowed",
+				"this agent's token is not allowed from this network; see the agent's allowed networks under Settings › AI access"))
+			return
 		case errors.Is(err, auth.ErrNoCredential), errors.Is(err, iam.ErrUnauthenticated):
 			writeErr(hctx, errUnauthorized())
 			return
@@ -190,6 +195,14 @@ func (h *handlers) authMiddleware() func(huma.Context, func(huma.Context)) {
 		default:
 			slog.ErrorContext(ctx, "credential lookup failed", "err", err)
 			writeErr(hctx, problem(http.StatusInternalServerError, "about:blank", "credential lookup failed"))
+			return
+		}
+		// Agents are MCP-only (MCP concept §12): on the REST API their token would skip the MCP controls (ceiling,
+		// mcp_enabled, data classes, restrictions). Authenticate never sets Via, so this refuses every agent credential a
+		// request presents itself; a principal the MCP server dispatches in-process to a handler has Via mcp and passes.
+		if p.AgentAccount != nil && p.Via != authz.ViaMCP {
+			writeErr(hctx, problem(http.StatusForbidden, "agent_mcp_only",
+				"agent tokens work over MCP only; connect the agent to /mcp or /mcp/readonly"))
 			return
 		}
 		if p.Cred.Type == authz.CredLegacyToken {

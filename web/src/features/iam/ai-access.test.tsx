@@ -5,7 +5,7 @@ import {
   createRouter,
   RouterProvider,
 } from '@tanstack/react-router'
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type * as React from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -367,6 +367,41 @@ describe('Connect an agent', () => {
     expect(screen.getByDisplayValue(/\/mcp\/readonly$/)).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: 'Claude Code' })).toBeInTheDocument()
     expect(document.body.textContent).toContain('claude mcp add')
+  })
+
+  it('offers “never expires” to owners and admins whatever the org policy (§12.8)', async () => {
+    for (const [role, offered] of [
+      ['owner', true],
+      ['analyst', false],
+    ] as const) {
+      vi.mocked(api.createServiceAccount).mockResolvedValue(agent({ name: 'Digest' }))
+      vi.mocked(api.createServiceToken).mockResolvedValue({
+        ...token({}),
+        token: 'adks_secret',
+      } as api.CreatedToken)
+      renderUI(<ConnectAgentDialog org={{ ...ORG, role }} onClose={() => {}} />, [
+        [['org', 7, 'policies'], { ...POLICY, allow_non_expiring_tokens: false }],
+      ])
+      const user = userEvent.setup()
+      await user.type(await screen.findByRole('textbox', { name: 'Name' }), 'Digest')
+      await user.click(screen.getByRole('button', { name: 'Continue' }))
+      await user.click(await screen.findByRole('combobox', { name: /Lifetime/ }))
+      const never = screen.queryByRole('option', { name: 'Never expires' })
+      expect(!!never).toBe(offered)
+      if (never) {
+        await user.click(never)
+        await user.click(screen.getByRole('checkbox', { name: 'Shop' }))
+        await user.click(screen.getByRole('button', { name: 'Connect agent' }))
+        await waitFor(() =>
+          expect(api.createServiceToken).toHaveBeenCalledWith(
+            7,
+            3,
+            expect.objectContaining({ never_expires: true }),
+          ),
+        )
+      }
+      cleanup()
+    }
   })
 })
 

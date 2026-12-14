@@ -4517,10 +4517,10 @@ export const de: Catalog = {
   'Connect one per agent, so you can see and revoke each on its own.':
     'Verbinden Sie jeden Agenten einzeln, damit Sie jeden für sich sehen und widerrufen können.',
   'Connected apps of the organization': 'Verbundene Apps der Organisation',
-  'Disconnects every app and revokes every agent token. The agents stay and can get new tokens.':
-    'Trennt jede App und widerruft jedes Agent-Token. Die Agenten bleiben und können neue Tokens bekommen.',
-  'Every connected app of every member is disconnected and every agent token revoked. You’ll confirm it’s you first.':
-    'Jede verbundene App jedes Mitglieds wird getrennt und jedes Agent-Token widerrufen. Sie bestätigen vorher, dass Sie es sind.',
+  'Disconnects every MCP app and revokes every agent token. The agents stay and can get new tokens.':
+    'Trennt jede MCP-App und widerruft jedes Agent-Token. Die Agenten bleiben und können neue Tokens bekommen.',
+  'Every member’s MCP app is disconnected and every agent token revoked. Personal tokens, other service tokens and apps connected to the REST API stay; revoke those one by one. You’ll confirm it’s you first.':
+    'Die MCP-Apps aller Mitglieder werden getrennt und jedes Agent-Token widerrufen. Persönliche Tokens, andere Service-Tokens und Apps an der REST-API bleiben; widerrufen Sie diese einzeln. Sie bestätigen vorher, dass Sie es sind.',
   'Group {group} · {role}': 'Gruppe {group} · {role}',
   'Its tokens stop working on the next request. The agent stays; connect it again with a new token.':
     'Seine Tokens funktionieren ab der nächsten Anfrage nicht mehr. Der Agent bleibt; verbinden Sie ihn mit einem neuen Token wieder.',

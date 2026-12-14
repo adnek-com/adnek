@@ -138,26 +138,36 @@ func (h *handlers) unsupervised(ctx context.Context, orgID uint32) (map[int64]bo
 	return ids, nil
 }
 
-// suspendedAgents returns the enabled agents of org that userID supervised and that a change of that member (reason:
-// member_removed, member_disabled, member_role_changed) left without a supervisor who answers for them, and audits
-// each as service_account.suspended. The change itself has happened, so a failed lookup is logged, not returned.
-// ponytail: a disabled member's agents in their other orgs are suspended too but audited only in this one.
-func (h *handlers) suspendedAgents(ctx context.Context, orgID uint32, userID int64, reason string) []AgentRef {
-	out := []AgentRef{}
-	list, err := h.o.IAM.UnsupervisedAgents(ctx, orgID)
-	if err != nil {
-		slog.ErrorContext(ctx, "unsupervised agents", "err", err)
+// watchAgents notes the suspended agents of userID's orgs before a change of that member (iam.WatchAgents). The
+// returned func, called once the change has happened, audits every agent it suspended or resumed in its own org
+// (service_account.suspended / .resumed with reason: member_removed, member_disabled, member_enabled,
+// member_role_changed) and returns the agents of orgID it suspended. A failed lookup is logged, not returned: the
+// change itself has happened.
+func (h *handlers) watchAgents(ctx context.Context, userID int64) func(orgID uint32, reason string) []AgentRef {
+	w, err := h.o.IAM.WatchAgents(ctx, userID)
+	return func(orgID uint32, reason string) []AgentRef {
+		out := []AgentRef{}
+		var changes []iam.AgentChange
+		if err == nil {
+			changes, err = w(ctx)
+		}
+		if err != nil {
+			slog.ErrorContext(ctx, "agent suspensions", "err", err)
+			return out
+		}
+		for _, c := range changes {
+			action := "service_account.resumed"
+			if c.Suspended {
+				action = "service_account.suspended"
+				if c.OrgID == orgID {
+					out = append(out, AgentRef{ID: c.Agent.ID, Name: c.Agent.Name})
+				}
+			}
+			h.audit(authz.WithTenant(ctx, c.OrgID), audit.Event{OrgID: c.OrgID, Action: action, TargetType: "service_account",
+				TargetID: itoa(c.Agent.ID), Details: map[string]any{"reason": reason, "supervisor_user_id": c.Agent.SupervisorUserID}})
+		}
 		return out
 	}
-	for _, sa := range list {
-		if sa.SupervisorUserID != userID || sa.DisabledAt != nil {
-			continue
-		}
-		out = append(out, AgentRef{ID: sa.ID, Name: sa.Name})
-		h.audit(ctx, audit.Event{OrgID: orgID, Action: "service_account.suspended", TargetType: "service_account", TargetID: itoa(sa.ID),
-			Details: map[string]any{"reason": reason, "supervisor_user_id": userID}})
-	}
-	return out
 }
 
 // PolicyFields are the P1 org policy fields (§4.9 org_policies).
@@ -266,13 +276,15 @@ func registerOrgs(api huma.API, h *handlers) {
 			"sign-in, their tokens and connected apps until disabled: false; it applies to their whole account, so it needs the " +
 			"right to manage them in every organization they belong to. Nobody disables themselves or the last active owner (409). " +
 			"Agents the member supervises are suspended while they are disabled or their role no longer covers the agent's (audited as " +
-			"service_account.suspended); their tokens are refused with 403 agent_unsupervised until a new supervisor is assigned.",
+			"service_account.suspended in each organization of the agent, and service_account.resumed when that ends); their tokens " +
+			"are refused with 403 agent_unsupervised until a new supervisor is assigned.",
 	}, string(authz.MembersManage), false), func(ctx context.Context, in *UpdateMemberInput) (*struct{}, error) {
 		p, old, err := h.memberTarget(ctx, in.OrgID, in.UserID, in.Body.Role != nil && *in.Body.Role == string(authz.RoleOwner))
 		if err != nil {
 			return nil, err
 		}
 		if d := in.Body.Disabled; d != nil {
+			agents := h.watchAgents(ctx, in.UserID) // the account counts in all their orgs
 			if err := h.o.IAM.SetMemberDisabled(ctx, p, in.OrgID, in.UserID, *d); err != nil {
 				return nil, iamError(ctx, err)
 			}
@@ -281,9 +293,7 @@ func registerOrgs(api huma.API, h *handlers) {
 				action = "member.disabled"
 			}
 			h.audit(ctx, audit.Event{OrgID: in.OrgID, Action: action, TargetType: "user", TargetID: itoa(in.UserID), Details: map[string]any{"role": old.Role}})
-			if *d {
-				h.suspendedAgents(ctx, in.OrgID, in.UserID, "member_disabled")
-			}
+			agents(in.OrgID, strings.Replace(action, ".", "_", 1))
 			if old.Role == authz.RoleOwner {
 				h.notifyOwners(ctx, in.OrgID, ownerChanged(action))
 			}
@@ -296,12 +306,13 @@ func registerOrgs(api huma.API, h *handlers) {
 			m.Role = authz.OrgRole(*in.Body.Role)
 		}
 		set(&m.VisitorData, in.Body.VisitorData)
+		agents := h.watchAgents(ctx, in.UserID)
 		if _, err := h.o.IAM.ChangeMember(ctx, p, in.OrgID, in.UserID, m); err != nil {
 			return nil, iamError(ctx, err)
 		}
 		h.audit(ctx, audit.Event{OrgID: in.OrgID, Action: "member.role_changed", TargetType: "user", TargetID: itoa(in.UserID),
 			Details: map[string]any{"from": old.Role, "to": m.Role, "visitor_data": m.VisitorData}})
-		h.suspendedAgents(ctx, in.OrgID, in.UserID, "member_role_changed")
+		agents(in.OrgID, "member_role_changed")
 		if old.Role == authz.RoleOwner || m.Role == authz.RoleOwner {
 			h.notifyOwners(ctx, in.OrgID, mail.Notice{
 				EN: "The owners of an adnek organisation changed: a member's role changed from " + string(old.Role) + " to " + string(m.Role) + ".",
@@ -324,6 +335,7 @@ func registerOrgs(api huma.API, h *handlers) {
 		if err != nil {
 			return nil, err
 		}
+		agents := h.watchAgents(ctx, in.UserID)
 		res, err := h.o.IAM.RemoveMember(ctx, p, in.OrgID, in.UserID, iam.Removal{ReassignTo: in.ReassignTo})
 		if err != nil {
 			return nil, iamError(ctx, err)
@@ -340,7 +352,7 @@ func registerOrgs(api huma.API, h *handlers) {
 		if out.Body.ServiceAccounts == nil {
 			out.Body.ServiceAccounts = []int64{}
 		}
-		out.Body.UnsupervisedAgents = h.suspendedAgents(ctx, in.OrgID, in.UserID, "member_removed")
+		out.Body.UnsupervisedAgents = agents(in.OrgID, "member_removed")
 		out.Body.ServiceAccountsAction = "disabled"
 		if in.ReassignTo != 0 {
 			out.Body.ServiceAccountsAction = "reassigned"
@@ -673,8 +685,9 @@ func registerOrgs(api huma.API, h *handlers) {
 		OperationID: "updateServiceAccount", Method: http.MethodPatch, Path: "/api/v1/orgs/{org_id}/service-accounts/{id}",
 		Summary: "Change, disable or enable a service account", Tags: []string{"service-accounts"},
 		Description: "Agents: group, supervisor_user_id and allowed_cidrs (an empty list allows any network) follow the rules of " +
-			"creation and need a session with step-up, as creating does. Assigning a supervisor to a suspended agent " +
-			"(unsupervised) lifts the suspension (audited as service_account.resumed).",
+			"creation. Every change of an agent needs a session with step-up, as creating one does, except only disabling " +
+			"it. Assigning a supervisor to a suspended agent (unsupervised) lifts the suspension (audited as " +
+			"service_account.resumed).",
 	}, string(authz.ServiceAccountsManage), false), func(ctx context.Context, in *UpdateServiceAccountInput) (*ServiceAccountOutput, error) {
 		b := in.Body
 		agentFields := b.Group != nil || b.SupervisorUserID != nil || b.AllowedCIDRs != nil
@@ -688,6 +701,18 @@ func registerOrgs(api huma.API, h *handlers) {
 		}
 		if err := h.needIAM(); err != nil {
 			return nil, err
+		}
+		onlyDisable := b.Disabled != nil && *b.Disabled && b.Name == nil && b.Description == nil && b.Role == nil && b.VisitorData == nil
+		if !agentFields && !onlyDisable { // an agent's role, visitor data or name is sensitive too; stopping it is not
+			sa, err := h.o.IAM.ServiceAccount(ctx, in.OrgID, in.ID)
+			if err != nil {
+				return nil, iamError(ctx, err)
+			}
+			if sa.Kind == "agent" {
+				if p, err = h.require(ctx, authz.ServiceAccountsManage, org(in.OrgID), authz.Sensitive); err != nil {
+					return nil, err
+				}
+			}
 		}
 		patch := iam.ServiceAccountPatch{Name: b.Name, Description: b.Description, VisitorData: b.VisitorData, Disabled: b.Disabled,
 			Group: b.Group, SupervisorUserID: b.SupervisorUserID}
@@ -793,7 +818,7 @@ func registerOrgs(api huma.API, h *handlers) {
 			return nil, iamError(ctx, err)
 		}
 		h.audit(ctx, audit.Event{OrgID: in.OrgID, Action: "token.created", TargetType: "token", TargetID: itoa(t.ID),
-			Details: map[string]any{"kind": t.Kind, "service_account_id": in.ID, "scopes": tokenInfo(t).Scopes, "never_expires": t.ExpiresAt == nil}})
+			Details: tokenAudit(t, map[string]any{"service_account_id": in.ID})})
 		return &CreatedTokenOutput{Body: CreatedToken{TokenInfo: tokenInfo(t), Token: plain}}, nil
 	})
 

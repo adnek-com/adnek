@@ -139,8 +139,9 @@ fresh sign-in, and is audited as `policy.changed`.
   whose permission the ceiling does not cover is not listed and answers a policy error; the OAuth consent screen offers
   only scopes inside it. OAuth connections of `/mcp` can be granted `sites:create`, `sites:manage`, `alerts:write`,
   `members:read` and `audit:read` (never for `/api/v1`); the consent screen leaves them unticked, so a client usually
-  gets them by a step-up when it first calls such a tool. The ceiling only narrows:
-  the role and the token's scopes still apply. A `PUT` without `mcp_scope_ceiling` leaves it unchanged.
+  gets them by a step-up when it first calls such a tool. The ceiling only narrows: the role and the token's scopes
+  still apply. It takes these eight permissions only; any other answers `422`. A `PUT` without `mcp_scope_ceiling`
+  leaves it unchanged.
 - **Keep from AI clients** (`mcp_deny_classes`, default none): data classes no MCP connection may read, see *Data
   classes* below. The UI offers Commerce data (`commerce`) and Error texts (`error_text`); visitor data is the
   ceiling's tick (the API also takes `visitor`). A `PUT` without `mcp_deny_classes` leaves it unchanged.
@@ -181,7 +182,9 @@ its current window.
 whatever the credential allows. Point autonomous agents that should only report at it. OAuth clients discover it like
 `/mcp`: its protected resource metadata (`/.well-known/oauth-protected-resource/mcp/readonly`) names
 `https://analytics.example.com/mcp/readonly`, which the authorization server accepts as `resource` and binds to the
-`/mcp` audience, so the connection works on both endpoints.
+`/mcp` audience, so the connection works on both endpoints. A connection authorized for `/mcp/readonly` is stored with
+`write_mode` `read`, so it stays read-only on `/mcp` too. OAuth connections last at most 30 days (1 or 30 days on the
+consent screen); after that the app signs in again.
 
 Every tool carries MCP annotations for your client's display: read tools `readOnlyHint: true` and `idempotentHint:
 true`; the changes `readOnlyHint: false`, with `destructiveHint: false` for those that only add (`create_annotation`,
@@ -383,7 +386,12 @@ an approval. Recommendations outside adnek, such as budgets or prices, belong in
 For an agent that runs on its own (a scheduled digest, a monitoring bot, one agent of a group such as Paperclip), use
 **Settings › Security › AI access › Connect an agent** instead of a personal token. It creates one service account of
 kind `agent` per agent ([agent accounts](sso-and-users.md#agents)) and a read-only token (`stats:read`, plus
-`visits:read` only if you tick visitor-level data and the MCP policy allows it):
+`visits:read` only if you tick visitor-level data and the MCP policy allows it). **Agents use MCP only:** their tokens
+work on `/mcp`, `/mcp/readonly` and stdio, where the organization's MCP policy, data classes and the token's
+restrictions apply; the REST API refuses them with `403` and problem type `agent_mcp_only`. Their scopes are limited to
+the areas of the MCP ceiling (`stats:read`, `visits:read`, `config:write`, `sites:create`, `sites:manage`,
+`alerts:write`, `members:read`, `audit:read` and what they include); anything else, such as `shares:manage` or
+`ingest:write`, answers `422`.
 
 1. **Agent:** name, an optional group label (`paperclip`; agents of one group are listed together), the role (Viewer or
    Analyst) and a supervisor, the member who answers for the agent. Only members whose own role covers the agent's are
@@ -391,9 +399,11 @@ kind `agent` per agent ([agent accounts](sso-and-users.md#agents)) and a read-on
 2. **Access:** the endpoint, `/mcp/readonly` (recommended, `write_mode` `read`) or `/mcp` with `write_mode`
    `propose`; the websites and apps it may read (selected by default); the data classes: visitor-level data (off by
    default), commerce data and error texts (on; off adds them to `deny_classes`); optional calls per minute and per
-   day (restrictions per token, above); optional allowed networks; and the lifetime: 30 or 90 days. **Never expires** is offered to owners and admins only where the
-   organization allows non-expiring service tokens (Security policies); AI access then marks the agent with a
-   permanent warning. Creating it needs a fresh sign-in and is audited (`token.created` with `never_expires`).
+   day (restrictions per token, above); optional allowed networks; and the lifetime: 30 or 90 days. **Never expires** is
+   offered to owners and admins for each agent, whatever the organization's policy on non-expiring service tokens
+   (which still applies to other service tokens); AI access then marks the agent with a permanent warning. Creating
+   it needs a fresh sign-in and is audited (`token.created` with `never_expires`, `expires_at`, the scopes, sites and
+   restrictions).
 3. **Result:** the MCP URL and the token, shown once, with configuration for Claude Code, other HTTP clients and stdio.
    The snippets read the token from the `ADNEK_TOKEN` environment variable, so it never sits in a config file.
 
@@ -403,14 +413,19 @@ access, last use) and every agent (group, supervisor, expiry, last use), with th
 agent's tokens (fresh sign-in) or of one of your own connected apps (others' connections can only be disconnected).
 Tokens of an agent with the same restrictions are edited together, and tokens a save missed are named and retried
 alone; tokens with different restrictions are edited one at a time.
-*Disconnect* and *Revoke* stop one credential on its next request; **Revoke all AI access** (fresh sign-in) disconnects every app and revokes every agent token at once, audited as
-`ai_access.revoked_all`. The agents stay and can get new tokens. API: `GET /api/v1/orgs/{org_id}/oauth-grants`,
+*Disconnect* and *Revoke* stop one credential on its next request; **Revoke all AI access** (fresh sign-in)
+disconnects every app connected to `/mcp` and revokes every agent token at once, audited as `ai_access.revoked_all`.
+The agents stay and can get new tokens. Personal tokens, other service tokens (also those with MCP restrictions) and
+apps connected to the REST API stay; revoke them one by one. Changing the restrictions of one of your own connected
+apps needs a fresh sign-in, as loosening them widens what the app may do. API: `GET /api/v1/orgs/{org_id}/oauth-grants`,
 `DELETE /api/v1/orgs/{org_id}/oauth-grants/{id}` (`tokens:manage`), `POST /api/v1/orgs/{org_id}/ai-access/revoke-all`
 (`tokens:manage` and `service_accounts:manage`, session only), and `grant_id` on the audit log.
 
 *Edit…* on an agent changes its supervisor, group and allowed networks (fresh sign-in; `PATCH
 /api/v1/orgs/{org_id}/service-accounts/{id}` with `supervisor_user_id`, `group`, `allowed_cidrs`, where `[]` allows any
-network). An agent whose supervisor left the organization, was disabled or no longer holds the agent's role is
+network). Every other change of an agent (name, role, visitor data, enabling it) needs a fresh sign-in too; disabling
+it does not. A token used from outside the agent's allowed networks is refused with `403` and problem type
+`network_not_allowed` (it does not count as an invalid token for rate limiting). An agent whose supervisor left the organization, was disabled or no longer holds the agent's role is
 **suspended** ([details](sso-and-users.md#agents)): AI access shows *Suspended – no supervisor* and the list endpoint
 `unsupervised: true`; its token is refused over REST with `403` and problem type `agent_unsupervised`, and on `/mcp`
 and over stdio like an invalid token, until an owner or admin assigns a supervisor with *Assign a supervisor…*.

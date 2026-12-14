@@ -324,7 +324,7 @@ func (s *Service) Policy(ctx context.Context, orgID uint32) (authz.OrgPolicy, er
 }
 
 // UpdatePolicy stores the P1 policy fields (§4.9 bounds: idle 15 min to 30 days, absolute 1 to 720 h, token
-// lifetime 1 to 3650 days) and the MCP scope ceiling (known permissions or config:write, duplicates removed) and the
+// lifetime 1 to 3650 days) and the MCP scope ceiling (authz.MCPCeilingAreas only, duplicates removed) and the
 // data classes denied over MCP.
 func (s *Service) UpdatePolicy(ctx context.Context, actor authz.Principal, orgID uint32, p authz.OrgPolicy) error {
 	if p.SessionIdleMinutes < 15 || p.SessionIdleMinutes > 43200 || p.SessionMaxHours < 1 || p.SessionMaxHours > 720 ||
@@ -338,6 +338,11 @@ func (s *Service) UpdatePolicy(ctx context.Context, actor authz.Principal, orgID
 	var err error
 	if p.MCPScopeCeiling, err = authz.ParseScopes(ceiling); err != nil {
 		return fmt.Errorf("%w: mcp_scope_ceiling lists an unknown permission", ErrInvalidInput)
+	}
+	for _, c := range p.MCPScopeCeiling {
+		if !slices.Contains(authz.MCPCeilingAreas, c) {
+			return fmt.Errorf("%w: mcp_scope_ceiling takes stats:read, visits:read, config:write, sites:create, sites:manage, alerts:write, members:read and audit:read only", ErrInvalidInput)
+		}
 	}
 	deny := authz.Restrictions{DenyClasses: p.MCPDenyClasses} // the same class names as a credential's
 	if err := deny.Validate(); err != nil {

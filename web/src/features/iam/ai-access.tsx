@@ -718,7 +718,7 @@ export function AiAccessPane() {
         <Row
           label={t('Revoke all AI access')}
           description={t(
-            'Disconnects every app and revokes every agent token. The agents stay and can get new tokens.',
+            'Disconnects every MCP app and revokes every agent token. The agents stay and can get new tokens.',
           )}
         >
           <DangerButton onClick={() => setRevokeAll(true)}>{t('Revoke all…')}</DangerButton>
@@ -788,7 +788,7 @@ export function AiAccessPane() {
         onOpenChange={setRevokeAll}
         title={t('Revoke all AI access?')}
         description={t(
-          'Every connected app of every member is disconnected and every agent token revoked. You’ll confirm it’s you first.',
+          'Every member’s MCP app is disconnected and every agent token revoked. Personal tokens, other service tokens and apps connected to the REST API stay; revoke those one by one. You’ll confirm it’s you first.',
         )}
         confirm={t('Revoke all')}
         onConfirm={async () => {

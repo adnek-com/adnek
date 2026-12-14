@@ -138,3 +138,60 @@ func TestMCPScopeCeilingMigration(t *testing.T) {
 		t.Errorf("old pod turned writes on: %v", got)
 	}
 }
+
+// TestMCPCeilingAreasMigration applies 00114: a ceiling with permissions outside the UI's areas (authz.MCPCeilingAreas),
+// which the API accepted before, keeps only the area permissions.
+func TestMCPCeilingAreasMigration(t *testing.T) {
+	ctx := authz.System(t.Context())
+	ctr, err := tcpostgres.Run(ctx, "postgres:17-alpine",
+		tcpostgres.WithDatabase("adnek"), tcpostgres.WithUsername("adnek"), tcpostgres.WithPassword("adnek"),
+		tcpostgres.BasicWaitStrategies())
+	testcontainers.CleanupContainer(t, ctr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	url, err := ctr.ConnectionString(ctx, "sslmode=disable")
+	if err != nil {
+		t.Fatal(err)
+	}
+	sqlDB, err := sql.Open("pgx", url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer sqlDB.Close()
+	fsys, _ := fs.Sub(migrations, "migrations")
+	p, err := goose.NewProvider(goose.DialectPostgres, sqlDB, fsys)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := p.UpTo(ctx, 113); err != nil {
+		t.Fatal(err)
+	}
+	var wide, areas uint32
+	for name, id := range map[string]*uint32{"Wide": &wide, "Areas": &areas} {
+		if err := sqlDB.QueryRowContext(ctx, `INSERT INTO orgs (name) VALUES ($1) RETURNING id`, name).Scan(id); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := sqlDB.ExecContext(ctx, `UPDATE org_policies SET mcp_scope_ceiling = CASE org_id
+		WHEN $1 THEN '{stats:read,goals:write,shares:manage,visits:read}'::text[] ELSE '{stats:read,config:write,audit:read}'::text[] END
+		WHERE org_id IN ($1, $2)`, wide, areas); err != nil {
+		t.Fatal(err)
+	}
+	if err := Migrate(ctx, url); err != nil {
+		t.Fatal(err)
+	}
+	db, err := Open(ctx, url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	for org, want := range map[uint32][]authz.Permission{
+		wide:  {authz.StatsRead, authz.VisitsRead},
+		areas: {authz.StatsRead, authz.ConfigWrite, authz.AuditRead},
+	} {
+		if pol, err := db.OrgPolicy(ctx, org); err != nil || !slices.Equal(pol.MCPScopeCeiling, want) {
+			t.Errorf("org %d: ceiling = %v (%v), want %v", org, pol.MCPScopeCeiling, err, want)
+		}
+	}
+}

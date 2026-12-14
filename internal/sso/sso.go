@@ -118,6 +118,9 @@ type Users interface {
 	StartSSOSession(ctx context.Context, userID, connectionID int64, aal uint8, authTime time.Time, mfa string, c iam.Client) (iam.NewSession, error)
 	AuthenticateSession(ctx context.Context, cookie string) (authz.Principal, iam.Session, error)
 	Logout(ctx context.Context, sessionID int64) error
+	// WatchAgents notes the suspended agents before a role change by group mapping (agents of a supervisor who loses
+	// the agent's role are suspended), so the change is audited per agent.
+	WatchAgents(ctx context.Context, userID int64) (iam.AgentChanges, error)
 }
 
 // Config configures the Service.

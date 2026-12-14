@@ -1948,12 +1948,16 @@ function ServiceAccountSheet({
                   id: org.id,
                   name: org.name,
                   perms: saPerms(sa, roles.data),
-                  // Agents' tokens live at most 90 days (MCP concept §5).
+                  // Agents' tokens live at most 90 days (MCP concept §5), or never if an owner or
+                  // admin says so, whatever the org policy (§12.8); other tokens follow the policy.
                   maxDays:
                     sa.kind === 'agent'
                       ? Math.min(90, policy.data?.token_max_days ?? 90)
                       : policy.data?.token_max_days,
-                  allowNever: policy.data?.allow_non_expiring_tokens,
+                  allowNever:
+                    sa.kind === 'agent'
+                      ? ['owner', 'admin'].includes(org.role)
+                      : policy.data?.allow_non_expiring_tokens,
                 },
               ]}
               onCancel={() => setMode('view')}

@@ -2079,11 +2079,16 @@ SELECT t.id, t.org_id, t.name, t.kind, COALESCE(t.user_id, 0)::bigint AS user_id
        (u.totp_secret_enc IS NOT NULL OR EXISTS (SELECT 1 FROM webauthn_credentials w WHERE w.user_id = t.user_id))::boolean AS owner_has_mfa,
        sa.allowed_cidrs::text[] AS allowed_cidrs,
        COALESCE(sa.kind = 'agent', false)::boolean AS agent,
+       COALESCE(sa.agent_group, '')::text AS agent_group,
        COALESCE(sa.supervisor_user_id, 0)::bigint AS supervisor_user_id,
-       COALESCE(sa.write_without_confirmation, false)::boolean AS write_without_confirmation
+       COALESCE(sa.write_without_confirmation, false)::boolean AS write_without_confirmation,
+       sm.role AS supervisor_role, COALESCE(sm.visitor_data, false)::boolean AS supervisor_visitor_data,
+       COALESCE(su.status = 'active', false)::boolean AS supervisor_active
 FROM t
 LEFT JOIN users u ON u.id = t.user_id
 LEFT JOIN service_accounts sa ON sa.id = t.service_account_id
+LEFT JOIN memberships sm ON sa.kind = 'agent' AND sm.org_id = t.org_id AND sm.user_id = sa.supervisor_user_id
+LEFT JOIN users su ON sa.kind = 'agent' AND su.id = sa.supervisor_user_id
 `
 
 type TokenByHashRow struct {
@@ -2108,11 +2113,17 @@ type TokenByHashRow struct {
 	OwnerHasMfa              bool
 	AllowedCidrs             []string
 	Agent                    bool
+	AgentGroup               string
 	SupervisorUserID         int64
 	WriteWithoutConfirmation bool
+	SupervisorRole           pgtype.Text
+	SupervisorVisitorData    bool
+	SupervisorActive         bool
 }
 
 // TokenByHash returns a token in any state with its owner's state and bumps last_used_at at most once per minute.
+// For an agent (MCP concept §5) it brings its group and its supervisor's membership in the token's org and account
+// status, so VerifyToken checks the supervision without further queries.
 func (q *Queries) TokenByHash(ctx context.Context, tokenHash string) (TokenByHashRow, error) {
 	row := q.db.QueryRow(ctx, tokenByHash, tokenHash)
 	var i TokenByHashRow
@@ -2138,8 +2149,12 @@ func (q *Queries) TokenByHash(ctx context.Context, tokenHash string) (TokenByHas
 		&i.OwnerHasMfa,
 		&i.AllowedCidrs,
 		&i.Agent,
+		&i.AgentGroup,
 		&i.SupervisorUserID,
 		&i.WriteWithoutConfirmation,
+		&i.SupervisorRole,
+		&i.SupervisorVisitorData,
+		&i.SupervisorActive,
 	)
 	return i, err
 }

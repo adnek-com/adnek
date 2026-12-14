@@ -4488,10 +4488,10 @@ export const en = {
   'Connect one per agent, so you can see and revoke each on its own.':
     'Connect one per agent, so you can see and revoke each on its own.',
   'Connected apps of the organization': 'Connected apps of the organization',
-  'Disconnects every app and revokes every agent token. The agents stay and can get new tokens.':
-    'Disconnects every app and revokes every agent token. The agents stay and can get new tokens.',
-  'Every connected app of every member is disconnected and every agent token revoked. You’ll confirm it’s you first.':
-    'Every connected app of every member is disconnected and every agent token revoked. You’ll confirm it’s you first.',
+  'Disconnects every MCP app and revokes every agent token. The agents stay and can get new tokens.':
+    'Disconnects every MCP app and revokes every agent token. The agents stay and can get new tokens.',
+  'Every member’s MCP app is disconnected and every agent token revoked. Personal tokens, other service tokens and apps connected to the REST API stay; revoke those one by one. You’ll confirm it’s you first.':
+    'Every member’s MCP app is disconnected and every agent token revoked. Personal tokens, other service tokens and apps connected to the REST API stay; revoke those one by one. You’ll confirm it’s you first.',
   'Group {group} · {role}': 'Group {group} · {role}',
   'Its tokens stop working on the next request. The agent stays; connect it again with a new token.':
     'Its tokens stop working on the next request. The agent stays; connect it again with a new token.',

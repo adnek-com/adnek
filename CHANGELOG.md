@@ -73,7 +73,7 @@ breaking changes; they are listed under **Changed** or **Removed** with what to 
   token for selected sites (endpoint `/mcp/readonly` or `/mcp` with `write_mode` `propose`, data classes, call
   budgets) and shows the MCP URL, the token once and configuration for Claude Code, HTTP clients and stdio. Agents ([docs/sso-and-users.md](docs/sso-and-users.md#agents)) have a role of at most Analyst, a supervisor
   whose role covers theirs, an optional group and allowed networks (`allowed_cidrs`, enforced on every token use), and
-  tokens of at most 90 days; *never expires* only where the organization allows non-expiring tokens, marked with a
+  tokens of at most 90 days; *never expires* chosen by an owner or admin per agent, marked with a
   permanent warning. New endpoints: `GET`/`DELETE /api/v1/orgs/{org_id}/oauth-grants[/{id}]`,
   `POST /api/v1/orgs/{org_id}/ai-access/revoke-all`; the audit log filters by `grant_id`. Postgres migration 00109.
 - **Agents without a supervisor are suspended; edit an agent** ([docs/sso-and-users.md](docs/sso-and-users.md#agents)): when an
@@ -398,6 +398,20 @@ breaking changes; they are listed under **Changed** or **Removed** with what to 
 
 ### Changed
 
+- **Agents are Viewer or Analyst**: the API no longer creates or changes an agent service account to the Member role
+  (`422`), as the wizard and the docs already said; an agent's websites and apps come from its token's `site_ids`.
+  Existing Member agents keep working until their role is changed.
+- **Agents use MCP only** (breaking for anyone who used an agent's token on the REST API): tokens of agent service
+  accounts are refused on `/api/v1` with `403 agent_mcp_only`; connect the agent to `/mcp` or `/mcp/readonly`. On REST
+  their token skipped every MCP control (the organization's MCP policy and ceiling, data classes, the token's
+  restrictions). Agent tokens also take only scopes within the MCP ceiling's areas (`422` for e.g. `shares:manage` or
+  `ingest:write`). A token used from outside an agent's allowed networks now answers `403 network_not_allowed` instead
+  of `401` and no longer counts as an invalid token for rate limiting.
+- **"Never expires" for agents is the owner's or admin's choice**: owners and admins may give an agent a token that
+  never expires (fresh sign-in, audited, permanent warning on AI access) whatever the organization's
+  `allow_non_expiring_tokens`, which keeps governing the other service tokens.
+- **Revoke all AI access takes MCP connections and agent tokens only**: OAuth connections to the REST API, personal
+  tokens and other service tokens stay; the confirmation says so.
 - **Agents without a supervisor stop working**: an agent service account with no supervisor, for example one created
   with adnek 0.0.1, is now suspended; assign a supervisor under Settings › Security › AI access to let it work again.
   `allowed_cidrs: []` on creation now means any network (it used to reject every address).
@@ -562,6 +576,19 @@ breaking changes; they are listed under **Changed** or **Removed** with what to 
   roles created by an operator after the first install (CloudNativePG `managed.roles`,
   `docs/install/kubernetes-helm.md`). The app switches to `adnek_app` only when it may SET it; the startup warning
   also reports functions not owned by `adnek_system`.
+- **OAuth connections last at most 30 days** (was 90; MCP concept decision 8): the consent screen offers 1 or 30
+  days, and every refresh chain ends 30 days after the consent. Connected apps sign in again monthly. A consent given
+  for `/mcp/readonly` is stored read-only (`write_mode` `read`), so its token cannot write through `/mcp` either.
+- **Fresh sign-in for more credential changes**: changing a connected app's restrictions and any change of an agent
+  service account (name, role, visitor data, enabling it; disabling it excepted) need a fresh sign-in; the restrictions
+  change is now audited in the connection's organization.
+- **The MCP scope ceiling takes its areas only**: `mcp_scope_ceiling` accepts `stats:read`, `visits:read`,
+  `config:write`, `sites:create`, `sites:manage`, `alerts:write`, `members:read` and `audit:read`; anything else answers
+  `422`, and migration 00114 removes other permissions from stored ceilings.
+- **Complete audit of credentials and agent suspensions**: `token.created` holds the token's expiry, sites and MCP
+  restrictions; agents suspended or resumed by a member change (also an SSO group mapping, and in every organization a
+  disabled member supervises agents in) are audited once each, in the agent's organization, and resuming is audited as
+  `service_account.resumed`.
 - **The organization's MCP policy now binds every credential, not only OAuth connections.** Personal and service
   tokens on `/mcp` and `adnek mcp --stdio` (now audited with the credential type `stdio`) are refused while
   **Allow MCP connections** (`mcp_enabled`) is off (`403` on `/mcp`; stdio does not start), and every MCP tool call
@@ -699,6 +726,9 @@ breaking changes; they are listed under **Changed** or **Removed** with what to 
 For installations that follow `develop` (rolling builds); the migrations run on start or in the migration hook as
 usual, nothing to do by hand.
 
+- **Postgres 00114** (`mcp_ceiling_areas`): removes permissions outside the MCP ceiling's areas from
+  `org_policies.mcp_scope_ceiling` (only possible through the API before), which can only narrow what runs over MCP. The
+  down migration does nothing.
 - **Postgres 00110** (`site_features_check`): only replaces the `sites_features_check` and `sites_modules_check`
   constraints, no data is touched and it takes a moment. Afterwards Heatmaps, Forms, Media and Recordings can be
   switched on under *Settings › Features* (or `PATCH /api/v1/sites/{id}` with `features`). Sites that had none of them

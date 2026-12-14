@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"maps"
 	"net/http"
 	"slices"
 	"time"
@@ -79,6 +80,15 @@ type TokenInfo struct {
 	LastUsedAt       *time.Time         `json:"last_used_at"`
 	ExpiresAt        *time.Time         `json:"expires_at" doc:"null = never expires"`
 	Restrictions     authz.Restrictions `json:"restrictions" doc:"What the token may do over MCP, on top of its scopes (toolsets, denied data classes, write mode, longest period, request limits)"`
+}
+
+// tokenAudit is the token.created audit detail: what the new token may do and how long, plus extra.
+func tokenAudit(t iam.Token, extra map[string]any) map[string]any {
+	ti := tokenInfo(t)
+	d := map[string]any{"kind": t.Kind, "scopes": ti.Scopes, "site_ids": t.SiteIDs, "restrictions": t.Restrictions,
+		"expires_at": t.ExpiresAt, "never_expires": t.ExpiresAt == nil}
+	maps.Copy(d, extra)
+	return d
 }
 
 func tokenInfo(t iam.Token) TokenInfo {
@@ -542,7 +552,7 @@ func registerAccount(api huma.API, h *handlers) {
 			return nil, iamError(ctx, err)
 		}
 		h.audit(ctx, audit.Event{OrgID: t.OrgID, Action: "token.created", TargetType: "token", TargetID: itoa(t.ID),
-			Details: map[string]any{"kind": t.Kind, "scopes": tokenInfo(t).Scopes}})
+			Details: tokenAudit(t, nil)})
 		return &CreatedTokenOutput{Body: CreatedToken{TokenInfo: tokenInfo(t), Token: plain}}, nil
 	})
 

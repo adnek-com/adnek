@@ -23,7 +23,7 @@ pnpm --filter @adnek/e2e e2e tests/sites.spec.ts  # one file (the first-run setu
 | File | Scenario |
 |---|---|
 | `01-first-run.spec.ts` | Setup token from the container log → wizard (admin, org, first site) → snippet, waiting → first event |
-| `agents.spec.ts` | Settings › AI access › Connect an agent → token shown once with the MCP URL and snippets → `initialize` on `/mcp` → agent listed with its group → Revoke → 401; supervisor removed → agent suspended (`403 agent_unsupervised`, `/mcp` 401) → *Assign a supervisor…* → works again |
+| `agents.spec.ts` | Settings › AI access › Connect an agent → token shown once with the MCP URL and snippets → `initialize` on `/mcp` → REST refuses the agent (`403 agent_mcp_only`) → agent listed with its group → Revoke → 401; supervisor removed → agent suspended (`403 agent_unsupervised`, `/mcp` 401) → *Assign a supervisor…* → works again |
 | `approvals.spec.ts` | A service account with `write_mode` `propose` proposes a website over MCP (`dry_run` first) → nothing changes → the owner opens it from Settings › API & apps › Approvals → `/approve/<id>` shows adnek's diff and the agent's text boxed apart, no links → Approve and apply → the website exists, `get_approval` says approved |
 | `auth.spec.ts` | Password sign-in/out, TOTP enrolment + sign-in, recovery code (single use), passkey via the CDP virtual authenticator, step-up "Confirm it's you" (session aged in Postgres) |
 | `iam.spec.ts` | Copy-link invitation → accept in a second browser → member sees only the granted site → role change → removal kills session and PAT → service token shown once → revoke → 401 |

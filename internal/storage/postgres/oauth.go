@@ -299,11 +299,11 @@ func (db *DB) RevokeOrgOAuthGrant(ctx context.Context, orgID uint32, id int64) e
 	return one("revoke oauth grant", n, err)
 }
 
-func (db *DB) RevokeOrgOAuthGrants(ctx context.Context, orgID uint32) (int64, error) {
+func (db *DB) RevokeOrgOAuthGrants(ctx context.Context, orgID uint32, resource string) (int64, error) {
 	oid, err := orgID32(orgID)
 	if err != nil {
 		return 0, err
 	}
-	n, err := db.q.RevokeOrgOAuthGrants(ctx, oid)
+	n, err := db.q.RevokeOrgOAuthGrants(ctx, pgdb.RevokeOrgOAuthGrantsParams{OrgID: oid, Resource: resource})
 	return n, iamErr("revoke org oauth grants", err)
 }

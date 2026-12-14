@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -241,6 +242,7 @@ type memUsers struct {
 	users    map[int64]iam.User
 	sessions map[string]iam.Session
 	revoked  []int64
+	agents   []iam.AgentChange // what the next watched change suspends or resumes
 }
 
 func (u *memUsers) User(_ context.Context, id int64) (iam.User, error) {
@@ -284,6 +286,10 @@ func (u *memUsers) AuthenticateSession(_ context.Context, c string) (authz.Princ
 func (u *memUsers) Logout(_ context.Context, id int64) error {
 	u.revoked = append(u.revoked, id)
 	return nil
+}
+
+func (u *memUsers) WatchAgents(context.Context, int64) (iam.AgentChanges, error) {
+	return func(context.Context) ([]iam.AgentChange, error) { return u.agents, nil }, nil
 }
 
 type harness struct {
@@ -466,11 +472,18 @@ func TestSSORoleMappingAndJITOff(t *testing.T) {
 	if h.store.members[uid] != authz.RoleAdmin {
 		t.Fatalf("mapped role %q, want the highest (admin)", h.store.members[uid])
 	}
+	// Agents the member supervised and no longer covers are suspended: audited per agent, in the agent's org.
+	h.users.agents = []iam.AgentChange{{OrgID: 1, Agent: iam.ServiceAccount{ID: 7, SupervisorUserID: uid}, Suspended: true}}
 	h.idp.claims = map[string]any{"groups": "analysts"} // a single string works too; the role follows the IdP
 	h.login(t, StartPath+"?email=ada@corp.example", nil)
 	if h.store.members[uid] != authz.RoleAnalyst {
 		t.Errorf("role after group change %q", h.store.members[uid])
 	}
+	if i := slices.IndexFunc(h.events, func(e audit.Event) bool { return e.Action == "service_account.suspended" }); i < 0 ||
+		h.events[i].TargetID != "7" || h.events[i].OrgID != 1 || h.events[i].Details["reason"] != "member_role_changed" {
+		t.Errorf("agent suspension audit = %+v", h.events)
+	}
+	h.users.agents = nil
 	h.store.members[uid] = authz.RoleOwner // owners are never changed by mappings
 	h.login(t, StartPath+"?email=ada@corp.example", nil)
 	if h.store.members[uid] != authz.RoleOwner {

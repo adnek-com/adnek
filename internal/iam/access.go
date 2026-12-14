@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"net/netip"
 	"slices"
 	"strings"
@@ -198,8 +199,9 @@ type NewServiceAccount struct {
 // AgentMaxTTL is the longest an agent's token may live unless it never expires (MCP concept §5, §12.8).
 const AgentMaxTTL = 90 * 24 * time.Hour
 
-// agentRoles are the roles an agent may hold: Analyst at most (§8.2), never Admin or Owner.
-var agentRoles = []authz.OrgRole{authz.RoleAnalyst, authz.RoleViewer, authz.RoleMember}
+// agentRoles are the roles an agent may hold: Viewer or Analyst (§8.2), never Admin, Owner or Member (an agent's sites come
+// from its token, not from site grants).
+var agentRoles = []authz.OrgRole{authz.RoleAnalyst, authz.RoleViewer}
 
 // CreateServiceAccount creates a service account; its role is at most Admin and at most the creator's (§2.2).
 // An agent's role is at most Analyst and it needs a supervisor who holds everything the agent's role grants.
@@ -245,7 +247,7 @@ func (s *Service) CreateServiceAccount(ctx context.Context, creator authz.Princi
 // role and visitor data add-on cover everything the agent's role grants, so they can judge what it does.
 func (s *Service) checkAgent(ctx context.Context, orgID uint32, role authz.OrgRole, visitorData bool, supervisor int64) error {
 	if !slices.Contains(agentRoles, role) {
-		return fmt.Errorf("%w: agents can be analyst, viewer or member", ErrInvalidInput)
+		return fmt.Errorf("%w: agents can be analyst or viewer", ErrInvalidInput)
 	}
 	return s.checkSupervisor(ctx, orgID, role, visitorData, supervisor)
 }
@@ -313,6 +315,68 @@ func (s *Service) UnsupervisedAgents(ctx context.Context, orgID uint32) ([]Servi
 	return out, nil
 }
 
+// AgentChange is an agent that a change of a member suspended (no supervisor answers for it any more) or resumed.
+type AgentChange struct {
+	OrgID     uint32
+	Agent     ServiceAccount
+	Suspended bool // false: resumed
+}
+
+// AgentChanges lists, once a change has happened, the agents it suspended or resumed, by org and agent id (WatchAgents).
+type AgentChanges func(ctx context.Context) ([]AgentChange, error)
+
+// WatchAgents notes the suspended, enabled agents (UnsupervisedAgents) of every org userID belongs to, before a change
+// of that member that can suspend or resume the agents they supervise: a new role, removal, disabling or enabling the
+// account (which counts in all their orgs), an SSO group mapping. The returned func then lists what the change did,
+// per org, so each suspension and resumption is audited once, in its own org.
+func (s *Service) WatchAgents(ctx context.Context, userID int64) (AgentChanges, error) {
+	g, _, err := s.store.UserGrants(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+	before := make(map[uint32]map[int64]ServiceAccount, len(g.Orgs))
+	for org := range g.Orgs {
+		if before[org], err = s.suspendedAgents(ctx, org); err != nil {
+			return nil, err
+		}
+	}
+	return func(ctx context.Context) ([]AgentChange, error) {
+		var out []AgentChange
+		for _, org := range slices.Sorted(maps.Keys(before)) {
+			after, err := s.suspendedAgents(ctx, org)
+			if err != nil {
+				return nil, err
+			}
+			for _, id := range slices.Sorted(maps.Keys(after)) {
+				if _, was := before[org][id]; !was {
+					out = append(out, AgentChange{OrgID: org, Agent: after[id], Suspended: true})
+				}
+			}
+			for _, id := range slices.Sorted(maps.Keys(before[org])) {
+				if _, is := after[id]; !is {
+					out = append(out, AgentChange{OrgID: org, Agent: before[org][id]})
+				}
+			}
+		}
+		return out, nil
+	}, nil
+}
+
+// suspendedAgents returns org's enabled agents without a supervisor by id (a disabled agent is off anyway).
+func (s *Service) suspendedAgents(ctx context.Context, org uint32) (map[int64]ServiceAccount, error) {
+	list, err := s.UnsupervisedAgents(authz.WithTenant(ctx, org), org)
+	if err != nil {
+		return nil, err
+	}
+	out := map[int64]ServiceAccount{}
+	for _, sa := range list {
+		if sa.DisabledAt == nil {
+			out[sa.ID] = sa
+		}
+	}
+	return out, nil
+}
+
 // TokenRequest is the input of CreatePersonalToken and CreateServiceToken.
 type TokenRequest struct {
 	OrgID        uint32
@@ -320,7 +384,7 @@ type TokenRequest struct {
 	Scopes       []authz.Permission
 	SiteIDs      []uint32           // nil = all sites the owner can access
 	TTL          time.Duration      // 0 = 90 days; max org policy token_max_days
-	NeverExpires bool               // service tokens only, if the org allows non-expiring tokens
+	NeverExpires bool               // service tokens if the org allows them; agent tokens if an owner or admin creates them
 	Restrictions authz.Restrictions // MCP restrictions; validated by tokenSpec
 }
 
@@ -339,9 +403,20 @@ func heldPermissions(g authz.Grants, orgID uint32) []authz.Permission {
 	return perms
 }
 
-// tokenSpec validates scopes ⊆ perms and computes the expiry (§6.3). An agent's token lives at most AgentMaxTTL
-// unless it never expires, which, as for every service token, the org policy must allow.
-func (s *Service) tokenSpec(ctx context.Context, in *TokenRequest, perms []authz.Permission, service, agent bool) (*time.Time, error) {
+// tokenKind says what a token is for (tokenSpec): a personal token, a service token, or an agent's service token.
+type tokenKind uint8
+
+const (
+	personalToken tokenKind = iota
+	serviceToken
+	agentToken
+)
+
+// tokenSpec validates scopes ⊆ perms and computes the expiry (§6.3). A service token may never expire if the org
+// policy allows it. An agent is MCP-only, so its token's scopes must be covered by authz.MCPCeilingAreas; it lives at
+// most AgentMaxTTL unless it never expires, which an owner or admin (ownerOrAdmin) chooses per agent, whatever the
+// org policy (MCP concept §12.8).
+func (s *Service) tokenSpec(ctx context.Context, in *TokenRequest, perms []authz.Permission, kind tokenKind, ownerOrAdmin bool) (*time.Time, error) {
 	if strings.TrimSpace(in.Name) == "" || len(in.Scopes) == 0 {
 		return nil, fmt.Errorf("%w: name and at least one scope required", ErrInvalidInput)
 	}
@@ -355,6 +430,9 @@ func (s *Service) tokenSpec(ctx context.Context, in *TokenRequest, perms []authz
 		if _, err := authz.ParseScopes([]string{string(sc)}); err != nil {
 			return nil, fmt.Errorf("%w: %w", ErrInvalidInput, err)
 		}
+		if kind == agentToken && !authz.Covers(authz.MCPCeilingAreas, sc) {
+			return nil, fmt.Errorf("%w: agents use MCP only; scope %s is not available to them", ErrInvalidInput, sc)
+		}
 		if !authz.HeldBy(perms, sc) {
 			return nil, fmt.Errorf("%w: scope %s exceeds the owner's permissions", ErrForbidden, sc)
 		}
@@ -364,7 +442,11 @@ func (s *Service) tokenSpec(ctx context.Context, in *TokenRequest, perms []authz
 		return nil, err
 	}
 	if in.NeverExpires {
-		if !service || !pol.AllowNonExpiringTokens {
+		allowed := kind == serviceToken && pol.AllowNonExpiringTokens
+		if kind == agentToken {
+			allowed = ownerOrAdmin
+		}
+		if !allowed {
 			return nil, fmt.Errorf("%w: non-expiring tokens are not allowed", ErrInvalidInput)
 		}
 		return nil, nil
@@ -373,7 +455,7 @@ func (s *Service) tokenSpec(ctx context.Context, in *TokenRequest, perms []authz
 		in.TTL = TokenDefaultTTL
 	}
 	maxDays := max(pol.TokenMaxDays, 1)
-	if agent {
+	if kind == agentToken {
 		maxDays = min(maxDays, int(AgentMaxTTL/(24*time.Hour)))
 	}
 	if in.TTL < 0 || in.TTL > time.Duration(maxDays)*24*time.Hour {
@@ -393,7 +475,7 @@ func (s *Service) CreatePersonalToken(ctx context.Context, creator authz.Princip
 	if perms == nil {
 		return "", Token{}, ErrForbidden
 	}
-	exp, err := s.tokenSpec(ctx, &in, perms, false, false)
+	exp, err := s.tokenSpec(ctx, &in, perms, personalToken, false)
 	if err != nil {
 		return "", Token{}, err
 	}
@@ -419,7 +501,14 @@ func (s *Service) CreateServiceToken(ctx context.Context, creator authz.Principa
 	if err != nil {
 		return "", Token{}, err
 	}
-	exp, err := s.tokenSpec(ctx, &in, heldPermissions(g, in.OrgID), true, sa.Kind == "agent")
+	kind := serviceToken
+	if sa.Kind == "agent" {
+		kind = agentToken
+	}
+	// Only a person signed in as owner or admin chooses "never expires" for an agent (the API: session and step-up).
+	r, _ := actorRole(creator, in.OrgID)
+	ownerOrAdmin := creator.Kind == authz.KindUser && (r == authz.RoleOwner || r == authz.RoleAdmin)
+	exp, err := s.tokenSpec(ctx, &in, heldPermissions(g, in.OrgID), kind, ownerOrAdmin)
 	if err != nil {
 		return "", Token{}, err
 	}
@@ -505,7 +594,7 @@ func (s *Service) VerifyToken(ctx context.Context, plaintext string) (authz.Prin
 		return authz.Principal{}, err
 	}
 	if t.AllowedCIDRs != nil && !inPrefixes(t.AllowedCIDRs, clientIPFrom(ctx)) {
-		return authz.Principal{}, ErrUnauthenticated // an agent's token from outside its networks (stdio has no address)
+		return authz.Principal{}, ErrNetworkNotAllowed // an agent's token from outside its networks (stdio has no address)
 	}
 	return s.tokenPrincipal(ctx, t, prefix)
 }
@@ -566,16 +655,12 @@ func (s *Service) tokenPrincipal(ctx context.Context, t Token, prefix string) (a
 		if p.Grants, p.Policies, err = s.store.ServiceAccountGrants(ctx, t.ServiceAccountID); err != nil {
 			return authz.Principal{}, err
 		}
-		if t.Agent { // suspended while no supervisor answers for it (UnsupervisedAgents)
-			// ponytail: two point lookups per agent request (no token cache); join them into TokenByHash if it shows.
+		if t.Agent { // suspended while no supervisor answers for it (UnsupervisedAgents); the lookup brought their state
 			m := p.Grants.Orgs[t.OrgID]
-			err := s.checkSupervisor(ctx, t.OrgID, m.Role, m.VisitorData, t.SupervisorUserID)
-			if errors.Is(err, ErrInvalidInput) {
+			if t.SupervisorUserID == 0 || t.Supervisor == nil || supervisorGap(*t.Supervisor, t.SupervisorActive, m.Role, m.VisitorData) != nil {
 				return authz.Principal{}, ErrAgentUnsupervised
 			}
-			if err != nil {
-				return authz.Principal{}, err
-			}
+			p.AgentAccount = &authz.AgentAccount{Group: t.AgentGroup, SupervisorUserID: t.SupervisorUserID}
 		}
 	case prefix == PrefixLegacy && t.Kind == TokenKindService && t.ServiceAccountID == 0 && t.UserID == 0:
 		// Not migrated yet (before M2): behaves like its future legacy service account (role admin).

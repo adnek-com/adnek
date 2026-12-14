@@ -562,11 +562,17 @@ func (q *Queries) RevokeOrgOAuthGrant(ctx context.Context, arg RevokeOrgOAuthGra
 }
 
 const revokeOrgOAuthGrants = `-- name: RevokeOrgOAuthGrants :execrows
-UPDATE oauth_grants SET revoked_at = now() WHERE org_id = $1 AND revoked_at IS NULL
+UPDATE oauth_grants SET revoked_at = now() WHERE org_id = $1 AND resource = $2 AND revoked_at IS NULL
 `
 
-func (q *Queries) RevokeOrgOAuthGrants(ctx context.Context, orgID int32) (int64, error) {
-	result, err := q.db.Exec(ctx, revokeOrgOAuthGrants, orgID)
+type RevokeOrgOAuthGrantsParams struct {
+	OrgID    int32
+	Resource string
+}
+
+// RevokeOrgOAuthGrants revokes the org's grants for one resource ("Revoke all AI access": the MCP resource only).
+func (q *Queries) RevokeOrgOAuthGrants(ctx context.Context, arg RevokeOrgOAuthGrantsParams) (int64, error) {
+	result, err := q.db.Exec(ctx, revokeOrgOAuthGrants, arg.OrgID, arg.Resource)
 	if err != nil {
 		return 0, err
 	}

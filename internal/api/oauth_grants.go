@@ -4,6 +4,8 @@ import (
 	"context"
 	"net/http"
 	"net/url"
+	"slices"
+	"strings"
 	"time"
 
 	"github.com/danielgtaylor/huma/v2"
@@ -21,7 +23,7 @@ type OAuthGrantStore interface {
 	// Org-wide (Settings › AI access, tokens:manage).
 	ListOrgOAuthGrants(ctx context.Context, orgID uint32) ([]oauth.UserGrant, error)
 	RevokeOrgOAuthGrant(ctx context.Context, orgID uint32, id int64) error
-	RevokeOrgOAuthGrants(ctx context.Context, orgID uint32) (int64, error)
+	RevokeOrgOAuthGrants(ctx context.Context, orgID uint32, resource string) (int64, error) // grants for resource only
 }
 
 // OAuthGrant is an app connected to the caller's account through OAuth (MCP clients, third-party apps).
@@ -66,7 +68,7 @@ func grantInfo(g oauth.UserGrant) OAuthGrant {
 // RevokeAllOutput is the response of revokeAllAIAccess.
 type RevokeAllOutput struct {
 	Body struct {
-		GrantsRevoked int64 `json:"grants_revoked" doc:"OAuth connections revoked"`
+		GrantsRevoked int64 `json:"grants_revoked" doc:"OAuth connections to the MCP endpoint revoked"`
 		TokensRevoked int64 `json:"tokens_revoked" doc:"Agent tokens revoked"`
 	}
 }
@@ -107,9 +109,10 @@ func registerOAuthGrants(api huma.API, h *handlers) {
 		OperationID: "updateMyOAuthGrant", Method: http.MethodPatch, Path: "/api/v1/me/oauth-grants/{id}", DefaultStatus: http.StatusNoContent,
 		Summary: "Change what a connected app may do over MCP", Tags: tags,
 		Description: "Replaces the grant's restrictions (toolsets, denied data classes, write mode, longest period, request limits); " +
-			"they only narrow its scopes and apply from the app's next request.",
+			"they only narrow its scopes and apply from the app's next request. Session only, step-up (loosening them widens " +
+			"what the app may do).",
 	}, permAccount, true), func(ctx context.Context, in *UpdateMyTokenInput) (*struct{}, error) {
-		p, _, err := account(ctx, authz.SessionOnly)
+		p, _, err := account(ctx, authz.Sensitive)
 		if err != nil {
 			return nil, err
 		}
@@ -120,10 +123,18 @@ func registerOAuthGrants(api huma.API, h *handlers) {
 		if err := r.Validate(); err != nil {
 			return nil, huma.Error422UnprocessableEntity(err.Error())
 		}
+		list, err := h.o.OAuthGrants.ListUserOAuthGrants(ctx, p.UserID)
+		if err != nil {
+			return nil, iamError(ctx, err)
+		}
+		i := slices.IndexFunc(list, func(g oauth.UserGrant) bool { return g.ID == in.ID })
+		if i < 0 {
+			return nil, errNotFound("resource")
+		}
 		if err := h.o.OAuthGrants.SetUserOAuthGrantRestrictions(ctx, p.UserID, in.ID, r); err != nil {
 			return nil, iamError(ctx, err)
 		}
-		h.audit(ctx, audit.Event{Action: "oauth.restrictions_changed", TargetType: "oauth_grant", TargetID: itoa(in.ID),
+		h.audit(ctx, audit.Event{OrgID: list[i].OrgID, Action: "oauth.restrictions_changed", TargetType: "oauth_grant", TargetID: itoa(in.ID),
 			Details: map[string]any{"restrictions": r}})
 		return nil, nil
 	})
@@ -193,9 +204,10 @@ func registerOAuthGrants(api huma.API, h *handlers) {
 	huma.Register(api, op(huma.Operation{
 		OperationID: "revokeAllAIAccess", Method: http.MethodPost, Path: "/api/v1/orgs/{org_id}/ai-access/revoke-all",
 		Summary: "Revoke all AI access", Tags: []string{"tokens"},
-		Description: "Revokes every OAuth connection of the organization and every token of its agent service accounts, " +
-			"effective on their next request. The agents themselves stay (new tokens can be created). Needs " +
-			"tokens:manage and service_accounts:manage. Session only, step-up.",
+		Description: "Revokes every OAuth connection of the organization to the MCP endpoint and every token of its agent " +
+			"service accounts, effective on their next request. The agents themselves stay (new tokens can be created). " +
+			"OAuth connections to the REST API, personal tokens and other service tokens stay too, also those with MCP " +
+			"restrictions; revoke them one by one. Needs tokens:manage and service_accounts:manage. Session only, step-up.",
 	}, string(authz.TokensManage), true), func(ctx context.Context, in *OrgInput) (*RevokeAllOutput, error) {
 		if _, err := h.require(ctx, authz.ServiceAccountsManage, authz.Org(in.OrgID), authz.Sensitive); err != nil {
 			return nil, err
@@ -209,7 +221,11 @@ func registerOAuthGrants(api huma.API, h *handlers) {
 		out := &RevokeAllOutput{}
 		var err error
 		if h.o.OAuthGrants != nil {
-			if out.Body.GrantsRevoked, err = h.o.OAuthGrants.RevokeOrgOAuthGrants(ctx, in.OrgID); err != nil {
+			mcp := strings.TrimRight(h.o.BaseURL, "/") + "/mcp" // the canonical resource of /mcp (oauth.Server.MCPResource)
+			if h.o.Auth != nil && h.o.Auth.OAuth != nil {
+				mcp = h.o.Auth.OAuth.MCPResource()
+			}
+			if out.Body.GrantsRevoked, err = h.o.OAuthGrants.RevokeOrgOAuthGrants(ctx, in.OrgID, mcp); err != nil {
 				return nil, iamError(ctx, err)
 			}
 		}

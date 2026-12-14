@@ -356,6 +356,12 @@ func (s *Service) signIn(ctx context.Context, w http.ResponseWriter, r *http.Req
 	case m.Role == authz.RoleOwner || m.Role == mapped:
 		lw.SetRole = ""
 	}
+	var agents iam.AgentChanges // a mapped role change can suspend or resume the agents the member supervises
+	if lw.SetRole != "" && lw.JoinRole == "" {
+		if agents, err = s.users.WatchAgents(ctx, u.ID); err != nil {
+			slog.ErrorContext(ctx, "sso: agent suspensions", "err", err) // the sign-in goes on; the audit lacks them
+		}
+	}
 	role, joined, err := s.store.RecordSSOLogin(ctx, lw)
 	if err != nil {
 		return err
@@ -371,6 +377,7 @@ func (s *Service) signIn(ctx context.Context, w http.ResponseWriter, r *http.Req
 		e := actor
 		e.Action, e.Details = "member.role_changed", map[string]any{"via": "sso_group_mapping", "from": string(m.Role), "to": string(role)}
 		s.audit(ctx, r, e)
+		s.auditAgents(ctx, r, actor, agents)
 	}
 	// Signing in replaces the browser's current session (step-up rotates, no fixation).
 	if _, old, ok := s.principal(r); ok {
@@ -392,4 +399,25 @@ func (s *Service) signIn(ctx context.Context, w http.ResponseWriter, r *http.Req
 	http.SetCookie(w, &http.Cookie{Name: sessionCookie, Value: ns.Cookie, Path: "/", Expires: ns.Session.ExpiresAt,
 		Secure: true, HttpOnly: true, SameSite: http.SameSiteLaxMode})
 	return nil
+}
+
+// auditAgents audits the agents a mapped role change suspended or resumed (w from before it), each in its own org.
+func (s *Service) auditAgents(ctx context.Context, r *http.Request, actor audit.Event, w iam.AgentChanges) {
+	if w == nil {
+		return
+	}
+	changes, err := w(ctx)
+	if err != nil {
+		slog.ErrorContext(ctx, "sso: agent suspensions", "err", err)
+		return
+	}
+	for _, c := range changes {
+		e := actor
+		e.OrgID, e.TargetType, e.TargetID, e.Action = c.OrgID, "service_account", strconv.FormatInt(c.Agent.ID, 10), "service_account.resumed"
+		if c.Suspended {
+			e.Action = "service_account.suspended"
+		}
+		e.Details = map[string]any{"reason": "member_role_changed", "via": "sso_group_mapping", "supervisor_user_id": c.Agent.SupervisorUserID}
+		s.audit(authz.WithTenant(ctx, c.OrgID), r, e)
+	}
 }

@@ -556,3 +556,167 @@ func TestIntegration(t *testing.T) {
 		}
 	})
 }
+
+// TestIntegrationAgentTokens covers agents' tokens (MCP concept §5, §12): the principal carries the agent from the token
+// lookup, scopes are MCP areas only, owners and admins choose "never expires" whatever the org policy, a token from
+// outside the allowed networks is ErrNetworkNotAllowed, and suspensions are watched per org.
+func TestIntegrationAgentTokens(t *testing.T) {
+	e := setup(t)
+	org, _ := e.newOrg(t)
+	owner := e.member(t, org, authz.RoleOwner)
+	analyst := e.member(t, org, authz.RoleAnalyst)
+	viewer := e.member(t, org, authz.RoleViewer)
+	ownerP, _ := e.login(t, owner)
+	analystP, _ := e.login(t, analyst)
+	viewerP, _ := e.login(t, viewer)
+	agent, err := e.svc.CreateServiceAccount(e.ctx, ownerP, iam.NewServiceAccount{OrgID: org, Name: "digest", Kind: "agent",
+		Role: authz.RoleAnalyst, Group: "paperclip", SupervisorUserID: analyst.ID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	read := []authz.Permission{authz.StatsRead}
+
+	t.Run("principal and scopes", func(t *testing.T) {
+		for _, sc := range []authz.Permission{authz.SharesManage, authz.IngestWrite, authz.TokensManage} {
+			if _, _, err := e.svc.CreateServiceToken(e.ctx, ownerP, agent.ID, iam.TokenRequest{OrgID: org, Name: "x", Scopes: []authz.Permission{sc}}); !errors.Is(err, iam.ErrInvalidInput) {
+				t.Errorf("agent scope %s = %v", sc, err)
+			}
+		}
+		plain, _, err := e.svc.CreateServiceToken(e.ctx, ownerP, agent.ID, iam.TokenRequest{OrgID: org, Name: "x",
+			Scopes: []authz.Permission{authz.GoalsWrite, authz.StatsRead}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		p, err := e.svc.VerifyToken(e.ctx, plain)
+		if err != nil || p.AgentAccount == nil || p.AgentAccount.Group != "paperclip" || p.AgentAccount.SupervisorUserID != analyst.ID {
+			t.Errorf("agent principal = %+v, %v", p.AgentAccount, err)
+		}
+		e.exec(t, `UPDATE memberships SET role = 'viewer' WHERE org_id = $1 AND user_id = $2`, org, analyst.ID)
+		if _, err := e.svc.VerifyToken(e.ctx, plain); !errors.Is(err, iam.ErrAgentUnsupervised) {
+			t.Errorf("supervisor below the agent's role = %v", err)
+		}
+		e.exec(t, `UPDATE memberships SET role = 'analyst' WHERE org_id = $1 AND user_id = $2`, org, analyst.ID)
+		e.exec(t, `UPDATE service_accounts SET allowed_cidrs = '{198.51.100.0/24}' WHERE id = $1`, agent.ID)
+		if _, err := e.svc.VerifyToken(e.ctx, plain); !errors.Is(err, iam.ErrNetworkNotAllowed) {
+			t.Errorf("outside the allowed networks = %v", err)
+		}
+		if p, err := e.svc.VerifyToken(iam.WithClientIP(e.ctx, netip.MustParseAddr("198.51.100.7")), plain); err != nil || p.AgentAccount == nil {
+			t.Errorf("inside the allowed networks = %+v, %v", p, err)
+		}
+		e.exec(t, `UPDATE service_accounts SET allowed_cidrs = NULL WHERE id = $1`, agent.ID)
+		ci, err := e.svc.CreateServiceAccount(e.ctx, ownerP, iam.NewServiceAccount{OrgID: org, Name: "ci", Kind: "ci", Role: authz.RoleViewer})
+		if err != nil {
+			t.Fatal(err)
+		}
+		cplain, _, err := e.svc.CreateServiceToken(e.ctx, ownerP, ci.ID, iam.TokenRequest{OrgID: org, Name: "ci", Scopes: read})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if p, err := e.svc.VerifyToken(e.ctx, cplain); err != nil || p.AgentAccount != nil {
+			t.Errorf("ci principal = %+v, %v", p.AgentAccount, err)
+		}
+	})
+
+	t.Run("never expires", func(t *testing.T) {
+		// Owners and admins choose it per agent without the org policy; nobody else, and other service tokens need it.
+		if _, tok, err := e.svc.CreateServiceToken(e.ctx, ownerP, agent.ID, iam.TokenRequest{OrgID: org, Name: "n", Scopes: read, NeverExpires: true}); err != nil || tok.ExpiresAt != nil {
+			t.Errorf("owner, never = %+v, %v", tok, err)
+		}
+		if _, _, err := e.svc.CreateServiceToken(e.ctx, analystP, agent.ID, iam.TokenRequest{OrgID: org, Name: "n", Scopes: read, NeverExpires: true}); !errors.Is(err, iam.ErrInvalidInput) {
+			t.Errorf("analyst, never = %v", err)
+		}
+		if _, _, err := e.svc.CreateServiceToken(e.ctx, system, agent.ID, iam.TokenRequest{OrgID: org, Name: "n", Scopes: read, NeverExpires: true}); !errors.Is(err, iam.ErrInvalidInput) {
+			t.Errorf("CLI, never = %v", err)
+		}
+		ci, err := e.svc.CreateServiceAccount(e.ctx, ownerP, iam.NewServiceAccount{OrgID: org, Name: "ci2", Kind: "ci", Role: authz.RoleViewer})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, _, err := e.svc.CreateServiceToken(e.ctx, ownerP, ci.ID, iam.TokenRequest{OrgID: org, Name: "n", Scopes: read, NeverExpires: true}); !errors.Is(err, iam.ErrInvalidInput) {
+			t.Errorf("ci, never without the org policy = %v", err)
+		}
+	})
+
+	t.Run("SetTokenRestrictions", func(t *testing.T) {
+		_, pat, err := e.svc.CreatePersonalToken(e.ctx, analystP, iam.TokenRequest{OrgID: org, Name: "pat", Scopes: read})
+		if err != nil {
+			t.Fatal(err)
+		}
+		narrow := authz.Restrictions{WriteMode: authz.WriteRead}
+		if _, err := e.svc.SetTokenRestrictions(e.ctx, ownerP, pat, narrow); !errors.Is(err, iam.ErrForbidden) {
+			t.Errorf("someone else's PAT = %v", err)
+		}
+		if got, err := e.svc.SetTokenRestrictions(e.ctx, analystP, pat, narrow); err != nil || got.Restrictions.WriteMode != authz.WriteRead {
+			t.Errorf("own PAT = %+v, %v", got.Restrictions, err)
+		}
+		if _, err := e.svc.SetTokenRestrictions(e.ctx, analystP, pat, authz.Restrictions{WriteMode: "maybe"}); !errors.Is(err, iam.ErrInvalidInput) {
+			t.Errorf("invalid restrictions = %v", err)
+		}
+		_, at, err := e.svc.CreateServiceToken(e.ctx, ownerP, agent.ID, iam.TokenRequest{OrgID: org, Name: "a", Scopes: read})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := e.svc.SetTokenRestrictions(e.ctx, viewerP, at, narrow); !errors.Is(err, iam.ErrForbidden) {
+			t.Errorf("viewer on an analyst agent's token = %v", err)
+		}
+		if got, err := e.svc.SetTokenRestrictions(e.ctx, ownerP, at, authz.Restrictions{}); err != nil || got.Restrictions.WriteMode != authz.WritePropose {
+			t.Errorf("agent token without a write mode = %+v, %v (want propose)", got.Restrictions, err)
+		}
+		admin, err := e.svc.CreateServiceAccount(e.ctx, ownerP, iam.NewServiceAccount{OrgID: org, Name: "adm", Role: authz.RoleAdmin})
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, st, err := e.svc.CreateServiceToken(e.ctx, ownerP, admin.ID, iam.TokenRequest{OrgID: org, Name: "s", Scopes: read})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := e.svc.SetTokenRestrictions(e.ctx, analystP, st, narrow); !errors.Is(err, iam.ErrForbidden) {
+			t.Errorf("analyst on an admin account's token = %v", err)
+		}
+		if _, err := e.svc.SetTokenRestrictions(e.ctx, ownerP, iam.Token{OrgID: org, ID: st.ID, Kind: iam.TokenKindService}, narrow); !errors.Is(err, iam.ErrForbidden) {
+			t.Errorf("legacy token without an owner = %v", err)
+		}
+	})
+
+	t.Run("WatchAgents per org", func(t *testing.T) {
+		// The supervisor also supervises an agent in a second org: disabling their account suspends both, each in its org.
+		org2, _ := e.newOrg(t)
+		if err := e.svc.AddMember(e.ctx, system, org2, analyst.ID, authz.Membership{Role: authz.RoleAnalyst}); err != nil {
+			t.Fatal(err)
+		}
+		agent2, err := e.svc.CreateServiceAccount(e.ctx, system, iam.NewServiceAccount{OrgID: org2, Name: "other", Kind: "agent",
+			Role: authz.RoleViewer, SupervisorUserID: analyst.ID})
+		if err != nil {
+			t.Fatal(err)
+		}
+		changes := func(disabled bool) []iam.AgentChange {
+			t.Helper()
+			w, err := e.svc.WatchAgents(e.ctx, analyst.ID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := e.svc.SetMemberDisabled(e.ctx, system, org, analyst.ID, disabled); err != nil {
+				t.Fatal(err)
+			}
+			c, err := w(e.ctx)
+			if err != nil {
+				t.Fatal(err)
+			}
+			return c
+		}
+		got := changes(true)
+		if len(got) != 2 || got[0].OrgID != org || got[0].Agent.ID != agent.ID || !got[0].Suspended ||
+			got[1].OrgID != org2 || got[1].Agent.ID != agent2.ID || !got[1].Suspended {
+			t.Errorf("disabled = %+v", got)
+		}
+		if again, err := e.svc.WatchAgents(e.ctx, analyst.ID); err != nil {
+			t.Fatal(err)
+		} else if c, _ := again(e.ctx); len(c) != 0 { // already suspended: nothing changes, nothing is audited twice
+			t.Errorf("no change = %+v", c)
+		}
+		got = changes(false)
+		if len(got) != 2 || got[0].Suspended || got[1].Suspended || got[1].OrgID != org2 {
+			t.Errorf("enabled = %+v", got)
+		}
+	})
+}

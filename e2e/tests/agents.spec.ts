@@ -68,8 +68,8 @@ test('connect an agent: token once with the MCP URL, works over MCP, listed, rev
   expect((await initialize(request, token)).status()).toBe(401)
 })
 
-// An agent whose supervisor leaves the organization is suspended: REST answers 403 agent_unsupervised, /mcp 401, and
-// AI access marks it until an owner assigns a new supervisor there.
+// An agent whose supervisor leaves the organization is suspended: REST answers 403 agent_unsupervised (agent_mcp_only
+// while supervised), /mcp 401, and AI access marks it until an owner assigns a new supervisor there.
 test('supervisor leaves: agent suspended, listed on removal, reassign on AI access lifts it', async ({ page, request, browser }) => {
   await apiLogin(page)
   const org = await orgId(page)
@@ -96,7 +96,11 @@ test('supervisor leaves: agent suspended, listed on removal, reassign on AI acce
     })
   ).token
   const asAgent = () => request.get(`${baseURL}/api/v1/me`, { headers: { Authorization: `Bearer ${token}` } })
-  expect((await asAgent()).status()).toBe(200)
+  // Agents are MCP-only: REST refuses even a supervised agent's token; /mcp takes it.
+  const mcpOnly = await asAgent()
+  expect(mcpOnly.status()).toBe(403)
+  expect((await mcpOnly.json()).type).toBe('agent_mcp_only')
+  expect((await initialize(request, token)).status()).toBe(200)
 
   const removal = await call(page, 'DELETE', `/api/v1/orgs/${org}/members/${sup?.user_id}`)
   expect(removal.unsupervised_agents).toEqual([{ id: sa.id, name }])
@@ -116,5 +120,5 @@ test('supervisor leaves: agent suspended, listed on removal, reassign on AI acce
   await dialog.getByRole('button', { name: 'Save' }).click()
   await expect(dialog).toBeHidden()
   await expect(row.getByText('Suspended – no supervisor')).toBeHidden()
-  expect((await asAgent()).status()).toBe(200)
+  expect((await initialize(request, token)).status()).toBe(200)
 })

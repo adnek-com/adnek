@@ -38,7 +38,7 @@ import { ReauthGate } from './reauth-dialog'
 import { RoleSelect } from './role-picker'
 
 // "Connect an agent" (MCP concept §8 use case 3): one service account of kind agent per agent, with a group, a
-// supervisor, read-only access to named sites and a lifetime of at most 90 days (or never, if the org allows it).
+// supervisor, read-only access to named sites and a lifetime of at most 90 days (or never, chosen by an owner or admin).
 // The result shows the MCP URL and the token once, with configuration snippets that read it from ADNEK_TOKEN.
 
 const AGENT_ROLES = ['viewer', 'analyst'] as const
@@ -173,9 +173,8 @@ export function ConnectAgentDialog({
   )
   const ceiling = policy.data?.mcp_scope_ceiling ?? []
   const visitorAllowed = holds(ceiling, 'visits:read')
-  // "Never" is for owners and admins, and only where the org allows non-expiring service tokens.
-  const neverAllowed =
-    !!policy.data?.allow_non_expiring_tokens && ['owner', 'admin'].includes(org.role)
+  // "Never" is for owners and admins, per agent, whatever the org policy on non-expiring service tokens (§12.8).
+  const neverAllowed = ['owner', 'admin'].includes(org.role)
   const maxDays = Math.min(90, policy.data?.token_max_days ?? 90)
   const days = [30, 90].filter((d) => d <= maxDays)
   if (!days.includes(maxDays)) days.push(maxDays)

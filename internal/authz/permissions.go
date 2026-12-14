@@ -233,6 +233,11 @@ func OAuthGrantableMCP(p Permission) bool {
 	return OAuthGrantable(p) || ok && r.oauthMCP
 }
 
+// MCPCeilingAreas are the permissions an org's MCP scope ceiling may list (MCP concept §6.2), one or two per area of
+// the UI: reports, visitor data, configuration, set up websites, alerts & webhooks, organization state. An agent's
+// token scopes must be covered by them too: agents are MCP-only, so nothing else could ever be used.
+var MCPCeilingAreas = []Permission{StatsRead, VisitsRead, ConfigWrite, SitesCreate, SitesManage, AlertsWrite, MembersRead, AuditRead}
+
 // implies lists the direct children of the scope hierarchy (§3.3 rule 2).
 var implies = map[Permission][]Permission{
 	VisitsRead:  {StatsRead},

@@ -99,4 +99,8 @@ func agentSupervisionEndToEnd(t *testing.T, s *stack, owner cred, org uint32) {
 	if err := list(); err != nil {
 		t.Errorf("agent with a new supervisor on /mcp: %v", err)
 	}
+	// Agents are MCP-only: the same valid token is refused on the REST API.
+	if r := s.do(cred{bearer: tok}, http.MethodGet, "/api/v1/me", nil); r.code != http.StatusForbidden || r.str("type") != "agent_mcp_only" {
+		t.Errorf("supervised agent on REST = %d %s", r.code, r.raw)
+	}
 }

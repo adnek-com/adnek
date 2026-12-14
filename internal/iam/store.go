@@ -32,6 +32,9 @@ var (
 	// from the org, disabled, or no longer holding the agent's role). It wraps ErrUnauthenticated, so every caller
 	// that knows only that one refuses it too.
 	ErrAgentUnsupervised = fmt.Errorf("%w: the agent has no supervisor; an owner or admin must assign one", ErrUnauthenticated)
+	// ErrNetworkNotAllowed refuses a valid agent token used from outside the agent's allowed networks. It wraps
+	// ErrUnauthenticated like ErrAgentUnsupervised; it is no guessed token, so the bad-token limiter skips it.
+	ErrNetworkNotAllowed = fmt.Errorf("%w: the token is not allowed from this network", ErrUnauthenticated)
 )
 
 // User is a global human identity.
@@ -186,9 +189,14 @@ type Token struct {
 	WriteWithoutConfirmation bool
 	// AllowedCIDRs are the owning service account's networks (nil = any), checked by VerifyToken.
 	AllowedCIDRs []netip.Prefix
-	// Agent: the owning service account is of kind agent, with supervisor SupervisorUserID (0 = none).
+	// Agent: the owning service account is of kind agent, with group AgentGroup and supervisor SupervisorUserID
+	// (0 = none). Supervisor is the supervisor's membership in the token's org (nil = none) and SupervisorActive
+	// whether their account is active, so VerifyToken checks the supervision without another query.
 	Agent            bool
+	AgentGroup       string
 	SupervisorUserID int64
+	Supervisor       *authz.Membership
+	SupervisorActive bool
 }
 
 // Store is the persistence the Service needs. internal/storage/postgres implements it.

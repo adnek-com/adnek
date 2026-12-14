@@ -728,7 +728,7 @@ export interface paths {
         head?: never;
         /**
          * Change what a connected app may do over MCP
-         * @description Replaces the grant's restrictions (toolsets, denied data classes, write mode, longest period, request limits); they only narrow its scopes and apply from the app's next request.
+         * @description Replaces the grant's restrictions (toolsets, denied data classes, write mode, longest period, request limits); they only narrow its scopes and apply from the app's next request. Session only, step-up (loosening them widens what the app may do).
          */
         patch: operations["updateMyOAuthGrant"];
         trace?: never;
@@ -1308,7 +1308,7 @@ export interface paths {
         put?: never;
         /**
          * Revoke all AI access
-         * @description Revokes every OAuth connection of the organization and every token of its agent service accounts, effective on their next request. The agents themselves stay (new tokens can be created). Needs tokens:manage and service_accounts:manage. Session only, step-up.
+         * @description Revokes every OAuth connection of the organization to the MCP endpoint and every token of its agent service accounts, effective on their next request. The agents themselves stay (new tokens can be created). OAuth connections to the REST API, personal tokens and other service tokens stay too, also those with MCP restrictions; revoke them one by one. Needs tokens:manage and service_accounts:manage. Session only, step-up.
          */
         post: operations["revokeAllAIAccess"];
         delete?: never;
@@ -1559,7 +1559,7 @@ export interface paths {
         head?: never;
         /**
          * Change a member's role, visitor data or status
-         * @description You can assign roles up to your own; only owners change or create owners. Changing an owner or your own role needs step-up and notifies all owners. A demotion revokes the member's open invitations above the new role. Applies to the member's tokens on their next request. disabled: true signs the person out everywhere and blocks sign-in, their tokens and connected apps until disabled: false; it applies to their whole account, so it needs the right to manage them in every organization they belong to. Nobody disables themselves or the last active owner (409). Agents the member supervises are suspended while they are disabled or their role no longer covers the agent's (audited as service_account.suspended); their tokens are refused with 403 agent_unsupervised until a new supervisor is assigned.
+         * @description You can assign roles up to your own; only owners change or create owners. Changing an owner or your own role needs step-up and notifies all owners. A demotion revokes the member's open invitations above the new role. Applies to the member's tokens on their next request. disabled: true signs the person out everywhere and blocks sign-in, their tokens and connected apps until disabled: false; it applies to their whole account, so it needs the right to manage them in every organization they belong to. Nobody disables themselves or the last active owner (409). Agents the member supervises are suspended while they are disabled or their role no longer covers the agent's (audited as service_account.suspended in each organization of the agent, and service_account.resumed when that ends); their tokens are refused with 403 agent_unsupervised until a new supervisor is assigned.
          */
         patch: operations["updateMember"];
         trace?: never;
@@ -1686,7 +1686,7 @@ export interface paths {
         head?: never;
         /**
          * Change, disable or enable a service account
-         * @description Agents: group, supervisor_user_id and allowed_cidrs (an empty list allows any network) follow the rules of creation and need a session with step-up, as creating does. Assigning a supervisor to a suspended agent (unsupervised) lifts the suspension (audited as service_account.resumed).
+         * @description Agents: group, supervisor_user_id and allowed_cidrs (an empty list allows any network) follow the rules of creation. Every change of an agent needs a session with step-up, as creating one does, except only disabling it. Assigning a supervisor to a suspended agent (unsupervised) lifts the suspension (audited as service_account.resumed).
          */
         patch: operations["updateServiceAccount"];
         trace?: never;
@@ -7023,7 +7023,7 @@ export interface components {
         RevokeAllOutputBody: {
             /**
              * Format: int64
-             * @description OAuth connections revoked
+             * @description OAuth connections to the MCP endpoint revoked
              */
             grants_revoked: number;
             /**

@@ -591,14 +591,18 @@ func (db *DB) TokenByHash(ctx context.Context, hash string) (iam.Token, error) {
 			siteIDs[i] = uint32(id)
 		}
 	}
-	return iam.Token{
+	t := iam.Token{
 		ID: r.ID, OrgID: uint32(r.OrgID), Name: r.Name, Kind: r.Kind, UserID: r.UserID, ServiceAccountID: r.ServiceAccountID,
 		Hash: r.TokenHash, LegacyScopes: r.Scopes, Scopes: perms(r.ScopesV2), SiteIDs: siteIDs, Last4: r.Last4,
 		CreatedBy: r.CreatedBy, CreatedAt: r.CreatedAt, LastUsedAt: r.LastUsedAt, ExpiresAt: r.ExpiresAt, RevokedAt: r.RevokedAt,
 		OwnerActive: r.OwnerActive, OwnerHasMFA: r.OwnerHasMfa, AllowedCIDRs: prefixes(r.AllowedCidrs),
-		Restrictions: restrictionsOf(r.Restrictions), Agent: r.Agent, SupervisorUserID: r.SupervisorUserID,
-		WriteWithoutConfirmation: r.WriteWithoutConfirmation,
-	}, nil
+		Restrictions: restrictionsOf(r.Restrictions), Agent: r.Agent, AgentGroup: r.AgentGroup, SupervisorUserID: r.SupervisorUserID,
+		SupervisorActive: r.SupervisorActive, WriteWithoutConfirmation: r.WriteWithoutConfirmation,
+	}
+	if r.SupervisorRole.Valid {
+		t.Supervisor = &authz.Membership{Role: authz.OrgRole(r.SupervisorRole.String), VisitorData: r.SupervisorVisitorData}
+	}
+	return t, nil
 }
 
 // TokenByID reads a token of org by id like TokenByHash (an approved MCP change loads its requester's rights).

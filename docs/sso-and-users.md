@@ -70,7 +70,7 @@ picker shows what each role can and cannot do; the full matrix is
 |---|---|---|
 | Personal token | `adkp_` | Scripts and local tools acting as you, in one organization (Settings › You › API tokens). |
 | Service token | `adks_` | CI, integrations and server-side tracking; belongs to a service account, not a person (Settings › Organization › Service accounts, or `adnek token create`). |
-| OAuth tokens | `adko_`, `adkr_` | MCP clients such as Claude or ChatGPT, after you approve them on a consent screen. |
+| OAuth tokens | `adko_`, `adkr_` | MCP clients such as Claude or ChatGPT, after you approve them on a consent screen; a connection lasts at most 30 days, then the app signs in again. |
 
 Tokens carry scopes (`stats:read`, `visits:read`, `config:write`, `ingest:write`, …) that can never exceed the
 creator's own permissions, and can be limited to single websites and apps (`site_ids`). Default lifetime is 90 days. OAuth clients can only ever get
@@ -86,23 +86,29 @@ An autonomous AI agent gets its own service account of kind `agent`, one per age
 [Connect an agent](api-and-mcp.md#connecting-autonomous-agents) under Settings › Security › AI access. On top of a
 service account it has:
 
+- **MCP only**: its tokens work on `/mcp`, `/mcp/readonly` and stdio, where the organization's MCP policy applies; the
+  REST API refuses them with `403 agent_mcp_only`. Their scopes stay within the areas of the MCP ceiling (no
+  `shares:manage`, `ingest:write` or IAM permissions);
 - a **role of at most Analyst** (Viewer or Analyst), never Admin or Owner. The websites and apps it may read are not
   granted to the account but set on its token (`site_ids`, chosen in *Connect an agent*: all or selected ones), which
   narrows the role to them;
 - a **supervisor**: an active member whose own role covers everything the agent's role grants (an Analyst agent needs an
   Analyst, Admin or Owner);
 - an optional **group** label (e.g. `paperclip`), so an agent group is visible and revocable as a unit;
-- optional **allowed networks** (`allowed_cidrs`): its tokens are rejected from any other address, as seen through
-  `ADNEK_TRUSTED_PROXIES`, and in local stdio mode, which has no address;
-- **tokens of at most 90 days**. An owner or admin may choose *never expires* where the organization allows
-  non-expiring service tokens; AI access shows such agents with a permanent warning until the token is revoked.
+- optional **allowed networks** (`allowed_cidrs`): its tokens are rejected from any other address (`403
+  network_not_allowed`), as seen through `ADNEK_TRUSTED_PROXIES`, and in local stdio mode, which has no address;
+- **tokens of at most 90 days**. An owner or admin may choose *never expires* for an agent's token, whatever the
+  organization's policy on non-expiring service tokens (which applies to the other service tokens); it needs a fresh
+  sign-in, is audited (`token.created` with `never_expires`) and AI access shows such agents with a permanent warning
+  until the token is revoked. Allowed networks are recommended for them.
 
 Agents and their tokens are created in a browser session with a fresh sign-in, like every service account; the creation is
 audited with group, supervisor and networks.
 
 Owners and admins change an agent's group, supervisor and allowed networks under AI access (*Edit…* on the agent, or
 `PATCH /api/v1/orgs/{org_id}/service-accounts/{id}`), with a fresh sign-in and the same rules as on creation; an
-empty list of networks allows any. Changes are audited as `service_account.updated`.
+empty list of networks allows any. Every other change of an agent (name, role, visitor data, enabling it) needs a fresh
+sign-in too; only disabling it does not. Changes are audited as `service_account.updated`.
 
 **An agent without a supervisor is suspended.** When its supervisor is removed from the organization, disabled, deleted,
 or given a role that no longer covers the agent's, the agent's tokens are refused with `403 agent_unsupervised` (REST)
@@ -110,9 +116,12 @@ or as an invalid token (MCP, stdio) until an owner or admin assigns a new superv
 *Suspended – no supervisor* with *Assign a supervisor…*. Enabling the supervisor again or giving back the role also
 lifts it. Nothing is revoked: the tokens work again as soon as a supervisor answers for the agent. Removing a member lists
 the agents they supervised (`unsupervised_agents` in the response) and the removal dialog offers to hand them to another
-member first. Suspensions caused by a member change are audited as `service_account.suspended` (with the reason
-`member_removed`, `member_disabled` or `member_role_changed`), a new supervisor that lifts one as
-`service_account.resumed`. Agents created without a supervisor before supervisors were required are suspended too.
+member first. Suspensions caused by a member change (removal, disabling, a new role, also through an SSO group
+mapping) are audited once per agent, in the agent's organization, as `service_account.suspended` (with the reason
+`member_removed`, `member_disabled` or `member_role_changed`); disabling a member suspends their agents in every
+organization they belong to. When the change is undone (enabled again, role back) or a new supervisor is assigned, the
+agent is audited as `service_account.resumed`. Agents created without a supervisor before supervisors were required
+are suspended too.
 
 ## Single sign-on (OIDC and SAML)
 

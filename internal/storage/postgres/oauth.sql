@@ -125,5 +125,6 @@ ORDER BY g.id;
 -- name: RevokeOrgOAuthGrant :execrows
 UPDATE oauth_grants SET revoked_at = now() WHERE org_id = $1 AND id = $2 AND revoked_at IS NULL;
 
+-- RevokeOrgOAuthGrants revokes the org's grants for one resource ("Revoke all AI access": the MCP resource only).
 -- name: RevokeOrgOAuthGrants :execrows
-UPDATE oauth_grants SET revoked_at = now() WHERE org_id = $1 AND revoked_at IS NULL;
+UPDATE oauth_grants SET revoked_at = now() WHERE org_id = $1 AND resource = $2 AND revoked_at IS NULL;
