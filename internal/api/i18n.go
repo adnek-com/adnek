@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"strings"
 
 	"github.com/danielgtaylor/huma/v2"
 
@@ -43,7 +44,27 @@ func (h *handlers) localizeErrors(ctx huma.Context, _ string, v any) (any, error
 		lang = h.requestLang(ctx.Context())
 	}
 	localize(m, lang)
+	withReasons(m)
 	return v, nil
+}
+
+// withReasons appends the per-field reasons to the detail ("validation failed: body.name: expected …"): clients that
+// show only the detail, the web UI among them, then say why a request was refused. errors[] stays as it is.
+func withReasons(m *huma.ErrorModel) {
+	var rs []string
+	for _, d := range m.Errors {
+		if d == nil || d.Message == "" {
+			continue
+		}
+		if d.Location != "" {
+			rs = append(rs, d.Location+": "+d.Message)
+		} else {
+			rs = append(rs, d.Message)
+		}
+	}
+	if len(rs) > 0 {
+		m.Detail = strings.TrimPrefix(m.Detail+": "+strings.Join(rs, "; "), ": ")
+	}
 }
 
 // localize translates m in place (error values are built per request).

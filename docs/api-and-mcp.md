@@ -27,7 +27,9 @@ and their totals cover the visitors with such an action ("Total with a pageview"
   ([Users, roles and SSO](sso-and-users.md#api-tokens-and-ai-clients)).
 - **Errors:** `401` for a missing or invalid credential, `404` for unknown resources and resources of other
   organizations alike, `403` with a problem `type` (`forbidden`, `insufficient_scope`, `mfa_required`,
-  `visitor_data`, …), `429` with `Retry-After` when the per-organization query limit is reached.
+  `visitor_data`, …), `429` with `Retry-After` when the per-organization query limit is reached, `422` when the
+  request is refused, with the reason in `detail` (for schema validation the per-field reasons from `errors[]`, e.g.
+  `validation failed: body: expected required property metrics to be present`).
 
 Main endpoints (the OpenAPI spec has the complete list):
 

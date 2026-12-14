@@ -34,11 +34,11 @@ func TestErrorLocalization(t *testing.T) {
 		t.Errorf("404 = %d %+v", resp.Code, m)
 	}
 
-	// Request validation: per-field messages translated, locations untouched.
+	// Request validation: per-field messages translated, locations untouched; the detail names the reasons (I-20).
 	body := map[string]any{"site_ids": []uint32{1}, "from": "2026-01-01", "to": "2026-01-31"}
 	resp = api.Post("/api/v1/query", bearer("org1"), de, body)
 	m = decode(t, resp.Body.Bytes())
-	if resp.Code != http.StatusUnprocessableEntity || m.Detail != "Validierung fehlgeschlagen" || len(m.Errors) == 0 ||
+	if resp.Code != http.StatusUnprocessableEntity || m.Detail != "Validierung fehlgeschlagen: body: Pflichtfeld metrics fehlt" || len(m.Errors) == 0 ||
 		m.Errors[0].Message != "Pflichtfeld metrics fehlt" || m.Errors[0].Location != "body" {
 		t.Errorf("422 = %d %s", resp.Code, resp.Body)
 	}
@@ -47,6 +47,11 @@ func TestErrorLocalization(t *testing.T) {
 	resp = api.Post("/api/v1/query", bearer("ingest"), de, map[string]any{"site_ids": []uint32{1}, "from": "2026-01-01", "to": "2026-01-31", "metrics": []string{"visits"}})
 	if m := decode(t, resp.Body.Bytes()); resp.Code != http.StatusForbidden || m.Type != "insufficient_scope" || m.Detail != "Dem Token fehlt der Scope stats:read" {
 		t.Errorf("403 = %d %+v", resp.Code, m)
+	}
+
+	resp = api.Post("/api/v1/query", bearer("org1"), body)
+	if m := decode(t, resp.Body.Bytes()); m.Detail != "validation failed: body: expected required property metrics to be present" {
+		t.Errorf("English 422 detail %q", m.Detail)
 	}
 
 	// English without the header (a token has no account language).

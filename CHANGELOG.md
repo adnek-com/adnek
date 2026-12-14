@@ -657,6 +657,12 @@ breaking changes; they are listed under **Changed** or **Removed** with what to 
   title) on every request but the pageview, and heatmap batches were filed under the real URL. `adnek.js` stays
   within its 3632 B budget (3624 B); `adnek-hm.js` and `adnek-rec.js` read the page through the new command
   `adnek('getPage', fn)` ([docs/tracking/README.md](docs/tracking/README.md#manual-pageviews)).
+- **A refused site change is a 422 with the reason, not a 500.** When the database refuses a value the code accepts
+  (a check constraint, as with the features above), `PATCH /api/v1/sites/{id}` and `POST /api/v1/sites` answer `422`
+  naming the check and asking whether all migrations are applied, instead of `500 site operation failed`.
+- **422 answers carry the reason in `detail`.** Schema validation answered `detail: "validation failed"` with the
+  reasons only in `errors[]`, so the web UI (which shows `detail`) said nothing useful. The reasons now follow in
+  `detail` (`validation failed: body: expected required property metrics to be present`); `errors[]` is unchanged.
 
 ### Upgrade notes (migrations)
 
