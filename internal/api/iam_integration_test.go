@@ -587,7 +587,12 @@ func TestIAMHandlers(t *testing.T) {
 			t.Errorf("ci token restrictions = %v, want none", r)
 		}
 		// An agent account's tokens propose by default (MCP concept §6.3), also after their restrictions are replaced.
-		agent := h.expect(http.StatusCreated, h.do(owner, http.MethodPost, sp, map[string]any{"name": "helper", "role": "analyst", "kind": "agent"}))
+		var ownerID int64
+		if err := h.db.Pool.QueryRow(h.ctx, `SELECT id FROM users WHERE email = 'owner@a.example'`).Scan(&ownerID); err != nil {
+			t.Fatal(err)
+		}
+		agent := h.expect(http.StatusCreated, h.do(owner, http.MethodPost, sp, map[string]any{"name": "helper", "role": "analyst", "kind": "agent",
+			"supervisor_user_id": ownerID}))
 		ap := h.orgPath("/service-accounts/%d/tokens", int64(agent["id"].(float64)))
 		at := h.expect(http.StatusCreated, h.do(owner, http.MethodPost, ap, map[string]any{"name": "a", "scopes": []string{"stats:read"}, "expires_in_days": 30,
 			"restrictions": map[string]any{"max_range_days": 90}}))
