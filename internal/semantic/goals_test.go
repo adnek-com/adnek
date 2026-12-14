@@ -71,7 +71,7 @@ func TestCompileGoals(t *testing.T) {
 			name: "event mode: page-scoped rate divides by visits with a pageview",
 			q: Query{SiteIDs: []uint32{1}, From: "2026-01-01", To: "2026-01-01", Dimensions: []string{"page"},
 				Metrics: []string{"goal:1:conversion_rate"}},
-			wantSQL:  "SELECT path AS d0, round(100 * uniqIf(session_id, " + g1 + ") / greatest(uniqIf(session_id, type = 'pageview'), 1), 1) AS m0" + src + " GROUP BY d0 ORDER BY m0 DESC LIMIT 100",
+			wantSQL:  "SELECT path AS d0, round(100 * uniqIf(session_id, " + g1 + ") / greatest(uniqIf(session_id, type = 'pageview'), 1), 1) AS m0" + src + " GROUP BY d0 HAVING countIf(type = 'pageview') > 0 ORDER BY m0 DESC LIMIT 100",
 			wantArgs: cat2(a1, day(1)),
 		},
 		{

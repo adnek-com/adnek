@@ -112,7 +112,7 @@ func TestCompile(t *testing.T) {
 			},
 			wantSQL: "SELECT path AS d0, props[?] AS d1, countIf(type = 'pageview') AS m0, round(countIf(type = 'pageview') / greatest(uniqIf(session_id, type = 'pageview'), 1), 2) AS m1 FROM events" +
 				" WHERE org_id = ? AND site_id IN (?) AND ts >= ? AND ts < ? AND country IN (?, ?) AND props[?] = ? AND position(path, ?) > 0 AND position(title, ?) = 0 AND startsWith(url, ?) AND if(channel = 'website', 'other_websites', channel) != ? AND browser NOT IN (?)" +
-				" GROUP BY d0, d1 ORDER BY d1 ASC, m0 DESC LIMIT 10",
+				" GROUP BY d0, d1 HAVING countIf(type = 'pageview') > 0 ORDER BY d1 ASC, m0 DESC LIMIT 10",
 			wantArgs: []any{"plan", uint32(7), uint32(3), utc("2026-01-01T00:00:00Z"), utc("2026-01-02T00:00:00Z"),
 				"DE", "AT", "tier", "gold", "blog", "x", "https://", "direct", "IE"},
 		},
@@ -130,7 +130,7 @@ func TestCompile(t *testing.T) {
 			q: Query{SiteIDs: []uint32{1}, From: "2026-01-01", To: "2026-01-01",
 				Metrics: []string{"visitors", "visits", "pageviews", "events"}, Dimensions: []string{"page"}},
 			wantSQL: "SELECT path AS d0, uniqIf(visitor_id, type = 'pageview') AS m0, uniqIf(session_id, type = 'pageview') AS m1, countIf(type = 'pageview') AS m2, countIf(type = 'event') AS m3" +
-				" FROM events WHERE org_id = ? AND site_id IN (?) AND ts >= ? AND ts < ? GROUP BY d0 ORDER BY m0 DESC LIMIT 100",
+				" FROM events WHERE org_id = ? AND site_id IN (?) AND ts >= ? AND ts < ? GROUP BY d0 HAVING countIf(type = 'pageview') > 0 ORDER BY m0 DESC LIMIT 100",
 			wantArgs: day1,
 		},
 		{
@@ -154,14 +154,14 @@ func TestCompile(t *testing.T) {
 			q: Query{SiteIDs: []uint32{1}, From: "2026-01-01", To: "2026-01-01", Metrics: []string{"visitors"}, Dimensions: []string{"page"},
 				Filters: []Filter{{Dimension: "exception_fingerprint", Op: "neq", Values: []string{"0123456789abcdef"}}, {Dimension: "exception_env", Op: "eq", Values: []string{""}}}},
 			wantSQL: "SELECT path AS d0, uniqIf(visitor_id, type = 'pageview') AS m0" +
-				" FROM events WHERE org_id = ? AND site_id IN (?) AND ts >= ? AND ts < ? AND props['fingerprint'] != ? AND props['env'] = ? GROUP BY d0 ORDER BY m0 DESC LIMIT 100",
+				" FROM events WHERE org_id = ? AND site_id IN (?) AND ts >= ? AND ts < ? AND props['fingerprint'] != ? AND props['env'] = ? GROUP BY d0 HAVING countIf(type = 'pageview') > 0 ORDER BY m0 DESC LIMIT 100",
 			wantArgs: append(day1[:4:4], "0123456789abcdef", ""),
 		},
 		{
 			name: "url and title are page-scoped too",
 			q: Query{SiteIDs: []uint32{1}, From: "2026-01-01", To: "2026-01-01",
 				Metrics: []string{"visitors"}, Dimensions: []string{"url", "title"}},
-			wantSQL:  "SELECT url AS d0, title AS d1, uniqIf(visitor_id, type = 'pageview') AS m0 FROM events WHERE org_id = ? AND site_id IN (?) AND ts >= ? AND ts < ? GROUP BY d0, d1 ORDER BY m0 DESC LIMIT 100",
+			wantSQL:  "SELECT url AS d0, title AS d1, uniqIf(visitor_id, type = 'pageview') AS m0 FROM events WHERE org_id = ? AND site_id IN (?) AND ts >= ? AND ts < ? GROUP BY d0, d1 HAVING countIf(type = 'pageview') > 0 ORDER BY m0 DESC LIMIT 100",
 			wantArgs: day1,
 		},
 		{

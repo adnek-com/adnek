@@ -223,6 +223,7 @@ func (c *Catalog) compile(orgID uint32, q Query, goals []sites.Goal, calcs []sit
 		inDims     []string              // session mode: any(<column>) AS d<i> in the inner query
 		visitCols  []string              // session mode: <column> of each dimension, in order
 		pageScoped bool                  // event mode: visitors/visits count pageview rows only
+		pageDim    bool                  // event mode: grouped by a page-scoped dimension, so the rows are viewed pages
 		noPV       bool                  // event mode: the rows read hold no pageviews (withoutPageviews), so nothing is page-scoped
 		rowConds   []string              // event mode: action rows the grouped dimensions read (Dimension.rows)
 		aggDims    bool                  // session mode: a per-visit aggregate dimension (raw path only)
@@ -272,6 +273,7 @@ func (c *Catalog) compile(orgID uint32, q Query, goals []sites.Goal, calcs []sit
 			selArgs = append(selArgs, a...)
 		}
 		pageScoped = pageScoped || d.page
+		pageDim = pageDim || d.page
 		if d.rows != "" && !slices.Contains(rowConds, d.rows) {
 			rowConds = append(rowConds, d.rows)
 		}
@@ -489,8 +491,18 @@ func (c *Catalog) compile(orgID uint32, q Query, goals []sites.Goal, calcs []sit
 		if q.Totals {
 			b.WriteString(" WITH TOTALS")
 		}
+		var having []string
 		if metrics[0].ID == "exits" && len(q.Dimensions) > 0 { // an exit pages report lists pages with exits only
-			b.WriteString(" HAVING m0 > 0")
+			having = append(having, "m0 > 0")
+		}
+		// A page-scoped breakdown lists viewed pages. Other actions carry page, url and title too (events, engagement
+		// pings, errors); without this a page or title only they had showed up as a row with 0 pageviews. Not when the
+		// rows read hold no pageviews (noPV: grouped or filtered by exceptions, events and the like).
+		if pageDim && !noPV {
+			having = append(having, "countIf(type = 'pageview') > 0")
+		}
+		if len(having) > 0 {
+			b.WriteString(" HAVING " + strings.Join(having, " AND "))
 		}
 	}
 	b.WriteString(" ORDER BY " + strings.Join(order, ", ") + " LIMIT " + strconv.Itoa(limit))

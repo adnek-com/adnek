@@ -46,7 +46,11 @@ func TestIntegrationDerivedDimensions(t *testing.T) {
 			EntryPath: path, Channel: channel, ReferrerHost: ref, Props: props}
 	}
 	notFound := map[string]string{event.PropStatus: "404"}
+	// A custom event on a page and title no pageview has: no row of its own in page breakdowns.
+	custom := visit(7, "direct", "", nil, "/event-only")
+	custom.Type, custom.Name, custom.Title = event.TypeEvent, "signup", "Signup modal"
 	if err := db.WriteEvents(ctx, []event.Event{
+		custom,
 		visit(1, "search", "google.co.uk", nil, "/"),
 		visit(2, "search", "google.co.uk", nil, "/"),
 		visit(3, "search", "search.brave.com", nil, "/"),
@@ -81,6 +85,8 @@ func TestIntegrationDerivedDimensions(t *testing.T) {
 			[][]any{{"facebook.com", uint64(2)}}},
 		{"not found pages", run("pageviews", "page", semantic.Filter{Dimension: "page_status", Op: "eq", Values: []string{"404"}}),
 			[][]any{{"/old", uint64(2)}}},
+		{"pages viewed only", run("pageviews", "page"), [][]any{{"/", uint64(4)}, {"/old", uint64(2)}}},
+		{"titles viewed only", run("visitors", "title"), [][]any{{"", uint64(6)}}},
 	} {
 		if !reflect.DeepEqual(tc.got, tc.want) {
 			t.Errorf("%s = %v, want %v", tc.name, tc.got, tc.want)
