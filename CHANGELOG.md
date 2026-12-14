@@ -416,6 +416,9 @@ breaking changes; they are listed under **Changed** or **Removed** with what to 
   Under a filter on rows without pageviews (exceptions, custom events) the rows stay as before.
 - App crash stacks keep the values of Dart's `isolate_dso_base:`, `vm_dso_base:`, `isolate_instructions:` and
   `vm_instructions:` header lines when they are all digits (were replaced by `<num>`).
+- Web UI: the summary of Settings › Privacy and the tracking domain example are German in the German UI; on phones
+  the settings head keeps the page name and its tabs scroll sideways, and the date picker fits above the tab bar;
+  "Ctrl S"/"⌘S" hints no longer show on touch screens; a KPI tile's "–" change is no extra tab stop.
 
 ### Removed
 
