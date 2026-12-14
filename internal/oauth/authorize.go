@@ -21,7 +21,7 @@ import (
 const DefaultScope = authz.StatsRead
 
 // Consent durations in days (§7.4).
-var durations = []int{1, 30, 90}
+var durations = []int{1, 30} // at most MaxGrantAge
 
 // authRequest is a validated authorization request.
 type authRequest struct {
@@ -30,6 +30,7 @@ type authRequest struct {
 	state       string
 	challenge   string
 	resource    string
+	readOnly    bool // the request named /mcp/readonly: the grant gets write_mode read (MCP concept §6.3)
 	scopes      []authz.Permission
 }
 
@@ -68,6 +69,7 @@ func (s *Server) parseAuthorize(r *http.Request, q url.Values) (*authRequest, er
 		return re("invalid_target", "resource must be "+s.mcp+", "+s.MCPReadOnlyResource()+" or "+s.api)
 	}
 	ar.resource = res
+	ar.readOnly = q.Get("resource") != "" && canonical(q.Get("resource")) == canonical(s.MCPReadOnlyResource())
 	if ar.scopes, err = parseScope(q.Get("scope"), res == s.mcp); err != nil {
 		return re("invalid_scope", err.Error())
 	}
@@ -481,9 +483,12 @@ func (s *Server) consent(r *http.Request, p authz.Principal, ar *authRequest, d 
 		d.DurationDays = 30
 	}
 	if !slices.Contains(durations, d.DurationDays) {
-		return "", Code{}, "duration must be 1, 30 or 90 days", nil
+		return "", Code{}, "duration must be 1 or 30 days", nil
 	}
 	restr := authz.Restrictions{Toolsets: d.Toolsets}
+	if ar.readOnly { // /mcp/readonly is the same audience as /mcp: the grant, not only the endpoint, is read-only
+		restr.WriteMode = authz.WriteRead
+	}
 	if err := restr.Validate(); err != nil {
 		return "", Code{}, err.Error(), nil
 	}

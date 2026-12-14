@@ -43,7 +43,7 @@ import (
 const (
 	AccessTTL    = time.Hour
 	CodeTTL      = 60 * time.Second
-	MaxGrantAge  = 90 * 24 * time.Hour // absolute end of a refresh chain
+	MaxGrantAge  = 30 * 24 * time.Hour // absolute end of a refresh chain (MCP concept §12.8)
 	DCRUnusedTTL = 30 * 24 * time.Hour
 )
 

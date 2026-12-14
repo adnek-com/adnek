@@ -288,9 +288,25 @@ func TestOAuthMCPReadOnly(t *testing.T) {
 		}
 		return out
 	}
+	// The read tools of the registry as this owner sees them: /mcp with a personal token that could write, minus the
+	// write tools. /mcp/readonly must list exactly these.
+	pat := s.must(http.StatusCreated, s.do(owner, http.MethodPost, "/api/v1/me/tokens", map[string]any{"org_id": orgA, "name": "ref",
+		"scopes": []string{"stats:read", "config:write"}})).str("token")
+	ref, err := mcp.NewClient(&mcp.Implementation{Name: "ref", Version: "1"}, nil).Connect(s.ctx, &mcp.StreamableClientTransport{
+		Endpoint: s.base + "/mcp", HTTPClient: &http.Client{Transport: bearer{pat}}, DisableStandaloneSSE: true, MaxRetries: -1}, nil)
+	if err != nil {
+		t.Fatalf("personal token on /mcp: %v", err)
+	}
+	t.Cleanup(func() { _ = ref.Close() })
+	all := names(ref)
+	readTools := slices.DeleteFunc(slices.Clone(all), func(n string) bool { return strings.HasPrefix(n, "write:") })
+	if len(readTools) == len(all) || !slices.Contains(all, "write:create_annotation") || !slices.Contains(readTools, "list_sites") {
+		t.Fatalf("/mcp tools of a writing token = %v", all)
+	}
+	slices.Sort(readTools)
 	ro := names(cs)
-	if !slices.Contains(ro, "list_sites") || slices.ContainsFunc(ro, func(n string) bool { return strings.HasPrefix(n, "write:") }) {
-		t.Errorf("/mcp/readonly tools = %v", ro)
+	if slices.Sort(ro); !slices.Equal(ro, readTools) {
+		t.Errorf("/mcp/readonly tools = %v, want the read tools %v", ro, readTools)
 	}
 	if res, err := cs.CallTool(s.ctx, &mcp.CallToolParams{Name: "list_sites", Arguments: map[string]any{}}); err != nil || res.IsError {
 		t.Fatalf("list_sites on /mcp/readonly = %+v, %v", res, err)
@@ -299,7 +315,8 @@ func TestOAuthMCPReadOnly(t *testing.T) {
 		t.Errorf("create_annotation on /mcp/readonly = %+v", res)
 	}
 
-	// Same audience: the token works on /mcp, where the write tools are listed (step-up for their scope).
+	// Same audience: the token works on /mcp too, but the consent was for /mcp/readonly, so the grant itself is
+	// read-only (write_mode read) and /mcp lists the read tools only.
 	ts, err := h.TokenSource(s.ctx)
 	if err != nil {
 		t.Fatal(err)
@@ -314,7 +331,8 @@ func TestOAuthMCPReadOnly(t *testing.T) {
 		t.Fatalf("readonly token on /mcp: %v", err)
 	}
 	t.Cleanup(func() { _ = full.Close() })
-	if all := names(full); !slices.Contains(all, "write:create_annotation") {
-		t.Errorf("/mcp tools with the same token = %v", all)
+	got := names(full)
+	if slices.Sort(got); !slices.Equal(got, readTools) {
+		t.Errorf("/mcp tools with the readonly consent's token = %v, want the read tools", got)
 	}
 }

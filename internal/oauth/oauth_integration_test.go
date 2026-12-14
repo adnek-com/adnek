@@ -16,6 +16,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/auth"
 	"github.com/modelcontextprotocol/go-sdk/oauthex"
@@ -432,6 +433,31 @@ func TestConformance(t *testing.T) {
 		p, err := e.srv.VerifyToken(e.ctx, tok["access_token"].(string), e.srv.MCPResource())
 		if err != nil || !slices.Equal(p.Cred.Restrictions.Toolsets, []string{"insights", "reporting"}) || p.Cred.Restrictions.Mode() != authz.WriteDirect {
 			t.Errorf("restrictions = %+v, %v (people act directly)", p.Cred.Restrictions, err)
+		}
+	})
+
+	t.Run("consent for /mcp/readonly is read-only and lasts at most 30 days", func(t *testing.T) {
+		q, verifier := authorizeQuery(e.cimd, loopback, url.Values{"scope": {"stats:read"}, "resource": {e.srv.MCPReadOnlyResource()}})
+		long, _ := json.Marshal(oauth.Decision{Request: q.Encode(), Approve: true, OrgID: e.org, Scopes: []authz.Permission{authz.StatsRead},
+			DurationDays: 90})
+		if resp, m := e.do(t, http.MethodPost, "/oauth/authorize/decision", string(long), true); resp.StatusCode != http.StatusBadRequest {
+			t.Errorf("90 days = %d %v", resp.StatusCode, m)
+		}
+		r := e.decide(t, q, oauth.Decision{Approve: true, OrgID: e.org, Scopes: []authz.Permission{authz.StatsRead},
+			Toolsets: []string{"reporting"}})
+		status, tok := e.exchange(t, e.cimd, r.Get("code"), verifier, loopback, nil)
+		if status != 200 {
+			t.Fatalf("token = %d %v", status, tok)
+		}
+		// The same audience as /mcp, but the grant itself is read-only: on /mcp too.
+		p, err := e.srv.VerifyToken(e.ctx, tok["access_token"].(string), e.srv.MCPResource())
+		if err != nil || p.Cred.Restrictions.Mode() != authz.WriteRead || !slices.Equal(p.Cred.Restrictions.Toolsets, []string{"reporting"}) {
+			t.Errorf("restrictions = %+v, %v (want read, the consent's toolsets)", p.Cred.Restrictions, err)
+		}
+		var end time.Time
+		if err := e.db.Pool.QueryRow(e.ctx, `SELECT expires_at FROM oauth_grants ORDER BY id DESC LIMIT 1`).Scan(&end); err != nil ||
+			time.Until(end) > 30*24*time.Hour {
+			t.Errorf("grant ends %v (%v), want within 30 days", end, err)
 		}
 	})
 
