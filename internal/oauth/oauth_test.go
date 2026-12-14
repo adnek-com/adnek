@@ -216,7 +216,7 @@ func TestMetadata(t *testing.T) {
 			t.Errorf("scopes_supported lists %s", sc)
 		}
 	}
-	for path, res := range map[string]string{"/mcp": base + "/mcp", "/api/v1": base + "/api/v1"} {
+	for path, res := range map[string]string{"/mcp": base + "/mcp", "/mcp/readonly": base + "/mcp/readonly", "/api/v1": base + "/api/v1"} {
 		prm, err := oauthex.GetProtectedResourceMetadata(t.Context(), base+"/.well-known/oauth-protected-resource"+path, res, nil)
 		if err != nil {
 			t.Fatal(err)

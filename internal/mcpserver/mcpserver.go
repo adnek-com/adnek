@@ -123,11 +123,15 @@ type Options struct {
 	Agents AgentStore
 	// BaseURL is the adnek base URL (ADNEK_BASE_URL): the tracking origin of snippets and links into the UI.
 	BaseURL string
+	// SiteParallel is how many sites get_org_state and get_digest work on at once (ADNEK_QUERY_CONCURRENCY_PER_ORG);
+	// 0 means 4. Their queries still pass the per-org query limit.
+	SiteParallel int
 }
 
-// Challenger builds the OAuth challenges of /mcp; *oauth.Server implements it.
+// Challenger builds the OAuth challenges of /mcp and /mcp/readonly; *oauth.Server implements it.
 type Challenger interface {
 	MCPResource() string
+	MCPReadOnlyResource() string // its own protected resource metadata, the audience of MCPResource
 	MetadataURL(resource string) string
 	UnauthorizedChallenge(resource string, invalidToken bool) string
 	InsufficientScopeChallenge(resource string, required []authz.Permission) string
@@ -206,20 +210,25 @@ func handler(o Options, readonly bool) http.Handler {
 	srv := newServer(o)
 	// Stateless: no server->client requests are needed, and it scales horizontally without sticky sessions.
 	h := mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return srv }, &mcp.StreamableHTTPOptions{Stateless: true})
+	var resource string // the OAuth resource of this endpoint
 	opts := &mcpauth.RequireBearerTokenOptions{
 		AllowMissingExpiration: true, // expiry is enforced by iam and oauth; service tokens may be non-expiring
 	}
 	if o.OAuth != nil {
-		opts.ResourceMetadataURL = o.OAuth.MetadataURL(o.OAuth.MCPResource()) // only with Scopes empty: no exact-match scope check
+		resource = o.OAuth.MCPResource()
+		if readonly { // clients check that the metadata names the URL they connect to
+			resource = o.OAuth.MCPReadOnlyResource()
+		}
+		opts.ResourceMetadataURL = o.OAuth.MetadataURL(resource) // only with Scopes empty: no exact-match scope check
 	}
-	protected := mcpauth.RequireBearerToken(verifier(o.Auth, readonly), opts)(scopeGate(o.OAuth, tools{o: o}, h))
+	protected := mcpauth.RequireBearerToken(verifier(o.Auth, readonly), opts)(scopeGate(o.OAuth, resource, tools{o: o}, h))
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		r = withRequestID(w, r) // calls.go
 		if auth.IsLegacyBearer(r) {
 			auth.Deprecate(w.Header())
 		}
 		if o.OAuth != nil && r.Header.Get("Authorization") == "" { // 401 with resource_metadata and the default scope
-			w.Header().Set("WWW-Authenticate", o.OAuth.UnauthorizedChallenge(o.OAuth.MCPResource(), false))
+			w.Header().Set("WWW-Authenticate", o.OAuth.UnauthorizedChallenge(resource, false))
 			http.Error(w, "no bearer token", http.StatusUnauthorized)
 			return
 		}
@@ -232,7 +241,7 @@ func handler(o Options, readonly bool) http.Handler {
 // with 403 insufficient_scope and the scopes to request (§7.6), so the client can step up, unless the org's MCP scope
 // ceiling rules the scope out anyway. Role and policy denials stay tool errors. Static tokens get tool errors too:
 // they cannot step up. A refused step-up call is audited (mcp.tool_called, outcome denied) through t.
-func scopeGate(c Challenger, t tools, next http.Handler) http.Handler {
+func scopeGate(c Challenger, resource string, t tools, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		p, ok := tokenPrincipal(mcpauth.TokenInfoFromContext(r.Context()))
 		if ok && !p.Policies[p.OrgID].MCPEnabled {
@@ -264,7 +273,7 @@ func scopeGate(c Challenger, t tools, next http.Handler) http.Handler {
 				ti := mcpauth.TokenInfoFromContext(r.Context())
 				t.toolCalled(withClient(r.Context(), ti), ti, s.Name, msg.Params.Arguments, audit.Denied, 0, 0)
 				if c != nil {
-					w.Header().Set("WWW-Authenticate", c.InsufficientScopeChallenge(c.MCPResource(), req))
+					w.Header().Set("WWW-Authenticate", c.InsufficientScopeChallenge(resource, req))
 				} else {
 					w.Header().Set("WWW-Authenticate", `Bearer error="insufficient_scope", scope="`+string(perm)+`"`)
 				}

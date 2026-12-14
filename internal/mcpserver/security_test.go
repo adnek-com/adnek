@@ -129,7 +129,8 @@ func (oauthVerifier) AuthenticateSession(context.Context, string) (authz.Princip
 
 type challenger struct{}
 
-func (challenger) MCPResource() string { return "https://a.example/mcp" }
+func (challenger) MCPResource() string         { return "https://a.example/mcp" }
+func (challenger) MCPReadOnlyResource() string { return "https://a.example/mcp/readonly" }
 func (challenger) MetadataURL(res string) string {
 	return "https://a.example/.well-known/oauth-protected-resource/mcp"
 }

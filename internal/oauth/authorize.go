@@ -65,7 +65,7 @@ func (s *Server) parseAuthorize(r *http.Request, q url.Values) (*authRequest, er
 	}
 	res, ok := s.resource(q.Get("resource"))
 	if !ok {
-		return re("invalid_target", "resource must be "+s.mcp+" or "+s.api)
+		return re("invalid_target", "resource must be "+s.mcp+", "+s.MCPReadOnlyResource()+" or "+s.api)
 	}
 	ar.resource = res
 	if ar.scopes, err = parseScope(q.Get("scope")); err != nil {
@@ -80,17 +80,31 @@ type redirectError struct{ code, desc string }
 func (e *redirectError) Error() string { return e.code + ": " + e.desc }
 
 // resource maps the resource parameter to a canonical URI; missing means /mcp (CIMD and DCR clients, §7.4).
-// Scheme and host are compared case-insensitively.
+// /mcp/readonly is /mcp: the same audience, so its tokens work on both endpoints (the endpoint, not the token,
+// makes them read-only). Scheme and host are compared case-insensitively.
 func (s *Server) resource(v string) (string, bool) {
 	if v == "" {
 		return s.mcp, true
 	}
-	for _, c := range []string{s.mcp, s.api} {
+	for _, c := range []string{s.mcp, s.api, s.MCPReadOnlyResource()} {
 		if canonical(v) == canonical(c) {
-			return c, true
+			return strings.TrimSuffix(c, readOnlyPath), true
 		}
 	}
 	return "", false
+}
+
+// readOnlyPath is the path of /mcp/readonly below /mcp.
+const readOnlyPath = "/readonly"
+
+// MCPReadOnlyResource is the URI of the read-only MCP endpoint ({base}/mcp/readonly): it has its own protected
+// resource metadata (MCP clients check that its resource is the URL they connect to) and maps to MCPResource.
+func (s *Server) MCPReadOnlyResource() string { return s.mcp + readOnlyPath }
+
+// sameResource reports whether the resource parameter v names the canonical resource res.
+func (s *Server) sameResource(v, res string) bool {
+	r, ok := s.resource(v)
+	return ok && r == res
 }
 
 func canonical(v string) string {

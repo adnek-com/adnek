@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -191,5 +192,129 @@ func TestOAuthMCPEndToEnd(t *testing.T) {
 	s.must(204, s.do(anon, http.MethodPost, "/api/v1/auth/password/reset", map[string]any{"token": link, "password": pw + "!"}))
 	if code := mcpList(tok2.AccessToken); code != 401 {
 		t.Errorf("token after password reset = %d, want 401", code)
+	}
+}
+
+// TestOAuthMCPReadOnly: the OAuth flow against /mcp/readonly with the go-sdk client: 401 → the endpoint's own resource
+// metadata (its resource is the URL the client connects to, RFC 9728 §3.3) → CIMD client → PKCE with the resource
+// {base}/mcp/readonly → consent → token. The client lists only read tools, although the org's MCP policy and the
+// owner's role allow changes, and calls one; the token's audience is /mcp, so it works there too, with every tool.
+func TestOAuthMCPReadOnly(t *testing.T) {
+	docs := http.NewServeMux()
+	cimd := httptest.NewTLSServer(docs)
+	t.Cleanup(cimd.Close)
+	clientID := cimd.URL + "/client.json"
+	docs.HandleFunc("GET /client.json", func(w http.ResponseWriter, _ *http.Request) {
+		fmt.Fprintf(w, `{"client_id":%q,"client_name":"Read-only Agent","redirect_uris":["http://127.0.0.1/callback"],
+			"grant_types":["authorization_code","refresh_token"],"token_endpoint_auth_method":"none"}`, clientID)
+	})
+	testOAuthDeps = func(d *oauth.Deps) { d.CIMDClient = cimd.Client() }
+	t.Cleanup(func() { testOAuthDeps = nil })
+
+	s := startStack(t)
+	anon := cred{}
+	setupTok, err := s.svc.SetupToken(s.ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := s.must(http.StatusCreated, s.do(anon, http.MethodPost, "/api/v1/auth/setup", map[string]any{"token": setupTok,
+		"email": "admin@a.example", "password": pw, "name": "Ada", "org_name": "Org A", "site_name": "Site A", "domain": "a.example",
+		"timezone": "Europe/Berlin"}))
+	orgA := uint32(r.body["org_ids"].([]any)[0].(float64))
+	owner := cred{cookie: s.login("admin@a.example")}
+	policyPath := fmt.Sprintf("/api/v1/orgs/%d/policies", orgA)
+	pol := s.must(http.StatusOK, s.do(owner, http.MethodGet, policyPath, nil)).body
+	pol["mcp_scope_ceiling"] = []string{"stats:read", "config:write"} // changes over MCP allowed: /mcp lists write tools
+	s.must(http.StatusOK, s.do(owner, http.MethodPut, policyPath, pol))
+
+	r = s.do(anon, http.MethodPost, "/mcp/readonly", map[string]any{"jsonrpc": "2.0", "id": 1, "method": "tools/list"})
+	ch, _ := oauthex.ParseWWWAuthenticate(r.header.Values("WWW-Authenticate"))
+	if r.code != 401 || len(ch) != 1 || ch[0].Params["resource_metadata"] != s.base+"/.well-known/oauth-protected-resource/mcp/readonly" {
+		t.Fatalf("unauthenticated /mcp/readonly = %d %+v", r.code, ch)
+	}
+	if _, err := oauthex.GetProtectedResourceMetadata(s.ctx, ch[0].Params["resource_metadata"], s.base+"/mcp/readonly", nil); err != nil {
+		t.Errorf("/mcp/readonly resource metadata: %v", err) // else clients fall back to guessing the authorization server
+	}
+
+	var resources []string // the resource parameter of the authorization request
+	browser := func(ctx context.Context, args *mcpauth.AuthorizationArgs) (*mcpauth.AuthorizationResult, error) {
+		u, _ := url.Parse(args.URL)
+		resources = append(resources, u.Query().Get("resource"))
+		res, err := (&http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}).Get(args.URL)
+		if err != nil {
+			return nil, err
+		}
+		res.Body.Close()
+		loc, _ := url.Parse(res.Header.Get("Location"))
+		if res.StatusCode != http.StatusFound || loc.Path != "/oauth/consent" {
+			return nil, fmt.Errorf("authorize = %d %s", res.StatusCode, loc)
+		}
+		dec := s.must(200, s.do(owner, http.MethodPost, "/oauth/authorize/decision", map[string]any{
+			"request": loc.RawQuery, "approve": true, "org_id": orgA, "scopes": []string{"stats:read"}}))
+		cb, _ := url.Parse(dec.str("redirect_to"))
+		return &mcpauth.AuthorizationResult{Code: cb.Query().Get("code"), State: cb.Query().Get("state"), Iss: cb.Query().Get("iss")}, nil
+	}
+	h, err := mcpauth.NewAuthorizationCodeHandler(&mcpauth.AuthorizationCodeHandlerConfig{
+		ClientIDMetadataDocumentConfig: &mcpauth.ClientIDMetadataDocumentConfig{URL: clientID},
+		RedirectURL:                    "http://127.0.0.1/callback",
+		AuthorizationCodeFetcher:       browser,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := mcp.NewClient(&mcp.Implementation{Name: "readonly", Version: "1"}, nil)
+	cs, err := c.Connect(s.ctx, &mcp.StreamableClientTransport{Endpoint: s.base + "/mcp/readonly", OAuthHandler: h, DisableStandaloneSSE: true, MaxRetries: -1}, nil)
+	if err != nil {
+		t.Fatalf("connect to /mcp/readonly with OAuth: %v", err)
+	}
+	t.Cleanup(func() { _ = cs.Close() })
+	if len(resources) != 1 || resources[0] != s.base+"/mcp/readonly" {
+		t.Errorf("authorization resource = %v", resources)
+	}
+
+	names := func(cs *mcp.ClientSession) []string {
+		t.Helper()
+		tl, err := cs.ListTools(s.ctx, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var out []string
+		for _, tool := range tl.Tools {
+			if tool.Annotations == nil || !tool.Annotations.ReadOnlyHint {
+				out = append(out, "write:"+tool.Name)
+			} else {
+				out = append(out, tool.Name)
+			}
+		}
+		return out
+	}
+	ro := names(cs)
+	if !slices.Contains(ro, "list_sites") || slices.ContainsFunc(ro, func(n string) bool { return strings.HasPrefix(n, "write:") }) {
+		t.Errorf("/mcp/readonly tools = %v", ro)
+	}
+	if res, err := cs.CallTool(s.ctx, &mcp.CallToolParams{Name: "list_sites", Arguments: map[string]any{}}); err != nil || res.IsError {
+		t.Fatalf("list_sites on /mcp/readonly = %+v, %v", res, err)
+	}
+	if res, err := cs.CallTool(s.ctx, &mcp.CallToolParams{Name: "create_annotation", Arguments: map[string]any{}}); err == nil && !res.IsError {
+		t.Errorf("create_annotation on /mcp/readonly = %+v", res)
+	}
+
+	// Same audience: the token works on /mcp, where the write tools are listed (step-up for their scope).
+	ts, err := h.TokenSource(s.ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tok, err := ts.Token()
+	if err != nil {
+		t.Fatal(err)
+	}
+	full, err := mcp.NewClient(&mcp.Implementation{Name: "full", Version: "1"}, nil).Connect(s.ctx, &mcp.StreamableClientTransport{
+		Endpoint: s.base + "/mcp", HTTPClient: &http.Client{Transport: bearer{tok.AccessToken}}, DisableStandaloneSSE: true, MaxRetries: -1}, nil)
+	if err != nil {
+		t.Fatalf("readonly token on /mcp: %v", err)
+	}
+	t.Cleanup(func() { _ = full.Close() })
+	if all := names(full); !slices.Contains(all, "write:create_annotation") {
+		t.Errorf("/mcp tools with the same token = %v", all)
 	}
 }

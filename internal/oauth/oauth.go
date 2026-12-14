@@ -280,9 +280,10 @@ func (s *Server) Mount(mux *http.ServeMux) {
 	}
 	public("GET", "/.well-known/oauth-authorization-server", http.HandlerFunc(s.handleASMetadata))
 	for path, res := range map[string]string{
-		"/.well-known/oauth-protected-resource":        s.mcp, // root: describes /mcp (§7.2)
-		"/.well-known/oauth-protected-resource/mcp":    s.mcp,
-		"/.well-known/oauth-protected-resource/api/v1": s.api,
+		"/.well-known/oauth-protected-resource":              s.mcp, // root: describes /mcp (§7.2)
+		"/.well-known/oauth-protected-resource/mcp":          s.mcp,
+		"/.well-known/oauth-protected-resource/mcp/readonly": s.MCPReadOnlyResource(),
+		"/.well-known/oauth-protected-resource/api/v1":       s.api,
 	} {
 		public("GET", path, s.prmHandler(res))
 	}

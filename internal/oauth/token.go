@@ -117,7 +117,7 @@ func (s *Server) exchangeCode(w http.ResponseWriter, r *http.Request, cl Client)
 		tokenError(w, "invalid_grant", "code_verifier does not match the code_challenge")
 		return
 	}
-	if res := f.Get("resource"); res != "" && canonical(res) != canonical(code.Resource) {
+	if res := f.Get("resource"); res != "" && !s.sameResource(res, code.Resource) {
 		tokenError(w, "invalid_target", "resource does not match the authorization request")
 		return
 	}
@@ -170,7 +170,7 @@ func (s *Server) refresh(w http.ResponseWriter, r *http.Request, cl Client) {
 		tokenError(w, "invalid_grant", "refresh token expired")
 		return
 	}
-	if res := f.Get("resource"); res != "" && canonical(res) != canonical(g.Resource) {
+	if res := f.Get("resource"); res != "" && !s.sameResource(res, g.Resource) {
 		tokenError(w, "invalid_target", "resource does not match the grant")
 		return
 	}
