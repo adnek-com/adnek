@@ -407,8 +407,13 @@ func TestFetchMaxBytes(t *testing.T) {
 		return nil
 	}
 	cctx, ccancel := context.WithCancel(ctx)
-	defer ccancel()
-	go func() { _ = Consume(cctx, js, "test", 100, 200*time.Millisecond, oneStep(h), log) }()
+	stopped := make(chan struct{})
+	go func() {
+		defer close(stopped)
+		_ = Consume(cctx, js, "test", 100, 200*time.Millisecond, oneStep(h), log)
+	}()
+	// Stop the consumer before the deferred restore of fetchMaxBytes, which it reads on every fetch.
+	defer func() { ccancel(); <-stopped }()
 	select {
 	case <-done:
 	case <-ctx.Done():
