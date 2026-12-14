@@ -65,6 +65,7 @@ type ApiToken struct {
 	Last4            string
 	CreatedBy        pgtype.Int8
 	RevokedAt        *time.Time
+	Restrictions     []byte
 }
 
 type AuditEvent struct {
@@ -384,21 +385,23 @@ type OauthCode struct {
 	ExpiresAt     time.Time
 	UsedAt        *time.Time
 	GrantID       pgtype.Int8
+	Restrictions  []byte
 }
 
 type OauthGrant struct {
-	ID          int64
-	OrgID       int32
-	UserID      int64
-	ClientID    string
-	Resource    string
-	Scopes      []string
-	SiteIds     []int32
-	RefreshDays int32
-	CreatedAt   time.Time
-	LastUsedAt  *time.Time
-	ExpiresAt   time.Time
-	RevokedAt   *time.Time
+	ID           int64
+	OrgID        int32
+	UserID       int64
+	ClientID     string
+	Resource     string
+	Scopes       []string
+	SiteIds      []int32
+	RefreshDays  int32
+	CreatedAt    time.Time
+	LastUsedAt   *time.Time
+	ExpiresAt    time.Time
+	RevokedAt    *time.Time
+	Restrictions []byte
 }
 
 type OauthToken struct {
@@ -451,6 +454,7 @@ type OrgPolicy struct {
 	SsoTokenReauthDays      int32
 	McpWriteEnabled         bool
 	McpScopeCeiling         []string
+	McpDenyClasses          []string
 }
 
 type PendingSiteDeletion struct {

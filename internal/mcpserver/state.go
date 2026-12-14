@@ -39,20 +39,21 @@ const maxStateSites = 50
 
 // AccessOutput is the result of get_access.
 type AccessOutput struct {
-	Principal   string       `json:"principal" doc:"user or service_account."`
-	Credential  string       `json:"credential" doc:"personal_token, service_token, oauth, stdio, ..."`
-	OrgID       uint32       `json:"org_id"`
-	Role        string       `json:"role" doc:"Organization role; empty when access comes from site grants only."`
-	VisitorData bool         `json:"visitor_data" doc:"The role's visitor data add-on."`
-	Scopes      []string     `json:"scopes" doc:"The credential's scopes; null = every permission of the role."`
-	SiteIDs     []uint32     `json:"credential_site_ids,omitempty" doc:"The credential is limited to these sites."`
-	OrgPerms    []string     `json:"org_permissions" doc:"Tool permissions you hold on the organization."`
-	Sites       []AccessSite `json:"sites"`
-	Policy      MCPPolicy    `json:"policy"`
-	Tools       []string     `json:"tools" doc:"Tools you can call now."`
-	StepUp      []string     `json:"step_up_tools" doc:"Tools your role and the policy allow but your token's scopes do not: re-authorize with the scope."`
-	Tiers       []string     `json:"tiers" doc:"Release tiers of the callable tools: T0 runs directly."`
-	Limits      AccessLimits `json:"limits"`
+	Principal    string             `json:"principal" doc:"user or service_account."`
+	Credential   string             `json:"credential" doc:"personal_token, service_token, oauth, stdio, ..."`
+	OrgID        uint32             `json:"org_id"`
+	Role         string             `json:"role" doc:"Organization role; empty when access comes from site grants only."`
+	VisitorData  bool               `json:"visitor_data" doc:"The role's visitor data add-on."`
+	Scopes       []string           `json:"scopes" doc:"The credential's scopes; null = every permission of the role."`
+	SiteIDs      []uint32           `json:"credential_site_ids,omitempty" doc:"The credential is limited to these sites."`
+	OrgPerms     []string           `json:"org_permissions" doc:"Tool permissions you hold on the organization."`
+	Sites        []AccessSite       `json:"sites"`
+	Policy       MCPPolicy          `json:"policy"`
+	Tools        []string           `json:"tools" doc:"Tools you can call now."`
+	StepUp       []string           `json:"step_up_tools" doc:"Tools your role and the policy allow but your token's scopes do not: re-authorize with the scope."`
+	Tiers        []string           `json:"tiers" doc:"Release tiers of the callable tools: T0 runs directly."`
+	Limits       AccessLimits       `json:"limits"`
+	Restrictions authz.Restrictions `json:"restrictions" doc:"Your credential's own MCP restrictions (toolsets, denied data classes, write mode read/propose/direct, longest period, call limits); tools they rule out are not in tools."`
 }
 
 // AccessSite is a site you can see, with the tool permissions you hold on it.
@@ -66,8 +67,9 @@ type AccessSite struct {
 
 // MCPPolicy is the organization's MCP policy (changed only in the UI).
 type MCPPolicy struct {
-	MCPEnabled bool     `json:"mcp_enabled"`
-	Ceiling    []string `json:"mcp_scope_ceiling" doc:"The most any credential may do over MCP."`
+	MCPEnabled  bool     `json:"mcp_enabled"`
+	Ceiling     []string `json:"mcp_scope_ceiling" doc:"The most any credential may do over MCP."`
+	DenyClasses []string `json:"mcp_deny_classes" doc:"Data classes no MCP client of the organization may read (visitor, commerce, error_text)."`
 }
 
 // AccessLimits are the result limits of this server.
@@ -219,7 +221,8 @@ func permStrings(ps []authz.Permission) []string {
 
 func mcpPolicy(p authz.Principal) MCPPolicy {
 	pol := p.Policies[p.OrgID]
-	return MCPPolicy{MCPEnabled: pol.MCPEnabled, Ceiling: append([]string{}, permStrings(pol.MCPScopeCeiling)...)}
+	return MCPPolicy{MCPEnabled: pol.MCPEnabled, Ceiling: append([]string{}, permStrings(pol.MCPScopeCeiling)...),
+		DenyClasses: append([]string{}, pol.MCPDenyClasses...)}
 }
 
 // toolList is the registry and toolPerms its tools' permissions in a fixed order, set in init: get_access is in the
@@ -250,7 +253,7 @@ func (t tools) getAccess(ctx context.Context, req *mcp.CallToolRequest, _ struct
 	out := AccessOutput{Principal: kindName(p.Kind), Credential: string(p.Cred.Type), OrgID: p.OrgID, Role: string(m.Role),
 		VisitorData: m.VisitorData, Scopes: permStrings(p.Cred.Scopes), SiteIDs: p.Cred.SiteIDs, OrgPerms: []string{},
 		Sites: []AccessSite{}, Policy: mcpPolicy(p), Tools: []string{}, StepUp: []string{}, Tiers: []string{},
-		Limits: AccessLimits{MaxRows: maxRows}}
+		Limits: AccessLimits{MaxRows: maxRows}, Restrictions: p.Cred.Restrictions}
 	org := authz.Org(p.OrgID)
 	for _, perm := range toolPerms {
 		if authz.Decide(p, perm, org).Allowed() {
@@ -281,7 +284,7 @@ func (t tools) getAccess(ctx context.Context, req *mcp.CallToolRequest, _ struct
 		out.Sites = append(out.Sites, as)
 	}
 	for _, s := range toolList {
-		if s.Offered != nil && !s.Offered(t.o) {
+		if s.Offered != nil && !s.Offered(t.o) || offered(p, s) != nil { // restrictions.go
 			continue
 		}
 		allowed, stepUp := false, false

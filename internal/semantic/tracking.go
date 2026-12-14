@@ -70,33 +70,33 @@ func trackingMetrics() []Metric {
 	const perAction = " Per action: cannot be combined with visit-level metrics or dimensions."
 	ms := []Metric{
 		{
-			ID: "searches", Name: "Searches", Unit: UnitCount, GoodDirection: GoodNeutral,
+			ID: "searches", Name: "Searches", Unit: UnitCount, GoodDirection: GoodNeutral, Class: ClassAggregate,
 			Description: "Site searches; repeated searches for one keyword in a visit count once.",
 			Details: "Pageviews whose URL carries one of the site's search parameters (Settings › Site search), adnek('search', …) " +
 				"and Matomo's search requests. A keyword searched several times in one visit counts once." + perAction,
 			expr: "uniqExactIf(" + searchKey + ", " + searchRows + ")",
 		},
 		{
-			ID: "search_visits", Name: "Visits with search", Unit: UnitCount, GoodDirection: GoodNeutral,
+			ID: "search_visits", Name: "Visits with search", Unit: UnitCount, GoodDirection: GoodNeutral, Class: ClassAggregate,
 			Description: "Visits with at least one site search.",
 			Details:     "Visits that contain a search (see searches)." + perAction,
 			expr:        "uniqIf(session_id, " + searchRows + ")",
 		},
 		{
-			ID: "searches_per_visit", Name: "Searches per visit", Unit: UnitRatio, GoodDirection: GoodNeutral,
+			ID: "searches_per_visit", Name: "Searches per visit", Unit: UnitRatio, GoodDirection: GoodNeutral, Class: ClassAggregate,
 			Description: "Average searches per visit that searched.",
 			Details:     "searches divided by search_visits, rounded to 2 decimals." + perAction,
 			expr:        "round(uniqExactIf(" + searchKey + ", " + searchRows + ") / greatest(uniqIf(session_id, " + searchRows + "), 1), 2)",
 		},
 		{
-			ID: "no_result_searches", Name: "Searches without results", Unit: UnitCount, GoodDirection: GoodDown,
+			ID: "no_result_searches", Name: "Searches without results", Unit: UnitCount, GoodDirection: GoodDown, Class: ClassAggregate,
 			Description: "Searches that reported 0 results.",
 			Details: "Searches sent with a result count of 0 (adnek('search', keyword, category, 0) or Matomo's search_count=0). " +
 				"Searches detected from the URL carry no count and never count here." + perAction,
 			expr: "uniqExactIf(" + searchKey + ", " + searchRows + " AND props['search_count'] = '0')",
 		},
 		{
-			ID: "avg_time_on_page", Name: "Avg. time on page", Unit: UnitSeconds, GoodDirection: GoodUp,
+			ID: "avg_time_on_page", Name: "Avg. time on page", Unit: UnitSeconds, GoodDirection: GoodUp, Class: ClassAggregate,
 			Description: "Average engaged (visible) time per pageview.",
 			Details: "Engaged time reported by the tracker when a page is hidden or left and by its heartbeat (only while the tab is visible, at most 30 minutes per page), " +
 				"divided by the pageviews that sent a report, in whole seconds. Reports of one pageview repeat its running total, so the largest counts. " +
@@ -105,7 +105,7 @@ func trackingMetrics() []Metric {
 			expr: "if(" + engagedPageviews + " = 0, nan, round(" + engagedMS + " / 1000 / " + engagedPageviews + "))",
 		},
 		{
-			ID: "avg_scroll_depth", Name: "Avg. scroll depth", Unit: UnitPercent, GoodDirection: GoodUp,
+			ID: "avg_scroll_depth", Name: "Avg. scroll depth", Unit: UnitPercent, GoodDirection: GoodUp, Class: ClassAggregate,
 			Description: "How far down the page visitors scrolled, on average per pageview.",
 			Details: "The deepest scroll position of each pageview (bottom of the viewport in percent of the page height; a page that fits " +
 				"the screen is 100), averaged over the pageviews that reported it, in whole percent. Reported with the engaged time when the " +
@@ -113,39 +113,39 @@ func trackingMetrics() []Metric {
 			expr: "if(countIf(" + scrollRows + ") = 0, nan, round(arrayAvg(" + scrollMax + ")))",
 		},
 		{
-			ID: "content_impressions", Name: "Content impressions", Unit: UnitCount, GoodDirection: GoodUp,
+			ID: "content_impressions", Name: "Content impressions", Unit: UnitCount, GoodDirection: GoodUp, Class: ClassAggregate,
 			Description: "Content blocks seen (at least half visible), once per block and pageview.",
 			Details:     "Elements marked with data-adnek-content that became visible, or adnek('content', 'impression', …)." + perAction,
 			expr:        "countIf(type = 'content_impression')",
 		},
 		{
-			ID: "content_interactions", Name: "Content interactions", Unit: UnitCount, GoodDirection: GoodUp,
+			ID: "content_interactions", Name: "Content interactions", Unit: UnitCount, GoodDirection: GoodUp, Class: ClassAggregate,
 			Description: "Clicks on tracked content blocks.",
 			Details:     "Clicks inside elements marked with data-adnek-content, or adnek('content', 'interaction', …)." + perAction,
 			expr:        "countIf(type = 'content_interaction')",
 		},
 		{
-			ID: "content_interaction_rate", Name: "Interaction rate", Unit: UnitPercent, GoodDirection: GoodUp,
+			ID: "content_interaction_rate", Name: "Interaction rate", Unit: UnitPercent, GoodDirection: GoodUp, Class: ClassAggregate,
 			Description: "Content interactions per impression.",
 			Details:     "content_interactions divided by content_impressions, in percent, rounded to 1 decimal." + perAction,
 			expr:        "round(100 * countIf(type = 'content_interaction') / greatest(countIf(type = 'content_impression'), 1), 1)",
 		},
 		{
-			ID: "vitals_samples", Name: "Page loads measured", Unit: UnitCount, GoodDirection: GoodNeutral,
+			ID: "vitals_samples", Name: "Page loads measured", Unit: UnitCount, GoodDirection: GoodNeutral, Class: ClassAggregate,
 			Description: "Page loads that reported Web Vitals.",
 			Details: "page_engagement reports with at least one Web Vital (sent once per page load when Web Vitals are enabled in the snippet)." +
 				perAction,
 			expr: "countIf(type = 'page_engagement' AND (mapContains(props, 'lcp') OR mapContains(props, 'cls') OR mapContains(props, 'inp')))",
 		},
 		{
-			ID: "users", Name: "Users", Unit: UnitCount, GoodDirection: GoodUp,
+			ID: "users", Name: "Users", Unit: UnitCount, GoodDirection: GoodUp, Class: ClassAggregate,
 			Description: "Distinct user ids (adnek('setUserId')) in the period.",
 			Details: "Distinct pseudonymised user ids. Only sites with user ids enabled keep them, and only for events with consent." +
 				perAction,
 			expr: "uniqIf(user_id, user_id != '' AND " + linked + ")",
 		},
 		{
-			ID: "user_visits", Name: "Visits with user id", Unit: UnitCount, GoodDirection: GoodUp,
+			ID: "user_visits", Name: "Visits with user id", Unit: UnitCount, GoodDirection: GoodUp, Class: ClassAggregate,
 			Description: "Visits with at least one action that carried a user id.",
 			Details:     "Visits of signed-in visitors (see users)." + perAction,
 			expr:        "uniqIf(session_id, user_id != '' AND " + linked + ")",
@@ -154,7 +154,7 @@ func trackingMetrics() []Metric {
 	for _, v := range vitals {
 		rows := vitalRows(v.key)
 		ms = append(ms, Metric{
-			ID: v.key + "_p75", Name: strings.ToUpper(v.key) + " (p75)", Unit: v.unit, GoodDirection: GoodDown,
+			ID: v.key + "_p75", Name: strings.ToUpper(v.key) + " (p75)", Unit: v.unit, GoodDirection: GoodDown, Class: ClassAggregate,
 			Description: v.name + " at the 75th percentile of page loads.",
 			Details: fmt.Sprintf("75th percentile of the %s values reported by real visitors (Web Vitals, adnek-ext.js). web.dev rates it good up to %g "+
 				"and poor above %g. null (not measured) when no page load reported it.", v.name, v.good, v.poor) + perAction,
@@ -166,7 +166,7 @@ func trackingMetrics() []Metric {
 
 func trackingDimensions() []Dimension {
 	rowDim := func(id, name, desc, details, col, rows string) Dimension {
-		return Dimension{ID: id, Name: name, Description: desc, Details: details, Type: "string", column: col, rows: rows}
+		return Dimension{ID: id, Name: name, Description: desc, Details: details, Type: "string", Class: ClassAggregate, column: col, rows: rows}
 	}
 	dims := []Dimension{
 		rowDim("search_keyword", "Search keyword", "Keyword of a site search.",
@@ -196,8 +196,8 @@ func trackingDimensions() []Dimension {
 	uid := rowDim("user_id", "User ID", "Pseudonymised user id (64 hex characters); never the raw id.",
 		"HMAC-SHA256 of the id sent with adnek('setUserId') under the server secret, per site. Reads only actions with a user id. "+
 			"Visitor-level: needs visits:read.", "user_id", "user_id != ''")
-	uid.Sensitivity = SensitivityVisitor
-	signedIn := Dimension{ID: "signed_in", Name: "Signed in", Type: "string", session: true,
+	uid.Sensitivity, uid.Class = SensitivityVisitor, ClassVisitor
+	signedIn := Dimension{ID: "signed_in", Name: "Signed in", Type: "string", Class: ClassAggregate, session: true,
 		agg: "if(countIf(user_id != '') > 0, 'yes', 'no')", Values: []string{"yes", "no"},
 		Description: "yes: the visit has an action with a user id (a signed-in visitor); no: it has none.",
 		Details: "Computed per visit from its actions: a visit that signs in halfway is yes as a whole. Filter signed_in = yes " +
@@ -208,7 +208,7 @@ func trackingDimensions() []Dimension {
 // scrollDimension buckets the deepest scroll of each visit (scrollVisit); visits without a report are empty.
 func scrollDimension() Dimension {
 	m := scrollVisit
-	return Dimension{ID: "scroll_depth", Name: "Scroll depth", Type: "string", session: true,
+	return Dimension{ID: "scroll_depth", Name: "Scroll depth", Type: "string", Class: ClassAggregate, session: true,
 		Description: "Deepest scroll position the visit reached on any of its pages, in buckets.",
 		Details: "Buckets of the visit's deepest scroll depth (see avg_scroll_depth); empty for visits that reported none (Behavior " +
 			"feature off, apps, other trackers). Computed per visit from its actions: combines with visit counting only.",
@@ -221,5 +221,5 @@ func scrollDimension() Dimension {
 // as a SQL string literal).
 func visitPropDimension(id, key string) Dimension {
 	col := "props['" + key + "']"
-	return Dimension{ID: id, Type: "string", session: true, column: col, agg: "argMinIf(" + col + ", ts, " + col + " != '')"}
+	return Dimension{ID: id, Type: "string", Class: ClassAggregate, session: true, column: col, agg: "argMinIf(" + col + ", ts, " + col + " != '')"}
 }

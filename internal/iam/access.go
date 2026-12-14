@@ -221,9 +221,10 @@ type TokenRequest struct {
 	OrgID        uint32
 	Name         string
 	Scopes       []authz.Permission
-	SiteIDs      []uint32      // nil = all sites the owner can access
-	TTL          time.Duration // 0 = 90 days; max org policy token_max_days
-	NeverExpires bool          // service tokens only, if the org allows non-expiring tokens
+	SiteIDs      []uint32           // nil = all sites the owner can access
+	TTL          time.Duration      // 0 = 90 days; max org policy token_max_days
+	NeverExpires bool               // service tokens only, if the org allows non-expiring tokens
+	Restrictions authz.Restrictions // MCP restrictions; validated by tokenSpec
 }
 
 // heldPermissions is what grants allow in org: org role ∪ site grants of that org.
@@ -242,9 +243,12 @@ func heldPermissions(g authz.Grants, orgID uint32) []authz.Permission {
 }
 
 // tokenSpec validates scopes ⊆ perms and computes the expiry (§6.3).
-func (s *Service) tokenSpec(ctx context.Context, in TokenRequest, perms []authz.Permission, service bool) (*time.Time, error) {
+func (s *Service) tokenSpec(ctx context.Context, in *TokenRequest, perms []authz.Permission, service bool) (*time.Time, error) {
 	if strings.TrimSpace(in.Name) == "" || len(in.Scopes) == 0 {
 		return nil, fmt.Errorf("%w: name and at least one scope required", ErrInvalidInput)
+	}
+	if err := in.Restrictions.Validate(); err != nil {
+		return nil, fmt.Errorf("%w: %w", ErrInvalidInput, err)
 	}
 	if in.SiteIDs != nil && len(in.SiteIDs) == 0 { // stored as NULL, which means all sites: the opposite of the intent
 		return nil, fmt.Errorf("%w: site_ids must list at least one site; omit it for all sites", ErrInvalidInput)
@@ -287,13 +291,13 @@ func (s *Service) CreatePersonalToken(ctx context.Context, creator authz.Princip
 	if perms == nil {
 		return "", Token{}, ErrForbidden
 	}
-	exp, err := s.tokenSpec(ctx, in, perms, false)
+	exp, err := s.tokenSpec(ctx, &in, perms, false)
 	if err != nil {
 		return "", Token{}, err
 	}
 	return s.createToken(ctx, PrefixPersonal, Token{
 		OrgID: in.OrgID, Name: strings.TrimSpace(in.Name), Kind: TokenKindPersonal, UserID: creator.UserID,
-		Scopes: in.Scopes, SiteIDs: in.SiteIDs, CreatedBy: creator.UserID, ExpiresAt: exp,
+		Scopes: in.Scopes, SiteIDs: in.SiteIDs, CreatedBy: creator.UserID, ExpiresAt: exp, Restrictions: in.Restrictions,
 	})
 }
 
@@ -313,14 +317,54 @@ func (s *Service) CreateServiceToken(ctx context.Context, creator authz.Principa
 	if err != nil {
 		return "", Token{}, err
 	}
-	exp, err := s.tokenSpec(ctx, in, heldPermissions(g, in.OrgID), true)
+	exp, err := s.tokenSpec(ctx, &in, heldPermissions(g, in.OrgID), true)
 	if err != nil {
 		return "", Token{}, err
 	}
 	return s.createToken(ctx, PrefixService, Token{
 		OrgID: in.OrgID, Name: strings.TrimSpace(in.Name), Kind: TokenKindService, ServiceAccountID: sa.ID,
 		Scopes: in.Scopes, SiteIDs: in.SiteIDs, CreatedBy: creator.UserID, ExpiresAt: exp,
+		Restrictions: agentDefault(sa, in.Restrictions),
 	})
+}
+
+// agentDefault fills in the write mode agents get unless told otherwise (MCP concept §6.3): they propose, people act.
+func agentDefault(sa ServiceAccount, r authz.Restrictions) authz.Restrictions {
+	if sa.Kind == "agent" && r.WriteMode == "" {
+		r.WriteMode = authz.WritePropose
+	}
+	return r
+}
+
+// SetTokenRestrictions replaces the MCP restrictions of token t, which the caller found among the actor's own tokens
+// or a service account's. A personal token only by its owner; a service token only by an actor whose role is at least
+// the account's (as for creating one). They narrow the token only, so loosening them never exceeds its scopes.
+func (s *Service) SetTokenRestrictions(ctx context.Context, actor authz.Principal, t Token, r authz.Restrictions) (Token, error) {
+	if err := r.Validate(); err != nil {
+		return Token{}, fmt.Errorf("%w: %w", ErrInvalidInput, err)
+	}
+	switch {
+	case t.Kind == TokenKindPersonal:
+		if actor.Kind != authz.KindUser || actor.UserID != t.UserID {
+			return Token{}, ErrForbidden
+		}
+	case t.ServiceAccountID != 0:
+		sa, err := s.store.ServiceAccountByID(ctx, t.OrgID, t.ServiceAccountID)
+		if err != nil {
+			return Token{}, err
+		}
+		if !canAssign(actor, t.OrgID, sa.Role) {
+			return Token{}, ErrForbidden
+		}
+		r = agentDefault(sa, r)
+	default: // legacy tokens without an owner
+		return Token{}, ErrForbidden
+	}
+	if err := s.store.SetTokenRestrictions(ctx, t.OrgID, t.ID, r); err != nil {
+		return Token{}, err
+	}
+	t.Restrictions = r
+	return t, nil
 }
 
 func (s *Service) createToken(ctx context.Context, prefix string, t Token) (string, Token, error) {
@@ -359,7 +403,7 @@ func (s *Service) VerifyToken(ctx context.Context, plaintext string) (authz.Prin
 	ctx = authz.WithTenant(ctx, t.OrgID) // the token acts in its org only (row-level security)
 	p := authz.Principal{
 		OrgID: t.OrgID, AuthMethod: "token",
-		Cred: authz.Credential{ID: t.ID, Scopes: tokenScopes(t), SiteIDs: t.SiteIDs},
+		Cred: authz.Credential{ID: t.ID, Scopes: tokenScopes(t), SiteIDs: t.SiteIDs, Restrictions: t.Restrictions},
 	}
 	switch {
 	case prefix == PrefixPersonal && t.Kind == TokenKindPersonal && t.UserID != 0:

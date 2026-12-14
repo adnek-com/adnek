@@ -380,6 +380,23 @@ describe('Security policies', () => {
     )
   })
 
+  it('keeps data classes from AI clients', async () => {
+    vi.mocked(api.updatePolicy).mockImplementation(async (_, p) => p)
+    renderPane(<PoliciesPane />)
+    const user = userEvent.setup()
+    const errors = await screen.findByRole('checkbox', { name: 'Error texts' })
+    expect(errors).not.toBeChecked()
+    await user.click(errors)
+    await user.click(screen.getByRole('checkbox', { name: 'Commerce data' }))
+    await user.click(screen.getByRole('button', { name: 'Save changes' }))
+    await waitFor(() =>
+      expect(api.updatePolicy).toHaveBeenCalledWith(7, {
+        ...POLICY,
+        mcp_deny_classes: ['commerce', 'error_text'],
+      }),
+    )
+  })
+
   it('offers Sign in when the session is a token', async () => {
     renderPane(<PoliciesPane />, '/', [
       [['me'], { ...ME, credential_type: 'personal_token', orgs: [{ ...ORG, permissions: [] }] }],
@@ -444,6 +461,7 @@ describe('Service accounts', () => {
       created_at: '2026-11-01T00:00:00Z',
       last_used_at: null,
       expires_at: null,
+      restrictions: {},
     })
     const qc = renderPane(<ServiceAccountsPane />, '/', [
       [['org', 7, 'service-accounts'], { service_accounts: [sa] }],

@@ -64,25 +64,27 @@ type MeOrg struct {
 
 // TokenInfo describes an API token; the secret is shown only once, at creation.
 type TokenInfo struct {
-	ID               int64      `json:"id"`
-	OrgID            uint32     `json:"org_id"`
-	Name             string     `json:"name"`
-	Kind             string     `json:"kind" enum:"personal,service"`
-	Legacy           bool       `json:"legacy" doc:"A scaffold adk_ token (deprecated, removed in v1.0)"`
-	UserID           int64      `json:"user_id,omitempty"`
-	ServiceAccountID int64      `json:"service_account_id,omitempty"`
-	Display          string     `json:"display" doc:"Prefix and last four characters, e.g. adkp_…Xw2a"`
-	Scopes           []string   `json:"scopes" nullable:"false"`
-	SiteIDs          []uint32   `json:"site_ids" doc:"null = all sites the owner can access"`
-	CreatedBy        int64      `json:"created_by,omitempty"`
-	CreatedAt        time.Time  `json:"created_at"`
-	LastUsedAt       *time.Time `json:"last_used_at"`
-	ExpiresAt        *time.Time `json:"expires_at" doc:"null = never expires"`
+	ID               int64              `json:"id"`
+	OrgID            uint32             `json:"org_id"`
+	Name             string             `json:"name"`
+	Kind             string             `json:"kind" enum:"personal,service"`
+	Legacy           bool               `json:"legacy" doc:"A scaffold adk_ token (deprecated, removed in v1.0)"`
+	UserID           int64              `json:"user_id,omitempty"`
+	ServiceAccountID int64              `json:"service_account_id,omitempty"`
+	Display          string             `json:"display" doc:"Prefix and last four characters, e.g. adkp_…Xw2a"`
+	Scopes           []string           `json:"scopes" nullable:"false"`
+	SiteIDs          []uint32           `json:"site_ids" doc:"null = all sites the owner can access"`
+	CreatedBy        int64              `json:"created_by,omitempty"`
+	CreatedAt        time.Time          `json:"created_at"`
+	LastUsedAt       *time.Time         `json:"last_used_at"`
+	ExpiresAt        *time.Time         `json:"expires_at" doc:"null = never expires"`
+	Restrictions     authz.Restrictions `json:"restrictions" doc:"What the token may do over MCP, on top of its scopes (toolsets, denied data classes, write mode, longest period, request limits)"`
 }
 
 func tokenInfo(t iam.Token) TokenInfo {
 	ti := TokenInfo{ID: t.ID, OrgID: t.OrgID, Name: t.Name, Kind: t.Kind, UserID: t.UserID, ServiceAccountID: t.ServiceAccountID,
-		SiteIDs: t.SiteIDs, CreatedBy: t.CreatedBy, CreatedAt: t.CreatedAt, LastUsedAt: t.LastUsedAt, ExpiresAt: t.ExpiresAt, Scopes: []string{}}
+		SiteIDs: t.SiteIDs, CreatedBy: t.CreatedBy, CreatedAt: t.CreatedAt, LastUsedAt: t.LastUsedAt, ExpiresAt: t.ExpiresAt, Scopes: []string{},
+		Restrictions: t.Restrictions}
 	scopes := t.Scopes
 	if t.Last4 == "" { // scaffold token: its hash is all we have
 		ti.Legacy, ti.Display = true, iam.PrefixLegacy+"…"
@@ -110,10 +112,11 @@ type CreatedToken struct {
 
 // NewTokenFields are the fields of a new personal or service token.
 type NewTokenFields struct {
-	Name          string   `json:"name" minLength:"1" maxLength:"100"`
-	Scopes        []string `json:"scopes" minItems:"1" doc:"Permission strings, e.g. stats:read, config:write; at most what the owner holds"`
-	SiteIDs       []uint32 `json:"site_ids,omitempty" doc:"Restrict the token to these sites; omit for all sites the owner can access (an empty list is 422)"`
-	ExpiresInDays int      `json:"expires_in_days,omitempty" minimum:"0" maximum:"3650" doc:"Default 90; at most the organization's token_max_days"`
+	Name          string             `json:"name" minLength:"1" maxLength:"100"`
+	Scopes        []string           `json:"scopes" minItems:"1" doc:"Permission strings, e.g. stats:read, config:write; at most what the owner holds"`
+	SiteIDs       []uint32           `json:"site_ids,omitempty" doc:"Restrict the token to these sites; omit for all sites the owner can access (an empty list is 422)"`
+	ExpiresInDays int                `json:"expires_in_days,omitempty" minimum:"0" maximum:"3650" doc:"Default 90; at most the organization's token_max_days"`
+	Restrictions  authz.Restrictions `json:"restrictions,omitzero" required:"false" doc:"Narrow the token over MCP; omit for none. Agent service accounts default to write_mode propose."`
 }
 
 func (f NewTokenFields) request(orgID uint32) (iam.TokenRequest, error) {
@@ -122,7 +125,7 @@ func (f NewTokenFields) request(orgID uint32) (iam.TokenRequest, error) {
 		return iam.TokenRequest{}, huma.Error422UnprocessableEntity(err.Error())
 	}
 	return iam.TokenRequest{OrgID: orgID, Name: f.Name, Scopes: scopes, SiteIDs: f.SiteIDs,
-		TTL: time.Duration(f.ExpiresInDays) * 24 * time.Hour}, nil
+		TTL: time.Duration(f.ExpiresInDays) * 24 * time.Hour, Restrictions: f.Restrictions}, nil
 }
 
 // checkTokenSites requires every restricted site to be in org and readable by the caller (§6.3: site_ids ⊆ owner's).
@@ -544,6 +547,23 @@ func registerAccount(api huma.API, h *handlers) {
 	})
 
 	huma.Register(api, op(huma.Operation{
+		OperationID: "updateMyToken", Method: http.MethodPatch, Path: "/api/v1/me/tokens/{id}",
+		Summary: "Change the MCP restrictions of a personal token", Tags: tags,
+		Description: "Replaces the token's restrictions (toolsets, denied data classes, write mode, longest period, request limits). " +
+			"They only narrow what the token's scopes allow, and apply when it is used over MCP. Step-up required.",
+	}, permAccount, true), func(ctx context.Context, in *UpdateMyTokenInput) (*TokenOutput, error) {
+		p, _, err := h.sensitive(ctx)
+		if err != nil {
+			return nil, err
+		}
+		list, err := h.o.IAM.ListTokens(ctx, iam.TokenFilter{UserID: p.UserID})
+		if err != nil {
+			return nil, iamError(ctx, err)
+		}
+		return h.setRestrictions(ctx, p, list, in.ID, in.Body.Restrictions)
+	})
+
+	huma.Register(api, op(huma.Operation{
 		OperationID: "revokeMyToken", Method: http.MethodDelete, Path: "/api/v1/me/tokens/{id}", DefaultStatus: http.StatusNoContent,
 		Summary: "Revoke a personal token", Tags: tags,
 	}, permAccount, true), func(ctx context.Context, in *IDInput) (*struct{}, error) {
@@ -741,4 +761,31 @@ type (
 	CreatedTokenOutput struct {
 		Body CreatedToken
 	}
+	// RestrictionsBody replaces the MCP restrictions of a token or OAuth grant.
+	RestrictionsBody struct {
+		Restrictions authz.Restrictions `json:"restrictions" doc:"The complete new restrictions; {} restricts nothing beyond the scopes."`
+	}
+	UpdateMyTokenInput struct {
+		ID   int64 `path:"id"`
+		Body RestrictionsBody
+	}
+	TokenOutput struct {
+		Body TokenInfo
+	}
 )
+
+// setRestrictions replaces the MCP restrictions of token id among list (the caller's own tokens or a service
+// account's) and audits the change.
+func (h *handlers) setRestrictions(ctx context.Context, p authz.Principal, list []iam.Token, id int64, r authz.Restrictions) (*TokenOutput, error) {
+	i := slices.IndexFunc(list, func(t iam.Token) bool { return t.ID == id })
+	if i < 0 {
+		return nil, errNotFound("resource")
+	}
+	t, err := h.o.IAM.SetTokenRestrictions(ctx, p, list[i], r)
+	if err != nil {
+		return nil, iamError(ctx, err)
+	}
+	h.audit(ctx, audit.Event{OrgID: t.OrgID, Action: "token.restrictions_changed", TargetType: "token", TargetID: itoa(t.ID),
+		Details: map[string]any{"restrictions": t.Restrictions}})
+	return &TokenOutput{Body: tokenInfo(t)}, nil
+}

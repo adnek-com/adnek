@@ -343,9 +343,9 @@ func (q *Queries) CreateSession(ctx context.Context, arg CreateSessionParams) (C
 
 const createToken = `-- name: CreateToken :one
 INSERT INTO api_tokens (org_id, name, token_hash, scopes, kind, user_id, service_account_id, scopes_v2, site_ids,
-    last4, created_by, expires_at)
+    last4, created_by, expires_at, restrictions)
 VALUES ($1, $2, $3, '{}', $4, $7, $8, $5, $9,
-    $6, $10, $11)
+    $6, $10, $11, $12)
 RETURNING id, created_at
 `
 
@@ -361,6 +361,7 @@ type CreateTokenParams struct {
 	SiteIds          []int32
 	CreatedBy        pgtype.Int8
 	ExpiresAt        *time.Time
+	Restrictions     []byte
 }
 
 type CreateTokenRow struct {
@@ -381,6 +382,7 @@ func (q *Queries) CreateToken(ctx context.Context, arg CreateTokenParams) (Creat
 		arg.SiteIds,
 		arg.CreatedBy,
 		arg.ExpiresAt,
+		arg.Restrictions,
 	)
 	var i CreateTokenRow
 	err := row.Scan(&i.ID, &i.CreatedAt)
@@ -1280,7 +1282,7 @@ func (q *Queries) ListSessions(ctx context.Context, userID int64) ([]ListSession
 const listTokens = `-- name: ListTokens :many
 SELECT t.id, t.org_id, t.name, t.kind, COALESCE(t.user_id, 0)::bigint AS user_id,
        COALESCE(t.service_account_id, 0)::bigint AS service_account_id, t.scopes, t.scopes_v2, t.site_ids, t.last4,
-       COALESCE(t.created_by, 0)::bigint AS created_by, t.created_at, t.last_used_at, t.expires_at
+       COALESCE(t.created_by, 0)::bigint AS created_by, t.created_at, t.last_used_at, t.expires_at, t.restrictions
 FROM api_tokens t
 WHERE t.revoked_at IS NULL
   AND ($1::int IS NULL OR t.org_id = $1::int)
@@ -1310,6 +1312,7 @@ type ListTokensRow struct {
 	CreatedAt        time.Time
 	LastUsedAt       *time.Time
 	ExpiresAt        *time.Time
+	Restrictions     []byte
 }
 
 // ListTokens lists unrevoked tokens; every filter is optional.
@@ -1337,6 +1340,7 @@ func (q *Queries) ListTokens(ctx context.Context, arg ListTokensParams) ([]ListT
 			&i.CreatedAt,
 			&i.LastUsedAt,
 			&i.ExpiresAt,
+			&i.Restrictions,
 		); err != nil {
 			return nil, err
 		}
@@ -1444,7 +1448,7 @@ func (q *Queries) OrgIDs(ctx context.Context) ([]int32, error) {
 
 const orgPolicy = `-- name: OrgPolicy :one
 SELECT org_id, mfa_required, session_idle_minutes, session_max_hours, token_max_days, allow_non_expiring_tokens, mcp_enabled,
-       mcp_scope_ceiling
+       mcp_scope_ceiling, mcp_deny_classes
 FROM org_policies WHERE org_id = $1
 `
 
@@ -1457,6 +1461,7 @@ type OrgPolicyRow struct {
 	AllowNonExpiringTokens bool
 	McpEnabled             bool
 	McpScopeCeiling        []string
+	McpDenyClasses         []string
 }
 
 func (q *Queries) OrgPolicy(ctx context.Context, orgID int32) (OrgPolicyRow, error) {
@@ -1471,6 +1476,7 @@ func (q *Queries) OrgPolicy(ctx context.Context, orgID int32) (OrgPolicyRow, err
 		&i.AllowNonExpiringTokens,
 		&i.McpEnabled,
 		&i.McpScopeCeiling,
+		&i.McpDenyClasses,
 	)
 	return i, err
 }
@@ -1941,6 +1947,24 @@ func (q *Queries) SetTOTP(ctx context.Context, arg SetTOTPParams) (int64, error)
 	return result.RowsAffected(), nil
 }
 
+const setTokenRestrictions = `-- name: SetTokenRestrictions :execrows
+UPDATE api_tokens SET restrictions = $3 WHERE org_id = $1 AND id = $2 AND revoked_at IS NULL
+`
+
+type SetTokenRestrictionsParams struct {
+	OrgID        int32
+	ID           int64
+	Restrictions []byte
+}
+
+func (q *Queries) SetTokenRestrictions(ctx context.Context, arg SetTokenRestrictionsParams) (int64, error) {
+	result, err := q.db.Exec(ctx, setTokenRestrictions, arg.OrgID, arg.ID, arg.Restrictions)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const setUserInstanceAdmin = `-- name: SetUserInstanceAdmin :execrows
 UPDATE users SET is_instance_admin = $1 WHERE id = $2
 `
@@ -1977,14 +2001,14 @@ func (q *Queries) SetUserStatus(ctx context.Context, arg SetUserStatusParams) (i
 
 const tokenByHash = `-- name: TokenByHash :one
 WITH t AS (
-    SELECT a.id, a.org_id, a.name, a.token_hash, a.scopes, a.created_at, a.last_used_at, a.expires_at, a.kind, a.user_id, a.service_account_id, a.scopes_v2, a.site_ids, a.last4, a.created_by, a.revoked_at FROM api_tokens a WHERE a.token_hash = $1
+    SELECT a.id, a.org_id, a.name, a.token_hash, a.scopes, a.created_at, a.last_used_at, a.expires_at, a.kind, a.user_id, a.service_account_id, a.scopes_v2, a.site_ids, a.last4, a.created_by, a.revoked_at, a.restrictions FROM api_tokens a WHERE a.token_hash = $1
 ), touched AS (
     UPDATE api_tokens SET last_used_at = now()
     WHERE id IN (SELECT t.id FROM t WHERE t.revoked_at IS NULL AND (t.last_used_at IS NULL OR t.last_used_at < now() - interval '1 minute'))
 )
 SELECT t.id, t.org_id, t.name, t.kind, COALESCE(t.user_id, 0)::bigint AS user_id,
        COALESCE(t.service_account_id, 0)::bigint AS service_account_id, t.token_hash, t.scopes, t.scopes_v2, t.site_ids,
-       t.last4, COALESCE(t.created_by, 0)::bigint AS created_by, t.created_at, t.last_used_at, t.expires_at, t.revoked_at,
+       t.last4, COALESCE(t.created_by, 0)::bigint AS created_by, t.created_at, t.last_used_at, t.expires_at, t.revoked_at, t.restrictions,
        (CASE
            WHEN t.user_id IS NOT NULL THEN u.status = 'active'
            WHEN t.service_account_id IS NOT NULL THEN sa.disabled_at IS NULL AND (sa.expires_at IS NULL OR sa.expires_at > now())
@@ -2013,6 +2037,7 @@ type TokenByHashRow struct {
 	LastUsedAt       *time.Time
 	ExpiresAt        *time.Time
 	RevokedAt        *time.Time
+	Restrictions     []byte
 	OwnerActive      bool
 	OwnerHasMfa      bool
 }
@@ -2038,6 +2063,7 @@ func (q *Queries) TokenByHash(ctx context.Context, tokenHash string) (TokenByHas
 		&i.LastUsedAt,
 		&i.ExpiresAt,
 		&i.RevokedAt,
+		&i.Restrictions,
 		&i.OwnerActive,
 		&i.OwnerHasMfa,
 	)
@@ -2160,8 +2186,9 @@ func (q *Queries) UpdateMembership(ctx context.Context, arg UpdateMembershipPara
 
 const updateOrgPolicy = `-- name: UpdateOrgPolicy :execrows
 UPDATE org_policies SET mfa_required = $2, session_idle_minutes = $3, session_max_hours = $4, token_max_days = $5,
-    allow_non_expiring_tokens = $6, mcp_enabled = $7, mcp_scope_ceiling = $8, updated_at = now(),
-    updated_by = $9
+    allow_non_expiring_tokens = $6, mcp_enabled = $7, mcp_scope_ceiling = $8, mcp_deny_classes = $9,
+    updated_at = now(),
+    updated_by = $10
 WHERE org_id = $1
 `
 
@@ -2174,6 +2201,7 @@ type UpdateOrgPolicyParams struct {
 	AllowNonExpiringTokens bool
 	McpEnabled             bool
 	McpScopeCeiling        []string
+	McpDenyClasses         []string
 	UpdatedBy              pgtype.Int8
 }
 
@@ -2187,6 +2215,7 @@ func (q *Queries) UpdateOrgPolicy(ctx context.Context, arg UpdateOrgPolicyParams
 		arg.AllowNonExpiringTokens,
 		arg.McpEnabled,
 		arg.McpScopeCeiling,
+		arg.McpDenyClasses,
 		arg.UpdatedBy,
 	)
 	if err != nil {
@@ -2454,7 +2483,7 @@ func (q *Queries) UserMemberships(ctx context.Context, uid int64) ([]UserMembers
 
 const userOrgPolicies = `-- name: UserOrgPolicies :many
 SELECT p.org_id, p.mfa_required, p.session_idle_minutes, p.session_max_hours, p.token_max_days,
-       p.allow_non_expiring_tokens, p.mcp_enabled, p.mcp_scope_ceiling
+       p.allow_non_expiring_tokens, p.mcp_enabled, p.mcp_scope_ceiling, p.mcp_deny_classes
 FROM adnek_user_org_policies($1) p
 `
 
@@ -2467,6 +2496,7 @@ type UserOrgPoliciesRow struct {
 	AllowNonExpiringTokens bool
 	McpEnabled             bool
 	McpScopeCeiling        []string
+	McpDenyClasses         []string
 }
 
 func (q *Queries) UserOrgPolicies(ctx context.Context, uid int64) ([]UserOrgPoliciesRow, error) {
@@ -2487,6 +2517,7 @@ func (q *Queries) UserOrgPolicies(ctx context.Context, uid int64) ([]UserOrgPoli
 			&i.AllowNonExpiringTokens,
 			&i.McpEnabled,
 			&i.McpScopeCeiling,
+			&i.McpDenyClasses,
 		); err != nil {
 			return nil, err
 		}

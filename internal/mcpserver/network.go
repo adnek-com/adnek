@@ -59,7 +59,7 @@ func (t tools) getOwnWebsiteTraffic(ctx context.Context, req *mcp.CallToolReques
 	if list, _, err = t.expand(ctx, p, list); err != nil {
 		return nil, OwnWebsiteTrafficOutput{}, err
 	}
-	scope := semantic.Scope{OrgID: list[0].OrgID}
+	scope := restrict(p, semantic.Scope{OrgID: list[0].OrgID})
 	for _, s := range list {
 		scope.SiteIDs = append(scope.SiteIDs, s.ID)
 	}

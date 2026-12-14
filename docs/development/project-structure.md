@@ -157,6 +157,8 @@ its batch, then stores and NATS close.
      event-level (`ev`) only in event mode, and as a filter it becomes `HAVING countIf(...)` in session mode
      (positive filters also restrict the `s_pv`/`s_ev`/`s_ol`/`s_dl` counters to matching actions). Mark an event-level dimension
      page-scoped if per-value visitors must not exceed pageviews (`page`, `url`, `title`).
+   - **Both** carry a data `Class` (`aggregate`, `visitor`, `commerce`, `error_text`; `TestCatalogClasses` fails
+     without one): an MCP credential or org that denies the class cannot query them (`semantic.Scope.DeniedClasses`).
 2. Add a compile case to `internal/semantic/query_test.go` (event mode, and session mode if it applies) and
    extend `TestCatalogMetadata` if the dimension is visit-level or page-scoped.
 3. REST (`getCatalog`, `runQuery`) and MCP (`get_catalog`, `query`) pick it up automatically; to show it in
@@ -186,8 +188,10 @@ its batch, then stores and NATS close.
    model's only documentation), permission, data class, toolset, annotations (`readOnly` for read tools; whether a
    tool is listed and callable follows from its permission, the role and the org's MCP scope ceiling), the result fields with visitor or member text
    (`Untrusted`, the rest `Trusted`), `Offered` if it needs an optional dependency, and `bind(tools.handler)`. The
-   handler gets the principal via `principal(req)` and checks site access through `t.sites`. Registration, the
-   `tools/list` filter, the OAuth step-up, the untrusted-data block and the `mcp.tool_called` audit come from the
+   handler gets the principal via `principal(req)` and checks site access through `t.sites`. A scope it builds for the
+   semantic layer goes through `restrict(p, ...)` (denied classes, longest period). Registration, the
+   `tools/list` filter, the OAuth step-up, the untrusted-data block, the credential's restrictions (toolsets, data class,
+   write mode, period, limits: `restrictions.go`) and the `mcp.tool_called` audit come from the
    entry; `registry_test.go` checks it.
 2. Prefer exposing semantic-layer features; do not add query logic in the tool.
 3. Test it with the real MCP client against an `httptest` server, as in `mcpserver_test.go`, and list it in

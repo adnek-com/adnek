@@ -313,7 +313,7 @@ func assembleRetention(q RetentionQuery, w retentionWindow, rows []retentionRow,
 // Retention computes a cohort table over the sites of the authorized scope s (one website or app, or a group's
 // members). Filters may not use visitor-level dimensions without s.VisitorLevel. Invalid queries wrap ErrInvalidQuery.
 func (e *Engine) Retention(ctx context.Context, s Scope, q RetentionQuery) (*RetentionResult, error) {
-	if err := e.cat.check(s, Query{SiteIDs: s.SiteIDs, Filters: q.Filters}); err != nil {
+	if err := e.cat.check(s, Query{SiteIDs: s.SiteIDs, From: q.From, To: q.To, Timezone: q.Timezone, Filters: q.Filters}); err != nil {
 		return nil, err
 	}
 	if len(s.SiteIDs) == 0 {

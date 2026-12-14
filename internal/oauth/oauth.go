@@ -92,23 +92,25 @@ type Code struct {
 	RefreshDays   int
 	ExpiresAt     time.Time
 	UsedAt        *time.Time
-	GrantID       int64 // 0 = not redeemed yet
+	GrantID       int64              // 0 = not redeemed yet
+	Restrictions  authz.Restrictions // the consent's choice (toolsets), copied to the grant
 }
 
 // Grant is a user's consent for one client, org and resource (oauth_grants).
 type Grant struct {
-	ID          int64
-	OrgID       uint32
-	UserID      int64
-	ClientID    string
-	Resource    string
-	Scopes      []authz.Permission
-	SiteIDs     []uint32
-	RefreshDays int
-	CreatedAt   time.Time
-	LastUsedAt  *time.Time
-	ExpiresAt   time.Time
-	RevokedAt   *time.Time
+	ID           int64
+	OrgID        uint32
+	UserID       int64
+	ClientID     string
+	Resource     string
+	Scopes       []authz.Permission
+	SiteIDs      []uint32
+	RefreshDays  int
+	CreatedAt    time.Time
+	LastUsedAt   *time.Time
+	ExpiresAt    time.Time
+	RevokedAt    *time.Time
+	Restrictions authz.Restrictions // MCP restrictions (concept §6.3)
 }
 
 // Token kinds (oauth_tokens.kind).
@@ -142,6 +144,7 @@ type UserGrant struct {
 	CreatedAt    time.Time
 	LastUsedAt   *time.Time
 	ExpiresAt    time.Time
+	Restrictions authz.Restrictions
 }
 
 // Org is what the consent screen needs per org: name and the client trust policy (§4.9 org_policies).

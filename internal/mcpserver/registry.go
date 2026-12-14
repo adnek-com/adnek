@@ -8,20 +8,22 @@ import (
 
 	"github.com/adnek-com/adnek/internal/api"
 	"github.com/adnek-com/adnek/internal/authz"
+	"github.com/adnek-com/adnek/internal/semantic"
 )
 
 // The tool registry (MCP concept §4.1): every tool is one ToolSpec in registry. Registration (newServer), the
 // permission filter of tools/list (filterTools), the insufficient_scope step-up (scopeGate), the annotations, the
 // untrusted-data marking of results and the mcp.tool_called audit entry all read it, and registry_test.go checks it.
 
-// DataClass is the kind of data a tool reads (concept §6.4). P0 records it (audit); P1 enforces it per token.
+// DataClass is the kind of data a tool reads (concept §6.4). The audit records it; a class the org
+// (mcp_deny_classes) or the credential (deny_classes) denies hides the tool (restrictions.go).
 type DataClass string
 
 const (
-	ClassAggregate DataClass = "aggregate"  // metrics and breakdowns, configuration
-	ClassVisitor   DataClass = "visitor"    // single visits, visitor profiles, recordings
-	ClassCommerce  DataClass = "commerce"   // orders, subscriptions, revenue
-	ClassErrorText DataClass = "error_text" // error messages and stack traces
+	ClassAggregate DataClass = semantic.ClassAggregate // metrics and breakdowns, configuration
+	ClassVisitor   DataClass = semantic.ClassVisitor   // single visits, visitor profiles, recordings
+	ClassCommerce  DataClass = semantic.ClassCommerce  // orders, subscriptions, revenue
+	ClassErrorText DataClass = semantic.ClassErrorText // error messages and stack traces
 )
 
 // Tier is how a call is released (concept §6.7): T0 runs directly, T1 needs a confirmation, T2 a human approval in
@@ -301,7 +303,7 @@ var registry = []*ToolSpec{
 	{Name: "get_access", Title: "Your access", Description: getAccessDescription, Perm: authz.OrgRead,
 		Class: ClassAggregate, Toolset: ToolsetState, Annotations: readOnly, Phase: "P1",
 		Trusted: []string{"principal", "credential", "role", "scopes", "org_permissions", "sites", "policy", "tools",
-			"step_up_tools", "tiers"},
+			"step_up_tools", "tiers", "restrictions"},
 		bind: bind(tools.getAccess)},
 	{Name: "get_org_state", Title: "Organization overview", Description: getOrgStateDescription, Perm: authz.OrgRead,
 		Class: ClassAggregate, Toolset: ToolsetState, Annotations: readOnly, Phase: "P1",

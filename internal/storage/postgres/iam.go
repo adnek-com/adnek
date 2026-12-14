@@ -277,6 +277,7 @@ func policy(r pgdb.OrgPolicyRow) authz.OrgPolicy {
 		MFARequired: r.MfaRequired, SessionIdleMinutes: int(r.SessionIdleMinutes), SessionMaxHours: int(r.SessionMaxHours),
 		TokenMaxDays: int(r.TokenMaxDays), AllowNonExpiringTokens: r.AllowNonExpiringTokens, MCPEnabled: r.McpEnabled,
 		MCPScopeCeiling: perms(r.McpScopeCeiling),
+		MCPDenyClasses:  r.McpDenyClasses,
 	}
 }
 
@@ -543,7 +544,7 @@ func (db *DB) CreateToken(ctx context.Context, t iam.Token) (iam.Token, error) {
 	r, err := db.q.CreateToken(ctx, pgdb.CreateTokenParams{
 		OrgID: oid, Name: t.Name, TokenHash: t.Hash, Kind: t.Kind, ScopesV2: strs(t.Scopes), Last4: t.Last4,
 		UserID: nullID(t.UserID), ServiceAccountID: nullID(t.ServiceAccountID), SiteIds: siteIDs, CreatedBy: nullID(t.CreatedBy),
-		ExpiresAt: t.ExpiresAt,
+		ExpiresAt: t.ExpiresAt, Restrictions: restrictionsJSON(t.Restrictions),
 	})
 	if err != nil {
 		return iam.Token{}, iamErr("create token", err)
@@ -578,6 +579,7 @@ func (db *DB) TokenByHash(ctx context.Context, hash string) (iam.Token, error) {
 		Hash: r.TokenHash, LegacyScopes: r.Scopes, Scopes: perms(r.ScopesV2), SiteIDs: siteIDs, Last4: r.Last4,
 		CreatedBy: r.CreatedBy, CreatedAt: r.CreatedAt, LastUsedAt: r.LastUsedAt, ExpiresAt: r.ExpiresAt, RevokedAt: r.RevokedAt,
 		OwnerActive: r.OwnerActive, OwnerHasMFA: r.OwnerHasMfa,
+		Restrictions: restrictionsOf(r.Restrictions),
 	}, nil
 }
 

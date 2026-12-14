@@ -353,7 +353,7 @@ func assembleFunnel(def sites.FunnelDefinition, from, to string, all funnelRow, 
 // Funnel computes def for one site within the authorized scope s (filters and breakdown may not use visitor-level
 // dimensions without s.VisitorLevel). Invalid definitions, filters and periods wrap ErrInvalidQuery.
 func (e *Engine) Funnel(ctx context.Context, s Scope, def sites.FunnelDefinition, q FunnelRun) (*FunnelResult, error) {
-	check := Query{SiteIDs: s.SiteIDs, Filters: q.Filters}
+	check := Query{SiteIDs: s.SiteIDs, From: q.From, To: q.To, Timezone: q.Timezone, Filters: q.Filters}
 	if q.Breakdown != "" {
 		check.Dimensions = []string{q.Breakdown}
 	}
@@ -535,7 +535,7 @@ func (e *Engine) FunnelBatch(ctx context.Context, s Scope, defs []sites.FunnelDe
 	if len(defs) > FunnelBatchMax {
 		return nil, invalid("at most %d funnels per batch", FunnelBatchMax)
 	}
-	if err := e.cat.check(s, Query{SiteIDs: s.SiteIDs, Filters: q.Filters}); err != nil {
+	if err := e.cat.check(s, Query{SiteIDs: s.SiteIDs, From: q.From, To: q.To, Timezone: q.Timezone, Filters: q.Filters}); err != nil {
 		return nil, err
 	}
 	out := make([]FunnelHeadline, len(defs))

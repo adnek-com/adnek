@@ -25,7 +25,7 @@ type ChannelRuleSource interface {
 
 // customChannelDimension is the catalog entry; its column is built per catalog (customChannel).
 func customChannelDimension() Dimension {
-	return Dimension{ID: customChannelDim, Name: "Custom channel", Type: "string", session: true,
+	return Dimension{ID: customChannelDim, Name: "Custom channel", Type: "string", Class: ClassAggregate, session: true,
 		Description: "Channel by the organization's own rules, e.g. Influencer; else the built-in channel id.",
 		Details: "The organization's custom channel rules (Settings › Organization › Custom channels, API " +
 			"GET /api/v1/orgs/{id}/channel-rules) are tested in order on the visit's utm_source, utm_medium, utm_campaign, " +

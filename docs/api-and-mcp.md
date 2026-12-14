@@ -70,7 +70,7 @@ adnek serves an MCP server (Streamable HTTP, stateless) at `https://analytics.ex
 semantic layer as the UI. Tools (a test keeps this list in step with the code):
 
 - state and overview (codes, counts and settings; never secrets, never other people): `get_access` (your role,
-  token scopes, the organization's MCP policy, the sites you see with your permissions on each, the tools you can call
+  token scopes and MCP restrictions, the organization's MCP policy, the sites you see with your permissions on each, the tools you can call
   and the ones a token with more scopes could call; call it first), `get_org_state` (members per role as counts, and
   per website and app the tracking health: last event, visits, pageviews and events in the last 24 hours and 7 days,
   events dropped in the last hour by reason; and how many goals, funnels, segments, dashboards, alerts and webhooks it
@@ -128,6 +128,43 @@ fresh sign-in, and is audited as `policy.changed`.
   `audit:read` (the last three have no MCP tools yet). A tool whose permission the ceiling does not cover is not
   listed and answers a policy error; the OAuth consent screen offers only scopes inside it. The ceiling only narrows:
   the role and the token's scopes still apply. A `PUT` without `mcp_scope_ceiling` leaves it unchanged.
+- **Keep from AI clients** (`mcp_deny_classes`, default none): data classes no MCP connection may read, see *Data
+  classes* below. The UI offers Commerce data (`commerce`) and Error texts (`error_text`); visitor data is the
+  ceiling's tick (the API also takes `visitor`). A `PUT` without `mcp_deny_classes` leaves it unchanged.
+
+**Data classes.** Every metric and dimension of the catalog (`get_catalog`, `GET /api/v1/catalog`) has a `class`, and
+every tool reads one: `aggregate` (counts, rates and breakdowns), `visitor` (single visits, visitor profiles,
+recordings, the dimension `user_id`), `commerce` (the ecommerce metrics such as `revenue`, `orders`, `refunds`,
+`average_order_value` and goal revenue, the product dimensions, the tools `list_orders` and `get_subscriptions`) and
+`error_text` (error messages and stack traces: `get_exception`, `list_error_groups`, `set_error_group_state`, and the
+dimensions `exception_type` and `exception_route`; error counts stay `aggregate`). A class denied by the organization
+or by the token or connection (below) hides the tools of that class and refuses them with an explanation; `query`,
+the insight tools and the other analyses refuse metrics and dimensions of the class, also inside a calculated metric,
+and `get_catalog` leaves them out. Classes restrict MCP only: the REST API and the web UI are unchanged.
+
+**Restrictions per token or connection.** A personal or service token and an OAuth connection can be narrowed further
+for MCP; restrictions never widen the role, the scopes or the organization's policy:
+
+| Field | Effect over MCP |
+|---|---|
+| `toolsets` | only tools of these toolsets are listed and callable: `reporting`, `insights`, `state`, `config`, `tracking`, `agent` (annotations and error triage); empty = all |
+| `deny_classes` | data classes this credential cannot read, on top of the organization's: `visitor`, `commerce`, `error_text` |
+| `write_mode` | `read`: no write tools at all. `propose` and `direct` are stored and shown now; `propose` will turn changes into approvals once MCP has approval tiers, until then both behave like `direct`. Empty: `propose` for tokens of `agent` service accounts, `direct` otherwise (OAuth connections act for a person) |
+| `max_range_days` | longest period one call may cover (`from`/`to` and `compare_from`/`compare_to` of any tool) |
+| `limits` | `per_min`, `per_day` (tool calls) and `writes_per_hour` (calls of write tools) of this credential; a call over a budget is refused with the time to wait |
+
+Set them when creating a token (`restrictions` in `POST /api/v1/me/tokens` or
+`POST /api/v1/orgs/{org_id}/service-accounts/{id}/tokens`, or *MCP restrictions* in the token dialog) and replace them
+with `PATCH /api/v1/me/tokens/{id}` or `PATCH /api/v1/orgs/{org_id}/service-accounts/{id}/tokens/{token_id}`
+(`{"restrictions": {...}}`, the complete new set; both need a fresh sign-in) and, for your OAuth connections,
+`PATCH /api/v1/me/oauth-grants/{id}`. The OAuth consent screen offers the toolsets. Changes are audited
+(`token.restrictions_changed`, `oauth.restrictions_changed`) and apply from the next request. Limits are counted
+per credential across `/mcp`, `/mcp/readonly` and stdio; with Valkey (`ADNEK_VALKEY_URL`) all replicas share the
+counts, without it each process counts on its own.
+
+**Read-only endpoint.** `https://analytics.example.com/mcp/readonly` takes the same tokens and OAuth connections as
+`/mcp` (same audience) but lists and runs only read tools (`readOnlyHint: true`): it sets `write_mode` to `read`
+whatever the credential allows. Point autonomous agents that should only report at it.
 
 Every tool carries MCP annotations for your client's display: read tools `readOnlyHint: true` and `idempotentHint:
 true`; `create_annotation` and `set_error_group_state` `readOnlyHint: false` and `destructiveHint: false`

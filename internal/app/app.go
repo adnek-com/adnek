@@ -390,6 +390,7 @@ func Run(ctx context.Context, cfg config.Config, version string) error {
 			}
 			o.OAuth = challenger
 			mux.Handle("/mcp", mcpserver.Handler(o))
+			mux.Handle("/mcp/readonly", mcpserver.ReadOnlyHandler(o)) // read tools only, same tokens
 		}
 	}
 	if cfg.HasRole(config.RoleWeb) {

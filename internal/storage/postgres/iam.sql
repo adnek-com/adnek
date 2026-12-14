@@ -110,12 +110,12 @@ DELETE FROM login_attempts WHERE token_hash = $1;
 
 -- name: OrgPolicy :one
 SELECT org_id, mfa_required, session_idle_minutes, session_max_hours, token_max_days, allow_non_expiring_tokens, mcp_enabled,
-       mcp_scope_ceiling
+       mcp_scope_ceiling, mcp_deny_classes
 FROM org_policies WHERE org_id = $1;
 
 -- name: UserOrgPolicies :many
 SELECT p.org_id, p.mfa_required, p.session_idle_minutes, p.session_max_hours, p.token_max_days,
-       p.allow_non_expiring_tokens, p.mcp_enabled, p.mcp_scope_ceiling
+       p.allow_non_expiring_tokens, p.mcp_enabled, p.mcp_scope_ceiling, p.mcp_deny_classes
 FROM adnek_user_org_policies($1) p;
 
 -- name: AddMembership :exec
@@ -173,9 +173,9 @@ FROM service_accounts WHERE org_id = $1 AND id = $2;
 
 -- name: CreateToken :one
 INSERT INTO api_tokens (org_id, name, token_hash, scopes, kind, user_id, service_account_id, scopes_v2, site_ids,
-    last4, created_by, expires_at)
+    last4, created_by, expires_at, restrictions)
 VALUES ($1, $2, $3, '{}', $4, sqlc.narg(user_id), sqlc.narg(service_account_id), $5, sqlc.narg(site_ids),
-    $6, sqlc.narg(created_by), sqlc.narg(expires_at))
+    $6, sqlc.narg(created_by), sqlc.narg(expires_at), sqlc.arg(restrictions))
 RETURNING id, created_at;
 
 -- TokenOrg is the org of a token in any org, 0 if unknown (adnek_token_org, migration 00044); TokenByHash then
@@ -193,7 +193,7 @@ WITH t AS (
 )
 SELECT t.id, t.org_id, t.name, t.kind, COALESCE(t.user_id, 0)::bigint AS user_id,
        COALESCE(t.service_account_id, 0)::bigint AS service_account_id, t.token_hash, t.scopes, t.scopes_v2, t.site_ids,
-       t.last4, COALESCE(t.created_by, 0)::bigint AS created_by, t.created_at, t.last_used_at, t.expires_at, t.revoked_at,
+       t.last4, COALESCE(t.created_by, 0)::bigint AS created_by, t.created_at, t.last_used_at, t.expires_at, t.revoked_at, t.restrictions,
        (CASE
            WHEN t.user_id IS NOT NULL THEN u.status = 'active'
            WHEN t.service_account_id IS NOT NULL THEN sa.disabled_at IS NULL AND (sa.expires_at IS NULL OR sa.expires_at > now())
@@ -277,7 +277,7 @@ UPDATE sessions SET revoked_at = now() WHERE user_id = $1 AND id = $2 AND revoke
 -- name: ListTokens :many
 SELECT t.id, t.org_id, t.name, t.kind, COALESCE(t.user_id, 0)::bigint AS user_id,
        COALESCE(t.service_account_id, 0)::bigint AS service_account_id, t.scopes, t.scopes_v2, t.site_ids, t.last4,
-       COALESCE(t.created_by, 0)::bigint AS created_by, t.created_at, t.last_used_at, t.expires_at
+       COALESCE(t.created_by, 0)::bigint AS created_by, t.created_at, t.last_used_at, t.expires_at, t.restrictions
 FROM api_tokens t
 WHERE t.revoked_at IS NULL
   AND (sqlc.narg(org_id)::int IS NULL OR t.org_id = sqlc.narg(org_id)::int)
@@ -352,7 +352,8 @@ DELETE FROM service_accounts WHERE org_id = $1 AND id = $2;
 
 -- name: UpdateOrgPolicy :execrows
 UPDATE org_policies SET mfa_required = $2, session_idle_minutes = $3, session_max_hours = $4, token_max_days = $5,
-    allow_non_expiring_tokens = $6, mcp_enabled = $7, mcp_scope_ceiling = $8, updated_at = now(),
+    allow_non_expiring_tokens = $6, mcp_enabled = $7, mcp_scope_ceiling = $8, mcp_deny_classes = $9,
+    updated_at = now(),
     updated_by = sqlc.narg(updated_by)
 WHERE org_id = $1;
 
@@ -442,3 +443,6 @@ SELECT count(*) FROM orgs;
 
 -- name: OrgUserSiteGrants :many
 SELECT user_id, site_id, role, visitor_data FROM site_grants WHERE org_id = $1 AND user_id IS NOT NULL ORDER BY site_id;
+
+-- name: SetTokenRestrictions :execrows
+UPDATE api_tokens SET restrictions = $3 WHERE org_id = $1 AND id = $2 AND revoked_at IS NULL;

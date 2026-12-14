@@ -210,6 +210,40 @@ describe('Token show-once', () => {
     await user.click(screen.getByRole('button', { name: 'Close' }))
     expect(onOpenChange).toHaveBeenCalledWith(false)
   })
+
+  it('sends MCP restrictions only when some are set', async () => {
+    const create = vi.fn().mockResolvedValue({
+      token: 'adks_x',
+      name: 'agent',
+      scopes: [],
+    } as unknown as api.CreatedToken)
+    wrap(
+      <CreateTokenDialog
+        open
+        onOpenChange={() => {}}
+        title="New token"
+        orgs={[{ id: 7, name: 'Acme', perms: ['stats:read'] }]}
+        create={create}
+      />,
+    )
+    const user = userEvent.setup()
+    await user.type(screen.getByRole('textbox', { name: 'Name' }), 'agent')
+    await user.click(screen.getByText('MCP restrictions'))
+    await user.click(screen.getByRole('checkbox', { name: 'Commerce data' }))
+    await user.click(screen.getByRole('checkbox', { name: 'Insights' }))
+    await user.type(screen.getByRole('spinbutton', { name: 'Calls per minute' }), '30')
+    await user.click(screen.getByRole('button', { name: 'Create token' }))
+    expect(create).toHaveBeenCalledWith(
+      7,
+      expect.objectContaining({
+        restrictions: {
+          deny_classes: ['commerce'],
+          toolsets: ['insights'],
+          limits: { per_min: 30 },
+        },
+      }),
+    )
+  })
 })
 
 describe('Login second factor', () => {
@@ -309,6 +343,19 @@ describe('OAuth consent', () => {
       duration_days: 90,
     })
     await waitFor(() => expect(assign).toHaveBeenCalledWith('https://claude.ai/cb?code=x'))
+    vi.unstubAllGlobals()
+  })
+
+  it('narrows an MCP connection to the chosen toolsets', async () => {
+    vi.stubGlobal('location', { ...window.location, assign: vi.fn() })
+    vi.mocked(api.decideConsent).mockResolvedValue({ redirect_to: 'https://claude.ai/cb?code=x' })
+    wrap(<ConsentForm query="q" d={details} />)
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Insights' }))
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Reports' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Allow access' }))
+    expect(api.decideConsent).toHaveBeenCalledWith(
+      expect.objectContaining({ toolsets: ['insights', 'reporting'] }),
+    )
     vi.unstubAllGlobals()
   })
 

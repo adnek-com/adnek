@@ -17,6 +17,7 @@ import {
 } from './api'
 import { AuthLayout } from './auth-layout'
 import { CheckRow } from './common'
+import { toolsetLabels } from './tokens'
 
 const SCOPE_TEXT: Record<string, { label: string; description: string }> = {
   'stats:read': {
@@ -93,6 +94,8 @@ export function ConsentForm({ query, d }: { query: string; d: ConsentDetails }) 
   const [siteMode, setSiteMode] = useState<'all' | 'selected'>('all')
   const [siteIds, setSiteIds] = useState<number[]>([])
   const [days, setDays] = useState(d.default_duration_days)
+  const [toolsets, setToolsets] = useState<string[]>([])
+  const mcp = d.resource.endsWith('/mcp') // toolsets narrow MCP connections only
   const [busy, setBusy] = useState<'allow' | 'deny'>()
   const [error, setError] = useState<string>()
   const orgSites = (sites.data ?? []).filter((s) => s.org_id === orgId)
@@ -117,6 +120,7 @@ export function ConsentForm({ query, d }: { query: string; d: ConsentDetails }) 
         scopes: approve ? chosen : [],
         site_ids: siteMode === 'selected' ? siteIds : null,
         duration_days: days,
+        toolsets: mcp && toolsets.length ? toolsets : undefined,
       })
       window.location.assign(redirect_to)
     } catch (err) {
@@ -288,6 +292,26 @@ export function ConsentForm({ query, d }: { query: string; d: ConsentDetails }) 
                   />
                 ))}
             </fieldset>
+
+            {mcp && (
+              <fieldset>
+                <legend className="text-headline text-fg">{t('Tools')}</legend>
+                <p className="text-callout text-fg-muted">
+                  {t('None ticked: {name} can use all tools the access above allows.', {
+                    name: c.name,
+                  })}
+                </p>
+                {toolsetLabels().map(([ts, label]) => (
+                  <CheckRow
+                    key={ts}
+                    id={`${id}-ts-${ts}`}
+                    label={label}
+                    checked={toolsets.includes(ts)}
+                    onChange={(on) => setToolsets((l) => toggle(l, ts, on))}
+                  />
+                ))}
+              </fieldset>
+            )}
 
             <fieldset className="flex flex-col gap-2">
               <legend className="mb-2 text-headline text-fg">{t('Stay connected for')}</legend>

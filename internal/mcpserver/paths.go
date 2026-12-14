@@ -42,8 +42,8 @@ func (t tools) websiteScope(ctx context.Context, req *mcp.CallToolRequest, siteI
 	if s.Kind == sites.KindGroup {
 		return p, s, semantic.Scope{}, errors.New(what + " are per website or app: pass a website or app, not a group")
 	}
-	return p, s, semantic.Scope{OrgID: s.OrgID, SiteIDs: []uint32{s.ID},
-		VisitorLevel: authz.VisitorLevel(p, authz.Site(s.OrgID, s.ID, s.VisitorLogEnabled))}, nil
+	return p, s, restrict(p, semantic.Scope{OrgID: s.OrgID, SiteIDs: []uint32{s.ID},
+		VisitorLevel: authz.VisitorLevel(p, authz.Site(s.OrgID, s.ID, s.VisitorLogEnabled))}), nil
 }
 
 // reportError maps a report's engine error to the tool error; the visitor-data read is audited after a success.

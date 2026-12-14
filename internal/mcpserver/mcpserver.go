@@ -190,14 +190,17 @@ func newServer(o Options) *mcp.Server {
 	if o.Activity != nil {
 		t.activity = sites.NewActivityCache(o.Activity.Activity, time.Minute).Activity
 	}
-	t.addTools(srv) // registry.go
-	addPrompts(srv) // prompts.go
-	srv.AddReceivingMiddleware(t.filterTools, scopeTenant, t.auditCalls)
+	t.addTools(srv)                                                                       // registry.go
+	addPrompts(srv)                                                                       // prompts.go
+	srv.AddReceivingMiddleware(t.filterTools, scopeTenant, t.auditCalls, t.restrictCalls) // restrictions.go
 	return srv
 }
 
 // Handler returns the Streamable HTTP MCP handler for /mcp, protected by bearer-token auth.
-func Handler(o Options) http.Handler {
+func Handler(o Options) http.Handler { return handler(o, false) }
+
+// handler serves /mcp, or /mcp/readonly with readonly (ReadOnlyHandler).
+func handler(o Options, readonly bool) http.Handler {
 	srv := newServer(o)
 	// Stateless: no server->client requests are needed, and it scales horizontally without sticky sessions.
 	h := mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return srv }, &mcp.StreamableHTTPOptions{Stateless: true})
@@ -207,7 +210,7 @@ func Handler(o Options) http.Handler {
 	if o.OAuth != nil {
 		opts.ResourceMetadataURL = o.OAuth.MetadataURL(o.OAuth.MCPResource()) // only with Scopes empty: no exact-match scope check
 	}
-	protected := mcpauth.RequireBearerToken(verifier(o.Auth), opts)(scopeGate(o.OAuth, tools{o: o}, h))
+	protected := mcpauth.RequireBearerToken(verifier(o.Auth, readonly), opts)(scopeGate(o.OAuth, tools{o: o}, h))
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		r = withRequestID(w, r) // calls.go
 		if auth.IsLegacyBearer(r) {
@@ -253,7 +256,7 @@ func scopeGate(c Challenger, t tools, next http.Handler) http.Handler {
 		}
 		if json.Unmarshal(body, &msg) == nil && msg.Method == "tools/call" {
 			if s, ok := specs[msg.Params.Name]; ok && !authz.Covers(p.Cred.Scopes, s.Perm) &&
-				authz.Covers(p.Policies[p.OrgID].MCPScopeCeiling, s.Perm) {
+				authz.Covers(p.Policies[p.OrgID].MCPScopeCeiling, s.Perm) && offered(p, s) == nil {
 				perm := s.Perm
 				req := []authz.Permission{perm}
 				ti := mcpauth.TokenInfoFromContext(r.Context())
@@ -285,7 +288,7 @@ func scopeTenant(next mcp.MethodHandler) mcp.MethodHandler {
 }
 
 // filterTools removes from tools/list the tools whose permission the principal's role grants on no site of its org
-// or the org's MCP scope ceiling does not cover (§7.6). Tools the role and the ceiling allow but the token's scopes do
+// or the org's MCP scope ceiling does not cover (§7.6), and the tools its restrictions rule out (offered: toolsets, data classes, write mode). Tools the role and the ceiling allow but the token's scopes do
 // not stay listed, so the client can step up.
 func (t tools) filterTools(next mcp.MethodHandler) mcp.MethodHandler {
 	return func(ctx context.Context, method string, req mcp.Request) (mcp.Result, error) {
@@ -304,7 +307,7 @@ func (t tools) filterTools(next mcp.MethodHandler) mcp.MethodHandler {
 		out.Tools = make([]*mcp.Tool, 0, len(lt.Tools))
 		for _, tool := range lt.Tools {
 			s := specs[tool.Name]
-			if s == nil {
+			if s == nil || offered(p, s) != nil { // restrictions.go: toolsets, data classes, write mode
 				continue
 			}
 			ok := usable(p, s.Perm)
@@ -358,8 +361,9 @@ func tokenPrincipal(ti *mcpauth.TokenInfo) (authz.Principal, bool) {
 	return p, ok
 }
 
-// verifier adapts the authenticator to the SDK; the principal travels to tool handlers via req.Extra.TokenInfo.
-func verifier(a *auth.Authenticator) mcpauth.TokenVerifier {
+// verifier adapts the authenticator to the SDK; the principal travels to tool handlers via req.Extra.TokenInfo. With
+// readonly (/mcp/readonly) every credential gets write_mode read.
+func verifier(a *auth.Authenticator, readonly bool) mcpauth.TokenVerifier {
 	return func(ctx context.Context, _ string, r *http.Request) (*mcpauth.TokenInfo, error) {
 		if a == nil {
 			return nil, mcpauth.ErrInvalidToken
@@ -374,6 +378,9 @@ func verifier(a *auth.Authenticator) mcpauth.TokenVerifier {
 			return nil, errors.New("token lookup failed") // the SDK writes this message to the client
 		}
 		p.Via = authz.ViaMCP // the org's MCP policy applies to every credential type (authz.Decide)
+		if readonly {
+			p.Cred.Restrictions.WriteMode = authz.WriteRead
+		}
 		scopes := make([]string, len(p.Cred.Scopes))
 		for i, s := range p.Cred.Scopes {
 			scopes[i] = string(s)
@@ -498,7 +505,9 @@ func (t tools) getCatalog(ctx context.Context, req *mcp.CallToolRequest, _ struc
 			slog.WarnContext(ctx, "list calculated metrics", "err", err)
 		}
 	}
-	dims := t.o.Catalog.DimensionsFor(visitor)
+	denied := p.DeniedClasses(p.OrgID) // fields of denied classes are not listed either
+	metrics = slices.DeleteFunc(metrics, func(m semantic.Metric) bool { return slices.Contains(denied, m.Class) })
+	dims := slices.DeleteFunc(t.o.Catalog.DimensionsFor(visitor), func(d semantic.Dimension) bool { return slices.Contains(denied, d.Class) })
 	if t.o.ChannelRules != nil { // attribution.go: custom_channel lists the org's rules
 		if rules, err := t.o.ChannelRules.ChannelRules(ctx, p.OrgID); err == nil {
 			dims = semantic.ChannelRulesDimensions(dims, rules)
@@ -527,7 +536,7 @@ func (t tools) query(ctx context.Context, req *mcp.CallToolRequest, in QueryInpu
 		}
 		q.Filters = append(q.Filters, f...)
 	}
-	scope := semantic.Scope{OrgID: list[0].OrgID} // sites and visits:read as authorized above
+	scope := restrict(p, semantic.Scope{OrgID: list[0].OrgID}) // sites and visits:read as authorized above
 	var rs []authz.Resource
 	for _, s := range list {
 		scope.SiteIDs = append(scope.SiteIDs, s.ID)

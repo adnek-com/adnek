@@ -159,6 +159,15 @@ func TestOAuthMCPEndToEnd(t *testing.T) {
 		t.Fatalf("grants = %s", g.raw)
 	}
 	s.must(401, s.do(cred{bearer: tok.AccessToken}, http.MethodGet, "/api/v1/sites", nil)) // an /mcp token is not valid at /api/v1
+	// What a connected app may do over MCP can be narrowed afterwards (MCP concept §6.3).
+	gp := fmt.Sprintf("/api/v1/me/oauth-grants/%v", grants[1].(map[string]any)["id"])
+	s.must(422, s.do(sess, http.MethodPatch, gp, map[string]any{"restrictions": map[string]any{"toolsets": []string{"admin"}}}))
+	s.must(404, s.do(sess, http.MethodPatch, "/api/v1/me/oauth-grants/999999", map[string]any{"restrictions": map[string]any{}}))
+	s.must(204, s.do(sess, http.MethodPatch, gp, map[string]any{"restrictions": map[string]any{"toolsets": []string{"insights", "reporting", "state"}, "max_range_days": 366}}))
+	if g := s.must(200, s.do(sess, http.MethodGet, "/api/v1/me/oauth-grants", nil)); fmt.Sprint(g.body["grants"].([]any)[1].(map[string]any)["restrictions"]) !=
+		"map[max_range_days:366 toolsets:[insights reporting state]]" {
+		t.Errorf("grant restrictions = %s", g.raw)
+	}
 	s.must(204, s.do(sess, http.MethodDelete, fmt.Sprintf("/api/v1/me/oauth-grants/%v", grants[0].(map[string]any)["id"]), nil))
 	s.must(401, s.do(cred{bearer: tok.AccessToken}, http.MethodPost, "/mcp", map[string]any{"jsonrpc": "2.0", "id": 1, "method": "tools/list"}))
 

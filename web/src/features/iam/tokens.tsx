@@ -17,7 +17,15 @@ import { SegmentedControl } from '@/components/ui/segmented-control'
 import { Select } from '@/components/ui/select'
 import { type Site, useSites } from '@/lib/api/client'
 import { lower, t, tr } from '@/lib/i18n'
-import { type CreatedToken, errorText, holds, type NewToken, TOKEN_SCOPES, type Token } from './api'
+import {
+  type CreatedToken,
+  errorText,
+  holds,
+  type NewToken,
+  type Restrictions,
+  TOKEN_SCOPES,
+  type Token,
+} from './api'
 import { CheckRow, formatDate, RelTime } from './common'
 import { ReauthGate } from './reauth-dialog'
 
@@ -165,6 +173,7 @@ export function TokenForm({
     ...(![30, 90, 365].includes(max) && max < 3650 ? [max] : []),
   ]
   const [expiry, setExpiry] = useState(String(Math.min(90, max)))
+  const [restrictions, setRestrictions] = useState<Restrictions>({})
   const [tried, setTried] = useState(false)
   const [error, setError] = useState<string>()
   const [busy, setBusy] = useState(false)
@@ -192,6 +201,7 @@ export function TokenForm({
         scopes,
         site_ids: siteMode === 'selected' ? siteIds : undefined,
         ...(expiry === 'never' ? { never_expires: true } : { expires_in_days: Number(expiry) }),
+        restrictions: restricted(restrictions) ? restrictions : undefined,
       })
     } catch (err) {
       setError(errorText(err))
@@ -323,6 +333,7 @@ export function TokenForm({
           ]}
         />
       </Field>
+      <McpRestrictionsFields value={restrictions} onChange={setRestrictions} />
       <DialogFooter>
         <Button onClick={onCancel}>{t('Cancel')}</Button>
         <Button type="submit" variant="primary" loading={busy}>
@@ -365,6 +376,7 @@ export function TokenList({
               <span className="flex flex-wrap items-center gap-2 text-body font-medium text-fg">
                 {item.name}
                 {item.legacy && <Badge variant="warning">{t('Legacy')}</Badge>}
+                {restricted(item.restrictions) && <Badge>{t('MCP restricted')}</Badge>}
                 {left < 0 ? (
                   <Badge variant="danger">{t('Expired')}</Badge>
                 ) : left < 7 ? (
@@ -410,4 +422,133 @@ export function scopeSummary(scopes: string[]): string {
   const rest = scopes.length - labels.length
   if (rest > 0) labels.push(`${rest} more`)
   return labels.join(', ') || t('No access')
+}
+
+/** Whether a token or grant has any MCP restriction. */
+export const restricted = (r?: Restrictions) =>
+  !!r &&
+  !!(
+    r.toolsets?.length ||
+    r.deny_classes?.length ||
+    r.write_mode ||
+    r.max_range_days ||
+    r.limits?.per_min ||
+    r.limits?.per_day ||
+    r.limits?.writes_per_hour
+  )
+
+/** The MCP toolsets in the order shown (authz.MCPToolsets). */
+export const toolsetLabels = (): [string, string][] => [
+  ['reporting', t('Reports')],
+  ['insights', t('Insights')],
+  ['state', t('Websites and state')],
+  ['config', t('Configuration')],
+  ['tracking', t('Tracking setup')],
+  ['agent', t('Annotations and error triage')],
+]
+
+/**
+ * Optional MCP restrictions of a new token (MCP concept §6.3): they only narrow what the access above allows, and only
+ * when an AI client uses the token over MCP. Collapsed by default: most tokens need none.
+ */
+function McpRestrictionsFields({
+  value,
+  onChange,
+}: {
+  value: Restrictions
+  onChange: (r: Restrictions) => void
+}) {
+  const id = useId()
+  const set = (patch: Partial<Restrictions>) => onChange({ ...value, ...patch })
+  const toggle = (list: string[] | null | undefined, v: string, on: boolean) =>
+    on ? [...(list ?? []), v] : (list ?? []).filter((x) => x !== v)
+  const num = (s: string) => (s === '' ? undefined : Math.max(0, Math.trunc(Number(s))))
+  const limit = (k: keyof NonNullable<Restrictions['limits']>, label: string) => (
+    <Field label={label}>
+      <Input
+        type="number"
+        min={0}
+        inputMode="numeric"
+        value={value.limits?.[k] ?? ''}
+        placeholder={t('No limit')}
+        onChange={(e) => set({ limits: { ...value.limits, [k]: num(e.target.value) } })}
+      />
+    </Field>
+  )
+  return (
+    <details className="group flex flex-col gap-4 rounded-md border px-3 py-2">
+      <summary className="cursor-pointer text-headline text-fg">{t('MCP restrictions')}</summary>
+      <p className="mt-2 text-callout text-fg-muted">
+        {t(
+          'Narrow what an AI client may do with this token over MCP. Empty fields restrict nothing beyond the access above.',
+        )}
+      </p>
+      <Field
+        label={t('Changes')}
+        helper={t(
+          'Propose takes effect once approvals exist in adnek; until then it makes changes like Make changes.',
+        )}
+      >
+        <Select
+          value={value.write_mode ?? 'default'}
+          onValueChange={(v) =>
+            set({ write_mode: v === 'default' ? undefined : (v as Restrictions['write_mode']) })
+          }
+          options={[
+            { value: 'default', label: t('Default (agents propose, others make changes)') },
+            { value: 'read', label: t('Read only') },
+            { value: 'propose', label: t('Propose changes') },
+            { value: 'direct', label: t('Make changes') },
+          ]}
+        />
+      </Field>
+      <fieldset className="mt-4">
+        <legend className="text-headline text-fg">{t('Tools')}</legend>
+        <p className="text-callout text-fg-muted">{t('None ticked: all tools.')}</p>
+        {toolsetLabels().map(([ts, label]) => (
+          <CheckRow
+            key={ts}
+            id={`${id}-ts-${ts}`}
+            label={label}
+            checked={!!value.toolsets?.includes(ts)}
+            onChange={(on) => set({ toolsets: toggle(value.toolsets, ts, on) })}
+          />
+        ))}
+      </fieldset>
+      <fieldset className="mt-4">
+        <legend className="text-headline text-fg">{t('Keep out')}</legend>
+        {(
+          [
+            ['visitor', t('Visitor data')],
+            ['commerce', t('Commerce data')],
+            ['error_text', t('Error texts')],
+          ] as const
+        ).map(([c, label]) => (
+          <CheckRow
+            key={c}
+            id={`${id}-deny-${c}`}
+            label={label}
+            checked={!!value.deny_classes?.includes(c)}
+            onChange={(on) => set({ deny_classes: toggle(value.deny_classes, c, on) })}
+          />
+        ))}
+      </fieldset>
+      <div className="mt-4 grid gap-3 sm:grid-cols-2">
+        <Field label={t('Longest period per query (days)')}>
+          <Input
+            type="number"
+            min={1}
+            max={3660}
+            inputMode="numeric"
+            value={value.max_range_days ?? ''}
+            placeholder={t('No limit')}
+            onChange={(e) => set({ max_range_days: num(e.target.value) })}
+          />
+        </Field>
+        {limit('per_min', t('Calls per minute'))}
+        {limit('per_day', t('Calls per day'))}
+        {limit('writes_per_hour', t('Changes per hour'))}
+      </div>
+    </details>
+  )
 }

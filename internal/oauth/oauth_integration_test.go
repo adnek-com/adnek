@@ -416,6 +416,25 @@ func TestConformance(t *testing.T) {
 		}
 	})
 
+	t.Run("consent toolsets narrow the grant", func(t *testing.T) {
+		q, verifier := authorizeQuery(e.cimd, loopback, url.Values{"scope": {"stats:read"}})
+		bad, _ := json.Marshal(oauth.Decision{Request: q.Encode(), Approve: true, OrgID: e.org, Scopes: []authz.Permission{authz.StatsRead},
+			Toolsets: []string{"admin"}})
+		if resp, m := e.do(t, http.MethodPost, "/oauth/authorize/decision", string(bad), true); resp.StatusCode != http.StatusBadRequest {
+			t.Errorf("unknown toolset = %d %v", resp.StatusCode, m)
+		}
+		r := e.decide(t, q, oauth.Decision{Approve: true, OrgID: e.org, Scopes: []authz.Permission{authz.StatsRead},
+			Toolsets: []string{"reporting", "insights"}})
+		status, tok := e.exchange(t, e.cimd, r.Get("code"), verifier, loopback, nil)
+		if status != 200 {
+			t.Fatalf("token = %d %v", status, tok)
+		}
+		p, err := e.srv.VerifyToken(e.ctx, tok["access_token"].(string), e.srv.MCPResource())
+		if err != nil || !slices.Equal(p.Cred.Restrictions.Toolsets, []string{"insights", "reporting"}) || p.Cred.Restrictions.Mode() != authz.WriteDirect {
+			t.Errorf("restrictions = %+v, %v (people act directly)", p.Cred.Restrictions, err)
+		}
+	})
+
 	t.Run("CIMD client without resource gets an /mcp token with the granted subset", func(t *testing.T) {
 		q, verifier := authorizeQuery(e.cimd, loopback, url.Values{"scope": {"stats:read sites:read"}})
 		code := e.approve(t, q, authz.StatsRead) // sites:read unticked

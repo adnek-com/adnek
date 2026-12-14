@@ -35,19 +35,19 @@ func appMetrics() []Metric {
 	const visitNote = " Counted per visit like pageviews: a visit belongs, with all its actions, to the period it starts in."
 	return []Metric{
 		{
-			ID: "installs", Name: "Installs", Unit: UnitCount, GoodDirection: GoodUp,
+			ID: "installs", Name: "Installs", Unit: UnitCount, GoodDirection: GoodUp, Class: ClassAggregate,
 			Description: "First launches of an app after it was installed.",
 			Details:     "app_install events: the app SDK sends one on the first launch after an install." + visitNote,
 			expr:        "countIf(type = 'app_install')", sessionExpr: "sum(s_inst)",
 		},
 		{
-			ID: "updates", Name: "Updates", Unit: UnitCount, GoodDirection: GoodNeutral,
+			ID: "updates", Name: "Updates", Unit: UnitCount, GoodDirection: GoodNeutral, Class: ClassAggregate,
 			Description: "First launches of an app after it was updated to a new version.",
 			Details:     "app_update events: the app SDK sends one on the first launch with a new version (props.prev_version: the old one)." + visitNote,
 			expr:        "countIf(type = 'app_update')", sessionExpr: "sum(s_upd)",
 		},
 		{
-			ID: "exceptions", Name: "Exceptions", Unit: UnitCount, GoodDirection: GoodDown,
+			ID: "exceptions", Name: "Exceptions", Unit: UnitCount, GoodDirection: GoodDown, Class: ClassAggregate,
 			Description: "Errors a website, its backend or an app reported, handled or not.",
 			Details: "exception events from the browser, a backend or an app SDK; break them down by exception_fingerprint (one group per " +
 				"error), exception_type and exception_source. Counted when they happen, including errors that joined no visit (a " +
@@ -55,14 +55,14 @@ func appMetrics() []Metric {
 			expr: "countIf(" + exceptionRows + ")",
 		},
 		{
-			ID: "crashes", Name: "Crashes", Unit: UnitCount, GoodDirection: GoodDown,
+			ID: "crashes", Name: "Crashes", Unit: UnitCount, GoodDirection: GoodDown, Class: ClassAggregate,
 			Description: "Unhandled errors: crashes of an app, uncaught errors of a website or backend.",
 			Details: "exception events sent with props.fatal = 1: an app crash, or an error no code of the website or backend caught " +
 				"(the web UI says Unhandled for websites). Counted like exceptions, per action, visitless errors included.",
 			expr: "countIf(" + crashRows + ")",
 		},
 		{
-			ID: "exception_visitors", Name: "Visitors with errors", Unit: UnitCount, GoodDirection: GoodDown,
+			ID: "exception_visitors", Name: "Visitors with errors", Unit: UnitCount, GoodDirection: GoodDown, Class: ClassAggregate,
 			Description: "Distinct visitors who hit at least one error, handled or not.",
 			Details: "Visitors with an exception event from the browser, a backend or an app SDK, as listErrorGroups counts them. " +
 				"Errors that joined no visit count too: a backend that forwards the visitor's IP address and user agent counts the " +
@@ -71,7 +71,7 @@ func appMetrics() []Metric {
 			expr: "uniqIf(visitor_id, " + exceptionRows + ")",
 		},
 		{
-			ID: "crash_free_visits", Name: "Crash-free visits", Unit: UnitPercent, GoodDirection: GoodUp,
+			ID: "crash_free_visits", Name: "Crash-free visits", Unit: UnitPercent, GoodDirection: GoodUp, Class: ClassAggregate,
 			Description: "Share of visits without an unhandled error (a crash in apps).",
 			Details: "Visits without a fatal exception divided by all visits, in percent, rounded to 1 decimal; errors that joined no " +
 				"visit do not count. In cookieless mode an app visit is one app launch. null when there are no visits.",
@@ -79,7 +79,7 @@ func appMetrics() []Metric {
 			sessionExpr: "round(100 * countIf(s_crashed = 0) / count(), 1)",
 		},
 		{
-			ID: "crash_free_visitors", Name: "Crash-free visitors", Unit: UnitPercent, GoodDirection: GoodUp,
+			ID: "crash_free_visitors", Name: "Crash-free visitors", Unit: UnitPercent, GoodDirection: GoodUp, Class: ClassAggregate,
 			Description: "Share of visitors who had no unhandled error (no crash in apps).",
 			Details: "Visitors without a fatal exception in their visits of the period divided by all visitors, in percent, rounded to 1 " +
 				"decimal; errors that joined no visit do not count. In cookieless mode app visitors are app launches per day, so this " +
@@ -93,15 +93,21 @@ func appMetrics() []Metric {
 func appDimensions() []Dimension {
 	const visitNote = " Visit-level: taken from the first action of the visit."
 	app := func(id, name, desc, details string) Dimension {
-		return Dimension{ID: id, Name: name, Description: desc, Details: details + visitNote, Type: "string", column: id, session: true}
+		return Dimension{ID: id, Name: name, Description: desc, Details: details + visitNote, Type: "string", Class: ClassAggregate, column: id, session: true}
 	}
+	// Type names and route templates are text of the reported error (class error_text); source, fingerprint, release
+	// and environment say where it came from.
 	exc := func(id, name, desc, details, col string) Dimension {
-		return Dimension{ID: id, Name: name, Description: desc, Details: details, Type: "string", column: col, rows: exceptionRows}
+		class := ClassAggregate
+		if id == "exception_type" || id == "exception_route" {
+			class = ClassErrorText
+		}
+		return Dimension{ID: id, Name: name, Description: desc, Details: details, Type: "string", Class: class, column: col, rows: exceptionRows}
 	}
 	platform := app("platform", "Platform", "App platform: ios, android, web, macos, windows or linux; empty for websites.",
 		"Sent by the app SDK in its app context.")
 	platform.Values = []string{"ios", "android", "web", "macos", "windows", "linux"}
-	network := Dimension{ID: "network_type", Name: "Network type", Type: "string", column: "network_type",
+	network := Dimension{ID: "network_type", Name: "Network type", Type: "string", Class: ClassAggregate, column: "network_type",
 		Description: "App connection when the action happened: wifi, cellular, ethernet, other or offline.",
 		Details: "Sent by the app SDK in its app context (Android, iOS and React Native with NetInfo; not the Flutter SDK), " +
 			"per action: it can change within a visit, so visit-level metrics such as bounce rate cannot be broken down " +

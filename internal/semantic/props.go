@@ -2,6 +2,7 @@ package semantic
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -36,7 +37,7 @@ func propMetric(id string) (Metric, bool) {
 		return Metric{}, false
 	}
 	const perAction = " Per action: not combinable with visit-level metrics or dimensions."
-	m := Metric{ID: id, Unit: UnitRatio, GoodDirection: GoodNeutral}
+	m := Metric{ID: id, Unit: UnitRatio, GoodDirection: GoodNeutral, Class: ClassAggregate}
 	if sum {
 		m.Name, m.Description = "Sum of "+key, "Sum of the numeric custom property "+key+"."
 		m.Details = "Adds up the property on every action that carries a number in it; other values are skipped." + perAction
@@ -90,6 +91,9 @@ type PropKeysFunc func(ctx context.Context, s Scope, siteID uint32, eventName st
 func (e *Engine) PropKeys(ctx context.Context, s Scope, siteID uint32, eventName string) ([]PropKey, error) {
 	if s.OrgID == 0 || !slices.Contains(s.SiteIDs, siteID) {
 		return nil, fmt.Errorf("semantic: site %d is outside the authorized scope", siteID)
+	}
+	if s.RowFilter != nil { // keys of other subjects' actions
+		return nil, errors.New("semantic: this scope has a row filter, which property keys cannot apply")
 	}
 	if len(eventName) > maxValueLen {
 		return nil, invalid("event name must be at most %d bytes", maxValueLen)

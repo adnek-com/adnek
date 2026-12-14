@@ -42,8 +42,8 @@ func (q *Queries) CreateOAuthClient(ctx context.Context, arg CreateOAuthClientPa
 
 const createOAuthCode = `-- name: CreateOAuthCode :exec
 INSERT INTO oauth_codes (code_hash, client_id, user_id, org_id, redirect_uri, code_challenge, resource, scopes, site_ids,
-                         refresh_days, expires_at)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+                         refresh_days, expires_at, restrictions)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
 `
 
 type CreateOAuthCodeParams struct {
@@ -58,6 +58,7 @@ type CreateOAuthCodeParams struct {
 	SiteIds       []int32
 	RefreshDays   int32
 	ExpiresAt     time.Time
+	Restrictions  []byte
 }
 
 func (q *Queries) CreateOAuthCode(ctx context.Context, arg CreateOAuthCodeParams) error {
@@ -73,25 +74,27 @@ func (q *Queries) CreateOAuthCode(ctx context.Context, arg CreateOAuthCodeParams
 		arg.SiteIds,
 		arg.RefreshDays,
 		arg.ExpiresAt,
+		arg.Restrictions,
 	)
 	return err
 }
 
 const createOAuthGrant = `-- name: CreateOAuthGrant :one
-INSERT INTO oauth_grants (org_id, user_id, client_id, resource, scopes, site_ids, refresh_days, expires_at)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+INSERT INTO oauth_grants (org_id, user_id, client_id, resource, scopes, site_ids, refresh_days, expires_at, restrictions)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
 RETURNING id, created_at
 `
 
 type CreateOAuthGrantParams struct {
-	OrgID       int32
-	UserID      int64
-	ClientID    string
-	Resource    string
-	Scopes      []string
-	SiteIds     []int32
-	RefreshDays int32
-	ExpiresAt   time.Time
+	OrgID        int32
+	UserID       int64
+	ClientID     string
+	Resource     string
+	Scopes       []string
+	SiteIds      []int32
+	RefreshDays  int32
+	ExpiresAt    time.Time
+	Restrictions []byte
 }
 
 type CreateOAuthGrantRow struct {
@@ -109,6 +112,7 @@ func (q *Queries) CreateOAuthGrant(ctx context.Context, arg CreateOAuthGrantPara
 		arg.SiteIds,
 		arg.RefreshDays,
 		arg.ExpiresAt,
+		arg.Restrictions,
 	)
 	var i CreateOAuthGrantRow
 	err := row.Scan(&i.ID, &i.CreatedAt)
@@ -176,7 +180,7 @@ func (q *Queries) InsertOAuthToken(ctx context.Context, arg InsertOAuthTokenPara
 
 const listUserOAuthGrants = `-- name: ListUserOAuthGrants :many
 SELECT g.id, g.org_id, o.name AS org_name, g.client_id, c.name AS client_name, c.registration, c.logo_uri, g.resource,
-       g.scopes, g.site_ids, g.created_at, g.last_used_at, g.expires_at
+       g.scopes, g.site_ids, g.created_at, g.last_used_at, g.expires_at, g.restrictions
 FROM oauth_grants g JOIN oauth_clients c ON c.client_id = g.client_id JOIN orgs o ON o.id = g.org_id
 WHERE g.user_id = $1 AND g.revoked_at IS NULL AND g.expires_at > now()
 ORDER BY g.id
@@ -196,6 +200,7 @@ type ListUserOAuthGrantsRow struct {
 	CreatedAt    time.Time
 	LastUsedAt   *time.Time
 	ExpiresAt    time.Time
+	Restrictions []byte
 }
 
 func (q *Queries) ListUserOAuthGrants(ctx context.Context, userID int64) ([]ListUserOAuthGrantsRow, error) {
@@ -221,6 +226,7 @@ func (q *Queries) ListUserOAuthGrants(ctx context.Context, userID int64) ([]List
 			&i.CreatedAt,
 			&i.LastUsedAt,
 			&i.ExpiresAt,
+			&i.Restrictions,
 		); err != nil {
 			return nil, err
 		}
@@ -275,7 +281,7 @@ func (q *Queries) OAuthClientByID(ctx context.Context, clientID string) (OAuthCl
 
 const oAuthCodeByHash = `-- name: OAuthCodeByHash :one
 SELECT code_hash, client_id, user_id, org_id, redirect_uri, code_challenge, resource, scopes, site_ids, refresh_days,
-       expires_at, used_at, grant_id
+       expires_at, used_at, grant_id, restrictions
 FROM oauth_codes WHERE code_hash = $1
 `
 
@@ -296,6 +302,7 @@ func (q *Queries) OAuthCodeByHash(ctx context.Context, codeHash []byte) (OauthCo
 		&i.ExpiresAt,
 		&i.UsedAt,
 		&i.GrantID,
+		&i.Restrictions,
 	)
 	return i, err
 }
@@ -356,7 +363,7 @@ func (q *Queries) OAuthOrgs(ctx context.Context, ids []int32) ([]OAuthOrgsRow, e
 const oAuthTokenByHash = `-- name: OAuthTokenByHash :one
 SELECT t.token_hash, t.grant_id, t.kind, t.expires_at, t.used_at,
        g.org_id, g.user_id, g.client_id, g.resource, g.scopes, g.site_ids, g.refresh_days, g.created_at, g.last_used_at,
-       g.expires_at AS grant_expires_at, g.revoked_at
+       g.expires_at AS grant_expires_at, g.revoked_at, g.restrictions
 FROM oauth_tokens t JOIN oauth_grants g ON g.id = t.grant_id
 WHERE t.token_hash = $1
 `
@@ -378,6 +385,7 @@ type OAuthTokenByHashRow struct {
 	LastUsedAt     *time.Time
 	GrantExpiresAt time.Time
 	RevokedAt      *time.Time
+	Restrictions   []byte
 }
 
 func (q *Queries) OAuthTokenByHash(ctx context.Context, tokenHash []byte) (OAuthTokenByHashRow, error) {
@@ -400,6 +408,7 @@ func (q *Queries) OAuthTokenByHash(ctx context.Context, tokenHash []byte) (OAuth
 		&i.LastUsedAt,
 		&i.GrantExpiresAt,
 		&i.RevokedAt,
+		&i.Restrictions,
 	)
 	return i, err
 }
@@ -503,6 +512,24 @@ type SetOAuthCodeGrantParams struct {
 func (q *Queries) SetOAuthCodeGrant(ctx context.Context, arg SetOAuthCodeGrantParams) error {
 	_, err := q.db.Exec(ctx, setOAuthCodeGrant, arg.CodeHash, arg.GrantID)
 	return err
+}
+
+const setUserOAuthGrantRestrictions = `-- name: SetUserOAuthGrantRestrictions :execrows
+UPDATE oauth_grants SET restrictions = $3 WHERE user_id = $1 AND id = $2 AND revoked_at IS NULL AND expires_at > now()
+`
+
+type SetUserOAuthGrantRestrictionsParams struct {
+	UserID       int64
+	ID           int64
+	Restrictions []byte
+}
+
+func (q *Queries) SetUserOAuthGrantRestrictions(ctx context.Context, arg SetUserOAuthGrantRestrictionsParams) (int64, error) {
+	result, err := q.db.Exec(ctx, setUserOAuthGrantRestrictions, arg.UserID, arg.ID, arg.Restrictions)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const touchOAuthClient = `-- name: TouchOAuthClient :exec

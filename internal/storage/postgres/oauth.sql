@@ -18,8 +18,8 @@ VALUES ($1, $2, $3, sqlc.narg(client_uri), sqlc.narg(logo_uri), $4, $5);
 
 -- name: CreateOAuthCode :exec
 INSERT INTO oauth_codes (code_hash, client_id, user_id, org_id, redirect_uri, code_challenge, resource, scopes, site_ids,
-                         refresh_days, expires_at)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11);
+                         refresh_days, expires_at, restrictions)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12);
 
 -- OAuthCodeOrg is the org of a code, in any org, 0 if unknown (adnek_oauth_code_org, migration 00047);
 -- OAuthCodeByHash then reads the code scoped to that org.
@@ -28,7 +28,7 @@ SELECT COALESCE(adnek_oauth_code_org(sqlc.arg(code_hash)::bytea), 0)::integer AS
 
 -- name: OAuthCodeByHash :one
 SELECT code_hash, client_id, user_id, org_id, redirect_uri, code_challenge, resource, scopes, site_ids, refresh_days,
-       expires_at, used_at, grant_id
+       expires_at, used_at, grant_id, restrictions
 FROM oauth_codes WHERE code_hash = $1;
 
 -- name: UseOAuthCode :execrows
@@ -38,8 +38,8 @@ UPDATE oauth_codes SET used_at = now() WHERE code_hash = $1 AND used_at IS NULL;
 UPDATE oauth_codes SET grant_id = $2 WHERE code_hash = $1;
 
 -- name: CreateOAuthGrant :one
-INSERT INTO oauth_grants (org_id, user_id, client_id, resource, scopes, site_ids, refresh_days, expires_at)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+INSERT INTO oauth_grants (org_id, user_id, client_id, resource, scopes, site_ids, refresh_days, expires_at, restrictions)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
 RETURNING id, created_at;
 
 -- name: TouchOAuthClient :exec
@@ -56,7 +56,7 @@ SELECT COALESCE(adnek_oauth_token_org(sqlc.arg(token_hash)::bytea), 0)::integer 
 -- name: OAuthTokenByHash :one
 SELECT t.token_hash, t.grant_id, t.kind, t.expires_at, t.used_at,
        g.org_id, g.user_id, g.client_id, g.resource, g.scopes, g.site_ids, g.refresh_days, g.created_at, g.last_used_at,
-       g.expires_at AS grant_expires_at, g.revoked_at
+       g.expires_at AS grant_expires_at, g.revoked_at, g.restrictions
 FROM oauth_tokens t JOIN oauth_grants g ON g.id = t.grant_id
 WHERE t.token_hash = $1;
 
@@ -96,10 +96,13 @@ UPDATE oauth_grants SET revoked_at = now() WHERE user_id = $1 AND created_at >= 
 
 -- name: ListUserOAuthGrants :many
 SELECT g.id, g.org_id, o.name AS org_name, g.client_id, c.name AS client_name, c.registration, c.logo_uri, g.resource,
-       g.scopes, g.site_ids, g.created_at, g.last_used_at, g.expires_at
+       g.scopes, g.site_ids, g.created_at, g.last_used_at, g.expires_at, g.restrictions
 FROM oauth_grants g JOIN oauth_clients c ON c.client_id = g.client_id JOIN orgs o ON o.id = g.org_id
 WHERE g.user_id = $1 AND g.revoked_at IS NULL AND g.expires_at > now()
 ORDER BY g.id;
 
 -- name: RevokeUserOAuthGrant :execrows
 UPDATE oauth_grants SET revoked_at = now() WHERE user_id = $1 AND id = $2 AND revoked_at IS NULL;
+
+-- name: SetUserOAuthGrantRestrictions :execrows
+UPDATE oauth_grants SET restrictions = $3 WHERE user_id = $1 AND id = $2 AND revoked_at IS NULL AND expires_at > now();

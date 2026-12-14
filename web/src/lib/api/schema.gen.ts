@@ -646,7 +646,11 @@ export interface paths {
         delete: operations["revokeMyOAuthGrant"];
         options?: never;
         head?: never;
-        patch?: never;
+        /**
+         * Change what a connected app may do over MCP
+         * @description Replaces the grant's restrictions (toolsets, denied data classes, write mode, longest period, request limits); they only narrow its scopes and apply from the app's next request.
+         */
+        patch: operations["updateMyOAuthGrant"];
         trace?: never;
     };
     "/api/v1/me/passkeys": {
@@ -845,7 +849,11 @@ export interface paths {
         delete: operations["revokeMyToken"];
         options?: never;
         head?: never;
-        patch?: never;
+        /**
+         * Change the MCP restrictions of a personal token
+         * @description Replaces the token's restrictions (toolsets, denied data classes, write mode, longest period, request limits). They only narrow what the token's scopes allow, and apply when it is used over MCP. Step-up required.
+         */
+        patch: operations["updateMyToken"];
         trace?: never;
     };
     "/api/v1/me/totp": {
@@ -1555,7 +1563,11 @@ export interface paths {
         delete: operations["revokeServiceAccountToken"];
         options?: never;
         head?: never;
-        patch?: never;
+        /**
+         * Change the MCP restrictions of a service token
+         * @description Replaces the token's restrictions (toolsets, denied data classes, write mode, longest period, request limits); they only narrow its scopes over MCP. An agent account's token without a write mode gets propose. Session only, step-up.
+         */
+        patch: operations["updateServiceAccountToken"];
         trace?: never;
     };
     "/api/v1/orgs/{org_id}/sso": {
@@ -3755,6 +3767,8 @@ export interface components {
             name: string;
             /** Format: int32 */
             org_id: number;
+            /** @description Narrow the token over MCP; omit for none. Agent service accounts default to write_mode propose. */
+            restrictions?: components["schemas"]["Restrictions"];
             /** @description Permission strings, e.g. stats:read, config:write; at most what the owner holds */
             scopes: string[] | null;
             /** @description Restrict the token to these sites; omit for all sites the owner can access (an empty list is 422) */
@@ -3781,6 +3795,8 @@ export interface components {
             name: string;
             /** @description Only if the organization allows non-expiring tokens */
             never_expires?: boolean;
+            /** @description Narrow the token over MCP; omit for none. Agent service accounts default to write_mode propose. */
+            restrictions?: components["schemas"]["Restrictions"];
             /** @description Permission strings, e.g. stats:read, config:write; at most what the owner holds */
             scopes: string[] | null;
             /** @description Restrict the token to these sites; omit for all sites the owner can access (an empty list is 422) */
@@ -3895,6 +3911,8 @@ export interface components {
             name: string;
             /** Format: int32 */
             org_id: number;
+            /** @description What the token may do over MCP, on top of its scopes (toolsets, denied data classes, write mode, longest period, request limits) */
+            restrictions: components["schemas"]["Restrictions"];
             scopes: string[];
             /** Format: int64 */
             service_account_id?: number;
@@ -4231,6 +4249,11 @@ export interface components {
             webhook_id: number | null;
         };
         Dimension: {
+            /**
+             * @description Data class (scope.go): visitor = identifies visitors, commerce = products, error_text = text of reported errors; an MCP client whose organization or credential denies the class cannot query it.
+             * @enum {string}
+             */
+            class: "aggregate" | "visitor" | "commerce" | "error_text";
             /** @description Short plain-language definition (max 120 characters). */
             description: string;
             /** @description Full definition and caveats. */
@@ -5401,6 +5424,23 @@ export interface components {
              */
             revoked_at: string | null;
         };
+        Limits: {
+            /**
+             * Format: int64
+             * @description Tool calls per day (24 h); 0 = no limit of its own.
+             */
+            per_day?: number;
+            /**
+             * Format: int64
+             * @description Tool calls per minute; 0 = no limit of its own.
+             */
+            per_min?: number;
+            /**
+             * Format: int64
+             * @description Calls of write tools per hour; 0 = no limit of its own.
+             */
+            writes_per_hour?: number;
+        };
         LoginInputBody: {
             email: string;
             password: string;
@@ -5577,6 +5617,11 @@ export interface components {
             members: components["schemas"]["MemberInfo"][];
         };
         Metric: {
+            /**
+             * @description Data class (scope.go): commerce = orders, revenue, refunds; an MCP client whose organization or credential denies the class cannot query it.
+             * @enum {string}
+             */
+            class: "aggregate" | "visitor" | "commerce" | "error_text";
             /** @description Short plain-language definition (max 120 characters). */
             description: string;
             /** @description Full definition: how the metric is computed and its caveats. */
@@ -5693,6 +5738,8 @@ export interface components {
             registration: "cimd" | "dcr" | "preregistered";
             /** @description What the app can call: {base}/mcp or {base}/api/v1 */
             resource: string;
+            /** @description What the app may do over MCP, on top of its scopes; write_mode empty = direct */
+            restrictions: components["schemas"]["Restrictions"];
             scopes: string[];
             /** @description null = all sites you can access */
             site_ids: number[] | null;
@@ -5953,6 +6000,8 @@ export interface components {
         PolicyFields: {
             /** @description Service tokens may never expire */
             allow_non_expiring_tokens: boolean;
+            /** @description Data classes no MCP client may read, whatever its credential and the ceiling: visitor (single visits and visitor-level dimensions), commerce (orders, revenue, refunds, products, subscriptions), error_text (error messages, stack traces, error type names and routes). Default none. Omitted in a PUT = unchanged. */
+            mcp_deny_classes?: string[];
             /** @description MCP clients may connect, with any credential: OAuth, personal and service tokens, stdio */
             mcp_enabled: boolean;
             /** @description The most any MCP client may do, whatever its credential (OAuth, personal or service token, stdio): permission strings, hierarchy-aware like token scopes, e.g. stats:read (reports), visits:read (visitor-level data), config:write (goals, funnels, segments, dashboards, annotations), sites:create, sites:manage, alerts:write, members:read, audit:read. New organizations: [stats:read]. Omitted in a PUT = unchanged. */
@@ -6551,6 +6600,28 @@ export interface components {
         ResetInputBody: {
             password: string;
             token: string;
+        };
+        Restrictions: {
+            /** @description Data classes this credential cannot read over MCP, on top of the organization's: visitor, commerce (orders, revenue, subscriptions), error_text (error messages, stack traces). */
+            deny_classes?: string[] | null;
+            /** @description Request budgets of this credential over MCP. */
+            limits?: components["schemas"]["Limits"];
+            /**
+             * Format: int64
+             * @description Longest period one query may cover, in days; 0 = no limit of its own.
+             */
+            max_range_days?: number;
+            /** @description Only the tools of these toolsets (reporting, state, config, tracking, insights, agent) are listed and callable; empty = all. */
+            toolsets?: string[] | null;
+            /**
+             * @description read: no write tools. propose and direct are stored now; propose turns confirmed changes into approvals once MCP write tiers exist, until then it behaves like direct. Empty = the default: propose for agent service accounts, direct otherwise.
+             * @enum {string}
+             */
+            write_mode?: "read" | "propose" | "direct";
+        };
+        RestrictionsBody: {
+            /** @description The complete new restrictions; {} restricts nothing beyond the scopes. */
+            restrictions: components["schemas"]["Restrictions"];
         };
         Result: {
             columns: components["schemas"]["Column"][];
@@ -7365,6 +7436,8 @@ export interface components {
             name: string;
             /** Format: int32 */
             org_id: number;
+            /** @description What the token may do over MCP, on top of its scopes (toolsets, denied data classes, write mode, longest period, request limits) */
+            restrictions: components["schemas"]["Restrictions"];
             scopes: string[];
             /** Format: int64 */
             service_account_id?: number;
@@ -9411,6 +9484,39 @@ export interface operations {
             };
         };
     };
+    updateMyOAuthGrant: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RestrictionsBody"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
     listPasskeys: {
         parameters: {
             query?: never;
@@ -9855,6 +9961,41 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    updateMyToken: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RestrictionsBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TokenInfo"];
+                };
             };
             /** @description Error */
             default: {
@@ -11678,6 +11819,43 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    updateServiceAccountToken: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org_id: number;
+                id: number;
+                token_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RestrictionsBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TokenInfo"];
+                };
             };
             /** @description Error */
             default: {

@@ -156,6 +156,9 @@ func (e *Engine) Experiments(ctx context.Context, s Scope, q ExperimentsQuery) (
 	if s.OrgID == 0 || len(s.SiteIDs) == 0 {
 		return nil, invalid("site_ids is required")
 	}
+	if err := e.cat.check(s, Query{SiteIDs: s.SiteIDs, From: q.From, To: q.To, Timezone: q.Timezone}); err != nil {
+		return nil, err
+	}
 	if q.GoalID <= 0 {
 		return nil, invalid("goal_id is required")
 	}

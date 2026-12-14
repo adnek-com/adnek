@@ -123,9 +123,9 @@ func (c *Catalog) networkDimension(id string) (Dimension, bool) {
 			c.netReferrer, ChannelOwnWebsites, ChannelOtherWebsites)
 		return d, true
 	case id == netSourceDim && c.netInternal:
-		return Dimension{ID: id, Type: "string", Sensitivity: SensitivityAggregate, session: true, column: "toString(" + c.netReferrer + ")"}, true
+		return Dimension{ID: id, Type: "string", Sensitivity: SensitivityAggregate, Class: ClassAggregate, session: true, column: "toString(" + c.netReferrer + ")"}, true
 	case id == netOutlinkDim && c.netInternal:
-		return Dimension{ID: id, Type: "string", Sensitivity: SensitivityAggregate, rows: "type = 'outlink'",
+		return Dimension{ID: id, Type: "string", Sensitivity: SensitivityAggregate, Class: ClassAggregate, rows: "type = 'outlink'",
 			column: "toString(if(type = 'outlink', " + c.netOutlink + ", toUInt32(0)))"}, true
 	}
 	return Dimension{}, false

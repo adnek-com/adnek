@@ -40,6 +40,8 @@ type Credential struct {
 	SiteIDs  []uint32     // nil = all sites the owner can access
 	ClientID string       // OAuth client
 	Resource string       // canonical audience of OAuth tokens
+	// Restrictions narrow the credential over MCP (tokens and OAuth grants; restrictions.go).
+	Restrictions Restrictions
 }
 
 // Membership is an org role (of a user or service account) plus the visitor data add-on.
@@ -73,7 +75,9 @@ type OrgPolicy struct {
 	// Forbidden(policy). Visitor data over MCP = visits:read in the ceiling; a write = its permission or config:write.
 	MCPEnabled      bool
 	MCPScopeCeiling []Permission
-	AIEnabled       bool // P3
+	// MCPDenyClasses are data classes (MCPDenyClasses) no MCP client of the org may read, whatever its credential.
+	MCPDenyClasses []string
+	AIEnabled      bool // P3
 
 	// SSO enforcement for the principal's user, filled per user by the grant loader: the org
 	// requires SSO, the user's email domain is verified by the org and the user is not an owner (owners are the

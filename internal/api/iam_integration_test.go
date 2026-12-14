@@ -338,6 +338,18 @@ func TestIAMHandlers(t *testing.T) {
 		if l := h.expect(http.StatusOK, h.do(viewer, http.MethodGet, path, nil))["tokens"].([]any); len(l) != 1 {
 			t.Errorf("tokens = %v", l)
 		}
+		// MCP restrictions: listed with the token, replaced by PATCH (by its owner only, validated, step-up).
+		tp := path + fmt.Sprintf("/%d", int64(patID))
+		h.expect(http.StatusUnprocessableEntity, h.do(viewer, http.MethodPatch, tp, map[string]any{"restrictions": map[string]any{"deny_classes": []string{"aggregate"}}}))
+		h.expect(http.StatusNotFound, h.do(owner, http.MethodPatch, tp, map[string]any{"restrictions": map[string]any{}}))
+		m = h.expect(http.StatusOK, h.do(viewer, http.MethodPatch, tp, map[string]any{"restrictions": map[string]any{"toolsets": []string{"reporting"},
+			"deny_classes": []string{"commerce"}, "write_mode": "read", "max_range_days": 31, "limits": map[string]any{"per_min": 10}}}))
+		if r := fmt.Sprint(m["restrictions"]); r != "map[deny_classes:[commerce] limits:map[per_min:10] max_range_days:31 toolsets:[reporting] write_mode:read]" {
+			t.Errorf("restrictions = %s", r)
+		}
+		if l := h.expect(http.StatusOK, h.do(viewer, http.MethodGet, path, nil))["tokens"].([]any); fmt.Sprint(l[0].(map[string]any)["restrictions"]) != fmt.Sprint(m["restrictions"]) {
+			t.Errorf("listed restrictions = %v", l[0])
+		}
 		// Org-wide token management.
 		h.expect(http.StatusForbidden, h.do(viewer, http.MethodGet, h.orgPath("/tokens"), nil))
 		if l := h.expect(http.StatusOK, h.do(owner, http.MethodGet, h.orgPath("/tokens"), nil))["tokens"].([]any); len(l) != 1 {
@@ -406,6 +418,21 @@ func TestIAMHandlers(t *testing.T) {
 		if m := h.expect(http.StatusOK, h.do(owner, http.MethodPut, pp, pol)); fmt.Sprint(m["mcp_scope_ceiling"]) != "[visits:read config:write]" {
 			t.Errorf("ceiling omitted = %v", m)
 		}
+		// Denied data classes: none for a new org, stored sorted without duplicates, unknown ones refused, omitted = unchanged.
+		if c := fmt.Sprint(pol["mcp_deny_classes"]); c != "[]" {
+			t.Errorf("new org deny classes = %s", c)
+		}
+		pol["mcp_deny_classes"] = []string{"error_text", "commerce", "error_text"}
+		if m := h.expect(http.StatusOK, h.do(owner, http.MethodPut, pp, pol)); fmt.Sprint(m["mcp_deny_classes"]) != "[commerce error_text]" {
+			t.Errorf("deny classes = %v", m)
+		}
+		pol["mcp_deny_classes"] = []string{"aggregate"}
+		h.expect(http.StatusUnprocessableEntity, h.do(owner, http.MethodPut, pp, pol))
+		delete(pol, "mcp_deny_classes")
+		if m := h.expect(http.StatusOK, h.do(owner, http.MethodPut, pp, pol)); fmt.Sprint(m["mcp_deny_classes"]) != "[commerce error_text]" {
+			t.Errorf("deny classes omitted = %v", m)
+		}
+		h.expect(http.StatusForbidden, h.do(adminS, http.MethodPut, pp, pol))
 		if _, err := h.db.Pool.Exec(h.ctx, `UPDATE sessions SET auth_time = now() - interval '1 hour'`); err != nil {
 			t.Fatal(err)
 		}
@@ -556,6 +583,26 @@ func TestIAMHandlers(t *testing.T) {
 			t.Errorf("service token = %v", tok)
 		}
 		st := c(tok["token"].(string))
+		if r := tok["restrictions"].(map[string]any); len(r) != 0 {
+			t.Errorf("ci token restrictions = %v, want none", r)
+		}
+		// An agent account's tokens propose by default (MCP concept §6.3), also after their restrictions are replaced.
+		agent := h.expect(http.StatusCreated, h.do(owner, http.MethodPost, sp, map[string]any{"name": "helper", "role": "analyst", "kind": "agent"}))
+		ap := h.orgPath("/service-accounts/%d/tokens", int64(agent["id"].(float64)))
+		at := h.expect(http.StatusCreated, h.do(owner, http.MethodPost, ap, map[string]any{"name": "a", "scopes": []string{"stats:read"}, "expires_in_days": 30,
+			"restrictions": map[string]any{"max_range_days": 90}}))
+		if r := at["restrictions"].(map[string]any); r["write_mode"] != "propose" || r["max_range_days"] != 90.0 {
+			t.Errorf("agent token restrictions = %v", r)
+		}
+		atp := fmt.Sprintf("%s/%d", ap, int64(at["id"].(float64)))
+		h.expect(http.StatusForbidden, h.do(viewerS, http.MethodPatch, atp, map[string]any{"restrictions": map[string]any{}}))
+		if r := h.expect(http.StatusOK, h.do(owner, http.MethodPatch, atp, map[string]any{"restrictions": map[string]any{}}))["restrictions"]; fmt.Sprint(r) != "map[write_mode:propose]" {
+			t.Errorf("agent token after reset = %v", r)
+		}
+		if r := h.expect(http.StatusOK, h.do(owner, http.MethodPatch, atp, map[string]any{"restrictions": map[string]any{"write_mode": "direct"}}))["restrictions"]; fmt.Sprint(r) != "map[write_mode:direct]" {
+			t.Errorf("agent token set to direct = %v", r)
+		}
+		h.expect(http.StatusNotFound, h.do(owner, http.MethodPatch, h.orgPath("/service-accounts/%d/tokens/%d", id, int64(at["id"].(float64))), map[string]any{"restrictions": map[string]any{}}))
 		// Goals are not wired in this harness: 503 means authorization passed.
 		h.expect(http.StatusServiceUnavailable, h.do(st, http.MethodPost, fmt.Sprintf("/api/v1/sites/%d/goals", h.site), map[string]any{"name": "g", "match_type": "event_name", "match_value": "g"}))
 		h.expect(http.StatusForbidden, h.do(st, http.MethodGet, h.orgPath("/members"), nil)) // analyst role, no scope

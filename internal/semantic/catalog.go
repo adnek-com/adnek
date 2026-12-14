@@ -35,6 +35,7 @@ type Metric struct {
 	Details       string `json:"details" doc:"Full definition: how the metric is computed and its caveats."`
 	Unit          string `json:"unit" enum:"count,ratio,percent,seconds,milliseconds,currency" doc:"currency: an amount in the site currency (see list_sites)."`
 	GoodDirection string `json:"good_direction" enum:"up,down,neutral" doc:"Which direction of change is an improvement."`
+	Class         string `json:"class" enum:"aggregate,visitor,commerce,error_text" doc:"Data class (scope.go): commerce = orders, revenue, refunds; an MCP client whose organization or credential denies the class cannot query it."`
 
 	expr        string    // event mode: trusted aggregate over event rows; "" = session-only metric
 	pageExpr    string    // event mode under page-scoped dimensions/filters; "" = expr
@@ -56,6 +57,7 @@ type Dimension struct {
 	Details     string   `json:"details" doc:"Full definition and caveats."`
 	Type        string   `json:"type"`
 	Sensitivity string   `json:"sensitivity" enum:"aggregate,visitor" doc:"visitor: identifies single visitors or visits; usable only with visits:read (scope.go)."`
+	Class       string   `json:"class" enum:"aggregate,visitor,commerce,error_text" doc:"Data class (scope.go): visitor = identifies visitors, commerce = products, error_text = text of reported errors; an MCP client whose organization or credential denies the class cannot query it."`
 	Values      []string `json:"values,omitempty" doc:"The complete value set in its natural order (buckets, weekdays, hours); absent for open-ended dimensions."`
 
 	visit   string // visit-level, computed in the outer session-mode query from the visit row (engagement.go); forces session mode
@@ -149,7 +151,7 @@ const periodNote = ". A visit belongs, with all its actions, to the period it st
 func DefaultCatalog() *Catalog {
 	metrics := []Metric{
 		{
-			ID: "visitors", Name: "Visitors", Unit: UnitCount, GoodDirection: GoodUp,
+			ID: "visitors", Name: "Visitors", Unit: UnitCount, GoodDirection: GoodUp, Class: ClassAggregate,
 			Description: "Unique visitors in the period.",
 			Details: "Distinct visitor ids of the visits starting in the period" + periodNote + " Cookieless visitor ids rotate daily, so over multi-day ranges a returning cookieless visitor counts once per day. " +
 				"Under page, URL or title only visitors with a pageview of that page count, so per-page visitors never exceed pageviews; " +
@@ -158,7 +160,7 @@ func DefaultCatalog() *Catalog {
 			expr: "uniqIf(visitor_id, " + linked + ")", pageExpr: "uniqIf(visitor_id, type = 'pageview')", sessionExpr: "uniq(s_visitor)",
 		},
 		{
-			ID: "visits", Name: "Visits", Unit: UnitCount, GoodDirection: GoodUp,
+			ID: "visits", Name: "Visits", Unit: UnitCount, GoodDirection: GoodUp, Class: ClassAggregate,
 			Description: "Sessions: a series of actions by one visitor without a 30 minute gap.",
 			Details: "Visits starting in the period" + periodNote + " A visit ends after 30 minutes of inactivity; a new campaign (utm_source or utm_campaign) also starts a new visit. " +
 				"Under page, URL or title only visits with a pageview of that page count; under a filter on (or breakdown by) actions " +
@@ -167,31 +169,31 @@ func DefaultCatalog() *Catalog {
 			expr: "uniqIf(session_id, " + linked + ")", pageExpr: "uniqIf(session_id, type = 'pageview')", sessionExpr: "count()",
 		},
 		{
-			ID: "pageviews", Name: "Pageviews", Unit: UnitCount, GoodDirection: GoodUp,
+			ID: "pageviews", Name: "Pageviews", Unit: UnitCount, GoodDirection: GoodUp, Class: ClassAggregate,
 			Description: "Number of page views.",
 			Details:     "Every tracked page load or SPA navigation counts, including repeated views of the same page in one visit" + periodNote,
 			expr:        "countIf(type = 'pageview')", sessionExpr: "sum(s_pv)",
 		},
 		{
-			ID: "events", Name: "Events", Unit: UnitCount, GoodDirection: GoodUp,
+			ID: "events", Name: "Events", Unit: UnitCount, GoodDirection: GoodUp, Class: ClassAggregate,
 			Description: "Number of custom events.",
 			Details:     "Actions sent with type=event (for example a signup or a button click). Outlinks and downloads are counted separately.",
 			expr:        "countIf(type = 'event')", sessionExpr: "sum(s_ev)",
 		},
 		{
-			ID: "outlinks", Name: "Outlinks", Unit: UnitCount, GoodDirection: GoodUp,
+			ID: "outlinks", Name: "Outlinks", Unit: UnitCount, GoodDirection: GoodUp, Class: ClassAggregate,
 			Description: "Clicks on links to other websites.",
 			Details:     "Clicks on links whose host differs from the tracked site. The target URL is the event name.",
 			expr:        "countIf(type = 'outlink')", sessionExpr: "sum(s_ol)",
 		},
 		{
-			ID: "downloads", Name: "Downloads", Unit: UnitCount, GoodDirection: GoodUp,
+			ID: "downloads", Name: "Downloads", Unit: UnitCount, GoodDirection: GoodUp, Class: ClassAggregate,
 			Description: "Clicks on file download links.",
 			Details:     "Clicks on links to files such as PDFs or archives. The file URL is the event name.",
 			expr:        "countIf(type = 'download')", sessionExpr: "sum(s_dl)",
 		},
 		{
-			ID: "views_per_visit", Name: "Views per visit", Unit: UnitRatio, GoodDirection: GoodUp,
+			ID: "views_per_visit", Name: "Views per visit", Unit: UnitRatio, GoodDirection: GoodUp, Class: ClassAggregate,
 			Description: "Average pageviews per visit.",
 			Details:     "Pageviews divided by visits, rounded to 2 decimals.",
 			expr:        "round(countIf(type = 'pageview') / greatest(uniqIf(session_id, " + linked + "), 1), 2)",
@@ -199,14 +201,14 @@ func DefaultCatalog() *Catalog {
 			sessionExpr: "round(sum(s_pv) / greatest(count(), 1), 2)",
 		},
 		{
-			ID: "bounce_rate", Name: "Bounce rate", Unit: UnitPercent, GoodDirection: GoodDown,
+			ID: "bounce_rate", Name: "Bounce rate", Unit: UnitPercent, GoodDirection: GoodDown, Class: ClassAggregate,
 			Description: "Share of visits with only one action.",
 			Details: "Percent of visits that consist of exactly one action (pageview, event, outlink or download), rounded to 1 decimal. " +
 				"Visit-level metric: it cannot be broken down by page, URL, title, host, event name or custom properties.",
 			sessionExpr: "round(100 * countIf(s_actions = 1) / count(), 1)",
 		},
 		{
-			ID: "avg_visit_duration", Name: "Avg. visit duration", Unit: UnitSeconds, GoodDirection: GoodUp,
+			ID: "avg_visit_duration", Name: "Avg. visit duration", Unit: UnitSeconds, GoodDirection: GoodUp, Class: ClassAggregate,
 			Description: "Average time between the first and last action of a visit.",
 			Details: "Mean of (last action time - first action time) per visit, in whole seconds. One-action visits count as 0 seconds. " +
 				"Visit-level metric: it cannot be broken down by page, URL, title, host, event name or custom properties.",
@@ -214,7 +216,7 @@ func DefaultCatalog() *Catalog {
 			sessionExpr: "round(sum(round(s_dur * 1000)) / count() / 1000)",
 		},
 		{
-			ID: "exits", Name: "Exits", Unit: UnitCount, GoodDirection: GoodNeutral,
+			ID: "exits", Name: "Exits", Unit: UnitCount, GoodDirection: GoodNeutral, Class: ClassAggregate,
 			Description: "Visits that ended on the page: its pageview was the last of the visit.",
 			Details: "Visits whose last pageview falls in the row, e.g. per page the visits that left the site from it (Matomo's exits). " +
 				"Grouped by a dimension with exits as the first metric, rows without exits are left out: an exit pages report is " +
@@ -222,14 +224,14 @@ func DefaultCatalog() *Catalog {
 			exit: true,
 		},
 		{
-			ID: "exit_rate", Name: "Exit rate", Unit: UnitPercent, GoodDirection: GoodDown,
+			ID: "exit_rate", Name: "Exit rate", Unit: UnitPercent, GoodDirection: GoodDown, Class: ClassAggregate,
 			Description: "Share of the page's visits that ended on it.",
 			Details: "Exits divided by visits with a pageview in the row (per page: visits that viewed the page), in percent, " +
 				"rounded to 1 decimal. Per action: not combinable with visit-level metrics or dimensions.",
 			exit: true,
 		},
 		{
-			ID: goalConversions, Name: "Conversions", Unit: UnitCount, GoodDirection: GoodUp,
+			ID: goalConversions, Name: "Conversions", Unit: UnitCount, GoodDirection: GoodUp, Class: ClassAggregate,
 			Description: "Visits that reached at least one goal.",
 			Details: "Visits with at least one action matching any active goal of the queried sites (a pageview path or a custom event name). " +
 				"Goals are evaluated on stored events at query time, so a new goal also counts past visits. " +
@@ -237,7 +239,7 @@ func DefaultCatalog() *Catalog {
 			goal: &goalSpec{kind: goalConversions},
 		},
 		{
-			ID: goalConversionRate, Name: "Conversion rate", Unit: UnitPercent, GoodDirection: GoodUp,
+			ID: goalConversionRate, Name: "Conversion rate", Unit: UnitPercent, GoodDirection: GoodUp, Class: ClassAggregate,
 			Description: "Share of visits that reached at least one goal.",
 			Details:     "Conversions divided by visits, in percent, rounded to 1 decimal. Same goal rules as conversions.",
 			goal:        &goalSpec{kind: goalConversionRate},
@@ -246,13 +248,13 @@ func DefaultCatalog() *Catalog {
 
 	const visitNote = " Visit-level: taken from the first action of the visit."
 	sess := func(id, name, desc, details, col string) Dimension {
-		return Dimension{ID: id, Name: name, Description: desc, Details: details, Type: "string", column: col, session: true}
+		return Dimension{ID: id, Name: name, Description: desc, Details: details, Type: "string", Class: ClassAggregate, column: col, session: true}
 	}
 	attr := func(id, name, desc, details, col string) Dimension {
 		return sess(id, name, desc, details+visitNote, col)
 	}
 	ev := func(id, name, desc, details, col string, page bool) Dimension {
-		return Dimension{ID: id, Name: name, Description: desc, Details: details, Type: "string", column: col, page: page}
+		return Dimension{ID: id, Name: name, Description: desc, Details: details, Type: "string", Class: ClassAggregate, column: col, page: page}
 	}
 	dims := []Dimension{
 		ev("page", "Page", "URL path without query string or fragment, e.g. /pricing.",
@@ -263,7 +265,7 @@ func DefaultCatalog() *Catalog {
 		ev("title", "Page title", "Document title of the page.",
 			"Per-title visitors and visits count only visitors/visits with a pageview of that title.", "title", true),
 		ev("host", "Host", "Hostname of the page, lowercase, without www.", "Hostname of the page the action happened on.", "host", false),
-		{ID: "event_name", Name: "Event name", Type: "string", column: "name", rows: "type IN ('event', 'outlink', 'download')",
+		{ID: "event_name", Name: "Event name", Type: "string", Class: ClassAggregate, column: "name", rows: "type IN ('event', 'outlink', 'download')",
 			Description: "Name of a custom event; for outlinks and downloads the target URL.",
 			Details: "Breakdowns by event name read only events, outlinks and downloads: visitors and visits per event are those that " +
 				"triggered it, and their total is the visitors with any event. As a filter it matches the action's name (empty for pageviews)."},
@@ -271,7 +273,7 @@ func DefaultCatalog() *Catalog {
 			"The status prop of pageviews: sent by adnek('notfound') or data-404, and by Matomo's 404 title convention. "+
 				"Filter page_status = 404 on Pages to list not-found pages.", "if(type = 'pageview', props['status'], '')", true),
 		attr("entry_page", "Entry page", "Path of the first page of the visit.", "URL path of the visit's first action.", "entry_path"),
-		{ID: "exit_page", Name: "Exit page", Type: "string", session: true, agg: "argMaxIf(path, ts, type = 'pageview')",
+		{ID: "exit_page", Name: "Exit page", Type: "string", Class: ClassAggregate, session: true, agg: "argMaxIf(path, ts, type = 'pageview')",
 			Description: "Path of the last page of the visit; visits per exit page are its exits.",
 			Details: "URL path of the visit's last pageview (empty for visits without one). Computed per visit from its actions, " +
 				"so breakdowns by exit page always use visit counting (pageviews = all pageviews of those visits)."},
@@ -348,6 +350,7 @@ func (c *Catalog) Dimensions() []Dimension {
 
 		Type:        "string",
 		Sensitivity: SensitivityAggregate,
+		Class:       ClassAggregate,
 	}, Dimension{
 		ID:          visitPropsPrefix + "<key>",
 		Name:        "Custom property per visit",
@@ -356,6 +359,7 @@ func (c *Catalog) Dimensions() []Dimension {
 			"so visits, bounce rate and visit duration break down by it. Visits without the property show an empty value.",
 		Type:        "string",
 		Sensitivity: SensitivityAggregate,
+		Class:       ClassAggregate,
 	})
 }
 
@@ -365,7 +369,7 @@ func (c *Catalog) dimension(id string) (d Dimension, args []any, ok bool) {
 		if !propKeyRe.MatchString(key) {
 			return Dimension{}, nil, false
 		}
-		return Dimension{ID: id, Type: "string", column: "props[?]"}, []any{key}, true
+		return Dimension{ID: id, Type: "string", Class: ClassAggregate, column: "props[?]"}, []any{key}, true
 	}
 	if key, isVisit := strings.CutPrefix(id, visitPropsPrefix); isVisit { // tracking.go
 		if !propKeyRe.MatchString(key) {

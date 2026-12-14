@@ -56,8 +56,14 @@ func CalculatedMetrics(list []sites.CalculatedMetric) []Metric {
 		if m.Op == sites.CalcDifference {
 			sym = " − "
 		}
+		class := ClassAggregate // the class of an operand that is not aggregate (Engine.Run checks both)
+		for _, op := range []string{m.MetricB, m.MetricA} {
+			if c := defaultCatalog().metricClass(op); c != "" && c != ClassAggregate {
+				class = c
+			}
+		}
 		out[i] = Metric{
-			ID: m.MetricID(), Name: m.Name, Unit: calcUnit(m.Format), GoodDirection: GoodNeutral,
+			ID: m.MetricID(), Name: m.Name, Unit: calcUnit(m.Format), GoodDirection: GoodNeutral, Class: class,
 			Description: "Calculated: " + m.MetricA + sym + m.MetricB + ".",
 			Details: "A calculated metric of this organization: " + m.Op + " of " + m.MetricA + " and " + m.MetricB +
 				", computed per row from the two metrics in the same query (a ratio is null where " + m.MetricB + " is 0).",

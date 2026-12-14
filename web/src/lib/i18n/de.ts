@@ -447,6 +447,7 @@ export const de: Catalog = {
   'Connected an app': 'App verbunden',
   'Declined an app': 'App abgelehnt',
   'Disconnected an app': 'App getrennt',
+  'Changed what an app may do over MCP': 'Geändert, was eine App über MCP darf',
   'App reused an authorization code': 'App hat einen Autorisierungscode wiederverwendet',
   'App reused a refresh token': 'App hat ein Refresh-Token wiederverwendet',
   'Changed security policies': 'Sicherheitsrichtlinien geändert',
@@ -460,6 +461,7 @@ export const de: Catalog = {
   'Deleted a website or app': 'Website oder App gelöscht',
   'Created an API token': 'API-Token erstellt',
   'Revoked an API token': 'API-Token widerrufen',
+  'Changed the MCP restrictions of an API token': 'MCP-Einschränkungen eines API-Tokens geändert',
   'Created an account': 'Konto angelegt',
   'Verified an email address': 'E-Mail-Adresse bestätigt',
   'Changed password': 'Passwort geändert',
@@ -969,6 +971,40 @@ export const de: Catalog = {
   'Alerts, scheduled reports and webhooks send data out.':
     'Alerts, geplante Berichte und Webhooks senden Daten nach außen.',
   'Organization state': 'Org-Zustand',
+  'Keep from AI clients': 'Von KI-Clients fernhalten',
+  'These data stay out of every MCP connection, even reports that include them. API tokens can keep more out.':
+    'Diese Daten bleiben aus jeder MCP-Verbindung heraus, auch aus Berichten, die sie enthalten. API-Tokens können weitere fernhalten.',
+  'Commerce data': 'Commerce-Daten',
+  'Orders, revenue, refunds, products and subscriptions.':
+    'Bestellungen, Umsatz, Erstattungen, Produkte und Abos.',
+  'Error texts': 'Fehlertexte',
+  'Error messages, stack traces, error types and routes.':
+    'Fehlermeldungen, Stacktraces, Fehlertypen und Routen.',
+  'MCP restricted': 'MCP eingeschränkt',
+  'MCP restrictions': 'MCP-Einschränkungen',
+  'Narrow what an AI client may do with this token over MCP. Empty fields restrict nothing beyond the access above.':
+    'Schränkt ein, was ein KI-Client mit diesem Token über MCP darf. Leere Felder schränken nichts über den Zugriff oben hinaus ein.',
+  Changes: 'Änderungen',
+  'Propose takes effect once approvals exist in adnek; until then it makes changes like Make changes.':
+    'Vorschlagen greift, sobald es Freigaben in adnek gibt; bis dahin ändert es wie „Direkt ändern“.',
+  'Default (agents propose, others make changes)':
+    'Standard (Agenten schlagen vor, andere ändern direkt)',
+  'Read only': 'Nur lesen',
+  'Propose changes': 'Änderungen vorschlagen',
+  'Make changes': 'Direkt ändern',
+  Tools: 'Tools',
+  'None ticked: all tools.': 'Nichts angehakt: alle Tools.',
+  'None ticked: {name} can use all tools the access above allows.':
+    'Nichts angehakt: {name} darf alle Tools nutzen, die der Zugriff oben erlaubt.',
+  'Websites and state': 'Websites und Zustand',
+  'Tracking setup': 'Tracking-Einrichtung',
+  'Annotations and error triage': 'Notizen und Fehler-Triage',
+  'Keep out': 'Fernhalten',
+  'Longest period per query (days)': 'Längster Zeitraum je Abfrage (Tage)',
+  'No limit': 'Kein Limit',
+  'Calls per minute': 'Aufrufe pro Minute',
+  'Calls per day': 'Aufrufe pro Tag',
+  'Changes per hour': 'Änderungen pro Stunde',
   'Members and the audit log.': 'Mitglieder und das Audit-Log.',
   Nothing: 'Nichts',
   Expired: 'Abgelaufen',

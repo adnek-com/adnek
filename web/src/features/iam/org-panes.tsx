@@ -2213,7 +2213,12 @@ function PolicyForm({ org, saved }: { org: MeOrg; saved: Policy }) {
     saved,
     persist,
   )
-  const ai = usePolicyGroup(t('AI and MCP'), ['mcp_enabled', 'mcp_scope_ceiling'], saved, persist)
+  const ai = usePolicyGroup(
+    t('AI and MCP'),
+    ['mcp_enabled', 'mcp_scope_ceiling', 'mcp_deny_classes'],
+    saved,
+    persist,
+  )
   const active = (members.data ?? []).filter((m) => !m.disabled)
   const without = active.filter((m) => !m.mfa)
   const selfWithout = me?.user && !me.user.totp && !me.user.passkeys
@@ -2332,6 +2337,11 @@ function PolicyForm({ org, saved }: { org: MeOrg; saved: Policy }) {
           onChange={(mcp_scope_ceiling) => ai.set({ mcp_scope_ceiling })}
           readOnly={readOnly}
         />
+        <McpDenyClasses
+          value={ai.form.mcp_deny_classes ?? []}
+          onChange={(mcp_deny_classes) => ai.set({ mcp_deny_classes })}
+          readOnly={readOnly}
+        />
         {actions(ai.group)}
       </Group>
     </FormPage>
@@ -2402,6 +2412,55 @@ function McpCeiling({
             disabled={a.id === 'reports' && value.includes('visits:read')}
             onChange={(on) =>
               set(a.id === 'visitors' && on ? ['stats:read', ...a.perms] : a.perms, on)
+            }
+          />
+        ))}
+      </div>
+    </Row>
+  )
+}
+
+/** Data classes the org can keep from every MCP client (mcp_deny_classes); visitor data is the ceiling's tick. */
+const MCP_DENY = ['commerce', 'error_text'] as const
+
+/** The org's denied data classes as one tick per class: ticked = no AI client reads it. */
+function McpDenyClasses({
+  value,
+  onChange,
+  readOnly,
+}: {
+  value: string[]
+  onChange: (v: string[]) => void
+  readOnly: boolean
+}) {
+  const text: Record<(typeof MCP_DENY)[number], [string, string]> = {
+    commerce: [t('Commerce data'), t('Orders, revenue, refunds, products and subscriptions.')],
+    error_text: [t('Error texts'), t('Error messages, stack traces, error types and routes.')],
+  }
+  const label = t('Keep from AI clients')
+  const description = t(
+    'These data stay out of every MCP connection, even reports that include them. API tokens can keep more out.',
+  )
+  if (readOnly) {
+    const on = MCP_DENY.filter((c) => value.includes(c)).map((c) => text[c][0])
+    return (
+      <Row label={label} description={description}>
+        <Value>{on.length ? on.join(', ') : t('Nothing')}</Value>
+      </Row>
+    )
+  }
+  return (
+    <Row label={label} description={description} stacked>
+      <div className="flex flex-col">
+        {MCP_DENY.map((c) => (
+          <CheckRow
+            key={c}
+            id={`policy-mcp-deny-${c}`}
+            label={text[c][0]}
+            description={text[c][1]}
+            checked={value.includes(c)}
+            onChange={(on) =>
+              onChange(on ? [...new Set([...value, c])].sort() : value.filter((v) => v !== c))
             }
           />
         ))}

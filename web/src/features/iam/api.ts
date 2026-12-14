@@ -38,12 +38,14 @@ export type Passkey = S['PasskeyInfo']
 export type OrgRole = NonNullable<S['UpdateMemberInputBody']['role']>
 export type SaRole = S['CreateServiceAccountInputBody']['role']
 export type SaKind = S['CreateServiceAccountInputBody']['kind']
+export type Restrictions = S['Restrictions']
 export type NewToken = {
   name: string
   scopes: string[]
   site_ids?: number[]
   expires_in_days?: number
   never_expires?: boolean
+  restrictions?: Restrictions
 }
 
 /** Resolves a call without a response body (204/202) or throws ApiError. */
@@ -665,6 +667,8 @@ export interface ConsentDecision {
   scopes: string[]
   site_ids: number[] | null
   duration_days: number
+  /** MCP toolsets the app may use; empty = all (authz.Restrictions). */
+  toolsets?: string[]
 }
 
 async function oauthJson<T>(res: Response): Promise<T> {

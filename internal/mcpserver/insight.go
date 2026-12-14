@@ -208,7 +208,7 @@ func (t tools) aggScope(ctx context.Context, req *mcp.CallToolRequest, id uint32
 	if list, _, err = t.expand(ctx, p, list); err != nil {
 		return p, site, semantic.Scope{}, err
 	}
-	scope := semantic.Scope{OrgID: site.OrgID}
+	scope := restrict(p, semantic.Scope{OrgID: site.OrgID})
 	for _, s := range list {
 		scope.SiteIDs = append(scope.SiteIDs, s.ID)
 	}

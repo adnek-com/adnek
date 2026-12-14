@@ -186,6 +186,7 @@ func (db *DB) ListTokens(ctx context.Context, f iam.TokenFilter) ([]iam.Token, e
 			ID: r.ID, OrgID: uint32(r.OrgID), Name: r.Name, Kind: r.Kind, UserID: r.UserID, ServiceAccountID: r.ServiceAccountID,
 			LegacyScopes: r.Scopes, Scopes: perms(r.ScopesV2), SiteIDs: uint32s(r.SiteIds), Last4: r.Last4, CreatedBy: r.CreatedBy,
 			CreatedAt: r.CreatedAt, LastUsedAt: r.LastUsedAt, ExpiresAt: r.ExpiresAt,
+			Restrictions: restrictionsOf(r.Restrictions),
 		}
 	}
 	return out, nil
@@ -408,7 +409,32 @@ func (db *DB) UpdateOrgPolicy(ctx context.Context, orgID uint32, p authz.OrgPoli
 		OrgID: oid, MfaRequired: p.MFARequired, SessionIdleMinutes: int32(p.SessionIdleMinutes), SessionMaxHours: int32(p.SessionMaxHours), //nolint:gosec // bounded by iam
 		TokenMaxDays: int32(p.TokenMaxDays), AllowNonExpiringTokens: p.AllowNonExpiringTokens, McpEnabled: p.MCPEnabled, //nolint:gosec // bounded by iam
 		McpScopeCeiling: strs(p.MCPScopeCeiling),
+		McpDenyClasses:  nonNil(p.MCPDenyClasses),
 		UpdatedBy:       nullID(updatedBy),
 	})
 	return one("update policy", n, err)
+}
+
+// SetTokenRestrictions replaces the restrictions of a live token of org orgID (row-level security: that org; the caller
+// checked the token is the actor's own or one of a service account it manages).
+func (db *DB) SetTokenRestrictions(ctx context.Context, orgID uint32, id int64, r authz.Restrictions) error {
+	oid, err := orgID32(orgID)
+	if err != nil {
+		return err
+	}
+	n, err := db.q.SetTokenRestrictions(authz.WithTenant(ctx, orgID), pgdb.SetTokenRestrictionsParams{OrgID: oid, ID: id, Restrictions: restrictionsJSON(r)})
+	return one("set token restrictions", n, err)
+}
+
+// restrictionsJSON encodes credential restrictions for the restrictions jsonb columns (migration 00108).
+func restrictionsJSON(r authz.Restrictions) []byte {
+	b, _ := json.Marshal(r) // plain struct, cannot fail
+	return b
+}
+
+// restrictionsOf decodes a restrictions column (written only by restrictionsJSON).
+func restrictionsOf(b []byte) authz.Restrictions {
+	var r authz.Restrictions
+	_ = json.Unmarshal(b, &r)
+	return r
 }

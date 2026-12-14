@@ -41,6 +41,7 @@ func (e *Engine) Run(ctx context.Context, s Scope, q Query) (*Result, error) {
 	if q.CompareFrom != "" || q.CompareTo != "" { // the query twice, second result as Comparison (compare.go)
 		return e.runCompared(ctx, s, q)
 	}
+	q = s.withRowFilter(q)                                                // before the checks: a scope's row filter is part of every query it runs
 	cat, err := e.rulesCatalog(ctx, s.OrgID, e.catalogFor(s.OrgID, q), q) // network.go, channels.go
 	if err != nil {
 		return nil, err
@@ -55,6 +56,9 @@ func (e *Engine) Run(ctx context.Context, s Scope, q Query) (*Result, error) {
 	}
 	qx := q // the metric ids with the operands of calculated metrics, for the checks below
 	qx.Metrics = withOperands(q.Metrics, calcs)
+	if err := cat.checkClasses(s, qx); err != nil { // the operands of calculated metrics
+		return nil, err
+	}
 	if err := e.checkCurrency(ctx, qx); err != nil {
 		return nil, err
 	}

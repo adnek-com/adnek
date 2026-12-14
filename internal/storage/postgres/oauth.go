@@ -81,7 +81,7 @@ func (db *DB) CreateOAuthCode(ctx context.Context, c oauth.Code) error {
 	return iamErr("create oauth code", db.q.CreateOAuthCode(ctx, pgdb.CreateOAuthCodeParams{
 		CodeHash: c.Hash, ClientID: c.ClientID, UserID: c.UserID, OrgID: oid, RedirectUri: c.RedirectURI,
 		CodeChallenge: c.CodeChallenge, Resource: c.Resource, Scopes: strs(c.Scopes), SiteIds: siteIDs32(c.SiteIDs),
-		RefreshDays: int32(c.RefreshDays), ExpiresAt: c.ExpiresAt,
+		RefreshDays: int32(c.RefreshDays), ExpiresAt: c.ExpiresAt, Restrictions: restrictionsJSON(c.Restrictions),
 	}))
 }
 
@@ -103,6 +103,7 @@ func (db *DB) OAuthCode(ctx context.Context, hash []byte) (oauth.Code, error) {
 		Hash: r.CodeHash, ClientID: r.ClientID, UserID: r.UserID, OrgID: uint32(r.OrgID), RedirectURI: r.RedirectUri,
 		CodeChallenge: r.CodeChallenge, Resource: r.Resource, Scopes: perms(r.Scopes), SiteIDs: siteIDsU(r.SiteIds),
 		RefreshDays: int(r.RefreshDays), ExpiresAt: r.ExpiresAt, UsedAt: r.UsedAt, GrantID: r.GrantID.Int64,
+		Restrictions: restrictionsOf(r.Restrictions),
 	}, nil
 }
 
@@ -134,6 +135,7 @@ func (db *DB) RedeemOAuthCode(ctx context.Context, codeHash []byte, g oauth.Gran
 		r, err := q.CreateOAuthGrant(ctx, pgdb.CreateOAuthGrantParams{
 			OrgID: oid, UserID: g.UserID, ClientID: g.ClientID, Resource: g.Resource, Scopes: strs(g.Scopes),
 			SiteIds: siteIDs32(g.SiteIDs), RefreshDays: int32(g.RefreshDays), ExpiresAt: g.ExpiresAt,
+			Restrictions: restrictionsJSON(g.Restrictions),
 		})
 		if err != nil {
 			return iamErr("create oauth grant", err)
@@ -171,7 +173,7 @@ func (db *DB) OAuthToken(ctx context.Context, hash []byte) (oauth.Token, oauth.G
 		oauth.Grant{
 			ID: r.GrantID, OrgID: uint32(r.OrgID), UserID: r.UserID, ClientID: r.ClientID, Resource: r.Resource,
 			Scopes: perms(r.Scopes), SiteIDs: siteIDsU(r.SiteIds), RefreshDays: int(r.RefreshDays), CreatedAt: r.CreatedAt,
-			LastUsedAt: r.LastUsedAt, ExpiresAt: r.GrantExpiresAt, RevokedAt: r.RevokedAt,
+			LastUsedAt: r.LastUsedAt, ExpiresAt: r.GrantExpiresAt, RevokedAt: r.RevokedAt, Restrictions: restrictionsOf(r.Restrictions),
 		}, nil
 }
 
@@ -237,6 +239,7 @@ func (db *DB) ListUserOAuthGrants(ctx context.Context, userID int64) ([]oauth.Us
 			ID: r.ID, OrgID: uint32(r.OrgID), OrgName: r.OrgName, ClientID: r.ClientID, ClientName: r.ClientName,
 			Registration: r.Registration, LogoURI: r.LogoUri.String, Resource: r.Resource, Scopes: perms(r.Scopes),
 			SiteIDs: siteIDsU(r.SiteIds), CreatedAt: r.CreatedAt, LastUsedAt: r.LastUsedAt, ExpiresAt: r.ExpiresAt,
+			Restrictions: restrictionsOf(r.Restrictions),
 		}
 	}
 	return out, nil
@@ -245,4 +248,11 @@ func (db *DB) ListUserOAuthGrants(ctx context.Context, userID int64) ([]oauth.Us
 func (db *DB) RevokeUserOAuthGrant(ctx context.Context, userID, id int64) error {
 	n, err := db.q.RevokeUserOAuthGrant(ownCredentials(ctx), pgdb.RevokeUserOAuthGrantParams{UserID: userID, ID: id})
 	return one("revoke oauth grant", n, err)
+}
+
+// SetUserOAuthGrantRestrictions replaces the restrictions of one of the user's live grants (/me).
+func (db *DB) SetUserOAuthGrantRestrictions(ctx context.Context, userID, id int64, r authz.Restrictions) error {
+	n, err := db.q.SetUserOAuthGrantRestrictions(ownCredentials(ctx), pgdb.SetUserOAuthGrantRestrictionsParams{
+		UserID: userID, ID: id, Restrictions: restrictionsJSON(r)})
+	return one("set oauth grant restrictions", n, err)
 }

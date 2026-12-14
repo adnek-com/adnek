@@ -21,7 +21,7 @@ func engagementDimensions() []Dimension {
 		hours[i] = strconv.Itoa(100 + i)[1:] // 00 … 23
 	}
 	vd := func(id, name, desc, details, expr string, values []string) Dimension {
-		return Dimension{ID: id, Name: name, Description: desc, Type: "string", session: true, visit: expr, Values: values,
+		return Dimension{ID: id, Name: name, Description: desc, Type: "string", Class: ClassAggregate, session: true, visit: expr, Values: values,
 			Details: details + " Visit-level, computed per visit at query time: combines with visit-level dimensions and metrics only."}
 	}
 	const cookieless = " Cookieless visitor ids rotate daily, so a cookieless visitor is returning only within the same day; " +

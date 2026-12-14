@@ -95,6 +95,7 @@ type PolicyFields struct {
 	AllowNonExpiringTokens bool     `json:"allow_non_expiring_tokens" doc:"Service tokens may never expire"`
 	MCPEnabled             bool     `json:"mcp_enabled" doc:"MCP clients may connect, with any credential: OAuth, personal and service tokens, stdio"`
 	MCPScopeCeiling        []string `json:"mcp_scope_ceiling" required:"false" nullable:"false" doc:"The most any MCP client may do, whatever its credential (OAuth, personal or service token, stdio): permission strings, hierarchy-aware like token scopes, e.g. stats:read (reports), visits:read (visitor-level data), config:write (goals, funnels, segments, dashboards, annotations), sites:create, sites:manage, alerts:write, members:read, audit:read. New organizations: [stats:read]. Omitted in a PUT = unchanged."`
+	MCPDenyClasses         []string `json:"mcp_deny_classes" required:"false" nullable:"false" doc:"Data classes no MCP client may read, whatever its credential and the ceiling: visitor (single visits and visitor-level dimensions), commerce (orders, revenue, refunds, products, subscriptions), error_text (error messages, stack traces, error type names and routes). Default none. Omitted in a PUT = unchanged."`
 }
 
 func policyFields(p authz.OrgPolicy) PolicyFields {
@@ -104,7 +105,7 @@ func policyFields(p authz.OrgPolicy) PolicyFields {
 	}
 	return PolicyFields{MFARequired: p.MFARequired, SessionIdleMinutes: p.SessionIdleMinutes, SessionMaxHours: p.SessionMaxHours,
 		TokenMaxDays: p.TokenMaxDays, AllowNonExpiringTokens: p.AllowNonExpiringTokens, MCPEnabled: p.MCPEnabled,
-		MCPScopeCeiling: ceiling}
+		MCPScopeCeiling: ceiling, MCPDenyClasses: append([]string{}, p.MCPDenyClasses...)}
 }
 
 // roleDescriptions are the role picker texts (§3.1).
@@ -663,6 +664,26 @@ func registerOrgs(api huma.API, h *handlers) {
 	})
 
 	huma.Register(api, op(huma.Operation{
+		OperationID: "updateServiceAccountToken", Method: http.MethodPatch, Path: "/api/v1/orgs/{org_id}/service-accounts/{id}/tokens/{token_id}",
+		Summary: "Change the MCP restrictions of a service token", Tags: []string{"service-accounts"},
+		Description: "Replaces the token's restrictions (toolsets, denied data classes, write mode, longest period, request limits); " +
+			"they only narrow its scopes over MCP. An agent account's token without a write mode gets propose. Session only, step-up.",
+	}, string(authz.ServiceAccountsManage), true), func(ctx context.Context, in *UpdateServiceTokenInput) (*TokenOutput, error) {
+		p, err := h.require(ctx, authz.ServiceAccountsManage, org(in.OrgID), authz.Sensitive)
+		if err != nil {
+			return nil, err
+		}
+		if err := h.needIAM(); err != nil {
+			return nil, err
+		}
+		list, err := h.o.IAM.ListTokens(ctx, iam.TokenFilter{OrgID: in.OrgID, ServiceAccountID: in.ID})
+		if err != nil {
+			return nil, iamError(ctx, err)
+		}
+		return h.setRestrictions(ctx, p, list, in.TokenID, in.Body.Restrictions)
+	})
+
+	huma.Register(api, op(huma.Operation{
 		OperationID: "revokeServiceAccountToken", Method: http.MethodDelete, Path: "/api/v1/orgs/{org_id}/service-accounts/{id}/tokens/{token_id}",
 		DefaultStatus: http.StatusNoContent, Summary: "Revoke a service token", Tags: []string{"service-accounts"},
 	}, string(authz.ServiceAccountsManage), false), func(ctx context.Context, in *ServiceTokenInput) (*struct{}, error) {
@@ -748,12 +769,18 @@ func registerOrgs(api huma.API, h *handlers) {
 		for _, c := range b.MCPScopeCeiling {
 			pol.MCPScopeCeiling = append(pol.MCPScopeCeiling, authz.Permission(c))
 		}
-		if b.MCPScopeCeiling == nil { // omitted: unchanged
+		pol.MCPDenyClasses = b.MCPDenyClasses
+		if b.MCPScopeCeiling == nil || b.MCPDenyClasses == nil { // omitted: unchanged
 			cur, err := h.o.IAM.Policy(ctx, in.OrgID)
 			if err != nil {
 				return nil, iamError(ctx, err)
 			}
-			pol.MCPScopeCeiling = cur.MCPScopeCeiling
+			if b.MCPScopeCeiling == nil {
+				pol.MCPScopeCeiling = cur.MCPScopeCeiling
+			}
+			if b.MCPDenyClasses == nil {
+				pol.MCPDenyClasses = cur.MCPDenyClasses
+			}
 		}
 		if err := h.o.IAM.UpdatePolicy(ctx, p, in.OrgID, pol); err != nil {
 			return nil, iamError(ctx, err)
@@ -1022,6 +1049,12 @@ type (
 		OrgID   uint32 `path:"org_id"`
 		ID      int64  `path:"id"`
 		TokenID int64  `path:"token_id"`
+	}
+	UpdateServiceTokenInput struct {
+		OrgID   uint32 `path:"org_id"`
+		ID      int64  `path:"id"`
+		TokenID int64  `path:"token_id"`
+		Body    RestrictionsBody
 	}
 	PolicyOutput struct {
 		Body PolicyFields

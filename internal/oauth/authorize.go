@@ -388,6 +388,7 @@ type Decision struct {
 	Scopes       []authz.Permission `json:"scopes"`
 	SiteIDs      []uint32           `json:"site_ids"` // null = all sites I can access
 	DurationDays int                `json:"duration_days"`
+	Toolsets     []string           `json:"toolsets"` // MCP toolsets the app may use; empty = all (authz.Restrictions)
 }
 
 // handleDecision records the user's decision and answers {"redirect_to": ...} with a code or an error for the
@@ -429,6 +430,9 @@ func (s *Server) handleDecision(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ev.Action, ev.Details["granted"], ev.Details["site_ids"] = "oauth.consent_granted", c.Scopes, c.SiteIDs
+	if len(c.Restrictions.Toolsets) > 0 {
+		ev.Details["toolsets"] = c.Restrictions.Toolsets
+	}
 	s.audit(r.Context(), r, ev)
 	writeJSON(w, http.StatusOK, map[string]string{"redirect_to": s.redirectURL(ar, url.Values{"code": {code}})})
 }
@@ -462,6 +466,10 @@ func (s *Server) consent(r *http.Request, p authz.Principal, ar *authRequest, d 
 	if !slices.Contains(durations, d.DurationDays) {
 		return "", Code{}, "duration must be 1, 30 or 90 days", nil
 	}
+	restr := authz.Restrictions{Toolsets: d.Toolsets}
+	if err := restr.Validate(); err != nil {
+		return "", Code{}, err.Error(), nil
+	}
 	if d.SiteIDs != nil {
 		if len(d.SiteIDs) == 0 {
 			return "", Code{}, "select at least one site", nil
@@ -482,7 +490,7 @@ func (s *Server) consent(r *http.Request, p authz.Principal, ar *authRequest, d 
 	c := Code{
 		Hash: sha(code), ClientID: ar.client.ID, UserID: p.UserID, OrgID: d.OrgID, RedirectURI: ar.redirectURI,
 		CodeChallenge: ar.challenge, Resource: ar.resource, Scopes: scopes, SiteIDs: d.SiteIDs,
-		RefreshDays: d.DurationDays, ExpiresAt: s.now().Add(CodeTTL),
+		RefreshDays: d.DurationDays, ExpiresAt: s.now().Add(CodeTTL), Restrictions: restr,
 	}
 	// The org the user chose (validated above): row-level security on oauth_codes (migration 00047).
 	if err := s.d.Store.CreateOAuthCode(authz.WithTenant(r.Context(), d.OrgID), c); err != nil {

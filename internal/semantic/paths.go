@@ -232,7 +232,7 @@ func (e *Engine) Paths(ctx context.Context, s Scope, q PathsQuery) (*Paths, erro
 	if s.OrgID == 0 || len(s.SiteIDs) == 0 {
 		return nil, invalid("site_ids is required")
 	}
-	if err := e.cat.check(s, Query{SiteIDs: s.SiteIDs, Filters: q.Filters}); err != nil {
+	if err := e.cat.check(s, Query{SiteIDs: s.SiteIDs, From: q.From, To: q.To, Timezone: q.Timezone, Filters: q.Filters}); err != nil {
 		return nil, err
 	}
 	cat, err := e.rulesCatalog(ctx, s.OrgID, e.catalogFor(s.OrgID, Query{}), Query{Filters: q.Filters})

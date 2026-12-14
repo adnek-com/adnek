@@ -24,7 +24,7 @@ func ecommerceMetrics() []Metric {
 	const currency = " In the site currency; sites with different currencies are only queried per site (dimension site)."
 	return []Metric{
 		{
-			ID: "revenue", Name: "Revenue", Unit: UnitCurrency, GoodDirection: GoodUp,
+			ID: "revenue", Name: "Revenue", Unit: UnitCurrency, GoodDirection: GoodUp, Class: ClassCommerce,
 			Description: "Order revenue in the site currency.",
 			Details: "Sum of the revenue (grand total) of all orders, minus their refunds: a refund lowers the revenue of its order's day, visit and channel." + currency +
 				" Orders in other currencies count converted with the ECB reference rate of their day." +
@@ -32,70 +32,70 @@ func ecommerceMetrics() []Metric {
 			expr: orderRevenue, sessionExpr: "toFloat64(sum(s_rev))", itemExpr: "toFloat64(sumIf(toDecimal128(price, 4) * quantity, kind = 'order'))",
 		},
 		{
-			ID: "refunds", Name: "Refunds", Unit: UnitCount, GoodDirection: GoodDown,
+			ID: "refunds", Name: "Refunds", Unit: UnitCount, GoodDirection: GoodDown, Class: ClassCommerce,
 			Description: "Refunds booked against orders.",
 			Details: "Refunds sent with type refund for a stored order, counted on the day of their order (not the day of the refund). " +
 				"Per action: not combinable with visit-level metrics.",
 			expr: "countIf(type = 'refund')",
 		},
 		{
-			ID: "refunded_revenue", Name: "Refunded revenue", Unit: UnitCurrency, GoodDirection: GoodDown,
+			ID: "refunded_revenue", Name: "Refunded revenue", Unit: UnitCurrency, GoodDirection: GoodDown, Class: ClassCommerce,
 			Description: "Order revenue refunded, in the site currency.",
 			Details: "Sum of the refunded amounts, counted on the day of their order; revenue is already net of them." + currency +
 				" Per action: not combinable with visit-level metrics.",
 			expr: "toFloat64(-sumIf(revenue, type = 'refund'))",
 		},
 		{
-			ID: "orders", Name: "Orders", Unit: UnitCount, GoodDirection: GoodUp,
+			ID: "orders", Name: "Orders", Unit: UnitCount, GoodDirection: GoodUp, Class: ClassCommerce,
 			Description: "Number of ecommerce orders.",
 			Details: "Orders tracked with type order (or Matomo's ec_id). A re-sent order (same site and order id) is counted once. " +
 				"Under product dimensions: orders containing the product.",
 			expr: "countIf(type = 'order')", sessionExpr: "sum(s_ord)", itemExpr: "uniqExactIf(order_id, kind = 'order')",
 		},
 		{
-			ID: "average_order_value", Name: "Avg. order value", Unit: UnitCurrency, GoodDirection: GoodUp,
+			ID: "average_order_value", Name: "Avg. order value", Unit: UnitCurrency, GoodDirection: GoodUp, Class: ClassCommerce,
 			Description: "Revenue per order.",
 			Details:     "Revenue divided by orders, rounded to 2 decimals; empty without orders." + currency,
 			expr:        "round(" + orderRevenue + " / countIf(type = 'order'), 2)", sessionExpr: "round(toFloat64(sum(s_rev)) / sum(s_ord), 2)",
 		},
 		{
-			ID: "ecommerce_conversion_rate", Name: "Ecommerce conversion rate", Unit: UnitPercent, GoodDirection: GoodUp,
+			ID: "ecommerce_conversion_rate", Name: "Ecommerce conversion rate", Unit: UnitPercent, GoodDirection: GoodUp, Class: ClassCommerce,
 			Description: "Share of visits with an order.",
 			Details:     "Visits with at least one order divided by all visits, in percent, rounded to 1 decimal." + visitLevel,
 			sessionExpr: "round(100 * countIf(s_ord > 0) / count(), 1)",
 		},
 		{
-			ID: "abandoned_carts", Name: "Abandoned carts", Unit: UnitCount, GoodDirection: GoodDown,
+			ID: "abandoned_carts", Name: "Abandoned carts", Unit: UnitCount, GoodDirection: GoodDown, Class: ClassCommerce,
 			Description: "Visits that updated a cart but did not order.",
 			Details:     "Visits with at least one cart update (cart_update, Matomo idgoal=0 without ec_id) and no order." + visitLevel,
 			sessionExpr: "countIf(s_cart > 0 AND s_ord = 0)",
 		},
 		{
-			ID: "revenue_per_visit", Name: "Revenue per visit", Unit: UnitCurrency, GoodDirection: GoodUp,
+			ID: "revenue_per_visit", Name: "Revenue per visit", Unit: UnitCurrency, GoodDirection: GoodUp, Class: ClassCommerce,
 			Description: "Order revenue divided by visits.",
 			Details:     "Revenue of the visits' orders divided by the number of visits, rounded to 2 decimals." + currency + visitLevel,
 			sessionExpr: "round(toFloat64(sum(s_rev)) / count(), 2)",
 		},
 		{
-			ID: "cart_visits", Name: "Visits with cart", Unit: UnitCount, GoodDirection: GoodUp,
+			ID: "cart_visits", Name: "Visits with cart", Unit: UnitCount, GoodDirection: GoodUp, Class: ClassCommerce,
 			Description: "Visits with at least one cart update.",
 			Details:     "First step of the cart to order funnel; visits with cart minus visits with order is about abandoned_carts." + visitLevel,
 			sessionExpr: "countIf(s_cart > 0)",
 		},
 		{
-			ID: "order_visits", Name: "Visits with order", Unit: UnitCount, GoodDirection: GoodUp,
+			ID: "order_visits", Name: "Visits with order", Unit: UnitCount, GoodDirection: GoodUp, Class: ClassCommerce,
 			Description: "Visits with at least one order.",
 			Details:     "Numerator of ecommerce_conversion_rate." + visitLevel,
 			sessionExpr: "countIf(s_ord > 0)",
 		},
 		{
-			ID: "products_sold", Name: "Products sold", Unit: UnitCount, GoodDirection: GoodUp,
+			ID: "products_sold", Name: "Products sold", Unit: UnitCount, GoodDirection: GoodUp, Class: ClassCommerce,
 			Description: "Units sold: the summed quantity of ordered items.",
 			Details:     "Item metric: combines only with orders, revenue, product_views, product dimensions, site and an interval.",
 			itemExpr:    "sumIf(quantity, kind = 'order')",
 		},
 		{
-			ID: "product_views", Name: "Product views", Unit: UnitCount, GoodDirection: GoodUp,
+			ID: "product_views", Name: "Product views", Unit: UnitCount, GoodDirection: GoodUp, Class: ClassCommerce,
 			Description: "Views of product pages.",
 			Details:     "Tracked with product_view (or Matomo's setEcommerceView). Item metric: same combination rules as products_sold.",
 			itemExpr:    "countIf(kind = 'view')",
@@ -105,7 +105,7 @@ func ecommerceMetrics() []Metric {
 
 func ecommerceDimensions() []Dimension {
 	item := func(id, name, desc, col string) Dimension {
-		return Dimension{ID: id, Name: name, Description: desc, Type: "string", column: col, item: true,
+		return Dimension{ID: id, Name: name, Description: desc, Type: "string", Class: ClassCommerce, column: col, item: true,
 			Details: "Product dimension: reads ordered, carted and viewed items. Combines only with revenue, orders, products_sold, product_views, site and an interval."}
 	}
 	return []Dimension{

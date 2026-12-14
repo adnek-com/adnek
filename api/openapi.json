@@ -1899,6 +1899,10 @@
             "minimum": 1,
             "type": "integer"
           },
+          "restrictions": {
+            "$ref": "#/components/schemas/Restrictions",
+            "description": "Narrow the token over MCP; omit for none. Agent service accounts default to write_mode propose."
+          },
           "scopes": {
             "description": "Permission strings, e.g. stats:read, config:write; at most what the owner holds",
             "items": {
@@ -1988,6 +1992,10 @@
           "never_expires": {
             "description": "Only if the organization allows non-expiring tokens",
             "type": "boolean"
+          },
+          "restrictions": {
+            "$ref": "#/components/schemas/Restrictions",
+            "description": "Narrow the token over MCP; omit for none. Agent service accounts default to write_mode propose."
           },
           "scopes": {
             "description": "Permission strings, e.g. stats:read, config:write; at most what the owner holds",
@@ -2281,6 +2289,10 @@
             "minimum": 0,
             "type": "integer"
           },
+          "restrictions": {
+            "$ref": "#/components/schemas/Restrictions",
+            "description": "What the token may do over MCP, on top of its scopes (toolsets, denied data classes, write mode, longest period, request limits)"
+          },
           "scopes": {
             "items": {
               "type": "string"
@@ -2324,7 +2336,8 @@
           "site_ids",
           "created_at",
           "last_used_at",
-          "expires_at"
+          "expires_at",
+          "restrictions"
         ],
         "type": "object"
       },
@@ -3256,6 +3269,16 @@
       "Dimension": {
         "additionalProperties": false,
         "properties": {
+          "class": {
+            "description": "Data class (scope.go): visitor = identifies visitors, commerce = products, error_text = text of reported errors; an MCP client whose organization or credential denies the class cannot query it.",
+            "enum": [
+              "aggregate",
+              "visitor",
+              "commerce",
+              "error_text"
+            ],
+            "type": "string"
+          },
           "description": {
             "description": "Short plain-language definition (max 120 characters).",
             "type": "string"
@@ -3298,7 +3321,8 @@
           "description",
           "details",
           "type",
-          "sensitivity"
+          "sensitivity",
+          "class"
         ],
         "type": "object"
       },
@@ -6083,6 +6107,30 @@
         ],
         "type": "object"
       },
+      "Limits": {
+        "additionalProperties": false,
+        "properties": {
+          "per_day": {
+            "description": "Tool calls per day (24 h); 0 = no limit of its own.",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "per_min": {
+            "description": "Tool calls per minute; 0 = no limit of its own.",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "writes_per_hour": {
+            "description": "Calls of write tools per hour; 0 = no limit of its own.",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
       "LoginInputBody": {
         "additionalProperties": false,
         "properties": {
@@ -6519,6 +6567,16 @@
       "Metric": {
         "additionalProperties": false,
         "properties": {
+          "class": {
+            "description": "Data class (scope.go): commerce = orders, revenue, refunds; an MCP client whose organization or credential denies the class cannot query it.",
+            "enum": [
+              "aggregate",
+              "visitor",
+              "commerce",
+              "error_text"
+            ],
+            "type": "string"
+          },
           "description": {
             "description": "Short plain-language definition (max 120 characters).",
             "type": "string"
@@ -6561,7 +6619,8 @@
           "description",
           "details",
           "unit",
-          "good_direction"
+          "good_direction",
+          "class"
         ],
         "type": "object"
       },
@@ -6753,6 +6812,10 @@
             "description": "What the app can call: {base}/mcp or {base}/api/v1",
             "type": "string"
           },
+          "restrictions": {
+            "$ref": "#/components/schemas/Restrictions",
+            "description": "What the app may do over MCP, on top of its scopes; write_mode empty = direct"
+          },
           "scopes": {
             "items": {
               "type": "string"
@@ -6785,7 +6848,8 @@
           "site_ids",
           "created_at",
           "last_used_at",
-          "expires_at"
+          "expires_at",
+          "restrictions"
         ],
         "type": "object"
       },
@@ -7538,6 +7602,13 @@
           "allow_non_expiring_tokens": {
             "description": "Service tokens may never expire",
             "type": "boolean"
+          },
+          "mcp_deny_classes": {
+            "description": "Data classes no MCP client may read, whatever its credential and the ceiling: visitor (single visits and visitor-level dimensions), commerce (orders, revenue, refunds, products, subscriptions), error_text (error messages, stack traces, error type names and routes). Default none. Omitted in a PUT = unchanged.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
           },
           "mcp_enabled": {
             "description": "MCP clients may connect, with any credential: OAuth, personal and service tokens, stdio",
@@ -9274,6 +9345,65 @@
         "required": [
           "token",
           "password"
+        ],
+        "type": "object"
+      },
+      "Restrictions": {
+        "additionalProperties": false,
+        "properties": {
+          "deny_classes": {
+            "description": "Data classes this credential cannot read over MCP, on top of the organization's: visitor, commerce (orders, revenue, subscriptions), error_text (error messages, stack traces).",
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "limits": {
+            "$ref": "#/components/schemas/Limits",
+            "description": "Request budgets of this credential over MCP."
+          },
+          "max_range_days": {
+            "description": "Longest period one query may cover, in days; 0 = no limit of its own.",
+            "format": "int64",
+            "maximum": 3660,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "toolsets": {
+            "description": "Only the tools of these toolsets (reporting, state, config, tracking, insights, agent) are listed and callable; empty = all.",
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "write_mode": {
+            "description": "read: no write tools. propose and direct are stored now; propose turns confirmed changes into approvals once MCP write tiers exist, until then it behaves like direct. Empty = the default: propose for agent service accounts, direct otherwise.",
+            "enum": [
+              "read",
+              "propose",
+              "direct"
+            ],
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "RestrictionsBody": {
+        "additionalProperties": false,
+        "properties": {
+          "restrictions": {
+            "$ref": "#/components/schemas/Restrictions",
+            "description": "The complete new restrictions; {} restricts nothing beyond the scopes."
+          }
+        },
+        "required": [
+          "restrictions"
         ],
         "type": "object"
       },
@@ -11450,6 +11580,10 @@
             "minimum": 0,
             "type": "integer"
           },
+          "restrictions": {
+            "$ref": "#/components/schemas/Restrictions",
+            "description": "What the token may do over MCP, on top of its scopes (toolsets, denied data classes, write mode, longest period, request limits)"
+          },
           "scopes": {
             "items": {
               "type": "string"
@@ -11488,7 +11622,8 @@
           "site_ids",
           "created_at",
           "last_used_at",
-          "expires_at"
+          "expires_at",
+          "restrictions"
         ],
         "type": "object"
       },
@@ -15520,6 +15655,56 @@
           "account"
         ],
         "x-adnek-permission": "account"
+      },
+      "patch": {
+        "description": "Replaces the grant's restrictions (toolsets, denied data classes, write mode, longest period, request limits); they only narrow its scopes and apply from the app's next request.",
+        "operationId": "updateMyOAuthGrant",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RestrictionsBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Change what a connected app may do over MCP",
+        "tags": [
+          "account"
+        ],
+        "x-adnek-permission": "account"
       }
     },
     "/api/v1/me/passkeys": {
@@ -16149,6 +16334,63 @@
           }
         ],
         "summary": "Revoke a personal token",
+        "tags": [
+          "account"
+        ],
+        "x-adnek-permission": "account"
+      },
+      "patch": {
+        "description": "Replaces the token's restrictions (toolsets, denied data classes, write mode, longest period, request limits). They only narrow what the token's scopes allow, and apply when it is used over MCP. Step-up required.",
+        "operationId": "updateMyToken",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RestrictionsBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TokenInfo"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Change the MCP restrictions of a personal token",
         "tags": [
           "account"
         ],
@@ -19729,6 +19971,82 @@
           }
         ],
         "summary": "Revoke a service token",
+        "tags": [
+          "service-accounts"
+        ],
+        "x-adnek-permission": "service_accounts:manage"
+      },
+      "patch": {
+        "description": "Replaces the token's restrictions (toolsets, denied data classes, write mode, longest period, request limits); they only narrow its scopes over MCP. An agent account's token without a write mode gets propose. Session only, step-up.",
+        "operationId": "updateServiceAccountToken",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "format": "int32",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "token_id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RestrictionsBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TokenInfo"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Change the MCP restrictions of a service token",
         "tags": [
           "service-accounts"
         ],

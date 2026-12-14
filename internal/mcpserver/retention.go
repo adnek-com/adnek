@@ -35,8 +35,8 @@ func (t tools) getRetention(ctx context.Context, req *mcp.CallToolRequest, in Re
 	if q.Timezone == "" {
 		q.Timezone = s.Timezone
 	}
-	scope := semantic.Scope{OrgID: s.OrgID, SiteIDs: []uint32{s.ID},
-		VisitorLevel: authz.VisitorLevel(p, authz.Site(s.OrgID, s.ID, s.VisitorLogEnabled))}
+	scope := restrict(p, semantic.Scope{OrgID: s.OrgID, SiteIDs: []uint32{s.ID},
+		VisitorLevel: authz.VisitorLevel(p, authz.Site(s.OrgID, s.ID, s.VisitorLogEnabled))})
 	members, group, err := t.expand(ctx, p, list) // a group: its members, aggregates only
 	if err != nil {
 		return nil, semantic.RetentionResult{}, err

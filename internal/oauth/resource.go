@@ -141,7 +141,8 @@ func (s *Server) VerifyToken(ctx context.Context, plaintext, resource string) (a
 	}
 	return authz.Principal{
 		Kind: authz.KindUser, UserID: g.UserID, OrgID: g.OrgID, AuthMethod: "token", AAL: aal,
-		Cred:   authz.Credential{Type: authz.CredOAuth, ID: g.ID, Scopes: scopes, SiteIDs: g.SiteIDs, ClientID: g.ClientID, Resource: g.Resource},
+		Cred: authz.Credential{Type: authz.CredOAuth, ID: g.ID, Scopes: scopes, SiteIDs: g.SiteIDs, ClientID: g.ClientID, Resource: g.Resource,
+			Restrictions: g.Restrictions},
 		Grants: grants, Policies: pols,
 	}, nil
 }

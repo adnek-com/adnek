@@ -9,6 +9,21 @@ breaking changes; they are listed under **Changed** or **Removed** with what to 
 
 ### Added
 
+- **MCP data classes and restrictions** ([docs/api-and-mcp.md](docs/api-and-mcp.md#mcp-connect-claude-chatgpt-and-other-ai-clients)).
+  Every metric and dimension now has a `class` in the catalog (`aggregate`, `visitor`, `commerce` for orders, revenue,
+  refunds, products and subscriptions, `error_text` for error messages, stack traces, error types and routes). The new
+  organization policy *Keep from AI clients* (`mcp_deny_classes`, Postgres migration 00107; owners, with a fresh
+  sign-in) keeps classes out of every MCP connection: their tools are hidden and refused, `query` and the analyses
+  refuse their metrics and dimensions, `get_catalog` leaves them out. Tokens and OAuth connections take MCP
+  restrictions (Postgres migration 00108): `toolsets`, `deny_classes`, `write_mode` (`read` hides write tools;
+  `propose`, the default for agent service accounts, and `direct` take effect with MCP approvals and behave like
+  `direct` until then), `max_range_days` and call `limits` per minute, day and writes per hour. Set them in the token
+  dialog (*MCP restrictions*) or with `restrictions` on token creation, change them with the new
+  `PATCH /api/v1/me/tokens/{id}`, `PATCH /api/v1/orgs/{org_id}/service-accounts/{id}/tokens/{token_id}` and
+  `PATCH /api/v1/me/oauth-grants/{id}`; the OAuth consent screen offers the toolsets.
+  Classes and restrictions apply over MCP only; data access through REST and the web UI is unchanged.
+- **`/mcp/readonly`**: the MCP endpoint for agents that should only read. Same tokens and OAuth connections as `/mcp`,
+  but only read tools are listed and callable, whatever the credential allows.
 - **MCP state, digest and install tools** ([docs/api-and-mcp.md](docs/api-and-mcp.md#mcp-connect-claude-chatgpt-and-other-ai-clients)):
   `get_access` (your role, scopes, sites, the MCP policy and the tools you can call), `get_org_state` (members per
   role as counts, tracking health and configuration counts per website and app), `get_site_state` (one site's

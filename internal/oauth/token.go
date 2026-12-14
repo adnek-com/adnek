@@ -123,7 +123,7 @@ func (s *Server) exchangeCode(w http.ResponseWriter, r *http.Request, cl Client)
 	}
 	now := s.now()
 	g := Grant{OrgID: code.OrgID, UserID: code.UserID, ClientID: cl.ID, Resource: code.Resource, Scopes: code.Scopes,
-		SiteIDs: code.SiteIDs, RefreshDays: code.RefreshDays, ExpiresAt: now.Add(MaxGrantAge)}
+		SiteIDs: code.SiteIDs, RefreshDays: code.RefreshDays, ExpiresAt: now.Add(MaxGrantAge), Restrictions: code.Restrictions}
 	at, rt, access, refresh := s.newPair(now, g)
 	g, err = s.d.Store.RedeemOAuthCode(ctx, code.Hash, g, access, refresh)
 	switch {
