@@ -112,16 +112,9 @@ func (t tools) expand(ctx context.Context, p authz.Principal, list []sites.Site)
 }
 
 func (t tools) getInsights(ctx context.Context, req *mcp.CallToolRequest, in InsightsInput) (*mcp.CallToolResult, semantic.Insights, error) {
-	p, list, err := t.sites(ctx, req, authz.StatsRead, in.SiteID)
+	_, _, scope, err := t.aggScope(ctx, req, in.SiteID) // insight.go
 	if err != nil {
 		return nil, semantic.Insights{}, err
-	}
-	if list, _, err = t.expand(ctx, p, list); err != nil {
-		return nil, semantic.Insights{}, err
-	}
-	scope := semantic.Scope{OrgID: list[0].OrgID}
-	for _, s := range list {
-		scope.SiteIDs = append(scope.SiteIDs, s.ID)
 	}
 	q := in.InsightsQuery
 	q.SiteIDs = scope.SiteIDs

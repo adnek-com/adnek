@@ -1,4 +1,4 @@
-// Package mcpserver exposes the semantic layer as a read-only MCP server over Streamable HTTP (/mcp).
+// Package mcpserver exposes the semantic layer as an MCP server over Streamable HTTP (/mcp) and stdio (adnek mcp --stdio).
 package mcpserver
 
 import (
@@ -104,6 +104,16 @@ type Options struct {
 	Media semantic.MediaFunc
 	// Recordings lists session recordings (metadata only, recordings.go); nil: list_recordings is not offered.
 	Recordings RecordingLister
+	// Visits serves the visits log and visitor profiles (visits.go); nil: list_visits, get_visit and get_visitor_profile are
+	// not offered. AuditIDs hashes visitor and user ids for their audit entries, as in REST.
+	Visits   api.VisitLog
+	AuditIDs *audit.IDHasher
+	// Dashboards, Notify, Orders and Subscriptions back the read-parity tools (reads.go); nil: list_dashboards,
+	// list_alerts and list_scheduled_reports, list_orders, get_subscriptions are not offered.
+	Dashboards    DashboardStore
+	Notify        NotifyStore
+	Orders        semantic.OrdersFunc
+	Subscriptions semantic.SubscriptionsFunc
 }
 
 // Challenger builds the OAuth challenges of /mcp; *oauth.Server implements it.
@@ -128,6 +138,11 @@ var toolPerms = map[string]authz.Permission{
 	"get_heatmap":           authz.StatsRead, "get_attribution": authz.StatsRead, "get_paths": authz.StatsRead,
 	"get_experiments": authz.StatsRead, "get_bots": authz.StatsRead, "get_ai_traffic": authz.StatsRead,
 	"get_forms": authz.StatsRead, "get_media": authz.StatsRead, "list_recordings": authz.VisitsRead,
+	"list_visits": authz.VisitsRead, "get_visit": authz.VisitsRead, "get_visitor_profile": authz.VisitsRead,
+	"list_dashboards": authz.StatsRead, "list_alerts": authz.StatsRead, "list_scheduled_reports": authz.StatsRead,
+	"list_orders": authz.StatsRead, "get_subscriptions": authz.StatsRead,
+	"get_timeseries": authz.StatsRead, "get_anomalies": authz.StatsRead, "get_forecast": authz.StatsRead,
+	"explain_change": authz.StatsRead, "suggest_goals": authz.StatsRead,
 }
 
 // writeTools change data. For every client type (OAuth grants, personal and service tokens) they are listed and
@@ -174,8 +189,8 @@ const queryDescription = `Run an analytics query: metrics, optionally grouped by
 Returns {columns:[{id,kind,type}], rows:[[...]], totals?:{metric:value}, comparison?}; each row has one value per column in column order.
 Example: top 10 pages last week: {"site_ids":[1],"from":"2026-03-02","to":"2026-03-08","metrics":["pageviews","visitors"],"dimensions":["page"],"limit":10}` + untrustedNote
 
-// Handler returns the Streamable HTTP MCP handler for /mcp, protected by bearer-token auth.
-func Handler(o Options) http.Handler {
+// newServer builds the MCP server with every configured tool (HTTP and stdio).
+func newServer(o Options) *mcp.Server {
 	if o.Catalog == nil {
 		o.Catalog = semantic.DefaultCatalog()
 	}
@@ -219,8 +234,16 @@ func Handler(o Options) http.Handler {
 	t.addBots(srv, readOnly)        // bots.go: get_bots, get_ai_traffic
 	t.addFormsMedia(srv, readOnly)  // formsmedia.go: get_forms, get_media
 	t.addRecordings(srv, readOnly)  // recordings.go: list_recordings
+	t.addVisits(srv, readOnly)      // visits.go: list_visits, get_visit, get_visitor_profile
+	t.addReads(srv, readOnly)       // reads.go: dashboards, alerts, scheduled reports, orders, subscriptions
+	t.addInsight(srv, readOnly)     // insight.go: timeseries, anomalies, forecast, explain_change, suggest_goals
 	srv.AddReceivingMiddleware(filterTools, scopeTenant)
+	return srv
+}
 
+// Handler returns the Streamable HTTP MCP handler for /mcp, protected by bearer-token auth.
+func Handler(o Options) http.Handler {
+	srv := newServer(o)
 	// Stateless: no server->client requests are needed, and it scales horizontally without sticky sessions.
 	h := mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return srv }, &mcp.StreamableHTTPOptions{Stateless: true})
 	opts := &mcpauth.RequireBearerTokenOptions{

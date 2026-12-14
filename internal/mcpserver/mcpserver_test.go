@@ -169,7 +169,7 @@ func TestTools(t *testing.T) {
 			t.Errorf("tool %s not marked read-only", tool.Name)
 		}
 	}
-	if got := strings.Join(names, ","); got != "get_catalog,get_insights,get_own_website_traffic,list_sites,query" {
+	if got := strings.Join(names, ","); got != "explain_change,get_anomalies,get_catalog,get_forecast,get_insights,get_own_website_traffic,get_timeseries,list_sites,query,suggest_goals" {
 		t.Errorf("tools = %s", got)
 	}
 

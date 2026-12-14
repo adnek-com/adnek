@@ -14,6 +14,18 @@ breaking changes; they are listed under **Changed** or **Removed** with what to 
   the event-level dimension `network_type`: a Networks card on App › Versions, in the raw events API and the data
   export. Sent by the Android, iOS and React Native SDKs (not Flutter yet). The "Feature × SDK" table in
   [docs/tracking/mobile-apps.md](docs/tracking/mobile-apps.md) lists which SDK has which method.
+- **MCP read parity and deterministic insights** ([docs/api-and-mcp.md](docs/api-and-mcp.md#mcp-connect-claude-chatgpt-and-other-ai-clients)).
+  New read tools mirror the REST reads of the web UI with the same access checks: `list_visits`, `get_visit`,
+  `get_visitor_profile` (visitor or user id; `visits:read`, the visitor log and the MCP visitor-data policy, audited
+  as `visits.read`), `list_dashboards`, `list_alerts`, `list_scheduled_reports` (without recipients or channels),
+  `list_orders` and `get_subscriptions`. Insight tools compute statistics, no language model: `get_timeseries` (with
+  the previous period or year), `get_anomalies` (the median and MAD band of unusual alerts, per day), `get_forecast`
+  (linear trend plus day-of-week effect, 95% interval), `explain_change` (contribution analysis over dimensions, with
+  the annotations of the period) and `suggest_goals`. A test maps every REST read endpoint the web UI calls to an MCP
+  tool or to an explicit exclusion list with its reason (IAM, credentials, security and privacy settings stay UI only).
+- **`adnek mcp --stdio`**: the MCP tools on stdin/stdout for local AI clients. Database access comes from the usual
+  `ADNEK_*` settings; the caller is the personal or service token in `ADNEK_TOKEN`, checked on every request with its
+  scopes, role, policies and audit (database access alone grants nothing).
 - **Error tracking** for websites and backends ([docs/tracking/errors.md](docs/tracking/errors.md)), feature
   *Errors* (on in the *Web app or SaaS* preset), shown under Behavior › Errors: `data-errors="true"` (with
   `data-release`, `data-env`) or npm `init({ errors: true })` reports uncaught errors and unhandled rejections,

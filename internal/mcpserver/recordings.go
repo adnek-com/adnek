@@ -70,14 +70,11 @@ func (t tools) listRecordings(ctx context.Context, req *mcp.CallToolRequest, in 
 			r.Paths[j] = clean(r.Paths[j])
 		}
 		if r.Visit != nil {
-			v := *r.Visit
-			v.EntryPage, v.ExitPage, v.ReferrerHost = clean(v.EntryPage), clean(v.ExitPage), clean(v.ReferrerHost)
-			v.UTMSource, v.UTMMedium, v.UTMCampaign = clean(v.UTMSource), clean(v.UTMMedium), clean(v.UTMCampaign)
+			v := cleanVisit(*r.Visit)
 			r.Visit = &v
 		}
 		out.Recordings[i] = r
 	}
-	tr, err := untrustedResult(out, []string{"recordings.paths", "recordings.visit.entry_page", "recordings.visit.exit_page",
-		"recordings.visit.referrer_host", "recordings.visit.utm_source", "recordings.visit.utm_medium", "recordings.visit.utm_campaign"})
+	tr, err := untrustedResult(out, append([]string{"recordings.paths"}, visitColumns("recordings.visit.")...))
 	return tr, out, err
 }

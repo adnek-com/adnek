@@ -136,9 +136,9 @@ const madScale = 1.4826
 // minBaseline is the least number of baseline periods an unusual alert needs before it judges a value.
 const minBaseline = 4
 
-// expected computes the band of base with sensitivity k and floor minChange; ok is false with fewer than
+// Expected computes the band of base with sensitivity k and floor minChange; ok is false with fewer than
 // minBaseline values. A flat series has MAD 0, so the floor alone sets the width: tiny or steady sites don't flap.
-func expected(base []float64, k, minChange float64) (b Band, ok bool) {
+func Expected(base []float64, k, minChange float64) (b Band, ok bool) {
 	if len(base) < minBaseline {
 		return Band{}, false
 	}
@@ -204,7 +204,7 @@ func judge(r AlertRule, w Window, vals map[int64]float64, first time.Time, loc *
 				base = append(base, vals[b.Start.Unix()])
 			}
 		}
-		band, ok := expected(base, r.Threshold, r.MinChange)
+		band, ok := Expected(base, r.Threshold, r.MinChange)
 		if !ok {
 			return verdict{}
 		}

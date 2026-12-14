@@ -300,16 +300,8 @@ func Run(ctx context.Context, cfg config.Config, version string) error {
 	}
 
 	if n.query {
-		cat := semantic.DefaultCatalog().WithSessionTimeout(cfg.SessionTimeout) // visits in the sessions table
-		eng := semantic.NewEngine(chread.Conn, cat, cfg.QueryTimeout)
-		eng.UseGoals(pg, 30*time.Second)             // goal metrics resolve per query from Postgres, cached per org
-		eng.UseCalculatedMetrics(pg, 30*time.Second) // calc:<id> metrics likewise
-		eng.UseChannelRules(pg, 30*time.Second)      // custom_channel: each org's rules, likewise
-		eng.UseSites(reg)                            // currency amounts are never summed across currencies
-		eng.UseNetwork(reg)                          // own_network channel and the site network
-		eng.UseSiteZones(reg)                        // rollup days also in each non-UTC site's own zone
-		eng.UseErrorStates(pg)                       // error groups read their triage states (Postgres error_groups)
-		rollupEng := eng                             // rollups write: the main user, also when reads use the read-only one
+		eng, cat := newEngine(cfg, pg, reg, chread) // mcp.go
+		rollupEng := eng                            // rollups write: the main user, also when reads use the read-only one
 		if chread != chdb {
 			rollupEng = semantic.NewEngine(chdb.Conn, cat, cfg.QueryTimeout)
 			rollupEng.UseSiteZones(reg)
@@ -392,29 +384,12 @@ func Run(ctx context.Context, cfg config.Config, version string) error {
 			oauthSrv = id.oauth
 		}
 		if cfg.HasRole(config.RoleMCP) {
-			recLog, _, err := newVisitLog(cfg, eng, lim) // list_recordings
+			o, err := mcpOptions(cfg, pg, chread, eng, cat, lim, id, rt, version) // mcp.go
 			if err != nil {
 				return err
 			}
-			mux.Handle("/mcp", mcpserver.Handler(mcpserver.Options{
-				Recordings: recLog,
-				Sites:      pg, Activity: chread, Engine: runner, Catalog: cat, Auth: id.auth, Version: version,
-				Realtime: rt, Goals: pg, OAuth: challenger, Segments: pg, Dimensions: pg,
-				CalcMetrics: pg, PropKeys: lim.PropKeys(eng.PropKeys),
-
-				Transitions: lim.Transitions(eng.Transitions),
-				Exception:   lim.Exception(eng.Exception),
-				ErrorGroups: lim.ErrorGroups(eng.ErrorGroups), ErrorStates: pg,
-				Funnels: pg, RunFunnel: lim.Funnel(eng.Funnel),
-				Explore: pg, Audit: id.audit,
-				CrossSite: pg, Journeys: lim.Journeys(eng.Journeys),
-				Retention:   lim.Retention(eng.Retention),
-				Heatmap:     lim.Heatmap(eng.Heatmap),
-				Attribution: lim.Attribution(eng.Attribution), ChannelRules: pg,
-				Paths: lim.Paths(eng.Paths), Experiments: lim.Experiments(eng.Experiments),
-				Bots: lim.Bots(eng.Bots), AITraffic: lim.AITraffic(eng.AITraffic),
-				Forms: lim.Forms(eng.Forms), Media: lim.Media(eng.Media),
-			}))
+			o.OAuth = challenger
+			mux.Handle("/mcp", mcpserver.Handler(o))
 		}
 	}
 	if cfg.HasRole(config.RoleWeb) {

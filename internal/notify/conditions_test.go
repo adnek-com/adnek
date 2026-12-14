@@ -40,7 +40,7 @@ func TestExpected(t *testing.T) {
 		{name: "higher k is calmer", base: []float64{90, 95, 98, 102, 105, 110}, k: 6, minChange: 1, ok: true,
 			want: Band{100, 55.522, 144.478}, normal: []float64{60, 140}, odd: []float64{150}},
 	} {
-		b, ok := expected(c.base, c.k, c.minChange)
+		b, ok := Expected(c.base, c.k, c.minChange)
 		if ok != c.ok {
 			t.Errorf("%s: ok = %v", c.name, ok)
 			continue

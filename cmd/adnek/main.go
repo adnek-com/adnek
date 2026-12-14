@@ -24,7 +24,8 @@ var version = "dev"
 const usage = `adnek - open-source web analytics
 
 Usage:
-  adnek serve [--roles=all|collector,worker,api,mcp,web]
+  adnek serve [--roles=all  adnek mcp --stdio   (MCP over stdin/stdout for a local AI client; the caller is the API token in ADNEK_TOKEN)
+|collector,worker,api,mcp,web]
   adnek migrate
   adnek bootstrap --admin-email EMAIL [--name NAME] [--org NAME --site NAME --domain DOMAIN [--timezone TZ] [--currency EUR]] [--with-token]
   adnek bootstrap --org NAME --site NAME --domain DOMAIN [--timezone TZ] [--currency EUR]   (no user: prints a service token)
@@ -79,6 +80,8 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 	switch cmd, rest := args[0], args[1:]; cmd {
 	case "serve":
 		return serve(ctx, rest, stderr)
+	case "mcp":
+		return mcpCmd(ctx, rest, stderr)
 	case "migrate":
 		return migrate(ctx, rest, stdout, stderr)
 	case "bootstrap":
@@ -163,6 +166,24 @@ func serve(ctx context.Context, args []string, stderr io.Writer) error {
 		return fmt.Errorf("config: %w", err)
 	}
 	return app.Run(ctx, cfg, version)
+}
+
+// mcpCmd serves MCP over stdio (user-management §7.10): database access from the ADNEK_* configuration, the caller from
+// ADNEK_TOKEN (a personal or service token), never an implicit admin.
+func mcpCmd(ctx context.Context, args []string, stderr io.Writer) error {
+	fs := newFlags("mcp", stderr)
+	stdio := fs.Bool("stdio", false, "serve MCP on stdin/stdout")
+	if err := parse(fs, args); err != nil {
+		return err
+	}
+	if !*stdio {
+		return fmt.Errorf("%w: adnek mcp needs --stdio (over HTTP, adnek serve answers /mcp)", errUsage)
+	}
+	cfg, err := config.Load()
+	if err != nil {
+		return fmt.Errorf("config: %w", err)
+	}
+	return app.RunMCPStdio(ctx, cfg, version, os.Getenv("ADNEK_TOKEN"))
 }
 
 func migrate(ctx context.Context, args []string, stdout, stderr io.Writer) error {

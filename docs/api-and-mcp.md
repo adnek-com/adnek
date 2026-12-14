@@ -78,9 +78,20 @@ semantic layer as the UI. Tools (a test keeps this list in step with the code):
   `get_heatmap` (most-clicked elements and scroll reach of a page, [heatmaps](tracking/heatmaps.md)), `get_bots`
   (crawlers and other bots by category, bot and page), `get_ai_traffic` (AI referrals, agents, fetches and crawlers), `get_forms` and `get_media` (form and media analytics),
   `list_recordings` (metadata of [session recordings](tracking/recordings.md) with their visits, never the recording
-  itself; needs `visits:read`, and for OAuth connections the organization's MCP visitor-data policy). A `query`,
+  itself; needs `visits:read`, and for OAuth connections the organization's MCP visitor-data policy), `list_visits`,
+  `get_visit` and `get_visitor_profile` (the visits log, one visit with its actions, a visitor or user profile; the same
+  `visits:read`, visitor-log and visitor-data-policy rules, every call audited), `list_dashboards` (dashboards with their
+  widget queries), `list_alerts` and `list_scheduled_reports` (without recipients or channels), `list_orders`
+  (ecommerce orders), `get_subscriptions` (the subscriptions report). A `query`,
   `run_funnel`, `get_paths` or `get_experiments` call that
   groups or filters by a visitor-level dimension (needs `visits:read`) is audited as `visits.read`, as in REST;
+- deterministic insights (statistics over the same queries, no language model; your AI client writes the narrative):
+  `get_timeseries` (a metric over time with its previous period or the year before, aligned bucket by bucket),
+  `get_anomalies` (days outside the range expected from the same weekday of the last weeks, the method of
+  [unusual alerts](#alert-conditions)), `get_forecast` (linear trend plus day-of-week effect with a 95% interval),
+  `explain_change` (which channels, pages, countries and other dimension values account for a change, and the
+  annotations of the period) and `suggest_goals` (goal candidates from confirmation pages, custom events, forms and
+  contact links, minus existing goals). Cohorts and paths are `get_retention` and `get_paths`;
 - write: `create_annotation` (shared notes need `annotations:write` or `config:write`), `set_error_group_state` (resolve,
   ignore or reopen an error group; `annotations:write` or `config:write`). Write tools are listed and
   callable only while an org owner has turned on **Allow MCP write tools** (Settings › Security › Security policies ›
@@ -167,6 +178,24 @@ Quick check from a shell (`initialize` must answer 200; 401 means a wrong or mis
 curl -s https://analytics.example.com/mcp -H "Authorization: Bearer adks_..." \
   -H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream' \
   -d '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"curl","version":"1"}}}'
+```
+
+**Local stdio mode.** On a machine with access to adnek's databases (the server itself, or a container of the same
+image), `adnek mcp --stdio` serves the same tools on stdin/stdout for clients that launch a local command. It reads
+the usual `ADNEK_*` database settings and needs `ADNEK_TOKEN`, a personal or service token: database access alone
+grants nothing, the token is checked on every request and its scopes, role, site restriction, organization policies,
+expiry and audit apply exactly as over HTTP. It runs no migrations or background jobs and logs to stderr.
+
+```json
+{
+  "mcpServers": {
+    "adnek": {
+      "command": "docker",
+      "args": ["compose", "exec", "-T", "-e", "ADNEK_TOKEN", "adnek", "/adnek", "mcp", "--stdio"],
+      "env": { "ADNEK_TOKEN": "adks_..." }
+    }
+  }
+}
 ```
 
 ## Command-line client (`adnek` CLI)
