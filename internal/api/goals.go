@@ -8,6 +8,7 @@ import (
 
 	"github.com/danielgtaylor/huma/v2"
 
+	"github.com/adnek-com/adnek/internal/audit"
 	"github.com/adnek-com/adnek/internal/authz"
 	"github.com/adnek-com/adnek/internal/sites"
 )
@@ -89,7 +90,9 @@ func registerGoals(api huma.API, h *handlers) {
 		}
 		return s.OrgID, err
 	}
-	written := func(orgID uint32) {
+	written := func(ctx context.Context, orgID uint32, action string, g sites.Goal) {
+		h.audit(ctx, audit.Event{OrgID: orgID, SiteID: g.SiteID, Action: action, TargetType: "goal", TargetID: itoa(g.ID),
+			Details: map[string]any{"name": g.Name, "match_type": g.MatchType, "match_value": g.MatchValue, "archived": g.Archived}})
 		if o.GoalsChanged != nil {
 			o.GoalsChanged(orgID)
 		}
@@ -128,7 +131,7 @@ func registerGoals(api huma.API, h *handlers) {
 		if err != nil {
 			return nil, goalError(ctx, err)
 		}
-		written(orgID)
+		written(ctx, orgID, "goal.created", g)
 		return &GoalOutput{Body: g}, nil
 	})
 
@@ -166,7 +169,7 @@ func registerGoals(api huma.API, h *handlers) {
 		if g, err = o.Goals.UpdateGoal(ctx, orgID, g); err != nil {
 			return nil, goalError(ctx, err)
 		}
-		written(orgID)
+		written(ctx, orgID, "goal.updated", g)
 		return &GoalOutput{Body: g}, nil
 	})
 
@@ -178,10 +181,14 @@ func registerGoals(api huma.API, h *handlers) {
 		if err != nil {
 			return nil, err
 		}
-		if err := o.Goals.DeleteGoal(ctx, orgID, in.ID, in.GoalID); err != nil {
+		g, err := o.Goals.GetGoal(ctx, orgID, in.ID, in.GoalID) // for the audit entry
+		if err == nil {
+			err = o.Goals.DeleteGoal(ctx, orgID, in.ID, in.GoalID)
+		}
+		if err != nil {
 			return nil, goalError(ctx, err)
 		}
-		written(orgID)
+		written(ctx, orgID, "goal.deleted", g)
 		return nil, nil
 	})
 }

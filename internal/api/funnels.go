@@ -191,6 +191,11 @@ func registerFunnels(api huma.API, h *handlers) {
 		return nil
 	}
 
+	auditFunnel := func(ctx context.Context, s sites.Site, action string, f sites.Funnel) {
+		h.audit(ctx, audit.Event{OrgID: s.OrgID, SiteID: s.ID, Action: action, TargetType: "funnel", TargetID: itoa(f.ID),
+			Details: map[string]any{"name": f.Name, "steps": len(f.Steps), "archived": f.Archived}})
+	}
+
 	huma.Register(api, op(huma.Operation{
 		OperationID: "listFunnels", Method: http.MethodGet, Path: "/api/v1/sites/{id}/funnels",
 		Summary: "List the funnels of a site", Description: "Active funnels first, then archived ones, each by name. " + funnelsDescription,
@@ -239,6 +244,7 @@ func registerFunnels(api huma.API, h *handlers) {
 		if err != nil {
 			return nil, funnelError(ctx, err)
 		}
+		auditFunnel(ctx, s, "funnel.created", f)
 		return &FunnelOutput{Body: f}, nil
 	})
 
@@ -270,6 +276,7 @@ func registerFunnels(api huma.API, h *handlers) {
 		if f, err = o.Funnels.UpdateFunnel(ctx, f); err != nil {
 			return nil, funnelError(ctx, err)
 		}
+		auditFunnel(ctx, s, "funnel.updated", f)
 		return &FunnelOutput{Body: f}, nil
 	})
 
@@ -282,9 +289,14 @@ func registerFunnels(api huma.API, h *handlers) {
 		if err != nil {
 			return nil, err
 		}
-		if err := o.Funnels.DeleteFunnel(ctx, s.OrgID, s.ID, in.FunnelID); err != nil {
+		f, err := o.Funnels.GetFunnel(ctx, s.OrgID, s.ID, in.FunnelID) // for the audit entry
+		if err == nil {
+			err = o.Funnels.DeleteFunnel(ctx, s.OrgID, s.ID, in.FunnelID)
+		}
+		if err != nil {
 			return nil, funnelError(ctx, err)
 		}
+		auditFunnel(ctx, s, "funnel.deleted", f)
 		return nil, nil
 	})
 

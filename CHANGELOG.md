@@ -9,6 +9,11 @@ breaking changes; they are listed under **Changed** or **Removed** with what to 
 
 ### Added
 
+- **Audit log for configuration changes**: creating, changing and deleting goals, funnels, segments, calculated
+  metrics and dashboards (also duplicating one) is now audited (`goal.*`, `funnel.*`, `segment.*`,
+  `calculated_metric.*`, `dashboard.*` with `created`, `updated`, `deleted`), with the object's name, whether through
+  the web UI, the REST API or a token. Custom dimensions, saved reports, annotations, alerts, scheduled reports,
+  webhooks and site settings were already audited.
 - **App network type**: app events take `app.network_type` (`wifi`, `cellular`, `ethernet`, `other`, `offline`;
   other values are rejected like a bad `device_type`), stored per event (ClickHouse migration 00032) and reported as
   the event-level dimension `network_type`: a Networks card on App › Versions, in the raw events API and the data

@@ -8,6 +8,7 @@ import (
 
 	"github.com/danielgtaylor/huma/v2"
 
+	"github.com/adnek-com/adnek/internal/audit"
 	"github.com/adnek-com/adnek/internal/authz"
 	"github.com/adnek-com/adnek/internal/querylimit"
 	"github.com/adnek-com/adnek/internal/semantic"
@@ -110,7 +111,9 @@ func registerCalcMetrics(api huma.API, h *handlers) {
 		}
 		return err
 	}
-	written := func(orgID uint32) {
+	written := func(ctx context.Context, orgID uint32, action string, m sites.CalculatedMetric) {
+		h.audit(ctx, audit.Event{OrgID: orgID, Action: action, TargetType: "calculated_metric", TargetID: itoa(m.ID),
+			Details: map[string]any{"name": m.Name, "op": m.Op, "metric_a": m.MetricA, "metric_b": m.MetricB}})
 		if o.CalcChanged != nil {
 			o.CalcChanged(orgID)
 		}
@@ -163,7 +166,7 @@ func registerCalcMetrics(api huma.API, h *handlers) {
 		if err != nil {
 			return nil, calcError(ctx, err)
 		}
-		written(in.ID)
+		written(ctx, in.ID, "calculated_metric.created", m)
 		return &CalcMetricOutput{Body: calcView(m)}, nil
 	})
 
@@ -193,7 +196,7 @@ func registerCalcMetrics(api huma.API, h *handlers) {
 		if m, err = o.CalcMetrics.UpdateCalculatedMetric(ctx, m); err != nil {
 			return nil, calcError(ctx, err)
 		}
-		written(in.ID)
+		written(ctx, in.ID, "calculated_metric.updated", m)
 		return &CalcMetricOutput{Body: calcView(m)}, nil
 	})
 
@@ -205,10 +208,14 @@ func registerCalcMetrics(api huma.API, h *handlers) {
 		if err := org(ctx, authz.GoalsWrite, in.ID); err != nil {
 			return nil, err
 		}
-		if err := o.CalcMetrics.DeleteCalculatedMetric(ctx, in.ID, in.MetricID); err != nil {
+		m, err := o.CalcMetrics.GetCalculatedMetric(ctx, in.ID, in.MetricID) // for the audit entry
+		if err == nil {
+			err = o.CalcMetrics.DeleteCalculatedMetric(ctx, in.ID, in.MetricID)
+		}
+		if err != nil {
 			return nil, calcError(ctx, err)
 		}
-		written(in.ID)
+		written(ctx, in.ID, "calculated_metric.deleted", m)
 		return nil, nil
 	})
 

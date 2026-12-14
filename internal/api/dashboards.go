@@ -267,6 +267,7 @@ func registerDashboards(api huma.API, h *handlers) {
 		if d, err = o.Dashboards.UpdateDashboard(ctx, d); err != nil {
 			return nil, dashboardError(ctx, err)
 		}
+		h.auditDashboard(ctx, s, "dashboard.updated", d)
 		return &DashboardOutput{Body: dashboardView(p, d, s)}, nil
 	})
 
@@ -274,13 +275,14 @@ func registerDashboards(api huma.API, h *handlers) {
 		OperationID: "deleteDashboard", Method: http.MethodDelete, Path: "/api/v1/dashboards/{id}", DefaultStatus: http.StatusNoContent,
 		Summary: "Delete a dashboard", Description: "Also revokes its public links. " + dashboardsDescription, Tags: []string{"dashboards"},
 	}, string(authz.StatsRead), false), func(ctx context.Context, in *DashboardInput) (*struct{}, error) {
-		_, d, _, err := h.editableDashboard(ctx, in.ID)
+		_, d, s, err := h.editableDashboard(ctx, in.ID)
 		if err != nil {
 			return nil, err
 		}
 		if err := o.Dashboards.DeleteDashboard(ctx, d.OrgID, d.ID); err != nil {
 			return nil, dashboardError(ctx, err)
 		}
+		h.auditDashboard(ctx, s, "dashboard.deleted", d)
 		pub.forgetDashboard(d.ID)
 		return nil, nil
 	})
@@ -506,7 +508,14 @@ func (h *handlers) saveNewDashboard(ctx context.Context, p authz.Principal, d si
 	if err != nil {
 		return nil, dashboardError(ctx, err)
 	}
+	h.auditDashboard(ctx, s, "dashboard.created", d)
 	return &DashboardOutput{Body: dashboardView(p, d, s)}, nil
+}
+
+// auditDashboard records a dashboard change; s is its site, zero for an all-sites dashboard opened without one.
+func (h *handlers) auditDashboard(ctx context.Context, s sites.Site, action string, d sites.Dashboard) {
+	h.audit(ctx, audit.Event{OrgID: d.OrgID, SiteID: s.ID, Action: action, TargetType: "dashboard", TargetID: itoa(d.ID),
+		Details: map[string]any{"name": d.Name, "visibility": d.Visibility, "widgets": len(d.Widgets)}})
 }
 
 // checkWidgets validates widget specs: structure (sites.Widget.Validate), catalog metric ids, and aggregate-only

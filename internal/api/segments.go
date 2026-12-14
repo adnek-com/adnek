@@ -9,6 +9,7 @@ import (
 
 	"github.com/danielgtaylor/huma/v2"
 
+	"github.com/adnek-com/adnek/internal/audit"
 	"github.com/adnek-com/adnek/internal/authz"
 	"github.com/adnek-com/adnek/internal/semantic"
 	"github.com/adnek-com/adnek/internal/sites"
@@ -161,6 +162,7 @@ func registerSegments(api huma.API, h *handlers) {
 		if seg, err = o.Segments.CreateSegment(ctx, seg); err != nil {
 			return nil, segmentError(ctx, err)
 		}
+		h.auditSegment(ctx, s, "segment.created", seg)
 		return &SegmentOutput{Body: h.segmentView(p, seg, s)}, nil
 	})
 
@@ -191,6 +193,7 @@ func registerSegments(api huma.API, h *handlers) {
 		if seg, err = o.Segments.UpdateSegment(ctx, seg); err != nil {
 			return nil, segmentError(ctx, err)
 		}
+		h.auditSegment(ctx, s, "segment.updated", seg)
 		return &SegmentOutput{Body: h.segmentView(p, seg, s)}, nil
 	})
 
@@ -198,15 +201,22 @@ func registerSegments(api huma.API, h *handlers) {
 		OperationID: "deleteSegment", Method: http.MethodDelete, Path: "/api/v1/segments/{id}", DefaultStatus: http.StatusNoContent,
 		Summary: "Delete a segment", Description: segmentsDescription, Tags: []string{"segments"},
 	}, string(authz.StatsRead), false), func(ctx context.Context, in *SegmentInput) (*struct{}, error) {
-		_, seg, _, err := h.editableSegment(ctx, in.ID)
+		_, seg, s, err := h.editableSegment(ctx, in.ID)
 		if err != nil {
 			return nil, err
 		}
 		if err := o.Segments.DeleteSegment(ctx, seg.OrgID, seg.ID); err != nil {
 			return nil, segmentError(ctx, err)
 		}
+		h.auditSegment(ctx, s, "segment.deleted", seg)
 		return nil, nil
 	})
+}
+
+// auditSegment records a segment change; s is its site, zero for an all-sites segment that was not just created.
+func (h *handlers) auditSegment(ctx context.Context, s sites.Site, action string, seg sites.Segment) {
+	h.audit(ctx, audit.Event{OrgID: seg.OrgID, SiteID: s.ID, Action: action, TargetType: "segment", TargetID: itoa(seg.ID),
+		Details: map[string]any{"name": seg.Name, "visibility": seg.Visibility, "all_sites": seg.SiteID == nil}})
 }
 
 // segmentResource is what a segment's permissions are checked on: its site, or the org for all-sites segments.
