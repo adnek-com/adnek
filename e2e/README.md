@@ -30,6 +30,7 @@ pnpm --filter @adnek/e2e e2e tests/sites.spec.ts  # one file (the first-run setu
 | `errors.spec.ts` | Features › Errors → `data-errors` in the snippet → the demo website throws (uncaught error twice, rejection, reload) → Behavior › Errors: Browser, once per page load, stack without the script's query string → backend error with an ingest token joins the browser visit by `ip` + `ua` (browser address via `X-Forwarded-For`, trusted in `compose.e2e.yml`) → visitless error leaves traffic unchanged → resolve, reopen → bad token 401 → publishable key with "Accept events without a key" off, revoked key 400 |
 | `matomo.spec.ts` | Requests captured from the real matomo.js replayed to `/matomo.php` → reports |
 | `mcp.spec.ts` | MCP JSON-RPC with a PAT (scoped to the org); OAuth discovery → DCR → PKCE → consent screen → token → tools/list, audience, revoke |
+| `mcp-policy.spec.ts` | Security policies › AI and MCP: tick *Visitor data* and *Commerce data* → a PAT sees the visitor tools on `/mcp` and no longer the commerce tools → untick → back |
 | `security.spec.ts` | Security headers, cookie flags, CSRF, tracker CORS, `/metrics` not public, no CSP violations, axe (0 serious/critical) |
 | `ui.spec.ts` | Select listboxes inside dialogs are clickable (`--z-popover` above `--z-overlay`) |
 
