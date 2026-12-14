@@ -3416,6 +3416,13 @@ export const en = {
     'Enter the iOS bundle ID, the Android package name or both.',
   'No app data yet': 'No app data yet',
   Platforms: 'Platforms',
+  Networks: 'Networks',
+  'Network type': 'Network type',
+  'Wi-Fi': 'Wi-Fi',
+  Cellular: 'Cellular',
+  Ethernet: 'Ethernet',
+  Offline: 'Offline',
+  'Other|network': 'Other',
   'Version adoption': 'Version adoption',
   '{title}: share of visitors per day, top {count} versions': {
     one: '{title}: share of visitors per day, {count} version',

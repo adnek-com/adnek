@@ -37,7 +37,7 @@ function NoAppData() {
   )
 }
 
-/** App › Versions: KPIs, version adoption, then versions and platforms side by side. */
+/** App › Versions: KPIs, version adoption, then versions, platforms and networks side by side. */
 export function VersionsPage() {
   const { site } = useSite()
   return (
@@ -47,7 +47,7 @@ export function VersionsPage() {
         <Stack>
           <MetricsPanel kpis={VERSION_KPIS} labels={crashFreeLabels()} />
           <AdoptionCard />
-          <CardGrid layout="6-6">
+          <CardGrid layout="4-4-4">
             <TopCard
               title={t('Versions')}
               dimension="app_version"
@@ -57,6 +57,11 @@ export function VersionsPage() {
               title={t('Platforms')}
               dimension="platform"
               metrics={['visitors', 'installs']}
+            />
+            <TopCard
+              title={t('Networks')}
+              dimension="network_type"
+              metrics={['visitors', 'crash_free_visitors']}
             />
           </CardGrid>
         </Stack>

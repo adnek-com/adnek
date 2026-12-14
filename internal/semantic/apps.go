@@ -101,6 +101,13 @@ func appDimensions() []Dimension {
 	platform := app("platform", "Platform", "App platform: ios, android, web, macos, windows or linux; empty for websites.",
 		"Sent by the app SDK in its app context.")
 	platform.Values = []string{"ios", "android", "web", "macos", "windows", "linux"}
+	network := Dimension{ID: "network_type", Name: "Network type", Type: "string", column: "network_type",
+		Description: "App connection when the action happened: wifi, cellular, ethernet, other or offline.",
+		Details: "Sent by the app SDK in its app context (Android, iOS and React Native with NetInfo; not the Flutter SDK), " +
+			"per action: it can change within a visit, so visit-level metrics such as bounce rate cannot be broken down " +
+			"by it. offline: queued without a connection and sent later. Empty for websites and older SDKs; recorded " +
+			"since Dec 2026 (ClickHouse 00032).",
+		Values: []string{"wifi", "cellular", "ethernet", "other", "offline"}}
 	source := exc("exception_source", "Exception source", "Where an exception was raised: browser, server (a backend) or app.",
 		"Set by the collector from how the exception arrived: a secret ingest token means server, an app site app, else "+
 			"browser (never sent by the client). Breakdowns read only exceptions.", "props['source']")
@@ -109,6 +116,7 @@ func appDimensions() []Dimension {
 		app("app_version", "App version", "Version of the app, e.g. 2.4.1; empty for websites.", "Sent by the app SDK in its app context."),
 		app("app_build", "App build", "Build number of the app, e.g. 412; empty for websites.", "Sent by the app SDK in its app context."),
 		platform,
+		network,
 		exc("exception_type", "Exception type", "Type of an exception, e.g. TypeError, StateError or NullPointerException.",
 			"The exception's class or type name as the browser, backend or app SDK sent it. Breakdowns read only exceptions.", "name"),
 		exc("exception_fingerprint", "Exception group", "Fingerprint of an exception: the same error at the same place shares one.",

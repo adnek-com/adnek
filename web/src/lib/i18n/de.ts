@@ -3429,6 +3429,13 @@ export const de: Catalog = {
     'iOS-Bundle-ID, Android-Paketnamen oder beides eingeben.',
   'No app data yet': 'Noch keine App-Daten',
   Platforms: 'Plattformen',
+  Networks: 'Netzwerke',
+  'Network type': 'Netzwerktyp',
+  'Wi-Fi': 'WLAN',
+  Cellular: 'Mobilfunk',
+  Ethernet: 'Ethernet',
+  Offline: 'Offline',
+  'Other|network': 'Andere',
   'Version adoption': 'Versionsverbreitung',
   '{title}: share of visitors per day, top {count} versions': {
     one: '{title}: Anteil der Besucher pro Tag, {count} Version',

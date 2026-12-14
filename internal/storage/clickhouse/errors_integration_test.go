@@ -37,6 +37,10 @@ func TestErrorTrackingMigrationsIntegration(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = db.Close() })
+	// This writer also writes 00032's column (the previous release wrote without it); 00032 adds it IF NOT EXISTS.
+	if err := db.Conn.Exec(ctx, "ALTER TABLE events ADD COLUMN network_type LowCardinality(String)"); err != nil {
+		t.Fatal(err)
+	}
 
 	day := time.Date(2026, 11, 2, 10, 0, 0, 0, time.UTC)
 	ev := func(typ string, session, visitor uint64, min int) event.Event {

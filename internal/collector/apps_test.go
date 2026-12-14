@@ -50,7 +50,7 @@ func TestAppEvents(t *testing.T) {
 	mux, pub, now := appHarness(t, sites.ConsentOptional)
 	ms := func(d time.Duration) string { return strconv.FormatInt(now.Add(d).UnixMilli(), 10) }
 	batch := `[{"site":1,"type":"pageview","url":"app://com.example.shop/checkout/payment","title":"Payment","vid":"0123456789abcdef","ts":` + ms(-time.Hour) + `,
-		"app":{"version":"2.4.1","build":"412","platform":"ios","os":"iOS","os_version":"18.1","device":"iPhone15,2","device_type":"mobile","sdk":"flutter/0.1.0","extra":"ignored"}},
+		"app":{"version":"2.4.1","build":"412","platform":"ios","os":"iOS","os_version":"18.1","device":"iPhone15,2","device_type":"mobile","network_type":"wifi","sdk":"flutter/0.1.0","extra":"ignored"}},
 	 {"site":1,"type":"app_install","url":"app://com.example.shop/","vid":"0123456789abcdef","ts":` + ms(2*time.Hour) + `},
 	 {"site":1,"type":"exception","url":"app://com.example.shop/checkout","vid":"0123456789abcdef","name":"StateError\u202e",
 		"props":{"message":"no user ann@example.com from 203.0.113.9 card 4111111111111111","fatal":"true","fingerprint":"forged"},
@@ -66,7 +66,7 @@ func TestAppEvents(t *testing.T) {
 	if !pv.Timestamp.Equal(now.Add(-time.Hour)) || !inst.Timestamp.Equal(now) || !exc.Timestamp.Equal(now) {
 		t.Errorf("times %v %v %v: client time, future clamped, none = now", pv.Timestamp, inst.Timestamp, exc.Timestamp)
 	}
-	if a := pv.App; a == nil || a.Version != "2.4.1" || a.Platform != "ios" || a.Device != "iPhone15,2" || a.SDK != "flutter/0.1.0" {
+	if a := pv.App; a == nil || a.Version != "2.4.1" || a.Platform != "ios" || a.Device != "iPhone15,2" || a.NetworkType != "wifi" || a.SDK != "flutter/0.1.0" {
 		t.Errorf("app context %+v", pv.App)
 	}
 	if pv.VisitorID == 0x0123456789abcdef || pv.VisitorID != exc.VisitorID {
@@ -96,6 +96,7 @@ func TestAppValidation(t *testing.T) {
 		"other scheme":           `{"site":1,"type":"pageview","url":"ftp://com.example.shop/"}`,
 		"bad platform":           `{"site":1,"type":"pageview","url":"app://com.example.shop/","app":{"platform":"symbian"}}`,
 		"bad device type":        `{"site":1,"type":"pageview","url":"app://com.example.shop/","app":{"device_type":"car"}}`,
+		"bad network type":       `{"site":1,"type":"pageview","url":"app://com.example.shop/","app":{"network_type":"5g"}}`,
 		"version too long":       `{"site":1,"type":"pageview","url":"app://com.example.shop/","app":{"version":"` + strings.Repeat("1", 33) + `"}}`,
 		"exception without type": `{"site":1,"type":"exception","url":"app://com.example.shop/"}`,
 	} {

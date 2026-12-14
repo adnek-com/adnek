@@ -3315,6 +3315,7 @@ export interface components {
             build?: string;
             device?: string;
             device_type?: string;
+            network_type?: string;
             os?: string;
             os_version?: string;
             platform?: string;
@@ -6233,6 +6234,8 @@ export interface components {
             language: string;
             /** @description Event name; outlinks and downloads: the target URL; exceptions: the type. */
             name: string;
+            /** @description Apps: wifi, cellular, ethernet, other or offline when the event happened; empty for websites. */
+            network_type: string;
             order_id: string;
             os: string;
             os_version: string;

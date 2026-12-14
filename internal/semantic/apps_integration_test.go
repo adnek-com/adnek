@@ -45,7 +45,7 @@ func TestIntegrationApps(t *testing.T) {
 	ev := func(session uint64, sec int, typ, version, platform string) event.Event {
 		return event.Event{OrgID: 1, SiteID: 1, Timestamp: day.Add(time.Duration(session)*time.Hour + time.Duration(sec)*time.Second),
 			EventID: uuid.New(), SessionID: session, VisitorID: session, Type: typ, Path: "/", URL: "app://com.example.shop/",
-			EntryPath: "/", AppVersion: version, Platform: platform}
+			EntryPath: "/", AppVersion: version, Platform: platform, NetworkType: map[string]string{"ios": "wifi", "android": "cellular"}[platform]}
 	}
 	exc := func(e event.Event, fatal, msg, stack string) event.Event {
 		e.Name, e.Stack = "StateError", stack
@@ -87,6 +87,11 @@ func TestIntegrationApps(t *testing.T) {
 			[][]any{{"1.0", "ios", uint64(1), uint64(1), 0.0}, {"1.1", "android", uint64(2), uint64(0), 100.0}}; !reflect.DeepEqual(got, want) {
 			t.Errorf("%s: by version = %v, want %v", name, got, want)
 		}
+	}
+	// network_type is per action (ClickHouse 00032).
+	if got, want := run(semantic.DefaultCatalog(), []string{"visitors", "pageviews"}, "network_type"),
+		[][]any{{"cellular", uint64(2), uint64(2)}, {"wifi", uint64(1), uint64(1)}}; !reflect.DeepEqual(got, want) {
+		t.Errorf("by network = %v, want %v", got, want)
 	}
 	// Exceptions and crashes count per action (event mode), next to the crash-free shares of event rows.
 	if got, want := run(semantic.DefaultCatalog(), []string{"exceptions", "crashes", "crash_free_visits"}), [][]any{{uint64(2), uint64(1), 66.7}}; !reflect.DeepEqual(got, want) {

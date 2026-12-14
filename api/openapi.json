@@ -708,6 +708,9 @@
           "device_type": {
             "type": "string"
           },
+          "network_type": {
+            "type": "string"
+          },
           "os": {
             "type": "string"
           },
@@ -8311,6 +8314,10 @@
             "description": "Event name; outlinks and downloads: the target URL; exceptions: the type.",
             "type": "string"
           },
+          "network_type": {
+            "description": "Apps: wifi, cellular, ethernet, other or offline when the event happened; empty for websites.",
+            "type": "string"
+          },
           "order_id": {
             "type": "string"
           },
@@ -8449,6 +8456,7 @@
           "app_version",
           "app_build",
           "platform",
+          "network_type",
           "props"
         ],
         "type": "object"

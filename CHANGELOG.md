@@ -9,6 +9,11 @@ breaking changes; they are listed under **Changed** or **Removed** with what to 
 
 ### Added
 
+- **App network type**: app events take `app.network_type` (`wifi`, `cellular`, `ethernet`, `other`, `offline`;
+  other values are rejected like a bad `device_type`), stored per event (ClickHouse migration 00032) and reported as
+  the event-level dimension `network_type`: a Networks card on App › Versions, in the raw events API and the data
+  export. Sent by the Android, iOS and React Native SDKs (not Flutter yet). The "Feature × SDK" table in
+  [docs/tracking/mobile-apps.md](docs/tracking/mobile-apps.md) lists which SDK has which method.
 - **Error tracking** for websites and backends ([docs/tracking/errors.md](docs/tracking/errors.md)), feature
   *Errors* (on in the *Web app or SaaS* preset), shown under Behavior › Errors: `data-errors="true"` (with
   `data-release`, `data-env`) or npm `init({ errors: true })` reports uncaught errors and unhandled rejections,

@@ -22,8 +22,43 @@ the App Store privacy labels and Google Play's data safety form. The Android and
 crashes; the Flutter and React Native SDKs capture Dart and JavaScript errors.
 
 An SDK queues events on the device and sends them in batches, at the latest when the app goes to the background, and
-retries with backoff after network errors (the iOS SDK also sends as soon as the network returns). It persists the
-queue, so events survive an app restart.
+retries with backoff after network errors (the Android and iOS SDKs also send as soon as the network returns). It
+persists the queue, so events survive an app restart.
+
+### Feature × SDK
+
+A method that exists in several SDKs has the same name (in each platform's spelling) and sends the same data. Some
+features exist only where the platform offers them or where the missing ones need more work. ✓ = available,
+✗ = not available. ¹ = on the SDKs' `main` branch, released with 0.1.1.
+
+| Feature | Android | iOS / macOS | Flutter | React Native |
+|---|---|---|---|---|
+| Start | ✓ `init(context, config)` | ✓ `start(_:)` | ✓ `init(config)` | ✓ `init(config)` |
+| Config `appId`, `debug`, `dryRun` | ✓ | ✓ (`appID`) | ✓ | ✓ |
+| Config `appVersion`, `appBuild` | ✗ | ✗ | ✗ | only React Native, because Expo Go and apps without `expo-application` or `react-native-device-info` cannot read them |
+| Config `storage` | ✗ | ✗ | ✗ | only React Native, for web bundlers other than Metro (an AsyncStorage-compatible store) |
+| `trackScreen(name, path)` | ✓ | ✓ | ✓ | ✓ |
+| Automatic screen views | ✓ `trackActivities` (activities), a Compose Navigation snippet | ✓ SwiftUI `.adnekScreen` | ✓ `AdnekNavigatorObserver` (Navigator, go_router) | ✓ `useAdnekNavigation`, `useAdnekExpoRouter`, `createNavigationTracker` |
+| `trackEvent`, `trackGoal`, `trackSearch`, `trackOutlink`, `trackDownload` | ✓ | ✓ | ✓ | ✓ |
+| `trackContentImpression`, `trackContentInteraction` | ✓ | ✓ | ✓ | ✓ |
+| `trackProductView`, `trackCartUpdate`, `trackOrder` | ✓ | ✓ | ✓ | ✓ |
+| `setDimension(key, value)` ¹ | ✓ | ✓ `setDimension(_:value:)` | ✓ | ✓ |
+| `trackDeepLink(url)` | ✓ | ✓ | ✓ | ✓, also with the `Linking.getInitialURL()` promise (only React Native, because the launch link arrives asynchronously there) |
+| Install and update events | ✓ automatic | ✓ automatic | ✓ automatic | ✓ automatic |
+| Handled errors | ✓ `trackException` | ✓ `trackError` (Swift errors are `Error` values) | ✓ `trackException` | ✓ `trackException` |
+| Uncaught errors | ✓ JVM exceptions (`captureCrashes`, on by default) | ✓ Objective-C exceptions and fatal signals (`captureCrashes`, opt-in) | ✓ Dart errors (`captureErrors()`) | ✓ JavaScript errors (`captureErrors()`) |
+| Native crashes | ✓ JVM only, no NDK crashes | ✓ | ✗ only Dart errors: native crashes need a native plugin | ✗ only JavaScript errors: the package has no native code |
+| React error boundary | ✗ | ✗ | ✗ | only React Native (`AdnekErrorBoundary`), because it is a React component |
+| `setConsent`, `setOptOut`, `setUserId` | ✓ | ✓ (`setUserID`) | ✓ | ✓ |
+| Read consent and opt-out | ✗ not yet | ✓ `hasConsent`, `isOptedOut` | ✓ `hasConsent`, `optedOut`, `visitorId` | ✓ `hasConsent()`, `isOptedOut()` (asynchronous: the stored state loads asynchronously) |
+| `webViewUrl(url)` ¹ (cross-domain hand-off into a web view, consent only) | ✓ | ✓ `webViewURL(_:)` | ✓ | ✓ |
+| `flush()` | ✓ | ✓ (`async`) | ✓ | ✓ |
+| `dispose()` | ✗ | ✗ | only Flutter (tests, hot restart) | ✗ (a new `init` replaces the instance) |
+| Offline queue, batching, retries, clock correction | ✓ | ✓ | ✓ | ✓ |
+| Send when the network returns | ✓ | ✓ | ✗ needs a native plugin | ✗ not yet |
+| Network type (`app.network_type`) ¹ | ✓ | ✓ | ✗ needs a native plugin, later | ✓ with the optional `@react-native-community/netinfo` (React Native has no network API of its own) |
+
+No SDK reads advertising or device ids, and none has an install referrer or uploads symbol files yet.
 
 ## Add an app
 
@@ -60,7 +95,7 @@ never depends on them: change them later under Settings › Features.
 - **The usual reports.** Screens are stored as pageviews with an `app://` URL, so Pages (labelled Screens on
   apps), Transitions, Paths, Funnels, Goals, Segments and the Explorer work unchanged. Devices and operating systems come
   from the app context, not from a browser user agent; the browser stays empty for native apps.
-- **App › Versions:** visits, visitors and crash-free shares per `app_version`.
+- **App › Versions:** visits, visitors and crash-free shares per `app_version`, platform and network type.
 - **App › Installs and updates:** `installs` and `updates` over time, by app version and platform.
 - **App › Crashes:** exception groups (one per error and place in the code), how often each occurred, crashes,
   affected visitors and the latest stack trace.
@@ -73,6 +108,7 @@ Catalog additions (`GET /api/v1/catalog`, MCP `get_catalog`):
 | Id | Kind | Meaning |
 |---|---|---|
 | `app_version`, `app_build`, `platform` | visit-level dimensions | From the app context of the visit's first event; empty for websites |
+| `network_type` | event-level dimension | `wifi`, `cellular`, `ethernet`, `other` or `offline`: the connection when the action happened (it can change within a visit, so it does not combine with visit-level metrics such as `bounce_rate`); empty for websites and SDKs that do not send it |
 | `exception_type`, `exception_fingerprint`, `exception_release`, `exception_source` | event-level dimensions | The exception type, its group, its release (the app version unless the SDK sent one) and `app`; breakdowns read only exceptions |
 | `installs`, `updates` | metrics | First launches after an install or an update |
 | `exceptions`, `crashes` | metrics | Reported errors; crashes are the fatal ones. Counted when they happen (per action), so they do not combine with visit-level metrics such as `bounce_rate` |
@@ -133,7 +169,7 @@ URLs (Flutter web). For a deep link or campaign, the first screen after it carri
 |---|---|---|
 | `ts` | integer | Client time of the event in Unix milliseconds, set when the event happens. After the `sent` correction, a time later than the server's counts as now, and events older than **24 hours** are dropped (reason `stale`). Without `ts` the server time counts. |
 | `sent` | integer | The client clock in Unix milliseconds at the moment the request is sent: set at send time, never when queuing, the same on every event of one request. If the server clock differs from it by 60 seconds or more, the collector moves `ts` by that difference (rounded to whole minutes), so a device clock that is off (set by hand, reset after a dead battery) keeps correct times. Ignored without `ts` and when not positive. Limit: a clock changed between the event and the upload cannot be detected. |
-| `app` | object | The app context: `version` (≤ 32), `build` (≤ 32), `platform` (`ios`, `android`, `web`, `macos`, `windows`, `linux`), `os` (≤ 32), `os_version` (≤ 32), `device` (model, ≤ 64), `device_type` (`mobile`, `tablet`, `desktop`, `tv`), `sdk` (e.g. `flutter/0.1.0`, ≤ 32). Leave out unknown values; unknown keys are ignored. Websites' events ignore the object. |
+| `app` | object | The app context: `version` (≤ 32), `build` (≤ 32), `platform` (`ios`, `android`, `web`, `macos`, `windows`, `linux`), `os` (≤ 32), `os_version` (≤ 32), `device` (model, ≤ 64), `device_type` (`mobile`, `tablet`, `desktop`, `tv`), `network_type` (`wifi`, `cellular`, `ethernet`, `other`, `offline`: the connection when the event happened, so set per event, not per launch), `sdk` (e.g. `flutter/0.1.0`, ≤ 32). Leave out unknown values; unknown keys are ignored. Websites' events ignore the object. |
 | `vid` | string | 16 lowercase hex characters: per launch and in memory only without consent, the persisted install id with `consent: true`. |
 | `eid` | string | A random UUID v4 per event (canonical form, e.g. `3b241101-e2bb-4255-8caf-4136c566a962`), created when the event is queued and kept with it, so a retry sends the same value. See [retries and duplicates](#retries-and-duplicates). Other values are ignored. |
 

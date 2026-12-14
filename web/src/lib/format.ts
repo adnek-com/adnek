@@ -380,6 +380,7 @@ const UNKNOWN_DIMENSIONS = new Set([
   'device_model',
   'screen',
   'language',
+  'network_type',
 ])
 
 /** Human label for a dimension value (T10): empty values never show as "(none)". */
@@ -414,6 +415,16 @@ function valueLabel(dimension: string, s: string): string | undefined {
         desktop: t('Desktop'),
         mobile: t('Mobile'),
         tablet: t('Tablet'),
+      } as Record<string, string>
+    )[s]
+  if (dimension === 'network_type')
+    return (
+      {
+        wifi: t('Wi-Fi'),
+        cellular: t('Cellular'),
+        ethernet: t('Ethernet'),
+        offline: t('Offline'),
+        other: t('Other|network'),
       } as Record<string, string>
     )[s]
   // Product names, the same in every language.

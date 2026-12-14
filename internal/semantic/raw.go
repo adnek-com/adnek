@@ -77,6 +77,7 @@ type RawEvent struct {
 	AppVersion     string            `json:"app_version"`
 	AppBuild       string            `json:"app_build"`
 	Platform       string            `json:"platform"`
+	NetworkType    string            `json:"network_type" doc:"Apps: wifi, cellular, ethernet, other or offline when the event happened; empty for websites."`
 	Props          map[string]string `json:"props" nullable:"false" doc:"Event properties and custom dimensions."`
 }
 
@@ -94,7 +95,7 @@ type RawEventsFunc func(ctx context.Context, orgID, siteID uint32, q RawEventsQu
 const rawEventsSQL = `SELECT event_id, site_id, ts, session_id, visitor_id, user_id, consent, type, name, url, path, host, title,
  referrer, referrer_host, toString(%[1]s), utm_source, utm_medium, utm_campaign, utm_term, utm_content, country, region,
  city, device_type, device_model, os, os_version, browser, browser_version, screen, language, value, duration_ms,
- toFloat64(revenue), order_id, currency, app_version, app_build, platform, props
+ toFloat64(revenue), order_id, currency, app_version, app_build, platform, network_type, props
 FROM events FINAL
 WHERE org_id = ? AND site_id = ? AND ts >= ? AND ts < ?%[2]s
 ORDER BY ts, event_id
@@ -171,7 +172,7 @@ func (e *Engine) rawEventRows(ctx context.Context, sqlText string, args []any, v
 			&x.Title, &x.Referrer, &x.ReferrerHost, &x.Channel, &x.UTMSource, &x.UTMMedium, &x.UTMCampaign, &x.UTMTerm,
 			&x.UTMContent, &x.Country, &x.Region, &x.City, &x.DeviceType, &x.DeviceModel, &x.OS, &x.OSVersion, &x.Browser,
 			&x.BrowserVersion, &x.Screen, &x.Language, &x.Value, &x.DurationMS, &x.Revenue, &x.OrderID, &x.Currency,
-			&x.AppVersion, &x.AppBuild, &x.Platform, &x.Props); err != nil {
+			&x.AppVersion, &x.AppBuild, &x.Platform, &x.NetworkType, &x.Props); err != nil {
 			return fmt.Errorf("raw events scan: %w", err)
 		}
 		x.ID, x.TS, x.Consent = id.String(), x.TS.UTC(), consent > 0

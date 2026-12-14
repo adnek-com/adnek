@@ -320,7 +320,9 @@ type App struct {
 	OSVersion  string `json:"os_version,omitempty"`
 	Device     string `json:"device,omitempty"`      // device model
 	DeviceType string `json:"device_type,omitempty"` // mobile, tablet, desktop, tv
-	SDK        string `json:"sdk,omitempty"`         // e.g. flutter/0.1.0
+	// NetworkType is the connection when the event happened: wifi, cellular, ethernet, other, offline (per event).
+	NetworkType string `json:"network_type,omitempty"`
+	SDK         string `json:"sdk,omitempty"` // e.g. flutter/0.1.0
 }
 
 // Brand is one entry of a Client Hints brand list.
@@ -378,6 +380,8 @@ type Event struct {
 	AppVersion string
 	AppBuild   string
 	Platform   string
+	// NetworkType is the app's connection when the event happened (ClickHouse 00032): per event, not visit-level.
+	NetworkType string
 
 	Value      float64
 	DurationMS uint32

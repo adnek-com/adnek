@@ -32,6 +32,7 @@ const (
 var (
 	appPlatforms   = []string{"ios", "android", "web", "macos", "windows", "linux"}
 	appDeviceTypes = []string{"mobile", "tablet", "desktop", "tv"}
+	appNetworks    = []string{"wifi", "cellular", "ethernet", "other", "offline"}
 )
 
 // isAppURL reports whether s is a screen URL app://<app id>/<path> of at most maxURL characters.
@@ -108,6 +109,9 @@ func validateApp(site sites.Site, p *payload) error {
 		}
 		if a.DeviceType != "" && !slices.Contains(appDeviceTypes, a.DeviceType) {
 			return fmt.Errorf("app.device_type must be one of %s", strings.Join(appDeviceTypes, ", "))
+		}
+		if a.NetworkType != "" && !slices.Contains(appNetworks, a.NetworkType) {
+			return fmt.Errorf("app.network_type must be one of %s", strings.Join(appNetworks, ", "))
 		}
 	}
 	if p.Type != event.TypeException {
