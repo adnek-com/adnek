@@ -451,12 +451,15 @@ export const toolsetLabels = (): [string, string][] => [
  * Optional MCP restrictions of a new token (MCP concept §6.3): they only narrow what the access above allows, and only
  * when an AI client uses the token over MCP. Collapsed by default: most tokens need none.
  */
-function McpRestrictionsFields({
+export function McpRestrictionsFields({
   value,
   onChange,
+  open,
 }: {
   value: Restrictions
   onChange: (r: Restrictions) => void
+  /** Expanded from the start (an edit dialog that holds nothing else). */
+  open?: boolean
 }) {
   const id = useId()
   const set = (patch: Partial<Restrictions>) => onChange({ ...value, ...patch })
@@ -476,7 +479,7 @@ function McpRestrictionsFields({
     </Field>
   )
   return (
-    <details className="group flex flex-col gap-4 rounded-md border px-3 py-2">
+    <details open={open} className="group flex flex-col gap-4 rounded-md border px-3 py-2">
       <summary className="cursor-pointer text-headline text-fg">{t('MCP restrictions')}</summary>
       <p className="mt-2 text-callout text-fg-muted">
         {t(

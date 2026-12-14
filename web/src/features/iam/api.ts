@@ -555,6 +555,28 @@ export const revokeOrgOAuthGrant = (org: number, id: number) =>
     }),
   )
 
+/** Replaces a service token's MCP restrictions (fresh sign-in). */
+export const setServiceTokenRestrictions = (
+  org: number,
+  id: number,
+  token: number,
+  restrictions: Restrictions,
+) =>
+  withReauth(() =>
+    unwrap(
+      api.PATCH('/api/v1/orgs/{org_id}/service-accounts/{id}/tokens/{token_id}', {
+        params: { path: { org_id: org, id, token_id: token } },
+        body: { restrictions },
+      }),
+    ),
+  )
+
+/** Replaces the MCP restrictions of one of your own OAuth connections (session). */
+export const setMyOAuthGrantRestrictions = (id: number, restrictions: Restrictions) =>
+  done(
+    api.PATCH('/api/v1/me/oauth-grants/{id}', { params: { path: { id } }, body: { restrictions } }),
+  )
+
 /** Every OAuth connection and every agent token of the org (session, step-up). */
 export const revokeAllAIAccess = (org: number) =>
   withReauth(() => unwrap(api.POST('/api/v1/orgs/{org_id}/ai-access/revoke-all', path(org))))

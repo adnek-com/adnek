@@ -324,8 +324,9 @@ kind `agent` per agent ([agent accounts](sso-and-users.md#agents)) and a read-on
 
 **Settings › Security › AI access** (owners and admins) lists every member's connected apps (OAuth grants: app, person,
 access, last use) and every agent (group, supervisor, expiry, last use), with their activity from the audit log
-(`mcp.tool_called`; per app or agent via *Show activity*). *Disconnect* and *Revoke* stop one credential on its next
-request; **Revoke all AI access** (fresh sign-in) disconnects every app and revokes every agent token at once, audited as
+(`mcp.tool_called`; per app or agent via *Show activity*). *Edit restrictions* replaces the MCP restrictions of all of
+an agent's tokens (fresh sign-in) or of one of your own connected apps (others' connections can only be disconnected).
+*Disconnect* and *Revoke* stop one credential on its next request; **Revoke all AI access** (fresh sign-in) disconnects every app and revokes every agent token at once, audited as
 `ai_access.revoked_all`. The agents stay and can get new tokens. API: `GET /api/v1/orgs/{org_id}/oauth-grants`,
 `DELETE /api/v1/orgs/{org_id}/oauth-grants/{id}` (`tokens:manage`), `POST /api/v1/orgs/{org_id}/ai-access/revoke-all`
 (`tokens:manage` and `service_accounts:manage`, session only), and `grant_id` on the audit log.

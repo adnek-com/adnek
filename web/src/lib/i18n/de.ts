@@ -4447,6 +4447,10 @@ export const de: Catalog = {
   'Recordings show page text': 'Aufzeichnungen zeigen Seitentext',
   'Recordings mask page text': 'Aufzeichnungen maskieren Seitentext',
   // AI access, Connect an agent (MCP concept §6.8, §8)
+  'Edit restrictions…': 'Einschränkungen bearbeiten …',
+  'MCP restrictions of {name}': 'MCP-Einschränkungen von {name}',
+  'They apply from the next request and are recorded in the audit log.':
+    'Sie gelten ab der nächsten Anfrage und werden im Audit-Log festgehalten.',
   '/mcp with changes as proposals. The token reads only, so it proposes nothing until it gets more access.':
     '/mcp mit Änderungen als Vorschläge. Das Token liest nur und schlägt daher nichts vor, bis es mehr Zugriff bekommt.',
   '/mcp/readonly lists only read tools, whatever the token allows. Recommended.':

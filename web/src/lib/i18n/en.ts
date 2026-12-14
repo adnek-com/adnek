@@ -4418,6 +4418,10 @@ export const en = {
   'Recordings show page text': 'Recordings show page text',
   'Recordings mask page text': 'Recordings mask page text',
   // AI access, Connect an agent (MCP concept §6.8, §8)
+  'Edit restrictions…': 'Edit restrictions…',
+  'MCP restrictions of {name}': 'MCP restrictions of {name}',
+  'They apply from the next request and are recorded in the audit log.':
+    'They apply from the next request and are recorded in the audit log.',
   '/mcp with changes as proposals. The token reads only, so it proposes nothing until it gets more access.':
     '/mcp with changes as proposals. The token reads only, so it proposes nothing until it gets more access.',
   '/mcp/readonly lists only read tools, whatever the token allows. Recommended.':

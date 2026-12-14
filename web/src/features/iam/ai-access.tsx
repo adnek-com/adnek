@@ -1,6 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { AlertTriangle } from 'lucide-react'
-import { useState } from 'react'
+import { type FormEvent, useState } from 'react'
 import {
   Aside,
   DangerButton,
@@ -13,8 +13,17 @@ import {
   Section,
 } from '@/components/settings/page'
 import { Badge } from '@/components/ui/badge'
+import { Banner } from '@/components/ui/banner'
 import { Button } from '@/components/ui/button'
 import { DataTable, type DataTableColumn } from '@/components/ui/data-table'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
 import { EmptyState } from '@/components/ui/empty-state'
 import { t } from '@/lib/i18n'
 import { ConnectAgentDialog } from './agent-wizard'
@@ -23,11 +32,14 @@ import {
   errorText,
   holds,
   type OAuthGrant,
+  type Restrictions,
   revokeAllAIAccess,
   revokeOrgOAuthGrant,
   revokeServiceToken,
   roleLabel,
   type ServiceAccount,
+  setMyOAuthGrantRestrictions,
+  setServiceTokenRestrictions,
   type Token,
   useAuditEvents,
   useCurrentOrg,
@@ -40,7 +52,8 @@ import {
 } from './api'
 import { actorName, eventLabel, Outcome } from './audit'
 import { ConfirmDialog, RelTime } from './common'
-import { scopeSummary } from './tokens'
+import { ReauthGate } from './reauth-dialog'
+import { McpRestrictionsFields, restricted, scopeSummary } from './tokens'
 import { Expiry, useSiteText } from './you-panes'
 
 // Settings › AI access (MCP concept §6.8): every OAuth connection of the organization, its agents and what they did
@@ -69,6 +82,62 @@ function NeverBadge() {
 
 type Feed = { label: string; filters: AuditFilters }
 
+interface Editing {
+  name: string
+  value: Restrictions
+  save: (r: Restrictions) => Promise<unknown>
+}
+
+/** Edit the MCP restrictions of an agent's tokens or of one of your connected apps (fresh sign-in for tokens). */
+function RestrictionsDialog({
+  editing,
+  onClose,
+}: {
+  editing: Editing
+  onClose: (saved: boolean) => void
+}) {
+  const [value, setValue] = useState<Restrictions>(editing.value)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string>()
+  async function save(e: FormEvent) {
+    e.preventDefault()
+    setBusy(true)
+    setError(undefined)
+    try {
+      await editing.save(value)
+      onClose(true)
+    } catch (err) {
+      setError(errorText(err))
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <Dialog open onOpenChange={(o) => !o && onClose(false)}>
+      <DialogContent size="md">
+        <ReauthGate>
+          <form onSubmit={save} noValidate className="flex flex-col gap-5">
+            <DialogHeader>
+              <DialogTitle>{t('MCP restrictions of {name}', { name: editing.name })}</DialogTitle>
+              <DialogDescription>
+                {t('They apply from the next request and are recorded in the audit log.')}
+              </DialogDescription>
+            </DialogHeader>
+            {error && <Banner tone="danger">{error}</Banner>}
+            <McpRestrictionsFields value={value} onChange={setValue} open />
+            <DialogFooter>
+              <Button onClick={() => onClose(false)}>{t('Cancel')}</Button>
+              <Button type="submit" variant="primary" loading={busy}>
+                {t('Save')}
+              </Button>
+            </DialogFooter>
+          </form>
+        </ReauthGate>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
 export function AiAccessPane() {
   const org = useCurrentOrg()
   const me = useMe()
@@ -88,6 +157,7 @@ export function AiAccessPane() {
   const [disconnect, setDisconnect] = useState<OAuthGrant>()
   const [revokeAgent, setRevokeAgent] = useState<Agent>()
   const [revokeAll, setRevokeAll] = useState(false)
+  const [editing, setEditing] = useState<Editing>()
 
   if (!org || !can)
     return (
@@ -135,7 +205,10 @@ export function AiAccessPane() {
       title: (g) => g.client_name,
       render: (g) => (
         <>
-          <span className="truncate font-medium">{g.client_name}</span>
+          <span className="flex min-w-0 items-center gap-2 font-medium">
+            <span className="truncate">{g.client_name}</span>
+            {restricted(g.restrictions) && <Badge>{t('MCP restricted')}</Badge>}
+          </span>
           <span className="text-callout text-fg-muted">
             {g.registration === 'dcr' ? (
               <Badge variant="warning">{t('Unverified app')}</Badge>
@@ -191,6 +264,7 @@ export function AiAccessPane() {
           <span className="flex min-w-0 items-center gap-2 font-medium">
             <span className="truncate">{a.name}</span>
             {a.disabled && <Badge>{t('Disabled')}</Badge>}
+            {restricted(a.tokens[0]?.restrictions) && <Badge>{t('MCP restricted')}</Badge>}
           </span>
           <span className="text-callout text-fg-muted">
             {a.group
@@ -280,11 +354,25 @@ export function AiAccessPane() {
           loadingRows={2}
           error={grants.isError ? errorText(grants.error) : undefined}
           onRetry={() => void grants.refetch()}
-          rowActions={[
+          rowActions={(g) => [
             {
               label: t('Show activity'),
-              onSelect: (g) => show(g.client_name, { grantId: g.id }),
+              onSelect: () => show(g.client_name, { grantId: g.id }),
             },
+            // Only your own connections: the API changes a grant for the person who granted it.
+            ...(g.user_id === me.data?.user?.id
+              ? [
+                  {
+                    label: t('Edit restrictions…'),
+                    onSelect: () =>
+                      setEditing({
+                        name: g.client_name,
+                        value: g.restrictions,
+                        save: (r) => setMyOAuthGrantRestrictions(g.id, r),
+                      }),
+                  },
+                ]
+              : []),
             { label: t('Disconnect…'), destructive: true, onSelect: setDisconnect },
           ]}
           listRow={{
@@ -321,7 +409,22 @@ export function AiAccessPane() {
               onSelect: () => show(a.name, { serviceAccountId: a.id }),
             },
             ...(a.tokens.length
-              ? [{ label: t('Revoke…'), destructive: true, onSelect: setRevokeAgent }]
+              ? [
+                  {
+                    label: t('Edit restrictions…'),
+                    onSelect: () =>
+                      setEditing({
+                        name: a.name,
+                        value: a.tokens[0]?.restrictions ?? {},
+                        // One set for every token of the agent.
+                        save: async (r) => {
+                          for (const tok of a.tokens)
+                            await setServiceTokenRestrictions(org.id, a.id, tok.id, r)
+                        },
+                      }),
+                  },
+                  { label: t('Revoke…'), destructive: true, onSelect: setRevokeAgent },
+                ]
               : []),
           ]}
           listRow={{
@@ -410,6 +513,15 @@ export function AiAccessPane() {
           onClose={() => {
             setConnecting(false)
             void refresh()
+          }}
+        />
+      )}
+      {editing && (
+        <RestrictionsDialog
+          editing={editing}
+          onClose={async (saved) => {
+            setEditing(undefined)
+            if (saved) await refresh()
           }}
         />
       )}

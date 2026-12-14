@@ -20,6 +20,7 @@ vi.mock('./api', async (orig) => ({
   createServiceToken: vi.fn(),
   revokeAllAIAccess: vi.fn(),
   revokeOrgOAuthGrant: vi.fn(),
+  setServiceTokenRestrictions: vi.fn(),
 }))
 
 globalThis.ResizeObserver ??= class {
@@ -231,6 +232,31 @@ describe('AI access', () => {
     const alert = await screen.findByRole('alertdialog')
     await user.click(within(alert).getByRole('button', { name: 'Revoke all' }))
     await waitFor(() => expect(api.revokeAllAIAccess).toHaveBeenCalledWith(7))
+  })
+})
+
+describe('AI access restrictions', () => {
+  it('replaces the MCP restrictions of every token of an agent', async () => {
+    vi.mocked(api.setServiceTokenRestrictions).mockResolvedValue(token({}))
+    renderUI(<AiAccessPane />, [
+      [['org', 7, 'oauth-grants'], { grants: [] }],
+      [['org', 7, 'service-accounts'], { service_accounts: [agent({})] }],
+      [['org', 7, 'tokens'], { tokens: [token({}), token({ id: 12 })] }],
+      [
+        ['org', 7, 'audit', { days: 30, action: 'mcp.' }],
+        { pages: [{ events: [] }], pageParams: [''] },
+      ],
+    ])
+    const user = userEvent.setup()
+    await user.click(await screen.findByRole('button', { name: /^Actions for Digest/ }))
+    await user.click(await screen.findByRole('menuitem', { name: 'Edit restrictions…' }))
+    const dialog = await screen.findByRole('dialog', { name: 'MCP restrictions of Digest' })
+    await user.click(within(dialog).getByRole('checkbox', { name: 'Commerce data' }))
+    await user.click(within(dialog).getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(api.setServiceTokenRestrictions).toHaveBeenCalledTimes(2))
+    expect(api.setServiceTokenRestrictions).toHaveBeenCalledWith(7, 3, 12, {
+      deny_classes: ['commerce'],
+    })
   })
 })
 
