@@ -103,26 +103,45 @@ func (c *callLimits) limiter(name string, n int, window time.Duration) *iam.Limi
 	return l
 }
 
-// take counts one call of p (a write if write) against its credential's limits, or refuses it when one is used up.
-func (c *callLimits) take(p authz.Principal, write bool, now time.Time) error {
+type budget struct {
+	name, what string
+	n          int
+	window     time.Duration
+	write      bool // counts write tools only
+}
+
+// budgets are p's call limits (those set) and the key its calls are counted under.
+func budgets(p authz.Principal) (key string, out []budget) {
 	l := p.Cred.Restrictions.Limits
 	kind := "token"
 	if p.Cred.Type == authz.CredOAuth {
 		kind = "oauth"
 	}
-	key := kind + ":" + strconv.FormatInt(p.Cred.ID, 10)
-	type budget struct {
-		name, what string
-		n          int
-		window     time.Duration
+	for _, b := range []budget{{"per_min", "calls per minute", l.PerMin, time.Minute, false},
+		{"per_day", "calls per day", l.PerDay, 24 * time.Hour, false}, {"writes_per_hour", "changes per hour", l.WritesPerHour, time.Hour, true}} {
+		if b.n > 0 {
+			out = append(out, b)
+		}
 	}
-	budgets := []budget{{"per_min", "calls per minute", l.PerMin, time.Minute}, {"per_day", "calls per day", l.PerDay, 24 * time.Hour}}
-	if write {
-		budgets = append(budgets, budget{"writes_per_hour", "changes per hour", l.WritesPerHour, time.Hour})
+	return kind + ":" + strconv.FormatInt(p.Cred.ID, 10), out
+}
+
+// usage is p's call limits with the calls counted in their current windows (get_access).
+func (c *callLimits) usage(p authz.Principal, now time.Time) []CallUsage {
+	key, bs := budgets(p)
+	out := []CallUsage{}
+	for _, b := range bs {
+		out = append(out, CallUsage{Limit: b.name, Max: b.n, Used: c.limiter(b.name, b.n, b.window).Count(key, now)})
 	}
+	return out
+}
+
+// take counts one call of p (a write if write) against its credential's limits, or refuses it when one is used up.
+func (c *callLimits) take(p authz.Principal, write bool, now time.Time) error {
+	key, bs := budgets(p)
 	var take []*iam.Limiter
-	for _, b := range budgets {
-		if b.n <= 0 {
+	for _, b := range bs {
+		if b.write && !write {
 			continue
 		}
 		lim := c.limiter(b.name, b.n, b.window)

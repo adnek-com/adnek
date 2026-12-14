@@ -172,12 +172,12 @@ func (t tools) getTrackingSetup(ctx context.Context, req *mcp.CallToolRequest, i
 	out := TrackingSetupOutput{SiteID: s.ID, Kind: cmp.Or(s.Kind, sites.KindWebsite), Platform: platform, Endpoint: origin,
 		Snippet: snippet, Steps: setupSteps(platform, s.ID, origin, snippet), ConsentMode: pr.ConsentMode,
 		Consent: consentNote(pr.ConsentMode, app), AcceptWithoutKey: pr.AcceptWithoutKey, Keys: keys,
-		SettingsURL: t.uiURL("/settings/tracking")}
+		SettingsURL: t.settingsURL("tracking", s.ID)}
 	switch {
 	case !pr.AcceptWithoutKey && len(keys) == 0:
-		out.KeyNote = "This site accepts only events with a publishable key, and it has none: a person creates one at " + t.uiURL("/settings/keys") + " and gives it to you (it is shown once)."
+		out.KeyNote = "This site accepts only events with a publishable key, and it has none: a person creates one at " + t.settingsURL("keys", s.ID) + " and gives it to you (it is shown once)."
 	case !pr.AcceptWithoutKey:
-		out.KeyNote = "This site accepts only events with a publishable key: use the full key (adkw_…) a person copied when creating it (names and last four characters above); a lost key is replaced at " + t.uiURL("/settings/keys") + "."
+		out.KeyNote = "This site accepts only events with a publishable key: use the full key (adkw_…) a person copied when creating it (names and last four characters above); a lost key is replaced at " + t.settingsURL("keys", s.ID) + "."
 	default:
 		out.KeyNote = "No key is needed: this site accepts events without one."
 	}

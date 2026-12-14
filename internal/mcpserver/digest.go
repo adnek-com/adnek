@@ -26,7 +26,7 @@ import (
 // DigestInput is the argument of get_digest.
 type DigestInput struct {
 	Since   string   `json:"since,omitempty" jsonschema:"First day of the period, YYYY-MM-DD; default 7 days ago. The period ends yesterday (each site's timezone) and is compared with the same number of days right before it."`
-	SiteIDs []uint32 `json:"site_ids,omitempty" jsonschema:"Websites, apps or groups (site_id from list_sites); default every website and app you can read (at most 20)."`
+	SiteIDs []uint32 `json:"site_ids,omitempty" jsonschema:"Websites, apps or groups (site_id from list_sites); default every website and app you can read (at most 50; truncated says when there are more)."`
 }
 
 // KPI is a metric over the period and the comparison period.
@@ -80,8 +80,8 @@ type DigestOutput struct {
 
 const getDigestDescription = `What changed since a day across your websites and apps, for a periodic review: per site the key figures (visitors, visits, pageviews, events, bounce_rate, conversions when it has goals) against the same number of days before, unusual days (as get_anomalies, visits and pageviews), error groups that are new or came back (fingerprint and counts; read them with get_exception), and pages and referrer hosts that entered the top 10 by visits. Codes and counts only, no page or referrer text: an entry's rank is its row in the drill-down query {"site_ids":[site_id],"from":from,"to":to,"metrics":["visits"],"dimensions":["page"],"sort":[{"field":"visits","desc":true},{"field":"page"}],"limit":10} (referrers: dimension referrer_host with the filter {"dimension":"referrer_host","op":"neq","values":[""]}); ref is a stable hash of the value. Follow up with explain_change on a KPI that moved.`
 
-// maxDigestSites caps the sites of one digest (each costs about six queries).
-const maxDigestSites = 20
+// maxDigestSites caps the sites of one digest (each costs about six queries, several sites at once: each).
+const maxDigestSites = 50
 
 func (t tools) getDigest(ctx context.Context, req *mcp.CallToolRequest, in DigestInput) (*mcp.CallToolResult, DigestOutput, error) {
 	p, err := principal(req)
@@ -113,16 +113,17 @@ func (t tools) getDigest(ctx context.Context, req *mcp.CallToolRequest, in Diges
 	if _, _, err := t.sites(ctx, req, authz.StatsRead, ids...); err != nil {
 		return nil, DigestOutput{}, err
 	}
-	for _, id := range ids {
-		d, err := t.digestSite(ctx, req, id, in.Since)
+	out.Sites = make([]DigestSite, len(ids))
+	errs := make([]error, len(ids))
+	t.each(len(ids), func(i int) { out.Sites[i], errs[i] = t.digestSite(ctx, req, ids[i], in.Since) })
+	for i, err := range errs {
 		if err != nil {
 			if de := deniedError(""); errors.As(err, &de) {
 				return nil, DigestOutput{}, err
 			}
-			d.Error = err.Error()
+			out.Sites[i].Error = err.Error()
 		}
-		out.Since = cmp.Or(out.Since, in.Since, d.From)
-		out.Sites = append(out.Sites, d)
+		out.Since = cmp.Or(out.Since, in.Since, out.Sites[i].From)
 	}
 	return nil, out, nil
 }

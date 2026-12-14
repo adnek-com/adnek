@@ -40,6 +40,9 @@ func TestLimiterMemory(t *testing.T) {
 	if _, b := l.Blocked("k", t0); !b {
 		t.Error("not blocked at the limit")
 	}
+	if n, m := l.Count("k", t0), l.Count("k", t0.Add(time.Hour)); n != 3 || m != 0 {
+		t.Errorf("Count = %d in the window, %d after it; want 3, 0", n, m)
+	}
 	if n := l.Add("k", t0.Add(time.Hour)); n != 1 {
 		t.Errorf("Add after the window = %d, want 1", n)
 	}

@@ -71,14 +71,18 @@ semantic layer as the UI. Tools (a test keeps this list in step with the code):
 
 - state and overview (codes, counts and settings; never secrets, never other people): `get_access` (your role,
   token scopes and MCP restrictions, the organization's MCP policy, the sites you see with your permissions on each, the tools you can call
-  and the ones a token with more scopes could call; call it first), `get_org_state` (members per role as counts, and
-  per website and app the tracking health: last event, visits, pageviews and events in the last 24 hours and 7 days,
-  events dropped in the last hour by reason; and how many goals, funnels, segments, dashboards, alerts and webhooks it
-  has), `get_site_state` (one site's settings, its privacy settings read only, tracking health, its configuration by
-  id and name, publishable keys by name and last four characters, and links to its settings pages; changes stay in
-  the UI) and `get_digest` (what changed since a day across your websites and apps: key figures against the
-  period before, unusual days, new or returning error groups by fingerprint, pages and referrers that entered the top
-  10 as a rank and a hash, never their text);
+  and the ones a token with more scopes could call, and your call limits with the calls counted in their current
+  window; call it first), `get_org_state` (members per role as counts, the organization's MCP tool calls per
+  credential type in the last 24 hours and 7 days from the audit log, and per website and app, up to 200 (`truncated`
+  says when there are more), a link to its reports and the tracking health: last event, visits, pageviews and events
+  in the last 24 hours and 7 days, events dropped in the last hour by reason; and how many goals, funnels, segments,
+  dashboards, alerts and webhooks it has), `get_site_state` (one site's settings, its privacy settings read only,
+  tracking health, its configuration by id and name, publishable keys by name and last four characters, and links to
+  its settings pages that open with this site selected (`?site=`); changes stay in the UI) and `get_digest` (what
+  changed since a day across up to 50 websites and apps: key figures against the period before, unusual days, new or
+  returning error groups by fingerprint, pages and referrers that entered the top 10 as a rank and a hash, never
+  their text). The overviews work on several sites at once, at most `ADNEK_QUERY_CONCURRENCY_PER_ORG`, and their
+  queries count against that limit like any other;
 - tracking integration: `get_tracking_setup` (snippet, endpoint and install steps for `html`, `npm`
   (`@adnek/tracker`), `nextjs`, `react`, `vue`, `flutter`, `android`, `ios` or `react_native`, consent notes and the
   publishable keys by name; it never creates or shows a key) and `verify_install` (counts since a time, whether a
@@ -161,11 +165,15 @@ with `PATCH /api/v1/me/tokens/{id}` or `PATCH /api/v1/orgs/{org_id}/service-acco
 `PATCH /api/v1/me/oauth-grants/{id}`. The OAuth consent screen offers the toolsets. Changes are audited
 (`token.restrictions_changed`, `oauth.restrictions_changed`) and apply from the next request. Limits are counted
 per credential across `/mcp`, `/mcp/readonly` and stdio; with Valkey (`ADNEK_VALKEY_URL`) all replicas share the
-counts, without it each process counts on its own.
+counts, without it each process counts on its own. `get_access` shows each of your limits with the calls counted in
+its current window.
 
 **Read-only endpoint.** `https://analytics.example.com/mcp/readonly` takes the same tokens and OAuth connections as
 `/mcp` (same audience) but lists and runs only read tools (`readOnlyHint: true`): it sets `write_mode` to `read`
-whatever the credential allows. Point autonomous agents that should only report at it.
+whatever the credential allows. Point autonomous agents that should only report at it. OAuth clients discover it like
+`/mcp`: its protected resource metadata (`/.well-known/oauth-protected-resource/mcp/readonly`) names
+`https://analytics.example.com/mcp/readonly`, which the authorization server accepts as `resource` and binds to the
+`/mcp` audience, so the connection works on both endpoints.
 
 Every tool carries MCP annotations for your client's display: read tools `readOnlyHint: true` and `idempotentHint:
 true`; `create_annotation` and `set_error_group_state` `readOnlyHint: false` and `destructiveHint: false`

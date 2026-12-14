@@ -206,7 +206,10 @@ func TestRestrictionsLimits(t *testing.T) {
 	limits = &callLimits{byID: map[string]*iam.Limiter{}} // fresh budgets for -count > 1
 	url, _, _ := restrictedServer(t, false)
 	cs := connect(t, url, "limited")
-	allowed(t, cs, "list_sites", struct{}{})
+	var a AccessOutput // get_access reports the limit and its use, its own call included
+	if result(t, cs, "get_access", map[string]any{}, &a); !slices.Equal(a.Limits.Calls, []CallUsage{{"per_min", 2, 1}}) {
+		t.Errorf("get_access limits = %+v", a.Limits)
+	}
 	allowed(t, cs, "list_sites", struct{}{})
 	refused(t, cs, "list_sites", struct{}{}, "limit of 2 calls per minute")
 	if res, _ := call(t, connect(t, url, "plain"), "list_sites", struct{}{}); res.IsError {
@@ -216,6 +219,9 @@ func TestRestrictionsLimits(t *testing.T) {
 	cs = connect(t, url, "one-write")
 	allowed(t, cs, "create_annotation", note)
 	allowed(t, cs, "list_sites", struct{}{}) // reads do not count against writes_per_hour
+	if result(t, cs, "get_access", map[string]any{}, &a); !slices.Equal(a.Limits.Calls, []CallUsage{{"writes_per_hour", 1, 1}}) {
+		t.Errorf("get_access limits = %+v", a.Limits)
+	}
 	refused(t, cs, "create_annotation", note, "limit of 1 changes per hour")
 }
 

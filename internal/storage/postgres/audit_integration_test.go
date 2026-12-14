@@ -164,3 +164,43 @@ func TestAuditList(t *testing.T) {
 		t.Errorf("truncated ip = %+v", got)
 	}
 }
+
+// TestCountByCredential: an org's events of one action per credential type and window; other orgs, other actions
+// and older events are not counted.
+func TestCountByCredential(t *testing.T) {
+	ctx, _, db := setup(t)
+	orgA, err := db.CreateOrg(ctx, "A")
+	if err != nil {
+		t.Fatal(err)
+	}
+	orgB, err := db.CreateOrg(ctx, "B")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// "now" is the 11th of next month: every event falls into a partition created ahead (this month and the next two).
+	m := time.Now().UTC()
+	now := time.Date(m.Year(), m.Month()+1, 11, 0, 0, 0, 0, time.UTC)
+	add := func(org uint32, ago time.Duration, action string, cred any) {
+		t.Helper()
+		if _, err := db.Pool.Exec(ctx, `INSERT INTO audit_events (org_id, occurred_at, actor_type, action, outcome, credential_type)
+			VALUES ($1, $2, 'user', $3, 'success', $4)`, org, now.Add(-ago), action, cred); err != nil {
+			t.Fatal(err)
+		}
+	}
+	add(orgA.ID, time.Hour, "mcp.tool_called", "oauth")
+	add(orgA.ID, 2*time.Hour, "mcp.tool_called", "oauth")
+	add(orgA.ID, 3*24*time.Hour, "mcp.tool_called", "oauth")
+	add(orgA.ID, 3*24*time.Hour, "mcp.tool_called", "personal_token")
+	add(orgA.ID, time.Hour, "mcp.tool_called", nil)
+	add(orgA.ID, 20*24*time.Hour, "mcp.tool_called", "oauth") // older than both windows
+	add(orgA.ID, time.Hour, "member.added", "oauth")
+	add(orgB.ID, time.Hour, "mcp.tool_called", "oauth")
+	got, err := db.CountByCredential(ctx, orgA.ID, "mcp.tool_called", now.Add(-24*time.Hour), now.Add(-7*24*time.Hour))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 3 || !slices.Equal(got["oauth"], []int64{2, 3}) || !slices.Equal(got["personal_token"], []int64{0, 1}) ||
+		!slices.Equal(got[""], []int64{1, 1}) {
+		t.Errorf("counts = %v", got)
+	}
+}

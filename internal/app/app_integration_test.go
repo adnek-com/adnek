@@ -494,6 +494,9 @@ func mcpStateTools(t *testing.T, base, token string, site uint32, ua string, old
 	}
 
 	var o struct {
+		MCPCalls map[string]struct {
+			Last7d int64 `json:"last_7d"`
+		} `json:"mcp_calls"`
 		Sites []struct {
 			ID     uint32
 			Health struct {
@@ -509,6 +512,14 @@ func mcpStateTools(t *testing.T, base, token string, site uint32, ua string, old
 	if len(o.Sites) != 3 || o.Sites[0].ID != site || o.Sites[0].Health.Status != "receiving" ||
 		o.Sites[0].Health.Last24h.Pageviews != 5 || o.Sites[0].Health.Last7d.Pageviews != 6 {
 		t.Errorf("get_org_state = %+v, want 3 sites, site %d with 5 pageviews in 24 h and 6 in 7 days", o, site)
+	}
+	if len(o.MCPCalls) != 1 { // the calls above, counted from the audit log under the org's row-level security
+		t.Errorf("get_org_state mcp_calls = %+v", o.MCPCalls)
+	}
+	for _, c := range o.MCPCalls {
+		if c.Last7d < 1 { // verify_install above; get_org_state is audited after it answers
+			t.Errorf("get_org_state mcp_calls = %+v", o.MCPCalls)
+		}
 	}
 
 	var d struct {

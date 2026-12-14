@@ -3,10 +3,13 @@ package mcpserver
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http/httptest"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -45,13 +48,27 @@ func (fakeState) ListMembers(context.Context, uint32) ([]iam.Member, error) {
 
 func (fakeState) CrossSiteHosts(context.Context, uint32) ([]string, error) { return nil, nil }
 
-// stateEngine answers the queries of the state tools with fixed rows; string columns carry evil.
-type stateEngine struct{}
+func (fakeState) CountByCredential(_ context.Context, _ uint32, action string, since ...time.Time) (map[string][]int64, error) {
+	if action != ToolCalledAction || len(since) != 2 || !since[0].After(since[1]) {
+		return nil, errors.New("unexpected count")
+	}
+	return map[string][]int64{"service_token": {2, 9}, "oauth": {0, 1}}, nil
+}
 
-func (stateEngine) Run(_ context.Context, _ semantic.Scope, q semantic.Query) (*semantic.Result, error) {
+// stateEngine answers the queries of the state tools with fixed rows; string columns carry evil. queries counts them.
+type stateEngine struct{ queries *atomic.Int32 }
+
+func (e stateEngine) Run(_ context.Context, s semantic.Scope, q semantic.Query) (*semantic.Result, error) {
+	if e.queries != nil {
+		e.queries.Add(1)
+	}
 	hour := time.Now().UTC().Truncate(time.Hour).Format(time.RFC3339)
 	res := &semantic.Result{Rows: [][]any{}}
 	switch {
+	case q.Interval == "hour" && slices.Equal(q.Dimensions, []string{"site"}): // health of several sites
+		for _, id := range s.SiteIDs {
+			res.Rows = append(res.Rows, []any{hour, strconv.Itoa(int(id)), 3.0, 5.0, 2.0}, []any{"2020-01-01T00:00:00Z", strconv.Itoa(int(id)), 100.0, 100.0, 100.0})
+		}
 	case q.Interval == "hour" && len(q.Dimensions) == 0:
 		res.Rows = [][]any{{hour, 3.0, 5.0, 2.0}, {"2020-01-01T00:00:00Z", 100.0, 100.0, 100.0}}
 	case q.Interval == "hour" && q.Dimensions[0] == "event_name":
@@ -147,6 +164,10 @@ func TestGetOrgState(t *testing.T) {
 	if c := o.Sites[0].Config; c == nil || c.Webhooks != 1 || o.Totals.Webhooks != 2 {
 		t.Errorf("config = %+v, totals %+v", c, o.Totals)
 	}
+	if o.Sites[1].SiteURL != "https://adnek.example/sites/4" || o.Truncated ||
+		o.MCPCalls["service_token"] != (MCPCalls{2, 9}) || o.MCPCalls["oauth"] != (MCPCalls{0, 1}) {
+		t.Errorf("site_url %q, truncated %t, mcp_calls %+v", o.Sites[1].SiteURL, o.Truncated, o.MCPCalls)
+	}
 
 	// A token without sites:read sees the organization but none of its sites, and no site tool works.
 	cs = connect(t, stateServer(t), "ingest")
@@ -177,8 +198,53 @@ func TestGetSiteState(t *testing.T) {
 	if len(s.Keys) != 1 || s.Keys[0].Last4 != "a1b2" || strings.Contains(text, "secret-hash") {
 		t.Errorf("keys = %+v", s.Keys)
 	}
-	if s.SiteURL != "https://adnek.example/sites/1" || s.Settings["privacy"] != "https://adnek.example/settings/privacy" || s.Health == nil {
-		t.Errorf("links = %s %v", s.SiteURL, s.Settings)
+	// Settings links select the site (the UI otherwise opens the one chosen in the site switcher).
+	if s.SiteURL != "https://adnek.example/sites/1" || s.Settings["privacy"] != "https://adnek.example/settings/privacy?site=1" || s.Health == nil ||
+		s.Health.Last24h == nil || *s.Health.Last24h != (Counts{3, 5, 2}) {
+		t.Errorf("links = %s %v, health %+v", s.SiteURL, s.Settings, s.Health)
+	}
+	var o TrackingSetupOutput
+	if result(t, cs, "get_tracking_setup", map[string]any{"site_id": 4}, &o); o.SettingsURL != "https://adnek.example/settings/tracking?site=4" {
+		t.Errorf("tracking settings_url = %q", o.SettingsURL)
+	}
+}
+
+// TestStateManySites: get_org_state and get_digest over more websites and apps than they report: health counts in
+// one query per 50 sites, every site reported up to the cap, truncated set beyond it.
+func TestStateManySites(t *testing.T) {
+	var list []sites.Site
+	for id := uint32(1); id <= maxStateSites+5; id++ {
+		list = append(list, sites.Site{ID: id, OrgID: 1, Name: "Site", Domain: "s.example", Timezone: "UTC", Kind: sites.KindWebsite})
+	}
+	var queries atomic.Int32
+	srv := httptest.NewServer(Handler(Options{Sites: fakeSites{1: list}, Activity: fakeActivity{}, Engine: stateEngine{&queries},
+		Auth: testAuth, State: fakeState{}, BaseURL: "https://adnek.example", SiteParallel: 3}))
+	t.Cleanup(srv.Close)
+	cs := connect(t, srv.URL, "org1")
+
+	var o OrgStateOutput
+	result(t, cs, "get_org_state", map[string]any{}, &o)
+	if len(o.Sites) != maxStateSites || !o.Truncated || queries.Load() != maxStateSites/healthChunk {
+		t.Fatalf("get_org_state: %d sites, truncated %t, %d queries", len(o.Sites), o.Truncated, queries.Load())
+	}
+	for i, s := range o.Sites {
+		if s.ID != uint32(i+1) || s.Health.Last7d == nil || *s.Health.Last7d != (Counts{3, 5, 2}) || s.Config == nil {
+			t.Fatalf("site %d = %+v", i, s)
+		}
+	}
+	if o.Totals.Webhooks != maxStateSites {
+		t.Errorf("totals = %+v", o.Totals)
+	}
+
+	var d DigestOutput
+	result(t, cs, "get_digest", map[string]any{}, &d)
+	if len(d.Sites) != maxDigestSites || !d.Truncated {
+		t.Fatalf("get_digest: %d sites, truncated %t", len(d.Sites), d.Truncated)
+	}
+	for i, s := range d.Sites {
+		if s.SiteID != uint32(i+1) || s.Error != "" || len(s.KPIs) != 5 {
+			t.Fatalf("digest site %d = %+v", i, s)
+		}
 	}
 }
 

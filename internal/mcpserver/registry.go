@@ -303,11 +303,11 @@ var registry = []*ToolSpec{
 	{Name: "get_access", Title: "Your access", Description: getAccessDescription, Perm: authz.OrgRead,
 		Class: ClassAggregate, Toolset: ToolsetState, Annotations: readOnly, Phase: "P1",
 		Trusted: []string{"principal", "credential", "role", "scopes", "org_permissions", "sites", "policy", "tools",
-			"step_up_tools", "tiers", "restrictions"},
+			"step_up_tools", "tiers", "restrictions", "limits.calls.limit"},
 		bind: bind(tools.getAccess)},
 	{Name: "get_org_state", Title: "Organization overview", Description: getOrgStateDescription, Perm: authz.OrgRead,
 		Class: ClassAggregate, Toolset: ToolsetState, Annotations: readOnly, Phase: "P1",
-		Trusted: []string{"policy", "members_by_role", "sites"}, bind: bind(tools.getOrgState)},
+		Trusted: []string{"policy", "members_by_role", "mcp_calls", "sites"}, bind: bind(tools.getOrgState)},
 	{Name: "get_site_state", Title: "Site overview", Description: getSiteStateDescription, Perm: authz.SitesRead,
 		Class: ClassAggregate, Toolset: ToolsetState, Annotations: readOnly, Phase: "P1",
 		Untrusted: []string{"config", "publishable_keys.name"}, // written by organization members

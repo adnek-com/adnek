@@ -60,6 +60,20 @@ func (l *Limiter) Add(key string, now time.Time) int {
 	return n
 }
 
+// Count is key's count in the current window at now (the shared one if Valkey answered and counted more); it
+// records nothing.
+func (l *Limiter) Count(key string, now time.Time) int {
+	l.mu.Lock()
+	n := len(l.prune(key, now))
+	l.mu.Unlock()
+	if s := sharedLimits.Load(); s != nil {
+		if c, _, err := s.peek(l.sharedKey(s, key)); err == nil && c > int64(n) {
+			n = int(c)
+		}
+	}
+	return n
+}
+
 // Reset forgets key (after a successful login).
 func (l *Limiter) Reset(key string) {
 	l.mu.Lock()

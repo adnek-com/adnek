@@ -35,12 +35,17 @@ breaking changes; they are listed under **Changed** or **Removed** with what to 
   `PATCH /api/v1/me/oauth-grants/{id}`; the OAuth consent screen offers the toolsets.
   Classes and restrictions apply over MCP only; data access through REST and the web UI is unchanged.
 - **`/mcp/readonly`**: the MCP endpoint for agents that should only read. Same tokens and OAuth connections as `/mcp`,
-  but only read tools are listed and callable, whatever the credential allows.
+  but only read tools are listed and callable, whatever the credential allows. OAuth clients connect to it directly:
+  it has its own protected resource metadata, and `resource` `/mcp/readonly` is accepted and bound to the `/mcp`
+  audience.
 - **MCP state, digest and install tools** ([docs/api-and-mcp.md](docs/api-and-mcp.md#mcp-connect-claude-chatgpt-and-other-ai-clients)):
-  `get_access` (your role, scopes, sites, the MCP policy and the tools you can call), `get_org_state` (members per
-  role as counts, tracking health and configuration counts per website and app), `get_site_state` (one site's
-  settings, privacy settings read only, health, configuration and links to its settings pages), `get_digest` (what
-  changed since a day: key figures, unusual days, new error groups, new top pages and referrers as rank and hash),
+  `get_access` (your role, scopes, sites, the MCP policy, the tools you can call and your call limits with their
+  current use), `get_org_state` (members per role and MCP tool calls per credential type as counts, tracking health
+  and configuration counts for up to 200 websites and apps), `get_site_state` (one site's settings, privacy settings
+  read only, health, configuration and links to its settings pages, which open with that site selected:
+  `/settings/{pane}?site={id}`), `get_digest` (what changed since a day for up to 50 websites and apps: key figures,
+  unusual days, new error groups, new top pages and referrers as rank and hash; several sites at once within
+  `ADNEK_QUERY_CONCURRENCY_PER_ORG`),
   `get_tracking_setup` (snippet and install steps per platform, consent notes, publishable keys by name only) and
   `verify_install` (did the integration's events arrive: counts, marker and expected events, drops by reason, hints).
   All read-only; the digest and install check return counts and codes, never visitor text. Four MCP prompts:

@@ -4,13 +4,16 @@ import (
 	"cmp"
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
+	"golang.org/x/sync/errgroup"
 
 	"github.com/adnek-com/adnek/internal/api"
 	"github.com/adnek-com/adnek/internal/authz"
@@ -31,11 +34,27 @@ type StateStore interface {
 	ListEventWebhooks(ctx context.Context, orgID, siteID uint32) ([]notify.EventWebhook, error)
 	ListMembers(ctx context.Context, orgID uint32) ([]iam.Member, error)
 	CrossSiteHosts(ctx context.Context, orgID uint32) ([]string, error)
+	// CountByCredential counts the org's audit events of action per credential type since each of since.
+	CountByCredential(ctx context.Context, orgID uint32, action string, since ...time.Time) (map[string][]int64, error)
 }
 
-// maxStateSites caps the websites and apps get_org_state reports on (each costs a query and a few lookups).
-// ponytail: sequential per site; fan out or cache when orgs with more websites and apps need the overview.
-const maxStateSites = 50
+// maxStateSites caps the websites and apps get_org_state reports on: their health counts come from one query per
+// healthChunk sites, their configuration from a few Postgres lookups each, several sites at once (each).
+const maxStateSites = 200
+
+// healthChunk caps the sites of one health query: 50 sites × 8 days × 24 hours stay under the engine's 10000 rows.
+const healthChunk = 50
+
+// each runs f(0) … f(n-1), at most Options.SiteParallel (default 4) at once. Their analytics queries still pass
+// the per-org query limit (querylimit), which queues or refuses what exceeds it.
+func (t tools) each(n int, f func(i int)) {
+	var g errgroup.Group
+	g.SetLimit(cmp.Or(t.o.SiteParallel, 4))
+	for i := range n {
+		g.Go(func() error { f(i); return nil })
+	}
+	_ = g.Wait()
+}
 
 // AccessOutput is the result of get_access.
 type AccessOutput struct {
@@ -72,9 +91,17 @@ type MCPPolicy struct {
 	DenyClasses []string `json:"mcp_deny_classes" doc:"Data classes no MCP client of the organization may read (visitor, commerce, error_text)."`
 }
 
-// AccessLimits are the result limits of this server.
+// AccessLimits are the result limits of this server and the caller's call limits.
 type AccessLimits struct {
-	MaxRows int `json:"max_rows" doc:"Rows per query result."`
+	MaxRows int         `json:"max_rows" doc:"Rows per query result."`
+	Calls   []CallUsage `json:"calls" doc:"Your credential's call limits (restrictions.limits) with the calls counted in their current window, this one included; empty without limits."`
+}
+
+// CallUsage is one call limit of the caller's credential and its use.
+type CallUsage struct {
+	Limit string `json:"limit" doc:"per_min, per_day or writes_per_hour."`
+	Max   int    `json:"max"`
+	Used  int    `json:"used" doc:"Calls counted in the current window across /mcp, /mcp/readonly and stdio (per process without Valkey)."`
 }
 
 // Counts are a window's tracked actions.
@@ -112,22 +139,30 @@ type ConfigCounts struct {
 
 // SiteSummary is one website or app in get_org_state.
 type SiteSummary struct {
-	ID     uint32        `json:"id"`
-	Name   string        `json:"name"`
-	Kind   string        `json:"kind"`
-	Domain string        `json:"domain"`
-	Health Health        `json:"health"`
-	Config *ConfigCounts `json:"config,omitempty" doc:"Omitted without stats:read."`
+	ID      uint32        `json:"id"`
+	Name    string        `json:"name"`
+	Kind    string        `json:"kind"`
+	Domain  string        `json:"domain"`
+	SiteURL string        `json:"site_url" doc:"The site's reports in the adnek UI."`
+	Health  Health        `json:"health"`
+	Config  *ConfigCounts `json:"config,omitempty" doc:"Omitted without stats:read."`
+}
+
+// MCPCalls counts an organization's MCP tool calls of one credential type.
+type MCPCalls struct {
+	Last24h int64 `json:"last_24h"`
+	Last7d  int64 `json:"last_7d"`
 }
 
 // OrgStateOutput is the result of get_org_state.
 type OrgStateOutput struct {
-	OrgID     uint32         `json:"org_id"`
-	Policy    MCPPolicy      `json:"policy"`
-	Members   map[string]int `json:"members_by_role" doc:"Members per organization role (counts only)."`
-	Sites     []SiteSummary  `json:"sites"`
-	Totals    ConfigCounts   `json:"config_totals"`
-	Truncated bool           `json:"truncated,omitempty" doc:"More websites and apps than reported."`
+	OrgID     uint32              `json:"org_id"`
+	Policy    MCPPolicy           `json:"policy"`
+	Members   map[string]int      `json:"members_by_role" doc:"Members per organization role (counts only)."`
+	MCPCalls  map[string]MCPCalls `json:"mcp_calls,omitempty" doc:"The organization's MCP tool calls per credential type (personal_token, service_token, oauth, stdio), from the audit log; counts only."`
+	Sites     []SiteSummary       `json:"sites"`
+	Totals    ConfigCounts        `json:"config_totals"`
+	Truncated bool                `json:"truncated,omitempty" doc:"More websites and apps than reported (at most 200)."`
 }
 
 // Named is a configuration object by id and name.
@@ -195,9 +230,9 @@ type SiteStateOutput struct {
 }
 
 const (
-	getAccessDescription    = `Your effective rights over MCP: who you are (principal, credential, organization role, visitor data add-on), your token's scopes and site limit, the organization's MCP policy (mcp_enabled, mcp_scope_ceiling), the sites you can see with the tool permissions you hold on each, the tools you can call now, the tools a token with more scopes could call (step_up_tools), release tiers and result limits. Call it first to plan; it never shows secrets or other people. Policies are changed by an owner in the UI only.`
-	getOrgStateDescription  = `Overview of your organization in one call: the MCP policy, members per role (counts only), and for each website and app you can see (at most 50): health (status receiving/quiet/no_data, last_event_at, visits/pageviews/events in the last 24 hours and 7 days, events the collector dropped in the last hour by reason) and configuration counts (goals, funnels, segments, dashboards, alerts, webhooks), plus totals. Use get_site_state for one site's details, get_digest for what changed.`
-	getSiteStateDescription = `Everything about one website or app in one call: its settings (name, kind, domain, timezone, currency, features, tracking host, first/last event), privacy settings read only (consent mode, retention, Do Not Track, IP storage, location detail, excluded query parameters, allowed hosts, referral exclusions; excluded IPs and user agents as counts), tracking health (as in get_org_state), its configuration by id and name (goals, funnels, segments, dashboards, alerts, webhooks, custom dimensions), the publishable keys without the key itself, and links into the adnek UI (site_url, settings_urls by settings page; settings open for the site chosen in the site switcher). Changes, privacy above all, are made by a person on those pages.`
+	getAccessDescription    = `Your effective rights over MCP: who you are (principal, credential, organization role, visitor data add-on), your token's scopes and site limit, the organization's MCP policy (mcp_enabled, mcp_scope_ceiling), the sites you can see with the tool permissions you hold on each, the tools you can call now, the tools a token with more scopes could call (step_up_tools), release tiers, result limits and your call limits with their current use. Call it first to plan; it never shows secrets or other people. Policies are changed by an owner in the UI only.`
+	getOrgStateDescription  = `Overview of your organization in one call: the MCP policy, members per role (counts only), MCP tool calls per credential type in the last 24 hours and 7 days, and for each website and app you can see (at most 200; truncated says when there are more) a link to its reports, health (status receiving/quiet/no_data, last_event_at, visits/pageviews/events in the last 24 hours and 7 days, events the collector dropped in the last hour by reason) and configuration counts (goals, funnels, segments, dashboards, alerts, webhooks), plus totals. Use get_site_state for one site's details, get_digest for what changed.`
+	getSiteStateDescription = `Everything about one website or app in one call: its settings (name, kind, domain, timezone, currency, features, tracking host, first/last event), privacy settings read only (consent mode, retention, Do Not Track, IP storage, location detail, excluded query parameters, allowed hosts, referral exclusions; excluded IPs and user agents as counts), tracking health (as in get_org_state), its configuration by id and name (goals, funnels, segments, dashboards, alerts, webhooks, custom dimensions), the publishable keys without the key itself, and links into the adnek UI (site_url, settings_urls by settings page, each opening this site). Changes, privacy above all, are made by a person on those pages.`
 )
 
 // kindName names a principal kind.
@@ -253,7 +288,7 @@ func (t tools) getAccess(ctx context.Context, req *mcp.CallToolRequest, _ struct
 	out := AccessOutput{Principal: kindName(p.Kind), Credential: string(p.Cred.Type), OrgID: p.OrgID, Role: string(m.Role),
 		VisitorData: m.VisitorData, Scopes: permStrings(p.Cred.Scopes), SiteIDs: p.Cred.SiteIDs, OrgPerms: []string{},
 		Sites: []AccessSite{}, Policy: mcpPolicy(p), Tools: []string{}, StepUp: []string{}, Tiers: []string{},
-		Limits: AccessLimits{MaxRows: maxRows}, Restrictions: p.Cred.Restrictions}
+		Limits: AccessLimits{MaxRows: maxRows, Calls: limits.usage(p, time.Now())}, Restrictions: p.Cred.Restrictions}
 	org := authz.Org(p.OrgID)
 	for _, perm := range toolPerms {
 		if authz.Decide(p, perm, org).Allowed() {
@@ -308,8 +343,8 @@ func (t tools) getAccess(ctx context.Context, req *mcp.CallToolRequest, _ struct
 	return nil, out, nil
 }
 
-// health reports a website's or app's tracking health; counts only with stats:read.
-func (t tools) health(ctx context.Context, p authz.Principal, s sites.Site) Health {
+// health reports a website's or app's tracking health; counts (last 24 hours, 7 days; from healthCounts) when given.
+func (t tools) health(ctx context.Context, s sites.Site, counts *[2]Counts) Health {
 	h := Health{Status: "no_data", Drops: t.drops(ctx, s.ID), LastEventAt: t.lastEvent(ctx, s)}
 	if h.LastEventAt != nil {
 		h.Status = "quiet"
@@ -317,29 +352,55 @@ func (t tools) health(ctx context.Context, p authz.Principal, s sites.Site) Heal
 			h.Status = "receiving"
 		}
 	}
-	if !authz.Decide(p, authz.StatsRead, siteResource(s)).Allowed() {
-		return h
+	if counts != nil {
+		h.Last24h, h.Last7d = &counts[0], &counts[1]
 	}
-	now := time.Now().UTC()
-	res, err := t.hourly(ctx, s, now.Add(-7*24*time.Hour), nil, nil)
-	if err != nil {
-		slog.WarnContext(ctx, "site health", "site", s.ID, "err", err)
-		return h
-	}
-	day, week := Counts{}, Counts{}
-	for _, row := range res.Rows {
-		at, err := time.Parse(time.RFC3339, rowString(row, 0))
-		if err != nil || len(row) < 4 || at.Before(now.Add(-7*24*time.Hour).Truncate(time.Hour)) {
-			continue
-		}
-		c := Counts{Visits: int64(num(row[1])), Pageviews: int64(num(row[2])), Events: int64(num(row[3]))}
-		week.add(c)
-		if !at.Before(now.Add(-24 * time.Hour).Truncate(time.Hour)) {
-			day.add(c)
-		}
-	}
-	h.Last24h, h.Last7d = &day, &week
 	return h
+}
+
+// healthCounts are the visits, pageviews and events of the last 24 hours and 7 days of each of ss (websites and apps
+// of one org, stats:read checked by the caller), from one hourly query per healthChunk sites. A site whose query
+// failed is missing.
+func (t tools) healthCounts(ctx context.Context, ss []sites.Site) map[uint32]*[2]Counts {
+	now := time.Now().UTC()
+	week, day := now.Add(-7*24*time.Hour).Truncate(time.Hour), now.Add(-24*time.Hour).Truncate(time.Hour)
+	out := make(map[uint32]*[2]Counts, len(ss))
+	var mu sync.Mutex
+	chunks := slices.Collect(slices.Chunk(ss, healthChunk))
+	t.each(len(chunks), func(i int) {
+		byID := map[string]*[2]Counts{} // the site column is the id as text
+		scope := semantic.Scope{OrgID: chunks[i][0].OrgID}
+		for _, s := range chunks[i] {
+			scope.SiteIDs = append(scope.SiteIDs, s.ID)
+			byID[strconv.FormatUint(uint64(s.ID), 10)] = &[2]Counts{}
+		}
+		res, err := t.hourlyScope(ctx, scope, week, nil, []string{"site"})
+		if err != nil {
+			slog.WarnContext(ctx, "site health", "sites", len(scope.SiteIDs), "err", err)
+			return
+		}
+		for _, row := range res.Rows { // date, site, visits, pageviews, events
+			if len(row) < 5 {
+				continue
+			}
+			at, err := time.Parse(time.RFC3339, rowString(row, 0))
+			c := byID[fmt.Sprint(row[1])]
+			if err != nil || c == nil || at.Before(week) {
+				continue
+			}
+			n := Counts{Visits: int64(num(row[2])), Pageviews: int64(num(row[3])), Events: int64(num(row[4]))}
+			c[1].add(n)
+			if !at.Before(day) {
+				c[0].add(n)
+			}
+		}
+		mu.Lock()
+		defer mu.Unlock()
+		for _, s := range chunks[i] {
+			out[s.ID] = byID[strconv.FormatUint(uint64(s.ID), 10)]
+		}
+	})
+	return out
 }
 
 // lastEvent is when site received its latest event (nil: none, or no activity source).
@@ -371,10 +432,15 @@ func rowString(row []any, i int) string {
 // hourly runs an hourly UTC query on one site from since's day to today: visits, pageviews and events after the
 // date column, or metrics when given (by dims).
 func (t tools) hourly(ctx context.Context, s sites.Site, since time.Time, metrics []string, dims []string, filters ...semantic.Filter) (*semantic.Result, error) {
+	return t.hourlyScope(ctx, semantic.Scope{OrgID: s.OrgID, SiteIDs: []uint32{s.ID}}, since, metrics, dims, filters...)
+}
+
+// hourlyScope is hourly on the sites of scope.
+func (t tools) hourlyScope(ctx context.Context, scope semantic.Scope, since time.Time, metrics []string, dims []string, filters ...semantic.Filter) (*semantic.Result, error) {
 	if metrics == nil {
 		metrics = []string{"visits", "pageviews", "events"}
 	}
-	return t.run(ctx, semantic.Scope{OrgID: s.OrgID, SiteIDs: []uint32{s.ID}}, semantic.Query{
+	return t.run(ctx, scope, semantic.Query{
 		From: since.UTC().Format(time.DateOnly), To: time.Now().UTC().Format(time.DateOnly), Timezone: "UTC",
 		Metrics: metrics, Dimensions: dims, Interval: "hour", Filters: filters, Limit: 10000}, "tracking health")
 }
@@ -481,23 +547,53 @@ func (t tools) getOrgState(ctx context.Context, req *mcp.CallToolRequest, _ stru
 			out.Members[string(m.Role)]++
 		}
 	}
+	if t.o.State != nil {
+		now := time.Now()
+		if n, err := t.o.State.CountByCredential(ctx, p.OrgID, ToolCalledAction, now.Add(-24*time.Hour), now.Add(-7*24*time.Hour)); err != nil {
+			slog.WarnContext(ctx, "get_org_state: mcp calls", "err", err) // the overview stands without them
+		} else {
+			out.MCPCalls = map[string]MCPCalls{}
+			for cred, c := range n {
+				out.MCPCalls[cmp.Or(cred, "unknown")] = MCPCalls{Last24h: c[0], Last7d: c[1]}
+			}
+		}
+	}
 	list, err := t.o.Sites.ListSitesByOrg(ctx, p.OrgID)
 	if err != nil {
 		slog.ErrorContext(ctx, "get_org_state: list sites", "err", err)
 		return nil, OrgStateOutput{}, errors.New("could not list sites")
 	}
+	var visible, stats []sites.Site
 	for _, s := range list {
 		if s.Kind == sites.KindGroup || !authz.Decide(p, authz.SitesRead, siteResource(s)).Allowed() {
 			continue
 		}
-		if len(out.Sites) == maxStateSites {
+		if len(visible) == maxStateSites {
 			out.Truncated = true
 			break
 		}
-		sum := SiteSummary{ID: s.ID, Name: s.Name, Kind: cmp.Or(s.Kind, sites.KindWebsite), Domain: s.Domain, Health: t.health(ctx, p, s)}
+		visible = append(visible, s)
 		if authz.Decide(p, authz.StatsRead, siteResource(s)).Allowed() {
+			stats = append(stats, s)
+		}
+	}
+	counts := t.healthCounts(ctx, stats) // nil for sites without stats:read
+	if t.activity != nil {
+		_, _ = t.activity(ctx, p.OrgID) // one load for every site's last_event_at, not one per worker
+	}
+	out.Sites = make([]SiteSummary, len(visible))
+	t.each(len(visible), func(i int) {
+		s := visible[i]
+		sum := SiteSummary{ID: s.ID, Name: s.Name, Kind: cmp.Or(s.Kind, sites.KindWebsite), Domain: s.Domain, SiteURL: t.siteURL(s.ID),
+			Health: t.health(ctx, s, counts[s.ID])}
+		if slices.ContainsFunc(stats, func(x sites.Site) bool { return x.ID == s.ID }) {
 			c := t.config(ctx, p, s).counts()
 			sum.Config = &c
+		}
+		out.Sites[i] = sum
+	})
+	for _, s := range out.Sites {
+		if c := s.Config; c != nil {
 			out.Totals.Goals += c.Goals
 			out.Totals.Funnels += c.Funnels
 			out.Totals.Segments += c.Segments
@@ -505,7 +601,6 @@ func (t tools) getOrgState(ctx context.Context, req *mcp.CallToolRequest, _ stru
 			out.Totals.Alerts += c.Alerts
 			out.Totals.Webhooks += c.Webhooks
 		}
-		out.Sites = append(out.Sites, sum)
 	}
 	return nil, out, nil
 }
@@ -513,11 +608,21 @@ func (t tools) getOrgState(ctx context.Context, req *mcp.CallToolRequest, _ stru
 // uiURL is a link into the adnek UI.
 func (t tools) uiURL(path string) string { return strings.TrimRight(t.o.BaseURL, "/") + path }
 
+// siteURL links to a site's reports in the UI.
+func (t tools) siteURL(siteID uint32) string {
+	return t.uiURL("/sites/" + strconv.FormatUint(uint64(siteID), 10))
+}
+
+// settingsURL links to a settings pane of a site: ?site= selects the site in the UI (web routes/_app.settings.$pane.tsx).
+func (t tools) settingsURL(pane string, siteID uint32) string {
+	return t.uiURL("/settings/" + pane + "?site=" + strconv.FormatUint(uint64(siteID), 10))
+}
+
 // settingsURLs are the settings pages of a site that the state tools point to (T3: changes only by a person).
-func (t tools) settingsURLs() map[string]string {
+func (t tools) settingsURLs(siteID uint32) map[string]string {
 	out := map[string]string{}
 	for _, pane := range []string{"general", "features", "tracking", "keys", "privacy", "goals", "dimensions", "alerts", "webhooks"} {
-		out[pane] = t.uiURL("/settings/" + pane)
+		out[pane] = t.settingsURL(pane, siteID)
 	}
 	return out
 }
@@ -558,7 +663,7 @@ func (t tools) getSiteState(ctx context.Context, req *mcp.CallToolRequest, in Si
 	}
 	s := list[0]
 	out := SiteStateOutput{Site: api.WithActivity(ctx, list, t.activity, s.OrgID)[0], Keys: []KeyInfo{},
-		SiteURL: t.uiURL("/sites/" + strconv.FormatUint(uint64(s.ID), 10)), Settings: t.settingsURLs()}
+		SiteURL: t.siteURL(s.ID), Settings: t.settingsURLs(s.ID)}
 	if s.Kind != sites.KindGroup {
 		if t.o.State != nil {
 			pr, err := t.o.State.GetPrivacy(ctx, s.OrgID, s.ID)
@@ -568,7 +673,11 @@ func (t tools) getSiteState(ctx context.Context, req *mcp.CallToolRequest, in Si
 			}
 			out.Privacy = privacyState(pr)
 		}
-		h := t.health(ctx, p, s)
+		var counts map[uint32]*[2]Counts
+		if authz.Decide(p, authz.StatsRead, siteResource(s)).Allowed() {
+			counts = t.healthCounts(ctx, []sites.Site{s})
+		}
+		h := t.health(ctx, s, counts[s.ID])
 		out.Health = &h
 		if out.Keys, err = t.keys(ctx, s); err != nil {
 			return nil, SiteStateOutput{}, err

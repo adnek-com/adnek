@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -111,6 +112,38 @@ func (db *DB) ListAuditEvents(ctx context.Context, f audit.Filter) ([]audit.Reco
 				return nil, fmt.Errorf("audit event %d details: %w", r.ID, err)
 			}
 		}
+	}
+	return out, nil
+}
+
+// CountByCredential counts org orgID's audit events of action per credential type ("" for none) since each of since:
+// n[type][i] is the count since since[i]. An index range scan (audit_events_org_action_idx) over the oldest window.
+func (db *DB) CountByCredential(ctx context.Context, orgID uint32, action string, since ...time.Time) (map[string][]int64, error) {
+	oid, err := dbID(orgID)
+	if err != nil || len(since) == 0 {
+		return map[string][]int64{}, err
+	}
+	rows, err := db.Pool.Query(ctx, `SELECT coalesce(e.credential_type, ''), s.i::int, count(*)
+		FROM audit_events e JOIN unnest($3::timestamptz[]) WITH ORDINALITY s(at, i) ON e.occurred_at >= s.at
+		WHERE e.org_id = $1 AND e.action = $2 AND e.occurred_at >= $4 GROUP BY 1, 2`, oid, action, since, slices.MinFunc(since, time.Time.Compare))
+	if err != nil {
+		return nil, fmt.Errorf("count audit events: %w", err)
+	}
+	out := map[string][]int64{}
+	var cred string
+	var i int
+	var n int64
+	_, err = pgx.ForEachRow(rows, []any{&cred, &i, &n}, func() error {
+		if out[cred] == nil {
+			out[cred] = make([]int64, len(since))
+		}
+		if i >= 1 && i <= len(since) {
+			out[cred][i-1] = n
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, fmt.Errorf("count audit events: %w", err)
 	}
 	return out, nil
 }
