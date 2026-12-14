@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { apiLogin, createSite, run } from '../lib/helpers'
+import { apiLogin, call, createSite, createUser, orgId, pickOption, run } from '../lib/helpers'
 import { baseURL } from '../lib/stack'
 
 // Connect an agent (Settings › AI access): the wizard creates a service account of kind agent with a group and a
@@ -66,4 +66,55 @@ test('connect an agent: token once with the MCP URL, works over MCP, listed, rev
   await alert.getByRole('button', { name: 'Revoke', exact: true }).click()
   await expect(alert).toBeHidden()
   expect((await initialize(request, token)).status()).toBe(401)
+})
+
+// An agent whose supervisor leaves the organization is suspended: REST answers 403 agent_unsupervised, /mcp 401, and
+// AI access marks it until an owner assigns a new supervisor there.
+test('supervisor leaves: agent suspended, listed on removal, reassign on AI access lifts it', async ({ page, request, browser }) => {
+  await apiLogin(page)
+  const org = await orgId(page)
+  const email = `supervisor-${run}@e2e.test`
+  const other = await browser.newContext()
+  await createUser(page, other.request, email, 'correct horse battery staple', 'analyst')
+  await other.close()
+  const members: { user_id: number; email: string; name: string }[] = (await call(page, 'GET', `/api/v1/orgs/${org}/members`)).members
+  const sup = members.find((m) => m.email === email)
+  const self = (await call(page, 'GET', '/api/v1/me')).user
+  expect(sup).toBeTruthy()
+  const name = `Watcher ${run}`
+  const sa = await call(page, 'POST', `/api/v1/orgs/${org}/service-accounts`, {
+    name,
+    kind: 'agent',
+    role: 'viewer',
+    supervisor_user_id: sup?.user_id,
+  })
+  const token: string = (
+    await call(page, 'POST', `/api/v1/orgs/${org}/service-accounts/${sa.id}/tokens`, {
+      name,
+      scopes: ['stats:read'],
+      expires_in_days: 30,
+    })
+  ).token
+  const asAgent = () => request.get(`${baseURL}/api/v1/me`, { headers: { Authorization: `Bearer ${token}` } })
+  expect((await asAgent()).status()).toBe(200)
+
+  const removal = await call(page, 'DELETE', `/api/v1/orgs/${org}/members/${sup?.user_id}`)
+  expect(removal.unsupervised_agents).toEqual([{ id: sa.id, name }])
+  const refused = await asAgent()
+  expect(refused.status()).toBe(403)
+  expect((await refused.json()).type).toBe('agent_unsupervised')
+  expect((await initialize(request, token)).status()).toBe(401)
+
+  await page.goto('/settings/ai-access')
+  const row = page.getByRole('row', { name: new RegExp(name) })
+  await expect(row.getByText('Suspended – no supervisor')).toBeVisible()
+  await page.getByRole('button', { name: `Actions for ${name}` }).click()
+  await page.getByRole('menuitem', { name: 'Assign a supervisor…' }).click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog).toHaveAccessibleName(`Assign a supervisor to ${name}`)
+  await pickOption(page, dialog.getByRole('combobox'), self.name ? `${self.name} (${self.email})` : self.email)
+  await dialog.getByRole('button', { name: 'Save' }).click()
+  await expect(dialog).toBeHidden()
+  await expect(row.getByText('Suspended – no supervisor')).toBeHidden()
+  expect((await asAgent()).status()).toBe(200)
 })

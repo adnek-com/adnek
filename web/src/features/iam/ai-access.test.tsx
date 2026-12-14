@@ -21,6 +21,7 @@ vi.mock('./api', async (orig) => ({
   revokeAllAIAccess: vi.fn(),
   revokeOrgOAuthGrant: vi.fn(),
   setServiceTokenRestrictions: vi.fn(),
+  updateServiceAccount: vi.fn(),
 }))
 
 globalThis.ResizeObserver ??= class {
@@ -92,6 +93,7 @@ const agent = (over: Partial<api.ServiceAccount>): api.ServiceAccount => ({
   group: 'paperclip',
   supervisor_user_id: 1,
   allowed_cidrs: null,
+  unsupervised: false,
   ...over,
 })
 const token = (over: Partial<api.Token>): api.Token =>
@@ -208,7 +210,13 @@ describe('AI access', () => {
         {
           service_accounts: [
             agent({}),
-            agent({ id: 5, name: 'Orphan', group: '', supervisor_user_id: undefined }),
+            agent({
+              id: 5,
+              name: 'Orphan',
+              group: '',
+              supervisor_user_id: undefined,
+              unsupervised: true,
+            }),
             agent({ id: 6, name: 'CI', kind: 'ci' }),
           ],
         },
@@ -224,7 +232,7 @@ describe('AI access', () => {
     expect(screen.getByText('Digest')).toBeInTheDocument()
     expect(screen.queryByText('CI')).toBeNull() // not an agent
     expect(screen.getAllByText('Never expires').length).toBeGreaterThan(0)
-    expect(screen.getAllByText('No supervisor').length).toBeGreaterThan(0)
+    expect(screen.getAllByText('Suspended – no supervisor').length).toBeGreaterThan(0)
     expect(screen.getByText('No activity in the last 30 days.')).toBeInTheDocument()
 
     const user = userEvent.setup()
@@ -301,5 +309,48 @@ describe('Connect an agent', () => {
     expect(screen.getByDisplayValue(/\/mcp\/readonly$/)).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: 'Claude Code' })).toBeInTheDocument()
     expect(document.body.textContent).toContain('claude mcp add')
+  })
+})
+
+describe('Edit an agent', () => {
+  it('assigns a supervisor to a suspended agent and edits its group and networks', async () => {
+    vi.mocked(api.updateServiceAccount).mockResolvedValue(agent({}))
+    renderUI(<AiAccessPane />, [
+      [['org', 7, 'oauth-grants'], { grants: [] }],
+      [
+        ['org', 7, 'service-accounts'],
+        {
+          service_accounts: [
+            agent({ id: 5, name: 'Orphan', supervisor_user_id: 9, unsupervised: true }),
+          ],
+        },
+      ],
+      [['org', 7, 'tokens'], { tokens: [] }],
+      [
+        ['org', 7, 'audit', { days: 30, action: 'mcp.' }],
+        { pages: [{ events: [] }], pageParams: [''] },
+      ],
+    ])
+    expect(await screen.findByText('Suspended – no supervisor')).toBeInTheDocument()
+    const user = userEvent.setup()
+    await user.click(screen.getByRole('button', { name: /^Actions for Orphan/ }))
+    await user.click(await screen.findByRole('menuitem', { name: 'Assign a supervisor…' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Assign a supervisor to Orphan' })
+    await user.click(within(dialog).getByRole('button', { name: 'Save' }))
+    expect(
+      within(dialog).getByText('Choose a member who holds at least the agent’s role.'),
+    ).toBeInTheDocument()
+    expect(api.updateServiceAccount).not.toHaveBeenCalled()
+    await user.click(within(dialog).getByRole('combobox', { name: /Supervisor/ }))
+    await user.click(await screen.findByRole('option', { name: 'Vic (vic@acme.example)' }))
+    await user.type(within(dialog).getByRole('textbox', { name: /Allowed networks/ }), '10.0.0.0/8')
+    await user.click(within(dialog).getByRole('button', { name: 'Save' }))
+    await waitFor(() =>
+      expect(api.updateServiceAccount).toHaveBeenCalledWith(7, 5, {
+        group: 'paperclip',
+        supervisor_user_id: 2,
+        allowed_cidrs: ['10.0.0.0/8'],
+      }),
+    )
   })
 })

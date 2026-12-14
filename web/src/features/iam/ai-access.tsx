@@ -25,12 +25,15 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import { EmptyState } from '@/components/ui/empty-state'
+import { Field, Input } from '@/components/ui/input'
+import { Select } from '@/components/ui/select'
 import { t } from '@/lib/i18n'
-import { ConnectAgentDialog } from './agent-wizard'
+import { ConnectAgentDialog, canSupervise, splitNetworks } from './agent-wizard'
 import {
   type AuditFilters,
   errorText,
   holds,
+  type MeOrg,
   type OAuthGrant,
   type Restrictions,
   revokeAllAIAccess,
@@ -41,6 +44,7 @@ import {
   setMyOAuthGrantRestrictions,
   setServiceTokenRestrictions,
   type Token,
+  updateServiceAccount,
   useAuditEvents,
   useCurrentOrg,
   useMe,
@@ -48,6 +52,7 @@ import {
   useOrgOAuthGrants,
   useOrgTokens,
   usePolicy,
+  useRoles,
   useServiceAccounts,
 } from './api'
 import { actorName, eventLabel, Outcome } from './audit'
@@ -138,6 +143,125 @@ function RestrictionsDialog({
   )
 }
 
+/** Edit an agent's group, supervisor and allowed networks; assigning a supervisor lifts a suspension. */
+function AgentDialog({
+  org,
+  agent,
+  onClose,
+}: {
+  org: MeOrg
+  agent: Agent
+  onClose: (saved: boolean) => void
+}) {
+  const roles = useRoles()
+  const members = useMembers(org.id)
+  const [group, setGroup] = useState(agent.group)
+  const [supervisor, setSupervisor] = useState(
+    agent.unsupervised || !agent.supervisor_user_id ? '' : String(agent.supervisor_user_id),
+  )
+  const [cidrs, setCidrs] = useState((agent.allowed_cidrs ?? []).join(', '))
+  const [tried, setTried] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string>()
+  const eligible = (members.data ?? []).filter((m) =>
+    canSupervise(roles.data, m, agent.role, agent.visitor_data),
+  )
+  const supervisorError = !eligible.some((m) => String(m.user_id) === supervisor)
+    ? t('Choose a member who holds at least the agent’s role.')
+    : undefined
+  async function save(e: FormEvent) {
+    e.preventDefault()
+    setTried(true)
+    if (supervisorError) return
+    setBusy(true)
+    setError(undefined)
+    try {
+      await updateServiceAccount(org.id, agent.id, {
+        group: group.trim(),
+        supervisor_user_id: Number(supervisor),
+        allowed_cidrs: splitNetworks(cidrs),
+      })
+      onClose(true)
+    } catch (err) {
+      setError(errorText(err))
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <Dialog open onOpenChange={(o) => !o && onClose(false)}>
+      <DialogContent size="md">
+        <ReauthGate>
+          <form onSubmit={save} noValidate className="flex flex-col gap-5">
+            <DialogHeader>
+              <DialogTitle>
+                {agent.unsupervised
+                  ? t('Assign a supervisor to {name}', { name: agent.name })
+                  : t('Edit {name}', { name: agent.name })}
+              </DialogTitle>
+              <DialogDescription>
+                {t(
+                  'Changes apply from the agent’s next request and are recorded in the audit log.',
+                )}
+              </DialogDescription>
+            </DialogHeader>
+            {agent.unsupervised && (
+              <Banner tone="warning">
+                {t(
+                  'Suspended: its supervisor left the organization, is disabled or no longer holds its role. Its tokens are refused until you assign a supervisor.',
+                )}
+              </Banner>
+            )}
+            {error && <Banner tone="danger">{error}</Banner>}
+            <Field
+              label={t('Supervisor')}
+              error={tried ? supervisorError : undefined}
+              helper={t('Answers for the agent. Only members who hold at least its role.')}
+            >
+              <Select
+                value={supervisor}
+                onValueChange={setSupervisor}
+                placeholder={t('Choose a member')}
+                options={eligible.map((m) => ({
+                  value: String(m.user_id),
+                  label: m.name ? `${m.name} (${m.email})` : m.email,
+                }))}
+              />
+            </Field>
+            <Field
+              label={t('Group')}
+              helper={t(
+                'Optional. Agents of one group, e.g. paperclip, are shown and revoked together.',
+              )}
+            >
+              <Input
+                value={group}
+                onChange={(e) => setGroup(e.target.value)}
+                maxLength={50}
+                autoComplete="off"
+              />
+            </Field>
+            <Field
+              label={t('Allowed networks')}
+              helper={t(
+                'Optional. Its tokens work only from these addresses, e.g. 203.0.113.0/24, separated by commas. Empty: any network.',
+              )}
+            >
+              <Input value={cidrs} onChange={(e) => setCidrs(e.target.value)} autoComplete="off" />
+            </Field>
+            <DialogFooter>
+              <Button onClick={() => onClose(false)}>{t('Cancel')}</Button>
+              <Button type="submit" variant="primary" loading={busy}>
+                {t('Save')}
+              </Button>
+            </DialogFooter>
+          </form>
+        </ReauthGate>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
 export function AiAccessPane() {
   const org = useCurrentOrg()
   const me = useMe()
@@ -158,6 +282,7 @@ export function AiAccessPane() {
   const [revokeAgent, setRevokeAgent] = useState<Agent>()
   const [revokeAll, setRevokeAll] = useState(false)
   const [editing, setEditing] = useState<Editing>()
+  const [editAgent, setEditAgent] = useState<Agent>()
 
   if (!org || !can)
     return (
@@ -279,9 +404,13 @@ export function AiAccessPane() {
       header: t('Supervisor'),
       kind: 'metric',
       className: 'w-40 text-left font-normal text-fg',
-      value: (a) => memberName(a.supervisor_user_id) ?? '',
+      value: (a) => (a.unsupervised ? '' : (memberName(a.supervisor_user_id) ?? '')),
       render: (a) =>
-        memberName(a.supervisor_user_id) ?? <Badge variant="warning">{t('No supervisor')}</Badge>,
+        a.unsupervised ? (
+          <Badge variant="warning">{t('Suspended – no supervisor')}</Badge>
+        ) : (
+          memberName(a.supervisor_user_id)
+        ),
     },
     {
       id: 'lifetime',
@@ -390,7 +519,7 @@ export function AiAccessPane() {
       <Group
         title={t('Agents')}
         footer={t(
-          'Agents are service accounts of kind agent. Edit or delete them under Members › Service accounts.',
+          'Agents are service accounts of kind agent. Rename or delete them under Members › Service accounts.',
         )}
       >
         <DataTable
@@ -407,6 +536,10 @@ export function AiAccessPane() {
             {
               label: t('Show activity'),
               onSelect: () => show(a.name, { serviceAccountId: a.id }),
+            },
+            {
+              label: a.unsupervised ? t('Assign a supervisor…') : t('Edit…'),
+              onSelect: setEditAgent,
             },
             ...(a.tokens.length
               ? [
@@ -428,7 +561,10 @@ export function AiAccessPane() {
               : []),
           ]}
           listRow={{
-            secondary: (a) => memberName(a.supervisor_user_id) ?? t('No supervisor'),
+            secondary: (a) =>
+              a.unsupervised
+                ? t('Suspended – no supervisor')
+                : (memberName(a.supervisor_user_id) ?? ''),
             trailing: (a) => (a.never ? <NeverBadge /> : <RelTime iso={a.lastUsed} />),
           }}
           empty={
@@ -513,6 +649,16 @@ export function AiAccessPane() {
           onClose={() => {
             setConnecting(false)
             void refresh()
+          }}
+        />
+      )}
+      {editAgent && (
+        <AgentDialog
+          org={org}
+          agent={editAgent}
+          onClose={async (saved) => {
+            setEditAgent(undefined)
+            if (saved) await refresh()
           }}
         />
       )}

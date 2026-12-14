@@ -62,6 +62,9 @@ export function canSupervise(
   return !m.disabled && need.length > 0 && need.every((p) => holds(held, p))
 }
 
+/** Allowed networks as typed: separated by commas or spaces. */
+export const splitNetworks = (text: string) => text.split(/[\s,]+/).filter(Boolean)
+
 export type AgentEndpoint = 'readonly' | 'propose'
 
 /** The agent's MCP endpoint on this adnek (same origin as the UI): /mcp/readonly lists only read tools. */
@@ -214,12 +217,7 @@ export function ConnectAgentDialog({
           visitor_data: visitorData || undefined,
           group: group.trim() || undefined,
           supervisor_user_id: Number(supervisor),
-          allowed_cidrs: cidrs.trim()
-            ? cidrs
-                .split(/[\s,]+/)
-                .map((c) => c.trim())
-                .filter(Boolean)
-            : undefined,
+          allowed_cidrs: cidrs.trim() ? splitNetworks(cidrs) : undefined,
         }))
       setSa(agent)
       setToken(

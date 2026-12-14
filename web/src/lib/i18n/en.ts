@@ -458,6 +458,8 @@ export const en = {
   'Created a service account': 'Created a service account',
   'Changed a service account': 'Changed a service account',
   'Deleted a service account': 'Deleted a service account',
+  'Suspended an agent: no supervisor': 'Suspended an agent: no supervisor',
+  'Gave a suspended agent a supervisor': 'Gave a suspended agent a supervisor',
   'Signed out a session': 'Signed out a session',
   'Signed out other sessions': 'Signed out other sessions',
   'Added a website or app': 'Added a website or app',
@@ -837,6 +839,8 @@ export const en = {
   '{who} was removed': '{who} was removed',
   'Disable them': 'Disable them',
   'Give them to {name}': 'Give them to {name}',
+  'Hand them to {name}': 'Hand them to {name}',
+  'Suspend them until someone takes over': 'Suspend them until someone takes over',
   'Enter at least one email address.': 'Enter at least one email address.',
   'Check {invalid}.': 'Check {invalid}.',
   'Invite at most {MAX_INVITES} people at once.': 'Invite at most {MAX_INVITES} people at once.',
@@ -3261,6 +3265,18 @@ export const en = {
     one: '{count} service account created by {who}',
     other: '{count} service accounts created by {who}',
   },
+  '{count} agents supervised by {who}': {
+    one: '{count} agent supervised by {who}',
+    other: '{count} agents supervised by {who}',
+  },
+  '{count} agents handed to {name}': {
+    one: '{count} agent handed to {name}',
+    other: '{count} agents handed to {name}',
+  },
+  '{count} agents suspended – no supervisor': {
+    one: '{count} agent suspended – no supervisor',
+    other: '{count} agents suspended – no supervisor',
+  },
   '{count} members without 2-step verification would have to set it up at next sign-in when it is required.':
     {
       one: '{count} member without 2-step verification would have to set it up at next sign-in when it is required.',
@@ -4441,8 +4457,8 @@ export const en = {
   'Activity: {label}': 'Activity: {label}',
   'Agent connected': 'Agent connected',
   Agents: 'Agents',
-  'Agents are service accounts of kind agent. Edit or delete them under Members › Service accounts.':
-    'Agents are service accounts of kind agent. Edit or delete them under Members › Service accounts.',
+  'Agents are service accounts of kind agent. Rename or delete them under Members › Service accounts.':
+    'Agents are service accounts of kind agent. Rename or delete them under Members › Service accounts.',
   'Agents of the organization': 'Agents of the organization',
   'All AI tool calls': 'All AI tool calls',
   'All their websites and apps': 'All their websites and apps',
@@ -4452,6 +4468,10 @@ export const en = {
     'An autonomous agent gets its own account in {name}, so you can see and revoke it on its own. It reads reports; it changes nothing.',
   'Answers for the agent. Only members who hold at least its role.':
     'Answers for the agent. Only members who hold at least its role.',
+  'Assign a supervisor to {name}': 'Assign a supervisor to {name}',
+  'Assign a supervisor…': 'Assign a supervisor…',
+  'Changes apply from the agent’s next request and are recorded in the audit log.':
+    'Changes apply from the agent’s next request and are recorded in the audit log.',
   Blocked: 'Blocked',
   'Blocked by the organization’s MCP policy.': 'Blocked by the organization’s MCP policy.',
   'Choose a member': 'Choose a member',
@@ -4478,12 +4498,13 @@ export const en = {
   'Never expires': 'Never expires',
   'No activity in the last 30 days.': 'No activity in the last 30 days.',
   'No agents yet': 'No agents yet',
-  'No supervisor': 'No supervisor',
   'No token': 'No token',
   'Optional. Agents of one group, e.g. paperclip, are shown and revoked together.':
     'Optional. Agents of one group, e.g. paperclip, are shown and revoked together.',
   'Optional. The token works only from these addresses, e.g. 203.0.113.0/24, separated by commas.':
     'Optional. The token works only from these addresses, e.g. 203.0.113.0/24, separated by commas.',
+  'Optional. Its tokens work only from these addresses, e.g. 203.0.113.0/24, separated by commas. Empty: any network.':
+    'Optional. Its tokens work only from these addresses, e.g. 203.0.113.0/24, separated by commas. Empty: any network.',
   'Organization policy': 'Organization policy',
   'Other MCP clients (HTTP)': 'Other MCP clients (HTTP)',
   'Owners change both under Security › Security policies.':
@@ -4503,6 +4524,9 @@ export const en = {
   'Store the token as ADNEK_TOKEN where the agent runs, then add adnek:':
     'Store the token as ADNEK_TOKEN where the agent runs, then add adnek:',
   Supervisor: 'Supervisor',
+  'Suspended – no supervisor': 'Suspended – no supervisor',
+  'Suspended: its supervisor left the organization, is disabled or no longer holds its role. Its tokens are refused until you assign a supervisor.':
+    'Suspended: its supervisor left the organization, is disabled or no longer holds its role. Its tokens are refused until you assign a supervisor.',
   'The activity couldn’t load.': 'The activity couldn’t load.',
   'The last 30 days of the audit log.': 'The last 30 days of the audit log.',
   'Until {date}. Connect it again before then.': 'Until {date}. Connect it again before then.',

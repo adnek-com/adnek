@@ -47,6 +47,7 @@ import { useSites } from '@/lib/api/client'
 import { lower, t } from '@/lib/i18n'
 import { useMediaQuery } from '@/lib/media'
 import { cn } from '@/lib/utils'
+import { canSupervise } from './agent-wizard'
 import {
   type CreatedToken,
   canAssign,
@@ -914,6 +915,17 @@ function RemoveMemberDialog({
     (m) => m.user_id !== member.user_id && (m.role === 'owner' || m.role === 'admin'),
   )
   const [heir, setHeir] = useState('disable')
+  // Agents they supervise are suspended once they leave, unless another member takes over first.
+  const roles = useRoles()
+  const supervised = (sas.data ?? []).filter(
+    (s) => s.kind === 'agent' && s.supervisor_user_id === member.user_id && !s.disabled,
+  )
+  const successors = members.filter(
+    (m) =>
+      m.user_id !== member.user_id &&
+      supervised.every((a) => canSupervise(roles.data, m, a.role, a.visitor_data)),
+  )
+  const [successor, setSuccessor] = useState('suspend')
   const who = member.name || member.email
   const owners = members.filter((m) => m.role === 'owner').length
   const lastOwner = member.role === 'owner' && owners <= 1
@@ -938,6 +950,10 @@ function RemoveMemberDialog({
           : undefined
       }
       onConfirm={async () => {
+        const to = members.find((m) => String(m.user_id) === successor)
+        if (to)
+          for (const a of supervised)
+            await updateServiceAccount(org.id, a.id, { supervisor_user_id: to.user_id })
         const res = await removeMember(
           org.id,
           member.user_id,
@@ -951,6 +967,16 @@ function RemoveMemberDialog({
             (res.service_accounts_action === 'reassigned'
               ? t('{count} service accounts reassigned', { count: res.service_accounts.length })
               : t('{count} service accounts disabled', { count: res.service_accounts.length })),
+          to &&
+            supervised.length &&
+            t('{count} agents handed to {name}', {
+              count: supervised.length,
+              name: to.name || to.email,
+            }),
+          res.unsupervised_agents.length &&
+            t('{count} agents suspended – no supervisor', {
+              count: res.unsupervised_agents.length,
+            }),
         ].filter(Boolean)
         const title = self
           ? t('You left {name}', { name: org.name })
@@ -974,6 +1000,24 @@ function RemoveMemberDialog({
               ...heirs.map((m) => ({
                 value: String(m.user_id),
                 label: t('Give them to {name}', { name: m.name || m.email }),
+              })),
+            ]}
+          />
+        </Field>
+      )}
+      {supervised.length > 0 && (
+        <Field
+          label={t('{count} agents supervised by {who}', { count: supervised.length, who })}
+          helper={supervised.map((s) => s.name).join(', ')}
+        >
+          <Select
+            value={successor}
+            onValueChange={setSuccessor}
+            options={[
+              { value: 'suspend', label: t('Suspend them until someone takes over') },
+              ...successors.map((m) => ({
+                value: String(m.user_id),
+                label: t('Hand them to {name}', { name: m.name || m.email }),
               })),
             ]}
           />

@@ -454,6 +454,8 @@ export const de: Catalog = {
   'Created a service account': 'Dienstkonto angelegt',
   'Changed a service account': 'Dienstkonto geändert',
   'Deleted a service account': 'Dienstkonto gelöscht',
+  'Suspended an agent: no supervisor': 'Agent gesperrt: kein Supervisor',
+  'Gave a suspended agent a supervisor': 'Gesperrtem Agenten einen Supervisor zugewiesen',
   'Signed out a session': 'Sitzung abgemeldet',
   'Signed out other sessions': 'Andere Sitzungen abgemeldet',
   'Added a website or app': 'Website oder App hinzugefügt',
@@ -835,6 +837,8 @@ export const de: Catalog = {
   '{who} was removed': '{who} wurde entfernt',
   'Disable them': 'Deaktivieren',
   'Give them to {name}': 'An {name} übertragen',
+  'Hand them to {name}': 'An {name} übergeben',
+  'Suspend them until someone takes over': 'Sperren, bis jemand übernimmt',
   'Enter at least one email address.': 'Mindestens eine E-Mail-Adresse eingeben.',
   'Check {invalid}.': '{invalid} prüfen.',
   'Invite at most {MAX_INVITES} people at once.':
@@ -3288,6 +3292,18 @@ export const de: Catalog = {
     one: '{count} Dienstkonto von {who} angelegt',
     other: '{count} Dienstkonten von {who} angelegt',
   },
+  '{count} agents supervised by {who}': {
+    one: '{count} Agent mit {who} als Supervisor',
+    other: '{count} Agenten mit {who} als Supervisor',
+  },
+  '{count} agents handed to {name}': {
+    one: '{count} Agent an {name} übergeben',
+    other: '{count} Agenten an {name} übergeben',
+  },
+  '{count} agents suspended – no supervisor': {
+    one: '{count} Agent gesperrt – kein Supervisor',
+    other: '{count} Agenten gesperrt – kein Supervisor',
+  },
   '{count} members without 2-step verification would have to set it up at next sign-in when it is required.':
     {
       one: '{count} Mitglied ohne Zwei-Schritt-Verifizierung müsste sie bei der nächsten Anmeldung einrichten, wenn sie verlangt wird.',
@@ -4470,8 +4486,8 @@ export const de: Catalog = {
   'Activity: {label}': 'Aktivität: {label}',
   'Agent connected': 'Agent verbunden',
   Agents: 'Agenten',
-  'Agents are service accounts of kind agent. Edit or delete them under Members › Service accounts.':
-    'Agenten sind Service-Accounts der Art Agent. Bearbeiten oder löschen unter Mitglieder › Service-Accounts.',
+  'Agents are service accounts of kind agent. Rename or delete them under Members › Service accounts.':
+    'Agenten sind Service-Accounts der Art Agent. Umbenennen oder löschen unter Mitglieder › Service-Accounts.',
   'Agents of the organization': 'Agenten der Organisation',
   'All AI tool calls': 'Alle KI-Tool-Aufrufe',
   'All their websites and apps': 'Alle ihre Websites und Apps',
@@ -4481,6 +4497,10 @@ export const de: Catalog = {
     'Ein autonomer Agent bekommt ein eigenes Konto in {name}, damit Sie ihn einzeln sehen und widerrufen können. Er liest Berichte und ändert nichts.',
   'Answers for the agent. Only members who hold at least its role.':
     'Ist für den Agenten verantwortlich. Nur Mitglieder mit mindestens seiner Rolle.',
+  'Assign a supervisor to {name}': 'Supervisor für {name} zuweisen',
+  'Assign a supervisor…': 'Supervisor zuweisen…',
+  'Changes apply from the agent’s next request and are recorded in the audit log.':
+    'Änderungen gelten ab der nächsten Anfrage des Agenten und stehen im Audit-Log.',
   Blocked: 'Gesperrt',
   'Blocked by the organization’s MCP policy.': 'Von der MCP-Richtlinie der Organisation gesperrt.',
   'Choose a member': 'Mitglied wählen',
@@ -4507,12 +4527,13 @@ export const de: Catalog = {
   'Never expires': 'Läuft nie ab',
   'No activity in the last 30 days.': 'Keine Aktivität in den letzten 30 Tagen.',
   'No agents yet': 'Noch keine Agenten',
-  'No supervisor': 'Kein Supervisor',
   'No token': 'Kein Token',
   'Optional. Agents of one group, e.g. paperclip, are shown and revoked together.':
     'Optional. Agenten einer Gruppe, z. B. paperclip, werden gemeinsam angezeigt und widerrufen.',
   'Optional. The token works only from these addresses, e.g. 203.0.113.0/24, separated by commas.':
     'Optional. Das Token funktioniert nur von diesen Adressen aus, z. B. 203.0.113.0/24, durch Kommas getrennt.',
+  'Optional. Its tokens work only from these addresses, e.g. 203.0.113.0/24, separated by commas. Empty: any network.':
+    'Optional. Seine Tokens funktionieren nur von diesen Adressen aus, z. B. 203.0.113.0/24, durch Kommas getrennt. Leer: jedes Netz.',
   'Organization policy': 'Richtlinie der Organisation',
   'Other MCP clients (HTTP)': 'Andere MCP-Clients (HTTP)',
   'Owners change both under Security › Security policies.':
@@ -4532,6 +4553,9 @@ export const de: Catalog = {
   'Store the token as ADNEK_TOKEN where the agent runs, then add adnek:':
     'Speichern Sie das Token als ADNEK_TOKEN dort, wo der Agent läuft, und fügen Sie adnek hinzu:',
   Supervisor: 'Supervisor',
+  'Suspended – no supervisor': 'Gesperrt – kein Supervisor',
+  'Suspended: its supervisor left the organization, is disabled or no longer holds its role. Its tokens are refused until you assign a supervisor.':
+    'Gesperrt: Sein Supervisor hat die Organisation verlassen, ist deaktiviert oder hat seine Rolle nicht mehr. Seine Tokens werden abgelehnt, bis Sie einen Supervisor zuweisen.',
   'The activity couldn’t load.': 'Die Aktivität konnte nicht geladen werden.',
   'The last 30 days of the audit log.': 'Die letzten 30 Tage des Audit-Logs.',
   'Until {date}. Connect it again before then.': 'Bis {date}. Verbinden Sie ihn vorher erneut.',

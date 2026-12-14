@@ -492,11 +492,15 @@ export const createServiceAccount = (org: number, body: S['CreateServiceAccountI
 
 const saPath = (org_id: number, id: number) => ({ params: { path: { org_id, id } } })
 
+/** Agent fields (group, supervisor, allowed networks) need a fresh sign-in, as creating does. */
 export const updateServiceAccount = (
   org: number,
   id: number,
   body: S['UpdateServiceAccountInputBody'],
-) => unwrap(api.PATCH('/api/v1/orgs/{org_id}/service-accounts/{id}', { ...saPath(org, id), body }))
+) =>
+  withReauth(() =>
+    unwrap(api.PATCH('/api/v1/orgs/{org_id}/service-accounts/{id}', { ...saPath(org, id), body })),
+  )
 
 export const deleteServiceAccount = (org: number, id: number) =>
   done(api.DELETE('/api/v1/orgs/{org_id}/service-accounts/{id}', saPath(org, id)))

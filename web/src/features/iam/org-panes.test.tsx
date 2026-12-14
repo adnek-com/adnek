@@ -35,6 +35,8 @@ vi.mock('./api', async (orig) => ({
   deleteServiceAccount: vi.fn(),
   revokeServiceToken: vi.fn(),
   reauthWithPassword: vi.fn(),
+  removeMember: vi.fn(),
+  updateServiceAccount: vi.fn(),
 }))
 vi.mock('@/components/ui/toast', () => ({ toast: vi.fn() }))
 
@@ -423,6 +425,7 @@ describe('Service accounts', () => {
       expires_at: null,
       group: '',
       allowed_cidrs: null,
+      unsupervised: false,
     }
     renderPane(<ServiceAccountsPane />, '/', [
       [['org', 7, 'service-accounts'], { service_accounts: [sa] }],
@@ -451,6 +454,7 @@ describe('Service accounts', () => {
       expires_at: null,
       group: '',
       allowed_cidrs: null,
+      unsupervised: false,
     }
     const token = (id: number, name: string): api.Token => ({
       id,
@@ -500,5 +504,51 @@ describe('Service accounts', () => {
       expect(screen.getByRole('button', { name: 'Revoke nightly' })).toHaveFocus(),
     )
     expect(screen.queryByRole('button', { name: 'Revoke deploy' })).toBeNull()
+  })
+})
+
+describe('Remove a member who supervises agents', () => {
+  it('lists their agents and hands them to another member before removing', async () => {
+    vi.mocked(api.updateServiceAccount).mockResolvedValue({} as api.ServiceAccount)
+    vi.mocked(api.removeMember).mockResolvedValue({
+      tokens_revoked: 0,
+      invitations_revoked: 0,
+      service_accounts: [],
+      service_accounts_action: 'disabled',
+      unsupervised_agents: [],
+    })
+    const digest: api.ServiceAccount = {
+      id: 3,
+      name: 'Digest',
+      description: '',
+      kind: 'agent',
+      role: 'viewer',
+      disabled: false,
+      visitor_data: false,
+      created_at: '2026-11-01T00:00:00Z',
+      expires_at: null,
+      group: '',
+      allowed_cidrs: null,
+      supervisor_user_id: 2,
+      unsupervised: false,
+    }
+    renderPane(<MembersPane />, '/', [
+      [['org', 7, 'service-accounts'], { service_accounts: [digest] }],
+    ])
+    const user = userEvent.setup()
+    await user.click(await screen.findByRole('button', { name: 'Actions for Jonas Weber' }))
+    await user.click(await screen.findByRole('menuitem', { name: 'Remove…' }))
+    const alert = await screen.findByRole('alertdialog')
+    expect(within(alert).getByText('Digest')).toBeInTheDocument()
+    await user.click(
+      within(alert).getByRole('combobox', { name: '1 agent supervised by Jonas Weber' }),
+    )
+    await user.click(await screen.findByRole('option', { name: 'Hand them to Ana' }))
+    await user.click(within(alert).getByRole('button', { name: 'Remove member' }))
+    await waitFor(() => expect(api.removeMember).toHaveBeenCalledWith(7, 2, undefined))
+    expect(api.updateServiceAccount).toHaveBeenCalledWith(7, 3, { supervisor_user_id: 1 })
+    expect(vi.mocked(api.updateServiceAccount).mock.invocationCallOrder[0]).toBeLessThan(
+      vi.mocked(api.removeMember).mock.invocationCallOrder[0] ?? 0,
+    )
   })
 })

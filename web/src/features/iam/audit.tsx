@@ -79,6 +79,8 @@ export const ACTION_LABELS: Record<string, string> = {
   'service_account.created': t('Created a service account'),
   'service_account.updated': t('Changed a service account'),
   'service_account.deleted': t('Deleted a service account'),
+  'service_account.suspended': t('Suspended an agent: no supervisor'),
+  'service_account.resumed': t('Gave a suspended agent a supervisor'),
   'session.revoked': t('Signed out a session'),
   'session.revoked_others': t('Signed out other sessions'),
   'site.created': t('Added a website or app'),
