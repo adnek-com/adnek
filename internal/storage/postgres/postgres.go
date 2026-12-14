@@ -7,6 +7,7 @@ import (
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
+	"database/sql"
 	"embed"
 	"encoding/base64"
 	"encoding/hex"
@@ -14,6 +15,7 @@ import (
 	"fmt"
 	"io/fs"
 	"math"
+	"slices"
 	"strings"
 	"time"
 
@@ -118,16 +120,36 @@ func Migrate(ctx context.Context, url string) error {
 	if err != nil {
 		return fmt.Errorf("postgres migrate: provider: %w", err)
 	}
-	if _, err := sqlDB.ExecContext(ctx, rolesSQL); err != nil {
-		return fmt.Errorf("postgres migrate: roles: %w", err)
+	if err := setupRoles(ctx, sqlDB); err != nil {
+		return err
 	}
 	if _, err := p.Up(ctx); err != nil {
 		return fmt.Errorf("postgres migrate: up: %w", err)
 	}
-	if _, err := sqlDB.ExecContext(ctx, rolesSQL); err != nil {
-		return fmt.Errorf("postgres migrate: roles: %w", err)
+	return setupRoles(ctx, sqlDB)
+}
+
+// setupRoles runs roles.sql. Roles and their memberships are shared by every database of the cluster, and the
+// advisory locks of roles.sql and goose are per database, so a migration of another database (or 00042/00044 of a
+// concurrent caller) can touch the same catalog rows: Postgres then aborts with "tuple concurrently updated" or a
+// duplicate role. Those are retried; the script is idempotent.
+func setupRoles(ctx context.Context, db *sql.DB) error {
+	var err error
+	for i := range 6 {
+		if _, err = db.ExecContext(ctx, rolesSQL); err == nil {
+			return nil
+		}
+		var pgErr *pgconn.PgError
+		if !errors.As(err, &pgErr) || !slices.Contains([]string{"XX000", "23505", "42710", "40001", "40P01"}, pgErr.Code) {
+			break
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(time.Duration(i+1) * 100 * time.Millisecond):
+		}
 	}
-	return nil
+	return fmt.Errorf("postgres migrate: roles: %w", err)
 }
 
 // WithAdvisoryLock runs fn while it holds the session-level advisory lock key on its own connection, waiting

@@ -6,8 +6,10 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -477,4 +479,29 @@ func TestIntegrationRowLevelSecurityLateRoles(t *testing.T) {
 		t.Errorf("adnek_sites_by_ids owner = %q, %v, want adnek_system", owner, err)
 	}
 	assertRowSecurity(t, db)
+}
+
+// The roles are shared by every database of a cluster, the migration locks are not: several databases migrating at
+// once (and several callers per database) must not fail on "tuple concurrently updated".
+func TestIntegrationRowLevelSecurityConcurrentDatabases(t *testing.T) {
+	ctx := t.Context()
+	url, su := managedPostgres(t, "CREATEROLE")
+	var urls []string
+	for i := range 4 {
+		db := fmt.Sprintf("app%d", i)
+		if _, err := su.Exec(ctx, "CREATE DATABASE "+db+" OWNER app"); err != nil {
+			t.Fatal(err)
+		}
+		u := strings.Replace(url, "/appdb?", "/"+db+"?", 1)
+		urls = append(urls, u, u)
+	}
+	errs := make([]error, len(urls))
+	var wg sync.WaitGroup
+	for i, u := range urls {
+		wg.Go(func() { errs[i] = Migrate(ctx, u) })
+	}
+	wg.Wait()
+	if err := errors.Join(errs...); err != nil {
+		t.Fatal(err)
+	}
 }
