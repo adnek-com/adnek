@@ -387,7 +387,7 @@ func TestIAMHandlers(t *testing.T) {
 		h.expect(http.StatusUnprocessableEntity, h.do(adminS, http.MethodPut, gp, map[string]any{"role": "owner"}))
 		h.expect(http.StatusNoContent, h.do(adminS, http.MethodPut, gp, map[string]any{"role": "site_admin"}))
 		for _, m := range h.expect(http.StatusOK, h.do(adminS, http.MethodGet, h.orgPath("/members"), nil))["members"].([]any) {
-			if mm := m.(map[string]any); mm["user_id"] == float64(v.ID) && fmt.Sprint(mm["site_grants"]) != fmt.Sprintf("[map[role:site_admin site_id:%d]]", h.site) {
+			if mm := m.(map[string]any); mm["user_id"] == float64(v.ID) && fmt.Sprint(mm["site_grants"]) != fmt.Sprintf("[map[role:site_admin site_id:%d visitor_data:false]]", h.site) {
 				t.Errorf("member site grants = %v", mm["site_grants"])
 			}
 		}
