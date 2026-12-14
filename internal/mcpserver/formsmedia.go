@@ -32,15 +32,6 @@ Pass form to get only that form plus fields, its per-field funnel in form order:
 
 const mediaDescription = `Media analytics of a website in from..to (needs the media feature in the snippet): HTML5 video and audio, YouTube and Vimeo embeds. Per media (media: URL without query, youtube.com/watch?v=<id> or vimeo.com/<id>; title; kind video, audio, youtube or vimeo; length_seconds): impressions (page loads where it was half in view or played), plays, play_rate and completion_rate in percent, reached_25/50/75 and completions (plays reaching that share of the length; the drop-off curve), watch_seconds (total) and avg_watch_seconds per play, pauses, seeks. Pass media to get only that one.` + untrustedNote
 
-func (t tools) addFormsMedia(srv *mcp.Server, ann *mcp.ToolAnnotations) {
-	if t.o.Forms != nil {
-		mcp.AddTool(srv, &mcp.Tool{Name: "get_forms", Title: "Form analytics", Annotations: ann, Description: formsDescription}, t.getForms)
-	}
-	if t.o.Media != nil {
-		mcp.AddTool(srv, &mcp.Tool{Name: "get_media", Title: "Media analytics", Annotations: ann, Description: mediaDescription}, t.getMedia)
-	}
-}
-
 func (t tools) getForms(ctx context.Context, req *mcp.CallToolRequest, in FormsInput) (*mcp.CallToolResult, semantic.FormsReport, error) {
 	_, list, err := t.sites(ctx, req, authz.StatsRead, in.SiteID)
 	if err != nil {
@@ -67,8 +58,7 @@ func (t tools) getForms(ctx context.Context, req *mcp.CallToolRequest, in FormsI
 			out.Fields[i] = f
 		}
 	}
-	tr, err := untrustedResult(out, []string{"form", "page", "field"})
-	return tr, out, err
+	return nil, out, nil
 }
 
 func (t tools) getMedia(ctx context.Context, req *mcp.CallToolRequest, in MediaInput) (*mcp.CallToolResult, semantic.MediaReport, error) {
@@ -89,8 +79,7 @@ func (t tools) getMedia(ctx context.Context, req *mcp.CallToolRequest, in MediaI
 		r.Media, r.Title, r.Kind = clean(r.Media), clean(r.Title), clean(r.Kind)
 		out.Media[i] = r
 	}
-	tr, err := untrustedResult(out, []string{"media", "title", "kind"})
-	return tr, out, err
+	return nil, out, nil
 }
 
 // reportErr is the tool error of a failed report.

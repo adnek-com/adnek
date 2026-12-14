@@ -47,16 +47,6 @@ const segmentsDescription = `List the saved segments of a site: id, name, descri
 
 Pass segment_id to query to apply a segment; segments are applied at query time, so they cover the whole history.`
 
-// addSegments registers list_segments when a segment store is configured.
-func (t tools) addSegments(srv *mcp.Server, ann *mcp.ToolAnnotations) {
-	if t.o.Segments == nil {
-		return
-	}
-	mcp.AddTool(srv, &mcp.Tool{
-		Name: "list_segments", Title: "List segments", Annotations: ann, Description: segmentsDescription,
-	}, t.listSegments)
-}
-
 func (t tools) listSegments(ctx context.Context, req *mcp.CallToolRequest, in SegmentsInput) (*mcp.CallToolResult, SegmentsOutput, error) {
 	p, list, err := t.sites(ctx, req, authz.StatsRead, in.SiteID)
 	if err != nil {

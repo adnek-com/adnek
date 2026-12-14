@@ -110,22 +110,6 @@ const (
 	subscriptionsDescription = `Subscription figures of a website or app in a day range, from the subscription events (subscription_started, trial_started, trial_converted, subscription_renewed, subscription_cancelled, subscription_refunded): new subscriptions, trials, trial conversions and trial-to-paid rate, renewals, cancellations and churn rate, revenue and refunds, and at the end of the range the active subscriptions and an MRR proxy; in total and per plan (amounts in the site currency, currency). No visit or visitor data. Plans are sent by the website or app.` + untrustedNote
 )
 
-func (t tools) addReads(srv *mcp.Server, ann *mcp.ToolAnnotations) {
-	if t.o.Dashboards != nil {
-		mcp.AddTool(srv, &mcp.Tool{Name: "list_dashboards", Title: "List dashboards", Annotations: ann, Description: dashboardsDescription}, t.listDashboards)
-	}
-	if t.o.Notify != nil {
-		mcp.AddTool(srv, &mcp.Tool{Name: "list_alerts", Title: "List alerts", Annotations: ann, Description: alertsDescription}, t.listAlerts)
-		mcp.AddTool(srv, &mcp.Tool{Name: "list_scheduled_reports", Title: "List scheduled reports", Annotations: ann, Description: scheduledDescription}, t.listScheduledReports)
-	}
-	if t.o.Orders != nil {
-		mcp.AddTool(srv, &mcp.Tool{Name: "list_orders", Title: "List ecommerce orders", Annotations: ann, Description: ordersDescription}, t.listOrders)
-	}
-	if t.o.Subscriptions != nil {
-		mcp.AddTool(srv, &mcp.Tool{Name: "get_subscriptions", Title: "Subscriptions report", Annotations: ann, Description: subscriptionsDescription}, t.getSubscriptions)
-	}
-}
-
 // listDashboards mirrors GET /api/v1/dashboards (stats:read on the site).
 func (t tools) listDashboards(ctx context.Context, req *mcp.CallToolRequest, in SiteArg) (*mcp.CallToolResult, DashboardsOutput, error) {
 	p, list, err := t.sites(ctx, req, authz.StatsRead, in.SiteID)
@@ -141,8 +125,7 @@ func (t tools) listDashboards(ctx context.Context, req *mcp.CallToolRequest, in 
 		ds = []sites.Dashboard{}
 	}
 	out := DashboardsOutput{Dashboards: ds}
-	tr, err := untrustedResult(out, []string{"name", "widgets.title", "widgets.text"}) // written by org members
-	return tr, out, err
+	return nil, out, nil
 }
 
 // listAlerts mirrors GET /api/v1/sites/{id}/alerts (stats:read on the site).
@@ -161,8 +144,7 @@ func (t tools) listAlerts(ctx context.Context, req *mcp.CallToolRequest, in Site
 		out.Alerts[i] = Alert{ID: a.ID, SiteID: a.SiteID, Name: a.Name, AlertRule: a.AlertRule, Enabled: a.Enabled, State: a.State,
 			LastValue: a.LastValue, LastPeriod: a.LastPeriod, LastFiredAt: a.LastFiredAt}
 	}
-	tr, err := untrustedResult(out, []string{"name", "filter"})
-	return tr, out, err
+	return nil, out, nil
 }
 
 // listScheduledReports mirrors GET /api/v1/orgs/{id}/reports: the reports whose every (existing) site the caller
@@ -193,8 +175,7 @@ func (t tools) listScheduledReports(ctx context.Context, req *mcp.CallToolReques
 				Period: r.Period, SendHour: r.SendHour, Timezone: r.Timezone, Enabled: r.Enabled, LastPeriod: r.LastPeriod, LastSentAt: r.LastSentAt})
 		}
 	}
-	tr, err := untrustedResult(out, []string{"name", "sections.title"})
-	return tr, out, err
+	return nil, out, nil
 }
 
 // website authorizes stats:read on one website or app and fills in the default timezone and the required range.
@@ -232,8 +213,7 @@ func (t tools) listOrders(ctx context.Context, req *mcp.CallToolRequest, in Orde
 		}
 		out.Orders[i] = o
 	}
-	tr, err := untrustedResult(out, []string{"orders.order_id", "orders.items.sku", "orders.items.name", "orders.items.category"})
-	return tr, out, err
+	return nil, out, nil
 }
 
 // getSubscriptions mirrors GET /api/v1/sites/{id}/subscriptions (stats:read on the site).
@@ -251,6 +231,5 @@ func (t tools) getSubscriptions(ctx context.Context, req *mcp.CallToolRequest, i
 	for i := range out.Plans {
 		out.Plans[i].Plan = clean(out.Plans[i].Plan)
 	}
-	tr, err := untrustedResult(out, []string{"plans.plan"})
-	return tr, out, err
+	return nil, out, nil
 }

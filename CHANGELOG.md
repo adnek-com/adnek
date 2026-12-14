@@ -14,6 +14,17 @@ breaking changes; they are listed under **Changed** or **Removed** with what to 
   `calculated_metric.*`, `dashboard.*` with `created`, `updated`, `deleted`), with the object's name, whether through
   the web UI, the REST API or a token. Custom dimensions, saved reports, annotations, alerts, scheduled reports,
   webhooks and site settings were already audited.
+- **MCP audit of every tool call** ([docs/api-and-mcp.md](docs/api-and-mcp.md#mcp-connect-claude-chatgpt-and-other-ai-clients)):
+  each call, reads included, writes one `mcp.tool_called` audit entry with the tool, credential, OAuth client, sites,
+  outcome (`success`, `denied`, `failure`), data class, result rows, duration, a keyed hash of the arguments and, for
+  write tools, the arguments with free text redacted. Calls refused with `insufficient_scope` are logged as `denied`.
+  MCP requests now carry a request id (`X-Request-Id`, kept from a proxy when well-formed) on all their audit entries,
+  over HTTP and stdio, plus the client's address and user agent family. The audit log lists the entries under the new
+  category *AI tool calls (MCP)*. Every call is one row: expect the audit log to grow with agent use.
+- **MCP tool annotations**: every tool now sets `openWorldHint: false` (none reaches outside adnek); read tools stay
+  `readOnlyHint` and `idempotentHint`, the two write tools `destructiveHint: false`. All tools are defined in one
+  registry (permission, data class, tier, toolset, annotations, untrusted result fields) that drives registration,
+  `tools/list` filtering, the scope step-up and tests.
 - **App network type**: app events take `app.network_type` (`wifi`, `cellular`, `ethernet`, `other`, `offline`;
   other values are rejected like a bad `device_type`), stored per event (ClickHouse migration 00032) and reported as
   the event-level dimension `network_type`: a Networks card on App › Versions, in the raw events API and the data
@@ -462,6 +473,16 @@ breaking changes; they are listed under **Changed** or **Removed** with what to 
   get a policy error. What to do: an owner ticks **Visitor data** under AI and MCP (API: add `visits:read` to
   `mcp_scope_ceiling`). The REST API is not affected
   ([API and MCP](docs/api-and-mcp.md#mcp-connect-claude-chatgpt-and-other-ai-clients)).
+- **MCP `list_custom_dimensions` had no permission**: it was listed to every caller and an OAuth token without
+  `stats:read` got no `insufficient_scope` step-up. It now needs `stats:read` like the other read tools; a test keeps
+  every tool's permission complete.
+- **MCP visitor-data tools were hidden from organization roles**: `list_visits`, `get_visit`, `get_visitor_profile`
+  and `list_recordings` were left out of `tools/list` for tokens whose `visits:read` comes from an organization role,
+  although calling them worked. A tool is now listed when the caller holds its permission on at least one website or
+  app of the organization (`visits:read` needs one with the visitor log on).
+- **MCP results of `get_attribution` and `list_event_props`** now mark their visitor-sent values (attributed channel,
+  source or campaign values; custom property keys) as untrusted data like the other tools; a test checks every string
+  field of every tool's result.
 - PostgreSQL row-level security now fails closed: every request runs scoped to the one organization it is
   authorized on, and a query without that scope sees no tenant rows (it saw every row before). Lookups that run before
   the organization is known (credentials, invitation and share links, a site's organization, SSO sign-in) go

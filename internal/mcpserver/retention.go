@@ -25,15 +25,6 @@ const retentionDescription = `Retention cohorts of a website, app or group: peop
 
 Use it for "of the users who did their first workout in week X, how many trained in week X+1…X+8" (by user, entry event_name workout, return event_name workout) or "do new visitors come back next month". A person is a consented visitor id (by visitor, default) or a user id (by user): cookieless visitor ids rotate daily, so visitors without consent are never counted; say so when people is 0 (cookieless_visitors tells how many there were). On a group, people are joined across its members only when the organization recognizes that kind of id across websites and apps; otherwise each member counts its own. Aggregates only.`
 
-func (t tools) addRetention(srv *mcp.Server, ann *mcp.ToolAnnotations) {
-	if t.o.Retention == nil {
-		return
-	}
-	mcp.AddTool(srv, &mcp.Tool{
-		Name: "get_retention", Title: "Retention cohorts", Annotations: ann, Description: retentionDescription,
-	}, t.getRetention)
-}
-
 func (t tools) getRetention(ctx context.Context, req *mcp.CallToolRequest, in RetentionInput) (*mcp.CallToolResult, semantic.RetentionResult, error) {
 	p, list, err := t.sites(ctx, req, authz.StatsRead, in.SiteID)
 	if err != nil {

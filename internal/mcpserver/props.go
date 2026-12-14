@@ -33,16 +33,6 @@ const eventPropsDescription = `List the custom property keys a site's pageviews 
 
 Use a key as the dimension props.<key> in query (e.g. dimensions ["props.plan"] with filter event_name eq "signup"), as a goal or funnel condition, or, when it carries numbers, as the metrics sum:props.<key> and avg:props.<key>.` + untrustedNote
 
-// addEventProps registers list_event_props when prop discovery is configured.
-func (t tools) addEventProps(srv *mcp.Server, ann *mcp.ToolAnnotations) {
-	if t.o.PropKeys == nil {
-		return
-	}
-	mcp.AddTool(srv, &mcp.Tool{
-		Name: "list_event_props", Title: "List custom property keys", Annotations: ann, Description: eventPropsDescription,
-	}, t.listEventProps)
-}
-
 func (t tools) listEventProps(ctx context.Context, req *mcp.CallToolRequest, in EventPropsInput) (*mcp.CallToolResult, EventPropsOutput, error) {
 	_, list, err := t.sites(ctx, req, authz.StatsRead, in.SiteID)
 	if err != nil {

@@ -36,15 +36,6 @@ const attributionDescription = `Credit the conversions of a period to the visits
 
 Returns rows {value, conversions, revenue} (credited, fractions under linear, position_based and time_decay; the rows add up to conversions), plus identified (conversions credited across visits: people with a user id or a consented visitor id) and multi_visit. Say that cookieless visitor ids rotate daily, so cookieless conversions are credited to the converting visit under every model; when identified is small compared to conversions, the models barely differ.` + untrustedNote
 
-func (t tools) addAttribution(srv *mcp.Server, ann *mcp.ToolAnnotations) {
-	if t.o.Attribution == nil {
-		return
-	}
-	mcp.AddTool(srv, &mcp.Tool{
-		Name: "get_attribution", Title: "Conversion attribution across visits", Annotations: ann, Description: attributionDescription,
-	}, t.getAttribution)
-}
-
 func (t tools) getAttribution(ctx context.Context, req *mcp.CallToolRequest, in AttributionInput) (*mcp.CallToolResult, semantic.Attribution, error) {
 	p, list, err := t.sites(ctx, req, authz.StatsRead, in.SiteID)
 	if err != nil {

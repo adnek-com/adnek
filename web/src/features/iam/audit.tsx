@@ -88,6 +88,7 @@ export const ACTION_LABELS: Record<string, string> = {
   'user.email_verified': t('Verified an email address'),
   'user.password_changed': t('Changed password'),
   'visits.read': t('Viewed visitor data'),
+  'mcp.tool_called': t('Called an AI tool (MCP)'),
   'gdpr.searched': t('Searched for a person’s data'),
   'gdpr.exported': t('Exported a person’s data'),
   'gdpr.deleted': t('Deleted a person’s data'),
@@ -180,6 +181,7 @@ const CATEGORIES = [
   { value: 'site.', label: t('Websites and apps') },
   { value: 'gdpr.', label: t('GDPR requests') },
   { value: 'authz.', label: t('Denied access') },
+  { value: 'mcp.', label: t('AI tool calls (MCP)') },
   { value: 'auth.', label: t('Sign-in') },
 ]
 

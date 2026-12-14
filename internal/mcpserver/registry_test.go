@@ -1,0 +1,199 @@
+package mcpserver
+
+import (
+	"net/http"
+	"net/http/httptest"
+	"reflect"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/modelcontextprotocol/go-sdk/oauthex"
+
+	"github.com/adnek-com/adnek/internal/api"
+	"github.com/adnek-com/adnek/internal/auth"
+	"github.com/adnek-com/adnek/internal/authz"
+)
+
+// TestRegistry: every tool the server registers has a complete registry entry, every entry registers (with all
+// dependencies), and tools/list carries the registry's annotations.
+func TestRegistry(t *testing.T) {
+	classes := []DataClass{ClassAggregate, ClassVisitor, ClassCommerce, ClassErrorText}
+	toolsets := []Toolset{ToolsetReporting, ToolsetState, ToolsetConfig, ToolsetTracking, ToolsetInsights, ToolsetAgent}
+	if len(specs) != len(registry) {
+		t.Fatalf("%d registry entries but %d names: duplicate tool name", len(registry), len(specs))
+	}
+	for _, s := range registry {
+		if s.Title == "" || s.Description == "" || s.bind.add == nil {
+			t.Errorf("%s: title, description or handler missing", s.Name)
+		}
+		if _, err := authz.ParseScopes([]string{string(s.Perm)}); s.Perm == "" || err != nil {
+			t.Errorf("%s: permission %q is not a known scope", s.Name, s.Perm)
+		}
+		if !slices.Contains(classes, s.Class) || !slices.Contains(toolsets, s.Toolset) || s.Tier < T0 || s.Tier > T3 || s.Phase == "" {
+			t.Errorf("%s: class %q, toolset %q, tier %d, phase %q", s.Name, s.Class, s.Toolset, s.Tier, s.Phase)
+		}
+		if s.Tier != T0 || s.EmbedOK { // P0: no confirmation or approval flow and no /mcp/embed yet
+			t.Errorf("%s: tier %d, embed %v before their mechanisms exist", s.Name, s.Tier, s.EmbedOK)
+		}
+		a := s.Annotations
+		if a.OpenWorldHint == nil || *a.OpenWorldHint { // nothing reaches outside this adnek instance yet
+			t.Errorf("%s: openWorldHint must be false", s.Name)
+		}
+		if a.ReadOnlyHint && (!a.IdempotentHint || a.DestructiveHint != nil) {
+			t.Errorf("%s: a read tool is idempotent and has no destructiveHint", s.Name)
+		}
+		if !a.ReadOnlyHint && a.DestructiveHint == nil { // the default is true: say it
+			t.Errorf("%s: a write tool sets destructiveHint", s.Name)
+		}
+		if a.ReadOnlyHint && len(s.Redact) > 0 {
+			t.Errorf("%s: only write arguments are logged, Redact is unused", s.Name)
+		}
+		var args []string
+		for i := range s.bind.in.NumField() {
+			name, _, _ := strings.Cut(s.bind.in.Field(i).Tag.Get("json"), ",")
+			args = append(args, name)
+		}
+		for _, k := range s.Redact {
+			if !slices.Contains(args, k) {
+				t.Errorf("%s: Redact names %q, not an argument of %v", s.Name, k, args)
+			}
+		}
+		if s.Offered != nil && !s.Offered(fullOptions()) {
+			t.Errorf("%s: not offered with every dependency set", s.Name)
+		}
+	}
+
+	listed := listTools(t, fullOptions())
+	if len(listed) != len(registry) {
+		t.Errorf("%d tools registered, %d in the registry", len(listed), len(registry))
+	}
+	for _, tool := range listed {
+		s := specs[tool.Name]
+		if s == nil {
+			t.Errorf("%s: registered without a registry entry", tool.Name)
+			continue
+		}
+		if tool.Annotations == nil || !reflect.DeepEqual(*tool.Annotations, s.Annotations) {
+			t.Errorf("%s: annotations %+v, registry %+v", tool.Name, tool.Annotations, s.Annotations)
+		}
+	}
+}
+
+// TestUntrustedMarked: every string in a tool's result is either marked untrusted or declared trusted, so a new field
+// with visitor-sent text cannot reach a model unmarked; stale entries fail too. Values of type any (query rows) are
+// listed by their field: query marks its string columns per call.
+func TestUntrustedMarked(t *testing.T) {
+	covers := func(entries []string, path string) bool {
+		return slices.ContainsFunc(entries, func(e string) bool {
+			return path == e || strings.HasPrefix(path, e+".") || strings.HasSuffix(path, "."+e) || strings.Contains(path, "."+e+".")
+		})
+	}
+	for _, s := range registry {
+		var paths []string
+		stringPaths(s.bind.out, "", map[reflect.Type]bool{}, &paths)
+		for _, p := range paths {
+			if !covers(s.Untrusted, p) && !covers(s.Trusted, p) {
+				t.Errorf("%s: string %q is neither Untrusted nor Trusted", s.Name, p)
+			}
+		}
+		for _, e := range append(slices.Clone(s.Untrusted), s.Trusted...) {
+			if !slices.ContainsFunc(paths, func(p string) bool { return covers([]string{e}, p) }) {
+				t.Errorf("%s: %q matches no string of the result", s.Name, e)
+			}
+		}
+	}
+}
+
+// stringPaths lists the dotted JSON paths of the string values in a result of type t (lists are transparent).
+// Values of interface type (any) and maps with string keys are listed too: they may hold visitor text.
+func stringPaths(t reflect.Type, prefix string, seen map[reflect.Type]bool, out *[]string) {
+	for t.Kind() == reflect.Pointer || t.Kind() == reflect.Slice || t.Kind() == reflect.Array {
+		t = t.Elem()
+	}
+	switch t.Kind() {
+	case reflect.String, reflect.Interface:
+		*out = append(*out, prefix)
+	case reflect.Map:
+		*out = append(*out, prefix)
+		stringPaths(t.Elem(), prefix, seen, out)
+	case reflect.Struct:
+		if t.PkgPath() == "time" || seen[t] {
+			return
+		}
+		seen[t] = true
+		defer delete(seen, t)
+		for i := range t.NumField() {
+			f := t.Field(i)
+			name, opts, _ := strings.Cut(f.Tag.Get("json"), ",")
+			if !f.IsExported() || name == "-" || strings.Contains(opts, "string") {
+				continue
+			}
+			if f.Anonymous && name == "" {
+				stringPaths(f.Type, prefix, seen, out)
+				continue
+			}
+			if name == "" {
+				name = f.Name
+			}
+			p := name
+			if prefix != "" {
+				p = prefix + "." + name
+			}
+			stringPaths(f.Type, p, seen, out)
+		}
+	}
+}
+
+// TestCustomDimensionsGated (bug 4): list_custom_dimensions has a permission like every tool, so a role without
+// stats:read does not see it and an OAuth token without the scope gets the insufficient_scope step-up.
+func TestCustomDimensionsGated(t *testing.T) {
+	srv := httptest.NewServer(Handler(Options{Sites: fakeSites{1: {{ID: 1, OrgID: 1}}}, Engine: &fakeEngine{},
+		Auth: auth.New(oauthVerifier{}, nil), OAuth: challenger{}, Dimensions: struct{ DimensionStore }{}}))
+	t.Cleanup(srv.Close)
+	if tl, err := connect(t, srv.URL, "member").ListTools(t.Context(), nil); err != nil || len(tl.Tools) != 0 {
+		t.Errorf("member without stats:read lists %v (%v)", tl, err)
+	}
+	req, _ := http.NewRequest(http.MethodPost, srv.URL, strings.NewReader(
+		`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"list_custom_dimensions","arguments":{"site_id":1}}}`))
+	req.Header.Set("Authorization", "Bearer sites-only")
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Accept", "application/json, text/event-stream")
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = resp.Body.Close()
+	ch, _ := oauthex.ParseWWWAuthenticate(resp.Header.Values("WWW-Authenticate"))
+	if resp.StatusCode != http.StatusForbidden || len(ch) != 1 || ch[0].Params["scope"] != "stats:read" {
+		t.Errorf("list_custom_dimensions with sites:read = %d %+v", resp.StatusCode, ch)
+	}
+}
+
+// TestVisitorToolsListed: visits:read tools are listed for an org role when one website has the visitor log on (the
+// org itself has no visitor log), and not when none has.
+func TestVisitorToolsListed(t *testing.T) {
+	for _, logOn := range []bool{true, false} {
+		srv := httptest.NewServer(Handler(Options{Sites: fakeSites{1: {{ID: 1, OrgID: 1}, {ID: 2, OrgID: 1, VisitorLogEnabled: logOn}}},
+			Engine: &fakeEngine{}, Auth: auth.New(policyVerifier{}, nil), Visits: struct{ api.VisitLog }{},
+			Recordings: struct{ RecordingLister }{}}))
+		t.Cleanup(srv.Close)
+		tl, err := connect(t, srv.URL, "sat-visits").ListTools(t.Context(), nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := []string{"get_visit", "get_visitor_profile", "list_recordings", "list_visits"}
+		var got []string
+		for _, tool := range tl.Tools {
+			if slices.Contains(want, tool.Name) {
+				got = append(got, tool.Name)
+			}
+		}
+		if !logOn {
+			want = nil
+		}
+		if !slices.Equal(got, want) {
+			t.Errorf("visitor log %v: tools %v, want %v", logOn, got, want)
+		}
+	}
+}

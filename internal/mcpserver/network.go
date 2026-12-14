@@ -31,12 +31,6 @@ const ownWebsiteTrafficDescription = `How your own websites and apps send visito
 
 Use it when asked how a blog feeds a shop, which website sends the most traffic to another, or whether cross-links work. Websites and apps outside site_ids or that you cannot read appear only together as site 0 ("Other websites and apps"). list_sites also shows the features that are on for each.` + untrustedNote
 
-func (t tools) addNetwork(srv *mcp.Server, ann *mcp.ToolAnnotations) {
-	mcp.AddTool(srv, &mcp.Tool{
-		Name: "get_own_website_traffic", Title: "Traffic between own websites", Annotations: ann, Description: ownWebsiteTrafficDescription,
-	}, t.getOwnWebsiteTraffic)
-}
-
 func (t tools) getOwnWebsiteTraffic(ctx context.Context, req *mcp.CallToolRequest, in OwnWebsiteTrafficInput) (*mcp.CallToolResult, OwnWebsiteTrafficOutput, error) {
 	ids := in.SiteIDs
 	if len(ids) == 0 { // every site of the token's org the caller may query
@@ -83,6 +77,5 @@ func (t tools) getOwnWebsiteTraffic(ctx context.Context, req *mcp.CallToolReques
 		nodes[i].Name = clean(nodes[i].Name)
 	}
 	out := OwnWebsiteTrafficOutput{Nodes: nodes, Edges: edges}
-	tr, err := untrustedResult(out, []string{"name"}) // site names are written by org members
-	return tr, out, err
+	return nil, out, nil
 }

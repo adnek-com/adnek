@@ -11,6 +11,7 @@ import (
 	"github.com/adnek-com/adnek/internal/api"
 	"github.com/adnek-com/adnek/internal/audit"
 	"github.com/adnek-com/adnek/internal/authz"
+	"github.com/adnek-com/adnek/internal/iam"
 	"github.com/adnek-com/adnek/internal/querylimit"
 	"github.com/adnek-com/adnek/internal/semantic"
 	"github.com/adnek-com/adnek/internal/sites"
@@ -76,26 +77,6 @@ Use it first when asked why traffic or conversions went up or down, then drill i
 		"(metrics, dimensions, interval, filter in Matomo segment syntax, sort, limit, chart, pinned period). Run one by passing its definition to query."
 )
 
-// addExplore registers list_reports, list_annotations, create_annotation and get_insights.
-func (t tools) addExplore(srv *mcp.Server, ann *mcp.ToolAnnotations) {
-	mcp.AddTool(srv, &mcp.Tool{
-		Name: "get_insights", Title: "Find movers and shakers", Annotations: ann, Description: insightsDescription,
-	}, t.getInsights)
-	if t.o.Explore == nil {
-		return
-	}
-	mcp.AddTool(srv, &mcp.Tool{
-		Name: "list_reports", Title: "List saved reports", Annotations: ann, Description: reportsToolDescription,
-	}, t.listReports)
-	mcp.AddTool(srv, &mcp.Tool{
-		Name: "list_annotations", Title: "List annotations", Annotations: ann, Description: annotationsToolDescription,
-	}, t.listAnnotations)
-	mcp.AddTool(srv, &mcp.Tool{
-		Name: "create_annotation", Title: "Annotate a day", Description: createAnnotationDescription,
-		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: false, IdempotentHint: false, DestructiveHint: new(bool)},
-	}, t.createAnnotation)
-}
-
 // expand replaces groups in list by their members (api.ExpandGroups); expanded results are aggregates only.
 func (t tools) expand(ctx context.Context, p authz.Principal, list []sites.Site) ([]sites.Site, bool, error) {
 	if t.o.Explore == nil {
@@ -135,8 +116,7 @@ func (t tools) getInsights(ctx context.Context, req *mcp.CallToolRequest, in Ins
 			}
 		}
 	}
-	tr, err := untrustedResult(res, []string{"value"})
-	return tr, *res, err
+	return nil, *res, nil
 }
 
 func (t tools) listReports(ctx context.Context, req *mcp.CallToolRequest, in ReportsInput) (*mcp.CallToolResult, ReportsOutput, error) {
@@ -153,8 +133,7 @@ func (t tools) listReports(ctx context.Context, req *mcp.CallToolRequest, in Rep
 		rs = []sites.CustomReport{}
 	}
 	out := ReportsOutput{Reports: rs}
-	tr, err := untrustedResult(out, []string{"name", "description"}) // written by org members, not by us
-	return tr, out, err
+	return nil, out, nil
 }
 
 func (t tools) listAnnotations(ctx context.Context, req *mcp.CallToolRequest, in AnnotationsInput) (*mcp.CallToolResult, AnnotationsOutput, error) {
@@ -182,8 +161,7 @@ func (t tools) listAnnotations(ctx context.Context, req *mcp.CallToolRequest, in
 		as = []sites.Annotation{}
 	}
 	out := AnnotationsOutput{Annotations: as}
-	tr, err := untrustedResult(out, []string{"note", "author"})
-	return tr, out, err
+	return nil, out, nil
 }
 
 func (t tools) createAnnotation(ctx context.Context, req *mcp.CallToolRequest, in CreateAnnotationInput) (*mcp.CallToolResult, sites.Annotation, error) {
@@ -225,6 +203,9 @@ func (t tools) createAnnotation(ctx context.Context, req *mcp.CallToolRequest, i
 // audit writes e with the token's actor and credential.
 func (t tools) audit(ctx context.Context, p authz.Principal, e audit.Event) {
 	e.CredentialType, e.CredentialID, e.OAuthClientID, e.RequestID = string(p.Cred.Type), p.Cred.ID, p.Cred.ClientID, p.RequestID
+	if c, ok := ctx.Value(clientCtxKey{}).(iam.Client); ok { // HTTP: address and user agent family, as in REST
+		e.IP, e.UserAgent = c.IP, c.UserAgent
+	}
 	switch p.Kind {
 	case authz.KindUser:
 		e.ActorType, e.ActorID = audit.ActorUser, p.UserID

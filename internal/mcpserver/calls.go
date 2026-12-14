@@ -1,0 +1,215 @@
+package mcpserver
+
+import (
+	"context"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"reflect"
+	"time"
+
+	mcpauth "github.com/modelcontextprotocol/go-sdk/auth"
+	"github.com/modelcontextprotocol/go-sdk/mcp"
+
+	"github.com/adnek-com/adnek/internal/audit"
+	"github.com/adnek-com/adnek/internal/authz"
+	"github.com/adnek-com/adnek/internal/iam"
+)
+
+// The mcp.tool_called audit entry (concept §6.8): one per tools/call, reads included, written by auditCalls (and by
+// scopeGate for calls it refuses). It is one synchronous INSERT through the existing audit writer, like every other
+// audit event: no batching or sampling, so no call goes unlogged; a failed write is logged and never fails the call.
+// The entry is small (no result data, arguments only as a keyed hash except the redacted arguments of write tools).
+
+// ToolCalledAction is the audit action of every MCP tool call.
+const ToolCalledAction = "mcp.tool_called"
+
+// clientKey is the TokenInfo.Extra key carrying the caller's iam.Client (address, user agent family) over HTTP.
+const clientKey = "adnek.client"
+
+type callKey struct{}
+
+type clientCtxKey struct{}
+
+// withClient puts the caller's iam.Client of ti (HTTP only) on ctx for its audit entries.
+func withClient(ctx context.Context, ti *mcpauth.TokenInfo) context.Context {
+	if ti != nil {
+		if c, ok := ti.Extra[clientKey].(iam.Client); ok {
+			return context.WithValue(ctx, clientCtxKey{}, c)
+		}
+	}
+	return ctx
+}
+
+// callNote is what the tool handler reports to auditCalls through the context.
+type callNote struct {
+	rows   int
+	denied bool
+}
+
+// deniedError is a tool error that refuses access (role, scope, site, policy): outcome denied in the audit.
+type deniedError string
+
+func (e deniedError) Error() string { return string(e) }
+
+// noteCall records a handler's outcome for auditCalls.
+func noteCall(ctx context.Context, out any, err error) {
+	n, _ := ctx.Value(callKey{}).(*callNote)
+	if n == nil {
+		return
+	}
+	var d deniedError
+	n.denied = errors.As(err, &d)
+	if err == nil {
+		n.rows = rowCount(out)
+	}
+}
+
+// rowCount is the size of a result: its Rows, else its longest top-level list; 1 for a single object.
+func rowCount(v any) int {
+	rv := reflect.Indirect(reflect.ValueOf(v))
+	switch rv.Kind() {
+	case reflect.Slice:
+		return rv.Len()
+	case reflect.Struct:
+		if f := rv.FieldByName("Rows"); f.IsValid() && f.Kind() == reflect.Slice {
+			return f.Len()
+		}
+		n, lists := 0, false
+		for i := range rv.NumField() {
+			if f := rv.Field(i); f.Kind() == reflect.Slice {
+				n, lists = max(n, f.Len()), true
+			}
+		}
+		if !lists {
+			return 1
+		}
+		return n
+	}
+	return 0
+}
+
+// auditCalls writes the mcp.tool_called entry of every tools/call.
+func (t tools) auditCalls(next mcp.MethodHandler) mcp.MethodHandler {
+	return func(ctx context.Context, method string, req mcp.Request) (mcp.Result, error) {
+		call, ok := req.(*mcp.CallToolRequest)
+		if method != "tools/call" || !ok || call.Params == nil || t.o.Audit == nil {
+			return next(ctx, method, req)
+		}
+		note := &callNote{}
+		start := time.Now()
+		res, err := next(context.WithValue(ctx, callKey{}, note), method, req)
+		outcome := audit.Success
+		if tr, ok := res.(*mcp.CallToolResult); err != nil || (ok && tr.IsError) {
+			outcome = audit.Failure
+		}
+		if note.denied {
+			outcome = audit.Denied
+		}
+		if extra := req.GetExtra(); extra != nil {
+			t.toolCalled(ctx, extra.TokenInfo, call.Params.Name, call.Params.Arguments, outcome, note.rows, time.Since(start))
+		}
+		return res, err
+	}
+}
+
+// toolCalled writes one mcp.tool_called entry; calls without a principal (none reach a tool) are not logged.
+func (t tools) toolCalled(ctx context.Context, ti *mcpauth.TokenInfo, name string, args json.RawMessage, outcome string, rows int, took time.Duration) {
+	p, ok := tokenPrincipal(ti)
+	if !ok || t.o.Audit == nil {
+		return
+	}
+	if len(name) > 64 { // unknown tools are logged too, under a bounded name
+		name = name[:64]
+	}
+	var where struct {
+		SiteID  uint32   `json:"site_id"`
+		SiteIDs []uint32 `json:"site_ids"`
+	}
+	_ = json.Unmarshal(args, &where) // best effort: invalid arguments fail the call anyway
+	if where.SiteID != 0 {
+		where.SiteIDs = append(where.SiteIDs, where.SiteID)
+	}
+	details := map[string]any{"tool": name, "args_hash": t.argsHash(p.OrgID, args), "rows": rows,
+		"duration_ms": took.Milliseconds(), "via": p.Via}
+	if s := specs[name]; s != nil {
+		details["class"] = s.Class
+		if s.write() {
+			details["args"] = redact(args, s.Redact)
+		}
+	}
+	if len(where.SiteIDs) > 0 {
+		details["site_ids"] = where.SiteIDs
+	}
+	e := audit.Event{OrgID: p.OrgID, Action: ToolCalledAction, TargetType: "mcp_tool", TargetID: name, Outcome: outcome, Details: details}
+	if len(where.SiteIDs) == 1 {
+		e.SiteID = where.SiteIDs[0]
+	}
+	t.audit(ctx, p, e)
+}
+
+// argsHash identifies equal arguments (keys sorted) without storing them: keyed per org when the server has an id
+// hasher, so filter values such as a user id cannot be guessed back from the log.
+func (t tools) argsHash(orgID uint32, args json.RawMessage) string {
+	var v any
+	if json.Unmarshal(args, &v) == nil {
+		if b, err := json.Marshal(v); err == nil {
+			args = b
+		}
+	}
+	if t.o.AuditIDs != nil {
+		return t.o.AuditIDs.Hash(orgID, string(args))
+	}
+	sum := sha256.Sum256(args)
+	return hex.EncodeToString(sum[:])
+}
+
+// redact returns a write tool's arguments with the free-text ones replaced.
+func redact(args json.RawMessage, keys []string) map[string]any {
+	m := map[string]any{}
+	_ = json.Unmarshal(args, &m)
+	for _, k := range keys {
+		if _, ok := m[k]; ok {
+			m[k] = "[redacted]"
+		}
+	}
+	return m
+}
+
+type requestIDKey struct{}
+
+// withRequestID gives an HTTP request its id: a proxy's X-Request-Id when it is a short plain token, else a new one.
+// The id is echoed in the response and stored with the request's audit entries (Principal.RequestID).
+func withRequestID(w http.ResponseWriter, r *http.Request) *http.Request {
+	id := r.Header.Get("X-Request-Id")
+	if !plainToken(id) {
+		id = rand.Text()
+	}
+	w.Header().Set("X-Request-Id", id)
+	return r.WithContext(context.WithValue(r.Context(), requestIDKey{}, id))
+}
+
+func plainToken(s string) bool {
+	if s == "" || len(s) > 64 {
+		return false
+	}
+	for _, c := range s {
+		if !(c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c == '-' || c == '_' || c == '.') {
+			return false
+		}
+	}
+	return true
+}
+
+// principalWithRequest sets the request id of ctx (withRequestID), or a new one, on p.
+func principalWithRequest(ctx context.Context, p authz.Principal) authz.Principal {
+	if id, ok := ctx.Value(requestIDKey{}).(string); ok {
+		p.RequestID = id
+	} else {
+		p.RequestID = rand.Text()
+	}
+	return p
+}

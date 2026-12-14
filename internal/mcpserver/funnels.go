@@ -55,21 +55,6 @@ On a group (kind group in list_sites) steps may happen on different members (sit
 Returns {unit (visits|visitors), from, to, total (all visits or visitors after filters), steps:[{type, value, label, count, visitors, from_previous, from_first, drop_off}], breakdown?:[{value, total, counts:[per step]}], previous?}.
 Rates are fractions 0-1; step 1's from_previous is entered / total, its drop_off total - entered.` + untrustedNote
 
-// addFunnels registers list_funnels and run_funnel when funnels are configured.
-func (t tools) addFunnels(srv *mcp.Server, ann *mcp.ToolAnnotations) {
-	if t.o.Funnels == nil {
-		return
-	}
-	mcp.AddTool(srv, &mcp.Tool{
-		Name: "list_funnels", Title: "List funnels", Annotations: ann, Description: listFunnelsDescription,
-	}, t.listFunnels)
-	if t.o.RunFunnel != nil {
-		mcp.AddTool(srv, &mcp.Tool{
-			Name: "run_funnel", Title: "Run a funnel", Annotations: ann, Description: runFunnelDescription,
-		}, t.runFunnel)
-	}
-}
-
 func (t tools) listFunnels(ctx context.Context, req *mcp.CallToolRequest, in FunnelsInput) (*mcp.CallToolResult, FunnelsOutput, error) {
 	p, list, err := t.sites(ctx, req, authz.StatsRead, in.SiteID)
 	if err != nil {
@@ -139,6 +124,5 @@ func (t tools) runFunnel(ctx context.Context, req *mcp.CallToolRequest, in RunFu
 	for i := range out.Breakdown { // breakdown values (entry pages, referrer-derived fields) are visitor-supplied
 		out.Breakdown[i].Value = clean(out.Breakdown[i].Value)
 	}
-	tr, err := untrustedResult(out, []string{"breakdown"})
-	return tr, out, err
+	return nil, out, nil
 }

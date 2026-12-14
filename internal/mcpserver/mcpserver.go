@@ -124,33 +124,12 @@ type Challenger interface {
 	InsufficientScopeChallenge(resource string, required []authz.Permission) string
 }
 
-// toolPerms is the permission (= OAuth scope) of every tool (§7.6): it drives tools/list filtering and the
-// insufficient_scope challenge on tools/call.
-var toolPerms = map[string]authz.Permission{
-	"list_sites": authz.SitesRead, "get_catalog": authz.StatsRead, "query": authz.StatsRead,
-	"get_realtime": authz.StatsRead, "list_goals": authz.StatsRead, "list_segments": authz.StatsRead,
-	"get_transitions": authz.StatsRead, "list_funnels": authz.StatsRead, "run_funnel": authz.StatsRead,
-	"get_insights": authz.StatsRead, "list_reports": authz.StatsRead, "list_annotations": authz.StatsRead,
-	"create_annotation": authz.AnnotationsWrite, "get_own_website_traffic": authz.StatsRead,
-	"get_journeys": authz.StatsRead, "list_event_props": authz.StatsRead, "get_retention": authz.StatsRead,
-	"get_exception": authz.StatsRead, "list_error_groups": authz.StatsRead,
-	"set_error_group_state": api.ErrorStatePermission,
-	"get_heatmap":           authz.StatsRead, "get_attribution": authz.StatsRead, "get_paths": authz.StatsRead,
-	"get_experiments": authz.StatsRead, "get_bots": authz.StatsRead, "get_ai_traffic": authz.StatsRead,
-	"get_forms": authz.StatsRead, "get_media": authz.StatsRead, "list_recordings": authz.VisitsRead,
-	"list_visits": authz.VisitsRead, "get_visit": authz.VisitsRead, "get_visitor_profile": authz.VisitsRead,
-	"list_dashboards": authz.StatsRead, "list_alerts": authz.StatsRead, "list_scheduled_reports": authz.StatsRead,
-	"list_orders": authz.StatsRead, "get_subscriptions": authz.StatsRead,
-	"get_timeseries": authz.StatsRead, "get_anomalies": authz.StatsRead, "get_forecast": authz.StatsRead,
-	"explain_change": authz.StatsRead, "suggest_goals": authz.StatsRead,
-}
-
 // policyHint tells the model where the org's MCP policy (mcp_enabled, the MCP scope ceiling) is changed. Every tool
 // permission is checked against both by authz.Decide (Via = mcp), for every credential type.
 const policyHint = "an owner can change it in Settings › Security › Security policies (AI and MCP)"
 
 // errWritesOff is the tool error of a write whose permission the org's MCP scope ceiling does not cover.
-var errWritesOff = errors.New("this organization's MCP policy does not allow this change; " + policyHint)
+var errWritesOff error = deniedError("this organization's MCP policy does not allow this change; " + policyHint)
 
 // errMCPOff answers every request while the org has MCP turned off.
 var errMCPOff = errors.New("this organization has turned MCP off; " + policyHint)
@@ -204,42 +183,8 @@ func newServer(o Options) *mcp.Server {
 	if o.Activity != nil {
 		t.activity = sites.NewActivityCache(o.Activity.Activity, time.Minute).Activity
 	}
-	readOnly := &mcp.ToolAnnotations{ReadOnlyHint: true, IdempotentHint: true}
-	mcp.AddTool(srv, &mcp.Tool{
-		Name: "list_sites", Title: "List sites", Annotations: readOnly,
-		Description: "List the websites and apps (sites) of your organization, and its groups, with id (site_id), name, domain (an app id for apps), timezone, currency (ISO 4217 of revenue values), first_event_at/last_event_at (null = no data received yet; query only within that range), kind (website, app or group; a group reports on the websites and apps in site_ids) and features (the report areas that are on, e.g. ecommerce, funnels, internal_search; data of off features is still collected and queryable). Use the id in query's site_ids and the timezone as query's timezone.",
-	}, t.listSites)
-	mcp.AddTool(srv, &mcp.Tool{
-		Name: "get_catalog", Title: "Get metric and dimension catalog", Annotations: readOnly,
-		Description: "List all metrics (what can be measured, with unit and whether higher is better) and dimensions (what results can be grouped or filtered by) with their exact definitions, including the organization's calculated metrics (ids calc:<id>). Call this before query to pick valid ids.",
-	}, t.getCatalog)
-	mcp.AddTool(srv, &mcp.Tool{
-		Name: "query", Title: "Query analytics", Annotations: readOnly,
-		Description: queryDescription,
-	}, t.query)
-	t.addRealtime(srv, readOnly)
-	t.addTransitions(srv, readOnly)
-	t.addApps(srv, readOnly) // apps.go: get_exception, list_error_groups, set_error_group_state
-	t.addGoals(srv, readOnly)
-	t.addCustomDimensions(srv, readOnly)
-	t.addEventProps(srv, readOnly) // props.go
-	t.addFunnels(srv, readOnly)
-	t.addSegments(srv, readOnly)
-	t.addExplore(srv, readOnly)
-	t.addNetwork(srv, readOnly)     // network.go: get_own_website_traffic
-	t.addJourneys(srv, readOnly)    // journeys.go: get_journeys
-	t.addRetention(srv, readOnly)   // retention.go: get_retention
-	t.addHeatmap(srv, readOnly)     // heatmap.go: get_heatmap
-	t.addAttribution(srv, readOnly) // attribution.go: get_attribution
-	t.addPaths(srv, readOnly)       // paths.go: get_paths
-	t.addExperiments(srv, readOnly) // experiments.go: get_experiments
-	t.addBots(srv, readOnly)        // bots.go: get_bots, get_ai_traffic
-	t.addFormsMedia(srv, readOnly)  // formsmedia.go: get_forms, get_media
-	t.addRecordings(srv, readOnly)  // recordings.go: list_recordings
-	t.addVisits(srv, readOnly)      // visits.go: list_visits, get_visit, get_visitor_profile
-	t.addReads(srv, readOnly)       // reads.go: dashboards, alerts, scheduled reports, orders, subscriptions
-	t.addInsight(srv, readOnly)     // insight.go: timeseries, anomalies, forecast, explain_change, suggest_goals
-	srv.AddReceivingMiddleware(filterTools, scopeTenant)
+	t.addTools(srv) // registry.go
+	srv.AddReceivingMiddleware(t.filterTools, scopeTenant, t.auditCalls)
 	return srv
 }
 
@@ -254,8 +199,9 @@ func Handler(o Options) http.Handler {
 	if o.OAuth != nil {
 		opts.ResourceMetadataURL = o.OAuth.MetadataURL(o.OAuth.MCPResource()) // only with Scopes empty: no exact-match scope check
 	}
-	protected := mcpauth.RequireBearerToken(verifier(o.Auth), opts)(scopeGate(o.OAuth, h))
+	protected := mcpauth.RequireBearerToken(verifier(o.Auth), opts)(scopeGate(o.OAuth, tools{o: o}, h))
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		r = withRequestID(w, r) // calls.go
 		if auth.IsLegacyBearer(r) {
 			auth.Deprecate(w.Header())
 		}
@@ -272,8 +218,8 @@ func Handler(o Options) http.Handler {
 // tools check it again through authz.Decide). It answers a tools/call whose tool scope an OAuth token does not cover
 // with 403 insufficient_scope and the scopes to request (§7.6), so the client can step up, unless the org's MCP scope
 // ceiling rules the scope out anyway. Role and policy denials stay tool errors. Static tokens get tool errors too:
-// they cannot step up.
-func scopeGate(c Challenger, next http.Handler) http.Handler {
+// they cannot step up. A refused step-up call is audited (mcp.tool_called, outcome denied) through t.
+func scopeGate(c Challenger, t tools, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		p, ok := tokenPrincipal(mcpauth.TokenInfoFromContext(r.Context()))
 		if ok && !p.Policies[p.OrgID].MCPEnabled {
@@ -293,13 +239,17 @@ func scopeGate(c Challenger, next http.Handler) http.Handler {
 		var msg struct {
 			Method string `json:"method"`
 			Params struct {
-				Name string `json:"name"`
+				Name      string          `json:"name"`
+				Arguments json.RawMessage `json:"arguments"`
 			} `json:"params"`
 		}
 		if json.Unmarshal(body, &msg) == nil && msg.Method == "tools/call" {
-			if perm, ok := toolPerms[msg.Params.Name]; ok && !authz.Covers(p.Cred.Scopes, perm) &&
-				authz.Covers(p.Policies[p.OrgID].MCPScopeCeiling, perm) {
+			if s, ok := specs[msg.Params.Name]; ok && !authz.Covers(p.Cred.Scopes, s.Perm) &&
+				authz.Covers(p.Policies[p.OrgID].MCPScopeCeiling, s.Perm) {
+				perm := s.Perm
 				req := []authz.Permission{perm}
+				ti := mcpauth.TokenInfoFromContext(r.Context())
+				t.toolCalled(withClient(r.Context(), ti), ti, s.Name, msg.Params.Arguments, audit.Denied, 0, 0)
 				if c != nil {
 					w.Header().Set("WWW-Authenticate", c.InsufficientScopeChallenge(c.MCPResource(), req))
 				} else {
@@ -313,23 +263,23 @@ func scopeGate(c Challenger, next http.Handler) http.Handler {
 	})
 }
 
-// filterTools removes from tools/list the tools whose permission the principal's role grants on no site of its org
-// or the org's MCP scope ceiling does not cover (§7.6). Tools the role and the ceiling allow but the token's scopes do
-// not stay listed, so the client can step up.
 // scopeTenant puts the caller's principal on the context of every request, so Postgres row-level security is scoped
 // to the token's org (authz.Tenant) in every tool.
 func scopeTenant(next mcp.MethodHandler) mcp.MethodHandler {
 	return func(ctx context.Context, method string, req mcp.Request) (mcp.Result, error) {
 		if req != nil && req.GetExtra() != nil {
 			if p, ok := tokenPrincipal(req.GetExtra().TokenInfo); ok {
-				ctx = authz.WithPrincipal(ctx, p)
+				ctx = withClient(authz.WithPrincipal(ctx, p), req.GetExtra().TokenInfo)
 			}
 		}
 		return next(ctx, method, req)
 	}
 }
 
-func filterTools(next mcp.MethodHandler) mcp.MethodHandler {
+// filterTools removes from tools/list the tools whose permission the principal's role grants on no site of its org
+// or the org's MCP scope ceiling does not cover (§7.6). Tools the role and the ceiling allow but the token's scopes do
+// not stay listed, so the client can step up.
+func (t tools) filterTools(next mcp.MethodHandler) mcp.MethodHandler {
 	return func(ctx context.Context, method string, req mcp.Request) (mcp.Result, error) {
 		res, err := next(ctx, method, req)
 		lt, ok := res.(*mcp.ListToolsResult)
@@ -340,10 +290,32 @@ func filterTools(next mcp.MethodHandler) mcp.MethodHandler {
 		if !ok {
 			return res, err
 		}
+		var orgSites []sites.Site // loaded once, for permissions that depend on a site (visits:read needs a visitor log)
+		loaded := false
 		out := *lt
 		out.Tools = make([]*mcp.Tool, 0, len(lt.Tools))
 		for _, tool := range lt.Tools {
-			if perm, known := toolPerms[tool.Name]; !known || usable(p, perm) {
+			s := specs[tool.Name]
+			if s == nil {
+				continue
+			}
+			ok := usable(p, s.Perm)
+			if !ok && t.o.Sites != nil {
+				if !loaded {
+					loaded = true
+					var err error // row-level security: this middleware runs before scopeTenant
+					if orgSites, err = t.o.Sites.ListSitesByOrg(authz.WithPrincipal(ctx, p), p.OrgID); err != nil {
+						slog.WarnContext(ctx, "tools/list: load sites", "err", err)
+					}
+				}
+				for _, site := range orgSites {
+					if usableOn(p, s.Perm, authz.Site(site.OrgID, site.ID, site.VisitorLogEnabled)) {
+						ok = true
+						break
+					}
+				}
+			}
+			if ok {
 				out.Tools = append(out.Tools, tool)
 			}
 		}
@@ -353,16 +325,21 @@ func filterTools(next mcp.MethodHandler) mcp.MethodHandler {
 
 // usable reports whether p's role grants perm on the org or on any granted site (a missing scope still counts).
 func usable(p authz.Principal, perm authz.Permission) bool {
-	ok := func(d authz.Decision) bool { return d.Allowed() || d.Outcome == authz.InsufficientScope }
-	if ok(authz.Decide(p, perm, authz.Org(p.OrgID))) {
+	if usableOn(p, perm, authz.Org(p.OrgID)) {
 		return true
 	}
 	for id, g := range p.Grants.Sites {
-		if g.OrgID == p.OrgID && ok(authz.Decide(p, perm, authz.Site(p.OrgID, id, true))) {
+		if g.OrgID == p.OrgID && usableOn(p, perm, authz.Site(p.OrgID, id, true)) {
 			return true
 		}
 	}
 	return false
+}
+
+// usableOn reports whether p's role grants perm on r (a missing scope still counts: the client can step up).
+func usableOn(p authz.Principal, perm authz.Permission, r authz.Resource) bool {
+	d := authz.Decide(p, perm, r)
+	return d.Allowed() || d.Outcome == authz.InsufficientScope
 }
 
 func tokenPrincipal(ti *mcpauth.TokenInfo) (authz.Principal, bool) {
@@ -396,7 +373,7 @@ func verifier(a *auth.Authenticator) mcpauth.TokenVerifier {
 		return &mcpauth.TokenInfo{
 			Scopes: scopes,
 			UserID: strconv.FormatInt(p.Cred.ID, 10),
-			Extra:  map[string]any{principalKey: p},
+			Extra:  map[string]any{principalKey: principalWithRequest(r.Context(), p), clientKey: a.Client(r)},
 		}, nil
 	}
 }
@@ -421,16 +398,16 @@ func principal(req *mcp.CallToolRequest) (authz.Principal, error) {
 func denied(d authz.Decision, siteID uint32) error {
 	switch d.Outcome {
 	case authz.NotFound:
-		return errors.New("site " + strconv.FormatUint(uint64(siteID), 10) + " not found; call list_sites")
+		return deniedError("site " + strconv.FormatUint(uint64(siteID), 10) + " not found; call list_sites")
 	case authz.InsufficientScope:
-		return errors.New("the token lacks scope " + string(d.Perm) + "; ask the user for a token with it")
+		return deniedError("the token lacks scope " + string(d.Perm) + "; ask the user for a token with it")
 	case authz.Forbidden:
 		if d.Reason == authz.ReasonPolicy {
-			return errors.New("not allowed over MCP in this organization: " + string(d.Perm) + " (MCP policy); " + policyHint)
+			return deniedError("not allowed over MCP in this organization: " + string(d.Perm) + " (MCP policy); " + policyHint)
 		}
-		return errors.New("not allowed: " + d.Reason + " (" + string(d.Perm) + ")")
+		return deniedError("not allowed: " + d.Reason + " (" + string(d.Perm) + ")")
 	}
-	return errors.New("re-authentication required")
+	return deniedError("re-authentication required")
 }
 
 // sites authorizes perm on every id for the caller and returns the sites, which all belong to one org.

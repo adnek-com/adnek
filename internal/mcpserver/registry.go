@@ -1,0 +1,321 @@
+package mcpserver
+
+import (
+	"context"
+	"reflect"
+
+	"github.com/modelcontextprotocol/go-sdk/mcp"
+
+	"github.com/adnek-com/adnek/internal/api"
+	"github.com/adnek-com/adnek/internal/authz"
+)
+
+// The tool registry (MCP concept §4.1): every tool is one ToolSpec in registry. Registration (newServer), the
+// permission filter of tools/list (filterTools), the insufficient_scope step-up (scopeGate), the annotations, the
+// untrusted-data marking of results and the mcp.tool_called audit entry all read it, and registry_test.go checks it.
+
+// DataClass is the kind of data a tool reads (concept §6.4). P0 records it (audit); P1 enforces it per token.
+type DataClass string
+
+const (
+	ClassAggregate DataClass = "aggregate"  // metrics and breakdowns, configuration
+	ClassVisitor   DataClass = "visitor"    // single visits, visitor profiles, recordings
+	ClassCommerce  DataClass = "commerce"   // orders, subscriptions, revenue
+	ClassErrorText DataClass = "error_text" // error messages and stack traces
+)
+
+// Tier is how a call is released (concept §6.7): T0 runs directly, T1 needs a confirmation, T2 a human approval in
+// adnek, T3 exists only in the web UI.
+type Tier int
+
+const (
+	T0 Tier = iota
+	T1
+	T2
+	T3
+)
+
+// Toolset groups tools for clients that offer a subset (concept §7).
+type Toolset string
+
+const (
+	ToolsetReporting Toolset = "reporting"
+	ToolsetState     Toolset = "state"
+	ToolsetConfig    Toolset = "config"
+	ToolsetTracking  Toolset = "tracking"
+	ToolsetInsights  Toolset = "insights"
+	ToolsetAgent     Toolset = "agent"
+)
+
+// ToolSpec describes one tool.
+type ToolSpec struct {
+	Name, Title, Description string
+	Perm                     authz.Permission // = OAuth scope: tools/list filter and step-up
+	Class                    DataClass
+	Tier                     Tier
+	Toolset                  Toolset
+	// Annotations are hints for the client's UI, never a security boundary (the org's MCP scope ceiling and the role
+	// decide, through Perm). ReadOnlyHint false makes a write tool: its arguments are logged, redacted (Redact).
+	Annotations mcp.ToolAnnotations
+	EmbedOK     bool   // may be offered on /mcp/embed (P3); false for every tool until row filters exist
+	Phase       string // concept phase that shipped the tool
+	// Untrusted are the result paths that carry text sent by visitors (or written by org members): the result gets
+	// the marked untrusted-data block with these as _meta io.adnek/untrusted_columns. A path names a field anywhere
+	// in the result ("name"), a qualified field ("orders.items.sku") or a whole subtree ("experiments").
+	Untrusted []string
+	// Trusted are the other string result paths (codes, ids, dates, enums), so TestUntrustedMarked notices new ones.
+	Trusted []string
+	// Redact are the arguments a write tool's mcp.tool_called entry keeps out (free text).
+	Redact []string
+	// Offered reports whether the server has the tool's dependencies; nil: always.
+	Offered func(Options) bool
+	bind    binder
+}
+
+// write reports whether the tool changes data.
+func (s *ToolSpec) write() bool { return !s.Annotations.ReadOnlyHint }
+
+// binder registers a typed handler; In and Out give the input and output JSON schemas (inferred by the SDK).
+type binder struct {
+	in, out reflect.Type
+	add     func(t tools, srv *mcp.Server, s *ToolSpec)
+}
+
+// bind wraps a handler method: the result is marked untrusted per ToolSpec.Untrusted (unless the handler built its own
+// result, as query does), and the row count reaches the mcp.tool_called audit entry.
+func bind[In, Out any](h func(tools, context.Context, *mcp.CallToolRequest, In) (*mcp.CallToolResult, Out, error)) binder {
+	return binder{in: reflect.TypeFor[In](), out: reflect.TypeFor[Out](), add: func(t tools, srv *mcp.Server, s *ToolSpec) {
+		ann := s.Annotations
+		tool := &mcp.Tool{Name: s.Name, Title: s.Title, Description: s.Description, Annotations: &ann}
+		mcp.AddTool(srv, tool, func(ctx context.Context, req *mcp.CallToolRequest, in In) (*mcp.CallToolResult, Out, error) {
+			res, out, err := h(t, ctx, req, in)
+			if err == nil && res == nil && s.Untrusted != nil {
+				res, err = untrustedResult(out, s.Untrusted)
+			}
+			noteCall(ctx, out, err)
+			return res, out, err
+		})
+	}}
+}
+
+var (
+	closed = false
+	// readOnly are the annotations of every read tool: no side effects, closed world (only this adnek instance).
+	readOnly = mcp.ToolAnnotations{ReadOnlyHint: true, IdempotentHint: true, OpenWorldHint: &closed}
+)
+
+const (
+	listSitesDescription  = "List the websites and apps (sites) of your organization, and its groups, with id (site_id), name, domain (an app id for apps), timezone, currency (ISO 4217 of revenue values), first_event_at/last_event_at (null = no data received yet; query only within that range), kind (website, app or group; a group reports on the websites and apps in site_ids) and features (the report areas that are on, e.g. ecommerce, funnels, internal_search; data of off features is still collected and queryable). Use the id in query's site_ids and the timezone as query's timezone."
+	getCatalogDescription = "List all metrics (what can be measured, with unit and whether higher is better) and dimensions (what results can be grouped or filtered by) with their exact definitions, including the organization's calculated metrics (ids calc:<id>). Call this before query to pick valid ids."
+)
+
+// visitTrusted are the strings of a visit that adnek derives (ids, channel, geo and device families, goal names);
+// visitColumns are the ones visitors send.
+func visitTrusted(more ...string) []string {
+	return append([]string{"id", "visitor_id", "channel", "country", "region", "city", "device_type", "os", "browser", "goals"}, more...)
+}
+
+// registry lists every tool, in registration order. Text written by org members (names, notes, definitions) is
+// Untrusted where a tool marked it before the registry, else Trusted.
+var registry = []*ToolSpec{
+	{Name: "list_sites", Title: "List sites", Description: listSitesDescription, Perm: authz.SitesRead,
+		Class: ClassAggregate, Toolset: ToolsetState, Annotations: readOnly,
+		Trusted: []string{"sites"}, bind: bind(tools.listSites)},
+	{Name: "get_catalog", Title: "Get metric and dimension catalog", Description: getCatalogDescription, Perm: authz.StatsRead,
+		Class: ClassAggregate, Toolset: ToolsetReporting, Annotations: readOnly,
+		Trusted: []string{"metrics", "dimensions"}, bind: bind(tools.getCatalog)},
+	{Name: "query", Title: "Query analytics", Description: queryDescription, Perm: authz.StatsRead,
+		Class: ClassAggregate, Toolset: ToolsetReporting, Annotations: readOnly,
+		// Rows are untyped ([][]any): the handler marks every string column of the query itself.
+		Trusted: []string{"columns", "rows", "totals", "comparison"}, bind: bind(tools.query)},
+	{Name: "get_realtime", Title: "Get realtime activity", Description: realtimeDescription, Perm: authz.StatsRead,
+		Class: ClassAggregate, Toolset: ToolsetReporting, Annotations: readOnly,
+		Untrusted: []string{"top_pages", "top_channels", "top_countries"},
+		Offered:   func(o Options) bool { return o.Realtime != nil }, bind: bind(tools.getRealtime)},
+	{Name: "get_transitions", Title: "Get page transitions", Description: transitionsDescription, Perm: authz.StatsRead,
+		Class: ClassAggregate, Toolset: ToolsetReporting, Annotations: readOnly,
+		Untrusted: []string{"page", "previous", "next"},
+		Offered:   func(o Options) bool { return o.Transitions != nil }, bind: bind(tools.getTransitions)},
+	{Name: "get_exception", Title: "Get an error group", Description: exceptionDescription, Perm: authz.StatsRead,
+		Class: ClassErrorText, Toolset: ToolsetReporting, Annotations: readOnly,
+		Untrusted: []string{"type", "message", "stack", "app_version", "release", "env", "route", "first_release",
+			"last_release", "resolved_in_release"},
+		Trusted: []string{"fingerprint", "source", "state"},
+		Offered: func(o Options) bool { return o.Exception != nil }, bind: bind(tools.getException)},
+	{Name: "list_error_groups", Title: "List error groups", Description: errorGroupsDescription, Perm: authz.StatsRead,
+		Class: ClassErrorText, Toolset: ToolsetReporting, Annotations: readOnly,
+		Untrusted: []string{"type", "message", "first_release", "last_release", "resolved_in_release"},
+		Trusted:   []string{"fingerprint", "source", "state"},
+		Offered:   func(o Options) bool { return o.ErrorGroups != nil }, bind: bind(tools.listErrorGroups)},
+	{Name: "set_error_group_state", Title: "Set an error group's state", Description: errorStateDescription,
+		Perm: api.ErrorStatePermission, Class: ClassErrorText, Toolset: ToolsetAgent,
+		Annotations: mcp.ToolAnnotations{IdempotentHint: true, DestructiveHint: &closed, OpenWorldHint: &closed},
+		Untrusted:   []string{"note", "resolved_in_release"}, Trusted: []string{"fingerprint", "state"}, Redact: []string{"note"},
+		Offered: func(o Options) bool { return o.Exception != nil && o.ErrorStates != nil }, bind: bind(tools.setErrorGroupState)},
+	{Name: "list_goals", Title: "List goals", Description: goalsDescription, Perm: authz.StatsRead,
+		Class: ClassAggregate, Toolset: ToolsetReporting, Annotations: readOnly,
+		Trusted: []string{"goals"}, Offered: func(o Options) bool { return o.Goals != nil }, bind: bind(tools.listGoals)},
+	{Name: "list_custom_dimensions", Title: "List custom dimensions", Description: customDimensionsDescription, Perm: authz.StatsRead,
+		Class: ClassAggregate, Toolset: ToolsetReporting, Annotations: readOnly,
+		Trusted: []string{"dimensions"}, Offered: func(o Options) bool { return o.Dimensions != nil }, bind: bind(tools.listCustomDimensions)},
+	{Name: "list_event_props", Title: "List custom property keys", Description: eventPropsDescription, Perm: authz.StatsRead,
+		Class: ClassAggregate, Toolset: ToolsetReporting, Annotations: readOnly,
+		Untrusted: []string{"key"}, Offered: func(o Options) bool { return o.PropKeys != nil }, bind: bind(tools.listEventProps)},
+	{Name: "list_funnels", Title: "List funnels", Description: listFunnelsDescription, Perm: authz.StatsRead,
+		Class: ClassAggregate, Toolset: ToolsetReporting, Annotations: readOnly,
+		Trusted: []string{"funnels"}, Offered: func(o Options) bool { return o.Funnels != nil }, bind: bind(tools.listFunnels)},
+	{Name: "run_funnel", Title: "Run a funnel", Description: runFunnelDescription, Perm: authz.StatsRead,
+		Class: ClassAggregate, Toolset: ToolsetReporting, Annotations: readOnly,
+		Untrusted: []string{"breakdown"}, Trusted: []string{"unit", "from", "to", "steps", "previous"},
+		Offered: func(o Options) bool { return o.Funnels != nil && o.RunFunnel != nil }, bind: bind(tools.runFunnel)},
+	{Name: "list_segments", Title: "List segments", Description: segmentsDescription, Perm: authz.StatsRead,
+		Class: ClassAggregate, Toolset: ToolsetReporting, Annotations: readOnly,
+		Trusted: []string{"segments"}, Offered: func(o Options) bool { return o.Segments != nil }, bind: bind(tools.listSegments)},
+	{Name: "get_insights", Title: "Find movers and shakers", Description: insightsDescription, Perm: authz.StatsRead,
+		Class: ClassAggregate, Toolset: ToolsetInsights, Annotations: readOnly,
+		Untrusted: []string{"value"}, Trusted: []string{"metric", "from", "to", "compare_from", "compare_to", "dimensions.dimension"},
+		bind: bind(tools.getInsights)},
+	{Name: "list_reports", Title: "List saved reports", Description: reportsToolDescription, Perm: authz.StatsRead,
+		Class: ClassAggregate, Toolset: ToolsetReporting, Annotations: readOnly,
+		Untrusted: []string{"name", "description"}, Trusted: []string{"reports.definition", "reports.visibility"},
+		Offered: func(o Options) bool { return o.Explore != nil }, bind: bind(tools.listReports)},
+	{Name: "list_annotations", Title: "List annotations", Description: annotationsToolDescription, Perm: authz.StatsRead,
+		Class: ClassAggregate, Toolset: ToolsetReporting, Annotations: readOnly,
+		Untrusted: []string{"note", "author"}, Trusted: []string{"day", "end_day", "visibility"},
+		Offered: func(o Options) bool { return o.Explore != nil }, bind: bind(tools.listAnnotations)},
+	{Name: "create_annotation", Title: "Annotate a day", Description: createAnnotationDescription, Perm: authz.AnnotationsWrite,
+		Class: ClassAggregate, Toolset: ToolsetAgent,
+		Annotations: mcp.ToolAnnotations{DestructiveHint: &closed, OpenWorldHint: &closed},
+		Trusted:     []string{"day", "end_day", "note", "visibility", "author"}, Redact: []string{"note"}, // the caller's own note
+		Offered: func(o Options) bool { return o.Explore != nil }, bind: bind(tools.createAnnotation)},
+	{Name: "get_own_website_traffic", Title: "Traffic between own websites", Description: ownWebsiteTrafficDescription,
+		Perm: authz.StatsRead, Class: ClassAggregate, Toolset: ToolsetReporting, Annotations: readOnly,
+		Untrusted: []string{"name"}, Trusted: []string{"nodes.domain"}, bind: bind(tools.getOwnWebsiteTraffic)},
+	{Name: "get_journeys", Title: "Journeys across a group", Description: journeysDescription, Perm: authz.StatsRead,
+		Class: ClassAggregate, Toolset: ToolsetReporting, Annotations: readOnly,
+		Offered: func(o Options) bool { return o.Journeys != nil }, bind: bind(tools.getJourneys)},
+	{Name: "get_retention", Title: "Retention cohorts", Description: retentionDescription, Perm: authz.StatsRead,
+		Class: ClassAggregate, Toolset: ToolsetReporting, Annotations: readOnly,
+		Trusted: []string{"granularity", "by", "from", "to", "cohorts.period"},
+		Offered: func(o Options) bool { return o.Retention != nil }, bind: bind(tools.getRetention)},
+	{Name: "get_heatmap", Title: "Heatmap of a page", Description: heatmapDescription, Perm: authz.StatsRead,
+		Class: ClassAggregate, Toolset: ToolsetReporting, Annotations: readOnly,
+		Untrusted: []string{"url", "pages", "elements"}, Trusted: []string{"device"},
+		Offered: func(o Options) bool { return o.Heatmap != nil }, bind: bind(tools.getHeatmap)},
+	{Name: "get_attribution", Title: "Conversion attribution across visits", Description: attributionDescription,
+		Perm: authz.StatsRead, Class: ClassAggregate, Toolset: ToolsetReporting, Annotations: readOnly,
+		Untrusted: []string{"rows.value"}, Trusted: []string{"model", "dimension"},
+		Offered: func(o Options) bool { return o.Attribution != nil }, bind: bind(tools.getAttribution)},
+	{Name: "get_paths", Title: "Page paths (user flow)", Description: pathsDescription, Perm: authz.StatsRead,
+		Class: ClassAggregate, Toolset: ToolsetReporting, Annotations: readOnly,
+		Untrusted: []string{"page", "steps"}, Trusted: []string{"mode"},
+		Offered: func(o Options) bool { return o.Paths != nil }, bind: bind(tools.getPaths)},
+	{Name: "get_experiments", Title: "A/B experiments", Description: experimentsDescription, Perm: authz.StatsRead,
+		Class: ClassAggregate, Toolset: ToolsetReporting, Annotations: readOnly,
+		Untrusted: []string{"experiments"},
+		Offered:   func(o Options) bool { return o.Experiments != nil }, bind: bind(tools.getExperiments)},
+	{Name: "get_bots", Title: "Bots and crawlers", Description: botsDescription, Perm: authz.StatsRead,
+		Class: ClassAggregate, Toolset: ToolsetReporting, Annotations: readOnly,
+		Untrusted: []string{"top_bots.bot", "top_pages.path"},
+		Trusted:   []string{"categories.name", "sources.name", "top_bots.category", "top_bots.last_seen", "trend"},
+		Offered:   func(o Options) bool { return o.Bots != nil }, bind: bind(tools.getBots)},
+	{Name: "get_ai_traffic", Title: "AI traffic", Description: aiTrafficDescription, Perm: authz.StatsRead,
+		Class: ClassAggregate, Toolset: ToolsetReporting, Annotations: readOnly,
+		Untrusted: []string{"sources.name", "pages.path"}, Trusted: []string{"trend"},
+		Offered: func(o Options) bool { return o.AITraffic != nil }, bind: bind(tools.getAITraffic)},
+	{Name: "get_forms", Title: "Form analytics", Description: formsDescription, Perm: authz.StatsRead,
+		Class: ClassAggregate, Toolset: ToolsetReporting, Annotations: readOnly,
+		Untrusted: []string{"form", "page", "field"},
+		Offered:   func(o Options) bool { return o.Forms != nil }, bind: bind(tools.getForms)},
+	{Name: "get_media", Title: "Media analytics", Description: mediaDescription, Perm: authz.StatsRead,
+		Class: ClassAggregate, Toolset: ToolsetReporting, Annotations: readOnly,
+		Untrusted: []string{"media", "title", "kind"},
+		Offered:   func(o Options) bool { return o.Media != nil }, bind: bind(tools.getMedia)},
+	{Name: "list_recordings", Title: "List session recordings", Description: recordingsDescription, Perm: authz.VisitsRead,
+		Class: ClassVisitor, Toolset: ToolsetReporting, Annotations: readOnly,
+		Untrusted: append([]string{"recordings.paths"}, visitColumns("recordings.visit.")...), Trusted: visitTrusted("next_cursor"),
+		Offered: func(o Options) bool { return o.Recordings != nil }, bind: bind(tools.listRecordings)},
+	{Name: "list_visits", Title: "Visits log", Description: visitsDescription, Perm: authz.VisitsRead,
+		Class: ClassVisitor, Toolset: ToolsetReporting, Annotations: readOnly,
+		Untrusted: visitColumns("visits."), Trusted: visitTrusted("next_cursor"),
+		Offered: func(o Options) bool { return o.Visits != nil }, bind: bind(tools.listVisits)},
+	{Name: "get_visit", Title: "One visit with its actions", Description: visitDescription, Perm: authz.VisitsRead,
+		Class: ClassVisitor, Toolset: ToolsetReporting, Annotations: readOnly,
+		Untrusted: append(visitColumns(""), "action_list.path", "action_list.title", "action_list.name", "action_list.search"),
+		Trusted:   visitTrusted("action_list.type", "recording_ids"),
+		Offered:   func(o Options) bool { return o.Visits != nil }, bind: bind(tools.getVisit)},
+	{Name: "get_visitor_profile", Title: "Visitor or user profile", Description: profileDescription, Perm: authz.VisitsRead,
+		Class: ClassVisitor, Toolset: ToolsetReporting, Annotations: readOnly,
+		Untrusted: append(visitColumns("visitor.visits."), visitColumns("user.visits.")...),
+		Trusted:   visitTrusted("user_id", "devices", "locations"),
+		Offered:   func(o Options) bool { return o.Visits != nil }, bind: bind(tools.getVisitorProfile)},
+	{Name: "list_dashboards", Title: "List dashboards", Description: dashboardsDescription, Perm: authz.StatsRead,
+		Class: ClassAggregate, Toolset: ToolsetConfig, Annotations: readOnly,
+		Untrusted: []string{"name", "widgets.title", "widgets.text"},
+		Trusted: []string{"widgets.id", "widgets.type", "widgets.metrics", "widgets.dimension", "widgets.interval",
+			"widgets.geo", "visibility"},
+		Offered: func(o Options) bool { return o.Dashboards != nil }, bind: bind(tools.listDashboards)},
+	{Name: "list_alerts", Title: "List alerts", Description: alertsDescription, Perm: authz.StatsRead,
+		Class: ClassAggregate, Toolset: ToolsetConfig, Annotations: readOnly,
+		Untrusted: []string{"name", "filter"}, Trusted: []string{"metric", "period", "condition", "state"},
+		Offered: func(o Options) bool { return o.Notify != nil }, bind: bind(tools.listAlerts)},
+	{Name: "list_scheduled_reports", Title: "List scheduled reports", Description: scheduledDescription, Perm: authz.StatsRead,
+		Class: ClassAggregate, Toolset: ToolsetConfig, Annotations: readOnly,
+		Untrusted: []string{"name", "sections.title"},
+		Trusted:   []string{"sections.kind", "sections.metrics", "sections.dimension", "period", "timezone"},
+		Offered:   func(o Options) bool { return o.Notify != nil }, bind: bind(tools.listScheduledReports)},
+	{Name: "list_orders", Title: "List ecommerce orders", Description: ordersDescription, Perm: authz.StatsRead,
+		Class: ClassCommerce, Toolset: ToolsetReporting, Annotations: readOnly,
+		Untrusted: []string{"orders.order_id", "orders.items.sku", "orders.items.name", "orders.items.category"},
+		Trusted:   []string{"currency", "original_currency"}, // ISO 4217, checked by the collector
+		Offered:   func(o Options) bool { return o.Orders != nil }, bind: bind(tools.listOrders)},
+	{Name: "get_subscriptions", Title: "Subscriptions report", Description: subscriptionsDescription, Perm: authz.StatsRead,
+		Class: ClassCommerce, Toolset: ToolsetReporting, Annotations: readOnly,
+		Untrusted: []string{"plans.plan"}, Trusted: []string{"currency", "totals.plan"}, // empty in totals
+		Offered: func(o Options) bool { return o.Subscriptions != nil }, bind: bind(tools.getSubscriptions)},
+	{Name: "get_timeseries", Title: "Time series with comparison", Description: timeseriesDescription, Perm: authz.StatsRead,
+		Class: ClassAggregate, Toolset: ToolsetInsights, Annotations: readOnly,
+		Trusted: []string{"interval", "from", "to", "compare_from", "compare_to", "points", "totals", "previous_totals", "note"},
+		bind:    bind(tools.getTimeseries)},
+	{Name: "get_anomalies", Title: "Find unusual days", Description: anomaliesDescription, Perm: authz.StatsRead,
+		Class: ClassAggregate, Toolset: ToolsetInsights, Annotations: readOnly,
+		Trusted: []string{"from", "to", "anomalies"}, bind: bind(tools.getAnomalies)},
+	{Name: "get_forecast", Title: "Forecast a metric", Description: forecastDescription, Perm: authz.StatsRead,
+		Class: ClassAggregate, Toolset: ToolsetInsights, Annotations: readOnly,
+		Trusted: []string{"metric", "history_from", "history_to", "model", "weekday_effect", "points.date"},
+		bind:    bind(tools.getForecast)},
+	{Name: "explain_change", Title: "Explain a change", Description: explainDescription, Perm: authz.StatsRead,
+		Class: ClassAggregate, Toolset: ToolsetInsights, Annotations: readOnly,
+		Untrusted: []string{"drivers.value", "offsetting.value", "dimensions.top_value", "annotations.note"},
+		Trusted: []string{"metric", "from", "to", "compare_from", "compare_to", "direction", "drivers.dimension",
+			"offsetting.dimension", "dimensions.dimension", "annotations.day", "annotations.end_day",
+			"annotations.visibility", "annotations.author"},
+		bind: bind(tools.explainChange)},
+	{Name: "suggest_goals", Title: "Suggest goals", Description: suggestGoalsDescription, Perm: authz.StatsRead,
+		Class: ClassAggregate, Toolset: ToolsetInsights, Annotations: readOnly,
+		Untrusted: []string{"suggestions.value", "suggestions.goal.name", "suggestions.goal.match_value"},
+		Trusted: []string{"from", "to", "suggestions.source", "suggestions.reason", "suggestions.goal.match_type",
+			"suggestions.goal.conditions", "suggestions.goal.value_mode"},
+		bind: bind(tools.suggestGoals)},
+}
+
+// specs indexes registry by tool name.
+var specs = func() map[string]*ToolSpec {
+	m := make(map[string]*ToolSpec, len(registry))
+	for _, s := range registry {
+		if s.Phase == "" {
+			s.Phase = "P0" // the tools that existed before the MCP concept
+		}
+		m[s.Name] = s
+	}
+	return m
+}()
+
+// addTools registers every tool the options support.
+func (t tools) addTools(srv *mcp.Server) {
+	for _, s := range registry {
+		if s.Offered == nil || s.Offered(t.o) {
+			s.bind.add(t, srv, s)
+		}
+	}
+}

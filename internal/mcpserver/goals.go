@@ -39,16 +39,6 @@ const goalsDescription = `List the conversion goals of a site: id, name, match_t
 Goals are evaluated on stored events at query time, so they cover the whole history (also before the goal was created). A visit converts a goal at most once.
 In query use "conversions" / "conversion_rate" (visits that reached any active goal) or the per-goal ids goal:<id>:conversions, goal:<id>:conversion_rate (percent of visits) and goal:<id>:revenue. They combine with any dimension, e.g. ["channel"] or ["entry_page"].`
 
-// addGoals registers list_goals when a goal store is configured.
-func (t tools) addGoals(srv *mcp.Server, ann *mcp.ToolAnnotations) {
-	if t.o.Goals == nil {
-		return
-	}
-	mcp.AddTool(srv, &mcp.Tool{
-		Name: "list_goals", Title: "List goals", Annotations: ann, Description: goalsDescription,
-	}, t.listGoals)
-}
-
 func (t tools) listGoals(ctx context.Context, req *mcp.CallToolRequest, in GoalsInput) (*mcp.CallToolResult, GoalsOutput, error) {
 	_, list, err := t.sites(ctx, req, authz.StatsRead, in.SiteID)
 	if err != nil {

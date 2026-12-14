@@ -182,11 +182,16 @@ its batch, then stores and NATS close.
 
 ### Add an MCP tool
 
-1. `mcp.AddTool` in `mcpserver.Handler` (`internal/mcpserver/mcpserver.go`) with a precise
-   description (it is the model's only documentation), read-only annotations if it reads only,
-   and a handler that gets the principal via `principal(req)` and checks scopes and org ownership.
+1. A `ToolSpec` entry in `registry` (`internal/mcpserver/registry.go`): name, a precise description (it is the
+   model's only documentation), permission, data class, toolset, annotations (`readOnly` for read tools; whether a
+   tool is listed and callable follows from its permission, the role and the org's MCP scope ceiling), the result fields with visitor or member text
+   (`Untrusted`, the rest `Trusted`), `Offered` if it needs an optional dependency, and `bind(tools.handler)`. The
+   handler gets the principal via `principal(req)` and checks site access through `t.sites`. Registration, the
+   `tools/list` filter, the OAuth step-up, the untrusted-data block and the `mcp.tool_called` audit come from the
+   entry; `registry_test.go` checks it.
 2. Prefer exposing semantic-layer features; do not add query logic in the tool.
-3. Test it with the real MCP client against an `httptest` server, as in `mcpserver_test.go`.
+3. Test it with the real MCP client against an `httptest` server, as in `mcpserver_test.go`, and list it in
+   `docs/api-and-mcp.md`.
 
 ### Add a migration
 

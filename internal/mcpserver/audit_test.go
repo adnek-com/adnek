@@ -2,10 +2,15 @@ package mcpserver
 
 import (
 	"context"
+	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync"
 	"testing"
 
+	"github.com/modelcontextprotocol/go-sdk/mcp"
+
+	"github.com/adnek-com/adnek/internal/api"
 	"github.com/adnek-com/adnek/internal/audit"
 	"github.com/adnek-com/adnek/internal/auth"
 	"github.com/adnek-com/adnek/internal/authz"
@@ -26,11 +31,24 @@ func (s *auditSink) InsertAuditEvent(_ context.Context, e audit.Event) error {
 	return nil
 }
 
-func (s *auditSink) take() []audit.Event {
+// take returns and clears the events other than mcp.tool_called.
+func (s *auditSink) take() []audit.Event { return s.drain(false) }
+
+// calls returns and clears the mcp.tool_called events.
+func (s *auditSink) calls() []audit.Event { return s.drain(true) }
+
+func (s *auditSink) drain(calls bool) []audit.Event {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	out := s.events
-	s.events = nil
+	var out, keep []audit.Event
+	for _, e := range s.events {
+		if (e.Action == ToolCalledAction) == calls {
+			out = append(out, e)
+		} else {
+			keep = append(keep, e)
+		}
+	}
+	s.events = keep
 	return out
 }
 
@@ -91,5 +109,141 @@ func TestVisitorLevelAudited(t *testing.T) {
 	}
 	if ev := sink.take(); len(ev) != 1 || ev[0].Action != "visits.read" || ev[0].TargetType != "funnel" {
 		t.Errorf("visitor-level funnel audit = %+v", ev)
+	}
+}
+
+// TestToolCalled: every tools/call writes one mcp.tool_called entry (reads included) with tool, class, sites, rows,
+// argument hash, outcome and the request id; write tools also log their arguments, free text redacted.
+func TestToolCalled(t *testing.T) {
+	sink := &auditSink{}
+	srv := httptest.NewServer(Handler(Options{Sites: fakeSites{1: {{ID: 1, OrgID: 1}}, 2: {{ID: 2, OrgID: 2}}}, Engine: &fakeEngine{},
+		Auth: auth.New(policyVerifier{}, nil), Explore: &fakeExplore{}, Audit: &audit.Writer{Store: sink}}))
+	t.Cleanup(srv.Close)
+	cs := connect(t, srv.URL, "sat-write")
+	one := func(what string) audit.Event {
+		t.Helper()
+		ev := sink.calls()
+		if len(ev) != 1 {
+			t.Fatalf("%s: %d mcp.tool_called entries: %+v", what, len(ev), ev)
+		}
+		return ev[0]
+	}
+
+	q := map[string]any{"site_ids": []int{1}, "from": "2026-01-01", "to": "2026-01-31", "metrics": []string{"visitors"}}
+	call(t, cs, "query", q)
+	e := one("query")
+	d := e.Details
+	if e.Action != ToolCalledAction || e.TargetID != "query" || e.OrgID != 1 || e.SiteID != 1 || e.Outcome != audit.Success ||
+		e.CredentialID != 2 || e.ActorType != audit.ActorServiceAccount || e.RequestID == "" || !e.IP.IsValid() ||
+		d["tool"] != "query" || d["class"] != ClassAggregate || d["rows"] != 1 || d["args_hash"] == "" || d["args"] != nil {
+		t.Errorf("query entry = %+v", e)
+	}
+	hash := d["args_hash"]
+	call(t, cs, "query", map[string]any{"metrics": []string{"visitors"}, "to": "2026-01-31", "from": "2026-01-01", "site_ids": []int{1}})
+	if e := one("query again"); e.Details["args_hash"] != hash {
+		t.Errorf("same arguments, other order: hash %v, want %v", e.Details["args_hash"], hash)
+	}
+
+	q["site_ids"] = []int{2}
+	call(t, cs, "query", q)
+	if e := one("other org's site"); e.Outcome != audit.Denied {
+		t.Errorf("other org's site: outcome %q", e.Outcome)
+	}
+	q["site_ids"], q["metrics"] = []int{1}, []string{"bogus"}
+	call(t, cs, "query", q)
+	if e := one("invalid query"); e.Outcome != audit.Failure {
+		t.Errorf("invalid query: outcome %q", e.Outcome)
+	}
+
+	call(t, cs, "create_annotation", map[string]any{"site_id": 1, "day": "2026-03-02", "note": "secret plan"})
+	e = one("create_annotation")
+	if args, _ := e.Details["args"].(map[string]any); args["note"] != "[redacted]" || args["day"] != "2026-03-02" || e.Outcome != audit.Success {
+		t.Errorf("create_annotation entry = %+v", e)
+	}
+	if ev := sink.take(); len(ev) != 1 || ev[0].Action != "annotation.created" || ev[0].RequestID != e.RequestID {
+		t.Errorf("annotation.created shares the request id: %+v", ev)
+	}
+}
+
+// TestToolCalledRequestID: a proxy's X-Request-Id is kept (and echoed), other values are replaced.
+func TestToolCalledRequestID(t *testing.T) {
+	sink := &auditSink{}
+	srv := httptest.NewServer(Handler(Options{Sites: fakeSites{1: {{ID: 1, OrgID: 1}}}, Engine: &fakeEngine{},
+		Auth: testAuth, Audit: &audit.Writer{Store: sink}}))
+	t.Cleanup(srv.Close)
+	for id, keep := range map[string]bool{"req-42.a_b": true, "bad id;drop": false, strings.Repeat("x", 65): false, "": false} {
+		req, _ := http.NewRequest(http.MethodPost, srv.URL, strings.NewReader(
+			`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"list_sites","arguments":{}}}`))
+		req.Header.Set("Authorization", "Bearer org1")
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("Accept", "application/json, text/event-stream")
+		req.Header["X-Request-Id"] = []string{id}
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = resp.Body.Close()
+		ev := sink.calls()
+		got := resp.Header.Get("X-Request-Id")
+		if len(ev) != 1 || ev[0].RequestID != got || (got == id) != keep || got == "" {
+			t.Errorf("X-Request-Id %q: response %q, entries %+v", id, got, ev)
+		}
+	}
+}
+
+// TestOAuthStepUpAudited: a call scopeGate refuses is logged as denied.
+func TestOAuthStepUpAudited(t *testing.T) {
+	sink := &auditSink{}
+	srv := httptest.NewServer(Handler(Options{Sites: fakeSites{1: {{ID: 1, OrgID: 1}}}, Engine: &fakeEngine{},
+		Auth: auth.New(oauthVerifier{}, nil), OAuth: challenger{}, Audit: &audit.Writer{Store: sink}}))
+	t.Cleanup(srv.Close)
+	req, _ := http.NewRequest(http.MethodPost, srv.URL, strings.NewReader(
+		`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"query","arguments":{"site_ids":[1]}}}`))
+	req.Header.Set("Authorization", "Bearer sites-only")
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Accept", "application/json, text/event-stream")
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = resp.Body.Close()
+	if ev := sink.calls(); resp.StatusCode != http.StatusForbidden || len(ev) != 1 || ev[0].Outcome != audit.Denied ||
+		ev[0].TargetID != "query" || ev[0].SiteID != 1 || ev[0].CredentialType != string(authz.CredOAuth) {
+		t.Errorf("refused call: %d %+v", resp.StatusCode, ev)
+	}
+}
+
+// TestStdioToolCalled: stdio calls are audited with a fresh request id each.
+func TestStdioToolCalled(t *testing.T) {
+	sink := &auditSink{}
+	o := Options{Sites: fakeSites{1: {{ID: 1, OrgID: 1}}}, Engine: &fakeEngine{}, Auth: testAuth, Audit: &audit.Writer{Store: sink}}
+	st, ct := mcp.NewInMemoryTransports()
+	go func() { _ = ServeStdio(t.Context(), o, "org1", st) }()
+	cs, err := mcp.NewClient(&mcp.Implementation{Name: "test", Version: "1"}, nil).Connect(t.Context(), ct, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = cs.Close() })
+	call(t, cs, "list_sites", map[string]any{})
+	call(t, cs, "list_sites", map[string]any{})
+	if ev := sink.calls(); len(ev) != 2 || ev[0].RequestID == "" || ev[0].RequestID == ev[1].RequestID || ev[0].Details["rows"] != 1 {
+		t.Errorf("stdio entries = %+v", ev)
+	}
+}
+
+func TestRowCount(t *testing.T) {
+	for _, c := range []struct {
+		v    any
+		want int
+	}{
+		{semantic.Result{Columns: make([]semantic.Column, 3), Rows: [][]any{{1}}}, 1},
+		{SitesOutput{Sites: make([]api.Site, 2)}, 2},
+		{sites.Annotation{}, 1},
+		{[]int{1, 2, 3}, 3},
+		{(*semantic.Result)(nil), 0},
+	} {
+		if got := rowCount(c.v); got != c.want {
+			t.Errorf("rowCount(%T) = %d, want %d", c.v, got, c.want)
+		}
 	}
 }

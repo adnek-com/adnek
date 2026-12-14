@@ -45,16 +45,6 @@ Returns:
 - generated_at, last_event_at (latest event in the last 30 minutes, null if none).
 Snapshots are at most 5 seconds old.` + untrustedNote
 
-// addRealtime registers get_realtime when a realtime source is configured.
-func (t tools) addRealtime(srv *mcp.Server, ann *mcp.ToolAnnotations) {
-	if t.o.Realtime == nil {
-		return
-	}
-	mcp.AddTool(srv, &mcp.Tool{
-		Name: "get_realtime", Title: "Get realtime activity", Annotations: ann, Description: realtimeDescription,
-	}, t.getRealtime)
-}
-
 func (t tools) getRealtime(ctx context.Context, req *mcp.CallToolRequest, in RealtimeInput) (*mcp.CallToolResult, RealtimeOutput, error) {
 	_, list, err := t.sites(ctx, req, authz.StatsRead, in.SiteID)
 	if err != nil {
@@ -72,8 +62,7 @@ func (t tools) getRealtime(ctx context.Context, req *mcp.CallToolRequest, in Rea
 		GeneratedAt: s.GeneratedAt, LastEventAt: s.LastEventAt, VisitorsNow: s.VisitorsNow, VisitsNow: s.VisitsNow,
 		Minutes: s.Minutes, TopPages: cleanRows(s.TopPages), TopChannels: cleanRows(s.TopChannels), TopCountries: cleanRows(s.TopCountries),
 	}
-	res, err := untrustedResult(out, []string{"top_pages", "top_channels", "top_countries"})
-	return res, out, err
+	return nil, out, nil
 }
 
 // cleanRows copies rows with cleaned values (the snapshot is shared with REST and must not be modified).

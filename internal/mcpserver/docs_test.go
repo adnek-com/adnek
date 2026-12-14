@@ -13,10 +13,9 @@ import (
 	"github.com/adnek-com/adnek/internal/sites"
 )
 
-// registeredTools lists every tool the server can register (each option set).
-func registeredTools(t *testing.T) []string {
-	t.Helper()
-	o := Options{
+// fullOptions sets every dependency, so every tool of the registry is offered.
+func fullOptions() Options {
+	return Options{
 		Sites: fakeSites{1: {{ID: 1, OrgID: 1}}}, Engine: &fakeEngine{},
 		Realtime: struct{ RealtimeSource }{}, Goals: struct{ GoalStore }{}, Dimensions: struct{ DimensionStore }{},
 		Segments: struct{ SegmentStore }{}, Funnels: struct{ FunnelStore }{}, Explore: &fakeExplore{},
@@ -64,8 +63,13 @@ func registeredTools(t *testing.T) []string {
 			return nil, nil
 		},
 		Recordings: struct{ RecordingLister }{}, Visits: struct{ api.VisitLog }{},
-		Dashboards: struct{ DashboardStore }{}, Notify: struct{ NotifyStore }{},
+		Dashboards: struct{ DashboardStore }{}, Notify: struct{ NotifyStore }{}, ErrorStates: struct{ api.ErrorStateStore }{},
 	}
+}
+
+// listTools connects to newServer(o) in memory and lists its tools.
+func listTools(t *testing.T, o Options) []*mcp.Tool {
+	t.Helper()
 	// In memory, without a principal: tools/list is not filtered by role (filterTools).
 	st, ct := mcp.NewInMemoryTransports()
 	if _, err := newServer(o).Connect(t.Context(), st, nil); err != nil {
@@ -80,28 +84,20 @@ func registeredTools(t *testing.T) []string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(tl.Tools) < 17 {
-		t.Fatalf("only %d tools registered; is an option missing in this test?", len(tl.Tools))
-	}
-	names := make([]string, len(tl.Tools))
-	for i, tool := range tl.Tools {
-		names[i] = tool.Name
-	}
-	return names
+	return tl.Tools
 }
 
 // TestToolsDocumented: every tool the server can register is named in the public API guide (docs/api-and-mcp.md),
 // so the docs cannot fall behind the code again.
 func TestToolsDocumented(t *testing.T) {
-	tools := registeredTools(t)
 	for _, doc := range []string{"../../docs/api-and-mcp.md"} {
 		b, err := os.ReadFile(doc)
 		if err != nil {
 			t.Fatal(err)
 		}
-		for _, tool := range tools {
-			if !strings.Contains(string(b), "`"+tool+"`") {
-				t.Errorf("%s does not document the MCP tool `%s`", doc, tool)
+		for _, s := range registry {
+			if !strings.Contains(string(b), "`"+s.Name+"`") {
+				t.Errorf("%s does not document the MCP tool `%s`", doc, s.Name)
 			}
 		}
 	}

@@ -45,15 +45,6 @@ const heatmapDescription = `Heatmap of one page of a website: which elements vis
 Returns {url, device, views, clicks, pages:[{url, views, clicks}], elements:[{selector, clicks, share}], scroll:[{depth, views, share}]}.
 views = page views with heatmap capture (a sample, not all pageviews: compare shares, not absolute numbers with other reports). elements: most-clicked elements by CSS selector (ids and tag positions, e.g. "#pricing>div:nth-of-type(2)>a"), share = of all clicks on the page. scroll: per depth 10..100 (% of the page height) the share of page views that saw it; 100 = reached the bottom. Empty pages = the feature is off or no data in the range.` + untrustedNote
 
-func (t tools) addHeatmap(srv *mcp.Server, ann *mcp.ToolAnnotations) {
-	if t.o.Heatmap == nil {
-		return
-	}
-	mcp.AddTool(srv, &mcp.Tool{
-		Name: "get_heatmap", Title: "Heatmap of a page", Annotations: ann, Description: heatmapDescription,
-	}, t.getHeatmap)
-}
-
 func (t tools) getHeatmap(ctx context.Context, req *mcp.CallToolRequest, in HeatmapInput) (*mcp.CallToolResult, HeatmapResult, error) {
 	_, list, err := t.sites(ctx, req, authz.StatsRead, in.SiteID)
 	if err != nil {
@@ -88,6 +79,5 @@ func (t tools) getHeatmap(ctx context.Context, req *mcp.CallToolRequest, in Heat
 		e.Selector = clean(e.Selector)
 		out.Elements[i] = e
 	}
-	tr, err := untrustedResult(out, []string{"url", "pages", "elements"})
-	return tr, out, err
+	return nil, out, nil
 }

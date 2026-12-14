@@ -18,12 +18,6 @@ const experimentsDescription = `A/B experiments of a website or app: per experim
 
 The unit is the visit: a visit counts for the first variant it carried and converts once. Returns {goal_id, min_visits, min_conversions, alpha, experiments:[{name, property, visits, variants:[{variant, control?, visits, visitors, conversions, conversion_rate, uplift?, p_value?, status}]}]}. status: control, insufficient_data (fewer than min_visits visits or min_conversions conversions in the variant or the control), not_significant or significant (p_value < alpha). Say that each variant is tested on its own without a correction for several variants or for looking repeatedly, so decide the sample size before reading a result; uplift is relative (0.12 = 12 % higher). adnek assigns no variants.` + untrustedNote
 
-func (t tools) addExperiments(srv *mcp.Server, ann *mcp.ToolAnnotations) {
-	if t.o.Experiments != nil {
-		mcp.AddTool(srv, &mcp.Tool{Name: "get_experiments", Title: "A/B experiments", Annotations: ann, Description: experimentsDescription}, t.getExperiments)
-	}
-}
-
 func (t tools) getExperiments(ctx context.Context, req *mcp.CallToolRequest, in ExperimentsInput) (*mcp.CallToolResult, semantic.ExperimentsResult, error) {
 	p, site, scope, err := t.websiteScope(ctx, req, in.SiteID, "experiments")
 	if err != nil {
@@ -48,8 +42,7 @@ func (t tools) getExperiments(ctx context.Context, req *mcp.CallToolRequest, in 
 		}
 		out.Experiments[i] = x
 	}
-	tr, err := untrustedResult(out, []string{"experiments"})
-	return tr, out, err
+	return nil, out, nil
 }
 
 // ExperimentsInput is the argument of get_experiments.

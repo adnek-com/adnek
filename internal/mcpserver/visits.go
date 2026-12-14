@@ -60,15 +60,6 @@ const (
 	profileDescription = `A visitor profile: every visit of one visitor_id (list_visits; cookieless ids rotate daily, so their profile covers one day; consented ids the last 366 days), or of one user_id (every visit with an action carrying the pseudonymised user id, from every device, last 366 days), at most 200 visits, with totals, devices, locations, goals and orders.` + visitsNote + untrustedNote
 )
 
-func (t tools) addVisits(srv *mcp.Server, ann *mcp.ToolAnnotations) {
-	if t.o.Visits == nil {
-		return
-	}
-	mcp.AddTool(srv, &mcp.Tool{Name: "list_visits", Title: "Visits log", Annotations: ann, Description: visitsDescription}, t.listVisits)
-	mcp.AddTool(srv, &mcp.Tool{Name: "get_visit", Title: "One visit with its actions", Annotations: ann, Description: visitDescription}, t.getVisit)
-	mcp.AddTool(srv, &mcp.Tool{Name: "get_visitor_profile", Title: "Visitor or user profile", Annotations: ann, Description: profileDescription}, t.getVisitorProfile)
-}
-
 // visitorSite authorizes visits:read on one site.
 func (t tools) visitorSite(ctx context.Context, req *mcp.CallToolRequest, id uint32) (authz.Principal, sites.Site, error) {
 	p, list, err := t.sites(ctx, req, authz.VisitsRead, id)
@@ -105,8 +96,7 @@ func (t tools) listVisits(ctx context.Context, req *mcp.CallToolRequest, in Visi
 	for i, v := range res.Visits {
 		out.Visits[i] = cleanVisit(v)
 	}
-	tr, err := untrustedResult(out, visitColumns("visits."))
-	return tr, out, err
+	return nil, out, nil
 }
 
 func (t tools) getVisit(ctx context.Context, req *mcp.CallToolRequest, in VisitInput) (*mcp.CallToolResult, semantic.VisitDetail, error) {
@@ -126,8 +116,7 @@ func (t tools) getVisit(ctx context.Context, req *mcp.CallToolRequest, in VisitI
 		a.Path, a.Title, a.Name, a.Search = clean(a.Path), clean(a.Title), clean(a.Name), clean(a.Search)
 		out.ActionList[i] = a
 	}
-	tr, err := untrustedResult(out, append(visitColumns(""), "action_list.path", "action_list.title", "action_list.name", "action_list.search"))
-	return tr, out, err
+	return nil, out, nil
 }
 
 func (t tools) getVisitorProfile(ctx context.Context, req *mcp.CallToolRequest, in VisitorInput) (*mcp.CallToolResult, VisitorProfileOutput, error) {
@@ -162,8 +151,7 @@ func (t tools) getVisitorProfile(ctx context.Context, req *mcp.CallToolRequest, 
 		visits[i] = cleanVisit(v)
 	}
 	sum.Visits = visits
-	tr, err := untrustedResult(out, append(visitColumns("visitor.visits."), visitColumns("user.visits.")...))
-	return tr, out, err
+	return nil, out, nil
 }
 
 // auditVisitor writes one visits.read event for a visit or profile view; the visitor or user appears only as the HMAC of

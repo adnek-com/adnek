@@ -6,7 +6,6 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
-	"slices"
 	"strings"
 	"testing"
 )
@@ -174,7 +173,6 @@ func TestRESTReadParity(t *testing.T) {
 			ops[strings.ToUpper(m)+" "+param.ReplaceAllString(path, "{}")] = op{path, o.Perm}
 		}
 	}
-	registered := registeredTools(t)
 	used := map[string]bool{}
 	for call := range spaEndpoints(t) {
 		o, ok := ops[param.ReplaceAllString(call, "{}")]
@@ -194,7 +192,7 @@ func TestRESTReadParity(t *testing.T) {
 		switch {
 		case mapped && excluded:
 			t.Errorf("%s is both mapped and excluded", key)
-		case mapped && !slices.Contains(registered, tool):
+		case mapped && specs[tool] == nil:
 			t.Errorf("%s maps to %s, which is not a registered MCP tool", key, tool)
 		case !mapped && !excluded:
 			t.Errorf("the SPA reads %s (%s): add an MCP tool and map it in readParity, or add it to readExcluded with a reason", key, o.perm)

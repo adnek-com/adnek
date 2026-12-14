@@ -35,15 +35,6 @@ type RecordingsInput struct {
 
 const recordingsDescription = `List the session recordings of a website that started in from..to, newest first: id, start, duration (seconds), pages (distinct paths) and paths in order, size, and the visit (as in the visits log: entry and exit page, channel, country, device, goals, orders). Use it to find recordings worth watching, e.g. visits that reached the checkout but did not order, or long mobile visits; give the user the recording ids, which open in the adnek web UI. Metadata only: the recording itself (what the visitor saw) is never available here. Recordings exist only for visitors who consented, sampled per website. Needs visitor-level access (visits:read) and the organization's MCP visitor-data policy; every call is audited.` + untrustedNote
 
-func (t tools) addRecordings(srv *mcp.Server, ann *mcp.ToolAnnotations) {
-	if t.o.Recordings == nil {
-		return
-	}
-	mcp.AddTool(srv, &mcp.Tool{
-		Name: "list_recordings", Title: "List session recordings", Annotations: ann, Description: recordingsDescription,
-	}, t.listRecordings)
-}
-
 func (t tools) listRecordings(ctx context.Context, req *mcp.CallToolRequest, in RecordingsInput) (*mcp.CallToolResult, semantic.RecordingList, error) {
 	p, list, err := t.sites(ctx, req, authz.VisitsRead, in.SiteID)
 	if err != nil {
@@ -75,6 +66,5 @@ func (t tools) listRecordings(ctx context.Context, req *mcp.CallToolRequest, in 
 		}
 		out.Recordings[i] = r
 	}
-	tr, err := untrustedResult(out, append([]string{"recordings.paths"}, visitColumns("recordings.visit.")...))
-	return tr, out, err
+	return nil, out, nil
 }

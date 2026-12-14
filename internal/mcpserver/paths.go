@@ -32,12 +32,6 @@ const pathsDescription = `Page paths (user flow) of a website or app: the sequen
 
 Returns {mode, page?, visits, steps:[{step, visits, drop_off, nodes:[{page, other?, visits, drop_off}], links:[{from, to, visits}]}]}. One path per visit; reloads (the same page twice in a row) collapse and custom events are skipped. links go from a node of this step to a node of the next ("" = the other node). drop_off = paths ending at the node: forward the visit left there, backward (end_page) the visit entered there. visits of a step = paths reaching it.` + untrustedNote
 
-func (t tools) addPaths(srv *mcp.Server, ann *mcp.ToolAnnotations) {
-	if t.o.Paths != nil {
-		mcp.AddTool(srv, &mcp.Tool{Name: "get_paths", Title: "Page paths (user flow)", Annotations: ann, Description: pathsDescription}, t.getPaths)
-	}
-}
-
 // websiteScope authorizes one website or app (not a group) for stats:read and returns its scope.
 func (t tools) websiteScope(ctx context.Context, req *mcp.CallToolRequest, siteID uint32, what string) (authz.Principal, sites.Site, semantic.Scope, error) {
 	p, list, err := t.sites(ctx, req, authz.StatsRead, siteID)
@@ -98,6 +92,5 @@ func (t tools) getPaths(ctx context.Context, req *mcp.CallToolRequest, in PathsI
 		}
 		out.Steps[i] = st
 	}
-	tr, err := untrustedResult(out, []string{"page", "steps"})
-	return tr, out, err
+	return nil, out, nil
 }

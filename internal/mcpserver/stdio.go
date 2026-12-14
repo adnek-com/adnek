@@ -68,6 +68,6 @@ func stdioAuth(o Options, token string) func(context.Context) (*mcpauth.TokenInf
 		}
 		// The org's MCP policy applies (authz.Decide); the audit names the stdio credential.
 		p.Via, p.Cred.Type = authz.ViaMCP, authz.CredStdio
-		return &mcpauth.TokenInfo{UserID: strconv.FormatInt(p.Cred.ID, 10), Extra: map[string]any{principalKey: p}}, nil
+		return &mcpauth.TokenInfo{UserID: strconv.FormatInt(p.Cred.ID, 10), Extra: map[string]any{principalKey: principalWithRequest(ctx, p)}}, nil // a new request id per call
 	}
 }

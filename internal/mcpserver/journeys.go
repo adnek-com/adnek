@@ -40,15 +40,6 @@ const journeysDescription = `Journeys of people across the websites and apps of 
 
 Use it for "how many blog readers later bought in the shop", "do people move between our websites", "which website assists conversions on another". People are only joined when the organization recognizes visitors across websites and apps (cross_site = true); with cross_site = false say that people are counted once per website or app. estimated = true means cookieless ids are joined (same network and browser, same day only): say the figures are estimates. Needs read access to every member.`
 
-func (t tools) addJourneys(srv *mcp.Server, ann *mcp.ToolAnnotations) {
-	if t.o.Journeys == nil {
-		return
-	}
-	mcp.AddTool(srv, &mcp.Tool{
-		Name: "get_journeys", Title: "Journeys across a group", Annotations: ann, Description: journeysDescription,
-	}, t.getJourneys)
-}
-
 func (t tools) getJourneys(ctx context.Context, req *mcp.CallToolRequest, in JourneysInput) (*mcp.CallToolResult, JourneysOutput, error) {
 	p, list, err := t.sites(ctx, req, authz.StatsRead, in.SiteID)
 	if err != nil {

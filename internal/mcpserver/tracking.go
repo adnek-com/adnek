@@ -36,16 +36,6 @@ const customDimensionsDescription = `List the custom dimensions of a site: id, n
 
 scope action: the property of each action, dimension props.<key> (event-level, combines with pageviews, events, visitors, visits). scope visit: the visit's first non-empty value, dimension visit_props.<key> (visit-level, combines with bounce_rate and avg_visit_duration too). Both work as filters and in segments, e.g. {"metrics":["visits","bounce_rate"],"dimensions":["visit_props.plan"]}. Inactive dimensions are hidden in the UI but still queryable.`
 
-// addCustomDimensions registers list_custom_dimensions when a store is configured.
-func (t tools) addCustomDimensions(srv *mcp.Server, ann *mcp.ToolAnnotations) {
-	if t.o.Dimensions == nil {
-		return
-	}
-	mcp.AddTool(srv, &mcp.Tool{
-		Name: "list_custom_dimensions", Title: "List custom dimensions", Annotations: ann, Description: customDimensionsDescription,
-	}, t.listCustomDimensions)
-}
-
 func (t tools) listCustomDimensions(ctx context.Context, req *mcp.CallToolRequest, in CustomDimensionsInput) (*mcp.CallToolResult, CustomDimensionsOutput, error) {
 	_, list, err := t.sites(ctx, req, authz.StatsRead, in.SiteID)
 	if err != nil {

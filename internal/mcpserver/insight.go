@@ -198,14 +198,6 @@ const (
 	suggestGoalsDescription = `Suggest conversion goals from a website's data: confirmation pages (paths like /thank-you, /success, /danke, /confirmation), custom events (names like signup, purchase, contact, download first), forms with submissions and mailto:/tel: links, with the visits that reached each in the range and its share of all visits. Candidates already covered by a goal (list_goals) are left out. Each suggestion with goal carries ready goal fields (name, match_type, match_value) for the user to create in Settings › Goals; forms and links have no goal type yet (track a custom event on them). Deterministic heuristics, not an LLM.` + untrustedNote
 )
 
-func (t tools) addInsight(srv *mcp.Server, ann *mcp.ToolAnnotations) {
-	mcp.AddTool(srv, &mcp.Tool{Name: "get_timeseries", Title: "Time series with comparison", Annotations: ann, Description: timeseriesDescription}, t.getTimeseries)
-	mcp.AddTool(srv, &mcp.Tool{Name: "get_anomalies", Title: "Find unusual days", Annotations: ann, Description: anomaliesDescription}, t.getAnomalies)
-	mcp.AddTool(srv, &mcp.Tool{Name: "get_forecast", Title: "Forecast a metric", Annotations: ann, Description: forecastDescription}, t.getForecast)
-	mcp.AddTool(srv, &mcp.Tool{Name: "explain_change", Title: "Explain a change", Annotations: ann, Description: explainDescription}, t.explainChange)
-	mcp.AddTool(srv, &mcp.Tool{Name: "suggest_goals", Title: "Suggest goals", Annotations: ann, Description: suggestGoalsDescription}, t.suggestGoals)
-}
-
 // aggScope authorizes stats:read on a website, app or group and returns an aggregate-only scope (a group: its members).
 func (t tools) aggScope(ctx context.Context, req *mcp.CallToolRequest, id uint32) (authz.Principal, sites.Site, semantic.Scope, error) {
 	p, list, err := t.sites(ctx, req, authz.StatsRead, id)
@@ -598,8 +590,7 @@ func (t tools) explainChange(ctx context.Context, req *mcp.CallToolRequest, in E
 			out.Annotations = as
 		}
 	}
-	tr, err := untrustedResult(out, []string{"drivers.value", "offsetting.value", "dimensions.top_value", "annotations.note"})
-	return tr, out, err
+	return nil, out, nil
 }
 
 // Goal candidate patterns (paths and event names, case-insensitive).
@@ -707,6 +698,5 @@ func (t tools) suggestGoals(ctx context.Context, req *mcp.CallToolRequest, in Su
 			}
 		}
 	}
-	tr, err := untrustedResult(out, []string{"suggestions.value", "suggestions.goal.name", "suggestions.goal.match_value"})
-	return tr, out, err
+	return nil, out, nil
 }

@@ -33,16 +33,6 @@ previous kinds: page (previous pageview; the same path = reload), site_search (i
 next kinds: page, site_search, outlink (items = hosts), download (items = file URLs), exit.
 Each side adds up to pageviews; share = count / pageviews (0-1). Custom events are skipped; the next step is the first pageview, outlink or download after the page.` + untrustedNote
 
-// addTransitions registers get_transitions when transitions are configured.
-func (t tools) addTransitions(srv *mcp.Server, ann *mcp.ToolAnnotations) {
-	if t.o.Transitions == nil {
-		return
-	}
-	mcp.AddTool(srv, &mcp.Tool{
-		Name: "get_transitions", Title: "Get page transitions", Annotations: ann, Description: transitionsDescription,
-	}, t.getTransitions)
-}
-
 func (t tools) getTransitions(ctx context.Context, req *mcp.CallToolRequest, in TransitionsInput) (*mcp.CallToolResult, semantic.Transitions, error) {
 	_, list, err := t.sites(ctx, req, authz.StatsRead, in.SiteID)
 	if err != nil {
@@ -64,8 +54,7 @@ func (t tools) getTransitions(ctx context.Context, req *mcp.CallToolRequest, in 
 		return nil, semantic.Transitions{}, errors.New("transitions failed")
 	}
 	out := semantic.Transitions{Page: clean(res.Page), Pageviews: res.Pageviews, Previous: cleanGroups(res.Previous), Next: cleanGroups(res.Next)}
-	tr, err := untrustedResult(out, []string{"page", "previous", "next"})
-	return tr, out, err
+	return nil, out, nil
 }
 
 // cleanGroups copies groups with cleaned item values (paths, hosts, keywords and URLs are visitor-supplied).

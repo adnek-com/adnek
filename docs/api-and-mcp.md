@@ -114,6 +114,24 @@ fresh sign-in, and is audited as `policy.changed`.
   listed and answers a policy error; the OAuth consent screen offers only scopes inside it. The ceiling only narrows:
   the role and the token's scopes still apply. A `PUT` without `mcp_scope_ceiling` leaves it unchanged.
 
+Every tool carries MCP annotations for your client's display: read tools `readOnlyHint: true` and `idempotentHint:
+true`; `create_annotation` and `set_error_group_state` `readOnlyHint: false` and `destructiveHint: false`
+(`set_error_group_state` is also `idempotentHint: true`); all tools `openWorldHint: false`, as none of them reaches
+outside adnek. They are hints only: adnek enforces permissions and policies on the server whatever the client shows.
+
+**Audit.** Every tool call, reads included, writes one `mcp.tool_called` entry to the organization's audit log
+(Settings › Organization › Audit log): the tool (target), the credential, OAuth client and actor, the website(s) of the
+call, the outcome (`success`; `denied` for a missing scope, role, site access or policy; `failure` for invalid
+arguments and errors), the client's address and user agent family, and a request id (the `X-Request-Id` response
+header; a well-formed `X-Request-Id` from your proxy is kept, at most 64 letters, digits, `-`, `_` and `.`). Its
+details hold `args_hash` (a keyed hash of the arguments, so equal calls can be matched without storing filter
+values), `class` (the kind of data the tool reads: `aggregate`, `visitor`, `commerce` or `error_text`), `site_ids`,
+`rows` (the size of the result) and `duration_ms`; write tools also log their arguments with free text (`note`)
+replaced by `[redacted]`. Calls refused with `insufficient_scope` are logged as `denied`. Visitor-level reads still
+add their `visits.read` entry, and writes their own entry (`annotation.created`, `error_group.state_set`), with the
+same request id. Each entry is one row in the audit log, so an agent that makes many calls fills it accordingly; it
+follows the audit log's normal retention.
+
 The MCP server accepts two kinds of credentials:
 
 - **OAuth 2.1** (clients with MCP authorization support, e.g. Claude and ChatGPT connectors): enter only the URL
