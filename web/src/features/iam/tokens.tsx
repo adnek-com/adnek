@@ -444,7 +444,7 @@ export const toolsetLabels = (): [string, string][] => [
   ['state', t('Websites and state')],
   ['config', t('Configuration')],
   ['tracking', t('Tracking setup')],
-  ['agent', t('Annotations and error triage')],
+  ['agent', t('Annotations, error triage and proposals')],
 ]
 
 /**

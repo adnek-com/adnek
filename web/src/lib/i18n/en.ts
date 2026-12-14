@@ -998,7 +998,7 @@ export const en = {
     'None ticked: {name} can use all tools the access above allows.',
   'Websites and state': 'Websites and state',
   'Tracking setup': 'Tracking setup',
-  'Annotations and error triage': 'Annotations and error triage',
+  'Annotations, error triage and proposals': 'Annotations, error triage and proposals',
   'Keep out': 'Keep out',
   'Longest period per query (days)': 'Longest period per query (days)',
   'No limit': 'No limit',

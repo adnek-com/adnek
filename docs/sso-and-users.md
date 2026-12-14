@@ -74,7 +74,8 @@ picker shows what each role can and cannot do; the full matrix is
 
 Tokens carry scopes (`stats:read`, `visits:read`, `config:write`, `ingest:write`, …) that can never exceed the
 creator's own permissions, and can be limited to single websites and apps (`site_ids`). Default lifetime is 90 days. OAuth clients can only ever get
-read scopes and `config:write`; member, token, security and privacy management stay in the UI. Over MCP, every
+read scopes and `config:write`, and for MCP (`/mcp`, never `/api/v1`) also `sites:create`, `sites:manage`,
+`alerts:write`, `members:read` and `audit:read`; member, token, security and privacy management stay in the UI. Over MCP, every
 credential (OAuth, personal or service token, local stdio) is also bounded by the organization's MCP policy: MCP on or
 off, and a ceiling of what AI clients may do, by default aggregated reports only. Connecting AI clients and the policy:
 [API and MCP](api-and-mcp.md#mcp-connect-claude-chatgpt-and-other-ai-clients).

@@ -1002,7 +1002,7 @@ export const de: Catalog = {
     'Nichts angehakt: {name} darf alle Tools nutzen, die der Zugriff oben erlaubt.',
   'Websites and state': 'Websites und Zustand',
   'Tracking setup': 'Tracking-Einrichtung',
-  'Annotations and error triage': 'Notizen und Fehler-Triage',
+  'Annotations, error triage and proposals': 'Notizen, Fehler-Triage und Vorschläge',
   'Keep out': 'Fernhalten',
   'Longest period per query (days)': 'Längster Zeitraum je Abfrage (Tage)',
   'No limit': 'Kein Limit',

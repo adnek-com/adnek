@@ -160,7 +160,7 @@ for MCP; restrictions never widen the role, the scopes or the organization's pol
 
 | Field | Effect over MCP |
 |---|---|
-| `toolsets` | only tools of these toolsets are listed and callable: `reporting`, `insights`, `state`, `config`, `tracking`, `agent` (annotations and error triage); empty = all |
+| `toolsets` | only tools of these toolsets are listed and callable: `reporting`, `insights`, `state`, `config`, `tracking` (incl. `create_site`), `agent` (annotations, error triage, `propose`, `get_approval`); empty = all |
 | `deny_classes` | data classes this credential cannot read, on top of the organization's: `visitor`, `commerce`, `error_text` |
 | `write_mode` | `read`: no write tools at all. `propose`: every change that needs a confirmation (T1) needs an approval in adnek instead (T2). `direct`: T1 changes run after a confirmation. Empty: `propose` for tokens of `agent` service accounts, `direct` otherwise (OAuth connections act for a person) |
 | `max_range_days` | longest period one call may cover (`from`/`to` and `compare_from`/`compare_to` of any tool) |
