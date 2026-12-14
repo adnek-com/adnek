@@ -311,6 +311,11 @@ breaking changes; they are listed under **Changed** or **Removed** with what to 
 
 ### Changed
 
+- **Deleting a website, app or group needs a browser session with a fresh sign-in** (breaking for API users).
+  `DELETE /api/v1/sites/{id}` is now a sensitive operation like deleting the organization: API tokens and OAuth
+  clients get `403 session_required` even with `sites:delete`, and a session whose sign-in is older than 10 minutes
+  gets `401 reauth_required` (the web UI asks you to confirm it's you). What to do: delete sites in the web UI
+  (Settings › Site › General) instead of with a token.
 - **App SDKs 0.1.1**: the Flutter setup code (after Add app, `snippet` in the API) and the install lines in
   [docs/tracking/mobile-apps.md](docs/tracking/mobile-apps.md) pin the `v0.1.1` tags. 0.1.1 brings `setDimension`,
   `webViewUrl`, the network type, `trackException` on iOS (`trackError` stays as a deprecated alias), the consent and

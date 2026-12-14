@@ -203,6 +203,7 @@ test('a new goal reports conversions retroactively', async () => {
 })
 
 test('delete the site with typed confirmation', async () => {
+  await apiLogin(context) // deleting a site is sensitive: the sign-in must be at most 10 minutes old (step-up)
   await page.goto(`/sites/${siteId}`)
   await page.goto('/settings/general')
   await page.getByRole('button', { name: 'Delete website…' }).click()

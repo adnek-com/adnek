@@ -624,6 +624,7 @@ func TestIAMEndToEnd(t *testing.T) {
 		{http.MethodPost, "/api/v1/me/tokens", map[string]any{"org_id": orgB, "name": "x", "scopes": []string{"stats:read"}}},
 		{http.MethodPost, fmt.Sprintf("/api/v1/orgs/%d/service-accounts/%d/tokens", orgB, saB), map[string]any{"name": "x", "scopes": []string{"stats:read"}}},
 		{http.MethodPut, fmt.Sprintf("/api/v1/orgs/%d/policies", orgB), bodies["updatePolicies"]},
+		{http.MethodDelete, fmt.Sprintf("/api/v1/sites/%d", siteBRow.ID), map[string]any{"confirm_name": siteBRow.Name}},
 	} {
 		if r := s.do(bPAT, c.method, c.path, c.body); r.code != http.StatusForbidden || r.str("type") != "session_required" {
 			t.Errorf("session-only %s %s with PAT = %d %s", c.method, c.path, r.code, r.raw)

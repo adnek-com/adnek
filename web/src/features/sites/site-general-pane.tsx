@@ -30,6 +30,7 @@ import { toast } from '@/components/ui/toast'
 import { Tooltip } from '@/components/ui/tooltip'
 import { holds } from '@/features/iam/api'
 import { SwitchRow } from '@/features/iam/common'
+import { ReauthGate } from '@/features/iam/reauth-dialog'
 import { trackingFact } from '@/features/settings/overview'
 import { useCurrentSite, usePaneAccess } from '@/features/settings/panes'
 import { GroupGeneralPane } from '@/features/sites/group'
@@ -553,7 +554,10 @@ function DeleteDialog({
   const [typed, setTyped] = useState('')
   const hint = useId()
   const matches = typed.trim() === site.name
-  const failed = remove.error instanceof Error ? remove.error.message : undefined
+  const failed =
+    remove.error instanceof Error && (remove.error as ApiError).type !== 'reauth_cancelled'
+      ? remove.error.message
+      : undefined
 
   function confirm(e: React.FormEvent) {
     e.preventDefault()
@@ -573,47 +577,49 @@ function DeleteDialog({
   return (
     <Dialog open onOpenChange={(o) => !o && !remove.isPending && onClose()}>
       <DialogContent role="alertdialog" aria-describedby={hint}>
-        <form onSubmit={confirm} className="flex flex-col gap-4">
-          <DialogHeader>
-            <DialogTitle>{t('Delete {name}?', { name: site.name })}</DialogTitle>
-            <DialogDescription id={hint}>
-              {t(
-                'All data of {name} ({domain}) is deleted: every pageview and event, its goals and its privacy settings. This can’t be undone. Export anything you need first.',
-                { name: site.name, domain: site.domain },
-              )}
-            </DialogDescription>
-          </DialogHeader>
-          {failed && (
-            <p role="alert" className="flex items-start gap-1.5 text-callout text-danger">
-              <AlertCircle aria-hidden="true" className="mt-0.5 size-3.5 shrink-0" />
-              {failed}
-            </p>
-          )}
-          <Field label={t('Type “{name}” to confirm', { name: site.name })}>
-            <Input
-              value={typed}
-              onChange={(e) => setTyped(e.target.value)}
-              autoComplete="off"
-              autoCapitalize="off"
-              spellCheck={false}
-              autoFocus
-            />
-          </Field>
-          <DialogFooter>
-            <Button onClick={onClose} disabled={remove.isPending}>
-              {t('Cancel')}
-            </Button>
-            <Button
-              type="submit"
-              variant="danger"
-              disabled={!matches}
-              loading={remove.isPending}
-              className={cn(!matches && 'cursor-not-allowed')}
-            >
-              {deleteLabel(site)}
-            </Button>
-          </DialogFooter>
-        </form>
+        <ReauthGate>
+          <form onSubmit={confirm} className="flex flex-col gap-4">
+            <DialogHeader>
+              <DialogTitle>{t('Delete {name}?', { name: site.name })}</DialogTitle>
+              <DialogDescription id={hint}>
+                {t(
+                  'All data of {name} ({domain}) is deleted: every pageview and event, its goals and its privacy settings. This can’t be undone. Export anything you need first.',
+                  { name: site.name, domain: site.domain },
+                )}
+              </DialogDescription>
+            </DialogHeader>
+            {failed && (
+              <p role="alert" className="flex items-start gap-1.5 text-callout text-danger">
+                <AlertCircle aria-hidden="true" className="mt-0.5 size-3.5 shrink-0" />
+                {failed}
+              </p>
+            )}
+            <Field label={t('Type “{name}” to confirm', { name: site.name })}>
+              <Input
+                value={typed}
+                onChange={(e) => setTyped(e.target.value)}
+                autoComplete="off"
+                autoCapitalize="off"
+                spellCheck={false}
+                autoFocus
+              />
+            </Field>
+            <DialogFooter>
+              <Button onClick={onClose} disabled={remove.isPending}>
+                {t('Cancel')}
+              </Button>
+              <Button
+                type="submit"
+                variant="danger"
+                disabled={!matches}
+                loading={remove.isPending}
+                className={cn(!matches && 'cursor-not-allowed')}
+              >
+                {deleteLabel(site)}
+              </Button>
+            </DialogFooter>
+          </form>
+        </ReauthGate>
       </DialogContent>
     </Dialog>
   )

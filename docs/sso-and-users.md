@@ -178,7 +178,7 @@ held via an org role apply to all websites and apps of the org; via a role for a
 | `sites:create` | org | ✓ | ✓ | – | – | – | – | – | – | – | – | Create websites, apps and groups |
 | `sites:read` | site | ✓ | ✓ | ✓ | ✓ | – | – | ✓ | ✓ | ✓ | ✓ | Name, domain, timezone, snippet |
 | `sites:manage` | site | ✓ | ✓ | – | – | – | – | ✓ | – | – | – | Tracking settings, exclusions, retention within org bounds, visitor-log switch |
-| `sites:delete` | site | ✓ | ✓ | – | – | – | – | – | – | – | – | Delete a website, app or group and its data |
+| `sites:delete` | site | ✓ | ✓ | – | – | – | – | – | – | – | – | Delete a website, app or group and its data (browser session, step-up + typed confirmation) |
 | `stats:read` | site | ✓ | ✓ | ✓ | ✓ | – | – | ✓ | ✓ | ✓ | ✓ | Aggregated reports, query API, catalog, real-time counters, exports |
 | `visits:read` | site | ✓ | ✓ | (v) | (v) | – | – | ✓ | (v) | (v) | ✓ | Visitor-level data: visits log, visitor and user profiles, live visitor feed, filters on visitor/user id. OAuth only if org policy `mcp_visitor_data` is on |
 | `goals:write` | site | ✓ | ✓ | ✓ | – | – | – | ✓ | ✓ | – | ✓ | Goals |

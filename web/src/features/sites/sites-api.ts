@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { ComboboxOption } from '@/components/ui/combobox'
+import { withReauth } from '@/features/iam/reauth'
 import { api, type Site, unwrap } from '@/lib/api/client'
 import type { components } from '@/lib/api/schema.gen'
 import type { PresetId } from '@/lib/features'
@@ -63,14 +64,16 @@ export function useSaveGroup() {
 export function useDeleteSite(siteId: number) {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: async (confirmName: string) => {
-      const { error, response } = await api.DELETE('/api/v1/sites/{id}', {
-        params: { path: { id: siteId } },
-        body: { confirm_name: confirmName },
-      })
-      // 204 has no body, so unwrap() does not apply.
-      if (!response.ok) await unwrap(Promise.resolve({ error, response }))
-    },
+    // Sensitive on the server: a sign-in older than 10 minutes answers reauth_required.
+    mutationFn: (confirmName: string) =>
+      withReauth(async () => {
+        const { error, response } = await api.DELETE('/api/v1/sites/{id}', {
+          params: { path: { id: siteId } },
+          body: { confirm_name: confirmName },
+        })
+        // 204 has no body, so unwrap() does not apply.
+        if (!response.ok) await unwrap(Promise.resolve({ error, response }))
+      }),
     onSuccess: () => {
       qc.setQueryData<SitesCache>(
         ['sites'],

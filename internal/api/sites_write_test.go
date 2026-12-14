@@ -146,6 +146,7 @@ func newSitesAPI(t *testing.T) (humatest.TestAPI, *memSites, deletedEvents, *int
 		"analyst1": tokenUser(1, authz.RoleAnalyst),
 		"stats1":   tokenUser(1, authz.RoleAdmin, authz.StatsRead),
 		"multi":    multi,
+		"stale":    func(p authz.Principal) authz.Principal { p.AuthTime = time.Now().Add(-time.Hour); return p }(multi),
 	}
 	events := make(deletedEvents, 4)
 	refreshed := 0
@@ -270,32 +271,37 @@ func TestUpdateSite(t *testing.T) {
 	}
 }
 
+// TestDeleteSite: deleting a site is sensitive (session with step-up only); a token with sites:delete cannot.
 func TestDeleteSite(t *testing.T) {
 	api, store, events, refreshed := newSitesAPI(t)
+	owner := "Cookie: " + auth.CookieName + "=multi" // owner of org 1, viewer of org 2, signed in just now
 	for name, tt := range map[string]struct {
 		path, auth, confirm string
 		want                int
+		problem             string
 	}{
-		"wrong name":   {"/api/v1/sites/1", bearer("admin1"), "Site", http.StatusUnprocessableEntity},
-		"foreign site": {"/api/v1/sites/2", bearer("admin1"), "Site B", http.StatusNotFound},
-		"unknown site": {"/api/v1/sites/999", bearer("admin1"), "x", http.StatusNotFound},
-		"analyst":      {"/api/v1/sites/1", bearer("analyst1"), "Site A", http.StatusForbidden},
-		"weak scope":   {"/api/v1/sites/1", bearer("stats1"), "Site A", http.StatusForbidden},
+		"wrong name":    {"/api/v1/sites/1", owner, "Site", http.StatusUnprocessableEntity, ""},
+		"viewer":        {"/api/v1/sites/2", owner, "Site B", http.StatusForbidden, ""},
+		"unknown site":  {"/api/v1/sites/999", owner, "x", http.StatusNotFound, ""},
+		"admin token":   {"/api/v1/sites/1", bearer("admin1"), "Site A", http.StatusForbidden, authz.ReasonSessionRequired},
+		"analyst token": {"/api/v1/sites/1", bearer("analyst1"), "Site A", http.StatusForbidden, authz.ReasonSessionRequired},
+		"stale session": {"/api/v1/sites/1", "Cookie: " + auth.CookieName + "=stale", "Site A", http.StatusUnauthorized, authz.ReasonReauth},
 	} {
 		t.Run(name, func(t *testing.T) {
-			if resp := api.Delete(tt.path, tt.auth, map[string]any{"confirm_name": tt.confirm}); resp.Code != tt.want {
-				t.Errorf("status = %d, want %d: %s", resp.Code, tt.want, resp.Body)
+			resp := api.Delete(tt.path, tt.auth, map[string]any{"confirm_name": tt.confirm})
+			if resp.Code != tt.want || !strings.Contains(resp.Body.String(), tt.problem) {
+				t.Errorf("status = %d, want %d %s: %s", resp.Code, tt.want, tt.problem, resp.Body)
 			}
 		})
 	}
-	if resp := api.Delete("/api/v1/sites/1", bearer("admin1")); resp.Code != http.StatusBadRequest { // body required
+	if resp := api.Delete("/api/v1/sites/1", owner); resp.Code != http.StatusBadRequest { // body required
 		t.Errorf("delete without body = %d: %s", resp.Code, resp.Body)
 	}
 	if len(store.m) != 2 || *refreshed != 0 {
 		t.Fatalf("rejected deletes changed state: %d sites, %d refreshes", len(store.m), *refreshed)
 	}
 
-	if resp := api.Delete("/api/v1/sites/1", bearer("admin1"), map[string]any{"confirm_name": "Site A"}); resp.Code != http.StatusNoContent {
+	if resp := api.Delete("/api/v1/sites/1", owner, map[string]any{"confirm_name": "Site A"}); resp.Code != http.StatusNoContent {
 		t.Fatalf("delete = %d: %s", resp.Code, resp.Body)
 	}
 	if _, ok := store.m[1]; ok || *refreshed != 1 {
@@ -309,7 +315,7 @@ func TestDeleteSite(t *testing.T) {
 	case <-time.After(5 * time.Second):
 		t.Fatal("events were not deleted")
 	}
-	if resp := api.Delete("/api/v1/sites/1", bearer("admin1"), map[string]any{"confirm_name": "Site A"}); resp.Code != http.StatusNotFound {
+	if resp := api.Delete("/api/v1/sites/1", owner, map[string]any{"confirm_name": "Site A"}); resp.Code != http.StatusNotFound {
 		t.Errorf("second delete = %d", resp.Code)
 	}
 }
