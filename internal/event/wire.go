@@ -1,5 +1,7 @@
 package event
 
+import "regexp"
+
 // WireEvent is one event of the public tracking endpoints POST /api/v1/ingest/events and POST /api/event
 // (docs/tracking/server-side.md): a request body is one object or an array of 1 to 50. The collector decodes into it,
 // and the OpenAPI schema of the ingest operation is generated from it, so the documented contract is the decoded one.
@@ -27,6 +29,7 @@ type WireEvent struct {
 	App     *App              `json:"app,omitempty" doc:"App context (app sites only)."`
 	Stack   string            `json:"stack,omitempty" doc:"exception: the stack trace (cut at 16 KiB, scrubbed of e-mail and IP addresses, long digit runs and URL query strings)."`
 	UAData  *Hints            `json:"uadata,omitempty" doc:"High-entropy User-Agent Client Hints (navigator.userAgentData)."`
+	SDK     string            `json:"sdk,omitempty" doc:"Tracker or SDK that sent the event, <name>/<version> such as web/1.4.0: at most 32 characters, the name a-z, 0-9 and -, the version a digit, then letters, digits, ., + and -. App SDKs send it as app.sdk. Another value is left out; the event is kept."`
 
 	OrderID  string  `json:"order_id,omitempty" doc:"order and refund: the order id."`
 	Revenue  float64 `json:"revenue,omitempty" doc:"order: grand total; refund: refunded amount; cart_update: cart total."`
@@ -46,4 +49,20 @@ type WireEvent struct {
 	IP  string `json:"ip,omitempty" doc:"Ingest token only: the visitor's IP address (anonymised by the collector like a request address; visitor id, exclusions and location use it)."`
 	UA  string `json:"ua,omitempty" doc:"Ingest token only: the visitor's user agent (bot filter, exclusions, visitor id, device)."`
 	DNT bool   `json:"dnt,omitempty" doc:"Ingest token only: the visitor sent Do Not Track or Global Privacy Control."`
+}
+
+// sdkRe is the form of a stored SDK value: <name>/<version>, the version starting with a digit, e.g. flutter/0.1.1 or
+// web/0.0.0-develop-abc1234.
+var sdkRe = regexp.MustCompile(`^[a-z][a-z0-9-]{0,19}/[0-9][0-9A-Za-z.+-]*$`)
+
+// maxSDK is the longest SDK value kept (Raw.SDK, Event.SDK, ClickHouse events.sdk).
+const maxSDK = 32
+
+// CleanSDK returns s when it is an SDK name and version in the stored form (sdkRe, at most 32 characters), else "":
+// the value is a client's free text, so anything else is dropped rather than stored or shown.
+func CleanSDK(s string) string {
+	if len(s) > maxSDK || !sdkRe.MatchString(s) {
+		return ""
+	}
+	return s
 }

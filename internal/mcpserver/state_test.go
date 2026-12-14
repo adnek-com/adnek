@@ -58,6 +58,8 @@ func (stateEngine) Run(_ context.Context, _ semantic.Scope, q semantic.Query) (*
 		res.Rows = [][]any{{hour, "adnek_install_check_x", 1.0}, {hour, evil, 7.0}, {hour, "signup", 2.0}}
 	case q.Interval == "hour" && q.Dimensions[0] == "platform":
 		res.Rows = [][]any{{hour, "ios", "1.2.3", 2.0}, {hour, evil, evil, 1.0}}
+	case q.Interval == "hour" && q.Dimensions[0] == "sdk":
+		res.Rows = [][]any{{hour, "flutter/0.1.1", 2.0}, {hour, evil, 4.0}, {"2020-01-01T00:00:00Z", "flutter/0.1.0", 1.0}}
 	case len(q.Dimensions) == 1: // top pages and referrers
 		res.Rows = [][]any{{evil, 10.0}, {"/kept", 5.0}}
 		res.Comparison = &semantic.Comparison{Rows: [][]any{{"/kept", 4.0}}}
@@ -223,6 +225,9 @@ func TestVerifyInstall(t *testing.T) {
 	}
 	if len(v.Platforms) != 1 || v.Platforms[0].Code != "ios" || len(v.AppVersions) != 2 {
 		t.Errorf("platforms %+v, versions %+v", v.Platforms, v.AppVersions)
+	}
+	if len(v.SDKVersions) != 1 || v.SDKVersions[0] != (CodeCount{"flutter/0.1.1", 2}) { // valid values since counted_from only
+		t.Errorf("sdk versions %+v", v.SDKVersions)
 	}
 	if !slices.ContainsFunc(v.Hints, func(h string) bool { return strings.Contains(h, "3 × host") }) ||
 		!slices.ContainsFunc(v.Hints, func(h string) bool { return strings.Contains(h, `"purchase"`) }) {

@@ -3501,6 +3501,8 @@ export const en = {
   Platforms: 'Platforms',
   Networks: 'Networks',
   'Network type': 'Network type',
+  SDK: 'SDK',
+  SDKs: 'SDKs',
   'Wi-Fi': 'Wi-Fi',
   Cellular: 'Cellular',
   Ethernet: 'Ethernet',

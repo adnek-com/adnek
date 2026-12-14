@@ -73,7 +73,7 @@ func (e *Enricher) Enrich(r event.Raw) event.Event {
 		OrgID: r.OrgID, SiteID: r.SiteID, Timestamp: r.Timestamp, EventID: r.EventID, VisitorID: r.VisitorID,
 		Type: r.Type, Name: r.Name, URL: r.URL, Title: r.Title, Referrer: r.Referrer,
 		Screen: r.Screen, Language: r.Language, Value: r.Value, Props: r.Props, Consent: r.Consent, Ecommerce: r.Ecommerce,
-		UserID: r.UserID, DurationMS: r.DurationMS, AIAgent: r.AIAgent,
+		UserID: r.UserID, DurationMS: r.DurationMS, AIAgent: r.AIAgent, SDK: r.SDK,
 		Path: "/",
 	}
 	if u, err := url.Parse(r.URL); err == nil {

@@ -114,6 +114,12 @@ func appDimensions() []Dimension {
 			"by it. offline: queued without a connection and sent later. Empty for websites and older SDKs; recorded " +
 			"since Dec 2026 (ClickHouse 00032).",
 		Values: []string{"wifi", "cellular", "ethernet", "other", "offline"}}
+	sdk := Dimension{ID: "sdk", Name: "SDK", Type: "string", Class: ClassAggregate, column: "sdk",
+		Description: "Tracker or SDK and its version that sent the action, e.g. web/1.4.0 or flutter/0.1.1.",
+		Details: "The web tracker's sdk field or the app SDK's app.sdk, kept only in the form <name>/<version> (at most 32 " +
+			"characters), per action: an app update or a cached script can change it within a visit, so visit-level metrics " +
+			"such as bounce rate cannot be broken down by it. Empty for the Matomo endpoint, backends that send none and " +
+			"events before Dec 2026 (ClickHouse 00033)."}
 	source := exc("exception_source", "Exception source", "Where an exception was raised: browser, server (a backend) or app.",
 		"Set by the collector from how the exception arrived: a secret ingest token means server, an app site app, else "+
 			"browser (never sent by the client). Breakdowns read only exceptions.", "props['source']")
@@ -123,6 +129,7 @@ func appDimensions() []Dimension {
 		app("app_build", "App build", "Build number of the app, e.g. 412; empty for websites.", "Sent by the app SDK in its app context."),
 		platform,
 		network,
+		sdk,
 		exc("exception_type", "Exception type", "Type of an exception, e.g. TypeError, StateError or NullPointerException.",
 			"The exception's class or type name as the browser, backend or app SDK sent it. Breakdowns read only exceptions.", "name"),
 		exc("exception_fingerprint", "Exception group", "Fingerprint of an exception: the same error at the same place shares one.",

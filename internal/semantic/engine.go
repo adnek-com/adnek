@@ -32,7 +32,7 @@ type Engine struct {
 
 // NewEngine returns an engine; timeout bounds every query (client context and ClickHouse max_execution_time).
 func NewEngine(conn driver.Conn, cat *Catalog, timeout time.Duration) *Engine {
-	return &Engine{conn: conn, cat: cat, timeout: timeout}
+	return &Engine{conn: costConn{conn}, cat: cat, timeout: timeout} // cost.go: rows and bytes read per WithCost context
 }
 
 // Run validates, compiles and executes q within the authorized scope s (scope.go): sites outside s and

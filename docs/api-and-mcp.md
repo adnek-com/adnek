@@ -82,7 +82,8 @@ semantic layer as the UI. Tools (a test keeps this list in step with the code):
 - tracking integration: `get_tracking_setup` (snippet, endpoint and install steps for `html`, `npm`
   (`@adnek/tracker`), `nextjs`, `react`, `vue`, `flutter`, `android`, `ios` or `react_native`, consent notes and the
   publishable keys by name; it never creates or shows a key) and `verify_install` (counts since a time, whether a
-  marker event and the expected events arrived, platforms and app versions of apps, drops by reason and hints; no
+  marker event and the expected events arrived, platforms and app versions of apps, the tracker and SDK versions that
+  sent events (`sdk_versions`, e.g. `web/0.0.2`, `flutter/0.1.1`), drops by reason and hints; no
   visitor text). Both need `sites:read`;
 - read-only: `list_sites`, `get_catalog` (also the organization's calculated metrics, `calc:<id>`, and its custom channel rules), `query`,
   `get_realtime`, `get_transitions`, `get_exception`, `list_error_groups` (error groups of a period with state and releases; `filters` and `segment_id` as in `query`), `list_goals`, `list_custom_dimensions`, `list_event_props` (custom property
@@ -178,7 +179,10 @@ arguments and errors), the client's address and user agent family, and a request
 header; a well-formed `X-Request-Id` from your proxy is kept, at most 64 letters, digits, `-`, `_` and `.`). Its
 details hold `args_hash` (a keyed hash of the arguments, so equal calls can be matched without storing filter
 values), `class` (the kind of data the tool reads: `aggregate`, `visitor`, `commerce` or `error_text`), `site_ids`,
-`rows` (the size of the result) and `duration_ms`; write tools also log their arguments with free text (`note`)
+`rows` (the size of the result), `duration_ms` and the call's cost: `read_rows` and `read_bytes`, the rows and
+uncompressed bytes ClickHouse read for the call's report queries, summed from its progress reports (0 for tools that
+run none; the cached last-event times of the state tools are not counted). Calls of an agent service account also hold
+`agent_id` and `agent_group` (empty without a group). Write tools also log their arguments with free text (`note`)
 replaced by `[redacted]`. Calls refused with `insufficient_scope` are logged as `denied`. Visitor-level reads still
 add their `visits.read` entry, and writes their own entry (`annotation.created`, `error_group.state_set`), with the
 same request id. Each entry is one row in the audit log, so an agent that makes many calls fills it accordingly; it

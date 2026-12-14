@@ -353,6 +353,7 @@ export const DIMENSION_NAMES: Record<string, string> = {
   app_build: t('Build'),
   platform: t('Platform'),
   network_type: t('Network type'),
+  sdk: t('SDK'),
   exception_type: t('Exception type'),
   exception_release: t('Release'),
   exception_env: t('Environment'),

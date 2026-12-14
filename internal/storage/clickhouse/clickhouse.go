@@ -98,7 +98,7 @@ var columns = []string{
 	"device_model",
 	"app_version", "app_build", "platform",
 	"original_currency", "original_revenue", "fx_rate",
-	"network_type",
+	"network_type", "sdk",
 }
 
 var insertSQL = "INSERT INTO events (" + strings.Join(columns, ", ") + ")"
@@ -120,7 +120,7 @@ func row(e *event.Event) []any {
 		e.DeviceModel,
 		e.AppVersion, e.AppBuild, e.Platform,
 		ec.OriginalCurrency, decimal(ec.OriginalRevenue), ec.FXRate,
-		e.NetworkType,
+		e.NetworkType, e.SDK,
 	}
 }
 

@@ -119,6 +119,8 @@ type Options struct {
 	State StateStore
 	// Drops reads the collector's drop counts of the last hour (collector.RecentDrops); nil: reported as unavailable.
 	Drops api.DropsFunc
+	// Agents finds a service account for the mcp.tool_called entry of an agent (calls.go); nil: no agent fields.
+	Agents AgentStore
 	// BaseURL is the adnek base URL (ADNEK_BASE_URL): the tracking origin of snippets and links into the UI.
 	BaseURL string
 }

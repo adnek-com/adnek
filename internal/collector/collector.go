@@ -439,6 +439,11 @@ func (c *Collector) publish(w http.ResponseWriter, r *http.Request, ps []payload
 		}
 		raw.DurationMS = uint32(p.Engaged)
 		raw.App, raw.Stack = p.App, p.Stack
+		sdk := p.SDK
+		if p.App != nil && p.App.SDK != "" { // app SDKs send it in the app context
+			sdk = p.App.SDK
+		}
+		raw.SDK = event.CleanSDK(sdk) // a malformed value is dropped, the event kept
 		hdr := r.Header
 		if p.ua != "" || p.token != nil { // a ua override or a backend: the request's headers describe another client
 			hdr = nil

@@ -3515,6 +3515,8 @@ export const de: Catalog = {
   Platforms: 'Plattformen',
   Networks: 'Netzwerke',
   'Network type': 'Netzwerktyp',
+  SDK: 'SDK',
+  SDKs: 'SDKs',
   'Wi-Fi': 'WLAN',
   Cellular: 'Mobilfunk',
   Ethernet: 'Ethernet',

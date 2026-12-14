@@ -5,6 +5,13 @@
 import { fileURLToPath } from 'node:url'
 import { build } from 'esbuild'
 
+// The tracker sends web/<version> as sdk (src/tracker.ts): VERSION as for the web UI (Makefile, Dockerfile), else dev.
+// The collector keeps versions that start with a digit, so a build name (develop-abc1234, dev) becomes 0.0.0-<name>.
+const version = process.env.VERSION || 'dev'
+const define = {
+  __ADNEK_SDK__: JSON.stringify(`web/${/^\d/.test(version) ? version : `0.0.0-${version}`}`),
+}
+
 for (const [entry, out] of [
   ['main.ts', 'adnek.js'],
   ['ext-main.ts', 'adnek-ext.js'],
@@ -20,6 +27,7 @@ for (const [entry, out] of [
     format: 'iife',
     target: 'es2020',
     legalComments: 'none',
+    define,
   })
 }
 
@@ -30,6 +38,7 @@ await build({
   format: 'esm',
   target: 'es2020',
   legalComments: 'none',
+  define,
 })
 
 await import('./size.mjs')

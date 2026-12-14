@@ -45,7 +45,8 @@ func TestIntegrationApps(t *testing.T) {
 	ev := func(session uint64, sec int, typ, version, platform string) event.Event {
 		return event.Event{OrgID: 1, SiteID: 1, Timestamp: day.Add(time.Duration(session)*time.Hour + time.Duration(sec)*time.Second),
 			EventID: uuid.New(), SessionID: session, VisitorID: session, Type: typ, Path: "/", URL: "app://com.example.shop/",
-			EntryPath: "/", AppVersion: version, Platform: platform, NetworkType: map[string]string{"ios": "wifi", "android": "cellular"}[platform]}
+			EntryPath: "/", AppVersion: version, Platform: platform, NetworkType: map[string]string{"ios": "wifi", "android": "cellular"}[platform],
+			SDK: map[string]string{"ios": "ios/0.1.1", "android": "android/0.1.0"}[platform]}
 	}
 	exc := func(e event.Event, fatal, msg, stack string) event.Event {
 		e.Name, e.Stack = "StateError", stack
@@ -93,6 +94,19 @@ func TestIntegrationApps(t *testing.T) {
 		[][]any{{"cellular", uint64(2), uint64(2)}, {"wifi", uint64(1), uint64(1)}}; !reflect.DeepEqual(got, want) {
 		t.Errorf("by network = %v, want %v", got, want)
 	}
+	// sdk likewise (ClickHouse 00033); a query run with a Cost adds what ClickHouse read.
+	cctx, cost := semantic.WithCost(ctx)
+	res, err := eng(semantic.DefaultCatalog()).Run(cctx, scope, semantic.Query{SiteIDs: []uint32{1}, From: day.Format(time.DateOnly),
+		To: day.Format(time.DateOnly), Metrics: []string{"visits", "pageviews"}, Dimensions: []string{"sdk"}, Sort: sortBy([]string{"sdk"})})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := [][]any{{"android/0.1.0", uint64(2), uint64(2)}, {"ios/0.1.1", uint64(1), uint64(1)}}; !reflect.DeepEqual(res.Rows, want) {
+		t.Errorf("by sdk = %v, want %v", res.Rows, want)
+	}
+	if rows, bytes := cost.Read(); rows < 7 || bytes == 0 {
+		t.Errorf("cost = %d rows, %d bytes; want the 7 events read", rows, bytes)
+	}
 	// Exceptions and crashes count per action (event mode), next to the crash-free shares of event rows.
 	if got, want := run(semantic.DefaultCatalog(), []string{"exceptions", "crashes", "crash_free_visits"}), [][]any{{uint64(2), uint64(1), 66.7}}; !reflect.DeepEqual(got, want) {
 		t.Errorf("exception totals = %v, want %v", got, want)
@@ -102,7 +116,7 @@ func TestIntegrationApps(t *testing.T) {
 		t.Errorf("groups = %v, want %v", got, want)
 	}
 	// A group's pages: under the group filter per-page visitors and visits are those with the error there (no pageview rows).
-	res, err := eng(semantic.DefaultCatalog()).Run(ctx, scope, semantic.Query{SiteIDs: []uint32{1}, From: day.Format(time.DateOnly),
+	res, err = eng(semantic.DefaultCatalog()).Run(ctx, scope, semantic.Query{SiteIDs: []uint32{1}, From: day.Format(time.DateOnly),
 		To: day.Format(time.DateOnly), Metrics: []string{"exceptions", "visitors", "visits", "exception_visitors"}, Dimensions: []string{"page"},
 		Filters: []semantic.Filter{{Dimension: "exception_fingerprint", Op: "eq", Values: []string{fp}}}})
 	if err != nil {

@@ -220,7 +220,7 @@ var de = map[string]string{
 	"Device model":              "Gerätemodell",
 	"Installs":                  "Installationen", "Updates": "Updates", "Exceptions": "Ausnahmen", "Crashes": "Abstürze", "Visitors with errors": "Besucher mit Fehlern",
 	"Crash-free visits": "Absturzfreie Besuche", "Crash-free visitors": "Absturzfreie Besucher",
-	"App version": "App-Version", "App build": "App-Build", "Platform": "Plattform", "Network type": "Netzwerktyp",
+	"App version": "App-Version", "App build": "App-Build", "Platform": "Plattform", "Network type": "Netzwerktyp", "SDK": "SDK",
 	"Exception type": "Ausnahmetyp", "Exception group": "Ausnahmegruppe",
 	"Exception source": "Ausnahmequelle", "Exception release": "Ausnahme-Release", "Exception environment": "Ausnahmeumgebung",
 	"Exception route":         "Ausnahmeroute",

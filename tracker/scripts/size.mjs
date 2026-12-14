@@ -1,11 +1,12 @@
-// adnek.js loads on every tracked page: its budget is 3600 B (2.5 KB until the heartbeat and client hints, on for
+// adnek.js loads on every tracked page: its budget is 3632 B (2.5 KB until the heartbeat and client hints, on for
 // every site, were added: tracking.md §8; 2.75 KB until the device-access rules, the tracking-host opt-out, the cookie
 // domain and the URL controls data-domains, data-spa-query, data-exclude and virtual pageviews; 3.125 KB until SPA
 // navigations kept their own URL, so back right after a click loses no pageview, scroll depth and init(cfg) for
 // the npm package; 3.25 KB until heatmaps (overlay check, heatmap command, sampled loading of adnek-hm.js), the
 // form and media switches and the session recorder loader; 3520 B until error tracking: the early error buffer and its
 // listeners, adnek('exception'), the exception-after-the-first-pageview queue and the adnek-errors.js loader, about
-// 110 B that cannot move out, since errors before the capture script loads must not be lost). Web Vitals, content
+// 110 B that cannot move out, since errors before the capture script loads must not be lost; 3600 B until the sdk field,
+// web/<version> on every request, 10-30 B by the length of VERSION, for verify_install). Web Vitals, content
 // tracking, form and media analytics and link decoration live in adnek-ext.js, loaded only by sites that enable them
 // (1.5 KB until forms and media); heatmap capture and the overlay in adnek-hm.js, loaded only by the sampled page loads
 // of sites with heatmaps and inside the overlay; adnek-rec.js (rrweb) only for consented, sampled visitors of websites
@@ -15,7 +16,7 @@ import { readFileSync } from 'node:fs'
 import { gzipSync } from 'node:zlib'
 
 const BUDGETS = {
-  'adnek.js': 3600,
+  'adnek.js': 3632,
   'adnek-ext.js': 3648,
   'adnek-hm.js': 2176,
   'adnek-rec.js': 63488,

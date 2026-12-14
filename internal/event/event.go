@@ -216,6 +216,8 @@ type Raw struct {
 	// stores it in app_exception_stacks, not on the event row).
 	App   *App   `json:"app,omitempty"`
 	Stack string `json:"stack,omitempty"`
+	// SDK is the tracker or SDK that sent the event, <name>/<version> (CleanSDK); "" when none or invalid.
+	SDK string `json:"sdk,omitempty"`
 	// Redelivered is set by the queue consumer (not on the wire) when the message was delivered before: an earlier
 	// attempt may have written it already (ingest drops it then).
 	Redelivered bool `json:"-"`
@@ -322,7 +324,7 @@ type App struct {
 	DeviceType string `json:"device_type,omitempty"` // mobile, tablet, desktop, tv
 	// NetworkType is the connection when the event happened: wifi, cellular, ethernet, other, offline (per event).
 	NetworkType string `json:"network_type,omitempty"`
-	SDK         string `json:"sdk,omitempty"` // e.g. flutter/0.1.0
+	SDK         string `json:"sdk,omitempty"` // e.g. flutter/0.1.1; the collector stores it as Raw.SDK
 }
 
 // Brand is one entry of a Client Hints brand list.
@@ -382,6 +384,8 @@ type Event struct {
 	Platform   string
 	// NetworkType is the app's connection when the event happened (ClickHouse 00032): per event, not visit-level.
 	NetworkType string
+	// SDK is the tracker or SDK that sent the event, e.g. web/1.4.0 or flutter/0.1.1 (ClickHouse 00033): per event.
+	SDK string
 
 	Value      float64
 	DurationMS uint32

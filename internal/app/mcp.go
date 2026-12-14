@@ -65,6 +65,7 @@ func mcpOptions(cfg config.Config, pg *postgres.DB, chread *clickhouse.DB, eng *
 		Dashboards: pg, Notify: pg,
 		Orders: lim.Orders(eng.Orders), Subscriptions: lim.Subscriptions(eng.Subscriptions),
 		State: pg, Drops: dropCounts(cfg), BaseURL: cfg.BaseURL, // state and tracking tools
+		Agents: pg, // agent id and group in mcp.tool_called
 	}, nil
 }
 

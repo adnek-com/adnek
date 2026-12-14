@@ -9,6 +9,18 @@ breaking changes; they are listed under **Changed** or **Removed** with what to 
 
 ### Added
 
+- **SDK versions**: every event stores the tracker or SDK that sent it as `<name>/<version>` (ClickHouse migration
+  00033, column `sdk`): the browser tracker now sends `sdk` (`web/<version>`, about 10–30 B more per request; the
+  `adnek.js` budget is 3632 B), app SDKs their `app.sdk` (`flutter/0.1.1`), backends may send `sdk` on
+  `POST /api/v1/ingest/events`. Only values of that form are kept (at most 32 characters, the version starting with a
+  digit); others are dropped and the event kept, where an over-long `app.sdk` used to reject the event. The MCP tool
+  `verify_install` lists the versions seen (`sdk_versions`), the dimension `sdk` breaks reports down by them (an SDKs
+  card on App › Versions), and the raw events API and the data export carry it
+  ([docs/tracking/server-side.md](docs/tracking/server-side.md)). The Matomo endpoint sends no version.
+- **Cost and agent in `mcp.tool_called`**: each entry holds `read_rows` and `read_bytes` (what ClickHouse read for the
+  call's report queries) and, for an agent service account, `agent_id` and `agent_group`
+  ([docs/api-and-mcp.md](docs/api-and-mcp.md#mcp-connect-claude-chatgpt-and-other-ai-clients)).
+
 - **MCP data classes and restrictions** ([docs/api-and-mcp.md](docs/api-and-mcp.md#mcp-connect-claude-chatgpt-and-other-ai-clients)).
   Every metric and dimension now has a `class` in the catalog (`aggregate`, `visitor`, `commerce` for orders, revenue,
   refunds, products and subscriptions, `error_text` for error messages, stack traces, error types and routes). The new

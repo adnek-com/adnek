@@ -46,6 +46,7 @@ header and the override fields, as it always ignored unknown fields.
 | `uid` | string | user id, kept pseudonymised only with `consent` on sites that keep user ids |
 | `ts`, `sent` | number | event time and client send time (Unix ms); `ts` older than 24 hours is dropped |
 | `eid` | string | optional client event id, a random UUID v4 kept per event: a retry is stored once (after 30 s only with a client `ts`, [retries and duplicates](mobile-apps.md#retries-and-duplicates)) |
+| `sdk` | string | optional: your integration and its version, `<name>/<version>` such as `my-backend/2.1.0` (≤ 32 characters; the name `a-z 0-9 -`, the version starting with a digit, then letters, digits, `.`, `+`, `-`). The browser tracker sends `web/<version>`, apps `app.sdk`. Stored per event (dimension `sdk`, `verify_install`); another value is left out, the event is kept. |
 | `release`, `env` | string | exceptions only (other types ignore them): release (cut at 64 characters; apps fall back to `app.version`) and environment (lower-cased; kept only as 1–32 characters `a-z 0-9 _ -`, otherwise left out). A bad value never rejects the exception. |
 | `route` | string | exceptions, token only: route template such as `/users/:id`, cut at 200 characters |
 | `key` | string | publishable key `adkw_…` |

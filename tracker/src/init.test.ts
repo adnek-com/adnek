@@ -55,13 +55,14 @@ describe('tracker', () => {
     expect(rest).toEqual([])
     expect(early).toMatchObject({ site: 7, type: 'event', name: 'early' })
     // Without consent nothing is read from the device: no screen size, no language (the collector takes the
-    // Accept-Language header), no storage.
+    // Accept-Language header), no storage. sdk is the tracker and its version (vitest.config.ts).
     expect(pv).toEqual({
       site: 7,
       type: 'pageview',
       url: location.href,
       title: 'Home',
       consent: false,
+      sdk: 'web/0.0.0-test',
     })
     expect(localStorage.length).toBe(0)
   })

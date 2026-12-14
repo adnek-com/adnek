@@ -37,9 +37,12 @@ func TestErrorTrackingMigrationsIntegration(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = db.Close() })
-	// This writer also writes 00032's column (the previous release wrote without it); 00032 adds it IF NOT EXISTS.
-	if err := db.Conn.Exec(ctx, "ALTER TABLE events ADD COLUMN network_type LowCardinality(String)"); err != nil {
-		t.Fatal(err)
+	// This writer also writes the columns of 00032 and 00033 (the previous release wrote without them); both migrations
+	// add them IF NOT EXISTS.
+	for _, col := range []string{"network_type", "sdk"} {
+		if err := db.Conn.Exec(ctx, "ALTER TABLE events ADD COLUMN "+col+" LowCardinality(String)"); err != nil {
+			t.Fatal(err)
+		}
 	}
 
 	day := time.Date(2026, 11, 2, 10, 0, 0, 0, time.UTC)

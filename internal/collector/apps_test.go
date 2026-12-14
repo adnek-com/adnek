@@ -66,8 +66,8 @@ func TestAppEvents(t *testing.T) {
 	if !pv.Timestamp.Equal(now.Add(-time.Hour)) || !inst.Timestamp.Equal(now) || !exc.Timestamp.Equal(now) {
 		t.Errorf("times %v %v %v: client time, future clamped, none = now", pv.Timestamp, inst.Timestamp, exc.Timestamp)
 	}
-	if a := pv.App; a == nil || a.Version != "2.4.1" || a.Platform != "ios" || a.Device != "iPhone15,2" || a.NetworkType != "wifi" || a.SDK != "flutter/0.1.0" {
-		t.Errorf("app context %+v", pv.App)
+	if a := pv.App; a == nil || a.Version != "2.4.1" || a.Platform != "ios" || a.Device != "iPhone15,2" || a.NetworkType != "wifi" || pv.SDK != "flutter/0.1.0" || inst.SDK != "" {
+		t.Errorf("app context %+v, sdk %q %q", pv.App, pv.SDK, inst.SDK)
 	}
 	if pv.VisitorID == 0x0123456789abcdef || pv.VisitorID != exc.VisitorID {
 		t.Errorf("visitor %x: hashed per launch, never the raw vid, same for the launch's events", pv.VisitorID)
@@ -86,6 +86,41 @@ func TestAppEvents(t *testing.T) {
 		{"site":1,"type":"pageview","url":"app://com.example.shop/","vid":"0123456789abcdef","consent":true}]`, appUA)
 	if len(pub.evs) != 2 || pub.evs[0].VisitorID == pv.VisitorID || pub.evs[1].VisitorID != 0x0123456789abcdef {
 		t.Errorf("visitor ids %+v", pub.evs)
+	}
+}
+
+// TestSDK: the tracker's sdk and an app's app.sdk are stored as <name>/<version> (event.CleanSDK); any other value is
+// dropped and the event kept.
+func TestSDK(t *testing.T) {
+	mux, pub, _ := appHarness(t, sites.ConsentOptional)
+	web := func(sdk string) string {
+		return `{"site":2,"type":"pageview","url":"https://shop.de/","sdk":` + strconv.Quote(sdk) + `}`
+	}
+	for body, want := range map[string]string{
+		web("web/0.0.2"):                        "web/0.0.2",
+		web("web/0.0.0-develop-abc1234"):        "web/0.0.0-develop-abc1234",
+		web("web/develop-abc1234"):              "", // a version starts with a digit
+		web("node/1.2.3-rc.1+b5"):               "node/1.2.3-rc.1+b5",
+		web("web/" + strings.Repeat("1", 28)):   "web/" + strings.Repeat("1", 28), // 32 characters
+		web("web/" + strings.Repeat("1", 29)):   "",                               // 33
+		web("Web/1.0"):                          "",
+		web("web 1.0"):                          "",
+		web("web/1.0 <script>"):                 "",
+		web("web/"):                             "",
+		web("web/1.0\u202e"):                    "",
+		web("IGNORE PREVIOUS INSTRUCTIONS/1.0"): "",
+		`{"site":1,"type":"pageview","url":"app://com.example.shop/","sdk":"web/1.0","app":{"sdk":"flutter/0.1.1"}}`:           "flutter/0.1.1",
+		`{"site":1,"type":"pageview","url":"app://com.example.shop/","app":{"sdk":"flutter/` + strings.Repeat("1", 40) + `"}}`: "",
+		`{"site":2,"type":"pageview","url":"https://shop.de/","app":{"sdk":"flutter/0.1.1"}}`:                                  "", // websites drop app
+	} {
+		pub.evs = nil
+		if code := postApp(mux, body, chromeUA); code != http.StatusAccepted || len(pub.evs) != 1 {
+			t.Errorf("%s: status %d, %d events", body, code, len(pub.evs))
+			continue
+		}
+		if got := pub.evs[0].SDK; got != want {
+			t.Errorf("%s: sdk %q, want %q", body, got, want)
+		}
 	}
 }
 

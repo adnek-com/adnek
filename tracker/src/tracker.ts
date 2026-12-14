@@ -4,6 +4,8 @@
 type Opts = { value?: unknown; props?: unknown }
 type Payload = { type: string; [field: string]: unknown }
 type Rec = Record<string, unknown>
+// The tracker and its version, e.g. web/1.4.0 (scripts/build.mjs and vitest.config.ts define it).
+declare const __ADNEK_SDK__: string
 type Command = ((...args: unknown[]) => void) & {
   q?: ArrayLike<unknown>[]
   l?: 1
@@ -221,6 +223,7 @@ export function init(cfg?: Record<string, string>): void {
       uid: vid && uid,
       screen: vid && `${screen.width}x${screen.height}`,
       lang: vid && navigator.language,
+      sdk: __ADNEK_SDK__,
     })
     if (dq) return void dq.push([api, body, ev.type])
     if (navigator.sendBeacon?.(api, new Blob([body], { type: 'text/plain' }))) return

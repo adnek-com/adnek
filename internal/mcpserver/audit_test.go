@@ -165,6 +165,58 @@ func TestToolCalled(t *testing.T) {
 	}
 }
 
+type fakeAgents map[int64]iam.ServiceAccount
+
+func (f fakeAgents) ServiceAccountByID(_ context.Context, orgID uint32, id int64) (iam.ServiceAccount, error) {
+	if sa, ok := f[id]; ok && sa.OrgID == orgID {
+		return sa, nil
+	}
+	return iam.ServiceAccount{}, iam.ErrNotFound
+}
+
+// costEngine reads 7 rows and 700 bytes per query, as ClickHouse's progress reports them to the call's Cost.
+type costEngine struct{ fakeEngine }
+
+func (e *costEngine) Run(ctx context.Context, s semantic.Scope, q semantic.Query) (*semantic.Result, error) {
+	if c := semantic.CostOf(ctx); c != nil {
+		c.Add(7, 700)
+	}
+	return e.fakeEngine.Run(ctx, s, q)
+}
+
+// TestToolCalledAgentAndCost: an agent's calls name the agent and its group (concept §6.8), and every entry carries
+// what the call's queries read; other credentials get no agent fields.
+func TestToolCalledAgentAndCost(t *testing.T) {
+	sink := &auditSink{}
+	agents := fakeAgents{5: {ID: 5, OrgID: 1, Kind: "agent", Group: "paperclip"}}
+	srv := httptest.NewServer(Handler(Options{Sites: fakeSites{1: {{ID: 1, OrgID: 1}}}, Engine: &costEngine{},
+		Auth: auth.New(policyVerifier{}, nil), Audit: &audit.Writer{Store: sink}, Agents: agents}))
+	t.Cleanup(srv.Close)
+	q := map[string]any{"site_ids": []int{1}, "from": "2026-01-01", "to": "2026-01-31", "metrics": []string{"visitors"}}
+	for _, c := range []struct {
+		tok, group string
+		agent      bool
+	}{{"sat-write", "paperclip", true}, {"pat-write", "", false}} {
+		call(t, connect(t, srv.URL, c.tok), "query", q)
+		ev := sink.calls()
+		if len(ev) != 1 {
+			t.Fatalf("%s: %d entries", c.tok, len(ev))
+		}
+		d := ev[0].Details
+		if d["read_rows"] != uint64(7) || d["read_bytes"] != uint64(700) {
+			t.Errorf("%s: cost %v rows, %v bytes, want 7 and 700", c.tok, d["read_rows"], d["read_bytes"])
+		}
+		if _, ok := d["agent_id"]; ok != c.agent || (c.agent && (d["agent_id"] != int64(5) || d["agent_group"] != c.group)) {
+			t.Errorf("%s: agent fields %v %v", c.tok, d["agent_id"], d["agent_group"])
+		}
+	}
+	agents[5] = iam.ServiceAccount{ID: 5, OrgID: 1, Kind: "integration"}
+	call(t, connect(t, srv.URL, "sat-write"), "list_sites", map[string]any{})
+	if ev := sink.calls(); len(ev) != 1 || ev[0].Details["agent_id"] != nil || ev[0].Details["read_rows"] != uint64(0) {
+		t.Errorf("integration service account: %+v", ev)
+	}
+}
+
 // TestToolCalledRequestID: a proxy's X-Request-Id is kept (and echoed), other values are replaced.
 func TestToolCalledRequestID(t *testing.T) {
 	sink := &auditSink{}

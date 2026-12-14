@@ -85,7 +85,7 @@ with the BigQuery Data Transfer Service for Amazon S3.
 `content_interaction`, `app_install`, `app_update`, `exception`), `name`, `url`, `path`, `host`, `title`, `referrer`,
 `referrer_host`, `channel`, `utm_source`, `utm_medium`, `utm_campaign`, `utm_term`, `utm_content`, `country`, `region`,
 `city`, `device_type`, `device_model`, `os`, `os_version`, `browser`, `browser_version`, `screen`, `language`, `value`,
-`duration_ms`, `revenue`, `order_id`, `currency`, `app_version`, `app_build`, `platform`, `network_type`, `props` (event properties and
+`duration_ms`, `revenue`, `order_id`, `currency`, `app_version`, `app_build`, `platform`, `network_type`, `sdk`, `props` (event properties and
 custom dimensions). No IP address or user agent is ever stored, so none is exported.
 
 **visits.ndjson.gz**: `id` (the `visit_id` of its events), `site_id`, `visitor_id` (`null` without visitor IDs),

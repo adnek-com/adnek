@@ -8463,6 +8463,10 @@
           "screen": {
             "type": "string"
           },
+          "sdk": {
+            "description": "Tracker or SDK that sent the event, e.g. web/1.4.0 or flutter/0.1.1; empty when none was sent.",
+            "type": "string"
+          },
           "site_id": {
             "format": "int32",
             "minimum": 0,
@@ -8563,6 +8567,7 @@
           "app_build",
           "platform",
           "network_type",
+          "sdk",
           "props"
         ],
         "type": "object"
@@ -13006,6 +13011,10 @@
           "screen": {
             "description": "Screen size, e.g. 1920x1080.",
             "pattern": "^[0-9]{1,5}x[0-9]{1,5}$",
+            "type": "string"
+          },
+          "sdk": {
+            "description": "Tracker or SDK that sent the event, \u003cname\u003e/\u003cversion\u003e such as web/1.4.0: at most 32 characters, the name a-z, 0-9 and -, the version a digit, then letters, digits, ., + and -. App SDKs send it as app.sdk. Another value is left out; the event is kept.",
             "type": "string"
           },
           "sent": {

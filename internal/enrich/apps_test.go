@@ -44,10 +44,10 @@ func TestEnrichApp(t *testing.T) {
 	}
 	ev := e.Enrich(event.Raw{Type: event.TypeException, Name: "StateError", URL: "app://com.example.shop/checkout",
 		UserAgent: "adnek-flutter/0.1.0 (iOS 18.1; iPhone15,2) com.example.shop/2.4.1", Stack: "#0 pay (pay.dart:1:1)",
-		Props: map[string]string{"message": "x", "fatal": "1"},
-		App:   &event.App{Version: "2.4.1", Build: "412", Platform: "ios", OS: "iOS", OSVersion: "18.1", Device: "iPhone15,2", DeviceType: "mobile", NetworkType: "cellular"}})
+		Props: map[string]string{"message": "x", "fatal": "1"}, SDK: "flutter/0.1.0",
+		App: &event.App{Version: "2.4.1", Build: "412", Platform: "ios", OS: "iOS", OSVersion: "18.1", Device: "iPhone15,2", DeviceType: "mobile", NetworkType: "cellular"}})
 	if ev.AppVersion != "2.4.1" || ev.AppBuild != "412" || ev.Platform != "ios" || ev.OS != "iOS" || ev.OSVersion != "18.1" ||
-		ev.DeviceModel != "iPhone15,2" || ev.DeviceType != "mobile" || ev.NetworkType != "cellular" || ev.Browser != "" || ev.BrowserVersion != "" {
+		ev.DeviceModel != "iPhone15,2" || ev.DeviceType != "mobile" || ev.NetworkType != "cellular" || ev.SDK != "flutter/0.1.0" || ev.Browser != "" || ev.BrowserVersion != "" {
 		t.Errorf("app context not applied: %+v", ev)
 	}
 	if ev.Host != "com.example.shop" || ev.Path != "/checkout" || ev.Stack == "" || ev.Props["fingerprint"] != ExceptionFingerprint("StateError", ev.Stack) {

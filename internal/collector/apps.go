@@ -98,7 +98,7 @@ func validateApp(site sites.Site, p *payload) error {
 			v    *string
 			max  int
 		}{{"version", &a.Version, maxAppField}, {"build", &a.Build, maxAppField}, {"os", &a.OS, maxAppField},
-			{"os_version", &a.OSVersion, maxAppField}, {"device", &a.Device, maxAppDevice}, {"sdk", &a.SDK, maxAppField}} {
+			{"os_version", &a.OSVersion, maxAppField}, {"device", &a.Device, maxAppDevice}} { // sdk: event.CleanSDK (collector.go)
 			*f.v = strings.TrimSpace(stripInvisible(*f.v, false))
 			if utf8.RuneCountInString(*f.v) > f.max {
 				return fmt.Errorf("app.%s must be at most %d characters", f.name, f.max)

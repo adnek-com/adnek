@@ -6379,6 +6379,8 @@ export interface components {
              */
             revenue: number;
             screen: string;
+            /** @description Tracker or SDK that sent the event, e.g. web/1.4.0 or flutter/0.1.1; empty when none was sent. */
+            sdk: string;
             /** Format: int32 */
             site_id: number;
             title: string;
@@ -8079,6 +8081,8 @@ export interface components {
             route?: string;
             /** @description Screen size, e.g. 1920x1080. */
             screen?: string;
+            /** @description Tracker or SDK that sent the event, <name>/<version> such as web/1.4.0: at most 32 characters, the name a-z, 0-9 and -, the version a digit, then letters, digits, ., + and -. App SDKs send it as app.sdk. Another value is left out; the event is kept. */
+            sdk?: string;
             /**
              * Format: int64
              * @description Client clock at send time (Unix milliseconds): corrects ts for a device clock that is off. Ignored with an ingest token.

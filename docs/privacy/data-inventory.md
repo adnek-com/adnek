@@ -69,6 +69,7 @@ worker copies them from the visit's first event.
 | `screen` | Screen size such as `1920x1080` (visit-level) | Only with consent |
 | `language` | Browser language such as `de-DE` (visit-level) | With consent `navigator.language`, otherwise the first tag of `Accept-Language` |
 | `ai_agent` | Host of an AI agent that loaded the page for a person (`chatgpt.com`), or empty | The request's `Signature-Agent` header (signed AI agents); not visit-level |
+| `sdk` | The tracker or SDK and its version that sent the event, such as `web/0.0.2` or `flutter/0.1.1`, or empty | Sent by the tracker (`sdk`) or an app SDK (`app.sdk`); kept only as `<name>/<version>` (at most 32 characters); describes the software, not the visitor or device; not visit-level |
 | `value` | Number the website sent with an event | Tracker |
 | `duration_ms` | Engaged (visible) time of a page | `page_engagement` events |
 | `props` | Custom properties the website sent (at most 30 per event), plus adnek's own: internal search (`search`, `search_cat`, `search_count`), content tracking (`content_*`), form and media analytics (`action`, `last`, `f.<field>`, `progress`, `mid`, `kind`, `title`, `length`, `pauses`, `seeks`: field names and timings, never field values), Web Vitals (`lcp`, `inp`, `cls`, `fcp`, `ttfb`), `status=404` | What the website or app sends; see [properties](#4-properties-and-personal-data) |

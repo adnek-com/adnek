@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"net/http"
 	"reflect"
 	"time"
@@ -17,12 +18,15 @@ import (
 	"github.com/adnek-com/adnek/internal/audit"
 	"github.com/adnek-com/adnek/internal/authz"
 	"github.com/adnek-com/adnek/internal/iam"
+	"github.com/adnek-com/adnek/internal/semantic"
 )
 
 // The mcp.tool_called audit entry (concept §6.8): one per tools/call, reads included, written by auditCalls (and by
 // scopeGate for calls it refuses). It is one synchronous INSERT through the existing audit writer, like every other
 // audit event: no batching or sampling, so no call goes unlogged; a failed write is logged and never fails the call.
 // The entry is small (no result data, arguments only as a keyed hash except the redacted arguments of write tools).
+// Its cost, read_rows and read_bytes, sums the ClickHouse progress of the semantic engine's queries of the call
+// (semantic.WithCost); reads outside the engine (the cached activity of the state tools, Postgres) count 0.
 
 // ToolCalledAction is the audit action of every MCP tool call.
 const ToolCalledAction = "mcp.tool_called"
@@ -101,6 +105,7 @@ func (t tools) auditCalls(next mcp.MethodHandler) mcp.MethodHandler {
 		}
 		note := &callNote{}
 		start := time.Now()
+		ctx, _ = semantic.WithCost(ctx) // what the call's ClickHouse queries read, for toolCalled
 		res, err := next(context.WithValue(ctx, callKey{}, note), method, req)
 		outcome := audit.Success
 		if tr, ok := res.(*mcp.CallToolResult); err != nil || (ok && tr.IsError) {
@@ -133,8 +138,12 @@ func (t tools) toolCalled(ctx context.Context, ti *mcpauth.TokenInfo, name strin
 	if where.SiteID != 0 {
 		where.SiteIDs = append(where.SiteIDs, where.SiteID)
 	}
+	readRows, readBytes := semantic.CostOf(ctx).Read()
 	details := map[string]any{"tool": name, "args_hash": t.argsHash(p.OrgID, args), "rows": rows,
-		"duration_ms": took.Milliseconds(), "via": p.Via}
+		"duration_ms": took.Milliseconds(), "via": p.Via, "read_rows": readRows, "read_bytes": readBytes}
+	if id, group, ok := t.agent(ctx, p); ok {
+		details["agent_id"], details["agent_group"] = id, group
+	}
 	if s := specs[name]; s != nil {
 		details["class"] = s.Class
 		if s.write() {
@@ -149,6 +158,25 @@ func (t tools) toolCalled(ctx context.Context, ti *mcpauth.TokenInfo, name strin
 		e.SiteID = where.SiteIDs[0]
 	}
 	t.audit(ctx, p, e)
+}
+
+// AgentStore finds a service account (internal/storage/postgres).
+type AgentStore interface {
+	ServiceAccountByID(ctx context.Context, orgID uint32, id int64) (iam.ServiceAccount, error)
+}
+
+// agent returns the id and group of p's service account when it is an agent (kind agent, MCP concept §5).
+// ponytail: one primary-key lookup per agent call; carry kind and group on the principal (VerifyToken) if it shows.
+func (t tools) agent(ctx context.Context, p authz.Principal) (int64, string, bool) {
+	if p.Kind != authz.KindServiceAccount || t.o.Agents == nil {
+		return 0, "", false
+	}
+	sa, err := t.o.Agents.ServiceAccountByID(authz.WithTenant(ctx, p.OrgID), p.OrgID, p.ServiceAccountID)
+	if err != nil {
+		slog.WarnContext(ctx, "mcp.tool_called: service account", "err", err)
+		return 0, "", false
+	}
+	return sa.ID, sa.Group, sa.Kind == "agent"
 }
 
 // argsHash identifies equal arguments (keys sorted) without storing them: keyed per org when the server has an id

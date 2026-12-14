@@ -326,7 +326,7 @@ var registry = []*ToolSpec{
 	{Name: "verify_install", Title: "Verify a tracking install", Description: verifyInstallDescription, Perm: authz.SitesRead,
 		Class: ClassAggregate, Toolset: ToolsetTracking, Annotations: readOnly, Phase: "P1",
 		// expected.name echoes the caller's own names; codes are checked against fixed lists or a version pattern.
-		Trusted: []string{"counted_from", "expected", "platforms", "app_versions", "drops_last_hour", "hints"},
+		Trusted: []string{"counted_from", "expected", "platforms", "app_versions", "sdk_versions", "drops_last_hour", "hints"},
 		bind:    bind(tools.verifyInstall)},
 }
 

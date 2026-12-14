@@ -381,6 +381,7 @@ const UNKNOWN_DIMENSIONS = new Set([
   'screen',
   'language',
   'network_type',
+  'sdk',
 ])
 
 /** Human label for a dimension value (T10): empty values never show as "(none)". */

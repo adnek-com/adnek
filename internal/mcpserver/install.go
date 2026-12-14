@@ -15,6 +15,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/adnek-com/adnek/internal/authz"
+	"github.com/adnek-com/adnek/internal/event"
 	"github.com/adnek-com/adnek/internal/semantic"
 	"github.com/adnek-com/adnek/internal/sites"
 )
@@ -86,13 +87,14 @@ type VerifyInstallOutput struct {
 	Expected    []ExpectedEvent `json:"expected"`
 	Platforms   []CodeCount     `json:"platforms,omitempty" doc:"Apps: ios, android, web, macos, windows, linux."`
 	AppVersions []CodeCount     `json:"app_versions,omitempty" doc:"Apps: app versions in plain version form (others count as other)."`
+	SDKVersions []CodeCount     `json:"sdk_versions" doc:"Tracker or SDK and version that sent the events, e.g. web/1.4.0 or flutter/0.1.1; events without one are left out."`
 	Drops       Drops           `json:"drops_last_hour"`
 	Hints       []string        `json:"hints"`
 }
 
 const (
 	getTrackingSetupDescription = `What to add to a project so a website or app reports to adnek: the tracking endpoint, the site's own snippet (with its consent mode, features and hosts; for apps the SDK setup), install steps with code for the platform (html, npm @adnek/tracker, nextjs, react, vue, flutter, android, ios, react_native), consent notes, and the publishable keys (adkw_…) by name and last four characters. A key is public by design but shown in full only once, when a person creates it in the UI (settings_url): this tool never creates or shows one; keys are needed only when accept_without_key is false. After integrating, send a test event with a unique name and call verify_install with it as marker.`
-	verifyInstallDescription    = `Check that a tracking integration works: counts of visits, pageviews and custom events since a time (default one hour ago), whether your marker event arrived (marker_seen), a count per expected event name, for apps the platforms and app versions seen, the events the collector dropped in the last hour by reason (codes such as host, consent, dnt, bot_automation, no_key) and hints what to fix. Counts, booleans and codes only: no page, title or other text sent by visitors. Data appears a few seconds after it is sent; call again after a fix. The SDK version is not stored.`
+	verifyInstallDescription    = `Check that a tracking integration works: counts of visits, pageviews and custom events since a time (default one hour ago), whether your marker event arrived (marker_seen), a count per expected event name, for apps the platforms and app versions seen, the tracker or SDK versions that sent events (sdk_versions, e.g. web/1.4.0, flutter/0.1.1), the events the collector dropped in the last hour by reason (codes such as host, consent, dnt, bot_automation, no_key) and hints what to fix. Counts, booleans and codes only: no page, title or other text sent by visitors. Data appears a few seconds after it is sent; call again after a fix.`
 )
 
 var setupPlatforms = []string{"html", "npm", "nextjs", "react", "vue", "flutter", "android", "ios", "react_native"}
@@ -363,6 +365,18 @@ func (t tools) verifyInstall(ctx context.Context, req *mcp.CallToolRequest, in V
 		seen := byName[in.Marker] > 0
 		out.MarkerSeen, out.MarkerCount = &seen, byName[in.Marker]
 	}
+	res, err = t.hourly(ctx, s, since, []string{"visits"}, []string{"sdk"})
+	if err != nil {
+		return nil, VerifyInstallOutput{}, err
+	}
+	sdks := map[string]int64{}
+	for _, row := range res.Rows {
+		// The collector stores only valid values; checked again, as this text reaches the model.
+		if v := event.CleanSDK(rowString(row, 1)); len(row) == 3 && inRange(row) && v != "" {
+			sdks[v] += int64(num(row[2]))
+		}
+	}
+	out.SDKVersions = codeCounts(sdks)
 	if s.Kind == sites.KindApp {
 		res, err := t.hourly(ctx, s, since, []string{"visits"}, []string{"platform", "app_version"})
 		if err != nil {
