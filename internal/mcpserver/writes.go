@@ -77,12 +77,25 @@ type WriteResult struct {
 	ApprovalURL  string         `json:"approval_url,omitempty" jsonschema:"Give this link to the user: the approval page in adnek (they sign in there)."`
 	Result       any            `json:"result,omitempty" jsonschema:"done: the API's answer, e.g. the created object."`
 	Replayed     bool           `json:"replayed,omitempty" jsonschema:"true: an earlier call with the same client_ref already did this; nothing changed now."`
+	// apply_config_plan: the diff of each change and, once it ran, the outcome of each.
+	Changes []approval.Diff `json:"changes,omitempty" jsonschema:"apply_config_plan: adnek's diff of each change, in plan order."`
+	Items   []PlanItem      `json:"items,omitempty" jsonschema:"apply_config_plan after running: the outcome of each change, in plan order."`
+}
+
+// PlanItem is the outcome of one change of apply_config_plan.
+type PlanItem struct {
+	Tool   string `json:"tool"`
+	Status string `json:"status" jsonschema:"done, failed (error says why) or not_run (an earlier change failed, so this one did not run)."`
+	Result any    `json:"result,omitempty"`
+	Error  string `json:"error,omitempty"`
 }
 
 // writeResultTrusted / writeResultUntrusted mark the strings of WriteResult (registry Trusted / Untrusted).
 var (
-	writeResultTrusted   = []string{"status", "tier", "confirm_token", "approval_id", "approval_url", "diff.action", "diff.object"}
-	writeResultUntrusted = []string{"summary", "diff.label", "diff.fields", "result"} // names and values written by members
+	writeResultTrusted = []string{"status", "tier", "confirm_token", "approval_id", "approval_url", "diff.action", "diff.object",
+		"changes.action", "changes.object", "items.tool", "items.status"}
+	// names and values written by members
+	writeResultUntrusted = []string{"summary", "diff.label", "diff.fields", "result", "changes.label", "changes.fields", "items.error"}
 )
 
 // plan is what a write tool resolves its arguments to.
@@ -90,7 +103,16 @@ type plan struct {
 	tier    Tier
 	orgID   uint32
 	summary string
-	change  approval.Change // Perm, Destructive, Diff and Requests; Tool and Args are set by the machinery
+	change  approval.Change   // Perm, Destructive, Diff and Requests; Tool and Args are set by the machinery
+	batch   []approval.Change // apply_config_plan: its items (Tool and Args set), instead of change
+}
+
+// changes are the changes of pl: its one change, or the items of a plan.
+func (pl plan) changes() []approval.Change {
+	if pl.batch != nil {
+		return pl.batch
+	}
+	return []approval.Change{pl.change}
 }
 
 // planner resolves a write tool's raw arguments for p (propose plans the changes of a proposal through it).
@@ -164,13 +186,25 @@ func effectiveTier(base Tier, p authz.Principal) Tier {
 
 // write releases and runs a planned call of tool s.
 func (t tools) write(ctx context.Context, req *mcp.CallToolRequest, p authz.Principal, s *ToolSpec, opts WriteOptions, pl plan) (*mcp.CallToolResult, WriteResult, error) {
-	if !authz.Covers(p.Policies[pl.orgID].MCPScopeCeiling, s.Perm) { // every change of the tool, also private ones
-		return nil, WriteResult{}, errWritesOff
-	}
 	args := callArgs(req.Params.Arguments)
-	pl.change.Tool, pl.change.Args = s.Name, args
+	if pl.batch == nil {
+		pl.change.Tool, pl.change.Args = s.Name, args
+	}
+	changes := pl.changes()
+	for _, c := range changes { // every change of the tool, also private ones
+		if !authz.Covers(p.Policies[pl.orgID].MCPScopeCeiling, specs[c.Tool].Perm) {
+			return nil, WriteResult{}, errWritesOff
+		}
+	}
 	tier := effectiveTier(pl.tier, p)
-	res := WriteResult{Status: "dry_run", Tier: "T" + strconv.Itoa(int(tier)), Summary: pl.summary, Diff: &pl.change.Diff}
+	res := WriteResult{Status: "dry_run", Tier: "T" + strconv.Itoa(int(tier)), Summary: pl.summary}
+	if pl.batch == nil {
+		res.Diff = &pl.change.Diff
+	} else {
+		for _, c := range changes {
+			res.Changes = append(res.Changes, c.Diff)
+		}
+	}
 	if opts.DryRun {
 		return nil, res, nil
 	}
@@ -226,13 +260,18 @@ func (t tools) write(ctx context.Context, req *mcp.CallToolRequest, p authz.Prin
 			return tr, out, err
 		}
 	case T2:
-		out, err := t.requestApproval(ctx, p, approval.KindChange, pl.orgID, pl.summary, "", nil, []approval.Change{pl.change}, res)
+		out, err := t.requestApproval(ctx, p, approval.KindChange, pl.orgID, pl.summary, "", nil, changes, res)
 		if err == nil {
 			finish(out)
 		}
 		return nil, out, err
 	case T3:
 		return nil, WriteResult{}, errors.New("this change is only possible in the adnek web UI")
+	}
+	if pl.batch != nil {
+		out := t.dispatchPlan(ctx, p, changes, res)
+		finish(out) // also a partial run: repeating it must not change twice
+		return nil, out, nil
 	}
 	out, err := t.dispatch(ctx, p, pl.change, res)
 	if err == nil {
@@ -243,38 +282,69 @@ func (t tools) write(ctx context.Context, req *mcp.CallToolRequest, p authz.Prin
 
 // dispatch runs the requests of change as p (api.Dispatch) and returns res with status done and the last answer.
 func (t tools) dispatch(ctx context.Context, p authz.Principal, change approval.Change, res WriteResult) (WriteResult, error) {
+	v, err := t.runChange(ctx, p, change)
+	if err != nil {
+		return WriteResult{}, err
+	}
+	res.Status, res.Result = "done", v
+	return res, nil
+}
+
+// dispatchPlan runs the changes of a plan in order and stops at the first failure: res lists each change as done,
+// failed or not_run, and status done only when all ran (failed otherwise; the REST API has no transactions across
+// requests, so the changes before a failure stay).
+func (t tools) dispatchPlan(ctx context.Context, p authz.Principal, changes []approval.Change, res WriteResult) WriteResult {
+	res.Status = "done"
+	for _, c := range changes {
+		it := PlanItem{Tool: c.Tool, Status: "not_run"}
+		if res.Status == "done" {
+			v, err := t.runChange(ctx, p, c)
+			it.Status, it.Result = "done", v
+			if err != nil {
+				it.Status, it.Error, res.Status = "failed", err.Error(), "failed"
+				res.Summary += fmt.Sprintf(" — change %d (%s) failed: %s; the changes before it ran, the ones after it did not.",
+					len(res.Items)+1, c.Tool, err.Error())
+			}
+		}
+		res.Items = append(res.Items, it)
+	}
+	return res
+}
+
+// runChange runs the requests of change as p (api.Dispatch) and returns the last answer.
+func (t tools) runChange(ctx context.Context, p authz.Principal, change approval.Change) (any, error) {
 	client, _ := ctx.Value(clientCtxKey{}).(iam.Client)
+	var out any
 	for _, rq := range change.Requests {
 		d, err := api.Dispatch(ctx, t.o.API, p, client, rq.Method, rq.Path, rq.Body)
 		if err != nil {
 			slog.ErrorContext(ctx, "dispatch", "tool", change.Tool, "err", err)
-			return WriteResult{}, errors.New("the change failed")
+			return nil, errors.New("the change failed")
 		}
 		switch {
 		case d.Status == http.StatusUnauthorized || d.Status == http.StatusForbidden || d.Status == http.StatusNotFound:
-			return WriteResult{}, deniedError(d.Problem())
+			return nil, deniedError(d.Problem())
 		case d.Status >= 500:
-			return WriteResult{}, errors.New("the change failed: " + d.Problem())
+			return nil, errors.New("the change failed: " + d.Problem())
 		case !d.OK():
-			return WriteResult{}, errors.New(d.Problem()) // validation and conflicts: the model can fix them
+			return nil, errors.New(d.Problem()) // validation and conflicts: the model can fix them
 		}
-		res.Result = nil
+		out = nil
 		if len(d.Body) > 0 {
 			var v any
 			if err := json.Unmarshal(d.Body, &v); err == nil {
-				res.Result = v
+				out = v
 			}
 		}
 	}
-	res.Status = "done"
-	return res, nil
+	return out, nil
 }
 
 // confirm handles a T1 call. done false: the call is confirmed (a valid confirm_token, or an accepted elicitation)
 // and runs. Else it returns the answer: confirmation_required with a new token, an elicitation form for clients that
 // support multi-round-trip requests (MCP 2026-07-28), or an error (bad, expired or used token, declined form).
 func (t tools) confirm(ctx context.Context, req *mcp.CallToolRequest, p authz.Principal, s *ToolSpec, pl plan, res WriteResult) (bool, *mcp.CallToolResult, WriteResult, error) {
-	argsHash := hashArgs(pl.change.Args)
+	argsHash := hashArgs(callArgs(req.Params.Arguments))
 	var opts WriteOptions
 	_ = json.Unmarshal(req.Params.Arguments, &opts)
 	token := opts.ConfirmToken

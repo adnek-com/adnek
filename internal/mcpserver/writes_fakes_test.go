@@ -10,6 +10,7 @@ import (
 
 	"github.com/adnek-com/adnek/internal/api"
 	"github.com/adnek-com/adnek/internal/approval"
+	"github.com/adnek-com/adnek/internal/semantic"
 	"github.com/adnek-com/adnek/internal/sites"
 )
 
@@ -270,10 +271,36 @@ func (*memSiteWriter) UpdateSite(_ context.Context, _ uint32, n sites.Site) (sit
 }
 func (*memSiteWriter) DeleteSite(context.Context, uint32, uint32) error { return nil }
 
-// reportStore serves annotations from a fakeExplore; the other methods are not used by the write tools.
+// reportStore serves annotations from a fakeExplore and saved reports from a memConfig; the other methods are not
+// used by the write tools.
 type reportStore struct {
 	api.ReportStore
-	ex *fakeExplore
+	ex  *fakeExplore
+	cfg *memConfig
+}
+
+func (r reportStore) ListCustomReports(ctx context.Context, orgID, siteID uint32, o sites.Owner) ([]sites.CustomReport, error) {
+	return r.cfg.ListCustomReports(ctx, orgID, siteID, o)
+}
+
+func (r reportStore) GetCustomReport(ctx context.Context, id int64) (sites.CustomReport, error) {
+	return r.cfg.GetCustomReport(ctx, id)
+}
+
+func (r reportStore) CreateCustomReport(ctx context.Context, c sites.CustomReport) (sites.CustomReport, error) {
+	return r.cfg.CreateCustomReport(ctx, c)
+}
+
+func (r reportStore) UpdateCustomReport(ctx context.Context, c sites.CustomReport) (sites.CustomReport, error) {
+	return r.cfg.UpdateCustomReport(ctx, c)
+}
+
+func (r reportStore) DeleteCustomReport(ctx context.Context, orgID uint32, id int64) error {
+	return r.cfg.DeleteCustomReport(ctx, orgID, id)
+}
+
+func (r reportStore) GroupsByIDs(context.Context, []uint32) (map[uint32][]uint32, error) {
+	return nil, nil
 }
 
 func (r reportStore) CreateAnnotation(ctx context.Context, a sites.Annotation) (sites.Annotation, error) {
@@ -287,6 +314,7 @@ type writeDeps struct {
 	goals     *memGoals
 	segments  *memSegments
 	siteW     *memSiteWriter
+	cfg       *memConfig
 	api       http.Handler
 }
 
@@ -299,13 +327,33 @@ func withWrites(o Options) (Options, *writeDeps) {
 		ex = &fakeExplore{}
 	}
 	d := &writeDeps{writes: &memWrites{}, approvals: &memApprovals{}, goals: &memGoals{}, segments: &memSegments{},
-		siteW: &memSiteWriter{sites: fs}}
+		siteW: &memSiteWriter{sites: fs}, cfg: &memConfig{}}
 	mux := http.NewServeMux()
-	api.Register(mux, api.Options{Sites: fs, Audit: o.Audit, BaseURL: "https://adnek.test",
-		CustomReports: reportStore{ex: ex},
-		Goals:         d.goals, Segments: d.segments, SiteWriter: d.siteW})
+	api.Register(mux, api.Options{Sites: fs, Audit: o.Audit, BaseURL: "https://adnek.test", Catalog: semantic.DefaultCatalog(),
+		CustomReports: reportStore{ex: ex, cfg: d.cfg},
+		Goals:         d.goals, Segments: d.segments, SiteWriter: d.siteW,
+		Dashboards: d.cfg, Funnels: d.cfg, CalcMetrics: d.cfg, Tracking: d.cfg, SiteKeys: d.cfg, Privacy: d.cfg, AuditLog: d.cfg,
+		Exception: o.Exception, ErrorStates: o.ErrorStates})
 	d.api = mux
 	o.API, o.Writes, o.Approvals, o.Goals, o.Segments = mux, d.writes, d.approvals, d.goals, d.segments
+	if o.Dashboards == nil {
+		o.Dashboards = d.cfg
+	}
+	if o.Funnels == nil {
+		o.Funnels = d.cfg
+	}
+	if o.CalcMetrics == nil {
+		o.CalcMetrics = d.cfg
+	}
+	if o.Dimensions == nil {
+		o.Dimensions = d.cfg
+	}
+	if o.State == nil {
+		o.State = d.cfg
+	}
+	if o.Explore == nil {
+		o.Explore = cfgExplore{fakeExplore: ex, cfg: d.cfg}
+	}
 	if o.BaseURL == "" {
 		o.BaseURL = "https://adnek.test"
 	}

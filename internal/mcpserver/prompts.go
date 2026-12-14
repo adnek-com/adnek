@@ -23,10 +23,10 @@ var prompts = []prompt{
 			{Name: "platform", Description: "html, npm, nextjs, react, vue, flutter, android, ios or react_native; empty: detect from the project."},
 		},
 		text: `Integrate adnek tracking into this project.
-1. Call get_access, then list_sites. Use site {site_id}; if empty, pick the site whose domain or app id matches this project, or ask me. If none exists, stop and ask me to add it in adnek.
+1. Call get_access, then list_sites. Use site {site_id}; if empty, pick the site whose domain or app id matches this project, or ask me. If none exists and create_site is available, add it with a client_ref (I confirm it); else stop and ask me to add it in adnek.
 2. Detect the platform from the project (package.json, pubspec.yaml, build.gradle, Package.swift) unless given: {platform}.
 3. Call get_tracking_setup with the site and platform. Apply its steps to the code exactly; do not add a second tracker. Follow the consent note: wire the consent call into the existing consent banner if there is one.
-4. If key_note says a key is needed, ask me for it; never invent one.
+4. If key_note says a key is needed, create one with create_publishable_key if it is available, else ask me for it; never invent one.
 5. Run the project, send the test event named in verify with a fresh random suffix, then call verify_install with that marker. If marker_seen is false, follow the hints, fix, and call verify_install again (at most five rounds).
 6. Report what you changed and the verify_install result. Settings and privacy changes are made by me in adnek (settings_url).`},
 	{name: "weekly_review", description: "Review what changed across your websites and apps.",
@@ -55,7 +55,7 @@ var prompts = []prompt{
 1. Call list_goals to see the existing goals and suggest_goals for candidates.
 2. Keep candidates with a clear business meaning (signup, purchase, contact, download); skip noise.
 3. For each, give the goal fields (name, match_type, match_value) from suggest_goals and why it matters.
-4. Goals are created by a person in adnek (get_site_state settings_urls.goals); do not claim you created them.`},
+4. If apply_config_plan is available, call it with the goals as save_goal changes and dry_run true, show me the diff, and run it without dry_run (with a client_ref) once I agree: I confirm it once. Otherwise a person creates them in adnek (get_site_state settings_urls.goals); do not claim you created them.`},
 }
 
 // addPrompts registers the prompts.

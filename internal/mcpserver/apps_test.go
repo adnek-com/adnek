@@ -73,8 +73,9 @@ func TestErrorGroupTools(t *testing.T) {
 		return &semantic.ExceptionGroup{Fingerprint: fp, Events: 9}, nil
 	}
 	store := &fakeStates{}
-	srv := httptest.NewServer(Handler(Options{Sites: fakeSites{1: {{ID: 1, OrgID: 1, Timezone: "Europe/Berlin"}}}, Engine: &fakeEngine{},
-		Auth: auth.New(policyVerifier{}, nil), ErrorGroups: groups, Exception: exc, ErrorStates: store}))
+	o, _ := withWrites(Options{Sites: fakeSites{1: {{ID: 1, OrgID: 1, Timezone: "Europe/Berlin"}}}, Engine: &fakeEngine{},
+		Auth: auth.New(policyVerifier{}, nil), ErrorGroups: groups, Exception: exc, ErrorStates: store})
+	srv := httptest.NewServer(Handler(o))
 	t.Cleanup(srv.Close)
 
 	cs := connect(t, srv.URL, "pat-read")
@@ -96,7 +97,8 @@ func TestErrorGroupTools(t *testing.T) {
 		t.Errorf("unknown segment: %v %s", res.IsError, text)
 	}
 
-	// set_error_group_state is a write tool: refused while the org's MCP scope ceiling lacks annotations:write, then validated, stored and audited.
+	// set_error_group_state is a write tool (T0, through the write machinery and the REST handler): refused while the
+	// org's MCP scope ceiling lacks annotations:write, then validated, stored and audited.
 	args := map[string]any{"site_id": 1, "fingerprint": "0123456789abcdef", "state": "ignored", "ignore_count": 5}
 	if res, text := call(t, cs, "set_error_group_state", args); !res.IsError || !strings.Contains(text, "MCP policy") {
 		t.Errorf("write policy off: %v %s", res.IsError, text)

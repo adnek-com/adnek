@@ -84,14 +84,21 @@ semantic layer as the UI. Tools (a test keeps this list in step with the code):
   changed since a day across up to 50 websites and apps: key figures against the period before, unusual days, new or
   returning error groups by fingerprint, pages and referrers that entered the top 10 as a rank and a hash, never
   their text). The overviews work on several sites at once, at most `ADNEK_QUERY_CONCURRENCY_PER_ORG`, and their
-  queries count against that limit like any other;
+  queries count against that limit like any other. Off by default (their permissions are outside the default MCP
+  policy, see below): `list_members` (members with role, site roles, two-factor status, join and last sign-in; email
+  addresses masked as `a***@example.com`; `members:read`) and `list_audit_events` (the audit log, newest first, 100 per
+  page with `next_cursor`, filtered by `action` (an id or prefix), `credential_type` and `credential_id`, actor, site,
+  outcome and `since`/`until`; never client addresses or user agents, email addresses masked, network lists left out;
+  `audit:read`);
 - tracking integration: `get_tracking_setup` (snippet, endpoint and install steps for `html`, `npm`
   (`@adnek/tracker`), `nextjs`, `react`, `vue`, `flutter`, `android`, `ios` or `react_native`, consent notes and the
   publishable keys by name; it never creates or shows a key) and `verify_install` (counts since a time, whether a
   marker event and the expected events arrived, platforms and app versions of apps, the tracker and SDK versions that
   sent events (`sdk_versions`, e.g. `web/0.0.2`, `flutter/0.1.1`), drops by reason and hints; no
   visitor text). Both need `sites:read`;
-- read-only: `list_sites`, `get_catalog` (also the organization's calculated metrics, `calc:<id>`, and its custom channel rules), `query`,
+- read-only: `list_sites`, `get_catalog` (also the organization's calculated metrics, `calc:<id>`, and its custom channel rules), `query`
+  (pages of up to 1000 rows: a result with more carries `next_cursor`; repeat the call with the same arguments plus
+  `cursor`, up to 10,000 rows of one query; the cursor is signed and works only for the same credential and arguments),
   `get_realtime`, `get_transitions`, `get_exception`, `list_error_groups` (error groups of a period with state and releases; `filters` and `segment_id` as in `query`), `list_goals`, `list_custom_dimensions`, `list_event_props` (custom property
   keys of the last 30 days), `list_funnels`, `run_funnel`, `list_segments`, `list_reports`, `list_annotations`,
   `get_insights`, `get_own_website_traffic` (traffic between own websites), `get_journeys` (people across a group's websites and
@@ -116,9 +123,15 @@ semantic layer as the UI. Tools (a test keeps this list in step with the code):
   contact links, minus existing goals). Cohorts and paths are `get_retention` and `get_paths`;
 - changes, each with `dry_run` and `client_ref` and released by its tier (see
   [Changes over MCP](#changes-over-mcp-tiers-approvals-and-proposals)): `create_annotation` (T0; shared notes need
-  `annotations:write` or `config:write`), `save_segment` (a private segment T0, a shared one T1; `segments:write`),
-  `save_goal` (T1; `goals:write`), `delete_goal` (T2 until goals have a soft delete) and `create_site` (T1;
-  `sites:create`; pass a `client_ref` so a retry never adds a site twice);
+  `annotations:write` or `config:write`); `save_segment` and `delete_segment`, `save_dashboard` and
+  `delete_dashboard`, `save_report` and `delete_report` (saved Explorer reports): a private one T0, a shared one T1
+  (`segments:write`, `dashboards:write`), deleting T1; `save_goal` and `delete_goal`, `save_funnel` and
+  `delete_funnel`, `save_calculated_metric` and `delete_calculated_metric`: T1, deleting T2 until they have a soft
+  delete (`goals:write`, `funnels:write`); `save_custom_dimension`, `set_site_search` and `update_site` (name, domain,
+  time zone, currency and excluded query parameters, which it can only add to; not the tracking host or custom
+  JavaScript): T1, `sites:manage`; `create_publishable_key` (T1; the result holds the key, `adkw_…`, which is public by
+  design) and `revoke_publishable_key` (T2), `sites:manage`; `create_site` (T1; `sites:create`; pass a `client_ref` so
+  a retry never adds a site twice); and `apply_config_plan` (several of these changes in one step, see below);
 - agent results: `propose` (T0: a proposal for the people in charge, optionally with changes), `get_approval` (the
   status of an approval or proposal of this connection) and `set_error_group_state` (T0: resolve, ignore or reopen an
   error group; `annotations:write` or `config:write`). Changes are listed and callable only while the organization's
@@ -135,7 +148,8 @@ fresh sign-in, and is audited as `policy.changed`.
   tick in the UI adds permissions: Reports `stats:read` (the default), Visitor data `visits:read`, Configuration
   `config:write` (goals, funnels, segments, dashboards, annotations, error group states), Set up websites
   `sites:create` and `sites:manage`, Alerts & webhooks `alerts:write`, Organization state `members:read` and
-  `audit:read` (`create_site` uses `sites:create`; alerts, members and the audit log have no MCP tools yet). A tool
+  `audit:read` (`create_site` uses `sites:create`, the site and tracking settings `sites:manage`, `list_members` and
+  `list_audit_events` the organization state; alerts have no MCP tools yet). A tool
   whose permission the ceiling does not cover is not listed and answers a policy error; the OAuth consent screen offers
   only scopes inside it. OAuth connections of `/mcp` can be granted `sites:create`, `sites:manage`, `alerts:write`,
   `members:read` and `audit:read` (never for `/api/v1`); the consent screen leaves them unticked, so a client usually
@@ -188,8 +202,10 @@ consent screen); after that the app signs in again.
 
 Every tool carries MCP annotations for your client's display: read tools `readOnlyHint: true` and `idempotentHint:
 true`; the changes `readOnlyHint: false`, with `destructiveHint: false` for those that only add (`create_annotation`,
-`create_site`, `propose`, `set_error_group_state`) and `true` for those that may overwrite or delete (`save_segment`,
-`save_goal`, `delete_goal`); all tools `openWorldHint: false`, as none of them reaches
+`create_site`, `create_publishable_key`, `propose`, `set_error_group_state`) and `true` for those that may overwrite
+or delete (the `save_…` and `delete_…` tools, `set_site_search`, `update_site`, `revoke_publishable_key`,
+`apply_config_plan`), `idempotentHint: true` for the deletions and for those that set a whole value
+(`set_site_search`, `update_site`, `set_error_group_state`); all tools `openWorldHint: false`, as none of them reaches
 outside adnek. They are hints only: adnek enforces permissions and policies on the server whatever the client shows.
 
 **Audit.** Every tool call, reads included, writes one `mcp.tool_called` entry to the organization's audit log
@@ -205,8 +221,8 @@ run none; the cached last-event times of the state tools are not counted). Calls
 `agent_id` and `agent_group` (empty without a group). Write tools also log their arguments with free text (`note`,
 `description`, a proposal's `rationale` and `evidence`) replaced by `[redacted]`. Calls refused with
 `insufficient_scope` are logged as `denied`. Visitor-level reads still add their `visits.read` entry, and changes the
-entry of the REST endpoint they ran through (`annotation.created`, `goal.created`, `site.created`, …, with
-`"via": "mcp"`) or their own (`error_group.state_set`), with the same request id. Each entry is one row in the audit
+entry of the REST endpoint they ran through (`annotation.created`, `goal.created`, `site.created`, `error_group.state_set`, …,
+with `"via": "mcp"`), with the same request id. Each entry is one row in the audit
 log, so an agent that makes many calls fills it accordingly; it
 follows the audit log's normal retention.
 
@@ -338,15 +354,16 @@ group, for example); anything else is refused. How a call is released is its **t
 
 | Tier | For | What happens |
 |---|---|---|
-| T0 | notes, private items, proposals | runs at once |
-| T1 | reversible changes inside adnek (`save_goal`, a shared `save_segment`, `create_site`) | the first call answers `status: confirmation_required` with a `summary`, adnek's `diff` and a `confirm_token` (valid 10 minutes, for exactly this credential, tool and arguments, once). Ask the user, then repeat the call with `confirm_token`. Clients that support form elicitation (MCP 2026-07-28, multi-round-trip requests) show the confirmation in their own UI instead |
-| T2 | deletions (`delete_goal`), and every T1 change of a connection with `write_mode` `propose` | the call answers `status: approval_pending` with `approval_id` and `approval_url`: a person approves it in adnek. Poll `get_approval` |
+| T0 | notes, private items (segments, dashboards, saved reports), proposals, error group states | runs at once |
+| T1 | reversible changes inside adnek (`save_goal`, `save_funnel`, `save_calculated_metric`, a shared segment, dashboard or saved report and deleting one, the site and tracking settings, `create_publishable_key`, `create_site`) | the first call answers `status: confirmation_required` with a `summary`, adnek's `diff` and a `confirm_token` (valid 10 minutes, for exactly this credential, tool and arguments, once). Ask the user, then repeat the call with `confirm_token`. Clients that support form elicitation (MCP 2026-07-28, multi-round-trip requests) show the confirmation in their own UI instead |
+| T2 | deletions without a soft delete (`delete_goal`, `delete_funnel`, `delete_calculated_metric`), `revoke_publishable_key`, and every T1 change of a connection with `write_mode` `propose` | the call answers `status: approval_pending` with `approval_id` and `approval_url`: a person approves it in adnek. Poll `get_approval` |
 | T3 | everything without a tool (IAM, security policies, credentials, loosening privacy) | only in the web UI; tools link the page (`settings_url`) |
 
 T1 is an operating brake, not a security boundary: a service account with **write without confirmation** skips it
-(`PUT /api/v1/orgs/{org_id}/service-accounts/{id}/write-without-confirmation` with `{"enabled": true}`; owners only,
-with a fresh sign-in, audited as `service_account.write_without_confirmation`). It never skips T2, and `write_mode`
-`propose` still turns T1 into T2.
+(Settings › Security › AI access › *Skip confirmations…* on an agent, which then shows *Skips confirmations*; API
+`PUT /api/v1/orgs/{org_id}/service-accounts/{id}/write-without-confirmation` with `{"enabled": true}`; owners only,
+with a fresh sign-in, audited as `service_account.write_without_confirmation`; the service account's
+`write_without_confirmation` field shows it). It never skips T2, and `write_mode` `propose` still turns T1 into T2.
 
 Every change takes two more arguments:
 
@@ -355,6 +372,17 @@ Every change takes two more arguments:
 - `client_ref` (1-200 characters) is an idempotency key per credential: a repeated call with the same `client_ref`
   returns the first result (`replayed: true`) instead of changing anything again; the same `client_ref` with other
   arguments is refused. References are kept for 7 days.
+
+**Plans.** `apply_config_plan` takes `plan`, a list of 1-20 calls of the configuration and tracking changes above
+(`{"tool": "save_goal", "arguments": {...}}`; not `create_annotation`, `propose` or another plan). adnek plans every
+call first (arguments, permissions, adnek's diff) and refuses the whole plan if one cannot be made, so nothing runs
+half-planned; `dry_run` returns the diff of each change in `changes`. The plan is released once, at the highest tier
+of its changes: one confirmation for a plan of T0 and T1 changes, one approval covering all changes if one of them is
+T2 (or the connection proposes). The changes then run in order, each through its own endpoint; the REST API has no
+transactions across endpoints, so if one fails the ones before it stay and the ones after it do not run: the result
+has `status: failed`, says which change failed and why in `summary`, and lists each change in `items` as `done`
+(with its result), `failed` (with the error) or `not_run`. With a `client_ref`, repeating a failed plan returns that
+report instead of running the first changes again; send a new plan with the remaining changes.
 
 **Approvals.** The approval page `https://analytics.example.com/approve/<id>` is adnek's own: the link carries no
 credential and no personal data, the person signs in as usual, and only the person the approval waits for can decide:
@@ -380,6 +408,39 @@ an approval. Recommendations outside adnek, such as budgets or prices, belong in
  "evidence": [{"tool": "query", "args": {"metrics": ["visits"], "dimensions": ["entry_page"]}, "note": "last 30 days"}],
  "changes": [{"tool": "save_goal", "arguments": {"site_id": 1, "name": "Trial signup", "match_type": "event_name", "match_value": "trial_start"}}]}
 ```
+
+### Configure adnek from Claude Code
+
+A developer can add a website and set it up from the coding agent that builds the integration. In the organization's
+MCP policy, tick Configuration and Set up websites (Settings › Security › Security policies › AI and MCP), then
+connect Claude Code to `https://analytics.example.com/mcp` (OAuth; it asks for the scopes on first use) or with a
+personal token over stdio. A session typically runs:
+
+1. `get_access`: what the connection may do and at which tier.
+2. `create_site` with a `client_ref` (T1: Claude Code shows the confirmation, or asks you and repeats the call with
+   `confirm_token`); the result holds the new site id and its snippet.
+3. `get_tracking_setup` for the platform (e.g. `nextjs`): Claude Code adds the snippet or SDK to the code base and
+   sends a test event; `verify_install` with that marker confirms events arrive, or explains drops.
+4. `suggest_goals` once data comes in, then `apply_config_plan` with `dry_run: true` to show you one diff of all
+   changes, for example:
+
+   ```json
+   {"plan": [
+     {"tool": "save_goal", "arguments": {"site_id": 12, "name": "Signup", "match_type": "event_name", "match_value": "signup"}},
+     {"tool": "save_funnel", "arguments": {"site_id": 12, "name": "Pricing to signup", "steps": [
+       {"type": "path_equals", "value": "/pricing"}, {"type": "event_name", "value": "signup"}]}},
+     {"tool": "save_custom_dimension", "arguments": {"site_id": 12, "name": "Plan", "key": "plan", "scope": "visit"}},
+     {"tool": "set_site_search", "arguments": {"site_id": 12, "params": ["q"]}},
+     {"tool": "create_publishable_key", "arguments": {"site_id": 12, "name": "Web snippet", "allowed_origins": ["https://www.example.com"]}}
+   ], "dry_run": true}
+   ```
+
+5. The same call without `dry_run` (and a `client_ref`) needs one confirmation for the whole plan; a plan with a
+   deletion waits for one approval in adnek instead.
+
+Every change shows up in the audit log with `"via": "mcp"`, and Settings › Security › AI access lists the connection
+with its activity. Loosening privacy settings, tracking hosts, custom JavaScript, alerts and credentials stay in the
+web UI.
 
 ### Connecting autonomous agents
 

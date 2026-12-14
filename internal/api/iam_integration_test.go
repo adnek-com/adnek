@@ -28,6 +28,7 @@ import (
 	"github.com/adnek-com/adnek/internal/authz"
 	"github.com/adnek-com/adnek/internal/iam"
 	"github.com/adnek-com/adnek/internal/mail"
+	"github.com/adnek-com/adnek/internal/semantic"
 	"github.com/adnek-com/adnek/internal/storage/postgres"
 )
 
@@ -115,6 +116,8 @@ func newHarness(t *testing.T) *harness {
 		Sites: db, Names: db, Auth: auth.New(svc, nil), IAM: svc, Audit: &audit.Writer{Store: db}, Mail: h.mail,
 		BaseURL: "https://adnek.test", Version: "test", AuditLog: db, OAuthGrants: db,
 		Goals: db, Segments: db, SiteWriter: db, CustomReports: db, Privacy: db, Approvals: db, Requesters: tokenRequesters{svc},
+		// what approved MCP changes run against (configtools_integration_test.go)
+		Catalog: semantic.DefaultCatalog(), Dashboards: db, Funnels: db, CalcMetrics: db, Tracking: db, SiteKeys: db,
 	}))
 	return h
 }

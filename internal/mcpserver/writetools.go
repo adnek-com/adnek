@@ -257,7 +257,7 @@ func siteKindName(kind string) string {
 
 // ProposeChange is one tool call of a proposal.
 type ProposeChange struct {
-	Tool      string         `json:"tool" jsonschema:"A write tool: create_annotation, save_segment, save_goal, delete_goal or create_site."`
+	Tool      string         `json:"tool" jsonschema:"A write tool, e.g. create_annotation, save_goal, save_funnel, update_site or create_site (not apply_config_plan: list its changes here)."`
 	Arguments map[string]any `json:"arguments" jsonschema:"Its arguments, as you would call it (without dry_run, client_ref and confirm_token)."`
 }
 
@@ -307,8 +307,8 @@ func (t tools) propose(ctx context.Context, req *mcp.CallToolRequest, in Propose
 	var changes []approval.Change
 	for i, c := range in.Changes {
 		s := specs[c.Tool]
-		if s == nil || s.bind.plan == nil || (s.Offered != nil && !s.Offered(t.o)) {
-			return nil, ProposeOutput{}, fmt.Errorf("changes[%d]: %q is not a write tool; propose create_annotation, save_segment, save_goal, delete_goal or create_site", i, c.Tool)
+		if s == nil || s.bind.plan == nil || s.Name == "apply_config_plan" || (s.Offered != nil && !s.Offered(t.o)) {
+			return nil, ProposeOutput{}, fmt.Errorf("changes[%d]: %q is not a write tool; propose a write tool such as save_goal or update_site (a plan: one change per write tool)", i, c.Tool)
 		}
 		if err := offered(p, s); err != nil { // the change as if called now: toolsets, classes
 			return nil, ProposeOutput{}, fmt.Errorf("changes[%d]: %w", i, err)

@@ -1,28 +1,9 @@
-import { type APIRequestContext, expect, test } from '@playwright/test'
-import { apiLogin, call, orgId, run } from '../lib/helpers'
-import { baseURL } from '../lib/stack'
+import { expect, test } from '@playwright/test'
+import { apiLogin, call, mcpTool as tool, orgId, run } from '../lib/helpers'
 
 // MCP approvals end to end (MCP concept §6.7, §7, use case 3): a service account whose token has write_mode propose
 // proposes a new website through MCP; nothing changes until a person approves; the owner finds it in the inbox,
 // reviews adnek's own diff with the agent's text boxed apart on /approve/<id>, approves, and the website exists.
-
-async function tool(r: APIRequestContext, token: string, name: string, args: unknown) {
-  const res = await r.post(`${baseURL}/mcp`, {
-    headers: {
-      Authorization: `Bearer ${token}`,
-      Accept: 'application/json, text/event-stream',
-      'Content-Type': 'application/json',
-      'MCP-Protocol-Version': '2025-06-18',
-    },
-    data: { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } },
-  })
-  const text = await res.text()
-  expect(res.status(), text).toBe(200)
-  const json = text.trimStart().startsWith('{') ? text : (text.match(/^data: (.*)$/m)?.[1] ?? '')
-  const result = JSON.parse(json).result
-  expect(result.isError, JSON.stringify(result.content)).toBeFalsy()
-  return result.structuredContent
-}
 
 test('an agent proposes a website, the owner approves it in adnek, the website exists', async ({ page, request }) => {
   await apiLogin(page)

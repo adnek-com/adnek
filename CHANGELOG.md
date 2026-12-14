@@ -21,6 +21,19 @@ breaking changes; they are listed under **Changed** or **Removed** with what to 
 - **Cost and agent in `mcp.tool_called`**: each entry holds `read_rows` and `read_bytes` (what ClickHouse read for the
   call's report queries) and, for an agent service account, `agent_id` and `agent_group`
   ([docs/api-and-mcp.md](docs/api-and-mcp.md#mcp-connect-claude-chatgpt-and-other-ai-clients)).
+- **Configure adnek over MCP** ([docs/api-and-mcp.md](docs/api-and-mcp.md#configure-adnek-from-claude-code)). New MCP
+  tools, each through its REST endpoint with `dry_run`, `client_ref` and its tier: `delete_segment`, `save_dashboard`,
+  `delete_dashboard`, `save_report`, `delete_report` (private T0, shared T1, deleting T1); `save_funnel`,
+  `save_calculated_metric` (T1) and `delete_funnel`, `delete_calculated_metric` (T2); `save_custom_dimension`,
+  `set_site_search`, `update_site` (name, domain, time zone, currency; excluded query parameters can only be added) and
+  `create_publishable_key` (T1), `revoke_publishable_key` (T2), all `sites:manage`. `apply_config_plan` plans up to 20
+  of these changes at once, shows one diff and needs one confirmation (or one approval if a change is T2); the changes
+  run in order and the result lists each as done, failed or not run. `query` pages results with a signed `next_cursor`
+  (1000 rows per page, up to 10,000 per query) instead of stopping at 1000 rows. `list_members` (email addresses
+  masked) and `list_audit_events` (no client addresses) read the organization state when its MCP policy includes
+  `members:read` and `audit:read`. `set_error_group_state` now runs through its REST endpoint too (T0, with `dry_run`
+  and `client_ref`; its result is the common write result). Settings › Security › AI access lets owners turn
+  *Skip confirmations* on and off per agent; service accounts list `write_without_confirmation`.
 - **MCP changes with confirmations and approvals** ([docs/api-and-mcp.md](docs/api-and-mcp.md#changes-over-mcp-tiers-approvals-and-proposals)).
   New MCP tools `save_segment`, `save_goal`, `delete_goal`, `create_site`, `propose` and `get_approval`; with
   `create_annotation` they run through the REST endpoints inside the server (same permission checks and audit entries,

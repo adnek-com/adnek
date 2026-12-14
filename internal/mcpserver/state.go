@@ -93,7 +93,7 @@ type MCPPolicy struct {
 
 // AccessLimits are the result limits of this server and the caller's call limits.
 type AccessLimits struct {
-	MaxRows int         `json:"max_rows" doc:"Rows per query result."`
+	MaxRows int         `json:"max_rows" doc:"Rows per query page (next_cursor pages on)."`
 	Calls   []CallUsage `json:"calls" doc:"Your credential's call limits (restrictions.limits) with the calls counted in their current window, this one included; empty without limits."`
 }
 

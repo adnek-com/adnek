@@ -24,7 +24,8 @@ type SegmentStore interface {
 // QueryInput is the argument of query: a semantic query plus an optional saved segment.
 type QueryInput struct {
 	semantic.Query
-	SegmentID int64 `json:"segment_id,omitempty" jsonschema:"Optional id of a saved segment from list_segments; its filters are ANDed with filters."`
+	SegmentID int64  `json:"segment_id,omitempty" jsonschema:"Optional id of a saved segment from list_segments; its filters are ANDed with filters."`
+	Cursor    string `json:"cursor,omitempty" jsonschema:"next_cursor of the previous page: repeat the call with the same arguments plus cursor for the next rows."`
 }
 
 // SegmentsInput is the argument of list_segments.

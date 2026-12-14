@@ -19,17 +19,19 @@ import (
 	"github.com/adnek-com/adnek/internal/sites"
 )
 
-// writeVerifier: admins of org 1 (MCP ceiling: reports, configuration, site setup) with every write scope; the token
-// name picks the credential: pat (personal token, direct), sat (service token, direct), agent (service token,
-// write_mode propose), skip (service account with write_without_confirmation), skip-propose (both), oauth (an OAuth
-// grant), other-pat (another person's personal token).
+// writeVerifier: admins of org 1 (MCP ceiling: reports, configuration, site setup and settings) with every write
+// scope; the token name picks the credential: pat (personal token, direct), sat (service token, direct), agent
+// (service token, write_mode propose), skip (service account with write_without_confirmation), skip-propose (both),
+// oauth (an OAuth grant), other-pat (another person's personal token), state (a personal token with members:read and
+// audit:read, also in the ceiling), noscope (a personal token with stats:read only), reports (the default ceiling:
+// reports only), noerr (a personal token denied the error_text class).
 type writeVerifier struct{}
 
 func (writeVerifier) VerifyToken(_ context.Context, tok string) (authz.Principal, error) {
 	p := authz.Principal{OrgID: 1, Grants: authz.Grants{Orgs: map[uint32]authz.Membership{1: {Role: authz.RoleAdmin}}},
 		Policies: map[uint32]authz.OrgPolicy{1: {MCPEnabled: true,
-			MCPScopeCeiling: []authz.Permission{authz.StatsRead, authz.ConfigWrite, authz.SitesCreate}}}}
-	scopes := []authz.Permission{authz.StatsRead, authz.ConfigWrite, authz.SitesCreate}
+			MCPScopeCeiling: []authz.Permission{authz.StatsRead, authz.ConfigWrite, authz.SitesCreate, authz.SitesManage}}}}
+	scopes := []authz.Permission{authz.StatsRead, authz.ConfigWrite, authz.SitesCreate, authz.SitesManage}
 	user := func(id, cred int64, t authz.CredType) {
 		p.Kind, p.UserID, p.AAL = authz.KindUser, id, 2
 		p.Cred = authz.Credential{Type: t, ID: cred, Scopes: scopes}
@@ -55,6 +57,22 @@ func (writeVerifier) VerifyToken(_ context.Context, tok string) (authz.Principal
 		sa(6, authz.WriteDirect, true)
 	case "skip-propose":
 		sa(9, authz.WritePropose, true)
+	case "state":
+		user(7, 11, authz.CredPersonalToken)
+		more := []authz.Permission{authz.MembersRead, authz.AuditRead}
+		p.Cred.Scopes = append(p.Cred.Scopes, more...)
+		pol := p.Policies[1]
+		pol.MCPScopeCeiling = append(pol.MCPScopeCeiling, more...)
+		p.Policies = map[uint32]authz.OrgPolicy{1: pol}
+	case "noscope":
+		user(7, 12, authz.CredPersonalToken)
+		p.Cred.Scopes = []authz.Permission{authz.StatsRead}
+	case "reports":
+		user(7, 13, authz.CredPersonalToken)
+		p.Policies = map[uint32]authz.OrgPolicy{1: {MCPEnabled: true, MCPScopeCeiling: []authz.Permission{authz.StatsRead}}}
+	case "noerr":
+		user(7, 14, authz.CredPersonalToken)
+		p.Cred.Restrictions.DenyClasses = []string{string(ClassErrorText)}
 	default:
 		return authz.Principal{}, iam.ErrUnauthenticated
 	}

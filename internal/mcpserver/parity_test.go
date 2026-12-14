@@ -59,12 +59,24 @@ var readParity = map[string]string{
 	"GET /api/v1/sites/{id}/privacy":                  "get_site_state", // read only; changes stay in the UI
 	"GET /api/v1/sites/{id}/keys":                     "get_site_state", // names and last four characters, as REST
 	"GET /api/v1/sites/{id}/drops":                    "verify_install",
+	"GET /api/v1/orgs/{org_id}/members":               "list_members",      // masked email addresses; off unless the MCP ceiling has members:read
+	"GET /api/v1/orgs/{org_id}/audit-events":          "list_audit_events", // without addresses; off unless the MCP ceiling has audit:read
+	// Writes the SPA sends with a read permission (private objects need only stats:read): the config tools.
+	"POST /api/v1/segments":              "save_segment",
+	"PATCH /api/v1/segments/{id}":        "save_segment",
+	"DELETE /api/v1/segments/{id}":       "delete_segment",
+	"POST /api/v1/custom-reports":        "save_report",
+	"PATCH /api/v1/custom-reports/{id}":  "save_report",
+	"DELETE /api/v1/custom-reports/{id}": "delete_report",
+	"POST /api/v1/dashboards":            "save_dashboard",
+	"PATCH /api/v1/dashboards/{id}":      "save_dashboard",
+	"DELETE /api/v1/dashboards/{id}":     "delete_dashboard",
 }
 
 // readExcluded lists the SPA's REST reads that deliberately have no MCP tool, with the reason.
 // Reasons: never via MCP (api-mcp-design §3: IAM, credentials, security and privacy policies; a hijacked agent must not
 // widen its access or read secrets), not data (sign-in and invitation flows, editor helpers, public pages), or a
-// write that the SPA sends with a read permission (private objects need only stats:read; config tools come later).
+// write that the SPA sends with a read permission and no config tool covers.
 var readExcluded = map[string]string{
 	"GET /api/v1/auth/setup":                                  "first-run setup flow, unauthenticated",
 	"GET /api/v1/invitations/{token}":                         "invitation acceptance flow, unauthenticated",
@@ -82,10 +94,8 @@ var readExcluded = map[string]string{
 	"GET /api/v1/instance/audit-events":                       "instance administration",
 	"GET /api/v1/instance/orgs":                               "instance administration",
 	"GET /api/v1/orgs/{org_id}":                               "organization settings and privacy policy (cross-site visitors)",
-	"GET /api/v1/orgs/{org_id}/audit-events":                  "security: audit log",
 	"GET /api/v1/orgs/{org_id}/data-export":                   "raw export settings with bucket credentials",
 	"GET /api/v1/orgs/{org_id}/invitations":                   "IAM: invitations",
-	"GET /api/v1/orgs/{org_id}/members":                       "IAM: members",
 	"GET /api/v1/orgs/{org_id}/policies":                      "security policies, including the MCP policies themselves",
 	"GET /api/v1/orgs/{org_id}/service-accounts":              "IAM: service accounts",
 	"GET /api/v1/orgs/{org_id}/service-accounts/{id}/tokens":  "credentials: service tokens",
@@ -96,8 +106,9 @@ var readExcluded = map[string]string{
 	"GET /api/v1/orgs/{id}/notification-recipients":           "member email addresses (recipient picker)",
 	"GET /api/v1/orgs/{id}/deliveries":                        "delivery log with recipient addresses and error texts",
 	"GET /api/v1/sites/{id}/webhooks":                         "webhook endpoints that send data out (config tools, planned)",
-	"GET /api/v1/sites/{id}/tracking-host":                    "tracking host setup (DNS, certificates); config tools, planned",
-	"GET /api/v1/sites/{id}/site-search":                      "site search parameters (setting); config tools, planned",
+	"GET /api/v1/sites/{id}/tracking-host":                    "tracking host setup (DNS, certificates); update_tracking_config is P3 (T2)",
+	"GET /api/v1/sites/{id}/site-search":                      "site search parameters (a setting): set_site_search shows them in its diff",
+	"POST /api/v1/dashboards/{id}/duplicate":                  "write: copies a dashboard (save_dashboard with the widgets of list_dashboards)",
 	"GET /api/v1/sites/{id}/recordings/{recording_id}":        "recording replay data (what the visitor saw): UI player only",
 	"GET /api/v1/sites/{id}/recordings/{recording_id}/events": "recording replay data (what the visitor saw): UI player only",
 	"GET /api/v1/dashboards/{id}/shares":                      "public share links of a dashboard (shares:manage)",
@@ -109,16 +120,6 @@ var readExcluded = map[string]string{
 	"POST /api/v1/sites/{id}/alerts/preview":                  "alert editor dry run; unusual days: get_anomalies",
 	"POST /api/v1/orgs/{id}/reports/preview":                  "renders a report email (HTML) for the editor; the figures: query",
 	"POST /api/v1/orgs/{id}/reports/{reportId}/test":          "write: sends a test email",
-	"POST /api/v1/segments":                                   "write: creates a segment (config tools, planned)",
-	"PATCH /api/v1/segments/{id}":                             "write: changes a segment (config tools, planned)",
-	"DELETE /api/v1/segments/{id}":                            "write: deletes a segment",
-	"POST /api/v1/custom-reports":                             "write: saves a report (config tools, planned)",
-	"PATCH /api/v1/custom-reports/{id}":                       "write: changes a saved report",
-	"DELETE /api/v1/custom-reports/{id}":                      "write: deletes a saved report",
-	"POST /api/v1/dashboards":                                 "write: creates a dashboard (config tools, planned)",
-	"PATCH /api/v1/dashboards/{id}":                           "write: changes a dashboard",
-	"DELETE /api/v1/dashboards/{id}":                          "write: deletes a dashboard",
-	"POST /api/v1/dashboards/{id}/duplicate":                  "write: copies a dashboard",
 }
 
 var (

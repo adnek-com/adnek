@@ -58,8 +58,8 @@ func TestUntrustedData(t *testing.T) {
 	if err != nil || res.IsError {
 		t.Fatalf("query = %v, %v", res, err)
 	}
-	if eng.gotLimit != maxRows {
-		t.Errorf("limit = %d, want capped at %d", eng.gotLimit, maxRows)
+	if eng.gotLimit != maxRows+1 { // a page of at most maxRows, and one more row to know whether there is a next page
+		t.Errorf("limit = %d, want capped at %d", eng.gotLimit, maxRows+1)
 	}
 	text := res.Content[0].(*mcp.TextContent).Text
 	open, close := strings.Index(text, untrustedOpen), strings.LastIndex(text, untrustedClose)

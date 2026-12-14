@@ -37,8 +37,8 @@ func TestRegistry(t *testing.T) {
 			t.Errorf("%s: tier %d, embed %v", s.Name, s.Tier, s.EmbedOK)
 		}
 		// Every write tool goes through the write machinery (bindWrite: dispatch, tiers, dry_run, client_ref); propose
-		// files its changes through it, set_error_group_state predates it (T0, no REST twin of its own).
-		if wantPlan := s.write() && s.Name != "propose" && s.Name != "set_error_group_state"; (s.bind.plan != nil) != wantPlan {
+		// files its changes through it.
+		if wantPlan := s.write() && s.Name != "propose"; (s.bind.plan != nil) != wantPlan {
 			t.Errorf("%s: write tool without the write machinery (or a read tool with it)", s.Name)
 		}
 		a := s.Annotations

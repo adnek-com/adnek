@@ -74,7 +74,7 @@ func mcpOptions(cfg config.Config, pg *postgres.DB, chread *clickhouse.DB, eng *
 		Agents:       pg,                         // agent id and group in mcp.tool_called
 		SiteParallel: cfg.QueryConcurrencyPerOrg, // get_org_state, get_digest: no more sites at once than the org's query slots
 		// write tools (MCP concept §4.2, §6.7): the internal API they dispatch into, client_ref, approvals
-		API: writeAPI(cfg, pg, eng, cat, id, reg, log, version), Writes: pg, Approvals: pg, ConfirmKey: confirmKey(cfg),
+		API: writeAPI(cfg, pg, eng, cat, lim, id, reg, log, version), Writes: pg, Approvals: pg, ConfirmKey: confirmKey(cfg),
 	}, nil
 }
 
@@ -127,16 +127,18 @@ func RunMCPStdio(ctx context.Context, cfg config.Config, version, token string) 
 }
 
 // writeAPI is the internal /api/v1 router the MCP write tools dispatch into (MCP concept §4.2): the REST handlers of
-// the write tools with their stores and the audit, no authenticator (only api.Dispatch reaches it, with the MCP
-// caller's principal), and never mounted on the server's mux.
-func writeAPI(cfg config.Config, pg *postgres.DB, eng *semantic.Engine, cat *semantic.Catalog, id identity, reg *sites.Registry,
-	log *slog.Logger, version string,
+// the write tools (and of the reads they need: site search, the audit log) with their stores and the audit, no
+// authenticator (only api.Dispatch reaches it, with the MCP caller's principal), and never mounted on the server's mux.
+func writeAPI(cfg config.Config, pg *postgres.DB, eng *semantic.Engine, cat *semantic.Catalog, lim *querylimit.Limiter, id identity,
+	reg *sites.Registry, log *slog.Logger, version string,
 ) http.Handler {
 	mux := http.NewServeMux()
 	api.Register(mux, api.Options{
 		Sites: pg, Catalog: cat, Version: version, IAM: id.svc, Audit: id.audit, BaseURL: cfg.BaseURL,
 		Goals: pg, GoalsChanged: eng.ForgetGoals, Segments: pg, CustomReports: pg, ResourceOrgs: pg,
 		SiteWriter: pg, SitesChanged: refreshSites(reg, log), Privacy: pg, CrossSite: pg,
+		Dashboards: pg, Funnels: pg, CalcMetrics: pg, CalcChanged: eng.ForgetCalculatedMetrics, Tracking: pg, SiteKeys: pg,
+		Exception: lim.Exception(eng.Exception), ErrorStates: pg, AuditLog: pg,
 	})
 	return mux
 }

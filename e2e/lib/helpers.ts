@@ -81,6 +81,25 @@ export async function createPat(r: Req, org: number, scopes = ['stats:read'], na
   return t.token as string
 }
 
+/** Calls an MCP tool on /mcp with token and returns its structured result (a tool error fails the test). */
+export async function mcpTool(r: APIRequestContext, token: string, name: string, args: unknown) {
+  const res = await r.post(`${baseURL}/mcp`, {
+    headers: {
+      Authorization: `Bearer ${token}`,
+      Accept: 'application/json, text/event-stream',
+      'Content-Type': 'application/json',
+      'MCP-Protocol-Version': '2025-06-18',
+    },
+    data: { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } },
+  })
+  const text = await res.text()
+  expect(res.status(), text).toBe(200)
+  const json = text.trimStart().startsWith('{') ? text : (text.match(/^data: (.*)$/m)?.[1] ?? '')
+  const result = JSON.parse(json).result
+  expect(result.isError, JSON.stringify(result.content)).toBeFalsy()
+  return result.structuredContent
+}
+
 /** Invitation in copy-link mode (no SMTP); returns the invite URL. `r` is signed in as someone with members:manage. */
 export async function invite(r: Req, org: number, email: string, role: string, siteGrants?: unknown[]) {
   const inv = await call(r, 'POST', `/api/v1/orgs/${org}/invitations`, { email, role, site_grants: siteGrants })
