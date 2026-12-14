@@ -17,12 +17,14 @@ import { DataTable, type DataTableColumn } from '@/components/ui/data-table'
 import { EmptyState } from '@/components/ui/empty-state'
 import { errorText, useMe } from '@/features/iam/api'
 import { RelTime } from '@/features/iam/common'
-import { formatCount } from '@/lib/format'
+import { formatCount, formatDateTime } from '@/lib/format'
 import { t } from '@/lib/i18n'
+import { cn } from '@/lib/utils'
 import {
   type Approval,
   type ApprovalChange,
   approveApproval,
+  type DiffField,
   denyApproval,
   useApproval,
   useMyApprovals,
@@ -68,6 +70,15 @@ const statusLabel: Record<Approval['status'], string> = {
 function StatusBadge({ status }: { status: Approval['status'] }) {
   const variant = status === 'failed' ? 'danger' : status === 'open' ? 'warning' : undefined
   return <Badge variant={variant}>{statusLabel[status]}</Badge>
+}
+
+/** When an open approval expires, in the browser's time zone. */
+function Until({ iso }: { iso: string }) {
+  return (
+    <time dateTime={iso}>
+      {formatDateTime(iso, Intl.DateTimeFormat().resolvedOptions().timeZone)}
+    </time>
+  )
 }
 
 const changesText = (a: Approval) =>
@@ -122,7 +133,7 @@ export function ApprovalTable({
       kind: 'metric',
       className: 'w-32 text-left font-normal text-fg',
       value: (a) => a.expires_at,
-      render: (a) => <RelTime iso={a.expires_at} />,
+      render: (a) => <Until iso={a.expires_at} />,
     },
   ]
   return (
@@ -140,7 +151,7 @@ export function ApprovalTable({
       loadingRows={2}
       error={error}
       onRetry={onRetry}
-      listRow={{ secondary: changesText, trailing: (a) => <RelTime iso={a.expires_at} /> }}
+      listRow={{ secondary: changesText, trailing: (a) => <Until iso={a.expires_at} /> }}
       empty={empty}
     />
   )
@@ -210,7 +221,16 @@ const objectLabel: Record<string, string> = {
 function ChangeDiff({ change }: { change: ApprovalChange }) {
   const d = change.diff
   const title = `${actionLabel[d.action] ?? d.action} ${objectLabel[d.object] ?? d.object} “${d.label}”`
-  const remove = d.action === 'delete'
+  // One column for a new or a deleted object (its values), two for a change (before, after).
+  const cols: { head: string; v: (f: DiffField) => unknown; muted?: boolean }[] =
+    d.action === 'create'
+      ? [{ head: t('Value'), v: (f) => f.after }]
+      : d.action === 'delete'
+        ? [{ head: t('Now'), v: (f) => f.before }]
+        : [
+            { head: t('Before'), v: (f) => f.before, muted: true },
+            { head: t('After'), v: (f) => f.after },
+          ]
   return (
     <div className="overflow-clip rounded-lg border bg-card">
       <div className="flex min-h-11 items-center gap-2 border-b px-(--card-p) py-2">
@@ -226,14 +246,11 @@ function ChangeDiff({ change }: { change: ApprovalChange }) {
               <th scope="col" className="w-40 px-(--card-p) py-2 font-normal">
                 {t('Field')}
               </th>
-              <th scope="col" className="px-(--card-p) py-2 font-normal">
-                {remove ? t('Now') : t('Before')}
-              </th>
-              {!remove && (
-                <th scope="col" className="px-(--card-p) py-2 font-normal">
-                  {t('After')}
+              {cols.map((c) => (
+                <th key={c.head} scope="col" className="px-(--card-p) py-2 font-normal">
+                  {c.head}
                 </th>
-              )}
+              ))}
             </tr>
           </thead>
           <tbody className="divide-y">
@@ -242,14 +259,14 @@ function ChangeDiff({ change }: { change: ApprovalChange }) {
                 <th scope="row" className="px-(--card-p) py-2 text-left font-normal">
                   <code className="font-mono">{f.field}</code>
                 </th>
-                <td className="px-(--card-p) py-2 text-fg-muted">
-                  <Value v={f.before} />
-                </td>
-                {!remove && (
-                  <td className="px-(--card-p) py-2 text-fg">
-                    <Value v={f.after} />
+                {cols.map((c) => (
+                  <td
+                    key={c.head}
+                    className={cn('px-(--card-p) py-2', c.muted ? 'text-fg-muted' : 'text-fg')}
+                  >
+                    <Value v={c.v(f)} />
                   </td>
-                )}
+                ))}
               </tr>
             ))}
           </tbody>
@@ -389,11 +406,12 @@ export function ApprovalPage({ id }: { id: string }) {
               { label: t('Asked'), value: <RelTime iso={a.created_at} /> },
               {
                 label: a.status === 'open' ? t('Expires') : t('Decided'),
-                value: (
-                  <RelTime
-                    iso={a.status === 'open' ? a.expires_at : (a.decided_at ?? a.expires_at)}
-                  />
-                ),
+                value:
+                  a.status === 'open' ? (
+                    <Until iso={a.expires_at} />
+                  ) : (
+                    <RelTime iso={a.decided_at ?? a.expires_at} />
+                  ),
               },
             ]}
           />
