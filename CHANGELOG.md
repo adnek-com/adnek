@@ -667,6 +667,11 @@ breaking changes; they are listed under **Changed** or **Removed** with what to 
   website in consent mode *Cookieless only*, which then silently recorded nothing: recordings need consent, and that
   mode ignores it. Settings › Features and the empty Recordings page now say so and point to the consent mode
   ([docs/tracking/recordings.md](docs/tracking/recordings.md#when-nothing-is-recorded)).
+- **`data-release` and `data-env` are read from the tracker's own tag.** `adnek-errors.js` (and `adnek-ext.js`,
+  `adnek-hm.js`, `adnek-rec.js`) took the attributes from the first `script[data-site]` of the page, so a release set
+  on the adnek tag was lost whenever another script with `data-site` (another vendor's snippet, a loader) came first.
+  They now find the tag they were loaded for by its `src`; the first `script[data-site]` remains the fallback. Budgets:
+  `adnek-errors.js` 1088 B, `adnek-ext.js` 3712 B, `adnek-hm.js` 2240 B (+64 B each).
 
 ### Upgrade notes (migrations)
 

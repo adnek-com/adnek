@@ -5,6 +5,7 @@
 // no canvas, no network, no console. Browsers that send Do Not Track or Global Privacy Control are never recorded.
 
 import { record } from 'rrweb'
+import { trackerTag } from './tracker'
 
 type Cmd = (...a: unknown[]) => void
 type State = { id: string; seq: number; at: number; on: boolean; bytes: number }
@@ -204,7 +205,7 @@ export function startRecorder(
 }
 
 export function initRec(): void {
-  const script = document.querySelector('script[data-site]') as HTMLScriptElement | null
+  const script = trackerTag('rec')
   const data = script?.dataset
   if (!data?.recordings) return
   const api = data.api || (script?.src && `${new URL(script.src).origin}/api/event`)

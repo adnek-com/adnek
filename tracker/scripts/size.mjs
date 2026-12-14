@@ -11,16 +11,17 @@
 // (1.5 KB until forms and media); heatmap capture and the overlay in adnek-hm.js, loaded only by the sampled page loads
 // of sites with heatmaps and inside the overlay; adnek-rec.js (rrweb) only for consented, sampled visitors of websites
 // that record; error capture (noise filter, dedupe, cap, causes) in adnek-errors.js only for data-errors. Each has a
-// budget of its own: the measured size plus a small margin, so growth is a decision.
+// budget of its own: the measured size plus a small margin, so growth is a decision (+64 B each for ext, hm and errors
+// when they started finding the tracker's own tag by their src instead of the first script[data-site], I-28).
 import { readFileSync } from 'node:fs'
 import { gzipSync } from 'node:zlib'
 
 const BUDGETS = {
   'adnek.js': 3632,
-  'adnek-ext.js': 3648,
-  'adnek-hm.js': 2176,
+  'adnek-ext.js': 3712,
+  'adnek-hm.js': 2240,
   'adnek-rec.js': 63488,
-  'adnek-errors.js': 1024,
+  'adnek-errors.js': 1088,
 } // bytes gzip
 let over = false
 for (const [file, budget] of Object.entries(BUDGETS)) {

@@ -4,7 +4,7 @@
 
 import { forms } from './forms'
 import { media } from './media'
-import { xdHost } from './tracker'
+import { trackerTag, xdHost } from './tracker'
 
 type adnek = (...args: unknown[]) => void
 const cmd: adnek = (...a) => (window as unknown as { adnek?: adnek }).adnek?.(...a)
@@ -162,8 +162,7 @@ export function debug(q: unknown[][]): void {
 }
 
 export function initExt(): void {
-  const data =
-    (document.querySelector('script[data-site]') as HTMLScriptElement | null)?.dataset || {}
+  const data = trackerTag('ext')?.dataset || {}
   if (data.vitals === 'true' && 'PerformanceObserver' in window) vitals()
   if ('IntersectionObserver' in window) {
     if (data.content === 'true') content()

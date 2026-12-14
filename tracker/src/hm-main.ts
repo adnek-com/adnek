@@ -1,7 +1,8 @@
 import { heatmaps } from './hm'
+import { trackerTag } from './tracker'
 
 try {
-  heatmaps((document.querySelector('script[data-site]') as HTMLScriptElement | null)?.dataset || {})
+  heatmaps(trackerTag('hm')?.dataset || {})
 } catch {
   // never break the host page
 }

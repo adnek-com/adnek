@@ -2,7 +2,7 @@
 // loads it only for data-errors="true" and buffers what happens before it arrives; it talks to the tracker through
 // that buffer and the exception sender only (adnek-internal design/errors.md).
 
-import { cleanProps } from './tracker'
+import { cleanProps, trackerTag } from './tracker'
 
 type Err = { name?: unknown; message?: unknown; stack?: unknown; cause?: unknown; errors?: unknown }
 
@@ -92,8 +92,7 @@ export function errors(
 
 // initErrors takes over the tracker's buffer (window.adnek.e, its sender x) with the snippet's data-release and data-env.
 export function initErrors(): void {
-  const data =
-    (document.querySelector('script[data-site]') as HTMLScriptElement | null)?.dataset || {}
+  const data = trackerTag('errors')?.dataset || {}
   const w = (
     window as unknown as { adnek?: { e?: unknown[]; x?: (p: Record<string, unknown>) => void } }
   ).adnek

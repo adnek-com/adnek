@@ -94,6 +94,15 @@ export const hmOverlay = () => /^#adnek-heatmap=/.test(location.hash) && parent 
 export const hmOn = (d: Record<string, string | undefined>) =>
   hmOverlay() || Math.random() * 100 < +(d.heatmaps || 0)
 
+// The tag of the tracker an extension (<name>-<n>.js, see load in init) was loaded for: the script whose src its own
+// was made from, so another vendor's script[data-site] earlier in the page is not taken; else the first
+// script[data-site]. Extensions read the snippet's attributes (data-release, data-env, …) from it.
+export const trackerTag = (n: string) => {
+  const me = (document.currentScript as HTMLScriptElement | null)?.src.replace(`-${n}.js`, '.js')
+  return (Array.from(document.scripts).find((s) => s.src === me) ||
+    document.querySelector('script[data-site]')) as HTMLScriptElement | null
+}
+
 // Strips the fragment: anchor jumps are not pageviews.
 // ponytail: hash-based routers are not tracked; add a data-hash option if someone needs it.
 const page = () => location.href.split('#')[0]

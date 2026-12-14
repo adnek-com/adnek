@@ -68,7 +68,10 @@ Put it in `<head>`. `defer` and `async` both work; `defer` keeps execution order
 | `data-cross-domain` | none | Hosts (space or comma separated) whose links carry the consented visitor id `adnek_xd`; set by the snippet when cross-domain linking is on ([tracking extensions](#tracking-extensions)). |
 
 The script finds its own tag through `document.currentScript`, or the first `script[data-site]` when it is loaded
-dynamically. Loaded twice, the second copy does nothing.
+dynamically. Its extensions (`adnek-errors.js`, `adnek-ext.js`, `adnek-hm.js`, `adnek-rec.js`) read the attributes,
+`data-release` and `data-env` among them, from the tag they were loaded for (by its `src`), so another vendor's
+script with a `data-site` attribute earlier in the page does not get in the way. Loaded twice, the second copy does
+nothing.
 
 What is sent automatically:
 
