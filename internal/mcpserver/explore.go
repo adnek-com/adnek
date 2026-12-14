@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"log/slog"
-	"strconv"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
@@ -24,7 +23,6 @@ type ExploreStore interface {
 	api.GroupReader
 	ListCustomReports(ctx context.Context, orgID, siteID uint32, o sites.Owner) ([]sites.CustomReport, error)
 	ListAnnotations(ctx context.Context, orgID uint32, siteIDs []uint32, from, to string, o sites.Owner) ([]sites.Annotation, error)
-	CreateAnnotation(ctx context.Context, a sites.Annotation) (sites.Annotation, error)
 }
 
 // ReportsInput is the argument of list_reports.
@@ -56,6 +54,7 @@ type CreateAnnotationInput struct {
 	EndDay     string `json:"end_day,omitempty" jsonschema:"Optional last day (inclusive) for a range such as a campaign."`
 	Note       string `json:"note" jsonschema:"The note, 1-500 characters, e.g. 'Deployed v2.4: new checkout'."`
 	Visibility string `json:"visibility,omitempty" jsonschema:"org (default): shown to everyone who can read the site; private: only to this token's user or service account."`
+	WriteOptions
 }
 
 // InsightsInput is the argument of get_insights.
@@ -70,10 +69,8 @@ const (
 Returns the metric total of both periods and, per dimension, the values with the biggest absolute rises (risers) and falls (fallers) and the biggest relative changes (relative), each with current, previous, change, change_pct and contribution (share of the total change, percent). Values below min_volume in both periods are ignored as noise (default 1% of the larger total, at least 10).
 
 Use it first when asked why traffic or conversions went up or down, then drill in with query. Metric: a count or currency metric (default visitors). Example: {"site_id":1,"from":"2026-03-01","to":"2026-03-07","timezone":"Europe/Berlin","metric":"visits"}` + untrustedNote
-	annotationsToolDescription  = "List the annotations (dated notes such as deploys, campaigns or outages) of a site that overlap from-to: id, day, end_day (ranges), note, author, visibility. Check them before explaining a change in the numbers."
-	createAnnotationDescription = "Annotate a day (or a range) on a site's charts, e.g. a deploy, a release, a campaign start or an outage, so people and agents can relate changes in the numbers to it. " +
-		"Needs the annotations:write scope for shared notes and the organization's MCP write policy. The note is shown as a marker on the site's time-series charts and is audited."
-	reportsToolDescription = "List the saved Explorer reports of a site (shared ones and the token owner's): name, description and definition " +
+	annotationsToolDescription = "List the annotations (dated notes such as deploys, campaigns or outages) of a site that overlap from-to: id, day, end_day (ranges), note, author, visibility. Check them before explaining a change in the numbers."
+	reportsToolDescription     = "List the saved Explorer reports of a site (shared ones and the token owner's): name, description and definition " +
 		"(metrics, dimensions, interval, filter in Matomo segment syntax, sort, limit, chart, pinned period). Run one by passing its definition to query."
 )
 
@@ -162,42 +159,6 @@ func (t tools) listAnnotations(ctx context.Context, req *mcp.CallToolRequest, in
 	}
 	out := AnnotationsOutput{Annotations: as}
 	return nil, out, nil
-}
-
-func (t tools) createAnnotation(ctx context.Context, req *mcp.CallToolRequest, in CreateAnnotationInput) (*mcp.CallToolResult, sites.Annotation, error) {
-	vis := in.Visibility
-	if vis == "" {
-		vis = sites.SegmentOrg
-	}
-	perm := authz.AnnotationsWrite
-	if vis == sites.SegmentPrivate {
-		perm = authz.StatsRead
-	}
-	p, list, err := t.sites(ctx, req, perm, in.SiteID)
-	if err != nil {
-		return nil, sites.Annotation{}, err
-	}
-	s := list[0]
-	// A private note needs only stats:read, but it is still a change: like a shared one it needs annotations:write in
-	// the org's MCP scope ceiling (Decide checked the ceiling for perm).
-	if !authz.Covers(p.Policies[s.OrgID].MCPScopeCeiling, authz.AnnotationsWrite) {
-		return nil, sites.Annotation{}, errWritesOff
-	}
-	a := sites.Annotation{OrgID: s.OrgID, SiteID: s.ID, Day: in.Day, EndDay: in.EndDay, Note: in.Note, Visibility: vis, Owner: api.SegmentOwner(p)}
-	if vis == sites.SegmentPrivate && a.Owner == (sites.Owner{}) {
-		return nil, sites.Annotation{}, errors.New("this token has no user or service account to own a private note; use visibility org")
-	}
-	a, err = t.o.Explore.CreateAnnotation(ctx, a)
-	if errors.Is(err, sites.ErrInvalidAnnotation) {
-		return nil, sites.Annotation{}, err
-	}
-	if err != nil {
-		slog.ErrorContext(ctx, "create annotation", "err", err)
-		return nil, sites.Annotation{}, errors.New("could not create the annotation")
-	}
-	t.audit(ctx, p, audit.Event{OrgID: s.OrgID, SiteID: s.ID, Action: "annotation.created", TargetType: "annotation",
-		TargetID: strconv.FormatInt(a.ID, 10), Details: map[string]any{"day": a.Day, "visibility": a.Visibility, "via": "mcp"}})
-	return nil, a, nil
 }
 
 // audit writes e with the token's actor and credential.

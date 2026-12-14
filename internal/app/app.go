@@ -379,6 +379,7 @@ func Run(ctx context.Context, cfg config.Config, version string) error {
 				Experiments: lim.Experiments(eng.Experiments), Paths: lim.Paths(eng.Paths),
 				Attribution: lim.Attribution(eng.Attribution), ChannelRules: pg, ChannelRulesChanged: eng.ForgetChannelRules,
 				Bots: lim.Bots(eng.Bots), AITraffic: lim.AITraffic(eng.AITraffic),
+				Approvals: pg, Requesters: requesters{iam: id.svc, oauth: id.oauth}, // approvals.go
 			})
 			if err := id.bootstrap(authz.System(ctx), cfg, log); err != nil {
 				return err
@@ -394,7 +395,7 @@ func Run(ctx context.Context, cfg config.Config, version string) error {
 			oauthSrv = id.oauth
 		}
 		if cfg.HasRole(config.RoleMCP) {
-			o, err := mcpOptions(cfg, pg, chread, eng, cat, lim, id, rt, version) // mcp.go
+			o, err := mcpOptions(cfg, pg, chread, eng, cat, lim, id, rt, version, reg, log) // mcp.go
 			if err != nil {
 				return err
 			}

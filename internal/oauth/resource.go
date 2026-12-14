@@ -110,8 +110,28 @@ func (s *Server) VerifyToken(ctx context.Context, plaintext, resource string) (a
 	if err != nil {
 		return authz.Principal{}, err
 	}
-	now := s.now()
-	if t.Kind != KindAccess || !now.Before(t.ExpiresAt) || g.RevokedAt != nil || !now.Before(g.ExpiresAt) || g.Resource != resource {
+	if t.Kind != KindAccess || !s.now().Before(t.ExpiresAt) || g.Resource != resource {
+		return authz.Principal{}, iam.ErrUnauthenticated
+	}
+	return s.grantPrincipal(ctx, g)
+}
+
+// GrantPrincipal is the current principal of grant id of org, as VerifyToken resolves its access tokens: an approved
+// MCP change runs with the rights its requester has now (MCP concept §6.7). Ended or revoked grants, removed members
+// and orgs with MCP turned off are iam.ErrUnauthenticated.
+func (s *Server) GrantPrincipal(ctx context.Context, orgID uint32, id int64) (authz.Principal, error) {
+	g, err := s.d.Store.OAuthGrant(ctx, orgID, id)
+	if errors.Is(err, iam.ErrNotFound) {
+		return authz.Principal{}, iam.ErrUnauthenticated
+	}
+	if err != nil {
+		return authz.Principal{}, err
+	}
+	return s.grantPrincipal(ctx, g)
+}
+
+func (s *Server) grantPrincipal(ctx context.Context, g Grant) (authz.Principal, error) {
+	if g.RevokedAt != nil || !s.now().Before(g.ExpiresAt) {
 		return authz.Principal{}, iam.ErrUnauthenticated
 	}
 	u, err := s.d.Store.UserByID(ctx, g.UserID)

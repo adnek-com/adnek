@@ -15,7 +15,7 @@ import (
 
 // fullOptions sets every dependency, so every tool of the registry is offered.
 func fullOptions() Options {
-	return Options{
+	o, _ := withWrites(Options{
 		Sites: fakeSites{1: {{ID: 1, OrgID: 1}}}, Engine: &fakeEngine{},
 		Realtime: struct{ RealtimeSource }{}, Goals: struct{ GoalStore }{}, Dimensions: struct{ DimensionStore }{},
 		Segments: struct{ SegmentStore }{}, Funnels: struct{ FunnelStore }{}, Explore: &fakeExplore{},
@@ -65,7 +65,8 @@ func fullOptions() Options {
 		Recordings: struct{ RecordingLister }{}, Visits: struct{ api.VisitLog }{},
 		Dashboards: struct{ DashboardStore }{}, Notify: struct{ NotifyStore }{}, ErrorStates: struct{ api.ErrorStateStore }{},
 		State: struct{ StateStore }{},
-	}
+	})
+	return o
 }
 
 // listTools connects to newServer(o) in memory and lists its tools.

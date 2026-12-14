@@ -597,7 +597,29 @@ func (db *DB) TokenByHash(ctx context.Context, hash string) (iam.Token, error) {
 		CreatedBy: r.CreatedBy, CreatedAt: r.CreatedAt, LastUsedAt: r.LastUsedAt, ExpiresAt: r.ExpiresAt, RevokedAt: r.RevokedAt,
 		OwnerActive: r.OwnerActive, OwnerHasMFA: r.OwnerHasMfa, AllowedCIDRs: prefixes(r.AllowedCidrs),
 		Restrictions: restrictionsOf(r.Restrictions), Agent: r.Agent, SupervisorUserID: r.SupervisorUserID,
+		WriteWithoutConfirmation: r.WriteWithoutConfirmation,
 	}, nil
+}
+
+// TokenByID reads a token of org by id like TokenByHash (an approved MCP change loads its requester's rights).
+func (db *DB) TokenByID(ctx context.Context, orgID uint32, id int64) (iam.Token, error) {
+	hash, err := db.q.TokenHashByID(authz.WithTenant(ctx, orgID), id)
+	if err != nil {
+		return iam.Token{}, iamErr("token hash", err)
+	}
+	return db.TokenByHash(ctx, hash)
+}
+
+func (db *DB) SetWriteWithoutConfirmation(ctx context.Context, orgID uint32, saID int64, enabled bool) error {
+	oid, err := orgID32(orgID)
+	if err != nil {
+		return err
+	}
+	n, err := db.q.SetWriteWithoutConfirmation(ctx, pgdb.SetWriteWithoutConfirmationParams{Enabled: enabled, OrgID: oid, ID: saID})
+	if err == nil && n == 0 {
+		return iam.ErrNotFound
+	}
+	return iamErr("set write without confirmation", err)
 }
 
 func (db *DB) RevokeAgentTokens(ctx context.Context, orgID uint32) (int64, error) {

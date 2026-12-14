@@ -146,6 +146,11 @@ func (h *handlers) authMiddleware() func(huma.Context, func(huma.Context)) {
 	csrf := http.NewCrossOriginProtection()
 	return func(hctx huma.Context, next func(huma.Context)) {
 		r, _ := humago.Unwrap(hctx)
+		if d, ok := dispatchedPrincipal(r.Context()); ok { // an in-process call (dispatch.go): its principal as given
+			ctx := context.WithValue(r.Context(), langKey{}, i18n.FromAcceptLanguage(""))
+			h.authenticated(hctx, context.WithValue(ctx, clientKey{}, d.client), d.p, nil, next)
+			return
+		}
 		optional := hctx.Operation() != nil && hctx.Operation().Metadata["auth"] == "optional"
 		if r.Header.Get("Authorization") == "" {
 			if err := csrf.Check(r); err != nil {
@@ -191,23 +196,28 @@ func (h *handlers) authMiddleware() func(huma.Context, func(huma.Context)) {
 			hctx.SetHeader("Deprecation", "true")
 			hctx.SetHeader("Sunset", auth.Sunset)
 		}
-		ctx = authz.WithPrincipal(ctx, p)
-		// Row-level security (fail-closed): an org-bound credential is scoped to its org by authz.Tenant. Any other
-		// request starts with no org, so tenant tables look empty, and is scoped to the org an authorization allowed
-		// (require); on an org route of a member, to the org in the path at once.
-		if p.OrgID == 0 {
-			ctx = authz.WithRequestTenant(ctx)
-			if org, ok := h.pathOrg(ctx, hctx); ok {
-				if _, member := p.Grants.Orgs[org]; member {
-					authz.Scope(ctx, org)
-				}
+		h.authenticated(hctx, ctx, p, sess, next)
+	}
+}
+
+// authenticated runs the operation for principal p.
+func (h *handlers) authenticated(hctx huma.Context, ctx context.Context, p authz.Principal, sess *iam.Session, next func(huma.Context)) {
+	ctx = authz.WithPrincipal(ctx, p)
+	// Row-level security (fail-closed): an org-bound credential is scoped to its org by authz.Tenant. Any other
+	// request starts with no org, so tenant tables look empty, and is scoped to the org an authorization allowed
+	// (require); on an org route of a member, to the org in the path at once.
+	if p.OrgID == 0 {
+		ctx = authz.WithRequestTenant(ctx)
+		if org, ok := h.pathOrg(ctx, hctx); ok {
+			if _, member := p.Grants.Orgs[org]; member {
+				authz.Scope(ctx, org)
 			}
 		}
-		if sess != nil {
-			ctx = auth.WithSession(ctx, sess)
-		}
-		next(huma.WithContext(hctx, ctx))
 	}
+	if sess != nil {
+		ctx = auth.WithSession(ctx, sess)
+	}
+	next(huma.WithContext(hctx, ctx))
 }
 
 // writeErr writes a problem from a middleware (handlers just return their errors).
@@ -327,6 +337,16 @@ func (h *handlers) audit(ctx context.Context, e audit.Event) {
 	}
 	c := client(ctx)
 	e.IP, e.UserAgent = c.IP, c.UserAgent
+	if p, ok := authz.FromContext(ctx); ok && (p.Via == authz.ViaMCP || p.Agent != nil) { // MCP write tools (dispatch.go)
+		d := map[string]any{"via": "mcp"}
+		for k, v := range e.Details {
+			d[k] = v
+		}
+		if p.Agent != nil { // an approved change: the requesting credential, the actor is the approver
+			d["requested_by"] = map[string]any{"credential_type": p.Agent.Cred.Type, "credential_id": p.Agent.Cred.ID}
+		}
+		e.Details = d
+	}
 	if p, ok := authz.FromContext(ctx); ok && e.ActorType == "" {
 		e.CredentialType, e.CredentialID, e.OAuthClientID = string(p.Cred.Type), p.Cred.ID, p.Cred.ClientID
 		if e.RequestID == "" {

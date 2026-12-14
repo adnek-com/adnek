@@ -311,6 +311,17 @@ type LoginAttempt struct {
 	ExpiresAt time.Time
 }
 
+type McpWrite struct {
+	OrgID     int32
+	CredType  string
+	CredID    int64
+	Ref       string
+	Tool      string
+	ArgsHash  string
+	Result    []byte
+	CreatedAt time.Time
+}
+
 type Membership struct {
 	OrgID       int32
 	UserID      int64
@@ -457,6 +468,29 @@ type OrgPolicy struct {
 	McpDenyClasses          []string
 }
 
+type PendingApproval struct {
+	ID               string
+	OrgID            int32
+	Kind             string
+	Status           string
+	CredType         string
+	CredID           int64
+	UserID           pgtype.Int8
+	ServiceAccountID pgtype.Int8
+	ClientID         string
+	Title            string
+	Rationale        string
+	Evidence         []byte
+	Changes          []byte
+	Destructive      bool
+	Result           []byte
+	Error            string
+	DecidedBy        pgtype.Int8
+	CreatedAt        time.Time
+	ExpiresAt        time.Time
+	DecidedAt        *time.Time
+}
+
 type PendingSiteDeletion struct {
 	OrgID       int32
 	SiteID      int32
@@ -512,20 +546,21 @@ type Segment struct {
 }
 
 type ServiceAccount struct {
-	ID               int64
-	OrgID            int32
-	Name             string
-	Description      string
-	Kind             string
-	Role             string
-	VisitorData      bool
-	ExpiresAt        *time.Time
-	DisabledAt       *time.Time
-	CreatedBy        pgtype.Int8
-	CreatedAt        time.Time
-	AgentGroup       string
-	SupervisorUserID pgtype.Int8
-	AllowedCidrs     []netip.Prefix
+	ID                       int64
+	OrgID                    int32
+	Name                     string
+	Description              string
+	Kind                     string
+	Role                     string
+	VisitorData              bool
+	ExpiresAt                *time.Time
+	DisabledAt               *time.Time
+	CreatedBy                pgtype.Int8
+	CreatedAt                time.Time
+	AgentGroup               string
+	SupervisorUserID         pgtype.Int8
+	AllowedCidrs             []netip.Prefix
+	WriteWithoutConfirmation bool
 }
 
 type Session struct {

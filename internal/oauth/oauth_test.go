@@ -159,17 +159,28 @@ func TestPKCE(t *testing.T) {
 }
 
 func TestParseScope(t *testing.T) {
-	got, err := parseScope("  offline_access ")
+	got, err := parseScope("  offline_access ", false)
 	if err != nil || !slices.Equal(got, []authz.Permission{authz.StatsRead}) {
 		t.Errorf("empty scope = %v, %v", got, err)
 	}
-	got, err = parseScope("stats:read config:write stats:read offline_access")
+	got, err = parseScope("stats:read config:write stats:read offline_access", false)
 	if err != nil || !slices.Equal(got, []authz.Permission{authz.StatsRead, authz.ConfigWrite}) {
 		t.Errorf("scopes = %v, %v", got, err)
 	}
 	for _, bad := range []string{"members:manage", "ingest:write", "shares:manage", "read:stats", "admin"} {
-		if _, err := parseScope(bad); err == nil {
-			t.Errorf("%s accepted", bad)
+		for _, mcp := range []bool{false, true} {
+			if _, err := parseScope(bad, mcp); err == nil {
+				t.Errorf("%s accepted (mcp %v)", bad, mcp)
+			}
+		}
+	}
+	// MCP concept §6.5: these only for the /mcp audience.
+	for _, s := range []string{"sites:create", "sites:manage", "alerts:write", "members:read", "audit:read"} {
+		if _, err := parseScope(s, false); err == nil {
+			t.Errorf("%s accepted for /api/v1", s)
+		}
+		if _, err := parseScope(s, true); err != nil {
+			t.Errorf("%s refused for /mcp: %v", s, err)
 		}
 	}
 }

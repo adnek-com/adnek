@@ -177,6 +177,10 @@ type Options struct {
 	Attribution         semantic.AttributionFunc
 	ChannelRules        ChannelRuleStore
 	ChannelRulesChanged func(orgID uint32)
+	// Approvals keeps MCP approvals and agent proposals, Requesters loads the rights of the credential that asked
+	// (approvals.go); nil: those endpoints answer 503.
+	Approvals  ApprovalStore
+	Requesters RequesterLoader
 }
 
 // activityTTL bounds how stale first/last event times in site listings may be.
@@ -248,6 +252,7 @@ type handlers struct {
 	forgotEmail *iam.Limiter // reset and verification emails per address: 3 / hour
 	forgotIP    *iam.Limiter // ... per client IP: 20 / hour
 	resends     *iam.Limiter // invitation resends per invitation: 3 / hour (and they count as invitations)
+	self        http.Handler // the mux the API is registered on: approved MCP changes are dispatched into it (dispatch.go)
 }
 
 // Permission documentation values of x-adnek-permission besides real permissions (§4.4).
@@ -288,6 +293,7 @@ func Register(mux *http.ServeMux, o Options) huma.API {
 		forgotEmail: iam.NewLimiter("forgot_email", 3, time.Hour),
 		forgotIP:    iam.NewLimiter("forgot_ip", 20, time.Hour),
 		resends:     iam.NewLimiter("resends", 3, time.Hour),
+		self:        mux,
 	}
 	if o.Activity != nil {
 		h.activity = sites.NewActivityCache(o.Activity.Activity, activityTTL).Activity
@@ -468,6 +474,7 @@ func Register(mux *http.ServeMux, o Options) huma.API {
 	registerPaths(api, h)
 	registerBots(api, h)       // bots.go: Bots, AI traffic
 	registerFormsMedia(api, h) // formsmedia.go
+	registerApprovals(api, h)  // approvals.go: MCP approvals and agent proposals
 	return api
 }
 

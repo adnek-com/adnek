@@ -2,16 +2,22 @@ package app
 
 import (
 	"context"
+	"crypto/hmac"
+	"crypto/sha256"
 	"fmt"
 	"log/slog"
+	"net/http"
 	"os"
 	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/adnek-com/adnek/internal/api"
 	"github.com/adnek-com/adnek/internal/authz"
 	"github.com/adnek-com/adnek/internal/config"
+	"github.com/adnek-com/adnek/internal/iam"
 	"github.com/adnek-com/adnek/internal/mcpserver"
+	"github.com/adnek-com/adnek/internal/oauth"
 	"github.com/adnek-com/adnek/internal/observability"
 	"github.com/adnek-com/adnek/internal/querylimit"
 	"github.com/adnek-com/adnek/internal/semantic"
@@ -38,7 +44,7 @@ func newEngine(cfg config.Config, pg *postgres.DB, reg *sites.Registry, ch *clic
 // mcpOptions are the MCP server's dependencies, the same for /mcp and `adnek mcp --stdio`; every report runs
 // behind the per-org query limit lim.
 func mcpOptions(cfg config.Config, pg *postgres.DB, chread *clickhouse.DB, eng *semantic.Engine, cat *semantic.Catalog,
-	lim *querylimit.Limiter, id identity, rt mcpserver.RealtimeSource, version string,
+	lim *querylimit.Limiter, id identity, rt mcpserver.RealtimeSource, version string, reg *sites.Registry, log *slog.Logger,
 ) (mcpserver.Options, error) {
 	visits, auditIDs, err := newVisitLog(cfg, eng, lim) // list_visits, get_visit, get_visitor_profile, list_recordings
 	if err != nil {
@@ -67,6 +73,8 @@ func mcpOptions(cfg config.Config, pg *postgres.DB, chread *clickhouse.DB, eng *
 		State: pg, Drops: dropCounts(cfg), BaseURL: cfg.BaseURL, // state and tracking tools
 		Agents:       pg,                         // agent id and group in mcp.tool_called
 		SiteParallel: cfg.QueryConcurrencyPerOrg, // get_org_state, get_digest: no more sites at once than the org's query slots
+		// write tools (MCP concept §4.2, §6.7): the internal API they dispatch into, client_ref, approvals
+		API: writeAPI(cfg, pg, eng, cat, id, reg, log, version), Writes: pg, Approvals: pg, ConfirmKey: confirmKey(cfg),
 	}, nil
 }
 
@@ -108,7 +116,7 @@ func RunMCPStdio(ctx context.Context, cfg config.Config, version, token string) 
 	if err != nil {
 		return err
 	}
-	o, err := mcpOptions(cfg, pg, ch, eng, cat, lim, id, semantic.NewRealtimeCache(lim.Realtime(eng.Realtime), 4*time.Second), version)
+	o, err := mcpOptions(cfg, pg, ch, eng, cat, lim, id, semantic.NewRealtimeCache(lim.Realtime(eng.Realtime), 4*time.Second), version, reg, log)
 	if err != nil {
 		return err
 	}
@@ -116,4 +124,49 @@ func RunMCPStdio(ctx context.Context, cfg config.Config, version, token string) 
 		o.Drops = nil
 	}
 	return mcpserver.ServeStdio(ctx, o, token, &mcp.StdioTransport{})
+}
+
+// writeAPI is the internal /api/v1 router the MCP write tools dispatch into (MCP concept §4.2): the REST handlers of
+// the write tools with their stores and the audit, no authenticator (only api.Dispatch reaches it, with the MCP
+// caller's principal), and never mounted on the server's mux.
+func writeAPI(cfg config.Config, pg *postgres.DB, eng *semantic.Engine, cat *semantic.Catalog, id identity, reg *sites.Registry,
+	log *slog.Logger, version string,
+) http.Handler {
+	mux := http.NewServeMux()
+	api.Register(mux, api.Options{
+		Sites: pg, Catalog: cat, Version: version, IAM: id.svc, Audit: id.audit, BaseURL: cfg.BaseURL,
+		Goals: pg, GoalsChanged: eng.ForgetGoals, Segments: pg, CustomReports: pg, ResourceOrgs: pg,
+		SiteWriter: pg, SitesChanged: refreshSites(reg, log), Privacy: pg, CrossSite: pg,
+	})
+	return mux
+}
+
+// confirmKey keys the MCP confirm tokens: derived from ADNEK_SECRET_KEY, so every replica accepts the others'; nil
+// without a key (mcpserver then uses a random key per process).
+func confirmKey(cfg config.Config) []byte {
+	key, err := cfg.Key()
+	if err != nil || key == nil {
+		return nil
+	}
+	m := hmac.New(sha256.New, key)
+	m.Write([]byte("adnek mcp confirm v1"))
+	return m.Sum(nil)
+}
+
+// requesters loads the current principal of the credential an MCP approval came from (api.RequesterLoader).
+type requesters struct {
+	iam   *iam.Service
+	oauth *oauth.Server // nil: OAuth is off
+}
+
+func (r requesters) Requester(ctx context.Context, orgID uint32, cred authz.CredType, id int64) (authz.Principal, error) {
+	switch cred {
+	case authz.CredOAuth:
+		if r.oauth != nil {
+			return r.oauth.GrantPrincipal(ctx, orgID, id)
+		}
+	case authz.CredPersonalToken, authz.CredServiceToken, authz.CredLegacyToken, authz.CredStdio:
+		return r.iam.TokenPrincipal(ctx, orgID, id)
+	}
+	return authz.Principal{}, iam.ErrUnauthenticated
 }

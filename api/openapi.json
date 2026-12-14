@@ -746,6 +746,185 @@
         },
         "type": "object"
       },
+      "Approval": {
+        "additionalProperties": false,
+        "properties": {
+          "can_decide": {
+            "description": "You are the person this approval waits for.",
+            "type": "boolean"
+          },
+          "changes": {
+            "items": {
+              "$ref": "#/components/schemas/ApprovalChange"
+            },
+            "type": "array"
+          },
+          "created_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "decided_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "decided_by": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "destructive": {
+            "description": "A change deletes something: approving needs a fresh sign-in.",
+            "type": "boolean"
+          },
+          "error": {
+            "type": "string"
+          },
+          "evidence": {
+            "description": "Untrusted references the agent gave (tool calls, notes).",
+            "items": {
+              "$ref": "#/components/schemas/Evidence"
+            },
+            "type": "array"
+          },
+          "expires_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "change",
+              "proposal"
+            ],
+            "type": "string"
+          },
+          "org_id": {
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "rationale": {
+            "description": "Untrusted text written by the agent or client; shown as plain text.",
+            "type": "string"
+          },
+          "requester": {
+            "$ref": "#/components/schemas/ApprovalRequester"
+          },
+          "result": {
+            "description": "After approval: the API responses of the changes, in order."
+          },
+          "status": {
+            "enum": [
+              "open",
+              "approved",
+              "denied",
+              "expired",
+              "failed"
+            ],
+            "type": "string"
+          },
+          "title": {
+            "description": "Untrusted for proposals: written by the agent.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "org_id",
+          "kind",
+          "status",
+          "requester",
+          "title",
+          "rationale",
+          "evidence",
+          "changes",
+          "destructive",
+          "created_at",
+          "expires_at",
+          "can_decide"
+        ],
+        "type": "object"
+      },
+      "ApprovalChange": {
+        "additionalProperties": false,
+        "properties": {
+          "destructive": {
+            "type": "boolean"
+          },
+          "diff": {
+            "$ref": "#/components/schemas/Diff"
+          },
+          "permission": {
+            "type": "string"
+          },
+          "tool": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "tool",
+          "permission",
+          "destructive",
+          "diff"
+        ],
+        "type": "object"
+      },
+      "ApprovalRequester": {
+        "additionalProperties": false,
+        "properties": {
+          "credential_id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "credential_type": {
+            "description": "oauth, personal_token or service_token",
+            "type": "string"
+          },
+          "group": {
+            "description": "Agents: their group label",
+            "type": "string"
+          },
+          "kind": {
+            "description": "Service accounts: agent, integration, ci or legacy",
+            "type": "string"
+          },
+          "name": {
+            "description": "The service account's name, or the OAuth client id; empty for personal tokens",
+            "type": "string"
+          },
+          "service_account_id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "user_id": {
+            "description": "OAuth grants and personal tokens: the person in the chat",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "credential_type",
+          "credential_id",
+          "name"
+        ],
+        "type": "object"
+      },
+      "ApprovalsOutputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "approvals": {
+            "items": {
+              "$ref": "#/components/schemas/Approval"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "approvals"
+        ],
+        "type": "object"
+      },
       "Attribution": {
         "additionalProperties": false,
         "properties": {
@@ -3305,6 +3484,45 @@
         ],
         "type": "object"
       },
+      "Diff": {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "enum": [
+              "create",
+              "update",
+              "delete"
+            ],
+            "type": "string"
+          },
+          "fields": {
+            "items": {
+              "$ref": "#/components/schemas/Field"
+            },
+            "type": "array"
+          },
+          "label": {
+            "description": "The object's name in adnek, e.g. the goal or site name.",
+            "type": "string"
+          },
+          "object": {
+            "description": "What changes: annotation, segment, goal, site.",
+            "type": "string"
+          },
+          "site_id": {
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "action",
+          "object",
+          "label",
+          "fields"
+        ],
+        "type": "object"
+      },
       "Dimension": {
         "additionalProperties": false,
         "properties": {
@@ -3911,6 +4129,24 @@
         ],
         "type": "object"
       },
+      "Evidence": {
+        "additionalProperties": false,
+        "properties": {
+          "args": {
+            "additionalProperties": {},
+            "type": "object"
+          },
+          "note": {
+            "maxLength": 500,
+            "type": "string"
+          },
+          "tool": {
+            "maxLength": 64,
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "ExceptionGroup": {
         "additionalProperties": false,
         "properties": {
@@ -4201,6 +4437,20 @@
           "min_conversions",
           "alpha",
           "experiments"
+        ],
+        "type": "object"
+      },
+      "Field": {
+        "additionalProperties": false,
+        "properties": {
+          "after": {},
+          "before": {},
+          "field": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "field"
         ],
         "type": "object"
       },
@@ -9447,7 +9697,7 @@
             ]
           },
           "write_mode": {
-            "description": "read: no write tools. propose and direct are stored now; propose turns confirmed changes into approvals once MCP write tiers exist, until then it behaves like direct. Empty = the default: propose for agent service accounts, direct otherwise.",
+            "description": "read: no write tools. propose: changes that need a confirmation need an approval in adnek instead. direct: they run after a confirmation. Empty = the default: propose for agent service accounts, direct otherwise.",
             "enum": [
               "read",
               "propose",
@@ -13166,6 +13416,31 @@
           "url"
         ],
         "type": "object"
+      },
+      "WriteWithoutConfirmationInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "enabled": {
+            "description": "true: the account's MCP changes skip the confirmation step (T1). Approvals (T2) stay.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "enabled"
+        ],
+        "type": "object"
+      },
+      "WriteWithoutConfirmationOutputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "enabled"
+        ],
+        "type": "object"
       }
     },
     "securitySchemes": {
@@ -13442,6 +13717,159 @@
           "annotations"
         ],
         "x-adnek-permission": "annotations:write"
+      }
+    },
+    "/api/v1/approvals/{id}": {
+      "get": {
+        "description": "For the approval page (/approve/\u003cid\u003e): visible to the person it waits for and to owners and admins (tokens:manage). MCP changes that need a human (MCP concept: tier T2, and T1 under write_mode propose) and agents' proposals wait here until the person they wait for approves or denies them: the user of an OAuth grant or personal token, the supervisor or an owner for a service account. Approving runs the changes at once with the rights of both the approver and the requester; deletions need a recent sign-in. Open approvals expire (10 minutes for people in a chat, 24 hours for service accounts, 7 days for proposals).",
+        "operationId": "getApproval",
+        "parameters": [
+          {
+            "description": "Approval id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "Approval id",
+              "maxLength": 64,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Approval"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "One approval or proposal",
+        "tags": [
+          "approvals"
+        ],
+        "x-adnek-permission": "account"
+      }
+    },
+    "/api/v1/approvals/{id}/approve": {
+      "post": {
+        "description": "Runs the changes now and returns the approval with their results (status approved) or the first error (status failed). 401 reauth_required for deletions without a recent sign-in. MCP changes that need a human (MCP concept: tier T2, and T1 under write_mode propose) and agents' proposals wait here until the person they wait for approves or denies them: the user of an OAuth grant or personal token, the supervisor or an owner for a service account. Approving runs the changes at once with the rights of both the approver and the requester; deletions need a recent sign-in. Open approvals expire (10 minutes for people in a chat, 24 hours for service accounts, 7 days for proposals).",
+        "operationId": "approveApproval",
+        "parameters": [
+          {
+            "description": "Approval id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "Approval id",
+              "maxLength": 64,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Approval"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Approve and run",
+        "tags": [
+          "approvals"
+        ],
+        "x-adnek-permission": "account"
+      }
+    },
+    "/api/v1/approvals/{id}/deny": {
+      "post": {
+        "description": "MCP changes that need a human (MCP concept: tier T2, and T1 under write_mode propose) and agents' proposals wait here until the person they wait for approves or denies them: the user of an OAuth grant or personal token, the supervisor or an owner for a service account. Approving runs the changes at once with the rights of both the approver and the requester; deletions need a recent sign-in. Open approvals expire (10 minutes for people in a chat, 24 hours for service accounts, 7 days for proposals).",
+        "operationId": "denyApproval",
+        "parameters": [
+          {
+            "description": "Approval id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "Approval id",
+              "maxLength": 64,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Approval"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Deny (or dismiss a proposal)",
+        "tags": [
+          "approvals"
+        ],
+        "x-adnek-permission": "account"
       }
     },
     "/api/v1/auth/email/verify": {
@@ -15702,6 +16130,44 @@
         "summary": "Change your name or language",
         "tags": [
           "account"
+        ],
+        "x-adnek-permission": "account"
+      }
+    },
+    "/api/v1/me/approvals": {
+      "get": {
+        "description": "Open approvals and proposals in every organization that wait for your decision. MCP changes that need a human (MCP concept: tier T2, and T1 under write_mode propose) and agents' proposals wait here until the person they wait for approves or denies them: the user of an OAuth grant or personal token, the supervisor or an owner for a service account. Approving runs the changes at once with the rights of both the approver and the requester; deletions need a recent sign-in. Open approvals expire (10 minutes for people in a chat, 24 hours for service accounts, 7 days for proposals).",
+        "operationId": "listMyApprovals",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApprovalsOutputBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Approvals waiting for me",
+        "tags": [
+          "approvals"
         ],
         "x-adnek-permission": "account"
       }
@@ -18266,6 +18732,66 @@
         "x-adnek-permission": "tokens:manage"
       }
     },
+    "/api/v1/orgs/{org_id}/approvals": {
+      "get": {
+        "description": "MCP changes that need a human (MCP concept: tier T2, and T1 under write_mode propose) and agents' proposals wait here until the person they wait for approves or denies them: the user of an OAuth grant or personal token, the supervisor or an owner for a service account. Approving runs the changes at once with the rights of both the approver and the requester; deletions need a recent sign-in. Open approvals expire (10 minutes for people in a chat, 24 hours for service accounts, 7 days for proposals).",
+        "operationId": "listOrgApprovals",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "format": "int32",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Also the decided and expired ones of the last weeks (at most 100); default: open ones.",
+            "explode": false,
+            "in": "query",
+            "name": "all",
+            "schema": {
+              "description": "Also the decided and expired ones of the last weeks (at most 100); default: open ones.",
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApprovalsOutputBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Approvals and proposals of an organization",
+        "tags": [
+          "approvals"
+        ],
+        "x-adnek-permission": "tokens:manage"
+      }
+    },
     "/api/v1/orgs/{org_id}/audit-events": {
       "get": {
         "description": "Security-relevant events (sign-ins, IAM changes, tokens, policies, site changes, denied writes), newest first. Pages of up to 100 via next_cursor. The range defaults to the last 30 days and spans at most 366 days.",
@@ -20401,6 +20927,75 @@
           "service-accounts"
         ],
         "x-adnek-permission": "service_accounts:manage"
+      }
+    },
+    "/api/v1/orgs/{org_id}/service-accounts/{id}/write-without-confirmation": {
+      "put": {
+        "description": "Its MCP changes that need a confirmation (T1) then run directly; changes that need an approval (T2) still do, and write_mode propose still turns confirmations into approvals. Owners only, with a recent sign-in; audited.",
+        "operationId": "setWriteWithoutConfirmation",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "format": "int32",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WriteWithoutConfirmationInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WriteWithoutConfirmationOutputBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Let a service account skip MCP confirmations",
+        "tags": [
+          "service-accounts"
+        ],
+        "x-adnek-permission": "security:manage"
       }
     },
     "/api/v1/orgs/{org_id}/sso": {

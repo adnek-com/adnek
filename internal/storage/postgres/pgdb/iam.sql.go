@@ -2043,6 +2043,24 @@ func (q *Queries) SetUserStatus(ctx context.Context, arg SetUserStatusParams) (i
 	return result.RowsAffected(), nil
 }
 
+const setWriteWithoutConfirmation = `-- name: SetWriteWithoutConfirmation :execrows
+UPDATE service_accounts SET write_without_confirmation = $1 WHERE org_id = $2 AND id = $3
+`
+
+type SetWriteWithoutConfirmationParams struct {
+	Enabled bool
+	OrgID   int32
+	ID      int64
+}
+
+func (q *Queries) SetWriteWithoutConfirmation(ctx context.Context, arg SetWriteWithoutConfirmationParams) (int64, error) {
+	result, err := q.db.Exec(ctx, setWriteWithoutConfirmation, arg.Enabled, arg.OrgID, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const tokenByHash = `-- name: TokenByHash :one
 WITH t AS (
     SELECT a.id, a.org_id, a.name, a.token_hash, a.scopes, a.created_at, a.last_used_at, a.expires_at, a.kind, a.user_id, a.service_account_id, a.scopes_v2, a.site_ids, a.last4, a.created_by, a.revoked_at, a.restrictions FROM api_tokens a WHERE a.token_hash = $1
@@ -2061,35 +2079,37 @@ SELECT t.id, t.org_id, t.name, t.kind, COALESCE(t.user_id, 0)::bigint AS user_id
        (u.totp_secret_enc IS NOT NULL OR EXISTS (SELECT 1 FROM webauthn_credentials w WHERE w.user_id = t.user_id))::boolean AS owner_has_mfa,
        sa.allowed_cidrs::text[] AS allowed_cidrs,
        COALESCE(sa.kind = 'agent', false)::boolean AS agent,
-       COALESCE(sa.supervisor_user_id, 0)::bigint AS supervisor_user_id
+       COALESCE(sa.supervisor_user_id, 0)::bigint AS supervisor_user_id,
+       COALESCE(sa.write_without_confirmation, false)::boolean AS write_without_confirmation
 FROM t
 LEFT JOIN users u ON u.id = t.user_id
 LEFT JOIN service_accounts sa ON sa.id = t.service_account_id
 `
 
 type TokenByHashRow struct {
-	ID               int64
-	OrgID            int32
-	Name             string
-	Kind             string
-	UserID           int64
-	ServiceAccountID int64
-	TokenHash        string
-	Scopes           []string
-	ScopesV2         []string
-	SiteIds          []int32
-	Last4            string
-	CreatedBy        int64
-	CreatedAt        time.Time
-	LastUsedAt       *time.Time
-	ExpiresAt        *time.Time
-	RevokedAt        *time.Time
-	Restrictions     []byte
-	OwnerActive      bool
-	OwnerHasMfa      bool
-	AllowedCidrs     []string
-	Agent            bool
-	SupervisorUserID int64
+	ID                       int64
+	OrgID                    int32
+	Name                     string
+	Kind                     string
+	UserID                   int64
+	ServiceAccountID         int64
+	TokenHash                string
+	Scopes                   []string
+	ScopesV2                 []string
+	SiteIds                  []int32
+	Last4                    string
+	CreatedBy                int64
+	CreatedAt                time.Time
+	LastUsedAt               *time.Time
+	ExpiresAt                *time.Time
+	RevokedAt                *time.Time
+	Restrictions             []byte
+	OwnerActive              bool
+	OwnerHasMfa              bool
+	AllowedCidrs             []string
+	Agent                    bool
+	SupervisorUserID         int64
+	WriteWithoutConfirmation bool
 }
 
 // TokenByHash returns a token in any state with its owner's state and bumps last_used_at at most once per minute.
@@ -2119,8 +2139,22 @@ func (q *Queries) TokenByHash(ctx context.Context, tokenHash string) (TokenByHas
 		&i.AllowedCidrs,
 		&i.Agent,
 		&i.SupervisorUserID,
+		&i.WriteWithoutConfirmation,
 	)
 	return i, err
+}
+
+const tokenHashByID = `-- name: TokenHashByID :one
+SELECT token_hash FROM api_tokens WHERE id = $1
+`
+
+// TokenHashByID is the hash of a token of the scoped org (TokenByHash then reads it): an approved MCP change loads the
+// current rights of the token that asked for it.
+func (q *Queries) TokenHashByID(ctx context.Context, id int64) (string, error) {
+	row := q.db.QueryRow(ctx, tokenHashByID, id)
+	var token_hash string
+	err := row.Scan(&token_hash)
+	return token_hash, err
 }
 
 const tokenOrg = `-- name: TokenOrg :one

@@ -182,6 +182,8 @@ type Token struct {
 	// Owner state, filled by TokenByHash.
 	OwnerActive bool // user active, or service account neither disabled nor expired, or legacy (no owner)
 	OwnerHasMFA bool // personal tokens: the user has a second factor (AAL 2 for org MFA)
+	// WriteWithoutConfirmation: the owning service account skips MCP confirmations (authz.Credential).
+	WriteWithoutConfirmation bool
 	// AllowedCIDRs are the owning service account's networks (nil = any), checked by VerifyToken.
 	AllowedCIDRs []netip.Prefix
 	// Agent: the owning service account is of kind agent, with supervisor SupervisorUserID (0 = none).
@@ -241,7 +243,9 @@ type Store interface {
 	CreateServiceAccount(ctx context.Context, sa ServiceAccount) (ServiceAccount, error)
 	ServiceAccountByID(ctx context.Context, orgID uint32, id int64) (ServiceAccount, error)
 	CreateToken(ctx context.Context, t Token) (Token, error)
-	TokenByHash(ctx context.Context, hash string) (Token, error) // any state; bumps last_used_at at most once per minute
+	TokenByHash(ctx context.Context, hash string) (Token, error)          // any state; bumps last_used_at at most once per minute
+	TokenByID(ctx context.Context, orgID uint32, id int64) (Token, error) // like TokenByHash
+	SetWriteWithoutConfirmation(ctx context.Context, orgID uint32, saID int64, enabled bool) error
 	RevokeToken(ctx context.Context, orgID uint32, id int64) error
 	SetTokenRestrictions(ctx context.Context, orgID uint32, id int64, r authz.Restrictions) error
 	RevokeAgentTokens(ctx context.Context, orgID uint32) (int64, error) // every token of the org's agent accounts

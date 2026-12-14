@@ -75,8 +75,9 @@ func (policyVerifier) AuthenticateSession(context.Context, string) (authz.Princi
 }
 
 func policyOptions(ex *fakeExplore, sink *auditSink) Options {
-	return Options{Sites: fakeSites{1: {{ID: 1, OrgID: 1, Timezone: "UTC", VisitorLogEnabled: true}}}, Engine: &fakeEngine{},
-		Auth: auth.New(policyVerifier{}, nil), Explore: ex, Visits: fakeVisits{}, Audit: &audit.Writer{Store: sink}}
+	o, _ := withWrites(Options{Sites: fakeSites{1: {{ID: 1, OrgID: 1, Timezone: "UTC", VisitorLogEnabled: true}}}, Engine: &fakeEngine{},
+		Auth: auth.New(policyVerifier{}, nil), Explore: ex, Visits: fakeVisits{}, Audit: &audit.Writer{Store: sink}})
+	return o
 }
 
 func listed(t *testing.T, cs *mcp.ClientSession, name string) bool {

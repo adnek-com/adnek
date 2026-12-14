@@ -20,7 +20,21 @@ breaking changes; they are listed under **Changed** or **Removed** with what to 
 - **Cost and agent in `mcp.tool_called`**: each entry holds `read_rows` and `read_bytes` (what ClickHouse read for the
   call's report queries) and, for an agent service account, `agent_id` and `agent_group`
   ([docs/api-and-mcp.md](docs/api-and-mcp.md#mcp-connect-claude-chatgpt-and-other-ai-clients)).
-
+- **MCP changes with confirmations and approvals** ([docs/api-and-mcp.md](docs/api-and-mcp.md#changes-over-mcp-tiers-approvals-and-proposals)).
+  New MCP tools `save_segment`, `save_goal`, `delete_goal`, `create_site`, `propose` and `get_approval`; with
+  `create_annotation` they run through the REST endpoints inside the server (same permission checks and audit entries,
+  marked `"via": "mcp"`), take only their own arguments, `dry_run` (adnek's diff, no change) and `client_ref`
+  (idempotent per credential). Each is released by its tier: T0 runs, T1 needs a confirmation (`confirm_token`, or a
+  form in clients with MCP 2026-07-28 elicitation), T2 a person's approval in adnek at `/approve/<id>`, which runs the
+  change with the rights of both the approver and the requesting connection (deletions need a fresh sign-in).
+  `write_mode` `propose` now turns confirmations into approvals. Agents file proposals (text, evidence, optional
+  changes) with `propose`. Approvals and proposals are listed under Settings › Approvals (yours) and Settings ›
+  Security › AI access (the organization's), with Approve and Deny; API `/api/v1/me/approvals`,
+  `/api/v1/orgs/{org_id}/approvals`, `/api/v1/approvals/{id}` (`/approve`, `/deny`). Service accounts can skip
+  confirmations (owners only: `PUT /api/v1/orgs/{org_id}/service-accounts/{id}/write-without-confirmation`).
+  OAuth connections of `/mcp` can now be granted `sites:create`, `sites:manage`, `alerts:write`, `members:read` and
+  `audit:read` (unticked at consent, within the organization's MCP scope ceiling). Audit: `approval.requested`,
+  `approval.granted`, `approval.denied`, `approval.expired`. Postgres migrations 00112–00114.
 - **MCP data classes and restrictions** ([docs/api-and-mcp.md](docs/api-and-mcp.md#mcp-connect-claude-chatgpt-and-other-ai-clients)).
   Every metric and dimension now has a `class` in the catalog (`aggregate`, `visitor`, `commerce` for orders, revenue,
   refunds, products and subscriptions, `error_text` for error messages, stack traces, error types and routes). The new

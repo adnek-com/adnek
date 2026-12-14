@@ -304,7 +304,7 @@ func (s *Server) handleRegister(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if sc := strings.TrimSpace(m.Scope); sc != "" {
-		if _, err := parseScope(sc); err != nil {
+		if _, err := parseScope(sc, true); err != nil { // the client may later ask for /mcp
 			regErr("invalid_client_metadata", err.Error())
 			return
 		}

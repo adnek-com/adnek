@@ -42,6 +42,9 @@ type Credential struct {
 	Resource string       // canonical audience of OAuth tokens
 	// Restrictions narrow the credential over MCP (tokens and OAuth grants; restrictions.go).
 	Restrictions Restrictions
+	// WriteWithoutConfirmation: the service account skips T1 confirmations over MCP (never T2 approvals; set by an
+	// owner, service_accounts.write_without_confirmation).
+	WriteWithoutConfirmation bool
 }
 
 // Membership is an org role (of a user or service account) plus the visitor data add-on.
@@ -115,6 +118,10 @@ type Principal struct {
 	// MFAOrgID: the AAL 2 of an SSO session came from that org's connection (IdP evidence or its owner's trust
 	// setting) and counts only for that org (0 = everywhere).
 	MFAOrgID uint32
+	// Agent is set while an approved MCP change runs (MCP concept §6.7 T2): the principal is the approving person and
+	// Agent the credential that asked for the change; Decide allows only what both allow, with the same flags (so a
+	// session-only or sensitive operation never runs for an MCP credential).
+	Agent *Principal
 }
 
 // AALFor is the principal's assurance level for a resource of orgID: an SSO-asserted AAL 2 counts only in the org
@@ -202,6 +209,13 @@ func Decide(p Principal, perm Permission, r Resource, flags ...Flag) Decision {
 	}
 	d := Decision{Perm: perm}
 	deny := func(o Outcome, reason string) Decision { d.Outcome, d.Reason = o, reason; return d }
+	if p.Agent != nil { // an approved change: the requester's rights too (never nested)
+		a := *p.Agent
+		a.Agent = nil
+		if ad := Decide(a, perm, r, flags...); !ad.Allowed() {
+			return ad
+		}
+	}
 
 	// 0. session-only operations, before any scope check.
 	if f&(SessionOnly|Sensitive) != 0 && p.Cred.Type != CredSession && p.Kind != KindSystem {
@@ -249,8 +263,9 @@ func Decide(p Principal, perm Permission, r Resource, flags ...Flag) Decision {
 		return deny(Forbidden, ReasonPolicy)
 	}
 
-	// 4. credential scopes ∩ role. IAM, billing, ingest etc. are never available to OAuth clients.
-	if p.Cred.Type == CredOAuth && !OAuthGrantable(perm) {
+	// 4. credential scopes ∩ role. IAM, billing, ingest etc. are never available to OAuth clients; a few more are over
+	// MCP (OAuthGrantableMCP: /mcp tokens are only accepted on /mcp, which sets Via).
+	if p.Cred.Type == CredOAuth && !OAuthGrantable(perm) && !(p.Via == ViaMCP && OAuthGrantableMCP(perm)) {
 		return deny(Forbidden, ReasonPolicy)
 	}
 	if p.Cred.Scopes != nil && !Covers(p.Cred.Scopes, perm) {

@@ -504,16 +504,46 @@ func (s *Service) VerifyToken(ctx context.Context, plaintext string) (authz.Prin
 	if err != nil {
 		return authz.Principal{}, err
 	}
-	if t.RevokedAt != nil || (t.ExpiresAt != nil && !s.now().Before(*t.ExpiresAt)) || !t.OwnerActive {
-		return authz.Principal{}, ErrUnauthenticated
-	}
 	if t.AllowedCIDRs != nil && !inPrefixes(t.AllowedCIDRs, clientIPFrom(ctx)) {
 		return authz.Principal{}, ErrUnauthenticated // an agent's token from outside its networks (stdio has no address)
+	}
+	return s.tokenPrincipal(ctx, t, prefix)
+}
+
+// TokenPrincipal is the current principal of token id of org, as VerifyToken would resolve it (without the network
+// check: the token is not presented): an approved MCP change runs with the rights its requester has now (MCP concept
+// §6.7). A revoked, expired or orphaned token is ErrUnauthenticated.
+func (s *Service) TokenPrincipal(ctx context.Context, orgID uint32, id int64) (authz.Principal, error) {
+	t, err := s.store.TokenByID(ctx, orgID, id)
+	if errors.Is(err, ErrNotFound) {
+		return authz.Principal{}, ErrUnauthenticated
+	}
+	if err != nil {
+		return authz.Principal{}, err
+	}
+	prefix := PrefixService
+	if t.Kind == TokenKindPersonal {
+		prefix = PrefixPersonal
+	}
+	return s.tokenPrincipal(ctx, t, prefix)
+}
+
+// SetWriteWithoutConfirmation lets service account saID of org skip MCP confirmations (T1, never T2 approvals), or
+// not. Owners only (security:manage, a fresh session: the API checks it).
+func (s *Service) SetWriteWithoutConfirmation(ctx context.Context, orgID uint32, saID int64, enabled bool) error {
+	return s.store.SetWriteWithoutConfirmation(ctx, orgID, saID, enabled)
+}
+
+func (s *Service) tokenPrincipal(ctx context.Context, t Token, prefix string) (authz.Principal, error) {
+	var err error
+	if t.RevokedAt != nil || (t.ExpiresAt != nil && !s.now().Before(*t.ExpiresAt)) || !t.OwnerActive {
+		return authz.Principal{}, ErrUnauthenticated
 	}
 	ctx = authz.WithTenant(ctx, t.OrgID) // the token acts in its org only (row-level security)
 	p := authz.Principal{
 		OrgID: t.OrgID, AuthMethod: "token",
-		Cred: authz.Credential{ID: t.ID, Scopes: tokenScopes(t), SiteIDs: t.SiteIDs, Restrictions: t.Restrictions},
+		Cred: authz.Credential{ID: t.ID, Scopes: tokenScopes(t), SiteIDs: t.SiteIDs, Restrictions: t.Restrictions,
+			WriteWithoutConfirmation: t.WriteWithoutConfirmation && t.ServiceAccountID != 0},
 	}
 	switch {
 	case prefix == PrefixPersonal && t.Kind == TokenKindPersonal && t.UserID != 0:

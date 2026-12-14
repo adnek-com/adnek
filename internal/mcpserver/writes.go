@@ -1,0 +1,466 @@
+package mcpserver
+
+import (
+	"context"
+	"crypto/hmac"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net/http"
+	"reflect"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/modelcontextprotocol/go-sdk/mcp"
+
+	"github.com/adnek-com/adnek/internal/api"
+	"github.com/adnek-com/adnek/internal/approval"
+	"github.com/adnek-com/adnek/internal/audit"
+	"github.com/adnek-com/adnek/internal/authz"
+	"github.com/adnek-com/adnek/internal/iam"
+)
+
+// The write machinery (MCP concept §4.2, §6.7). A write tool only translates its typed arguments (the input struct is
+// its field allowlist: the schema rejects every other field) into /api/v1 requests and adnek's own diff (a plan);
+// everything else happens here, the same for every write tool:
+//
+//   - dry_run returns the plan's diff and tier without side effects;
+//   - client_ref makes a call idempotent per credential (the first result is returned again);
+//   - the tier decides how the call is released: T0 runs, T1 needs a confirmation (a confirm_token, or a
+//     multi-round-trip elicitation form for clients that support it), T2 an approval in adnek (pending_approvals and
+//     /approve/<id>, internal/api approvals.go). write_mode propose turns T1 into T2; a service account with
+//     write_without_confirmation skips T1, never T2;
+//   - the requests run in process through api.Dispatch as the caller, so the REST permission checks, the handlers'
+//     hidden checks and the REST audit apply unchanged.
+
+// WriteStore keeps write references: client_ref results and used confirmations (internal/storage/postgres).
+type WriteStore interface {
+	// ClaimMCPWrite records w; when the credential already used w.Ref it returns that row and false.
+	ClaimMCPWrite(ctx context.Context, w approval.WriteRef) (approval.WriteRef, bool, error)
+	FinishMCPWrite(ctx context.Context, w approval.WriteRef) error
+	ReleaseMCPWrite(ctx context.Context, w approval.WriteRef) error
+}
+
+// writable reports whether the server can offer write tools: the internal API to dispatch into, write references and
+// approvals.
+func writable(o Options) bool { return o.API != nil && o.Writes != nil && o.Approvals != nil }
+
+// confirmTTL is how long a confirm_token is valid.
+const confirmTTL = 10 * time.Minute
+
+// WriteOptions are the arguments every write tool takes besides its own.
+type WriteOptions struct {
+	DryRun       bool   `json:"dry_run,omitempty" jsonschema:"true: return what would change (adnek's diff and the tier) without changing anything."`
+	ClientRef    string `json:"client_ref,omitempty" jsonschema:"Your idempotency key for this change (1-200 characters, unique per change): a repeated call with the same client_ref returns the first result instead of changing anything again."`
+	ConfirmToken string `json:"confirm_token,omitempty" jsonschema:"The confirm_token of a confirmation_required result: call again with the same arguments and this token once the user agreed."`
+}
+
+func (o WriteOptions) writeOptions() WriteOptions { return o }
+
+// writeInput is the input of a write tool: its fields plus WriteOptions (embedded).
+type writeInput interface{ writeOptions() WriteOptions }
+
+// WriteResult is the result of every write tool.
+type WriteResult struct {
+	Status       string         `json:"status" jsonschema:"done: changed (result holds the new state); dry_run: nothing changed; confirmation_required: ask the user, then call again with confirm_token; approval_pending: a person approves it in adnek at approval_url, poll get_approval."`
+	Tier         string         `json:"tier" jsonschema:"T0 runs directly, T1 needs a confirmation, T2 an approval in adnek."`
+	Summary      string         `json:"summary"`
+	Diff         *approval.Diff `json:"diff,omitempty" jsonschema:"What changes, from adnek's own data: action, object, label and fields (before/after)."`
+	ConfirmToken string         `json:"confirm_token,omitempty"`
+	ExpiresAt    *time.Time     `json:"expires_at,omitempty"`
+	ApprovalID   string         `json:"approval_id,omitempty"`
+	ApprovalURL  string         `json:"approval_url,omitempty" jsonschema:"Give this link to the user: the approval page in adnek (they sign in there)."`
+	Result       any            `json:"result,omitempty" jsonschema:"done: the API's answer, e.g. the created object."`
+	Replayed     bool           `json:"replayed,omitempty" jsonschema:"true: an earlier call with the same client_ref already did this; nothing changed now."`
+}
+
+// writeResultTrusted / writeResultUntrusted mark the strings of WriteResult (registry Trusted / Untrusted).
+var (
+	writeResultTrusted   = []string{"status", "tier", "confirm_token", "approval_id", "approval_url", "diff.action", "diff.object"}
+	writeResultUntrusted = []string{"summary", "diff.label", "diff.fields", "result"} // names and values written by members
+)
+
+// plan is what a write tool resolves its arguments to.
+type plan struct {
+	tier    Tier
+	orgID   uint32
+	summary string
+	change  approval.Change // Perm, Destructive, Diff and Requests; Tool and Args are set by the machinery
+}
+
+// planner resolves a write tool's raw arguments for p (propose plans the changes of a proposal through it).
+type planner func(t tools, ctx context.Context, p authz.Principal, args json.RawMessage) (plan, error)
+
+// bindWrite registers write tool h: h checks p's access and plans the change, the machinery does the rest. It also
+// sets s.plan for propose.
+func bindWrite[In writeInput](h func(tools, context.Context, authz.Principal, In) (plan, error)) binder {
+	planRaw := func(t tools, ctx context.Context, p authz.Principal, args json.RawMessage) (plan, error) {
+		var in In
+		dec := json.NewDecoder(strings.NewReader(string(args)))
+		dec.DisallowUnknownFields() // the field allowlist, as the tool schema enforces it on direct calls
+		if err := dec.Decode(&in); err != nil {
+			return plan{}, fmt.Errorf("invalid arguments: %w", err)
+		}
+		if in.writeOptions() != (WriteOptions{}) {
+			return plan{}, errors.New("a proposed change takes no dry_run, client_ref or confirm_token")
+		}
+		return h(t, ctx, p, in)
+	}
+	b := binder{in: reflect.TypeFor[In](), out: reflect.TypeFor[WriteResult](), plan: planRaw}
+	b.add = func(t tools, srv *mcp.Server, s *ToolSpec) {
+		bind(func(t tools, ctx context.Context, req *mcp.CallToolRequest, in In) (*mcp.CallToolResult, WriteResult, error) {
+			p, err := principal(req)
+			if err != nil {
+				return nil, WriteResult{}, err
+			}
+			pl, err := h(t, ctx, p, in)
+			if err != nil {
+				return nil, WriteResult{}, err
+			}
+			return t.write(ctx, req, p, s, in.writeOptions(), pl)
+		}).add(t, srv, s)
+	}
+	return b
+}
+
+// controlArgs are the WriteOptions fields: they never change what a call does.
+var controlArgs = []string{"dry_run", "client_ref", "confirm_token"}
+
+// callArgs are a call's arguments without the control arguments, keys sorted (what a confirmation and a client_ref
+// stand for).
+func callArgs(raw json.RawMessage) json.RawMessage {
+	m := map[string]any{}
+	_ = json.Unmarshal(raw, &m)
+	for _, k := range controlArgs {
+		delete(m, k)
+	}
+	b, _ := json.Marshal(m)
+	return b
+}
+
+func hashArgs(args json.RawMessage) string {
+	sum := sha256.Sum256(args)
+	return base64.RawURLEncoding.EncodeToString(sum[:])
+}
+
+// effectiveTier is the tier a call of base tier runs at for p (concept §6.7).
+func effectiveTier(base Tier, p authz.Principal) Tier {
+	if base != T1 {
+		return base
+	}
+	switch {
+	case p.Cred.Restrictions.Mode() == authz.WritePropose:
+		return T2
+	case p.Kind == authz.KindServiceAccount && p.Cred.WriteWithoutConfirmation:
+		return T0
+	}
+	return T1
+}
+
+// write releases and runs a planned call of tool s.
+func (t tools) write(ctx context.Context, req *mcp.CallToolRequest, p authz.Principal, s *ToolSpec, opts WriteOptions, pl plan) (*mcp.CallToolResult, WriteResult, error) {
+	if !authz.Covers(p.Policies[pl.orgID].MCPScopeCeiling, s.Perm) { // every change of the tool, also private ones
+		return nil, WriteResult{}, errWritesOff
+	}
+	args := callArgs(req.Params.Arguments)
+	pl.change.Tool, pl.change.Args = s.Name, args
+	tier := effectiveTier(pl.tier, p)
+	res := WriteResult{Status: "dry_run", Tier: "T" + strconv.Itoa(int(tier)), Summary: pl.summary, Diff: &pl.change.Diff}
+	if opts.DryRun {
+		return nil, res, nil
+	}
+	ref := approval.WriteRef{OrgID: pl.orgID, CredType: string(p.Cred.Type), CredID: p.Cred.ID, Tool: s.Name, ArgsHash: hashArgs(args)}
+	claimed := false
+	if opts.ClientRef != "" {
+		if len(opts.ClientRef) > 200 {
+			return nil, WriteResult{}, errors.New("client_ref is too long (at most 200 characters)")
+		}
+		ref.Ref = "ref:" + opts.ClientRef
+		old, fresh, err := t.o.Writes.ClaimMCPWrite(ctx, ref)
+		if err != nil {
+			slog.ErrorContext(ctx, "claim client_ref", "err", err)
+			return nil, WriteResult{}, errors.New("could not check client_ref")
+		}
+		if !fresh {
+			switch {
+			case old.Tool != s.Name || old.ArgsHash != ref.ArgsHash:
+				return nil, WriteResult{}, fmt.Errorf("client_ref %q was already used for a different call; use a new one per change", opts.ClientRef)
+			case old.Result == nil:
+				return nil, WriteResult{}, fmt.Errorf("a call with client_ref %q is still running; retry in a moment", opts.ClientRef)
+			}
+			var prev WriteResult
+			if err := json.Unmarshal(old.Result, &prev); err != nil {
+				return nil, WriteResult{}, errors.New("could not read the earlier result of this client_ref")
+			}
+			prev.Replayed = true
+			return nil, prev, nil
+		}
+		claimed = true
+	}
+	finish := func(r WriteResult) { // the client_ref now stands for r
+		if !claimed {
+			return
+		}
+		claimed = false
+		ref.Result, _ = json.Marshal(r)
+		if err := t.o.Writes.FinishMCPWrite(ctx, ref); err != nil {
+			slog.ErrorContext(ctx, "finish client_ref", "err", err)
+		}
+	}
+	defer func() { // not finished: the call may be repeated with the same client_ref
+		if claimed {
+			if err := t.o.Writes.ReleaseMCPWrite(context.WithoutCancel(ctx), ref); err != nil {
+				slog.ErrorContext(ctx, "release client_ref", "err", err)
+			}
+		}
+	}()
+
+	switch tier {
+	case T1:
+		if done, tr, out, err := t.confirm(ctx, req, p, s, pl, res); done {
+			return tr, out, err
+		}
+	case T2:
+		out, err := t.requestApproval(ctx, p, approval.KindChange, pl.orgID, pl.summary, "", nil, []approval.Change{pl.change}, res)
+		if err == nil {
+			finish(out)
+		}
+		return nil, out, err
+	case T3:
+		return nil, WriteResult{}, errors.New("this change is only possible in the adnek web UI")
+	}
+	out, err := t.dispatch(ctx, p, pl.change, res)
+	if err == nil {
+		finish(out)
+	}
+	return nil, out, err
+}
+
+// dispatch runs the requests of change as p (api.Dispatch) and returns res with status done and the last answer.
+func (t tools) dispatch(ctx context.Context, p authz.Principal, change approval.Change, res WriteResult) (WriteResult, error) {
+	client, _ := ctx.Value(clientCtxKey{}).(iam.Client)
+	for _, rq := range change.Requests {
+		d, err := api.Dispatch(ctx, t.o.API, p, client, rq.Method, rq.Path, rq.Body)
+		if err != nil {
+			slog.ErrorContext(ctx, "dispatch", "tool", change.Tool, "err", err)
+			return WriteResult{}, errors.New("the change failed")
+		}
+		switch {
+		case d.Status == http.StatusUnauthorized || d.Status == http.StatusForbidden || d.Status == http.StatusNotFound:
+			return WriteResult{}, deniedError(d.Problem())
+		case d.Status >= 500:
+			return WriteResult{}, errors.New("the change failed: " + d.Problem())
+		case !d.OK():
+			return WriteResult{}, errors.New(d.Problem()) // validation and conflicts: the model can fix them
+		}
+		res.Result = nil
+		if len(d.Body) > 0 {
+			var v any
+			if err := json.Unmarshal(d.Body, &v); err == nil {
+				res.Result = v
+			}
+		}
+	}
+	res.Status = "done"
+	return res, nil
+}
+
+// confirm handles a T1 call. done false: the call is confirmed (a valid confirm_token, or an accepted elicitation)
+// and runs. Else it returns the answer: confirmation_required with a new token, an elicitation form for clients that
+// support multi-round-trip requests (MCP 2026-07-28), or an error (bad, expired or used token, declined form).
+func (t tools) confirm(ctx context.Context, req *mcp.CallToolRequest, p authz.Principal, s *ToolSpec, pl plan, res WriteResult) (bool, *mcp.CallToolResult, WriteResult, error) {
+	argsHash := hashArgs(pl.change.Args)
+	var opts WriteOptions
+	_ = json.Unmarshal(req.Params.Arguments, &opts)
+	token := opts.ConfirmToken
+	if token == "" && req.Params.RequestState != "" { // multi-round-trip: the token came back as the request state
+		if r, ok := req.Params.InputResponses["confirm"].(*mcp.ElicitResult); ok {
+			if r.Action != "accept" {
+				return true, nil, WriteResult{}, errors.New("the user did not confirm the change; nothing changed")
+			}
+			token = req.Params.RequestState
+		}
+	}
+	if token != "" {
+		nonce, err := t.checkConfirmToken(token, p, pl.orgID, s.Name, argsHash, time.Now())
+		if err != nil {
+			return true, nil, WriteResult{}, err
+		}
+		_, fresh, err := t.o.Writes.ClaimMCPWrite(ctx, approval.WriteRef{OrgID: pl.orgID, CredType: string(p.Cred.Type), CredID: p.Cred.ID,
+			Ref: "confirm:" + nonce, Tool: s.Name, ArgsHash: argsHash, Result: json.RawMessage(`true`)})
+		switch {
+		case err != nil:
+			slog.ErrorContext(ctx, "claim confirmation", "err", err)
+			return true, nil, WriteResult{}, errors.New("could not check the confirmation")
+		case !fresh:
+			return true, nil, WriteResult{}, errors.New("this confirm_token was already used; call again without it for a new confirmation")
+		}
+		return false, nil, WriteResult{}, nil
+	}
+	exp := time.Now().Add(confirmTTL)
+	token = t.confirmToken(p, pl.orgID, s.Name, argsHash, exp)
+	if elicitForm(req) {
+		return true, &mcp.CallToolResult{RequestState: token, InputRequests: mcp.InputRequestMap{"confirm": &mcp.ElicitParams{
+			Mode: "form", Message: "Confirm this change in adnek: " + pl.summary,
+			RequestedSchema: map[string]any{"type": "object", "properties": map[string]any{}},
+		}}}, WriteResult{}, nil
+	}
+	res.Status, res.ConfirmToken, res.ExpiresAt = "confirmation_required", token, &exp
+	return true, nil, res, nil
+}
+
+// elicitForm reports whether the client takes a form elicitation as a multi-round-trip input request (protocol
+// 2026-07-28 or later and the elicitation capability with form mode).
+func elicitForm(req *mcp.CallToolRequest) bool {
+	c := req.ClientCapabilities()
+	return req.ProtocolVersion() >= "2026-07-28" && c != nil && c.Elicitation != nil &&
+		(c.Elicitation.Form != nil || c.Elicitation.URL == nil)
+}
+
+// confirmToken signs (credential, org, tool, args hash, expiry, nonce): a confirmation for exactly this call.
+func (t tools) confirmToken(p authz.Principal, orgID uint32, tool, argsHash string, exp time.Time) string {
+	payload := strings.Join([]string{"v1", string(p.Cred.Type), strconv.FormatInt(p.Cred.ID, 10), strconv.FormatUint(uint64(orgID), 10),
+		tool, argsHash, strconv.FormatInt(exp.Unix(), 10), rand.Text()}, "|")
+	return base64.RawURLEncoding.EncodeToString([]byte(payload)) + "." + base64.RawURLEncoding.EncodeToString(t.sign(payload))
+}
+
+// checkConfirmToken verifies a token for this call and returns its nonce.
+func (t tools) checkConfirmToken(token string, p authz.Principal, orgID uint32, tool, argsHash string, now time.Time) (string, error) {
+	bad := deniedError("invalid confirm_token: call again without it for a new confirmation")
+	enc, sig, ok := strings.Cut(token, ".")
+	raw, err1 := base64.RawURLEncoding.DecodeString(enc)
+	mac, err2 := base64.RawURLEncoding.DecodeString(sig)
+	if !ok || err1 != nil || err2 != nil || !hmac.Equal(mac, t.sign(string(raw))) {
+		return "", bad
+	}
+	f := strings.Split(string(raw), "|")
+	if len(f) != 8 || f[0] != "v1" || f[1] != string(p.Cred.Type) || f[2] != strconv.FormatInt(p.Cred.ID, 10) ||
+		f[3] != strconv.FormatUint(uint64(orgID), 10) || f[4] != tool {
+		return "", bad
+	}
+	if f[5] != argsHash {
+		return "", deniedError("the confirm_token is for other arguments: call again without it to confirm this change")
+	}
+	if exp, err := strconv.ParseInt(f[6], 10, 64); err != nil || now.Unix() > exp {
+		return "", deniedError("the confirm_token expired (10 minutes): call again without it for a new confirmation")
+	}
+	return f[7], nil
+}
+
+func (t tools) sign(payload string) []byte {
+	m := hmac.New(sha256.New, t.confirmKey)
+	m.Write([]byte(payload))
+	return m.Sum(nil)
+}
+
+// requestApproval files an approval (a T2 change or a proposal) for p and returns res as approval_pending.
+func (t tools) requestApproval(ctx context.Context, p authz.Principal, kind string, orgID uint32, title, rationale string,
+	evidence []approval.Evidence, changes []approval.Change, res WriteResult,
+) (WriteResult, error) {
+	if p.UserID == 0 && p.ServiceAccountID == 0 {
+		return WriteResult{}, errors.New("this credential has no user or service account who could approve; use a personal token or OAuth")
+	}
+	a := approval.Approval{ID: rand.Text(), OrgID: orgID, Kind: kind, CredType: p.Cred.Type, CredID: p.Cred.ID,
+		ClientID: p.Cred.ClientID, Title: truncateRunes(title, 200), Rationale: rationale, Evidence: evidence, Changes: changes,
+		ExpiresAt: time.Now().Add(approval.TTL(kind, p))}
+	if p.Kind == authz.KindUser {
+		a.UserID = p.UserID
+	} else {
+		a.ServiceAccountID = p.ServiceAccountID
+	}
+	for _, c := range changes {
+		a.Destructive = a.Destructive || c.Destructive
+	}
+	t.expireApprovals(ctx, orgID)
+	a, err := t.o.Approvals.CreateApproval(ctx, a, approval.MaxOpen)
+	if errors.Is(err, approval.ErrTooMany) {
+		return WriteResult{}, deniedError(err.Error())
+	}
+	if err != nil {
+		slog.ErrorContext(ctx, "create approval", "err", err)
+		return WriteResult{}, errors.New("could not file the approval")
+	}
+	tools := make([]string, len(changes))
+	for i, c := range changes {
+		tools[i] = c.Tool
+	}
+	t.audit(ctx, p, audit.Event{OrgID: orgID, Action: "approval.requested", TargetType: "approval", TargetID: a.ID,
+		Details: map[string]any{"kind": kind, "tools": tools, "destructive": a.Destructive, "via": "mcp"}})
+	exp := a.ExpiresAt
+	res.Status, res.ApprovalID, res.ApprovalURL, res.ExpiresAt = "approval_pending", a.ID, t.approvalURL(a.ID), &exp
+	return res, nil
+}
+
+func (t tools) approvalURL(id string) string {
+	return strings.TrimRight(t.o.BaseURL, "/") + "/approve/" + id
+}
+
+// expireApprovals marks org's overdue approvals expired (audited), as the API does when it lists them.
+func (t tools) expireApprovals(ctx context.Context, orgID uint32) {
+	gone, err := t.o.Approvals.ExpireApprovals(ctx, orgID)
+	if err != nil {
+		slog.WarnContext(ctx, "expire approvals", "err", err)
+	}
+	for _, a := range gone {
+		api.ExpiredAudit(ctx, t.o.Audit, a)
+	}
+}
+
+func truncateRunes(s string, n int) string {
+	if r := []rune(s); len(r) > n {
+		return string(r[:n-1]) + "…"
+	}
+	return s
+}
+
+// jsonBody marshals a request body.
+func jsonBody(v any) json.RawMessage {
+	b, _ := json.Marshal(v)
+	return b
+}
+
+// fieldsOf lists the non-zero exported JSON fields of v as a diff of a new object (Before empty), or between before
+// and after (both structs of the same type) when before is given: only the fields that differ.
+func fieldsOf(before, after any) []approval.Field {
+	out := []approval.Field{}
+	av := reflect.Indirect(reflect.ValueOf(after))
+	var bv reflect.Value
+	if before != nil {
+		bv = reflect.Indirect(reflect.ValueOf(before))
+	}
+	for i := range av.NumField() {
+		f := av.Type().Field(i)
+		name, _, _ := strings.Cut(f.Tag.Get("json"), ",")
+		if name == "" || name == "-" || !f.IsExported() {
+			continue
+		}
+		a := av.Field(i)
+		if !bv.IsValid() {
+			if !a.IsZero() {
+				out = append(out, approval.Field{Field: name, After: plain(a)})
+			}
+			continue
+		}
+		b := bv.Field(i)
+		if !reflect.DeepEqual(plain(a), plain(b)) {
+			out = append(out, approval.Field{Field: name, Before: plain(b), After: plain(a)})
+		}
+	}
+	return out
+}
+
+// plain dereferences pointers (nil stays nil) for diffs.
+func plain(v reflect.Value) any {
+	for v.Kind() == reflect.Pointer {
+		if v.IsNil() {
+			return nil
+		}
+		v = v.Elem()
+	}
+	return v.Interface()
+}

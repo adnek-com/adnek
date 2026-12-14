@@ -116,8 +116,9 @@ func TestVisitorLevelAudited(t *testing.T) {
 // argument hash, outcome and the request id; write tools also log their arguments, free text redacted.
 func TestToolCalled(t *testing.T) {
 	sink := &auditSink{}
-	srv := httptest.NewServer(Handler(Options{Sites: fakeSites{1: {{ID: 1, OrgID: 1}}, 2: {{ID: 2, OrgID: 2}}}, Engine: &fakeEngine{},
-		Auth: auth.New(policyVerifier{}, nil), Explore: &fakeExplore{}, Audit: &audit.Writer{Store: sink}}))
+	o, _ := withWrites(Options{Sites: fakeSites{1: {{ID: 1, OrgID: 1}}, 2: {{ID: 2, OrgID: 2}}}, Engine: &fakeEngine{},
+		Auth: auth.New(policyVerifier{}, nil), Explore: &fakeExplore{}, Audit: &audit.Writer{Store: sink}})
+	srv := httptest.NewServer(Handler(o))
 	t.Cleanup(srv.Close)
 	cs := connect(t, srv.URL, "sat-write")
 	one := func(what string) audit.Event {

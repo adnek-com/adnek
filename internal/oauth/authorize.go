@@ -68,7 +68,7 @@ func (s *Server) parseAuthorize(r *http.Request, q url.Values) (*authRequest, er
 		return re("invalid_target", "resource must be "+s.mcp+", "+s.MCPReadOnlyResource()+" or "+s.api)
 	}
 	ar.resource = res
-	if ar.scopes, err = parseScope(q.Get("scope")); err != nil {
+	if ar.scopes, err = parseScope(q.Get("scope"), res == s.mcp); err != nil {
 		return re("invalid_scope", err.Error())
 	}
 	return ar, nil
@@ -116,9 +116,10 @@ func canonical(v string) string {
 	return u.String()
 }
 
-// parseScope parses a space-separated scope list: OAuth-grantable scopes only (§3.3). offline_access is ignored
+// parseScope parses a space-separated scope list: OAuth-grantable scopes only (§3.3; with mcp the /mcp audience's, MCP
+// concept §6.5). offline_access is ignored
 // (refresh tokens are always issued); empty means DefaultScope.
-func parseScope(v string) ([]authz.Permission, error) {
+func parseScope(v string, mcp bool) ([]authz.Permission, error) {
 	var in []string
 	for f := range strings.FieldsSeq(v) {
 		if f != "offline_access" {
@@ -133,7 +134,7 @@ func parseScope(v string) ([]authz.Permission, error) {
 		return nil, err
 	}
 	for _, p := range out {
-		if !authz.OAuthGrantable(p) {
+		if !authz.OAuthGrantable(p) && !(mcp && authz.OAuthGrantableMCP(p)) {
 			return nil, errors.New("scope " + string(p) + " cannot be granted to OAuth clients")
 		}
 	}
@@ -298,7 +299,8 @@ func (s *Server) handleDetails(w http.ResponseWriter, r *http.Request) {
 	}
 	d := ConsentDetails{Client: consentClient(ar), Resource: ar.resource, Orgs: orgs, DurationsDays: durations, DefaultDuration: 30}
 	for _, sc := range ar.scopes {
-		d.Scopes = append(d.Scopes, ConsentScope{Scope: sc, Default: sc != authz.VisitsRead && !isWriteScope(sc)})
+		// Unticked: visitor data, writes and what only MCP may grant (members, audit: §6.5).
+		d.Scopes = append(d.Scopes, ConsentScope{Scope: sc, Default: sc != authz.VisitsRead && !isWriteScope(sc) && authz.OAuthGrantable(sc)})
 	}
 	writeJSON(w, http.StatusOK, d)
 }
@@ -354,7 +356,7 @@ func (s *Server) consentOrgs(r *http.Request, p authz.Principal, ar *authRequest
 		default:
 			held := heldIn(p, o.ID)
 			for _, sc := range ar.scopes {
-				if grantable(held, pol, sc) {
+				if grantable(held, pol, sc, ar.resource == s.mcp) {
 					co.Scopes = append(co.Scopes, sc)
 				}
 			}
@@ -390,8 +392,9 @@ func heldIn(p authz.Principal, org uint32) []authz.Permission {
 
 // grantable reports whether scope may be granted in an org: the user holds everything it implies, and the org's MCP
 // scope ceiling covers it (visitor data and writes only where the owner allowed them, §3.4 step 5).
-func grantable(held []authz.Permission, pol authz.OrgPolicy, scope authz.Permission) bool {
-	return authz.OAuthGrantable(scope) && authz.HeldBy(held, scope) && authz.Covers(pol.MCPScopeCeiling, scope)
+func grantable(held []authz.Permission, pol authz.OrgPolicy, scope authz.Permission, mcp bool) bool {
+	ok := authz.OAuthGrantable(scope) || mcp && authz.OAuthGrantableMCP(scope)
+	return ok && authz.HeldBy(held, scope) && authz.Covers(pol.MCPScopeCeiling, scope)
 }
 
 // Decision is the body of POST /oauth/authorize/decision.

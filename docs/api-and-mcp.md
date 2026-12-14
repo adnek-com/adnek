@@ -112,12 +112,15 @@ semantic layer as the UI. Tools (a test keeps this list in step with the code):
   `explain_change` (which channels, pages, countries and other dimension values account for a change, and the
   annotations of the period) and `suggest_goals` (goal candidates from confirmation pages, custom events, forms and
   contact links, minus existing goals). Cohorts and paths are `get_retention` and `get_paths`;
-- write: `create_annotation` (shared notes need `annotations:write` or `config:write`), `set_error_group_state` (resolve,
-  ignore or reopen an error group; `annotations:write` or `config:write`). Write tools are listed and
-  callable only while the organization's MCP policy includes **Configuration** (see below); by default MCP is
-  read-only for everyone. The policy, the write scope on the token or OAuth grant (unticked by default on the consent
-  screen) and an audit entry per write are the human controls; there is no per-call confirmation prompt (annotations
-  and error states are low-impact, visible and easy to undo).
+- changes, each with `dry_run` and `client_ref` and released by its tier (see
+  [Changes over MCP](#changes-over-mcp-tiers-approvals-and-proposals)): `create_annotation` (T0; shared notes need
+  `annotations:write` or `config:write`), `save_segment` (a private segment T0, a shared one T1; `segments:write`),
+  `save_goal` (T1; `goals:write`), `delete_goal` (T2 until goals have a soft delete) and `create_site` (T1;
+  `sites:create`; pass a `client_ref` so a retry never adds a site twice);
+- agent results: `propose` (T0: a proposal for the people in charge, optionally with changes), `get_approval` (the
+  status of an approval or proposal of this connection) and `set_error_group_state` (T0: resolve, ignore or reopen an
+  error group; `annotations:write` or `config:write`). Changes are listed and callable only while the organization's
+  MCP policy includes their permission (see below); by default MCP is read-only for everyone.
 
 **Organization MCP policy.** Two settings bound every MCP connection of an organization, whatever its credential
 (OAuth connection, personal or service token, local stdio): Settings › Security › Security policies › AI and MCP, API
@@ -130,8 +133,11 @@ fresh sign-in, and is audited as `policy.changed`.
   tick in the UI adds permissions: Reports `stats:read` (the default), Visitor data `visits:read`, Configuration
   `config:write` (goals, funnels, segments, dashboards, annotations, error group states), Set up websites
   `sites:create` and `sites:manage`, Alerts & webhooks `alerts:write`, Organization state `members:read` and
-  `audit:read` (the last three have no MCP tools yet). A tool whose permission the ceiling does not cover is not
-  listed and answers a policy error; the OAuth consent screen offers only scopes inside it. The ceiling only narrows:
+  `audit:read` (`create_site` uses `sites:create`; alerts, members and the audit log have no MCP tools yet). A tool
+  whose permission the ceiling does not cover is not listed and answers a policy error; the OAuth consent screen offers
+  only scopes inside it. OAuth connections of `/mcp` can be granted `sites:create`, `sites:manage`, `alerts:write`,
+  `members:read` and `audit:read` (never for `/api/v1`); the consent screen leaves them unticked, so a client usually
+  gets them by a step-up when it first calls such a tool. The ceiling only narrows:
   the role and the token's scopes still apply. A `PUT` without `mcp_scope_ceiling` leaves it unchanged.
 - **Keep from AI clients** (`mcp_deny_classes`, default none): data classes no MCP connection may read, see *Data
   classes* below. The UI offers Commerce data (`commerce`) and Error texts (`error_text`); visitor data is the
@@ -154,7 +160,7 @@ for MCP; restrictions never widen the role, the scopes or the organization's pol
 |---|---|
 | `toolsets` | only tools of these toolsets are listed and callable: `reporting`, `insights`, `state`, `config`, `tracking`, `agent` (annotations and error triage); empty = all |
 | `deny_classes` | data classes this credential cannot read, on top of the organization's: `visitor`, `commerce`, `error_text` |
-| `write_mode` | `read`: no write tools at all. `propose` and `direct` are stored and shown now; `propose` will turn changes into approvals once MCP has approval tiers, until then both behave like `direct`. Empty: `propose` for tokens of `agent` service accounts, `direct` otherwise (OAuth connections act for a person) |
+| `write_mode` | `read`: no write tools at all. `propose`: every change that needs a confirmation (T1) needs an approval in adnek instead (T2). `direct`: T1 changes run after a confirmation. Empty: `propose` for tokens of `agent` service accounts, `direct` otherwise (OAuth connections act for a person) |
 | `max_range_days` | longest period one call may cover (`from`/`to` and `compare_from`/`compare_to` of any tool) |
 | `limits` | `per_min`, `per_day` (tool calls) and `writes_per_hour` (calls of write tools) of this credential; a call over a budget is refused with the time to wait |
 
@@ -176,8 +182,9 @@ whatever the credential allows. Point autonomous agents that should only report 
 `/mcp` audience, so the connection works on both endpoints.
 
 Every tool carries MCP annotations for your client's display: read tools `readOnlyHint: true` and `idempotentHint:
-true`; `create_annotation` and `set_error_group_state` `readOnlyHint: false` and `destructiveHint: false`
-(`set_error_group_state` is also `idempotentHint: true`); all tools `openWorldHint: false`, as none of them reaches
+true`; the changes `readOnlyHint: false`, with `destructiveHint: false` for those that only add (`create_annotation`,
+`create_site`, `propose`, `set_error_group_state`) and `true` for those that may overwrite or delete (`save_segment`,
+`save_goal`, `delete_goal`); all tools `openWorldHint: false`, as none of them reaches
 outside adnek. They are hints only: adnek enforces permissions and policies on the server whatever the client shows.
 
 **Audit.** Every tool call, reads included, writes one `mcp.tool_called` entry to the organization's audit log
@@ -190,10 +197,12 @@ values), `class` (the kind of data the tool reads: `aggregate`, `visitor`, `comm
 `rows` (the size of the result), `duration_ms` and the call's cost: `read_rows` and `read_bytes`, the rows and
 uncompressed bytes ClickHouse read for the call's report queries, summed from its progress reports (0 for tools that
 run none; the cached last-event times of the state tools are not counted). Calls of an agent service account also hold
-`agent_id` and `agent_group` (empty without a group). Write tools also log their arguments with free text (`note`)
-replaced by `[redacted]`. Calls refused with `insufficient_scope` are logged as `denied`. Visitor-level reads still
-add their `visits.read` entry, and writes their own entry (`annotation.created`, `error_group.state_set`), with the
-same request id. Each entry is one row in the audit log, so an agent that makes many calls fills it accordingly; it
+`agent_id` and `agent_group` (empty without a group). Write tools also log their arguments with free text (`note`,
+`description`, a proposal's `rationale` and `evidence`) replaced by `[redacted]`. Calls refused with
+`insufficient_scope` are logged as `denied`. Visitor-level reads still add their `visits.read` entry, and changes the
+entry of the REST endpoint they ran through (`annotation.created`, `goal.created`, `site.created`, …, with
+`"via": "mcp"`) or their own (`error_group.state_set`), with the same request id. Each entry is one row in the audit
+log, so an agent that makes many calls fills it accordingly; it
 follows the audit log's normal retention.
 
 The MCP server accepts two kinds of credentials:
@@ -313,6 +322,58 @@ grants nothing, the token is checked on every request and its scopes, role, site
     }
   }
 }
+```
+
+### Changes over MCP: tiers, approvals and proposals
+
+A change over MCP runs through the same `/api/v1` endpoint as in the web UI, inside the server and as the caller: the
+role, the token's scopes, the organization's MCP policy and every check of the endpoint apply, and the endpoint's
+audit entry is written. Each tool takes only its own arguments (`create_site` cannot set a tracking host or make a
+group, for example); anything else is refused. How a call is released is its **tier**:
+
+| Tier | For | What happens |
+|---|---|---|
+| T0 | notes, private items, proposals | runs at once |
+| T1 | reversible changes inside adnek (`save_goal`, a shared `save_segment`, `create_site`) | the first call answers `status: confirmation_required` with a `summary`, adnek's `diff` and a `confirm_token` (valid 10 minutes, for exactly this credential, tool and arguments, once). Ask the user, then repeat the call with `confirm_token`. Clients that support form elicitation (MCP 2026-07-28, multi-round-trip requests) show the confirmation in their own UI instead |
+| T2 | deletions (`delete_goal`), and every T1 change of a connection with `write_mode` `propose` | the call answers `status: approval_pending` with `approval_id` and `approval_url`: a person approves it in adnek. Poll `get_approval` |
+| T3 | everything without a tool (IAM, security policies, credentials, loosening privacy) | only in the web UI; tools link the page (`settings_url`) |
+
+T1 is an operating brake, not a security boundary: a service account with **write without confirmation** skips it
+(`PUT /api/v1/orgs/{org_id}/service-accounts/{id}/write-without-confirmation` with `{"enabled": true}`; owners only,
+with a fresh sign-in, audited as `service_account.write_without_confirmation`). It never skips T2, and `write_mode`
+`propose` still turns T1 into T2.
+
+Every change takes two more arguments:
+
+- `dry_run: true` returns the tier, a `summary` and adnek's `diff` (`action` create, update or delete, `object`,
+  `label`, and `fields` with `before` and `after`) without changing anything;
+- `client_ref` (1-200 characters) is an idempotency key per credential: a repeated call with the same `client_ref`
+  returns the first result (`replayed: true`) instead of changing anything again; the same `client_ref` with other
+  arguments is refused. References are kept for 7 days.
+
+**Approvals.** The approval page `https://analytics.example.com/approve/<id>` is adnek's own: the link carries no
+credential and no personal data, the person signs in as usual, and only the person the approval waits for can decide:
+the user of an OAuth connection or personal token, or for a service account its supervisor or an owner. The page shows
+adnek's diff of each change and the client's text in a separate box marked as written by the AI. **Approve** runs the
+changes at once, with the rights of both the approver and the requesting connection as they are now (a change either
+of them may not make is refused); deletions need a sign-in within the last 10 minutes. Open approvals expire after
+10 minutes for people in a chat (OAuth, personal tokens), 24 hours for service accounts and 7 days for proposals; a
+connection may have 10 open at a time. Your open approvals are listed under Settings › Approvals, every
+open approval of the organization under Settings › Security › AI access (owners and admins). Audit: `approval.requested`,
+`approval.granted` (with the outcome), `approval.denied`, `approval.expired`. API: `GET /api/v1/me/approvals`,
+`GET /api/v1/orgs/{org_id}/approvals` (`tokens:manage`; `?all=true` includes decided ones),
+`GET /api/v1/approvals/{id}`, `POST /api/v1/approvals/{id}/approve` and `/deny` (browser session only).
+
+**Proposals.** `propose` files a proposal in the inbox of the people in charge: a `title`, a `rationale` (plain text;
+links are not clickable) and `evidence` (up to 20 references to tool calls or queries the agent ran, with a note), and
+optionally `changes`: up to 20 calls of the change tools above, with their arguments. adnek plans each change at once
+(arguments, permissions, diff) and refuses the proposal if one cannot be made; approving the proposal runs them like
+an approval. Recommendations outside adnek, such as budgets or prices, belong in the text.
+
+```json
+{"title": "Track trial signups", "rationale": "38% of trials start on /pricing; no goal measures it.",
+ "evidence": [{"tool": "query", "args": {"metrics": ["visits"], "dimensions": ["entry_page"]}, "note": "last 30 days"}],
+ "changes": [{"tool": "save_goal", "arguments": {"site_id": 1, "name": "Trial signup", "match_type": "event_name", "match_value": "trial_start"}}]}
 ```
 
 ### Connecting autonomous agents

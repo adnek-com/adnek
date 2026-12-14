@@ -383,6 +383,35 @@ func (q *Queries) OAuthCodeOrg(ctx context.Context, codeHash []byte) (int32, err
 	return org_id, err
 }
 
+const oAuthGrantByID = `-- name: OAuthGrantByID :one
+SELECT id, org_id, user_id, client_id, resource, scopes, site_ids, refresh_days, created_at, last_used_at, expires_at,
+       revoked_at, restrictions
+FROM oauth_grants WHERE id = $1
+`
+
+// OAuthGrantByID reads a grant of the scoped org: an approved MCP change loads the current rights of the grant that
+// asked for it.
+func (q *Queries) OAuthGrantByID(ctx context.Context, id int64) (OauthGrant, error) {
+	row := q.db.QueryRow(ctx, oAuthGrantByID, id)
+	var i OauthGrant
+	err := row.Scan(
+		&i.ID,
+		&i.OrgID,
+		&i.UserID,
+		&i.ClientID,
+		&i.Resource,
+		&i.Scopes,
+		&i.SiteIds,
+		&i.RefreshDays,
+		&i.CreatedAt,
+		&i.LastUsedAt,
+		&i.ExpiresAt,
+		&i.RevokedAt,
+		&i.Restrictions,
+	)
+	return i, err
+}
+
 const oAuthOrgs = `-- name: OAuthOrgs :many
 SELECT o.id, o.name, coalesce(p.mcp_client_policy, 'any_https')::text AS client_policy,
        coalesce(p.mcp_client_allowlist, '{}')::text[] AS client_allowlist

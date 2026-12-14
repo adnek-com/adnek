@@ -96,7 +96,7 @@ storage/postgres, storage/clickhouse            ──► event, sites (+ iam, a
   interface they consume (`collector.SaltSource`, `ingest.Writer`, `api.SiteStore`, ...),
   and `internal/app` passes the concrete type.
 - Storage packages import only `internal/event` and `internal/sites`; `storage/postgres` also imports `internal/iam`,
-  `internal/authz`, `internal/oauth`, `internal/audit`, `internal/notify`, `internal/sso` and `internal/export` for the types of `iam.Store`, `oauth.Store`, `audit.Store`, `notify.Store`, `sso.Store` and `export.Store` (as it uses
+  `internal/authz`, `internal/oauth`, `internal/audit`, `internal/notify`, `internal/sso`, `internal/export` and `internal/approval` for the types of `iam.Store`, `oauth.Store`, `audit.Store`, `notify.Store`, `sso.Store`, `export.Store` and the approval stores (as it uses
   `sites.Goal`), never their logic.
 - `cmd/adnek` may use storage directly for admin commands (bootstrap, token create, user); IAM changes go through `iam`
   with a `KindSystem` principal and are audited as `actor_type = 'cli'`.
@@ -193,6 +193,11 @@ its batch, then stores and NATS close.
    `tools/list` filter, the OAuth step-up, the untrusted-data block, the credential's restrictions (toolsets, data class,
    write mode, period, limits: `restrictions.go`) and the `mcp.tool_called` audit come from the
    entry; `registry_test.go` checks it.
+   A tool that changes something uses `bindWrite(planX)` instead (`writes.go`, `writetools.go`): its input struct is
+   the field allowlist and embeds `WriteOptions`; `planX` checks access and returns a plan (tier, the `/api/v1`
+   requests, adnek's diff). The write machinery then handles `dry_run`, `client_ref`, the tier (confirmation,
+   approval) and runs the requests through `api.Dispatch`, so the REST handler's checks and audit apply. No write
+   tool writes to a store itself; `propose` takes every `bindWrite` tool as a change.
 2. Prefer exposing semantic-layer features; do not add query logic in the tool.
 3. Test it with the real MCP client against an `httptest` server, as in `mcpserver_test.go`, and list it in
    `docs/api-and-mcp.md`.

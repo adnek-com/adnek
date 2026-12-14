@@ -177,6 +177,18 @@ func (db *DB) OAuthToken(ctx context.Context, hash []byte) (oauth.Token, oauth.G
 		}, nil
 }
 
+func (db *DB) OAuthGrant(ctx context.Context, orgID uint32, id int64) (oauth.Grant, error) {
+	r, err := db.q.OAuthGrantByID(authz.WithTenant(ctx, orgID), id)
+	if err != nil {
+		return oauth.Grant{}, iamErr("oauth grant", err)
+	}
+	return oauth.Grant{
+		ID: r.ID, OrgID: uint32(r.OrgID), UserID: r.UserID, ClientID: r.ClientID, Resource: r.Resource,
+		Scopes: perms(r.Scopes), SiteIDs: siteIDsU(r.SiteIds), RefreshDays: int(r.RefreshDays), CreatedAt: r.CreatedAt,
+		LastUsedAt: r.LastUsedAt, ExpiresAt: r.ExpiresAt, RevokedAt: r.RevokedAt, Restrictions: restrictionsOf(r.Restrictions),
+	}, nil
+}
+
 func (db *DB) RotateOAuthRefresh(ctx context.Context, oldHash []byte, access, refresh oauth.Token) error {
 	return pgx.BeginFunc(ctx, db.Pool, func(tx pgx.Tx) error {
 		q := db.q.WithTx(tx)

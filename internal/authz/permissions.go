@@ -111,39 +111,42 @@ type row struct {
 	level Level
 	cells [9]cell
 	oauth bool // may be granted to OAuth clients
+	// oauthMCP: may be granted to OAuth clients of the /mcp audience only (MCP concept §6.5): reached only through MCP
+	// tools, unticked at consent, obtained by a step-up, capped by the org's MCP scope ceiling.
+	oauthMCP bool
 }
 
 // matrix is the single source of the role table. testdata/matrix.golden and the doc table are checked against it.
 var matrix = []row{
-	{OrgRead, LevelOrg, [9]cell{yes, yes, yes, yes, yes, yes, no, no, no}, true},
-	{OrgManage, LevelOrg, [9]cell{yes, yes, no, no, no, no, no, no, no}, false},
-	{OrgDelete, LevelOrg, [9]cell{yes, no, no, no, no, no, no, no, no}, false},
-	{SecurityManage, LevelOrg, [9]cell{yes, no, no, no, no, no, no, no, no}, false},
-	{MembersRead, LevelOrg, [9]cell{yes, yes, no, no, no, yes, no, no, no}, false},
-	{MembersManage, LevelOrg, [9]cell{yes, yes, no, no, no, no, no, no, no}, false},
-	{ServiceAccountsManage, LevelOrg, [9]cell{yes, yes, no, no, no, no, no, no, no}, false},
-	{TokensManage, LevelOrg, [9]cell{yes, yes, no, no, no, no, no, no, no}, false},
-	{AuditRead, LevelOrg, [9]cell{yes, yes, no, no, no, no, no, no, no}, false},
-	{BillingRead, LevelOrg, [9]cell{yes, yes, no, no, no, yes, no, no, no}, false},
-	{BillingManage, LevelOrg, [9]cell{yes, no, no, no, no, yes, no, no, no}, false},
-	{AIUse, LevelOrg, [9]cell{yes, yes, yes, yes, yes, no, no, no, no}, false},
-	{AIConfigure, LevelOrg, [9]cell{yes, yes, no, no, no, no, no, no, no}, false},
-	{MCPConnect, LevelOrg, [9]cell{yes, yes, yes, yes, yes, no, no, no, no}, false},
-	{SitesCreate, LevelOrg, [9]cell{yes, yes, no, no, no, no, no, no, no}, false},
-	{SitesRead, LevelSite, [9]cell{yes, yes, yes, yes, no, no, yes, yes, yes}, true},
-	{SitesManage, LevelSite, [9]cell{yes, yes, no, no, no, no, yes, no, no}, false},
-	{SitesDelete, LevelSite, [9]cell{yes, yes, no, no, no, no, no, no, no}, false},
-	{StatsRead, LevelSite, [9]cell{yes, yes, yes, yes, no, no, yes, yes, yes}, true},
-	{VisitsRead, LevelSite, [9]cell{yes, yes, vd, vd, no, no, yes, vd, vd}, true},
-	{GoalsWrite, LevelSite, [9]cell{yes, yes, yes, no, no, no, yes, yes, no}, true},
-	{FunnelsWrite, LevelSite, [9]cell{yes, yes, yes, no, no, no, yes, yes, no}, true},
-	{SegmentsWrite, LevelSite, [9]cell{yes, yes, yes, no, no, no, yes, yes, no}, true},
-	{DashboardsWrite, LevelSite, [9]cell{yes, yes, yes, no, no, no, yes, yes, no}, true},
-	{SharesManage, LevelSite, [9]cell{yes, yes, yes, no, no, no, yes, yes, no}, false},
-	{AnnotationsWrite, LevelSite, [9]cell{yes, yes, yes, no, no, no, yes, yes, no}, true},
-	{AlertsWrite, LevelSite, [9]cell{yes, yes, yes, no, no, no, yes, yes, no}, false},
-	{IngestWrite, LevelSite, [9]cell{yes, yes, no, no, no, no, yes, no, no}, false},
-	{PrivacyGDPR, LevelSite, [9]cell{yes, yes, no, no, no, no, no, no, no}, false},
+	{OrgRead, LevelOrg, [9]cell{yes, yes, yes, yes, yes, yes, no, no, no}, true, false},
+	{OrgManage, LevelOrg, [9]cell{yes, yes, no, no, no, no, no, no, no}, false, false},
+	{OrgDelete, LevelOrg, [9]cell{yes, no, no, no, no, no, no, no, no}, false, false},
+	{SecurityManage, LevelOrg, [9]cell{yes, no, no, no, no, no, no, no, no}, false, false},
+	{MembersRead, LevelOrg, [9]cell{yes, yes, no, no, no, yes, no, no, no}, false, true},
+	{MembersManage, LevelOrg, [9]cell{yes, yes, no, no, no, no, no, no, no}, false, false},
+	{ServiceAccountsManage, LevelOrg, [9]cell{yes, yes, no, no, no, no, no, no, no}, false, false},
+	{TokensManage, LevelOrg, [9]cell{yes, yes, no, no, no, no, no, no, no}, false, false},
+	{AuditRead, LevelOrg, [9]cell{yes, yes, no, no, no, no, no, no, no}, false, true},
+	{BillingRead, LevelOrg, [9]cell{yes, yes, no, no, no, yes, no, no, no}, false, false},
+	{BillingManage, LevelOrg, [9]cell{yes, no, no, no, no, yes, no, no, no}, false, false},
+	{AIUse, LevelOrg, [9]cell{yes, yes, yes, yes, yes, no, no, no, no}, false, false},
+	{AIConfigure, LevelOrg, [9]cell{yes, yes, no, no, no, no, no, no, no}, false, false},
+	{MCPConnect, LevelOrg, [9]cell{yes, yes, yes, yes, yes, no, no, no, no}, false, false},
+	{SitesCreate, LevelOrg, [9]cell{yes, yes, no, no, no, no, no, no, no}, false, true},
+	{SitesRead, LevelSite, [9]cell{yes, yes, yes, yes, no, no, yes, yes, yes}, true, false},
+	{SitesManage, LevelSite, [9]cell{yes, yes, no, no, no, no, yes, no, no}, false, true},
+	{SitesDelete, LevelSite, [9]cell{yes, yes, no, no, no, no, no, no, no}, false, false},
+	{StatsRead, LevelSite, [9]cell{yes, yes, yes, yes, no, no, yes, yes, yes}, true, false},
+	{VisitsRead, LevelSite, [9]cell{yes, yes, vd, vd, no, no, yes, vd, vd}, true, false},
+	{GoalsWrite, LevelSite, [9]cell{yes, yes, yes, no, no, no, yes, yes, no}, true, false},
+	{FunnelsWrite, LevelSite, [9]cell{yes, yes, yes, no, no, no, yes, yes, no}, true, false},
+	{SegmentsWrite, LevelSite, [9]cell{yes, yes, yes, no, no, no, yes, yes, no}, true, false},
+	{DashboardsWrite, LevelSite, [9]cell{yes, yes, yes, no, no, no, yes, yes, no}, true, false},
+	{SharesManage, LevelSite, [9]cell{yes, yes, yes, no, no, no, yes, yes, no}, false, false},
+	{AnnotationsWrite, LevelSite, [9]cell{yes, yes, yes, no, no, no, yes, yes, no}, true, false},
+	{AlertsWrite, LevelSite, [9]cell{yes, yes, yes, no, no, no, yes, yes, no}, false, true},
+	{IngestWrite, LevelSite, [9]cell{yes, yes, no, no, no, no, yes, no, no}, false, false},
+	{PrivacyGDPR, LevelSite, [9]cell{yes, yes, no, no, no, no, no, no, no}, false, false},
 }
 
 func lookup(p Permission) (row, bool) {
@@ -221,6 +224,13 @@ func OAuthGrantable(p Permission) bool {
 	}
 	r, ok := lookup(p)
 	return ok && r.oauth
+}
+
+// OAuthGrantableMCP reports whether a scope may be granted to OAuth clients of the /mcp audience: every
+// OAuthGrantable scope plus sites:create, sites:manage, alerts:write, members:read and audit:read (MCP concept §6.5).
+func OAuthGrantableMCP(p Permission) bool {
+	r, ok := lookup(p)
+	return OAuthGrantable(p) || ok && r.oauthMCP
 }
 
 // implies lists the direct children of the scope hierarchy (§3.3 rule 2).

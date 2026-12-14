@@ -6,9 +6,9 @@ import (
 	"slices"
 )
 
-// Write modes of a credential over MCP (MCP concept §6.3). read: no write tool is listed or callable. propose and
-// direct are stored and shown now; their effect (T1 confirmation turned into a T2 approval for propose) comes with the
-// MCP write tiers (P2), until then both behave like direct.
+// Write modes of a credential over MCP (MCP concept §6.3). read: no write tool is listed or callable. propose: every
+// change that needs a confirmation (T1) needs an approval in adnek instead (T2). direct: T1 changes run after a
+// confirmation. T0 writes (notes, private items, proposals) run directly in both.
 const (
 	WriteRead    = "read"
 	WritePropose = "propose"
@@ -38,7 +38,7 @@ type Limits struct {
 type Restrictions struct {
 	Toolsets     []string `json:"toolsets,omitempty" doc:"Only the tools of these toolsets (reporting, state, config, tracking, insights, agent) are listed and callable; empty = all."`
 	DenyClasses  []string `json:"deny_classes,omitempty" doc:"Data classes this credential cannot read over MCP, on top of the organization's: visitor, commerce (orders, revenue, subscriptions), error_text (error messages, stack traces)."`
-	WriteMode    string   `json:"write_mode,omitempty" enum:"read,propose,direct" doc:"read: no write tools. propose and direct are stored now; propose turns confirmed changes into approvals once MCP write tiers exist, until then it behaves like direct. Empty = the default: propose for agent service accounts, direct otherwise."`
+	WriteMode    string   `json:"write_mode,omitempty" enum:"read,propose,direct" doc:"read: no write tools. propose: changes that need a confirmation need an approval in adnek instead. direct: they run after a confirmation. Empty = the default: propose for agent service accounts, direct otherwise."`
 	MaxRangeDays int      `json:"max_range_days,omitempty" minimum:"0" maximum:"3660" doc:"Longest period one query may cover, in days; 0 = no limit of its own."`
 	Limits       Limits   `json:"limits,omitzero" doc:"Request budgets of this credential over MCP."`
 }

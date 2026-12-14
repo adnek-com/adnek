@@ -52,6 +52,66 @@ export interface paths {
         patch: operations["updateAnnotation"];
         trace?: never;
     };
+    "/api/v1/approvals/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * One approval or proposal
+         * @description For the approval page (/approve/<id>): visible to the person it waits for and to owners and admins (tokens:manage). MCP changes that need a human (MCP concept: tier T2, and T1 under write_mode propose) and agents' proposals wait here until the person they wait for approves or denies them: the user of an OAuth grant or personal token, the supervisor or an owner for a service account. Approving runs the changes at once with the rights of both the approver and the requester; deletions need a recent sign-in. Open approvals expire (10 minutes for people in a chat, 24 hours for service accounts, 7 days for proposals).
+         */
+        get: operations["getApproval"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/approvals/{id}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Approve and run
+         * @description Runs the changes now and returns the approval with their results (status approved) or the first error (status failed). 401 reauth_required for deletions without a recent sign-in. MCP changes that need a human (MCP concept: tier T2, and T1 under write_mode propose) and agents' proposals wait here until the person they wait for approves or denies them: the user of an OAuth grant or personal token, the supervisor or an owner for a service account. Approving runs the changes at once with the rights of both the approver and the requester; deletions need a recent sign-in. Open approvals expire (10 minutes for people in a chat, 24 hours for service accounts, 7 days for proposals).
+         */
+        post: operations["approveApproval"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/approvals/{id}/deny": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Deny (or dismiss a proposal)
+         * @description MCP changes that need a human (MCP concept: tier T2, and T1 under write_mode propose) and agents' proposals wait here until the person they wait for approves or denies them: the user of an OAuth grant or personal token, the supervisor or an owner for a service account. Approving runs the changes at once with the rights of both the approver and the requester; deletions need a recent sign-in. Open approvals expire (10 minutes for people in a chat, 24 hours for service accounts, 7 days for proposals).
+         */
+        post: operations["denyApproval"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/email/verify": {
         parameters: {
             query?: never;
@@ -590,6 +650,26 @@ export interface paths {
         head?: never;
         /** Change your name or language */
         patch: operations["updateMe"];
+        trace?: never;
+    };
+    "/api/v1/me/approvals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Approvals waiting for me
+         * @description Open approvals and proposals in every organization that wait for your decision. MCP changes that need a human (MCP concept: tier T2, and T1 under write_mode propose) and agents' proposals wait here until the person they wait for approves or denies them: the user of an OAuth grant or personal token, the supervisor or an owner for a service account. Approving runs the changes at once with the rights of both the approver and the requester; deletions need a recent sign-in. Open approvals expire (10 minutes for people in a chat, 24 hours for service accounts, 7 days for proposals).
+         */
+        get: operations["listMyApprovals"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/v1/me/email-verification": {
@@ -1237,6 +1317,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/orgs/{org_id}/approvals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Approvals and proposals of an organization
+         * @description MCP changes that need a human (MCP concept: tier T2, and T1 under write_mode propose) and agents' proposals wait here until the person they wait for approves or denies them: the user of an OAuth grant or personal token, the supervisor or an owner for a service account. Approving runs the changes at once with the rights of both the approver and the requester; deletions need a recent sign-in. Open approvals expire (10 minutes for people in a chat, 24 hours for service accounts, 7 days for proposals).
+         */
+        get: operations["listOrgApprovals"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/orgs/{org_id}/audit-events": {
         parameters: {
             query?: never;
@@ -1631,6 +1731,26 @@ export interface paths {
          * @description Replaces the token's restrictions (toolsets, denied data classes, write mode, longest period, request limits); they only narrow its scopes over MCP. An agent account's token without a write mode gets propose. Session only, step-up.
          */
         patch: operations["updateServiceAccountToken"];
+        trace?: never;
+    };
+    "/api/v1/orgs/{org_id}/service-accounts/{id}/write-without-confirmation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Let a service account skip MCP confirmations
+         * @description Its MCP changes that need a confirmation (T1) then run directly; changes that need an approval (T2) still do, and write_mode propose still turns confirmations into approvals. Owners only, with a recent sign-in; audited.
+         */
+        put: operations["setWriteWithoutConfirmation"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/v1/orgs/{org_id}/sso": {
@@ -3402,6 +3522,66 @@ export interface components {
             sdk?: string;
             version?: string;
         };
+        Approval: {
+            /** @description You are the person this approval waits for. */
+            can_decide: boolean;
+            changes: components["schemas"]["ApprovalChange"][];
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            decided_at?: string;
+            /** Format: int64 */
+            decided_by?: number;
+            /** @description A change deletes something: approving needs a fresh sign-in. */
+            destructive: boolean;
+            error?: string;
+            /** @description Untrusted references the agent gave (tool calls, notes). */
+            evidence: components["schemas"]["Evidence"][];
+            /** Format: date-time */
+            expires_at: string;
+            id: string;
+            /** @enum {string} */
+            kind: "change" | "proposal";
+            /** Format: int32 */
+            org_id: number;
+            /** @description Untrusted text written by the agent or client; shown as plain text. */
+            rationale: string;
+            requester: components["schemas"]["ApprovalRequester"];
+            /** @description After approval: the API responses of the changes, in order. */
+            result?: unknown;
+            /** @enum {string} */
+            status: "open" | "approved" | "denied" | "expired" | "failed";
+            /** @description Untrusted for proposals: written by the agent. */
+            title: string;
+        };
+        ApprovalChange: {
+            destructive: boolean;
+            diff: components["schemas"]["Diff"];
+            permission: string;
+            tool: string;
+        };
+        ApprovalRequester: {
+            /** Format: int64 */
+            credential_id: number;
+            /** @description oauth, personal_token or service_token */
+            credential_type: string;
+            /** @description Agents: their group label */
+            group?: string;
+            /** @description Service accounts: agent, integration, ci or legacy */
+            kind?: string;
+            /** @description The service account's name, or the OAuth client id; empty for personal tokens */
+            name: string;
+            /** Format: int64 */
+            service_account_id?: number;
+            /**
+             * Format: int64
+             * @description OAuth grants and personal tokens: the person in the chat
+             */
+            user_id?: number;
+        };
+        ApprovalsOutputBody: {
+            approvals: components["schemas"]["Approval"][];
+        };
         Attribution: {
             /**
              * Format: int64
@@ -4328,6 +4508,17 @@ export interface components {
              */
             webhook_id: number | null;
         };
+        Diff: {
+            /** @enum {string} */
+            action: "create" | "update" | "delete";
+            fields: components["schemas"]["Field"][];
+            /** @description The object's name in adnek, e.g. the goal or site name. */
+            label: string;
+            /** @description What changes: annotation, segment, goal, site. */
+            object: string;
+            /** Format: int32 */
+            site_id?: number;
+        };
         Dimension: {
             /**
              * @description Data class (scope.go): visitor = identifies visitors, commerce = products, error_text = text of reported errors; an MCP client whose organization or credential denies the class cannot query it.
@@ -4567,6 +4758,13 @@ export interface components {
         EventWebhooksOutputBody: {
             webhooks: components["schemas"]["EventWebhookView"][];
         };
+        Evidence: {
+            args?: {
+                [key: string]: unknown;
+            };
+            note?: string;
+            tool?: string;
+        };
         ExceptionGroup: {
             /** @description App version of the stack sample; empty if unknown. */
             app_version: string;
@@ -4711,6 +4909,11 @@ export interface components {
              * @description Visits a variant and the control each need before the test runs.
              */
             min_visits: number;
+        };
+        Field: {
+            after?: unknown;
+            before?: unknown;
+            field: string;
         };
         Filter: {
             /** @description Dimension id from the catalog or props.<key>. */
@@ -6704,7 +6907,7 @@ export interface components {
             /** @description Only the tools of these toolsets (reporting, state, config, tracking, insights, agent) are listed and callable; empty = all. */
             toolsets?: string[] | null;
             /**
-             * @description read: no write tools. propose and direct are stored now; propose turns confirmed changes into approvals once MCP write tiers exist, until then it behaves like direct. Empty = the default: propose for agent service accounts, direct otherwise.
+             * @description read: no write tools. propose: changes that need a confirmation need an approval in adnek instead. direct: they run after a confirmation. Empty = the default: propose for agent service accounts, direct otherwise.
              * @enum {string}
              */
             write_mode?: "read" | "propose" | "direct";
@@ -8154,6 +8357,13 @@ export interface components {
         } & {
             [key: string]: unknown;
         };
+        WriteWithoutConfirmationInputBody: {
+            /** @description true: the account's MCP changes skip the confirmation step (T1). Approvals (T2) stay. */
+            enabled: boolean;
+        };
+        WriteWithoutConfirmationOutputBody: {
+            enabled: boolean;
+        };
     };
     responses: never;
     parameters: never;
@@ -8285,6 +8495,102 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Annotation"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    getApproval: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Approval id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Approval"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    approveApproval: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Approval id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Approval"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    denyApproval: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Approval id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Approval"];
                 };
             };
             /** @description Error */
@@ -9514,6 +9820,35 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MeOutputBody"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    listMyApprovals: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApprovalsOutputBody"];
                 };
             };
             /** @description Error */
@@ -11083,6 +11418,40 @@ export interface operations {
             };
         };
     };
+    listOrgApprovals: {
+        parameters: {
+            query?: {
+                /** @description Also the decided and expired ones of the last weeks (at most 100); default: open ones. */
+                all?: boolean;
+            };
+            header?: never;
+            path: {
+                org_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApprovalsOutputBody"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
     listAuditEvents: {
         parameters: {
             query?: {
@@ -12081,6 +12450,42 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TokenInfo"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    setWriteWithoutConfirmation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org_id: number;
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WriteWithoutConfirmationInputBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WriteWithoutConfirmationOutputBody"];
                 };
             };
             /** @description Error */

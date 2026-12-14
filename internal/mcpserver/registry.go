@@ -81,6 +81,7 @@ func (s *ToolSpec) write() bool { return !s.Annotations.ReadOnlyHint }
 type binder struct {
 	in, out reflect.Type
 	add     func(t tools, srv *mcp.Server, s *ToolSpec)
+	plan    planner // write tools (writes.go): plans a change from raw arguments, for propose
 }
 
 // bind wraps a handler method: the result is marked untrusted per ToolSpec.Untrusted (unless the handler built its own
@@ -104,6 +105,10 @@ var (
 	closed = false
 	// readOnly are the annotations of every read tool: no side effects, closed world (only this adnek instance).
 	readOnly = mcp.ToolAnnotations{ReadOnlyHint: true, IdempotentHint: true, OpenWorldHint: &closed}
+	open     = true
+	// createOnly are write tools that only add (annotations, sites, proposals); overwrites may change existing objects.
+	createOnly = mcp.ToolAnnotations{DestructiveHint: &closed, OpenWorldHint: &closed}
+	overwrites = mcp.ToolAnnotations{DestructiveHint: &open, OpenWorldHint: &closed}
 )
 
 const (
@@ -186,10 +191,9 @@ var registry = []*ToolSpec{
 		Untrusted: []string{"note", "author"}, Trusted: []string{"day", "end_day", "visibility"},
 		Offered: func(o Options) bool { return o.Explore != nil }, bind: bind(tools.listAnnotations)},
 	{Name: "create_annotation", Title: "Annotate a day", Description: createAnnotationDescription, Perm: authz.AnnotationsWrite,
-		Class: ClassAggregate, Toolset: ToolsetAgent,
-		Annotations: mcp.ToolAnnotations{DestructiveHint: &closed, OpenWorldHint: &closed},
-		Trusted:     []string{"day", "end_day", "note", "visibility", "author"}, Redact: []string{"note"}, // the caller's own note
-		Offered: func(o Options) bool { return o.Explore != nil }, bind: bind(tools.createAnnotation)},
+		Class: ClassAggregate, Toolset: ToolsetAgent, Tier: T0, Annotations: createOnly,
+		Trusted: writeResultTrusted, Untrusted: writeResultUntrusted, Redact: []string{"note"}, // the caller's own note
+		Offered: writable, bind: bindWrite(planAnnotation)},
 	{Name: "get_own_website_traffic", Title: "Traffic between own websites", Description: ownWebsiteTrafficDescription,
 		Perm: authz.StatsRead, Class: ClassAggregate, Toolset: ToolsetReporting, Annotations: readOnly,
 		Untrusted: []string{"name"}, Trusted: []string{"nodes.domain"}, bind: bind(tools.getOwnWebsiteTraffic)},
@@ -328,10 +332,40 @@ var registry = []*ToolSpec{
 		// expected.name echoes the caller's own names; codes are checked against fixed lists or a version pattern.
 		Trusted: []string{"counted_from", "expected", "platforms", "app_versions", "sdk_versions", "drops_last_hour", "hints"},
 		bind:    bind(tools.verifyInstall)},
+	// P2 writes (writes.go, writetools.go): each through the dispatch adapter and the tier machinery.
+	{Name: "save_segment", Title: "Save a segment", Description: saveSegmentDescription, Perm: authz.SegmentsWrite,
+		Class: ClassAggregate, Toolset: ToolsetConfig, Tier: T1, Annotations: overwrites, Phase: "P2", // private T0, shared T1
+		Trusted: writeResultTrusted, Untrusted: writeResultUntrusted, Redact: []string{"description"},
+		Offered: writable, bind: bindWrite(planSegment)},
+	{Name: "save_goal", Title: "Save a goal", Description: saveGoalDescription, Perm: authz.GoalsWrite,
+		Class: ClassAggregate, Toolset: ToolsetConfig, Tier: T1, Annotations: overwrites, Phase: "P2",
+		Trusted: writeResultTrusted, Untrusted: writeResultUntrusted,
+		Offered: writable, bind: bindWrite(planGoal)},
+	{Name: "delete_goal", Title: "Delete a goal", Description: deleteGoalDescription, Perm: authz.GoalsWrite,
+		Class: ClassAggregate, Toolset: ToolsetConfig, Tier: T2, Phase: "P2",
+		Annotations: mcp.ToolAnnotations{DestructiveHint: &open, IdempotentHint: true, OpenWorldHint: &closed},
+		Trusted:     writeResultTrusted, Untrusted: writeResultUntrusted,
+		Offered: writable, bind: bindWrite(planDeleteGoal)},
+	{Name: "create_site", Title: "Add a website or app", Description: createSiteDescription, Perm: authz.SitesCreate,
+		Class: ClassAggregate, Toolset: ToolsetTracking, Tier: T1, Annotations: createOnly, Phase: "P2",
+		Trusted: writeResultTrusted, Untrusted: writeResultUntrusted,
+		Offered: writable, bind: bindWrite(planSite)},
+	{Name: "propose", Title: "Propose to the owner", Description: proposeDescription, Perm: authz.OrgRead,
+		Class: ClassAggregate, Toolset: ToolsetAgent, Tier: T0, Annotations: createOnly, Phase: "P2",
+		Trusted:   []string{"status", "approval_id", "approval_url", "changes.action", "changes.object"},
+		Untrusted: []string{"changes.label", "changes.fields"}, Redact: []string{"rationale", "evidence"},
+		Offered: writable, bind: bind(tools.propose)},
+	{Name: "get_approval", Title: "Status of an approval", Description: getApprovalDescription, Perm: authz.OrgRead,
+		Class: ClassAggregate, Toolset: ToolsetAgent, Annotations: readOnly, Phase: "P2",
+		Trusted:   []string{"id", "kind", "status", "approval_url", "changes.action", "changes.object"},
+		Untrusted: []string{"title", "changes.label", "changes.fields", "results", "error"},
+		Offered:   writable, bind: bind(tools.getApproval)},
 }
 
-// specs indexes registry by tool name.
-var specs = func() map[string]*ToolSpec {
+// specs indexes registry by tool name (filled in init: propose looks tools up in it).
+var specs map[string]*ToolSpec
+
+func init() {
 	m := make(map[string]*ToolSpec, len(registry))
 	for _, s := range registry {
 		if s.Phase == "" {
@@ -339,8 +373,8 @@ var specs = func() map[string]*ToolSpec {
 		}
 		m[s.Name] = s
 	}
-	return m
-}()
+	specs = m
+}
 
 // addTools registers every tool the options support.
 func (t tools) addTools(srv *mcp.Server) {

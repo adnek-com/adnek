@@ -171,6 +171,7 @@ type Store interface {
 	// ErrUsed if the code was used meanwhile.
 	RedeemOAuthCode(ctx context.Context, codeHash []byte, g Grant, access, refresh Token) (Grant, error)
 	OAuthToken(ctx context.Context, hash []byte) (Token, Grant, error)
+	OAuthGrant(ctx context.Context, orgID uint32, id int64) (Grant, error) // of org, any state
 	// RotateOAuthRefresh marks oldHash used and stores the new pair, in one transaction. ErrUsed if it was used meanwhile.
 	RotateOAuthRefresh(ctx context.Context, oldHash []byte, access, refresh Token) error
 	RevokeOAuthGrant(ctx context.Context, id int64) error

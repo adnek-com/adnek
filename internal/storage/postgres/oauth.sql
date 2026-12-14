@@ -60,6 +60,13 @@ SELECT t.token_hash, t.grant_id, t.kind, t.expires_at, t.used_at,
 FROM oauth_tokens t JOIN oauth_grants g ON g.id = t.grant_id
 WHERE t.token_hash = $1;
 
+-- OAuthGrantByID reads a grant of the scoped org: an approved MCP change loads the current rights of the grant that
+-- asked for it.
+-- name: OAuthGrantByID :one
+SELECT id, org_id, user_id, client_id, resource, scopes, site_ids, refresh_days, created_at, last_used_at, expires_at,
+       revoked_at, restrictions
+FROM oauth_grants WHERE id = $1;
+
 -- name: UseOAuthToken :execrows
 UPDATE oauth_tokens SET used_at = now() WHERE token_hash = $1 AND used_at IS NULL;
 

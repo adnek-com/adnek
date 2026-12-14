@@ -205,10 +205,19 @@ SELECT t.id, t.org_id, t.name, t.kind, COALESCE(t.user_id, 0)::bigint AS user_id
        (u.totp_secret_enc IS NOT NULL OR EXISTS (SELECT 1 FROM webauthn_credentials w WHERE w.user_id = t.user_id))::boolean AS owner_has_mfa,
        sa.allowed_cidrs::text[] AS allowed_cidrs,
        COALESCE(sa.kind = 'agent', false)::boolean AS agent,
-       COALESCE(sa.supervisor_user_id, 0)::bigint AS supervisor_user_id
+       COALESCE(sa.supervisor_user_id, 0)::bigint AS supervisor_user_id,
+       COALESCE(sa.write_without_confirmation, false)::boolean AS write_without_confirmation
 FROM t
 LEFT JOIN users u ON u.id = t.user_id
 LEFT JOIN service_accounts sa ON sa.id = t.service_account_id;
+
+-- TokenHashByID is the hash of a token of the scoped org (TokenByHash then reads it): an approved MCP change loads the
+-- current rights of the token that asked for it.
+-- name: TokenHashByID :one
+SELECT token_hash FROM api_tokens WHERE id = $1;
+
+-- name: SetWriteWithoutConfirmation :execrows
+UPDATE service_accounts SET write_without_confirmation = sqlc.arg(enabled) WHERE org_id = sqlc.arg(org_id) AND id = sqlc.arg(id);
 
 -- name: RevokeToken :execrows
 UPDATE api_tokens SET revoked_at = now() WHERE org_id = $1 AND id = $2 AND revoked_at IS NULL;

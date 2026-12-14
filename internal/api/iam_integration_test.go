@@ -114,6 +114,7 @@ func newHarness(t *testing.T) *harness {
 	h.api = humatest.Wrap(t, api.Register(http.NewServeMux(), api.Options{
 		Sites: db, Names: db, Auth: auth.New(svc, nil), IAM: svc, Audit: &audit.Writer{Store: db}, Mail: h.mail,
 		BaseURL: "https://adnek.test", Version: "test", AuditLog: db, OAuthGrants: db,
+		Goals: db, Segments: db, SiteWriter: db, CustomReports: db, Privacy: db, Approvals: db, Requesters: tokenRequesters{svc},
 	}))
 	return h
 }
