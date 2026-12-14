@@ -351,10 +351,10 @@ func TestIntegrationRowLevelSecurity(t *testing.T) {
 	}
 }
 
-// SEC-05: managed Postgres, where the app user may not create roles and is not a superuser. The migrations still
-// run, the policies bind the app user itself (fail-closed without a tenant), system work and the pre-org functions
-// still see every org, and the startup warning says so.
-func TestIntegrationRowLevelSecurityWithoutCreateRole(t *testing.T) {
+// managedPostgres starts Postgres 17 with a database owned by the login role app (attrs: its role attributes, e.g.
+// NOCREATEROLE as on CloudNativePG); it returns app's URL and a superuser connection (the operator or a DBA).
+func managedPostgres(t *testing.T, attrs string) (string, *pgx.Conn) {
+	t.Helper()
 	ctx := t.Context()
 	ctr, err := tcpostgres.Run(ctx, "postgres:17-alpine",
 		tcpostgres.WithDatabase("adnek"), tcpostgres.WithUsername("adnek"), tcpostgres.WithPassword("adnek"),
@@ -371,24 +371,19 @@ func TestIntegrationRowLevelSecurityWithoutCreateRole(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, q := range []string{"CREATE ROLE app LOGIN PASSWORD 'app' NOSUPERUSER NOCREATEROLE NOBYPASSRLS", "CREATE DATABASE appdb OWNER app"} {
+	t.Cleanup(func() { _ = su.Close(context.WithoutCancel(ctx)) })
+	for _, q := range []string{"CREATE ROLE app LOGIN PASSWORD 'app' NOSUPERUSER NOBYPASSRLS " + attrs, "CREATE DATABASE appdb OWNER app"} {
 		if _, err := su.Exec(ctx, q); err != nil {
 			t.Fatal(err)
 		}
 	}
-	_ = su.Close(ctx)
-	url := strings.Replace(strings.Replace(superURL, "adnek:adnek@", "app:app@", 1), "/adnek?", "/appdb?", 1)
-	if err := Migrate(ctx, url); err != nil {
-		t.Fatalf("migrate without CREATEROLE: %v", err)
-	}
-	db, err := Open(ctx, url)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(db.Close)
-	if warn, err := db.RowSecurityWarning(ctx); err != nil || !strings.Contains(warn, "binds the database user itself") {
-		t.Errorf("RowSecurityWarning = %q, %v", warn, err)
-	}
+	return strings.Replace(strings.Replace(superURL, "adnek:adnek@", "app:app@", 1), "/adnek?", "/appdb?", 1), su
+}
+
+// assertRowSecurity checks tenant isolation on db: nothing without a tenant, one org's rows for it, all for system work.
+func assertRowSecurity(t *testing.T, db *DB) {
+	t.Helper()
+	ctx := t.Context()
 	sys := authz.System(ctx)
 	a, _ := db.CreateOrg(sys, "A")
 	b, _ := db.CreateOrg(sys, "B")
@@ -409,6 +404,77 @@ func TestIntegrationRowLevelSecurityWithoutCreateRole(t *testing.T) {
 		}
 	}
 	if list, err := db.SitesByIDs(ctx, []uint32{sa.ID}); err != nil || len(list) != 1 {
-		t.Errorf("SitesByIDs without a tenant and without adnek_system = %+v, %v", list, err)
+		t.Errorf("SitesByIDs without a tenant = %+v, %v", list, err)
 	}
+}
+
+// SEC-05: managed Postgres, where the app user may not create roles and is not a superuser. The migrations still
+// run, the policies bind the app user itself (fail-closed without a tenant), system work and the pre-org functions
+// still see every org, and the startup warning says so.
+func TestIntegrationRowLevelSecurityWithoutCreateRole(t *testing.T) {
+	url, _ := managedPostgres(t, "NOCREATEROLE")
+	if err := Migrate(t.Context(), url); err != nil {
+		t.Fatalf("migrate without CREATEROLE: %v", err)
+	}
+	db, err := Open(t.Context(), url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(db.Close)
+	if warn, err := db.RowSecurityWarning(t.Context()); err != nil || !strings.Contains(warn, "binds the database user itself") {
+		t.Errorf("RowSecurityWarning = %q, %v", warn, err)
+	}
+	assertRowSecurity(t, db)
+}
+
+// I-30: CloudNativePG's app user with CREATEROLE (docs/install/kubernetes-helm.md). PostgreSQL 16+ grants the roles
+// it creates to it with ADMIN only, not SET; the migrations must still pass and the app must run as adnek_app.
+func TestIntegrationRowLevelSecurityCreateRole(t *testing.T) {
+	url, _ := managedPostgres(t, "CREATEROLE")
+	if err := Migrate(t.Context(), url); err != nil {
+		t.Fatalf("migrate with CREATEROLE: %v", err)
+	}
+	db, err := Open(t.Context(), url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(db.Close)
+	if warn, err := db.RowSecurityWarning(t.Context()); err != nil || warn != "" {
+		t.Errorf("RowSecurityWarning = %q, %v, want none", warn, err)
+	}
+	assertRowSecurity(t, db)
+}
+
+// I-30: the roles come after the first install (CloudNativePG managed roles, or a DBA): the next migrate grants the
+// tables and hands the pre-org functions to adnek_system, and the warning goes away.
+func TestIntegrationRowLevelSecurityLateRoles(t *testing.T) {
+	ctx := t.Context()
+	url, su := managedPostgres(t, "NOCREATEROLE")
+	if err := Migrate(ctx, url); err != nil {
+		t.Fatal(err)
+	}
+	for _, q := range []string{
+		"CREATE ROLE adnek_app NOLOGIN NOINHERIT", "CREATE ROLE adnek_system NOLOGIN NOINHERIT",
+		"GRANT adnek_app, adnek_system TO app",
+	} {
+		if _, err := su.Exec(ctx, q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := Migrate(ctx, url); err != nil {
+		t.Fatalf("migrate after the roles: %v", err)
+	}
+	db, err := Open(ctx, url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(db.Close)
+	if warn, err := db.RowSecurityWarning(ctx); err != nil || warn != "" {
+		t.Errorf("RowSecurityWarning = %q, %v, want none", warn, err)
+	}
+	var owner string
+	if err := db.Pool.QueryRow(authz.System(ctx), "SELECT pg_get_userbyid(proowner) FROM pg_proc WHERE proname = 'adnek_sites_by_ids'").Scan(&owner); err != nil || owner != "adnek_system" {
+		t.Errorf("adnek_sites_by_ids owner = %q, %v, want adnek_system", owner, err)
+	}
+	assertRowSecurity(t, db)
 }

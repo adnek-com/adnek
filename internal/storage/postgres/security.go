@@ -165,8 +165,11 @@ func scopeConn(ctx context.Context, conn *pgx.Conn) (bool, error) {
 	return true, nil
 }
 
-// appRoleQuery reports whether the login user may switch to adnek_app.
-const appRoleQuery = `SELECT COALESCE((SELECT pg_has_role(current_user, oid, 'MEMBER') FROM pg_roles WHERE rolname = 'adnek_app'), false)`
+// appRoleQuery reports whether the login user may switch to adnek_app. PostgreSQL 16+ separates membership from SET
+// (a role created with CREATEROLE is granted to its creator with ADMIN only); older versions know only MEMBER.
+const appRoleQuery = `SELECT COALESCE((SELECT CASE WHEN current_setting('server_version_num')::int >= 160000
+	THEN pg_has_role(current_user, oid, 'SET') ELSE pg_has_role(current_user, oid, 'MEMBER') END
+	FROM pg_roles WHERE rolname = 'adnek_app'), false)`
 
 // RowSecurityWarning describes how row-level security falls short on this connection's login role, "" when it is
 // fully enforced: requests run as adnek_app, and adnek_system owns the pre-org functions. Without adnek_app
@@ -175,7 +178,8 @@ const appRoleQuery = `SELECT COALESCE((SELECT pg_has_role(current_user, oid, 'ME
 func (db *DB) RowSecurityWarning(ctx context.Context) (string, error) {
 	var app, sys, bypass bool
 	err := db.Pool.QueryRow(authz.System(ctx), appRoleQuery+`,
-		EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'adnek_system'),
+		NOT EXISTS (SELECT 1 FROM pg_proc WHERE pronamespace = current_schema()::regnamespace AND prosecdef
+			AND pg_get_userbyid(proowner) <> 'adnek_system'),
 		(SELECT rolsuper OR rolbypassrls FROM pg_roles WHERE rolname = session_user)`).Scan(&app, &sys, &bypass)
 	switch {
 	case err != nil:
@@ -183,9 +187,9 @@ func (db *DB) RowSecurityWarning(ctx context.Context) (string, error) {
 	case !app && bypass:
 		return "row-level security is NOT enforced: the database user is a superuser or has BYPASSRLS and cannot use the role adnek_app (create it, or connect as a user without those rights)", nil
 	case !app:
-		return "row-level security binds the database user itself: the role adnek_app is missing or not granted to it (no CREATEROLE)", nil
+		return "row-level security binds the database user itself: the role adnek_app is missing or the user may not SET ROLE to it (no CREATEROLE; create the roles and run adnek migrate, docs/install/kubernetes-helm.md)", nil
 	case !sys:
-		return "the pre-org lookup functions are owned by the database user: the role adnek_system is missing (no CREATEROLE)", nil
+		return "the pre-org lookup functions are owned by the database user: the role adnek_system is missing or not granted to it (create the roles and run adnek migrate, docs/install/kubernetes-helm.md)", nil
 	}
 	return "", nil
 }

@@ -31,6 +31,11 @@ import (
 //go:embed migrations/*.sql
 var migrations embed.FS
 
+// rolesSQL sets up the row-level security roles; Migrate runs it before and after the migrations (roles.sql).
+//
+//go:embed roles.sql
+var rolesSQL string
+
 // ErrNotFound is returned when a requested row (or a referenced org) does not exist.
 var ErrNotFound = errors.New("not found")
 
@@ -90,7 +95,9 @@ func (db *DB) Ping(ctx context.Context) error { return db.Pool.Ping(ctx) }
 
 // Migrate applies all pending migrations. A Postgres advisory session lock serialises concurrent callers (pods).
 // Migrations see every org (adnek.org_id '*', migration 00044), so a data migration on a tenant table is not
-// emptied by row-level security when the migrating user is not a superuser.
+// emptied by row-level security when the migrating user is not a superuser. The row-level security roles are set up
+// before and after (roles.sql): before, so the migrations find them usable; after, for the tables and functions the
+// migrations created, and for roles an operator added after the first install.
 func Migrate(ctx context.Context, url string) error {
 	cc, err := pgx.ParseConfig(url)
 	if err != nil {
@@ -111,8 +118,14 @@ func Migrate(ctx context.Context, url string) error {
 	if err != nil {
 		return fmt.Errorf("postgres migrate: provider: %w", err)
 	}
+	if _, err := sqlDB.ExecContext(ctx, rolesSQL); err != nil {
+		return fmt.Errorf("postgres migrate: roles: %w", err)
+	}
 	if _, err := p.Up(ctx); err != nil {
 		return fmt.Errorf("postgres migrate: up: %w", err)
+	}
+	if _, err := sqlDB.ExecContext(ctx, rolesSQL); err != nil {
+		return fmt.Errorf("postgres migrate: roles: %w", err)
 	}
 	return nil
 }

@@ -2,6 +2,7 @@
 # Prereqs: CNPG operator + Barman Cloud Plugin (https://github.com/cloudnative-pg/plugin-barman-cloud).
 # CNPG creates the Secret "adnek-pg-app" (keys: username, password, uri, ...). Build ADNEK_POSTGRES_URL from it:
 #   postgres://adnek:<password>@adnek-pg-rw:5432/adnek?sslmode=require
+# or point the chart at it: secrets.postgresURLFrom: { name: adnek-pg-app, key: uri }.
 # Always connect through the "-rw" service (follows the primary on failover).
 apiVersion: v1
 kind: Secret
@@ -43,6 +44,17 @@ spec:
   resources:
     requests: { cpu: 250m, memory: 512Mi }
     limits: { memory: 1Gi }
+  # Row-level security roles (docs/install/kubernetes-helm.md "CloudNativePG and the row-level security roles"): the
+  # app user (initdb owner) may switch to them; `adnek migrate` grants them their rights, also on an existing database.
+  managed:
+    roles:
+      - { name: adnek_app, ensure: present, login: false, inherit: false }
+      - { name: adnek_system, ensure: present, login: false, inherit: false }
+      - name: adnek
+        ensure: present
+        login: true
+        inRoles: [adnek_app, adnek_system]
+        passwordSecret: { name: adnek-pg-app }   # keep the bootstrap password
   # Continuous WAL archiving + base backups to S3 (PITR).
   plugins:
     - name: barman-cloud.cloudnative-pg.io
