@@ -24,6 +24,17 @@ func TestIntegrationSiteWrites(t *testing.T) {
 	if _, err := db.GetPrivacy(ctx, org.ID, s.ID); err != nil {
 		t.Fatalf("new site has no privacy defaults: %v", err)
 	}
+	// Every feature of the code can be switched on (the database checks once lacked four, see 00110).
+	all := s
+	if err := all.SetFeatures(sites.AllFeatures); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := db.UpdateSite(ctx, org.ID, all); err != nil || len(got.FeatureList()) != len(sites.AllFeatures) {
+		t.Fatalf("UpdateSite(all features) = %v, %v", got.FeatureList(), err)
+	}
+	if _, err := db.UpdateSite(ctx, org.ID, s); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := db.AddSite(ctx, org.ID, sites.Site{Name: "Dup", Domain: "SHOP.example"}); !errors.Is(err, sites.ErrSiteExists) {
 		t.Errorf("duplicate domain: %v, want ErrSiteExists", err)
 	}

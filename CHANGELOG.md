@@ -617,6 +617,23 @@ breaking changes; they are listed under **Changed** or **Removed** with what to 
 - Docs: `sendBeacon` sends the tracking host's cookies (the docs said it sends none); props may carry a pseudonymous
   customer key on consented events, never e-mail addresses or names.
 
+### Fixed
+
+- **Heatmaps, forms, media and recordings can be switched on again.** Postgres migration 00101 (error tracking)
+  rebuilt the site feature checks without them, so saving a site with one of them failed. Migration 00110 restores
+  the full list; a test now fails whenever the database checks and the features in the code disagree.
+
+### Upgrade notes (migrations)
+
+For installations that follow `develop` (rolling builds); the migrations run on start or in the migration hook as
+usual, nothing to do by hand.
+
+- **Postgres 00110** (`site_features_check`): only replaces the `sites_features_check` and `sites_modules_check`
+  constraints, no data is touched and it takes a moment. Afterwards Heatmaps, Forms, Media and Recordings can be
+  switched on under *Settings › Features* (or `PATCH /api/v1/sites/{id}` with `features`). Sites that had none of them
+  are unchanged; nothing was lost, the features had simply been refused. Rolling back below 00110 switches the four
+  features off on every site (a down migration that restores the faulty 00101 list).
+
 ### Upgrade notes (chart)
 
 Check these before the next `helm upgrade`; the first four can stop a render that worked before.

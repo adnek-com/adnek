@@ -5,11 +5,15 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"io/fs"
 	"math"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/adnek-com/adnek/internal/sites"
 )
 
 var tokenRe = regexp.MustCompile(`^adk_[A-Za-z0-9_-]{43}$`)
@@ -80,5 +84,41 @@ func TestOpenInvalidURLDoesNotLeakPassword(t *testing.T) {
 	}
 	if strings.Contains(err.Error(), "secret") {
 		t.Errorf("error leaks password: %v", err)
+	}
+}
+
+// TestFeatureChecksMatchCode guards the sites feature checks: the newest migration that sets sites_features_check and
+// sites_modules_check must allow exactly sites.AllFeatures (modules spells internal_search as search). 00101 once
+// dropped four features from the checks, so they could not be switched on.
+func TestFeatureChecksMatchCode(t *testing.T) {
+	files, err := fs.Glob(migrations, "migrations/*.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	slices.Sort(files)
+	re := regexp.MustCompile(`ADD CONSTRAINT (sites_features_check|sites_modules_check)\s+CHECK \(\w+ <@ '\{([^}]*)\}'`)
+	got := map[string][]string{}
+	for _, f := range files {
+		b, err := fs.ReadFile(migrations, f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		up, _, _ := strings.Cut(string(b), "-- +goose Down")
+		for _, m := range re.FindAllStringSubmatch(up, -1) {
+			got[m[1]] = strings.Split(m[2], ",")
+		}
+	}
+	var modules []string
+	for _, f := range sites.AllFeatures {
+		if f == sites.FeatureInternalSearch {
+			f = "search"
+		}
+		modules = append(modules, f)
+	}
+	for name, w := range map[string][]string{"sites_features_check": sites.AllFeatures, "sites_modules_check": modules} {
+		g, w := slices.Sorted(slices.Values(got[name])), slices.Sorted(slices.Values(w))
+		if !slices.Equal(g, w) {
+			t.Errorf("%s allows %v, code has %v: add a migration with the full list", name, g, w)
+		}
 	}
 }
