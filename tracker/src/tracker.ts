@@ -320,7 +320,7 @@ export function init(cfg?: Record<string, string>): void {
     flush()
     lk = key()
     last = o.url ? new URL(String(o.url), location.href).href : page()
-    lt = String(o.title || document.title)
+    lt = (o.title || document.title) as string
     engaged = sd = 0
     pv = Date.now().toString(36)
     beat(hb)
@@ -385,10 +385,10 @@ export function init(cfg?: Record<string, string>): void {
       else if (type === 'vitals') vitals && Object.assign(vitals, a)
       else if (type === 'requireConsent') held ||= []
       else if (type === 'exception') ep([a, b])
-      else if (type === 'getVisitorId' && typeof a === 'function')
-        a(vid) // the consented id, else undefined
-      // The current page for adnek-hm.js and adnek-rec.js: URL and title ('' before the first pageview).
-      else if (type === 'getPage' && typeof a === 'function') a(last, lt)
+      // Getters take a callback (anything else throws into the catch below): the consented id, else undefined; the
+      // current page's URL and title ('' before the first pageview), for adnek-hm.js and adnek-rec.js.
+      else if (type === 'getVisitorId') (a as (v?: string) => void)(vid)
+      else if (type === 'getPage') (a as (u: string, t: string) => void)(last, lt)
       else if (type === 'consent' || type === 'setConsent') {
         granted = a === true
         // Consent keeps (or creates, or adopts the cross-domain) id; a refusal deletes it. data-cookieless: no access.

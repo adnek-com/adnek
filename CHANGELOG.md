@@ -654,8 +654,8 @@ breaking changes; they are listed under **Changed** or **Removed** with what to 
   title})`) or an automatic SPA pageview, events, engaged time, errors, form and media events, heatmap batches and
   recording uploads carry that pageview's URL and title until the next one. They used to take `location.href` and
   `document.title` at the moment they were sent, so a masked URL or title showed up unmasked (or as a generic tab
-  title) on every request but the pageview, and heatmap batches were filed under the real URL. `adnek.js` stays
-  within its 3632 B budget (3624 B); `adnek-hm.js` and `adnek-rec.js` read the page through the new command
+  title) on every request but the pageview, and heatmap batches were filed under the real URL. `adnek.js` grows by
+  up to 16 B (budget 3648 B, was 3632 B); `adnek-hm.js` and `adnek-rec.js` read the page through the new command
   `adnek('getPage', fn)` ([docs/tracking/README.md](docs/tracking/README.md#manual-pageviews)).
 - **A refused site change is a 422 with the reason, not a 500.** When the database refuses a value the code accepts
   (a check constraint, as with the features above), `PATCH /api/v1/sites/{id}` and `POST /api/v1/sites` answer `422`
