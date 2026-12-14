@@ -17,6 +17,7 @@ import { Route as SetupRouteImport } from './routes/setup'
 import { Route as VerifyEmailRouteImport } from './routes/verify-email'
 import { Route as AppIndexRouteImport } from './routes/_app.index'
 import { Route as OauthConsentRouteImport } from './routes/oauth.consent'
+import { Route as AppApproveApprovalIdRouteImport } from './routes/_app.approve.$approvalId'
 import { Route as AppSettingsIndexRouteImport } from './routes/_app.settings.index'
 import { Route as AppSettingsPaneRouteImport } from './routes/_app.settings.$pane'
 import { Route as AppSitesIndexRouteImport } from './routes/_app.sites.index'
@@ -98,6 +99,11 @@ const OauthConsentRoute = OauthConsentRouteImport.update({
   id: '/oauth/consent',
   path: '/oauth/consent',
   getParentRoute: () => rootRouteImport,
+} as any)
+const AppApproveApprovalIdRoute = AppApproveApprovalIdRouteImport.update({
+  id: '/approve/$approvalId',
+  path: '/approve/$approvalId',
+  getParentRoute: () => AppRoute,
 } as any)
 const AppSettingsIndexRoute = AppSettingsIndexRouteImport.update({
   id: '/settings/',
@@ -339,6 +345,7 @@ export interface FileRoutesByFullPath {
   '/setup': typeof SetupRoute
   '/verify-email': typeof VerifyEmailRoute
   '/oauth/consent': typeof OauthConsentRoute
+  '/approve/$approvalId': typeof AppApproveApprovalIdRoute
   '/settings/$pane': typeof AppSettingsPaneRoute
   '/sites/$siteId': typeof AppSitesSiteIdRouteWithChildren
   '/sites/new': typeof AppSitesNewRoute
@@ -390,6 +397,7 @@ export interface FileRoutesByTo {
   '/verify-email': typeof VerifyEmailRoute
   '/oauth/consent': typeof OauthConsentRoute
   '/': typeof AppIndexRoute
+  '/approve/$approvalId': typeof AppApproveApprovalIdRoute
   '/settings/$pane': typeof AppSettingsPaneRoute
   '/sites/new': typeof AppSitesNewRoute
   '/share/d/$token': typeof ShareDTokenRoute
@@ -442,6 +450,7 @@ export interface FileRoutesById {
   '/verify-email': typeof VerifyEmailRoute
   '/oauth/consent': typeof OauthConsentRoute
   '/_app/': typeof AppIndexRoute
+  '/_app/approve/$approvalId': typeof AppApproveApprovalIdRoute
   '/_app/settings/$pane': typeof AppSettingsPaneRoute
   '/_app/sites/$siteId': typeof AppSitesSiteIdRouteWithChildren
   '/_app/sites/new': typeof AppSitesNewRoute
@@ -495,6 +504,7 @@ export interface FileRouteTypes {
     | '/setup'
     | '/verify-email'
     | '/oauth/consent'
+    | '/approve/$approvalId'
     | '/settings/$pane'
     | '/sites/$siteId'
     | '/sites/new'
@@ -546,6 +556,7 @@ export interface FileRouteTypes {
     | '/verify-email'
     | '/oauth/consent'
     | '/'
+    | '/approve/$approvalId'
     | '/settings/$pane'
     | '/sites/new'
     | '/share/d/$token'
@@ -597,6 +608,7 @@ export interface FileRouteTypes {
     | '/verify-email'
     | '/oauth/consent'
     | '/_app/'
+    | '/_app/approve/$approvalId'
     | '/_app/settings/$pane'
     | '/_app/sites/$siteId'
     | '/_app/sites/new'
@@ -709,6 +721,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/oauth/consent'
       preLoaderRoute: typeof OauthConsentRouteImport
       parentRoute: typeof rootRouteImport
+    }
+    '/_app/approve/$approvalId': {
+      id: '/_app/approve/$approvalId'
+      path: '/approve/$approvalId'
+      fullPath: '/approve/$approvalId'
+      preLoaderRoute: typeof AppApproveApprovalIdRouteImport
+      parentRoute: typeof AppRoute
     }
     '/_app/settings/': {
       id: '/_app/settings/'
@@ -1094,6 +1113,7 @@ const AppSitesSiteIdRouteWithChildren = AppSitesSiteIdRoute._addFileChildren(
 
 interface AppRouteChildren {
   AppIndexRoute: typeof AppIndexRoute
+  AppApproveApprovalIdRoute: typeof AppApproveApprovalIdRoute
   AppSettingsPaneRoute: typeof AppSettingsPaneRoute
   AppSitesSiteIdRoute: typeof AppSitesSiteIdRouteWithChildren
   AppSitesNewRoute: typeof AppSitesNewRoute
@@ -1103,6 +1123,7 @@ interface AppRouteChildren {
 
 const AppRouteChildren: AppRouteChildren = {
   AppIndexRoute: AppIndexRoute,
+  AppApproveApprovalIdRoute: AppApproveApprovalIdRoute,
   AppSettingsPaneRoute: AppSettingsPaneRoute,
   AppSitesSiteIdRoute: AppSitesSiteIdRouteWithChildren,
   AppSitesNewRoute: AppSitesNewRoute,

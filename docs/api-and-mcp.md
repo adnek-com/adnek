@@ -358,7 +358,7 @@ adnek's diff of each change and the client's text in a separate box marked as wr
 changes at once, with the rights of both the approver and the requesting connection as they are now (a change either
 of them may not make is refused); deletions need a sign-in within the last 10 minutes. Open approvals expire after
 10 minutes for people in a chat (OAuth, personal tokens), 24 hours for service accounts and 7 days for proposals; a
-connection may have 10 open at a time. Your open approvals are listed under Settings › Approvals, every
+connection may have 10 open at a time. Your open approvals are listed under Settings › API & apps › Approvals, every
 open approval of the organization under Settings › Security › AI access (owners and admins). Audit: `approval.requested`,
 `approval.granted` (with the outcome), `approval.denied`, `approval.expired`. API: `GET /api/v1/me/approvals`,
 `GET /api/v1/orgs/{org_id}/approvals` (`tokens:manage`; `?all=true` includes decided ones),

@@ -7,6 +7,8 @@ import { getLastSite, resolveSite } from '@/lib/last-site'
 
 export interface SettingsPane {
   id:
+    | 'apps'
+    | 'approvals'
     | 'overview'
     | 'general'
     | 'features'
@@ -488,6 +490,17 @@ export const SETTINGS_PANES: SettingsPane[] = [
     template: 'collection',
     model: 'server',
     keywords: ['OAuth', 'MCP', 'MCP clients', 'Claude', 'AI assistants', 'Disconnect app'],
+    session: true,
+  },
+  {
+    // MCP approvals and agent proposals waiting for me (MCP concept §6.7).
+    id: 'approvals',
+    section: 'api',
+    label: t('Approvals'),
+    group: 'you',
+    template: 'collection',
+    model: 'server',
+    keywords: ['Approve', 'Proposals', 'Agent inbox', 'MCP', 'AI agents', 'Confirm change'],
     session: true,
   },
   {

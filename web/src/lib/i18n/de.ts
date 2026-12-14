@@ -4568,4 +4568,63 @@ export const de: Catalog = {
   '“{name}” can read reports until {date}.': '„{name}“ kann bis {date} Berichte lesen.',
   '“{name}” can read reports. Its token never expires.':
     '„{name}“ kann Berichte lesen. Das Token läuft nie ab.',
+  // MCP approvals and agent proposals (features/approvals)
+  '{client} for you': '{client} für dich',
+  '{count} changes': { one: '{count} Änderung', other: '{count} Änderungen' },
+  'A proposal without changes in adnek: accept it when you have acted on it.':
+    'Ein Vorschlag ohne Änderungen in adnek: Nimm ihn an, wenn du ihn umgesetzt hast.',
+  Accept: 'Annehmen',
+  'Accepted.': 'Angenommen.',
+  After: 'Danach',
+  'Agent {name}': 'Agent {name}',
+  'Agent {name} ({group})': 'Agent {name} ({group})',
+  annotation: 'Notiz',
+  Approval: 'Freigabe',
+  Approvals: 'Freigaben',
+  'Approvals waiting for you': 'Freigaben, die auf dich warten',
+  Approve: 'Freigeben',
+  'Approve and apply': 'Freigeben und ausführen',
+  Approved: 'Freigegeben',
+  'Approved, but a change failed: {error}':
+    'Freigegeben, aber eine Änderung ist fehlgeschlagen: {error}',
+  'Approved. The changes ran.': 'Freigegeben. Die Änderungen wurden ausgeführt.',
+  'Approving runs the changes now, with your rights and those of the requester.':
+    'Mit der Freigabe laufen die Änderungen sofort, mit deinen Rechten und denen der anfragenden Verbindung.',
+  Asked: 'Angefragt',
+  Before: 'Vorher',
+  'Change or proposal': 'Änderung oder Vorschlag',
+  'Changes and proposals from AI clients and agents that wait for a person: the one who connected the app, or the agent’s supervisor or an owner.':
+    'Änderungen und Vorschläge von KI-Clients und Agenten, die auf einen Menschen warten: die Person, die die App verbunden hat, oder den Supervisor des Agenten oder einen Inhaber.',
+  'Changes and proposals from AI clients and agents that wait for your decision. Open one to see what it changes.':
+    'Änderungen und Vorschläge von KI-Clients und Agenten, die auf deine Entscheidung warten. Öffne einen Eintrag, um zu sehen, was er ändert.',
+  Create: 'Anlegen',
+  Decided: 'Entschieden',
+  Deletes: 'Löscht',
+  goal: 'Ziel',
+  'It deletes something: you’ll confirm it’s you first.':
+    'Sie löscht etwas: Du bestätigst zuerst, dass du es bist.',
+  'It may be for someone else, or the link is wrong.':
+    'Sie ist vielleicht für jemand anderen, oder der Link ist falsch.',
+  'No open approvals.': 'Keine offenen Freigaben.',
+  'not set': 'nicht gesetzt',
+  'Nothing waits for you.': 'Nichts wartet auf dich.',
+  Now: 'Jetzt',
+  'Open approvals': 'Offene Freigaben',
+  'Open approvals of the organization': 'Offene Freigaben der Organisation',
+  Proposal: 'Vorschlag',
+  'Proposal from {name}': 'Vorschlag von {name}',
+  Request: 'Anfrage',
+  segment: 'Segment',
+  'Service account {name}': 'Service-Account {name}',
+  'Text only': 'Nur Text',
+  'This approval couldn’t load.': 'Diese Freigabe konnte nicht geladen werden.',
+  'This text comes from the AI client, not from adnek. Decide on the changes above, not on this text.':
+    'Dieser Text stammt vom KI-Client, nicht von adnek. Entscheide anhand der Änderungen oben, nicht anhand dieses Texts.',
+  'This waits for the person who asked, or for the agent’s supervisor or an owner.':
+    'Sie wartet auf die Person, die angefragt hat, oder auf den Supervisor des Agenten oder einen Inhaber.',
+  'website or app': 'Website oder App',
+  'When an AI client or an agent you supervise asks for a change, it appears here.':
+    'Wenn ein KI-Client oder ein Agent, dessen Supervisor du bist, eine Änderung anfragt, erscheint sie hier.',
+  'Written by the AI client': 'Vom KI-Client geschrieben',
+  'Your API token': 'Dein API-Token',
 }

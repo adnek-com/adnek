@@ -1,0 +1,426 @@
+import { useQueryClient } from '@tanstack/react-query'
+import { useNavigate } from '@tanstack/react-router'
+import { Bot } from 'lucide-react'
+import { useState } from 'react'
+import {
+  Aside,
+  CollectionPage,
+  FactList,
+  FormPage,
+  NoAccess,
+  Section,
+} from '@/components/settings/page'
+import { Badge } from '@/components/ui/badge'
+import { Banner } from '@/components/ui/banner'
+import { Button } from '@/components/ui/button'
+import { DataTable, type DataTableColumn } from '@/components/ui/data-table'
+import { EmptyState } from '@/components/ui/empty-state'
+import { errorText, useMe } from '@/features/iam/api'
+import { RelTime } from '@/features/iam/common'
+import { formatCount } from '@/lib/format'
+import { t } from '@/lib/i18n'
+import {
+  type Approval,
+  type ApprovalChange,
+  approveApproval,
+  denyApproval,
+  useApproval,
+  useMyApprovals,
+} from './api'
+
+// MCP approvals and agent proposals (MCP concept §6.7, §7, §6.8): the list (Settings › Approvals, AI access) and the
+// approval page /approve/<id>. adnek shows its own diff of every change; the agent's text stands apart, marked as
+// written by the AI client, and is never rendered as links or markup.
+
+/** Who asked, in plain words. */
+export function requesterText(a: Approval): string {
+  const r = a.requester
+  switch (r.credential_type) {
+    case 'oauth':
+      return t('{client} for you', { client: hostOf(r.name) })
+    case 'personal_token':
+    case 'stdio':
+      return t('Your API token')
+  }
+  if (r.kind === 'agent')
+    return r.group
+      ? t('Agent {name} ({group})', { name: r.name, group: r.group })
+      : t('Agent {name}', { name: r.name })
+  return t('Service account {name}', { name: r.name })
+}
+
+const hostOf = (client: string) => {
+  try {
+    return new URL(client).hostname
+  } catch {
+    return client
+  }
+}
+
+const statusLabel: Record<Approval['status'], string> = {
+  open: t('Waiting'),
+  approved: t('Approved'),
+  denied: t('Denied'),
+  expired: t('Expired'),
+  failed: t('Failed'),
+}
+
+function StatusBadge({ status }: { status: Approval['status'] }) {
+  const variant = status === 'failed' ? 'danger' : status === 'open' ? 'warning' : undefined
+  return <Badge variant={variant}>{statusLabel[status]}</Badge>
+}
+
+const changesText = (a: Approval) =>
+  a.changes.length ? t('{count} changes', { count: a.changes.length }) : t('Text only')
+
+/** A list of approvals: each row opens its approval page. */
+export function ApprovalTable({
+  caption,
+  rows,
+  loading,
+  error,
+  onRetry,
+  empty,
+}: {
+  caption: string
+  rows: Approval[]
+  loading: boolean
+  error?: string
+  onRetry: () => void
+  empty: React.ReactNode
+}) {
+  const navigate = useNavigate()
+  const columns: DataTableColumn<Approval>[] = [
+    {
+      id: 'title',
+      header: t('Change or proposal'),
+      kind: 'dimension',
+      value: (a) => a.title,
+      title: (a) => a.title,
+      render: (a) => (
+        <>
+          <span className="flex min-w-0 items-center gap-2 font-medium">
+            <span className="truncate">{a.title}</span>
+            {a.kind === 'proposal' && <Badge>{t('Proposal')}</Badge>}
+            {a.status !== 'open' && <StatusBadge status={a.status} />}
+          </span>
+          <span className="truncate text-callout text-fg-muted">{requesterText(a)}</span>
+        </>
+      ),
+    },
+    {
+      id: 'changes',
+      header: t('Changes'),
+      kind: 'metric',
+      className: 'w-32 text-left font-normal text-fg',
+      value: (a) => a.changes.length,
+      render: (a) => changesText(a),
+    },
+    {
+      id: 'expires',
+      header: t('Expires'),
+      kind: 'metric',
+      className: 'w-32 text-left font-normal text-fg',
+      value: (a) => a.expires_at,
+      render: (a) => <RelTime iso={a.expires_at} />,
+    },
+  ]
+  return (
+    <DataTable
+      caption={caption}
+      columns={columns}
+      rows={rows}
+      rowId={(a) => a.id}
+      rowHeight="double"
+      chevron
+      onRowActivate={(a) =>
+        void navigate({ to: '/approve/$approvalId', params: { approvalId: a.id } })
+      }
+      loading={loading}
+      loadingRows={2}
+      error={error}
+      onRetry={onRetry}
+      listRow={{ secondary: changesText, trailing: (a) => <RelTime iso={a.expires_at} /> }}
+      empty={empty}
+    />
+  )
+}
+
+/** Settings › Approvals: what waits for my decision, in every organization. */
+export function ApprovalsPane() {
+  const me = useMe()
+  const list = useMyApprovals()
+  if (me.data && me.data.credential_type !== 'session')
+    return (
+      <FormPage title={t('Approvals')}>
+        <NoAccess pane={t('Approvals')} reason={t('a browser sign-in')} signIn />
+      </FormPage>
+    )
+  return (
+    <CollectionPage
+      title={t('Approvals')}
+      lede={t(
+        'Changes and proposals from AI clients and agents that wait for your decision. Open one to see what it changes.',
+      )}
+    >
+      <ApprovalTable
+        caption={t('Approvals waiting for you')}
+        rows={list.data ?? []}
+        loading={list.isPending}
+        error={list.isError ? errorText(list.error) : undefined}
+        onRetry={() => void list.refetch()}
+        empty={
+          <EmptyState title={t('Nothing waits for you.')}>
+            {t('When an AI client or an agent you supervise asks for a change, it appears here.')}
+          </EmptyState>
+        }
+      />
+    </CollectionPage>
+  )
+}
+
+/** A diff value: text as is, anything else as code; missing values as a dash. */
+function Value({ v }: { v: unknown }) {
+  if (v === undefined || v === null || v === '')
+    return (
+      <>
+        <span aria-hidden="true">–</span>
+        <span className="sr-only">{t('not set')}</span>
+      </>
+    )
+  if (typeof v === 'string') return <span className="break-words">{v}</span>
+  if (typeof v === 'number') return <span className="tabular-nums">{formatCount(v)}</span>
+  return <code className="font-mono break-all">{JSON.stringify(v)}</code>
+}
+
+const actionLabel: Record<string, string> = {
+  create: t('Create'),
+  update: t('Change'),
+  delete: t('Delete'),
+}
+
+const objectLabel: Record<string, string> = {
+  annotation: t('annotation'),
+  segment: t('segment'),
+  goal: t('goal'),
+  site: t('website or app'),
+}
+
+/** adnek's own diff of one change. */
+function ChangeDiff({ change }: { change: ApprovalChange }) {
+  const d = change.diff
+  const title = `${actionLabel[d.action] ?? d.action} ${objectLabel[d.object] ?? d.object} “${d.label}”`
+  const remove = d.action === 'delete'
+  return (
+    <div className="overflow-clip rounded-lg border bg-card">
+      <div className="flex min-h-11 items-center gap-2 border-b px-(--card-p) py-2">
+        <span className="min-w-0 flex-1 truncate font-medium">{title}</span>
+        {change.destructive && <Badge variant="danger">{t('Deletes')}</Badge>}
+        <code className="font-mono text-callout text-fg-muted">{change.tool}</code>
+      </div>
+      {d.fields.length > 0 && (
+        <table className="w-full text-callout">
+          <caption className="sr-only">{title}</caption>
+          <thead>
+            <tr className="text-left text-fg-muted">
+              <th scope="col" className="w-40 px-(--card-p) py-2 font-normal">
+                {t('Field')}
+              </th>
+              <th scope="col" className="px-(--card-p) py-2 font-normal">
+                {remove ? t('Now') : t('Before')}
+              </th>
+              {!remove && (
+                <th scope="col" className="px-(--card-p) py-2 font-normal">
+                  {t('After')}
+                </th>
+              )}
+            </tr>
+          </thead>
+          <tbody className="divide-y">
+            {d.fields.map((f) => (
+              <tr key={f.field} className="align-top">
+                <th scope="row" className="px-(--card-p) py-2 text-left font-normal">
+                  <code className="font-mono">{f.field}</code>
+                </th>
+                <td className="px-(--card-p) py-2 text-fg-muted">
+                  <Value v={f.before} />
+                </td>
+                {!remove && (
+                  <td className="px-(--card-p) py-2 text-fg">
+                    <Value v={f.after} />
+                  </td>
+                )}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </div>
+  )
+}
+
+/** The client's own words, apart from adnek's diff and marked as such; plain text only. */
+function Untrusted({ a }: { a: Approval }) {
+  const title = a.kind === 'proposal' ? a.title : '' // a change's title is adnek's own summary
+  if (!title && !a.rationale && a.evidence.length === 0) return null
+  return (
+    <Section title={t('Written by the AI client')}>
+      <div className="rounded-lg border border-warning-border bg-card px-(--card-p) py-3 text-callout">
+        <p className="mb-2 flex items-center gap-2 text-fg-muted">
+          <Bot aria-hidden="true" className="size-4 shrink-0" />
+          {t(
+            'This text comes from the AI client, not from adnek. Decide on the changes above, not on this text.',
+          )}
+        </p>
+        {title && (
+          <p className="mb-1 whitespace-pre-wrap break-words font-medium text-fg">{title}</p>
+        )}
+        {a.rationale && <p className="whitespace-pre-wrap break-words text-fg">{a.rationale}</p>}
+        {a.evidence.length > 0 && (
+          <ul className="mt-3 flex flex-col gap-1.5">
+            {a.evidence.map((e, i) => (
+              // biome-ignore lint/suspicious/noArrayIndexKey: evidence has no id and never reorders
+              <li key={i} className="flex min-w-0 flex-wrap items-baseline gap-2">
+                {e.tool && <code className="font-mono text-fg">{e.tool}</code>}
+                {e.args && (
+                  <code className="min-w-0 break-all font-mono text-fg-muted">
+                    {JSON.stringify(e.args)}
+                  </code>
+                )}
+                {e.note && (
+                  <span className="whitespace-pre-wrap break-words text-fg">{e.note}</span>
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+    </Section>
+  )
+}
+
+/** /approve/<id>: adnek's diff, the client's text apart, Approve and Deny for the person it waits for. */
+export function ApprovalPage({ id }: { id: string }) {
+  const q = useApproval(id)
+  const qc = useQueryClient()
+  const [busy, setBusy] = useState<'approve' | 'deny'>()
+  const [error, setError] = useState<string>()
+  const a = q.data
+  if (q.isPending)
+    return (
+      <FormPage title={t('Approval')}>
+        <div aria-busy="true" className="h-40 rounded-lg border bg-card" />
+      </FormPage>
+    )
+  if (!a)
+    return (
+      <FormPage title={t('Approval')}>
+        <EmptyState title={t('This approval couldn’t load.')}>
+          {t('It may be for someone else, or the link is wrong.')}
+        </EmptyState>
+      </FormPage>
+    )
+  const decide = async (what: 'approve' | 'deny') => {
+    setBusy(what)
+    setError(undefined)
+    try {
+      const next = await (what === 'approve' ? approveApproval(id) : denyApproval(id))
+      qc.setQueryData(['approval', id], next)
+      void qc.invalidateQueries({ queryKey: ['me', 'approvals'] })
+      void qc.invalidateQueries({ queryKey: ['org', a.org_id, 'approvals'] })
+    } catch (e) {
+      setError(errorText(e))
+    } finally {
+      setBusy(undefined)
+    }
+  }
+  const proposal = a.kind === 'proposal'
+  const approveLabel = !proposal
+    ? t('Approve')
+    : a.changes.length
+      ? t('Approve and apply')
+      : t('Accept')
+  return (
+    <FormPage
+      title={proposal ? t('Proposal from {name}', { name: requesterText(a) }) : a.title}
+      lede={
+        a.status === 'open'
+          ? a.changes.length
+            ? t('Approving runs the changes now, with your rights and those of the requester.')
+            : t('A proposal without changes in adnek: accept it when you have acted on it.')
+          : undefined
+      }
+      actions={
+        a.can_decide && (
+          <>
+            <Button onClick={() => void decide('deny')} loading={busy === 'deny'} disabled={!!busy}>
+              {proposal && !a.changes.length ? t('Dismiss') : t('Deny')}
+            </Button>
+            <Button
+              variant="primary"
+              onClick={() => void decide('approve')}
+              loading={busy === 'approve'}
+              disabled={!!busy}
+            >
+              {approveLabel}
+            </Button>
+          </>
+        )
+      }
+      banner={
+        error ? (
+          <Banner tone="danger">{error}</Banner>
+        ) : a.status === 'failed' ? (
+          <Banner tone="danger">
+            {t('Approved, but a change failed: {error}', { error: a.error ?? '' })}
+          </Banner>
+        ) : a.status === 'approved' ? (
+          <Banner tone="success">
+            {a.changes.length ? t('Approved. The changes ran.') : t('Accepted.')}
+          </Banner>
+        ) : undefined
+      }
+      aside={
+        <Aside title={t('Request')}>
+          <FactList
+            facts={[
+              { label: t('From'), value: requesterText(a) },
+              { label: t('Status'), value: <StatusBadge status={a.status} /> },
+              { label: t('Asked'), value: <RelTime iso={a.created_at} /> },
+              {
+                label: a.status === 'open' ? t('Expires') : t('Decided'),
+                value: (
+                  <RelTime
+                    iso={a.status === 'open' ? a.expires_at : (a.decided_at ?? a.expires_at)}
+                  />
+                ),
+              },
+            ]}
+          />
+          {a.status === 'open' && !a.can_decide && (
+            <p className="text-callout text-fg-muted">
+              {t('This waits for the person who asked, or for the agent’s supervisor or an owner.')}
+            </p>
+          )}
+          {a.destructive && a.status === 'open' && (
+            <p className="text-callout text-fg-muted">
+              {t('It deletes something: you’ll confirm it’s you first.')}
+            </p>
+          )}
+        </Aside>
+      }
+    >
+      {a.changes.length > 0 && (
+        <Section title={t('What changes')}>
+          <div className="flex flex-col gap-3">
+            {a.changes.map((c, i) => (
+              // biome-ignore lint/suspicious/noArrayIndexKey: changes have no id and never reorder
+              <ChangeDiff key={i} change={c} />
+            ))}
+          </div>
+        </Section>
+      )}
+      <Untrusted a={a} />
+    </FormPage>
+  )
+}

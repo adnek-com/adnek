@@ -27,6 +27,8 @@ import {
 import { EmptyState } from '@/components/ui/empty-state'
 import { Field, Input } from '@/components/ui/input'
 import { Select } from '@/components/ui/select'
+import { useOrgApprovals } from '@/features/approvals/api'
+import { ApprovalTable } from '@/features/approvals/approvals'
 import { t } from '@/lib/i18n'
 import { ConnectAgentDialog, canSupervise, splitNetworks } from './agent-wizard'
 import {
@@ -273,6 +275,7 @@ export function AiAccessPane() {
   const tokens = useOrgTokens(org?.id, can)
   const members = useMembers(can ? org?.id : undefined)
   const policy = usePolicy(can ? org?.id : undefined)
+  const approvals = useOrgApprovals(org?.id, can)
   const siteText = useSiteText()
   const allFeed: Feed = { label: t('All AI tool calls'), filters: { days: 30, action: 'mcp.' } }
   const [feed, setFeed] = useState<Feed>(allFeed)
@@ -472,6 +475,22 @@ export function AiAccessPane() {
         </Aside>
       }
     >
+      <Group
+        title={t('Open approvals')}
+        footer={t(
+          'Changes and proposals from AI clients and agents that wait for a person: the one who connected the app, or the agent’s supervisor or an owner.',
+        )}
+      >
+        <ApprovalTable
+          caption={t('Open approvals of the organization')}
+          rows={approvals.data ?? []}
+          loading={approvals.isPending}
+          error={approvals.isError ? errorText(approvals.error) : undefined}
+          onRetry={() => void approvals.refetch()}
+          empty={<EmptyState title={t('No open approvals.')} />}
+        />
+      </Group>
+
       <Group title={t('Connected apps')}>
         <DataTable
           caption={t('Connected apps of the organization')}

@@ -1,4 +1,5 @@
 import type { ComponentType } from 'react'
+import { ApprovalsPane } from '@/features/approvals/approvals'
 import { AiAccessPane } from './ai-access'
 import { AuditPane, InstanceAuditPane } from './audit'
 import { OrgGeneralPane } from './org-general-pane'
@@ -21,5 +22,6 @@ export const IAM_PANES: Record<string, ComponentType> = {
   security: SecurityPane,
   tokens: TokensPane,
   apps: AppsPane,
+  approvals: ApprovalsPane,
   'instance-audit': InstanceAuditPane,
 }

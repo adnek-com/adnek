@@ -4539,4 +4539,62 @@ export const en = {
   '“{name}” can read reports until {date}.': '“{name}” can read reports until {date}.',
   '“{name}” can read reports. Its token never expires.':
     '“{name}” can read reports. Its token never expires.',
+  // MCP approvals and agent proposals (features/approvals)
+  '{client} for you': '{client} for you',
+  '{count} changes': { one: '{count} change', other: '{count} changes' },
+  'A proposal without changes in adnek: accept it when you have acted on it.':
+    'A proposal without changes in adnek: accept it when you have acted on it.',
+  Accept: 'Accept',
+  'Accepted.': 'Accepted.',
+  After: 'After',
+  'Agent {name}': 'Agent {name}',
+  'Agent {name} ({group})': 'Agent {name} ({group})',
+  annotation: 'annotation',
+  Approval: 'Approval',
+  Approvals: 'Approvals',
+  'Approvals waiting for you': 'Approvals waiting for you',
+  Approve: 'Approve',
+  'Approve and apply': 'Approve and apply',
+  Approved: 'Approved',
+  'Approved, but a change failed: {error}': 'Approved, but a change failed: {error}',
+  'Approved. The changes ran.': 'Approved. The changes ran.',
+  'Approving runs the changes now, with your rights and those of the requester.':
+    'Approving runs the changes now, with your rights and those of the requester.',
+  Asked: 'Asked',
+  Before: 'Before',
+  'Change or proposal': 'Change or proposal',
+  'Changes and proposals from AI clients and agents that wait for a person: the one who connected the app, or the agent’s supervisor or an owner.':
+    'Changes and proposals from AI clients and agents that wait for a person: the one who connected the app, or the agent’s supervisor or an owner.',
+  'Changes and proposals from AI clients and agents that wait for your decision. Open one to see what it changes.':
+    'Changes and proposals from AI clients and agents that wait for your decision. Open one to see what it changes.',
+  Create: 'Create',
+  Decided: 'Decided',
+  Deletes: 'Deletes',
+  goal: 'goal',
+  'It deletes something: you’ll confirm it’s you first.':
+    'It deletes something: you’ll confirm it’s you first.',
+  'It may be for someone else, or the link is wrong.':
+    'It may be for someone else, or the link is wrong.',
+  'No open approvals.': 'No open approvals.',
+  'not set': 'not set',
+  'Nothing waits for you.': 'Nothing waits for you.',
+  Now: 'Now',
+  'Open approvals': 'Open approvals',
+  'Open approvals of the organization': 'Open approvals of the organization',
+  Proposal: 'Proposal',
+  'Proposal from {name}': 'Proposal from {name}',
+  Request: 'Request',
+  segment: 'segment',
+  'Service account {name}': 'Service account {name}',
+  'Text only': 'Text only',
+  'This approval couldn’t load.': 'This approval couldn’t load.',
+  'This text comes from the AI client, not from adnek. Decide on the changes above, not on this text.':
+    'This text comes from the AI client, not from adnek. Decide on the changes above, not on this text.',
+  'This waits for the person who asked, or for the agent’s supervisor or an owner.':
+    'This waits for the person who asked, or for the agent’s supervisor or an owner.',
+  'website or app': 'website or app',
+  'When an AI client or an agent you supervise asks for a change, it appears here.':
+    'When an AI client or an agent you supervise asks for a change, it appears here.',
+  'Written by the AI client': 'Written by the AI client',
+  'Your API token': 'Your API token',
 } satisfies Record<string, Message>
