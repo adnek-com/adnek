@@ -4425,6 +4425,8 @@ export const en = {
   'Watch the recording': 'Watch the recording',
   'Session recordings': 'Session recordings',
   Record: 'Record',
+  'Nothing is recorded: the consent mode is “Cookieless only”, which ignores consent, and recordings need consent. Choose another consent mode under Privacy to record.':
+    'Nothing is recorded: the consent mode is “Cookieless only”, which ignores consent, and recordings need consent. Choose another consent mode under Privacy to record.',
   'Nothing is recorded while consent is ignored: recordings need consent.':
     'Nothing is recorded while consent is ignored: recordings need consent.',
   'Share of visitors who consent that are recorded. Update the snippet after a change.':

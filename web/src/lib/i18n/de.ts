@@ -4453,6 +4453,8 @@ export const de: Catalog = {
   'Watch the recording': 'Aufzeichnung ansehen',
   'Session recordings': 'Sitzungsaufzeichnungen',
   Record: 'Aufzeichnen',
+  'Nothing is recorded: the consent mode is “Cookieless only”, which ignores consent, and recordings need consent. Choose another consent mode under Privacy to record.':
+    'Hier wird nichts aufgezeichnet: Der Einwilligungsmodus ist „Nur ohne Cookies“ und ignoriert Einwilligungen, Aufzeichnungen brauchen aber eine. Für Aufzeichnungen unter Datenschutz einen anderen Einwilligungsmodus wählen.',
   'Nothing is recorded while consent is ignored: recordings need consent.':
     'Solange Einwilligungen ignoriert werden, wird nichts aufgezeichnet: Aufzeichnungen brauchen eine Einwilligung.',
   'Share of visitors who consent that are recorded. Update the snippet after a change.':

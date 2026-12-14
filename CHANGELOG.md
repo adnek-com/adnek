@@ -663,6 +663,10 @@ breaking changes; they are listed under **Changed** or **Removed** with what to 
 - **422 answers carry the reason in `detail`.** Schema validation answered `detail: "validation failed"` with the
   reasons only in `errors[]`, so the web UI (which shows `detail`) said nothing useful. The reasons now follow in
   `detail` (`validation failed: body: expected required property metrics to be present`); `errors[]` is unchanged.
+- **Recordings on cookieless websites say why nothing is recorded.** The Recordings switch could be turned on for a
+  website in consent mode *Cookieless only*, which then silently recorded nothing: recordings need consent, and that
+  mode ignores it. Settings › Features and the empty Recordings page now say so and point to the consent mode
+  ([docs/tracking/recordings.md](docs/tracking/recordings.md#when-nothing-is-recorded)).
 
 ### Upgrade notes (migrations)
 

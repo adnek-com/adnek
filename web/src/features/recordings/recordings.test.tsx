@@ -87,6 +87,13 @@ describe('recordings list', () => {
     renderPage()
     expect(await screen.findByText('Session recordings are off')).toBeTruthy()
   })
+
+  it('says why a cookieless website records nothing although the feature is on', async () => {
+    vi.spyOn(api, 'GET').mockImplementation(((path: string) =>
+      ok(path.endsWith('/privacy') ? { consent_mode: 'cookieless' } : { recordings: [] })) as never)
+    renderPage()
+    expect(await screen.findByText(/the consent mode is “Cookieless only”/)).toBeTruthy()
+  })
 })
 
 it('reads the page loads of a recording from its meta events', () => {

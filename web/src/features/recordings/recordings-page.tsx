@@ -7,6 +7,7 @@ import { EmptyState } from '@/components/ui/empty-state'
 import { Select } from '@/components/ui/select'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useCan } from '@/features/iam/api'
+import { usePrivacy } from '@/features/privacy/privacy-api'
 import { useSite } from '@/features/report/site-context'
 import { SiteToolbar } from '@/features/report/site-toolbar'
 import {
@@ -94,7 +95,7 @@ export function RecordingsPage() {
       </EmptyState>
     )
   } else if (rows.length === 0) {
-    body = <NoRecordings on={hasFeature(site, 'recordings')} />
+    body = <NoRecordings on={hasFeature(site, 'recordings')} siteId={site.id} />
   } else {
     body = (
       <>
@@ -200,12 +201,18 @@ export function RecordingsPage() {
 }
 
 /** The empty list: says why there is nothing, and where to switch the feature on. */
-function NoRecordings({ on }: { on: boolean }) {
+function NoRecordings({ on, siteId }: { on: boolean; siteId: number }) {
   const canManage = useCan('sites:manage')
+  // A cookieless website ignores consent, so the feature alone records nothing (docs/tracking/recordings.md).
+  const cookieless = usePrivacy(on ? siteId : undefined).data?.consent_mode === 'cookieless'
   if (on)
     return (
       <EmptyState title={t('No recordings in this period')}>
-        {t('Only visitors who consent are recorded, and only the sampled share of them.')}
+        {cookieless
+          ? t(
+              'Nothing is recorded: the consent mode is “Cookieless only”, which ignores consent, and recordings need consent. Choose another consent mode under Privacy to record.',
+            )
+          : t('Only visitors who consent are recorded, and only the sampled share of them.')}
       </EmptyState>
     )
   return (

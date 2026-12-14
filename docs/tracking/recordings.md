@@ -32,7 +32,7 @@ The npm package (`@adnek/tracker`) does not record; use the snippet on pages you
 | Situation | Why |
 |---|---|
 | No consent on this page | Recordings need consent in every consent mode. |
-| Consent mode **Cookieless only** (the CNIL exemption preset) | Consent is ignored there, so nothing is ever recorded. |
+| Consent mode **Cookieless only** (the CNIL exemption preset) | Consent is ignored there, so nothing is ever recorded, even with the feature on: a recording is personal data and needs consent, and a cookieless website asks for none. Settings › Features and the Recordings page say so; choose another consent mode in Settings › Privacy to record. |
 | **Strict EU** preset | Recorded only after explicit consent, like every persistent id. |
 | The browser sends Do Not Track or Global Privacy Control | The recorder never starts, whatever the site's Do Not Track setting. |
 | The browser lacks `CompressionStream` | Older browsers are not recorded. |

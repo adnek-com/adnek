@@ -6,6 +6,7 @@ import { EmptyState } from '@/components/ui/empty-state'
 import { Select } from '@/components/ui/select'
 import { toast } from '@/components/ui/toast'
 import { SwitchRow } from '@/features/iam/common'
+import { usePrivacy } from '@/features/privacy/privacy-api'
 import { useCurrentSite } from '@/features/settings/panes'
 import { api, type Query, type Site, toRecords, unwrap, useSiteDetail } from '@/lib/api/client'
 import { periods, ymd } from '@/lib/dates'
@@ -57,6 +58,9 @@ function FeaturesEditor({ site }: { site: Site }) {
   // A group has no snippet to update.
   const group = site.kind === 'group'
   const canManage = useMayManage('sites:manage')
+  // Recordings need consent; a cookieless website ignores it, so switching them on alone records nothing.
+  const cookieless =
+    usePrivacy(site.kind === 'website' ? site.id : undefined).data?.consent_mode === 'cookieless'
   const save = useUpdateSite(site.id)
   const [message, setMessage] = useState('')
   const pending = save.isPending ? save.variables?.features : undefined
@@ -163,6 +167,13 @@ function FeaturesEditor({ site }: { site: Site }) {
             <>
               {m.description}
               {m.snippet && !group && <span className="text-fg-subtle"> {t('· snippet')}</span>}
+              {m.id === 'recordings' && cookieless && (
+                <span className="block text-fg">
+                  {t(
+                    'Nothing is recorded: the consent mode is “Cookieless only”, which ignores consent, and recordings need consent. Choose another consent mode under Privacy to record.',
+                  )}
+                </span>
+              )}
               {signal && n > 0 && (
                 <span className="block text-fg">
                   {formatCount(n)} {n === 1 ? signal.noun[0] : signal.noun[1]}{' '}
