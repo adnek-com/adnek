@@ -7303,6 +7303,8 @@ export interface components {
             /** @description Agents: suspended because no supervisor answers for it (none assigned, or removed, disabled or without the agent's role); its tokens are refused with 403 agent_unsupervised until an owner or admin assigns one */
             unsupervised: boolean;
             visitor_data: boolean;
+            /** @description Its MCP changes that need a confirmation (T1) run directly; approvals (T2) stay. Owners set it. */
+            write_without_confirmation: boolean;
         };
         ServiceAccountsOutputBody: {
             service_accounts: components["schemas"]["ServiceAccountInfo"][];

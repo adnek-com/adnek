@@ -375,6 +375,7 @@ func (db *DB) ListServiceAccounts(ctx context.Context, orgID uint32) ([]iam.Serv
 			ID: r.ID, OrgID: uint32(r.OrgID), Name: r.Name, Description: r.Description, Kind: r.Kind, Role: authz.OrgRole(r.Role),
 			VisitorData: r.VisitorData, ExpiresAt: r.ExpiresAt, DisabledAt: r.DisabledAt, CreatedBy: r.CreatedBy, CreatedAt: r.CreatedAt,
 			Group: r.AgentGroup, SupervisorUserID: r.SupervisorUserID, AllowedCIDRs: prefixes(r.AllowedCidrs),
+			WriteWithoutConfirmation: r.WriteWithoutConfirmation,
 		}
 	}
 	return out, nil

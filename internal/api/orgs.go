@@ -86,6 +86,8 @@ type ServiceAccountInfo struct {
 	SupervisorUserID int64    `json:"supervisor_user_id,omitempty" doc:"The member who answers for the agent; absent once that user is deleted"`
 	AllowedCIDRs     []string `json:"allowed_cidrs" doc:"Networks its tokens work from; null = any"`
 	Unsupervised     bool     `json:"unsupervised" doc:"Agents: suspended because no supervisor answers for it (none assigned, or removed, disabled or without the agent's role); its tokens are refused with 403 agent_unsupervised until an owner or admin assigns one"`
+	// WriteWithoutConfirmation: setWriteWithoutConfirmation (approvals.go).
+	WriteWithoutConfirmation bool `json:"write_without_confirmation" doc:"Its MCP changes that need a confirmation (T1) run directly; approvals (T2) stay. Owners set it."`
 }
 
 func saInfo(sa iam.ServiceAccount) ServiceAccountInfo {
@@ -95,7 +97,7 @@ func saInfo(sa iam.ServiceAccount) ServiceAccountInfo {
 	}
 	return ServiceAccountInfo{ID: sa.ID, Name: sa.Name, Description: sa.Description, Kind: sa.Kind, Role: string(sa.Role),
 		VisitorData: sa.VisitorData, Disabled: sa.DisabledAt != nil, CreatedBy: sa.CreatedBy, CreatedAt: sa.CreatedAt, ExpiresAt: sa.ExpiresAt,
-		Group: sa.Group, SupervisorUserID: sa.SupervisorUserID, AllowedCIDRs: cidrs}
+		Group: sa.Group, SupervisorUserID: sa.SupervisorUserID, AllowedCIDRs: cidrs, WriteWithoutConfirmation: sa.WriteWithoutConfirmation}
 }
 
 // parseCIDRs parses allowed_cidrs (a bare address is its /32 or /128); an empty list is nil (any network).

@@ -21,6 +21,7 @@ vi.mock('./api', async (orig) => ({
   revokeAllAIAccess: vi.fn(),
   revokeOrgOAuthGrant: vi.fn(),
   setServiceTokenRestrictions: vi.fn(),
+  setWriteWithoutConfirmation: vi.fn(),
   updateServiceAccount: vi.fn(),
 }))
 
@@ -94,6 +95,7 @@ const agent = (over: Partial<api.ServiceAccount>): api.ServiceAccount => ({
   supervisor_user_id: 1,
   allowed_cidrs: null,
   unsupervised: false,
+  write_without_confirmation: false,
   ...over,
 })
 const token = (over: Partial<api.Token>): api.Token =>
@@ -323,6 +325,62 @@ describe('AI access restrictions', () => {
       max_range_days: 30,
       deny_classes: ['commerce'],
     })
+  })
+})
+
+describe('Skip confirmations', () => {
+  const seed = (perms: string[], sa: api.ServiceAccount): [unknown[], unknown][] => [
+    [['me'], { ...ME, orgs: [{ ...ORG, permissions: perms }] }],
+    [['org', 7, 'oauth-grants'], { grants: [] }],
+    [['org', 7, 'service-accounts'], { service_accounts: [sa] }],
+    [['org', 7, 'tokens'], { tokens: [token({})] }],
+    [
+      ['org', 7, 'audit', { days: 30, action: 'mcp.' }],
+      { pages: [{ events: [] }], pageParams: [''] },
+    ],
+  ]
+  const menu = async (user: ReturnType<typeof userEvent.setup>) => {
+    await user.click(await screen.findByRole('button', { name: /^Actions for Digest/ }))
+    return screen.findByRole('menu')
+  }
+
+  it('lets only owners turn it on, with a warning', async () => {
+    vi.mocked(api.setWriteWithoutConfirmation).mockResolvedValue({ enabled: true })
+    renderUI(<AiAccessPane />, seed([...PERMS, 'security:manage'], agent({})))
+    const user = userEvent.setup()
+    await user.click(
+      within(await menu(user)).getByRole('menuitem', { name: 'Skip confirmations…' }),
+    )
+    const dialog = await screen.findByRole('alertdialog', {
+      name: 'Let Digest skip confirmations?',
+    })
+    expect(within(dialog).getByText(/A manipulated agent could then change/)).toBeTruthy()
+    await user.click(within(dialog).getByRole('button', { name: 'Skip confirmations' }))
+    await waitFor(() => expect(api.setWriteWithoutConfirmation).toHaveBeenCalledWith(7, 3, true))
+  })
+
+  it('shows it on the agent and turns it off', async () => {
+    vi.mocked(api.setWriteWithoutConfirmation).mockResolvedValue({ enabled: false })
+    renderUI(
+      <AiAccessPane />,
+      seed([...PERMS, 'security:manage'], agent({ write_without_confirmation: true })),
+    )
+    expect(await screen.findByText('Skips confirmations')).toBeTruthy()
+    const user = userEvent.setup()
+    await user.click(
+      within(await menu(user)).getByRole('menuitem', { name: 'Require confirmations…' }),
+    )
+    const dialog = await screen.findByRole('alertdialog', {
+      name: 'Require confirmations for Digest?',
+    })
+    await user.click(within(dialog).getByRole('button', { name: 'Require confirmations' }))
+    await waitFor(() => expect(api.setWriteWithoutConfirmation).toHaveBeenCalledWith(7, 3, false))
+  })
+
+  it('is not offered to admins', async () => {
+    renderUI(<AiAccessPane />, seed(PERMS, agent({})))
+    const user = userEvent.setup()
+    expect(within(await menu(user)).queryByRole('menuitem', { name: /confirmations/ })).toBeNull()
   })
 })
 

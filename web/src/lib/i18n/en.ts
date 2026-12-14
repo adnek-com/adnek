@@ -4518,6 +4518,19 @@ export const en = {
     'Read-only: reports of the websites and apps you choose. Revoke it any time under AI access.',
   'Revoke all': 'Revoke all',
   'Revoke all AI access': 'Revoke all AI access',
+  'Skips confirmations': 'Skips confirmations',
+  'Require confirmations…': 'Require confirmations…',
+  'Skip confirmations…': 'Skip confirmations…',
+  'Require confirmations for {name}?': 'Require confirmations for {name}?',
+  'Let {name} skip confirmations?': 'Let {name} skip confirmations?',
+  'Its changes that need a confirmation wait for one again.':
+    'Its changes that need a confirmation wait for one again.',
+  'Its changes that normally need a confirmation, such as new goals, funnels or website settings, run directly. Changes that need an approval, such as deletions, still wait for a person.':
+    'Its changes that normally need a confirmation, such as new goals, funnels or website settings, run directly. Changes that need an approval, such as deletions, still wait for a person.',
+  'Require confirmations': 'Require confirmations',
+  'Skip confirmations': 'Skip confirmations',
+  'A manipulated agent could then change your configuration without anyone noticing in time. Turn this on only for agents you trust, and keep its write mode on propose otherwise. You’ll confirm it’s you first.':
+    'A manipulated agent could then change your configuration without anyone noticing in time. Turn this on only for agents you trust, and keep its write mode on propose otherwise. You’ll confirm it’s you first.',
   'Revoke all AI access?': 'Revoke all AI access?',
   'Revoke all…': 'Revoke all…',
   'Revoke {name}’s access?': 'Revoke {name}’s access?',
@@ -4597,6 +4610,14 @@ export const en = {
     'This text comes from the AI client, not from adnek. Decide on the changes above, not on this text.',
   'This waits for the person who asked, or for the agent’s supervisor or an owner.':
     'This waits for the person who asked, or for the agent’s supervisor or an owner.',
+  dashboard: 'dashboard',
+  'saved report': 'saved report',
+  funnel: 'funnel',
+  'calculated metric': 'calculated metric',
+  'custom dimension': 'custom dimension',
+  'site search of': 'site search of',
+  'publishable key': 'publishable key',
+  'error group': 'error group',
   'website or app': 'website or app',
   'When an AI client or an agent you supervise asks for a change, it appears here.':
     'When an AI client or an agent you supervise asks for a change, it appears here.',

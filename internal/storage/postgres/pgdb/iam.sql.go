@@ -1193,25 +1193,27 @@ func (q *Queries) ListPasskeys(ctx context.Context, userID int64) ([]ListPasskey
 const listServiceAccounts = `-- name: ListServiceAccounts :many
 SELECT id, org_id, name, description, kind, role, visitor_data, expires_at, disabled_at,
        COALESCE(created_by, 0)::bigint AS created_by, created_at, agent_group,
-       COALESCE(supervisor_user_id, 0)::bigint AS supervisor_user_id, allowed_cidrs::text[] AS allowed_cidrs
+       COALESCE(supervisor_user_id, 0)::bigint AS supervisor_user_id, allowed_cidrs::text[] AS allowed_cidrs,
+       write_without_confirmation
 FROM service_accounts WHERE org_id = $1 ORDER BY id
 `
 
 type ListServiceAccountsRow struct {
-	ID               int64
-	OrgID            int32
-	Name             string
-	Description      string
-	Kind             string
-	Role             string
-	VisitorData      bool
-	ExpiresAt        *time.Time
-	DisabledAt       *time.Time
-	CreatedBy        int64
-	CreatedAt        time.Time
-	AgentGroup       string
-	SupervisorUserID int64
-	AllowedCidrs     []string
+	ID                       int64
+	OrgID                    int32
+	Name                     string
+	Description              string
+	Kind                     string
+	Role                     string
+	VisitorData              bool
+	ExpiresAt                *time.Time
+	DisabledAt               *time.Time
+	CreatedBy                int64
+	CreatedAt                time.Time
+	AgentGroup               string
+	SupervisorUserID         int64
+	AllowedCidrs             []string
+	WriteWithoutConfirmation bool
 }
 
 func (q *Queries) ListServiceAccounts(ctx context.Context, orgID int32) ([]ListServiceAccountsRow, error) {
@@ -1238,6 +1240,7 @@ func (q *Queries) ListServiceAccounts(ctx context.Context, orgID int32) ([]ListS
 			&i.AgentGroup,
 			&i.SupervisorUserID,
 			&i.AllowedCidrs,
+			&i.WriteWithoutConfirmation,
 		); err != nil {
 			return nil, err
 		}
@@ -1782,7 +1785,8 @@ func (q *Queries) RevokeUserSessions(ctx context.Context, arg RevokeUserSessions
 const serviceAccountByID = `-- name: ServiceAccountByID :one
 SELECT id, org_id, name, description, kind, role, visitor_data, expires_at, disabled_at,
        COALESCE(created_by, 0)::bigint AS created_by, created_at, agent_group,
-       COALESCE(supervisor_user_id, 0)::bigint AS supervisor_user_id, allowed_cidrs::text[] AS allowed_cidrs
+       COALESCE(supervisor_user_id, 0)::bigint AS supervisor_user_id, allowed_cidrs::text[] AS allowed_cidrs,
+       write_without_confirmation
 FROM service_accounts WHERE org_id = $1 AND id = $2
 `
 
@@ -1792,20 +1796,21 @@ type ServiceAccountByIDParams struct {
 }
 
 type ServiceAccountByIDRow struct {
-	ID               int64
-	OrgID            int32
-	Name             string
-	Description      string
-	Kind             string
-	Role             string
-	VisitorData      bool
-	ExpiresAt        *time.Time
-	DisabledAt       *time.Time
-	CreatedBy        int64
-	CreatedAt        time.Time
-	AgentGroup       string
-	SupervisorUserID int64
-	AllowedCidrs     []string
+	ID                       int64
+	OrgID                    int32
+	Name                     string
+	Description              string
+	Kind                     string
+	Role                     string
+	VisitorData              bool
+	ExpiresAt                *time.Time
+	DisabledAt               *time.Time
+	CreatedBy                int64
+	CreatedAt                time.Time
+	AgentGroup               string
+	SupervisorUserID         int64
+	AllowedCidrs             []string
+	WriteWithoutConfirmation bool
 }
 
 func (q *Queries) ServiceAccountByID(ctx context.Context, arg ServiceAccountByIDParams) (ServiceAccountByIDRow, error) {
@@ -1826,6 +1831,7 @@ func (q *Queries) ServiceAccountByID(ctx context.Context, arg ServiceAccountByID
 		&i.AgentGroup,
 		&i.SupervisorUserID,
 		&i.AllowedCidrs,
+		&i.WriteWithoutConfirmation,
 	)
 	return i, err
 }

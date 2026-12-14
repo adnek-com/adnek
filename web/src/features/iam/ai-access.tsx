@@ -45,6 +45,7 @@ import {
   type ServiceAccount,
   setMyOAuthGrantRestrictions,
   setServiceTokenRestrictions,
+  setWriteWithoutConfirmation,
   type Token,
   updateServiceAccount,
   useAuditEvents,
@@ -343,6 +344,8 @@ export function AiAccessPane() {
   const [revokeAll, setRevokeAll] = useState(false)
   const [editing, setEditing] = useState<Editing>()
   const [editAgent, setEditAgent] = useState<Agent>()
+  const [confirmMode, setConfirmMode] = useState<Agent>()
+  const owner = holds(perms, 'security:manage')
 
   if (!org || !can)
     return (
@@ -451,6 +454,9 @@ export function AiAccessPane() {
             {a.disabled && <Badge>{t('Disabled')}</Badge>}
             {a.tokens.some((x) => restricted(x.restrictions)) && (
               <Badge>{t('MCP restricted')}</Badge>
+            )}
+            {a.write_without_confirmation && (
+              <Badge variant="warning">{t('Skips confirmations')}</Badge>
             )}
           </span>
           <span className="text-callout text-fg-muted">
@@ -641,6 +647,17 @@ export function AiAccessPane() {
                   { label: t('Revoke…'), destructive: true, onSelect: setRevokeAgent },
                 ]
               : []),
+            // Owners only (security:manage), with a fresh sign-in; audited.
+            ...(owner
+              ? [
+                  {
+                    label: a.write_without_confirmation
+                      ? t('Require confirmations…')
+                      : t('Skip confirmations…'),
+                    onSelect: setConfirmMode,
+                  },
+                ]
+              : []),
           ]}
           listRow={{
             secondary: (a) =>
@@ -783,6 +800,45 @@ export function AiAccessPane() {
           await refresh()
         }}
       />
+      <ConfirmDialog
+        open={!!confirmMode}
+        onOpenChange={(o) => !o && setConfirmMode(undefined)}
+        danger={!confirmMode?.write_without_confirmation}
+        title={
+          confirmMode?.write_without_confirmation
+            ? t('Require confirmations for {name}?', { name: confirmMode.name })
+            : t('Let {name} skip confirmations?', { name: confirmMode?.name })
+        }
+        description={
+          confirmMode?.write_without_confirmation
+            ? t('Its changes that need a confirmation wait for one again.')
+            : t(
+                'Its changes that normally need a confirmation, such as new goals, funnels or website settings, run directly. Changes that need an approval, such as deletions, still wait for a person.',
+              )
+        }
+        confirm={
+          confirmMode?.write_without_confirmation
+            ? t('Require confirmations')
+            : t('Skip confirmations')
+        }
+        onConfirm={async () => {
+          if (!confirmMode) return
+          await setWriteWithoutConfirmation(
+            org.id,
+            confirmMode.id,
+            !confirmMode.write_without_confirmation,
+          )
+          await refresh()
+        }}
+      >
+        {!confirmMode?.write_without_confirmation && (
+          <Banner tone="warning">
+            {t(
+              'A manipulated agent could then change your configuration without anyone noticing in time. Turn this on only for agents you trust, and keep its write mode on propose otherwise. You’ll confirm it’s you first.',
+            )}
+          </Banner>
+        )}
+      </ConfirmDialog>
       <ConfirmDialog
         open={revokeAll}
         onOpenChange={setRevokeAll}

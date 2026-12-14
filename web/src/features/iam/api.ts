@@ -582,6 +582,17 @@ export const setMyOAuthGrantRestrictions = (id: number, restrictions: Restrictio
   )
 
 /** Every OAuth connection and every agent token of the org (session, step-up). */
+/** Lets an agent's MCP changes skip confirmations (T1), never approvals (T2): owners, fresh sign-in. */
+export const setWriteWithoutConfirmation = (org: number, id: number, enabled: boolean) =>
+  withReauth(() =>
+    unwrap(
+      api.PUT('/api/v1/orgs/{org_id}/service-accounts/{id}/write-without-confirmation', {
+        ...saPath(org, id),
+        body: { enabled },
+      }),
+    ),
+  )
+
 export const revokeAllAIAccess = (org: number) =>
   withReauth(() => unwrap(api.POST('/api/v1/orgs/{org_id}/ai-access/revoke-all', path(org))))
 

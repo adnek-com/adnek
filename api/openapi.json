@@ -10735,6 +10735,10 @@
           },
           "visitor_data": {
             "type": "boolean"
+          },
+          "write_without_confirmation": {
+            "description": "Its MCP changes that need a confirmation (T1) run directly; approvals (T2) stay. Owners set it.",
+            "type": "boolean"
           }
         },
         "required": [
@@ -10749,7 +10753,8 @@
           "expires_at",
           "group",
           "allowed_cidrs",
-          "unsupervised"
+          "unsupervised",
+          "write_without_confirmation"
         ],
         "type": "object"
       },

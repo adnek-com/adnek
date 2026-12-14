@@ -426,6 +426,7 @@ describe('Service accounts', () => {
       group: '',
       allowed_cidrs: null,
       unsupervised: false,
+      write_without_confirmation: false,
     }
     renderPane(<ServiceAccountsPane />, '/', [
       [['org', 7, 'service-accounts'], { service_accounts: [sa] }],
@@ -455,6 +456,7 @@ describe('Service accounts', () => {
       group: '',
       allowed_cidrs: null,
       unsupervised: false,
+      write_without_confirmation: false,
     }
     const token = (id: number, name: string): api.Token => ({
       id,
@@ -531,6 +533,7 @@ describe('Remove a member who supervises agents', () => {
       allowed_cidrs: null,
       supervisor_user_id: 2,
       unsupervised: false,
+      write_without_confirmation: false,
     }
     renderPane(<MembersPane />, '/', [
       [['org', 7, 'service-accounts'], { service_accounts: [digest] }],

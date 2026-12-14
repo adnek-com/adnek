@@ -171,7 +171,8 @@ RETURNING id, created_at;
 -- name: ServiceAccountByID :one
 SELECT id, org_id, name, description, kind, role, visitor_data, expires_at, disabled_at,
        COALESCE(created_by, 0)::bigint AS created_by, created_at, agent_group,
-       COALESCE(supervisor_user_id, 0)::bigint AS supervisor_user_id, allowed_cidrs::text[] AS allowed_cidrs
+       COALESCE(supervisor_user_id, 0)::bigint AS supervisor_user_id, allowed_cidrs::text[] AS allowed_cidrs,
+       write_without_confirmation
 FROM service_accounts WHERE org_id = $1 AND id = $2;
 
 -- name: CreateToken :one
@@ -363,7 +364,8 @@ ORDER BY id;
 -- name: ListServiceAccounts :many
 SELECT id, org_id, name, description, kind, role, visitor_data, expires_at, disabled_at,
        COALESCE(created_by, 0)::bigint AS created_by, created_at, agent_group,
-       COALESCE(supervisor_user_id, 0)::bigint AS supervisor_user_id, allowed_cidrs::text[] AS allowed_cidrs
+       COALESCE(supervisor_user_id, 0)::bigint AS supervisor_user_id, allowed_cidrs::text[] AS allowed_cidrs,
+       write_without_confirmation
 FROM service_accounts WHERE org_id = $1 ORDER BY id;
 
 -- name: UpdateServiceAccount :execrows

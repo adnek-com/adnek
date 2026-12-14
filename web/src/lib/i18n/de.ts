@@ -4547,6 +4547,19 @@ export const de: Catalog = {
     'Nur lesend: Berichte der Websites und Apps, die Sie wählen. Jederzeit unter KI-Zugriff widerrufbar.',
   'Revoke all': 'Alle widerrufen',
   'Revoke all AI access': 'Gesamten KI-Zugriff widerrufen',
+  'Skips confirmations': 'Überspringt Bestätigungen',
+  'Require confirmations…': 'Bestätigungen verlangen …',
+  'Skip confirmations…': 'Bestätigungen überspringen …',
+  'Require confirmations for {name}?': 'Bestätigungen für {name} verlangen?',
+  'Let {name} skip confirmations?': '{name} Bestätigungen überspringen lassen?',
+  'Its changes that need a confirmation wait for one again.':
+    'Seine Änderungen, die eine Bestätigung brauchen, warten wieder darauf.',
+  'Its changes that normally need a confirmation, such as new goals, funnels or website settings, run directly. Changes that need an approval, such as deletions, still wait for a person.':
+    'Seine Änderungen, die sonst eine Bestätigung brauchen, etwa neue Ziele, Funnels oder Website-Einstellungen, laufen direkt. Änderungen, die eine Freigabe brauchen, etwa Löschungen, warten weiter auf eine Person.',
+  'Require confirmations': 'Bestätigungen verlangen',
+  'Skip confirmations': 'Bestätigungen überspringen',
+  'A manipulated agent could then change your configuration without anyone noticing in time. Turn this on only for agents you trust, and keep its write mode on propose otherwise. You’ll confirm it’s you first.':
+    'Ein manipulierter Agent könnte dann Ihre Konfiguration ändern, ohne dass es rechtzeitig jemand bemerkt. Schalten Sie das nur für Agenten ein, denen Sie vertrauen, und lassen Sie den Schreibmodus sonst auf „Vorschlagen“. Sie bestätigen zuerst, dass Sie es sind.',
   'Revoke all AI access?': 'Gesamten KI-Zugriff widerrufen?',
   'Revoke all…': 'Alle widerrufen …',
   'Revoke {name}’s access?': 'Zugriff von {name} widerrufen?',
@@ -4627,6 +4640,14 @@ export const de: Catalog = {
     'Dieser Text stammt vom KI-Client, nicht von adnek. Entscheide anhand der Änderungen oben, nicht anhand dieses Texts.',
   'This waits for the person who asked, or for the agent’s supervisor or an owner.':
     'Sie wartet auf die Person, die angefragt hat, oder auf den Supervisor des Agenten oder einen Inhaber.',
+  dashboard: 'Dashboard',
+  'saved report': 'gespeicherten Bericht',
+  funnel: 'Funnel',
+  'calculated metric': 'berechnete Kennzahl',
+  'custom dimension': 'benutzerdefinierte Dimension',
+  'site search of': 'Website-Suche von',
+  'publishable key': 'öffentlichen Schlüssel',
+  'error group': 'Fehlergruppe',
   'website or app': 'Website oder App',
   'When an AI client or an agent you supervise asks for a change, it appears here.':
     'Wenn ein KI-Client oder ein Agent, dessen Supervisor du bist, eine Änderung anfragt, erscheint sie hier.',

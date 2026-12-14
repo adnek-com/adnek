@@ -215,6 +215,14 @@ const objectLabel: Record<string, string> = {
   segment: t('segment'),
   goal: t('goal'),
   site: t('website or app'),
+  dashboard: t('dashboard'),
+  report: t('saved report'),
+  funnel: t('funnel'),
+  calculated_metric: t('calculated metric'),
+  custom_dimension: t('custom dimension'),
+  site_search: t('site search of'),
+  publishable_key: t('publishable key'),
+  error_group: t('error group'),
 }
 
 /** adnek's own diff of one change. */

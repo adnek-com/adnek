@@ -154,6 +154,8 @@ type ServiceAccount struct {
 	Group            string         // agent group label, e.g. "paperclip"; empty for none
 	SupervisorUserID int64          // the member who answers for the agent; 0 once that user is deleted
 	AllowedCIDRs     []netip.Prefix // nil = any address; else its tokens work only from these networks
+	// WriteWithoutConfirmation: its MCP changes skip T1 confirmations (never T2 approvals); owners set it.
+	WriteWithoutConfirmation bool
 }
 
 // Token kinds (api_tokens.kind).
