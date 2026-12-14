@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 	"strconv"
 	"sync"
 	"sync/atomic"
@@ -81,6 +82,54 @@ func (l *Limiter) Reset(key string) {
 	l.mu.Unlock()
 	if s := sharedLimits.Load(); s != nil {
 		s.del(l.sharedKey(s, key))
+	}
+}
+
+// Take counts one event for key if fewer than limit are counted in the window at now, else refuses it with the time
+// until one expires. Increment and compare are one step (in memory under the lock, in Valkey INCRBY and an undo
+// when over), so concurrent callers never pass the limit together; a limit lower than the current count refuses
+// until the window has dropped below it. The limiter's own limit is not used.
+func (l *Limiter) Take(key string, limit int, now time.Time) (retryAfter time.Duration, ok bool) {
+	l.mu.Lock()
+	h := l.prune(key, now)
+	if len(h) >= limit {
+		l.mu.Unlock()
+		if limit <= 0 {
+			return l.window, false
+		}
+		return h[len(h)-limit].Add(l.window).Sub(now), false
+	}
+	l.hits[key] = append(h, now)
+	l.mu.Unlock()
+	if s := sharedLimits.Load(); s != nil {
+		k := l.sharedKey(s, key)
+		if c, ttl, err := s.incr(k, 1, l.window); err == nil && c > int64(limit) {
+			_, _, _ = s.incr(k, -1, l.window)
+			l.forget(key, now)
+			return l.ttl(ttl), false
+		}
+	}
+	return 0, true
+}
+
+// Give takes back one event Take counted for key at now (a later check of the same call refused it).
+func (l *Limiter) Give(key string, now time.Time) {
+	l.forget(key, now)
+	if s := sharedLimits.Load(); s != nil {
+		_, _, _ = s.incr(l.sharedKey(s, key), -1, l.window)
+	}
+}
+
+// forget removes the in-memory event of key at now (the latest such one).
+func (l *Limiter) forget(key string, now time.Time) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	h := l.hits[key]
+	for i := len(h) - 1; i >= 0; i-- {
+		if h[i].Equal(now) {
+			l.hits[key] = slices.Delete(h, i, i+1)
+			return
+		}
 	}
 }
 

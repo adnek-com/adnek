@@ -36,11 +36,15 @@ type Limits struct {
 // Restrictions narrow what a token or OAuth grant may do over MCP (concept §6.3); they never widen the role, the
 // scopes or the org's MCP policy. The zero value restricts nothing. They apply only when Principal.Via is ViaMCP.
 type Restrictions struct {
-	Toolsets     []string `json:"toolsets,omitempty" doc:"Only the tools of these toolsets (reporting, state, config, tracking, insights, agent) are listed and callable; empty = all."`
-	DenyClasses  []string `json:"deny_classes,omitempty" doc:"Data classes this credential cannot read over MCP, on top of the organization's: visitor, commerce (orders, revenue, subscriptions), error_text (error messages, stack traces)."`
-	WriteMode    string   `json:"write_mode,omitempty" enum:"read,propose,direct" doc:"read: no write tools. propose: changes that need a confirmation need an approval in adnek instead. direct: they run after a confirmation. Empty = the default: propose for agent service accounts, direct otherwise."`
-	MaxRangeDays int      `json:"max_range_days,omitempty" minimum:"0" maximum:"3660" doc:"Longest period one query may cover, in days; 0 = no limit of its own."`
-	Limits       Limits   `json:"limits,omitzero" doc:"Request budgets of this credential over MCP."`
+	Toolsets    []string `json:"toolsets,omitempty" doc:"Only the tools of these toolsets (reporting, state, config, tracking, insights, agent) are listed and callable; empty = all."`
+	DenyClasses []string `json:"deny_classes,omitempty" doc:"Data classes this credential cannot read over MCP, on top of the organization's: visitor, commerce (orders, revenue, subscriptions), error_text (error messages, stack traces)."`
+	WriteMode   string   `json:"write_mode,omitempty" enum:"read,propose,direct" doc:"read: no write tools. propose: changes that need a confirmation need an approval in adnek instead. direct: they run after a confirmation. Empty = the default: propose for agent service accounts, direct otherwise."`
+	// MaxRangeDays bounds the window a call asks for: from..to and, separately, compare_from..compare_to, together
+	// with the days outside it that the result shows (attribution lookback, journeys window, retention follow-ups).
+	// Baselines that only feed a figure (anomaly weeks, forecast history) do not count; fixed windows (verify_install,
+	// health counts) are cut to it. Enforced in mcpserver (restrictions.go) and semantic.Scope.MaxRangeDays.
+	MaxRangeDays int    `json:"max_range_days,omitempty" minimum:"0" maximum:"3660" doc:"Longest period one query may cover, in days; 0 = no limit of its own."`
+	Limits       Limits `json:"limits,omitzero" doc:"Request budgets of this credential over MCP."`
 }
 
 // ErrInvalidRestrictions wraps every Validate error.

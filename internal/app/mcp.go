@@ -71,7 +71,6 @@ func mcpOptions(cfg config.Config, pg *postgres.DB, chread *clickhouse.DB, eng *
 		Dashboards: pg, Notify: pg,
 		Orders: lim.Orders(eng.Orders), Subscriptions: lim.Subscriptions(eng.Subscriptions),
 		State: pg, Drops: dropCounts(cfg), BaseURL: cfg.BaseURL, // state and tracking tools
-		Agents:       pg,                         // agent id and group in mcp.tool_called
 		SiteParallel: cfg.QueryConcurrencyPerOrg, // get_org_state, get_digest: no more sites at once than the org's query slots
 		// write tools (MCP concept §4.2, §6.7): the internal API they dispatch into, client_ref, approvals
 		API: writeAPI(cfg, pg, eng, cat, lim, id, reg, log, version), Writes: pg, Approvals: pg, ConfirmKey: confirmKey(cfg),

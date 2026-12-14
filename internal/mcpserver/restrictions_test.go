@@ -2,12 +2,16 @@ package mcpserver
 
 import (
 	"context"
+	"fmt"
 	"net/http/httptest"
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
+	"time"
 
+	mcpauth "github.com/modelcontextprotocol/go-sdk/auth"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/adnek-com/adnek/internal/audit"
@@ -28,6 +32,7 @@ var restrictedTokens = map[string]struct {
 	"cred-error":    {r: authz.Restrictions{DenyClasses: []string{"error_text"}}},
 	"insights-only": {r: authz.Restrictions{Toolsets: []string{"insights"}}},
 	"month":         {r: authz.Restrictions{MaxRangeDays: 31}},
+	"three-days":    {r: authz.Restrictions{MaxRangeDays: 3}},
 	"read":          {r: authz.Restrictions{WriteMode: authz.WriteRead}},
 	"limited":       {r: authz.Restrictions{Limits: authz.Limits{PerMin: 2}}},
 	"one-write":     {r: authz.Restrictions{Limits: authz.Limits{WritesPerHour: 1}}},
@@ -172,12 +177,16 @@ func TestRestrictionsToolsets(t *testing.T) {
 		t.Fatal("no tools listed")
 	}
 	for _, tool := range tl.Tools {
-		if specs[tool.Name].Toolset != ToolsetInsights {
+		if specs[tool.Name].Toolset != ToolsetInsights && tool.Name != "get_access" { // get_access is in every toolset
 			t.Errorf("%s (toolset %s) listed", tool.Name, specs[tool.Name].Toolset)
 		}
 	}
 	refused(t, cs, "query", monthQuery, "toolset reporting")
 	refused(t, cs, "list_sites", struct{}{}, "toolset state")
+	if !listed(t, cs, "get_access") {
+		t.Error("get_access is not offered outside the state toolset")
+	}
+	allowed(t, cs, "get_access", struct{}{})
 }
 
 // TestRestrictionsMaxRange: a period over max_range_days is refused before any query, for query and for the other
@@ -271,10 +280,10 @@ func TestToolsetsKnown(t *testing.T) {
 // get_access shows the org's denied classes and the credential's restrictions, listing only the tools they leave.
 func TestRestrictionsStateTools(t *testing.T) {
 	url, _, _ := restrictedServer(t, false)
-	state := []string{"get_access", "get_org_state", "get_site_state"}
-	tracking := []string{"verify_install"} // get_tracking_setup needs Options.State: same toolset
+	state := []string{"get_org_state", "get_site_state"}
+	tracking := []string{"verify_install", "get_access"} // get_tracking_setup needs Options.State: same toolset; get_access: every toolset
 	cs := connect(t, url, "plain")
-	for _, tool := range append(append(slices.Clone(state), tracking...), "get_digest") {
+	for _, tool := range append(append(slices.Clone(state), tracking...), "get_digest", "get_access") {
 		if !listed(t, cs, tool) {
 			t.Errorf("unrestricted: %s not listed", tool)
 		}
@@ -305,5 +314,129 @@ func TestRestrictionsStateTools(t *testing.T) {
 		if strings.Contains(text, not) {
 			t.Errorf("get_access lists %s outside the toolsets: %s", not, text)
 		}
+	}
+}
+
+// classVisits is a visits log whose visits carry orders, goal revenue, an order and an exception.
+type classVisits struct{ fakeVisits }
+
+func classVisit() semantic.Visit {
+	rev := 30.0
+	return semantic.Visit{ID: "v1", Orders: 1, OrderRevenue: 99.5, GoalRevenue: &rev}
+}
+
+func (classVisits) Visits(context.Context, uint32, uint32, semantic.VisitsQuery) (*semantic.VisitList, error) {
+	return &semantic.VisitList{Visits: []semantic.Visit{classVisit()}}, nil
+}
+
+func (classVisits) Visit(context.Context, uint32, uint32, string) (*semantic.VisitDetail, uint64, error) {
+	return &semantic.VisitDetail{Visit: classVisit(), ActionList: []semantic.VisitAction{{Type: "pageview", Path: "/cart"},
+		{Type: "order", Name: "order-4711", Revenue: 99.5}, {Type: "exception", Name: "TypeError: card 4111 declined"}}}, 42, nil
+}
+
+func (classVisits) Visitor(context.Context, uint32, uint32, string) (*semantic.VisitorProfile, uint64, error) {
+	rev := 30.0
+	return &semantic.VisitorProfile{VisitorID: "p1", ProfileSummary: semantic.ProfileSummary{VisitCount: 1, Orders: 1, OrderRevenue: 99.5,
+		GoalRevenue: &rev, Visits: []semantic.Visit{classVisit()}}}, 42, nil
+}
+
+// TestRestrictionsClassLeaks: the tools of other classes leave out what a denied class covers (H2, H3): attribution
+// refuses orders and drops goal revenue without commerce, the visit tools drop orders, revenue and ecommerce actions
+// without commerce and exceptions without error_text, and their filters are held to the classes.
+func TestRestrictionsClassLeaks(t *testing.T) {
+	eng, sink := &scopeEngine{}, &auditSink{}
+	o := policyOptions(&fakeExplore{}, sink)
+	o.Engine, o.Auth, o.Audit, o.Visits = eng, auth.New(restrictedVerifier{}, nil), &audit.Writer{Store: sink}, classVisits{}
+	o.Attribution = func(context.Context, uint32, []uint32, semantic.AttributionQuery) (*semantic.Attribution, error) {
+		return &semantic.Attribution{Conversions: 2, Revenue: 80, HasRevenue: true,
+			Rows: []semantic.AttributionRow{{Value: "search\u202e", Conversions: 2, Revenue: 80}}}, nil
+	}
+	srv := httptest.NewServer(handler(o, false))
+	t.Cleanup(srv.Close)
+	attr := map[string]any{"site_id": 1, "from": "2026-03-01", "to": "2026-03-07", "conversion": "goal:3"}
+
+	cs := connect(t, srv.URL, "plain")
+	var a semantic.Attribution
+	if result(t, cs, "get_attribution", attr, &a); a.Revenue != 80 || a.Rows[0].Revenue != 80 || a.Rows[0].Value != "search" {
+		t.Errorf("unrestricted attribution = %+v (revenue kept, value cleaned by bind)", a)
+	}
+	if e := sink.calls(); len(e) == 0 || fmt.Sprint(e[len(e)-1].Details["classes"]) != "[aggregate commerce]" {
+		t.Errorf("attribution with revenue: audited classes %v", e)
+	}
+	var d semantic.VisitDetail
+	if result(t, cs, "get_visit", map[string]any{"site_id": 1, "visit_id": "v1"}, &d); len(d.ActionList) != 3 || d.OrderRevenue != 99.5 {
+		t.Errorf("unrestricted visit = %+v", d)
+	}
+
+	cs = connect(t, srv.URL, "org-commerce")
+	refused(t, cs, "get_attribution", map[string]any{"site_id": 1, "from": "2026-03-01", "to": "2026-03-07", "conversion": "orders"}, "commerce")
+	a = semantic.Attribution{}
+	if text := result(t, cs, "get_attribution", attr, &a); a.Revenue != 0 || a.HasRevenue || a.Rows[0].Revenue != 0 ||
+		a.Rows[0].Conversions != 2 || strings.Contains(text, "80") {
+		t.Errorf("attribution without commerce = %+v", a)
+	}
+	var l semantic.VisitList
+	if text := result(t, cs, "list_visits", map[string]any{"site_id": 1}, &l); l.Visits[0].Orders != 0 || l.Visits[0].GoalRevenue != nil ||
+		strings.Contains(text, "99.5") {
+		t.Errorf("visits without commerce: %s", text)
+	}
+	d = semantic.VisitDetail{}
+	if text := result(t, cs, "get_visit", map[string]any{"site_id": 1, "visit_id": "v1"}, &d); len(d.ActionList) != 2 ||
+		strings.Contains(text, "order-4711") || strings.Contains(text, "99.5") || !strings.Contains(text, "TypeError") {
+		t.Errorf("visit without commerce: %s", text)
+	}
+	var p VisitorProfileOutput
+	if text := result(t, cs, "get_visitor_profile", map[string]any{"site_id": 1, "visitor_id": "p1"}, &p); strings.Contains(text, "99.5") ||
+		strings.Contains(text, "30") || p.Visitor.Orders != 0 {
+		t.Errorf("profile without commerce: %s", text)
+	}
+	refused(t, cs, "list_visits", map[string]any{"site_id": 1, "filters": []map[string]any{{"dimension": "product_sku", "op": "eq", "values": []string{"x"}}}}, "commerce")
+	refused(t, cs, "list_visits", map[string]any{"site_id": 1, "filters": []map[string]any{{"dimension": "event_name", "op": "eq", "values": []string{"subscription_started"}}}}, "subscription")
+
+	cs = connect(t, srv.URL, "cred-error")
+	d = semantic.VisitDetail{}
+	if text := result(t, cs, "get_visit", map[string]any{"site_id": 1, "visit_id": "v1"}, &d); len(d.ActionList) != 2 ||
+		strings.Contains(text, "TypeError") || !strings.Contains(text, "order-4711") {
+		t.Errorf("visit without error_text: %s", text)
+	}
+	refused(t, cs, "list_visits", map[string]any{"site_id": 1, "filters": []map[string]any{{"dimension": "props.message", "op": "contains", "values": []string{"card"}}}}, "error_text")
+}
+
+// TestCallLimitsAtomic (M4): concurrent calls never pass a budget together, a call refused by one budget does not use
+// up another, and a lowered limit keeps the calls already counted.
+func TestCallLimitsAtomic(t *testing.T) {
+	c := &callLimits{byID: map[string]*iam.Limiter{}}
+	p := authz.Principal{Cred: authz.Credential{Type: authz.CredServiceToken, ID: 9,
+		Restrictions: authz.Restrictions{Limits: authz.Limits{PerMin: 5, PerDay: 100}}}}
+	now := time.Now()
+	var passed atomic.Int32
+	var wg sync.WaitGroup
+	for range 40 {
+		wg.Go(func() {
+			if c.take(p, false, now) == nil {
+				passed.Add(1)
+			}
+		})
+	}
+	wg.Wait()
+	if n := passed.Load(); n != 5 {
+		t.Fatalf("%d of 40 concurrent calls passed a limit of 5 per minute", n)
+	}
+	if u := c.usage(p, now); !slices.Equal(u, []CallUsage{{"per_min", 5, 5}, {"per_day", 100, 5}}) {
+		t.Errorf("usage = %+v: the refused calls used up per_day", u)
+	}
+	p.Cred.Restrictions.Limits.PerMin = 3 // lowered: the calls counted so far still count
+	if err := c.take(p, false, now); err == nil {
+		t.Error("a lowered limit reset the count")
+	}
+}
+
+// TestGetAccessDecides (L10): get_access decides org:read at call time, whatever tools/list showed.
+func TestGetAccessDecides(t *testing.T) {
+	p := authz.Principal{OrgID: 1, Kind: authz.KindUser, UserID: 3, Via: authz.ViaMCP,
+		Policies: map[uint32]authz.OrgPolicy{1: {MCPEnabled: true}}} // no membership
+	req := &mcp.CallToolRequest{Extra: &mcp.RequestExtra{TokenInfo: &mcpauth.TokenInfo{Extra: map[string]any{principalKey: p}}}}
+	if _, _, err := (tools{o: Options{Sites: fakeSites{}}}).getAccess(t.Context(), req, struct{}{}); err == nil {
+		t.Error("get_access answered a principal without org:read")
 	}
 }

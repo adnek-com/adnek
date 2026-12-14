@@ -2,6 +2,7 @@ package mcpserver
 
 import (
 	"encoding/json"
+	"reflect"
 	"slices"
 	"strings"
 	"unicode"
@@ -53,6 +54,95 @@ func cleanN(s string, limit int, keep ...rune) string {
 		n++
 	}
 	return b.String()
+}
+
+// covers reports whether a ToolSpec path entry names path (a dotted JSON path of a result): the path itself, a field
+// anywhere ("name" covers "visits.name"), or a subtree ("experiments" covers "experiments.variants.variant").
+func covers(entries []string, path string) bool {
+	return slices.ContainsFunc(entries, func(e string) bool {
+		return path == e || strings.HasPrefix(path, e+".") || strings.HasSuffix(path, "."+e) || strings.Contains(path, "."+e+".")
+	})
+}
+
+// multiline are the untrusted paths kept longer and with their line breaks (cleanN): stack traces.
+var multiline = map[string]int{"stack": maxStackRunes}
+
+// cleanUntrusted cleans (clean) every string of the result *v at a path paths covers, so a handler cannot forget one
+// (bind). Slices, maps and pointers on the way are copied before they change: a handler may return shared data.
+func cleanUntrusted(v any, paths []string) {
+	cleanValue(reflect.ValueOf(v).Elem(), "", paths)
+}
+
+func cleanValue(v reflect.Value, path string, paths []string) {
+	switch v.Kind() {
+	case reflect.String:
+		if v.CanSet() && covers(paths, path) {
+			if n, ok := multiline[path]; ok {
+				v.SetString(cleanN(v.String(), n, '\n', '\t'))
+			} else {
+				v.SetString(clean(v.String()))
+			}
+		}
+	case reflect.Pointer, reflect.Interface:
+		if v.IsNil() || !v.CanSet() {
+			return
+		}
+		e := v.Elem()
+		cp := reflect.New(e.Type())
+		cp.Elem().Set(e)
+		cleanValue(cp.Elem(), path, paths)
+		if v.Kind() == reflect.Pointer {
+			v.Set(cp)
+		} else {
+			v.Set(cp.Elem())
+		}
+	case reflect.Slice:
+		if v.IsNil() || !v.CanSet() {
+			return
+		}
+		cp := reflect.MakeSlice(v.Type(), v.Len(), v.Len())
+		reflect.Copy(cp, v)
+		for i := range cp.Len() {
+			cleanValue(cp.Index(i), path, paths)
+		}
+		v.Set(cp)
+	case reflect.Array:
+		for i := range v.Len() {
+			cleanValue(v.Index(i), path, paths)
+		}
+	case reflect.Map:
+		if v.IsNil() || !v.CanSet() {
+			return
+		}
+		cp := reflect.MakeMapWithSize(v.Type(), v.Len())
+		for it := v.MapRange(); it.Next(); {
+			e := reflect.New(v.Type().Elem()).Elem()
+			e.Set(it.Value())
+			cleanValue(e, path, paths)
+			cp.SetMapIndex(it.Key(), e)
+		}
+		v.Set(cp)
+	case reflect.Struct:
+		t := v.Type()
+		if t.PkgPath() == "time" {
+			return
+		}
+		for i := range t.NumField() {
+			f := t.Field(i)
+			name, _, _ := strings.Cut(f.Tag.Get("json"), ",")
+			if !f.IsExported() || name == "-" {
+				continue
+			}
+			p := path
+			if !f.Anonymous || name != "" { // embedded structs without a name are inlined
+				if name == "" {
+					name = f.Name
+				}
+				p = strings.TrimPrefix(path+"."+name, ".")
+			}
+			cleanValue(v.Field(i), p, paths)
+		}
+	}
 }
 
 // untrustedResult wraps v (the structured output) into the marked text block; columns lists the string columns

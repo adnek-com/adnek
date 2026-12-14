@@ -425,6 +425,18 @@ breaking changes; they are listed under **Changed** or **Removed** with what to 
   `allow_non_expiring_tokens`, which keeps governing the other service tokens.
 - **Revoke all AI access takes MCP connections and agent tokens only**: OAuth connections to the REST API, personal
   tokens and other service tokens stay; the confirmation says so.
+- **`max_range_days` covers what a result shows** ([docs/api-and-mcp.md](docs/api-and-mcp.md#mcp-connect-claude-chatgpt-and-other-ai-clients)):
+  the period and the comparison period are each held to it, as before, and now also with the days a result shows
+  outside them (`get_attribution`'s `lookback_days`, `get_journeys`' `window_days`, `get_retention`'s follow-up
+  periods). Baselines no longer count: `get_anomalies` and `get_forecast` work under short limits (`get_forecast`
+  leaves out `history_total` then). `verify_install` and the health counts of `get_org_state` and `get_site_state`
+  are cut to the limit and say so (a hint, `counts_from`).
+- **`mcp.tool_called` records the data classes a call read** in `classes` (the tool's own and those of the metrics and
+  dimensions its queries used) instead of the tool's class in `class`. Requests refused because the organization has
+  turned MCP off are now audited (`denied`, `reason` `mcp_off`, once a minute per credential).
+- **`get_access` is offered in every toolset** and checks `org:read` when called. A suspended agent's token gets
+  `403` `agent_unsupervised` on `/mcp` and the same error from `adnek mcp --stdio` instead of an invalid-token answer.
+  `get_org_state` reads the configuration counts of all websites and apps in one query.
 - **Agents without a supervisor stop working**: an agent service account with no supervisor, for example one created
   with adnek 0.0.1, is now suspended; assign a supervisor under Settings › Security › AI access to let it work again.
   `allowed_cidrs: []` on creation now means any network (it used to reject every address).
@@ -602,6 +614,24 @@ breaking changes; they are listed under **Changed** or **Removed** with what to 
   restrictions; agents suspended or resumed by a member change (also an SSO group mapping, and in every organization a
   disabled member supervises agents in) are audited once each, in the agent's organization, and resuming is audited as
   `service_account.resumed`.
+- **MCP data classes no longer leak through other tools.** With commerce data denied (organization policy *Keep from
+  AI clients* or a connection's `deny_classes`), `get_attribution` refused nothing and returned revenue for
+  `conversion` `orders` and goal values, and the visit tools (`list_visits`, `get_visit`, `get_visitor_profile`,
+  `list_recordings`) showed orders, order and goal revenue and ecommerce actions; now `orders` is refused, goal
+  conversions come without revenue and the visit tools leave them out. With error texts denied, an exception's message,
+  route, release and environment were still readable as `props.message`, `props.route`, `props.release`, `props.env`
+  (and `visit_props.*`) and as exceptions in `get_visit`; these properties, `exception_release` and `exception_env` are
+  now class `error_text`, `list_event_props` leaves them out and `get_visit` drops exceptions. Filters of `list_visits`,
+  `list_recordings` and `list_error_groups` are held to the denied classes, and `event_name` filters that select
+  subscription events are refused without commerce (breakdowns leave them out)
+  ([docs/api-and-mcp.md](docs/api-and-mcp.md#mcp-connect-claude-chatgpt-and-other-ai-clients)).
+- **Every tool result's visitor text is cleaned**: control, bidi and zero-width characters are removed and long values
+  cut centrally for every field a tool marks untrusted; `get_attribution` returned its credited values uncleaned.
+  `verify_install` reports app and SDK versions only in plain form (a number with at most a pre-release label),
+  others as `other`.
+- **MCP call limits are exact under concurrency**: parallel calls could pass a `per_min`, `per_day` or
+  `writes_per_hour` budget together, and lowering a limit reset its count; a call refused by one budget no longer uses
+  up another.
 - **The organization's MCP policy now binds every credential, not only OAuth connections.** Personal and service
   tokens on `/mcp` and `adnek mcp --stdio` (now audited with the credential type `stdio`) are refused while
   **Allow MCP connections** (`mcp_enabled`) is off (`403` on `/mcp`; stdio does not start), and every MCP tool call

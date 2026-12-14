@@ -41,6 +41,7 @@ func TestCatalogClasses(t *testing.T) {
 		"revenue": ClassCommerce, "orders": ClassCommerce, "refunds": ClassCommerce, "refunded_revenue": ClassCommerce,
 		"average_order_value": ClassCommerce, "products_sold": ClassCommerce, "product_sku": ClassCommerce,
 		"exception_type": ClassErrorText, "exception_route": ClassErrorText, "exception_fingerprint": ClassAggregate,
+		"exception_release": ClassErrorText, "exception_env": ClassErrorText, "exception_source": ClassAggregate,
 	} {
 		if got[id] != want {
 			t.Errorf("%s: class %q, want %q", id, got[id], want)
@@ -70,6 +71,26 @@ func TestScopeDeniedClasses(t *testing.T) {
 		"commerce filter":        func(q *Query) { q.Filters = []Filter{{Dimension: "product_sku", Op: "eq", Values: []string{"x"}}} },
 		"error_text dimension":   func(q *Query) { q.Dimensions = []string{"exception_type"} },
 		"error_text filter only": func(q *Query) { q.Filters = []Filter{{Dimension: "exception_route", Op: "eq", Values: []string{"/a"}}} },
+		// The exception's text also lives in its reserved props: props.message must not read what exception_type cannot.
+		"exception message prop": func(q *Query) { q.Dimensions = []string{"props.message"} },
+		"exception route filter": func(q *Query) {
+			q.Filters = []Filter{{Dimension: "props.route", Op: "contains", Values: []string{"/"}}}
+		},
+		"exception release visit": func(q *Query) { q.Dimensions = []string{"visit_props.release"} },
+		"exception env prop":      func(q *Query) { q.Dimensions = []string{"props.env"} },
+		// Subscription events are commerce (get_subscriptions): their names cannot be selected through event_name.
+		"subscription event": func(q *Query) {
+			q.Filters = []Filter{{Dimension: "event_name", Op: "eq", Values: []string{"subscription_renewed"}}}
+		},
+		"subscription event in": func(q *Query) {
+			q.Filters = []Filter{{Dimension: "event_name", Op: "in", Values: []string{"signup", "trial_started"}}}
+		},
+		"subscription substring": func(q *Query) {
+			q.Filters = []Filter{{Dimension: "event_name", Op: "contains", Values: []string{"refund"}}}
+		},
+		"subscription prefix": func(q *Query) {
+			q.Filters = []Filter{{Dimension: "event_name", Op: "starts_with", Values: []string{"subscr"}}}
+		},
 	} {
 		q := base
 		mod(&q)
@@ -81,9 +102,31 @@ func TestScopeDeniedClasses(t *testing.T) {
 		}
 	}
 	ok := base
-	ok.Metrics, ok.Dimensions = []string{"visits", "exceptions", "goal:2:conversions"}, []string{"exception_fingerprint", "channel"}
+	ok.Metrics, ok.Dimensions = []string{"visits", "exceptions", "goal:2:conversions"}, []string{"exception_fingerprint", "channel", "props.plan", "event_name"}
+	ok.Filters = []Filter{{Dimension: "event_name", Op: "not_in", Values: []string{"subscription_started"}},
+		{Dimension: "event_name", Op: "eq", Values: []string{"signup"}}}
 	if err := c.check(s, ok); err != nil {
 		t.Errorf("aggregate fields: %v", err)
+	}
+	if got := c.classes(ok); !slices.Equal(got, []string{ClassAggregate}) {
+		t.Errorf("classes of aggregate fields = %v", got)
+	}
+	if got := c.classes(Query{Metrics: []string{"revenue"}, Dimensions: []string{"props.message"}}); !slices.Equal(got, []string{ClassCommerce, ClassErrorText}) {
+		t.Errorf("classes of revenue by props.message = %v", got)
+	}
+
+	// An event_name breakdown leaves the subscription events out while commerce is denied (and only then).
+	if q := s.withoutSubscriptions(Query{Dimensions: []string{"event_name"}}); len(q.Filters) != 1 || q.Filters[0].Op != "not_in" {
+		t.Errorf("event_name breakdown under denied commerce: filters %v", q.Filters)
+	}
+	if q := (Scope{}).withoutSubscriptions(Query{Dimensions: []string{"event_name"}}); len(q.Filters) != 0 {
+		t.Errorf("event_name breakdown without restrictions: filters %v", q.Filters)
+	}
+
+	// Retention of subscription renewals counts commerce events.
+	r := RetentionQuery{From: "2026-01-05", To: "2026-01-11", Return: RetentionCondition{Type: RetentionEvent, Value: "subscription_renewed"}}
+	if _, err := NewEngine(&fakeConn{}, c, time.Second).Retention(context.Background(), s, r); !errors.Is(err, ErrClassDenied) {
+		t.Errorf("retention of subscription renewals without commerce: %v", err)
 	}
 
 	// A calculated metric over revenue: denied through its operand before anything runs.
@@ -117,6 +160,25 @@ func TestScopeMaxRange(t *testing.T) {
 	// The analyses outside Run check it as well.
 	if _, err := e.Paths(context.Background(), s, PathsQuery{From: "2026-01-01", To: "2026-03-01"}); !errors.Is(err, ErrInvalidQuery) {
 		t.Errorf("Paths over 60 days: %v, want the limit", err)
+	}
+	// Retention shows the follow-up periods after the range: they count towards the limit.
+	r := RetentionQuery{From: "2026-01-05", To: "2026-01-11", Granularity: RetentionWeek, Periods: 8}
+	if _, err := e.Retention(context.Background(), s, r); !errors.Is(err, ErrInvalidQuery) || !strings.Contains(err.Error(), "31 days") {
+		t.Errorf("Retention of 1 week + 8 follow-up weeks: %v, want the 31 day limit", err)
+	}
+}
+
+// TestPropKeysHideErrorText: the reserved exception props are not offered as keys while error_text is denied.
+func TestPropKeysHideErrorText(t *testing.T) {
+	conn := &fakeConn{rows: &fakeRows{}}
+	e := NewEngine(conn, DefaultCatalog(), time.Second)
+	_, _ = e.PropKeys(context.Background(), Scope{OrgID: 1, SiteIDs: []uint32{1}, DeniedClasses: []string{ClassErrorText}}, 1, "")
+	if !strings.Contains(conn.gotSQL, "'message'") || !strings.Contains(conn.gotSQL, "'route'") {
+		t.Errorf("error_text denied: the exception props are listed: %s", conn.gotSQL)
+	}
+	_, _ = e.PropKeys(context.Background(), Scope{OrgID: 1, SiteIDs: []uint32{1}}, 1, "")
+	if strings.Contains(conn.gotSQL, "'message'") {
+		t.Errorf("unrestricted: the exception props are hidden: %s", conn.gotSQL)
 	}
 }
 
@@ -152,5 +214,19 @@ func TestScopeRowFilter(t *testing.T) {
 	}
 	if _, err := e.Paths(context.Background(), s, PathsQuery{From: "2026-01-01", To: "2026-01-31"}); err == nil {
 		t.Error("Paths ran without the row filter among its filters")
+	}
+}
+
+// TestRunNotesClasses: Run records the data classes of what it compiled on the context's Cost (mcp.tool_called).
+func TestRunNotesClasses(t *testing.T) {
+	conn := &fakeConn{rows: &fakeRows{types: []driver.ColumnType{fakeCol{t: reflect.TypeFor[float64]()}, fakeCol{t: reflect.TypeFor[uint64]()}}}}
+	e := NewEngine(conn, DefaultCatalog(), time.Second)
+	ctx, cost := WithCost(context.Background())
+	q := Query{SiteIDs: []uint32{1}, From: "2026-01-01", To: "2026-01-31", Metrics: []string{"revenue", "visits"}}
+	if _, err := e.Run(ctx, Scope{OrgID: 1, SiteIDs: []uint32{1}}, q); err != nil {
+		t.Fatal(err)
+	}
+	if got := cost.Classes(); !slices.Equal(got, []string{ClassAggregate, ClassCommerce}) {
+		t.Errorf("classes = %v, want aggregate and commerce", got)
 	}
 }

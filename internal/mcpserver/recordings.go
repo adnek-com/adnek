@@ -41,6 +41,9 @@ func (t tools) listRecordings(ctx context.Context, req *mcp.CallToolRequest, in 
 		return nil, semantic.RecordingList{}, err
 	}
 	s := list[0]
+	if err := t.checkFilters(p, s.OrgID, in.Filters); err != nil {
+		return nil, semantic.RecordingList{}, err
+	}
 	res, err := t.o.Recordings.Recordings(ctx, s.OrgID, s.ID, semantic.RecordingsQuery{From: in.From, To: in.To,
 		Timezone: s.Timezone, Filters: in.Filters, MinDuration: in.MinDuration, MinPages: in.MinPages, Cursor: in.Cursor, Limit: in.Limit})
 	switch {
@@ -61,7 +64,7 @@ func (t tools) listRecordings(ctx context.Context, req *mcp.CallToolRequest, in 
 			r.Paths[j] = clean(r.Paths[j])
 		}
 		if r.Visit != nil {
-			v := cleanVisit(*r.Visit)
+			v := limitVisit(cleanVisit(*r.Visit), p.DeniedClasses(s.OrgID))
 			r.Visit = &v
 		}
 		out.Recordings[i] = r

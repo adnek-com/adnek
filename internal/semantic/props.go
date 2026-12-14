@@ -105,8 +105,15 @@ func (e *Engine) PropKeys(ctx context.Context, s Scope, siteID uint32, eventName
 		rows = "type = 'event' AND name = ?"
 		args = append(args, eventName)
 	}
+	if err := e.cat.checkClasses(s, Query{Filters: []Filter{{Dimension: "event_name", Op: "eq", Values: []string{eventName}}}}); eventName != "" && err != nil {
+		return nil, err // the props of subscription events while commerce is denied
+	}
+	hidden := reservedProps
+	if slices.Contains(s.DeniedClasses, ClassErrorText) { // props.message and the like: refused as error_text, so not offered
+		hidden = slices.Concat(reservedProps, errorProps)
+	}
 	sql := "SELECT k, count() AS n FROM events ARRAY JOIN mapKeys(props) AS k WHERE org_id = ? AND site_id = ? AND ts >= ? AND " +
-		rows + " AND k NOT IN ('" + strings.Join(reservedProps, "', '") + "') GROUP BY k ORDER BY n DESC, k LIMIT " + fmt.Sprint(PropKeysLimit)
+		rows + " AND k NOT IN ('" + strings.Join(hidden, "', '") + "') GROUP BY k ORDER BY n DESC, k LIMIT " + fmt.Sprint(PropKeysLimit)
 	ctx, cancel := e.queryContext(ctx)
 	defer cancel()
 	out := []PropKey{}

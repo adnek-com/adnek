@@ -326,8 +326,19 @@ func (e *Engine) Retention(ctx context.Context, s Scope, q RetentionQuery) (*Ret
 	if err != nil {
 		return nil, err
 	}
+	// The follow-up periods are shown too, so they count towards the scope's longest period; the first_visit history
+	// before the range only decides who is new and does not.
+	if days := int(math.Round(w.hi.Sub(w.start).Hours() / 24)); s.MaxRangeDays > 0 && days > s.MaxRangeDays {
+		return nil, invalid("the cohorts with their %d follow-up periods cover %d days; this connection may query at most %d days "+
+			"at a time: use fewer periods, a shorter range or a finer granularity", q.Periods, days, s.MaxRangeDays)
+	}
 	var goalIDs []int64
 	for _, c := range []RetentionCondition{q.Entry, q.Return} {
+		if c.Type == RetentionEvent { // subscription events are commerce, as event_name filters (checkClasses)
+			if err := e.cat.checkClasses(s, Query{Filters: []Filter{{Dimension: "event_name", Op: "eq", Values: []string{c.Value}}}}); err != nil {
+				return nil, err
+			}
+		}
 		if c.Type == RetentionGoal {
 			id, _ := strconv.ParseInt(c.Value, 10, 64)
 			goalIDs = append(goalIDs, id)

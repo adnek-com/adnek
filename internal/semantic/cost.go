@@ -2,6 +2,8 @@ package semantic
 
 import (
 	"context"
+	"slices"
+	"sync"
 	"sync/atomic"
 
 	ch "github.com/ClickHouse/clickhouse-go/v2"
@@ -9,8 +11,38 @@ import (
 )
 
 // Cost sums what the ClickHouse queries run with a context from WithCost read: rows and uncompressed bytes, as the
-// server reports them in its progress packets (system.query_log's read_rows and read_bytes). Safe for concurrent use.
-type Cost struct{ rows, bytes atomic.Uint64 }
+// server reports them in its progress packets (system.query_log's read_rows and read_bytes), and the data classes of
+// the metrics and dimensions Engine.Run compiled (callers add the classes their other reads touch). Safe for
+// concurrent use.
+type Cost struct {
+	rows, bytes atomic.Uint64
+	mu          sync.Mutex
+	classes     []string
+}
+
+// AddClasses records data classes read; a nil Cost records nothing.
+func (c *Cost) AddClasses(classes ...string) {
+	if c == nil {
+		return
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	for _, cl := range classes {
+		if cl != "" && !slices.Contains(c.classes, cl) {
+			c.classes = append(c.classes, cl)
+		}
+	}
+}
+
+// Classes returns the data classes recorded, sorted; nil for a nil Cost.
+func (c *Cost) Classes() []string {
+	if c == nil {
+		return nil
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return slices.Sorted(slices.Values(c.classes))
+}
 
 // Add counts rows and bytes read.
 func (c *Cost) Add(rows, bytes uint64) {

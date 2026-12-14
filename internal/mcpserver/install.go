@@ -87,7 +87,7 @@ type VerifyInstallOutput struct {
 	Expected    []ExpectedEvent `json:"expected"`
 	Platforms   []CodeCount     `json:"platforms,omitempty" doc:"Apps: ios, android, web, macos, windows, linux."`
 	AppVersions []CodeCount     `json:"app_versions,omitempty" doc:"Apps: app versions in plain version form (others count as other)."`
-	SDKVersions []CodeCount     `json:"sdk_versions" doc:"Tracker or SDK and version that sent the events, e.g. web/1.4.0 or flutter/0.1.1; events without one are left out."`
+	SDKVersions []CodeCount     `json:"sdk_versions" doc:"Tracker or SDK and version that sent the events, e.g. web/1.4.0 or flutter/0.1.1 (versions not in plain form count as other); events without one are left out."`
 	Drops       Drops           `json:"drops_last_hour"`
 	Hints       []string        `json:"hints"`
 }
@@ -274,8 +274,32 @@ func consentNote(mode string, app bool) string {
 	return "Consent is optional: without it adnek counts cookieless; with it (" + call + ") a visitor keeps one id across days."
 }
 
-// plainVersion is an app version in plain version form; other values are counted as other.
-var plainVersion = regexp.MustCompile(`^[0-9]{1,6}(\.[0-9]{1,6}){0,3}([-+][0-9A-Za-z.]{1,20})?$`)
+// plainVersion is a version in plain form: up to four numbers, optionally a pre-release label with a number or a
+// commit hash (1.4.0, 2.0.0-rc.1, 0.0.0-develop-abc1234). verify_install counts every other value as other, so no
+// text a client sent reaches the model (the stored forms allow free text after the number).
+var plainVersion = regexp.MustCompile(`^[0-9]{1,6}(\.[0-9]{1,6}){0,3}(-(alpha|beta|rc|pre|dev|develop|test|snapshot|nightly)([.-]?[0-9a-f]{1,12})?)?$`)
+
+// versionCode is v without build metadata (+…) when it is a plainVersion, else other.
+func versionCode(v string) string {
+	v, _, _ = strings.Cut(v, "+")
+	if !plainVersion.MatchString(v) {
+		return "other"
+	}
+	return v
+}
+
+// sdkCode is a stored SDK value as <name>/<plain version> (event.CleanSDK: the name is lower-case letters, digits and
+// -, at most 20), other when the version is not plain, "" when there is none.
+func sdkCode(v string) string {
+	name, ver, ok := strings.Cut(event.CleanSDK(v), "/")
+	if !ok {
+		return ""
+	}
+	if ver = versionCode(ver); ver == "other" {
+		return "other"
+	}
+	return name + "/" + ver
+}
 
 // appPlatforms are the platform codes of the app context (collector).
 var appPlatforms = []string{"ios", "android", "web", "macos", "windows", "linux"}
@@ -298,7 +322,7 @@ var dropHints = map[string]string{
 }
 
 func (t tools) verifyInstall(ctx context.Context, req *mcp.CallToolRequest, in VerifyInstallInput) (*mcp.CallToolResult, VerifyInstallOutput, error) {
-	_, list, err := t.sites(ctx, req, authz.SitesRead, in.SiteID)
+	p, list, err := t.sites(ctx, req, authz.SitesRead, in.SiteID)
 	if err != nil {
 		return nil, VerifyInstallOutput{}, err
 	}
@@ -319,6 +343,7 @@ func (t tools) verifyInstall(ctx context.Context, req *mcp.CallToolRequest, in V
 	if since.Before(now.Add(-7*24*time.Hour)) || since.After(now) {
 		return nil, VerifyInstallOutput{}, errors.New("since must lie within the last 7 days")
 	}
+	since, clamped := clampSince(p, since, now) // max_range_days: counted from later, said in hints
 	names := slices.Clone(in.ExpectEvents)
 	if len(names) > 20 {
 		return nil, VerifyInstallOutput{}, errors.New("expect_events: at most 20 names")
@@ -335,7 +360,7 @@ func (t tools) verifyInstall(ctx context.Context, req *mcp.CallToolRequest, in V
 	}
 	// sites:read is enough for the counts of one's own install check (as GET /sites/{id}/drops); the event names
 	// stay in this function.
-	res, err := t.hourly(ctx, s, since, nil, nil)
+	res, err := t.hourly(ctx, p, s, since, nil, nil)
 	if err != nil {
 		return nil, VerifyInstallOutput{}, err
 	}
@@ -347,7 +372,7 @@ func (t tools) verifyInstall(ctx context.Context, req *mcp.CallToolRequest, in V
 	out.Receiving = out.Counts != Counts{}
 	byName := map[string]int64{}
 	if len(names) > 0 {
-		res, err := t.hourly(ctx, s, since, []string{"events"}, []string{"event_name"},
+		res, err := t.hourly(ctx, p, s, since, []string{"events"}, []string{"event_name"},
 			semantic.Filter{Dimension: "event_name", Op: "in", Values: names})
 		if err != nil {
 			return nil, VerifyInstallOutput{}, err
@@ -365,20 +390,20 @@ func (t tools) verifyInstall(ctx context.Context, req *mcp.CallToolRequest, in V
 		seen := byName[in.Marker] > 0
 		out.MarkerSeen, out.MarkerCount = &seen, byName[in.Marker]
 	}
-	res, err = t.hourly(ctx, s, since, []string{"visits"}, []string{"sdk"})
+	res, err = t.hourly(ctx, p, s, since, []string{"visits"}, []string{"sdk"})
 	if err != nil {
 		return nil, VerifyInstallOutput{}, err
 	}
 	sdks := map[string]int64{}
 	for _, row := range res.Rows {
-		// The collector stores only valid values; checked again, as this text reaches the model.
-		if v := event.CleanSDK(rowString(row, 1)); len(row) == 3 && inRange(row) && v != "" {
+		// The collector stores only valid values; reduced to codes, as this text reaches the model.
+		if v := sdkCode(rowString(row, 1)); len(row) == 3 && inRange(row) && v != "" {
 			sdks[v] += int64(num(row[2]))
 		}
 	}
 	out.SDKVersions = codeCounts(sdks)
 	if s.Kind == sites.KindApp {
-		res, err := t.hourly(ctx, s, since, []string{"visits"}, []string{"platform", "app_version"})
+		res, err := t.hourly(ctx, p, s, since, []string{"visits"}, []string{"platform", "app_version"})
 		if err != nil {
 			return nil, VerifyInstallOutput{}, err
 		}
@@ -391,15 +416,15 @@ func (t tools) verifyInstall(ctx context.Context, req *mcp.CallToolRequest, in V
 			if pf := rowString(row, 1); slices.Contains(appPlatforms, pf) {
 				plat[pf] += n
 			}
-			v := rowString(row, 2)
-			if !plainVersion.MatchString(v) {
-				v = "other"
-			}
-			vers[v] += n
+			vers[versionCode(rowString(row, 2))] += n
 		}
 		out.Platforms, out.AppVersions = codeCounts(plat), codeCounts(vers)
 	}
 	out.Hints = installHints(out, in, s)
+	if clamped {
+		out.Hints = append(out.Hints, "This connection may read at most "+strconv.Itoa(p.Cred.Restrictions.MaxRangeDays)+
+			" days: counted from "+out.CountedFrom+" instead of since.")
+	}
 	return nil, out, nil
 }
 

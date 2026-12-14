@@ -2,6 +2,8 @@ package iam
 
 import (
 	"strconv"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -52,5 +54,35 @@ func TestLimiterMemory(t *testing.T) {
 	}
 	if _, decided := l.TakeShared("k", 1); decided {
 		t.Error("TakeShared decided without Valkey")
+	}
+}
+
+// Take counts and decides in one step: of many concurrent callers exactly limit get through (no check-then-add race),
+// the limit is the caller's at each call (lowering it keeps the count), and Give returns a counted event.
+func TestLimiterTake(t *testing.T) {
+	l := NewLimiter("t", 0, time.Minute)
+	now := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	var ok atomic.Int32
+	var wg sync.WaitGroup
+	for range 50 {
+		wg.Go(func() {
+			if _, taken := l.Take("k", 5, now); taken {
+				ok.Add(1)
+			}
+		})
+	}
+	wg.Wait()
+	if n := ok.Load(); n != 5 || l.Count("k", now) != 5 {
+		t.Fatalf("%d of 50 concurrent takes passed a limit of 5 (count %d)", n, l.Count("k", now))
+	}
+	if ra, taken := l.Take("k", 3, now); taken || ra <= 0 || ra > time.Minute {
+		t.Errorf("a lowered limit: taken %v, retry %v; want refused with the window's wait", taken, ra)
+	}
+	l.Give("k", now)
+	if n := l.Count("k", now); n != 4 {
+		t.Errorf("Count after Give = %d, want 4", n)
+	}
+	if _, taken := l.Take("k", 5, now); !taken {
+		t.Error("a given-back event is not free again")
 	}
 }

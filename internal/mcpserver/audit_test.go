@@ -2,6 +2,7 @@ package mcpserver
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -136,8 +137,12 @@ func TestToolCalled(t *testing.T) {
 	d := e.Details
 	if e.Action != ToolCalledAction || e.TargetID != "query" || e.OrgID != 1 || e.SiteID != 1 || e.Outcome != audit.Success ||
 		e.CredentialID != 2 || e.ActorType != audit.ActorServiceAccount || e.RequestID == "" || !e.IP.IsValid() ||
-		d["tool"] != "query" || d["class"] != ClassAggregate || d["rows"] != 1 || d["args_hash"] == "" || d["args"] != nil {
+		d["tool"] != "query" || fmt.Sprint(d["classes"]) != "[aggregate]" || d["rows"] != 1 || d["args_hash"] == "" || d["args"] != nil {
 		t.Errorf("query entry = %+v", e)
+	}
+	call(t, cs, "query", map[string]any{"site_ids": []int{1}, "from": "2026-01-01", "to": "2026-01-31", "metrics": []string{"visitors", "revenue"}})
+	if e := one("query of revenue"); fmt.Sprint(e.Details["classes"]) != "[aggregate commerce]" {
+		t.Errorf("query of revenue: classes %v, want the commerce its metric read", e.Details["classes"])
 	}
 	hash := d["args_hash"]
 	call(t, cs, "query", map[string]any{"metrics": []string{"visitors"}, "to": "2026-01-31", "from": "2026-01-01", "site_ids": []int{1}})
@@ -166,13 +171,17 @@ func TestToolCalled(t *testing.T) {
 	}
 }
 
-type fakeAgents map[int64]iam.ServiceAccount
+// agentVerifier is policyVerifier whose tokens "agent:<token>" belong to an agent (authz.Principal.AgentAccount, as
+// iam.VerifyToken sets it).
+type agentVerifier struct{ policyVerifier }
 
-func (f fakeAgents) ServiceAccountByID(_ context.Context, orgID uint32, id int64) (iam.ServiceAccount, error) {
-	if sa, ok := f[id]; ok && sa.OrgID == orgID {
-		return sa, nil
+func (v agentVerifier) VerifyToken(ctx context.Context, tok string) (authz.Principal, error) {
+	plain, agent := strings.CutPrefix(tok, "agent:")
+	p, err := v.policyVerifier.VerifyToken(ctx, plain)
+	if agent && err == nil {
+		p.AgentAccount = &authz.AgentAccount{Group: "paperclip"}
 	}
-	return iam.ServiceAccount{}, iam.ErrNotFound
+	return p, err
 }
 
 // costEngine reads 7 rows and 700 bytes per query, as ClickHouse's progress reports them to the call's Cost.
@@ -189,15 +198,14 @@ func (e *costEngine) Run(ctx context.Context, s semantic.Scope, q semantic.Query
 // what the call's queries read; other credentials get no agent fields.
 func TestToolCalledAgentAndCost(t *testing.T) {
 	sink := &auditSink{}
-	agents := fakeAgents{5: {ID: 5, OrgID: 1, Kind: "agent", Group: "paperclip"}}
 	srv := httptest.NewServer(Handler(Options{Sites: fakeSites{1: {{ID: 1, OrgID: 1}}}, Engine: &costEngine{},
-		Auth: auth.New(policyVerifier{}, nil), Audit: &audit.Writer{Store: sink}, Agents: agents}))
+		Auth: auth.New(agentVerifier{}, nil), Audit: &audit.Writer{Store: sink}}))
 	t.Cleanup(srv.Close)
 	q := map[string]any{"site_ids": []int{1}, "from": "2026-01-01", "to": "2026-01-31", "metrics": []string{"visitors"}}
 	for _, c := range []struct {
 		tok, group string
 		agent      bool
-	}{{"sat-write", "paperclip", true}, {"pat-write", "", false}} {
+	}{{"agent:sat-write", "paperclip", true}, {"pat-write", "", false}} {
 		call(t, connect(t, srv.URL, c.tok), "query", q)
 		ev := sink.calls()
 		if len(ev) != 1 {
@@ -211,7 +219,6 @@ func TestToolCalledAgentAndCost(t *testing.T) {
 			t.Errorf("%s: agent fields %v %v", c.tok, d["agent_id"], d["agent_group"])
 		}
 	}
-	agents[5] = iam.ServiceAccount{ID: 5, OrgID: 1, Kind: "integration"}
 	call(t, connect(t, srv.URL, "sat-write"), "list_sites", map[string]any{})
 	if ev := sink.calls(); len(ev) != 1 || ev[0].Details["agent_id"] != nil || ev[0].Details["read_rows"] != uint64(0) {
 		t.Errorf("integration service account: %+v", ev)

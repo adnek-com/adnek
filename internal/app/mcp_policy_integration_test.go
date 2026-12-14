@@ -85,7 +85,7 @@ func agentSupervisionEndToEnd(t *testing.T, s *stack, owner cred, org uint32) {
 	if _, err := s.svc.VerifyToken(s.ctx, tok); !errors.Is(err, iam.ErrAgentUnsupervised) {
 		t.Errorf("unsupervised agent's token: %v", err)
 	}
-	if err := mcpserver.ServeStdio(s.ctx, stdio, tok, &mcp.StdioTransport{}); !errors.Is(err, mcpserver.ErrStdioToken) {
+	if err := mcpserver.ServeStdio(s.ctx, stdio, tok, &mcp.StdioTransport{}); !errors.Is(err, mcpserver.ErrAgentUnsupervised) {
 		t.Errorf("unsupervised agent over stdio: %v", err)
 	}
 	if r := s.do(cred{bearer: tok}, http.MethodGet, "/api/v1/me", nil); r.code != http.StatusForbidden || r.str("type") != "agent_unsupervised" {

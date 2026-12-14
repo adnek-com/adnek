@@ -6,12 +6,14 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/adnek-com/adnek/internal/audit"
 	"github.com/adnek-com/adnek/internal/authz"
+	"github.com/adnek-com/adnek/internal/event"
 	"github.com/adnek-com/adnek/internal/querylimit"
 	"github.com/adnek-com/adnek/internal/semantic"
 	"github.com/adnek-com/adnek/internal/sites"
@@ -52,7 +54,7 @@ type VisitorProfileOutput struct {
 	User    *semantic.UserProfile    `json:"user,omitempty"`
 }
 
-const visitsNote = " Visitor-level data: needs visits:read, the website's visitor log and, for OAuth connections, the organization's MCP visitor-data policy; every call is audited. No IP addresses or user agents; ids are opaque keys."
+const visitsNote = " Visitor-level data: needs visits:read, the website's visitor log and, for OAuth connections, the organization's MCP visitor-data policy; every call is audited. No IP addresses or user agents; ids are opaque keys. Orders, revenue and ecommerce actions are left out where commerce data is not allowed, exceptions where error texts are not."
 
 const (
 	visitsDescription  = `List the visits of a website or app that started in from..to (site timezone), newest first, one row per visit: id, visitor_id, start, duration (seconds), actions, pageviews, events, entry and exit page, channel, referrer and campaign, country/region/city, device, OS and browser family, converted goals. Paged with next_cursor. Use it to look at individual journeys (e.g. visits that reached /checkout without converting: filters), then get_visit for one visit's actions.` + visitsNote + untrustedNote
@@ -82,6 +84,9 @@ func (t tools) listVisits(ctx context.Context, req *mcp.CallToolRequest, in Visi
 		}
 		filters = append(filters, seg...)
 	}
+	if err := t.checkFilters(p, s.OrgID, filters); err != nil {
+		return nil, semantic.VisitList{}, err
+	}
 	today := time.Now().In(siteLoc(s)).Format(time.DateOnly)
 	from, to := cmp.Or(in.From, today), cmp.Or(in.To, today)
 	res, err := t.o.Visits.Visits(ctx, s.OrgID, s.ID, semantic.VisitsQuery{From: from, To: to, Timezone: s.Timezone,
@@ -93,8 +98,9 @@ func (t tools) listVisits(ctx context.Context, req *mcp.CallToolRequest, in Visi
 		Details: map[string]any{"view": "list", "from": from, "to": to, "filters": len(filters), "segment_id": in.SegmentID,
 			"visits": len(res.Visits), "via": "mcp"}})
 	out := semantic.VisitList{NextCursor: res.NextCursor, Visits: make([]semantic.Visit, len(res.Visits))}
+	denied := p.DeniedClasses(s.OrgID)
 	for i, v := range res.Visits {
-		out.Visits[i] = cleanVisit(v)
+		out.Visits[i] = limitVisit(cleanVisit(v), denied)
 	}
 	return nil, out, nil
 }
@@ -109,12 +115,16 @@ func (t tools) getVisit(ctx context.Context, req *mcp.CallToolRequest, in VisitI
 		return nil, semantic.VisitDetail{}, visitsError(ctx, err, "visit")
 	}
 	t.auditVisitor(ctx, p, s, "visitor", fmt.Sprintf("%016x", vid), "visit", len(res.ActionList))
+	denied := p.DeniedClasses(s.OrgID)
 	out := *res
-	out.Visit = cleanVisit(res.Visit)
-	out.ActionList = make([]semantic.VisitAction, len(res.ActionList))
-	for i, a := range res.ActionList {
+	out.Visit = limitVisit(cleanVisit(res.Visit), denied)
+	out.ActionList = make([]semantic.VisitAction, 0, len(res.ActionList))
+	for _, a := range res.ActionList {
+		if hiddenAction(a.Type, denied) {
+			continue
+		}
 		a.Path, a.Title, a.Name, a.Search = clean(a.Path), clean(a.Title), clean(a.Name), clean(a.Search)
-		out.ActionList[i] = a
+		out.ActionList = append(out.ActionList, a)
 	}
 	return nil, out, nil
 }
@@ -146,11 +156,15 @@ func (t tools) getVisitorProfile(ctx context.Context, req *mcp.CallToolRequest, 
 		cp := *res
 		out.User, sum = &cp, &cp.ProfileSummary
 	}
+	denied := p.DeniedClasses(s.OrgID)
 	visits := make([]semantic.Visit, len(sum.Visits))
 	for i, v := range sum.Visits {
-		visits[i] = cleanVisit(v)
+		visits[i] = limitVisit(cleanVisit(v), denied)
 	}
 	sum.Visits = visits
+	if slices.Contains(denied, semantic.ClassCommerce) {
+		sum.Orders, sum.OrderRevenue, sum.GoalRevenue = 0, 0, nil
+	}
 	return nil, out, nil
 }
 
@@ -170,6 +184,26 @@ func cleanVisit(v semantic.Visit) semantic.Visit {
 	v.EntryPage, v.ExitPage, v.ReferrerHost = clean(v.EntryPage), clean(v.ExitPage), clean(v.ReferrerHost)
 	v.UTMSource, v.UTMMedium, v.UTMCampaign = clean(v.UTMSource), clean(v.UTMMedium), clean(v.UTMCampaign)
 	return v
+}
+
+// limitVisit leaves out of a visit what the denied classes keep from MCP: its orders, order and goal revenue (commerce).
+func limitVisit(v semantic.Visit, denied []string) semantic.Visit {
+	if slices.Contains(denied, semantic.ClassCommerce) {
+		v.Orders, v.OrderRevenue, v.GoalRevenue = 0, 0, nil
+	}
+	return v
+}
+
+// hiddenAction reports whether the denied classes keep a visit action of type typ from MCP: ecommerce actions
+// (commerce: order ids, products, revenue) and exceptions (error_text: their type and message).
+func hiddenAction(typ string, denied []string) bool {
+	switch typ {
+	case event.TypeOrder, event.TypeRefund, event.TypeCartUpdate, event.TypeProductView:
+		return slices.Contains(denied, semantic.ClassCommerce)
+	case event.TypeException:
+		return slices.Contains(denied, semantic.ClassErrorText)
+	}
+	return false
 }
 
 // visitColumns names a visit's visitor-supplied fields under prefix.

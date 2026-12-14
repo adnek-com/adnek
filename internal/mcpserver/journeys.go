@@ -1,6 +1,7 @@
 package mcpserver
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"log/slog"
@@ -46,6 +47,10 @@ func (t tools) getJourneys(ctx context.Context, req *mcp.CallToolRequest, in Jou
 		return nil, JourneysOutput{}, err
 	}
 	g := list[0]
+	// Assists show visits up to window_days before a conversion: they count towards max_range_days.
+	if err := checkWindow(p, in.From, in.To, cmp.Or(in.WindowDays, 7), "window_days"); err != nil {
+		return nil, JourneysOutput{}, err
+	}
 	if g.Kind != sites.KindGroup {
 		return nil, JourneysOutput{}, errors.New("site_id must be a group (kind group in list_sites): journeys run across a group's websites and apps")
 	}

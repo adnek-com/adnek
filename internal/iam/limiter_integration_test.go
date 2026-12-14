@@ -80,6 +80,23 @@ func TestLimiterValkeyShared(t *testing.T) {
 		}
 	})
 
+	t.Run("take is atomic across replicas", func(t *testing.T) {
+		r1, r2 := NewLimiter("mcp_per_min", 0, time.Minute), NewLimiter("mcp_per_min", 0, time.Minute)
+		if _, ok := r1.Take("token:1", 1, now); !ok {
+			t.Fatal("first take refused")
+		}
+		if ra, ok := r2.Take("token:1", 1, now); ok || ra <= 0 {
+			t.Errorf("take over the shared limit on the other replica = %v, %v; want refused", ok, ra)
+		}
+		if n := r1.Count("token:1", now); n != 1 {
+			t.Errorf("shared count after a refused take = %d, want 1 (the refusal is undone)", n)
+		}
+		r1.Give("token:1", now)
+		if _, ok := r2.Take("token:1", 1, now); !ok {
+			t.Error("take after Give refused")
+		}
+	})
+
 	t.Run("valkey down falls back to memory", func(t *testing.T) {
 		if err := ctr.Stop(ctx, nil); err != nil {
 			t.Fatal(err)

@@ -4,7 +4,10 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 	"sync"
+
+	"github.com/adnek-com/adnek/internal/event"
 )
 
 // Dimension sensitivities.
@@ -95,31 +98,93 @@ func (s Scope) withRowFilter(q Query) Query {
 	return q
 }
 
-// checkClasses rejects metric and dimension ids of q whose class s denies. Calculated metric ids have no class of
-// their own: Engine.Run checks their operands.
+// CheckClasses rejects metrics, dimensions and filters of q that s's denied classes rule out (checkClasses), for the
+// analyses whose callers pass filters but no Scope (visits log, error groups, recordings).
+func (c *Catalog) CheckClasses(s Scope, q Query) error { return c.checkClasses(s, q) }
+
+// checkClasses rejects metric and dimension ids of q whose class s denies, and with commerce denied event_name
+// filters that select subscription events (selectsSubscriptions). Calculated metric ids have no class of their own:
+// Engine.Run checks their operands. Custom properties (props.<key>, visit_props.<key>, sum:/avg:props.<key>) are
+// classed by their key alone: aggregate, except the exception's text props (errorProps).
 func (c *Catalog) checkClasses(s Scope, q Query) error {
 	if len(s.DeniedClasses) == 0 {
 		return nil
 	}
-	deny := func(kind, id, class string) error {
+	err := c.fieldClasses(q, func(kind, id, class string) error {
 		if slices.Contains(s.DeniedClasses, class) {
 			return fmt.Errorf("%w: %s %s is %s data, which this organization or credential does not allow; leave it out", ErrClassDenied, kind, id, class)
 		}
 		return nil
+	})
+	if err == nil && slices.Contains(s.DeniedClasses, ClassCommerce) && slices.ContainsFunc(q.Filters, selectsSubscriptions) {
+		return fmt.Errorf("%w: the events %s are commerce data (subscriptions), which this organization or credential does not allow; leave them out",
+			ErrClassDenied, strings.Join(event.SubscriptionEvents, ", "))
 	}
+	return err
+}
+
+// fieldClasses calls f with every metric and dimension of q (filters included) and its class; it stops at f's
+// first error. Unknown ids and calculated metrics are skipped.
+func (c *Catalog) fieldClasses(q Query, f func(kind, id, class string) error) error {
 	for _, id := range q.Metrics {
-		if err := deny("metric", id, c.metricClass(id)); err != nil {
-			return err
+		if class := c.metricClass(id); class != "" {
+			if err := f("metric", id, class); err != nil {
+				return err
+			}
 		}
 	}
 	for _, id := range append(slices.Clone(q.Dimensions), filterDims(q.Filters)...) {
 		if d, _, ok := c.dimension(id); ok {
-			if err := deny("dimension", id, d.Class); err != nil {
+			if err := f("dimension", id, d.Class); err != nil {
 				return err
 			}
 		}
 	}
 	return nil
+}
+
+// classes are the data classes q reads, sorted (the mcp.tool_called entry, NoteClasses).
+func (c *Catalog) classes(q Query) []string {
+	var out []string
+	_ = c.fieldClasses(q, func(_, _, class string) error {
+		if !slices.Contains(out, class) {
+			out = append(out, class)
+		}
+		return nil
+	})
+	slices.Sort(out)
+	return out
+}
+
+// selectsSubscriptions reports whether f selects subscription events (event.SubscriptionEvents, commerce): an
+// event_name filter with a positive op that matches one of their names.
+func selectsSubscriptions(f Filter) bool {
+	if f.Dimension != "event_name" {
+		return false
+	}
+	return slices.ContainsFunc(f.Values, func(v string) bool {
+		return slices.ContainsFunc(event.SubscriptionEvents, func(name string) bool {
+			switch f.Op {
+			case "eq", "in":
+				return v == name
+			case "contains":
+				return strings.Contains(name, v)
+			case "starts_with":
+				return strings.HasPrefix(name, v)
+			}
+			return false
+		})
+	})
+}
+
+// withoutSubscriptions returns q with the subscription events left out of its event_name breakdown when s denies
+// commerce: the breakdown would list their counts by name.
+func (s Scope) withoutSubscriptions(q Query) Query {
+	if !slices.Contains(s.DeniedClasses, ClassCommerce) || !slices.Contains(q.Dimensions, "event_name") {
+		return q
+	}
+	q.Filters = append(slices.Clone(q.Filters), Filter{Dimension: "event_name", Op: "not_in", Values: event.SubscriptionEvents})
+	return q
 }
 
 // metricClass is the data class of metric id: a catalog metric's, commerce for goal revenue, aggregate for other goal

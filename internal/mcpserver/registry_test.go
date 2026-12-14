@@ -89,11 +89,6 @@ func TestRegistry(t *testing.T) {
 // with visitor-sent text cannot reach a model unmarked; stale entries fail too. Values of type any (query rows) are
 // listed by their field: query marks its string columns per call.
 func TestUntrustedMarked(t *testing.T) {
-	covers := func(entries []string, path string) bool {
-		return slices.ContainsFunc(entries, func(e string) bool {
-			return path == e || strings.HasPrefix(path, e+".") || strings.HasSuffix(path, "."+e) || strings.Contains(path, "."+e+".")
-		})
-	}
 	for _, s := range registry {
 		var paths []string
 		stringPaths(s.bind.out, "", map[reflect.Type]bool{}, &paths)
@@ -199,6 +194,110 @@ func TestVisitorToolsListed(t *testing.T) {
 		}
 		if !slices.Equal(got, want) {
 			t.Errorf("visitor log %v: tools %v, want %v", logOn, got, want)
+		}
+	}
+}
+
+// TestUntrustedCleaned: bind cleans every string at an Untrusted path of every tool's result (control, bidi and
+// zero-width characters removed), whatever its handler did, and leaves the trusted strings alone.
+func TestUntrustedCleaned(t *testing.T) {
+	const dirty, cleaned = "a\u202eb\x00c\u200b", "abc"
+	for _, s := range registry {
+		if s.Untrusted == nil {
+			continue // query cleans and marks its own columns (TestQueryUntrusted)
+		}
+		v := reflect.New(s.bind.out)
+		fillStrings(v.Elem(), dirty, 0)
+		cleanUntrusted(v.Interface(), s.Untrusted)
+		seen := 0
+		eachString(v.Elem(), "", func(path, got string) {
+			switch {
+			case covers(s.Untrusted, path):
+				seen++
+				if got != cleaned {
+					t.Errorf("%s: untrusted %q not cleaned: %q", s.Name, path, got)
+				}
+			case got != dirty:
+				t.Errorf("%s: trusted %q changed: %q", s.Name, path, got)
+			}
+		})
+		if seen == 0 {
+			t.Errorf("%s: no untrusted string reached", s.Name)
+		}
+	}
+}
+
+// fillStrings sets every string reachable in v to s: one element per list and map, every pointer allocated.
+func fillStrings(v reflect.Value, s string, depth int) {
+	if depth > 10 {
+		return
+	}
+	switch v.Kind() {
+	case reflect.String:
+		v.SetString(s)
+	case reflect.Interface:
+		v.Set(reflect.ValueOf(s))
+	case reflect.Pointer:
+		v.Set(reflect.New(v.Type().Elem()))
+		fillStrings(v.Elem(), s, depth+1)
+	case reflect.Slice:
+		v.Set(reflect.MakeSlice(v.Type(), 1, 1))
+		fillStrings(v.Index(0), s, depth+1)
+	case reflect.Map:
+		if v.Type().Key().Kind() != reflect.String {
+			return
+		}
+		e := reflect.New(v.Type().Elem()).Elem()
+		fillStrings(e, s, depth+1)
+		v.Set(reflect.MakeMap(v.Type()))
+		v.SetMapIndex(reflect.ValueOf("k").Convert(v.Type().Key()), e)
+	case reflect.Struct:
+		if v.Type().PkgPath() == "time" {
+			return
+		}
+		for i := range v.NumField() {
+			if v.Type().Field(i).IsExported() {
+				fillStrings(v.Field(i), s, depth+1)
+			}
+		}
+	}
+}
+
+// eachString calls f with the dotted JSON path and value of every string in v (as cleanValue walks it).
+func eachString(v reflect.Value, path string, f func(path, s string)) {
+	switch v.Kind() {
+	case reflect.String:
+		f(path, v.String())
+	case reflect.Pointer, reflect.Interface:
+		if !v.IsNil() {
+			eachString(v.Elem(), path, f)
+		}
+	case reflect.Slice, reflect.Array:
+		for i := range v.Len() {
+			eachString(v.Index(i), path, f)
+		}
+	case reflect.Map:
+		for it := v.MapRange(); it.Next(); {
+			eachString(it.Value(), path, f)
+		}
+	case reflect.Struct:
+		if v.Type().PkgPath() == "time" {
+			return
+		}
+		for i := range v.NumField() {
+			fd := v.Type().Field(i)
+			name, _, _ := strings.Cut(fd.Tag.Get("json"), ",")
+			if !fd.IsExported() || name == "-" {
+				continue
+			}
+			p := path
+			if !fd.Anonymous || name != "" {
+				if name == "" {
+					name = fd.Name
+				}
+				p = strings.TrimPrefix(path+"."+name, ".")
+			}
+			eachString(v.Field(i), p, f)
 		}
 	}
 }

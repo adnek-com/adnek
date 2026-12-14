@@ -134,3 +134,63 @@ func TestIntegrationSegments(t *testing.T) {
 		t.Errorf("segments survive their site: %s", got)
 	}
 }
+
+// TestIntegrationSiteConfigCounts: the batched counts of get_org_state equal the lengths of the per-site lists, for
+// each owner (private segments count for their owner only).
+func TestIntegrationSiteConfigCounts(t *testing.T) {
+	ctx, _, db := setup(t)
+	org, err := db.CreateOrg(ctx, "Acme")
+	if err != nil {
+		t.Fatal(err)
+	}
+	other, err := db.CreateOrg(ctx, "Other")
+	if err != nil {
+		t.Fatal(err)
+	}
+	shop, err := db.CreateSite(ctx, org.ID, "Shop", "shop.example", "", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	blog, err := db.CreateSite(ctx, org.ID, "Blog", "blog.example", "", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	foreign, err := db.CreateSite(ctx, other.ID, "Theirs", "theirs.example", "", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ana, err := db.CreateUser(ctx, iam.User{Email: "ana@example.com", Status: "active", Locale: "en"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	asAna, asBob := sites.Owner{UserID: ana.ID}, sites.Owner{UserID: ana.ID + 1000}
+	for _, s := range []sites.Segment{
+		{OrgID: org.ID, SiteID: &shop.ID, Name: "Shared", Filter: "country==DE", Visibility: sites.SegmentOrg, Owner: asAna},
+		{OrgID: org.ID, SiteID: &shop.ID, Name: "Mine", Filter: "country==DE", Visibility: sites.SegmentPrivate, Owner: asAna},
+		{OrgID: org.ID, Name: "Everywhere", Filter: "country==DE", Visibility: sites.SegmentOrg, Owner: asAna},
+	} {
+		if _, err := db.CreateSegment(ctx, s); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := db.CreateGoal(ctx, org.ID, sites.Goal{SiteID: blog.ID, Name: "Read", MatchType: sites.MatchPathEquals, MatchValue: "/"}); err != nil {
+		t.Fatal(err)
+	}
+	for _, o := range []sites.Owner{asAna, asBob} {
+		got, err := db.SiteConfigCounts(ctx, org.ID, o)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, ok := got[foreign.ID]; ok || got[shop.ID] == nil || got[blog.ID] == nil {
+			t.Errorf("owner %+v: counts %v, foreign site %v", o, got, ok)
+		}
+		for _, s := range []uint32{shop.ID, blog.ID} {
+			segs, _ := db.ListSegments(ctx, org.ID, s, o)
+			goals, _ := db.ListGoalsBySite(ctx, org.ID, s)
+			dash, _ := db.ListDashboards(ctx, org.ID, s, o)
+			if n := got[s]; len(n) != 6 || n[0] != int64(len(goals)) || n[2] != int64(len(segs)) || n[3] != int64(len(dash)) {
+				t.Errorf("owner %+v, site %d: counts %v, lists goals %d segments %d dashboards %d", o, s, n, len(goals), len(segs), len(dash))
+			}
+		}
+	}
+}

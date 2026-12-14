@@ -74,7 +74,7 @@ semantic layer as the UI. Tools (a test keeps this list in step with the code):
 - state and overview (codes, counts and settings; never secrets, never other people): `get_access` (your role,
   token scopes and MCP restrictions, the organization's MCP policy, the sites you see with your permissions on each, the tools you can call
   and the ones a token with more scopes could call, and your call limits with the calls counted in their current
-  window; call it first), `get_org_state` (members per role as counts, the organization's MCP tool calls per
+  window; call it first; it is offered whatever toolsets a connection is limited to), `get_org_state` (members per role as counts, the organization's MCP tool calls per
   credential type in the last 24 hours and 7 days from the audit log, and per website and app, up to 200 (`truncated`
   says when there are more), a link to its reports and the tracking health: last event, visits, pageviews and events
   in the last 24 hours and 7 days, events dropped in the last hour by reason; and how many goals, funnels, segments,
@@ -95,7 +95,8 @@ semantic layer as the UI. Tools (a test keeps this list in step with the code):
   publishable keys by name; it never creates or shows a key) and `verify_install` (counts since a time, whether a
   marker event and the expected events arrived, platforms and app versions of apps, the tracker and SDK versions that
   sent events (`sdk_versions`, e.g. `web/0.0.2`, `flutter/0.1.1`), drops by reason and hints; no
-  visitor text). Both need `sites:read`;
+  visitor text: versions count only in plain form, a number with at most a pre-release label such as `-rc.1` or
+  `-develop-abc1234`, anything else as `other`). Both need `sites:read`;
 - read-only: `list_sites`, `get_catalog` (also the organization's calculated metrics, `calc:<id>`, and its custom channel rules), `query`
   (pages of up to 1000 rows: a result with more carries `next_cursor`; repeat the call with the same arguments plus
   `cursor`, up to 10,000 rows of one query; the cursor is signed and works only for the same credential and arguments),
@@ -164,11 +165,20 @@ fresh sign-in, and is audited as `policy.changed`.
 every tool reads one: `aggregate` (counts, rates and breakdowns), `visitor` (single visits, visitor profiles,
 recordings, the dimension `user_id`), `commerce` (the ecommerce metrics such as `revenue`, `orders`, `refunds`,
 `average_order_value` and goal revenue, the product dimensions, the tools `list_orders` and `get_subscriptions`) and
-`error_text` (error messages and stack traces: `get_exception`, `list_error_groups`, `set_error_group_state`, and the
-dimensions `exception_type` and `exception_route`; error counts stay `aggregate`). A class denied by the organization
-or by the token or connection (below) hides the tools of that class and refuses them with an explanation; `query`,
-the insight tools and the other analyses refuse metrics and dimensions of the class, also inside a calculated metric,
-and `get_catalog` leaves them out. Classes restrict MCP only: the REST API and the web UI are unchanged.
+`error_text` (error messages and stack traces: `get_exception`, `list_error_groups`, `set_error_group_state`, the
+dimensions `exception_type`, `exception_route`, `exception_release` and `exception_env`, and the exception's properties
+`props.message`, `props.route`, `props.release` and `props.env`, also as `visit_props.<key>`; error counts stay
+`aggregate`). A class denied by the organization or by the token or connection (below) hides the tools of that class
+and refuses them with an explanation; `query`, the insight tools and the other analyses refuse metrics and dimensions
+of the class, also inside a calculated metric and in the filters of `list_visits`, `list_recordings` and
+`list_error_groups`, and `get_catalog` and `list_event_props` leave them out. The tools of other classes leave out
+what a denied class covers: without `commerce`, `get_attribution` refuses `conversion` `orders` and reports goal
+conversions without revenue, the visit tools (`list_visits`, `get_visit`, `get_visitor_profile`, `list_recordings`)
+show no orders, order or goal revenue and no ecommerce actions, and a filter on `event_name` (or a
+`get_retention` entry or return event) that selects a subscription event is refused while `event_name` breakdowns leave them out; without `error_text`, `get_visit` leaves
+out the visit's exceptions. Other custom properties and the metrics `sum:props.<key>` and `avg:props.<key>` are
+`aggregate`: adnek cannot tell what a site puts into its own properties. Classes restrict MCP only: the REST API and
+the web UI are unchanged.
 
 **Restrictions per token or connection.** A personal or service token and an OAuth connection can be narrowed further
 for MCP; restrictions never widen the role, the scopes or the organization's policy:
@@ -178,7 +188,7 @@ for MCP; restrictions never widen the role, the scopes or the organization's pol
 | `toolsets` | only tools of these toolsets are listed and callable: `reporting`, `insights`, `state`, `config`, `tracking` (incl. `create_site`), `agent` (annotations, error triage, `propose`, `get_approval`); empty = all |
 | `deny_classes` | data classes this credential cannot read, on top of the organization's: `visitor`, `commerce`, `error_text` |
 | `write_mode` | `read`: no write tools at all. `propose`: every change that needs a confirmation (T1) needs an approval in adnek instead (T2). `direct`: T1 changes run after a confirmation. Empty: `propose` for tokens of `agent` service accounts, `direct` otherwise (OAuth connections act for a person) |
-| `max_range_days` | longest period one call may cover (`from`/`to` and `compare_from`/`compare_to` of any tool) |
+| `max_range_days` | longest period one call may ask for: `from`/`to` and, separately, `compare_from`/`compare_to` of any tool, and `since`/`until` of `list_audit_events` (without `since` it starts at most `max_range_days` before `until`). Days outside the period that the result shows count with it (`get_attribution`'s `lookback_days`, `get_journeys`' `window_days`, `get_retention`'s follow-up periods); baselines that only feed a figure do not (the weeks before each day in `get_anomalies` and `get_digest`, the history of `get_forecast`, which then leaves out `history_total`). Fixed windows are cut to the limit and say so: `verify_install` counts from a later time (`counted_from`, a hint), the health counts of `get_org_state` and `get_site_state` start at `counts_from` |
 | `limits` | `per_min`, `per_day` (tool calls) and `writes_per_hour` (calls of write tools) of this credential; a call over a budget is refused with the time to wait |
 
 Set them when creating a token (`restrictions` in `POST /api/v1/me/tokens` or
@@ -186,7 +196,8 @@ Set them when creating a token (`restrictions` in `POST /api/v1/me/tokens` or
 with `PATCH /api/v1/me/tokens/{id}` or `PATCH /api/v1/orgs/{org_id}/service-accounts/{id}/tokens/{token_id}`
 (`{"restrictions": {...}}`, the complete new set; both need a fresh sign-in) and, for your OAuth connections,
 `PATCH /api/v1/me/oauth-grants/{id}`. The OAuth consent screen offers the toolsets. Changes are audited
-(`token.restrictions_changed`, `oauth.restrictions_changed`) and apply from the next request. Limits are counted
+(`token.restrictions_changed`, `oauth.restrictions_changed`) and apply from the next request. A changed limit keeps the
+calls already counted in its window. Limits are counted
 per credential across `/mcp`, `/mcp/readonly` and stdio; with Valkey (`ADNEK_VALKEY_URL`) all replicas share the
 counts, without it each process counts on its own. `get_access` shows each of your limits with the calls counted in
 its current window.
@@ -214,7 +225,8 @@ call, the outcome (`success`; `denied` for a missing scope, role, site access or
 arguments and errors), the client's address and user agent family, and a request id (the `X-Request-Id` response
 header; a well-formed `X-Request-Id` from your proxy is kept, at most 64 letters, digits, `-`, `_` and `.`). Its
 details hold `args_hash` (a keyed hash of the arguments, so equal calls can be matched without storing filter
-values), `class` (the kind of data the tool reads: `aggregate`, `visitor`, `commerce` or `error_text`), `site_ids`,
+values), `classes` (the kinds of data the call read: the tool's own and those of the metrics and dimensions its queries
+used, of `aggregate`, `visitor`, `commerce` and `error_text`), `site_ids`,
 `rows` (the size of the result), `duration_ms` and the call's cost: `read_rows` and `read_bytes`, the rows and
 uncompressed bytes ClickHouse read for the call's report queries, summed from its progress reports (0 for tools that
 run none; the cached last-event times of the state tools are not counted). Calls of an agent service account also hold
@@ -222,7 +234,8 @@ run none; the cached last-event times of the state tools are not counted). Calls
 `description`, a proposal's `rationale` and `evidence`) replaced by `[redacted]`. Calls refused with
 `insufficient_scope` are logged as `denied`. Visitor-level reads still add their `visits.read` entry, and changes the
 entry of the REST endpoint they ran through (`annotation.created`, `goal.created`, `site.created`, `error_group.state_set`, …,
-with `"via": "mcp"`), with the same request id. Each entry is one row in the audit
+with `"via": "mcp"`), with the same request id. Requests refused because the organization has turned MCP off are logged as `denied` with `reason`
+`mcp_off`, at most once a minute per credential, so a client retrying in a loop does not fill the log. Each entry is one row in the audit
 log, so an agent that makes many calls fills it accordingly; it
 follows the audit log's normal retention.
 
@@ -488,8 +501,10 @@ network). Every other change of an agent (name, role, visitor data, enabling it)
 it does not. A token used from outside the agent's allowed networks is refused with `403` and problem type
 `network_not_allowed` (it does not count as an invalid token for rate limiting). An agent whose supervisor left the organization, was disabled or no longer holds the agent's role is
 **suspended** ([details](sso-and-users.md#agents)): AI access shows *Suspended – no supervisor* and the list endpoint
-`unsupervised: true`; its token is refused over REST with `403` and problem type `agent_unsupervised`, and on `/mcp`
-and over stdio like an invalid token, until an owner or admin assigns a supervisor with *Assign a supervisor…*.
+`unsupervised: true`; its token is refused over REST with `403` and problem type `agent_unsupervised`, on `/mcp` with
+`403` and a body starting `agent_unsupervised:`, and by `adnek mcp --stdio` with that error, until an owner or admin
+assigns a supervisor with *Assign a supervisor…*. A suspended token does not count as a wrong guess towards the limit
+of invalid tokens per address.
 
 ## Command-line client (`adnek` CLI)
 

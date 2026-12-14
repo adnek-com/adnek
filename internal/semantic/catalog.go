@@ -4,9 +4,11 @@
 package semantic
 
 import (
+	"slices"
 	"strings"
 	"time"
 
+	"github.com/adnek-com/adnek/internal/event"
 	"github.com/adnek-com/adnek/internal/sites"
 )
 
@@ -363,19 +365,34 @@ func (c *Catalog) Dimensions() []Dimension {
 	})
 }
 
+// errorProps are the reserved props in which an exception carries its text (message, backend route, release,
+// environment): as props.<key> or visit_props.<key> they are class error_text, like exception_type.
+var errorProps = []string{event.PropMessage, event.PropRoute, event.PropRelease, event.PropEnv}
+
+// propClass is the data class of the custom property key: error_text for errorProps, else aggregate. A property is
+// classed by its key only (and the metrics sum:/avg:props.<key> are aggregate): adnek cannot tell what a site puts in it.
+func propClass(key string) string {
+	if slices.Contains(errorProps, key) {
+		return ClassErrorText
+	}
+	return ClassAggregate
+}
+
 // dimension resolves a dimension id to its catalog entry (column = trusted SQL expression) and bound args.
 func (c *Catalog) dimension(id string) (d Dimension, args []any, ok bool) {
 	if key, isProp := strings.CutPrefix(id, propsPrefix); isProp {
 		if !propKeyRe.MatchString(key) {
 			return Dimension{}, nil, false
 		}
-		return Dimension{ID: id, Type: "string", Class: ClassAggregate, column: "props[?]"}, []any{key}, true
+		return Dimension{ID: id, Type: "string", Class: propClass(key), column: "props[?]"}, []any{key}, true
 	}
 	if key, isVisit := strings.CutPrefix(id, visitPropsPrefix); isVisit { // tracking.go
 		if !propKeyRe.MatchString(key) {
 			return Dimension{}, nil, false
 		}
-		return visitPropDimension(id, key), nil, true
+		d := visitPropDimension(id, key)
+		d.Class = propClass(key)
+		return d, nil, true
 	}
 	if id == customChannelDim { // channels.go: the org's rules over the (network-aware) channel
 		return c.customChannel(), nil, true

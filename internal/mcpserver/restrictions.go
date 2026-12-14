@@ -37,11 +37,11 @@ func restrict(p authz.Principal, s semantic.Scope) semantic.Scope {
 }
 
 // offered reports why tool s is not available to p under its restrictions; nil when it is. tools/list leaves such
-// tools out and tools/call refuses them.
+// tools out and tools/call refuses them. get_access is in every toolset: it shows only the caller's own access.
 func offered(p authz.Principal, s *ToolSpec) error {
 	r := p.Cred.Restrictions
 	switch {
-	case len(r.Toolsets) > 0 && !slices.Contains(r.Toolsets, string(s.Toolset)):
+	case len(r.Toolsets) > 0 && s.Name != "get_access" && !slices.Contains(r.Toolsets, string(s.Toolset)):
 		return deniedError(fmt.Sprintf("%s belongs to the toolset %s, which this connection does not include (toolsets %v)", s.Name, s.Toolset, r.Toolsets))
 	case slices.Contains(p.DeniedClasses(p.OrgID), string(s.Class)):
 		return deniedError(fmt.Sprintf("%s reads %s data, which this organization or connection does not allow over MCP; %s", s.Name, s.Class, policyHint))
@@ -51,13 +51,16 @@ func offered(p authz.Principal, s *ToolSpec) error {
 	return nil
 }
 
+// max_range_days (authz.Restrictions.MaxRangeDays) bounds the window a call asks for: from..to and, separately,
+// compare_from..compare_to (checkPeriod, every tool; semantic.Scope.MaxRangeDays checks the analyses again). Days
+// before the window whose data the result shows count with it: attribution's lookback_days, journeys' window_days
+// (checkWindow), retention's follow-up periods (semantic.Engine.Retention). Baselines that only feed aggregates do not
+// count: get_anomalies' weeks before each day, get_forecast's history (exemptBaseline). Fixed windows without a
+// period argument (verify_install, the health counts of the state tools) are clamped to the limit (clampSince).
+
 // checkPeriod holds a call's period arguments (from/to, compare_from/compare_to) to the credential's max_range_days,
-// for every tool; semantic.Scope.MaxRangeDays checks the analyses again.
+// for every tool.
 func checkPeriod(p authz.Principal, args json.RawMessage) error {
-	maxDays := p.Cred.Restrictions.MaxRangeDays
-	if maxDays == 0 {
-		return nil
-	}
 	var a struct {
 		From        string `json:"from"`
 		To          string `json:"to"`
@@ -65,22 +68,56 @@ func checkPeriod(p authz.Principal, args json.RawMessage) error {
 		CompareTo   string `json:"compare_to"`
 	}
 	_ = json.Unmarshal(args, &a) // invalid arguments fail in the tool
-	for _, r := range [][2]string{{a.From, a.To}, {a.CompareFrom, a.CompareTo}} {
-		from, err1 := time.Parse(time.DateOnly, r[0])
-		to, err2 := time.Parse(time.DateOnly, r[1])
-		if err1 != nil || err2 != nil { // missing or malformed: the tool reports it
-			continue
-		}
-		if days := int(to.Sub(from).Hours()/24) + 1; days > maxDays {
-			return deniedError(fmt.Sprintf("the period %s to %s has %d days; this connection may query at most %d days at a time", r[0], r[1], days, maxDays))
-		}
+	if err := checkWindow(p, a.From, a.To, 0, ""); err != nil {
+		return err
+	}
+	return checkWindow(p, a.CompareFrom, a.CompareTo, 0, "")
+}
+
+// checkWindow refuses the period from..to (days YYYY-MM-DD; missing or malformed ones are left to the tool) when it
+// plus extra days before it, which the result shows too (what names them), exceeds p's max_range_days.
+func checkWindow(p authz.Principal, from, to string, extra int, what string) error {
+	maxDays := p.Cred.Restrictions.MaxRangeDays
+	f, err1 := time.Parse(time.DateOnly, from)
+	t, err2 := time.Parse(time.DateOnly, to)
+	if maxDays == 0 || err1 != nil || err2 != nil {
+		return nil
+	}
+	days := int(t.Sub(f).Hours()/24) + 1
+	switch {
+	case days > maxDays:
+		return deniedError(fmt.Sprintf("the period %s to %s has %d days; this connection may query at most %d days at a time", from, to, days, maxDays))
+	case days+extra > maxDays:
+		return deniedError(fmt.Sprintf("the period %s to %s with %s (%d days before it) covers %d days; this connection may query at most %d days at a time",
+			from, to, what, extra, days+extra, maxDays))
 	}
 	return nil
 }
 
-// callLimits applies the credentials' request budgets (authz.Limits). Limits differ per credential, so there is one
-// iam.Limiter per window and limit value, keyed by the credential; with Valkey configured the replicas share the counts
-// (iam.ShareLimits), else each process counts its own.
+// exemptBaseline widens scope's longest period by the baseline days a tool reads before the window the caller asked
+// for (checked by checkPeriod): the baseline only feeds aggregates.
+func exemptBaseline(scope semantic.Scope, days int) semantic.Scope {
+	if scope.MaxRangeDays > 0 {
+		scope.MaxRangeDays += days
+	}
+	return scope
+}
+
+// clampSince moves since forward so that since..today (UTC days, as the hourly queries read) stays within p's
+// max_range_days; clamped reports whether it moved.
+func clampSince(p authz.Principal, since, now time.Time) (time.Time, bool) {
+	maxDays := p.Cred.Restrictions.MaxRangeDays
+	first := now.UTC().Truncate(24*time.Hour).AddDate(0, 0, 1-maxDays) // the first day of the last maxDays days
+	if maxDays == 0 || !since.Before(first) {
+		return since, false
+	}
+	return first, true
+}
+
+// callLimits applies the credentials' request budgets (authz.Limits): one iam.Limiter per budget (per_min, per_day,
+// writes_per_hour), keyed by the credential, the credential's limit passed per call (iam.Limiter.Take), so a changed
+// limit keeps the calls already counted; with Valkey configured the replicas share the counts (iam.ShareLimits), else
+// each process counts its own.
 // ponytail: without Valkey every process has its own count, so N replicas allow up to N times a budget; configure
 // Valkey (ADNEK_VALKEY_URL) for multi-instance deployments that rely on these limits.
 type callLimits struct {
@@ -91,13 +128,13 @@ type callLimits struct {
 // limits is shared by /mcp, /mcp/readonly and stdio: one budget per credential, whichever endpoint it uses.
 var limits = &callLimits{byID: map[string]*iam.Limiter{}}
 
-func (c *callLimits) limiter(name string, n int, window time.Duration) *iam.Limiter {
-	id := "mcp_" + name + "_" + strconv.Itoa(n)
+func (c *callLimits) limiter(name string, window time.Duration) *iam.Limiter {
+	id := "mcp_" + name
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	l := c.byID[id]
 	if l == nil {
-		l = iam.NewLimiter(id, n, window)
+		l = iam.NewLimiter(id, 0, window)
 		c.byID[id] = l
 	}
 	return l
@@ -131,27 +168,28 @@ func (c *callLimits) usage(p authz.Principal, now time.Time) []CallUsage {
 	key, bs := budgets(p)
 	out := []CallUsage{}
 	for _, b := range bs {
-		out = append(out, CallUsage{Limit: b.name, Max: b.n, Used: c.limiter(b.name, b.n, b.window).Count(key, now)})
+		out = append(out, CallUsage{Limit: b.name, Max: b.n, Used: c.limiter(b.name, b.window).Count(key, now)})
 	}
 	return out
 }
 
-// take counts one call of p (a write if write) against its credential's limits, or refuses it when one is used up.
+// take counts one call of p (a write if write) against each of its credential's limits, or refuses it when one is
+// used up; the budgets it already counted the call against get it back then.
 func (c *callLimits) take(p authz.Principal, write bool, now time.Time) error {
 	key, bs := budgets(p)
-	var take []*iam.Limiter
+	var taken []*iam.Limiter
 	for _, b := range bs {
 		if b.write && !write {
 			continue
 		}
-		lim := c.limiter(b.name, b.n, b.window)
-		if retry, blocked := lim.Blocked(key, now); blocked {
+		lim := c.limiter(b.name, b.window)
+		if retry, ok := lim.Take(key, b.n, now); !ok {
+			for _, l := range taken {
+				l.Give(key, now)
+			}
 			return deniedError(fmt.Sprintf("this connection's limit of %d %s is used up; retry in %s", b.n, b.what, retry.Round(time.Second)))
 		}
-		take = append(take, lim)
-	}
-	for _, lim := range take {
-		lim.Add(key, now)
+		taken = append(taken, lim)
 	}
 	return nil
 }
@@ -182,4 +220,10 @@ func (t tools) restrictCalls(next mcp.MethodHandler) mcp.MethodHandler {
 		}
 		return next(ctx, method, req)
 	}
+}
+
+// checkFilters refuses filters on fields of a class p may not read over MCP (semantic.Catalog.CheckClasses), for the
+// tools whose analyses take filters without a semantic.Scope (visits log, recordings, error groups).
+func (t tools) checkFilters(p authz.Principal, orgID uint32, filters []semantic.Filter) error {
+	return t.o.Catalog.CheckClasses(restrict(p, semantic.Scope{OrgID: orgID}), semantic.Query{Filters: filters})
 }

@@ -3,6 +3,7 @@ package mcpserver
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/url"
 	"regexp"
@@ -145,6 +146,9 @@ func (t tools) listAuditEvents(ctx context.Context, req *mcp.CallToolRequest, in
 	if d := authz.Decide(p, authz.AuditRead, authz.Org(p.OrgID)); !d.Allowed() {
 		return nil, AuditOutput{}, denied(d, 0)
 	}
+	if err := auditWindow(p, &in, time.Now()); err != nil {
+		return nil, AuditOutput{}, err
+	}
 	q := url.Values{}
 	for k, v := range map[string]string{"action": in.Action, "actor_type": in.ActorType, "outcome": in.Outcome, "from": in.Since,
 		"to": in.Until, "cursor": in.Cursor} {
@@ -221,4 +225,29 @@ func maskValue(v any) any {
 		return out
 	}
 	return v
+}
+
+// auditWindow holds since..until to p's max_range_days (restrictions.go): a longer window is refused, a missing since
+// starts max_range_days before until instead of 30 days. Malformed times are left to the REST endpoint.
+func auditWindow(p authz.Principal, in *AuditInput, now time.Time) error {
+	maxDays := p.Cred.Restrictions.MaxRangeDays
+	if maxDays == 0 {
+		return nil
+	}
+	until, err := time.Parse(time.RFC3339, in.Until)
+	if in.Until == "" {
+		until, err = now, nil
+	}
+	if err != nil {
+		return nil
+	}
+	if in.Since == "" {
+		in.Since = until.AddDate(0, 0, -min(maxDays, 30)).Format(time.RFC3339)
+		return nil
+	}
+	if since, err := time.Parse(time.RFC3339, in.Since); err == nil && until.Sub(since) > time.Duration(maxDays)*24*time.Hour {
+		return deniedError(fmt.Sprintf("since %s to until %s is more than %d days; this connection may query at most %d days at a time",
+			in.Since, until.Format(time.RFC3339), maxDays, maxDays))
+	}
+	return nil
 }

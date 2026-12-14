@@ -117,6 +117,9 @@ func (t tools) listErrorGroups(ctx context.Context, req *mcp.CallToolRequest, in
 		}
 		filters = append(slices.Clip(filters), f...)
 	}
+	if err := t.checkFilters(p, s.OrgID, filters); err != nil {
+		return nil, ErrorGroupsOutput{}, err
+	}
 	tz := in.Timezone
 	if tz == "" {
 		tz = list[0].Timezone

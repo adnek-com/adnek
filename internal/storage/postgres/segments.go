@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -135,4 +136,37 @@ func segment(r pgdb.Segment) sites.Segment {
 		s.SiteID = &id
 	}
 	return s
+}
+
+// SiteConfigCounts counts the goals, funnels, segments, dashboards, alerts and event webhooks of every site of org
+// orgID in one query, n[site] in that order, as the per-site lists count them: segments and dashboards of the site or
+// of all sites, shared or owner o's (ListSegments, ListDashboards).
+func (db *DB) SiteConfigCounts(ctx context.Context, orgID uint32, o sites.Owner) (map[uint32][]int64, error) {
+	oid, err := dbID(orgID)
+	if err != nil {
+		return nil, err
+	}
+	const visible = `(x.site_id = s.id OR x.site_id IS NULL) AND (x.visibility = 'org' OR x.created_by_user_id = $2 OR x.created_by_service_account_id = $3)`
+	rows, err := db.Pool.Query(ctx, `SELECT s.id,
+		(SELECT count(*) FROM goals x WHERE x.org_id = s.org_id AND x.site_id = s.id),
+		(SELECT count(*) FROM funnels x WHERE x.org_id = s.org_id AND x.site_id = s.id),
+		(SELECT count(*) FROM segments x WHERE x.org_id = s.org_id AND `+visible+`),
+		(SELECT count(*) FROM dashboards x WHERE x.org_id = s.org_id AND `+visible+`),
+		(SELECT count(*) FROM alerts x WHERE x.org_id = s.org_id AND x.site_id = s.id),
+		(SELECT count(*) FROM event_webhooks x WHERE x.org_id = s.org_id AND x.site_id = s.id)
+		FROM sites s WHERE s.org_id = $1`, oid, id8(o.UserID), id8(o.ServiceAccountID))
+	if err != nil {
+		return nil, fmt.Errorf("count site configuration: %w", err)
+	}
+	out := map[uint32][]int64{}
+	var id int32
+	n := make([]int64, 6)
+	_, err = pgx.ForEachRow(rows, []any{&id, &n[0], &n[1], &n[2], &n[3], &n[4], &n[5]}, func() error {
+		out[uint32(max(id, 0))] = slices.Clone(n) //nolint:gosec // serial ids are positive
+		return nil
+	})
+	if err != nil {
+		return nil, fmt.Errorf("count site configuration: %w", err)
+	}
+	return out, nil
 }

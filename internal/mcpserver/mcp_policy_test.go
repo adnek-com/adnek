@@ -3,11 +3,13 @@ package mcpserver
 import (
 	"context"
 	"errors"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
@@ -50,6 +52,9 @@ type policyVerifier struct{}
 
 func (policyVerifier) VerifyToken(_ context.Context, tok string) (authz.Principal, error) {
 	cred, mode, _ := strings.Cut(tok, "-")
+	if mode == "suspended" { // a valid token of an agent without a supervisor
+		return authz.Principal{}, iam.ErrAgentUnsupervised
+	}
 	pol, ok := policyCeilings[mode]
 	if !ok {
 		return authz.Principal{}, iam.ErrUnauthenticated
@@ -187,5 +192,55 @@ func TestStdioPolicy(t *testing.T) {
 	}
 	if ev := sink.take(); len(ev) != 1 || ev[0].CredentialType != string(authz.CredStdio) {
 		t.Errorf("audit = %+v", ev)
+	}
+}
+
+// post sends one JSON-RPC request to url with the bearer token tok.
+func post(t *testing.T, url, tok, body string) (int, string) {
+	t.Helper()
+	req, _ := http.NewRequestWithContext(t.Context(), http.MethodPost, url, strings.NewReader(body))
+	req.Header.Set("Authorization", "Bearer "+tok)
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Accept", "application/json, text/event-stream")
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	b, _ := io.ReadAll(resp.Body)
+	return resp.StatusCode, string(b)
+}
+
+// TestRefusedConnections: a suspended agent's token gets agent_unsupervised on /mcp and stdio (not an invalid token),
+// and requests refused because the org has MCP off are audited, once a minute per credential (L11).
+func TestRefusedConnections(t *testing.T) {
+	mcpOffAudit = iam.NewLimiter("mcp_off_audit", 0, time.Minute) // fresh for -count > 1
+	sink := &auditSink{}
+	srv := httptest.NewServer(Handler(policyOptions(&fakeExplore{}, sink)))
+	t.Cleanup(srv.Close)
+	list := `{"jsonrpc":"2.0","id":1,"method":"tools/list"}`
+
+	if code, body := post(t, srv.URL, "sat-suspended", list); code != http.StatusForbidden || !strings.Contains(body, "agent_unsupervised") {
+		t.Errorf("suspended agent on /mcp: %d %s", code, body)
+	}
+	if err := ServeStdio(t.Context(), Options{Auth: auth.New(policyVerifier{}, nil)}, "sat-suspended", &mcp.StdioTransport{}); err == nil ||
+		!strings.Contains(err.Error(), "agent_unsupervised") {
+		t.Errorf("suspended agent on stdio: %v", err)
+	}
+
+	for range 3 {
+		if code, _ := post(t, srv.URL, "sat-off", list); code != http.StatusForbidden {
+			t.Fatalf("MCP off: %d", code)
+		}
+	}
+	post(t, srv.URL, "pat-off", list)
+	var off []audit.Event
+	for _, e := range sink.calls() {
+		if e.Outcome == audit.Denied && e.Details["reason"] == "mcp_off" {
+			off = append(off, e)
+		}
+	}
+	if len(off) != 2 || off[0].CredentialID != 2 || off[1].CredentialID != 1 || off[0].OrgID != 1 {
+		t.Errorf("MCP off audit = %+v, want one entry per credential", off)
 	}
 }

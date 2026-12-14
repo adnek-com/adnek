@@ -39,8 +39,11 @@ func (fakeActivity) Activity(_ context.Context, orgID uint32) (map[uint32]sites.
 
 type fakeEngine struct{ gotOrg uint32 }
 
-func (f *fakeEngine) Run(_ context.Context, s semantic.Scope, q semantic.Query) (*semantic.Result, error) {
+func (f *fakeEngine) Run(ctx context.Context, s semantic.Scope, q semantic.Query) (*semantic.Result, error) {
 	f.gotOrg = s.OrgID
+	if slices.Contains(q.Metrics, "revenue") { // as semantic.Engine.Run reports the classes it compiled
+		semantic.CostOf(ctx).AddClasses(semantic.ClassCommerce)
+	}
 	if len(q.Metrics) == 0 || q.Metrics[0] != "visitors" {
 		return nil, errors.Join(semantic.ErrInvalidQuery, errors.New("unknown metric"))
 	}

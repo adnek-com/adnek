@@ -95,11 +95,11 @@ func appDimensions() []Dimension {
 	app := func(id, name, desc, details string) Dimension {
 		return Dimension{ID: id, Name: name, Description: desc, Details: details + visitNote, Type: "string", Class: ClassAggregate, column: id, session: true}
 	}
-	// Type names and route templates are text of the reported error (class error_text); source, fingerprint, release
-	// and environment say where it came from.
+	// Type names, route templates, releases and environments are text the reporting code sent with the error (class
+	// error_text, as their props, errorProps); source and fingerprint are codes adnek sets.
 	exc := func(id, name, desc, details, col string) Dimension {
 		class := ClassAggregate
-		if id == "exception_type" || id == "exception_route" {
+		if id != "exception_source" && id != "exception_fingerprint" {
 			class = ClassErrorText
 		}
 		return Dimension{ID: id, Name: name, Description: desc, Details: details, Type: "string", Class: class, column: col, rows: exceptionRows}

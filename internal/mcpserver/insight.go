@@ -357,7 +357,7 @@ func (t tools) getAnomalies(ctx context.Context, req *mcp.CallToolRequest, in An
 		return nil, AnomaliesOutput{}, errors.New("from..to must be 1-366 days")
 	}
 	start := from.AddDate(0, 0, -7*weeks)
-	res, err := t.run(ctx, scope, semantic.Query{From: start.Format(time.DateOnly), To: to.Format(time.DateOnly), Timezone: tz,
+	res, err := t.run(ctx, exemptBaseline(scope, 7*weeks), semantic.Query{From: start.Format(time.DateOnly), To: to.Format(time.DateOnly), Timezone: tz,
 		Metrics: metrics, Interval: "day", Filters: in.Filters, Limit: 10000}, "anomalies")
 	if err != nil {
 		return nil, AnomaliesOutput{}, err
@@ -438,7 +438,7 @@ func (t tools) getForecast(ctx context.Context, req *mcp.CallToolRequest, in For
 	if n = int(to.Sub(from).Hours()/24) + 1; n < 28 {
 		return nil, ForecastOutput{}, errors.New("a forecast needs at least 28 days of data")
 	}
-	res, err := t.run(ctx, scope, semantic.Query{From: from.Format(time.DateOnly), To: to.Format(time.DateOnly), Timezone: tz,
+	res, err := t.run(ctx, exemptBaseline(scope, n), semantic.Query{From: from.Format(time.DateOnly), To: to.Format(time.DateOnly), Timezone: tz,
 		Metrics: []string{metric}, Interval: "day", Filters: in.Filters, Limit: 10000}, "forecast")
 	if err != nil {
 		return nil, ForecastOutput{}, err
@@ -466,7 +466,10 @@ func (t tools) getForecast(ctx context.Context, req *mcp.CallToolRequest, in For
 			Low: max(v-1.96*f.sd, 0), High: v + 1.96*f.sd})
 	}
 	if u := t.unit(metric); u == semantic.UnitCount || u == semantic.UnitCurrency {
-		out.HistoryTotal, out.Total = &hist, &total
+		out.Total = &total
+		if scope.MaxRangeDays == 0 || n <= scope.MaxRangeDays { // the history is a baseline: its sum only within max_range_days
+			out.HistoryTotal = &hist
+		}
 	}
 	return nil, out, nil
 }

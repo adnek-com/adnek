@@ -58,6 +58,8 @@ func stdioAuth(o Options, token string) func(context.Context) (*mcpauth.TokenInf
 		}
 		p, err := o.Auth.Verifier.VerifyToken(ctx, token)
 		switch {
+		case errors.Is(err, iam.ErrAgentUnsupervised): // a valid token of a suspended agent: say so, as /mcp does
+			return nil, ErrAgentUnsupervised
 		case errors.Is(err, iam.ErrUnauthenticated):
 			return nil, ErrStdioToken
 		case err != nil:

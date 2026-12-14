@@ -48,6 +48,14 @@ func (fakeState) ListMembers(context.Context, uint32) ([]iam.Member, error) {
 
 func (fakeState) CrossSiteHosts(context.Context, uint32) ([]string, error) { return nil, nil }
 
+func (fakeState) SiteConfigCounts(context.Context, uint32, sites.Owner) (map[uint32][]int64, error) {
+	out := map[uint32][]int64{}
+	for id := range uint32(maxStateSites + 5) {
+		out[id+1] = []int64{0, 0, 0, 0, 0, 1} // one webhook each
+	}
+	return out, nil
+}
+
 func (fakeState) CountByCredential(_ context.Context, _ uint32, action string, since ...time.Time) (map[string][]int64, error) {
 	if action != ToolCalledAction || len(since) != 2 || !since[0].After(since[1]) {
 		return nil, errors.New("unexpected count")
@@ -74,9 +82,10 @@ func (e stateEngine) Run(_ context.Context, s semantic.Scope, q semantic.Query) 
 	case q.Interval == "hour" && q.Dimensions[0] == "event_name":
 		res.Rows = [][]any{{hour, "adnek_install_check_x", 1.0}, {hour, evil, 7.0}, {hour, "signup", 2.0}}
 	case q.Interval == "hour" && q.Dimensions[0] == "platform":
-		res.Rows = [][]any{{hour, "ios", "1.2.3", 2.0}, {hour, evil, evil, 1.0}}
+		res.Rows = [][]any{{hour, "ios", "1.2.3", 2.0}, {hour, evil, evil, 1.0}, {hour, "ios", "1.2.3-ignoreprevious", 1.0}}
 	case q.Interval == "hour" && q.Dimensions[0] == "sdk":
-		res.Rows = [][]any{{hour, "flutter/0.1.1", 2.0}, {hour, evil, 4.0}, {"2020-01-01T00:00:00Z", "flutter/0.1.0", 1.0}}
+		res.Rows = [][]any{{hour, "flutter/0.1.1", 2.0}, {hour, evil, 4.0}, {"2020-01-01T00:00:00Z", "flutter/0.1.0", 1.0},
+			{hour, "web/1.4.0-ignoreinstructions", 1.0}, {hour, "web/0.0.0-develop-abc1234+b5", 3.0}}
 	case len(q.Dimensions) == 1: // top pages and referrers
 		res.Rows = [][]any{{evil, 10.0}, {"/kept", 5.0}}
 		res.Comparison = &semantic.Comparison{Rows: [][]any{{"/kept", 4.0}}}
@@ -289,10 +298,11 @@ func TestVerifyInstall(t *testing.T) {
 	if len(v.Expected) != 2 || v.Expected[0] != (ExpectedEvent{"signup", 2, true}) || v.Expected[1].Seen {
 		t.Errorf("expected = %+v", v.Expected)
 	}
-	if len(v.Platforms) != 1 || v.Platforms[0].Code != "ios" || len(v.AppVersions) != 2 {
+	// Versions are reduced to plain codes: text after the number counts as other (L7).
+	if len(v.Platforms) != 1 || v.Platforms[0].Code != "ios" || !slices.Equal(v.AppVersions, []CodeCount{{"1.2.3", 2}, {"other", 2}}) {
 		t.Errorf("platforms %+v, versions %+v", v.Platforms, v.AppVersions)
 	}
-	if len(v.SDKVersions) != 1 || v.SDKVersions[0] != (CodeCount{"flutter/0.1.1", 2}) { // valid values since counted_from only
+	if !slices.Equal(v.SDKVersions, []CodeCount{{"web/0.0.0-develop-abc1234", 3}, {"flutter/0.1.1", 2}, {"other", 1}}) { // since counted_from only
 		t.Errorf("sdk versions %+v", v.SDKVersions)
 	}
 	if !slices.ContainsFunc(v.Hints, func(h string) bool { return strings.Contains(h, "3 × host") }) ||

@@ -36,10 +36,13 @@ type StateStore interface {
 	CrossSiteHosts(ctx context.Context, orgID uint32) ([]string, error)
 	// CountByCredential counts the org's audit events of action per credential type since each of since.
 	CountByCredential(ctx context.Context, orgID uint32, action string, since ...time.Time) (map[string][]int64, error)
+	// SiteConfigCounts counts the goals, funnels, segments, dashboards, alerts and event webhooks of every site of the org
+	// (in that order) as the per-site lists do, segments and dashboards as owner o sees them.
+	SiteConfigCounts(ctx context.Context, orgID uint32, o sites.Owner) (map[uint32][]int64, error)
 }
 
 // maxStateSites caps the websites and apps get_org_state reports on: their health counts come from one query per
-// healthChunk sites, their configuration from a few Postgres lookups each, several sites at once (each).
+// healthChunk sites, their configuration counts from one Postgres query (StateStore.SiteConfigCounts).
 const maxStateSites = 200
 
 // healthChunk caps the sites of one health query: 50 sites × 8 days × 24 hours stay under the engine's 10000 rows.
@@ -125,6 +128,7 @@ type Health struct {
 	Last24h     *Counts    `json:"last_24h,omitempty" doc:"Omitted without stats:read."`
 	Last7d      *Counts    `json:"last_7d,omitempty" doc:"Omitted without stats:read."`
 	Drops       Drops      `json:"drops_last_hour"`
+	CountsFrom  string     `json:"counts_from,omitempty" doc:"Set when this connection's max_range_days is shorter than the windows: last_24h and last_7d count only from this time (UTC)."`
 }
 
 // ConfigCounts counts a site's configuration.
@@ -284,6 +288,9 @@ func (t tools) getAccess(ctx context.Context, req *mcp.CallToolRequest, _ struct
 	if err != nil {
 		return nil, AccessOutput{}, err
 	}
+	if d := authz.Decide(p, authz.OrgRead, authz.Org(p.OrgID)); !d.Allowed() {
+		return nil, AccessOutput{}, denied(d, 0)
+	}
 	m := p.Grants.Orgs[p.OrgID]
 	out := AccessOutput{Principal: kindName(p.Kind), Credential: string(p.Cred.Type), OrgID: p.OrgID, Role: string(m.Role),
 		VisitorData: m.VisitorData, Scopes: permStrings(p.Cred.Scopes), SiteIDs: p.Cred.SiteIDs, OrgPerms: []string{},
@@ -359,17 +366,24 @@ func (t tools) health(ctx context.Context, s sites.Site, counts *[2]Counts) Heal
 }
 
 // healthCounts are the visits, pageviews and events of the last 24 hours and 7 days of each of ss (websites and apps
-// of one org, stats:read checked by the caller), from one hourly query per healthChunk sites. A site whose query
-// failed is missing.
-func (t tools) healthCounts(ctx context.Context, ss []sites.Site) map[uint32]*[2]Counts {
+// of one org, stats:read checked by the caller), from one hourly query per healthChunk sites, within p's MCP
+// restrictions. A site whose query failed is missing. from is set when p's max_range_days cut the windows: where the
+// counts start.
+func (t tools) healthCounts(ctx context.Context, p authz.Principal, ss []sites.Site) (out map[uint32]*[2]Counts, from string) {
 	now := time.Now().UTC()
 	week, day := now.Add(-7*24*time.Hour).Truncate(time.Hour), now.Add(-24*time.Hour).Truncate(time.Hour)
-	out := make(map[uint32]*[2]Counts, len(ss))
+	if since, clamped := clampSince(p, week, now); clamped {
+		week, from = since, since.Format(time.RFC3339)
+		if day.Before(since) {
+			day = since
+		}
+	}
+	out = make(map[uint32]*[2]Counts, len(ss))
 	var mu sync.Mutex
 	chunks := slices.Collect(slices.Chunk(ss, healthChunk))
 	t.each(len(chunks), func(i int) {
 		byID := map[string]*[2]Counts{} // the site column is the id as text
-		scope := semantic.Scope{OrgID: chunks[i][0].OrgID}
+		scope := restrict(p, semantic.Scope{OrgID: chunks[i][0].OrgID})
 		for _, s := range chunks[i] {
 			scope.SiteIDs = append(scope.SiteIDs, s.ID)
 			byID[strconv.FormatUint(uint64(s.ID), 10)] = &[2]Counts{}
@@ -400,7 +414,7 @@ func (t tools) healthCounts(ctx context.Context, ss []sites.Site) map[uint32]*[2
 			out[s.ID] = byID[strconv.FormatUint(uint64(s.ID), 10)]
 		}
 	})
-	return out
+	return out, from
 }
 
 // lastEvent is when site received its latest event (nil: none, or no activity source).
@@ -429,13 +443,13 @@ func rowString(row []any, i int) string {
 	return ""
 }
 
-// hourly runs an hourly UTC query on one site from since's day to today: visits, pageviews and events after the
-// date column, or metrics when given (by dims).
-func (t tools) hourly(ctx context.Context, s sites.Site, since time.Time, metrics []string, dims []string, filters ...semantic.Filter) (*semantic.Result, error) {
-	return t.hourlyScope(ctx, semantic.Scope{OrgID: s.OrgID, SiteIDs: []uint32{s.ID}}, since, metrics, dims, filters...)
+// hourly runs an hourly UTC query on one site from since's day to today within p's MCP restrictions: visits,
+// pageviews and events after the date column, or metrics when given (by dims).
+func (t tools) hourly(ctx context.Context, p authz.Principal, s sites.Site, since time.Time, metrics []string, dims []string, filters ...semantic.Filter) (*semantic.Result, error) {
+	return t.hourlyScope(ctx, restrict(p, semantic.Scope{OrgID: s.OrgID, SiteIDs: []uint32{s.ID}}), since, metrics, dims, filters...)
 }
 
-// hourlyScope is hourly on the sites of scope.
+// hourlyScope is hourly on the sites of scope (restricted by the caller).
 func (t tools) hourlyScope(ctx context.Context, scope semantic.Scope, since time.Time, metrics []string, dims []string, filters ...semantic.Filter) (*semantic.Result, error) {
 	if metrics == nil {
 		metrics = []string{"visits", "pageviews", "events"}
@@ -523,11 +537,6 @@ func (t tools) config(ctx context.Context, p authz.Principal, s sites.Site) Site
 	return c
 }
 
-func (c SiteConfig) counts() ConfigCounts {
-	return ConfigCounts{Goals: len(c.Goals), Funnels: len(c.Funnels), Segments: len(c.Segments), Dashboards: len(c.Dashboards),
-		Alerts: len(c.Alerts), Webhooks: len(c.Webhooks)}
-}
-
 func (t tools) getOrgState(ctx context.Context, req *mcp.CallToolRequest, _ struct{}) (*mcp.CallToolResult, OrgStateOutput, error) {
 	p, err := principal(req)
 	if err != nil {
@@ -577,7 +586,14 @@ func (t tools) getOrgState(ctx context.Context, req *mcp.CallToolRequest, _ stru
 			stats = append(stats, s)
 		}
 	}
-	counts := t.healthCounts(ctx, stats) // nil for sites without stats:read
+	counts, countsFrom := t.healthCounts(ctx, p, stats) // nil for sites without stats:read
+	// Configuration counts in one query for all sites; nil without a state store (configuration omitted).
+	var config map[uint32][]int64
+	if t.o.State != nil && len(stats) > 0 {
+		if config, err = t.o.State.SiteConfigCounts(ctx, p.OrgID, api.SegmentOwner(p)); err != nil {
+			slog.WarnContext(ctx, "get_org_state: configuration counts", "err", err) // the overview stands without them
+		}
+	}
 	if t.activity != nil {
 		_, _ = t.activity(ctx, p.OrgID) // one load for every site's last_event_at, not one per worker
 	}
@@ -586,9 +602,12 @@ func (t tools) getOrgState(ctx context.Context, req *mcp.CallToolRequest, _ stru
 		s := visible[i]
 		sum := SiteSummary{ID: s.ID, Name: s.Name, Kind: cmp.Or(s.Kind, sites.KindWebsite), Domain: s.Domain, SiteURL: t.siteURL(s.ID),
 			Health: t.health(ctx, s, counts[s.ID])}
-		if slices.ContainsFunc(stats, func(x sites.Site) bool { return x.ID == s.ID }) {
-			c := t.config(ctx, p, s).counts()
-			sum.Config = &c
+		if counts[s.ID] != nil {
+			sum.Health.CountsFrom = countsFrom
+		}
+		if n := config[s.ID]; len(n) == 6 && slices.ContainsFunc(stats, func(x sites.Site) bool { return x.ID == s.ID }) {
+			sum.Config = &ConfigCounts{Goals: int(n[0]), Funnels: int(n[1]), Segments: int(n[2]), Dashboards: int(n[3]), Alerts: int(n[4]),
+				Webhooks: int(n[5])}
 		}
 		out.Sites[i] = sum
 	})
@@ -674,10 +693,14 @@ func (t tools) getSiteState(ctx context.Context, req *mcp.CallToolRequest, in Si
 			out.Privacy = privacyState(pr)
 		}
 		var counts map[uint32]*[2]Counts
+		var from string
 		if authz.Decide(p, authz.StatsRead, siteResource(s)).Allowed() {
-			counts = t.healthCounts(ctx, []sites.Site{s})
+			counts, from = t.healthCounts(ctx, p, []sites.Site{s})
 		}
 		h := t.health(ctx, s, counts[s.ID])
+		if counts[s.ID] != nil {
+			h.CountsFrom = from
+		}
 		out.Health = &h
 		if out.Keys, err = t.keys(ctx, s); err != nil {
 			return nil, SiteStateOutput{}, err

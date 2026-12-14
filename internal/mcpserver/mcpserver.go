@@ -120,8 +120,6 @@ type Options struct {
 	State StateStore
 	// Drops reads the collector's drop counts of the last hour (collector.RecentDrops); nil: reported as unavailable.
 	Drops api.DropsFunc
-	// Agents finds a service account for the mcp.tool_called entry of an agent (calls.go); nil: no agent fields.
-	Agents AgentStore
 	// BaseURL is the adnek base URL (ADNEK_BASE_URL): the tracking origin of snippets and links into the UI.
 	BaseURL string
 	// SiteParallel is how many sites get_org_state and get_digest work on at once (ADNEK_QUERY_CONCURRENCY_PER_ORG);
@@ -155,6 +153,13 @@ var errWritesOff error = deniedError("this organization's MCP policy does not al
 
 // errMCPOff answers every request while the org has MCP turned off.
 var errMCPOff = errors.New("this organization has turned MCP off; " + policyHint)
+
+// ErrAgentUnsupervised answers a suspended agent's token (iam.ErrAgentUnsupervised) on /mcp and stdio, as the REST API does.
+var ErrAgentUnsupervised = errors.New("agent_unsupervised: this agent is suspended because it has no supervisor; an owner or admin must " +
+	"assign one under Settings › AI access")
+
+// suspendedKey marks the TokenInfo of a suspended agent's token: scopeGate answers it with 403 agent_unsupervised.
+const suspendedKey = "adnek.suspended"
 
 // maxRows caps a page of query results for MCP clients (§7.8: compact results); next_cursor pages on, up to
 // maxPagedRows rows of one query (the REST limit).
@@ -260,8 +265,14 @@ func handler(o Options, readonly bool) http.Handler {
 // they cannot step up. A refused step-up call is audited (mcp.tool_called, outcome denied) through t.
 func scopeGate(c Challenger, resource string, t tools, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		p, ok := tokenPrincipal(mcpauth.TokenInfoFromContext(r.Context()))
+		ti := mcpauth.TokenInfoFromContext(r.Context())
+		if ti != nil && ti.Extra[suspendedKey] == true {
+			http.Error(w, ErrAgentUnsupervised.Error(), http.StatusForbidden)
+			return
+		}
+		p, ok := tokenPrincipal(ti)
 		if ok && !p.Policies[p.OrgID].MCPEnabled {
+			t.auditMCPOff(withClient(r.Context(), ti), p)
 			http.Error(w, errMCPOff.Error(), http.StatusForbidden)
 			return
 		}
@@ -287,7 +298,6 @@ func scopeGate(c Challenger, resource string, t tools, next http.Handler) http.H
 				authz.Covers(p.Policies[p.OrgID].MCPScopeCeiling, s.Perm) && offered(p, s) == nil {
 				perm := s.Perm
 				req := []authz.Permission{perm}
-				ti := mcpauth.TokenInfoFromContext(r.Context())
 				t.toolCalled(withClient(r.Context(), ti), ti, s.Name, msg.Params.Arguments, audit.Denied, 0, 0)
 				if c != nil {
 					w.Header().Set("WWW-Authenticate", c.InsufficientScopeChallenge(resource, req))
@@ -399,6 +409,8 @@ func verifier(a *auth.Authenticator, readonly bool) mcpauth.TokenVerifier {
 		p, _, err := a.Authenticate(r.WithContext(ctx), false)
 		var rl *iam.RateLimitError
 		switch {
+		case errors.Is(err, iam.ErrAgentUnsupervised): // a valid token of a suspended agent, no guess (not counted as one)
+			return &mcpauth.TokenInfo{Extra: map[string]any{suspendedKey: true}}, nil
 		case errors.Is(err, iam.ErrUnauthenticated), errors.Is(err, auth.ErrNoCredential), errors.As(err, &rl):
 			return nil, mcpauth.ErrInvalidToken
 		case err != nil:

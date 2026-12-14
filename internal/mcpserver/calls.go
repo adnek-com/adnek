@@ -7,7 +7,6 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
-	"log/slog"
 	"net/http"
 	"reflect"
 	"time"
@@ -138,14 +137,21 @@ func (t tools) toolCalled(ctx context.Context, ti *mcpauth.TokenInfo, name strin
 	if where.SiteID != 0 {
 		where.SiteIDs = append(where.SiteIDs, where.SiteID)
 	}
-	readRows, readBytes := semantic.CostOf(ctx).Read()
+	cost := semantic.CostOf(ctx)
+	readRows, readBytes := cost.Read()
 	details := map[string]any{"tool": name, "args_hash": t.argsHash(p.OrgID, args), "rows": rows,
 		"duration_ms": took.Milliseconds(), "via": p.Via, "read_rows": readRows, "read_bytes": readBytes}
-	if id, group, ok := t.agent(ctx, p); ok {
-		details["agent_id"], details["agent_group"] = id, group
+	if a := p.AgentAccount; a != nil && p.Kind == authz.KindServiceAccount { // set by VerifyToken for agent tokens
+		details["agent_id"], details["agent_group"] = p.ServiceAccountID, a.Group
 	}
 	if s := specs[name]; s != nil {
-		details["class"] = s.Class
+		// The classes the call read: the tool's own and those of the metrics and dimensions its queries compiled.
+		classes := []string{string(s.Class)}
+		if cost != nil {
+			cost.AddClasses(classes...)
+			classes = cost.Classes()
+		}
+		details["classes"] = classes
 		if s.write() {
 			details["args"] = redact(args, s.Redact)
 		}
@@ -158,25 +164,6 @@ func (t tools) toolCalled(ctx context.Context, ti *mcpauth.TokenInfo, name strin
 		e.SiteID = where.SiteIDs[0]
 	}
 	t.audit(ctx, p, e)
-}
-
-// AgentStore finds a service account (internal/storage/postgres).
-type AgentStore interface {
-	ServiceAccountByID(ctx context.Context, orgID uint32, id int64) (iam.ServiceAccount, error)
-}
-
-// agent returns the id and group of p's service account when it is an agent (kind agent, MCP concept §5).
-// ponytail: one primary-key lookup per agent call; carry kind and group on the principal (VerifyToken) if it shows.
-func (t tools) agent(ctx context.Context, p authz.Principal) (int64, string, bool) {
-	if p.Kind != authz.KindServiceAccount || t.o.Agents == nil {
-		return 0, "", false
-	}
-	sa, err := t.o.Agents.ServiceAccountByID(authz.WithTenant(ctx, p.OrgID), p.OrgID, p.ServiceAccountID)
-	if err != nil {
-		slog.WarnContext(ctx, "mcp.tool_called: service account", "err", err)
-		return 0, "", false
-	}
-	return sa.ID, sa.Group, sa.Kind == "agent"
 }
 
 // argsHash identifies equal arguments (keys sorted) without storing them: keyed per org when the server has an id
@@ -240,4 +227,22 @@ func principalWithRequest(ctx context.Context, p authz.Principal) authz.Principa
 		p.RequestID = rand.Text()
 	}
 	return p
+}
+
+// mcpOffAudit lets one denied mcp.tool_called entry per credential and minute through while its org has MCP off
+// (scopeGate): enough to show who keeps trying, without a client's retry loop filling the audit log.
+// ponytail: refusals within the minute are not counted; add a count to the entry if their volume matters.
+var mcpOffAudit = iam.NewLimiter("mcp_off_audit", 0, time.Minute)
+
+// auditMCPOff writes the denied entry of a request refused because p's org has MCP off, at most once a minute per
+// credential.
+func (t tools) auditMCPOff(ctx context.Context, p authz.Principal) {
+	key, _ := budgets(p)
+	if t.o.Audit == nil {
+		return
+	}
+	if _, ok := mcpOffAudit.Take(key, 1, time.Now()); ok {
+		t.audit(ctx, p, audit.Event{OrgID: p.OrgID, Action: ToolCalledAction, TargetType: "mcp_tool", Outcome: audit.Denied,
+			Details: map[string]any{"reason": "mcp_off", "via": p.Via}})
+	}
 }

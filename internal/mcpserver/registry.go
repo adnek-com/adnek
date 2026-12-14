@@ -84,8 +84,9 @@ type binder struct {
 	plan    planner // write tools (writes.go): plans a change from raw arguments, for propose
 }
 
-// bind wraps a handler method: the result is marked untrusted per ToolSpec.Untrusted (unless the handler built its own
-// result, as query does), and the row count reaches the mcp.tool_called audit entry.
+// bind wraps a handler method: the strings at ToolSpec.Untrusted paths are cleaned and the result is marked untrusted
+// (unless the handler built its own result, as query does, which cleans and marks its columns itself), and the row
+// count reaches the mcp.tool_called audit entry.
 func bind[In, Out any](h func(tools, context.Context, *mcp.CallToolRequest, In) (*mcp.CallToolResult, Out, error)) binder {
 	return binder{in: reflect.TypeFor[In](), out: reflect.TypeFor[Out](), add: func(t tools, srv *mcp.Server, s *ToolSpec) {
 		ann := s.Annotations
@@ -93,6 +94,7 @@ func bind[In, Out any](h func(tools, context.Context, *mcp.CallToolRequest, In) 
 		mcp.AddTool(srv, tool, func(ctx context.Context, req *mcp.CallToolRequest, in In) (*mcp.CallToolResult, Out, error) {
 			res, out, err := h(t, ctx, req, in)
 			if err == nil && res == nil && s.Untrusted != nil {
+				cleanUntrusted(&out, s.Untrusted)
 				res, err = untrustedResult(out, s.Untrusted)
 			}
 			noteCall(ctx, out, err)
