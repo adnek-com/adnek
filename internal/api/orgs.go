@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"net/netip"
@@ -108,7 +109,7 @@ func parseCIDRs(in []string) ([]netip.Prefix, error) {
 		if err != nil {
 			a, aerr := netip.ParseAddr(s)
 			if aerr != nil {
-				return nil, huma.Error422UnprocessableEntity("allowed_cidrs: " + s + " is not a network, e.g. 203.0.113.0/24")
+				return nil, huma.Error422UnprocessableEntity(fmt.Sprintf("allowed_cidrs: %s is not a network, e.g. 203.0.113.0/24", s))
 			}
 			p = netip.PrefixFrom(a.Unmap(), a.Unmap().BitLen())
 		}
