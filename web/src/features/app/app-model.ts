@@ -55,7 +55,7 @@ export function flutterSetup(siteId: number, origin: string) {
   adnek_flutter:
     git:
       url: https://github.com/adnek-com/adnek-flutter.git
-      ref: v0.1.0`,
+      ref: v0.1.1`,
     main: `import 'package:adnek_flutter/adnek_flutter.dart';
 
 Future<void> main() async {

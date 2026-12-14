@@ -7,29 +7,29 @@ describes wire protocol v1.
 
 ## SDKs
 
-All four SDKs speak this protocol, share method names and are at version 0.1.0. Package registries (Maven Central,
+All four SDKs speak this protocol, share method names and are at version 0.1.1. Package registries (Maven Central,
 pub.dev, npm) follow; until then install from the Git tag:
 
-| SDK | Platforms | Install (0.1.0) | Source |
+| SDK | Platforms | Install (0.1.1) | Source |
 |---|---|---|---|
-| Flutter `adnek_flutter` | iOS, Android, web, macOS, Windows, Linux (pure Dart) | `pubspec.yaml`: git dependency with `ref: v0.1.0` (below) | [adnek-flutter](https://github.com/adnek-com/adnek-flutter) |
-| Android `com.adnek:adnek-android` | Android 6+ (Kotlin, Java) | JitPack: `maven("https://jitpack.io")` and `implementation("com.github.adnek-com:adnek-android:v0.1.0")` | [adnek-android](https://github.com/adnek-com/adnek-android) |
-| iOS/macOS `Adnek` | iOS 15+, macOS 12+ (Swift) | Swift Package Manager: `https://github.com/adnek-com/adnek-ios`, from `0.1.0` | [adnek-ios](https://github.com/adnek-com/adnek-ios) |
-| React Native `@adnek/react-native` | Expo Go, Expo dev builds, bare React Native, react-native-web (pure TypeScript) | `npm install github:adnek-com/adnek-react-native#v0.1.0` plus `@react-native-async-storage/async-storage` | [adnek-react-native](https://github.com/adnek-com/adnek-react-native) |
+| Flutter `adnek_flutter` | iOS, Android, web, macOS, Windows, Linux (pure Dart) | `pubspec.yaml`: git dependency with `ref: v0.1.1` (below) | [adnek-flutter](https://github.com/adnek-com/adnek-flutter) |
+| Android `com.adnek:adnek-android` | Android 6+ (Kotlin, Java) | JitPack: `maven("https://jitpack.io")` and `implementation("com.github.adnek-com:adnek-android:v0.1.1")` | [adnek-android](https://github.com/adnek-com/adnek-android) |
+| iOS/macOS `Adnek` | iOS 15+, macOS 12+ (Swift) | Swift Package Manager: `https://github.com/adnek-com/adnek-ios`, from `0.1.1` | [adnek-ios](https://github.com/adnek-com/adnek-ios) |
+| React Native `@adnek/react-native` | Expo Go, Expo dev builds, bare React Native, react-native-web (pure TypeScript) | `npm install github:adnek-com/adnek-react-native#v0.1.1` plus `@react-native-async-storage/async-storage` | [adnek-react-native](https://github.com/adnek-com/adnek-react-native) |
 
 Each repository's README has the quick start, consent handling, what is stored on the device and the answers for
 the App Store privacy labels and Google Play's data safety form. The Android and iOS SDKs also capture native
 crashes; the Flutter and React Native SDKs capture Dart and JavaScript errors.
 
 An SDK queues events on the device and sends them in batches, at the latest when the app goes to the background, and
-retries with backoff after network errors (the Android and iOS SDKs also send as soon as the network returns). It
+retries with backoff after network errors (the Android and iOS SDKs, and the React Native SDK with NetInfo, also send as soon as the network returns). It
 persists the queue, so events survive an app restart.
 
 ### Feature × SDK
 
 A method that exists in several SDKs has the same name (in each platform's spelling) and sends the same data. Some
 features exist only where the platform offers them or where the missing ones need more work. ✓ = available,
-✗ = not available. ¹ = on the SDKs' `main` branch, released with 0.1.1.
+✗ = not available.
 
 | Feature | Android | iOS / macOS | Flutter | React Native |
 |---|---|---|---|---|
@@ -42,21 +42,21 @@ features exist only where the platform offers them or where the missing ones nee
 | `trackEvent`, `trackGoal`, `trackSearch`, `trackOutlink`, `trackDownload` | ✓ | ✓ | ✓ | ✓ |
 | `trackContentImpression`, `trackContentInteraction` | ✓ | ✓ | ✓ | ✓ |
 | `trackProductView`, `trackCartUpdate`, `trackOrder` | ✓ | ✓ | ✓ | ✓ |
-| `setDimension(key, value)` ¹ | ✓ | ✓ `setDimension(_:value:)` | ✓ | ✓ |
+| `setDimension(key, value)` | ✓ | ✓ `setDimension(_:value:)` | ✓ | ✓ |
 | `trackDeepLink(url)` | ✓ | ✓ | ✓ | ✓, also with the `Linking.getInitialURL()` promise (only React Native, because the launch link arrives asynchronously there) |
 | Install and update events | ✓ automatic | ✓ automatic | ✓ automatic | ✓ automatic |
-| Handled errors | ✓ `trackException` | ✓ `trackError` (Swift errors are `Error` values) | ✓ `trackException` | ✓ `trackException` |
+| Handled errors | ✓ `trackException` | ✓ `trackException` (`trackError` before 0.1.1, deprecated) | ✓ `trackException` | ✓ `trackException` |
 | Uncaught errors | ✓ JVM exceptions (`captureCrashes`, on by default) | ✓ Objective-C exceptions and fatal signals (`captureCrashes`, opt-in) | ✓ Dart errors (`captureErrors()`) | ✓ JavaScript errors (`captureErrors()`) |
 | Native crashes | ✓ JVM only, no NDK crashes | ✓ | ✗ only Dart errors: native crashes need a native plugin | ✗ only JavaScript errors: the package has no native code |
 | React error boundary | ✗ | ✗ | ✗ | only React Native (`AdnekErrorBoundary`), because it is a React component |
 | `setConsent`, `setOptOut`, `setUserId` | ✓ | ✓ (`setUserID`) | ✓ | ✓ |
-| Read consent and opt-out | ✗ not yet | ✓ `hasConsent`, `isOptedOut` | ✓ `hasConsent`, `optedOut`, `visitorId` | ✓ `hasConsent()`, `isOptedOut()` (asynchronous: the stored state loads asynchronously) |
-| `webViewUrl(url)` ¹ (cross-domain hand-off into a web view, consent only) | ✓ | ✓ `webViewURL(_:)` | ✓ | ✓ |
+| Read consent and opt-out | ✓ `hasConsent`, `isOptedOut` | ✓ `hasConsent`, `isOptedOut` | ✓ `hasConsent`, `optedOut`, `visitorId` | ✓ `hasConsent()`, `isOptedOut()` (asynchronous: the stored state loads asynchronously) |
+| `webViewUrl(url)` (cross-domain hand-off into a web view, consent only) | ✓ | ✓ `webViewURL(_:)` | ✓ | ✓ |
 | `flush()` | ✓ | ✓ (`async`) | ✓ | ✓ |
 | `dispose()` | ✗ | ✗ | only Flutter (tests, hot restart) | ✗ (a new `init` replaces the instance) |
 | Offline queue, batching, retries, clock correction | ✓ | ✓ | ✓ | ✓ |
-| Send when the network returns | ✓ | ✓ | ✗ needs a native plugin | ✗ not yet |
-| Network type (`app.network_type`) ¹ | ✓ | ✓ | ✗ needs a native plugin, later | ✓ with the optional `@react-native-community/netinfo` (React Native has no network API of its own) |
+| Send when the network returns | ✓ | ✓ | ✗ needs a native plugin, later | ✓ with the optional `@react-native-community/netinfo` |
+| Network type (`app.network_type`) | ✓ | ✓ | ✗ needs a native plugin, later | ✓ with the optional `@react-native-community/netinfo` (React Native has no network API of its own) |
 
 No SDK reads advertising or device ids, and none has an install referrer or uploads symbol files yet.
 
@@ -78,7 +78,7 @@ No SDK reads advertising or device ids, and none has an install referrer or uplo
      adnek_flutter:
        git:
          url: https://github.com/adnek-com/adnek-flutter.git
-         ref: v0.1.0
+         ref: v0.1.1
    ```
 
    ```dart

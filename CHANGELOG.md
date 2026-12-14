@@ -306,6 +306,10 @@ breaking changes; they are listed under **Changed** or **Removed** with what to 
 
 ### Changed
 
+- **App SDKs 0.1.1**: the Flutter setup code (after Add app, `snippet` in the API) and the install lines in
+  [docs/tracking/mobile-apps.md](docs/tracking/mobile-apps.md) pin the `v0.1.1` tags. 0.1.1 brings `setDimension`,
+  `webViewUrl`, the network type, `trackException` on iOS (`trackError` stays as a deprecated alias), the consent and
+  opt-out getters on Android and, with NetInfo, the send when the network returns on React Native.
 - **Matomo-compatible endpoint: `cdt` older than 24 hours is dropped.** A request whose `cdt` lies more than 24 hours
   back is now dropped (reason `stale`, still `202`) instead of being stored at the time it arrives. This affects
   replays of web server logs with Matomo's `import_logs.py`, which sends each line's time as `cdt`: only lines of the
