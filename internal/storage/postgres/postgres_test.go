@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"io/fs"
 	"math"
 	"regexp"
@@ -12,6 +13,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/adnek-com/adnek/internal/sites"
 )
@@ -120,5 +123,14 @@ func TestFeatureChecksMatchCode(t *testing.T) {
 		if !slices.Equal(g, w) {
 			t.Errorf("%s allows %v, code has %v: add a migration with the full list", name, g, w)
 		}
+	}
+}
+
+// A check constraint the code does not know about (I-25: switching on a feature the database check lacked) is a 422
+// with the constraint's name, not a 500.
+func TestSiteWriteErrCheckViolation(t *testing.T) {
+	err := siteWriteErr(fmt.Errorf("update: %w", &pgconn.PgError{Code: "23514", ConstraintName: "sites_features_check"}))
+	if !errors.Is(err, sites.ErrInvalidSite) || !strings.Contains(err.Error(), "sites_features_check") {
+		t.Errorf("siteWriteErr = %v, want ErrInvalidSite naming the check", err)
 	}
 }

@@ -74,7 +74,9 @@ func (db *DB) DeleteSite(ctx context.Context, orgID, siteID uint32) error {
 }
 
 // siteWriteErr maps the unique domain index to sites.ErrSiteExists, the tracking host exclusion constraint to
-// sites.ErrTrackingHostTaken and an unknown org to ErrNotFound.
+// sites.ErrTrackingHostTaken, a check constraint to sites.ErrInvalidSite with its name (a value the code accepts
+// but the database does not, e.g. a feature its check lacks: the 422 says which, not a bare 500) and an unknown org
+// to ErrNotFound.
 func siteWriteErr(err error) error {
 	var pgErr *pgconn.PgError
 	switch {
@@ -82,6 +84,8 @@ func siteWriteErr(err error) error {
 		return sites.ErrSiteExists
 	case errors.As(err, &pgErr) && pgErr.Code == "23P01" && pgErr.ConstraintName == "sites_tracking_host_org_excl":
 		return sites.ErrTrackingHostTaken
+	case errors.As(err, &pgErr) && pgErr.Code == "23514":
+		return fmt.Errorf("%w: the database refused the value (check %s); are all migrations applied?", sites.ErrInvalidSite, pgErr.ConstraintName)
 	}
 	return mapErr(err)
 }
