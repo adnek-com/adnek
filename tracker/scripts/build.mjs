@@ -6,10 +6,14 @@ import { fileURLToPath } from 'node:url'
 import { build } from 'esbuild'
 
 // The tracker sends web/<version> as sdk (src/tracker.ts): VERSION as for the web UI (Makefile, Dockerfile), else dev.
-// The collector keeps versions that start with a digit, so a build name (develop-abc1234, dev) becomes 0.0.0-<name>.
-const version = process.env.VERSION || 'dev'
+// The collector keeps versions that start with a digit and fit 32 characters with web/, so a build name
+// (develop-abc1234, dev) becomes 0.0.0-<name>, a commit id (CI image builds) its first 7 characters, and the result
+// is cut to 28.
+const version = (process.env.VERSION || 'dev').replace(/^([0-9a-f]{7})[0-9a-f]{33}$/, '$1')
 const define = {
-  __ADNEK_SDK__: JSON.stringify(`web/${/^\d/.test(version) ? version : `0.0.0-${version}`}`),
+  __ADNEK_SDK__: JSON.stringify(
+    `web/${(/^\d/.test(version) ? version : `0.0.0-${version}`).slice(0, 28)}`,
+  ),
 }
 
 for (const [entry, out] of [
