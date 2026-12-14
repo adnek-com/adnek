@@ -85,7 +85,9 @@ An autonomous AI agent gets its own service account of kind `agent`, one per age
 [Connect an agent](api-and-mcp.md#connecting-autonomous-agents) under Settings › Security › AI access. On top of a
 service account it has:
 
-- a **role of at most Analyst** (Viewer, Analyst or Member with site access), never Admin or Owner;
+- a **role of at most Analyst** (Viewer or Analyst), never Admin or Owner. The websites and apps it may read are not
+  granted to the account but set on its token (`site_ids`, chosen in *Connect an agent*: all or selected ones), which
+  narrows the role to them;
 - a **supervisor**: an active member whose own role covers everything the agent's role grants (an Analyst agent needs an
   Analyst, Admin or Owner);
 - an optional **group** label (e.g. `paperclip`), so an agent group is visible and revocable as a unit;
