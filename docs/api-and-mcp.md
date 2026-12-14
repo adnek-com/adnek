@@ -343,6 +343,13 @@ an agent's tokens (fresh sign-in) or of one of your own connected apps (others' 
 `DELETE /api/v1/orgs/{org_id}/oauth-grants/{id}` (`tokens:manage`), `POST /api/v1/orgs/{org_id}/ai-access/revoke-all`
 (`tokens:manage` and `service_accounts:manage`, session only), and `grant_id` on the audit log.
 
+*Edit…* on an agent changes its supervisor, group and allowed networks (fresh sign-in; `PATCH
+/api/v1/orgs/{org_id}/service-accounts/{id}` with `supervisor_user_id`, `group`, `allowed_cidrs`, where `[]` allows any
+network). An agent whose supervisor left the organization, was disabled or no longer holds the agent's role is
+**suspended** ([details](sso-and-users.md#agents)): AI access shows *Suspended – no supervisor* and the list endpoint
+`unsupervised: true`; its token is refused over REST with `403` and problem type `agent_unsupervised`, and on `/mcp`
+and over stdio like an invalid token, until an owner or admin assigns a supervisor with *Assign a supervisor…*.
+
 ## Command-line client (`adnek` CLI)
 
 The `adnek` binary is also a client for the REST API of any instance: no database access, just a URL and a token

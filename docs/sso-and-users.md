@@ -87,7 +87,7 @@ service account it has:
 
 - a **role of at most Analyst** (Viewer, Analyst or Member with site access), never Admin or Owner;
 - a **supervisor**: an active member whose own role covers everything the agent's role grants (an Analyst agent needs an
-  Analyst, Admin or Owner). AI access flags an agent whose supervisor's account was deleted;
+  Analyst, Admin or Owner);
 - an optional **group** label (e.g. `paperclip`), so an agent group is visible and revocable as a unit;
 - optional **allowed networks** (`allowed_cidrs`): its tokens are rejected from any other address, as seen through
   `ADNEK_TRUSTED_PROXIES`, and in local stdio mode, which has no address;
@@ -96,6 +96,20 @@ service account it has:
 
 Agents and their tokens are created in a browser session with a fresh sign-in, like every service account; the creation is
 audited with group, supervisor and networks.
+
+Owners and admins change an agent's group, supervisor and allowed networks under AI access (*Edit…* on the agent, or
+`PATCH /api/v1/orgs/{org_id}/service-accounts/{id}`), with a fresh sign-in and the same rules as on creation; an
+empty list of networks allows any. Changes are audited as `service_account.updated`.
+
+**An agent without a supervisor is suspended.** When its supervisor is removed from the organization, disabled, deleted,
+or given a role that no longer covers the agent's, the agent's tokens are refused with `403 agent_unsupervised` (REST)
+or as an invalid token (MCP, stdio) until an owner or admin assigns a new supervisor; AI access shows it as
+*Suspended – no supervisor* with *Assign a supervisor…*. Enabling the supervisor again or giving back the role also
+lifts it. Nothing is revoked: the tokens work again as soon as a supervisor answers for the agent. Removing a member lists
+the agents they supervised (`unsupervised_agents` in the response) and the removal dialog offers to hand them to another
+member first. Suspensions caused by a member change are audited as `service_account.suspended` (with the reason
+`member_removed`, `member_disabled` or `member_role_changed`), a new supervisor that lifts one as
+`service_account.resumed`. Agents created without a supervisor before supervisors were required are suspended too.
 
 ## Single sign-on (OIDC and SAML)
 

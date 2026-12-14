@@ -61,6 +61,15 @@ breaking changes; they are listed under **Changed** or **Removed** with what to 
   tokens of at most 90 days; *never expires* only where the organization allows non-expiring tokens, marked with a
   permanent warning. New endpoints: `GET`/`DELETE /api/v1/orgs/{org_id}/oauth-grants[/{id}]`,
   `POST /api/v1/orgs/{org_id}/ai-access/revoke-all`; the audit log filters by `grant_id`. Postgres migration 00109.
+- **Agents without a supervisor are suspended; edit an agent** ([docs/sso-and-users.md](docs/sso-and-users.md#agents)): when an
+  agent's supervisor is removed, disabled, deleted or given a role that no longer covers the agent's, the agent's tokens
+  are refused (REST: `403 agent_unsupervised`; `/mcp` and stdio: invalid token) until an owner or admin assigns a new
+  supervisor. AI access shows *Suspended – no supervisor* with *Assign a supervisor…*, and *Edit…* changes an agent's
+  supervisor, group and allowed networks (fresh sign-in, same rules as creating; `PATCH
+  /api/v1/orgs/{org_id}/service-accounts/{id}` with `supervisor_user_id`, `group`, `allowed_cidrs`). Removing a member
+  lists the agents they supervised (`unsupervised_agents`) and the dialog offers to hand them to another member first;
+  service accounts list `unsupervised`. Audited as `service_account.suspended` (reason `member_removed`,
+  `member_disabled`, `member_role_changed`) and `service_account.resumed`.
 - **Audit log for configuration changes**: creating, changing and deleting goals, funnels, segments, calculated
   metrics and dashboards (also duplicating one) is now audited (`goal.*`, `funnel.*`, `segment.*`,
   `calculated_metric.*`, `dashboard.*` with `created`, `updated`, `deleted`), with the object's name, whether through
@@ -374,6 +383,9 @@ breaking changes; they are listed under **Changed** or **Removed** with what to 
 
 ### Changed
 
+- **Agents without a supervisor stop working**: an agent service account with no supervisor, for example one created
+  with adnek 0.0.1, is now suspended; assign a supervisor under Settings › Security › AI access to let it work again.
+  `allowed_cidrs: []` on creation now means any network (it used to reject every address).
 - **Deleting a website, app or group needs a browser session with a fresh sign-in** (breaking for API users).
   `DELETE /api/v1/sites/{id}` is now a sensitive operation like deleting the organization: API tokens and OAuth
   clients get `403 session_required` even with `sites:delete`, and a session whose sign-in is older than 10 minutes
