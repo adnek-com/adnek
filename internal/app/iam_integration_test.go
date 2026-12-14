@@ -416,7 +416,7 @@ func TestIAMEndToEnd(t *testing.T) {
 		"createInvitation":          map[string]any{"email": "x@b.example", "role": "viewer"},
 		"createServiceAccount":      map[string]any{"name": "x", "role": "viewer"},
 		"createServiceAccountToken": map[string]any{"name": "x", "scopes": []string{"stats:read"}},
-		"updatePolicies":            map[string]any{"mfa_required": true, "session_idle_minutes": 60, "session_max_hours": 24, "token_max_days": 30, "allow_non_expiring_tokens": false, "mcp_enabled": true, "mcp_write_enabled": false},
+		"updatePolicies":            map[string]any{"mfa_required": true, "session_idle_minutes": 60, "session_max_hours": 24, "token_max_days": 30, "allow_non_expiring_tokens": false, "mcp_enabled": true, "mcp_scope_ceiling": []string{"stats:read"}},
 		"addPasskey":                map[string]any{"state": "x", "credential": map[string]any{}, "name": "x"},
 		"deleteSite":                map[string]any{"confirm_name": "Site A"},
 		"updateSegment":             map[string]any{"name": "x"},
@@ -660,6 +660,9 @@ func TestIAMEndToEnd(t *testing.T) {
 	s.must(http.StatusOK, s.do(pat, http.MethodPost, "/api/v1/query", q)) // admin has TOTP
 	pol["mfa_required"] = false
 	s.must(http.StatusOK, s.do(a, http.MethodPut, policyPath, pol))
+	sat := cred{bearer: s.must(http.StatusCreated, s.do(a, http.MethodPost, fmt.Sprintf("/api/v1/orgs/%d/service-accounts/%d/tokens", orgA, sa),
+		map[string]any{"name": "mcp", "scopes": []string{"stats:read"}})).str("token")}
+	mcpPolicyEndToEnd(t, s, a, pat, sat, policyPath, pol)
 
 	// --- Per-org idle timeout (§5.5): inactivity in org A beyond its idle minutes -> 401 reauth_required there only.
 	pol["session_idle_minutes"] = 15

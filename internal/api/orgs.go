@@ -88,19 +88,23 @@ func saInfo(sa iam.ServiceAccount) ServiceAccountInfo {
 
 // PolicyFields are the P1 org policy fields (§4.9 org_policies).
 type PolicyFields struct {
-	MFARequired            bool `json:"mfa_required" doc:"Members need a passkey or authenticator app; their tokens answer 403 mfa_required until they enrol"`
-	SessionIdleMinutes     int  `json:"session_idle_minutes" minimum:"15" maximum:"43200" doc:"Idle timeout for this organization"`
-	SessionMaxHours        int  `json:"session_max_hours" minimum:"1" maximum:"720" doc:"Re-authentication after this many hours"`
-	TokenMaxDays           int  `json:"token_max_days" minimum:"1" maximum:"3650" doc:"Maximum token lifetime"`
-	AllowNonExpiringTokens bool `json:"allow_non_expiring_tokens" doc:"Service tokens may never expire"`
-	MCPEnabled             bool `json:"mcp_enabled" doc:"MCP clients may connect"`
-	MCPWriteEnabled        bool `json:"mcp_write_enabled" required:"false" doc:"MCP write tools (create_annotation) are listed and callable, for every client type (OAuth, personal and service tokens); OAuth clients may be granted write scopes. Default off; omitted in a PUT = off."`
+	MFARequired            bool     `json:"mfa_required" doc:"Members need a passkey or authenticator app; their tokens answer 403 mfa_required until they enrol"`
+	SessionIdleMinutes     int      `json:"session_idle_minutes" minimum:"15" maximum:"43200" doc:"Idle timeout for this organization"`
+	SessionMaxHours        int      `json:"session_max_hours" minimum:"1" maximum:"720" doc:"Re-authentication after this many hours"`
+	TokenMaxDays           int      `json:"token_max_days" minimum:"1" maximum:"3650" doc:"Maximum token lifetime"`
+	AllowNonExpiringTokens bool     `json:"allow_non_expiring_tokens" doc:"Service tokens may never expire"`
+	MCPEnabled             bool     `json:"mcp_enabled" doc:"MCP clients may connect, with any credential: OAuth, personal and service tokens, stdio"`
+	MCPScopeCeiling        []string `json:"mcp_scope_ceiling" required:"false" nullable:"false" doc:"The most any MCP client may do, whatever its credential (OAuth, personal or service token, stdio): permission strings, hierarchy-aware like token scopes, e.g. stats:read (reports), visits:read (visitor-level data), config:write (goals, funnels, segments, dashboards, annotations), sites:create, sites:manage, alerts:write, members:read, audit:read. New organizations: [stats:read]. Omitted in a PUT = unchanged."`
 }
 
 func policyFields(p authz.OrgPolicy) PolicyFields {
+	ceiling := make([]string, len(p.MCPScopeCeiling))
+	for i, c := range p.MCPScopeCeiling {
+		ceiling[i] = string(c)
+	}
 	return PolicyFields{MFARequired: p.MFARequired, SessionIdleMinutes: p.SessionIdleMinutes, SessionMaxHours: p.SessionMaxHours,
 		TokenMaxDays: p.TokenMaxDays, AllowNonExpiringTokens: p.AllowNonExpiringTokens, MCPEnabled: p.MCPEnabled,
-		MCPWriteEnabled: p.MCPWriteEnabled}
+		MCPScopeCeiling: ceiling}
 }
 
 // roleDescriptions are the role picker texts (§3.1).
@@ -740,13 +744,27 @@ func registerOrgs(api huma.API, h *handlers) {
 		}
 		b := in.Body
 		pol := authz.OrgPolicy{MFARequired: b.MFARequired, SessionIdleMinutes: b.SessionIdleMinutes, SessionMaxHours: b.SessionMaxHours,
-			TokenMaxDays: b.TokenMaxDays, AllowNonExpiringTokens: b.AllowNonExpiringTokens, MCPEnabled: b.MCPEnabled,
-			MCPWriteEnabled: b.MCPWriteEnabled}
+			TokenMaxDays: b.TokenMaxDays, AllowNonExpiringTokens: b.AllowNonExpiringTokens, MCPEnabled: b.MCPEnabled}
+		for _, c := range b.MCPScopeCeiling {
+			pol.MCPScopeCeiling = append(pol.MCPScopeCeiling, authz.Permission(c))
+		}
+		if b.MCPScopeCeiling == nil { // omitted: unchanged
+			cur, err := h.o.IAM.Policy(ctx, in.OrgID)
+			if err != nil {
+				return nil, iamError(ctx, err)
+			}
+			pol.MCPScopeCeiling = cur.MCPScopeCeiling
+		}
 		if err := h.o.IAM.UpdatePolicy(ctx, p, in.OrgID, pol); err != nil {
 			return nil, iamError(ctx, err)
 		}
-		h.audit(ctx, audit.Event{OrgID: in.OrgID, Action: "policy.changed", Details: map[string]any{"policy": b}})
-		return &PolicyOutput{Body: b}, nil
+		saved, err := h.o.IAM.Policy(ctx, in.OrgID)
+		if err != nil {
+			return nil, iamError(ctx, err)
+		}
+		out := policyFields(saved)
+		h.audit(ctx, audit.Event{OrgID: in.OrgID, Action: "policy.changed", Details: map[string]any{"policy": out}})
+		return &PolicyOutput{Body: out}, nil
 	})
 }
 

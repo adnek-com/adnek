@@ -3,7 +3,6 @@ package authz
 import (
 	"context"
 	"slices"
-	"strings"
 	"sync/atomic"
 	"time"
 )
@@ -69,10 +68,12 @@ type OrgPolicy struct {
 	SessionMaxHours        int // 0 = no org-specific absolute timeout
 	TokenMaxDays           int
 	AllowNonExpiringTokens bool
-	MCPEnabled             bool
-	MCPWriteEnabled        bool // P2
-	MCPVisitorData         bool // P2
-	AIEnabled              bool // P3
+	// MCPEnabled and MCPScopeCeiling apply to everything that runs over MCP (Principal.Via == ViaMCP), whatever the
+	// credential, and to OAuth grants: MCP off, or a permission the ceiling does not cover (Covers), is
+	// Forbidden(policy). Visitor data over MCP = visits:read in the ceiling; a write = its permission or config:write.
+	MCPEnabled      bool
+	MCPScopeCeiling []Permission
+	AIEnabled       bool // P3
 
 	// SSO enforcement for the principal's user, filled per user by the grant loader: the org
 	// requires SSO, the user's email domain is verified by the org and the user is not an owner (owners are the
@@ -82,9 +83,17 @@ type OrgPolicy struct {
 	SSOLastLogin       time.Time
 }
 
+// Via is the surface a request came through; the zero value is the REST API and the web UI.
+type Via string
+
+// ViaMCP is the MCP server (/mcp over HTTP and adnek mcp --stdio): the org's MCP policy applies on top of the
+// credential (Decide step 5), for every credential type.
+const ViaMCP Via = "mcp"
+
 // Principal is the authenticated caller (§4.2).
 type Principal struct {
 	Kind             Kind
+	Via              Via
 	UserID           int64
 	ServiceAccountID int64
 	StaffPrincipal   string
@@ -229,6 +238,13 @@ func Decide(p Principal, perm Permission, r Resource, flags ...Flag) Decision {
 		return deny(Forbidden, ReasonVisitorData)
 	}
 
+	// 5a. MCP policy (everything over MCP, stdio included, and OAuth grants): mcp_enabled and the MCP scope ceiling.
+	// Checked before the scopes, so what the org does not allow over MCP is not offered for a step-up either.
+	pol := p.Policies[r.OrgID]
+	if (p.Via == ViaMCP || p.Cred.Type == CredOAuth) && (!pol.MCPEnabled || !Covers(pol.MCPScopeCeiling, perm)) {
+		return deny(Forbidden, ReasonPolicy)
+	}
+
 	// 4. credential scopes ∩ role. IAM, billing, ingest etc. are never available to OAuth clients.
 	if p.Cred.Type == CredOAuth && !OAuthGrantable(perm) {
 		return deny(Forbidden, ReasonPolicy)
@@ -238,16 +254,7 @@ func Decide(p Principal, perm Permission, r Resource, flags ...Flag) Decision {
 		return deny(InsufficientScope, "")
 	}
 
-	// 5. org policy.
-	pol := p.Policies[r.OrgID]
-	if p.Cred.Type == CredOAuth {
-		if isWrite(perm) && !pol.MCPWriteEnabled {
-			return deny(Forbidden, ReasonPolicy)
-		}
-		if perm == VisitsRead && !pol.MCPVisitorData {
-			return deny(Forbidden, ReasonPolicy)
-		}
-	}
+	// 5b. other org policies.
 	if p.Cred.Type == CredAssistant && !pol.AIEnabled {
 		return deny(Forbidden, ReasonPolicy)
 	}
@@ -356,8 +363,6 @@ func mustLookup(p Permission) row {
 	r, _ := lookup(p)
 	return r
 }
-
-func isWrite(p Permission) bool { return !strings.HasSuffix(string(p), ":read") }
 
 type ctxKey struct{}
 

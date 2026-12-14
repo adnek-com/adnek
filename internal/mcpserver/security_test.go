@@ -119,7 +119,7 @@ func (oauthVerifier) VerifyToken(_ context.Context, tok string) (authz.Principal
 	default:
 		return authz.Principal{}, iam.ErrUnauthenticated
 	}
-	p.Policies = map[uint32]authz.OrgPolicy{1: {MCPEnabled: true}}
+	p.Policies = testPolicies
 	return p, nil
 }
 

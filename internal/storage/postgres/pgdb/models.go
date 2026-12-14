@@ -450,6 +450,7 @@ type OrgPolicy struct {
 	SsoEnforced             bool
 	SsoTokenReauthDays      int32
 	McpWriteEnabled         bool
+	McpScopeCeiling         []string
 }
 
 type PendingSiteDeletion struct {

@@ -407,7 +407,7 @@ func (db *DB) UpdateOrgPolicy(ctx context.Context, orgID uint32, p authz.OrgPoli
 	n, err := db.q.UpdateOrgPolicy(ctx, pgdb.UpdateOrgPolicyParams{
 		OrgID: oid, MfaRequired: p.MFARequired, SessionIdleMinutes: int32(p.SessionIdleMinutes), SessionMaxHours: int32(p.SessionMaxHours), //nolint:gosec // bounded by iam
 		TokenMaxDays: int32(p.TokenMaxDays), AllowNonExpiringTokens: p.AllowNonExpiringTokens, McpEnabled: p.MCPEnabled, //nolint:gosec // bounded by iam
-		McpWriteEnabled: p.MCPWriteEnabled,
+		McpScopeCeiling: strs(p.MCPScopeCeiling),
 		UpdatedBy:       nullID(updatedBy),
 	})
 	return one("update policy", n, err)

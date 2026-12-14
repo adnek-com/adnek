@@ -40,7 +40,7 @@ type visitsVerifier struct{}
 func (visitsVerifier) VerifyToken(context.Context, string) (authz.Principal, error) {
 	return authz.Principal{Kind: authz.KindServiceAccount, ServiceAccountID: 5, OrgID: 1,
 		Cred:   authz.Credential{Type: authz.CredServiceToken, ID: 10, Scopes: []authz.Permission{authz.StatsRead, authz.VisitsRead}},
-		Grants: authz.Grants{Orgs: map[uint32]authz.Membership{1: {Role: authz.RoleAdmin, VisitorData: true}}}}, nil
+		Grants: authz.Grants{Orgs: map[uint32]authz.Membership{1: {Role: authz.RoleAdmin, VisitorData: true}}}, Policies: testPolicies}, nil
 }
 
 func (visitsVerifier) AuthenticateSession(context.Context, string) (authz.Principal, iam.Session, error) {

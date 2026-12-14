@@ -110,12 +110,12 @@ DELETE FROM login_attempts WHERE token_hash = $1;
 
 -- name: OrgPolicy :one
 SELECT org_id, mfa_required, session_idle_minutes, session_max_hours, token_max_days, allow_non_expiring_tokens, mcp_enabled,
-       mcp_write_enabled
+       mcp_scope_ceiling
 FROM org_policies WHERE org_id = $1;
 
 -- name: UserOrgPolicies :many
 SELECT p.org_id, p.mfa_required, p.session_idle_minutes, p.session_max_hours, p.token_max_days,
-       p.allow_non_expiring_tokens, p.mcp_enabled, p.mcp_write_enabled
+       p.allow_non_expiring_tokens, p.mcp_enabled, p.mcp_scope_ceiling
 FROM adnek_user_org_policies($1) p;
 
 -- name: AddMembership :exec
@@ -352,7 +352,7 @@ DELETE FROM service_accounts WHERE org_id = $1 AND id = $2;
 
 -- name: UpdateOrgPolicy :execrows
 UPDATE org_policies SET mfa_required = $2, session_idle_minutes = $3, session_max_hours = $4, token_max_days = $5,
-    allow_non_expiring_tokens = $6, mcp_enabled = $7, mcp_write_enabled = $8, updated_at = now(),
+    allow_non_expiring_tokens = $6, mcp_enabled = $7, mcp_scope_ceiling = $8, updated_at = now(),
     updated_by = sqlc.narg(updated_by)
 WHERE org_id = $1;
 

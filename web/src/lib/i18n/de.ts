@@ -949,11 +949,26 @@ export const de: Catalog = {
   'Off is safer: expiring tokens limit the damage of a leak.':
     'Aus ist sicherer: Ablaufende Tokens begrenzen den Schaden eines Lecks.',
   'Allow MCP connections': 'MCP-Verbindungen erlauben',
-  'Members can connect AI assistants like Claude to read reports. Each connection asks for their consent.':
-    'Mitglieder können KI-Assistenten wie Claude zum Lesen von Berichten verbinden. Jede Verbindung fragt nach ihrer Zustimmung.',
-  'Allow MCP write tools': 'MCP-Schreibwerkzeuge erlauben',
-  'AI assistants and tokens with a write scope may add annotations. Off: MCP is read-only for everyone.':
-    'KI-Assistenten und Tokens mit Schreibrecht dürfen Anmerkungen anlegen. Aus: MCP ist für alle nur lesend.',
+  'AI assistants like Claude can connect, with a member’s consent or an API token. Off: no MCP access at all.':
+    'KI-Assistenten wie Claude können sich verbinden, mit Zustimmung eines Mitglieds oder mit einem API-Token. Aus: kein MCP-Zugriff.',
+  'What AI clients may do': 'Was KI-Clients dürfen',
+  'The most any MCP connection may do, through a member’s consent or an API token. Consents and tokens can only narrow it.':
+    'Das Höchste, was eine MCP-Verbindung darf, ob per Zustimmung eines Mitglieds oder per API-Token. Zustimmungen und Tokens können es nur einschränken.',
+  'Aggregated reports, goals, funnels and insights.':
+    'Zusammengefasste Berichte, Ziele, Funnels und Erkenntnisse.',
+  'Visitor data': 'Besucherdaten',
+  'Visits log, visitor profiles and recordings. They reach the AI provider of the client.':
+    'Besuchsprotokoll, Besucherprofile und Aufnahmen. Sie gelangen zum KI-Anbieter des Clients.',
+  Configuration: 'Konfiguration',
+  'Set up websites': 'Websites einrichten',
+  'Add websites and apps and change their settings.':
+    'Websites und Apps hinzufügen und ihre Einstellungen ändern.',
+  'Alerts & webhooks': 'Alerts & Webhooks',
+  'Alerts, scheduled reports and webhooks send data out.':
+    'Alerts, geplante Berichte und Webhooks senden Daten nach außen.',
+  'Organization state': 'Org-Zustand',
+  'Members and the audit log.': 'Mitglieder und das Audit-Log.',
+  Nothing: 'Nichts',
   Expired: 'Abgelaufen',
   '1 day': '1 Tag',
   'Token management': 'Token-Verwaltung',

@@ -70,7 +70,7 @@ func renderMatrix() string {
 		oauth := sessionUser(RoleOwner, false)
 		oauth.OrgID = org1
 		oauth.Cred = Credential{Type: CredOAuth, Scopes: []Permission{r.perm}}
-		oauth.Policies = map[uint32]OrgPolicy{org1: {MCPWriteEnabled: true, MCPVisitorData: true}}
+		oauth.Policies = map[uint32]OrgPolicy{org1: {MCPEnabled: true, MCPScopeCeiling: []Permission{r.perm}}}
 		cells = append(cells, map[bool]string{true: "✓", false: "–"}[Decide(oauth, r.perm, resFor(r)).Allowed()])
 		fmt.Fprintf(&b, "| `%s` | %s | %s |\n", r.perm, r.level, strings.Join(cells, " | "))
 	}
@@ -274,6 +274,7 @@ func TestDecideRules(t *testing.T) {
 	oauth := func(scopes ...Permission) Principal {
 		p := sessionUser(RoleOwner, false)
 		p.OrgID, p.Cred = org1, Credential{Type: CredOAuth, Scopes: scopes}
+		p.Policies = map[uint32]OrgPolicy{org1: {MCPEnabled: true, MCPScopeCeiling: []Permission{StatsRead}}}
 		return p
 	}
 	for _, tt := range []struct {
@@ -281,8 +282,8 @@ func TestDecideRules(t *testing.T) {
 		perm Permission
 		why  string
 	}{
-		{oauth(ConfigWrite), GoalsWrite, ReasonPolicy},    // mcp_write_enabled off
-		{oauth(VisitsRead), VisitsRead, ReasonPolicy},     // mcp_visitor_data off
+		{oauth(ConfigWrite), GoalsWrite, ReasonPolicy},    // not in the MCP ceiling
+		{oauth(VisitsRead), VisitsRead, ReasonPolicy},     // not in the MCP ceiling
 		{oauth(MembersRead), MembersRead, ReasonPolicy},   // never via OAuth
 		{oauth(IngestWrite), IngestWrite, ReasonPolicy},   // never via OAuth
 		{oauth(SharesManage), SharesManage, ReasonPolicy}, // never via OAuth

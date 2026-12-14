@@ -2069,7 +2069,7 @@ function usePolicyGroup<K extends keyof Policy>(
   const [saving, setSaving] = useState(false)
   const set = (p: Partial<Pick<Policy, K>>) => setForm((f) => ({ ...f, ...p }))
   const group = useDirtyGroup(name, {
-    dirty: keys.some((k) => form[k] !== saved[k]),
+    dirty: keys.some((k) => JSON.stringify(form[k]) !== JSON.stringify(saved[k])), // arrays by value
     invalid: keys.some(
       (k) => k in LIMITS && outOfRange(k as NumberKey, form[k] as unknown as number),
     ),
@@ -2213,7 +2213,7 @@ function PolicyForm({ org, saved }: { org: MeOrg; saved: Policy }) {
     saved,
     persist,
   )
-  const ai = usePolicyGroup(t('AI and MCP'), ['mcp_enabled', 'mcp_write_enabled'], saved, persist)
+  const ai = usePolicyGroup(t('AI and MCP'), ['mcp_enabled', 'mcp_scope_ceiling'], saved, persist)
   const active = (members.data ?? []).filter((m) => !m.disabled)
   const without = active.filter((m) => !m.mfa)
   const selfWithout = me?.user && !me.user.totp && !me.user.passkeys
@@ -2321,24 +2321,91 @@ function PolicyForm({ org, saved }: { org: MeOrg; saved: Policy }) {
           id="policy-mcp"
           label={t('Allow MCP connections')}
           description={t(
-            'Members can connect AI assistants like Claude to read reports. Each connection asks for their consent.',
+            'AI assistants like Claude can connect, with a member’s consent or an API token. Off: no MCP access at all.',
           )}
           checked={ai.form.mcp_enabled}
           onChange={(v) => ai.set({ mcp_enabled: v })}
           readOnly={readOnly}
         />
-        <PolicySwitch
-          id="policy-mcp-write"
-          label={t('Allow MCP write tools')}
-          description={t(
-            'AI assistants and tokens with a write scope may add annotations. Off: MCP is read-only for everyone.',
-          )}
-          checked={!!ai.form.mcp_write_enabled}
-          onChange={(v) => ai.set({ mcp_write_enabled: v })}
+        <McpCeiling
+          value={ai.form.mcp_scope_ceiling ?? []}
+          onChange={(mcp_scope_ceiling) => ai.set({ mcp_scope_ceiling })}
           readOnly={readOnly}
         />
         {actions(ai.group)}
       </Group>
     </FormPage>
+  )
+}
+
+/** Areas of the MCP scope ceiling in the order shown; a tick adds the area's permissions, untick removes them. */
+const MCP_AREAS = [
+  { id: 'reports', perms: ['stats:read'] },
+  { id: 'visitors', perms: ['visits:read'] },
+  { id: 'config', perms: ['config:write'] },
+  { id: 'sites', perms: ['sites:create', 'sites:manage'] },
+  { id: 'alerts', perms: ['alerts:write'] },
+  { id: 'org', perms: ['members:read', 'audit:read'] },
+] as const
+const MCP_ORDER: string[] = MCP_AREAS.flatMap((a) => a.perms)
+
+/** The org's MCP scope ceiling as one tick per area. Visitor data includes reports (visits:read covers stats:read). */
+function McpCeiling({
+  value,
+  onChange,
+  readOnly,
+}: {
+  value: string[]
+  onChange: (v: string[]) => void
+  readOnly: boolean
+}) {
+  const text: Record<(typeof MCP_AREAS)[number]['id'], [string, string]> = {
+    reports: [t('Reports'), t('Aggregated reports, goals, funnels and insights.')],
+    visitors: [
+      t('Visitor data'),
+      t('Visits log, visitor profiles and recordings. They reach the AI provider of the client.'),
+    ],
+    config: [t('Configuration'), t('Goals, funnels, segments, dashboards and annotations.')],
+    sites: [t('Set up websites'), t('Add websites and apps and change their settings.')],
+    alerts: [t('Alerts & webhooks'), t('Alerts, scheduled reports and webhooks send data out.')],
+    org: [t('Organization state'), t('Members and the audit log.')],
+  }
+  const has = (p: string) =>
+    value.includes(p) || (p === 'stats:read' && value.includes('visits:read'))
+  const set = (perms: readonly string[], on: boolean) => {
+    const next = on ? [...value, ...perms] : value.filter((p) => !perms.includes(p))
+    const rank = (p: string) => (MCP_ORDER.includes(p) ? MCP_ORDER.indexOf(p) : MCP_ORDER.length)
+    onChange([...new Set(next)].sort((a, b) => rank(a) - rank(b)))
+  }
+  const label = t('What AI clients may do')
+  const description = t(
+    'The most any MCP connection may do, through a member’s consent or an API token. Consents and tokens can only narrow it.',
+  )
+  if (readOnly) {
+    const on = MCP_AREAS.filter((a) => a.perms.every(has)).map((a) => text[a.id][0])
+    return (
+      <Row label={label} description={description}>
+        <Value>{on.length ? on.join(', ') : t('Nothing')}</Value>
+      </Row>
+    )
+  }
+  return (
+    <Row label={label} description={description} stacked>
+      <div className="flex flex-col">
+        {MCP_AREAS.map((a) => (
+          <CheckRow
+            key={a.id}
+            id={`policy-mcp-${a.id}`}
+            label={text[a.id][0]}
+            description={text[a.id][1]}
+            checked={a.perms.every(has)}
+            disabled={a.id === 'reports' && value.includes('visits:read')}
+            onChange={(on) =>
+              set(a.id === 'visitors' && on ? ['stats:read', ...a.perms] : a.perms, on)
+            }
+          />
+        ))}
+      </div>
+    </Row>
   )
 }

@@ -186,10 +186,7 @@ func (t tools) setErrorGroupState(ctx context.Context, req *mcp.CallToolRequest,
 	if err != nil {
 		return nil, sites.ErrorGroupState{}, err
 	}
-	s := list[0]
-	if !p.Policies[s.OrgID].MCPWriteEnabled {
-		return nil, sites.ErrorGroupState{}, errWritesOff
-	}
+	s := list[0] // the MCP scope ceiling was checked with the permission (authz.Decide, Via = mcp)
 	st := sites.ErrorGroupState{OrgID: s.OrgID, SiteID: s.ID, Fingerprint: in.Fingerprint, State: in.State,
 		ResolvedInRelease: strings.TrimSpace(in.ResolvedInRelease), IgnoreCount: in.IgnoreCount, Note: strings.TrimSpace(in.Note), UpdatedBy: p.UserID}
 	if in.IgnoredUntil != "" {

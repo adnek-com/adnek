@@ -391,6 +391,34 @@ func TestIAMHandlers(t *testing.T) {
 		if m := h.expect(http.StatusOK, h.do(owner, http.MethodPut, pp, pol)); m["token_max_days"] != 30.0 {
 			t.Errorf("policy = %v", m)
 		}
+		// The MCP scope ceiling: [stats:read] for a new org, stored without duplicates, unknown permissions refused,
+		// omitted = unchanged; like mcp_enabled it needs the owner's step-up.
+		if c := fmt.Sprint(pol["mcp_scope_ceiling"]); c != "[stats:read]" {
+			t.Errorf("new org ceiling = %s", c)
+		}
+		pol["mcp_scope_ceiling"] = []string{"visits:read", "config:write", "visits:read"}
+		if m := h.expect(http.StatusOK, h.do(owner, http.MethodPut, pp, pol)); fmt.Sprint(m["mcp_scope_ceiling"]) != "[visits:read config:write]" {
+			t.Errorf("ceiling = %v", m)
+		}
+		pol["mcp_scope_ceiling"] = []string{"bogus:perm"}
+		h.expect(http.StatusUnprocessableEntity, h.do(owner, http.MethodPut, pp, pol))
+		delete(pol, "mcp_scope_ceiling")
+		if m := h.expect(http.StatusOK, h.do(owner, http.MethodPut, pp, pol)); fmt.Sprint(m["mcp_scope_ceiling"]) != "[visits:read config:write]" {
+			t.Errorf("ceiling omitted = %v", m)
+		}
+		if _, err := h.db.Pool.Exec(h.ctx, `UPDATE sessions SET auth_time = now() - interval '1 hour'`); err != nil {
+			t.Fatal(err)
+		}
+		pol["mcp_scope_ceiling"], pol["mcp_enabled"] = []string{"stats:read"}, false
+		if m := h.expect(http.StatusUnauthorized, h.do(owner, http.MethodPut, pp, pol)); m["type"] != "reauth_required" {
+			t.Errorf("policy change with a stale session = %v", m)
+		}
+		owner = session(h.do(owner, http.MethodPost, "/api/v1/auth/reauth", map[string]any{"password": pw}))
+		pol["mcp_enabled"] = true
+		h.expect(http.StatusOK, h.do(owner, http.MethodPut, pp, pol))
+		if _, err := h.db.Pool.Exec(h.ctx, `UPDATE sessions SET auth_time = now()`); err != nil { // the other sessions below
+			t.Fatal(err)
+		}
 		// Service accounts created by the admin are disabled when the admin is removed (or reassigned).
 		sa := h.expect(http.StatusCreated, h.do(adminS, http.MethodPost, h.orgPath("/service-accounts"), map[string]any{"name": "bot", "role": "viewer"}))
 		h.expect(http.StatusUnprocessableEntity, h.do(owner, http.MethodDelete, h.orgPath("/members/%d?reassign_to=%d", admin.ID, v.ID), nil))

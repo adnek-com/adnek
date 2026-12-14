@@ -630,7 +630,7 @@ releases as untrusted text.
 
 **MCP:** `list_error_groups` (groups sorted by events, with first and last seen and source: "what broke since the
 last deploy?"; `filters` and `segment_id` as in `query`), `get_exception` (one group with its stack trace) and `set_error_group_state` (a write tool, available
-when MCP write tools are allowed, [MCP](../api-and-mcp.md#mcp-connect-claude-chatgpt-and-other-ai-clients)). Error
+when the organization's MCP policy includes Configuration, [MCP](../api-and-mcp.md#mcp-connect-claude-chatgpt-and-other-ai-clients)). Error
 types, messages, stacks, routes and releases come from your visitors' browsers and are marked as untrusted text for
 the AI client.
 

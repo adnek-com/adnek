@@ -78,9 +78,9 @@ semantic layer as the UI. Tools (a test keeps this list in step with the code):
   `get_heatmap` (most-clicked elements and scroll reach of a page, [heatmaps](tracking/heatmaps.md)), `get_bots`
   (crawlers and other bots by category, bot and page), `get_ai_traffic` (AI referrals, agents, fetches and crawlers), `get_forms` and `get_media` (form and media analytics),
   `list_recordings` (metadata of [session recordings](tracking/recordings.md) with their visits, never the recording
-  itself; needs `visits:read`, and for OAuth connections the organization's MCP visitor-data policy), `list_visits`,
+  itself; needs `visits:read`, also in the organization's MCP policy, see below), `list_visits`,
   `get_visit` and `get_visitor_profile` (the visits log, one visit with its actions, a visitor or user profile; the same
-  `visits:read`, visitor-log and visitor-data-policy rules, every call audited), `list_dashboards` (dashboards with their
+  `visits:read`, visitor-log and MCP policy rules, every call audited), `list_dashboards` (dashboards with their
   widget queries), `list_alerts` and `list_scheduled_reports` (without recipients or channels), `list_orders`
   (ecommerce orders), `get_subscriptions` (the subscriptions report). A `query`,
   `run_funnel`, `get_paths` or `get_experiments` call that
@@ -94,13 +94,27 @@ semantic layer as the UI. Tools (a test keeps this list in step with the code):
   contact links, minus existing goals). Cohorts and paths are `get_retention` and `get_paths`;
 - write: `create_annotation` (shared notes need `annotations:write` or `config:write`), `set_error_group_state` (resolve,
   ignore or reopen an error group; `annotations:write` or `config:write`). Write tools are listed and
-  callable only while an org owner has turned on **Allow MCP write tools** (Settings › Security › Security policies ›
-  AI and MCP, API `mcp_write_enabled`); that applies to every client, OAuth connections and personal or service
-  tokens alike. Off (the default), MCP is read-only for everyone. That switch, the write scope on the token or
-  OAuth grant (unticked by default on the consent screen) and an audit entry per write are the human controls;
-  there is no per-call confirmation prompt (annotations and error states are low-impact, visible and easy to undo).
+  callable only while the organization's MCP policy includes **Configuration** (see below); by default MCP is
+  read-only for everyone. The policy, the write scope on the token or OAuth grant (unticked by default on the consent
+  screen) and an audit entry per write are the human controls; there is no per-call confirmation prompt (annotations
+  and error states are low-impact, visible and easy to undo).
 
-It accepts two kinds of credentials:
+**Organization MCP policy.** Two settings bound every MCP connection of an organization, whatever its credential
+(OAuth connection, personal or service token, local stdio): Settings › Security › Security policies › AI and MCP, API
+`GET`/`PUT /api/v1/orgs/{org_id}/policies`. Changing them needs `security:manage` (owners) in a browser session with a
+fresh sign-in, and is audited as `policy.changed`.
+
+- **Allow MCP connections** (`mcp_enabled`, default on). Off, `/mcp` answers personal and service tokens with `403`
+  and OAuth tokens with `401`, and `adnek mcp --stdio` does not start.
+- **What AI clients may do** (`mcp_scope_ceiling`, a list of permissions, hierarchy-aware like token scopes). Each
+  tick in the UI adds permissions: Reports `stats:read` (the default), Visitor data `visits:read`, Configuration
+  `config:write` (goals, funnels, segments, dashboards, annotations, error group states), Set up websites
+  `sites:create` and `sites:manage`, Alerts & webhooks `alerts:write`, Organization state `members:read` and
+  `audit:read` (the last three have no MCP tools yet). A tool whose permission the ceiling does not cover is not
+  listed and answers a policy error; the OAuth consent screen offers only scopes inside it. The ceiling only narrows:
+  the role and the token's scopes still apply. A `PUT` without `mcp_scope_ceiling` leaves it unchanged.
+
+The MCP server accepts two kinds of credentials:
 
 - **OAuth 2.1** (clients with MCP authorization support, e.g. Claude and ChatGPT connectors): enter only the URL
   `https://analytics.example.com/mcp`. The client discovers adnek's authorization server from the `401` answer,
@@ -183,8 +197,9 @@ curl -s https://analytics.example.com/mcp -H "Authorization: Bearer adks_..." \
 **Local stdio mode.** On a machine with access to adnek's databases (the server itself, or a container of the same
 image), `adnek mcp --stdio` serves the same tools on stdin/stdout for clients that launch a local command. It reads
 the usual `ADNEK_*` database settings and needs `ADNEK_TOKEN`, a personal or service token: database access alone
-grants nothing, the token is checked on every request and its scopes, role, site restriction, organization policies,
-expiry and audit apply exactly as over HTTP. It runs no migrations or background jobs and logs to stderr.
+grants nothing, the token is checked on every request and its scopes, role, site restriction, organization policies
+(the MCP policy included), expiry and audit apply exactly as over HTTP; the audit log names the credential type
+`stdio`. It runs no migrations or background jobs and logs to stderr.
 
 ```json
 {

@@ -74,10 +74,10 @@ func TestErrorGroupTools(t *testing.T) {
 	}
 	store := &fakeStates{}
 	srv := httptest.NewServer(Handler(Options{Sites: fakeSites{1: {{ID: 1, OrgID: 1, Timezone: "Europe/Berlin"}}}, Engine: &fakeEngine{},
-		Auth: auth.New(writeVerifier{}, nil), ErrorGroups: groups, Exception: exc, ErrorStates: store}))
+		Auth: auth.New(policyVerifier{}, nil), ErrorGroups: groups, Exception: exc, ErrorStates: store}))
 	t.Cleanup(srv.Close)
 
-	cs := connect(t, srv.URL, "pat")
+	cs := connect(t, srv.URL, "pat-read")
 	res, text := call(t, cs, "list_error_groups", map[string]any{"site_id": 1, "from": "2026-12-01", "to": "2026-12-07", "env": "production",
 		"filters": []map[string]any{{"dimension": "country", "op": "eq", "values": []string{"DE"}}}})
 	if cols, _ := res.Meta["io.adnek/untrusted_columns"].([]any); res.IsError || len(cols) != 5 || !strings.Contains(text, `"events":4`) {
@@ -96,12 +96,12 @@ func TestErrorGroupTools(t *testing.T) {
 		t.Errorf("unknown segment: %v %s", res.IsError, text)
 	}
 
-	// set_error_group_state is a write tool: off with the org's MCP write policy off, then validated, stored and audited.
+	// set_error_group_state is a write tool: refused while the org's MCP scope ceiling lacks annotations:write, then validated, stored and audited.
 	args := map[string]any{"site_id": 1, "fingerprint": "0123456789abcdef", "state": "ignored", "ignore_count": 5}
-	if res, text := call(t, cs, "set_error_group_state", args); !res.IsError || !strings.Contains(text, "not enabled MCP write tools") {
+	if res, text := call(t, cs, "set_error_group_state", args); !res.IsError || !strings.Contains(text, "MCP policy") {
 		t.Errorf("write policy off: %v %s", res.IsError, text)
 	}
-	on := connect(t, srv.URL, "pat-on")
+	on := connect(t, srv.URL, "pat-write")
 	if res, text := call(t, on, "set_error_group_state", args); res.IsError || !strings.Contains(text, `"state":"ignored"`) {
 		t.Fatalf("set_error_group_state = %v %s", res.IsError, text)
 	}
@@ -130,9 +130,9 @@ func (f *fakeStates) SetErrorGroupState(_ context.Context, s sites.ErrorGroupSta
 func TestListErrorGroupsRange(t *testing.T) {
 	eng := semantic.NewEngine(nil, semantic.DefaultCatalog(), time.Second) // never queried
 	srv := httptest.NewServer(Handler(Options{Sites: fakeSites{1: {{ID: 1, OrgID: 1, Timezone: "UTC"}}}, Engine: &fakeEngine{},
-		Auth: auth.New(writeVerifier{}, nil), ErrorGroups: eng.ErrorGroups}))
+		Auth: auth.New(policyVerifier{}, nil), ErrorGroups: eng.ErrorGroups}))
 	t.Cleanup(srv.Close)
-	res, text := call(t, connect(t, srv.URL, "pat"), "list_error_groups", map[string]any{"site_id": 1, "from": "2010-01-01", "to": "2026-12-07"})
+	res, text := call(t, connect(t, srv.URL, "pat-read"), "list_error_groups", map[string]any{"site_id": 1, "from": "2010-01-01", "to": "2026-12-07"})
 	if !res.IsError || !strings.Contains(text, "range must not exceed 3660 days") {
 		t.Errorf("list_error_groups = %v %s", res.IsError, text)
 	}
@@ -142,9 +142,9 @@ func TestListErrorGroupsRange(t *testing.T) {
 func TestListErrorGroupsVisitorLevel(t *testing.T) {
 	eng := semantic.NewEngine(nil, semantic.DefaultCatalog(), time.Second) // never queried
 	srv := httptest.NewServer(Handler(Options{Sites: fakeSites{1: {{ID: 1, OrgID: 1, Timezone: "UTC"}}}, Engine: &fakeEngine{},
-		Auth: auth.New(writeVerifier{}, nil), ErrorGroups: eng.ErrorGroups}))
+		Auth: auth.New(policyVerifier{}, nil), ErrorGroups: eng.ErrorGroups}))
 	t.Cleanup(srv.Close)
-	res, text := call(t, connect(t, srv.URL, "pat"), "list_error_groups", map[string]any{"site_id": 1, "from": "2026-12-01", "to": "2026-12-07",
+	res, text := call(t, connect(t, srv.URL, "pat-read"), "list_error_groups", map[string]any{"site_id": 1, "from": "2026-12-01", "to": "2026-12-07",
 		"filters": []map[string]any{{"dimension": "user_id", "op": "eq", "values": []string{"abc"}}}})
 	if !res.IsError || !strings.Contains(text, "visits:read") {
 		t.Errorf("list_error_groups = %v %s", res.IsError, text)

@@ -5953,10 +5953,10 @@ export interface components {
         PolicyFields: {
             /** @description Service tokens may never expire */
             allow_non_expiring_tokens: boolean;
-            /** @description MCP clients may connect */
+            /** @description MCP clients may connect, with any credential: OAuth, personal and service tokens, stdio */
             mcp_enabled: boolean;
-            /** @description MCP write tools (create_annotation) are listed and callable, for every client type (OAuth, personal and service tokens); OAuth clients may be granted write scopes. Default off; omitted in a PUT = off. */
-            mcp_write_enabled?: boolean;
+            /** @description The most any MCP client may do, whatever its credential (OAuth, personal or service token, stdio): permission strings, hierarchy-aware like token scopes, e.g. stats:read (reports), visits:read (visitor-level data), config:write (goals, funnels, segments, dashboards, annotations), sites:create, sites:manage, alerts:write, members:read, audit:read. New organizations: [stats:read]. Omitted in a PUT = unchanged. */
+            mcp_scope_ceiling?: string[];
             /** @description Members need a passkey or authenticator app; their tokens answer 403 mfa_required until they enrol */
             mfa_required: boolean;
             /**

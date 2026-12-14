@@ -276,7 +276,7 @@ func policy(r pgdb.OrgPolicyRow) authz.OrgPolicy {
 	return authz.OrgPolicy{
 		MFARequired: r.MfaRequired, SessionIdleMinutes: int(r.SessionIdleMinutes), SessionMaxHours: int(r.SessionMaxHours),
 		TokenMaxDays: int(r.TokenMaxDays), AllowNonExpiringTokens: r.AllowNonExpiringTokens, MCPEnabled: r.McpEnabled,
-		MCPWriteEnabled: r.McpWriteEnabled,
+		MCPScopeCeiling: perms(r.McpScopeCeiling),
 	}
 }
 

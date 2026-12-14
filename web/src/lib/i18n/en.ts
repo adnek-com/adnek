@@ -946,11 +946,26 @@ export const en = {
   'Off is safer: expiring tokens limit the damage of a leak.':
     'Off is safer: expiring tokens limit the damage of a leak.',
   'Allow MCP connections': 'Allow MCP connections',
-  'Members can connect AI assistants like Claude to read reports. Each connection asks for their consent.':
-    'Members can connect AI assistants like Claude to read reports. Each connection asks for their consent.',
-  'Allow MCP write tools': 'Allow MCP write tools',
-  'AI assistants and tokens with a write scope may add annotations. Off: MCP is read-only for everyone.':
-    'AI assistants and tokens with a write scope may add annotations. Off: MCP is read-only for everyone.',
+  'AI assistants like Claude can connect, with a member’s consent or an API token. Off: no MCP access at all.':
+    'AI assistants like Claude can connect, with a member’s consent or an API token. Off: no MCP access at all.',
+  'What AI clients may do': 'What AI clients may do',
+  'The most any MCP connection may do, through a member’s consent or an API token. Consents and tokens can only narrow it.':
+    'The most any MCP connection may do, through a member’s consent or an API token. Consents and tokens can only narrow it.',
+  'Aggregated reports, goals, funnels and insights.':
+    'Aggregated reports, goals, funnels and insights.',
+  'Visitor data': 'Visitor data',
+  'Visits log, visitor profiles and recordings. They reach the AI provider of the client.':
+    'Visits log, visitor profiles and recordings. They reach the AI provider of the client.',
+  Configuration: 'Configuration',
+  'Set up websites': 'Set up websites',
+  'Add websites and apps and change their settings.':
+    'Add websites and apps and change their settings.',
+  'Alerts & webhooks': 'Alerts & webhooks',
+  'Alerts, scheduled reports and webhooks send data out.':
+    'Alerts, scheduled reports and webhooks send data out.',
+  'Organization state': 'Organization state',
+  'Members and the audit log.': 'Members and the audit log.',
+  Nothing: 'Nothing',
   Expired: 'Expired',
   '1 day': '1 day',
   'Token management': 'Token management',

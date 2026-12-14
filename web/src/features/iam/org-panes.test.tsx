@@ -111,6 +111,7 @@ const POLICY: api.Policy = {
   token_max_days: 90,
   allow_non_expiring_tokens: false,
   mcp_enabled: true,
+  mcp_scope_ceiling: ['stats:read'],
 }
 
 function renderPane(ui: React.ReactNode, url = '/', seed: [unknown[], unknown][] = []) {
@@ -353,16 +354,29 @@ describe('Security policies', () => {
     await waitFor(() => expect(screen.queryByRole('button', { name: 'Save changes' })).toBeNull())
   })
 
-  it('turns on MCP write tools', async () => {
+  it('sets the MCP scope ceiling by area', async () => {
     vi.mocked(api.updatePolicy).mockImplementation(async (_, p) => p)
     renderPane(<PoliciesPane />)
     const user = userEvent.setup()
-    const write = await screen.findByRole('switch', { name: /Allow MCP write tools/ })
-    expect(write).not.toBeChecked()
-    await user.click(write)
+    const reports = await screen.findByRole('checkbox', { name: 'Reports' })
+    expect(reports).toBeChecked()
+    expect(screen.getByRole('checkbox', { name: 'Visitor data' })).not.toBeChecked()
+    await user.click(screen.getByRole('checkbox', { name: 'Visitor data' }))
+    expect(reports).toBeDisabled() // visitor data includes reports
+    await user.click(screen.getByRole('checkbox', { name: 'Configuration' }))
+    await user.click(screen.getByRole('checkbox', { name: 'Organization state' }))
     await user.click(screen.getByRole('button', { name: 'Save changes' }))
     await waitFor(() =>
-      expect(api.updatePolicy).toHaveBeenCalledWith(7, { ...POLICY, mcp_write_enabled: true }),
+      expect(api.updatePolicy).toHaveBeenCalledWith(7, {
+        ...POLICY,
+        mcp_scope_ceiling: [
+          'stats:read',
+          'visits:read',
+          'config:write',
+          'members:read',
+          'audit:read',
+        ],
+      }),
     )
   })
 

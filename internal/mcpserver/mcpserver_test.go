@@ -59,6 +59,9 @@ func (f fakeSites) SitesByIDs(_ context.Context, ids []uint32) ([]sites.Site, er
 	return out, nil
 }
 
+// testPolicies: org 1 allows MCP, with visitor data and configuration changes in its MCP scope ceiling.
+var testPolicies = map[uint32]authz.OrgPolicy{1: {MCPEnabled: true, MCPScopeCeiling: []authz.Permission{authz.VisitsRead, authz.ConfigWrite}}}
+
 // testVerifier resolves the test tokens: service tokens of org 1 (role admin).
 type testVerifier struct{}
 
@@ -70,7 +73,7 @@ func (testVerifier) VerifyToken(_ context.Context, tok string) (authz.Principal,
 	}
 	return authz.Principal{Kind: authz.KindServiceAccount, ServiceAccountID: 5, OrgID: 1,
 		Cred:   authz.Credential{Type: authz.CredServiceToken, ID: 10, Scopes: scopes},
-		Grants: authz.Grants{Orgs: map[uint32]authz.Membership{1: {Role: authz.RoleAdmin}}}}, nil
+		Grants: authz.Grants{Orgs: map[uint32]authz.Membership{1: {Role: authz.RoleAdmin}}}, Policies: testPolicies}, nil
 }
 
 func (testVerifier) AuthenticateSession(context.Context, string) (authz.Principal, iam.Session, error) {

@@ -395,10 +395,24 @@ func TestConformance(t *testing.T) {
 			d.Scopes[2].Default || d.DefaultDuration != 30 {
 			t.Errorf("details = %s", b)
 		}
-		// config:write is not grantable while mcp_write_enabled is off (P2): the decision refuses it.
+		// config:write is not grantable while the org's MCP scope ceiling lacks it: the decision refuses it.
 		b, _ = json.Marshal(oauth.Decision{Request: q.Encode(), Approve: true, OrgID: e.org, Scopes: []authz.Permission{authz.ConfigWrite}})
 		if resp, m := e.do(t, http.MethodPost, "/oauth/authorize/decision", string(b), true); resp.StatusCode != http.StatusBadRequest {
 			t.Errorf("config:write decision = %d %v", resp.StatusCode, m)
+		}
+		// With config:write in the ceiling it is offered.
+		if _, err := e.db.Pool.Exec(e.ctx, `UPDATE org_policies SET mcp_scope_ceiling = '{stats:read,config:write}' WHERE org_id = $1`, e.org); err != nil {
+			t.Fatal(err)
+		}
+		_, m = e.do(t, http.MethodGet, "/oauth/authorize/details?"+q.Encode(), "", true)
+		b, _ = json.Marshal(m)
+		d = oauth.ConsentDetails{}
+		_ = json.Unmarshal(b, &d)
+		if len(d.Orgs) != 1 || !slices.Contains(d.Orgs[0].Scopes, authz.ConfigWrite) {
+			t.Errorf("details with config:write in the ceiling = %s", b)
+		}
+		if _, err := e.db.Pool.Exec(e.ctx, `UPDATE org_policies SET mcp_scope_ceiling = '{stats:read}' WHERE org_id = $1`, e.org); err != nil {
+			t.Fatal(err)
 		}
 	})
 
@@ -422,8 +436,19 @@ func TestConformance(t *testing.T) {
 		if resp := e.mcp(t, at, "stats:read"); resp.StatusCode != http.StatusOK {
 			t.Errorf("mcp = %d", resp.StatusCode)
 		}
-		// Scope challenge: stats:read token on a write permission the user holds → 403 with the scope to add.
+		// A write outside the org's MCP scope ceiling ([stats:read]) is a policy denial, never a step-up.
+		if resp := e.mcp(t, at, "goals:write"); resp.StatusCode != http.StatusOK || resp.Header.Get("WWW-Authenticate") != "" {
+			t.Errorf("goals:write outside the ceiling = %d %v", resp.StatusCode, resp.Header)
+		}
+		// Scope challenge: stats:read token on a write permission the user holds and the ceiling allows → 403 with the
+		// scope to add.
+		if _, err := e.db.Pool.Exec(e.ctx, `UPDATE org_policies SET mcp_scope_ceiling = '{stats:read,config:write}' WHERE org_id = $1`, e.org); err != nil {
+			t.Fatal(err)
+		}
 		resp := e.mcp(t, at, "goals:write")
+		if _, err := e.db.Pool.Exec(e.ctx, `UPDATE org_policies SET mcp_scope_ceiling = '{stats:read}' WHERE org_id = $1`, e.org); err != nil {
+			t.Fatal(err)
+		}
 		cs, _ := oauthex.ParseWWWAuthenticate(resp.Header.Values("WWW-Authenticate"))
 		if resp.StatusCode != http.StatusForbidden || len(cs) != 1 || cs[0].Params["error"] != "insufficient_scope" || cs[0].Params["scope"] != "goals:write" ||
 			cs[0].Params["resource_metadata"] != e.base+"/.well-known/oauth-protected-resource/mcp" {

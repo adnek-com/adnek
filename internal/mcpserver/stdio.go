@@ -9,6 +9,7 @@ import (
 	mcpauth "github.com/modelcontextprotocol/go-sdk/auth"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/adnek-com/adnek/internal/authz"
 	"github.com/adnek-com/adnek/internal/iam"
 )
 
@@ -62,7 +63,11 @@ func stdioAuth(o Options, token string) func(context.Context) (*mcpauth.TokenInf
 		case err != nil:
 			slog.ErrorContext(ctx, "token lookup failed", "err", err)
 			return nil, errors.New("token lookup failed")
+		case !p.Policies[p.OrgID].MCPEnabled:
+			return nil, errMCPOff
 		}
+		// The org's MCP policy applies (authz.Decide); the audit names the stdio credential.
+		p.Via, p.Cred.Type = authz.ViaMCP, authz.CredStdio
 		return &mcpauth.TokenInfo{UserID: strconv.FormatInt(p.Cred.ID, 10), Extra: map[string]any{principalKey: p}}, nil
 	}
 }

@@ -200,7 +200,9 @@ func (t tools) createAnnotation(ctx context.Context, req *mcp.CallToolRequest, i
 		return nil, sites.Annotation{}, err
 	}
 	s := list[0]
-	if !p.Policies[s.OrgID].MCPWriteEnabled {
+	// A private note needs only stats:read, but it is still a change: like a shared one it needs annotations:write in
+	// the org's MCP scope ceiling (Decide checked the ceiling for perm).
+	if !authz.Covers(p.Policies[s.OrgID].MCPScopeCeiling, authz.AnnotationsWrite) {
 		return nil, sites.Annotation{}, errWritesOff
 	}
 	a := sites.Annotation{OrgID: s.OrgID, SiteID: s.ID, Day: in.Day, EndDay: in.EndDay, Note: in.Note, Visibility: vis, Owner: api.SegmentOwner(p)}

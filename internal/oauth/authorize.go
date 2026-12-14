@@ -374,16 +374,10 @@ func heldIn(p authz.Principal, org uint32) []authz.Permission {
 	return held
 }
 
-// grantable reports whether scope may be granted in an org: the user holds everything it implies, and the org
-// policy allows visitor data and writes for OAuth clients (§3.4 step 5).
+// grantable reports whether scope may be granted in an org: the user holds everything it implies, and the org's MCP
+// scope ceiling covers it (visitor data and writes only where the owner allowed them, §3.4 step 5).
 func grantable(held []authz.Permission, pol authz.OrgPolicy, scope authz.Permission) bool {
-	if !authz.OAuthGrantable(scope) || !authz.HeldBy(held, scope) {
-		return false
-	}
-	if scope == authz.VisitsRead && !pol.MCPVisitorData {
-		return false
-	}
-	return !isWriteScope(scope) || pol.MCPWriteEnabled
+	return authz.OAuthGrantable(scope) && authz.HeldBy(held, scope) && authz.Covers(pol.MCPScopeCeiling, scope)
 }
 
 // Decision is the body of POST /oauth/authorize/decision.

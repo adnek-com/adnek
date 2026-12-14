@@ -21,7 +21,7 @@ breaking changes; they are listed under **Changed** or **Removed** with what to 
   [docs/tracking/mobile-apps.md](docs/tracking/mobile-apps.md) lists which SDK has which method.
 - **MCP read parity and deterministic insights** ([docs/api-and-mcp.md](docs/api-and-mcp.md#mcp-connect-claude-chatgpt-and-other-ai-clients)).
   New read tools mirror the REST reads of the web UI with the same access checks: `list_visits`, `get_visit`,
-  `get_visitor_profile` (visitor or user id; `visits:read`, the visitor log and the MCP visitor-data policy, audited
+  `get_visitor_profile` (visitor or user id; `visits:read`, also in the MCP scope ceiling, and the visitor log, audited
   as `visits.read`), `list_dashboards`, `list_alerts`, `list_scheduled_reports` (without recipients or channels),
   `list_orders` and `get_subscriptions`. Insight tools compute statistics, no language model: `get_timeseries` (with
   the previous period or year), `get_anomalies` (the median and MAD band of unusual alerts, per day), `get_forecast`
@@ -432,6 +432,9 @@ breaking changes; they are listed under **Changed** or **Removed** with what to 
 
 ### Removed
 
+- `mcp_write_enabled` on `GET`/`PUT /api/v1/orgs/{org_id}/policies` and the **Allow MCP write tools** switch,
+  replaced by the MCP scope ceiling (see Security). What to do: send `mcp_scope_ceiling` instead
+  (`["stats:read", "config:write"]` for the old `true`); a `PUT` that still sends `mcp_write_enabled` is rejected.
 - `POST /api/v1/rollups` and `PATCH /api/v1/rollups/{id}`. What to do: create a group with
   `POST /api/v1/sites {"kind": "group", …}` and change it with `PATCH /api/v1/sites/{id}`.
 - The organization's default site type (`default_site_profile` on organizations, in `updateOrg` and in
@@ -445,6 +448,20 @@ breaking changes; they are listed under **Changed** or **Removed** with what to 
 
 ### Security
 
+- **The organization's MCP policy now binds every credential, not only OAuth connections.** Personal and service
+  tokens on `/mcp` and `adnek mcp --stdio` (now audited with the credential type `stdio`) are refused while
+  **Allow MCP connections** (`mcp_enabled`) is off (`403` on `/mcp`; stdio does not start), and every MCP tool call
+  needs its permission in the new MCP scope ceiling (`mcp_scope_ceiling`, Settings › Security › Security policies ›
+  AI and MCP: Reports, Visitor data, Configuration, Set up websites, Alerts & webhooks, Organization state). Before,
+  a token with `visits:read` got visitor-level data over MCP whatever the organization had decided, and the
+  documented visitor-data switch for OAuth did not exist. The ceiling defaults to `[stats:read]`; PostgreSQL migration
+  00103 gives organizations that had MCP write tools on `[stats:read, config:write]`, so their writes keep working.
+  Changing `mcp_enabled` or the ceiling needs an owner (`security:manage`) with a fresh sign-in.
+  **Upgrade note (breaking):** personal or service tokens and stdio setups that read visitor-level data over MCP
+  (`list_visits`, `get_visit`, `get_visitor_profile`, `list_recordings`, visitor-level dimensions in `query`) now
+  get a policy error. What to do: an owner ticks **Visitor data** under AI and MCP (API: add `visits:read` to
+  `mcp_scope_ceiling`). The REST API is not affected
+  ([API and MCP](docs/api-and-mcp.md#mcp-connect-claude-chatgpt-and-other-ai-clients)).
 - PostgreSQL row-level security now fails closed: every request runs scoped to the one organization it is
   authorized on, and a query without that scope sees no tenant rows (it saw every row before). Lookups that run before
   the organization is known (credentials, invitation and share links, a site's organization, SSO sign-in) go
