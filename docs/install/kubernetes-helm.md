@@ -99,12 +99,12 @@ for 1 GiB, set under `all.env` or `components.<name>.env`) and give each NATS no
   unsupported input above `ratio`; bot, DNT and consent drops are expected and not counted), `queryRejections`
   (more than `threshold` analytics queries refused with `429` in 15 min) and `orgMismatch` (queued events whose
   organization does not match their website or app: forged queue messages, critical).
-- **GeoIP without a volume:** `geoip.download.enabled=true` adds an init container (the adnek image,
-  `adnek geoip download`) to every pod with the worker role. It downloads this month's DB-IP City Lite file (last
-  month's early in the month) into an emptyDir and points `ADNEK_GEOIP_PATH` at it; the pod does not start while both
-  downloads fail. It needs HTTPS to `download.db-ip.com` (with `networkPolicy.egress` the chart opens 443 for those
-  pods). Pods keep the file they started with: restart the worker monthly
-  (`kubectl rollout restart deploy/<release>-worker`) to pick up DB-IP's new file. DB-IP Lite is
+- **GeoIP without a volume:** `geoip.download.enabled=true` gives every pod with the worker role an emptyDir and sets
+  `ADNEK_GEOIP_URL` and `ADNEK_GEOIP_PATH`: the worker starts at once without geo, downloads this month's DB-IP City
+  Lite file (last month's early in the month) in the background and uses it as soon as it is there; a failed download
+  is retried every hour and never holds up the pod. The next month's file replaces it on the 2nd or 3rd of the month
+  without a restart. It needs HTTPS to `download.db-ip.com` (with `networkPolicy.egress` the chart opens 443 for those
+  pods). DB-IP Lite is
   [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/): show "IP Geolocation by DB-IP (https://db-ip.com)" where
   geo data is displayed ([GeoIP](../configuration.md#geoip-db-ip-lite)).
 - **Read-only ClickHouse user** (optional, recommended): `secrets.clickhouseReadURL` (or the key
@@ -199,14 +199,40 @@ spec:
       ports: [{ port: 6222 }, { port: 8222 }]
 ```
 
-**CloudNativePG's app user** (the `<cluster>-app` Secret) is neither superuser nor allowed `CREATEROLE`. Migrations
-still run: they skip creating the roles `adnek_app` (migration 00042) and `adnek_system` (00044) with a notice.
-Row-level security then binds the app user itself, which owns the tables, so tenant isolation still holds; and every
-pod logs at start `postgres: row-level security binds the database user itself: the role adnek_app is missing or
-not granted to it (no CREATEROLE)`. To get the dedicated roles, let the app user create roles before the first
-migration: `kubectl cnpg psql adnek-pg -- -c 'ALTER ROLE app CREATEROLE'`. 00042 and 00044 run once, so a grant
-after the first install does not create the roles for an existing database
-([Security checklist](../operations.md#security-checklist)).
+### CloudNativePG and the row-level security roles
+
+Row-level security works best with two `NOLOGIN` roles the app
+user may switch to: `adnek_app` (requests run as it) and `adnek_system` (owns the lookups that run before a request
+knows its organization). CloudNativePG's app user (the `<cluster>-app` Secret) is neither superuser nor allowed
+`CREATEROLE`, so adnek cannot create them itself. Without them migrations still run, row-level security binds the app
+user itself (it owns the tables, so tenant isolation still holds), and every pod logs at start
+`postgres: row-level security binds the database user itself: …`.
+
+Declare the roles in the `Cluster` instead, with the app user as their member (as in
+[`postgres-cnpg.yaml`](../../deploy/k8s/examples/postgres-cnpg.yaml)):
+
+```yaml
+spec:
+  managed:
+    roles:
+      - { name: adnek_app, ensure: present, login: false, inherit: false }
+      - { name: adnek_system, ensure: present, login: false, inherit: false }
+      - name: adnek                                  # the bootstrap owner (initdb.owner), now also a member of both
+        ensure: present
+        login: true
+        inRoles: [adnek_app, adnek_system]
+        passwordSecret: { name: adnek-pg-app }       # keeps the password of the <cluster>-app Secret
+```
+
+Every `adnek migrate` (the migration Job, on each `helm upgrade` or Argo CD sync) sets up whatever is missing: it
+grants the roles their table rights and hands the lookup functions to `adnek_system`. That works at any time, also
+for a database that was installed before the roles existed; the startup warning disappears after the next migration
+Job and pod restart. Without managed roles, a one-off as the superuser does the same:
+`kubectl cnpg psql adnek-pg -- -c 'CREATE ROLE adnek_app NOLOGIN NOINHERIT; CREATE ROLE adnek_system NOLOGIN NOINHERIT; GRANT adnek_app, adnek_system TO adnek'`.
+Letting the app user create roles (`ALTER ROLE adnek CREATEROLE`) works too (adnek then creates both roles at its
+next migration), but grants it more than it needs. The SQL behind this is covered by integration tests on
+PostgreSQL 17 (roles created later, and `CREATEROLE`); the `managed.roles` block itself has not been run against a
+live CloudNativePG cluster yet ([Security checklist](../operations.md#security-checklist)).
 
 ## Network traffic
 
@@ -224,7 +250,7 @@ starts). Needed in namespaces with a default-deny egress policy:
 | worker | ClickHouse | 9000 / 9440 (TLS) | writes events and visits, retention deletes |
 | worker | Postgres | 5432 | websites, apps, goals, retention, event webhooks into the delivery outbox |
 | worker | Valkey | 6379 | live visit sessions (required with more than one worker pod) |
-| worker with `geoip.download` | `download.db-ip.com` | 443 | GeoIP init container |
+| worker with `geoip.download` | `download.db-ip.com` | 443 | GeoIP download at start and monthly |
 | worker | your data export bucket | 443 | the daily [raw data export](../data-export.md) uploads to the organization's S3-compatible endpoint (only when one is set up); not opened by the chart, see below |
 | worker, api | your session recording bucket | 443 or yours | [session recordings](../tracking/recordings.md) with `ADNEK_RECORDINGS_S3_ENDPOINT`: the worker writes and expires, api plays and erases; not opened by the chart, see below |
 | api, mcp | Postgres | 5432 | users, tokens, websites and apps, settings, audit log |

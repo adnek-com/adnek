@@ -136,28 +136,31 @@ helm-lint: ## Lint and render the Helm chart with every ci/ and examples/ values
 	  $(HELM) lint deploy/helm/adnek --strict -f $$f --set allowExampleHosts=true; \
 	  $(HELM) template adnek deploy/helm/adnek -f $$f --set allowExampleHosts=true --kube-version 1.30.0 > /dev/null; \
 	done
-	@# The GitOps combination (mode all, existingSecret, no NetworkPolicy) renders no Secret; only secret.yaml has one;
-	@# image.digest pins the image.
+	@# The GitOps combination (mode all, existingSecret, no NetworkPolicy) renders no Secret, also from a vendored copy
+	@# without templates/secret.yaml (the only template with a Secret); image.digest pins the image.
 	set -e; t="$(HELM) template adnek deploy/helm/adnek --kube-version 1.30.0"; \
 	  ! $$t -f deploy/helm/adnek/ci/gitops-values.yaml | grep -q 'kind: Secret' || exit 1; \
 	  test "$$(grep -l 'kind: Secret' deploy/helm/adnek/templates/*)" = deploy/helm/adnek/templates/secret.yaml; \
+	  v="$$(mktemp -d)"; cp -r deploy/helm/adnek "$$v"; rm "$$v/adnek/templates/secret.yaml"; \
+	  $(HELM) template adnek "$$v/adnek" -f deploy/helm/adnek/ci/gitops-values.yaml --kube-version 1.30.0 > /dev/null; rm -rf "$$v"; \
 	  $$t -f deploy/helm/adnek/ci/gitops-values.yaml | grep -q 'image: ghcr.io/adnek-com/adnek:develop-0000000@sha256:0000'; \
 	  $$t -f deploy/helm/adnek/ci/medium-values.yaml --set secrets.secretKey= --set secrets.allowMissingSecretKey=true > /dev/null
 	@# migrations.hook: argocd (gitops) renders a Sync hook and no Helm hook, none a plain Job named by its spec hash;
 	@# egress (medium) gives every component and the migration Job (a Helm hook before the Job) Egress rules; the GeoIP
-	@# download adds the init container (gitops: the all pod; medium: the worker only).
+	@# download adds ADNEK_GEOIP_URL (gitops: the all pod; medium: the worker only).
 	set -e; t="$(HELM) template adnek deploy/helm/adnek --kube-version 1.30.0"; \
 	  g="$$($$t -f deploy/helm/adnek/ci/gitops-values.yaml)"; \
 	  echo "$$g" | grep -q 'argocd.argoproj.io/hook: Sync'; \
 	  ! echo "$$g" | grep -q 'helm.sh/hook' || exit 1; \
-	  echo "$$g" | grep -q 'args: \[geoip, download'; \
+	  echo "$$g" | grep -q 'name: ADNEK_GEOIP_URL'; \
+	  ! echo "$$g" | grep -q 'initContainers' || exit 1; \
 	  n="$$($$t -f deploy/helm/adnek/ci/medium-values.yaml --set migrations.hook=none)"; \
 	  echo "$$n" | grep -Eq 'name: adnek-migrate-[0-9a-f]{8}$$'; \
 	  ! echo "$$n" | grep -Eq 'helm.sh/hook|argocd.argoproj.io/hook' || exit 1; \
 	  m="$$($$t -f deploy/helm/adnek/ci/medium-values.yaml)"; \
 	  test "$$(echo "$$m" | grep -c 'policyTypes: \[Ingress, Egress\]')" = 4; \
 	  echo "$$m" | grep -q 'helm.sh/hook-weight: "-5"'; \
-	  test "$$(echo "$$m" | grep -c 'args: \[geoip, download')" = 1
+	  test "$$(echo "$$m" | grep -c 'name: ADNEK_GEOIP_URL')" = 1
 	@# Guards: several pods with in-memory sessions or an embedded queue, a ServiceMonitor the NetworkPolicy would block,
 	@# a missing secret key, example hosts, credentials in the ConfigMap, create=false without existingSecret and invalid
 	@# values must not render.

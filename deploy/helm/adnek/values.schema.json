@@ -272,9 +272,9 @@
           "additionalProperties": false,
           "required": ["enabled"],
           "properties": {
-            "enabled": { "type": "boolean", "description": "Init container on worker pods downloading DB-IP City Lite (CC BY 4.0) into an emptyDir." },
+            "enabled": { "type": "boolean", "description": "Worker pods download DB-IP City Lite (CC BY 4.0) into an emptyDir in the background and refresh it monthly (ADNEK_GEOIP_URL)." },
             "url": { "type": "string", "pattern": "^https?://", "description": "Download URL; {month} becomes YYYY-MM (this month, then last month)." },
-            "resources": { "$ref": "#/definitions/resources" }
+            "resources": { "$ref": "#/definitions/resources", "description": "Unused since the download moved from an init container into the worker; accepted so existing values keep rendering." }
           }
         }
       }

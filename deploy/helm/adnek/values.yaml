@@ -241,20 +241,17 @@ all:
   volumes: []
   volumeMounts: []
 
-# GeoIP without a volume: an init container (the adnek image, `adnek geoip download`) on every pod with the worker role
-# downloads DB-IP's free City Lite database into an emptyDir at each pod start: this month's file, else last month's;
-# the pod does not start while both fail. The worker gets ADNEK_GEOIP_PATH=/geoip-download/dbip-city-lite.mmdb (unless
-# its env sets one). Needs HTTPS egress to download.db-ip.com (networkPolicy.egress opens 443 for those pods).
+# GeoIP without a volume: every pod with the worker role gets an emptyDir and downloads DB-IP's free City Lite database
+# into it in the background (ADNEK_GEOIP_URL, ADNEK_GEOIP_PATH=/geoip-download/dbip-city-lite.mmdb unless its env sets
+# them): this month's file, else last month's. The pod starts at once and enriches without geo until the file is there;
+# a failed download is retried hourly, and the next month's file is fetched on the 2nd or 3rd without a restart.
+# Needs HTTPS egress to download.db-ip.com (networkPolicy.egress opens 443 for those pods).
 # DB-IP Lite is CC BY 4.0: show "IP Geolocation by DB-IP (https://db-ip.com)" where geo data is displayed.
-# DB-IP publishes monthly; pods keep the file they started with (roll the worker monthly to refresh).
 geoip:
   download:
     enabled: false
     # {month} becomes YYYY-MM; gzip is unpacked. A mirror without {month} is fetched as is.
     url: https://download.db-ip.com/free/dbip-city-lite-{month}.mmdb.gz
-    resources:
-      requests: { cpu: 50m, memory: 64Mi }
-      limits: { memory: 256Mi }
 
 ingress:
   enabled: false

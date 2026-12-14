@@ -38,7 +38,7 @@ all:
   volumeMounts: [{ name: pg-ca, mountPath: /pg-ca, readOnly: true }]
   tolerations: [{ key: dedicated, operator: Exists, effect: NoSchedule }]
 geoip:
-  download: { enabled: true }   # init container in the all pod (worker role)
+  download: { enabled: true }   # background download in the all pod (worker role)
 migrations:
   hook: argocd                   # Sync hook in wave -1; put the SealedSecret adnek-env in wave -2
   podLabels: { net.example/to-db: "true" }

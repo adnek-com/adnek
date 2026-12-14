@@ -386,6 +386,13 @@ breaking changes; they are listed under **Changed** or **Removed** with what to 
 - **Agents without a supervisor stop working**: an agent service account with no supervisor, for example one created
   with adnek 0.0.1, is now suspended; assign a supervisor under Settings › Security › AI access to let it work again.
   `allowed_cidrs: []` on creation now means any network (it used to reject every address).
+- **GeoIP no longer blocks the start.** New `ADNEK_GEOIP_URL`: the worker downloads the database into
+  `ADNEK_GEOIP_PATH` in the background, enriches without geo until it is there, retries a failed download hourly and
+  switches to the next month's file on the 2nd or 3rd of the month without a restart (`docs/configuration.md` "GeoIP").
+  `adnek geoip download` dates its file the first of its month, so a fallback to last month's file is replaced within
+  days.
+- **API: `false` and `0` are no longer left out** of funnels (`strict_order`, `window_seconds`), saved Explorer
+  reports (`sort_desc`, `compare`) and invitation site grants (`visitor_data`); requests may still omit them.
 - **Deleting a website, app or group needs a browser session with a fresh sign-in** (breaking for API users).
   `DELETE /api/v1/sites/{id}` is now a sensitive operation like deleting the organization: API tokens and OAuth
   clients get `403 session_required` even with `sites:delete`, and a session whose sign-in is older than 10 minutes
@@ -523,6 +530,13 @@ breaking changes; they are listed under **Changed** or **Removed** with what to 
 
 ### Security
 
+- **Row-level security roles on managed Postgres (CloudNativePG).** With `CREATEROLE` on PostgreSQL 16+ the first
+  migration failed (`must be able to SET ROLE "adnek_system"`, migration 00044): such roles are granted to their
+  creator without SET. Every `adnek migrate` now sets the roles up idempotently before and after the migrations:
+  creates them when it may, adds SET, grants table rights and hands the pre-org functions to `adnek_system`, also for
+  roles created by an operator after the first install (CloudNativePG `managed.roles`,
+  `docs/install/kubernetes-helm.md`). The app switches to `adnek_app` only when it may SET it; the startup warning
+  also reports functions not owned by `adnek_system`.
 - **The organization's MCP policy now binds every credential, not only OAuth connections.** Personal and service
   tokens on `/mcp` and `adnek mcp --stdio` (now audited with the credential type `stdio`) are refused while
   **Allow MCP connections** (`mcp_enabled`) is off (`403` on `/mcp`; stdio does not start), and every MCP tool call
@@ -685,13 +699,22 @@ Check these before the next `helm upgrade`; the first four can stop a render tha
 - `migrations.hook: helm | argocd | none` (default `helm`, unchanged). `argocd` runs the Job as an Argo CD Sync hook
   in wave `-1` and puts the chart-made Secret in wave `-2`; `none` renders a plain Job named after its spec hash
   (`docs/install/gitops.md`). The migration hook Secret is now rendered only with `helm`.
-- `geoip.download.enabled`: an init container (the adnek image, new command `adnek geoip download`) fetches DB-IP
-  City Lite into an emptyDir on every pod with the worker role and sets `ADNEK_GEOIP_PATH`; needs HTTPS egress to
-  `download.db-ip.com`; CC BY 4.0 attribution required.
+- `geoip.download.enabled`: every pod with the worker role gets an emptyDir and `ADNEK_GEOIP_URL` +
+  `ADNEK_GEOIP_PATH`; the worker downloads DB-IP City Lite in the background and refreshes it monthly (needs HTTPS
+  egress to `download.db-ip.com`; CC BY 4.0 attribution required). Since 2026-12-14 there is no init container any
+  more: the pod starts at once, also while the download fails, and needs no monthly restart.
+  `geoip.download.resources` is accepted but unused.
 - `prometheusRule`: opt-in alerts `targetDown`, `noEvents` (`minutes`), `dropRatio` (`ratio`), `queryRejections`
   (`threshold`) and `orgMismatch`.
 - The rolling channel charts now set `image.tag` to the build tag next to `image.digest`, so pods show
   `repository:<branch>-<sha7>@sha256:…` instead of `repository@sha256:…`.
+
+- **2026-12-14 (develop, for GitOps installs):** the `checksum/secret` pod annotation is now computed from the
+  `secrets` values instead of rendering `templates/secret.yaml`, so a vendored chart without that file renders (it
+  failed with `no template "adnek/templates/secret.yaml"`); the value changes once, so the first sync rolls the pods.
+  With `geoip.download.enabled` the init container is gone (above). CloudNativePG: declare `adnek_app` and
+  `adnek_system` as managed roles with the app user as member; the next migration Job finishes the setup and the
+  startup warning about row-level security goes away. No new migration.
 
 ### Documentation
 

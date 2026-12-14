@@ -6,7 +6,7 @@
 {{- $component := printf "%s-%s" $fullname $name }}
 {{- /* mode all with the queue inside the pod: one replica, Recreate, a data volume for JetStream. */ -}}
 {{- $embedded := and (eq $name "all") $c.embeddedNATS }}
-{{- /* geoip.download: an init container fills an emptyDir with the GeoIP database for the worker role. */ -}}
+{{- /* geoip.download: the worker role downloads the GeoIP database into an emptyDir in the background. */ -}}
 {{- $geoip := include "adnek.geoipDownload" (dict "root" $root "c" $c) }}
 ---
 apiVersion: apps/v1
@@ -44,8 +44,9 @@ spec:
         app.kubernetes.io/component: {{ $name }}
       annotations:
         checksum/config: {{ include (print $root.Template.BasePath "/config.yaml") $root | sha256sum }}
-        # Rolls the pods when the chart-made Secret or secrets.rolloutChecksum changes (an existingSecret is not seen).
-        checksum/secret: {{ print (include (print $root.Template.BasePath "/secret.yaml") $root) $root.Values.secrets.rolloutChecksum | sha256sum }}
+        # Rolls the pods when the secrets values (the chart-made Secret) or secrets.rolloutChecksum change (an
+        # existingSecret is not seen). From the values, not templates/secret.yaml, so a vendored chart can drop that file.
+        checksum/secret: {{ toJson $root.Values.secrets | sha256sum }}
         {{- with $root.Values.podAnnotations }}
         {{- toYaml . | nindent 8 }}
         {{- end }}
@@ -62,21 +63,6 @@ spec:
         {{- include "adnek.podSecurityContext" $root | nindent 8 }}
       # Must be >= preStop sleep + ADNEK_SHUTDOWN_TIMEOUT + 5s so in-flight requests and batches drain.
       terminationGracePeriodSeconds: {{ $root.Values.terminationGracePeriodSeconds }}
-      {{- if $geoip }}
-      initContainers:
-        # DB-IP City Lite (CC BY 4.0): this month's file, else last month's (docs/configuration.md "GeoIP").
-        - name: geoip
-          image: {{ include "adnek.image" $root }}
-          imagePullPolicy: {{ $root.Values.image.pullPolicy }}
-          args: [geoip, download, --out, /geoip-download/dbip-city-lite.mmdb, --url, {{ $root.Values.geoip.download.url | quote }}]
-          resources:
-            {{- toYaml $root.Values.geoip.download.resources | nindent 12 }}
-          securityContext:
-            {{- include "adnek.securityContext" $root | nindent 12 }}
-          volumeMounts:
-            - name: geoip-download
-              mountPath: /geoip-download
-      {{- end }}
       containers:
         - name: adnek
           image: {{ include "adnek.image" $root }}
@@ -122,9 +108,17 @@ spec:
               value: "1073741824"
             {{- end }}
             {{- end }}
-            {{- if and $geoip (not (hasKey $c.env "ADNEK_GEOIP_PATH")) }}
+            {{- if $geoip }}
+            # DB-IP City Lite (CC BY 4.0), downloaded and refreshed monthly by the worker without blocking its start
+            # (docs/configuration.md "GeoIP").
+            {{- if not (hasKey $c.env "ADNEK_GEOIP_PATH") }}
             - name: ADNEK_GEOIP_PATH
               value: /geoip-download/dbip-city-lite.mmdb
+            {{- end }}
+            {{- if not (hasKey $c.env "ADNEK_GEOIP_URL") }}
+            - name: ADNEK_GEOIP_URL
+              value: {{ $root.Values.geoip.download.url | quote }}
+            {{- end }}
             {{- end }}
             {{- range $k, $v := $c.env }}
             - name: {{ $k }}
@@ -162,7 +156,6 @@ spec:
             {{- if $geoip }}
             - name: geoip-download
               mountPath: /geoip-download
-              readOnly: true
             {{- end }}
             {{- with $c.volumeMounts }}
             {{- toYaml . | nindent 12 }}
@@ -176,7 +169,7 @@ spec:
         {{- end }}
         {{- if $geoip }}
         - name: geoip-download
-          emptyDir: { sizeLimit: 512Mi }   # the City Lite file is ~130 MB
+          emptyDir: { sizeLimit: 512Mi }   # the City Lite file is ~130 MB, plus the next one while it downloads
         {{- end }}
         {{- with $c.volumes }}
         {{- toYaml . | nindent 8 }}
