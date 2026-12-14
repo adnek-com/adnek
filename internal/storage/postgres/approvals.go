@@ -14,7 +14,7 @@ import (
 	"github.com/adnek-com/adnek/internal/authz"
 )
 
-// MCP approvals and agent proposals (pending_approvals, migration 00112) and MCP write references (mcp_writes, 00113).
+// MCP approvals and agent proposals (pending_approvals, migration 00110) and MCP write references (mcp_writes, 00111).
 
 const approvalCols = `id, org_id, kind, status, cred_type, cred_id, COALESCE(user_id, 0), COALESCE(service_account_id, 0),
 	client_id, title, rationale, evidence, changes, destructive, result, error, COALESCE(decided_by, 0), created_at, expires_at,

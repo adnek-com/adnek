@@ -34,7 +34,7 @@ breaking changes; they are listed under **Changed** or **Removed** with what to 
   confirmations (owners only: `PUT /api/v1/orgs/{org_id}/service-accounts/{id}/write-without-confirmation`).
   OAuth connections of `/mcp` can now be granted `sites:create`, `sites:manage`, `alerts:write`, `members:read` and
   `audit:read` (unticked at consent, within the organization's MCP scope ceiling). Audit: `approval.requested`,
-  `approval.granted`, `approval.denied`, `approval.expired`. Postgres migrations 00112–00114.
+  `approval.granted`, `approval.denied`, `approval.expired`. Postgres migrations 00110–00112.
 - **MCP data classes and restrictions** ([docs/api-and-mcp.md](docs/api-and-mcp.md#mcp-connect-claude-chatgpt-and-other-ai-clients)).
   Every metric and dimension now has a `class` in the catalog (`aggregate`, `visitor`, `commerce` for orders, revenue,
   refunds, products and subscriptions, `error_text` for error messages, stack traces, error types and routes). The new
