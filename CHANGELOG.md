@@ -647,6 +647,11 @@ breaking changes; they are listed under **Changed** or **Removed** with what to 
 
 ### Fixed
 
+- **AI access › Edit restrictions on an agent no longer overwrites settings unseen.** It started from the first token's
+  restrictions and saved them to every token one after another, so differing settings were lost and a failure midway
+  left a mix. Tokens with the same restrictions are still edited together, a partial failure names the tokens not
+  saved and *Try again* saves only those; tokens with different restrictions are edited one at a time. The *MCP
+  restricted* mark now shows when any of the agent's tokens is restricted.
 - **Heatmaps, forms, media and recordings can be switched on again.** Postgres migration 00101 (error tracking)
   rebuilt the site feature checks without them, so saving a site with one of them failed. Migration 00110 restores
   the full list; a test now fails whenever the database checks and the features in the code disagree.

@@ -244,12 +244,11 @@ describe('AI access', () => {
 })
 
 describe('AI access restrictions', () => {
-  it('replaces the MCP restrictions of every token of an agent', async () => {
-    vi.mocked(api.setServiceTokenRestrictions).mockResolvedValue(token({}))
+  async function openEditor(tokens: api.Token[]) {
     renderUI(<AiAccessPane />, [
       [['org', 7, 'oauth-grants'], { grants: [] }],
       [['org', 7, 'service-accounts'], { service_accounts: [agent({})] }],
-      [['org', 7, 'tokens'], { tokens: [token({}), token({ id: 12 })] }],
+      [['org', 7, 'tokens'], { tokens }],
       [
         ['org', 7, 'audit', { days: 30, action: 'mcp.' }],
         { pages: [{ events: [] }], pageParams: [''] },
@@ -259,10 +258,69 @@ describe('AI access restrictions', () => {
     await user.click(await screen.findByRole('button', { name: /^Actions for Digest/ }))
     await user.click(await screen.findByRole('menuitem', { name: 'Edit restrictions…' }))
     const dialog = await screen.findByRole('dialog', { name: 'MCP restrictions of Digest' })
+    return { user, dialog }
+  }
+
+  it('replaces the MCP restrictions of every token of an agent when they agree', async () => {
+    vi.mocked(api.setServiceTokenRestrictions).mockResolvedValue(token({}))
+    const { user, dialog } = await openEditor([
+      token({ restrictions: { toolsets: ['state', 'reporting'] } }),
+      token({ id: 12, restrictions: { toolsets: ['reporting', 'state'], deny_classes: [] } }),
+    ])
+    expect(within(dialog).queryByRole('combobox', { name: 'Token' })).toBeNull()
     await user.click(within(dialog).getByRole('checkbox', { name: 'Commerce data' }))
     await user.click(within(dialog).getByRole('button', { name: 'Save' }))
     await waitFor(() => expect(api.setServiceTokenRestrictions).toHaveBeenCalledTimes(2))
+    for (const id of [11, 12])
+      expect(api.setServiceTokenRestrictions).toHaveBeenCalledWith(7, 3, id, {
+        toolsets: ['state', 'reporting'],
+        deny_classes: ['commerce'],
+      })
+  })
+
+  it('names the tokens a save missed and retries only those', async () => {
+    vi.mocked(api.setServiceTokenRestrictions)
+      .mockResolvedValueOnce(token({}))
+      .mockRejectedValueOnce(new Error('network down'))
+      .mockResolvedValueOnce(token({}))
+    const { user, dialog } = await openEditor([
+      token({}),
+      token({ id: 12, name: 'Backup', display: 'adks_…wxyz' }),
+    ])
+    await user.click(within(dialog).getByRole('checkbox', { name: 'Commerce data' }))
+    await user.click(within(dialog).getByRole('button', { name: 'Save' }))
+    expect(
+      await within(dialog).findByText(/Not saved for Backup \(adks_…wxyz\)/),
+    ).toBeInTheDocument()
+    await user.click(within(dialog).getByRole('button', { name: 'Try again' }))
+    await waitFor(() => expect(api.setServiceTokenRestrictions).toHaveBeenCalledTimes(3))
+    expect(api.setServiceTokenRestrictions).toHaveBeenLastCalledWith(7, 3, 12, {
+      deny_classes: ['commerce'],
+    })
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  })
+
+  it('edits tokens with different restrictions one at a time', async () => {
+    vi.mocked(api.setServiceTokenRestrictions).mockResolvedValue(token({}))
+    const { user, dialog } = await openEditor([
+      token({ restrictions: { deny_classes: ['commerce'] } }),
+      token({
+        id: 12,
+        name: 'Backup',
+        display: 'adks_…wxyz',
+        restrictions: { max_range_days: 30 },
+      }),
+    ])
+    expect(within(dialog).getByText(/different restrictions/)).toBeInTheDocument()
+    expect(within(dialog).getByRole('checkbox', { name: 'Commerce data' })).toBeChecked()
+    await user.click(within(dialog).getByRole('combobox', { name: 'Token' }))
+    await user.click(await screen.findByRole('option', { name: 'Backup (adks_…wxyz)' }))
+    expect(within(dialog).getByRole('checkbox', { name: 'Commerce data' })).not.toBeChecked()
+    await user.click(within(dialog).getByRole('checkbox', { name: 'Commerce data' }))
+    await user.click(within(dialog).getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(api.setServiceTokenRestrictions).toHaveBeenCalledTimes(1))
     expect(api.setServiceTokenRestrictions).toHaveBeenCalledWith(7, 3, 12, {
+      max_range_days: 30,
       deny_classes: ['commerce'],
     })
   })

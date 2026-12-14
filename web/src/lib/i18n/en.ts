@@ -4442,6 +4442,9 @@ export const en = {
   'MCP restrictions of {name}': 'MCP restrictions of {name}',
   'They apply from the next request and are recorded in the audit log.':
     'They apply from the next request and are recorded in the audit log.',
+  'Its tokens have different restrictions, so you edit one token at a time.':
+    'Its tokens have different restrictions, so you edit one token at a time.',
+  'Not saved for {tokens}: {error}': 'Not saved for {tokens}: {error}',
   '/mcp with changes as proposals. The token reads only, so it proposes nothing until it gets more access.':
     '/mcp with changes as proposals. The token reads only, so it proposes nothing until it gets more access.',
   '/mcp/readonly lists only read tools, whatever the token allows. Recommended.':

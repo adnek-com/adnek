@@ -89,13 +89,35 @@ function NeverBadge() {
 
 type Feed = { label: string; filters: AuditFilters }
 
-interface Editing {
-  name: string
+/** One credential whose restrictions the dialog saves: an agent token or one of your OAuth connections. */
+interface Target {
+  label: string
   value: Restrictions
   save: (r: Restrictions) => Promise<unknown>
 }
 
-/** Edit the MCP restrictions of an agent's tokens or of one of your connected apps (fresh sign-in for tokens). */
+interface Editing {
+  name: string
+  targets: Target[]
+}
+
+/** Restrictions in a canonical form, so equal sets compare equal whatever the order or empty fields. */
+const restrictionsKey = (r?: Restrictions) =>
+  JSON.stringify([
+    [...(r?.toolsets ?? [])].sort(),
+    [...(r?.deny_classes ?? [])].sort(),
+    r?.write_mode ?? '',
+    r?.max_range_days ?? 0,
+    r?.limits?.per_min ?? 0,
+    r?.limits?.per_day ?? 0,
+    r?.limits?.writes_per_hour ?? 0,
+  ])
+
+/**
+ * Edit the MCP restrictions of an agent's tokens or of one of your connected apps (fresh sign-in for tokens). Tokens
+ * that share their restrictions are edited together; a partial failure names the tokens not saved and retries only
+ * those. Tokens with different restrictions are edited one at a time, so no setting is overwritten unseen.
+ */
 function RestrictionsDialog({
   editing,
   onClose,
@@ -103,24 +125,41 @@ function RestrictionsDialog({
   editing: Editing
   onClose: (saved: boolean) => void
 }) {
-  const [value, setValue] = useState<Restrictions>(editing.value)
+  const { targets } = editing
+  const differ = targets.some(
+    (x) => restrictionsKey(x.value) !== restrictionsKey(targets[0]?.value),
+  )
+  const [pick, setPick] = useState(0)
+  const [value, setValue] = useState<Restrictions>(targets[0]?.value ?? {})
+  // The tokens a save missed, with the value they missed; retrying that value saves only them.
+  const [failed, setFailed] = useState<{ targets: Target[]; value: Restrictions }>()
+  const [saved, setSaved] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string>()
+  const retry = !differ && failed?.value === value
   async function save(e: FormEvent) {
     e.preventDefault()
+    const todo = differ ? targets.slice(pick, pick + 1) : retry ? failed.targets : targets
     setBusy(true)
     setError(undefined)
-    try {
-      await editing.save(value)
-      onClose(true)
-    } catch (err) {
-      setError(errorText(err))
-    } finally {
-      setBusy(false)
-    }
+    const results = await Promise.allSettled(todo.map((x) => x.save(value)))
+    setBusy(false)
+    const bad = todo.filter((_, i) => results[i]?.status === 'rejected')
+    if (!bad.length) return onClose(true)
+    const reason = results.find((r) => r.status === 'rejected')?.reason
+    if (bad.length < todo.length) setSaved(true)
+    setFailed({ targets: bad, value })
+    setError(
+      targets.length > 1
+        ? t('Not saved for {tokens}: {error}', {
+            tokens: bad.map((x) => x.label).join(', '),
+            error: errorText(reason),
+          })
+        : errorText(reason),
+    )
   }
   return (
-    <Dialog open onOpenChange={(o) => !o && onClose(false)}>
+    <Dialog open onOpenChange={(o) => !o && onClose(saved)}>
       <DialogContent size="md">
         <ReauthGate>
           <form onSubmit={save} noValidate className="flex flex-col gap-5">
@@ -130,12 +169,30 @@ function RestrictionsDialog({
                 {t('They apply from the next request and are recorded in the audit log.')}
               </DialogDescription>
             </DialogHeader>
+            {differ && (
+              <>
+                <Banner tone="warning">
+                  {t('Its tokens have different restrictions, so you edit one token at a time.')}
+                </Banner>
+                <Field label={t('Token')}>
+                  <Select
+                    value={String(pick)}
+                    onValueChange={(v) => {
+                      setPick(Number(v))
+                      setValue(targets[Number(v)]?.value ?? {})
+                      setError(undefined)
+                    }}
+                    options={targets.map((x, i) => ({ value: String(i), label: x.label }))}
+                  />
+                </Field>
+              </>
+            )}
             {error && <Banner tone="danger">{error}</Banner>}
             <McpRestrictionsFields value={value} onChange={setValue} open />
             <DialogFooter>
-              <Button onClick={() => onClose(false)}>{t('Cancel')}</Button>
+              <Button onClick={() => onClose(saved)}>{t('Cancel')}</Button>
               <Button type="submit" variant="primary" loading={busy}>
-                {t('Save')}
+                {retry ? t('Try again') : t('Save')}
               </Button>
             </DialogFooter>
           </form>
@@ -392,7 +449,9 @@ export function AiAccessPane() {
           <span className="flex min-w-0 items-center gap-2 font-medium">
             <span className="truncate">{a.name}</span>
             {a.disabled && <Badge>{t('Disabled')}</Badge>}
-            {restricted(a.tokens[0]?.restrictions) && <Badge>{t('MCP restricted')}</Badge>}
+            {a.tokens.some((x) => restricted(x.restrictions)) && (
+              <Badge>{t('MCP restricted')}</Badge>
+            )}
           </span>
           <span className="text-callout text-fg-muted">
             {a.group
@@ -515,8 +574,13 @@ export function AiAccessPane() {
                     onSelect: () =>
                       setEditing({
                         name: g.client_name,
-                        value: g.restrictions,
-                        save: (r) => setMyOAuthGrantRestrictions(g.id, r),
+                        targets: [
+                          {
+                            label: g.client_name,
+                            value: g.restrictions,
+                            save: (r) => setMyOAuthGrantRestrictions(g.id, r),
+                          },
+                        ],
                       }),
                   },
                 ]
@@ -567,12 +631,11 @@ export function AiAccessPane() {
                     onSelect: () =>
                       setEditing({
                         name: a.name,
-                        value: a.tokens[0]?.restrictions ?? {},
-                        // One set for every token of the agent.
-                        save: async (r) => {
-                          for (const tok of a.tokens)
-                            await setServiceTokenRestrictions(org.id, a.id, tok.id, r)
-                        },
+                        targets: a.tokens.map((tok) => ({
+                          label: `${tok.name} (${tok.display})`,
+                          value: tok.restrictions ?? {},
+                          save: (r) => setServiceTokenRestrictions(org.id, a.id, tok.id, r),
+                        })),
                       }),
                   },
                   { label: t('Revoke…'), destructive: true, onSelect: setRevokeAgent },

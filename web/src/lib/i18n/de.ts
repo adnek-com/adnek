@@ -4471,6 +4471,9 @@ export const de: Catalog = {
   'MCP restrictions of {name}': 'MCP-Einschränkungen von {name}',
   'They apply from the next request and are recorded in the audit log.':
     'Sie gelten ab der nächsten Anfrage und werden im Audit-Log festgehalten.',
+  'Its tokens have different restrictions, so you edit one token at a time.':
+    'Seine Tokens haben unterschiedliche Einschränkungen und werden deshalb einzeln bearbeitet.',
+  'Not saved for {tokens}: {error}': 'Nicht gespeichert für {tokens}: {error}',
   '/mcp with changes as proposals. The token reads only, so it proposes nothing until it gets more access.':
     '/mcp mit Änderungen als Vorschläge. Das Token liest nur und schlägt daher nichts vor, bis es mehr Zugriff bekommt.',
   '/mcp/readonly lists only read tools, whatever the token allows. Recommended.':
