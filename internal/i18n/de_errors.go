@@ -315,6 +315,7 @@ var deErrors = map[string]string{ //nolint:gosec // G101 false positive: German 
 	"choose at least one member or channel to notify":                                               "Mindestens ein Mitglied oder einen Kanal zum Benachrichtigen wählen",
 	"choose goal reached, orders or both":                                                           "Ziel erreicht, Bestellungen oder beides wählen",
 	"choose goal reached, orders, error groups or several of them":                                  "Ziel erreicht, Bestellungen, Fehlergruppen oder mehrere davon wählen",
+	"choose goal reached, orders, refunds, error groups or several of them":                         "Ziel erreicht, Bestellungen, Erstattungen, Fehlergruppen oder mehrere davon wählen",
 	"new error groups watch the whole website or app: leave the filter empty":                       "Neue Fehlergruppen überwachen die ganze Website oder App: Filter leer lassen",
 	"compare_from and compare_to go together":                                                       "compare_from und compare_to gehören zusammen",
 	"compare_from and compare_to must be days (YYYY-MM-DD), compare_from not after compare_to":      "compare_from und compare_to müssen Tage sein (JJJJ-MM-TT), compare_from nicht nach compare_to",

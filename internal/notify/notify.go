@@ -201,8 +201,8 @@ type Delivery struct {
 	AlertID       *int64     `json:"alert_id"`
 	ReportID      *int64     `json:"report_id"`
 	ChannelID     *int64     `json:"channel_id"`
-	WebhookID     *int64     `json:"webhook_id" doc:"Event webhook of the delivery (goal reached, order, error group)."`
-	Event         string     `json:"event" enum:"fired,resolved,report,test,goal,order,error_group"`
+	WebhookID     *int64     `json:"webhook_id" doc:"Event webhook of the delivery (goal reached, order, refund, error group)."`
+	Event         string     `json:"event" enum:"fired,resolved,report,test,goal,order,refund,error_group"`
 	Kind          string     `json:"kind" enum:"email,slack,teams,webhook"`
 	Target        string     `json:"target" doc:"Recipient email or channel name."`
 	Status        string     `json:"status" enum:"pending,sent,failed"`

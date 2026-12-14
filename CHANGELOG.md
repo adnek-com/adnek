@@ -282,6 +282,10 @@ breaking changes; they are listed under **Changed** or **Removed** with what to 
 - Over a multi-day range a line under the key figures explains that a visitor without consent counts once per day,
   with the share of visits that had consent (hidden when all had it); apps say that every launch counts as a new
   visitor.
+- **Refund webhooks**: event webhook kind `refund` posts `refund.created` once per booked refund (order and refund id)
+  with `"refund": {"order_id", "refund_id", "amount"}` ([docs/api-and-mcp.md](docs/api-and-mcp.md#event-webhooks-goal-reached-and-orders)).
+  Settings › Site › Webhooks now also lists refunds and error groups (the `error_group` kind was not selectable in the
+  REST API or the UI before). Migration: Postgres `00102_refund_webhooks`.
 
 ### Changed
 
@@ -386,6 +390,11 @@ breaking changes; they are listed under **Changed** or **Removed** with what to 
 - `revenue` (and with it `average_order_value`, `revenue_per_visit` and the Sales figures) is net of refunds. Roll out
   the workers before the collectors: a worker of the previous release writes an order in another currency
   unconverted and a refund as a visit.
+- Breakdowns by `page`, `url`, `title` or `page_status` list only rows with a pageview in the range. Events,
+  engagement pings or errors on a page or title no pageview had showed as rows with 0 pageviews (e.g. Pages › Titles).
+  Under a filter on rows without pageviews (exceptions, custom events) the rows stay as before.
+- App crash stacks keep the values of Dart's `isolate_dso_base:`, `vm_dso_base:`, `isolate_instructions:` and
+  `vm_instructions:` header lines when they are all digits (were replaced by `<num>`).
 
 ### Removed
 

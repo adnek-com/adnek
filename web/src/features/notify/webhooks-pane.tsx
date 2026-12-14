@@ -259,6 +259,8 @@ interface Form {
   channel: string
   goal: boolean
   order: boolean
+  refund: boolean
+  errorGroup: boolean
   allGoals: boolean
   goalIds: number[]
   enabled: boolean
@@ -268,6 +270,8 @@ const formOf = (w: EventWebhook | undefined, channels: Channel[], taken: number[
   channel: String(w?.channel_id ?? channels.find((c) => !taken.includes(c.id))?.id ?? ''),
   goal: w ? w.events.includes('goal') : true,
   order: w ? w.events.includes('order') : false,
+  refund: w ? w.events.includes('refund') : false,
+  errorGroup: w ? w.events.includes('error_group') : false,
   allGoals: !(w?.goal_ids ?? []).length,
   goalIds: w?.goal_ids ?? [],
   enabled: w?.enabled ?? true,
@@ -318,7 +322,8 @@ function WebhookEditor({
   }
   const errors: { channel?: string; events?: string } = {}
   if (!form.channel) errors.channel = t('Choose a channel.')
-  if (!form.goal && !form.order) errors.events = t('Choose at least one event.')
+  if (!form.goal && !form.order && !form.refund && !form.errorGroup)
+    errors.events = t('Choose at least one event.')
   else if (form.goal && !form.allGoals && form.goalIds.length === 0)
     errors.events = t('Choose at least one goal, or all goals.')
   const shown = submitted ? errors : {}
@@ -331,6 +336,8 @@ function WebhookEditor({
     const events: WebhookEvent[] = []
     if (form.goal) events.push('goal')
     if (form.order) events.push('order')
+    if (form.refund) events.push('refund')
+    if (form.errorGroup) events.push('error_group')
     save.mutate(
       {
         id: webhook?.id,
@@ -433,6 +440,22 @@ function WebhookEditor({
           description={t('Once per order id, with revenue and items.')}
           checked={form.order}
           onChange={(order) => set({ order })}
+        />
+        <CheckRow
+          id={`${id}-refund`}
+          label={t('Refund')}
+          description={t('Once per refund booked against an order, with the refunded amount.')}
+          checked={form.refund}
+          onChange={(refund) => set({ refund })}
+        />
+        <CheckRow
+          id={`${id}-error`}
+          label={t('Error groups')}
+          description={t(
+            'A new error group, or one back after being resolved; never ignored groups.',
+          )}
+          checked={form.errorGroup}
+          onChange={(errorGroup) => set({ errorGroup })}
         />
         {shown.events && (
           <p id={`${id}-ev-error`} role="alert" className="text-callout text-danger">

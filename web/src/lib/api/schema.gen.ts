@@ -2958,13 +2958,13 @@ export interface paths {
         };
         /**
          * List a site's event webhooks
-         * @description Event webhooks post to a notification channel (Slack, Teams or a signed webhook) when a goal is reached (once per visit and goal), an ecommerce order comes in (once per order id) or an error group is new or back after being resolved (error_group, checked every 5 minutes; never ignored groups), at least once, with a stable adnek-Delivery id per event (docs/api-and-mcp.md). Payloads carry no visitor ids. Reading needs stats:read on the site, writing alerts:write.
+         * @description Event webhooks post to a notification channel (Slack, Teams or a signed webhook) when a goal is reached (once per visit and goal), an ecommerce order comes in (once per order id), a refund is booked against an order (once per order and refund id) or an error group is new or back after being resolved (error_group, checked every 5 minutes; never ignored groups), at least once, with a stable adnek-Delivery id per event (docs/api-and-mcp.md). Payloads carry no visitor ids. Reading needs stats:read on the site, writing alerts:write.
          */
         get: operations["listEventWebhooks"];
         put?: never;
         /**
          * Create an event webhook
-         * @description One webhook per site and channel. Event webhooks post to a notification channel (Slack, Teams or a signed webhook) when a goal is reached (once per visit and goal), an ecommerce order comes in (once per order id) or an error group is new or back after being resolved (error_group, checked every 5 minutes; never ignored groups), at least once, with a stable adnek-Delivery id per event (docs/api-and-mcp.md). Payloads carry no visitor ids. Reading needs stats:read on the site, writing alerts:write.
+         * @description One webhook per site and channel. Event webhooks post to a notification channel (Slack, Teams or a signed webhook) when a goal is reached (once per visit and goal), an ecommerce order comes in (once per order id), a refund is booked against an order (once per order and refund id) or an error group is new or back after being resolved (error_group, checked every 5 minutes; never ignored groups), at least once, with a stable adnek-Delivery id per event (docs/api-and-mcp.md). Payloads carry no visitor ids. Reading needs stats:read on the site, writing alerts:write.
          */
         post: operations["createEventWebhook"];
         delete?: never;
@@ -2985,14 +2985,14 @@ export interface paths {
         post?: never;
         /**
          * Delete an event webhook
-         * @description Event webhooks post to a notification channel (Slack, Teams or a signed webhook) when a goal is reached (once per visit and goal), an ecommerce order comes in (once per order id) or an error group is new or back after being resolved (error_group, checked every 5 minutes; never ignored groups), at least once, with a stable adnek-Delivery id per event (docs/api-and-mcp.md). Payloads carry no visitor ids. Reading needs stats:read on the site, writing alerts:write.
+         * @description Event webhooks post to a notification channel (Slack, Teams or a signed webhook) when a goal is reached (once per visit and goal), an ecommerce order comes in (once per order id), a refund is booked against an order (once per order and refund id) or an error group is new or back after being resolved (error_group, checked every 5 minutes; never ignored groups), at least once, with a stable adnek-Delivery id per event (docs/api-and-mcp.md). Payloads carry no visitor ids. Reading needs stats:read on the site, writing alerts:write.
          */
         delete: operations["deleteEventWebhook"];
         options?: never;
         head?: never;
         /**
          * Change, pause or resume an event webhook
-         * @description Omitted fields stay. Event webhooks post to a notification channel (Slack, Teams or a signed webhook) when a goal is reached (once per visit and goal), an ecommerce order comes in (once per order id) or an error group is new or back after being resolved (error_group, checked every 5 minutes; never ignored groups), at least once, with a stable adnek-Delivery id per event (docs/api-and-mcp.md). Payloads carry no visitor ids. Reading needs stats:read on the site, writing alerts:write.
+         * @description Omitted fields stay. Event webhooks post to a notification channel (Slack, Teams or a signed webhook) when a goal is reached (once per visit and goal), an ecommerce order comes in (once per order id), a refund is booked against an order (once per order and refund id) or an error group is new or back after being resolved (error_group, checked every 5 minutes; never ignored groups), at least once, with a stable adnek-Delivery id per event (docs/api-and-mcp.md). Payloads carry no visitor ids. Reading needs stats:read on the site, writing alerts:write.
          */
         patch: operations["updateEventWebhook"];
         trace?: never;
@@ -3008,7 +3008,7 @@ export interface paths {
         put?: never;
         /**
          * Send a sample event now
-         * @description Posts a sample goal.reached (or order.created when the webhook has orders only) to the channel once, without retries, and logs the delivery.
+         * @description Posts a sample goal.reached (without goal reached order.created, or refund.created with refunds but no orders) to the channel once, without retries, and logs the delivery.
          */
         post: operations["testEventWebhook"];
         delete?: never;
@@ -4206,7 +4206,7 @@ export interface components {
             created_at: string;
             error: string;
             /** @enum {string} */
-            event: "fired" | "resolved" | "report" | "test" | "goal" | "order" | "error_group";
+            event: "fired" | "resolved" | "report" | "test" | "goal" | "order" | "refund" | "error_group";
             /** Format: int64 */
             id: number;
             /** @enum {string} */
@@ -4225,7 +4225,7 @@ export interface components {
             target: string;
             /**
              * Format: int64
-             * @description Event webhook of the delivery (goal reached, order, error group).
+             * @description Event webhook of the delivery (goal reached, order, refund, error group).
              */
             webhook_id: number | null;
         };
@@ -4424,8 +4424,8 @@ export interface components {
             channel_id: number;
             /** @description Default true. */
             enabled?: boolean;
-            /** @description goal: goal reached (once per visit and goal); order: an ecommerce order (once per order id). */
-            events: ("goal" | "order")[];
+            /** @description goal: goal reached (once per visit and goal); order: an ecommerce order (once per order id); refund: a refund booked against an order (once per order and refund id); error_group: an error group first seen or back after being resolved (never ignored groups). */
+            events: ("goal" | "order" | "refund" | "error_group")[];
             /** @description Only these goals of the site; omitted or empty = every goal. */
             goal_ids?: number[] | null;
         };
@@ -4433,7 +4433,7 @@ export interface components {
             /** Format: int64 */
             channel_id?: number;
             enabled?: boolean;
-            events?: ("goal" | "order")[];
+            events?: ("goal" | "order" | "refund" | "error_group")[];
             goal_ids?: number[];
         };
         EventWebhookView: {
@@ -4447,7 +4447,7 @@ export interface components {
             /** @description You hold alerts:write on the site. */
             editable: boolean;
             enabled: boolean;
-            /** @description goal (goal reached: once per visit and goal), order (once per order id) and/or error_group (an error group first seen or back after being resolved; never ignored groups). */
+            /** @description goal (goal reached: once per visit and goal), order (once per order id), refund (a refund booked against an order: once per order and refund id) and/or error_group (an error group first seen or back after being resolved; never ignored groups). */
             events: string[];
             /** @description Goals that post goal reached; empty = every goal of the site. */
             goal_ids: number[];

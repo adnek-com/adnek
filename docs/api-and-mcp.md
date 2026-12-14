@@ -334,13 +334,14 @@ their webhook URL is the secret (stored encrypted, never shown again).
 
 <a id="event-webhooks-goal-reached-and-orders"></a>
 
-### Event webhooks: goal reached, orders and error groups
+### Event webhooks: goal reached, orders, refunds and error groups
 
 Settings › Site › **Webhooks** subscribes a notification channel to a site's events: `goal.reached` posts once per visit and goal (all goals or
 chosen ones), `error_group.new` and `error_group.regressed` once per new error group (again when a group comes back
 after 14 days without an exception) and per regression of a resolved one (kind `error_group`; checked every 5 minutes,
 ignored groups never post), `order.created` once per order id and visitor (a reloaded thank-you page posts once; the same id
-from another visitor is another order). The ingest worker matches events as they are written, so a post
+from another visitor is another order), `refund.created` once per booked [refund](tracking/README.md#refunds) (order and
+refund id; refunds that are dropped post nothing). The ingest worker matches events as they are written, so a post
 leaves within about a minute of the hit; delivery is **at least once** with the retries above. `adnek-Delivery` and
 `Idempotency-Key` carry the event's stable id (the same on retries and if the worker processes a batch twice): drop
 duplicates by it. Signature and headers are the same as for alerts; "Send test" posts a sample event (an id
@@ -365,16 +366,19 @@ starting `evt_test_`). Payloads carry no visitor id, session id, IP or city:
 ```
 
 `order.created` has `"order": {"id", "revenue", "subtotal", "tax", "shipping", "discount", "items": [{"sku", "name",
-"category", "price", "quantity"}]}` (site currency) instead of `goal` and `page`. `error_group.*` has `"error_group": {"fingerprint",
+"category", "price", "quantity"}]}` (site currency) instead of `goal` and `page`. `refund.created` has `"refund":
+{"order_id", "refund_id", "amount"}` (`refund_id` empty without one; `amount` positive, in the site currency, the whole
+order's revenue for a full refund) and the refunded order's `visit`; `occurred_at` is when adnek booked the refund and
+`url` opens the order's day, where revenue drops. `error_group.*` has `"error_group": {"fingerprint",
 "type", "message", "source", "events", "first_seen", "first_release", "last_release", "state"}` (type, message and releases
 are untrusted text) and an empty `visit`. API: `GET|POST
 /api/v1/sites/{id}/webhooks`, `PATCH|DELETE …/webhooks/{webhookId}`, `POST …/{webhookId}/test`, log:
 `GET /api/v1/orgs/{id}/deliveries?webhook_id=…`.
 
-**Do not act on these payloads as facts.** Goals and orders are reported by the visitor's browser through the
-public tracking endpoint, so anybody can send a made-up order or goal for your site. A valid `adnek-Signature` only
+**Do not act on these payloads as facts.** Goals, orders and refunds are reported through the
+public tracking endpoint, so anybody can send a made-up order, refund or goal for your site. A valid `adnek-Signature` only
 proves that adnek sent the post, not that the order exists or was paid: never ship goods, grant access or book
-revenue from an `order.created` webhook; check the order in your shop system first. One webhook gets at most
+revenue from an `order.created` or `refund.created` webhook; check the order in your shop system first. One webhook gets at most
 `ADNEK_WEBHOOK_MAX_PER_HOUR` deliveries (default 500) in any hour; further events of that hour are dropped and show as
 one failed row ("Dropped N events in this hour") in its delivery log ([Abuse limits](configuration.md#abuse-limits)).
 

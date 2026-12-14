@@ -25,6 +25,8 @@ export function eventsText(
     )
   }
   if (w.events.includes('order')) parts.push(t('Orders'))
+  if (w.events.includes('refund')) parts.push(t('Refunds'))
+  if (w.events.includes('error_group')) parts.push(t('Error groups'))
   return parts.join(' · ')
 }
 

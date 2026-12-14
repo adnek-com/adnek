@@ -23,14 +23,16 @@ import (
 )
 
 // Event webhooks: a site posts to a notification channel when a goal is reached
-// (once per visit and goal) or an order comes in (once per order id and visitor). The ingest worker matches each batch before
+// (once per visit and goal), an order comes in (once per order id and visitor) or a refund is booked against an order
+// (once per order and refund id). The ingest worker matches each batch before
 // it is written and stores outbox rows keyed by event (a redelivered batch adds nothing); the notifications job
 // sends them with the alerts' retries, SSRF guard and signature.
 
 // Event webhook event kinds (EventWebhook.Events, Delivery.Event).
 const (
-	EventGoal  = "goal"
-	EventOrder = "order"
+	EventGoal   = "goal"
+	EventOrder  = "order"
+	EventRefund = "refund"
 )
 
 // EventWebhook subscribes a notification channel to a site's goal conversions and orders.
@@ -39,7 +41,7 @@ type EventWebhook struct {
 	OrgID     uint32    `json:"org_id"`
 	SiteID    uint32    `json:"site_id"`
 	ChannelID int64     `json:"channel_id" doc:"Notification channel of the org (Slack, Teams or a signed webhook)."`
-	Events    []string  `json:"events" nullable:"false" doc:"goal (goal reached: once per visit and goal), order (once per order id) and/or error_group (an error group first seen or back after being resolved; never ignored groups)."`
+	Events    []string  `json:"events" nullable:"false" doc:"goal (goal reached: once per visit and goal), order (once per order id), refund (a refund booked against an order: once per order and refund id) and/or error_group (an error group first seen or back after being resolved; never ignored groups)."`
 	GoalIDs   []int64   `json:"goal_ids" nullable:"false" doc:"Goals that post goal reached; empty = every goal of the site."`
 	Enabled   bool      `json:"enabled"`
 	CreatedBy int64     `json:"-"`
@@ -72,11 +74,11 @@ type EventStore interface {
 
 // ValidateEventWebhook checks events and goal ids (the caller checks that the channel and goals exist).
 func ValidateEventWebhook(w EventWebhook) error {
-	if len(w.Events) == 0 || len(w.Events) > 3 {
-		return invalid("choose goal reached, orders, error groups or several of them")
+	if len(w.Events) == 0 || len(w.Events) > 4 {
+		return invalid("choose goal reached, orders, refunds, error groups or several of them")
 	}
 	for _, e := range w.Events {
-		if e != EventGoal && e != EventOrder && e != EventErrorGroup {
+		if e != EventGoal && e != EventOrder && e != EventRefund && e != EventErrorGroup {
 			return invalid("unknown event %q", e)
 		}
 	}
@@ -93,12 +95,14 @@ func ValidateEventWebhook(w EventWebhook) error {
 type occurrence struct {
 	lang      string // of the channel's text (i18n.EN or i18n.DE)
 	Key       string // idempotency key (also the payload id)
-	Type      string // goal.reached | order.created
+	Type      string // goal.reached | order.created | refund.created | error_group.*
 	Org       string
 	Site      sites.Site
 	At        time.Time
 	Goal      *sites.Goal
 	Order     *event.Ecommerce
+	Refund    *event.Ecommerce // the booked refund row's: order id and the refunded amount as negative revenue
+	RefundID  string
 	Error     *semantic.ErrorGroup // error_group.new or error_group.regressed
 	Path      string
 	Channel   string
@@ -129,6 +133,7 @@ type EventPayload struct {
 	} `json:"site"`
 	Goal       *PayloadGoal       `json:"goal,omitempty"`
 	Order      *PayloadOrder      `json:"order,omitempty"`
+	Refund     *PayloadRefund     `json:"refund,omitempty"`
 	ErrorGroup *PayloadErrorGroup `json:"error_group,omitempty"`
 	Page       *PayloadPage       `json:"page,omitempty"`
 	Visit      struct {
@@ -159,6 +164,14 @@ type PayloadOrder struct {
 	Shipping float64      `json:"shipping"`
 	Discount float64      `json:"discount"`
 	Items    []event.Item `json:"items"`
+}
+
+// PayloadRefund is the refund of a refund.created event: the refunded order, the shop's refund id ("" without one)
+// and the refunded amount (positive, in the site currency).
+type PayloadRefund struct {
+	OrderID  string  `json:"order_id"`
+	RefundID string  `json:"refund_id"`
+	Amount   float64 `json:"amount"`
 }
 
 // PayloadErrorGroup is the group of an error_group.new or error_group.regressed event. Type, message and releases are
@@ -195,6 +208,9 @@ func (o occurrence) webhook(now time.Time) []byte {
 		}
 		p.Order = &PayloadOrder{e.OrderID, e.Revenue, e.Subtotal, e.Tax, e.Shipping, e.Discount, items}
 	}
+	if e := o.Refund; e != nil {
+		p.Refund = &PayloadRefund{e.OrderID, o.RefundID, -e.Revenue}
+	}
 	if g := o.Error; g != nil {
 		p.ErrorGroup = &PayloadErrorGroup{g.Fingerprint, g.Type, g.Message, g.Source, g.Events, g.FirstSeen.UTC(), g.FirstRelease, g.LastRelease, g.State}
 	}
@@ -218,6 +234,9 @@ func (o occurrence) headline() string {
 	if o.Order != nil {
 		return o.t("New order %s", formatValue(o.lang, o.Order.Revenue, "currency", o.Site.Currency))
 	}
+	if o.Refund != nil {
+		return o.t("Refund %s", formatValue(o.lang, -o.Refund.Revenue, "currency", o.Site.Currency))
+	}
 	return o.t("Goal reached: %s", o.Goal.Name)
 }
 
@@ -235,6 +254,12 @@ func (o occurrence) facts() [][2]string {
 	}
 	if o.Order != nil {
 		f = append(f, [2]string{o.t("Order"), o.Order.OrderID}, [2]string{o.t("Items"), fmt.Sprint(len(o.Order.Items))})
+	}
+	if o.Refund != nil {
+		f = append(f, [2]string{o.t("Order"), o.Refund.OrderID})
+		if o.RefundID != "" {
+			f = append(f, [2]string{o.t("Refund"), o.RefundID})
+		}
 	}
 	if o.Path != "" {
 		f = append(f, [2]string{o.t("Page"), o.Path})
@@ -456,6 +481,14 @@ func (h *EventHook) Events(ctx context.Context, evs []event.Event) error {
 			o.Key = eventKey("order:%d:%s:%d", site.ID, e.Ecommerce.OrderID, e.VisitorID)
 			occ, gids = append(occ, o), append(gids, 0)
 		}
+		if e.Type == event.TypeRefund && e.Ecommerce != nil {
+			// Ingest books a refund with its order's time and visit (refunds.go there), so the report link opens the
+			// order's day, where the revenue drops; it happened now. One refund per order and refund id.
+			o := base
+			o.Type, o.Refund, o.RefundID, o.At = "refund.created", e.Ecommerce, e.Props[event.PropRefundID], now
+			o.Key = eventKey("refund:%d:%s:%s", site.ID, e.Ecommerce.OrderID, o.RefundID)
+			occ, gids = append(occ, o), append(gids, 0)
+		}
 		for _, g := range goals[e.SiteID] {
 			if goalMatches(g, e) {
 				o := base
@@ -467,6 +500,8 @@ func (h *EventHook) Events(ctx context.Context, evs []event.Event) error {
 			ev := EventGoal
 			if o.Order != nil {
 				ev = EventOrder
+			} else if o.Refund != nil {
+				ev = EventRefund
 			}
 			for _, w := range ws {
 				if !slices.Contains(w.Events, ev) || ev == EventGoal && len(w.GoalIDs) > 0 && !slices.Contains(w.GoalIDs, gids[i]) {
@@ -542,7 +577,8 @@ func (h *EventHook) capped(ctx context.Context, ds []Delivery, now time.Time) (k
 	return kept, dropped, nil
 }
 
-// TestEventWebhook posts a sample event of w (goal reached, or an order when w only has orders) now and logs it.
+// TestEventWebhook posts a sample event of w (goal reached; without goals an order, or a refund when w has refunds
+// but no orders) now and logs it.
 func (s *Service) TestEventWebhook(ctx context.Context, w EventWebhook, site sites.Site) (Delivery, error) {
 	if s.Events == nil {
 		return Delivery{}, ErrUnavailable
@@ -572,6 +608,8 @@ func (s *Service) TestEventWebhook(ctx context.Context, w EventWebhook, site sit
 			}
 		}
 		o.Type, o.Goal, o.Path = "goal.reached", &g, "/thank-you"
+	} else if slices.Contains(w.Events, EventRefund) && !slices.Contains(w.Events, EventOrder) {
+		o.Type, o.Refund, o.RefundID = "refund.created", &event.Ecommerce{OrderID: "TEST-1001", Revenue: -49.9}, "R-1"
 	} else {
 		o.Type, o.Order = "order.created", &event.Ecommerce{OrderID: "TEST-1001", Revenue: 129.9, Subtotal: 109.16,
 			Tax: 20.74, Items: []event.Item{{SKU: "SKU-1", Name: "Example product", Price: 109.16, Quantity: 1}}}

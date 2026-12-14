@@ -60,7 +60,7 @@ type FileOutput struct {
 // EventWebhookFields are the fields of a new event webhook.
 type EventWebhookFields struct {
 	ChannelID int64    `json:"channel_id" minimum:"1" doc:"Notification channel of the organization (listNotificationChannels)."`
-	Events    []string `json:"events" nullable:"false" minItems:"1" maxItems:"2" enum:"goal,order" doc:"goal: goal reached (once per visit and goal); order: an ecommerce order (once per order id)."`
+	Events    []string `json:"events" nullable:"false" minItems:"1" maxItems:"4" enum:"goal,order,refund,error_group" doc:"goal: goal reached (once per visit and goal); order: an ecommerce order (once per order id); refund: a refund booked against an order (once per order and refund id); error_group: an error group first seen or back after being resolved (never ignored groups)."`
 	GoalIDs   []int64  `json:"goal_ids,omitempty" maxItems:"100" doc:"Only these goals of the site; omitted or empty = every goal."`
 	Enabled   *bool    `json:"enabled,omitempty" doc:"Default true."`
 }
@@ -68,7 +68,7 @@ type EventWebhookFields struct {
 // EventWebhookPatch changes some fields of an event webhook; omitted fields stay.
 type EventWebhookPatch struct {
 	ChannelID *int64    `json:"channel_id,omitempty" minimum:"1"`
-	Events    *[]string `json:"events,omitempty" minItems:"1" maxItems:"2" enum:"goal,order"`
+	Events    *[]string `json:"events,omitempty" minItems:"1" maxItems:"4" enum:"goal,order,refund,error_group"`
 	GoalIDs   *[]int64  `json:"goal_ids,omitempty" maxItems:"100"`
 	Enabled   *bool     `json:"enabled,omitempty"`
 }
@@ -108,7 +108,8 @@ type EventWebhookPatchInput struct {
 }
 
 const webhooksDescription = "Event webhooks post to a notification channel (Slack, Teams or a signed webhook) when a goal " +
-	"is reached (once per visit and goal), an ecommerce order comes in (once per order id) or an error group is new or back after " +
+	"is reached (once per visit and goal), an ecommerce order comes in (once per order id), a refund is booked against an order " +
+	"(once per order and refund id) or an error group is new or back after " +
 	"being resolved (error_group, checked every 5 minutes; never ignored groups), at least once, with a stable " +
 	"adnek-Delivery id per event (docs/api-and-mcp.md). Payloads carry no visitor ids. Reading needs stats:read on the site, " +
 	"writing alerts:write."
@@ -454,8 +455,8 @@ func registerEventWebhooks(api huma.API, h *handlers) {
 
 	huma.Register(api, op(huma.Operation{
 		OperationID: "testEventWebhook", Method: http.MethodPost, Path: "/api/v1/sites/{id}/webhooks/{webhookId}/test",
-		Summary: "Send a sample event now", Description: "Posts a sample goal.reached (or order.created when the webhook has " +
-			"orders only) to the channel once, without retries, and logs the delivery.",
+		Summary: "Send a sample event now", Description: "Posts a sample goal.reached (without goal reached order.created, or " +
+			"refund.created with refunds but no orders) to the channel once, without retries, and logs the delivery.",
 		Tags: []string{"notifications"},
 	}, string(authz.AlertsWrite), false), func(ctx context.Context, in *EventWebhookInput) (*DeliveryOutput, error) {
 		n, w, err := h.siteWebhook(ctx, *in, authz.AlertsWrite)

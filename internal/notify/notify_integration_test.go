@@ -294,14 +294,14 @@ func TestIntegrationNotify(t *testing.T) {
 		t.Errorf("report not marked: %+v", r)
 	}
 
-	// Event webhooks: a goal reached twice in one visit and an order post once each, also when the ingest batch is
+	// Event webhooks: a goal reached twice in one visit, an order and a refund post once each, also when the ingest batch is
 	// handed to the hook again (a queue redelivery).
 	g, err := pg.CreateGoal(ctx, org.ID, sites.Goal{SiteID: site.ID, Name: "Signup", MatchType: sites.MatchPathEquals, MatchValue: "/thanks"})
 	if err != nil {
 		t.Fatal(err)
 	}
 	wh, err := pg.CreateEventWebhook(ctx, notify.EventWebhook{OrgID: org.ID, SiteID: site.ID, ChannelID: c.ID,
-		Events: []string{notify.EventGoal, notify.EventOrder}, GoalIDs: []int64{g.ID}, Enabled: true})
+		Events: []string{notify.EventGoal, notify.EventOrder, notify.EventRefund}, GoalIDs: []int64{g.ID}, Enabled: true})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -315,20 +315,22 @@ func TestIntegrationNotify(t *testing.T) {
 		{OrgID: org.ID, SiteID: site.ID, SessionID: 77, Timestamp: clock, Type: event.TypePageview, Path: "/thanks"},
 		{OrgID: org.ID, SiteID: site.ID, SessionID: 77, Timestamp: clock, Type: event.TypeOrder,
 			Ecommerce: &event.Ecommerce{OrderID: "A-1", Revenue: 99.5}},
+		{OrgID: org.ID, SiteID: site.ID, SessionID: 77, Timestamp: clock, Type: event.TypeRefund, Props: map[string]string{event.PropRefundID: "R-1"},
+			Ecommerce: &event.Ecommerce{OrderID: "A-1", Revenue: -20}},
 	}
 	for range 2 {
 		if err := hook.Events(ctx, batch); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if log, _ := pg.ListDeliveries(ctx, notify.DeliveryFilter{OrgID: org.ID, WebhookID: wh.ID, Limit: 10}); len(log) != 2 {
+	if log, _ := pg.ListDeliveries(ctx, notify.DeliveryFilter{OrgID: org.ID, WebhookID: wh.ID, Limit: 10}); len(log) != 3 {
 		t.Fatalf("event deliveries %d", len(log))
 	}
 	h0 := len(hooks)
 	if _, err := job.RunOnce(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if len(hooks) != h0+2 {
+	if len(hooks) != h0+3 {
 		t.Fatalf("event posts %d", len(hooks)-h0)
 	}
 	types := map[string]string{}
@@ -338,15 +340,15 @@ func TestIntegrationNotify(t *testing.T) {
 			t.Errorf("event signature %q", hd.Get("adnek-Signature"))
 		}
 	}
-	if !strings.HasPrefix(types["goal.reached"], "evt_") || !strings.HasPrefix(types["order.created"], "evt_") {
+	if !strings.HasPrefix(types["goal.reached"], "evt_") || !strings.HasPrefix(types["order.created"], "evt_") || !strings.HasPrefix(types["refund.created"], "evt_") {
 		t.Errorf("event posts %v", types)
 	}
 	if d, err := svc.TestEventWebhook(ctx, wh, site); err != nil || d.Status != notify.StatusSent || d.WebhookID == nil {
 		t.Errorf("test event webhook: %+v %v", d, err)
 	}
-	// ADNEK_WEBHOOK_MAX_PER_HOUR: 2 deliveries exist, a cap of 3 keeps one more order; the others are counted in
+	// ADNEK_WEBHOOK_MAX_PER_HOUR: 3 deliveries exist, a cap of 4 keeps one more order; the others are counted in
 	// one failed row of the hour.
-	capped := &notify.EventHook{Store: pg, Goals: pg, Orgs: pg, BaseURL: "https://adnek.example", MaxPerHour: 3, Now: func() time.Time { return clock },
+	capped := &notify.EventHook{Store: pg, Goals: pg, Orgs: pg, BaseURL: "https://adnek.example", MaxPerHour: 4, Now: func() time.Time { return clock },
 		Site: func(id uint32) (sites.Site, bool) { return site, id == site.ID }}
 	orderOf := func(id string) event.Event {
 		return event.Event{OrgID: org.ID, SiteID: site.ID, SessionID: 78, VisitorID: 5, Timestamp: clock, Type: event.TypeOrder,
@@ -365,7 +367,7 @@ func TestIntegrationNotify(t *testing.T) {
 			marks = append(marks, d.Error)
 		}
 	}
-	if len(log) != 5 || len(marks) != 1 || !strings.HasPrefix(marks[0], "Dropped 3 events in this hour") { // 2 + test + B-1 + marker
+	if len(log) != 6 || len(marks) != 1 || !strings.HasPrefix(marks[0], "Dropped 3 events in this hour") { // 3 + test + B-1 + marker
 		t.Errorf("capped deliveries %d, markers %q", len(log), marks)
 	}
 

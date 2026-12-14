@@ -107,6 +107,59 @@ func TestEventHook(t *testing.T) {
 	}
 }
 
+// TestEventHookRefunds: a booked refund (ingest's row: the order's time and visit, negative revenue) posts
+// refund.created once per order and refund id, only to webhooks with refunds.
+func TestEventHookRefunds(t *testing.T) {
+	store := &fakeEvents{keys: map[string]bool{}, hooks: []EventWebhook{
+		{ID: 1, OrgID: 1, SiteID: 7, ChannelID: 11, Events: []string{EventOrder, EventRefund}, ChannelKind: KindWebhook, ChannelName: "CRM"},
+		{ID: 2, OrgID: 1, SiteID: 7, ChannelID: 12, Events: []string{EventOrder}, ChannelKind: KindWebhook, ChannelName: "Orders"},
+		{ID: 3, OrgID: 1, SiteID: 7, ChannelID: 13, Events: []string{EventRefund}, ChannelKind: KindSlack, ChannelName: "#finance", ChannelLang: "de"},
+	}}
+	site := sites.Site{ID: 7, OrgID: 1, Name: "Shop", Domain: "shop.example", Currency: "EUR"}
+	now := time.Date(2026, 12, 14, 9, 0, 0, 0, time.UTC)
+	h := &EventHook{Store: store, Goals: fakeGoals{}, Site: func(id uint32) (sites.Site, bool) { return site, id == 7 },
+		BaseURL: "https://adnek.example", Now: func() time.Time { return now }}
+	refund := func(rid string, amount float64) event.Event {
+		e := event.Event{OrgID: 1, SiteID: 7, Timestamp: time.Date(2026, 12, 1, 18, 0, 0, 0, time.UTC), SessionID: 5, VisitorID: 99,
+			Type: event.TypeRefund, Channel: "search", Country: "DE", Ecommerce: &event.Ecommerce{OrderID: "A-1", Revenue: -amount, Currency: "EUR"}}
+		if rid != "" {
+			e.Props = map[string]string{event.PropRefundID: rid}
+		}
+		return e
+	}
+	batch := []event.Event{refund("R-1", 49.9), refund("R-2", 10), refund("", 129.9)}
+	for range 2 { // a redelivered batch adds nothing
+		if err := h.Events(context.Background(), batch); err != nil {
+			t.Fatal(err)
+		}
+	}
+	count := map[int64]int{}
+	for _, d := range store.rows {
+		count[*d.WebhookID]++
+		if d.Event != EventRefund {
+			t.Fatalf("event = %q", d.Event)
+		}
+	}
+	if len(store.rows) != 6 || count[1] != 3 || count[2] != 0 || count[3] != 3 {
+		t.Fatalf("deliveries per webhook = %v (%d rows), want CRM 3, Orders 0, #finance 3", count, len(store.rows))
+	}
+	var p EventPayload
+	for _, d := range store.rows {
+		if d.Kind == KindSlack && d.IdempotencyKey == eventKey("refund:%d:%s:%s", 7, "A-1", "R-1") &&
+			!strings.Contains(string(d.Payload), "Erstattung") {
+			t.Fatalf("slack text: %s", d.Payload)
+		}
+		if d.Kind == KindWebhook && d.IdempotencyKey == eventKey("refund:%d:%s:%s", 7, "A-1", "R-1") {
+			_ = json.Unmarshal(d.Payload, &p)
+		}
+	}
+	if p.Type != "refund.created" || p.Refund == nil || *p.Refund != (PayloadRefund{OrderID: "A-1", RefundID: "R-1", Amount: 49.9}) ||
+		p.Order != nil || !p.OccurredAt.Equal(now) || p.Visit.Channel != "search" ||
+		p.URL != "https://adnek.example/sites/7?from=2026-12-01&to=2026-12-01" {
+		t.Fatalf("refund payload: %+v", p)
+	}
+}
+
 func TestValidateEventWebhook(t *testing.T) {
 	for _, w := range []EventWebhook{
 		{Events: nil},
@@ -121,6 +174,9 @@ func TestValidateEventWebhook(t *testing.T) {
 		t.Fatal(err)
 	}
 	if err := ValidateEventWebhook(EventWebhook{Events: []string{EventGoal, EventOrder, EventErrorGroup}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := ValidateEventWebhook(EventWebhook{Events: []string{EventGoal, EventOrder, EventRefund, EventErrorGroup}}); err != nil {
 		t.Fatal(err)
 	}
 }

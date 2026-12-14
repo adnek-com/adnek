@@ -470,6 +470,8 @@ curl -i https://analytics.example.com/api/event -H 'Content-Type: application/js
 - From a server: send a user agent starting with `adnek-` (other library agents are dropped as bots, see
   [server-side tracking](server-side.md)); the visitor id the collector derives is not used. Under consent mode
   *Required* send `"consent": true`: the refund carries no identifier of its own, only its order's.
+- Each booked refund can post `refund.created` to Slack, Teams or a signed webhook
+  ([event webhooks](../api-and-mcp.md#event-webhooks-goal-reached-and-orders)); dropped refunds post nothing.
 
 Subscriptions and in-app purchases have their own convention and report: [Subscriptions](subscriptions.md).
 

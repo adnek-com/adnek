@@ -2375,6 +2375,12 @@ export const en = {
   'Once per visit and goal, with the page and the visit’s source.':
     'Once per visit and goal, with the page and the visit’s source.',
   'Once per order id, with revenue and items.': 'Once per order id, with revenue and items.',
+  Refund: 'Refund',
+  Refunds: 'Refunds',
+  'Once per refund booked against an order, with the refunded amount.':
+    'Once per refund booked against an order, with the refunded amount.',
+  'A new error group, or one back after being resolved; never ignored groups.':
+    'A new error group, or one back after being resolved; never ignored groups.',
   'Paused webhooks keep their settings and log.': 'Paused webhooks keep their settings and log.',
   'Delete this webhook? Its delivery log goes too.':
     'Delete this webhook? Its delivery log goes too.',

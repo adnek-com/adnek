@@ -147,8 +147,10 @@ var de = map[string]string{
 	"Message":                   "Meldung",
 	"Release":                   "Release",
 
-	// Event webhooks (goal reached, orders) in Slack and Teams.
+	// Event webhooks (goal reached, orders, refunds) in Slack and Teams.
 	"New order %s":     "Neue Bestellung %s",
+	"Refund %s":        "Erstattung %s",
+	"Refund":           "Erstattung",
 	"Goal reached: %s": "Ziel erreicht: %s",
 	"Order":            "Bestellung",
 	"Items":            "Artikel",

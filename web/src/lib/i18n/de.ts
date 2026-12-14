@@ -2394,6 +2394,12 @@ export const de: Catalog = {
   'Once per visit and goal, with the page and the visit’s source.':
     'Einmal pro Besuch und Ziel, mit Seite und Quelle des Besuchs.',
   'Once per order id, with revenue and items.': 'Einmal pro Bestell-ID, mit Umsatz und Positionen.',
+  Refund: 'Erstattung',
+  Refunds: 'Erstattungen',
+  'Once per refund booked against an order, with the refunded amount.':
+    'Einmal pro gebuchter Erstattung einer Bestellung, mit dem erstatteten Betrag.',
+  'A new error group, or one back after being resolved; never ignored groups.':
+    'Eine neue Fehlergruppe oder eine nach der Erledigung zurückgekehrte; nie ignorierte Gruppen.',
   'Paused webhooks keep their settings and log.':
     'Pausierte Webhooks behalten Einstellungen und Protokoll.',
   'Delete this webhook? Its delivery log goes too.':
