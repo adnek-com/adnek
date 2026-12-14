@@ -1452,7 +1452,7 @@ function RegenerateCodesDialog({ onClose }: { onClose: () => void }) {
 // ── Tables shared by API tokens and Connected apps ───────────────────────────────────────────
 
 /** Mono scope chips, max 2 + "+n"; the full list as a tooltip. */
-function ScopeChips({ scopes }: { scopes: string[] }) {
+export function ScopeChips({ scopes }: { scopes: string[] }) {
   return (
     <span
       className="flex min-w-0 items-center gap-1 overflow-hidden"
@@ -1474,7 +1474,7 @@ function ScopeChips({ scopes }: { scopes: string[] }) {
 }
 
 /** "⚠ 6 days" within 14 days, "Never", the "Expired" badge, else the date. */
-function Expiry({ iso }: { iso: string | null }) {
+export function Expiry({ iso }: { iso: string | null }) {
   if (!iso) return <span className="text-fg-muted">{t('Never')}</span>
   const days = Math.ceil((Date.parse(iso) - Date.now()) / DAY)
   const abs = formatDate(iso)
@@ -1495,7 +1495,7 @@ function Expiry({ iso }: { iso: string | null }) {
   return <time dateTime={iso}>{abs}</time>
 }
 
-function useSiteText() {
+export function useSiteText() {
   const sites = useSites()
   return (ids: number[] | null, all = t('All websites and apps')) => {
     if (!ids?.length) return all

@@ -4417,4 +4417,87 @@ export const en = {
   'Show page text': 'Show page text',
   'Recordings show page text': 'Recordings show page text',
   'Recordings mask page text': 'Recordings mask page text',
+  // AI access, Connect an agent (MCP concept §6.8, §8)
+  'A token that never expires works until someone revokes it. AI access marks the agent with a warning for as long as it exists; allowed networks are recommended.':
+    'A token that never expires works until someone revokes it. AI access marks the agent with a warning for as long as it exists; allowed networks are recommended.',
+  'AI access': 'AI access',
+  'AI clients and agents that can read {name} over MCP, and what they did. Revoking takes effect on their next request.':
+    'AI clients and agents that can read {name} over MCP, and what they did. Revoking takes effect on their next request.',
+  'Activity: {label}': 'Activity: {label}',
+  'Agent connected': 'Agent connected',
+  Agents: 'Agents',
+  'Agents are service accounts of kind agent. Edit or delete them under Members › Service accounts.':
+    'Agents are service accounts of kind agent. Edit or delete them under Members › Service accounts.',
+  'Agents of the organization': 'Agents of the organization',
+  'All AI tool calls': 'All AI tool calls',
+  'All their websites and apps': 'All their websites and apps',
+  Allowed: 'Allowed',
+  'Allowed networks': 'Allowed networks',
+  'An autonomous agent gets its own account in {name}, so you can see and revoke it on its own. It reads reports; it changes nothing.':
+    'An autonomous agent gets its own account in {name}, so you can see and revoke it on its own. It reads reports; it changes nothing.',
+  'Answers for the agent. Only members who hold at least its role.':
+    'Answers for the agent. Only members who hold at least its role.',
+  Blocked: 'Blocked',
+  'Blocked by the organization’s MCP policy.': 'Blocked by the organization’s MCP policy.',
+  'Choose a member': 'Choose a member',
+  'Choose a member who holds at least the agent’s role.':
+    'Choose a member who holds at least the agent’s role.',
+  'Claude Code': 'Claude Code',
+  'Connect agent': 'Connect agent',
+  'Connect an agent': 'Connect an agent',
+  'Connect one per agent, so you can see and revoke each on its own.':
+    'Connect one per agent, so you can see and revoke each on its own.',
+  'Connected apps of the organization': 'Connected apps of the organization',
+  'Disconnects every app and revokes every agent token. The agents stay and can get new tokens.':
+    'Disconnects every app and revokes every agent token. The agents stay and can get new tokens.',
+  'Every connected app of every member is disconnected and every agent token revoked. You’ll confirm it’s you first.':
+    'Every connected app of every member is disconnected and every agent token revoked. You’ll confirm it’s you first.',
+  'Group {group} · {role}': 'Group {group} · {role}',
+  'Its tokens stop working on the next request. The agent stays; connect it again with a new token.':
+    'Its tokens stop working on the next request. The agent stays; connect it again with a new token.',
+  Lifetime: 'Lifetime',
+  'Local stdio, on the adnek server': 'Local stdio, on the adnek server',
+  'MCP URL': 'MCP URL',
+  'MCP connections': 'MCP connections',
+  'Name the agent, e.g. “Weekly digest”.': 'Name the agent, e.g. “Weekly digest”.',
+  'Never expires': 'Never expires',
+  'No activity in the last 30 days.': 'No activity in the last 30 days.',
+  'No agents yet': 'No agents yet',
+  'No supervisor': 'No supervisor',
+  'No token': 'No token',
+  'Optional. Agents of one group, e.g. paperclip, are shown and revoked together.':
+    'Optional. Agents of one group, e.g. paperclip, are shown and revoked together.',
+  'Optional. The token works only from these addresses, e.g. 203.0.113.0/24, separated by commas.':
+    'Optional. The token works only from these addresses, e.g. 203.0.113.0/24, separated by commas.',
+  'Organization policy': 'Organization policy',
+  'Other MCP clients (HTTP)': 'Other MCP clients (HTTP)',
+  'Owners change both under Security › Security policies.':
+    'Owners change both under Security › Security policies.',
+  'Read-only: reports of the websites and apps you choose. Revoke it any time under AI access.':
+    'Read-only: reports of the websites and apps you choose. Revoke it any time under AI access.',
+  'Revoke all': 'Revoke all',
+  'Revoke all AI access': 'Revoke all AI access',
+  'Revoke all AI access?': 'Revoke all AI access?',
+  'Revoke all…': 'Revoke all…',
+  'Revoke {name}’s access?': 'Revoke {name}’s access?',
+  'Revoked all AI access': 'Revoked all AI access',
+  'Show activity': 'Show activity',
+  'Show all AI tool calls': 'Show all AI tool calls',
+  'Single visits and visitor profiles. Off by default: they are personal data and leave adnek with every answer.':
+    'Single visits and visitor profiles. Off by default: they are personal data and leave adnek with every answer.',
+  'Store the token as ADNEK_TOKEN where the agent runs, then add adnek:':
+    'Store the token as ADNEK_TOKEN where the agent runs, then add adnek:',
+  Supervisor: 'Supervisor',
+  'The activity couldn’t load.': 'The activity couldn’t load.',
+  'The last 30 days of the audit log.': 'The last 30 days of the audit log.',
+  'Until {date}. Connect it again before then.': 'Until {date}. Connect it again before then.',
+  'Visitor data over MCP': 'Visitor data over MCP',
+  'What {name} may read': 'What {name} may read',
+  'When a member connects an MCP client like Claude, it appears here.':
+    'When a member connects an MCP client like Claude, it appears here.',
+  '{name} will need to approve it again to use {org_name}.':
+    '{name} will need to approve it again to use {org_name}.',
+  '“{name}” can read reports until {date}.': '“{name}” can read reports until {date}.',
+  '“{name}” can read reports. Its token never expires.':
+    '“{name}” can read reports. Its token never expires.',
 } satisfies Record<string, Message>

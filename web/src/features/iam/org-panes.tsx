@@ -1713,7 +1713,8 @@ function CreateServiceAccountDialog({
                 <Select
                   value={kind}
                   onValueChange={(v) => setKind(v as SaKind)}
-                  options={SA_KINDS}
+                  // Agents are connected under AI access (supervisor, group, networks).
+                  options={SA_KINDS.filter((k) => k.value !== 'agent')}
                 />
               </Field>
               <RoleSelect
@@ -1903,7 +1904,11 @@ function ServiceAccountSheet({
                   id: org.id,
                   name: org.name,
                   perms: saPerms(sa, roles.data),
-                  maxDays: policy.data?.token_max_days,
+                  // Agents' tokens live at most 90 days (MCP concept §5).
+                  maxDays:
+                    sa.kind === 'agent'
+                      ? Math.min(90, policy.data?.token_max_days ?? 90)
+                      : policy.data?.token_max_days,
                   allowNever: policy.data?.allow_non_expiring_tokens,
                 },
               ]}

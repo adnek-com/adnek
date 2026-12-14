@@ -1,0 +1,267 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import {
+  createMemoryHistory,
+  createRootRoute,
+  createRouter,
+  RouterProvider,
+} from '@tanstack/react-router'
+import { render, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import type * as React from 'react'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { TooltipProvider } from '@/components/ui/tooltip'
+import { agentSnippets, ConnectAgentDialog, canSupervise } from './agent-wizard'
+import { AiAccessPane } from './ai-access'
+import * as api from './api'
+
+vi.mock('./api', async (orig) => ({
+  ...(await orig<typeof import('./api')>()),
+  createServiceAccount: vi.fn(),
+  createServiceToken: vi.fn(),
+  revokeAllAIAccess: vi.fn(),
+  revokeOrgOAuthGrant: vi.fn(),
+}))
+
+globalThis.ResizeObserver ??= class {
+  observe() {}
+  unobserve() {}
+  disconnect() {}
+}
+Element.prototype.scrollIntoView ??= () => {}
+Element.prototype.hasPointerCapture ??= () => false
+Element.prototype.releasePointerCapture ??= () => {}
+
+const PERMS = ['org:read', 'members:read', 'service_accounts:manage', 'tokens:manage', 'audit:read']
+const ORG = {
+  id: 7,
+  name: 'Acme',
+  role: 'owner',
+  visitor_data: false,
+  sso_required: false,
+  permissions: PERMS,
+}
+const ME = {
+  credential_type: 'session',
+  user: { id: 1, email: 'ana@acme.example', name: 'Ana' },
+  orgs: [ORG],
+}
+const member = (user_id: number, name: string, role: string): api.Member => ({
+  user_id,
+  name,
+  email: `${name.toLowerCase()}@acme.example`,
+  email_verified: true,
+  role,
+  disabled: false,
+  mfa: false,
+  joined_at: '2026-11-01T00:00:00Z',
+  last_login_at: null,
+  site_grants: [],
+  visitor_data: false,
+})
+const ROLES = [
+  { id: 'owner', perms: ['org:read', 'stats:read', 'goals:write', 'visits:read'] },
+  { id: 'analyst', perms: ['org:read', 'stats:read', 'goals:write'] },
+  { id: 'viewer', perms: ['org:read', 'stats:read'] },
+].map((r) => ({
+  id: r.id,
+  level: 'org',
+  description: '',
+  permissions: r.perms,
+  visitor_data_adds: [],
+}))
+const POLICY: api.Policy = {
+  mfa_required: false,
+  session_idle_minutes: 60,
+  session_max_hours: 24,
+  token_max_days: 365,
+  allow_non_expiring_tokens: true,
+  mcp_enabled: true,
+  mcp_scope_ceiling: ['stats:read'],
+}
+const agent = (over: Partial<api.ServiceAccount>): api.ServiceAccount => ({
+  id: 3,
+  name: 'Digest',
+  description: '',
+  kind: 'agent',
+  role: 'viewer',
+  disabled: false,
+  visitor_data: false,
+  created_at: '2026-12-01T00:00:00Z',
+  expires_at: null,
+  group: 'paperclip',
+  supervisor_user_id: 1,
+  allowed_cidrs: null,
+  ...over,
+})
+const token = (over: Partial<api.Token>): api.Token =>
+  ({
+    id: 11,
+    name: 'Digest',
+    kind: 'service',
+    service_account_id: 3,
+    scopes: ['stats:read'],
+    site_ids: null,
+    display: 'adks_…abcd',
+    legacy: false,
+    created_at: '2026-12-01T00:00:00Z',
+    last_used_at: null,
+    expires_at: null,
+    ...over,
+  }) as api.Token
+
+function renderUI(ui: React.ReactNode, seed: [unknown[], unknown][] = []) {
+  const qc = new QueryClient({
+    defaultOptions: { queries: { staleTime: Number.POSITIVE_INFINITY, retry: false } },
+  })
+  qc.setQueryData(['me'], ME)
+  qc.setQueryData(['sites'], {
+    sites: [{ id: 4, org_id: 7, name: 'Shop', domain: 'shop.example', kind: 'website' }],
+  })
+  qc.setQueryData(['roles'], { roles: ROLES })
+  qc.setQueryData(['org', 7, 'members'], {
+    members: [member(1, 'Ana', 'owner'), member(2, 'Vic', 'viewer')],
+  })
+  qc.setQueryData(['org', 7, 'policies'], POLICY)
+  for (const [k, v] of seed) qc.setQueryData(k, v)
+  const root = createRootRoute({
+    component: () => (
+      <QueryClientProvider client={qc}>
+        <TooltipProvider>{ui}</TooltipProvider>
+      </QueryClientProvider>
+    ),
+  })
+  render(
+    <RouterProvider
+      router={createRouter({
+        routeTree: root,
+        history: createMemoryHistory({ initialEntries: ['/'] }),
+      })}
+    />,
+  )
+}
+
+beforeEach(() => vi.clearAllMocks())
+
+describe('agent helpers', () => {
+  it('lets only members who hold the agent’s role supervise it', () => {
+    const roles = ROLES as api.RoleInfo[]
+    expect(canSupervise(roles, member(1, 'Ana', 'owner'), 'analyst', false)).toBe(true)
+    expect(canSupervise(roles, member(2, 'Vic', 'viewer'), 'analyst', false)).toBe(false)
+    expect(canSupervise(roles, member(2, 'Vic', 'viewer'), 'viewer', false)).toBe(true)
+    expect(
+      canSupervise(roles, { ...member(2, 'Vic', 'viewer'), disabled: true }, 'viewer', false),
+    ).toBe(false)
+  })
+
+  it('builds client snippets that read the token from ADNEK_TOKEN', () => {
+    const s = agentSnippets('https://a.example/mcp')
+    expect(s.claude).toContain('claude mcp add --transport http adnek https://a.example/mcp')
+    expect(s.claude).toContain('$ADNEK_TOKEN')
+    expect(JSON.parse(s.http).mcpServers.adnek.headers.Authorization).toBe(`Bearer \${ADNEK_TOKEN}`)
+    expect(JSON.parse(s.stdio).mcpServers.adnek.args).toContain('--stdio')
+  })
+})
+
+describe('AI access', () => {
+  it('lists apps and agents, marks never-expiring tokens and revokes all', async () => {
+    vi.mocked(api.revokeAllAIAccess).mockResolvedValue({ grants_revoked: 1, tokens_revoked: 1 })
+    renderUI(<AiAccessPane />, [
+      [
+        ['org', 7, 'oauth-grants'],
+        {
+          grants: [
+            {
+              id: 9,
+              org_id: 7,
+              org_name: 'Acme',
+              client_id: 'https://claude.example/c.json',
+              client_name: 'Claude',
+              client_host: 'claude.example',
+              registration: 'cimd',
+              resource: 'https://a.example/mcp',
+              scopes: ['stats:read'],
+              site_ids: null,
+              created_at: '2026-12-01T00:00:00Z',
+              last_used_at: null,
+              expires_at: '2027-01-01T00:00:00Z',
+              user_id: 2,
+              user_email: 'vic@acme.example',
+              user_name: 'Vic',
+            },
+          ],
+        },
+      ],
+      [
+        ['org', 7, 'service-accounts'],
+        {
+          service_accounts: [
+            agent({}),
+            agent({ id: 5, name: 'Orphan', group: '', supervisor_user_id: undefined }),
+            agent({ id: 6, name: 'CI', kind: 'ci' }),
+          ],
+        },
+      ],
+      [['org', 7, 'tokens'], { tokens: [token({})] }],
+      [
+        ['org', 7, 'audit', { days: 30, action: 'mcp.' }],
+        { pages: [{ events: [] }], pageParams: [''] },
+      ],
+    ])
+    expect(await screen.findByText('Claude')).toBeInTheDocument()
+    expect(screen.getByText('Vic')).toBeInTheDocument()
+    expect(screen.getByText('Digest')).toBeInTheDocument()
+    expect(screen.queryByText('CI')).toBeNull() // not an agent
+    expect(screen.getAllByText('Never expires').length).toBeGreaterThan(0)
+    expect(screen.getAllByText('No supervisor').length).toBeGreaterThan(0)
+    expect(screen.getByText('No activity in the last 30 days.')).toBeInTheDocument()
+
+    const user = userEvent.setup()
+    await user.click(screen.getByRole('button', { name: 'Revoke all…' }))
+    const alert = await screen.findByRole('alertdialog')
+    await user.click(within(alert).getByRole('button', { name: 'Revoke all' }))
+    await waitFor(() => expect(api.revokeAllAIAccess).toHaveBeenCalledWith(7))
+  })
+})
+
+describe('Connect an agent', () => {
+  it('creates the agent and its read-only token, then shows the token once with snippets', async () => {
+    vi.mocked(api.createServiceAccount).mockResolvedValue(agent({ name: 'Digest' }))
+    vi.mocked(api.createServiceToken).mockResolvedValue({
+      ...token({ expires_at: '2027-03-14T00:00:00Z' }),
+      token: 'adks_secret',
+    } as api.CreatedToken)
+    renderUI(<ConnectAgentDialog org={ORG} onClose={() => {}} />)
+    const user = userEvent.setup()
+    await user.type(await screen.findByRole('textbox', { name: 'Name' }), 'Digest')
+    await user.type(screen.getByRole('textbox', { name: /Group/ }), 'paperclip')
+    await user.click(screen.getByRole('button', { name: 'Continue' }))
+    // Selected sites by default: one must be ticked.
+    await user.click(await screen.findByRole('button', { name: 'Connect agent' }))
+    expect(await screen.findByText('Choose at least one website or app.')).toBeInTheDocument()
+    await user.click(screen.getByRole('checkbox', { name: 'Shop' }))
+    expect(screen.getByRole('checkbox', { name: 'Visitor-level data' })).toBeDisabled() // ceiling
+    await user.click(screen.getByRole('button', { name: 'Connect agent' }))
+    await waitFor(() =>
+      expect(api.createServiceAccount).toHaveBeenCalledWith(7, {
+        name: 'Digest',
+        kind: 'agent',
+        role: 'viewer',
+        visitor_data: undefined,
+        group: 'paperclip',
+        supervisor_user_id: 1,
+        allowed_cidrs: undefined,
+      }),
+    )
+    expect(api.createServiceToken).toHaveBeenCalledWith(7, 3, {
+      name: 'Digest',
+      scopes: ['stats:read'],
+      site_ids: [4],
+      expires_in_days: 90,
+    })
+    expect(await screen.findByText('adks_secret')).toBeInTheDocument()
+    expect(screen.getByText('Agent connected')).toBeInTheDocument()
+    expect(screen.getByDisplayValue(/\/mcp$/)).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Claude Code' })).toBeInTheDocument()
+    expect(document.body.textContent).toContain('claude mcp add')
+  })
+})

@@ -72,6 +72,7 @@ export const ACTION_LABELS: Record<string, string> = {
   'oauth.consent_denied': t('Declined an app'),
   'oauth.revoked': t('Disconnected an app'),
   'oauth.restrictions_changed': t('Changed what an app may do over MCP'),
+  'ai_access.revoked_all': t('Revoked all AI access'),
   'oauth.code_reuse': t('App reused an authorization code'),
   'oauth.refresh_reuse': t('App reused a refresh token'),
   'policy.changed': t('Changed security policies'),
@@ -217,7 +218,7 @@ const clientName = (id: string) => {
   }
 }
 
-function actorName(e: AuditEvent): string {
+export function actorName(e: AuditEvent): string {
   const a = e.actor
   if (a.type === 'system') return 'adnek'
   if (a.type === 'cli') return a.label || t('Command line')
@@ -239,7 +240,7 @@ function actorMeta(e: AuditEvent): string {
 }
 
 /** Success is the norm, so it stays quiet text; only denied and failed get a badge (G9). */
-function Outcome({ outcome }: { outcome: AuditEvent['outcome'] }) {
+export function Outcome({ outcome }: { outcome: AuditEvent['outcome'] }) {
   if (outcome === 'success') return <span className="text-fg-subtle">{t('Success')}</span>
   if (outcome === 'denied')
     return (

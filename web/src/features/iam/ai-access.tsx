@@ -1,0 +1,461 @@
+import { useQueryClient } from '@tanstack/react-query'
+import { AlertTriangle } from 'lucide-react'
+import { useState } from 'react'
+import {
+  Aside,
+  DangerButton,
+  DangerZone,
+  FactList,
+  FormPage,
+  Group,
+  NoAccess,
+  Row,
+  Section,
+} from '@/components/settings/page'
+import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
+import { DataTable, type DataTableColumn } from '@/components/ui/data-table'
+import { EmptyState } from '@/components/ui/empty-state'
+import { t } from '@/lib/i18n'
+import { ConnectAgentDialog } from './agent-wizard'
+import {
+  type AuditFilters,
+  errorText,
+  holds,
+  type OAuthGrant,
+  revokeAllAIAccess,
+  revokeOrgOAuthGrant,
+  revokeServiceToken,
+  roleLabel,
+  type ServiceAccount,
+  type Token,
+  useAuditEvents,
+  useCurrentOrg,
+  useMe,
+  useMembers,
+  useOrgOAuthGrants,
+  useOrgTokens,
+  usePolicy,
+  useServiceAccounts,
+} from './api'
+import { actorName, eventLabel, Outcome } from './audit'
+import { ConfirmDialog, RelTime } from './common'
+import { scopeSummary } from './tokens'
+import { Expiry, useSiteText } from './you-panes'
+
+// Settings › AI access (MCP concept §6.8): every OAuth connection of the organization, its agents and what they did
+// (the audit log filtered by credential), with Revoke and Revoke all. Owners and admins (tokens:manage).
+
+interface Agent extends ServiceAccount {
+  tokens: Token[]
+  never: boolean
+  lastUsed: string | null
+  expires: string | null
+}
+
+/** The latest of some ISO times, or null. */
+const latest = (list: (string | null | undefined)[]) =>
+  list.reduce<string | null>((max, v) => (v && (!max || v > max) ? v : max), null)
+
+/** The permanent mark of an agent whose token never expires (owner decision §12.8). */
+function NeverBadge() {
+  return (
+    <Badge variant="warning">
+      <AlertTriangle aria-hidden="true" />
+      {t('Never expires')}
+    </Badge>
+  )
+}
+
+type Feed = { label: string; filters: AuditFilters }
+
+export function AiAccessPane() {
+  const org = useCurrentOrg()
+  const me = useMe()
+  const qc = useQueryClient()
+  const perms = org?.permissions ?? []
+  const can = holds(perms, 'tokens:manage') && holds(perms, 'service_accounts:manage')
+  const grants = useOrgOAuthGrants(org?.id, can)
+  const sas = useServiceAccounts(org?.id, can)
+  const tokens = useOrgTokens(org?.id, can)
+  const members = useMembers(can ? org?.id : undefined)
+  const policy = usePolicy(can ? org?.id : undefined)
+  const siteText = useSiteText()
+  const allFeed: Feed = { label: t('All AI tool calls'), filters: { days: 30, action: 'mcp.' } }
+  const [feed, setFeed] = useState<Feed>(allFeed)
+  const events = useAuditEvents(org?.id, feed.filters, can && holds(perms, 'audit:read'))
+  const [connecting, setConnecting] = useState(false)
+  const [disconnect, setDisconnect] = useState<OAuthGrant>()
+  const [revokeAgent, setRevokeAgent] = useState<Agent>()
+  const [revokeAll, setRevokeAll] = useState(false)
+
+  if (!org || !can)
+    return (
+      <FormPage title={t('AI access')}>
+        <NoAccess
+          pane={t('AI access')}
+          reason={
+            me.data?.credential_type === 'session'
+              ? t('the owner or admin role')
+              : t('a browser sign-in')
+          }
+          signIn={me.data?.credential_type !== 'session'}
+        />
+      </FormPage>
+    )
+
+  const memberName = (id?: number) => {
+    const m = members.data?.find((x) => x.user_id === id)
+    return m ? m.name || m.email : undefined
+  }
+  const agents: Agent[] = (sas.data ?? [])
+    .filter((s) => s.kind === 'agent')
+    .map((s) => {
+      const own = (tokens.data ?? []).filter((x) => x.service_account_id === s.id)
+      return {
+        ...s,
+        tokens: own,
+        never: own.some((x) => !x.expires_at),
+        lastUsed: latest(own.map((x) => x.last_used_at)),
+        expires: latest(own.map((x) => x.expires_at)),
+      }
+    })
+  const show = (label: string, filters: Omit<AuditFilters, 'days'>) => {
+    setFeed({ label, filters: { days: 30, ...filters } })
+    document.getElementById('ai-activity')?.scrollIntoView({ block: 'start' })
+  }
+  const refresh = () => qc.invalidateQueries({ queryKey: ['org', org.id] })
+
+  const grantColumns: DataTableColumn<OAuthGrant>[] = [
+    {
+      id: 'app',
+      header: t('App'),
+      kind: 'dimension',
+      value: (g) => g.client_name,
+      title: (g) => g.client_name,
+      render: (g) => (
+        <>
+          <span className="truncate font-medium">{g.client_name}</span>
+          <span className="text-callout text-fg-muted">
+            {g.registration === 'dcr' ? (
+              <Badge variant="warning">{t('Unverified app')}</Badge>
+            ) : (
+              g.client_host
+            )}
+          </span>
+        </>
+      ),
+    },
+    {
+      id: 'person',
+      header: t('Person'),
+      kind: 'metric',
+      className: 'w-40 text-left font-normal text-fg',
+      value: (g) => g.user_name || g.user_email || '',
+    },
+    {
+      id: 'access',
+      header: t('Access'),
+      kind: 'metric',
+      sortable: false,
+      className: 'w-48 text-left font-normal text-fg max-lg:hidden',
+      value: (g) => scopeSummary(g.scopes),
+      render: (g) => (
+        <span className="flex min-w-0 flex-col">
+          <span className="truncate">{scopeSummary(g.scopes)}</span>
+          <span className="truncate text-callout text-fg-muted">
+            {siteText(g.site_ids, t('All their websites and apps'))}
+          </span>
+        </span>
+      ),
+    },
+    {
+      id: 'used',
+      header: t('Last used'),
+      kind: 'metric',
+      className: 'w-28 text-left font-normal text-fg',
+      value: (g) => g.last_used_at ?? '',
+      render: (g) => <RelTime iso={g.last_used_at} />,
+    },
+  ]
+
+  const agentColumns: DataTableColumn<Agent>[] = [
+    {
+      id: 'agent',
+      header: t('Agent'),
+      kind: 'dimension',
+      value: (a) => a.name.toLowerCase(),
+      title: (a) => a.name,
+      render: (a) => (
+        <>
+          <span className="flex min-w-0 items-center gap-2 font-medium">
+            <span className="truncate">{a.name}</span>
+            {a.disabled && <Badge>{t('Disabled')}</Badge>}
+          </span>
+          <span className="text-callout text-fg-muted">
+            {a.group
+              ? t('Group {group} · {role}', { group: a.group, role: roleLabel(a.role) })
+              : roleLabel(a.role)}
+          </span>
+        </>
+      ),
+    },
+    {
+      id: 'supervisor',
+      header: t('Supervisor'),
+      kind: 'metric',
+      className: 'w-40 text-left font-normal text-fg',
+      value: (a) => memberName(a.supervisor_user_id) ?? '',
+      render: (a) =>
+        memberName(a.supervisor_user_id) ?? <Badge variant="warning">{t('No supervisor')}</Badge>,
+    },
+    {
+      id: 'lifetime',
+      header: t('Expires'),
+      kind: 'metric',
+      className: 'w-36 text-left font-normal text-fg',
+      value: (a) => (a.never ? '~' : (a.expires ?? '')),
+      render: (a) =>
+        a.never ? (
+          <NeverBadge />
+        ) : a.expires ? (
+          <Expiry iso={a.expires} />
+        ) : (
+          <span className="text-fg-muted">{t('No token')}</span>
+        ),
+    },
+    {
+      id: 'used',
+      header: t('Last used'),
+      kind: 'metric',
+      className: 'w-28 text-left font-normal text-fg',
+      value: (a) => a.lastUsed ?? '',
+      render: (a) => <RelTime iso={a.lastUsed} />,
+    },
+  ]
+
+  const evs = events.data?.pages.flatMap((p) => p.events) ?? []
+  const ceiling = policy.data?.mcp_scope_ceiling ?? []
+
+  return (
+    <FormPage
+      title={t('AI access')}
+      lede={t(
+        'AI clients and agents that can read {name} over MCP, and what they did. Revoking takes effect on their next request.',
+        { name: org.name },
+      )}
+      actions={
+        <Button variant="primary" onClick={() => setConnecting(true)}>
+          {t('Connect an agent')}
+        </Button>
+      }
+      aside={
+        <Aside title={t('Organization policy')}>
+          <FactList
+            facts={[
+              {
+                label: t('MCP connections'),
+                value: policy.data?.mcp_enabled === false ? t('Off') : t('Allowed'),
+              },
+              {
+                label: t('Visitor data over MCP'),
+                value: holds(ceiling, 'visits:read') ? t('Allowed') : t('Blocked'),
+              },
+            ]}
+          />
+          <p className="text-callout text-fg-muted">
+            {t('Owners change both under Security › Security policies.')}
+          </p>
+        </Aside>
+      }
+    >
+      <Group title={t('Connected apps')}>
+        <DataTable
+          caption={t('Connected apps of the organization')}
+          columns={grantColumns}
+          rows={grants.data ?? []}
+          rowId={(g) => `grant-${g.id}`}
+          rowHeight="double"
+          loading={grants.isPending}
+          loadingRows={2}
+          error={grants.isError ? errorText(grants.error) : undefined}
+          onRetry={() => void grants.refetch()}
+          rowActions={[
+            {
+              label: t('Show activity'),
+              onSelect: (g) => show(g.client_name, { grantId: g.id }),
+            },
+            { label: t('Disconnect…'), destructive: true, onSelect: setDisconnect },
+          ]}
+          listRow={{
+            secondary: (g) => g.user_name || g.user_email || '',
+            trailing: (g) => <RelTime iso={g.last_used_at} />,
+          }}
+          empty={
+            <EmptyState title={t('No connected apps.')}>
+              {t('When a member connects an MCP client like Claude, it appears here.')}
+            </EmptyState>
+          }
+        />
+      </Group>
+
+      <Group
+        title={t('Agents')}
+        footer={t(
+          'Agents are service accounts of kind agent. Edit or delete them under Members › Service accounts.',
+        )}
+      >
+        <DataTable
+          caption={t('Agents of the organization')}
+          columns={agentColumns}
+          rows={agents}
+          rowId={(a) => `agent-${a.id}`}
+          rowHeight="double"
+          loading={sas.isPending || tokens.isPending}
+          loadingRows={2}
+          error={sas.isError ? errorText(sas.error) : undefined}
+          onRetry={() => void sas.refetch()}
+          rowActions={(a) => [
+            {
+              label: t('Show activity'),
+              onSelect: () => show(a.name, { serviceAccountId: a.id }),
+            },
+            ...(a.tokens.length
+              ? [{ label: t('Revoke…'), destructive: true, onSelect: setRevokeAgent }]
+              : []),
+          ]}
+          listRow={{
+            secondary: (a) => memberName(a.supervisor_user_id) ?? t('No supervisor'),
+            trailing: (a) => (a.never ? <NeverBadge /> : <RelTime iso={a.lastUsed} />),
+          }}
+          empty={
+            <EmptyState title={t('No agents yet')}>
+              {t('Connect one per agent, so you can see and revoke each on its own.')}
+            </EmptyState>
+          }
+        />
+      </Group>
+
+      {holds(perms, 'audit:read') && (
+        <Section
+          id="ai-activity"
+          title={t('Activity: {label}', { label: feed.label })}
+          actions={
+            feed.filters.action !== 'mcp.' && (
+              <Button size="sm" onClick={() => setFeed(allFeed)}>
+                {t('Show all AI tool calls')}
+              </Button>
+            )
+          }
+          footnote={t('The last 30 days of the audit log.')}
+        >
+          <div className="overflow-clip rounded-lg border bg-card">
+            {events.isError ? (
+              <EmptyState title={t('The activity couldn’t load.')}>
+                {errorText(events.error)}
+              </EmptyState>
+            ) : !events.isPending && evs.length === 0 ? (
+              <EmptyState title={t('No activity in the last 30 days.')} />
+            ) : (
+              <ul className="divide-y">
+                {evs.map((e) => (
+                  <li
+                    key={e.id}
+                    className="flex min-h-11 items-center gap-3 px-(--card-p) py-2 text-callout"
+                  >
+                    <span className="w-24 shrink-0 text-fg-muted">
+                      <RelTime iso={e.occurred_at} />
+                    </span>
+                    <span className="min-w-0 flex-1 truncate text-fg">
+                      {eventLabel(e)}
+                      {e.target_type === 'mcp_tool' && (
+                        <code className="ml-2 font-mono text-fg-muted">{e.target_id}</code>
+                      )}
+                    </span>
+                    <span className="w-40 shrink-0 truncate text-fg-muted max-md:hidden">
+                      {actorName(e)}
+                    </span>
+                    <Outcome outcome={e.outcome} />
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+          {events.hasNextPage && (
+            <Button
+              className="mt-2"
+              loading={events.isFetchingNextPage}
+              onClick={() => void events.fetchNextPage()}
+            >
+              {t('Load more')}
+            </Button>
+          )}
+        </Section>
+      )}
+
+      <DangerZone>
+        <Row
+          label={t('Revoke all AI access')}
+          description={t(
+            'Disconnects every app and revokes every agent token. The agents stay and can get new tokens.',
+          )}
+        >
+          <DangerButton onClick={() => setRevokeAll(true)}>{t('Revoke all…')}</DangerButton>
+        </Row>
+      </DangerZone>
+
+      {connecting && (
+        <ConnectAgentDialog
+          org={org}
+          onClose={() => {
+            setConnecting(false)
+            void refresh()
+          }}
+        />
+      )}
+      <ConfirmDialog
+        open={!!disconnect}
+        onOpenChange={(o) => !o && setDisconnect(undefined)}
+        title={t('Disconnect {client_name}?', { client_name: disconnect?.client_name })}
+        description={t('{name} will need to approve it again to use {org_name}.', {
+          name: disconnect ? disconnect.user_name || disconnect.user_email || '' : '',
+          org_name: org.name,
+        })}
+        confirm={t('Disconnect')}
+        onConfirm={async () => {
+          if (!disconnect) return
+          await revokeOrgOAuthGrant(org.id, disconnect.id)
+          await refresh()
+        }}
+      />
+      <ConfirmDialog
+        open={!!revokeAgent}
+        onOpenChange={(o) => !o && setRevokeAgent(undefined)}
+        title={t('Revoke {name}’s access?', { name: revokeAgent?.name })}
+        description={t(
+          'Its tokens stop working on the next request. The agent stays; connect it again with a new token.',
+        )}
+        confirm={t('Revoke')}
+        onConfirm={async () => {
+          if (!revokeAgent) return
+          for (const tok of revokeAgent.tokens)
+            await revokeServiceToken(org.id, revokeAgent.id, tok.id)
+          await refresh()
+        }}
+      />
+      <ConfirmDialog
+        open={revokeAll}
+        onOpenChange={setRevokeAll}
+        title={t('Revoke all AI access?')}
+        description={t(
+          'Every connected app of every member is disconnected and every agent token revoked. You’ll confirm it’s you first.',
+        )}
+        confirm={t('Revoke all')}
+        onConfirm={async () => {
+          await revokeAllAIAccess(org.id)
+          await refresh()
+        }}
+      />
+    </FormPage>
+  )
+}

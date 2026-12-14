@@ -34,6 +34,16 @@ breaking changes; they are listed under **Changed** or **Removed** with what to 
   All read-only; the digest and install check return counts and codes, never visitor text. Four MCP prompts:
   `integrate_tracker`, `weekly_review`, `investigate_drop`, `setup_goals_from_site`. With them Claude Code can add
   adnek to a project and check the result in a loop.
+- **Connect an agent and AI access** ([docs/api-and-mcp.md](docs/api-and-mcp.md#connecting-autonomous-agents)):
+  Settings › Security › AI access lists every member's connected apps and every agent with supervisor, group, expiry,
+  last use and activity (`mcp.tool_called`), with Disconnect, Revoke and **Revoke all AI access** (fresh sign-in,
+  audited as `ai_access.revoked_all`). *Connect an agent* creates a service account of kind `agent` and a read-only
+  token for selected sites and shows the MCP URL, the token once and configuration for Claude Code, HTTP clients and
+  stdio. Agents ([docs/sso-and-users.md](docs/sso-and-users.md#agents)) have a role of at most Analyst, a supervisor
+  whose role covers theirs, an optional group and allowed networks (`allowed_cidrs`, enforced on every token use), and
+  tokens of at most 90 days; *never expires* only where the organization allows non-expiring tokens, marked with a
+  permanent warning. New endpoints: `GET`/`DELETE /api/v1/orgs/{org_id}/oauth-grants[/{id}]`,
+  `POST /api/v1/orgs/{org_id}/ai-access/revoke-all`; the audit log filters by `grant_id`. Postgres migration 00109.
 - **Audit log for configuration changes**: creating, changing and deleting goals, funnels, segments, calculated
   metrics and dashboards (also duplicating one) is now audited (`goal.*`, `funnel.*`, `segment.*`,
   `calculated_metric.*`, `dashboard.*` with `created`, `updated`, `deleted`), with the object's name, whether through

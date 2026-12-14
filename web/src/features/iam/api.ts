@@ -538,6 +538,27 @@ export const useOrgTokens = (org?: number, enabled = true) =>
 export const revokeOrgToken = (org: number, id: number) =>
   done(api.DELETE('/api/v1/orgs/{org_id}/tokens/{id}', { params: { path: { org_id: org, id } } }))
 
+// ── AI access (tokens:manage): every member's OAuth connections, revoke all ───────────────────
+
+export const useOrgOAuthGrants = (org?: number, enabled = true) =>
+  useQuery({
+    queryKey: ['org', org, 'oauth-grants'],
+    queryFn: () => unwrap(api.GET('/api/v1/orgs/{org_id}/oauth-grants', path(org as number))),
+    select: (d) => d.grants,
+    enabled: org !== undefined && enabled,
+  })
+
+export const revokeOrgOAuthGrant = (org: number, id: number) =>
+  done(
+    api.DELETE('/api/v1/orgs/{org_id}/oauth-grants/{id}', {
+      params: { path: { org_id: org, id } },
+    }),
+  )
+
+/** Every OAuth connection and every agent token of the org (session, step-up). */
+export const revokeAllAIAccess = (org: number) =>
+  withReauth(() => unwrap(api.POST('/api/v1/orgs/{org_id}/ai-access/revoke-all', path(org))))
+
 // ── Audit log (audit:read) ───────────────────────────────────────────────────────────────────
 
 export type AuditEvent = S['AuditEventInfo']
@@ -549,6 +570,9 @@ export interface AuditFilters {
   /** Days back from now. */
   days: number
   failuresOnly?: boolean
+  /** One credential's events: a service account (agent) or an OAuth grant. */
+  serviceAccountId?: number
+  grantId?: number
 }
 
 type AuditParams = NonNullable<
@@ -562,6 +586,10 @@ export function auditParams(f: AuditFilters, now = Date.now()): AuditParams {
     ...(f.actor?.trim() ? { actor: f.actor.trim() } : {}),
     ...(f.action ? { action: f.action } : {}),
     ...(f.failuresOnly ? { outcome: ['denied', 'failure'] as AuditParams['outcome'] } : {}),
+    ...(f.serviceAccountId
+      ? { actor_type: 'service_account' as const, actor_id: f.serviceAccountId }
+      : {}),
+    ...(f.grantId ? { grant_id: f.grantId } : {}),
   }
 }
 

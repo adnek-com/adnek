@@ -421,6 +421,8 @@ describe('Service accounts', () => {
       visitor_data: false,
       created_at: '2026-11-01T00:00:00Z',
       expires_at: null,
+      group: '',
+      allowed_cidrs: null,
     }
     renderPane(<ServiceAccountsPane />, '/', [
       [['org', 7, 'service-accounts'], { service_accounts: [sa] }],
@@ -447,6 +449,8 @@ describe('Service accounts', () => {
       visitor_data: false,
       created_at: '2026-11-01T00:00:00Z',
       expires_at: null,
+      group: '',
+      allowed_cidrs: null,
     }
     const token = (id: number, name: string): api.Token => ({
       id,

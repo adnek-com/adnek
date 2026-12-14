@@ -23,6 +23,7 @@ pnpm --filter @adnek/e2e e2e tests/sites.spec.ts  # one file (the first-run setu
 | File | Scenario |
 |---|---|
 | `01-first-run.spec.ts` | Setup token from the container log → wizard (admin, org, first site) → snippet, waiting → first event |
+| `agents.spec.ts` | Settings › AI access › Connect an agent → token shown once with the MCP URL and snippets → `initialize` on `/mcp` → agent listed with its group → Revoke → 401 |
 | `auth.spec.ts` | Password sign-in/out, TOTP enrolment + sign-in, recovery code (single use), passkey via the CDP virtual authenticator, step-up "Confirm it's you" (session aged in Postgres) |
 | `iam.spec.ts` | Copy-link invitation → accept in a second browser → member sees only the granted site → role change → removal kills session and PAT → service token shown once → revoke → 401 |
 | `sites.spec.ts` | Add site → snippet → privacy (allowed host, excluded parameter) → `examples/website` embedded → reports, realtime, goal (retroactive), parameter stripped → delete with typed name |

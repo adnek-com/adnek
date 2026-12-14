@@ -1,0 +1,429 @@
+import { useQueryClient } from '@tanstack/react-query'
+import { type FormEvent, useId, useState } from 'react'
+import { ShowOnce } from '@/components/settings/show-once'
+import { Banner } from '@/components/ui/banner'
+import { Button } from '@/components/ui/button'
+import { CodeBlock } from '@/components/ui/code-block'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
+import { Field, Input } from '@/components/ui/input'
+import { SegmentedControl } from '@/components/ui/segmented-control'
+import { Select } from '@/components/ui/select'
+import { useSites } from '@/lib/api/client'
+import { t } from '@/lib/i18n'
+import {
+  type CreatedToken,
+  createServiceAccount,
+  createServiceToken,
+  errorText,
+  holds,
+  type Member,
+  type MeOrg,
+  type RoleInfo,
+  type ServiceAccount,
+  useMe,
+  useMembers,
+  usePolicy,
+  useRoles,
+} from './api'
+import { CheckRow, formatDate } from './common'
+import { ReauthGate } from './reauth-dialog'
+import { RoleSelect } from './role-picker'
+
+// "Connect an agent" (MCP concept §8 use case 3): one service account of kind agent per agent, with a group, a
+// supervisor, read-only access to named sites and a lifetime of at most 90 days (or never, if the org allows it).
+// The result shows the MCP URL and the token once, with configuration snippets that read it from ADNEK_TOKEN.
+
+const AGENT_ROLES = ['viewer', 'analyst'] as const
+const DAY = 86_400_000
+
+/** What a role (plus the visitor data add-on) grants, from GET /roles. */
+function rolePerms(roles: RoleInfo[] | undefined, role: string, visitorData: boolean): string[] {
+  const r = roles?.find((x) => x.id === role)
+  return r ? [...r.permissions, ...(visitorData ? r.visitor_data_adds : [])] : []
+}
+
+/** A supervisor must hold everything the agent's role grants (the API checks the same). */
+export function canSupervise(
+  roles: RoleInfo[] | undefined,
+  m: Pick<Member, 'role' | 'visitor_data' | 'disabled'>,
+  agentRole: string,
+  agentVisitorData: boolean,
+): boolean {
+  const held = rolePerms(roles, m.role, m.visitor_data)
+  const need = rolePerms(roles, agentRole, agentVisitorData)
+  return !m.disabled && need.length > 0 && need.every((p) => holds(held, p))
+}
+
+/** The MCP endpoint of this adnek (same origin as the UI). */
+export const mcpUrl = (origin = window.location.origin) => `${origin}/mcp`
+
+/** Copy-paste configuration for the agent: Claude Code, any HTTP MCP client, stdio. The token comes from ADNEK_TOKEN. */
+export function agentSnippets(url: string) {
+  return {
+    claude: `claude mcp add --transport http adnek ${url} \\\n  --header "Authorization: Bearer $ADNEK_TOKEN"`,
+    http: JSON.stringify(
+      {
+        mcpServers: {
+          adnek: { url, headers: { Authorization: `Bearer \${ADNEK_TOKEN}` } },
+        },
+      },
+      null,
+      2,
+    ),
+    stdio: JSON.stringify(
+      {
+        mcpServers: {
+          adnek: {
+            command: 'docker',
+            args: [
+              'compose',
+              'exec',
+              '-T',
+              '-e',
+              'ADNEK_TOKEN',
+              'adnek',
+              '/adnek',
+              'mcp',
+              '--stdio',
+            ],
+            env: { ADNEK_TOKEN: '<token>' },
+          },
+        },
+      },
+      null,
+      2,
+    ),
+  }
+}
+
+export function ConnectAgentDialog({
+  org,
+  onClose,
+}: {
+  org: MeOrg
+  /** `id`: the created agent. */
+  onClose: (id?: number) => void
+}) {
+  const qc = useQueryClient()
+  const id = useId()
+  const me = useMe().data
+  const roles = useRoles()
+  const members = useMembers(org.id)
+  const policy = usePolicy(org.id)
+  const sites = useSites()
+  const orgSites = (sites.data ?? []).filter((s) => s.org_id === org.id)
+
+  const [step, setStep] = useState<1 | 2>(1)
+  const [name, setName] = useState('')
+  const [group, setGroup] = useState('')
+  const [role, setRole] = useState<string>('viewer')
+  const [supervisor, setSupervisor] = useState<string>(me?.user ? String(me.user.id) : '')
+  const [siteMode, setSiteMode] = useState<'all' | 'selected'>('selected')
+  const [siteIds, setSiteIds] = useState<number[]>([])
+  const [visitorData, setVisitorData] = useState(false)
+  const [cidrs, setCidrs] = useState('')
+  const [lifetime, setLifetime] = useState('90')
+  const [tried, setTried] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string>()
+  const [sa, setSa] = useState<ServiceAccount>()
+  const [token, setToken] = useState<CreatedToken>()
+
+  const eligible = (members.data ?? []).filter((m) =>
+    canSupervise(roles.data, m, role, visitorData),
+  )
+  const ceiling = policy.data?.mcp_scope_ceiling ?? []
+  const visitorAllowed = holds(ceiling, 'visits:read')
+  // "Never" is for owners and admins, and only where the org allows non-expiring service tokens.
+  const neverAllowed =
+    !!policy.data?.allow_non_expiring_tokens && ['owner', 'admin'].includes(org.role)
+  const maxDays = Math.min(90, policy.data?.token_max_days ?? 90)
+  const days = [30, 90].filter((d) => d <= maxDays)
+  if (!days.includes(maxDays)) days.push(maxDays)
+
+  const errors = {
+    name: !name.trim() ? t('Name the agent, e.g. “Weekly digest”.') : undefined,
+    supervisor: !eligible.some((m) => String(m.user_id) === supervisor)
+      ? t('Choose a member who holds at least the agent’s role.')
+      : undefined,
+    sites:
+      siteMode === 'selected' && siteIds.length === 0
+        ? t('Choose at least one website or app.')
+        : undefined,
+  }
+  const shown: Partial<typeof errors> = tried ? errors : {}
+
+  function next(e: FormEvent) {
+    e.preventDefault()
+    setTried(true)
+    if (errors.name || errors.supervisor) return
+    setTried(false)
+    setStep(2)
+  }
+
+  async function submit(e: FormEvent) {
+    e.preventDefault()
+    setTried(true)
+    if (errors.sites) return
+    setBusy(true)
+    setError(undefined)
+    try {
+      // The account survives a failed token step, so a retry only creates the token.
+      const agent =
+        sa ??
+        (await createServiceAccount(org.id, {
+          name: name.trim(),
+          kind: 'agent',
+          role: role as (typeof AGENT_ROLES)[number],
+          visitor_data: visitorData || undefined,
+          group: group.trim() || undefined,
+          supervisor_user_id: Number(supervisor),
+          allowed_cidrs: cidrs.trim()
+            ? cidrs
+                .split(/[\s,]+/)
+                .map((c) => c.trim())
+                .filter(Boolean)
+            : undefined,
+        }))
+      setSa(agent)
+      setToken(
+        await createServiceToken(org.id, agent.id, {
+          name: name.trim(),
+          scopes: visitorData ? ['stats:read', 'visits:read'] : ['stats:read'],
+          site_ids: siteMode === 'selected' ? siteIds : undefined,
+          ...(lifetime === 'never'
+            ? { never_expires: true }
+            : { expires_in_days: Number(lifetime) }),
+        }),
+      )
+      await qc.invalidateQueries({ queryKey: ['org', org.id] })
+    } catch (err) {
+      setError(errorText(err))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const toggle = (list: number[], v: number, on: boolean) =>
+    on ? [...list, v] : list.filter((x) => x !== v)
+  const snippets = agentSnippets(mcpUrl())
+
+  return (
+    <Dialog open onOpenChange={(o) => !o && !token && onClose(sa?.id)}>
+      <DialogContent size="md" fullScreen hideClose={!!token}>
+        <ReauthGate>
+          {sa && token ? (
+            <ShowOnce
+              title={t('Agent connected')}
+              secret={token.token}
+              step={3}
+              stepCount={3}
+              description={
+                token.expires_at
+                  ? t('“{name}” can read reports until {date}.', {
+                      name: sa.name,
+                      date: formatDate(token.expires_at),
+                    })
+                  : t('“{name}” can read reports. Its token never expires.', { name: sa.name })
+              }
+              usage={t('Store the token as ADNEK_TOKEN where the agent runs, then add adnek:')}
+              extra={
+                <div className="flex flex-col gap-3">
+                  <Field label={t('MCP URL')}>
+                    <Input readOnly value={mcpUrl()} className="font-mono" />
+                  </Field>
+                  <h3 className="text-headline text-fg">{t('Claude Code')}</h3>
+                  <CodeBlock code={snippets.claude} />
+                  <h3 className="text-headline text-fg">{t('Other MCP clients (HTTP)')}</h3>
+                  <CodeBlock code={snippets.http} />
+                  <h3 className="text-headline text-fg">{t('Local stdio, on the adnek server')}</h3>
+                  <CodeBlock code={snippets.stdio} />
+                </div>
+              }
+              onDone={() => onClose(sa.id)}
+            />
+          ) : step === 1 ? (
+            <form onSubmit={next} noValidate className="flex flex-col gap-5">
+              <DialogHeader step={1} stepCount={3}>
+                <DialogTitle>{t('Connect an agent')}</DialogTitle>
+                <DialogDescription>
+                  {t(
+                    'An autonomous agent gets its own account in {name}, so you can see and revoke it on its own. It reads reports; it changes nothing.',
+                    { name: org.name },
+                  )}
+                </DialogDescription>
+              </DialogHeader>
+              <Field label={t('Name')} error={shown.name}>
+                <Input
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  maxLength={100}
+                  autoComplete="off"
+                  autoFocus
+                />
+              </Field>
+              <Field
+                label={t('Group')}
+                helper={t(
+                  'Optional. Agents of one group, e.g. paperclip, are shown and revoked together.',
+                )}
+              >
+                <Input
+                  value={group}
+                  onChange={(e) => setGroup(e.target.value)}
+                  maxLength={50}
+                  autoComplete="off"
+                />
+              </Field>
+              <RoleSelect
+                roles={roles.data}
+                options={AGENT_ROLES}
+                value={role}
+                onChange={setRole}
+                actorPerms={org.permissions}
+                label={t('Role')}
+              />
+              <Field
+                label={t('Supervisor')}
+                error={shown.supervisor}
+                helper={t('Answers for the agent. Only members who hold at least its role.')}
+              >
+                <Select
+                  value={supervisor}
+                  onValueChange={setSupervisor}
+                  placeholder={t('Choose a member')}
+                  options={eligible.map((m) => ({
+                    value: String(m.user_id),
+                    label: m.name ? `${m.name} (${m.email})` : m.email,
+                  }))}
+                />
+              </Field>
+              <DialogFooter>
+                <Button onClick={() => onClose()}>{t('Cancel')}</Button>
+                <Button type="submit" variant="primary">
+                  {t('Continue')}
+                </Button>
+              </DialogFooter>
+            </form>
+          ) : (
+            <form onSubmit={submit} noValidate className="flex flex-col gap-5">
+              <DialogHeader step={2} stepCount={3}>
+                <DialogTitle>{t('What {name} may read', { name: name.trim() })}</DialogTitle>
+                <DialogDescription>
+                  {t(
+                    'Read-only: reports of the websites and apps you choose. Revoke it any time under AI access.',
+                  )}
+                </DialogDescription>
+              </DialogHeader>
+              {error && <Banner tone="danger">{error}</Banner>}
+              <fieldset className="flex flex-col gap-2">
+                <legend className="mb-2 text-headline text-fg">{t('Websites and apps')}</legend>
+                <SegmentedControl
+                  label={t('Websites and apps')}
+                  value={siteMode}
+                  onValueChange={setSiteMode}
+                  options={[
+                    { value: 'selected', label: t('Selected websites and apps') },
+                    { value: 'all', label: t('All websites and apps') },
+                  ]}
+                />
+                {siteMode === 'selected' && (
+                  <div aria-describedby={shown.sites ? `${id}-sites-err` : undefined}>
+                    {orgSites.map((s) => (
+                      <CheckRow
+                        key={s.id}
+                        id={`${id}-site-${s.id}`}
+                        label={s.name}
+                        description={s.domain}
+                        checked={siteIds.includes(s.id)}
+                        onChange={(on) => setSiteIds((l) => toggle(l, s.id, on))}
+                      />
+                    ))}
+                    {shown.sites && (
+                      <p id={`${id}-sites-err`} role="alert" className="text-callout text-danger">
+                        {shown.sites}
+                      </p>
+                    )}
+                  </div>
+                )}
+              </fieldset>
+              <CheckRow
+                id={`${id}-visitor`}
+                label={t('Visitor-level data')}
+                description={
+                  visitorAllowed
+                    ? t(
+                        'Single visits and visitor profiles. Off by default: they are personal data and leave adnek with every answer.',
+                      )
+                    : t('Blocked by the organization’s MCP policy.')
+                }
+                checked={visitorData}
+                disabled={!visitorAllowed || !!sa}
+                onChange={setVisitorData}
+              />
+              <Field
+                label={t('Allowed networks')}
+                helper={t(
+                  'Optional. The token works only from these addresses, e.g. 203.0.113.0/24, separated by commas.',
+                )}
+              >
+                <Input
+                  value={cidrs}
+                  onChange={(e) => setCidrs(e.target.value)}
+                  autoComplete="off"
+                  disabled={!!sa}
+                />
+              </Field>
+              <Field
+                label={t('Lifetime')}
+                helper={
+                  lifetime === 'never'
+                    ? undefined
+                    : t('Until {date}. Connect it again before then.', {
+                        date: formatDate(
+                          new Date(Date.now() + Number(lifetime) * DAY).toISOString(),
+                        ),
+                      })
+                }
+              >
+                <Select
+                  value={lifetime}
+                  onValueChange={setLifetime}
+                  options={[
+                    ...days.map((d) => ({
+                      value: String(d),
+                      label: t('{count} days', { count: d }),
+                    })),
+                    ...(neverAllowed ? [{ value: 'never', label: t('Never expires') }] : []),
+                  ]}
+                />
+              </Field>
+              {lifetime === 'never' && (
+                <Banner tone="warning">
+                  {t(
+                    'A token that never expires works until someone revokes it. AI access marks the agent with a warning for as long as it exists; allowed networks are recommended.',
+                  )}
+                </Banner>
+              )}
+              <DialogFooter>
+                <Button onClick={() => (sa ? onClose(sa.id) : setStep(1))}>
+                  {sa ? t('Cancel') : t('Back')}
+                </Button>
+                <Button type="submit" variant="primary" loading={busy}>
+                  {t('Connect agent')}
+                </Button>
+              </DialogFooter>
+            </form>
+          )}
+        </ReauthGate>
+      </DialogContent>
+    </Dialog>
+  )
+}

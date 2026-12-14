@@ -23,6 +23,7 @@ export function ShowOnce({
   what = 'token',
   warning,
   usage,
+  extra,
   step,
   stepCount,
   onDone,
@@ -36,6 +37,8 @@ export function ShowOnce({
   warning?: React.ReactNode
   /** "Use it as Authorization: Bearer adk_… or paste it into your MCP client." */
   usage?: React.ReactNode
+  /** Blocks after the usage line, e.g. client configuration snippets. */
+  extra?: React.ReactNode
   step?: number
   stepCount?: number
   onDone: () => void
@@ -112,6 +115,7 @@ export function ShowOnce({
           )}
       </Banner>
       {usage && <p className="text-callout text-fg-muted">{usage}</p>}
+      {extra}
       <DialogFooter>
         {prompt ? (
           <>

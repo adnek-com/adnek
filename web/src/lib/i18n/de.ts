@@ -4446,4 +4446,87 @@ export const de: Catalog = {
   'Show page text': 'Seitentext zeigen',
   'Recordings show page text': 'Aufzeichnungen zeigen Seitentext',
   'Recordings mask page text': 'Aufzeichnungen maskieren Seitentext',
+  // AI access, Connect an agent (MCP concept §6.8, §8)
+  'A token that never expires works until someone revokes it. AI access marks the agent with a warning for as long as it exists; allowed networks are recommended.':
+    'Ein Token, das nie abläuft, gilt, bis es jemand widerruft. KI-Zugriff markiert den Agenten mit einer Warnung, solange es besteht; erlaubte Netze werden empfohlen.',
+  'AI access': 'KI-Zugriff',
+  'AI clients and agents that can read {name} over MCP, and what they did. Revoking takes effect on their next request.':
+    'KI-Clients und Agenten, die {name} über MCP lesen können, und was sie getan haben. Ein Widerruf gilt ab ihrer nächsten Anfrage.',
+  'Activity: {label}': 'Aktivität: {label}',
+  'Agent connected': 'Agent verbunden',
+  Agents: 'Agenten',
+  'Agents are service accounts of kind agent. Edit or delete them under Members › Service accounts.':
+    'Agenten sind Service-Accounts der Art Agent. Bearbeiten oder löschen unter Mitglieder › Service-Accounts.',
+  'Agents of the organization': 'Agenten der Organisation',
+  'All AI tool calls': 'Alle KI-Tool-Aufrufe',
+  'All their websites and apps': 'Alle ihre Websites und Apps',
+  Allowed: 'Erlaubt',
+  'Allowed networks': 'Erlaubte Netze',
+  'An autonomous agent gets its own account in {name}, so you can see and revoke it on its own. It reads reports; it changes nothing.':
+    'Ein autonomer Agent bekommt ein eigenes Konto in {name}, damit Sie ihn einzeln sehen und widerrufen können. Er liest Berichte und ändert nichts.',
+  'Answers for the agent. Only members who hold at least its role.':
+    'Ist für den Agenten verantwortlich. Nur Mitglieder mit mindestens seiner Rolle.',
+  Blocked: 'Gesperrt',
+  'Blocked by the organization’s MCP policy.': 'Von der MCP-Richtlinie der Organisation gesperrt.',
+  'Choose a member': 'Mitglied wählen',
+  'Choose a member who holds at least the agent’s role.':
+    'Wählen Sie ein Mitglied mit mindestens der Rolle des Agenten.',
+  'Claude Code': 'Claude Code',
+  'Connect agent': 'Agent verbinden',
+  'Connect an agent': 'Agent verbinden',
+  'Connect one per agent, so you can see and revoke each on its own.':
+    'Verbinden Sie jeden Agenten einzeln, damit Sie jeden für sich sehen und widerrufen können.',
+  'Connected apps of the organization': 'Verbundene Apps der Organisation',
+  'Disconnects every app and revokes every agent token. The agents stay and can get new tokens.':
+    'Trennt jede App und widerruft jedes Agent-Token. Die Agenten bleiben und können neue Tokens bekommen.',
+  'Every connected app of every member is disconnected and every agent token revoked. You’ll confirm it’s you first.':
+    'Jede verbundene App jedes Mitglieds wird getrennt und jedes Agent-Token widerrufen. Sie bestätigen vorher, dass Sie es sind.',
+  'Group {group} · {role}': 'Gruppe {group} · {role}',
+  'Its tokens stop working on the next request. The agent stays; connect it again with a new token.':
+    'Seine Tokens funktionieren ab der nächsten Anfrage nicht mehr. Der Agent bleibt; verbinden Sie ihn mit einem neuen Token wieder.',
+  Lifetime: 'Laufzeit',
+  'Local stdio, on the adnek server': 'Lokal über stdio, auf dem adnek-Server',
+  'MCP URL': 'MCP-URL',
+  'MCP connections': 'MCP-Verbindungen',
+  'Name the agent, e.g. “Weekly digest”.': 'Benennen Sie den Agenten, z. B. „Wochenbericht“.',
+  'Never expires': 'Läuft nie ab',
+  'No activity in the last 30 days.': 'Keine Aktivität in den letzten 30 Tagen.',
+  'No agents yet': 'Noch keine Agenten',
+  'No supervisor': 'Kein Supervisor',
+  'No token': 'Kein Token',
+  'Optional. Agents of one group, e.g. paperclip, are shown and revoked together.':
+    'Optional. Agenten einer Gruppe, z. B. paperclip, werden gemeinsam angezeigt und widerrufen.',
+  'Optional. The token works only from these addresses, e.g. 203.0.113.0/24, separated by commas.':
+    'Optional. Das Token funktioniert nur von diesen Adressen aus, z. B. 203.0.113.0/24, durch Kommas getrennt.',
+  'Organization policy': 'Richtlinie der Organisation',
+  'Other MCP clients (HTTP)': 'Andere MCP-Clients (HTTP)',
+  'Owners change both under Security › Security policies.':
+    'Inhaber ändern beides unter Sicherheit › Sicherheitsrichtlinien.',
+  'Read-only: reports of the websites and apps you choose. Revoke it any time under AI access.':
+    'Nur lesend: Berichte der Websites und Apps, die Sie wählen. Jederzeit unter KI-Zugriff widerrufbar.',
+  'Revoke all': 'Alle widerrufen',
+  'Revoke all AI access': 'Gesamten KI-Zugriff widerrufen',
+  'Revoke all AI access?': 'Gesamten KI-Zugriff widerrufen?',
+  'Revoke all…': 'Alle widerrufen …',
+  'Revoke {name}’s access?': 'Zugriff von {name} widerrufen?',
+  'Revoked all AI access': 'Gesamten KI-Zugriff widerrufen',
+  'Show activity': 'Aktivität zeigen',
+  'Show all AI tool calls': 'Alle KI-Tool-Aufrufe zeigen',
+  'Single visits and visitor profiles. Off by default: they are personal data and leave adnek with every answer.':
+    'Einzelne Besuche und Besucherprofile. Standardmäßig aus: Es sind personenbezogene Daten, und sie verlassen adnek mit jeder Antwort.',
+  'Store the token as ADNEK_TOKEN where the agent runs, then add adnek:':
+    'Speichern Sie das Token als ADNEK_TOKEN dort, wo der Agent läuft, und fügen Sie adnek hinzu:',
+  Supervisor: 'Supervisor',
+  'The activity couldn’t load.': 'Die Aktivität konnte nicht geladen werden.',
+  'The last 30 days of the audit log.': 'Die letzten 30 Tage des Audit-Logs.',
+  'Until {date}. Connect it again before then.': 'Bis {date}. Verbinden Sie ihn vorher erneut.',
+  'Visitor data over MCP': 'Besucherdaten über MCP',
+  'What {name} may read': 'Was {name} lesen darf',
+  'When a member connects an MCP client like Claude, it appears here.':
+    'Wenn ein Mitglied einen MCP-Client wie Claude verbindet, erscheint er hier.',
+  '{name} will need to approve it again to use {org_name}.':
+    '{name} muss die App erneut freigeben, damit sie {org_name} nutzen kann.',
+  '“{name}” can read reports until {date}.': '„{name}“ kann bis {date} Berichte lesen.',
+  '“{name}” can read reports. Its token never expires.':
+    '„{name}“ kann Berichte lesen. Das Token läuft nie ab.',
 }

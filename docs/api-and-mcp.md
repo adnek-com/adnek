@@ -303,6 +303,31 @@ grants nothing, the token is checked on every request and its scopes, role, site
 }
 ```
 
+### Connecting autonomous agents
+
+For an agent that runs on its own (a scheduled digest, a monitoring bot, one agent of a group such as Paperclip), use
+**Settings › Security › AI access › Connect an agent** instead of a personal token. It creates one service account of
+kind `agent` per agent ([agent accounts](sso-and-users.md#agents)) and a read-only token (`stats:read`, plus
+`visits:read` only if you tick visitor-level data and the MCP policy allows it):
+
+1. **Agent:** name, an optional group label (`paperclip`; agents of one group are listed together), the role (Viewer or
+   Analyst) and a supervisor, the member who answers for the agent. Only members whose own role covers the agent's are
+   offered.
+2. **Access:** the websites and apps it may read (selected by default), visitor-level data (off by default), optional
+   allowed networks and the lifetime: 30 or 90 days. **Never expires** is offered to owners and admins only where the
+   organization allows non-expiring service tokens (Security policies); AI access then marks the agent with a
+   permanent warning. Creating it needs a fresh sign-in and is audited (`token.created` with `never_expires`).
+3. **Result:** the MCP URL and the token, shown once, with configuration for Claude Code, other HTTP clients and stdio.
+   The snippets read the token from the `ADNEK_TOKEN` environment variable, so it never sits in a config file.
+
+**Settings › Security › AI access** (owners and admins) lists every member's connected apps (OAuth grants: app, person,
+access, last use) and every agent (group, supervisor, expiry, last use), with their activity from the audit log
+(`mcp.tool_called`; per app or agent via *Show activity*). *Disconnect* and *Revoke* stop one credential on its next
+request; **Revoke all AI access** (fresh sign-in) disconnects every app and revokes every agent token at once, audited as
+`ai_access.revoked_all`. The agents stay and can get new tokens. API: `GET /api/v1/orgs/{org_id}/oauth-grants`,
+`DELETE /api/v1/orgs/{org_id}/oauth-grants/{id}` (`tokens:manage`), `POST /api/v1/orgs/{org_id}/ai-access/revoke-all`
+(`tokens:manage` and `service_accounts:manage`, session only), and `grant_id` on the audit log.
+
 ## Command-line client (`adnek` CLI)
 
 The `adnek` binary is also a client for the REST API of any instance: no database access, just a URL and a token

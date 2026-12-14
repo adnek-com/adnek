@@ -25,6 +25,7 @@ export interface SettingsPane {
     | 'policies'
     | 'sso'
     | 'org-tokens'
+    | 'ai-access'
     | 'audit'
     | 'reports'
     | 'channels'
@@ -383,6 +384,27 @@ export const SETTINGS_PANES: SettingsPane[] = [
     template: 'collection',
     model: 'server',
     keywords: ['Organization tokens', 'Service tokens', 'Revoke token', 'PAT'],
+    perm: 'tokens:manage',
+    hideWithoutPerm: true,
+  },
+  {
+    // MCP concept §6.8: connected apps, agents, their activity, Revoke all.
+    id: 'ai-access',
+    section: 'security',
+    label: t('AI access'),
+    group: 'org',
+    template: 'form',
+    model: 'server',
+    keywords: [
+      'MCP',
+      'AI agents',
+      'Connect an agent',
+      'Claude',
+      'Connected apps',
+      'OAuth',
+      'Revoke all',
+      'Agent groups',
+    ],
     perm: 'tokens:manage',
     hideWithoutPerm: true,
   },

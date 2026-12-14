@@ -79,6 +79,24 @@ credential (OAuth, personal or service token, local stdio) is also bounded by th
 off, and a ceiling of what AI clients may do, by default aggregated reports only. Connecting AI clients and the policy:
 [API and MCP](api-and-mcp.md#mcp-connect-claude-chatgpt-and-other-ai-clients).
 
+### Agents
+
+An autonomous AI agent gets its own service account of kind `agent`, one per agent, created with
+[Connect an agent](api-and-mcp.md#connecting-autonomous-agents) under Settings › Security › AI access. On top of a
+service account it has:
+
+- a **role of at most Analyst** (Viewer, Analyst or Member with site access), never Admin or Owner;
+- a **supervisor**: an active member whose own role covers everything the agent's role grants (an Analyst agent needs an
+  Analyst, Admin or Owner). AI access flags an agent whose supervisor's account was deleted;
+- an optional **group** label (e.g. `paperclip`), so an agent group is visible and revocable as a unit;
+- optional **allowed networks** (`allowed_cidrs`): its tokens are rejected from any other address, as seen through
+  `ADNEK_TRUSTED_PROXIES`, and in local stdio mode, which has no address;
+- **tokens of at most 90 days**. An owner or admin may choose *never expires* where the organization allows
+  non-expiring service tokens; AI access shows such agents with a permanent warning until the token is revoked.
+
+Agents and their tokens are created in a browser session with a fresh sign-in, like every service account; the creation is
+audited with group, supervisor and networks.
+
 ## Single sign-on (OIDC and SAML)
 
 Each organization can sign in through its own OpenID Connect or SAML 2.0 identity provider (Settings › Organization › Single
