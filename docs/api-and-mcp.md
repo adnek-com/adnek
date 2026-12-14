@@ -69,6 +69,21 @@ curl -s https://analytics.example.com/api/v1/query \
 adnek serves an MCP server (Streamable HTTP, stateless) at `https://analytics.example.com/mcp`, answered by the same
 semantic layer as the UI. Tools (a test keeps this list in step with the code):
 
+- state and overview (codes, counts and settings; never secrets, never other people): `get_access` (your role,
+  token scopes, the organization's MCP policy, the sites you see with your permissions on each, the tools you can call
+  and the ones a token with more scopes could call; call it first), `get_org_state` (members per role as counts, and
+  per website and app the tracking health: last event, visits, pageviews and events in the last 24 hours and 7 days,
+  events dropped in the last hour by reason; and how many goals, funnels, segments, dashboards, alerts and webhooks it
+  has), `get_site_state` (one site's settings, its privacy settings read only, tracking health, its configuration by
+  id and name, publishable keys by name and last four characters, and links to its settings pages; changes stay in
+  the UI) and `get_digest` (what changed since a day across your websites and apps: key figures against the
+  period before, unusual days, new or returning error groups by fingerprint, pages and referrers that entered the top
+  10 as a rank and a hash, never their text);
+- tracking integration: `get_tracking_setup` (snippet, endpoint and install steps for `html`, `npm`
+  (`@adnek/tracker`), `nextjs`, `react`, `vue`, `flutter`, `android`, `ios` or `react_native`, consent notes and the
+  publishable keys by name; it never creates or shows a key) and `verify_install` (counts since a time, whether a
+  marker event and the expected events arrived, platforms and app versions of apps, drops by reason and hints; no
+  visitor text). Both need `sites:read`;
 - read-only: `list_sites`, `get_catalog` (also the organization's calculated metrics, `calc:<id>`, and its custom channel rules), `query`,
   `get_realtime`, `get_transitions`, `get_exception`, `list_error_groups` (error groups of a period with state and releases; `filters` and `segment_id` as in `query`), `list_goals`, `list_custom_dimensions`, `list_event_props` (custom property
   keys of the last 30 days), `list_funnels`, `run_funnel`, `list_segments`, `list_reports`, `list_annotations`,
@@ -159,6 +174,26 @@ examples below wherever they say `adks_...`.
 claude mcp add --transport http adnek https://analytics.example.com/mcp \
   --header "Authorization: Bearer adks_..."
 ```
+
+**Integrate adnek with Claude Code.** With adnek connected as above (a token with `stats:read`, or OAuth), ask
+Claude Code in your project to "integrate adnek tracking", or run the prompt `integrate_tracker`. It calls
+`get_tracking_setup` for your website or app and platform, adds the snippet or SDK to the code, runs the project, sends
+one test event with a unique name and calls `verify_install` with that name as `marker`:
+
+```json
+{"site_id": 1, "marker": "adnek_install_check_7f3a", "expect_events": ["signup"]}
+```
+
+The answer says whether events arrive (`receiving`, counts since `counted_from`), `marker_seen`, a count per expected
+event, and for events the collector dropped the reason with a hint (for example `host`: add the development host such
+as `localhost` under Settings › Privacy › Allowed hosts; `consent`: wire the consent call into your banner). Claude Code
+fixes and checks again. The website or app must exist first, and privacy settings and publishable keys are changed by
+a person in adnek: the tools link the settings pages (`settings_url`).
+
+**Prompts.** The server offers four prompts your client may show as commands: `integrate_tracker` (above),
+`weekly_review` (`get_digest`, then explain what moved), `investigate_drop` (tracking health first, then unusual days,
+`explain_change` and annotations) and `setup_goals_from_site` (`suggest_goals` against the existing goals; a person
+creates the goals).
 
 **Claude Desktop** (`claude_desktop_config.json`; Desktop launches local commands, `mcp-remote` bridges to HTTP):
 

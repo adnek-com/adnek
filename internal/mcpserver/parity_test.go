@@ -56,6 +56,9 @@ var readParity = map[string]string{
 	"GET /api/v1/orgs/{id}/reports":                   "list_scheduled_reports",
 	"GET /api/v1/sites/{id}/orders":                   "list_orders",
 	"GET /api/v1/sites/{id}/subscriptions":            "get_subscriptions",
+	"GET /api/v1/sites/{id}/privacy":                  "get_site_state", // read only; changes stay in the UI
+	"GET /api/v1/sites/{id}/keys":                     "get_site_state", // names and last four characters, as REST
+	"GET /api/v1/sites/{id}/drops":                    "verify_install",
 }
 
 // readExcluded lists the SPA's REST reads that deliberately have no MCP tool, with the reason.
@@ -89,11 +92,8 @@ var readExcluded = map[string]string{
 	"GET /api/v1/orgs/{id}/notification-recipients":           "member email addresses (recipient picker)",
 	"GET /api/v1/orgs/{id}/deliveries":                        "delivery log with recipient addresses and error texts",
 	"GET /api/v1/sites/{id}/webhooks":                         "webhook endpoints that send data out (config tools, planned)",
-	"GET /api/v1/sites/{id}/keys":                             "credentials: publishable keys and ingest tokens",
-	"GET /api/v1/sites/{id}/privacy":                          "privacy settings (privacy policies are UI only)",
 	"GET /api/v1/sites/{id}/tracking-host":                    "tracking host setup (DNS, certificates); config tools, planned",
 	"GET /api/v1/sites/{id}/site-search":                      "site search parameters (setting); config tools, planned",
-	"GET /api/v1/sites/{id}/drops":                            "tracking health counters of the last hour for the setup page",
 	"GET /api/v1/sites/{id}/recordings/{recording_id}":        "recording replay data (what the visitor saw): UI player only",
 	"GET /api/v1/sites/{id}/recordings/{recording_id}/events": "recording replay data (what the visitor saw): UI player only",
 	"GET /api/v1/dashboards/{id}/shares":                      "public share links of a dashboard (shares:manage)",

@@ -9,6 +9,16 @@ breaking changes; they are listed under **Changed** or **Removed** with what to 
 
 ### Added
 
+- **MCP state, digest and install tools** ([docs/api-and-mcp.md](docs/api-and-mcp.md#mcp-connect-claude-chatgpt-and-other-ai-clients)):
+  `get_access` (your role, scopes, sites, the MCP policy and the tools you can call), `get_org_state` (members per
+  role as counts, tracking health and configuration counts per website and app), `get_site_state` (one site's
+  settings, privacy settings read only, health, configuration and links to its settings pages), `get_digest` (what
+  changed since a day: key figures, unusual days, new error groups, new top pages and referrers as rank and hash),
+  `get_tracking_setup` (snippet and install steps per platform, consent notes, publishable keys by name only) and
+  `verify_install` (did the integration's events arrive: counts, marker and expected events, drops by reason, hints).
+  All read-only; the digest and install check return counts and codes, never visitor text. Four MCP prompts:
+  `integrate_tracker`, `weekly_review`, `investigate_drop`, `setup_goals_from_site`. With them Claude Code can add
+  adnek to a project and check the result in a loop.
 - **Audit log for configuration changes**: creating, changing and deleting goals, funnels, segments, calculated
   metrics and dashboards (also duplicating one) is now audited (`goal.*`, `funnel.*`, `segment.*`,
   `calculated_metric.*`, `dashboard.*` with `created`, `updated`, `deleted`), with the object's name, whether through

@@ -297,6 +297,35 @@ var registry = []*ToolSpec{
 		Trusted: []string{"from", "to", "suggestions.source", "suggestions.reason", "suggestions.goal.match_type",
 			"suggestions.goal.conditions", "suggestions.goal.value_mode"},
 		bind: bind(tools.suggestGoals)},
+	// P1 state, digest and tracking integration (state.go, digest.go, install.go): codes, counts and settings only.
+	{Name: "get_access", Title: "Your access", Description: getAccessDescription, Perm: authz.OrgRead,
+		Class: ClassAggregate, Toolset: ToolsetState, Annotations: readOnly, Phase: "P1",
+		Trusted: []string{"principal", "credential", "role", "scopes", "org_permissions", "sites", "policy", "tools",
+			"step_up_tools", "tiers"},
+		bind: bind(tools.getAccess)},
+	{Name: "get_org_state", Title: "Organization overview", Description: getOrgStateDescription, Perm: authz.OrgRead,
+		Class: ClassAggregate, Toolset: ToolsetState, Annotations: readOnly, Phase: "P1",
+		Trusted: []string{"policy", "members_by_role", "sites"}, bind: bind(tools.getOrgState)},
+	{Name: "get_site_state", Title: "Site overview", Description: getSiteStateDescription, Perm: authz.SitesRead,
+		Class: ClassAggregate, Toolset: ToolsetState, Annotations: readOnly, Phase: "P1",
+		Untrusted: []string{"config", "publishable_keys.name"}, // written by organization members
+		Trusted: []string{"site", "privacy", "health", "publishable_keys.last4", "publishable_keys.allowed_origins", "site_url",
+			"settings_urls"},
+		bind: bind(tools.getSiteState)},
+	{Name: "get_digest", Title: "What changed", Description: getDigestDescription, Perm: authz.StatsRead,
+		Class: ClassAggregate, Toolset: ToolsetInsights, Annotations: readOnly, Phase: "P1",
+		Trusted: []string{"since", "sites"}, bind: bind(tools.getDigest)},
+	{Name: "get_tracking_setup", Title: "Tracking setup", Description: getTrackingSetupDescription, Perm: authz.SitesRead,
+		Class: ClassAggregate, Toolset: ToolsetTracking, Annotations: readOnly, Phase: "P1",
+		Untrusted: []string{"publishable_keys.name"},
+		Trusted: []string{"kind", "platform", "endpoint", "snippet", "steps", "consent_mode", "consent", "publishable_keys.last4",
+			"publishable_keys.allowed_origins", "key_note", "verify", "settings_url"},
+		Offered: func(o Options) bool { return o.State != nil }, bind: bind(tools.getTrackingSetup)},
+	{Name: "verify_install", Title: "Verify a tracking install", Description: verifyInstallDescription, Perm: authz.SitesRead,
+		Class: ClassAggregate, Toolset: ToolsetTracking, Annotations: readOnly, Phase: "P1",
+		// expected.name echoes the caller's own names; codes are checked against fixed lists or a version pattern.
+		Trusted: []string{"counted_from", "expected", "platforms", "app_versions", "drops_last_hour", "hints"},
+		bind:    bind(tools.verifyInstall)},
 }
 
 // specs indexes registry by tool name.

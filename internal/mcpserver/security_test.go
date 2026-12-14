@@ -180,12 +180,13 @@ func TestOAuthGates(t *testing.T) {
 		return out
 	}
 	// The analyst's role covers every tool: all stay listed although the token only has sites:read (step-up).
-	if got := names("sites-only"); !slices.Equal(got, []string{"explain_change", "get_anomalies", "get_catalog", "get_forecast", "get_insights",
-		"get_own_website_traffic", "get_realtime", "get_timeseries", "list_sites", "query", "suggest_goals"}) {
+	if got := names("sites-only"); !slices.Equal(got, []string{"explain_change", "get_access", "get_anomalies", "get_catalog", "get_digest", "get_forecast", "get_insights",
+		"get_org_state", "get_own_website_traffic", "get_realtime", "get_site_state", "get_timeseries", "list_sites", "query", "suggest_goals",
+		"verify_install"}) {
 		t.Errorf("analyst tools = %v", got)
 	}
-	// A member without site grants holds neither sites:read nor stats:read.
-	if got := names("member"); len(got) != 0 {
+	// A member without site grants holds neither sites:read nor stats:read: only the org:read tools.
+	if got := names("member"); !slices.Equal(got, []string{"get_access", "get_org_state"}) {
 		t.Errorf("member tools = %v", got)
 	}
 

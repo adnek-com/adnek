@@ -53,15 +53,23 @@ func registerDrops(api huma.API, h *handlers) {
 			return nil, huma.Error503ServiceUnavailable("drop counts are not available")
 		}
 		out.Body.Available = true
-		for reason, n := range m {
-			out.Body.Reasons = append(out.Body.Reasons, DropCount{reason, n})
-			if !strings.HasPrefix(reason, "uid_") {
-				out.Body.Dropped += n
-			}
-		}
-		slices.SortFunc(out.Body.Reasons, func(a, b DropCount) int {
-			return cmp.Or(cmp.Compare(b.Events, a.Events), cmp.Compare(a.Reason, b.Reason))
-		})
+		out.Body.Dropped, out.Body.Reasons = SummarizeDrops(m)
 		return out, nil
 	})
+}
+
+// SummarizeDrops turns a DropsFunc result into the dropped total (the uid_* reasons are not drops) and the reasons,
+// most first (getSiteDrops, MCP get_site_state and verify_install).
+func SummarizeDrops(m map[string]int64) (dropped int64, reasons []DropCount) {
+	reasons = []DropCount{}
+	for reason, n := range m {
+		reasons = append(reasons, DropCount{reason, n})
+		if !strings.HasPrefix(reason, "uid_") {
+			dropped += n
+		}
+	}
+	slices.SortFunc(reasons, func(a, b DropCount) int {
+		return cmp.Or(cmp.Compare(b.Events, a.Events), cmp.Compare(a.Reason, b.Reason))
+	})
+	return dropped, reasons
 }

@@ -64,6 +64,7 @@ func mcpOptions(cfg config.Config, pg *postgres.DB, chread *clickhouse.DB, eng *
 		Forms: lim.Forms(eng.Forms), Media: lim.Media(eng.Media),
 		Dashboards: pg, Notify: pg,
 		Orders: lim.Orders(eng.Orders), Subscriptions: lim.Subscriptions(eng.Subscriptions),
+		State: pg, Drops: dropCounts(cfg), BaseURL: cfg.BaseURL, // state and tracking tools
 	}, nil
 }
 
@@ -108,6 +109,9 @@ func RunMCPStdio(ctx context.Context, cfg config.Config, version, token string) 
 	o, err := mcpOptions(cfg, pg, ch, eng, cat, lim, id, semantic.NewRealtimeCache(lim.Realtime(eng.Realtime), 4*time.Second), version)
 	if err != nil {
 		return err
+	}
+	if cfg.ValkeyURL == "" { // this process runs no collector: its own drop counts would read as none
+		o.Drops = nil
 	}
 	return mcpserver.ServeStdio(ctx, o, token, &mcp.StdioTransport{})
 }

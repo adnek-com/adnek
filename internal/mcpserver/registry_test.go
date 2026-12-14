@@ -151,7 +151,7 @@ func TestCustomDimensionsGated(t *testing.T) {
 	srv := httptest.NewServer(Handler(Options{Sites: fakeSites{1: {{ID: 1, OrgID: 1}}}, Engine: &fakeEngine{},
 		Auth: auth.New(oauthVerifier{}, nil), OAuth: challenger{}, Dimensions: struct{ DimensionStore }{}}))
 	t.Cleanup(srv.Close)
-	if tl, err := connect(t, srv.URL, "member").ListTools(t.Context(), nil); err != nil || len(tl.Tools) != 0 {
+	if tl, err := connect(t, srv.URL, "member").ListTools(t.Context(), nil); err != nil || len(tl.Tools) != 2 { // get_access, get_org_state
 		t.Errorf("member without stats:read lists %v (%v)", tl, err)
 	}
 	req, _ := http.NewRequest(http.MethodPost, srv.URL, strings.NewReader(

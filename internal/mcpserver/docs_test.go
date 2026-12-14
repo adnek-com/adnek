@@ -64,6 +64,7 @@ func fullOptions() Options {
 		},
 		Recordings: struct{ RecordingLister }{}, Visits: struct{ api.VisitLog }{},
 		Dashboards: struct{ DashboardStore }{}, Notify: struct{ NotifyStore }{}, ErrorStates: struct{ api.ErrorStateStore }{},
+		State: struct{ StateStore }{},
 	}
 }
 
