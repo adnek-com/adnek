@@ -281,7 +281,7 @@ function BarContent({
       >
         {t('Save changes')}
         {!phone && (
-          <kbd className="font-sans text-caption text-primary-fg/70">
+          <kbd className="font-sans text-caption text-primary-fg/70 pointer-coarse:hidden">
             {isMac ? '⌘S' : t('Ctrl S')}
           </kbd>
         )}

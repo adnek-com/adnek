@@ -155,7 +155,7 @@ function HostForm({
             helper={
               normalized && normalized !== typed
                 ? t('Saved as {normalized}', { normalized })
-                : `e.g. ${suggestion(site.domain)}`
+                : t('e.g. {example}', { example: suggestion(site.domain) })
             }
             error={error}
             edited={edited}

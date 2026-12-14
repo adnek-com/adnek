@@ -451,7 +451,7 @@ function PrivacyContent({ site, saved }: { site: Site; saved: Privacy }) {
           validate={spec.validate}
           onSave={async (values) => {
             await save.mutateAsync({ [spec.field]: values })
-            const done = `${spec.label} saved`
+            const done = t('{label} saved', { label: spec.label })
             setMessage(done)
             toast({
               title: done,
@@ -537,7 +537,9 @@ function Stores({
         facts={[
           {
             label: t('Events'),
-            value: retention ? `Deleted after ${retention} months` : 'Kept forever',
+            value: retention
+              ? t('Deleted after {retention} months', { retention })
+              : t('Kept forever'),
           },
           ...(retention
             ? [
@@ -545,20 +547,28 @@ function Stores({
                   label: t('Last deletion run'),
                   value: ran
                     ? formatRelativeTime(Math.max(0, (Date.now() - Date.parse(ran)) / 1000))
-                    : 'Within a day',
+                    : t('Within a day'),
                 },
               ]
             : []),
           { label: t('Preset'), value: presetName },
-          { label: t('IP addresses'), value: noIp ? 'Not processed' : 'Anonymized before storage' },
-          { label: t('Location'), value: noIp ? 'None' : locationLabel(location) },
-          { label: t('DNT/GPC visits'), value: dnt ? 'Not counted' : 'Counted' },
+          {
+            label: t('IP addresses'),
+            value: noIp ? t('Not processed') : t('Anonymized before storage'),
+          },
+          { label: t('Location'), value: noIp ? t('None') : locationLabel(location) },
+          { label: t('DNT/GPC visits'), value: dnt ? t('Not counted') : t('Counted') },
           {
             label: t('Device storage'),
-            value: consent === 'cookieless' ? 'None' : 'After consent only',
+            value: consent === 'cookieless' ? t('None') : t('After consent only'),
           },
           ...(consent !== 'cookieless' && rate !== undefined
-            ? [{ label: t('Consented visits'), value: `${formatPercent(rate)} (30 days)` }]
+            ? [
+                {
+                  label: t('Consented visits'),
+                  value: t('{rate} (30 days)', { rate: formatPercent(rate) }),
+                },
+              ]
             : []),
         ]}
       />

@@ -35,7 +35,8 @@ checked in review. When in doubt, copy an existing page that does the same thing
 - **Every user-visible string goes through `t()`** from `web/src/lib/i18n` (English text as key; `de.ts` is typed
   against `en.ts`, so a missing German entry fails `tsc`). Use `t('{count} visits', { count })` for plurals and
   `tr()` for sentences that contain links or markup; never build a sentence from fragments. No raw text in JSX
-  outside `code`/`kbd`, and no literal words in `aria-label`, `title`, `placeholder` or `alt`.
+  outside `code`/`kbd`, and no literal words in `aria-label`, `title`, `placeholder`, `alt`, `helper` or settings
+  facts.
 - Placeholders start with "e.g." and never replace a visible label.
 
 ## Layout
@@ -62,6 +63,7 @@ checked in review. When in doubt, copy an existing page that does the same thing
 - Everything is reachable by keyboard; composite widgets use arrow keys with roving tabindex. Focus is always
   visible and never hidden under the sticky bar.
 - Targets are at least 28 px on fine pointers and 44 px on touch.
+- Keyboard hints ("⌘S saves", "Ctrl K") hide on coarse pointers (`pointer-coarse:hidden`).
 - Text contrast is at least 4.5:1, control boundaries and chart series at least 3:1, in light and dark themes.
 - Use `aria-current` for the current page, `aria-pressed`/`aria-selected` for toggles and tabs, `role="alert"` for
   errors. A focused chart moves its crosshair with the arrow keys and announces the values.

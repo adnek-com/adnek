@@ -2,13 +2,16 @@ import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type * as React from 'react'
 import { describe, expect, it, vi } from 'vitest'
+import { presets } from '@/lib/calendar'
 import { computeDelta } from '@/lib/compare'
 import { CodeBlock } from './code-block'
 import { paletteFilter } from './command-palette'
 import { DataTable } from './data-table'
+import { RangePanel } from './date-range-picker'
 import { Delta } from './delta'
 import { FilterChip } from './filter-chip'
 import { KpiItem, KpiStrip } from './kpi-strip'
+import { Popover, PopoverContent } from './popover'
 import { SegmentedControl } from './segmented-control'
 import { Select } from './select'
 import { TooltipProvider } from './tooltip'
@@ -230,6 +233,28 @@ describe('KPI strip and Delta', () => {
     expect(onPress).toHaveBeenCalled()
   })
 
+  it('a "–" delta is no tab stop of its own: the tile names the reason', async () => {
+    const dash = computeDelta({ current: 5, previous: 4, unit: 'count', inProgress: true })
+    const up = computeDelta({ current: 5, previous: 4, unit: 'count' })
+    wrap(
+      <KpiStrip>
+        <KpiItem label="Visits" value="5" delta={dash} comparisonLabel="x" onPress={() => {}} />
+        <KpiItem label="Visitors" value="5" delta={up} comparisonLabel="x" onPress={() => {}} />
+      </KpiStrip>,
+    )
+    const visits = screen.getByRole('button', {
+      name: 'Visits 5, Today is still in progress.',
+    })
+    // Tab order: Visits tile, Visitors tile, its delta (which keeps the previous-value tooltip).
+    await userEvent.tab()
+    expect(visits).toHaveFocus()
+    await userEvent.tab()
+    expect(screen.getByRole('button', { name: /^Visitors 5/ })).toHaveFocus()
+    await userEvent.tab()
+    expect(document.activeElement).toHaveAttribute('role', 'img')
+    expect(document.activeElement).toHaveTextContent('+25%')
+  })
+
   it('never leaves a hole on phones: 3 tiles in one column, 5 with the last spanning both', () => {
     const strip = (n: number) => {
       const { unmount } = wrap(
@@ -412,5 +437,38 @@ describe('Select', () => {
     )
     const trigger = screen.getByRole('combobox', { name: 'Release' })
     expect(within(trigger).getByText('2026.12.2')).toHaveClass('font-mono')
+  })
+})
+
+/**
+ * The date picker at 390 px: presets are one row that scrolls sideways (they took three rows and
+ * pushed Apply under the tab bar) and a popover on phones ends above the fixed tab bar. jsdom has
+ * no layout; this pins the classes the browser check relied on.
+ */
+describe('Date picker on a phone', () => {
+  it('keeps the presets on one scrolling row and the popover above the tab bar', () => {
+    const today = '2026-12-14'
+    render(
+      <Popover open>
+        <PopoverContent aria-label="Range">
+          <RangePanel
+            value={{ from: '2026-11-15', to: today }}
+            today={today}
+            timeZone="UTC"
+            presets={presets(today)}
+            onPreset={() => {}}
+            onApply={() => {}}
+            onCancel={() => {}}
+          />
+        </PopoverContent>
+      </Popover>,
+    )
+    const row = screen.getByRole('button', { name: 'Today' }).closest('ul') as HTMLElement
+    expect(row.className).toContain('overflow-x-auto')
+    expect(row.className).not.toMatch(/(^| )flex-wrap( |$)/)
+    expect(row.querySelector('li')).toHaveClass('shrink-0')
+    expect(screen.getByRole('dialog', { name: 'Range' }).className).toContain(
+      'max-md:max-h-[calc(var(--radix-popover-content-available-height)-3.125rem',
+    )
   })
 })

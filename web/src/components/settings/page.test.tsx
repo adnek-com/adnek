@@ -7,7 +7,7 @@ import {
 import { render, screen } from '@testing-library/react'
 import type * as React from 'react'
 import { describe, expect, it } from 'vitest'
-import { FormPage, LongFormPage, Row, Section } from './page'
+import { FormPage, LongFormPage, PaneScope, PaneSection, Row, Section } from './page'
 
 function renderInRouter(ui: React.ReactNode) {
   const root = createRootRoute({ component: () => ui })
@@ -124,5 +124,41 @@ describe('Row on narrow containers', () => {
     expect(button.className).toContain('@min-[48rem]/page:min-w-[min(var(--set-control),50%)]')
     // `stacked` rows are already one column.
     expect(screen.getByText('tiles').parentElement?.className).not.toContain('flex-wrap')
+  })
+})
+
+/**
+ * A site pane's head on a phone (390 px): the site name gives way, the page name stays whole and
+ * the section tabs keep one line that scrolls sideways. jsdom has no layout; this pins the classes.
+ */
+describe('site pane head on a phone', () => {
+  it('truncates the site, keeps the page name and scrolls the tabs', async () => {
+    const labels = ['Tracking & snippets', 'Keys', 'Setup checklist', 'Custom dimensions']
+    renderInRouter(
+      <PaneScope.Provider value="A very long website name that never fits">
+        <PaneSection.Provider
+          value={{
+            title: 'Tracking',
+            tabs: labels.map((label, i) => ({ id: `t${i}`, label, current: i === 3 })),
+          }}
+        >
+          <FormPage title="Custom dimensions">
+            <p>Body</p>
+          </FormPage>
+        </PaneSection.Provider>
+      </PaneScope.Provider>,
+    )
+    const h1 = await screen.findByRole('heading', { level: 1, name: 'Tracking' })
+    expect(h1.parentElement?.className).toContain('shrink-0')
+    const site = screen.getByRole('link', { name: 'A very long website name that never fits' })
+    expect(site.className).toContain('truncate')
+    expect(site.parentElement?.className).toContain('shrink-[999]')
+    const tabs = screen.getByRole('navigation', { name: 'Tracking' })
+    expect(tabs.className).toContain('overflow-x-auto')
+    expect(tabs.className).not.toContain('flex-wrap')
+    expect(screen.getByRole('link', { name: 'Custom dimensions' })).toHaveAttribute(
+      'aria-current',
+      'page',
+    )
   })
 })

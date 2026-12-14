@@ -14,12 +14,15 @@ export function Delta({
   delta,
   comparisonLabel,
   previousText,
+  focusable = true,
   className,
 }: {
   delta: DeltaValue
   comparisonLabel: string
   /** Shown in the tooltip, e.g. "20,711". */
   previousText?: string
+  /** False where the container's accessible name already speaks the delta (KPI tiles). */
+  focusable?: boolean
   className?: string
 }) {
   const text = deltaText(delta)
@@ -50,8 +53,8 @@ export function Delta({
   return (
     <Tooltip content={tip}>
       <span
-        // biome-ignore lint/a11y/noNoninteractiveTabindex: focusable so its tooltip (previous value) is reachable by keyboard.
-        tabIndex={0}
+        // Focusable so its tooltip (previous value) is reachable by keyboard.
+        tabIndex={focusable ? 0 : undefined}
         role="img"
         aria-label={spoken}
         className={cn(

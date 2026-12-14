@@ -418,7 +418,7 @@ function ProfileAside({ user }: { user: MeUser }) {
       <FactList
         facts={[
           { label: t('Signed in with'), value: methodLabel(user.auth_method) },
-          { label: '2-step verification', value: <TwoStep on={twoStepOn(user)} /> },
+          { label: t('2-step verification'), value: <TwoStep on={twoStepOn(user)} /> },
           ...(user.created_at
             ? [{ label: t('Account created'), value: formatDate(user.created_at) }]
             : []),

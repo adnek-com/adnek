@@ -152,10 +152,16 @@ export function KpiItem({
           {sparkline && sparkline.length > 1 && !loading && <Sparkline values={sparkline} />}
         </span>
       </Tile>
-      {/* The delta and ⓘ are separate focus targets so their tooltip/popover is reachable. */}
+      {/* The delta and ⓘ are separate focus targets so their tooltip/popover is reachable; a "–"
+          delta is not (its reason is already in the tile's name, and a row would gain a tab stop each). */}
       {!loading && delta && (
         <span className="absolute bottom-3 left-4">
-          <Delta delta={delta} comparisonLabel={comparisonLabel} previousText={previousText} />
+          <Delta
+            delta={delta}
+            comparisonLabel={comparisonLabel}
+            previousText={previousText}
+            focusable={delta.kind !== 'none'}
+          />
         </span>
       )}
       {description && (

@@ -212,7 +212,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   ) : (
                     <>
                       {t('Search')}
-                      <kbd className="font-sans text-caption text-fg-subtle">
+                      <kbd className="font-sans text-caption text-fg-subtle pointer-coarse:hidden">
                         {isMac ? '⌘K' : t('Ctrl K')}
                       </kbd>
                     </>

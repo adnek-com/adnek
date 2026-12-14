@@ -160,7 +160,7 @@ function DataExportForm({ org, saved }: { org: MeOrg; saved: DataExport }) {
                 label: t('Export'),
                 value: dest ? (dest.enabled ? t('On') : t('Paused')) : t('Not set up'),
               },
-              { label: t('Format'), value: 'NDJSON, gzip' },
+              { label: t('Format'), value: t('NDJSON, gzip') },
               { label: t('Schedule'), value: t('Daily, after 02:00 UTC') },
             ]}
           />

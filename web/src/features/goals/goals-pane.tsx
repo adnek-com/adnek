@@ -733,7 +733,7 @@ function GoalEditor({
               autoComplete="off"
               spellCheck={false}
               // v3 §2.10: sans "e.g." placeholders; mono only for the entered value.
-              placeholder={type?.example && `e.g. ${type.example}`}
+              placeholder={type?.example && t('e.g. {example}', { example: type.example })}
               className={form.match_value ? 'font-mono' : undefined}
               onChange={(e) => set({ match_value: e.target.value })}
             />

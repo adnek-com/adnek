@@ -153,9 +153,9 @@ export function RangePanel({
   return (
     <div className="flex flex-col sm:flex-row">
       {list.length > 0 && (
-        <ul className="flex shrink-0 flex-row flex-wrap gap-1 border-b p-2 sm:w-40 sm:flex-col sm:flex-nowrap sm:border-r sm:border-b-0">
+        <ul className="flex shrink-0 flex-row gap-1 overflow-x-auto border-b p-2 [scrollbar-width:none] sm:w-40 sm:flex-col sm:overflow-visible sm:border-r sm:border-b-0">
           {list.map((p) => (
-            <li key={p.key}>
+            <li key={p.key} className="shrink-0">
               <button
                 type="button"
                 onClick={() => onPreset(p)}

@@ -22,6 +22,8 @@ export function PopoverContent({
         collisionPadding={8}
         className={cn(
           'material z-(--z-popover) max-h-(--radix-popover-content-available-height) overflow-auto rounded-lg border p-3 text-fg shadow-floating outline-none',
+          // Phones: end above the fixed tab bar (app-shell TabBar: 3.0625rem + border + safe area).
+          'max-md:max-h-[calc(var(--radix-popover-content-available-height)-3.125rem-env(safe-area-inset-bottom))]',
           'data-[state=open]:animate-pop-in',
           className,
         )}

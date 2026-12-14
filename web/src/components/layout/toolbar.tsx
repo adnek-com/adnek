@@ -74,10 +74,12 @@ export function Toolbar({
                   return (
                     <li
                       key={c.label}
-                      // A long parent (a site name) gives way first, so the h1 keeps its words.
+                      // A long parent (a site name) gives way first, so the h1 keeps its words: the h1
+                      // never shrinks (a weighted shrink still clipped it by a subpixel into "Tracki…")
+                      // and truncates only beyond the whole row.
                       className={
                         last
-                          ? 'flex min-w-0 items-center'
+                          ? 'flex max-w-full min-w-0 shrink-0 items-center'
                           : 'flex min-w-0 shrink-[999] items-center gap-1'
                       }
                     >

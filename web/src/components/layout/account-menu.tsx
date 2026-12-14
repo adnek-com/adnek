@@ -103,7 +103,7 @@ export function AccountMenu({ onShortcuts }: { onShortcuts: () => void }) {
           <MenuSeparator />
           <MenuItem onSelect={() => navigate({ to: '/settings' })}>
             <span className="flex-1">{t('Settings…')}</span>
-            <kbd className="font-sans text-caption text-fg-subtle">
+            <kbd className="font-sans text-caption text-fg-subtle pointer-coarse:hidden">
               {isMac ? '⌘,' : t('Ctrl ,')}
             </kbd>
           </MenuItem>

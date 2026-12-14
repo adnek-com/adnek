@@ -23,7 +23,7 @@ export function AboutPane() {
         <Aside title={t('Instance')}>
           <FactList
             facts={[
-              { label: t('Hosting'), value: 'Self-hosted' },
+              { label: t('Hosting'), value: t('Self-hosted') },
               { label: t('Address'), value: window.location.host },
             ]}
           />

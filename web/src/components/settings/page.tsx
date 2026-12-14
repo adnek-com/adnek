@@ -1,7 +1,7 @@
 import { Link, useRouterState } from '@tanstack/react-router'
 import { AlertTriangle, Check, ChevronLeft, ChevronRight, Search, X } from 'lucide-react'
 import type * as React from 'react'
-import { createContext, useContext, useEffect, useId, useState } from 'react'
+import { createContext, useContext, useEffect, useId, useRef, useState } from 'react'
 import { Page } from '@/components/layout/page'
 import { Toolbar } from '@/components/layout/toolbar'
 import { Button, buttonVariants } from '@/components/ui/button'
@@ -63,10 +63,27 @@ export const PaneSection = createContext<PaneSectionValue | undefined>(undefined
 /** The item a site pane belongs to ("sprona.app"): the head reads "sprona.app › General". */
 export const PaneScope = createContext<string | undefined>(undefined)
 
-/** The section's panes as underline tabs (links: each pane keeps its URL) right under the head row. */
+/**
+ * The section's panes as underline tabs (links: each pane keeps its URL) right under the head row.
+ * One line that scrolls sideways when the tabs don't fit (phones), with the current tab scrolled in.
+ */
 function SectionTabs({ section }: { section: PaneSectionValue }) {
+  const ref = useRef<HTMLElement>(null)
+  const current = section.tabs.find((tab) => tab.current)?.id
+  // biome-ignore lint/correctness/useExhaustiveDependencies: re-run when the current tab changes.
+  useEffect(() => {
+    const nav = ref.current
+    const tab = nav?.querySelector<HTMLElement>('[aria-current=page]')
+    // Horizontal only: scrollIntoView would also scroll the page.
+    if (nav && tab && tab.offsetLeft + tab.offsetWidth > nav.clientWidth)
+      nav.scrollLeft = tab.offsetLeft
+  }, [current])
   return (
-    <nav aria-label={section.title} className="flex max-w-full flex-wrap gap-x-5 border-b">
+    <nav
+      ref={ref}
+      aria-label={section.title}
+      className="relative flex max-w-full gap-x-5 overflow-x-auto border-b [scrollbar-width:none]"
+    >
       {section.tabs.map((tab) => (
         <Link
           key={tab.id}

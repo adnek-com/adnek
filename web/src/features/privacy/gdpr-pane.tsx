@@ -413,9 +413,9 @@ function HowItWorks() {
     <Aside title={t('How it works')}>
       <FactList
         facts={[
-          { label: t('Searches'), value: 'All stored data' },
-          { label: t('Exports'), value: 'JSON or CSV' },
-          { label: t('Audit log'), value: 'Every search, export, delete' },
+          { label: t('Searches'), value: t('All stored data') },
+          { label: t('Exports'), value: t('JSON or CSV') },
+          { label: t('Audit log'), value: t('Every search, export, delete') },
         ]}
       />
       <p className="text-callout text-fg-muted">

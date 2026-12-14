@@ -109,11 +109,33 @@ describe('design rules in the source', () => {
   })
 
   // §4.10: accessible names, tooltips and placeholders are user-facing too. A literal or template with
-  // words fails; code-like values (URLs, ids, "adkp_…") and the wordmark pass.
-  it('has no raw text in aria-label, title, placeholder or alt', () => {
-    const props = /^(aria-label|aria-description|title|placeholder|alt)$/
+  // words fails; code-like values (URLs, ids, "adkp_…") and the wordmark pass. Helpers and the
+  // label/value of settings facts (FactList) are checked too, through ternaries and && / || / ??.
+  it('has no raw text in aria-label, title, placeholder, alt, helper or facts', () => {
+    const props = /^(aria-label|aria-description|title|placeholder|alt|helper)$/
     const words = (s: string) =>
-      /\p{L}{2,}/u.test(s) && !/^(adnek|adnek|[^\s]*[/.:_@][^\s]*)$/.test(s.trim())
+      (/\p{L}{2,}/u.test(s) || /\be\.g\./.test(s)) &&
+      !/^(adnek|[^\s]*[/.:_@\d][^\s]*)$/.test(s.trim())
+    const logical = [
+      ts.SyntaxKind.AmpersandAmpersandToken,
+      ts.SyntaxKind.BarBarToken,
+      ts.SyntaxKind.QuestionQuestionToken,
+    ]
+    // The literal texts an expression can evaluate to.
+    const texts = (e: ts.Node): string[] =>
+      ts.isJsxExpression(e) || ts.isParenthesizedExpression(e)
+        ? e.expression
+          ? texts(e.expression)
+          : []
+        : ts.isConditionalExpression(e)
+          ? [...texts(e.whenTrue), ...texts(e.whenFalse)]
+          : ts.isBinaryExpression(e) && logical.includes(e.operatorToken.kind)
+            ? [...texts(e.left), ...texts(e.right)]
+            : ts.isStringLiteral(e) || ts.isNoSubstitutionTemplateLiteral(e)
+              ? [e.text]
+              : ts.isTemplateExpression(e)
+                ? [[e.head.text, ...e.templateSpans.map((s) => s.literal.text)].join(' ')]
+                : []
     const bad = sources()
       .filter((p) => p.endsWith('.tsx'))
       .flatMap((p) => {
@@ -127,17 +149,48 @@ describe('design rules in the source', () => {
         const out: string[] = []
         const visit = (n: ts.Node) => {
           if (ts.isJsxAttribute(n) && props.test(n.name.getText()) && n.initializer) {
-            let init: ts.Node = n.initializer
-            if (ts.isJsxExpression(init) && init.expression) init = init.expression
-            const text = ts.isStringLiteral(init)
-              ? init.text
-              : ts.isNoSubstitutionTemplateLiteral(init)
-                ? init.text
-                : ts.isTemplateExpression(init)
-                  ? [init.head.text, ...init.templateSpans.map((s) => s.literal.text)].join(' ')
-                  : ''
-            if (words(text)) out.push(`${p}: ${n.getText()}`)
+            if (texts(n.initializer).some(words)) out.push(`${p}: ${n.getText()}`)
           }
+          if (ts.isJsxAttribute(n) && n.name.getText() === 'facts') {
+            const fact = (m: ts.Node) => {
+              if (ts.isPropertyAssignment(m) && /^(label|value)$/.test(m.name.getText())) {
+                if (texts(m.initializer).some(words)) out.push(`${p}: ${m.getText()}`)
+              }
+              ts.forEachChild(m, fact)
+            }
+            fact(n)
+          }
+          ts.forEachChild(n, visit)
+        }
+        visit(sf)
+        return out
+      })
+    expect(bad).toEqual([])
+  })
+
+  // A keyboard hint ("⌘S saves", "Ctrl K") means nothing on a touch screen: the element that shows
+  // one (`isMac ? '⌘S' : …` in its children) hides on coarse pointers, in CSS.
+  it('hides keyboard shortcut hints on coarse pointers', () => {
+    const bad = sources()
+      .filter((p) => p.endsWith('.tsx'))
+      .flatMap((p) => {
+        const sf = ts.createSourceFile(
+          p,
+          readFileSync(p, 'utf8'),
+          ts.ScriptTarget.Latest,
+          true,
+          ts.ScriptKind.TSX,
+        )
+        const out: string[] = []
+        const visit = (n: ts.Node) => {
+          if (
+            ts.isJsxElement(n) &&
+            n.children.some(
+              (c) => ts.isJsxExpression(c) && /^\(?isMac\s*\?/.test(c.expression?.getText() ?? ''),
+            ) &&
+            !/pointer-coarse:(hidden|invisible)/.test(n.openingElement.attributes.getText())
+          )
+            out.push(`${p}:${sf.getLineAndCharacterOfPosition(n.getStart()).line + 1}`)
           ts.forEachChild(n, visit)
         }
         visit(sf)
