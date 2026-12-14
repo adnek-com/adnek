@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/netip"
 	"time"
 
@@ -27,6 +28,10 @@ var (
 	ErrInvitationInvalid  = errors.New("iam: invitation expired, used, revoked or void")
 	ErrDisabled           = errors.New("iam: feature not configured")
 	ErrLinkInvalid        = errors.New("iam: link expired, used or invalid")
+	// ErrAgentUnsupervised refuses an agent's token while no supervisor answers for the agent (deleted, removed
+	// from the org, disabled, or no longer holding the agent's role). It wraps ErrUnauthenticated, so every caller
+	// that knows only that one refuses it too.
+	ErrAgentUnsupervised = fmt.Errorf("%w: the agent has no supervisor; an owner or admin must assign one", ErrUnauthenticated)
 )
 
 // User is a global human identity.
@@ -179,6 +184,9 @@ type Token struct {
 	OwnerHasMFA bool // personal tokens: the user has a second factor (AAL 2 for org MFA)
 	// AllowedCIDRs are the owning service account's networks (nil = any), checked by VerifyToken.
 	AllowedCIDRs []netip.Prefix
+	// Agent: the owning service account is of kind agent, with supervisor SupervisorUserID (0 = none).
+	Agent            bool
+	SupervisorUserID int64
 }
 
 // Store is the persistence the Service needs. internal/storage/postgres implements it.

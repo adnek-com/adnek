@@ -172,6 +172,10 @@ func (h *handlers) authMiddleware() func(huma.Context, func(huma.Context)) {
 		case optional && (errors.Is(err, auth.ErrNoCredential) || errors.Is(err, iam.ErrUnauthenticated)):
 			next(huma.WithContext(hctx, ctx)) // e.g. login with an expired cookie
 			return
+		case errors.Is(err, iam.ErrAgentUnsupervised):
+			writeErr(hctx, problem(http.StatusForbidden, "agent_unsupervised",
+				"this agent is suspended because it has no supervisor; an owner or admin must assign one under Settings › AI access"))
+			return
 		case errors.Is(err, auth.ErrNoCredential), errors.Is(err, iam.ErrUnauthenticated):
 			writeErr(hctx, errUnauthorized())
 			return

@@ -20,6 +20,8 @@ func (fakeVerifier) VerifyToken(_ context.Context, tok string) (authz.Principal,
 		return authz.Principal{Kind: authz.KindServiceAccount, OrgID: 1, Cred: authz.Credential{Type: authz.CredServiceToken}}, nil
 	case "broken":
 		return authz.Principal{}, errors.New("db down")
+	case "suspended":
+		return authz.Principal{}, iam.ErrAgentUnsupervised
 	}
 	return authz.Principal{}, iam.ErrUnauthenticated
 }
@@ -93,6 +95,18 @@ func TestInvalidBearerRateLimit(t *testing.T) {
 	r.Header.Set("Authorization", "Bearer good") // the whole address is throttled, valid tokens included
 	if _, _, err := a.Authenticate(r, false); !errors.As(err, &rl) {
 		t.Fatalf("after limit: %v", err)
+	}
+}
+
+// A suspended agent's token is valid, so refusing it does not count towards the invalid-token limit.
+func TestSuspendedAgentNotRateLimited(t *testing.T) {
+	a := New(fakeVerifier{}, nil)
+	r := httptest.NewRequest(http.MethodGet, "/", nil)
+	r.Header.Set("Authorization", "Bearer suspended")
+	for range 101 {
+		if _, _, err := a.Authenticate(r, false); !errors.Is(err, iam.ErrAgentUnsupervised) {
+			t.Fatalf("suspended agent: %v", err)
+		}
 	}
 }
 

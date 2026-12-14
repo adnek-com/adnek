@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/netip"
 	"slices"
 	"strings"
 
@@ -226,10 +227,15 @@ type ServiceAccountPatch struct {
 	Role              *authz.OrgRole
 	VisitorData       *bool
 	Disabled          *bool
+	// Agents only: group label, supervisor and allowed networks (an empty list allows any network).
+	Group            *string
+	SupervisorUserID *int64
+	AllowedCIDRs     *[]netip.Prefix
 }
 
 // UpdateServiceAccount applies p; the actor must be able to assign both the old and the new role. Legacy accounts
-// (migration M2) can only be disabled or re-enabled.
+// (migration M2) can only be disabled or re-enabled. An agent's new role or supervisor is checked as on creation;
+// assigning a supervisor lifts the suspension of an agent without one (UnsupervisedAgents).
 func (s *Service) UpdateServiceAccount(ctx context.Context, actor authz.Principal, orgID uint32, id int64, p ServiceAccountPatch) (ServiceAccount, error) {
 	sa, err := s.store.ServiceAccountByID(ctx, orgID, id)
 	if err != nil {
@@ -266,7 +272,24 @@ func (s *Service) UpdateServiceAccount(ctx context.Context, actor authz.Principa
 	if err := validMembership(authz.Membership{Role: sa.Role, VisitorData: sa.VisitorData}); err != nil {
 		return ServiceAccount{}, err
 	}
-	if sa.Kind == "agent" && (p.Role != nil || p.VisitorData != nil) {
+	if sa.Kind != "agent" && (p.Group != nil || p.SupervisorUserID != nil || p.AllowedCIDRs != nil) {
+		return ServiceAccount{}, fmt.Errorf("%w: group, supervisor and allowed networks are for agents", ErrInvalidInput)
+	}
+	if p.Group != nil {
+		if sa.Group = strings.TrimSpace(*p.Group); len(sa.Group) > 50 {
+			return ServiceAccount{}, fmt.Errorf("%w: group has at most 50 characters", ErrInvalidInput)
+		}
+	}
+	if p.SupervisorUserID != nil {
+		sa.SupervisorUserID = *p.SupervisorUserID
+	}
+	if p.AllowedCIDRs != nil {
+		sa.AllowedCIDRs = *p.AllowedCIDRs
+		if len(sa.AllowedCIDRs) == 0 {
+			sa.AllowedCIDRs = nil
+		}
+	}
+	if sa.Kind == "agent" && (p.Role != nil || p.VisitorData != nil || p.SupervisorUserID != nil) {
 		if err := s.checkAgent(ctx, orgID, sa.Role, sa.VisitorData, sa.SupervisorUserID); err != nil {
 			return ServiceAccount{}, err
 		}

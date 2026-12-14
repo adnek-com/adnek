@@ -55,8 +55,8 @@ func New(v Verifier, trusted []netip.Prefix) *Authenticator {
 
 // Authenticate resolves r's credential. An Authorization header always wins and the cookie is then ignored (§5.5);
 // the cookie is considered only if cookies is true (it is never accepted on /mcp). The returned session is set for
-// cookie authentication. Errors: ErrNoCredential, iam.ErrUnauthenticated (401), *iam.RateLimitError (too many
-// invalid bearer tokens from this address, 429), others (500).
+// cookie authentication. Errors: ErrNoCredential, iam.ErrUnauthenticated (401), iam.ErrAgentUnsupervised (403, wraps
+// the former), *iam.RateLimitError (too many invalid bearer tokens from this address, 429), others (500).
 func (a *Authenticator) Authenticate(r *http.Request, cookies bool) (authz.Principal, *iam.Session, error) {
 	if h := r.Header.Get("Authorization"); h != "" {
 		addr := a.ClientIP(r)
@@ -80,7 +80,7 @@ func (a *Authenticator) Authenticate(r *http.Request, cookies bool) (authz.Princ
 		default: // audience binding (RFC 8707): an /mcp token is rejected at /api/v1 and vice versa
 			p, err = a.OAuth.VerifyToken(r.Context(), tok, a.Resource(r))
 		}
-		if errors.Is(err, iam.ErrUnauthenticated) {
+		if errors.Is(err, iam.ErrUnauthenticated) && !errors.Is(err, iam.ErrAgentUnsupervised) { // a valid, suspended token is no guess
 			a.badTokens.Add(ip, now)
 		}
 		return p, nil, err

@@ -2059,7 +2059,9 @@ SELECT t.id, t.org_id, t.name, t.kind, COALESCE(t.user_id, 0)::bigint AS user_id
            ELSE true
        END)::boolean AS owner_active,
        (u.totp_secret_enc IS NOT NULL OR EXISTS (SELECT 1 FROM webauthn_credentials w WHERE w.user_id = t.user_id))::boolean AS owner_has_mfa,
-       sa.allowed_cidrs::text[] AS allowed_cidrs
+       sa.allowed_cidrs::text[] AS allowed_cidrs,
+       COALESCE(sa.kind = 'agent', false)::boolean AS agent,
+       COALESCE(sa.supervisor_user_id, 0)::bigint AS supervisor_user_id
 FROM t
 LEFT JOIN users u ON u.id = t.user_id
 LEFT JOIN service_accounts sa ON sa.id = t.service_account_id
@@ -2086,6 +2088,8 @@ type TokenByHashRow struct {
 	OwnerActive      bool
 	OwnerHasMfa      bool
 	AllowedCidrs     []string
+	Agent            bool
+	SupervisorUserID int64
 }
 
 // TokenByHash returns a token in any state with its owner's state and bumps last_used_at at most once per minute.
@@ -2113,6 +2117,8 @@ func (q *Queries) TokenByHash(ctx context.Context, tokenHash string) (TokenByHas
 		&i.OwnerActive,
 		&i.OwnerHasMfa,
 		&i.AllowedCidrs,
+		&i.Agent,
+		&i.SupervisorUserID,
 	)
 	return i, err
 }
@@ -2297,18 +2303,23 @@ func (q *Queries) UpdatePasskeyUse(ctx context.Context, arg UpdatePasskeyUsePara
 }
 
 const updateServiceAccount = `-- name: UpdateServiceAccount :execrows
-UPDATE service_accounts SET name = $3, description = $4, role = $5, visitor_data = $6, disabled_at = $7
+UPDATE service_accounts SET name = $3, description = $4, role = $5, visitor_data = $6, disabled_at = $7,
+    agent_group = $8, supervisor_user_id = $9,
+    allowed_cidrs = $10::cidr[]
 WHERE org_id = $1 AND id = $2
 `
 
 type UpdateServiceAccountParams struct {
-	OrgID       int32
-	ID          int64
-	Name        string
-	Description string
-	Role        string
-	VisitorData bool
-	DisabledAt  *time.Time
+	OrgID            int32
+	ID               int64
+	Name             string
+	Description      string
+	Role             string
+	VisitorData      bool
+	DisabledAt       *time.Time
+	AgentGroup       string
+	SupervisorUserID pgtype.Int8
+	AllowedCidrs     []netip.Prefix
 }
 
 func (q *Queries) UpdateServiceAccount(ctx context.Context, arg UpdateServiceAccountParams) (int64, error) {
@@ -2320,6 +2331,9 @@ func (q *Queries) UpdateServiceAccount(ctx context.Context, arg UpdateServiceAcc
 		arg.Role,
 		arg.VisitorData,
 		arg.DisabledAt,
+		arg.AgentGroup,
+		arg.SupervisorUserID,
+		arg.AllowedCidrs,
 	)
 	if err != nil {
 		return 0, err

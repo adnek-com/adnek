@@ -188,6 +188,23 @@
         ],
         "type": "object"
       },
+      "AgentRef": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "type": "object"
+      },
       "AlertFields": {
         "additionalProperties": false,
         "properties": {
@@ -8931,13 +8948,21 @@
           "tokens_revoked": {
             "format": "int64",
             "type": "integer"
+          },
+          "unsupervised_agents": {
+            "description": "Agents the member supervised, now suspended until an owner or admin assigns a new supervisor",
+            "items": {
+              "$ref": "#/components/schemas/AgentRef"
+            },
+            "type": "array"
           }
         },
         "required": [
           "tokens_revoked",
           "invitations_revoked",
           "service_accounts",
-          "service_accounts_action"
+          "service_accounts_action",
+          "unsupervised_agents"
         ],
         "type": "object"
       },
@@ -10452,6 +10477,10 @@
             "format": "int64",
             "type": "integer"
           },
+          "unsupervised": {
+            "description": "Agents: suspended because no supervisor answers for it (none assigned, or removed, disabled or without the agent's role); its tokens are refused with 403 agent_unsupervised until an owner or admin assigns one",
+            "type": "boolean"
+          },
           "visitor_data": {
             "type": "boolean"
           }
@@ -10467,7 +10496,8 @@
           "created_at",
           "expires_at",
           "group",
-          "allowed_cidrs"
+          "allowed_cidrs",
+          "unsupervised"
         ],
         "type": "object"
       },
@@ -12015,12 +12045,28 @@
       "UpdateServiceAccountInputBody": {
         "additionalProperties": false,
         "properties": {
+          "allowed_cidrs": {
+            "description": "Agents: its tokens work only from these networks; an empty list allows any network",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 20,
+            "type": [
+              "array",
+              "null"
+            ]
+          },
           "description": {
             "maxLength": 500,
             "type": "string"
           },
           "disabled": {
             "type": "boolean"
+          },
+          "group": {
+            "description": "Agents: group label; empty for none",
+            "maxLength": 50,
+            "type": "string"
           },
           "name": {
             "maxLength": 100,
@@ -12035,6 +12081,11 @@
               "member"
             ],
             "type": "string"
+          },
+          "supervisor_user_id": {
+            "description": "Agents: a member whose own role covers the agent's",
+            "format": "int64",
+            "type": "integer"
           },
           "visitor_data": {
             "type": "boolean"
@@ -19329,7 +19380,7 @@
     },
     "/api/v1/orgs/{org_id}/members/{user_id}": {
       "delete": {
-        "description": "Revokes the member's personal tokens and open invitations in this organization and removes their site grants. Service accounts they created are disabled, or reassigned to reassign_to (a member who can manage service accounts). The last owner cannot be removed (409).",
+        "description": "Revokes the member's personal tokens and open invitations in this organization and removes their site grants. Service accounts they created are disabled, or reassigned to reassign_to (a member who can manage service accounts). Agents the member supervised are suspended and listed in unsupervised_agents (audited as service_account.suspended): their tokens are refused with 403 agent_unsupervised until an owner or admin assigns a new supervisor; assign one first to keep them working. The last owner cannot be removed (409).",
         "operationId": "removeMember",
         "parameters": [
           {
@@ -19402,7 +19453,7 @@
         "x-adnek-permission": "members:manage"
       },
       "patch": {
-        "description": "You can assign roles up to your own; only owners change or create owners. Changing an owner or your own role needs step-up and notifies all owners. A demotion revokes the member's open invitations above the new role. Applies to the member's tokens on their next request. disabled: true signs the person out everywhere and blocks sign-in, their tokens and connected apps until disabled: false; it applies to their whole account, so it needs the right to manage them in every organization they belong to. Nobody disables themselves or the last active owner (409).",
+        "description": "You can assign roles up to your own; only owners change or create owners. Changing an owner or your own role needs step-up and notifies all owners. A demotion revokes the member's open invitations above the new role. Applies to the member's tokens on their next request. disabled: true signs the person out everywhere and blocks sign-in, their tokens and connected apps until disabled: false; it applies to their whole account, so it needs the right to manage them in every organization they belong to. Nobody disables themselves or the last active owner (409). Agents the member supervises are suspended while they are disabled or their role no longer covers the agent's (audited as service_account.suspended); their tokens are refused with 403 agent_unsupervised until a new supervisor is assigned.",
         "operationId": "updateMember",
         "parameters": [
           {
@@ -20007,6 +20058,7 @@
         "x-adnek-permission": "service_accounts:manage"
       },
       "patch": {
+        "description": "Agents: group, supervisor_user_id and allowed_cidrs (an empty list allows any network) follow the rules of creation and need a session with step-up, as creating does. Assigning a supervisor to a suspended agent (unsupervised) lifts the suspension (audited as service_account.resumed).",
         "operationId": "updateServiceAccount",
         "parameters": [
           {

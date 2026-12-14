@@ -666,6 +666,7 @@ func TestIAMEndToEnd(t *testing.T) {
 	sat := cred{bearer: s.must(http.StatusCreated, s.do(a, http.MethodPost, fmt.Sprintf("/api/v1/orgs/%d/service-accounts/%d/tokens", orgA, sa),
 		map[string]any{"name": "mcp", "scopes": []string{"stats:read"}})).str("token")}
 	mcpPolicyEndToEnd(t, s, a, pat, sat, policyPath, pol)
+	agentSupervisionEndToEnd(t, s, a, orgA)
 
 	// --- Per-org idle timeout (§5.5): inactivity in org A beyond its idle minutes -> 401 reauth_required there only.
 	pol["session_idle_minutes"] = 15

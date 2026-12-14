@@ -9,6 +9,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/adnek-com/adnek/internal/authz"
 )
 
 func TestTOTPRFC6238(t *testing.T) {
@@ -271,5 +273,30 @@ func TestInPrefixes(t *testing.T) {
 	}
 	if inPrefixes(nets, netip.Addr{}) {
 		t.Error("an unknown address (stdio) passed")
+	}
+}
+
+func TestSupervisorGap(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		m      authz.Membership
+		active bool
+		role   authz.OrgRole
+		vd     bool
+		ok     bool
+	}{
+		{"analyst supervises analyst", authz.Membership{Role: authz.RoleAnalyst}, true, authz.RoleAnalyst, false, true},
+		{"admin supervises viewer", authz.Membership{Role: authz.RoleAdmin}, true, authz.RoleViewer, false, true},
+		{"viewer lacks analyst rights", authz.Membership{Role: authz.RoleViewer}, true, authz.RoleAnalyst, false, false},
+		{"disabled supervisor", authz.Membership{Role: authz.RoleOwner}, false, authz.RoleViewer, false, false},
+		{"visitor data needs visitor data", authz.Membership{Role: authz.RoleAnalyst}, true, authz.RoleAnalyst, true, false},
+		{"visitor data held", authz.Membership{Role: authz.RoleAnalyst, VisitorData: true}, true, authz.RoleAnalyst, true, true},
+	} {
+		if err := supervisorGap(tc.m, tc.active, tc.role, tc.vd); (err == nil) != tc.ok || (err != nil && !errors.Is(err, ErrInvalidInput)) {
+			t.Errorf("%s: %v", tc.name, err)
+		}
+	}
+	if !errors.Is(ErrAgentUnsupervised, ErrUnauthenticated) {
+		t.Error("ErrAgentUnsupervised must be refused wherever ErrUnauthenticated is")
 	}
 }

@@ -203,7 +203,9 @@ SELECT t.id, t.org_id, t.name, t.kind, COALESCE(t.user_id, 0)::bigint AS user_id
            ELSE true
        END)::boolean AS owner_active,
        (u.totp_secret_enc IS NOT NULL OR EXISTS (SELECT 1 FROM webauthn_credentials w WHERE w.user_id = t.user_id))::boolean AS owner_has_mfa,
-       sa.allowed_cidrs::text[] AS allowed_cidrs
+       sa.allowed_cidrs::text[] AS allowed_cidrs,
+       COALESCE(sa.kind = 'agent', false)::boolean AS agent,
+       COALESCE(sa.supervisor_user_id, 0)::bigint AS supervisor_user_id
 FROM t
 LEFT JOIN users u ON u.id = t.user_id
 LEFT JOIN service_accounts sa ON sa.id = t.service_account_id;
@@ -349,7 +351,9 @@ SELECT id, org_id, name, description, kind, role, visitor_data, expires_at, disa
 FROM service_accounts WHERE org_id = $1 ORDER BY id;
 
 -- name: UpdateServiceAccount :execrows
-UPDATE service_accounts SET name = $3, description = $4, role = $5, visitor_data = $6, disabled_at = sqlc.narg(disabled_at)
+UPDATE service_accounts SET name = $3, description = $4, role = $5, visitor_data = $6, disabled_at = sqlc.narg(disabled_at),
+    agent_group = sqlc.arg(agent_group), supervisor_user_id = sqlc.narg(supervisor_user_id),
+    allowed_cidrs = sqlc.narg(allowed_cidrs)::cidr[]
 WHERE org_id = $1 AND id = $2;
 
 -- RevokeAgentTokens revokes every token of the org's agent service accounts ("Revoke all" on AI access).

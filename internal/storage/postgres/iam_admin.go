@@ -387,7 +387,7 @@ func (db *DB) UpdateServiceAccount(ctx context.Context, sa iam.ServiceAccount) e
 	}
 	n, err := db.q.UpdateServiceAccount(ctx, pgdb.UpdateServiceAccountParams{
 		OrgID: oid, ID: sa.ID, Name: sa.Name, Description: sa.Description, Role: string(sa.Role), VisitorData: sa.VisitorData,
-		DisabledAt: sa.DisabledAt,
+		DisabledAt: sa.DisabledAt, AgentGroup: sa.Group, SupervisorUserID: nullID(sa.SupervisorUserID), AllowedCidrs: sa.AllowedCIDRs,
 	})
 	return one("update service account", n, err)
 }

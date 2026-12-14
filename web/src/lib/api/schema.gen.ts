@@ -1452,14 +1452,14 @@ export interface paths {
         post?: never;
         /**
          * Remove a member
-         * @description Revokes the member's personal tokens and open invitations in this organization and removes their site grants. Service accounts they created are disabled, or reassigned to reassign_to (a member who can manage service accounts). The last owner cannot be removed (409).
+         * @description Revokes the member's personal tokens and open invitations in this organization and removes their site grants. Service accounts they created are disabled, or reassigned to reassign_to (a member who can manage service accounts). Agents the member supervised are suspended and listed in unsupervised_agents (audited as service_account.suspended): their tokens are refused with 403 agent_unsupervised until an owner or admin assigns a new supervisor; assign one first to keep them working. The last owner cannot be removed (409).
          */
         delete: operations["removeMember"];
         options?: never;
         head?: never;
         /**
          * Change a member's role, visitor data or status
-         * @description You can assign roles up to your own; only owners change or create owners. Changing an owner or your own role needs step-up and notifies all owners. A demotion revokes the member's open invitations above the new role. Applies to the member's tokens on their next request. disabled: true signs the person out everywhere and blocks sign-in, their tokens and connected apps until disabled: false; it applies to their whole account, so it needs the right to manage them in every organization they belong to. Nobody disables themselves or the last active owner (409).
+         * @description You can assign roles up to your own; only owners change or create owners. Changing an owner or your own role needs step-up and notifies all owners. A demotion revokes the member's open invitations above the new role. Applies to the member's tokens on their next request. disabled: true signs the person out everywhere and blocks sign-in, their tokens and connected apps until disabled: false; it applies to their whole account, so it needs the right to manage them in every organization they belong to. Nobody disables themselves or the last active owner (409). Agents the member supervises are suspended while they are disabled or their role no longer covers the agent's (audited as service_account.suspended); their tokens are refused with 403 agent_unsupervised until a new supervisor is assigned.
          */
         patch: operations["updateMember"];
         trace?: never;
@@ -1584,7 +1584,10 @@ export interface paths {
         delete: operations["deleteServiceAccount"];
         options?: never;
         head?: never;
-        /** Change, disable or enable a service account */
+        /**
+         * Change, disable or enable a service account
+         * @description Agents: group, supervisor_user_id and allowed_cidrs (an empty list allows any network) follow the rules of creation and need a session with step-up, as creating does. Assigning a supervisor to a suspended agent (unsupervised) lifts the suspension (audited as service_account.resumed).
+         */
         patch: operations["updateServiceAccount"];
         trace?: never;
     };
@@ -3174,6 +3177,11 @@ export interface components {
             /** @description e.g. MacBook */
             name: string;
             state: string;
+        };
+        AgentRef: {
+            /** Format: int64 */
+            id: number;
+            name: string;
         };
         AlertFields: {
             /**
@@ -6541,6 +6549,8 @@ export interface components {
             service_accounts_action: "disabled" | "reassigned";
             /** Format: int64 */
             tokens_revoked: number;
+            /** @description Agents the member supervised, now suspended until an owner or admin assigns a new supervisor */
+            unsupervised_agents: components["schemas"]["AgentRef"][];
         };
         RenamePasskeyInputBody: {
             /** @description e.g. MacBook */
@@ -7085,6 +7095,8 @@ export interface components {
              * @description The member who answers for the agent; absent once that user is deleted
              */
             supervisor_user_id?: number;
+            /** @description Agents: suspended because no supervisor answers for it (none assigned, or removed, disabled or without the agent's role); its tokens are refused with 403 agent_unsupervised until an owner or admin assigns one */
+            unsupervised: boolean;
             visitor_data: boolean;
         };
         ServiceAccountsOutputBody: {
@@ -7656,11 +7668,20 @@ export interface components {
             visitor_data?: boolean;
         };
         UpdateServiceAccountInputBody: {
+            /** @description Agents: its tokens work only from these networks; an empty list allows any network */
+            allowed_cidrs?: string[] | null;
             description?: string;
             disabled?: boolean;
+            /** @description Agents: group label; empty for none */
+            group?: string;
             name?: string;
             /** @enum {string} */
             role?: "admin" | "analyst" | "viewer" | "member";
+            /**
+             * Format: int64
+             * @description Agents: a member whose own role covers the agent's
+             */
+            supervisor_user_id?: number;
             visitor_data?: boolean;
         };
         UserProfile: {

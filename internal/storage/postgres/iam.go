@@ -596,7 +596,7 @@ func (db *DB) TokenByHash(ctx context.Context, hash string) (iam.Token, error) {
 		Hash: r.TokenHash, LegacyScopes: r.Scopes, Scopes: perms(r.ScopesV2), SiteIDs: siteIDs, Last4: r.Last4,
 		CreatedBy: r.CreatedBy, CreatedAt: r.CreatedAt, LastUsedAt: r.LastUsedAt, ExpiresAt: r.ExpiresAt, RevokedAt: r.RevokedAt,
 		OwnerActive: r.OwnerActive, OwnerHasMFA: r.OwnerHasMfa, AllowedCIDRs: prefixes(r.AllowedCidrs),
-		Restrictions: restrictionsOf(r.Restrictions),
+		Restrictions: restrictionsOf(r.Restrictions), Agent: r.Agent, SupervisorUserID: r.SupervisorUserID,
 	}, nil
 }
 

@@ -247,6 +247,12 @@ func (s *Service) checkAgent(ctx context.Context, orgID uint32, role authz.OrgRo
 	if !slices.Contains(agentRoles, role) {
 		return fmt.Errorf("%w: agents can be analyst, viewer or member", ErrInvalidInput)
 	}
+	return s.checkSupervisor(ctx, orgID, role, visitorData, supervisor)
+}
+
+// checkSupervisor returns ErrInvalidInput (with the reason) unless supervisor answers for an agent of org with role
+// and visitorData: set, a member of org, active, and holding everything the agent's role grants.
+func (s *Service) checkSupervisor(ctx context.Context, orgID uint32, role authz.OrgRole, visitorData bool, supervisor int64) error {
 	if supervisor == 0 {
 		return fmt.Errorf("%w: an agent needs a supervisor", ErrInvalidInput)
 	}
@@ -261,7 +267,12 @@ func (s *Service) checkAgent(ctx context.Context, orgID uint32, role authz.OrgRo
 	if err != nil {
 		return err
 	}
-	if u.Status != "active" {
+	return supervisorGap(m, u.Status == "active", role, visitorData)
+}
+
+// supervisorGap is checkSupervisor for a member with membership m whose account is active or not.
+func supervisorGap(m authz.Membership, active bool, role authz.OrgRole, visitorData bool) error {
+	if !active {
 		return fmt.Errorf("%w: the supervisor's account is disabled", ErrInvalidInput)
 	}
 	held := m.Role.Permissions(m.VisitorData)
@@ -271,6 +282,35 @@ func (s *Service) checkAgent(ctx context.Context, orgID uint32, role authz.OrgRo
 		}
 	}
 	return nil
+}
+
+// UnsupervisedAgents lists org's agents that no supervisor answers for: none assigned (or the user was deleted),
+// removed from the org, disabled, or no longer holding the agent's role. They are suspended: VerifyToken refuses
+// their tokens (ErrAgentUnsupervised) until an owner or admin assigns a supervisor (UpdateServiceAccount), or the
+// supervisor is enabled or given the role again. Nothing is stored: the state follows the supervisor's membership.
+func (s *Service) UnsupervisedAgents(ctx context.Context, orgID uint32) ([]ServiceAccount, error) {
+	sas, err := s.store.ListServiceAccounts(ctx, orgID)
+	if err != nil {
+		return nil, err
+	}
+	var members []Member
+	var out []ServiceAccount
+	for _, sa := range sas {
+		if sa.Kind != "agent" {
+			continue
+		}
+		if members == nil {
+			if members, err = s.store.ListMembers(ctx, orgID); err != nil {
+				return nil, err
+			}
+		}
+		i := slices.IndexFunc(members, func(m Member) bool { return m.User.ID == sa.SupervisorUserID })
+		if sa.SupervisorUserID == 0 || i < 0 || supervisorGap(authz.Membership{Role: members[i].Role, VisitorData: members[i].VisitorData},
+			members[i].User.Status == "active", sa.Role, sa.VisitorData) != nil {
+			out = append(out, sa)
+		}
+	}
+	return out, nil
 }
 
 // TokenRequest is the input of CreatePersonalToken and CreateServiceToken.
@@ -495,6 +535,17 @@ func (s *Service) VerifyToken(ctx context.Context, plaintext string) (authz.Prin
 		}
 		if p.Grants, p.Policies, err = s.store.ServiceAccountGrants(ctx, t.ServiceAccountID); err != nil {
 			return authz.Principal{}, err
+		}
+		if t.Agent { // suspended while no supervisor answers for it (UnsupervisedAgents)
+			// ponytail: two point lookups per agent request (no token cache); join them into TokenByHash if it shows.
+			m := p.Grants.Orgs[t.OrgID]
+			err := s.checkSupervisor(ctx, t.OrgID, m.Role, m.VisitorData, t.SupervisorUserID)
+			if errors.Is(err, ErrInvalidInput) {
+				return authz.Principal{}, ErrAgentUnsupervised
+			}
+			if err != nil {
+				return authz.Principal{}, err
+			}
 		}
 	case prefix == PrefixLegacy && t.Kind == TokenKindService && t.ServiceAccountID == 0 && t.UserID == 0:
 		// Not migrated yet (before M2): behaves like its future legacy service account (role admin).
