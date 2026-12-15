@@ -117,7 +117,8 @@ func TestHostSeparation(t *testing.T) {
 		{"full, tracking host", full, "analytics.site-a.test", func(p string) bool { return collector[p] }},
 		{"full, unknown host (not strict)", full, "www.site-a.test", func(string) bool { return true }},
 		// The api pod has no collector routes: a tracking host gets nothing but /healthz there.
-		{"api, admin host", split, "localhost", func(string) bool { return true }}, // collector paths: SPA fallback
+		// Collector files (paths with an extension) are 404 there; the rest falls back to the SPA.
+		{"api, admin host", split, "localhost", func(p string) bool { return !strings.Contains(p, ".") || strings.HasPrefix(p, "/.well-known/") }},
 		{"api, tracking host", split, "analytics.site-a.test", func(p string) bool { return p == "/healthz" }},
 		{"api, unknown host (strict)", split, "www.site-a.test", func(string) bool { return false }},
 	} {
@@ -168,9 +169,9 @@ func TestHostSeparation(t *testing.T) {
 			t.Errorf("tls-allowed %s = %d, want %d", host, code, want)
 		}
 	}
-	// On the public port the path is just the SPA (HTML), never the ask endpoint (empty 200).
-	if _, hdr, _ := request(ctx, http.MethodGet, full, "127.0.0.1", "/internal/tls-allowed?domain=analytics.site-a.test", ""); !strings.HasPrefix(hdr.Get("Content-Type"), "text/html") {
-		t.Errorf("ask endpoint reachable on the public port (Content-Type %q)", hdr.Get("Content-Type"))
+	// On the public port /internal/ is a 404, never the ask endpoint (an empty 200).
+	if code, _, _ := request(ctx, http.MethodGet, full, "127.0.0.1", "/internal/tls-allowed?domain=analytics.site-a.test", ""); code != http.StatusNotFound {
+		t.Errorf("ask endpoint on the public port = %d, want 404", code)
 	}
 }
 

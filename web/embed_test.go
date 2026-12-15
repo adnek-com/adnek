@@ -139,13 +139,13 @@ func TestHandlerRobotsHeaderAndSecurityTxt(t *testing.T) {
 	built := fstest.MapFS{"index.html": {Data: []byte("app")}}
 	for _, p := range []string{"/", "/sites/1", "/robots.txt"} {
 		rec := httptest.NewRecorder()
-		handler(built).ServeHTTP(rec, httptest.NewRequest("GET", p, nil))
+		handler(built).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, p, nil))
 		if got := rec.Header().Get("X-Robots-Tag"); got != "noindex, nofollow" {
 			t.Errorf("%s X-Robots-Tag = %q", p, got)
 		}
 	}
 	rec := httptest.NewRecorder()
-	handler(built).ServeHTTP(rec, httptest.NewRequest("GET", "/.well-known/security.txt", nil))
+	handler(built).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/.well-known/security.txt", nil))
 	body := rec.Body.String()
 	if rec.Code != 200 || !strings.HasPrefix(rec.Header().Get("Content-Type"), "text/plain") {
 		t.Fatalf("security.txt code=%d type=%q", rec.Code, rec.Header().Get("Content-Type"))
