@@ -215,6 +215,11 @@ func (c *Catalog) compile(orgID uint32, q Query, goals []sites.Goal, calcs []sit
 	for _, id := range append(slices.Clone(q.Dimensions), filterDims(q.Filters)...) {
 		if d, _, ok := c.dimension(id); ok && d.visit != "" { // visit dimensions exist only in session mode
 			sessionMode, visitNo = true, visitNo || d.history
+			// ponytail: the visitor's earlier visits (withVisitNumber) span every subject; under a row filter they would
+			// leak whether the visitor visited for other subjects. Compute them from the subject's own events if needed.
+			if d.history && q.rowFilter != nil {
+				return nil, invalid("%s is not available under a row filter (embed tokens): it counts visits of other subjects", id)
+			}
 		}
 	}
 	sessionMode = sessionMode || c.perVisit(q, metrics)

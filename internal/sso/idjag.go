@@ -35,6 +35,7 @@ type IDJAG struct {
 	OrgID        uint32
 	ConnectionID int64
 	UserID       int64
+	Issuer       string
 	Subject      string
 	ClientID     string
 	Resources    []string // the resource claim; nil = not stated
@@ -65,8 +66,7 @@ type idjagClaims struct {
 // connection's two-step trust (applyMFA, as a browser sign-in: MFARequire refuses an ID-JAG without the evidence). No
 // account is ever created from an ID-JAG. Membership, the user's status and the org's MCP policy are the caller's to
 // check; RecordIDJAGSignIn counts an exchanged ID-JAG as an SSO sign-in.
-// ponytail: jti is not tracked (the spec allows re-presenting an ID-JAG until it expires); track it if an IdP or org
-// needs single use.
+// The caller makes it single use (internal/oauth remembers Issuer and JTI until Expiry).
 func (s *Service) VerifyIDJAG(ctx context.Context, raw, audience string) (IDJAG, error) {
 	bad := func(format string, a ...any) (IDJAG, error) {
 		return IDJAG{}, fmt.Errorf("%w: %s", ErrIDJAG, fmt.Sprintf(format, a...))
@@ -116,7 +116,7 @@ func (s *Service) VerifyIDJAG(ctx context.Context, raw, audience string) (IDJAG,
 	case time.Unix(iat, 0).After(s.now().Add(time.Minute)):
 		return bad("issued in the future")
 	}
-	out := IDJAG{Subject: idt.Subject, ClientID: c.ClientID, Scope: c.Scope, JTI: c.JTI, Expiry: idt.Expiry}
+	out := IDJAG{Issuer: idt.Issuer, Subject: idt.Subject, ClientID: c.ClientID, Scope: c.Scope, JTI: c.JTI, Expiry: idt.Expiry}
 	if len(c.Resource) > 0 && string(c.Resource) != "null" { // a string or an array of strings
 		var one string
 		if json.Unmarshal(c.Resource, &one) == nil {

@@ -245,7 +245,8 @@ type Server struct {
 	// cimdLimiter bounds uncached metadata document fetches per client address.
 	// Shared across replicas through Valkey when configured, like every iam.Limiter.
 	cimdLimiter *iam.Limiter
-	// jtiSeen remembers client assertion ids for MaxAssertionTTL (replay); shared through Valkey like every iam.Limiter.
+	// jtiSeen remembers client assertion and ID-JAG ids for MaxAssertionTTL (replay); shared through Valkey like every
+	// iam.Limiter.
 	jtiSeen *iam.Limiter
 	// clientAuthAudit bounds the audit entries of failed client authentication on the jwt-bearer path per address.
 	clientAuthAudit *iam.Limiter

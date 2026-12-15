@@ -2,6 +2,7 @@ package semantic
 
 import (
 	"context"
+	"errors"
 	"reflect"
 	"slices"
 	"strings"
@@ -43,6 +44,29 @@ func TestScopeRowFilterCompare(t *testing.T) {
 			named := strings.Contains(sql, "srv_customer_id") || slices.Contains(conn.args[i], any("srv_customer_id"))
 			if !named || !slices.Contains(conn.args[i], any("c-42")) {
 				t.Errorf("%s: query %d without the row filter: %s %v", dim, i, sql, conn.args[i])
+			}
+		}
+	}
+}
+
+// TestScopeRowFilterHistory: new vs returning and the visit number count a visitor's earlier visits of every subject, so
+// a row-filtered scope refuses them, as dimension and as filter; without a row filter they work.
+func TestScopeRowFilterHistory(t *testing.T) {
+	conn := &recordConn{fakeConn: &fakeConn{rows: &fakeRows{types: []driver.ColumnType{fakeCol{t: reflect.TypeFor[uint64]()}}, data: [][]any{{uint64(1)}}}}}
+	e := NewEngine(conn, DefaultCatalog(), time.Second)
+	embed := Scope{OrgID: 1, SiteIDs: []uint32{1}, RowFilter: &RowFilter{Dimension: "props.srv_customer_id", Value: "c-42"}}
+	for _, id := range []string{"visitor_type", "visit_number"} {
+		for name, q := range map[string]Query{
+			"dimension": {SiteIDs: []uint32{1}, From: "2026-01-08", To: "2026-01-14", Metrics: []string{"visits"}, Dimensions: []string{id}},
+			"filter": {SiteIDs: []uint32{1}, From: "2026-01-08", To: "2026-01-14", Metrics: []string{"visits"},
+				Filters: []Filter{{Dimension: id, Op: "eq", Values: []string{"1"}}}},
+		} {
+			if _, err := e.Run(t.Context(), embed, q); !errors.Is(err, ErrInvalidQuery) || !strings.Contains(err.Error(), "row filter") {
+				t.Errorf("%s as %s under a row filter: %v", id, name, err)
+			}
+			// The fake connection answers one column, so only the refusal matters here.
+			if _, err := e.Run(t.Context(), Scope{OrgID: 1, SiteIDs: []uint32{1}}, q); err != nil && strings.Contains(err.Error(), "row filter") {
+				t.Errorf("%s as %s without a row filter: %v", id, name, err)
 			}
 		}
 	}

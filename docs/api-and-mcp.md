@@ -864,7 +864,8 @@ grant_type=urn:ietf:params:oauth:grant-type:jwt-bearer&assertion=<ID-JAG>
 adnek checks the ID-JAG's `typ` (`oauth-id-jag+jwt`), that its issuer is the identity provider of a connection with the
 setting on, its signature against that provider's published keys, `aud` (adnek's issuer), `exp` (at most one hour ahead),
 `iat`, `jti`, that `client_id` is the client that authenticates, and the `resource` (`/mcp` or `/mcp/readonly`; never
-the REST API). The subject must be linked to a member by an earlier single sign-on; no account is created. The access
+the REST API). Each ID-JAG is exchanged once: its issuer and `jti` are remembered until it expires, and a second
+exchange answers `invalid_grant`. The subject must be linked to a member by an earlier single sign-on; no account is created. The access
 token (1 hour, no refresh token: the client asks the identity provider for a new ID-JAG) acts as that member with the
 scopes of the ID-JAG that the member's role holds and the organization's MCP scope ceiling covers, as on the consent
 screen. There is no consent screen. The connection appears under Connected apps and AI access like any other and can be
@@ -1006,7 +1007,8 @@ On `/mcp/embed`:
   `get_anomalies`), and any other site is `not found`;
 - every query, its comparison period and the baseline weeks of `get_anomalies` are filtered to the subject: a filter or
   breakdown on the dimension in the arguments is added to it, never instead of it, so another subject's data stays out
-  of reach. Visitor-level fields and the denied data classes are refused;
+  of reach. Visitor-level fields and the denied data classes are refused, and so are `visitor_type` and `visit_number`
+  (they count a visitor's earlier visits for every subject);
 - each subject has its own calls per minute; a call over it is refused with the time to wait;
 - what the calls read counts against the minting service token's daily read budget (`read_bytes_per_day`, see
   [Cost budget](#mcp-connect-claude-chatgpt-and-other-ai-clients)), shared by all the chat sessions it minted and its own

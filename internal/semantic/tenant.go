@@ -55,12 +55,10 @@ func (t tenant) settings(s ch.Settings) {
 	}
 	var key, value string // the subject: a custom property (embed tokens filter on props.srv_* or visit_props.srv_*)
 	if f := t.rf; f != nil {
-		k, ok := strings.CutPrefix(f.Dimension, propsPrefix)
-		if !ok {
-			k, ok = strings.CutPrefix(f.Dimension, visitPropsPrefix)
-		}
-		if ok {
-			key, value = k, f.Value
+		// No custom property (compile refuses such a filter): still a subject, so the policies show no subject-less table.
+		key, value = f.Dimension, f.Value
+		if k, err := rowFilterKey(f); err == nil {
+			key = k
 		}
 	}
 	for k, v := range map[string]string{"org": strconv.FormatUint(uint64(t.org), 10), "sites": strings.Join(ids, ","),

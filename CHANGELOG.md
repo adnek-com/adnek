@@ -721,6 +721,11 @@ breaking changes; they are listed under **Changed** or **Removed** with what to 
   UTM parameters, country, device and page) and as commerce data when a goal it covers has a value, when it is saved,
   approved and test-sent. The annotation author in `list_annotations` and `explain_change` is marked as untrusted text
   and an email address in it is masked, as in `list_members`.
+- **ID-JAGs are single use**: `/oauth/token` remembers each identity assertion grant's issuer and `jti` until it expires
+  (shared through Valkey across replicas) and refuses a second exchange with `invalid_grant`, audited as
+  `oauth.id_jag_refused` with reason `replay`.
+- **Embed tokens refuse `visitor_type` and `visit_number`** on `/mcp/embed`: both count a visitor's earlier visits for
+  every subject, so they could tell whether the visitor came for another customer.
 - **ClickHouse row policies** ([docs/configuration.md](docs/configuration.md#row-policies)): the read user of
   `ADNEK_CLICKHOUSE_READ_URL` now sees only the organization, the authorized websites and apps and the embed subject
   each query names in custom settings (`SQL_adnek_*`), a second line of defense behind adnek's own filters; a query
@@ -881,6 +886,8 @@ breaking changes; they are listed under **Changed** or **Removed** with what to 
 
 ### Fixed
 
+- A worker shut down while it was creating its queue consumer no longer exits with `create consumer …: context
+  canceled`.
 - **MCP cost limits cover every read** ([docs/api-and-mcp.md](docs/api-and-mcp.md#mcp-connect-claude-chatgpt-and-other-ai-clients)):
   resource reads (`adnek://…`) now run within `ADNEK_MCP_MAX_BYTES_PER_QUERY` and `ADNEK_MCP_QUERY_TIMEOUT` and count
   against `read_bytes_per_day` like tool calls; embed tokens draw from their minting service token's

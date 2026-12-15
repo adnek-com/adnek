@@ -409,9 +409,17 @@ func TestIDJAG(t *testing.T) {
 	}
 
 	// The default ceiling [stats:read] leaves only stats:read of what the ID-JAG asks.
-	code, m := exchange(p.idjag(t, "bob-sub", nil), nil)
+	first := p.idjag(t, "bob-sub", nil)
+	code, m := exchange(first, nil)
 	if code != http.StatusOK || m["scope"] != "stats:read" || m["refresh_token"] != nil {
 		t.Fatalf("exchange = %d %v", code, m)
+	}
+	// An ID-JAG is single use: its issuer and jti are remembered until it expires.
+	if code, m := exchange(first, nil); code != 400 || m["error"] != "invalid_grant" {
+		t.Fatalf("replayed ID-JAG = %d %v", code, m)
+	}
+	if e := p.audit.last("oauth.id_jag_refused"); e.Details["reason"] != "replay" || e.ActorID != bob.ID {
+		t.Fatalf("replay audit = %+v", e)
 	}
 	code, who := p.call(t, "/mcp", m["access_token"].(string))
 	if code != 200 || who["kind"] != float64(authz.KindUser) || who["user"] != float64(bob.ID) || scopesOf(who) != "stats:read" {

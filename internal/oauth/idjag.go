@@ -114,6 +114,12 @@ func (s *Server) jwtBearer(w http.ResponseWriter, r *http.Request) {
 		deny("invalid_grant", "the ID-JAG was issued to another client", "other_client")
 		return
 	}
+	// Single use: remembered for MaxAssertionTTL (>= sso.MaxIDJAGLifetime, so until it expires), shared through Valkey.
+	// Only after the client check, so another client cannot burn a member's ID-JAG.
+	if s.jtiSeen.Add("id-jag\x00"+j.Issuer+"\x00"+j.JTI, s.now()) > 1 {
+		deny("invalid_grant", "the ID-JAG was already used", "replay")
+		return
+	}
 	// The resource: the request's, else the ID-JAG's; /mcp or /mcp/readonly only, and one the ID-JAG names if it names any.
 	res := f.Get("resource")
 	if res == "" && len(j.Resources) > 0 {

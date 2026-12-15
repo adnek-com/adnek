@@ -290,6 +290,9 @@ func Consume(ctx context.Context, js jetstream.JetStream, durable string, batchS
 	}
 	cons, err := newConsumer()
 	if err != nil {
+		if ctx.Err() != nil {
+			return nil // shut down while creating the consumer
+		}
 		return err
 	}
 	fail := func(msgs []jetstream.Msg, err error) {

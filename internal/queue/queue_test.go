@@ -282,6 +282,29 @@ func TestConsumerRecreatedAfterDelete(t *testing.T) {
 	}
 }
 
+// A shutdown that cancels ctx while the consumer is being created is a clean stop, not an error.
+func TestConsumeCanceledDuringCreate(t *testing.T) {
+	log := slog.New(slog.NewTextHandler(io.Discard, nil))
+	url, shutdown, err := StartEmbedded(t.TempDir(), log)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer shutdown()
+	nc, js, err := Connect(url, log)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer nc.Close()
+	if err := EnsureStream(t.Context(), js, 1, time.Hour, DefaultMaxBytes, log); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel() // CreateOrUpdateConsumer fails with context.Canceled
+	if err := Consume(ctx, js, "canceled", 10, time.Second, oneStep(func(context.Context, []event.Raw) error { return nil }), log); err != nil {
+		t.Fatalf("Consume returned %v, want nil after shutdown", err)
+	}
+}
+
 // Handlers run in delivery order and commits one at a time in the same order, while the next batch is
 // handled during a commit.
 func TestPipeline(t *testing.T) {
