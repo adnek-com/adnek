@@ -45,7 +45,8 @@ func TestHostSeparation(t *testing.T) {
 	}
 	chURL, _ := chc.ConnectionString(ctx)
 
-	full, fullMetrics, split := freeAddr(t), freeAddr(t), freeAddr(t)
+	addrs := freeAddrs(t, 3)
+	full, fullMetrics, split := addrs[0], addrs[1], addrs[2]
 	t.Setenv("ADNEK_ROLES", "all")
 	t.Setenv("ADNEK_HTTP_ADDR", full)
 	t.Setenv("ADNEK_METRICS_ADDR", fullMetrics)
@@ -173,13 +174,19 @@ func TestHostSeparation(t *testing.T) {
 	}
 }
 
-func freeAddr(t *testing.T) string {
-	l, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
+// freeAddrs returns n distinct free loopback addresses. All listeners stay open until every port is picked, so the
+// kernel cannot hand the same port out twice (it did, and two servers of one test then fought over it).
+func freeAddrs(t *testing.T, n int) []string {
+	addrs := make([]string, n)
+	for i := range addrs {
+		l, err := net.Listen("tcp", "127.0.0.1:0")
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer l.Close()
+		addrs[i] = l.Addr().String()
 	}
-	defer l.Close()
-	return l.Addr().String()
+	return addrs
 }
 
 // request sends a request to addr with the given Host header.

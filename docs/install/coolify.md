@@ -226,6 +226,21 @@ For Prometheus, run it in the same Docker network. What to monitor: [Operations]
 
 ## What has been verified
 
+On 2026-12-15, on a real **Coolify 4.7.10** server (Docker 29.8, Traefik proxy), through Coolify's API:
+
+- A Destination `adnek` (own Docker network), a project, and the Git-based resource (branch `develop`, base directory
+  `/deploy/coolify`) with the domain `https://<host>:8080` on the `adnek` service.
+- First deploy: all three containers healthy, Let's Encrypt certificate issued, `/readyz` ok, security headers
+  (HSTS, CSP, `nosniff`) present, `/adnek.js` served, a pageview accepted (202), HTTP redirected to HTTPS, `/metrics`
+  not reachable from outside.
+- Coolify generated every `SERVICE_*` variable, including `SERVICE_HEX_64_READER` and `SERVICE_PASSWORD_64_ADMIN` on
+  a later deploy. With `ADNEK_ADMIN_EMAIL` set, adnek logged `first administrator created` and
+  `clickhouse row policies are active for the read user`; `/readyz` checked the read user too. adnek read its 1 GB
+  memory limit and sized its heap from it.
+- Found and fixed on the way: the setup URL's token is hidden by Coolify's log viewer (hence `ADNEK_ADMIN_EMAIL`), the
+  container names carry a deploy timestamp (hence the `docker ps --filter` lookups), and `ADNEK_VERSION` was not
+  offered as a variable.
+
 On 2026-12-12, with an image built from the repository (before 0.0.1 was published) and Docker Desktop
 (Compose 2.23):
 
@@ -241,5 +256,6 @@ On 2026-12-12, with an image built from the repository (before 0.0.1 was publish
   `BACKUP … TO File(…)` were restored with the commands above (events and websites back, adnek ready). Torn down
   with `down -v`.
 
-**Not tested:** a real Coolify instance (the UI steps follow the Coolify documentation), Coolify's proxy and
-Let's Encrypt, the Git-based variant, tracking hosts as extra Coolify domains.
+**Not tested yet:** tracking hosts as extra Coolify domains, the **Docker Compose Empty** (pasted) variant, the
+backup and restore commands on Coolify (they were run on plain Docker), and the clicks in Coolify's web UI (the
+resource was created through its API; the pages named in this guide are those of Coolify 4.7).
