@@ -592,8 +592,10 @@ func TestIntegrationAgentTokens(t *testing.T) {
 			t.Errorf("agent principal = %+v, %v", p.AgentAccount, err)
 		}
 		e.exec(t, `UPDATE memberships SET role = 'viewer' WHERE org_id = $1 AND user_id = $2`, org, analyst.ID)
-		if _, err := e.svc.VerifyToken(e.ctx, plain); !errors.Is(err, iam.ErrAgentUnsupervised) {
-			t.Errorf("supervisor below the agent's role = %v", err)
+		// The refusal names who was refused (for the MCP audit), with nothing it could act with.
+		if s, err := e.svc.VerifyToken(e.ctx, plain); !errors.Is(err, iam.ErrAgentUnsupervised) || s.OrgID != org ||
+			s.ServiceAccountID != agent.ID || s.Cred.ID != p.Cred.ID || s.Grants.Orgs != nil || s.Policies != nil {
+			t.Errorf("supervisor below the agent's role = %+v, %v", s, err)
 		}
 		e.exec(t, `UPDATE memberships SET role = 'analyst' WHERE org_id = $1 AND user_id = $2`, org, analyst.ID)
 		e.exec(t, `UPDATE service_accounts SET allowed_cidrs = '{198.51.100.0/24}' WHERE id = $1`, agent.ID)
