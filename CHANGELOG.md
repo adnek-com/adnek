@@ -525,6 +525,16 @@ breaking changes; they are listed under **Changed** or **Removed** with what to 
   with `"refund": {"order_id", "refund_id", "amount"}` ([docs/api-and-mcp.md](docs/api-and-mcp.md#event-webhooks-goal-reached-and-orders)).
   Settings › Site › Webhooks now also lists refunds and error groups (the `error_group` kind was not selectable in the
   REST API or the UI before). Migration: Postgres `00102_refund_webhooks`.
+- **Headless first website** for GitOps installs ([docs/install/gitops.md](docs/install/gitops.md#first-administrator-and-website-without-kubectl-exec)):
+  `ADNEK_BOOTSTRAP_SITE_DOMAIN` with `_NAME`, `_TRACKING_HOST`, `_ALLOWED_HOSTS`, `_TIMEZONE` and `_CURRENCY` creates
+  the first website at start, after the headless administrator, while the instance's one organization has no website
+  or app (none in the trash either; without any organization one named `ADNEK_ADMIN_ORG` is created). Replicas
+  starting together create it once (Postgres advisory lock); later changes in the UI stick, the variables only seed.
+  Invalid values stop the start with the variable's name. Audited as `site.created` by `ADNEK_BOOTSTRAP_SITE_DOMAIN`.
+- **Chart:** `serviceAccount.name` (an existing ServiceAccount for the Deployments and the migration Job; its token
+  stays unmounted) and `initContainers` per component, under `all` and under `migrations`. Init containers without a
+  `securityContext` get the chart's restricted one, a partial one is completed from it, so pods stay
+  `restricted`-ready.
 
 ### Changed
 
@@ -1108,6 +1118,12 @@ Check these before the next `helm upgrade`; the first four can stop a render tha
   With `geoip.download.enabled` the init container is gone (above). CloudNativePG: declare `adnek_app` and
   `adnek_system` as managed roles with the app user as member; the next migration Job finishes the setup and the
   startup warning about row-level security goes away. No new migration.
+- **2026-12-15 (develop):** new optional values `serviceAccount.name`, `all.initContainers`,
+  `components.<name>.initContainers` and `migrations.initContainers`; nothing changes in a render until you set them
+  (the defaults render the same manifests as before). `serviceAccount.name` must name a ServiceAccount that exists in
+  the namespace; the chart creates none. An init container needs `name` and `image`; a vendored chart that kept its
+  own patch for init containers or `serviceAccountName` can drop it. Optional config keys
+  `ADNEK_BOOTSTRAP_SITE_*` (first website without exec) go under `config` like `ADNEK_ADMIN_EMAIL`. No new migration.
 
 ### Documentation
 
@@ -1147,6 +1163,17 @@ Check these before the next `helm upgrade`; the first four can stop a render tha
   midnight, not UTC; event `value` versus goal revenue is explicit (`value_mode`); the React section has a typed
   `window.adnek` with `consent` and `setConsent` and notes `data-spa-query="ignore"` for routers that write the query
   with `replaceState`.
+- [Privacy templates](docs/privacy/templates.md) (needs legal review): privacy notice wording per tracking mode
+  (cookieless, with consent, with user IDs), an Art. 30 record-of-processing entry, a processor (DPA) checklist for
+  hosting adnek for others, and how to answer data-subject requests across several websites and apps.
+- ClickHouse: managed or self-hosted over TLS (`secure=true`, a private CA via `SSL_CERT_FILE`) is covered by an
+  integration test; the CI job `helm-install` applies the hardened ClickHouse manifest in a kind namespace that
+  enforces Pod Security `restricted` (`deploy/k8s/ci-hardened.sh`). The Kubernetes guide explains the AWS SDK checksum
+  headers some S3-compatible stores (e.g. Hetzner Object Storage) reject, and `AWS_REQUEST_CHECKSUM_CALCULATION` /
+  `AWS_RESPONSE_CHECKSUM_VALIDATION=when_required` for backup tools such as CloudNativePG's Barman Cloud plugin.
+- The CI sizing examples (`ci/small-values.yaml`, `ci/medium-values.yaml`, `ci/large-values.yaml`) now name the tiers
+  of the one [sizing table](docs/install/README.md#sizing): S up to ~50M events a month on one server, M ~50M-500M,
+  L beyond.
 
 ## [0.0.1] - 2026-12-12
 
