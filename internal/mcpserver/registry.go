@@ -164,6 +164,8 @@ var (
 	deletes  = replaces
 	// sendsOut configures or sends messages to destinations outside adnek (email, Slack, Teams, webhooks): open world.
 	sendsOut = mcp.ToolAnnotations{DestructiveHint: &open, OpenWorldHint: &open}
+	// proposes files changes, run only once a person approves them; they may send out (alerts, reports, webhooks).
+	proposes = mcp.ToolAnnotations{DestructiveHint: &closed, OpenWorldHint: &open}
 )
 
 const (
@@ -468,7 +470,7 @@ var registry = []*ToolSpec{
 	// One plan of the changes above: any of their permissions makes it usable (anyOf, set in init), each change still
 	// needs its own (planConfig); the tier is the highest of the plan.
 	{Name: "apply_config_plan", Title: "Apply a configuration plan", Description: applyPlanDescription, Perm: authz.GoalsWrite,
-		Class: ClassAggregate, Toolset: ToolsetConfig, Tier: T1, Annotations: overwrites, Phase: "P2",
+		Class: ClassAggregate, Toolset: ToolsetConfig, Tier: T1, Annotations: sendsOut, Phase: "P2", // its steps may be alerts, reports, webhooks
 		Trusted: writeResultTrusted, Untrusted: writeResultUntrusted,
 		Offered: writable, bind: bindWrite(planConfig)},
 	// P3 data collection (privacytools.go): privacy tighten T1 / shorten retention T2 / loosen refused, tracking
@@ -492,7 +494,7 @@ var registry = []*ToolSpec{
 	// P3 outbound (outbound.go): everything that can send data out is T2 and goes to existing, verified destinations only.
 	{Name: "list_notification_targets", Title: "Verified notification destinations", Description: listTargetsDescription,
 		Perm: authz.AlertsWrite, Class: ClassAggregate, Toolset: ToolsetConfig, Annotations: readOnly, Phase: "P3",
-		Untrusted: []string{"members.name", "channels.name"}, Trusted: []string{"channels.kind", "settings_url"},
+		Untrusted: []string{"members.name", "channels.name"}, Trusted: []string{"members.email", "channels.kind", "settings_url"},
 		Offered: writable, bind: bind(tools.listNotificationTargets)},
 	{Name: "save_alert", Title: "Save an alert", Description: saveAlertDescription, Perm: authz.AlertsWrite,
 		Class: ClassAggregate, Toolset: ToolsetConfig, Tier: T2, Annotations: sendsOut, Phase: "P3",
@@ -532,7 +534,7 @@ var registry = []*ToolSpec{
 		Trusted:   []string{"action", "outcome", "actor.type", "actor.credential_type", "target_type", "request_id", "next_cursor"},
 		Offered:   writable, bind: bind(tools.listAuditEvents)},
 	{Name: "propose", Title: "Propose to the owner", Description: proposeDescription, Perm: authz.OrgRead,
-		Class: ClassAggregate, Toolset: ToolsetAgent, Tier: T0, Annotations: createOnly, Phase: "P2",
+		Class: ClassAggregate, Toolset: ToolsetAgent, Tier: T0, Annotations: proposes, Phase: "P2",
 		Trusted:   []string{"status", "approval_id", "approval_url", "changes.action", "changes.object"},
 		Untrusted: []string{"changes.label", "changes.fields"}, Redact: []string{"rationale", "evidence"},
 		Offered: writable, bind: bind(tools.propose)},

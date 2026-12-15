@@ -4,9 +4,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"slices"
 	"strconv"
+	"strings"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
@@ -14,6 +16,7 @@ import (
 	"github.com/adnek-com/adnek/internal/approval"
 	"github.com/adnek-com/adnek/internal/authz"
 	"github.com/adnek-com/adnek/internal/notify"
+	"github.com/adnek-com/adnek/internal/semantic"
 	"github.com/adnek-com/adnek/internal/sites"
 )
 
@@ -26,15 +29,19 @@ import (
 //   - notification channels (Slack, Teams, signed webhooks): verified_at is set, i.e. a person sent a successful test
 //     to the channel from the web UI since its URL was last set.
 //
+// What they send must be data the client may read itself: the caller's denied data classes (concept §6.4) apply to
+// the metrics, dimensions, conditions and events (checkSends). The approver's diff names every destination.
+//
 // New destinations (channels, addresses) and share links have no tool (T3): the error names the settings page.
 
 const outboundNote = " Sends only to existing, verified destinations (list_notification_targets): members with a verified " +
 	"email who can read the site, and notification channels a person verified with a test in adnek; new destinations " +
-	"are added in the web UI only. Needs alerts:write and a person's approval in adnek (T2)." + writeNote
+	"are added in the web UI only. What it sends must be data this connection may read (its denied data classes apply). " +
+	"Needs alerts:write and a person's approval in adnek (T2)." + writeNote
 
 const (
 	listTargetsDescription = "The destinations alerts, scheduled reports and webhooks of a site may send to over MCP: members " +
-		"(user_id, name, verified: a verified email address and read access to the site) and notification channels (id, name, " +
+		"(user_id, masked email, name only with members:read; verified: a verified email address and read access to the site) and notification channels (id, name, " +
 		"kind, verified: a person sent a successful test from adnek). Only verified ones can be used; new ones are added at settings_url. Needs alerts:write."
 	saveAlertDescription = "Create an alert of a site, or change one (id from list_alerts): it watches one metric per complete hour, day " +
 		"or week (or tracking_stopped, unusual, new_error_group) and notifies its members and channels when the condition starts and stops to hold." + outboundNote
@@ -44,7 +51,7 @@ const (
 	saveWebhookDescription     = "Create an event webhook of a site, or change one (id from the site's webhooks): a verified notification channel receives goal reached, orders, refunds or new error groups as they happen." + outboundNote
 	deleteWebhookDescription   = "Delete an event webhook of a site. Needs alerts:write and a person's approval in adnek (T2)." + writeNote
 	sendTestDescription        = "Send a test now: of an alert to all its members and channels, of an event webhook to its channel, or of a scheduled report to " +
-		"the email of the person who approves it. Every destination must be verified." + outboundNote
+		"the email of the person who approves it. Every destination must be verified. get_approval reports each delivery's kind, status and error, never its recipient." + outboundNote
 )
 
 // NotificationTargetsOutput is the result of list_notification_targets.
@@ -57,7 +64,8 @@ type NotificationTargetsOutput struct {
 // TargetMember is a member who may receive notifications of the site.
 type TargetMember struct {
 	UserID   int64  `json:"user_id"`
-	Name     string `json:"name"`
+	Name     string `json:"name,omitempty" jsonschema:"Only when you may read the members (members:read, as list_members)."`
+	Email    string `json:"email" jsonschema:"Masked, e.g. a***@example.com."`
 	Verified bool   `json:"verified" jsonschema:"true: a verified email address; only verified members can be used."`
 }
 
@@ -74,76 +82,194 @@ func (t tools) listNotificationTargets(ctx context.Context, req *mcp.CallToolReq
 	if err != nil {
 		return nil, NotificationTargetsOutput{}, err
 	}
-	s := list[0]
 	out := NotificationTargetsOutput{Members: []TargetMember{}, Channels: []TargetChannel{}, SettingsURL: t.uiURL("/settings/channels")}
-	ms, err := t.recipients(ctx, p, s)
+	ts, err := t.targets(ctx, p, list)
 	if err != nil {
 		return nil, out, err
 	}
-	for _, m := range ms {
-		out.Members = append(out.Members, TargetMember{UserID: m.UserID, Name: m.Name, Verified: m.Verified})
+	for _, m := range ts.recipients[0] {
+		tm := TargetMember{UserID: m.UserID, Email: maskEmail(m.Email), Verified: m.Verified}
+		if ts.names {
+			tm.Name = m.Name
+		}
+		out.Members = append(out.Members, tm)
 	}
-	cs, err := t.channels(ctx, p, s.OrgID)
-	if err != nil {
-		return nil, out, err
-	}
-	for _, c := range cs {
+	for _, c := range ts.channels {
 		out.Channels = append(out.Channels, TargetChannel{ID: c.ID, Name: c.Name, Kind: c.Kind, Verified: c.VerifiedAt != nil})
 	}
 	return nil, out, nil
 }
 
-// recipients are the members who may receive notifications of site s, as the REST API lists them for p.
-func (t tools) recipients(ctx context.Context, p authz.Principal, s sites.Site) ([]api.Recipient, error) {
-	var r struct {
-		Recipients []api.Recipient `json:"recipients"`
-	}
-	err := t.get(ctx, p, "/api/v1/orgs/"+strconv.FormatUint(uint64(s.OrgID), 10)+"/notification-recipients?site_id="+
-		strconv.FormatUint(uint64(s.ID), 10), &r)
-	return r.Recipients, err
+// targetSet are the destinations of some sites as p sees them: the members who may receive notifications of each site
+// (as the REST API lists them for p) and the org's channels. Diffs name members by name only when p may read the
+// members (members:read, as list_members), else by masked email, and channels by name, kind and host.
+type targetSet struct {
+	recipients [][]api.Recipient // per site
+	channels   []notify.Channel
+	names      bool
 }
 
-func (t tools) channels(ctx context.Context, p authz.Principal, orgID uint32) ([]notify.Channel, error) {
+func (t tools) targets(ctx context.Context, p authz.Principal, ss []sites.Site) (targetSet, error) {
+	if len(ss) == 0 {
+		return targetSet{}, errors.New("no website or app")
+	}
+	ts := targetSet{names: authz.Decide(p, authz.MembersRead, authz.Org(ss[0].OrgID)).Allowed()}
+	for _, s := range ss {
+		var r struct {
+			Recipients []api.Recipient `json:"recipients"`
+		}
+		if err := t.get(ctx, p, orgBase(s.OrgID)+"/notification-recipients?site_id="+strconv.FormatUint(uint64(s.ID), 10), &r); err != nil {
+			return ts, err
+		}
+		ts.recipients = append(ts.recipients, r.Recipients)
+	}
 	var r struct {
 		Channels []notify.Channel `json:"channels"`
 	}
-	err := t.get(ctx, p, "/api/v1/orgs/"+strconv.FormatUint(uint64(orgID), 10)+"/notification-channels", &r)
-	return r.Channels, err
+	err := t.get(ctx, p, orgBase(ss[0].OrgID)+"/notification-channels", &r)
+	ts.channels = r.Channels
+	return ts, err
 }
 
-// verifiedTargets checks that every member is a verified recipient of every site of ss and every channel a verified
-// channel of their org (concept §7: existing, verified destinations only).
-func (t tools) verifiedTargets(ctx context.Context, p authz.Principal, ss []sites.Site, members, channels []int64) error {
-	for _, s := range ss {
-		if len(members) == 0 {
-			break
-		}
-		rs, err := t.recipients(ctx, p, s)
-		if err != nil {
-			return err
-		}
+// verify checks that every member is a verified recipient of every site of ss (the sites ts was loaded for) and every
+// channel a verified channel of their org (concept §7: existing, verified destinations only).
+func (ts targetSet) verify(t tools, ss []sites.Site, members, channels []int64) error {
+	for i, s := range ss {
 		for _, id := range members {
-			if !slices.ContainsFunc(rs, func(r api.Recipient) bool { return r.UserID == id && r.Verified }) {
+			if !slices.ContainsFunc(ts.recipients[i], func(r api.Recipient) bool { return r.UserID == id && r.Verified }) {
 				return deniedError(fmt.Sprintf("member %d is not a member with a verified email address who can read %s: AI clients send "+
 					"only to existing, verified destinations (list_notification_targets); a person adds others at %s", id, s.Name, t.uiURL("/settings/members")))
 			}
 		}
 	}
-	if len(channels) == 0 {
-		return nil
-	}
-	cs, err := t.channels(ctx, p, ss[0].OrgID)
-	if err != nil {
-		return err
-	}
 	for _, id := range channels {
-		i := slices.IndexFunc(cs, func(c notify.Channel) bool { return c.ID == id })
-		if i < 0 || cs[i].VerifiedAt == nil {
+		i := slices.IndexFunc(ts.channels, func(c notify.Channel) bool { return c.ID == id })
+		if i < 0 || ts.channels[i].VerifiedAt == nil {
 			return deniedError(fmt.Sprintf("channel %d is not a verified notification channel of this organization: AI clients send only "+
 				"to channels a person verified with a test in adnek (list_notification_targets); new channels and tests at %s", id, t.uiURL("/settings/channels")))
 		}
 	}
 	return nil
+}
+
+// members names member ids for a diff; ids no site lists stay "member <id>".
+func (ts targetSet) members(ids []int64) []string {
+	out := []string{}
+	for _, id := range ids {
+		label := "member " + strconv.FormatInt(id, 10)
+		for _, rs := range ts.recipients {
+			if i := slices.IndexFunc(rs, func(r api.Recipient) bool { return r.UserID == id }); i >= 0 {
+				label = maskEmail(rs[i].Email)
+				if ts.names && rs[i].Name != "" {
+					label = rs[i].Name + " (" + label + ")"
+				}
+				break
+			}
+		}
+		out = append(out, label)
+	}
+	return out
+}
+
+// channelNames names channel ids for a diff, "name (kind, host)"; unknown ids stay "channel <id>".
+func (ts targetSet) channelNames(ids []int64) []string {
+	out := []string{}
+	for _, id := range ids {
+		label := "channel " + strconv.FormatInt(id, 10)
+		if i := slices.IndexFunc(ts.channels, func(c notify.Channel) bool { return c.ID == id }); i >= 0 {
+			c := ts.channels[i]
+			label = c.Name + " (" + c.Kind + ", " + c.Host + ")"
+		}
+		out = append(out, label)
+	}
+	return out
+}
+
+// classError refuses an outbound change whose content is data of a class the requester may not read over MCP. The
+// Replanner reports it like the requester's other restrictions (the approval stays open), not as stale.
+type classError struct{ deniedError }
+
+func (e classError) Unwrap() error { return e.deniedError }
+
+// checkSends refuses an outbound configuration that would send data of a class p's organization or credential denies
+// over MCP (concept §6.4): an alert, scheduled report or webhook sends it out of adnek on the client's behalf, so what
+// the client may not read it may not send either. q holds the metrics, dimensions and filters it sends, implied the
+// classes of its condition or events. The classes reach the call's mcp.tool_called entry.
+func (t tools) checkSends(ctx context.Context, p authz.Principal, orgID uint32, what string, q semantic.Query, implied ...string) error {
+	classes := slices.Clone(implied)
+	for _, c := range []string{semantic.ClassVisitor, semantic.ClassCommerce, semantic.ClassErrorText} {
+		if t.o.Catalog.CheckClasses(semantic.Scope{OrgID: orgID, DeniedClasses: []string{c}}, q) != nil {
+			classes = append(classes, c)
+		}
+	}
+	if slices.ContainsFunc(q.Metrics, func(m string) bool { return strings.HasPrefix(m, "calc:") }) && t.o.CalcMetrics != nil {
+		list, err := t.o.CalcMetrics.ListCalculatedMetrics(ctx, orgID)
+		if err != nil {
+			slog.ErrorContext(ctx, "list calculated metrics", "err", err)
+			return errors.New("could not read the calculated metrics")
+		}
+		for _, m := range semantic.CalculatedMetrics(list) {
+			if slices.Contains(q.Metrics, m.ID) {
+				classes = append(classes, m.Class)
+			}
+		}
+	}
+	semantic.CostOf(ctx).AddClasses(classes...)
+	denied := p.DeniedClasses(orgID)
+	if p.Agent != nil { // approving: the requester's restrictions
+		denied = append(denied, p.Agent.DeniedClasses(orgID)...)
+	}
+	for _, c := range classes {
+		if slices.Contains(denied, c) {
+			return classError{deniedError(fmt.Sprintf("%s would send %s data out of adnek, which this organization or connection does not "+
+				"allow over MCP; leave it out, or %s", what, c, policyHint))}
+		}
+	}
+	return nil
+}
+
+// alertSends is what an alert rule sends: its metric and filter; new_error_group the error groups' text,
+// tracking_stopped only that events stopped.
+func alertSends(cat *semantic.Catalog, r notify.AlertRule) (semantic.Query, []string, error) {
+	fs, err := notify.Filters(cat, r.Filter)
+	if err != nil {
+		return semantic.Query{}, nil, err
+	}
+	q := semantic.Query{Filters: fs}
+	switch r.Condition {
+	case notify.NewErrorGroup:
+		return q, []string{semantic.ClassErrorText}, nil
+	case notify.TrackingStopped:
+		return q, nil, nil
+	}
+	q.Metrics = []string{r.Metric}
+	return q, nil, nil
+}
+
+// reportSends is what a scheduled report sends: the metrics and dimensions of its sections.
+func reportSends(sections []notify.Section) semantic.Query {
+	var q semantic.Query
+	for _, s := range sections {
+		q.Metrics = append(q.Metrics, s.Metrics...)
+		if s.Dimension != "" {
+			q.Dimensions = append(q.Dimensions, s.Dimension)
+		}
+	}
+	return q
+}
+
+// webhookSends are the classes an event webhook sends: orders and refunds are commerce, new error groups their text.
+func webhookSends(events []string) []string {
+	var out []string
+	for _, e := range events {
+		switch e {
+		case notify.EventOrder, notify.EventRefund:
+			out = append(out, semantic.ClassCommerce)
+		case notify.EventErrorGroup:
+			out = append(out, semantic.ClassErrorText)
+		}
+	}
+	return out
 }
 
 // ---- Alerts
@@ -174,13 +300,14 @@ type SaveAlertInput struct {
 type alertDiff struct {
 	Name string `json:"name"`
 	notify.AlertRule
-	MemberIDs  []int64 `json:"member_ids"`
-	ChannelIDs []int64 `json:"channel_ids"`
-	Enabled    bool    `json:"enabled"`
+	Members  []string `json:"members"`
+	Channels []string `json:"channels"`
+	Enabled  bool     `json:"enabled"`
 }
 
-func diffOf(a notify.Alert) alertDiff {
-	return alertDiff{Name: a.Name, AlertRule: a.AlertRule, MemberIDs: nonNilIDs(a.Channels.MemberIDs), ChannelIDs: nonNilIDs(a.Channels.ChannelIDs), Enabled: a.Enabled}
+func (ts targetSet) alertDiff(a notify.Alert) alertDiff {
+	return alertDiff{Name: a.Name, AlertRule: a.AlertRule, Members: ts.members(a.Channels.MemberIDs),
+		Channels: ts.channelNames(a.Channels.ChannelIDs), Enabled: a.Enabled}
 }
 
 func nonNilIDs(v []int64) []int64 {
@@ -211,38 +338,47 @@ func planAlert(t tools, ctx context.Context, p authz.Principal, in SaveAlertInpu
 	}
 	s := list[0]
 	rule := notify.AlertRule(in.AlertRuleArg)
-	after := alertDiff{Name: in.Name, AlertRule: rule, MemberIDs: nonNilIDs(in.MemberIDs), ChannelIDs: nonNilIDs(in.ChannelIDs),
-		Enabled: in.Enabled == nil || *in.Enabled}
+	q, implied, err := alertSends(t.o.Catalog, rule)
+	if err == nil {
+		err = t.checkSends(ctx, p, s.OrgID, "this alert", q, implied...)
+	}
+	if err != nil {
+		return plan{}, err
+	}
+	ts, err := t.targets(ctx, p, list)
+	if err != nil {
+		return plan{}, err
+	}
+	after := notify.Alert{Name: in.Name, AlertRule: rule, Channels: notify.Targets{MemberIDs: nonNilIDs(in.MemberIDs),
+		ChannelIDs: nonNilIDs(in.ChannelIDs)}, Enabled: in.Enabled == nil || *in.Enabled}
 	change := approval.Change{Perm: authz.AlertsWrite, Diff: approval.Diff{Action: "create", Object: "alert", Label: in.Name, SiteID: s.ID}}
 	summary := "Create the alert “" + in.Name + "” on " + s.Name
 	if in.ID == 0 {
-		change.Diff.Fields = fieldsOf(nil, after)
+		change.Diff.Fields = fieldsOf(nil, ts.alertDiff(after))
 		change.Requests = []approval.Request{{Method: http.MethodPost, Path: siteBase(s) + "/alerts", Body: jsonBody(api.AlertFields{
-			Name: in.Name, AlertRule: rule, Channels: notify.Targets{MemberIDs: after.MemberIDs, ChannelIDs: after.ChannelIDs}, Enabled: in.Enabled})}}
+			Name: in.Name, AlertRule: rule, Channels: after.Channels, Enabled: in.Enabled})}}
 	} else {
 		old, err := t.alertOf(ctx, p, s, in.ID)
 		if err != nil {
 			return plan{}, err
 		}
-		before := diffOf(old)
 		if in.MemberIDs == nil {
-			after.MemberIDs = before.MemberIDs
+			after.Channels.MemberIDs = nonNilIDs(old.Channels.MemberIDs)
 		}
 		if in.ChannelIDs == nil {
-			after.ChannelIDs = before.ChannelIDs
+			after.Channels.ChannelIDs = nonNilIDs(old.Channels.ChannelIDs)
 		}
 		if in.Enabled == nil {
-			after.Enabled = before.Enabled
+			after.Enabled = old.Enabled
 		}
-		targets := notify.Targets{MemberIDs: after.MemberIDs, ChannelIDs: after.ChannelIDs}
-		change.Diff.Action, change.Diff.Label, change.Diff.Fields = "update", old.Name, fieldsOf(before, after)
+		change.Diff.Action, change.Diff.Label, change.Diff.Fields = "update", old.Name, fieldsOf(ts.alertDiff(old), ts.alertDiff(after))
 		change.Requests = []approval.Request{{Method: http.MethodPatch, Path: siteBase(s) + "/alerts/" + strconv.FormatInt(in.ID, 10),
 			Body: jsonBody(api.AlertPatch{Name: &in.Name, Metric: &rule.Metric, Filter: &rule.Filter, Period: &rule.Period,
 				Condition: &rule.Condition, Threshold: &rule.Threshold, BaselineWeeks: &rule.BaselineWeeks, MinChange: &rule.MinChange,
-				Channels: &targets, Enabled: &after.Enabled})}}
+				Channels: &after.Channels, Enabled: &after.Enabled})}}
 		summary = "Change the alert “" + old.Name + "” on " + s.Name
 	}
-	if err := t.verifiedTargets(ctx, p, list, after.MemberIDs, after.ChannelIDs); err != nil {
+	if err := ts.verify(t, list, after.Channels.MemberIDs, after.Channels.ChannelIDs); err != nil {
 		return plan{}, err
 	}
 	return plan{tier: T2, orgID: s.OrgID, summary: summary, change: change}, nil
@@ -265,9 +401,13 @@ func planDeleteAlert(t tools, ctx context.Context, p authz.Principal, in DeleteA
 	if err != nil {
 		return plan{}, err
 	}
+	ts, err := t.targets(ctx, p, list)
+	if err != nil {
+		return plan{}, err
+	}
 	return plan{tier: T2, orgID: s.OrgID, summary: "Delete the alert “" + old.Name + "” on " + s.Name,
 		change: approval.Change{Perm: authz.AlertsWrite, Destructive: true, Diff: approval.Diff{Action: "delete", Object: "alert", Label: old.Name,
-			SiteID: s.ID, Fields: removed(diffOf(old))}, Requests: []approval.Request{{Method: http.MethodDelete,
+			SiteID: s.ID, Fields: removed(ts.alertDiff(old))}, Requests: []approval.Request{{Method: http.MethodDelete,
 			Path: siteBase(s) + "/alerts/" + strconv.FormatInt(in.ID, 10)}}},
 	}, nil
 }
@@ -290,9 +430,21 @@ type SaveScheduledReportInput struct {
 	WriteOptions
 }
 
+// scheduledDiff is a scheduled report as the approver sees it: its recipients named.
+type scheduledDiff struct {
+	notify.ReportFields
+	Members []string `json:"members"`
+}
+
+func (ts targetSet) reportDiff(f notify.ReportFields) scheduledDiff {
+	members := ts.members(f.MemberIDs)
+	f.MemberIDs = nil
+	return scheduledDiff{ReportFields: f, Members: members}
+}
+
 func orgBase(orgID uint32) string { return "/api/v1/orgs/" + strconv.FormatUint(uint64(orgID), 10) }
 
-// reportOfOrg finds scheduled report id as p sees it (GET /orgs/{id}/reports).
+// scheduledReportOf finds scheduled report id as p sees it (GET /orgs/{id}/reports).
 func (t tools) scheduledReportOf(ctx context.Context, p authz.Principal, orgID uint32, id int64) (notify.Report, error) {
 	var r struct {
 		Reports []notify.Report `json:"reports"`
@@ -315,15 +467,23 @@ func planScheduledReport(t tools, ctx context.Context, p authz.Principal, in Sav
 		return plan{}, err
 	}
 	orgID := list[0].OrgID
+	if err := t.checkSends(ctx, p, orgID, "this scheduled report", reportSends(in.Sections)); err != nil {
+		return plan{}, err
+	}
 	f := notify.ReportFields{Name: in.Name, SiteIDs: in.SiteIDs, Sections: in.Sections, Period: in.Period, SendHour: in.SendHour,
 		Timezone: in.Timezone, CSV: in.CSV, PDF: in.PDF, MemberIDs: in.MemberIDs, Enabled: in.Enabled == nil || *in.Enabled}
-	if err := t.verifiedTargets(ctx, p, list, f.MemberIDs, nil); err != nil {
+	ts, err := t.targets(ctx, p, list)
+	if err == nil {
+		err = ts.verify(t, list, f.MemberIDs, nil)
+	}
+	if err != nil {
 		return plan{}, err
 	}
 	if in.ID == 0 {
 		return plan{tier: T2, orgID: orgID, summary: "Create the scheduled report “" + in.Name + "”",
-			change: approval.Change{Perm: authz.AlertsWrite, Diff: approval.Diff{Action: "create", Object: "scheduled_report", Label: in.Name,
-				Fields: fieldsOf(nil, f)}, Requests: []approval.Request{{Method: http.MethodPost, Path: orgBase(orgID) + "/reports", Body: jsonBody(f)}}},
+			change: approval.Change{Perm: authz.AlertsWrite, SiteIDs: in.SiteIDs, Diff: approval.Diff{Action: "create", Object: "scheduled_report",
+				Label: in.Name, Fields: fieldsOf(nil, ts.reportDiff(f))}, Requests: []approval.Request{{Method: http.MethodPost,
+				Path: orgBase(orgID) + "/reports", Body: jsonBody(f)}}},
 		}, nil
 	}
 	old, err := t.scheduledReportOf(ctx, p, orgID, in.ID)
@@ -335,9 +495,15 @@ func planScheduledReport(t tools, ctx context.Context, p authz.Principal, in Sav
 	}
 	patch := api.ReportPatch{Name: &f.Name, SiteIDs: &f.SiteIDs, Sections: &f.Sections, Period: &f.Period, SendHour: &f.SendHour,
 		Timezone: &f.Timezone, CSV: &f.CSV, PDF: &f.PDF, MemberIDs: &f.MemberIDs, Enabled: &f.Enabled}
+	siteIDs := slices.Clone(in.SiteIDs) // the REST API checks the report's sites before and after
+	for _, id := range old.SiteIDs {
+		if !slices.Contains(siteIDs, id) {
+			siteIDs = append(siteIDs, id)
+		}
+	}
 	return plan{tier: T2, orgID: orgID, summary: "Change the scheduled report “" + old.Name + "”",
-		change: approval.Change{Perm: authz.AlertsWrite, Diff: approval.Diff{Action: "update", Object: "scheduled_report", Label: old.Name,
-			Fields: fieldsOf(old.ReportFields, f)}, Requests: []approval.Request{{Method: http.MethodPatch,
+		change: approval.Change{Perm: authz.AlertsWrite, SiteIDs: siteIDs, Diff: approval.Diff{Action: "update", Object: "scheduled_report",
+			Label: old.Name, Fields: fieldsOf(ts.reportDiff(old.ReportFields), ts.reportDiff(f))}, Requests: []approval.Request{{Method: http.MethodPatch,
 			Path: orgBase(orgID) + "/reports/" + strconv.FormatInt(in.ID, 10), Body: jsonBody(patch)}}},
 	}, nil
 }
@@ -353,13 +519,18 @@ func planDeleteScheduledReport(t tools, ctx context.Context, p authz.Principal, 
 	if err != nil {
 		return plan{}, err
 	}
-	if _, err := t.sitesOf(ctx, p, authz.AlertsWrite, old.SiteIDs...); err != nil {
+	list, err := t.sitesOf(ctx, p, authz.AlertsWrite, old.SiteIDs...)
+	if err != nil {
+		return plan{}, err
+	}
+	ts, err := t.targets(ctx, p, list)
+	if err != nil {
 		return plan{}, err
 	}
 	return plan{tier: T2, orgID: old.OrgID, summary: "Delete the scheduled report “" + old.Name + "”",
-		change: approval.Change{Perm: authz.AlertsWrite, Destructive: true, Diff: approval.Diff{Action: "delete", Object: "scheduled_report",
-			Label: old.Name, Fields: removed(old.ReportFields)}, Requests: []approval.Request{{Method: http.MethodDelete,
-			Path: orgBase(old.OrgID) + "/reports/" + strconv.FormatInt(in.ID, 10)}}},
+		change: approval.Change{Perm: authz.AlertsWrite, SiteIDs: old.SiteIDs, Destructive: true, Diff: approval.Diff{Action: "delete",
+			Object: "scheduled_report", Label: old.Name, Fields: removed(ts.reportDiff(old.ReportFields))}, Requests: []approval.Request{{
+			Method: http.MethodDelete, Path: orgBase(old.OrgID) + "/reports/" + strconv.FormatInt(in.ID, 10)}}},
 	}, nil
 }
 
@@ -377,10 +548,14 @@ type SaveWebhookInput struct {
 }
 
 type webhookDiff struct {
-	ChannelID int64    `json:"channel_id"`
-	Events    []string `json:"events"`
-	GoalIDs   []int64  `json:"goal_ids"`
-	Enabled   bool     `json:"enabled"`
+	Channel string   `json:"channel"`
+	Events  []string `json:"events"`
+	GoalIDs []int64  `json:"goal_ids"`
+	Enabled bool     `json:"enabled"`
+}
+
+func (ts targetSet) webhookDiff(w notify.EventWebhook) webhookDiff {
+	return webhookDiff{Channel: ts.channelNames([]int64{w.ChannelID})[0], Events: w.Events, GoalIDs: nonNilIDs(w.GoalIDs), Enabled: w.Enabled}
 }
 
 // webhookOf finds event webhook id of site s as p sees it (GET /sites/{id}/webhooks).
@@ -403,14 +578,21 @@ func planWebhook(t tools, ctx context.Context, p authz.Principal, in SaveWebhook
 		return plan{}, err
 	}
 	s := list[0]
-	if err := t.verifiedTargets(ctx, p, list, nil, []int64{in.ChannelID}); err != nil {
+	if err := t.checkSends(ctx, p, s.OrgID, "this webhook", semantic.Query{}, webhookSends(in.Events)...); err != nil {
 		return plan{}, err
 	}
-	after := webhookDiff{ChannelID: in.ChannelID, Events: in.Events, GoalIDs: nonNilIDs(in.GoalIDs), Enabled: in.Enabled == nil || *in.Enabled}
+	ts, err := t.targets(ctx, p, list)
+	if err == nil {
+		err = ts.verify(t, list, nil, []int64{in.ChannelID})
+	}
+	if err != nil {
+		return plan{}, err
+	}
+	after := notify.EventWebhook{ChannelID: in.ChannelID, Events: in.Events, GoalIDs: nonNilIDs(in.GoalIDs), Enabled: in.Enabled == nil || *in.Enabled}
 	if in.ID == 0 {
 		return plan{tier: T2, orgID: s.OrgID, summary: "Create an event webhook of " + s.Name,
 			change: approval.Change{Perm: authz.AlertsWrite, Diff: approval.Diff{Action: "create", Object: "event_webhook", Label: s.Name, SiteID: s.ID,
-				Fields: fieldsOf(nil, after)}, Requests: []approval.Request{{Method: http.MethodPost, Path: siteBase(s) + "/webhooks",
+				Fields: fieldsOf(nil, ts.webhookDiff(after))}, Requests: []approval.Request{{Method: http.MethodPost, Path: siteBase(s) + "/webhooks",
 				Body: jsonBody(api.EventWebhookFields{ChannelID: in.ChannelID, Events: in.Events, GoalIDs: after.GoalIDs, Enabled: in.Enabled})}}},
 		}, nil
 	}
@@ -421,10 +603,9 @@ func planWebhook(t tools, ctx context.Context, p authz.Principal, in SaveWebhook
 	if in.Enabled == nil {
 		after.Enabled = old.Enabled
 	}
-	before := webhookDiff{ChannelID: old.ChannelID, Events: old.Events, GoalIDs: nonNilIDs(old.GoalIDs), Enabled: old.Enabled}
 	return plan{tier: T2, orgID: s.OrgID, summary: "Change an event webhook of " + s.Name,
 		change: approval.Change{Perm: authz.AlertsWrite, Diff: approval.Diff{Action: "update", Object: "event_webhook", Label: s.Name, SiteID: s.ID,
-			Fields: fieldsOf(before, after)}, Requests: []approval.Request{{Method: http.MethodPatch,
+			Fields: fieldsOf(ts.webhookDiff(old), ts.webhookDiff(after))}, Requests: []approval.Request{{Method: http.MethodPatch,
 			Path: siteBase(s) + "/webhooks/" + strconv.FormatInt(in.ID, 10), Body: jsonBody(api.EventWebhookPatch{ChannelID: &after.ChannelID,
 				Events: &after.Events, GoalIDs: &after.GoalIDs, Enabled: &after.Enabled})}}},
 	}, nil
@@ -440,9 +621,13 @@ func planDeleteWebhook(t tools, ctx context.Context, p authz.Principal, in Delet
 	if err != nil {
 		return plan{}, err
 	}
+	ts, err := t.targets(ctx, p, list)
+	if err != nil {
+		return plan{}, err
+	}
 	return plan{tier: T2, orgID: s.OrgID, summary: "Delete an event webhook of " + s.Name,
 		change: approval.Change{Perm: authz.AlertsWrite, Destructive: true, Diff: approval.Diff{Action: "delete", Object: "event_webhook", Label: s.Name,
-			SiteID: s.ID, Fields: removed(webhookDiff{ChannelID: old.ChannelID, Events: old.Events, GoalIDs: nonNilIDs(old.GoalIDs), Enabled: old.Enabled})},
+			SiteID: s.ID, Fields: removed(ts.webhookDiff(old))},
 			Requests: []approval.Request{{Method: http.MethodDelete, Path: siteBase(s) + "/webhooks/" + strconv.FormatInt(in.ID, 10)}}},
 	}, nil
 }
@@ -476,25 +661,32 @@ func planSendTest(t tools, ctx context.Context, p authz.Principal, in SendTestIn
 			if err != nil {
 				return plan{}, err
 			}
+			q, implied, err := alertSends(t.o.Catalog, a.AlertRule)
+			if err == nil {
+				err = t.checkSends(ctx, p, s.OrgID, "this alert", q, implied...)
+			}
+			if err != nil {
+				return plan{}, err
+			}
 			members, channels, ch.Diff.Label = a.Channels.MemberIDs, a.Channels.ChannelIDs, a.Name
 		} else {
 			w, err := t.webhookOf(ctx, p, s, in.ID)
 			if err != nil {
 				return plan{}, err
 			}
+			if err := t.checkSends(ctx, p, s.OrgID, "this webhook", semantic.Query{}, webhookSends(w.Events)...); err != nil {
+				return plan{}, err
+			}
 			channels, ch.Diff.Label, path = []int64{w.ChannelID}, s.Name, siteBase(s)+"/webhooks/"+strconv.FormatInt(in.ID, 10)+"/test"
 		}
-		if err := t.verifiedTargets(ctx, p, list, members, channels); err != nil {
+		ts, err := t.targets(ctx, p, list)
+		if err == nil {
+			err = ts.verify(t, list, members, channels)
+		}
+		if err != nil {
 			return plan{}, err
 		}
-		to := test{}
-		for _, id := range members {
-			to.To = append(to.To, "member "+strconv.FormatInt(id, 10))
-		}
-		for _, id := range channels {
-			to.To = append(to.To, "channel "+strconv.FormatInt(id, 10))
-		}
-		ch.Diff.SiteID, ch.Diff.Fields = s.ID, fieldsOf(nil, to)
+		ch.Diff.SiteID, ch.Diff.Fields = s.ID, fieldsOf(nil, test{To: append(ts.members(members), ts.channelNames(channels)...)})
 		ch.Requests = []approval.Request{{Method: http.MethodPost, Path: path}}
 		return plan{tier: T2, orgID: s.OrgID, summary: "Send a test of the " + in.Kind + " “" + ch.Diff.Label + "”", change: ch}, nil
 	case "scheduled_report":
@@ -505,7 +697,10 @@ func planSendTest(t tools, ctx context.Context, p authz.Principal, in SendTestIn
 		if _, err := t.sitesOf(ctx, p, authz.AlertsWrite, r.SiteIDs...); err != nil {
 			return plan{}, err
 		}
-		ch.Diff.Label, ch.Diff.Fields = r.Name, fieldsOf(nil, test{To: []string{"the approver's own email address"}})
+		if err := t.checkSends(ctx, p, r.OrgID, "this scheduled report", reportSends(r.Sections)); err != nil {
+			return plan{}, err
+		}
+		ch.Diff.Label, ch.Diff.Fields, ch.SiteIDs = r.Name, fieldsOf(nil, test{To: []string{"the approver's own email address"}}), r.SiteIDs
 		ch.Requests = []approval.Request{{Method: http.MethodPost, Path: orgBase(r.OrgID) + "/reports/" + strconv.FormatInt(in.ID, 10) + "/test"}}
 		return plan{tier: T2, orgID: r.OrgID, summary: "Send a test of the scheduled report “" + r.Name + "” to the approver", change: ch}, nil
 	}

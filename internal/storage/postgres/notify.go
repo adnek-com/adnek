@@ -128,6 +128,20 @@ func (db *DB) UpdateChannel(ctx context.Context, c notify.Channel) (notify.Chann
 	return channel(r), nil
 }
 
+// VerifyChannel marks channel id of the org verified at at if its sealed URL is still urlSealed (the one a person
+// tested); false when it changed or the channel is gone. Nothing else of the row is written.
+func (db *DB) VerifyChannel(ctx context.Context, orgID uint32, id int64, urlSealed []byte, at time.Time) (bool, error) {
+	oid, err := orgOnly(orgID)
+	if err != nil {
+		return false, err
+	}
+	n, err := db.q.VerifyChannel(ctx, pgdb.VerifyChannelParams{OrgID: oid, ID: id, UrlSealed: urlSealed, VerifiedAt: &at})
+	if err != nil {
+		return false, fmt.Errorf("verify channel: %w", err)
+	}
+	return n == 1, nil
+}
+
 // DeleteChannel deletes a channel of the org (alerts keep its id and log a failed delivery).
 func (db *DB) DeleteChannel(ctx context.Context, orgID uint32, id int64) error {
 	oid, err := orgOnly(orgID)

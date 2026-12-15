@@ -242,9 +242,9 @@ true`; the changes `readOnlyHint: false`, with `destructiveHint: false` for thos
 that may overwrite or delete (the `save_…` and `delete_…` tools, `set_site_search`, `update_site`, `update_privacy`,
 `update_tracking_config`, `revoke_publishable_key`, `send_test_notification`, `apply_config_plan`), `idempotentHint: true`
 for the deletions and for those that set a whole value (`set_site_search`, `update_site`, `update_privacy`,
-`update_tracking_config`, `set_error_group_state`). `openWorldHint` is `true` only for the tools that send to destinations
-outside adnek (`save_alert`, `save_scheduled_report`, `save_webhook`, `send_test_notification`, all T2), `false` for
-every other tool. They are hints only: adnek enforces permissions and policies on the server whatever the client shows.
+`update_tracking_config`, `set_error_group_state`). `openWorldHint` is `true` for the tools that send to destinations
+outside adnek (`save_alert`, `save_scheduled_report`, `save_webhook`, `send_test_notification`, all T2) and for the two
+whose changes may be such a tool (`apply_config_plan`, `propose`), `false` for every other tool. They are hints only: adnek enforces permissions and policies on the server whatever the client shows.
 
 **Audit.** Every tool call, reads included, writes one `mcp.tool_called` entry to the organization's audit log
 (Settings › Organization › Audit log): the tool (target), the credential, OAuth client and actor, the website(s) of the
@@ -462,14 +462,17 @@ the user of an OAuth connection or personal token, or for a service account its 
 adnek's diff of each change and the client's text in a separate box marked as written by the AI; its heading names
 only the kind of change and the number of changes, never a name the client chose. **Approve** first plans every change
 again, with the rights of both the approver and the requesting connection as they are now: a change either of them may
-not make, or one the connection's restrictions now rule out (`write_mode` `read`, toolsets, data classes), is refused
+not make, or one the connection's restrictions now rule out (`write_mode` `read`, toolsets, data classes, also of what an
+alert, report or webhook sends), is refused
 (`403`, the approval stays open); a suspended agent answers `409 agent_unsupervised`, a revoked connection `409
 requester_gone`. If a change would now change something other than its diff, because what it changes was changed or
-removed since it was requested (an excluded query parameter added, a goal edited in the UI), nothing runs: the answer
+removed since it was requested (an excluded query parameter added, a goal edited in the UI, a channel that is no
+longer verified, a website moved to the trash), nothing runs: the answer
 is `409 stale` and the approval is closed with status `stale`, so the connection can look at the current state and
 ask again. Otherwise the changes run at once, to the end even if the browser goes away, and the result lists each
 change as `done` (with the endpoint's answer), `failed` (with the error) or `not_run`, as `get_approval` shows them
-in `items`. Deletions and secrets (an ingest token) need a sign-in within the last 10 minutes (the approval's
+in `items`; a test send keeps of each delivery only `kind`, `status` and `error`, never the recipient. A change of a
+scheduled report needs its permission on every site of the report, as the endpoint checks it. Deletions and secrets (an ingest token) need a sign-in within the last 10 minutes (the approval's
 `step_up`). Open approvals expire after
 10 minutes for people in a chat (OAuth, personal tokens), 24 hours for service accounts and 7 days for proposals; a
 connection may have 10 open at a time. Your open approvals are listed under Settings › API & apps › Approvals, every
@@ -607,13 +610,23 @@ verified. `list_notification_targets` lists them for a site:
   address;
 - **notification channels** (Slack, Teams, signed webhooks): a channel is verified once a person sent a successful
   test to it from adnek (Settings › Organization › Notification channels › Send test; `verified_at` on the channel).
-  Changing its URL clears it until the next successful test.
+  A test with an API token sends but does not verify. Changing its URL clears it until the next successful test, also
+  while a test of the old URL is still on its way.
 
-A change or test that names, or keeps, an unverified member or channel is refused before it is filed, with the
-settings page to fix it. New channels, other recipients and share links have no tool; a person adds them in the web
-UI. `save_alert`, `save_scheduled_report` and `save_webhook` create one (without `id`) or change one (`id`; omitted
-recipients and channels stay), `delete_alert`, `delete_scheduled_report` and `delete_webhook` delete one, and
-`send_test_notification` (`kind` `alert`, `webhook` or `scheduled_report`) sends a test.
+`list_notification_targets` shows members by user id and masked email (`a***@example.com`); their names only to a
+connection that may read the members (`members:read`, as `list_members`). A change or test that names, or keeps, an
+unverified member or channel is refused before it is filed, with the settings page to fix it. New channels, other
+recipients and share links have no tool; a person adds them in the web UI. `save_alert`, `save_scheduled_report` and
+`save_webhook` create one (without `id`) or change one (`id`; omitted recipients and channels stay), `delete_alert`,
+`delete_scheduled_report` and `delete_webhook` delete one, and `send_test_notification` (`kind` `alert`, `webhook` or
+`scheduled_report`) sends a test.
+
+What they send must be data the connection may read itself: the organization's and the connection's denied data
+classes apply. With `commerce` denied, alerts and report sections on revenue, orders or other commerce metrics and
+webhooks for `order` or `refund` are refused; with `error_text` denied, `new_error_group` alerts and `error_group`
+webhooks; with `visitor` denied, visitor-level dimensions. Approving checks this again. The approval page names every
+destination: members as on `list_notification_targets`, channels by name, kind and host, and shows the whole rule of
+an alert. `get_approval` reports a test send's deliveries with `kind`, `status` and `error` only.
 
 ### Connecting autonomous agents
 

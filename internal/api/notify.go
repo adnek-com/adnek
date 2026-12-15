@@ -782,13 +782,12 @@ func registerChannels(api huma.API, h *handlers) {
 		if err != nil {
 			return nil, notifyError(ctx, err)
 		}
-		// A person saw the test arrive: the channel is verified, MCP clients may send to it (concept §7, T2).
+		// A person saw the test arrive: the channel is verified, MCP clients may send to it (concept §7, T2). Only
+		// verified_at is written, and only if the URL is still the tested one: a change made meanwhile stays.
 		p, _ := principal(ctx)
 		verified := d.Status == notify.StatusSent && p.Cred.Type == authz.CredSession && p.Agent == nil
 		if verified {
-			now := time.Now()
-			c.VerifiedAt = &now
-			if _, err := n.Store.UpdateChannel(ctx, c); err != nil {
+			if verified, err = n.Store.VerifyChannel(ctx, in.ID, c.ID, c.URLSealed, time.Now()); err != nil {
 				return nil, notifyError(ctx, err)
 			}
 		}

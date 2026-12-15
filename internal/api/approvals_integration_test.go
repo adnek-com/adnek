@@ -10,6 +10,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
@@ -61,9 +62,18 @@ func internalAPI(db *postgres.DB, svc *iam.Service) http.Handler {
 	return internal
 }
 
-// notifier is the notifications service of the tests (alerts, reports, channels, webhooks): no sending, no sealer.
+// notifier is the notifications service of the tests (alerts, reports, channels, webhooks): no email, channel URLs
+// stored as they are (plainSealer), posts with a plain client (to httptest servers; production guards against SSRF).
 func notifier(db *postgres.DB) *notify.Service {
-	return &notify.Service{Store: db, Events: db, Sites: db, Users: db, Catalog: semantic.DefaultCatalog()}
+	return &notify.Service{Store: db, Events: db, Sites: db, Users: db, Catalog: semantic.DefaultCatalog(), Sealer: plainSealer{},
+		HTTP: &http.Client{Timeout: 10 * time.Second}, Runner: noEvents{}}
+}
+
+// noEvents answers every query of the notifications without rows (the tests have no ClickHouse): alerts test with 0.
+type noEvents struct{}
+
+func (noEvents) Run(context.Context, semantic.Scope, semantic.Query) (*semantic.Result, error) {
+	return &semantic.Result{}, nil
 }
 
 // replanOptions are the stores the write tools plan with (the MCP server's, and api.Options.Replan's).

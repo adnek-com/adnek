@@ -246,6 +246,8 @@ type Store interface {
 	GetChannel(ctx context.Context, orgID uint32, id int64) (Channel, error)
 	CreateChannel(ctx context.Context, c Channel) (Channel, error)
 	UpdateChannel(ctx context.Context, c Channel) (Channel, error)
+	// VerifyChannel sets only verified_at, and only while the channel's sealed URL is still urlSealed (the tested one).
+	VerifyChannel(ctx context.Context, orgID uint32, id int64, urlSealed []byte, at time.Time) (bool, error)
 	DeleteChannel(ctx context.Context, orgID uint32, id int64) error
 
 	ListAlerts(ctx context.Context, orgID, siteID uint32) ([]Alert, error)

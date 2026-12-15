@@ -206,9 +206,9 @@ export function ApprovalsPane() {
   )
 }
 
-/** A diff value: text as is, anything else as code; missing values as a dash. */
+/** A diff value: text (and lists of text, e.g. named recipients) as is, anything else as code; missing values as a dash. */
 function Value({ v }: { v: unknown }) {
-  if (v === undefined || v === null || v === '')
+  if (v === undefined || v === null || v === '' || (Array.isArray(v) && v.length === 0))
     return (
       <>
         <span aria-hidden="true">–</span>
@@ -216,6 +216,8 @@ function Value({ v }: { v: unknown }) {
       </>
     )
   if (typeof v === 'string') return <span className="break-words">{v}</span>
+  if (Array.isArray(v) && v.every((x) => typeof x === 'string'))
+    return <span className="break-words">{v.join(', ')}</span>
   if (typeof v === 'number') return <span className="tabular-nums">{formatCount(v)}</span>
   return <code className="font-mono break-all">{JSON.stringify(v)}</code>
 }

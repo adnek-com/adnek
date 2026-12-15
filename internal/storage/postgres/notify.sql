@@ -19,6 +19,11 @@ UPDATE notification_channels SET name = sqlc.arg(name), url_host = sqlc.arg(url_
 WHERE org_id = sqlc.arg(org_id) AND id = sqlc.arg(id)
 RETURNING *;
 
+-- VerifyChannel sets only verified_at, and only while the URL is still the one that was tested.
+-- name: VerifyChannel :execrows
+UPDATE notification_channels SET verified_at = sqlc.arg(verified_at)
+WHERE org_id = sqlc.arg(org_id) AND id = sqlc.arg(id) AND url_sealed = sqlc.arg(url_sealed);
+
 -- name: DeleteChannel :execrows
 DELETE FROM notification_channels WHERE org_id = $1 AND id = $2;
 

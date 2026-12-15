@@ -17,6 +17,7 @@ import (
 	"github.com/adnek-com/adnek/internal/auth"
 	"github.com/adnek-com/adnek/internal/authz"
 	"github.com/adnek-com/adnek/internal/iam"
+	"github.com/adnek-com/adnek/internal/notify"
 	"github.com/adnek-com/adnek/internal/sites"
 )
 
@@ -436,5 +437,23 @@ func TestProposeAndApprovals(t *testing.T) {
 	}
 	if !expired {
 		t.Error("approval.expired not audited")
+	}
+}
+
+// TestFieldsOfEmbedded: an embedded struct's fields are the diff's own (as in JSON), so the approver sees what an
+// alert watches or a funnel's steps, not only the fields around them.
+func TestFieldsOfEmbedded(t *testing.T) {
+	before := alertDiff{Name: "Drop", AlertRule: notify.AlertRule{Metric: "visits", Condition: "below", Threshold: 10}}
+	after := before
+	after.Threshold = 5
+	if got := fieldsOf(before, after); len(got) != 1 || got[0].Field != "threshold" || got[0].Before != 10.0 || got[0].After != 5.0 {
+		t.Errorf("update = %+v", got)
+	}
+	var names []string
+	for _, f := range fieldsOf(nil, after) {
+		names = append(names, f.Field)
+	}
+	if strings.Join(names, ",") != "name,metric,condition,threshold" {
+		t.Errorf("create = %v", names)
 	}
 }

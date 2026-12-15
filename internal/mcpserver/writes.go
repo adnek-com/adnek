@@ -24,6 +24,7 @@ import (
 	"github.com/adnek-com/adnek/internal/audit"
 	"github.com/adnek-com/adnek/internal/authz"
 	"github.com/adnek-com/adnek/internal/iam"
+	"github.com/adnek-com/adnek/internal/semantic"
 )
 
 // The write machinery (MCP concept §4.2, §6.7). A write tool only translates its typed arguments (the input struct is
@@ -160,10 +161,14 @@ func checked(pl plan, err error) (plan, error) {
 
 // Replanner plans approved changes again when a person approves them (api.Options.Replan): run is the approver with
 // the requester as Agent, so the plan reads the current state with what both may do. A change the requester's
-// current restrictions rule out (toolsets, data classes, write_mode read, the org's MCP ceiling) is refused with a
-// plain error; any other planning error wraps approval.ErrStale: what the change would change was changed or removed
-// since it was requested. The caller compares the new diff with the approved one.
+// current restrictions rule out (toolsets, data classes, also of what an outbound change sends, write_mode read, the
+// org's MCP ceiling) is refused with a plain error; any other planning error wraps approval.ErrStale: what the change
+// would change was changed or removed since it was requested (a site in the trash, a channel no longer verified). The
+// caller compares the new diff with the approved one.
 func Replanner(o Options) func(ctx context.Context, run authz.Principal, c approval.Change) (approval.Change, error) {
+	if o.Catalog == nil {
+		o.Catalog = semantic.DefaultCatalog()
+	}
 	t := tools{o: o}
 	return func(ctx context.Context, run authz.Principal, c approval.Change) (approval.Change, error) {
 		s := specs[c.Tool]
@@ -179,7 +184,11 @@ func Replanner(o Options) func(ctx context.Context, run authz.Principal, c appro
 		}
 		run.OrgID = req.OrgID // the plans read the requester's org
 		pl, err := s.bind.plan(t, ctx, run, c.Args)
-		if err != nil {
+		var ce classError
+		switch {
+		case errors.As(err, &ce):
+			return c, fmt.Errorf("the requester may no longer %s: %w", c.Tool, err)
+		case err != nil:
 			return c, fmt.Errorf("%w: %s", approval.ErrStale, err.Error())
 		}
 		out := pl.change
@@ -563,6 +572,14 @@ func fieldsOf(before, after any) []approval.Field {
 	for i := range av.NumField() {
 		f := av.Type().Field(i)
 		name, _, _ := strings.Cut(f.Tag.Get("json"), ",")
+		if f.Anonymous && name == "" && f.Type.Kind() == reflect.Struct { // embedded: its fields are the diff's own, as in JSON
+			var b any
+			if bv.IsValid() {
+				b = bv.Field(i).Interface()
+			}
+			out = append(out, fieldsOf(b, av.Field(i).Interface())...)
+			continue
+		}
 		if name == "" || name == "-" || !f.IsExported() {
 			continue
 		}

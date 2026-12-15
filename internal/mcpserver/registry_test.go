@@ -43,9 +43,15 @@ func TestRegistry(t *testing.T) {
 		}
 		a := s.Annotations
 		// Only alerts, scheduled reports and webhooks reach outside this adnek instance, and only after a person's approval
-		// (concept §3 principle 4): open world means tier T2 with alerts:write.
-		if a.OpenWorldHint == nil || *a.OpenWorldHint && (s.Tier != T2 || s.Perm != authz.AlertsWrite || !s.write()) {
+		// (concept §3 principle 4): open world means tier T2 with alerts:write, or a tool whose changes may be such
+		// (apply_config_plan's steps, propose's changes); the annotations are static, so those say open world too.
+		outbound := s.Tier == T2 && s.Perm == authz.AlertsWrite && s.write()
+		carries := s.Name == "apply_config_plan" || s.Name == "propose"
+		if a.OpenWorldHint == nil || *a.OpenWorldHint && !outbound && !carries || carries && !*a.OpenWorldHint {
 			t.Errorf("%s: openWorldHint %v with tier %d and %s", s.Name, a.OpenWorldHint != nil && *a.OpenWorldHint, s.Tier, s.Perm)
+		}
+		if carries && !planTool(specs["save_alert"]) {
+			t.Error("save_alert is no longer a plan step: apply_config_plan need not say open world")
 		}
 		if a.ReadOnlyHint && (!a.IdempotentHint || a.DestructiveHint != nil) {
 			t.Errorf("%s: a read tool is idempotent and has no destructiveHint", s.Name)

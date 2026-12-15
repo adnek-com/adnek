@@ -170,6 +170,34 @@ describe('approval page', () => {
     expect(await screen.findByRole('heading', { level: 1, name: '2 changes' })).toBeVisible()
   })
 
+  it('names an alert’s destinations as plain text', async () => {
+    const a = approval({
+      kind: 'change',
+      changes: [
+        {
+          tool: 'save_alert',
+          permission: 'alerts:write',
+          destructive: false,
+          diff: {
+            action: 'create',
+            object: 'alert',
+            label: 'Traffic drop',
+            site_id: 4,
+            fields: [
+              { field: 'metric', after: 'visits' },
+              { field: 'members', after: ['Olga Owner (o***@a.example)', 'b***@a.example'] },
+              { field: 'channels', after: ['#ops <b>x</b> (slack, hooks.slack.com)'] },
+            ],
+          },
+        },
+      ],
+    })
+    renderUI(<ApprovalPage id={a.id} />, [[['approval', a.id], a]])
+    const diff = await screen.findByRole('table', { name: 'Create alert “Traffic drop”' })
+    expect(within(diff).getByText('Olga Owner (o***@a.example), b***@a.example')).toBeVisible()
+    expect(within(diff).getByText('#ops <b>x</b> (slack, hooks.slack.com)')).toBeVisible()
+  })
+
   it('says when a change was outdated', async () => {
     const a = approval({
       kind: 'change',

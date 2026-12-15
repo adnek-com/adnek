@@ -26,7 +26,12 @@ breaking changes; they are listed under **Changed** or **Removed** with what to 
   existing, verified destinations: members with a verified address who can read the site, and notification channels
   a person verified ([docs/api-and-mcp.md](docs/api-and-mcp.md#alerts-and-webhooks-over-mcp)). `apply_config_plan` takes
   these changes too (then T2), except `request_ingest_token`. The MCP scope ceiling has a new area *Delete websites*
-  (`sites:delete`, off by default), and OAuth connections of `/mcp` can be granted `sites:delete`.
+  (`sites:delete`, off by default), and OAuth connections of `/mcp` can be granted `sites:delete`. What an alert,
+  report or webhook sends must be data the connection may read (its denied data classes apply, checked again on
+  approval); `list_notification_targets` shows masked emails and names only with `members:read`; the approval page
+  names every destination (channels by name, kind and host) and the whole alert rule; a test send's outcome keeps no
+  recipient address, in `get_approval` or the stored approval. `apply_config_plan` and `propose` say `openWorldHint:
+  true`.
 - **Trash for websites and apps**: `POST /api/v1/sites/{id}/trash` (`confirm_name`; a browser session or an approved
   `delete_site`, never an API token alone) hides a site everywhere: lists, reports, exports, MCP, groups; the collector
   drops its events, ingest token requests, recordings, bot requests and server logs with reason `site_deleted` (`202`)
@@ -37,7 +42,8 @@ breaking changes; they are listed under **Changed** or **Removed** with what to 
   Audited as `site.trashed`, `site.restored` and, for the final deletion, `site.deleted` by the system (`"via": "trash"`).
   `DELETE /api/v1/sites/{id}` still deletes at once (browser session, fresh sign-in).
 - **Verified notification channels**: a successful *Send test* from a browser session sets the channel's `verified_at`
-  (shown in Settings › Organization › Notification channels); changing its URL clears it.
+  (shown in Settings › Organization › Notification channels); changing its URL clears it. The test writes only
+  `verified_at`, and only while the URL is still the tested one, so a change made during the test stays.
 - **The approval page shows an ingest token once** after approving `request_ingest_token`, with a copy button and the
   `.env` line; approvals carry `step_up` (deletions and secrets need a fresh sign-in).
 - **Cost budgets and per-query limits over MCP** ([docs/api-and-mcp.md](docs/api-and-mcp.md#mcp-connect-claude-chatgpt-and-other-ai-clients)):
@@ -827,6 +833,10 @@ breaking changes; they are listed under **Changed** or **Removed** with what to 
 
 ### Fixed
 
+- **MCP diffs show embedded fields**: the approval page and `dry_run` now list an alert's rule (metric, condition,
+  threshold) and a funnel's steps; they were left out of the diff before.
+- **Scheduled-report approvals** check `alerts:write` on every site of the report, as the endpoint does, instead of
+  on the organization: a member who manages some sites can approve their own reports.
 - **`get_catalog` over MCP** checks `stats:read` itself: a token without it (an ingest-only token, say) could call it
   although `tools/list` did not offer it.
 - **MCP approvals run what is true when they are approved**

@@ -406,5 +406,10 @@ func (t tools) getApproval(ctx context.Context, req *mcp.CallToolRequest, in Get
 	if len(a.Result) > 0 {
 		_ = json.Unmarshal(a.Result, &out.Items) // approval.Item per change (internal/api approvals.go)
 	}
+	for i, it := range out.Items { // outbound: no recipients (a test send's deliveries without targets, addresses masked)
+		if s := specs[it.Tool]; s != nil && s.Perm == authz.AlertsWrite {
+			out.Items[i].Result = maskValue(approval.NarrowResult(it.Tool, it.Result))
+		}
+	}
 	return nil, out, nil
 }

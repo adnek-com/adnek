@@ -92,6 +92,43 @@ type Change struct {
 	// IngestToken (request_ingest_token) runs no request: approving creates the token as the approver, who needs a
 	// fresh sign-in, and its secret is shown once in the approver's answer, never stored, logged or given to the client.
 	IngestToken *IngestToken `json:"ingest_token,omitempty"`
+	// SiteIDs are the sites of a change on several sites (scheduled reports): Perm is checked on each of them, as the
+	// REST API does, instead of on the org.
+	SiteIDs []uint32 `json:"site_ids,omitempty"`
+}
+
+// TestSendTool is the write tool whose answer lists deliveries (NarrowResult).
+const TestSendTool = "send_test_notification"
+
+// NarrowResult is the API answer of an approved change as adnek stores it and shows it to the requester: a test send
+// keeps of each delivery only kind, status and error (its target is a recipient's email address or a channel name).
+func NarrowResult(tool string, v any) any {
+	if tool != TestSendTool {
+		return v
+	}
+	narrow := func(d any) any {
+		m, _ := d.(map[string]any)
+		out := map[string]any{}
+		for _, k := range []string{"kind", "status", "error"} {
+			if x, ok := m[k]; ok {
+				out[k] = x
+			}
+		}
+		return out
+	}
+	m, ok := v.(map[string]any)
+	if !ok {
+		return nil
+	}
+	list, ok := m["deliveries"].([]any) // an alert's test; a webhook's or report's answers one delivery
+	if !ok {
+		return map[string]any{"deliveries": []any{narrow(m)}}
+	}
+	out := make([]any, len(list))
+	for i, d := range list {
+		out[i] = narrow(d)
+	}
+	return map[string]any{"deliveries": out}
 }
 
 // IngestToken is a server-side tracking token a client asked for: a service token with only ingest:write on SiteID.

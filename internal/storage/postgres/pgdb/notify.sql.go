@@ -1358,3 +1358,29 @@ func (q *Queries) UpdateReport(ctx context.Context, arg UpdateReportParams) (Sch
 	)
 	return i, err
 }
+
+const verifyChannel = `-- name: VerifyChannel :execrows
+UPDATE notification_channels SET verified_at = $1
+WHERE org_id = $2 AND id = $3 AND url_sealed = $4
+`
+
+type VerifyChannelParams struct {
+	VerifiedAt *time.Time
+	OrgID      int32
+	ID         int64
+	UrlSealed  []byte
+}
+
+// VerifyChannel sets only verified_at, and only while the URL is still the one that was tested.
+func (q *Queries) VerifyChannel(ctx context.Context, arg VerifyChannelParams) (int64, error) {
+	result, err := q.db.Exec(ctx, verifyChannel,
+		arg.VerifiedAt,
+		arg.OrgID,
+		arg.ID,
+		arg.UrlSealed,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}

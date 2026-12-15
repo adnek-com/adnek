@@ -3693,7 +3693,7 @@ export interface components {
             /** @description Untrusted text written by the agent or client; shown as plain text. */
             rationale: string;
             requester: components["schemas"]["ApprovalRequester"];
-            /** @description After approval: the outcome of each change, in order: {tool, status (done, failed or not_run), result (the API response), error}. */
+            /** @description After approval: the outcome of each change, in order: {tool, status (done, failed or not_run), result (the API response; of a test send only each delivery's kind, status and error), error}. */
             result?: unknown;
             /**
              * @description stale: what a change would change was changed since it was requested; nothing ran.

@@ -77,7 +77,7 @@ type Approval struct {
 	Evidence    []approval.Evidence `json:"evidence" nullable:"false" doc:"Untrusted references the agent gave (tool calls, notes)."`
 	Changes     []ApprovalChange    `json:"changes" nullable:"false"`
 	Destructive bool                `json:"destructive" doc:"A change deletes something: approving needs a fresh sign-in."`
-	Result      json.RawMessage     `json:"result,omitempty" doc:"After approval: the outcome of each change, in order: {tool, status (done, failed or not_run), result (the API response), error}."`
+	Result      json.RawMessage     `json:"result,omitempty" doc:"After approval: the outcome of each change, in order: {tool, status (done, failed or not_run), result (the API response; of a test send only each delivery's kind, status and error), error}."`
 	Error       string              `json:"error,omitempty"`
 	CreatedAt   time.Time           `json:"created_at"`
 	ExpiresAt   time.Time           `json:"expires_at"`
@@ -401,16 +401,24 @@ func (h *handlers) approveRun(ctx context.Context, p authz.Principal, a approval
 	run := p
 	run.Agent = &req
 	for _, c := range a.Changes { // both must hold every permission before anything runs
-		r := authz.Org(a.OrgID)
-		if c.Diff.SiteID != 0 {
-			r = authz.Site(a.OrgID, c.Diff.SiteID, true)
-		}
-		if d := authz.Decide(run, c.Perm, r); !d.Allowed() && d.Outcome != authz.NotFound {
-			who := "you"
-			if authz.Decide(p, c.Perm, r).Allowed() {
-				who = "the requester"
+		rs := []authz.Resource{authz.Org(a.OrgID)}
+		switch {
+		case c.Diff.SiteID != 0:
+			rs = []authz.Resource{authz.Site(a.OrgID, c.Diff.SiteID, true)}
+		case len(c.SiteIDs) > 0: // scheduled reports: on every site, as the REST API checks them
+			rs = rs[:0]
+			for _, id := range c.SiteIDs {
+				rs = append(rs, authz.Site(a.OrgID, id, true))
 			}
-			return a, problem(http.StatusForbidden, d.Reason, who+" may not "+c.Tool+" ("+string(c.Perm)+"); deny it")
+		}
+		for _, r := range rs {
+			if d := authz.Decide(run, c.Perm, r); !d.Allowed() && d.Outcome != authz.NotFound {
+				who := "you"
+				if authz.Decide(p, c.Perm, r).Allowed() {
+					who = "the requester"
+				}
+				return a, problem(http.StatusForbidden, d.Reason, who+" may not "+c.Tool+" ("+string(c.Perm)+"); deny it")
+			}
 		}
 		// An ingest token is created by the approver alone (the service-token flow: session, fresh sign-in); the
 		// requester never holds ingest:write or service_accounts:manage.
@@ -492,6 +500,7 @@ func (h *handlers) runChanges(ctx context.Context, run authz.Principal, orgID ui
 			items[i].Status = approval.ItemDone
 			if len(last) > 0 {
 				_ = json.Unmarshal(last, &items[i].Result)
+				items[i].Result = approval.NarrowResult(c.Tool, items[i].Result) // no recipients' addresses in the row
 			}
 		}
 	}
