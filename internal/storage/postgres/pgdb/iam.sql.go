@@ -2210,7 +2210,7 @@ SELECT COALESCE(adnek_token_client_org($1::text), 0)::integer AS org_id
 `
 
 // TokenClientOrg is the org of an agent's OAuth client in any org, 0 if unknown (adnek_token_client_org, migration
-// 00118); TokenHashByClientID then reads it scoped to that org.
+// 00119); TokenHashByClientID then reads it scoped to that org.
 func (q *Queries) TokenClientOrg(ctx context.Context, clientID string) (int32, error) {
 	row := q.db.QueryRow(ctx, tokenClientOrg, clientID)
 	var org_id int32

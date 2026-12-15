@@ -616,7 +616,7 @@ func (db *DB) TokenByID(ctx context.Context, orgID uint32, id int64) (iam.Token,
 	return db.TokenByHash(ctx, hash)
 }
 
-// TokenByClientID resolves an agent's OAuth client to its org through a pre-org function (migration 00118), then reads
+// TokenByClientID resolves an agent's OAuth client to its org through a pre-org function (migration 00119), then reads
 // it like TokenByHash.
 func (db *DB) TokenByClientID(ctx context.Context, clientID string) (iam.Token, error) {
 	org, err := db.q.TokenClientOrg(ctx, clientID)

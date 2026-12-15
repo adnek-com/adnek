@@ -121,7 +121,7 @@ SELECT adnek_id_jag_connections($1::text)::bigint[] AS ids
 `
 
 // IDJAGConnections are the ids of the enabled OIDC connections of any org that accept ID-JAGs from an issuer
-// (adnek_id_jag_connections, migration 00118).
+// (adnek_id_jag_connections, migration 00119).
 func (q *Queries) IDJAGConnections(ctx context.Context, issuer string) ([]int64, error) {
 	row := q.db.QueryRow(ctx, iDJAGConnections, issuer)
 	var ids []int64

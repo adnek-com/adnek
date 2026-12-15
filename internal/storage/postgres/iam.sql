@@ -485,7 +485,7 @@ SELECT user_id, site_id, role, visitor_data FROM site_grants WHERE org_id = $1 A
 UPDATE api_tokens SET restrictions = $3 WHERE org_id = $1 AND id = $2 AND revoked_at IS NULL;
 
 -- TokenClientOrg is the org of an agent's OAuth client in any org, 0 if unknown (adnek_token_client_org, migration
--- 00118); TokenHashByClientID then reads it scoped to that org.
+-- 00119); TokenHashByClientID then reads it scoped to that org.
 -- name: TokenClientOrg :one
 SELECT COALESCE(adnek_token_client_org(sqlc.arg(client_id)::text), 0)::integer AS org_id;
 

@@ -92,6 +92,6 @@ SELECT adnek_any_sso_enabled()::boolean;
 SELECT COALESCE(adnek_sso_connection_org(sqlc.arg(id)::bigint), 0)::integer AS org_id;
 
 -- IDJAGConnections are the ids of the enabled OIDC connections of any org that accept ID-JAGs from an issuer
--- (adnek_id_jag_connections, migration 00118).
+-- (adnek_id_jag_connections, migration 00119).
 -- name: IDJAGConnections :one
 SELECT adnek_id_jag_connections(sqlc.arg(issuer)::text)::bigint[] AS ids;

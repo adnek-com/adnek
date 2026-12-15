@@ -194,7 +194,7 @@ func (db *DB) DeleteOrgDomain(ctx context.Context, orgID uint32, domain string) 
 	return iamErr("delete domain", err)
 }
 
-// IDJAGConnections lists the enabled OIDC connections of any org that accept ID-JAGs from issuer (migration 00118),
+// IDJAGConnections lists the enabled OIDC connections of any org that accept ID-JAGs from issuer (migration 00119),
 // each read in its org's scope.
 func (db *DB) IDJAGConnections(ctx context.Context, issuer string) ([]sso.Connection, error) {
 	ids, err := db.q.IDJAGConnections(ctx, issuer)
