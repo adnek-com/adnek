@@ -2,7 +2,10 @@
 
 Playwright end-to-end tests that prove a fresh adnek is ready to deploy and to embed in a website. By default the
 suite starts its own isolated stack (`deploy/compose/docker-compose.yml` + `compose.e2e.yml`, unique project name,
-fresh volumes, ports 18580/18590, random `ADNEK_SECRET_KEY`) and removes it afterwards.
+fresh volumes, ports 18580/18590, random `ADNEK_SECRET_KEY`) and removes it afterwards. The stack includes a stub OIDC
+identity provider (`idp/idp.mjs` on `node:24-alpine`): adnek reaches it as `http://idp:8080` (`ADNEK_SSO_PRIVATE_ISSUERS`
+on in `compose.e2e.yml`), the tests on port 18582; besides discovery and JWKS it signs any claims posted to `/id-jag`
+as an ID-JAG, so it is for tests only.
 
 ```sh
 docker build -t adnek:dev .                       # the image under test (E2E_IMAGE to use another tag)
@@ -17,7 +20,7 @@ pnpm --filter @adnek/e2e e2e tests/sites.spec.ts  # one file (the first-run setu
 | `E2E_BASE_URL` | Run against an existing adnek instead of compose. Checks that need the containers (server log, CLI, database, metrics port) are skipped. |
 | `E2E_ADMIN_EMAIL`, `E2E_ADMIN_PASSWORD` | Owner account of an existing instance (password only, no second factor). |
 | `E2E_IMAGE` | Image for the compose stack, default `adnek:dev`. |
-| `E2E_PORT`, `E2E_METRICS_PORT`, `E2E_SITE_PORT` | Default 18580, 18590, 18581 (demo website). |
+| `E2E_PORT`, `E2E_METRICS_PORT`, `E2E_SITE_PORT`, `E2E_IDP_PORT` | Default 18580, 18590, 18581 (demo website), 18582 (stub identity provider). |
 | `E2E_KEEP=1`, `E2E_PROJECT`, `E2E_REUSE=1` | Keep the stack after the run; reuse a kept one (also set the same `ADNEK_SECRET_KEY` and `ADNEK_DB_PASSWORD`). |
 
 | File | Scenario |
@@ -36,6 +39,8 @@ pnpm --filter @adnek/e2e e2e tests/sites.spec.ts  # one file (the first-run setu
 | `matomo.spec.ts` | Requests captured from the real matomo.js replayed to `/matomo.php` → reports |
 | `mcp.spec.ts` | MCP JSON-RPC with a PAT (scoped to the org); OAuth discovery → DCR → PKCE → consent screen → token → tools/list, audience, revoke; `skills/list`; a `subscriptions/listen` stream on a site state hears of a rename of the site |
 | `mcp-policy.spec.ts` | Security policies › AI and MCP: tick *Visitor data* and *Commerce data* → a PAT sees the visitor tools on `/mcp` and no longer the commerce tools → untick → back |
+| `output.spec.ts` | `render_chart` with a token for one site and 7 days: a PNG and an SVG of the pages, a longer period or another site refused → `export_report` CSV through `get_export` (another token's handle reads as not found) → XLSX as a task (Tasks extension, `tasks/get` until `completed`) → a second task: `tasks/cancel` (refused for another token) |
+| `id-jag.spec.ts` | Settings › Single sign-on: the owner turns on *Accept identity assertion grants* for the stub IdP (hour-old sign-in → *Confirm it’s you*) → a member's IdP identity linked, a `private_key_jwt` client's metadata seeded → unknown subject `invalid_grant` → ID-JAG exchanged at `/oauth/token` → `list_sites` on `/mcp`, REST `401` → the exchange counts as the member's SSO sign-in |
 | `security.spec.ts` | Security headers, cookie flags, CSRF, tracker CORS, `/metrics` not public, no CSP violations, axe (0 serious/critical) |
 | `ui.spec.ts` | Select listboxes inside dialogs are clickable (`--z-popover` above `--z-overlay`) |
 

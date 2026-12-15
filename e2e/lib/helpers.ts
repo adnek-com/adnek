@@ -100,6 +100,47 @@ export async function mcpTool(r: APIRequestContext, token: string, name: string,
   return result.structuredContent
 }
 
+/**
+ * One raw JSON-RPC request on /mcp; returns the JSON-RPC response (`result` or `error`). With `tasks` it is sent in the
+ * 2026-07-28 form that declares the MCP Tasks extension in the request's client capabilities (`_meta`).
+ */
+export async function mcpRpc(
+  r: APIRequestContext,
+  token: string,
+  method: string,
+  params: Record<string, unknown> = {},
+  opts: { tasks?: boolean } = {},
+): Promise<{ result?: any; error?: { code: number; message: string } }> {
+  const headers: Record<string, string> = {
+    Authorization: `Bearer ${token}`,
+    Accept: 'application/json, text/event-stream',
+    'Content-Type': 'application/json',
+    'MCP-Protocol-Version': '2025-06-18',
+  }
+  let p = params
+  if (opts.tasks) {
+    headers['MCP-Protocol-Version'] = '2026-07-28'
+    headers['Mcp-Method'] = method
+    if (typeof params.name === 'string') headers['Mcp-Name'] = params.name
+    p = {
+      ...params,
+      _meta: {
+        'io.modelcontextprotocol/protocolVersion': '2026-07-28',
+        'io.modelcontextprotocol/clientCapabilities': { extensions: { 'io.modelcontextprotocol/tasks': {} } },
+      },
+    }
+  }
+  const res = await r.post(`${baseURL}/mcp`, { headers, data: { jsonrpc: '2.0', id: 1, method, params: p } })
+  const text = await res.text()
+  let msg: { result?: any; error?: { code: number; message: string } } = {}
+  try {
+    msg = JSON.parse(text.trimStart().startsWith('{') ? text : (text.match(/^data: (.*)$/m)?.[1] ?? '{}'))
+  } catch {}
+  // A JSON-RPC error may come with an HTTP error status (2026-07-28); anything else must be 200.
+  if (!msg.error) expect(res.status(), `${method}: ${text}`).toBe(200)
+  return msg
+}
+
 /** Invitation in copy-link mode (no SMTP); returns the invite URL. `r` is signed in as someone with members:manage. */
 export async function invite(r: Req, org: number, email: string, role: string, siteGrants?: unknown[]) {
   const inv = await call(r, 'POST', `/api/v1/orgs/${org}/invitations`, { email, role, site_grants: siteGrants })

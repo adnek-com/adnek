@@ -1,7 +1,8 @@
 # Override for the acceptance suite: a prebuilt image, high loopback ports, a secret key (TOTP, passkeys) and the
-# metrics port published separately (the suite checks /metrics is NOT on the public port). Started by
-# global-setup.ts with a unique project name and torn down with its volumes:
+# metrics port published separately (the suite checks /metrics is NOT on the public port), and a stub OIDC identity
+# provider for the ID-JAG test. Started by global-setup.ts with a unique project name and torn down with its volumes:
 #   docker compose -p adnek-e2e-<id> -f ../deploy/compose/docker-compose.yml -f compose.e2e.yml up -d --wait --no-build
+# Relative paths resolve against the first file's directory (deploy/compose).
 services:
   adnek:
     image: ${E2E_IMAGE:-adnek:dev}
@@ -11,5 +12,21 @@ services:
       # The host reaches the published port through Docker's network (gateway or proxy address): trusting it lets
       # errors.spec.ts give the browser a known client address (X-Forwarded-For) to link backend errors by ip + ua.
       ADNEK_TRUSTED_PROXIES: 10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,127.0.0.0/8,::1/128
+      # The stub identity provider is http://idp:8080 on the compose network (id-jag.spec.ts).
+      ADNEK_SSO_PRIVATE_ISSUERS: "true"
     ports:
       - "127.0.0.1:${E2E_METRICS_PORT:-18590}:9090"
+
+  # Stub OIDC identity provider (e2e/idp/idp.mjs): discovery, JWKS, and POST /id-jag to sign ID-JAGs for the tests.
+  idp:
+    image: node:24-alpine
+    command: ["node", "/idp/idp.mjs"]
+    volumes:
+      - ../../e2e/idp:/idp:ro
+    ports:
+      - "127.0.0.1:${E2E_IDP_PORT:-18582}:8080"
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/jwks"]
+      interval: 2s
+      timeout: 2s
+      retries: 15
