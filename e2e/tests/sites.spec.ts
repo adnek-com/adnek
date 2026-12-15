@@ -210,8 +210,7 @@ test('delete: to the trash, restore, then delete permanently with typed confirma
       (s) => s.id,
     )
   const toTrash = async () => {
-    await page.goto(`/sites/${siteId}`)
-    await page.goto('/settings/general')
+    await page.goto(`/settings/general?site=${siteId}`) // not the last viewed site: that changed with the trash
     await page.getByRole('button', { name: 'Delete website…' }).click()
     const dialog = page.getByRole('alertdialog', { name: `Delete ${siteName}?` })
     await expect(dialog).toContainText('tracking stops at once')
