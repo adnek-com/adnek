@@ -9,6 +9,20 @@ breaking changes; they are listed under **Changed** or **Removed** with what to 
 
 ### Added
 
+- **Active users for apps** ([docs/tracking/mobile-apps.md](docs/tracking/mobile-apps.md#what-apps-show)): the
+  metrics `dau`, `wau`, `mau` (distinct visitors with an action on the day, in the trailing 7 and 30 days; the windows
+  reach before the period) and `stickiness` (DAU / MAU) in the catalog, REST and MCP `query`, computed from one
+  ClickHouse state per day merged over the windows. A row of several days shows the average of its days. They combine
+  with each other, filters and the intervals day, week and month. App › Versions shows them as key figures with a
+  trend.
+- **Store notifications** ([docs/tracking/mobile-apps.md](docs/tracking/mobile-apps.md#store-notifications)): App
+  Store Server Notifications V2 (signature checked up to Apple Root CA - G3) and Google Play real-time developer
+  notifications (Pub/Sub push, Google's OIDC token checked) become subscription events, per app under Settings ›
+  Tracking › Stores with a secret URL per store (`/api/v1/sites/{id}/store-endpoints`, audited). Each notification
+  counts once; App Store events carry price, currency and `appAccountToken` as user id; Play notifications carry no
+  amounts (Postgres migration 00124).
+- **Play install referrer**: `app_install` takes the campaign of `props.install_referrer` (sent by the Android SDK from
+  Google Play's install referrer) when its URL has none; Play's organic default counts as no campaign.
 - **Charts, exports and the chart app over MCP** ([docs/api-and-mcp.md](docs/api-and-mcp.md#charts-exports-and-the-chart-app)):
   `render_chart` draws a query on the server as a PNG and an SVG (line, area, bar, stacked bar, pie, donut, table, key
   figures; light or dark) in the web UI's chart style, with the query's permissions, restrictions and audit; it is

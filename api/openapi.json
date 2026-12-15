@@ -8863,6 +8863,25 @@
         ],
         "type": "object"
       },
+      "PutStoreEndpointInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "enabled": {
+            "description": "Process notifications (default true for a new endpoint).",
+            "type": "boolean"
+          },
+          "new_url": {
+            "description": "Replace the URL's secret token: the old URL stops working at once.",
+            "type": "boolean"
+          },
+          "service_account": {
+            "description": "google: the push subscription's service account e-mail; empty: any Google token for the URL.",
+            "maxLength": 320,
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "Query": {
         "additionalProperties": false,
         "properties": {
@@ -12031,6 +12050,107 @@
         },
         "required": [
           "field"
+        ],
+        "type": "object"
+      },
+      "StoreEndpoint": {
+        "additionalProperties": false,
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "enabled": {
+            "description": "Notifications are processed; a turned-off endpoint answers 404.",
+            "type": "boolean"
+          },
+          "last_received_at": {
+            "description": "The last verified notification (also tests and sandbox ones); null before the first.",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "service_account": {
+            "description": "google: the service account of the Pub/Sub push subscription; when set, the push token's email must match. Empty: any token of Google for the endpoint URL.",
+            "type": "string"
+          },
+          "store": {
+            "description": "apple: App Store Server Notifications V2; google: Google Play real-time developer notifications (Pub/Sub push).",
+            "enum": [
+              "apple",
+              "google"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "store",
+          "enabled",
+          "service_account",
+          "created_at",
+          "last_received_at"
+        ],
+        "type": "object"
+      },
+      "StoreEndpointOutputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "enabled": {
+            "description": "Notifications are processed; a turned-off endpoint answers 404.",
+            "type": "boolean"
+          },
+          "last_received_at": {
+            "description": "The last verified notification (also tests and sandbox ones); null before the first.",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "service_account": {
+            "description": "google: the service account of the Pub/Sub push subscription; when set, the push token's email must match. Empty: any token of Google for the endpoint URL.",
+            "type": "string"
+          },
+          "store": {
+            "description": "apple: App Store Server Notifications V2; google: Google Play real-time developer notifications (Pub/Sub push).",
+            "enum": [
+              "apple",
+              "google"
+            ],
+            "type": "string"
+          },
+          "url": {
+            "description": "The endpoint URL with its secret token: only when the endpoint was created or got a new URL; only its hash is stored.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "store",
+          "enabled",
+          "service_account",
+          "created_at",
+          "last_received_at"
+        ],
+        "type": "object"
+      },
+      "StoreEndpointsOutputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "endpoints": {
+            "items": {
+              "$ref": "#/components/schemas/StoreEndpoint"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "endpoints"
         ],
         "type": "object"
       },
@@ -27355,6 +27475,202 @@
           }
         ],
         "summary": "Set a site's site search parameters",
+        "tags": [
+          "tracking"
+        ],
+        "x-adnek-permission": "sites:manage"
+      }
+    },
+    "/api/v1/sites/{id}/store-endpoints": {
+      "get": {
+        "description": "Store notifications (docs/tracking/mobile-apps.md): App Store Server Notifications V2 (apple) and Google Play real-time developer notifications as Pub/Sub push (google) turn subscription changes into adnek's subscription events. Each app has one endpoint per store; its URL holds a secret token, shown only when it is created or replaced.",
+        "operationId": "listStoreEndpoints",
+        "parameters": [
+          {
+            "description": "The website, app or group (site id)",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "The website, app or group (site id)",
+              "format": "int32",
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StoreEndpointsOutputBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "sites:read"
+            ]
+          }
+        ],
+        "summary": "List the store notification endpoints of an app",
+        "tags": [
+          "tracking"
+        ],
+        "x-adnek-permission": "sites:read"
+      }
+    },
+    "/api/v1/sites/{id}/store-endpoints/{store}": {
+      "delete": {
+        "description": "Its URL stops working at once (404). Store notifications (docs/tracking/mobile-apps.md): App Store Server Notifications V2 (apple) and Google Play real-time developer notifications as Pub/Sub push (google) turn subscription changes into adnek's subscription events. Each app has one endpoint per store; its URL holds a secret token, shown only when it is created or replaced.",
+        "operationId": "deleteStoreEndpoint",
+        "parameters": [
+          {
+            "description": "The app (site id)",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "The app (site id)",
+              "format": "int32",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "store",
+            "required": true,
+            "schema": {
+              "enum": [
+                "apple",
+                "google"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "sites:manage"
+            ]
+          }
+        ],
+        "summary": "Delete a store notification endpoint",
+        "tags": [
+          "tracking"
+        ],
+        "x-adnek-permission": "sites:manage"
+      },
+      "put": {
+        "description": "Creates the endpoint (with its URL in url) or changes it; new_url replaces the secret token. Omitted fields stay. Store notifications (docs/tracking/mobile-apps.md): App Store Server Notifications V2 (apple) and Google Play real-time developer notifications as Pub/Sub push (google) turn subscription changes into adnek's subscription events. Each app has one endpoint per store; its URL holds a secret token, shown only when it is created or replaced.",
+        "operationId": "putStoreEndpoint",
+        "parameters": [
+          {
+            "description": "The app (site id)",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "The app (site id)",
+              "format": "int32",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "store",
+            "required": true,
+            "schema": {
+              "enum": [
+                "apple",
+                "google"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PutStoreEndpointInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StoreEndpointOutputBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "sites:manage"
+            ]
+          }
+        ],
+        "summary": "Create or change a store notification endpoint",
         "tags": [
           "tracking"
         ],

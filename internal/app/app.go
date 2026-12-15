@@ -39,6 +39,7 @@ import (
 	"github.com/adnek-com/adnek/internal/sites"
 	"github.com/adnek-com/adnek/internal/storage/clickhouse"
 	"github.com/adnek-com/adnek/internal/storage/postgres"
+	"github.com/adnek-com/adnek/internal/storenotify"
 	"github.com/adnek-com/adnek/tracker"
 	"github.com/adnek-com/adnek/web"
 )
@@ -262,6 +263,8 @@ func Run(ctx context.Context, cfg config.Config, version string) error {
 				return err
 			}
 			collector.ServerIngest{C: col, Auth: auth.New(tokens, cfg.TrustedProxies), Sites: reg}.Routes(mux)
+			// App store server notifications (POST /api/v1/store/{store}/{token}): verified, mapped to subscription events.
+			(&storenotify.Handler{Store: pg, Sink: col, Sites: reg, BaseURL: cfg.BaseURL, Log: log}).Routes(mux)
 			mux.Handle("GET /adnek.js", trackerHandler(tracker.Script()))
 			mux.Handle("GET /adnek-ext.js", trackerHandler(tracker.Extension())) // vitals + content
 			mux.Handle("GET /adnek-hm.js", trackerHandler(tracker.Heatmaps()))   // heatmap capture + overlay
@@ -379,7 +382,7 @@ func Run(ctx context.Context, cfg config.Config, version string) error {
 				Realtime: rt, Shutdown: ctx.Done(), Goals: pg, GoalsChanged: eng.ForgetGoals,
 				CalcMetrics: pg, CalcChanged: eng.ForgetCalculatedMetrics, PropKeys: lim.PropKeys(eng.PropKeys),
 
-				Privacy: pg, SiteKeys: pg, Tracking: pg, Drops: dropCounts(cfg), UserIDKey: hasUserIDKey(cfg),
+				Privacy: pg, SiteKeys: pg, StoreEndpoints: pg, Tracking: pg, Drops: dropCounts(cfg), UserIDKey: hasUserIDKey(cfg),
 				SiteWriter: pg, SiteEvents: eraser, SitesChanged: refreshSites(reg, log),
 				OAuthGrants: pg, AuditLog: pg, Segments: pg,
 				Transitions: lim.Transitions(eng.Transitions),

@@ -14,6 +14,7 @@ export interface SettingsPane {
     | 'features'
     | 'tracking'
     | 'keys'
+    | 'store'
     | 'setup'
     | 'goals'
     | 'dimensions'
@@ -57,6 +58,8 @@ export interface SettingsPane {
   hideWithoutPerm?: boolean
   /** Instance admins only; never listed for anyone else. */
   instanceAdmin?: boolean
+  /** Listed for apps only (store notifications). */
+  appOnly?: boolean
   /**
    * UX-09: panes of one section share a single ledger row (the section's label, linking to its first
    * visible pane) and show the section's panes as tabs under the head row. Deep links stay per pane.
@@ -149,6 +152,24 @@ export const SETTINGS_PANES: SettingsPane[] = [
     template: 'collection',
     model: 'server',
     keywords: ['Publishable key', 'Key', 'adkw', 'Allowed origins', 'Revoke key', 'SDK key'],
+  },
+  {
+    id: 'store',
+    section: 'tracking',
+    label: t('Store notifications'),
+    tab: t('Stores'),
+    group: 'site',
+    template: 'collection',
+    model: 'server',
+    appOnly: true,
+    keywords: [
+      'App Store Server Notifications',
+      'Google Play',
+      'Real-time developer notifications',
+      'Pub/Sub',
+      'Subscriptions',
+      'In-app purchases',
+    ],
   },
   {
     // U-04: one place with the state of a multi-host setup; each item links to the pane that sets it.
@@ -627,6 +648,7 @@ export function visiblePanes(site?: Site, access?: PaneAccess) {
   return SETTINGS_PANES.filter(
     (p) =>
       !(p.hideWithoutPerm && paneBlock(p, access)) &&
+      !(p.appOnly && site?.kind !== 'app') &&
       // A group is never tracked: only its General, Features and Setup checklist (its members) panes apply.
       !(
         site?.kind === 'group' &&

@@ -3650,6 +3650,55 @@ export const en = {
   '{pct} crash-free': '{pct} crash-free',
   'Crash-free': 'Crash-free',
   'Crash-free visitors|short': 'Crash-free visitors',
+  'Daily active users': 'Daily active users',
+  'Weekly active users': 'Weekly active users',
+  'Monthly active users': 'Monthly active users',
+  Stickiness: 'Stickiness',
+  'Daily active users|short': 'DAU',
+  'Weekly active users|short': 'WAU',
+  'Monthly active users|short': 'MAU',
+  'App Store': 'App Store',
+  'Google Play': 'Google Play',
+  'Store notifications': 'Store notifications',
+  'Store notifications are for apps': 'Store notifications are for apps',
+  Store: 'Store',
+  'Last notification': 'Last notification',
+  'The App Store and Google Play send subscription changes of {name} to a secret URL: starts, trials, renewals, cancellations and refunds become subscription events. Google Play sends no amounts.':
+    'The App Store and Google Play send subscription changes of {name} to a secret URL: starts, trials, renewals, cancellations and refunds become subscription events. Google Play sends no amounts.',
+  'Sandbox and test notifications are confirmed under Last notification and not counted.':
+    'Sandbox and test notifications are confirmed under Last notification and not counted.',
+  'Store notifications of {name}': 'Store notifications of {name}',
+  'Turn on…': 'Turn on…',
+  Resume: 'Resume',
+  'Service account…': 'Service account…',
+  'New URL…': 'New URL…',
+  'Delete the {store} URL?': 'Delete the {store} URL?',
+  'Notifications sent to it are refused from now on. Turning it on again gives a new URL.':
+    'Notifications sent to it are refused from now on. Turning it on again gives a new URL.',
+  'Delete URL': 'Delete URL',
+  'URL deleted': 'URL deleted',
+  Resumed: 'Resumed',
+  '{store} URL created': '{store} URL created',
+  URL: 'URL',
+  'This is the only time the URL is shown. Keep it secret: it accepts notifications for {name}.':
+    'This is the only time the URL is shown. Keep it secret: it accepts notifications for {name}.',
+  'In Google Cloud, create a Pub/Sub push subscription on the topic of your app’s real-time developer notifications with this URL as endpoint and authentication turned on (audience: the URL itself).':
+    'In Google Cloud, create a Pub/Sub push subscription on the topic of your app’s real-time developer notifications with this URL as endpoint and authentication turned on (audience: the URL itself).',
+  'In App Store Connect › App Information, enter it as the Production Server URL (Version 2 notifications). Send a test notification to check it.':
+    'In App Store Connect › App Information, enter it as the Production Server URL (Version 2 notifications). Send a test notification to check it.',
+  'New {store} URL': 'New {store} URL',
+  'Turn on {store} notifications': 'Turn on {store} notifications',
+  'The current URL stops working at once. Enter the new one in the store.':
+    'The current URL stops working at once. Enter the new one in the store.',
+  'Real-time developer notifications carry no amounts and no account id: subscriptions count, revenue needs your app or backend.':
+    'Real-time developer notifications carry no amounts and no account id: subscriptions count, revenue needs your app or backend.',
+  'adnek checks Apple’s signature. Set appAccountToken in your app to the user ID you pass to setUserId (users who consented) to join purchases to users.':
+    'adnek checks Apple’s signature. Set appAccountToken in your app to the user ID you pass to setUserId (users who consented) to join purchases to users.',
+  'Optional. The e-mail of the push subscription’s service account; only its tokens are accepted.':
+    'Optional. The e-mail of the push subscription’s service account; only its tokens are accepted.',
+  'Enter an e-mail address.': 'Enter an e-mail address.',
+  'Create URL': 'Create URL',
+  Stores: 'Stores',
   'Adoption, crash-free rate and platforms': 'Adoption, crash-free rate and platforms',
   'Installs and updates by version and platform': 'Installs and updates by version and platform',
   'By version': 'By version',

@@ -79,6 +79,8 @@ type Options struct {
 	Privacy      PrivacyStore // nil: privacy endpoints answer 503
 	// SiteKeys keeps publishable keys (sitekeys.go); nil: those endpoints answer 503.
 	SiteKeys SiteKeyStore
+	// StoreEndpoints keeps the store notification endpoints of apps (storeendpoints.go); nil: those endpoints answer 503.
+	StoreEndpoints StoreEndpointStore
 	// Drops reads the collector's drop counts (collector.RecentDrops); nil: getSiteDrops answers available false.
 	Drops DropsFunc
 	// UserIDKey: the collector can pseudonymise user ids (a secret or pseudonym key is set), for getSiteDrops.
@@ -456,6 +458,7 @@ func Register(mux *http.ServeMux, o Options) huma.API {
 	registerFunnels(api, h)
 	registerPrivacy(api, h)
 	registerSiteKeys(api, h)
+	registerStoreEndpoints(api, h)
 	registerIngest(api)
 	registerDrops(api, h)
 	registerTracking(api, h)

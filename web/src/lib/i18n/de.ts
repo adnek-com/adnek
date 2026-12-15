@@ -3665,6 +3665,55 @@ export const de: Catalog = {
   '{pct} crash-free': '{pct} absturzfrei',
   'Crash-free': 'Absturzfrei',
   'Crash-free visitors|short': 'Absturzfrei',
+  'Daily active users': 'Täglich aktive Nutzer',
+  'Weekly active users': 'Wöchentlich aktive Nutzer',
+  'Monthly active users': 'Monatlich aktive Nutzer',
+  Stickiness: 'Stickiness',
+  'Daily active users|short': 'DAU',
+  'Weekly active users|short': 'WAU',
+  'Monthly active users|short': 'MAU',
+  'App Store': 'App Store',
+  'Google Play': 'Google Play',
+  'Store notifications': 'Store-Benachrichtigungen',
+  'Store notifications are for apps': 'Store-Benachrichtigungen gibt es nur für Apps',
+  Store: 'Store',
+  'Last notification': 'Letzte Benachrichtigung',
+  'The App Store and Google Play send subscription changes of {name} to a secret URL: starts, trials, renewals, cancellations and refunds become subscription events. Google Play sends no amounts.':
+    'App Store und Google Play senden Abo-Änderungen von {name} an eine geheime URL: Abschlüsse, Testphasen, Verlängerungen, Kündigungen und Erstattungen werden zu Abo-Ereignissen. Google Play sendet keine Beträge.',
+  'Sandbox and test notifications are confirmed under Last notification and not counted.':
+    'Sandbox- und Test-Benachrichtigungen erscheinen unter „Letzte Benachrichtigung“ und werden nicht gezählt.',
+  'Store notifications of {name}': 'Store-Benachrichtigungen von {name}',
+  'Turn on…': 'Einschalten …',
+  Resume: 'Fortsetzen',
+  'Service account…': 'Dienstkonto …',
+  'New URL…': 'Neue URL …',
+  'Delete the {store} URL?': '{store}-URL löschen?',
+  'Notifications sent to it are refused from now on. Turning it on again gives a new URL.':
+    'Benachrichtigungen an sie werden ab sofort abgelehnt. Erneutes Einschalten erzeugt eine neue URL.',
+  'Delete URL': 'URL löschen',
+  'URL deleted': 'URL gelöscht',
+  Resumed: 'Fortgesetzt',
+  '{store} URL created': '{store}-URL erstellt',
+  URL: 'URL',
+  'This is the only time the URL is shown. Keep it secret: it accepts notifications for {name}.':
+    'Die URL wird nur jetzt angezeigt. Geheim halten: Sie nimmt Benachrichtigungen für {name} an.',
+  'In Google Cloud, create a Pub/Sub push subscription on the topic of your app’s real-time developer notifications with this URL as endpoint and authentication turned on (audience: the URL itself).':
+    'In Google Cloud für das Thema der Echtzeit-Entwicklerbenachrichtigungen der App ein Pub/Sub-Push-Abo mit dieser URL als Endpunkt und eingeschalteter Authentifizierung anlegen (Zielgruppe: die URL selbst).',
+  'In App Store Connect › App Information, enter it as the Production Server URL (Version 2 notifications). Send a test notification to check it.':
+    'In App Store Connect › App-Informationen als Produktionsserver-URL eintragen (Benachrichtigungen Version 2). Zur Prüfung eine Test-Benachrichtigung senden.',
+  'New {store} URL': 'Neue {store}-URL',
+  'Turn on {store} notifications': '{store}-Benachrichtigungen einschalten',
+  'The current URL stops working at once. Enter the new one in the store.':
+    'Die aktuelle URL funktioniert sofort nicht mehr. Die neue im Store eintragen.',
+  'Real-time developer notifications carry no amounts and no account id: subscriptions count, revenue needs your app or backend.':
+    'Echtzeit-Entwicklerbenachrichtigungen enthalten keine Beträge und keine Konto-ID: Abos werden gezählt, Umsätze sendet die App oder das Backend.',
+  'adnek checks Apple’s signature. Set appAccountToken in your app to the user ID you pass to setUserId (users who consented) to join purchases to users.':
+    'adnek prüft Apples Signatur. appAccountToken in der App auf die Nutzer-ID setzen, die an setUserId geht (Nutzer mit Einwilligung), um Käufe Nutzern zuzuordnen.',
+  'Optional. The e-mail of the push subscription’s service account; only its tokens are accepted.':
+    'Optional. Die E-Mail-Adresse des Dienstkontos des Push-Abos; nur seine Tokens werden angenommen.',
+  'Enter an e-mail address.': 'E-Mail-Adresse eingeben.',
+  'Create URL': 'URL erstellen',
+  Stores: 'Stores',
   'Adoption, crash-free rate and platforms': 'Verbreitung, absturzfreie Quote und Plattformen',
   'Installs and updates by version and platform':
     'Installationen und Updates nach Version und Plattform',

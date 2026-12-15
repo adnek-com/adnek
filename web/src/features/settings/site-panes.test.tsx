@@ -23,7 +23,13 @@ globalThis.ResizeObserver ??= class {
   disconnect() {}
 }
 
-const http = vi.hoisted(() => ({ GET: vi.fn(), POST: vi.fn(), PATCH: vi.fn(), DELETE: vi.fn() }))
+const http = vi.hoisted(() => ({
+  GET: vi.fn(),
+  POST: vi.fn(),
+  PATCH: vi.fn(),
+  PUT: vi.fn(),
+  DELETE: vi.fn(),
+}))
 vi.mock('@/lib/api/client', async (orig) => ({
   ...(await orig<typeof import('@/lib/api/client')>()),
   api: http,
@@ -73,7 +79,7 @@ const goal = (id: number, name: string, archived = false) => ({
 })
 const ALL_SITE_PERMS = ['sites:read', 'sites:manage', 'sites:delete', 'goals:write', 'stats:read']
 
-function renderAt(url: string, permissions = ALL_SITE_PERMS) {
+function renderAt(url: string, permissions = ALL_SITE_PERMS, site: typeof SITE = SITE) {
   const qc = new QueryClient({
     defaultOptions: {
       queries: { staleTime: Number.POSITIVE_INFINITY, retry: false },
@@ -82,8 +88,8 @@ function renderAt(url: string, permissions = ALL_SITE_PERMS) {
   })
   const org = { id: 7, name: 'Acme', role: 'admin', permissions }
   qc.setQueryData(['me'], { credential_type: 'session', user: { id: 1 }, orgs: [org] })
-  qc.setQueryData(['sites'], { sites: [SITE] })
-  qc.setQueryData(['site', 1], SITE)
+  qc.setQueryData(['sites'], { sites: [site] })
+  qc.setQueryData(['site', 1], site)
   qc.setQueryData(['privacy', 1], PRIVACY)
   qc.setQueryData(['goals', 1], { goals: [goal(1, 'Signup'), goal(2, 'Old', true)] })
   const root = createRootRoute({
@@ -552,5 +558,57 @@ describe('Error tracking settings', () => {
     expect(await screen.findByText('Website snippet')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'New key' })).toBeNull()
     expect(screen.queryByRole('button', { name: /actions/i })).toBeNull()
+  })
+})
+
+describe('App › Tracking › Store notifications', () => {
+  const APP = { ...SITE, name: 'Shop app', domain: 'com.example.shop', kind: 'app' }
+
+  it('is listed for apps only', async () => {
+    renderAt('/settings/keys')
+    expect(await screen.findByRole('heading', { name: 'Tracking' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Setup checklist' })).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'Stores' })).toBeNull()
+  })
+
+  it('turns a store on and shows its URL once', async () => {
+    http.PUT.mockImplementation(() =>
+      ok({
+        store: 'apple',
+        enabled: true,
+        service_account: '',
+        created_at: '2026-12-15T10:00:00Z',
+        last_received_at: null,
+        url: 'https://adnek.example/api/v1/store/apple/secrettoken',
+      }),
+    )
+    const { qc } = renderAt('/settings/store', ALL_SITE_PERMS, APP)
+    qc.setQueryData(['store-endpoints', 1], {
+      endpoints: [
+        {
+          store: 'google',
+          enabled: false,
+          service_account: '',
+          created_at: '2026-12-01T10:00:00Z',
+          last_received_at: null,
+        },
+      ],
+    })
+    expect(await screen.findByText('App Store')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Stores' })).toBeInTheDocument()
+    expect(screen.getAllByText('Paused').length).toBeGreaterThan(0) // Google Play
+    const user = userEvent.setup()
+    await user.click(screen.getByRole('button', { name: 'Actions for App Store' }))
+    await user.click(await screen.findByRole('menuitem', { name: 'Turn on…' }))
+    const dialog = screen.getByRole('dialog', { name: 'Turn on App Store notifications' })
+    await user.click(within(dialog).getByRole('button', { name: 'Create URL' }))
+    expect(http.PUT).toHaveBeenCalledWith(
+      '/api/v1/sites/{id}/store-endpoints/{store}',
+      expect.objectContaining({ params: { path: { id: 1, store: 'apple' } }, body: {} }),
+    )
+    const shown = await screen.findByRole('dialog', { name: 'App Store URL created' })
+    expect(
+      within(shown).getByText('https://adnek.example/api/v1/store/apple/secrettoken'),
+    ).toBeInTheDocument()
   })
 })

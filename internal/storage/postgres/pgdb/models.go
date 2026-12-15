@@ -731,6 +731,26 @@ type SsoConnection struct {
 	IDJagEnabled       bool
 }
 
+type StoreEndpoint struct {
+	OrgID          int32
+	SiteID         int32
+	Store          string
+	Hash           string
+	Enabled        bool
+	ServiceAccount string
+	CreatedAt      time.Time
+	LastReceivedAt *time.Time
+}
+
+type StoreNotification struct {
+	OrgID      int32
+	SiteID     int32
+	Store      string
+	Key        string
+	Trial      bool
+	ReceivedAt time.Time
+}
+
 type User struct {
 	ID              int64
 	Email           string

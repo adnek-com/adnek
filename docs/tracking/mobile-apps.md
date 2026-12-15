@@ -57,8 +57,10 @@ features exist only where the platform offers them or where the missing ones nee
 | Offline queue, batching, retries, clock correction | ✓ | ✓ | ✓ | ✓ |
 | Send when the network returns | ✓ | ✓ | ✗ needs a native plugin, later | ✓ with the optional `@react-native-community/netinfo` |
 | Network type (`app.network_type`) | ✓ | ✓ | ✗ needs a native plugin, later | ✓ with the optional `@react-native-community/netinfo` (React Native has no network API of its own) |
+| Play install referrer (the install's campaign) | ✓ with the optional `com.android.installreferrer:installreferrer` library in the app | ✗ iOS has no install referrer | ✗ needs a native plugin, later | ✗ needs a native module, later |
 
-No SDK reads advertising or device ids, and none has an install referrer or uploads symbol files yet.
+No SDK reads advertising or device ids, and none uploads symbol files yet. Only the Android SDK reads an install
+referrer: Google Play's, once on the first launch, and only its campaign parameters (`utm_*`, `mtm_*`, `pk_*`).
 
 ## Add an app
 
@@ -95,13 +97,15 @@ never depends on them: change them later under Settings › Features.
 - **The usual reports.** Screens are stored as pageviews with an `app://` URL, so Pages (labelled Screens on
   apps), Transitions, Paths, Funnels, Goals, Segments and the Explorer work unchanged. Devices and operating systems come
   from the app context, not from a browser user agent; the browser stays empty for native apps.
-- **App › Versions:** visits, visitors and crash-free shares per `app_version`, platform and network type.
+- **App › Versions:** visits, visitors and crash-free shares per `app_version`, platform and network type. Below the key
+  figures: the active users, DAU, WAU, MAU and stickiness (DAU / MAU), with their trend.
 - **App › Installs and updates:** `installs` and `updates` over time, by app version and platform.
 - **App › Crashes:** exception groups (one per error and place in the code), how often each occurred, crashes,
   affected visitors and the latest stack trace.
 - **In-app purchases and subscriptions:** orders in the store's currency are converted to the app's currency;
   subscription starts, trials, renewals, cancellations and refunds follow the [subscription events](subscriptions.md)
-  and fill Conversions › Subscriptions (feature *Subscriptions*).
+  and fill Conversions › Subscriptions (feature *Subscriptions*). The stores can send them directly:
+  [store notifications](#store-notifications).
 
 Catalog additions (`GET /api/v1/catalog`, MCP `get_catalog`):
 
@@ -113,6 +117,8 @@ Catalog additions (`GET /api/v1/catalog`, MCP `get_catalog`):
 | `installs`, `updates` | metrics | First launches after an install or an update |
 | `exceptions`, `crashes` | metrics | Reported errors; crashes are the fatal ones. Counted when they happen (per action), so they do not combine with visit-level metrics such as `bounce_rate` |
 | `crash_free_visits`, `crash_free_visitors` | metrics (percent) | Share of visits or visitors without a crash |
+| `dau`, `wau`, `mau` | metrics | Active users: distinct visitors with an action on a day (DAU), in the 7 days (WAU) or the 30 days (MAU) up to it; the windows reach before the period's start. A row of several days (week, month, the whole period) shows the average over its days. With consent they count installs; cookieless app visitors are launches, so WAU and MAU over-count |
+| `stickiness` | metric (percent) | DAU / MAU: the sum of the daily active visitors divided by the sum of the monthly ones over the row's days. Meaningful with consent |
 
 The exception groups of a period with their counts, releases and triage state: `GET /api/v1/sites/{id}/error-groups`
 or the MCP tool `list_error_groups` (or a query with the dimensions `exception_fingerprint` and `exception_type` and the
@@ -121,6 +127,54 @@ metrics `exceptions`, `crashes` and `visitors`). One group with its latest stack
 return the type, the latest message, whether it was fatal, the stack sample with its app version, the release, `first_seen`
 and `last_seen`, read from the last 90 days: a group without exceptions in that time answers 404. A group can be
 resolved (optionally in an app version) or ignored ([API](../api-and-mcp.md)); alerts can report new groups.
+
+## Store notifications
+
+The App Store and Google Play can send every change of a subscription to adnek directly, so starts, renewals,
+cancellations and refunds count even when the app is not opened. Turn them on per app under Settings › Tracking ›
+Stores (permission `sites:manage`; API: `PUT /api/v1/sites/{id}/store-endpoints/{store}` with `store` `apple` or
+`google`). Each store gets its own URL with a secret token, shown once; *New URL* replaces it, *Pause* and *Delete*
+stop it (both answer `404` from then on). Every change is audited. adnek checks every notification before it counts:
+
+- **App Store Server Notifications (Version 2).** Enter the URL in App Store Connect › App Information as the
+  Production Server URL. adnek verifies the signed payload and the transaction in it against Apple's certificate
+  chain up to Apple Root CA - G3 and accepts only the app's bundle id (its domain or an allowed host). Sandbox and
+  `TEST` notifications are confirmed (*Last notification*) but not counted.
+- **Google Play real-time developer notifications.** In Google Cloud, create a Pub/Sub push subscription on the topic
+  that Play Console › Monetization setup names, with the URL as push endpoint and authentication on; leave the
+  audience empty (it is then the URL). adnek verifies Google's OIDC token (issuer Google, audience the URL, and the
+  service account's e-mail when one is set) and the package name. Test notifications are confirmed, not counted.
+
+| Notification | adnek event |
+|---|---|
+| App Store `SUBSCRIBED` | `trial_started` for a free trial offer, else `subscription_started` |
+| App Store `DID_RENEW` | `trial_converted` for the first renewal after a free trial, else `subscription_renewed` |
+| App Store `DID_CHANGE_RENEWAL_STATUS` / `AUTO_RENEW_DISABLED` | `subscription_cancelled` (not during a free trial) |
+| App Store `EXPIRED` / `BILLING_RETRY` | `subscription_cancelled` (the payment kept failing) |
+| App Store `REFUND` | `subscription_refunded` |
+| Play `SUBSCRIPTION_PURCHASED` | `subscription_started` |
+| Play `SUBSCRIPTION_RENEWED`, `SUBSCRIPTION_RECOVERED` | `subscription_renewed` |
+| Play `SUBSCRIPTION_CANCELED` | `subscription_cancelled` |
+| Play `SUBSCRIPTION_REVOKED` | `subscription_refunded` |
+
+Other notifications (grace periods, billing retries, price changes, offers, an expiry after a cancellation) change no
+figure and are only confirmed. The events are [subscription events](subscriptions.md) with `plan` = the product id
+and the time of the notification:
+
+- **Amounts.** App Store events carry the transaction's price and currency, and `interval` from the period the
+  transaction covers (none for periods such as six months). **Play notifications carry no amount and no trial flag**:
+  only a purchase token. Play subscriptions therefore count, but their revenue and MRR need the amounts from the app
+  or your backend (the subscription events with `amount`), until adnek reads them from the Play Developer API; a Play
+  free trial counts as a start.
+- **Users.** An App Store event carries the transaction's `appAccountToken` as user id (`uid`, with consent). Set it
+  in the app to the user id you pass to `setUserId`, and only for users who consented: then the store's events join
+  that user's visits (with Privacy › Keep user IDs). Play notifications carry no account id, so they join nobody.
+- **Visits.** The notifications come from the stores' servers, not from a device, so like other backend events they
+  count as one cookieless visitor per day without location or device. In consent mode *required* only App Store
+  events with an `appAccountToken` count.
+- **Duplicates.** Each notification counts once: adnek remembers its id (Apple's `notificationUUID`, Pub/Sub's
+  `messageId`) for 30 days and answers a resent one `200`. When adnek cannot queue the event it answers `503` and the
+  store sends the notification again later. A notification more than 23 hours old counts at the time it arrives.
 
 ## Counting visitors
 
@@ -177,7 +231,7 @@ URLs (Flutter web). For a deep link or campaign, the first screen after it carri
 
 | Type | Payload | Notes |
 |---|---|---|
-| `app_install` | none | Once, on the first launch after an install. Passive: no action, does not change the bounce rate. Send it together with the first event of the launch and with that event's `url` (a deep link's campaign included): an event with a new campaign starts a new visit, so an install sent ahead of the campaign screen would lose its campaign. |
+| `app_install` | optional `props.install_referrer` | Once, on the first launch after an install. Passive: no action, does not change the bounce rate. Send it together with the first event of the launch and with that event's `url` (a deep link's campaign included): an event with a new campaign starts a new visit, so an install sent ahead of the campaign screen would lose its campaign. `props.install_referrer` carries the campaign parameters of the store's install referrer (Android: Google Play's, e.g. `utm_source=newsletter&utm_campaign=spring`): without a campaign in `url` the install, and the visit it starts, take that campaign. Play's value for installs without a campaign link (`utm_source=google-play&utm_medium=organic`) counts as none; the prop is never stored. |
 | `app_update` | `props.prev_version` | On the first launch with a new version. Passive. Sent like `app_install`. |
 | `exception` | `name` = exception type (1–200), `props.message` (≤ 256), `props.fatal` (`"1"` or `"0"`), `stack` (string) | Handled and unhandled errors. An exception is passive: it is no action (no effect on bounces). It joins the visit that is open at its time, or starts one: a crash sent with the next launch (time of the crash) makes its launch a crashed visit even when it is the only event, so crash-free visits and visitors count it. (Website and backend errors never start a visit.) A stack over 16 KiB is cut. adnek groups exceptions by a fingerprint: Android (JVM) traces by the first five frames of the app's own code (class, method and file, never line numbers); other traces by SHA-256 of the type and the first five stack frames (lines such as `#0 …`, `at …` or `0 …`; header lines do not count) without numbers and hex addresses. A non-symbolic Dart frame counts by its `virt` offset, so such traces group per build. |
 

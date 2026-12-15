@@ -35,8 +35,8 @@ Send exactly one paid start per subscription: `subscription_started`, or `trial_
 adnek('event', 'subscription_started', { props: { plan: 'pro', interval: 'month', amount: '9.99', currency: 'EUR' } })
 ```
 
-From your backend (for example from App Store Server Notifications or Google Play real-time developer
-notifications), send the same events to `POST /api/event` with a user agent starting with `adnek-`
+adnek can receive App Store Server Notifications and Google Play real-time developer notifications itself
+([store notifications](mobile-apps.md#store-notifications)). From your own backend, send the same events to `POST /api/event` with a user agent starting with `adnek-`
 ([server-side tracking](server-side.md)). Add the signed-in user's id as `uid` with `consent: true` only when the
 user consented and Privacy › Keep user IDs is on; the report itself needs no identifier.
 

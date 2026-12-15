@@ -18,6 +18,7 @@ sql:
       - internal/storage/postgres/sso.sql
       - internal/storage/postgres/sitekeys.sql
       - internal/storage/postgres/errorgroups.sql
+      - internal/storage/postgres/storenotify.sql
     gen:
       go:
         package: pgdb

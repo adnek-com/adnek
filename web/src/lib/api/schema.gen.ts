@@ -3108,6 +3108,50 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/sites/{id}/store-endpoints": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the store notification endpoints of an app
+         * @description Store notifications (docs/tracking/mobile-apps.md): App Store Server Notifications V2 (apple) and Google Play real-time developer notifications as Pub/Sub push (google) turn subscription changes into adnek's subscription events. Each app has one endpoint per store; its URL holds a secret token, shown only when it is created or replaced.
+         */
+        get: operations["listStoreEndpoints"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sites/{id}/store-endpoints/{store}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Create or change a store notification endpoint
+         * @description Creates the endpoint (with its URL in url) or changes it; new_url replaces the secret token. Omitted fields stay. Store notifications (docs/tracking/mobile-apps.md): App Store Server Notifications V2 (apple) and Google Play real-time developer notifications as Pub/Sub push (google) turn subscription changes into adnek's subscription events. Each app has one endpoint per store; its URL holds a secret token, shown only when it is created or replaced.
+         */
+        put: operations["putStoreEndpoint"];
+        post?: never;
+        /**
+         * Delete a store notification endpoint
+         * @description Its URL stops working at once (404). Store notifications (docs/tracking/mobile-apps.md): App Store Server Notifications V2 (apple) and Google Play real-time developer notifications as Pub/Sub push (google) turn subscription changes into adnek's subscription events. Each app has one endpoint per store; its URL holds a secret token, shown only when it is created or replaced.
+         */
+        delete: operations["deleteStoreEndpoint"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/sites/{id}/subscriptions": {
         parameters: {
             query?: never;
@@ -6796,6 +6840,14 @@ export interface components {
             timezone: string;
             widgets: components["schemas"]["Widget"][];
         };
+        PutStoreEndpointInputBody: {
+            /** @description Process notifications (default true for a new endpoint). */
+            enabled?: boolean;
+            /** @description Replace the URL's secret token: the old URL stops working at once. */
+            new_url?: boolean;
+            /** @description google: the push subscription's service account e-mail; empty: any Google token for the URL. */
+            service_account?: string;
+        };
         Query: {
             /** @description First day of a comparison period, YYYY-MM-DD (with compare_to): the result adds comparison with the same query over that period. */
             compare_from?: string;
@@ -7916,6 +7968,47 @@ export interface components {
             desc?: boolean;
             /** @description A selected metric or dimension id, or date when an interval is set. */
             field: string;
+        };
+        StoreEndpoint: {
+            /** Format: date-time */
+            created_at: string;
+            /** @description Notifications are processed; a turned-off endpoint answers 404. */
+            enabled: boolean;
+            /**
+             * Format: date-time
+             * @description The last verified notification (also tests and sandbox ones); null before the first.
+             */
+            last_received_at: string | null;
+            /** @description google: the service account of the Pub/Sub push subscription; when set, the push token's email must match. Empty: any token of Google for the endpoint URL. */
+            service_account: string;
+            /**
+             * @description apple: App Store Server Notifications V2; google: Google Play real-time developer notifications (Pub/Sub push).
+             * @enum {string}
+             */
+            store: "apple" | "google";
+        };
+        StoreEndpointOutputBody: {
+            /** Format: date-time */
+            created_at: string;
+            /** @description Notifications are processed; a turned-off endpoint answers 404. */
+            enabled: boolean;
+            /**
+             * Format: date-time
+             * @description The last verified notification (also tests and sandbox ones); null before the first.
+             */
+            last_received_at: string | null;
+            /** @description google: the service account of the Pub/Sub push subscription; when set, the push token's email must match. Empty: any token of Google for the endpoint URL. */
+            service_account: string;
+            /**
+             * @description apple: App Store Server Notifications V2; google: Google Play real-time developer notifications (Pub/Sub push).
+             * @enum {string}
+             */
+            store: "apple" | "google";
+            /** @description The endpoint URL with its secret token: only when the endpoint was created or got a new URL; only its hash is stored. */
+            url?: string;
+        };
+        StoreEndpointsOutputBody: {
+            endpoints: components["schemas"]["StoreEndpoint"][];
         };
         Subject: {
             /**
@@ -15841,6 +15934,106 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["SiteSearch"];
                 };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    listStoreEndpoints: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The website, app or group (site id) */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StoreEndpointsOutputBody"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    putStoreEndpoint: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The app (site id) */
+                id: number;
+                store: "apple" | "google";
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PutStoreEndpointInputBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StoreEndpointOutputBody"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    deleteStoreEndpoint: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The app (site id) */
+                id: number;
+                store: "apple" | "google";
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Error */
             default: {

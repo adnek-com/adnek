@@ -110,6 +110,7 @@ var readExcluded = map[string]string{
 	"GET /api/v1/orgs/{id}/notification-recipients":           "member email addresses (recipient picker)",
 	"GET /api/v1/orgs/{id}/deliveries":                        "delivery log with recipient addresses and error texts",
 	"GET /api/v1/sites/{id}/webhooks":                         "webhook endpoints that send data out (config tools, planned)",
+	"GET /api/v1/sites/{id}/store-endpoints":                  "credentials: store notification endpoints (secret URLs)",
 	"GET /api/v1/sites/{id}/tracking-host":                    "tracking host setup (DNS, certificates); update_tracking_config is P3 (T2)",
 	"GET /api/v1/sites/{id}/site-search":                      "site search parameters (a setting): set_site_search shows them in its diff",
 	"POST /api/v1/dashboards/{id}/duplicate":                  "write: copies a dashboard (save_dashboard with the widgets of list_dashboards)",
