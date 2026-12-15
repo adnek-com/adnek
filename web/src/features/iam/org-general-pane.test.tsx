@@ -5,7 +5,7 @@ import {
   createRouter,
   RouterProvider,
 } from '@tanstack/react-router'
-import { render, screen, waitFor } from '@testing-library/react'
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, expect, it, vi } from 'vitest'
 import { SaveBar } from '@/components/settings/save-bar'
@@ -15,7 +15,7 @@ import { OrgGeneralPane } from './org-general-pane'
 
 vi.mock('@/lib/api/client', async (orig) => {
   const m = await orig<typeof import('@/lib/api/client')>()
-  return { ...m, api: { ...m.api, PATCH: vi.fn(), DELETE: vi.fn() } }
+  return { ...m, api: { ...m.api, PATCH: vi.fn(), DELETE: vi.fn(), POST: vi.fn() } }
 })
 vi.mock('@/components/ui/toast', () => ({ toast: vi.fn() }))
 
@@ -27,7 +27,7 @@ globalThis.ResizeObserver ??= class {
 
 const ok = (data?: unknown) => ({ data, response: { ok: true, status: 200 } as Response })
 
-function renderPane(role: string, permissions: string[]) {
+function renderPane(role: string, permissions: string[], trash: unknown[] = []) {
   const qc = new QueryClient({
     defaultOptions: { queries: { staleTime: Number.POSITIVE_INFINITY, retry: false } },
   })
@@ -40,6 +40,7 @@ function renderPane(role: string, permissions: string[]) {
     ],
   })
   qc.setQueryData(['sites'], { sites: [{ id: 1, org_id: 7, name: 'Shop' }] })
+  qc.setQueryData(['org', 7, 'trash'], { sites: trash })
   const root = createRootRoute({
     component: () => (
       <QueryClientProvider client={qc}>
@@ -53,7 +54,49 @@ function renderPane(role: string, permissions: string[]) {
   render(
     <RouterProvider router={createRouter({ routeTree: root, history: createMemoryHistory() })} />,
   )
+  return qc
 }
+
+const TRASHED = {
+  id: 3,
+  org_id: 7,
+  name: 'Old blog',
+  domain: 'blog.acme.example',
+  kind: 'website',
+  deleted_at: '2026-12-10T09:00:00Z',
+  purge_at: '2027-01-09T09:00:00Z',
+}
+
+it('lists the trash for sites:delete and restores a website', async () => {
+  const user = userEvent.setup()
+  vi.mocked(api.POST).mockResolvedValue({ response: { ok: true, status: 204 } } as never)
+  const qc = renderPane('admin', ['org:read', 'org:manage', 'sites:delete'], [TRASHED])
+  const trash = await screen.findByRole('region', { name: 'Trash' })
+  expect(within(trash).getByText('Old blog')).toBeInTheDocument()
+  expect(within(trash).getByText('Website · blog.acme.example')).toBeInTheDocument()
+  expect(
+    within(trash).getByText('Deleted on Dec 10, 2026, deleted for good on Jan 9, 2027'),
+  ).toBeInTheDocument()
+  const refetch = vi.spyOn(qc, 'invalidateQueries')
+  await user.click(within(trash).getByRole('button', { name: 'Restore' }))
+  await waitFor(() =>
+    expect(api.POST).toHaveBeenCalledWith('/api/v1/orgs/{org_id}/trash/{id}/restore', {
+      params: { path: { org_id: 7, id: 3 } },
+    }),
+  )
+  expect(refetch).toHaveBeenCalledWith({ queryKey: ['sites'] })
+  expect(refetch).toHaveBeenCalledWith({ queryKey: ['org', 7, 'trash'] })
+})
+
+it('hides an empty trash, and the trash without sites:delete', async () => {
+  renderPane('admin', ['org:read', 'org:manage', 'sites:delete'])
+  expect(await screen.findByRole('textbox', { name: 'Name' })).toBeInTheDocument()
+  expect(screen.queryByRole('region', { name: 'Trash' })).toBeNull()
+  cleanup()
+  renderPane('viewer', ['org:read'], [TRASHED])
+  expect(await screen.findByText('Acme')).toBeInTheDocument()
+  expect(screen.queryByText('Old blog')).toBeNull()
+})
 
 beforeEach(() => {
   vi.clearAllMocks()

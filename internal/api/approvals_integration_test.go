@@ -19,6 +19,7 @@ import (
 	"github.com/adnek-com/adnek/internal/authz"
 	"github.com/adnek-com/adnek/internal/iam"
 	"github.com/adnek-com/adnek/internal/mcpserver"
+	"github.com/adnek-com/adnek/internal/notify"
 	"github.com/adnek-com/adnek/internal/semantic"
 	"github.com/adnek-com/adnek/internal/storage/postgres"
 )
@@ -56,8 +57,13 @@ func internalAPI(db *postgres.DB, svc *iam.Service) http.Handler {
 	internal := http.NewServeMux()
 	api.Register(internal, api.Options{Sites: db, IAM: svc, Audit: &audit.Writer{Store: db}, BaseURL: "https://adnek.test",
 		Goals: db, Segments: db, SiteWriter: db, CustomReports: db, Privacy: db, Catalog: semantic.DefaultCatalog(),
-		Dashboards: db, Funnels: db, CalcMetrics: db, Tracking: db, SiteKeys: db})
+		Dashboards: db, Funnels: db, CalcMetrics: db, Tracking: db, SiteKeys: db, Notify: notifier(db)})
 	return internal
+}
+
+// notifier is the notifications service of the tests (alerts, reports, channels, webhooks): no sending, no sealer.
+func notifier(db *postgres.DB) *notify.Service {
+	return &notify.Service{Store: db, Events: db, Sites: db, Users: db, Catalog: semantic.DefaultCatalog()}
 }
 
 // replanOptions are the stores the write tools plan with (the MCP server's, and api.Options.Replan's).

@@ -62,20 +62,20 @@ WHERE org_id = sqlc.arg(org_id) AND id = sqlc.arg(id);
 DELETE FROM annotations WHERE org_id = $1 AND id = $2;
 
 -- Groups (kind group): the groups among ids (or of an org) with their members. The automatic group (all_sites) has
--- every website and app of its org, resolved here.
+-- every website and app of its org, resolved here. Members in the trash are left out (they come back on restore).
 -- name: GroupsByIDs :many
 SELECT s.id, CASE WHEN s.all_sites
-    THEN coalesce((SELECT array_agg(m.id ORDER BY m.id) FROM sites m WHERE m.org_id = s.org_id AND m.kind <> 'group'), '{}')
-    ELSE coalesce(array_agg(r.site_id ORDER BY r.site_id) FILTER (WHERE r.site_id IS NOT NULL), '{}') END::int[] AS members
-FROM sites s LEFT JOIN group_sites r ON r.group_id = s.id
+    THEN coalesce((SELECT array_agg(m.id ORDER BY m.id) FROM sites m WHERE m.org_id = s.org_id AND m.kind <> 'group' AND m.deleted_at IS NULL), '{}')
+    ELSE coalesce(array_agg(r.site_id ORDER BY r.site_id) FILTER (WHERE m.id IS NOT NULL), '{}') END::int[] AS members
+FROM sites s LEFT JOIN group_sites r ON r.group_id = s.id LEFT JOIN sites m ON m.id = r.site_id AND m.deleted_at IS NULL
 WHERE s.id = ANY(sqlc.arg(ids)::int[]) AND s.kind = 'group'
 GROUP BY s.id;
 
 -- name: GroupsByOrg :many
 SELECT s.id, CASE WHEN s.all_sites
-    THEN coalesce((SELECT array_agg(m.id ORDER BY m.id) FROM sites m WHERE m.org_id = s.org_id AND m.kind <> 'group'), '{}')
-    ELSE coalesce(array_agg(r.site_id ORDER BY r.site_id) FILTER (WHERE r.site_id IS NOT NULL), '{}') END::int[] AS members
-FROM sites s LEFT JOIN group_sites r ON r.group_id = s.id
+    THEN coalesce((SELECT array_agg(m.id ORDER BY m.id) FROM sites m WHERE m.org_id = s.org_id AND m.kind <> 'group' AND m.deleted_at IS NULL), '{}')
+    ELSE coalesce(array_agg(r.site_id ORDER BY r.site_id) FILTER (WHERE m.id IS NOT NULL), '{}') END::int[] AS members
+FROM sites s LEFT JOIN group_sites r ON r.group_id = s.id LEFT JOIN sites m ON m.id = r.site_id AND m.deleted_at IS NULL
 WHERE s.org_id = $1 AND s.kind = 'group'
 GROUP BY s.id;
 

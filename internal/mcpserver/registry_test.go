@@ -42,8 +42,10 @@ func TestRegistry(t *testing.T) {
 			t.Errorf("%s: write tool without the write machinery (or a read tool with it)", s.Name)
 		}
 		a := s.Annotations
-		if a.OpenWorldHint == nil || *a.OpenWorldHint { // nothing reaches outside this adnek instance yet
-			t.Errorf("%s: openWorldHint must be false", s.Name)
+		// Only alerts, scheduled reports and webhooks reach outside this adnek instance, and only after a person's approval
+		// (concept §3 principle 4): open world means tier T2 with alerts:write.
+		if a.OpenWorldHint == nil || *a.OpenWorldHint && (s.Tier != T2 || s.Perm != authz.AlertsWrite || !s.write()) {
+			t.Errorf("%s: openWorldHint %v with tier %d and %s", s.Name, a.OpenWorldHint != nil && *a.OpenWorldHint, s.Tier, s.Perm)
 		}
 		if a.ReadOnlyHint && (!a.IdempotentHint || a.DestructiveHint != nil) {
 			t.Errorf("%s: a read tool is idempotent and has no destructiveHint", s.Name)

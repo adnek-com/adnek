@@ -248,7 +248,14 @@ export const SETTINGS_PANES: SettingsPane[] = [
     group: 'org',
     template: 'form',
     model: 'server',
-    keywords: ['Organization', 'Organization name', 'Rename organization', 'Delete organization'],
+    keywords: [
+      'Organization',
+      'Organization name',
+      'Rename organization',
+      'Delete organization',
+      'Trash',
+      'Restore website',
+    ],
     perm: 'org:read',
   },
   {

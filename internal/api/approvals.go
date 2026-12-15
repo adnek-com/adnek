@@ -84,6 +84,20 @@ type Approval struct {
 	DecidedAt   *time.Time          `json:"decided_at,omitempty"`
 	DecidedBy   int64               `json:"decided_by,omitempty"`
 	CanDecide   bool                `json:"can_decide" doc:"You are the person this approval waits for."`
+	StepUp      bool                `json:"step_up" doc:"Approving needs a recent sign-in: a change deletes something or creates a secret."`
+	// IngestToken carries the secret of a request_ingest_token change, in the answer of approveApproval only.
+	IngestToken *IngestTokenSecret `json:"ingest_token,omitempty" doc:"Only in the answer of approveApproval, once: the ingest token that was created. adnek stores no copy, and the requesting client never sees it."`
+}
+
+// IngestTokenSecret is a new ingest token as its approver sees it, once.
+type IngestTokenSecret struct {
+	ID               int64      `json:"id"`
+	ServiceAccountID int64      `json:"service_account_id"`
+	Name             string     `json:"name"`
+	SiteID           uint32     `json:"site_id"`
+	EnvVar           string     `json:"env_var" doc:"The environment variable the requesting client's code reads it from, e.g. in .env."`
+	Token            string     `json:"token" doc:"The secret (adks_…); shown only now."`
+	ExpiresAt        *time.Time `json:"expires_at,omitempty"`
 }
 
 // ApprovalsOutput lists approvals.
@@ -129,7 +143,8 @@ const approvalsDescription = "MCP changes that need a human (MCP concept: tier T
 	"agents' proposals wait here until the person they wait for approves or denies them: the user of an OAuth grant or " +
 	"personal token, the supervisor or an owner for a service account. Approving runs the changes at once with the " +
 	"rights of both the approver and the requester, after planning each again: one that would now change something else " +
-	"(changed since it was requested) is marked stale and nothing runs. Deletions need a recent sign-in. Open approvals expire (10 minutes " +
+	"(changed since it was requested) is marked stale and nothing runs. Deletions and secrets (ingest tokens) need a recent sign-in; " +
+	"an ingest token's secret is in the answer of approveApproval only, once. Open approvals expire (10 minutes " +
 	"for people in a chat, 24 hours for service accounts, 7 days for proposals)."
 
 func registerApprovals(api huma.API, h *handlers) {
@@ -207,7 +222,7 @@ func registerApprovals(api huma.API, h *handlers) {
 	huma.Register(api, op(huma.Operation{
 		OperationID: "approveApproval", Method: http.MethodPost, Path: "/api/v1/approvals/{id}/approve",
 		Summary: "Approve and run", Description: "Runs the changes now and returns the approval with the outcome of each (status " +
-			"approved) or the first error (status failed). 401 reauth_required for deletions without a recent sign-in; 409 stale when a " +
+			"approved) or the first error (status failed). 401 reauth_required for deletions and ingest tokens without a recent sign-in; 409 stale when a " +
 			"change no longer plans as requested (the approval is closed), agent_unsupervised or requester_gone. " +
 			approvalsDescription, Tags: []string{"approvals"},
 	}, permAccount, true), func(ctx context.Context, in *ApprovalInput) (*ApprovalOutput, error) {
@@ -215,11 +230,13 @@ func registerApprovals(api huma.API, h *handlers) {
 		if err != nil {
 			return nil, err
 		}
-		a, err = h.approve(ctx, p, a)
+		a, secret, err := h.approve(ctx, p, a)
 		if err != nil {
 			return nil, err
 		}
-		return &ApprovalOutput{Body: h.approvalView(ctx, p, a)}, nil
+		out := &ApprovalOutput{Body: h.approvalView(ctx, p, a)}
+		out.Body.IngestToken = secret
+		return out, nil
 	})
 
 	huma.Register(api, op(huma.Operation{
@@ -348,15 +365,22 @@ func (h *handlers) mayDecide(ctx context.Context, p authz.Principal, a approval.
 	return approval.MayDecide(a, p, acc)
 }
 
-// approve runs an open approval for approver p: the requester's current rights and p's together (authz Agent).
-func (h *handlers) approve(ctx context.Context, p authz.Principal, a approval.Approval) (approval.Approval, error) {
+// approve runs an open approval for approver p: the requester's current rights and p's together (authz Agent). The
+// secret of an ingest token it created comes back separately, for this answer only.
+func (h *handlers) approve(ctx context.Context, p authz.Principal, a approval.Approval) (approval.Approval, *IngestTokenSecret, error) {
+	var secret *IngestTokenSecret
+	a, err := h.approveRun(ctx, p, a, &secret)
+	return a, secret, err
+}
+
+func (h *handlers) approveRun(ctx context.Context, p authz.Principal, a approval.Approval, secret **IngestTokenSecret) (approval.Approval, error) {
 	if a.Status != approval.Open {
 		return a, approvalError(ctx, approval.ErrDecided)
 	}
 	if !h.mayDecide(ctx, p, a) {
 		return a, problem(http.StatusForbidden, authz.ReasonRole, "this approval waits for someone else")
 	}
-	if a.Destructive && time.Since(p.AuthTime) > authz.StepUpMaxAge { // deletions: a fresh sign-in (concept §6.7)
+	if a.StepUp() && time.Since(p.AuthTime) > authz.StepUpMaxAge { // deletions and secrets: a fresh sign-in (concept §6.7)
 		return a, decisionError(authz.Decision{Outcome: authz.ReauthRequired, Reason: authz.ReasonReauth, Method: "any"})
 	}
 	if h.o.Requesters == nil || len(a.Changes) > 0 && h.o.Replan == nil {
@@ -388,6 +412,11 @@ func (h *handlers) approve(ctx context.Context, p authz.Principal, a approval.Ap
 			}
 			return a, problem(http.StatusForbidden, d.Reason, who+" may not "+c.Tool+" ("+string(c.Perm)+"); deny it")
 		}
+		// An ingest token is created by the approver alone (the service-token flow: session, fresh sign-in); the
+		// requester never holds ingest:write or service_accounts:manage.
+		if d := authz.Decide(p, authz.ServiceAccountsManage, authz.Org(a.OrgID), authz.Sensitive); c.IngestToken != nil && !d.Allowed() {
+			return a, decisionError(d)
+		}
 	}
 	// Every change is planned again, now, as both: it runs only if it still changes exactly what the approver sees.
 	// A change made in between (an excluded parameter, a goal edited in the UI) would otherwise be overwritten by the
@@ -409,7 +438,7 @@ func (h *handlers) approve(ctx context.Context, p authz.Principal, a approval.Ap
 		return a, approvalError(ctx, err)
 	}
 	ctx = context.WithoutCancel(ctx) // decided: the changes run to the end even if the browser goes away
-	items, failure := h.runChanges(ctx, run, changes)
+	items, failure := h.runChanges(ctx, run, a.OrgID, changes, secret)
 	a.Status, a.Error = approval.Approved, failure
 	if failure != "" {
 		a.Status = approval.Failed
@@ -425,12 +454,21 @@ func (h *handlers) approve(ctx context.Context, p authz.Principal, a approval.Ap
 // runChanges runs approved changes in order as run and stops at the first failure: one item per change (done,
 // failed or not_run, as apply_config_plan reports them) and the failure's text. A change of several requests that
 // fails part-way says which ran (approval.Change.Partly).
-func (h *handlers) runChanges(ctx context.Context, run authz.Principal, changes []approval.Change) ([]approval.Item, string) {
+func (h *handlers) runChanges(ctx context.Context, run authz.Principal, orgID uint32, changes []approval.Change, secret **IngestTokenSecret) ([]approval.Item, string) {
 	items := make([]approval.Item, len(changes))
 	failure := ""
 	for i, c := range changes {
 		items[i] = approval.Item{Tool: c.Tool, Status: approval.ItemNotRun}
 		if failure != "" {
+			continue
+		}
+		if c.IngestToken != nil {
+			res, err := h.createIngestToken(ctx, run, orgID, *c.IngestToken, secret)
+			items[i].Status, items[i].Result = approval.ItemDone, res
+			if err != nil {
+				items[i].Status, items[i].Result, items[i].Error = approval.ItemFailed, nil, err.Error()
+				failure = c.Tool + ": " + err.Error()
+			}
 			continue
 		}
 		var last json.RawMessage
@@ -503,7 +541,7 @@ func approvalError(ctx context.Context, err error) error {
 // approvalView is a as the API shows it to p.
 func (h *handlers) approvalView(ctx context.Context, p authz.Principal, a approval.Approval) Approval {
 	v := Approval{ID: a.ID, OrgID: a.OrgID, Kind: a.Kind, Status: a.Status, Title: a.Title, Rationale: a.Rationale,
-		Evidence: a.Evidence, Changes: make([]ApprovalChange, len(a.Changes)), Destructive: a.Destructive, Result: a.Result,
+		Evidence: a.Evidence, Changes: make([]ApprovalChange, len(a.Changes)), Destructive: a.Destructive, StepUp: a.StepUp(), Result: a.Result,
 		Error: a.Error, CreatedAt: a.CreatedAt, ExpiresAt: a.ExpiresAt, DecidedAt: a.DecidedAt, DecidedBy: a.DecidedBy,
 		Requester: ApprovalRequester{CredentialType: string(a.CredType), CredentialID: a.CredID, UserID: a.UserID,
 			ServiceAccountID: a.ServiceAccountID, Name: a.ClientID}}

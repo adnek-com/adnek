@@ -27,8 +27,10 @@ type fakeSites map[uint32]sites.Site
 
 func (f fakeSites) Lookup(_ context.Context, id uint32) (sites.Site, bool) {
 	s, ok := f[id]
-	return s, ok
+	return s, ok && !s.Trashed
 }
+
+func (f fakeSites) Trashed(id uint32) bool { return f[id].Trashed }
 
 type fakeSalts struct {
 	mu    sync.Mutex
@@ -85,7 +87,8 @@ func newHarness(t *testing.T) *harness {
 		now: time.Date(2026, 3, 4, 10, 0, 0, 0, time.UTC)}
 	New(Options{
 		Sites: fakeSites{1: {ID: 1, OrgID: 9, Domain: "shop.de", Privacy: &harnessPrivacy}, 2: {ID: 2, OrgID: 9},
-			3: {ID: 3, OrgID: 9, Domain: "www.example.org", TrackingHost: "analytics.example.org", TrackingHostStrict: true}},
+			3: {ID: 3, OrgID: 9, Domain: "www.example.org", TrackingHost: "analytics.example.org", TrackingHostStrict: true},
+			4: {ID: 4, OrgID: 9, Trashed: true}},
 		Salts:          h.salts,
 		Publisher:      h.pub,
 		TrustedProxies: []netip.Prefix{netip.MustParsePrefix("10.0.0.0/8")},

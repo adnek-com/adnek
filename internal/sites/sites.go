@@ -49,6 +49,23 @@ type Site struct {
 	// Identity is the cross-site visitor identity that applies to the site (groups.go, AttachCrossSite); loaded for
 	// the registry only. nil: the org's setting is off, the site is not included, or a compliance preset pauses it.
 	Identity *CrossSiteIdentity `json:"-"`
+	// Trashed marks a site in the trash among the registry's loaded sites (only ID and OrgID are set): the registry
+	// keeps it out of every lookup and the collector drops its events (reason site_deleted).
+	Trashed bool `json:"-"`
+}
+
+// TrashRetention is how long a deleted site stays in the trash, restorable, before it and its data are deleted for good.
+const TrashRetention = 30 * 24 * time.Hour
+
+// TrashedSite is a site in the trash.
+type TrashedSite struct {
+	ID        uint32    `json:"id"`
+	OrgID     uint32    `json:"org_id"`
+	Name      string    `json:"name"`
+	Domain    string    `json:"domain"`
+	Kind      string    `json:"kind" enum:"website,app,group"`
+	DeletedAt time.Time `json:"deleted_at"`
+	PurgeAt   time.Time `json:"purge_at" doc:"When it and all its data are deleted for good, unless restored before."`
 }
 
 // locations caches time.LoadLocation by zone name (it parses the zone data on every call).
@@ -157,12 +174,13 @@ type Registry struct {
 	interval time.Duration
 	log      *slog.Logger
 
-	mu     sync.RWMutex
-	byID   map[uint32]Site
-	byOrg  map[uint32][]Site // the sites of byID by org
-	hosts  map[string]uint32 // tracking host -> org id (one org per host, enforced by the database)
-	creds  Credentials       // keys.go
-	loaded bool
+	mu      sync.RWMutex
+	byID    map[uint32]Site
+	byOrg   map[uint32][]Site // the sites of byID by org
+	hosts   map[string]uint32 // tracking host -> org id (one org per host, enforced by the database)
+	trashed map[uint32]bool   // sites in the trash (Site.Trashed): never looked up, their events are dropped
+	creds   Credentials       // keys.go
+	loaded  bool
 
 	loadCreds   CredentialLoader // nil: no ingest credentials
 	recordUsage UsageRecorder
@@ -193,7 +211,12 @@ func (r *Registry) Refresh(ctx context.Context) error {
 	m := make(map[uint32]Site, len(list))
 	hosts := map[string]uint32{}
 	byOrg := map[uint32][]Site{}
+	trashed := map[uint32]bool{}
 	for _, s := range list {
+		if s.Trashed {
+			trashed[s.ID] = true
+			continue
+		}
 		m[s.ID] = s
 		byOrg[s.OrgID] = append(byOrg[s.OrgID], s)
 		if s.TrackingHost != "" {
@@ -202,12 +225,13 @@ func (r *Registry) Refresh(ctx context.Context) error {
 	}
 	var creds Credentials
 	if r.loadCreds != nil {
+		// Trashed sites included: their ingest tokens stay valid, so their events are dropped (site_deleted), not refused.
 		if creds, err = r.loadCreds(ctx, list); err != nil {
 			return err
 		}
 	}
 	r.mu.Lock()
-	r.byID, r.byOrg, r.hosts, r.creds, r.loaded = m, byOrg, hosts, creds, true
+	r.byID, r.byOrg, r.hosts, r.trashed, r.creds, r.loaded = m, byOrg, hosts, trashed, creds, true
 	r.mu.Unlock()
 	r.unknown.forget(creds)
 	return nil
@@ -237,6 +261,13 @@ func (r *Registry) Get(id uint32) (Site, bool) {
 	defer r.mu.RUnlock()
 	s, ok := r.byID[id]
 	return s, ok
+}
+
+// Trashed reports whether site id is in the trash (as of the last refresh).
+func (r *Registry) Trashed(id uint32) bool {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	return r.trashed[id]
 }
 
 // Lookup is Get, but on a miss it reloads the sites first, so a site created since the last periodic

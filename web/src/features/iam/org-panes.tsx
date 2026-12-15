@@ -2409,6 +2409,7 @@ const MCP_AREAS = [
   { id: 'visitors', perms: ['visits:read'] },
   { id: 'config', perms: ['config:write'] },
   { id: 'sites', perms: ['sites:create', 'sites:manage'] },
+  { id: 'delete', perms: ['sites:delete'] },
   { id: 'alerts', perms: ['alerts:write'] },
   { id: 'org', perms: ['members:read', 'audit:read'] },
 ] as const
@@ -2432,6 +2433,12 @@ function McpCeiling({
     ],
     config: [t('Configuration'), t('Goals, funnels, segments, dashboards and annotations.')],
     sites: [t('Set up websites'), t('Add websites and apps and change their settings.')],
+    delete: [
+      t('Delete websites'),
+      t(
+        'Move websites and apps to the trash (restorable for 30 days), always after an approval in adnek.',
+      ),
+    ],
     alerts: [t('Alerts & webhooks'), t('Alerts, scheduled reports and webhooks send data out.')],
     org: [t('Organization state'), t('Members and the audit log.')],
   }

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -71,6 +72,66 @@ func (db *DB) DeleteSite(ctx context.Context, orgID, siteID uint32) error {
 		return sites.ErrSiteNotFound
 	}
 	return nil
+}
+
+// TrashSite moves site siteID of org orgID to the trash (00118): hidden everywhere until RestoreSite or the purge.
+// Returns sites.ErrSiteNotFound for unknown, already trashed and automatic group sites.
+func (db *DB) TrashSite(ctx context.Context, orgID, siteID uint32) error {
+	return db.siteRows(ctx, orgID, siteID, db.q.TrashSite)
+}
+
+// RestoreSite takes site siteID of org orgID out of the trash. Returns sites.ErrSiteNotFound when it is not there.
+func (db *DB) RestoreSite(ctx context.Context, orgID, siteID uint32) error {
+	return db.siteRows(ctx, orgID, siteID, func(ctx context.Context, a pgdb.TrashSiteParams) (int64, error) {
+		return db.q.RestoreSite(ctx, pgdb.RestoreSiteParams(a))
+	})
+}
+
+func (db *DB) siteRows(ctx context.Context, orgID, siteID uint32, f func(context.Context, pgdb.TrashSiteParams) (int64, error)) error {
+	oid, sid, err := ids(orgID, siteID)
+	if err != nil {
+		return sites.ErrSiteNotFound
+	}
+	n, err := f(ctx, pgdb.TrashSiteParams{OrgID: oid, ID: sid})
+	if err != nil {
+		return fmt.Errorf("site trash: %w", err)
+	}
+	if n == 0 {
+		return sites.ErrSiteNotFound
+	}
+	return nil
+}
+
+// TrashedSites lists the trashed sites of org orgID, newest first.
+func (db *DB) TrashedSites(ctx context.Context, orgID uint32) ([]sites.TrashedSite, error) {
+	oid, err := dbID(orgID)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := db.q.TrashedSites(ctx, oid)
+	if err != nil {
+		return nil, fmt.Errorf("trashed sites: %w", err)
+	}
+	out := make([]sites.TrashedSite, len(rows))
+	for i, r := range rows {
+		out[i] = sites.TrashedSite{ID: uint32(r.ID), OrgID: uint32(r.OrgID), Name: r.Name, Domain: r.Domain, Kind: r.Kind, //nolint:gosec // G115: ids are positive
+			DeletedAt: r.DeletedAt, PurgeAt: r.DeletedAt.Add(sites.TrashRetention)}
+	}
+	return out, nil
+}
+
+// PurgeTrashedSites deletes the sites trashed before cutoff for good (their events are queued for deletion by the
+// pending_site_deletions trigger) and returns them.
+func (db *DB) PurgeTrashedSites(ctx context.Context, cutoff time.Time) ([]sites.Site, error) {
+	rows, err := db.q.PurgeTrashedSites(ctx, cutoff)
+	if err != nil {
+		return nil, fmt.Errorf("purge trashed sites: %w", err)
+	}
+	out := make([]sites.Site, len(rows))
+	for i, r := range rows {
+		out[i] = sites.Site{ID: uint32(r.ID), OrgID: uint32(r.OrgID), Name: r.Name} //nolint:gosec // G115: ids are positive
+	}
+	return out, nil
 }
 
 // siteWriteErr maps the unique domain index to sites.ErrSiteExists, the tracking host exclusion constraint to

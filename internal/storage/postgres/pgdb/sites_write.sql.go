@@ -7,6 +7,7 @@ package pgdb
 
 import (
 	"context"
+	"time"
 )
 
 const deleteSite = `-- name: DeleteSite :execrows
@@ -24,6 +25,143 @@ func (q *Queries) DeleteSite(ctx context.Context, arg DeleteSiteParams) (int64, 
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const purgeTrashedSites = `-- name: PurgeTrashedSites :many
+DELETE FROM sites WHERE deleted_at < $1::timestamptz RETURNING id, org_id, name
+`
+
+type PurgeTrashedSitesRow struct {
+	ID    int32
+	OrgID int32
+	Name  string
+}
+
+// PurgeTrashedSites deletes the sites trashed before cutoff; the pending_site_deletions trigger queues their events.
+func (q *Queries) PurgeTrashedSites(ctx context.Context, cutoff time.Time) ([]PurgeTrashedSitesRow, error) {
+	rows, err := q.db.Query(ctx, purgeTrashedSites, cutoff)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []PurgeTrashedSitesRow
+	for rows.Next() {
+		var i PurgeTrashedSitesRow
+		if err := rows.Scan(&i.ID, &i.OrgID, &i.Name); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const restoreSite = `-- name: RestoreSite :execrows
+UPDATE sites SET deleted_at = NULL WHERE org_id = $1 AND id = $2 AND deleted_at IS NOT NULL
+`
+
+type RestoreSiteParams struct {
+	OrgID int32
+	ID    int32
+}
+
+func (q *Queries) RestoreSite(ctx context.Context, arg RestoreSiteParams) (int64, error) {
+	result, err := q.db.Exec(ctx, restoreSite, arg.OrgID, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const trashSite = `-- name: TrashSite :execrows
+UPDATE sites SET deleted_at = now() WHERE org_id = $1 AND id = $2 AND deleted_at IS NULL AND NOT all_sites
+`
+
+type TrashSiteParams struct {
+	OrgID int32
+	ID    int32
+}
+
+// Site trash (00118): a trashed site is hidden everywhere until it is restored or purged.
+func (q *Queries) TrashSite(ctx context.Context, arg TrashSiteParams) (int64, error) {
+	result, err := q.db.Exec(ctx, trashSite, arg.OrgID, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const trashedSiteIDs = `-- name: TrashedSiteIDs :many
+SELECT id, org_id FROM sites WHERE deleted_at IS NOT NULL ORDER BY id
+`
+
+type TrashedSiteIDsRow struct {
+	ID    int32
+	OrgID int32
+}
+
+// TrashedSiteIDs lists every trashed site (the collector drops their events with reason site_deleted).
+func (q *Queries) TrashedSiteIDs(ctx context.Context) ([]TrashedSiteIDsRow, error) {
+	rows, err := q.db.Query(ctx, trashedSiteIDs)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []TrashedSiteIDsRow
+	for rows.Next() {
+		var i TrashedSiteIDsRow
+		if err := rows.Scan(&i.ID, &i.OrgID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const trashedSites = `-- name: TrashedSites :many
+SELECT id, org_id, name, domain, kind, deleted_at::timestamptz AS deleted_at FROM sites
+WHERE org_id = $1 AND deleted_at IS NOT NULL ORDER BY deleted_at DESC, id
+`
+
+type TrashedSitesRow struct {
+	ID        int32
+	OrgID     int32
+	Name      string
+	Domain    string
+	Kind      string
+	DeletedAt time.Time
+}
+
+func (q *Queries) TrashedSites(ctx context.Context, orgID int32) ([]TrashedSitesRow, error) {
+	rows, err := q.db.Query(ctx, trashedSites, orgID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []TrashedSitesRow
+	for rows.Next() {
+		var i TrashedSitesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.OrgID,
+			&i.Name,
+			&i.Domain,
+			&i.Kind,
+			&i.DeletedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const updateSite = `-- name: UpdateSite :one

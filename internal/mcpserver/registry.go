@@ -76,7 +76,10 @@ type ToolSpec struct {
 	// anyOf (apply_config_plan, set in init): the tool is usable with any of these permissions instead of Perm alone;
 	// each change it makes still needs its own.
 	anyOf []authz.Permission
-	bind  binder
+	// single: only as its own call, never a step of apply_config_plan or a change of propose (request_ingest_token:
+	// one approval creates one secret, shown once).
+	single bool
+	bind   binder
 }
 
 // write reports whether the tool changes data.
@@ -159,6 +162,8 @@ var (
 	// replaces sets a whole value (the same call twice changes nothing more); deletes removes an object.
 	replaces = mcp.ToolAnnotations{DestructiveHint: &open, IdempotentHint: true, OpenWorldHint: &closed}
 	deletes  = replaces
+	// sendsOut configures or sends messages to destinations outside adnek (email, Slack, Teams, webhooks): open world.
+	sendsOut = mcp.ToolAnnotations{DestructiveHint: &open, OpenWorldHint: &open}
 )
 
 const (
@@ -466,6 +471,57 @@ var registry = []*ToolSpec{
 		Class: ClassAggregate, Toolset: ToolsetConfig, Tier: T1, Annotations: overwrites, Phase: "P2",
 		Trusted: writeResultTrusted, Untrusted: writeResultUntrusted,
 		Offered: writable, bind: bindWrite(planConfig)},
+	// P3 data collection (privacytools.go): privacy tighten T1 / shorten retention T2 / loosen refused, tracking
+	// configuration T2, ingest tokens T2 (the secret only on adnek's approval page), delete_site T2 to the trash.
+	{Name: "update_privacy", Title: "Tighten privacy settings", Description: updatePrivacyDescription, Perm: authz.SitesManage,
+		Class: ClassAggregate, Toolset: ToolsetTracking, Tier: T1, Annotations: replaces, Phase: "P3", // T2 when it shortens the retention
+		Trusted: writeResultTrusted, Untrusted: writeResultUntrusted,
+		Offered: writable, bind: bindWrite(planPrivacy)},
+	{Name: "update_tracking_config", Title: "Change data collection", Description: updateTrackingDescription, Perm: authz.SitesManage,
+		Class: ClassAggregate, Toolset: ToolsetTracking, Tier: T2, Annotations: replaces, Phase: "P3",
+		Trusted: writeResultTrusted, Untrusted: writeResultUntrusted,
+		Offered: writable, bind: bindWrite(planTracking)},
+	{Name: "request_ingest_token", Title: "Ask for a server-side tracking token", Description: requestIngestTokenDescription,
+		Perm: authz.SitesManage, Class: ClassAggregate, Toolset: ToolsetTracking, Tier: T2, Annotations: createOnly, Phase: "P3",
+		Trusted: writeResultTrusted, Untrusted: writeResultUntrusted, single: true,
+		Offered: writable, bind: bindWrite(planIngestToken)},
+	{Name: "delete_site", Title: "Delete a website or app (to the trash)", Description: deleteSiteDescription, Perm: authz.SitesDelete,
+		Class: ClassAggregate, Toolset: ToolsetTracking, Tier: T2, Annotations: deletes, Phase: "P3",
+		Trusted: writeResultTrusted, Untrusted: writeResultUntrusted,
+		Offered: writable, bind: bindWrite(planDeleteSite)},
+	// P3 outbound (outbound.go): everything that can send data out is T2 and goes to existing, verified destinations only.
+	{Name: "list_notification_targets", Title: "Verified notification destinations", Description: listTargetsDescription,
+		Perm: authz.AlertsWrite, Class: ClassAggregate, Toolset: ToolsetConfig, Annotations: readOnly, Phase: "P3",
+		Untrusted: []string{"members.name", "channels.name"}, Trusted: []string{"channels.kind", "settings_url"},
+		Offered: writable, bind: bind(tools.listNotificationTargets)},
+	{Name: "save_alert", Title: "Save an alert", Description: saveAlertDescription, Perm: authz.AlertsWrite,
+		Class: ClassAggregate, Toolset: ToolsetConfig, Tier: T2, Annotations: sendsOut, Phase: "P3",
+		Trusted: writeResultTrusted, Untrusted: writeResultUntrusted,
+		Offered: writable, bind: bindWrite(planAlert)},
+	{Name: "delete_alert", Title: "Delete an alert", Description: deleteAlertDescription, Perm: authz.AlertsWrite,
+		Class: ClassAggregate, Toolset: ToolsetConfig, Tier: T2, Annotations: deletes, Phase: "P3",
+		Trusted: writeResultTrusted, Untrusted: writeResultUntrusted,
+		Offered: writable, bind: bindWrite(planDeleteAlert)},
+	{Name: "save_scheduled_report", Title: "Save a scheduled report", Description: saveReportsDescription, Perm: authz.AlertsWrite,
+		Class: ClassAggregate, Toolset: ToolsetConfig, Tier: T2, Annotations: sendsOut, Phase: "P3",
+		Trusted: writeResultTrusted, Untrusted: writeResultUntrusted,
+		Offered: writable, bind: bindWrite(planScheduledReport)},
+	{Name: "delete_scheduled_report", Title: "Delete a scheduled report", Description: deleteScheduledDescription, Perm: authz.AlertsWrite,
+		Class: ClassAggregate, Toolset: ToolsetConfig, Tier: T2, Annotations: deletes, Phase: "P3",
+		Trusted: writeResultTrusted, Untrusted: writeResultUntrusted,
+		Offered: writable, bind: bindWrite(planDeleteScheduledReport)},
+	{Name: "save_webhook", Title: "Save an event webhook", Description: saveWebhookDescription, Perm: authz.AlertsWrite,
+		Class: ClassAggregate, Toolset: ToolsetConfig, Tier: T2, Annotations: sendsOut, Phase: "P3",
+		Trusted: writeResultTrusted, Untrusted: writeResultUntrusted,
+		Offered: writable, bind: bindWrite(planWebhook)},
+	{Name: "delete_webhook", Title: "Delete an event webhook", Description: deleteWebhookDescription, Perm: authz.AlertsWrite,
+		Class: ClassAggregate, Toolset: ToolsetConfig, Tier: T2, Annotations: deletes, Phase: "P3",
+		Trusted: writeResultTrusted, Untrusted: writeResultUntrusted,
+		Offered: writable, bind: bindWrite(planDeleteWebhook)},
+	{Name: "send_test_notification", Title: "Send a test notification", Description: sendTestDescription, Perm: authz.AlertsWrite,
+		Class: ClassAggregate, Toolset: ToolsetConfig, Tier: T2, Annotations: sendsOut, Phase: "P3",
+		Trusted: writeResultTrusted, Untrusted: writeResultUntrusted,
+		Offered: writable, bind: bindWrite(planSendTest)},
 	{Name: "list_members", Title: "List members", Description: listMembersDescription, Perm: authz.MembersRead,
 		Class: ClassAggregate, Toolset: ToolsetState, Annotations: readOnly, Phase: "P2",
 		Untrusted: []string{"name"}, Trusted: []string{"email", "role", "sites.role"},

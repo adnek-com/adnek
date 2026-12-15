@@ -18,7 +18,7 @@ import (
 // has a site with the same domain (domains are unique per org, case-insensitively).
 var (
 	ErrInvalidSite = errors.New("invalid site")
-	ErrSiteExists  = errors.New("a site with this domain already exists in the organization")
+	ErrSiteExists  = errors.New("a site with this domain already exists in the organization (or in its trash: restore it there)")
 	// ErrTrackingHostTaken means a site of another org uses the tracking host (a host serves one org only).
 	ErrTrackingHostTaken = errors.New("this tracking host is used by another organization")
 )

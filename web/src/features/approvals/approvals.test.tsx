@@ -74,11 +74,35 @@ const approval = (over: Partial<api.Approval> = {}): api.Approval => ({
     },
   ],
   destructive: false,
+  step_up: false,
   created_at: '2026-12-14T10:00:00Z',
   expires_at: '2026-12-21T10:00:00Z',
   can_decide: true,
   ...over,
 })
+
+const ingestApproval = (over: Partial<api.Approval> = {}) =>
+  approval({
+    kind: 'change',
+    rationale: '',
+    evidence: [],
+    step_up: true,
+    changes: [
+      {
+        tool: 'request_ingest_token',
+        permission: 'sites:manage',
+        destructive: false,
+        diff: {
+          action: 'create',
+          object: 'ingest_token',
+          label: 'Shop server',
+          site_id: 4,
+          fields: [{ field: 'env_var', after: 'ADNEK_INGEST_TOKEN' }],
+        },
+      },
+    ],
+    ...over,
+  })
 
 function renderUI(ui: React.ReactNode, seed: [unknown[], unknown][] = []) {
   const qc = new QueryClient({
@@ -176,6 +200,46 @@ describe('approval page', () => {
     expect(api.approveApproval).toHaveBeenCalledWith(a.id)
     expect(await screen.findByText('Approved. The changes ran.')).toBeVisible()
     expect(screen.queryByRole('button', { name: 'Approve' })).toBeNull()
+  })
+
+  it('shows an ingest token’s secret once after approving, and never from the cache', async () => {
+    const user = userEvent.setup()
+    const a = ingestApproval()
+    vi.mocked(api.approveApproval).mockResolvedValue({
+      ...a,
+      status: 'approved',
+      can_decide: false,
+      ingest_token: {
+        id: 12,
+        service_account_id: 5,
+        name: 'Shop server',
+        site_id: 4,
+        env_var: 'ADNEK_INGEST_TOKEN',
+        token: 'adks_secret123',
+      },
+    })
+    const qc = renderUI(<ApprovalPage id={a.id} />, [[['approval', a.id], a]])
+    expect(await screen.findByText(/Approving creates a service token/)).toBeVisible()
+    expect(screen.getByText('It creates a secret: you’ll confirm it’s you first.')).toBeVisible()
+    await user.click(screen.getByRole('button', { name: 'Approve' }))
+
+    const dialog = await screen.findByRole('dialog', { name: 'Ingest token created' })
+    expect(within(dialog).getByText('adks_secret123')).toBeVisible()
+    expect(within(dialog).getByText(/adnek keeps no copy/)).toBeVisible()
+    expect(within(dialog).getByText('ADNEK_INGEST_TOKEN=…')).toBeVisible()
+    // The cache keeps the approval, not the secret.
+    expect(qc.getQueryData<api.Approval>(['approval', a.id])?.ingest_token).toBeUndefined()
+    await user.click(within(dialog).getByRole('button', { name: 'Copy' }))
+    expect(await navigator.clipboard.readText()).toBe('adks_secret123')
+    await user.click(within(dialog).getByRole('button', { name: 'Done' }))
+    expect(screen.queryByText('adks_secret123')).toBeNull()
+  })
+
+  it('never shows a secret on a fresh load of an approved ingest token', async () => {
+    const a = ingestApproval({ status: 'approved', can_decide: false })
+    renderUI(<ApprovalPage id={a.id} />, [[['approval', a.id], a]])
+    expect(await screen.findByText('Approved. The changes ran.')).toBeVisible()
+    expect(screen.queryByRole('dialog')).toBeNull()
   })
 
   it('denies, and offers no decision to anyone else', async () => {

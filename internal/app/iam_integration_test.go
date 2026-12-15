@@ -419,6 +419,7 @@ func TestIAMEndToEnd(t *testing.T) {
 		"updatePolicies":            map[string]any{"mfa_required": true, "session_idle_minutes": 60, "session_max_hours": 24, "token_max_days": 30, "allow_non_expiring_tokens": false, "mcp_enabled": true, "mcp_scope_ceiling": []string{"stats:read"}},
 		"addPasskey":                map[string]any{"state": "x", "credential": map[string]any{}, "name": "x"},
 		"deleteSite":                map[string]any{"confirm_name": "Site A"},
+		"trashSite":                 map[string]any{"confirm_name": "Site A"},
 		"updateSegment":             map[string]any{"name": "x"},
 		"getTransitions":            map[string]any{"page": "/", "from": "2026-01-01", "to": "2026-01-01"},
 		"getHeatmap":                map[string]any{"from": "2026-01-01", "to": "2026-01-01"},
@@ -521,7 +522,7 @@ func TestIAMEndToEnd(t *testing.T) {
 	for _, id := range []string{"listAuditEvents", "exportAuditEvents", "resendInvitation", "listOrgTokens", "revokeOrgToken", "updateSegment", "deleteSegment",
 		"updateAlert", "deleteAlert", "testAlert", "updateReport", "testReport", "testNotificationChannel", "listDeliveries",
 		"listVisits", "getVisit", "getVisitorProfile", "getUserProfile", "runRetention",
-		"listRawEvents", "getDataExport", "updateDataExport", "deleteDataExport",
+		"listRawEvents", "getDataExport", "updateDataExport", "deleteDataExport", "trashSite", "listTrashedSites", "restoreSite",
 		"getDashboard", "updateDashboard", "deleteDashboard", "duplicateDashboard", "createDashboardShare", "revokeDashboardShare", "runWidget",
 		"createCalculatedMetric", "updateCalculatedMetric", "deleteCalculatedMetric", "listEventProps",
 		"getAttribution", "getChannelRules", "updateChannelRules"} {

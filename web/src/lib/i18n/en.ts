@@ -737,6 +737,13 @@ export const en = {
   'Couldn’t save': 'Couldn’t save',
   'About this organization': 'About this organization',
   'Organization ID': 'Organization ID',
+  Trash: 'Trash',
+  Restore: 'Restore',
+  '{name} restored': '{name} restored',
+  'Deleted on {deleted}, deleted for good on {purge}':
+    'Deleted on {deleted}, deleted for good on {purge}',
+  'Deleted websites and apps stay here for 30 days, then they and their data are deleted for good. Their events are dropped meanwhile.':
+    'Deleted websites and apps stay here for 30 days, then they and their data are deleted for good. Their events are dropped meanwhile.',
   'Your role': 'Your role',
   'Websites, apps, members, service accounts and tokens belong to one organization. Owners and admins can rename it; only owners can delete it.':
     'Websites, apps, members, service accounts and tokens belong to one organization. Owners and admins can rename it; only owners can delete it.',
@@ -968,6 +975,9 @@ export const en = {
   'Set up websites': 'Set up websites',
   'Add websites and apps and change their settings.':
     'Add websites and apps and change their settings.',
+  'Delete websites': 'Delete websites',
+  'Move websites and apps to the trash (restorable for 30 days), always after an approval in adnek.':
+    'Move websites and apps to the trash (restorable for 30 days), always after an approval in adnek.',
   'Alerts & webhooks': 'Alerts & webhooks',
   'Alerts, scheduled reports and webhooks send data out.':
     'Alerts, scheduled reports and webhooks send data out.',
@@ -2268,6 +2278,10 @@ export const en = {
   'Add channel': 'Add channel',
   'adnek posts only to public internet hosts over https and never follows redirects.':
     'adnek posts only to public internet hosts over https and never follows redirects.',
+  'A successful “Send test” from here verifies a channel; AI clients (MCP) can only post to verified channels.':
+    'A successful “Send test” from here verifies a channel; AI clients (MCP) can only post to verified channels.',
+  Verification: 'Verification',
+  'Verified {date}': 'Verified {date}',
   'Channels need a secret key on the server (ADNEK_SECRET_KEY). Email alerts work without it.':
     'Channels need a secret key on the server (ADNEK_SECRET_KEY). Email alerts work without it.',
   'Test sent to {name}': 'Test sent to {name}',
@@ -4676,4 +4690,25 @@ export const en = {
     'When an AI client or an agent you supervise asks for a change, it appears here.',
   'Written by the AI client': 'Written by the AI client',
   'Your API token': 'Your API token',
+  Send: 'Send',
+  alert: 'alert',
+  'scheduled report': 'scheduled report',
+  'event webhook': 'event webhook',
+  'test message': 'test message',
+  'privacy settings of': 'privacy settings of',
+  'privacy settings': 'privacy settings',
+  'tracking settings of': 'tracking settings of',
+  'tracking settings': 'tracking settings',
+  'ingest token': 'ingest token',
+  'Approving creates a service token that can only send events (ingest:write) to this website or app, on the service account “Server-side tracking” (created if missing). Its secret is shown once, here.':
+    'Approving creates a service token that can only send events (ingest:write) to this website or app, on the service account “Server-side tracking” (created if missing). Its secret is shown once, here.',
+  'It creates a secret: you’ll confirm it’s you first.':
+    'It creates a secret: you’ll confirm it’s you first.',
+  'Ingest token created': 'Ingest token created',
+  '“{name}” can only send events to this website or app.':
+    '“{name}” can only send events to this website or app.',
+  'This is the only time the token is shown: adnek keeps no copy, and the AI client that asked never sees it.':
+    'This is the only time the token is shown: adnek keeps no copy, and the AI client that asked never sees it.',
+  'Put it into the server’s .env as {line} and never commit that file.':
+    'Put it into the server’s .env as {line} and never commit that file.',
 } satisfies Record<string, Message>

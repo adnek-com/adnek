@@ -792,6 +792,10 @@
           "id": {
             "type": "string"
           },
+          "ingest_token": {
+            "$ref": "#/components/schemas/IngestTokenSecret",
+            "description": "Only in the answer of approveApproval, once: the ingest token that was created. adnek stores no copy, and the requesting client never sees it."
+          },
           "kind": {
             "enum": [
               "change",
@@ -826,6 +830,10 @@
             ],
             "type": "string"
           },
+          "step_up": {
+            "description": "Approving needs a recent sign-in: a change deletes something or creates a secret.",
+            "type": "boolean"
+          },
           "title": {
             "description": "Untrusted for proposals: written by the agent.",
             "type": "string"
@@ -844,7 +852,8 @@
           "destructive",
           "created_at",
           "expires_at",
-          "can_decide"
+          "can_decide",
+          "step_up"
         ],
         "type": "object"
       },
@@ -1848,6 +1857,14 @@
             "description": "Alerts that post to this channel.",
             "format": "int64",
             "type": "integer"
+          },
+          "verified_at": {
+            "description": "When a person last sent a successful test to the channel from the web UI; null: not verified (changing the URL clears it). AI clients (MCP) may only send to verified channels.",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "required": [
@@ -1858,6 +1875,7 @@
           "kind",
           "host",
           "language",
+          "verified_at",
           "created_at",
           "updated_at"
         ],
@@ -3493,7 +3511,8 @@
             "enum": [
               "create",
               "update",
-              "delete"
+              "delete",
+              "send"
             ],
             "type": "string"
           },
@@ -6022,6 +6041,48 @@
             "type": "string"
           }
         },
+        "type": "object"
+      },
+      "IngestTokenSecret": {
+        "additionalProperties": false,
+        "properties": {
+          "env_var": {
+            "description": "The environment variable the requesting client's code reads it from, e.g. in .env.",
+            "type": "string"
+          },
+          "expires_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "service_account_id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "site_id": {
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "token": {
+            "description": "The secret (adks_…); shown only now.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "service_account_id",
+          "name",
+          "site_id",
+          "env_var",
+          "token"
+        ],
         "type": "object"
       },
       "Insights": {
@@ -12574,6 +12635,69 @@
         ],
         "type": "object"
       },
+      "TrashedSite": {
+        "additionalProperties": false,
+        "properties": {
+          "deleted_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "domain": {
+            "type": "string"
+          },
+          "id": {
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "kind": {
+            "enum": [
+              "website",
+              "app",
+              "group"
+            ],
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "org_id": {
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "purge_at": {
+            "description": "When it and all its data are deleted for good, unless restored before.",
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "org_id",
+          "name",
+          "domain",
+          "kind",
+          "deleted_at",
+          "purge_at"
+        ],
+        "type": "object"
+      },
+      "TrashedSitesOutputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "sites": {
+            "items": {
+              "$ref": "#/components/schemas/TrashedSite"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "sites"
+        ],
+        "type": "object"
+      },
       "UpdateMemberInputBody": {
         "additionalProperties": false,
         "properties": {
@@ -14022,7 +14146,7 @@
     },
     "/api/v1/approvals/{id}": {
       "get": {
-        "description": "For the approval page (/approve/\u003cid\u003e): visible to the person it waits for and to owners and admins (tokens:manage). MCP changes that need a human (MCP concept: tier T2, and T1 under write_mode propose) and agents' proposals wait here until the person they wait for approves or denies them: the user of an OAuth grant or personal token, the supervisor or an owner for a service account. Approving runs the changes at once with the rights of both the approver and the requester, after planning each again: one that would now change something else (changed since it was requested) is marked stale and nothing runs. Deletions need a recent sign-in. Open approvals expire (10 minutes for people in a chat, 24 hours for service accounts, 7 days for proposals).",
+        "description": "For the approval page (/approve/\u003cid\u003e): visible to the person it waits for and to owners and admins (tokens:manage). MCP changes that need a human (MCP concept: tier T2, and T1 under write_mode propose) and agents' proposals wait here until the person they wait for approves or denies them: the user of an OAuth grant or personal token, the supervisor or an owner for a service account. Approving runs the changes at once with the rights of both the approver and the requester, after planning each again: one that would now change something else (changed since it was requested) is marked stale and nothing runs. Deletions and secrets (ingest tokens) need a recent sign-in; an ingest token's secret is in the answer of approveApproval only, once. Open approvals expire (10 minutes for people in a chat, 24 hours for service accounts, 7 days for proposals).",
         "operationId": "getApproval",
         "parameters": [
           {
@@ -14073,7 +14197,7 @@
     },
     "/api/v1/approvals/{id}/approve": {
       "post": {
-        "description": "Runs the changes now and returns the approval with the outcome of each (status approved) or the first error (status failed). 401 reauth_required for deletions without a recent sign-in; 409 stale when a change no longer plans as requested (the approval is closed), agent_unsupervised or requester_gone. MCP changes that need a human (MCP concept: tier T2, and T1 under write_mode propose) and agents' proposals wait here until the person they wait for approves or denies them: the user of an OAuth grant or personal token, the supervisor or an owner for a service account. Approving runs the changes at once with the rights of both the approver and the requester, after planning each again: one that would now change something else (changed since it was requested) is marked stale and nothing runs. Deletions need a recent sign-in. Open approvals expire (10 minutes for people in a chat, 24 hours for service accounts, 7 days for proposals).",
+        "description": "Runs the changes now and returns the approval with the outcome of each (status approved) or the first error (status failed). 401 reauth_required for deletions and ingest tokens without a recent sign-in; 409 stale when a change no longer plans as requested (the approval is closed), agent_unsupervised or requester_gone. MCP changes that need a human (MCP concept: tier T2, and T1 under write_mode propose) and agents' proposals wait here until the person they wait for approves or denies them: the user of an OAuth grant or personal token, the supervisor or an owner for a service account. Approving runs the changes at once with the rights of both the approver and the requester, after planning each again: one that would now change something else (changed since it was requested) is marked stale and nothing runs. Deletions and secrets (ingest tokens) need a recent sign-in; an ingest token's secret is in the answer of approveApproval only, once. Open approvals expire (10 minutes for people in a chat, 24 hours for service accounts, 7 days for proposals).",
         "operationId": "approveApproval",
         "parameters": [
           {
@@ -14124,7 +14248,7 @@
     },
     "/api/v1/approvals/{id}/deny": {
       "post": {
-        "description": "MCP changes that need a human (MCP concept: tier T2, and T1 under write_mode propose) and agents' proposals wait here until the person they wait for approves or denies them: the user of an OAuth grant or personal token, the supervisor or an owner for a service account. Approving runs the changes at once with the rights of both the approver and the requester, after planning each again: one that would now change something else (changed since it was requested) is marked stale and nothing runs. Deletions need a recent sign-in. Open approvals expire (10 minutes for people in a chat, 24 hours for service accounts, 7 days for proposals).",
+        "description": "MCP changes that need a human (MCP concept: tier T2, and T1 under write_mode propose) and agents' proposals wait here until the person they wait for approves or denies them: the user of an OAuth grant or personal token, the supervisor or an owner for a service account. Approving runs the changes at once with the rights of both the approver and the requester, after planning each again: one that would now change something else (changed since it was requested) is marked stale and nothing runs. Deletions and secrets (ingest tokens) need a recent sign-in; an ingest token's secret is in the answer of approveApproval only, once. Open approvals expire (10 minutes for people in a chat, 24 hours for service accounts, 7 days for proposals).",
         "operationId": "denyApproval",
         "parameters": [
           {
@@ -16490,7 +16614,7 @@
     },
     "/api/v1/me/approvals": {
       "get": {
-        "description": "Open approvals and proposals in every organization that wait for your decision. MCP changes that need a human (MCP concept: tier T2, and T1 under write_mode propose) and agents' proposals wait here until the person they wait for approves or denies them: the user of an OAuth grant or personal token, the supervisor or an owner for a service account. Approving runs the changes at once with the rights of both the approver and the requester, after planning each again: one that would now change something else (changed since it was requested) is marked stale and nothing runs. Deletions need a recent sign-in. Open approvals expire (10 minutes for people in a chat, 24 hours for service accounts, 7 days for proposals).",
+        "description": "Open approvals and proposals in every organization that wait for your decision. MCP changes that need a human (MCP concept: tier T2, and T1 under write_mode propose) and agents' proposals wait here until the person they wait for approves or denies them: the user of an OAuth grant or personal token, the supervisor or an owner for a service account. Approving runs the changes at once with the rights of both the approver and the requester, after planning each again: one that would now change something else (changed since it was requested) is marked stale and nothing runs. Deletions and secrets (ingest tokens) need a recent sign-in; an ingest token's secret is in the answer of approveApproval only, once. Open approvals expire (10 minutes for people in a chat, 24 hours for service accounts, 7 days for proposals).",
         "operationId": "listMyApprovals",
         "responses": {
           "200": {
@@ -18331,7 +18455,7 @@
     },
     "/api/v1/orgs/{id}/notification-channels/{channelId}/test": {
       "post": {
-        "description": "Posts a sample alert now (one attempt) and returns the delivery.",
+        "description": "Posts a sample alert now (one attempt) and returns the delivery. A successful test from a browser session verifies the channel (verified_at): AI clients (MCP) may only send to verified channels.",
         "operationId": "testNotificationChannel",
         "parameters": [
           {
@@ -19088,7 +19212,7 @@
     },
     "/api/v1/orgs/{org_id}/approvals": {
       "get": {
-        "description": "MCP changes that need a human (MCP concept: tier T2, and T1 under write_mode propose) and agents' proposals wait here until the person they wait for approves or denies them: the user of an OAuth grant or personal token, the supervisor or an owner for a service account. Approving runs the changes at once with the rights of both the approver and the requester, after planning each again: one that would now change something else (changed since it was requested) is marked stale and nothing runs. Deletions need a recent sign-in. Open approvals expire (10 minutes for people in a chat, 24 hours for service accounts, 7 days for proposals).",
+        "description": "MCP changes that need a human (MCP concept: tier T2, and T1 under write_mode propose) and agents' proposals wait here until the person they wait for approves or denies them: the user of an OAuth grant or personal token, the supervisor or an owner for a service account. Approving runs the changes at once with the rights of both the approver and the requester, after planning each again: one that would now change something else (changed since it was requested) is marked stale and nothing runs. Deletions and secrets (ingest tokens) need a recent sign-in; an ingest token's secret is in the answer of approveApproval only, once. Open approvals expire (10 minutes for people in a chat, 24 hours for service accounts, 7 days for proposals).",
         "operationId": "listOrgApprovals",
         "parameters": [
           {
@@ -21872,6 +21996,118 @@
           "tokens"
         ],
         "x-adnek-permission": "tokens:manage"
+      }
+    },
+    "/api/v1/orgs/{org_id}/trash": {
+      "get": {
+        "description": "A site in the trash is hidden from every list, report, export and MCP tool, and the collector drops its events (reason site_deleted). Owners and admins restore it within 30 days; then it and all its data are deleted for good.",
+        "operationId": "listTrashedSites",
+        "parameters": [
+          {
+            "description": "Organization id",
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "description": "Organization id",
+              "format": "int32",
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrashedSitesOutputBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "sites:delete"
+            ]
+          }
+        ],
+        "summary": "List the sites in the trash",
+        "tags": [
+          "sites"
+        ],
+        "x-adnek-permission": "sites:delete"
+      }
+    },
+    "/api/v1/orgs/{org_id}/trash/{id}/restore": {
+      "post": {
+        "description": "The site, its settings and its data are back as they were; events sent meanwhile were dropped. Owners and admins, browser session only.",
+        "operationId": "restoreSite",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "format": "int32",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The trashed website, app or group (site id)",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "The trashed website, app or group (site id)",
+              "format": "int32",
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Restore a site from the trash",
+        "tags": [
+          "sites"
+        ],
+        "x-adnek-permission": "sites:delete"
       }
     },
     "/api/v1/own-website-traffic": {
@@ -27198,6 +27434,61 @@
           "query"
         ],
         "x-adnek-permission": "stats:read"
+      }
+    },
+    "/api/v1/sites/{id}/trash": {
+      "post": {
+        "description": "A site in the trash is hidden from every list, report, export and MCP tool, and the collector drops its events (reason site_deleted). Owners and admins restore it within 30 days; then it and all its data are deleted for good. confirm_name must equal the site's name. A browser session, or an MCP client's delete_site once a person approved it in adnek; API tokens get 403 session_required.",
+        "operationId": "trashSite",
+        "parameters": [
+          {
+            "description": "The website, app or group (site id)",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "The website, app or group (site id)",
+              "format": "int32",
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SiteDeleteInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Move a site to the trash",
+        "tags": [
+          "sites"
+        ],
+        "x-adnek-permission": "sites:delete"
       }
     },
     "/api/v1/sites/{id}/users/{user_id}": {

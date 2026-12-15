@@ -21,9 +21,10 @@ import (
 
 // memSites is an in-memory SiteStore + SiteWriter with the store's normalisation and domain uniqueness.
 type memSites struct {
-	mu   sync.Mutex
-	next uint32
-	m    map[uint32]sites.Site
+	mu    sync.Mutex
+	next  uint32
+	m     map[uint32]sites.Site
+	trash map[uint32]sites.Site
 }
 
 func newMemSites(list ...sites.Site) *memSites {
@@ -100,6 +101,45 @@ func (f *memSites) DeleteSite(_ context.Context, orgID, siteID uint32) error {
 	}
 	delete(f.m, siteID)
 	return nil
+}
+
+func (f *memSites) TrashSite(_ context.Context, orgID, siteID uint32) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	o, ok := f.m[siteID]
+	if !ok || o.OrgID != orgID {
+		return sites.ErrSiteNotFound
+	}
+	if f.trash == nil {
+		f.trash = map[uint32]sites.Site{}
+	}
+	f.trash[siteID] = o
+	delete(f.m, siteID)
+	return nil
+}
+
+func (f *memSites) RestoreSite(_ context.Context, orgID, siteID uint32) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	o, ok := f.trash[siteID]
+	if !ok || o.OrgID != orgID {
+		return sites.ErrSiteNotFound
+	}
+	f.m[siteID] = o
+	delete(f.trash, siteID)
+	return nil
+}
+
+func (f *memSites) TrashedSites(_ context.Context, orgID uint32) ([]sites.TrashedSite, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	var out []sites.TrashedSite
+	for _, s := range f.trash {
+		if s.OrgID == orgID {
+			out = append(out, sites.TrashedSite{ID: s.ID, OrgID: s.OrgID, Name: s.Name, Domain: s.Domain, Kind: s.Kind})
+		}
+	}
+	return out, nil
 }
 
 type deletedEvents chan [2]uint32
@@ -339,5 +379,48 @@ func TestFeatureListFitsSchema(t *testing.T) {
 		if n, err := strconv.Atoi(f.Tag.Get("maxItems")); err != nil || n < len(sites.AllFeatures) {
 			t.Errorf("%s.Features maxItems = %q, want >= %d (sites.AllFeatures)", typ.Name(), f.Tag.Get("maxItems"), len(sites.AllFeatures))
 		}
+	}
+}
+
+// TestTrashSite: a person moves a site to the trash (a token cannot, not even with sites:delete); it is then gone from
+// every lookup, listed in the org's trash and restored by an owner or admin in a browser session.
+func TestTrashSite(t *testing.T) {
+	api, store, _, refreshed := newSitesAPI(t)
+	owner := "Cookie: " + auth.CookieName + "=multi" // owner of org 1, viewer of org 2
+	for name, tt := range map[string]struct {
+		path, auth, confirm string
+		want                int
+	}{
+		"token with sites:delete": {"/api/v1/sites/1/trash", bearer("admin1"), "Site A", http.StatusForbidden},
+		"wrong name":              {"/api/v1/sites/1/trash", owner, "Site B", http.StatusUnprocessableEntity},
+		"viewer":                  {"/api/v1/sites/2/trash", owner, "Site B", http.StatusForbidden},
+	} {
+		if resp := api.Post(tt.path, tt.auth, map[string]any{"confirm_name": tt.confirm}); resp.Code != tt.want {
+			t.Errorf("%s: %d, want %d: %s", name, resp.Code, tt.want, resp.Body)
+		}
+	}
+	if resp := api.Post("/api/v1/sites/1/trash", owner, map[string]any{"confirm_name": "Site A"}); resp.Code != http.StatusNoContent || *refreshed != 1 {
+		t.Fatalf("trash = %d (refreshed %d): %s", resp.Code, *refreshed, resp.Body)
+	}
+	if resp := api.Get("/api/v1/sites/1", owner); resp.Code != http.StatusNotFound {
+		t.Errorf("trashed site readable: %d", resp.Code)
+	}
+	if resp := api.Get("/api/v1/orgs/1/trash", owner); resp.Code != http.StatusOK || !strings.Contains(resp.Body.String(), `"name":"Site A"`) {
+		t.Errorf("trash list = %d: %s", resp.Code, resp.Body)
+	}
+	if resp := api.Get("/api/v1/orgs/1/trash", bearer("analyst1")); resp.Code != http.StatusForbidden {
+		t.Errorf("analyst lists the trash: %d", resp.Code)
+	}
+	if resp := api.Post("/api/v1/orgs/1/trash/1/restore", bearer("admin1"), map[string]any{}); resp.Code != http.StatusForbidden {
+		t.Errorf("token restores: %d", resp.Code)
+	}
+	if resp := api.Post("/api/v1/orgs/1/trash/1/restore", owner, map[string]any{}); resp.Code != http.StatusNoContent {
+		t.Fatalf("restore = %d: %s", resp.Code, resp.Body)
+	}
+	if _, ok := store.m[1]; !ok || *refreshed != 2 {
+		t.Errorf("not restored (refreshed %d)", *refreshed)
+	}
+	if resp := api.Post("/api/v1/orgs/1/trash/1/restore", owner, map[string]any{}); resp.Code != http.StatusNotFound {
+		t.Errorf("restore twice = %d", resp.Code)
 	}
 }

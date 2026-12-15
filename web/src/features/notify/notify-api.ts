@@ -431,6 +431,7 @@ export function useDeleteChannel(orgId: number) {
 }
 
 export function useTestChannel(orgId: number) {
+  const qc = useQueryClient()
   return useMutation({
     mutationFn: (id: number) =>
       unwrap(
@@ -438,6 +439,8 @@ export function useTestChannel(orgId: number) {
           params: { path: { id: orgId, channelId: id } },
         }),
       ),
+    // A successful test verifies the channel (verified_at).
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['channels', orgId] }),
   })
 }
 

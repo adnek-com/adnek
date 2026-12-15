@@ -10,15 +10,17 @@ import {
   NoAccess,
   Section,
 } from '@/components/settings/page'
+import { ShowOnce } from '@/components/settings/show-once'
 import { Badge } from '@/components/ui/badge'
 import { Banner } from '@/components/ui/banner'
 import { Button } from '@/components/ui/button'
 import { DataTable, type DataTableColumn } from '@/components/ui/data-table'
+import { Dialog, DialogContent } from '@/components/ui/dialog'
 import { EmptyState } from '@/components/ui/empty-state'
 import { errorText, useMe } from '@/features/iam/api'
 import { RelTime } from '@/features/iam/common'
 import { formatCount, formatDateTime } from '@/lib/format'
-import { t } from '@/lib/i18n'
+import { t, tr } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 import {
   type Approval,
@@ -26,6 +28,7 @@ import {
   approveApproval,
   type DiffField,
   denyApproval,
+  type IngestTokenSecret,
   useApproval,
   useMyApprovals,
 } from './api'
@@ -221,6 +224,7 @@ const actionLabel: Record<string, string> = {
   create: t('Create'),
   update: t('Change'),
   delete: t('Delete'),
+  send: t('Send'),
 }
 
 const objectLabel: Record<string, string> = {
@@ -236,15 +240,31 @@ const objectLabel: Record<string, string> = {
   site_search: t('site search of'),
   publishable_key: t('publishable key'),
   error_group: t('error group'),
+  alert: t('alert'),
+  scheduled_report: t('scheduled report'),
+  event_webhook: t('event webhook'),
+  test_message: t('test message'),
+  privacy: t('privacy settings of'),
+  tracking: t('tracking settings of'),
+  ingest_token: t('ingest token'),
 }
 
 /** Objects whose diff title reads on into the label, as headings without one. */
-const headingObject: Record<string, string> = { site_search: t('site search') }
+const headingObject: Record<string, string> = {
+  site_search: t('site search'),
+  privacy: t('privacy settings'),
+  tracking: t('tracking settings'),
+}
+
+/** The tool whose approval creates an ingest token; its secret comes back once, in the approve answer. */
+const INGEST_TOKEN_TOOL = 'request_ingest_token'
 
 /** adnek's own diff of one change. */
 function ChangeDiff({ change }: { change: ApprovalChange }) {
   const d = change.diff
-  const title = `${actionLabel[d.action] ?? d.action} ${objectLabel[d.object] ?? d.object} “${d.label}”`
+  const title = d.label
+    ? `${actionLabel[d.action] ?? d.action} ${objectLabel[d.object] ?? d.object} “${d.label}”`
+    : `${actionLabel[d.action] ?? d.action} ${headingObject[d.object] ?? objectLabel[d.object] ?? d.object}`
   // One column for a new or a deleted object (its values), two for a change (before, after).
   const cols: { head: string; v: (f: DiffField) => unknown; muted?: boolean }[] =
     d.action === 'create'
@@ -262,6 +282,18 @@ function ChangeDiff({ change }: { change: ApprovalChange }) {
         {change.destructive && <Badge variant="danger">{t('Deletes')}</Badge>}
         <code className="font-mono text-callout text-fg-muted">{change.tool}</code>
       </div>
+      {change.tool === INGEST_TOKEN_TOOL && (
+        <p
+          className={cn(
+            'px-(--card-p) py-2 text-callout text-fg-muted',
+            d.fields.length > 0 && 'border-b',
+          )}
+        >
+          {t(
+            'Approving creates a service token that can only send events (ingest:write) to this website or app, on the service account “Server-side tracking” (created if missing). Its secret is shown once, here.',
+          )}
+        </p>
+      )}
       {d.fields.length > 0 && (
         <table className="w-full text-callout">
           <caption className="sr-only">{title}</caption>
@@ -346,6 +378,8 @@ export function ApprovalPage({ id }: { id: string }) {
   const qc = useQueryClient()
   const [busy, setBusy] = useState<'approve' | 'deny'>()
   const [error, setError] = useState<string>()
+  // The secret of an approved ingest token: only in this state, never in the query cache, storage or URL.
+  const [ingest, setIngest] = useState<IngestTokenSecret>()
   const a = q.data
   if (q.isPending)
     return (
@@ -365,8 +399,11 @@ export function ApprovalPage({ id }: { id: string }) {
     setBusy(what)
     setError(undefined)
     try {
-      const next = await (what === 'approve' ? approveApproval(id) : denyApproval(id))
+      const { ingest_token, ...next } = await (what === 'approve'
+        ? approveApproval(id)
+        : denyApproval(id))
       qc.setQueryData(['approval', id], next)
+      setIngest(ingest_token)
       void qc.invalidateQueries({ queryKey: ['me', 'approvals'] })
       void qc.invalidateQueries({ queryKey: ['org', a.org_id, 'approvals'] })
     } catch (e) {
@@ -452,9 +489,11 @@ export function ApprovalPage({ id }: { id: string }) {
               {t('This waits for the person who asked, or for the agent’s supervisor or an owner.')}
             </p>
           )}
-          {a.destructive && a.status === 'open' && (
+          {a.step_up && a.status === 'open' && (
             <p className="text-callout text-fg-muted">
-              {t('It deletes something: you’ll confirm it’s you first.')}
+              {a.destructive
+                ? t('It deletes something: you’ll confirm it’s you first.')
+                : t('It creates a secret: you’ll confirm it’s you first.')}
             </p>
           )}
         </Aside>
@@ -471,6 +510,26 @@ export function ApprovalPage({ id }: { id: string }) {
         </Section>
       )}
       <Untrusted a={a} />
+      {ingest && (
+        <Dialog open onOpenChange={() => undefined}>
+          <DialogContent size="md" hideClose>
+            <ShowOnce
+              secret={ingest.token}
+              title={t('Ingest token created')}
+              description={t('“{name}” can only send events to this website or app.', {
+                name: ingest.name,
+              })}
+              warning={t(
+                'This is the only time the token is shown: adnek keeps no copy, and the AI client that asked never sees it.',
+              )}
+              usage={tr('Put it into the server’s .env as {line} and never commit that file.', {
+                line: <code className="font-mono">{`${ingest.env_var}=…`}</code>,
+              })}
+              onDone={() => setIngest(undefined)}
+            />
+          </DialogContent>
+        </Dialog>
+      )}
     </FormPage>
   )
 }

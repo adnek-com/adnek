@@ -60,3 +60,23 @@ func TestDropDiagnostics(t *testing.T) {
 		t.Errorf("unknown site: %v", got)
 	}
 }
+
+// A site in the trash: its events are accepted and dropped (reason site_deleted), not refused as an unknown site, so a
+// restored site was never told off and nothing is stored meanwhile.
+func TestTrashedSiteDropped(t *testing.T) {
+	h := newHarness(t)
+	req := httptest.NewRequest(http.MethodPost, "/api/event?adnek_debug=1", strings.NewReader(`{"site":4,"type":"pageview","url":"https://a.de/"}`))
+	req.RemoteAddr = "198.51.100.23:5555"
+	req.Header.Set("User-Agent", chromeUA)
+	rec := httptest.NewRecorder()
+	h.mux.ServeHTTP(rec, req)
+	if rec.Code != http.StatusAccepted || rec.Header().Get(dropHeader) != "site_deleted" {
+		t.Errorf("trashed site: %d %q, want 202 site_deleted", rec.Code, rec.Header().Get(dropHeader))
+	}
+	if len(h.pub.evs) != 0 {
+		t.Errorf("published %d events of a trashed site", len(h.pub.evs))
+	}
+	if code := h.do(http.MethodPost, `{"site":99,"type":"pageview","url":"https://a.de/"}`, nil).Code; code != http.StatusBadRequest {
+		t.Errorf("unknown site: %d, want 400", code)
+	}
+}

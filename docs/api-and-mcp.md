@@ -136,6 +136,14 @@ semantic layer as the UI. Tools (a test keeps this list in step with the code):
   design) and `revoke_publishable_key` (T2), `sites:manage`; `create_site` (T1; `sites:create`; pass a `client_ref` so
   a retry never adds a site twice); and `apply_config_plan` (several of these changes in one step, see below; offered
   when you may make any of them). Changing a segment without `visibility` keeps its visibility;
+- data collection (`sites:manage`, see [Data collection over MCP](#data-collection-over-mcp)): `update_privacy` (tightening
+  T1, shortening the retention T2, loosening refused), `update_tracking_config` (tracking host, strict mode, heatmap
+  sample: T2), `request_ingest_token` (T2; the secret appears only on adnek's approval page) and `delete_site` (T2,
+  `sites:delete`: to the trash, restorable for 30 days);
+- alerts, scheduled reports and webhooks (`alerts:write`, T2, only to existing, verified destinations, see
+  [Alerts and webhooks over MCP](#alerts-and-webhooks-over-mcp)): `list_notification_targets`, `save_alert` and
+  `delete_alert`, `save_scheduled_report` and `delete_scheduled_report`, `save_webhook` and `delete_webhook`,
+  `send_test_notification`;
 - agent results: `propose` (T0: a proposal for the people in charge, optionally with changes), `get_approval` (the
   status of an approval or proposal of this connection) and `set_error_group_state` (T0: resolve, ignore or reopen an
   error group; `annotations:write` or `config:write`). Changes are listed and callable only while the organization's
@@ -151,14 +159,15 @@ fresh sign-in, and is audited as `policy.changed`.
 - **What AI clients may do** (`mcp_scope_ceiling`, a list of permissions, hierarchy-aware like token scopes). Each
   tick in the UI adds permissions: Reports `stats:read` (the default), Visitor data `visits:read`, Configuration
   `config:write` (goals, funnels, segments, dashboards, annotations, error group states), Set up websites
-  `sites:create` and `sites:manage`, Alerts & webhooks `alerts:write`, Organization state `members:read` and
-  `audit:read` (`create_site` uses `sites:create`, the site and tracking settings `sites:manage`, `list_members` and
-  `list_audit_events` the organization state; alerts have no MCP tools yet). A tool
+  `sites:create` and `sites:manage`, Delete websites `sites:delete`, Alerts & webhooks `alerts:write`, Organization
+  state `members:read` and `audit:read` (`create_site` uses `sites:create`, the site, privacy and tracking settings
+  `sites:manage`, `delete_site` `sites:delete`, the alert, report and webhook tools `alerts:write`, `list_members` and
+  `list_audit_events` the organization state). A tool
   whose permission the ceiling does not cover is not listed and answers a policy error; the OAuth consent screen offers
-  only scopes inside it. OAuth connections of `/mcp` can be granted `sites:create`, `sites:manage`, `alerts:write`,
+  only scopes inside it. OAuth connections of `/mcp` can be granted `sites:create`, `sites:manage`, `sites:delete`, `alerts:write`,
   `members:read` and `audit:read` (never for `/api/v1`); the consent screen leaves them unticked, so a client usually
   gets them by a step-up when it first calls such a tool. The ceiling only narrows: the role and the token's scopes
-  still apply. It takes these eight permissions only; any other answers `422`. A `PUT` without `mcp_scope_ceiling`
+  still apply. It takes these nine permissions only; any other answers `422`. A `PUT` without `mcp_scope_ceiling`
   leaves it unchanged.
 - **Keep from AI clients** (`mcp_deny_classes`, default none): data classes no MCP connection may read, see *Data
   classes* below. The UI offers Commerce data (`commerce`) and Error texts (`error_text`); visitor data is the
@@ -216,11 +225,13 @@ consent screen); after that the app signs in again.
 
 Every tool carries MCP annotations for your client's display: read tools `readOnlyHint: true` and `idempotentHint:
 true`; the changes `readOnlyHint: false`, with `destructiveHint: false` for those that only add (`create_annotation`,
-`create_site`, `create_publishable_key`, `propose`, `set_error_group_state`) and `true` for those that may overwrite
-or delete (the `save_…` and `delete_…` tools, `set_site_search`, `update_site`, `revoke_publishable_key`,
-`apply_config_plan`), `idempotentHint: true` for the deletions and for those that set a whole value
-(`set_site_search`, `update_site`, `set_error_group_state`); all tools `openWorldHint: false`, as none of them reaches
-outside adnek. They are hints only: adnek enforces permissions and policies on the server whatever the client shows.
+`create_site`, `create_publishable_key`, `request_ingest_token`, `propose`, `set_error_group_state`) and `true` for those
+that may overwrite or delete (the `save_…` and `delete_…` tools, `set_site_search`, `update_site`, `update_privacy`,
+`update_tracking_config`, `revoke_publishable_key`, `send_test_notification`, `apply_config_plan`), `idempotentHint: true`
+for the deletions and for those that set a whole value (`set_site_search`, `update_site`, `update_privacy`,
+`update_tracking_config`, `set_error_group_state`). `openWorldHint` is `true` only for the tools that send to destinations
+outside adnek (`save_alert`, `save_scheduled_report`, `save_webhook`, `send_test_notification`, all T2), `false` for
+every other tool. They are hints only: adnek enforces permissions and policies on the server whatever the client shows.
 
 **Audit.** Every tool call, reads included, writes one `mcp.tool_called` entry to the organization's audit log
 (Settings › Organization › Audit log): the tool (target), the credential, OAuth client and actor, the website(s) of the
@@ -389,9 +400,9 @@ group, for example); anything else is refused. How a call is released is its **t
 | Tier | For | What happens |
 |---|---|---|
 | T0 | notes, private items (segments, dashboards, saved reports), proposals, error group states | runs at once |
-| T1 | reversible changes inside adnek (`save_goal`, `save_funnel`, `save_calculated_metric`, a shared segment, dashboard or saved report and deleting one, the site and tracking settings, `create_publishable_key`, `create_site`) | the first call answers `status: confirmation_required` with a `summary`, adnek's `diff` and a `confirm_token` (valid 10 minutes, for exactly this credential, tool and arguments, once). Ask the user, then repeat the call with `confirm_token`. Clients that support form elicitation (MCP 2026-07-28, multi-round-trip requests) show the confirmation in their own UI instead |
-| T2 | deletions without a soft delete (`delete_goal`, `delete_funnel`, `delete_calculated_metric`), `revoke_publishable_key`, and every T1 change of a connection with `write_mode` `propose` | the call answers `status: approval_pending` with `approval_id` and `approval_url`: a person approves it in adnek. Poll `get_approval` |
-| T3 | everything without a tool (IAM, security policies, credentials, loosening privacy) | only in the web UI; tools link the page (`settings_url`) |
+| T1 | reversible changes inside adnek (`save_goal`, `save_funnel`, `save_calculated_metric`, a shared segment, dashboard or saved report and deleting one, the site settings, tightening privacy with `update_privacy`, `create_publishable_key`, `create_site`) | the first call answers `status: confirmation_required` with a `summary`, adnek's `diff` and a `confirm_token` (valid 10 minutes, for exactly this credential, tool and arguments, once). Ask the user, then repeat the call with `confirm_token`. Clients that support form elicitation (MCP 2026-07-28, multi-round-trip requests) show the confirmation in their own UI instead |
+| T2 | deletions without a soft delete (`delete_goal`, `delete_funnel`, `delete_calculated_metric`), `revoke_publishable_key`, `delete_site` (to the trash), everything that can send data out (alerts, scheduled reports, webhooks and their test sends), changes of data collection (`update_tracking_config`, shortening the retention), secrets (`request_ingest_token`), and every T1 change of a connection with `write_mode` `propose` | the call answers `status: approval_pending` with `approval_id` and `approval_url`: a person approves it in adnek. Poll `get_approval` |
+| T3 | everything without a tool (IAM, security policies, credentials, loosening privacy, new notification channels and recipients, share links, restoring from the trash) | only in the web UI; tools link the page (`settings_url`) |
 
 T1 is an operating brake, not a security boundary: a service account with **write without confirmation** skips it
 (Settings › Security › AI access › *Skip confirmations…* on an agent, which then shows *Skips confirmations*; API
@@ -411,14 +422,15 @@ a funnel step pointing to a deleted goal, can still fail then.
 
 Every change takes two more arguments:
 
-- `dry_run: true` returns the tier, a `summary` and adnek's `diff` (`action` create, update or delete, `object`,
+- `dry_run: true` returns the tier, a `summary` and adnek's `diff` (`action` create, update, delete or send, `object`,
   `label`, and `fields` with `before` and `after`) without changing anything;
 - `client_ref` (1-200 characters) is an idempotency key per credential: a repeated call with the same `client_ref`
   returns the first result (`replayed: true`) instead of changing anything again; the same `client_ref` with other
   arguments is refused. References are kept for 7 days.
 
 **Plans.** `apply_config_plan` takes `plan`, a list of 1-20 calls of the configuration and tracking changes above
-(`{"tool": "save_goal", "arguments": {...}}`; not `create_annotation`, `propose` or another plan). adnek plans every
+(`{"tool": "save_goal", "arguments": {...}}`; also the data collection, trash, alert, report and webhook tools, which
+make the plan T2; not `create_annotation`, `propose`, `request_ingest_token` or another plan). adnek plans every
 call first (arguments, permissions, adnek's diff) and refuses the whole plan if one cannot be made, so nothing runs
 half-planned; `dry_run` returns the diff of each change in `changes`. The plan is released once, at the highest tier
 of its changes: one confirmation for a plan of T0 and T1 changes, one approval covering all changes if one of them is
@@ -444,7 +456,8 @@ removed since it was requested (an excluded query parameter added, a goal edited
 is `409 stale` and the approval is closed with status `stale`, so the connection can look at the current state and
 ask again. Otherwise the changes run at once, to the end even if the browser goes away, and the result lists each
 change as `done` (with the endpoint's answer), `failed` (with the error) or `not_run`, as `get_approval` shows them
-in `items`. Deletions need a sign-in within the last 10 minutes. Open approvals expire after
+in `items`. Deletions and secrets (an ingest token) need a sign-in within the last 10 minutes (the approval's
+`step_up`). Open approvals expire after
 10 minutes for people in a chat (OAuth, personal tokens), 24 hours for service accounts and 7 days for proposals; a
 connection may have 10 open at a time. Your open approvals are listed under Settings › API & apps › Approvals, every
 open approval of the organization under Settings › Security › AI access (owners and admins). Audit: `approval.requested`,
@@ -490,12 +503,84 @@ personal token over stdio. A session typically runs:
    ], "dry_run": true}
    ```
 
-5. The same call without `dry_run` (and a `client_ref`) needs one confirmation for the whole plan; a plan with a
+   The same call without `dry_run` (and a `client_ref`) needs one confirmation for the whole plan; a plan with a
    deletion waits for one approval in adnek instead.
+5. Server-side tracking (a backend that sends events to `POST /api/v1/ingest/events`): `request_ingest_token` with the
+   site. You approve it in adnek with a fresh sign-in; the approval page shows the token once, and you copy it into
+   the project's `.env` as `ADNEK_INGEST_TOKEN` yourself. Claude Code never sees the secret: its result and
+   `get_approval` hold only the token id and the variable name, so it writes code that reads `ADNEK_INGEST_TOKEN` from
+   the environment.
+6. Privacy: Claude Code reads the settings with `get_site_state` and tightens them with `update_privacy` (for example
+   `consent_mode` `required` to match the consent banner it wired, or more `excluded_query_params`; T1, one
+   confirmation). Shortening the retention waits for your approval (T2); loosening anything is refused with a link to
+   Settings › Privacy, where only a person can do it.
 
 Every change shows up in the audit log with `"via": "mcp"`, and Settings › Security › AI access lists the connection
-with its activity. Loosening privacy settings, tracking hosts, custom JavaScript, alerts and credentials stay in the
-web UI.
+with its activity. Loosening privacy settings, new notification channels, share links, IAM and credentials stay in
+the web UI.
+
+### Data collection over MCP
+
+`update_privacy` changes a site's privacy settings and its two privacy switches (`sites:manage`). Every field is
+classified by what the change does; a call is released at the strictest tier of its fields, and refused if one of them
+loosens privacy (only a person can do that, in the web UI; the error names the page):
+
+| Field | Tightens (T1) | Loosens (refused) |
+|---|---|---|
+| `retention_months` | shorter: **T2**, older events are deleted (0 = forever counts as longest) | longer, or forever |
+| `respect_dnt`, `store_ip_none` | on | off |
+| `excluded_ips`, `excluded_user_agents`, `excluded_query_params`, `referral_exclusions` | entries added (the complete new list) | an entry removed |
+| `allowed_hosts` | a host removed | a host added |
+| `consent_mode` | `optional` to `cookieless` or `required` | to `optional`, or between `cookieless` and `required` |
+| `location_detail` | coarser (city, region, country) | finer |
+| `recording_sample_rate` | lower (0 counts as the default, 10) | higher |
+| `cross_domain_linking`, `user_id_enabled`, `accept_without_key`, `recording_unmask_text`, `visitor_log_enabled`, `cross_site` | off | on |
+
+`preset` applies a compliance preset first, field by field under the same rules. A connection with `write_mode`
+`propose` asks for an approval instead of a confirmation, as for every T1 change.
+
+`update_tracking_config` changes how a website collects data: its first-party tracking host (`""` removes it and strict
+mode), strict mode and the heatmap sample. It is T2: a person approves it in adnek. adnek has no custom JavaScript
+setting.
+
+`request_ingest_token` asks for a server-side tracking token: a service token with only `ingest:write` on one website
+or app (`site_id`, optional `name`), for [`POST /api/v1/ingest/events`](tracking/server-side.md#credentials). It is
+always its own call (never in `apply_config_plan` or `propose`) and T2. The person who approves it needs
+`service_accounts:manage` (owners and admins) and a sign-in within the last 10 minutes; approving creates the token on
+the organization's service account *Server-side tracking* (created with the role Admin if it does not exist; the token
+can only send events) and shows the secret once in the answer of the approval, with a copy button. adnek keeps no copy:
+the tool's result, `get_approval`, the approval page after a reload and the audit log (`token.created` with `"via":
+"approval"`) hold only the token id, its service account and the variable name `ADNEK_INGEST_TOKEN`. Revoke it under
+Settings › Organization › Service accounts.
+
+`delete_site` moves a website, app or group to the trash (T2, `sites:delete`, the approver signs in again). In the trash
+it is hidden from every list, report, export and MCP tool, its events are dropped (reason `site_deleted` in the drop
+counts), and a group leaves it out. Owners and admins see the trash under Settings › Organization › General and restore
+a site there within 30 days (`GET /api/v1/orgs/{org_id}/trash`, `POST /api/v1/orgs/{org_id}/trash/{id}/restore`,
+browser session); after 30 days the worker deletes it and all its data for good. The domain stays taken while the site
+is in the trash. Deleting a site in its settings (`DELETE /api/v1/sites/{id}`) still deletes it at once, browser session
+with a fresh sign-in only; `POST /api/v1/sites/{id}/trash` (`confirm_name`) moves it to the trash from a browser
+session or an approved `delete_site`, never with an API token alone. `delete_goal`, `delete_funnel` and
+`delete_calculated_metric` stay T2: they have no trash yet.
+
+### Alerts and webhooks over MCP
+
+Alerts, scheduled reports and event webhooks send data out of adnek, so every change to them, and every test send, is
+T2 (a person approves it in adnek, `alerts:write`), and they may only send to destinations that already exist and are
+verified. `list_notification_targets` lists them for a site:
+
+- **members**: active members of the organization with a verified email address who can read the website (every site of
+  a scheduled report); adnek checks them again when it sends. A test of a scheduled report goes to the approver's own
+  address;
+- **notification channels** (Slack, Teams, signed webhooks): a channel is verified once a person sent a successful
+  test to it from adnek (Settings › Organization › Notification channels › Send test; `verified_at` on the channel).
+  Changing its URL clears it until the next successful test.
+
+A change or test that names, or keeps, an unverified member or channel is refused before it is filed, with the
+settings page to fix it. New channels, other recipients and share links have no tool; a person adds them in the web
+UI. `save_alert`, `save_scheduled_report` and `save_webhook` create one (without `id`) or change one (`id`; omitted
+recipients and channels stay), `delete_alert`, `delete_scheduled_report` and `delete_webhook` delete one, and
+`send_test_notification` (`kind` `alert`, `webhook` or `scheduled_report`) sends a test.
 
 ### Connecting autonomous agents
 

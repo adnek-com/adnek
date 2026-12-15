@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -86,6 +87,14 @@ func (writeVerifier) VerifyToken(_ context.Context, tok string) (authz.Principal
 	case "oauth-read": // an OAuth grant with stats:read only: the rest is a step-up
 		user(7, 24, authz.CredOAuth)
 		p.Cred.Scopes = []authz.Permission{authz.StatsRead}
+	case "deleter", "deleter-agent": // sites:delete in scopes and ceiling (delete_site); the agent proposes
+		user(7, 26, authz.CredPersonalToken)
+		p.Cred.Scopes = append(p.Cred.Scopes, authz.SitesDelete)
+		p.Policies = map[uint32]authz.OrgPolicy{1: {MCPEnabled: true, MCPScopeCeiling: append(slices.Clone(p.Policies[1].MCPScopeCeiling), authz.SitesDelete)}}
+		if tok == "deleter-agent" {
+			sa(27, authz.WritePropose, false)
+			p.Cred.Scopes = append(p.Cred.Scopes, authz.SitesDelete)
+		}
 	case "nocommerce":
 		user(7, 25, authz.CredPersonalToken)
 		p.Cred.Restrictions.DenyClasses = []string{string(ClassCommerce)}

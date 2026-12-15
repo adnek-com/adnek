@@ -65,8 +65,8 @@ func (db *DB) CrossSiteHosts(ctx context.Context, orgID uint32) ([]string, error
 	if err != nil {
 		return nil, err
 	}
-	rows, err := db.Pool.Query(ctx, `SELECT h FROM (SELECT domain AS h, id FROM sites WHERE org_id = $1 AND kind = 'website' AND cross_site
- UNION ALL SELECT unnest(allowed_hosts), id FROM sites WHERE org_id = $1 AND kind = 'website' AND cross_site) x WHERE h <> '' ORDER BY id, h`, oid)
+	rows, err := db.Pool.Query(ctx, `SELECT h FROM (SELECT domain AS h, id FROM sites WHERE org_id = $1 AND kind = 'website' AND cross_site AND deleted_at IS NULL
+ UNION ALL SELECT unnest(allowed_hosts), id FROM sites WHERE org_id = $1 AND kind = 'website' AND cross_site AND deleted_at IS NULL) x WHERE h <> '' ORDER BY id, h`, oid)
 	if err != nil {
 		return nil, fmt.Errorf("cross-site hosts: %w", err)
 	}
@@ -110,6 +110,13 @@ func (db *DB) ListRegistrySites(ctx context.Context) ([]sites.Site, error) {
 		return nil, fmt.Errorf("list cross-site visitors: %w", err)
 	}
 	sites.AttachCrossSite(list, orgs)
+	trashed, err := db.q.TrashedSiteIDs(ctx) // the registry drops their events (sites.Site.Trashed)
+	if err != nil {
+		return nil, fmt.Errorf("list trashed sites: %w", err)
+	}
+	for _, r := range trashed {
+		list = append(list, sites.Site{ID: uint32(r.ID), OrgID: uint32(r.OrgID), Trashed: true}) //nolint:gosec // G115: ids are positive
+	}
 	return list, nil
 }
 

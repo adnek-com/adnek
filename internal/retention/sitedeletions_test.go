@@ -13,6 +13,7 @@ type memQueue struct {
 	pending  map[uint32]sites.Site
 	failures map[uint32]string
 	queued   []sites.Site
+	trash    map[uint32]time.Time // trashed sites by deletion time
 }
 
 func (q *memQueue) TryAdvisoryLock(context.Context, int64) (func(), bool, error) {
@@ -34,6 +35,19 @@ func (q *memQueue) FinishSiteDeletion(_ context.Context, s sites.Site, failure s
 		q.failures[s.ID] = failure
 	}
 	return nil
+}
+
+// PurgeTrashedSites deletes the trashed sites as Postgres does: the trigger queues them.
+func (q *memQueue) PurgeTrashedSites(_ context.Context, cutoff time.Time) ([]sites.Site, error) {
+	var out []sites.Site
+	for id, at := range q.trash {
+		if at.Before(cutoff) {
+			delete(q.trash, id)
+			q.pending[id] = sites.Site{ID: id, OrgID: 1}
+			out = append(out, q.pending[id])
+		}
+	}
+	return out, nil
 }
 func (q *memQueue) QueueOrphanSites(_ context.Context, refs []sites.Site) (int, error) {
 	q.queued = append(q.queued, refs...)
@@ -85,5 +99,20 @@ func TestPurgeDeletedSites(t *testing.T) {
 	now = now.Add(24 * time.Hour)
 	if _, err := j.RunOnce(t.Context()); err != nil || ch.sweeps != 2 {
 		t.Fatalf("next day sweeps = %d, %v", ch.sweeps, err)
+	}
+}
+
+// A site in the trash is deleted for good, with its events, once it has been there for sites.TrashRetention, not before.
+func TestPurgeTrashedSites(t *testing.T) {
+	now := time.Date(2026, 12, 15, 10, 0, 0, 0, time.UTC)
+	q := &memQueue{pending: map[uint32]sites.Site{}, failures: map[uint32]string{},
+		trash: map[uint32]time.Time{8: now.Add(-sites.TrashRetention - time.Hour), 9: now.Add(-sites.TrashRetention + time.Hour)}}
+	ch := &memCH{}
+	j := &Job{Store: q, Events: ch, Deletions: q, Purger: ch, Now: func() time.Time { return now }}
+	if _, err := j.RunOnce(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if len(ch.deleted) != 1 || ch.deleted[0] != 8 || len(q.trash) != 1 {
+		t.Errorf("purged %v, still in the trash %v; want 8 purged, 9 kept", ch.deleted, q.trash)
 	}
 }

@@ -734,6 +734,13 @@ export const de: Catalog = {
   'Couldn’t save': 'Speichern fehlgeschlagen',
   'About this organization': 'Über diese Organisation',
   'Organization ID': 'Organisations-ID',
+  Trash: 'Papierkorb',
+  Restore: 'Wiederherstellen',
+  '{name} restored': '{name} wiederhergestellt',
+  'Deleted on {deleted}, deleted for good on {purge}':
+    'Gelöscht am {deleted}, endgültig gelöscht am {purge}',
+  'Deleted websites and apps stay here for 30 days, then they and their data are deleted for good. Their events are dropped meanwhile.':
+    'Gelöschte Websites und Apps bleiben 30 Tage hier, dann werden sie mit ihren Daten endgültig gelöscht. Ihre Events werden in der Zwischenzeit verworfen.',
   'Your role': 'Eigene Rolle',
   'Websites, apps, members, service accounts and tokens belong to one organization. Owners and admins can rename it; only owners can delete it.':
     'Websites, Apps, Mitglieder, Dienstkonten und Tokens gehören zu einer Organisation. Inhaber und Admins können sie umbenennen; löschen können sie nur Inhaber.',
@@ -971,6 +978,9 @@ export const de: Catalog = {
   'Set up websites': 'Websites einrichten',
   'Add websites and apps and change their settings.':
     'Websites und Apps hinzufügen und ihre Einstellungen ändern.',
+  'Delete websites': 'Websites löschen',
+  'Move websites and apps to the trash (restorable for 30 days), always after an approval in adnek.':
+    'Websites und Apps in den Papierkorb verschieben (30 Tage wiederherstellbar), immer erst nach einer Freigabe in adnek.',
   'Alerts & webhooks': 'Alerts & Webhooks',
   'Alerts, scheduled reports and webhooks send data out.':
     'Alerts, geplante Berichte und Webhooks senden Daten nach außen.',
@@ -2287,6 +2297,10 @@ export const de: Catalog = {
   'Add channel': 'Kanal hinzufügen',
   'adnek posts only to public internet hosts over https and never follows redirects.':
     'adnek sendet nur an öffentliche Internet-Hosts über https und folgt nie Weiterleitungen.',
+  'A successful “Send test” from here verifies a channel; AI clients (MCP) can only post to verified channels.':
+    'Ein erfolgreicher „Test senden“ von hier bestätigt einen Kanal; KI-Clients (MCP) können nur an bestätigte Kanäle senden.',
+  Verification: 'Bestätigung',
+  'Verified {date}': 'Bestätigt am {date}',
   'Channels need a secret key on the server (ADNEK_SECRET_KEY). Email alerts work without it.':
     'Kanäle erfordern einen geheimen Schlüssel auf dem Server (ADNEK_SECRET_KEY). E-Mail-Alarme funktionieren ohne.',
   'Test sent to {name}': 'Test an {name} gesendet',
@@ -4706,4 +4720,25 @@ export const de: Catalog = {
     'Wenn ein KI-Client oder ein Agent, dessen Supervisor du bist, eine Änderung anfragt, erscheint sie hier.',
   'Written by the AI client': 'Vom KI-Client geschrieben',
   'Your API token': 'Dein API-Token',
+  Send: 'Senden',
+  alert: 'Alarm',
+  'scheduled report': 'geplanten Bericht',
+  'event webhook': 'Event-Webhook',
+  'test message': 'Testnachricht',
+  'privacy settings of': 'Datenschutzeinstellungen von',
+  'privacy settings': 'Datenschutzeinstellungen',
+  'tracking settings of': 'Tracking-Einstellungen von',
+  'tracking settings': 'Tracking-Einstellungen',
+  'ingest token': 'Ingest-Token',
+  'Approving creates a service token that can only send events (ingest:write) to this website or app, on the service account “Server-side tracking” (created if missing). Its secret is shown once, here.':
+    'Die Freigabe erstellt ein Service-Token, das nur Events (ingest:write) an diese Website oder App senden kann, im Service-Account „Server-side tracking“ (wird bei Bedarf angelegt). Sein Secret wird einmal angezeigt, hier.',
+  'It creates a secret: you’ll confirm it’s you first.':
+    'Sie erstellt ein Secret: Du bestätigst zuerst, dass du es bist.',
+  'Ingest token created': 'Ingest-Token erstellt',
+  '“{name}” can only send events to this website or app.':
+    '„{name}“ kann nur Events an diese Website oder App senden.',
+  'This is the only time the token is shown: adnek keeps no copy, and the AI client that asked never sees it.':
+    'Das Token wird nur jetzt angezeigt: adnek speichert keine Kopie, und der anfragende KI-Client sieht es nie.',
+  'Put it into the server’s .env as {line} and never commit that file.':
+    'Trage es in die .env des Servers als {line} ein und committe diese Datei nie.',
 }

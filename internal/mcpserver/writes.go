@@ -519,7 +519,7 @@ func changeTitle(changes []approval.Change) string {
 		return fmt.Sprintf("Apply %d changes", len(changes))
 	}
 	d := changes[0].Diff
-	verb := map[string]string{"create": "Create", "update": "Change", "delete": "Delete"}[d.Action]
+	verb := map[string]string{"create": "Create", "update": "Change", "delete": "Delete", "send": "Send"}[d.Action]
 	return cmp.Or(verb, "Change") + " " + strings.ReplaceAll(d.Object, "_", " ")
 }
 

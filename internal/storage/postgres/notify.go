@@ -67,7 +67,7 @@ func channelLang(l string) string {
 func channel(r pgdb.NotificationChannel) notify.Channel {
 	return notify.Channel{ID: r.ID, OrgID: uint32(r.OrgID), Name: r.Name, Kind: r.Kind, Host: r.UrlHost,
 		URLSealed: r.UrlSealed, SecretSealed: r.SecretSealed, CreatedBy: r.CreatedByUserID.Int64,
-		CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt, Language: r.Language}
+		CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt, Language: r.Language, VerifiedAt: r.VerifiedAt}
 }
 
 // ListChannels returns the org's channels by name.
@@ -121,7 +121,7 @@ func (db *DB) UpdateChannel(ctx context.Context, c notify.Channel) (notify.Chann
 		return notify.Channel{}, err
 	}
 	r, err := db.q.UpdateChannel(ctx, pgdb.UpdateChannelParams{OrgID: oid, ID: c.ID, Name: c.Name, UrlHost: c.Host,
-		UrlSealed: c.URLSealed, SecretSealed: c.SecretSealed, Language: channelLang(c.Language)})
+		UrlSealed: c.URLSealed, SecretSealed: c.SecretSealed, Language: channelLang(c.Language), VerifiedAt: c.VerifiedAt})
 	if err != nil {
 		return notify.Channel{}, notifyErr("update channel", err)
 	}

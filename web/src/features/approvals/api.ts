@@ -10,6 +10,7 @@ type S = components['schemas']
 export type Approval = S['Approval']
 export type ApprovalChange = S['ApprovalChange']
 export type DiffField = S['Field']
+export type IngestTokenSecret = S['IngestTokenSecret']
 
 /** Approvals and proposals waiting for the signed-in person, in every organization. */
 export const useMyApprovals = () =>
@@ -37,7 +38,10 @@ export const useApproval = (id: string) =>
     queryFn: () => unwrap(api.GET('/api/v1/approvals/{id}', { params: { path: { id } } })),
   })
 
-/** Approves and runs the changes; deletions ask for a fresh sign-in first (withReauth). */
+/**
+ * Approves and runs the changes; deletions and secrets (step_up) ask for a fresh sign-in first (withReauth). The
+ * answer carries an ingest token's secret once: keep it out of the query cache.
+ */
 export const approveApproval = (id: string) =>
   withReauth(() => unwrap(api.POST('/api/v1/approvals/{id}/approve', { params: { path: { id } } })))
 

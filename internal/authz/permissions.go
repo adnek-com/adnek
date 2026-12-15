@@ -137,7 +137,7 @@ var matrix = []row{
 	{SitesCreate, LevelOrg, [9]cell{yes, yes, no, no, no, no, no, no, no}, false, true},
 	{SitesRead, LevelSite, [9]cell{yes, yes, yes, yes, no, no, yes, yes, yes}, true, false},
 	{SitesManage, LevelSite, [9]cell{yes, yes, no, no, no, no, yes, no, no}, false, true},
-	{SitesDelete, LevelSite, [9]cell{yes, yes, no, no, no, no, no, no, no}, false, false},
+	{SitesDelete, LevelSite, [9]cell{yes, yes, no, no, no, no, no, no, no}, false, true}, // MCP: delete_site (trash, T2)
 	{StatsRead, LevelSite, [9]cell{yes, yes, yes, yes, no, no, yes, yes, yes}, true, false},
 	{VisitsRead, LevelSite, [9]cell{yes, yes, vd, vd, no, no, yes, vd, vd}, true, false},
 	{GoalsWrite, LevelSite, [9]cell{yes, yes, yes, no, no, no, yes, yes, no}, true, false},
@@ -230,16 +230,17 @@ func OAuthGrantable(p Permission) bool {
 }
 
 // OAuthGrantableMCP reports whether a scope may be granted to OAuth clients of the /mcp audience: every
-// OAuthGrantable scope plus sites:create, sites:manage, alerts:write, members:read and audit:read (MCP concept §6.5).
+// OAuthGrantable scope plus sites:create, sites:manage, sites:delete, alerts:write, members:read and audit:read (MCP concept §6.5;
+// sites:delete for delete_site, which only moves a site to the trash after a person's approval).
 func OAuthGrantableMCP(p Permission) bool {
 	r, ok := lookup(p)
 	return OAuthGrantable(p) || ok && r.oauthMCP
 }
 
 // MCPCeilingAreas are the permissions an org's MCP scope ceiling may list (MCP concept §6.2), one or two per area of
-// the UI: reports, visitor data, configuration, set up websites, alerts & webhooks, organization state. An agent's
+// the UI: reports, visitor data, configuration, set up websites, delete websites, alerts & webhooks, organization state. An agent's
 // token scopes must be covered by them too: agents are MCP-only, so nothing else could ever be used.
-var MCPCeilingAreas = []Permission{StatsRead, VisitsRead, ConfigWrite, SitesCreate, SitesManage, AlertsWrite, MembersRead, AuditRead}
+var MCPCeilingAreas = []Permission{StatsRead, VisitsRead, ConfigWrite, SitesCreate, SitesManage, SitesDelete, AlertsWrite, MembersRead, AuditRead}
 
 // implies lists the direct children of the scope hierarchy (§3.3 rule 2).
 var implies = map[Permission][]Permission{

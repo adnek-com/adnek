@@ -15,7 +15,7 @@ RETURNING *;
 
 -- name: UpdateChannel :one
 UPDATE notification_channels SET name = sqlc.arg(name), url_host = sqlc.arg(url_host), url_sealed = sqlc.arg(url_sealed),
-    secret_sealed = sqlc.narg(secret_sealed), language = sqlc.arg(language), updated_at = now()
+    secret_sealed = sqlc.narg(secret_sealed), language = sqlc.arg(language), verified_at = sqlc.narg(verified_at), updated_at = now()
 WHERE org_id = sqlc.arg(org_id) AND id = sqlc.arg(id)
 RETURNING *;
 

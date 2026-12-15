@@ -763,7 +763,8 @@ func registerChannels(api huma.API, h *handlers) {
 
 	huma.Register(api, op(huma.Operation{
 		OperationID: "testNotificationChannel", Method: http.MethodPost, Path: "/api/v1/orgs/{id}/notification-channels/{channelId}/test",
-		Summary: "Send a test message to a channel", Description: "Posts a sample alert now (one attempt) and returns the delivery.",
+		Summary: "Send a test message to a channel", Description: "Posts a sample alert now (one attempt) and returns the delivery. " +
+			"A successful test from a browser session verifies the channel (verified_at): AI clients (MCP) may only send to verified channels.",
 		Tags: []string{"notifications"},
 	}, string(authz.AlertsWrite), false), func(ctx context.Context, in *ChannelInput) (*DeliveryOutput, error) {
 		if err := h.orgWrite(ctx, in.ID); err != nil {
@@ -781,7 +782,18 @@ func registerChannels(api huma.API, h *handlers) {
 		if err != nil {
 			return nil, notifyError(ctx, err)
 		}
-		h.audit(ctx, audit.Event{OrgID: in.ID, Action: "notification_channel.tested", TargetType: "notification_channel", TargetID: fmt.Sprint(c.ID)})
+		// A person saw the test arrive: the channel is verified, MCP clients may send to it (concept §7, T2).
+		p, _ := principal(ctx)
+		verified := d.Status == notify.StatusSent && p.Cred.Type == authz.CredSession && p.Agent == nil
+		if verified {
+			now := time.Now()
+			c.VerifiedAt = &now
+			if _, err := n.Store.UpdateChannel(ctx, c); err != nil {
+				return nil, notifyError(ctx, err)
+			}
+		}
+		h.audit(ctx, audit.Event{OrgID: in.ID, Action: "notification_channel.tested", TargetType: "notification_channel", TargetID: fmt.Sprint(c.ID),
+			Details: map[string]any{"verified": verified}})
 		return &DeliveryOutput{Body: d}, nil
 	})
 }

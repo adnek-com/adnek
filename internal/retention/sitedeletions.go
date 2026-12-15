@@ -16,6 +16,9 @@ type DeletionQueue interface {
 	// QueueOrphanSites queues the sites (OrgID, ID) whose id was handed out by Postgres but no longer exists; it returns
 	// how many it queued. Ids Postgres never allocated (foreign or synthetic data) are left alone.
 	QueueOrphanSites(ctx context.Context, refs []sites.Site) (int, error)
+	// PurgeTrashedSites deletes the sites in the trash since before cutoff (their deletion queues them here) and
+	// returns them.
+	PurgeTrashedSites(ctx context.Context, cutoff time.Time) ([]sites.Site, error)
 }
 
 // SitePurger deletes a site's events, visits, ecommerce items and roll-ups and lists the sites ClickHouse has rows
@@ -48,6 +51,14 @@ func (j *Job) purgeDeleted(ctx context.Context, now time.Time) {
 			j.log().Error("orphan site sweep failed", "err", err)
 		} else {
 			j.lastSweep = now
+		}
+	}
+	// Sites in the trash for longer than sites.TrashRetention are deleted for good; their rows follow below.
+	if gone, err := j.Deletions.PurgeTrashedSites(ctx, now.Add(-sites.TrashRetention)); err != nil {
+		j.log().Error("purge trashed sites", "err", err)
+	} else {
+		for _, s := range gone {
+			j.log().Info("trashed site deleted for good", "org", s.OrgID, "site", s.ID)
 		}
 	}
 	pending, err := j.Deletions.PendingSiteDeletions(ctx)

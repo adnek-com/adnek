@@ -130,6 +130,7 @@ func (s *Service) UpdateChannel(ctx context.Context, orgID uint32, id int64, p C
 		if err := s.setURL(&c, *p.URL); err != nil {
 			return Channel{}, "", err
 		}
+		c.VerifiedAt = nil // another destination: a person verifies it again
 	}
 	var secret string
 	if p.RotateSecret {

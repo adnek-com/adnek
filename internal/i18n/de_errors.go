@@ -351,6 +351,7 @@ var deErrors = map[string]string{ //nolint:gosec // G101 false positive: German 
 	"site_id must be a group: journeys run across a group's websites and apps":                      "site_id muss eine Gruppe sein: Pfade laufen über die Websites und Apps einer Gruppe",
 	"confirm_name does not match the organization name":                                             "confirm_name stimmt nicht mit dem Namen der Organisation überein",
 	"confirm_name does not match the site name":                                                     "confirm_name stimmt nicht mit dem Namen der Website überein",
+	"only a person can move a site to the trash":                                                    "Nur eine Person kann eine Website in den Papierkorb verschieben",
 	"currency must be an ISO 4217 code, e.g. EUR":                                                   "Die Währung muss ein ISO-4217-Code sein, z. B. EUR",
 	"cursor is invalid":                                                                             "Cursor ist ungültig",
 	"invalid cursor":                                                                                "Ungültiger Cursor",

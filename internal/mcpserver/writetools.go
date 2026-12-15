@@ -327,7 +327,7 @@ func (t tools) propose(ctx context.Context, req *mcp.CallToolRequest, in Propose
 	var changes []approval.Change
 	for i, c := range in.Changes {
 		s := specs[c.Tool]
-		if s == nil || s.bind.plan == nil || s.Name == "apply_config_plan" || (s.Offered != nil && !s.Offered(t.o)) {
+		if s == nil || s.bind.plan == nil || s.Name == "apply_config_plan" || s.single || (s.Offered != nil && !s.Offered(t.o)) {
 			return nil, ProposeOutput{}, fmt.Errorf("changes[%d]: %q is not a write tool; propose a write tool such as save_goal or update_site (a plan: one change per write tool)", i, c.Tool)
 		}
 		if err := offered(p, s); err != nil { // the change as if called now: toolsets, classes

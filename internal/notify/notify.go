@@ -181,17 +181,20 @@ type Report struct {
 
 // Channel is a notification channel. URL and Secret are plaintext in memory only; the store keeps them sealed.
 type Channel struct {
-	ID           int64     `json:"id"`
-	OrgID        uint32    `json:"org_id"`
-	Name         string    `json:"name"`
-	Kind         string    `json:"kind" enum:"slack,teams,webhook"`
-	Host         string    `json:"host" doc:"Host of the URL; the URL itself is stored encrypted and never shown again."`
-	Language     string    `json:"language" enum:"en,de" doc:"Language of the channel's messages (members get emails in their own account language)."`
-	URLSealed    []byte    `json:"-"`
-	SecretSealed []byte    `json:"-"`
-	CreatedBy    int64     `json:"-"`
-	CreatedAt    time.Time `json:"created_at"`
-	UpdatedAt    time.Time `json:"updated_at"`
+	ID       int64  `json:"id"`
+	OrgID    uint32 `json:"org_id"`
+	Name     string `json:"name"`
+	Kind     string `json:"kind" enum:"slack,teams,webhook"`
+	Host     string `json:"host" doc:"Host of the URL; the URL itself is stored encrypted and never shown again."`
+	Language string `json:"language" enum:"en,de" doc:"Language of the channel's messages (members get emails in their own account language)."`
+	// VerifiedAt: a person sent a successful test to the channel from the web UI (cleared when the URL changes). MCP
+	// clients may only send to verified channels.
+	VerifiedAt   *time.Time `json:"verified_at" doc:"When a person last sent a successful test to the channel from the web UI; null: not verified (changing the URL clears it). AI clients (MCP) may only send to verified channels."`
+	URLSealed    []byte     `json:"-"`
+	SecretSealed []byte     `json:"-"`
+	CreatedBy    int64      `json:"-"`
+	CreatedAt    time.Time  `json:"created_at"`
+	UpdatedAt    time.Time  `json:"updated_at"`
 }
 
 // Delivery is one message to one target: the delivery log and the outbox.

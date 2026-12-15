@@ -73,7 +73,7 @@ type Field struct {
 
 // Diff is adnek's own description of a change, built from its own data: what (object, label) and how (fields).
 type Diff struct {
-	Action string  `json:"action" enum:"create,update,delete"`
+	Action string  `json:"action" enum:"create,update,delete,send"`
 	Object string  `json:"object" doc:"What changes: annotation, segment, goal, site."`
 	Label  string  `json:"label" doc:"The object's name in adnek, e.g. the goal or site name."`
 	SiteID uint32  `json:"site_id,omitempty"`
@@ -89,6 +89,28 @@ type Change struct {
 	Destructive bool             `json:"destructive"`
 	Diff        Diff             `json:"diff"`
 	Requests    []Request        `json:"requests"`
+	// IngestToken (request_ingest_token) runs no request: approving creates the token as the approver, who needs a
+	// fresh sign-in, and its secret is shown once in the approver's answer, never stored, logged or given to the client.
+	IngestToken *IngestToken `json:"ingest_token,omitempty"`
+}
+
+// IngestToken is a server-side tracking token a client asked for: a service token with only ingest:write on SiteID.
+type IngestToken struct {
+	SiteID uint32 `json:"site_id"`
+	Name   string `json:"name"`
+}
+
+// IngestTokenEnv is the environment variable the client's code reads the ingest token from (.env).
+const IngestTokenEnv = "ADNEK_INGEST_TOKEN" //nolint:gosec // G101: the name of a variable, not a credential
+
+// StepUp reports whether approving a needs a fresh sign-in: it deletes something or creates a secret.
+func (a Approval) StepUp() bool {
+	for _, c := range a.Changes {
+		if c.IngestToken != nil {
+			return true
+		}
+	}
+	return a.Destructive
 }
 
 // SameDiff reports whether a and b describe the same change, compared as JSON (a stored diff comes back with its

@@ -9,6 +9,31 @@ breaking changes; they are listed under **Changed** or **Removed** with what to 
 
 ### Added
 
+- **Data collection, alerts and site deletion over MCP** ([docs/api-and-mcp.md](docs/api-and-mcp.md#data-collection-over-mcp)).
+  New MCP tools, each through its REST endpoint with `dry_run`, `client_ref` and its tier: `update_privacy` (tightening
+  T1, shortening the retention T2, loosening refused with a link to Settings › Privacy; every privacy field is
+  classified), `update_tracking_config` (tracking host, strict mode, heatmap sample: T2), `request_ingest_token` (T2:
+  the approver, owner or admin with a fresh sign-in, gets a service token with only `ingest:write` on one site, on the
+  service account *Server-side tracking*, and sees the secret once in adnek; the client, `get_approval` and the audit
+  log only see its id and the variable name `ADNEK_INGEST_TOKEN`; never inside a plan or proposal) and `delete_site`
+  (T2, `sites:delete`: to the trash). Alerts, scheduled reports and event webhooks: `list_notification_targets`,
+  `save_alert`, `delete_alert`, `save_scheduled_report`, `delete_scheduled_report`, `save_webhook`, `delete_webhook`
+  and `send_test_notification`, all T2 (`alerts:write`, `openWorldHint: true` for the ones that send) and only to
+  existing, verified destinations: members with a verified address who can read the site, and notification channels
+  a person verified ([docs/api-and-mcp.md](docs/api-and-mcp.md#alerts-and-webhooks-over-mcp)). `apply_config_plan` takes
+  these changes too (then T2), except `request_ingest_token`. The MCP scope ceiling has a new area *Delete websites*
+  (`sites:delete`, off by default), and OAuth connections of `/mcp` can be granted `sites:delete`.
+- **Trash for websites and apps**: `POST /api/v1/sites/{id}/trash` (`confirm_name`; a browser session or an approved
+  `delete_site`, never an API token alone) hides a site everywhere: lists, reports, exports, MCP, groups; the collector
+  drops its events with reason `site_deleted`. Owners and admins restore it within 30 days under Settings ›
+  Organization › General (`GET /api/v1/orgs/{org_id}/trash`, `POST /api/v1/orgs/{org_id}/trash/{id}/restore`, browser
+  session); then the worker deletes it with all its data. Audited as `site.trashed` and `site.restored`.
+  `DELETE /api/v1/sites/{id}` still deletes at once (browser session, fresh sign-in).
+- **Verified notification channels**: a successful *Send test* from a browser session sets the channel's `verified_at`
+  (shown in Settings › Organization › Notification channels); changing its URL clears it.
+- **The approval page shows an ingest token once** after approving `request_ingest_token`, with a copy button and the
+  `.env` line; approvals carry `step_up` (deletions and secrets need a fresh sign-in).
+
 - **Embed adnek in your app** ([docs/api-and-mcp.md](docs/api-and-mcp.md#embed-adnek-in-your-app)): the users of your
   app chat with their own data through your app's language model. Owners and admins define **embed profiles**
   (Settings › Security › AI access; `GET`/`POST /api/v1/orgs/{org_id}/embed-profiles`, `PATCH …/{id}`, fresh sign-in;
@@ -825,6 +850,13 @@ breaking changes; they are listed under **Changed** or **Removed** with what to 
 
 For installations that follow `develop` (rolling builds); the migrations run on start or in the migration hook as
 usual, nothing to do by hand.
+
+- **Postgres 00118** (`site_trash_channel_verified`): adds the nullable columns `sites.deleted_at` (the trash) and
+  `notification_channels.verified_at`, and makes the pre-org lookup `adnek_sites_by_ids` skip trashed sites; no data is
+  touched. Existing channels start unverified: send a test from Settings › Organization › Notification channels to let
+  AI clients (MCP) use one; people's alerts, reports and webhooks are not affected. While pods of the previous version
+  still run, they list a site trashed on a new pod until they are replaced. The down migration deletes the sites that
+  are in the trash (their events follow through the deletion queue) and drops both columns.
 
 - **Postgres 00117** (`approval_stale`): only replaces the `pending_approvals_status_check` constraint to allow the
   status `stale`. The down migration marks stale approvals denied.

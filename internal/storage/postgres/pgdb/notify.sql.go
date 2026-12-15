@@ -174,7 +174,7 @@ const createChannel = `-- name: CreateChannel :one
 INSERT INTO notification_channels (org_id, name, kind, url_host, url_sealed, secret_sealed, created_by_user_id, language)
 VALUES ($1, $2, $3, $4, $5, $6,
         $7, $8)
-RETURNING id, org_id, name, kind, url_host, url_sealed, secret_sealed, created_by_user_id, created_at, updated_at, language
+RETURNING id, org_id, name, kind, url_host, url_sealed, secret_sealed, created_by_user_id, created_at, updated_at, language, verified_at
 `
 
 type CreateChannelParams struct {
@@ -212,6 +212,7 @@ func (q *Queries) CreateChannel(ctx context.Context, arg CreateChannelParams) (N
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.Language,
+		&i.VerifiedAt,
 	)
 	return i, err
 }
@@ -579,7 +580,7 @@ func (q *Queries) GetAlert(ctx context.Context, arg GetAlertParams) (Alert, erro
 }
 
 const getChannel = `-- name: GetChannel :one
-SELECT id, org_id, name, kind, url_host, url_sealed, secret_sealed, created_by_user_id, created_at, updated_at, language FROM notification_channels WHERE org_id = $1 AND id = $2
+SELECT id, org_id, name, kind, url_host, url_sealed, secret_sealed, created_by_user_id, created_at, updated_at, language, verified_at FROM notification_channels WHERE org_id = $1 AND id = $2
 `
 
 type GetChannelParams struct {
@@ -602,6 +603,7 @@ func (q *Queries) GetChannel(ctx context.Context, arg GetChannelParams) (Notific
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.Language,
+		&i.VerifiedAt,
 	)
 	return i, err
 }
@@ -767,7 +769,7 @@ func (q *Queries) ListAlerts(ctx context.Context, arg ListAlertsParams) ([]Alert
 
 const listChannels = `-- name: ListChannels :many
 
-SELECT id, org_id, name, kind, url_host, url_sealed, secret_sealed, created_by_user_id, created_at, updated_at, language FROM notification_channels WHERE org_id = $1 ORDER BY lower(name), id
+SELECT id, org_id, name, kind, url_host, url_sealed, secret_sealed, created_by_user_id, created_at, updated_at, language, verified_at FROM notification_channels WHERE org_id = $1 ORDER BY lower(name), id
 `
 
 // Alerts, scheduled reports, notification channels and the delivery outbox (internal/notify). Every query is
@@ -793,6 +795,7 @@ func (q *Queries) ListChannels(ctx context.Context, orgID int32) ([]Notification
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.Language,
+			&i.VerifiedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -1203,9 +1206,9 @@ func (q *Queries) UpdateAlert(ctx context.Context, arg UpdateAlertParams) (Alert
 
 const updateChannel = `-- name: UpdateChannel :one
 UPDATE notification_channels SET name = $1, url_host = $2, url_sealed = $3,
-    secret_sealed = $4, language = $5, updated_at = now()
-WHERE org_id = $6 AND id = $7
-RETURNING id, org_id, name, kind, url_host, url_sealed, secret_sealed, created_by_user_id, created_at, updated_at, language
+    secret_sealed = $4, language = $5, verified_at = $6, updated_at = now()
+WHERE org_id = $7 AND id = $8
+RETURNING id, org_id, name, kind, url_host, url_sealed, secret_sealed, created_by_user_id, created_at, updated_at, language, verified_at
 `
 
 type UpdateChannelParams struct {
@@ -1214,6 +1217,7 @@ type UpdateChannelParams struct {
 	UrlSealed    []byte
 	SecretSealed []byte
 	Language     string
+	VerifiedAt   *time.Time
 	OrgID        int32
 	ID           int64
 }
@@ -1225,6 +1229,7 @@ func (q *Queries) UpdateChannel(ctx context.Context, arg UpdateChannelParams) (N
 		arg.UrlSealed,
 		arg.SecretSealed,
 		arg.Language,
+		arg.VerifiedAt,
 		arg.OrgID,
 		arg.ID,
 	)
@@ -1241,6 +1246,7 @@ func (q *Queries) UpdateChannel(ctx context.Context, arg UpdateChannelParams) (N
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.Language,
+		&i.VerifiedAt,
 	)
 	return i, err
 }

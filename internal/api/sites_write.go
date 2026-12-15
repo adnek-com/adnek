@@ -23,6 +23,10 @@ type SiteWriter interface {
 	AddSite(ctx context.Context, orgID uint32, s sites.Site) (sites.Site, error)
 	UpdateSite(ctx context.Context, orgID uint32, s sites.Site) (sites.Site, error)
 	DeleteSite(ctx context.Context, orgID, siteID uint32) error
+	// The trash (sites.TrashRetention): a trashed site is hidden from SiteStore until restored or purged.
+	TrashSite(ctx context.Context, orgID, siteID uint32) error
+	RestoreSite(ctx context.Context, orgID, siteID uint32) error
+	TrashedSites(ctx context.Context, orgID uint32) ([]sites.TrashedSite, error)
 }
 
 // SiteEventDeleter deletes all stored events of a site (ClickHouse).
@@ -98,6 +102,23 @@ type SiteDeleteInput struct {
 		ConfirmName string `json:"confirm_name" minLength:"1" maxLength:"100" doc:"The site's current name, typed by the user to confirm"`
 	}
 }
+
+// TrashedSitesOutput lists an org's trashed sites.
+type TrashedSitesOutput struct {
+	Body struct {
+		Sites []sites.TrashedSite `json:"sites" nullable:"false"`
+	}
+}
+
+// TrashedSiteInput addresses a site in an org's trash.
+type TrashedSiteInput struct {
+	OrgID uint32 `path:"org_id"`
+	ID    uint32 `path:"id" doc:"The trashed website, app or group (site id)"`
+}
+
+const trashDescription = "A site in the trash is hidden from every list, report, export and MCP tool, and the collector " +
+	"drops its events (reason site_deleted). Owners and admins restore it within 30 days; then it and all its data are " +
+	"deleted for good."
 
 const siteWritesDescription = "Domains are unique within an organization (409 otherwise), and so is a tracking host " +
 	"across organizations. The collector accepts events for a new site right away."
@@ -305,6 +326,79 @@ func registerSiteWrites(api huma.API, h *handlers) {
 		h.audit(ctx, ev)
 		changed()
 		h.deleteSiteEvents(ctx, ev)
+		return nil, nil
+	})
+
+	huma.Register(api, op(huma.Operation{
+		OperationID: "trashSite", Method: http.MethodPost, Path: "/api/v1/sites/{id}/trash", DefaultStatus: http.StatusNoContent,
+		Summary: "Move a site to the trash", Description: trashDescription + " confirm_name must equal the site's name. A browser " +
+			"session, or an MCP client's delete_site once a person approved it in adnek; API tokens get 403 session_required.",
+		Tags: []string{"sites"},
+	}, string(authz.SitesDelete), true), func(ctx context.Context, in *SiteDeleteInput) (*struct{}, error) {
+		p, s, err := h.site(ctx, authz.SitesDelete, in.ID)
+		if err != nil {
+			return nil, err
+		}
+		// A person: the session itself, or the approver an approved MCP change runs as (its requester is p.Agent, which
+		// must hold sites:delete too). Not session-only by flag: that would refuse the approved change for its agent.
+		if p.Cred.Type != authz.CredSession {
+			return nil, problem(http.StatusForbidden, authz.ReasonSessionRequired, "only a person can move a site to the trash")
+		}
+		if err := available(); err != nil {
+			return nil, err
+		}
+		if s.All {
+			return nil, huma.Error422UnprocessableEntity("the automatic group of all websites and apps cannot be deleted")
+		}
+		if strings.TrimSpace(in.Body.ConfirmName) != s.Name {
+			return nil, huma.Error422UnprocessableEntity("confirm_name does not match the site name")
+		}
+		if err := o.SiteWriter.TrashSite(ctx, s.OrgID, s.ID); err != nil {
+			return nil, siteWriteError(ctx, err)
+		}
+		h.audit(ctx, audit.Event{OrgID: s.OrgID, SiteID: s.ID, Action: "site.trashed", TargetType: "site", TargetID: fmt.Sprint(s.ID),
+			Details: map[string]any{"name": s.Name, "domain": s.Domain, "purge_after_days": int(sites.TrashRetention.Hours() / 24)}})
+		changed()
+		return nil, nil
+	})
+
+	huma.Register(api, op(huma.Operation{
+		OperationID: "listTrashedSites", Method: http.MethodGet, Path: "/api/v1/orgs/{org_id}/trash",
+		Summary: "List the sites in the trash", Description: trashDescription, Tags: []string{"sites"},
+	}, string(authz.SitesDelete), false), func(ctx context.Context, in *OrgInput) (*TrashedSitesOutput, error) {
+		if _, err := h.require(ctx, authz.SitesDelete, authz.Org(in.OrgID)); err != nil {
+			return nil, err
+		}
+		if err := available(); err != nil {
+			return nil, err
+		}
+		list, err := o.SiteWriter.TrashedSites(ctx, in.OrgID)
+		if err != nil {
+			return nil, siteWriteError(ctx, err)
+		}
+		out := &TrashedSitesOutput{}
+		out.Body.Sites = append([]sites.TrashedSite{}, list...)
+		return out, nil
+	})
+
+	huma.Register(api, op(huma.Operation{
+		OperationID: "restoreSite", Method: http.MethodPost, Path: "/api/v1/orgs/{org_id}/trash/{id}/restore",
+		DefaultStatus: http.StatusNoContent, Summary: "Restore a site from the trash",
+		Description: "The site, its settings and its data are back as they were; events sent meanwhile were dropped. " +
+			"Owners and admins, browser session only.",
+		Tags: []string{"sites"},
+	}, string(authz.SitesDelete), true), func(ctx context.Context, in *TrashedSiteInput) (*struct{}, error) {
+		if _, err := h.require(ctx, authz.SitesDelete, authz.Site(in.OrgID, in.ID, false), authz.SessionOnly); err != nil {
+			return nil, err
+		}
+		if err := available(); err != nil {
+			return nil, err
+		}
+		if err := o.SiteWriter.RestoreSite(ctx, in.OrgID, in.ID); err != nil {
+			return nil, siteWriteError(ctx, err)
+		}
+		h.audit(ctx, audit.Event{OrgID: in.OrgID, SiteID: in.ID, Action: "site.restored", TargetType: "site", TargetID: fmt.Sprint(in.ID)})
+		changed()
 		return nil, nil
 	})
 }

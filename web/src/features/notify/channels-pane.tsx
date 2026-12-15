@@ -18,7 +18,7 @@ import { Field, Input } from '@/components/ui/input'
 import { SegmentedControl } from '@/components/ui/segmented-control'
 import { toast } from '@/components/ui/toast'
 import { holds, useCurrentOrg } from '@/features/iam/api'
-import { RelTime } from '@/features/iam/common'
+import { formatDate, RelTime } from '@/features/iam/common'
 import { ApiError } from '@/lib/api/client'
 import { t, uiLanguage } from '@/lib/i18n'
 import { ownLanguageName, UI_LANGUAGES, type UiLanguage } from '@/lib/locale'
@@ -99,6 +99,14 @@ function Channels({ orgId, canEdit }: { orgId: number; canEdit: boolean }) {
       render: (c) => t('{count} alerts', { count: c.used_by }),
     },
     {
+      id: 'verified',
+      header: t('Verification'),
+      kind: 'metric',
+      className: 'w-44 text-left font-normal',
+      value: (c) => (c.verified_at ? Date.parse(c.verified_at) : 0),
+      render: (c) => <VerifiedAt iso={c.verified_at} />,
+    },
+    {
       id: 'created',
       header: t('Created'),
       kind: 'metric',
@@ -136,9 +144,14 @@ function Channels({ orgId, canEdit }: { orgId: number; canEdit: boolean }) {
           </Button>
         )
       }
-      footnote={t(
-        'adnek posts only to public internet hosts over https and never follows redirects.',
-      )}
+      footnote={
+        <>
+          {t(
+            'A successful “Send test” from here verifies a channel; AI clients (MCP) can only post to verified channels.',
+          )}{' '}
+          {t('adnek posts only to public internet hosts over https and never follows redirects.')}
+        </>
+      }
     >
       <p aria-live="polite" className="sr-only">
         {message}
@@ -164,6 +177,7 @@ function Channels({ orgId, canEdit }: { orgId: number; canEdit: boolean }) {
         onRetry={() => void channels.refetch()}
         listRow={{
           secondary: (c) => `${kindLabel(c.kind)} · ${ownLanguageName(c.language)}`,
+          trailing: (c) => <VerifiedAt iso={c.verified_at} />,
         }}
         rowActions={
           canEdit
@@ -300,6 +314,15 @@ function Channels({ orgId, canEdit }: { orgId: number; canEdit: boolean }) {
         </Dialog>
       )}
     </CollectionPage>
+  )
+}
+
+/** "Verified 14 Dec 2026", or "Not verified" (never tested from here, or its URL changed since). */
+function VerifiedAt({ iso }: { iso: string | null }) {
+  return iso ? (
+    <time dateTime={iso}>{t('Verified {date}', { date: formatDate(iso) })}</time>
+  ) : (
+    <span className="text-fg-muted">{t('Not verified')}</span>
   )
 }
 

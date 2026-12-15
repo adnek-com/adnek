@@ -54,7 +54,9 @@ const (
 	revokeKeyDescription = "Revoke a publishable key (id from get_site_state); events sent with it are then rejected. Needs sites:manage and a person's approval in adnek (T2)." + writeNote
 	applyPlanDescription = "Apply several configuration or tracking changes in one step: plan is a list of tool calls (save_goal, delete_goal, save_segment, delete_segment, save_dashboard, " +
 		"delete_dashboard, save_report, delete_report, save_funnel, delete_funnel, save_calculated_metric, delete_calculated_metric, save_custom_dimension, set_site_search, " +
-		"update_site, create_site, create_publishable_key, revoke_publishable_key) with their arguments. adnek checks and plans all of them first and returns one diff (dry_run: nothing changes); " +
+		"update_site, create_site, create_publishable_key, revoke_publishable_key, update_privacy, update_tracking_config, delete_site, save_alert, delete_alert, " +
+		"save_scheduled_report, delete_scheduled_report, save_webhook, delete_webhook, send_test_notification; not request_ingest_token) with their arguments. " +
+		"adnek checks and plans all of them first and returns one diff (dry_run: nothing changes); " +
 		"the plan then needs one release at the highest tier of its changes: one confirmation (T1), or one approval in adnek for all (T2). " +
 		"The changes run in order; if one fails, the ones before it stay and the ones after it do not run (items says which)." + writeNote
 )
@@ -830,7 +832,7 @@ func planErrorState(t tools, ctx context.Context, p authz.Principal, in ErrorSta
 
 // PlanStep is one tool call of apply_config_plan.
 type PlanStep struct {
-	Tool      string         `json:"tool" jsonschema:"A configuration or tracking change: save_goal, delete_goal, save_segment, delete_segment, save_dashboard, delete_dashboard, save_report, delete_report, save_funnel, delete_funnel, save_calculated_metric, delete_calculated_metric, save_custom_dimension, set_site_search, update_site, create_site, create_publishable_key or revoke_publishable_key."`
+	Tool      string         `json:"tool" jsonschema:"A configuration or tracking change: save_goal, delete_goal, save_segment, delete_segment, save_dashboard, delete_dashboard, save_report, delete_report, save_funnel, delete_funnel, save_calculated_metric, delete_calculated_metric, save_custom_dimension, set_site_search, update_site, create_site, create_publishable_key, revoke_publishable_key, update_privacy, update_tracking_config, delete_site, save_alert, delete_alert, save_scheduled_report, delete_scheduled_report, save_webhook, delete_webhook or send_test_notification."`
 	Arguments map[string]any `json:"arguments" jsonschema:"Its arguments, as you would call it (without dry_run, client_ref and confirm_token)."`
 }
 
@@ -840,9 +842,10 @@ type ApplyConfigPlanInput struct {
 	WriteOptions
 }
 
-// planTool reports whether tool s may be a step of apply_config_plan: a write tool of the config or tracking toolset.
+// planTool reports whether tool s may be a step of apply_config_plan: a write tool of the config or tracking toolset,
+// not one that runs only on its own (request_ingest_token).
 func planTool(s *ToolSpec) bool {
-	return s != nil && s.bind.plan != nil && s.Name != "apply_config_plan" && (s.Toolset == ToolsetConfig || s.Toolset == ToolsetTracking)
+	return s != nil && s.bind.plan != nil && s.Name != "apply_config_plan" && !s.single && (s.Toolset == ToolsetConfig || s.Toolset == ToolsetTracking)
 }
 
 func planConfig(t tools, ctx context.Context, p authz.Principal, in ApplyConfigPlanInput) (plan, error) {

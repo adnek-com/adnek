@@ -73,7 +73,7 @@ VALUES ($1, $2, $3, $4, $5,
     nullif($6::text, ''), $7,
     -- Callers that pass no kind or features (nil) get a website with the blog preset's features.
     coalesce(nullif($8::text, ''), 'website'), coalesce($9::text[], '{behavior,internal_search,insights}'))
-RETURNING id, org_id, name, domain, timezone, created_at, currency, retention_months, respect_dnt, store_ip_none, excluded_ips, excluded_user_agents, excluded_query_params, retention_ran_at, visitor_log_enabled, allowed_hosts, tracking_host, tracking_host_strict, consent_mode, location_detail, search_params, cross_domain_linking, user_id_enabled, rollup, profile, modules, referral_exclusions, kind, features, cross_site, all_sites, heatmap_sample, recording_sample_rate, recording_unmask_text, accept_without_key
+RETURNING id, org_id, name, domain, timezone, created_at, currency, retention_months, respect_dnt, store_ip_none, excluded_ips, excluded_user_agents, excluded_query_params, retention_ran_at, visitor_log_enabled, allowed_hosts, tracking_host, tracking_host_strict, consent_mode, location_detail, search_params, cross_domain_linking, user_id_enabled, rollup, profile, modules, referral_exclusions, kind, features, cross_site, all_sites, heatmap_sample, recording_sample_rate, recording_unmask_text, accept_without_key, deleted_at
 ), a AS (
 UPDATE sites SET timezone = s.timezone, currency = s.currency FROM s
 WHERE sites.org_id = s.org_id AND sites.all_sites AND s.kind <> 'group'
@@ -210,7 +210,7 @@ func (q *Queries) InsertDailySalt(ctx context.Context, arg InsertDailySaltParams
 }
 
 const listSites = `-- name: ListSites :many
-SELECT id, org_id, name, domain, timezone, currency, visitor_log_enabled, coalesce(tracking_host, '')::text AS tracking_host, tracking_host_strict, kind, features, cross_site, all_sites, heatmap_sample FROM sites ORDER BY id
+SELECT id, org_id, name, domain, timezone, currency, visitor_log_enabled, coalesce(tracking_host, '')::text AS tracking_host, tracking_host_strict, kind, features, cross_site, all_sites, heatmap_sample FROM sites WHERE deleted_at IS NULL ORDER BY id
 `
 
 type ListSitesRow struct {
@@ -266,7 +266,7 @@ func (q *Queries) ListSites(ctx context.Context) ([]ListSitesRow, error) {
 }
 
 const listSitesByOrg = `-- name: ListSitesByOrg :many
-SELECT id, org_id, name, domain, timezone, currency, visitor_log_enabled, coalesce(tracking_host, '')::text AS tracking_host, tracking_host_strict, kind, features, cross_site, all_sites, heatmap_sample FROM sites WHERE org_id = $1 ORDER BY id
+SELECT id, org_id, name, domain, timezone, currency, visitor_log_enabled, coalesce(tracking_host, '')::text AS tracking_host, tracking_host_strict, kind, features, cross_site, all_sites, heatmap_sample FROM sites WHERE org_id = $1 AND deleted_at IS NULL ORDER BY id
 `
 
 type ListSitesByOrgRow struct {

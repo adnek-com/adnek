@@ -252,6 +252,7 @@ type memSiteWriter struct {
 	mu    sync.Mutex
 	sites fakeSites
 	next  uint32
+	trash []sites.Site
 }
 
 func (s *memSiteWriter) AddSite(_ context.Context, orgID uint32, n sites.Site) (sites.Site, error) {
@@ -270,6 +271,35 @@ func (*memSiteWriter) UpdateSite(_ context.Context, _ uint32, n sites.Site) (sit
 	return n, nil
 }
 func (*memSiteWriter) DeleteSite(context.Context, uint32, uint32) error { return nil }
+
+// TrashSite takes the site out of the fakeSites (every lookup misses it) into trash.
+func (s *memSiteWriter) TrashSite(_ context.Context, orgID, siteID uint32) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	i := slices.IndexFunc(s.sites[orgID], func(x sites.Site) bool { return x.ID == siteID })
+	if i < 0 {
+		return sites.ErrSiteNotFound
+	}
+	s.trash = append(s.trash, s.sites[orgID][i])
+	s.sites[orgID] = slices.Delete(s.sites[orgID], i, i+1)
+	return nil
+}
+
+func (s *memSiteWriter) RestoreSite(_ context.Context, orgID, siteID uint32) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	i := slices.IndexFunc(s.trash, func(x sites.Site) bool { return x.ID == siteID && x.OrgID == orgID })
+	if i < 0 {
+		return sites.ErrSiteNotFound
+	}
+	s.sites[orgID] = append(s.sites[orgID], s.trash[i])
+	s.trash = slices.Delete(s.trash, i, i+1)
+	return nil
+}
+
+func (s *memSiteWriter) TrashedSites(context.Context, uint32) ([]sites.TrashedSite, error) {
+	return nil, nil
+}
 
 // reportStore serves annotations from a fakeExplore and saved reports from a memConfig; the other methods are not
 // used by the write tools.

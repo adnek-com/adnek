@@ -359,6 +359,7 @@ type NotificationChannel struct {
 	CreatedAt       time.Time
 	UpdatedAt       time.Time
 	Language        string
+	VerifiedAt      *time.Time
 }
 
 type NotificationDelivery struct {
@@ -639,6 +640,7 @@ type Site struct {
 	RecordingSampleRate int32
 	RecordingUnmaskText bool
 	AcceptWithoutKey    bool
+	DeletedAt           *time.Time
 }
 
 type SiteGrant struct {

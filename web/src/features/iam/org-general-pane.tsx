@@ -1,4 +1,4 @@
-import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
 import { AlertCircle } from 'lucide-react'
 import { useEffect, useId, useState } from 'react'
@@ -26,9 +26,11 @@ import {
 import { Field, Input } from '@/components/ui/input'
 import { toast } from '@/components/ui/toast'
 import { api, unwrap, useSites } from '@/lib/api/client'
+import { kindLabel } from '@/lib/features'
 import { t } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 import { errorText, holds, type MeOrg, roleLabel, setCurrentOrg, useCurrentOrg, useMe } from './api'
+import { formatDate } from './common'
 import { withReauth } from './reauth'
 import { ReauthGate } from './reauth-dialog'
 
@@ -55,6 +57,21 @@ const deleteOrg = (org: number, confirmName: string) =>
         body: { confirm_name: confirmName },
       }),
     ),
+  )
+
+const useTrash = (org: number) =>
+  useQuery({
+    queryKey: ['org', org, 'trash'],
+    queryFn: () =>
+      unwrap(api.GET('/api/v1/orgs/{org_id}/trash', { params: { path: { org_id: org } } })),
+    select: (d) => d.sites,
+  })
+
+const restoreSite = (org: number, id: number) =>
+  noContent(
+    api.POST('/api/v1/orgs/{org_id}/trash/{id}/restore', {
+      params: { path: { org_id: org, id } },
+    }),
   )
 
 const nameError = (name: string) =>
@@ -139,6 +156,7 @@ function OrgEditor({ org }: { org: MeOrg }) {
         )}
         {canManage && <GroupSaveActions group={group} />}
       </Group>
+      {holds(org.permissions, 'sites:delete') && <Trash org={org} />}
       {canDelete && <Danger org={org} />}
     </FormPage>
   )
@@ -161,6 +179,60 @@ function AboutOrg({ org }: { org: MeOrg }) {
         )}
       </p>
     </Aside>
+  )
+}
+
+/** Deleted websites and apps (owners and admins, sites:delete); only shown when there are any. */
+function Trash({ org }: { org: MeOrg }) {
+  const qc = useQueryClient()
+  const trash = useTrash(org.id)
+  const restore = useMutation({
+    mutationFn: (s: { id: number; name: string }) => restoreSite(org.id, s.id),
+    onSuccess: (_, s) => {
+      toast({ title: t('{name} restored', { name: s.name }), tone: 'success' })
+      void qc.invalidateQueries({ queryKey: ['org', org.id, 'trash'] })
+      void qc.invalidateQueries({ queryKey: ['sites'] })
+      void qc.invalidateQueries({ queryKey: ['site'] })
+    },
+    onError: (e) => toast({ title: errorText(e), tone: 'error' }),
+  })
+  if (!trash.data?.length) return null
+  return (
+    <Group
+      id="trash"
+      title={t('Trash')}
+      footer={t(
+        'Deleted websites and apps stay here for 30 days, then they and their data are deleted for good. Their events are dropped meanwhile.',
+      )}
+    >
+      {trash.data.map((s) => (
+        <Row
+          key={s.id}
+          label={s.name}
+          description={
+            <>
+              <span className="block truncate">
+                {[kindLabel(s), s.domain].filter(Boolean).join(' · ')}
+              </span>
+              <span className="block">
+                {t('Deleted on {deleted}, deleted for good on {purge}', {
+                  deleted: formatDate(s.deleted_at),
+                  purge: formatDate(s.purge_at),
+                })}
+              </span>
+            </>
+          }
+        >
+          <Button
+            onClick={() => restore.mutate(s)}
+            loading={restore.isPending && restore.variables?.id === s.id}
+            disabled={restore.isPending}
+          >
+            {t('Restore')}
+          </Button>
+        </Row>
+      ))}
+    </Group>
   )
 }
 

@@ -86,6 +86,7 @@ var readExcluded = map[string]string{
 	"GET /api/v1/me/approvals":                                "approvals are decided by a person in adnek; get_approval reads the own ones",
 	"GET /api/v1/approvals/{id}":                              "approvals are decided by a person in adnek; get_approval reads the own ones",
 	"GET /api/v1/orgs/{org_id}/approvals":                     "approvals are decided by a person in adnek; get_approval reads the own ones",
+	"GET /api/v1/orgs/{org_id}/trash":                         "restoring from the trash is UI only (T3); trashed sites are hidden from every tool",
 	"GET /api/v1/me/passkeys":                                 "credentials: passkeys",
 	"GET /api/v1/me/preferences":                              "UI preferences of the signed-in user",
 	"GET /api/v1/me/sessions":                                 "credentials: sign-in sessions",

@@ -111,6 +111,9 @@ func TestMaxRangeEveryTool(t *testing.T) {
 			allowed(t, cs, "get_anomalies", map[string]any{"site_id": 1, "from": "2026-03-01", "to": "2026-03-28", "baseline_weeks": 8})
 			refused(t, connect(t, srv.URL, "three-days"), "get_anomalies", map[string]any{"site_id": 1, "to": "2026-03-28"}, "at most") // default 30 days
 		},
+		// An alert's baseline_weeks is the baseline of its unusual condition (only the verdict reaches anyone, after a person
+		// approved the alert: T2), not a window the caller reads.
+		"save_alert": func(*testing.T) {},
 		"get_forecast": func(t *testing.T) { // the history is a baseline; its sum only within the limit
 			var f ForecastOutput
 			if text := result(t, cs, "get_forecast", map[string]any{"site_id": 1, "to": "2026-03-28", "history_days": 90}, &f); f.HistoryFrom == "" || f.HistoryTotal != nil {

@@ -119,7 +119,7 @@ func newHarness(t *testing.T) *harness {
 		Goals: db, Segments: db, SiteWriter: db, CustomReports: db, Privacy: db, Approvals: db, Requesters: tokenRequesters{svc},
 		Replan: mcpserver.Replanner(replanOptions(db, svc)), // approvals_integration_test.go
 		// what approved MCP changes run against (configtools_integration_test.go)
-		Catalog: semantic.DefaultCatalog(), Dashboards: db, Funnels: db, CalcMetrics: db, Tracking: db, SiteKeys: db,
+		Catalog: semantic.DefaultCatalog(), Dashboards: db, Funnels: db, CalcMetrics: db, Tracking: db, SiteKeys: db, Notify: notifier(db),
 	}))
 	return h
 }

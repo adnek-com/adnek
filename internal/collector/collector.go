@@ -48,6 +48,8 @@ type SaltSource interface {
 // SiteLookup resolves site ids in memory (e.g. *sites.Registry, which reloads on a miss, rate-limited).
 type SiteLookup interface {
 	Lookup(ctx context.Context, id uint32) (sites.Site, bool)
+	// Trashed reports whether a site is in the trash: its events are dropped (reason site_deleted), not refused.
+	Trashed(id uint32) bool
 }
 
 // Options configures a Collector. Log and Now default to slog.Default and time.Now.
@@ -199,6 +201,8 @@ type payload struct {
 	v1    bool               // sent to /api/v1/ingest/events: overrides without a token are invalid
 	key   *sites.Key         // the event's validated publishable key
 	addr  netip.Addr         // an ingest token's ip override (raw: never leaves the collector)
+
+	trashed bool // the site is in the trash (validateOne): dropped with reason site_deleted
 }
 
 // IngestPath is the versioned tracking endpoint (ingest.go); /api/event is the same handler without token support.
@@ -299,6 +303,8 @@ func (c *Collector) publish(w http.ResponseWriter, r *http.Request, ps []payload
 		site, _ := c.o.Sites.Lookup(r.Context(), p.Site) // existence checked in validate
 		reason := ""
 		switch {
+		case p.trashed:
+			reason = "site_deleted"
 		case !p.inWindow(now): // queued by an app for longer than a day
 			drop(src, "stale", 1)
 			continue
@@ -494,6 +500,10 @@ func decode(body []byte) ([]payload, error) {
 
 func (c *Collector) validateOne(ctx context.Context, p *payload) error {
 	site, ok := c.o.Sites.Lookup(ctx, p.Site)
+	if !ok && c.o.Sites.Trashed(p.Site) { // accepted and dropped in publish, like an excluded event
+		p.trashed = true
+		return nil
+	}
 	if !ok {
 		return errors.New("unknown site")
 	}
