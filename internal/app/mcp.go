@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"net/http"
 	"os"
+	"strings"
 	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -63,11 +64,15 @@ func rowPolicies(ctx context.Context, cfg config.Config, read *clickhouse.DB, en
 		eng.UseRowPolicies(st.Active)
 	}
 	reason := "the read user has no row policies (deploy/compose/clickhouse-reader.xml)"
-	if !st.Settings {
+	switch {
+	case !st.Settings:
 		reason = "ClickHouse refuses custom settings: add SQL_ to custom_settings_prefixes"
+	case st.Active && len(st.Open) > 0:
+		reason = "the read user sees rows without an organization named, or of another one, in " + strings.Join(st.Open, ", ") +
+			": a row policy is missing there or a permissive one lets them through (deploy/compose/clickhouse-reader.xml)"
 	}
 	switch {
-	case st.Active:
+	case st.Active && len(st.Open) == 0:
 		log.Info("clickhouse row policies are active for the read user")
 	case cfg.ClickHouseRequireRowPolicies:
 		return fmt.Errorf("ADNEK_CLICKHOUSE_REQUIRE_ROW_POLICIES: %s", reason)

@@ -720,8 +720,10 @@ breaking changes; they are listed under **Changed** or **Removed** with what to 
   that names no organization reads nothing, and adnek refuses to send one. `deploy/compose/clickhouse-reader.xml`
   defines the policies (SQL for other setups in the docs); the user of `ADNEK_CLICKHOUSE_URL` keeps no policies, so
   inserts, migrations, rollups, deletions and exports are unaffected. At start the api and mcp roles check the policies
-  (ClickHouse migration 00034, table `row_policy_probe`) and warn when they are not in place;
-  `ADNEK_CLICKHOUSE_REQUIRE_ROW_POLICIES=true` (set by the production compose file) makes that a failed start.
+  (ClickHouse migration 00034, table `row_policy_probe`), then every table with an `org_id` (one row at most each, so a
+  policy missing on one table or a permissive extra one is found), and warn when they are not in place, naming the
+  tables; `ADNEK_CLICKHOUSE_REQUIRE_ROW_POLICIES=true` (set by the production compose file) makes that a failed start.
+  The policies need ClickHouse 24.10 or later.
 - **Embed tokens: visits shared by two subjects** ([docs/api-and-mcp.md](docs/api-and-mcp.md#embed-adnek-in-your-app)).
   A visit whose actions carried two values of a profile's filter property (two customers behind one address and
   browser, or backend events without `ip` and `ua`, which all got the backend's own address as visitor) showed one

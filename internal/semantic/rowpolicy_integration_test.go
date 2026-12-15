@@ -85,10 +85,10 @@ func TestIntegrationRowPolicies(t *testing.T) {
 	if act, err := reader.Activity(ctx, 1); err != nil || len(act) != 0 {
 		t.Errorf("activity before the probe = %v, %v; want nothing", act, err)
 	}
-	if st, err := db.RowPolicies(ctx); err != nil || st != (clickhouse.PolicyState{Settings: true}) {
+	if st, err := db.RowPolicies(ctx); err != nil || !reflect.DeepEqual(st, clickhouse.PolicyState{Settings: true}) {
 		t.Errorf("main user: %+v, %v; want settings and no policies", st, err)
 	}
-	if st, err := reader.RowPolicies(ctx); err != nil || st != (clickhouse.PolicyState{Settings: true, Active: true}) {
+	if st, err := reader.RowPolicies(ctx); err != nil || !reflect.DeepEqual(st, clickhouse.PolicyState{Settings: true, Active: true}) {
 		t.Fatalf("read user: %+v, %v; want active policies", st, err)
 	}
 	if act, err := reader.Activity(ctx, 1); err != nil || len(act) != 2 {

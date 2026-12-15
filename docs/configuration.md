@@ -170,15 +170,20 @@ The policies guard against mistakes in adnek's SQL. They do not guard against so
 or knows the read user's password, who can name any organization; give BI tools [users of their own](bi-tools.md#direct-read-only-clickhouse-access).
 
 **At start** the api and mcp roles check the read user against the table `row_policy_probe` (one row of no
-organization) and log the result:
+organization). If its policy is in place, they check every table with an `org_id` column too: without an organization
+named it must show no row, and with the probe's organization named no row of another one. A table that fails lacks
+its policy or has a permissive extra one that lets rows through. Each check reads at most one row and filters on
+`org_id`, the first column of every table's sorting key, so it stays cheap on large tables; an empty table passes
+until it has rows. The start log names the result:
 
 | Found | Behaviour |
 |---|---|
-| Policies in place, settings accepted | `clickhouse row policies are active for the read user` (info) |
-| No `ADNEK_CLICKHOUSE_READ_URL`, no policies, or ClickHouse refuses custom settings | warning `clickhouse row policies are not in place` with the reason; adnek runs on its own filters. With `ADNEK_CLICKHOUSE_REQUIRE_ROW_POLICIES=true` the start fails instead |
+| Policies in place on every table, settings accepted | `clickhouse row policies are active for the read user` (info) |
+| No `ADNEK_CLICKHOUSE_READ_URL`, no policies, ClickHouse refuses custom settings, or tables whose rows the checks above see | warning `clickhouse row policies are not in place` with the reason, which lists those tables; adnek runs on its own filters there. With `ADNEK_CLICKHOUSE_REQUIRE_ROW_POLICIES=true` the start fails instead |
 | Policies in place, but ClickHouse refuses custom settings or the policies hide rows of the named organization | the start fails: the read user could read nothing adnek can use |
 
-Custom settings need the prefix `SQL_` in the server's `custom_settings_prefixes`. The official image's
+The policies need ClickHouse 24.10 or later (`getSettingOrDefault`; adnek ships and tests 25.8). Custom settings
+need the prefix `SQL_` in the server's `custom_settings_prefixes`. The official image's
 `config.xml` sets it; a server configuration of your own needs `<custom_settings_prefixes>SQL_</custom_settings_prefixes>`
 in a `config.d` file. The production compose file sets `ADNEK_CLICKHOUSE_REQUIRE_ROW_POLICIES=true`; set it wherever the
 policies are in place, so a lost policy stops adnek instead of going unnoticed.
