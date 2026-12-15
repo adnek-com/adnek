@@ -294,7 +294,8 @@ function ProfileForm({ me }: { me: Me }) {
       banner={error && <Banner tone="danger">{error}</Banner>}
       aside={<ProfileAside user={user} />}
     >
-      <Group title={t('Profile')}>
+      {/* No group title: the tab already says "Profile". */}
+      <Group>
         <Row label={t('Name')} htmlFor={`${id}-name`}>
           <Input
             id={`${id}-name`}
