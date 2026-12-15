@@ -198,6 +198,42 @@ describe('approval page', () => {
     expect(within(diff).getByText('#ops <b>x</b> (slack, hooks.slack.com)')).toBeVisible()
   })
 
+  it('names recipients with the viewer’s rights where the server resolved them, else masked', async () => {
+    const a = approval({
+      kind: 'change',
+      changes: [
+        {
+          tool: 'save_alert',
+          permission: 'alerts:write',
+          destructive: false,
+          diff: {
+            action: 'update',
+            object: 'alert',
+            label: 'Traffic drop',
+            site_id: 4,
+            fields: [
+              {
+                field: 'members',
+                before: ['o***@a.example'],
+                before_refs: ['member:5'],
+                after: ['o***@a.example', 'b***@a.example'],
+                after_refs: ['member:5', 'member:6'],
+              },
+            ],
+          },
+        },
+      ],
+      resolved: { 'member:5': 'Olga <i>Owner</i> (olga@a.example)' },
+    })
+    renderUI(<ApprovalPage id={a.id} />, [[['approval', a.id], a]])
+    const diff = await screen.findByRole('table', { name: 'Change alert “Traffic drop”' })
+    expect(within(diff).getByText('Olga <i>Owner</i> (olga@a.example)')).toBeVisible()
+    expect(
+      within(diff).getByText('Olga <i>Owner</i> (olga@a.example), b***@a.example'),
+    ).toBeVisible()
+    expect(within(diff).queryByText(/o\*\*\*@a\.example/)).toBeNull()
+  })
+
   it('says when a change was outdated', async () => {
     const a = approval({
       kind: 'change',

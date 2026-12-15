@@ -6,6 +6,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 
@@ -85,6 +86,9 @@ type Approval struct {
 	DecidedBy   int64               `json:"decided_by,omitempty"`
 	CanDecide   bool                `json:"can_decide" doc:"You are the person this approval waits for."`
 	StepUp      bool                `json:"step_up" doc:"Approving needs a recent sign-in: a change deletes something or creates a secret."`
+	// Resolved names the recipients of the diffs with the viewer's own rights, for the approval page only (getApproval,
+	// approve, deny); the diffs keep the requester's labels and no list or token sees it.
+	Resolved map[string]string `json:"resolved,omitempty" doc:"Only on one approval (getApproval, approve, deny): the recipients the diffs refer to (a field's before_refs and after_refs), named with your own rights at read time. member:<user id> as name and email only when you may read the members (members:read), channel:<id> as name, kind and host when you may read the organization. Missing: show the diff's own value."`
 	// IngestToken carries the secret of a request_ingest_token change, in the answer of approveApproval only.
 	IngestToken *IngestTokenSecret `json:"ingest_token,omitempty" doc:"Only in the answer of approveApproval, once: the ingest token that was created. adnek stores no copy, and the requesting client never sees it."`
 }
@@ -216,7 +220,7 @@ func registerApprovals(api huma.API, h *handlers) {
 		if err != nil {
 			return nil, err
 		}
-		return &ApprovalOutput{Body: h.approvalView(ctx, p, a)}, nil
+		return &ApprovalOutput{Body: h.approvalPage(ctx, p, a)}, nil
 	})
 
 	huma.Register(api, op(huma.Operation{
@@ -234,7 +238,7 @@ func registerApprovals(api huma.API, h *handlers) {
 		if err != nil {
 			return nil, err
 		}
-		out := &ApprovalOutput{Body: h.approvalView(ctx, p, a)}
+		out := &ApprovalOutput{Body: h.approvalPage(ctx, p, a)}
 		out.Body.IngestToken = secret
 		return out, nil
 	})
@@ -254,7 +258,7 @@ func registerApprovals(api huma.API, h *handlers) {
 			return nil, approvalError(ctx, err)
 		}
 		h.auditApproval(ctx, a, "approval.denied", nil)
-		return &ApprovalOutput{Body: h.approvalView(ctx, p, a)}, nil
+		return &ApprovalOutput{Body: h.approvalPage(ctx, p, a)}, nil
 	})
 
 	huma.Register(api, op(huma.Operation{
@@ -583,6 +587,53 @@ func (h *handlers) approvalView(ctx context.Context, p authz.Principal, a approv
 	}
 	v.Requester.Name = strings.TrimSpace(v.Requester.Name)
 	v.CanDecide = a.Status == approval.Open && h.mayDecide(ctx, p, a)
+	return v
+}
+
+// approvalPage is a as the approval page shows it to p (a browser session): approvalView, and the recipients its
+// diffs refer to named with p's own rights now (MCP concept §12: the approver sees names, the requester's diff stays
+// as it was). Members by name and email only with members:read, channels by name, kind and host with org:read;
+// anything else stays unnamed, and the page shows the diff's own value.
+func (h *handlers) approvalPage(ctx context.Context, p authz.Principal, a approval.Approval) Approval {
+	v := h.approvalView(ctx, p, a)
+	refs := map[string]bool{}
+	for _, c := range a.Changes {
+		for _, f := range c.Diff.Fields {
+			for _, r := range append(slices.Clone(f.BeforeRefs), f.AfterRefs...) {
+				refs[r] = true
+			}
+		}
+	}
+	if len(refs) == 0 {
+		return v
+	}
+	v.Resolved = map[string]string{}
+	octx, org := authz.WithTenant(ctx, a.OrgID), authz.Org(a.OrgID)
+	if h.o.IAM != nil && authz.Decide(p, authz.MembersRead, org).Allowed() {
+		ms, err := h.o.IAM.Members(octx, a.OrgID)
+		if err != nil {
+			slog.WarnContext(ctx, "approval page: list members", "err", err)
+		}
+		for _, m := range ms {
+			if ref := "member:" + itoa(m.User.ID); refs[ref] {
+				v.Resolved[ref] = m.User.Email
+				if name := strings.TrimSpace(m.User.Name); name != "" {
+					v.Resolved[ref] = name + " (" + m.User.Email + ")"
+				}
+			}
+		}
+	}
+	if h.o.Notify != nil && authz.Decide(p, authz.OrgRead, org).Allowed() {
+		cs, err := h.o.Notify.Store.ListChannels(octx, a.OrgID)
+		if err != nil {
+			slog.WarnContext(ctx, "approval page: list channels", "err", err)
+		}
+		for _, c := range cs {
+			if ref := "channel:" + itoa(c.ID); refs[ref] {
+				v.Resolved[ref] = c.Name + " (" + c.Kind + ", " + c.Host + ")"
+			}
+		}
+	}
 	return v
 }
 

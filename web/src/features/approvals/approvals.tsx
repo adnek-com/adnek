@@ -206,8 +206,19 @@ export function ApprovalsPane() {
   )
 }
 
-/** A diff value: text (and lists of text, e.g. named recipients) as is, anything else as code; missing values as a dash. */
-function Value({ v }: { v: unknown }) {
+/**
+ * A diff value: text (and lists of text, e.g. named recipients) as is, anything else as code; missing values as a dash.
+ * Recipients the server named with the viewer's own rights (resolved, by ref) replace the requester's masked labels.
+ */
+function Value({
+  v,
+  refs,
+  resolved,
+}: {
+  v: unknown
+  refs?: string[] | null
+  resolved?: Record<string, string>
+}) {
   if (v === undefined || v === null || v === '' || (Array.isArray(v) && v.length === 0))
     return (
       <>
@@ -217,7 +228,11 @@ function Value({ v }: { v: unknown }) {
     )
   if (typeof v === 'string') return <span className="break-words">{v}</span>
   if (Array.isArray(v) && v.every((x) => typeof x === 'string'))
-    return <span className="break-words">{v.join(', ')}</span>
+    return (
+      <span className="break-words">
+        {v.map((x, i) => (refs?.[i] && resolved?.[refs[i]]) || x).join(', ')}
+      </span>
+    )
   if (typeof v === 'number') return <span className="tabular-nums">{formatCount(v)}</span>
   return <code className="font-mono break-all">{JSON.stringify(v)}</code>
 }
@@ -265,21 +280,32 @@ const INGEST_TOKEN_TOOL = 'request_ingest_token'
 /** The tool whose approval invites someone: adnek sends the email only then, in the approver's name. */
 const INVITE_TOOL = 'invite_member'
 
-/** adnek's own diff of one change. */
-function ChangeDiff({ change }: { change: ApprovalChange }) {
+/** adnek's own diff of one change; resolved names its recipients with the viewer's rights (approval page). */
+function ChangeDiff({
+  change,
+  resolved,
+}: {
+  change: ApprovalChange
+  resolved?: Record<string, string>
+}) {
   const d = change.diff
   const title = d.label
     ? `${actionLabel[d.action] ?? d.action} ${objectLabel[d.object] ?? d.object} “${d.label}”`
     : `${actionLabel[d.action] ?? d.action} ${headingObject[d.object] ?? objectLabel[d.object] ?? d.object}`
   // One column for a new or a deleted object (its values), two for a change (before, after).
-  const cols: { head: string; v: (f: DiffField) => unknown; muted?: boolean }[] =
+  const cols: {
+    head: string
+    v: (f: DiffField) => unknown
+    refs: (f: DiffField) => string[] | null | undefined
+    muted?: boolean
+  }[] =
     d.action === 'create'
-      ? [{ head: t('Value'), v: (f) => f.after }]
+      ? [{ head: t('Value'), v: (f) => f.after, refs: (f) => f.after_refs }]
       : d.action === 'delete'
-        ? [{ head: t('Now'), v: (f) => f.before }]
+        ? [{ head: t('Now'), v: (f) => f.before, refs: (f) => f.before_refs }]
         : [
-            { head: t('Before'), v: (f) => f.before, muted: true },
-            { head: t('After'), v: (f) => f.after },
+            { head: t('Before'), v: (f) => f.before, refs: (f) => f.before_refs, muted: true },
+            { head: t('After'), v: (f) => f.after, refs: (f) => f.after_refs },
           ]
   // What approving does beyond the diff, in adnek's words.
   const note =
@@ -335,7 +361,7 @@ function ChangeDiff({ change }: { change: ApprovalChange }) {
                     key={c.head}
                     className={cn('px-(--card-p) py-2', c.muted ? 'text-fg-muted' : 'text-fg')}
                   >
-                    <Value v={c.v(f)} />
+                    <Value v={c.v(f)} refs={c.refs(f)} resolved={resolved} />
                   </td>
                 ))}
               </tr>
@@ -521,7 +547,7 @@ export function ApprovalPage({ id }: { id: string }) {
           <div className="flex flex-col gap-3">
             {a.changes.map((c, i) => (
               // biome-ignore lint/suspicious/noArrayIndexKey: changes have no id and never reorder
-              <ChangeDiff key={i} change={c} />
+              <ChangeDiff key={i} change={c} resolved={a.resolved} />
             ))}
           </div>
         </Section>

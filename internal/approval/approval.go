@@ -69,6 +69,11 @@ type Field struct {
 	Field  string `json:"field"`
 	Before any    `json:"before,omitempty"`
 	After  any    `json:"after,omitempty"`
+	// BeforeRefs and AfterRefs say, item by item, whom a list of recipients in Before and After names: "member:<user
+	// id>" or "channel:<id>". The values name them as the requester may see them (masked without members:read); the
+	// approval page names them again with the viewer's own rights (internal/api, resolved).
+	BeforeRefs []string `json:"before_refs,omitempty" doc:"Recipients: member:<user id> or channel:<id> for each item of before."`
+	AfterRefs  []string `json:"after_refs,omitempty" doc:"Recipients: member:<user id> or channel:<id> for each item of after."`
 }
 
 // Diff is adnek's own description of a change, built from its own data: what (object, label) and how (fields).

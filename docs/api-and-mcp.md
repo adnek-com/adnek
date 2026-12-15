@@ -571,7 +571,9 @@ tracking settings); an OAuth connection that lacks a change's scope is asked for
 credential and no personal data, the person signs in as usual, and only the person the approval waits for can decide:
 the user of an OAuth connection or personal token, or for a service account its supervisor or an owner. The page shows
 adnek's diff of each change and the client's text in a separate box marked as written by the AI; its heading names
-only the kind of change and the number of changes, never a name the client chose. **Approve** first plans every change
+only the kind of change and the number of changes, never a name the client chose. Recipients of alerts, reports and
+webhooks are named with the rights of the person looking at the page, not the requester's
+([Alerts and webhooks over MCP](#alerts-and-webhooks-over-mcp)). **Approve** first plans every change
 again, with the rights of both the approver and the requesting connection as they are now: a change either of them may
 not make, or one the connection's restrictions now rule out (`write_mode` `read`, toolsets, data classes, also of what an
 alert, report or webhook sends), is refused
@@ -743,9 +745,15 @@ classes apply. With `commerce` denied, alerts and report sections on revenue, or
 webhooks for `order` or `refund` are refused; with `error_text` denied, `new_error_group` alerts and `error_group`
 webhooks; with `visitor` denied, visitor-level dimensions and `goal` webhooks (each `goal.reached` carries one visit's
 channel, referrer, UTM parameters, country, device and page). A `goal` webhook also sends commerce data when a goal it
-covers (`goal_ids`, or every goal of the site) has a value. Approving and test sends check this again. The approval page names every
-destination: members as on `list_notification_targets`, channels by name, kind and host, and shows the whole rule of
-an alert. `get_approval` reports a test send's deliveries with `kind`, `status` and `error` only.
+covers (`goal_ids`, or every goal of the site) has a value. Approving and test sends check this again. adnek's diff
+names every destination as the requesting connection may see it: members as on `list_notification_targets`, channels
+by name, kind and host; each such field also lists, item by item, whom it names (`before_refs`, `after_refs`:
+`member:<user id>`, `channel:<id>`). The approval page names them again with the rights of the person looking at it,
+when it loads: members by name and full email address if that person may read the members (`members:read`), else
+masked as in the diff, and channels by name, kind and host. Those names are only in the answer of
+`GET /api/v1/approvals/{id}`, `/approve` and `/deny` (`resolved`, browser session only); the tool result,
+`get_approval` and the stored approval keep the requester's diff. The page shows the whole rule of an alert.
+`get_approval` reports a test send's deliveries with `kind`, `status` and `error` only.
 
 ### Inviting members over MCP
 

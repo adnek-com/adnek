@@ -586,16 +586,29 @@ func fieldsOf(before, after any) []approval.Field {
 		a := av.Field(i)
 		if !bv.IsValid() {
 			if !a.IsZero() {
-				out = append(out, approval.Field{Field: name, After: plain(a)})
+				f := approval.Field{Field: name}
+				f.After, f.AfterRefs = split(plain(a))
+				out = append(out, f)
 			}
 			continue
 		}
 		b := bv.Field(i)
 		if !reflect.DeepEqual(plain(a), plain(b)) {
-			out = append(out, approval.Field{Field: name, Before: plain(b), After: plain(a)})
+			f := approval.Field{Field: name}
+			f.Before, f.BeforeRefs = split(plain(b))
+			f.After, f.AfterRefs = split(plain(a))
+			out = append(out, f)
 		}
 	}
 	return out
+}
+
+// split takes recipients (targets) apart into their labels, the diff's value, and their refs.
+func split(v any) (any, []string) {
+	if t, ok := v.(targets); ok {
+		return t.labels, t.refs
+	}
+	return v, nil
 }
 
 // plain dereferences pointers (nil stays nil) for diffs.

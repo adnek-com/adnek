@@ -42,7 +42,9 @@ test('save_alert and a test send over MCP: approved in adnek, no address reaches
   const diff = page.getByRole('table', { name: `Create alert “${name}”` })
   await expect(diff).toContainText('visits')
   await expect(diff).toContainText('below')
-  await expect(diff).toContainText(masked)
+  // The owner may read the members: the page names the recipient with the owner's rights; the client's diff stays masked.
+  await expect(diff).toContainText(admin.email)
+  await expect(diff).not.toContainText(masked)
   await page.getByRole('button', { name: 'Approve', exact: true }).click()
   await expect(page.getByText('Approved. The changes ran.')).toBeVisible()
   const alert = (await call(page, 'GET', `/api/v1/sites/${site}/alerts`)).alerts.find(
@@ -62,5 +64,8 @@ test('save_alert and a test send over MCP: approved in adnek, no address reaches
   expect(status.items[0].result.deliveries).toEqual([expect.objectContaining({ kind: 'email', status: 'sent' })])
   expect(await mailTo(page, admin.email, name)).toContain(name)
   expect(JSON.stringify(status)).not.toContain(admin.email)
-  expect(JSON.stringify(await call(page, 'GET', `/api/v1/approvals/${sent.approval_id}`))).not.toContain(admin.email)
+  const { resolved, ...shown } = await call(page, 'GET', `/api/v1/approvals/${saved.approval_id}`)
+  expect(JSON.stringify(shown)).not.toContain(admin.email)
+  expect(resolved[`member:${ownerID}`]).toContain(admin.email)
+  expect(JSON.stringify(await tool(request, pat, 'get_approval', { id: saved.approval_id }))).not.toContain(admin.email)
 })

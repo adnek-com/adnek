@@ -815,6 +815,13 @@
           "requester": {
             "$ref": "#/components/schemas/ApprovalRequester"
           },
+          "resolved": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "Only on one approval (getApproval, approve, deny): the recipients the diffs refer to (a field's before_refs and after_refs), named with your own rights at read time. member:\u003cuser id\u003e as name and email only when you may read the members (members:read), channel:\u003cid\u003e as name, kind and host when you may read the organization. Missing: show the diff's own value.",
+            "type": "object"
+          },
           "result": {
             "description": "After approval: the outcome of each change, in order: {tool, status (done, failed or not_run), result (the API response; of a test send only each delivery's kind, status and error), error}."
           },
@@ -4660,7 +4667,27 @@
         "additionalProperties": false,
         "properties": {
           "after": {},
+          "after_refs": {
+            "description": "Recipients: member:\u003cuser id\u003e or channel:\u003cid\u003e for each item of after.",
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
           "before": {},
+          "before_refs": {
+            "description": "Recipients: member:\u003cuser id\u003e or channel:\u003cid\u003e for each item of before.",
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
           "field": {
             "type": "string"
           }

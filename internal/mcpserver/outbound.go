@@ -152,9 +152,25 @@ func (ts targetSet) verify(t tools, ss []sites.Site, members, channels []int64) 
 	return nil
 }
 
+// targets are recipients in a diff: their labels as the requester may see them and, item by item, their refs
+// ("member:<user id>", "channel:<id>"), which the approval page names again with the viewer's own rights
+// (approval.Field; fieldsOf splits them).
+type targets struct {
+	labels []string
+	refs   []string
+}
+
+func (a targets) add(b targets) targets {
+	return targets{append(slices.Clone(a.labels), b.labels...), append(slices.Clone(a.refs), b.refs...)}
+}
+
+func (a *targets) push(label, ref string) {
+	a.labels, a.refs = append(a.labels, label), append(a.refs, ref)
+}
+
 // members names member ids for a diff; ids no site lists stay "member <id>".
-func (ts targetSet) members(ids []int64) []string {
-	out := []string{}
+func (ts targetSet) members(ids []int64) targets {
+	out := targets{labels: []string{}, refs: []string{}}
 	for _, id := range ids {
 		label := "member " + strconv.FormatInt(id, 10)
 		for _, rs := range ts.recipients {
@@ -166,21 +182,21 @@ func (ts targetSet) members(ids []int64) []string {
 				break
 			}
 		}
-		out = append(out, label)
+		out.push(label, "member:"+strconv.FormatInt(id, 10))
 	}
 	return out
 }
 
 // channelNames names channel ids for a diff, "name (kind, host)"; unknown ids stay "channel <id>".
-func (ts targetSet) channelNames(ids []int64) []string {
-	out := []string{}
+func (ts targetSet) channelNames(ids []int64) targets {
+	out := targets{labels: []string{}, refs: []string{}}
 	for _, id := range ids {
 		label := "channel " + strconv.FormatInt(id, 10)
 		if i := slices.IndexFunc(ts.channels, func(c notify.Channel) bool { return c.ID == id }); i >= 0 {
 			c := ts.channels[i]
 			label = c.Name + " (" + c.Kind + ", " + c.Host + ")"
 		}
-		out = append(out, label)
+		out.push(label, "channel:"+strconv.FormatInt(id, 10))
 	}
 	return out
 }
@@ -319,9 +335,9 @@ type SaveAlertInput struct {
 type alertDiff struct {
 	Name string `json:"name"`
 	notify.AlertRule
-	Members  []string `json:"members"`
-	Channels []string `json:"channels"`
-	Enabled  bool     `json:"enabled"`
+	Members  targets `json:"members"`
+	Channels targets `json:"channels"`
+	Enabled  bool    `json:"enabled"`
 }
 
 func (ts targetSet) alertDiff(a notify.Alert) alertDiff {
@@ -452,7 +468,7 @@ type SaveScheduledReportInput struct {
 // scheduledDiff is a scheduled report as the approver sees it: its recipients named.
 type scheduledDiff struct {
 	notify.ReportFields
-	Members []string `json:"members"`
+	Members targets `json:"members"`
 }
 
 func (ts targetSet) reportDiff(f notify.ReportFields) scheduledDiff {
@@ -567,14 +583,14 @@ type SaveWebhookInput struct {
 }
 
 type webhookDiff struct {
-	Channel string   `json:"channel"`
+	Channel targets  `json:"channel"`
 	Events  []string `json:"events"`
 	GoalIDs []int64  `json:"goal_ids"`
 	Enabled bool     `json:"enabled"`
 }
 
 func (ts targetSet) webhookDiff(w notify.EventWebhook) webhookDiff {
-	return webhookDiff{Channel: ts.channelNames([]int64{w.ChannelID})[0], Events: w.Events, GoalIDs: nonNilIDs(w.GoalIDs), Enabled: w.Enabled}
+	return webhookDiff{Channel: ts.channelNames([]int64{w.ChannelID}), Events: w.Events, GoalIDs: nonNilIDs(w.GoalIDs), Enabled: w.Enabled}
 }
 
 // webhookOf finds event webhook id of site s as p sees it (GET /sites/{id}/webhooks).
@@ -667,7 +683,7 @@ type SendTestInput struct {
 
 func planSendTest(t tools, ctx context.Context, p authz.Principal, in SendTestInput) (plan, error) {
 	type test struct {
-		To []string `json:"to"`
+		To targets `json:"to"`
 	}
 	ch := approval.Change{Perm: authz.AlertsWrite, Diff: approval.Diff{Action: "send", Object: "test_message"}}
 	switch in.Kind {
@@ -713,7 +729,7 @@ func planSendTest(t tools, ctx context.Context, p authz.Principal, in SendTestIn
 		if err != nil {
 			return plan{}, err
 		}
-		ch.Diff.SiteID, ch.Diff.Fields = s.ID, fieldsOf(nil, test{To: append(ts.members(members), ts.channelNames(channels)...)})
+		ch.Diff.SiteID, ch.Diff.Fields = s.ID, fieldsOf(nil, test{To: ts.members(members).add(ts.channelNames(channels))})
 		ch.Requests = []approval.Request{{Method: http.MethodPost, Path: path}}
 		return plan{tier: T2, orgID: s.OrgID, summary: "Send a test of the " + in.Kind + " “" + ch.Diff.Label + "”", change: ch}, nil
 	case "scheduled_report":
@@ -727,7 +743,7 @@ func planSendTest(t tools, ctx context.Context, p authz.Principal, in SendTestIn
 		if err := t.checkSends(ctx, p, r.OrgID, "this scheduled report", reportSends(r.Sections)); err != nil {
 			return plan{}, err
 		}
-		ch.Diff.Label, ch.Diff.Fields, ch.SiteIDs = r.Name, fieldsOf(nil, test{To: []string{"the approver's own email address"}}), r.SiteIDs
+		ch.Diff.Label, ch.Diff.Fields, ch.SiteIDs = r.Name, fieldsOf(nil, test{To: targets{labels: []string{"the approver's own email address"}}}), r.SiteIDs
 		ch.Requests = []approval.Request{{Method: http.MethodPost, Path: orgBase(r.OrgID) + "/reports/" + strconv.FormatInt(in.ID, 10) + "/test"}}
 		return plan{tier: T2, orgID: r.OrgID, summary: "Send a test of the scheduled report “" + r.Name + "” to the approver", change: ch}, nil
 	}

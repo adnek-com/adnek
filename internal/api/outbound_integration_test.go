@@ -174,18 +174,84 @@ func TestOutbound(t *testing.T) {
 		if err := h.db.Pool.QueryRow(h.ctx, `SELECT coalesce(string_agg(changes::text || coalesce(result::text, ''), ''), '') FROM pending_approvals`).Scan(&rows); err != nil {
 			t.Fatal(err)
 		}
+		page := h.expect(http.StatusOK, h.do(owner, http.MethodGet, "/api/v1/approvals/"+test, nil))
+		resolved := page["resolved"] // the approver's own view (members:read): only here
+		delete(page, "resolved")
 		for where, body := range map[string]string{"get_approval": jsonText(got), "stored approvals": rows,
-			"GET approval":  h.do(owner, http.MethodGet, "/api/v1/approvals/"+test, nil).Body.String(),
-			"org approvals": h.do(owner, http.MethodGet, h.orgPath("/approvals?all=true"), nil).Body.String()} {
+			"GET approval's diff": jsonText(page),
+			"org approvals":       h.do(owner, http.MethodGet, h.orgPath("/approvals?all=true"), nil).Body.String()} {
 			if strings.Contains(body, ownerEmail) {
 				t.Errorf("a recipient's address is in the %s", where)
 			}
 		}
+		if s := jsonText(resolved); !strings.Contains(s, `"Olga Owner (owner@a.example)"`) {
+			t.Errorf("the approval page's names = %s", s)
+		}
+	})
+
+	t.Run("the approval page names recipients with the viewer's rights; the requester's diff stays masked", func(t *testing.T) {
+		stored := func(id string) string {
+			t.Helper()
+			var s string
+			if err := h.db.Pool.QueryRow(h.ctx, `SELECT changes::text FROM pending_approvals WHERE id = $1`, id).Scan(&s); err != nil {
+				t.Fatal(err)
+			}
+			return s
+		}
+		page := func(cr c, id string) (map[string]any, map[string]any) { // the approval and its resolved names
+			t.Helper()
+			a := h.expect(http.StatusOK, h.do(cr, http.MethodGet, "/api/v1/approvals/"+id, nil))
+			r, _ := a["resolved"].(map[string]any)
+			return a, r
+		}
+		memberRef, channelRef := fmt.Sprintf("member:%d", ownerID), fmt.Sprintf("channel:%d", ch.ID)
+
+		// The owner approves a request of their token without members:read: names for the owner only.
+		id := pending(tool(t, cc, "save_alert", withArg(alert, "name", "Named")))
+		row := stored(id)
+		a, names := page(owner, id)
+		if names[memberRef] != "Olga Owner (owner@a.example)" || names[channelRef] != "#ops (webhook, hooks.a.example)" || len(names) != 2 {
+			t.Errorf("resolved for the owner = %v", names)
+		}
+		for _, f := range a["changes"].([]any)[0].(map[string]any)["diff"].(map[string]any)["fields"].([]any) {
+			if f := f.(map[string]any); f["field"] == "members" && (fmt.Sprint(f["after"]) != "[o***@a.example]" || fmt.Sprint(f["after_refs"]) != "["+memberRef+"]") {
+				t.Errorf("the page's diff = %v", f)
+			}
+		}
+		got := jsonText(tool(t, cc, "get_approval", map[string]any{"id": id}))
+		if strings.Contains(got, "resolved") || strings.Contains(got, ownerEmail) || strings.Contains(got, "Olga") || !strings.Contains(got, memberRef) {
+			t.Errorf("get_approval = %s", got)
+		}
+		if s := h.do(owner, http.MethodGet, h.orgPath("/approvals"), nil).Body.String(); strings.Contains(s, "resolved") || strings.Contains(s, ownerEmail) {
+			t.Errorf("org approvals = %s", s)
+		}
+		if s := h.do(owner, http.MethodGet, "/api/v1/me/approvals", nil).Body.String(); strings.Contains(s, "resolved") || strings.Contains(s, ownerEmail) {
+			t.Errorf("my approvals = %s", s)
+		}
+		// A token never reads the approval page's answer, so never the names.
+		h.expect(http.StatusForbidden, h.do(c(pat), http.MethodGet, "/api/v1/approvals/"+id, nil))
+		if after := stored(id); after != row || strings.Contains(after, ownerEmail) || strings.Contains(after, "Olga") {
+			t.Errorf("stored diff changed by reading it:\n%s\n%s", row, after)
+		}
+		h.expect(http.StatusOK, h.do(owner, http.MethodPost, "/api/v1/approvals/"+id+"/deny", nil))
+
+		// A viewer (site admin, no members:read) approving their own request sees the channel, the member masked.
+		v, vs := h.member("viewer@a.example", authz.RoleViewer, true)
+		h.expect(http.StatusNoContent, h.do(owner, http.MethodPut, h.orgPath("/members/%d/sites/%d", v.ID, h.site), map[string]any{"role": "site_admin"}))
+		id = pending(tool(t, h.mcpClient(url, token(vs, "stats:read", "alerts:write")), "save_alert", withArg(alert, "name", "Viewer's")))
+		row = stored(id)
+		if _, names := page(vs, id); names[memberRef] != nil || names[channelRef] != "#ops (webhook, hooks.a.example)" {
+			t.Errorf("resolved for a viewer = %v", names)
+		}
+		if after := stored(id); after != row {
+			t.Error("stored diff changed by reading it")
+		}
+		h.expect(http.StatusOK, h.do(vs, http.MethodPost, "/api/v1/approvals/"+id+"/deny", nil))
 	})
 
 	t.Run("save_webhook and save_scheduled_report", func(t *testing.T) {
 		id := approve(owner, tool(t, cc, "save_webhook", map[string]any{"site_id": h.site, "channel_id": ch.ID, "events": []string{"goal"}}))
-		if fmt.Sprint(field(id, "channel")) != "#ops (webhook, hooks.a.example)" {
+		if fmt.Sprint(field(id, "channel")) != "[#ops (webhook, hooks.a.example)]" {
 			t.Errorf("webhook diff channel = %v", field(id, "channel"))
 		}
 		if w := h.expect(http.StatusOK, h.do(owner, http.MethodGet, site+"/webhooks", nil))["webhooks"].([]any); len(w) != 1 {

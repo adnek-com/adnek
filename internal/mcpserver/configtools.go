@@ -76,7 +76,7 @@ func shared(vis string, perm authz.Permission) (Tier, authz.Permission) {
 func removed(v any) []approval.Field {
 	out := []approval.Field{}
 	for _, f := range fieldsOf(nil, v) {
-		out = append(out, approval.Field{Field: f.Field, Before: f.After})
+		out = append(out, approval.Field{Field: f.Field, Before: f.After, BeforeRefs: f.AfterRefs})
 	}
 	return out
 }

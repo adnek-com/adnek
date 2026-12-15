@@ -53,7 +53,10 @@ breaking changes; they are listed under **Changed** or **Removed** with what to 
   (`sites:delete`, off by default), and OAuth connections of `/mcp` can be granted `sites:delete`. What an alert,
   report or webhook sends must be data the connection may read (its denied data classes apply, checked again on
   approval); `list_notification_targets` shows masked emails and names only with `members:read`; the approval page
-  names every destination (channels by name, kind and host) and the whole alert rule; a test send's outcome keeps no
+  names every destination (channels by name, kind and host) and the whole alert rule, resolved with the rights of the
+  person looking at it (members by name and email with `members:read`), while the tool result, `get_approval` and the
+  stored approval keep the requester's masked diff, which names each recipient by `before_refs`/`after_refs`
+  (`member:<id>`, `channel:<id>`; a webhook's `channel` is a list of one); a test send's outcome keeps no
   recipient address, in `get_approval` or the stored approval. `apply_config_plan` and `propose` say `openWorldHint:
   true`.
 - **Trash for websites and apps**: `POST /api/v1/sites/{id}/trash` (`confirm_name`; a browser session or an approved

@@ -3693,6 +3693,10 @@ export interface components {
             /** @description Untrusted text written by the agent or client; shown as plain text. */
             rationale: string;
             requester: components["schemas"]["ApprovalRequester"];
+            /** @description Only on one approval (getApproval, approve, deny): the recipients the diffs refer to (a field's before_refs and after_refs), named with your own rights at read time. member:<user id> as name and email only when you may read the members (members:read), channel:<id> as name, kind and host when you may read the organization. Missing: show the diff's own value. */
+            resolved?: {
+                [key: string]: string;
+            };
             /** @description After approval: the outcome of each change, in order: {tool, status (done, failed or not_run), result (the API response; of a test send only each delivery's kind, status and error), error}. */
             result?: unknown;
             /**
@@ -5146,7 +5150,11 @@ export interface components {
         };
         Field: {
             after?: unknown;
+            /** @description Recipients: member:<user id> or channel:<id> for each item of after. */
+            after_refs?: string[] | null;
             before?: unknown;
+            /** @description Recipients: member:<user id> or channel:<id> for each item of before. */
+            before_refs?: string[] | null;
             field: string;
         };
         Filter: {

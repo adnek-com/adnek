@@ -3,6 +3,7 @@ package mcpserver
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -12,6 +13,7 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/adnek-com/adnek/internal/api"
 	"github.com/adnek-com/adnek/internal/approval"
 	"github.com/adnek-com/adnek/internal/audit"
 	"github.com/adnek-com/adnek/internal/auth"
@@ -464,5 +466,25 @@ func TestFieldsOfEmbedded(t *testing.T) {
 	}
 	if strings.Join(names, ",") != "name,metric,condition,threshold" {
 		t.Errorf("create = %v", names)
+	}
+}
+
+// TestFieldsOfTargets: recipients keep the requester's labels as the value and name each one by ref, for the approval
+// page to resolve with the viewer's rights; a deletion carries them over to before.
+func TestFieldsOfTargets(t *testing.T) {
+	ts := targetSet{recipients: [][]api.Recipient{{{UserID: 7, Name: "Olga", Email: "olga@a.example"}}},
+		channels: []notify.Channel{{ID: 3, Name: "#ops", Kind: "slack", Host: "hooks.slack.com"}}}
+	before := alertDiff{Name: "Drop", Members: ts.members(nil), Channels: ts.channelNames([]int64{3})}
+	after := before
+	after.Members = ts.members([]int64{7, 9})
+	got := fieldsOf(before, after)
+	if len(got) != 1 || fmt.Sprint(got[0].Before) != "[]" || fmt.Sprint(got[0].After) != "[o***@a.example member 9]" ||
+		len(got[0].BeforeRefs) != 0 || fmt.Sprint(got[0].AfterRefs) != "[member:7 member:9]" {
+		t.Errorf("update = %+v", got)
+	}
+	del := removed(after)
+	if i := slices.IndexFunc(del, func(f approval.Field) bool { return f.Field == "channels" }); i < 0 ||
+		fmt.Sprint(del[i].Before) != "[#ops (slack, hooks.slack.com)]" || fmt.Sprint(del[i].BeforeRefs) != "[channel:3]" || del[i].AfterRefs != nil {
+		t.Errorf("delete = %+v", del)
 	}
 }
