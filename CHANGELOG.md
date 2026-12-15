@@ -1035,7 +1035,7 @@ breaking changes; they are listed under **Changed** or **Removed** with what to 
 For installations that follow `develop` (rolling builds); the migrations run on start or in the migration hook as
 usual, nothing to do by hand.
 
-- **Postgres 00124** (`url_rules`): adds `sites.url_rules` (jsonb, default `[]`, at most 20 entries); no data is
+- **Postgres 00125** (`url_rules`): adds `sites.url_rules` (jsonb, default `[]`, at most 20 entries); no data is
   touched. Pods of the previous version ignore it and store URLs unrewritten until they are replaced. The down
   migration drops the column.
 - **Postgres 00123** (`oauth_grant_aal_from_idp`): adds `oauth_grants.aal_from_idp` (default false); no data is
