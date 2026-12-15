@@ -26,6 +26,7 @@ template:
   spec:
     restartPolicy: Never
     automountServiceAccountToken: false
+    {{- with include "adnek.podExtras" (dict "root" . "list" $m.initContainers) | trim }}{{ . | nindent 4 }}{{ end }}
     {{- with .Values.priorityClassName }}
     priorityClassName: {{ . }}
     {{- end }}

@@ -1,7 +1,7 @@
-# Tier S (up to ~5M events/month): one pod with every role and the embedded NATS queue; no NATS or Valkey needed.
-# Example hosts (example.com) are fine in a CI render.
-allowExampleHosts: true
-# 2 vCPU / 4 GB nodes are enough. Also rendered in CI (helm lint --strict, helm template).
+# Tier S (up to ~50M events/month on one server, docs/install/README.md#sizing): one pod with every role and the
+# embedded NATS queue; no NATS or Valkey needed. Size the node by traffic as in that table (2 vCPU / 4 GB up to ~1M,
+# 4 vCPU / 16 GB towards 50M). Also rendered in CI (helm lint --strict, helm template).
+allowExampleHosts: true   # example.com is fine in a CI render
 mode: all
 secrets:
   postgresURL: postgres://adnek:<password>@adnek-pg-rw:5432/adnek?sslmode=require

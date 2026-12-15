@@ -147,13 +147,17 @@ helm-lint: ## Lint and render the Helm chart with every ci/ and examples/ values
 	  $$t -f deploy/helm/adnek/ci/medium-values.yaml --set secrets.secretKey= --set secrets.allowMissingSecretKey=true > /dev/null
 	@# migrations.hook: argocd (gitops) renders a Sync hook and no Helm hook, none a plain Job named by its spec hash;
 	@# egress (medium) gives every component and the migration Job (a Helm hook before the Job) Egress rules; the GeoIP
-	@# download adds ADNEK_GEOIP_URL (gitops: the all pod; medium: the worker only).
+	@# download adds ADNEK_GEOIP_URL (gitops: the all pod; medium: the worker only), no init container; the gitops
+	@# serviceAccount and init containers render in the Deployment and the Job, the init containers restricted-ready.
 	set -e; t="$(HELM) template adnek deploy/helm/adnek --kube-version 1.30.0"; \
 	  g="$$($$t -f deploy/helm/adnek/ci/gitops-values.yaml)"; \
 	  echo "$$g" | grep -q 'argocd.argoproj.io/hook: Sync'; \
 	  ! echo "$$g" | grep -q 'helm.sh/hook' || exit 1; \
 	  echo "$$g" | grep -q 'name: ADNEK_GEOIP_URL'; \
-	  ! echo "$$g" | grep -q 'initContainers' || exit 1; \
+	  ! echo "$$g" | grep -q 'name: geoip$$' || exit 1; \
+	  test "$$(echo "$$g" | grep -c 'serviceAccountName: adnek$$')" = 2; \
+	  test "$$(echo "$$g" | grep -c 'automountServiceAccountToken: false')" = 2; \
+	  test "$$(echo "$$g" | grep -A12 'initContainers:' | grep -c 'allowPrivilegeEscalation: false')" = 2; \
 	  n="$$($$t -f deploy/helm/adnek/ci/medium-values.yaml --set migrations.hook=none)"; \
 	  echo "$$n" | grep -Eq 'name: adnek-migrate-[0-9a-f]{8}$$'; \
 	  ! echo "$$n" | grep -Eq 'helm.sh/hook|argocd.argoproj.io/hook' || exit 1; \
@@ -182,6 +186,8 @@ helm-lint: ## Lint and render the Helm chart with every ci/ and examples/ values
 	  ! $$t --set migrations.hook=flux > /dev/null 2>&1 || exit 1; \
 	  ! $$t --set-json 'networkPolicy.egress.postgres.ports=[]' > /dev/null 2>&1 || exit 1; \
 	  ! $$t --set geoip.download.url=ftp://x > /dev/null 2>&1 || exit 1; \
+	  ! $$t --set-json 'components.worker.initContainers=[{"name":"x"}]' > /dev/null 2>&1 || exit 1; \
+	  ! $$t --set serviceAccount.name=Adnek_SA > /dev/null 2>&1 || exit 1; \
 	  echo "helm guards ok"
 
 clean: ## Remove build output (keeps the embed placeholders)

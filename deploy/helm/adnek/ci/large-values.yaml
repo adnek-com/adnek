@@ -1,8 +1,8 @@
-# Tier L (well above 50M events/month, multi-zone): role split with MCP in its own pods, HPA on collector, worker and
-# Example hosts (example.com) are fine in a CI render.
-allowExampleHosts: true
-# api, hard spread across nodes, NetworkPolicies, credentials from an existing Secret (External Secrets, Vault, ...).
-# Also rendered in CI (helm lint --strict, helm template); the Secret check runs at install time via lookup.
+# Tier L (beyond ~500M events/month, multi-zone, docs/install/README.md#sizing): role split with MCP in its own pods,
+# HPA on collector, worker and api, hard spread across nodes, NetworkPolicies, credentials from an existing Secret
+# (External Secrets, Vault, ...). Also rendered in CI (helm lint --strict, helm template); the Secret check runs at
+# install time via lookup.
+allowExampleHosts: true   # example.com is fine in a CI render
 mode: split
 secrets:
   existingSecret: adnek-connections   # ADNEK_POSTGRES_URL, ADNEK_CLICKHOUSE_URL, ADNEK_NATS_URL, ADNEK_VALKEY_URL, ADNEK_SECRET_KEY

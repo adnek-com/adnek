@@ -54,10 +54,20 @@
         "env": { "$ref": "#/definitions/env" },
         "volumes": { "type": "array" },
         "volumeMounts": { "type": "array" },
+        "initContainers": { "$ref": "#/definitions/initContainers" },
         "nodeSelector": { "$ref": "#/definitions/nodeSelector" },
         "tolerations": { "type": "array", "description": "Replaces the global tolerations for this component when not empty." },
         "affinity": { "type": "object", "description": "Replaces the global affinity for this component when not empty." },
         "podAntiAffinity": { "$ref": "#/definitions/podAntiAffinity" }
+      }
+    },
+    "initContainers": {
+      "type": "array",
+      "description": "Init containers (Kubernetes container specs) run before adnek starts. One without a securityContext gets the chart's restricted one; missing keys of a partial one are filled from it.",
+      "items": {
+        "type": "object",
+        "required": ["name", "image"],
+        "properties": { "name": { "type": "string", "minLength": 1 }, "image": { "type": "string", "minLength": 1 } }
       }
     },
     "nodeSelector": {
@@ -194,6 +204,7 @@
         "ttlSecondsAfterFinished": { "type": "integer", "minimum": 0, "description": "Remove the finished Job (also a failed one) after this many seconds." },
         "volumes": { "type": "array", "description": "Volumes for the migration Job (e.g. a database CA)." },
         "volumeMounts": { "type": "array", "description": "Volume mounts for the migrate container." },
+        "initContainers": { "$ref": "#/definitions/initContainers" },
         "affinity": { "type": "object", "description": "Affinity of the migration Job; empty = the global affinity." }
       }
     },
@@ -215,6 +226,7 @@
         "env": { "$ref": "#/definitions/env" },
         "volumes": { "type": "array" },
         "volumeMounts": { "type": "array" },
+        "initContainers": { "$ref": "#/definitions/initContainers" },
         "nodeSelector": { "$ref": "#/definitions/nodeSelector" },
         "tolerations": { "type": "array", "description": "Replaces the global tolerations when not empty." },
         "affinity": { "type": "object", "description": "Replaces the global affinity when not empty." },
@@ -338,6 +350,13 @@
     "podAnnotations": { "type": "object" },
     "deploymentAnnotations": { "type": "object", "description": "Annotations on the Deployments (Argo CD sync waves, Reloader, ...)." },
     "priorityClassName": { "type": "string", "description": "PriorityClass of the Deployments and the migration Job." },
+    "serviceAccount": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "name": { "type": "string", "pattern": "^$|^[a-z0-9]([-a-z0-9.]*[a-z0-9])?$", "description": "An existing ServiceAccount for the Deployments and the migration Job (the chart creates none); empty = the namespace's default. Its token is never mounted." }
+      }
+    },
     "revisionHistoryLimit": { "type": "integer", "minimum": 0, "description": "Old ReplicaSets kept per Deployment." },
     "extraEnvFrom": { "type": "array", "description": "More envFrom sources (configMapRef/secretRef) for the Deployments, after the chart's own." },
     "podAntiAffinity": { "$ref": "#/definitions/podAntiAffinity" },

@@ -52,6 +52,7 @@ spec:
         {{- end }}
     spec:
       automountServiceAccountToken: false
+      {{- with include "adnek.podExtras" (dict "root" $root "list" $c.initContainers) | trim }}{{ . | nindent 6 }}{{ end }}
       {{- with $root.Values.priorityClassName }}
       priorityClassName: {{ . }}
       {{- end }}

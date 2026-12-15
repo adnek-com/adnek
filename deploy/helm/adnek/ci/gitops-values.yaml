@@ -18,12 +18,16 @@ secrets:
 config:
   ADNEK_BASE_URL: https://analytics.example.com
   ADNEK_TRUSTED_PROXIES: 10.42.0.0/16
+  ADNEK_ADMIN_EMAIL: ops@example.com            # headless first administrator (ADNEK_ADMIN_PASSWORD in adnek-env)
+  ADNEK_BOOTSTRAP_SITE_DOMAIN: www.example.com  # and first website, created once
+  ADNEK_BOOTSTRAP_SITE_TRACKING_HOST: t.example.com
 networkPolicy:
   enabled: false
 podLabels: { net.example/to-db: "true", net.example/from-ingress: "true" }
 podAnnotations: { example.com/team: analytics }
 deploymentAnnotations: { argocd.argoproj.io/sync-wave: "2" }
 priorityClassName: adnek
+serviceAccount: { name: adnek }  # an existing ServiceAccount (token not mounted)
 revisionHistoryLimit: 3
 extraEnvFrom:
   - secretRef: { name: adnek-extra }
@@ -37,6 +41,7 @@ all:
   volumes: [{ name: pg-ca, secret: { secretName: adnek-pg-ca, items: [{ key: ca.crt, path: ca.crt }] } }]
   volumeMounts: [{ name: pg-ca, mountPath: /pg-ca, readOnly: true }]
   tolerations: [{ key: dedicated, operator: Exists, effect: NoSchedule }]
+  initContainers: [{ name: wait-clickhouse, image: busybox:1.37, args: [sh, -c, "until nc -z clickhouse 9000; do sleep 2; done"] }]
 geoip:
   download: { enabled: true }   # background download in the all pod (worker role)
 migrations:
@@ -44,6 +49,7 @@ migrations:
   podLabels: { net.example/to-db: "true" }
   podAnnotations: { example.com/team: analytics }
   ttlSecondsAfterFinished: 3600
+  initContainers: [{ name: wait-postgres, image: busybox:1.37, args: [sh, -c, "until nc -z adnek-pg-rw 5432; do sleep 2; done"], securityContext: { runAsUser: 1000 } }]
   volumes: [{ name: pg-ca, secret: { secretName: adnek-pg-ca, items: [{ key: ca.crt, path: ca.crt }] } }]
   volumeMounts: [{ name: pg-ca, mountPath: /pg-ca, readOnly: true }]
   affinity:

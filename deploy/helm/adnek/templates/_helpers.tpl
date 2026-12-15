@@ -166,6 +166,22 @@ seccompProfile:
   type: RuntimeDefault
 {{- end -}}
 
+{{/* Pod spec lines shared by the Deployments and the migration Job: serviceAccountName (the token stays unmounted) and
+the init containers in .list; one without a securityContext gets the chart's restricted one, and one with a partial
+securityContext gets the missing keys from it. Argument: dict root, list. */}}
+{{- define "adnek.podExtras" -}}
+{{- with .root.Values.serviceAccount.name }}
+serviceAccountName: {{ . }}
+{{- end }}
+{{- if .list }}
+initContainers:
+{{- $sc := include "adnek.securityContext" .root | fromYaml }}
+{{- range .list }}
+  - {{ merge (deepCopy .) (dict "securityContext" $sc) | toYaml | nindent 4 | trim }}
+{{- end }}
+{{- end }}
+{{- end -}}
+
 {{/* Roles of a component as a dict of booleans (collector, worker, api, mcp, web); "all" sets every one. Argument: roles. */}}
 {{- define "adnek.roles" -}}
 {{- $roles := splitList "," . -}}
@@ -174,7 +190,7 @@ seccompProfile:
 {{- end }}
 {{- end -}}
 
-{{/* true when the component's pods get the GeoIP download init container (worker role). Argument: dict root, c. */}}
+{{/* true when the component's pods download GeoIP in the background (worker role). Argument: dict root, c. */}}
 {{- define "adnek.geoipDownload" -}}
 {{- if and .root.Values.geoip.download.enabled (include "adnek.roles" .c.roles | fromYaml).worker }}true{{ end -}}
 {{- end -}}

@@ -1,8 +1,7 @@
-# Tier M (up to ~50M events/month, HA): role split with 2+ pods each, HPA on collector and api, external NATS
-# Example hosts (example.com) are fine in a CI render.
-allowExampleHosts: true
-# JetStream cluster (R3, deploy/k8s/examples/nats-values.yaml) and Valkey for shared sessions.
+# Tier M (~50M-500M events/month, HA, docs/install/README.md#sizing): role split with 2+ pods each, HPA on collector
+# and api, external NATS JetStream cluster (R3, deploy/k8s/examples/nats-values.yaml) and Valkey for shared sessions.
 # Also rendered in CI (helm lint --strict, helm template).
+allowExampleHosts: true   # example.com is fine in a CI render
 mode: split
 secrets:
   postgresURL: postgres://adnek:<password>@adnek-pg-rw:5432/adnek?sslmode=require

@@ -76,6 +76,14 @@ config:
   # Headless first administrator, applied at start only while no user exists (password: secrets.adminPassword).
   ADNEK_ADMIN_EMAIL: ""
   ADNEK_ADMIN_ORG: ""
+  # Headless first website (docs/install/gitops.md): created at start while the one organization has no website or app;
+  # afterwards these change nothing. Name defaults to the domain, timezone to UTC, currency to EUR.
+  # ADNEK_BOOTSTRAP_SITE_DOMAIN: www.example.org
+  # ADNEK_BOOTSTRAP_SITE_NAME: Website
+  # ADNEK_BOOTSTRAP_SITE_TRACKING_HOST: t.example.org
+  # ADNEK_BOOTSTRAP_SITE_ALLOWED_HOSTS: app.example.org,timer.example.org
+  # ADNEK_BOOTSTRAP_SITE_TIMEZONE: Europe/Berlin
+  # ADNEK_BOOTSTRAP_SITE_CURRENCY: EUR
   # Host separation (docs/tracking/multi-domain.md): extra hosts that serve the UI/API besides ADNEK_BASE_URL's host (comma
   # list); ADNEK_STRICT_HOSTS=true answers 404 on every host that is neither an admin nor a tracking host (probes on
   # pod IPs keep working); the public addresses tracking-host DNS records point at (shown in Settings).
@@ -171,10 +179,11 @@ migrations:
   volumes: []         # e.g. the database CA for sslmode=verify-full (see secrets.postgresURLFrom)
   volumeMounts: []
   affinity: {}        # empty: the global affinity below
+  initContainers: []  # run before the migration (same securityContext default as all.initContainers)
 
 # One Deployment + Service per component. Add keys under `env` for per-component overrides. Scheduling per component
 # (all: in mode all): nodeSelector, tolerations and affinity replace the global ones below when set; podAntiAffinity
-# overrides the global preset ("" switches it off for that component).
+# overrides the global preset ("" switches it off for that component). initContainers: [] per component, as under all:.
 components:
   collector:
     enabled: true
@@ -246,6 +255,7 @@ all:
   env: {}
   volumes: []
   volumeMounts: []
+  initContainers: []  # run before adnek starts; without a securityContext they get the chart's restricted one
 
 # GeoIP without a volume: every pod with the worker role gets an emptyDir and downloads DB-IP's free City Lite database
 # into it in the background (ADNEK_GEOIP_URL, ADNEK_GEOIP_PATH=/geoip-download/dbip-city-lite.mmdb unless its env sets
@@ -344,6 +354,10 @@ podLabels: {}            # added to every Deployment's pods (not to selectors), 
 podAnnotations: {}
 deploymentAnnotations: {} # on the Deployments, e.g. Argo CD sync waves or secret.reloader.stakater.com/reload
 priorityClassName: ""     # Deployments and the migration Job
+# An existing ServiceAccount for the Deployments and the migration Job (the chart creates none; empty = the namespace's
+# default), e.g. one your policies require or that carries imagePullSecrets. Its token is never mounted.
+serviceAccount:
+  name: ""
 revisionHistoryLimit: 10  # old ReplicaSets kept per Deployment
 extraEnvFrom: []          # more envFrom sources for the Deployments: - secretRef: { name: adnek-extra }
 # Keep a component's replicas on different nodes: soft (preferred, default), hard (required: on fewer nodes than
