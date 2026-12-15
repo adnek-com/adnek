@@ -5,7 +5,10 @@ suite starts its own isolated stack (`deploy/compose/docker-compose.yml` + `comp
 fresh volumes, ports 18580/18590, random `ADNEK_SECRET_KEY`) and removes it afterwards. The stack includes a stub OIDC
 identity provider (`idp/idp.mjs` on `node:24-alpine`): adnek reaches it as `http://idp:8080` (`ADNEK_SSO_PRIVATE_ISSUERS`
 on in `compose.e2e.yml`), the tests on port 18582; besides discovery and JWKS it signs any claims posted to `/id-jag`
-as an ID-JAG, so it is for tests only.
+as an ID-JAG, so it is for tests only. A Mailpit mail sink receives every email adnek sends: it shares adnek's network
+namespace, so `ADNEK_SMTP_URL` is `smtp://127.0.0.1:1025` (a loopback relay needs no STARTTLS), and the tests read the
+messages over its API on port 18583 (`mailTo` and `mailedInvite` in `lib/helpers.ts`; the web UI is there too while a
+kept stack runs). Invitations are therefore emailed, never shown as a link.
 
 ```sh
 docker build -t adnek:dev .                       # the image under test (E2E_IMAGE to use another tag)
@@ -20,7 +23,7 @@ pnpm --filter @adnek/e2e e2e tests/sites.spec.ts  # one file (the first-run setu
 | `E2E_BASE_URL` | Run against an existing adnek instead of compose. Checks that need the containers (server log, CLI, database, metrics port) are skipped. |
 | `E2E_ADMIN_EMAIL`, `E2E_ADMIN_PASSWORD` | Owner account of an existing instance (password only, no second factor). |
 | `E2E_IMAGE` | Image for the compose stack, default `adnek:dev`. |
-| `E2E_PORT`, `E2E_METRICS_PORT`, `E2E_SITE_PORT`, `E2E_IDP_PORT` | Default 18580, 18590, 18581 (demo website), 18582 (stub identity provider). |
+| `E2E_PORT`, `E2E_METRICS_PORT`, `E2E_SITE_PORT`, `E2E_IDP_PORT`, `E2E_MAIL_PORT` | Default 18580, 18590, 18581 (demo website), 18582 (stub identity provider), 18583 (mail sink API). |
 | `E2E_KEEP=1`, `E2E_PROJECT`, `E2E_REUSE=1` | Keep the stack after the run; reuse a kept one (also set the same `ADNEK_SECRET_KEY` and `ADNEK_DB_PASSWORD`). |
 
 | File | Scenario |
@@ -29,11 +32,12 @@ pnpm --filter @adnek/e2e e2e tests/sites.spec.ts  # one file (the first-run setu
 | `agents.spec.ts` | Settings › AI access › Connect an agent → token shown once with the MCP URL and snippets → `initialize` on `/mcp` → REST refuses the agent (`403 agent_mcp_only`) → agent listed with its group → Revoke → 401; supervisor removed → agent suspended (`403 agent_unsupervised`, `/mcp` 401) → *Assign a supervisor…* → works again; an agent with an OAuth client: client secret shown once with the client ID → `client_credentials` → `/mcp/readonly` (REST 401) → *Rotate credential* ends the old secret and its token → Revoke |
 | `embed.spec.ts` | Settings › AI access › *New embed profile* on `srv_customer_id` (fresh sign-in) → a backend sends events through an ingest token and mints one embed token per subject with an `embed:mint` service token → on `/mcp/embed` each token sees only its subject's visits, a filter on the other subject finds none, `/mcp` refuses the token → *Disable…* → `401`, minting `409` → *Enable…* → the same token works again |
 | `approvals.spec.ts` | A service account with `write_mode` `propose` proposes a website over MCP (`dry_run` first) → nothing changes → the owner opens it from Settings › API & apps › Approvals → `/approve/<id>` shows adnek's diff and the agent's text boxed apart, no links → Approve and apply → the website exists, `get_approval` says approved |
-| `outbound.spec.ts` | A coding agent's personal token lists the notification targets over MCP (masked email, no names without `members:read`) → `save_alert` (T2) → the owner approves on `/approve/<id>`, the diff shows the rule and the recipient masked → `send_test_notification` (T2) → approved → `get_approval` reports the delivery's kind, status and error, never the address |
+| `outbound.spec.ts` | A coding agent's personal token lists the notification targets over MCP (masked email, no names without `members:read`) → `save_alert` (T2) → the owner approves on `/approve/<id>`, the diff shows the rule and the recipient masked → `send_test_notification` (T2) → approved → `get_approval` reports the delivery's kind and status (`sent`), never the address → the email is in the mail sink |
 | `configure.spec.ts` | A coding agent's personal token adds a website over MCP (`confirmation_required` → `confirm_token`; the same `client_ref` replays) → `get_tracking_setup` → `apply_config_plan` with two goals and site search: `dry_run` shows three changes at T1, one confirmation runs them all → the goals and parameters exist |
 | `ingest-token.spec.ts` | A coding agent's personal token asks for an ingest token over MCP (`request_ingest_token`, T2) → the owner approves on `/approve/<id>` and sees the secret once → it sends events → `get_approval`, the approval API and a reload never show it → `delete_site` (T2) moves the website to the trash: listed no more, its events dropped (`site_deleted`) → restored in Settings › Organization › General |
+| `invite-member.spec.ts` | A coding agent's personal token asks for an invitation over MCP (`invite_member`, T2; policy tick *Invite members*) → the owner opens `/approve/<id>` with an hour-old sign-in → Approve → *Confirm it's you* → adnek emails the invitation (mail sink) → neither the tool results nor the approval API carry the link → the invitee accepts it in a second browser and joins as viewer |
 | `auth.spec.ts` | Password sign-in/out, TOTP enrolment + sign-in, recovery code (single use), passkey via the CDP virtual authenticator, step-up "Confirm it's you" (session aged in Postgres) |
-| `iam.spec.ts` | Copy-link invitation → accept in a second browser → member sees only the granted site → role change → removal kills session and PAT → service token shown once → revoke → 401 |
+| `iam.spec.ts` | Invitation emailed to the mail sink (copy link against a server without email) → accept in a second browser → member sees only the granted site → role change → removal kills session and PAT → service token shown once → revoke → 401 |
 | `sites.spec.ts` | Add site → snippet → privacy (allowed host, excluded parameter) → `examples/website` embedded → reports, realtime, goal (retroactive), parameter stripped → delete with typed name |
 | `errors.spec.ts` | Features › Errors → `data-errors` in the snippet → the demo website throws (uncaught error twice, rejection, reload) → Behavior › Errors: Browser, once per page load, stack without the script's query string → backend error with an ingest token joins the browser visit by `ip` + `ua` (browser address via `X-Forwarded-For`, trusted in `compose.e2e.yml`) → visitless error leaves traffic unchanged → resolve, reopen → bad token 401 → publishable key with "Accept events without a key" off, revoked key 400 |
 | `matomo.spec.ts` | Requests captured from the real matomo.js replayed to `/matomo.php` → reports |

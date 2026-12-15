@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { apiLogin, call, createPat, createSite, me, mcpTool as tool, orgId, run } from '../lib/helpers'
+import { apiLogin, call, createPat, createSite, mailTo, me, mcpTool as tool, orgId, run } from '../lib/helpers'
 import { admin, external, sql } from '../lib/stack'
 
 // An AI client sets up an alert over MCP and sends a test (MCP concept §7 "Nach außen", §3 principle 4): both wait for
@@ -58,8 +58,9 @@ test('save_alert and a test send over MCP: approved in adnek, no address reaches
 
   const status = await tool(request, pat, 'get_approval', { id: sent.approval_id })
   expect(status.status).toBe('approved')
-  // The e2e stack has no SMTP: the email fails, and says why, without its recipient.
-  expect(status.items[0].result.deliveries).toEqual([{ kind: 'email', status: 'failed', error: expect.any(String) }])
+  // The email reaches the owner (the stack's mail sink); the client learns only that it was sent, not to whom.
+  expect(status.items[0].result.deliveries).toEqual([expect.objectContaining({ kind: 'email', status: 'sent' })])
+  expect(await mailTo(page, admin.email, name)).toContain(name)
   expect(JSON.stringify(status)).not.toContain(admin.email)
   expect(JSON.stringify(await call(page, 'GET', `/api/v1/approvals/${sent.approval_id}`))).not.toContain(admin.email)
 })

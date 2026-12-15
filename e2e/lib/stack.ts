@@ -9,6 +9,8 @@ export const port = Number(process.env.E2E_PORT || 18580)
 export const metricsPort = Number(process.env.E2E_METRICS_PORT || port + 10)
 /** Stub OIDC identity provider (e2e/idp/idp.mjs) on loopback; adnek reaches it as http://idp:8080. */
 export const idpPort = Number(process.env.E2E_IDP_PORT || port + 2)
+/** Mail sink (Mailpit) API on loopback: every email adnek sends lands there (compose mode only). */
+export const mailPort = Number(process.env.E2E_MAIL_PORT || port + 3)
 export const baseURL = (process.env.E2E_BASE_URL || `http://localhost:${port}`).replace(/\/$/, '')
 /** Set by global-setup.ts (unique per run unless E2E_PROJECT is given). */
 export const project = () => process.env.E2E_PROJECT || 'adnek-e2e'
@@ -38,6 +40,7 @@ export function compose(args: string[], opts: { input?: string; timeout?: number
       ADNEK_BASE_URL: baseURL,
       E2E_METRICS_PORT: String(metricsPort),
       E2E_IDP_PORT: String(idpPort),
+      E2E_MAIL_PORT: String(mailPort),
       ADNEK_DB_PASSWORD: process.env.ADNEK_DB_PASSWORD || 'e2e',
       ADNEK_SECRET_KEY: process.env.ADNEK_SECRET_KEY || 'unset-outside-global-setup',
       // Git Bash on Windows would rewrite /adnek into a Windows path.

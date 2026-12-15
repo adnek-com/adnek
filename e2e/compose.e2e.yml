@@ -1,6 +1,6 @@
 # Override for the acceptance suite: a prebuilt image, high loopback ports, a secret key (TOTP, passkeys) and the
 # metrics port published separately (the suite checks /metrics is NOT on the public port), and a stub OIDC identity
-# provider for the ID-JAG test. Started by global-setup.ts with a unique project name and torn down with its volumes:
+# provider for the ID-JAG test and a mail sink. Started by global-setup.ts with a unique project name and torn down with its volumes:
 #   docker compose -p adnek-e2e-<id> -f ../deploy/compose/docker-compose.yml -f compose.e2e.yml up -d --wait --no-build
 # Relative paths resolve against the first file's directory (deploy/compose).
 services:
@@ -14,8 +14,13 @@ services:
       ADNEK_TRUSTED_PROXIES: 10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,127.0.0.0/8,::1/128
       # The stub identity provider is http://idp:8080 on the compose network (id-jag.spec.ts).
       ADNEK_SSO_PRIVATE_ISSUERS: "true"
+      # Mail goes to the Mailpit sink below, which shares adnek's network namespace: 127.0.0.1 is a loopback relay, so
+      # plain SMTP without STARTTLS is accepted.
+      ADNEK_SMTP_URL: smtp://127.0.0.1:1025
+      ADNEK_MAIL_FROM: adnek@e2e.adnek.test
     ports:
       - "127.0.0.1:${E2E_METRICS_PORT:-18590}:9090"
+      - "127.0.0.1:${E2E_MAIL_PORT:-18583}:8025" # Mailpit's web UI and API (lib/helpers.ts mailTo)
 
   # Stub OIDC identity provider (e2e/idp/idp.mjs): discovery, JWKS, and POST /id-jag to sign ID-JAGs for the tests.
   idp:
@@ -27,6 +32,16 @@ services:
       - "127.0.0.1:${E2E_IDP_PORT:-18582}:8080"
     healthcheck:
       test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/jwks"]
+      interval: 2s
+      timeout: 2s
+      retries: 15
+
+  # Mail sink: receives every email adnek sends (invitations, notices, alerts); the tests read them over its API.
+  mailpit:
+    image: axllent/mailpit:v1.27
+    network_mode: "service:adnek"
+    healthcheck:
+      test: ["CMD", "/mailpit", "readyz"]
       interval: 2s
       timeout: 2s
       retries: 15

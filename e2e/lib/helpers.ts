@@ -1,6 +1,6 @@
 import { createHmac } from 'node:crypto'
 import { type APIRequestContext, type BrowserContext, expect, type Locator, type Page } from '@playwright/test'
-import { admin, baseURL } from './stack'
+import { admin, baseURL, mailPort } from './stack'
 
 export const ua =
   'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36'
@@ -141,11 +141,40 @@ export async function mcpRpc(
   return msg
 }
 
-/** Invitation in copy-link mode (no SMTP); returns the invite URL. `r` is signed in as someone with members:manage. */
+/**
+ * The plain text of the newest email to `to` (that contains `text`, if given) in the stack's mail sink (Mailpit,
+ * compose.e2e.yml), waiting up to 15 s for it to arrive.
+ */
+export async function mailTo(r: Req, to: string, text?: string): Promise<string> {
+  const api = `http://localhost:${mailPort}/api/v1`
+  let id = ''
+  await expect
+    .poll(
+      async () => {
+        const res = await req(r).get(`${api}/search`, { params: { query: `to:"${to}"${text ? ` "${text}"` : ''}` } })
+        id = res.ok() ? ((await res.json()).messages?.[0]?.ID ?? '') : ''
+        return id
+      },
+      { message: `an email to ${to}`, timeout: 15_000 },
+    )
+    .not.toBe('')
+  return (await (await req(r).get(`${api}/message/${id}`)).json()).Text as string
+}
+
+/** The invitation link in the newest email to `to` (mailTo). */
+export async function mailedInvite(r: Req, to: string): Promise<string> {
+  const url = (await mailTo(r, to)).match(/https?:\/\/\S+\/invite\?token=\S+/)?.[0]
+  expect(url, `an invitation link in the email to ${to}`).toBeTruthy()
+  return url as string
+}
+
+/**
+ * Invites `email`; returns the invite URL: shown to the inviter without SMTP, else read from the email in the mail
+ * sink. `r` is signed in as someone with members:manage.
+ */
 export async function invite(r: Req, org: number, email: string, role: string, siteGrants?: unknown[]) {
   const inv = await call(r, 'POST', `/api/v1/orgs/${org}/invitations`, { email, role, site_grants: siteGrants })
-  expect(inv.invite_url, 'copy-link mode (the e2e stack has no SMTP)').toBeTruthy()
-  return inv.invite_url as string
+  return (inv.invite_url as string | undefined) || mailedInvite(r, email)
 }
 
 /** Creates a password user in the admin's org through an accepted invitation (signs `user` in). */

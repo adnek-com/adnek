@@ -1,8 +1,8 @@
 import { type APIRequestContext, type BrowserContext, expect, type Page, test } from '@playwright/test'
-import { apiLogin, call, createSite, me, pickOption, run, watchPage } from '../lib/helpers'
-import { baseURL } from '../lib/stack'
+import { apiLogin, call, createSite, mailedInvite, me, pickOption, run, watchPage } from '../lib/helpers'
+import { baseURL, external } from '../lib/stack'
 
-// Scenario 3: invite (copy-link mode) → accept in a second browser → role-limited UI → change role → remove →
+// Scenario 3: invite (emailed to the stack's mail sink; copy link on a server without email) → accept in a second browser → role-limited UI → change role → remove →
 // the member's session and token stop working; service account token shown once → API → revoke → 401.
 test.describe.configure({ mode: 'serial' })
 
@@ -37,7 +37,7 @@ const toasts = (p: Page) => p.getByRole('region', { name: /^Notifications/ })
 const bearer = (r: APIRequestContext, path: string, token: string) =>
   r.get(`${baseURL}${path}`, { headers: { Authorization: `Bearer ${token}` } })
 
-test('invite a member for one site (copy link), accept it in a second browser', async () => {
+test('invite a member for one site, accept it in a second browser', async () => {
   const watch = watchPage(adminPage)
   await adminPage.goto('/settings/members')
   await adminPage.getByRole('button', { name: 'Invite people' }).click()
@@ -52,12 +52,22 @@ test('invite a member for one site (copy link), accept it in a second browser', 
   await dialog.getByRole('checkbox', { name: `IAM granted ${run}` }).check()
   await dialog.getByRole('button', { name: 'Invite', exact: true }).click()
 
-  // Step 2: no SMTP, so the link is a show-once secret.
-  await expect(dialog).toHaveAccessibleName('Invitation ready')
-  const url = ((await dialog.locator('code').textContent()) ?? '').trim()
+  // Step 2: the compose stack sends email (Mailpit), so the link only reaches the address; a server without email
+  // (E2E_BASE_URL) shows it once instead.
+  let url = ''
+  if (external) {
+    await expect(dialog).toHaveAccessibleName('Invitation ready')
+    url = ((await dialog.locator('code').textContent()) ?? '').trim()
+    await dialog.getByRole('button', { name: 'Done' }).click()
+    await dialog.getByRole('button', { name: 'Close', exact: true }).click() // "Close without copying?"
+  } else {
+    await expect(dialog).toHaveAccessibleName('Invitations ready')
+    await expect(dialog.getByText('They get an email and have 7 days to accept.')).toBeVisible()
+    await expect(dialog.locator('code')).toHaveCount(0)
+    await dialog.getByRole('button', { name: 'Done' }).click()
+    url = await mailedInvite(admin, memberEmail)
+  }
   expect(url).toMatch(new RegExp(`^${baseURL}/invite\\?token=`))
-  await dialog.getByRole('button', { name: 'Done' }).click()
-  await dialog.getByRole('button', { name: 'Close', exact: true }).click() // "Close without copying?"
   await expect(dialog).toBeHidden()
   await expect(adminPage.getByRole('row', { name: new RegExp(memberEmail) })).toContainText('Invited')
   expect(watch.violations).toEqual([])
