@@ -38,6 +38,13 @@ func TestHandler(t *testing.T) {
 		{"traversal stays inside", built, "GET", "/../../etc/passwd", 200, "<!doctype html>app", "no-cache", false},
 		{"head index", built, "HEAD", "/x", 200, "", "no-cache", false},
 		{"post rejected", built, "POST", "/", 405, "Method Not Allowed", "", true},
+		{"robots", built, "GET", "/robots.txt", 200, "User-agent: *\nDisallow: /\n", "", false},
+		{"unknown well-known", built, "GET", "/.well-known/anything", 404, "not found", "", true},
+		{"metrics", built, "GET", "/metrics", 404, "not found", "", true},
+		{"pprof", built, "GET", "/debug/pprof/", 404, "not found", "", true},
+		{"internal", built, "GET", "/internal", 404, "not found", "", true},
+		{"unknown file ext", built, "GET", "/wp-login.php", 404, "not found", "", true},
+		{"dotted client route", built, "GET", "/sites/1/pages/example.com", 200, "<!doctype html>app", "no-cache", false},
 		{"unknown api path", built, "GET", "/api/v9/nope", 404, "not found", "", true},
 	}
 	for _, tt := range tests {
@@ -125,5 +132,27 @@ func TestHandlerEmbedded(t *testing.T) {
 	Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/", nil))
 	if rec.Code != http.StatusOK && rec.Code != http.StatusServiceUnavailable {
 		t.Fatalf("code = %d", rec.Code)
+	}
+}
+
+func TestHandlerRobotsHeaderAndSecurityTxt(t *testing.T) {
+	built := fstest.MapFS{"index.html": {Data: []byte("app")}}
+	for _, p := range []string{"/", "/sites/1", "/robots.txt"} {
+		rec := httptest.NewRecorder()
+		handler(built).ServeHTTP(rec, httptest.NewRequest("GET", p, nil))
+		if got := rec.Header().Get("X-Robots-Tag"); got != "noindex, nofollow" {
+			t.Errorf("%s X-Robots-Tag = %q", p, got)
+		}
+	}
+	rec := httptest.NewRecorder()
+	handler(built).ServeHTTP(rec, httptest.NewRequest("GET", "/.well-known/security.txt", nil))
+	body := rec.Body.String()
+	if rec.Code != 200 || !strings.HasPrefix(rec.Header().Get("Content-Type"), "text/plain") {
+		t.Fatalf("security.txt code=%d type=%q", rec.Code, rec.Header().Get("Content-Type"))
+	}
+	for _, f := range []string{"Contact: https://", "Expires: 20", "Policy: https://", "Preferred-Languages: en, de"} {
+		if !strings.Contains(body, f) {
+			t.Errorf("security.txt lacks %q:\n%s", f, body)
+		}
 	}
 }

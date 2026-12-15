@@ -568,6 +568,10 @@ breaking changes; they are listed under **Changed** or **Removed** with what to 
 
 ### Changed
 
+- **UI host hygiene** ([docs/operations.md](docs/operations.md#security-headers)): `/robots.txt` disallows all and the UI
+  sends `X-Robots-Tag: noindex, nofollow`; unknown `/.well-known/` paths, `/metrics`, `/debug`, `/internal` and file-like
+  paths without a built file are a 404 instead of the app; `/.well-known/security.txt` is served (RFC 9116).
+
 - **Coolify** ([docs/install/coolify.md](docs/install/coolify.md)), verified on a real Coolify 4.7.10 server:
   - Analytics queries run as the read-only ClickHouse user with row policies; Coolify writes its definition from the
     compose file (`SERVICE_HEX_64_READER`), and adnek refuses to start without the policies.

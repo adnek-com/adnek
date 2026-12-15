@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"path"
 	"strings"
+	"time"
 )
 
 //go:embed all:dist
@@ -70,6 +71,7 @@ func handler(fsys fs.FS) http.Handler {
 		})
 	}
 	files := http.FileServerFS(fsys)
+	secTxt := securityTxt(time.Now().UTC().AddDate(1, 0, 0))
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet && r.Method != http.MethodHead {
 			w.Header().Set("Allow", "GET, HEAD")
@@ -77,6 +79,20 @@ func handler(fsys fs.FS) http.Handler {
 			return
 		}
 		name := strings.TrimPrefix(path.Clean("/"+r.URL.Path), "/")
+		w.Header().Set("X-Robots-Tag", "noindex, nofollow") // the UI is never for search engines
+		switch {
+		case name == "robots.txt":
+			w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+			_, _ = w.Write([]byte("User-agent: *\nDisallow: /\n"))
+			return
+		case name == ".well-known/security.txt":
+			w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+			_, _ = w.Write([]byte(secTxt))
+			return
+		case strings.HasPrefix(name, ".well-known/"), isOneOf(name, "metrics", "debug", "internal"):
+			http.NotFound(w, r) // OAuth/MCP metadata are mounted as exact paths before this catch-all
+			return
+		}
 		// Unknown API paths must not masquerade as the SPA (clients expect JSON, not HTML).
 		if isAPIPath(r.URL.Path) {
 			http.NotFound(w, r)
@@ -90,6 +106,12 @@ func handler(fsys fs.FS) http.Handler {
 				files.ServeHTTP(w, r)
 				return
 			}
+		}
+		// A file-like path that is no built file is not a client route. Client routes carry user data in the path
+		// (/sites/1/pages/example.com), so those prefixes keep the fallback.
+		if path.Ext(name) != "" && name != "index.html" && !strings.HasPrefix(name, "sites/") && !strings.HasPrefix(name, "share/") {
+			http.NotFound(w, r)
+			return
 		}
 		// A missing hashed chunk (stale tab after a deploy) is a 404, not HTML with 200.
 		if strings.HasPrefix(name, "assets/") {
@@ -110,4 +132,23 @@ func handler(fsys fs.FS) http.Handler {
 func isAPIPath(p string) bool {
 	name := strings.TrimPrefix(path.Clean("/"+p), "/")
 	return name == "api" || strings.HasPrefix(name, "api/")
+}
+
+// isOneOf reports whether name is p or below it: internal endpoints of other tools never fall back to the SPA.
+func isOneOf(name string, prefixes ...string) bool {
+	for _, p := range prefixes {
+		if name == p || strings.HasPrefix(name, p+"/") {
+			return true
+		}
+	}
+	return false
+}
+
+// securityTxt is the RFC 9116 file served at /.well-known/security.txt. ponytail: fixed to the project's contact,
+// no per-instance override; add an env var if operators ask for their own.
+func securityTxt(expires time.Time) string {
+	return "Contact: https://github.com/adnek-com/adnek/security/advisories/new\n" +
+		"Expires: " + expires.Format(time.RFC3339) + "\n" +
+		"Policy: https://github.com/adnek-com/adnek/blob/main/SECURITY.md\n" +
+		"Preferred-Languages: en, de\n"
 }

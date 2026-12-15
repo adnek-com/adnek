@@ -155,3 +155,8 @@ ECharts tooltips render HTML with `style` attributes; scripts stay restricted to
 cannot run code. `/api/docs` sets its own CSP (it loads the API reference renderer from unpkg). The tracker
 endpoints keep `Access-Control-Allow-Origin: *` and no `Cross-Origin-Resource-Policy` is sent, so websites on any
 origin can load `/adnek.js` and post to `/api/event`.
+
+The UI also answers `X-Robots-Tag: noindex, nofollow` and `/robots.txt` with `Disallow: /`. Paths that are no client
+route (anything unknown under `/.well-known/`, `/metrics`, `/debug`, `/internal`, and file-like paths without a built
+file) are a plain 404 instead of the app, and `/.well-known/security.txt` (RFC 9116, `Expires` one year after start)
+points to the project's vulnerability reporting. Tracking hosts keep serving only the collector paths.
