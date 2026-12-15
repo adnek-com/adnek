@@ -68,7 +68,7 @@ export function RecordingsPage() {
 
   let body: React.ReactNode
   if (filterError) {
-    body = <EmptyState error title={t("These filters can't be applied.")} details={filterError} />
+    body = <EmptyState error title={t("These filters can't be applied")} details={filterError} />
   } else if (pages.isPending) {
     body = (
       <div
@@ -85,7 +85,7 @@ export function RecordingsPage() {
     body = (
       <EmptyState
         error
-        title={t("Recordings couldn't load.")}
+        title={t("Recordings couldn't load")}
         onRetry={() => pages.refetch()}
         details={pages.error instanceof Error ? pages.error.message : undefined}
       >

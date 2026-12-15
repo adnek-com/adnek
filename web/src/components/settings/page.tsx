@@ -582,7 +582,7 @@ export function NoAccess({
   return (
     <EmptyState
       size="page"
-      title={t('{pane} needs {reason}.', { pane, reason })}
+      title={t('{pane} needs {reason}', { pane, reason })}
       action={
         signIn && (
           <Link

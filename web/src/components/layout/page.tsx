@@ -1,9 +1,36 @@
 import * as React from 'react'
+import { EmptyState } from '@/components/ui/empty-state'
+import { Skeleton } from '@/components/ui/skeleton'
+import { t } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 
 export type PageWidth = 'report' | 'wide'
 
 export const PageContext = React.createContext<{ width: PageWidth } | null>(null)
+
+/**
+ * One loading pattern for a page that is not there yet (route chunk, redirect, site list): the shape
+ * of a report (head row, KPI strip, main chart), so the content column is never blank.
+ */
+export function PageSkeleton() {
+  return (
+    <div aria-busy="true" className="flex flex-col gap-4 pt-4">
+      <Skeleton className="h-8 w-48" />
+      <Skeleton className="h-28 rounded-lg" />
+      <Skeleton className="h-72 rounded-lg" />
+    </div>
+  )
+}
+
+/** A page that crashed: a sentence and Try again, never the exception text (design-system G7). */
+export function PageError({ error, onRetry }: { error: unknown; onRetry: () => void }) {
+  React.useEffect(() => console.error(error), [error])
+  return (
+    <EmptyState error title={t("This page couldn't load")} onRetry={onRetry} className="px-0">
+      {t('Reload the page if it keeps happening.')}
+    </EmptyState>
+  )
+}
 
 /**
  * ui-refinement-v3 §2.1: one container per page. The head row (Toolbar), lede, banners, toolbars and

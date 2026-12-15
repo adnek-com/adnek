@@ -35,6 +35,14 @@ describe('format', () => {
     expect(formatPercent(0.042, en)).toBe('4.2%')
     expect(formatPercent(0.38, en)).toBe('38%')
     expect(formatPercent(-0.0004, en)).toBe('0%')
+    expect(formatPercent(0, en)).toBe('0%')
+    // One decimal below 10 %, so neighbours compare; 9.96 % rounds up to a whole "10%".
+    expect(formatPercent(0.0198, en)).toBe('2.0%')
+    expect(formatPercent(0.0996, en)).toBe('10%')
+    // A real but tiny share is never "0%".
+    expect(formatPercent(2 / 4490, en)).toBe('< 0.1%')
+    expect(formatPercent(2 / 4490, 'de-DE')).toBe('< 0,1\u00a0%')
+    expect(formatPercent(0.0198, 'de-DE')).toBe('2,0\u00a0%')
     expect(formatDuration(45)).toBe('45s')
     expect(formatDuration(134)).toBe('2m 14s')
     expect(formatDuration(3900)).toBe('1h 05m')

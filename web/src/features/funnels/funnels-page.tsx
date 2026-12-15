@@ -198,7 +198,7 @@ export function FunnelsPage() {
           <Card>
             <EmptyState
               error
-              title={t("Funnels couldn't load.")}
+              title={t("Funnels couldn't load")}
               onRetry={() => funnels.refetch()}
               details={funnels.error.message}
             />
@@ -612,7 +612,7 @@ export function FunnelDetail({ funnelId }: { funnelId: number }) {
               ) : run.isError && !missingGoal ? (
                 <EmptyState
                   error
-                  title={t("This funnel couldn't run.")}
+                  title={t("This funnel couldn't run")}
                   className="px-0"
                   onRetry={() => run.refetch()}
                   details={run.error.message}

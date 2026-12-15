@@ -3,6 +3,7 @@ import { type ReactNode, useMemo } from 'react'
 import { Chart, ChartCard, type ChartOption } from '@/components/ui/chart'
 import { DataTable } from '@/components/ui/data-table'
 import { EmptyState } from '@/components/ui/empty-state'
+import { Skeleton } from '@/components/ui/skeleton'
 import type { Annotation } from '@/features/explore/explore-api'
 import { type QueryResult, toRecords } from '@/lib/api/client'
 import { showLineSymbols, tokensFor } from '@/lib/chart-theme'
@@ -97,6 +98,8 @@ export function TrendChart({
       beforeName:
         prevDays.length === days.length ? t('Previous period') : t('Comparison, by day position'),
       empty: current.every((v) => v === null),
+      // A count that stayed 0 every day: a flat line on a 0–1 axis says nothing (rates may be 0).
+      zero: (unit === 'count' || unit === 'currency') && current.every((v) => !v),
     }
   }, [q.data, p.data, comparable, period, previous, metric, tz, unit, today])
 
@@ -194,7 +197,8 @@ export function TrendChart({
           symbolSize: 8,
           lineStyle: { width: 2 },
           areaStyle: { color: item.series[0], opacity: item.areaOpacity },
-          // Annotations: a thin dashed line at each note's first (and a range's last) day, no label.
+          // Notes, one mark each (so "Notes · 3" draws three): a day note is a thin dashed line, a
+          // range note a faint band over its days. No labels; the day's tooltip lists them.
           markLine: {
             silent: true,
             symbol: 'none',
@@ -202,11 +206,27 @@ export function TrendChart({
             lineStyle: { color: item.fgSubtle, width: 1, type: [3, 3] },
             data: [
               ...new Set(
-                (annotations ?? []).flatMap((a) => [a.day, ...(a.end_day ? [a.end_day] : [])]),
+                (annotations ?? [])
+                  .filter((a) => !a.end_day || a.end_day === a.day)
+                  .map((a) => a.day),
               ),
             ]
               .filter((d) => data.days.includes(d))
               .map((d) => ({ xAxis: formatDay(d) })),
+          },
+          markArea: {
+            silent: true,
+            label: { show: false },
+            itemStyle: { color: item.fg, opacity: 0.04 },
+            data: (annotations ?? []).flatMap((a) => {
+              const end = a.end_day
+              if (!end || end === a.day) return []
+              // The band covers the note's days inside the period.
+              const inside = data.days.filter((d) => d >= a.day && d <= end)
+              const from = inside[0]
+              const to = inside[inside.length - 1]
+              return from && to ? [[{ xAxis: formatDay(from) }, { xAxis: formatDay(to) }]] : []
+            }),
           },
         },
         ...(pi < 0
@@ -258,6 +278,11 @@ export function TrendChart({
           <EmptyState title={t('No traffic in this period yet')} className="h-full">
             {t('Data appears a few seconds after the tracker sends its first pageview.')}
           </EmptyState>
+        ) : data?.zero ? (
+          <EmptyState
+            title={t('No {metric} in this period', { metric: lower(metricName) })}
+            className="h-full"
+          />
         ) : undefined
       }
       chart={
@@ -273,8 +298,9 @@ export function TrendChart({
           />
         )
       }
+      // While loading, a placeholder keeps the Chart/Table control in the header (no shift when it lands).
       table={
-        data && (
+        (data && (
           <DataTable
             caption={t('{metricName} per day', { metricName })}
             rows={data.days.map((day, i) => ({
@@ -316,7 +342,7 @@ export function TrendChart({
             ]}
             sort={{ id: 'day', desc: false }}
           />
-        )
+        )) ?? <Skeleton className="h-60" />
       }
     />
   )

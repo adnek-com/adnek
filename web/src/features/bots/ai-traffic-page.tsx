@@ -87,7 +87,7 @@ export function AITrafficPage() {
           <Card>
             <EmptyState
               error
-              title={t("The AI traffic figures couldn't load.")}
+              title={t("The AI traffic figures couldn't load")}
               onRetry={() => now.refetch()}
               details={now.error.message}
             />

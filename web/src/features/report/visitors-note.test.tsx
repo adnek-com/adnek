@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { render, screen } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { api } from '@/lib/api/client'
-import { VisitorsNote } from './metrics-panel'
+import { useVisitorsNote } from './metrics-panel'
 
 const ctx = vi.hoisted(() => ({
   site: { id: 1, kind: 'website', timezone: 'UTC' } as Record<string, unknown>,
@@ -25,11 +25,15 @@ const consent = (consented: number, anonymous: number) =>
     })) as never)
 
 const query = { site_ids: [1], timezone: 'UTC' }
+function Note({ period }: { period: { from: string; to: string } }) {
+  const note = useVisitorsNote(query, period)
+  return note.text ? <p data-inline={String(note.inline)}>{note.text}</p> : null
+}
 function renderNote(period: { from: string; to: string }) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   return render(
     <QueryClientProvider client={qc}>
-      <VisitorsNote query={query} period={period} />
+      <Note period={period} />
     </QueryClientProvider>,
   )
 }
@@ -43,11 +47,12 @@ describe('visitors note (U-07)', () => {
   it('explains multi-day visitors with the share of consented visits', async () => {
     const post = consent(25, 75)
     renderNote({ from: '2026-11-01', to: '2026-11-30' })
+    // A mix of consented and anonymous visits: shown inline under the strip.
     expect(
       await screen.findByText(
         'Without consent, a visitor is counted once per day. 25% of visits in this period had consent.',
       ),
-    ).toBeInTheDocument()
+    ).toHaveAttribute('data-inline', 'true')
     expect(post).toHaveBeenCalledWith('/api/v1/query', {
       body: expect.objectContaining({ metrics: ['visits'], dimensions: ['consent'] }),
     })
@@ -64,11 +69,21 @@ describe('visitors note (U-07)', () => {
     await vi.waitFor(() => expect(all.container).toBeEmptyDOMElement())
   })
 
-  it('says per launch on apps', () => {
+  it('no consent at all: the note goes in the Visitors ⓘ, not under every strip', async () => {
+    consent(0, 40)
+    renderNote({ from: '2026-11-01', to: '2026-11-30' })
+    expect(
+      await screen.findByText(
+        'Without consent, a visitor is counted once per day. 0% of visits in this period had consent.',
+      ),
+    ).toHaveAttribute('data-inline', 'false')
+  })
+
+  it('says per launch on apps (in the ⓘ)', () => {
     ctx.site = { id: 2, kind: 'app', timezone: 'UTC' }
     renderNote({ from: '2026-11-01', to: '2026-11-01' })
     expect(
       screen.getByText('Without consent, every app launch counts as a new visitor.'),
-    ).toBeInTheDocument()
+    ).toHaveAttribute('data-inline', 'false')
   })
 })

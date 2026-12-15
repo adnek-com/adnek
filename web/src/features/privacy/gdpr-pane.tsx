@@ -220,7 +220,7 @@ function Result({
   if (n === 0) {
     return (
       <Group title={t('Result')}>
-        <EmptyState size="inline" title={t('No visits match.')}>
+        <EmptyState size="inline" title={t('No visits match')}>
           {t('IP addresses are never stored, so they can’t be searched.')}
         </EmptyState>
       </Group>

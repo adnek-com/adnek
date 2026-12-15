@@ -225,12 +225,12 @@ export function DataTable<T>({
   }
 
   const metricCols = columns.filter((c) => c.kind === 'metric')
-  const colCount = columns.length + (share ? 1 : 0) + (chevron ? 1 : 0)
+  const shareHeader = t('Share|portion')
 
   if (error) {
     // v3 §2.7: the copy names the object; the technical text only in the collapsed details.
     return (
-      <EmptyState error title={t("This table couldn't load.")} onRetry={onRetry} details={error} />
+      <EmptyState error title={t("This table couldn't load")} onRetry={onRetry} details={error} />
     )
   }
 
@@ -413,7 +413,12 @@ export function DataTable<T>({
               )
             })}
             {share && (
-              <th scope="col" className="h-8 w-16 px-3 text-right text-headline text-fg-muted">
+              <th
+                scope="col"
+                className="h-8 px-3 text-right text-headline whitespace-nowrap text-fg-muted"
+                // As wide as its header, so the header ends on the values' right edge (never overflows).
+                style={{ width: `max(4rem, calc(${shareHeader.length}ch + 1.5rem))` }}
+              >
                 {shareBase ? (
                   <Tooltip content={t('Share of the period’s {shareBase}', { shareBase })}>
                     <span
@@ -421,11 +426,11 @@ export function DataTable<T>({
                       tabIndex={0}
                       className="rounded-sm underline decoration-dotted underline-offset-4"
                     >
-                      {t('Share|portion')}
+                      {shareHeader}
                     </span>
                   </Tooltip>
                 ) : (
-                  t('Share|portion')
+                  shareHeader
                 )}
               </th>
             )}
@@ -463,11 +468,23 @@ export function DataTable<T>({
           )}
           {loading
             ? Array.from({ length: loadingRows }, (_, i) => (
+                // One cell per column with the column's own classes (e.g. `max-md:hidden`): the
+                // skeleton is the final layout, so the header keeps its widths at every size.
                 // biome-ignore lint/suspicious/noArrayIndexKey: static placeholder rows.
                 <tr key={i} className="border-b last:border-0">
-                  <td colSpan={colCount} className={cn(rowH, 'px-3')}>
-                    <Skeleton className="h-4 w-full" />
-                  </td>
+                  {columns.map((c, j) => (
+                    <td key={c.id} className={cn(rowH, 'px-3', c.className)}>
+                      <Skeleton
+                        className={cn('h-4', j === 0 ? 'w-full' : 'ml-auto w-10 max-w-full')}
+                      />
+                    </td>
+                  ))}
+                  {share && (
+                    <td className="px-3">
+                      <Skeleton className="ml-auto h-4 w-8 max-w-full" />
+                    </td>
+                  )}
+                  {chevron && <td />}
                 </tr>
               ))
             : sorted.map((row, i) => {
@@ -541,7 +558,8 @@ export function DataTable<T>({
                               className={cn(
                                 rowHeight === 'double'
                                   ? 'flex min-w-0 flex-col *:truncate'
-                                  : 'line-clamp-2 break-words md:line-clamp-1 md:block md:truncate',
+                                  : // One line at every width (equal row heights); the full text is the title.
+                                    'block truncate',
                                 c.muted?.(row) ? 'text-fg-muted' : 'text-fg',
                                 selected && 'font-medium',
                               )}

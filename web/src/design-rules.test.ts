@@ -268,6 +268,22 @@ describe('design rules in the source', () => {
     expect(bad).toEqual([])
   })
 
+  // Copy: an empty or error state's title is a heading, never a sentence with a period ("This
+  // page couldn't load", not "This table couldn't load."). A `note` is one running line and exempt.
+  it('ends no EmptyState title with a period', () => {
+    const bad = sources().flatMap((p) => {
+      const s = readFileSync(p, 'utf8')
+      return [...s.matchAll(/title=\{t\(\s*(['"])((?:\\.|(?!\1)[^\\])*?)\.\1/g)].flatMap((m) => {
+        const before = s.slice(Math.max(0, (m.index ?? 0) - 600), m.index)
+        const tags = [...before.matchAll(/<([A-Z]\w*)\b/g)]
+        const last = tags.at(-1)
+        const tagText = before.slice(last?.index ?? 0)
+        return last?.[1] === 'EmptyState' && !/size="note"/.test(tagText) ? [`${p}: ${m[2]}.`] : []
+      })
+    })
+    expect(bad).toEqual([])
+  })
+
   // §3.8 (decision 2026-12-15): a skeleton is static, only live things pulse.
   it('never pulses a skeleton', () => {
     expect(readFileSync(join(__dirname, 'components/ui/skeleton.tsx'), 'utf8')).not.toMatch(/pulse/)

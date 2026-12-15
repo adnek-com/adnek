@@ -640,7 +640,7 @@ export function AiAccessPane() {
           loading={approvals.isPending}
           error={approvals.isError ? errorText(approvals.error) : undefined}
           onRetry={() => void approvals.refetch()}
-          empty={<EmptyState title={t('No open approvals.')} />}
+          empty={<EmptyState title={t('No open approvals')} />}
         />
       </Group>
 
@@ -686,7 +686,7 @@ export function AiAccessPane() {
             trailing: (g) => <RelTime iso={g.last_used_at} />,
           }}
           empty={
-            <EmptyState title={t('No connected apps.')}>
+            <EmptyState title={t('No connected apps')}>
               {t('When a member connects an MCP client like Claude, it appears here.')}
             </EmptyState>
           }
@@ -822,11 +822,11 @@ export function AiAccessPane() {
         >
           <Card clip>
             {events.isError ? (
-              <EmptyState title={t('The activity couldn’t load.')}>
+              <EmptyState title={t('The activity couldn’t load')}>
                 {errorText(events.error)}
               </EmptyState>
             ) : !events.isPending && evs.length === 0 ? (
-              <EmptyState title={t('No activity in the last 30 days.')} />
+              <EmptyState title={t('No activity in the last 30 days')} />
             ) : (
               <ul className="divide-y">
                 {evs.map((e) => (

@@ -105,7 +105,7 @@ export function PathsPage() {
     content = (
       <EmptyState
         error
-        title={t("Paths couldn't load.")}
+        title={t("Paths couldn't load")}
         className="px-0"
         onRetry={() => q.refetch()}
         details={q.error.message}

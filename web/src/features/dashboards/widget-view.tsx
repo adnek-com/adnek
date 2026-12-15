@@ -57,7 +57,7 @@ export class WidgetBoundary extends Component<{ children: ReactNode }, { error?:
     return this.state.error ? (
       <EmptyState
         error
-        title={t("This widget couldn't load.")}
+        title={t("This widget couldn't load")}
         className="h-full px-0"
         onRetry={() => this.setState({ error: undefined })}
       />
@@ -98,7 +98,7 @@ export function WidgetBody({
     return (
       <EmptyState
         error
-        title={t("This widget couldn't load.")}
+        title={t("This widget couldn't load")}
         className="h-full px-0"
         onRetry={onRetry}
         details={failed}
@@ -443,7 +443,7 @@ function MapView({ widget, data, env }: { widget: Widget; data: WidgetData; env:
     return (
       <EmptyState
         error
-        title={t("This map couldn't load.")}
+        title={t("This map couldn't load")}
         className="h-full px-0"
         onRetry={() => geometry.refetch()}
       />

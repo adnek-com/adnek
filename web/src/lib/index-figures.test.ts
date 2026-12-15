@@ -63,4 +63,23 @@ describe('buildFigures', () => {
     expect(f.events?.description).toBe('15,005 events, down 21 percent')
     expect(f.pages?.delta).toBeUndefined()
   })
+
+  it('a top row shows its figure or nothing: a skeleton while pending, never "–"', () => {
+    const f = buildFigures({
+      totals: { visitors: 100, pageviews: 300, events: 0 },
+      previousTotals: undefined,
+      tops: {
+        channel: { current: undefined, previous: undefined, pending: true },
+        country: { current: { country: '', visitors: 50 }, previous: undefined },
+        device_type: { current: undefined, previous: undefined },
+      },
+      comparable: false,
+      comparisonLabel: '',
+      locale: 'en-US',
+    })
+    expect(f.sources).toMatchObject({ value: '', loading: true })
+    expect(f.devices).toMatchObject({ value: '', loading: undefined })
+    // An unknown country is named, so the share says what it is of.
+    expect(f.locations).toMatchObject({ value: '50%', qualifier: 'Unknown' })
+  })
 })

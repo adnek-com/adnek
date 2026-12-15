@@ -77,7 +77,7 @@ export function HeatmapsPage() {
     frame = (
       <EmptyState
         error
-        title={t("The heatmap couldn't load.")}
+        title={t("The heatmap couldn't load")}
         className="px-0"
         onRetry={() => q.refetch()}
         details={q.error instanceof Error ? q.error.message : undefined}

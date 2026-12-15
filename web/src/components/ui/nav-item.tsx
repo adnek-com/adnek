@@ -16,7 +16,7 @@ export const navItemClass = (current: boolean, page = false) =>
     page ? 'min-h-11 [--ix-delta-w:2.75rem]' : 'min-h-(--nav-item-h)',
     // v3 D1 / §2.6: "you are here" = the ink tick + 600 label + --fg value. No fill, border or radius.
     current &&
-      'current-tick [&_[data-label]]:font-semibold [&_[data-value]]:font-medium [&_[data-value]]:text-fg',
+      'current-tick [&_[data-label]]:font-semibold [&_[data-value]]:font-medium [&_[data-value]]:text-fg [&_[data-qualifier]]:text-fg-muted',
   )
 
 const toneClass = { good: 'text-success', bad: 'text-danger', neutral: 'text-fg-muted' } as const
@@ -89,7 +89,11 @@ export function NavItem({
           </span>
         ) : (
           <>
-            {qualifier && <span className="min-w-0 truncate text-fg-subtle">{qualifier}</span>}
+            {qualifier && (
+              <span data-qualifier className="min-w-0 truncate text-fg-subtle">
+                {qualifier}
+              </span>
+            )}
             {live && (
               <span
                 className={cn(
@@ -169,14 +173,12 @@ export function NavGroupHeader({
       className="group/gh mt-4.5 mb-0.5 flex min-h-7 w-full items-center gap-1 rounded-md px-2 text-left text-headline text-fg-subtle hover:text-fg focus-visible:-outline-offset-2"
     >
       <span>{label}</span>
-      {/* v2: chevron 4 px after the label, hidden at rest, shown on hover/focus and while collapsed. */}
+      {/* One header style: the chevron 4 px after the label is always shown, down when open. */}
       <ChevronDown
         aria-hidden="true"
         className={cn(
-          'size-3 shrink-0',
-          expanded
-            ? 'opacity-0 group-hover/gh:opacity-100 group-focus-visible/gh:opacity-100'
-            : '-rotate-90',
+          'size-3 shrink-0 text-fg-subtle motion-safe:transition-transform',
+          !expanded && '-rotate-90',
         )}
       />
       {!expanded && notable > 0 && (

@@ -1,5 +1,5 @@
 import { Link } from '@tanstack/react-router'
-import { ChevronRight } from 'lucide-react'
+import { ChevronLeft, ChevronRight } from 'lucide-react'
 import type * as React from 'react'
 import { createPortal } from 'react-dom'
 import { t } from '@/lib/i18n'
@@ -49,6 +49,7 @@ export function Toolbar({
 }) {
   const shell = useShell()
   const tablet = useMediaQuery('(min-width: 768px)')
+  const phone = useMediaQuery('(max-width: 639.98px)')
   const scopeGroup = scope && (
     // biome-ignore lint/a11y/useSemanticElements: a labelled toolbar group, not a fieldset.
     <div role="group" aria-label={t('Scope')} className="-ml-2 flex flex-wrap items-center gap-2">
@@ -71,6 +72,22 @@ export function Toolbar({
               <ol className="flex min-w-0 items-center gap-1">
                 {crumbs.map((c, i) => {
                   const last = i === crumbs.length - 1
+                  // Phones: no truncated trail ("All websites and … › Add website"); a 16 px back
+                  // arrow to the parent, then the full current title.
+                  if (phone && !last && i !== crumbs.length - 2) return null
+                  if (phone && !last)
+                    return (
+                      <li key={c.label} className="flex items-center">
+                        <Link
+                          {...(c.link as unknown as React.ComponentProps<typeof Link>)}
+                          activeOptions={{ exact: true, includeSearch: true }}
+                          aria-label={c.label}
+                          className="hit-area -ml-1 flex items-center rounded-sm text-fg-muted hover:text-fg"
+                        >
+                          <ChevronLeft aria-hidden="true" className="size-4" />
+                        </Link>
+                      </li>
+                    )
                   return (
                     <li
                       key={c.label}
@@ -127,7 +144,8 @@ export function Toolbar({
         </div>
         {tabs && <div className="mt-1">{tabs}</div>}
         {lede && <div className="mt-2 max-w-(--set-form) text-callout text-fg-muted">{lede}</div>}
-        {!tablet && scopeGroup && <div className="pt-2 pl-2">{scopeGroup}</div>}
+        {/* The group pulls its leading ghost 8 px out (-ml-2): its text starts on the title's edge. */}
+        {!tablet && scopeGroup && <div className="pt-2">{scopeGroup}</div>}
         {banner && <div className="mt-4">{banner}</div>}
       </div>
     </>

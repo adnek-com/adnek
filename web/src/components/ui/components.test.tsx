@@ -255,7 +255,7 @@ describe('KPI strip and Delta', () => {
     expect(document.activeElement).toHaveTextContent('+25%')
   })
 
-  it('never leaves a hole on phones: 3 tiles in one column, 5 with the last spanning both', () => {
+  it('never leaves a hole on phones: 3 tiles in one row, 5 with the last spanning both', () => {
     const strip = (n: number) => {
       const { unmount } = wrap(
         <KpiStrip>
@@ -268,7 +268,8 @@ describe('KPI strip and Delta', () => {
       unmount()
       return cls
     }
-    expect(strip(3)).toMatch(/(^| )grid-cols-1( |$)/)
+    expect(strip(1)).toMatch(/(^| )grid-cols-1( |$)/)
+    expect(strip(3)).toMatch(/(^| )grid-cols-3( |$)/)
     expect(strip(4)).toMatch(/(^| )grid-cols-2( |$)/)
     expect(strip(4)).not.toContain('col-span-2')
     expect(strip(5)).toMatch(/(^| )grid-cols-2( |$)/)
@@ -291,6 +292,34 @@ describe('KPI strip and Delta', () => {
     expect(row.className).not.toMatch(/(^| )hidden( |$)/)
     const anchor = container.querySelector('[role="img"]')?.parentElement as HTMLElement
     expect(anchor.className).toBe('absolute bottom-3 left-4')
+  })
+
+  it('without a comparison there is no delta row; a flat sparkline is not drawn', () => {
+    const { container } = wrap(
+      <KpiStrip>
+        <KpiItem label="Visits" value="5" comparisonLabel="" sparkline={[1, 3, 2]} />
+        <KpiItem label="Visitors" value="4" comparisonLabel="" />
+        <KpiItem label="Pageviews" value="0" comparisonLabel="" sparkline={[0, 0, 0]} />
+      </KpiStrip>,
+    )
+    const [visits, visitors, views] = screen.getAllByRole('button')
+    // Only the sparkline's row, and only from 1280 (xl).
+    expect(visits?.lastElementChild?.className).toMatch(/(^| )hidden xl:flex( |$)/)
+    expect(visitors?.querySelector('.min-h-5')).toBeNull()
+    expect(views?.querySelector('.min-h-5')).toBeNull()
+    expect(container.querySelectorAll('svg polyline')).toHaveLength(1)
+  })
+
+  it('a loading tile keeps the delta row only when a comparison is coming', () => {
+    wrap(
+      <KpiStrip>
+        <KpiItem label="Visits" value="" comparisonLabel="Nov 1 – Nov 30" loading />
+        <KpiItem label="Visitors" value="" comparisonLabel="" loading />
+      </KpiStrip>,
+    )
+    const [compared, plain] = screen.getAllByRole('button')
+    expect(compared?.querySelector('.min-h-5')).not.toBeNull()
+    expect(plain?.querySelector('.min-h-5')).toBeNull()
   })
 
   it('a long label takes two lines, the value stays at the foot of the label block', () => {

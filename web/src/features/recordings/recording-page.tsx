@@ -75,7 +75,7 @@ export function RecordingPage({ recordingId }: { recordingId: string }) {
         ) : (
           <EmptyState
             error
-            title={t("This recording couldn't load.")}
+            title={t("This recording couldn't load")}
             onRetry={() => {
               void meta.refetch()
               void events.refetch()

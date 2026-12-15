@@ -169,8 +169,9 @@ export function AddSite() {
           <Stepper
             steps={
               app
-                ? [t('Add app'), t('Install SDK'), t('First screen view')]
-                : [t('Add website'), t('Install snippet'), t('First pageview')]
+                ? // Step 1 is not the page title again ("Add app" › "Add app").
+                  [t('Details'), t('Install SDK'), t('First screen view')]
+                : [t('Details'), t('Install snippet'), t('First pageview')]
             }
             current={0}
           />

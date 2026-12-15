@@ -114,7 +114,7 @@ export const en = {
   'You can view these settings. Ask an admin to change them.':
     'You can view these settings. Ask an admin to change them.',
   'No events yet': 'No events yet',
-  '{pane} needs {reason}.': '{pane} needs {reason}.',
+  '{pane} needs {reason}': '{pane} needs {reason}',
   'Sign in': 'Sign in',
   Status: 'Status',
   'On this page': 'On this page',
@@ -137,7 +137,7 @@ export const en = {
   View: 'View',
   Chart: 'Chart',
   Table: 'Table',
-  "{title} couldn't load.": "{title} couldn't load.",
+  "{title} couldn't load": "{title} couldn't load",
   Copied: 'Copied',
   'Command palette': 'Command palette',
   'Search reports, websites, apps, actions…': 'Search reports, websites, apps, actions…',
@@ -149,7 +149,7 @@ export const en = {
   '{kbd} {kbd2} to navigate': '{kbd} {kbd2} to navigate',
   '{kbd} to open': '{kbd} to open',
   '{kbd} to close': '{kbd} to close',
-  "This table couldn't load.": "This table couldn't load.",
+  "This table couldn't load": "This table couldn't load",
   'No data for this period': 'No data for this period',
   'Actions for {c0Title}': 'Actions for {c0Title}',
   Share: 'Share',
@@ -676,7 +676,6 @@ export const en = {
   'Thanks. Your address is confirmed.': 'Thanks. Your address is confirmed.',
   'One moment.': 'One moment.',
   'Open adnek': 'Open adnek',
-  'Sign in to adnek': 'Sign in to adnek',
   'Two-step verification': 'Two-step verification',
   'Reset your password': 'Reset your password',
   'Sign in with an API token': 'Sign in with an API token',
@@ -810,8 +809,8 @@ export const en = {
   'Disabling or removing a person signs them out everywhere.':
     'Disabling or removing a person signs them out everywhere.',
   'Couldn’t load members. {errorText}': 'Couldn’t load members. {errorText}',
-  'No open invitations.': 'No open invitations.',
-  'No one matches.': 'No one matches.',
+  'No open invitations': 'No open invitations',
+  'No one matches': 'No one matches',
   'Clear the search or the filter.': 'Clear the search or the filter.',
   'Revoke the invitation for {email}?': 'Revoke the invitation for {email}?',
   'The link stops working immediately.': 'The link stops working immediately.',
@@ -899,7 +898,7 @@ export const en = {
     'A service account’s tokens never get more than its role. Disable it to pause every token at once.',
   'Service accounts of {name}': 'Service accounts of {name}',
   'Couldn’t load service accounts. {errorText}': 'Couldn’t load service accounts. {errorText}',
-  'No service accounts match.': 'No service accounts match.',
+  'No service accounts match': 'No service accounts match',
   'No service accounts yet': 'No service accounts yet',
   'Create one per integration, so you can revoke them one by one.':
     'Create one per integration, so you can revoke them one by one.',
@@ -931,6 +930,7 @@ export const en = {
   'Disabled: its tokens don’t work.': 'Disabled: its tokens don’t work.',
   'Create token': 'Create token',
   'No tokens yet.': 'No tokens yet.',
+  'No tokens yet': 'No tokens yet',
   'Delete {name}? Its tokens stop working immediately. This can’t be undone.':
     'Delete {name}? Its tokens stop working immediately. This can’t be undone.',
   'Delete service account': 'Delete service account',
@@ -1298,7 +1298,7 @@ export const en = {
   'Unverified app': 'Unverified app',
   'All your websites and apps': 'All your websites and apps',
   'Disconnect…': 'Disconnect…',
-  'No connected apps.': 'No connected apps.',
+  'No connected apps': 'No connected apps',
   'When an MCP client like Claude asks for access, it appears here.':
     'When an MCP client like Claude asks for access, it appears here.',
   'Disconnect {client_name}?': 'Disconnect {client_name}?',
@@ -1312,7 +1312,7 @@ export const en = {
   'What happens next': 'What happens next',
   "You get a one-line snippet for the website's pages. Add it once, before the closing":
     "You get a one-line snippet for the website's pages. Add it once, before the closing",
-  "The list of websites and apps couldn't load.": "The list of websites and apps couldn't load.",
+  "The list of websites and apps couldn't load": "The list of websites and apps couldn't load",
   'All websites and apps, visitors in the selected period':
     'All websites and apps, visitors in the selected period',
   'Add a website or app to get its tracking code.':
@@ -1399,7 +1399,7 @@ export const en = {
   'From website to website': 'From website to website',
   'Show as': 'Show as',
   Map: 'Map',
-  'Traffic between own websites couldn’t load.': 'Traffic between own websites couldn’t load.',
+  'Traffic between own websites couldn’t load': 'Traffic between own websites couldn’t load',
   'No visits between your websites in this period. Links from one of your websites to another show up here.':
     'No visits between your websites in this period. Links from one of your websites to another show up here.',
   'Where visitors come from': 'Where visitors come from',
@@ -1679,7 +1679,7 @@ export const en = {
   'Dashboard not found': 'Dashboard not found',
   'It was deleted, or it is someone else’s private dashboard.':
     'It was deleted, or it is someone else’s private dashboard.',
-  "This dashboard couldn't load.": "This dashboard couldn't load.",
+  "This dashboard couldn't load": "This dashboard couldn't load",
   'All dashboards': 'All dashboards',
   'Saving…': 'Saving…',
   'All changes saved': 'All changes saved',
@@ -1820,12 +1820,13 @@ export const en = {
   'Visitors in the last 5 minutes': 'Visitors in the last 5 minutes',
   Note: 'Note',
   'Text with headings, lists and links': 'Text with headings, lists and links',
-  "This widget couldn't load.": "This widget couldn't load.",
+  "This widget couldn't load": "This widget couldn't load",
   'Empty note. Configure it to add text.': 'Empty note. Configure it to add text.',
   'Try a longer date range.': 'Try a longer date range.',
   'in total': 'in total',
   '{label} per {per}, {from}: {total} in total.': '{label} per {per}, {from}: {total} in total.',
   "This map couldn't load.": "This map couldn't load.",
+  "This map couldn't load": "This map couldn't load",
   'Map of {label} by {dimension}. Top: {map}.': 'Map of {label} by {dimension}. Top: {map}.',
   'No goals yet': 'No goals yet',
   'Add goals in Settings › Goals.': 'Add goals in Settings › Goals.',
@@ -1849,7 +1850,7 @@ export const en = {
   Sales: 'Sales',
   // subscriptions (P-03)
   Subscriptions: 'Subscriptions',
-  "The subscription figures couldn't load.": "The subscription figures couldn't load.",
+  "The subscription figures couldn't load": "The subscription figures couldn't load",
   'New subscriptions': 'New subscriptions',
   'Paid starts in the period: subscriptions without a trial plus converted trials.':
     'Paid starts in the period: subscriptions without a trial plus converted trials.',
@@ -1881,7 +1882,7 @@ export const en = {
   Refunded: 'Refunded',
   'Sent as': 'Sent as',
   'Cart to order': 'Cart to order',
-  "The cart figures couldn't load.": "The cart figures couldn't load.",
+  "The cart figures couldn't load": "The cart figures couldn't load",
   'Cart to order, {from}': 'Cart to order, {from}',
   'No sales in this period': 'No sales in this period',
   'Top products': 'Top products',
@@ -1904,7 +1905,7 @@ export const en = {
   'Load {PAGE} more': 'Load {PAGE} more',
   'Newest first · {currency}': 'Newest first · {currency}',
   'Find an order…': 'Find an order…',
-  "Orders couldn't load.": "Orders couldn't load.",
+  "Orders couldn't load": "Orders couldn't load",
   'No order matches “{find}”': 'No order matches “{find}”',
   Order: 'Order',
   Items: 'Items',
@@ -2084,7 +2085,7 @@ export const en = {
   'No funnels yet': 'No funnels yet',
   'Create a funnel to see drop-off.': 'Create a funnel to see drop-off.',
   'It already covers your stored history.': 'It already covers your stored history.',
-  "Funnels couldn't load.": "Funnels couldn't load.",
+  "Funnels couldn't load": "Funnels couldn't load",
   'Funnels show where people leave a path': 'Funnels show where people leave a path',
   'Start from a template': 'Start from a template',
   'Define the steps once and see conversion and drop-off for your whole history, not just from today.':
@@ -2118,7 +2119,7 @@ export const en = {
     'median {median_seconds_to_complete} to complete',
   Breakdown: 'Breakdown',
   'No breakdown': 'No breakdown',
-  "This funnel couldn't run.": "This funnel couldn't run.",
+  "This funnel couldn't run": "This funnel couldn't run",
   'Too many queries right now; try again in a few seconds.':
     'Too many queries right now; try again in a few seconds.',
   'Nobody reached step 1 in this period': 'Nobody reached step 1 in this period',
@@ -2192,7 +2193,7 @@ export const en = {
   'Would have matched in the last 30 days': 'Would have matched in the last 30 days',
   visit: 'visit',
   '· {percent} of {total}': '· {percent} of {total}',
-  "Goals couldn't load.": "Goals couldn't load.",
+  "Goals couldn't load": "Goals couldn't load",
   'A goal counts visits that reach a page or send an event. It covers your whole history right away.':
     'A goal counts visits that reach a page or send an event. It covers your whole history right away.',
   ' Ask someone who can edit goals to add one.': ' Ask someone who can edit goals to add one.',
@@ -2516,7 +2517,6 @@ export const en = {
   'No visits match': 'No visits match',
   '{n} visit · {event_count} {value}': '{n} visit · {event_count} {value}',
   '{n} visits · {event_count} {value}': '{n} visits · {event_count} {value}',
-  'No visits match.': 'No visits match.',
   'IP addresses are never stored, so they can’t be searched.':
     'IP addresses are never stored, so they can’t be searched.',
   'More than {count} visits match, so this isn’t one person’s identifier. Narrow the search.':
@@ -2699,7 +2699,7 @@ export const en = {
   '{n} visitor in the last 5 minutes{value}': '{n} visitor in the last 5 minutes{value}',
   '{n} visitors in the last 5 minutes{value}': '{n} visitors in the last 5 minutes{value}',
   '{plural} in the last 5 minutes.{value}': '{plural} in the last 5 minutes.{value}',
-  "Realtime couldn't load.": "Realtime couldn't load.",
+  "Realtime couldn't load": "Realtime couldn't load",
   'Retry now': 'Retry now',
   "You're offline. ": "You're offline. ",
   'Live updates stopped. ': 'Live updates stopped. ',
@@ -2934,7 +2934,7 @@ export const en = {
   'Same page (reload)': 'Same page (reload)',
   Entrances: 'Entrances',
   Leaving: 'Leaving',
-  "Transitions couldn't load.": "Transitions couldn't load.",
+  "Transitions couldn't load": "Transitions couldn't load",
   'No pageviews of {middleTruncate} in this period':
     'No pageviews of {middleTruncate} in this period',
   'Show {middleTruncate}': 'Show {middleTruncate}',
@@ -3002,9 +3002,9 @@ export const en = {
   '{fresh} new visit': '{fresh} new visit',
   'Paused while you read': 'Paused while you read',
   'Live · connecting…': 'Live · connecting…',
-  "These filters can't be applied.": "These filters can't be applied.",
+  "These filters can't be applied": "These filters can't be applied",
   'Loading visits': 'Loading visits',
-  "Visits couldn't load.": "Visits couldn't load.",
+  "Visits couldn't load": "Visits couldn't load",
   'Widen the date range or remove filters.': 'Widen the date range or remove filters.',
   'Load {PAGE_SIZE} more': 'Load {PAGE_SIZE} more',
   'The only visit': 'The only visit',
@@ -3411,7 +3411,8 @@ export const en = {
   'No inactive dimensions': 'No inactive dimensions',
   'No active dimensions': 'No active dimensions',
   // added
-  'Share|portion': 'Share',
+  // Not "Share": the page action "Share" sits on the same screen (one word, one meaning).
+  'Share|portion': '% of total',
   '{count} dashboards': { one: '{count} dashboard', other: '{count} dashboards' },
   '{count} funnels': { one: '{count} funnel', other: '{count} funnels' },
   '{count} now': '{count} now',
@@ -3475,7 +3476,7 @@ export const en = {
   '{label} breakdown': '{label} breakdown',
   // ux-fix (UX review)
   'Views/visit': 'Views/visit',
-  "The Overview couldn't load.": "The Overview couldn't load.",
+  "The Overview couldn't load": "The Overview couldn't load",
   '{current} ({delta}) vs {range} ({previous}). Values below {min} in both periods are left out.':
     '{current} ({delta}) vs {range} ({previous}). Values below {min} in both periods are left out.',
   '{current} vs {range} ({previous}). Values below {min} in both periods are left out.':
@@ -3517,7 +3518,7 @@ export const en = {
   'Abandoned carts|short': 'Abandoned carts',
   'Revenue per visit|short': 'Revenue per visit',
   'Go to the {link} or press {keys} to search.': 'Go to the {link} or press {keys} to search.',
-  "Visitor sources couldn't load.": "Visitor sources couldn't load.",
+  "Visitor sources couldn't load": "Visitor sources couldn't load",
   Website: 'Website',
   // mobile apps (mobile-apps-ui.md)
   'App versions': 'App versions',
@@ -3899,7 +3900,7 @@ export const en = {
   'This range is too long for {unit} cohorts': 'This range is too long for {unit} cohorts',
   'Pick up to {days} days or a longer period length.':
     'Pick up to {days} days or a longer period length.',
-  "Retention couldn't load.": "Retention couldn't load.",
+  "Retention couldn't load": "Retention couldn't load",
   'Counts signed-in users by their user ID, across devices.':
     'Counts signed-in users by their user ID, across devices.',
   'Counts visitors who agreed to be recognised. Without consent the visitor id changes every day, so those visitors can’t return in a later period and are left out. Use user IDs to follow signed-in users.':
@@ -4012,7 +4013,7 @@ export const en = {
   Experiments: 'Experiments',
   'An experiment compares the conversion rate of a goal. Create a goal first.':
     'An experiment compares the conversion rate of a goal. Create a goal first.',
-  "Experiments couldn't load.": "Experiments couldn't load.",
+  "Experiments couldn't load": "Experiments couldn't load",
   'No experiments in this period': 'No experiments in this period',
   'Send the variant each visitor sees as the property {prop}, e.g. {code}.':
     'Send the variant each visitor sees as the property {prop}, e.g. {code}.',
@@ -4259,7 +4260,7 @@ export const en = {
   'Step {n}': 'Step {n}',
   '{count} steps': { one: '{count} step', other: '{count} steps' },
   '{count} steps before': { one: '{count} step before', other: '{count} steps before' },
-  "Paths couldn't load.": "Paths couldn't load.",
+  "Paths couldn't load": "Paths couldn't load",
   'No visits with {page} in this period': 'No visits with {page} in this period',
   'One path per visit that started in the period; the same page twice in a row counts once and custom events are skipped. The top five pages per step are shown, the rest is Others. Filters select visits.':
     'One path per visit that started in the period; the same page twice in a row counts once and custom events are skipped. The top five pages per step are shown, the rest is Others. Filters select visits.',
@@ -4284,7 +4285,7 @@ export const en = {
     'Share of page loads that record heatmap data. More shows detail sooner, fewer keeps requests down.',
   'Heatmap sample set to {percent}': 'Heatmap sample set to {percent}',
   '{count} page loads': { one: '{count} page load', other: '{count} page loads' },
-  "The heatmap couldn't load.": "The heatmap couldn't load.",
+  "The heatmap couldn't load": "The heatmap couldn't load",
   Clicks: 'Clicks',
   Moves: 'Moves',
   Scroll: 'Scroll',
@@ -4350,8 +4351,8 @@ export const en = {
     'Requests of crawlers, AI bots, link previews, monitors and scripts.',
   'Server logs': 'Server logs',
   'Sources: {sources}.': 'Sources: {sources}.',
-  "The AI traffic figures couldn't load.": "The AI traffic figures couldn't load.",
-  "The bot figures couldn't load.": "The bot figures couldn't load.",
+  "The AI traffic figures couldn't load": "The AI traffic figures couldn't load",
+  "The bot figures couldn't load": "The bot figures couldn't load",
   'These bots do not run JavaScript: without server logs or Cloudflare they are not measured.':
     'These bots do not run JavaScript: without server logs or Cloudflare they are not measured.',
   'Top bots': 'Top bots',
@@ -4439,7 +4440,7 @@ export const en = {
   'Replays of sampled visits of visitors who consent, inputs masked (websites). Stored only while on.':
     'Replays of sampled visits of visitors who consent, inputs masked (websites). Stored only while on.',
   'Loading recordings': 'Loading recordings',
-  "Recordings couldn't load.": "Recordings couldn't load.",
+  "Recordings couldn't load": "Recordings couldn't load",
   'Recordings, newest first': 'Recordings, newest first',
   'The only recording in this period': 'The only recording in this period',
   'All {length} recordings in this period': 'All {length} recordings in this period',
@@ -4469,7 +4470,7 @@ export const en = {
   'Its visit is no longer stored.': 'Its visit is no longer stored.',
   'Recording at {clock}': 'Recording at {clock}',
   'Recording not found': 'Recording not found',
-  "This recording couldn't load.": "This recording couldn't load.",
+  "This recording couldn't load": "This recording couldn't load",
   'It was deleted, has expired or belongs to another website.':
     'It was deleted, has expired or belongs to another website.',
   Position: 'Position',
@@ -4556,7 +4557,7 @@ export const en = {
   'MCP connections': 'MCP connections',
   'Name the agent, e.g. “Weekly digest”.': 'Name the agent, e.g. “Weekly digest”.',
   'Never expires': 'Never expires',
-  'No activity in the last 30 days.': 'No activity in the last 30 days.',
+  'No activity in the last 30 days': 'No activity in the last 30 days',
   'No agents yet': 'No agents yet',
   'No token': 'No token',
   'Optional. Agents of one group, e.g. paperclip, are shown and revoked together.':
@@ -4699,7 +4700,7 @@ export const en = {
   'Suspended – no supervisor': 'Suspended – no supervisor',
   'Suspended: its supervisor left the organization, is disabled or no longer holds its role. Its tokens are refused until you assign a supervisor.':
     'Suspended: its supervisor left the organization, is disabled or no longer holds its role. Its tokens are refused until you assign a supervisor.',
-  'The activity couldn’t load.': 'The activity couldn’t load.',
+  'The activity couldn’t load': 'The activity couldn’t load',
   'The last 30 days of the audit log.': 'The last 30 days of the audit log.',
   'Until {date}. Connect it again before then.': 'Until {date}. Connect it again before then.',
   'Visitor data over MCP': 'Visitor data over MCP',
@@ -4747,9 +4748,9 @@ export const en = {
     'It deletes something: you’ll confirm it’s you first.',
   'It may be for someone else, or the link is wrong.':
     'It may be for someone else, or the link is wrong.',
-  'No open approvals.': 'No open approvals.',
+  'No open approvals': 'No open approvals',
   'not set': 'not set',
-  'Nothing waits for you.': 'Nothing waits for you.',
+  'Nothing waits for you': 'Nothing waits for you',
   Now: 'Now',
   'Open approvals': 'Open approvals',
   'Open approvals of the organization': 'Open approvals of the organization',
@@ -4759,7 +4760,7 @@ export const en = {
   segment: 'segment',
   'Service account {name}': 'Service account {name}',
   'Text only': 'Text only',
-  'This approval couldn’t load.': 'This approval couldn’t load.',
+  'This approval couldn’t load': 'This approval couldn’t load',
   'This text comes from the AI client, not from adnek. Decide on the changes above, not on this text.':
     'This text comes from the AI client, not from adnek. Decide on the changes above, not on this text.',
   'This waits for the person who asked, or for the agent’s supervisor or an owner.':
@@ -4815,4 +4816,7 @@ export const en = {
   'Files are named {path}; days are UTC days. Failed days are retried every hour for a week.':
     'Files are named {path}; days are UTC days. Failed days are retried every hour for a week.',
   '{name} on GitHub (opens in new tab)': '{name} on GitHub (opens in new tab)',
+  'No {metric} in this period': 'No {metric} in this period',
+  'No content tracked yet': 'No content tracked yet',
+  'No internal searches tracked yet': 'No internal searches tracked yet',
 } satisfies Record<string, Message>

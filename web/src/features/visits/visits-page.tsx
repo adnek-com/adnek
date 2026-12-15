@@ -176,16 +176,21 @@ function VisitsLog({
 
   let body: React.ReactNode
   if (filterError) {
-    body = <EmptyState error title={t("These filters can't be applied.")} details={filterError} />
+    body = <EmptyState error title={t("These filters can't be applied")} details={filterError} />
   } else if (pages.isPending) {
     body = (
-      <div
-        role="status"
-        aria-label={t('Loading visits')}
-        className="flex flex-col gap-3 p-(--card-p)"
-      >
+      // The shape of the visit rows (time · duration | path), so nothing moves when they land.
+      <div role="status" aria-label={t('Loading visits')}>
         {[0, 1, 2, 3, 4, 5].map((i) => (
-          <Skeleton key={i} className="h-14 w-full" />
+          <div
+            key={i}
+            className="grid grid-cols-[7rem_minmax(0,1fr)] items-center gap-x-4 gap-y-2 border-b px-(--card-p) py-2.5 last:border-b-0"
+          >
+            <Skeleton className="h-4 w-14" />
+            <Skeleton className="h-4 w-3/4" />
+            <Skeleton className="h-3 w-20" />
+            <Skeleton className="h-3 w-1/2" />
+          </div>
         ))}
       </div>
     )
@@ -193,7 +198,7 @@ function VisitsLog({
     body = (
       <EmptyState
         error
-        title={t("Visits couldn't load.")}
+        title={t("Visits couldn't load")}
         onRetry={() => pages.refetch()}
         details={err instanceof Error ? err.message : undefined}
       >
@@ -326,12 +331,14 @@ function LiveToggle({
   onToggle: () => void
 }) {
   const button = (
+    // Ghost like Share beside it: one button style per head row; pressed = the selected fill.
     <Button
       size="sm"
+      variant="ghost"
       aria-pressed={live && canLive}
       aria-disabled={!canLive || undefined}
       onClick={() => canLive && onToggle()}
-      className="aria-disabled:opacity-50 aria-pressed:bg-selected"
+      className="aria-disabled:opacity-50 aria-pressed:bg-selected aria-pressed:text-fg"
     >
       <RefreshCw aria-hidden="true" />
       {t('Auto-refresh')}

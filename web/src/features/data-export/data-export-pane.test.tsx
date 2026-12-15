@@ -147,5 +147,5 @@ it('shows the latest file per website or app, failures with a word and an icon',
 
 it('needs the admin or owner role', async () => {
   renderPane({ destination: null, sites: [] }, ['org:read'])
-  expect(await screen.findByText('Data export needs the admin or owner role.')).toBeInTheDocument()
+  expect(await screen.findByText('Data export needs the admin or owner role')).toBeInTheDocument()
 })

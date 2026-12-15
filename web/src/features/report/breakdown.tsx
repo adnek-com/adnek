@@ -8,7 +8,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { type Query, type Site, toRecords, useStats } from '@/lib/api/client'
 import { areaById, dimensionName, METRICS } from '@/lib/areas'
 import { firstRunPreset } from '@/lib/calendar'
-import { ymd } from '@/lib/dates'
+import { addDays, ymd } from '@/lib/dates'
 import { errorMetricLabel, screenArea, screenLabel } from '@/lib/features'
 import { dimensionValueLabel, formatDay, formatMetric, middleTruncate } from '@/lib/format'
 import { lower, t } from '@/lib/i18n'
@@ -18,12 +18,44 @@ import { useSite } from './site-context'
 
 type Row = Record<string, unknown>
 
+/** Tracking extensions whose report stays empty until the site sends their calls. */
+const EXTENSION_METRIC: Record<string, string> = {
+  content: 'content_impressions',
+  search: 'searches',
+}
+
 /**
  * §5.10 "No data in the range". When tracking started after the range ends (a fresh site viewing
- * complete days), a longer range cannot help: offer the range that includes today instead.
+ * complete days), a longer range cannot help: offer the range that includes today instead. For a
+ * tracking extension (`area`) that never received a call in a year, a longer range cannot help
+ * either: say it is not tracked yet and link to the tracking code.
  */
-export function NoDataEmpty() {
+export function NoDataEmpty({ area }: { area?: string }) {
   const { site, timezone, today, period, setPeriod } = useSite()
+  const metric = area ? EXTENSION_METRIC[area] : undefined
+  const ever = useStats(
+    metric
+      ? { site_ids: [site.id], timezone, from: addDays(today, -365), to: today, metrics: [metric] }
+      : undefined,
+  )
+  if (metric && ever.data && !Number(toRecords(ever.data)[0]?.[metric] ?? 0)) {
+    return (
+      <EmptyState
+        title={
+          area === 'content' ? t('No content tracked yet') : t('No internal searches tracked yet')
+        }
+        link={
+          <Link
+            to="/settings/$pane"
+            params={{ pane: 'tracking' }}
+            className="link hit-area text-fg"
+          >
+            {t('Set up tracking')}
+          </Link>
+        }
+      />
+    )
+  }
   const first = site.first_event_at ? ymd(new Date(site.first_event_at), timezone) : undefined
   if (period.to < today && (!first || first > period.to)) {
     const p = firstRunPreset(today)
@@ -110,7 +142,8 @@ export function NotMeasured() {
 
 /**
  * Overview breakdown card (§5.6): dimension tabs, top 10, share of the period total, row click =
- * filter in place, "Show all" → the area report on that tab. Fixed height: tabs don't move the grid.
+ * filter in place, "Show all" → the area report on that tab. Sized to its rows: the CardGrid row
+ * stretches both cards to the taller one, never a fixed 10-row block of empty card.
  */
 export function BreakdownCard({
   area: areaId,
@@ -141,7 +174,7 @@ export function BreakdownCard({
           <CardTitle>{title}</CardTitle>
           <TabsList
             aria-label={t('{label} breakdown', { label: title })}
-            className="@max-[34rem]:basis-full"
+            className="md:@max-[34rem]:basis-full"
           >
             {tabs.map((item) => (
               <TabsTrigger key={item} value={item}>
@@ -156,7 +189,7 @@ export function BreakdownCard({
             key={item}
             value={item}
             forceMount
-            className="flex min-h-[calc(10*var(--row-h)+2rem)] flex-1 flex-col data-[state=inactive]:hidden"
+            className="flex flex-1 flex-col data-[state=inactive]:hidden"
           >
             {item === tab && (
               <TopRows

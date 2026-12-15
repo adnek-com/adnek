@@ -53,7 +53,7 @@ export function Overview() {
         <Card>
           <EmptyState
             error
-            title={t("The Overview couldn't load.")}
+            title={t("The Overview couldn't load")}
             onRetry={() => ever.refetch()}
             details={ever.error.message}
           />
@@ -70,16 +70,6 @@ export function Overview() {
               ...(site.features.includes('ecommerce') ? ['revenue', 'orders'] : []),
               ...(app ? ['installs', 'crash_free_visitors'] : []),
             ]}
-            // Eight in one row: short labels so none is cut (§2.5).
-            labels={
-              site.features.includes('ecommerce') || app
-                ? {
-                    views_per_visit: t('Views/visit'),
-                    avg_visit_duration: t('Avg. duration'),
-                    crash_free_visitors: t('Crash-free'),
-                  }
-                : undefined
-            }
           />
           {/* a group's websites and apps side by side. */}
           {site.kind === 'group' && <GroupSitesCard />}
@@ -138,7 +128,7 @@ function WaitingForFirstEvent() {
           <CardTitle>{t('Waiting for the first screen view')}</CardTitle>
         </CardHeader>
         <CardContent className="flex flex-col gap-4">
-          <Stepper steps={[t('Add app'), t('Install SDK'), t('First screen view')]} current={1} />
+          <Stepper steps={[t('Details'), t('Install SDK'), t('First screen view')]} current={1} />
           <AppSetup site={site} />
           <p aria-live="polite" className="flex items-center gap-2 text-callout text-fg-muted">
             <Radio aria-hidden="true" className="size-4 motion-safe:animate-pulse-soft" />
@@ -155,10 +145,7 @@ function WaitingForFirstEvent() {
         <CardTitle>{t('Waiting for the first pageview')}</CardTitle>
       </CardHeader>
       <CardContent className="flex flex-col gap-4">
-        <Stepper
-          steps={[t('Add website'), t('Install snippet'), t('First pageview')]}
-          current={1}
-        />
+        <Stepper steps={[t('Details'), t('Install snippet'), t('First pageview')]} current={1} />
         <p className="text-body text-fg-muted">
           {tr(
             'Add this snippet to the {head} of every page on {domain}. Cookieless by default. Check with your data protection officer whether your setup needs consent.',

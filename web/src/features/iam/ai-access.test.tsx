@@ -237,7 +237,7 @@ describe('AI access', () => {
     expect(screen.queryByText('CI')).toBeNull() // not an agent
     expect(screen.getAllByText('Never expires').length).toBeGreaterThan(0)
     expect(screen.getAllByText('Suspended – no supervisor').length).toBeGreaterThan(0)
-    expect(screen.getByText('No activity in the last 30 days.')).toBeInTheDocument()
+    expect(screen.getByText('No activity in the last 30 days')).toBeInTheDocument()
 
     const user = userEvent.setup()
     await user.click(screen.getByRole('button', { name: 'Revoke all…' }))

@@ -136,7 +136,7 @@ export function TransitionsPage() {
     body = (
       <EmptyState
         error
-        title={t("Transitions couldn't load.")}
+        title={t("Transitions couldn't load")}
         className="px-0"
         onRetry={() => q.refetch()}
         details={error}

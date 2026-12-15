@@ -4,7 +4,9 @@ import { cn } from '@/lib/utils'
 
 /**
  * §6 Stepper (setup flow): an ordered list; done steps get a check, the current step
- * aria-current="step". State is shown with an icon and text, never by color alone.
+ * aria-current="step". State is shown with an icon and text, never by color alone. Below 640 px
+ * only the current step keeps its visible label (the others are numbers, labels for screen
+ * readers), so the stepper stays on one line.
  */
 export function Stepper({
   steps,
@@ -17,7 +19,7 @@ export function Stepper({
   className?: string
 }) {
   return (
-    <ol className={cn('flex flex-wrap items-center gap-x-3 gap-y-2', className)}>
+    <ol className={cn('flex items-center gap-x-3 gap-y-2 sm:flex-wrap', className)}>
       {steps.map((s, i) => {
         const done = i < current
         const now = i === current
@@ -41,7 +43,7 @@ export function Stepper({
             >
               {done ? <Check className="size-3.5" strokeWidth={2.5} /> : i + 1}
             </span>
-            <span>
+            <span className={now ? undefined : 'max-sm:sr-only'}>
               {s}
               {done && <span className="sr-only"> {t('(done)')}</span>}
             </span>

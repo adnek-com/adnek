@@ -1596,7 +1596,7 @@ function Tokens({ me }: { me: Me }) {
       )}
       empty={
         tokens.isSuccess &&
-        tokens.data.length === 0 && <EmptyState size="page" title={t('No tokens yet.')} />
+        tokens.data.length === 0 && <EmptyState size="page" title={t('No tokens yet')} />
       }
       action={create}
     >
@@ -1626,7 +1626,7 @@ function Tokens({ me }: { me: Me }) {
             secondary: (item) => `${item.display} · ${scopeSummary(item.scopes)}`,
             trailing: (item) => <Expiry iso={item.expires_at} />,
           }}
-          empty={<EmptyState title={t('No tokens yet.')} />}
+          empty={<EmptyState title={t('No tokens yet')} />}
         />
       </div>
       <ConfirmDialog
@@ -1800,7 +1800,7 @@ function Apps({ me }: { me: Me }) {
             trailing: (g) => <RelTime iso={g.last_used_at} />,
           }}
           empty={
-            <EmptyState title={t('No connected apps.')}>
+            <EmptyState title={t('No connected apps')}>
               {t('When an MCP client like Claude asks for access, it appears here.')}
             </EmptyState>
           }

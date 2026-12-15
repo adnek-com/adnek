@@ -1,7 +1,5 @@
 import { createRootRoute, lazyRouteComponent, Outlet } from '@tanstack/react-router'
-import { useEffect } from 'react'
-import { EmptyState } from '@/components/ui/empty-state'
-import { t } from '@/lib/i18n'
+import { PageError } from '@/components/layout/page'
 
 export const Route = createRootRoute({
   component: Outlet,
@@ -10,14 +8,11 @@ export const Route = createRootRoute({
   errorComponent: RootError,
 })
 
-/** A crash below the root: a sentence and a retry, never the exception text (design-system G7). */
+/** A crash of the shell itself (pages crash inside the shell: routes/_app.tsx). */
 export function RootError({ error, reset }: { error: unknown; reset: () => void }) {
-  useEffect(() => console.error(error), [error])
   return (
-    <main id="main" className="pt-16">
-      <EmptyState error title={t("This page couldn't load")} onRetry={reset}>
-        {t('Reload the page if it keeps happening.')}
-      </EmptyState>
+    <main id="main" className="px-(--gutter) pt-16">
+      <PageError error={error} onRetry={reset} />
     </main>
   )
 }

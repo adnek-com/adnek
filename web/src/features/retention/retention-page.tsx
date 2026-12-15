@@ -79,7 +79,7 @@ export function RetentionPage() {
     body = (
       <EmptyState
         error
-        title={t("Retention couldn't load.")}
+        title={t("Retention couldn't load")}
         onRetry={() => q.refetch()}
         details={q.error instanceof Error ? q.error.message : undefined}
       >

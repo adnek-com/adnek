@@ -13,7 +13,7 @@ const carry = (s: Record<string, unknown>) => ({
   page: undefined,
 })
 
-/** Conversions › Funnels in the ledger: the number of active funnels, "None yet" without one. */
+/** Conversions › Funnels in the ledger: the number of active funnels, nothing without one. */
 export function FunnelsNavItem({
   site,
   current,
@@ -30,7 +30,6 @@ export function FunnelsNavItem({
     : n
       ? { value: String(n), description: t('{count} funnels', { count: n }) }
       : {
-          value: t('None yet'),
           description: t('No funnels yet'),
           tooltip: t('Create a funnel to see drop-off.'),
         }

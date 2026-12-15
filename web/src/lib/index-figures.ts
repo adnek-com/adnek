@@ -13,13 +13,7 @@ import { AREAS, type Headline, METRICS, OVERVIEW_HEADLINE } from './areas'
 import { checkComparability, type GoodDirection, goodDirectionOf } from './compare'
 import { dayKey, eachDay, type Period, ymd } from './dates'
 import { toApiFilters } from './filters'
-import {
-  countryName,
-  dimensionValueLabel,
-  formatCount,
-  formatDayRange,
-  formatWholePercent,
-} from './format'
+import { dimensionValueLabel, formatCount, formatDayRange, formatWholePercent } from './format'
 import { currentLocale } from './locale'
 import { chipsOf, comparisonPeriod, resolvePeriod, type SiteSearch } from './search-params'
 
@@ -60,14 +54,16 @@ export interface IndexFigure {
   description: string
   /** Tooltip: exact and previous values. */
   tooltip: string
+  /** The row's own query is still pending (a skeleton, never "–"). */
+  loading?: boolean
 }
 
 type Rec = Record<string, unknown> | undefined
 export interface FigureInput {
   totals: Rec
   previousTotals: Rec
-  /** Top row per dimension, current and previous period. */
-  tops: Record<string, { current: Rec; previous: Rec }>
+  /** Top row per dimension, current and previous period; `pending` while its query loads. */
+  tops: Record<string, { current: Rec; previous: Rec; pending?: boolean }>
   comparable: boolean
   comparisonLabel: string
   locale?: string
@@ -122,9 +118,9 @@ export function buildFigures(input: FigureInput): Record<string, IndexFigure> {
       const prevRaw = String(top?.previous?.[h.dimension] ?? '')
       const share = total ? n(top?.current, 'visitors') / total : 0
       const prevShare = prevTotal ? n(top?.previous, 'visitors') / prevTotal : 0
-      const name =
-        h.dimension === 'country' ? countryName(raw) : dimensionValueLabel(h.dimension, raw)
-      const qualifier = h.dimension === 'country' ? raw : name
+      const name = dimensionValueLabel(h.dimension, raw)
+      // An unknown country has no code: its name ("Unknown") says what the share is of.
+      const qualifier = h.dimension === 'country' && raw ? raw : name
       const notable =
         top?.previous !== undefined &&
         isNotable(
@@ -142,8 +138,10 @@ export function buildFigures(input: FigureInput): Record<string, IndexFigure> {
       const pp = Math.round((share - prevShare) * 100)
       const pct = percent.format(share)
       out[id] = {
-        value: top?.current ? pct : input.totals ? '–' : '',
+        // A row shows its figure or nothing (no "–" while loading or without data).
+        value: top?.current ? pct : '',
         qualifier: top?.current ? qualifier : undefined,
+        loading: top?.pending,
         delta: notable
           ? { text: `${Math.abs(pp)}pp`, direction: pp > 0 ? 'up' : 'down', tone: 'neutral' }
           : undefined,
@@ -246,7 +244,11 @@ export function useIndexFigures(site: Site | undefined, search: SiteSearch) {
     tops: Object.fromEntries(
       TOP_DIMENSIONS.map((d, i) => [
         d,
-        { current: first(1 + i), previous: comparison ? first(per + 1 + i) : undefined },
+        {
+          current: first(1 + i),
+          previous: comparison ? first(per + 1 + i) : undefined,
+          pending: results[1 + i]?.isPending,
+        },
       ]),
     ),
     comparable,

@@ -233,7 +233,7 @@ describe('Members (settings.md §4, §7)', () => {
 
   it('shows the no-access state without members:read', async () => {
     renderPane(<MembersPane />, '/', [[['me'], { ...ME, orgs: [{ ...ORG, permissions: [] }] }]])
-    expect(await screen.findByText('Members needs the admin or owner role.')).toBeInTheDocument()
+    expect(await screen.findByText('Members needs the admin or owner role')).toBeInTheDocument()
     expect(screen.getByText('Members are visible to admins and owners.')).toBeInTheDocument()
   })
 })
@@ -405,9 +405,7 @@ describe('Security policies', () => {
     renderPane(<PoliciesPane />, '/', [
       [['me'], { ...ME, credential_type: 'personal_token', orgs: [{ ...ORG, permissions: [] }] }],
     ])
-    expect(
-      await screen.findByText('Security policies needs a browser sign-in.'),
-    ).toBeInTheDocument()
+    expect(await screen.findByText('Security policies needs a browser sign-in')).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Sign in' })).toBeInTheDocument()
   })
 })

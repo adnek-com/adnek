@@ -335,7 +335,7 @@ function Portfolio() {
         {sites.isError ? (
           <EmptyState
             error
-            title={t("The list of websites and apps couldn't load.")}
+            title={t("The list of websites and apps couldn't load")}
             onRetry={() => sites.refetch()}
             details={sites.error.message}
           />

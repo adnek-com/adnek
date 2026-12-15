@@ -4,6 +4,8 @@ import {
   type GridComponentOption,
   LegendComponent,
   type LegendComponentOption,
+  MarkAreaComponent,
+  type MarkAreaComponentOption,
   MarkLineComponent,
   type MarkLineComponentOption,
   TooltipComponent,
@@ -31,6 +33,7 @@ use([
   TooltipComponent,
   LegendComponent,
   MarkLineComponent,
+  MarkAreaComponent,
   CanvasRenderer,
 ])
 registerChartThemes()
@@ -45,6 +48,7 @@ export type ChartOption = ComposeOption<
   | TooltipComponentOption
   | LegendComponentOption
   | MarkLineComponentOption
+  | MarkAreaComponentOption
 >
 
 /**
@@ -235,7 +239,7 @@ export function ChartCard({
         ) : error ? (
           <EmptyState
             error
-            title={t("{title} couldn't load.", { title })}
+            title={t("{title} couldn't load", { title })}
             className={cn('px-0', height)}
             onRetry={onRetry}
             details={error}

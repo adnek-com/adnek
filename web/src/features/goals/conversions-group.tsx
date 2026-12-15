@@ -25,7 +25,7 @@ const carry = (s: Record<string, unknown>) => ({
 
 /**
  * navigation.md §6.1: the Conversions group with its Goals row (headline `count` = conversions).
- * "None yet" until the site has an active goal (§6.3, module empty). Reports a notable delta through
+ * No figure until the site has an active goal (§6.3, module empty; the tooltip says what to do). Reports a notable delta through
  * `onDelta` so the ledger opens its delta column.
  */
 export function ConversionsGroup({
@@ -122,7 +122,6 @@ export function ConversionsGroup({
     ? { loading: goals.isPending }
     : !any
       ? {
-          value: t('None yet'),
           description: t('No goals yet'),
           tooltip: t('Create a goal to count conversions.'),
         }

@@ -301,6 +301,8 @@ export function GroupSitesCard() {
         rows={rows}
         rowId={(r) => String(r.site)}
         loading={q.isPending}
+        // The members are known: one skeleton row per website or app.
+        loadingRows={rows.length}
         error={q.isError ? q.error.message : undefined}
         onRetry={() => q.refetch()}
         onRowActivate={(r) =>

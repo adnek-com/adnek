@@ -26,7 +26,8 @@ export function RealtimeNavItem({
       value={
         n === undefined ? undefined : t('{count} now', { count: formatCount(n, 'kpi-narrow') })
       }
-      live={n === undefined ? undefined : stale ? 'stale' : 'on'}
+      // The dot is green and moves only while someone is here; at 0 it is a still, quiet dot.
+      live={n === undefined ? undefined : stale || n === 0 ? 'stale' : 'on'}
       loading={n === undefined && live.status !== 'error'}
       description={
         n === undefined

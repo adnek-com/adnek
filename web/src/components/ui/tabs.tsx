@@ -11,8 +11,11 @@ export function TabsList({ className, ...props }: React.ComponentProps<typeof T.
   return (
     <T.List
       className={cn(
-        // Scrolls when it overflows; the inset focus ring is not clipped.
-        'flex max-w-full flex-wrap gap-x-5',
+        // ≥ 768: wraps. Phones: one row that scrolls sideways out to the card edges (no scrollbar),
+        // never a cloud of tabs whose underline sits lines away from the table.
+        'flex max-w-full gap-x-5 md:flex-wrap',
+        // In a card header (flex-wrap) it takes its own line, edge to edge of the card.
+        'max-md:-mx-(--card-p) max-md:max-w-none max-md:shrink-0 max-md:basis-[calc(100%+2*var(--card-p))] max-md:flex-nowrap max-md:overflow-x-auto max-md:px-(--card-p) max-md:[scrollbar-width:none]',
         className,
       )}
       {...props}
@@ -24,7 +27,7 @@ export function TabsTrigger({ className, ...props }: React.ComponentProps<typeof
   return (
     <T.Trigger
       className={cn(
-        'relative min-h-(--tab-h) shrink-0 pointer-coarse:min-w-11 rounded-sm px-0.5 text-body font-medium whitespace-nowrap text-fg-muted',
+        'relative min-h-(--tab-h) shrink-0 pointer-coarse:min-h-11 pointer-coarse:min-w-11 rounded-sm px-0.5 text-body font-medium whitespace-nowrap text-fg-muted',
         'hover:text-fg focus-visible:-outline-offset-2 disabled:pointer-events-none disabled:opacity-50',
         'after:absolute after:inset-x-0 after:bottom-0 after:h-0.5 after:rounded-full after:bg-transparent',
         'data-[state=active]:text-fg data-[state=active]:after:bg-primary',

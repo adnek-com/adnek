@@ -640,9 +640,9 @@ export function MembersPane() {
         onRetry={() => void members.refetch()}
         empty={
           status === 'invited' && !needle ? (
-            <EmptyState title={t('No open invitations.')} />
+            <EmptyState title={t('No open invitations')} />
           ) : (
-            <EmptyState title={t('No one matches.')}>
+            <EmptyState title={t('No one matches')}>
               {t('Clear the search or the filter.')}
             </EmptyState>
           )
@@ -1587,7 +1587,7 @@ export function ServiceAccountsPane() {
         onRetry={() => void list.refetch()}
         empty={
           all.length ? (
-            <EmptyState title={t('No service accounts match.')}>
+            <EmptyState title={t('No service accounts match')}>
               {t('Clear the search or the filter.')}
             </EmptyState>
           ) : (

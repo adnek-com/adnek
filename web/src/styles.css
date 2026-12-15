@@ -622,6 +622,23 @@
     overflow-x: clip;
     @apply bg-background font-sans text-body text-fg antialiased;
   }
+  /* One radio in both themes: a 16 px ring on the card that fills with ink when checked. Native radios
+     with accent-color render unchecked as filled grey discs in dark mode and read as disabled. */
+  input[type="radio"] {
+    appearance: none;
+    flex-shrink: 0;
+    width: 1rem;
+    height: 1rem;
+    border: 1px solid var(--border-input);
+    border-radius: 9999px;
+    background: var(--card);
+  }
+  input[type="radio"]:checked {
+    border: 5px solid var(--primary);
+  }
+  input[type="radio"]:disabled {
+    opacity: 0.5;
+  }
   :focus-visible {
     outline: 2px solid var(--ring);
     outline-offset: 2px;

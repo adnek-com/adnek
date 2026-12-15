@@ -98,16 +98,18 @@ export function formatRatio(n: number | null | undefined, locale?: string): stri
   return nf(loc(locale), { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(n)
 }
 
-/** A fraction as percent: 1 decimal below 10 %, none above; never "-0%". */
+/**
+ * A fraction as percent: always 1 decimal below 10 % ("2.0%" next to "2.2%"), none from 10 %; never
+ * "-0%". A real share too small to show is "< 0.1%", never "0%" (a counted 2 of 4,490 is not zero).
+ */
 export function formatPercent(fraction: number | null | undefined, locale?: string): string {
   if (!finite(fraction)) return MISSING
-  const digits = Math.abs(fraction) < 0.1 ? 1 : 0
+  const digits = Math.abs(Number(fraction.toFixed(3))) < 0.1 ? 1 : 0
   const rounded = Number(fraction.toFixed(digits + 2))
-  return nf(loc(locale), {
-    style: 'percent',
-    maximumFractionDigits: digits,
-    minimumFractionDigits: 0,
-  }).format(rounded === 0 ? 0 : rounded)
+  const f = (d: number) =>
+    nf(loc(locale), { style: 'percent', minimumFractionDigits: d, maximumFractionDigits: d })
+  if (rounded === 0) return fraction > 0 ? `< ${f(1).format(0.001)}` : f(0).format(0)
+  return f(digits).format(rounded)
 }
 
 /** A p-value: three decimals, "< 0.001" below that. */

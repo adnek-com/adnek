@@ -200,7 +200,7 @@ GROUP BY session_id
 ORDER BY s_start DESC, session_id DESC
 LIMIT %[3]d`
 
-// visitHiddenTypes are the event types the visit timeline and the realtime feed leave out: passive types that only
+// visitHiddenTypes are the event types the visit timeline leaves out: passive types that only
 // describe a page (engagement, content impressions, forms, media). Product views, app installs and updates, refunds and
 // exceptions are passive too but shown.
 const visitHiddenTypes = `('page_engagement', 'content_impression', 'form', 'media')`

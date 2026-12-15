@@ -38,7 +38,8 @@ use([MapChart])
 const GEOIP_DOCS =
   'https://github.com/adnek-com/adnek/blob/main/docs/configuration.md#geoip-db-ip-lite'
 // D5: plot 360 px, 280 px below a 64rem page container.
-const HEIGHT = 'h-70 @min-[64rem]/page:h-90'
+// The world is about 2:1: below 64rem the box takes that shape (no blank bands around the map).
+const HEIGHT = 'aspect-2/1 @min-[64rem]/page:aspect-auto @min-[64rem]/page:h-90'
 // design-system §3.2 links: --fg, underline in --border-input, --fg on hover.
 const LINK = 'link text-fg'
 
@@ -361,7 +362,13 @@ export default function LocationsMap({ kpis }: { kpis: string[] }) {
       {/* D5: legend, coverage note and attribution share one pinned footer. */}
       <CardFooter className="flex-col items-start gap-2 text-caption font-normal text-fg-muted">
         {option && join && !noGeoIP && (
-          <Legend breaks={join.breaks} colors={colors} land={land} format={value} />
+          <Legend
+            breaks={join.breaks}
+            colors={colors}
+            land={land}
+            format={value}
+            integer={unit === 'count'}
+          />
         )}
         {join && !noGeoIP && (unknownShare > 0 || unmappedShare > 0) && (
           <p>
@@ -402,12 +409,20 @@ export function Legend({
   colors,
   land,
   format,
+  integer = false,
 }: {
   breaks: number[]
   colors: string[]
   land: string
   format: (v: number) => string
+  /** Counts: a class starts one above the previous edge ("up to 27 · 28–98"), never on it. */
+  integer?: boolean
 }) {
+  const range = (i: number, b: number) => {
+    const prev = breaks[i - 1] as number
+    const from = integer && Number.isInteger(prev) ? prev + 1 : prev
+    return from === b ? format(b) : `${format(from)}–${format(b)}`
+  }
   const swatch = 'size-3 shrink-0 rounded-xs forced-colors:border forced-colors:border-[CanvasText]'
   return (
     <ul
@@ -417,9 +432,7 @@ export function Legend({
       {breaks.map((b, i) => (
         <li key={b} className="flex items-center gap-1.5">
           <span aria-hidden="true" className={swatch} style={{ background: colors[i] }} />
-          {i === 0
-            ? t('up to {b}', { b: format(b) })
-            : `${format(breaks[i - 1] as number)}–${format(b)}`}
+          {i === 0 ? t('up to {b}', { b: format(b) }) : range(i, b)}
         </li>
       ))}
       <li className="flex items-center gap-1.5">

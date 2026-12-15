@@ -203,7 +203,7 @@ export function AreaReport({ area: areaDef }: { area: Area }) {
                     ) : area.id === 'users' ? (
                       <UserIdsEmpty siteId={site.id} />
                     ) : (
-                      <NoDataEmpty />
+                      <NoDataEmpty area={area.id} />
                     )
                   }
                 />

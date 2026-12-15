@@ -198,7 +198,7 @@ export function ApprovalsPane() {
         error={list.isError ? errorText(list.error) : undefined}
         onRetry={() => void list.refetch()}
         empty={
-          <EmptyState title={t('Nothing waits for you.')}>
+          <EmptyState title={t('Nothing waits for you')}>
             {t('When an AI client or an agent you supervise asks for a change, it appears here.')}
           </EmptyState>
         }
@@ -432,7 +432,7 @@ export function ApprovalPage({ id }: { id: string }) {
   if (!a)
     return (
       <FormPage title={t('Approval')}>
-        <EmptyState title={t('This approval couldn’t load.')}>
+        <EmptyState title={t('This approval couldn’t load')}>
           {t('It may be for someone else, or the link is wrong.')}
         </EmptyState>
       </FormPage>

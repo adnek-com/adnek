@@ -3,6 +3,7 @@ import { QueryClientProvider } from '@tanstack/react-query'
 import { createRouter, RouterProvider } from '@tanstack/react-router'
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
+import { PageSkeleton } from '@/components/layout/page'
 import { Toaster } from '@/components/ui/toast'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { isReauth, requestReauth } from '@/features/iam/reauth'
@@ -12,7 +13,14 @@ import { clearToken, isPublicPath } from '@/lib/auth'
 import { queryClient, setApiErrorHandler } from '@/lib/query-client'
 import { routeTree } from './routeTree.gen'
 
-const router = createRouter({ routeTree, defaultPreload: 'intent', scrollRestoration: true })
+const router = createRouter({
+  routeTree,
+  defaultPreload: 'intent',
+  scrollRestoration: true,
+  // A route still loading (its code chunk, a redirect) shows the page's skeleton, not a blank column.
+  defaultPendingComponent: PageSkeleton,
+  defaultPendingMs: 200,
+})
 
 let reauthOpen = false
 setApiErrorHandler((e) => {

@@ -2,7 +2,7 @@ import { Link, useNavigate, useParams, useRouterState } from '@tanstack/react-ro
 import { Activity, LayoutDashboard, LayoutList, Search } from 'lucide-react'
 import type * as React from 'react'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Button } from '@/components/ui/button'
+import { Button, IconButton } from '@/components/ui/button'
 import { lastPane } from '@/features/settings/panes'
 import { useSites } from '@/lib/api/client'
 import { t } from '@/lib/i18n'
@@ -178,7 +178,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             )}
           >
             {!showLedger && (
-              <div className="flex min-w-0 items-center gap-2">
+              // The switcher is a ghost: pulled 8 px out so its text starts on the content edge.
+              <div className="-ml-2 flex min-w-0 items-center gap-2">
                 <SiteSwitcher sites={list} current={site} />
                 {tablet && (
                   <Button variant="ghost" onClick={toggleLedger} aria-keyshortcuts="Control+\">
@@ -219,6 +220,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   )}
                 </Button>
               )}
+              {/* Phones without a website or app have no tab bar: Search sits in the top bar. */}
+              {!tablet && !sid && (
+                <IconButton label={t('Search')} onClick={() => setPalette(true)}>
+                  <Search aria-hidden="true" />
+                </IconButton>
+              )}
               {tablet && <span aria-hidden="true" className="mx-1 h-5 w-px bg-border-strong" />}
               <AccountMenu onShortcuts={() => setShortcuts(true)} />
             </div>
@@ -227,7 +234,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             id="main"
             tabIndex={-1}
             className={cn(
-              'flex-1 pb-8 outline-none max-md:pb-[calc(4.5rem+env(safe-area-inset-bottom))]',
+              'flex-1 pb-8 outline-none',
+              sid && 'max-md:pb-[calc(4.5rem+env(safe-area-inset-bottom))]',
               showLedger ? 'px-(--gutter)' : 'px-4 sm:px-6',
             )}
           >
@@ -236,7 +244,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </div>
       </div>
 
-      {!tablet && <TabBar siteId={sid} onSearch={() => setPalette(true)} />}
+      {/* A bar with Search alone is no tab bar (onboarding): only with a website or app. */}
+      {!tablet && sid && <TabBar siteId={sid} onSearch={() => setPalette(true)} />}
 
       <AppPalette
         open={palette}
@@ -264,7 +273,7 @@ export function currentTab(pathname: string): 'overview' | 'realtime' | 'reports
 }
 
 /** < 768 px tab bar (§3.10): Overview · Reports · Realtime · Search. */
-function TabBar({ siteId, onSearch }: { siteId?: string; onSearch: () => void }) {
+function TabBar({ siteId, onSearch }: { siteId: string; onSearch: () => void }) {
   const pathname = useRouterState({ select: (s) => s.location.pathname })
   const tab = currentTab(pathname)
   const isReports = tab === 'reports'
@@ -280,38 +289,34 @@ function TabBar({ siteId, onSearch }: { siteId?: string; onSearch: () => void })
       aria-label={t('Tabs')}
       className="material fixed inset-x-0 bottom-0 z-(--z-bars) flex border-t pb-[env(safe-area-inset-bottom)]"
     >
-      {siteId ? (
-        <>
-          <Link
-            to="/sites/$siteId"
-            activeOptions={{ exact: true }}
-            params={{ siteId }}
-            aria-current={isOverview ? 'page' : undefined}
-            className={item(isOverview)}
-          >
-            <LayoutDashboard aria-hidden="true" className="size-6" strokeWidth={1.75} />
-            {t('Overview')}
-          </Link>
-          <Link
-            to="/sites/$siteId/reports"
-            params={{ siteId }}
-            aria-current={isReports ? 'page' : undefined}
-            className={item(isReports)}
-          >
-            <LayoutList aria-hidden="true" className="size-6" strokeWidth={1.75} />
-            {t('Reports')}
-          </Link>
-          <Link
-            to="/sites/$siteId/realtime"
-            params={{ siteId }}
-            aria-current={isRealtime ? 'page' : undefined}
-            className={item(isRealtime)}
-          >
-            <Activity aria-hidden="true" className="size-6" strokeWidth={1.75} />
-            {t('Realtime')}
-          </Link>
-        </>
-      ) : null}
+      <Link
+        to="/sites/$siteId"
+        activeOptions={{ exact: true }}
+        params={{ siteId }}
+        aria-current={isOverview ? 'page' : undefined}
+        className={item(isOverview)}
+      >
+        <LayoutDashboard aria-hidden="true" className="size-6" strokeWidth={1.75} />
+        {t('Overview')}
+      </Link>
+      <Link
+        to="/sites/$siteId/reports"
+        params={{ siteId }}
+        aria-current={isReports ? 'page' : undefined}
+        className={item(isReports)}
+      >
+        <LayoutList aria-hidden="true" className="size-6" strokeWidth={1.75} />
+        {t('Reports')}
+      </Link>
+      <Link
+        to="/sites/$siteId/realtime"
+        params={{ siteId }}
+        aria-current={isRealtime ? 'page' : undefined}
+        className={item(isRealtime)}
+      >
+        <Activity aria-hidden="true" className="size-6" strokeWidth={1.75} />
+        {t('Realtime')}
+      </Link>
       <button type="button" onClick={onSearch} className={item(false)}>
         <Search aria-hidden="true" className="size-6" strokeWidth={1.75} />
         {t('Search')}

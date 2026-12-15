@@ -28,6 +28,10 @@ type RealtimeRow struct {
 	Visitors uint64 `json:"visitors" doc:"Distinct visitors in the last 5 minutes."`
 }
 
+// realtimeFeedTypes are the action types of the feed, the enum of RealtimeAction.Type. Other types (product views,
+// carts, orders, site searches, exceptions) are left out: clients render exactly these four.
+const realtimeFeedTypes = `('pageview', 'event', 'outlink', 'download')`
+
 // RealtimeAction is one recent action. Privacy: it carries no visitor or session id, IP or user agent.
 // ponytail: a visitor-level feed (actions grouped per visit) needs visits:read and comes with the visits log.
 type RealtimeAction struct {
@@ -122,7 +126,7 @@ func (e *Engine) Realtime(ctx context.Context, orgID, siteID uint32, now time.Ti
 		out.Feed = append(out.Feed, a)
 		return nil
 	}, "SELECT ts, type, path, title, name, country, device_type, "+channelStored+scope+
-		" AND type NOT IN "+visitHiddenTypes+" ORDER BY ts DESC, event_id LIMIT ?",
+		" AND type IN "+realtimeFeedTypes+" ORDER BY ts DESC, event_id LIMIT ?",
 		orgID, siteID, since, RealtimeFeedSize); err != nil {
 		return nil, fmt.Errorf("realtime feed: %w", err)
 	}

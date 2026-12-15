@@ -113,7 +113,7 @@ export const de: Catalog = {
   'You can view these settings. Ask an admin to change them.':
     'Diese Einstellungen sind nur lesbar. Ändern kann sie ein Admin.',
   'No events yet': 'Noch keine Ereignisse',
-  '{pane} needs {reason}.': '{pane} erfordert {reason}.',
+  '{pane} needs {reason}': '{pane} erfordert {reason}',
   'Sign in': 'Anmelden',
   Status: 'Status',
   'On this page': 'Auf dieser Seite',
@@ -137,7 +137,7 @@ export const de: Catalog = {
   View: 'Ansicht',
   Chart: 'Diagramm',
   Table: 'Tabelle',
-  "{title} couldn't load.": '{title} konnte nicht geladen werden.',
+  "{title} couldn't load": '{title} konnte nicht geladen werden',
   Copied: 'Kopiert',
   'Command palette': 'Befehlspalette',
   'Search reports, websites, apps, actions…': 'Berichte, Websites, Apps, Aktionen suchen …',
@@ -149,7 +149,7 @@ export const de: Catalog = {
   '{kbd} {kbd2} to navigate': '{kbd} {kbd2} zum Navigieren',
   '{kbd} to open': '{kbd} zum Öffnen',
   '{kbd} to close': '{kbd} zum Schließen',
-  "This table couldn't load.": 'Diese Tabelle konnte nicht geladen werden.',
+  "This table couldn't load": 'Diese Tabelle konnte nicht geladen werden',
   'No data for this period': 'Keine Daten für diesen Zeitraum',
   'Actions for {c0Title}': 'Aktionen für {c0Title}',
   Share: 'Teilen',
@@ -673,7 +673,6 @@ export const de: Catalog = {
   'Thanks. Your address is confirmed.': 'Danke. Die Adresse ist bestätigt.',
   'One moment.': 'Einen Moment.',
   'Open adnek': 'adnek öffnen',
-  'Sign in to adnek': 'Bei adnek anmelden',
   'Two-step verification': 'Zwei-Schritt-Verifizierung',
   'Reset your password': 'Passwort zurücksetzen',
   'Sign in with an API token': 'Mit API-Token anmelden',
@@ -807,8 +806,8 @@ export const de: Catalog = {
   'Disabling or removing a person signs them out everywhere.':
     'Deaktivieren oder Entfernen meldet die Person überall ab.',
   'Couldn’t load members. {errorText}': 'Mitglieder konnten nicht geladen werden. {errorText}',
-  'No open invitations.': 'Keine offenen Einladungen.',
-  'No one matches.': 'Niemand passt.',
+  'No open invitations': 'Keine offenen Einladungen',
+  'No one matches': 'Niemand passt',
   'Clear the search or the filter.': 'Suche oder Filter zurücksetzen.',
   'Revoke the invitation for {email}?': 'Einladung für {email} widerrufen?',
   'The link stops working immediately.': 'Der Link funktioniert sofort nicht mehr.',
@@ -900,7 +899,7 @@ export const de: Catalog = {
   'Service accounts of {name}': 'Dienstkonten von {name}',
   'Couldn’t load service accounts. {errorText}':
     'Dienstkonten konnten nicht geladen werden. {errorText}',
-  'No service accounts match.': 'Keine passenden Dienstkonten.',
+  'No service accounts match': 'Keine passenden Dienstkonten',
   'No service accounts yet': 'Noch keine Dienstkonten',
   'Create one per integration, so you can revoke them one by one.':
     'Eines pro Integration anlegen, damit sie sich einzeln widerrufen lassen.',
@@ -934,6 +933,7 @@ export const de: Catalog = {
   'Disabled: its tokens don’t work.': 'Deaktiviert: Seine Tokens funktionieren nicht.',
   'Create token': 'Token erstellen',
   'No tokens yet.': 'Noch keine Tokens.',
+  'No tokens yet': 'Noch keine Tokens',
   'Delete {name}? Its tokens stop working immediately. This can’t be undone.':
     '{name} löschen? Seine Tokens funktionieren sofort nicht mehr. Dies lässt sich nicht rückgängig machen.',
   'Delete service account': 'Dienstkonto löschen',
@@ -1307,7 +1307,7 @@ export const de: Catalog = {
   'Unverified app': 'Nicht verifizierte App',
   'All your websites and apps': 'Alle eigenen Websites und Apps',
   'Disconnect…': 'Trennen …',
-  'No connected apps.': 'Keine verbundenen Apps.',
+  'No connected apps': 'Keine verbundenen Apps',
   'When an MCP client like Claude asks for access, it appears here.':
     'Fragt ein MCP-Client wie Claude nach Zugriff, erscheint er hier.',
   'Disconnect {client_name}?': '{client_name} trennen?',
@@ -1321,8 +1321,8 @@ export const de: Catalog = {
   'What happens next': 'Wie es weitergeht',
   "You get a one-line snippet for the website's pages. Add it once, before the closing":
     'Es gibt ein einzeiliges Snippet für die Seiten der Website. Einmal einfügen, vor dem schließenden',
-  "The list of websites and apps couldn't load.":
-    'Die Liste der Websites und Apps konnte nicht geladen werden.',
+  "The list of websites and apps couldn't load":
+    'Die Liste der Websites und Apps konnte nicht geladen werden',
   'All websites and apps, visitors in the selected period':
     'Alle Websites und Apps, Besucher im gewählten Zeitraum',
   'Add a website or app to get its tracking code.':
@@ -1411,8 +1411,8 @@ export const de: Catalog = {
   'From website to website': 'Von Website zu Website',
   'Show as': 'Anzeigen als',
   Map: 'Karte',
-  'Traffic between own websites couldn’t load.':
-    'Der Traffic zwischen eigenen Websites konnte nicht geladen werden.',
+  'Traffic between own websites couldn’t load':
+    'Der Traffic zwischen eigenen Websites konnte nicht geladen werden',
   'No visits between your websites in this period. Links from one of your websites to another show up here.':
     'Keine Besuche zwischen den eigenen Websites in diesem Zeitraum. Links von einer eigenen Website zu einer anderen erscheinen hier.',
   'Where visitors come from': 'Woher Besucher kommen',
@@ -1692,7 +1692,7 @@ export const de: Catalog = {
   'Dashboard not found': 'Dashboard nicht gefunden',
   'It was deleted, or it is someone else’s private dashboard.':
     'Es wurde gelöscht oder ist das private Dashboard einer anderen Person.',
-  "This dashboard couldn't load.": 'Dieses Dashboard konnte nicht geladen werden.',
+  "This dashboard couldn't load": 'Dieses Dashboard konnte nicht geladen werden',
   'All dashboards': 'Alle Dashboards',
   'Saving…': 'Wird gespeichert …',
   'All changes saved': 'Alle Änderungen gespeichert',
@@ -1834,12 +1834,13 @@ export const de: Catalog = {
   'Visitors in the last 5 minutes': 'Besucher der letzten 5 Minuten',
   Note: 'Notiz',
   'Text with headings, lists and links': 'Text mit Überschriften, Listen und Links',
-  "This widget couldn't load.": 'Dieses Widget konnte nicht geladen werden.',
+  "This widget couldn't load": 'Dieses Widget konnte nicht geladen werden',
   'Empty note. Configure it to add text.': 'Leere Notiz. Zum Hinzufügen von Text konfigurieren.',
   'Try a longer date range.': 'Längeren Zeitraum wählen.',
   'in total': 'insgesamt',
   '{label} per {per}, {from}: {total} in total.': '{label} pro {per}, {from}: insgesamt {total}.',
   "This map couldn't load.": 'Diese Karte konnte nicht geladen werden.',
+  "This map couldn't load": 'Diese Karte konnte nicht geladen werden',
   'Map of {label} by {dimension}. Top: {map}.': 'Karte: {label} nach {dimension}. Top: {map}.',
   'No goals yet': 'Noch keine Ziele',
   'Add goals in Settings › Goals.': 'Ziele unter Einstellungen › Ziele hinzufügen.',
@@ -1863,7 +1864,7 @@ export const de: Catalog = {
   Sales: 'Verkäufe',
   // subscriptions (P-03)
   Subscriptions: 'Abonnements',
-  "The subscription figures couldn't load.": 'Die Abo-Zahlen konnten nicht geladen werden.',
+  "The subscription figures couldn't load": 'Die Abo-Zahlen konnten nicht geladen werden',
   'New subscriptions': 'Neue Abos',
   'Paid starts in the period: subscriptions without a trial plus converted trials.':
     'Bezahlte Starts im Zeitraum: Abos ohne Testphase plus umgewandelte Testphasen.',
@@ -1895,7 +1896,7 @@ export const de: Catalog = {
   Refunded: 'Erstattet',
   'Sent as': 'Gesendet als',
   'Cart to order': 'Vom Warenkorb zur Bestellung',
-  "The cart figures couldn't load.": 'Die Warenkorbzahlen konnten nicht geladen werden.',
+  "The cart figures couldn't load": 'Die Warenkorbzahlen konnten nicht geladen werden',
   'Cart to order, {from}': 'Vom Warenkorb zur Bestellung, {from}',
   'No sales in this period': 'Keine Verkäufe in diesem Zeitraum',
   'Top products': 'Top-Produkte',
@@ -1918,7 +1919,7 @@ export const de: Catalog = {
   'Load {PAGE} more': '{PAGE} weitere laden',
   'Newest first · {currency}': 'Neueste zuerst · {currency}',
   'Find an order…': 'Bestellung suchen …',
-  "Orders couldn't load.": 'Bestellungen konnten nicht geladen werden.',
+  "Orders couldn't load": 'Bestellungen konnten nicht geladen werden',
   'No order matches “{find}”': 'Keine Bestellung passt zu „{find}“',
   Order: 'Bestellung',
   Items: 'Positionen',
@@ -2098,7 +2099,7 @@ export const de: Catalog = {
   'No funnels yet': 'Noch keine Trichter',
   'Create a funnel to see drop-off.': 'Trichter anlegen, um Ausstiege zu sehen.',
   'It already covers your stored history.': 'Er umfasst bereits die gespeicherte Historie.',
-  "Funnels couldn't load.": 'Trichter konnten nicht geladen werden.',
+  "Funnels couldn't load": 'Trichter konnten nicht geladen werden',
   'Funnels show where people leave a path': 'Trichter zeigen, wo Menschen einen Pfad verlassen',
   'Start from a template': 'Mit einer Vorlage beginnen',
   'Define the steps once and see conversion and drop-off for your whole history, not just from today.':
@@ -2133,7 +2134,7 @@ export const de: Catalog = {
     'Median {median_seconds_to_complete} bis zum Abschluss',
   Breakdown: 'Aufschlüsselung',
   'No breakdown': 'Keine Aufschlüsselung',
-  "This funnel couldn't run.": 'Dieser Trichter ließ sich nicht berechnen.',
+  "This funnel couldn't run": 'Dieser Trichter ließ sich nicht berechnen',
   'Too many queries right now; try again in a few seconds.':
     'Gerade zu viele Abfragen; in ein paar Sekunden erneut versuchen.',
   'Nobody reached step 1 in this period': 'Niemand hat Schritt 1 in diesem Zeitraum erreicht',
@@ -2209,7 +2210,7 @@ export const de: Catalog = {
   'Would have matched in the last 30 days': 'Hätte in den letzten 30 Tagen gezählt',
   visit: 'Besuch',
   '· {percent} of {total}': '· {percent} von {total}',
-  "Goals couldn't load.": 'Ziele konnten nicht geladen werden.',
+  "Goals couldn't load": 'Ziele konnten nicht geladen werden',
   'A goal counts visits that reach a page or send an event. It covers your whole history right away.':
     'Ein Ziel zählt Besuche, die eine Seite erreichen oder ein Ereignis senden. Es umfasst sofort die gesamte Historie.',
   ' Ask someone who can edit goals to add one.':
@@ -2538,7 +2539,6 @@ export const de: Catalog = {
   'No visits match': 'Keine passenden Besuche',
   '{n} visit · {event_count} {value}': '{n} Besuch · {event_count} {value}',
   '{n} visits · {event_count} {value}': '{n} Besuche · {event_count} {value}',
-  'No visits match.': 'Keine passenden Besuche.',
   'IP addresses are never stored, so they can’t be searched.':
     'IP-Adressen werden nie gespeichert und lassen sich daher nicht durchsuchen.',
   'More than {count} visits match, so this isn’t one person’s identifier. Narrow the search.':
@@ -2725,7 +2725,7 @@ export const de: Catalog = {
   '{n} visitor in the last 5 minutes{value}': '{n} Besucher in den letzten 5 Minuten{value}',
   '{n} visitors in the last 5 minutes{value}': '{n} Besucher in den letzten 5 Minuten{value}',
   '{plural} in the last 5 minutes.{value}': '{plural} in den letzten 5 Minuten.{value}',
-  "Realtime couldn't load.": 'Echtzeit konnte nicht geladen werden.',
+  "Realtime couldn't load": 'Echtzeit konnte nicht geladen werden',
   'Retry now': 'Jetzt erneut versuchen',
   "You're offline. ": 'Offline. ',
   'Live updates stopped. ': 'Live-Aktualisierung gestoppt. ',
@@ -2963,7 +2963,7 @@ export const de: Catalog = {
   'Same page (reload)': 'Gleiche Seite (neu geladen)',
   Entrances: 'Einstiege',
   Leaving: 'Verlassen',
-  "Transitions couldn't load.": 'Übergänge konnten nicht geladen werden.',
+  "Transitions couldn't load": 'Übergänge konnten nicht geladen werden',
   'No pageviews of {middleTruncate} in this period':
     'Keine Seitenaufrufe von {middleTruncate} in diesem Zeitraum',
   'Show {middleTruncate}': '{middleTruncate} anzeigen',
@@ -3033,9 +3033,9 @@ export const de: Catalog = {
   '{fresh} new visit': '{fresh} neuer Besuch',
   'Paused while you read': 'Beim Lesen pausiert',
   'Live · connecting…': 'Live · verbinde …',
-  "These filters can't be applied.": 'Diese Filter lassen sich nicht anwenden.',
+  "These filters can't be applied": 'Diese Filter lassen sich nicht anwenden',
   'Loading visits': 'Besuche werden geladen',
-  "Visits couldn't load.": 'Besuche konnten nicht geladen werden.',
+  "Visits couldn't load": 'Besuche konnten nicht geladen werden',
   'Widen the date range or remove filters.': 'Zeitraum erweitern oder Filter entfernen.',
   'Load {PAGE_SIZE} more': '{PAGE_SIZE} weitere laden',
   'The only visit': 'Der einzige Besuch',
@@ -3490,7 +3490,7 @@ export const de: Catalog = {
   '{label} breakdown': 'Aufschlüsselung {label}',
   // ux-fix (UX review)
   'Views/visit': 'Aufrufe/Besuch',
-  "The Overview couldn't load.": 'Die Übersicht konnte nicht geladen werden.',
+  "The Overview couldn't load": 'Die Übersicht konnte nicht geladen werden',
   '{current} ({delta}) vs {range} ({previous}). Values below {min} in both periods are left out.':
     '{current} ({delta}) ggü. {range} ({previous}). Werte unter {min} in beiden Zeiträumen sind ausgelassen.',
   '{current} vs {range} ({previous}). Values below {min} in both periods are left out.':
@@ -3533,7 +3533,7 @@ export const de: Catalog = {
   'Abandoned carts|short': 'Abbrüche',
   'Revenue per visit|short': 'Umsatz/Besuch',
   'Go to the {link} or press {keys} to search.': 'Zur {link} wechseln oder mit {keys} suchen.',
-  "Visitor sources couldn't load.": 'Besucherquellen konnten nicht geladen werden.',
+  "Visitor sources couldn't load": 'Besucherquellen konnten nicht geladen werden',
   Website: 'Website',
   // mobile apps (mobile-apps-ui.md)
   'App versions': 'App-Versionen',
@@ -3919,7 +3919,7 @@ export const de: Catalog = {
   'This range is too long for {unit} cohorts': 'Dieser Zeitraum ist zu lang für {unit} Kohorten',
   'Pick up to {days} days or a longer period length.':
     'Wähle bis zu {days} Tage oder eine längere Periode.',
-  "Retention couldn't load.": 'Die Bindung konnte nicht geladen werden.',
+  "Retention couldn't load": 'Die Bindung konnte nicht geladen werden',
   'Counts signed-in users by their user ID, across devices.':
     'Zählt angemeldete Nutzer anhand ihrer User-ID, über Geräte hinweg.',
   'Counts visitors who agreed to be recognised. Without consent the visitor id changes every day, so those visitors can’t return in a later period and are left out. Use user IDs to follow signed-in users.':
@@ -4032,7 +4032,7 @@ export const de: Catalog = {
   Experiments: 'Experimente',
   'An experiment compares the conversion rate of a goal. Create a goal first.':
     'Ein Experiment vergleicht die Conversion-Rate eines Ziels. Zuerst ein Ziel anlegen.',
-  "Experiments couldn't load.": 'Experimente konnten nicht geladen werden.',
+  "Experiments couldn't load": 'Experimente konnten nicht geladen werden',
   'No experiments in this period': 'Keine Experimente in diesem Zeitraum',
   'Send the variant each visitor sees as the property {prop}, e.g. {code}.':
     'Die Variante, die ein Besucher sieht, als Eigenschaft {prop} senden, z. B. {code}.',
@@ -4284,7 +4284,7 @@ export const de: Catalog = {
   'Step {n}': 'Schritt {n}',
   '{count} steps': { one: '{count} Schritt', other: '{count} Schritte' },
   '{count} steps before': { one: '{count} Schritt davor', other: '{count} Schritte davor' },
-  "Paths couldn't load.": 'Pfade konnten nicht geladen werden.',
+  "Paths couldn't load": 'Pfade konnten nicht geladen werden',
   'No visits with {page} in this period': 'Keine Besuche mit {page} in diesem Zeitraum',
   'One path per visit that started in the period; the same page twice in a row counts once and custom events are skipped. The top five pages per step are shown, the rest is Others. Filters select visits.':
     'Ein Pfad je Besuch, der im Zeitraum begann; dieselbe Seite zweimal hintereinander zählt einmal, eigene Ereignisse werden übersprungen. Je Schritt erscheinen die fünf häufigsten Seiten, der Rest unter Andere. Filter wählen Besuche aus.',
@@ -4310,7 +4310,7 @@ export const de: Catalog = {
     'Anteil der Seitenladevorgänge, die Heatmap-Daten aufzeichnen. Mehr zeigt Details früher, weniger hält die Anfragen gering.',
   'Heatmap sample set to {percent}': 'Heatmap-Stichprobe auf {percent} gesetzt',
   '{count} page loads': { one: '{count} Seitenladevorgang', other: '{count} Seitenladevorgänge' },
-  "The heatmap couldn't load.": 'Die Heatmap konnte nicht geladen werden.',
+  "The heatmap couldn't load": 'Die Heatmap konnte nicht geladen werden',
   Clicks: 'Klicks',
   Moves: 'Bewegungen',
   Scroll: 'Scrollen',
@@ -4376,8 +4376,8 @@ export const de: Catalog = {
     'Anfragen von Crawlern, KI-Bots, Linkvorschauen, Monitoren und Skripten.',
   'Server logs': 'Server-Logs',
   'Sources: {sources}.': 'Quellen: {sources}.',
-  "The AI traffic figures couldn't load.": 'Die KI-Traffic-Zahlen konnten nicht geladen werden.',
-  "The bot figures couldn't load.": 'Die Bot-Zahlen konnten nicht geladen werden.',
+  "The AI traffic figures couldn't load": 'Die KI-Traffic-Zahlen konnten nicht geladen werden',
+  "The bot figures couldn't load": 'Die Bot-Zahlen konnten nicht geladen werden',
   'These bots do not run JavaScript: without server logs or Cloudflare they are not measured.':
     'Diese Bots führen kein JavaScript aus: Ohne Server-Logs oder Cloudflare werden sie nicht gemessen.',
   'Top bots': 'Top-Bots',
@@ -4468,7 +4468,7 @@ export const de: Catalog = {
   'Replays of sampled visits of visitors who consent, inputs masked (websites). Stored only while on.':
     'Wiedergaben einer Stichprobe der Besuche mit Einwilligung, Eingaben maskiert (Websites). Gespeichert nur, solange eingeschaltet.',
   'Loading recordings': 'Aufzeichnungen werden geladen',
-  "Recordings couldn't load.": 'Aufzeichnungen konnten nicht geladen werden.',
+  "Recordings couldn't load": 'Aufzeichnungen konnten nicht geladen werden',
   'Recordings, newest first': 'Aufzeichnungen, neueste zuerst',
   'The only recording in this period': 'Die einzige Aufzeichnung in diesem Zeitraum',
   'All {length} recordings in this period': 'Alle {length} Aufzeichnungen in diesem Zeitraum',
@@ -4498,7 +4498,7 @@ export const de: Catalog = {
   'Its visit is no longer stored.': 'Der zugehörige Besuch ist nicht mehr gespeichert.',
   'Recording at {clock}': 'Aufzeichnung von {clock}',
   'Recording not found': 'Aufzeichnung nicht gefunden',
-  "This recording couldn't load.": 'Diese Aufzeichnung konnte nicht geladen werden.',
+  "This recording couldn't load": 'Diese Aufzeichnung konnte nicht geladen werden',
   'It was deleted, has expired or belongs to another website.':
     'Sie wurde gelöscht, ist abgelaufen oder gehört zu einer anderen Website.',
   Position: 'Position',
@@ -4586,7 +4586,7 @@ export const de: Catalog = {
   'MCP connections': 'MCP-Verbindungen',
   'Name the agent, e.g. “Weekly digest”.': 'Benennen Sie den Agenten, z. B. „Wochenbericht“.',
   'Never expires': 'Läuft nie ab',
-  'No activity in the last 30 days.': 'Keine Aktivität in den letzten 30 Tagen.',
+  'No activity in the last 30 days': 'Keine Aktivität in den letzten 30 Tagen',
   'No agents yet': 'Noch keine Agenten',
   'No token': 'Kein Token',
   'Optional. Agents of one group, e.g. paperclip, are shown and revoked together.':
@@ -4728,7 +4728,7 @@ export const de: Catalog = {
   'Suspended – no supervisor': 'Gesperrt – kein Supervisor',
   'Suspended: its supervisor left the organization, is disabled or no longer holds its role. Its tokens are refused until you assign a supervisor.':
     'Gesperrt: Sein Supervisor hat die Organisation verlassen, ist deaktiviert oder hat seine Rolle nicht mehr. Seine Tokens werden abgelehnt, bis Sie einen Supervisor zuweisen.',
-  'The activity couldn’t load.': 'Die Aktivität konnte nicht geladen werden.',
+  'The activity couldn’t load': 'Die Aktivität konnte nicht geladen werden',
   'The last 30 days of the audit log.': 'Die letzten 30 Tage des Audit-Logs.',
   'Until {date}. Connect it again before then.': 'Bis {date}. Verbinden Sie ihn vorher erneut.',
   'Visitor data over MCP': 'Besucherdaten über MCP',
@@ -4777,9 +4777,9 @@ export const de: Catalog = {
     'Sie löscht etwas: Du bestätigst zuerst, dass du es bist.',
   'It may be for someone else, or the link is wrong.':
     'Sie ist vielleicht für jemand anderen, oder der Link ist falsch.',
-  'No open approvals.': 'Keine offenen Freigaben.',
+  'No open approvals': 'Keine offenen Freigaben',
   'not set': 'nicht gesetzt',
-  'Nothing waits for you.': 'Nichts wartet auf dich.',
+  'Nothing waits for you': 'Nichts wartet auf dich',
   Now: 'Jetzt',
   'Open approvals': 'Offene Freigaben',
   'Open approvals of the organization': 'Offene Freigaben der Organisation',
@@ -4789,7 +4789,7 @@ export const de: Catalog = {
   segment: 'Segment',
   'Service account {name}': 'Service-Account {name}',
   'Text only': 'Nur Text',
-  'This approval couldn’t load.': 'Diese Freigabe konnte nicht geladen werden.',
+  'This approval couldn’t load': 'Diese Freigabe konnte nicht geladen werden',
   'This text comes from the AI client, not from adnek. Decide on the changes above, not on this text.':
     'Dieser Text stammt vom KI-Client, nicht von adnek. Entscheide anhand der Änderungen oben, nicht anhand dieses Texts.',
   'This waits for the person who asked, or for the agent’s supervisor or an owner.':
@@ -4845,4 +4845,7 @@ export const de: Catalog = {
   'Files are named {path}; days are UTC days. Failed days are retried every hour for a week.':
     'Dateien heißen {path}; Tage sind UTC-Tage. Fehlgeschlagene Tage werden eine Woche lang stündlich erneut versucht.',
   '{name} on GitHub (opens in new tab)': '{name} auf GitHub (öffnet in neuem Tab)',
+  'No {metric} in this period': 'Keine {metric} in diesem Zeitraum',
+  'No content tracked yet': 'Noch kein Content erfasst',
+  'No internal searches tracked yet': 'Noch keine internen Suchen erfasst',
 }

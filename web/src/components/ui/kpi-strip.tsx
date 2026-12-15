@@ -17,6 +17,7 @@ const Pressable = React.createContext(true)
  * 390 px) takes a second line instead of an ellipsis, and its row grows by that line.
  * The delta has its own row under the value at every width (B24): on the value line it overlapped
  * wide values in narrow tiles ("€10,895" + "+19%" at 375 px). The sparkline joins it from 1280.
+ * Without a comparison there is no delta row (only the sparkline's, from 1280): show what applies.
  */
 export function KpiStrip({
   label = t('Key metrics'),
@@ -30,8 +31,8 @@ export function KpiStrip({
   className?: string
 }) {
   // Columns follow the item count, so no row ends in a hole: one row from 1280; 768–1279 up to 5
-  // in a row, else 3 + 3 (6) or 4 + 4 (8); phones 2 per row, but one column for 1 or 3 (4-4-4
-  // collapses to 12) and the last spanning both for 5 or 7.
+  // in a row, else 3 + 3 (6) or 4 + 4 (8); phones 2 per row, but one row of three for 3 (three
+  // short figures, not 312 px of stacked tiles), one column for 1, and the last spanning both for 5 or 7.
   const n = React.Children.toArray(children).length
   const mid = n <= 5 ? n : n % 3 === 0 ? 3 : 4
   const odd = n % 2 === 1
@@ -43,7 +44,7 @@ export function KpiStrip({
         aria-label={label}
         className={cn(
           'grid overflow-hidden rounded-lg border bg-card md:grid-cols-[repeat(var(--kpi-mid),minmax(0,1fr))] xl:grid-cols-[repeat(var(--kpi-n),minmax(0,1fr))]',
-          odd && n <= 3 ? 'grid-cols-1' : 'grid-cols-2',
+          n === 1 ? 'grid-cols-1' : n === 3 ? 'grid-cols-3' : 'grid-cols-2',
           odd && n > 3 && 'max-md:[&>:last-child]:col-span-2',
           // Hairline separators: each item draws 1 px right/bottom; the container clips the outer edges.
           '[&>*]:shadow-[1px_0_0_var(--border),0_1px_0_var(--border)]',
@@ -99,8 +100,12 @@ export function KpiItem({
   const isPressed = pressable && Boolean(pressed)
   const spokenDelta = delta ? `, ${deltaSpoken(delta, comparisonLabel)}` : ''
   const exact = exactValue && exactValue !== value ? ` (${exactValue})` : ''
+  // The delta row exists only with a comparison (a delta, or one still loading); else only the
+  // sparkline's row from 1280, and nothing below that. A flat line says nothing: no sparkline.
+  const deltaRow = Boolean(delta) || (loading && Boolean(comparisonLabel))
+  const spark = !loading && sparkline && sparkline.some((v) => v !== sparkline[0])
   return (
-    <div className="relative min-w-0 bg-card">
+    <div className="group/kpi relative min-w-0 bg-card">
       <Tile
         pressable={pressable}
         pressed={isPressed}
@@ -147,10 +152,18 @@ export function KpiItem({
           </span>
         )}
         {/* The delta (and from 1280 the sparkline) row, at every width (B24): never on the value line. */}
-        <span className="flex min-h-5 w-full items-center justify-between gap-2" aria-hidden="true">
-          {loading ? <Skeleton className="h-4 w-14" /> : <span />}
-          {sparkline && sparkline.length > 1 && !loading && <Sparkline values={sparkline} />}
-        </span>
+        {(deltaRow || spark) && (
+          <span
+            className={cn(
+              'min-h-5 w-full items-center justify-between gap-2',
+              deltaRow ? 'flex' : 'hidden xl:flex',
+            )}
+            aria-hidden="true"
+          >
+            {loading ? <Skeleton className="h-4 w-14" /> : <span />}
+            {spark && sparkline && <Sparkline values={sparkline} />}
+          </span>
+        )}
       </Tile>
       {/* The delta and ⓘ are separate focus targets so their tooltip/popover is reachable; a "–"
           delta is not (its reason is already in the tile's name, and a row would gain a tab stop each). */}
@@ -168,7 +181,11 @@ export function KpiItem({
         <Popover>
           <PopoverTrigger
             aria-label={t('About {label}', { label })}
-            className="hit-area absolute top-3 right-3 inline-flex size-5 items-center justify-center rounded-sm text-fg-subtle hover:text-fg"
+            className={cn(
+              'hit-area absolute top-3 right-3 inline-flex size-5 items-center justify-center rounded-sm text-fg-subtle hover:text-fg',
+              // A row of eight ⓘ is chrome: with a mouse it shows on the tile's hover or focus; on touch always.
+              'pointer-fine:opacity-0 pointer-fine:group-focus-within/kpi:opacity-100 pointer-fine:group-hover/kpi:opacity-100 data-[state=open]:opacity-100',
+            )}
           >
             <Info aria-hidden="true" className="size-3.5" />
           </PopoverTrigger>

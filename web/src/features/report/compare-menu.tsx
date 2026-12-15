@@ -5,6 +5,7 @@ import { RangePanel } from '@/components/ui/date-range-picker'
 import {
   Menu,
   MenuContent,
+  MenuLabel,
   MenuRadioGroup,
   MenuRadioItem,
   MenuSeparator,
@@ -53,7 +54,7 @@ export function CompareMenu() {
   const [picking, setPicking] = useState(false)
   const keepFocus = useRef(false)
   // D7: a comparison that can't be drawn says so in this control (no banner); the reason is its
-  // tooltip and description, and the KPI deltas show "–". M1: the site's first event decides on
+  // tooltip, its description and the menu's first line (touch has no tooltip); the KPIs show no delta. M1: the site's first event decides on
   // every page; a panel's coverage check (published note) only adds to it.
   const firstEventDay = ctx.site.first_event_at
     ? ymd(new Date(ctx.site.first_event_at), ctx.timezone)
@@ -67,8 +68,8 @@ export function CompareMenu() {
   const noteId = useId()
   const ghost = cn(
     buttonVariants({ variant: 'ghost' }),
-    'px-2 data-[state=open]:bg-muted',
-    note ? 'text-fg-muted' : 'text-fg',
+    // Same ink and weight as Filter and Segments: one control group, one look.
+    'px-2 text-fg data-[state=open]:bg-muted',
   )
   return (
     <Popover open={picking} onOpenChange={setPicking}>
@@ -92,6 +93,14 @@ export function CompareMenu() {
             keepFocus.current = false
           }}
         >
+          {note && (
+            <>
+              <MenuLabel className="max-w-64 text-caption font-normal text-fg-muted">
+                {note}
+              </MenuLabel>
+              <MenuSeparator />
+            </>
+          )}
           <MenuRadioGroup
             value={mode}
             onValueChange={(v) => {

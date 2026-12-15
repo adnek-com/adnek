@@ -25,7 +25,8 @@ import { isPasskeyCancel, passkeysSupported } from './webauthn'
 type Step = 'password' | 'second' | 'forgot' | 'token' | 'sso'
 
 const STEP_TITLES: Record<Step, string> = {
-  password: t('Sign in to adnek'),
+  // The wordmark above already names adnek.
+  password: t('Sign in'),
   second: t('Two-step verification'),
   forgot: t('Reset your password'),
   token: t('Sign in with an API token'),

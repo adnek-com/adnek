@@ -1,9 +1,8 @@
 import { createFileRoute, Link, Outlet, useRouterState } from '@tanstack/react-router'
 import { useEffect } from 'react'
-import { Page } from '@/components/layout/page'
+import { Page, PageSkeleton } from '@/components/layout/page'
 import { buttonVariants } from '@/components/ui/button'
 import { EmptyState } from '@/components/ui/empty-state'
-import { Skeleton } from '@/components/ui/skeleton'
 import { useCan } from '@/features/iam/api'
 import { SiteProvider } from '@/features/report/site-context'
 import { useSites } from '@/lib/api/client'
@@ -29,13 +28,7 @@ function SiteLayout() {
   }, [site])
 
   if (sites.isPending) {
-    return (
-      <div aria-busy="true" className="flex flex-col gap-4 pt-4">
-        <Skeleton className="h-8 w-48" />
-        <Skeleton className="h-28 rounded-lg" />
-        <Skeleton className="h-72 rounded-lg" />
-      </div>
-    )
+    return <PageSkeleton />
   }
   if (sites.isError) {
     return (

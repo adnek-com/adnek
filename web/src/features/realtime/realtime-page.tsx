@@ -64,7 +64,7 @@ export function RealtimePage() {
         <Toolbar title={t('Realtime')} />
         <EmptyState
           error
-          title={t("Realtime couldn't load.")}
+          title={t("Realtime couldn't load")}
           onRetry={live.retry}
           details={live.error}
         />

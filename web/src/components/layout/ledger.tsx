@@ -96,7 +96,7 @@ export function Ledger({ sites, site }: { sites: Site[]; site?: Site }) {
         ref={ref}
         className="sticky top-[min(0px,calc(100dvh-var(--ix-h,0px)))] flex min-h-dvh flex-col px-(--ix-pad-x) pb-6"
       >
-        <div className="flex min-h-(--toolbar-h) items-center gap-1 pl-2">
+        <div className="flex min-h-(--toolbar-h) items-center gap-1">
           {/* The name grows past the column (the toolbar row has no rule there) up to half a rem before
               the content edge, so "All websites and apps" is never cut at ≥ 1024 px; longer names truncate. */}
           <SiteSwitcher
@@ -178,7 +178,7 @@ export function ReportIndex({
       delta: f?.delta,
       description: f?.description,
       tooltip: f?.tooltip,
-      loading: ix.loading,
+      loading: ix.loading || f?.loading,
       dim: ix.fetching && !ix.loading,
       page,
     }
@@ -233,7 +233,6 @@ export function ReportIndex({
             label={t('Traffic')}
             expanded={groupOpen}
             notable={notable}
-            summary={ix.figures.pages?.value}
             onToggle={toggleTraffic}
             controls={`ledger-traffic-${variant}`}
           />
@@ -309,7 +308,6 @@ export function ReportIndex({
               label={scopeLabel(sites)}
               value={String(trackedSites(sites).length)}
               description={t('{count} websites and apps', { count: trackedSites(sites).length })}
-              current={Boolean(site.all)}
               page={page}
               render={(p) => <Link to="/sites" activeOptions={{ exact: true }} {...p} />}
             />
@@ -323,11 +321,12 @@ export function ReportIndex({
           />
         )}
       </nav>
-      {/* B22: explicit lines (period / freshness · time zone), never an orphaned fragment. */}
+      {/* B22: explicit lines (comparison / freshness · time zone), never an orphaned fragment. */}
       <p
         id={footId}
         className={cn(
-          'border-t px-2 pt-3 text-caption text-fg-subtle *:block',
+          // The closing rule's 8 px inset.
+          'mx-2 border-t pt-3 text-caption text-fg-subtle *:block',
           page ? 'mt-6' : 'mt-auto',
         )}
       >
@@ -340,9 +339,7 @@ export function ReportIndex({
           </>
         ) : (
           <>
-            <span className="font-medium text-fg-muted">
-              {formatDayRange(ix.period.from, ix.period.to, { withYear: true })}
-            </span>
+            {/* The period is on the bar's date button; the colophon adds what the bar does not say. */}
             {compareText && <span>{compareText.trim()}</span>}
             <span>
               {ago ? t('Updated {ago} · ', { ago }) : ''}

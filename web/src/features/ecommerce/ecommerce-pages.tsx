@@ -97,7 +97,7 @@ function CartToOrder() {
         ) : q.isError ? (
           <EmptyState
             error
-            title={t("The cart figures couldn't load.")}
+            title={t("The cart figures couldn't load")}
             className="px-0"
             onRetry={() => q.refetch()}
             details={q.error.message}
@@ -449,7 +449,7 @@ export function OrdersPage() {
           ) : q.isError ? (
             <EmptyState
               error
-              title={t("Orders couldn't load.")}
+              title={t("Orders couldn't load")}
               onRetry={() => q.refetch()}
               details={q.error.message}
             />

@@ -5,7 +5,7 @@ import { useDashboards } from './dashboards-api'
 
 /**
  * Ledger row "Dashboards" (dashboards.md §2): top level after Realtime, the number of dashboards
- * you can see in the value column ("None yet" when there are none).
+ * you can see in the value column (nothing when there are none).
  */
 export function DashboardsNavItem({
   siteId,
@@ -23,7 +23,7 @@ export function DashboardsNavItem({
       label={t('Dashboards')}
       current={current}
       page={page}
-      value={n === undefined ? undefined : n === 0 ? t('None yet') : String(n)}
+      value={n ? String(n) : undefined}
       description={n === undefined ? undefined : t('{count} dashboards', { count: n })}
       loading={list.isPending}
       render={(p) => (

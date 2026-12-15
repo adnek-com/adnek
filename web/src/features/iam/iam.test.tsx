@@ -461,7 +461,7 @@ describe('Connected apps', () => {
       [['me'], ME],
       [['me', 'oauth-grants'], { grants: [] }],
     ])
-    expect(await screen.findByText('No connected apps.')).toBeInTheDocument()
+    expect(await screen.findByText('No connected apps')).toBeInTheDocument()
   })
 })
 
@@ -506,7 +506,7 @@ describe('API tokens', () => {
       [['me'], ME],
       [['me', 'tokens'], { tokens: [] }],
     ])
-    expect(await screen.findAllByText('No tokens yet.')).not.toHaveLength(0)
+    expect(await screen.findAllByText('No tokens yet')).not.toHaveLength(0)
     expect(screen.getAllByRole('button', { name: 'Create token' })).toHaveLength(1)
   })
 })

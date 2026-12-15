@@ -41,6 +41,17 @@ export function MetricsPanel({
   const filters = [...(noFilters ? [] : (base.filters ?? [])), ...extraFilters]
   const q = { site_ids: base.site_ids, timezone, ...(filters.length ? { filters } : {}) }
   const metrics = useWithGoalKpis(kpis, site.id)
+  // Seven or more in one row: short labels, so none wraps at 1440 (§2.5); the ⓘ keeps the name.
+  const shortLabels: Record<string, string> =
+    metrics.length >= 7
+      ? {
+          views_per_visit: t('Views/visit'),
+          avg_visit_duration: t('Avg. duration'),
+          crash_free_visitors: t('Crash-free'),
+          ...labels,
+        }
+      : (labels ?? {})
+  const visitorsNote = useVisitorsNote(metrics.includes('visitors') ? q : undefined, period)
   const now = useStats({ ...q, ...period, metrics })
   const before = useStats(comparison ? { ...q, ...comparison, metrics } : undefined)
   const daily = useStats({ ...q, ...period, metrics, interval: 'day' })
@@ -104,7 +115,9 @@ export function MetricsPanel({
   const deltaFor = (id: string) => {
     const def = defs.find((d) => d.id === id)
     if (!def || !comparison || !before.isSuccess || !comparability) return undefined
-    // D7: not comparable ⇒ kind "none": "–" with the reason as its tooltip and accessible name.
+    // A blocked comparison: the compare control names the reason, and the tiles show no delta row
+    // (not one "–" per tile). Per-figure reasons (today in progress) keep their "–".
+    if (check && !check.ok) return undefined
     return computeDelta({
       current: num(cur, id),
       previous: num(prev, id),
@@ -137,9 +150,15 @@ export function MetricsPanel({
             return (
               <KpiItem
                 key={k.id}
-                label={labels?.[k.id] ?? errorMetricLabel(k.id, site) ?? screenLabel(k.label, site)}
+                label={
+                  shortLabels[k.id] ?? errorMetricLabel(k.id, site) ?? screenLabel(k.label, site)
+                }
                 description={k.description}
-                details={k.details}
+                details={
+                  k.id === 'visitors' && visitorsNote.text && !visitorsNote.inline
+                    ? [k.details, visitorsNote.text].filter(Boolean).join(' ')
+                    : k.details
+                }
                 value={formatMetric(
                   value,
                   k.unit,
@@ -149,7 +168,7 @@ export function MetricsPanel({
                 )}
                 exactValue={formatMetric(value, k.unit, 'table', undefined, site.currency)}
                 delta={deltaFor(k.id)}
-                comparisonLabel={comparisonLabel}
+                comparisonLabel={check && !check.ok ? '' : comparisonLabel}
                 previousText={formatMetric(
                   num(prev, k.id),
                   k.unit,
@@ -166,7 +185,9 @@ export function MetricsPanel({
           })}
         </KpiStrip>
       )}
-      {metrics.includes('visitors') && <VisitorsNote query={q} period={period} />}
+      {visitorsNote.inline && (
+        <p className="-mt-2 text-caption text-fg-muted">{visitorsNote.text}</p>
+      )}
       <TrendChart
         timezone={timezone}
         today={today}
@@ -177,7 +198,7 @@ export function MetricsPanel({
         comparable={Boolean(check?.ok)}
         metric={sel.id}
         metricName={
-          labels?.[sel.id] ?? errorMetricLabel(sel.id, site) ?? screenLabel(sel.label, site)
+          shortLabels[sel.id] ?? errorMetricLabel(sel.id, site) ?? screenLabel(sel.label, site)
         }
         unit={sel.unit}
         currency={site.currency}
@@ -185,7 +206,11 @@ export function MetricsPanel({
         delta={deltaFor(sel.id)}
         annotations={notes}
         controls={
-          <AnnotationsButton siteId={site.id} period={period} today={today} notes={notes} />
+          // A leading ghost is pulled out by its padding, so when the header wraps on a phone
+          // "Notes" starts on the title's edge (right-aligned on one line, nothing moves).
+          <span className="-ml-2.5 flex">
+            <AnnotationsButton siteId={site.id} period={period} today={today} notes={notes} />
+          </span>
         }
       />
     </div>
@@ -193,45 +218,38 @@ export function MetricsPanel({
 }
 
 /**
- * U-07: what "Visitors" means without consent, in one muted line under the KPI strip (terminology.md
- * §5.5, never a badge): an app counts every launch, a website a visitor once per day over several
- * days. The share of consented visits says how much it matters; all consented hides the line.
+ * U-07: what "Visitors" means without consent (terminology.md §5.5, never a badge): an app counts
+ * every launch, a website a visitor once per day over several days. It goes in the Visitors ⓘ; only
+ * a mix of consented and anonymous visits (1–99 %) changes how to read the figure, and then it is one
+ * muted line under the strip (`inline`). All consented, or a single day: no note.
  */
-export function VisitorsNote({
-  query,
-  period,
-}: {
-  query: Pick<Query, 'site_ids' | 'timezone' | 'filters'>
-  period: { from: string; to: string }
-}) {
+export function useVisitorsNote(
+  query: Pick<Query, 'site_ids' | 'timezone' | 'filters'> | undefined,
+  period: { from: string; to: string },
+): { text?: string; inline: boolean } {
   const { site } = useSite()
   const app = isAppSite(site)
   const multiDay = period.from !== period.to
   const visits = useStats(
-    !app && multiDay
+    query && !app && multiDay
       ? { ...query, ...period, metrics: ['visits'], dimensions: ['consent'] }
       : undefined,
   )
-  if (!app && !multiDay) return null
+  if (!query || (!app && !multiDay)) return { inline: false }
   if (app)
-    return (
-      <p className="-mt-2 text-caption text-fg-muted">
-        {t('Without consent, every app launch counts as a new visitor.')}
-      </p>
-    )
+    return { text: t('Without consent, every app launch counts as a new visitor.'), inline: false }
   const rows = visits.data ? toRecords(visits.data) : []
   const total = rows.reduce((n, r) => n + Number(r.visits ?? 0), 0)
   const consented = Number(rows.find((r) => r.consent === 'consented')?.visits ?? 0)
   const share = total > 0 ? consented / total : undefined
-  if (share === 1) return null
-  return (
-    <p className="-mt-2 text-caption text-fg-muted">
-      {share === undefined
-        ? t('Without consent, a visitor is counted once per day.')
-        : t(
-            'Without consent, a visitor is counted once per day. {share} of visits in this period had consent.',
-            { share: formatPercent(share) },
-          )}
-    </p>
-  )
+  if (share === 1) return { inline: false }
+  if (share === undefined)
+    return { text: t('Without consent, a visitor is counted once per day.'), inline: false }
+  return {
+    text: t(
+      'Without consent, a visitor is counted once per day. {share} of visits in this period had consent.',
+      { share: formatPercent(share) },
+    ),
+    inline: share >= 0.01 && share <= 0.99,
+  }
 }

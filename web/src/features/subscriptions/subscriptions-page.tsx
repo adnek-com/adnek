@@ -62,7 +62,7 @@ export function SubscriptionsPage() {
           <Card>
             <EmptyState
               error
-              title={t("The subscription figures couldn't load.")}
+              title={t("The subscription figures couldn't load")}
               onRetry={() => now.refetch()}
               details={now.error.message}
             />

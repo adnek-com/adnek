@@ -84,7 +84,7 @@ export function BotsPage() {
           <Card>
             <EmptyState
               error
-              title={t("The bot figures couldn't load.")}
+              title={t("The bot figures couldn't load")}
               onRetry={() => now.refetch()}
               details={now.error.message}
             />

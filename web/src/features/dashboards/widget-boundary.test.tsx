@@ -22,7 +22,7 @@ describe('error boundaries never show exception text', () => {
         <Boom />
       </WidgetBoundary>,
     )
-    expect(screen.getByText("This widget couldn't load.")).toBeInTheDocument()
+    expect(screen.getByText("This widget couldn't load")).toBeInTheDocument()
     expect(screen.queryByText(/Cannot read properties/)).toBeNull()
     expect(log).toHaveBeenCalled()
     boom.fail = false
@@ -34,6 +34,7 @@ describe('error boundaries never show exception text', () => {
     const log = vi.spyOn(console, 'error').mockImplementation(() => {})
     const reset = vi.fn()
     render(<RootError error={new Error('secret stack detail')} reset={reset} />)
+    expect(screen.getByRole('main')).toBeInTheDocument()
     expect(screen.getByText("This page couldn't load")).toBeInTheDocument()
     expect(screen.queryByText(/secret stack detail/)).toBeNull()
     expect(log).toHaveBeenCalled()

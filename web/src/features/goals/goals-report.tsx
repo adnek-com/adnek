@@ -74,7 +74,7 @@ export function GoalsReport() {
           <Card>
             <EmptyState
               error
-              title={t("Goals couldn't load.")}
+              title={t("Goals couldn't load")}
               onRetry={() => goals.refetch()}
               details={goals.error.message}
             />

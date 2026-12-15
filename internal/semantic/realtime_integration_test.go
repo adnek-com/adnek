@@ -57,6 +57,7 @@ func TestIntegrationRealtime(t *testing.T) {
 		ev(1, 1, 4, 4, 40*time.Minute, event.TypePageview, "/old", "", ""),    // outside every window
 		ev(2, 1, 9, 9, time.Minute, event.TypePageview, "/foreign-org", "", ""),
 		ev(1, 2, 8, 8, time.Minute, event.TypePageview, "/other-site", "", ""),
+		ev(1, 1, 1, 1, 45*time.Second, event.TypeOrder, "/", "", "search"), // not a feed type: never in the feed
 	}
 	events[2].Country = "" // unknown
 	if err := db.WriteEvents(ctx, events); err != nil {

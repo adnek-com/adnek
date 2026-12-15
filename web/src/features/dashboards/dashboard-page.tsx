@@ -80,7 +80,7 @@ export function DashboardPage() {
     ) : (
       <EmptyState
         error
-        title={t("This dashboard couldn't load.")}
+        title={t("This dashboard couldn't load")}
         onRetry={() => q.refetch()}
         details={q.error.message}
         link={<BackToList />}

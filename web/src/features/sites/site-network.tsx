@@ -118,7 +118,7 @@ export function SiteNetwork({
               <EmptyState
                 error
                 className="px-0"
-                title={t('Traffic between own websites couldn’t load.')}
+                title={t('Traffic between own websites couldn’t load')}
                 onRetry={() => net.refetch()}
                 details={net.error.message}
               />
@@ -154,7 +154,7 @@ export function SiteNetwork({
               <EmptyState
                 error
                 className="px-0"
-                title={t('Traffic between own websites couldn’t load.')}
+                title={t('Traffic between own websites couldn’t load')}
                 onRetry={() => net.refetch()}
               />
             ) : target ? (
@@ -463,7 +463,7 @@ function SourcesFlow({
       <EmptyState
         error
         className="px-0"
-        title={t("Visitor sources couldn't load.")}
+        title={t("Visitor sources couldn't load")}
         onRetry={() => channels.refetch()}
         details={channels.error.message}
       />

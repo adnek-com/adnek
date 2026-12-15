@@ -82,7 +82,7 @@ export function ExperimentsPage() {
       <Card>
         <EmptyState
           error
-          title={t("Experiments couldn't load.")}
+          title={t("Experiments couldn't load")}
           onRetry={() => q.refetch()}
           details={q.error instanceof Error ? q.error.message : undefined}
         >
