@@ -87,6 +87,7 @@ func (e *Enricher) Enrich(r event.Raw) event.Event {
 		}
 		setCampaign(&ev, u.Query(), r) // campaign.go: utm_* > mtm_* > pk_* > Matomo _rcn/_rck
 	}
+	setInstallCampaign(&ev) // campaign.go: an install without a campaign URL takes the store referrer's
 	if r.Referrer != "" {
 		if u, err := url.Parse(r.Referrer); err == nil {
 			ev.ReferrerHost = normHost(u.Hostname())
