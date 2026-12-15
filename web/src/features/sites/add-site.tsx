@@ -12,7 +12,7 @@ import { toast } from '@/components/ui/toast'
 import { useCurrentOrg } from '@/features/iam/api'
 import { ApiError, api, unwrap, useSites } from '@/lib/api/client'
 import { type PresetId, scopeLabel } from '@/lib/features'
-import { t, tr } from '@/lib/i18n'
+import { t } from '@/lib/i18n'
 import { setLastSite } from '@/lib/last-site'
 import { usePageTitle } from '@/lib/page-title'
 import { appHosts, appSiteErrors } from '../app/app-model'
@@ -176,13 +176,6 @@ export function AddSite() {
           />
           <Card>
             <CardContent className="flex flex-col gap-5 pt-5">
-              {first && !app && (
-                <p className="text-body text-fg-muted">
-                  {t(
-                    'adnek counts visits without cookies. Add the website you want to measure; the next step gives you the snippet for its pages.',
-                  )}
-                </p>
-              )}
               {server && <Banner tone="danger">{server}</Banner>}
               <form ref={fields} noValidate onSubmit={submit} className="flex flex-col gap-4">
                 {!app && <PresetPicker value={preset} onChange={setPreset} />}
@@ -191,9 +184,7 @@ export function AddSite() {
                   <>
                     <Field
                       label={t('iOS bundle ID')}
-                      helper={t(
-                        'In Xcode under Target › General › Identity, e.g. com.example.shop.',
-                      )}
+                      helper={t('In Xcode under Target › General › Identity.')}
                       error={
                         conflict && appIds?.domain === ids.ios.trim()
                           ? t('{host} is already in this organization.', {
@@ -244,9 +235,7 @@ export function AddSite() {
                           ? t(
                               'The main domain, e.g. example.com: its subdomains count for this website too.',
                             )
-                          : t(
-                              'Where the website runs, e.g. shop.example.com. Pasting a URL works too.',
-                            )
+                          : t('Pasting a URL works too.')
                     }
                     error={
                       conflict
@@ -275,11 +264,7 @@ export function AddSite() {
                 {!app && !first && host && !shown.domain && (
                   <RelatedSiteHint host={host} orgId={org?.id} />
                 )}
-                <Field
-                  label={t('Name')}
-                  helper={t('Shown in the switcher and in reports.')}
-                  error={shown.name}
-                >
+                <Field label={t('Name')} error={shown.name}>
                   <Input
                     value={form.name}
                     onChange={(e) => set({ name: e.target.value })}
@@ -301,11 +286,7 @@ export function AddSite() {
                     emptyText={t('No time zone matches')}
                   />
                 </Field>
-                <Field
-                  label={t('Currency')}
-                  helper={t('For revenue values of goals and events.')}
-                  error={shown.currency}
-                >
+                <Field label={t('Currency')} error={shown.currency}>
                   <Combobox
                     label={t('Currency')}
                     value={form.currency}
@@ -343,40 +324,14 @@ export function AddSite() {
           <h2 id="add-site-next" className="text-headline text-fg">
             {t('What happens next')}
           </h2>
-          {app ? (
-            <>
-              <p>
-                {t(
-                  'You get the setup code for the adnek Flutter package: one dependency and a few lines in main.dart.',
-                )}
-              </p>
-              <p>
-                {t(
-                  "The app's Overview waits for the first screen view and confirms it within seconds.",
-                )}
-              </p>
-            </>
-          ) : (
-            <>
-              <p>
-                {tr(
-                  "You get a one-line snippet for the website's pages. Add it once, before the closing {tag}.",
-                  {
-                    tag: <code className="font-mono text-fg">&lt;/head&gt;</code>,
-                  },
-                )}
-              </p>
-              <p>
-                {t(
-                  "The website's Overview waits for the first pageview and confirms it within seconds.",
-                )}
-              </p>
-            </>
-          )}
           <p>
-            {t(
-              'You can change the name, time zone and currency later in Settings › General, and the features in Settings › Features.',
-            )}
+            {app
+              ? t(
+                  'You add the adnek SDK for Flutter, Android, iOS or React Native. The first screen view shows up within seconds.',
+                )
+              : t(
+                  "You get a one-line snippet for the website's pages. The first pageview shows up within seconds.",
+                )}
           </p>
         </aside>
       </div>

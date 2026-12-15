@@ -70,8 +70,8 @@ referrer: Google Play's, once on the first launch, and only its campaign paramet
 2. If the iOS and Android ids differ, add the second id under Settings › Privacy › Allowed hosts. Add the web
    host there too if you ship a Flutter web build. Both platforms then report into one app, and `platform` tells
    them apart.
-3. Add the SDK and initialise it with your instance URL and the app's id (`siteId`). The setup code is shown after Add app;
-   the API returns it too (`snippet` with `snippet_kind: "flutter"` from `createSite` and
+3. Add the SDK and initialise it with your instance URL and the app's id (`siteId`). After Add app, adnek shows the
+   Flutter setup code and links to all four SDK repositories (**View on GitHub ↗**); the API returns the code too (`snippet` with `snippet_kind: "flutter"` from `createSite` and
    `GET /api/v1/sites/{id}/tracking-host`):
 
    ```yaml

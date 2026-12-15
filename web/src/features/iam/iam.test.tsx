@@ -495,7 +495,7 @@ describe('API tokens', () => {
     ])
     expect(await screen.findByText('Laptop CLI')).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: 'API tokens' })).toBeInTheDocument()
-    expect(screen.getByText(/Personal tokens act as you/)).toBeInTheDocument()
+    expect(screen.getByText(/Tokens act as you/)).toBeInTheDocument()
     expect(screen.getByText(/Expires in/).parentElement).toHaveTextContent('6 days')
     expect(screen.getByText('Never')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Actions for Grafana' })).toBeInTheDocument()

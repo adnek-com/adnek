@@ -149,7 +149,7 @@ function DataExportForm({ org, saved }: { org: MeOrg; saved: DataExport }) {
     <FormPage
       title={t('Data export')}
       lede={t(
-        'Once a day, adnek writes the raw events and visits of every website and app to your S3-compatible bucket, one file each per UTC day. Warehouses and BI tools load them from there.',
+        'Once a day, adnek writes the raw events and visits of every website and app to your S3-compatible bucket.',
       )}
       banner={save.isError && <Banner tone="danger">{errorText(save.error)}</Banner>}
       aside={
@@ -165,38 +165,33 @@ function DataExportForm({ org, saved }: { org: MeOrg; saved: DataExport }) {
             ]}
           />
           <p className="text-callout text-fg-muted">
-            {t(
-              'Files are named {path}. A day is written again only if it failed; failed days are retried every hour for a week.',
-              { path: `${prefix}site=<id>/date=YYYY-MM-DD/events.ndjson.gz` },
-            )}
+            {t('Files are named {path}. Failed days are retried every hour for a week.', {
+              path: `${prefix}site=<id>/date=YYYY-MM-DD/events.ndjson.gz`,
+            })}
           </p>
         </Aside>
       }
     >
       <Group title={t('Destination')}>
-        <Row
-          label={t('Endpoint')}
-          htmlFor={`${id}-endpoint`}
-          description={t('e.g. https://s3.eu-central-1.amazonaws.com')}
-        >
-          <Input type="url" {...field('endpoint')} />
+        <Row label={t('Endpoint')} htmlFor={`${id}-endpoint`}>
+          <Input
+            type="url"
+            placeholder={t('e.g. https://s3.eu-central-1.amazonaws.com')}
+            {...field('endpoint')}
+          />
         </Row>
         <Row label={t('Bucket')} htmlFor={`${id}-bucket`}>
           <Input {...field('bucket')} />
         </Row>
-        <Row
-          label={t('Region')}
-          htmlFor={`${id}-region`}
-          description={t('Empty means us-east-1, which most S3-compatible services accept.')}
-        >
+        <Row label={t('Region')} htmlFor={`${id}-region`} description={t('Empty means us-east-1.')}>
           <Input {...field('region')} />
         </Row>
         <Row
           label={t('Prefix')}
           htmlFor={`${id}-prefix`}
-          description={t('Optional folder in the bucket, e.g. adnek')}
+          description={t('Optional folder in the bucket.')}
         >
-          <Input {...field('prefix')} />
+          <Input placeholder={t('e.g. adnek')} {...field('prefix')} />
         </Row>
         <Row label={t('Access key ID')} htmlFor={`${id}-access_key_id`}>
           <Input {...field('access_key_id')} />
@@ -221,16 +216,10 @@ function DataExportForm({ org, saved }: { org: MeOrg; saved: DataExport }) {
           />
         </Row>
       </Group>
-      <Group
-        title={t('Contents')}
-        footer={t(
-          'Without visitor IDs, events and visits still share a visit ID, so they can be joined.',
-        )}
-      >
+      <Group title={t('Contents')}>
         <SwitchRow
           id={`${id}-enabled`}
           label={t('Daily export')}
-          description={t('Off pauses the export; the settings stay.')}
           checked={form.enabled}
           onChange={(enabled) => set({ enabled })}
         />

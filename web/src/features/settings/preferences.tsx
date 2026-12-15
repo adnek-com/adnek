@@ -26,7 +26,6 @@ import {
   setThemePreference,
   type ThemePreference,
   useDensity,
-  useIsDark,
   useThemePreference,
 } from '@/lib/theme'
 import { cn } from '@/lib/utils'
@@ -58,15 +57,11 @@ export function PreferencesPane() {
   return (
     <FormPage
       title={t('Preferences')}
-      lede={t('Applies to this browser right away.')}
       aside={
         <Aside title={t('Preview with your format')}>
           <div className="rounded-lg border bg-card px-(--card-p) py-3">
             <FormatPreview />
           </div>
-          <p className="text-callout text-fg-muted">
-            {t('Motion and contrast follow your system settings.')}
-          </p>
         </Aside>
       }
     >
@@ -154,31 +149,13 @@ function ThemeTiles({ onChange }: { onChange: (label: string) => void }) {
 }
 
 function Appearance({ announce }: { announce: (msg: string) => void }) {
-  const theme = useThemePreference()
   const density = useDensity()
-  const dark = useIsDark()
   return (
     <Group id="appearance" title={t('Appearance')}>
       <Row label={t('Theme')} stacked>
         <ThemeTiles onChange={announce} />
-        <p className="text-callout text-fg-muted">
-          {theme === 'system'
-            ? dark
-              ? t(
-                  'Follows your system. Currently dark, because your operating system uses dark mode.',
-                )
-              : t(
-                  'Follows your system. Currently light, because your operating system uses light mode.',
-                )
-            : theme === 'dark'
-              ? t('Always dark, whatever your system uses.')
-              : t('Always light, whatever your system uses.')}
-        </p>
       </Row>
-      <Row
-        label={t('Density')}
-        description={t('Compact fits more table rows. Touch screens always keep 44 px targets.')}
-      >
+      <Row label={t('Density')}>
         <SegmentedControl<Density>
           label={t('Density')}
           value={density}
@@ -274,11 +251,7 @@ function Language() {
           options={UI_LANGUAGES.map((l) => ({ value: l, label: ownLanguageName(l) }))}
         />
       </Row>
-      <Row
-        label={t('Region format')}
-        description={t('Numbers, dates and the first day of the week.')}
-        htmlFor={`${id}-region`}
-      >
+      <Row label={t('Region format')} htmlFor={`${id}-region`}>
         <Select
           id={`${id}-region`}
           value={stored ?? 'auto'}

@@ -590,10 +590,7 @@ export function MembersPane() {
   return (
     <CollectionPage<Status>
       title={t('Members')}
-      lede={t(
-        'People in {name} and what they can see. Roles apply to every website and app unless access is limited to single ones.',
-        { name: org?.name ?? 'this organization' },
-      )}
+      lede={t('Roles apply to every website and app unless access is limited to single ones.')}
       action={inviteButton('primary')}
       search={{ value: query, onChange: setQuery, label: t('Find a person'), rows: all.length }}
       filter={
@@ -617,9 +614,7 @@ export function MembersPane() {
             }
           : undefined
       }
-      footnote={t(
-        'Role changes apply immediately and can be undone for 10 seconds. Disabling or removing a person signs them out everywhere.',
-      )}
+      footnote={t('Disabling or removing a person signs them out everywhere.')}
     >
       <p aria-live="polite" className="sr-only">
         {live}
@@ -2151,7 +2146,7 @@ function NumberRow({
 }: {
   id: string
   label: string
-  description: string
+  description?: string
   unit: string
   field: NumberKey
   value: number
@@ -2210,7 +2205,7 @@ function PolicySwitch({
 }: {
   id: string
   label: string
-  description: string
+  description?: string
   checked: boolean
   onChange: (v: boolean) => void
   readOnly: boolean
@@ -2283,9 +2278,7 @@ function PolicyForm({ org, saved }: { org: MeOrg; saved: Policy }) {
   return (
     <FormPage
       title={t('Security policies')}
-      lede={t('Rules for everyone in {name}. Changes apply to each member’s next request.', {
-        name: org.name,
-      })}
+      lede={t('Changes apply to each member’s next request.')}
       readOnly={readOnly}
       banner={error && <Banner tone="danger">{error}</Banner>}
       aside={
@@ -2299,12 +2292,6 @@ function PolicyForm({ org, saved }: { org: MeOrg; saved: Policy }) {
               ]}
             />
             <p className="text-callout text-fg-muted">
-              {without.length
-                ? t(
-                    '{count} members without 2-step verification would have to set it up at next sign-in when it is required.',
-                    { count: without.length },
-                  )
-                : t('Every member has 2-step verification.')}{' '}
               <Link to="/settings/$pane" params={{ pane: 'members' }} className="underline">
                 {t('See members')}
               </Link>
@@ -2360,7 +2347,6 @@ function PolicyForm({ org, saved }: { org: MeOrg; saved: Policy }) {
           id="policy-token-days"
           field="token_max_days"
           label={t('Longest token lifetime')}
-          description={t('New tokens can’t be valid for longer.')}
           unit={t('days')}
           value={tokens.form.token_max_days}
           onChange={(v) => tokens.set({ token_max_days: v })}
@@ -2369,7 +2355,6 @@ function PolicyForm({ org, saved }: { org: MeOrg; saved: Policy }) {
         <PolicySwitch
           id="policy-never"
           label={t('Allow tokens that never expire')}
-          description={t('Off is safer: expiring tokens limit the damage of a leak.')}
           checked={tokens.form.allow_non_expiring_tokens}
           onChange={(v) => tokens.set({ allow_non_expiring_tokens: v })}
           readOnly={readOnly}
