@@ -42,7 +42,7 @@ blockers.
 
 ## Proxy through your website
 
-Proxy two paths:
+Proxy the script and the endpoint:
 
 | Your website | → adnek |
 |---|---|
@@ -56,10 +56,13 @@ and point the tracker at the proxied endpoint (`data-api` is required here; with
 <script defer src="/stats/s.js" data-site="1" data-api="/stats/e"></script>
 ```
 
-With Web Vitals, content tracking or cross-domain linking also proxy `/stats/s-ext.js` → `/adnek-ext.js`: the tracker
-loads its extension from next to itself. With heatmaps proxy `/stats/s-hm.js` → `/adnek-hm.js` as well; with session recordings `/stats/s-rec.js` →
-`/adnek-rec.js` and `POST /stats/r` → `/api/rec` (the recorder posts next to `data-api`); with error tracking
-`/stats/s-errors.js` → `/adnek-errors.js`.
+The tracker loads its extensions from next to itself (`<name>-<extension>.js` for `<name>.js`), so the snippets below
+also proxy them: `/stats/s-ext.js` → `/adnek-ext.js` (Web Vitals, content tracking, form and media analytics,
+cross-domain linking, [consent mode](consent-managers.md#google-consent-mode-v2), debug mode), `/stats/s-hm.js` →
+`/adnek-hm.js` ([heatmaps](heatmaps.md)), `/stats/s-rec.js` → `/adnek-rec.js` ([session recordings](recordings.md))
+and `/stats/s-errors.js` → `/adnek-errors.js` ([error tracking](errors.md)). Without them those features fail
+silently: the extension request gets a `404` from your website. Session recordings also need `POST /stats/r` →
+`/api/rec` (the recorder posts next to `data-api`).
 
 **The visitor IP must survive the extra hop**, or every visitor looks like your proxy (one visitor id per user
 agent, wrong geo, IP exclusions useless). Your proxy appends the visitor IP to `X-Forwarded-For`; adnek walks that
@@ -86,8 +89,10 @@ Proxy the paths only; forward no cookie except adnek's opt-out cookie `adnek_ign
 ## nginx
 
 ```nginx
-location = /stats/s.js {
-    proxy_pass https://analytics.example.com/adnek.js;
+# The script and its extensions: s.js, s-ext.js, s-hm.js, s-rec.js, s-errors.js.
+location ~ ^/stats/s(-ext|-hm|-rec|-errors)?\.js$ {
+    rewrite ^/stats/s(.*)$ /adnek$1 break; # not in proxy_pass: a variable there needs a resolver
+    proxy_pass https://analytics.example.com;
     proxy_set_header Host analytics.example.com;
     proxy_ssl_server_name on;
     proxy_set_header Cookie "";
@@ -109,8 +114,10 @@ If nginx itself sits behind a load balancer, configure `set_real_ip_from` / `rea
 
 ```
 example.com {
-	handle /stats/s.js {
-		rewrite * /adnek.js
+	# The script and its extensions: s.js, s-ext.js, s-hm.js, s-rec.js, s-errors.js.
+	@script path_regexp script ^/stats/s(-ext|-hm|-rec|-errors)?\.js$
+	handle @script {
+		rewrite * /adnek{re.script.1}.js
 		reverse_proxy https://analytics.example.com {
 			header_up Host {upstream_hostport}
 		}
@@ -146,10 +153,12 @@ services:
       - ./dynamic.yml:/etc/traefik/dynamic.yml:ro
     labels:
       traefik.enable: "true"
-      traefik.http.routers.adnek-script.rule: Host(`example.com`) && Path(`/stats/s.js`)
+      # The script and its extensions: s.js, s-ext.js, s-hm.js, s-rec.js, s-errors.js ($$ is a $ in compose files).
+      traefik.http.routers.adnek-script.rule: Host(`example.com`) && PathRegexp(`^/stats/s(-ext|-hm|-rec|-errors)?\.js$$`)
       traefik.http.routers.adnek-script.middlewares: adnek-script-path
       traefik.http.routers.adnek-script.service: adnek@file
-      traefik.http.middlewares.adnek-script-path.replacepath.path: /adnek.js
+      traefik.http.middlewares.adnek-script-path.replacepathregex.regex: ^/stats/s(-ext|-hm|-rec|-errors)?\.js$$
+      traefik.http.middlewares.adnek-script-path.replacepathregex.replacement: /adnek$$1.js
       traefik.http.routers.adnek-event.rule: Host(`example.com`) && Path(`/stats/e`)
       traefik.http.routers.adnek-event.middlewares: adnek-event-path
       traefik.http.routers.adnek-event.service: adnek@file
@@ -179,7 +188,15 @@ Route `example.com/stats/*` to this Worker:
 ```js
 // Cloudflare Worker: first-party proxy for adnek.
 const ADNEK = 'https://analytics.example.com'
-const ROUTES = { '/stats/s.js': '/adnek.js', '/stats/e': '/api/event' }
+const ROUTES = {
+  '/stats/s.js': '/adnek.js',
+  '/stats/s-ext.js': '/adnek-ext.js',
+  '/stats/s-hm.js': '/adnek-hm.js',
+  '/stats/s-rec.js': '/adnek-rec.js',
+  '/stats/s-errors.js': '/adnek-errors.js',
+  '/stats/e': '/api/event',
+  '/stats/r': '/api/rec',
+}
 
 export default {
   async fetch(request) {
@@ -194,6 +211,8 @@ export default {
       const v = request.headers.get(h)
       if (v) headers.set(h, v)
     }
+    // User-Agent Client Hints (Sec-CH-UA, -Mobile, -Platform, …): device detection reads them from the request.
+    for (const [h, v] of request.headers) if (h.startsWith('sec-ch-ua')) headers.set(h, v)
     return fetch(ADNEK + target, {
       method: request.method,
       headers,
@@ -203,7 +222,9 @@ export default {
 }
 ```
 
-The Worker forwards `DNT` / `Sec-GPC` so the visitor's choice still applies, and it does not forward cookies.
+The Worker forwards `DNT` / `Sec-GPC` so the visitor's choice still applies, `Accept-Language` and the `Sec-CH-UA*`
+client hints for language and device detection, and it does not forward cookies. nginx, Caddy and Traefik forward
+these request headers by themselves.
 Cloudflare subrequests leave from Cloudflare's network, so trust Cloudflare's published ranges
 (<https://www.cloudflare.com/ips/>) in Caddy's `trusted_proxies` and in `ADNEK_TRUSTED_PROXIES`, or the
 `X-Forwarded-For` set here is ignored.
@@ -248,3 +269,8 @@ On 2026-12-10, against the production compose stack:
   the beacon (`202`). With the visitor address in the website's IP exclusion list each beacon was dropped as
   `reason="ip"` (4 of 4), while the same beacon sent from another address was accepted: `X-Forwarded-For` survives
   both hops. The test variants differed only in skipping certificate verification for Caddy's internal CA.
+
+On 2026-12-15 the extension routes and the client hints, against a stub upstream that echoed the request: the nginx
+(1.31), Caddy (2) and Traefik (v3, the labels in a compose file) snippets as containers and the Worker under Node 24
+mapped `/stats/s.js`, `s-ext.js`, `s-hm.js`, `s-rec.js` and `s-errors.js` to the matching `/adnek*.js` and answered
+`404` for other names; `Sec-CH-UA-Platform`, and on the beacon `X-Forwarded-For`, reached the upstream through each.

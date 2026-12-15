@@ -23,6 +23,22 @@ breaking changes; they are listed under **Changed** or **Removed** with what to 
   amounts (Postgres migration 00124).
 - **Play install referrer**: `app_install` takes the campaign of `props.install_referrer` (sent by the Android SDK from
   Google Play's install referrer) when its URL has none; Play's organic default counts as no campaign.
+- **URL rewrite rules** (Settings › Privacy › URL rewriting, [docs/privacy-and-compliance.md](docs/privacy-and-compliance.md#privacy-defaults)):
+  up to 20 ordered rules per website or app, each an RE2 regular expression and a replacement (`^/workouts/\d+` →
+  `/workouts/:id`), applied by the collector to page URLs (and so paths), referrers and link targets before storage,
+  after the removed query parameters, so ids and names in paths never reach ClickHouse. The editor previews an example
+  URL live. REST: `url_rules` on `GET`/`PATCH /api/v1/sites/{id}/privacy`; MCP `update_privacy` appends rules after a
+  confirmation (T1, less detail stored) and refuses removing, editing or reordering them (only a person can, in the web
+  UI); `get_site_state` lists them. Postgres migration 00125.
+- **Sticky properties and content groups** ([docs/tracking/README.md](docs/tracking/README.md#sticky-properties-and-content-groups)):
+  `adnek('set', props, { scope: 'visit' | 'page' })` (npm: `set()`) merges props into every later request of the page,
+  pageviews included; page scope ends when the URL changes, `null` clears a prop, a request's own props win. The prop
+  `group` with page scope is a content group: Pages › Content groups breaks pageviews and visitors down by it.
+  `adnek.js` grows by about 80 bytes gzipped (budget 3712 B).
+- **Google Consent Mode v2** ([docs/tracking/consent-managers.md](docs/tracking/consent-managers.md#google-consent-mode-v2)):
+  `data-consent-mode="gcm"` (npm: `consentMode: 'gcm'`) makes the tracker follow `analytics_storage` of
+  `gtag('consent', 'update', …)` in the `dataLayer`, before and after it loaded; `default` is ignored. It loads
+  `adnek-ext.js` (budget 3840 B).
 - **Charts, exports and the chart app over MCP** ([docs/api-and-mcp.md](docs/api-and-mcp.md#charts-exports-and-the-chart-app)):
   `render_chart` draws a query on the server as a PNG and an SVG (line, area, bar, stacked bar, pie, donut, table, key
   figures; light or dark) in the web UI's chart style, with the query's permissions, restrictions and audit; it is
@@ -558,6 +574,9 @@ breaking changes; they are listed under **Changed** or **Removed** with what to 
   The trash there has a new **Delete permanently** (typed name, sign-in at most 10 minutes old, audited as
   `site.deleted`). `DELETE /api/v1/sites/{id}` now also takes a site in the trash, and still deletes a site that is not
   in the trash at once.
+- **API**: `all` on websites, apps and groups is always present (`false` for every site but the automatic group), and
+  `enabled` of `PUT …/service-accounts/{id}/write-without-confirmation` is required instead of defaulting to `false`
+  when omitted.
 - **Server properties** (breaking for custom properties whose key starts with `srv_`): only events sent with an ingest
   token may carry them, as embed profiles filter on them; `POST /api/v1/ingest/events` answers `400` for them with a
   publishable key or without a credential, and the other tracking endpoints drop them
@@ -1016,6 +1035,9 @@ breaking changes; they are listed under **Changed** or **Removed** with what to 
 For installations that follow `develop` (rolling builds); the migrations run on start or in the migration hook as
 usual, nothing to do by hand.
 
+- **Postgres 00124** (`url_rules`): adds `sites.url_rules` (jsonb, default `[]`, at most 20 entries); no data is
+  touched. Pods of the previous version ignore it and store URLs unrewritten until they are replaced. The down
+  migration drops the column.
 - **Postgres 00123** (`oauth_grant_aal_from_idp`): adds `oauth_grants.aal_from_idp` (default false); no data is
   touched. Pods of the previous version ignore it (an ID-JAG token then counts as two-step verified only when the member
   has a second factor in adnek). The down migration drops the column.
@@ -1141,6 +1163,10 @@ Check these before the next `helm upgrade`; the first four can stop a render tha
 
 ### Documentation
 
+- **First-party proxies** ([docs/tracking/first-party.md](docs/tracking/first-party.md)): the nginx, Caddy, Traefik and
+  Cloudflare Worker snippets also proxy the tracker's extensions (`s-ext.js`, `s-hm.js`, `s-rec.js`, `s-errors.js`),
+  without which Web Vitals, content tracking, consent mode and the other extensions failed silently behind a proxy;
+  the Worker forwards the `Sec-CH-UA*` client hints.
 - New [GitOps guide](docs/install/gitops.md) (Argo CD and Flux): sync waves and retries, why the migration hook runs
   as PreSync on every sync and how to avoid the first-sync deadlock, the keys of the Secret, what the `lookup` checks
   skip, protecting databases from deletion, and the first administrator without `kubectl exec`.
