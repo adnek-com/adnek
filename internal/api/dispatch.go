@@ -4,8 +4,13 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"net/http"
 	"strings"
+	"sync"
+
+	"github.com/danielgtaylor/huma/v2"
 
 	"github.com/adnek-com/adnek/internal/authz"
 	"github.com/adnek-com/adnek/internal/iam"
@@ -87,6 +92,68 @@ func Dispatch(ctx context.Context, h http.Handler, p authz.Principal, client iam
 	w := &recorder{header: http.Header{}, status: http.StatusOK}
 	h.ServeHTTP(w, r)
 	return Dispatched{Status: w.status, Body: bytes.TrimSpace(w.body.Bytes())}, nil
+}
+
+// spec is the API description planned requests are checked against (ValidateRequest), built once.
+var spec = sync.OnceValue(func() *huma.OpenAPI { return Register(http.NewServeMux(), Options{}).OpenAPI() })
+
+// ValidateRequest checks body against the request schema of the /api/v1 operation that serves method and path: the
+// checks the API applies before its handler runs (types, required fields, enums, lengths, patterns), without running
+// it. What only the handler checks (references to other objects, uniqueness such as a goal name per site) is not
+// covered; that fails when the request runs.
+func ValidateRequest(method, path string, body json.RawMessage) error {
+	oapi := spec()
+	op := operation(oapi, method, path)
+	if op == nil {
+		return fmt.Errorf("no API operation %s %s", method, path)
+	}
+	if op.RequestBody == nil || op.RequestBody.Content["application/json"] == nil || len(body) == 0 {
+		return nil
+	}
+	var v any
+	if err := json.Unmarshal(body, &v); err != nil {
+		return fmt.Errorf("invalid request body: %w", err)
+	}
+	res := &huma.ValidateResult{}
+	huma.Validate(oapi.Components.Schemas, op.RequestBody.Content["application/json"].Schema, huma.NewPathBuffer(make([]byte, 0, 64), 0),
+		huma.ModeWriteToServer, v, res)
+	if len(res.Errors) == 0 {
+		return nil
+	}
+	msgs := make([]string, len(res.Errors))
+	for i, e := range res.Errors {
+		msgs[i] = e.Error()
+		if d := (*huma.ErrorDetail)(nil); errors.As(e, &d) && d.Location != "" {
+			msgs[i] = d.Location + ": " + d.Message
+		}
+	}
+	return errors.New("invalid: " + strings.Join(msgs, "; "))
+}
+
+// operation finds the operation of oapi that serves method and path ({name} matches one path segment).
+func operation(oapi *huma.OpenAPI, method, path string) *huma.Operation {
+	want := strings.Split(path, "/")
+	for tmpl, item := range oapi.Paths {
+		got := strings.Split(tmpl, "/")
+		if len(got) != len(want) {
+			continue
+		}
+		match := true
+		for i, seg := range got {
+			if seg != want[i] && !(strings.HasPrefix(seg, "{") && want[i] != "") {
+				match = false
+				break
+			}
+		}
+		if !match {
+			continue
+		}
+		if op := map[string]*huma.Operation{http.MethodGet: item.Get, http.MethodPost: item.Post, http.MethodPut: item.Put,
+			http.MethodPatch: item.Patch, http.MethodDelete: item.Delete}[method]; op != nil {
+			return op
+		}
+	}
+	return nil
 }
 
 // recorder is the ResponseWriter of a dispatched call.

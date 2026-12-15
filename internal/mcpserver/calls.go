@@ -51,6 +51,7 @@ func withClient(ctx context.Context, ti *mcpauth.TokenInfo) context.Context {
 type callNote struct {
 	rows   int
 	denied bool
+	failed bool // a result that reports a failure without a tool error: a plan that stopped part-way
 }
 
 // deniedError is a tool error that refuses access (role, scope, site, policy): outcome denied in the audit.
@@ -68,6 +69,9 @@ func noteCall(ctx context.Context, out any, err error) {
 	n.denied = errors.As(err, &d)
 	if err == nil {
 		n.rows = rowCount(out)
+	}
+	if w, ok := out.(WriteResult); ok && w.Status == "failed" {
+		n.failed = true
 	}
 }
 
@@ -107,7 +111,7 @@ func (t tools) auditCalls(next mcp.MethodHandler) mcp.MethodHandler {
 		ctx, _ = semantic.WithCost(ctx) // what the call's ClickHouse queries read, for toolCalled
 		res, err := next(context.WithValue(ctx, callKey{}, note), method, req)
 		outcome := audit.Success
-		if tr, ok := res.(*mcp.CallToolResult); err != nil || (ok && tr.IsError) {
+		if tr, ok := res.(*mcp.CallToolResult); err != nil || note.failed || (ok && tr.IsError) {
 			outcome = audit.Failure
 		}
 		if note.denied {

@@ -413,7 +413,7 @@ func TestCallLimitsAtomic(t *testing.T) {
 	var wg sync.WaitGroup
 	for range 40 {
 		wg.Go(func() {
-			if c.take(p, false, now) == nil {
+			if c.take(p, 0, now) == nil {
 				passed.Add(1)
 			}
 		})
@@ -426,7 +426,7 @@ func TestCallLimitsAtomic(t *testing.T) {
 		t.Errorf("usage = %+v: the refused calls used up per_day", u)
 	}
 	p.Cred.Restrictions.Limits.PerMin = 3 // lowered: the calls counted so far still count
-	if err := c.take(p, false, now); err == nil {
+	if err := c.take(p, 0, now); err == nil {
 		t.Error("a lowered limit reset the count")
 	}
 }

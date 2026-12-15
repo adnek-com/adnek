@@ -2,7 +2,9 @@ package mcpserver
 
 import (
 	"context"
+	"encoding/json"
 	"reflect"
+	"slices"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
@@ -71,11 +73,43 @@ type ToolSpec struct {
 	Redact []string
 	// Offered reports whether the server has the tool's dependencies; nil: always.
 	Offered func(Options) bool
-	bind    binder
+	// anyOf (apply_config_plan, set in init): the tool is usable with any of these permissions instead of Perm alone;
+	// each change it makes still needs its own.
+	anyOf []authz.Permission
+	bind  binder
 }
 
 // write reports whether the tool changes data.
 func (s *ToolSpec) write() bool { return !s.Annotations.ReadOnlyHint }
+
+// perms are the permissions that make the tool usable (tools/list, get_access): Perm, or any of anyOf.
+func (s *ToolSpec) perms() []authz.Permission {
+	if s.anyOf != nil {
+		return s.anyOf
+	}
+	return []authz.Permission{s.Perm}
+}
+
+// needs are the permissions a call of s with args needs: Perm, or for apply_config_plan those of its changes (the
+// OAuth step-up asks for them).
+func (s *ToolSpec) needs(args json.RawMessage) []authz.Permission {
+	if s.anyOf == nil {
+		return []authz.Permission{s.Perm}
+	}
+	var in struct {
+		Plan []struct {
+			Tool string `json:"tool"`
+		} `json:"plan"`
+	}
+	_ = json.Unmarshal(args, &in) // invalid arguments fail in the tool
+	var out []authz.Permission
+	for _, st := range in.Plan {
+		if c := specs[st.Tool]; planTool(c) && !slices.Contains(out, c.Perm) {
+			out = append(out, c.Perm)
+		}
+	}
+	return out
+}
 
 // binder registers a typed handler; In and Out give the input and output JSON schemas (inferred by the SDK).
 type binder struct {
@@ -191,6 +225,11 @@ var registry = []*ToolSpec{
 		Class: ClassAggregate, Toolset: ToolsetReporting, Annotations: readOnly,
 		Untrusted: []string{"name", "description"}, Trusted: []string{"reports.definition", "reports.visibility"},
 		Offered: func(o Options) bool { return o.Explore != nil }, bind: bind(tools.listReports)},
+	{Name: "run_saved_report", Title: "Run a saved report", Description: runSavedReportDescription, Perm: authz.StatsRead,
+		Class: ClassAggregate, Toolset: ToolsetReporting, Annotations: readOnly, Phase: "P2",
+		// Rows are untyped: query marks every string column itself.
+		Trusted: []string{"columns", "rows", "totals", "comparison", "next_cursor"},
+		Offered: func(o Options) bool { return o.Explore != nil }, bind: bind(tools.runSavedReport)},
 	{Name: "list_annotations", Title: "List annotations", Description: annotationsToolDescription, Perm: authz.StatsRead,
 		Class: ClassAggregate, Toolset: ToolsetReporting, Annotations: readOnly,
 		Untrusted: []string{"note", "author"}, Trusted: []string{"day", "end_day", "visibility"},
@@ -410,8 +449,8 @@ var registry = []*ToolSpec{
 		Class: ClassAggregate, Toolset: ToolsetTracking, Tier: T2, Annotations: deletes, Phase: "P2",
 		Trusted: writeResultTrusted, Untrusted: writeResultUntrusted,
 		Offered: writable, bind: bindWrite(planRevokeKey)},
-	// One plan of the changes above: its Perm gates the tool, each change still needs its own (planConfig); the tier
-	// is the highest of the plan.
+	// One plan of the changes above: any of their permissions makes it usable (anyOf, set in init), each change still
+	// needs its own (planConfig); the tier is the highest of the plan.
 	{Name: "apply_config_plan", Title: "Apply a configuration plan", Description: applyPlanDescription, Perm: authz.GoalsWrite,
 		Class: ClassAggregate, Toolset: ToolsetConfig, Tier: T1, Annotations: overwrites, Phase: "P2",
 		Trusted: writeResultTrusted, Untrusted: writeResultUntrusted,
@@ -432,8 +471,8 @@ var registry = []*ToolSpec{
 		Offered: writable, bind: bind(tools.propose)},
 	{Name: "get_approval", Title: "Status of an approval", Description: getApprovalDescription, Perm: authz.OrgRead,
 		Class: ClassAggregate, Toolset: ToolsetAgent, Annotations: readOnly, Phase: "P2",
-		Trusted:   []string{"id", "kind", "status", "approval_url", "changes.action", "changes.object"},
-		Untrusted: []string{"title", "changes.label", "changes.fields", "results", "error"},
+		Trusted:   []string{"id", "kind", "status", "approval_url", "changes.action", "changes.object", "items.tool", "items.status"},
+		Untrusted: []string{"title", "changes.label", "changes.fields", "items.result", "items.error", "error"},
 		Offered:   writable, bind: bind(tools.getApproval)},
 }
 
@@ -449,6 +488,12 @@ func init() {
 		m[s.Name] = s
 	}
 	specs = m
+	plan := m["apply_config_plan"] // usable with the permission of any change it may make
+	for _, s := range registry {
+		if planTool(s) && !slices.Contains(plan.anyOf, s.Perm) {
+			plan.anyOf = append(plan.anyOf, s.Perm)
+		}
+	}
 }
 
 // addTools registers every tool the options support.

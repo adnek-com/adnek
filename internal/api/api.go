@@ -14,6 +14,7 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/danielgtaylor/huma/v2/adapters/humago"
 
+	"github.com/adnek-com/adnek/internal/approval"
 	"github.com/adnek-com/adnek/internal/audit"
 	"github.com/adnek-com/adnek/internal/auth"
 	"github.com/adnek-com/adnek/internal/authz"
@@ -185,6 +186,10 @@ type Options struct {
 	// the profile endpoints answer 503; without a key minting does.
 	EmbedProfiles EmbedProfileStore
 	EmbedKey      []byte
+	// Replan plans an approved MCP change again when it is approved (mcpserver.Replanner): run is the approver with
+	// the requester as Agent. Errors wrapping approval.ErrStale: the change no longer plans (it is marked stale); other
+	// errors: the requester's restrictions rule it out now. nil: approving changes answers 503.
+	Replan func(ctx context.Context, run authz.Principal, c approval.Change) (approval.Change, error)
 }
 
 // activityTTL bounds how stale first/last event times in site listings may be.

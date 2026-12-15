@@ -1,6 +1,7 @@
 package mcpserver
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"log/slog"
@@ -71,8 +72,50 @@ Returns the metric total of both periods and, per dimension, the values with the
 Use it first when asked why traffic or conversions went up or down, then drill in with query. Metric: a count or currency metric (default visitors). Example: {"site_id":1,"from":"2026-03-01","to":"2026-03-07","timezone":"Europe/Berlin","metric":"visits"}` + untrustedNote
 	annotationsToolDescription = "List the annotations (dated notes such as deploys, campaigns or outages) of a site that overlap from-to: id, day, end_day (ranges), note, author, visibility. Check them before explaining a change in the numbers."
 	reportsToolDescription     = "List the saved Explorer reports of a site (shared ones and the token owner's): name, description and definition " +
-		"(metrics, dimensions, interval, filter in Matomo segment syntax, sort, limit, chart, pinned period). Run one by passing its definition to query."
+		"(metrics, dimensions, interval, filter in Matomo segment syntax, sort, limit, chart, pinned period). Run one with run_saved_report."
+	runSavedReportDescription = "Run a saved Explorer report (id from list_reports) of a site for a period: its metrics, dimensions, interval, " +
+		"filter, sort and row limit, with your own access (sites, data classes, longest period). from and to are required (a pinned " +
+		"period of the report is not applied); timezone defaults to the site's; compare_from/compare_to add a comparison period. " +
+		"Returns the result as query does, with next_cursor for more rows (repeat the call with the same arguments plus cursor)." + untrustedNote
 )
+
+// RunReportInput is the argument of run_saved_report.
+type RunReportInput struct {
+	SiteID      uint32 `json:"site_id" jsonschema:"The website, app or group the report is listed on (site_id from list_sites)."`
+	ID          int64  `json:"id" jsonschema:"The saved report (id from list_reports)."`
+	From        string `json:"from" jsonschema:"First day, YYYY-MM-DD, inclusive."`
+	To          string `json:"to" jsonschema:"Last day, YYYY-MM-DD, inclusive."`
+	Timezone    string `json:"timezone,omitempty" jsonschema:"IANA time zone of day boundaries and time buckets; default: the site's."`
+	CompareFrom string `json:"compare_from,omitempty" jsonschema:"Optional first day of a comparison period, YYYY-MM-DD (with compare_to)."`
+	CompareTo   string `json:"compare_to,omitempty" jsonschema:"Optional last day of the comparison period, inclusive."`
+	Cursor      string `json:"cursor,omitempty" jsonschema:"next_cursor of the previous page: repeat the call with the same arguments plus cursor for the next rows."`
+}
+
+// runSavedReport runs a saved report as a query of the caller (query: sites, groups, classes, periods, audit, untrusted
+// marking all apply as they do for query).
+func (t tools) runSavedReport(ctx context.Context, req *mcp.CallToolRequest, in RunReportInput) (*mcp.CallToolResult, QueryOutput, error) {
+	p, list, err := t.sites(ctx, req, authz.StatsRead, in.SiteID)
+	if err != nil {
+		return nil, QueryOutput{}, err
+	}
+	r, err := t.reportOf(ctx, p, list[0], in.ID)
+	if err != nil {
+		return nil, QueryOutput{}, err
+	}
+	def := r.Definition
+	q := semantic.Query{SiteIDs: []uint32{in.SiteID}, From: in.From, To: in.To, Timezone: cmp.Or(in.Timezone, list[0].Timezone),
+		Metrics: def.Metrics, Dimensions: def.Dimensions, Interval: def.Interval, Limit: cmp.Or(def.Limit, 50),
+		CompareFrom: in.CompareFrom, CompareTo: in.CompareTo}
+	if def.Filter != "" {
+		if q.Filters, err = t.o.Catalog.ParseSegment(def.Filter); err != nil {
+			return nil, QueryOutput{}, errors.New("the report's filter is not valid any more: " + err.Error())
+		}
+	}
+	if def.SortField != "" {
+		q.Sort = []semantic.Sort{{Field: def.SortField, Desc: def.SortDesc}}
+	}
+	return t.query(ctx, req, QueryInput{Query: q, Cursor: in.Cursor})
+}
 
 // expand replaces groups in list by their members (api.ExpandGroups); expanded results are aggregates only.
 func (t tools) expand(ctx context.Context, p authz.Principal, list []sites.Site) ([]sites.Site, bool, error) {

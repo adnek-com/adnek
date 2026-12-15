@@ -70,14 +70,14 @@ type Approval struct {
 	ID          string              `json:"id"`
 	OrgID       uint32              `json:"org_id"`
 	Kind        string              `json:"kind" enum:"change,proposal"`
-	Status      string              `json:"status" enum:"open,approved,denied,expired,failed"`
+	Status      string              `json:"status" enum:"open,approved,denied,expired,failed,stale" doc:"stale: what a change would change was changed since it was requested; nothing ran."`
 	Requester   ApprovalRequester   `json:"requester"`
 	Title       string              `json:"title" doc:"Untrusted for proposals: written by the agent."`
 	Rationale   string              `json:"rationale" doc:"Untrusted text written by the agent or client; shown as plain text."`
 	Evidence    []approval.Evidence `json:"evidence" nullable:"false" doc:"Untrusted references the agent gave (tool calls, notes)."`
 	Changes     []ApprovalChange    `json:"changes" nullable:"false"`
 	Destructive bool                `json:"destructive" doc:"A change deletes something: approving needs a fresh sign-in."`
-	Result      json.RawMessage     `json:"result,omitempty" doc:"After approval: the API responses of the changes, in order."`
+	Result      json.RawMessage     `json:"result,omitempty" doc:"After approval: the outcome of each change, in order: {tool, status (done, failed or not_run), result (the API response), error}."`
 	Error       string              `json:"error,omitempty"`
 	CreatedAt   time.Time           `json:"created_at"`
 	ExpiresAt   time.Time           `json:"expires_at"`
@@ -128,7 +128,8 @@ type WriteWithoutConfirmationOutput struct {
 const approvalsDescription = "MCP changes that need a human (MCP concept: tier T2, and T1 under write_mode propose) and " +
 	"agents' proposals wait here until the person they wait for approves or denies them: the user of an OAuth grant or " +
 	"personal token, the supervisor or an owner for a service account. Approving runs the changes at once with the " +
-	"rights of both the approver and the requester; deletions need a recent sign-in. Open approvals expire (10 minutes " +
+	"rights of both the approver and the requester, after planning each again: one that would now change something else " +
+	"(changed since it was requested) is marked stale and nothing runs. Deletions need a recent sign-in. Open approvals expire (10 minutes " +
 	"for people in a chat, 24 hours for service accounts, 7 days for proposals)."
 
 func registerApprovals(api huma.API, h *handlers) {
@@ -205,8 +206,9 @@ func registerApprovals(api huma.API, h *handlers) {
 
 	huma.Register(api, op(huma.Operation{
 		OperationID: "approveApproval", Method: http.MethodPost, Path: "/api/v1/approvals/{id}/approve",
-		Summary: "Approve and run", Description: "Runs the changes now and returns the approval with their results (status " +
-			"approved) or the first error (status failed). 401 reauth_required for deletions without a recent sign-in. " +
+		Summary: "Approve and run", Description: "Runs the changes now and returns the approval with the outcome of each (status " +
+			"approved) or the first error (status failed). 401 reauth_required for deletions without a recent sign-in; 409 stale when a " +
+			"change no longer plans as requested (the approval is closed), agent_unsupervised or requester_gone. " +
 			approvalsDescription, Tags: []string{"approvals"},
 	}, permAccount, true), func(ctx context.Context, in *ApprovalInput) (*ApprovalOutput, error) {
 		p, a, err := h.findApproval(ctx, in.ID)
@@ -357,14 +359,17 @@ func (h *handlers) approve(ctx context.Context, p authz.Principal, a approval.Ap
 	if a.Destructive && time.Since(p.AuthTime) > authz.StepUpMaxAge { // deletions: a fresh sign-in (concept §6.7)
 		return a, decisionError(authz.Decision{Outcome: authz.ReauthRequired, Reason: authz.ReasonReauth, Method: "any"})
 	}
-	if h.o.Requesters == nil {
+	if h.o.Requesters == nil || len(a.Changes) > 0 && h.o.Replan == nil {
 		return a, huma.Error503ServiceUnavailable("approvals are not available")
 	}
 	req, err := h.o.Requesters.Requester(ctx, a.OrgID, a.CredType, a.CredID)
-	if errors.Is(err, iam.ErrUnauthenticated) {
+	switch {
+	case errors.Is(err, iam.ErrAgentUnsupervised):
+		return a, problem(http.StatusConflict, "agent_unsupervised", "the agent that asked for this is suspended because it has no "+
+			"supervisor: assign one under Settings › AI access to approve it, or deny it")
+	case errors.Is(err, iam.ErrUnauthenticated):
 		return a, problem(http.StatusConflict, "requester_gone", "the connection that asked for this was revoked or expired; deny it")
-	}
-	if err != nil {
+	case err != nil:
 		slog.ErrorContext(ctx, "load approval requester", "err", err)
 		return a, huma.Error500InternalServerError("could not load the requester")
 	}
@@ -384,44 +389,89 @@ func (h *handlers) approve(ctx context.Context, p authz.Principal, a approval.Ap
 			return a, problem(http.StatusForbidden, d.Reason, who+" may not "+c.Tool+" ("+string(c.Perm)+"); deny it")
 		}
 	}
+	// Every change is planned again, now, as both: it runs only if it still changes exactly what the approver sees.
+	// A change made in between (an excluded parameter, a goal edited in the UI) would otherwise be overwritten by the
+	// complete list or object the change was planned with.
+	changes := make([]approval.Change, len(a.Changes))
+	for i, c := range a.Changes {
+		fresh, err := h.o.Replan(ctx, run, c)
+		switch {
+		case errors.Is(err, approval.ErrStale):
+			return h.stale(ctx, a, p, c.Tool+": "+strings.TrimPrefix(err.Error(), approval.ErrStale.Error()+": "))
+		case err != nil: // the requester's restrictions rule it out now
+			return a, problem(http.StatusForbidden, authz.ReasonPolicy, err.Error()+"; deny it")
+		case !approval.SameDiff(fresh.Diff, c.Diff):
+			return h.stale(ctx, a, p, c.Tool+": what it would change was changed")
+		}
+		changes[i] = fresh
+	}
 	if a, err = h.o.Approvals.DecideApproval(ctx, a.OrgID, a.ID, approval.Approved, p.UserID); err != nil {
 		return a, approvalError(ctx, err)
 	}
-	var results []json.RawMessage
-	var failure string
-	for _, c := range a.Changes {
-		for _, rq := range c.Requests {
-			d, err := Dispatch(ctx, h.self, run, client(ctx), rq.Method, rq.Path, rq.Body)
-			switch {
-			case err != nil:
-				failure = c.Tool + ": " + err.Error()
-			case !d.OK():
-				failure = c.Tool + ": " + d.Problem()
-			default:
-				body := d.Body
-				if len(body) == 0 {
-					body = json.RawMessage(`null`)
-				}
-				results = append(results, body)
-			}
-			if failure != "" {
-				break
-			}
-		}
-		if failure != "" {
-			break
-		}
-	}
+	ctx = context.WithoutCancel(ctx) // decided: the changes run to the end even if the browser goes away
+	items, failure := h.runChanges(ctx, run, changes)
 	a.Status, a.Error = approval.Approved, failure
 	if failure != "" {
 		a.Status = approval.Failed
 	}
-	a.Result, _ = json.Marshal(results)
+	a.Result, _ = json.Marshal(items)
 	if err := h.o.Approvals.FinishApproval(ctx, a.OrgID, a.ID, a.Status, a.Result, truncate(failure, 1000)); err != nil {
 		slog.ErrorContext(ctx, "finish approval", "err", err)
 	}
 	h.auditApproval(ctx, a, "approval.granted", map[string]any{"outcome": a.Status, "error": failure})
 	return a, nil
+}
+
+// runChanges runs approved changes in order as run and stops at the first failure: one item per change (done,
+// failed or not_run, as apply_config_plan reports them) and the failure's text. A change of several requests that
+// fails part-way says which ran (approval.Change.Partly).
+func (h *handlers) runChanges(ctx context.Context, run authz.Principal, changes []approval.Change) ([]approval.Item, string) {
+	items := make([]approval.Item, len(changes))
+	failure := ""
+	for i, c := range changes {
+		items[i] = approval.Item{Tool: c.Tool, Status: approval.ItemNotRun}
+		if failure != "" {
+			continue
+		}
+		var last json.RawMessage
+		for j, rq := range c.Requests {
+			d, err := Dispatch(ctx, h.self, run, client(ctx), rq.Method, rq.Path, rq.Body)
+			msg := ""
+			switch {
+			case err != nil:
+				msg = err.Error()
+			case !d.OK():
+				msg = d.Problem()
+			}
+			if msg != "" {
+				items[i].Status, items[i].Error = approval.ItemFailed, c.Partly(j, msg)
+				failure = c.Tool + ": " + items[i].Error
+				break
+			}
+			last = d.Body
+		}
+		if failure == "" {
+			items[i].Status = approval.ItemDone
+			if len(last) > 0 {
+				_ = json.Unmarshal(last, &items[i].Result)
+			}
+		}
+	}
+	return items, failure
+}
+
+// stale closes approval a as stale (nothing ran; the requester can ask again) and answers 409 with why.
+func (h *handlers) stale(ctx context.Context, a approval.Approval, p authz.Principal, why string) (approval.Approval, error) {
+	a, err := h.o.Approvals.DecideApproval(ctx, a.OrgID, a.ID, approval.Stale, p.UserID)
+	if err != nil {
+		return a, approvalError(ctx, err)
+	}
+	a.Error = truncate(why, 1000)
+	if err := h.o.Approvals.FinishApproval(ctx, a.OrgID, a.ID, approval.Stale, nil, a.Error); err != nil {
+		slog.ErrorContext(ctx, "finish approval", "err", err)
+	}
+	h.auditApproval(ctx, a, "approval.stale", map[string]any{"error": a.Error})
+	return a, problem(http.StatusConflict, "stale", "This changed since it was requested, so nothing ran ("+why+"). The requester can ask again.")
 }
 
 func truncate(s string, n int) string {

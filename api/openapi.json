@@ -812,15 +812,17 @@
             "$ref": "#/components/schemas/ApprovalRequester"
           },
           "result": {
-            "description": "After approval: the API responses of the changes, in order."
+            "description": "After approval: the outcome of each change, in order: {tool, status (done, failed or not_run), result (the API response), error}."
           },
           "status": {
+            "description": "stale: what a change would change was changed since it was requested; nothing ran.",
             "enum": [
               "open",
               "approved",
               "denied",
               "expired",
-              "failed"
+              "failed",
+              "stale"
             ],
             "type": "string"
           },
@@ -13930,7 +13932,7 @@
     },
     "/api/v1/approvals/{id}": {
       "get": {
-        "description": "For the approval page (/approve/\u003cid\u003e): visible to the person it waits for and to owners and admins (tokens:manage). MCP changes that need a human (MCP concept: tier T2, and T1 under write_mode propose) and agents' proposals wait here until the person they wait for approves or denies them: the user of an OAuth grant or personal token, the supervisor or an owner for a service account. Approving runs the changes at once with the rights of both the approver and the requester; deletions need a recent sign-in. Open approvals expire (10 minutes for people in a chat, 24 hours for service accounts, 7 days for proposals).",
+        "description": "For the approval page (/approve/\u003cid\u003e): visible to the person it waits for and to owners and admins (tokens:manage). MCP changes that need a human (MCP concept: tier T2, and T1 under write_mode propose) and agents' proposals wait here until the person they wait for approves or denies them: the user of an OAuth grant or personal token, the supervisor or an owner for a service account. Approving runs the changes at once with the rights of both the approver and the requester, after planning each again: one that would now change something else (changed since it was requested) is marked stale and nothing runs. Deletions need a recent sign-in. Open approvals expire (10 minutes for people in a chat, 24 hours for service accounts, 7 days for proposals).",
         "operationId": "getApproval",
         "parameters": [
           {
@@ -13981,7 +13983,7 @@
     },
     "/api/v1/approvals/{id}/approve": {
       "post": {
-        "description": "Runs the changes now and returns the approval with their results (status approved) or the first error (status failed). 401 reauth_required for deletions without a recent sign-in. MCP changes that need a human (MCP concept: tier T2, and T1 under write_mode propose) and agents' proposals wait here until the person they wait for approves or denies them: the user of an OAuth grant or personal token, the supervisor or an owner for a service account. Approving runs the changes at once with the rights of both the approver and the requester; deletions need a recent sign-in. Open approvals expire (10 minutes for people in a chat, 24 hours for service accounts, 7 days for proposals).",
+        "description": "Runs the changes now and returns the approval with the outcome of each (status approved) or the first error (status failed). 401 reauth_required for deletions without a recent sign-in; 409 stale when a change no longer plans as requested (the approval is closed), agent_unsupervised or requester_gone. MCP changes that need a human (MCP concept: tier T2, and T1 under write_mode propose) and agents' proposals wait here until the person they wait for approves or denies them: the user of an OAuth grant or personal token, the supervisor or an owner for a service account. Approving runs the changes at once with the rights of both the approver and the requester, after planning each again: one that would now change something else (changed since it was requested) is marked stale and nothing runs. Deletions need a recent sign-in. Open approvals expire (10 minutes for people in a chat, 24 hours for service accounts, 7 days for proposals).",
         "operationId": "approveApproval",
         "parameters": [
           {
@@ -14032,7 +14034,7 @@
     },
     "/api/v1/approvals/{id}/deny": {
       "post": {
-        "description": "MCP changes that need a human (MCP concept: tier T2, and T1 under write_mode propose) and agents' proposals wait here until the person they wait for approves or denies them: the user of an OAuth grant or personal token, the supervisor or an owner for a service account. Approving runs the changes at once with the rights of both the approver and the requester; deletions need a recent sign-in. Open approvals expire (10 minutes for people in a chat, 24 hours for service accounts, 7 days for proposals).",
+        "description": "MCP changes that need a human (MCP concept: tier T2, and T1 under write_mode propose) and agents' proposals wait here until the person they wait for approves or denies them: the user of an OAuth grant or personal token, the supervisor or an owner for a service account. Approving runs the changes at once with the rights of both the approver and the requester, after planning each again: one that would now change something else (changed since it was requested) is marked stale and nothing runs. Deletions need a recent sign-in. Open approvals expire (10 minutes for people in a chat, 24 hours for service accounts, 7 days for proposals).",
         "operationId": "denyApproval",
         "parameters": [
           {
@@ -16398,7 +16400,7 @@
     },
     "/api/v1/me/approvals": {
       "get": {
-        "description": "Open approvals and proposals in every organization that wait for your decision. MCP changes that need a human (MCP concept: tier T2, and T1 under write_mode propose) and agents' proposals wait here until the person they wait for approves or denies them: the user of an OAuth grant or personal token, the supervisor or an owner for a service account. Approving runs the changes at once with the rights of both the approver and the requester; deletions need a recent sign-in. Open approvals expire (10 minutes for people in a chat, 24 hours for service accounts, 7 days for proposals).",
+        "description": "Open approvals and proposals in every organization that wait for your decision. MCP changes that need a human (MCP concept: tier T2, and T1 under write_mode propose) and agents' proposals wait here until the person they wait for approves or denies them: the user of an OAuth grant or personal token, the supervisor or an owner for a service account. Approving runs the changes at once with the rights of both the approver and the requester, after planning each again: one that would now change something else (changed since it was requested) is marked stale and nothing runs. Deletions need a recent sign-in. Open approvals expire (10 minutes for people in a chat, 24 hours for service accounts, 7 days for proposals).",
         "operationId": "listMyApprovals",
         "responses": {
           "200": {
@@ -18996,7 +18998,7 @@
     },
     "/api/v1/orgs/{org_id}/approvals": {
       "get": {
-        "description": "MCP changes that need a human (MCP concept: tier T2, and T1 under write_mode propose) and agents' proposals wait here until the person they wait for approves or denies them: the user of an OAuth grant or personal token, the supervisor or an owner for a service account. Approving runs the changes at once with the rights of both the approver and the requester; deletions need a recent sign-in. Open approvals expire (10 minutes for people in a chat, 24 hours for service accounts, 7 days for proposals).",
+        "description": "MCP changes that need a human (MCP concept: tier T2, and T1 under write_mode propose) and agents' proposals wait here until the person they wait for approves or denies them: the user of an OAuth grant or personal token, the supervisor or an owner for a service account. Approving runs the changes at once with the rights of both the approver and the requester, after planning each again: one that would now change something else (changed since it was requested) is marked stale and nothing runs. Deletions need a recent sign-in. Open approvals expire (10 minutes for people in a chat, 24 hours for service accounts, 7 days for proposals).",
         "operationId": "listOrgApprovals",
         "parameters": [
           {

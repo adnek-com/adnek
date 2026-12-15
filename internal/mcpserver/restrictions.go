@@ -44,7 +44,9 @@ func restrict(p authz.Principal, s semantic.Scope) semantic.Scope {
 func offered(p authz.Principal, s *ToolSpec) error {
 	r := p.Cred.Restrictions
 	switch {
-	case len(r.Toolsets) > 0 && s.Name != "get_access" && !slices.Contains(r.Toolsets, string(s.Toolset)):
+	case len(r.Toolsets) > 0 && s.Name != "get_access" && !slices.Contains(r.Toolsets, string(s.Toolset)) &&
+		// apply_config_plan plans tracking changes too (each step is checked on its own: planConfig)
+		!(s.Name == "apply_config_plan" && slices.Contains(r.Toolsets, string(ToolsetTracking))):
 		return deniedError(fmt.Sprintf("%s belongs to the toolset %s, which this connection does not include (toolsets %v)", s.Name, s.Toolset, r.Toolsets))
 	case slices.Contains(p.DeniedClasses(p.OrgID), string(s.Class)):
 		return deniedError(fmt.Sprintf("%s reads %s data, which this organization or connection does not allow over MCP; %s", s.Name, s.Class, policyHint))
@@ -176,23 +178,26 @@ func (c *callLimits) usage(p authz.Principal, now time.Time) []CallUsage {
 	return out
 }
 
-// take counts one call of p (a write if write) against each of its credential's limits, or refuses it when one is
-// used up; the budgets it already counted the call against get it back then.
-func (c *callLimits) take(p authz.Principal, write bool, now time.Time) error {
+// take counts against p's credential limits: with writes 0 one call (per_min, per_day; restrictCalls, every tools/call),
+// else that many changes (writes_per_hour; the write machinery, once changes run or wait for an approval). It refuses
+// when a limit is used up; what it already counted is given back then.
+func (c *callLimits) take(p authz.Principal, writes int, now time.Time) error {
 	key, bs := budgets(p)
 	var taken []*iam.Limiter
 	for _, b := range bs {
-		if b.write && !write {
+		if b.write != (writes > 0) {
 			continue
 		}
 		lim := c.limiter(b.name, b.window)
-		if retry, ok := lim.Take(key, b.n, now); !ok {
-			for _, l := range taken {
-				l.Give(key, now)
+		for range max(writes, 1) {
+			if retry, ok := lim.Take(key, b.n, now); !ok {
+				for _, l := range taken {
+					l.Give(key, now)
+				}
+				return deniedError(fmt.Sprintf("this connection's limit of %d %s is used up; retry in %s", b.n, b.what, retry.Round(time.Second)))
 			}
-			return deniedError(fmt.Sprintf("this connection's limit of %d %s is used up; retry in %s", b.n, b.what, retry.Round(time.Second)))
+			taken = append(taken, lim)
 		}
-		taken = append(taken, lim)
 	}
 	return nil
 }
@@ -215,7 +220,7 @@ func (t tools) restrictCalls(next mcp.MethodHandler) mcp.MethodHandler {
 			err = checkPeriod(p, call.Params.Arguments)
 		}
 		if err == nil {
-			err = limits.take(p, s.write(), time.Now())
+			err = limits.take(p, 0, time.Now()) // writes_per_hour: when a change runs or is filed (writes.go)
 		}
 		if err != nil {
 			noteCall(ctx, nil, err)

@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	mcpauth "github.com/modelcontextprotocol/go-sdk/auth"
@@ -296,17 +297,24 @@ func scopeGate(c Challenger, resource string, t tools, next http.Handler) http.H
 			} `json:"params"`
 		}
 		if json.Unmarshal(body, &msg) == nil && msg.Method == "tools/call" {
-			if s, ok := specs[msg.Params.Name]; ok && !authz.Covers(p.Cred.Scopes, s.Perm) &&
-				authz.Covers(p.Policies[p.OrgID].MCPScopeCeiling, s.Perm) && offered(p, s) == nil {
-				perm := s.Perm
-				req := []authz.Permission{perm}
+			var req []authz.Permission // the scopes to step up to: needed, ruled out by neither the token nor the ceiling
+			s, ok := specs[msg.Params.Name]
+			if ok && offered(p, s) == nil {
+				for _, perm := range s.needs(msg.Params.Arguments) {
+					if !authz.Covers(p.Cred.Scopes, perm) && authz.Covers(p.Policies[p.OrgID].MCPScopeCeiling, perm) {
+						req = append(req, perm)
+					}
+				}
+			}
+			if len(req) > 0 {
 				t.toolCalled(withClient(r.Context(), ti), ti, s.Name, msg.Params.Arguments, audit.Denied, 0, 0)
+				scopes := strings.Join(permStrings(req), " ")
 				if c != nil {
 					w.Header().Set("WWW-Authenticate", c.InsufficientScopeChallenge(resource, req))
 				} else {
-					w.Header().Set("WWW-Authenticate", `Bearer error="insufficient_scope", scope="`+string(perm)+`"`)
+					w.Header().Set("WWW-Authenticate", `Bearer error="insufficient_scope", scope="`+scopes+`"`)
 				}
-				http.Error(w, "insufficient_scope: "+string(perm), http.StatusForbidden)
+				http.Error(w, "insufficient_scope: "+scopes, http.StatusForbidden)
 				return
 			}
 		}
@@ -350,7 +358,7 @@ func (t tools) filterTools(next mcp.MethodHandler) mcp.MethodHandler {
 			if s == nil || offered(p, s) != nil { // restrictions.go: toolsets, data classes, write mode
 				continue
 			}
-			ok := usable(p, s.Perm)
+			ok := slices.ContainsFunc(s.perms(), func(perm authz.Permission) bool { return usable(p, perm) })
 			if !ok && t.o.Sites != nil {
 				if !loaded {
 					loaded = true
@@ -360,9 +368,8 @@ func (t tools) filterTools(next mcp.MethodHandler) mcp.MethodHandler {
 					}
 				}
 				for _, site := range orgSites {
-					if usableOn(p, s.Perm, authz.Site(site.OrgID, site.ID, site.VisitorLogEnabled)) {
-						ok = true
-						break
+					for _, perm := range s.perms() {
+						ok = ok || usableOn(p, perm, authz.Site(site.OrgID, site.ID, site.VisitorLogEnabled))
 					}
 				}
 			}

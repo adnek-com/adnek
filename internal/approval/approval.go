@@ -6,6 +6,8 @@ package approval
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
+	"strings"
 	"time"
 
 	"github.com/adnek-com/adnek/internal/authz"
@@ -24,6 +26,9 @@ const (
 	Denied   = "denied"
 	Expired  = "expired"
 	Failed   = "failed" // approved, but a change failed when it ran
+	// Stale: what a change would change was changed (or removed) since it was requested, so it no longer plans to the
+	// diff on the approval page; nothing ran, and the requester may ask again.
+	Stale = "stale"
 )
 
 // Lifetimes (concept §6.7): 10 minutes while a person sits in the chat (OAuth, personal tokens), 24 hours for service
@@ -48,6 +53,9 @@ var ErrNotFound = errors.New("approval not found")
 
 // ErrDecided: the approval is no longer open.
 var ErrDecided = errors.New("this approval is no longer open")
+
+// ErrStale: a change no longer plans as it did when it was requested (its object changed or is gone).
+var ErrStale = errors.New("changed since it was requested")
 
 // Request is one /api/v1 call a change runs as (internal/api Dispatch).
 type Request struct {
@@ -82,6 +90,46 @@ type Change struct {
 	Diff        Diff             `json:"diff"`
 	Requests    []Request        `json:"requests"`
 }
+
+// SameDiff reports whether a and b describe the same change, compared as JSON (a stored diff comes back with its
+// values decoded as plain JSON values).
+func SameDiff(a, b Diff) bool { return canonical(a) == canonical(b) }
+
+func canonical(v any) string {
+	b, _ := json.Marshal(v)
+	var plain any
+	_ = json.Unmarshal(b, &plain)
+	b, _ = json.Marshal(plain) // map keys sorted
+	return string(b)
+}
+
+// Partly is the error text of change c whose request i (0-based) failed with msg: when earlier requests ran, it says
+// so, as the REST API has no transactions across requests.
+func (c Change) Partly(i int, msg string) string {
+	if i == 0 {
+		return msg
+	}
+	done := make([]string, i)
+	for j, r := range c.Requests[:i] {
+		done[j] = r.Method + " " + r.Path
+	}
+	return fmt.Sprintf("partly done: %s ran, then %s %s failed: %s", strings.Join(done, ", "), c.Requests[i].Method, c.Requests[i].Path, msg)
+}
+
+// Item is the outcome of one change of a plan or an approval, in order.
+type Item struct {
+	Tool   string `json:"tool"`
+	Status string `json:"status" enum:"done,failed,not_run" doc:"done, failed (error says why) or not_run (an earlier change failed, so this one did not run)." jsonschema:"done, failed (error says why) or not_run (an earlier change failed, so this one did not run)."`
+	Result any    `json:"result,omitempty" doc:"done: the API's answer, e.g. the created object." jsonschema:"done: the API's answer, e.g. the created object."`
+	Error  string `json:"error,omitempty"`
+}
+
+// Item statuses.
+const (
+	ItemDone   = "done"
+	ItemFailed = "failed"
+	ItemNotRun = "not_run"
+)
 
 // Evidence is a reference an agent gives for a proposal: a tool call or query it ran, with a note. Untrusted text.
 type Evidence struct {

@@ -699,11 +699,21 @@ func planUpdateSite(t tools, ctx context.Context, p authz.Principal, in UpdateSi
 			slog.ErrorContext(ctx, "get privacy", "err", err)
 			return plan{}, errors.New("could not read the privacy settings")
 		}
-		params := *in.ExcludedQueryParams
+		same := func(a string) func(string) bool {
+			return func(b string) bool { return strings.EqualFold(strings.TrimSpace(a), strings.TrimSpace(b)) }
+		}
 		for _, old := range pr.ExcludedQueryParams { // loosening privacy is UI only (concept §9: T3)
-			if !slices.ContainsFunc(params, func(n string) bool { return strings.EqualFold(strings.TrimSpace(n), old) }) {
+			if !slices.ContainsFunc(*in.ExcludedQueryParams, same(old)) {
 				return plan{}, deniedError("removing the excluded query parameter " + old + " loosens privacy: only a person can do that, at " +
 					t.settingsURL("privacy", s.ID))
+			}
+		}
+		// The list sent is the current one plus the added parameters, never fewer (an approval re-plans it when a
+		// person approves: approvals.go).
+		params := slices.Clone(pr.ExcludedQueryParams)
+		for _, n := range *in.ExcludedQueryParams {
+			if !slices.ContainsFunc(params, same(n)) {
+				params = append(params, n)
 			}
 		}
 		if len(params) != len(pr.ExcludedQueryParams) {
@@ -780,6 +790,9 @@ func planRevokeKey(t tools, ctx context.Context, p authz.Principal, in DeleteSit
 // ---- Error triage
 
 func planErrorState(t tools, ctx context.Context, p authz.Principal, in ErrorStateInput) (plan, error) {
+	if t.o.Exception == nil { // a server that plans approvals without error groups (Replanner)
+		return plan{}, errors.New("error groups are not available")
+	}
 	list, err := t.sitesOf(ctx, p, api.ErrorStatePermission, in.SiteID)
 	if err != nil {
 		return plan{}, err

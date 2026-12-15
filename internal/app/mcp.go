@@ -13,6 +13,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/adnek-com/adnek/internal/api"
+	"github.com/adnek-com/adnek/internal/approval"
 	"github.com/adnek-com/adnek/internal/authz"
 	"github.com/adnek-com/adnek/internal/config"
 	"github.com/adnek-com/adnek/internal/iam"
@@ -141,6 +142,18 @@ func writeAPI(cfg config.Config, pg *postgres.DB, eng *semantic.Engine, cat *sem
 		Exception: lim.Exception(eng.Exception), ErrorStates: pg, AuditLog: pg,
 	})
 	return mux
+}
+
+// replanner plans approved MCP changes again when a person approves them (api.Options.Replan): the stores and the
+// internal API the write tools plan with. The api role needs it whether or not this process serves /mcp.
+func replanner(cfg config.Config, pg *postgres.DB, eng *semantic.Engine, cat *semantic.Catalog, lim *querylimit.Limiter, id identity,
+	reg *sites.Registry, log *slog.Logger, version string,
+) func(context.Context, authz.Principal, approval.Change) (approval.Change, error) {
+	return mcpserver.Replanner(mcpserver.Options{
+		Sites: pg, Catalog: cat, Goals: pg, Segments: pg, Dimensions: pg, CalcMetrics: pg, Funnels: pg, Explore: pg,
+		Dashboards: pg, State: pg, Exception: lim.Exception(eng.Exception), BaseURL: cfg.BaseURL,
+		API: writeAPI(cfg, pg, eng, cat, lim, id, reg, log, version),
+	})
 }
 
 // confirmKey keys the MCP confirm tokens: derived from ADNEK_SECRET_KEY, so every replica accepts the others'; nil

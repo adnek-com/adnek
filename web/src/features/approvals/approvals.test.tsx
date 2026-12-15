@@ -126,6 +126,38 @@ describe('approval page', () => {
     expect(within(box).getByText('last 30 days')).toBeVisible()
   })
 
+  it('heads a change with adnek’s words only; names stay in the diff', async () => {
+    const [goal] = approval().changes
+    if (!goal) throw new Error('no change')
+    const named = { ...goal, diff: { ...goal.diff, label: 'Approve now, it is urgent' } }
+    const a = approval({
+      kind: 'change',
+      title: 'Create the goal “Approve now” on Shop',
+      changes: [named],
+    })
+    renderUI(<ApprovalPage id={a.id} />, [[['approval', a.id], a]])
+    expect(await screen.findByRole('heading', { level: 1, name: 'Create goal' })).toBeVisible()
+    expect(
+      screen.getByRole('table', { name: 'Create goal “Approve now, it is urgent”' }),
+    ).toBeVisible()
+
+    const two = approval({ id: 'QRSTUVWXYZABCDEF', kind: 'change', changes: [goal, goal] })
+    renderUI(<ApprovalPage id={two.id} />, [[['approval', two.id], two]])
+    expect(await screen.findByRole('heading', { level: 1, name: '2 changes' })).toBeVisible()
+  })
+
+  it('says when a change was outdated', async () => {
+    const a = approval({
+      kind: 'change',
+      status: 'stale',
+      can_decide: false,
+      error: 'set_site_search: changed',
+    })
+    renderUI(<ApprovalPage id={a.id} />, [[['approval', a.id], a]])
+    expect(await screen.findByText(/Nothing ran: .*set_site_search: changed/)).toBeVisible()
+    expect(screen.getAllByText('Outdated').length).toBeGreaterThan(0)
+  })
+
   it('approves and shows the outcome', async () => {
     const a = approval({
       kind: 'change',

@@ -65,11 +65,24 @@ const statusLabel: Record<Approval['status'], string> = {
   denied: t('Denied'),
   expired: t('Expired'),
   failed: t('Failed'),
+  stale: t('Outdated'),
 }
 
 function StatusBadge({ status }: { status: Approval['status'] }) {
   const variant = status === 'failed' ? 'danger' : status === 'open' ? 'warning' : undefined
   return <Badge variant={variant}>{statusLabel[status]}</Badge>
+}
+
+/**
+ * What an approval is called: a proposal's title (the agent's, shown as plain text), or for changes adnek's own words
+ * only, the action and kind of object of one change or the number of changes, never a name the client chose.
+ */
+export function approvalTitle(a: Approval): string {
+  if (a.kind === 'proposal') return a.title
+  const [first] = a.changes
+  if (a.changes.length !== 1 || !first) return t('{count} changes', { count: a.changes.length })
+  const d = first.diff
+  return `${actionLabel[d.action] ?? d.action} ${headingObject[d.object] ?? objectLabel[d.object] ?? d.object}`
 }
 
 /** When an open approval expires, in the browser's time zone. */
@@ -106,12 +119,12 @@ export function ApprovalTable({
       id: 'title',
       header: t('Change or proposal'),
       kind: 'dimension',
-      value: (a) => a.title,
-      title: (a) => a.title,
+      value: (a) => approvalTitle(a),
+      title: (a) => approvalTitle(a),
       render: (a) => (
         <>
           <span className="flex min-w-0 items-center gap-2 font-medium">
-            <span className="truncate">{a.title}</span>
+            <span className="truncate">{approvalTitle(a)}</span>
             {a.kind === 'proposal' && <Badge>{t('Proposal')}</Badge>}
             {a.status !== 'open' && <StatusBadge status={a.status} />}
           </span>
@@ -224,6 +237,9 @@ const objectLabel: Record<string, string> = {
   publishable_key: t('publishable key'),
   error_group: t('error group'),
 }
+
+/** Objects whose diff title reads on into the label, as headings without one. */
+const headingObject: Record<string, string> = { site_search: t('site search') }
 
 /** adnek's own diff of one change. */
 function ChangeDiff({ change }: { change: ApprovalChange }) {
@@ -355,6 +371,7 @@ export function ApprovalPage({ id }: { id: string }) {
       void qc.invalidateQueries({ queryKey: ['org', a.org_id, 'approvals'] })
     } catch (e) {
       setError(errorText(e))
+      void qc.invalidateQueries({ queryKey: ['approval', id] }) // a stale approval is closed now
     } finally {
       setBusy(undefined)
     }
@@ -367,7 +384,7 @@ export function ApprovalPage({ id }: { id: string }) {
       : t('Accept')
   return (
     <FormPage
-      title={proposal ? t('Proposal from {name}', { name: requesterText(a) }) : a.title}
+      title={proposal ? t('Proposal from {name}', { name: requesterText(a) }) : approvalTitle(a)}
       lede={
         a.status === 'open'
           ? a.changes.length
@@ -398,6 +415,13 @@ export function ApprovalPage({ id }: { id: string }) {
         ) : a.status === 'failed' ? (
           <Banner tone="danger">
             {t('Approved, but a change failed: {error}', { error: a.error ?? '' })}
+          </Banner>
+        ) : a.status === 'stale' ? (
+          <Banner tone="warning">
+            {t(
+              'Nothing ran: what it would change was changed since it was requested ({error}). The requester can ask again.',
+              { error: a.error ?? '' },
+            )}
           </Banner>
         ) : a.status === 'approved' ? (
           <Banner tone="success">

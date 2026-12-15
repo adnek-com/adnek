@@ -21,6 +21,9 @@ breaking changes; they are listed under **Changed** or **Removed** with what to 
   comparison and anomaly baseline to the subject; disabling the profile or revoking the minting token stops its tokens
   at once. Audited as `embed_profile.created`, `embed_profile.changed`, `embed_token.minted` and `mcp.tool_called` with
   a keyed hash of the subject.
+- **`run_saved_report`** (MCP): runs a saved Explorer report (id from `list_reports`) for a period with the caller's own
+  access (sites, data classes, longest period), paged like `query`
+  ([docs/api-and-mcp.md](docs/api-and-mcp.md#mcp-connect-claude-chatgpt-and-other-ai-clients)).
 - **SDK versions**: every event stores the tracker or SDK that sent it as `<name>/<version>` (ClickHouse migration
   00033, column `sdk`): the browser tracker now sends `sdk` (`web/<version>`, about 10–30 B more per request; the
   `adnek.js` budget is 3632 B; `@adnek/errors` reports through it), `@adnek/node` sends `node/<version>`, app SDKs
@@ -753,6 +756,26 @@ breaking changes; they are listed under **Changed** or **Removed** with what to 
 
 ### Fixed
 
+- **MCP approvals run what is true when they are approved**
+  ([docs/api-and-mcp.md](docs/api-and-mcp.md#changes-over-mcp-tiers-approvals-and-proposals)). Approving plans every
+  change again, as the approver and the requesting connection: a change that would now change something other than
+  the diff shown, because its object was changed or removed since (an excluded query parameter added, a goal or a site
+  search list edited), runs nothing and closes the approval with the new status `stale` (`409 stale`; audited as
+  `approval.stale`), so an approved `update_site` can no longer remove an excluded query parameter someone added in the
+  meantime; `update_site` also always sends the current list plus the added parameters. A connection whose
+  restrictions now rule the change out (`write_mode` `read`, toolsets, data classes) is refused (`403`), a suspended
+  agent answers `409 agent_unsupervised`. The changes run to the end even if the browser goes away, and the result (and
+  `get_approval`'s new `items`, which replace `results`) lists each change as done, failed or not run; a change of two
+  requests that fails part-way says what ran (`partly done`). The approval page's heading names only the kind and
+  number of changes, never a name the client chose.
+- **MCP changes are checked before they are shown**: every planned request is validated against its endpoint's schema
+  at planning time, so `dry_run`, confirmations, approvals and proposals refuse a malformed change at once.
+- **MCP write details**: changing a shared segment without `visibility` keeps it shared (it made it private) and the
+  segment must be on the site named; `writes_per_hour` counts changes that run or wait for an approval, a plan or
+  proposal by its changes (dry runs and confirmation round trips no longer count); `get_access` reports the tiers your
+  calls run at (`write_mode` `propose`: T2, write without confirmation: T0); `apply_config_plan` is offered to anyone
+  who may make one of its changes (a tracking-only plan with `sites:manage` works), an OAuth step-up asks for the
+  scopes of the plan's changes, and a plan that stops part-way is audited as a failure.
 - **AI access › Edit restrictions on an agent no longer overwrites settings unseen.** It started from the first token's
   restrictions and saved them to every token one after another, so differing settings were lost and a failure midway
   left a mix. Tokens with the same restrictions are still edited together, a partial failure names the tokens not
@@ -794,6 +817,8 @@ breaking changes; they are listed under **Changed** or **Removed** with what to 
 For installations that follow `develop` (rolling builds); the migrations run on start or in the migration hook as
 usual, nothing to do by hand.
 
+- **Postgres 00117** (`approval_stale`): only replaces the `pending_approvals_status_check` constraint to allow the
+  status `stale`. The down migration marks stale approvals denied.
 - **Postgres 00116** (`embed_profiles`): adds the table `embed_profiles` (with row-level security), no data is touched.
   The down migration drops it.
 - **Postgres 00115** (`agent_tokens_propose`): sets `write_mode` `propose` in `api_tokens.restrictions` of agent

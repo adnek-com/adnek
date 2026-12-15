@@ -28,6 +28,7 @@ type memConfig struct {
 	search     map[uint32][]string
 	keys       []sites.Key
 	privacy    map[uint32]sites.Privacy
+	privErr    error // UpdatePrivacy fails with it
 	members    []iam.Member
 	audit      []audit.Record
 }
@@ -330,6 +331,9 @@ func (m *memConfig) GetPrivacy(_ context.Context, _, siteID uint32) (sites.Priva
 func (m *memConfig) UpdatePrivacy(_ context.Context, _, siteID uint32, p sites.Privacy) (sites.Privacy, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	if m.privErr != nil {
+		return p, m.privErr
+	}
 	if m.privacy == nil {
 		m.privacy = map[uint32]sites.Privacy{}
 	}

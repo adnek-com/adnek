@@ -4692,6 +4692,10 @@ export const de: Catalog = {
   'calculated metric': 'berechnete Kennzahl',
   'custom dimension': 'benutzerdefinierte Dimension',
   'site search of': 'Website-Suche von',
+  'site search': 'Website-Suche',
+  Outdated: 'Veraltet',
+  'Nothing ran: what it would change was changed since it was requested ({error}). The requester can ask again.':
+    'Nichts wurde ausgeführt: Was die Änderung ändern würde, hat sich seit der Anfrage geändert ({error}). Die anfragende Verbindung kann es erneut anfragen.',
   'publishable key': 'öffentlichen Schlüssel',
   'error group': 'Fehlergruppe',
   'website or app': 'Website oder App',

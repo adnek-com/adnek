@@ -24,7 +24,7 @@ import (
 // (service token, write_mode propose), skip (service account with write_without_confirmation), skip-propose (both),
 // oauth (an OAuth grant), other-pat (another person's personal token), state (a personal token with members:read and
 // audit:read, also in the ceiling), noscope (a personal token with stats:read only), reports (the default ceiling:
-// reports only), noerr (a personal token denied the error_text class).
+// reports only), noerr (a personal token denied the error_text class), and the ones named in the switch.
 type writeVerifier struct{}
 
 func (writeVerifier) VerifyToken(_ context.Context, tok string) (authz.Principal, error) {
@@ -73,6 +73,22 @@ func (writeVerifier) VerifyToken(_ context.Context, tok string) (authz.Principal
 	case "noerr":
 		user(7, 14, authz.CredPersonalToken)
 		p.Cred.Restrictions.DenyClasses = []string{string(ClassErrorText)}
+	case "limited": // writes_per_hour 3
+		user(7, 21, authz.CredPersonalToken)
+		p.Cred.Restrictions.Limits.WritesPerHour = 3
+	case "tracking", "tracking-only": // the ceiling allows site settings, no configuration; tracking-only: toolsets [tracking]
+		user(7, 22, authz.CredPersonalToken)
+		p.Cred.Scopes = []authz.Permission{authz.StatsRead, authz.SitesManage}
+		p.Policies = map[uint32]authz.OrgPolicy{1: {MCPEnabled: true, MCPScopeCeiling: []authz.Permission{authz.StatsRead, authz.SitesManage}}}
+		if tok == "tracking-only" {
+			p.Cred.ID, p.Cred.Restrictions.Toolsets = 23, []string{string(ToolsetTracking)}
+		}
+	case "oauth-read": // an OAuth grant with stats:read only: the rest is a step-up
+		user(7, 24, authz.CredOAuth)
+		p.Cred.Scopes = []authz.Permission{authz.StatsRead}
+	case "nocommerce":
+		user(7, 25, authz.CredPersonalToken)
+		p.Cred.Restrictions.DenyClasses = []string{string(ClassCommerce)}
 	default:
 		return authz.Principal{}, iam.ErrUnauthenticated
 	}

@@ -73,7 +73,7 @@ type AccessOutput struct {
 	Policy       MCPPolicy          `json:"policy"`
 	Tools        []string           `json:"tools" doc:"Tools you can call now."`
 	StepUp       []string           `json:"step_up_tools" doc:"Tools your role and the policy allow but your token's scopes do not: re-authorize with the scope."`
-	Tiers        []string           `json:"tiers" doc:"Release tiers of the callable tools: T0 runs directly."`
+	Tiers        []string           `json:"tiers" doc:"Release tiers of the callable tools as your calls run (T0 runs directly; write_mode propose turns confirmations into approvals, write_without_confirmation skips confirmations)."`
 	Limits       AccessLimits       `json:"limits"`
 	Restrictions authz.Restrictions `json:"restrictions" doc:"Your credential's own MCP restrictions (toolsets, denied data classes, write mode read/propose/direct, longest period, call limits); tools they rule out are not in tools."`
 }
@@ -331,14 +331,16 @@ func (t tools) getAccess(ctx context.Context, req *mcp.CallToolRequest, _ struct
 		}
 		allowed, stepUp := false, false
 		for _, r := range rs {
-			d := authz.Decide(p, s.Perm, r)
-			allowed = allowed || d.Allowed()
-			stepUp = stepUp || d.Outcome == authz.InsufficientScope
+			for _, perm := range s.perms() {
+				d := authz.Decide(p, perm, r)
+				allowed = allowed || d.Allowed()
+				stepUp = stepUp || d.Outcome == authz.InsufficientScope
+			}
 		}
 		switch {
 		case allowed:
 			out.Tools = append(out.Tools, s.Name)
-			if tier := "T" + strconv.Itoa(int(s.Tier)); !slices.Contains(out.Tiers, tier) {
+			if tier := "T" + strconv.Itoa(int(effectiveTier(s.Tier, p))); !slices.Contains(out.Tiers, tier) { // as p's calls run (writes.go)
 				out.Tiers = append(out.Tiers, tier)
 			}
 		case stepUp:

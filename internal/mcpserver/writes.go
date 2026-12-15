@@ -1,6 +1,7 @@
 package mcpserver
 
 import (
+	"cmp"
 	"context"
 	"crypto/hmac"
 	"crypto/rand"
@@ -79,15 +80,7 @@ type WriteResult struct {
 	Replayed     bool           `json:"replayed,omitempty" jsonschema:"true: an earlier call with the same client_ref already did this; nothing changed now."`
 	// apply_config_plan: the diff of each change and, once it ran, the outcome of each.
 	Changes []approval.Diff `json:"changes,omitempty" jsonschema:"apply_config_plan: adnek's diff of each change, in plan order."`
-	Items   []PlanItem      `json:"items,omitempty" jsonschema:"apply_config_plan after running: the outcome of each change, in plan order."`
-}
-
-// PlanItem is the outcome of one change of apply_config_plan.
-type PlanItem struct {
-	Tool   string `json:"tool"`
-	Status string `json:"status" jsonschema:"done, failed (error says why) or not_run (an earlier change failed, so this one did not run)."`
-	Result any    `json:"result,omitempty"`
-	Error  string `json:"error,omitempty"`
+	Items   []approval.Item `json:"items,omitempty" jsonschema:"apply_config_plan after running: the outcome of each change, in plan order."`
 }
 
 // writeResultTrusted / writeResultUntrusted mark the strings of WriteResult (registry Trusted / Untrusted).
@@ -131,7 +124,7 @@ func bindWrite[In writeInput](h func(tools, context.Context, authz.Principal, In
 		if in.writeOptions() != (WriteOptions{}) {
 			return plan{}, errors.New("a proposed change takes no dry_run, client_ref or confirm_token")
 		}
-		return h(t, ctx, p, in)
+		return checked(h(t, ctx, p, in))
 	}
 	b := binder{in: reflect.TypeFor[In](), out: reflect.TypeFor[WriteResult](), plan: planRaw}
 	b.add = func(t tools, srv *mcp.Server, s *ToolSpec) {
@@ -140,7 +133,7 @@ func bindWrite[In writeInput](h func(tools, context.Context, authz.Principal, In
 			if err != nil {
 				return nil, WriteResult{}, err
 			}
-			pl, err := h(t, ctx, p, in)
+			pl, err := checked(h(t, ctx, p, in))
 			if err != nil {
 				return nil, WriteResult{}, err
 			}
@@ -148,6 +141,51 @@ func bindWrite[In writeInput](h func(tools, context.Context, authz.Principal, In
 		}).add(t, srv, s)
 	}
 	return b
+}
+
+// checked validates the requests of a planned change against the REST schema (api.ValidateRequest), so dry_run, a
+// confirmation or an approval never show a change the API would refuse as malformed. A plan's changes were checked
+// one by one as they were planned.
+func checked(pl plan, err error) (plan, error) {
+	if err != nil || pl.batch != nil {
+		return pl, err
+	}
+	for _, rq := range pl.change.Requests {
+		if err := api.ValidateRequest(rq.Method, rq.Path, rq.Body); err != nil {
+			return plan{}, err
+		}
+	}
+	return pl, nil
+}
+
+// Replanner plans approved changes again when a person approves them (api.Options.Replan): run is the approver with
+// the requester as Agent, so the plan reads the current state with what both may do. A change the requester's
+// current restrictions rule out (toolsets, data classes, write_mode read, the org's MCP ceiling) is refused with a
+// plain error; any other planning error wraps approval.ErrStale: what the change would change was changed or removed
+// since it was requested. The caller compares the new diff with the approved one.
+func Replanner(o Options) func(ctx context.Context, run authz.Principal, c approval.Change) (approval.Change, error) {
+	t := tools{o: o}
+	return func(ctx context.Context, run authz.Principal, c approval.Change) (approval.Change, error) {
+		s := specs[c.Tool]
+		if s == nil || s.bind.plan == nil || run.Agent == nil {
+			return c, fmt.Errorf("%s is not a change adnek can plan", c.Tool)
+		}
+		req := *run.Agent
+		if err := offered(req, s); err != nil {
+			return c, fmt.Errorf("the requester may no longer %s: %w", c.Tool, err)
+		}
+		if !authz.Covers(req.Policies[req.OrgID].MCPScopeCeiling, s.Perm) {
+			return c, fmt.Errorf("the requester may no longer %s: %w", c.Tool, errWritesOff)
+		}
+		run.OrgID = req.OrgID // the plans read the requester's org
+		pl, err := s.bind.plan(t, ctx, run, c.Args)
+		if err != nil {
+			return c, fmt.Errorf("%w: %s", approval.ErrStale, err.Error())
+		}
+		out := pl.change
+		out.Tool, out.Args = c.Tool, c.Args
+		return out, nil
+	}
 }
 
 // controlArgs are the WriteOptions fields: they never change what a call does.
@@ -259,14 +297,20 @@ func (t tools) write(ctx context.Context, req *mcp.CallToolRequest, p authz.Prin
 		if done, tr, out, err := t.confirm(ctx, req, p, s, pl, res); done {
 			return tr, out, err
 		}
-	case T2:
-		out, err := t.requestApproval(ctx, p, approval.KindChange, pl.orgID, pl.summary, "", nil, changes, res)
+	case T3:
+		return nil, WriteResult{}, errors.New("this change is only possible in the adnek web UI")
+	}
+	// writes_per_hour counts what runs or waits for a person, a plan by its changes; dry runs and confirmation round
+	// trips are free.
+	if err := limits.take(p, len(changes), time.Now()); err != nil {
+		return nil, WriteResult{}, err
+	}
+	if tier == T2 {
+		out, err := t.requestApproval(ctx, p, approval.KindChange, pl.orgID, changeTitle(changes), "", nil, changes, res)
 		if err == nil {
 			finish(out)
 		}
 		return nil, out, err
-	case T3:
-		return nil, WriteResult{}, errors.New("this change is only possible in the adnek web UI")
 	}
 	if pl.batch != nil {
 		out := t.dispatchPlan(ctx, p, changes, res)
@@ -296,12 +340,12 @@ func (t tools) dispatch(ctx context.Context, p authz.Principal, change approval.
 func (t tools) dispatchPlan(ctx context.Context, p authz.Principal, changes []approval.Change, res WriteResult) WriteResult {
 	res.Status = "done"
 	for _, c := range changes {
-		it := PlanItem{Tool: c.Tool, Status: "not_run"}
+		it := approval.Item{Tool: c.Tool, Status: approval.ItemNotRun}
 		if res.Status == "done" {
 			v, err := t.runChange(ctx, p, c)
-			it.Status, it.Result = "done", v
+			it.Status, it.Result = approval.ItemDone, v
 			if err != nil {
-				it.Status, it.Error, res.Status = "failed", err.Error(), "failed"
+				it.Status, it.Error, res.Status = approval.ItemFailed, err.Error(), "failed"
 				res.Summary += fmt.Sprintf(" — change %d (%s) failed: %s; the changes before it ran, the ones after it did not.",
 					len(res.Items)+1, c.Tool, err.Error())
 			}
@@ -311,23 +355,25 @@ func (t tools) dispatchPlan(ctx context.Context, p authz.Principal, changes []ap
 	return res
 }
 
-// runChange runs the requests of change as p (api.Dispatch) and returns the last answer.
+// runChange runs the requests of change as p (api.Dispatch) and returns the last answer. A failure after earlier
+// requests of the change ran says which ran (approval.Change.Partly): update_site changes the site, then its privacy
+// settings.
 func (t tools) runChange(ctx context.Context, p authz.Principal, change approval.Change) (any, error) {
 	client, _ := ctx.Value(clientCtxKey{}).(iam.Client)
 	var out any
-	for _, rq := range change.Requests {
+	for i, rq := range change.Requests {
 		d, err := api.Dispatch(ctx, t.o.API, p, client, rq.Method, rq.Path, rq.Body)
 		if err != nil {
 			slog.ErrorContext(ctx, "dispatch", "tool", change.Tool, "err", err)
-			return nil, errors.New("the change failed")
+			return nil, errors.New(change.Partly(i, "the change failed"))
 		}
 		switch {
 		case d.Status == http.StatusUnauthorized || d.Status == http.StatusForbidden || d.Status == http.StatusNotFound:
-			return nil, deniedError(d.Problem())
+			return nil, deniedError(change.Partly(i, d.Problem()))
 		case d.Status >= 500:
-			return nil, errors.New("the change failed: " + d.Problem())
+			return nil, errors.New(change.Partly(i, "the change failed: "+d.Problem()))
 		case !d.OK():
-			return nil, errors.New(d.Problem()) // validation and conflicts: the model can fix them
+			return nil, errors.New(change.Partly(i, d.Problem())) // validation and conflicts: the model can fix them
 		}
 		out = nil
 		if len(d.Body) > 0 {
@@ -464,6 +510,17 @@ func (t tools) requestApproval(ctx context.Context, p authz.Principal, kind stri
 	exp := a.ExpiresAt
 	res.Status, res.ApprovalID, res.ApprovalURL, res.ExpiresAt = "approval_pending", a.ID, t.approvalURL(a.ID), &exp
 	return res, nil
+}
+
+// changeTitle is the title of an approval of changes in adnek's own words: action, kind of object and count. Names
+// chosen by the client (a goal's name, a note) appear only in the diff, never in the heading of the approval page.
+func changeTitle(changes []approval.Change) string {
+	if len(changes) != 1 {
+		return fmt.Sprintf("Apply %d changes", len(changes))
+	}
+	d := changes[0].Diff
+	verb := map[string]string{"create": "Create", "update": "Change", "delete": "Delete"}[d.Action]
+	return cmp.Or(verb, "Change") + " " + strings.ReplaceAll(d.Object, "_", " ")
 }
 
 func (t tools) approvalURL(id string) string {

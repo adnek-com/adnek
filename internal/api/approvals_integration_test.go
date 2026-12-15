@@ -19,6 +19,8 @@ import (
 	"github.com/adnek-com/adnek/internal/authz"
 	"github.com/adnek-com/adnek/internal/iam"
 	"github.com/adnek-com/adnek/internal/mcpserver"
+	"github.com/adnek-com/adnek/internal/semantic"
+	"github.com/adnek-com/adnek/internal/storage/postgres"
 )
 
 // tokenRequesters loads the requester of an approval from its API token (app wires OAuth grants too).
@@ -49,13 +51,25 @@ func (h *harness) mcpClient(url, token string) *mcp.ClientSession {
 	return cs
 }
 
-func (h *harness) mcpServer() string {
+// internalAPI is the internal /api/v1 router the write tools dispatch into, as app wires it.
+func internalAPI(db *postgres.DB, svc *iam.Service) http.Handler {
 	internal := http.NewServeMux()
-	api.Register(internal, api.Options{Sites: h.db, IAM: h.svc, Audit: &audit.Writer{Store: h.db}, BaseURL: "https://adnek.test",
-		Goals: h.db, Segments: h.db, SiteWriter: h.db, CustomReports: h.db, Privacy: h.db})
-	srv := httptest.NewServer(mcpserver.Handler(mcpserver.Options{Sites: h.db, Auth: auth.New(h.svc, nil),
-		Audit: &audit.Writer{Store: h.db}, Goals: h.db, Segments: h.db, BaseURL: "https://adnek.test",
-		API: internal, Writes: h.db, Approvals: h.db}))
+	api.Register(internal, api.Options{Sites: db, IAM: svc, Audit: &audit.Writer{Store: db}, BaseURL: "https://adnek.test",
+		Goals: db, Segments: db, SiteWriter: db, CustomReports: db, Privacy: db, Catalog: semantic.DefaultCatalog(),
+		Dashboards: db, Funnels: db, CalcMetrics: db, Tracking: db, SiteKeys: db})
+	return internal
+}
+
+// replanOptions are the stores the write tools plan with (the MCP server's, and api.Options.Replan's).
+func replanOptions(db *postgres.DB, svc *iam.Service) mcpserver.Options {
+	return mcpserver.Options{Sites: db, Goals: db, Segments: db, Dimensions: db, Funnels: db, CalcMetrics: db, Dashboards: db,
+		Explore: db, State: db, BaseURL: "https://adnek.test", API: internalAPI(db, svc)}
+}
+
+func (h *harness) mcpServer() string {
+	o := replanOptions(h.db, h.svc)
+	o.Auth, o.Audit, o.Writes, o.Approvals = auth.New(h.svc, nil), &audit.Writer{Store: h.db}, h.db, h.db
+	srv := httptest.NewServer(mcpserver.Handler(o))
 	h.t.Cleanup(srv.Close)
 	return srv.URL
 }
@@ -153,7 +167,7 @@ func TestApprovals(t *testing.T) {
 			t.Errorf("goals = %v", g)
 		}
 		h.expect(http.StatusConflict, h.do(owner, http.MethodPost, path+"/approve", nil)) // once
-		if got := tool(t, ag, "get_approval", map[string]any{"id": id}); got["status"] != "approved" || got["results"] == nil {
+		if got := tool(t, ag, "get_approval", map[string]any{"id": id}); got["status"] != "approved" || got["items"] == nil {
 			t.Errorf("get_approval = %v", got)
 		}
 	})
@@ -260,6 +274,126 @@ func TestApprovals(t *testing.T) {
 			ORDER BY occurred_at LIMIT 1`, h.org).Scan(&actor, &details); err != nil || actor != audit.ActorUser ||
 			!strings.Contains(string(details), `"requested_by"`) || !strings.Contains(string(details), `"via": "mcp"`) {
 			t.Errorf("goal.created: %s %s (%v)", actor, details, err)
+		}
+	})
+}
+
+// TestApprovalReplan: an approval runs what is true when it is approved (MCP concept §6.7, §9): each change is planned
+// again as requester and approver, and one that would now change something else is closed as stale, without running;
+// the requester's current restrictions and suspension apply; the outcome is reported per change.
+func TestApprovalReplan(t *testing.T) {
+	h := newHarness(t)
+	if _, err := h.db.Pool.Exec(h.ctx, `UPDATE org_policies SET mcp_enabled = true,
+		mcp_scope_ceiling = '{stats:read,config:write,sites:manage}' WHERE org_id = $1`, h.org); err != nil {
+		t.Fatal(err)
+	}
+	url := h.mcpServer()
+	owner := h.login("owner@a.example")
+	// A setup bot (admin) whose changes wait for an owner (write_mode propose).
+	bot := h.expect(http.StatusCreated, h.do(owner, http.MethodPost, h.orgPath("/service-accounts"), map[string]any{"name": "tuner", "role": "admin"}))
+	tokens := h.orgPath("/service-accounts/%v/tokens", bot["id"])
+	newToken := func() (string, string) {
+		tok := h.expect(http.StatusCreated, h.do(owner, http.MethodPost, tokens, map[string]any{"name": "t",
+			"scopes": []string{"stats:read", "config:write", "sites:manage"}, "restrictions": map[string]any{"write_mode": "propose"}}))
+		return tok["token"].(string), fmt.Sprintf("%s/%v", tokens, tok["id"])
+	}
+	tok, _ := newToken()
+	ag := h.mcpClient(url, tok)
+	site := fmt.Sprintf("/api/v1/sites/%d", h.site)
+	pending := func(name string, args map[string]any) string {
+		t.Helper()
+		r := tool(t, ag, name, args)
+		id, _ := r["approval_id"].(string)
+		if r["status"] != "approval_pending" || id == "" {
+			t.Fatalf("%s = %v", name, r)
+		}
+		return "/api/v1/approvals/" + id
+	}
+	privacy := func() []any {
+		return h.expect(http.StatusOK, h.do(owner, http.MethodGet, site+"/privacy", nil))["excluded_query_params"].([]any)
+	}
+
+	t.Run("an excluded parameter added since is never removed", func(t *testing.T) {
+		path := pending("update_site", map[string]any{"site_id": h.site, "excluded_query_params": []string{"gclid"}})
+		h.expect(http.StatusOK, h.do(owner, http.MethodPatch, site+"/privacy", map[string]any{"excluded_query_params": []string{"fbclid"}}))
+		if res := h.expect(http.StatusConflict, h.do(owner, http.MethodPost, path+"/approve", nil)); res["type"] != "stale" {
+			t.Errorf("approve = %v", res)
+		}
+		if a := h.expect(http.StatusOK, h.do(owner, http.MethodGet, path, nil)); a["status"] != "stale" || a["can_decide"] != false {
+			t.Errorf("approval = %v", a)
+		}
+		if p := privacy(); len(p) != 1 || p[0] != "fbclid" {
+			t.Errorf("excluded params = %v", p)
+		}
+		if got := tool(t, ag, "get_approval", map[string]any{"id": strings.TrimPrefix(path, "/api/v1/approvals/")}); got["status"] != "stale" {
+			t.Errorf("get_approval = %v", got)
+		}
+	})
+
+	t.Run("a complete list changed since", func(t *testing.T) {
+		path := pending("set_site_search", map[string]any{"site_id": h.site, "params": []string{"q", "s"}})
+		h.expect(http.StatusOK, h.do(owner, http.MethodPut, site+"/site-search", map[string]any{"params": []string{"k"}}))
+		h.expect(http.StatusConflict, h.do(owner, http.MethodPost, path+"/approve", nil))
+		if p := h.expect(http.StatusOK, h.do(owner, http.MethodGet, site+"/site-search", nil))["params"].([]any); len(p) != 1 || p[0] != "k" {
+			t.Errorf("site search = %v", p)
+		}
+	})
+
+	t.Run("one outcome per change", func(t *testing.T) {
+		r := tool(t, ag, "propose", map[string]any{"title": "Tune", "rationale": "x", "changes": []any{
+			map[string]any{"tool": "update_site", "arguments": map[string]any{"site_id": h.site, "name": "Site B",
+				"excluded_query_params": []string{"fbclid", "gclid"}}},
+			map[string]any{"tool": "save_goal", "arguments": map[string]any{"site_id": h.site, "name": "Signup", "match_type": "path_equals",
+				"match_value": "/thanks"}},
+		}})
+		path := "/api/v1/approvals/" + r["approval_id"].(string)
+		a := h.expect(http.StatusOK, h.do(owner, http.MethodGet, path, nil))
+		if a["title"] != "Tune" || h.expect(http.StatusOK, h.do(owner, http.MethodPost, path+"/approve", nil))["status"] != "approved" {
+			t.Fatalf("proposal = %v", a)
+		}
+		got := tool(t, ag, "get_approval", map[string]any{"id": r["approval_id"]})
+		items, _ := got["items"].([]any)
+		if got["status"] != "approved" || len(items) != 2 || items[0].(map[string]any)["status"] != "done" ||
+			items[1].(map[string]any)["tool"] != "save_goal" || items[1].(map[string]any)["status"] != "done" {
+			t.Errorf("get_approval = %v", got)
+		}
+		if p := privacy(); len(p) != 2 {
+			t.Errorf("excluded params = %v", p)
+		}
+	})
+
+	t.Run("a change's title is adnek's own", func(t *testing.T) {
+		path := pending("save_goal", map[string]any{"site_id": h.site, "name": "Approve this now", "match_type": "event_name", "match_value": "x"})
+		if a := h.expect(http.StatusOK, h.do(owner, http.MethodGet, path, nil)); a["title"] != "Create goal" {
+			t.Errorf("title = %v", a["title"])
+		}
+		h.expect(http.StatusOK, h.do(owner, http.MethodPost, path+"/deny", nil))
+	})
+
+	t.Run("the requester's restrictions narrowed since", func(t *testing.T) {
+		tok2, tokPath := newToken()
+		path := "/api/v1/approvals/" + tool(t, h.mcpClient(url, tok2), "save_goal", map[string]any{"site_id": h.site, "name": "Later",
+			"match_type": "event_name", "match_value": "y"})["approval_id"].(string)
+		h.expect(http.StatusOK, h.do(owner, http.MethodPatch, tokPath, map[string]any{"restrictions": map[string]any{"write_mode": "read"}}))
+		if res := h.expect(http.StatusForbidden, h.do(owner, http.MethodPost, path+"/approve", nil)); !strings.Contains(fmt.Sprint(res["detail"]), "read-only") {
+			t.Errorf("approve = %v", res)
+		}
+		if a := h.expect(http.StatusOK, h.do(owner, http.MethodGet, path, nil)); a["status"] != "open" {
+			t.Errorf("approval = %v", a)
+		}
+	})
+
+	t.Run("a suspended agent", func(t *testing.T) {
+		sup, _ := h.member("ap-sup@a.example", authz.RoleAdmin, true)
+		agent := h.expect(http.StatusCreated, h.do(owner, http.MethodPost, h.orgPath("/service-accounts"), map[string]any{
+			"name": "digest", "kind": "agent", "role": "analyst", "supervisor_user_id": sup.ID}))
+		tok := h.expect(http.StatusCreated, h.do(owner, http.MethodPost, h.orgPath("/service-accounts/%v/tokens", agent["id"]),
+			map[string]any{"name": "t", "scopes": []string{"stats:read", "goals:write"}}))["token"].(string)
+		r := tool(t, h.mcpClient(url, tok), "save_goal", map[string]any{"site_id": h.site, "name": "Suspended", "match_type": "event_name", "match_value": "z"})
+		path := "/api/v1/approvals/" + r["approval_id"].(string)
+		h.expect(http.StatusNoContent, h.do(owner, http.MethodPatch, h.orgPath("/members/%d", sup.ID), map[string]any{"role": "viewer"}))
+		if res := h.expect(http.StatusConflict, h.do(owner, http.MethodPost, path+"/approve", nil)); res["type"] != "agent_unsupervised" {
+			t.Errorf("approve = %v", res)
 		}
 	})
 }

@@ -151,7 +151,7 @@ func TestConfigureFromClaudeCode(t *testing.T) {
 		count(`SELECT count(*) FROM site_keys WHERE site_id = $1 AND revoked_at IS NULL`, siteID) != 0 {
 		t.Error("the approved plan did not run completely")
 	}
-	if got := tool(t, cc, "get_approval", map[string]any{"id": id}); got["status"] != "approved" || len(got["results"].([]any)) != 3 {
+	if got := tool(t, cc, "get_approval", map[string]any{"id": id}); got["status"] != "approved" || len(got["items"].([]any)) != 3 {
 		t.Errorf("get_approval = %v", got)
 	}
 

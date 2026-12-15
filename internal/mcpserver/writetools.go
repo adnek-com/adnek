@@ -1,6 +1,7 @@
 package mcpserver
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -105,51 +106,70 @@ func planAnnotation(t tools, ctx context.Context, p authz.Principal, in CreateAn
 }
 
 func planSegment(t tools, ctx context.Context, p authz.Principal, in SaveSegmentInput) (plan, error) {
-	vis := in.Visibility
-	if vis == "" {
-		vis = sites.SegmentPrivate
+	if in.ID != 0 {
+		return planSegmentChange(t, ctx, p, in)
 	}
-	perm := authz.SegmentsWrite
-	if vis == sites.SegmentPrivate {
-		perm = authz.StatsRead
-	}
+	vis := cmp.Or(in.Visibility, sites.SegmentPrivate)
+	tier, perm := shared(vis, authz.SegmentsWrite)
 	list, err := t.sitesOf(ctx, p, perm, in.SiteID)
 	if err != nil {
 		return plan{}, err
 	}
 	s := list[0]
-	tier := T0
-	if vis == sites.SegmentOrg {
-		tier = T1
-	}
-	if in.ID == 0 {
-		body := api.SegmentFields{SiteID: s.ID, AllSites: in.AllSites, Name: in.Name, Description: in.Description, Filter: in.Filter, Visibility: vis}
-		return plan{tier: tier, orgID: s.OrgID, summary: "Save the " + vis + " segment “" + in.Name + "” on " + s.Name,
-			change: approval.Change{Perm: perm, Diff: approval.Diff{Action: "create", Object: "segment", Label: in.Name, SiteID: s.ID,
-				Fields: fieldsOf(nil, body)}, Requests: []approval.Request{{Method: http.MethodPost, Path: "/api/v1/segments", Body: jsonBody(body)}}},
-		}, nil
-	}
+	body := api.SegmentFields{SiteID: s.ID, AllSites: in.AllSites, Name: in.Name, Description: in.Description, Filter: in.Filter, Visibility: vis}
+	return plan{tier: tier, orgID: s.OrgID, summary: "Save the " + vis + " segment “" + in.Name + "” on " + s.Name,
+		change: approval.Change{Perm: perm, Diff: approval.Diff{Action: "create", Object: "segment", Label: in.Name, SiteID: s.ID,
+			Fields: fieldsOf(nil, body)}, Requests: []approval.Request{{Method: http.MethodPost, Path: "/api/v1/segments", Body: jsonBody(body)}}},
+	}, nil
+}
+
+// planSegmentChange plans a change of segment in.ID, which must be on site in.SiteID (or on every site): visibility
+// omitted keeps it; changing a shared segment, or sharing one, is a shared change (T1, segments:write).
+func planSegmentChange(t tools, ctx context.Context, p authz.Principal, in SaveSegmentInput) (plan, error) {
 	if t.o.Segments == nil {
 		return plan{}, errors.New("segments are not available")
 	}
+	notFound := notFoundIn("segment", in.ID, "list_segments")
 	old, err := t.o.Segments.GetSegment(ctx, in.ID)
-	if errors.Is(err, sites.ErrSegmentNotFound) || err == nil && (old.OrgID != s.OrgID ||
-		old.Visibility == sites.SegmentPrivate && !old.OwnedBy(api.SegmentOwner(p))) {
-		return plan{}, deniedError("segment " + strconv.FormatInt(in.ID, 10) + " not found; call list_segments")
-	}
-	if err != nil {
+	switch {
+	case errors.Is(err, sites.ErrSegmentNotFound):
+		return plan{}, notFound
+	case err != nil:
 		slog.ErrorContext(ctx, "get segment", "err", err)
 		return plan{}, errors.New("could not read the segment")
+	case old.SiteID != nil && *old.SiteID != in.SiteID, old.Visibility == sites.SegmentPrivate && !old.OwnedBy(api.SegmentOwner(p)):
+		return plan{}, notFound
 	}
-	if old.Visibility == sites.SegmentOrg { // changing a shared segment is a shared change
-		tier, perm = T1, authz.SegmentsWrite
+	vis := cmp.Or(in.Visibility, old.Visibility)
+	tier, perm := shared(sharedEither(old.Visibility, vis), authz.SegmentsWrite)
+	sitePerm := perm
+	if old.SiteID == nil {
+		sitePerm = authz.StatsRead // an all-sites segment: perm on the org, as the REST API checks it
+	}
+	list, err := t.sitesOf(ctx, p, sitePerm, in.SiteID)
+	if err != nil {
+		return plan{}, err
+	}
+	s, siteID := list[0], in.SiteID
+	if old.OrgID != s.OrgID {
+		return plan{}, notFound
+	}
+	if old.SiteID == nil {
+		siteID = 0
+		if d := authz.Decide(p, perm, authz.Org(s.OrgID)); !d.Allowed() {
+			return plan{}, denied(d, 0)
+		}
 	}
 	before := api.SegmentPatch{Name: &old.Name, Description: &old.Description, Filter: &old.Filter, Visibility: &old.Visibility}
 	after := api.SegmentPatch{Name: &in.Name, Description: &in.Description, Filter: &in.Filter, Visibility: &vis}
+	patch := after
+	if in.Visibility == "" {
+		patch.Visibility = nil
+	}
 	return plan{tier: tier, orgID: s.OrgID, summary: "Change the segment “" + old.Name + "”",
-		change: approval.Change{Perm: perm, Diff: approval.Diff{Action: "update", Object: "segment", Label: old.Name, SiteID: s.ID,
+		change: approval.Change{Perm: perm, Diff: approval.Diff{Action: "update", Object: "segment", Label: old.Name, SiteID: siteID,
 			Fields: fieldsOf(before, after)}, Requests: []approval.Request{{Method: http.MethodPatch,
-			Path: "/api/v1/segments/" + strconv.FormatInt(in.ID, 10), Body: jsonBody(after)}}},
+			Path: "/api/v1/segments/" + strconv.FormatInt(in.ID, 10), Body: jsonBody(patch)}}},
 	}, nil
 }
 
@@ -328,6 +348,9 @@ func (t tools) propose(ctx context.Context, req *mcp.CallToolRequest, in Propose
 		changes = append(changes, pl.change)
 		out.Changes = append(out.Changes, pl.change.Diff)
 	}
+	if err := limits.take(p, max(1, len(changes)), time.Now()); err != nil { // writes_per_hour (writes.go)
+		return nil, ProposeOutput{}, err
+	}
 	res, err := t.requestApproval(ctx, p, approval.KindProposal, p.OrgID, in.Title, in.Rationale, in.Evidence, changes, WriteResult{})
 	if err != nil {
 		return nil, ProposeOutput{}, err
@@ -345,17 +368,17 @@ type GetApprovalInput struct {
 type ApprovalOutput struct {
 	ID          string          `json:"id"`
 	Kind        string          `json:"kind" jsonschema:"change or proposal"`
-	Status      string          `json:"status" jsonschema:"open (waiting), approved (ran: see results), denied, expired, failed (approved, but a change failed: see error)."`
+	Status      string          `json:"status" jsonschema:"open (waiting), approved (ran: see items), denied, expired, failed (approved, but a change failed: see items and error), stale (what a change would change was changed since you asked; nothing ran: check the current state and ask again)."`
 	Title       string          `json:"title"`
 	Changes     []approval.Diff `json:"changes"`
-	Results     any             `json:"results,omitempty" jsonschema:"approved: the API's answer of each change, in order."`
+	Items       []approval.Item `json:"items,omitempty" jsonschema:"approved or failed: the outcome of each change, in order (done, failed or not_run)."`
 	Error       string          `json:"error,omitempty"`
 	ApprovalURL string          `json:"approval_url"`
 	ExpiresAt   time.Time       `json:"expires_at"`
 	DecidedAt   *time.Time      `json:"decided_at,omitempty"`
 }
 
-const getApprovalDescription = "The status of an approval or proposal this connection filed: open, approved (with the results of its changes), denied, expired or failed. Poll it after approval_pending (every few seconds while a person is in the chat, else rarely)."
+const getApprovalDescription = "The status of an approval or proposal this connection filed: open, approved (with the outcome of each change), denied, expired, failed or stale (changed since you asked; nothing ran). Poll it after approval_pending (every few seconds while a person is in the chat, else rarely)."
 
 func (t tools) getApproval(ctx context.Context, req *mcp.CallToolRequest, in GetApprovalInput) (*mcp.CallToolResult, ApprovalOutput, error) {
 	p, err := principal(req)
@@ -381,10 +404,7 @@ func (t tools) getApproval(ctx context.Context, req *mcp.CallToolRequest, in Get
 		out.Changes = append(out.Changes, c.Diff)
 	}
 	if len(a.Result) > 0 {
-		var v any
-		if json.Unmarshal(a.Result, &v) == nil {
-			out.Results = v
-		}
+		_ = json.Unmarshal(a.Result, &out.Items) // approval.Item per change (internal/api approvals.go)
 	}
 	return nil, out, nil
 }

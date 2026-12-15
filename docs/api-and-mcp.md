@@ -101,7 +101,9 @@ semantic layer as the UI. Tools (a test keeps this list in step with the code):
   (pages of up to 1000 rows: a result with more carries `next_cursor`; repeat the call with the same arguments plus
   `cursor`, up to 10,000 rows of one query; the cursor is signed and works only for the same credential and arguments),
   `get_realtime`, `get_transitions`, `get_exception`, `list_error_groups` (error groups of a period with state and releases; `filters` and `segment_id` as in `query`), `list_goals`, `list_custom_dimensions`, `list_event_props` (custom property
-  keys of the last 30 days), `list_funnels`, `run_funnel`, `list_segments`, `list_reports`, `list_annotations`,
+  keys of the last 30 days), `list_funnels`, `run_funnel`, `list_segments`, `list_reports`, `run_saved_report` (runs a
+  saved Explorer report for a period with your own access, paged like `query`; a pinned period of the report is not
+  applied), `list_annotations`,
   `get_insights`, `get_own_website_traffic` (traffic between own websites), `get_journeys` (people across a group's websites and
   apps; `list_funnels` and `run_funnel` also take a group's site id), `get_attribution` (conversions credited across visits), `get_retention` (retention cohorts of consented visitors or
   user IDs, aggregates only), `get_paths` (page paths step by step), `get_experiments` (A/B variants of one goal),
@@ -129,10 +131,11 @@ semantic layer as the UI. Tools (a test keeps this list in step with the code):
   (`segments:write`, `dashboards:write`), deleting T1; `save_goal` and `delete_goal`, `save_funnel` and
   `delete_funnel`, `save_calculated_metric` and `delete_calculated_metric`: T1, deleting T2 until they have a soft
   delete (`goals:write`, `funnels:write`); `save_custom_dimension`, `set_site_search` and `update_site` (name, domain,
-  time zone, currency and excluded query parameters, which it can only add to; not the tracking host or custom
-  JavaScript): T1, `sites:manage`; `create_publishable_key` (T1; the result holds the key, `adkw_…`, which is public by
+  time zone, currency and excluded query parameters, which it can only add to: it sends the current list plus the new
+  ones, never fewer; not the tracking host or custom JavaScript): T1, `sites:manage`; `create_publishable_key` (T1; the result holds the key, `adkw_…`, which is public by
   design) and `revoke_publishable_key` (T2), `sites:manage`; `create_site` (T1; `sites:create`; pass a `client_ref` so
-  a retry never adds a site twice); and `apply_config_plan` (several of these changes in one step, see below);
+  a retry never adds a site twice); and `apply_config_plan` (several of these changes in one step, see below; offered
+  when you may make any of them). Changing a segment without `visibility` keeps its visibility;
 - agent results: `propose` (T0: a proposal for the people in charge, optionally with changes), `get_approval` (the
   status of an approval or proposal of this connection) and `set_error_group_state` (T0: resolve, ignore or reopen an
   error group; `annotations:write` or `config:write`). Changes are listed and callable only while the organization's
@@ -189,7 +192,7 @@ for MCP; restrictions never widen the role, the scopes or the organization's pol
 | `deny_classes` | data classes this credential cannot read, on top of the organization's: `visitor`, `commerce`, `error_text` |
 | `write_mode` | `read`: no write tools at all. `propose`: every change that needs a confirmation (T1) needs an approval in adnek instead (T2). `direct`: T1 changes run after a confirmation. Empty: `propose` for tokens of `agent` service accounts, `direct` otherwise (OAuth connections act for a person) |
 | `max_range_days` | longest period one call may ask for: `from`/`to` and, separately, `compare_from`/`compare_to` of any tool, and `since`/`until` of `list_audit_events` (without `since` it starts at most `max_range_days` before `until`). Days outside the period that the result shows count with it (`get_attribution`'s `lookback_days`, `get_journeys`' `window_days`, `get_retention`'s follow-up periods); baselines that only feed a figure do not (the weeks before each day in `get_anomalies` and `get_digest`, the history of `get_forecast`, which then leaves out `history_total`). Fixed windows are cut to the limit and say so: `verify_install` counts from a later time (`counted_from`, a hint), the health counts of `get_org_state` and `get_site_state` start at `counts_from`, and `get_visitor_profile` (366 days), `get_exception` and `list_error_groups` (90 days before the end) read only the last `max_range_days` days, with a `note` |
-| `limits` | `per_min`, `per_day` (tool calls) and `writes_per_hour` (calls of write tools) of this credential; a call over a budget is refused with the time to wait |
+| `limits` | `per_min`, `per_day` (tool calls) and `writes_per_hour` (changes that run or wait for an approval: a plan or proposal counts each of its changes; `dry_run` and the call that asks for a confirmation do not count) of this credential; a call over a budget is refused with the time to wait |
 
 Set them when creating a token (`restrictions` in `POST /api/v1/me/tokens` or
 `POST /api/v1/orgs/{org_id}/service-accounts/{id}/tokens`, or *MCP restrictions* in the token dialog) and replace them
@@ -381,6 +384,14 @@ with a fresh sign-in, audited as `service_account.write_without_confirmation`; t
 so it only affects tokens with `write_mode` `direct` (*Make changes*): agent tokens propose unless set otherwise,
 and the dialog says so when none of the agent's tokens is direct.
 
+`get_access` lists the tiers your calls run at (`tiers`): with `write_mode` `propose` T1 shows as T2, with write
+without confirmation as T0.
+
+Every change is checked against the request schema of its endpoint when it is planned (types, required fields,
+allowed values, lengths), so `dry_run`, a confirmation or an approval never show a change the endpoint would refuse as
+malformed. What only the endpoint itself checks when it runs, such as a goal name that already exists on the site or
+a funnel step pointing to a deleted goal, can still fail then.
+
 Every change takes two more arguments:
 
 - `dry_run: true` returns the tier, a `summary` and adnek's `diff` (`action` create, update or delete, `object`,
@@ -398,18 +409,29 @@ T2 (or the connection proposes). The changes then run in order, each through its
 transactions across endpoints, so if one fails the ones before it stay and the ones after it do not run: the result
 has `status: failed`, says which change failed and why in `summary`, and lists each change in `items` as `done`
 (with its result), `failed` (with the error) or `not_run`. With a `client_ref`, repeating a failed plan returns that
-report instead of running the first changes again; send a new plan with the remaining changes.
+report instead of running the first changes again; send a new plan with the remaining changes. A change made of two
+requests (`update_site` with settings and excluded query parameters) that fails after the first says so (`partly
+done: …`). The plan's tool is offered to anyone who may make one of its changes (for example only the site and
+tracking settings); an OAuth connection that lacks a change's scope is asked for the scopes of the plan's changes.
 
 **Approvals.** The approval page `https://analytics.example.com/approve/<id>` is adnek's own: the link carries no
 credential and no personal data, the person signs in as usual, and only the person the approval waits for can decide:
 the user of an OAuth connection or personal token, or for a service account its supervisor or an owner. The page shows
-adnek's diff of each change and the client's text in a separate box marked as written by the AI. **Approve** runs the
-changes at once, with the rights of both the approver and the requesting connection as they are now (a change either
-of them may not make is refused); deletions need a sign-in within the last 10 minutes. Open approvals expire after
+adnek's diff of each change and the client's text in a separate box marked as written by the AI; its heading names
+only the kind of change and the number of changes, never a name the client chose. **Approve** first plans every change
+again, with the rights of both the approver and the requesting connection as they are now: a change either of them may
+not make, or one the connection's restrictions now rule out (`write_mode` `read`, toolsets, data classes), is refused
+(`403`, the approval stays open); a suspended agent answers `409 agent_unsupervised`, a revoked connection `409
+requester_gone`. If a change would now change something other than its diff, because what it changes was changed or
+removed since it was requested (an excluded query parameter added, a goal edited in the UI), nothing runs: the answer
+is `409 stale` and the approval is closed with status `stale`, so the connection can look at the current state and
+ask again. Otherwise the changes run at once, to the end even if the browser goes away, and the result lists each
+change as `done` (with the endpoint's answer), `failed` (with the error) or `not_run`, as `get_approval` shows them
+in `items`. Deletions need a sign-in within the last 10 minutes. Open approvals expire after
 10 minutes for people in a chat (OAuth, personal tokens), 24 hours for service accounts and 7 days for proposals; a
 connection may have 10 open at a time. Your open approvals are listed under Settings › API & apps › Approvals, every
 open approval of the organization under Settings › Security › AI access (owners and admins). Audit: `approval.requested`,
-`approval.granted` (with the outcome), `approval.denied`, `approval.expired`. API: `GET /api/v1/me/approvals`,
+`approval.granted` (with the outcome), `approval.denied`, `approval.expired`, `approval.stale`. API: `GET /api/v1/me/approvals`,
 `GET /api/v1/orgs/{org_id}/approvals` (`tokens:manage`; `?all=true` includes decided ones),
 `GET /api/v1/approvals/{id}`, `POST /api/v1/approvals/{id}/approve` and `/deny` (browser session only).
 
