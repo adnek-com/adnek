@@ -391,7 +391,7 @@ func TestIAMEndToEnd(t *testing.T) {
 		"alertId": fmt.Sprint(alertID), "reportId": fmt.Sprint(reportID), "channelId": fmt.Sprint(channelID),
 		"domain":   "a.example", // SSO domains (internal/api/sso.go)
 		"funnelId": fmt.Sprint(funnelA), "metricId": fmt.Sprint(calcA),
-		"visit_id": "x", "visitor_id": "x", "recording_id": "x", "webhookId": "1", "dimensionId": "1", "fingerprint": "x", "key_id": "1", // opaque keys; the site check answers first
+		"visit_id": "x", "visitor_id": "x", "recording_id": "x", "webhookId": "1", "dimensionId": "1", "fingerprint": "x", "key_id": "1", "store": "apple", // opaque keys; the site check answers first
 	}
 	idFor := func(path string) string { // {id} means a different object per path
 		switch {
@@ -537,10 +537,18 @@ func TestIAMEndToEnd(t *testing.T) {
 		}
 	}
 	// The audit log shows org A's IAM events to its admin, and none of org B's.
-	evs := s.must(http.StatusOK, s.do(a, http.MethodGet, fmt.Sprintf("/api/v1/orgs/%d/audit-events?limit=100", orgA), nil)).body["events"].([]any)
+	// Page through: the isolation walk above writes more than one page of authz.denied entries.
 	actions := map[string]bool{}
-	for _, e := range evs {
-		actions[e.(map[string]any)["action"].(string)] = true
+	for cursor, page := "", 0; page < 50; page++ {
+		res := s.must(http.StatusOK, s.do(a, http.MethodGet, fmt.Sprintf("/api/v1/orgs/%d/audit-events?limit=100&cursor=%s", orgA, strings.ReplaceAll(cursor, "+", "%2B")), nil)).body
+		for _, e := range res["events"].([]any) {
+			actions[e.(map[string]any)["action"].(string)] = true
+		}
+		next, _ := res["next_cursor"].(string)
+		if next == "" {
+			break
+		}
+		cursor = next
 	}
 	if !actions["service_account.created"] || !actions["invitation.created"] || !actions["token.created"] {
 		t.Errorf("org A audit log = %v", actions)
