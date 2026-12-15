@@ -11,10 +11,14 @@ breaking changes; they are listed under **Changed** or **Removed** with what to 
 
 - **Data collection, alerts and site deletion over MCP** ([docs/api-and-mcp.md](docs/api-and-mcp.md#data-collection-over-mcp)).
   New MCP tools, each through its REST endpoint with `dry_run`, `client_ref` and its tier: `update_privacy` (tightening
-  T1, shortening the retention T2, loosening refused with a link to Settings › Privacy; every privacy field is
-  classified), `update_tracking_config` (tracking host, strict mode, heatmap sample: T2), `request_ingest_token` (T2:
-  the approver, owner or admin with a fresh sign-in, gets a service token with only `ingest:write` on one site, on the
-  service account *Server-side tracking*, and sees the secret once in adnek; the client, `get_approval` and the audit
+  that only stores less T1; tightening that drops events, such as excluded IPs or user agents, removed allowed hosts,
+  consent required, Do Not Track respected or events without a key refused, changes data collection and is T2;
+  shortening the retention T2; loosening and very broad exclusions such as `0.0.0.0/0` or `Mozilla` refused with a
+  link to Settings › Privacy; every privacy field is classified), `update_tracking_config` (tracking host, strict mode,
+  heatmap sample: T2), `request_ingest_token` (T2: the approver, owner or admin with a fresh sign-in, gets a service
+  token with only `ingest:write` on one site, on the organization's ingest service account, created once as
+  *Server-side tracking* with the role Member and Site admin on each token's site and recognized by a mark, not by its
+  name, and sees the secret once in adnek; the client, `get_approval` and the audit
   log only see its id and the variable name `ADNEK_INGEST_TOKEN`; never inside a plan or proposal) and `delete_site`
   (T2, `sites:delete`: to the trash). Alerts, scheduled reports and event webhooks: `list_notification_targets`,
   `save_alert`, `delete_alert`, `save_scheduled_report`, `delete_scheduled_report`, `save_webhook`, `delete_webhook`
@@ -25,9 +29,12 @@ breaking changes; they are listed under **Changed** or **Removed** with what to 
   (`sites:delete`, off by default), and OAuth connections of `/mcp` can be granted `sites:delete`.
 - **Trash for websites and apps**: `POST /api/v1/sites/{id}/trash` (`confirm_name`; a browser session or an approved
   `delete_site`, never an API token alone) hides a site everywhere: lists, reports, exports, MCP, groups; the collector
-  drops its events with reason `site_deleted`. Owners and admins restore it within 30 days under Settings ›
-  Organization › General (`GET /api/v1/orgs/{org_id}/trash`, `POST /api/v1/orgs/{org_id}/trash/{id}/restore`, browser
-  session); then the worker deletes it with all its data. Audited as `site.trashed` and `site.restored`.
+  drops its events, ingest token requests, recordings, bot requests and server logs with reason `site_deleted` (`202`)
+  without reloading its sites for each one, and its alerts are not evaluated. The GDPR tools still reach a site in the
+  trash, so an erasure is complete and a restore cannot bring the data back. Owners and admins restore it within 30
+  days under Settings › Organization › General (`GET /api/v1/orgs/{org_id}/trash`,
+  `POST /api/v1/orgs/{org_id}/trash/{id}/restore`, browser session); then the worker deletes it with all its data.
+  Audited as `site.trashed`, `site.restored` and, for the final deletion, `site.deleted` by the system (`"via": "trash"`).
   `DELETE /api/v1/sites/{id}` still deletes at once (browser session, fresh sign-in).
 - **Verified notification channels**: a successful *Send test* from a browser session sets the channel's `verified_at`
   (shown in Settings › Organization › Notification channels); changing its URL clears it.
@@ -883,12 +890,16 @@ breaking changes; they are listed under **Changed** or **Removed** with what to 
 For installations that follow `develop` (rolling builds); the migrations run on start or in the migration hook as
 usual, nothing to do by hand.
 
+- **Postgres 00120** (`ingest_service_account`): adds `service_accounts.ingest_tokens` with a unique index (one marked
+  account per organization), marks the oldest *Server-side tracking* account that an approved `request_ingest_token`
+  created in each organization, and gives it Site admin on the websites and apps of its unrevoked tokens. Its role
+  stays Admin: lower it to Member under Settings › Organization › Service accounts if it holds only ingest tokens, they
+  keep working. The down migration drops the column and the index (the site grants stay).
 - **Postgres 00119** (`agent_oauth_clients`): adds the nullable columns `api_tokens.oauth_client_id` (unique) and
   `api_tokens.client_jwks`, `sso_connections.id_jag_enabled` (default off) and two pre-org lookups
   (`adnek_token_client_org`, `adnek_id_jag_connections`); no data is touched. Pods of the previous version ignore the
   columns, offer no `client_credentials` or jwt-bearer grant and keep refusing a client ID as a bearer token. The down
   migration drops the columns and functions (agents' OAuth clients become unusable tokens; revoke them first).
-
 - **Postgres 00118** (`site_trash_channel_verified`): adds the nullable columns `sites.deleted_at` (the trash) and
   `notification_channels.verified_at`, and makes the pre-org lookup `adnek_sites_by_ids` skip trashed sites; no data is
   touched. Existing channels start unverified: send a test from Settings › Organization › Notification channels to let

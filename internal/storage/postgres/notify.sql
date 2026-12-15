@@ -55,8 +55,11 @@ RETURNING *;
 -- name: DeleteAlert :execrows
 DELETE FROM alerts WHERE org_id = $1 AND id = $2;
 
+-- EnabledAlerts skips the alerts of sites in the trash: they are not evaluated until the site is restored.
 -- name: EnabledAlerts :many
-SELECT * FROM alerts WHERE enabled ORDER BY org_id, id;
+SELECT * FROM alerts WHERE enabled
+    AND NOT EXISTS (SELECT 1 FROM sites s WHERE s.id = alerts.site_id AND s.deleted_at IS NOT NULL)
+ORDER BY org_id, id;
 
 -- name: RecordAlert :execrows
 UPDATE alerts SET last_state = sqlc.arg(last_state), last_value = sqlc.narg(last_value), last_period = sqlc.arg(last_period),

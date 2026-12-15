@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/adnek-com/adnek/internal/audit"
 	"github.com/adnek-com/adnek/internal/sites"
 )
 
@@ -108,11 +109,24 @@ func TestPurgeTrashedSites(t *testing.T) {
 	q := &memQueue{pending: map[uint32]sites.Site{}, failures: map[uint32]string{},
 		trash: map[uint32]time.Time{8: now.Add(-sites.TrashRetention - time.Hour), 9: now.Add(-sites.TrashRetention + time.Hour)}}
 	ch := &memCH{}
-	j := &Job{Store: q, Events: ch, Deletions: q, Purger: ch, Now: func() time.Time { return now }}
+	log := &auditLog{}
+	j := &Job{Store: q, Events: ch, Deletions: q, Purger: ch, Now: func() time.Time { return now }, Audit: &audit.Writer{Store: log}}
 	if _, err := j.RunOnce(t.Context()); err != nil {
 		t.Fatal(err)
 	}
 	if len(ch.deleted) != 1 || ch.deleted[0] != 8 || len(q.trash) != 1 {
 		t.Errorf("purged %v, still in the trash %v; want 8 purged, 9 kept", ch.deleted, q.trash)
 	}
+	// The purge is audited per site, by the system (the trash is the last chance to restore it).
+	if len(log.got) != 1 || log.got[0].Action != "site.deleted" || log.got[0].SiteID != 8 || log.got[0].OrgID != 1 ||
+		log.got[0].ActorType != audit.ActorSystem || log.got[0].Details["via"] != "trash" {
+		t.Errorf("audit = %+v", log.got)
+	}
+}
+
+type auditLog struct{ got []audit.Event }
+
+func (a *auditLog) InsertAuditEvent(_ context.Context, e audit.Event) error {
+	a.got = append(a.got, e)
+	return nil
 }

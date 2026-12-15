@@ -413,8 +413,8 @@ group, for example); anything else is refused. How a call is released is its **t
 | Tier | For | What happens |
 |---|---|---|
 | T0 | notes, private items (segments, dashboards, saved reports), proposals, error group states | runs at once |
-| T1 | reversible changes inside adnek (`save_goal`, `save_funnel`, `save_calculated_metric`, a shared segment, dashboard or saved report and deleting one, the site settings, tightening privacy with `update_privacy`, `create_publishable_key`, `create_site`) | the first call answers `status: confirmation_required` with a `summary`, adnek's `diff` and a `confirm_token` (valid 10 minutes, for exactly this credential, tool and arguments, once). Ask the user, then repeat the call with `confirm_token`. Clients that support form elicitation (MCP 2026-07-28, multi-round-trip requests) show the confirmation in their own UI instead |
-| T2 | deletions without a soft delete (`delete_goal`, `delete_funnel`, `delete_calculated_metric`), `revoke_publishable_key`, `delete_site` (to the trash), everything that can send data out (alerts, scheduled reports, webhooks and their test sends), changes of data collection (`update_tracking_config`, shortening the retention), secrets (`request_ingest_token`), and every T1 change of a connection with `write_mode` `propose` | the call answers `status: approval_pending` with `approval_id` and `approval_url`: a person approves it in adnek. Poll `get_approval` |
+| T1 | reversible changes inside adnek (`save_goal`, `save_funnel`, `save_calculated_metric`, a shared segment, dashboard or saved report and deleting one, the site settings, tightening privacy with `update_privacy` where it only stores less, `create_publishable_key`, `create_site`) | the first call answers `status: confirmation_required` with a `summary`, adnek's `diff` and a `confirm_token` (valid 10 minutes, for exactly this credential, tool and arguments, once). Ask the user, then repeat the call with `confirm_token`. Clients that support form elicitation (MCP 2026-07-28, multi-round-trip requests) show the confirmation in their own UI instead |
+| T2 | deletions without a soft delete (`delete_goal`, `delete_funnel`, `delete_calculated_metric`), `revoke_publishable_key`, `delete_site` (to the trash), everything that can send data out (alerts, scheduled reports, webhooks and their test sends), changes of data collection (`update_tracking_config`, privacy tightening that drops events, shortening the retention), secrets (`request_ingest_token`), and every T1 change of a connection with `write_mode` `propose` | the call answers `status: approval_pending` with `approval_id` and `approval_url`: a person approves it in adnek. Poll `get_approval` |
 | T3 | everything without a tool (IAM, security policies, credentials, loosening privacy, new notification channels and recipients, share links, restoring from the trash) | only in the web UI; tools link the page (`settings_url`) |
 
 T1 is an operating brake, not a security boundary: a service account with **write without confirmation** skips it
@@ -524,9 +524,10 @@ personal token over stdio. A session typically runs:
    `get_approval` hold only the token id and the variable name, so it writes code that reads `ADNEK_INGEST_TOKEN` from
    the environment.
 6. Privacy: Claude Code reads the settings with `get_site_state` and tightens them with `update_privacy` (for example
-   `consent_mode` `required` to match the consent banner it wired, or more `excluded_query_params`; T1, one
-   confirmation). Shortening the retention waits for your approval (T2); loosening anything is refused with a link to
-   Settings › Privacy, where only a person can do it.
+   more `excluded_query_params` or a coarser `location_detail`; T1, one confirmation). A tightening that drops events,
+   such as `consent_mode` `required` to match the consent banner it wired or an excluded IP range, changes data
+   collection and waits for your approval (T2), as does shortening the retention; loosening anything is refused with a
+   link to Settings › Privacy, where only a person can do it.
 
 Every change shows up in the audit log with `"via": "mcp"`, and Settings › Security › AI access lists the connection
 with its activity. Loosening privacy settings, new notification channels, share links, IAM and credentials stay in
@@ -536,18 +537,28 @@ the web UI.
 
 `update_privacy` changes a site's privacy settings and its two privacy switches (`sites:manage`). Every field is
 classified by what the change does; a call is released at the strictest tier of its fields, and refused if one of them
-loosens privacy (only a person can do that, in the web UI; the error names the page):
+loosens privacy (only a person can do that, in the web UI; the error names the page). A tightening that only stores
+less is T1. A tightening that drops events changes data collection, so a person approves it in adnek (T2, no fresh
+sign-in needed), like shortening the retention:
 
-| Field | Tightens (T1) | Loosens (refused) |
+| Field | Tightens | Loosens (refused) |
 |---|---|---|
 | `retention_months` | shorter: **T2**, older events are deleted (0 = forever counts as longest) | longer, or forever |
-| `respect_dnt`, `store_ip_none` | on | off |
-| `excluded_ips`, `excluded_user_agents`, `excluded_query_params`, `referral_exclusions` | entries added (the complete new list) | an entry removed |
-| `allowed_hosts` | a host removed | a host added |
-| `consent_mode` | `optional` to `cookieless` or `required` | to `optional`, or between `cookieless` and `required` |
-| `location_detail` | coarser (city, region, country) | finer |
-| `recording_sample_rate` | lower (0 counts as the default, 10) | higher |
-| `cross_domain_linking`, `user_id_enabled`, `accept_without_key`, `recording_unmask_text`, `visitor_log_enabled`, `cross_site` | off | on |
+| `store_ip_none` | on (T1) | off |
+| `respect_dnt` | on: **T2**, requests with Do Not Track or Global Privacy Control are dropped | off |
+| `excluded_query_params`, `referral_exclusions` | entries added (the complete new list; T1) | an entry removed |
+| `excluded_ips`, `excluded_user_agents` | entries added: **T2**, their requests are dropped | an entry removed |
+| `allowed_hosts` | a host removed: **T2**, its events are dropped | a host added |
+| `consent_mode` | `optional` to `cookieless` (T1); to `required` from either: **T2**, visits without consent are dropped | to `optional`, or `required` to `cookieless` |
+| `location_detail` | coarser (city, region, country; T1) | finer |
+| `recording_sample_rate` | lower (0 counts as the default, 10; T1) | higher |
+| `accept_without_key` | off: **T2**, events without a publishable key or ingest token are dropped | on |
+| `cross_domain_linking`, `user_id_enabled`, `recording_unmask_text`, `visitor_log_enabled`, `cross_site` | off (T1) | on |
+
+Very broad exclusions are refused like a loosening, with the link to Settings › Privacy: IP ranges wider than `/8`
+(IPv4) or `/32` (IPv6), `0.0.0.0/0` and `::/0` included, and user agent patterns shorter than 4 characters or found in
+the user agent of an ordinary browser (such as `Mozilla`, `Chrome` or `Safari`). Entries that were already in the list
+stay as they are.
 
 `preset` applies a compliance preset first, field by field under the same rules. A connection with `write_mode`
 `propose` asks for an approval instead of a confirmation, as for every T1 change.
@@ -560,18 +571,27 @@ setting.
 or app (`site_id`, optional `name`), for [`POST /api/v1/ingest/events`](tracking/server-side.md#credentials). It is
 always its own call (never in `apply_config_plan` or `propose`) and T2. The person who approves it needs
 `service_accounts:manage` (owners and admins) and a sign-in within the last 10 minutes; approving creates the token on
-the organization's service account *Server-side tracking* (created with the role Admin if it does not exist; the token
-can only send events) and shows the secret once in the answer of the approval, with a copy button. adnek keeps no copy:
+the organization's ingest service account and shows the secret once in the answer of the approval, with a copy button.
+That account is created on the first approval as *Server-side tracking* (*Server-side tracking (MCP)* if a service
+account of that name exists), with the role Member and Site admin on each website or app it got a token for, the
+lowest roles that can send events; the token itself can only send events. adnek recognizes the account by a mark, not
+its name, so renaming it is fine; if a person disables it, approvals fail until it is enabled again, and if a person
+deletes it, the next approval creates a new one. adnek keeps no copy:
 the tool's result, `get_approval`, the approval page after a reload and the audit log (`token.created` with `"via":
 "approval"`) hold only the token id, its service account and the variable name `ADNEK_INGEST_TOKEN`. Revoke it under
 Settings › Organization › Service accounts.
 
 `delete_site` moves a website, app or group to the trash (T2, `sites:delete`, the approver signs in again). In the trash
-it is hidden from every list, report, export and MCP tool, its events are dropped (reason `site_deleted` in the drop
-counts), and a group leaves it out. Owners and admins see the trash under Settings › Organization › General and restore
-a site there within 30 days (`GET /api/v1/orgs/{org_id}/trash`, `POST /api/v1/orgs/{org_id}/trash/{id}/restore`,
-browser session); after 30 days the worker deletes it and all its data for good. The domain stays taken while the site
-is in the trash. Deleting a site in its settings (`DELETE /api/v1/sites/{id}`) still deletes it at once, browser session
+it is hidden from every list, report, export and MCP tool, and a group leaves it out. Everything sent to it is accepted
+and dropped with reason `site_deleted` (`202`; tracker events, ingest tokens, recordings, bot requests and server logs,
+whose answer counts the lines under `skipped.site_deleted`), so a restored site was never told off; its alerts are not
+evaluated. The [GDPR tools](privacy-and-compliance.md#4-gdpr-tools-data-subject-requests) still reach it, so an
+erasure is complete and a restore cannot bring erased data back. Owners and admins see the trash under Settings ›
+Organization › General and restore a site there within 30 days (`GET /api/v1/orgs/{org_id}/trash`,
+`POST /api/v1/orgs/{org_id}/trash/{id}/restore`, browser session); a collector in another process accepts its events
+again with its next site refresh (`ADNEK_SITE_REFRESH_INTERVAL`). After 30 days the worker deletes it and all its data
+for good, audited as `site.deleted` by the system (`"via": "trash"`). The domain stays taken while the site is in the
+trash. Deleting a site in its settings (`DELETE /api/v1/sites/{id}`) still deletes it at once, browser session
 with a fresh sign-in only; `POST /api/v1/sites/{id}/trash` (`confirm_name`) moves it to the trash from a browser
 session or an approved `delete_site`, never with an API token alone. `delete_goal`, `delete_funnel` and
 `delete_calculated_metric` stay T2: they have no trash yet.

@@ -580,6 +580,7 @@ type ServiceAccount struct {
 	SupervisorUserID         pgtype.Int8
 	AllowedCidrs             []netip.Prefix
 	WriteWithoutConfirmation bool
+	IngestTokens             bool
 }
 
 type Session struct {

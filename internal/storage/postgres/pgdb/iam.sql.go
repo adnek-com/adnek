@@ -152,6 +152,36 @@ func (q *Queries) CountUsers(ctx context.Context) (int64, error) {
 	return count, err
 }
 
+const createIngestServiceAccount = `-- name: CreateIngestServiceAccount :one
+INSERT INTO service_accounts (org_id, name, description, kind, role, created_by, ingest_tokens)
+VALUES ($1, CASE WHEN EXISTS (SELECT 1 FROM service_accounts x WHERE x.org_id = $1 AND x.name = $2::text)
+    THEN $2::text || ' (MCP)' ELSE $2::text END, $3, 'integration', $4,
+    $5, true)
+RETURNING id
+`
+
+type CreateIngestServiceAccountParams struct {
+	OrgID       int32
+	Name        string
+	Description string
+	Role        string
+	CreatedBy   pgtype.Int8
+}
+
+// CreateIngestServiceAccount takes name, or name (MCP) when a person's account already has it.
+func (q *Queries) CreateIngestServiceAccount(ctx context.Context, arg CreateIngestServiceAccountParams) (int64, error) {
+	row := q.db.QueryRow(ctx, createIngestServiceAccount,
+		arg.OrgID,
+		arg.Name,
+		arg.Description,
+		arg.Role,
+		arg.CreatedBy,
+	)
+	var id int64
+	err := row.Scan(&id)
+	return id, err
+}
+
 const createInvitation = `-- name: CreateInvitation :one
 INSERT INTO invitations (org_id, email, role, visitor_data, site_grants, delivery, token_hash, invited_by, expires_at)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $9, $8)
@@ -598,6 +628,17 @@ func (q *Queries) FailLoginAttempt(ctx context.Context, tokenHash []byte) (int16
 	var failures int16
 	err := row.Scan(&failures)
 	return failures, err
+}
+
+const ingestServiceAccountID = `-- name: IngestServiceAccountID :one
+SELECT id FROM service_accounts WHERE org_id = $1 AND ingest_tokens
+`
+
+func (q *Queries) IngestServiceAccountID(ctx context.Context, orgID int32) (int64, error) {
+	row := q.db.QueryRow(ctx, ingestServiceAccountID, orgID)
+	var id int64
+	err := row.Scan(&id)
+	return id, err
 }
 
 const insertAuditEvent = `-- name: InsertAuditEvent :exec
@@ -1384,6 +1425,16 @@ func (q *Queries) ListTokens(ctx context.Context, arg ListTokensParams) ([]ListT
 		return nil, err
 	}
 	return items, nil
+}
+
+const lockIngestServiceAccount = `-- name: LockIngestServiceAccount :exec
+SELECT pg_advisory_xact_lock(hashtext('adnek.ingest_service_account'), $1::int)
+`
+
+// The org's service account of approved ingest tokens (00120): one per org, created under a per-org advisory lock.
+func (q *Queries) LockIngestServiceAccount(ctx context.Context, orgID int32) error {
+	_, err := q.db.Exec(ctx, lockIngestServiceAccount, orgID)
+	return err
 }
 
 const loginAttemptByHash = `-- name: LoginAttemptByHash :one
@@ -2476,6 +2527,31 @@ func (q *Queries) UpdateUserProfile(ctx context.Context, arg UpdateUserProfilePa
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const upsertServiceAccountSiteGrant = `-- name: UpsertServiceAccountSiteGrant :exec
+INSERT INTO site_grants (org_id, site_id, service_account_id, role, created_by)
+VALUES ($1, $2, $3, $4, $5)
+ON CONFLICT (site_id, service_account_id) WHERE service_account_id IS NOT NULL DO UPDATE SET role = EXCLUDED.role
+`
+
+type UpsertServiceAccountSiteGrantParams struct {
+	OrgID            int32
+	SiteID           int32
+	ServiceAccountID pgtype.Int8
+	Role             string
+	CreatedBy        pgtype.Int8
+}
+
+func (q *Queries) UpsertServiceAccountSiteGrant(ctx context.Context, arg UpsertServiceAccountSiteGrantParams) error {
+	_, err := q.db.Exec(ctx, upsertServiceAccountSiteGrant,
+		arg.OrgID,
+		arg.SiteID,
+		arg.ServiceAccountID,
+		arg.Role,
+		arg.CreatedBy,
+	)
+	return err
 }
 
 const upsertUserSiteGrant = `-- name: UpsertUserSiteGrant :exec

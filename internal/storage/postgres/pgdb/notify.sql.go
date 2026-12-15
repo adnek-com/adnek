@@ -393,9 +393,12 @@ func (q *Queries) DeleteReport(ctx context.Context, arg DeleteReportParams) (int
 }
 
 const enabledAlerts = `-- name: EnabledAlerts :many
-SELECT id, org_id, site_id, name, metric, filter, period, condition, threshold, channels, enabled, last_state, last_value, last_period, last_fired_at, created_by_user_id, created_at, updated_at, baseline_weeks, min_change FROM alerts WHERE enabled ORDER BY org_id, id
+SELECT id, org_id, site_id, name, metric, filter, period, condition, threshold, channels, enabled, last_state, last_value, last_period, last_fired_at, created_by_user_id, created_at, updated_at, baseline_weeks, min_change FROM alerts WHERE enabled
+    AND NOT EXISTS (SELECT 1 FROM sites s WHERE s.id = alerts.site_id AND s.deleted_at IS NOT NULL)
+ORDER BY org_id, id
 `
 
+// EnabledAlerts skips the alerts of sites in the trash: they are not evaluated until the site is restored.
 func (q *Queries) EnabledAlerts(ctx context.Context) ([]Alert, error) {
 	rows, err := q.db.Query(ctx, enabledAlerts)
 	if err != nil {

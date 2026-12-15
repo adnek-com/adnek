@@ -178,7 +178,7 @@ type Registry struct {
 	byID    map[uint32]Site
 	byOrg   map[uint32][]Site // the sites of byID by org
 	hosts   map[string]uint32 // tracking host -> org id (one org per host, enforced by the database)
-	trashed map[uint32]bool   // sites in the trash (Site.Trashed): never looked up, their events are dropped
+	trashed map[uint32]Site   // sites in the trash (Site.Trashed): never looked up, their events are dropped
 	creds   Credentials       // keys.go
 	loaded  bool
 
@@ -211,10 +211,10 @@ func (r *Registry) Refresh(ctx context.Context) error {
 	m := make(map[uint32]Site, len(list))
 	hosts := map[string]uint32{}
 	byOrg := map[uint32][]Site{}
-	trashed := map[uint32]bool{}
+	trashed := map[uint32]Site{}
 	for _, s := range list {
 		if s.Trashed {
-			trashed[s.ID] = true
+			trashed[s.ID] = s
 			continue
 		}
 		m[s.ID] = s
@@ -265,17 +265,26 @@ func (r *Registry) Get(id uint32) (Site, bool) {
 
 // Trashed reports whether site id is in the trash (as of the last refresh).
 func (r *Registry) Trashed(id uint32) bool {
+	_, ok := r.TrashedSite(id)
+	return ok
+}
+
+// TrashedSite returns site id while it is in the trash (as of the last refresh): only its ID and OrgID are set.
+func (r *Registry) TrashedSite(id uint32) (Site, bool) {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
-	return r.trashed[id]
+	s, ok := r.trashed[id]
+	return s, ok
 }
 
 // Lookup is Get, but on a miss it reloads the sites first, so a site created since the last periodic
 // refresh is accepted right away. Concurrent misses share one reload and reloads start at most once per
-// MissRefreshInterval, so floods of random ids cannot hammer the database.
+// MissRefreshInterval, so floods of random ids cannot hammer the database. A site in the trash is a miss without a
+// reload (its traffic would reload every interval for 30 days); a restore refreshes the registry of its own process
+// (api.Options.SitesChanged), the others see it with their next periodic refresh.
 func (r *Registry) Lookup(ctx context.Context, id uint32) (Site, bool) {
-	if s, ok := r.Get(id); ok {
-		return s, true
+	if s, ok := r.Get(id); ok || r.Trashed(id) {
+		return s, ok
 	}
 	r.refreshOnMiss(ctx, false)
 	return r.Get(id)

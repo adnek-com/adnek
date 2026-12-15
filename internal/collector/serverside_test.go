@@ -135,7 +135,7 @@ type fakeOrgSites fakeSites
 func (f fakeOrgSites) OrgSites(org uint32) []sites.Site {
 	var out []sites.Site
 	for _, s := range f {
-		if s.OrgID == org {
+		if s.OrgID == org && !s.Trashed {
 			out = append(out, s)
 		}
 	}
@@ -154,6 +154,7 @@ func newServerIngestHarness() *ingestHarness {
 		1: {ID: 1, OrgID: 9, Kind: sites.KindWebsite, Domain: "shop.de", Timezone: "Europe/Berlin"},
 		2: {ID: 2, OrgID: 9, Kind: sites.KindWebsite, Domain: "blog.example"},
 		3: {ID: 3, OrgID: 8, Kind: sites.KindWebsite, Domain: "other.example"},
+		4: {ID: 4, OrgID: 9, Trashed: true},
 	}
 	c := New(Options{Sites: ss, Salts: &fakeSalts{}, Publisher: h.pub, Log: slog.New(slog.NewTextHandler(io.Discard, nil)),
 		Now: func() time.Time { return h.now }})
@@ -172,6 +173,24 @@ func (h *ingestHarness) post(path, tok string, body []byte) (*httptest.ResponseR
 	var res IngestResult
 	_ = json.Unmarshal(rec.Body.Bytes(), &res)
 	return rec, res
+}
+
+// A log of a website in the trash is accepted and dropped (reason site_deleted), like its tracker events; a token
+// without ingest:write on it still gets 403, and a site of another org stays unknown.
+func TestIngestLogsTrashedSite(t *testing.T) {
+	h := newServerIngestHarness()
+	log := `shop.de:443 203.0.113.7 - - [10/Oct/2026:13:55:36 +0200] "GET / HTTP/1.1" 200 10 "-" "` + chromeUA + `"` + "\n" +
+		`shop.de:443 203.0.113.7 - - [10/Oct/2026:13:55:37 +0200] "GET /a HTTP/1.1" 200 10 "-" "` + chromeUA + `"` + "\n"
+	rec, res := h.post(PathIngestLogs+"?site=4&format=vhost_combined&adnek_debug=1", "ingest", []byte(log))
+	if rec.Code != http.StatusAccepted || rec.Header().Get(dropHeader) != "site_deleted" || res.Lines != 2 || res.Skipped["site_deleted"] != 2 {
+		t.Errorf("trashed site: %d %q %s", rec.Code, rec.Header().Get(dropHeader), rec.Body)
+	}
+	if rec, _ := h.post(PathIngestLogs+"?site=4", "reader", []byte(log)); rec.Code != http.StatusForbidden {
+		t.Errorf("without ingest:write: %d", rec.Code)
+	}
+	if len(h.pub.evs) != 0 {
+		t.Errorf("published %d events of a trashed site", len(h.pub.evs))
+	}
 }
 
 func TestIngestLogs(t *testing.T) {

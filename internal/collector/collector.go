@@ -45,11 +45,19 @@ type SaltSource interface {
 	DailySalt(ctx context.Context, day time.Time) ([]byte, error)
 }
 
-// SiteLookup resolves site ids in memory (e.g. *sites.Registry, which reloads on a miss, rate-limited).
+// SiteLookup resolves site ids in memory (e.g. *sites.Registry, which reloads on a miss, rate-limited; never for a
+// site in the trash).
 type SiteLookup interface {
 	Lookup(ctx context.Context, id uint32) (sites.Site, bool)
-	// Trashed reports whether a site is in the trash: its events are dropped (reason site_deleted), not refused.
-	Trashed(id uint32) bool
+	// TrashedSite returns a site in the trash (its ID and OrgID): its events are dropped (reason site_deleted), not
+	// refused.
+	TrashedSite(id uint32) (sites.Site, bool)
+}
+
+// trashed reports whether site id is in the trash.
+func (c *Collector) trashed(id uint32) bool {
+	_, ok := c.o.Sites.TrashedSite(id)
+	return ok
 }
 
 // Options configures a Collector. Log and Now default to slog.Default and time.Now.
@@ -500,7 +508,7 @@ func decode(body []byte) ([]payload, error) {
 
 func (c *Collector) validateOne(ctx context.Context, p *payload) error {
 	site, ok := c.o.Sites.Lookup(ctx, p.Site)
-	if !ok && c.o.Sites.Trashed(p.Site) { // accepted and dropped in publish, like an excluded event
+	if !ok && c.trashed(p.Site) { // accepted and dropped in publish, like an excluded event
 		p.trashed = true
 		return nil
 	}

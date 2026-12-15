@@ -70,6 +70,12 @@ func (c *Collector) handleRecording(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	site, known := c.o.Sites.Lookup(r.Context(), m.Site)
+	if !known && c.trashed(m.Site) { // dropped like its events, so a restored site's recorder was never stopped
+		drop(srcRecording, "site_deleted", 1)
+		recordDrop(w, r, m.Site, "site_deleted", 1)
+		w.WriteHeader(http.StatusAccepted)
+		return
+	}
 	if known {
 		recCORS(w, r, site)
 	}

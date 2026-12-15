@@ -496,6 +496,45 @@ func (db *DB) CreateServiceAccount(ctx context.Context, sa iam.ServiceAccount) (
 	return sa, nil
 }
 
+// EnsureIngestServiceAccount implements iam.Store: under a per-org advisory lock (the unique index of 00120 backs it).
+func (db *DB) EnsureIngestServiceAccount(ctx context.Context, sa iam.ServiceAccount, siteID uint32) (iam.ServiceAccount, bool, error) {
+	oid, err := orgID32(sa.OrgID)
+	if err != nil {
+		return iam.ServiceAccount{}, false, err
+	}
+	sid, err := orgID32(siteID)
+	if err != nil {
+		return iam.ServiceAccount{}, false, err
+	}
+	var id int64
+	created := false
+	err = pgx.BeginFunc(ctx, db.Pool, func(tx pgx.Tx) error {
+		q := db.q.WithTx(tx)
+		if err := q.LockIngestServiceAccount(ctx, oid); err != nil {
+			return iamErr("lock ingest service account", err)
+		}
+		id, err = q.IngestServiceAccountID(ctx, oid)
+		if errors.Is(err, pgx.ErrNoRows) {
+			id, err = q.CreateIngestServiceAccount(ctx, pgdb.CreateIngestServiceAccountParams{OrgID: oid, Name: sa.Name,
+				Description: sa.Description, Role: string(sa.Role), CreatedBy: nullID(sa.CreatedBy)})
+			created = err == nil
+		}
+		if err != nil {
+			return iamErr("ingest service account", err)
+		}
+		if err := q.UpsertServiceAccountSiteGrant(ctx, pgdb.UpsertServiceAccountSiteGrantParams{OrgID: oid, SiteID: sid,
+			ServiceAccountID: nullID(id), Role: string(authz.SiteRoleAdmin), CreatedBy: nullID(sa.CreatedBy)}); err != nil {
+			return iamErr("grant ingest service account", err)
+		}
+		return nil
+	})
+	if err != nil {
+		return iam.ServiceAccount{}, false, err
+	}
+	out, err := db.ServiceAccountByID(ctx, sa.OrgID, id)
+	return out, created, err
+}
+
 func (db *DB) ServiceAccountByID(ctx context.Context, orgID uint32, id int64) (iam.ServiceAccount, error) {
 	oid, err := orgID32(orgID)
 	if err != nil {

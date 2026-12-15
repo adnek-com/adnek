@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"time"
 
+	"github.com/adnek-com/adnek/internal/audit"
 	"github.com/adnek-com/adnek/internal/sites"
 )
 
@@ -38,6 +39,8 @@ type Job struct {
 	Deletions DeletionQueue
 	Purger    SitePurger
 	lastSweep time.Time
+	// Audit records the sites the trash purge deleted for good; nil discards.
+	Audit *audit.Writer
 
 	// Recordings expires session recordings past their retention on every run (recordings.Service); nil: none.
 	Recordings interface {

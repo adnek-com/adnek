@@ -15,6 +15,7 @@ import (
 	"github.com/adnek-com/adnek/internal/auth"
 	"github.com/adnek-com/adnek/internal/authz"
 	"github.com/adnek-com/adnek/internal/semantic"
+	"github.com/adnek-com/adnek/internal/sites"
 )
 
 type fakeGDPR struct{ visits int }
@@ -105,6 +106,65 @@ func TestGDPR(t *testing.T) {
 		if _, _, err := h.site(authz.WithPrincipal(context.Background(), p), authz.PrivacyGDPR, 1, authz.Sensitive); (err == nil) != want {
 			t.Errorf("signed in %v ago: err = %v", age, err)
 		}
+	}
+}
+
+// ResourceOrg resolves sites, the trashed ones included, as the Postgres function does.
+func (f *memSites) ResourceOrg(_ context.Context, kind string, id int64) (uint32, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if s, ok := f.m[uint32(id)]; ok && kind == "site" {
+		return s.OrgID, nil
+	}
+	if s, ok := f.trash[uint32(id)]; ok && kind == "site" {
+		return s.OrgID, nil
+	}
+	return 0, nil
+}
+
+// TestGDPRTrashedSite: the GDPR tools reach a site in the trash (IT-1), so an erasure during its 30 days there is
+// complete and restoring it cannot bring the data back; a trashed site of another org stays unknown.
+func TestGDPRTrashedSite(t *testing.T) {
+	deletes := 0
+	store := newMemSites(sites.Site{ID: 1, OrgID: 1, Name: "A", Domain: "a.example", Kind: sites.KindWebsite},
+		sites.Site{ID: 2, OrgID: 2, Name: "B", Domain: "b.example", Kind: sites.KindWebsite})
+	for _, s := range []sites.Site{{ID: 1, OrgID: 1}, {ID: 2, OrgID: 2}} {
+		if err := store.TrashSite(context.Background(), s.OrgID, s.ID); err != nil {
+			t.Fatal(err)
+		}
+	}
+	o := Options{GDPR: fakeGDPR{visits: 1}, VisitDeleter: fakeDeleter{&deletes}, Sites: store, SiteWriter: store, ResourceOrgs: store, Version: "test"}
+	o.Auth = auth.New(principalsFunc(func(tok string) (authz.Principal, bool) {
+		switch tok {
+		case "gdpr":
+			return svcToken(1, authz.PrivacyGDPR), true
+		case "stats":
+			return svcToken(1, authz.StatsRead, authz.SitesManage), true
+		}
+		return authz.Principal{}, false
+	}), nil)
+	api := humatest.Wrap(t, Register(http.NewServeMux(), o))
+	q := map[string]any{"by": "visitor_id", "value": "00000000000000c8"}
+	if r := api.Post("/api/v1/sites/1/gdpr/search", bearer("gdpr"), q); r.Code != http.StatusOK || !strings.Contains(r.Body.String(), `"visit_count":1`) {
+		t.Fatalf("search in the trash: %d %s", r.Code, r.Body)
+	}
+	r := api.Post("/api/v1/sites/1/gdpr/export", bearer("gdpr"), q)
+	var exp SubjectExport
+	if r.Code != http.StatusOK || json.Unmarshal(r.Body.Bytes(), &exp) != nil || exp.SiteID != 1 || exp.SiteDomain != "a.example" {
+		t.Fatalf("export in the trash: %d %s", r.Code, r.Body)
+	}
+	if r := api.Post("/api/v1/sites/1/gdpr/search", bearer("stats"), q); r.Code != http.StatusForbidden {
+		t.Errorf("without privacy:gdpr: %d", r.Code)
+	}
+	if r := api.Post("/api/v1/sites/2/gdpr/search", bearer("gdpr"), q); r.Code != http.StatusNotFound {
+		t.Errorf("trashed site of another org: %d", r.Code)
+	}
+	// Deleting (a session with a fresh sign-in) reaches it too.
+	h := &handlers{o: o}
+	p := authz.Principal{Kind: authz.KindUser, UserID: 1, AAL: 2, AuthTime: time.Now(), Cred: authz.Credential{Type: authz.CredSession, ID: 9},
+		Grants: authz.Grants{Orgs: map[uint32]authz.Membership{1: {Role: authz.RoleOwner}}}}
+	if s, err := h.gdprSite(authz.WithPrincipal(context.Background(), p), 1, authz.Sensitive); err != nil || s.OrgID != 1 || s.Domain != "a.example" {
+		t.Errorf("delete in the trash: %+v %v", s, err)
 	}
 }
 

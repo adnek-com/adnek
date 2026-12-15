@@ -155,12 +155,18 @@ func credential[T any](ctx context.Context, r *Registry, hash string, get func(C
 	return v, ok
 }
 
-// refreshCreds reloads only the credentials, for the sites already loaded.
+// refreshCreds reloads only the credentials, for the sites already loaded, the trashed ones included as Refresh does.
 func (r *Registry) refreshCreds(ctx context.Context) error {
 	if r.loadCreds == nil {
 		return nil
 	}
-	creds, err := r.loadCreds(ctx, r.AllSites())
+	list := r.AllSites()
+	r.mu.RLock()
+	for _, s := range r.trashed {
+		list = append(list, s)
+	}
+	r.mu.RUnlock()
+	creds, err := r.loadCreds(ctx, list)
 	if err != nil {
 		return err
 	}

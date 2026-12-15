@@ -201,6 +201,10 @@ func (s ServerIngest) serve(w http.ResponseWriter, r *http.Request, cloudflare b
 		}
 	}
 	w.Header().Set("Content-Type", "application/json")
+	if n := imp.res.Skipped["site_deleted"]; n > 0 {
+		recordDrop(w, r, targets[0].ID, "site_deleted", n)
+		w.WriteHeader(http.StatusAccepted)
+	}
 	_ = json.NewEncoder(w).Encode(imp.res)
 }
 
@@ -217,13 +221,16 @@ func (s ServerIngest) targets(r *http.Request, p authz.Principal, siteParam stri
 		}
 		site, ok := s.C.o.Sites.Lookup(r.Context(), uint32(id))
 		if !ok {
-			return nil, http.StatusNotFound, "unknown site"
+			if site, ok = s.C.o.Sites.TrashedSite(uint32(id)); !ok {
+				return nil, http.StatusNotFound, "unknown site"
+			}
 		}
 		switch d := decide(site); {
 		case d.Outcome == authz.NotFound:
 			return nil, http.StatusNotFound, "unknown site"
 		case !d.Allowed():
 			return nil, http.StatusForbidden, "the token needs the ingest:write scope on this site"
+		case site.Trashed: // serve drops its lines (site_deleted)
 		case site.Kind != sites.KindWebsite:
 			return nil, http.StatusBadRequest, "server logs belong to a website, not an app or a group"
 		}
@@ -283,6 +290,9 @@ func (imp *importer) line(ctx context.Context, line string, parse func(string) (
 	}
 	imp.res.Lines++
 	skip := func(reason string) error { imp.res.Skipped[reason]++; return nil }
+	if imp.targets[0].Trashed { // a website in the trash (then the only target): dropped like its events
+		return skip("site_deleted")
+	}
 	site := imp.site(rec.host)
 	if site == nil {
 		return skip("unknown_host")

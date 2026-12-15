@@ -2,8 +2,10 @@ package retention
 
 import (
 	"context"
+	"strconv"
 	"time"
 
+	"github.com/adnek-com/adnek/internal/audit"
 	"github.com/adnek-com/adnek/internal/sites"
 )
 
@@ -53,12 +55,16 @@ func (j *Job) purgeDeleted(ctx context.Context, now time.Time) {
 			j.lastSweep = now
 		}
 	}
-	// Sites in the trash for longer than sites.TrashRetention are deleted for good; their rows follow below.
+	// Sites in the trash for longer than sites.TrashRetention are deleted for good (audited as the system's
+	// site.deleted); their rows follow below.
 	if gone, err := j.Deletions.PurgeTrashedSites(ctx, now.Add(-sites.TrashRetention)); err != nil {
 		j.log().Error("purge trashed sites", "err", err)
 	} else {
 		for _, s := range gone {
 			j.log().Info("trashed site deleted for good", "org", s.OrgID, "site", s.ID)
+			j.Audit.Write(ctx, audit.Event{OrgID: s.OrgID, SiteID: s.ID, ActorType: audit.ActorSystem, ActorLabel: "retention",
+				Action: "site.deleted", TargetType: "site", TargetID: strconv.FormatUint(uint64(s.ID), 10),
+				Details: map[string]any{"name": s.Name, "via": "trash", "trashed_days": int(sites.TrashRetention.Hours() / 24)}})
 		}
 	}
 	pending, err := j.Deletions.PendingSiteDeletions(ctx)

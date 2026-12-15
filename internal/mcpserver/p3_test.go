@@ -13,26 +13,27 @@ import (
 	"github.com/adnek-com/adnek/internal/sites"
 )
 
-// privacyCases are, per privacyView field, a change from before to after and what it does (concept §9: tighten T1,
-// shorten retention T2, loosen only in the web UI). Every field needs a rule (privacyRules) and cases here.
+// privacyCases are, per privacyView field, a change from before to after and what it does (concept §9 and §12: tighten
+// T1, tighten by dropping events T2, shorten retention T2, loosen only in the web UI). Every field needs a rule
+// (privacyRules) and cases here.
 var privacyCases = map[string][]struct {
 	before, after any
 	want          effect
 }{
 	"retention_months":      {{25, 13, shortens}, {0, 37, shortens}, {13, 25, loosens}, {13, 0, loosens}, {13, 13, unchanged}},
-	"respect_dnt":           {{false, true, tightens}, {true, false, loosens}},
+	"respect_dnt":           {{false, true, drops}, {true, false, loosens}},
 	"store_ip_none":         {{false, true, tightens}, {true, false, loosens}},
-	"excluded_ips":          {{[]string{"10.0.0.0/8"}, []string{"10.0.0.0/8", "1.2.3.4/32"}, tightens}, {[]string{"10.0.0.0/8"}, []string{}, loosens}},
-	"excluded_user_agents":  {{[]string{}, []string{"bot"}, tightens}, {[]string{"bot"}, []string{"crawler"}, loosens}},
+	"excluded_ips":          {{[]string{"10.0.0.0/8"}, []string{"10.0.0.0/8", "1.2.3.4/32"}, drops}, {[]string{"10.0.0.0/8"}, []string{}, loosens}},
+	"excluded_user_agents":  {{[]string{}, []string{"bot"}, drops}, {[]string{"bot"}, []string{"crawler"}, loosens}},
 	"excluded_query_params": {{[]string{"Email"}, []string{"email", "token"}, tightens}, {[]string{"email"}, []string{}, loosens}},
 	"referral_exclusions":   {{[]string{}, []string{"checkout.stripe.com"}, tightens}, {[]string{"pay.example"}, []string{}, loosens}},
-	"allowed_hosts":         {{[]string{"staging.example"}, []string{}, tightens}, {[]string{}, []string{"evil.example"}, loosens}},
-	"consent_mode": {{"optional", "required", tightens}, {"optional", "cookieless", tightens}, {"required", "optional", loosens},
-		{"cookieless", "required", loosens}, {"required", "cookieless", loosens}},
+	"allowed_hosts":         {{[]string{"staging.example"}, []string{}, drops}, {[]string{}, []string{"evil.example"}, loosens}},
+	"consent_mode": {{"optional", "required", drops}, {"cookieless", "required", drops}, {"optional", "cookieless", tightens},
+		{"required", "optional", loosens}, {"cookieless", "optional", loosens}, {"required", "cookieless", loosens}},
 	"location_detail":       {{"city", "region", tightens}, {"region", "country", tightens}, {"country", "city", loosens}},
 	"cross_domain_linking":  {{true, false, tightens}, {false, true, loosens}},
 	"user_id_enabled":       {{true, false, tightens}, {false, true, loosens}},
-	"accept_without_key":    {{true, false, tightens}, {false, true, loosens}},
+	"accept_without_key":    {{true, false, drops}, {false, true, loosens}},
 	"recording_sample_rate": {{0, 5, tightens}, {20, 10, tightens}, {0, 20, loosens}, {10, 0, unchanged}},
 	"recording_unmask_text": {{true, false, tightens}, {false, true, loosens}},
 	"visitor_log_enabled":   {{true, false, tightens}, {false, true, loosens}},
@@ -83,12 +84,13 @@ func TestPrivacyRules(t *testing.T) {
 	}
 }
 
-// TestUpdatePrivacy: tightening needs a confirmation (T1, an approval under propose), shortening the retention an
-// approval (T2), loosening is refused with the settings page; the change runs as planned.
+// TestUpdatePrivacy: tightening needs a confirmation (T1, an approval under propose), tightening that drops events and
+// shortening the retention an approval (T2), loosening and very broad exclusions are refused with the settings page;
+// the change runs as planned.
 func TestUpdatePrivacy(t *testing.T) {
 	url, d, _ := writeServer(t)
 	pat, agent := connect(t, url, "pat"), connect(t, url, "agent")
-	tighten := map[string]any{"site_id": 1, "consent_mode": "required", "excluded_query_params": []string{"email"}, "respect_dnt": true}
+	tighten := map[string]any{"site_id": 1, "consent_mode": "cookieless", "excluded_query_params": []string{"email"}, "respect_dnt": true}
 	if r := writeCall(t, pat, "update_privacy", with(tighten, "dry_run", true)); r.Tier != "T1" || len(r.Diff.Fields) != 2 {
 		t.Errorf("tighten dry_run = %+v", r) // respect_dnt is already on
 	}
@@ -99,8 +101,36 @@ func TestUpdatePrivacy(t *testing.T) {
 	if done := writeCall(t, pat, "update_privacy", with(tighten, "confirm_token", ask.ConfirmToken)); done.Status != "done" {
 		t.Fatalf("tighten = %+v", done)
 	}
-	if p := d.cfg.privacy[1]; p.ConsentMode != sites.ConsentRequired || !slices.Equal(p.ExcludedQueryParams, []string{"email"}) {
+	if p := d.cfg.privacy[1]; p.ConsentMode != sites.ConsentCookieless || !slices.Equal(p.ExcludedQueryParams, []string{"email"}) {
 		t.Errorf("privacy = %+v", p)
+	}
+	// Dropping events changes data collection (concept §3 principle 4, §12): a person approves it, without step-up.
+	d.cfg.mu.Lock()
+	p := d.cfg.privacy[1]
+	p.RespectDNT = false // on by default: as if a person had switched it off
+	d.cfg.privacy[1] = p
+	d.cfg.mu.Unlock()
+	for _, drop := range []map[string]any{{"consent_mode": "required"}, {"excluded_ips": []string{"203.0.113.0/24"}},
+		{"excluded_user_agents": []string{"pingdom"}}, {"accept_without_key": false}, {"respect_dnt": true, "store_ip_none": true}} {
+		r := writeCall(t, pat, "update_privacy", with(drop, "site_id", 1))
+		if r.Status != "approval_pending" || r.Tier != "T2" || !strings.Contains(r.Summary, "drop") {
+			t.Errorf("drop %v = %+v", drop, r)
+		}
+		if a := d.approvals.list[len(d.approvals.list)-1]; a.Destructive || a.StepUp() {
+			t.Errorf("drop %v: approval needs step-up %+v", drop, a)
+		}
+	}
+	for _, broad := range []map[string]any{{"excluded_ips": []string{"0.0.0.0/0"}}, {"excluded_ips": []string{"10.0.0.0/7"}},
+		{"excluded_ips": []string{"::/0"}}, {"excluded_ips": []string{"2001:db8::/31"}}, {"excluded_user_agents": []string{"bot"}},
+		{"excluded_user_agents": []string{"Mozilla"}}, {"excluded_user_agents": []string{"safari"}}} {
+		res, text := call(t, pat, "update_privacy", with(broad, "site_id", 1))
+		if !res.IsError || !strings.Contains(text, "too broad") || !strings.Contains(text, "/settings/privacy?site=1") {
+			t.Errorf("broad %v: %v %s", broad, res.IsError, text)
+		}
+	}
+	if r := writeCall(t, pat, "update_privacy", map[string]any{"site_id": 1, "excluded_ips": []string{"10.0.0.0/8", "2001:db8::/32"},
+		"excluded_user_agents": []string{"uptimerobot"}, "dry_run": true}); r.Tier != "T2" {
+		t.Errorf("narrow enough = %+v", r)
 	}
 	if r := writeCall(t, pat, "update_privacy", map[string]any{"site_id": 1, "retention_months": 6}); r.Status != "approval_pending" ||
 		r.Tier != "T2" || !strings.Contains(r.Summary, "Shorten the retention") {
@@ -113,7 +143,7 @@ func TestUpdatePrivacy(t *testing.T) {
 			t.Errorf("loosen %v: %v %s", loosen, res.IsError, text)
 		}
 	}
-	if res, text := call(t, pat, "update_privacy", map[string]any{"site_id": 1, "consent_mode": "required"}); !res.IsError || !strings.Contains(text, "nothing to change") {
+	if res, text := call(t, pat, "update_privacy", map[string]any{"site_id": 1, "consent_mode": "cookieless"}); !res.IsError || !strings.Contains(text, "nothing to change") {
 		t.Errorf("no change: %s", text)
 	}
 }

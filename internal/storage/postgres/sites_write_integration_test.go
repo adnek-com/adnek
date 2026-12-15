@@ -4,10 +4,42 @@ package postgres
 
 import (
 	"errors"
+	"slices"
 	"testing"
 
+	"github.com/adnek-com/adnek/internal/notify"
 	"github.com/adnek-com/adnek/internal/sites"
 )
+
+// The alerts of a site in the trash are not evaluated (the job would warn about a missing site every minute for 30
+// days); restored, they run again.
+func TestIntegrationTrashedSiteAlerts(t *testing.T) {
+	ctx, _, db := setup(t)
+	org, _ := db.CreateOrg(ctx, "Acme")
+	s, _ := db.AddSite(ctx, org.ID, sites.Site{Name: "Shop", Domain: "shop.example"})
+	a, err := db.CreateAlert(ctx, notify.Alert{OrgID: org.ID, SiteID: s.ID, Name: "Drop", Enabled: true,
+		AlertRule: notify.AlertRule{Metric: "visits", Period: "day", Condition: "below", Threshold: 1}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	enabled := func() bool {
+		t.Helper()
+		list, err := db.EnabledAlerts(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return slices.ContainsFunc(list, func(x notify.Alert) bool { return x.ID == a.ID })
+	}
+	if !enabled() {
+		t.Fatal("alert not enabled")
+	}
+	if err := db.TrashSite(ctx, org.ID, s.ID); err != nil || enabled() {
+		t.Errorf("alert of a trashed site evaluated (%v)", err)
+	}
+	if err := db.RestoreSite(ctx, org.ID, s.ID); err != nil || !enabled() {
+		t.Errorf("alert of a restored site not evaluated (%v)", err)
+	}
+}
 
 func TestIntegrationSiteWrites(t *testing.T) {
 	ctx, _, db := setup(t)

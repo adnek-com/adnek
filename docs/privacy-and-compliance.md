@@ -195,6 +195,10 @@ deletes every older rollup generation, so no aggregate state keeps the erased vi
 sent after the erasure while the worker's session store still knows the visit, are written after the DELETE.
 Repeat the search and deletion after 30 minutes for a person who was active on the website or app at the time of the request.
 
+**In the trash.** The GDPR endpoints (`POST /api/v1/sites/{id}/gdpr/search`, `/export` and `/delete`) also reach a
+website or app in the trash, by its id, so a request answered during its 30 days there is complete and restoring it
+cannot bring the erased data back.
+
 **Audit.** Every search, export and delete writes `gdpr.searched`, `gdpr.exported` or `gdpr.deleted` to the
 audit log. Identifiers appear only as HMACs under the org's audit key (the searched value and up to 20 visitor
 ids), so a later request can find its own audit rows, but the log never holds the identifier.

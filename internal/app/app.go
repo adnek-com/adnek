@@ -301,7 +301,8 @@ func Run(ctx context.Context, cfg config.Config, version string) error {
 				}
 				return queue.Consume(ctx, js, consumerName, cfg.IngestBatchSize, cfg.IngestFlushInterval, w.Handle, log)
 			}
-			retentionJob = &retention.Job{Store: pg, Events: chdb, Log: log, Deletions: pg, Purger: eraser, Recordings: rec}
+			retentionJob = &retention.Job{Store: pg, Events: chdb, Log: log, Deletions: pg, Purger: eraser, Recordings: rec,
+				Audit: &audit.Writer{Store: pg, Log: log}}
 			if exportJob, err = newExportJob(cfg, pg, chdb, reg, log); err != nil {
 				return err
 			}

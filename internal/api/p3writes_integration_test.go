@@ -3,16 +3,26 @@
 package api_test
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
+	"github.com/danielgtaylor/huma/v2/humatest"
+	"github.com/google/uuid"
+
+	"github.com/adnek-com/adnek/internal/api"
+	"github.com/adnek-com/adnek/internal/audit"
+	"github.com/adnek-com/adnek/internal/auth"
 	"github.com/adnek-com/adnek/internal/authz"
 	"github.com/adnek-com/adnek/internal/iam"
 	"github.com/adnek-com/adnek/internal/notify"
+	"github.com/adnek-com/adnek/internal/semantic"
 	"github.com/adnek-com/adnek/internal/sites"
 )
 
@@ -53,6 +63,12 @@ func TestP3Writes(t *testing.T) {
 	site := fmt.Sprintf("/api/v1/sites/%d", h.site)
 
 	t.Run("ingest token: the secret only on the approval answer", func(t *testing.T) {
+		// A person's account of the same name, with a role that cannot hold ingest:write, is never taken for it (IT-5).
+		mine, err := h.svc.CreateServiceAccount(h.ctx, authz.Principal{Kind: authz.KindSystem}, iam.NewServiceAccount{OrgID: h.org,
+			Name: api.IngestServiceAccount, Role: authz.RoleViewer})
+		if err != nil {
+			t.Fatal(err)
+		}
 		r := tool(t, cc, "request_ingest_token", map[string]any{"site_id": h.site, "name": "Next.js backend"})
 		id, _ := r["approval_id"].(string)
 		if _, err := h.db.Pool.Exec(h.ctx, `UPDATE sessions SET auth_time = now() - interval '1 hour'`); err != nil {
@@ -80,8 +96,19 @@ func TestP3Writes(t *testing.T) {
 				tok = x
 			}
 		}
-		if len(tok.Scopes) != 1 || tok.Scopes[0] != authz.IngestWrite || len(tok.SiteIDs) != 1 || tok.SiteIDs[0] != h.site || tok.ServiceAccountID == 0 {
+		if len(tok.Scopes) != 1 || tok.Scopes[0] != authz.IngestWrite || len(tok.SiteIDs) != 1 || tok.SiteIDs[0] != h.site ||
+			tok.ServiceAccountID == 0 || tok.ServiceAccountID == mine.ID {
 			t.Errorf("token = %+v", tok)
+		}
+		// The lowest roles that hold ingest:write: Member, with Site admin on the token's site.
+		sa, err := h.svc.ServiceAccount(h.ctx, h.org, tok.ServiceAccountID)
+		g, _, gerr := h.db.ServiceAccountGrants(h.ctx, tok.ServiceAccountID)
+		if err != nil || gerr != nil || sa.Role != authz.RoleMember || g.Sites[h.site].Role != authz.SiteRoleAdmin {
+			t.Errorf("service account = %+v, grants %+v (%v, %v)", sa, g, err, gerr)
+		}
+		grants, err := h.svc.IngestTokens(h.ctx, map[uint32][]uint32{h.org: {h.site}})
+		if err != nil || !slices.ContainsFunc(grants, func(g iam.IngestGrant) bool { return g.ID == tok.ID && slices.Equal(g.SiteIDs, []uint32{h.site}) }) {
+			t.Errorf("the collector does not accept the token: %+v %v", grants, err)
 		}
 		// Everything else a client, the owner or an auditor can read: never the secret.
 		got := tool(t, cc, "get_approval", map[string]any{"id": id})
@@ -247,6 +274,64 @@ func TestP3Writes(t *testing.T) {
 			t.Errorf("site = %v", s)
 		}
 	})
+}
+
+// subjectEvents is an event store of one data subject's visits per site, for the GDPR tools (the ClickHouse side is
+// tested in internal/semantic).
+type subjectEvents struct {
+	mu     sync.Mutex
+	visits map[[2]uint32]int // org, site -> visits of the subject
+}
+
+func (e *subjectEvents) FindSubject(_ context.Context, orgID, siteID uint32, _ semantic.SubjectQuery) (*semantic.Subject, error) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	s := &semantic.Subject{Visits: []semantic.Visit{}, VisitCount: e.visits[[2]uint32{orgID, siteID}]}
+	for i := range s.VisitCount {
+		s.SessionIDs, s.VisitorIDs = append(s.SessionIDs, uint64(i+1)), append(s.VisitorIDs, 7)
+	}
+	return s, nil
+}
+
+func (e *subjectEvents) SubjectEvents(context.Context, uint32, uint32, []uint64, []uuid.UUID) ([]semantic.SubjectEvent, []semantic.SubjectItem, error) {
+	return nil, nil, nil
+}
+
+func (e *subjectEvents) DeleteVisits(_ context.Context, orgID, siteID uint32, _ []uint64, _ []uuid.UUID, _ []uint64) error {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	delete(e.visits, [2]uint32{orgID, siteID})
+	return nil
+}
+
+// TestGDPRInTrash (IT-1): a data subject's data on a website in the trash can be found and erased, and restoring the
+// website does not bring it back.
+func TestGDPRInTrash(t *testing.T) {
+	h := newHarness(t)
+	owner := h.login("owner@a.example")
+	ev := &subjectEvents{visits: map[[2]uint32]int{{h.org, h.site}: 3}}
+	gdpr := humatest.Wrap(t, api.Register(http.NewServeMux(), api.Options{Sites: h.db, Auth: auth.New(h.svc, nil), IAM: h.svc,
+		Audit: &audit.Writer{Store: h.db}, SiteWriter: h.db, ResourceOrgs: h.db, GDPR: ev, VisitDeleter: ev, Version: "test"}))
+	call := func(path string, body any) map[string]any {
+		t.Helper()
+		return h.expect(http.StatusOK, gdpr.Post(fmt.Sprintf("/api/v1/sites/%d/gdpr/%s", h.site, path), "Cookie: "+auth.CookieName+"="+string(owner), body))
+	}
+	q := map[string]any{"by": "user_id", "value": "u-42"}
+	h.expect(http.StatusNoContent, h.do(owner, http.MethodPost, fmt.Sprintf("/api/v1/sites/%d/trash", h.site), map[string]any{"confirm_name": "Site A"}))
+	if r := call("search", q); r["visit_count"] != float64(3) {
+		t.Fatalf("search in the trash = %v", r)
+	}
+	if r := call("delete", withArg(q, "expected_visits", 3)); r["deleted_visits"] != float64(3) {
+		t.Fatalf("delete in the trash = %v", r)
+	}
+	h.expect(http.StatusNoContent, h.do(owner, http.MethodPost, h.orgPath("/trash/%d/restore", h.site), nil))
+	if r := call("search", q); r["visit_count"] != float64(0) {
+		t.Errorf("restored with the erased data: %v", r)
+	}
+	var n int
+	if err := h.db.Pool.QueryRow(h.ctx, `SELECT count(*) FROM audit_events WHERE action = 'gdpr.deleted' AND site_id = $1`, h.site).Scan(&n); err != nil || n != 1 {
+		t.Errorf("gdpr.deleted audited %d times, %v", n, err)
+	}
 }
 
 func jsonText(v any) string {

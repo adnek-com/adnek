@@ -243,6 +243,19 @@ func (s *Service) CreateServiceAccount(ctx context.Context, creator authz.Princi
 	})
 }
 
+// IngestServiceAccount returns the org's service account for ingest tokens of approved MCP requests (one per org,
+// marked as such; concurrent first calls create one): Member, the lowest role, with Site admin on siteID, the lowest
+// site role that holds ingest:write. The actor must be able to manage service accounts and hold ingest:write on the
+// site. A disabled account is returned as it is: a person disabled it, the caller refuses to add tokens to it.
+func (s *Service) IngestServiceAccount(ctx context.Context, actor authz.Principal, orgID, siteID uint32, name, description string) (ServiceAccount, bool, error) {
+	if !canAssign(actor, orgID, authz.RoleMember) || !authz.Decide(actor, authz.ServiceAccountsManage, authz.Org(orgID)).Allowed() ||
+		!authz.Decide(actor, authz.IngestWrite, authz.Site(orgID, siteID, false)).Allowed() {
+		return ServiceAccount{}, false, ErrForbidden
+	}
+	return s.store.EnsureIngestServiceAccount(ctx, ServiceAccount{OrgID: orgID, Name: name, Description: description,
+		Kind: "integration", Role: authz.RoleMember, CreatedBy: actor.UserID}, siteID)
+}
+
 // checkAgent enforces an agent's role (at most Analyst) and its supervisor: an active member of org whose own org
 // role and visitor data add-on cover everything the agent's role grants, so they can judge what it does.
 func (s *Service) checkAgent(ctx context.Context, orgID uint32, role authz.OrgRole, visitorData bool, supervisor int64) error {

@@ -95,7 +95,7 @@ const gdprNote = " Needs privacy:gdpr (owners and admins); never available to OA
 func registerGDPR(api huma.API, h *handlers) {
 	o := h.o
 	load := func(ctx context.Context, siteID uint32, q semantic.SubjectQuery, flags ...authz.Flag) (sites.Site, *semantic.Subject, error) {
-		_, s, err := h.site(ctx, authz.PrivacyGDPR, siteID, flags...)
+		s, err := h.gdprSite(ctx, siteID, flags...)
 		if err != nil {
 			return s, nil, err
 		}
@@ -202,6 +202,40 @@ func registerGDPR(api huma.API, h *handlers) {
 		out.Body.DeletedVisits, out.Body.DeletedEvents = sub.VisitCount, sub.EventCount
 		return out, nil
 	})
+}
+
+// gdprSite is h.site for the GDPR tools: it finds a site in the trash too (by its org, then the org's trash), so an
+// erasure during the site's 30 days there is complete and restoring it cannot bring the erased data back.
+func (h *handlers) gdprSite(ctx context.Context, id uint32, flags ...authz.Flag) (sites.Site, error) {
+	_, s, err := h.site(ctx, authz.PrivacyGDPR, id, flags...)
+	var se huma.StatusError
+	if err == nil || !errors.As(err, &se) || se.GetStatus() != http.StatusNotFound || h.o.ResourceOrgs == nil || h.o.SiteWriter == nil {
+		return s, err
+	}
+	org, oerr := h.o.ResourceOrgs.ResourceOrg(ctx, "site", int64(id))
+	if oerr != nil || org == 0 {
+		return s, err
+	}
+	trash, terr := h.o.SiteWriter.TrashedSites(authz.WithTenant(ctx, org), org)
+	if terr != nil {
+		slog.ErrorContext(ctx, "load trashed sites", "err", terr)
+		return s, huma.Error500InternalServerError("could not check site access")
+	}
+	for _, t := range trash {
+		if t.ID != id {
+			continue
+		}
+		ts := sites.Site{ID: t.ID, OrgID: t.OrgID, Name: t.Name, Domain: t.Domain, Kind: t.Kind}
+		if _, rerr := h.require(ctx, authz.PrivacyGDPR, authz.Site(ts.OrgID, ts.ID, false), flags...); rerr != nil {
+			var pe *Problem
+			if !errors.As(rerr, &pe) { // the 404 of h.site, not a hint that the site exists
+				return s, err
+			}
+			return ts, rerr
+		}
+		return ts, nil
+	}
+	return s, err
 }
 
 // auditSubject writes a gdpr.* event. Identifiers appear only as HMACs under the org audit key:

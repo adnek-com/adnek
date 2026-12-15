@@ -5,9 +5,12 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"net/http"
 	"slices"
+	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/adnek-com/adnek/internal/api"
 	"github.com/adnek-com/adnek/internal/approval"
@@ -20,11 +23,14 @@ import (
 // adnek's approval page) and delete_site (T2, to the trash).
 
 const (
-	updatePrivacyDescription = "Change a site's privacy settings (read them with get_site_state). Tightening runs after a confirmation (T1): " +
-		"respect DNT/GPC on, no IP at all on, exclusions and removed query parameters added, consent required (or cookieless), coarser location, " +
-		"fewer recordings, recordings masked, cross-domain linking, user ids, cross-site visitors, events without a key or the visitor log off, " +
-		"allowed hosts removed. Shortening the retention deletes older data: a person approves it in adnek (T2). Loosening " +
-		"anything (the opposite of the above, longer retention) is refused with settings_url: only a person can do it in the web UI." + writeNote
+	updatePrivacyDescription = "Change a site's privacy settings (read them with get_site_state). Tightening that only stores less runs " +
+		"after a confirmation (T1): no IP at all on, removed query parameters and referral exclusions added, consent cookieless (from " +
+		"optional), coarser location, fewer recordings, recordings masked, cross-domain linking, user ids, cross-site visitors or the " +
+		"visitor log off. Tightening that drops events changes data collection: a person approves it in adnek (T2): respect DNT/GPC on, " +
+		"excluded IPs or user agents added, allowed hosts removed, consent required, events without a key off. Shortening the retention " +
+		"deletes older data (T2 too). Loosening anything (the opposite of the above, longer retention) and very broad exclusions (IP " +
+		"ranges wider than /8 or /32 for IPv6, user agent patterns under 4 characters or matching ordinary browsers) are refused with " +
+		"settings_url: only a person can do them in the web UI." + writeNote
 	updateTrackingDescription = "Change how a website collects data: its first-party tracking host (served by adnek, on the site's own domain; " +
 		"\"\" removes it), strict mode (events only via that host) and the heatmap sample. Changes data collection: a person approves it in adnek (T2). " +
 		"Check a new host with get_tracking_setup and verify_install." + writeNote
@@ -53,7 +59,7 @@ type UpdatePrivacyInput struct {
 	ExcludedQueryParams *[]string `json:"excluded_query_params,omitempty" jsonschema:"The complete list of query parameters removed from URLs before storage; may only add."`
 	AllowedHosts        *[]string `json:"allowed_hosts,omitempty" jsonschema:"The complete list of extra hosts that may send events; may only remove."`
 	ReferralExclusions  *[]string `json:"referral_exclusions,omitempty" jsonschema:"The complete list of hosts that never count as referrer; may only add."`
-	ConsentMode         *string   `json:"consent_mode,omitempty" jsonschema:"optional, cookieless or required; from optional to cookieless or required only."`
+	ConsentMode         *string   `json:"consent_mode,omitempty" jsonschema:"optional, cookieless or required; only from optional to cookieless, or to required (drops visits without consent: T2)."`
 	LocationDetail      *string   `json:"location_detail,omitempty" jsonschema:"city, region or country; coarser only."`
 	CrossDomain         *bool     `json:"cross_domain_linking,omitempty" jsonschema:"Cross-domain linking of consented visits; off only."`
 	UserIDEnabled       *bool     `json:"user_id_enabled,omitempty" jsonschema:"Keep pseudonymised user ids; off only."`
@@ -73,15 +79,27 @@ type privacyView struct {
 	CrossSite         bool `json:"cross_site"`
 }
 
-// effect is what a change of one privacy field does (concept §9: tighten T1, shorten retention T2, loosen T3).
+// effect is what a change of one privacy field does (concept §9 and §12: tighten T1, tighten by dropping events T2,
+// shorten retention T2, loosen T3).
 type effect int
 
 const (
 	unchanged effect = iota
 	tightens
+	drops    // tightens by dropping events: a change of data collection (concept §3 principle 4, §12)
 	shortens // deletes data that exists: retention
 	loosens
 )
+
+// dropping turns a tightening rule into one whose tightening drops events.
+func dropping(rule func(b, a any) effect) func(b, a any) effect {
+	return func(b, a any) effect {
+		if e := rule(b, a); e != tightens {
+			return e
+		}
+		return drops
+	}
+}
 
 // privacyRules classify a change of each privacyView field from before to after (both of the field's type).
 var privacyRules = map[string]func(before, after any) effect{
@@ -95,21 +113,23 @@ var privacyRules = map[string]func(before, after any) effect{
 		}
 		return loosens
 	},
-	"respect_dnt":           onTightens,
+	"respect_dnt":           dropping(onTightens),
 	"store_ip_none":         onTightens,
-	"excluded_ips":          addTightens,
-	"excluded_user_agents":  addTightens,
+	"excluded_ips":          dropping(addTightens),
+	"excluded_user_agents":  dropping(addTightens),
 	"excluded_query_params": addTightens,
 	"referral_exclusions":   addTightens,
-	"allowed_hosts":         func(b, a any) effect { return addTightens(a, b) }, // fewer hosts may send: tighter
+	"allowed_hosts":         dropping(func(b, a any) effect { return addTightens(a, b) }), // fewer hosts may send: tighter
 	"consent_mode": func(b, a any) effect {
 		switch bm, am := b.(string), a.(string); {
 		case am == bm:
 			return unchanged
-		case bm == sites.ConsentOptional && (am == sites.ConsentCookieless || am == sites.ConsentRequired):
-			return tightens // optional allows both cookieless counting and consented ids; the others one of them
+		case am == sites.ConsentRequired:
+			return drops // visits without consent are dropped; from cookieless that is also more detail for the rest
+		case bm == sites.ConsentOptional && am == sites.ConsentCookieless:
+			return tightens // every visit still counts, none keeps an id
 		}
-		return loosens // to optional, or between cookieless and required (neither is stricter in every way)
+		return loosens // to optional, or from required to cookieless (counts visits without consent)
 	},
 	"location_detail": func(b, a any) effect {
 		order := []string{sites.LocationCity, sites.LocationRegion, sites.LocationCountry}
@@ -117,7 +137,7 @@ var privacyRules = map[string]func(before, after any) effect{
 	},
 	"cross_domain_linking": offTightens,
 	"user_id_enabled":      offTightens,
-	"accept_without_key":   offTightens,
+	"accept_without_key":   dropping(offTightens), // events without a key are dropped (reason no_key)
 	"recording_sample_rate": func(b, a any) effect {
 		rate := func(r int) int { return cmpZero(r, sites.DefaultRecordingSampleRate) }
 		return ordered(rate(a.(int)), rate(b.(int))) // fewer recorded: tighter
@@ -256,7 +276,7 @@ func planPrivacy(t tools, ctx context.Context, p authz.Principal, in UpdatePriva
 		switch e {
 		case loosens:
 			loose = append(loose, name)
-		case shortens:
+		case shortens, drops:
 			tier = T2
 		}
 	}
@@ -264,6 +284,10 @@ func planPrivacy(t tools, ctx context.Context, p authz.Principal, in UpdatePriva
 		slices.Sort(loose)
 		return plan{}, deniedError("this loosens privacy (" + strings.Join(loose, ", ") + "): only a person can do that, in the web UI at " +
 			t.settingsURL("privacy", s.ID))
+	}
+	if broad := tooBroad(before.Privacy, after.Privacy); len(broad) > 0 {
+		return plan{}, deniedError("excluding " + strings.Join(broad, ", ") + " is too broad (it would drop most of the traffic): only a " +
+			"person can add such an exclusion, in the web UI at " + t.settingsURL("privacy", s.ID))
 	}
 	var fields []approval.Field
 	eachPrivacyField(before, after, func(name string, b, a any) {
@@ -282,7 +306,7 @@ func planPrivacy(t tools, ctx context.Context, p authz.Principal, in UpdatePriva
 		}
 	}
 	pl := plan{tier: tier, orgID: s.OrgID, summary: privacySummary(s, effects),
-		change: approval.Change{Perm: authz.SitesManage, Destructive: tier == T2, Diff: approval.Diff{Action: "update", Object: "privacy",
+		change: approval.Change{Perm: authz.SitesManage, Destructive: effects["retention_months"] == shortens, Diff: approval.Diff{Action: "update", Object: "privacy",
 			Label: s.Name, SiteID: s.ID, Fields: fields}}}
 	if len(patch) > 0 {
 		pl.change.Requests = append(pl.change.Requests, approval.Request{Method: http.MethodPatch, Path: siteBase(s) + "/privacy", Body: jsonBody(patch)})
@@ -300,10 +324,59 @@ func privacySummary(s sites.Site, effects map[string]effect) string {
 	}
 	slices.Sort(names)
 	verb := "Tighten"
+	if slices.Contains(slices.Collect(maps.Values(effects)), drops) {
+		verb = "Change data collection (more events are dropped) and tighten"
+	}
 	if effects["retention_months"] == shortens {
 		verb = "Shorten the retention (older events are deleted) and tighten"
 	}
 	return fmt.Sprintf("%s the privacy settings of %s: %s", verb, s.Name, strings.Join(names, ", "))
+}
+
+// Bounds of an exclusion update_privacy may add (concept §12, after the review of P3): wider IP ranges and shorter or
+// browser-wide user agent patterns would drop most visitors, so only a person adds them.
+const (
+	minExcludedV4Bits = 8
+	minExcludedV6Bits = 32
+	minUAPattern      = 4
+)
+
+// browserUAs are user agents of common browsers: an added pattern that matches one of them excludes people, not bots.
+var browserUAs = []string{
+	"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36 Edg/131.0.0.0",
+	"Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Safari/605.1.15",
+	"Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1",
+	"Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36",
+	"Mozilla/5.0 (X11; Linux x86_64; rv:133.0) Gecko/20100101 Firefox/133.0",
+}
+
+// tooBroad lists the excluded IPs and user agents after adds that are too broad for an agent to add.
+func tooBroad(before, after sites.Privacy) []string {
+	var out []string
+	for _, v := range added(before.ExcludedIPs, after.ExcludedIPs) {
+		p, err := sites.ParseIPRange(v)
+		if err == nil && (p.Addr().Is4() && p.Bits() < minExcludedV4Bits || p.Addr().Is6() && p.Bits() < minExcludedV6Bits) {
+			out = append(out, p.String())
+		}
+	}
+	for _, v := range added(before.ExcludedUserAgents, after.ExcludedUserAgents) {
+		low := strings.ToLower(v)
+		if utf8.RuneCountInString(v) < minUAPattern || slices.ContainsFunc(browserUAs, func(ua string) bool { return strings.Contains(strings.ToLower(ua), low) }) {
+			out = append(out, strconv.Quote(v))
+		}
+	}
+	return out
+}
+
+// added returns the entries of after that before lacks (trimmed, case-insensitive, as addTightens compares them).
+func added(before, after []string) []string {
+	var out []string
+	for _, v := range after {
+		if v = strings.TrimSpace(v); v != "" && !slices.ContainsFunc(before, func(x string) bool { return strings.EqualFold(strings.TrimSpace(x), v) }) {
+			out = append(out, v)
+		}
+	}
+	return out
 }
 
 // set sets *dst to *v when v is not nil.

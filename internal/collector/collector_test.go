@@ -30,7 +30,7 @@ func (f fakeSites) Lookup(_ context.Context, id uint32) (sites.Site, bool) {
 	return s, ok && !s.Trashed
 }
 
-func (f fakeSites) Trashed(id uint32) bool { return f[id].Trashed }
+func (f fakeSites) TrashedSite(id uint32) (sites.Site, bool) { return f[id], f[id].Trashed }
 
 type fakeSalts struct {
 	mu    sync.Mutex

@@ -175,7 +175,7 @@ func recordDrops(w http.ResponseWriter, r *http.Request, ps []payload, reason st
 }
 
 // recordEarly is recordDrop for a request dropped before its body was read (bot, opt-out): it reads the body to find
-// the sites (known sites only, so random ids cannot grow the counts).
+// the sites (known sites only, so random ids cannot grow the counts; a site in the trash counts as site_deleted).
 func (c *Collector) recordEarly(w http.ResponseWriter, r *http.Request, reason string) {
 	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxBody))
 	if err != nil {
@@ -185,6 +185,8 @@ func (c *Collector) recordEarly(w http.ResponseWriter, r *http.Request, reason s
 	for _, p := range ps {
 		if _, ok := c.o.Sites.Lookup(r.Context(), p.Site); ok {
 			recordDrop(w, r, p.Site, reason, 1)
+		} else if c.trashed(p.Site) {
+			recordDrop(w, r, p.Site, "site_deleted", 1)
 		}
 	}
 	if strings.HasPrefix(reason, "bot_") {

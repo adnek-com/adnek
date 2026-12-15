@@ -3,6 +3,7 @@ package sites
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"slices"
@@ -144,6 +145,44 @@ func TestRegistryCredentials(t *testing.T) {
 	reg.storeUsage(ctx)
 	if len(seen) != 1 {
 		t.Errorf("empty usage recorded: %+v", seen)
+	}
+}
+
+// A site in the trash: the registry knows it, so a lookup of it never reloads the sites (its traffic would reload them
+// every MissRefreshInterval for 30 days), and the credentials-only reload keeps it, so its ingest tokens stay valid and
+// its events are dropped (site_deleted) instead of answering 401 and flapping against the full refresh.
+func TestRegistryTrashedSite(t *testing.T) {
+	siteLoads := 0
+	reg := NewRegistry(func(context.Context) ([]Site, error) {
+		siteLoads++
+		return []Site{{ID: 1, OrgID: 9}, {ID: 2, OrgID: 9, Trashed: true}}, nil
+	}, time.Hour, slog.New(slog.NewTextHandler(io.Discard, nil))).UseCredentials(
+		func(_ context.Context, list []Site) (Credentials, error) {
+			c := Credentials{Tokens: map[string]IngestToken{}}
+			for _, s := range list {
+				c.Tokens[fmt.Sprint("t", s.ID)] = IngestToken{ID: int64(s.ID), OrgID: s.OrgID, Sites: []uint32{s.ID}}
+			}
+			return c, nil
+		}, nil)
+	ctx := context.Background()
+	if err := reg.Refresh(ctx); err != nil {
+		t.Fatal(err)
+	}
+	for range 3 {
+		reg.lastMiss = time.Time{}
+		if _, ok := reg.Lookup(ctx, 2); ok || !reg.Trashed(2) {
+			t.Error("a trashed site was looked up")
+		}
+	}
+	if siteLoads != 1 {
+		t.Errorf("lookups of a trashed site reloaded the sites %d times", siteLoads-1)
+	}
+	reg.lastMiss = time.Time{}
+	if _, ok := reg.Key(ctx, "unknown"); ok { // a credentials-only reload
+		t.Fatal("unknown key")
+	}
+	if tok, ok := reg.IngestToken(ctx, "t2"); !ok || !tok.Covers(2) {
+		t.Errorf("the credentials-only reload dropped the token of a trashed site: %v %v", tok, ok)
 	}
 }
 

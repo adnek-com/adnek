@@ -58,7 +58,8 @@ A person's request becomes a pageview when it is a `GET` answered with `2xx` or 
 (`.css`, `.js`, images, fonts, media, archives), not a robots/sitemap/feed/JSON/PDF file and not under `/api/`,
 `/wp-json/`, `/_next/` or the tracker's own paths. Everything else is skipped and counted by reason (`static`,
 `not_pageview`, `excluded` for the website's IP and user-agent exclusions, `consent` in consent mode *required*,
-`retention` for lines older than the website's retention, `unknown_host`, `invalid`, `future`, `too_long`).
+`retention` for lines older than the website's retention, `unknown_host`, `invalid`, `future`, `too_long`). A log sent
+with `site=` for a website in the trash is answered `202`, every line skipped as `site_deleted`.
 
 Bot requests become bot hits whatever their method and status (a crawler's 404s are worth seeing), except static files.
 

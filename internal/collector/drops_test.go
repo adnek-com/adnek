@@ -61,17 +61,24 @@ func TestDropDiagnostics(t *testing.T) {
 	}
 }
 
-// A site in the trash: its events are accepted and dropped (reason site_deleted), not refused as an unknown site, so a
-// restored site was never told off and nothing is stored meanwhile.
+// A site in the trash: its events, recordings and bot requests are accepted and dropped (reason site_deleted), not
+// refused as an unknown site, so a restored site was never told off and nothing is stored meanwhile.
 func TestTrashedSiteDropped(t *testing.T) {
 	h := newHarness(t)
-	req := httptest.NewRequest(http.MethodPost, "/api/event?adnek_debug=1", strings.NewReader(`{"site":4,"type":"pageview","url":"https://a.de/"}`))
-	req.RemoteAddr = "198.51.100.23:5555"
-	req.Header.Set("User-Agent", chromeUA)
-	rec := httptest.NewRecorder()
-	h.mux.ServeHTTP(rec, req)
-	if rec.Code != http.StatusAccepted || rec.Header().Get(dropHeader) != "site_deleted" {
-		t.Errorf("trashed site: %d %q, want 202 site_deleted", rec.Code, rec.Header().Get(dropHeader))
+	for _, c := range []struct{ path, body, ua string }{
+		{"/api/event?adnek_debug=1", `{"site":4,"type":"pageview","url":"https://a.de/"}`, chromeUA},
+		{"/api/event?adnek_debug=1", `{"site":4,"type":"pageview","url":"https://a.de/"}`, "Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)"},
+		{"/api/rec?adnek_debug=1", `{"site":4,"id":"00112233445566778899aabbccddeeff","vid":"0123456789abcdef","seq":0,"part":0,"parts":1,` +
+			`"start":1772618400000,"end":1772618405000,"url":"https://a.de/"}` + "\n\x1f\x8bdata", chromeUA},
+	} {
+		req := httptest.NewRequest(http.MethodPost, c.path, strings.NewReader(c.body))
+		req.RemoteAddr = "198.51.100.23:5555"
+		req.Header.Set("User-Agent", c.ua)
+		rec := httptest.NewRecorder()
+		h.mux.ServeHTTP(rec, req)
+		if rec.Code != http.StatusAccepted || rec.Header().Get(dropHeader) != "site_deleted" {
+			t.Errorf("trashed site %s (%s): %d %q, want 202 site_deleted", c.path, c.ua, rec.Code, rec.Header().Get(dropHeader))
+		}
 	}
 	if len(h.pub.evs) != 0 {
 		t.Errorf("published %d events of a trashed site", len(h.pub.evs))

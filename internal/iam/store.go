@@ -255,6 +255,10 @@ type Store interface {
 
 	// Service accounts and tokens
 	CreateServiceAccount(ctx context.Context, sa ServiceAccount) (ServiceAccount, error)
+	// EnsureIngestServiceAccount returns the org's service account of approved ingest tokens (one per org, marked as
+	// such, not found by name), creating it from sa when there is none (created), and grants it Site admin on siteID.
+	// Concurrent calls create one account.
+	EnsureIngestServiceAccount(ctx context.Context, sa ServiceAccount, siteID uint32) (out ServiceAccount, created bool, err error)
 	ServiceAccountByID(ctx context.Context, orgID uint32, id int64) (ServiceAccount, error)
 	CreateToken(ctx context.Context, t Token) (Token, error)
 	TokenByHash(ctx context.Context, hash string) (Token, error)          // any state; bumps last_used_at at most once per minute

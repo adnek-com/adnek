@@ -168,6 +168,26 @@ VALUES ($1, $2, $3, $4, $5, $6, sqlc.narg(expires_at), sqlc.narg(created_by), sq
     sqlc.narg(supervisor_user_id), sqlc.narg(allowed_cidrs)::cidr[])
 RETURNING id, created_at;
 
+-- The org's service account of approved ingest tokens (00120): one per org, created under a per-org advisory lock.
+-- name: LockIngestServiceAccount :exec
+SELECT pg_advisory_xact_lock(hashtext('adnek.ingest_service_account'), sqlc.arg(org_id)::int);
+
+-- name: IngestServiceAccountID :one
+SELECT id FROM service_accounts WHERE org_id = $1 AND ingest_tokens;
+
+-- CreateIngestServiceAccount takes name, or name (MCP) when a person's account already has it.
+-- name: CreateIngestServiceAccount :one
+INSERT INTO service_accounts (org_id, name, description, kind, role, created_by, ingest_tokens)
+VALUES (sqlc.arg(org_id), CASE WHEN EXISTS (SELECT 1 FROM service_accounts x WHERE x.org_id = sqlc.arg(org_id) AND x.name = sqlc.arg(name)::text)
+    THEN sqlc.arg(name)::text || ' (MCP)' ELSE sqlc.arg(name)::text END, sqlc.arg(description), 'integration', sqlc.arg(role),
+    sqlc.narg(created_by), true)
+RETURNING id;
+
+-- name: UpsertServiceAccountSiteGrant :exec
+INSERT INTO site_grants (org_id, site_id, service_account_id, role, created_by)
+VALUES (sqlc.arg(org_id), sqlc.arg(site_id), sqlc.arg(service_account_id), sqlc.arg(role), sqlc.narg(created_by))
+ON CONFLICT (site_id, service_account_id) WHERE service_account_id IS NOT NULL DO UPDATE SET role = EXCLUDED.role;
+
 -- name: ServiceAccountByID :one
 SELECT id, org_id, name, description, kind, role, visitor_data, expires_at, disabled_at,
        COALESCE(created_by, 0)::bigint AS created_by, created_at, agent_group,
