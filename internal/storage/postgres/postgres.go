@@ -95,12 +95,21 @@ func (db *DB) Close() { db.Pool.Close() }
 // Ping checks connectivity (readiness).
 func (db *DB) Ping(ctx context.Context) error { return db.Pool.Ping(ctx) }
 
-// Migrate applies all pending migrations. A Postgres advisory session lock serialises concurrent callers (pods).
+// migrateLockKey is the Postgres advisory lock key of Migrate ("adnekpgm").
+const migrateLockKey int64 = 0x61646e656b70676d
+
+// Migrate applies all pending migrations. A Postgres advisory session lock serialises concurrent callers (pods)
+// over the whole run, roles.sql included: its GRANT ... ON ALL TABLES rewrites pg_class rows without a table lock, so
+// next to another caller's ALTER TABLE one of them fails with "tuple concurrently updated".
 // Migrations see every org (adnek.org_id '*', migration 00044), so a data migration on a tenant table is not
 // emptied by row-level security when the migrating user is not a superuser. The row-level security roles are set up
 // before and after (roles.sql): before, so the migrations find them usable; after, for the tables and functions the
 // migrations created, and for roles an operator added after the first install.
 func Migrate(ctx context.Context, url string) error {
+	return WithAdvisoryLock(ctx, url, migrateLockKey, func(ctx context.Context) error { return migrate(ctx, url) })
+}
+
+func migrate(ctx context.Context, url string) error {
 	cc, err := pgx.ParseConfig(url)
 	if err != nil {
 		return fmt.Errorf("postgres migrate: parse url: %w", err)
@@ -129,10 +138,12 @@ func Migrate(ctx context.Context, url string) error {
 	return setupRoles(ctx, sqlDB)
 }
 
-// setupRoles runs roles.sql. Roles and their memberships are shared by every database of the cluster, and the
-// advisory locks of roles.sql and goose are per database, so a migration of another database (or 00042/00044 of a
-// concurrent caller) can touch the same catalog rows: Postgres then aborts with "tuple concurrently updated" or a
-// duplicate role. Those are retried; the script is idempotent.
+// setupRoles runs roles.sql. Roles and their memberships are shared by every database of the cluster, but advisory
+// locks are per database, so the migration of another database can create or grant the same role at once: Postgres
+// then aborts with "tuple concurrently updated" or a duplicate role. Those are retried; the script is idempotent and
+// one transaction, so the next try finds the other's roles and skips them.
+// ponytail: retry, not a cluster-wide lock (an advisory lock in the postgres database needs CONNECT there, which
+// managed services may not grant); the roles are created once per cluster, so only first installs race.
 func setupRoles(ctx context.Context, db *sql.DB) error {
 	var err error
 	for i := range 6 {

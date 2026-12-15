@@ -653,6 +653,11 @@ breaking changes; they are listed under **Changed** or **Removed** with what to 
   left a mix. Tokens with the same restrictions are still edited together, a partial failure names the tokens not
   saved and *Try again* saves only those; tokens with different restrictions are edited one at a time. The *MCP
   restricted* mark now shows when any of the agent's tokens is restricted.
+- **Concurrent `adnek migrate` runs no longer fail with "tuple concurrently updated".** Two callers on one database
+  (pods starting at once) could run the row-level security role setup next to the other's migrations; its grants on
+  every table and a migration's `ALTER TABLE` then collided. One advisory lock now covers the role setup and the
+  migrations. Databases of several installs on one Postgres server share the roles; creating them at the same time is
+  retried.
 - **Heatmaps, forms, media and recordings can be switched on again.** Postgres migration 00101 (error tracking)
   rebuilt the site feature checks without them, so saving a site with one of them failed. Migration 00110 restores
   the full list; a test now fails whenever the database checks and the features in the code disagree.
