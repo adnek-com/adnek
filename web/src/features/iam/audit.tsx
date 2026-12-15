@@ -533,7 +533,9 @@ function AuditLog({ instance = false }: { instance?: boolean }) {
           </label>
         </div>
       }
-      footnote={t('IP addresses are shortened to their network after 30 days.')}
+      footnote={t(
+        'IP addresses are shortened to their network after 30 days. Export CSV uses the same filters (up to 10,000 events).',
+      )}
       sheet={
         open && (
           <Sheet open onOpenChange={(o) => !o && setOpenId(undefined)}>

@@ -48,6 +48,7 @@ import {
 } from '@/components/ui/dialog'
 import { toast } from '@/components/ui/toast'
 import { ECOMMERCE_VIEWS, type EcommerceView } from '@/features/ecommerce/ecommerce-api'
+import { useCan } from '@/features/iam/api'
 import { usePaneAccess, visiblePanes } from '@/features/settings/panes'
 import { fetchSnippet } from '@/features/tracking/tracking-api'
 import type { Site } from '@/lib/api/client'
@@ -87,6 +88,7 @@ export function AppPalette({
   const navigate = useNavigate()
   const queryClient = useQueryClient()
   const paneAccess = usePaneAccess()
+  const canCreateSite = useCan('sites:create')
   const location = useRouterState({ select: (s) => s.location })
   const onSitePage = location.pathname.startsWith('/sites/') && site
   const siteId = site ? String(site.id) : undefined
@@ -501,6 +503,26 @@ export function AppPalette({
           ? navigate({ to: '/settings' })
           : navigate({ to: '/settings/$pane', params: { pane: p.id } }),
     })),
+    ...(canCreateSite
+      ? [
+          {
+            id: 'add-website',
+            label: t('Add website'),
+            group: 'Actions' as const,
+            icon: Plus,
+            keywords: ['New website', 'Create website', 'Site'],
+            onSelect: () => navigate({ to: '/sites/new' }),
+          },
+          {
+            id: 'add-app',
+            label: t('Add app'),
+            group: 'Actions' as const,
+            icon: Plus,
+            keywords: ['New app', 'Create app', 'Mobile'],
+            onSelect: () => navigate({ to: '/sites/new', search: { kind: 'app' } }),
+          },
+        ]
+      : []),
     // Settings actions open their pane with ?action=…; the pane starts the flow on arrival.
     ...(
       [
@@ -621,7 +643,7 @@ export function AppPalette({
         setThemePreference(value)
         toast({
           title: t('Appearance: {value}', {
-            value: value === 'system' ? 'System' : value === 'light' ? 'Light' : 'Dark',
+            value: value === 'system' ? t('System') : value === 'light' ? t('Light') : t('Dark'),
           }),
           action: { label: t('Undo'), onClick: () => setThemePreference(before) },
         })

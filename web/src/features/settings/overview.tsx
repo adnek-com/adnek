@@ -254,16 +254,6 @@ export function SettingsOverviewPage() {
   return (
     <SettingsOverview
       title={t('Settings')}
-      lede={
-        site
-          ? t(
-              'Everything that changes how {name} is tracked, who can see it, and how adnek looks for you.',
-              { name: site.name },
-            )
-          : t(
-              'Everything that changes how your websites and apps are tracked, who can see them, and how adnek looks for you.',
-            )
-      }
       attention={
         // Hidden until a row renders (the rows' queries decide); no extra state or fetches.
         <AttentionOnly.Provider value>

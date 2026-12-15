@@ -69,9 +69,7 @@ export function PrivacyPane() {
             </Banner>
           )
         }
-      >
-        {null}
-      </FormPage>
+      ></FormPage>
     )
   }
   return <PrivacyContent site={site} saved={privacy.data} />

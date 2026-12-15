@@ -11,7 +11,7 @@ describe('AppSetup', () => {
       </TooltipProvider>,
     )
     const list = screen.getByRole('list', { name: 'SDKs on GitHub' })
-    const links = within(list).getAllByRole('link', { name: 'View on GitHub ↗' })
+    const links = within(list).getAllByRole('link', { name: /on GitHub \(opens in new tab\)/ })
     expect(links.map((a) => [a.getAttribute('href'), a.getAttribute('target')])).toEqual([
       ['https://github.com/adnek-com/adnek-flutter', '_blank'],
       ['https://github.com/adnek-com/adnek-android', '_blank'],
@@ -19,7 +19,9 @@ describe('AppSetup', () => {
       ['https://github.com/adnek-com/adnek-react-native', '_blank'],
     ])
     for (const a of links) expect(a).toHaveAttribute('rel', 'noopener noreferrer')
-    expect(links.map((a) => a.getAttribute('aria-describedby'))).not.toContain(null)
+    expect(links.map((a) => a.getAttribute('aria-label'))).toContain(
+      'React Native on GitHub (opens in new tab)',
+    )
     expect(within(list).getByText('React Native')).toBeInTheDocument()
   })
 })

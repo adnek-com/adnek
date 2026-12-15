@@ -87,6 +87,11 @@ export function SettingsPage({ pane }: { pane: string }) {
       {/* With no website or app, every site pane shows the one state below (no per-pane variants). */}
       {def?.group === 'site' && access?.siteCount === 0 ? (
         <NoSites />
+      ) : Pane && def.group === 'site' && !site ? (
+        // Site context still loading: the pane would render nothing; keep the page title in place.
+        <Page width="wide">
+          <Toolbar title={section ? section.title : def.label} />
+        </Page>
       ) : Pane ? (
         <PaneScope.Provider value={def.group === 'site' ? site?.name : undefined}>
           <PaneSection.Provider value={section || undefined}>

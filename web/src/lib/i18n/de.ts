@@ -209,8 +209,6 @@ export const de: Catalog = {
   'you are a {role}': 'Rolle: {role}',
   'token “{token_name}”': 'Token „{token_name}“',
   'you are an instance admin': 'Instanz-Admin',
-  'Everything that changes how {name} is tracked, who can see it, and how adnek looks for you.':
-    'Alles, was das Tracking von {name}, den Zugriff darauf und die Darstellung von adnek bestimmt.',
   'Not verified': 'Nicht bestätigt',
   General: 'Allgemein',
   Features: 'Funktionen',
@@ -565,8 +563,6 @@ export const de: Catalog = {
   'All organizations': 'Alle Organisationen',
   'Time range': 'Zeitraum',
   'Failures only': 'Nur Fehler',
-  'IP addresses are shortened to their network after 30 days.':
-    'IP-Adressen werden nach 30 Tagen auf ihr Netz gekürzt.',
   'Audit log events, newest first': 'Audit-Log-Ereignisse, neueste zuerst',
   'No events match these filters': 'Keine Ereignisse passen zu diesen Filtern',
   'Try a longer time range or clear the filters.':
@@ -1455,8 +1451,6 @@ export const de: Catalog = {
   'Create a separate website': 'Separate Website anlegen',
   'What can an {role} do?': 'Was darf {role}?',
   'What can a {role} do?': 'Was darf {role}?',
-  'Everything that changes how your websites and apps are tracked, who can see them, and how adnek looks for you.':
-    'Alles, was das Tracking der Websites und Apps, den Zugriff darauf und die Darstellung von adnek bestimmt.',
   'Account: {line1}{value}': 'Konto: {line1}{value}',
   'Ctrl ,': 'Strg ,',
   'Add member': 'Mitglied hinzufügen',
@@ -3193,7 +3187,6 @@ export const de: Catalog = {
   'Online shop': 'Onlineshop',
   'Adds ecommerce, funnels and Web Vitals.': 'Mit E-Commerce, Trichtern und Web Vitals.',
   'Web app or SaaS': 'Web-App oder SaaS',
-  'Adds funnels, Web Vitals and errors.': 'Mit Trichtern, Web Vitals und Fehlern.',
   'Landing pages': 'Landingpages',
   'Adds funnels.': 'Mit Trichtern.',
   'Website or app not found': 'Website oder App nicht gefunden',
@@ -3597,7 +3590,7 @@ export const de: Catalog = {
     'In {file} vor {call} starten. Ohne Einwilligung bleibt keine ID auf dem Gerät.',
   'Copy setup code': 'Setup-Code kopieren',
   'SDKs on GitHub': 'SDKs auf GitHub',
-  'View on GitHub ↗': 'Auf GitHub ansehen ↗',
+  'View on GitHub': 'Auf GitHub ansehen',
   'Waiting for the first screen view': 'Warten auf den ersten Screenaufruf',
   'Add app': 'App hinzufügen',
   'Install SDK': 'SDK installieren',
@@ -3876,8 +3869,6 @@ export const de: Catalog = {
   'e.g. adnek': 'z. B. adnek',
   'Once a day, adnek writes the raw events and visits of every website and app to your S3-compatible bucket.':
     'Einmal am Tag schreibt adnek die Rohdaten-Events und Besuche jeder Website und App in den S3-kompatiblen Bucket der Organisation.',
-  'Files are named {path}. Failed days are retried every hour for a week.':
-    'Die Dateien heißen {path}. Fehlgeschlagene Tage werden eine Woche lang stündlich wiederholt.',
   'Adds visitor and user IDs for websites and apps whose visitor log is on. Visitor-level data: check your legal basis.':
     'Fügt Besucher- und User-IDs für Websites und Apps mit eingeschaltetem Besuchsprotokoll hinzu. Daten auf Besucherebene: Rechtsgrundlage prüfen.',
   'Remove data export': 'Datenexport entfernen',
@@ -4847,4 +4838,13 @@ export const de: Catalog = {
     'Das Token wird nur jetzt angezeigt: adnek speichert keine Kopie, und der anfragende KI-Client sieht es nie.',
   'Put it into the server’s .env as {line} and never commit that file.':
     'Trage es in die .env des Servers als {line} ein und committe diese Datei nie.',
+  'IP addresses are shortened to their network after 30 days. Export CSV uses the same filters (up to 10,000 events).':
+    'IP-Adressen werden nach 30 Tagen auf ihr Netz gekürzt. Der CSV-Export nutzt dieselben Filter (bis zu 10.000 Ereignisse).',
+  'A token never has more access than your role. Removing you from an organization revokes your tokens there.':
+    'Ein Token hat nie mehr Zugriff als deine Rolle. Wirst du aus einer Organisation entfernt, werden deine Tokens dort widerrufen.',
+  'Adds funnels, Web Vitals and errors. User IDs need consent.':
+    'Mit Trichtern, Web Vitals und Fehlern. Nutzer-IDs setzen eine Einwilligung voraus.',
+  'Files are named {path}; days are UTC days. Failed days are retried every hour for a week.':
+    'Dateien heißen {path}; Tage sind UTC-Tage. Fehlgeschlagene Tage werden eine Woche lang stündlich erneut versucht.',
+  '{name} on GitHub (opens in new tab)': '{name} auf GitHub (öffnet in neuem Tab)',
 }

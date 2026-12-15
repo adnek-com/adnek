@@ -172,7 +172,7 @@ export const PRESETS: PresetDef[] = [
   {
     id: 'saas',
     label: t('Web app or SaaS'),
-    description: t('Adds funnels, Web Vitals and errors.'),
+    description: t('Adds funnels, Web Vitals and errors. User IDs need consent.'),
   },
   {
     id: 'landing',

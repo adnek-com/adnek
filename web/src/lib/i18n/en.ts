@@ -213,8 +213,6 @@ export const en = {
   'you are a {role}': 'you are a {role}',
   'token “{token_name}”': 'token “{token_name}”',
   'you are an instance admin': 'you are an instance admin',
-  'Everything that changes how {name} is tracked, who can see it, and how adnek looks for you.':
-    'Everything that changes how {name} is tracked, who can see it, and how adnek looks for you.',
   'Not verified': 'Not verified',
   General: 'General',
   Features: 'Features',
@@ -569,8 +567,6 @@ export const en = {
   'All organizations': 'All organizations',
   'Time range': 'Time range',
   'Failures only': 'Failures only',
-  'IP addresses are shortened to their network after 30 days.':
-    'IP addresses are shortened to their network after 30 days.',
   'Audit log events, newest first': 'Audit log events, newest first',
   'No events match these filters': 'No events match these filters',
   'Try a longer time range or clear the filters.': 'Try a longer time range or clear the filters.',
@@ -1443,8 +1439,6 @@ export const en = {
   'What can an {role} do?': 'What can an {role} do?',
   'What can a {role} do?': 'What can a {role} do?',
   // added
-  'Everything that changes how your websites and apps are tracked, who can see them, and how adnek looks for you.':
-    'Everything that changes how your websites and apps are tracked, who can see them, and how adnek looks for you.',
   // components/layout/account-menu.tsx components/layout/app-palette.tsx components/layout/app-shell.tsx components/layout/ledger.tsx components/layout/site-switcher.tsx components/settings/list-editor.tsx components/settings/save-bar.tsx components/settings/show-once.tsx components/ui/code-block.tsx components/ui/command-palette.tsx components/ui/data-table.tsx components/ui/delta.tsx features/settings/overview.tsx features/settings/panes.ts features/settings/tracking-domain.tsx features/settings/tracking.tsx features/iam/audit.tsx features/iam/org-panes.tsx features/iam/you-panes.tsx features/sites/add-site.tsx features/sites/all-sites.tsx features/sites/features-pane.tsx features/sites/site-general-pane.tsx
   'Account: {line1}{value}': 'Account: {line1}{value}',
   'Ctrl ,': 'Ctrl ,',
@@ -3162,7 +3156,6 @@ export const en = {
   'Online shop': 'Online shop',
   'Adds ecommerce, funnels and Web Vitals.': 'Adds ecommerce, funnels and Web Vitals.',
   'Web app or SaaS': 'Web app or SaaS',
-  'Adds funnels, Web Vitals and errors.': 'Adds funnels, Web Vitals and errors.',
   'Landing pages': 'Landing pages',
   'Adds funnels.': 'Adds funnels.',
   'Website or app not found': 'Website or app not found',
@@ -3581,7 +3574,7 @@ export const en = {
     'Start it in {file} before {call}. Without consent, no ID stays on the device.',
   'Copy setup code': 'Copy setup code',
   'SDKs on GitHub': 'SDKs on GitHub',
-  'View on GitHub ↗': 'View on GitHub ↗',
+  'View on GitHub': 'View on GitHub',
   'Waiting for the first screen view': 'Waiting for the first screen view',
   'Add app': 'Add app',
   'Install SDK': 'Install SDK',
@@ -3857,8 +3850,6 @@ export const en = {
   'e.g. adnek': 'e.g. adnek',
   'Once a day, adnek writes the raw events and visits of every website and app to your S3-compatible bucket.':
     'Once a day, adnek writes the raw events and visits of every website and app to your S3-compatible bucket.',
-  'Files are named {path}. Failed days are retried every hour for a week.':
-    'Files are named {path}. Failed days are retried every hour for a week.',
   'Adds visitor and user IDs for websites and apps whose visitor log is on. Visitor-level data: check your legal basis.':
     'Adds visitor and user IDs for websites and apps whose visitor log is on. Visitor-level data: check your legal basis.',
   'Remove data export': 'Remove data export',
@@ -4817,4 +4808,13 @@ export const en = {
     'This is the only time the token is shown: adnek keeps no copy, and the AI client that asked never sees it.',
   'Put it into the server’s .env as {line} and never commit that file.':
     'Put it into the server’s .env as {line} and never commit that file.',
+  'IP addresses are shortened to their network after 30 days. Export CSV uses the same filters (up to 10,000 events).':
+    'IP addresses are shortened to their network after 30 days. Export CSV uses the same filters (up to 10,000 events).',
+  'A token never has more access than your role. Removing you from an organization revokes your tokens there.':
+    'A token never has more access than your role. Removing you from an organization revokes your tokens there.',
+  'Adds funnels, Web Vitals and errors. User IDs need consent.':
+    'Adds funnels, Web Vitals and errors. User IDs need consent.',
+  'Files are named {path}; days are UTC days. Failed days are retried every hour for a week.':
+    'Files are named {path}; days are UTC days. Failed days are retried every hour for a week.',
+  '{name} on GitHub (opens in new tab)': '{name} on GitHub (opens in new tab)',
 } satisfies Record<string, Message>

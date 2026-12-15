@@ -1,4 +1,3 @@
-import { useId } from 'react'
 import { CodeBlock } from '@/components/ui/code-block'
 import { trackingOrigin } from '@/features/settings/tracking-domain'
 import type { Site } from '@/lib/api/client'
@@ -22,7 +21,6 @@ export const SDKS = [
  */
 export function AppSetup({ site }: { site: Pick<Site, 'id' | 'tracking_host'> }) {
   const s = flutterSetup(site.id, trackingOrigin(site))
-  const id = useId()
   return (
     <div className="flex flex-col gap-3">
       <p className="text-body text-fg-muted">
@@ -39,22 +37,20 @@ export function AppSetup({ site }: { site: Pick<Site, 'id' | 'tracking_host'> })
       </p>
       <CodeBlock code={s.main} label={t('Copy setup code')} />
       <ul aria-label={t('SDKs on GitHub')} className="flex flex-col rounded-md border">
-        {SDKS.map((sdk, i) => (
+        {SDKS.map((sdk) => (
           <li
             key={sdk.name}
             className="flex min-h-11 items-center justify-between gap-3 border-t px-3 py-2 first:border-t-0"
           >
-            <span id={`${id}-${i}`} className="text-body text-fg">
-              {sdk.name}
-            </span>
+            <span className="text-body text-fg">{sdk.name}</span>
             <a
               href={sdk.repo}
               target="_blank"
               rel="noopener noreferrer"
-              aria-describedby={`${id}-${i}`}
+              aria-label={t('{name} on GitHub (opens in new tab)', { name: sdk.name })}
               className="hit-area text-callout text-fg-muted underline decoration-border-input underline-offset-3 hover:text-fg hover:decoration-fg"
             >
-              {t('View on GitHub ↗')}
+              {t('View on GitHub')} <span aria-hidden="true">↗</span>
             </a>
           </li>
         ))}

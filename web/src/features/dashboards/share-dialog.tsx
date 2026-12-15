@@ -256,7 +256,7 @@ export function ShareDialog({
                   onChange={(e) => setOrigins(e.target.value)}
                   rows={3}
                   required
-                  className="w-full rounded-md border border-border-input bg-card px-2.5 py-2 font-mono text-callout text-fg focus-visible:border-ring"
+                  className="w-full rounded-md border border-border-input bg-card px-2.5 py-2 font-mono text-callout text-fg"
                 />
               </Field>
             )}

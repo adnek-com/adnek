@@ -1603,6 +1603,9 @@ function Tokens({ me }: { me: Me }) {
     <CollectionPage
       title={t('API tokens')}
       lede={TOKENS_LEDE}
+      footnote={t(
+        'A token never has more access than your role. Removing you from an organization revokes your tokens there.',
+      )}
       empty={
         tokens.isSuccess &&
         tokens.data.length === 0 && <EmptyState size="page" title={t('No tokens yet.')} />

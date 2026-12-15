@@ -57,10 +57,18 @@ describe('site switcher', () => {
     expect(screen.queryByText(/^Visitors, /)).toBeNull()
   })
 
-  it('keeps search, the list and the tracking code with one', async () => {
+  it('with one lists it without search or visitors header, keeping the tracking code', async () => {
     await open([SHOP])
+    expect(await screen.findByText('Tracking code')).toBeInTheDocument()
+    expect(screen.queryByPlaceholderText('Find a website or app…')).toBeNull()
+    expect(screen.queryByText(/^Visitors, /)).toBeNull()
+  })
+
+  it('shows search and the visitors header from five', async () => {
+    await open(
+      [1, 2, 3, 4, 5].map((id) => ({ ...SHOP, id, name: `Shop ${id}`, domain: `s${id}.example` })),
+    )
     expect(await screen.findByPlaceholderText('Find a website or app…')).toBeInTheDocument()
-    expect(screen.getByText('Tracking code')).toBeInTheDocument()
     expect(screen.getByText(/^Visitors, /)).toBeInTheDocument()
   })
 })

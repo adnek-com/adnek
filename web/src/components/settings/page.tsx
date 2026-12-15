@@ -273,16 +273,16 @@ export function FactRow({
       <Link
         to="/settings/$pane"
         params={{ pane }}
-        className="flex min-h-10 items-center gap-4 px-(--card-p) py-1.5 hover:bg-muted focus-visible:-outline-offset-2 pointer-coarse:min-h-11"
+        className="grid min-h-10 grid-cols-[minmax(9rem,14rem)_1fr_auto] items-center gap-4 px-(--card-p) py-1.5 hover:bg-muted focus-visible:-outline-offset-2 pointer-coarse:min-h-11"
       >
-        <span className="shrink-0 text-body text-fg">{label}</span>
+        <span className="min-w-0 text-body text-fg">{label}</span>
         <span
           title={fact?.length ? factText(fact) : undefined}
           // m16: on phones a long fact ("⚠ 2 without 2-step verification") wraps, never cut.
-          className="min-w-0 flex-1 truncate text-right text-callout text-fg-muted tabular-nums max-md:whitespace-normal"
+          className="min-w-0 truncate text-callout text-fg-muted tabular-nums max-md:whitespace-normal"
         >
           {loading ? (
-            <Skeleton className="ml-auto h-3 w-32" />
+            <Skeleton className="h-3 w-32" />
           ) : fact?.length ? (
             <Fact parts={fact} />
           ) : null}
@@ -354,7 +354,7 @@ export function FormPage({
   banner,
   children,
   ...head
-}: PageHeadProps & { aside?: React.ReactNode; children: React.ReactNode }) {
+}: PageHeadProps & { aside?: React.ReactNode; children?: React.ReactNode }) {
   return (
     <Page width="wide">
       <PageHead {...head} />

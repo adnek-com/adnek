@@ -154,7 +154,7 @@ export function WidgetFields({
             maxLength={4000}
             rows={8}
             onChange={(e) => set({ text: e.target.value })}
-            className="w-full rounded-md border border-border-input bg-card px-2.5 py-2 font-mono text-callout text-fg focus-visible:border-ring"
+            className="w-full rounded-md border border-border-input bg-card px-2.5 py-2 font-mono text-callout text-fg"
           />
         </Field>
       )}

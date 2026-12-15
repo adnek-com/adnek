@@ -165,9 +165,12 @@ function DataExportForm({ org, saved }: { org: MeOrg; saved: DataExport }) {
             ]}
           />
           <p className="text-callout text-fg-muted">
-            {t('Files are named {path}. Failed days are retried every hour for a week.', {
-              path: `${prefix}site=<id>/date=YYYY-MM-DD/events.ndjson.gz`,
-            })}
+            {t(
+              'Files are named {path}; days are UTC days. Failed days are retried every hour for a week.',
+              {
+                path: `${prefix}site=<id>/date=YYYY-MM-DD/events.ndjson.gz`,
+              },
+            )}
           </p>
         </Aside>
       }

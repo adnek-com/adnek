@@ -135,7 +135,7 @@ export function SiteSwitcher({
           className="material w-80 p-1"
         >
           <Command label={t('Switch website or app')} className="flex flex-col">
-            {!none && (
+            {listed.length >= 5 && (
               <Command.Input
                 placeholder={t('Find a website or app…')}
                 className="mb-1 min-h-(--control-h) w-full rounded-md bg-transparent px-2 text-body outline-none placeholder:text-fg-subtle"
@@ -148,9 +148,11 @@ export function SiteSwitcher({
               </Command.Empty>
               {!none && (
                 <Command.Group
-                  heading={t('Visitors, {range}', {
-                    range: formatDayRange(period.from, period.to),
-                  })}
+                  heading={
+                    listed.length > 1
+                      ? t('Visitors, {range}', { range: formatDayRange(period.from, period.to) })
+                      : undefined
+                  }
                   className="[&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:py-1 [&_[cmdk-group-heading]]:text-headline [&_[cmdk-group-heading]]:text-fg-subtle"
                 >
                   {listed.map((s) => {
