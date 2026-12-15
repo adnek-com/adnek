@@ -2433,9 +2433,9 @@ function McpCeiling({
       t('Visits log, visitor profiles and recordings. They reach the AI provider of the client.'),
     ],
     config: [t('Configuration'), t('Goals, funnels, segments, dashboards and annotations.')],
-    sites: [t('Set up websites'), t('Add websites and apps and change their settings.')],
+    sites: [t('Set up websites and apps'), t('Add websites and apps and change their settings.')],
     delete: [
-      t('Delete websites'),
+      t('Delete websites and apps'),
       t(
         'Move websites and apps to the trash (restorable for 30 days), always after an approval in adnek.',
       ),

@@ -8,7 +8,7 @@ export function Input({ className, ...props }: React.ComponentProps<'input'>) {
     <input
       className={cn(
         'min-h-(--control-h) w-full min-w-0 rounded-md border border-border-input bg-card px-2.5 text-body text-fg',
-        'focus-visible:border-ring disabled:cursor-not-allowed disabled:bg-subtle disabled:text-fg-subtle',
+        'disabled:cursor-not-allowed disabled:bg-subtle disabled:text-fg-subtle',
         'aria-invalid:border-danger',
         className,
       )}

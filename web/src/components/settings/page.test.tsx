@@ -5,9 +5,19 @@ import {
   RouterProvider,
 } from '@tanstack/react-router'
 import { render, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import type * as React from 'react'
 import { describe, expect, it } from 'vitest'
-import { FormPage, LongFormPage, PaneScope, PaneSection, Row, Section } from './page'
+import { Dialog, DialogContent, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
+import {
+  CollectionPage,
+  FormPage,
+  LongFormPage,
+  PaneScope,
+  PaneSection,
+  Row,
+  Section,
+} from './page'
 
 function renderInRouter(ui: React.ReactNode) {
   const root = createRootRoute({ component: () => ui })
@@ -160,5 +170,63 @@ describe('site pane head on a phone', () => {
       'aria-current',
       'page',
     )
+  })
+})
+
+describe('CollectionPage with an empty collection', () => {
+  const createDialog = (
+    <Dialog>
+      <DialogTrigger asChild>
+        <button type="button">Create token</button>
+      </DialogTrigger>
+      <DialogContent>
+        <DialogTitle>New token</DialogTitle>
+      </DialogContent>
+    </Dialog>
+  )
+
+  it('shows the empty state and still opens the create dialog mounted in children', async () => {
+    renderInRouter(
+      <CollectionPage title="Tokens" empty={<p>No tokens yet</p>} action={createDialog}>
+        <p>rows</p>
+      </CollectionPage>,
+    )
+    await screen.findByText('No tokens yet')
+    expect(screen.getByText('rows').closest('[hidden]')).not.toBeNull()
+    await userEvent.click(screen.getByRole('button', { name: 'Create token' }))
+    expect(await screen.findByRole('dialog', { name: 'New token' })).toBeVisible()
+  })
+
+  it('keeps dialogs that live in children reachable while empty', async () => {
+    renderInRouter(
+      <CollectionPage title="Tokens" empty={<p>No tokens yet</p>}>
+        {createDialog}
+      </CollectionPage>,
+    )
+    await screen.findByText('No tokens yet')
+    expect(screen.getByRole('button', { name: 'Create token', hidden: true })).toBeInTheDocument()
+  })
+
+  it('hides a status filter that cannot narrow anything', async () => {
+    const options = [
+      { value: 'all', label: 'All', count: 1 },
+      { value: 'active', label: 'Active', count: 1 },
+      { value: 'invited', label: 'Invited', count: 0 },
+    ]
+    const { unmount } = renderInRouter(
+      <CollectionPage title="People" filter={{ value: 'all', onChange: () => {}, options }}>
+        <p>rows</p>
+      </CollectionPage>,
+    )
+    await screen.findByText('rows')
+    expect(screen.queryByText('Active 1')).toBeNull()
+    unmount()
+    options[2] = { value: 'invited', label: 'Invited', count: 2 }
+    renderInRouter(
+      <CollectionPage title="People" filter={{ value: 'all', onChange: () => {}, options }}>
+        <p>rows</p>
+      </CollectionPage>,
+    )
+    expect(await screen.findByText('Active 1')).toBeInTheDocument()
   })
 })

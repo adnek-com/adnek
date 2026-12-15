@@ -991,10 +991,10 @@ export const de: Catalog = {
   'Visits log, visitor profiles and recordings. They reach the AI provider of the client.':
     'Besuchsprotokoll, Besucherprofile und Aufnahmen. Sie gelangen zum KI-Anbieter des Clients.',
   Configuration: 'Konfiguration',
-  'Set up websites': 'Websites einrichten',
+  'Set up websites and apps': 'Websites und Apps einrichten',
   'Add websites and apps and change their settings.':
     'Websites und Apps hinzufügen und ihre Einstellungen ändern.',
-  'Delete websites': 'Websites löschen',
+  'Delete websites and apps': 'Websites und Apps löschen',
   'Move websites and apps to the trash (restorable for 30 days), always after an approval in adnek.':
     'Websites und Apps in den Papierkorb verschieben (30 Tage wiederherstellbar), immer erst nach einer Freigabe in adnek.',
   'Alerts & webhooks': 'Alerts & Webhooks',

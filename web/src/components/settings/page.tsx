@@ -654,13 +654,13 @@ export function CollectionPage<V extends string = string>({
     <Page width="wide">
       <PageHead {...head} actions={action} />
       <SheetDock sheet={sheet}>
-        {empty || (
-          <>
-            <CollectionToolbar search={search} filter={filter} toolbar={toolbar} />
-            <div className="overflow-clip rounded-lg border bg-card">{children}</div>
-            {footnote && <p className="mt-2 text-callout text-fg-muted">{footnote}</p>}
-          </>
-        )}
+        {empty}
+        {/* Children stay mounted while `empty` shows: the create dialogs live in them (portaled). */}
+        <div hidden={!!empty}>
+          <CollectionToolbar search={search} filter={filter} toolbar={toolbar} />
+          <div className="overflow-clip rounded-lg border bg-card">{children}</div>
+          {footnote && <p className="mt-2 text-callout text-fg-muted">{footnote}</p>}
+        </div>
       </SheetDock>
     </Page>
   )
@@ -677,7 +677,14 @@ export function CollectionToolbar<V extends string = string>({
   toolbar?: React.ReactNode
 }) {
   const showSearch = search && (search.rows >= 10 || search.value !== '')
-  if (!showSearch && !filter && !toolbar) return null
+  // A leading "all" option (count = sum of the others) with fewer than two non-empty statuses
+  // cannot narrow anything, so the chips are noise. Other filters (Active · Archived) stay.
+  const [first, ...rest] = filter?.options ?? []
+  const sum = rest.reduce((n, o) => n + (o.count ?? Number.NaN), 0)
+  const hasAll = first?.value === 'all' && first.count === sum
+  const showFilter =
+    filter && (!hasAll || filter.value !== first?.value || rest.filter((o) => o.count).length > 1)
+  if (!showSearch && !showFilter && !toolbar) return null
   return (
     <div className="mb-2 flex flex-wrap items-center gap-3">
       {showSearch && (
@@ -696,7 +703,7 @@ export function CollectionToolbar<V extends string = string>({
           />
         </div>
       )}
-      {filter && (
+      {filter && showFilter && (
         <SegmentedControl<V>
           label={filter.label ?? t('Status')}
           value={filter.value}
