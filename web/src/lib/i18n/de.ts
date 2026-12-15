@@ -4558,6 +4558,8 @@ export const de: Catalog = {
     'Seine Änderungen, die sonst eine Bestätigung brauchen, etwa neue Ziele, Funnels oder Website-Einstellungen, laufen direkt. Änderungen, die eine Freigabe brauchen, etwa Löschungen, warten weiter auf eine Person.',
   'Require confirmations': 'Bestätigungen verlangen',
   'Skip confirmations': 'Bestätigungen überspringen',
+  'This only affects tokens whose write mode is “Make changes”. {name}’s tokens propose changes, the default for agents, so its changes keep waiting for an approval.':
+    'Das betrifft nur Tokens mit dem Schreibmodus „Direkt ändern“. Die Tokens von {name} schlagen Änderungen vor, der Standard für Agenten, seine Änderungen warten also weiter auf eine Freigabe.',
   'A manipulated agent could then change your configuration without anyone noticing in time. Turn this on only for agents you trust, and keep its write mode on propose otherwise. You’ll confirm it’s you first.':
     'Ein manipulierter Agent könnte dann Ihre Konfiguration ändern, ohne dass es rechtzeitig jemand bemerkt. Schalten Sie das nur für Agenten ein, denen Sie vertrauen, und lassen Sie den Schreibmodus sonst auf „Vorschlagen“. Sie bestätigen zuerst, dass Sie es sind.',
   'Revoke all AI access?': 'Gesamten KI-Zugriff widerrufen?',

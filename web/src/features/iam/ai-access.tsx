@@ -831,6 +831,17 @@ export function AiAccessPane() {
           await refresh()
         }}
       >
+        {/* Propose turns a confirmation into an approval, which is never skipped: only direct tokens are affected. */}
+        {confirmMode &&
+          !confirmMode.write_without_confirmation &&
+          !confirmMode.tokens.some((x) => x.restrictions?.write_mode === 'direct') && (
+            <Banner>
+              {t(
+                'This only affects tokens whose write mode is “Make changes”. {name}’s tokens propose changes, the default for agents, so its changes keep waiting for an approval.',
+                { name: confirmMode.name },
+              )}
+            </Banner>
+          )}
         {!confirmMode?.write_without_confirmation && (
           <Banner tone="warning">
             {t(

@@ -376,7 +376,9 @@ T1 is an operating brake, not a security boundary: a service account with **writ
 (Settings › Security › AI access › *Skip confirmations…* on an agent, which then shows *Skips confirmations*; API
 `PUT /api/v1/orgs/{org_id}/service-accounts/{id}/write-without-confirmation` with `{"enabled": true}`; owners only,
 with a fresh sign-in, audited as `service_account.write_without_confirmation`; the service account's
-`write_without_confirmation` field shows it). It never skips T2, and `write_mode` `propose` still turns T1 into T2.
+`write_without_confirmation` field shows it). It never skips T2, and `write_mode` `propose` still turns T1 into T2,
+so it only affects tokens with `write_mode` `direct` (*Make changes*): agent tokens propose unless set otherwise,
+and the dialog says so when none of the agent's tokens is direct.
 
 Every change takes two more arguments:
 

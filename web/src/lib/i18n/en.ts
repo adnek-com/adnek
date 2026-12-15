@@ -4529,6 +4529,8 @@ export const en = {
     'Its changes that normally need a confirmation, such as new goals, funnels or website settings, run directly. Changes that need an approval, such as deletions, still wait for a person.',
   'Require confirmations': 'Require confirmations',
   'Skip confirmations': 'Skip confirmations',
+  'This only affects tokens whose write mode is “Make changes”. {name}’s tokens propose changes, the default for agents, so its changes keep waiting for an approval.':
+    'This only affects tokens whose write mode is “Make changes”. {name}’s tokens propose changes, the default for agents, so its changes keep waiting for an approval.',
   'A manipulated agent could then change your configuration without anyone noticing in time. Turn this on only for agents you trust, and keep its write mode on propose otherwise. You’ll confirm it’s you first.':
     'A manipulated agent could then change your configuration without anyone noticing in time. Turn this on only for agents you trust, and keep its write mode on propose otherwise. You’ll confirm it’s you first.',
   'Revoke all AI access?': 'Revoke all AI access?',

@@ -594,6 +594,12 @@ breaking changes; they are listed under **Changed** or **Removed** with what to 
 
 ### Security
 
+- **Older agent tokens propose.** Agent tokens created before MCP restrictions existed stored no `write_mode` and acted
+  as `direct`: their T1 changes asked for a confirmation, which an autonomous agent can give itself. They now propose
+  like every agent token without a write mode (T1 becomes a T2 approval): adnek applies the default when it reads the
+  token, and Postgres 00115 stores it. A `write_mode` set explicitly, also `direct`, is kept. *Skip confirmations…* on
+  Settings › Security › AI access says that it only affects tokens on *Make changes* (`direct`)
+  ([docs/api-and-mcp.md](docs/api-and-mcp.md#changes-over-mcp-tiers-approvals-and-proposals)).
 - **Row-level security roles on managed Postgres (CloudNativePG).** With `CREATEROLE` on PostgreSQL 16+ the first
   migration failed (`must be able to SET ROLE "adnek_system"`, migration 00044): such roles are granted to their
   creator without SET. Every `adnek migrate` now sets the roles up idempotently before and after the migrations:
@@ -769,6 +775,8 @@ breaking changes; they are listed under **Changed** or **Removed** with what to 
 For installations that follow `develop` (rolling builds); the migrations run on start or in the migration hook as
 usual, nothing to do by hand.
 
+- **Postgres 00115** (`agent_tokens_propose`): sets `write_mode` `propose` in `api_tokens.restrictions` of agent
+  service accounts' tokens that have no write mode (see Security). The down migration does nothing.
 - **Postgres 00114** (`mcp_ceiling_areas`): removes permissions outside the MCP ceiling's areas from
   `org_policies.mcp_scope_ceiling` (only possible through the API before), which can only narrow what runs over MCP. The
   down migration does nothing.
