@@ -3,7 +3,8 @@
 Field by field: what the tracker reads on the visitor's device, what reaches the server, and what is stored per event.
 Use it for your privacy notice, your record of processing activities and your data protection impact assessment.
 **This is not legal advice**; the legal-basis column at the end names what is commonly relied on, not what applies
-to your setup. Check with your data protection officer.
+to your setup. Check with your data protection officer. Drafting aids built on this page (notice wording per mode,
+Art. 30 entry, processor checklist, data-subject requests across websites and apps): [Privacy templates](templates.md).
 
 Sources: the tracker (`tracker/src/tracker.ts`), the collector (`internal/collector`) and the ClickHouse schema
 (`internal/storage/clickhouse/migrations`). Settings: [Privacy and compliance](../privacy-and-compliance.md).
