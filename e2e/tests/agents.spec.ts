@@ -69,7 +69,7 @@ test('connect an agent: token once with the MCP URL, works over MCP, listed, rev
 })
 
 // An agent whose supervisor leaves the organization is suspended: REST answers 403 agent_unsupervised (agent_mcp_only
-// while supervised), /mcp 401, and AI access marks it until an owner assigns a new supervisor there.
+// while supervised), /mcp 403 agent_unsupervised too, and AI access marks it until an owner assigns a new supervisor there.
 test('supervisor leaves: agent suspended, listed on removal, reassign on AI access lifts it', async ({ page, request, browser }) => {
   await apiLogin(page)
   const org = await orgId(page)
@@ -107,7 +107,9 @@ test('supervisor leaves: agent suspended, listed on removal, reassign on AI acce
   const refused = await asAgent()
   expect(refused.status()).toBe(403)
   expect((await refused.json()).type).toBe('agent_unsupervised')
-  expect((await initialize(request, token)).status()).toBe(401)
+  const mcpRefused = await initialize(request, token)
+  expect(mcpRefused.status()).toBe(403)
+  expect(await mcpRefused.text()).toContain('agent_unsupervised')
 
   await page.goto('/settings/ai-access')
   const row = page.getByRole('row', { name: new RegExp(name) })
