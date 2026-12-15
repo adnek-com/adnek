@@ -27,6 +27,10 @@ import { ReauthGate } from './reauth-dialog'
 // agent gets a client_id and authenticates at /oauth/token with a client secret or with private_key_jwt (its own key
 // pair; adnek stores only the public keys), then uses short-lived access tokens on /mcp.
 
+/** A JWK Set's shape as a placeholder (JSON, not prose: no translation). */
+const JWKS_EXAMPLE =
+  '{"keys": [{"kty": "EC", "crv": "P-256", "kid": "agent-1", "x": "…", "y": "…"}]}'
+
 export type AgentSignIn = 'token' | 'client_secret' | 'private_key_jwt'
 
 /** The JWK Set typed into the form: an object with a keys array, or an error to show. */
@@ -92,7 +96,7 @@ export function SignInFields({
             onChange={(e) => onJwks(e.target.value)}
             rows={5}
             spellCheck={false}
-            placeholder='{"keys": [{"kty": "EC", "crv": "P-256", "kid": "agent-1", "x": "…", "y": "…"}]}'
+            placeholder={JWKS_EXAMPLE}
             className="w-full rounded-md border border-border-input bg-card px-2.5 py-2 font-mono text-callout text-fg focus-visible:border-ring"
           />
         </Field>
