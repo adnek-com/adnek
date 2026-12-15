@@ -4623,6 +4623,12 @@ export const en = {
   'Configure it at the identity provider for adnek as the resource application.':
     'Configure it at the identity provider for adnek as the resource application.',
   'client secret': 'client secret',
+  'Agent got an access token (OAuth client)': 'Agent got an access token (OAuth client)',
+  'Connected an app through the identity provider':
+    'Connected an app through the identity provider',
+  'Refused an identity assertion grant': 'Refused an identity assertion grant',
+  'Rotated the credential of an OAuth client': 'Rotated the credential of an OAuth client',
+  'Changed identity assertion grants': 'Changed identity assertion grants',
   'Copy audience': 'Copy audience',
   'Require confirmations for {name}?': 'Require confirmations for {name}?',
   'Let {name} skip confirmations?': 'Let {name} skip confirmations?',

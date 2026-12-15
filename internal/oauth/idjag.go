@@ -107,9 +107,9 @@ func (s *Server) jwtBearer(w http.ResponseWriter, r *http.Request) {
 		deny("invalid_target", "the ID-JAG does not name this resource")
 		return
 	}
-	asked, err := parseScope(j.Scope, true)
-	if err != nil {
-		deny("invalid_scope", err.Error())
+	asked := idjagScopes(j.Scope)
+	if asked == nil {
+		deny("invalid_scope", "the ID-JAG asks for no scope adnek grants to MCP clients")
 		return
 	}
 	if sc := f.Get("scope"); sc != "" { // may narrow the ID-JAG's scopes, never widen them
@@ -195,7 +195,26 @@ func (s *Server) member(ctx context.Context, userID int64, org uint32) (authz.Pr
 	if !ok || u.Status != "active" {
 		return authz.Principal{}, nil, nil
 	}
-	// Only this org: the consent evaluation must not offer the member's other orgs.
+	// Only this org: the consent evaluation must not offer the member's other orgs. AAL as the token will have it.
 	grants.Orgs = map[uint32]authz.Membership{org: m}
-	return authz.Principal{Kind: authz.KindUser, UserID: userID, AuthMethod: "token", AAL: 1, Grants: grants, Policies: pols}, &m, nil
+	aal := uint8(1)
+	if u.HasSecondFactor() {
+		aal = 2
+	}
+	return authz.Principal{Kind: authz.KindUser, UserID: userID, AuthMethod: "token", AAL: aal, Grants: grants, Policies: pols}, &m, nil
+}
+
+// idjagScopes reads an ID-JAG's scope claim: the scopes adnek grants to MCP clients, others (an IdP's own) ignored, as
+// the granted set may be a subset (spec §4.4). No claim means DefaultScope; a claim with none of them, nil.
+func idjagScopes(v string) []authz.Permission {
+	if strings.TrimSpace(v) == "" {
+		return []authz.Permission{DefaultScope}
+	}
+	var out []authz.Permission
+	for f := range strings.FieldsSeq(v) {
+		if p, err := parseScope(f, true); err == nil && f != "offline_access" && !slices.Contains(out, p[0]) {
+			out = append(out, p[0])
+		}
+	}
+	return out
 }

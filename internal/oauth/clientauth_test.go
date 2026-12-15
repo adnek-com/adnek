@@ -151,7 +151,9 @@ func (f *fakeAgents) AgentClientPrincipal(ctx context.Context, org uint32, id in
 
 type fakeIDJAG struct{}
 
-func (fakeIDJAG) VerifyIDJAG(context.Context, string, string) (sso.IDJAG, error) { return sso.IDJAG{}, sso.ErrIDJAG }
+func (fakeIDJAG) VerifyIDJAG(context.Context, string, string) (sso.IDJAG, error) {
+	return sso.IDJAG{}, sso.ErrIDJAG
+}
 
 // TestClientCredentials runs the grant over HTTP against a fake agent store: secrets, resources, scopes, the token's
 // audience, expiry, rotation and the agent's state.
@@ -303,5 +305,18 @@ func TestMetadataGrants(t *testing.T) {
 		!slices.Contains(strs(m["token_endpoint_auth_methods_supported"]), "client_secret_basic") ||
 		!slices.Contains(strs(m["token_endpoint_auth_signing_alg_values_supported"]), "ES256") {
 		t.Fatalf("metadata with agents and ID-JAG = %v", m)
+	}
+}
+
+func TestIDJAGScopes(t *testing.T) {
+	if got := idjagScopes("openid stats:read config:write stats:read mcp:tools offline_access"); !slices.Equal(got,
+		[]authz.Permission{authz.StatsRead, authz.ConfigWrite}) {
+		t.Errorf("mixed = %v", got)
+	}
+	if got := idjagScopes(""); !slices.Equal(got, []authz.Permission{DefaultScope}) {
+		t.Errorf("no claim = %v", got)
+	}
+	if got := idjagScopes("openid profile"); got != nil {
+		t.Errorf("only foreign scopes = %v", got)
 	}
 }

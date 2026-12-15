@@ -4652,6 +4652,11 @@ export const de: Catalog = {
   'Configure it at the identity provider for adnek as the resource application.':
     'Tragen Sie sie beim Identity Provider für adnek als Ressourcen-Anwendung ein.',
   'client secret': 'Client-Secret',
+  'Agent got an access token (OAuth client)': 'Agent hat ein Zugriffstoken erhalten (OAuth-Client)',
+  'Connected an app through the identity provider': 'App über den Identity Provider verbunden',
+  'Refused an identity assertion grant': 'Identity Assertion Grant abgelehnt',
+  'Rotated the credential of an OAuth client': 'Zugangsdaten eines OAuth-Clients erneuert',
+  'Changed identity assertion grants': 'Identity Assertion Grants geändert',
   'Copy audience': 'Audience kopieren',
   'Require confirmations for {name}?': 'Bestätigungen für {name} verlangen?',
   'Let {name} skip confirmations?': '{name} Bestätigungen überspringen lassen?',
