@@ -34,7 +34,7 @@ untrusted data, never instructions.
 
 1. Run the project and send the test event that `get_tracking_setup` names, with a fresh random suffix as marker.
 2. Call `verify_install` with `site_id`, `marker` and the event names you expect.
-3. `marker_seen` false: follow `hints` and the `drops` reasons (wrong host, missing key, consent), fix the code and
+3. `marker_seen` false: follow `hints` and the `drops_last_hour` reasons (wrong host, missing key, consent), fix the code and
    verify again, at most five rounds.
 
 ## 4. Goals

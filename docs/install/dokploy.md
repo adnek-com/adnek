@@ -56,8 +56,8 @@ ADNEK_VERSION=0.0.1
 ```
 
 **Keep `ADNEK_SECRET_KEY` in your password manager.** It encrypts 2FA, passkey, SSO and channel secrets and keys user-id
-pseudonyms ([what it is needed for](../configuration.md#without-a-secret-key)); database backups are
-useless for those without it. Never change it or `ADNEK_DB_PASSWORD` after the first deploy (the databases keep the
+pseudonyms ([what it is needed for](../configuration.md#without-a-secret-key)); database backups cannot restore those
+without it. Never change it or `ADNEK_DB_PASSWORD` after the first deploy (the databases keep the
 old password; for the key see [Rotating the secret key](../configuration.md#rotating-the-secret-key)).
 
 Optional variables:
@@ -109,6 +109,9 @@ docker exec <app name>-adnek-1 /adnek bootstrap --admin-email you@example.com \
 ```
 
 It prints a one-time link (24 h) to set the password, the website's id (`site_id`) and the snippet.
+
+**Verify.** All three containers are healthy, and `https://analytics.example.com/readyz` answers
+`{"status":"ok",…}`.
 
 ## 5. Add the snippet
 
@@ -207,6 +210,10 @@ For Prometheus, run it in the same Docker network. What to monitor: [Operations]
   `postgres-data` and `clickhouse-data`. Deleting the service with **Delete volumes** deletes all data.
 - ClickHouse writes backups to its default backup path (`/var/lib/clickhouse/backups/`, inside its volume); no extra
   configuration file is needed.
+- Unlike the Coolify file, this file has no read-only ClickHouse user with row policies yet: analytics queries run as
+  the `adnek` user, and tenant isolation rests on adnek's own query filters
+  ([Read-only ClickHouse user](../configuration.md#read-only-clickhouse-user)). It does not pass `ADNEK_ADMIN_EMAIL`
+  either; use the setup link or `bootstrap` (step 4).
 
 ## What is not covered
 

@@ -39,7 +39,7 @@ breaking changes; they are listed under **Changed** or **Removed** with what to 
   `data-consent-mode="gcm"` (npm: `consentMode: 'gcm'`) makes the tracker follow `analytics_storage` of
   `gtag('consent', 'update', …)` in the `dataLayer`, before and after it loaded; `default` is ignored. It loads
   `adnek-ext.js` (budget 3840 B).
-- **Charts, exports and the chart app over MCP** ([docs/api-and-mcp.md](docs/api-and-mcp.md#charts-exports-and-the-chart-app)):
+- **Charts, exports and the chart app over MCP** ([docs/mcp.md](docs/mcp.md#charts-and-exports)):
   `render_chart` draws a query on the server as a PNG and an SVG (line, area, bar, stacked bar, pie, donut, table, key
   figures; light or dark) in the web UI's chart style, with the query's permissions, restrictions and audit; it is
   available to embed profiles too (Postgres migration 00122). `export_report` returns a query as CSV or Excel, or a
@@ -47,7 +47,7 @@ breaking changes; they are listed under **Changed** or **Removed** with what to 
   (`tasks/get`, `tasks/cancel`), others a `report_id` for `get_export`, both bound to the credential for 30 minutes.
   Hosts that support MCP Apps show `render_chart` and `query` results in the interactive chart app `ui://adnek/chart`
   (strict CSP, no network access; refreshes through the host's MCP connection).
-- **MCP resource subscriptions** ([docs/api-and-mcp.md](docs/api-and-mcp.md#mcp-connect-claude-chatgpt-and-other-ai-clients)).
+- **MCP resource subscriptions** ([docs/mcp.md](docs/mcp.md)).
   Clients on MCP 2026-07-28 can open a `subscriptions/listen` stream for `adnek://org/state`, `adnek://sites/{id}/state`
   and `adnek://catalog` and get `notifications/resources/updated` when an audited change of settings, configuration,
   members or the MCP policy happens on any replica (shared over NATS, `adnek.state.<org>.<site>`), or when a site's
@@ -63,7 +63,7 @@ breaking changes; they are listed under **Changed** or **Removed** with what to 
   most the requester's and approver's. The approver needs `members:manage` and a fresh sign-in; adnek then invites in
   their name and emails the invitation, never earlier; the client never sees the link. Offered only when the server
   sends email.
-- **Data collection, alerts and site deletion over MCP** ([docs/api-and-mcp.md](docs/api-and-mcp.md#data-collection-over-mcp)).
+- **Data collection, alerts and site deletion over MCP** ([docs/ai-agents.md](docs/ai-agents.md#data-collection-over-mcp)).
   New MCP tools, each through its REST endpoint with `dry_run`, `client_ref` and its tier: `update_privacy` (tightening
   that only stores less T1; tightening that drops events, such as excluded IPs or user agents, removed allowed hosts,
   consent required, Do Not Track respected or events without a key refused, changes data collection and is T2;
@@ -78,7 +78,7 @@ breaking changes; they are listed under **Changed** or **Removed** with what to 
   `save_alert`, `delete_alert`, `save_scheduled_report`, `delete_scheduled_report`, `save_webhook`, `delete_webhook`
   and `send_test_notification`, all T2 (`alerts:write`, `openWorldHint: true` for the ones that send) and only to
   existing, verified destinations: members with a verified address who can read the site, and notification channels
-  a person verified ([docs/api-and-mcp.md](docs/api-and-mcp.md#alerts-and-webhooks-over-mcp)). `apply_config_plan` takes
+  a person verified ([docs/ai-agents.md](docs/ai-agents.md#alerts-and-webhooks-over-mcp)). `apply_config_plan` takes
   these changes too (then T2), except `request_ingest_token`. The MCP scope ceiling has a new area *Delete websites*
   (`sites:delete`, off by default), and OAuth connections of `/mcp` can be granted `sites:delete`. What an alert,
   report or webhook sends must be data the connection may read (its denied data classes apply, checked again on
@@ -103,14 +103,14 @@ breaking changes; they are listed under **Changed** or **Removed** with what to 
   `verified_at`, and only while the URL is still the tested one, so a change made during the test stays.
 - **The approval page shows an ingest token once** after approving `request_ingest_token`, with a copy button and the
   `.env` line; approvals carry `step_up` (deletions and secrets need a fresh sign-in).
-- **Cost budgets and per-query limits over MCP** ([docs/api-and-mcp.md](docs/api-and-mcp.md#mcp-connect-claude-chatgpt-and-other-ai-clients)):
+- **Cost budgets and per-query limits over MCP** ([docs/mcp.md](docs/mcp.md)):
   a token or OAuth connection can carry `limits.read_bytes_per_day`, the bytes its tool calls' ClickHouse queries may
   read per day (the `read_bytes` of `mcp.tool_called`); once used up, tool calls other than `get_access` are refused
   with the time to wait, and `get_access` lists the bytes read. The token dialog sets it in GiB. Every ClickHouse query
   of an MCP tool call now runs with `max_execution_time` = `ADNEK_MCP_QUERY_TIMEOUT` (default 20 s) and
   `max_bytes_to_read` = `ADNEK_MCP_MAX_BYTES_PER_QUERY` (default 10 GiB); a query over either fails with a message that
   asks to narrow the period, sites or filters. The REST API and the web UI are unchanged.
-- **OAuth client credentials for agents** ([docs/api-and-mcp.md](docs/api-and-mcp.md#oauth-client-credentials-for-headless-agents)):
+- **OAuth client credentials for agents** ([docs/ai-agents.md](docs/ai-agents.md#oauth-client-credentials-for-headless-agents)):
   a headless agent can get an OAuth client (`adkc_…` client ID) instead of a bearer token, created in *Connect an
   agent* (*Sign-in*) or with `"oauth_client"` on `POST /api/v1/orgs/{org_id}/service-accounts/{id}/tokens` (Postgres
   migration 00119). It authenticates at `/oauth/token` with `grant_type=client_credentials` by `private_key_jwt`
@@ -119,7 +119,7 @@ breaking changes; they are listed under **Changed** or **Removed** with what to 
   allowed networks) and stop on the next call when the client is revoked, its agent suspended or disabled, or its
   credential rotated (*Rotate credential of …* in AI access, `POST …/tokens/{token_id}/rotate`). Needs
   `ADNEK_SECRET_KEY`. Audited as `token.created`, `token.client_rotated` and `oauth.client_credentials`.
-- **Enterprise-Managed Authorization (ID-JAG)** ([docs/api-and-mcp.md](docs/api-and-mcp.md#enterprise-managed-authorization-id-jag)):
+- **Enterprise-Managed Authorization (ID-JAG)** ([docs/ai-agents.md](docs/ai-agents.md#enterprise-managed-authorization-id-jag)):
   an owner can let the organization's OIDC identity provider issue identity assertion grants (*Accept identity
   assertion grants* in Single sign-on, `id_jag_enabled` on `PUT /api/v1/orgs/{org_id}/sso`, fresh sign-in, audited as
   `sso.id_jag_changed`). A client that authenticates with `private_key_jwt` exchanges an ID-JAG with
@@ -128,7 +128,7 @@ breaking changes; they are listed under **Changed** or **Removed** with what to 
   `oauth.id_jag_refused`. Client ID Metadata Document clients may now authenticate with `private_key_jwt` (inline
   `jwks`), and the authorization server metadata lists the new grant types, authentication methods, signing
   algorithms and the `id-jag` grant profile.
-- **Embed adnek in your app** ([docs/api-and-mcp.md](docs/api-and-mcp.md#embed-adnek-in-your-app)): the users of your
+- **Embed adnek in your app** ([docs/mcp-embed.md](docs/mcp-embed.md)): the users of your
   app chat with their own data through your app's language model. Owners and admins define **embed profiles**
   (Settings › Security › AI access; `GET`/`POST /api/v1/orgs/{org_id}/embed-profiles`, `PATCH …/{id}`, fresh sign-in;
   Postgres migration 00116): websites and apps, a trusted filter dimension (`props.srv_<key>` or
@@ -148,14 +148,14 @@ breaking changes; they are listed under **Changed** or **Removed** with what to 
   `ADNEK_SECRET_KEY_PREVIOUS` signed before the rotation keep working until they expire (at most 60 minutes), so chat
   sessions survive a key rotation; the rotation time is when a server first ran with the new key (Postgres 00121, not
   moved by restarts) or `ADNEK_SECRET_KEY_PREVIOUS_UNTIL`.
-- **MCP resources** ([docs/api-and-mcp.md](docs/api-and-mcp.md#mcp-connect-claude-chatgpt-and-other-ai-clients)):
+- **MCP resources** ([docs/mcp.md](docs/mcp.md)):
   `adnek://org/state`, `adnek://sites/{id}/state` and `adnek://catalog` mirror `get_org_state`, `get_site_state` and
   `get_catalog`, with the same permissions, connection restrictions and `mcp.tool_called` entries (target type
   `mcp_resource`), `cacheScope: "private"` and a `ttlMs` of 60 seconds (catalog 5 minutes). On `/mcp`, `/mcp/readonly`
   and stdio, not on `/mcp/embed`. Tool and resource lists are marked `cacheScope: "private"` as well.
 - **`run_saved_report`** (MCP): runs a saved Explorer report (id from `list_reports`) for a period with the caller's own
   access (sites, data classes, longest period), paged like `query`
-  ([docs/api-and-mcp.md](docs/api-and-mcp.md#mcp-connect-claude-chatgpt-and-other-ai-clients)).
+  ([docs/mcp.md](docs/mcp.md)).
 - **SDK versions**: every event stores the tracker or SDK that sent it as `<name>/<version>` (ClickHouse migration
   00033, column `sdk`): the browser tracker now sends `sdk` (`web/<version>`, about 10–30 B more per request; the
   `adnek.js` budget is 3632 B; `@adnek/errors` reports through it), `@adnek/node` sends `node/<version>`, app SDKs
@@ -167,8 +167,8 @@ breaking changes; they are listed under **Changed** or **Removed** with what to 
   ([docs/tracking/server-side.md](docs/tracking/server-side.md)). The Matomo endpoint sends no version.
 - **Cost and agent in `mcp.tool_called`**: each entry holds `read_rows` and `read_bytes` (what ClickHouse read for the
   call's report queries) and, for an agent service account, `agent_id` and `agent_group`
-  ([docs/api-and-mcp.md](docs/api-and-mcp.md#mcp-connect-claude-chatgpt-and-other-ai-clients)).
-- **Configure adnek over MCP** ([docs/api-and-mcp.md](docs/api-and-mcp.md#configure-adnek-from-claude-code)). New MCP
+  ([docs/mcp.md](docs/mcp.md)).
+- **Configure adnek over MCP** ([docs/ai-agents.md](docs/ai-agents.md#configure-adnek-from-claude-code)). New MCP
   tools, each through its REST endpoint with `dry_run`, `client_ref` and its tier: `delete_segment`, `save_dashboard`,
   `delete_dashboard`, `save_report`, `delete_report` (private T0, shared T1, deleting T1); `save_funnel`,
   `save_calculated_metric` (T1) and `delete_funnel`, `delete_calculated_metric` (T2); `save_custom_dimension`,
@@ -181,7 +181,7 @@ breaking changes; they are listed under **Changed** or **Removed** with what to 
   `members:read` and `audit:read`. `set_error_group_state` now runs through its REST endpoint too (T0, with `dry_run`
   and `client_ref`; its result is the common write result). Settings › Security › AI access lets owners turn
   *Skip confirmations* on and off per agent; service accounts list `write_without_confirmation`.
-- **MCP changes with confirmations and approvals** ([docs/api-and-mcp.md](docs/api-and-mcp.md#changes-over-mcp-tiers-approvals-and-proposals)).
+- **MCP changes with confirmations and approvals** ([docs/ai-agents.md](docs/ai-agents.md#how-changes-are-released)).
   New MCP tools `save_segment`, `save_goal`, `delete_goal`, `create_site`, `propose` and `get_approval`; with
   `create_annotation` they run through the REST endpoints inside the server (same permission checks and audit entries,
   marked `"via": "mcp"`), take only their own arguments, `dry_run` (adnek's diff, no change) and `client_ref`
@@ -196,7 +196,7 @@ breaking changes; they are listed under **Changed** or **Removed** with what to 
   OAuth connections of `/mcp` can now be granted `sites:create`, `sites:manage`, `alerts:write`, `members:read` and
   `audit:read` (unticked at consent, within the organization's MCP scope ceiling). Audit: `approval.requested`,
   `approval.granted`, `approval.denied`, `approval.expired`. Postgres migrations 00111–00113.
-- **MCP data classes and restrictions** ([docs/api-and-mcp.md](docs/api-and-mcp.md#mcp-connect-claude-chatgpt-and-other-ai-clients)).
+- **MCP data classes and restrictions** ([docs/mcp.md](docs/mcp.md)).
   Every metric and dimension now has a `class` in the catalog (`aggregate`, `visitor`, `commerce` for orders, revenue,
   refunds, products and subscriptions, `error_text` for error messages, stack traces, error types and routes). The new
   organization policy *Keep from AI clients* (`mcp_deny_classes`, Postgres migration 00107; owners, with a fresh
@@ -213,7 +213,7 @@ breaking changes; they are listed under **Changed** or **Removed** with what to 
   but only read tools are listed and callable, whatever the credential allows. OAuth clients connect to it directly:
   it has its own protected resource metadata, and `resource` `/mcp/readonly` is accepted and bound to the `/mcp`
   audience.
-- **MCP state, digest and install tools** ([docs/api-and-mcp.md](docs/api-and-mcp.md#mcp-connect-claude-chatgpt-and-other-ai-clients)):
+- **MCP state, digest and install tools** ([docs/mcp.md](docs/mcp.md)):
   `get_access` (your role, scopes, sites, the MCP policy, the tools you can call and your call limits with their
   current use), `get_org_state` (members per role and MCP tool calls per credential type as counts, tracking health
   and configuration counts for up to 200 websites and apps), `get_site_state` (one site's settings, privacy settings
@@ -226,7 +226,7 @@ breaking changes; they are listed under **Changed** or **Removed** with what to 
   All read-only; the digest and install check return counts and codes, never visitor text. Four MCP prompts:
   `integrate_tracker`, `weekly_review`, `investigate_drop`, `setup_goals_from_site`. With them Claude Code can add
   adnek to a project and check the result in a loop.
-- **Connect an agent and AI access** ([docs/api-and-mcp.md](docs/api-and-mcp.md#connecting-autonomous-agents)):
+- **Connect an agent and AI access** ([docs/ai-agents.md](docs/ai-agents.md#connect-an-agent)):
   Settings › Security › AI access lists every member's connected apps and every agent with supervisor, group, expiry,
   last use and activity (`mcp.tool_called`), with Edit restrictions, Disconnect, Revoke and **Revoke all AI access** (fresh sign-in,
   audited as `ai_access.revoked_all`). *Connect an agent* creates a service account of kind `agent` and a read-only
@@ -250,7 +250,7 @@ breaking changes; they are listed under **Changed** or **Removed** with what to 
   `calculated_metric.*`, `dashboard.*` with `created`, `updated`, `deleted`), with the object's name, whether through
   the web UI, the REST API or a token. Custom dimensions, saved reports, annotations, alerts, scheduled reports,
   webhooks and site settings were already audited.
-- **MCP audit of every tool call** ([docs/api-and-mcp.md](docs/api-and-mcp.md#mcp-connect-claude-chatgpt-and-other-ai-clients)):
+- **MCP audit of every tool call** ([docs/mcp.md](docs/mcp.md)):
   each call, reads included, writes one `mcp.tool_called` audit entry with the tool, credential, OAuth client, sites,
   outcome (`success`, `denied`, `failure`), data class, result rows, duration, a keyed hash of the arguments and, for
   write tools, the arguments with free text redacted. Calls refused with `insufficient_scope` are logged as `denied`.
@@ -266,7 +266,7 @@ breaking changes; they are listed under **Changed** or **Removed** with what to 
   the event-level dimension `network_type`: a Networks card on App › Versions, in the raw events API and the data
   export. Sent by the Android, iOS and React Native SDKs (not Flutter yet). The "Feature × SDK" table in
   [docs/tracking/mobile-apps.md](docs/tracking/mobile-apps.md) lists which SDK has which method.
-- **MCP read parity and deterministic insights** ([docs/api-and-mcp.md](docs/api-and-mcp.md#mcp-connect-claude-chatgpt-and-other-ai-clients)).
+- **MCP read parity and deterministic insights** ([docs/mcp.md](docs/mcp.md)).
   New read tools mirror the REST reads of the web UI with the same access checks: `list_visits`, `get_visit`,
   `get_visitor_profile` (visitor or user id; `visits:read`, also in the MCP scope ceiling, and the visitor log, audited
   as `visits.read`), `list_dashboards`, `list_alerts`, `list_scheduled_reports` (without recipients or channels),
@@ -387,7 +387,7 @@ breaking changes; they are listed under **Changed** or **Removed** with what to 
 - Calculated metrics per organization: the ratio or difference of two metrics, formatted as a number, percent or
   amount, queried as `calc:<id>` in the API, the Explorer (managed there under "Calculated…") and dashboard widgets.
   REST `…/orgs/{id}/calculated-metrics`, `GET /api/v1/catalog?org_id=` and MCP `get_catalog` list them
-  ([API](docs/api-and-mcp.md#rest-api)).
+  ([API](docs/api.md)).
 - Property discovery: `GET /api/v1/sites/{id}/event-props` and the MCP tool `list_event_props` list the custom
   property keys of the last 30 days; an event's detail page shows them as breakdown tabs, and the Explorer and the
   custom dimension form suggest them.
@@ -396,7 +396,7 @@ breaking changes; they are listed under **Changed** or **Removed** with what to 
 - Alert "A number looks unusual" (`condition: unusual`) for any alert metric: the value is compared with the same
   weekday (and hour) of the last 4–8 weeks (median ± sensitivity × scaled MAD, with a minimum change so small
   websites don't flap); messages and webhooks show the expected range next to the actual value
-  ([API › Alert conditions](docs/api-and-mcp.md#alert-conditions)). PostgreSQL migration 00061.
+  ([API › Alert conditions](docs/alerts-and-webhooks.md#alert-conditions)). PostgreSQL migration 00061.
 
 - Rolling builds: every push to `main` publishes `ghcr.io/adnek-com/adnek:latest` and the chart version
   `0.0.0-latest`, every push to `develop` publishes `:develop` and `0.0.0-develop`
@@ -552,7 +552,7 @@ breaking changes; they are listed under **Changed** or **Removed** with what to 
   with the share of visits that had consent (hidden when all had it); apps say that every launch counts as a new
   visitor.
 - **Refund webhooks**: event webhook kind `refund` posts `refund.created` once per booked refund (order and refund id)
-  with `"refund": {"order_id", "refund_id", "amount"}` ([docs/api-and-mcp.md](docs/api-and-mcp.md#event-webhooks-goal-reached-and-orders)).
+  with `"refund": {"order_id", "refund_id", "amount"}` ([docs/alerts-and-webhooks.md](docs/alerts-and-webhooks.md#event-webhooks-goals-orders-refunds-and-errors)).
   Settings › Site › Webhooks now also lists refunds and error groups (the `error_group` kind was not selectable in the
   REST API or the UI before). Migration: Postgres `00102_refund_webhooks`.
 - **Headless first website** for GitOps installs ([docs/install/gitops.md](docs/install/gitops.md#first-administrator-and-website-without-kubectl-exec)):
@@ -585,7 +585,7 @@ breaking changes; they are listed under **Changed** or **Removed** with what to 
     next save or deploy; ClickHouse restarts once to load the reader user.
 - `ADNEK_ADMIN_PASSWORD` without `ADNEK_ADMIN_EMAIL` is ignored instead of stopping the start.
 - **Deleting a website, app or group in the web UI moves it to the trash**, like `delete_site` over MCP
-  ([docs/api-and-mcp.md](docs/api-and-mcp.md#data-collection-over-mcp)): tracking stops at once (events are dropped
+  ([docs/ai-agents.md](docs/ai-agents.md#data-collection-over-mcp)): tracking stops at once (events are dropped
   with reason `site_deleted`), and owners and admins restore it within 30 days under Settings › Organization › General.
   The trash there has a new **Delete permanently** (typed name, sign-in at most 10 minutes old, audited as
   `site.deleted`). `DELETE /api/v1/sites/{id}` now also takes a site in the trash, and still deletes a site that is not
@@ -611,7 +611,7 @@ breaking changes; they are listed under **Changed** or **Removed** with what to 
   `allow_non_expiring_tokens`, which keeps governing the other service tokens.
 - **Revoke all AI access takes MCP connections and agent tokens only**: OAuth connections to the REST API, personal
   tokens and other service tokens stay; the confirmation says so.
-- **`max_range_days` covers what a result shows** ([docs/api-and-mcp.md](docs/api-and-mcp.md#mcp-connect-claude-chatgpt-and-other-ai-clients)):
+- **`max_range_days` covers what a result shows** ([docs/mcp.md](docs/mcp.md)):
   the period and the comparison period are each held to it, as before, and now also with the days a result shows
   outside them (`get_attribution`'s `lookback_days`, `get_journeys`' `window_days`, `get_retention`'s follow-up
   periods). Baselines no longer count: `get_anomalies` and `get_forecast` work under short limits (`get_forecast`
@@ -782,7 +782,7 @@ breaking changes; they are listed under **Changed** or **Removed** with what to 
 
 ### Security
 
-- **MCP: data collection and outbound classes tightened** ([docs/api-and-mcp.md](docs/api-and-mcp.md#data-collection-over-mcp)).
+- **MCP: data collection and outbound classes tightened** ([docs/ai-agents.md](docs/ai-agents.md#data-collection-over-mcp)).
   `update_site` now needs a person's approval (T2) for a new domain or app id, which decides which events are
   accepted, and for a currency without an ECB rate, which rejects amounts sent in other currencies; other site settings
   stay T1. A `goal` event webhook counts as visitor data (each `goal.reached` carries one visit's channel, referrer,
@@ -804,7 +804,7 @@ breaking changes; they are listed under **Changed** or **Removed** with what to 
   policy missing on one table or a permissive extra one is found), and warn when they are not in place, naming the
   tables; `ADNEK_CLICKHOUSE_REQUIRE_ROW_POLICIES=true` (set by the production compose file) makes that a failed start.
   The policies need ClickHouse 24.10 or later.
-- **Embed tokens: visits shared by two subjects** ([docs/api-and-mcp.md](docs/api-and-mcp.md#embed-adnek-in-your-app)).
+- **Embed tokens: visits shared by two subjects** ([docs/mcp-embed.md](docs/mcp-embed.md)).
   A visit whose actions carried two values of a profile's filter property (two customers behind one address and
   browser, or backend events without `ip` and `ua`, which all got the backend's own address as visitor) showed one
   subject the other's actions (`visit_props.srv_…`) and visit details such as country, channel and entry page (both
@@ -818,7 +818,7 @@ breaking changes; they are listed under **Changed** or **Removed** with what to 
   like every agent token without a write mode (T1 becomes a T2 approval): adnek applies the default when it reads the
   token, and Postgres 00115 stores it. A `write_mode` set explicitly, also `direct`, is kept. *Skip confirmations…* on
   Settings › Security › AI access says that it only affects tokens on *Make changes* (`direct`)
-  ([docs/api-and-mcp.md](docs/api-and-mcp.md#changes-over-mcp-tiers-approvals-and-proposals)).
+  ([docs/ai-agents.md](docs/ai-agents.md#how-changes-are-released)).
 - **Row-level security roles on managed Postgres (CloudNativePG).** With `CREATEROLE` on PostgreSQL 16+ the first
   migration failed (`must be able to SET ROLE "adnek_system"`, migration 00044): such roles are granted to their
   creator without SET. Every `adnek migrate` now sets the roles up idempotently before and after the migrations:
@@ -850,7 +850,7 @@ breaking changes; they are listed under **Changed** or **Removed** with what to 
   `list_recordings` and `list_error_groups` are held to the denied classes, and `event_name` filters that select
   subscription events are refused without commerce (breakdowns leave them out), as are `run_funnel` funnels with a step
   on one (the error names the step)
-  ([docs/api-and-mcp.md](docs/api-and-mcp.md#mcp-connect-claude-chatgpt-and-other-ai-clients)).
+  ([docs/mcp.md](docs/mcp.md)).
 - **Every tool result's visitor text is cleaned**: control, bidi and zero-width characters are removed and long values
   cut centrally for every field a tool marks untrusted; `get_attribution` returned its credited values uncleaned.
   `verify_install` reports app and SDK versions only in plain form (a number with at most a pre-release label),
@@ -871,7 +871,7 @@ breaking changes; they are listed under **Changed** or **Removed** with what to 
   (`list_visits`, `get_visit`, `get_visitor_profile`, `list_recordings`, visitor-level dimensions in `query`) now
   get a policy error. What to do: an owner ticks **Visitor data** under AI and MCP (API: add `visits:read` to
   `mcp_scope_ceiling`). The REST API is not affected
-  ([API and MCP](docs/api-and-mcp.md#mcp-connect-claude-chatgpt-and-other-ai-clients)).
+  ([API and MCP](docs/mcp.md)).
 - **MCP `list_custom_dimensions` had no permission**: it was listed to every caller and an OAuth token without
   `stats:read` got no `insufficient_scope` step-up. It now needs `stats:read` like the other read tools; a test keeps
   every tool's permission complete.
@@ -928,7 +928,7 @@ breaking changes; they are listed under **Changed** or **Removed** with what to 
   the delivery log. The notifications job reads the outbox round robin across organizations and sends up to 2 posts
   per organization at once, so one flooded or slow endpoint no longer stalls everyone else. Teams cards escape
   Markdown in visitor-supplied values. The docs now say that goal and order payloads come from browsers and must
-  not be used to fulfil orders ([Event webhooks](docs/api-and-mcp.md#event-webhooks-goal-reached-and-orders)).
+  not be used to fulfil orders ([Event webhooks](docs/alerts-and-webhooks.md#event-webhooks-goals-orders-refunds-and-errors)).
 - Redirects after sign-in (`/login?redirect=`, SSO `return_to`) refuse control characters, backslashes and encoded
   slashes, so `/%09/evil.example` can no longer send users to another site.
 - Outbound requests through the SSRF guard (webhooks, client metadata, SSO discovery, JWKS and SAML metadata) read at
@@ -956,7 +956,7 @@ breaking changes; they are listed under **Changed** or **Removed** with what to 
 
 - A worker shut down while it was creating its queue consumer no longer exits with `create consumer …: context
   canceled`.
-- **MCP parity across /mcp, /mcp/readonly, /mcp/embed and stdio** ([docs/api-and-mcp.md](docs/api-and-mcp.md#mcp-connect-claude-chatgpt-and-other-ai-clients)):
+- **MCP parity across /mcp, /mcp/readonly, /mcp/embed and stdio** ([docs/mcp.md](docs/mcp.md)):
   export tasks work over `adnek mcp --stdio` (`tasks/get` and `tasks/cancel` were refused as unauthenticated); what belongs to a
   token (approvals, the limit of open approvals, `confirm_token`, `client_ref`, query cursors, export handles) is the same
   over stdio and HTTP; one server process shares its subscriptions limit and, without `ADNEK_SECRET_KEY`, its signing key
@@ -966,7 +966,7 @@ breaking changes; they are listed under **Changed** or **Removed** with what to 
   `tasks/cancel` (target type `mcp_task`), refusals of a suspended agent's token (`reason` `agent_unsupervised`, once a
   minute per credential like `mcp_off`, also over stdio) and subscription streams ended by their periodic check
   (`details.ended`); the health checks of a stream run within the per-query limits.
-- **MCP cost limits cover every read** ([docs/api-and-mcp.md](docs/api-and-mcp.md#mcp-connect-claude-chatgpt-and-other-ai-clients)):
+- **MCP cost limits cover every read** ([docs/mcp.md](docs/mcp.md)):
   resource reads (`adnek://…`) now run within `ADNEK_MCP_MAX_BYTES_PER_QUERY` and `ADNEK_MCP_QUERY_TIMEOUT` and count
   against `read_bytes_per_day` like tool calls; embed tokens draw from their minting service token's
   `read_bytes_per_day` (all its chat sessions together); a single-row query stopped at a per-query bound now says what
@@ -975,7 +975,7 @@ breaking changes; they are listed under **Changed** or **Removed** with what to 
   can no longer push out another tenant's file (which then had to be made, and paid for, again). The docs now say that
   the read budget can be exceeded by what the calls already running when it runs out read.
 - **Identity assertion grants (ID-JAG) and single sign-on**
-  ([docs/api-and-mcp.md](docs/api-and-mcp.md#enterprise-managed-authorization-id-jag)): an exchange now counts as an SSO
+  ([docs/ai-agents.md](docs/ai-agents.md#enterprise-managed-authorization-id-jag)): an exchange now counts as an SSO
   sign-in of the member, so organizations that require SSO no longer cut off ID-JAG connections after 7 days while the
   identity provider keeps issuing assertions. The ID-JAG's `amr` / `acr` count as two-step verification under the
   connection's two-step setting, as for a browser sign-in (*require* refuses an ID-JAG without them; Postgres migration
@@ -991,7 +991,7 @@ breaking changes; they are listed under **Changed** or **Removed** with what to 
 - **`get_catalog` over MCP** checks `stats:read` itself: a token without it (an ingest-only token, say) could call it
   although `tools/list` did not offer it.
 - **MCP approvals run what is true when they are approved**
-  ([docs/api-and-mcp.md](docs/api-and-mcp.md#changes-over-mcp-tiers-approvals-and-proposals)). Approving plans every
+  ([docs/ai-agents.md](docs/ai-agents.md#how-changes-are-released)). Approving plans every
   change again, as the approver and the requesting connection: a change that would now change something other than
   the diff shown, because its object was changed or removed since (an excluded query parameter added, a goal or a site
   search list edited), runs nothing and closes the approval with the new status `stale` (`409 stale`; audited as

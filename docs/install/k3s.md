@@ -330,6 +330,20 @@ A second node alone changes nothing for adnek: the pods stay where their volumes
 crosses the network unencrypted unless you enable TLS on the databases or install k3s with
 `--flannel-backend=wireguard-native`.
 
+## Troubleshooting
+
+| Symptom | Cause and fix |
+|---|---|
+| `helm install` refuses to render and names `example.com` | `values.yaml` still contains the example host names. Replace all of them. |
+| A certificate stays `READY False` | DNS does not point at the server yet, or port 80 is blocked. `kubectl -n adnek describe certificate adnek-tls`, then the `Challenge` it lists. |
+| All visitors have the same address or location | `traefik.yaml` was not applied (`externalTrafficPolicy` is not `Local`), `ADNEK_TRUSTED_PROXIES` does not match the pod network, or a cloud load balancer sits in front ([Behind a cloud load balancer](#behind-a-cloud-load-balancer)). |
+| `adnek-all` restarts once after a reboot | ClickHouse was still starting. Expected; it settles on its own. |
+| adnek refuses to start: not enough free disk for the queue | Less than 1 GiB free on the node. Free space, or set `all.env.ADNEK_QUEUE_MAX_BYTES`. |
+| Lost the setup link, or forgot the password without SMTP | `kubectl -n adnek exec deploy/adnek-all -- /adnek user reset-password --email you@example.com` prints a new one-time link. |
+
+The k3s manifests have no read-only ClickHouse user with row policies yet; add one by hand as described in
+[Configuration › Read-only ClickHouse user](../configuration.md#read-only-clickhouse-user).
+
 ## Uninstall
 
 ```sh

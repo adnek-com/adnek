@@ -93,4 +93,4 @@ the same fields on [`POST /api/event`](server-side.md)):
 
 Like engagement reports, these events stop after 29 minutes without any other event, so a late one cannot start a
 visit of its own. The REST endpoints are `GET /api/v1/sites/{id}/forms` and `GET /api/v1/sites/{id}/media`, the MCP
-tools `get_forms` and `get_media` ([API and MCP](../api-and-mcp.md)).
+tools `get_forms` and `get_media` ([API and MCP](../mcp.md#tools)).

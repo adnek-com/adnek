@@ -31,7 +31,10 @@ checked in review. When in doubt, copy an existing page that does the same thing
   `formatDuration`, `formatDay`, …). `new Intl.NumberFormat` anywhere else fails the design-rules test.
 - Missing values render as `–` (with a screen-reader reason), never `0`, `NaN` or an empty cell. A measured zero is
   `0`; a module with no objects says "None yet".
-- Dates are in the site's time zone.
+- Dates are in the time zone of the website or app.
+- Wording: the product is "adnek", always lower case. Tracked properties are a "website" or an "app", together
+  "websites and apps"; UI text never says "site" (code, API fields and routes keep their technical names). Other
+  analytics products are named only on [the compatibility page](../tracking/compatibility.md).
 - **Every user-visible string goes through `t()`** from `web/src/lib/i18n` (English text as key; `de.ts` is typed
   against `en.ts`, so a missing German entry fails `tsc`). Use `t('{count} visits', { count })` for plurals and
   `tr()` for sentences that contain links or markup; never build a sentence from fragments. No raw text in JSX
@@ -51,7 +54,7 @@ checked in review. When in doubt, copy an existing page that does the same thing
   `FormPage` with an optional `Aside` (form), `CollectionPage` (tables), `LongFormPage` with `SectionNav` (four or
   more sections). In two-column templates nothing spans both columns. A dirty pane saves only through the shared
   SaveBar (`components/settings/save-bar.tsx`).
-- Create actions sit in the head row, trailing, with one label pattern ("New goal", "Add site", "Invite people");
+- Create actions sit in the head row, trailing, with one label pattern ("New goal", "Add website", "Invite people");
   card headers never carry a primary action.
 - Empty and error states use `EmptyState` (`components/ui/empty-state.tsx`); error copy names the object ("This map
   couldn't load."), never exception text.

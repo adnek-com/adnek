@@ -6,8 +6,8 @@ Use it for your privacy notice, your record of processing activities and your da
 to your setup. Check with your data protection officer. Drafting aids built on this page (notice wording per mode,
 Art. 30 entry, processor checklist, data-subject requests across websites and apps): [Privacy templates](templates.md).
 
-Sources: the tracker (`tracker/src/tracker.ts`), the collector (`internal/collector`) and the ClickHouse schema
-(`internal/storage/clickhouse/migrations`). Settings: [Privacy and compliance](../privacy-and-compliance.md).
+This page follows the tracker, the collector and the ClickHouse schema of the release you run.
+Settings: [Privacy and compliance](../privacy-and-compliance.md).
 
 ## 1. Device access by mode
 
@@ -57,9 +57,9 @@ worker copies them from the visit's first event.
 | `session_id` | Random id of the visit | Ingest worker |
 | `visitor_id` | 64-bit visitor id | Cookieless: `HMAC-SHA256(daily salt, site_id, IP, user agent)`, salt rotated daily and deleted after a few days, so it cannot be linked across days or reversed to an IP. Consented: the random `adnek_vid` from the browser. Consent mode *cookieless*: always the hash |
 | `user_id` | Keyed hash of the user id your website or app passes, or empty | Only with consent, the switch *Keep user IDs* and `ADNEK_SECRET_KEY`; HMAC-SHA256 per website or app (per organization with user IDs shared across websites and apps). The raw id is never stored |
-| `type` | `pageview`, `event`, `outlink`, `download`, `search`, `page_engagement`, `content_impression`, `content_interaction`, `form`, `media`, `product_view`, `cart_update`, `order` | Tracker |
+| `type` | `pageview`, `event`, `outlink`, `download`, `search`, `page_engagement`, `content_impression`, `content_interaction`, `form`, `media`, `product_view`, `cart_update`, `order`, `refund`, `app_install`, `app_update`, `exception` | Tracker, app SDK, or your backend for refunds |
 | `name` | Event name; target URL of an outlink or download (sensitive parameters stripped); page id of an engagement report | Tracker |
-| `url`, `path`, `host` | Page URL (at most 2048 characters) and its path and host | Sensitive query parameters (`email`, `token`, `password`, …) are stripped before storage |
+| `url`, `path`, `host` | Page URL (at most 2048 characters) and its path and host | Sensitive query parameters (`email`, `token`, `password`, …) are stripped, then the website's [URL rewrite rules](../privacy-and-compliance.md#privacy-defaults) mask ids in paths, before storage |
 | `title` | Page title (at most 512 characters) | Tracker |
 | `referrer`, `referrer_host` | Referring URL and host (visit-level) | Sensitive parameters stripped; internal referrers (the website's own domains) are dropped |
 | `channel` | `direct`, `search`, `social`, `ai_assistant`, `campaign`, `email`, `other_websites` (visit-level; reports show `own_websites` instead when the referrer is another website of the organization) | Derived from referrer and campaign parameters |
@@ -71,11 +71,12 @@ worker copies them from the visit's first event.
 | `language` | Browser language such as `de-DE` (visit-level) | With consent `navigator.language`, otherwise the first tag of `Accept-Language` |
 | `ai_agent` | Host of an AI agent that loaded the page for a person (`chatgpt.com`), or empty | The request's `Signature-Agent` header (signed AI agents); not visit-level |
 | `sdk` | The tracker or SDK and its version that sent the event, such as `web/0.0.2` or `flutter/0.1.1`, or empty | Sent by the tracker (`sdk`) or an app SDK (`app.sdk`); kept only as `<name>/<version>` (at most 32 characters); describes the software, not the visitor or device; not visit-level |
+| `app_version`, `app_build`, `platform`, `network_type` | App version and build, platform, and for apps the connection type (`wifi`, `cellular`, `ethernet`, `other`, `offline`) | App SDKs; empty for websites |
 | `value` | Number the website sent with an event | Tracker |
 | `duration_ms` | Engaged (visible) time of a page | `page_engagement` events |
 | `props` | Custom properties the website sent (at most 30 per event), plus adnek's own: internal search (`search`, `search_cat`, `search_count`), content tracking (`content_*`), form and media analytics (`action`, `last`, `f.<field>`, `progress`, `mid`, `kind`, `title`, `length`, `pauses`, `seeks`: field names and timings, never field values), Web Vitals (`lcp`, `inp`, `cls`, `fcp`, `ttfb`), `status=404` | What the website or app sends; see [properties](#4-properties-and-personal-data) |
 | `consent` | 1 with consent, else 0 | Tracker; forced to 0 in consent mode *cookieless* |
-| `revenue`, `revenue_subtotal`, `revenue_tax`, `revenue_shipping`, `revenue_discount`, `order_id`, `currency` | Ecommerce totals | `order` and `cart_update` events |
+| `revenue`, `revenue_subtotal`, `revenue_tax`, `revenue_shipping`, `revenue_discount`, `order_id`, `currency` | Ecommerce totals; a `refund` row carries the refunded amount as negative revenue and its refund id as a property | `order`, `cart_update` and `refund` events |
 
 Table `ecommerce_items`: one row per product of a product view, cart or order (`sku`, `name`, `category`,
 `price`, `quantity`, `order_id`, `currency`), with the event's `session_id` and time. Table `visits`: one row per
@@ -95,7 +96,7 @@ Never stored: the IP address (raw or anonymised), the user agent, client hints, 
 the cookieless id of a consented request (used by the worker to continue a visit that began before consent, then
 discarded).
 
-Retention: the website's setting (default 25 months), then deleted daily. Backups keep rows until they expire.
+Retention: the website's setting (default 25 months), then deleted daily. A deleted website or app stays in the trash for 30 days with all its data, then is deleted for good. Backups keep rows until they expire.
 
 ## 3. Legal basis by mode
 
@@ -124,3 +125,15 @@ data in a property value. Rules:
   signed-in visitors prefer `adnek('setUserId', …)`, which stores only a keyed hash.
 - **Not with the CNIL preset**: the exemption requires that the statistics are not cross-referenced with other
   processing, and a customer key exists to do exactly that.
+
+## 5. Where stored data can leave adnek
+
+Only paths you set up. Each belongs in your record of processing as a recipient.
+
+| Path | What leaves | Settings |
+|---|---|---|
+| [Daily raw data export](../data-export.md) | Every event and visit as files in your own bucket; `visitor_id` and `user_id` only with *Include visitor IDs* | Settings › Organization › Data export |
+| [Raw events API](../data-export.md#raw-events-api) | Events with `visitor_id` and `user_id`, for tokens with `visits:read` | API token scopes |
+| [BI tools](../bi-tools.md) | Aggregates through the query API, or raw rows through a read-only ClickHouse user | Token scope `stats:read`, ClickHouse user |
+| AI clients over MCP | Query results within the connection's permissions | Settings › Organization › AI access; [data classes](../privacy-and-compliance.md#keeping-data-from-ai-clients) |
+| Notification channels, webhooks, scheduled reports | The figures or events you configure | Settings › Alerts, Webhooks |
