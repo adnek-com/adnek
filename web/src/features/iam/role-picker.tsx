@@ -6,8 +6,8 @@ import { t } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 import { canAssign, PERMISSION_LABELS, type RoleInfo, roleLabel } from './api'
 
-/** §3.1 texts, used until GET /roles has answered. */
-const FALLBACK: Record<string, string> = {
+/** §3.1 texts, translated at call time. They win over GET /roles, whose texts are English only. */
+const fallback = (): Record<string, string> => ({
   owner: t(
     'Everything, including security settings, billing and deleting the organization. Every organization has at least one owner.',
   ),
@@ -24,7 +24,14 @@ const FALLBACK: Record<string, string> = {
     'Belongs to the organization but only sees the websites and apps that are shared with them.',
   ),
   billing: t('Manages plan, invoices and payment details. Sees no analytics data.'),
-}
+  site_admin: t(
+    'For this website or app: everything an Analyst can do, plus tracking settings, exclusions and visitor-level data.',
+  ),
+  site_analyst: t(
+    'For this website or app: sees all reports and builds goals, funnels, segments, dashboards and alerts.',
+  ),
+  site_viewer: t('For this website or app: sees all reports and dashboards.'),
+})
 
 /** US spelling in the UI (§8); the API texts use "organisation". */
 const us = (s: string) => s.replace(/organis/g, 'organiz')
@@ -69,7 +76,7 @@ export function RolePicker({
       <legend className="mb-2 text-headline text-fg">{legend}</legend>
       {options.map((role) => {
         const why = reason(role)
-        const desc = us(byId.get(role)?.description || FALLBACK[role] || '')
+        const desc = roleDescription(role, roles)
         return (
           <label
             key={role}
@@ -139,7 +146,7 @@ export function RolePicker({
 
 /** Plain-language description of a role (GET /roles, else the §3.1 text). */
 export const roleDescription = (role: string, roles?: RoleInfo[]) =>
-  us(roles?.find((r) => r.id === role)?.description || FALLBACK[role] || '')
+  fallback()[role] || us(roles?.find((r) => r.id === role)?.description || '')
 
 /**
  * Role pop-up for dialogs (settings.md §5.4) with the chosen role's description below. Roles above
@@ -151,7 +158,7 @@ export function RoleSelect({
   value,
   onChange,
   actorPerms,
-  label = 'Role',
+  label = t('Role'),
 }: {
   roles: RoleInfo[] | undefined
   options: readonly string[]

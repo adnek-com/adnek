@@ -367,7 +367,7 @@ describe('Security policies', () => {
     expect(reports).toBeDisabled() // visitor data includes reports
     await user.click(screen.getByRole('checkbox', { name: 'Configuration' }))
     await user.click(screen.getByRole('checkbox', { name: 'Organization state' }))
-    await user.click(screen.getByRole('checkbox', { name: 'Delete websites' }))
+    await user.click(screen.getByRole('checkbox', { name: 'Delete websites and apps' }))
     await user.click(screen.getByRole('button', { name: 'Save changes' }))
     await waitFor(() =>
       expect(api.updatePolicy).toHaveBeenCalledWith(7, {

@@ -987,10 +987,10 @@ export const en = {
   'Visits log, visitor profiles and recordings. They reach the AI provider of the client.':
     'Visits log, visitor profiles and recordings. They reach the AI provider of the client.',
   Configuration: 'Configuration',
-  'Set up websites': 'Set up websites',
+  'Set up websites and apps': 'Set up websites and apps',
   'Add websites and apps and change their settings.':
     'Add websites and apps and change their settings.',
-  'Delete websites': 'Delete websites',
+  'Delete websites and apps': 'Delete websites and apps',
   'Move websites and apps to the trash (restorable for 30 days), always after an approval in adnek.':
     'Move websites and apps to the trash (restorable for 30 days), always after an approval in adnek.',
   'Alerts & webhooks': 'Alerts & webhooks',
@@ -1077,6 +1077,12 @@ export const en = {
     'Belongs to the organization but only sees the websites and apps that are shared with them.',
   'Manages plan, invoices and payment details. Sees no analytics data.':
     'Manages plan, invoices and payment details. Sees no analytics data.',
+  'For this website or app: everything an Analyst can do, plus tracking settings, exclusions and visitor-level data.':
+    'For this website or app: everything an Analyst can do, plus tracking settings, exclusions and visitor-level data.',
+  'For this website or app: sees all reports and builds goals, funnels, segments, dashboards and alerts.':
+    'For this website or app: sees all reports and builds goals, funnels, segments, dashboards and alerts.',
+  'For this website or app: sees all reports and dashboards.':
+    'For this website or app: sees all reports and dashboards.',
   'Only owners can make someone an owner.': 'Only owners can make someone an owner.',
   'You can assign roles up to your own.': 'You can assign roles up to your own.',
   'Can: ': 'Can: ',

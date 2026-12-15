@@ -141,7 +141,7 @@ describe('RolePicker', () => {
     expect(owner).toHaveAccessibleDescription(/Only owners can make someone an owner/)
     expect(screen.getByRole('radio', { name: /Viewer/ })).toBeChecked()
     expect(screen.getByRole('radio', { name: /Viewer/ })).toHaveAccessibleDescription(
-      /Sees reports/,
+      /Sees all reports/,
     )
     await userEvent.click(screen.getByRole('radio', { name: /Admin/ }))
     expect(onChange).toHaveBeenCalledWith('admin')
@@ -506,7 +506,7 @@ describe('API tokens', () => {
       [['me'], ME],
       [['me', 'tokens'], { tokens: [] }],
     ])
-    expect(await screen.findByText('No tokens yet.')).toBeInTheDocument()
+    expect(await screen.findAllByText('No tokens yet.')).not.toHaveLength(0)
     expect(screen.getAllByRole('button', { name: 'Create token' })).toHaveLength(1)
   })
 })

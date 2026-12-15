@@ -990,10 +990,10 @@ export const de: Catalog = {
   'Visits log, visitor profiles and recordings. They reach the AI provider of the client.':
     'Besuchsprotokoll, Besucherprofile und Aufnahmen. Sie gelangen zum KI-Anbieter des Clients.',
   Configuration: 'Konfiguration',
-  'Set up websites': 'Websites einrichten',
+  'Set up websites and apps': 'Websites und Apps einrichten',
   'Add websites and apps and change their settings.':
     'Websites und Apps hinzufügen und ihre Einstellungen ändern.',
-  'Delete websites': 'Websites löschen',
+  'Delete websites and apps': 'Websites und Apps löschen',
   'Move websites and apps to the trash (restorable for 30 days), always after an approval in adnek.':
     'Websites und Apps in den Papierkorb verschieben (30 Tage wiederherstellbar), immer erst nach einer Freigabe in adnek.',
   'Alerts & webhooks': 'Alerts & Webhooks',
@@ -1081,6 +1081,12 @@ export const de: Catalog = {
     'Gehört zur Organisation, sieht aber nur freigegebene Websites und Apps.',
   'Manages plan, invoices and payment details. Sees no analytics data.':
     'Verwaltet Tarif, Rechnungen und Zahlungsdaten. Sieht keine Analysedaten.',
+  'For this website or app: everything an Analyst can do, plus tracking settings, exclusions and visitor-level data.':
+    'Für diese Website oder App: alles, was Analysten können, dazu Tracking-Einstellungen, Ausschlüsse und Daten einzelner Besucher.',
+  'For this website or app: sees all reports and builds goals, funnels, segments, dashboards and alerts.':
+    'Für diese Website oder App: sieht alle Berichte und erstellt Ziele, Trichter, Segmente, Dashboards und Alarme.',
+  'For this website or app: sees all reports and dashboards.':
+    'Für diese Website oder App: sieht alle Berichte und Dashboards.',
   'Only owners can make someone an owner.': 'Nur Inhaber können andere zu Inhabern machen.',
   'You can assign roles up to your own.': 'Vergeben lassen sich Rollen bis zur eigenen.',
   'Can: ': 'Darf: ',

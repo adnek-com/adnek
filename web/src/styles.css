@@ -553,6 +553,11 @@
     outline: 2px solid var(--ring);
     outline-offset: 2px;
   }
+  /* Text fields and select/combobox triggers share one calm, inset ring: it covers the 1px border and
+     1px inside, so no outset ring changes the perceived height and nothing shifts (WCAG 2.4.7/2.4.11). */
+  :is(input, textarea, select, [role="combobox"]):focus-visible {
+    outline-offset: -1px;
+  }
   ::placeholder {
     color: var(--fg-subtle);
     opacity: 1;
