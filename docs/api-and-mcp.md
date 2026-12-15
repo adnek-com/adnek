@@ -291,6 +291,23 @@ a person in adnek: the tools link the settings pages (`settings_url`).
 `explain_change` and annotations) and `setup_goals_from_site` (`suggest_goals` against the existing goals; a person
 creates the goals).
 
+**Resources.** Clients that attach context (rather than call tools) can read the state as MCP resources:
+
+| Resource | Content | Same as | Fresh for |
+|---|---|---|---|
+| `adnek://org/state` | Organization overview (JSON) | `get_org_state` | 60 s |
+| `adnek://sites/{id}/state` (template; `id` from `list_sites`) | One website, app or group; names written by members inside the marked untrusted-data block | `get_site_state` | 60 s |
+| `adnek://catalog` | Metrics and dimensions of the organization (JSON) | `get_catalog` | 5 min |
+
+A resource is read exactly like its tool: the same permission (the role, the token's scopes, the organization's MCP
+policy), the same restrictions of the connection (toolsets, denied data classes, call limits, longest period) and one
+`mcp.tool_called` audit entry per read, with target type `mcp_resource` and the URI. `resources/list` shows only what
+the connection may read; an OAuth client without the scope gets the same `insufficient_scope` step-up as for the tool.
+Every read carries `cacheScope: "private"` (only this connection's client may cache it) and `ttlMs` (the "fresh for"
+above); lists of tools and resources are private too, as they depend on the connection. `/mcp`, `/mcp/readonly` and
+`adnek mcp --stdio` offer them, `/mcp/embed` does not. Change notifications (`subscriptions/listen`) are not offered
+yet: read again after `ttlMs`.
+
 **Claude Desktop** (`claude_desktop_config.json`; Desktop launches local commands, `mcp-remote` bridges to HTTP):
 
 ```json
@@ -555,8 +572,9 @@ customer id), on the server, whatever the model asks for.
 
    The profile filters on `props.srv_customer_id` (the actions that carry the property, and the visits that contain
    one) or on `visit_props.srv_customer_id` (whole visits: every action of a visit in which your backend sent it). Events
-   stored before your adnek version accepted `srv_` properties only from backends may carry browser-sent ones; filter
-   on a key you start sending now.
+   stored before your adnek version accepted `srv_` properties only from backends may carry browser-sent ones: when you
+   save a profile whose property has events from before that upgrade, adnek warns you (`legacy_data: true` in the
+   answer). Filter on a key you start sending now, or make sure the older data came from your backend.
 2. **Create an embed profile** (Settings › Security › AI access › *New embed profile*; owners and admins, with a fresh
    sign-in): a name, the websites and apps (1-100), the filter dimension (`props.srv_…` or `visit_props.srv_…`; anything
    else is refused), the tools (`query`, `get_timeseries`, `get_anomalies`; `compare` is `query` with `compare_from` and
@@ -643,7 +661,9 @@ On `/mcp/embed`:
   and `embed_subject`, a keyed hash of the subject (never the subject).
 
 Embed tokens are signed with a key derived from `ADNEK_SECRET_KEY`; without it minting answers `503`
-([configuration](configuration.md#without-a-secret-key)).
+([configuration](configuration.md#without-a-secret-key)). When you rotate the key, keep the old one in
+`ADNEK_SECRET_KEY_PREVIOUS`: for an hour after each server starts, tokens signed with it still work, so open chat
+sessions continue (a token lives at most 60 minutes); after that only tokens of the new key do.
 
 ## Command-line client (`adnek` CLI)
 

@@ -20,7 +20,14 @@ breaking changes; they are listed under **Changed** or **Removed** with what to 
   rest comes from the profile. The new MCP endpoint `/mcp/embed` accepts only these tokens and pins every query,
   comparison and anomaly baseline to the subject; disabling the profile or revoking the minting token stops its tokens
   at once. Audited as `embed_profile.created`, `embed_profile.changed`, `embed_token.minted` and `mcp.tool_called` with
-  a keyed hash of the subject.
+  a keyed hash of the subject. Saving a profile whose `srv_` property has events from before this release (which a
+  browser may have sent) answers `legacy_data: true`, and the dialog warns. Embed tokens of the key in
+  `ADNEK_SECRET_KEY_PREVIOUS` keep working for an hour after a server starts, so chat sessions survive a key rotation.
+- **MCP resources** ([docs/api-and-mcp.md](docs/api-and-mcp.md#mcp-connect-claude-chatgpt-and-other-ai-clients)):
+  `adnek://org/state`, `adnek://sites/{id}/state` and `adnek://catalog` mirror `get_org_state`, `get_site_state` and
+  `get_catalog`, with the same permissions, connection restrictions and `mcp.tool_called` entries (target type
+  `mcp_resource`), `cacheScope: "private"` and a `ttlMs` of 60 seconds (catalog 5 minutes). On `/mcp`, `/mcp/readonly`
+  and stdio, not on `/mcp/embed`. Tool and resource lists are marked `cacheScope: "private"` as well.
 - **`run_saved_report`** (MCP): runs a saved Explorer report (id from `list_reports`) for a period with the caller's own
   access (sites, data classes, longest period), paged like `query`
   ([docs/api-and-mcp.md](docs/api-and-mcp.md#mcp-connect-claude-chatgpt-and-other-ai-clients)).
@@ -756,6 +763,8 @@ breaking changes; they are listed under **Changed** or **Removed** with what to 
 
 ### Fixed
 
+- **`get_catalog` over MCP** checks `stats:read` itself: a token without it (an ingest-only token, say) could call it
+  although `tools/list` did not offer it.
 - **MCP approvals run what is true when they are approved**
   ([docs/api-and-mcp.md](docs/api-and-mcp.md#changes-over-mcp-tiers-approvals-and-proposals)). Approving plans every
   change again, as the approver and the requesting connection: a change that would now change something other than
