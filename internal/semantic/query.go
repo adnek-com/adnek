@@ -168,6 +168,9 @@ func (c *Catalog) compile(orgID uint32, q Query, goals []sites.Goal, calcs []sit
 	if c.itemsQuery(q) { // product dimensions and item metrics read ecommerce_items (ecommerce.go)
 		return c.compileItems(orgID, q, start, end, loc, tz, limit)
 	}
+	if c.activeQuery(q) { // dau, wau, mau, stickiness: trailing windows over daily states (active.go)
+		return c.compileActive(orgID, q, start, end, loc, tz, limit)
+	}
 	// The events of the range's visits (a day around it): visit filters, visit goals and exits read them.
 	visitScope, visitScopeArgs := eventScope(orgID, q.SiteIDs, start.Add(-24*time.Hour), end.Add(24*time.Hour))
 
@@ -177,6 +180,9 @@ func (c *Catalog) compile(orgID uint32, q Query, goals []sites.Goal, calcs []sit
 			return m, err
 		}
 		if m, ok := c.metric(id); ok {
+			if m.activeExpr != "" { // only a calculated metric's operand gets here: compileActive takes the others
+				return Metric{}, invalid("metric %q cannot be an operand of a calculated metric", id)
+			}
 			return m, nil
 		}
 		return Metric{}, invalid("unknown metric %q", id)

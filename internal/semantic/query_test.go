@@ -433,7 +433,7 @@ func TestCatalogMetadata(t *testing.T) {
 		if n := len([]rune(m.Description)); n == 0 || n > 120 {
 			t.Errorf("metric %s: description has %d chars, want 1-120", m.ID, n)
 		}
-		if m.Details == "" || !units[m.Unit] || !dirs[m.GoodDirection] || (m.expr == "" && m.sessionExpr == "" && m.goal == nil && m.itemExpr == "" && !m.exit) {
+		if m.Details == "" || !units[m.Unit] || !dirs[m.GoodDirection] || (m.expr == "" && m.sessionExpr == "" && m.goal == nil && m.itemExpr == "" && !m.exit && m.activeExpr == "") {
 			t.Errorf("metric %s: incomplete metadata %+v", m.ID, m)
 		}
 	}

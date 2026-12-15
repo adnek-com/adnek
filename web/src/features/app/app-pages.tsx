@@ -21,6 +21,13 @@ import { AppSetup } from './app-setup'
 const VERSION_KPIS = ['crash_free_visitors', 'installs', 'updates', 'visitors']
 /** UX-12: German KPI labels never truncate, also two to a row on a phone; the ⓘ keeps the name. */
 const crashFreeLabels = () => ({ crash_free_visitors: t('Crash-free visitors|short') })
+/** Active users: DAU, WAU, MAU and stickiness over the trailing windows (one query: they combine only with each other). */
+const ACTIVE_KPIS = ['dau', 'wau', 'mau', 'stickiness']
+const activeLabels = () => ({
+  dau: t('Daily active users|short'),
+  wau: t('Weekly active users|short'),
+  mau: t('Monthly active users|short'),
+})
 
 /** Before the first event: the setup in place of empty charts. */
 function NoAppData() {
@@ -46,6 +53,7 @@ export function VersionsPage() {
       {site.first_event_at ? (
         <Stack>
           <MetricsPanel kpis={VERSION_KPIS} labels={crashFreeLabels()} />
+          <MetricsPanel kpis={ACTIVE_KPIS} labels={activeLabels()} />
           <AdoptionCard />
           <CardGrid layout="6-6">
             <TopCard

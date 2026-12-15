@@ -46,6 +46,7 @@ type Metric struct {
 	itemExpr    string    // items mode: trusted aggregate over ecommerce_items rows; "" = not an item metric (ecommerce.go)
 	exit        bool      // exits / exit_rate: event mode only, built per query (exitSQL, query.go)
 	calc        *calcSpec // calculated metric: two resolved operands combined per query (calcmetrics.go)
+	activeExpr  string    // active-user metric: aggregate over the daily rows a1, a7, a30 of compileActive (active.go)
 }
 
 // session reports whether the metric is only defined per visit and forces session mode.
@@ -322,6 +323,7 @@ func DefaultCatalog() *Catalog {
 	dims = append(dims, engagementDimensions()...)
 	metrics, dims = append(metrics, trackingMetrics()...), append(dims, trackingDimensions()...) // tracking.go
 	metrics, dims = append(metrics, appMetrics()...), append(dims, appDimensions()...)           // apps.go
+	metrics = append(metrics, activeMetrics()...)                                                // active.go
 	dims = append(dims, customChannelDimension())                                                // channels.go
 	c := &Catalog{metrics: metrics, dimensions: dims, metricByID: map[string]Metric{}, dimByID: map[string]Dimension{},
 		visitGap: 30 * time.Minute} // the ADNEK_SESSION_TIMEOUT default
