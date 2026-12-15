@@ -133,6 +133,8 @@ type Options struct {
 	Writes     WriteStore
 	Approvals  api.ApprovalStore
 	ConfirmKey []byte
+	// Embed verifies embed tokens for /mcp/embed (embed.go); nil: every embed token is refused.
+	Embed *iam.EmbedAuth
 }
 
 // Challenger builds the OAuth challenges of /mcp and /mcp/readonly; *oauth.Server implements it.

@@ -33,6 +33,9 @@ func restrict(p authz.Principal, s semantic.Scope) semantic.Scope {
 	if p.Via == authz.ViaMCP {
 		s.MaxRangeDays = p.Cred.Restrictions.MaxRangeDays
 	}
+	if f := p.Cred.Restrictions.RowFilter; f != nil { // embed tokens (embed.go): whatever the surface
+		s.RowFilter = &semantic.RowFilter{Dimension: f.Dimension, Value: f.Value}
+	}
 	return s
 }
 

@@ -2281,8 +2281,8 @@ export const en = {
   'signing secret': 'signing secret',
   'Webhooks to “{name}” are signed with this secret from now on.':
     'Webhooks to “{name}” are signed with this secret from now on.',
-  'Verify the adnek-Signature header with it (docs/api-and-mcp.md).':
-    'Verify the adnek-Signature header with it (docs/api-and-mcp.md).',
+  'Verify the adnek-Signature header with it.':
+    'Verify the adnek-Signature header with it.',
   '{used_by} alert stops posting to it.': '{used_by} alert stops posting to it.',
   '{used_by} alerts stop posting to it.': '{used_by} alerts stop posting to it.',
   'No alert uses it.': 'No alert uses it.',
@@ -2292,8 +2292,8 @@ export const en = {
   'Channel added': 'Channel added',
   'Webhooks to “{name}” are signed with this secret.':
     'Webhooks to “{name}” are signed with this secret.',
-  'Verify the adnek-Signature header: HMAC-SHA256 of “timestamp.body” (docs/api-and-mcp.md).':
-    'Verify the adnek-Signature header: HMAC-SHA256 of “timestamp.body” (docs/api-and-mcp.md).',
+  'Verify the adnek-Signature header: HMAC-SHA256 of “timestamp.body”.':
+    'Verify the adnek-Signature header: HMAC-SHA256 of “timestamp.body”.',
   'Add a notification channel': 'Add a notification channel',
   'Alerts of any website or app in this organization can post to it.':
     'Alerts of any website or app in this organization can post to it.',
@@ -4518,6 +4518,50 @@ export const en = {
     'Read-only: reports of the websites and apps you choose. Revoke it any time under AI access.',
   'Revoke all': 'Revoke all',
   'Revoke all AI access': 'Revoke all AI access',
+  // AI access, embed profiles (MCP concept §6.6)
+  '{count} calls/min per user': {
+    one: '{count} call/min per user',
+    other: '{count} calls/min per user',
+  },
+  '{count} minutes': { one: '{count} minute', other: '{count} minutes' },
+  'A custom property whose key starts with srv_. adnek accepts it only from your backend with an ingest token, so visitors can’t fake it. Per visit uses the visit’s first value.':
+    'A custom property whose key starts with srv_. adnek accepts it only from your backend with an ingest token, so visitors can’t fake it. Per visit uses the visit’s first value.',
+  'A profile lets your app’s backend mint short-lived tokens, so each of your users can ask AI about their own data only.':
+    'A profile lets your app’s backend mint short-lived tokens, so each of your users can ask AI about their own data only.',
+  'All tools': 'All tools',
+  'Calls per minute per user': 'Calls per minute per user',
+  'Choose at least one tool.': 'Choose at least one tool.',
+  'Create profile': 'Create profile',
+  'Disable {name}?': 'Disable {name}?',
+  'Disable…': 'Disable…',
+  'Embed profiles': 'Embed profiles',
+  'Embed profiles of the organization': 'Embed profiles of the organization',
+  'Enable {name}?': 'Enable {name}?',
+  'Enable…': 'Enable…',
+  'Enter the property key.': 'Enter the property key.',
+  'Filter dimension': 'Filter dimension',
+  'For your app’s backend: short-lived tokens of its embed profiles.':
+    'For your app’s backend: short-lived tokens of its embed profiles.',
+  'Mint embed tokens': 'Mint embed tokens',
+  'Mint embed tokens for your app': 'Mint embed tokens for your app',
+  'Name the profile, e.g. “Customer portal”.': 'Name the profile, e.g. “Customer portal”.',
+  'New embed profile': 'New embed profile',
+  'No embed profiles yet': 'No embed profiles yet',
+  'Per event': 'Per event',
+  'Per visit': 'Per visit',
+  'Shown in AI access and the audit log.': 'Shown in AI access and the audit log.',
+  'Time series': 'Time series',
+  'Token lifetime in minutes': 'Token lifetime in minutes',
+  'Unusual days': 'Unusual days',
+  'Use only letters, digits, “_”, “.” and “-”.': 'Use only letters, digits, “_”, “.” and “-”.',
+  'Your app’s backend mints a short-lived token per user with this profile. Each token reads only the data of its user.':
+    'Your app’s backend mints a short-lived token per user with this profile. Each token reads only the data of its user.',
+  'Your app’s backend mints the tokens with a service token that holds “Mint embed tokens”.':
+    'Your app’s backend mints the tokens with a service token that holds “Mint embed tokens”.',
+  'Your backend can mint tokens with it again. You’ll confirm it’s you first.':
+    'Your backend can mint tokens with it again. You’ll confirm it’s you first.',
+  'Your backend can’t mint tokens with it any more, and its tokens stop working on their next call. You can enable it again.':
+    'Your backend can’t mint tokens with it any more, and its tokens stop working on their next call. You can enable it again.',
   'Skips confirmations': 'Skips confirmations',
   'Require confirmations…': 'Require confirmations…',
   'Skip confirmations…': 'Skip confirmations…',

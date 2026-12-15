@@ -3697,6 +3697,169 @@
         ],
         "type": "object"
       },
+      "EmbedProfile": {
+        "additionalProperties": false,
+        "properties": {
+          "classes": {
+            "description": "Allowed data classes: aggregate (always) and commerce.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "created_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "created_by": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "enabled": {
+            "description": "Off: no token is minted and every token of the profile is refused at once.",
+            "type": "boolean"
+          },
+          "filter_dimension": {
+            "description": "The trusted dimension every query is filtered on, equal to the token's subject: props.srv_\u003ckey\u003e or visit_props.srv_\u003ckey\u003e (custom properties only a backend can send).",
+            "type": "string"
+          },
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "name": {
+            "description": "Shown in AI access and the audit log.",
+            "type": "string"
+          },
+          "org_id": {
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "quota_per_min": {
+            "description": "Tool calls per minute per subject, 1-600.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "site_ids": {
+            "description": "The websites and apps its tokens may read (1-100).",
+            "items": {
+              "format": "int32",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "tools": {
+            "description": "Allowed MCP tools: query, get_timeseries, get_anomalies.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "ttl_minutes": {
+            "description": "Lifetime of its tokens in minutes, 1-60.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "org_id",
+          "name",
+          "site_ids",
+          "filter_dimension",
+          "tools",
+          "classes",
+          "ttl_minutes",
+          "quota_per_min",
+          "enabled",
+          "created_at",
+          "updated_at"
+        ],
+        "type": "object"
+      },
+      "EmbedProfileFields": {
+        "additionalProperties": false,
+        "properties": {
+          "classes": {
+            "description": "Allowed data classes: aggregate (always) and commerce; never visitor or error_text.",
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "enabled": {
+            "description": "Off: no token is minted and every token of the profile is refused at once (default on).",
+            "type": "boolean"
+          },
+          "filter_dimension": {
+            "description": "The trusted dimension every query is filtered on, equal to the token's subject: props.srv_\u003ckey\u003e or visit_props.srv_\u003ckey\u003e. Only events sent with an ingest token carry srv_ properties.",
+            "type": "string"
+          },
+          "name": {
+            "description": "Shown in AI access and the audit log.",
+            "maxLength": 100,
+            "type": "string"
+          },
+          "quota_per_min": {
+            "description": "Tool calls per minute per subject, 1-600 (default 20).",
+            "format": "int64",
+            "type": "integer"
+          },
+          "site_ids": {
+            "description": "The websites and apps its tokens may read (1-100; no groups).",
+            "items": {
+              "format": "int32",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "maxItems": 100,
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "tools": {
+            "description": "Allowed MCP tools (query, get_timeseries, get_anomalies); default all.",
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "ttl_minutes": {
+            "description": "Lifetime of its tokens in minutes, 1-60 (default 15).",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "EmbedProfilesOutputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "profiles": {
+            "items": {
+              "$ref": "#/components/schemas/EmbedProfile"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "profiles"
+        ],
+        "type": "object"
+      },
       "ErrorDetail": {
         "additionalProperties": false,
         "properties": {
@@ -6911,6 +7074,50 @@
           "unit",
           "good_direction",
           "class"
+        ],
+        "type": "object"
+      },
+      "MintEmbedTokenInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "profile_id": {
+            "description": "The embed profile (Settings › Security › AI access).",
+            "format": "int64",
+            "type": "integer"
+          },
+          "subject": {
+            "description": "Whose data the token reads: the value of the profile's filter dimension, e.g. your customer id. 1-128 letters, digits and . _ : @ -.",
+            "maxLength": 128,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "profile_id",
+          "subject"
+        ],
+        "type": "object"
+      },
+      "MintEmbedTokenOutputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "expires_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "mcp_url": {
+            "description": "The MCP endpoint that accepts it (/mcp/embed).",
+            "type": "string"
+          },
+          "token": {
+            "description": "The embed token (adke_…): Authorization: Bearer for the MCP endpoint, for this subject only.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "token",
+          "expires_at",
+          "mcp_url"
         ],
         "type": "object"
       },
@@ -15126,6 +15333,59 @@
         "x-adnek-permission": "shares:manage"
       }
     },
+    "/api/v1/embed-tokens": {
+      "post": {
+        "description": "For an app's backend, once per chat session of one of its users: a service token (adks_…) holding embed:mint on every site of the profile mints a short-lived token (adke_…) for /mcp/embed. You choose only the subject; sites, the filter dimension, tools, data classes, lifetime and quota come from the profile, so a leaked service token cannot mint wider tokens. At most 300 tokens per minute per service token. Audited as embed_token.minted with a keyed hash of the subject.",
+        "operationId": "mintEmbedToken",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MintEmbedTokenInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MintEmbedTokenOutputBody"
+                }
+              }
+            },
+            "description": "Created"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "embed:mint"
+            ]
+          }
+        ],
+        "summary": "Mint an embed token",
+        "tags": [
+          "embed"
+        ],
+        "x-adnek-permission": "embed:mint"
+      }
+    },
     "/api/v1/ingest/events": {
       "post": {
         "description": "One event or an array of 1 to 50 (docs/tracking/server-side.md). Credentials, in this order: `Authorization: Bearer adks_…` (a service token with ingest:write on the event's site: no host check, visitor overrides ip, ua, dnt and route, ts without sent correction, rate limit per token), a publishable key (`key` per event or `?key=`; one site, optional allowed origins), or none (anonymous, the same as POST /api/event). The collector answers 202 as soon as the events are queued, also for events it drops on purpose (bots, opt-out, Do Not Track, exclusions, consent, no_key, key_origin, exception_rate: see the drop counts of the site). Served by the collector role; the browser snippet never sends a token.",
@@ -19602,6 +19862,193 @@
           "sso"
         ],
         "x-adnek-permission": "security:manage"
+      }
+    },
+    "/api/v1/orgs/{org_id}/embed-profiles": {
+      "get": {
+        "description": "What the embed tokens of the organization may do: sites, the trusted filter dimension, tools, data classes, lifetime and quota.",
+        "operationId": "listEmbedProfiles",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "format": "int32",
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmbedProfilesOutputBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "ai:configure"
+            ]
+          }
+        ],
+        "summary": "List embed profiles",
+        "tags": [
+          "embed"
+        ],
+        "x-adnek-permission": "ai:configure"
+      },
+      "post": {
+        "description": "Owners and admins, in a browser session with a fresh sign-in. The filter dimension must be trusted (props.srv_\u003ckey\u003e or visit_props.srv_\u003ckey\u003e), the classes never include visitor or error_text. Audited as embed_profile.created.",
+        "operationId": "createEmbedProfile",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "format": "int32",
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EmbedProfileFields"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmbedProfile"
+                }
+              }
+            },
+            "description": "Created"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Create an embed profile",
+        "tags": [
+          "embed"
+        ],
+        "x-adnek-permission": "ai:configure"
+      }
+    },
+    "/api/v1/orgs/{org_id}/embed-profiles/{id}": {
+      "patch": {
+        "description": "Fields left out stay. Changes apply to the profile's tokens from their next call (they are narrowed to the profile as it is then). Every change needs a browser session with a fresh sign-in, except only disabling (`{\"enabled\": false}`), which stops every token of the profile at once. Audited as embed_profile.changed.",
+        "operationId": "updateEmbedProfile",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "format": "int32",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EmbedProfileFields"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmbedProfile"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "ai:configure"
+            ]
+          }
+        ],
+        "summary": "Change, disable or enable an embed profile",
+        "tags": [
+          "embed"
+        ],
+        "x-adnek-permission": "ai:configure"
       }
     },
     "/api/v1/orgs/{org_id}/invitations": {

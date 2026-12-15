@@ -11,7 +11,7 @@ The collector checks credentials against its in-memory site list; a new or revok
 
 | Credential | How | For | What it changes |
 |---|---|---|---|
-| Ingest token | `Authorization: Bearer adks_…`: a service token with the permission `ingest:write` on the event's website or app (Settings › Organization › Service accounts). `/api/v1/ingest/events` only. | Backends. Never put it into a page or an app. | No host check (`url` may be any `http(s)` URL, e.g. an API host). Visitor overrides `ip`, `ua`, `dnt` and, on exceptions, `route`. `ts` is taken as is (no `sent` correction). Exceptions get `props.source = "server"`. Rate limit per token (`ADNEK_INGEST_RATE`, `ADNEK_INGEST_BURST`). |
+| Ingest token | `Authorization: Bearer adks_…`: a service token with the permission `ingest:write` on the event's website or app (Settings › Organization › Service accounts). `/api/v1/ingest/events` only. | Backends. Never put it into a page or an app. | No host check (`url` may be any `http(s)` URL, e.g. an API host). Visitor overrides `ip`, `ua`, `dnt` and, on exceptions, `route`. `ts` is taken as is (no `sent` correction). Exceptions get `props.source = "server"`. Server properties (`props` keys starting with `srv_`, e.g. `srv_customer_id`) are accepted only with it, so they can scope [embed tokens](../api-and-mcp.md#embed-adnek-in-your-app). Rate limit per token (`ADNEK_INGEST_RATE`, `ADNEK_INGEST_BURST`). |
 | Publishable key | Body field `key` per event, or `?key=adkw_…` in the request URL for every event (a body `key` overrides it). Both paths. | Browsers, SPAs, apps: the key is public. | Belongs to one website or app; several can be active (rotation with overlap). Optional allowed origins: a browser `Origin` outside the list is dropped (reason `key_origin`); requests without `Origin` (apps, servers) pass. Rate limit per key and client address, plus 20 times that per key. |
 | None | – | Existing snippets | As always: host check, request address and user agent. |
 
@@ -39,7 +39,7 @@ header and the override fields, as it always ignored unknown fields.
 | `ref` | string | referrer URL, max 2048 |
 | `title` | string | max 512 characters |
 | `value` | number | |
-| `props` | object | max 30 string values (rules in [custom events](README.md#custom-events-values-and-properties)) |
+| `props` | object | max 30 string values (rules in [custom events](README.md#custom-events-values-and-properties)); keys starting with `srv_` need an ingest token (`400` without one here, dropped on `/api/event`) |
 | `screen` | string | `1920x1080` |
 | `lang` | string | max 35, e.g. `de-DE` |
 | `consent`, `vid` | bool, string | `vid` (16 lowercase hex characters) replaces the cookieless id when `consent` is `true` |

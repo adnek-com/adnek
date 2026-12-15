@@ -236,6 +236,7 @@ held via an org role apply to all websites and apps of the org; via a role for a
 | `alerts:write` | site | ✓ | ✓ | ✓ | – | – | – | ✓ | ✓ | – | – | Alerts, scheduled reports (they send data out by email/webhook) |
 | `ingest:write` | site | ✓ | ✓ | – | – | – | – | ✓ | – | – | – | Server-side tracking: [`/api/v1/ingest/events`](tracking/server-side.md#credentials) with visitor overrides, batches of 50 |
 | `privacy:gdpr` | site | ✓ | ✓ | – | – | – | – | – | – | – | – | Find, export, delete data subjects (delete needs step-up) |
+| `embed:mint` | site | ✓ | ✓ | – | – | – | – | ✓ | – | – | – | Mint embed tokens for the [embed profiles](api-and-mcp.md#embed-adnek-in-your-app) of the website or app; service tokens only |
 
 **Personal objects** (personal segments, personal dashboards, own tokens, own sessions, own OAuth grants) need no permission
 beyond `stats:read` on the website or app (or nothing, for account settings). Only their creator sees and edits them.

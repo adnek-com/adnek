@@ -30,6 +30,9 @@ const (
 	CredAssistant     CredType = "assistant"
 	CredStdio         CredType = "stdio"
 	CredLegacyToken   CredType = "legacy_token"
+	// CredEmbed is an embed token (adke_, MCP concept §5): one subject of an embed profile on /mcp/embed, acting with
+	// the rights of the service token that minted it, narrowed to the profile (Restrictions.RowFilter).
+	CredEmbed CredType = "embed"
 )
 
 // Credential describes how the principal authenticated.

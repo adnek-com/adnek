@@ -45,6 +45,15 @@ type Restrictions struct {
 	// health counts) are cut to it. Enforced in mcpserver (restrictions.go) and semantic.Scope.MaxRangeDays.
 	MaxRangeDays int    `json:"max_range_days,omitempty" minimum:"0" maximum:"3660" doc:"Longest period one query may cover, in days; 0 = no limit of its own."`
 	Limits       Limits `json:"limits,omitzero" doc:"Request budgets of this credential over MCP."`
+	// RowFilter pins every query to one value of a dimension: embed tokens only (CredEmbed), set from the token by
+	// iam.EmbedAuth, never stored or accepted from a request (json "-").
+	RowFilter *RowFilter `json:"-"`
+}
+
+// RowFilter is an embed token's fixed filter: Dimension (a trusted dimension of its embed profile) equals Value (its
+// subject). mcpserver turns it into semantic.Scope.RowFilter.
+type RowFilter struct {
+	Dimension, Value string
 }
 
 // ErrInvalidRestrictions wraps every Validate error.

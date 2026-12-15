@@ -33,6 +33,7 @@ import { t } from '@/lib/i18n'
 import { ConnectAgentDialog, canSupervise, splitNetworks } from './agent-wizard'
 import {
   type AuditFilters,
+  type EmbedProfile,
   errorText,
   holds,
   type MeOrg,
@@ -47,9 +48,11 @@ import {
   setServiceTokenRestrictions,
   setWriteWithoutConfirmation,
   type Token,
+  updateEmbedProfile,
   updateServiceAccount,
   useAuditEvents,
   useCurrentOrg,
+  useEmbedProfiles,
   useMe,
   useMembers,
   useOrgOAuthGrants,
@@ -60,6 +63,7 @@ import {
 } from './api'
 import { actorName, eventLabel, Outcome } from './audit'
 import { ConfirmDialog, RelTime } from './common'
+import { EMBED_TOOLS, EmbedProfileDialog } from './embed-profile-dialog'
 import { ReauthGate } from './reauth-dialog'
 import { McpRestrictionsFields, restricted, scopeSummary } from './tokens'
 import { Expiry, useSiteText } from './you-panes'
@@ -346,6 +350,11 @@ export function AiAccessPane() {
   const [editAgent, setEditAgent] = useState<Agent>()
   const [confirmMode, setConfirmMode] = useState<Agent>()
   const owner = holds(perms, 'security:manage')
+  const canEmbed = can && holds(perms, 'ai:configure')
+  const profiles = useEmbedProfiles(org?.id, canEmbed)
+  // undefined: closed; null: a new profile.
+  const [editProfile, setEditProfile] = useState<EmbedProfile | null>()
+  const [toggleProfile, setToggleProfile] = useState<EmbedProfile>()
 
   if (!org || !can)
     return (
@@ -505,6 +514,67 @@ export function AiAccessPane() {
     },
   ]
 
+  const toolsText = (tools: string[]) =>
+    tools.length === EMBED_TOOLS.length
+      ? t('All tools')
+      : EMBED_TOOLS.filter((x) => tools.includes(x.tool))
+          .map((x) => x.label)
+          .join(', ')
+  const profileColumns: DataTableColumn<EmbedProfile>[] = [
+    {
+      id: 'profile',
+      header: t('Profile'),
+      kind: 'dimension',
+      value: (p) => p.name.toLowerCase(),
+      title: (p) => p.name,
+      render: (p) => (
+        <>
+          <span className="flex min-w-0 items-center gap-2 font-medium">
+            <span className="truncate">{p.name}</span>
+            {!p.enabled && <Badge>{t('Disabled')}</Badge>}
+          </span>
+          <code className="truncate font-mono text-callout text-fg-muted">
+            {p.filter_dimension}
+          </code>
+        </>
+      ),
+    },
+    {
+      id: 'access',
+      header: t('Access'),
+      kind: 'metric',
+      sortable: false,
+      className: 'w-48 text-left font-normal text-fg max-lg:hidden',
+      value: (p) => siteText(p.site_ids),
+      render: (p) => (
+        <span className="flex min-w-0 flex-col">
+          <span className="truncate">{siteText(p.site_ids)}</span>
+          <span className="truncate text-callout text-fg-muted">
+            {[toolsText(p.tools), p.classes.includes('commerce') && t('Commerce data')]
+              .filter(Boolean)
+              .join(' · ')}
+          </span>
+        </span>
+      ),
+    },
+    {
+      id: 'tokens',
+      header: t('Tokens'),
+      kind: 'metric',
+      sortable: false,
+      className: 'w-40 text-left font-normal text-fg',
+      value: (p) => p.ttl_minutes,
+      render: (p) => (
+        <span className="flex min-w-0 flex-col">
+          <span className="truncate">{t('{count} minutes', { count: p.ttl_minutes })}</span>
+          <span className="truncate text-callout text-fg-muted">
+            {t('{count} calls/min per user', { count: p.quota_per_min })}
+          </span>
+        </span>
+      ),
+    },
+  ]
+
   const evs = events.data?.pages.flatMap((p) => p.events) ?? []
   const ceiling = policy.data?.mcp_scope_ceiling ?? []
 
@@ -516,9 +586,14 @@ export function AiAccessPane() {
         { name: org.name },
       )}
       actions={
-        <Button variant="primary" onClick={() => setConnecting(true)}>
-          {t('Connect an agent')}
-        </Button>
+        <>
+          {canEmbed && (
+            <Button onClick={() => setEditProfile(null)}>{t('New embed profile')}</Button>
+          )}
+          <Button variant="primary" onClick={() => setConnecting(true)}>
+            {t('Connect an agent')}
+          </Button>
+        </>
       }
       aside={
         <Aside title={t('Organization policy')}>
@@ -674,6 +749,44 @@ export function AiAccessPane() {
         />
       </Group>
 
+      {canEmbed && (
+        <Group
+          title={t('Embed profiles')}
+          footer={t(
+            'Your app’s backend mints the tokens with a service token that holds “Mint embed tokens”.',
+          )}
+        >
+          <DataTable
+            caption={t('Embed profiles of the organization')}
+            columns={profileColumns}
+            rows={profiles.data ?? []}
+            rowId={(p) => `embed-${p.id}`}
+            rowHeight="double"
+            loading={profiles.isPending}
+            loadingRows={2}
+            error={profiles.isError ? errorText(profiles.error) : undefined}
+            onRetry={() => void profiles.refetch()}
+            rowActions={(p) => [
+              { label: t('Edit…'), onSelect: setEditProfile },
+              p.enabled
+                ? { label: t('Disable…'), destructive: true, onSelect: setToggleProfile }
+                : { label: t('Enable…'), onSelect: setToggleProfile },
+            ]}
+            listRow={{
+              secondary: (p) => siteText(p.site_ids),
+              trailing: (p) => t('{count} minutes', { count: p.ttl_minutes }),
+            }}
+            empty={
+              <EmptyState title={t('No embed profiles yet')}>
+                {t(
+                  'A profile lets your app’s backend mint short-lived tokens, so each of your users can ask AI about their own data only.',
+                )}
+              </EmptyState>
+            }
+          />
+        </Group>
+      )}
+
       {holds(perms, 'audit:read') && (
         <Section
           id="ai-activity"
@@ -761,6 +874,39 @@ export function AiAccessPane() {
           }}
         />
       )}
+      {editProfile !== undefined && (
+        <EmbedProfileDialog
+          org={org}
+          profile={editProfile ?? undefined}
+          onClose={async (saved) => {
+            setEditProfile(undefined)
+            if (saved) await refresh()
+          }}
+        />
+      )}
+      <ConfirmDialog
+        open={!!toggleProfile}
+        onOpenChange={(o) => !o && setToggleProfile(undefined)}
+        danger={toggleProfile?.enabled}
+        title={
+          toggleProfile?.enabled
+            ? t('Disable {name}?', { name: toggleProfile.name })
+            : t('Enable {name}?', { name: toggleProfile?.name })
+        }
+        description={
+          toggleProfile?.enabled
+            ? t(
+                'Your backend can’t mint tokens with it any more, and its tokens stop working on their next call. You can enable it again.',
+              )
+            : t('Your backend can mint tokens with it again. You’ll confirm it’s you first.')
+        }
+        confirm={toggleProfile?.enabled ? t('Disable') : t('Enable')}
+        onConfirm={async () => {
+          if (!toggleProfile) return
+          await updateEmbedProfile(org.id, toggleProfile.id, { enabled: !toggleProfile.enabled })
+          await refresh()
+        }}
+      />
       {editing && (
         <RestrictionsDialog
           editing={editing}

@@ -16,12 +16,14 @@ import * as api from './api'
 
 vi.mock('./api', async (orig) => ({
   ...(await orig<typeof import('./api')>()),
+  createEmbedProfile: vi.fn(),
   createServiceAccount: vi.fn(),
   createServiceToken: vi.fn(),
   revokeAllAIAccess: vi.fn(),
   revokeOrgOAuthGrant: vi.fn(),
   setServiceTokenRestrictions: vi.fn(),
   setWriteWithoutConfirmation: vi.fn(),
+  updateEmbedProfile: vi.fn(),
   updateServiceAccount: vi.fn(),
 }))
 
@@ -381,6 +383,89 @@ describe('Skip confirmations', () => {
     renderUI(<AiAccessPane />, seed(PERMS, agent({})))
     const user = userEvent.setup()
     expect(within(await menu(user)).queryByRole('menuitem', { name: /confirmations/ })).toBeNull()
+  })
+})
+
+describe('Embed profiles', () => {
+  const profile: api.EmbedProfile = {
+    id: 21,
+    org_id: 7,
+    name: 'Portal',
+    site_ids: [4],
+    filter_dimension: 'visit_props.srv_customer',
+    tools: ['query', 'get_timeseries', 'get_anomalies'],
+    classes: ['aggregate', 'commerce'],
+    ttl_minutes: 15,
+    quota_per_min: 20,
+    enabled: true,
+    created_at: '2026-12-01T00:00:00Z',
+    updated_at: '2026-12-01T00:00:00Z',
+  }
+  const seed = (profiles: api.EmbedProfile[]): [unknown[], unknown][] => [
+    [['me'], { ...ME, orgs: [{ ...ORG, permissions: [...PERMS, 'ai:configure'] }] }],
+    [['org', 7, 'oauth-grants'], { grants: [] }],
+    [['org', 7, 'service-accounts'], { service_accounts: [] }],
+    [['org', 7, 'tokens'], { tokens: [] }],
+    [['org', 7, 'embed-profiles'], { profiles }],
+    [
+      ['org', 7, 'audit', { days: 30, action: 'mcp.' }],
+      { pages: [{ events: [] }], pageParams: [''] },
+    ],
+  ]
+
+  it('lists the profiles with their filter dimension and access', async () => {
+    renderUI(<AiAccessPane />, seed([profile, { ...profile, id: 22, name: 'Old', enabled: false }]))
+    expect(await screen.findByText('Portal')).toBeInTheDocument()
+    expect(screen.getAllByText('visit_props.srv_customer')).toHaveLength(2)
+    expect(screen.getAllByText('Shop')).toHaveLength(2) // site names (list rows in jsdom)
+    expect(screen.getByText('Disabled')).toBeInTheDocument()
+  })
+
+  it('creates a profile from the property choice and key', async () => {
+    vi.mocked(api.createEmbedProfile).mockResolvedValue(profile)
+    renderUI(<AiAccessPane />, seed([]))
+    expect(await screen.findByText('No embed profiles yet')).toBeInTheDocument()
+    const user = userEvent.setup()
+    await user.click(screen.getByRole('button', { name: 'New embed profile' }))
+    const dialog = await screen.findByRole('dialog', { name: 'New embed profile' })
+    await user.type(within(dialog).getByRole('textbox', { name: 'Name' }), 'Portal')
+    await user.click(within(dialog).getByRole('checkbox', { name: 'Shop' }))
+    await user.type(within(dialog).getByRole('textbox', { name: 'Property key' }), 'customer id')
+    await user.click(within(dialog).getByRole('button', { name: 'Create profile' }))
+    expect(
+      within(dialog).getByText('Use only letters, digits, “_”, “.” and “-”.'),
+    ).toBeInTheDocument()
+    expect(api.createEmbedProfile).not.toHaveBeenCalled()
+    await user.clear(within(dialog).getByRole('textbox', { name: 'Property key' }))
+    await user.type(within(dialog).getByRole('textbox', { name: 'Property key' }), 'customer_id')
+    await user.click(within(dialog).getByRole('radio', { name: 'Per visit' }))
+    await user.click(within(dialog).getByRole('checkbox', { name: 'Unusual days' }))
+    await user.click(within(dialog).getByRole('checkbox', { name: 'Commerce data' }))
+    await user.click(within(dialog).getByRole('button', { name: 'Create profile' }))
+    await waitFor(() =>
+      expect(api.createEmbedProfile).toHaveBeenCalledWith(7, {
+        name: 'Portal',
+        site_ids: [4],
+        filter_dimension: 'visit_props.srv_customer_id',
+        tools: ['query', 'get_timeseries'],
+        classes: ['aggregate', 'commerce'],
+        ttl_minutes: 15,
+        quota_per_min: 20,
+      }),
+    )
+  })
+
+  it('disables a profile with exactly {enabled: false}', async () => {
+    vi.mocked(api.updateEmbedProfile).mockResolvedValue({ ...profile, enabled: false })
+    renderUI(<AiAccessPane />, seed([profile]))
+    const user = userEvent.setup()
+    await user.click(await screen.findByRole('button', { name: /^Actions for Portal/ }))
+    await user.click(await screen.findByRole('menuitem', { name: 'Disable…' }))
+    const dialog = await screen.findByRole('alertdialog', { name: 'Disable Portal?' })
+    await user.click(within(dialog).getByRole('button', { name: 'Disable' }))
+    await waitFor(() =>
+      expect(api.updateEmbedProfile).toHaveBeenCalledWith(7, 21, { enabled: false }),
+    )
   })
 })
 

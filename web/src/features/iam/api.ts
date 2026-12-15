@@ -314,6 +314,7 @@ export const PERMISSION_LABELS: Record<string, string> = {
   'annotations:write': t('Add annotations'),
   'alerts:write': t('Set up alerts and scheduled reports'),
   'ingest:write': t('Send server-side events'),
+  'embed:mint': t('Mint embed tokens for your app'),
   'privacy:gdpr': t('Find, export and delete a visitor’s data (GDPR)'),
 }
 
@@ -376,6 +377,13 @@ export const TOKEN_SCOPES = [
     description: t('Tracking settings and exclusions.'),
   },
   { scope: 'members:read', label: t('Read members'), description: t('Members and their roles.') },
+  // Service tokens only: the API refuses embed:mint on personal tokens.
+  {
+    scope: 'embed:mint',
+    label: t('Mint embed tokens'),
+    description: t('For your app’s backend: short-lived tokens of its embed profiles.'),
+    service: true,
+  },
 ] as const
 
 // ── Organization: members, invitations, service accounts, tokens, policies ───────────────────
@@ -595,6 +603,33 @@ export const setWriteWithoutConfirmation = (org: number, id: number, enabled: bo
 
 export const revokeAllAIAccess = (org: number) =>
   withReauth(() => unwrap(api.POST('/api/v1/orgs/{org_id}/ai-access/revoke-all', path(org))))
+
+// ── Embed profiles (ai:configure): what the embed tokens an app's backend mints may do ─────────
+
+export type EmbedProfile = S['EmbedProfile']
+export type EmbedProfileFields = S['EmbedProfileFields']
+
+export const useEmbedProfiles = (org?: number, enabled = true) =>
+  useQuery({
+    queryKey: ['org', org, 'embed-profiles'],
+    queryFn: () => unwrap(api.GET('/api/v1/orgs/{org_id}/embed-profiles', path(org as number))),
+    select: (d) => d.profiles,
+    enabled: org !== undefined && enabled,
+  })
+
+export const createEmbedProfile = (org: number, body: EmbedProfileFields) =>
+  withReauth(() => unwrap(api.POST('/api/v1/orgs/{org_id}/embed-profiles', { ...path(org), body })))
+
+/** Fresh sign-in, except exactly {enabled: false}: disabling stops every token of the profile at once. */
+export const updateEmbedProfile = (org: number, id: number, body: EmbedProfileFields) =>
+  withReauth(() =>
+    unwrap(
+      api.PATCH('/api/v1/orgs/{org_id}/embed-profiles/{id}', {
+        params: { path: { org_id: org, id } },
+        body,
+      }),
+    ),
+  )
 
 // ── Audit log (audit:read) ───────────────────────────────────────────────────────────────────
 

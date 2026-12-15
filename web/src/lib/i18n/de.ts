@@ -2300,8 +2300,8 @@ export const de: Catalog = {
   'signing secret': 'Signatur-Secret',
   'Webhooks to “{name}” are signed with this secret from now on.':
     'Webhooks an „{name}“ werden ab jetzt mit diesem Secret signiert.',
-  'Verify the adnek-Signature header with it (docs/api-and-mcp.md).':
-    'Damit den Header adnek-Signature prüfen (docs/api-and-mcp.md).',
+  'Verify the adnek-Signature header with it.':
+    'Damit den Header adnek-Signature prüfen.',
   '{used_by} alert stops posting to it.': '{used_by} Alarm sendet nicht mehr dorthin.',
   '{used_by} alerts stop posting to it.': '{used_by} Alarme senden nicht mehr dorthin.',
   'No alert uses it.': 'Kein Alarm nutzt ihn.',
@@ -2311,8 +2311,8 @@ export const de: Catalog = {
   'Channel added': 'Kanal hinzugefügt',
   'Webhooks to “{name}” are signed with this secret.':
     'Webhooks an „{name}“ werden mit diesem Secret signiert.',
-  'Verify the adnek-Signature header: HMAC-SHA256 of “timestamp.body” (docs/api-and-mcp.md).':
-    'Header adnek-Signature prüfen: HMAC-SHA256 von „timestamp.body“ (docs/api-and-mcp.md).',
+  'Verify the adnek-Signature header: HMAC-SHA256 of “timestamp.body”.':
+    'Header adnek-Signature prüfen: HMAC-SHA256 von „timestamp.body“.',
   'Add a notification channel': 'Benachrichtigungskanal hinzufügen',
   'Alerts of any website or app in this organization can post to it.':
     'Alarme jeder Website und App dieser Organisation können hierhin senden.',
@@ -4547,6 +4547,50 @@ export const de: Catalog = {
     'Nur lesend: Berichte der Websites und Apps, die Sie wählen. Jederzeit unter KI-Zugriff widerrufbar.',
   'Revoke all': 'Alle widerrufen',
   'Revoke all AI access': 'Gesamten KI-Zugriff widerrufen',
+  '{count} calls/min per user': {
+    one: '{count} Aufruf/Min. pro Nutzer',
+    other: '{count} Aufrufe/Min. pro Nutzer',
+  },
+  '{count} minutes': { one: '{count} Minute', other: '{count} Minuten' },
+  'A custom property whose key starts with srv_. adnek accepts it only from your backend with an ingest token, so visitors can’t fake it. Per visit uses the visit’s first value.':
+    'Eine benutzerdefinierte Eigenschaft, deren Schlüssel mit srv_ beginnt. adnek nimmt sie nur von Ihrem Backend mit einem Ingest-Token an, Besucher können sie also nicht fälschen. Pro Besuch zählt der erste Wert des Besuchs.',
+  'A profile lets your app’s backend mint short-lived tokens, so each of your users can ask AI about their own data only.':
+    'Mit einem Profil stellt das Backend Ihrer App kurzlebige Tokens aus, sodass jeder Ihrer Nutzer die KI nur zu seinen eigenen Daten fragen kann.',
+  'All tools': 'Alle Tools',
+  'Calls per minute per user': 'Aufrufe pro Minute und Nutzer',
+  'Choose at least one tool.': 'Wählen Sie mindestens ein Tool.',
+  'Create profile': 'Profil anlegen',
+  'Disable {name}?': '{name} deaktivieren?',
+  'Disable…': 'Deaktivieren …',
+  'Embed profiles': 'Embed-Profile',
+  'Embed profiles of the organization': 'Embed-Profile der Organisation',
+  'Enable {name}?': '{name} aktivieren?',
+  'Enable…': 'Aktivieren …',
+  'Enter the property key.': 'Geben Sie den Eigenschaftsschlüssel ein.',
+  'Filter dimension': 'Filterdimension',
+  'For your app’s backend: short-lived tokens of its embed profiles.':
+    'Für das Backend Ihrer App: kurzlebige Tokens seiner Embed-Profile.',
+  'Mint embed tokens': 'Embed-Tokens ausstellen',
+  'Mint embed tokens for your app': 'Embed-Tokens für die eigene App ausstellen',
+  'Name the profile, e.g. “Customer portal”.': 'Benennen Sie das Profil, z. B. „Kundenportal“.',
+  'New embed profile': 'Neues Embed-Profil',
+  'No embed profiles yet': 'Noch keine Embed-Profile',
+  'Per event': 'Pro Ereignis',
+  'Per visit': 'Pro Besuch',
+  'Shown in AI access and the audit log.': 'Erscheint in KI-Zugriff und im Audit-Log.',
+  'Time series': 'Zeitverlauf',
+  'Token lifetime in minutes': 'Token-Laufzeit in Minuten',
+  'Unusual days': 'Auffällige Tage',
+  'Use only letters, digits, “_”, “.” and “-”.':
+    'Nur Buchstaben, Ziffern, „_“, „.“ und „-“ verwenden.',
+  'Your app’s backend mints a short-lived token per user with this profile. Each token reads only the data of its user.':
+    'Das Backend Ihrer App stellt mit diesem Profil pro Nutzer ein kurzlebiges Token aus. Jedes Token liest nur die Daten seines Nutzers.',
+  'Your app’s backend mints the tokens with a service token that holds “Mint embed tokens”.':
+    'Das Backend Ihrer App stellt die Tokens mit einem Service-Token aus, das „Embed-Tokens ausstellen“ darf.',
+  'Your backend can mint tokens with it again. You’ll confirm it’s you first.':
+    'Ihr Backend kann damit wieder Tokens ausstellen. Sie bestätigen vorher, dass Sie es sind.',
+  'Your backend can’t mint tokens with it any more, and its tokens stop working on their next call. You can enable it again.':
+    'Ihr Backend kann damit keine Tokens mehr ausstellen, und seine Tokens funktionieren ab ihrem nächsten Aufruf nicht mehr. Sie können es wieder aktivieren.',
   'Skips confirmations': 'Überspringt Bestätigungen',
   'Require confirmations…': 'Bestätigungen verlangen …',
   'Skip confirmations…': 'Bestätigungen überspringen …',

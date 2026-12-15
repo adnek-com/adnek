@@ -74,6 +74,7 @@ func mcpOptions(cfg config.Config, pg *postgres.DB, chread *clickhouse.DB, eng *
 		SiteParallel: cfg.QueryConcurrencyPerOrg, // get_org_state, get_digest: no more sites at once than the org's query slots
 		// write tools (MCP concept §4.2, §6.7): the internal API they dispatch into, client_ref, approvals
 		API: writeAPI(cfg, pg, eng, cat, lim, id, reg, log, version), Writes: pg, Approvals: pg, ConfirmKey: confirmKey(cfg),
+		Embed: &iam.EmbedAuth{Key: embedKey(cfg), Profiles: pg, Tokens: id.svc}, // /mcp/embed
 	}, nil
 }
 
@@ -170,4 +171,16 @@ func (r requesters) Requester(ctx context.Context, orgID uint32, cred authz.Cred
 		return r.iam.TokenPrincipal(ctx, orgID, id)
 	}
 	return authz.Principal{}, iam.ErrUnauthenticated
+}
+
+// embedKey signs embed tokens (iam.MintEmbed): derived from ADNEK_SECRET_KEY, so the api role mints what every mcp
+// replica accepts; nil without a key (minting answers 503, /mcp/embed refuses every token).
+func embedKey(cfg config.Config) []byte {
+	key, err := cfg.Key()
+	if err != nil || key == nil {
+		return nil
+	}
+	m := hmac.New(sha256.New, key)
+	m.Write([]byte("adnek embed token v1"))
+	return m.Sum(nil)
 }

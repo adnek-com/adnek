@@ -33,7 +33,7 @@ func TestRegistry(t *testing.T) {
 		if !slices.Contains(classes, s.Class) || !slices.Contains(toolsets, s.Toolset) || s.Tier < T0 || s.Tier > T3 || s.Phase == "" {
 			t.Errorf("%s: class %q, toolset %q, tier %d, phase %q", s.Name, s.Class, s.Toolset, s.Tier, s.Phase)
 		}
-		if s.EmbedOK || s.Annotations.ReadOnlyHint && s.Tier != T0 || s.Tier == T3 { // no /mcp/embed yet; reads run directly
+		if s.EmbedOK && (s.write() || s.Class != ClassAggregate) || s.Annotations.ReadOnlyHint && s.Tier != T0 || s.Tier == T3 { // embed: aggregate reads only (embed_test.go); reads run directly
 			t.Errorf("%s: tier %d, embed %v", s.Name, s.Tier, s.EmbedOK)
 		}
 		// Every write tool goes through the write machinery (bindWrite: dispatch, tiers, dry_run, client_ref); propose

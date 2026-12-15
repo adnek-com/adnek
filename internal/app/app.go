@@ -380,6 +380,7 @@ func Run(ctx context.Context, cfg config.Config, version string) error {
 				Attribution: lim.Attribution(eng.Attribution), ChannelRules: pg, ChannelRulesChanged: eng.ForgetChannelRules,
 				Bots: lim.Bots(eng.Bots), AITraffic: lim.AITraffic(eng.AITraffic),
 				Approvals: pg, Requesters: requesters{iam: id.svc, oauth: id.oauth}, // approvals.go
+				EmbedProfiles: pg, EmbedKey: embedKey(cfg), // embed profiles and tokens (mcp.go)
 			})
 			if err := id.bootstrap(authz.System(ctx), cfg, log); err != nil {
 				return err
@@ -402,6 +403,7 @@ func Run(ctx context.Context, cfg config.Config, version string) error {
 			o.OAuth = challenger
 			mux.Handle("/mcp", mcpserver.Handler(o))
 			mux.Handle("/mcp/readonly", mcpserver.ReadOnlyHandler(o)) // read tools only, same tokens
+			mux.Handle("/mcp/embed", mcpserver.EmbedHandler(o))       // embed tokens (adke_) only
 		}
 	}
 	if cfg.HasRole(config.RoleWeb) {

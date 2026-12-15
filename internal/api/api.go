@@ -181,6 +181,10 @@ type Options struct {
 	// (approvals.go); nil: those endpoints answer 503.
 	Approvals  ApprovalStore
 	Requesters RequesterLoader
+	// EmbedProfiles keeps embed profiles, EmbedKey signs embed tokens (derived from ADNEK_SECRET_KEY; embed.go). nil:
+	// the profile endpoints answer 503; without a key minting does.
+	EmbedProfiles EmbedProfileStore
+	EmbedKey      []byte
 }
 
 // activityTTL bounds how stale first/last event times in site listings may be.
@@ -475,6 +479,7 @@ func Register(mux *http.ServeMux, o Options) huma.API {
 	registerBots(api, h)       // bots.go: Bots, AI traffic
 	registerFormsMedia(api, h) // formsmedia.go
 	registerApprovals(api, h)  // approvals.go: MCP approvals and agent proposals
+	registerEmbed(api, h)      // embed.go: embed profiles and embed tokens
 	return api
 }
 

@@ -1,0 +1,8 @@
+{
+  "description": "Server properties (srv_*, the trusted dimensions of embed profiles) are kept on events sent with an ingest token.",
+  "path": "/api/v1/ingest/events",
+  "headers": {"Authorization": "Bearer adks_50biN13DnTXTWWgg11QsjASUkmc5GyzRAlxneR34PNw4cQC74"},
+  "body": {"site": 1, "type": "event", "name": "report_viewed", "url": "https://shop.de/reports", "props": {"srv_customer_id": "c-42", "plan": "pro"}},
+  "status": 202,
+  "events": [{"props": {"srv_customer_id": "c-42", "plan": "pro"}}]
+}

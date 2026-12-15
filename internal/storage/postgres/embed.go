@@ -1,0 +1,101 @@
+package postgres
+
+import (
+	"context"
+	"errors"
+
+	"github.com/jackc/pgx/v5"
+
+	"github.com/adnek-com/adnek/internal/authz"
+	"github.com/adnek-com/adnek/internal/iam"
+)
+
+// Embed profiles (embed_profiles, migration 00116). The checks of iam.EmbedProfile.Validate are repeated as table
+// constraints, so no code path stores a profile with an untrusted dimension or the visitor class.
+
+const embedCols = `id, org_id, name, site_ids, filter_dimension, tools, classes, ttl_minutes, quota_per_min, enabled,
+	COALESCE(created_by, 0), created_at, updated_at`
+
+func scanEmbedProfile(row pgx.Row) (iam.EmbedProfile, error) {
+	var p iam.EmbedProfile
+	var org int32
+	var siteIDs []int32
+	err := row.Scan(&p.ID, &org, &p.Name, &siteIDs, &p.FilterDimension, &p.Tools, &p.Classes, &p.TTLMinutes, &p.QuotaPerMin,
+		&p.Enabled, &p.CreatedBy, &p.CreatedAt, &p.UpdatedAt)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return p, iam.ErrNotFound
+	}
+	p.OrgID = uint32(org)
+	for _, id := range siteIDs {
+		p.SiteIDs = append(p.SiteIDs, uint32(id))
+	}
+	return p, err
+}
+
+func int32s(ids []uint32) []int32 {
+	out := make([]int32, len(ids))
+	for i, id := range ids {
+		out[i] = int32(id)
+	}
+	return out
+}
+
+// EmbedProfile returns profile id of org (iam.ErrNotFound for unknown ids and other orgs).
+func (db *DB) EmbedProfile(ctx context.Context, orgID uint32, id int64) (iam.EmbedProfile, error) {
+	oid, err := orgID32(orgID)
+	if err != nil {
+		return iam.EmbedProfile{}, err
+	}
+	return scanEmbedProfile(db.Pool.QueryRow(authz.WithTenant(ctx, orgID),
+		`SELECT `+embedCols+` FROM embed_profiles WHERE org_id = $1 AND id = $2`, oid, id))
+}
+
+// ListEmbedProfiles lists org's profiles, oldest first.
+func (db *DB) ListEmbedProfiles(ctx context.Context, orgID uint32) ([]iam.EmbedProfile, error) {
+	oid, err := orgID32(orgID)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := db.Pool.Query(authz.WithTenant(ctx, orgID), `SELECT `+embedCols+` FROM embed_profiles WHERE org_id = $1 ORDER BY id`, oid)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []iam.EmbedProfile{}
+	for rows.Next() {
+		p, err := scanEmbedProfile(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, p)
+	}
+	return out, rows.Err()
+}
+
+// CreateEmbedProfile stores a validated profile and returns it with its id.
+func (db *DB) CreateEmbedProfile(ctx context.Context, p iam.EmbedProfile) (iam.EmbedProfile, error) {
+	oid, err := orgID32(p.OrgID)
+	if err != nil {
+		return p, err
+	}
+	var by *int64
+	if p.CreatedBy != 0 {
+		by = &p.CreatedBy
+	}
+	return scanEmbedProfile(db.Pool.QueryRow(authz.WithTenant(ctx, p.OrgID), `INSERT INTO embed_profiles
+	(org_id, name, site_ids, filter_dimension, tools, classes, ttl_minutes, quota_per_min, enabled, created_by)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING `+embedCols,
+		oid, p.Name, int32s(p.SiteIDs), p.FilterDimension, p.Tools, p.Classes, p.TTLMinutes, p.QuotaPerMin, p.Enabled, by))
+}
+
+// UpdateEmbedProfile replaces the settings of profile p.ID of p.OrgID (iam.ErrNotFound if there is none).
+func (db *DB) UpdateEmbedProfile(ctx context.Context, p iam.EmbedProfile) (iam.EmbedProfile, error) {
+	oid, err := orgID32(p.OrgID)
+	if err != nil {
+		return p, err
+	}
+	return scanEmbedProfile(db.Pool.QueryRow(authz.WithTenant(ctx, p.OrgID), `UPDATE embed_profiles SET name = $3, site_ids = $4,
+	filter_dimension = $5, tools = $6, classes = $7, ttl_minutes = $8, quota_per_min = $9, enabled = $10, updated_at = now()
+WHERE org_id = $1 AND id = $2 RETURNING `+embedCols,
+		oid, p.ID, p.Name, int32s(p.SiteIDs), p.FilterDimension, p.Tools, p.Classes, p.TTLMinutes, p.QuotaPerMin, p.Enabled))
+}

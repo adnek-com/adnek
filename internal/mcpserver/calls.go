@@ -144,6 +144,9 @@ func (t tools) toolCalled(ctx context.Context, ti *mcpauth.TokenInfo, name strin
 	if a := p.AgentAccount; a != nil && p.Kind == authz.KindServiceAccount { // set by VerifyToken for agent tokens
 		details["agent_id"], details["agent_group"] = p.ServiceAccountID, a.Group
 	}
+	if e, ok := ti.Extra[embedKey].(embedCall); ok { // embed.go: the profile and the subject as a keyed hash, never itself
+		details["embed_profile_id"], details["embed_subject"] = e.profile, e.subject
+	}
 	if s := specs[name]; s != nil {
 		// The classes the call read: the tool's own and those of the metrics and dimensions its queries compiled.
 		classes := []string{string(s.Class)}

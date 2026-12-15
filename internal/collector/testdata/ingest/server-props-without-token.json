@@ -1,0 +1,8 @@
+{
+  "description": "Server properties (srv_*) need an ingest token on the versioned endpoint: a key or no credential is a 400.",
+  "path": "/api/v1/ingest/events",
+  "query": "key=adkw_k2N9F7moE8Uo1Dia9UucHXV3EgiZRZMHwYacjbGVVeC0ujO4a",
+  "body": {"site": 1, "type": "event", "name": "report_viewed", "url": "https://shop.de/reports", "props": {"srv_customer_id": "c-7"}},
+  "status": 400,
+  "response": {"detail": "props starting with srv_ need an ingest token (Authorization: Bearer adks_…)"}
+}

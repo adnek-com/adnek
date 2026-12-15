@@ -509,6 +509,120 @@ it does not. A token used from outside the agent's allowed networks is refused w
 assigns a supervisor with *Assign a supervisor…*. A suspended token does not count as a wrong guess towards the limit
 of invalid tokens per address.
 
+### Embed adnek in your app
+
+The users of your own app can chat with *their* data, for example a merchant of your shop platform asking about their
+shop, through the language model your app already uses. adnek never sees your users: your backend asks adnek for a
+short-lived **embed token** (`adke_…`) per chat session, and your app's model calls `https://analytics.example.com/mcp/embed`
+with it. Every query of that token is filtered to one value of one dimension, the **subject** (for example your
+customer id), on the server, whatever the model asks for.
+
+1. **Send the subject from your backend.** The filter works on a *trusted dimension*: a custom property whose key
+   starts with `srv_` (`srv_customer_id`). adnek accepts these only on events sent to
+   `POST /api/v1/ingest/events` with an ingest token, a service token with `ingest:write`
+   ([server-side tracking](tracking/server-side.md#credentials)); the browser tracker, apps with a publishable key and
+   every other tracking endpoint cannot set them (`400` on `/api/v1/ingest/events`, dropped elsewhere), so a visitor can
+   never claim someone else's subject. Send the visitor's `ip` and `ua` along, so the event joins their visit:
+
+   ```sh
+   curl https://analytics.example.com/api/v1/ingest/events \
+     -H "Authorization: Bearer $ADNEK_INGEST_TOKEN" -H 'Content-Type: application/json' \
+     -d '{"site":1,"type":"event","name":"report_viewed","url":"https://app.example.com/reports",
+          "ip":"203.0.113.7","ua":"Mozilla/5.0 …","props":{"srv_customer_id":"c-42"}}'
+   ```
+
+   The profile filters on `props.srv_customer_id` (the actions that carry the property, and the visits that contain
+   one) or on `visit_props.srv_customer_id` (whole visits: every action of a visit in which your backend sent it). Events
+   stored before your adnek version accepted `srv_` properties only from backends may carry browser-sent ones; filter
+   on a key you start sending now.
+2. **Create an embed profile** (Settings › Security › AI access › *New embed profile*; owners and admins, with a fresh
+   sign-in): a name, the websites and apps (1-100), the filter dimension (`props.srv_…` or `visit_props.srv_…`; anything
+   else is refused), the tools (`query`, `get_timeseries`, `get_anomalies`; `compare` is `query` with `compare_from` and
+   `compare_to`), the data classes (aggregates always, commerce data such as revenue and orders optionally; visitor data
+   and error texts never), the token lifetime (default 15 minutes, at most 60) and the calls per minute per subject
+   (default 20). API: `GET` and `POST /api/v1/orgs/{org_id}/embed-profiles`, `PATCH …/{id}` (`ai:configure`; every change
+   in a browser session with a fresh sign-in, except `{"enabled": false}`), audited as `embed_profile.created` and
+   `embed_profile.changed`.
+3. **Create a service token with `embed:mint`** for your backend (Settings › Organization › Service accounts; the
+   account's role must cover the profile's websites and apps). Only service tokens can hold it: personal tokens, OAuth
+   apps and agents cannot.
+4. **Mint a token per chat session** in your backend, for the signed-in user: `POST /api/v1/embed-tokens` with the
+   profile and the subject, nothing else (any other field is `422`). Everything else comes from the profile, so a leaked
+   mint token cannot mint wider tokens. A subject is 1-128 letters, digits and `. _ : @ -`. At most 300 tokens per minute
+   per service token (`429` with `Retry-After`); each is audited as `embed_token.minted` with a keyed hash of the
+   subject.
+
+   ```js
+   // Node.js (18+), in your backend
+   export async function adnekEmbedToken(customerId) {
+     const res = await fetch('https://analytics.example.com/api/v1/embed-tokens', {
+       method: 'POST',
+       headers: { Authorization: `Bearer ${process.env.ADNEK_MINT_TOKEN}`, 'Content-Type': 'application/json' },
+       body: JSON.stringify({ profile_id: 3, subject: customerId }),
+     })
+     if (!res.ok) throw new Error(`adnek embed token: ${res.status}`)
+     return res.json() // { token: "adke_…", expires_at, mcp_url }
+   }
+   ```
+
+   ```go
+   // Go, in your backend
+   func adnekEmbedToken(ctx context.Context, customerID string) (string, error) {
+   	body, _ := json.Marshal(map[string]any{"profile_id": 3, "subject": customerID})
+   	req, err := http.NewRequestWithContext(ctx, http.MethodPost, "https://analytics.example.com/api/v1/embed-tokens", bytes.NewReader(body))
+   	if err != nil {
+   		return "", err
+   	}
+   	req.Header.Set("Authorization", "Bearer "+os.Getenv("ADNEK_MINT_TOKEN"))
+   	req.Header.Set("Content-Type", "application/json")
+   	res, err := http.DefaultClient.Do(req)
+   	if err != nil {
+   		return "", err
+   	}
+   	defer res.Body.Close()
+   	if res.StatusCode != http.StatusCreated {
+   		return "", fmt.Errorf("adnek embed token: %s", res.Status)
+   	}
+   	var out struct {
+   		Token string `json:"token"`
+   	}
+   	if err := json.NewDecoder(res.Body).Decode(&out); err != nil {
+   		return "", err
+   	}
+   	return out.Token, nil
+   }
+   ```
+
+5. **Give the token to your app's model** as the MCP server's bearer token, for example with the OpenAI Responses API:
+
+   ```json
+   {"tools": [{"type": "mcp", "server_label": "analytics", "server_url": "https://analytics.example.com/mcp/embed",
+               "headers": {"Authorization": "Bearer adke_…"}, "require_approval": "never"}],
+    "input": "How many visits did my shop get last week compared to the week before?"}
+   ```
+
+   Keep the token in your backend and the model's tool configuration, never in the user's browser, and mint a new one
+   when it expires.
+
+On `/mcp/embed`:
+
+- only embed tokens work, and embed tokens work nowhere else (`/mcp`, `/mcp/readonly` and the REST API answer `401`);
+- `tools/list` holds only the profile's tools. The websites and apps come from the token: leave out `site_ids` and
+  `site_id` (they default to the profile's; a profile with several needs `site_id` on `get_timeseries` and
+  `get_anomalies`), and any other site is `not found`;
+- every query, its comparison period and the baseline weeks of `get_anomalies` are filtered to the subject: a filter or
+  breakdown on the dimension in the arguments is added to it, never instead of it, so another subject's data stays out
+  of reach. Visitor-level fields and the denied data classes are refused;
+- each subject has its own calls per minute; a call over it is refused with the time to wait;
+- the token acts with the rights of the service token that minted it, narrowed to the profile as it is at the time of
+  each call: disabling the profile, removing a tool, a class or a site from it, or revoking the minting token takes
+  effect on the next call. Turning MCP off for the organization stops embed tokens too;
+- every call writes `mcp.tool_called` with credential type `embed`, the minting token as credential, `embed_profile_id`
+  and `embed_subject`, a keyed hash of the subject (never the subject).
+
+Embed tokens are signed with a key derived from `ADNEK_SECRET_KEY`; without it minting answers `503`
+([configuration](configuration.md#without-a-secret-key)).
+
 ## Command-line client (`adnek` CLI)
 
 The `adnek` binary is also a client for the REST API of any instance: no database access, just a URL and a token

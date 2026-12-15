@@ -59,7 +59,7 @@ type ToolSpec struct {
 	// Annotations are hints for the client's UI, never a security boundary (the org's MCP scope ceiling and the role
 	// decide, through Perm). ReadOnlyHint false makes a write tool: its arguments are logged, redacted (Redact).
 	Annotations mcp.ToolAnnotations
-	EmbedOK     bool   // may be offered on /mcp/embed (P3); false for every tool until row filters exist
+	EmbedOK     bool   // offered on /mcp/embed (embed.go): only tools whose queries all run through Engine.Run (row filter)
 	Phase       string // concept phase that shipped the tool
 	// Untrusted are the result paths that carry text sent by visitors (or written by org members): the result gets
 	// the marked untrusted-data block with these as _meta io.adnek/untrusted_columns. A path names a field anywhere
@@ -137,7 +137,7 @@ var registry = []*ToolSpec{
 		Class: ClassAggregate, Toolset: ToolsetReporting, Annotations: readOnly,
 		Trusted: []string{"metrics", "dimensions"}, bind: bind(tools.getCatalog)},
 	{Name: "query", Title: "Query analytics", Description: queryDescription, Perm: authz.StatsRead,
-		Class: ClassAggregate, Toolset: ToolsetReporting, Annotations: readOnly,
+		Class: ClassAggregate, Toolset: ToolsetReporting, Annotations: readOnly, EmbedOK: true,
 		// Rows are untyped ([][]any): the handler marks every string column of the query itself.
 		Trusted: []string{"columns", "rows", "totals", "comparison", "next_cursor"}, bind: bind(tools.query)},
 	{Name: "get_realtime", Title: "Get realtime activity", Description: realtimeDescription, Perm: authz.StatsRead,
@@ -285,11 +285,11 @@ var registry = []*ToolSpec{
 		Untrusted: []string{"plans.plan"}, Trusted: []string{"currency", "totals.plan"}, // empty in totals
 		Offered: func(o Options) bool { return o.Subscriptions != nil }, bind: bind(tools.getSubscriptions)},
 	{Name: "get_timeseries", Title: "Time series with comparison", Description: timeseriesDescription, Perm: authz.StatsRead,
-		Class: ClassAggregate, Toolset: ToolsetInsights, Annotations: readOnly,
+		Class: ClassAggregate, Toolset: ToolsetInsights, Annotations: readOnly, EmbedOK: true,
 		Trusted: []string{"interval", "from", "to", "compare_from", "compare_to", "points", "totals", "previous_totals", "note"},
 		bind:    bind(tools.getTimeseries)},
 	{Name: "get_anomalies", Title: "Find unusual days", Description: anomaliesDescription, Perm: authz.StatsRead,
-		Class: ClassAggregate, Toolset: ToolsetInsights, Annotations: readOnly,
+		Class: ClassAggregate, Toolset: ToolsetInsights, Annotations: readOnly, EmbedOK: true,
 		Trusted: []string{"from", "to", "anomalies"}, bind: bind(tools.getAnomalies)},
 	{Name: "get_forecast", Title: "Forecast a metric", Description: forecastDescription, Perm: authz.StatsRead,
 		Class: ClassAggregate, Toolset: ToolsetInsights, Annotations: readOnly,

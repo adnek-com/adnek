@@ -102,6 +102,7 @@ var readExcluded = map[string]string{
 	"GET /api/v1/orgs/{org_id}/sso":                           "IAM: SSO configuration",
 	"GET /api/v1/orgs/{org_id}/tokens":                        "credentials: organization tokens",
 	"GET /api/v1/orgs/{org_id}/oauth-grants":                  "credentials: connected apps of the organization",
+	"GET /api/v1/orgs/{org_id}/embed-profiles":                "credentials: what embed tokens may do (MCP concept §9: never over MCP)",
 	"GET /api/v1/orgs/{id}/notification-channels":             "notification channel endpoints (Slack, Teams, webhook hosts)",
 	"GET /api/v1/orgs/{id}/notification-recipients":           "member email addresses (recipient picker)",
 	"GET /api/v1/orgs/{id}/deliveries":                        "delivery log with recipient addresses and error texts",

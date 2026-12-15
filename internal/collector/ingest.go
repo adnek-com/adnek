@@ -46,6 +46,9 @@ var envRe = regexp.MustCompile(`^[a-z0-9_-]{1,32}$`)
 // errOverride is the 400 for visitor overrides without an ingest token on the versioned endpoint.
 var errOverride = errors.New("ip, ua, dnt and route need an ingest token (Authorization: Bearer adks_…)")
 
+// errServerProp is the 400 for server properties (srv_*) without an ingest token on the versioned endpoint.
+var errServerProp = errors.New("props starting with " + iam.TrustedDimensionPrefix + " need an ingest token (Authorization: Bearer adks_…)")
+
 // ingestToken resolves the request's bearer token. ok is false for anything but an active service token with
 // ingest:write on at least one site (malformed, unknown, revoked, expired, without ingest:write, or a key).
 func (c *Collector) ingestToken(r *http.Request) (sites.IngestToken, bool) {
@@ -93,6 +96,16 @@ func (c *Collector) validateCred(ctx context.Context, site sites.Site, p *payloa
 			return errOverride
 		}
 		p.IP, p.UA, p.DNT, p.Route = "", "", false, ""
+	}
+	// Server properties (srv_*) are trusted: embed profiles filter on them (iam.TrustedDimension), so a browser, an app
+	// or a Matomo tracker can never set one.
+	for k := range p.Props {
+		if strings.HasPrefix(k, iam.TrustedDimensionPrefix) {
+			if p.v1 {
+				return errServerProp
+			}
+			delete(p.Props, k)
+		}
 	}
 	if p.Key == "" {
 		return nil

@@ -147,6 +147,7 @@ export function TokenForm({
   create,
   step = 1,
   stepCount = 2,
+  service = false,
 }: {
   title: string
   description?: string
@@ -155,12 +156,16 @@ export function TokenForm({
   create: (org: number, item: NewToken) => Promise<void>
   step?: number
   stepCount?: number
+  /** A service token: also offers the service-only scopes (embed:mint). */
+  service?: boolean
 }) {
   const id = useId()
   const sites = useSites()
   const [orgId, setOrgId] = useState(orgs[0]?.id ?? 0)
   const org = orgs.find((o) => o.id === orgId) ?? orgs[0]
-  const offered = TOKEN_SCOPES.filter((s) => org && holds(org.perms, s.scope))
+  const offered = TOKEN_SCOPES.filter(
+    (s) => (service || !('service' in s)) && org && holds(org.perms, s.scope),
+  )
   const [name, setName] = useState('')
   const [scopes, setScopes] = useState<string[]>(() =>
     offered.some((s) => s.scope === 'stats:read') ? ['stats:read'] : [],

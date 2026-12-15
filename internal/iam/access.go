@@ -433,6 +433,9 @@ func (s *Service) tokenSpec(ctx context.Context, in *TokenRequest, perms []authz
 		if kind == agentToken && !authz.Covers(authz.MCPCeilingAreas, sc) {
 			return nil, fmt.Errorf("%w: agents use MCP only; scope %s is not available to them", ErrInvalidInput, sc)
 		}
+		if kind == personalToken && sc == authz.EmbedMint { // an app's backend mints, never a person (embed.go)
+			return nil, fmt.Errorf("%w: %s is for service tokens only", ErrInvalidInput, sc)
+		}
 		if !authz.HeldBy(perms, sc) {
 			return nil, fmt.Errorf("%w: scope %s exceeds the owner's permissions", ErrForbidden, sc)
 		}

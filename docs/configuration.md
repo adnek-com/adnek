@@ -156,6 +156,8 @@ adnek starts without `ADNEK_SECRET_KEY` (and without `ADNEK_PSEUDONYM_KEY`), but
 - **The raw data export** to a bucket is unavailable (its secret access key is stored encrypted); the raw events API
   works.
 - **Authenticator apps (TOTP) and passkeys** are off. Password sign-in works.
+- **Embed tokens** ([embed adnek in your app](api-and-mcp.md#embed-adnek-in-your-app)) cannot be minted (503), as
+  they are signed with a key derived from it; embed profiles can still be set up.
 - **Links to visits and visitors** stop working after every restart (their key is random per process), and audit
   log id hashes cannot be compared across restarts, so GDPR lookups do not find older audit rows.
 

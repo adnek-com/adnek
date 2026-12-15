@@ -73,7 +73,7 @@ func warnWithoutSecretKey(cfg config.Config, log *slog.Logger) {
 		return
 	}
 	off := []string{"single sign-on (503)", "notification channels (Slack, Teams, webhooks)",
-		"authenticator apps (TOTP)", "passkeys"}
+		"authenticator apps (TOTP)", "passkeys", "embed tokens (503)"}
 	if cfg.PseudonymKey == "" { // the pseudonym key falls back to the secret key
 		off = append(off, "user ids (dropped by the collector, adnek_collector_dropped_total{reason=\"user_id_no_key\"})",
 			"links to visits and visitors after a restart", "audit id hashes across restarts")

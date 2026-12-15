@@ -9,6 +9,18 @@ breaking changes; they are listed under **Changed** or **Removed** with what to 
 
 ### Added
 
+- **Embed adnek in your app** ([docs/api-and-mcp.md](docs/api-and-mcp.md#embed-adnek-in-your-app)): the users of your
+  app chat with their own data through your app's language model. Owners and admins define **embed profiles**
+  (Settings › Security › AI access; `GET`/`POST /api/v1/orgs/{org_id}/embed-profiles`, `PATCH …/{id}`, fresh sign-in;
+  Postgres migration 00116): websites and apps, a trusted filter dimension (`props.srv_<key>` or
+  `visit_props.srv_<key>`), the tools `query`, `get_timeseries` and `get_anomalies`, aggregates and optionally commerce
+  data (never visitor data or error texts), a token lifetime of 15 minutes by default (at most 60) and calls per minute
+  per subject. A service token with the new permission `embed:mint` (service tokens only) mints a signed token
+  (`adke_…`) per chat session with `POST /api/v1/embed-tokens {profile_id, subject}`; only the subject is chosen, the
+  rest comes from the profile. The new MCP endpoint `/mcp/embed` accepts only these tokens and pins every query,
+  comparison and anomaly baseline to the subject; disabling the profile or revoking the minting token stops its tokens
+  at once. Audited as `embed_profile.created`, `embed_profile.changed`, `embed_token.minted` and `mcp.tool_called` with
+  a keyed hash of the subject.
 - **SDK versions**: every event stores the tracker or SDK that sent it as `<name>/<version>` (ClickHouse migration
   00033, column `sdk`): the browser tracker now sends `sdk` (`web/<version>`, about 10–30 B more per request; the
   `adnek.js` budget is 3632 B; `@adnek/errors` reports through it), `@adnek/node` sends `node/<version>`, app SDKs
@@ -411,6 +423,10 @@ breaking changes; they are listed under **Changed** or **Removed** with what to 
 
 ### Changed
 
+- **Server properties** (breaking for custom properties whose key starts with `srv_`): only events sent with an ingest
+  token may carry them, as embed profiles filter on them; `POST /api/v1/ingest/events` answers `400` for them with a
+  publishable key or without a credential, and the other tracking endpoints drop them
+  ([docs/tracking/server-side.md](docs/tracking/server-side.md#credentials)). Rename such keys.
 - **Agents are Viewer or Analyst**: the API no longer creates or changes an agent service account to the Member role
   (`422`), as the wizard and the docs already said; an agent's websites and apps come from its token's `site_ids`.
   Existing Member agents keep working until their role is changed.

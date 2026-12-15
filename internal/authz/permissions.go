@@ -43,6 +43,8 @@ const (
 	AlertsWrite           Permission = "alerts:write"
 	IngestWrite           Permission = "ingest:write"
 	PrivacyGDPR           Permission = "privacy:gdpr"
+	// EmbedMint lets a service token mint embed tokens (adke_) for the embed profiles of a site (MCP concept §6.6).
+	EmbedMint Permission = "embed:mint"
 )
 
 // ConfigWrite is a bundle scope (§3.3 rule 1), not a role permission.
@@ -147,6 +149,7 @@ var matrix = []row{
 	{AlertsWrite, LevelSite, [9]cell{yes, yes, yes, no, no, no, yes, yes, no}, false, true},
 	{IngestWrite, LevelSite, [9]cell{yes, yes, no, no, no, no, yes, no, no}, false, false},
 	{PrivacyGDPR, LevelSite, [9]cell{yes, yes, no, no, no, no, no, no, no}, false, false},
+	{EmbedMint, LevelSite, [9]cell{yes, yes, no, no, no, no, yes, no, no}, false, false}, // service tokens only (iam, api)
 }
 
 func lookup(p Permission) (row, bool) {

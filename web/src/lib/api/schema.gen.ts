@@ -491,6 +491,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/embed-tokens": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Mint an embed token
+         * @description For an app's backend, once per chat session of one of its users: a service token (adks_…) holding embed:mint on every site of the profile mints a short-lived token (adke_…) for /mcp/embed. You choose only the subject; sites, the filter dimension, tools, data classes, lifetime and quota come from the profile, so a leaked service token cannot mint wider tokens. At most 300 tokens per minute per service token. Audited as embed_token.minted with a keyed hash of the subject.
+         */
+        post: operations["mintEmbedToken"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/ingest/events": {
         parameters: {
             query?: never;
@@ -1463,6 +1483,50 @@ export interface paths {
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orgs/{org_id}/embed-profiles": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List embed profiles
+         * @description What the embed tokens of the organization may do: sites, the trusted filter dimension, tools, data classes, lifetime and quota.
+         */
+        get: operations["listEmbedProfiles"];
+        put?: never;
+        /**
+         * Create an embed profile
+         * @description Owners and admins, in a browser session with a fresh sign-in. The filter dimension must be trusted (props.srv_<key> or visit_props.srv_<key>), the classes never include visitor or error_text. Audited as embed_profile.created.
+         */
+        post: operations["createEmbedProfile"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orgs/{org_id}/embed-profiles/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Change, disable or enable an embed profile
+         * @description Fields left out stay. Changes apply to the profile's tokens from their next call (they are narrowed to the profile as it is then). Every change needs a browser session with a fresh sign-in, except only disabling (`{"enabled": false}`), which stops every token of the profile at once. Audited as embed_profile.changed.
+         */
+        patch: operations["updateEmbedProfile"];
         trace?: never;
     };
     "/api/v1/orgs/{org_id}/invitations": {
@@ -4575,6 +4639,67 @@ export interface components {
         EmailInputBody: {
             email: string;
         };
+        EmbedProfile: {
+            /** @description Allowed data classes: aggregate (always) and commerce. */
+            classes: string[];
+            /** Format: date-time */
+            created_at: string;
+            /** Format: int64 */
+            created_by?: number;
+            /** @description Off: no token is minted and every token of the profile is refused at once. */
+            enabled: boolean;
+            /** @description The trusted dimension every query is filtered on, equal to the token's subject: props.srv_<key> or visit_props.srv_<key> (custom properties only a backend can send). */
+            filter_dimension: string;
+            /** Format: int64 */
+            id: number;
+            /** @description Shown in AI access and the audit log. */
+            name: string;
+            /** Format: int32 */
+            org_id: number;
+            /**
+             * Format: int64
+             * @description Tool calls per minute per subject, 1-600.
+             */
+            quota_per_min: number;
+            /** @description The websites and apps its tokens may read (1-100). */
+            site_ids: number[];
+            /** @description Allowed MCP tools: query, get_timeseries, get_anomalies. */
+            tools: string[];
+            /**
+             * Format: int64
+             * @description Lifetime of its tokens in minutes, 1-60.
+             */
+            ttl_minutes: number;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        EmbedProfileFields: {
+            /** @description Allowed data classes: aggregate (always) and commerce; never visitor or error_text. */
+            classes?: string[] | null;
+            /** @description Off: no token is minted and every token of the profile is refused at once (default on). */
+            enabled?: boolean;
+            /** @description The trusted dimension every query is filtered on, equal to the token's subject: props.srv_<key> or visit_props.srv_<key>. Only events sent with an ingest token carry srv_ properties. */
+            filter_dimension?: string;
+            /** @description Shown in AI access and the audit log. */
+            name?: string;
+            /**
+             * Format: int64
+             * @description Tool calls per minute per subject, 1-600 (default 20).
+             */
+            quota_per_min?: number;
+            /** @description The websites and apps its tokens may read (1-100; no groups). */
+            site_ids?: number[] | null;
+            /** @description Allowed MCP tools (query, get_timeseries, get_anomalies); default all. */
+            tools?: string[] | null;
+            /**
+             * Format: int64
+             * @description Lifetime of its tokens in minutes, 1-60 (default 15).
+             */
+            ttl_minutes?: number;
+        };
+        EmbedProfilesOutputBody: {
+            profiles: components["schemas"]["EmbedProfile"][];
+        };
         ErrorDetail: {
             /** @description Where the error occurred, e.g. 'body.items[3].tags' or 'path.thing-id' */
             location?: string;
@@ -5922,6 +6047,23 @@ export interface components {
              * @enum {string}
              */
             unit: "count" | "ratio" | "percent" | "seconds" | "milliseconds" | "currency";
+        };
+        MintEmbedTokenInputBody: {
+            /**
+             * Format: int64
+             * @description The embed profile (Settings › Security › AI access).
+             */
+            profile_id: number;
+            /** @description Whose data the token reads: the value of the profile's filter dimension, e.g. your customer id. 1-128 letters, digits and . _ : @ -. */
+            subject: string;
+        };
+        MintEmbedTokenOutputBody: {
+            /** Format: date-time */
+            expires_at: string;
+            /** @description The MCP endpoint that accepts it (/mcp/embed). */
+            mcp_url: string;
+            /** @description The embed token (adke_…): Authorization: Bearer for the MCP endpoint, for this subject only. */
+            token: string;
         };
         Mover: {
             /**
@@ -9416,6 +9558,39 @@ export interface operations {
             };
         };
     };
+    mintEmbedToken: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MintEmbedTokenInputBody"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MintEmbedTokenOutputBody"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
     ingestEvents: {
         parameters: {
             query?: never;
@@ -11754,6 +11929,108 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["OrgDomain"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    listEmbedProfiles: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EmbedProfilesOutputBody"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    createEmbedProfile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EmbedProfileFields"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EmbedProfile"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    updateEmbedProfile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org_id: number;
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EmbedProfileFields"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EmbedProfile"];
                 };
             };
             /** @description Error */

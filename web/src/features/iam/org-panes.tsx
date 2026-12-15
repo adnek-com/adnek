@@ -1700,6 +1700,7 @@ function CreateServiceAccountDialog({
             />
           ) : sa ? (
             <TokenForm
+              service
               step={2}
               stepCount={3}
               title={t('Create a token for {name}', { name: sa.name })}
@@ -1941,6 +1942,7 @@ function ServiceAccountSheet({
             </>
           ) : mode === 'token' ? (
             <TokenForm
+              service
               title={t('New token for {name}', { name: sa.name })}
               description={t('A service token (adks_) acts as this service account.')}
               orgs={[
