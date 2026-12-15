@@ -203,7 +203,7 @@ const AttentionOnly = createContext(false)
 
 /**
  * /settings at every width (settings.md §3 T1, v3 D4): "Needs attention" (only ⚠/✕ rows; absent
- * when there are none), then one card per scope in two stacks: site + You | org + Instance + adnek.
+ * when there are none), then one card per scope in one stack: site, org, You.
  */
 export function SettingsOverviewPage() {
   const site = useCurrentSite()
@@ -237,7 +237,13 @@ export function SettingsOverviewPage() {
     return (
       g &&
       rows.length > 0 && (
-        <OverviewGroup key={g.id} name={g.label} context={context[g.id]}>
+        // A card whose rows all moved to Needs attention would hold only its context line: hidden.
+        <OverviewGroup
+          key={g.id}
+          name={g.label}
+          context={context[g.id]}
+          className="hidden has-[li]:block"
+        >
           {rows.map((p) => (
             <PaneRow key={p.id} pane={p} access={access} site={site} />
           ))}
@@ -268,8 +274,7 @@ export function SettingsOverviewPage() {
           </OverviewGroup>
         </AttentionOnly.Provider>
       }
-      left={[card('site')]}
-      right={[card('org'), card('you')]}
+      cards={[card('site'), card('org'), card('you')]}
     />
   )
 }

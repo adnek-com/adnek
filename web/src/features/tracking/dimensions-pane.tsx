@@ -42,13 +42,8 @@ type Opened = number | 'new' | null
  */
 export function DimensionsPane() {
   const site = useCurrentSite()
-  if (!site) {
-    return (
-      <CollectionPage title={t('Custom dimensions')}>
-        <EmptyState title={t('No websites or apps yet')} />
-      </CollectionPage>
-    )
-  }
+  // No website or app: the settings shell shows the shared state instead.
+  if (!site) return null
   return <Dimensions key={site.id} site={site} />
 }
 

@@ -1,5 +1,5 @@
 import { Link, useNavigate } from '@tanstack/react-router'
-import { AlertCircle, Check, Copy, Plus } from 'lucide-react'
+import { AlertCircle, Check, Copy } from 'lucide-react'
 import { cloneElement, type ReactElement, useEffect, useId, useState } from 'react'
 import {
   Aside,
@@ -14,9 +14,8 @@ import {
 } from '@/components/settings/page'
 import { GroupSaveActions, useDirtyGroup } from '@/components/settings/save-bar'
 import { Banner } from '@/components/ui/banner'
-import { Button, IconButton } from '@/components/ui/button'
+import { IconButton } from '@/components/ui/button'
 import { Combobox } from '@/components/ui/combobox'
-import { EmptyState } from '@/components/ui/empty-state'
 import { Input } from '@/components/ui/input'
 import { toast } from '@/components/ui/toast'
 import { Tooltip } from '@/components/ui/tooltip'
@@ -25,7 +24,7 @@ import { ConfirmDialog, SwitchRow } from '@/features/iam/common'
 import { trackingFact } from '@/features/settings/overview'
 import { useCurrentSite, usePaneAccess } from '@/features/settings/panes'
 import { GroupGeneralPane } from '@/features/sites/group'
-import { ApiError, type Site, useSiteDetail, useSites, useStats } from '@/lib/api/client'
+import { ApiError, type Site, useSiteDetail, useStats } from '@/lib/api/client'
 import { periods, ymd } from '@/lib/dates'
 import { isAppSite, siteKind } from '@/lib/features'
 import { formatCount, formatDayRange, formatRelativeTime, MISSING } from '@/lib/format'
@@ -54,7 +53,6 @@ export function useMayManage(perm: string): boolean {
  */
 export function GeneralPane() {
   const current = useCurrentSite()
-  const sites = useSites()
   const detail = useSiteDetail(current?.id)
   const navigate = useNavigate()
   const [deleted, setDeleted] = useState(false)
@@ -65,9 +63,8 @@ export function GeneralPane() {
     return () => clearTimeout(item)
   }, [deleted, navigate])
   const site = detail.data ?? current
-  if (!site || deleted) {
-    return <FormPage title={t('General')}>{!sites.isPending && !deleted && <NoSites />}</FormPage>
-  }
+  // No website or app: the settings shell shows the shared state instead.
+  if (!site || deleted) return null
   if (site.kind === 'group') {
     return <GroupEditor key={site.id} site={site} onDeleted={() => setDeleted(true)} />
   }
@@ -85,24 +82,6 @@ function GroupEditor({ site, onDeleted }: { site: Site; onDeleted: () => void })
       canManage={canManage}
       danger={canManage && canDelete && <Danger site={site} onDeleted={onDeleted} />}
     />
-  )
-}
-
-function NoSites() {
-  const navigate = useNavigate()
-  return (
-    <EmptyState
-      size="page"
-      title={t('No websites or apps yet')}
-      action={
-        <Button onClick={() => navigate({ to: '/sites/new' })}>
-          <Plus aria-hidden="true" />
-          {t('Add website')}
-        </Button>
-      }
-    >
-      {t('Add a website or app to set its name and time zone.')}
-    </EmptyState>
   )
 }
 

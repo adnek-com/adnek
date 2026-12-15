@@ -111,13 +111,8 @@ export const keyDisplay = (k: Pick<SiteKey, 'last4'>) => `adkw_…${k.last4}`
  */
 export function KeysPane() {
   const site = useCurrentSite()
-  if (!site) {
-    return (
-      <CollectionPage title={t('Publishable keys')}>
-        <EmptyState title={t('No websites or apps yet')} />
-      </CollectionPage>
-    )
-  }
+  // No website or app: the settings shell shows the shared state instead.
+  if (!site) return null
   return <Keys key={site.id} site={site} />
 }
 

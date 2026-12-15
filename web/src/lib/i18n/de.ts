@@ -818,7 +818,6 @@ export const de: Catalog = {
   Active: 'Aktiv',
   'Role changes apply immediately and can be undone for 10 seconds. Disabling or removing a person signs them out everywhere.':
     'Rollenänderungen gelten sofort und lassen sich 10 Sekunden lang rückgängig machen. Deaktivieren oder Entfernen meldet die Person überall ab.',
-  'Members of {name}': 'Mitglieder von {name}',
   'Couldn’t load members. {errorText}': 'Mitglieder konnten nicht geladen werden. {errorText}',
   'No open invitations.': 'Keine offenen Einladungen.',
   'No one matches.': 'Niemand passt.',
@@ -1385,8 +1384,10 @@ export const de: Catalog = {
   '· snippet': '· Snippet',
   'in the last 30 days — turn it on?': 'in den letzten 30 Tagen – einschalten?',
   'Kind of website': 'Art der Website',
-  'Add a website or app to set its name and time zone.':
-    'Website oder App hinzufügen, um Name und Zeitzone festzulegen.',
+  Installation: 'Installation',
+  Rules: 'Regeln',
+  'Recognizing visitors across websites and apps needs two or more websites or apps.':
+    'Besucher über Websites und Apps hinweg wiederzuerkennen setzt mindestens zwei Websites oder Apps voraus.',
   'Applies to all reports, including past days.':
     'Gilt für alle Berichte, auch für vergangene Tage.',
   'Records individual visits for the Visits log. Off: only aggregated reports.':

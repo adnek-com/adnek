@@ -54,13 +54,8 @@ export function GdprPane() {
   const site = useCurrentSite()
   const me = useMe()
   const can = useMayManage('privacy:gdpr')
-  if (!site) {
-    return (
-      <FormPage title={t('GDPR tools')}>
-        <EmptyState size="page" title={t('No websites or apps yet')} />
-      </FormPage>
-    )
-  }
+  // No website or app: the settings shell shows the shared state instead.
+  if (!site) return null
   if (!can) {
     const session = me.data?.credential_type === 'session'
     return (

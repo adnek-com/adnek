@@ -47,13 +47,8 @@ const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigat
  */
 export function WebhooksPane() {
   const site = useCurrentSite()
-  if (!site) {
-    return (
-      <CollectionPage title={t('Webhooks')}>
-        <EmptyState title={t('No websites or apps yet')} />
-      </CollectionPage>
-    )
-  }
+  // No website or app: the settings shell shows the shared state instead.
+  if (!site) return null
   return <Webhooks key={site.id} site={site} />
 }
 

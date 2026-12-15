@@ -89,13 +89,8 @@ export function metricLabel(opts: { value: string; label: string }[], id: string
  */
 export function AlertsPane() {
   const site = useCurrentSite()
-  if (!site) {
-    return (
-      <CollectionPage title={t('Alerts')}>
-        <EmptyState title={t('No websites or apps yet')} />
-      </CollectionPage>
-    )
-  }
+  // No website or app: the settings shell shows the shared state instead.
+  if (!site) return null
   return <Alerts key={site.id} site={site} />
 }
 

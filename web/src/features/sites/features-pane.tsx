@@ -2,7 +2,6 @@ import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import { Fragment, useState } from 'react'
 import { Aside, FormPage, Group, Row, Value } from '@/components/settings/page'
-import { EmptyState } from '@/components/ui/empty-state'
 import { Select } from '@/components/ui/select'
 import { toast } from '@/components/ui/toast'
 import { SwitchRow } from '@/features/iam/common'
@@ -44,13 +43,8 @@ const SIGNALS: { module: FeatureId; metric: string; noun: [string, string] }[] =
 export function FeaturesPane() {
   const current = useCurrentSite()
   const site = useSiteDetail(current?.id).data ?? current
-  if (!site) {
-    return (
-      <FormPage title={t('Features')}>
-        <EmptyState size="page" title={t('No websites or apps yet')} />
-      </FormPage>
-    )
-  }
+  // No website or app: the settings shell shows the shared state instead.
+  if (!site) return null
   return <FeaturesEditor key={site.id} site={site} />
 }
 

@@ -225,9 +225,9 @@ The organization setting **Recognize visitors across websites and apps** lets th
 organization share visitor identity, so a person's journey across them becomes visible. This is cross-site tracking
 of a person, so it is never on by default:
 
-- **One setting per organization**, in **Settings › Organization › Privacy**. An organization is one company, that is
-  one data controller under GDPR; an agency creates one organization per client, so websites and apps of different
-  controllers never share identity. Turning a mechanism on needs the owner's confirmation that **all websites and
+- **One setting per organization**, in **Settings › Organization › Privacy**, listed once the organization has two
+  or more websites or apps. An organization is one company, that is one data controller under GDPR; an agency
+  creates one organization per client, so websites and apps of different controllers never share identity. Turning a mechanism on needs the owner's confirmation that **all websites and
   apps of the organization belong to the same controller**, with a fresh sign-in (step-up). adnek records who
   confirmed and when, and writes it to the audit log.
 - **Include, per website or app** (also in Settings › Organization › Privacy, on by default; API `cross_site` on the

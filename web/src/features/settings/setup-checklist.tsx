@@ -1,7 +1,6 @@
 import { Link } from '@tanstack/react-router'
 import { ChevronRight } from 'lucide-react'
 import { Fact, type FactPart, FormPage, Group, Row } from '@/components/settings/page'
-import { EmptyState } from '@/components/ui/empty-state'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useOrgDetail } from '@/features/privacy/cross-site-api'
 import { modeLabel } from '@/features/privacy/gdpr-api'
@@ -292,13 +291,8 @@ function ItemRow({
 /** Site › Tracking › Setup checklist (U-04). A group lists its members and the organization setting. */
 export function SetupChecklistPane() {
   const site = useCurrentSite()
-  const sites = useSites()
-  if (!site)
-    return (
-      <FormPage title={t('Setup checklist')}>
-        {!sites.isPending && <EmptyState size="page" title={t('No websites or apps yet')} />}
-      </FormPage>
-    )
+  // No website or app: the settings shell shows the shared state instead.
+  if (!site) return null
   return site.kind === 'group' ? <GroupChecklist group={site} /> : <SiteChecklist site={site} />
 }
 

@@ -625,7 +625,7 @@ export function MembersPane() {
         {live}
       </p>
       <DataTable
-        caption={t('Members of {name}', { name: org?.name ?? 'the organization' })}
+        caption={t('People')}
         columns={columns}
         rows={rows}
         rowId={(p) => p.id}

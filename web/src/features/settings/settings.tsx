@@ -1,10 +1,14 @@
+import { Link } from '@tanstack/react-router'
+import { Plus } from 'lucide-react'
 import type { ComponentType } from 'react'
 import { useEffect } from 'react'
 import { Page } from '@/components/layout/page'
 import { Toolbar } from '@/components/layout/toolbar'
 import { PaneScope, PaneSection } from '@/components/settings/page'
 import { SaveBar } from '@/components/settings/save-bar'
+import { Button } from '@/components/ui/button'
 import { EmptyState } from '@/components/ui/empty-state'
+import { useCan } from '@/features/iam/api'
 import { t } from '@/lib/i18n'
 import { usePageTitle } from '@/lib/page-title'
 import { CustomChannelsPane } from '../channels/custom-channels-pane'
@@ -80,7 +84,10 @@ export function SettingsPage({ pane }: { pane: string }) {
   return (
     <>
       <SaveBar />
-      {Pane ? (
+      {/* With no website or app, every site pane shows the one state below (no per-pane variants). */}
+      {def?.group === 'site' && access?.siteCount === 0 ? (
+        <NoSites />
+      ) : Pane ? (
         <PaneScope.Provider value={def.group === 'site' ? site?.name : undefined}>
           <PaneSection.Provider value={section || undefined}>
             <Pane />
@@ -93,5 +100,37 @@ export function SettingsPage({ pane }: { pane: string }) {
         </Page>
       )}
     </>
+  )
+}
+
+/** Every site pane without a website or app: one state, one next step (Add website, Add app). */
+function NoSites() {
+  const canCreate = useCan('sites:create')
+  return (
+    <Page width="wide">
+      <Toolbar title={t('Settings')} />
+      <EmptyState
+        size="page"
+        title={t('No websites or apps yet')}
+        action={
+          canCreate && (
+            <div className="flex flex-wrap gap-2">
+              <Button variant="primary" asChild>
+                <Link to="/sites/new">
+                  <Plus aria-hidden="true" />
+                  {t('Add website')}
+                </Link>
+              </Button>
+              <Button asChild>
+                <Link to="/sites/new" search={{ kind: 'app' }}>
+                  <Plus aria-hidden="true" />
+                  {t('Add app')}
+                </Link>
+              </Button>
+            </div>
+          )
+        }
+      />
+    </Page>
   )
 }

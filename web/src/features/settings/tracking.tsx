@@ -10,7 +10,6 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
-import { EmptyState } from '@/components/ui/empty-state'
 import { SegmentedControl } from '@/components/ui/segmented-control'
 import { useOrgDetail } from '@/features/privacy/cross-site-api'
 import { OPT_OUT_SNIPPET, usePrivacy } from '@/features/privacy/privacy-api'
@@ -18,7 +17,7 @@ import { useMayManage } from '@/features/sites/site-general-pane'
 import { DebugHint, DropSummary } from '@/features/tracking/drops'
 import { SiteSearch } from '@/features/tracking/site-search'
 import { nextScript, snippetAttr, useSnippet } from '@/features/tracking/tracking-api'
-import { type Site, useSiteDetail, useSites } from '@/lib/api/client'
+import { type Site, useSiteDetail } from '@/lib/api/client'
 import { hasFeature, isAppSite } from '@/lib/features'
 import { t, tr } from '@/lib/i18n'
 import { useNow } from '@/lib/realtime'
@@ -137,7 +136,6 @@ _paq.push(['enableLinkTracking']);`,
  * `?action=opt-out` opens the opt-out snippet.
  */
 export function TrackingPane() {
-  const sites = useSites()
   const site = useCurrentSite()
   const canManage = useMayManage('sites:manage')
   const search = useSearch({ strict: false }) as { action?: string }
@@ -152,13 +150,8 @@ export function TrackingPane() {
     if (search.action)
       navigate({ to: '/settings/$pane', params: { pane: 'tracking' }, search: {}, replace: true })
   }, [search.action, navigate])
-  if (!site) {
-    return (
-      <FormPage title={t('Tracking & snippets')}>
-        {!sites.isPending && <EmptyState size="page" title={t('No websites or apps yet')} />}
-      </FormPage>
-    )
-  }
+  // No website or app: the settings shell shows the shared state instead.
+  if (!site) return null
   // App sites install the SDK; the web rows (consent calls, snippet features, opt-out, site search
   // parameters, tracking domain) don't apply to them.
   if (isAppSite(site)) {

@@ -6,6 +6,7 @@ import {
   paneById,
   rememberPane,
   rowLabel,
+  SECTION_LABELS,
   sectionPanes,
   settingsGroups,
   visiblePanes,
@@ -107,5 +108,36 @@ describe('settings panes of a group', () => {
     expect(site.map((p) => p.id)).toEqual(['general', 'features', 'setup'])
     // Its Tracking row holds only the checklist.
     expect(sectionPanes('tracking', group).map((p) => p.id)).toEqual(['setup'])
+  })
+})
+
+describe('settings panes by number of websites and apps', () => {
+  const owner = { perms: ['org:read'], session: true, orgName: 'Acme' }
+  const site = { id: 1, kind: 'website', name: 'Shop', features: [] } as never
+  const ids = (siteCount: number | undefined, s?: never) =>
+    visiblePanes(s, { ...owner, siteCount }).map((p) => p.id)
+
+  it('lists no website-or-app panes and no cross-site recognition with none', () => {
+    expect(settingsGroups(undefined, { ...owner, siteCount: 0 }).map((g) => g.id)).not.toContain(
+      'site',
+    )
+    expect(ids(0).filter((id) => paneById(id)?.group === 'site')).toEqual([])
+    expect(ids(0)).not.toContain('org-privacy')
+  })
+
+  it('lists the site panes with one, cross-site recognition only from two', () => {
+    expect(ids(1, site)).toEqual(expect.arrayContaining(['general', 'tracking', 'privacy']))
+    expect(ids(1, site)).not.toContain('org-privacy')
+    expect(ids(2, site)).toContain('org-privacy')
+    // Unknown while loading: nothing is hidden yet.
+    expect(ids(undefined)).toEqual(expect.arrayContaining(['general', 'org-privacy']))
+  })
+
+  it('never repeats the section title in its first tab', () => {
+    const all = { ...owner, perms: ['org:read', 'members:read', 'members:manage'], siteCount: 2 }
+    for (const section of Object.keys(SECTION_LABELS) as (keyof typeof SECTION_LABELS)[]) {
+      const first = sectionPanes(section, site, all)[0]
+      if (first) expect(first.tab ?? first.label).not.toBe(SECTION_LABELS[section])
+    }
   })
 })

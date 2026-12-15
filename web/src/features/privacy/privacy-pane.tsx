@@ -12,7 +12,6 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
-import { EmptyState } from '@/components/ui/empty-state'
 import { Select } from '@/components/ui/select'
 import { toast } from '@/components/ui/toast'
 import { SwitchRow } from '@/features/iam/common'
@@ -71,7 +70,7 @@ export function PrivacyPane() {
           )
         }
       >
-        {!site && <EmptyState size="page" title={t('No websites or apps yet')} />}
+        {null}
       </FormPage>
     )
   }

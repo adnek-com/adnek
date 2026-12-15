@@ -821,7 +821,6 @@ export const en = {
   Active: 'Active',
   'Role changes apply immediately and can be undone for 10 seconds. Disabling or removing a person signs them out everywhere.':
     'Role changes apply immediately and can be undone for 10 seconds. Disabling or removing a person signs them out everywhere.',
-  'Members of {name}': 'Members of {name}',
   'Couldn’t load members. {errorText}': 'Couldn’t load members. {errorText}',
   'No open invitations.': 'No open invitations.',
   'No one matches.': 'No one matches.',
@@ -1376,8 +1375,10 @@ export const en = {
   '· snippet': '· snippet',
   'in the last 30 days — turn it on?': 'in the last 30 days — turn it on?',
   'Kind of website': 'Kind of website',
-  'Add a website or app to set its name and time zone.':
-    'Add a website or app to set its name and time zone.',
+  Installation: 'Installation',
+  Rules: 'Rules',
+  'Recognizing visitors across websites and apps needs two or more websites or apps.':
+    'Recognizing visitors across websites and apps needs two or more websites or apps.',
   'Applies to all reports, including past days.': 'Applies to all reports, including past days.',
   'Records individual visits for the Visits log. Off: only aggregated reports.':
     'Records individual visits for the Visits log. Off: only aggregated reports.',

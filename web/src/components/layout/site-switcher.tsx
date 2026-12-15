@@ -43,6 +43,8 @@ export function SiteSwitcher({
   const orgScope = /^\/sites(\/new)?\/?$/.test(location.pathname)
   // "Choose a website or app" only when there is none to name (an org without sites), never while loading.
   const loading = useSites().isPending && !current
+  // No website or app yet: nothing to find, switch to or install; only the add actions.
+  const none = !loading && listed.length === 0
   const KindIcon = !orgScope && current ? kindIcon(current) : undefined
   const head = orgScope
     ? (org?.name ?? scopeLabel(sites))
@@ -133,49 +135,57 @@ export function SiteSwitcher({
           className="material w-80 p-1"
         >
           <Command label={t('Switch website or app')} className="flex flex-col">
-            <Command.Input
-              placeholder={t('Find a website or app…')}
-              className="mb-1 min-h-(--control-h) w-full rounded-md bg-transparent px-2 text-body outline-none placeholder:text-fg-subtle"
-            />
+            {!none && (
+              <Command.Input
+                placeholder={t('Find a website or app…')}
+                className="mb-1 min-h-(--control-h) w-full rounded-md bg-transparent px-2 text-body outline-none placeholder:text-fg-subtle"
+              />
+            )}
             {/* As tall as the window allows, so Add website, Add app and New group stay in view. */}
             <Command.List className="max-h-[calc(var(--radix-popover-content-available-height)-3.5rem)] overflow-y-auto">
               <Command.Empty className="px-2 py-3 text-callout text-fg-muted">
-                {t('No website or app matches')}
+                {none ? t('No websites or apps yet') : t('No website or app matches')}
               </Command.Empty>
-              <Command.Group
-                heading={t('Visitors, {range}', { range: formatDayRange(period.from, period.to) })}
-                className="[&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:py-1 [&_[cmdk-group-heading]]:text-headline [&_[cmdk-group-heading]]:text-fg-subtle"
-              >
-                {listed.map((s) => {
-                  const Icon = kindIcon(s)
-                  return (
-                    <Command.Item
-                      key={s.id}
-                      value={`${s.name} ${s.domain}`}
-                      onSelect={() => switchTo(s)}
-                      className="flex min-h-(--row-h) cursor-pointer items-center gap-2 rounded-sm px-2 text-body data-[selected=true]:bg-selected"
-                    >
-                      <Icon aria-hidden="true" className="size-4 shrink-0 text-fg-muted" />
-                      <span className="flex min-w-0 flex-1 flex-col leading-tight">
-                        <span className="truncate">{s.name}</span>
-                        <span className="truncate text-caption font-normal text-fg-muted">
-                          {siteCaption(s)}
+              {!none && (
+                <Command.Group
+                  heading={t('Visitors, {range}', {
+                    range: formatDayRange(period.from, period.to),
+                  })}
+                  className="[&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:py-1 [&_[cmdk-group-heading]]:text-headline [&_[cmdk-group-heading]]:text-fg-subtle"
+                >
+                  {listed.map((s) => {
+                    const Icon = kindIcon(s)
+                    return (
+                      <Command.Item
+                        key={s.id}
+                        value={`${s.name} ${s.domain}`}
+                        onSelect={() => switchTo(s)}
+                        className="flex min-h-(--row-h) cursor-pointer items-center gap-2 rounded-sm px-2 text-body data-[selected=true]:bg-selected"
+                      >
+                        <Icon aria-hidden="true" className="size-4 shrink-0 text-fg-muted" />
+                        <span className="flex min-w-0 flex-1 flex-col leading-tight">
+                          <span className="truncate">{s.name}</span>
+                          <span className="truncate text-caption font-normal text-fg-muted">
+                            {siteCaption(s)}
+                          </span>
                         </span>
-                      </span>
-                      {visitors.has(String(s.id)) && (
-                        <span className="text-callout text-fg-muted tabular-nums">
-                          {formatCount(visitors.get(String(s.id)), 'kpi')}
-                        </span>
-                      )}
-                      <Check
-                        aria-label={s.id === current?.id ? t('Current website or app') : undefined}
-                        aria-hidden={s.id === current?.id ? undefined : true}
-                        className={s.id === current?.id ? 'size-4' : 'size-4 invisible'}
-                      />
-                    </Command.Item>
-                  )
-                })}
-              </Command.Group>
+                        {visitors.has(String(s.id)) && (
+                          <span className="text-callout text-fg-muted tabular-nums">
+                            {formatCount(visitors.get(String(s.id)), 'kpi')}
+                          </span>
+                        )}
+                        <Check
+                          aria-label={
+                            s.id === current?.id ? t('Current website or app') : undefined
+                          }
+                          aria-hidden={s.id === current?.id ? undefined : true}
+                          className={s.id === current?.id ? 'size-4' : 'size-4 invisible'}
+                        />
+                      </Command.Item>
+                    )
+                  })}
+                </Command.Group>
+              )}
               {/* Nothing to add up for a person who reads one website or app. */}
               {trackedSites(sites).length >= 2 && (
                 <Command.Item
@@ -203,17 +213,19 @@ export function SiteSwitcher({
                   />
                 </Command.Item>
               )}
-              <Command.Item
-                value="Tracking code"
-                onSelect={() => {
-                  setOpen(false)
-                  navigate({ to: '/settings/$pane', params: { pane: 'tracking' } })
-                }}
-                className="flex min-h-(--row-h) cursor-pointer items-center gap-2 rounded-sm px-2 text-body data-[selected=true]:bg-selected"
-              >
-                <Code2 aria-hidden="true" className="size-4 text-fg-muted" />
-                {t('Tracking code')}
-              </Command.Item>
+              {!none && (
+                <Command.Item
+                  value="Tracking code"
+                  onSelect={() => {
+                    setOpen(false)
+                    navigate({ to: '/settings/$pane', params: { pane: 'tracking' } })
+                  }}
+                  className="flex min-h-(--row-h) cursor-pointer items-center gap-2 rounded-sm px-2 text-body data-[selected=true]:bg-selected"
+                >
+                  <Code2 aria-hidden="true" className="size-4 text-fg-muted" />
+                  {t('Tracking code')}
+                </Command.Item>
+              )}
               {canCreate && (
                 <>
                   <Command.Item

@@ -151,28 +151,23 @@ export function ReadOnlyNote() {
 // ── T1 Overview ──────────────────────────────────────────────────────────────────────────────
 
 /**
- * T1 (v3 D4): `attention` spans the container (the "Needs attention" card, hidden when it has no
- * rows), then two independent flex stacks from 64rem: `left` (site + You), `right` (org + adnek).
+ * T1 (v3 D4): `attention` (the "Needs attention" card, hidden when it has no rows), then one card per
+ * scope, full width in one stack: no column is ever left empty and no card stretches beside a shorter one.
  */
 export function SettingsOverview({
   attention,
-  left,
-  right,
+  cards,
   ...head
 }: PageHeadProps & {
   attention?: React.ReactNode
-  left: React.ReactNode
-  right: React.ReactNode
+  cards: React.ReactNode
 }) {
   return (
     <Page width="wide">
       <PageHead {...head} />
       <div className="flex flex-col gap-4">
         {attention}
-        <div className="grid grid-cols-[minmax(0,1fr)] gap-4 @min-[64rem]/page:grid-cols-2">
-          <div className="flex min-w-0 flex-col gap-4">{left}</div>
-          <div className="flex min-w-0 flex-col gap-4">{right}</div>
-        </div>
+        {cards}
       </div>
     </Page>
   )

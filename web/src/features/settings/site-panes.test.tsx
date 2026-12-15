@@ -79,7 +79,12 @@ const goal = (id: number, name: string, archived = false) => ({
 })
 const ALL_SITE_PERMS = ['sites:read', 'sites:manage', 'sites:delete', 'goals:write', 'stats:read']
 
-function renderAt(url: string, permissions = ALL_SITE_PERMS, site: typeof SITE = SITE) {
+function renderAt(
+  url: string,
+  permissions = ALL_SITE_PERMS,
+  site: typeof SITE = SITE,
+  sites: (typeof SITE)[] = [site],
+) {
   const qc = new QueryClient({
     defaultOptions: {
       queries: { staleTime: Number.POSITIVE_INFINITY, retry: false },
@@ -88,7 +93,7 @@ function renderAt(url: string, permissions = ALL_SITE_PERMS, site: typeof SITE =
   })
   const org = { id: 7, name: 'Acme', role: 'admin', permissions }
   qc.setQueryData(['me'], { credential_type: 'session', user: { id: 1 }, orgs: [org] })
-  qc.setQueryData(['sites'], { sites: [site] })
+  qc.setQueryData(['sites'], { sites })
   qc.setQueryData(['site', 1], site)
   qc.setQueryData(['privacy', 1], PRIVACY)
   qc.setQueryData(['goals', 1], { goals: [goal(1, 'Signup'), goal(2, 'Old', true)] })
@@ -610,5 +615,47 @@ describe('App › Tracking › Store notifications', () => {
     expect(
       within(shown).getByText('https://adnek.example/api/v1/store/apple/secrettoken'),
     ).toBeInTheDocument()
+  })
+})
+
+describe('site panes without a website or app', () => {
+  it.each(['general', 'features', 'tracking', 'goals', 'alerts', 'privacy'])(
+    '/settings/%s shows the one shared state with the add actions',
+    async (pane) => {
+      renderAt(`/settings/${pane}`, ['sites:read', 'sites:create'], SITE, [])
+      expect(
+        await screen.findByRole('heading', { name: 'No websites or apps yet' }),
+      ).toBeInTheDocument()
+      expect(screen.getByRole('link', { name: 'Add website' })).toHaveAttribute(
+        'href',
+        '/sites/new',
+      )
+      expect(screen.getByRole('link', { name: 'Add app' })).toHaveAttribute(
+        'href',
+        '/sites/new?kind=app',
+      )
+      // Nothing behind the section tabs, so none are shown.
+      expect(screen.queryByRole('navigation')).toBeNull()
+    },
+  )
+
+  it('offers no add action without sites:create', async () => {
+    renderAt('/settings/goals', ['sites:read'], SITE, [])
+    expect(
+      await screen.findByRole('heading', { name: 'No websites or apps yet' }),
+    ).toBeInTheDocument()
+    expect(screen.queryByRole('link')).toBeNull()
+  })
+})
+
+describe('Organization › Privacy below two websites or apps', () => {
+  it('says in one line that recognition needs two or more', async () => {
+    renderAt('/settings/org-privacy', ['org:read', 'sites:read'])
+    expect(
+      await screen.findByText(
+        'Recognizing visitors across websites and apps needs two or more websites or apps.',
+      ),
+    ).toBeInTheDocument()
+    expect(screen.queryByRole('switch')).toBeNull()
   })
 })

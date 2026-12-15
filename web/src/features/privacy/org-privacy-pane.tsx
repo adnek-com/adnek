@@ -2,10 +2,12 @@ import { useId, useState } from 'react'
 import { FormPage, Group, NoAccess, Row, Value } from '@/components/settings/page'
 import { GroupSaveActions, useDirtyGroup } from '@/components/settings/save-bar'
 import { Banner } from '@/components/ui/banner'
+import { EmptyState } from '@/components/ui/empty-state'
 import { Skeleton } from '@/components/ui/skeleton'
 import { toast } from '@/components/ui/toast'
 import { errorText, holds, type MeOrg, useCurrentOrg, useMembers } from '@/features/iam/api'
 import { CheckRow, RelTime, SwitchRow } from '@/features/iam/common'
+import { usePaneAccess } from '@/features/settings/panes'
 import { useUpdateSite } from '@/features/sites/sites-api'
 import { type Site, useSites } from '@/lib/api/client'
 import { t } from '@/lib/i18n'
@@ -43,7 +45,20 @@ const MECHANISMS: { key: keyof CrossSite; label: string; help: string }[] = [
 export function OrgPrivacyPane() {
   const org = useCurrentOrg()
   const detail = useOrgDetail(org?.id)
+  const count = usePaneAccess()?.siteCount
   if (!org) return <NoAccess pane={t('Privacy')} reason={t('an organization')} />
+  // Not listed below two websites or apps (panes.ts); a direct link gets one line.
+  if (count !== undefined && count < 2)
+    return (
+      <FormPage title={t('Privacy')}>
+        <EmptyState
+          size="note"
+          title={t(
+            'Recognizing visitors across websites and apps needs two or more websites or apps.',
+          )}
+        />
+      </FormPage>
+    )
   return (
     <FormPage
       title={t('Privacy')}

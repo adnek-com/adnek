@@ -101,13 +101,8 @@ export function conversionsByGoal(
  */
 export function GoalsPane() {
   const site = useCurrentSite()
-  if (!site) {
-    return (
-      <CollectionPage title={t('Goals')}>
-        <EmptyState title={t('No websites or apps yet')} />
-      </CollectionPage>
-    )
-  }
+  // No website or app: the settings shell shows the shared state instead.
+  if (!site) return null
   return <Goals key={site.id} site={site} />
 }
 

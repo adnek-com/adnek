@@ -1,7 +1,7 @@
 import { useShell } from '@/components/layout/shell-context'
 import { holds, useCurrentOrg, useMe } from '@/features/iam/api'
 import { type Site, useSites } from '@/lib/api/client'
-import { kindLabel } from '@/lib/features'
+import { kindLabel, trackedSites } from '@/lib/features'
 import { t } from '@/lib/i18n'
 import { getLastSite, resolveSite } from '@/lib/last-site'
 
@@ -138,6 +138,8 @@ export const SETTINGS_PANES: SettingsPane[] = [
     id: 'tracking',
     section: 'tracking',
     label: t('Tracking & snippets'),
+    // A first tab never repeats the section title (the h1).
+    tab: t('Installation'),
     group: 'site',
     template: 'form',
     model: 'read-only',
@@ -237,6 +239,7 @@ export const SETTINGS_PANES: SettingsPane[] = [
     id: 'privacy',
     section: 'privacy',
     label: t('Privacy'),
+    tab: t('Rules'),
     group: 'site',
     template: 'form',
     model: 'server',
@@ -266,6 +269,7 @@ export const SETTINGS_PANES: SettingsPane[] = [
     id: 'org-general',
     section: 'org',
     label: t('General'),
+    tab: t('Organization'),
     group: 'org',
     template: 'form',
     model: 'server',
@@ -338,6 +342,7 @@ export const SETTINGS_PANES: SettingsPane[] = [
     id: 'members',
     section: 'members',
     label: t('Members'),
+    tab: t('People'),
     group: 'org',
     template: 'collection',
     model: 'server',
@@ -598,6 +603,8 @@ export interface PaneAccess {
   orgName?: string
   /** users.is_instance_admin (GET /me). */
   instanceAdmin?: boolean
+  /** Websites and apps in the current org (groups not counted); undefined while loading. */
+  siteCount?: number
 }
 
 /** Why the principal can't use a pane: a token sign-in, a missing permission, or nothing. */
@@ -643,12 +650,18 @@ export function settingsGroups(site?: Site, access?: PaneAccess) {
     .filter((g) => g.panes.length > 0)
 }
 
-/** The panes the principal sees listed (no hidden ones; groups only General and Features). */
+/**
+ * The panes the principal sees listed (no hidden ones; groups only General and Features). Nothing to
+ * configure is not listed: no site panes without a website or app, no cross-site recognition below two.
+ */
 export function visiblePanes(site?: Site, access?: PaneAccess) {
+  const count = access?.siteCount
   return SETTINGS_PANES.filter(
     (p) =>
       !(p.hideWithoutPerm && paneBlock(p, access)) &&
       !(p.appOnly && site?.kind !== 'app') &&
+      !(p.group === 'site' && count === 0) &&
+      !(p.id === 'org-privacy' && count !== undefined && count < 2) &&
       // A group is never tracked: only its General, Features and Setup checklist (its members) panes apply.
       !(
         site?.kind === 'group' &&
@@ -670,12 +683,14 @@ export const rowLabel = (p: SettingsPane) => (p.section ? SECTION_LABELS[p.secti
 export function usePaneAccess(): PaneAccess | undefined {
   const me = useMe().data
   const org = useCurrentOrg()
+  const sites = useSites().data
   if (!me) return undefined
   return {
     perms: org?.permissions ?? [],
     session: me.credential_type === 'session',
     orgName: org?.name,
     instanceAdmin: me.user?.instance_admin ?? false,
+    siteCount: sites && trackedSites(sites).length,
   }
 }
 
