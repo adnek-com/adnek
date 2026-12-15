@@ -59,7 +59,7 @@ func cursorArgs(raw json.RawMessage) json.RawMessage {
 
 // cursor signs (credential, query hash, offset): the next page of exactly this query for exactly this caller.
 func (t tools) cursor(p authz.Principal, argsHash string, offset int) string {
-	payload := strings.Join([]string{"c1", string(p.Cred.Type), strconv.FormatInt(p.Cred.ID, 10), strconv.FormatUint(uint64(p.OrgID), 10),
+	payload := strings.Join([]string{"c1", string(credType(p)), strconv.FormatInt(p.Cred.ID, 10), strconv.FormatUint(uint64(p.OrgID), 10),
 		argsHash, strconv.Itoa(offset)}, "|")
 	return base64.RawURLEncoding.EncodeToString([]byte(payload)) + "." + base64.RawURLEncoding.EncodeToString(t.sign(payload))
 }
@@ -74,7 +74,7 @@ func (t tools) checkCursor(c string, p authz.Principal, argsHash string) (int, e
 		return 0, bad
 	}
 	f := strings.Split(string(raw), "|")
-	if len(f) != 6 || f[0] != "c1" || f[1] != string(p.Cred.Type) || f[2] != strconv.FormatInt(p.Cred.ID, 10) ||
+	if len(f) != 6 || f[0] != "c1" || f[1] != string(credType(p)) || f[2] != strconv.FormatInt(p.Cred.ID, 10) ||
 		f[3] != strconv.FormatUint(uint64(p.OrgID), 10) || f[4] != argsHash {
 		return 0, bad
 	}

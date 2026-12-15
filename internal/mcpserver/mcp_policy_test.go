@@ -214,7 +214,7 @@ func post(t *testing.T, url, tok, body string) (int, string) {
 // TestRefusedConnections: a suspended agent's token gets agent_unsupervised on /mcp and stdio (not an invalid token),
 // and requests refused because the org has MCP off are audited, once a minute per credential (L11).
 func TestRefusedConnections(t *testing.T) {
-	mcpOffAudit = iam.NewLimiter("mcp_off_audit", 0, time.Minute) // fresh for -count > 1
+	refusalAudit = iam.NewLimiter("mcp_refusal_audit", 0, time.Minute) // fresh for -count > 1
 	sink := &auditSink{}
 	srv := httptest.NewServer(Handler(policyOptions(&fakeExplore{}, sink)))
 	t.Cleanup(srv.Close)

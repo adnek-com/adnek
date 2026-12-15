@@ -626,7 +626,7 @@ func (s *Service) VerifyToken(ctx context.Context, plaintext string) (authz.Prin
 	if t.AllowedCIDRs != nil && !inPrefixes(t.AllowedCIDRs, clientIPFrom(ctx)) {
 		return authz.Principal{}, ErrNetworkNotAllowed // an agent's token from outside its networks (stdio has no address)
 	}
-	return s.tokenPrincipal(ctx, t, prefix)
+	return s.tokenPrincipal(ctx, t, prefix) // ErrAgentUnsupervised comes with the agent's identity only (no grants)
 }
 
 // TokenPrincipal is the current principal of token id of org, as VerifyToken would resolve it (without the network
@@ -688,7 +688,9 @@ func (s *Service) tokenPrincipal(ctx context.Context, t Token, prefix string) (a
 		if t.Agent { // suspended while no supervisor answers for it (UnsupervisedAgents); the lookup brought their state
 			m := p.Grants.Orgs[t.OrgID]
 			if t.SupervisorUserID == 0 || t.Supervisor == nil || supervisorGap(*t.Supervisor, t.SupervisorActive, m.Role, m.VisitorData) != nil {
-				return authz.Principal{}, ErrAgentUnsupervised
+				// Who was refused, for the refusal's audit (MCP): no grants or policies, so it allows nothing.
+				return authz.Principal{Kind: p.Kind, ServiceAccountID: p.ServiceAccountID, OrgID: p.OrgID, AuthMethod: p.AuthMethod,
+					Cred: authz.Credential{Type: p.Cred.Type, ID: p.Cred.ID}}, ErrAgentUnsupervised
 			}
 			p.AgentAccount = &authz.AgentAccount{Group: t.AgentGroup, SupervisorUserID: t.SupervisorUserID}
 			// Tokens from before 00108 store no write mode; agents propose all the same (§6.3), never direct.

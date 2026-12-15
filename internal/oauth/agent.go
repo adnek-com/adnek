@@ -184,7 +184,7 @@ func (s *Server) verifyAgentToken(ctx context.Context, tok, resource string) (au
 	}
 	p, cur, err := s.d.Agents.AgentClientPrincipal(ctx, c.Org, c.Client)
 	if err != nil {
-		return authz.Principal{}, err
+		return p, err // a suspended agent's identity, for the refusal's audit (no grants), else zero
 	}
 	if credentialGen(cur) != c.Gen {
 		return authz.Principal{}, iam.ErrUnauthenticated // the credential was rotated since

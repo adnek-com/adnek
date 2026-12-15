@@ -82,8 +82,8 @@ func frontmatter(b []byte) map[string]any {
 	return out
 }
 
-// addSkills registers every skill file as a resource (resources/read; filterResources leaves them out of
-// resources/list, skills/list lists them).
+// addSkills registers every skill file as a resource (resources/list and resources/read, for every caller; skills/list
+// lists them per skill).
 func addSkills(srv *mcp.Server) {
 	for uri := range skillFiles {
 		srv.AddResource(&mcp.Resource{URI: uri, Name: path.Base(path.Dir(strings.TrimPrefix(uri, "skill://"))), MIMEType: "text/markdown"},

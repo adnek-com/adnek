@@ -131,8 +131,18 @@ type exportClaims struct {
 	Args    json.RawMessage `json:"a"`
 }
 
+// credKey names p's credential for what belongs to it (export handles, subscriptions): type (credType) and id.
 func credKey(p authz.Principal) string {
-	return string(p.Cred.Type) + ":" + strconv.FormatInt(p.Cred.ID, 10)
+	return string(credType(p)) + ":" + strconv.FormatInt(p.Cred.ID, 10)
+}
+
+// credType is the credential type p's approvals, client_refs, confirmations, cursors, export handles and subscriptions
+// are keyed by: over stdio the token's own (Credential.TokenType), so a token shares them across stdio and HTTP.
+func credType(p authz.Principal) authz.CredType {
+	if p.Cred.TokenType != "" {
+		return p.Cred.TokenType
+	}
+	return p.Cred.Type
 }
 
 func (t tools) signExport(c exportClaims) string {
@@ -606,6 +616,7 @@ func (t tools) addTasks(srv *mcp.Server) {
 			return nil, err
 		}
 		j, err := t.pollExport(params.TaskID, p, time.Now())
+		noteCall(ctx, nil, err) // auditCalls: not found and a used-up budget are denied
 		switch {
 		case errors.Is(err, errExportNotFound):
 			return nil, taskNotFound()
@@ -620,6 +631,7 @@ func (t tools) addTasks(srv *mcp.Server) {
 			return nil, err
 		}
 		if _, err := t.openExport(params.TaskID, p, time.Now()); err != nil {
+			noteCall(ctx, nil, err)
 			return nil, taskNotFound()
 		}
 		if j := jobs.get(params.TaskID); j != nil { // cooperative: a finished file stays finished

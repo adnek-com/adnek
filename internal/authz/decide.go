@@ -37,12 +37,16 @@ const (
 
 // Credential describes how the principal authenticated.
 type Credential struct {
-	Type     CredType
-	ID       int64
-	Scopes   []Permission // nil for sessions (role permissions only)
-	SiteIDs  []uint32     // nil = all sites the owner can access
-	ClientID string       // OAuth client
-	Resource string       // canonical audience of OAuth tokens
+	Type CredType
+	// TokenType is the type of the token behind Type stdio (personal, service or legacy token): what the token's MCP
+	// approvals, client_refs, confirmations and subscriptions are keyed by, so stdio and HTTP share them; the audit
+	// names Type. Empty otherwise.
+	TokenType CredType
+	ID        int64
+	Scopes    []Permission // nil for sessions (role permissions only)
+	SiteIDs   []uint32     // nil = all sites the owner can access
+	ClientID  string       // OAuth client
+	Resource  string       // canonical audience of OAuth tokens
 	// Restrictions narrow the credential over MCP (tokens and OAuth grants; restrictions.go).
 	Restrictions Restrictions
 	// WriteWithoutConfirmation: the service account skips T1 confirmations over MCP (never T2 approvals; set by an

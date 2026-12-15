@@ -229,8 +229,11 @@ func (t tools) filterResources(next mcp.MethodHandler) mcp.MethodHandler {
 		}
 		visible := t.visible(ctx, p)
 		show := func(uri string) bool {
-			if uri == chartAppURI { // uiapp.go: for whoever may use render_chart
+			switch {
+			case uri == chartAppURI: // uiapp.go: for whoever may use render_chart
 				return visible(specs["render_chart"])
+			case strings.HasPrefix(uri, "skill://"): // skills.go: documentation, for every caller, as resources/read serves it
+				return true
 			}
 			for _, r := range resources {
 				if r.uri == uri {

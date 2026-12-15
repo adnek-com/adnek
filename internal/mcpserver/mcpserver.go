@@ -175,7 +175,8 @@ var errMCPOff = errors.New("this organization has turned MCP off; " + policyHint
 var ErrAgentUnsupervised = errors.New("agent_unsupervised: this agent is suspended because it has no supervisor; an owner or admin must " +
 	"assign one under Settings › AI access")
 
-// suspendedKey marks the TokenInfo of a suspended agent's token: scopeGate answers it with 403 agent_unsupervised.
+// suspendedKey marks the TokenInfo of a suspended agent's token with the agent's identity (authz.Principal, no grants):
+// scopeGate answers it with 403 agent_unsupervised and audits the refusal.
 const suspendedKey = "adnek.suspended"
 
 // maxRows caps a page of query results for MCP clients (§7.8: compact results); next_cursor pages on, up to
@@ -238,16 +239,8 @@ func newServer(o Options, httpSkills bool) *mcp.Server {
 		SubscribeHandler:   func(context.Context, *mcp.SubscribeRequest) error { return nil },
 		UnsubscribeHandler: func(context.Context, *mcp.UnsubscribeRequest) error { return nil },
 	})
-	t := tools{o: o, confirmKey: o.ConfirmKey, listens: newListens()}
-	if o.Changes != nil {
-		if _, err := o.Changes.Subscribe(t.listens.changed); err != nil {
-			slog.Error("mcp: subscribe to state changes", "err", err) // subscriptions still get health changes
-		}
-	}
-	if t.confirmKey == nil {
-		// ponytail: per-process key; replicas without ADNEK_SECRET_KEY reject each other's confirm tokens (set the key).
-		t.confirmKey = []byte(rand.Text())
-	}
+	t := tools{o: o, confirmKey: keyOf(o), listens: processListens}
+	processListens.follow(o.Changes)
 	if o.Activity != nil {
 		t.activity = sites.NewActivityCache(o.Activity.Activity, time.Minute).Activity
 	}
@@ -263,6 +256,18 @@ func newServer(o Options, httpSkills bool) *mcp.Server {
 	srv.AddReceivingMiddleware(t.filterTools, t.filterResources, scopeTenant, t.subscriptions, t.auditCalls, t.restrictCalls, t.queryLimits,
 		t.taskCalls)
 	return srv
+}
+
+// processKey signs confirm tokens, query cursors and export handles without Options.ConfirmKey (ADNEK_SECRET_KEY): one
+// per process, so /mcp, /mcp/readonly, /mcp/embed and stdio of one process accept each other's.
+// ponytail: per process; replicas without ADNEK_SECRET_KEY reject each other's tokens (set the key).
+var processKey = []byte(rand.Text())
+
+func keyOf(o Options) []byte {
+	if o.ConfirmKey != nil {
+		return o.ConfirmKey
+	}
+	return processKey
 }
 
 func extensions(skills bool) map[string]any {
@@ -312,17 +317,21 @@ func handler(o Options, readonly bool) http.Handler {
 // (or a resources/read of a resource mirroring such a tool, resources.go) with 403 insufficient_scope and the scopes to
 // request (§7.6), so the client can step up, unless the org's MCP scope ceiling rules the scope out anyway. Role and
 // policy denials stay tool errors. Static tokens get tool errors too: they cannot step up.
-// A refused step-up call is audited (mcp.tool_called, outcome denied) through t.
+// A refused step-up call is audited (mcp.tool_called, outcome denied) through t, and so are the refusals of a suspended
+// agent and of MCP off (auditRefused, once a minute per credential and reason).
 func scopeGate(c Challenger, resource string, t tools, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		ti := mcpauth.TokenInfoFromContext(r.Context())
-		if ti != nil && ti.Extra[suspendedKey] == true {
-			http.Error(w, ErrAgentUnsupervised.Error(), http.StatusForbidden)
-			return
+		if ti != nil {
+			if sp, ok := ti.Extra[suspendedKey].(authz.Principal); ok {
+				t.auditRefused(withClient(r.Context(), ti), sp, reasonUnsupervised)
+				http.Error(w, ErrAgentUnsupervised.Error(), http.StatusForbidden)
+				return
+			}
 		}
 		p, ok := tokenPrincipal(ti)
 		if ok && !p.Policies[p.OrgID].MCPEnabled {
-			t.auditMCPOff(withClient(r.Context(), ti), p)
+			t.auditRefused(withClient(r.Context(), ti), p, reasonMCPOff)
 			http.Error(w, errMCPOff.Error(), http.StatusForbidden)
 			return
 		}
@@ -503,7 +512,8 @@ func verifier(a *auth.Authenticator, readonly bool) mcpauth.TokenVerifier {
 		var rl *iam.RateLimitError
 		switch {
 		case errors.Is(err, iam.ErrAgentUnsupervised): // a valid token of a suspended agent, no guess (not counted as one)
-			return &mcpauth.TokenInfo{Extra: map[string]any{suspendedKey: true}}, nil
+			p.Via = authz.ViaMCP // the agent's identity only (iam), for scopeGate's audit entry; never a principal of a call
+			return &mcpauth.TokenInfo{Extra: map[string]any{suspendedKey: principalWithRequest(r.Context(), p), clientKey: a.Client(r)}}, nil
 		case errors.Is(err, mcpauth.ErrInvalidToken), errors.Is(err, iam.ErrUnauthenticated), errors.Is(err, auth.ErrNoCredential), errors.As(err, &rl):
 			return nil, mcpauth.ErrInvalidToken
 		case err != nil:

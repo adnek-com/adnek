@@ -255,7 +255,7 @@ func (t tools) write(ctx context.Context, req *mcp.CallToolRequest, p authz.Prin
 	if opts.DryRun {
 		return nil, res, nil
 	}
-	ref := approval.WriteRef{OrgID: pl.orgID, CredType: string(p.Cred.Type), CredID: p.Cred.ID, Tool: s.Name, ArgsHash: hashArgs(args)}
+	ref := approval.WriteRef{OrgID: pl.orgID, CredType: string(credType(p)), CredID: p.Cred.ID, Tool: s.Name, ArgsHash: hashArgs(args)}
 	claimed := false
 	if opts.ClientRef != "" {
 		if len(opts.ClientRef) > 200 {
@@ -416,7 +416,7 @@ func (t tools) confirm(ctx context.Context, req *mcp.CallToolRequest, p authz.Pr
 		if err != nil {
 			return true, nil, WriteResult{}, err
 		}
-		_, fresh, err := t.o.Writes.ClaimMCPWrite(ctx, approval.WriteRef{OrgID: pl.orgID, CredType: string(p.Cred.Type), CredID: p.Cred.ID,
+		_, fresh, err := t.o.Writes.ClaimMCPWrite(ctx, approval.WriteRef{OrgID: pl.orgID, CredType: string(credType(p)), CredID: p.Cred.ID,
 			Ref: "confirm:" + nonce, Tool: s.Name, ArgsHash: argsHash, Result: json.RawMessage(`true`)})
 		switch {
 		case err != nil:
@@ -449,7 +449,7 @@ func elicitForm(req *mcp.CallToolRequest) bool {
 
 // confirmToken signs (credential, org, tool, args hash, expiry, nonce): a confirmation for exactly this call.
 func (t tools) confirmToken(p authz.Principal, orgID uint32, tool, argsHash string, exp time.Time) string {
-	payload := strings.Join([]string{"v1", string(p.Cred.Type), strconv.FormatInt(p.Cred.ID, 10), strconv.FormatUint(uint64(orgID), 10),
+	payload := strings.Join([]string{"v1", string(credType(p)), strconv.FormatInt(p.Cred.ID, 10), strconv.FormatUint(uint64(orgID), 10),
 		tool, argsHash, strconv.FormatInt(exp.Unix(), 10), rand.Text()}, "|")
 	return base64.RawURLEncoding.EncodeToString([]byte(payload)) + "." + base64.RawURLEncoding.EncodeToString(t.sign(payload))
 }
@@ -464,7 +464,7 @@ func (t tools) checkConfirmToken(token string, p authz.Principal, orgID uint32, 
 		return "", bad
 	}
 	f := strings.Split(string(raw), "|")
-	if len(f) != 8 || f[0] != "v1" || f[1] != string(p.Cred.Type) || f[2] != strconv.FormatInt(p.Cred.ID, 10) ||
+	if len(f) != 8 || f[0] != "v1" || f[1] != string(credType(p)) || f[2] != strconv.FormatInt(p.Cred.ID, 10) ||
 		f[3] != strconv.FormatUint(uint64(orgID), 10) || f[4] != tool {
 		return "", bad
 	}
@@ -490,7 +490,7 @@ func (t tools) requestApproval(ctx context.Context, p authz.Principal, kind stri
 	if p.UserID == 0 && p.ServiceAccountID == 0 {
 		return WriteResult{}, errors.New("this credential has no user or service account who could approve; use a personal token or OAuth")
 	}
-	a := approval.Approval{ID: rand.Text(), OrgID: orgID, Kind: kind, CredType: p.Cred.Type, CredID: p.Cred.ID,
+	a := approval.Approval{ID: rand.Text(), OrgID: orgID, Kind: kind, CredType: credType(p), CredID: p.Cred.ID,
 		ClientID: p.Cred.ClientID, Title: truncateRunes(title, 200), Rationale: rationale, Evidence: evidence, Changes: changes,
 		ExpiresAt: time.Now().Add(approval.TTL(kind, p))}
 	if p.Kind == authz.KindUser {

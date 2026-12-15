@@ -250,8 +250,37 @@ func (t tools) queryLimits(next mcp.MethodHandler) mcp.MethodHandler {
 	}
 }
 
-// restrictCalls refuses a tools/call that p's restrictions rule out (offered, checkPeriod, limits) with a tool error
-// the model can act on; auditCalls, which runs before it, logs it as denied.
+// usableTool is nil when tools/list shows s to p (visible: restrictions, role and MCP policy on the org or a site; a
+// missing scope still counts, the handler or the OAuth step-up says so), else the refusal of a call of s. So a call
+// never reaches further than the listing, whatever the handler checks itself.
+func (t tools) usableTool(ctx context.Context, p authz.Principal, s *ToolSpec) error {
+	if err := offered(p, s); err != nil {
+		return err
+	}
+	if t.visible(ctx, p)(s) {
+		return nil
+	}
+	// The refusal names the org's MCP policy when a site's decision does (visits:read is decided on a site's visitor log).
+	perm := s.perms()[0]
+	d := authz.Decide(p, perm, authz.Org(p.OrgID))
+	if d.Reason != authz.ReasonPolicy && t.o.Sites != nil {
+		list, _ := t.o.Sites.ListSitesByOrg(authz.WithPrincipal(ctx, p), p.OrgID) // a failure is logged by visible
+		for _, site := range list {
+			if sd := authz.Decide(p, perm, siteResource(site)); sd.Reason == authz.ReasonPolicy {
+				d = sd
+				break
+			}
+		}
+	}
+	if d.Outcome == authz.Forbidden {
+		return denied(d, 0)
+	}
+	return deniedError(fmt.Sprintf("not allowed: %s needs %s on this organization or one of its websites and apps", s.Name, perm))
+}
+
+// restrictCalls refuses a tools/call that p's restrictions rule out (offered, checkPeriod, limits) or that tools/list
+// does not show p (usableTool) with a tool error the model can act on; auditCalls, which runs before it, logs it as
+// denied.
 func (t tools) restrictCalls(next mcp.MethodHandler) mcp.MethodHandler {
 	return func(ctx context.Context, method string, req mcp.Request) (mcp.Result, error) {
 		call, ok := req.(*mcp.CallToolRequest)
@@ -263,7 +292,7 @@ func (t tools) restrictCalls(next mcp.MethodHandler) mcp.MethodHandler {
 		if !ok || s == nil { // the SDK answers unknown tools
 			return next(ctx, method, req)
 		}
-		err := offered(p, s)
+		err := t.usableTool(ctx, p, s)
 		if err == nil {
 			err = checkPeriod(p, call.Params.Arguments)
 		}

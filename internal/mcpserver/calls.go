@@ -99,11 +99,18 @@ func rowCount(v any) int {
 	return 0
 }
 
-// auditCalls writes the mcp.tool_called entry of every tools/call.
+// auditCalls writes the mcp.tool_called entry of every tools/call, and of every tasks/get and tasks/cancel (the
+// export_report task: target_type mcp_task, target_id the method).
 func (t tools) auditCalls(next mcp.MethodHandler) mcp.MethodHandler {
 	return func(ctx context.Context, method string, req mcp.Request) (mcp.Result, error) {
-		call, ok := req.(*mcp.CallToolRequest)
-		if method != "tools/call" || !ok || call.Params == nil || t.o.Audit == nil {
+		call, isCall := req.(*mcp.CallToolRequest)
+		task, isTask := req.(*mcp.ServerRequest[*taskParams])
+		switch {
+		case t.o.Audit == nil:
+			return next(ctx, method, req)
+		case method == "tools/call" && isCall && call.Params != nil:
+		case (method == "tasks/get" || method == "tasks/cancel") && isTask && task.Params != nil:
+		default:
 			return next(ctx, method, req)
 		}
 		note := &callNote{}
@@ -117,7 +124,16 @@ func (t tools) auditCalls(next mcp.MethodHandler) mcp.MethodHandler {
 		if note.denied {
 			outcome = audit.Denied
 		}
-		if extra := req.GetExtra(); extra != nil {
+		extra := req.GetExtra()
+		switch {
+		case extra == nil:
+		case isTask:
+			args, _ := json.Marshal(map[string]string{"task_id": task.Params.TaskID})
+			if p, e, ok := t.callEvent(ctx, extra.TokenInfo, "export_report", args, outcome, 0, time.Since(start)); ok {
+				e.TargetType, e.TargetID, e.Details["task"] = "mcp_task", method, method
+				t.audit(ctx, p, e)
+			}
+		default:
 			t.toolCalled(ctx, extra.TokenInfo, call.Params.Name, call.Params.Arguments, outcome, note.rows, time.Since(start))
 		}
 		return res, err
@@ -245,20 +261,27 @@ func principalWithRequest(ctx context.Context, p authz.Principal) authz.Principa
 	return p
 }
 
-// mcpOffAudit lets one denied mcp.tool_called entry per credential and minute through while its org has MCP off
-// (scopeGate): enough to show who keeps trying, without a client's retry loop filling the audit log.
+// refusalAudit lets one denied mcp.tool_called entry per credential, reason and minute through for requests refused
+// before any tool runs (scopeGate, stdio): the org has MCP off (reason mcp_off) or the token is a suspended agent's
+// (agent_unsupervised). Enough to show who keeps trying, without a client's retry loop filling the audit log.
 // ponytail: refusals within the minute are not counted; add a count to the entry if their volume matters.
-var mcpOffAudit = iam.NewLimiter("mcp_off_audit", 0, time.Minute)
+var refusalAudit = iam.NewLimiter("mcp_refusal_audit", 0, time.Minute)
 
-// auditMCPOff writes the denied entry of a request refused because p's org has MCP off, at most once a minute per
-// credential.
-func (t tools) auditMCPOff(ctx context.Context, p authz.Principal) {
-	key, _ := budgets(p)
-	if t.o.Audit == nil {
+// Reasons of refusalAudit entries.
+const (
+	reasonMCPOff       = "mcp_off"
+	reasonUnsupervised = "agent_unsupervised"
+)
+
+// auditRefused writes the denied entry of a request of p refused for reason, at most once a minute per credential
+// (whichever endpoint it used) and reason.
+func (t tools) auditRefused(ctx context.Context, p authz.Principal, reason string) {
+	if t.o.Audit == nil || p.OrgID == 0 {
 		return
 	}
-	if _, ok := mcpOffAudit.Take(key, 1, time.Now()); ok {
+	key, _ := budgets(p)
+	if _, ok := refusalAudit.Take(key+":"+reason, 1, time.Now()); ok {
 		t.audit(ctx, p, audit.Event{OrgID: p.OrgID, Action: ToolCalledAction, TargetType: "mcp_tool", Outcome: audit.Denied,
-			Details: map[string]any{"reason": "mcp_off", "via": p.Via}})
+			Details: map[string]any{"reason": reason, "via": authz.ViaMCP}})
 	}
 }

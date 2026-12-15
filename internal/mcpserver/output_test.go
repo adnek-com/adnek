@@ -375,13 +375,22 @@ func TestExportTask(t *testing.T) {
 	if e := rpc(t, srv.URL, "admin", "tasks/get", map[string]any{"taskId": id + "x"})["error"]; e == nil {
 		t.Error("tampered id accepted")
 	}
-	// The creating call and the finished file are each audited.
-	var tools []string
+	// The creating call and the finished file are each audited, and so is every tasks/get and tasks/cancel (target_type
+	// mcp_task): the polls, then the refusals as denied.
+	var tools, tasks []string
 	for _, e := range sink.calls() {
+		if e.TargetType == "mcp_task" {
+			tasks = append(tasks, e.TargetID+":"+e.Outcome)
+			continue
+		}
 		tools = append(tools, e.TargetID+":"+e.Outcome)
 	}
 	if !slices.Equal(tools, []string{"export_report:success", "export_report:success"}) {
 		t.Errorf("audit = %v", tools)
+	}
+	if n := len(tasks); n < 4 || tasks[0] != "tasks/get:success" ||
+		!slices.Equal(tasks[n-3:], []string{"tasks/get:denied", "tasks/cancel:denied", "tasks/get:denied"}) {
+		t.Errorf("task audit = %v", tasks)
 	}
 
 	// Cancel a running export.

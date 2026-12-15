@@ -2,7 +2,6 @@ package mcpserver
 
 import (
 	"context"
-	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -55,10 +54,7 @@ func EmbedHandler(o Options) http.Handler {
 	srv := mcp.NewServer(&mcp.Implementation{Name: "adnek", Title: "adnek Analytics", Version: o.Version},
 		&mcp.ServerOptions{Instructions: embedInstructions, SetCacheable: privateCache}) // tools/list is per token
 	// No MCP Apps host sits behind an embed token: its tools do not link the chart app.
-	t := tools{o: o, confirmKey: o.ConfirmKey, noApps: true}
-	if t.confirmKey == nil { // query cursors
-		t.confirmKey = []byte(rand.Text()) // ponytail: per process, as in newServer; set ADNEK_SECRET_KEY for replicas
-	}
+	t := tools{o: o, confirmKey: keyOf(o), noApps: true} // query cursors
 	if o.Activity != nil {
 		t.activity = sites.NewActivityCache(o.Activity.Activity, time.Minute).Activity
 	}
@@ -67,7 +63,7 @@ func EmbedHandler(o Options) http.Handler {
 			s.bind.add(t, srv, s)
 		}
 	}
-	srv.AddReceivingMiddleware(embedScope, scopeTenant, t.auditCalls, embedCalls, t.queryLimits)
+	srv.AddReceivingMiddleware(t.filterTools, embedScope, scopeTenant, t.auditCalls, t.embedCalls, t.queryLimits)
 	h := mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return srv }, &mcp.StreamableHTTPOptions{Stateless: true})
 	// scopeGate: 403 while the org has MCP off (no OAuth step-up: embed tokens are no OAuth tokens).
 	protected := mcpauth.RequireBearerToken(embedVerifier(o), nil)(scopeGate(nil, "", t, h))
@@ -174,10 +170,11 @@ func withSites(tool string, raw json.RawMessage, siteIDs []uint32) (json.RawMess
 	return json.Marshal(args)
 }
 
-// embedCalls refuses calls of tools the token does not allow (or its data classes rule out), calls once the minting
-// token's read_bytes_per_day is used up and calls over the profile's quota per subject; auditCalls, which runs before
-// it, logs them as denied. What a call reads counts against the minting token's budget.
-func embedCalls(next mcp.MethodHandler) mcp.MethodHandler {
+// embedCalls refuses calls of tools the token does not allow (or its data classes, the minting token's role or the
+// org's MCP policy rule out: usableTool, as filterTools lists them), calls once the minting token's read_bytes_per_day
+// is used up and calls over the profile's quota per subject; auditCalls, which runs before it, logs them as denied.
+// What a call reads counts against the minting token's budget.
+func (t tools) embedCalls(next mcp.MethodHandler) mcp.MethodHandler {
 	return func(ctx context.Context, method string, req mcp.Request) (mcp.Result, error) {
 		call, isCall := req.(*mcp.CallToolRequest)
 		e, ok := embedOf(req)
@@ -191,7 +188,7 @@ func embedCalls(next mcp.MethodHandler) mcp.MethodHandler {
 		case s == nil || !s.EmbedOK || !slices.Contains(e.tools, s.Name):
 			err = deniedError(call.Params.Name + " is not available in this session")
 		default:
-			err = offered(p, s)
+			err = t.usableTool(ctx, p, s) // restrictions.go: what filterTools lists
 		}
 		if err == nil {
 			err = readBudgetLeft(p, time.Now()) // the minting token's read_bytes_per_day (iam.EmbedAuth.Verify)

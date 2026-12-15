@@ -888,6 +888,16 @@ breaking changes; they are listed under **Changed** or **Removed** with what to 
 
 - A worker shut down while it was creating its queue consumer no longer exits with `create consumer …: context
   canceled`.
+- **MCP parity across /mcp, /mcp/readonly, /mcp/embed and stdio** ([docs/api-and-mcp.md](docs/api-and-mcp.md#mcp-connect-claude-chatgpt-and-other-ai-clients)):
+  export tasks work over `adnek mcp --stdio` (`tasks/get` and `tasks/cancel` were refused as unauthenticated); what belongs to a
+  token (approvals, the limit of open approvals, `confirm_token`, `client_ref`, query cursors, export handles) is the same
+  over stdio and HTTP; one server process shares its subscriptions limit and, without `ADNEK_SECRET_KEY`, its signing key
+  across `/mcp` and `/mcp/readonly`, so a cursor or export handle of one works on the other; a tool that `tools/list` does
+  not show is refused when called on every endpoint (`/mcp/embed` now also leaves out tools the minting token's role or
+  the MCP policy rule out); `resources/list` names the `skill://` files. The audit now records `tasks/get` and
+  `tasks/cancel` (target type `mcp_task`), refusals of a suspended agent's token (`reason` `agent_unsupervised`, once a
+  minute per credential like `mcp_off`, also over stdio) and subscription streams ended by their periodic check
+  (`details.ended`); the health checks of a stream run within the per-query limits.
 - **MCP cost limits cover every read** ([docs/api-and-mcp.md](docs/api-and-mcp.md#mcp-connect-claude-chatgpt-and-other-ai-clients)):
   resource reads (`adnek://…`) now run within `ADNEK_MCP_MAX_BYTES_PER_QUERY` and `ADNEK_MCP_QUERY_TIMEOUT` and count
   against `read_bytes_per_day` like tool calls; embed tokens draw from their minting service token's

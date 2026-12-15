@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"log/slog"
+	"maps"
 	"strconv"
 	"strings"
 	"sync"
@@ -15,6 +16,7 @@ import (
 
 	"github.com/adnek-com/adnek/internal/audit"
 	"github.com/adnek-com/adnek/internal/authz"
+	"github.com/adnek-com/adnek/internal/semantic"
 	"github.com/adnek-com/adnek/internal/sites"
 )
 
@@ -31,16 +33,17 @@ import (
 //
 // Notifications of one stream are sent at most every notifyDelay, several changes of a resource as one. Every minute
 // the stream checks its credential again (revoked, expired, suspended, MCP turned off, a URI no longer readable) and
-// ends when it fails; after listenIdle without a notification it ends too. Both end it gracefully (the listen's
-// result), the client opens a new one. A credential holds at most maxSubscriptions URIs (a stream without any counts
-// as one) per replica.
+// ends when it fails (one mcp.tool_called entry per URI, denied with details.ended); after listenIdle without a
+// notification it ends too. Both end it gracefully (the listen's result), the client opens a new one. A credential
+// holds at most maxSubscriptions URIs (a stream without any counts as one) per process, across /mcp, /mcp/readonly
+// and stdio (processListens).
 
 // ChangeFeed carries the state changes of every replica (internal/queue StateChanges).
 type ChangeFeed interface {
 	Subscribe(fn func(orgID, siteID uint32, action string)) (stop func(), err error)
 }
 
-// maxSubscriptions is per credential and replica. ponytail: per replica, Valkey for a cluster-wide count.
+// maxSubscriptions is per credential and process. ponytail: per process, Valkey for a cluster-wide count.
 const maxSubscriptions = 20
 
 // Variables for the tests.
@@ -115,14 +118,38 @@ func siteOfURI(uri string) uint32 {
 	return a.SiteID
 }
 
-// listens are the open streams of one server.
+// listens are the open streams of a process.
 type listens struct {
 	mu    sync.Mutex
 	all   map[*listen]bool
-	count map[string]int // subscriptions per credential (type:id)
+	count map[string]int      // subscriptions per credential (credKey)
+	feeds map[ChangeFeed]bool // the feeds changed is subscribed to (follow)
 }
 
-func newListens() *listens { return &listens{all: map[*listen]bool{}, count: map[string]int{}} }
+func newListens() *listens {
+	return &listens{all: map[*listen]bool{}, count: map[string]int{}, feeds: map[ChangeFeed]bool{}}
+}
+
+// processListens are shared by /mcp, /mcp/readonly and stdio of a process: one maxSubscriptions per credential,
+// whichever endpoint its streams use.
+var processListens = newListens()
+
+// follow subscribes ls to feed once (nil: none); every server of the process passes the same feed.
+func (ls *listens) follow(feed ChangeFeed) {
+	if feed == nil {
+		return
+	}
+	ls.mu.Lock()
+	defer ls.mu.Unlock()
+	if ls.feeds[feed] {
+		return
+	}
+	if _, err := feed.Subscribe(ls.changed); err != nil {
+		slog.Error("mcp: subscribe to state changes", "err", err) // subscriptions still get health changes
+		return
+	}
+	ls.feeds[feed] = true
+}
 
 // changed dispatches a change from the feed to the streams of its org.
 func (ls *listens) changed(orgID, siteID uint32, action string) {
@@ -202,15 +229,14 @@ func (t tools) subscriptions(next mcp.MethodHandler) mcp.MethodHandler {
 			}
 		}
 		l := &listen{ss: r.Session, orgID: p.OrgID, uris: uris, kick: make(chan struct{}, 1), dirty: map[string]bool{}}
-		cred := string(p.Cred.Type) + ":" + strconv.FormatInt(p.Cred.ID, 10)
+		cred := credKey(p)
 		if err := t.listens.add(l, cred); err != nil {
 			return nil, err
 		}
 		defer t.listens.remove(l, cred)
 		ctx, cancel := context.WithCancel(ctx)
 		defer cancel()
-		reauth, _ := ti.Extra[reauthKey].(reauthFunc)
-		go t.watch(ctx, cancel, l, p, reauth)
+		go t.watch(ctx, cancel, l, ti)
 		return next(ctx, method, req) // blocks until ctx ends: the client closed the stream, or watch ended it
 	}
 }
@@ -228,8 +254,12 @@ func (t tools) authorizeSubscription(ctx context.Context, p authz.Principal, uri
 	return err
 }
 
-// watch sends l's notifications and ends the stream (cancel) when its credential fails a check or it is idle.
-func (t tools) watch(ctx context.Context, cancel context.CancelFunc, l *listen, p authz.Principal, reauth reauthFunc) {
+// watch sends l's notifications and ends the stream (cancel) when its credential fails a check (audited per URI:
+// outcome denied, details.ended) or it is idle. Its health checks run within the connection's query limits.
+func (t tools) watch(ctx context.Context, cancel context.CancelFunc, l *listen, ti *mcpauth.TokenInfo) {
+	p, _ := tokenPrincipal(ti)
+	reauth, _ := ti.Extra[reauthKey].(reauthFunc)
+	ctx = semantic.WithQueryLimits(ctx, t.o.MaxQueryBytes, t.o.QueryTimeout) // as queryLimits for a resources/read
 	tick := time.NewTicker(listenCheck)
 	defer tick.Stop()
 	last := time.Now()
@@ -258,6 +288,9 @@ func (t tools) watch(ctx context.Context, cancel context.CancelFunc, l *listen, 
 		case <-tick.C:
 			if err := t.recheck(ctx, l, p, reauth); err != nil {
 				slog.InfoContext(ctx, "subscriptions/listen ended", "reason", err.Error())
+				for _, uri := range l.uris {
+					t.subscriptionEntry(ctx, ti, uri, audit.Denied, map[string]any{"ended": true, "reason": err.Error()})
+				}
 				cancel()
 				return
 			}
@@ -330,10 +363,6 @@ func (t tools) healthMarks(ctx context.Context, l *listen) map[uint32]string {
 // resourceSubscribed writes the mcp.tool_called entry of a subscribed URI: the mirrored tool's entry with target_type
 // mcp_resource and details.subscribe.
 func (t tools) resourceSubscribed(ctx context.Context, ti *mcpauth.TokenInfo, uri string, err error) {
-	_, s, args := resourceFor(uri)
-	if s == nil {
-		return
-	}
 	outcome, d := audit.Success, deniedError("")
 	switch {
 	case errors.As(err, &d):
@@ -341,11 +370,21 @@ func (t tools) resourceSubscribed(ctx context.Context, ti *mcpauth.TokenInfo, ur
 	case err != nil:
 		outcome = audit.Failure
 	}
+	t.subscriptionEntry(ctx, ti, uri, outcome, nil)
+}
+
+// subscriptionEntry writes an mcp.tool_called entry of subscribed uri with details.subscribe and extra details.
+func (t tools) subscriptionEntry(ctx context.Context, ti *mcpauth.TokenInfo, uri, outcome string, extra map[string]any) {
+	_, s, args := resourceFor(uri)
+	if s == nil {
+		return
+	}
 	p, e, ok := t.callEvent(ctx, ti, s.Name, args, outcome, 0, 0)
 	if !ok {
 		return
 	}
 	e.TargetType, e.TargetID = "mcp_resource", uri
 	e.Details["resource"], e.Details["subscribe"] = uri, true
+	maps.Copy(e.Details, extra)
 	t.audit(ctx, p, e)
 }

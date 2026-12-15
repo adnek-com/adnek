@@ -391,7 +391,7 @@ func (t tools) getApproval(ctx context.Context, req *mcp.CallToolRequest, in Get
 	}
 	t.expireApprovals(ctx, p.OrgID)
 	a, err := t.o.Approvals.Approval(ctx, p.OrgID, in.ID)
-	if errors.Is(err, approval.ErrNotFound) || err == nil && (a.CredType != p.Cred.Type || a.CredID != p.Cred.ID) {
+	if errors.Is(err, approval.ErrNotFound) || err == nil && (a.CredType != credType(p) || a.CredID != p.Cred.ID) {
 		return nil, ApprovalOutput{}, notFound
 	}
 	if err != nil {

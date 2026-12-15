@@ -172,7 +172,7 @@ func (s *Service) AgentClientPrincipal(ctx context.Context, orgID uint32, id int
 	}
 	p, err := s.tokenPrincipal(ctx, t, PrefixService)
 	if err != nil {
-		return authz.Principal{}, Token{}, err
+		return p, Token{}, err // a suspended agent's identity (tokenPrincipal), else zero
 	}
 	p.Cred.ClientID = t.OAuthClientID
 	return p, t, nil

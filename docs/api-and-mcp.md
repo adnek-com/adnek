@@ -268,8 +268,11 @@ run none; the cached last-event times of the state tools are not counted). Calls
 `description`, a proposal's `rationale` and `evidence`) replaced by `[redacted]`. Calls refused with
 `insufficient_scope` are logged as `denied`. Visitor-level reads still add their `visits.read` entry, and changes the
 entry of the REST endpoint they ran through (`annotation.created`, `goal.created`, `site.created`, `error_group.state_set`, …,
-with `"via": "mcp"`), with the same request id. Requests refused because the organization has turned MCP off are logged as `denied` with `reason`
-`mcp_off`, at most once a minute per credential, so a client retrying in a loop does not fill the log. Each entry is one row in the audit
+with `"via": "mcp"`), with the same request id. `tasks/get` and `tasks/cancel` of an export task are logged too
+(target type `mcp_task`, target the method, tool `export_report`; another connection's or an expired task as
+`denied`). Requests refused before any tool runs are logged as `denied` with a `reason`: `mcp_off` (the
+organization has turned MCP off) or `agent_unsupervised` (a suspended agent's token), at most once a minute per
+credential and reason, whichever endpoint or stdio it tried, so a client retrying in a loop does not fill the log. Each entry is one row in the audit
 log, so an agent that makes many calls fills it accordingly; it
 follows the audit log's normal retention.
 
@@ -328,7 +331,7 @@ then goals with `apply_config_plan`), [`weekly-review`](../skills/weekly-review/
 Code `.claude/skills/`), or let the client load them from adnek: `/mcp` and `/mcp/readonly` serve them over the Skills
 extension (`io.modelcontextprotocol/skills`, declared in `server/discover`): `skills/list` lists each skill with its
 frontmatter and a manifest (URI, SHA-256 digest and size of each file), `skills/get` returns one by URI, and
-`resources/read` of `skill://<name>/SKILL.md` returns the file. Skills only describe tool calls; each tool still checks
+`resources/list` lists each file as `skill://<name>/SKILL.md` and `resources/read` returns it, for every connection. Skills only describe tool calls; each tool still checks
 the connection's permissions. `adnek mcp --stdio` does not declare the extension: load the folders from disk there.
 
 **Resources.** Clients that attach context (rather than call tools) can read the state as MCP resources:
@@ -360,14 +363,16 @@ The answer is a long-lived response stream (Server-Sent Events on the `POST`): f
 `notifications/subscriptions/acknowledged`, then `notifications/resources/updated` with the URI whenever that state
 changes, each tagged with the subscription id; read the resource again to get the new state. adnek authorizes every URI
 exactly like a read of it (permission, restrictions, the exact website or app) and writes one `mcp.tool_called` entry
-per URI with `details.subscribe`; one URI the connection may not read refuses the whole request. What counts as a
+per URI with `details.subscribe`; one URI the connection may not read refuses the whole request. A stream that its
+periodic check ends (see below) adds one `denied` entry per URI with `details.ended` and the reason. What counts as a
 change: an audited change of a site's settings, keys, privacy or tracking settings, of goals, funnels, segments,
 dashboards, calculated metrics, custom dimensions, channel rules, alerts or webhooks, of members or the MCP policy
 (`adnek://catalog` only for calculated metrics, channel rules, custom dimensions and goals), on any replica; and a change
 of a site's tracking health (status `receiving`/`quiet`/`no_data`, or events dropped in the last hour starting or
 stopping), checked once a minute. Changes within two seconds arrive as one notification per URI. Limits:
 
-- at most 20 subscribed URIs per connection on each server process (a stream without any counts as one);
+- at most 20 subscribed URIs per connection on each server process, across `/mcp`, `/mcp/readonly` and stdio (a stream
+  without any counts as one);
 - every minute the stream checks the connection again: a revoked or expired token, a suspended agent, MCP turned
   off, or a URI the connection may no longer read ends the stream; so do 30 minutes without a notification. adnek ends
   it with the listen request's result (a graceful close): open a new stream, with a fresh token if it expired;
@@ -438,7 +443,10 @@ image), `adnek mcp --stdio` serves the same tools on stdin/stdout for clients th
 the usual `ADNEK_*` database settings and needs `ADNEK_TOKEN`, a personal or service token: database access alone
 grants nothing, the token is checked on every request and its scopes, role, site restriction, organization policies
 (the MCP policy included), expiry and audit apply exactly as over HTTP; the audit log names the credential type
-`stdio`. It runs no migrations or background jobs and logs to stderr.
+`stdio`. What belongs to the token is the same over stdio and HTTP: an approval filed over stdio can be read with
+`get_approval` over HTTP (and counts towards the same limit of open approvals), a `confirm_token` or `client_ref`
+works on either. Export tasks (`tasks/get`, `tasks/cancel`) work over stdio too. It runs no migrations or background
+jobs and logs to stderr.
 
 ```json
 {
@@ -1002,7 +1010,8 @@ customer id), on the server, whatever the model asks for.
 On `/mcp/embed`:
 
 - only embed tokens work, and embed tokens work nowhere else (`/mcp`, `/mcp/readonly` and the REST API answer `401`);
-- `tools/list` holds only the profile's tools. The websites and apps come from the token: leave out `site_ids` and
+- `tools/list` holds only the profile's tools that the minting token may use under the organization's MCP policy
+  (a tool left out is refused when called). The websites and apps come from the token: leave out `site_ids` and
   `site_id` (they default to the profile's; a profile with several needs `site_id` on `get_timeseries` and
   `get_anomalies`), and any other site is `not found`;
 - every query, its comparison period and the baseline weeks of `get_anomalies` are filtered to the subject: a filter or

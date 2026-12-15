@@ -81,7 +81,9 @@ func uris(t *testing.T, cs *mcp.ClientSession) []string {
 	}
 	var out []string
 	for _, r := range rl.Resources {
-		out = append(out, r.URI)
+		if !strings.HasPrefix(r.URI, "skill://") { // listed for every caller over HTTP (TestSurfaceResources)
+			out = append(out, r.URI)
+		}
 	}
 	for _, r := range tl.ResourceTemplates {
 		out = append(out, r.URITemplate)
