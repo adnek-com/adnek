@@ -286,6 +286,7 @@ function TabBar({ siteId, onSearch }: { siteId: string; onSearch: () => void }) 
     )
   return (
     <nav
+      data-tabbar
       aria-label={t('Tabs')}
       className="material fixed inset-x-0 bottom-0 z-(--z-bars) flex border-t pb-[env(safe-area-inset-bottom)]"
     >

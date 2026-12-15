@@ -99,7 +99,11 @@ export function TrendChart({
         prevDays.length === days.length ? t('Previous period') : t('Comparison, by day position'),
       empty: current.every((v) => v === null),
       // A count that stayed 0 every day: a flat line on a 0–1 axis says nothing (rates may be 0).
-      zero: (unit === 'count' || unit === 'currency') && current.every((v) => !v),
+      // …and the comparison had none either, or a drop to 0 would hide behind the empty state.
+      zero:
+        (unit === 'count' || unit === 'currency') &&
+        current.every((v) => !v) &&
+        before.every((v) => !v),
     }
   }, [q.data, p.data, comparable, period, previous, metric, tz, unit, today])
 

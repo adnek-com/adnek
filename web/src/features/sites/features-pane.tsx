@@ -10,7 +10,7 @@ import { useCurrentSite } from '@/features/settings/panes'
 import { api, type Query, type Site, toRecords, unwrap, useSiteDetail } from '@/lib/api/client'
 import { periods, ymd } from '@/lib/dates'
 import { FEATURES, type FeatureDef, type FeatureId } from '@/lib/features'
-import { formatCount, formatPercent } from '@/lib/format'
+import { formatCount, formatWholePercent } from '@/lib/format'
 import { t, tr } from '@/lib/i18n'
 import { useMayManage } from './site-general-pane'
 import { useUpdateSite } from './sites-api'
@@ -231,7 +231,7 @@ function HeatmapSampleRow({ site, canManage }: { site: Site; canManage: boolean 
                 onSuccess: () =>
                   toast({
                     title: t('Heatmap sample set to {percent}', {
-                      percent: formatPercent(Number(v) / 100),
+                      percent: formatWholePercent(Number(v) / 100),
                     }),
                     description: t('Update the snippet on your website to apply it.'),
                     tone: 'success',
@@ -244,10 +244,10 @@ function HeatmapSampleRow({ site, canManage }: { site: Site; canManage: boolean 
               },
             )
           }
-          options={SAMPLES.map((n) => ({ value: String(n), label: formatPercent(n / 100) }))}
+          options={SAMPLES.map((n) => ({ value: String(n), label: formatWholePercent(n / 100) }))}
         />
       ) : (
-        <Value>{formatPercent(value / 100)}</Value>
+        <Value>{formatWholePercent(value / 100)}</Value>
       )}
     </Row>
   )

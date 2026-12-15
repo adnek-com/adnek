@@ -40,8 +40,8 @@ describe('format', () => {
     expect(formatPercent(0.0198, en)).toBe('2.0%')
     expect(formatPercent(0.0996, en)).toBe('10%')
     // A real but tiny share is never "0%".
-    expect(formatPercent(2 / 4490, en)).toBe('< 0.1%')
-    expect(formatPercent(2 / 4490, 'de-DE')).toBe('< 0,1\u00a0%')
+    expect(formatPercent(2 / 4490, en)).toBe('<\u00a00.1%')
+    expect(formatPercent(2 / 4490, 'de-DE')).toBe('<\u00a00,1\u00a0%')
     expect(formatPercent(0.0198, 'de-DE')).toBe('2,0\u00a0%')
     expect(formatDuration(45)).toBe('45s')
     expect(formatDuration(134)).toBe('2m 14s')

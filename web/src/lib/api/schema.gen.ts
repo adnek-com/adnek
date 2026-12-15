@@ -6965,7 +6965,7 @@ export interface components {
             next_cursor?: string;
         };
         Realtime: {
-            /** @description The latest 20 actions of the last 30 minutes, newest first. */
+            /** @description The latest 20 pageviews, events, outlinks and downloads of the last 30 minutes, newest first. Orders, searches and errors are not listed; last_event_at counts every type. */
             feed: components["schemas"]["RealtimeAction"][];
             /**
              * Format: date-time

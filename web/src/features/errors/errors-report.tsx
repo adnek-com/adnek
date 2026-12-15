@@ -30,6 +30,7 @@ import { crashCounts } from '@/features/app/app-model'
 import { errorText, useCan } from '@/features/iam/api'
 import { useSite } from '@/features/report/site-context'
 import { SiteToolbar } from '@/features/report/site-toolbar'
+import { SetupTrackingLink } from '@/features/settings/setup-tracking-link'
 import { ApiError, type Query, toRecords, useCatalog, useStats } from '@/lib/api/client'
 import { copyText } from '@/lib/clipboard'
 import { ymd } from '@/lib/dates'
@@ -455,15 +456,7 @@ export function ErrorGroupsPage({ noData }: { noData?: React.ReactNode }) {
       <>
         <SiteToolbar title={title} />
         {noData ?? (
-          <EmptyState
-            size="page"
-            title={t('No errors yet')}
-            action={
-              <Link to="/settings/$pane" params={{ pane: 'tracking' }} className="link text-fg">
-                {t('Set up tracking')}
-              </Link>
-            }
-          >
+          <EmptyState size="page" title={t('No errors yet')} action={<SetupTrackingLink />}>
             {t('Errors your website reports show up here, grouped by cause.')}
           </EmptyState>
         )}

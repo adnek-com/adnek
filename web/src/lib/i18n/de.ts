@@ -4792,7 +4792,7 @@ export const de: Catalog = {
   funnel: 'Funnel',
   'calculated metric': 'berechnete Kennzahl',
   'custom dimension': 'benutzerdefinierte Dimension',
-  'internal search of': 'Interne Suche von',
+  'internal search of': 'interne Suche von',
   Outdated: 'Veraltet',
   'Nothing ran: what it would change was changed since it was requested ({error}). The requester can ask again.':
     'Nichts wurde ausgeführt: Was die Änderung ändern würde, hat sich seit der Anfrage geändert ({error}). Die anfragende Verbindung kann es erneut anfragen.',
@@ -4838,7 +4838,7 @@ export const de: Catalog = {
   'Files are named {path}; days are UTC days. Failed days are retried every hour for a week.':
     'Dateien heißen {path}; Tage sind UTC-Tage. Fehlgeschlagene Tage werden eine Woche lang stündlich erneut versucht.',
   '{name} on GitHub (opens in new tab)': '{name} auf GitHub (öffnet in neuem Tab)',
-  'No {metric} in this period': 'Keine {metric} in diesem Zeitraum',
+  'No {metric} in this period': '{metric}: nichts in diesem Zeitraum',
   'No content tracked yet': 'Noch kein Content erfasst',
   'No internal searches tracked yet': 'Noch keine internen Suchen erfasst',
   'Email not verified': 'E-Mail nicht bestätigt',

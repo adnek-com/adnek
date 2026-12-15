@@ -5,6 +5,7 @@ import { Card, CardFooter, CardHeader, CardTitle } from '@/components/ui/card'
 import { DataTable, type DataTableColumn } from '@/components/ui/data-table'
 import { EmptyState } from '@/components/ui/empty-state'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { SetupTrackingLink } from '@/features/settings/setup-tracking-link'
 import { type Query, type Site, toRecords, useStats } from '@/lib/api/client'
 import { areaById, dimensionName, METRICS } from '@/lib/areas'
 import { firstRunPreset } from '@/lib/calendar'
@@ -38,21 +39,15 @@ export function NoDataEmpty({ area }: { area?: string }) {
       ? { site_ids: [site.id], timezone, from: addDays(today, -365), to: today, metrics: [metric] }
       : undefined,
   )
+  // Wait for the answer instead of showing the generic state first and swapping it.
+  if (metric && ever.isPending) return null
   if (metric && ever.data && !Number(toRecords(ever.data)[0]?.[metric] ?? 0)) {
     return (
       <EmptyState
         title={
           area === 'content' ? t('No content tracked yet') : t('No internal searches tracked yet')
         }
-        link={
-          <Link
-            to="/settings/$pane"
-            params={{ pane: 'tracking' }}
-            className="link hit-area text-fg"
-          >
-            {t('Set up tracking')}
-          </Link>
-        }
+        link={<SetupTrackingLink />}
       />
     )
   }

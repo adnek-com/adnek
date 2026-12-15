@@ -55,7 +55,7 @@ type Realtime struct {
 	TopPages     []RealtimeRow    `json:"top_pages" nullable:"false" doc:"Top 10 page paths by visitors in the last 5 minutes."`
 	TopChannels  []RealtimeRow    `json:"top_channels" nullable:"false" doc:"Top 10 channels by visitors in the last 5 minutes."`
 	TopCountries []RealtimeRow    `json:"top_countries" nullable:"false" doc:"Top 10 countries by visitors in the last 5 minutes."`
-	Feed         []RealtimeAction `json:"feed" nullable:"false" doc:"The latest 20 actions of the last 30 minutes, newest first."`
+	Feed         []RealtimeAction `json:"feed" nullable:"false" doc:"The latest 20 pageviews, events, outlinks and downloads of the last 30 minutes, newest first. Orders, searches and errors are not listed; last_event_at counts every type."`
 }
 
 // Realtime computes the live snapshot of site siteID (org orgID) at now. All SQL is fixed; values are bound.

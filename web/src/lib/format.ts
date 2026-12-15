@@ -108,7 +108,7 @@ export function formatPercent(fraction: number | null | undefined, locale?: stri
   const rounded = Number(fraction.toFixed(digits + 2))
   const f = (d: number) =>
     nf(loc(locale), { style: 'percent', minimumFractionDigits: d, maximumFractionDigits: d })
-  if (rounded === 0) return fraction > 0 ? `< ${f(1).format(0.001)}` : f(0).format(0)
+  if (rounded === 0) return fraction > 0 ? `< ${f(1).format(0.001)}` : f(0).format(0)
   return f(digits).format(rounded)
 }
 

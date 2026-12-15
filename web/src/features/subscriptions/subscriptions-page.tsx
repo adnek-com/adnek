@@ -1,5 +1,3 @@
-import { Link } from '@tanstack/react-router'
-import { ChevronRight } from 'lucide-react'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Stack } from '@/components/ui/card-grid'
 import { DataTable, type DataTableColumn } from '@/components/ui/data-table'
@@ -7,6 +5,7 @@ import { EmptyState } from '@/components/ui/empty-state'
 import { KpiItem, KpiStrip } from '@/components/ui/kpi-strip'
 import { useSite } from '@/features/report/site-context'
 import { SiteToolbar } from '@/features/report/site-toolbar'
+import { SetupTrackingLink } from '@/features/settings/setup-tracking-link'
 import { type Comparability, computeDelta, includesToday } from '@/lib/compare'
 import { ymd } from '@/lib/dates'
 import { formatCount, formatDayRange, formatMoney, formatPercent, MISSING } from '@/lib/format'
@@ -17,8 +16,6 @@ import {
   type SubscriptionFigures,
   useSubscriptions,
 } from './subscriptions-api'
-
-const link = 'link hit-area inline-flex items-center gap-1 text-body text-fg'
 
 /** Subscriptions: four headline figures with their change, then the same figures per plan. */
 export function SubscriptionsPage() {
@@ -206,15 +203,7 @@ function planColumns(
 /** No subscription event in the period: say what to send. */
 function SetupEmpty() {
   return (
-    <EmptyState
-      title={t('No subscriptions in this period')}
-      link={
-        <Link to="/settings/$pane" params={{ pane: 'tracking' }} className={link}>
-          {t('Tracking code')}
-          <ChevronRight aria-hidden="true" className="size-3.5" />
-        </Link>
-      }
-    >
+    <EmptyState title={t('No subscriptions in this period')} link={<SetupTrackingLink />}>
       {tr(
         'Send {started}, {renewed} and {cancelled} events with the props plan, interval and amount.',
         {

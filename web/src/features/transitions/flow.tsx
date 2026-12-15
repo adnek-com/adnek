@@ -11,8 +11,8 @@ import {
   stackRibbons,
 } from './transitions-model'
 
-/** Share text; a step below 0.1 % never reads as "0 %". */
-export const shareText = (f: number) => (f > 0 && f < 0.001 ? '<0.1%' : formatPercent(f))
+/** Share text; formatPercent already says "< 0.1 %" for a real share too small to show. */
+export const shareText = (f: number) => formatPercent(f)
 
 /** Width below which the three columns stack into lists (§3.3). */
 const WIDE_MIN = 760

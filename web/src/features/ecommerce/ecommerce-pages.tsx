@@ -10,6 +10,7 @@ import { EmptyState } from '@/components/ui/empty-state'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useSite } from '@/features/report/site-context'
 import { SiteToolbar } from '@/features/report/site-toolbar'
+import { SetupTrackingLink } from '@/features/settings/setup-tracking-link'
 import { toRecords, useStats } from '@/lib/api/client'
 import { METRICS } from '@/lib/areas'
 import {
@@ -142,12 +143,7 @@ function SetupEmpty({ className }: { className?: string }) {
     <EmptyState
       title={t('No sales in this period')}
       className={className}
-      link={
-        <Link to="/settings/$pane" params={{ pane: 'tracking' }} className={link}>
-          {t('Tracking code')}
-          <ChevronRight aria-hidden="true" className="size-3.5" />
-        </Link>
-      }
+      link={<SetupTrackingLink />}
     >
       {tr('Send {order} on your thank-you page and {cart} when the cart changes.', {
         order: <code className="font-mono">adnek('order', {'{…}'})</code>,

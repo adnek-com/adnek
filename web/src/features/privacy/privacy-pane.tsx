@@ -20,7 +20,7 @@ import { useMayManage } from '@/features/sites/site-general-pane'
 import type { Site } from '@/lib/api/client'
 import { ymd } from '@/lib/dates'
 import { hasFeature } from '@/lib/features'
-import { formatPercent, formatRelativeTime } from '@/lib/format'
+import { formatPercent, formatRelativeTime, formatWholePercent } from '@/lib/format'
 import { t, tr } from '@/lib/i18n'
 import {
   CONSENT_MODES,
@@ -761,7 +761,7 @@ function RecordingSettings({
   const rate = pending?.recording_sample_rate ?? saved.recording_sample_rate
   const text = pending?.recording_unmask_text ?? saved.recording_unmask_text
   const cookieless = (pending?.consent_mode ?? saved.consent_mode) === 'cookieless'
-  const label = (n: number) => formatPercent(n / 100)
+  const label = (n: number) => formatWholePercent(n / 100)
   const rateText = cookieless
     ? t('Nothing is recorded while consent is ignored: recordings need consent.')
     : t('Share of visitors who consent that are recorded. Update the snippet after a change.')

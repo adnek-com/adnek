@@ -111,7 +111,7 @@ export function Toaster() {
           </T.Root>
         )
       })}
-      <T.Viewport className="fixed right-0 bottom-0 z-60 m-0 flex w-full max-w-98 list-none flex-col gap-2 p-4 outline-none max-md:right-1/2 max-md:translate-x-1/2 max-md:pb-[calc(1rem+3.0625rem+env(safe-area-inset-bottom))]" />
+      <T.Viewport className="fixed right-0 bottom-0 z-60 m-0 flex w-full max-w-98 list-none flex-col gap-2 p-4 outline-none max-md:right-1/2 max-md:translate-x-1/2 max-md:pb-[calc(1rem+env(safe-area-inset-bottom))] max-md:[:root:has([data-tabbar])_&]:pb-[calc(1rem+3.0625rem+env(safe-area-inset-bottom))]" />
     </T.Provider>
   )
 }
