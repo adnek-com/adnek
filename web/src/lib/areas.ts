@@ -13,7 +13,7 @@ import {
 import { t } from '@/lib/i18n'
 import type { MetricUnit } from './format'
 
-/** One report area (design-system §5.2): a sidebar item with ≤ 6 dimension tabs. */
+/** One report area (design-system §5.2): a sidebar item with ≤ 7 dimension tabs. */
 export interface Area {
   id: string
   label: string
@@ -158,6 +158,8 @@ export const AREAS: Area[] = [
         label: t('Titles'),
         metrics: ['visitors', 'pageviews', 'avg_time_on_page', 'avg_scroll_depth'],
       },
+      // Content groups: the page-scoped prop group (adnek('set', {group}, {scope: 'page'}), docs/tracking).
+      { id: 'props.group', label: t('Content groups') },
       { id: 'host', label: t('Hosts') },
       // 404 tracking (adnek('notfound') / data-404): pick "404 Not found", then Paths lists the not-found pages.
       { id: 'page_status', label: t('Status codes') },

@@ -3,7 +3,7 @@
 // the snippet, not with it.
 
 import { errors } from './errors'
-import { content, crossDomain, debug, vitals } from './ext'
+import { content, crossDomain, debug, gcm, vitals } from './ext'
 import { forms } from './forms'
 import { heatmaps } from './hm'
 import { media } from './media'
@@ -51,6 +51,8 @@ export interface Options {
   /** Form and media analytics (data-forms, data-media; docs/tracking/forms-and-media.md). */
   forms?: boolean
   media?: boolean
+  /** 'gcm': consent follows Google Consent Mode v2's analytics_storage updates (data-consent-mode). */
+  consentMode?: 'gcm'
   /** Log every request and the server's verdict to the console (data-debug). */
   debug?: boolean
   /** The first pageview is a not-found page (data-404). */
@@ -130,6 +132,7 @@ export function init(o: Options): void {
       if (o.media) media(cmd)
     }
     if (o.crossDomain?.length) crossDomain(o.crossDomain)
+    if (o.consentMode === 'gcm') gcm()
     if (w.adnek?.e && w.adnek.x) errors(w.adnek.e, w.adnek.x, o.release, o.env)
     if (w.adnek?.d) debug(w.adnek.d)
     if (hmOn(cfg)) heatmaps(cfg)
@@ -142,6 +145,9 @@ export function init(o: Options): void {
 export const event = (name: string, o?: { value?: number; props?: Props }) => cmd('event', name, o)
 /** A manual pageview; url and title replace the page's (virtual pageviews, masked URLs). */
 export const pageview = (o?: { url?: string; title?: string; props?: Props }) => cmd('pageview', o)
+/** Props merged into every later request (its own props win; null clears one): for the visit (this page load, an
+ * SPA's session) or the current page only (docs/tracking/README.md#sticky-properties-and-content-groups). */
+export const set = (props: Props, o?: { scope?: 'visit' | 'page' }) => cmd('set', props, o)
 /** A pageview of a not-found page (status 404). */
 export const notFound = () => cmd('notfound')
 /** The event goal:<id> that manual goals count, with an optional revenue. */

@@ -218,6 +218,15 @@ export function init(cfg?: Record<string, string>): void {
       : u.href
   }
 
+  // adnek('set', props, {scope: 'page'}): props merged into every later request, whose own props win (null clears
+  // one). Visit scope (default) lasts this page load, an SPA's whole session; page scope the page whose key (lk) was
+  // current when they were set, so props set during an SPA navigation go with its pageview.
+  // ponytail: visit props are not stored across page loads (no device access without consent): multi-page sites set
+  // them on every page.
+  const vp: Rec = {}
+  let pp: Rec = {}
+  let pk = ''
+
   const post = (ev: Payload) => {
     if (out) return
     if (held && !granted) {
@@ -259,6 +268,13 @@ export function init(cfg?: Record<string, string>): void {
           site,
           ref: document.referrer.slice(0, 2048) || undefined,
           ...p,
+          // The request's own props first, so the 30-prop cap never drops them for sticky ones.
+          props: cleanProps({
+            ...(p.props as Rec),
+            ...vp,
+            ...(pk === lk && pp),
+            ...(p.props as Rec),
+          }),
           url,
           title: String(p.title || lt || document.title).slice(0, 512) || undefined,
         })
@@ -381,7 +397,14 @@ export function init(cfg?: Record<string, string>): void {
         })
       } else if (type === 'heatmap' && a)
         send({ ...(a as Rec), type }) // from adnek-hm.js: {url, hm}
-      else if (type === 'setUserId') uid = a ? String(a).slice(0, 200) : undefined
+      else if (type === 'set') {
+        if ((b as Rec)?.scope !== 'page') Object.assign(vp, a)
+        else {
+          if (pk !== key()) pp = {}
+          pk = key()
+          Object.assign(pp, a)
+        }
+      } else if (type === 'setUserId') uid = a ? String(a).slice(0, 200) : undefined
       else if (type === 'vitals') vitals && Object.assign(vitals, a)
       else if (type === 'requireConsent') held ||= []
       else if (type === 'exception') ep([a, b])
@@ -470,14 +493,15 @@ export function init(cfg?: Record<string, string>): void {
   document.addEventListener('click', onClick, { capture: true, passive: true })
   document.addEventListener('auxclick', onClick, { capture: true, passive: true })
 
-  // Web Vitals, content tracking, form and media analytics and link decoration live in adnek-ext.js (§8), loaded only
-  // when enabled; heatmaps in adnek-hm.js on sampled page loads.
+  // Web Vitals, content tracking, form and media analytics, link decoration and consent mode live in adnek-ext.js (§8),
+  // loaded only when enabled; heatmaps in adnek-hm.js on sampled page loads.
   if (script?.src) {
     if (
       data.vitals === 'true' ||
       data.content === 'true' ||
       data.forms === 'true' ||
       data.media === 'true' ||
+      data.consentMode ||
       xdHosts[0] ||
       dq
     )

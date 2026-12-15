@@ -29,7 +29,7 @@ order({
 setUserId('customer-4711') // a pseudonymous key, sent only with consent
 ```
 
-Every other call of the snippet's `adnek()` command API has a typed function: `pageview`, `notFound`, `goal`,
+Every other call of the snippet's `adnek()` command API has a typed function: `pageview`, `set`, `notFound`, `goal`,
 `search`, `trackContent`, `productView`, `cartUpdate`, `requireConsent`, `optout`, `optin`, `getVisitorId` and
 `captureException`.
 

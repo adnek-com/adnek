@@ -172,38 +172,26 @@ id without `adnek('consent', true)`. A decline or withdrawal saved in the dialog
 ## Google Consent Mode v2
 
 If your CMP already sets Google Consent Mode (`gtag('consent', 'update', { analytics_storage: … })`), adnek can follow
-its `analytics_storage` signal instead of a CMP-specific recipe. Paste this hook after the queue stub, anywhere before
-`adnek.js`; it reads consent commands already in the `dataLayer` and the ones pushed later.
+its `analytics_storage` signal instead of a CMP-specific recipe. Add `data-consent-mode="gcm"` to the snippet:
 
 ```html
-<!-- Docs: https://developers.google.com/tag-platform/security/guides/consent (gtag('consent', 'default'|'update', …)) -->
-<script>
-;(function (dl) {
-  function seen(c) {
-    // gtag() pushes its arguments object: ['consent', 'update', { analytics_storage: 'granted' | 'denied', … }]
-    if (!c || c[0] !== 'consent' || c[1] !== 'update' || !c[2]) return
-    if (c[2].analytics_storage === 'granted') adnek('consent', true)
-    else if (c[2].analytics_storage === 'denied') adnek('consent', false)
-  }
-  Array.prototype.forEach.call(dl, seen)
-  var push = dl.push
-  dl.push = function () {
-    Array.prototype.forEach.call(arguments, seen)
-    return push.apply(dl, arguments)
-  }
-})(window.dataLayer = window.dataLayer || [])
-</script>
+<script defer src="https://analytics.example.com/adnek.js" data-site="1" data-consent-mode="gcm"></script>
 ```
+
+The tracker then loads its extension (`adnek-ext.js`, next to the script; through a
+[proxy](first-party.md#proxy-through-your-website) route it too), which reads the consent commands already in the
+`dataLayer` and the ones pushed later. With the [npm package](../../tracker/README.md) pass `consentMode: 'gcm'` to
+`init()`. No recipe and no queue stub is needed for it.
 
 - **Accept and withdraw:** the CMP sends `gtag('consent', 'update', …)`; `granted` and `denied` map to `true` and
   `false`.
 - **Page load:** CMPs that support Consent Mode send an `update` with the stored decision on every page load; that is
-  what the hook applies.
+  what adnek applies.
 - **`default` is ignored on purpose.** A default is not a decision, and region-specific defaults
   (`region: ['ES', 'US-AK']`) depend on where the visitor is, which the page cannot see. A default of `denied`
   followed by an `update` to `granted` must not delete the id in between. Visitors who never get an `update` are
   counted cookieless (*optional*) or not at all (*required*).
-- The hook wraps `dataLayer.push` and calls the previous `push`, so tag managers that wrap it too keep working,
+- adnek wraps `dataLayer.push` and calls the previous `push`, so tag managers that wrap it too keep working,
   whichever loads first. It needs no Google tag on the page: a CMP that only writes Consent Mode commands to the
   `dataLayer` is enough.
 

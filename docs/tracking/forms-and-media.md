@@ -4,7 +4,7 @@ Two optional features of a website: **Form analytics** shows where visitors star
 field holds them up; **Media analytics** shows how often videos and audio are played, how far, and for how long.
 Both are off by default. Turn them on in Settings › Features (Form analytics, Media analytics), then copy the snippet
 again from Settings › Tracking & snippets: it gains `data-forms="true"` and `data-media="true"`, which load the
-tracker extension (`/adnek-ext.js`, about 3.5 KB gzipped with both) next to the script. Reports: Behavior › Forms
+tracker extension (`/adnek-ext.js`, about 3.8 KB gzipped with both) next to the script. Reports: Behavior › Forms
 and Behavior › Media.
 
 ```html

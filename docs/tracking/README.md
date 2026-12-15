@@ -38,7 +38,7 @@ Copy it from Settings › Tracking & snippets: adnek builds it in one place (the
 domain (and no other website of the organization is), and `data-cross-domain` from cross-domain linking or from recognizing visitors across websites and apps.
 The first-run card, ⌘K "Copy tracking snippet", the setup wizard and `adnek bootstrap` print the same snippet. After
 changing those settings, update the snippet on your pages.
-The script is about 7.1 KB minified (3.4 KB gzipped), reads and stores nothing on the device without consent, has no
+The script is about 7.5 KB minified (3.6 KB gzipped), reads and stores nothing on the device without consent, has no
 dependencies and never throws into your page.
 Put it in `<head>`. `defer` and `async` both work; `defer` keeps execution order with your own deferred scripts.
 
@@ -57,6 +57,7 @@ Put it in `<head>`. `defer` and `async` both work; `defer` keeps execution order
 | `data-404` | off | `"true"` on your not-found page template: the first pageview carries `status=404` ([not-found pages](#not-found-pages-404)). |
 | `data-heartbeat` | 15 | Seconds until the first heartbeat: while the page is visible and the visitor used mouse, touch, keyboard or scroll since the last request, the engaged time so far is sent after 15 s, then after 30, 60, 120 and every 240 s. Keeps time on page and visit duration when a tab or browser is killed. The reports also carry the page's scroll depth ([tracking extensions](#tracking-extensions)). `"0"` turns it off (time is then sent only when the page is hidden or left, without scroll depth); the snippet sets it when the Behavior feature is off. |
 | `data-require-consent` | off | `"true"`: send nothing until `adnek('consent', true)`; events wait in memory ([consent](#privacy-cookieless-by-default-consent-optional)). Same as queuing `adnek('requireConsent')`. |
+| `data-consent-mode` | none | `"gcm"`: consent follows the `analytics_storage` updates of Google Consent Mode v2 that your consent tool writes to the `dataLayer`; loads the extension from next to the script ([consent managers](consent-managers.md#google-consent-mode-v2)). |
 | `data-downloads` | on | `"false"` disables automatic download tracking (links with a `download` attribute or a file extension such as `.pdf`, `.zip`, `.docx`, `.mp4`, `.csv`, `.dmg`, `.exe`). |
 | `data-cookieless` | off | `"true"`: the tracker never reads or stores a visitor id, even after `adnek('setConsent', true)`. The snippet of websites in consent mode *cookieless* (CNIL preset) carries it ([consent](#privacy-cookieless-by-default-consent-optional)). |
 | `data-vitals`, `data-content` | off | `"true"` loads the extension for Web Vitals or content tracking from next to the script: `/adnek-ext.js`, or `/a-ext.js` for `/a.js` (`<name>-ext.js` for `<name>.js`) ([tracking extensions](#tracking-extensions)). |
@@ -147,6 +148,7 @@ declare global {
       (cmd: 'pageview', opts?: { url?: string; title?: string; props?: Props }): void
       (cmd: 'consent' | 'setConsent', granted: boolean): void // two names, one command
       (cmd: 'setUserId', id: string | null): void
+      (cmd: 'set', props: Record<string, string | number | boolean | null>, opts?: { scope?: 'visit' | 'page' }): void
     }
   }
 }
@@ -284,6 +286,31 @@ Properties that carry numbers can be added up or averaged: the metrics `sum:prop
 the property as a number (values that are no finite number are skipped; `avg` is empty when none is a number), e.g.
 `{"metrics":["sum:props.duration_min","avg:props.duration_min"],"dimensions":["props.type"],"filters":[{"dimension":"event_name","op":"eq","values":["workout_completed"]}]}`.
 They count per action, so they do not combine with visit-level metrics such as `bounce_rate`.
+
+### Sticky properties and content groups
+
+`adnek('set', props, { scope })` adds properties to every later request of the page, pageviews included, so the
+automatic SPA pageviews carry them too. A request's own props win over sticky ones with the same key; `null` clears
+one.
+
+```js
+adnek('set', { plan: 'pro', logged_in: 'yes' }) // scope visit (default): every later request of this page load
+adnek('set', { group: 'exercise' }, { scope: 'page' }) // this page only
+adnek('set', { plan: null }) // clear
+```
+
+- **visit** (default) lasts as long as the page is loaded, which in a single-page app is the whole session. It is not
+  stored on the device (the tracker stores nothing without consent), so on a multi-page site call it on every page,
+  for example from the server-rendered template.
+- **page** applies to the current page and ends when the URL changes (with [`data-spa-query`](#single-page-apps), a
+  change of an ignored query key keeps it). Call it before the pageview, in the snippet queue or while your router
+  renders the new route, and the pageview carries it; called after the pageview, it applies to the page's later
+  events.
+
+Up to 30 props per request in total; the request's own come first. Sticky props make no request of their own.
+
+**Content groups.** Put the kind of page into the prop `group` (`exercise`, `plan`, `blog`, …) with scope `page`, and
+Pages › Content groups breaks pageviews and visitors down by it (dimension `props.group`).
 
 ### Goals and funnel steps on events and properties
 
@@ -708,7 +735,9 @@ HTTPS) do not restrict this: no `Cross-Origin-Resource-Policy` is sent.
 ## Tracking extensions
 
 **Custom dimensions.** Send a property with any event or pageview (`adnek('event', 'signup', { props: { plan:
-'pro' } })`, `adnek('pageview', { props: { plan: 'pro' } })` with `data-spa="false"`), then name it in Settings › Custom dimensions with scope *action* (each action's
+'pro' } })`, `adnek('pageview', { props: { plan: 'pro' } })` with `data-spa="false"`, or on every request with
+[`adnek('set', …)`](#sticky-properties-and-content-groups)), then name it in Settings › Custom dimensions with scope
+*action* (each action's
 value) or *visit* (the visit's first value). Reports: Traffic › Custom dimensions; query ids `props.plan` /
 `visit_props.plan`.
 
@@ -729,7 +758,7 @@ screen counts 100 %. It is read from the page layout only, nothing is stored on 
 Avg. scroll depth per page, and Behavior › Engagement › Scroll depth (the deepest point per visit, in buckets); query ids
 `avg_scroll_depth` and `scroll_depth`.
 
-**Web Vitals and content tracking** load an extension (`/adnek-ext.js`, about 3.5 KB gzipped) only when the snippet asks for it
+**Web Vitals and content tracking** load an extension (`/adnek-ext.js`, about 3.8 KB gzipped) only when the snippet asks for it
 (it also carries [form and media analytics](forms-and-media.md)):
 
 ```html

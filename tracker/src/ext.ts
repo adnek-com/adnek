@@ -1,6 +1,7 @@
-// adnek tracker extension (adnek-ext.js): Web Vitals, content tracking, form and media analytics. adnek.js
-// loads it only for data-vitals, data-content, data-forms, data-media, data-cross-domain or debug mode, so sites without them never pay
-// for its bytes. It talks to the tracker through the public command API only.
+// adnek tracker extension (adnek-ext.js): Web Vitals, content tracking, form and media analytics, consent mode.
+// adnek.js loads it only for data-vitals, data-content, data-forms, data-media, data-cross-domain, data-consent-mode or
+// debug mode, so sites without them never pay for its bytes. It talks to the tracker through the public command API
+// only.
 
 import { forms } from './forms'
 import { media } from './media'
@@ -161,6 +162,27 @@ export function debug(q: unknown[][]): void {
   }
 }
 
+// Google Consent Mode v2 (data-consent-mode="gcm", docs/tracking/consent-managers.md): consent follows
+// analytics_storage of every gtag('consent', 'update', …) in the dataLayer, the ones before this script loaded and the
+// later ones. 'default' is no decision (and may depend on the visitor's region), so it changes nothing. push is
+// wrapped, not replaced, so a tag manager that wraps it too keeps working, whichever loads first.
+export function gcm(): void {
+  const w = window as unknown as { dataLayer?: unknown[] }
+  w.dataLayer ||= []
+  const dl = w.dataLayer
+  const seen = (c: unknown) => {
+    const a = c as { 0?: unknown; 1?: unknown; 2?: { analytics_storage?: unknown } } | null
+    const s = a?.[0] === 'consent' && a[1] === 'update' && a[2]?.analytics_storage
+    if (s === 'granted' || s === 'denied') cmd('consent', s === 'granted')
+  }
+  dl.forEach(seen)
+  const push = dl.push
+  dl.push = (...a) => {
+    a.forEach(seen)
+    return push.apply(dl, a)
+  }
+}
+
 export function initExt(): void {
   const data = trackerTag('ext')?.dataset || {}
   if (data.vitals === 'true' && 'PerformanceObserver' in window) vitals()
@@ -170,6 +192,7 @@ export function initExt(): void {
     if (data.media === 'true') media(cmd)
   }
   if (data.crossDomain) crossDomain(data.crossDomain.split(/[\s,]+/))
+  if (data.consentMode === 'gcm') gcm()
   const d = (window as unknown as { adnek?: { d?: unknown[][] } }).adnek?.d
   if (d) debug(d)
 }

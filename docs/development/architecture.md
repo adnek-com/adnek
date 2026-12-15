@@ -53,5 +53,5 @@ cluster and Valkey for visit sessions ([Helm guide](../install/kubernetes-helm.m
 ## Stack
 
 Go (single binary with the UI and tracker embedded), PostgreSQL (metadata), ClickHouse (events), NATS JetStream
-(queue), Valkey (optional, shared visit sessions), React + TypeScript (UI), a dependency-free tracker of about 3.3 KB
+(queue), Valkey (optional, shared visit sessions), React + TypeScript (UI), a dependency-free tracker of about 3.6 KB
 gzip.

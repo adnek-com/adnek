@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { expect, it, vi } from 'vitest'
-import { content, contentInfo, crossDomain } from './ext'
+import { content, contentInfo, crossDomain, gcm } from './ext'
 
 it('reads a content block from its attributes, else its image and link', () => {
   document.body.innerHTML = `
@@ -57,4 +57,28 @@ it('sends one impression per block and page, and an interaction per click', () =
     ['content', 'interaction', 'Hero', '', '/sale'],
   ])
   vi.unstubAllGlobals()
+})
+
+it('follows analytics_storage of Google Consent Mode updates, before and after it loaded', () => {
+  const calls: unknown[][] = []
+  const w = window as unknown as { adnek: (...a: unknown[]) => void; dataLayer?: unknown[] }
+  w.adnek = (...a) => calls.push(a)
+  w.dataLayer = [{ event: 'gtm.js' }, null]
+  function gtag(..._: unknown[]) {
+    // biome-ignore lint/complexity/noArguments: gtag pushes its arguments object, as Google's snippet does
+    w.dataLayer?.push(arguments)
+  }
+  gtag('consent', 'default', { analytics_storage: 'denied' }) // no decision: ignored
+  gtag('consent', 'update', { analytics_storage: 'granted' }) // a stored decision, before the extension loaded
+  gcm()
+  expect(calls).toEqual([['consent', true]])
+  gtag('consent', 'update', { ad_storage: 'granted' }) // not analytics
+  gtag('consent', 'update', { analytics_storage: 'denied' }) // withdrawn
+  gtag('consent', 'default', { analytics_storage: 'granted' })
+  w.dataLayer?.push({ event: 'page' })
+  expect(calls).toEqual([
+    ['consent', true],
+    ['consent', false],
+  ])
+  expect(w.dataLayer).toHaveLength(8) // every entry still reaches the dataLayer
 })
