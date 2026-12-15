@@ -196,21 +196,22 @@ type SiteConfig struct {
 // PrivacyState is a site's privacy settings, read only (changes only in the UI, privacy_url). Excluded IP addresses
 // and user agents are counted, not listed.
 type PrivacyState struct {
-	ConsentMode         string   `json:"consent_mode"`
-	RetentionMonths     int      `json:"retention_months"`
-	RespectDNT          bool     `json:"respect_dnt"`
-	StoreIPNone         bool     `json:"store_ip_none"`
-	LocationDetail      string   `json:"location_detail"`
-	CrossDomain         bool     `json:"cross_domain_linking"`
-	UserIDEnabled       bool     `json:"user_id_enabled"`
-	AcceptWithoutKey    bool     `json:"accept_without_key"`
-	RecordingSampleRate int      `json:"recording_sample_rate"`
-	RecordingUnmaskText bool     `json:"recording_unmask_text"`
-	ExcludedIPs         int      `json:"excluded_ips"`
-	ExcludedUserAgents  int      `json:"excluded_user_agents"`
-	ExcludedQueryParams []string `json:"excluded_query_params"`
-	AllowedHosts        []string `json:"allowed_hosts"`
-	ReferralExclusions  []string `json:"referral_exclusions"`
+	ConsentMode         string          `json:"consent_mode"`
+	RetentionMonths     int             `json:"retention_months"`
+	RespectDNT          bool            `json:"respect_dnt"`
+	StoreIPNone         bool            `json:"store_ip_none"`
+	LocationDetail      string          `json:"location_detail"`
+	CrossDomain         bool            `json:"cross_domain_linking"`
+	UserIDEnabled       bool            `json:"user_id_enabled"`
+	AcceptWithoutKey    bool            `json:"accept_without_key"`
+	RecordingSampleRate int             `json:"recording_sample_rate"`
+	RecordingUnmaskText bool            `json:"recording_unmask_text"`
+	ExcludedIPs         int             `json:"excluded_ips"`
+	ExcludedUserAgents  int             `json:"excluded_user_agents"`
+	ExcludedQueryParams []string        `json:"excluded_query_params"`
+	AllowedHosts        []string        `json:"allowed_hosts"`
+	ReferralExclusions  []string        `json:"referral_exclusions"`
+	URLRules            []sites.URLRule `json:"url_rules"`
 }
 
 // KeyInfo is a publishable key without the key itself (shown once at creation, in the UI).
@@ -236,7 +237,7 @@ type SiteStateOutput struct {
 const (
 	getAccessDescription    = `Your effective rights over MCP: who you are (principal, credential, organization role, visitor data add-on), your token's scopes and site limit, the organization's MCP policy (mcp_enabled, mcp_scope_ceiling), the sites you can see with the tool permissions you hold on each, the tools you can call now, the tools a token with more scopes could call (step_up_tools), release tiers, result limits and your call limits with their current use. Call it first to plan; it never shows secrets or other people. Policies are changed by an owner in the UI only.`
 	getOrgStateDescription  = `Overview of your organization in one call: the MCP policy, members per role (counts only), MCP tool calls per credential type in the last 24 hours and 7 days, and for each website and app you can see (at most 200; truncated says when there are more) a link to its reports, health (status receiving/quiet/no_data, last_event_at, visits/pageviews/events in the last 24 hours and 7 days, events the collector dropped in the last hour by reason) and configuration counts (goals, funnels, segments, dashboards, alerts, webhooks), plus totals. Use get_site_state for one site's details, get_digest for what changed.`
-	getSiteStateDescription = `Everything about one website or app in one call: its settings (name, kind, domain, timezone, currency, features, tracking host, first/last event), privacy settings read only (consent mode, retention, Do Not Track, IP storage, location detail, excluded query parameters, allowed hosts, referral exclusions; excluded IPs and user agents as counts), tracking health (as in get_org_state), its configuration by id and name (goals, funnels, segments, dashboards, alerts, webhooks, custom dimensions), the publishable keys without the key itself, and links into the adnek UI (site_url, settings_urls by settings page, each opening this site). Changes, privacy above all, are made by a person on those pages.`
+	getSiteStateDescription = `Everything about one website or app in one call: its settings (name, kind, domain, timezone, currency, features, tracking host, first/last event), privacy settings read only (consent mode, retention, Do Not Track, IP storage, location detail, excluded query parameters, allowed hosts, referral exclusions, URL rewrite rules; excluded IPs and user agents as counts), tracking health (as in get_org_state), its configuration by id and name (goals, funnels, segments, dashboards, alerts, webhooks, custom dimensions), the publishable keys without the key itself, and links into the adnek UI (site_url, settings_urls by settings page, each opening this site). Changes, privacy above all, are made by a person on those pages.`
 )
 
 // kindName names a principal kind.
@@ -654,7 +655,8 @@ func privacyState(pr sites.Privacy) *PrivacyState {
 		StoreIPNone: pr.StoreIPNone, LocationDetail: pr.LocationDetail, CrossDomain: pr.CrossDomain, UserIDEnabled: pr.UserIDEnabled,
 		AcceptWithoutKey: pr.AcceptWithoutKey, RecordingSampleRate: pr.RecordingSampleRate, RecordingUnmaskText: pr.RecordingUnmaskText,
 		ExcludedIPs: len(pr.ExcludedIPs), ExcludedUserAgents: len(pr.ExcludedUserAgents),
-		ExcludedQueryParams: nonNil(pr.ExcludedQueryParams), AllowedHosts: nonNil(pr.AllowedHosts), ReferralExclusions: nonNil(pr.ReferralExclusions)}
+		ExcludedQueryParams: nonNil(pr.ExcludedQueryParams), AllowedHosts: nonNil(pr.AllowedHosts), ReferralExclusions: nonNil(pr.ReferralExclusions),
+		URLRules: append([]sites.URLRule{}, pr.URLRules...)}
 }
 
 // keys lists the active publishable keys of a site (sites:read, as GET /sites/{id}/keys): metadata only.

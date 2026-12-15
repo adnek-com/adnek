@@ -35,7 +35,7 @@ type Site struct {
 	SiteIDs *[]uint32 `json:"site_ids,omitempty" doc:"Groups only: the websites and apps in the group (site ids), all of the group's organization."`
 	// All marks the automatic group "All websites and apps" of the org: its members are every website and app of
 	// the org, resolved at query time; it cannot be changed or deleted.
-	All bool `json:"all,omitempty" doc:"Groups only: true for the automatic group of every website and app of the organization (All websites and apps). Its members are resolved at query time; it is listed only for callers who can read every member (and only once the organization has two websites or apps) and cannot be changed or deleted."`
+	All bool `json:"all" doc:"true for the automatic group of every website and app of the organization (All websites and apps), false for every other site. Its members are resolved at query time; it is listed only for callers who can read every member (and only once the organization has two websites or apps) and cannot be changed or deleted."`
 	// CrossSite is the website's or app's include switch of the org's cross-site visitors setting.
 	CrossSite bool `json:"cross_site" doc:"Websites and apps: included in the organization's cross-site visitors setting (default true): visitor identity is shared with the other included websites and apps while the setting is on. False for groups."`
 	// HeatmapSample is the percent of page loads that capture heatmap data while the heatmaps feature is on (0 when

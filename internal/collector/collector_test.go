@@ -609,3 +609,30 @@ func TestStrictTrackingHost(t *testing.T) {
 		t.Error("non-strict site dropped an event")
 	}
 }
+
+// URL rewrite rules of a site apply to the stored URL and referrer (the worker takes the path from the URL), so ids
+// in paths never reach storage (T-05).
+func TestURLRulesRewriteBeforeStorage(t *testing.T) {
+	p := sites.DefaultPrivacy()
+	p.URLRules = []sites.URLRule{{Pattern: `^/workouts/\d+`, Replacement: "/workouts/:id"},
+		{Pattern: `token=(\w+)`, Replacement: "leak=$1"}} // rules see the URL without removed parameters
+	if err := p.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	pub := &fakePub{}
+	mux := http.NewServeMux()
+	New(Options{Sites: fakeSites{1: {ID: 1, OrgID: 9, Privacy: &p}}, Salts: &fakeSalts{}, Publisher: pub,
+		Log: slog.New(slog.NewTextHandler(io.Discard, nil))}).Routes(mux)
+	req := httptest.NewRequest(http.MethodPost, "/api/event", strings.NewReader(
+		`{"site":1,"type":"pageview","url":"https://a.de/workouts/123?token=t&x=1","ref":"https://a.de/workouts/77/edit"}`))
+	req.RemoteAddr = "198.51.100.1:1"
+	req.Header.Set("User-Agent", chromeUA)
+	rec := httptest.NewRecorder()
+	mux.ServeHTTP(rec, req)
+	if rec.Code != http.StatusAccepted || len(pub.evs) != 1 {
+		t.Fatalf("status %d, %d events", rec.Code, len(pub.evs))
+	}
+	if e := pub.evs[0]; e.URL != "https://a.de/workouts/:id?x=1" || e.Referrer != "https://a.de/workouts/:id/edit" {
+		t.Errorf("url %q ref %q, want the rewritten ones", e.URL, e.Referrer)
+	}
+}

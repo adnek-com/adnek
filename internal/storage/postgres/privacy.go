@@ -2,6 +2,7 @@ package postgres
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/netip"
@@ -33,7 +34,7 @@ func (db *DB) ListSitesWithPrivacy(ctx context.Context) ([]sites.Site, error) {
 			r.ExcludedUserAgents, r.ExcludedQueryParams, r.AllowedHosts, nil)
 		p.ConsentMode, p.LocationDetail = r.ConsentMode, r.LocationDetail
 		p.CrossDomain, p.UserIDEnabled = r.CrossDomainLinking, r.UserIDEnabled
-		p.ReferralExclusions = nonNil(r.ReferralExclusions)
+		p.ReferralExclusions, p.URLRules = nonNil(r.ReferralExclusions), urlRules(r.UrlRules)
 		p.AcceptWithoutKey = r.AcceptWithoutKey
 		p.RecordingSampleRate, p.RecordingUnmaskText = int(r.RecordingSampleRate), r.RecordingUnmaskText
 		byID[uint32(r.ID)] = p
@@ -67,7 +68,7 @@ func (db *DB) GetPrivacy(ctx context.Context, orgID, siteID uint32) (sites.Priva
 		r.ExcludedQueryParams, r.AllowedHosts, r.RetentionRanAt)
 	p.ConsentMode, p.LocationDetail = r.ConsentMode, r.LocationDetail
 	p.CrossDomain, p.UserIDEnabled = r.CrossDomainLinking, r.UserIDEnabled
-	p.ReferralExclusions = nonNil(r.ReferralExclusions)
+	p.ReferralExclusions, p.URLRules = nonNil(r.ReferralExclusions), urlRules(r.UrlRules)
 	p.AcceptWithoutKey = r.AcceptWithoutKey
 	p.RecordingSampleRate, p.RecordingUnmaskText = int(r.RecordingSampleRate), r.RecordingUnmaskText
 	return p, nil
@@ -83,6 +84,10 @@ func (db *DB) UpdatePrivacy(ctx context.Context, orgID, siteID uint32, p sites.P
 	if err != nil {
 		return sites.Privacy{}, sites.ErrSiteNotFound
 	}
+	rules, err := json.Marshal(p.URLRules)
+	if err != nil {
+		return sites.Privacy{}, fmt.Errorf("update site privacy: %w", err)
+	}
 	nets := make([]netip.Prefix, len(p.ExcludedIPs))
 	for i, s := range p.ExcludedIPs {
 		if nets[i], err = sites.ParseIPRange(s); err != nil { // validated above
@@ -95,8 +100,8 @@ func (db *DB) UpdatePrivacy(ctx context.Context, orgID, siteID uint32, p sites.P
 		ExcludedQueryParams: p.ExcludedQueryParams, AllowedHosts: p.AllowedHosts,
 		ConsentMode: p.ConsentMode, LocationDetail: p.LocationDetail,
 		CrossDomainLinking: p.CrossDomain, UserIDEnabled: p.UserIDEnabled,
-		AcceptWithoutKey:    p.AcceptWithoutKey,
-		ReferralExclusions:  p.ReferralExclusions,
+		AcceptWithoutKey:   p.AcceptWithoutKey,
+		ReferralExclusions: p.ReferralExclusions, UrlRules: rules,
 		RecordingSampleRate: int32(p.RecordingSampleRate), RecordingUnmaskText: p.RecordingUnmaskText, //nolint:gosec // G115: validated 1-100
 	})
 	var pgErr *pgconn.PgError
@@ -112,7 +117,7 @@ func (db *DB) UpdatePrivacy(ctx context.Context, orgID, siteID uint32, p sites.P
 		r.ExcludedQueryParams, r.AllowedHosts, r.RetentionRanAt)
 	out.ConsentMode, out.LocationDetail = r.ConsentMode, r.LocationDetail
 	out.CrossDomain, out.UserIDEnabled = r.CrossDomainLinking, r.UserIDEnabled
-	out.ReferralExclusions = nonNil(r.ReferralExclusions)
+	out.ReferralExclusions, out.URLRules = nonNil(r.ReferralExclusions), urlRules(r.UrlRules)
 	out.AcceptWithoutKey = r.AcceptWithoutKey
 	out.RecordingSampleRate, out.RecordingUnmaskText = int(r.RecordingSampleRate), r.RecordingUnmaskText
 	return out, nil
@@ -195,4 +200,13 @@ func nonNil(s []string) []string {
 		return []string{}
 	}
 	return s
+}
+
+// urlRules decodes the url_rules column; a value it cannot read (never written by UpdatePrivacy) is no rules.
+func urlRules(b []byte) []sites.URLRule {
+	out := []sites.URLRule{}
+	if json.Unmarshal(b, &out) != nil || out == nil {
+		return []sites.URLRule{}
+	}
+	return out
 }

@@ -43,7 +43,7 @@ func (q *Queries) FinishSiteDeletion(ctx context.Context, arg FinishSiteDeletion
 const getSitePrivacy = `-- name: GetSitePrivacy :one
 SELECT retention_months, respect_dnt, store_ip_none, excluded_ips, excluded_user_agents, excluded_query_params,
     retention_ran_at, allowed_hosts, consent_mode, location_detail, cross_domain_linking, user_id_enabled, referral_exclusions,
-    recording_sample_rate, recording_unmask_text, accept_without_key
+    recording_sample_rate, recording_unmask_text, accept_without_key, url_rules
 FROM sites WHERE org_id = $1 AND id = $2
 `
 
@@ -69,6 +69,7 @@ type GetSitePrivacyRow struct {
 	RecordingSampleRate int32
 	RecordingUnmaskText bool
 	AcceptWithoutKey    bool
+	UrlRules            []byte
 }
 
 func (q *Queries) GetSitePrivacy(ctx context.Context, arg GetSitePrivacyParams) (GetSitePrivacyRow, error) {
@@ -91,6 +92,7 @@ func (q *Queries) GetSitePrivacy(ctx context.Context, arg GetSitePrivacyParams) 
 		&i.RecordingSampleRate,
 		&i.RecordingUnmaskText,
 		&i.AcceptWithoutKey,
+		&i.UrlRules,
 	)
 	return i, err
 }
@@ -99,7 +101,7 @@ const listSitePrivacy = `-- name: ListSitePrivacy :many
 
 SELECT id, retention_months, respect_dnt, store_ip_none, excluded_ips, excluded_user_agents, excluded_query_params,
     allowed_hosts, consent_mode, location_detail, cross_domain_linking, user_id_enabled, search_params, referral_exclusions,
-    recording_sample_rate, recording_unmask_text, accept_without_key
+    recording_sample_rate, recording_unmask_text, accept_without_key, url_rules
 FROM sites
 `
 
@@ -121,6 +123,7 @@ type ListSitePrivacyRow struct {
 	RecordingSampleRate int32
 	RecordingUnmaskText bool
 	AcceptWithoutKey    bool
+	UrlRules            []byte
 }
 
 // Privacy and retention queries (kept apart from queries.sql). API queries are scoped by org_id.
@@ -151,6 +154,7 @@ func (q *Queries) ListSitePrivacy(ctx context.Context) ([]ListSitePrivacyRow, er
 			&i.RecordingSampleRate,
 			&i.RecordingUnmaskText,
 			&i.AcceptWithoutKey,
+			&i.UrlRules,
 		); err != nil {
 			return nil, err
 		}
@@ -270,11 +274,11 @@ UPDATE sites SET retention_months = $1, respect_dnt = $2,
     location_detail = $9, cross_domain_linking = $10,
     user_id_enabled = $11, referral_exclusions = $12,
     recording_sample_rate = $13, recording_unmask_text = $14,
-    accept_without_key = $15
-WHERE org_id = $16 AND id = $17
+    accept_without_key = $15, url_rules = $16
+WHERE org_id = $17 AND id = $18
 RETURNING retention_months, respect_dnt, store_ip_none, excluded_ips, excluded_user_agents, excluded_query_params,
     retention_ran_at, allowed_hosts, consent_mode, location_detail, cross_domain_linking, user_id_enabled, referral_exclusions,
-    recording_sample_rate, recording_unmask_text, accept_without_key
+    recording_sample_rate, recording_unmask_text, accept_without_key, url_rules
 `
 
 type UpdateSitePrivacyParams struct {
@@ -293,6 +297,7 @@ type UpdateSitePrivacyParams struct {
 	RecordingSampleRate int32
 	RecordingUnmaskText bool
 	AcceptWithoutKey    bool
+	UrlRules            []byte
 	OrgID               int32
 	ID                  int32
 }
@@ -314,6 +319,7 @@ type UpdateSitePrivacyRow struct {
 	RecordingSampleRate int32
 	RecordingUnmaskText bool
 	AcceptWithoutKey    bool
+	UrlRules            []byte
 }
 
 func (q *Queries) UpdateSitePrivacy(ctx context.Context, arg UpdateSitePrivacyParams) (UpdateSitePrivacyRow, error) {
@@ -333,6 +339,7 @@ func (q *Queries) UpdateSitePrivacy(ctx context.Context, arg UpdateSitePrivacyPa
 		arg.RecordingSampleRate,
 		arg.RecordingUnmaskText,
 		arg.AcceptWithoutKey,
+		arg.UrlRules,
 		arg.OrgID,
 		arg.ID,
 	)
@@ -354,6 +361,7 @@ func (q *Queries) UpdateSitePrivacy(ctx context.Context, arg UpdateSitePrivacyPa
 		&i.RecordingSampleRate,
 		&i.RecordingUnmaskText,
 		&i.AcceptWithoutKey,
+		&i.UrlRules,
 	)
 	return i, err
 }

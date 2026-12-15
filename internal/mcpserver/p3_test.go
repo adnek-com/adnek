@@ -14,6 +14,12 @@ import (
 	"github.com/adnek-com/adnek/internal/sites"
 )
 
+// URL rules of the url_rules cases.
+var (
+	wid   = sites.URLRule{Pattern: `^/workouts/\d+`, Replacement: "/workouts/:id"}
+	uname = sites.URLRule{Pattern: `^/u/[^/]+`, Replacement: "/u/:name"}
+)
+
 // privacyCases are, per privacyView field, a change from before to after and what it does (concept §9 and §12: tighten
 // T1, tighten by dropping events T2, shorten retention T2, loosen only in the web UI). Every field needs a rule
 // (privacyRules) and cases here.
@@ -28,7 +34,16 @@ var privacyCases = map[string][]struct {
 	"excluded_user_agents":  {{[]string{}, []string{"bot"}, drops}, {[]string{"bot"}, []string{"crawler"}, loosens}},
 	"excluded_query_params": {{[]string{"Email"}, []string{"email", "token"}, tightens}, {[]string{"email"}, []string{}, loosens}},
 	"referral_exclusions":   {{[]string{}, []string{"checkout.stripe.com"}, tightens}, {[]string{"pay.example"}, []string{}, loosens}},
-	"allowed_hosts":         {{[]string{"staging.example"}, []string{}, drops}, {[]string{}, []string{"evil.example"}, loosens}},
+	"url_rules": {
+		{[]sites.URLRule{}, []sites.URLRule{wid}, tightens},
+		{[]sites.URLRule{wid}, []sites.URLRule{wid, uname}, tightens}, // appended
+		{[]sites.URLRule{wid}, []sites.URLRule{uname, wid}, loosens},  // inserted before: wid may stop matching
+		{[]sites.URLRule{wid, uname}, []sites.URLRule{uname, wid}, loosens},
+		{[]sites.URLRule{wid}, []sites.URLRule{{Pattern: wid.Pattern, Replacement: "/w/$0"}}, loosens},
+		{[]sites.URLRule{wid}, []sites.URLRule{}, loosens},
+		{[]sites.URLRule{wid}, []sites.URLRule{wid}, unchanged},
+	},
+	"allowed_hosts": {{[]string{"staging.example"}, []string{}, drops}, {[]string{}, []string{"evil.example"}, loosens}},
 	"consent_mode": {{"optional", "required", drops}, {"cookieless", "required", drops}, {"optional", "cookieless", tightens},
 		{"required", "optional", loosens}, {"cookieless", "optional", loosens}, {"required", "cookieless", loosens}},
 	"location_detail":       {{"city", "region", tightens}, {"region", "country", tightens}, {"country", "city", loosens}},

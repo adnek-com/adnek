@@ -44,6 +44,7 @@ import {
   usePrivacy,
   useSavePrivacy,
 } from './privacy-api'
+import { MAX_URL_RULES, URLRulesEditor } from './url-rules-editor'
 
 type ListKey = keyof typeof PRIVACY_LISTS
 
@@ -117,6 +118,7 @@ function PrivacyContent({ site, saved }: { site: Site; saved: Privacy }) {
   const [error, setError] = useState<string>()
   const [shorten, setShorten] = useState<RetentionMonths>()
   const [editing, setEditing] = useState<ListKey>()
+  const [editingRules, setEditingRules] = useState(false)
   // While a commit is in flight the control shows its new value.
   const pending: PrivacyPatch | undefined = save.isPending ? save.variables : undefined
   const retention = pending?.retention_months ?? saved.retention_months
@@ -421,6 +423,41 @@ function PrivacyContent({ site, saved }: { site: Site; saved: Privacy }) {
             }),
         )}
       </Group>
+
+      {saved.url_rules !== undefined && site.kind !== 'group' && (
+        <Group
+          title={t('URL rewriting')}
+          footer={t(
+            'Rules apply to page URLs, referrers and link targets of new data, after the removed URL parameters.',
+          )}
+        >
+          <ListRow
+            label={t('URL rewrite rules')}
+            values={saved.url_rules.map((r) => `${r.pattern} → ${r.replacement}`)}
+            max={MAX_URL_RULES}
+            empty={t('None. Pages with ids in their path are stored one by one.')}
+            onEdit={canManage ? () => setEditingRules(true) : undefined}
+          />
+        </Group>
+      )}
+
+      {editingRules && (
+        <URLRulesEditor
+          rules={saved.url_rules ?? []}
+          example={`https://${site.domain}/`}
+          onClose={() => setEditingRules(false)}
+          onSave={async (url_rules) => {
+            await save.mutateAsync({ url_rules })
+            const done = t('{label} saved', { label: t('URL rewrite rules') })
+            setMessage(done)
+            toast({
+              title: done,
+              description: t('Applies to new data within a minute.'),
+              tone: 'success',
+            })
+          }}
+        />
+      )}
 
       {presetOpen && presets.data && (
         <PresetDialog

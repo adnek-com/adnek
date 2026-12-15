@@ -2296,7 +2296,7 @@
         "additionalProperties": false,
         "properties": {
           "all": {
-            "description": "Groups only: true for the automatic group of every website and app of the organization (All websites and apps). Its members are resolved at query time; it is listed only for callers who can read every member (and only once the organization has two websites or apps) and cannot be changed or deleted.",
+            "description": "true for the automatic group of every website and app of the organization (All websites and apps), false for every other site. Its members are resolved at query time; it is listed only for callers who can read every member (and only once the organization has two websites or apps) and cannot be changed or deleted.",
             "type": "boolean"
           },
           "cross_site": {
@@ -2416,6 +2416,7 @@
           "tracking_host",
           "tracking_host_strict",
           "kind",
+          "all",
           "cross_site"
         ],
         "type": "object"
@@ -8526,6 +8527,14 @@
             "description": "Pass no IP address at all to processing, not even the anonymised one. Location reports stay empty.",
             "type": "boolean"
           },
+          "url_rules": {
+            "description": "Rewrite rules applied in order to page URLs, referrers and link targets before storage, e.g. ^/workouts/\\d+ to /workouts/:id, so ids and names in paths are never stored. Each rewrites the part after the host (path, query and fragment) after the removed query parameters are gone.",
+            "items": {
+              "$ref": "#/components/schemas/URLRule"
+            },
+            "maxItems": 20,
+            "type": "array"
+          },
           "user_id_enabled": {
             "description": "Keep user ids sent with adnek('setUserId') on events with consent, pseudonymised (HMAC-SHA256 with the server secret, per site); the raw id is never stored.",
             "type": "boolean"
@@ -8542,6 +8551,7 @@
           "excluded_query_params",
           "allowed_hosts",
           "referral_exclusions",
+          "url_rules",
           "retention_ran_at",
           "consent_mode",
           "location_detail",
@@ -8653,6 +8663,14 @@
           },
           "store_ip_none": {
             "type": "boolean"
+          },
+          "url_rules": {
+            "description": "URL rewrite rules (pattern, replacement), applied in order before storage; the complete new list.",
+            "items": {
+              "$ref": "#/components/schemas/URLRule"
+            },
+            "maxItems": 20,
+            "type": "array"
           },
           "user_id_enabled": {
             "description": "Keep pseudonymised user ids of consented events.",
@@ -11567,7 +11585,7 @@
         "additionalProperties": false,
         "properties": {
           "all": {
-            "description": "Groups only: true for the automatic group of every website and app of the organization (All websites and apps). Its members are resolved at query time; it is listed only for callers who can read every member (and only once the organization has two websites or apps) and cannot be changed or deleted.",
+            "description": "true for the automatic group of every website and app of the organization (All websites and apps), false for every other site. Its members are resolved at query time; it is listed only for callers who can read every member (and only once the organization has two websites or apps) and cannot be changed or deleted.",
             "type": "boolean"
           },
           "cross_site": {
@@ -11677,6 +11695,7 @@
           "tracking_host",
           "tracking_host_strict",
           "kind",
+          "all",
           "cross_site"
         ],
         "type": "object"
@@ -12933,6 +12952,27 @@
         ],
         "type": "object"
       },
+      "URLRule": {
+        "additionalProperties": false,
+        "properties": {
+          "pattern": {
+            "description": "RE2 regular expression matched against the part of the URL after the host, e.g. ^/workouts/\\d+ (anchor with ^ for the path start).",
+            "maxLength": 200,
+            "minLength": 1,
+            "type": "string"
+          },
+          "replacement": {
+            "description": "Replaces every match; $1 or ${name} insert a group, e.g. /workouts/:id.",
+            "maxLength": 200,
+            "type": "string"
+          }
+        },
+        "required": [
+          "pattern",
+          "replacement"
+        ],
+        "type": "object"
+      },
       "UpdateMemberInputBody": {
         "additionalProperties": false,
         "properties": {
@@ -14084,10 +14124,13 @@
         "additionalProperties": false,
         "properties": {
           "enabled": {
-            "description": "true: the account's MCP changes skip the confirmation step (T1). Approvals (T2) stay. Omitted: false.",
+            "description": "true: the account's MCP changes skip the confirmation step (T1); false: they need it again. Approvals (T2) stay.",
             "type": "boolean"
           }
         },
+        "required": [
+          "enabled"
+        ],
         "type": "object"
       },
       "WriteWithoutConfirmationOutputBody": {

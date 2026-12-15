@@ -169,9 +169,9 @@ func TestSitesAndCatalog(t *testing.T) {
 		t.Fatalf("sites status = %d: %s", resp.Code, resp.Body)
 	}
 	siteA := `{"id":1,"org_id":1,"name":"Site A","domain":"a.example","timezone":"UTC","currency":"EUR",` +
-		`"visitor_log_enabled":false,"tracking_host":"","tracking_host_strict":false,"kind":"","cross_site":false,"first_event_at":"2026-03-01T10:00:00Z","last_event_at":"2026-03-02T22:00:00Z","features":[]}`
+		`"visitor_log_enabled":false,"tracking_host":"","tracking_host_strict":false,"kind":"","all":false,"cross_site":false,"first_event_at":"2026-03-01T10:00:00Z","last_event_at":"2026-03-02T22:00:00Z","features":[]}`
 	siteC := `{"id":3,"org_id":1,"name":"Site C","domain":"c.example","timezone":"Europe/Berlin","currency":"USD",` +
-		`"visitor_log_enabled":false,"tracking_host":"","tracking_host_strict":false,"kind":"","cross_site":false,"first_event_at":null,"last_event_at":null,"features":[]}`
+		`"visitor_log_enabled":false,"tracking_host":"","tracking_host_strict":false,"kind":"","all":false,"cross_site":false,"first_event_at":null,"last_event_at":null,"features":[]}`
 	if got, want := strings.TrimSpace(resp.Body.String()), `{"sites":[`+siteA+`,`+siteC+`]}`; got != want {
 		t.Errorf("sites = %s, want %s", got, want)
 	}

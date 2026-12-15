@@ -96,3 +96,53 @@ func TestRetentionCutoff(t *testing.T) {
 		t.Errorf("Los Angeles: %s, want %s", got, want)
 	}
 }
+
+func TestURLRules(t *testing.T) {
+	p := DefaultPrivacy()
+	p.URLRules = []URLRule{
+		{Pattern: ` ^/workouts/\d+ `, Replacement: "/workouts/:id"},
+		{Pattern: `^/u/[^/?#]+`, Replacement: "/u/:name"},
+		{Pattern: `/(\d{4})/\d{2}/`, Replacement: "/$1/:month/"},
+	}
+	if err := p.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	if p.URLRules[0].Pattern != `^/workouts/\d+` {
+		t.Errorf("pattern not trimmed: %q", p.URLRules[0].Pattern)
+	}
+	for in, want := range map[string]string{
+		"https://a.de/workouts/123":            "https://a.de/workouts/:id",
+		"https://a.de/workouts/123/edit?x=1#k": "https://a.de/workouts/:id/edit?x=1#k",
+		"https://a.de/u/anna?tab=plans":        "https://a.de/u/:name?tab=plans",
+		"https://a.de/blog/2026/12/post":       "https://a.de/blog/2026/:month/post",
+		"https://a.de/workouts/":               "https://a.de/workouts/",
+		"https://a.de":                         "https://a.de", // no path: nothing to rewrite
+		"app://com.example.app/workouts/9":     "app://com.example.app/workouts/:id",
+		"":                                     "",
+	} {
+		if got := p.RewriteURL(in); got != want {
+			t.Errorf("RewriteURL(%q) = %q, want %q", in, got, want)
+		}
+	}
+	if got := DefaultPrivacy().RewriteURL("https://a.de/workouts/1"); got != "https://a.de/workouts/1" {
+		t.Errorf("no rules changed the URL: %q", got)
+	}
+
+	tooMany := make([]URLRule, MaxURLRules+1)
+	for i := range tooMany {
+		tooMany[i] = URLRule{Pattern: fmt.Sprintf("^/p%d", i)}
+	}
+	for name, rules := range map[string][]URLRule{
+		"bad regex":        {{Pattern: `/(\d+`}},
+		"empty pattern":    {{Pattern: "  ", Replacement: "x"}},
+		"long pattern":     {{Pattern: strings.Repeat("a", 201)}},
+		"long replacement": {{Pattern: "a", Replacement: strings.Repeat("b", 201)}},
+		"too many":         tooMany,
+	} {
+		q := DefaultPrivacy()
+		q.URLRules = rules
+		if err := q.Validate(); !errors.Is(err, ErrInvalidPrivacy) {
+			t.Errorf("%s: err = %v, want ErrInvalidPrivacy", name, err)
+		}
+	}
+}

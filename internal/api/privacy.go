@@ -40,22 +40,23 @@ type PresetsOutput struct {
 
 // PrivacyPatch changes some privacy settings; omitted fields stay. Lists replace the stored list.
 type PrivacyPatch struct {
-	RetentionMonths     *int      `json:"retention_months,omitempty" enum:"0,6,13,25,37" doc:"Months to keep events; 0 keeps them forever."`
-	RespectDNT          *bool     `json:"respect_dnt,omitempty"`
-	StoreIPNone         *bool     `json:"store_ip_none,omitempty"`
-	ExcludedIPs         *[]string `json:"excluded_ips,omitempty" maxItems:"100"`
-	ExcludedUserAgents  *[]string `json:"excluded_user_agents,omitempty" maxItems:"50"`
-	ExcludedQueryParams *[]string `json:"excluded_query_params,omitempty" maxItems:"50"`
-	AllowedHosts        *[]string `json:"allowed_hosts,omitempty" maxItems:"50"`
-	ReferralExclusions  *[]string `json:"referral_exclusions,omitempty" maxItems:"50" doc:"Hosts that never count as a referrer (payment providers, single sign-on)."`
-	ConsentMode         *string   `json:"consent_mode,omitempty" enum:"optional,cookieless,required"`
-	LocationDetail      *string   `json:"location_detail,omitempty" enum:"city,region,country"`
-	CrossDomain         *bool     `json:"cross_domain_linking,omitempty" doc:"Continue consented visits across the site's domains."`
-	UserIDEnabled       *bool     `json:"user_id_enabled,omitempty" doc:"Keep pseudonymised user ids of consented events."`
-	AcceptWithoutKey    *bool     `json:"accept_without_key,omitempty" doc:"Accept events without a publishable key or ingest token (off: dropped, reason no_key)."`
-	RecordingSampleRate *int      `json:"recording_sample_rate,omitempty" minimum:"1" maximum:"100" doc:"Share of consented visits recorded (feature recordings), percent."`
-	RecordingUnmaskText *bool     `json:"recording_unmask_text,omitempty" doc:"Show page text in recordings (default: masked)."`
-	Preset              *string   `json:"preset,omitempty" enum:"standard,cnil,strict_eu" doc:"Apply a compliance preset first; other fields of the patch then change its settings (which makes the site custom)."`
+	RetentionMonths     *int             `json:"retention_months,omitempty" enum:"0,6,13,25,37" doc:"Months to keep events; 0 keeps them forever."`
+	RespectDNT          *bool            `json:"respect_dnt,omitempty"`
+	StoreIPNone         *bool            `json:"store_ip_none,omitempty"`
+	ExcludedIPs         *[]string        `json:"excluded_ips,omitempty" maxItems:"100"`
+	ExcludedUserAgents  *[]string        `json:"excluded_user_agents,omitempty" maxItems:"50"`
+	ExcludedQueryParams *[]string        `json:"excluded_query_params,omitempty" maxItems:"50"`
+	AllowedHosts        *[]string        `json:"allowed_hosts,omitempty" maxItems:"50"`
+	ReferralExclusions  *[]string        `json:"referral_exclusions,omitempty" maxItems:"50" doc:"Hosts that never count as a referrer (payment providers, single sign-on)."`
+	URLRules            *[]sites.URLRule `json:"url_rules,omitempty" maxItems:"20" doc:"URL rewrite rules (pattern, replacement), applied in order before storage; the complete new list."`
+	ConsentMode         *string          `json:"consent_mode,omitempty" enum:"optional,cookieless,required"`
+	LocationDetail      *string          `json:"location_detail,omitempty" enum:"city,region,country"`
+	CrossDomain         *bool            `json:"cross_domain_linking,omitempty" doc:"Continue consented visits across the site's domains."`
+	UserIDEnabled       *bool            `json:"user_id_enabled,omitempty" doc:"Keep pseudonymised user ids of consented events."`
+	AcceptWithoutKey    *bool            `json:"accept_without_key,omitempty" doc:"Accept events without a publishable key or ingest token (off: dropped, reason no_key)."`
+	RecordingSampleRate *int             `json:"recording_sample_rate,omitempty" minimum:"1" maximum:"100" doc:"Share of consented visits recorded (feature recordings), percent."`
+	RecordingUnmaskText *bool            `json:"recording_unmask_text,omitempty" doc:"Show page text in recordings (default: masked)."`
+	Preset              *string          `json:"preset,omitempty" enum:"standard,cnil,strict_eu" doc:"Apply a compliance preset first; other fields of the patch then change its settings (which makes the site custom)."`
 }
 
 // PrivacyPatchInput is the request of updatePrivacy.
@@ -142,6 +143,7 @@ func registerPrivacy(api huma.API, h *handlers) {
 		set(&pr.ExcludedQueryParams, b.ExcludedQueryParams)
 		set(&pr.AllowedHosts, b.AllowedHosts)
 		set(&pr.ReferralExclusions, b.ReferralExclusions)
+		set(&pr.URLRules, b.URLRules)
 		set(&pr.ConsentMode, b.ConsentMode)
 		set(&pr.LocationDetail, b.LocationDetail)
 		set(&pr.CrossDomain, b.CrossDomain)

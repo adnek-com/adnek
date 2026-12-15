@@ -2621,6 +2621,27 @@ export const en = {
   'Requests whose user agent contains one of these texts are not counted (case-insensitive), e.g. UptimeRobot.':
     'Requests whose user agent contains one of these texts are not counted (case-insensitive), e.g. UptimeRobot.',
   'Edit removed URL parameters': 'Edit removed URL parameters',
+  // URL rewrite rules (privacy pane, url-rules-editor.tsx)
+  'URL rewriting': 'URL rewriting',
+  'URL rewrite rules': 'URL rewrite rules',
+  'Rules apply to page URLs, referrers and link targets of new data, after the removed URL parameters.':
+    'Rules apply to page URLs, referrers and link targets of new data, after the removed URL parameters.',
+  'None. Pages with ids in their path are stored one by one.':
+    'None. Pages with ids in their path are stored one by one.',
+  'Edit URL rewrite rules': 'Edit URL rewrite rules',
+  'Each rule replaces what its pattern (a regular expression, RE2 syntax) matches in the path, query and fragment, top to bottom, before the URL is stored. Use it to merge pages with ids or names, e.g. ^/workouts/\\d+ becomes /workouts/:id. $1 inserts the first group.':
+    'Each rule replaces what its pattern (a regular expression, RE2 syntax) matches in the path, query and fragment, top to bottom, before the URL is stored. Use it to merge pages with ids or names, e.g. ^/workouts/\\d+ becomes /workouts/:id. $1 inserts the first group.',
+  'Enter a pattern.': 'Enter a pattern.',
+  'Keep pattern and replacement to {max} characters each.':
+    'Keep pattern and replacement to {max} characters each.',
+  'Pattern {n}': 'Pattern {n}',
+  'Replacement {n}': 'Replacement {n}',
+  'Remove rule {n}': 'Remove rule {n}',
+  'Add rule': 'Add rule',
+  'The preview skips patterns your browser cannot read; adnek checks them when you save.':
+    'The preview skips patterns your browser cannot read; adnek checks them when you save.',
+  'Enter a page URL to see how it is stored.': 'Enter a page URL to see how it is stored.',
+  'Stored as': 'Stored as',
   'Removed from page URLs and referrers before storage. Campaign parameters (utm_*, mtm_*) are kept.':
     'Removed from page URLs and referrers before storage. Campaign parameters (utm_*, mtm_*) are kept.',
   'Data is now kept forever': 'Data is now kept forever',
@@ -3052,6 +3073,7 @@ export const en = {
   'Visits with user ID': 'Visits with user ID',
   Paths: 'Paths',
   Titles: 'Titles',
+  'Content groups': 'Content groups',
   Hosts: 'Hosts',
   'Status codes': 'Status codes',
   Sources: 'Sources',

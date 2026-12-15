@@ -24,7 +24,7 @@ import (
 
 const (
 	updatePrivacyDescription = "Change a site's privacy settings (read them with get_site_state). Tightening that only stores less runs " +
-		"after a confirmation (T1): no IP at all on, removed query parameters and referral exclusions added, consent cookieless (from " +
+		"after a confirmation (T1): no IP at all on, removed query parameters and referral exclusions added, URL rewrite rules appended, consent cookieless (from " +
 		"optional), coarser location, fewer recordings, recordings masked, cross-domain linking, user ids, cross-site visitors or the " +
 		"visitor log off. Tightening that drops events changes data collection: a person approves it in adnek (T2): respect DNT/GPC on, " +
 		"excluded IPs or user agents added, allowed hosts removed, consent required, events without a key off. Shortening the retention " +
@@ -49,25 +49,26 @@ const (
 // UpdatePrivacyInput is the argument of update_privacy: the privacy settings of a site (sites.Privacy) and the site's
 // own privacy switches. Omitted fields stay; lists are the complete new list.
 type UpdatePrivacyInput struct {
-	SiteID              uint32    `json:"site_id" jsonschema:"The website or app (site_id from list_sites)."`
-	Preset              string    `json:"preset,omitempty" jsonschema:"Apply a compliance preset first (standard, cnil, strict_eu); the other fields then change its settings. Refused if it loosens anything."`
-	RetentionMonths     *int      `json:"retention_months,omitempty" jsonschema:"Months to keep events: 6, 13, 25 or 37 (0 = forever). Shorter deletes older data (T2); longer is refused."`
-	RespectDNT          *bool     `json:"respect_dnt,omitempty" jsonschema:"Drop requests that send Do Not Track or Global Privacy Control."`
-	StoreIPNone         *bool     `json:"store_ip_none,omitempty" jsonschema:"Pass no IP address at all to processing (no location)."`
-	ExcludedIPs         *[]string `json:"excluded_ips,omitempty" jsonschema:"The complete list of IPs or CIDR ranges whose requests are dropped; may only add."`
-	ExcludedUserAgents  *[]string `json:"excluded_user_agents,omitempty" jsonschema:"The complete list of user agent substrings whose requests are dropped; may only add."`
-	ExcludedQueryParams *[]string `json:"excluded_query_params,omitempty" jsonschema:"The complete list of query parameters removed from URLs before storage; may only add."`
-	AllowedHosts        *[]string `json:"allowed_hosts,omitempty" jsonschema:"The complete list of extra hosts that may send events; may only remove."`
-	ReferralExclusions  *[]string `json:"referral_exclusions,omitempty" jsonschema:"The complete list of hosts that never count as referrer; may only add."`
-	ConsentMode         *string   `json:"consent_mode,omitempty" jsonschema:"optional, cookieless or required; only from optional to cookieless, or to required (drops visits without consent: T2)."`
-	LocationDetail      *string   `json:"location_detail,omitempty" jsonschema:"city, region or country; coarser only."`
-	CrossDomain         *bool     `json:"cross_domain_linking,omitempty" jsonschema:"Cross-domain linking of consented visits; off only."`
-	UserIDEnabled       *bool     `json:"user_id_enabled,omitempty" jsonschema:"Keep pseudonymised user ids; off only."`
-	AcceptWithoutKey    *bool     `json:"accept_without_key,omitempty" jsonschema:"Accept events without a publishable key or ingest token; off only."`
-	RecordingSampleRate *int      `json:"recording_sample_rate,omitempty" jsonschema:"Percent of consented visits recorded (1-100); lower only."`
-	RecordingUnmaskText *bool     `json:"recording_unmask_text,omitempty" jsonschema:"Show page text in recordings; off only."`
-	VisitorLogEnabled   *bool     `json:"visitor_log_enabled,omitempty" jsonschema:"Record individual visits (visits log, profiles); off only."`
-	CrossSite           *bool     `json:"cross_site,omitempty" jsonschema:"Include the site in the organization's cross-site visitors; off only."`
+	SiteID              uint32           `json:"site_id" jsonschema:"The website or app (site_id from list_sites)."`
+	Preset              string           `json:"preset,omitempty" jsonschema:"Apply a compliance preset first (standard, cnil, strict_eu); the other fields then change its settings. Refused if it loosens anything."`
+	RetentionMonths     *int             `json:"retention_months,omitempty" jsonschema:"Months to keep events: 6, 13, 25 or 37 (0 = forever). Shorter deletes older data (T2); longer is refused."`
+	RespectDNT          *bool            `json:"respect_dnt,omitempty" jsonschema:"Drop requests that send Do Not Track or Global Privacy Control."`
+	StoreIPNone         *bool            `json:"store_ip_none,omitempty" jsonschema:"Pass no IP address at all to processing (no location)."`
+	ExcludedIPs         *[]string        `json:"excluded_ips,omitempty" jsonschema:"The complete list of IPs or CIDR ranges whose requests are dropped; may only add."`
+	ExcludedUserAgents  *[]string        `json:"excluded_user_agents,omitempty" jsonschema:"The complete list of user agent substrings whose requests are dropped; may only add."`
+	ExcludedQueryParams *[]string        `json:"excluded_query_params,omitempty" jsonschema:"The complete list of query parameters removed from URLs before storage; may only add."`
+	AllowedHosts        *[]string        `json:"allowed_hosts,omitempty" jsonschema:"The complete list of extra hosts that may send events; may only remove."`
+	ReferralExclusions  *[]string        `json:"referral_exclusions,omitempty" jsonschema:"The complete list of hosts that never count as referrer; may only add."`
+	URLRules            *[]sites.URLRule `json:"url_rules,omitempty" jsonschema:"The complete list of URL rewrite rules ({pattern: RE2 regex on the part after the host, replacement}, applied in order before storage, e.g. ^/workouts/\\d+ to /workouts/:id); may only append rules at the end."`
+	ConsentMode         *string          `json:"consent_mode,omitempty" jsonschema:"optional, cookieless or required; only from optional to cookieless, or to required (drops visits without consent: T2)."`
+	LocationDetail      *string          `json:"location_detail,omitempty" jsonschema:"city, region or country; coarser only."`
+	CrossDomain         *bool            `json:"cross_domain_linking,omitempty" jsonschema:"Cross-domain linking of consented visits; off only."`
+	UserIDEnabled       *bool            `json:"user_id_enabled,omitempty" jsonschema:"Keep pseudonymised user ids; off only."`
+	AcceptWithoutKey    *bool            `json:"accept_without_key,omitempty" jsonschema:"Accept events without a publishable key or ingest token; off only."`
+	RecordingSampleRate *int             `json:"recording_sample_rate,omitempty" jsonschema:"Percent of consented visits recorded (1-100); lower only."`
+	RecordingUnmaskText *bool            `json:"recording_unmask_text,omitempty" jsonschema:"Show page text in recordings; off only."`
+	VisitorLogEnabled   *bool            `json:"visitor_log_enabled,omitempty" jsonschema:"Record individual visits (visits log, profiles); off only."`
+	CrossSite           *bool            `json:"cross_site,omitempty" jsonschema:"Include the site in the organization's cross-site visitors; off only."`
 	WriteOptions
 }
 
@@ -119,7 +120,20 @@ var privacyRules = map[string]func(before, after any) effect{
 	"excluded_user_agents":  dropping(addTightens),
 	"excluded_query_params": addTightens,
 	"referral_exclusions":   addTightens,
-	"allowed_hosts":         dropping(func(b, a any) effect { return addTightens(a, b) }), // fewer hosts may send: tighter
+	// URL rules appended at the end only store less: each rewrites the stripped URL the rules before it left, and a
+	// rewrite can merge URLs, never split them. Removing, editing or reordering rules, or inserting one before another
+	// (which can stop that one from matching), loosens.
+	"url_rules": func(b, a any) effect {
+		bl, al := b.([]sites.URLRule), a.([]sites.URLRule)
+		switch {
+		case slices.Equal(bl, al):
+			return unchanged
+		case len(al) > len(bl) && slices.Equal(bl, al[:len(bl)]):
+			return tightens
+		}
+		return loosens
+	},
+	"allowed_hosts": dropping(func(b, a any) effect { return addTightens(a, b) }), // fewer hosts may send: tighter
 	"consent_mode": func(b, a any) effect {
 		switch bm, am := b.(string), a.(string); {
 		case am == bm:
@@ -257,6 +271,7 @@ func planPrivacy(t tools, ctx context.Context, p authz.Principal, in UpdatePriva
 	set(&after.ExcludedQueryParams, in.ExcludedQueryParams)
 	set(&after.AllowedHosts, in.AllowedHosts)
 	set(&after.ReferralExclusions, in.ReferralExclusions)
+	set(&after.URLRules, in.URLRules)
 	set(&after.ConsentMode, in.ConsentMode)
 	set(&after.LocationDetail, in.LocationDetail)
 	set(&after.CrossDomain, in.CrossDomain)

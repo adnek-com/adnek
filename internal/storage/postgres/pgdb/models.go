@@ -651,6 +651,7 @@ type Site struct {
 	RecordingUnmaskText bool
 	AcceptWithoutKey    bool
 	DeletedAt           *time.Time
+	UrlRules            []byte
 }
 
 type SiteGrant struct {

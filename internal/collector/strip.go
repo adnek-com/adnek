@@ -9,12 +9,17 @@ import (
 	"github.com/adnek-com/adnek/internal/sites"
 )
 
-// stripParams removes credentials (user:pass@) and the query parameters the site does not store (defaults + its
-// own list) from a URL's query and from a parameter-style fragment (#a=1&b=2, #!a=1 or #/route?a=1, as OAuth and
-// hash routers use). Parameters may be separated by & or ;. It works on the raw string, so everything else stays
-// byte-for-byte as sent.
+// stripParams removes credentials (user:pass@) and the query parameters the site does not store (defaults + its own
+// list) from a URL's query and from a parameter-style fragment (#a=1&b=2, #!a=1 or #/route?a=1, as OAuth and hash
+// routers use), then applies the site's URL rewrite rules (sites.Privacy.RewriteURL, cut to maxURL). Rules see the
+// stripped URL only, so none can move a removed value into the path. Parameters may be separated by & or ;. It works
+// on the raw string, so everything else stays byte-for-byte as sent. Every stored URL (page, referrer, link target,
+// URL-valued props) passes through it.
 func stripParams(raw string, p sites.Privacy) string {
-	raw = stripUserinfo(raw)
+	return cutBytes(p.RewriteURL(removeParams(stripUserinfo(raw), p)), maxURL)
+}
+
+func removeParams(raw string, p sites.Privacy) string {
 	base, frag, hasFrag := strings.Cut(raw, "#")
 	if path, query, ok := strings.Cut(base, "?"); ok {
 		base = joinNonEmpty(path, "?", filterParams(query, p))

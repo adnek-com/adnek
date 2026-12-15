@@ -26,6 +26,12 @@ Every website and app starts with these settings (Settings › Privacy, or `PATC
   `jwt`, `signature`, `auth`, `session` or `sessid` or ending in `_key` (`id_token`, `client_secret`,
   `X-Amz-Signature`, `PHPSESSID` …), plus any names you add. Campaign parameters (`utm_*`, `mtm_*`) and `author` are
   kept.
+- **URL rewrite rules** (optional, Settings › Privacy › URL rewriting, `url_rules`) mask ids and names in paths: up to
+  20 rules, each an RE2 regular expression and a replacement, applied in order to the part after the host of the same
+  URLs, after the parameters above are removed, so `^/workouts/\d+` → `/workouts/:id` stores `/workouts/123?x=1` as
+  `/workouts/:id?x=1`. `$1` or `${name}` insert a group. Rules apply to new data within the site refresh interval.
+  Over MCP an agent may only append rules (after a confirmation); removing, editing or reordering them is up to a
+  person in the web UI.
 - **Data is kept for 25 months**, then deleted daily (choose 6, 13, 25 or 37 months, or forever).
 - **Opt-out:** visitors can call `adnek('optout')` / `adnek('optin')`; Settings › Privacy has a copy-paste checkbox
   for your privacy policy. The opt-out is stored by the tracking host and holds on every website and subdomain that

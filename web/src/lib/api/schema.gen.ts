@@ -4274,8 +4274,8 @@ export interface components {
             invite_url?: string;
         };
         CreatedSite: {
-            /** @description Groups only: true for the automatic group of every website and app of the organization (All websites and apps). Its members are resolved at query time; it is listed only for callers who can read every member (and only once the organization has two websites or apps) and cannot be changed or deleted. */
-            all?: boolean;
+            /** @description true for the automatic group of every website and app of the organization (All websites and apps), false for every other site. Its members are resolved at query time; it is listed only for callers who can read every member (and only once the organization has two websites or apps) and cannot be changed or deleted. */
+            all: boolean;
             /** @description Websites and apps: included in the organization's cross-site visitors setting (default true): visitor identity is shared with the other included websites and apps while the setting is on. False for groups. */
             cross_site: boolean;
             /** @description ISO 4217 code of the site's revenue values, e.g. EUR */
@@ -6733,6 +6733,8 @@ export interface components {
             readonly retention_ran_at: string | null;
             /** @description Pass no IP address at all to processing, not even the anonymised one. Location reports stay empty. */
             store_ip_none: boolean;
+            /** @description Rewrite rules applied in order to page URLs, referrers and link targets before storage, e.g. ^/workouts/\d+ to /workouts/:id, so ids and names in paths are never stored. Each rewrites the part after the host (path, query and fragment) after the removed query parameters are gone. */
+            url_rules: components["schemas"]["URLRule"][];
             /** @description Keep user ids sent with adnek('setUserId') on events with consent, pseudonymised (HMAC-SHA256 with the server secret, per site); the raw id is never stored. */
             user_id_enabled: boolean;
         };
@@ -6771,6 +6773,8 @@ export interface components {
              */
             retention_months?: 0 | 6 | 13 | 25 | 37;
             store_ip_none?: boolean;
+            /** @description URL rewrite rules (pattern, replacement), applied in order before storage; the complete new list. */
+            url_rules?: components["schemas"]["URLRule"][];
             /** @description Keep pseudonymised user ids of consented events. */
             user_id_enabled?: boolean;
         };
@@ -7806,8 +7810,8 @@ export interface components {
             shares: components["schemas"]["DashboardShare"][];
         };
         Site: {
-            /** @description Groups only: true for the automatic group of every website and app of the organization (All websites and apps). Its members are resolved at query time; it is listed only for callers who can read every member (and only once the organization has two websites or apps) and cannot be changed or deleted. */
-            all?: boolean;
+            /** @description true for the automatic group of every website and app of the organization (All websites and apps), false for every other site. Its members are resolved at query time; it is listed only for callers who can read every member (and only once the organization has two websites or apps) and cannot be changed or deleted. */
+            all: boolean;
             /** @description Websites and apps: included in the organization's cross-site visitors setting (default true): visitor identity is shared with the other included websites and apps while the setting is on. False for groups. */
             cross_site: boolean;
             /** @description ISO 4217 code of the site's revenue values, e.g. EUR */
@@ -8322,6 +8326,12 @@ export interface components {
         TrashedSitesOutputBody: {
             sites: components["schemas"]["TrashedSite"][];
         };
+        URLRule: {
+            /** @description RE2 regular expression matched against the part of the URL after the host, e.g. ^/workouts/\d+ (anchor with ^ for the path start). */
+            pattern: string;
+            /** @description Replaces every match; $1 or ${name} insert a group, e.g. /workouts/:id. */
+            replacement: string;
+        };
         UpdateMemberInputBody: {
             /** @description true disables the person's account (sign-in, sessions, tokens, connected apps); false re-enables it */
             disabled?: boolean;
@@ -8815,8 +8825,8 @@ export interface components {
             [key: string]: unknown;
         };
         WriteWithoutConfirmationInputBody: {
-            /** @description true: the account's MCP changes skip the confirmation step (T1). Approvals (T2) stay. Omitted: false. */
-            enabled?: boolean;
+            /** @description true: the account's MCP changes skip the confirmation step (T1); false: they need it again. Approvals (T2) stay. */
+            enabled: boolean;
         };
         WriteWithoutConfirmationOutputBody: {
             enabled: boolean;

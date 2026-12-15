@@ -4,6 +4,7 @@ import {
   OPT_OUT_SNIPPET,
   PRIVACY_LISTS,
   retentionConsequence,
+  rewriteURL,
   validIPRange,
 } from './privacy-api'
 
@@ -78,5 +79,25 @@ describe('privacy', () => {
     expect(status.textContent).toContain('counted anonymously')
     tag.remove()
     vi.unstubAllGlobals()
+  })
+
+  it('previews URL rewrite rules on the part after the host, like the server', () => {
+    const rules = [
+      { pattern: '^/workouts/\\d+', replacement: '/workouts/:id' },
+      // biome-ignore lint/suspicious/noTemplateCurlyInString: RE2's ${name} group reference
+      { pattern: '/(?P<y>\\d{4})/\\d{2}/', replacement: '/${y}/:month/' },
+      { pattern: '(?i)/USERS/[^/]+', replacement: '/users/:name' },
+      { pattern: '^/p/(\\d+)/\\d+', replacement: '/p/$1/:n' },
+    ]
+    const at = (u: string) => rewriteURL(u, rules).url
+    expect(at('https://a.de/workouts/123/edit?x=1')).toBe('https://a.de/workouts/:id/edit?x=1')
+    expect(at('https://a.de/blog/2026/12/post')).toBe('https://a.de/blog/2026/:month/post')
+    expect(at('https://a.de/users/anna')).toBe('https://a.de/users/:name')
+    expect(at('https://a.de/p/4/5')).toBe('https://a.de/p/4/:n')
+    expect(at('https://a.de')).toBe('https://a.de')
+    expect(rewriteURL('https://a.de/x', [{ pattern: '(', replacement: '' }])).toEqual({
+      url: 'https://a.de/x',
+      skipped: 1,
+    })
   })
 })

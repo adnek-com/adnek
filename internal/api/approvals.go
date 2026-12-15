@@ -132,7 +132,7 @@ type WriteWithoutConfirmationInput struct {
 	OrgID uint32 `path:"org_id"`
 	ID    int64  `path:"id"`
 	Body  struct {
-		Enabled bool `json:"enabled,omitempty" doc:"true: the account's MCP changes skip the confirmation step (T1). Approvals (T2) stay. Omitted: false."`
+		Enabled bool `json:"enabled" doc:"true: the account's MCP changes skip the confirmation step (T1); false: they need it again. Approvals (T2) stay."`
 	}
 }
 

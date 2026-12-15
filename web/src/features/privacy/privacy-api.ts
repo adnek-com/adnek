@@ -167,3 +167,43 @@ export const OPT_OUT_SNIPPET = `<div id="adnek-optout">
   show();
 })();
 </script>`
+
+export type URLRule = components['schemas']['URLRule']
+
+/** One RE2 rule as a browser RegExp and replacement (named groups (?P<n>…) and ${n}, a leading (?i)), else undefined. */
+function jsRule(r: URLRule): [RegExp, string] | undefined {
+  try {
+    const i = r.pattern.startsWith('(?i)')
+    const re = new RegExp(r.pattern.slice(i ? 4 : 0).replaceAll('(?P<', '(?<'), i ? 'gi' : 'g')
+    const rep = r.replacement.replace(
+      /\$(?:\{(\w+)\}|(\w+))/g,
+      (_, braced?: string, bare?: string) => {
+        const g = (braced ?? bare) as string
+        return /^\d+$/.test(g) ? `$${g}` : `$<${g}>`
+      },
+    )
+    return [re, rep]
+  } catch {
+    return undefined
+  }
+}
+
+/**
+ * Live preview of the server's URL rewrite (sites.Privacy.RewriteURL): the rules in order on the part after the host.
+ * The browser's regex engine stands in for RE2; a pattern it cannot read is skipped and counted in `skipped` (the
+ * server checks every pattern when you save).
+ */
+export function rewriteURL(url: string, rules: URLRule[]): { url: string; skipped: number } {
+  const scheme = url.indexOf('://')
+  const after = scheme < 0 ? 0 : url.slice(scheme + 3).search(/[/?#]/)
+  if (after < 0) return { url, skipped: 0 }
+  const cut = scheme < 0 ? 0 : scheme + 3 + after
+  let rest = url.slice(cut)
+  let skipped = 0
+  for (const r of rules) {
+    const js = jsRule(r)
+    if (js) rest = rest.replace(js[0], js[1])
+    else skipped++
+  }
+  return { url: url.slice(0, cut) + rest, skipped }
+}

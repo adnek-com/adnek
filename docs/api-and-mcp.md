@@ -663,6 +663,7 @@ sign-in needed), like shortening the retention:
 | `store_ip_none` | on (T1) | off |
 | `respect_dnt` | on: **T2**, requests with Do Not Track or Global Privacy Control are dropped | off |
 | `excluded_query_params`, `referral_exclusions` | entries added (the complete new list; T1) | an entry removed |
+| `url_rules` | rules appended at the end (the complete new list; T1) | a rule removed, edited, reordered or inserted before another |
 | `excluded_ips`, `excluded_user_agents` | entries added: **T2**, their requests are dropped | an entry removed |
 | `allowed_hosts` | a host removed: **T2**, its events are dropped | a host added |
 | `consent_mode` | `optional` to `cookieless` (T1); to `required` from either: **T2**, visits without consent are dropped | to `optional`, or `required` to `cookieless` |

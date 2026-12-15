@@ -2642,6 +2642,28 @@ export const de: Catalog = {
   'Requests whose user agent contains one of these texts are not counted (case-insensitive), e.g. UptimeRobot.':
     'Anfragen, deren User-Agent einen dieser Texte enthält, werden nicht gezählt (ohne Beachtung der Groß-/Kleinschreibung), z. B. UptimeRobot.',
   'Edit removed URL parameters': 'Entfernte URL-Parameter bearbeiten',
+  // URL rewrite rules (privacy pane, url-rules-editor.tsx)
+  'URL rewriting': 'URL-Umschreibung',
+  'URL rewrite rules': 'URL-Umschreiberegeln',
+  'Rules apply to page URLs, referrers and link targets of new data, after the removed URL parameters.':
+    'Die Regeln gelten für Seiten-URLs, Verweise und Linkziele neuer Daten, nach dem Entfernen der URL-Parameter.',
+  'None. Pages with ids in their path are stored one by one.':
+    'Keine. Seiten mit IDs im Pfad werden einzeln gespeichert.',
+  'Edit URL rewrite rules': 'URL-Umschreiberegeln bearbeiten',
+  'Each rule replaces what its pattern (a regular expression, RE2 syntax) matches in the path, query and fragment, top to bottom, before the URL is stored. Use it to merge pages with ids or names, e.g. ^/workouts/\\d+ becomes /workouts/:id. $1 inserts the first group.':
+    'Jede Regel ersetzt, was ihr Muster (ein regulärer Ausdruck, RE2-Syntax) in Pfad, Query und Fragment findet, von oben nach unten, bevor die URL gespeichert wird. So fassen Sie Seiten mit IDs oder Namen zusammen, z. B. wird ^/workouts/\\d+ zu /workouts/:id. $1 fügt die erste Gruppe ein.',
+  'Enter a pattern.': 'Geben Sie ein Muster ein.',
+  'Keep pattern and replacement to {max} characters each.':
+    'Muster und Ersetzung dürfen je höchstens {max} Zeichen lang sein.',
+  'Pattern {n}': 'Muster {n}',
+  'Replacement {n}': 'Ersetzung {n}',
+  'Remove rule {n}': 'Regel {n} entfernen',
+  'Add rule': 'Regel hinzufügen',
+  'The preview skips patterns your browser cannot read; adnek checks them when you save.':
+    'Die Vorschau überspringt Muster, die Ihr Browser nicht lesen kann; adnek prüft sie beim Speichern.',
+  'Enter a page URL to see how it is stored.':
+    'Geben Sie eine Seiten-URL ein, um zu sehen, wie sie gespeichert wird.',
+  'Stored as': 'Gespeichert als',
   'Removed from page URLs and referrers before storage. Campaign parameters (utm_*, mtm_*) are kept.':
     'Werden vor dem Speichern aus Seiten-URLs und Verweisen entfernt. Kampagnenparameter (utm_*, mtm_*) bleiben erhalten.',
   'Data is now kept forever': 'Daten werden jetzt unbegrenzt aufbewahrt',
@@ -3081,6 +3103,7 @@ export const de: Catalog = {
   'Visits with user ID': 'Besuche mit User-ID',
   Paths: 'Pfade',
   Titles: 'Titel',
+  'Content groups': 'Inhaltsgruppen',
   Hosts: 'Hosts',
   'Status codes': 'Statuscodes',
   Sources: 'Quellen',
