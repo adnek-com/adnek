@@ -420,6 +420,9 @@ func (c *Collector) publish(w http.ResponseWriter, r *http.Request, ps []payload
 		if site.Kind == sites.KindApp && !p.Consent && vidRe.MatchString(p.VID) { // per-launch id, never stored raw
 			vid = appVisitorID(salt, p.Site, p.VID)
 		}
+		if srv := p.serverSubject(); srv != "" { // a backend event of a subject without its visitor (ingest.go)
+			vid = serverVisitorID(salt, p.Site, srv)
+		}
 		cookieless := vid // alias.go
 		if p.Consent && vidRe.MatchString(p.VID) {
 			vid, _ = strconv.ParseUint(p.VID, 16, 64)

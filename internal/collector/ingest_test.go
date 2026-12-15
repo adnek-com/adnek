@@ -424,3 +424,37 @@ func TestIngestUsesOverriddenIPForExclusions(t *testing.T) {
 		t.Error("raw visitor ip published")
 	}
 }
+
+// TestIngestServerPropsVisitor: backend events with srv_ properties but without a visitor (no ip and ua, no consent
+// id) get a visitor of their subject, so the events of two subjects never chain into one visitor and visit through
+// the backend's own address (embed row filters drop such shared visits). With ip and ua they join the browser's visitor.
+func TestIngestServerPropsVisitor(t *testing.T) {
+	h, _ := newIngestHarness(t, nil)
+	tok := map[string]string{"Authorization": "Bearer " + testToken, "User-Agent": "Go-http-client/1.1"}
+	send := func(props, extra string) uint64 {
+		t.Helper()
+		n := len(h.pub.evs)
+		body := `{"site":2,"type":"event","name":"report_viewed","url":"https://app.example/r","props":` + props + extra + `}`
+		if rec := ingest(h, body, tok); rec.Code != http.StatusAccepted || len(h.pub.evs) != n+1 {
+			t.Fatalf("%s %s: %d %s", props, extra, rec.Code, rec.Body)
+		}
+		return h.pub.evs[n].VisitorID
+	}
+	a, b := send(`{"srv_customer_id":"A"}`, ""), send(`{"srv_customer_id":"B"}`, "")
+	if a == b {
+		t.Error("two subjects' backend events share a visitor")
+	}
+	if send(`{"srv_customer_id":"A","plan":"pro"}`, "") != a {
+		t.Error("one subject's backend events do not share a visitor")
+	}
+	if plain := send(`{"plan":"pro"}`, ""); plain == a || plain == b {
+		t.Error("an event without srv_ properties got a subject's visitor")
+	}
+	if send(`{"srv_customer_id":"A"}`, `,"ip":"203.0.113.7"`) != a {
+		t.Error("an ip without ua joined another visitor")
+	}
+	withVisitor := send(`{"srv_customer_id":"A"}`, `,"ip":"203.0.113.7","ua":"`+chromeUA+`"`)
+	if withVisitor == a || send(`{"srv_customer_id":"B"}`, `,"ip":"203.0.113.7","ua":"`+chromeUA+`"`) != withVisitor {
+		t.Error("with ip and ua the event does not get the browser's visitor")
+	}
+}

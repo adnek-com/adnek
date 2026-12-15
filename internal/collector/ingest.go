@@ -14,10 +14,14 @@ package collector
 
 import (
 	"context"
+	"crypto/hmac"
+	"crypto/sha256"
+	"encoding/binary"
 	"errors"
 	"net/http"
 	"net/netip"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -129,6 +133,35 @@ func (p payload) visitorUA(r *http.Request) string {
 		return p.ua
 	}
 	return r.UserAgent()
+}
+
+// serverSubject is what identifies the visitor of an ingest token event that carries srv_ properties but no visitor
+// (not both ip and ua): its srv_ properties, sorted; "" for every other event. Without it the backend's own address
+// would give the events of all subjects one visitor and, within the visit gap, one visit, and an embed row filter
+// (iam.TrustedDimension) drops visits shared by two subjects (semantic mixedVisits). A consent id still wins.
+func (p payload) serverSubject() string {
+	if p.token == nil || p.addr.IsValid() && p.ua != "" {
+		return ""
+	}
+	var kv []string
+	for k, v := range p.Props {
+		if strings.HasPrefix(k, iam.TrustedDimensionPrefix) {
+			kv = append(kv, k+"="+v)
+		}
+	}
+	slices.Sort(kv)
+	return strings.Join(kv, "\x00")
+}
+
+// serverVisitorID is the visitor id of a backend event of serverSubject srv: HMAC-SHA256(salt, siteID || 4 || srv),
+// rotating daily like every cookieless id (the 4 separator keeps the input apart from visitorID's, orgVisitorID's and
+// appVisitorID's).
+func serverVisitorID(salt []byte, siteID uint32, srv string) uint64 {
+	m := hmac.New(sha256.New, salt)
+	m.Write(binary.BigEndian.AppendUint32(nil, siteID))
+	m.Write([]byte{4})
+	m.Write([]byte(srv))
+	return binary.BigEndian.Uint64(m.Sum(nil))
 }
 
 // clientAddr is the event's visitor address: an ingest token's ip override, else the request's.

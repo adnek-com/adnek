@@ -692,6 +692,14 @@ breaking changes; they are listed under **Changed** or **Removed** with what to 
   inserts, migrations, rollups, deletions and exports are unaffected. At start the api and mcp roles check the policies
   (ClickHouse migration 00034, table `row_policy_probe`) and warn when they are not in place;
   `ADNEK_CLICKHOUSE_REQUIRE_ROW_POLICIES=true` (set by the production compose file) makes that a failed start.
+- **Embed tokens: visits shared by two subjects** ([docs/api-and-mcp.md](docs/api-and-mcp.md#embed-adnek-in-your-app)).
+  A visit whose actions carried two values of a profile's filter property (two customers behind one address and
+  browser, or backend events without `ip` and `ua`, which all got the backend's own address as visitor) showed one
+  subject the other's actions (`visit_props.srv_…`) and visit details such as country, channel and entry page (both
+  dimensions), in reports and breakdowns by the property. An embed token's queries now leave such a visit out entirely
+  and read only actions without the property or with the subject's value; analyses other than `Engine.Run` refuse a row
+  filter. The collector gives an ingest-token event with `srv_` properties but without both `ip` and `ua` a visitor of
+  its own, derived from its `srv_` values and the day, so backend events of different subjects never share a visit.
 - **Older agent tokens propose.** Agent tokens created before MCP restrictions existed stored no `write_mode` and acted
   as `direct`: their T1 changes asked for a confirmation, which an autonomous agent can give itself. They now propose
   like every agent token without a write mode (T1 becomes a T2 approval): adnek applies the default when it reads the

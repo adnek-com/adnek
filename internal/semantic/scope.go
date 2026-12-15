@@ -40,7 +40,9 @@ var ErrVisitorLevel = errors.New("visitor-level data needs the visits:read permi
 var ErrClassDenied = fmt.Errorf("%w: data class not allowed", ErrInvalidQuery)
 
 // RowFilter pins every query of a scope to one value of a dimension (embed tokens, MCP concept §6.6): Engine.Run adds
-// it as an eq filter, and no argument of the query can remove or widen it (filters are ANDed).
+// it as an eq filter, and no argument of the query can remove or widen it (filters are ANDed). Dimension is a trusted
+// custom property (props.srv_<key> or visit_props.srv_<key>); a visit in which an action carries another value of it
+// belongs to no subject and is left out whole (mixedVisits, query.go).
 type RowFilter struct {
 	Dimension string
 	Value     string
@@ -83,8 +85,8 @@ func notBefore(ctx context.Context, lo time.Time) time.Time {
 }
 
 // check rejects queries outside s: other sites, visitor-level fields without s.VisitorLevel, fields of a denied
-// class, periods over s.MaxRangeDays, and queries without s.RowFilter among their filters (Engine.Run adds it; the
-// other analyses must get it from their caller, so they fail closed).
+// class, periods over s.MaxRangeDays, and under s.RowFilter every query Engine.Run did not prepare (withRowFilter):
+// only compile leaves out other subjects' visits (mixedVisits), so the other analyses fail closed.
 func (c *Catalog) check(s Scope, q Query) error {
 	if s.OrgID == 0 && len(q.SiteIDs) > 0 { // without sites, compile reports the missing site_ids
 		return errors.New("semantic: query without an org scope")
@@ -105,7 +107,7 @@ func (c *Catalog) check(s Scope, q Query) error {
 			return err
 		}
 	}
-	if f := s.RowFilter; f != nil && !slices.ContainsFunc(q.Filters, f.matches) {
+	if f := s.RowFilter; f != nil && (q.rowFilter == nil || *q.rowFilter != *f) {
 		return errors.New("semantic: this scope has a row filter, which this analysis cannot apply")
 	}
 	return nil
@@ -115,11 +117,16 @@ func (f *RowFilter) matches(g Filter) bool {
 	return g.Dimension == f.Dimension && g.Op == "eq" && len(g.Values) == 1 && g.Values[0] == f.Value
 }
 
-// withRowFilter returns q with s's row filter added (once) to its filters.
+// withRowFilter returns q with s's row filter added (once) to its filters and marked for compile.
 func (s Scope) withRowFilter(q Query) Query {
-	if f := s.RowFilter; f != nil && !slices.ContainsFunc(q.Filters, f.matches) {
+	f := s.RowFilter
+	if f == nil {
+		return q
+	}
+	if !slices.ContainsFunc(q.Filters, f.matches) {
 		q.Filters = append(slices.Clone(q.Filters), Filter{Dimension: f.Dimension, Op: "eq", Values: []string{f.Value}})
 	}
+	q.rowFilter = f
 	return q
 }
 

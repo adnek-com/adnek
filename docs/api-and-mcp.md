@@ -772,7 +772,17 @@ customer id), on the server, whatever the model asks for.
    ```
 
    The profile filters on `props.srv_customer_id` (the actions that carry the property, and the visits that contain
-   one) or on `visit_props.srv_customer_id` (whole visits: every action of a visit in which your backend sent it). Events
+   one) or on `visit_props.srv_customer_id` (whole visits: every action of a visit in which your backend sent it).
+
+   > **One subject per visit.** A visit in which actions carry two different values of the property (two of your
+   > customers behind one address and browser, or backend events that share a visitor) belongs to neither: an embed
+   > token's queries leave it out completely, so no subject ever sees another one's actions or visit details such as
+   > country or entry page. An event with `srv_` properties but without both `ip` and `ua` (a backend job, not a
+   > visitor's request) gets a visitor of its own, derived from its `srv_` values and the day instead of your backend's
+   > address, so your customers' backend events never share a visit. Send `ip` and `ua` whenever the event belongs to a
+   > visitor's request; without them it does not join the visitor's browser visit.
+
+   Events
    stored before your adnek version accepted `srv_` properties only from backends may carry browser-sent ones: when you
    save a profile whose property has events from before that upgrade, adnek warns you (`legacy_data: true` in the
    answer). Filter on a key you start sending now, or make sure the older data came from your backend.
