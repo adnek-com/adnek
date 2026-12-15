@@ -354,9 +354,9 @@ function AlertStatus({ a }: { a: Alert }) {
 function targetSummary(a: Alert, chans: { id: number; name: string }[]): string {
   const parts: string[] = []
   const m = a.channels.member_ids?.length ?? 0
-  if (m) parts.push(`Email ${m}`)
+  if (m) parts.push(t('Email {count}', { count: m }))
   for (const id of a.channels.channel_ids ?? []) {
-    parts.push(chans.find((c) => c.id === id)?.name ?? `channel ${id}`)
+    parts.push(chans.find((c) => c.id === id)?.name ?? t('Channel {id}', { id }))
   }
   return parts.length > 3
     ? `${parts.slice(0, 2).join(' · ')} +${parts.length - 2}`
@@ -521,7 +521,10 @@ function AlertEditor({
         channels: { member_ids: form.members, channel_ids: form.channels },
         enabled: form.enabled,
       },
-      { onSuccess: (a) => onDone(alert ? t('Changes saved') : `${a.name} created`) },
+      {
+        onSuccess: (a) =>
+          onDone(alert ? t('Changes saved') : t('{name} created', { name: a.name })),
+      },
     )
   }
   submitRef.current = submit
@@ -843,7 +846,9 @@ function AlertEditor({
                   variant="danger"
                   loading={del.isPending}
                   onClick={() =>
-                    del.mutate(alert.id, { onSuccess: () => onDone(`${alert.name} deleted`) })
+                    del.mutate(alert.id, {
+                      onSuccess: () => onDone(t('{name} deleted', { name: alert.name })),
+                    })
                   }
                 >
                   {t('Delete alert')}

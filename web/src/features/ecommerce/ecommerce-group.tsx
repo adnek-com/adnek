@@ -101,11 +101,19 @@ export function EcommerceGroup({
           tone: up ? ('good' as const) : ('bad' as const),
         }
       : undefined,
-    description: `${exact} revenue${notable ? `, ${up ? 'up' : 'down'} ${Math.round(Math.abs(change) * 100)} percent` : ''}`,
-    tooltip: t('Revenue {exact}.{value}', {
-      exact,
-      value: prev !== undefined ? ` Previous period: ${formatMoney(prev, site.currency)}.` : '',
-    }),
+    description: notable
+      ? t(up ? '{exact} revenue, up {percent}' : '{exact} revenue, down {percent}', {
+          exact,
+          percent: formatWholePercent(Math.abs(change)),
+        })
+      : t('{exact} revenue', { exact }),
+    tooltip:
+      prev !== undefined
+        ? t('Revenue {exact}. Previous period: {previous}.', {
+            exact,
+            previous: formatMoney(prev, site.currency),
+          })
+        : t('Revenue {exact}.', { exact }),
   }
   const siteId = String(site.id)
   return (

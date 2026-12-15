@@ -6,7 +6,7 @@ export async function copyText(text: string, what = t('Value')): Promise<boolean
   try {
     if (!navigator.clipboard) throw new Error('unavailable')
     await navigator.clipboard.writeText(text)
-    toast({ title: `${what} copied`, tone: 'success' })
+    toast({ title: t('{what} copied', { what }), tone: 'success' })
     return true
   } catch {
     toast({

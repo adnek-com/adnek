@@ -375,7 +375,7 @@ function PreferencesRow() {
   return row('preferences', preferencesFact(theme, density, localeSettings().region))
 }
 function AboutRow() {
-  return row('about', [`Version ${VERSION}`])
+  return row('about', [t('Version {version}', { version: VERSION })])
 }
 
 const ROWS: Partial<Record<SettingsPane['id'], ComponentType<RowProps>>> = {

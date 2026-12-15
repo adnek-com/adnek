@@ -47,8 +47,8 @@ const nameOf = (nodes: NetNode[], id: number) =>
 
 /** "Blog → Shop: 312 visits, 18 conversions, 40 outlink clicks, 6.2% of Blog's visits." */
 export function describeEdge(nodes: NetNode[], e: NetEdge): string {
-  const parts = [`${formatCount(e.visits)} visit${e.visits === 1 ? '' : 's'}`]
-  if (e.conversions) parts.push(`${formatCount(e.conversions)} converted`)
+  const parts = [t('{count} visits', { count: e.visits })]
+  if (e.conversions) parts.push(t('{count} converted', { count: e.conversions }))
   if (e.outlinks)
     parts.push(
       e.outlinks === 1

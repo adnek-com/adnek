@@ -342,4 +342,50 @@ describe('design rules in the source', () => {
       })
     expect(bad).toEqual([])
   })
+
+  // Toasts and announcements are user-facing text: a template literal or a "+" concatenation with
+  // English prose ("${name} deleted") must be a t() key ("{name} deleted"). Code-like statics pass.
+  it('builds no prose with template literals or concatenation in toast()/announce()', () => {
+    const prose = (s: string) => /\s\p{L}{2,}|\p{L}{2,}\s/u.test(s)
+    const calls = /^(toast|announce)$/
+    const bad = sources()
+      .filter((p) => /\.tsx?$/.test(p) && !/\.test\.tsx?$/.test(p))
+      .flatMap((p) => {
+        const sf = ts.createSourceFile(
+          p,
+          readFileSync(p, 'utf8'),
+          ts.ScriptTarget.Latest,
+          true,
+          p.endsWith('.tsx') ? ts.ScriptKind.TSX : ts.ScriptKind.TS,
+        )
+        const out: string[] = []
+        // Flags prose built inline in an argument; stops at calls (t(...) and friends are fine).
+        const scan = (n: ts.Node) => {
+          if (ts.isCallExpression(n)) return
+          if (
+            ts.isTemplateExpression(n) &&
+            [n.head.text, ...n.templateSpans.map((s) => s.literal.text)].some(prose)
+          )
+            out.push(`${p}: ${n.getText()}`)
+          if (
+            ts.isBinaryExpression(n) &&
+            n.operatorToken.kind === ts.SyntaxKind.PlusToken &&
+            [n.left, n.right].some((x) => ts.isStringLiteral(x) && prose(x.text))
+          )
+            out.push(`${p}: ${n.getText()}`)
+          ts.forEachChild(n, scan)
+        }
+        const visit = (n: ts.Node) => {
+          if (ts.isCallExpression(n)) {
+            const c = n.expression
+            const name = ts.isPropertyAccessExpression(c) ? c.expression.getText() : c.getText()
+            if (calls.test(name)) for (const a of n.arguments) scan(a)
+          }
+          ts.forEachChild(n, visit)
+        }
+        visit(sf)
+        return out
+      })
+    expect(bad).toEqual([])
+  })
 })

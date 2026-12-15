@@ -325,7 +325,7 @@ export function ConsentForm({ query, d }: { query: string; d: ConsentDetails }) 
                 onValueChange={(v) => setDays(Number(v))}
                 options={d.durations_days.map((n) => ({
                   value: String(n),
-                  label: `${n} day${n === 1 ? '' : 's'}`,
+                  label: t('{count} days', { count: n }),
                 }))}
               />
             </fieldset>

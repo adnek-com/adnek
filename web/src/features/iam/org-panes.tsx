@@ -264,7 +264,8 @@ export function MembersPane() {
   )
   const owners = (members.data ?? []).filter((m) => m.role === 'owner').length
   const orgSites = (sites.data ?? []).filter((s) => s.org_id === org?.id)
-  const siteName = (id: number) => orgSites.find((s) => s.id === id)?.name ?? `Site ${id}`
+  const siteName = (id: number) =>
+    orgSites.find((s) => s.id === id)?.name ?? t('Website {id}', { id })
   const memberName = (id?: number) => {
     const m = members.data?.find((x) => x.user_id === id)
     return m ? m.name || m.email : undefined
@@ -1676,14 +1677,20 @@ function CreateServiceAccountDialog({
               secret={token.token}
               step={3}
               stepCount={3}
-              description={t('“{name}” can {scopeSummary} as {name2}, {value}.', {
-                name: token.name,
-                scopeSummary: lower(scopeSummary(token.scopes)),
-                name2: sa.name,
-                value: token.expires_at
-                  ? `until ${formatDate(token.expires_at)}`
-                  : 'with no expiry',
-              })}
+              description={
+                token.expires_at
+                  ? t('“{name}” can {scopeSummary} as {name2}, until {date}.', {
+                      name: token.name,
+                      scopeSummary: lower(scopeSummary(token.scopes)),
+                      name2: sa.name,
+                      date: formatDate(token.expires_at),
+                    })
+                  : t('“{name}” can {scopeSummary} as {name2}, with no expiry.', {
+                      name: token.name,
+                      scopeSummary: lower(scopeSummary(token.scopes)),
+                      name2: sa.name,
+                    })
+              }
               usage={
                 <>
                   {t('Use it as')}{' '}
@@ -1884,7 +1891,7 @@ function ServiceAccountSheet({
     setError(undefined)
     try {
       await deleteServiceAccount(org.id, sa.id)
-      toast({ title: `${sa.name} deleted`, tone: 'success' })
+      toast({ title: t('{name} deleted', { name: sa.name }), tone: 'success' })
       onDeleted()
       await refresh()
     } catch (e) {

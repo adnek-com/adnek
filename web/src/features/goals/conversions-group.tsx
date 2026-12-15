@@ -137,11 +137,19 @@ export function ConversionsGroup({
                 tone: up ? ('good' as const) : ('bad' as const),
               }
             : undefined,
-          description: `${formatCount(cur ?? 0)} conversions${notable ? `, ${up ? 'up' : 'down'} ${Math.round(Math.abs(change) * 100)} percent` : ''}`,
-          tooltip: t('Conversions {count}.{value}', {
-            count: formatCount(cur ?? 0),
-            value: prev !== undefined ? ` Previous period: ${formatCount(prev)}.` : '',
-          }),
+          description: notable
+            ? t(up ? '{count} conversions, up {percent}' : '{count} conversions, down {percent}', {
+                count: cur ?? 0,
+                percent: formatWholePercent(Math.abs(change)),
+              })
+            : t('{count} conversions', { count: cur ?? 0 }),
+          tooltip:
+            prev !== undefined
+              ? t('Conversions {count}. Previous period: {previous}.', {
+                  count: formatCount(cur ?? 0),
+                  previous: formatCount(prev),
+                })
+              : t('Conversions {count}.', { count: formatCount(cur ?? 0) }),
         }
   return (
     <>

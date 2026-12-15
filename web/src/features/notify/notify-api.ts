@@ -144,10 +144,9 @@ export function previewSummary(
   const headline =
     p.fires === 0
       ? t('Would not have fired in the {range}.', { range })
-      : t('Would have fired {value} in the {range}.', {
-          value: p.fires === 1 ? 'once' : `${p.fires} times`,
-          range,
-        })
+      : p.fires === 1
+        ? t('Would have fired once in the {range}.', { range })
+        : t('Would have fired {count} times in the {range}.', { count: p.fires, range })
   const fmt = new Intl.DateTimeFormat('en-GB', {
     day: 'numeric',
     month: 'short',

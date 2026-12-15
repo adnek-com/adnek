@@ -220,7 +220,7 @@ function DashboardView({ dashboard }: { dashboard: Dashboard }) {
     change(settle(draft.filter((x) => x.id !== w.id)))
     setConfiguring(undefined)
     toast({
-      title: `${titleOf(w)} removed`,
+      title: t('{name} removed', { name: titleOf(w) }),
       tone: 'info',
       duration: 8000,
       action: { label: t('Undo'), onClick: () => change(before) },
@@ -462,7 +462,11 @@ function DashboardView({ dashboard }: { dashboard: Dashboard }) {
           menu={(w) => (
             <Menu modal={false}>
               <MenuTrigger asChild>
-                <IconButton label={`${titleOf(w)} actions`} variant="ghost" size="icon-sm">
+                <IconButton
+                  label={t('{name} actions', { name: titleOf(w) })}
+                  variant="ghost"
+                  size="icon-sm"
+                >
                   <MoreHorizontal aria-hidden="true" />
                 </IconButton>
               </MenuTrigger>
@@ -494,7 +498,7 @@ function DashboardView({ dashboard }: { dashboard: Dashboard }) {
             const placed = { ...w, x: 0, y: bottom(draft) }
             change(settle([...draft, placed]))
             setAdding(false)
-            toast({ title: `${titleOf(w)} added`, tone: 'success' })
+            toast({ title: t('{name} added', { name: titleOf(w) }), tone: 'success' })
           }}
         />
       )}

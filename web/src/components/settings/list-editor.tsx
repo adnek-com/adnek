@@ -258,7 +258,9 @@ function Editor({
                     }}
                   />
                   <IconButton
-                    label={`Remove ${r.value.trim() || `${entryLabel} ${i + 1}`}`}
+                    label={t('Remove {name}', {
+                      name: r.value.trim() || t('{label} {n}', { label: entryLabel, n: i + 1 }),
+                    })}
                     tooltip={false}
                     onClick={() => remove(r.key)}
                   >

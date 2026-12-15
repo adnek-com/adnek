@@ -43,7 +43,7 @@ export function DashboardsList() {
   const untitled = () => {
     const names = new Set(list.data?.map((d) => d.name))
     let n = 1
-    while (names.has(n === 1 ? 'Untitled dashboard' : `Untitled dashboard ${n}`)) n++
+    while (names.has(n === 1 ? t('Untitled dashboard') : t('Untitled dashboard {n}', { n }))) n++
     return n === 1 ? t('Untitled dashboard') : t('Untitled dashboard {n}', { n })
   }
 
@@ -71,7 +71,7 @@ export function DashboardsList() {
             // B32: named after the site, so the breadcrumb never reads "Dashboards › Overview".
             <Button
               disabled={busy}
-              onClick={() => make(`${site.name} overview`, overviewTemplate())}
+              onClick={() => make(t('{name} overview', { name: site.name }), overviewTemplate())}
             >
               {t('Start with Overview')}
             </Button>

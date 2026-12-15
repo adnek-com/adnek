@@ -1484,7 +1484,9 @@ export function useSiteText() {
   const sites = useSites()
   return (ids: number[] | null, all = t('All websites and apps')) => {
     if (!ids?.length) return all
-    const names = ids.map((id) => sites.data?.find((s) => s.id === id)?.name ?? `Site ${id}`)
+    const names = ids.map(
+      (id) => sites.data?.find((s) => s.id === id)?.name ?? t('Website {id}', { id }),
+    )
     return names.length === 1
       ? (names[0] ?? all)
       : t('{count} websites and apps', { count: names.length })
@@ -1524,7 +1526,8 @@ function Tokens({ me }: { me: Me }) {
   const [revoking, setRevoking] = useState<Token>()
   const canCreate = me.orgs.length > 0
   const multiOrg = me.orgs.length > 1
-  const orgName = (id: number) => me.orgs.find((o) => o.id === id)?.name ?? `Organization ${id}`
+  const orgName = (id: number) =>
+    me.orgs.find((o) => o.id === id)?.name ?? t('Organization {id}', { id })
 
   usePaneAction(canCreate, (a) => a === 'new' && setCreating(true))
 

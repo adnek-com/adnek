@@ -177,7 +177,9 @@ export function RelatedSiteHint({ host, orgId }: { host?: string; orgId?: number
       </p>
       <div className="mt-2 flex flex-wrap gap-2">
         <Button size="sm" variant="secondary" loading={busy} onClick={joinExisting}>
-          {r.covered ? `Use ${site.name}` : t('Add to {name}', { name: site.name })}
+          {r.covered
+            ? t('Use {name}', { name: site.name })
+            : t('Add to {name}', { name: site.name })}
         </Button>
         <Button size="sm" variant="ghost" onClick={() => setDismissed(host)}>
           {t('Create a separate website')}

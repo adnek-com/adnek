@@ -300,7 +300,7 @@ function Channels({ orgId, canEdit }: { orgId: number; canEdit: boolean }) {
                 onClick={() =>
                   del.mutate(deleting.id, {
                     onSuccess: () => {
-                      announce(`${deleting.name} deleted`)
+                      announce(t('{name} deleted', { name: deleting.name }))
                       setDeleting(undefined)
                     },
                     onError: (e) => announce(e.message, 'error'),
