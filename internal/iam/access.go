@@ -661,6 +661,8 @@ func (s *Service) tokenPrincipal(ctx context.Context, t Token, prefix string) (a
 				return authz.Principal{}, ErrAgentUnsupervised
 			}
 			p.AgentAccount = &authz.AgentAccount{Group: t.AgentGroup, SupervisorUserID: t.SupervisorUserID}
+			// Tokens from before 00108 store no write mode; agents propose all the same (§6.3), never direct.
+			p.Cred.Restrictions = agentDefault(ServiceAccount{Kind: "agent"}, p.Cred.Restrictions)
 		}
 	case prefix == PrefixLegacy && t.Kind == TokenKindService && t.ServiceAccountID == 0 && t.UserID == 0:
 		// Not migrated yet (before M2): behaves like its future legacy service account (role admin).

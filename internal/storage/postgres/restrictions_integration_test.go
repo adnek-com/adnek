@@ -3,10 +3,17 @@
 package postgres
 
 import (
+	"database/sql"
+	"io/fs"
 	"reflect"
 	"slices"
+	"strconv"
 	"testing"
 	"time"
+
+	"github.com/pressly/goose/v3"
+	"github.com/testcontainers/testcontainers-go"
+	tcpostgres "github.com/testcontainers/testcontainers-go/modules/postgres"
 
 	"github.com/adnek-com/adnek/internal/authz"
 	"github.com/adnek-com/adnek/internal/iam"
@@ -99,5 +106,65 @@ func TestIntegrationMCPRestrictions(t *testing.T) {
 	}
 	if list, err := db.ListUserOAuthGrants(ctx, u.ID); err != nil || len(list) != 1 || !reflect.DeepEqual(list[0].Restrictions, narrower) {
 		t.Fatalf("listed grants = %+v, %v", list, err)
+	}
+}
+
+// TestAgentTokensProposeMigration applies 00115: agent tokens without a write mode (stored before 00108) propose; an
+// explicit write mode and other service accounts' tokens stay as they are.
+func TestAgentTokensProposeMigration(t *testing.T) {
+	ctx := authz.System(t.Context())
+	ctr, err := tcpostgres.Run(ctx, "postgres:17-alpine",
+		tcpostgres.WithDatabase("adnek"), tcpostgres.WithUsername("adnek"), tcpostgres.WithPassword("adnek"),
+		tcpostgres.BasicWaitStrategies())
+	testcontainers.CleanupContainer(t, ctr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	url, err := ctr.ConnectionString(ctx, "sslmode=disable")
+	if err != nil {
+		t.Fatal(err)
+	}
+	sqlDB, err := sql.Open("pgx", url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer sqlDB.Close()
+	fsys, _ := fs.Sub(migrations, "migrations")
+	p, err := goose.NewProvider(goose.DialectPostgres, sqlDB, fsys)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := p.UpTo(ctx, 114); err != nil {
+		t.Fatal(err)
+	}
+	var org uint32
+	if err := sqlDB.QueryRowContext(ctx, `INSERT INTO orgs (name) VALUES ('Acme') RETURNING id`).Scan(&org); err != nil {
+		t.Fatal(err)
+	}
+	cases := []struct {
+		kind, stored, want string
+		id                 int64
+	}{
+		{kind: "agent", stored: `{}`, want: authz.WritePropose},
+		{kind: "agent", stored: `{"write_mode": "direct", "max_range_days": 30}`, want: authz.WriteDirect},
+		{kind: "ci", stored: `{}`, want: ""},
+	}
+	for i := range cases {
+		c := &cases[i]
+		if err := sqlDB.QueryRowContext(ctx, `WITH sa AS (
+				INSERT INTO service_accounts (org_id, name, kind, role) VALUES ($1, $2, $3, 'viewer') RETURNING id)
+			INSERT INTO api_tokens (org_id, name, token_hash, service_account_id, restrictions)
+			SELECT $1, $2, $2, id, $4::jsonb FROM sa RETURNING id`, org, "t"+strconv.Itoa(i), c.kind, c.stored).Scan(&c.id); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := Migrate(ctx, url); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range cases {
+		var mode string
+		if err := sqlDB.QueryRowContext(ctx, `SELECT COALESCE(restrictions ->> 'write_mode', '') FROM api_tokens WHERE id = $1`, c.id).Scan(&mode); err != nil || mode != c.want {
+			t.Errorf("%s token, stored %s: write mode = %q (%v), want %q", c.kind, c.stored, mode, err, c.want)
+		}
 	}
 }

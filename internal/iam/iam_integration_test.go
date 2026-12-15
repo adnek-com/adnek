@@ -678,6 +678,36 @@ func TestIntegrationAgentTokens(t *testing.T) {
 		}
 	})
 
+	t.Run("write mode of stored restrictions", func(t *testing.T) {
+		// A token from before 00108 stores '{}': an agent's still proposes; an explicit direct stays; others stay direct.
+		ci, err := e.svc.CreateServiceAccount(e.ctx, ownerP, iam.NewServiceAccount{OrgID: org, Name: "ci3", Kind: "ci", Role: authz.RoleViewer})
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, c := range []struct {
+			sa     int64
+			stored string
+			want   string
+		}{
+			{agent.ID, `{}`, authz.WritePropose},
+			{agent.ID, `{"write_mode": "direct"}`, authz.WriteDirect},
+			{ci.ID, `{}`, ""},
+		} {
+			plain, tok, err := e.svc.CreateServiceToken(e.ctx, ownerP, c.sa, iam.TokenRequest{OrgID: org, Name: "w", Scopes: read})
+			if err != nil {
+				t.Fatal(err)
+			}
+			e.exec(t, `UPDATE api_tokens SET restrictions = $1 WHERE id = $2`, c.stored, tok.ID)
+			p, err := e.svc.VerifyToken(e.ctx, plain)
+			if err != nil || p.Cred.Restrictions.WriteMode != c.want {
+				t.Errorf("sa %d, stored %s: write mode = %q, %v; want %q", c.sa, c.stored, p.Cred.Restrictions.WriteMode, err, c.want)
+			}
+			if p, err := e.svc.TokenPrincipal(e.ctx, org, tok.ID); err != nil || p.Cred.Restrictions.WriteMode != c.want {
+				t.Errorf("TokenPrincipal sa %d, stored %s: write mode = %q, %v; want %q", c.sa, c.stored, p.Cred.Restrictions.WriteMode, err, c.want)
+			}
+		}
+	})
+
 	t.Run("WatchAgents per org", func(t *testing.T) {
 		// The supervisor also supervises an agent in a second org: disabling their account suspends both, each in its org.
 		org2, _ := e.newOrg(t)
