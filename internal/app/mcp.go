@@ -18,6 +18,7 @@ import (
 	"github.com/adnek-com/adnek/internal/config"
 	"github.com/adnek-com/adnek/internal/iam"
 	"github.com/adnek-com/adnek/internal/mcpserver"
+	"github.com/adnek-com/adnek/internal/notify"
 	"github.com/adnek-com/adnek/internal/oauth"
 	"github.com/adnek-com/adnek/internal/observability"
 	"github.com/adnek-com/adnek/internal/querylimit"
@@ -83,6 +84,10 @@ func mcpOptions(cfg config.Config, pg *postgres.DB, chread *clickhouse.DB, eng *
 	if err != nil {
 		return mcpserver.Options{}, err
 	}
+	notifier, err := mcpNotifier(cfg, pg, chread, eng, cat, lim, id, log) // the outbound tools' REST endpoints
+	if err != nil {
+		return mcpserver.Options{}, err
+	}
 	return mcpserver.Options{
 		Recordings: visits, Visits: visits, AuditIDs: auditIDs,
 		Sites: pg, Activity: chread, Engine: lim.Runner(eng), Catalog: cat, Auth: id.auth, Version: version,
@@ -107,7 +112,7 @@ func mcpOptions(cfg config.Config, pg *postgres.DB, chread *clickhouse.DB, eng *
 		SiteParallel:  cfg.QueryConcurrencyPerOrg, // get_org_state, get_digest: no more sites at once than the org's query slots
 		MaxQueryBytes: cfg.MCPMaxBytesPerQuery, QueryTimeout: cfg.MCPQueryTimeout,
 		// write tools (MCP concept §4.2, §6.7): the internal API they dispatch into, client_ref, approvals
-		API: writeAPI(cfg, pg, eng, cat, lim, id, reg, log, version), Writes: pg, Approvals: pg, ConfirmKey: confirmKey(cfg),
+		API: writeAPI(cfg, pg, eng, cat, lim, id, reg, log, version, notifier), Writes: pg, Approvals: pg, ConfirmKey: confirmKey(cfg),
 		Embed: embedAuth(cfg, pg, id.svc), // /mcp/embed
 	}, nil
 }
@@ -167,7 +172,7 @@ func RunMCPStdio(ctx context.Context, cfg config.Config, version, token string) 
 // the write tools (and of the reads they need: site search, the audit log) with their stores and the audit, no
 // authenticator (only api.Dispatch reaches it, with the MCP caller's principal), and never mounted on the server's mux.
 func writeAPI(cfg config.Config, pg *postgres.DB, eng *semantic.Engine, cat *semantic.Catalog, lim *querylimit.Limiter, id identity,
-	reg *sites.Registry, log *slog.Logger, version string,
+	reg *sites.Registry, log *slog.Logger, version string, notifier *notify.Service,
 ) http.Handler {
 	mux := http.NewServeMux()
 	api.Register(mux, api.Options{
@@ -176,19 +181,33 @@ func writeAPI(cfg config.Config, pg *postgres.DB, eng *semantic.Engine, cat *sem
 		SiteWriter: pg, SitesChanged: refreshSites(reg, log), Privacy: pg, CrossSite: pg,
 		Dashboards: pg, Funnels: pg, CalcMetrics: pg, CalcChanged: eng.ForgetCalculatedMetrics, Tracking: pg, SiteKeys: pg,
 		Exception: lim.Exception(eng.Exception), ErrorStates: pg, AuditLog: pg,
+		Notify: notifier, // alerts, scheduled reports, webhooks and their tests (outbound.go)
 	})
 	return mux
+}
+
+// mcpNotifier is the notifications service of the MCP write tools' internal API (the api role has its own, same wiring):
+// without it every alert, report and webhook tool would answer "notifications are not available".
+func mcpNotifier(cfg config.Config, pg *postgres.DB, chread *clickhouse.DB, eng *semantic.Engine, cat *semantic.Catalog,
+	lim *querylimit.Limiter, id identity, log *slog.Logger,
+) (*notify.Service, error) {
+	n, err := newNotifier(cfg, pg, lim.Runner(eng), chread.Activity, cat, id.mail, log)
+	if err != nil {
+		return nil, err
+	}
+	n.ErrorGroups = lim.ErrorGroups(eng.ErrorGroups)
+	return n, nil
 }
 
 // replanner plans approved MCP changes again when a person approves them (api.Options.Replan): the stores and the
 // internal API the write tools plan with. The api role needs it whether or not this process serves /mcp.
 func replanner(cfg config.Config, pg *postgres.DB, eng *semantic.Engine, cat *semantic.Catalog, lim *querylimit.Limiter, id identity,
-	reg *sites.Registry, log *slog.Logger, version string,
+	reg *sites.Registry, log *slog.Logger, version string, notifier *notify.Service,
 ) func(context.Context, authz.Principal, approval.Change) (approval.Change, error) {
 	return mcpserver.Replanner(mcpserver.Options{
 		Sites: pg, Catalog: cat, Goals: pg, Segments: pg, Dimensions: pg, CalcMetrics: pg, Funnels: pg, Explore: pg,
 		Dashboards: pg, State: pg, Exception: lim.Exception(eng.Exception), BaseURL: cfg.BaseURL,
-		API: writeAPI(cfg, pg, eng, cat, lim, id, reg, log, version),
+		API: writeAPI(cfg, pg, eng, cat, lim, id, reg, log, version, notifier),
 	})
 }
 
