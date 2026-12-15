@@ -294,7 +294,9 @@ holds none. The same security settings are in [`deploy/k8s/k3s/deps.yaml`](../..
 operator example [`deploy/k8s/examples/clickhouse.yaml`](../../deploy/k8s/examples/clickhouse.yaml), which can mount
 the same tuning ConfigMap. The optional read user comes from
 [`deploy/compose/clickhouse-reader.xml`](../../deploy/compose/clickhouse-reader.xml) as the ConfigMap `clickhouse-reader`,
-with its [row policies](../configuration.md#row-policies); the manifest's header says how to update it.
+with its [row policies](../configuration.md#row-policies); the manifest's header says how to update it. The CI job
+`helm-install` applies the manifest on every push in a kind namespace that enforces and warns on `restricted`
+([`deploy/k8s/ci-hardened.sh`](../../deploy/k8s/ci-hardened.sh)): admitted without a warning, ready, queryable.
 
 ```sh
 kubectl label namespace adnek pod-security.kubernetes.io/enforce=restricted
@@ -310,7 +312,9 @@ ADNEK_CLICKHOUSE_URL='clickhouse://adnek:<password>@<host>:9440/adnek?secure=tru
 
 The certificate is verified against the system's CA bundle; for a private CA mount its certificate into the pods and
 set `SSL_CERT_FILE=/path/ca.crt` (e.g. under `all.env` or `components.<name>.env`, and the volume in the migration Job
-too). `skip_verify=true` turns verification off; do not use it beyond a test. The `adnek` user runs the migrations
+too). `skip_verify=true` turns verification off; do not use it beyond a test. An integration test runs the migrations
+against a ClickHouse with a self-signed CA on its TLS port (`secure=true`, the CA from `SSL_CERT_FILE`, and refused
+without it). The `adnek` user runs the migrations
 (tables, materialized views, column changes, backfills), inserts and deletions, so it needs on its database:
 
 ```sql
@@ -430,6 +434,26 @@ spec:
 The S3 credentials then appear in the query (and in ClickHouse's query log, if enabled). To keep them out, put them
 into the server's configuration instead, as the [hardened manifest](../../deploy/k8s/hardened/clickhouse.yaml) does
 (an `<s3>` endpoint block with `from_env` credentials), and send only `BACKUP DATABASE adnek TO S3('<url>/<date>')`.
+
+**S3-compatible stores and AWS checksum headers.** Since early 2025 the AWS SDKs compute a CRC checksum for every
+upload and send it in new headers (`x-amz-checksum-*`, `x-amz-sdk-checksum-algorithm`) by default. Some
+S3-compatible stores reject those requests; Hetzner Object Storage and older MinIO and Ceph releases are known
+cases. Backup tools built on a current AWS SDK then fail on upload: CloudNativePG's Barman Cloud plugin (boto3), the
+AWS CLI, clickhouse-backup. Two environment variables of the AWS SDKs switch back to checksums only where an operation
+requires them; set them on the container that uploads:
+
+```yaml
+env:
+  - { name: AWS_REQUEST_CHECKSUM_CALCULATION, value: when_required }
+  - { name: AWS_RESPONSE_CHECKSUM_VALIDATION, value: when_required }
+```
+
+For the Barman Cloud plugin they go into the `ObjectStore` under `spec.instanceSidecarConfiguration.env` (commented
+in [`postgres-cnpg.yaml`](../../deploy/k8s/examples/postgres-cnpg.yaml)). ClickHouse's own `BACKUP … TO S3` uses
+ClickHouse's built-in S3 client, which these variables do not configure. Whether it works against a given store
+has not been verified here (Hetzner Object Storage included), so take one backup and restore it before you rely on it.
+adnek's own uploads (the [raw data export](../data-export.md) and the session recording bucket) sign their requests
+themselves and send no checksum headers.
 
 Restore with adnek scaled to 0 (as above), on any ClickHouse pod:
 

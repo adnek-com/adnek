@@ -152,7 +152,8 @@ jobs:
       - run: make helm-lint HELM=helm   # every ci/*-values.yaml (S/M/L tiers) + guards that must fail
 
   # Real install on kind: mode all against throwaway Postgres + ClickHouse (migration hook, probes, a pageview read
-  # back through the API, MCP initialize). mode split with CNPG/NATS/Valkey is verified by hand (docs/install/kubernetes-helm.md).
+  # back through the API, MCP initialize), then the hardened ClickHouse under Pod Security restricted. mode split with
+  # CNPG/NATS/Valkey is verified by hand (docs/install/kubernetes-helm.md).
   helm-install:
     needs: [helm]
     runs-on: ubuntu-latest
@@ -178,6 +179,7 @@ jobs:
       - run: helm install adnek deploy/helm/adnek -f deploy/helm/adnek/ci/kind-values.yaml --wait --timeout 5m
       - run: bash deploy/k8s/ci-smoke.sh default adnek-all
       - run: helm upgrade adnek deploy/helm/adnek -f deploy/helm/adnek/ci/kind-values.yaml --set config.ADNEK_LOG_LEVEL=debug --wait --timeout 5m   # migration hook re-runs
+      - run: bash deploy/k8s/ci-hardened.sh   # deploy/k8s/hardened/clickhouse.yaml under Pod Security restricted
       - if: failure()
         run: |
           kubectl get pods,jobs,events -A

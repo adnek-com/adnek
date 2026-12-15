@@ -7,7 +7,9 @@
 #   password               password of the user adnek  -> ADNEK_CLICKHOUSE_URL=clickhouse://adnek:<password>@clickhouse:9000/adnek
 #   s3-access-key-id       access key of the backup bucket
 #   s3-secret-access-key   its secret
-# and replace https://s3.example.com/my-bucket/adnek-ch/ (every place in this file) with your bucket's URL. Optional read-only user
+# and replace https://s3.example.com/my-bucket/adnek-ch/ (every place in this file) with your bucket's URL. Not verified
+# against every S3-compatible store (Hetzner Object Storage included): take one backup and restore it before relying on
+# it (docs/install/kubernetes-helm.md "S3-compatible stores and AWS checksum headers"). Optional read-only user
 # for the analytics queries with its row policies (ADNEK_CLICKHOUSE_READ_URL, docs/configuration.md "Read-only ClickHouse user"
 # and "Row policies"; then set ADNEK_CLICKHOUSE_REQUIRE_ROW_POLICIES=true for adnek):
 #   kubectl create configmap clickhouse-reader --from-file=adnek-reader.xml=deploy/compose/clickhouse-reader.xml

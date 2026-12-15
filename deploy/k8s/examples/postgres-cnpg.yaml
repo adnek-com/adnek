@@ -27,6 +27,12 @@ spec:
       secretAccessKey: { name: adnek-pg-backup-s3, key: ACCESS_SECRET_KEY }
     wal:
       compression: gzip
+  # S3-compatible stores that reject the AWS SDK's default checksum headers (e.g. Hetzner Object Storage; see
+  # docs/install/kubernetes-helm.md "S3-compatible stores and AWS checksum headers"):
+  # instanceSidecarConfiguration:
+  #   env:
+  #     - { name: AWS_REQUEST_CHECKSUM_CALCULATION, value: when_required }
+  #     - { name: AWS_RESPONSE_CHECKSUM_VALIDATION, value: when_required }
 ---
 apiVersion: postgresql.cnpg.io/v1
 kind: Cluster
