@@ -346,6 +346,28 @@ describe('OAuth consent', () => {
     vi.unstubAllGlobals()
   })
 
+  it('says when two-step verification or single sign-on stands in the way', () => {
+    wrap(
+      <ConsentForm
+        query="q"
+        d={{
+          ...details,
+          orgs: [
+            ...details.orgs,
+            { id: 11, name: 'Gamma', available: false, reason: 'mfa_required', scopes: [] },
+            { id: 12, name: 'Delta', available: false, reason: 'sso_required', scopes: [] },
+          ],
+        }}
+      />,
+    )
+    expect(screen.getByRole('radio', { name: /Gamma/ })).toHaveAccessibleDescription(
+      /requires two-step verification/,
+    )
+    expect(screen.getByRole('radio', { name: /Delta/ })).toHaveAccessibleDescription(
+      /requires single sign-on/,
+    )
+  })
+
   it('narrows an MCP connection to the chosen toolsets', async () => {
     vi.stubGlobal('location', { ...window.location, assign: vi.fn() })
     vi.mocked(api.decideConsent).mockResolvedValue({ redirect_to: 'https://claude.ai/cb?code=x' })

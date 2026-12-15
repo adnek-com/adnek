@@ -882,6 +882,16 @@ breaking changes; they are listed under **Changed** or **Removed** with what to 
   organization in a server process, and a full cache only replaces the caller's own finished files, so one connection
   can no longer push out another tenant's file (which then had to be made, and paid for, again). The docs now say that
   the read budget can be exceeded by what the calls already running when it runs out read.
+- **Identity assertion grants (ID-JAG) and single sign-on**
+  ([docs/api-and-mcp.md](docs/api-and-mcp.md#enterprise-managed-authorization-id-jag)): an exchange now counts as an SSO
+  sign-in of the member, so organizations that require SSO no longer cut off ID-JAG connections after 7 days while the
+  identity provider keeps issuing assertions. The ID-JAG's `amr` / `acr` count as two-step verification under the
+  connection's two-step setting, as for a browser sign-in (*require* refuses an ID-JAG without them; Postgres migration
+  00123). Refusals after the ID-JAG is verified are audited as `oauth.id_jag_refused` (they were recorded as
+  `oauth.id_jag_exchanged` with outcome denied), with the reason, and failed client authentication on this grant is
+  audited too (rate-limited, never the assertion).
+- **The real reason on the consent screen and in ID-JAG refusals**: an organization that requires two-step verification
+  or single sign-on is shown as such (`mfa_required`, `sso_required`) instead of "your role can't connect apps".
 - **MCP diffs show embedded fields**: the approval page and `dry_run` now list an alert's rule (metric, condition,
   threshold) and a funnel's steps; they were left out of the diff before.
 - **Scheduled-report approvals** check `alerts:write` on every site of the report, as the endpoint does, instead of
@@ -949,6 +959,9 @@ breaking changes; they are listed under **Changed** or **Removed** with what to 
 For installations that follow `develop` (rolling builds); the migrations run on start or in the migration hook as
 usual, nothing to do by hand.
 
+- **Postgres 00123** (`oauth_grant_aal_from_idp`): adds `oauth_grants.aal_from_idp` (default false); no data is
+  touched. Pods of the previous version ignore it (an ID-JAG token then counts as two-step verified only when the member
+  has a second factor in adnek). The down migration drops the column.
 - **Postgres 00121** (`embed_key_rotation_last_used`): adds the table `secret_keys` (when a server first ran with each
   secret key, by a keyed fingerprint: the rotation time of embed tokens) and the nullable column
   `embed_profiles.last_used_at`; no data is touched.

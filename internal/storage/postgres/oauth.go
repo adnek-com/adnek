@@ -136,7 +136,7 @@ func (db *DB) RedeemOAuthCode(ctx context.Context, codeHash []byte, g oauth.Gran
 		r, err := q.CreateOAuthGrant(ctx, pgdb.CreateOAuthGrantParams{
 			OrgID: oid, UserID: g.UserID, ClientID: g.ClientID, Resource: g.Resource, Scopes: strs(g.Scopes),
 			SiteIds: siteIDs32(g.SiteIDs), RefreshDays: int32(g.RefreshDays), ExpiresAt: g.ExpiresAt,
-			Restrictions: restrictionsJSON(g.Restrictions),
+			Restrictions: restrictionsJSON(g.Restrictions), AalFromIdp: g.AALFromIdP,
 		})
 		if err != nil {
 			return iamErr("create oauth grant", err)
@@ -168,7 +168,7 @@ func (db *DB) IssueOAuthGrant(ctx context.Context, g oauth.Grant, access oauth.T
 		r, err := q.CreateOAuthGrant(ctx, pgdb.CreateOAuthGrantParams{
 			OrgID: oid, UserID: g.UserID, ClientID: g.ClientID, Resource: g.Resource, Scopes: strs(g.Scopes),
 			SiteIds: siteIDs32(g.SiteIDs), RefreshDays: int32(g.RefreshDays), ExpiresAt: g.ExpiresAt,
-			Restrictions: restrictionsJSON(g.Restrictions),
+			Restrictions: restrictionsJSON(g.Restrictions), AalFromIdp: g.AALFromIdP,
 		})
 		if err != nil {
 			return iamErr("create oauth grant", err)
@@ -201,6 +201,7 @@ func (db *DB) OAuthToken(ctx context.Context, hash []byte) (oauth.Token, oauth.G
 			ID: r.GrantID, OrgID: uint32(r.OrgID), UserID: r.UserID, ClientID: r.ClientID, Resource: r.Resource,
 			Scopes: perms(r.Scopes), SiteIDs: siteIDsU(r.SiteIds), RefreshDays: int(r.RefreshDays), CreatedAt: r.CreatedAt,
 			LastUsedAt: r.LastUsedAt, ExpiresAt: r.GrantExpiresAt, RevokedAt: r.RevokedAt, Restrictions: restrictionsOf(r.Restrictions),
+			AALFromIdP: r.AalFromIdp,
 		}, nil
 }
 
@@ -213,6 +214,7 @@ func (db *DB) OAuthGrant(ctx context.Context, orgID uint32, id int64) (oauth.Gra
 		ID: r.ID, OrgID: uint32(r.OrgID), UserID: r.UserID, ClientID: r.ClientID, Resource: r.Resource,
 		Scopes: perms(r.Scopes), SiteIDs: siteIDsU(r.SiteIds), RefreshDays: int(r.RefreshDays), CreatedAt: r.CreatedAt,
 		LastUsedAt: r.LastUsedAt, ExpiresAt: r.ExpiresAt, RevokedAt: r.RevokedAt, Restrictions: restrictionsOf(r.Restrictions),
+		AALFromIdP: r.AalFromIdp,
 	}, nil
 }
 

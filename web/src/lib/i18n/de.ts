@@ -596,6 +596,10 @@ export const de: Catalog = {
     'Ein Inhaber hat Verbindungen für KI-Assistenten abgeschaltet.',
   'This app isn’t on the organization’s list of allowed apps.':
     'Diese App steht nicht auf der Liste erlaubter Apps der Organisation.',
+  'This organization requires two-step verification. Turn it on in your account first.':
+    'Diese Organisation verlangt Zwei-Schritt-Verifizierung. Zuerst im Konto einschalten.',
+  'This organization requires single sign-on. Sign in with it first.':
+    'Diese Organisation verlangt Single Sign-on. Zuerst darüber anmelden.',
   'None of the requested access is available to you here.':
     'Keiner der angefragten Zugriffe ist hier verfügbar.',
   'This connection can’t continue': 'Diese Verbindung kann nicht fortgesetzt werden',

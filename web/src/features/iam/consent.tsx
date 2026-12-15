@@ -47,6 +47,10 @@ const REASONS: Record<string, string> = {
   role: 'Your role here can’t connect apps.',
   mcp_disabled: t('An owner turned off connections for AI assistants.'),
   client_not_allowed: t('This app isn’t on the organization’s list of allowed apps.'),
+  mfa_required: t(
+    'This organization requires two-step verification. Turn it on in your account first.',
+  ),
+  sso_required: t('This organization requires single sign-on. Sign in with it first.'),
   no_scopes: t('None of the requested access is available to you here.'),
 }
 

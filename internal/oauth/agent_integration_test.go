@@ -132,7 +132,8 @@ func (p *p4) protected(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	_ = json.NewEncoder(w).Encode(map[string]any{"kind": pr.Kind, "user": pr.UserID, "sa": pr.ServiceAccountID, "scopes": pr.Cred.Scopes,
-		"write_mode": pr.Cred.Restrictions.WriteMode, "max_range_days": pr.Cred.Restrictions.MaxRangeDays, "client": pr.Cred.ClientID})
+		"write_mode": pr.Cred.Restrictions.WriteMode, "max_range_days": pr.Cred.Restrictions.MaxRangeDays, "client": pr.Cred.ClientID,
+		"aal": pr.AAL, "mfa_org": pr.MFAOrgID})
 }
 
 func (p *p4) token(t *testing.T, f url.Values, basic ...string) (int, map[string]any) {
@@ -493,5 +494,123 @@ func TestIDJAG(t *testing.T) {
 	}
 	if code, _ := p.call(t, "/mcp", live); code != http.StatusUnauthorized {
 		t.Fatalf("token of a removed member = %d", code)
+	}
+}
+
+// TestIDJAGTwoStepAndSignIn: refusals after the ID-JAG is verified are audited as oauth.id_jag_refused with the real
+// reason (mfa_required, not role); the IdP's amr counts as two-step verification under the connection's trust, in the
+// grant's org only; an exchange is an SSO sign-in of the member (last_login_at), a refused one is not; failed client
+// authentication is audited, rate-limited and without the assertion.
+func TestIDJAGTwoStepAndSignIn(t *testing.T) {
+	p := setupP4(t)
+	ctx := p.ctx
+	bob, err := p.svc.CreateUser(ctx, iam.NewUser{Email: "bob@example.com", Verified: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := p.svc.AddMember(ctx, authz.Principal{Kind: authz.KindSystem}, p.org, bob.ID, authz.Membership{Role: authz.RoleAnalyst}); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := p.db.RecordSSOLogin(ctx, sso.LoginWrite{ConnectionID: p.conn.ID, OrgID: p.org, Subject: "bob-sub", UserID: bob.ID}); err != nil {
+		t.Fatal(err)
+	}
+	lastLogin := func() time.Time {
+		var at time.Time
+		if err := p.db.Pool.QueryRow(ctx, `SELECT last_login_at FROM user_identities WHERE subject = 'bob-sub'`).Scan(&at); err != nil {
+			t.Fatal(err)
+		}
+		return at
+	}
+	if _, err := p.db.Pool.Exec(ctx, `UPDATE user_identities SET last_login_at = now() - interval '10 days' WHERE subject = 'bob-sub'`); err != nil {
+		t.Fatal(err)
+	}
+	pol, err := p.db.OrgPolicy(ctx, p.org)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pol.MFARequired = true
+	if err := p.db.UpdateOrgPolicy(ctx, p.org, pol, 0); err != nil {
+		t.Fatal(err)
+	}
+	exchange := func(assertion string, extra url.Values) (int, map[string]any) {
+		f := url.Values{"grant_type": {oauth.GrantJWTBearer}, "assertion": {assertion}, "client_id": {p.client},
+			"client_assertion_type": {oauth.AssertionType}, "client_assertion": {p.clientAssertion(t, p.clientKey, "c1", p.client, nil)}}
+		for k, v := range extra {
+			f[k] = v
+		}
+		return p.token(t, f)
+	}
+
+	// Bob has no second factor and the IdP asserts none: mfa_required, said as such and audited as a refusal.
+	code, m := exchange(p.idjag(t, "bob-sub", map[string]any{"amr": []string{"pwd"}}), nil)
+	if code != 400 || m["error"] != "access_denied" || !strings.Contains(m["error_description"].(string), "mfa_required") {
+		t.Fatalf("without two-step = %d %v", code, m)
+	}
+	if e := p.audit.last("oauth.id_jag_refused"); e.OrgID != p.org || e.ActorID != bob.ID || e.Details["reason"] != "mfa_required" {
+		t.Fatalf("refusal audit = %+v", e)
+	}
+	if p.audit.has("oauth.id_jag_exchanged") {
+		t.Fatal("a refusal was audited as oauth.id_jag_exchanged")
+	}
+	if time.Since(lastLogin()) < 24*time.Hour {
+		t.Fatal("a refused exchange counted as a sign-in")
+	}
+
+	// The IdP's amr says mfa (evidence mode): AAL 2 in this org, and the exchange is a sign-in.
+	code, m = exchange(p.idjag(t, "bob-sub", map[string]any{"amr": []string{"pwd", "mfa"}}), nil)
+	if code != 200 {
+		t.Fatalf("with two-step = %d %v", code, m)
+	}
+	if _, who := p.call(t, "/mcp", m["access_token"].(string)); who["aal"] != float64(2) || who["mfa_org"] != float64(p.org) {
+		t.Fatalf("token principal = %v", who)
+	}
+	if e := p.audit.last("oauth.id_jag_exchanged"); e.Details["aal"] != uint8(2) || e.Details["mfa"] != "amr:mfa" {
+		t.Fatalf("exchange audit = %+v", e.Details)
+	}
+	if time.Since(lastLogin()) > time.Minute {
+		t.Fatalf("the exchange did not count as an SSO sign-in: %v", lastLogin())
+	}
+
+	// require: an ID-JAG without the evidence is refused outright.
+	if _, err := p.sso.Save(ctx, p.user.ID, p.org, sso.Input{Issuer: p.idp, ClientID: "adnek", Enabled: true, DefaultRole: authz.RoleViewer,
+		IDJAG: true, MFATrust: sso.MFARequire}); err != nil {
+		t.Fatal(err)
+	}
+	if code, m := exchange(p.idjag(t, "bob-sub", nil), nil); code != 400 || m["error"] != "invalid_grant" {
+		t.Fatalf("require without evidence = %d %v", code, m)
+	}
+	if e := p.audit.last("oauth.id_jag_refused"); e.Details["reason"] != "invalid_grant" {
+		t.Fatalf("invalid ID-JAG audit = %+v", e.Details)
+	}
+
+	// Failed client authentication: audited without the assertion, at most clientAuthAuditPerMinute per address.
+	count := func() int {
+		p.audit.mu.Lock()
+		defer p.audit.mu.Unlock()
+		n := 0
+		for _, e := range p.audit.events {
+			if e.Action == "oauth.id_jag_refused" && e.Details["reason"] == "invalid_client" {
+				n++
+			}
+		}
+		return n
+	}
+	for range 8 {
+		bad := p.clientAssertion(t, p.clientKey, "c1", p.client, map[string]any{"aud": "https://evil.example"})
+		if code, m := exchange(p.idjag(t, "bob-sub", nil), url.Values{"client_assertion": {bad}}); code != 401 || m["error"] != "invalid_client" {
+			t.Fatalf("bad client assertion = %d %v", code, m)
+		}
+	}
+	if n := count(); n != 5 {
+		t.Fatalf("client authentication failures audited = %d, want 5 (rate-limited)", n)
+	}
+	e := p.audit.last("oauth.id_jag_refused")
+	if e.Details["client_id"] != p.client || e.Details["error"] == "" {
+		t.Fatalf("client auth audit = %+v", e.Details)
+	}
+	for _, v := range e.Details {
+		if s, ok := v.(string); ok && strings.Count(s, ".") == 2 && len(s) > 100 {
+			t.Fatalf("a JWT in the audit details: %v", e.Details)
+		}
 	}
 }

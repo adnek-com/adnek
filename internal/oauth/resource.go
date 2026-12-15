@@ -168,16 +168,13 @@ func (s *Server) grantPrincipal(ctx context.Context, g Grant) (authz.Principal, 
 	if err := s.d.Store.TouchOAuthGrant(authz.WithTenant(ctx, g.OrgID), g.ID); err != nil { // RLS: the grant's org
 		return authz.Principal{}, err
 	}
-	aal := uint8(1)
-	if u.HasSecondFactor() {
-		aal = 2
-	}
+	aal, mfaOrg := grantAAL(u, g)
 	scopes := slices.Clone(g.Scopes)
 	if scopes == nil {
 		scopes = []authz.Permission{} // never nil: nil means "session" to authz
 	}
 	return authz.Principal{
-		Kind: authz.KindUser, UserID: g.UserID, OrgID: g.OrgID, AuthMethod: "token", AAL: aal,
+		Kind: authz.KindUser, UserID: g.UserID, OrgID: g.OrgID, AuthMethod: "token", AAL: aal, MFAOrgID: mfaOrg,
 		Cred: authz.Credential{Type: authz.CredOAuth, ID: g.ID, Scopes: scopes, SiteIDs: g.SiteIDs, ClientID: g.ClientID, Resource: g.Resource,
 			Restrictions: g.Restrictions},
 		Grants: grants, Policies: pols,

@@ -39,8 +39,9 @@ UPDATE oauth_codes SET used_at = now() WHERE code_hash = $1 AND used_at IS NULL;
 UPDATE oauth_codes SET grant_id = $2 WHERE code_hash = $1;
 
 -- name: CreateOAuthGrant :one
-INSERT INTO oauth_grants (org_id, user_id, client_id, resource, scopes, site_ids, refresh_days, expires_at, restrictions)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+INSERT INTO oauth_grants (org_id, user_id, client_id, resource, scopes, site_ids, refresh_days, expires_at, restrictions,
+                          aal_from_idp)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
 RETURNING id, created_at;
 
 -- name: TouchOAuthClient :exec
@@ -57,7 +58,7 @@ SELECT COALESCE(adnek_oauth_token_org(sqlc.arg(token_hash)::bytea), 0)::integer 
 -- name: OAuthTokenByHash :one
 SELECT t.token_hash, t.grant_id, t.kind, t.expires_at, t.used_at,
        g.org_id, g.user_id, g.client_id, g.resource, g.scopes, g.site_ids, g.refresh_days, g.created_at, g.last_used_at,
-       g.expires_at AS grant_expires_at, g.revoked_at, g.restrictions
+       g.expires_at AS grant_expires_at, g.revoked_at, g.restrictions, g.aal_from_idp
 FROM oauth_tokens t JOIN oauth_grants g ON g.id = t.grant_id
 WHERE t.token_hash = $1;
 
@@ -65,7 +66,7 @@ WHERE t.token_hash = $1;
 -- asked for it.
 -- name: OAuthGrantByID :one
 SELECT id, org_id, user_id, client_id, resource, scopes, site_ids, refresh_days, created_at, last_used_at, expires_at,
-       revoked_at, restrictions
+       revoked_at, restrictions, aal_from_idp
 FROM oauth_grants WHERE id = $1;
 
 -- name: UseOAuthToken :execrows

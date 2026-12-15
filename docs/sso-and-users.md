@@ -176,7 +176,9 @@ Authorization, for example Okta Cross App Access): a client exchanges the member
 ID-JAG with audience `<ADNEK_BASE_URL>` (shown in the pane) and gets an MCP access token for that member at adnek's token
 endpoint, without a consent screen. Only members whose IdP identity is linked by an earlier SSO sign-in are accepted;
 the token gets at most the member's role and the organization's MCP ceiling, ends with the membership and is listed under
-Connected apps and AI access. Requiring SSO applies as to other MCP connections (an SSO sign-in in the last 7 days).
+Connected apps and AI access. Each exchange counts as an SSO sign-in of the member, so with SSO required (an SSO
+sign-in in the last 7 days) their MCP connections keep working while the identity provider keeps issuing ID-JAGs. The
+ID-JAG's `amr` / `acr` count as two-step verification under the connection's two-step setting, as for a browser sign-in.
 Details and the token request: [API and MCP](api-and-mcp.md#enterprise-managed-authorization-id-jag).
 
 ### SAML 2.0

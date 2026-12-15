@@ -80,8 +80,9 @@ func (q *Queries) CreateOAuthCode(ctx context.Context, arg CreateOAuthCodeParams
 }
 
 const createOAuthGrant = `-- name: CreateOAuthGrant :one
-INSERT INTO oauth_grants (org_id, user_id, client_id, resource, scopes, site_ids, refresh_days, expires_at, restrictions)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+INSERT INTO oauth_grants (org_id, user_id, client_id, resource, scopes, site_ids, refresh_days, expires_at, restrictions,
+                          aal_from_idp)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
 RETURNING id, created_at
 `
 
@@ -95,6 +96,7 @@ type CreateOAuthGrantParams struct {
 	RefreshDays  int32
 	ExpiresAt    time.Time
 	Restrictions []byte
+	AalFromIdp   bool
 }
 
 type CreateOAuthGrantRow struct {
@@ -113,6 +115,7 @@ func (q *Queries) CreateOAuthGrant(ctx context.Context, arg CreateOAuthGrantPara
 		arg.RefreshDays,
 		arg.ExpiresAt,
 		arg.Restrictions,
+		arg.AalFromIdp,
 	)
 	var i CreateOAuthGrantRow
 	err := row.Scan(&i.ID, &i.CreatedAt)
@@ -385,7 +388,7 @@ func (q *Queries) OAuthCodeOrg(ctx context.Context, codeHash []byte) (int32, err
 
 const oAuthGrantByID = `-- name: OAuthGrantByID :one
 SELECT id, org_id, user_id, client_id, resource, scopes, site_ids, refresh_days, created_at, last_used_at, expires_at,
-       revoked_at, restrictions
+       revoked_at, restrictions, aal_from_idp
 FROM oauth_grants WHERE id = $1
 `
 
@@ -408,6 +411,7 @@ func (q *Queries) OAuthGrantByID(ctx context.Context, id int64) (OauthGrant, err
 		&i.ExpiresAt,
 		&i.RevokedAt,
 		&i.Restrictions,
+		&i.AalFromIdp,
 	)
 	return i, err
 }
@@ -455,7 +459,7 @@ func (q *Queries) OAuthOrgs(ctx context.Context, ids []int32) ([]OAuthOrgsRow, e
 const oAuthTokenByHash = `-- name: OAuthTokenByHash :one
 SELECT t.token_hash, t.grant_id, t.kind, t.expires_at, t.used_at,
        g.org_id, g.user_id, g.client_id, g.resource, g.scopes, g.site_ids, g.refresh_days, g.created_at, g.last_used_at,
-       g.expires_at AS grant_expires_at, g.revoked_at, g.restrictions
+       g.expires_at AS grant_expires_at, g.revoked_at, g.restrictions, g.aal_from_idp
 FROM oauth_tokens t JOIN oauth_grants g ON g.id = t.grant_id
 WHERE t.token_hash = $1
 `
@@ -478,6 +482,7 @@ type OAuthTokenByHashRow struct {
 	GrantExpiresAt time.Time
 	RevokedAt      *time.Time
 	Restrictions   []byte
+	AalFromIdp     bool
 }
 
 func (q *Queries) OAuthTokenByHash(ctx context.Context, tokenHash []byte) (OAuthTokenByHashRow, error) {
@@ -501,6 +506,7 @@ func (q *Queries) OAuthTokenByHash(ctx context.Context, tokenHash []byte) (OAuth
 		&i.GrantExpiresAt,
 		&i.RevokedAt,
 		&i.Restrictions,
+		&i.AalFromIdp,
 	)
 	return i, err
 }

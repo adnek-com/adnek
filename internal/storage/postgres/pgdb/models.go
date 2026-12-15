@@ -433,6 +433,7 @@ type OauthGrant struct {
 	ExpiresAt    time.Time
 	RevokedAt    *time.Time
 	Restrictions []byte
+	AalFromIdp   bool
 }
 
 type OauthToken struct {

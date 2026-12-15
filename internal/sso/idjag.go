@@ -41,6 +41,10 @@ type IDJAG struct {
 	Scope        string   // the scope claim, space-separated; "" = not stated
 	JTI          string
 	Expiry       time.Time
+	// AAL is 2 when the IdP's word counts as two-step verification under the connection's two-step trust (amr / acr
+	// evidence, or MFATrust), exactly as for a browser sign-in; it counts in OrgID only. MFA is the evidence ("" = none).
+	AAL uint8
+	MFA string
 }
 
 // idjagClaims are the claims adnek reads beyond what go-oidc verifies (iss, aud, exp, signature).
@@ -50,13 +54,17 @@ type idjagClaims struct {
 	IAT      json.Number     `json:"iat"`
 	Resource json.RawMessage `json:"resource"`
 	Scope    string          `json:"scope"`
+	ACR      string          `json:"acr"`
+	AMR      any             `json:"amr"`
 }
 
 // VerifyIDJAG checks an ID-JAG for audience (adnek's issuer identifier): the typ header, an issuer that an enabled OIDC
 // connection with IDJAG trusts, the signature against that IdP's JWKS (from its discovery document), aud, exp (at most
 // MaxIDJAGLifetime ahead), and the required sub, client_id, jti and iat; then maps the subject to the member it is linked
-// to (user_identities, created by the member's SSO sign-ins). No account is ever created from an ID-JAG. Membership, the
-// user's status and the org's MCP policy are the caller's to check.
+// to (user_identities, created by the member's SSO sign-ins) and sets AAL from the amr / acr claims under the
+// connection's two-step trust (applyMFA, as a browser sign-in: MFARequire refuses an ID-JAG without the evidence). No
+// account is ever created from an ID-JAG. Membership, the user's status and the org's MCP policy are the caller's to
+// check; RecordIDJAGSignIn counts an exchanged ID-JAG as an SSO sign-in.
 // ponytail: jti is not tracked (the spec allows re-presenting an ID-JAG until it expires); track it if an IdP or org
 // needs single use.
 func (s *Service) VerifyIDJAG(ctx context.Context, raw, audience string) (IDJAG, error) {
@@ -119,6 +127,7 @@ func (s *Service) VerifyIDJAG(ctx context.Context, raw, audience string) (IDJAG,
 	}
 	// ponytail: several orgs trusting one issuer (a shared IdP such as Google) each link their own subjects; a subject
 	// linked in two of them is ambiguous and refused. The ID-JAG's tenant claims could tell them apart.
+	var match Connection
 	for _, conn := range conns {
 		uid, err := s.store.IdentityUser(authz.WithTenant(ctx, conn.OrgID), conn.ID, idt.Subject)
 		if errors.Is(err, iam.ErrNotFound) {
@@ -130,12 +139,26 @@ func (s *Service) VerifyIDJAG(ctx context.Context, raw, audience string) (IDJAG,
 		if out.UserID != 0 {
 			return bad("the subject is linked in more than one organization")
 		}
-		out.UserID, out.OrgID, out.ConnectionID = uid, conn.OrgID, conn.ID
+		out.UserID, out.OrgID, out.ConnectionID, match = uid, conn.OrgID, conn.ID, conn
 	}
 	if out.UserID == 0 {
 		return bad("no member is linked to this subject (they sign in with single sign-on once first)")
 	}
+	id := Identity{MFA: mfaEvidence(match, "acr", stringList(c.AMR), []string{c.ACR})}
+	if applyMFA(match, &id) != nil {
+		return bad("the organization requires two-step verification at the identity provider and the ID-JAG does not assert it (amr or acr)")
+	}
+	out.AAL, out.MFA = id.AAL, id.MFA
 	return out, nil
+}
+
+// RecordIDJAGSignIn counts an exchanged ID-JAG as its member's single sign-on to the org, as a browser sign-in does
+// (user_identities.last_login_at): an org that requires SSO keeps accepting the member's MCP tokens while its IdP keeps
+// vouching for them (authz.OrgPolicy.SSOLastLogin). iam.ErrNotFound: no longer a member.
+func (s *Service) RecordIDJAGSignIn(ctx context.Context, j IDJAG) error {
+	_, _, err := s.store.RecordSSOLogin(authz.WithTenant(ctx, j.OrgID),
+		LoginWrite{ConnectionID: j.ConnectionID, OrgID: j.OrgID, Subject: j.Subject, UserID: j.UserID})
+	return err
 }
 
 func decodeSegment(seg string, v any) error {

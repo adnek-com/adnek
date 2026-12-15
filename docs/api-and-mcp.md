@@ -861,8 +861,20 @@ scopes of the ID-JAG that the member's role holds and the organization's MCP sco
 screen. There is no consent screen. The connection appears under Connected apps and AI access like any other and can be
 disconnected there; removing the member ends it. The client must authenticate: a client metadata document with
 `"token_endpoint_auth_method": "private_key_jwt"` and its public keys inline in `jwks` (public clients get `401
-invalid_client`). Refusals answer `invalid_grant` (the ID-JAG), `invalid_target`, `invalid_scope` or `access_denied`
-(member, policy, client allowlist) and are audited as `oauth.id_jag_refused`; issued tokens as `oauth.id_jag_exchanged`.
+invalid_client`).
+
+Two-step verification and single sign-on: the ID-JAG's `amr` and `acr` claims count as for a browser sign-in through
+the connection (its *two-step verification* setting): with evidence of a second factor at the identity provider, or with
+*trust*, the token counts as two-step verified in this organization, so *Require two-step verification* is met without
+a second factor in adnek; with *require*, an ID-JAG without that evidence is refused. Every exchange counts as a single
+sign-on of the member to the organization, so where single sign-on is required the member's MCP connections keep working
+while the identity provider keeps issuing ID-JAGs (the 7 days count from the last sign-in or exchange).
+
+Refusals answer `invalid_grant` (the ID-JAG), `invalid_target`, `invalid_scope` or `access_denied` (not a member, or
+the organization does not allow it; the description names why: `role`, `mfa_required`, `mcp_disabled`,
+`client_not_allowed` or `no_scopes`) and are audited as `oauth.id_jag_refused` with the reason; so are failed client
+authentications on this grant (`invalid_client`, at most 5 entries per minute and address, never the assertion). Issued
+tokens are audited as `oauth.id_jag_exchanged`, with the assurance level the identity provider vouched for.
 
 The authorization server metadata (`/.well-known/oauth-authorization-server`) lists `client_credentials` and
 `urn:ietf:params:oauth:grant-type:jwt-bearer` in `grant_types_supported` when they are available,

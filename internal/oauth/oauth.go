@@ -113,6 +113,9 @@ type Grant struct {
 	ExpiresAt    time.Time
 	RevokedAt    *time.Time
 	Restrictions authz.Restrictions // MCP restrictions (concept §6.3)
+	// AALFromIdP: an ID-JAG grant whose identity provider vouched for two-step verification (sso.IDJAG.AAL); the grant
+	// counts as AAL 2 in its org (grantAAL).
+	AALFromIdP bool
 }
 
 // Token kinds (oauth_tokens.kind).
@@ -244,7 +247,9 @@ type Server struct {
 	cimdLimiter *iam.Limiter
 	// jtiSeen remembers client assertion ids for MaxAssertionTTL (replay); shared through Valkey like every iam.Limiter.
 	jtiSeen *iam.Limiter
-	now     func() time.Time
+	// clientAuthAudit bounds the audit entries of failed client authentication on the jwt-bearer path per address.
+	clientAuthAudit *iam.Limiter
+	now             func() time.Time
 }
 
 // New validates cfg and returns a server.
@@ -273,8 +278,8 @@ func New(cfg Config, d Deps) (*Server, error) {
 	return &Server{
 		cfg: cfg, d: d, issuer: cfg.BaseURL, mcp: cfg.BaseURL + "/mcp", api: cfg.BaseURL + "/api/v1",
 		cimd: cimd, dcrLimiter: iam.NewLimiter("dcr_ip", 10, time.Hour), cimdLimiter: iam.NewLimiter("cimd_fetch", cimdFetchLimit, cimdFetchWindow),
-		jtiSeen: iam.NewLimiter("client_assertion_jti", 1, MaxAssertionTTL),
-		now:     time.Now,
+		jtiSeen: iam.NewLimiter("client_assertion_jti", 1, MaxAssertionTTL), clientAuthAudit: iam.NewLimiter("id_jag_client_auth_audit", 0, time.Minute),
+		now: time.Now,
 	}, nil
 }
 

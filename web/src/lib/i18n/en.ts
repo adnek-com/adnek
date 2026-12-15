@@ -599,6 +599,10 @@ export const en = {
     'An owner turned off connections for AI assistants.',
   'This app isn’t on the organization’s list of allowed apps.':
     'This app isn’t on the organization’s list of allowed apps.',
+  'This organization requires two-step verification. Turn it on in your account first.':
+    'This organization requires two-step verification. Turn it on in your account first.',
+  'This organization requires single sign-on. Sign in with it first.':
+    'This organization requires single sign-on. Sign in with it first.',
   'None of the requested access is available to you here.':
     'None of the requested access is available to you here.',
   'This connection can’t continue': 'This connection can’t continue',

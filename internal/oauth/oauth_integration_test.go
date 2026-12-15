@@ -36,12 +36,26 @@ const password = "correct horse battery staple"
 type recorder struct {
 	mu      sync.Mutex
 	actions []string
+	events  []audit.Event
 }
 
 func (r *recorder) Write(_ context.Context, e audit.Event) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.actions = append(r.actions, e.Action)
+	r.events = append(r.events, e)
+}
+
+// last returns the latest event of action (zero if none).
+func (r *recorder) last(action string) audit.Event {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for i := len(r.events) - 1; i >= 0; i-- {
+		if r.events[i].Action == action {
+			return r.events[i]
+		}
+	}
+	return audit.Event{}
 }
 
 func (r *recorder) has(a string) bool {

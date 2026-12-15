@@ -271,7 +271,7 @@ type ConsentOrg struct {
 	ID        uint32             `json:"id"`
 	Name      string             `json:"name"`
 	Available bool               `json:"available"`
-	Reason    string             `json:"reason,omitempty"` // role | mcp_disabled | client_not_allowed | no_scopes
+	Reason    string             `json:"reason,omitempty"` // role, mfa_required, sso_required, reauth_required, mcp_disabled, client_not_allowed, no_scopes
 	Scopes    []authz.Permission `json:"scopes"`
 }
 
@@ -348,9 +348,10 @@ func (s *Server) consentOrgs(r *http.Request, p authz.Principal, ar *authRequest
 	for _, o := range orgs {
 		co := ConsentOrg{ID: o.ID, Name: o.Name, Scopes: []authz.Permission{}}
 		pol := p.Policies[o.ID]
+		connect := authz.Decide(p, authz.MCPConnect, authz.Org(o.ID))
 		switch {
-		case !authz.Decide(p, authz.MCPConnect, authz.Org(o.ID)).Allowed():
-			co.Reason = "role"
+		case !connect.Allowed():
+			co.Reason = connectReason(connect)
 		case !pol.MCPEnabled:
 			co.Reason = "mcp_disabled"
 		case o.ClientAllowlist && !(ar.client.Registration == RegCIMD && slices.Contains(o.AllowedHosts, hostOf(ar.client.ID))):
@@ -370,6 +371,16 @@ func (s *Server) consentOrgs(r *http.Request, p authz.Principal, ar *authRequest
 		out = append(out, co)
 	}
 	return out, nil
+}
+
+// connectReason is why mcp:connect was refused, for the consent screen and the ID-JAG refusal: role (the role lacks
+// it), or Decide's own reason (mfa_required, sso_required, reauth_required, policy_denied, …).
+func connectReason(d authz.Decision) string {
+	switch d.Reason {
+	case "", authz.ReasonRole, authz.ReasonVisitorData:
+		return "role"
+	}
+	return d.Reason
 }
 
 func hostOf(raw string) string {
@@ -464,8 +475,11 @@ func (s *Server) consent(r *http.Request, p authz.Principal, ar *authRequest, d 
 		return "", Code{}, "", err
 	}
 	i := slices.IndexFunc(orgs, func(o ConsentOrg) bool { return o.ID == d.OrgID })
-	if i < 0 || !orgs[i].Available {
+	if i < 0 {
 		return "", Code{}, "this organisation cannot be connected", nil
+	}
+	if !orgs[i].Available {
+		return "", Code{}, "this organisation cannot be connected (" + orgs[i].Reason + ")", nil
 	}
 	if len(d.Scopes) == 0 {
 		return "", Code{}, "select at least one permission", nil

@@ -154,6 +154,8 @@ func (fakeIDJAG) VerifyIDJAG(context.Context, string, string) (sso.IDJAG, error)
 	return sso.IDJAG{}, sso.ErrIDJAG
 }
 
+func (fakeIDJAG) RecordIDJAGSignIn(context.Context, sso.IDJAG) error { return nil }
+
 // TestClientCredentials runs the grant over HTTP against a fake agent store: secrets, resources, scopes, the token's
 // audience, expiry, rotation and the agent's state.
 func TestClientCredentials(t *testing.T) {
@@ -317,5 +319,31 @@ func TestIDJAGScopes(t *testing.T) {
 	}
 	if got := idjagScopes("openid profile"); got != nil {
 		t.Errorf("only foreign scopes = %v", got)
+	}
+}
+
+// TestConnectReason: the consent screen and the ID-JAG refusal name why mcp:connect was refused, not always "role".
+func TestConnectReason(t *testing.T) {
+	member := func(pol authz.OrgPolicy) authz.Principal {
+		return authz.Principal{Kind: authz.KindUser, UserID: 1, AAL: 1, AuthMethod: "token",
+			Grants:   authz.Grants{Orgs: map[uint32]authz.Membership{1: {Role: authz.RoleAnalyst}}},
+			Policies: map[uint32]authz.OrgPolicy{1: pol}}
+	}
+	billing := member(authz.OrgPolicy{})
+	billing.Grants.Orgs[1] = authz.Membership{Role: authz.RoleBilling}
+	session := member(authz.OrgPolicy{SSORequired: true})
+	session.Cred.Type = authz.CredSession
+	for name, c := range map[string]struct {
+		p    authz.Principal
+		want string
+	}{
+		"mfa":  {member(authz.OrgPolicy{MFARequired: true}), "mfa_required"},
+		"sso":  {session, "sso_required"},
+		"role": {billing, "role"},
+	} {
+		d := authz.Decide(c.p, authz.MCPConnect, authz.Org(1))
+		if got := connectReason(d); d.Allowed() || got != c.want {
+			t.Errorf("%s: reason %q, want %q", name, got, c.want)
+		}
 	}
 }

@@ -91,6 +91,48 @@ func TestVerifyIDJAG(t *testing.T) {
 	}
 }
 
+// TestIDJAGTwoStep: the ID-JAG's amr / acr count as two-step verification under the connection's trust setting, as a
+// browser sign-in's do; require refuses an ID-JAG without them.
+func TestIDJAGTwoStep(t *testing.T) {
+	h := newHarness(t)
+	ctx := context.Background()
+	h.store.identities["sub-1"] = 7
+	h.store.conn.IDJAG = true
+	for name, c := range map[string]struct {
+		trust  string
+		claims map[string]any
+		aal    uint8
+		mfa    string
+		refuse bool
+	}{
+		"evidence, none":     {MFAEvidence, nil, 1, "", false},
+		"evidence, amr list": {MFAEvidence, map[string]any{"amr": []string{"pwd", "otp"}}, 2, "amr:otp", false},
+		"evidence, acr":      {MFAEvidence, map[string]any{"acr": "https://refeds.org/profile/mfa"}, 2, "acr:https://refeds.org/profile/mfa", false},
+		"trust":              {MFATrust, nil, 2, "", false},
+		"require, none":      {MFARequire, map[string]any{"amr": "pwd"}, 0, "", true},
+		"require, amr":       {MFARequire, map[string]any{"amr": "mfa"}, 2, "amr:mfa", false},
+	} {
+		h.store.conn.MFATrust = c.trust
+		j, err := h.svc.VerifyIDJAG(ctx, h.idp.idjag(IDJAGType, nil, c.claims), idjagAudience)
+		if c.refuse {
+			if !errors.Is(err, ErrIDJAG) {
+				t.Errorf("%s: err = %v, want ErrIDJAG", name, err)
+			}
+			continue
+		}
+		if err != nil || j.AAL != c.aal || j.MFA != c.mfa {
+			t.Errorf("%s: aal %d mfa %q, %v; want %d %q", name, j.AAL, j.MFA, err, c.aal, c.mfa)
+		}
+	}
+
+	// An exchanged ID-JAG is an SSO sign-in of its member.
+	h.store.identities = map[string]int64{}
+	if err := h.svc.RecordIDJAGSignIn(ctx, IDJAG{OrgID: 1, ConnectionID: h.store.conn.ID, Subject: "sub-9", UserID: 9}); err != nil ||
+		h.store.identities["sub-9"] != 9 {
+		t.Fatalf("record sign-in: %v %v", err, h.store.identities)
+	}
+}
+
 func TestSaveIDJAGNeedsOIDC(t *testing.T) {
 	h := newHarness(t)
 	ctx := context.Background()
