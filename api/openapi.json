@@ -3803,7 +3803,7 @@
             "type": "array"
           },
           "tools": {
-            "description": "Allowed MCP tools: query, get_timeseries, get_anomalies.",
+            "description": "Allowed MCP tools: query, get_timeseries, get_anomalies, render_chart.",
             "items": {
               "type": "string"
             },
@@ -3881,7 +3881,7 @@
             ]
           },
           "tools": {
-            "description": "Allowed MCP tools (query, get_timeseries, get_anomalies); default all.",
+            "description": "Allowed MCP tools (query, get_timeseries, get_anomalies, render_chart); default all.",
             "items": {
               "type": "string"
             },
@@ -10844,7 +10844,7 @@
             "type": "array"
           },
           "tools": {
-            "description": "Allowed MCP tools: query, get_timeseries, get_anomalies.",
+            "description": "Allowed MCP tools: query, get_timeseries, get_anomalies, render_chart.",
             "items": {
               "type": "string"
             },

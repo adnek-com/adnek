@@ -39,7 +39,7 @@ type EmbedProfileFields struct {
 	Name            *string  `json:"name,omitempty" maxLength:"100" doc:"Shown in AI access and the audit log."`
 	SiteIDs         []uint32 `json:"site_ids,omitempty" maxItems:"100" doc:"The websites and apps its tokens may read (1-100; no groups)."`
 	FilterDimension *string  `json:"filter_dimension,omitempty" doc:"The trusted dimension every query is filtered on, equal to the token's subject: props.srv_<key> or visit_props.srv_<key>. Only events sent with an ingest token carry srv_ properties."`
-	Tools           []string `json:"tools,omitempty" doc:"Allowed MCP tools (query, get_timeseries, get_anomalies); default all."`
+	Tools           []string `json:"tools,omitempty" doc:"Allowed MCP tools (query, get_timeseries, get_anomalies, render_chart); default all."`
 	Classes         []string `json:"classes,omitempty" doc:"Allowed data classes: aggregate (always) and commerce; never visitor or error_text."`
 	TTLMinutes      *int     `json:"ttl_minutes,omitempty" doc:"Lifetime of its tokens in minutes, 1-60 (default 15)."`
 	QuotaPerMin     *int     `json:"quota_per_min,omitempty" doc:"Tool calls per minute per subject, 1-600 (default 20)."`

@@ -4772,7 +4772,7 @@ export interface components {
             quota_per_min: number;
             /** @description The websites and apps its tokens may read (1-100). */
             site_ids: number[];
-            /** @description Allowed MCP tools: query, get_timeseries, get_anomalies. */
+            /** @description Allowed MCP tools: query, get_timeseries, get_anomalies, render_chart. */
             tools: string[];
             /**
              * Format: int64
@@ -4798,7 +4798,7 @@ export interface components {
             quota_per_min?: number;
             /** @description The websites and apps its tokens may read (1-100; no groups). */
             site_ids?: number[] | null;
-            /** @description Allowed MCP tools (query, get_timeseries, get_anomalies); default all. */
+            /** @description Allowed MCP tools (query, get_timeseries, get_anomalies, render_chart); default all. */
             tools?: string[] | null;
             /**
              * Format: int64
@@ -7506,7 +7506,7 @@ export interface components {
             quota_per_min: number;
             /** @description The websites and apps its tokens may read (1-100). */
             site_ids: number[];
-            /** @description Allowed MCP tools: query, get_timeseries, get_anomalies. */
+            /** @description Allowed MCP tools: query, get_timeseries, get_anomalies, render_chart. */
             tools: string[];
             /**
              * Format: int64

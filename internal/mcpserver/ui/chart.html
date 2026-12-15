@@ -1,0 +1,232 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src '{{script-hash}}'; style-src '{{style-hash}}'; img-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>adnek chart</title>
+<style>
+:root{--surface:#fff;--fg:#0e1012;--muted:#5e646a;--subtle:#62686e;--grid:#e6e9ec;--axis:#ccd0d4;--border:#dde0e3;--raised:#fff;--compare:#8d9399;--other:#80868c;font-family:Geist,"Geist Fallback",system-ui,sans-serif;color-scheme:light}
+:root.dark{--surface:#15171a;--fg:#f5f7f9;--muted:#a0a5ab;--subtle:#969ba1;--grid:#222629;--axis:#34383d;--border:#282c30;--raised:#1c1e21;--compare:#6e747a;--other:#70767c;color-scheme:dark}
+body{margin:0;background:var(--surface);color:var(--fg);font-size:13px}
+#bar{display:flex;gap:8px;align-items:center;padding:8px 12px 0}
+#bar select,#bar button{font:inherit;font-size:12px;color:var(--fg);background:var(--raised);border:1px solid var(--border);border-radius:6px;height:28px;padding:0 8px}
+#title{font-weight:600;font-size:14px;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#status{color:var(--subtle);font-size:12px}
+#chart{position:relative;padding:8px 12px 12px}
+svg text{font-size:12px;fill:var(--subtle)}
+.legend{display:flex;flex-wrap:wrap;gap:4px 16px;color:var(--muted);font-size:12px;margin-bottom:6px}
+.legend i{display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:6px}
+#tip{position:absolute;pointer-events:none;background:var(--raised);border:1px solid var(--border);border-radius:8px;padding:8px 12px;font-size:12px;box-shadow:0 8px 24px -6px rgba(0,0,0,.14);display:none;white-space:nowrap}
+#tip b{display:block;margin-bottom:4px}
+table{border-collapse:collapse;width:100%}
+th{color:var(--muted);font-weight:600;font-size:12px;text-align:left;padding:6px 8px;border-bottom:1px solid var(--border)}
+td{padding:7px 8px;border-bottom:1px solid var(--border)}
+.num{text-align:right;font-variant-numeric:tabular-nums}
+.kpis{display:flex;flex-wrap:wrap;gap:24px}
+.kpi span{display:block;color:var(--muted);font-size:12px}
+.kpi strong{font-size:28px;font-weight:600}
+</style>
+</head>
+<body>
+<div id="bar"><span id="title"></span><span id="status"></span>
+<select id="type" aria-label="Chart type"><option>line</option><option>area</option><option>bar</option><option>pie</option><option>table</option><option>kpi</option></select>
+<button id="refresh" type="button">Refresh</button></div>
+<div id="chart"><div id="tip"></div></div>
+<script>
+"use strict";
+// The adnek chart app (MCP Apps, io.modelcontextprotocol/ui): draws the data of a render_chart or query result and
+// re-runs the query through the host (tools/call). Everything from the server is set as text (textContent), never
+// as markup; the page loads nothing (CSP above).
+const SERIES = { light: ["#0e9384", "#e2702e", "#3e74e0", "#bf8a0c", "#d6509a", "#5f9a2a", "#7c5ce6", "#dc4a4a"],
+  dark: ["#1fae9d", "#e8793a", "#5b8ff0", "#c99415", "#e0649f", "#6fae38", "#9580f0", "#ea5f5f"] };
+const NS = "http://www.w3.org/2000/svg";
+let nextId = 1, pending = {}, args = null, data = null, kind = "line", dark = false;
+const $ = (id) => document.getElementById(id);
+
+function send(msg) { window.parent.postMessage(Object.assign({ jsonrpc: "2.0" }, msg), "*"); }
+function request(method, params) {
+  const id = nextId++;
+  send({ id, method, params });
+  return new Promise((resolve, reject) => { pending[id] = { resolve, reject }; });
+}
+window.addEventListener("message", (ev) => {
+  if (ev.source !== window.parent) return;
+  const m = ev.data;
+  if (!m || m.jsonrpc !== "2.0") return;
+  if (m.id !== undefined && !m.method) { // a response
+    const p = pending[m.id];
+    delete pending[m.id];
+    if (p) m.error ? p.reject(m.error) : p.resolve(m.result);
+    return;
+  }
+  switch (m.method) {
+    case "ui/notifications/tool-input": args = (m.params && m.params.arguments) || null; break;
+    case "ui/notifications/tool-result": show(m.params); break;
+    case "ui/notifications/host-context-changed": theme(m.params); break;
+    case "ui/resource-teardown": send({ id: m.id, result: {} }); break;
+    default: if (m.id !== undefined) send({ id: m.id, error: { code: -32601, message: "method not found" } });
+  }
+});
+
+function theme(ctx) {
+  if (ctx && ctx.theme) { dark = ctx.theme === "dark"; document.documentElement.classList.toggle("dark", dark); if (data) draw(); }
+}
+
+// show takes a CallToolResult of render_chart ({type, data}) or query ({columns, rows}).
+function show(res) {
+  const sc = res && res.structuredContent;
+  if (!sc) { status(res && res.isError ? "The query failed." : "No data."); return; }
+  const d = sc.data || sc;
+  if (!Array.isArray(d.columns) || !Array.isArray(d.rows)) { status("No data."); return; }
+  data = d;
+  if (sc.type) kind = sc.type === "stacked_bar" ? "bar" : sc.type === "donut" ? "pie" : sc.type;
+  else kind = d.columns.some((c) => c.kind === "time") ? "line" : d.columns.some((c) => c.kind === "dimension") ? "bar" : "kpi";
+  $("type").value = kind;
+  status("");
+  draw();
+}
+function status(s) { $("status").textContent = s; }
+
+function num(v) { return typeof v === "number" ? v : v == null || v === "" ? NaN : Number(v); }
+function fmt(v) {
+  if (!isFinite(v)) return "–";
+  const a = Math.abs(v);
+  if (a >= 1e6) return (v / 1e6).toFixed(1).replace(/\.0$/, "") + "M";
+  if (a >= 1e4) return (v / 1e3).toFixed(1).replace(/\.0$/, "") + "K";
+  return v.toLocaleString("en-US", { maximumFractionDigits: 2 });
+}
+function el(tag, attrs, parent, text) {
+  const e = document.createElementNS(NS, tag);
+  for (const k in attrs) e.setAttribute(k, attrs[k]);
+  if (text !== undefined) e.textContent = String(text).slice(0, 120);
+  if (parent) parent.appendChild(e);
+  return e;
+}
+function html(tag, parent, text, cls) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text !== undefined) e.textContent = String(text).slice(0, 200);
+  parent.appendChild(e);
+  return e;
+}
+
+// model: categories (dates or dimension values) and one series per metric.
+function model() {
+  const cols = data.columns, ti = cols.findIndex((c) => c.kind === "time");
+  const dims = cols.map((c, i) => (c.kind === "dimension" ? i : -1)).filter((i) => i >= 0);
+  const mets = cols.map((c, i) => (c.kind === "metric" ? i : -1)).filter((i) => i >= 0);
+  const cats = data.rows.map((r) => (ti >= 0 ? String(r[ti]).slice(0, 16).replace("T00:00", "") : dims.map((i) => r[i] ?? "(none)").join(" · ") || "Total"));
+  const series = mets.map((i) => ({ name: cols[i].id, values: data.rows.map((r) => num(r[i])) }));
+  return { cats, series };
+}
+
+function draw() {
+  const box = $("chart"), tip = $("tip");
+  box.replaceChildren(tip);
+  tip.style.display = "none";
+  if (!data.rows.length) { html("p", box, "No data in this period."); return resize(); }
+  const { cats, series } = model();
+  const colors = SERIES[dark ? "dark" : "light"];
+  if (kind === "table") {
+    const t = html("table", box), hr = html("tr", html("thead", t));
+    data.columns.forEach((c) => html("th", hr, c.id, c.kind === "metric" ? "num" : ""));
+    const tb = html("tbody", t);
+    data.rows.forEach((r) => { const tr = html("tr", tb); r.forEach((v, i) => html("td", tr, data.columns[i].kind === "metric" ? fmt(num(v)) : v ?? "", data.columns[i].kind === "metric" ? "num" : "")); });
+    return resize();
+  }
+  if (kind === "kpi") {
+    const k = html("div", box, undefined, "kpis");
+    series.forEach((s) => { const d = html("div", k, undefined, "kpi"); html("span", d, s.name);
+      const tot = data.totals && data.totals[s.name] != null ? num(data.totals[s.name]) : s.values.length === 1 ? s.values[0] : s.values.reduce((a, b) => a + (isFinite(b) ? b : 0), 0);
+      html("strong", d, fmt(tot)); });
+    return resize();
+  }
+  if (series.length > 1 && kind !== "pie") {
+    const lg = html("div", box, undefined, "legend");
+    series.forEach((s, i) => { const it = html("span", lg); const sw = html("i", it); sw.style.background = colors[i % 8]; it.appendChild(document.createTextNode(s.name)); });
+  }
+  const W = Math.max(box.clientWidth - 24, 240), H = 280;
+  const svg = el("svg", { width: W, height: H, viewBox: `0 0 ${W} ${H}`, role: "img" }, box);
+  if (kind === "pie") return pie(svg, cats, series[0], colors, W, H);
+  const all = series.flatMap((s) => s.values).filter(isFinite);
+  const hi = Math.max(0, ...all), lo = Math.min(0, ...all);
+  const step = niceStep((hi - lo) / 4), top = Math.ceil(hi / step) * step || 1, bot = Math.floor(lo / step) * step;
+  const L = 48, R = W - 4, T = 8, B = H - 24, y = (v) => B - ((v - bot) / (top - bot)) * (B - T);
+  for (let v = bot; v <= top + step / 2; v += step) {
+    el("line", { x1: L, x2: R, y1: y(v), y2: y(v), stroke: v === 0 ? "var(--axis)" : "var(--grid)" }, svg);
+    el("text", { x: L - 8, y: y(v) + 4, "text-anchor": "end" }, svg, fmt(v));
+  }
+  const n = cats.length, bars = kind === "bar", band = (R - L) / n;
+  const x = (i) => (bars || n === 1 ? L + (i + 0.5) * band : L + (i * (R - L)) / (n - 1));
+  const every = Math.max(1, Math.ceil(80 / (bars || n === 1 ? band : (R - L) / Math.max(n - 1, 1))));
+  cats.forEach((c, i) => { if (i % every === 0) el("text", { x: x(i), y: H - 6, "text-anchor": "middle" }, svg, c); });
+  series.forEach((s, si) => {
+    const col = colors[si % 8];
+    if (bars) {
+      const g = Math.min(band * 0.7, 26 * series.length), w = Math.max(g / series.length - 2, 1);
+      s.values.forEach((v, i) => { if (isFinite(v)) el("rect", { x: x(i) - g / 2 + si * (g / series.length) + 1, y: Math.min(y(v), y(0)), width: w, height: Math.abs(y(0) - y(v)), rx: Math.min(3, w / 3), fill: col }, svg); });
+      return;
+    }
+    let d = "";
+    s.values.forEach((v, i) => { if (isFinite(v)) d += (d && isFinite(s.values[i - 1]) ? "L" : "M") + x(i) + " " + y(v); });
+    if (kind === "area") el("path", { d: d + `L${x(n - 1)} ${y(0)}L${x(0)} ${y(0)}Z`, fill: col, "fill-opacity": dark ? 0.14 : 0.1 }, svg);
+    el("path", { d, fill: "none", stroke: col, "stroke-width": 2, "stroke-linejoin": "round", "stroke-linecap": "round" }, svg);
+  });
+  el("line", { x1: L, x2: R, y1: B, y2: B, stroke: "var(--axis)" }, svg);
+  const cross = el("line", { y1: T, y2: B, stroke: "var(--axis)", visibility: "hidden" }, svg);
+  svg.addEventListener("mousemove", (ev) => {
+    const r = svg.getBoundingClientRect(), px = ev.clientX - r.left;
+    const i = Math.max(0, Math.min(n - 1, bars || n === 1 ? Math.floor((px - L) / band) : Math.round(((px - L) / (R - L)) * (n - 1))));
+    cross.setAttribute("x1", x(i)); cross.setAttribute("x2", x(i)); cross.setAttribute("visibility", "visible");
+    tip.replaceChildren(); html("b", tip, cats[i]);
+    series.forEach((s) => html("div", tip, `${s.name}: ${fmt(s.values[i])}`));
+    tip.style.display = "block";
+    tip.style.left = Math.min(px + 24, W - tip.offsetWidth) + "px";
+    tip.style.top = ev.clientY - r.top + "px";
+  });
+  svg.addEventListener("mouseleave", () => { tip.style.display = "none"; cross.setAttribute("visibility", "hidden"); });
+  resize();
+}
+
+function pie(svg, cats, s, colors, W, H) {
+  const vals = s.values.map((v) => (isFinite(v) && v > 0 ? v : 0)), sum = vals.reduce((a, b) => a + b, 0);
+  if (!sum) return resize();
+  const r = H / 2 - 8, cx = r + 8, cy = H / 2;
+  let a = -Math.PI / 2;
+  vals.forEach((v, i) => {
+    if (!v) return;
+    const b = a + (v / sum) * 2 * Math.PI, large = b - a > Math.PI ? 1 : 0;
+    const p = el("path", { d: v === sum ? `M${cx - r} ${cy}a${r} ${r} 0 1 0 ${2 * r} 0a${r} ${r} 0 1 0 ${-2 * r} 0` : `M${cx} ${cy}L${cx + r * Math.cos(a)} ${cy + r * Math.sin(a)}A${r} ${r} 0 ${large} 1 ${cx + r * Math.cos(b)} ${cy + r * Math.sin(b)}Z`, fill: cats[i] === "Other" ? "var(--other)" : colors[i % 8], stroke: "var(--surface)", "stroke-width": 2 }, svg);
+    el("title", {}, p, `${cats[i]}: ${fmt(v)} (${((v / sum) * 100).toFixed(1)}%)`);
+    a = b;
+  });
+  cats.slice(0, 12).forEach((c, i) => {
+    el("rect", { x: 2 * r + 32, y: 16 + i * 20, width: 8, height: 8, rx: 2, fill: c === "Other" ? "var(--other)" : colors[i % 8] }, svg);
+    el("text", { x: 2 * r + 46, y: 24 + i * 20, fill: "var(--fg)" }, svg, `${c}  ${fmt(vals[i])}`);
+  });
+  resize();
+}
+
+function niceStep(raw) {
+  if (!(raw > 0)) return 1;
+  const m = 10 ** Math.floor(Math.log10(raw));
+  return [1, 2, 2.5, 5, 10].map((k) => k * m).find((k) => k >= raw);
+}
+function resize() { send({ method: "ui/notifications/size-changed", params: { width: document.documentElement.scrollWidth, height: document.documentElement.scrollHeight } }); }
+
+$("type").addEventListener("change", (e) => { kind = e.target.value; if (data) draw(); });
+$("refresh").addEventListener("click", async () => {
+  if (!args) return;
+  const q = Object.assign({}, args);
+  for (const k of ["type", "width", "height", "theme", "title", "format", "cursor"]) delete q[k];
+  status("Loading…");
+  try { show(await request("tools/call", { name: "query", arguments: q })); } catch (e) { status("The query failed."); }
+});
+
+request("ui/initialize", { protocolVersion: "2026-01-26", appCapabilities: {}, clientInfo: { name: "adnek chart", version: "1" } })
+  .then((r) => { theme(r && r.hostContext); $("title").textContent = "adnek"; send({ method: "ui/notifications/initialized", params: {} }); })
+  .catch(() => status("This view needs an MCP Apps host."));
+</script>
+</body>
+</html>

@@ -71,6 +71,8 @@ type ToolSpec struct {
 	Trusted []string
 	// Redact are the arguments a write tool's mcp.tool_called entry keeps out (free text).
 	Redact []string
+	// App links the interactive chart app (uiapp.go) in the tool's _meta.ui, for hosts that support MCP Apps.
+	App bool
 	// Offered reports whether the server has the tool's dependencies; nil: always.
 	Offered func(Options) bool
 	// anyOf (apply_config_plan, set in init): the tool is usable with any of these permissions instead of Perm alone;
@@ -139,6 +141,9 @@ func bind[In, Out any](h func(tools, context.Context, *mcp.CallToolRequest, In) 
 	return binder{in: reflect.TypeFor[In](), out: reflect.TypeFor[Out](), read: read, add: func(t tools, srv *mcp.Server, s *ToolSpec) {
 		ann := s.Annotations
 		tool := &mcp.Tool{Name: s.Name, Title: s.Title, Description: s.Description, Annotations: &ann}
+		if s.App && !t.noApps {
+			tool.Meta = toolAppMeta()
+		}
 		mcp.AddTool(srv, tool, func(ctx context.Context, req *mcp.CallToolRequest, in In) (*mcp.CallToolResult, Out, error) {
 			res, out, err := h(t, ctx, req, in)
 			if err == nil && res == nil && s.Untrusted != nil {
@@ -189,7 +194,7 @@ var registry = []*ToolSpec{
 		Class: ClassAggregate, Toolset: ToolsetReporting, Annotations: readOnly,
 		Trusted: []string{"metrics", "dimensions"}, bind: bind(tools.getCatalog)},
 	{Name: "query", Title: "Query analytics", Description: queryDescription, Perm: authz.StatsRead,
-		Class: ClassAggregate, Toolset: ToolsetReporting, Annotations: readOnly, EmbedOK: true,
+		Class: ClassAggregate, Toolset: ToolsetReporting, Annotations: readOnly, EmbedOK: true, App: true,
 		// Rows are untyped ([][]any): the handler marks every string column of the query itself.
 		Trusted: []string{"columns", "rows", "totals", "comparison", "next_cursor"}, bind: bind(tools.query)},
 	{Name: "get_realtime", Title: "Get realtime activity", Description: realtimeDescription, Perm: authz.StatsRead,
@@ -543,6 +548,17 @@ var registry = []*ToolSpec{
 		Trusted:   []string{"id", "kind", "status", "approval_url", "changes.action", "changes.object", "items.tool", "items.status"},
 		Untrusted: []string{"title", "changes.label", "changes.fields", "items.result", "items.error", "error"},
 		Offered:   writable, bind: bind(tools.getApproval)},
+	// P4 output (charts.go, exports.go, uiapp.go): charts drawn by adnek, files returned to the caller.
+	{Name: "render_chart", Title: "Draw a chart", Description: renderChartDescription, Perm: authz.StatsRead,
+		Class: ClassAggregate, Toolset: ToolsetReporting, Annotations: readOnly, EmbedOK: true, App: true, Phase: "P4",
+		// data.rows are untyped: the handler marks every string column of the query itself, as query does.
+		Trusted: []string{"type", "theme", "format", "data"}, bind: bind(tools.renderChart)},
+	{Name: "export_report", Title: "Export a report file", Description: exportReportDescription, Perm: authz.StatsRead,
+		Class: ClassAggregate, Toolset: ToolsetReporting, Annotations: readOnly, Phase: "P4",
+		Trusted: []string{"report_id", "status", "format", "file", "error"}, bind: bind(tools.exportReport)},
+	{Name: "get_export", Title: "Fetch an exported file", Description: getExportDescription, Perm: authz.StatsRead,
+		Class: ClassAggregate, Toolset: ToolsetReporting, Annotations: readOnly, Phase: "P4",
+		Trusted: []string{"report_id", "status", "format", "file", "error"}, bind: bind(tools.getExport)},
 }
 
 // specs indexes registry by tool name (filled in init: propose looks tools up in it).

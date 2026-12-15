@@ -225,7 +225,7 @@ func TestEmbedEndToEnd(t *testing.T) {
 		return out, string(b)
 	}
 	tools, err := csA.ListTools(s.ctx, nil)
-	if err != nil || len(tools.Tools) != 3 {
+	if err != nil || len(tools.Tools) != 4 { // query, get_timeseries, get_anomalies, render_chart
 		t.Fatalf("tools/list: %v %d", err, len(tools.Tools))
 	}
 	q := func(kv ...any) map[string]any {
@@ -272,6 +272,9 @@ func TestEmbedEndToEnd(t *testing.T) {
 	}
 	if _, text := callJSON(csB, "get_anomalies", map[string]any{"to": today}); !strings.Contains(text, `"anomalies":`) {
 		t.Errorf("get_anomalies B = %s", text)
+	}
+	if _, text := callJSON(csA, "render_chart", q("type", "kpi", "format", "svg")); !strings.Contains(text, `"rows":[[3]]`) {
+		t.Errorf("render_chart A = %s", text)
 	}
 
 	// --- Audiences: an embed token is no /mcp or REST token, a /mcp token no embed token.

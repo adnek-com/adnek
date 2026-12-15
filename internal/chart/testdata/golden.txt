@@ -1,0 +1,8 @@
+line c2b3200c8fe21bc7
+area 78bc38a5830a0c95
+bar ddbf9a4d6d82581f
+stacked_bar 106ea1c4fe2dea57
+pie 840fde09657599a7
+donut ccaa272f781891b0
+table f691da666d5d6a13
+kpi 569124b56feb83f5

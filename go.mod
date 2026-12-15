@@ -27,6 +27,7 @@ require (
 	github.com/ua-parser/uap-go v0.0.0-20261130032243-eb720b3ba995
 	github.com/valkey-io/valkey-go v1.0.80
 	golang.org/x/crypto v0.61.0
+	golang.org/x/image v0.49.0
 	golang.org/x/net v0.65.0
 	golang.org/x/oauth2 v0.38.0
 	golang.org/x/sync v0.25.0

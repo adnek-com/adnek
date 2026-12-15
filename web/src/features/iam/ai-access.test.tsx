@@ -454,7 +454,7 @@ describe('Embed profiles', () => {
         name: 'Portal',
         site_ids: [4],
         filter_dimension: 'visit_props.srv_customer_id',
-        tools: ['query', 'get_timeseries'],
+        tools: ['query', 'get_timeseries', 'render_chart'],
         classes: ['aggregate', 'commerce'],
         ttl_minutes: 15,
         quota_per_min: 20,

@@ -54,7 +54,8 @@ func EmbedHandler(o Options) http.Handler {
 	}
 	srv := mcp.NewServer(&mcp.Implementation{Name: "adnek", Title: "adnek Analytics", Version: o.Version},
 		&mcp.ServerOptions{Instructions: embedInstructions, SetCacheable: privateCache}) // tools/list is per token
-	t := tools{o: o, confirmKey: o.ConfirmKey}
+	// No MCP Apps host sits behind an embed token: its tools do not link the chart app.
+	t := tools{o: o, confirmKey: o.ConfirmKey, noApps: true}
 	if t.confirmKey == nil { // query cursors
 		t.confirmKey = []byte(rand.Text()) // ponytail: per process, as in newServer; set ADNEK_SECRET_KEY for replicas
 	}
@@ -148,7 +149,7 @@ func embedScope(next mcp.MethodHandler) mcp.MethodHandler {
 	}
 }
 
-// withSites sets the site argument of an embed tool call (query: site_ids, the insight tools: site_id) to the token's
+// withSites sets the site argument of an embed tool call (query, render_chart: site_ids, the insight tools: site_id) to the token's
 // sites when it is missing. Given ones stay and are authorized like any other (Cred.SiteIDs).
 func withSites(tool string, raw json.RawMessage, siteIDs []uint32) (json.RawMessage, error) {
 	args := map[string]any{}
@@ -158,7 +159,7 @@ func withSites(tool string, raw json.RawMessage, siteIDs []uint32) (json.RawMess
 		}
 	}
 	switch tool {
-	case "query":
+	case "query", "render_chart":
 		if ids, _ := args["site_ids"].([]any); len(ids) == 0 {
 			args["site_ids"] = siteIDs
 		}

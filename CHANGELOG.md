@@ -9,6 +9,14 @@ breaking changes; they are listed under **Changed** or **Removed** with what to 
 
 ### Added
 
+- **Charts, exports and the chart app over MCP** ([docs/api-and-mcp.md](docs/api-and-mcp.md#charts-exports-and-the-chart-app)):
+  `render_chart` draws a query on the server as a PNG and an SVG (line, area, bar, stacked bar, pie, donut, table, key
+  figures; light or dark) in the web UI's chart style, with the query's permissions, restrictions and audit; it is
+  available to embed profiles too (Postgres migration 00122). `export_report` returns a query as CSV or Excel, or a
+  site's PDF report, inside the tool result (never a link or an email); clients with the MCP Tasks extension get a task
+  (`tasks/get`, `tasks/cancel`), others a `report_id` for `get_export`, both bound to the credential for 30 minutes.
+  Hosts that support MCP Apps show `render_chart` and `query` results in the interactive chart app `ui://adnek/chart`
+  (strict CSP, no network access; refreshes through the host's MCP connection).
 - **Data collection, alerts and site deletion over MCP** ([docs/api-and-mcp.md](docs/api-and-mcp.md#data-collection-over-mcp)).
   New MCP tools, each through its REST endpoint with `dry_run`, `client_ref` and its tier: `update_privacy` (tightening
   that only stores less T1; tightening that drops events, such as excluded IPs or user agents, removed allowed hosts,

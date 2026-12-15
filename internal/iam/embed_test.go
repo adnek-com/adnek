@@ -22,7 +22,7 @@ func TestEmbedProfileRules(t *testing.T) {
 	if err := p.Validate(); err != nil {
 		t.Fatal(err)
 	}
-	if !slices.Equal(p.SiteIDs, []uint32{1, 2}) || !slices.Equal(p.Tools, []string{"get_anomalies", "get_timeseries", "query"}) ||
+	if !slices.Equal(p.SiteIDs, []uint32{1, 2}) || !slices.Equal(p.Tools, []string{"get_anomalies", "get_timeseries", "query", "render_chart"}) ||
 		!slices.Equal(p.Classes, []string{"aggregate"}) || p.TTLMinutes != 15 || p.QuotaPerMin != 20 {
 		t.Errorf("defaults: %+v", p)
 	}

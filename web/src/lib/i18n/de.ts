@@ -4573,6 +4573,7 @@ export const de: Catalog = {
     'Mit einem Profil stellt das Backend Ihrer App kurzlebige Tokens aus, sodass jeder Ihrer Nutzer die KI nur zu seinen eigenen Daten fragen kann.',
   'All tools': 'Alle Tools',
   'Calls per minute per user': 'Aufrufe pro Minute und Nutzer',
+  'Chart images': 'Diagrammbilder',
   'Choose at least one tool.': 'Wählen Sie mindestens ein Tool.',
   'Create profile': 'Profil anlegen',
   'Disable {name}?': '{name} deaktivieren?',

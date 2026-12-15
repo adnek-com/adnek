@@ -20,6 +20,8 @@ var readParity = map[string]string{
 	"GET /api/v1/orgs/{id}/channel-rules":             "get_catalog",
 	"POST /api/v1/query":                              "query",
 	"POST /api/v1/sites/{id}/widget-data":             "query", // a widget is a saved semantic query (list_dashboards)
+	"POST /api/v1/query/export":                       "export_report",
+	"POST /api/v1/sites/{id}/report.pdf":              "export_report",
 	"GET /api/v1/sites/{id}/live":                     "get_realtime",
 	"POST /api/v1/sites/{id}/transitions":             "get_transitions",
 	"GET /api/v1/sites/{id}/exceptions/{fingerprint}": "get_exception",
@@ -116,8 +118,6 @@ var readExcluded = map[string]string{
 	"GET /api/v1/dashboards/{id}/shares":                      "public share links of a dashboard (shares:manage)",
 	"GET /api/v1/privacy/presets":                             "static privacy preset texts for the settings page",
 	"GET /api/v1/site-domain-check":                           "add-website form helper (sites:create)",
-	"POST /api/v1/query/export":                               "file download of a query (export_report, planned); the data: query",
-	"POST /api/v1/sites/{id}/report.pdf":                      "PDF download (export_report, planned); the data: query",
 	"POST /api/v1/sites/{id}/funnels/preview":                 "funnel editor dry run of an unsaved definition; saved funnels: run_funnel",
 	"POST /api/v1/sites/{id}/alerts/preview":                  "alert editor dry run; unusual days: get_anomalies",
 	"POST /api/v1/orgs/{id}/reports/preview":                  "renders a report email (HTML) for the editor; the figures: query",

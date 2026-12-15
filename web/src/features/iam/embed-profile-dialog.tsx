@@ -32,6 +32,7 @@ export const EMBED_TOOLS = [
   { tool: 'query', label: t('Reports') },
   { tool: 'get_timeseries', label: t('Time series') },
   { tool: 'get_anomalies', label: t('Unusual days') },
+  { tool: 'render_chart', label: t('Chart images') },
 ] as const
 
 type Scope = 'props' | 'visit_props'

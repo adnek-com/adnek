@@ -115,6 +115,8 @@ func mcpOptions(cfg config.Config, pg *postgres.DB, chread *clickhouse.DB, eng *
 		// write tools (MCP concept §4.2, §6.7): the internal API they dispatch into, client_ref, approvals
 		API: writeAPI(cfg, pg, eng, cat, lim, id, reg, log, version, notifier), Writes: pg, Approvals: pg, ConfirmKey: confirmKey(cfg),
 		Embed: embedAuth(cfg, pg, id.svc, log), // /mcp/embed
+		// export_report's PDF: the report of POST /sites/{id}/report.pdf (the tool runs it with the caller's restrictions)
+		Reports: notifier,
 	}, nil
 }
 

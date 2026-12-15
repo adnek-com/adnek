@@ -4545,6 +4545,7 @@ export const en = {
     'A profile lets your app’s backend mint short-lived tokens, so each of your users can ask AI about their own data only.',
   'All tools': 'All tools',
   'Calls per minute per user': 'Calls per minute per user',
+  'Chart images': 'Chart images',
   'Choose at least one tool.': 'Choose at least one tool.',
   'Create profile': 'Create profile',
   'Disable {name}?': 'Disable {name}?',

@@ -98,7 +98,7 @@ func TestResources(t *testing.T) {
 	sink := &auditSink{}
 	srv := httptest.NewServer(Handler(resourceOptions(sink)))
 	t.Cleanup(srv.Close)
-	all := []string{"adnek://catalog", "adnek://org/state", "adnek://sites/{id}/state"}
+	all := []string{"adnek://catalog", "adnek://org/state", "adnek://sites/{id}/state", chartAppURI} // the chart app with render_chart (uiapp.go)
 
 	if got := uris(t, connect(t, srv.URL, "admin")); !slices.Equal(got, all) {
 		t.Errorf("admin resources = %v", got)
@@ -151,7 +151,7 @@ func TestResources(t *testing.T) {
 		{"ceiling", "adnek://catalog", "MCP policy", []string{"adnek://org/state"}},
 		{"ceiling", "adnek://sites/1/state", "MCP policy", []string{"adnek://org/state"}},
 		{"state-only", "adnek://catalog", "toolset", []string{"adnek://org/state", "adnek://sites/{id}/state"}},
-		{"reporting-only", "adnek://org/state", "toolset", []string{"adnek://catalog"}},
+		{"reporting-only", "adnek://org/state", "toolset", []string{"adnek://catalog", chartAppURI}},
 		{"no-aggregate", "adnek://org/state", "reads aggregate data", nil},
 	} {
 		if got := uris(t, connect(t, srv.URL, c.tok)); !slices.Equal(got, c.list) {
@@ -198,7 +198,7 @@ func TestResourcesReadonlyAndStdio(t *testing.T) {
 	o := resourceOptions(&auditSink{})
 	srv := httptest.NewServer(ReadOnlyHandler(o))
 	t.Cleanup(srv.Close)
-	if got := uris(t, connect(t, srv.URL, "admin")); len(got) != 3 {
+	if got := uris(t, connect(t, srv.URL, "admin")); len(got) != 4 {
 		t.Errorf("readonly resources = %v", got)
 	}
 	if _, err := readResource(t, srv.URL, "admin", "adnek://sites/1/state"); err != nil {

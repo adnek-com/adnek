@@ -32,7 +32,7 @@ const (
 
 // EmbedTools are the MCP tools an embed profile may allow: exactly the registry's EmbedOK tools, which all run through
 // semantic.Engine.Run and so apply the row filter (mcpserver checks both).
-var EmbedTools = []string{"query", "get_timeseries", "get_anomalies"}
+var EmbedTools = []string{"query", "get_timeseries", "get_anomalies", "render_chart"}
 
 // EmbedClasses are the data classes an embed profile may allow: aggregate always, commerce optionally; visitor and
 // error_text never.
@@ -70,7 +70,7 @@ type EmbedProfile struct {
 	Name            string    `json:"name" doc:"Shown in AI access and the audit log."`
 	SiteIDs         []uint32  `json:"site_ids" nullable:"false" doc:"The websites and apps its tokens may read (1-100)."`
 	FilterDimension string    `json:"filter_dimension" doc:"The trusted dimension every query is filtered on, equal to the token's subject: props.srv_<key> or visit_props.srv_<key> (custom properties only a backend can send)."`
-	Tools           []string  `json:"tools" nullable:"false" doc:"Allowed MCP tools: query, get_timeseries, get_anomalies."`
+	Tools           []string  `json:"tools" nullable:"false" doc:"Allowed MCP tools: query, get_timeseries, get_anomalies, render_chart."`
 	Classes         []string  `json:"classes" nullable:"false" doc:"Allowed data classes: aggregate (always) and commerce."`
 	TTLMinutes      int       `json:"ttl_minutes" doc:"Lifetime of its tokens in minutes, 1-60."`
 	QuotaPerMin     int       `json:"quota_per_min" doc:"Tool calls per minute per subject, 1-600."`

@@ -124,6 +124,9 @@ semantic layer as the UI. Tools (a test keeps this list in step with the code):
   `explain_change` (which channels, pages, countries and other dimension values account for a change, and the
   annotations of the period) and `suggest_goals` (goal candidates from confirmation pages, custom events, forms and
   contact links, minus existing goals). Cohorts and paths are `get_retention` and `get_paths`;
+- charts and files (see [Charts, exports and the chart app](#charts-exports-and-the-chart-app)): `render_chart` (a
+  query drawn by adnek as a PNG image and an SVG), `export_report` (a query as CSV or Excel, or a site's PDF report,
+  returned in the result) and `get_export` (fetches an export that was still being made);
 - changes, each with `dry_run` and `client_ref` and released by its tier (see
   [Changes over MCP](#changes-over-mcp-tiers-approvals-and-proposals)): `create_annotation` (T0; shared notes need
   `annotations:write` or `config:write`); `save_segment` and `delete_segment`, `save_dashboard` and
@@ -331,7 +334,6 @@ Every read carries `cacheScope: "private"` (only this connection's client may ca
 above); lists of tools and resources are private too, as they depend on the connection. `/mcp`, `/mcp/readonly` and
 `adnek mcp --stdio` offer them, `/mcp/embed` does not. Change notifications (`subscriptions/listen`) are not offered
 yet: read again after `ttlMs`.
-
 **Claude Desktop** (`claude_desktop_config.json`; Desktop launches local commands, `mcp-remote` bridges to HTTP):
 
 ```json
@@ -402,6 +404,58 @@ grants nothing, the token is checked on every request and its scopes, role, site
   }
 }
 ```
+
+### Charts, exports and the chart app
+
+**Charts.** `render_chart` takes the arguments of `query` plus `type` (`line`, `area`, `bar`, `stacked_bar`, `pie`,
+`donut`, `table` or `kpi`), `width` and `height` in pixels (240-1600 × 120-1200; default 800 × 400, key figures 160
+high), `theme` (`light` or `dark`), an optional `title` and `format` (`png`, `svg` or `both`, the default). adnek draws
+the chart itself, in the colours, font (Geist) and layout of its web charts: the PNG comes as image content, the SVG as
+text, and `structuredContent.data` holds the rows drawn (at most 500; `truncated` says when the query had more). A time
+series (`interval`) suits line, area and bars; with one dimension each value is a series (the 7 largest plus *Other*),
+and a comparison period (`compare_from`, `compare_to`) is drawn dashed. A breakdown suits bars, pie, donut and table;
+`kpi` shows each metric's total with its change against the comparison period. The query runs exactly as `query` runs
+it: the same permission, sites, data classes, longest period, visitor-level rule and audit. Labels from visitor data
+(page titles, referrers) are drawn as plain text, cleaned of control characters and shortened; the SVG and the data are
+inside the marked untrusted-data block.
+
+```json
+{"site_ids": [1], "from": "2026-03-01", "to": "2026-03-31", "metrics": ["visitors"], "interval": "day", "type": "line"}
+```
+
+**Exports.** `export_report` returns a file in the tool result, as an embedded resource (`blob`, base64) with its name,
+MIME type and size: never a link and never an email, so nothing leaves adnek except to the client that asked. Formats:
+
+- `csv` and `xlsx`: the table of one query (the arguments of `query`, without a comparison period), at most 10,000
+  rows (`truncated` when cut), a header row of display names, text cells that start with `=`, `+`, `-` or `@` prefixed
+  with `'` (as the web UI's downloads);
+- `pdf`: the print report of one website, app or group (`title` and `blocks`, as `POST /api/v1/sites/{id}/report.pdf`:
+  `kpis`, `chart` and `top` blocks compared with the previous period or `compare_from`/`compare_to`; aggregate data
+  only). Each of its queries runs with the connection's restrictions.
+
+A file is at most 8 MB. adnek makes it in the background. A client that declares the MCP **Tasks** extension
+(`io.modelcontextprotocol/tasks` in the request's client capabilities) gets a task (`resultType: "task"`, `taskId`,
+`ttlMs`, `pollIntervalMs`), polls `tasks/get` until the status is `completed` (the result is what the tool call returns:
+the file, or the tool error) and may stop it with `tasks/cancel`. Any other client gets `report_id` with `status`
+`working` (a small file usually comes right away with `completed`) and calls `get_export` with it after
+`poll_interval_ms`. Task ids and report ids are signed and work only for the credential that asked, for 30 minutes
+(`expires_at`); for anyone else they read as not found. The file is made with the rights of that credential at the time, its queries within the connection's query limits and daily read budget,
+and both the call and the finished file are audited (`mcp.tool_called`, with the rows and the cost of the file's
+queries). With several replicas a poll that reaches another replica makes the file again there, and a cancel reaches
+only the replica that received it.
+
+```json
+{"format": "xlsx", "site_ids": [1], "from": "2026-03-01", "to": "2026-03-31", "metrics": ["visitors", "pageviews"], "dimensions": ["page"]}
+```
+
+**The chart app (MCP Apps).** Hosts that support MCP Apps (extension `io.modelcontextprotocol/ui`, for example Claude
+and VS Code) show `render_chart` and `query` results as an interactive chart: both tools link the app resource
+`ui://adnek/chart` (`_meta.ui.resourceUri`, MIME type `text/html;profile=mcp-app`). The app shows the result as a line,
+area, bar or pie chart, a table or key figures, with values on hover, and *Refresh* runs `query` again through the host,
+so every call goes through your connection with its permissions, restrictions and audit. It is one page with its script
+and styles inline: its Content Security Policy allows only them (by hash) and no network access, it loads nothing from
+elsewhere, and it shows every value from adnek as text. The resource is listed and readable only for connections that
+may use `render_chart`, private to the connection (`cacheScope: "private"`); `/mcp/embed` does not offer it.
 
 ### Changes over MCP: tiers, approvals and proposals
 
@@ -789,8 +843,8 @@ customer id), on the server, whatever the model asks for.
    backend.
 2. **Create an embed profile** (Settings › Security › AI access › *New embed profile*; owners and admins, with a fresh
    sign-in): a name, the websites and apps (1-100), the filter dimension (`props.srv_…` or `visit_props.srv_…`; anything
-   else is refused), the tools (`query`, `get_timeseries`, `get_anomalies`; `compare` is `query` with `compare_from` and
-   `compare_to`), the data classes (aggregates always, commerce data such as revenue and orders optionally; visitor data
+   else is refused), the tools (`query`, `get_timeseries`, `get_anomalies`, `render_chart`; `compare` is `query` with
+   `compare_from` and `compare_to`), the data classes (aggregates always, commerce data such as revenue and orders optionally; visitor data
    and error texts never), the token lifetime (default 15 minutes, at most 60) and the calls per minute per subject
    (default 20). AI access lists each profile with its last use (to the minute). API: `GET` and `POST /api/v1/orgs/{org_id}/embed-profiles`, `PATCH …/{id}` (`ai:configure`; every change
    in a browser session with a fresh sign-in, except `{"enabled": false}`), audited as `embed_profile.created` and
@@ -1105,7 +1159,8 @@ curl -H "Authorization: Bearer $ADNEK_TOKEN" -H 'Content-Type: application/json'
 
 **Download PDF** (reports and dashboards) and scheduled reports with **Attach PDF** render an A4 PDF on the server:
 key figures with their change, a chart over time against the previous period and top lists
-(`POST /api/v1/sites/{id}/report.pdf`, blocks `kpis`, `chart`, `top`; aggregate data only).
+(`POST /api/v1/sites/{id}/report.pdf`, blocks `kpis`, `chart`, `top`; aggregate data only). AI clients get the same
+files with the MCP tool `export_report` ([Charts, exports and the chart app](#charts-exports-and-the-chart-app)).
 
 ## Embedding a public dashboard
 

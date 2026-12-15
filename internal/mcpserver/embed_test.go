@@ -147,6 +147,7 @@ var embedArgs = map[string]map[string]any{
 	"query":          {"from": "2026-03-01", "to": "2026-03-07", "metrics": []string{"visits"}, "compare_from": "2026-02-22", "compare_to": "2026-02-28"},
 	"get_timeseries": {"site_id": 1, "from": "2026-03-01", "to": "2026-03-07", "metrics": []string{"visits"}},
 	"get_anomalies":  {"site_id": 3, "from": "2026-03-01", "to": "2026-03-07"},
+	"render_chart":   {"from": "2026-03-01", "to": "2026-03-07", "metrics": []string{"visits"}, "interval": "day", "type": "line", "format": "svg"},
 }
 
 // TestEmbedToolsRunThroughEngine: the EmbedOK tools are exactly iam.EmbedTools, and every one of them runs all its

@@ -61,6 +61,10 @@ const DATA = [
     id: 'ECB euro foreign exchange reference rates (www.ecb.europa.eu), exchange rates',
     dir: 'internal/fx/data',
   },
+  {
+    id: 'Geist 1.10.0 (github.com/vercel/geist-font), font of server-rendered charts',
+    dir: 'internal/chart/fonts',
+  },
 ]
 for (const d of DATA) pkgs.push({ id: d.id, section: 'data', files: licenseFiles(d.dir) })
 

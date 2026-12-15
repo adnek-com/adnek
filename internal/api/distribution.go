@@ -148,7 +148,7 @@ func registerDistribution(api huma.API, h *handlers) {
 				Details: map[string]any{"site_ids": scope.SiteIDs, "dimensions": q.Dimensions, "export": in.Format}})
 		}
 		header := h.columnNames(ctx, scope, res.Columns)
-		name := fileStem(in.Name)
+		name := FileStem(in.Name)
 		if name == "" {
 			name = "adnek-" + q.From + "-" + q.To
 		}
@@ -159,7 +159,7 @@ func registerDistribution(api huma.API, h *handlers) {
 			if len(res.Rows) >= exportMaxRows {
 				hctx.SetHeader("X-adnek-Truncated", "true")
 			}
-			if err := writeTable(hctx.BodyWriter(), in.Format, header, res); err != nil {
+			if err := WriteTable(hctx.BodyWriter(), in.Format, header, res); err != nil {
 				slog.WarnContext(ctx, "export write", "err", err)
 			}
 		}}, nil
@@ -186,7 +186,7 @@ func registerDistribution(api huma.API, h *handlers) {
 		if err != nil {
 			return nil, notifyError(ctx, err)
 		}
-		stem := fileStem(in.Body.Title)
+		stem := FileStem(in.Body.Title)
 		if stem == "" {
 			stem = "adnek-report"
 		}
@@ -259,8 +259,8 @@ func (h *handlers) columnNames(ctx context.Context, scope semantic.Scope, cols [
 	return out
 }
 
-// writeTable writes header and rows as csv, tsv or xlsx.
-func writeTable(w io.Writer, format string, header []string, res *semantic.Result) error {
+// WriteTable writes header and rows as csv, tsv or xlsx.
+func WriteTable(w io.Writer, format string, header []string, res *semantic.Result) error {
 	if format == "xlsx" {
 		x, err := xlsx.NewWriter(w, "Report")
 		if err != nil {
@@ -336,8 +336,8 @@ func toFloat(v any) (float64, bool) {
 	return 0, false
 }
 
-// fileStem keeps letters, digits, dot, dash and underscore (a safe Content-Disposition file name).
-func fileStem(s string) string {
+// FileStem keeps letters, digits, dot, dash and underscore (a safe Content-Disposition file name).
+func FileStem(s string) string {
 	var b strings.Builder
 	for _, c := range strings.TrimSpace(s) {
 		switch {
