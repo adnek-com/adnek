@@ -181,7 +181,8 @@ its `analytics_storage` signal instead of a CMP-specific recipe. Add `data-conse
 The tracker then loads its extension (`adnek-ext.js`, next to the script; through a
 [proxy](first-party.md#proxy-through-your-website) route it too), which reads the consent commands already in the
 `dataLayer` and the ones pushed later. With the [npm package](../../tracker/README.md) pass `consentMode: 'gcm'` to
-`init()`. No recipe and no queue stub is needed for it.
+`init()`. No recipe and no queue stub is needed for it. The snippet in Settings › Tracking & snippets does not carry
+the attribute: add it again whenever you copy a new snippet.
 
 - **Accept and withdraw:** the CMP sends `gtag('consent', 'update', …)`; `granted` and `denied` map to `true` and
   `false`.

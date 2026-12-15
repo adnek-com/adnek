@@ -903,8 +903,6 @@ export const de: Catalog = {
   'No service accounts yet': 'Noch keine Dienstkonten',
   'Create one per integration, so you can revoke them one by one.':
     'Eines pro Integration anlegen, damit sie sich einzeln widerrufen lassen.',
-  '“{name}” can {scopeSummary} as {name2}, {value}.':
-    '„{name}“ darf als {name2} {scopeSummary}, {value}.',
   'Use it as': 'Verwenden als',
   'Create a token for {name}': 'Token für {name} erstellen',
   'Optional. You can also create tokens later in the service account.':
@@ -1139,7 +1137,6 @@ export const de: Catalog = {
   'Open Overview': 'Übersicht öffnen',
   'Continue without data': 'Ohne Daten fortfahren',
   'Set up two-step verification': 'Zwei-Schritt-Verifizierung einrichten',
-  '“{name}” can {scopeSummary}, {value}.': '„{name}“ darf {scopeSummary}, {value}.',
   'or paste it into your MCP client.': 'oder in den MCP-Client einfügen.',
   'Choose at least one kind of access.': 'Mindestens eine Zugriffsart wählen.',
   'Say where it is used.': 'Angeben, wo es verwendet wird.',
@@ -1860,7 +1857,6 @@ export const de: Catalog = {
     '{pct} der Besuche bestellten · {count} Warenkorb abgebrochen',
   '{pct} of visits ordered · {count} carts abandoned':
     '{pct} der Besuche bestellten · {count} Warenkörbe abgebrochen',
-  'Revenue {exact}.{value}': 'Umsatz {exact}.{value}',
   Sales: 'Verkäufe',
   // subscriptions (P-03)
   Subscriptions: 'Abonnements',
@@ -2155,7 +2151,6 @@ export const de: Catalog = {
   'Top 10 values by entered. Step columns: share of entered that reached the step.':
     'Top 10 Werte nach Eingetretenen. Schrittspalten: Anteil der Eingetretenen, die den Schritt erreichten.',
   'Create a goal to count conversions.': 'Ziel anlegen, um Conversions zu zählen.',
-  'Conversions {count}.{value}': 'Conversions {count}.{value}',
   'Page path is': 'Seitenpfad ist',
   'Page path starts with': 'Seitenpfad beginnt mit',
   'Page path contains': 'Seitenpfad enthält',
@@ -2334,7 +2329,6 @@ export const de: Catalog = {
   'People get an email; only organization members with a verified address can be chosen.':
     'Personen erhalten eine E-Mail; wählbar sind nur Mitglieder der Organisation mit bestätigter Adresse.',
   'Find a person…': 'Person suchen …',
-  '{value}Email not verified': '{value}E-Mail nicht bestätigt',
   'Manage channels': 'Kanäle verwalten',
   'Channels post to Slack, Microsoft Teams or your webhook. {link}':
     'Kanäle senden an Slack, Microsoft Teams oder einen Webhook. {link}',
@@ -2359,7 +2353,6 @@ export const de: Catalog = {
   'last 12 weeks': 'letzten 12 Wochen',
   'last 30 days': 'letzten 30 Tagen',
   'Would not have fired in the {range}.': 'Hätte in den {range} nicht ausgelöst.',
-  'Would have fired {value} in the {range}.': 'Hätte in den {range} {value} ausgelöst.',
   'Fired on {map}.': 'Ausgelöst am {map}.',
   // alert conditions: unusual change, tracking stops
   'A number crosses a line': 'Eine Zahl überschreitet eine Grenze',
@@ -4848,4 +4841,54 @@ export const de: Catalog = {
   'No {metric} in this period': 'Keine {metric} in diesem Zeitraum',
   'No content tracked yet': 'Noch kein Content erfasst',
   'No internal searches tracked yet': 'Noch keine internen Suchen erfasst',
+  'Email not verified': 'E-Mail nicht bestätigt',
+  '{what} copied': '{what} kopiert',
+  '{name} removed': '{name} entfernt',
+  '{name} actions': 'Aktionen für {name}',
+  '{name} overview': 'Übersicht {name}',
+  '{key}: {value} {metric}, previous {before}': '{key}: {value} {metric}, zuvor {before}',
+  '{key}: {value} {metric}': '{key}: {value} {metric}',
+  '{exact} revenue': '{exact} Umsatz',
+  '{exact} revenue, up {percent}': '{exact} Umsatz, {percent} mehr',
+  '{exact} revenue, down {percent}': '{exact} Umsatz, {percent} weniger',
+  'Revenue {exact}.': 'Umsatz {exact}.',
+  'Revenue {exact}. Previous period: {previous}.': 'Umsatz {exact}. Vorperiode: {previous}.',
+  '{count} conversions': { one: '{count} Conversion', other: '{count} Conversions' },
+  '{count} conversions, up {percent}': {
+    one: '{count} Conversion, {percent} mehr',
+    other: '{count} Conversions, {percent} mehr',
+  },
+  '{count} conversions, down {percent}': {
+    one: '{count} Conversion, {percent} weniger',
+    other: '{count} Conversions, {percent} weniger',
+  },
+  'Conversions {count}.': 'Conversions {count}.',
+  'Conversions {count}. Previous period: {previous}.':
+    'Conversions {count}. Vorperiode: {previous}.',
+  'Active {count}': 'Aktiv {count}',
+  'Archived {count}': 'Archiviert {count}',
+  '{name} archived': '{name} archiviert',
+  'Website {id}': 'Website {id}',
+  'Organization {id}': 'Organisation {id}',
+  'Goal {id}': 'Ziel {id}',
+  'Channel {id}': 'Kanal {id}',
+  'Email {count}': 'E-Mail {count}',
+  '“{name}” can {scopeSummary} as {name2}, until {date}.':
+    '„{name}“ darf als {name2} {scopeSummary}, bis {date}.',
+  '“{name}” can {scopeSummary} as {name2}, with no expiry.':
+    '„{name}“ darf als {name2} {scopeSummary}, ohne Ablaufdatum.',
+  '“{name}” can {scopeSummary}, until {date}.': '„{name}“ darf {scopeSummary}, bis {date}.',
+  '“{name}” can {scopeSummary}, with no expiry.': '„{name}“ darf {scopeSummary}, ohne Ablaufdatum.',
+  '{count} more': '{count} weitere',
+  '{count} converted': '{count} konvertiert',
+  'Would have fired once in the {range}.': 'Hätte in den {range} einmal ausgelöst.',
+  'Would have fired {count} times in the {range}.': 'Hätte in den {range} {count}-mal ausgelöst.',
+  '{email} · Email not verified': '{email} · E-Mail nicht bestätigt',
+  '{name} on': '{name} an',
+  '{name} off': '{name} aus',
+  'Use {name}': '{name} verwenden',
+  '{count} sections': { one: '{count} Bereich', other: '{count} Bereiche' },
+  'Segment {values}': 'Segment {values}',
+  'Version {version}': 'Version {version}',
+  '{label} {n}': '{label} {n}',
 }

@@ -5,6 +5,16 @@
 > needed, retention periods, transfers) to you and your data protection officer. Replace every `<placeholder>` and
 > delete what does not apply to your setup.
 
+Texts to copy into your privacy notice, your record of processing and your agreements, for website owners and for
+agencies that run adnek for clients. Copy section 1 and section 2 first; they cover what most websites need.
+
+| You need | Section |
+|---|---|
+| Wording for your privacy notice | [1](#1-privacy-notice-wording-per-tracking-mode) |
+| An entry for your Art. 30 record | [2](#2-record-of-processing-activities-art-301-gdpr-one-entry) |
+| A checklist for a data processing agreement, when you host adnek for clients | [3](#3-processor-dpa-checklist-for-hosting-adnek-for-others) |
+| Steps to answer an access or erasure request | [4](#4-data-subject-requests-across-several-websites-and-apps) |
+
 Source for every technical statement below: the [data inventory](data-inventory.md) (what the tracker reads, what is
 stored per event, the legal basis commonly relied on per mode) and [Privacy and compliance](../privacy-and-compliance.md)
 (presets, consent, GDPR tools). If your configuration differs from the defaults named here (retention, location
@@ -32,7 +42,7 @@ A before consent, block B after it).
 > cookie (`adnek_ignore`, 13 months) of our tracking host `<tracking host>`, set only when you opt out.
 
 Delete the opt-out sentences if you do not offer the opt-out (Settings › Tracking › Opt-out snippet). With
-*Don't process IP addresses* (Strict EU preset) replace the location sentence with "It does not use your IP
+*Don't process IP addresses* (a separate setting, in no preset) replace the location sentence with "It does not use your IP
 address for a location." With the Heatmaps feature add: "On a sample of page views it records where on the page
 clicks and scrolling happen, without any identifier." With Web Vitals, form or media analytics add what the
 [data inventory](data-inventory.md#1-device-access-by-mode) lists for them.
@@ -110,10 +120,11 @@ For an agency or provider that runs adnek for clients, so the client is the cont
 - [ ] **Outbound paths the client controls**, named in the agreement if they use them: the daily raw data export to
       the client's own bucket (with *Include visitor IDs* it contains `visitor_id` and `user_id`;
       [data export](../data-export.md)), notification channels and webhooks, AI clients connected over MCP (they
-      receive query results; the organization's MCP settings limit what they may read,
-      [API and MCP](../api-and-mcp.md)), BI tools with ClickHouse access.
-- [ ] **Access:** client staff get members in their organization only; your operators use instance-admin accounts
-      with two-factor sign-in; API tokens are scoped and expire.
+      receive query results; *Keep from AI clients* in Settings › Organization › AI access can keep commerce data and
+      error texts from them, [MCP](../mcp.md)), BI tools with ClickHouse access (give each its own
+      read-only user restricted to one organization, [BI tools](../bi-tools.md#direct-read-only-clickhouse-access)).
+- [ ] **Access:** client staff get members in their organization only; your operators use named accounts of their own
+      (not a shared login); API tokens carry only the scopes they need.
 - [ ] **Data-subject requests:** who runs the GDPR tools (owners and admins of the organization), within which time,
       and how the result reaches the client (section 4).
 - [ ] **Deletion at the end of the contract:** delete the client's websites and apps (they go to the trash, then

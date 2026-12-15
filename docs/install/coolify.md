@@ -64,7 +64,7 @@ Open **Environment Variables**. Coolify generated these on save and keeps them a
 | `SERVICE_URL_ADNEK` | `https://` + first domain of `adnek` | `ADNEK_BASE_URL` |
 
 **Copy `SERVICE_REALBASE64_32_SECRET` into your password manager now.** It encrypts 2FA secrets and passkeys;
-database backups are useless for those without it. Never change it, `SERVICE_HEX_64_DB` or `SERVICE_HEX_64_READER`
+database backups cannot restore those without it. Never change it, `SERVICE_HEX_64_DB` or `SERVICE_HEX_64_READER`
 after the first deploy (the databases keep the old passwords; for the key see
 [Rotating the secret key](../configuration.md#rotating-the-secret-key)).
 
@@ -75,7 +75,7 @@ administrator itself (step 4). Optional variables (leave empty to keep the defau
 |---|---|---|
 | `ADNEK_ADMIN_EMAIL` | empty | Email of the first administrator, created at the first start while no user exists. Its password is `SERVICE_PASSWORD_64_ADMIN`. |
 | `ADNEK_ADMIN_ORG` | `Default` | Name of the organization created with that administrator. |
-| `ADNEK_VERSION` | `develop` | Image tag `ghcr.io/adnek-com/adnek:<tag>`. `develop` follows the develop branch: **Redeploy** pulls the newest build. Pin a release tag for production once one exists. |
+| `ADNEK_VERSION` | `develop` | Image tag `ghcr.io/adnek-com/adnek:<tag>`. `develop` follows the develop branch: **Redeploy** pulls the newest build. For production, pin a release ([release channels](../upgrading-and-backup.md#release-channels)). 0.0.1 predates the read-only ClickHouse user and runs its queries as the `adnek` user. |
 | `ADNEK_MEMORY_LIMIT`, `POSTGRES_MEMORY_LIMIT`, `CLICKHOUSE_MEMORY_LIMIT` | `1g`, `512m`, `3g` | Memory limit per container. adnek sizes its Go heap from its limit. |
 | `ADNEK_PUBLIC_IPS` | empty | The server's public IPv4/IPv6, comma separated: Settings shows them as the DNS target of tracking hosts and the check verifies them. |
 | `ADNEK_SMTP_URL`, `ADNEK_SMTP_PASSWORD`, `ADNEK_MAIL_FROM` | empty | Mail for invitations, password resets, alerts and scheduled reports: `smtp://user@host:587` or `smtps://user@host:465`. |
@@ -111,6 +111,10 @@ docker exec "$a" /adnek bootstrap --admin-email you@example.com \
 ```
 
 It prints a one-time link (24 h) to set the password, the website's id (`site_id`) and the snippet.
+
+**Verify.** All three components show healthy, `https://analytics.example.com/readyz` answers `{"status":"ok",…}`,
+and the `adnek` log shows `clickhouse row policies are active for the read user` (and `first administrator created`
+with `ADNEK_ADMIN_EMAIL`).
 
 ## 5. Add the snippet
 

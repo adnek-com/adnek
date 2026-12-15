@@ -248,7 +248,10 @@ function Editor({
       },
       {
         onSuccess: (d) => {
-          toast({ title: dim ? t('Changes saved') : `${d.name} created`, tone: 'success' })
+          toast({
+            title: dim ? t('Changes saved') : t('{name} created', { name: d.name }),
+            tone: 'success',
+          })
           onClose()
         },
       },
@@ -354,7 +357,7 @@ function Editor({
                 onClick={() =>
                   remove.mutate(dim.id, {
                     onSuccess: () => {
-                      toast({ title: `${dim.name} deleted`, tone: 'success' })
+                      toast({ title: t('{name} deleted', { name: dim.name }), tone: 'success' })
                       onClose()
                     },
                   })

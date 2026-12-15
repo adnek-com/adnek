@@ -320,9 +320,18 @@ function SeriesView({ widget, data, env }: { widget: Widget; data: WidgetData; e
         })}
         pointCount={s.keys.length}
         describePoint={(i) =>
-          `${label(s.keys[i] ?? '')}: ${formatMetric(s.current[i], def.unit)} ${lower(def.label)}${
-            s.hasBefore ? `, previous ${formatMetric(s.before[i] ?? undefined, def.unit)}` : ''
-          }`
+          s.hasBefore
+            ? t('{key}: {value} {metric}, previous {before}', {
+                key: label(s.keys[i] ?? ''),
+                value: formatMetric(s.current[i], def.unit),
+                metric: lower(def.label),
+                before: formatMetric(s.before[i] ?? undefined, def.unit),
+              })
+            : t('{key}: {value} {metric}', {
+                key: label(s.keys[i] ?? ''),
+                value: formatMetric(s.current[i], def.unit),
+                metric: lower(def.label),
+              })
         }
       />
     </div>

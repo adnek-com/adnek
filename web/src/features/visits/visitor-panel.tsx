@@ -34,7 +34,7 @@ export function VisitorPanel({ visitorKey, ...props }: PanelProps & { visitorKey
     <ProfileSheet
       {...props}
       q={q}
-      name={`Visitor ${pseudonym(visitorKey)}`}
+      name={t('Visitor {pseudonym}', { pseudonym: pseudonym(visitorKey) })}
       badge={p && (p.persistent ? t('Consented id') : t('Daily pseudonym'))}
       description={
         !p

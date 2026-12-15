@@ -25,7 +25,7 @@ adnek import-logs --site 3 --pageviews=false access.log              # bots only
 ```
 
 The command prints how many lines became pageviews and bot hits and why the others were skipped. It sends the log in
-chunks of 4 MiB and retries a chunk on `503` and `429`; an interrupted import can simply be started again.
+chunks of 4 MiB and retries a chunk on `503` and `429`; start an interrupted import again: lines already stored are skipped.
 
 | Flag | Meaning |
 |---|---|

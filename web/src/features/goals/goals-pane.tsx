@@ -224,7 +224,7 @@ function Goals({ site }: { site: Site }) {
     }
     setFocusId(g.id)
     go(null)
-    const title = created ? `${g.name} created` : t('Changes saved')
+    const title = created ? t('{name} created', { name: g.name }) : t('Changes saved')
     setMessage(title)
     toast({
       title,
@@ -244,7 +244,7 @@ function Goals({ site }: { site: Site }) {
   function deleted(g: Goal) {
     restore.current = newButton.current
     go(null)
-    const title = `${g.name} deleted`
+    const title = t('{name} deleted', { name: g.name })
     setMessage(title)
     toast({ title, tone: 'success' })
   }
@@ -256,7 +256,9 @@ function Goals({ site }: { site: Site }) {
     if (next) setFocusId(next.id)
     else restore.current = newButton.current
     go(null)
-    const title = g.archived ? `${g.name} archived` : `${g.name} restored`
+    const title = g.archived
+      ? t('{name} archived', { name: g.name })
+      : t('{name} restored', { name: g.name })
     setMessage(title)
     toast({ title, tone: 'success', action: { label: t('Undo'), onClick: undo } })
   }
@@ -467,7 +469,7 @@ export function GoalEditorSheet({
       onSaved={(g, created) => {
         close()
         toast({
-          title: created ? `${g.name} created` : t('Changes saved'),
+          title: created ? t('{name} created', { name: g.name }) : t('Changes saved'),
           description: created ? t('Its conversions include your stored history.') : undefined,
           tone: 'success',
           // m8: no "View report": this sheet opens on the Goals report, so it is already in view.
@@ -476,13 +478,15 @@ export function GoalEditorSheet({
       }}
       onDeleted={(g) => {
         close()
-        toast({ title: `${g.name} deleted`, tone: 'success' })
+        toast({ title: t('{name} deleted', { name: g.name }), tone: 'success' })
         onDeleted?.()
       }}
       onArchived={(g, undo) => {
         close()
         toast({
-          title: g.archived ? `${g.name} archived` : `${g.name} restored`,
+          title: g.archived
+            ? t('{name} archived', { name: g.name })
+            : t('{name} restored', { name: g.name }),
           tone: 'success',
           action: { label: t('Undo'), onClick: undo },
         })

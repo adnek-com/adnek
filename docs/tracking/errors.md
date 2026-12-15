@@ -5,8 +5,8 @@ serving them. It groups them by cause and ties them to the visits, pages, browse
 about. You see which errors are new, which ones came back after a fix, and which pages and conversions they touch.
 Alerts, webhooks, the REST API and MCP cover them too.
 
-It is deliberately small. adnek stores **the error type, its message, the stack trace and the page or request URL
-without its query string**, and nothing around them: no request or response bodies, headers or cookies, no form
+adnek stores **the error type, its message, the stack trace and the page or request URL without its query string**,
+and nothing around them: no request or response bodies, headers or cookies, no form
 values, no local variables, no click or console breadcrumbs, no screenshots and no session replay. The visit's own
 pageviews and events are the context, for people who may see visits.
 
@@ -517,7 +517,7 @@ of preference:
    The backend sends it as `vid` with `"consent": true`. The callback gets nothing without consent, and adnek never
    adds such a header on its own. With the npm package: `getVisitorId()`.
 3. **User id.** For signed-in users with consent and *Keep user IDs* on, send `uid`, as the browser does
-   ([user IDs](README.md#tracking-extensions)).
+   ([user IDs](README.md#user-ids-and-user-profiles)).
 
 An error of a website or backend never starts a visit of its own. Without an open visit it is stored without one (a
 crawler hitting a broken API, a nightly job). An app's exception is different: it joins the open visit or starts one,
@@ -603,7 +603,7 @@ Changing a state needs the permission `annotations:write` on the website, which 
 
 ## Alerts, webhooks, API and MCP
 
-**Alerts** (Settings › Alerts, [alert conditions](../api-and-mcp.md#alert-conditions)):
+**Alerts** (Settings › Alerts, [alert conditions](../alerts-and-webhooks.md#alert-conditions)):
 
 - **New errors** (`condition: new_error_group`): one message for every complete period of the rule with new or
   regressed error groups, listing up to 10 (type, message, events) and how many more. A group is new when it was
@@ -612,7 +612,7 @@ Changing a state needs the permission `annotations:write` on the website, which 
 - **Error spike**: a preset of *A number looks unusual* (`unusual`) on the metric `exceptions`, optionally filtered by
   group or source.
 
-**Webhooks** (Settings › Webhooks, [event webhooks](../api-and-mcp.md#event-webhooks-goal-reached-and-orders)): the
+**Webhooks** (Settings › Webhooks, [event webhooks](../alerts-and-webhooks.md#event-webhooks-goals-orders-refunds-and-errors)): the
 kind `error_group` posts `error_group.new` when a group is new (first seen, or back after 14 silent days) and
 `error_group.regressed` when a resolved group regresses, to Slack, Microsoft Teams or a signed webhook. adnek checks
 every 5 minutes over the last hour and posts at most 20 groups per website and check; ignored groups never post. The
@@ -630,7 +630,7 @@ releases as untrusted text.
 
 **MCP:** `list_error_groups` (groups sorted by events, with first and last seen and source: "what broke since the
 last deploy?"; `filters` and `segment_id` as in `query`), `get_exception` (one group with its stack trace) and `set_error_group_state` (a write tool, available
-when the organization's MCP policy includes Configuration, [MCP](../api-and-mcp.md#mcp-connect-claude-chatgpt-and-other-ai-clients)). Error
+when the organization's MCP policy includes Configuration, [MCP](../mcp.md)). Error
 types, messages, stacks, routes and releases come from your visitors' browsers and are marked as untrusted text for
 the AI client.
 

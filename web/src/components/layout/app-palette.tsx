@@ -494,7 +494,7 @@ export function AppPalette({
     ...visiblePanes(site, paneAccess).map((p) => ({
       id: `settings-${p.id}`,
       label:
-        p.id === 'overview' ? t('Settings') : `${scopeName[p.group] ?? 'Settings'} › ${p.label}`,
+        p.id === 'overview' ? t('Settings') : `${scopeName[p.group] ?? t('Settings')} › ${p.label}`,
       group: 'Go to' as const,
       icon: Settings,
       keywords: [`Settings ${p.label}`, ...p.keywords],

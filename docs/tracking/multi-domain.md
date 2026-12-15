@@ -32,10 +32,12 @@ issued automatically.
 3. **Host separation.** adnek looks at the request host (the `Host` header; `X-Forwarded-Host` only from
    `ADNEK_TRUSTED_PROXIES`):
    - **admin hosts** (the host of `ADNEK_BASE_URL` plus `ADNEK_ADMIN_HOSTS`) serve everything, as before;
-   - **tracking hosts** serve only the collector surface: `GET /adnek.js`, `/adnek-ext.js`, `/adnek-hm.js` and `/adnek-errors.js`, `POST`/`OPTIONS
-     /api/event`, the opt-out endpoints `POST /api/optout`, `POST /api/optin` and `GET /api/optout`, their
-     [neutral paths](first-party.md#neutral-paths) (`/a.js`, `/a-ext.js`, `/e`, `/optout`, `/optin`), the
-     [compatible tracking paths](compatibility.md) and `GET /healthz`. Everything else (UI, `/api/v1`, `/mcp`, `/oauth`,
+   - **tracking hosts** serve only the collector surface: the scripts `/adnek.js`, `/adnek-ext.js`, `/adnek-hm.js`,
+     `/adnek-rec.js` and `/adnek-errors.js`, the endpoints `/api/event`, `/api/v1/ingest/events` and `/api/rec`
+     (session recordings), the opt-out endpoints `/api/optout` and `/api/optin`, their
+     [neutral paths](first-party.md#neutral-paths) (`/a.js`, `/a-ext.js`, `/a-hm.js`, `/a-rec.js`, `/a-errors.js`,
+     `/e`, `/r`, `/optout`, `/optin`), the [compatible tracking paths](compatibility.md) and `GET /healthz`. The log
+     and store notification endpoints are not among them: they stay on the admin host. Everything else (UI, `/api/v1`, `/mcp`, `/oauth`,
      `/.well-known`, `/readyz`) answers a plain `404 page not found`, the same body as any unknown path, so a tracking
      host reveals nothing about the instance. A process without the collector role (an api pod) answers only
      `/healthz` on a tracking host;
@@ -103,8 +105,8 @@ certificates only for hosts you configured; random names pointed at your VM cann
    website's server answered" apart from "adnek answered"; it is a diagnostic, not a secret. The first check may
    take a few seconds while Caddy obtains the certificate.
 5. Replace the snippet on the website with the one in the pane
-   (`<script defer src="https://analytics.example.com/adnek.js" data-site="1"></script>`), add the CSP sources the
-   pane shows, and when all pages use it, turn on **Strict host check**.
+   (`<script defer src="https://analytics.example.com/a.js" data-site="1" data-api="https://analytics.example.com/e"></script>`),
+   add the CSP sources the pane shows, and when all pages use it, turn on **Strict host check**.
 6. Repeat for `www.example.org` → `analytics.example.org`.
 
 API equivalent:
@@ -146,9 +148,9 @@ ingress:
   trackingTLS: true                    # one TLS entry per tracking host (secret <release>-tracking-<host>)
 ```
 
-Each tracking host gets an ingress rule for the collector paths only (`/adnek.js`, `/adnek-ext.js`, `/adnek-hm.js`, `/adnek-errors.js`, `/api/event`,
-`/api/optout`, `/api/optin`, their neutral paths, the compatible tracking paths, `/healthz`) to the collector Service; other paths have no rule (404 at the ingress, and 404 from
-adnek). The collector Deployment scales horizontally as before (`components.collector.autoscaling`). Then set the
+Each tracking host gets an ingress rule for the collector paths only (the list in
+[how it works](#how-it-works), step 3) to the collector Service; other paths have no rule (404 at the ingress, and
+404 from adnek). The collector Deployment scales horizontally as before (`components.collector.autoscaling`). Then set the
 same host per website in Settings (step 2 above): adnek answers 404 on hosts it does not know as tracking hosts when
 `ADNEK_STRICT_HOSTS=true`, and strict mode per website needs it. Adding a website = one line in `trackingHosts`
 (`helm upgrade`), one DNS record, one setting.
@@ -231,13 +233,14 @@ built-in cookie filter; put Caddy or nginx in front of the collector, or accept 
 ## Demonstrating that data stays within the website's domain
 
 - **In the browser:** open the website with the developer tools' Network tab, filter by "adnek" or the website: the
-  only requests are `GET https://analytics.example.com/adnek.js` and `POST https://analytics.example.com/api/event`.
-  No request leaves `example.com`. With the CSP below, the browser itself blocks any other destination.
+  only requests are `GET https://analytics.example.com/a.js` and `POST https://analytics.example.com/e` (plus the
+  extension scripts next to `a.js` when features need them). No request leaves `example.com`. With the CSP below, the browser itself blocks any other destination.
 - **DNS:** `dig +short analytics.example.com` returns your instance's address (A/AAAA), not a CNAME to a vendor.
 - **Settings › Tracking & snippets › Data flow** states it: "Visitors' browsers send data only to
   analytics.example.com (same domain as www.example.com). No third-party services are involved."
 - **The instance:** adnek stores events in its own ClickHouse and metadata in its own Postgres; it makes no
-  outbound calls with visitor data (the only optional outbound requests are the GeoIP file download and SMTP).
+  outbound calls with visitor data. Its own outbound requests (the GeoIP and exchange-rate downloads, e-mail) carry
+  none; alerts, webhooks and the raw data export send only what you configure them to send, to destinations you set.
   The IP address is anonymised before storage ([privacy](README.md#privacy-cookieless-by-default-consent-optional)).
 - **Strict mode** guarantees the reverse direction: the website's data is accepted only via its own tracking host.
 

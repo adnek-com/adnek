@@ -1,15 +1,19 @@
 # Raw data export
 
-adnek keeps every event in your own ClickHouse. Three ways get the raw rows out, for a warehouse, a data lake or your
-own joins with subscription and CRM data:
+Three ways to get the raw events and visits out of your own ClickHouse, for a warehouse, a data lake or your own joins
+with subscription and CRM data. It is for the people who run the instance or own the warehouse.
 
 | Way | For | Needs |
 |---|---|---|
-| [Daily export to a bucket](#daily-export-to-a-bucket) | Warehouses (BigQuery, Snowflake, Redshift, ClickHouse, DuckDB) | An S3-compatible bucket, `ADNEK_SECRET_KEY` |
+| [Daily export to a bucket](#daily-export-to-a-bucket) | Warehouses (BigQuery, Snowflake, Redshift, ClickHouse, DuckDB) | An S3-compatible bucket, `ADNEK_SECRET_KEY`, the permission `org:manage` (owners and admins) |
 | [Raw events API](#raw-events-api) | Scripts, backfills, small pipelines | A token with `visits:read` |
 | [Direct ClickHouse access](bi-tools.md#direct-read-only-clickhouse-access) | BI tools, ad-hoc SQL (operators) | A read-only ClickHouse user |
 
 For dashboards in Grafana, Metabase or Looker Studio see [BI tools](bi-tools.md).
+
+**Fastest path to a warehouse:** create a bucket and a key with `s3:PutObject` on one prefix, enter them under
+**Settings › Organization › Data export**, and wait for the first files: a UTC day is written once it is two hours
+over. Then [load the files](#loading-the-files).
 
 ## Daily export to a bucket
 
@@ -22,8 +26,8 @@ Once a day the worker writes, for every website and app of the organization, two
 ```
 
 The `site=` and `date=` folders are Hive-style partitions; every row also carries `site_id` and its time. Groups
-are not exported (their websites and apps are). Files are NDJSON only: a Parquet writer would add a large dependency
-for a format every warehouse also loads from NDJSON.
+are not exported (their websites and apps are). Files are NDJSON only; every warehouse loads it. The pane has a switch
+to pause the export without losing the settings.
 
 **Set it up** under Settings › Organization › Data export (owners and admins): the S3 endpoint (e.g.
 `https://s3.eu-central-1.amazonaws.com`, a MinIO, SeaweedFS, Ceph, Cloudflare R2, Hetzner or Wasabi URL), the bucket,
@@ -81,12 +85,12 @@ with the BigQuery Data Transfer Service for Amazon S3.
 
 **events.ndjson.gz** (and the raw events API): `id` (event UUID), `site_id`, `ts` (UTC, milliseconds), `visit_id`,
 `visitor_id`, `user_id` (both `null` without visitor IDs), `consent`, `type` (`pageview`, `event`, `outlink`,
-`download`, `search`, `product_view`, `cart_update`, `order`, `page_engagement`, `content_impression`,
+`download`, `search`, `product_view`, `cart_update`, `order`, `refund`, `form`, `media`, `page_engagement`, `content_impression`,
 `content_interaction`, `app_install`, `app_update`, `exception`), `name`, `url`, `path`, `host`, `title`, `referrer`,
 `referrer_host`, `channel`, `utm_source`, `utm_medium`, `utm_campaign`, `utm_term`, `utm_content`, `country`, `region`,
 `city`, `device_type`, `device_model`, `os`, `os_version`, `browser`, `browser_version`, `screen`, `language`, `value`,
 `duration_ms`, `revenue`, `order_id`, `currency`, `app_version`, `app_build`, `platform`, `network_type`, `sdk`, `props` (event properties and
-custom dimensions). No IP address or user agent is ever stored, so none is exported.
+custom dimensions). `revenue` is the grand total of an order, the cart total of a cart update and a negative amount in the website's currency for a `refund` (a refund copies its order's attributes; the refund id is in `props`). Sum `revenue` over orders and refunds for net revenue. Order lines (`ecommerce_items`) are not exported. No IP address or user agent is ever stored, so none is exported.
 
 **visits.ndjson.gz**: `id` (the `visit_id` of its events), `site_id`, `visitor_id` (`null` without visitor IDs),
 `start`, `duration` (seconds), `actions`, `pageviews`, `events`, `outlinks`, `downloads`, `orders`, `carts`, `revenue`,

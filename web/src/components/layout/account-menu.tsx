@@ -46,7 +46,7 @@ export function AccountMenu({ onShortcuts }: { onShortcuts: () => void }) {
       : t('Signed in with an API token')
   const line2 = user
     ? [user.name ? user.email : '', org?.name].filter(Boolean).join(' · ')
-    : (me.data?.org?.name ?? (me.data ? `Organization ${me.data.org_id}` : ' '))
+    : (me.data?.org?.name ?? (me.data ? t('Organization {id}', { id: me.data.org_id }) : ' '))
   const avatar = user ? initials(user.name, user.email) : 'API'
   const [creating, setCreating] = useState(false)
 

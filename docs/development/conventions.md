@@ -37,7 +37,7 @@ Binding rules for code in this repository. Reviews check them; several are enfor
 - Tests that need a database use real PostgreSQL and ClickHouse through testcontainers (`//go:build integration`);
   no database mocks.
 - `go test ./docs/` checks every relative link and `#anchor` in the repository's Markdown; MCP tools must be listed
-  in [docs/api-and-mcp.md](../api-and-mcp.md) (`TestToolsDocumented`), and the permission matrix in
+  in [docs/mcp.md](../mcp.md) (`TestToolsDocumented`), and the permission matrix in
   [docs/sso-and-users.md](../sso-and-users.md#permission-matrix) must match `internal/authz`.
 
 ## Generated files

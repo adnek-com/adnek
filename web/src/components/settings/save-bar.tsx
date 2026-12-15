@@ -127,7 +127,7 @@ const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigat
 
 /** 'Details' or "2 sections". */
 const dirtyLabel = (dirty: DirtyGroup[]) =>
-  dirty.length === 1 ? (dirty[0]?.name ?? '') : `${dirty.length} sections`
+  dirty.length === 1 ? (dirty[0]?.name ?? '') : t('{count} sections', { count: dirty.length })
 
 /**
  * Marks the end of a group (locates its section for focus rescue and invalid fields). Save and

@@ -160,7 +160,7 @@ var deErrors = map[string]string{ //nolint:gosec // G101 false positive: German 
 	"name required":                                                               "Name nötig",
 	"non-expiring tokens are not allowed":                                         "Tokens ohne Ablaufdatum sind nicht erlaubt",
 	"agents use MCP only; scope %s is not available to them":                      "Agenten nutzen nur MCP; der Scope %s steht ihnen nicht zur Verfügung",
-	"mcp_scope_ceiling takes stats:read, visits:read, config:write, sites:create, sites:manage, alerts:write, members:read and audit:read only": "mcp_scope_ceiling nimmt nur stats:read, visits:read, config:write, sites:create, sites:manage, alerts:write, members:read und audit:read",
+	"mcp_scope_ceiling takes stats:read, visits:read, config:write, sites:create, sites:manage, sites:delete, alerts:write, members:read, audit:read and members:invite only": "mcp_scope_ceiling nimmt nur stats:read, visits:read, config:write, sites:create, sites:manage, sites:delete, alerts:write, members:read, audit:read und members:invite",
 	"password must have %d to %d characters":                                        "Das Passwort braucht %d bis %d Zeichen",
 	"reassign target is not a member":                                               "Das Ziel der Übertragung ist kein Mitglied",
 	"reassign to another member":                                                    "An ein anderes Mitglied übertragen",

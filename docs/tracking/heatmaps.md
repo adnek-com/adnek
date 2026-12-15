@@ -2,7 +2,7 @@
 
 Heatmaps show where visitors click, where they move the mouse and how far down they scroll on one page of a website,
 drawn over the live page. Open them under **Behavior › Heatmaps**; the same data is in the REST API (`getHeatmap`) and
-the MCP tool `get_heatmap` ([API and MCP](../api-and-mcp.md)).
+the MCP tool `get_heatmap` ([API and MCP](../mcp.md#tools)).
 
 ## Setup
 
@@ -74,7 +74,7 @@ The framed page receives the aggregated heatmap of itself: selectors, positions 
 Heatmap records carry **no visitor id, visit, user id, IP address, user agent or referrer**: the collector strips them
 before the event enters the queue, and they are stored in a table of their own (`heatmaps`), counted per website, page,
 device class and hour. So erasing a visitor (GDPR tools) has nothing to delete there; the website's retention period
-and site deletion remove heatmap rows with its events. Text on the page, form input and anything typed are never read.
+and deleting the website remove heatmap rows with its events. Text on the page, form input and anything typed are never read.
 
 Consent: in consent mode *required* and with the Strict EU preset heatmap data goes out only after
 `adnek('consent', true)` on the page (the snippet carries `data-heatmaps-consent="true"`); the collector drops it without

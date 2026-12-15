@@ -121,11 +121,18 @@ export function ShowOnceSecret({
       secret={token.token}
       step={2}
       stepCount={2}
-      description={t('“{name}” can {scopeSummary}, {value}.', {
-        name: token.name,
-        scopeSummary: lower(scopeSummary(token.scopes ?? [])),
-        value: token.expires_at ? `until ${formatDate(token.expires_at)}` : 'with no expiry',
-      })}
+      description={
+        token.expires_at
+          ? t('“{name}” can {scopeSummary}, until {date}.', {
+              name: token.name,
+              scopeSummary: lower(scopeSummary(token.scopes ?? [])),
+              date: formatDate(token.expires_at),
+            })
+          : t('“{name}” can {scopeSummary}, with no expiry.', {
+              name: token.name,
+              scopeSummary: lower(scopeSummary(token.scopes ?? [])),
+            })
+      }
       usage={
         <>
           {t('Use it as')}{' '}
@@ -332,7 +339,7 @@ export function TokenForm({
           options={[
             ...expiryOptions.map((d) => ({
               value: String(d),
-              label: d === 365 ? t('1 year') : `${d} days`,
+              label: d === 365 ? t('1 year') : t('{count} days', { count: d }),
             })),
             ...(org?.allowNever ? [{ value: 'never', label: t('Never') }] : []),
           ]}
@@ -390,7 +397,8 @@ export function TokenList({
               </span>
               <span className="text-callout text-fg-muted">
                 <span className="font-mono">{item.display}</span>
-                {orgName && ` · ${orgName(item.org_id) ?? `Organization ${item.org_id}`}`}
+                {orgName &&
+                  ` · ${orgName(item.org_id) ?? t('Organization {id}', { id: item.org_id })}`}
                 {' · '}
                 {scopeSummary(item.scopes)}
                 {' · '}
@@ -425,7 +433,7 @@ export function TokenList({
 export function scopeSummary(scopes: string[]): string {
   const labels: string[] = TOKEN_SCOPES.filter((s) => scopes.includes(s.scope)).map((s) => s.label)
   const rest = scopes.length - labels.length
-  if (rest > 0) labels.push(`${rest} more`)
+  if (rest > 0) labels.push(t('{count} more', { count: rest }))
   return labels.join(', ') || t('No access')
 }
 

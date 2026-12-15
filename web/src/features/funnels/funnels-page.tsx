@@ -243,8 +243,11 @@ export function FunnelsPage() {
                   value={status}
                   onValueChange={setStatus}
                   options={[
-                    { value: 'active', label: `Active ${all.length - archivedCount}` },
-                    { value: 'archived', label: `Archived ${archivedCount}` },
+                    {
+                      value: 'active',
+                      label: t('Active {count}', { count: all.length - archivedCount }),
+                    },
+                    { value: 'archived', label: t('Archived {count}', { count: archivedCount }) },
                   ]}
                 />
               </CardHeader>
@@ -446,7 +449,7 @@ export function FunnelDetail({ funnelId }: { funnelId: number }) {
               target={{ funnel }}
               onClose={() => setEditing(false)}
               onDeleted={() => {
-                toast({ title: `${funnel.name} deleted`, tone: 'success' })
+                toast({ title: t('{name} deleted', { name: funnel.name }), tone: 'success' })
                 navigate({
                   to: '/sites/$siteId/funnels',
                   params: { siteId: String(site.id) },
@@ -459,8 +462,8 @@ export function FunnelDetail({ funnelId }: { funnelId: number }) {
                   title:
                     f.archived !== funnel.archived
                       ? f.archived
-                        ? `${f.name} archived`
-                        : `${f.name} restored`
+                        ? t('{name} archived', { name: f.name })
+                        : t('{name} restored', { name: f.name })
                       : t('Changes saved'),
                   tone: 'success',
                 })

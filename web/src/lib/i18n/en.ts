@@ -902,8 +902,6 @@ export const en = {
   'No service accounts yet': 'No service accounts yet',
   'Create one per integration, so you can revoke them one by one.':
     'Create one per integration, so you can revoke them one by one.',
-  '“{name}” can {scopeSummary} as {name2}, {value}.':
-    '“{name}” can {scopeSummary} as {name2}, {value}.',
   'Use it as': 'Use it as',
   'Create a token for {name}': 'Create a token for {name}',
   'Optional. You can also create tokens later in the service account.':
@@ -1132,7 +1130,6 @@ export const en = {
   'Open Overview': 'Open Overview',
   'Continue without data': 'Continue without data',
   'Set up two-step verification': 'Set up two-step verification',
-  '“{name}” can {scopeSummary}, {value}.': '“{name}” can {scopeSummary}, {value}.',
   'or paste it into your MCP client.': 'or paste it into your MCP client.',
   'Choose at least one kind of access.': 'Choose at least one kind of access.',
   'Say where it is used.': 'Say where it is used.',
@@ -1846,7 +1843,6 @@ export const en = {
     '{pct} of visits ordered · {count} cart abandoned',
   '{pct} of visits ordered · {count} carts abandoned':
     '{pct} of visits ordered · {count} carts abandoned',
-  'Revenue {exact}.{value}': 'Revenue {exact}.{value}',
   Sales: 'Sales',
   // subscriptions (P-03)
   Subscriptions: 'Subscriptions',
@@ -2139,7 +2135,6 @@ export const en = {
   'Top 10 values by entered. Step columns: share of entered that reached the step.':
     'Top 10 values by entered. Step columns: share of entered that reached the step.',
   'Create a goal to count conversions.': 'Create a goal to count conversions.',
-  'Conversions {count}.{value}': 'Conversions {count}.{value}',
   'Page path is': 'Page path is',
   'Page path starts with': 'Page path starts with',
   'Page path contains': 'Page path contains',
@@ -2314,7 +2309,6 @@ export const en = {
   'People get an email; only organization members with a verified address can be chosen.':
     'People get an email; only organization members with a verified address can be chosen.',
   'Find a person…': 'Find a person…',
-  '{value}Email not verified': '{value}Email not verified',
   'Manage channels': 'Manage channels',
   'Channels post to Slack, Microsoft Teams or your webhook. {link}':
     'Channels post to Slack, Microsoft Teams or your webhook. {link}',
@@ -2339,7 +2333,6 @@ export const en = {
   'last 12 weeks': 'last 12 weeks',
   'last 30 days': 'last 30 days',
   'Would not have fired in the {range}.': 'Would not have fired in the {range}.',
-  'Would have fired {value} in the {range}.': 'Would have fired {value} in the {range}.',
   'Fired on {map}.': 'Fired on {map}.',
   // alert conditions: unusual change, tracking stops
   'A number crosses a line': 'A number crosses a line',
@@ -4819,4 +4812,55 @@ export const en = {
   'No {metric} in this period': 'No {metric} in this period',
   'No content tracked yet': 'No content tracked yet',
   'No internal searches tracked yet': 'No internal searches tracked yet',
+  'Email not verified': 'Email not verified',
+  '{what} copied': '{what} copied',
+  '{name} removed': '{name} removed',
+  '{name} actions': '{name} actions',
+  '{name} overview': '{name} overview',
+  '{key}: {value} {metric}, previous {before}': '{key}: {value} {metric}, previous {before}',
+  '{key}: {value} {metric}': '{key}: {value} {metric}',
+  '{exact} revenue': '{exact} revenue',
+  '{exact} revenue, up {percent}': '{exact} revenue, up {percent}',
+  '{exact} revenue, down {percent}': '{exact} revenue, down {percent}',
+  'Revenue {exact}.': 'Revenue {exact}.',
+  'Revenue {exact}. Previous period: {previous}.': 'Revenue {exact}. Previous period: {previous}.',
+  '{count} conversions': { one: '{count} conversion', other: '{count} conversions' },
+  '{count} conversions, up {percent}': {
+    one: '{count} conversion, up {percent}',
+    other: '{count} conversions, up {percent}',
+  },
+  '{count} conversions, down {percent}': {
+    one: '{count} conversion, down {percent}',
+    other: '{count} conversions, down {percent}',
+  },
+  'Conversions {count}.': 'Conversions {count}.',
+  'Conversions {count}. Previous period: {previous}.':
+    'Conversions {count}. Previous period: {previous}.',
+  'Active {count}': 'Active {count}',
+  'Archived {count}': 'Archived {count}',
+  '{name} archived': '{name} archived',
+  'Website {id}': 'Website {id}',
+  'Organization {id}': 'Organization {id}',
+  'Goal {id}': 'Goal {id}',
+  'Channel {id}': 'Channel {id}',
+  'Email {count}': 'Email {count}',
+  '“{name}” can {scopeSummary} as {name2}, until {date}.':
+    '“{name}” can {scopeSummary} as {name2}, until {date}.',
+  '“{name}” can {scopeSummary} as {name2}, with no expiry.':
+    '“{name}” can {scopeSummary} as {name2}, with no expiry.',
+  '“{name}” can {scopeSummary}, until {date}.': '“{name}” can {scopeSummary}, until {date}.',
+  '“{name}” can {scopeSummary}, with no expiry.': '“{name}” can {scopeSummary}, with no expiry.',
+  '{count} more': '{count} more',
+  '{count} converted': '{count} converted',
+  'Would have fired once in the {range}.': 'Would have fired once in the {range}.',
+  'Would have fired {count} times in the {range}.':
+    'Would have fired {count} times in the {range}.',
+  '{email} · Email not verified': '{email} · Email not verified',
+  '{name} on': '{name} on',
+  '{name} off': '{name} off',
+  'Use {name}': 'Use {name}',
+  '{count} sections': { one: '{count} section', other: '{count} sections' },
+  'Segment {values}': 'Segment {values}',
+  'Version {version}': 'Version {version}',
+  '{label} {n}': '{label} {n}',
 } satisfies Record<string, Message>

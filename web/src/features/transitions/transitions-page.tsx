@@ -114,7 +114,7 @@ export function TransitionsPage() {
     const list = topPages.map((p) => ({
       value: p.page,
       label: p.page,
-      hint: `${formatCount(p.pageviews)} pageviews`,
+      hint: t('{count} pageviews', { count: p.pageviews }),
     }))
     if (page && !list.some((o) => o.value === page))
       list.unshift({ value: page, label: page, hint: '' })

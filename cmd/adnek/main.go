@@ -24,8 +24,8 @@ var version = "dev"
 const usage = `adnek - open-source web analytics
 
 Usage:
-  adnek serve [--roles=all  adnek mcp --stdio   (MCP over stdin/stdout for a local AI client; the caller is the API token in ADNEK_TOKEN)
-|collector,worker,api,mcp,web]
+  adnek serve [--roles=all|collector,worker,api,mcp,web]
+  adnek mcp --stdio   (MCP over stdin/stdout for a local AI client; the caller is the API token in ADNEK_TOKEN)
   adnek migrate
   adnek bootstrap --admin-email EMAIL [--name NAME] [--org NAME --site NAME --domain DOMAIN [--timezone TZ] [--currency EUR]] [--with-token]
   adnek bootstrap --org NAME --site NAME --domain DOMAIN [--timezone TZ] [--currency EUR]   (no user: prints a service token)

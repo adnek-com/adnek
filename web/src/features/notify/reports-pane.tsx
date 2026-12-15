@@ -113,7 +113,9 @@ function Reports({ orgId, perms }: { orgId: number; perms: string[] }) {
   }, [open])
 
   const siteNames = (r: Report) => {
-    const names = r.site_ids.map((id) => orgSites.find((s) => s.id === id)?.name ?? `Site ${id}`)
+    const names = r.site_ids.map(
+      (id) => orgSites.find((s) => s.id === id)?.name ?? t('Website {id}', { id }),
+    )
     return names.length > 2
       ? t('{count} websites and apps', { count: names.length })
       : names.join(', ')
@@ -362,7 +364,10 @@ function ReportEditor({
     }
     save.mutate(
       { id: report?.id, ...fields() },
-      { onSuccess: (r) => onDone(report ? t('Changes saved') : `${r.name} created`) },
+      {
+        onSuccess: (r) =>
+          onDone(report ? t('Changes saved') : t('{name} created', { name: r.name })),
+      },
     )
   }
   submitRef.current = submit
@@ -533,7 +538,9 @@ function ReportEditor({
                   variant="danger"
                   loading={del.isPending}
                   onClick={() =>
-                    del.mutate(report.id, { onSuccess: () => onDone(`${report.name} deleted`) })
+                    del.mutate(report.id, {
+                      onSuccess: () => onDone(t('{name} deleted', { name: report.name })),
+                    })
                   }
                 >
                   {t('Delete report')}
@@ -670,7 +677,7 @@ function SectionsEditor({
                   <ArrowDown aria-hidden="true" />
                 </IconButton>
                 <IconButton
-                  label={`Remove ${name(s)}`}
+                  label={t('Remove {name}', { name: name(s) })}
                   size="icon-sm"
                   onClick={() => onChange(sections.filter((_, j) => j !== i))}
                 >

@@ -25,7 +25,7 @@ export function FilterChip({
   segment?: boolean
   className?: string
 }) {
-  const label = segment ? `Segment ${values}` : `${dimension} ${operator} ${values}`
+  const label = segment ? t('Segment {values}', { values }) : `${dimension} ${operator} ${values}`
   return (
     <span
       className={cn(

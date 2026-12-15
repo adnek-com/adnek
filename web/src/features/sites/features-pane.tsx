@@ -84,7 +84,11 @@ function FeaturesEditor({ site }: { site: Site }) {
       { features: next },
       {
         onSuccess: () => {
-          const done = undo ? t('Change undone') : `${m.label} ${v ? 'on' : 'off'}`
+          const done = undo
+            ? t('Change undone')
+            : v
+              ? t('{name} on', { name: m.label })
+              : t('{name} off', { name: m.label })
           setMessage(done)
           toast({
             title: done,

@@ -71,7 +71,8 @@ function Webhooks({ site }: { site: Site }) {
   const chans = channels.data?.channels ?? []
   const editing = typeof open === 'number' ? all.find((w) => w.id === open) : undefined
   const channelOf = (w: EventWebhook) => chans.find((c) => c.id === w.channel_id)
-  const goalName = (id: number) => goals.data?.find((g) => g.id === id)?.name ?? `Goal ${id}`
+  const goalName = (id: number) =>
+    goals.data?.find((g) => g.id === id)?.name ?? t('Goal {id}', { id })
   const noChannels = channels.isSuccess && chans.length === 0
 
   function go(item: Opened) {

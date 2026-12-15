@@ -93,7 +93,9 @@ export function TargetsFieldset({
                 ? r.name
                   ? r.email
                   : undefined
-                : t('{value}Email not verified', { value: r.name ? `${r.email} · ` : '' })
+                : r.name
+                  ? t('{email} · Email not verified', { email: r.email })
+                  : t('Email not verified')
             }
             disabled={!r.verified && !members.includes(r.user_id)}
             checked={members.includes(r.user_id)}

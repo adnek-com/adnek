@@ -89,10 +89,10 @@ func listTools(t *testing.T, o Options) []*mcp.Tool {
 	return tl.Tools
 }
 
-// TestToolsDocumented: every tool the server can register is named in the public API guide (docs/api-and-mcp.md),
+// TestToolsDocumented: every tool the server can register is named in the public MCP guide (docs/mcp.md),
 // so the docs cannot fall behind the code again.
 func TestToolsDocumented(t *testing.T) {
-	for _, doc := range []string{"../../docs/api-and-mcp.md"} {
+	for _, doc := range []string{"../../docs/mcp.md"} {
 		b, err := os.ReadFile(doc)
 		if err != nil {
 			t.Fatal(err)

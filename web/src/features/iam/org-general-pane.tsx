@@ -319,7 +319,7 @@ function DeleteOrgDialog({ org, onClose }: { org: MeOrg; onClose: () => void }) 
       const next = me.data?.orgs.find((o) => o.id !== org.id)
       if (next) setCurrentOrg(next.id)
       toast({
-        title: `${org.name} deleted`,
+        title: t('{name} deleted', { name: org.name }),
         description: t('The data of its websites and apps is being removed.'),
         tone: 'success',
       })
@@ -430,7 +430,7 @@ export function CreateOrgDialog({ onClose }: { onClose: () => void }) {
     onSuccess: async (o) => {
       await qc.invalidateQueries({ queryKey: ['me'] })
       setCurrentOrg(o.id)
-      toast({ title: `${o.name} created`, tone: 'success' })
+      toast({ title: t('{name} created', { name: o.name }), tone: 'success' })
       onClose()
       navigate({ to: '/settings/$pane', params: { pane: 'org-general' } })
     },
