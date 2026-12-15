@@ -143,7 +143,7 @@ const approvalsDescription = "MCP changes that need a human (MCP concept: tier T
 	"agents' proposals wait here until the person they wait for approves or denies them: the user of an OAuth grant or " +
 	"personal token, the supervisor or an owner for a service account. Approving runs the changes at once with the " +
 	"rights of both the approver and the requester, after planning each again: one that would now change something else " +
-	"(changed since it was requested) is marked stale and nothing runs. Deletions and secrets (ingest tokens) need a recent sign-in; " +
+	"(changed since it was requested) is marked stale and nothing runs. Deletions, secrets (ingest tokens) and invitations need a recent sign-in; an approved invitation is emailed by adnek in the approver's name; " +
 	"an ingest token's secret is in the answer of approveApproval only, once. Open approvals expire (10 minutes " +
 	"for people in a chat, 24 hours for service accounts, 7 days for proposals)."
 
@@ -425,6 +425,16 @@ func (h *handlers) approveRun(ctx context.Context, p authz.Principal, a approval
 		if d := authz.Decide(p, authz.ServiceAccountsManage, authz.Org(a.OrgID), authz.Sensitive); c.IngestToken != nil && !d.Allowed() {
 			return a, decisionError(d)
 		}
+		// An invitation likewise (invite_member, the one IAM write over MCP): the approver invites, so they need
+		// members:manage with a session and a fresh sign-in, and the role stays within theirs and at most admin.
+		if c.Invite != nil {
+			if d := authz.Decide(p, authz.MembersManage, authz.Org(a.OrgID), authz.Sensitive); !d.Allowed() {
+				return a, decisionError(d)
+			}
+			if !approval.InviteRoleOK(p.Grants.Orgs[a.OrgID].Role, c.Invite.Role) {
+				return a, problem(http.StatusForbidden, authz.ReasonRole, "you may not invite someone as "+string(c.Invite.Role)+"; deny it")
+			}
+		}
 	}
 	// Every change is planned again, now, as both: it runs only if it still changes exactly what the approver sees.
 	// A change made in between (an excluded parameter, a goal edited in the UI) would otherwise be overwritten by the
@@ -470,8 +480,14 @@ func (h *handlers) runChanges(ctx context.Context, run authz.Principal, orgID ui
 		if failure != "" {
 			continue
 		}
-		if c.IngestToken != nil {
-			res, err := h.createIngestToken(ctx, run, orgID, *c.IngestToken, secret)
+		if c.IngestToken != nil || c.Invite != nil {
+			var res any
+			var err error
+			if c.IngestToken != nil {
+				res, err = h.createIngestToken(ctx, run, orgID, *c.IngestToken, secret)
+			} else {
+				res, err = h.approvedInvite(ctx, run, orgID, *c.Invite)
+			}
 			items[i].Status, items[i].Result = approval.ItemDone, res
 			if err != nil {
 				items[i].Status, items[i].Result, items[i].Error = approval.ItemFailed, nil, err.Error()
@@ -568,4 +584,22 @@ func (h *handlers) approvalView(ctx context.Context, p authz.Principal, a approv
 	v.Requester.Name = strings.TrimSpace(v.Requester.Name)
 	v.CanDecide = a.Status == approval.Open && h.mayDecide(ctx, p, a)
 	return v
+}
+
+// approvedInvite invites as the approver (an approved invite_member): adnek emails the invitation now, never earlier,
+// and the result names the invitation without its link (the requesting client reads it through get_approval).
+func (h *handlers) approvedInvite(ctx context.Context, run authz.Principal, orgID uint32, in approval.Invite) (map[string]any, error) {
+	approver := run
+	approver.Agent = nil // the requester's role was checked when the change was planned again (approval.InviteRoleOK)
+	grants := make([]iam.InvitedSiteGrant, len(in.Sites))
+	for i, s := range in.Sites {
+		grants[i] = iam.InvitedSiteGrant{SiteID: s.SiteID, Role: s.Role}
+	}
+	inv, _, err := h.invite(ctx, approver, iam.NewInvitation{OrgID: orgID, Email: in.Email, Role: in.Role, SiteGrants: grants}, true,
+		map[string]any{"via": "mcp_approval"})
+	if err != nil {
+		return nil, err
+	}
+	return map[string]any{"invitation_id": inv.ID, "email": inv.Email, "role": inv.Role, "delivery": inv.Delivery,
+		"expires_at": inv.ExpiresAt}, nil
 }

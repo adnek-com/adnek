@@ -96,6 +96,15 @@ func (writeVerifier) VerifyToken(_ context.Context, tok string) (authz.Principal
 			sa(27, authz.WritePropose, false)
 			p.Cred.Scopes = append(p.Cred.Scopes, authz.SitesDelete)
 		}
+	case "inviter", "inviter-agent", "inviter-noceiling": // members:invite in scopes and ceiling (invite_member)
+		user(7, 28, authz.CredPersonalToken)
+		if tok == "inviter-agent" { // direct writes without confirmations: invite_member is still an approval
+			sa(29, authz.WriteDirect, true)
+		}
+		p.Cred.Scopes = append(p.Cred.Scopes, authz.MembersInvite)
+		if tok != "inviter-noceiling" {
+			p.Policies = map[uint32]authz.OrgPolicy{1: {MCPEnabled: true, MCPScopeCeiling: append(slices.Clone(p.Policies[1].MCPScopeCeiling), authz.MembersInvite)}}
+		}
 	case "nocommerce":
 		user(7, 25, authz.CredPersonalToken)
 		p.Cred.Restrictions.DenyClasses = []string{string(ClassCommerce)}

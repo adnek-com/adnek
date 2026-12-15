@@ -41,10 +41,10 @@ func TestApprovedChangeIntersection(t *testing.T) {
 	}
 }
 
-// TestOAuthGrantableMCP: sites:create, sites:manage, sites:delete, alerts:write, members:read and audit:read can be granted to
+// TestOAuthGrantableMCP: sites:create, sites:manage, sites:delete, alerts:write, members:read, members:invite and audit:read can be granted to
 // OAuth clients of /mcp only (MCP concept §6.5), still capped by the org's MCP scope ceiling.
 func TestOAuthGrantableMCP(t *testing.T) {
-	for _, perm := range []Permission{SitesCreate, SitesManage, SitesDelete, AlertsWrite, MembersRead, AuditRead} {
+	for _, perm := range []Permission{SitesCreate, SitesManage, SitesDelete, AlertsWrite, MembersRead, MembersInvite, AuditRead} {
 		p := sessionUser(RoleOwner, false)
 		p.OrgID, p.Cred = org1, Credential{Type: CredOAuth, Scopes: []Permission{perm}}
 		p.Policies = map[uint32]OrgPolicy{org1: {MCPEnabled: true, MCPScopeCeiling: []Permission{perm}}}

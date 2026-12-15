@@ -18,6 +18,7 @@ import (
 	"github.com/adnek-com/adnek/internal/authz"
 	"github.com/adnek-com/adnek/internal/config"
 	"github.com/adnek-com/adnek/internal/iam"
+	"github.com/adnek-com/adnek/internal/mail"
 	"github.com/adnek-com/adnek/internal/mcpserver"
 	"github.com/adnek-com/adnek/internal/notify"
 	"github.com/adnek-com/adnek/internal/oauth"
@@ -116,7 +117,8 @@ func mcpOptions(cfg config.Config, pg *postgres.DB, chread *clickhouse.DB, eng *
 		API: writeAPI(cfg, pg, eng, cat, lim, id, reg, log, version, notifier), Writes: pg, Approvals: pg, ConfirmKey: confirmKey(cfg),
 		Embed: embedAuth(cfg, pg, id.svc, log), // /mcp/embed
 		// export_report's PDF: the report of POST /sites/{id}/report.pdf (the tool runs it with the caller's restrictions)
-		Reports: notifier,
+		Reports:    notifier,
+		InviteMail: mail.Enabled(id.mail), // invite_member (invite.go)
 	}, nil
 }
 

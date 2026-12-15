@@ -270,6 +270,31 @@ describe('approval page', () => {
     expect(screen.queryByRole('dialog')).toBeNull()
   })
 
+  it('says in its own words what approving an invitation does', async () => {
+    const a = approval({
+      kind: 'change',
+      rationale: '',
+      evidence: [],
+      step_up: true,
+      changes: [
+        {
+          tool: 'invite_member',
+          permission: 'members:invite',
+          destructive: false,
+          diff: {
+            action: 'create',
+            object: 'invitation',
+            label: 'new@example.com',
+            fields: [{ field: 'role', after: 'analyst' }],
+          },
+        },
+      ],
+    })
+    renderUI(<ApprovalPage id={a.id} />, [[['approval', a.id], a]])
+    expect(await screen.findByText(/adnek emails the invitation now/)).toBeVisible()
+    expect(screen.getByText('It invites someone: you’ll confirm it’s you first.')).toBeVisible()
+  })
+
   it('denies, and offers no decision to anyone else', async () => {
     const a = approval()
     vi.mocked(api.denyApproval).mockResolvedValue({ ...a, status: 'denied', can_decide: false })

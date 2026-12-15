@@ -180,7 +180,7 @@ type PolicyFields struct {
 	TokenMaxDays           int      `json:"token_max_days" minimum:"1" maximum:"3650" doc:"Maximum token lifetime"`
 	AllowNonExpiringTokens bool     `json:"allow_non_expiring_tokens" doc:"Service tokens may never expire"`
 	MCPEnabled             bool     `json:"mcp_enabled" doc:"MCP clients may connect, with any credential: OAuth, personal and service tokens, stdio"`
-	MCPScopeCeiling        []string `json:"mcp_scope_ceiling" required:"false" nullable:"false" doc:"The most any MCP client may do, whatever its credential (OAuth, personal or service token, stdio): permission strings, hierarchy-aware like token scopes, e.g. stats:read (reports), visits:read (visitor-level data), config:write (goals, funnels, segments, dashboards, annotations), sites:create, sites:manage, alerts:write, members:read, audit:read. New organizations: [stats:read]. Omitted in a PUT = unchanged."`
+	MCPScopeCeiling        []string `json:"mcp_scope_ceiling" required:"false" nullable:"false" doc:"The most any MCP client may do, whatever its credential (OAuth, personal or service token, stdio): permission strings, hierarchy-aware like token scopes, e.g. stats:read (reports), visits:read (visitor-level data), config:write (goals, funnels, segments, dashboards, annotations), sites:create, sites:manage, sites:delete, alerts:write, members:read, audit:read, members:invite (invite_member, after an approval). New organizations: [stats:read]. Omitted in a PUT = unchanged."`
 	MCPDenyClasses         []string `json:"mcp_deny_classes" required:"false" nullable:"false" doc:"Data classes no MCP client may read, whatever its credential and the ceiling: visitor (single visits and visitor-level dimensions), commerce (orders, revenue, refunds, products, subscriptions), error_text (error messages, stack traces, error type names and routes). Default none. Omitted in a PUT = unchanged."`
 }
 
@@ -434,42 +434,14 @@ func registerOrgs(api huma.API, h *handlers) {
 		if err := h.needIAM(); err != nil {
 			return nil, err
 		}
-		for _, g := range in.Body.SiteGrants {
-			if err := h.orgSite(ctx, in.OrgID, g.SiteID); err != nil {
-				return nil, err
-			}
-		}
-		now, key := time.Now(), itoa(int64(in.OrgID))
-		if ra, b := h.invites.Blocked(key, now); b {
-			return nil, rateLimited(ra)
-		}
-		delivery := "link"
-		if mail.Enabled(h.o.Mail) {
-			delivery = "email"
-		}
-		tok, inv, err := h.o.IAM.Invite(ctx, p, iam.NewInvitation{OrgID: in.OrgID, Email: in.Body.Email, Role: authz.OrgRole(in.Body.Role),
-			VisitorData: in.Body.VisitorData, SiteGrants: in.Body.SiteGrants, Delivery: delivery,
-			TTL: time.Duration(in.Body.ExpiresInDays) * 24 * time.Hour})
+		inv, url, err := h.invite(ctx, p, iam.NewInvitation{OrgID: in.OrgID, Email: in.Body.Email, Role: authz.OrgRole(in.Body.Role),
+			VisitorData: in.Body.VisitorData, SiteGrants: in.Body.SiteGrants,
+			TTL: time.Duration(in.Body.ExpiresInDays) * 24 * time.Hour}, false, nil)
 		if err != nil {
-			return nil, iamError(ctx, err)
+			return nil, err
 		}
-		h.invites.Add(key, now)
-		url := h.link("/invite", tok)
 		out := &CreatedInvitationOutput{}
-		out.Body.Invitation = invitationInfo(inv)
-		if delivery == "email" {
-			if err := h.mailInvite(ctx, p, inv, url); err != nil {
-				// SEC-08: an invitation whose email never left is not kept (no orphan to resend as a link).
-				if rerr := h.o.IAM.RevokeInvitation(context.WithoutCancel(ctx), in.OrgID, inv.ID); rerr != nil {
-					slog.ErrorContext(ctx, "revoke undelivered invitation", "err", rerr)
-				}
-				return nil, huma.Error503ServiceUnavailable("the invitation email could not be sent and nothing was saved; try again later")
-			}
-		} else {
-			out.Body.InviteURL = url
-		}
-		h.audit(ctx, audit.Event{OrgID: in.OrgID, Action: "invitation.created", TargetType: "invitation", TargetID: itoa(inv.ID),
-			Details: map[string]any{"email": inv.Email, "role": inv.Role, "delivery": delivery}})
+		out.Body.Invitation, out.Body.InviteURL = invitationInfo(inv), url
 		return out, nil
 	})
 
@@ -1040,6 +1012,51 @@ func (h *handlers) orgSite(ctx context.Context, orgID, siteID uint32) error {
 		return errNotFound("site")
 	}
 	return nil
+}
+
+// invite creates invitation in as inviter p (createInvitation, and an approved invite_member): its sites must be the
+// org's, 50 per org per day. With SMTP adnek emails the link (an invitation whose email never left is not kept); without
+// it url is the link to pass on, unless emailOnly, which refuses then (invite_member: the client never gets a link).
+// more is added to the invitation.created audit details.
+func (h *handlers) invite(ctx context.Context, p authz.Principal, in iam.NewInvitation, emailOnly bool, more map[string]any) (iam.Invitation, string, error) {
+	for _, g := range in.SiteGrants {
+		if err := h.orgSite(ctx, in.OrgID, g.SiteID); err != nil {
+			return iam.Invitation{}, "", err
+		}
+	}
+	now, key := time.Now(), itoa(int64(in.OrgID))
+	if ra, b := h.invites.Blocked(key, now); b {
+		return iam.Invitation{}, "", rateLimited(ra)
+	}
+	in.Delivery = "link"
+	if mail.Enabled(h.o.Mail) {
+		in.Delivery = "email"
+	} else if emailOnly {
+		return iam.Invitation{}, "", huma.Error503ServiceUnavailable("this server sends no email, so adnek cannot send the invitation; " +
+			"invite the person in Settings › Members")
+	}
+	tok, inv, err := h.o.IAM.Invite(ctx, p, in)
+	if err != nil {
+		return iam.Invitation{}, "", iamError(ctx, err)
+	}
+	h.invites.Add(key, now)
+	url := h.link("/invite", tok)
+	if in.Delivery == "email" {
+		if err := h.mailInvite(ctx, p, inv, url); err != nil {
+			// SEC-08: an invitation whose email never left is not kept (no orphan to resend as a link).
+			if rerr := h.o.IAM.RevokeInvitation(context.WithoutCancel(ctx), in.OrgID, inv.ID); rerr != nil {
+				slog.ErrorContext(ctx, "revoke undelivered invitation", "err", rerr)
+			}
+			return iam.Invitation{}, "", huma.Error503ServiceUnavailable("the invitation email could not be sent and nothing was saved; try again later")
+		}
+		url = ""
+	}
+	d := map[string]any{"email": inv.Email, "role": inv.Role, "delivery": in.Delivery}
+	for k, v := range more {
+		d[k] = v
+	}
+	h.audit(ctx, audit.Event{OrgID: in.OrgID, Action: "invitation.created", TargetType: "invitation", TargetID: itoa(inv.ID), Details: d})
+	return inv, url, nil
 }
 
 // mailInvite emails an invitation link in the inviter's name; failures are audited as mail.failed.

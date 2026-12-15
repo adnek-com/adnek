@@ -14,12 +14,15 @@ type Permission string
 
 // Permissions of the §3.2 matrix.
 const (
-	OrgRead               Permission = "org:read"
-	OrgManage             Permission = "org:manage"
-	OrgDelete             Permission = "org:delete"
-	SecurityManage        Permission = "security:manage"
-	MembersRead           Permission = "members:read"
-	MembersManage         Permission = "members:manage"
+	OrgRead        Permission = "org:read"
+	OrgManage      Permission = "org:manage"
+	OrgDelete      Permission = "org:delete"
+	SecurityManage Permission = "security:manage"
+	MembersRead    Permission = "members:read"
+	MembersManage  Permission = "members:manage"
+	// MembersInvite asks for an invitation over MCP (invite_member, MCP concept §11 P4). It never invites by itself: a
+	// person with members:manage approves it in adnek, and adnek sends the email. members:manage implies it.
+	MembersInvite         Permission = "members:invite"
 	ServiceAccountsManage Permission = "service_accounts:manage"
 	TokensManage          Permission = "tokens:manage"
 	AuditRead             Permission = "audit:read"
@@ -126,6 +129,7 @@ var matrix = []row{
 	{SecurityManage, LevelOrg, [9]cell{yes, no, no, no, no, no, no, no, no}, false, false},
 	{MembersRead, LevelOrg, [9]cell{yes, yes, no, no, no, yes, no, no, no}, false, true},
 	{MembersManage, LevelOrg, [9]cell{yes, yes, no, no, no, no, no, no, no}, false, false},
+	{MembersInvite, LevelOrg, [9]cell{yes, yes, no, no, no, no, no, no, no}, false, true}, // MCP: invite_member (T2)
 	{ServiceAccountsManage, LevelOrg, [9]cell{yes, yes, no, no, no, no, no, no, no}, false, false},
 	{TokensManage, LevelOrg, [9]cell{yes, yes, no, no, no, no, no, no, no}, false, false},
 	{AuditRead, LevelOrg, [9]cell{yes, yes, no, no, no, no, no, no, no}, false, true},
@@ -230,23 +234,27 @@ func OAuthGrantable(p Permission) bool {
 }
 
 // OAuthGrantableMCP reports whether a scope may be granted to OAuth clients of the /mcp audience: every
-// OAuthGrantable scope plus sites:create, sites:manage, sites:delete, alerts:write, members:read and audit:read (MCP concept §6.5;
-// sites:delete for delete_site, which only moves a site to the trash after a person's approval).
+// OAuthGrantable scope plus sites:create, sites:manage, sites:delete, alerts:write, members:read, members:invite and
+// audit:read (MCP concept §6.5; sites:delete for delete_site, which only moves a site to the trash after a person's
+// approval; members:invite for invite_member, which only asks a person with members:manage to invite someone).
 func OAuthGrantableMCP(p Permission) bool {
 	r, ok := lookup(p)
 	return OAuthGrantable(p) || ok && r.oauthMCP
 }
 
 // MCPCeilingAreas are the permissions an org's MCP scope ceiling may list (MCP concept §6.2), one or two per area of
-// the UI: reports, visitor data, configuration, set up websites, delete websites, alerts & webhooks, organization state. An agent's
-// token scopes must be covered by them too: agents are MCP-only, so nothing else could ever be used.
-var MCPCeilingAreas = []Permission{StatsRead, VisitsRead, ConfigWrite, SitesCreate, SitesManage, SitesDelete, AlertsWrite, MembersRead, AuditRead}
+// the UI: reports, visitor data, configuration, set up websites, delete websites, alerts & webhooks, organization state,
+// invite members. An agent's token scopes must be covered by them too: agents are MCP-only, so nothing else could ever
+// be used.
+var MCPCeilingAreas = []Permission{StatsRead, VisitsRead, ConfigWrite, SitesCreate, SitesManage, SitesDelete, AlertsWrite, MembersRead,
+	AuditRead, MembersInvite}
 
 // implies lists the direct children of the scope hierarchy (§3.3 rule 2).
 var implies = map[Permission][]Permission{
-	VisitsRead:  {StatsRead},
-	StatsRead:   {SitesRead},
-	ConfigWrite: {GoalsWrite, FunnelsWrite, SegmentsWrite, DashboardsWrite, AnnotationsWrite},
+	VisitsRead:    {StatsRead},
+	StatsRead:     {SitesRead},
+	ConfigWrite:   {GoalsWrite, FunnelsWrite, SegmentsWrite, DashboardsWrite, AnnotationsWrite},
+	MembersManage: {MembersInvite},
 }
 
 // Expand returns scope and everything it implies, including org:read.

@@ -411,6 +411,11 @@ export const en = {
   'Manage websites and apps': 'Manage websites and apps',
   'Tracking settings and exclusions.': 'Tracking settings and exclusions.',
   'Read members': 'Read members',
+  'Ask to invite members': 'Ask to invite members',
+  'Over MCP only: a person approves each invitation in adnek.':
+    'Over MCP only: a person approves each invitation in adnek.',
+  'Ask for members to be invited, after an approval in adnek':
+    'Ask for members to be invited, after an approval in adnek',
   'Members and their roles.': 'Members and their roles.',
   'Try again in a few minutes.': 'Try again in a few minutes.',
   'Try again in {s} seconds.': 'Try again in {s} seconds.',
@@ -982,6 +987,9 @@ export const en = {
   'Alerts, scheduled reports and webhooks send data out.':
     'Alerts, scheduled reports and webhooks send data out.',
   'Organization state': 'Organization state',
+  'Invite members': 'Invite members',
+  'Ask for people to be invited, always after an approval in adnek, which then sends the email.':
+    'Ask for people to be invited, always after an approval in adnek, which then sends the email.',
   'Keep from AI clients': 'Keep from AI clients',
   'These data stay out of every MCP connection, even reports that include them. API tokens can keep more out.':
     'These data stay out of every MCP connection, even reports that include them. API tokens can keep more out.',
@@ -4751,6 +4759,11 @@ export const en = {
   'tracking settings of': 'tracking settings of',
   'tracking settings': 'tracking settings',
   'ingest token': 'ingest token',
+  invitation: 'invitation',
+  'Approving invites this person in your name: adnek emails the invitation now, and they join with the role shown once they accept. The requester never sees the invitation link.':
+    'Approving invites this person in your name: adnek emails the invitation now, and they join with the role shown once they accept. The requester never sees the invitation link.',
+  'It invites someone: you’ll confirm it’s you first.':
+    'It invites someone: you’ll confirm it’s you first.',
   'Approving creates a service token that can only send events (ingest:write) to this website or app, on the service account “Server-side tracking” (created if missing). Its secret is shown once, here.':
     'Approving creates a service token that can only send events (ingest:write) to this website or app, on the service account “Server-side tracking” (created if missing). Its secret is shown once, here.',
   'It creates a secret: you’ll confirm it’s you first.':

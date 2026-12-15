@@ -27,7 +27,7 @@ func ServeStdio(ctx context.Context, o Options, token string, t mcp.Transport) e
 	if _, err := auth(ctx); err != nil { // fail at start, not on the first call
 		return err
 	}
-	srv := newServer(o)
+	srv := newServer(o, false)
 	srv.AddReceivingMiddleware(func(next mcp.MethodHandler) mcp.MethodHandler { // outermost: before filterTools, scopeTenant
 		return func(ctx context.Context, method string, req mcp.Request) (mcp.Result, error) {
 			var extra **mcp.RequestExtra
@@ -41,6 +41,8 @@ func ServeStdio(ctx context.Context, o Options, token string, t mcp.Transport) e
 			case *mcp.ListResourcesRequest:
 				extra = &r.Extra
 			case *mcp.ListResourceTemplatesRequest:
+				extra = &r.Extra
+			case *mcp.SubscriptionsListenRequest:
 				extra = &r.Extra
 			}
 			if extra != nil {
@@ -76,6 +78,14 @@ func stdioAuth(o Options, token string) func(context.Context) (*mcpauth.TokenInf
 		}
 		// The org's MCP policy applies (authz.Decide); the audit names the stdio credential.
 		p.Via, p.Cred.Type = authz.ViaMCP, authz.CredStdio
-		return &mcpauth.TokenInfo{UserID: strconv.FormatInt(p.Cred.ID, 10), Extra: map[string]any{principalKey: principalWithRequest(ctx, p)}}, nil // a new request id per call
+		reauth := func(ctx context.Context) (authz.Principal, error) { // subscriptions/listen streams (subscriptions.go)
+			ti, err := stdioAuth(o, token)(ctx)
+			if err != nil {
+				return authz.Principal{}, err
+			}
+			q, _ := tokenPrincipal(ti)
+			return q, nil
+		}
+		return &mcpauth.TokenInfo{UserID: strconv.FormatInt(p.Cred.ID, 10), Extra: map[string]any{principalKey: principalWithRequest(ctx, p), reauthKey: reauth}}, nil // a new request id per call
 	}
 }

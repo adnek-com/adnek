@@ -96,6 +96,9 @@ type Org struct {
 type Writer struct {
 	Store Store
 	Log   *slog.Logger
+	// Changed, if set, is told of every stored successful event (internal/app: MCP resource subscriptions learn of
+	// state changes from it). It must not block.
+	Changed func(Event)
 }
 
 // Write stores e. A failure is logged, not returned: the audited action already happened, and an audit outage must
@@ -116,5 +119,7 @@ func (w *Writer) Write(ctx context.Context, e Event) {
 			log = slog.Default()
 		}
 		log.ErrorContext(ctx, "audit write failed", "action", e.Action, "err", err)
+	} else if w.Changed != nil && e.Outcome == Success {
+		w.Changed(e)
 	}
 }

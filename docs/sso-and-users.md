@@ -228,6 +228,7 @@ held via an org role apply to all websites and apps of the org; via a role for a
 | `security:manage` | org | ✓ | – | – | – | – | – | – | – | – | – | MFA enforcement, session policy, SSO, domains, token policy |
 | `members:read` | org | ✓ | ✓ | – | – | – | ✓ | – | – | – | – | Member list with roles |
 | `members:manage` | org | ✓ | ✓ | – | – | – | – | – | – | – | – | Invite, change role, grants on websites and apps, remove (never above own role) |
+| `members:invite` | org | ✓ | ✓ | – | – | – | – | – | – | – | – | Ask for an invitation over MCP (`invite_member`); a person with `members:manage` approves it in adnek, which then sends the email. Implied by `members:manage` |
 | `service_accounts:manage` | org | ✓ | ✓ | – | – | – | – | – | – | – | – | Create service accounts and their tokens |
 | `tokens:manage` | org | ✓ | ✓ | – | – | – | – | – | – | – | – | See and revoke all tokens and OAuth grants of the org |
 | `audit:read` | org | ✓ | ✓ | – | – | – | – | – | – | – | – | Audit log |

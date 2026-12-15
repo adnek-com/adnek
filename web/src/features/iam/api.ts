@@ -294,6 +294,7 @@ export const PERMISSION_LABELS: Record<string, string> = {
   'security:manage': t('Change security policies (two-step verification, sessions, tokens)'),
   'members:read': t('See members and their roles'),
   'members:manage': t('Invite, change and remove members'),
+  'members:invite': t('Ask for members to be invited, after an approval in adnek'),
   'service_accounts:manage': t('Create service accounts and their tokens'),
   'tokens:manage': t('See and revoke every token of the organization'),
   'audit:read': t('Read the audit log'),
@@ -379,6 +380,11 @@ export const TOKEN_SCOPES = [
     description: t('Tracking settings and exclusions.'),
   },
   { scope: 'members:read', label: t('Read members'), description: t('Members and their roles.') },
+  {
+    scope: 'members:invite',
+    label: t('Ask to invite members'),
+    description: t('Over MCP only: a person approves each invitation in adnek.'),
+  },
   // Service tokens only: the API refuses embed:mint on personal tokens.
   {
     scope: 'embed:mint',

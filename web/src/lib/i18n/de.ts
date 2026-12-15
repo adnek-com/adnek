@@ -407,6 +407,11 @@ export const de: Catalog = {
   'Manage websites and apps': 'Websites und Apps verwalten',
   'Tracking settings and exclusions.': 'Tracking-Einstellungen und Ausschlüsse.',
   'Read members': 'Mitglieder lesen',
+  'Ask to invite members': 'Einladungen anfragen',
+  'Over MCP only: a person approves each invitation in adnek.':
+    'Nur über MCP: Jede Einladung gibt eine Person in adnek frei.',
+  'Ask for members to be invited, after an approval in adnek':
+    'Einladungen von Mitgliedern anfragen, nach einer Freigabe in adnek',
   'Members and their roles.': 'Mitglieder und ihre Rollen.',
   'Try again in a few minutes.': 'In ein paar Minuten erneut versuchen.',
   'Try again in {s} seconds.': 'In {s} Sekunden erneut versuchen.',
@@ -985,6 +990,9 @@ export const de: Catalog = {
   'Alerts, scheduled reports and webhooks send data out.':
     'Alerts, geplante Berichte und Webhooks senden Daten nach außen.',
   'Organization state': 'Org-Zustand',
+  'Invite members': 'Mitglieder einladen',
+  'Ask for people to be invited, always after an approval in adnek, which then sends the email.':
+    'Einladungen anfragen, immer erst nach einer Freigabe in adnek, das dann die E-Mail sendet.',
   'Keep from AI clients': 'Von KI-Clients fernhalten',
   'These data stay out of every MCP connection, even reports that include them. API tokens can keep more out.':
     'Diese Daten bleiben aus jeder MCP-Verbindung heraus, auch aus Berichten, die sie enthalten. API-Tokens können weitere fernhalten.',
@@ -4780,6 +4788,11 @@ export const de: Catalog = {
   'tracking settings of': 'Tracking-Einstellungen von',
   'tracking settings': 'Tracking-Einstellungen',
   'ingest token': 'Ingest-Token',
+  invitation: 'Einladung',
+  'Approving invites this person in your name: adnek emails the invitation now, and they join with the role shown once they accept. The requester never sees the invitation link.':
+    'Mit der Freigabe lädst du diese Person ein: adnek sendet die Einladung jetzt per E-Mail, und sie tritt nach dem Annehmen mit der gezeigten Rolle bei. Wer angefragt hat, sieht den Einladungslink nie.',
+  'It invites someone: you’ll confirm it’s you first.':
+    'Sie lädt jemanden ein: Du bestätigst zuerst, dass du es bist.',
   'Approving creates a service token that can only send events (ingest:write) to this website or app, on the service account “Server-side tracking” (created if missing). Its secret is shown once, here.':
     'Die Freigabe erstellt ein Service-Token, das nur Events (ingest:write) an diese Website oder App senden kann, im Service-Account „Server-side tracking“ (wird bei Bedarf angelegt). Sein Secret wird einmal angezeigt, hier.',
   'It creates a secret: you’ll confirm it’s you first.':

@@ -263,7 +263,8 @@ ingress:
   enabled: false
   className: ""
   # Bound slow clients at the edge too (adnek itself cuts header/body reads after ADNEK_HTTP_READ_TIMEOUT, 15s),
-  # but keep the upstream read timeout long for the SSE stream /api/v1/sites/{id}/live (10 min). ingress-nginx:
+  # but keep the upstream read timeout long for the SSE streams: /api/v1/sites/{id}/live (10 min) and MCP
+  # subscriptions/listen on /mcp (keep-alive every 30 s, open up to 30 min idle; docs/api-and-mcp.md). ingress-nginx:
   # set client-header-timeout: "10" and client-body-timeout: "15" in the controller ConfigMap, and here
   #   nginx.ingress.kubernetes.io/proxy-read-timeout: "660"
   annotations: {}

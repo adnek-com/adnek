@@ -13,7 +13,8 @@
 	}
 	servers {
 		# trusted_proxies static 203.0.113.10/32
-		# Cut slow clients (slowloris) before they reach adnek. No write/idle timeout: SSE (/live) streams for minutes.
+		# Cut slow clients (slowloris) before they reach adnek. No write/idle timeout: SSE streams (/live, MCP
+		# subscriptions/listen on /mcp) stay open for minutes.
 		timeouts {
 			read_header 10s
 			read_body 15s

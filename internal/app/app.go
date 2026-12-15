@@ -11,6 +11,7 @@ import (
 	"os"
 	"time"
 
+	"github.com/nats-io/nats.go"
 	"golang.org/x/sync/errgroup"
 
 	"github.com/adnek-com/adnek/internal/api"
@@ -210,6 +211,7 @@ func Run(ctx context.Context, cfg config.Config, version string) error {
 		exportJob    *export.Job         // daily raw data export to each org's bucket (worker role, one pod via advisory lock)
 		fxJob        *fx.Job             // exchange rates of the ingest worker (worker role, downloaded on one pod via advisory lock)
 	)
+	var stateNATS *nats.Conn // the queue's connection, also for MCP resource subscriptions (state changes)
 	if n.queue {
 		url, storeDir := cfg.NATSURL, ""
 		if url == "" {
@@ -232,6 +234,7 @@ func Run(ctx context.Context, cfg config.Config, version string) error {
 			return err
 		}
 		defer nc.Close() // deferred after shutdown, so it runs before the embedded server stops
+		stateNATS = nc
 		srv.AddReadinessCheck("nats", func(context.Context) error {
 			if !nc.IsConnected() {
 				return fmt.Errorf("nats %s", nc.Status())
@@ -330,6 +333,21 @@ func Run(ctx context.Context, cfg config.Config, version string) error {
 		if err != nil {
 			return err
 		}
+		// Audited state changes reach the MCP resource subscriptions of every replica (mcpserver subscriptions.go).
+		if stateNATS == nil && cfg.NATSURL != "" { // api or mcp pods without the queue roles
+			nc, _, err := queue.Connect(cfg.NATSURL, log)
+			if err != nil {
+				return err
+			}
+			defer nc.Close()
+			stateNATS = nc
+		}
+		changes := queue.NewStateChanges(stateNATS, log)
+		id.audit.Changed = func(e audit.Event) {
+			if mcpserver.ChangesState(e.Action) {
+				changes.Publish(e.OrgID, e.SiteID, e.Action)
+			}
+		}
 		auditJob = id.job
 		// One realtime snapshot per site per 4 s, shared by REST, /live streams (5 s ticks) and MCP.
 		rt := semantic.NewRealtimeCache(lim.Realtime(eng.Realtime), 4*time.Second)
@@ -407,6 +425,7 @@ func Run(ctx context.Context, cfg config.Config, version string) error {
 				return err
 			}
 			o.OAuth = challenger
+			o.Changes = changes
 			mux.Handle("/mcp", mcpserver.Handler(o))
 			mux.Handle("/mcp/readonly", mcpserver.ReadOnlyHandler(o)) // read tools only, same tokens
 			mux.Handle("/mcp/embed", mcpserver.EmbedHandler(o))       // embed tokens (adke_) only

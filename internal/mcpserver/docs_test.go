@@ -16,7 +16,7 @@ import (
 // fullOptions sets every dependency, so every tool of the registry is offered.
 func fullOptions() Options {
 	o, _ := withWrites(Options{
-		Sites: fakeSites{1: {{ID: 1, OrgID: 1}}}, Engine: &fakeEngine{},
+		Sites: fakeSites{1: {{ID: 1, OrgID: 1}}}, Engine: &fakeEngine{}, InviteMail: true,
 		Realtime: struct{ RealtimeSource }{}, Goals: struct{ GoalStore }{}, Dimensions: struct{ DimensionStore }{},
 		Segments: struct{ SegmentStore }{}, Funnels: struct{ FunnelStore }{}, Explore: &fakeExplore{},
 		Transitions: func(context.Context, uint32, uint32, semantic.TransitionsQuery) (*semantic.Transitions, error) {
@@ -74,7 +74,7 @@ func listTools(t *testing.T, o Options) []*mcp.Tool {
 	t.Helper()
 	// In memory, without a principal: tools/list is not filtered by role (filterTools).
 	st, ct := mcp.NewInMemoryTransports()
-	if _, err := newServer(o).Connect(t.Context(), st, nil); err != nil {
+	if _, err := newServer(o, false).Connect(t.Context(), st, nil); err != nil {
 		t.Fatal(err)
 	}
 	cs, err := mcp.NewClient(&mcp.Implementation{Name: "test", Version: "1"}, nil).Connect(t.Context(), ct, nil)

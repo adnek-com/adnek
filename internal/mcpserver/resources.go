@@ -24,9 +24,7 @@ import (
 // limits; max_range_days through the handler's clamps), the tool's untrusted paths cleaned and marked, one
 // mcp.tool_called entry per read (target_type mcp_resource). Results are cacheScope private with a short ttlMs.
 // /mcp, /mcp/readonly and stdio serve them, /mcp/embed does not.
-// ponytail: no subscriptions (subscriptions/listen is P4): it needs ServerOptions.SubscribeHandler and
-// UnsubscribeHandler that authorize each URI like a read, a change feed across replicas (NATS) that calls
-// Server.ResourceUpdated, and long-lived POST streams through the proxy; until then clients re-read after ttlMs.
+// Clients either re-read after ttlMs or subscribe (subscriptions.go).
 
 // resourceSpec is one resource (or resource template) and the read tool it mirrors.
 type resourceSpec struct {
@@ -117,10 +115,7 @@ func (t tools) readResource(ctx context.Context, req *mcp.ReadResourceRequest) (
 	}
 	start := time.Now()
 	ctx, _ = semantic.WithCost(ctx) // what the read's ClickHouse queries read, for the audit entry
-	err = offered(p, s)             // toolsets, data classes, write mode
-	if err == nil {
-		err = t.permitted(ctx, p, s.Perm)
-	}
+	_, _, _, err = t.authorizeResource(ctx, p, uri)
 	if err == nil {
 		err = limits.take(p, 0, time.Now()) // per_min, per_day: a read counts like a tools/call
 	}
@@ -161,6 +156,23 @@ func (t tools) readResource(ctx context.Context, req *mcp.ReadResourceRequest) (
 	}
 	res.Contents = []*mcp.ResourceContents{c}
 	return res, nil
+}
+
+// authorizeResource resolves uri and checks what every read and subscription of it needs: the mirrored tool offered to
+// p (toolsets, data classes, write mode) and permitted on its org or one of its sites. The tool's handler (reads) or
+// authorizeSubscription checks the exact site.
+func (t tools) authorizeResource(ctx context.Context, p authz.Principal, uri string) (*resourceSpec, *ToolSpec, json.RawMessage, error) {
+	r, s, args := resourceFor(uri)
+	if r == nil {
+		return nil, nil, nil, mcp.ResourceNotFoundError(uri)
+	}
+	if err := offered(p, s); err != nil {
+		return nil, nil, nil, err
+	}
+	if err := t.permitted(ctx, p, s.Perm); err != nil {
+		return nil, nil, nil, err
+	}
+	return r, s, args, nil
 }
 
 // permitted is nil when p's role, scopes and the org's MCP policy allow perm on its org or on one of its sites (the

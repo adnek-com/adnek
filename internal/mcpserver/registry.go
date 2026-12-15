@@ -529,6 +529,11 @@ var registry = []*ToolSpec{
 		Class: ClassAggregate, Toolset: ToolsetConfig, Tier: T2, Annotations: sendsOut, Phase: "P3",
 		Trusted: writeResultTrusted, Untrusted: writeResultUntrusted,
 		Offered: writable, bind: bindWrite(planSendTest)},
+	// P4 (invite.go): the one IAM write, always an approval; adnek invites as the approver and sends the email.
+	{Name: "invite_member", Title: "Ask to invite a member", Description: inviteMemberDescription, Perm: authz.MembersInvite,
+		Class: ClassAggregate, Toolset: ToolsetState, Tier: T2, Annotations: sendsOut, Phase: "P4",
+		Trusted: writeResultTrusted, Untrusted: writeResultUntrusted, single: true,
+		Offered: func(o Options) bool { return writable(o) && o.InviteMail }, bind: bindWrite(planInvite)},
 	{Name: "list_members", Title: "List members", Description: listMembersDescription, Perm: authz.MembersRead,
 		Class: ClassAggregate, Toolset: ToolsetState, Annotations: readOnly, Phase: "P2",
 		Untrusted: []string{"name"}, Trusted: []string{"email", "role", "sites.role"},

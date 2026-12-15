@@ -1,6 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto'
 import { type APIRequestContext, expect, test } from '@playwright/test'
-import { apiLogin, createPat, createSite, orgId, run, track } from '../lib/helpers'
+import { apiLogin, call, createPat, createSite, orgId, run, track } from '../lib/helpers'
 import { baseURL, cli, external } from '../lib/stack'
 
 // Scenario 6: MCP over Streamable HTTP (JSON-RPC). A personal token: initialize, tools/list, query, scoped to
@@ -190,4 +190,62 @@ test('MCP OAuth: discovery, dynamic registration, PKCE, consent in the browser, 
     data: { jsonrpc: '2.0', id: 1, method: 'tools/list' },
   })
   expect(after.status()).toBe(401)
+})
+
+// P4: the skills over the Skills extension, and a subscriptions/listen stream that hears of a settings change.
+test('MCP skills and resource subscriptions', async ({ page, request }) => {
+  await apiLogin(page)
+  const site = await createSite(page, `MCP sub ${run}`, `mcp-sub-${run}.e2e.test`)
+  const token = await createPat(page, await orgId(page))
+
+  const skills = (await rpc(request, token, 'skills/list')).skills.map((s: { uri: string }) => s.uri)
+  expect(skills).toEqual(
+    expect.arrayContaining(['skill://integrate-adnek/SKILL.md', 'skill://weekly-review/SKILL.md', 'skill://investigate-drop/SKILL.md']),
+  )
+
+  const abort = new AbortController()
+  const res = await fetch(`${baseURL}/mcp`, {
+    method: 'POST',
+    signal: abort.signal,
+    headers: {
+      Authorization: `Bearer ${token}`,
+      Accept: 'application/json, text/event-stream',
+      'Content-Type': 'application/json',
+      'MCP-Protocol-Version': '2026-07-28',
+      'Mcp-Method': 'subscriptions/listen',
+    },
+    body: JSON.stringify({
+      jsonrpc: '2.0',
+      id: 7,
+      method: 'subscriptions/listen',
+      params: {
+        _meta: {
+          'io.modelcontextprotocol/protocolVersion': '2026-07-28',
+          'io.modelcontextprotocol/clientInfo': { name: 'adnek-e2e', version: '1' },
+          'io.modelcontextprotocol/clientCapabilities': {},
+        },
+        notifications: { resourceSubscriptions: [`adnek://sites/${site}/state`] },
+      },
+    }),
+  })
+  expect(res.status).toBe(200)
+  const reader = (res.body as ReadableStream<Uint8Array>).getReader()
+  let seen = ''
+  const until = async (want: string) => {
+    const deadline = Date.now() + 15_000
+    while (!seen.includes(want)) {
+      expect(Date.now() < deadline, `waiting for ${want}; got ${seen}`).toBe(true)
+      const { value, done } = await reader.read()
+      expect(done, `stream ended; got ${seen}`).toBe(false)
+      seen += new TextDecoder().decode(value)
+    }
+  }
+  try {
+    await until('notifications/subscriptions/acknowledged')
+    await call(page, 'PATCH', `/api/v1/sites/${site}`, { name: `MCP sub renamed ${run}` })
+    await until('notifications/resources/updated')
+    expect(seen).toContain(`adnek://sites/${site}/state`)
+  } finally {
+    abort.abort()
+  }
 })

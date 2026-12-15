@@ -85,6 +85,7 @@ func replanOptions(db *postgres.DB, svc *iam.Service) mcpserver.Options {
 func (h *harness) mcpServer() string {
 	o := replanOptions(h.db, h.svc)
 	o.Auth, o.Audit, o.Writes, o.Approvals = auth.New(h.svc, nil), &audit.Writer{Store: h.db}, h.db, h.db
+	o.InviteMail = true // the harness sends mail (fakeMail): invite_member
 	srv := httptest.NewServer(mcpserver.Handler(o))
 	h.t.Cleanup(srv.Close)
 	return srv.URL

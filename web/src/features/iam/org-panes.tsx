@@ -2412,6 +2412,7 @@ const MCP_AREAS = [
   { id: 'delete', perms: ['sites:delete'] },
   { id: 'alerts', perms: ['alerts:write'] },
   { id: 'org', perms: ['members:read', 'audit:read'] },
+  { id: 'invite', perms: ['members:invite'] },
 ] as const
 const MCP_ORDER: string[] = MCP_AREAS.flatMap((a) => a.perms)
 
@@ -2441,6 +2442,12 @@ function McpCeiling({
     ],
     alerts: [t('Alerts & webhooks'), t('Alerts, scheduled reports and webhooks send data out.')],
     org: [t('Organization state'), t('Members and the audit log.')],
+    invite: [
+      t('Invite members'),
+      t(
+        'Ask for people to be invited, always after an approval in adnek, which then sends the email.',
+      ),
+    ],
   }
   const has = (p: string) =>
     value.includes(p) || (p === 'stats:read' && value.includes('visits:read'))

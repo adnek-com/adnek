@@ -43,9 +43,10 @@ func TestRegistry(t *testing.T) {
 		}
 		a := s.Annotations
 		// Only alerts, scheduled reports and webhooks reach outside this adnek instance, and only after a person's approval
-		// (concept §3 principle 4): open world means tier T2 with alerts:write, or a tool whose changes may be such
+		// (concept §3 principle 4), and invite_member, whose email adnek sends after an approval: open world means tier T2
+		// with alerts:write or members:invite, or a tool whose changes may be such
 		// (apply_config_plan's steps, propose's changes); the annotations are static, so those say open world too.
-		outbound := s.Tier == T2 && s.Perm == authz.AlertsWrite && s.write()
+		outbound := s.Tier == T2 && (s.Perm == authz.AlertsWrite || s.Perm == authz.MembersInvite) && s.write()
 		carries := s.Name == "apply_config_plan" || s.Name == "propose"
 		if a.OpenWorldHint == nil || *a.OpenWorldHint && !outbound && !carries || carries && !*a.OpenWorldHint {
 			t.Errorf("%s: openWorldHint %v with tier %d and %s", s.Name, a.OpenWorldHint != nil && *a.OpenWorldHint, s.Tier, s.Perm)

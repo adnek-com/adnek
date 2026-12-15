@@ -249,6 +249,7 @@ const objectLabel: Record<string, string> = {
   privacy: t('privacy settings of'),
   tracking: t('tracking settings of'),
   ingest_token: t('ingest token'),
+  invitation: t('invitation'),
 }
 
 /** Objects whose diff title reads on into the label, as headings without one. */
@@ -260,6 +261,9 @@ const headingObject: Record<string, string> = {
 
 /** The tool whose approval creates an ingest token; its secret comes back once, in the approve answer. */
 const INGEST_TOKEN_TOOL = 'request_ingest_token'
+
+/** The tool whose approval invites someone: adnek sends the email only then, in the approver's name. */
+const INVITE_TOOL = 'invite_member'
 
 /** adnek's own diff of one change. */
 function ChangeDiff({ change }: { change: ApprovalChange }) {
@@ -277,6 +281,17 @@ function ChangeDiff({ change }: { change: ApprovalChange }) {
             { head: t('Before'), v: (f) => f.before, muted: true },
             { head: t('After'), v: (f) => f.after },
           ]
+  // What approving does beyond the diff, in adnek's words.
+  const note =
+    change.tool === INGEST_TOKEN_TOOL
+      ? t(
+          'Approving creates a service token that can only send events (ingest:write) to this website or app, on the service account “Server-side tracking” (created if missing). Its secret is shown once, here.',
+        )
+      : change.tool === INVITE_TOOL
+        ? t(
+            'Approving invites this person in your name: adnek emails the invitation now, and they join with the role shown once they accept. The requester never sees the invitation link.',
+          )
+        : undefined
   return (
     <div className="overflow-clip rounded-lg border bg-card">
       <div className="flex min-h-11 items-center gap-2 border-b px-(--card-p) py-2">
@@ -284,16 +299,14 @@ function ChangeDiff({ change }: { change: ApprovalChange }) {
         {change.destructive && <Badge variant="danger">{t('Deletes')}</Badge>}
         <code className="font-mono text-callout text-fg-muted">{change.tool}</code>
       </div>
-      {change.tool === INGEST_TOKEN_TOOL && (
+      {note && (
         <p
           className={cn(
             'px-(--card-p) py-2 text-callout text-fg-muted',
             d.fields.length > 0 && 'border-b',
           )}
         >
-          {t(
-            'Approving creates a service token that can only send events (ingest:write) to this website or app, on the service account “Server-side tracking” (created if missing). Its secret is shown once, here.',
-          )}
+          {note}
         </p>
       )}
       {d.fields.length > 0 && (
@@ -495,7 +508,9 @@ export function ApprovalPage({ id }: { id: string }) {
             <p className="text-callout text-fg-muted">
               {a.destructive
                 ? t('It deletes something: you’ll confirm it’s you first.')
-                : t('It creates a secret: you’ll confirm it’s you first.')}
+                : a.changes.some((c) => c.tool === INVITE_TOOL)
+                  ? t('It invites someone: you’ll confirm it’s you first.')
+                  : t('It creates a secret: you’ll confirm it’s you first.')}
             </p>
           )}
         </Aside>

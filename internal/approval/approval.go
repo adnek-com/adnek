@@ -95,6 +95,9 @@ type Change struct {
 	// SiteIDs are the sites of a change on several sites (scheduled reports): Perm is checked on each of them, as the
 	// REST API does, instead of on the org.
 	SiteIDs []uint32 `json:"site_ids,omitempty"`
+	// Invite (invite_member) runs no request either: approving invites as the approver, who needs members:manage and a
+	// fresh sign-in, and adnek emails the invitation only then. The client never sees the invitation link.
+	Invite *Invite `json:"invite,omitempty"`
 }
 
 // TestSendTool is the write tool whose answer lists deliveries (NarrowResult).
@@ -131,6 +134,26 @@ func NarrowResult(tool string, v any) any {
 	return map[string]any{"deliveries": out}
 }
 
+// Invite is an invitation a client asked for (MCP concept §11 P4, the one IAM write over MCP): the org role, at most
+// admin, and optional site roles.
+type Invite struct {
+	Email string        `json:"email"`
+	Role  authz.OrgRole `json:"role"`
+	Sites []InviteSite  `json:"sites,omitempty"`
+}
+
+// InviteSite is a site role of an Invite.
+type InviteSite struct {
+	SiteID uint32         `json:"site_id"`
+	Role   authz.SiteRole `json:"role"`
+}
+
+// InviteRoleOK reports whether actor (an org role) may ask for or approve an invitation with role: only roles actor
+// could assign itself and an admin could assign, so never owner or billing (MCP concept §11 P4: at most admin).
+func InviteRoleOK(actor, role authz.OrgRole) bool {
+	return authz.CanAssign(actor, role) && authz.CanAssign(authz.RoleAdmin, role)
+}
+
 // IngestToken is a server-side tracking token a client asked for: a service token with only ingest:write on SiteID.
 type IngestToken struct {
 	SiteID uint32 `json:"site_id"`
@@ -140,10 +163,10 @@ type IngestToken struct {
 // IngestTokenEnv is the environment variable the client's code reads the ingest token from (.env).
 const IngestTokenEnv = "ADNEK_INGEST_TOKEN" //nolint:gosec // G101: the name of a variable, not a credential
 
-// StepUp reports whether approving a needs a fresh sign-in: it deletes something or creates a secret.
+// StepUp reports whether approving a needs a fresh sign-in: it deletes something, creates a secret or invites someone.
 func (a Approval) StepUp() bool {
 	for _, c := range a.Changes {
-		if c.IngestToken != nil {
+		if c.IngestToken != nil || c.Invite != nil {
 			return true
 		}
 	}

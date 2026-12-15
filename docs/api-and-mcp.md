@@ -163,14 +163,14 @@ fresh sign-in, and is audited as `policy.changed`.
   tick in the UI adds permissions: Reports `stats:read` (the default), Visitor data `visits:read`, Configuration
   `config:write` (goals, funnels, segments, dashboards, annotations, error group states), Set up websites
   `sites:create` and `sites:manage`, Delete websites `sites:delete`, Alerts & webhooks `alerts:write`, Organization
-  state `members:read` and `audit:read` (`create_site` uses `sites:create`, the site, privacy and tracking settings
-  `sites:manage`, `delete_site` `sites:delete`, the alert, report and webhook tools `alerts:write`, `list_members` and
-  `list_audit_events` the organization state). A tool
+  state `members:read` and `audit:read`, Invite members `members:invite` (`create_site` uses `sites:create`, the site,
+  privacy and tracking settings `sites:manage`, `delete_site` `sites:delete`, the alert, report and webhook tools
+  `alerts:write`, `list_members` and `list_audit_events` the organization state, `invite_member` `members:invite`). A tool
   whose permission the ceiling does not cover is not listed and answers a policy error; the OAuth consent screen offers
   only scopes inside it. OAuth connections of `/mcp` can be granted `sites:create`, `sites:manage`, `sites:delete`, `alerts:write`,
-  `members:read` and `audit:read` (never for `/api/v1`); the consent screen leaves them unticked, so a client usually
+  `members:read`, `members:invite` and `audit:read` (never for `/api/v1`); the consent screen leaves them unticked, so a client usually
   gets them by a step-up when it first calls such a tool. The ceiling only narrows: the role and the token's scopes
-  still apply. It takes these nine permissions only; any other answers `422`. A `PUT` without `mcp_scope_ceiling`
+  still apply. It takes these ten permissions only; any other answers `422`. A `PUT` without `mcp_scope_ceiling`
   leaves it unchanged.
 - **Keep from AI clients** (`mcp_deny_classes`, default none): data classes no MCP connection may read, see *Data
   classes* below. The UI offers Commerce data (`commerce`) and Error texts (`error_text`); visitor data is the
@@ -318,6 +318,16 @@ a person in adnek: the tools link the settings pages (`settings_url`).
 `explain_change` and annotations) and `setup_goals_from_site` (`suggest_goals` against the existing goals; a person
 creates the goals).
 
+**Skills.** adnek's workflows also ship as [Agent Skills](../skills/), one folder with a `SKILL.md` each:
+[`integrate-adnek`](../skills/integrate-adnek/SKILL.md) (find or add the site, `get_tracking_setup`, `verify_install`,
+then goals with `apply_config_plan`), [`weekly-review`](../skills/weekly-review/SKILL.md) and
+[`investigate-drop`](../skills/investigate-drop/SKILL.md). Copy a folder into your agent's skills directory (for Claude
+Code `.claude/skills/`), or let the client load them from adnek: `/mcp` and `/mcp/readonly` serve them over the Skills
+extension (`io.modelcontextprotocol/skills`, declared in `server/discover`): `skills/list` lists each skill with its
+frontmatter and a manifest (URI, SHA-256 digest and size of each file), `skills/get` returns one by URI, and
+`resources/read` of `skill://<name>/SKILL.md` returns the file. Skills only describe tool calls; each tool still checks
+the connection's permissions. `adnek mcp --stdio` does not declare the extension: load the folders from disk there.
+
 **Resources.** Clients that attach context (rather than call tools) can read the state as MCP resources:
 
 | Resource | Content | Same as | Fresh for |
@@ -332,8 +342,41 @@ policy), the same restrictions of the connection (toolsets, denied data classes,
 the connection may read; an OAuth client without the scope gets the same `insufficient_scope` step-up as for the tool.
 Every read carries `cacheScope: "private"` (only this connection's client may cache it) and `ttlMs` (the "fresh for"
 above); lists of tools and resources are private too, as they depend on the connection. `/mcp`, `/mcp/readonly` and
-`adnek mcp --stdio` offer them, `/mcp/embed` does not. Change notifications (`subscriptions/listen`) are not offered
-yet: read again after `ttlMs`.
+`adnek mcp --stdio` offer them, `/mcp/embed` does not.
+
+**Change notifications.** Instead of reading again after `ttlMs`, a client on protocol `2026-07-28` can open a
+`subscriptions/listen` stream with the resource URIs it wants to follow:
+
+```json
+{"jsonrpc": "2.0", "id": 7, "method": "subscriptions/listen",
+ "params": {"notifications": {"resourceSubscriptions": ["adnek://org/state", "adnek://sites/1/state"]}}}
+```
+
+The answer is a long-lived response stream (Server-Sent Events on the `POST`): first
+`notifications/subscriptions/acknowledged`, then `notifications/resources/updated` with the URI whenever that state
+changes, each tagged with the subscription id; read the resource again to get the new state. adnek authorizes every URI
+exactly like a read of it (permission, restrictions, the exact website or app) and writes one `mcp.tool_called` entry
+per URI with `details.subscribe`; one URI the connection may not read refuses the whole request. What counts as a
+change: an audited change of a site's settings, keys, privacy or tracking settings, of goals, funnels, segments,
+dashboards, calculated metrics, custom dimensions, channel rules, alerts or webhooks, of members or the MCP policy
+(`adnek://catalog` only for calculated metrics, channel rules, custom dimensions and goals), on any replica; and a change
+of a site's tracking health (status `receiving`/`quiet`/`no_data`, or events dropped in the last hour starting or
+stopping), checked once a minute. Changes within two seconds arrive as one notification per URI. Limits:
+
+- at most 20 subscribed URIs per connection on each server process (a stream without any counts as one);
+- every minute the stream checks the connection again: a revoked or expired token, a suspended agent, MCP turned
+  off, or a URI the connection may no longer read ends the stream; so do 30 minutes without a notification. adnek ends
+  it with the listen request's result (a graceful close): open a new stream, with a fresh token if it expired;
+- `resources/subscribe` of earlier protocol versions is refused: a stateless server has no session to notify;
+- tool, prompt and resource lists never change while adnek runs, so `toolsListChanged`, `promptsListChanged` and
+  `resourcesListChanged` are not acknowledged.
+
+The stream sends a keep-alive comment every 30 seconds. Behind a proxy, allow idle reads longer than that and do not
+buffer `text/event-stream` responses: the Caddy configuration of the compose deployment sets no write or idle timeout,
+and the Helm chart recommends `nginx.ingress.kubernetes.io/proxy-read-timeout: "660"` (both already hold for the live
+view's stream). Several replicas share changes over NATS (`adnek.state.<org>.<site>`, core NATS, no stored messages):
+API and MCP pods connect to `ADNEK_NATS_URL` for it; without NATS a process notifies only of its own changes.
+
 **Claude Desktop** (`claude_desktop_config.json`; Desktop launches local commands, `mcp-remote` bridges to HTTP):
 
 ```json
@@ -468,7 +511,7 @@ group, for example); anything else is refused. How a call is released is its **t
 |---|---|---|
 | T0 | notes, private items (segments, dashboards, saved reports), proposals, error group states | runs at once |
 | T1 | reversible changes inside adnek (`save_goal`, `save_funnel`, `save_calculated_metric`, a shared segment, dashboard or saved report and deleting one, the site settings, tightening privacy with `update_privacy` where it only stores less, `create_publishable_key`, `create_site`) | the first call answers `status: confirmation_required` with a `summary`, adnek's `diff` and a `confirm_token` (valid 10 minutes, for exactly this credential, tool and arguments, once). Ask the user, then repeat the call with `confirm_token`. Clients that support form elicitation (MCP 2026-07-28, multi-round-trip requests) show the confirmation in their own UI instead |
-| T2 | deletions without a soft delete (`delete_goal`, `delete_funnel`, `delete_calculated_metric`), `revoke_publishable_key`, `delete_site` (to the trash), everything that can send data out (alerts, scheduled reports, webhooks and their test sends), changes of data collection (`update_tracking_config`, privacy tightening that drops events, shortening the retention), secrets (`request_ingest_token`), and every T1 change of a connection with `write_mode` `propose` | the call answers `status: approval_pending` with `approval_id` and `approval_url`: a person approves it in adnek. Poll `get_approval` |
+| T2 | deletions without a soft delete (`delete_goal`, `delete_funnel`, `delete_calculated_metric`), `revoke_publishable_key`, `delete_site` (to the trash), everything that can send data out (alerts, scheduled reports, webhooks and their test sends), changes of data collection (`update_tracking_config`, privacy tightening that drops events, shortening the retention), secrets (`request_ingest_token`), invitations (`invite_member`), and every T1 change of a connection with `write_mode` `propose` | the call answers `status: approval_pending` with `approval_id` and `approval_url`: a person approves it in adnek. Poll `get_approval` |
 | T3 | everything without a tool (IAM, security policies, credentials, loosening privacy, new notification channels and recipients, share links, restoring from the trash) | only in the web UI; tools link the page (`settings_url`) |
 
 T1 is an operating brake, not a security boundary: a service account with **write without confirmation** skips it
@@ -681,6 +724,25 @@ webhooks for `order` or `refund` are refused; with `error_text` denied, `new_err
 webhooks; with `visitor` denied, visitor-level dimensions. Approving checks this again. The approval page names every
 destination: members as on `list_notification_targets`, channels by name, kind and host, and shows the whole rule of
 an alert. `get_approval` reports a test send's deliveries with `kind`, `status` and `error` only.
+
+### Inviting members over MCP
+
+Member and access management stays in the web UI, with one exception: `invite_member` asks for someone to be invited
+(`email`, `role`, optional `sites` with a site role each). It never invites by itself:
+
+- it is always T2, also for a connection with `write_mode` `direct` or `write_without_confirmation`: an agent or a
+  person in a chat can only ask. It is not a step of `apply_config_plan` or a change of `propose`;
+- it needs `members:invite` (owners and admins; `members:manage` includes it) and the organization's MCP policy tick
+  Invite members, off by default. The server must send email (SMTP), else the tool is not offered;
+- the role is at most `admin` and at most the role of the one who asks and of the one who approves, so never `owner` or
+  `billing`;
+- the approval page shows adnek's own diff (address, role, site roles). The person who approves needs `members:manage`,
+  a browser session and a fresh sign-in; adnek then invites in their name and emails the invitation, never earlier.
+  The requesting client never sees the invitation link: `get_approval` reports the invitation id, address, role and
+  expiry. The invitation counts towards the 50 invitations per organization per day and is audited as
+  `invitation.created` with `details.via` `mcp_approval`.
+
+There is no tool to change roles, remove members, or create service accounts or tokens.
 
 ### Connecting autonomous agents
 

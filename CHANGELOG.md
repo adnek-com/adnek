@@ -17,6 +17,22 @@ breaking changes; they are listed under **Changed** or **Removed** with what to 
   (`tasks/get`, `tasks/cancel`), others a `report_id` for `get_export`, both bound to the credential for 30 minutes.
   Hosts that support MCP Apps show `render_chart` and `query` results in the interactive chart app `ui://adnek/chart`
   (strict CSP, no network access; refreshes through the host's MCP connection).
+- **MCP resource subscriptions** ([docs/api-and-mcp.md](docs/api-and-mcp.md#mcp-connect-claude-chatgpt-and-other-ai-clients)).
+  Clients on MCP 2026-07-28 can open a `subscriptions/listen` stream for `adnek://org/state`, `adnek://sites/{id}/state`
+  and `adnek://catalog` and get `notifications/resources/updated` when an audited change of settings, configuration,
+  members or the MCP policy happens on any replica (shared over NATS, `adnek.state.<org>.<site>`), or when a site's
+  tracking health changes (checked once a minute). Every URI is authorized and audited like a read; the stream ends
+  when the token is revoked or expires, the agent is suspended, MCP is turned off or after 30 idle minutes; at most 20
+  subscriptions per connection and server process. API and MCP pods now connect to `ADNEK_NATS_URL` for it.
+- **Agent Skills** in [skills/](skills/): `integrate-adnek`, `weekly-review` and `investigate-drop` as skill folders for
+  agents that load skills from disk, also served on `/mcp` over the Skills extension (`skills/list`, `skills/get`,
+  `skill://` resources).
+- **`invite_member` over MCP**, the one IAM write: it only asks. Always an approval (T2, also for agents with direct
+  writes); needs the new permission `members:invite` (owners and admins, included in `members:manage`, grantable to
+  OAuth clients of `/mcp`) and the MCP policy tick *Invite members* (off by default); the role is at most admin and at
+  most the requester's and approver's. The approver needs `members:manage` and a fresh sign-in; adnek then invites in
+  their name and emails the invitation, never earlier; the client never sees the link. Offered only when the server
+  sends email.
 - **Data collection, alerts and site deletion over MCP** ([docs/api-and-mcp.md](docs/api-and-mcp.md#data-collection-over-mcp)).
   New MCP tools, each through its REST endpoint with `dry_run`, `client_ref` and its tier: `update_privacy` (tightening
   that only stores less T1; tightening that drops events, such as excluded IPs or user agents, removed allowed hosts,

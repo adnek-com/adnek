@@ -6,6 +6,7 @@
 | `security:manage` | org | ✓ | – | – | – | – | – | – | – | – | – |
 | `members:read` | org | ✓ | ✓ | – | – | – | ✓ | – | – | – | – |
 | `members:manage` | org | ✓ | ✓ | – | – | – | – | – | – | – | – |
+| `members:invite` | org | ✓ | ✓ | – | – | – | – | – | – | – | – |
 | `service_accounts:manage` | org | ✓ | ✓ | – | – | – | – | – | – | – | – |
 | `tokens:manage` | org | ✓ | ✓ | – | – | – | – | – | – | – | – |
 | `audit:read` | org | ✓ | ✓ | – | – | – | – | – | – | – | – |
