@@ -36,6 +36,12 @@ func ServeStdio(ctx context.Context, o Options, token string, t mcp.Transport) e
 				extra = &r.Extra
 			case *mcp.ListToolsRequest:
 				extra = &r.Extra
+			case *mcp.ReadResourceRequest:
+				extra = &r.Extra
+			case *mcp.ListResourcesRequest:
+				extra = &r.Extra
+			case *mcp.ListResourceTemplatesRequest:
+				extra = &r.Extra
 			}
 			if extra != nil {
 				ti, err := auth(ctx)

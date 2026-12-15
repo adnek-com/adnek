@@ -53,7 +53,7 @@ func EmbedHandler(o Options) http.Handler {
 		o.Catalog = semantic.DefaultCatalog()
 	}
 	srv := mcp.NewServer(&mcp.Implementation{Name: "adnek", Title: "adnek Analytics", Version: o.Version},
-		&mcp.ServerOptions{Instructions: embedInstructions})
+		&mcp.ServerOptions{Instructions: embedInstructions, SetCacheable: privateCache}) // tools/list is per token
 	t := tools{o: o, confirmKey: o.ConfirmKey}
 	if t.confirmKey == nil { // query cursors
 		t.confirmKey = []byte(rand.Text()) // ponytail: per process, as in newServer; set ADNEK_SECRET_KEY for replicas

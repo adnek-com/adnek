@@ -116,13 +116,24 @@ type binder struct {
 	in, out reflect.Type
 	add     func(t tools, srv *mcp.Server, s *ToolSpec)
 	plan    planner // write tools (writes.go): plans a change from raw arguments, for propose
+	// read runs a read tool's handler on the raw arguments of req and returns its structured result, for the resources
+	// that mirror the tool (resources.go).
+	read func(t tools, ctx context.Context, req *mcp.CallToolRequest) (any, error)
 }
 
 // bind wraps a handler method: the strings at ToolSpec.Untrusted paths are cleaned and the result is marked untrusted
 // (unless the handler built its own result, as query does, which cleans and marks its columns itself), and the row
 // count reaches the mcp.tool_called audit entry.
 func bind[In, Out any](h func(tools, context.Context, *mcp.CallToolRequest, In) (*mcp.CallToolResult, Out, error)) binder {
-	return binder{in: reflect.TypeFor[In](), out: reflect.TypeFor[Out](), add: func(t tools, srv *mcp.Server, s *ToolSpec) {
+	read := func(t tools, ctx context.Context, req *mcp.CallToolRequest) (any, error) {
+		var in In
+		if err := json.Unmarshal(req.Params.Arguments, &in); err != nil {
+			return nil, err
+		}
+		_, out, err := h(t, ctx, req, in)
+		return out, err
+	}
+	return binder{in: reflect.TypeFor[In](), out: reflect.TypeFor[Out](), read: read, add: func(t tools, srv *mcp.Server, s *ToolSpec) {
 		ann := s.Annotations
 		tool := &mcp.Tool{Name: s.Name, Title: s.Title, Description: s.Description, Annotations: &ann}
 		mcp.AddTool(srv, tool, func(ctx context.Context, req *mcp.CallToolRequest, in In) (*mcp.CallToolResult, Out, error) {

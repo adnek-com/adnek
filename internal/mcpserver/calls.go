@@ -126,9 +126,18 @@ func (t tools) auditCalls(next mcp.MethodHandler) mcp.MethodHandler {
 
 // toolCalled writes one mcp.tool_called entry; calls without a principal (none reach a tool) are not logged.
 func (t tools) toolCalled(ctx context.Context, ti *mcpauth.TokenInfo, name string, args json.RawMessage, outcome string, rows int, took time.Duration) {
+	if p, e, ok := t.callEvent(ctx, ti, name, args, outcome, rows, took); ok {
+		t.audit(ctx, p, e)
+	}
+}
+
+// callEvent builds the mcp.tool_called entry of a call of tool name; ok is false without a principal or an audit
+// writer.
+func (t tools) callEvent(ctx context.Context, ti *mcpauth.TokenInfo, name string, args json.RawMessage, outcome string, rows int,
+	took time.Duration) (authz.Principal, audit.Event, bool) {
 	p, ok := tokenPrincipal(ti)
 	if !ok || t.o.Audit == nil {
-		return
+		return p, audit.Event{}, false
 	}
 	if len(name) > 64 { // unknown tools are logged too, under a bounded name
 		name = name[:64]
@@ -170,7 +179,7 @@ func (t tools) toolCalled(ctx context.Context, ti *mcpauth.TokenInfo, name strin
 	if len(where.SiteIDs) == 1 {
 		e.SiteID = where.SiteIDs[0]
 	}
-	t.audit(ctx, p, e)
+	return p, e, true
 }
 
 // argsHash identifies equal arguments (keys sorted) without storing them: keyed per org when the server has an id
