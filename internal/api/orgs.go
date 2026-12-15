@@ -197,12 +197,12 @@ func policyFields(p authz.OrgPolicy) PolicyFields {
 // roleDescriptions are the role picker texts (§3.1).
 var roleDescriptions = map[string]string{
 	"owner":      "Everything, including security settings, billing and deleting the organisation. Every organisation has at least one owner.",
-	"admin":      "Manages sites, members, service accounts and integrations. Cannot change security settings (MFA, SSO, sessions) or delete the organisation.",
-	"analyst":    "Sees all reports of all sites and builds goals, funnels, segments, dashboards, alerts and scheduled reports. Cannot change tracking settings or members.",
-	"viewer":     "Sees all reports and dashboards of all sites. Can save personal segments and dashboards.",
-	"member":     "Belongs to the organisation but only sees the sites that are shared with them individually.",
+	"admin":      "Manages websites, apps, members, service accounts and integrations. Cannot change security settings (MFA, SSO, sessions) or delete the organisation.",
+	"analyst":    "Sees all reports of all websites and apps and builds goals, funnels, segments, dashboards, alerts and scheduled reports. Cannot change tracking settings or members.",
+	"viewer":     "Sees all reports and dashboards of all websites and apps. Can save personal segments and dashboards.",
+	"member":     "Belongs to the organisation but only sees the websites and apps that are shared with them individually.",
 	"billing":    "Manages plan, invoices and payment details. Sees no analytics data.",
-	"site_admin": "For this site: everything an Analyst can do, plus tracking settings, exclusions and visitor-level data.",
+	"site_admin": "For this website or app: everything an Analyst can do, plus tracking settings, exclusions and visitor-level data.",
 }
 
 func registerOrgs(api huma.API, h *handlers) {
@@ -236,7 +236,7 @@ func registerOrgs(api huma.API, h *handlers) {
 		}
 		for i := range out.Body.Roles {
 			if d, ok := roleDescriptions[strings.TrimPrefix(out.Body.Roles[i].ID, "site_")]; ok && out.Body.Roles[i].Description == "" {
-				out.Body.Roles[i].Description = "For this site: " + strings.ToLower(d[:1]) + d[1:]
+				out.Body.Roles[i].Description = "For this website or app: " + strings.ToLower(d[:1]) + d[1:]
 			}
 		}
 		return out, nil

@@ -1078,6 +1078,12 @@ export const en = {
     'Belongs to the organization but only sees the websites and apps that are shared with them.',
   'Manages plan, invoices and payment details. Sees no analytics data.':
     'Manages plan, invoices and payment details. Sees no analytics data.',
+  'For this website or app: everything an Analyst can do, plus tracking settings, exclusions and visitor-level data.':
+    'For this website or app: everything an Analyst can do, plus tracking settings, exclusions and visitor-level data.',
+  'For this website or app: sees all reports and builds goals, funnels, segments, dashboards and alerts.':
+    'For this website or app: sees all reports and builds goals, funnels, segments, dashboards and alerts.',
+  'For this website or app: sees all reports and dashboards.':
+    'For this website or app: sees all reports and dashboards.',
   'Only owners can make someone an owner.': 'Only owners can make someone an owner.',
   'You can assign roles up to your own.': 'You can assign roles up to your own.',
   'Can: ': 'Can: ',

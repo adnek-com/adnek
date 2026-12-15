@@ -24,6 +24,13 @@ const fallback = (): Record<string, string> => ({
     'Belongs to the organization but only sees the websites and apps that are shared with them.',
   ),
   billing: t('Manages plan, invoices and payment details. Sees no analytics data.'),
+  site_admin: t(
+    'For this website or app: everything an Analyst can do, plus tracking settings, exclusions and visitor-level data.',
+  ),
+  site_analyst: t(
+    'For this website or app: sees all reports and builds goals, funnels, segments, dashboards and alerts.',
+  ),
+  site_viewer: t('For this website or app: sees all reports and dashboards.'),
 })
 
 /** US spelling in the UI (§8); the API texts use "organisation". */

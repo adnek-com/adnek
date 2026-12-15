@@ -1082,6 +1082,12 @@ export const de: Catalog = {
     'Gehört zur Organisation, sieht aber nur freigegebene Websites und Apps.',
   'Manages plan, invoices and payment details. Sees no analytics data.':
     'Verwaltet Tarif, Rechnungen und Zahlungsdaten. Sieht keine Analysedaten.',
+  'For this website or app: everything an Analyst can do, plus tracking settings, exclusions and visitor-level data.':
+    'Für diese Website oder App: alles, was Analysten können, dazu Tracking-Einstellungen, Ausschlüsse und Daten einzelner Besucher.',
+  'For this website or app: sees all reports and builds goals, funnels, segments, dashboards and alerts.':
+    'Für diese Website oder App: sieht alle Berichte und erstellt Ziele, Trichter, Segmente, Dashboards und Alarme.',
+  'For this website or app: sees all reports and dashboards.':
+    'Für diese Website oder App: sieht alle Berichte und Dashboards.',
   'Only owners can make someone an owner.': 'Nur Inhaber können andere zu Inhabern machen.',
   'You can assign roles up to your own.': 'Vergeben lassen sich Rollen bis zur eigenen.',
   'Can: ': 'Darf: ',
