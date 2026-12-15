@@ -70,7 +70,7 @@ const (
 Returns the metric total of both periods and, per dimension, the values with the biggest absolute rises (risers) and falls (fallers) and the biggest relative changes (relative), each with current, previous, change, change_pct and contribution (share of the total change, percent). Values below min_volume in both periods are ignored as noise (default 1% of the larger total, at least 10).
 
 Use it first when asked why traffic or conversions went up or down, then drill in with query. Metric: a count or currency metric (default visitors). Example: {"site_id":1,"from":"2026-03-01","to":"2026-03-07","timezone":"Europe/Berlin","metric":"visits"}` + untrustedNote
-	annotationsToolDescription = "List the annotations (dated notes such as deploys, campaigns or outages) of a site that overlap from-to: id, day, end_day (ranges), note, author, visibility. Check them before explaining a change in the numbers."
+	annotationsToolDescription = "List the annotations (dated notes such as deploys, campaigns or outages) of a site that overlap from-to: id, day, end_day (ranges), note, author (email addresses masked), visibility. Check them before explaining a change in the numbers."
 	reportsToolDescription     = "List the saved Explorer reports of a site (shared ones and the token owner's): name, description and definition " +
 		"(metrics, dimensions, interval, filter in Matomo segment syntax, sort, limit, chart, pinned period). Run one with run_saved_report."
 	runSavedReportDescription = "Run a saved Explorer report (id from list_reports) of a site for a period: its metrics, dimensions, interval, " +
@@ -200,8 +200,16 @@ func (t tools) listAnnotations(ctx context.Context, req *mcp.CallToolRequest, in
 	if as == nil {
 		as = []sites.Annotation{}
 	}
-	out := AnnotationsOutput{Annotations: as}
+	out := AnnotationsOutput{Annotations: maskAuthors(as)}
 	return nil, out, nil
+}
+
+// maskAuthors masks the email address an annotation's author may be (a member without a name) as list_members does.
+func maskAuthors(as []sites.Annotation) []sites.Annotation {
+	for i := range as {
+		as[i].Author = emailLike.ReplaceAllStringFunc(as[i].Author, maskEmail)
+	}
+	return as
 }
 
 // audit writes e with the token's actor and credential.

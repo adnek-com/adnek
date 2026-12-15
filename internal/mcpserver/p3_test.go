@@ -1,6 +1,7 @@
 package mcpserver
 
 import (
+	"context"
 	"encoding/json"
 	"net/http/httptest"
 	"reflect"
@@ -202,6 +203,99 @@ func TestP3Tiers(t *testing.T) {
 	for _, want := range []string{"update_privacy", "update_tracking_config", "delete_site", "save_alert", "send_test_notification"} {
 		if !slices.Contains(tl, want) {
 			t.Errorf("%s is not a plan step", want)
+		}
+	}
+}
+
+// TestUpdateSiteCollection: a site's domain (an app's app id) decides which events are accepted (collector/hosts.go),
+// so changing it changes data collection (concept §12): T2 in every write mode. So does a currency without an ECB rate
+// on either side, which rejects amounts sent in another currency (collector/currency.go). Name, time zone, a currency
+// switch between ECB currencies and a domain that only differs in spelling stay T1.
+func TestUpdateSiteCollection(t *testing.T) {
+	o, _ := withWrites(Options{Sites: fakeSites{1: {
+		{ID: 1, OrgID: 1, Name: "Shop", Domain: "shop.example", Kind: sites.KindWebsite, Timezone: "UTC", Currency: "EUR"},
+		{ID: 2, OrgID: 1, Name: "App", Domain: "com.example.my_app", Kind: sites.KindApp, Timezone: "UTC", Currency: "EUR"}}},
+		Engine: &fakeEngine{}, Auth: auth.New(writeVerifier{}, nil)})
+	srv := httptest.NewServer(Handler(o))
+	t.Cleanup(srv.Close)
+	pat := connect(t, srv.URL, "pat")
+	for _, c := range []struct {
+		args map[string]any
+		tier string
+	}{
+		{map[string]any{"site_id": 1, "domain": "www.shop.example"}, "T2"},
+		{map[string]any{"site_id": 1, "name": "Shop 2", "domain": "other.example"}, "T2"},
+		{map[string]any{"site_id": 2, "domain": "com.example.other_app"}, "T2"},
+		{map[string]any{"site_id": 1, "currency": "ARS"}, "T2"}, // no ECB rate: EUR amounts are rejected from now on
+		{map[string]any{"site_id": 1, "name": "Shop 2", "domain": "https://Shop.Example/"}, "T1"},
+		{map[string]any{"site_id": 2, "name": "App 2", "domain": "COM.example.my_app"}, "T1"},
+		{map[string]any{"site_id": 1, "name": "Shop 2", "timezone": "Europe/Berlin", "currency": "USD"}, "T1"},
+	} {
+		if r := writeCall(t, pat, "update_site", with(c.args, "dry_run", true)); r.Tier != c.tier {
+			t.Errorf("update_site %v = %s, want %s", c.args, r.Tier, c.tier)
+		}
+	}
+	// write_without_confirmation skips T1 only.
+	if r := writeCall(t, connect(t, srv.URL, "skip"), "update_site", map[string]any{"site_id": 1, "domain": "other.example"}); r.Status != "approval_pending" ||
+		!strings.Contains(r.Summary, "which events are accepted") {
+		t.Errorf("domain change with write_without_confirmation = %+v", r)
+	}
+}
+
+// TestWebhookSends: a goal.reached delivery carries one visit's channel, referrer, UTM, country, device and page
+// (visitor) and the goal's value (commerce when a goal it covers has one); orders and refunds are commerce, error
+// groups their text.
+func TestWebhookSends(t *testing.T) {
+	v := 25.0
+	tl := tools{o: Options{Goals: goalList{{ID: 1, OrgID: 1, SiteID: 1, Name: "Signup"}, {ID: 2, OrgID: 1, SiteID: 1, Name: "Lead", Value: &v},
+		{ID: 3, OrgID: 1, SiteID: 1, Name: "Trial", ValueMode: sites.ValueEvent}}}}
+	s := sites.Site{ID: 1, OrgID: 1}
+	for _, c := range []struct {
+		events []string
+		goals  []int64
+		want   []string
+	}{
+		{[]string{"goal"}, []int64{1}, []string{"visitor"}},
+		{[]string{"goal"}, []int64{1, 2}, []string{"visitor", "commerce"}},
+		{[]string{"goal"}, []int64{3}, []string{"visitor", "commerce"}},
+		{[]string{"goal"}, nil, []string{"visitor", "commerce"}}, // every goal, one with a value
+		{[]string{"order", "refund"}, nil, []string{"commerce", "commerce"}},
+		{[]string{"error_group"}, nil, []string{"error_text"}},
+	} {
+		got, err := tl.webhookSends(t.Context(), s, c.events, c.goals)
+		if err != nil || !slices.Equal(got, c.want) {
+			t.Errorf("%v %v = %v %v, want %v", c.events, c.goals, got, err, c.want)
+		}
+	}
+	tl.o.Goals = goalList{{ID: 1, OrgID: 1, SiteID: 1, Name: "Signup"}}
+	if got, _ := tl.webhookSends(t.Context(), s, []string{"goal"}, nil); !slices.Equal(got, []string{"visitor"}) {
+		t.Errorf("goals without values = %v", got)
+	}
+}
+
+// annotationExplore lists one annotation by a member without a name (author is then the email address).
+type annotationExplore struct{ *fakeExplore }
+
+func (annotationExplore) ListAnnotations(context.Context, uint32, []uint32, string, string, sites.Owner) ([]sites.Annotation, error) {
+	return []sites.Annotation{{ID: 1, SiteID: 1, Day: "2026-03-10", Note: "Deploy", Visibility: sites.SegmentOrg, Author: "alice@example.com"}}, nil
+}
+
+// TestAnnotationAuthor: an annotation's author is a member's name or email address: untrusted text in list_annotations
+// and explain_change alike, and the address masked as list_members masks it.
+func TestAnnotationAuthor(t *testing.T) {
+	cs := insightClient(t, Options{Engine: dayEngine{}, Explore: annotationExplore{&fakeExplore{}}})
+	for tool, c := range map[string]struct {
+		args map[string]any
+		path string
+	}{
+		"list_annotations": {map[string]any{"site_id": 1, "from": "2026-03-01", "to": "2026-03-14"}, "author"},
+		"explain_change": {map[string]any{"site_id": 1, "from": "2026-03-08", "to": "2026-03-14", "metric": "visits",
+			"dimensions": []string{"channel"}, "min_volume": 1}, "annotations.author"},
+	} {
+		res, text := call(t, cs, tool, c.args)
+		cols, _ := res.Meta["io.adnek/untrusted_columns"].([]any)
+		if res.IsError || !slices.Contains(cols, any(c.path)) || strings.Contains(text, "alice@") || !strings.Contains(text, "a***@example.com") {
+			t.Errorf("%s: %v %s", tool, cols, text)
 		}
 	}
 }

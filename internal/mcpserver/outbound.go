@@ -258,18 +258,37 @@ func reportSends(sections []notify.Section) semantic.Query {
 	return q
 }
 
-// webhookSends are the classes an event webhook sends: orders and refunds are commerce, new error groups their text.
-func webhookSends(events []string) []string {
+// webhookSends are the classes an event webhook of site s sends (concept §12): goal.reached carries one visit's channel,
+// referrer, UTM, country, device and page (visitor) and the goal's value (commerce when a goal it covers, goalIDs or
+// every goal of the site, has one or takes the event's); orders and refunds are commerce, new error groups their text.
+// ponytail: the site's goals as of planning; a valued goal a person adds later to an all-goals webhook is not re-checked.
+func (t tools) webhookSends(ctx context.Context, s sites.Site, events []string, goalIDs []int64) ([]string, error) {
 	var out []string
 	for _, e := range events {
 		switch e {
+		case notify.EventGoal:
+			out = append(out, semantic.ClassVisitor)
+			if t.o.Goals == nil {
+				out = append(out, semantic.ClassCommerce) // cannot tell: assume values
+				continue
+			}
+			gs, err := t.o.Goals.ListGoalsBySite(ctx, s.OrgID, s.ID)
+			if err != nil {
+				slog.ErrorContext(ctx, "list goals", "err", err)
+				return nil, errors.New("could not read the goals")
+			}
+			if slices.ContainsFunc(gs, func(g sites.Goal) bool {
+				return (len(goalIDs) == 0 || slices.Contains(goalIDs, g.ID)) && (g.Value != nil || g.ValueMode == sites.ValueEvent)
+			}) {
+				out = append(out, semantic.ClassCommerce)
+			}
 		case notify.EventOrder, notify.EventRefund:
 			out = append(out, semantic.ClassCommerce)
 		case notify.EventErrorGroup:
 			out = append(out, semantic.ClassErrorText)
 		}
 	}
-	return out
+	return out, nil
 }
 
 // ---- Alerts
@@ -578,7 +597,11 @@ func planWebhook(t tools, ctx context.Context, p authz.Principal, in SaveWebhook
 		return plan{}, err
 	}
 	s := list[0]
-	if err := t.checkSends(ctx, p, s.OrgID, "this webhook", semantic.Query{}, webhookSends(in.Events)...); err != nil {
+	classes, err := t.webhookSends(ctx, s, in.Events, in.GoalIDs)
+	if err == nil {
+		err = t.checkSends(ctx, p, s.OrgID, "this webhook", semantic.Query{}, classes...)
+	}
+	if err != nil {
 		return plan{}, err
 	}
 	ts, err := t.targets(ctx, p, list)
@@ -674,7 +697,11 @@ func planSendTest(t tools, ctx context.Context, p authz.Principal, in SendTestIn
 			if err != nil {
 				return plan{}, err
 			}
-			if err := t.checkSends(ctx, p, s.OrgID, "this webhook", semantic.Query{}, webhookSends(w.Events)...); err != nil {
+			classes, err := t.webhookSends(ctx, s, w.Events, w.GoalIDs)
+			if err == nil {
+				err = t.checkSends(ctx, p, s.OrgID, "this webhook", semantic.Query{}, classes...)
+			}
+			if err != nil {
 				return plan{}, err
 			}
 			channels, ch.Diff.Label, path = []int64{w.ChannelID}, s.Name, siteBase(s)+"/webhooks/"+strconv.FormatInt(in.ID, 10)+"/test"

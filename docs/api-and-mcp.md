@@ -103,7 +103,7 @@ semantic layer as the UI. Tools (a test keeps this list in step with the code):
   `get_realtime`, `get_transitions`, `get_exception`, `list_error_groups` (error groups of a period with state and releases; `filters` and `segment_id` as in `query`), `list_goals`, `list_custom_dimensions`, `list_event_props` (custom property
   keys of the last 30 days), `list_funnels`, `run_funnel`, `list_segments`, `list_reports`, `run_saved_report` (runs a
   saved Explorer report for a period with your own access, paged like `query`; a pinned period of the report is not
-  applied), `list_annotations`,
+  applied), `list_annotations` (the author's email address masked, as in `list_members`; also in `explain_change`),
   `get_insights`, `get_own_website_traffic` (traffic between own websites), `get_journeys` (people across a group's websites and
   apps; `list_funnels` and `run_funnel` also take a group's site id), `get_attribution` (conversions credited across visits), `get_retention` (retention cohorts of consented visitors or
   user IDs, aggregates only), `get_paths` (page paths step by step), `get_experiments` (A/B variants of one goal),
@@ -135,7 +135,8 @@ semantic layer as the UI. Tools (a test keeps this list in step with the code):
   `delete_funnel`, `save_calculated_metric` and `delete_calculated_metric`: T1, deleting T2 until they have a soft
   delete (`goals:write`, `funnels:write`); `save_custom_dimension`, `set_site_search` and `update_site` (name, domain,
   time zone, currency and excluded query parameters, which it can only add to: it sends the current list plus the new
-  ones, never fewer; not the tracking host or custom JavaScript): T1, `sites:manage`; `create_publishable_key` (T1; the result holds the key, `adkw_…`, which is public by
+  ones, never fewer; not the tracking host or custom JavaScript): T1, `sites:manage` (a new domain or app id, or a
+  currency without an ECB rate, is T2, see [Data collection over MCP](#data-collection-over-mcp)); `create_publishable_key` (T1; the result holds the key, `adkw_…`, which is public by
   design) and `revoke_publishable_key` (T2), `sites:manage`; `create_site` (T1; `sites:create`; pass a `client_ref` so
   a retry never adds a site twice); and `apply_config_plan` (several of these changes in one step, see below; offered
   when you may make any of them). Changing a segment without `visibility` keeps its visibility;
@@ -516,7 +517,7 @@ group, for example); anything else is refused. How a call is released is its **t
 |---|---|---|
 | T0 | notes, private items (segments, dashboards, saved reports), proposals, error group states | runs at once |
 | T1 | reversible changes inside adnek (`save_goal`, `save_funnel`, `save_calculated_metric`, a shared segment, dashboard or saved report and deleting one, the site settings, tightening privacy with `update_privacy` where it only stores less, `create_publishable_key`, `create_site`) | the first call answers `status: confirmation_required` with a `summary`, adnek's `diff` and a `confirm_token` (valid 10 minutes, for exactly this credential, tool and arguments, once). Ask the user, then repeat the call with `confirm_token`. Clients that support form elicitation (MCP 2026-07-28, multi-round-trip requests) show the confirmation in their own UI instead |
-| T2 | deletions without a soft delete (`delete_goal`, `delete_funnel`, `delete_calculated_metric`), `revoke_publishable_key`, `delete_site` (to the trash), everything that can send data out (alerts, scheduled reports, webhooks and their test sends), changes of data collection (`update_tracking_config`, privacy tightening that drops events, shortening the retention), secrets (`request_ingest_token`), invitations (`invite_member`), and every T1 change of a connection with `write_mode` `propose` | the call answers `status: approval_pending` with `approval_id` and `approval_url`: a person approves it in adnek. Poll `get_approval` |
+| T2 | deletions without a soft delete (`delete_goal`, `delete_funnel`, `delete_calculated_metric`), `revoke_publishable_key`, `delete_site` (to the trash), everything that can send data out (alerts, scheduled reports, webhooks and their test sends), changes of data collection (`update_tracking_config`, privacy tightening that drops events, shortening the retention, a site's domain or app id), secrets (`request_ingest_token`), invitations (`invite_member`), and every T1 change of a connection with `write_mode` `propose` | the call answers `status: approval_pending` with `approval_id` and `approval_url`: a person approves it in adnek. Poll `get_approval` |
 | T3 | everything without a tool (IAM, security policies, credentials, loosening privacy, new notification channels and recipients, share links, restoring from the trash) | only in the web UI; tools link the page (`settings_url`) |
 
 T1 is an operating brake, not a security boundary: a service account with **write without confirmation** skips it
@@ -672,6 +673,12 @@ stay as they are.
 mode), strict mode and the heatmap sample. It is T2: a person approves it in adnek. adnek has no custom JavaScript
 setting.
 
+`update_site` is T1 except where it changes data collection, which is T2: a new domain (an app's app id) decides
+which events are accepted (pages on other hosts are dropped), and a currency without an ECB reference rate, before or
+after, makes amounts sent in another currency rejected. The same domain in another spelling (`https://Shop.Example/`)
+is no change. Name, time zone, a switch between ECB currencies and added excluded query parameters stay T1;
+`set_site_search` and `save_custom_dimension` change only how stored data is read and stay T1.
+
 `request_ingest_token` asks for a server-side tracking token: a service token with only `ingest:write` on one website
 or app (`site_id`, optional `name`), for [`POST /api/v1/ingest/events`](tracking/server-side.md#credentials). It is
 always its own call (never in `apply_config_plan` or `propose`) and T2. The person who approves it needs
@@ -726,7 +733,9 @@ recipients and share links have no tool; a person adds them in the web UI. `save
 What they send must be data the connection may read itself: the organization's and the connection's denied data
 classes apply. With `commerce` denied, alerts and report sections on revenue, orders or other commerce metrics and
 webhooks for `order` or `refund` are refused; with `error_text` denied, `new_error_group` alerts and `error_group`
-webhooks; with `visitor` denied, visitor-level dimensions. Approving checks this again. The approval page names every
+webhooks; with `visitor` denied, visitor-level dimensions and `goal` webhooks (each `goal.reached` carries one visit's
+channel, referrer, UTM parameters, country, device and page). A `goal` webhook also sends commerce data when a goal it
+covers (`goal_ids`, or every goal of the site) has a value. Approving and test sends check this again. The approval page names every
 destination: members as on `list_notification_targets`, channels by name, kind and host, and shows the whole rule of
 an alert. `get_approval` reports a test send's deliveries with `kind`, `status` and `error` only.
 

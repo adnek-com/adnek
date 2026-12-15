@@ -590,7 +590,7 @@ func (t tools) explainChange(ctx context.Context, req *mcp.CallToolRequest, in E
 	if t.o.Explore != nil {
 		if as, err := t.o.Explore.ListAnnotations(ctx, site.OrgID, append([]uint32{site.ID}, scope.SiteIDs...),
 			min(out.CompareFrom, out.From), max(out.To, out.CompareTo), api.SegmentOwner(p)); err == nil && as != nil {
-			out.Annotations = as
+			out.Annotations = maskAuthors(as)
 		}
 	}
 	return nil, out, nil

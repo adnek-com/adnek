@@ -714,6 +714,13 @@ breaking changes; they are listed under **Changed** or **Removed** with what to 
 
 ### Security
 
+- **MCP: data collection and outbound classes tightened** ([docs/api-and-mcp.md](docs/api-and-mcp.md#data-collection-over-mcp)).
+  `update_site` now needs a person's approval (T2) for a new domain or app id, which decides which events are
+  accepted, and for a currency without an ECB rate, which rejects amounts sent in other currencies; other site settings
+  stay T1. A `goal` event webhook counts as visitor data (each `goal.reached` carries one visit's channel, referrer,
+  UTM parameters, country, device and page) and as commerce data when a goal it covers has a value, when it is saved,
+  approved and test-sent. The annotation author in `list_annotations` and `explain_change` is marked as untrusted text
+  and an email address in it is masked, as in `list_members`.
 - **ClickHouse row policies** ([docs/configuration.md](docs/configuration.md#row-policies)): the read user of
   `ADNEK_CLICKHOUSE_READ_URL` now sees only the organization, the authorized websites and apps and the embed subject
   each query names in custom settings (`SQL_adnek_*`), a second line of defense behind adnek's own filters; a query

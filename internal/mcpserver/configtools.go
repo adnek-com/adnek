@@ -17,6 +17,7 @@ import (
 	"github.com/adnek-com/adnek/internal/api"
 	"github.com/adnek-com/adnek/internal/approval"
 	"github.com/adnek-com/adnek/internal/authz"
+	"github.com/adnek-com/adnek/internal/fx"
 	"github.com/adnek-com/adnek/internal/iam"
 	"github.com/adnek-com/adnek/internal/sites"
 )
@@ -48,7 +49,8 @@ const (
 		"Needs sites:manage and a confirmation (T1)." + writeNote
 	updateSiteDescription = "Change a website or app: name, domain, timezone, currency, and the query parameters removed from page URLs before storage (excluded_query_params, the complete list). " +
 		"Parameters can only be added here; removing one loosens privacy and stays in the web UI. Tracking host and custom JavaScript are not changed here. " +
-		"Needs sites:manage and a confirmation (T1)." + writeNote
+		"Needs sites:manage and a confirmation (T1); changing the domain or app id (which events are accepted) or a currency without an ECB rate (amounts in other currencies are rejected) " +
+		"changes data collection and needs a person's approval in adnek (T2)." + writeNote
 	createKeyDescription = "Create a publishable key (adkw_…) for a website or app, optionally limited to origins. Publishable keys are public by design (they end up in the page source or the app); " +
 		"result.key holds it. Needs sites:manage and a confirmation (T1)." + writeNote
 	revokeKeyDescription = "Revoke a publishable key (id from get_site_state); events sent with it are then rejected. Needs sites:manage and a person's approval in adnek (T2)." + writeNote
@@ -670,12 +672,26 @@ func planUpdateSite(t tools, ctx context.Context, p authz.Principal, in UpdateSi
 		return plan{}, err
 	}
 	s := list[0]
+	domain := in.Domain
+	norm := sites.NormalizeDomain
+	if s.Kind == sites.KindApp {
+		norm = sites.NormalizeAppID
+	}
+	if n, err := norm(domain); domain != "" && err == nil { // as the API stores it: another spelling is no change
+		domain = n
+	}
 	before := siteDiff{Name: s.Name, Domain: s.Domain, Timezone: s.Timezone, Currency: s.Currency}
-	after := siteDiff{Name: cmp.Or(in.Name, s.Name), Domain: cmp.Or(in.Domain, s.Domain), Timezone: cmp.Or(in.Timezone, s.Timezone),
+	after := siteDiff{Name: cmp.Or(in.Name, s.Name), Domain: cmp.Or(domain, s.Domain), Timezone: cmp.Or(in.Timezone, s.Timezone),
 		Currency: cmp.Or(in.Currency, s.Currency)}
 	pl := plan{tier: T1, orgID: s.OrgID, summary: "Change the settings of " + s.Name,
 		change: approval.Change{Perm: authz.SitesManage, Diff: approval.Diff{Action: "update", Object: "site", Label: s.Name, SiteID: s.ID,
 			Fields: fieldsOf(before, after)}}}
+	// Changes of data collection are T2 (concept §3 principle 4, §12): the domain (an app's app id) decides which events
+	// are accepted (collector/hosts.go), and a currency without an ECB rate on either side rejects amounts sent in
+	// another one (collector/currency.go). Name, time zone and the other settings only change reports.
+	if after.Domain != before.Domain || after.Currency != before.Currency && !(fx.Supported(before.Currency) && fx.Supported(after.Currency)) {
+		pl.tier, pl.summary = T2, pl.summary+" (changes which events are accepted)"
+	}
 	if after != before {
 		patch := api.SitePatch{}
 		if in.Name != "" {

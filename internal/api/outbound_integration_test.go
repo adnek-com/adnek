@@ -225,6 +225,11 @@ func TestOutbound(t *testing.T) {
 				t.Errorf("%s: %v", name, r)
 			}
 		}
+		// goal.reached carries one visit's channel, referrer, UTM, country, device and page: visitor data.
+		exec(`UPDATE org_policies SET mcp_deny_classes = '{visitor}' WHERE org_id = $1`, h.org)
+		if r := tool(t, cc, "save_webhook", map[string]any{"site_id": h.site, "channel_id": ch.ID, "events": []string{"goal"}}); !strings.Contains(fmt.Sprint(r["error"]), "visitor data out of adnek") {
+			t.Errorf("goal webhook with visitor denied: %v", r)
+		}
 		// Asked while allowed, denied before the approval: the approval stays open, nothing runs.
 		exec(`UPDATE org_policies SET mcp_deny_classes = '{}' WHERE org_id = $1`, h.org)
 		id := pending(tool(t, cc, "save_webhook", map[string]any{"site_id": h.site, "channel_id": ch.ID, "events": []string{"refund"}}))
