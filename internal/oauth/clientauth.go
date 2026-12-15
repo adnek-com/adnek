@@ -46,7 +46,7 @@ func assertionSubject(f url.Values) string {
 	if f.Get("client_assertion_type") != AssertionType {
 		return ""
 	}
-	sig, err := jose.ParseSigned(f.Get("client_assertion"), iam.ClientAlgs)
+	sig, err := jose.ParseSignedCompact(f.Get("client_assertion"), iam.ClientAlgs)
 	if err != nil {
 		return ""
 	}
@@ -72,7 +72,7 @@ func (s *Server) verifyAssertion(f url.Values, clientID string, keys jose.JSONWe
 	if len(raw) > 16<<10 {
 		return bad("too large")
 	}
-	sig, err := jose.ParseSigned(raw, iam.ClientAlgs)
+	sig, err := jose.ParseSignedCompact(raw, iam.ClientAlgs)
 	if err != nil || len(sig.Signatures) != 1 {
 		return bad("not a JWS signed with a supported algorithm")
 	}

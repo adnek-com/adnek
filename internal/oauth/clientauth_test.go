@@ -126,7 +126,6 @@ func TestParsePublicJWKS(t *testing.T) {
 type fakeAgents struct {
 	client iam.Token
 	err    error // AgentClientPrincipal's answer
-	ip     string
 }
 
 func (f *fakeAgents) AgentClient(_ context.Context, id string) (iam.Token, error) {

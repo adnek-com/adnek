@@ -32,7 +32,7 @@ const AgentTokenTTL = 15 * time.Minute
 // GrantClientCredentials and GrantJWTBearer are the grant types beyond authorization_code and refresh_token.
 const (
 	GrantClientCredentials = "client_credentials"
-	GrantJWTBearer         = "urn:ietf:params:oauth:grant-type:jwt-bearer"
+	GrantJWTBearer         = "urn:ietf:params:oauth:grant-type:jwt-bearer" //nolint:gosec // G101 false positive: a grant type URN
 )
 
 // Agents resolves agents' OAuth clients; *iam.Service implements it.
