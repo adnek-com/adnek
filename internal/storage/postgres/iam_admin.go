@@ -186,7 +186,7 @@ func (db *DB) ListTokens(ctx context.Context, f iam.TokenFilter) ([]iam.Token, e
 			ID: r.ID, OrgID: uint32(r.OrgID), Name: r.Name, Kind: r.Kind, UserID: r.UserID, ServiceAccountID: r.ServiceAccountID,
 			LegacyScopes: r.Scopes, Scopes: perms(r.ScopesV2), SiteIDs: uint32s(r.SiteIds), Last4: r.Last4, CreatedBy: r.CreatedBy,
 			CreatedAt: r.CreatedAt, LastUsedAt: r.LastUsedAt, ExpiresAt: r.ExpiresAt,
-			Restrictions: restrictionsOf(r.Restrictions),
+			Restrictions: restrictionsOf(r.Restrictions), OAuthClientID: r.OauthClientID, ClientJWKS: r.ClientJwks,
 		}
 	}
 	return out, nil

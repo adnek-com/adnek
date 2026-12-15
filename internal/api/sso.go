@@ -49,6 +49,7 @@ type SSOConnectionBody struct {
 	SignRequests    bool       `json:"sign_requests" doc:"SAML: AuthnRequests are signed (the certificate is in the SP metadata)"`
 	MFATrust        string     `json:"mfa_trust" enum:"evidence,trust,require" doc:"evidence: a sign-in counts as two-step when the IdP says so (amr/acr, AuthnContextClassRef); trust: every sign-in counts (the IdP enforces two-step verification); require: sign-ins without that evidence are rejected"`
 	MFAValues       []string   `json:"mfa_values" nullable:"false" doc:"Extra acr / AuthnContextClassRef values that count as two-step evidence"`
+	IDJAGEnabled    bool       `json:"id_jag_enabled" doc:"OIDC: the identity provider may issue identity assertion grants (ID-JAG) for members, exchanged at /oauth/token for MCP access without a consent screen"`
 }
 
 // OrgDomain is an email domain the org claims.
@@ -62,12 +63,13 @@ type OrgDomain struct {
 
 // SSOSettings is the org's single sign-on configuration.
 type SSOSettings struct {
-	CallbackURL  string             `json:"callback_url" doc:"OIDC redirect URI to register at the identity provider"`
-	SAMLEntityID string             `json:"saml_entity_id" doc:"SAML SP entityID (also the SP metadata URL)"`
-	SAMLACSURL   string             `json:"saml_acs_url" doc:"SAML assertion consumer service URL (HTTP-POST)"`
-	Connection   *SSOConnectionBody `json:"connection" doc:"null = not configured"`
-	Required     bool               `json:"required" doc:"Members with an email in a verified domain must sign in with SSO (owners excepted)"`
-	Domains      []OrgDomain        `json:"domains" nullable:"false"`
+	CallbackURL   string             `json:"callback_url" doc:"OIDC redirect URI to register at the identity provider"`
+	SAMLEntityID  string             `json:"saml_entity_id" doc:"SAML SP entityID (also the SP metadata URL)"`
+	SAMLACSURL    string             `json:"saml_acs_url" doc:"SAML assertion consumer service URL (HTTP-POST)"`
+	Connection    *SSOConnectionBody `json:"connection" doc:"null = not configured"`
+	Required      bool               `json:"required" doc:"Members with an email in a verified domain must sign in with SSO (owners excepted)"`
+	Domains       []OrgDomain        `json:"domains" nullable:"false"`
+	IDJAGAudience string             `json:"id_jag_audience" doc:"The audience (adnek's issuer identifier) to configure at the identity provider for ID-JAGs"`
 }
 
 // Request and response bodies.
@@ -93,6 +95,7 @@ type (
 			Required        bool         `json:"required" doc:"Needs enabled, a verified domain and an owner with a password or passkey"`
 			MFATrust        string       `json:"mfa_trust,omitempty" enum:"evidence,trust,require" doc:"Default evidence"`
 			MFAValues       []string     `json:"mfa_values,omitempty" maxItems:"20"`
+			IDJAGEnabled    bool         `json:"id_jag_enabled,omitempty" doc:"OIDC: accept identity assertion grants (ID-JAG, Enterprise-Managed Authorization) from the identity provider"`
 		}
 	}
 	SSOTestInput struct {
@@ -136,7 +139,7 @@ func orgDomain(d sso.Domain) OrgDomain {
 
 func (h *handlers) ssoSettings(orgID uint32, s sso.Settings) SSOSettings {
 	out := SSOSettings{CallbackURL: h.o.SSO.CallbackURL(), SAMLEntityID: h.o.SSO.SAMLEntityID(orgID), SAMLACSURL: h.o.SSO.SAMLACSURL(orgID),
-		Required: s.Required, Domains: []OrgDomain{}}
+		Required: s.Required, Domains: []OrgDomain{}, IDJAGAudience: strings.TrimRight(h.o.BaseURL, "/")}
 	for _, d := range s.Domains {
 		out.Domains = append(out.Domains, orgDomain(d))
 	}
@@ -145,7 +148,7 @@ func (h *handlers) ssoSettings(orgID uint32, s sso.Settings) SSOSettings {
 			AllowedDomains: c.AllowedDomains, JITEnabled: c.JITEnabled, DefaultRole: string(c.DefaultRole), GroupsClaim: c.GroupsClaim,
 			RoleMapping: []SSORoleMap{}, Enabled: c.Enabled, UpdatedAt: c.UpdatedAt, Type: c.Type, SAMLMetadataURL: c.SAMLMetadataURL,
 			SAMLMetadataAt: c.SAMLMetadataAt, EmailAttribute: c.EmailAttribute, SignRequests: c.SignRequests, MFATrust: c.MFATrust,
-			MFAValues: c.MFAValues}
+			MFAValues: c.MFAValues, IDJAGEnabled: c.IDJAG}
 		if s.IdP != nil {
 			b.SAMLSSOURL, b.SAMLCerts, b.SAMLCertExpires = s.IdP.SSOURL, s.IdP.Certs, &s.IdP.CertExpires
 		}
@@ -224,7 +227,7 @@ func registerSSO(api huma.API, h *handlers) {
 		si := sso.Input{Type: b.Type, Issuer: b.Issuer, ClientID: b.ClientID, ClientSecret: b.ClientSecret, AllowedDomains: b.AllowedDomains,
 			JITEnabled: b.JITEnabled, DefaultRole: authz.OrgRole(b.DefaultRole), GroupsClaim: b.GroupsClaim, Enabled: b.Enabled, Required: b.Required,
 			SAMLMetadataURL: b.SAMLMetadataURL, SAMLMetadataXML: b.SAMLMetadataXML, EmailAttribute: b.EmailAttribute,
-			SignRequests: b.SignRequests, MFATrust: b.MFATrust, MFAValues: b.MFAValues}
+			SignRequests: b.SignRequests, MFATrust: b.MFATrust, MFAValues: b.MFAValues, IDJAG: b.IDJAGEnabled}
 		before, err := h.o.SSO.Get(ctx, in.OrgID)
 		if err != nil {
 			return nil, iamError(ctx, err)
@@ -242,6 +245,11 @@ func registerSSO(api huma.API, h *handlers) {
 			"jit_enabled": b.JITEnabled, "default_role": b.DefaultRole, "allowed_domains": b.AllowedDomains, "role_mappings": len(b.RoleMapping),
 			"saml_metadata_url": c.SAMLMetadataURL, "metadata_uploaded": b.SAMLMetadataXML != "", "sign_requests": c.SignRequests,
 			"mfa_trust": c.MFATrust, "mfa_values": c.MFAValues}})
+		// Letting the IdP grant MCP access without a consent screen: its own entry.
+		if old := before.Connection != nil && before.Connection.IDJAG; old != c.IDJAG {
+			h.audit(ctx, audit.Event{OrgID: in.OrgID, Action: "sso.id_jag_changed", TargetType: "sso_connection",
+				Details: map[string]any{"from": old, "to": c.IDJAG, "issuer": c.Issuer}})
+		}
 		// Trusting the IdP for two-step verification changes who passes the org's MFA requirement: its own entry.
 		if old := mfaTrustOf(before.Connection); old != c.MFATrust {
 			h.audit(ctx, audit.Event{OrgID: in.OrgID, Action: "sso.mfa_trust_changed", TargetType: "sso_connection",

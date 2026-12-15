@@ -352,9 +352,9 @@ func (q *Queries) CreateSession(ctx context.Context, arg CreateSessionParams) (C
 
 const createToken = `-- name: CreateToken :one
 INSERT INTO api_tokens (org_id, name, token_hash, scopes, kind, user_id, service_account_id, scopes_v2, site_ids,
-    last4, created_by, expires_at, restrictions)
+    last4, created_by, expires_at, restrictions, oauth_client_id, client_jwks)
 VALUES ($1, $2, $3, '{}', $4, $7, $8, $5, $9,
-    $6, $10, $11, $12)
+    $6, $10, $11, $12, $13, $14)
 RETURNING id, created_at
 `
 
@@ -371,6 +371,8 @@ type CreateTokenParams struct {
 	CreatedBy        pgtype.Int8
 	ExpiresAt        *time.Time
 	Restrictions     []byte
+	OauthClientID    pgtype.Text
+	ClientJwks       []byte
 }
 
 type CreateTokenRow struct {
@@ -392,6 +394,8 @@ func (q *Queries) CreateToken(ctx context.Context, arg CreateTokenParams) (Creat
 		arg.CreatedBy,
 		arg.ExpiresAt,
 		arg.Restrictions,
+		arg.OauthClientID,
+		arg.ClientJwks,
 	)
 	var i CreateTokenRow
 	err := row.Scan(&i.ID, &i.CreatedAt)
@@ -1307,7 +1311,8 @@ func (q *Queries) ListSessions(ctx context.Context, userID int64) ([]ListSession
 const listTokens = `-- name: ListTokens :many
 SELECT t.id, t.org_id, t.name, t.kind, COALESCE(t.user_id, 0)::bigint AS user_id,
        COALESCE(t.service_account_id, 0)::bigint AS service_account_id, t.scopes, t.scopes_v2, t.site_ids, t.last4,
-       COALESCE(t.created_by, 0)::bigint AS created_by, t.created_at, t.last_used_at, t.expires_at, t.restrictions
+       COALESCE(t.created_by, 0)::bigint AS created_by, t.created_at, t.last_used_at, t.expires_at, t.restrictions,
+       COALESCE(t.oauth_client_id, '')::text AS oauth_client_id, t.client_jwks
 FROM api_tokens t
 WHERE t.revoked_at IS NULL
   AND ($1::int IS NULL OR t.org_id = $1::int)
@@ -1338,6 +1343,8 @@ type ListTokensRow struct {
 	LastUsedAt       *time.Time
 	ExpiresAt        *time.Time
 	Restrictions     []byte
+	OauthClientID    string
+	ClientJwks       []byte
 }
 
 // ListTokens lists unrevoked tokens; every filter is optional.
@@ -1366,6 +1373,8 @@ func (q *Queries) ListTokens(ctx context.Context, arg ListTokensParams) ([]ListT
 			&i.LastUsedAt,
 			&i.ExpiresAt,
 			&i.Restrictions,
+			&i.OauthClientID,
+			&i.ClientJwks,
 		); err != nil {
 			return nil, err
 		}
@@ -1782,6 +1791,32 @@ func (q *Queries) RevokeUserSessions(ctx context.Context, arg RevokeUserSessions
 	return err
 }
 
+const rotateClientCredential = `-- name: RotateClientCredential :execrows
+UPDATE api_tokens SET token_hash = $1, client_jwks = $2
+WHERE org_id = $3 AND id = $4 AND oauth_client_id IS NOT NULL AND revoked_at IS NULL
+`
+
+type RotateClientCredentialParams struct {
+	TokenHash  string
+	ClientJwks []byte
+	OrgID      int32
+	ID         int64
+}
+
+// RotateClientCredential replaces the secret (its hash) and the public keys of a live OAuth client of the org.
+func (q *Queries) RotateClientCredential(ctx context.Context, arg RotateClientCredentialParams) (int64, error) {
+	result, err := q.db.Exec(ctx, rotateClientCredential,
+		arg.TokenHash,
+		arg.ClientJwks,
+		arg.OrgID,
+		arg.ID,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const serviceAccountByID = `-- name: ServiceAccountByID :one
 SELECT id, org_id, name, description, kind, role, visitor_data, expires_at, disabled_at,
        COALESCE(created_by, 0)::bigint AS created_by, created_at, agent_group,
@@ -2069,7 +2104,7 @@ func (q *Queries) SetWriteWithoutConfirmation(ctx context.Context, arg SetWriteW
 
 const tokenByHash = `-- name: TokenByHash :one
 WITH t AS (
-    SELECT a.id, a.org_id, a.name, a.token_hash, a.scopes, a.created_at, a.last_used_at, a.expires_at, a.kind, a.user_id, a.service_account_id, a.scopes_v2, a.site_ids, a.last4, a.created_by, a.revoked_at, a.restrictions FROM api_tokens a WHERE a.token_hash = $1
+    SELECT a.id, a.org_id, a.name, a.token_hash, a.scopes, a.created_at, a.last_used_at, a.expires_at, a.kind, a.user_id, a.service_account_id, a.scopes_v2, a.site_ids, a.last4, a.created_by, a.revoked_at, a.restrictions, a.oauth_client_id, a.client_jwks FROM api_tokens a WHERE a.token_hash = $1
 ), touched AS (
     UPDATE api_tokens SET last_used_at = now()
     WHERE id IN (SELECT t.id FROM t WHERE t.revoked_at IS NULL AND (t.last_used_at IS NULL OR t.last_used_at < now() - interval '1 minute'))
@@ -2077,6 +2112,7 @@ WITH t AS (
 SELECT t.id, t.org_id, t.name, t.kind, COALESCE(t.user_id, 0)::bigint AS user_id,
        COALESCE(t.service_account_id, 0)::bigint AS service_account_id, t.token_hash, t.scopes, t.scopes_v2, t.site_ids,
        t.last4, COALESCE(t.created_by, 0)::bigint AS created_by, t.created_at, t.last_used_at, t.expires_at, t.revoked_at, t.restrictions,
+       COALESCE(t.oauth_client_id, '')::text AS oauth_client_id, t.client_jwks,
        (CASE
            WHEN t.user_id IS NOT NULL THEN u.status = 'active'
            WHEN t.service_account_id IS NOT NULL THEN sa.disabled_at IS NULL AND (sa.expires_at IS NULL OR sa.expires_at > now())
@@ -2115,6 +2151,8 @@ type TokenByHashRow struct {
 	ExpiresAt                *time.Time
 	RevokedAt                *time.Time
 	Restrictions             []byte
+	OauthClientID            string
+	ClientJwks               []byte
 	OwnerActive              bool
 	OwnerHasMfa              bool
 	AllowedCidrs             []string
@@ -2151,6 +2189,8 @@ func (q *Queries) TokenByHash(ctx context.Context, tokenHash string) (TokenByHas
 		&i.ExpiresAt,
 		&i.RevokedAt,
 		&i.Restrictions,
+		&i.OauthClientID,
+		&i.ClientJwks,
 		&i.OwnerActive,
 		&i.OwnerHasMfa,
 		&i.AllowedCidrs,
@@ -2163,6 +2203,30 @@ func (q *Queries) TokenByHash(ctx context.Context, tokenHash string) (TokenByHas
 		&i.SupervisorActive,
 	)
 	return i, err
+}
+
+const tokenClientOrg = `-- name: TokenClientOrg :one
+SELECT COALESCE(adnek_token_client_org($1::text), 0)::integer AS org_id
+`
+
+// TokenClientOrg is the org of an agent's OAuth client in any org, 0 if unknown (adnek_token_client_org, migration
+// 00118); TokenHashByClientID then reads it scoped to that org.
+func (q *Queries) TokenClientOrg(ctx context.Context, clientID string) (int32, error) {
+	row := q.db.QueryRow(ctx, tokenClientOrg, clientID)
+	var org_id int32
+	err := row.Scan(&org_id)
+	return org_id, err
+}
+
+const tokenHashByClientID = `-- name: TokenHashByClientID :one
+SELECT token_hash FROM api_tokens WHERE oauth_client_id = $1::text
+`
+
+func (q *Queries) TokenHashByClientID(ctx context.Context, clientID string) (string, error) {
+	row := q.db.QueryRow(ctx, tokenHashByClientID, clientID)
+	var token_hash string
+	err := row.Scan(&token_hash)
+	return token_hash, err
 }
 
 const tokenHashByID = `-- name: TokenHashByID :one

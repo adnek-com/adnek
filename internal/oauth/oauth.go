@@ -1,9 +1,11 @@
 // Package oauth is adnek's minimal OAuth 2.1 authorization server for MCP clients and third-party apps:
 // RFC 8414 and RFC 9728 metadata, /oauth/authorize with Client ID Metadata Documents (primary) and
 // Dynamic Client Registration (compatibility), PKCE S256 only, the consent decision API for the web consent
-// screen, /oauth/token (authorization_code, refresh_token with rotation and reuse detection), /oauth/revoke and
+// screen, /oauth/token (authorization_code, refresh_token with rotation and reuse detection, client_credentials for
+// agents' OAuth clients in agent.go, jwt-bearer with identity assertion grants in idjag.go), /oauth/revoke and
 // /oauth/register. Tokens are opaque (adko_ access 1 h, adkr_ refresh), stored as SHA-256 and bound to one
-// resource ({base}/mcp or {base}/api/v1). VerifyToken is the resource-server side.
+// resource ({base}/mcp or {base}/api/v1); agents' access tokens are signed instead (15 min, /mcp only). VerifyToken
+// is the resource-server side.
 //
 // Wiring (internal/app, once ADNEK_BASE_URL is set; without it OAuth stays off, §7.1):
 //
@@ -170,6 +172,9 @@ type Store interface {
 	// RedeemOAuthCode marks the code used, creates g and stores access and refresh for it, in one transaction.
 	// ErrUsed if the code was used meanwhile.
 	RedeemOAuthCode(ctx context.Context, codeHash []byte, g Grant, access, refresh Token) (Grant, error)
+	// IssueOAuthGrant creates g with its only token access in one transaction (identity assertion grants).
+	// iam.ErrNotFound when the membership is gone.
+	IssueOAuthGrant(ctx context.Context, g Grant, access Token) (Grant, error)
 	OAuthToken(ctx context.Context, hash []byte) (Token, Grant, error)
 	OAuthGrant(ctx context.Context, orgID uint32, id int64) (Grant, error) // of org, any state
 	// RotateOAuthRefresh marks oldHash used and stores the new pair, in one transaction. ErrUsed if it was used meanwhile.
@@ -202,6 +207,9 @@ type Config struct {
 	ResourceName string
 	// ConsentPath is the SPA route of the consent screen. Default "/oauth/consent".
 	ConsentPath string
+	// TokenKey signs agents' client-credentials access tokens (agent.go), derived from ADNEK_SECRET_KEY so every replica
+	// accepts them. Without it (or without Deps.Agents) client_credentials is not offered.
+	TokenKey []byte
 }
 
 // Deps are the collaborators of the server.
@@ -217,6 +225,10 @@ type Deps struct {
 	// CIMDClient fetches client metadata documents. nil (always in production) = the SSRF-guarded client.
 	// Tests set it to reach an httptest TLS server on loopback.
 	CIMDClient *http.Client
+	// Agents resolves agents' OAuth clients for client_credentials (*iam.Service). nil: the grant is not offered.
+	Agents Agents
+	// IDJAG verifies identity assertion grants for jwt-bearer (*sso.Service). nil: the grant is not offered.
+	IDJAG IDJAGVerifier
 }
 
 // Server is the authorization server.
@@ -230,7 +242,9 @@ type Server struct {
 	// cimdLimiter bounds uncached metadata document fetches per client address.
 	// Shared across replicas through Valkey when configured, like every iam.Limiter.
 	cimdLimiter *iam.Limiter
-	now         func() time.Time
+	// jtiSeen remembers client assertion ids for MaxAssertionTTL (replay); shared through Valkey like every iam.Limiter.
+	jtiSeen *iam.Limiter
+	now     func() time.Time
 }
 
 // New validates cfg and returns a server.
@@ -259,7 +273,8 @@ func New(cfg Config, d Deps) (*Server, error) {
 	return &Server{
 		cfg: cfg, d: d, issuer: cfg.BaseURL, mcp: cfg.BaseURL + "/mcp", api: cfg.BaseURL + "/api/v1",
 		cimd: cimd, dcrLimiter: iam.NewLimiter("dcr_ip", 10, time.Hour), cimdLimiter: iam.NewLimiter("cimd_fetch", cimdFetchLimit, cimdFetchWindow),
-		now: time.Now,
+		jtiSeen: iam.NewLimiter("client_assertion_jti", 1, MaxAssertionTTL),
+		now:     time.Now,
 	}, nil
 }
 

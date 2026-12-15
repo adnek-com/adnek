@@ -66,6 +66,8 @@ type ApiToken struct {
 	CreatedBy        pgtype.Int8
 	RevokedAt        *time.Time
 	Restrictions     []byte
+	OauthClientID    pgtype.Text
+	ClientJwks       []byte
 }
 
 type AuditEvent struct {
@@ -718,6 +720,7 @@ type SsoConnection struct {
 	SamlSpCert         []byte
 	MfaTrust           string
 	MfaValues          []string
+	IDJagEnabled       bool
 }
 
 type User struct {

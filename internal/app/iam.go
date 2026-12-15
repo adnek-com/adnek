@@ -2,6 +2,8 @@ package app
 
 import (
 	"context"
+	"crypto/hmac"
+	"crypto/sha256"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -151,7 +153,16 @@ func newIdentity(cfg config.Config, pg *postgres.DB, log *slog.Logger) (identity
 			return identity{}, err
 		}
 	}
-	id.oauth, err = oauth.New(oauth.Config{BaseURL: strings.TrimRight(cfg.BaseURL, "/"), DCR: cfg.OAuthDCR}, deps)
+	ocfg := oauth.Config{BaseURL: strings.TrimRight(cfg.BaseURL, "/"), DCR: cfg.OAuthDCR}
+	if key != nil { // agents' client-credentials tokens are signed: every replica must accept what another issued
+		m := hmac.New(sha256.New, key)
+		m.Write([]byte("adnek agent access token v1"))
+		ocfg.TokenKey, deps.Agents = m.Sum(nil), svc
+	}
+	if id.sso != nil {
+		deps.IDJAG = id.sso // identity assertion grants from the IdPs of OIDC connections
+	}
+	id.oauth, err = oauth.New(ocfg, deps)
 	if err != nil {
 		log.Warn("OAuth for MCP clients is off: " + err.Error() + "; /mcp accepts personal and service tokens only")
 		id.oauth = nil

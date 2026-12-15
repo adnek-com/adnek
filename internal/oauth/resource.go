@@ -26,6 +26,8 @@ type asMetadata struct {
 	GrantTypesSupported               []string `json:"grant_types_supported"`
 	CodeChallengeMethodsSupported     []string `json:"code_challenge_methods_supported"`
 	TokenEndpointAuthMethodsSupported []string `json:"token_endpoint_auth_methods_supported"`
+	TokenEndpointAuthSigningAlgs      []string `json:"token_endpoint_auth_signing_alg_values_supported"`
+	GrantProfilesSupported            []string `json:"authorization_grant_profiles_supported,omitempty"`
 	RevocationAuthMethodsSupported    []string `json:"revocation_endpoint_auth_methods_supported"`
 	ScopesSupported                   []string `json:"scopes_supported"`
 	AuthorizationResponseIss          bool     `json:"authorization_response_iss_parameter_supported"`
@@ -42,9 +44,20 @@ func (s *Server) handleASMetadata(w http.ResponseWriter, _ *http.Request) {
 		RevocationEndpoint: s.issuer + "/oauth/revoke", ResponseTypesSupported: []string{"code"},
 		GrantTypesSupported:               []string{"authorization_code", "refresh_token"},
 		CodeChallengeMethodsSupported:     []string{"S256"},
-		TokenEndpointAuthMethodsSupported: []string{"none"}, // client_secret_basic with pre-registered clients (P2)
-		RevocationAuthMethodsSupported:    []string{"none"},
+		TokenEndpointAuthMethodsSupported: []string{"none", "private_key_jwt"}, // private_key_jwt: metadata documents with jwks
+		RevocationAuthMethodsSupported:    []string{"none", "private_key_jwt"},
 		AuthorizationResponseIss:          true, ClientIDMetadataDocumentSupported: true,
+	}
+	for _, a := range iam.ClientAlgs {
+		m.TokenEndpointAuthSigningAlgs = append(m.TokenEndpointAuthSigningAlgs, string(a))
+	}
+	if s.agentTokenSupported() { // agents' OAuth clients: private_key_jwt or a client secret (MCP client credentials extension)
+		m.GrantTypesSupported = append(m.GrantTypesSupported, GrantClientCredentials)
+		m.TokenEndpointAuthMethodsSupported = append(m.TokenEndpointAuthMethodsSupported, "client_secret_basic", "client_secret_post")
+	}
+	if s.d.IDJAG != nil { // Enterprise-Managed Authorization; which IdPs are trusted is never disclosed (spec §5)
+		m.GrantTypesSupported = append(m.GrantTypesSupported, GrantJWTBearer)
+		m.GrantProfilesSupported = []string{"urn:ietf:params:oauth:grant-profile:id-jag"}
 	}
 	if s.cfg.DCR {
 		m.RegistrationEndpoint = s.issuer + "/oauth/register"
@@ -96,10 +109,14 @@ func (s *Server) InsufficientScopeChallenge(resource string, required []authz.Pe
 }
 
 // VerifyToken resolves an adko_ access token for the canonical resource it was sent to (MCPResource or
-// APIResource) to a principal with Cred.Type oauth. Malformed, unknown, expired and revoked tokens, tokens for
+// APIResource) to a principal with Cred.Type oauth, or an agent's client-credentials token to the agent's principal
+// (Cred.Type service_token, as its adks_ tokens; iam.ErrAgentUnsupervised and iam.ErrNetworkNotAllowed as there). Malformed, unknown, expired and revoked tokens, tokens for
 // another audience, removed members, disabled users and orgs with MCP turned off are iam.ErrUnauthenticated
 // (401); other errors are store failures (500, never 401).
 func (s *Server) VerifyToken(ctx context.Context, plaintext, resource string) (authz.Principal, error) {
+	if isAgentToken(plaintext) { // an agent's client-credentials token (agent.go); ctx carries the client address
+		return s.verifyAgentToken(ctx, plaintext, resource)
+	}
 	if p, ok := iam.ParseToken(plaintext); !ok || p != PrefixAccess {
 		return authz.Principal{}, iam.ErrUnauthenticated
 	}

@@ -562,7 +562,7 @@ func (db *DB) CreateToken(ctx context.Context, t iam.Token) (iam.Token, error) {
 	r, err := db.q.CreateToken(ctx, pgdb.CreateTokenParams{
 		OrgID: oid, Name: t.Name, TokenHash: t.Hash, Kind: t.Kind, ScopesV2: strs(t.Scopes), Last4: t.Last4,
 		UserID: nullID(t.UserID), ServiceAccountID: nullID(t.ServiceAccountID), SiteIds: siteIDs, CreatedBy: nullID(t.CreatedBy),
-		ExpiresAt: t.ExpiresAt, Restrictions: restrictionsJSON(t.Restrictions),
+		ExpiresAt: t.ExpiresAt, Restrictions: restrictionsJSON(t.Restrictions), OauthClientID: nullText(t.OAuthClientID), ClientJwks: t.ClientJWKS,
 	})
 	if err != nil {
 		return iam.Token{}, iamErr("create token", err)
@@ -599,6 +599,7 @@ func (db *DB) TokenByHash(ctx context.Context, hash string) (iam.Token, error) {
 		OwnerActive: r.OwnerActive, OwnerHasMFA: r.OwnerHasMfa, AllowedCIDRs: prefixes(r.AllowedCidrs),
 		Restrictions: restrictionsOf(r.Restrictions), Agent: r.Agent, AgentGroup: r.AgentGroup, SupervisorUserID: r.SupervisorUserID,
 		SupervisorActive: r.SupervisorActive, WriteWithoutConfirmation: r.WriteWithoutConfirmation,
+		OAuthClientID: r.OauthClientID, ClientJWKS: r.ClientJwks,
 	}
 	if r.SupervisorRole.Valid {
 		t.Supervisor = &authz.Membership{Role: authz.OrgRole(r.SupervisorRole.String), VisitorData: r.SupervisorVisitorData}
@@ -613,6 +614,32 @@ func (db *DB) TokenByID(ctx context.Context, orgID uint32, id int64) (iam.Token,
 		return iam.Token{}, iamErr("token hash", err)
 	}
 	return db.TokenByHash(ctx, hash)
+}
+
+// TokenByClientID resolves an agent's OAuth client to its org through a pre-org function (migration 00118), then reads
+// it like TokenByHash.
+func (db *DB) TokenByClientID(ctx context.Context, clientID string) (iam.Token, error) {
+	org, err := db.q.TokenClientOrg(ctx, clientID)
+	if err == nil && org == 0 {
+		return iam.Token{}, iam.ErrNotFound
+	}
+	if err != nil {
+		return iam.Token{}, iamErr("token client org", err)
+	}
+	hash, err := db.q.TokenHashByClientID(authz.WithTenant(ctx, uint32(org)), clientID)
+	if err != nil {
+		return iam.Token{}, iamErr("token by client id", err)
+	}
+	return db.TokenByHash(ctx, hash)
+}
+
+func (db *DB) RotateClientCredential(ctx context.Context, orgID uint32, id int64, hash string, jwks []byte) error {
+	oid, err := orgID32(orgID)
+	if err != nil {
+		return err
+	}
+	n, err := db.q.RotateClientCredential(ctx, pgdb.RotateClientCredentialParams{TokenHash: hash, ClientJwks: jwks, OrgID: oid, ID: id})
+	return one("rotate client credential", n, err)
 }
 
 func (db *DB) SetWriteWithoutConfirmation(ctx context.Context, orgID uint32, saID int64, enabled bool) error {

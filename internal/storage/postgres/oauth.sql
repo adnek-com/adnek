@@ -6,10 +6,11 @@ SELECT client_id, registration, name, client_uri, logo_uri, redirect_uris, auth_
 FROM oauth_clients WHERE client_id = $1;
 
 -- name: SaveCIMDClient :exec
-INSERT INTO oauth_clients (client_id, registration, name, client_uri, logo_uri, redirect_uris, metadata, metadata_expires_at)
-VALUES ($1, 'cimd', $2, sqlc.narg(client_uri), sqlc.narg(logo_uri), $3, $4, $5)
+INSERT INTO oauth_clients (client_id, registration, name, client_uri, logo_uri, redirect_uris, metadata, metadata_expires_at, auth_method)
+VALUES ($1, 'cimd', $2, sqlc.narg(client_uri), sqlc.narg(logo_uri), $3, $4, $5, sqlc.arg(auth_method))
 ON CONFLICT (client_id) DO UPDATE SET name = EXCLUDED.name, client_uri = EXCLUDED.client_uri, logo_uri = EXCLUDED.logo_uri,
-    redirect_uris = EXCLUDED.redirect_uris, metadata = EXCLUDED.metadata, metadata_expires_at = EXCLUDED.metadata_expires_at
+    redirect_uris = EXCLUDED.redirect_uris, metadata = EXCLUDED.metadata, metadata_expires_at = EXCLUDED.metadata_expires_at,
+    auth_method = EXCLUDED.auth_method
 WHERE oauth_clients.registration = 'cimd';
 
 -- name: CreateOAuthClient :exec

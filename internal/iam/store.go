@@ -183,6 +183,10 @@ type Token struct {
 	LastUsedAt       *time.Time
 	ExpiresAt        *time.Time
 	RevokedAt        *time.Time
+	// OAuthClientID makes the token an agent's OAuth client (client.go): it authenticates at /oauth/token with
+	// ClientJWKS (private_key_jwt) or, without keys, a client secret whose hash is Hash; never a bearer token itself.
+	OAuthClientID string
+	ClientJWKS    []byte
 
 	// Owner state, filled by TokenByHash.
 	OwnerActive bool // user active, or service account neither disabled nor expired, or legacy (no owner)
@@ -255,6 +259,9 @@ type Store interface {
 	CreateToken(ctx context.Context, t Token) (Token, error)
 	TokenByHash(ctx context.Context, hash string) (Token, error)          // any state; bumps last_used_at at most once per minute
 	TokenByID(ctx context.Context, orgID uint32, id int64) (Token, error) // like TokenByHash
+	TokenByClientID(ctx context.Context, clientID string) (Token, error)  // an agent's OAuth client, any org; like TokenByHash
+	// RotateClientCredential replaces the secret hash and public keys of a live OAuth client (ErrNotFound otherwise).
+	RotateClientCredential(ctx context.Context, orgID uint32, id int64, hash string, jwks []byte) error
 	SetWriteWithoutConfirmation(ctx context.Context, orgID uint32, saID int64, enabled bool) error
 	RevokeToken(ctx context.Context, orgID uint32, id int64) error
 	SetTokenRestrictions(ctx context.Context, orgID uint32, id int64, r authz.Restrictions) error

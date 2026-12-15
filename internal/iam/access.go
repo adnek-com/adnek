@@ -386,6 +386,10 @@ type TokenRequest struct {
 	TTL          time.Duration      // 0 = 90 days; max org policy token_max_days
 	NeverExpires bool               // service tokens if the org allows them; agent tokens if an owner or admin creates them
 	Restrictions authz.Restrictions // MCP restrictions; validated by tokenSpec
+	// OAuthClient makes an agent's token an OAuth client (client.go) instead of a bearer token: private_key_jwt with the
+	// public keys ClientJWKS, or a client secret when ClientJWKS is nil.
+	OAuthClient bool
+	ClientJWKS  []byte
 }
 
 // heldPermissions is what grants allow in org: org role ∪ site grants of that org.
@@ -511,15 +515,22 @@ func (s *Service) CreateServiceToken(ctx context.Context, creator authz.Principa
 	// Only a person signed in as owner or admin chooses "never expires" for an agent (the API: session and step-up).
 	r, _ := actorRole(creator, in.OrgID)
 	ownerOrAdmin := creator.Kind == authz.KindUser && (r == authz.RoleOwner || r == authz.RoleAdmin)
+	if in.OAuthClient && kind != agentToken {
+		return "", Token{}, fmt.Errorf("%w: OAuth client credentials are for agents", ErrInvalidInput)
+	}
 	exp, err := s.tokenSpec(ctx, &in, heldPermissions(g, in.OrgID), kind, ownerOrAdmin)
 	if err != nil {
 		return "", Token{}, err
 	}
-	return s.createToken(ctx, PrefixService, Token{
+	t := Token{
 		OrgID: in.OrgID, Name: strings.TrimSpace(in.Name), Kind: TokenKindService, ServiceAccountID: sa.ID,
 		Scopes: in.Scopes, SiteIDs: in.SiteIDs, CreatedBy: creator.UserID, ExpiresAt: exp,
 		Restrictions: agentDefault(sa, in.Restrictions),
-	})
+	}
+	if in.OAuthClient { // the plaintext is the client secret ("" with keys)
+		return s.createAgentClient(ctx, t, in.ClientJWKS)
+	}
+	return s.createToken(ctx, PrefixService, t)
 }
 
 // agentDefault fills in the write mode agents get unless told otherwise (MCP concept §6.3): they propose, people act.
@@ -595,6 +606,9 @@ func (s *Service) VerifyToken(ctx context.Context, plaintext string) (authz.Prin
 	}
 	if err != nil {
 		return authz.Principal{}, err
+	}
+	if t.OAuthClientID != "" { // an OAuth client authenticates at /oauth/token, never as a bearer token
+		return authz.Principal{}, ErrUnauthenticated
 	}
 	if t.AllowedCIDRs != nil && !inPrefixes(t.AllowedCIDRs, clientIPFrom(ctx)) {
 		return authz.Principal{}, ErrNetworkNotAllowed // an agent's token from outside its networks (stdio has no address)

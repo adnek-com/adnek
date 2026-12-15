@@ -80,6 +80,8 @@ type TokenInfo struct {
 	LastUsedAt       *time.Time         `json:"last_used_at"`
 	ExpiresAt        *time.Time         `json:"expires_at" doc:"null = never expires"`
 	Restrictions     authz.Restrictions `json:"restrictions" doc:"What the token may do over MCP, on top of its scopes (toolsets, denied data classes, write mode, longest period, request limits)"`
+	OAuthClientID    string             `json:"oauth_client_id,omitempty" doc:"Agents: the token is an OAuth client with this client_id (grant_type client_credentials at /oauth/token), never a bearer token"`
+	ClientAuth       string             `json:"client_auth,omitempty" enum:"private_key_jwt,client_secret" doc:"How the OAuth client authenticates"`
 }
 
 // tokenAudit is the token.created audit detail: what the new token may do and how long, plus extra.
@@ -87,6 +89,9 @@ func tokenAudit(t iam.Token, extra map[string]any) map[string]any {
 	ti := tokenInfo(t)
 	d := map[string]any{"kind": t.Kind, "scopes": ti.Scopes, "site_ids": t.SiteIDs, "restrictions": t.Restrictions,
 		"expires_at": t.ExpiresAt, "never_expires": t.ExpiresAt == nil}
+	if ti.OAuthClientID != "" {
+		d["oauth_client_id"], d["client_auth"] = ti.OAuthClientID, ti.ClientAuth
+	}
 	maps.Copy(d, extra)
 	return d
 }
@@ -108,6 +113,12 @@ func tokenInfo(t iam.Token) TokenInfo {
 		}
 		ti.Display = prefix + "…" + t.Last4
 	}
+	if t.OAuthClientID != "" {
+		ti.Display, ti.OAuthClientID, ti.ClientAuth = t.OAuthClientID, t.OAuthClientID, "client_secret"
+		if t.ClientJWKS != nil {
+			ti.ClientAuth = "private_key_jwt"
+		}
+	}
 	for _, s := range scopes {
 		ti.Scopes = append(ti.Scopes, string(s))
 	}
@@ -117,7 +128,34 @@ func tokenInfo(t iam.Token) TokenInfo {
 // CreatedToken is a new token with its secret (shown once).
 type CreatedToken struct {
 	TokenInfo
-	Token string `json:"token" doc:"The secret; shown only once, store it securely"`
+	Token string `json:"token" doc:"The secret; shown only once, store it securely. Empty for an OAuth client (client_id, client_secret)"`
+	// OAuth clients of agents (oauth_client): the client_id, and the client secret unless it authenticates with keys.
+	ClientID     string `json:"client_id,omitempty"`
+	ClientSecret string `json:"client_secret,omitempty" doc:"Shown only once; empty for private_key_jwt"`
+}
+
+// OAuthClientFields choose how an agent's OAuth client authenticates.
+type OAuthClientFields struct {
+	JWKS map[string]any `json:"jwks,omitempty" doc:"private_key_jwt: a JWK Set with 1-10 public signing keys (RSA ≥ 2048 bits, EC P-256/P-384, Ed25519). Omit for a client secret (shown once)."`
+}
+
+func (f OAuthClientFields) jwks() ([]byte, error) {
+	if f.JWKS == nil {
+		return nil, nil
+	}
+	b, err := json.Marshal(f.JWKS)
+	if err != nil {
+		return nil, huma.Error422UnprocessableEntity("jwks: " + err.Error())
+	}
+	return b, nil
+}
+
+// createdToken is the response to a new token or OAuth client: the bearer token, or the client_id and client secret.
+func createdToken(t iam.Token, plain string) CreatedToken {
+	if t.OAuthClientID != "" {
+		return CreatedToken{TokenInfo: tokenInfo(t), ClientID: t.OAuthClientID, ClientSecret: plain}
+	}
+	return CreatedToken{TokenInfo: tokenInfo(t), Token: plain}
 }
 
 // NewTokenFields are the fields of a new personal or service token.

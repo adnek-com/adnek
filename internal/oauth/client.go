@@ -38,12 +38,14 @@ func newCIMDClient(allow func(netip.Addr) bool, tlsCfg *tls.Config) *http.Client
 
 // cimdDoc is the part of a client metadata document adnek uses.
 type cimdDoc struct {
-	ClientID                string   `json:"client_id"`
-	ClientName              string   `json:"client_name"`
-	ClientURI               string   `json:"client_uri"`
-	LogoURI                 string   `json:"logo_uri"`
-	RedirectURIs            []string `json:"redirect_uris"`
-	TokenEndpointAuthMethod string   `json:"token_endpoint_auth_method"`
+	ClientID                string          `json:"client_id"`
+	ClientName              string          `json:"client_name"`
+	ClientURI               string          `json:"client_uri"`
+	LogoURI                 string          `json:"logo_uri"`
+	RedirectURIs            []string        `json:"redirect_uris"`
+	TokenEndpointAuthMethod string          `json:"token_endpoint_auth_method"`
+	JWKS                    json.RawMessage `json:"jwks"`
+	JWKSURI                 string          `json:"jwks_uri"`
 }
 
 // isCIMDClientID reports whether id has the form of a client metadata document URL: https, a host, a path other
@@ -95,8 +97,19 @@ func fetchCIMD(ctx context.Context, hc *http.Client, id string, now time.Time) (
 		return Client{}, errors.New("client metadata document has no client_name")
 	case len(doc.RedirectURIs) == 0:
 		return Client{}, errors.New("client metadata document has no redirect_uris")
-	case doc.TokenEndpointAuthMethod != "" && doc.TokenEndpointAuthMethod != "none":
-		return Client{}, fmt.Errorf("token_endpoint_auth_method %q is not supported (public clients only)", doc.TokenEndpointAuthMethod)
+	case doc.TokenEndpointAuthMethod != "" && doc.TokenEndpointAuthMethod != "none" && doc.TokenEndpointAuthMethod != "private_key_jwt":
+		return Client{}, fmt.Errorf("token_endpoint_auth_method %q is not supported (none or private_key_jwt)", doc.TokenEndpointAuthMethod)
+	}
+	method := "none"
+	if doc.TokenEndpointAuthMethod == "private_key_jwt" { // confidential: authenticates with keys it publishes inline
+		// ponytail: inline jwks only; fetching jwks_uri (through the same egress guard) when a client needs it.
+		if len(doc.JWKS) == 0 {
+			return Client{}, errors.New("private_key_jwt needs the public keys inline in jwks (jwks_uri is not supported)")
+		}
+		if _, err := iam.ParsePublicJWKS(doc.JWKS); err != nil {
+			return Client{}, err
+		}
+		method = "private_key_jwt"
 	}
 	for _, ru := range doc.RedirectURIs {
 		if !validRedirectURI(ru, true) {
@@ -106,7 +119,7 @@ func fetchCIMD(ctx context.Context, hc *http.Client, id string, now time.Time) (
 	exp := now.Add(cacheFor(resp.Header.Get("Cache-Control")))
 	return Client{
 		ID: id, Registration: RegCIMD, Name: strings.TrimSpace(doc.ClientName), ClientURI: httpsOnly(doc.ClientURI),
-		LogoURI: httpsOnly(doc.LogoURI), RedirectURIs: doc.RedirectURIs, AuthMethod: "none", Metadata: body,
+		LogoURI: httpsOnly(doc.LogoURI), RedirectURIs: doc.RedirectURIs, AuthMethod: method, Metadata: body,
 		MetadataExpiresAt: &exp,
 	}, nil
 }

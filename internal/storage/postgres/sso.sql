@@ -10,8 +10,8 @@ SELECT * FROM sso_connections WHERE id = $1;
 INSERT INTO sso_connections (org_id, issuer, client_id, secret_enc, allowed_domains, jit_enabled, default_role,
                              groups_claim, role_mapping, enabled, created_by, type, saml_metadata_url, saml_metadata,
                              saml_metadata_at, saml_email_attribute, saml_sign_requests, saml_sp_key_enc, saml_sp_cert,
-                             mfa_trust, mfa_values)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21)
+                             mfa_trust, mfa_values, id_jag_enabled)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22)
 ON CONFLICT (org_id) DO UPDATE SET issuer = EXCLUDED.issuer, client_id = EXCLUDED.client_id,
     secret_enc = EXCLUDED.secret_enc, allowed_domains = EXCLUDED.allowed_domains, jit_enabled = EXCLUDED.jit_enabled,
     default_role = EXCLUDED.default_role, groups_claim = EXCLUDED.groups_claim, role_mapping = EXCLUDED.role_mapping,
@@ -19,7 +19,7 @@ ON CONFLICT (org_id) DO UPDATE SET issuer = EXCLUDED.issuer, client_id = EXCLUDE
     saml_metadata = EXCLUDED.saml_metadata, saml_metadata_at = EXCLUDED.saml_metadata_at,
     saml_email_attribute = EXCLUDED.saml_email_attribute, saml_sign_requests = EXCLUDED.saml_sign_requests,
     saml_sp_key_enc = EXCLUDED.saml_sp_key_enc, saml_sp_cert = EXCLUDED.saml_sp_cert, mfa_trust = EXCLUDED.mfa_trust,
-    mfa_values = EXCLUDED.mfa_values, updated_at = now()
+    mfa_values = EXCLUDED.mfa_values, id_jag_enabled = EXCLUDED.id_jag_enabled, updated_at = now()
 RETURNING id;
 
 -- UpdateSAMLMetadata stores refreshed IdP metadata (migration 00036).
@@ -90,3 +90,8 @@ SELECT adnek_any_sso_enabled()::boolean;
 -- SSOConnectionOrg is the org of a connection, in any org, 0 if unknown (adnek_sso_connection_org, migration 00044).
 -- name: SSOConnectionOrg :one
 SELECT COALESCE(adnek_sso_connection_org(sqlc.arg(id)::bigint), 0)::integer AS org_id;
+
+-- IDJAGConnections are the ids of the enabled OIDC connections of any org that accept ID-JAGs from an issuer
+-- (adnek_id_jag_connections, migration 00118).
+-- name: IDJAGConnections :one
+SELECT adnek_id_jag_connections(sqlc.arg(issuer)::text)::bigint[] AS ids;

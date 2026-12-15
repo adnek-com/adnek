@@ -815,13 +815,55 @@ func registerOrgs(api huma.API, h *handlers) {
 			return nil, err
 		}
 		req.NeverExpires = in.Body.NeverExpires
+		if oc := in.Body.OAuthClient; oc != nil {
+			if req.ClientJWKS, err = oc.jwks(); err != nil {
+				return nil, err
+			}
+			req.OAuthClient = true
+		}
 		plain, t, err := h.o.IAM.CreateServiceToken(ctx, p, in.ID, req)
 		if err != nil {
 			return nil, iamError(ctx, err)
 		}
 		h.audit(ctx, audit.Event{OrgID: in.OrgID, Action: "token.created", TargetType: "token", TargetID: itoa(t.ID),
 			Details: tokenAudit(t, map[string]any{"service_account_id": in.ID})})
-		return &CreatedTokenOutput{Body: CreatedToken{TokenInfo: tokenInfo(t), Token: plain}}, nil
+		return &CreatedTokenOutput{Body: createdToken(t, plain)}, nil
+	})
+
+	huma.Register(api, op(huma.Operation{
+		OperationID: "rotateServiceAccountClient", Method: http.MethodPost,
+		Path:    "/api/v1/orgs/{org_id}/service-accounts/{id}/tokens/{token_id}/rotate",
+		Summary: "Rotate an agent's OAuth client credential", Tags: []string{"service-accounts"},
+		Description: "Gives the OAuth client a new client secret (shown once) or, with jwks, new public keys; the client_id, scopes " +
+			"and restrictions stay. Access tokens issued with the old credential stop working at once. Session only, step-up.",
+	}, string(authz.ServiceAccountsManage), true), func(ctx context.Context, in *RotateClientInput) (*CreatedTokenOutput, error) {
+		p, err := h.require(ctx, authz.ServiceAccountsManage, org(in.OrgID), authz.Sensitive)
+		if err != nil {
+			return nil, err
+		}
+		if err := h.needIAM(); err != nil {
+			return nil, err
+		}
+		jwks, err := in.Body.jwks()
+		if err != nil {
+			return nil, err
+		}
+		list, err := h.o.IAM.ListTokens(ctx, iam.TokenFilter{OrgID: in.OrgID, ServiceAccountID: in.ID})
+		if err != nil {
+			return nil, iamError(ctx, err)
+		}
+		i := slices.IndexFunc(list, func(t iam.Token) bool { return t.ID == in.TokenID && t.OAuthClientID != "" })
+		if i < 0 {
+			return nil, errNotFound("resource")
+		}
+		plain, t, err := h.o.IAM.RotateAgentClient(ctx, p, list[i], jwks)
+		if err != nil {
+			return nil, iamError(ctx, err)
+		}
+		ti := tokenInfo(t)
+		h.audit(ctx, audit.Event{OrgID: in.OrgID, Action: "token.client_rotated", TargetType: "token", TargetID: itoa(t.ID),
+			Details: map[string]any{"service_account_id": in.ID, "oauth_client_id": ti.OAuthClientID, "client_auth": ti.ClientAuth}})
+		return &CreatedTokenOutput{Body: createdToken(t, plain)}, nil
 	})
 
 	huma.Register(api, op(huma.Operation{
@@ -1212,8 +1254,15 @@ type (
 		ID    int64  `path:"id"`
 		Body  struct {
 			NewTokenFields
-			NeverExpires bool `json:"never_expires,omitempty" doc:"Only if the organization allows non-expiring tokens"`
+			NeverExpires bool               `json:"never_expires,omitempty" doc:"Only if the organization allows non-expiring tokens"`
+			OAuthClient  *OAuthClientFields `json:"oauth_client,omitempty" doc:"Agents: create an OAuth client for grant_type client_credentials instead of a bearer token"`
 		}
+	}
+	RotateClientInput struct {
+		OrgID   uint32 `path:"org_id"`
+		ID      int64  `path:"id"`
+		TokenID int64  `path:"token_id"`
+		Body    OAuthClientFields
 	}
 	ServiceTokenInput struct {
 		OrgID   uint32 `path:"org_id"`

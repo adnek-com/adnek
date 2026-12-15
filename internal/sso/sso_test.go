@@ -199,6 +199,12 @@ func (m *memStore) DeleteOrgDomain(_ context.Context, _ uint32, d string) error 
 	delete(m.domains, d)
 	return nil
 }
+func (m *memStore) IDJAGConnections(_ context.Context, issuer string) ([]Connection, error) {
+	if c := m.conn; c != nil && c.Issuer == issuer && c.Type == TypeOIDC && c.Enabled && c.IDJAG {
+		return []Connection{*c}, nil
+	}
+	return nil, nil
+}
 func (m *memStore) IdentityUser(_ context.Context, conn int64, sub string) (int64, error) {
 	if id, ok := m.identities[sub]; ok {
 		return id, nil

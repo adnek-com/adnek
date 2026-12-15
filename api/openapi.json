@@ -2231,6 +2231,10 @@
             "description": "Only if the organization allows non-expiring tokens",
             "type": "boolean"
           },
+          "oauth_client": {
+            "$ref": "#/components/schemas/OAuthClientFields",
+            "description": "Agents: create an OAuth client for grant_type client_credentials instead of a bearer token"
+          },
           "restrictions": {
             "$ref": "#/components/schemas/Restrictions",
             "description": "Narrow the token over MCP; omit for none. Agent service accounts default to write_mode propose."
@@ -2477,6 +2481,21 @@
       "CreatedToken": {
         "additionalProperties": false,
         "properties": {
+          "client_auth": {
+            "description": "How the OAuth client authenticates",
+            "enum": [
+              "private_key_jwt",
+              "client_secret"
+            ],
+            "type": "string"
+          },
+          "client_id": {
+            "type": "string"
+          },
+          "client_secret": {
+            "description": "Shown only once; empty for private_key_jwt",
+            "type": "string"
+          },
           "created_at": {
             "format": "date-time",
             "type": "string"
@@ -2522,6 +2541,10 @@
           "name": {
             "type": "string"
           },
+          "oauth_client_id": {
+            "description": "Agents: the token is an OAuth client with this client_id (grant_type client_credentials at /oauth/token), never a bearer token",
+            "type": "string"
+          },
           "org_id": {
             "format": "int32",
             "minimum": 0,
@@ -2554,7 +2577,7 @@
             ]
           },
           "token": {
-            "description": "The secret; shown only once, store it securely",
+            "description": "The secret; shown only once, store it securely. Empty for an OAuth client (client_id, client_secret)",
             "type": "string"
           },
           "user_id": {
@@ -7322,6 +7345,17 @@
         ],
         "type": "object"
       },
+      "OAuthClientFields": {
+        "additionalProperties": false,
+        "properties": {
+          "jwks": {
+            "additionalProperties": {},
+            "description": "private_key_jwt: a JWK Set with 1-10 public signing keys (RSA ≥ 2048 bits, EC P-256/P-384, Ed25519). Omit for a client secret (shown once).",
+            "type": "object"
+          }
+        },
+        "type": "object"
+      },
       "OAuthGrant": {
         "additionalProperties": false,
         "properties": {
@@ -10360,6 +10394,10 @@
             "description": "OIDC claim or SAML attribute that lists the groups",
             "type": "string"
           },
+          "id_jag_enabled": {
+            "description": "OIDC: the identity provider may issue identity assertion grants (ID-JAG) for members, exchanged at /oauth/token for MCP access without a consent screen",
+            "type": "boolean"
+          },
           "issuer": {
             "description": "OIDC issuer URL; SAML: the IdP's entityID from its metadata",
             "type": "string"
@@ -10456,7 +10494,8 @@
           "email_attribute",
           "sign_requests",
           "mfa_trust",
-          "mfa_values"
+          "mfa_values",
+          "id_jag_enabled"
         ],
         "type": "object"
       },
@@ -10505,6 +10544,10 @@
             "description": "Default groups",
             "maxLength": 200,
             "type": "string"
+          },
+          "id_jag_enabled": {
+            "description": "OIDC: accept identity assertion grants (ID-JAG, Enterprise-Managed Authorization) from the identity provider",
+            "type": "boolean"
           },
           "issuer": {
             "description": "OIDC issuer URL; /.well-known/openid-configuration is read from it",
@@ -10622,6 +10665,10 @@
             },
             "type": "array"
           },
+          "id_jag_audience": {
+            "description": "The audience (adnek's issuer identifier) to configure at the identity provider for ID-JAGs",
+            "type": "string"
+          },
           "required": {
             "description": "Members with an email in a verified domain must sign in with SSO (owners excepted)",
             "type": "boolean"
@@ -10641,7 +10688,8 @@
           "saml_acs_url",
           "connection",
           "required",
-          "domains"
+          "domains",
+          "id_jag_audience"
         ],
         "type": "object"
       },
@@ -12261,6 +12309,14 @@
       "TokenInfo": {
         "additionalProperties": false,
         "properties": {
+          "client_auth": {
+            "description": "How the OAuth client authenticates",
+            "enum": [
+              "private_key_jwt",
+              "client_secret"
+            ],
+            "type": "string"
+          },
           "created_at": {
             "format": "date-time",
             "type": "string"
@@ -12304,6 +12360,10 @@
             "type": "boolean"
           },
           "name": {
+            "type": "string"
+          },
+          "oauth_client_id": {
+            "description": "Agents: the token is an OAuth client with this client_id (grant_type client_credentials at /oauth/token), never a bearer token",
             "type": "string"
           },
           "org_id": {
@@ -21594,6 +21654,84 @@
           }
         ],
         "summary": "Change the MCP restrictions of a service token",
+        "tags": [
+          "service-accounts"
+        ],
+        "x-adnek-permission": "service_accounts:manage"
+      }
+    },
+    "/api/v1/orgs/{org_id}/service-accounts/{id}/tokens/{token_id}/rotate": {
+      "post": {
+        "description": "Gives the OAuth client a new client secret (shown once) or, with jwks, new public keys; the client_id, scopes and restrictions stay. Access tokens issued with the old credential stop working at once. Session only, step-up.",
+        "operationId": "rotateServiceAccountClient",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "format": "int32",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "token_id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OAuthClientFields"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreatedToken"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Rotate an agent's OAuth client credential",
         "tags": [
           "service-accounts"
         ],

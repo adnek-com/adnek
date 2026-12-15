@@ -1,6 +1,7 @@
 package postgres
 
 import (
+	"cmp"
 	"context"
 	"time"
 
@@ -62,7 +63,7 @@ func (db *DB) OAuthClient(ctx context.Context, id string) (oauth.Client, error) 
 func (db *DB) SaveCIMDClient(ctx context.Context, c oauth.Client) error {
 	return iamErr("save cimd client", db.q.SaveCIMDClient(ctx, pgdb.SaveCIMDClientParams{
 		ClientID: c.ID, Name: c.Name, RedirectUris: c.RedirectURIs, Metadata: jsonb(c.Metadata),
-		MetadataExpiresAt: c.MetadataExpiresAt, ClientUri: nullText(c.ClientURI), LogoUri: nullText(c.LogoURI),
+		MetadataExpiresAt: c.MetadataExpiresAt, ClientUri: nullText(c.ClientURI), LogoUri: nullText(c.LogoURI), AuthMethod: cmp.Or(c.AuthMethod, "none"),
 	}))
 }
 
@@ -153,6 +154,32 @@ func (db *DB) RedeemOAuthCode(ctx context.Context, codeHash []byte, g oauth.Gran
 		return oauth.Grant{}, err
 	}
 	return g, nil
+}
+
+// IssueOAuthGrant creates g with its only token, access, in one transaction (identity assertion grants). ErrNotFound
+// when the membership is gone.
+func (db *DB) IssueOAuthGrant(ctx context.Context, g oauth.Grant, access oauth.Token) (oauth.Grant, error) {
+	oid, err := orgID32(g.OrgID)
+	if err != nil {
+		return oauth.Grant{}, err
+	}
+	err = pgx.BeginFunc(ctx, db.Pool, func(tx pgx.Tx) error {
+		q := db.q.WithTx(tx)
+		r, err := q.CreateOAuthGrant(ctx, pgdb.CreateOAuthGrantParams{
+			OrgID: oid, UserID: g.UserID, ClientID: g.ClientID, Resource: g.Resource, Scopes: strs(g.Scopes),
+			SiteIds: siteIDs32(g.SiteIDs), RefreshDays: int32(g.RefreshDays), ExpiresAt: g.ExpiresAt,
+			Restrictions: restrictionsJSON(g.Restrictions),
+		})
+		if err != nil {
+			return iamErr("create oauth grant", err)
+		}
+		g.ID, g.CreatedAt = r.ID, r.CreatedAt
+		if err := q.TouchOAuthClient(ctx, g.ClientID); err != nil {
+			return iamErr("touch oauth client", err)
+		}
+		return insertTokens(ctx, q, g.ID, access)
+	})
+	return g, err
 }
 
 // OAuthToken resolves the token's org through a pre-org function (migration 00046), then reads token and grant scoped

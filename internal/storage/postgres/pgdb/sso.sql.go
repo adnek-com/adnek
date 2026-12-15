@@ -116,6 +116,19 @@ func (q *Queries) DeleteSSOConnection(ctx context.Context, orgID int32) (int64, 
 	return result.RowsAffected(), nil
 }
 
+const iDJAGConnections = `-- name: IDJAGConnections :one
+SELECT adnek_id_jag_connections($1::text)::bigint[] AS ids
+`
+
+// IDJAGConnections are the ids of the enabled OIDC connections of any org that accept ID-JAGs from an issuer
+// (adnek_id_jag_connections, migration 00118).
+func (q *Queries) IDJAGConnections(ctx context.Context, issuer string) ([]int64, error) {
+	row := q.db.QueryRow(ctx, iDJAGConnections, issuer)
+	var ids []int64
+	err := row.Scan(&ids)
+	return ids, err
+}
+
 const identityUser = `-- name: IdentityUser :one
 SELECT user_id FROM user_identities WHERE connection_id = $1 AND subject = $2
 `
@@ -186,7 +199,7 @@ func (q *Queries) OrgDomains(ctx context.Context, orgID int32) ([]OrgDomainsRow,
 
 const sSOConnection = `-- name: SSOConnection :one
 
-SELECT id, org_id, type, issuer, client_id, secret_enc, allowed_domains, jit_enabled, default_role, groups_claim, role_mapping, enabled, created_by, created_at, updated_at, saml_metadata_url, saml_metadata, saml_metadata_at, saml_email_attribute, saml_sign_requests, saml_sp_key_enc, saml_sp_cert, mfa_trust, mfa_values FROM sso_connections WHERE org_id = $1
+SELECT id, org_id, type, issuer, client_id, secret_enc, allowed_domains, jit_enabled, default_role, groups_claim, role_mapping, enabled, created_by, created_at, updated_at, saml_metadata_url, saml_metadata, saml_metadata_at, saml_email_attribute, saml_sign_requests, saml_sp_key_enc, saml_sp_cert, mfa_trust, mfa_values, id_jag_enabled FROM sso_connections WHERE org_id = $1
 `
 
 // Single sign-on (migration 00030, internal/sso).
@@ -218,12 +231,13 @@ func (q *Queries) SSOConnection(ctx context.Context, orgID int32) (SsoConnection
 		&i.SamlSpCert,
 		&i.MfaTrust,
 		&i.MfaValues,
+		&i.IDJagEnabled,
 	)
 	return i, err
 }
 
 const sSOConnectionByID = `-- name: SSOConnectionByID :one
-SELECT id, org_id, type, issuer, client_id, secret_enc, allowed_domains, jit_enabled, default_role, groups_claim, role_mapping, enabled, created_by, created_at, updated_at, saml_metadata_url, saml_metadata, saml_metadata_at, saml_email_attribute, saml_sign_requests, saml_sp_key_enc, saml_sp_cert, mfa_trust, mfa_values FROM sso_connections WHERE id = $1
+SELECT id, org_id, type, issuer, client_id, secret_enc, allowed_domains, jit_enabled, default_role, groups_claim, role_mapping, enabled, created_by, created_at, updated_at, saml_metadata_url, saml_metadata, saml_metadata_at, saml_email_attribute, saml_sign_requests, saml_sp_key_enc, saml_sp_cert, mfa_trust, mfa_values, id_jag_enabled FROM sso_connections WHERE id = $1
 `
 
 func (q *Queries) SSOConnectionByID(ctx context.Context, id int64) (SsoConnection, error) {
@@ -254,6 +268,7 @@ func (q *Queries) SSOConnectionByID(ctx context.Context, id int64) (SsoConnectio
 		&i.SamlSpCert,
 		&i.MfaTrust,
 		&i.MfaValues,
+		&i.IDJagEnabled,
 	)
 	return i, err
 }
@@ -368,8 +383,8 @@ const upsertSSOConnection = `-- name: UpsertSSOConnection :one
 INSERT INTO sso_connections (org_id, issuer, client_id, secret_enc, allowed_domains, jit_enabled, default_role,
                              groups_claim, role_mapping, enabled, created_by, type, saml_metadata_url, saml_metadata,
                              saml_metadata_at, saml_email_attribute, saml_sign_requests, saml_sp_key_enc, saml_sp_cert,
-                             mfa_trust, mfa_values)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21)
+                             mfa_trust, mfa_values, id_jag_enabled)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22)
 ON CONFLICT (org_id) DO UPDATE SET issuer = EXCLUDED.issuer, client_id = EXCLUDED.client_id,
     secret_enc = EXCLUDED.secret_enc, allowed_domains = EXCLUDED.allowed_domains, jit_enabled = EXCLUDED.jit_enabled,
     default_role = EXCLUDED.default_role, groups_claim = EXCLUDED.groups_claim, role_mapping = EXCLUDED.role_mapping,
@@ -377,7 +392,7 @@ ON CONFLICT (org_id) DO UPDATE SET issuer = EXCLUDED.issuer, client_id = EXCLUDE
     saml_metadata = EXCLUDED.saml_metadata, saml_metadata_at = EXCLUDED.saml_metadata_at,
     saml_email_attribute = EXCLUDED.saml_email_attribute, saml_sign_requests = EXCLUDED.saml_sign_requests,
     saml_sp_key_enc = EXCLUDED.saml_sp_key_enc, saml_sp_cert = EXCLUDED.saml_sp_cert, mfa_trust = EXCLUDED.mfa_trust,
-    mfa_values = EXCLUDED.mfa_values, updated_at = now()
+    mfa_values = EXCLUDED.mfa_values, id_jag_enabled = EXCLUDED.id_jag_enabled, updated_at = now()
 RETURNING id
 `
 
@@ -403,6 +418,7 @@ type UpsertSSOConnectionParams struct {
 	SamlSpCert         []byte
 	MfaTrust           string
 	MfaValues          []string
+	IDJagEnabled       bool
 }
 
 func (q *Queries) UpsertSSOConnection(ctx context.Context, arg UpsertSSOConnectionParams) (int64, error) {
@@ -428,6 +444,7 @@ func (q *Queries) UpsertSSOConnection(ctx context.Context, arg UpsertSSOConnecti
 		arg.SamlSpCert,
 		arg.MfaTrust,
 		arg.MfaValues,
+		arg.IDJagEnabled,
 	)
 	var id int64
 	err := row.Scan(&id)

@@ -57,6 +57,8 @@ type Connection struct {
 
 	MFATrust  string   // MFAEvidence (default), MFATrust or MFARequire (mfa.go)
 	MFAValues []string // extra acr / AuthnContextClassRef values that count as two-step evidence
+
+	IDJAG bool // OIDC: the IdP may issue ID-JAGs for the org's members (idjag.go)
 }
 
 // RoleMap maps an IdP group (a value of the groups claim) to an org role; never owner.
@@ -99,6 +101,8 @@ type Store interface {
 	VerifyOrgDomain(ctx context.Context, orgID uint32, domain string) error // iam.ErrConflict: verified by another org
 	DeleteOrgDomain(ctx context.Context, orgID uint32, domain string) error
 	IdentityUser(ctx context.Context, connectionID int64, subject string) (int64, error)
+	// IDJAGConnections are the enabled OIDC connections of any org that accept ID-JAGs from issuer.
+	IDJAGConnections(ctx context.Context, issuer string) ([]Connection, error)
 	// RecordSSOLogin links the identity, adds or updates the membership as w says and bumps last_login_at.
 	// It returns the member's role afterwards and whether the membership was created.
 	RecordSSOLogin(ctx context.Context, w LoginWrite) (authz.OrgRole, bool, error)
@@ -225,6 +229,8 @@ type Input struct {
 
 	MFATrust  string // "" = MFAEvidence
 	MFAValues []string
+
+	IDJAG bool // OIDC only: accept ID-JAGs from the IdP (Enterprise-Managed Authorization, idjag.go)
 }
 
 func assignable(r authz.OrgRole) bool { return r.Valid() && r != authz.RoleOwner }
@@ -233,9 +239,12 @@ func assignable(r authz.OrgRole) bool { return r.Valid() && r != authz.RoleOwner
 // caller). Requiring SSO needs an enabled connection, a verified domain and an owner who can sign in without SSO.
 func (s *Service) Save(ctx context.Context, actorID int64, orgID uint32, in Input) (Settings, error) {
 	c := Connection{OrgID: orgID, Type: in.Type, JITEnabled: in.JITEnabled, DefaultRole: in.DefaultRole,
-		GroupsClaim: strings.TrimSpace(in.GroupsClaim), Enabled: in.Enabled}
+		GroupsClaim: strings.TrimSpace(in.GroupsClaim), Enabled: in.Enabled, IDJAG: in.IDJAG}
 	if c.Type == "" {
 		c.Type = TypeOIDC
+	}
+	if c.IDJAG && c.Type != TypeOIDC {
+		return Settings{}, invalid("identity assertion grants (ID-JAG) need an OIDC connection")
 	}
 	var err error
 	if c.MFATrust, c.MFAValues, err = checkMFA(in.MFATrust, in.MFAValues); err != nil {

@@ -23,7 +23,7 @@ type tokenResponse struct {
 	AccessToken  string `json:"access_token"`
 	TokenType    string `json:"token_type"`
 	ExpiresIn    int    `json:"expires_in"`
-	RefreshToken string `json:"refresh_token"`
+	RefreshToken string `json:"refresh_token,omitempty"` // not for client_credentials and jwt-bearer
 	Scope        string `json:"scope"`
 }
 
@@ -35,29 +35,38 @@ func tokenError(w http.ResponseWriter, code, desc string) {
 	writeJSON(w, status, map[string]string{"error": code, "error_description": desc})
 }
 
-// formClient parses the form and returns the client authenticating the request. Only public clients
-// (token_endpoint_auth_method none) exist in P1, so client_id identifies the client.
-func (s *Server) formClient(w http.ResponseWriter, r *http.Request) (Client, bool) {
+// parseForm reads the token endpoint's form body (64 KB at most).
+func parseForm(w http.ResponseWriter, r *http.Request) bool {
 	r.Body = http.MaxBytesReader(w, r.Body, 64<<10)
 	if err := r.ParseForm(); err != nil {
 		tokenError(w, "invalid_request", "invalid form body")
+		return false
+	}
+	return true
+}
+
+// formClient parses the form and returns the registered client authenticating the request: a public client by its
+// client_id, a private_key_jwt client (a metadata document with jwks) by its client assertion (clientauth.go).
+func (s *Server) formClient(w http.ResponseWriter, r *http.Request) (Client, bool) {
+	if !parseForm(w, r) {
 		return Client{}, false
 	}
-	id := r.PostForm.Get("client_id")
-	u, _, basic := r.BasicAuth()
-	if basic && (id == "" || id == u) {
-		id = u
+	id, ok := clientIDOf(r)
+	if !ok {
+		invalidClient(w, r, "client_id, Basic user and client assertion name different clients")
+		return Client{}, false
 	}
 	c, err := s.d.Store.OAuthClient(r.Context(), id)
 	switch {
-	case errors.Is(err, iam.ErrNotFound) || (err == nil && (c.DisabledAt != nil || c.AuthMethod != "none")):
-		if basic { // RFC 6749 §5.2: a 401 to an Authorization header carries a challenge
-			w.Header().Set("WWW-Authenticate", `Basic realm="adnek"`)
-		}
-		tokenError(w, "invalid_client", "unknown client")
+	case errors.Is(err, iam.ErrNotFound) || (err == nil && c.DisabledAt != nil):
+		invalidClient(w, r, "unknown client")
 		return Client{}, false
 	case err != nil:
 		s.serverError(w, r, err)
+		return Client{}, false
+	}
+	if err := s.authenticate(r.PostForm, c); err != nil {
+		invalidClient(w, r, err.Error())
 		return Client{}, false
 	}
 	return c, true
@@ -68,8 +77,20 @@ func (s *Server) serverError(w http.ResponseWriter, r *http.Request, err error) 
 	writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "server_error"})
 }
 
-// handleToken is the token endpoint: authorization_code and refresh_token grants.
+// handleToken is the token endpoint: authorization_code and refresh_token grants, client_credentials for agents'
+// OAuth clients (agent.go) and jwt-bearer with an ID-JAG (idjag.go).
 func (s *Server) handleToken(w http.ResponseWriter, r *http.Request) {
+	if !parseForm(w, r) {
+		return
+	}
+	switch r.PostForm.Get("grant_type") {
+	case GrantClientCredentials:
+		s.clientCredentials(w, r)
+		return
+	case GrantJWTBearer:
+		s.jwtBearer(w, r)
+		return
+	}
 	c, ok := s.formClient(w, r)
 	if !ok {
 		return
@@ -80,7 +101,7 @@ func (s *Server) handleToken(w http.ResponseWriter, r *http.Request) {
 	case "refresh_token":
 		s.refresh(w, r, c)
 	default:
-		tokenError(w, "unsupported_grant_type", "grant_type must be authorization_code or refresh_token")
+		tokenError(w, "unsupported_grant_type", "grant_type must be authorization_code, refresh_token, client_credentials or "+GrantJWTBearer)
 	}
 }
 

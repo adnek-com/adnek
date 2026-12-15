@@ -1797,6 +1797,26 @@ export interface paths {
         patch: operations["updateServiceAccountToken"];
         trace?: never;
     };
+    "/api/v1/orgs/{org_id}/service-accounts/{id}/tokens/{token_id}/rotate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Rotate an agent's OAuth client credential
+         * @description Gives the OAuth client a new client secret (shown once) or, with jwks, new public keys; the client_id, scopes and restrictions stay. Access tokens issued with the old credential stop working at once. Session only, step-up.
+         */
+        post: operations["rotateServiceAccountClient"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/orgs/{org_id}/service-accounts/{id}/write-without-confirmation": {
         parameters: {
             query?: never;
@@ -4191,6 +4211,8 @@ export interface components {
             name: string;
             /** @description Only if the organization allows non-expiring tokens */
             never_expires?: boolean;
+            /** @description Agents: create an OAuth client for grant_type client_credentials instead of a bearer token */
+            oauth_client?: components["schemas"]["OAuthClientFields"];
             /** @description Narrow the token over MCP; omit for none. Agent service accounts default to write_mode propose. */
             restrictions?: components["schemas"]["Restrictions"];
             /** @description Permission strings, e.g. stats:read, config:write; at most what the owner holds */
@@ -4285,6 +4307,14 @@ export interface components {
             revoked_at: string | null;
         };
         CreatedToken: {
+            /**
+             * @description How the OAuth client authenticates
+             * @enum {string}
+             */
+            client_auth?: "private_key_jwt" | "client_secret";
+            client_id?: string;
+            /** @description Shown only once; empty for private_key_jwt */
+            client_secret?: string;
             /** Format: date-time */
             created_at: string;
             /** Format: int64 */
@@ -4305,6 +4335,8 @@ export interface components {
             /** @description A scaffold adk_ token (deprecated, removed in v1.0) */
             legacy: boolean;
             name: string;
+            /** @description Agents: the token is an OAuth client with this client_id (grant_type client_credentials at /oauth/token), never a bearer token */
+            oauth_client_id?: string;
             /** Format: int32 */
             org_id: number;
             /** @description What the token may do over MCP, on top of its scopes (toolsets, denied data classes, write mode, longest period, request limits) */
@@ -4314,7 +4346,7 @@ export interface components {
             service_account_id?: number;
             /** @description null = all sites the owner can access */
             site_ids: number[] | null;
-            /** @description The secret; shown only once, store it securely */
+            /** @description The secret; shown only once, store it securely. Empty for an OAuth client (client_id, client_secret) */
             token: string;
             /** Format: int64 */
             user_id?: number;
@@ -6232,6 +6264,12 @@ export interface components {
              */
             visits: number;
         };
+        OAuthClientFields: {
+            /** @description private_key_jwt: a JWK Set with 1-10 public signing keys (RSA ≥ 2048 bits, EC P-256/P-384, Ed25519). Omit for a client secret (shown once). */
+            jwks?: {
+                [key: string]: unknown;
+            };
+        };
         OAuthGrant: {
             /** @description Host of the client metadata document; empty for dynamically registered (unverified) clients */
             client_host: string;
@@ -7291,6 +7329,8 @@ export interface components {
             enabled: boolean;
             /** @description OIDC claim or SAML attribute that lists the groups */
             groups_claim: string;
+            /** @description OIDC: the identity provider may issue identity assertion grants (ID-JAG) for members, exchanged at /oauth/token for MCP access without a consent screen */
+            id_jag_enabled: boolean;
             /** @description OIDC issuer URL; SAML: the IdP's entityID from its metadata */
             issuer: string;
             /** @description Create accounts and memberships on first sign-in (verified domains only) */
@@ -7343,6 +7383,8 @@ export interface components {
             enabled: boolean;
             /** @description Default groups */
             groups_claim?: string;
+            /** @description OIDC: accept identity assertion grants (ID-JAG, Enterprise-Managed Authorization) from the identity provider */
+            id_jag_enabled?: boolean;
             /** @description OIDC issuer URL; /.well-known/openid-configuration is read from it */
             issuer?: string;
             jit_enabled: boolean;
@@ -7382,6 +7424,8 @@ export interface components {
             /** @description null = not configured */
             connection: components["schemas"]["SSOConnectionBody"];
             domains: components["schemas"]["OrgDomain"][];
+            /** @description The audience (adnek's issuer identifier) to configure at the identity provider for ID-JAGs */
+            id_jag_audience: string;
             /** @description Members with an email in a verified domain must sign in with SSO (owners excepted) */
             required: boolean;
             /** @description SAML assertion consumer service URL (HTTP-POST) */
@@ -8002,6 +8046,11 @@ export interface components {
             member_ids: number[];
         };
         TokenInfo: {
+            /**
+             * @description How the OAuth client authenticates
+             * @enum {string}
+             */
+            client_auth?: "private_key_jwt" | "client_secret";
             /** Format: date-time */
             created_at: string;
             /** Format: int64 */
@@ -8022,6 +8071,8 @@ export interface components {
             /** @description A scaffold adk_ token (deprecated, removed in v1.0) */
             legacy: boolean;
             name: string;
+            /** @description Agents: the token is an OAuth client with this client_id (grant_type client_credentials at /oauth/token), never a bearer token */
+            oauth_client_id?: string;
             /** Format: int32 */
             org_id: number;
             /** @description What the token may do over MCP, on top of its scopes (toolsets, denied data classes, write mode, longest period, request limits) */
@@ -12877,6 +12928,43 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TokenInfo"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    rotateServiceAccountClient: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org_id: number;
+                id: number;
+                token_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OAuthClientFields"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CreatedToken"];
                 };
             };
             /** @description Error */

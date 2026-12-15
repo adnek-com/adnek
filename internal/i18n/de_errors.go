@@ -564,4 +564,17 @@ var deErrors = map[string]string{ //nolint:gosec // G101 false positive: German 
 	"site %d is not a website or app of this organization":         "Website %d ist keine Website oder App dieser Organisation",
 	"site %d is a group; list its websites and apps":               "Website %d ist eine Gruppe; nennen Sie ihre Websites und Apps",
 	"you cannot read reports of site %d":                           "Sie können die Berichte von Website %d nicht lesen",
+
+	// OAuth clients of agents and identity assertion grants (P4).
+	"OAuth client credentials are for agents":                            "OAuth-Client-Zugangsdaten gibt es nur für Agenten",
+	"not an OAuth client":                                                "Kein OAuth-Client",
+	"identity assertion grants (ID-JAG) need an OIDC connection":         "Identity Assertion Grants (ID-JAG) brauchen eine OIDC-Verbindung",
+	"jwks: not a JWK Set (%v)":                                           "jwks: kein JWK Set (%v)",
+	"jwks: needs 1-%d keys":                                              "jwks: braucht 1–%d Schlüssel",
+	"jwks: key %d is not a valid public key (never paste a private key)": "jwks: Schlüssel %d ist kein gültiger öffentlicher Schlüssel (fügen Sie nie einen privaten Schlüssel ein)",
+	"jwks: key %d is not a signing key (use %q)":                         "jwks: Schlüssel %d ist kein Signaturschlüssel (use %q)",
+	"jwks: key %d: algorithm %s is not supported":                        "jwks: Schlüssel %d: Algorithmus %s wird nicht unterstützt",
+	"jwks: key %d: RSA keys need at least 2048 bits":                     "jwks: Schlüssel %d: RSA-Schlüssel brauchen mindestens 2048 Bit",
+	"jwks: key %d: curve %s is not supported (P-256 or P-384)":           "jwks: Schlüssel %d: Kurve %s wird nicht unterstützt (P-256 oder P-384)",
+	"jwks: key %d: this key type is not supported":                       "jwks: Schlüssel %d: Dieser Schlüsseltyp wird nicht unterstützt",
 }

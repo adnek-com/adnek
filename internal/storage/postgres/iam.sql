@@ -177,9 +177,9 @@ FROM service_accounts WHERE org_id = $1 AND id = $2;
 
 -- name: CreateToken :one
 INSERT INTO api_tokens (org_id, name, token_hash, scopes, kind, user_id, service_account_id, scopes_v2, site_ids,
-    last4, created_by, expires_at, restrictions)
+    last4, created_by, expires_at, restrictions, oauth_client_id, client_jwks)
 VALUES ($1, $2, $3, '{}', $4, sqlc.narg(user_id), sqlc.narg(service_account_id), $5, sqlc.narg(site_ids),
-    $6, sqlc.narg(created_by), sqlc.narg(expires_at), sqlc.arg(restrictions))
+    $6, sqlc.narg(created_by), sqlc.narg(expires_at), sqlc.arg(restrictions), sqlc.narg(oauth_client_id), sqlc.narg(client_jwks))
 RETURNING id, created_at;
 
 -- TokenOrg is the org of a token in any org, 0 if unknown (adnek_token_org, migration 00044); TokenByHash then
@@ -200,6 +200,7 @@ WITH t AS (
 SELECT t.id, t.org_id, t.name, t.kind, COALESCE(t.user_id, 0)::bigint AS user_id,
        COALESCE(t.service_account_id, 0)::bigint AS service_account_id, t.token_hash, t.scopes, t.scopes_v2, t.site_ids,
        t.last4, COALESCE(t.created_by, 0)::bigint AS created_by, t.created_at, t.last_used_at, t.expires_at, t.revoked_at, t.restrictions,
+       COALESCE(t.oauth_client_id, '')::text AS oauth_client_id, t.client_jwks,
        (CASE
            WHEN t.user_id IS NOT NULL THEN u.status = 'active'
            WHEN t.service_account_id IS NOT NULL THEN sa.disabled_at IS NULL AND (sa.expires_at IS NULL OR sa.expires_at > now())
@@ -300,7 +301,8 @@ UPDATE sessions SET revoked_at = now() WHERE user_id = $1 AND id = $2 AND revoke
 -- name: ListTokens :many
 SELECT t.id, t.org_id, t.name, t.kind, COALESCE(t.user_id, 0)::bigint AS user_id,
        COALESCE(t.service_account_id, 0)::bigint AS service_account_id, t.scopes, t.scopes_v2, t.site_ids, t.last4,
-       COALESCE(t.created_by, 0)::bigint AS created_by, t.created_at, t.last_used_at, t.expires_at, t.restrictions
+       COALESCE(t.created_by, 0)::bigint AS created_by, t.created_at, t.last_used_at, t.expires_at, t.restrictions,
+       COALESCE(t.oauth_client_id, '')::text AS oauth_client_id, t.client_jwks
 FROM api_tokens t
 WHERE t.revoked_at IS NULL
   AND (sqlc.narg(org_id)::int IS NULL OR t.org_id = sqlc.narg(org_id)::int)
@@ -481,3 +483,16 @@ SELECT user_id, site_id, role, visitor_data FROM site_grants WHERE org_id = $1 A
 
 -- name: SetTokenRestrictions :execrows
 UPDATE api_tokens SET restrictions = $3 WHERE org_id = $1 AND id = $2 AND revoked_at IS NULL;
+
+-- TokenClientOrg is the org of an agent's OAuth client in any org, 0 if unknown (adnek_token_client_org, migration
+-- 00118); TokenHashByClientID then reads it scoped to that org.
+-- name: TokenClientOrg :one
+SELECT COALESCE(adnek_token_client_org(sqlc.arg(client_id)::text), 0)::integer AS org_id;
+
+-- name: TokenHashByClientID :one
+SELECT token_hash FROM api_tokens WHERE oauth_client_id = sqlc.arg(client_id)::text;
+
+-- RotateClientCredential replaces the secret (its hash) and the public keys of a live OAuth client of the org.
+-- name: RotateClientCredential :execrows
+UPDATE api_tokens SET token_hash = sqlc.arg(token_hash), client_jwks = sqlc.narg(client_jwks)
+WHERE org_id = sqlc.arg(org_id) AND id = sqlc.arg(id) AND oauth_client_id IS NOT NULL AND revoked_at IS NULL;

@@ -24,7 +24,7 @@ func ssoConnection(r pgdb.SsoConnection) (sso.Connection, error) {
 		GroupsClaim: r.GroupsClaim, Enabled: r.Enabled, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt,
 		SAMLMetadataURL: r.SamlMetadataUrl, SAMLMetadata: r.SamlMetadata, SAMLMetadataAt: r.SamlMetadataAt,
 		EmailAttribute: r.SamlEmailAttribute, SignRequests: r.SamlSignRequests, SPKeyEnc: r.SamlSpKeyEnc, SPCert: r.SamlSpCert,
-		MFATrust: r.MfaTrust, MFAValues: r.MfaValues}
+		MFATrust: r.MfaTrust, MFAValues: r.MfaValues, IDJAG: r.IDJagEnabled}
 	if c.AllowedDomains == nil {
 		c.AllowedDomains = []string{}
 	}
@@ -101,7 +101,7 @@ func (db *DB) SaveSSOConnection(ctx context.Context, c sso.Connection, enforced 
 			GroupsClaim: c.GroupsClaim, RoleMapping: mapping, Enabled: c.Enabled, CreatedBy: nullID(by), Type: c.Type,
 			SamlMetadataUrl: c.SAMLMetadataURL, SamlMetadata: c.SAMLMetadata, SamlMetadataAt: c.SAMLMetadataAt,
 			SamlEmailAttribute: c.EmailAttribute, SamlSignRequests: c.SignRequests, SamlSpKeyEnc: c.SPKeyEnc, SamlSpCert: c.SPCert,
-			MfaTrust: c.MFATrust, MfaValues: c.MFAValues}); err != nil {
+			MfaTrust: c.MFATrust, MfaValues: c.MFAValues, IDJagEnabled: c.IDJAG}); err != nil {
 			return err
 		}
 		return q.SetSSOEnforced(ctx, pgdb.SetSSOEnforcedParams{OrgID: oid, SsoEnforced: enforced, UpdatedBy: nullID(by)})
@@ -192,6 +192,24 @@ func (db *DB) DeleteOrgDomain(ctx context.Context, orgID uint32, domain string) 
 		return iam.ErrNotFound
 	}
 	return iamErr("delete domain", err)
+}
+
+// IDJAGConnections lists the enabled OIDC connections of any org that accept ID-JAGs from issuer (migration 00118),
+// each read in its org's scope.
+func (db *DB) IDJAGConnections(ctx context.Context, issuer string) ([]sso.Connection, error) {
+	ids, err := db.q.IDJAGConnections(ctx, issuer)
+	if err != nil {
+		return nil, iamErr("id-jag connections", err)
+	}
+	out := make([]sso.Connection, 0, len(ids))
+	for _, id := range ids {
+		c, err := db.SSOConnectionByID(ctx, id)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, c)
+	}
+	return out, nil
 }
 
 func (db *DB) IdentityUser(ctx context.Context, connectionID int64, subject string) (int64, error) {

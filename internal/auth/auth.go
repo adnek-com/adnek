@@ -78,7 +78,7 @@ func (a *Authenticator) Authenticate(r *http.Request, cookies bool) (authz.Princ
 		case a.OAuth == nil:
 			err = iam.ErrUnauthenticated
 		default: // audience binding (RFC 8707): an /mcp token is rejected at /api/v1 and vice versa
-			p, err = a.OAuth.VerifyToken(r.Context(), tok, a.Resource(r))
+			p, err = a.OAuth.VerifyToken(iam.WithClientIP(r.Context(), addr), tok, a.Resource(r)) // agents' networks
 		}
 		// A valid token that is suspended or used from outside its networks is no guess.
 		if errors.Is(err, iam.ErrUnauthenticated) && !errors.Is(err, iam.ErrAgentUnsupervised) && !errors.Is(err, iam.ErrNetworkNotAllowed) {

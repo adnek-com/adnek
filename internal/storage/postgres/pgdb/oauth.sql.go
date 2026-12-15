@@ -597,10 +597,11 @@ func (q *Queries) RevokeUserOAuthGrant(ctx context.Context, arg RevokeUserOAuthG
 }
 
 const saveCIMDClient = `-- name: SaveCIMDClient :exec
-INSERT INTO oauth_clients (client_id, registration, name, client_uri, logo_uri, redirect_uris, metadata, metadata_expires_at)
-VALUES ($1, 'cimd', $2, $6, $7, $3, $4, $5)
+INSERT INTO oauth_clients (client_id, registration, name, client_uri, logo_uri, redirect_uris, metadata, metadata_expires_at, auth_method)
+VALUES ($1, 'cimd', $2, $6, $7, $3, $4, $5, $8)
 ON CONFLICT (client_id) DO UPDATE SET name = EXCLUDED.name, client_uri = EXCLUDED.client_uri, logo_uri = EXCLUDED.logo_uri,
-    redirect_uris = EXCLUDED.redirect_uris, metadata = EXCLUDED.metadata, metadata_expires_at = EXCLUDED.metadata_expires_at
+    redirect_uris = EXCLUDED.redirect_uris, metadata = EXCLUDED.metadata, metadata_expires_at = EXCLUDED.metadata_expires_at,
+    auth_method = EXCLUDED.auth_method
 WHERE oauth_clients.registration = 'cimd'
 `
 
@@ -612,6 +613,7 @@ type SaveCIMDClientParams struct {
 	MetadataExpiresAt *time.Time
 	ClientUri         pgtype.Text
 	LogoUri           pgtype.Text
+	AuthMethod        string
 }
 
 func (q *Queries) SaveCIMDClient(ctx context.Context, arg SaveCIMDClientParams) error {
@@ -623,6 +625,7 @@ func (q *Queries) SaveCIMDClient(ctx context.Context, arg SaveCIMDClientParams) 
 		arg.MetadataExpiresAt,
 		arg.ClientUri,
 		arg.LogoUri,
+		arg.AuthMethod,
 	)
 	return err
 }
