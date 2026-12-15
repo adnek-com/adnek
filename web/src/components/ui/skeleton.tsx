@@ -4,7 +4,7 @@ import { cn } from '@/lib/utils'
 
 /**
  * §6 Skeleton at the final size. Appears only after 150 ms so fast loads do not flash;
- * static, never pulses.
+ * static, no animation.
  */
 export function Skeleton({
   className,

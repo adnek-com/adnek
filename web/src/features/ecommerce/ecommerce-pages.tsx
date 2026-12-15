@@ -118,9 +118,9 @@ function CartToOrder() {
                     {formatCount(s.count)}
                   </span>
                 </div>
-                <div aria-hidden="true" className="relative h-6 rounded-e-[4px] bg-muted">
+                <div aria-hidden="true" className="relative h-6 rounded-e-sm bg-muted">
                   <div
-                    className={cn('absolute inset-y-0 left-0 rounded-e-[4px]', STEP_FILL)}
+                    className={cn('absolute inset-y-0 left-0 rounded-e-sm', STEP_FILL)}
                     style={{
                       width: s.count ? `max(2px, ${(s.ofVisits ?? 1) * 100}%)` : '0%',
                     }}

@@ -270,9 +270,7 @@ describe('design rules in the source', () => {
 
   // §3.8 (decision 2026-12-15): a skeleton is static, only live things pulse.
   it('never pulses a skeleton', () => {
-    expect(readFileSync(join(__dirname, 'components/ui/skeleton.tsx'), 'utf8')).not.toMatch(
-      /pulse/,
-    )
+    expect(readFileSync(join(__dirname, 'components/ui/skeleton.tsx'), 'utf8')).not.toMatch(/pulse/)
   })
 
   // Type roles carry their own weight (styles.css --text-*--font-weight): a second weight class drifts.
@@ -295,7 +293,8 @@ describe('design rules in the source', () => {
       if (/[\\/]components[\\/]ui[\\/](menu|popover|select|dialog|toast)\.tsx$/.test(p)) {
         for (const m of src.matchAll(/data-\[state=open\]:animate-([a-z-]+)/g)) {
           const name = (m[1] ?? '').replace(/-in(?=-|$)/, '-out')
-          if (!src.includes(`data-[state=closed]:animate-${name}`)) out.push(`${p}: no exit for ${m[0]}`)
+          if (!src.includes(`data-[state=closed]:animate-${name}`))
+            out.push(`${p}: no exit for ${m[0]}`)
         }
       }
       return out
@@ -328,8 +327,12 @@ describe('design rules in the source', () => {
         const out: string[] = []
         const visit = (n: ts.Node) => {
           if (ts.isTemplateExpression(n) && ts.isJsxExpression(n.parent)) {
-            const statics = [n.head.text, ...n.templateSpans.map((s) => s.literal.text)].join(' ')
-            if (/\p{L}{3,}/u.test(statics) && ts.isJsxElement(n.parent.parent))
+            const statics = [n.head.text, ...n.templateSpans.map((s) => s.literal.text)]
+            // Words next to a space are prose ("${days} days"); URLs and attributes have none.
+            if (
+              statics.some((s) => /\s\p{L}{2,}|\p{L}{2,}\s/u.test(s)) &&
+              ts.isJsxElement(n.parent.parent)
+            )
               out.push(`${p}: ${n.getText()}`)
           }
           ts.forEachChild(n, visit)
