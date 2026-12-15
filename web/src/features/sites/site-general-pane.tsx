@@ -16,21 +16,12 @@ import { GroupSaveActions, useDirtyGroup } from '@/components/settings/save-bar'
 import { Banner } from '@/components/ui/banner'
 import { Button, IconButton } from '@/components/ui/button'
 import { Combobox } from '@/components/ui/combobox'
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog'
 import { EmptyState } from '@/components/ui/empty-state'
-import { Field, Input } from '@/components/ui/input'
+import { Input } from '@/components/ui/input'
 import { toast } from '@/components/ui/toast'
 import { Tooltip } from '@/components/ui/tooltip'
 import { holds } from '@/features/iam/api'
-import { SwitchRow } from '@/features/iam/common'
-import { ReauthGate } from '@/features/iam/reauth-dialog'
+import { ConfirmDialog, SwitchRow } from '@/features/iam/common'
 import { trackingFact } from '@/features/settings/overview'
 import { useCurrentSite, usePaneAccess } from '@/features/settings/panes'
 import { GroupGeneralPane } from '@/features/sites/group'
@@ -47,7 +38,7 @@ import {
   type SiteForm,
   siteErrors,
   timeZoneOptions,
-  useDeleteSite,
+  useTrashSite,
   useUpdateSite,
 } from './sites-api'
 
@@ -520,107 +511,49 @@ const deleteLabel = (site: Site, more = false) =>
 
 function Danger({ site, onDeleted }: { site: Site; onDeleted: () => void }) {
   const [open, setOpen] = useState(false)
+  const trash = useTrashSite(site)
   return (
     <DangerZone>
       <Row
         label={deleteLabel(site)}
         description={
           site.kind === 'group'
-            ? t('Deletes the group {name}. Its websites, apps and their data stay.', {
+            ? t('Moves the group {name} to the trash. Its websites, apps and their data stay.', {
                 name: site.name,
               })
-            : t('Deletes {name} with its goals, settings and all collected data.', {
+            : t('Moves {name} to the trash. Owners and admins can restore it within 30 days.', {
                 name: site.name,
               })
         }
       >
         <DangerButton onClick={() => setOpen(true)}>{deleteLabel(site, true)}</DangerButton>
       </Row>
-      {open && <DeleteDialog site={site} onClose={() => setOpen(false)} onDeleted={onDeleted} />}
+      <ConfirmDialog
+        open={open}
+        onOpenChange={setOpen}
+        title={t('Delete {name}?', { name: site.name })}
+        description={
+          site.kind === 'group'
+            ? t(
+                '{name} moves to the trash; its websites, apps and their data stay. Owners and admins can restore it in Organization › General within 30 days, then it is deleted for good.',
+                { name: site.name },
+              )
+            : t(
+                '{name} ({domain}) moves to the trash and tracking stops at once: its events are dropped until it is restored. Owners and admins can restore it with its data in Organization › General within 30 days, then it and all its data are deleted for good.',
+                { name: site.name, domain: site.domain },
+              )
+        }
+        confirm={t('Move to trash')}
+        onConfirm={async () => {
+          await trash.mutateAsync()
+          toast({
+            title: t('{name} moved to the trash', { name: site.name }),
+            description: t('Restore it within 30 days in Organization › General.'),
+            tone: 'success',
+          })
+          onDeleted()
+        }}
+      />
     </DangerZone>
-  )
-}
-
-function DeleteDialog({
-  site,
-  onClose,
-  onDeleted,
-}: {
-  site: Site
-  onClose: () => void
-  onDeleted: () => void
-}) {
-  const remove = useDeleteSite(site.id)
-  const [typed, setTyped] = useState('')
-  const hint = useId()
-  const matches = typed.trim() === site.name
-  const failed =
-    remove.error instanceof Error && (remove.error as ApiError).type !== 'reauth_cancelled'
-      ? remove.error.message
-      : undefined
-
-  function confirm(e: React.FormEvent) {
-    e.preventDefault()
-    if (!matches || remove.isPending) return
-    remove.mutate(typed.trim(), {
-      onSuccess: () => {
-        toast({
-          title: `${site.name} deleted`,
-          description: t('Its data is being removed; reports no longer include it.'),
-          tone: 'success',
-        })
-        onDeleted()
-      },
-    })
-  }
-
-  return (
-    <Dialog open onOpenChange={(o) => !o && !remove.isPending && onClose()}>
-      <DialogContent role="alertdialog" aria-describedby={hint}>
-        <ReauthGate>
-          <form onSubmit={confirm} className="flex flex-col gap-4">
-            <DialogHeader>
-              <DialogTitle>{t('Delete {name}?', { name: site.name })}</DialogTitle>
-              <DialogDescription id={hint}>
-                {t(
-                  'All data of {name} ({domain}) is deleted: every pageview and event, its goals and its privacy settings. This can’t be undone. Export anything you need first.',
-                  { name: site.name, domain: site.domain },
-                )}
-              </DialogDescription>
-            </DialogHeader>
-            {failed && (
-              <p role="alert" className="flex items-start gap-1.5 text-callout text-danger">
-                <AlertCircle aria-hidden="true" className="mt-0.5 size-3.5 shrink-0" />
-                {failed}
-              </p>
-            )}
-            <Field label={t('Type “{name}” to confirm', { name: site.name })}>
-              <Input
-                value={typed}
-                onChange={(e) => setTyped(e.target.value)}
-                autoComplete="off"
-                autoCapitalize="off"
-                spellCheck={false}
-                autoFocus
-              />
-            </Field>
-            <DialogFooter>
-              <Button onClick={onClose} disabled={remove.isPending}>
-                {t('Cancel')}
-              </Button>
-              <Button
-                type="submit"
-                variant="danger"
-                disabled={!matches}
-                loading={remove.isPending}
-                className={cn(!matches && 'cursor-not-allowed')}
-              >
-                {deleteLabel(site)}
-              </Button>
-            </DialogFooter>
-          </form>
-        </ReauthGate>
-      </DialogContent>
-    </Dialog>
   )
 }

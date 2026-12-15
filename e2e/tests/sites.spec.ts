@@ -6,7 +6,8 @@ import { baseURL, port } from '../lib/stack'
 
 // Scenario 4: add a site in the UI → snippet → privacy settings → embed it in examples/website → browse (pages,
 // SPA, custom event, outlink, download) → Overview KPIs, Pages, Sources channel, entry page, Realtime → goal with
-// retroactive conversions → excluded query parameter stripped → delete the site with typed confirmation.
+// retroactive conversions → excluded query parameter stripped → delete: to the trash, restore, to the trash again,
+// then delete permanently with typed confirmation.
 test.describe.configure({ mode: 'serial' })
 
 const sitePort = Number(process.env.E2E_SITE_PORT || port + 1)
@@ -202,20 +203,52 @@ test('a new goal reports conversions retroactively', async () => {
   expect(Number(conv[0]?.conversions)).toBe(1)
 })
 
-test('delete the site with typed confirmation', async () => {
-  await apiLogin(context) // deleting a site is sensitive: the sign-in must be at most 10 minutes old (step-up)
-  await page.goto(`/sites/${siteId}`)
-  await page.goto('/settings/general')
-  await page.getByRole('button', { name: 'Delete website…' }).click()
-  const dialog = page.getByRole('alertdialog', { name: `Delete ${siteName}?` })
-  const confirm = dialog.getByRole('button', { name: 'Delete website' })
+test('delete: to the trash, restore, then delete permanently with typed confirmation', async () => {
+  const org = await orgId(context)
+  const trashed = async () =>
+    ((await (await context.request.get(`/api/v1/orgs/${org}/trash`)).json()).sites as { id: number }[]).map(
+      (s) => s.id,
+    )
+  const toTrash = async () => {
+    await page.goto(`/sites/${siteId}`)
+    await page.goto('/settings/general')
+    await page.getByRole('button', { name: 'Delete website…' }).click()
+    const dialog = page.getByRole('alertdialog', { name: `Delete ${siteName}?` })
+    await expect(dialog).toContainText('tracking stops at once')
+    await dialog.getByRole('button', { name: 'Move to trash' }).click()
+    await expect(page.getByText(`${siteName} moved to the trash`, { exact: true })).toBeVisible()
+    expect((await context.request.get(`/api/v1/sites/${siteId}`)).status()).toBe(404)
+    expect(await trashed()).toContain(siteId)
+  }
+  const row = page
+    .getByRole('region', { name: 'Trash' })
+    .locator('div')
+    .filter({ hasText: siteName })
+    .filter({ has: page.getByRole('button', { name: 'Restore' }) })
+    .last()
+
+  // Delete moves the site to the trash; Restore brings it back with its data.
+  await toTrash()
+  await page.goto('/settings/org-general')
+  await row.getByRole('button', { name: 'Restore' }).click()
+  await expect(page.getByText(`${siteName} restored`, { exact: true })).toBeVisible()
+  expect((await context.request.get(`/api/v1/sites/${siteId}`)).status()).toBe(200)
+  expect(Number((await rows({ metrics: ['conversions'] }))[0]?.conversions)).toBe(1)
+
+  // Delete permanently in the trash: typed name and a fresh sign-in (step-up, at most 10 minutes old).
+  await toTrash()
+  await apiLogin(context)
+  await page.goto('/settings/org-general')
+  await row.getByRole('button', { name: 'Delete permanently…' }).click()
+  const dialog = page.getByRole('alertdialog', { name: `Delete ${siteName} permanently?` })
+  const confirm = dialog.getByRole('button', { name: 'Delete permanently' })
   await expect(confirm).toBeDisabled()
   await dialog.getByLabel(`Type “${siteName}” to confirm`).fill('wrong name')
   await expect(confirm).toBeDisabled()
   await dialog.getByLabel(`Type “${siteName}” to confirm`).fill(siteName)
   await confirm.click()
-  await expect(page.getByText(`${siteName} deleted`, { exact: true })).toBeVisible()
-  expect((await context.request.get(`/api/v1/sites/${siteId}`)).status()).toBe(404)
+  await expect(page.getByText(`${siteName} deleted permanently`, { exact: true })).toBeVisible()
+  expect(await trashed()).not.toContain(siteId)
   const q = await context.request.post(`${baseURL}/api/v1/query`, {
     headers: { Authorization: `Bearer ${token}` },
     data: { site_ids: [siteId], metrics: ['pageviews'], from: '2026-01-01', to: '2027-01-01' },

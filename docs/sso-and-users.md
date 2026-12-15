@@ -242,7 +242,7 @@ held via an org role apply to all websites and apps of the org; via a role for a
 | `sites:create` | org | ✓ | ✓ | – | – | – | – | – | – | – | – | Create websites, apps and groups |
 | `sites:read` | site | ✓ | ✓ | ✓ | ✓ | – | – | ✓ | ✓ | ✓ | ✓ | Name, domain, timezone, snippet |
 | `sites:manage` | site | ✓ | ✓ | – | – | – | – | ✓ | – | – | – | Tracking settings, exclusions, retention within org bounds, visitor-log switch |
-| `sites:delete` | site | ✓ | ✓ | – | – | – | – | – | – | – | – | Delete a website, app or group and its data (browser session, step-up + typed confirmation), or move it to the trash and restore it within 30 days (also over MCP with `delete_site`, after an approval) |
+| `sites:delete` | site | ✓ | ✓ | – | – | – | – | – | – | – | – | Move a website, app or group to the trash and restore it within 30 days (also over MCP with `delete_site`, after an approval), or delete it and its data permanently (browser session, step-up + typed confirmation) |
 | `stats:read` | site | ✓ | ✓ | ✓ | ✓ | – | – | ✓ | ✓ | ✓ | ✓ | Aggregated reports, query API, catalog, real-time counters, exports |
 | `visits:read` | site | ✓ | ✓ | (v) | (v) | – | – | ✓ | (v) | (v) | ✓ | Visitor-level data: visits log, visitor and user profiles, live visitor feed, filters on visitor/user id. Over MCP (any credential) only if the organization's MCP scope ceiling includes it |
 | `goals:write` | site | ✓ | ✓ | ✓ | – | – | – | ✓ | ✓ | – | ✓ | Goals |

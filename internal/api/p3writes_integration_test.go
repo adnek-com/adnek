@@ -192,6 +192,19 @@ func TestP3Writes(t *testing.T) {
 		if err != nil || len(pending) != 1 || pending[0].ID != id {
 			t.Errorf("events of the purged site not queued: %v %v", pending, err)
 		}
+
+		// "Delete permanently" in the trash: deleteSite on the trashed site, at once and audited as site.deleted.
+		shop := uint32(h.expect(http.StatusCreated, h.do(owner, http.MethodPost, "/api/v1/sites", map[string]any{"org_id": h.org, "name": "Shop",
+			"domain": "shop.a.example", "timezone": "UTC", "currency": "EUR"}))["id"].(float64))
+		h.expect(http.StatusNoContent, h.do(owner, http.MethodPost, fmt.Sprintf("/api/v1/sites/%d/trash", shop), map[string]any{"confirm_name": "Shop"}))
+		h.expect(http.StatusNoContent, h.do(owner, http.MethodDelete, fmt.Sprintf("/api/v1/sites/%d", shop), map[string]any{"confirm_name": "Shop"}))
+		if trash := h.expect(http.StatusOK, h.do(owner, http.MethodGet, h.orgPath("/trash"), nil))["sites"].([]any); len(trash) != 0 {
+			t.Errorf("trash after delete permanently = %v", trash)
+		}
+		var n int
+		if err := h.db.Pool.QueryRow(h.ctx, `SELECT count(*) FROM audit_events WHERE action = 'site.deleted' AND site_id = $1`, shop).Scan(&n); err != nil || n != 1 {
+			t.Errorf("site.deleted audited %d times, %v", n, err)
+		}
 	})
 
 	t.Run("alerts only to existing, verified destinations", func(t *testing.T) {

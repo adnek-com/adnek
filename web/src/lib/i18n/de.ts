@@ -746,6 +746,13 @@ export const de: Catalog = {
   Trash: 'Papierkorb',
   Restore: 'Wiederherstellen',
   '{name} restored': '{name} wiederhergestellt',
+  'Delete permanently…': 'Endgültig löschen …',
+  'Delete permanently': 'Endgültig löschen',
+  'Delete {name} permanently?': '{name} endgültig löschen?',
+  '{name} deleted permanently': '{name} endgültig gelöscht',
+  'Its data is being removed.': 'Die Daten werden entfernt.',
+  '{name} ({domain}) and all its data are deleted now instead of after 30 days: every pageview and event, its goals and its privacy settings. This can’t be undone.':
+    '{name} ({domain}) wird mit allen Daten jetzt statt nach 30 Tagen gelöscht: jeder Seitenaufruf und jedes Ereignis, die Ziele und die Datenschutzeinstellungen. Dies lässt sich nicht rückgängig machen.',
   'Deleted on {deleted}, deleted for good on {purge}':
     'Gelöscht am {deleted}, endgültig gelöscht am {purge}',
   'Deleted websites and apps stay here for 30 days, then they and their data are deleted for good. Their events are dropped meanwhile.':
@@ -1403,13 +1410,17 @@ export const de: Catalog = {
     'Die Währung steht nach dem Hinzufügen fest. Vergleiche reichen nie vor das erste Ereignis zurück.',
   'Copied to clipboard': 'In die Zwischenablage kopiert',
   'Delete website': 'Website löschen',
-  'Deletes {name} with its goals, settings and all collected data.':
-    'Löscht {name} mit Zielen, Einstellungen und allen erfassten Daten.',
+  'Moves {name} to the trash. Owners and admins can restore it within 30 days.':
+    'Verschiebt {name} in den Papierkorb. Inhaber und Admins können sie 30 Tage lang wiederherstellen.',
   'Delete website…': 'Website löschen …',
-  'Its data is being removed; reports no longer include it.':
-    'Die Daten werden entfernt; Berichte enthalten sie nicht mehr.',
-  'All data of {name} ({domain}) is deleted: every pageview and event, its goals and its privacy settings. This can’t be undone. Export anything you need first.':
-    'Alle Daten von {name} ({domain}) werden gelöscht: jeder Seitenaufruf und jedes Ereignis, die Ziele und die Datenschutzeinstellungen. Dies lässt sich nicht rückgängig machen. Benötigtes vorher exportieren.',
+  'Move to trash': 'In den Papierkorb',
+  '{name} moved to the trash': '{name} in den Papierkorb verschoben',
+  'Restore it within 30 days in Organization › General.':
+    'Innerhalb von 30 Tagen unter Organisation › Allgemein wiederherstellbar.',
+  '{name} ({domain}) moves to the trash and tracking stops at once: its events are dropped until it is restored. Owners and admins can restore it with its data in Organization › General within 30 days, then it and all its data are deleted for good.':
+    '{name} ({domain}) kommt in den Papierkorb, und die Erfassung endet sofort: Ihre Events werden verworfen, bis sie wiederhergestellt ist. Inhaber und Admins können sie mit ihren Daten 30 Tage lang unter Organisation › Allgemein wiederherstellen, danach wird sie mit allen Daten endgültig gelöscht.',
+  '{name} moves to the trash; its websites, apps and their data stay. Owners and admins can restore it in Organization › General within 30 days, then it is deleted for good.':
+    '{name} kommt in den Papierkorb; ihre Websites, Apps und deren Daten bleiben. Inhaber und Admins können sie 30 Tage lang unter Organisation › Allgemein wiederherstellen, danach wird sie endgültig gelöscht.',
   Direct: 'Direkt',
   'Social networks': 'Soziale Netzwerke',
   'AI assistants': 'KI-Assistenten',
@@ -3776,8 +3787,8 @@ export const de: Catalog = {
     'Umfasst automatisch jede Website und App der Organisation.',
   'Day boundaries of every report, for all its websites and apps.':
     'Tagesgrenzen jedes Berichts, für alle ihre Websites und Apps.',
-  'Deletes the group {name}. Its websites, apps and their data stay.':
-    'Löscht die Gruppe {name}. Ihre Websites, Apps und deren Daten bleiben.',
+  'Moves the group {name} to the trash. Its websites, apps and their data stay.':
+    'Verschiebt die Gruppe {name} in den Papierkorb. Ihre Websites, Apps und deren Daten bleiben.',
   'Websites and apps of {name}': 'Websites und Apps von {name}',
   'A separate website gets its own permissions and reports; combine them later in a group.':
     'Eine eigene Website bekommt eigene Berechtigungen und Berichte; später lassen sie sich in einer Gruppe zusammenfassen.',

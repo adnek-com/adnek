@@ -88,6 +88,30 @@ it('lists the trash for sites:delete and restores a website', async () => {
   expect(refetch).toHaveBeenCalledWith({ queryKey: ['org', 7, 'trash'] })
 })
 
+it('deletes a trashed website permanently after typing its name', async () => {
+  const user = userEvent.setup()
+  vi.mocked(api.DELETE).mockResolvedValue({ response: { ok: true, status: 204 } } as never)
+  const qc = renderPane('admin', ['org:read', 'org:manage', 'sites:delete'], [TRASHED])
+  const trash = await screen.findByRole('region', { name: 'Trash' })
+  const refetch = vi.spyOn(qc, 'invalidateQueries')
+  await user.click(within(trash).getByRole('button', { name: 'Delete permanently…' }))
+  const dialog = screen.getByRole('alertdialog', { name: 'Delete Old blog permanently?' })
+  const confirm = within(dialog).getByRole('button', { name: 'Delete permanently' })
+  expect(confirm).toBeDisabled()
+  await user.type(
+    within(dialog).getByRole('textbox', { name: /Type “Old blog” to confirm/ }),
+    'Old blog',
+  )
+  await user.click(confirm)
+  await waitFor(() =>
+    expect(api.DELETE).toHaveBeenCalledWith('/api/v1/sites/{id}', {
+      params: { path: { id: 3 } },
+      body: { confirm_name: 'Old blog' },
+    }),
+  )
+  await waitFor(() => expect(refetch).toHaveBeenCalledWith({ queryKey: ['org', 7, 'trash'] }))
+})
+
 it('hides an empty trash, and the trash without sites:delete', async () => {
   renderPane('admin', ['org:read', 'org:manage', 'sites:delete'])
   expect(await screen.findByRole('textbox', { name: 'Name' })).toBeInTheDocument()

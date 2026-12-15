@@ -749,6 +749,13 @@ export const en = {
   Trash: 'Trash',
   Restore: 'Restore',
   '{name} restored': '{name} restored',
+  'Delete permanently…': 'Delete permanently…',
+  'Delete permanently': 'Delete permanently',
+  'Delete {name} permanently?': 'Delete {name} permanently?',
+  '{name} deleted permanently': '{name} deleted permanently',
+  'Its data is being removed.': 'Its data is being removed.',
+  '{name} ({domain}) and all its data are deleted now instead of after 30 days: every pageview and event, its goals and its privacy settings. This can’t be undone.':
+    '{name} ({domain}) and all its data are deleted now instead of after 30 days: every pageview and event, its goals and its privacy settings. This can’t be undone.',
   'Deleted on {deleted}, deleted for good on {purge}':
     'Deleted on {deleted}, deleted for good on {purge}',
   'Deleted websites and apps stay here for 30 days, then they and their data are deleted for good. Their events are dropped meanwhile.':
@@ -1392,13 +1399,17 @@ export const en = {
     'The currency is fixed once added. Comparisons never reach back before the first event.',
   'Copied to clipboard': 'Copied to clipboard',
   'Delete website': 'Delete website',
-  'Deletes {name} with its goals, settings and all collected data.':
-    'Deletes {name} with its goals, settings and all collected data.',
+  'Moves {name} to the trash. Owners and admins can restore it within 30 days.':
+    'Moves {name} to the trash. Owners and admins can restore it within 30 days.',
   'Delete website…': 'Delete website…',
-  'Its data is being removed; reports no longer include it.':
-    'Its data is being removed; reports no longer include it.',
-  'All data of {name} ({domain}) is deleted: every pageview and event, its goals and its privacy settings. This can’t be undone. Export anything you need first.':
-    'All data of {name} ({domain}) is deleted: every pageview and event, its goals and its privacy settings. This can’t be undone. Export anything you need first.',
+  'Move to trash': 'Move to trash',
+  '{name} moved to the trash': '{name} moved to the trash',
+  'Restore it within 30 days in Organization › General.':
+    'Restore it within 30 days in Organization › General.',
+  '{name} ({domain}) moves to the trash and tracking stops at once: its events are dropped until it is restored. Owners and admins can restore it with its data in Organization › General within 30 days, then it and all its data are deleted for good.':
+    '{name} ({domain}) moves to the trash and tracking stops at once: its events are dropped until it is restored. Owners and admins can restore it with its data in Organization › General within 30 days, then it and all its data are deleted for good.',
+  '{name} moves to the trash; its websites, apps and their data stay. Owners and admins can restore it in Organization › General within 30 days, then it is deleted for good.':
+    '{name} moves to the trash; its websites, apps and their data stay. Owners and admins can restore it in Organization › General within 30 days, then it is deleted for good.',
   Direct: 'Direct',
   'Social networks': 'Social networks',
   'AI assistants': 'AI assistants',
@@ -3759,8 +3770,8 @@ export const en = {
     'Includes every website and app of the organization, automatically.',
   'Day boundaries of every report, for all its websites and apps.':
     'Day boundaries of every report, for all its websites and apps.',
-  'Deletes the group {name}. Its websites, apps and their data stay.':
-    'Deletes the group {name}. Its websites, apps and their data stay.',
+  'Moves the group {name} to the trash. Its websites, apps and their data stay.':
+    'Moves the group {name} to the trash. Its websites, apps and their data stay.',
   'Websites and apps of {name}': 'Websites and apps of {name}',
   'A separate website gets its own permissions and reports; combine them later in a group.':
     'A separate website gets its own permissions and reports; combine them later in a group.',

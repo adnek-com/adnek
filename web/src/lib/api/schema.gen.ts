@@ -2184,7 +2184,7 @@ export interface paths {
         post?: never;
         /**
          * Delete a site and all its data
-         * @description Deletes the site with its goals and settings, then all its events in the background. confirm_name must equal the site's name. Cannot be undone. Browser session only, with a recent sign-in (401 reauth_required otherwise); API tokens and OAuth clients get 403 session_required.
+         * @description Deletes the site with its goals and settings, then all its events in the background, at once and without the trash. Also takes a site in the trash (its "Delete permanently"). The adnek UI moves sites to the trash first (trashSite). confirm_name must equal the site's name. Cannot be undone. Browser session only, with a recent sign-in (401 reauth_required otherwise); API tokens and OAuth clients get 403 session_required.
          */
         delete: operations["deleteSite"];
         options?: never;

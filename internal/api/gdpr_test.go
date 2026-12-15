@@ -163,7 +163,7 @@ func TestGDPRTrashedSite(t *testing.T) {
 	h := &handlers{o: o}
 	p := authz.Principal{Kind: authz.KindUser, UserID: 1, AAL: 2, AuthTime: time.Now(), Cred: authz.Credential{Type: authz.CredSession, ID: 9},
 		Grants: authz.Grants{Orgs: map[uint32]authz.Membership{1: {Role: authz.RoleOwner}}}}
-	if s, err := h.gdprSite(authz.WithPrincipal(context.Background(), p), 1, authz.Sensitive); err != nil || s.OrgID != 1 || s.Domain != "a.example" {
+	if s, err := h.siteOrTrashed(authz.WithPrincipal(context.Background(), p), authz.PrivacyGDPR, 1, authz.Sensitive); err != nil || s.OrgID != 1 || s.Domain != "a.example" {
 		t.Errorf("delete in the trash: %+v %v", s, err)
 	}
 }

@@ -95,7 +95,7 @@ const gdprNote = " Needs privacy:gdpr (owners and admins); never available to OA
 func registerGDPR(api huma.API, h *handlers) {
 	o := h.o
 	load := func(ctx context.Context, siteID uint32, q semantic.SubjectQuery, flags ...authz.Flag) (sites.Site, *semantic.Subject, error) {
-		s, err := h.gdprSite(ctx, siteID, flags...)
+		s, err := h.siteOrTrashed(ctx, authz.PrivacyGDPR, siteID, flags...)
 		if err != nil {
 			return s, nil, err
 		}
@@ -204,10 +204,11 @@ func registerGDPR(api huma.API, h *handlers) {
 	})
 }
 
-// gdprSite is h.site for the GDPR tools: it finds a site in the trash too (by its org, then the org's trash), so an
-// erasure during the site's 30 days there is complete and restoring it cannot bring the erased data back.
-func (h *handlers) gdprSite(ctx context.Context, id uint32, flags ...authz.Flag) (sites.Site, error) {
-	_, s, err := h.site(ctx, authz.PrivacyGDPR, id, flags...)
+// siteOrTrashed is h.site that finds a site in the trash too (by its org, then the org's trash). The GDPR tools use
+// it, so an erasure during the site's 30 days there is complete and restoring it cannot bring the erased data back,
+// and so does deleteSite, which deletes a trashed site for good ("Delete permanently").
+func (h *handlers) siteOrTrashed(ctx context.Context, perm authz.Permission, id uint32, flags ...authz.Flag) (sites.Site, error) {
+	_, s, err := h.site(ctx, perm, id, flags...)
 	var se huma.StatusError
 	if err == nil || !errors.As(err, &se) || se.GetStatus() != http.StatusNotFound || h.o.ResourceOrgs == nil || h.o.SiteWriter == nil {
 		return s, err
@@ -226,7 +227,7 @@ func (h *handlers) gdprSite(ctx context.Context, id uint32, flags ...authz.Flag)
 			continue
 		}
 		ts := sites.Site{ID: t.ID, OrgID: t.OrgID, Name: t.Name, Domain: t.Domain, Kind: t.Kind}
-		if _, rerr := h.require(ctx, authz.PrivacyGDPR, authz.Site(ts.OrgID, ts.ID, false), flags...); rerr != nil {
+		if _, rerr := h.require(ctx, perm, authz.Site(ts.OrgID, ts.ID, false), flags...); rerr != nil {
 			var pe *Problem
 			if !errors.As(rerr, &pe) { // the 404 of h.site, not a hint that the site exists
 				return s, err

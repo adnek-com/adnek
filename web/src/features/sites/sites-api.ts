@@ -1,6 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { ComboboxOption } from '@/components/ui/combobox'
-import { withReauth } from '@/features/iam/reauth'
 import { api, type Site, unwrap } from '@/lib/api/client'
 import type { components } from '@/lib/api/schema.gen'
 import type { PresetId } from '@/lib/features'
@@ -61,26 +60,26 @@ export function useSaveGroup() {
   })
 }
 
-export function useDeleteSite(siteId: number) {
+/** Delete in the UI moves the site to the trash (restorable for 30 days in Organization › General). */
+export function useTrashSite(site: Pick<Site, 'id' | 'org_id' | 'name'>) {
   const qc = useQueryClient()
   return useMutation({
-    // Sensitive on the server: a sign-in older than 10 minutes answers reauth_required.
-    mutationFn: (confirmName: string) =>
-      withReauth(async () => {
-        const { error, response } = await api.DELETE('/api/v1/sites/{id}', {
-          params: { path: { id: siteId } },
-          body: { confirm_name: confirmName },
-        })
-        // 204 has no body, so unwrap() does not apply.
-        if (!response.ok) await unwrap(Promise.resolve({ error, response }))
-      }),
+    mutationFn: async () => {
+      const { error, response } = await api.POST('/api/v1/sites/{id}/trash', {
+        params: { path: { id: site.id } },
+        body: { confirm_name: site.name },
+      })
+      // 204 has no body, so unwrap() does not apply.
+      if (!response.ok) await unwrap(Promise.resolve({ error, response }))
+    },
     onSuccess: () => {
       qc.setQueryData<SitesCache>(
         ['sites'],
-        (d) => d && { sites: d.sites.filter((s) => s.id !== siteId) },
+        (d) => d && { sites: d.sites.filter((s) => s.id !== site.id) },
       )
-      qc.removeQueries({ queryKey: ['site', siteId] })
+      qc.removeQueries({ queryKey: ['site', site.id] })
       void qc.invalidateQueries({ queryKey: ['sites'] })
+      void qc.invalidateQueries({ queryKey: ['org', site.org_id, 'trash'] })
     },
   })
 }

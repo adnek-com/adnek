@@ -528,6 +528,12 @@ breaking changes; they are listed under **Changed** or **Removed** with what to 
 
 ### Changed
 
+- **Deleting a website, app or group in the web UI moves it to the trash**, like `delete_site` over MCP
+  ([docs/api-and-mcp.md](docs/api-and-mcp.md#data-collection-over-mcp)): tracking stops at once (events are dropped
+  with reason `site_deleted`), and owners and admins restore it within 30 days under Settings › Organization › General.
+  The trash there has a new **Delete permanently** (typed name, sign-in at most 10 minutes old, audited as
+  `site.deleted`). `DELETE /api/v1/sites/{id}` now also takes a site in the trash, and still deletes a site that is not
+  in the trash at once.
 - **Server properties** (breaking for custom properties whose key starts with `srv_`): only events sent with an ingest
   token may carry them, as embed profiles filter on them; `POST /api/v1/ingest/events` answers `400` for them with a
   publishable key or without a credential, and the other tracking endpoints drop them

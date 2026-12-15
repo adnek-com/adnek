@@ -114,7 +114,7 @@ func newHarness(t *testing.T) *harness {
 	}
 	h := &harness{t: t, ctx: ctx, db: db, svc: svc, mail: &fakeMail{}, org: res.OrgIDs[0], site: res.SiteID}
 	h.api = humatest.Wrap(t, api.Register(http.NewServeMux(), api.Options{
-		Sites: db, Names: db, Auth: auth.New(svc, nil), IAM: svc, Audit: &audit.Writer{Store: db}, Mail: h.mail,
+		Sites: db, Names: db, ResourceOrgs: db, Auth: auth.New(svc, nil), IAM: svc, Audit: &audit.Writer{Store: db}, Mail: h.mail,
 		BaseURL: "https://adnek.test", Version: "test", AuditLog: db, OAuthGrants: db,
 		Goals: db, Segments: db, SiteWriter: db, CustomReports: db, Privacy: db, Approvals: db, Requesters: tokenRequesters{svc},
 		Replan: mcpserver.Replanner(replanOptions(db, svc)), // approvals_integration_test.go

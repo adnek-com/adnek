@@ -96,11 +96,15 @@ func (f *memSites) UpdateSite(_ context.Context, orgID uint32, s sites.Site) (si
 func (f *memSites) DeleteSite(_ context.Context, orgID, siteID uint32) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	if o, ok := f.m[siteID]; !ok || o.OrgID != orgID {
-		return sites.ErrSiteNotFound
+	if o, ok := f.m[siteID]; ok && o.OrgID == orgID {
+		delete(f.m, siteID)
+		return nil
 	}
-	delete(f.m, siteID)
-	return nil
+	if o, ok := f.trash[siteID]; ok && o.OrgID == orgID { // the store deletes trashed sites too
+		delete(f.trash, siteID)
+		return nil
+	}
+	return sites.ErrSiteNotFound
 }
 
 func (f *memSites) TrashSite(_ context.Context, orgID, siteID uint32) error {
@@ -191,7 +195,7 @@ func newSitesAPI(t *testing.T) (humatest.TestAPI, *memSites, deletedEvents, *int
 	events := make(deletedEvents, 4)
 	refreshed := 0
 	api := humatest.Wrap(t, Register(http.NewServeMux(), Options{
-		Sites: store, SiteWriter: store, SiteEvents: events, Auth: auth.New(verifier, nil),
+		Sites: store, SiteWriter: store, SiteEvents: events, ResourceOrgs: store, Auth: auth.New(verifier, nil),
 		BaseURL: "https://stats.example/", Version: "test", SitesChanged: func() { refreshed++ },
 	}))
 	return api, store, events, &refreshed
@@ -422,5 +426,45 @@ func TestTrashSite(t *testing.T) {
 	}
 	if resp := api.Post("/api/v1/orgs/1/trash/1/restore", owner, map[string]any{}); resp.Code != http.StatusNotFound {
 		t.Errorf("restore twice = %d", resp.Code)
+	}
+}
+
+// TestDeleteTrashedSite: "Delete permanently" in the trash is deleteSite on the trashed site, with the same rules
+// (session with a fresh sign-in, confirm_name, sites:delete).
+func TestDeleteTrashedSite(t *testing.T) {
+	api, store, events, _ := newSitesAPI(t)
+	for _, id := range []uint32{1, 2} {
+		if err := store.TrashSite(context.Background(), uint32(id), id); err != nil {
+			t.Fatal(err)
+		}
+	}
+	owner := "Cookie: " + auth.CookieName + "=multi"
+	for name, tt := range map[string]struct {
+		path, auth, confirm string
+		want                int
+	}{
+		"token":         {"/api/v1/sites/1", bearer("admin1"), "Site A", http.StatusForbidden},
+		"stale session": {"/api/v1/sites/1", "Cookie: " + auth.CookieName + "=stale", "Site A", http.StatusUnauthorized},
+		"wrong name":    {"/api/v1/sites/1", owner, "Site B", http.StatusUnprocessableEntity},
+		"viewer":        {"/api/v1/sites/2", owner, "Site B", http.StatusForbidden},
+		"unknown":       {"/api/v1/sites/999", owner, "x", http.StatusNotFound},
+	} {
+		if resp := api.Delete(tt.path, tt.auth, map[string]any{"confirm_name": tt.confirm}); resp.Code != tt.want {
+			t.Errorf("%s: %d, want %d: %s", name, resp.Code, tt.want, resp.Body)
+		}
+	}
+	if resp := api.Delete("/api/v1/sites/1", owner, map[string]any{"confirm_name": "Site A"}); resp.Code != http.StatusNoContent {
+		t.Fatalf("delete from the trash = %d: %s", resp.Code, resp.Body)
+	}
+	if _, ok := store.trash[1]; ok {
+		t.Error("site still in the trash")
+	}
+	select {
+	case got := <-events:
+		if got != [2]uint32{1, 1} {
+			t.Errorf("deleted events of %v, want org 1 site 1", got)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("events were not deleted")
 	}
 }

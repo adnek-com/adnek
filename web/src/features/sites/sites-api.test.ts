@@ -1,5 +1,42 @@
-import { describe, expect, it } from 'vitest'
-import { currencyForRegion, normalizeDomain, siteErrors, timeZoneOptions } from './sites-api'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { renderHook, waitFor } from '@testing-library/react'
+import { createElement, type ReactNode } from 'react'
+import { describe, expect, it, vi } from 'vitest'
+import { api } from '@/lib/api/client'
+import {
+  currencyForRegion,
+  normalizeDomain,
+  siteErrors,
+  timeZoneOptions,
+  useTrashSite,
+} from './sites-api'
+
+vi.mock('@/lib/api/client', async (orig) => {
+  const m = await orig<typeof import('@/lib/api/client')>()
+  return { ...m, api: { ...m.api, POST: vi.fn() } }
+})
+
+describe('useTrashSite', () => {
+  it('moves the site to the trash and drops it from the cached list', async () => {
+    vi.mocked(api.POST).mockResolvedValue({ response: { ok: true, status: 204 } } as never)
+    const qc = new QueryClient()
+    qc.setQueryData(['sites'], { sites: [{ id: 1 }, { id: 2 }] })
+    const refetch = vi.spyOn(qc, 'invalidateQueries')
+    const wrapper = ({ children }: { children: ReactNode }) =>
+      createElement(QueryClientProvider, { client: qc }, children)
+    const { result } = renderHook(() => useTrashSite({ id: 1, org_id: 7, name: 'Shop' }), {
+      wrapper,
+    })
+    result.current.mutate()
+    await waitFor(() => expect(result.current.isSuccess).toBe(true))
+    expect(api.POST).toHaveBeenCalledWith('/api/v1/sites/{id}/trash', {
+      params: { path: { id: 1 } },
+      body: { confirm_name: 'Shop' },
+    })
+    expect(qc.getQueryData(['sites'])).toEqual({ sites: [{ id: 2 }] })
+    expect(refetch).toHaveBeenCalledWith({ queryKey: ['org', 7, 'trash'] })
+  })
+})
 
 describe('normalizeDomain', () => {
   it('reduces URLs to the host the API stores', () => {

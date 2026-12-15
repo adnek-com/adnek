@@ -300,12 +300,13 @@ func registerSiteWrites(api huma.API, h *handlers) {
 	huma.Register(api, op(huma.Operation{
 		OperationID: "deleteSite", Method: http.MethodDelete, Path: "/api/v1/sites/{id}", DefaultStatus: http.StatusNoContent,
 		Summary: "Delete a site and all its data",
-		Description: "Deletes the site with its goals and settings, then all its events in the background. " +
-			"confirm_name must equal the site's name. Cannot be undone. Browser session only, with a recent sign-in " +
-			"(401 reauth_required otherwise); API tokens and OAuth clients get 403 session_required.",
+		Description: "Deletes the site with its goals and settings, then all its events in the background, at once and " +
+			"without the trash. Also takes a site in the trash (its \"Delete permanently\"). The adnek UI moves sites to " +
+			"the trash first (trashSite). confirm_name must equal the site's name. Cannot be undone. Browser session " +
+			"only, with a recent sign-in (401 reauth_required otherwise); API tokens and OAuth clients get 403 session_required.",
 		Tags: []string{"sites"},
 	}, string(authz.SitesDelete), true), func(ctx context.Context, in *SiteDeleteInput) (*struct{}, error) {
-		_, s, err := h.site(ctx, authz.SitesDelete, in.ID, authz.Sensitive) // irreversible: no token may do it
+		s, err := h.siteOrTrashed(ctx, authz.SitesDelete, in.ID, authz.Sensitive) // irreversible: no token may do it
 		if err != nil {
 			return nil, err
 		}

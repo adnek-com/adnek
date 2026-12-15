@@ -713,9 +713,12 @@ Organization › General and restore a site there within 30 days (`GET /api/v1/o
 `POST /api/v1/orgs/{org_id}/trash/{id}/restore`, browser session); a collector in another process accepts its events
 again with its next site refresh (`ADNEK_SITE_REFRESH_INTERVAL`). After 30 days the worker deletes it and all its data
 for good, audited as `site.deleted` by the system (`"via": "trash"`). The domain stays taken while the site is in the
-trash. Deleting a site in its settings (`DELETE /api/v1/sites/{id}`) still deletes it at once, browser session
-with a fresh sign-in only; `POST /api/v1/sites/{id}/trash` (`confirm_name`) moves it to the trash from a browser
-session or an approved `delete_site`, never with an API token alone. `delete_goal`, `delete_funnel` and
+trash. Deleting a site in its settings in the web UI moves it to the trash too (`POST /api/v1/sites/{id}/trash` with
+`confirm_name`, from a browser session or an approved `delete_site`, never with an API token alone). In the trash,
+owners and admins can also delete a site permanently at once: they type its name and sign in again if their sign-in
+is older than 10 minutes; this is `DELETE /api/v1/sites/{id}`, audited as `site.deleted`. For API compatibility,
+`DELETE /api/v1/sites/{id}` also deletes a site that is not in the trash at once, without the trash: browser session
+with a fresh sign-in only, the same rules. `delete_goal`, `delete_funnel` and
 `delete_calculated_metric` stay T2: they have no trash yet.
 
 ### Alerts and webhooks over MCP
