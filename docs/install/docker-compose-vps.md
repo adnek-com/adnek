@@ -42,6 +42,7 @@ Files in [`deploy/compose`](../../deploy/compose):
 | `docker-compose.prod.yml` | Override: Caddy (ports 80/443, Let's Encrypt), adnek not published, trusted proxy network, GeoIP download, ClickHouse backup disk, required secrets |
 | `Caddyfile` | `{$ADNEK_DOMAIN} { reverse_proxy adnek:8080 }` with compression, plus on-demand TLS for the websites' tracking domains ([multi-domain tracking](../tracking/multi-domain.md)) |
 | `clickhouse-backup.xml` | `backups` disk for `BACKUP`/`RESTORE` |
+| `clickhouse-reader.xml` | Read-only ClickHouse user `adnek_reader` with its [row policies](../configuration.md#row-policies), for the analytics queries (not in 0.0.1) |
 | `prod.env.example` | Template for `.env` |
 
 ## Production setup
@@ -109,10 +110,12 @@ Either download the files of the release:
 ```sh
 sudo mkdir -p /opt/adnek && sudo chown $USER /opt/adnek && cd /opt/adnek
 base=https://raw.githubusercontent.com/adnek-com/adnek/v0.0.1/deploy/compose
-for f in docker-compose.yml docker-compose.prod.yml Caddyfile clickhouse-backup.xml prod.env.example; do
+for f in docker-compose.yml docker-compose.prod.yml Caddyfile clickhouse-backup.xml clickhouse-reader.xml prod.env.example; do
   curl -fsSLO "$base/$f"
 done
 ```
+
+The tag `v0.0.1` has no `clickhouse-reader.xml`, so that one download fails there; later tags have it.
 
 or clone the tagged release (also gives you the docs and the examples):
 
@@ -135,8 +138,8 @@ grep ADNEK_VERSION .env                                              # 0.0.1
 nano .env                            # optional: ADNEK_PUBLIC_IPS, SMTP (see the table below)
 ```
 
-Copy `ADNEK_SECRET_KEY` into your password manager now. It encrypts 2FA secrets and passkeys; database backups are
-useless for those without it. `ADNEK_PUBLIC_IPS` (the server's public IPv4 and IPv6, comma separated) lets Settings
+Copy `ADNEK_SECRET_KEY` into your password manager now. It encrypts 2FA secrets and passkeys; database backups
+cannot restore those without it. `ADNEK_PUBLIC_IPS` (the server's public IPv4 and IPv6, comma separated) lets Settings
 show the DNS target and check tracking hosts. All variables: [Environment and secrets](#environment-and-secrets).
 
 ### 6. Start
@@ -166,8 +169,23 @@ an admin API token (shown once). Until a user exists, adnek also logs a setup UR
 `ADNEK_LOG_LEVEL` `info` or lower). The link is single use, a new one is logged at every start, and all of them stop
 working once any user exists; claim the instance promptly if your logs leave the host.
 
-Open the link, set your password, sign in at `https://analytics.example.com`. Under **Settings › Sign-in & security** you can add
-a passkey or an authenticator app.
+Open the link, set your password and sign in at `https://analytics.example.com`. Under **Settings › Sign-in &
+security** you can add a passkey or an authenticator app.
+
+Without a shell: put `ADNEK_ADMIN_EMAIL`, `ADNEK_ADMIN_PASSWORD` and optionally `ADNEK_ADMIN_ORG` into `.env` before
+the first start. adnek then creates that administrator while no user exists. Sign in, change the password, remove it
+from `.env`, and add the first website under **Settings › Websites & apps**.
+
+### Verify
+
+```sh
+dc ps                                                        # every service healthy
+curl -fsS https://analytics.example.com/readyz               # {"status":"ok",…}
+curl -sI https://analytics.example.com/adnek.js | head -1    # HTTP/2 200
+dc logs adnek | grep 'row policies'
+```
+
+From the release after 0.0.1, the last command shows `clickhouse row policies are active for the read user`.
 
 ### 8. Add the snippet (and a tracking host)
 
@@ -213,9 +231,12 @@ Details: [Multi-domain tracking](../tracking/multi-domain.md).
 | `ADNEK_VERSION` | yes | Image tag, e.g. `0.0.1`. Pin it so upgrades are explicit. Before 1.0 only exact versions are published (`0.0.1`); from 1.0 also `1.2` and `1`. `latest` is the rolling `main` build, not a release: never use it in production ([deploy/README.md › Versioning](../../deploy/README.md#versioning)). `dc build adnek` builds the image from your checkout under this tag instead. |
 | `ADNEK_DB_PASSWORD` | yes | Postgres and ClickHouse password. Hex only (it is embedded in connection URLs); 32 random bytes. Changing it later needs `ALTER USER` in both databases. |
 | `ADNEK_DB_READER_PASSWORD` | no | Password of the read-only ClickHouse user `adnek_reader` that runs the analytics queries ([Read-only ClickHouse user](../configuration.md#read-only-clickhouse-user)); hex only. Default: `ADNEK_DB_PASSWORD`. A separate value keeps the write password out of the read URL. |
-| `ADNEK_SECRET_KEY` | yes | 32 random bytes, base64. Seals TOTP secrets, passkey state, SSO secrets and notification channel URLs, and keys user-id pseudonyms and visit links ([what is off without it](../configuration.md#without-a-secret-key)). Back it up separately from the database backups; losing it invalidates enrolled 2FA. Never rotate it by just replacing the value: see [Rotating the secret key](../configuration.md#rotating-the-secret-key). `ADNEK_SECRET_KEY_FILE` reads it from a file instead. |
+| `ADNEK_SECRET_KEY` | yes | 32 random bytes, base64. Seals TOTP secrets, passkey state, SSO secrets and notification channel URLs, and keys user-id pseudonyms and visit links ([what is off without it](../configuration.md#without-a-secret-key)). Back it up separately from the database backups; losing it invalidates enrolled 2FA. To rotate it, do not replace the value; see [Rotating the secret key](../configuration.md#rotating-the-secret-key). `ADNEK_SECRET_KEY_FILE` reads it from a file instead. |
 | `ADNEK_PUBLIC_IPS` | for tracking hosts | Public IPv4/IPv6 address(es) of the server, comma separated. Settings shows them as the DNS target of each tracking host, and the check verifies them. |
 | `ADNEK_STRICT_HOSTS` | no | `true`: 404 for every host name that is neither the admin host nor a configured tracking host. |
+| `ADNEK_ADMIN_HOSTS` | no | Extra host names that serve the UI and API besides `ADNEK_DOMAIN`. |
+| `ADNEK_ADMIN_EMAIL`, `ADNEK_ADMIN_PASSWORD`, `ADNEK_ADMIN_ORG` | no | First administrator without a shell ([step 7](#7-create-the-first-administrator)). |
+| `ADNEK_CLICKHOUSE_REQUIRE_ROW_POLICIES` | no | `true` in the production override: adnek refuses to start without the read user's [row policies](../configuration.md#row-policies). |
 | `ADNEK_SMTP_URL`, `ADNEK_SMTP_PASSWORD`, `ADNEK_MAIL_FROM` | for email alerts and reports | Mail for invitations, password resets, **alert emails and scheduled reports**: `smtp://user@host:587` (STARTTLS) or `smtps://user@host:465`. `ADNEK_MAIL_FROM` is required with `ADNEK_SMTP_URL`. Without SMTP, alert and report emails fail with "email is not configured" in the delivery log; Slack, Teams and webhook channels still work. |
 | `ADNEK_GEOIP_PATH` | no | Default `/data/dbip-city-lite.mmdb` (downloaded by adnek in the background, see [GeoIP](../configuration.md#geoip-db-ip-lite)). Set it empty to disable geo. |
 | `ADNEK_SUBNET`, `ADNEK_TRUSTED_PROXIES` | no | Compose network (default `172.30.53.0/24`) and the CIDRs whose `X-Forwarded-For` adnek trusts (default: that network). |

@@ -34,7 +34,7 @@ The npm package (`@adnek/tracker`) does not record; use the snippet on pages you
 | No consent on this page | Recordings need consent in every consent mode. |
 | Consent mode **Cookieless only** (the CNIL exemption preset) | Consent is ignored there, so nothing is ever recorded, even with the feature on: a recording is personal data and needs consent, and a cookieless website asks for none. Settings › Features and the Recordings page say so; choose another consent mode in Settings › Privacy to record. |
 | **Strict EU** preset | Recorded only after explicit consent, like every persistent id. |
-| The browser sends Do Not Track or Global Privacy Control | The recorder never starts, whatever the site's Do Not Track setting. |
+| The browser sends Do Not Track or Global Privacy Control | The recorder never starts, whatever the website's Do Not Track setting. |
 | The browser lacks `CompressionStream` | Older browsers are not recorded. |
 | The visitor opted out | The collector drops every upload. |
 | The tab is not in the sample | Sampling holds for the tab, so a visit is recorded whole or not at all. |
@@ -100,7 +100,7 @@ host) next to `/api/event`.
 
 - `GET /api/v1/sites/{id}/recordings` lists recordings (filters, `segment_id`, `min_duration`, `min_pages`, paging)
   and `GET /api/v1/sites/{id}/recordings/{recording_id}` returns one, both with `visits:read`
-  ([API](../api-and-mcp.md)). A visit (`GET …/visits/{visit_id}`) lists its `recording_ids`.
+  ([API](../api.md)). A visit (`GET …/visits/{visit_id}`) lists its `recording_ids`.
 - The recorded events (`…/recordings/{recording_id}/events`) are served to the web UI's signed-in session only, never
   to API tokens.
 - MCP `list_recordings` returns the same metadata, never the recording itself, so an AI client can point you to

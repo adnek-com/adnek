@@ -66,6 +66,7 @@ Download the manifests and the example values of the adnek release you install:
 base=https://raw.githubusercontent.com/adnek-com/adnek/v0.0.1/deploy
 for f in deps.yaml backup.yaml traefik.yaml cluster-issuer.yaml; do curl -fsSLO "$base/k8s/k3s/$f"; done
 curl -fsSL -o values.yaml "$base/helm/adnek/examples/k3s-single-node-values.yaml"
+curl -fsSLO "$base/compose/clickhouse-reader.xml"
 ```
 
 ## 2. Namespace and Traefik
@@ -146,11 +147,16 @@ cannot be read again, even from a backup ([what it is needed for](../configurati
 ```sh
 PG_PASS=$(openssl rand -hex 24)
 CH_PASS=$(openssl rand -hex 24)
+CH_READ_PASS=$(openssl rand -hex 24)
 kubectl -n adnek create secret generic adnek-db \
-  --from-literal=postgres-password="$PG_PASS" --from-literal=clickhouse-password="$CH_PASS"
+  --from-literal=postgres-password="$PG_PASS" --from-literal=clickhouse-password="$CH_PASS" \
+  --from-literal=clickhouse-reader-password="$CH_READ_PASS"
+kubectl -n adnek create configmap clickhouse-reader --from-file=adnek-reader.xml=clickhouse-reader.xml
 kubectl -n adnek create secret generic adnek-env \
   --from-literal=ADNEK_POSTGRES_URL="postgres://adnek:$PG_PASS@postgres:5432/adnek?sslmode=disable" \
   --from-literal=ADNEK_CLICKHOUSE_URL="clickhouse://adnek:$CH_PASS@clickhouse:9000/adnek" \
+  --from-literal=ADNEK_CLICKHOUSE_READ_URL="clickhouse://adnek_reader:$CH_READ_PASS@clickhouse:9000/adnek" \
+  --from-literal=ADNEK_CLICKHOUSE_REQUIRE_ROW_POLICIES=true \
   --from-literal=ADNEK_SECRET_KEY="$(openssl rand -base64 32)"
 kubectl -n adnek get secret adnek-env -o yaml > adnek-env.secret.yaml   # store this file safely, then delete it
 ```
@@ -329,6 +335,17 @@ node. That is fine for one server and the reason backups are essential. To grow:
 A second node alone changes nothing for adnek: the pods stay where their volumes are. Database traffic between nodes
 crosses the network unencrypted unless you enable TLS on the databases or install k3s with
 `--flannel-backend=wireguard-native`.
+
+## Troubleshooting
+
+| Symptom | Cause and fix |
+|---|---|
+| `helm install` refuses to render and names `example.com` | `values.yaml` still contains the example host names. Replace all of them. |
+| A certificate stays `READY False` | DNS does not point at the server yet, or port 80 is blocked. `kubectl -n adnek describe certificate adnek-tls`, then the `Challenge` it lists. |
+| All visitors have the same address or location | `traefik.yaml` was not applied (`externalTrafficPolicy` is not `Local`), `ADNEK_TRUSTED_PROXIES` does not match the pod network, or a cloud load balancer sits in front ([Behind a cloud load balancer](#behind-a-cloud-load-balancer)). |
+| `adnek-all` restarts once after a reboot | ClickHouse was still starting. Expected; it settles on its own. |
+| adnek refuses to start: not enough free disk for the queue | Less than 1 GiB free on the node. Free space, or set `all.env.ADNEK_QUEUE_MAX_BYTES`. |
+| Lost the setup link, or forgot the password without SMTP | `kubectl -n adnek exec deploy/adnek-all -- /adnek user reset-password --email you@example.com` prints a new one-time link. |
 
 ## Uninstall
 

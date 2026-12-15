@@ -1,17 +1,21 @@
 # Server-side tracking (HTTP API)
 
-Send events from your backend, app or own client to `POST /api/v1/ingest/events`: a JSON object, or an array of
-1–50 objects. `POST /api/event` is the same endpoint without token support and stays available for every existing
-snippet. The OpenAPI spec (`/api/openapi.json`, operation `ingestEvents`) carries the full schema.
+Use this page when events happen on your server (a payment, a signup confirmed by e-mail, a refund, an error) or when
+you write your own client. Send them to `POST /api/v1/ingest/events`: a JSON object, or an array of 1–50 objects.
+`POST /api/event` is the same endpoint without token support and stays available for every existing snippet.
+
+The fastest path is an [ingest token](#with-an-ingest-token) and one of the examples below. The [fields](#fields)
+and responses are listed at the end; the OpenAPI spec (`/api/openapi.json`, operation `ingestEvents`) carries the full
+schema.
 
 ## Credentials
 
-The collector checks credentials against its in-memory site list; a new or revoked key or token takes effect within
+The collector checks credentials against its in-memory list of websites and apps; a new or revoked key or token takes effect within
 `ADNEK_SITE_REFRESH_INTERVAL` (default 30 s) on every collector, at once on the process that made the change.
 
 | Credential | How | For | What it changes |
 |---|---|---|---|
-| Ingest token | `Authorization: Bearer adks_…`: a service token with the permission `ingest:write` on the event's website or app (Settings › Organization › Service accounts). `/api/v1/ingest/events` only. | Backends. Never put it into a page or an app. | No host check (`url` may be any `http(s)` URL, e.g. an API host). Visitor overrides `ip`, `ua`, `dnt` and, on exceptions, `route`. `ts` is taken as is (no `sent` correction). Exceptions get `props.source = "server"`. Server properties (`props` keys starting with `srv_`, e.g. `srv_customer_id`) are accepted only with it, so they can scope [embed tokens](../api-and-mcp.md#embed-adnek-in-your-app). Rate limit per token (`ADNEK_INGEST_RATE`, `ADNEK_INGEST_BURST`). |
+| Ingest token | `Authorization: Bearer adks_…`: a service token with the permission `ingest:write` on the event's website or app (Settings › Organization › Service accounts). `/api/v1/ingest/events` only. | Backends. Never put it into a page or an app. | No host check (`url` may be any `http(s)` URL, e.g. an API host). Visitor overrides `ip`, `ua`, `dnt` and, on exceptions, `route`. `ts` is taken as is (no `sent` correction). Exceptions get `props.source = "server"`. Server properties (`props` keys starting with `srv_`, e.g. `srv_customer_id`) are accepted only with it, so they can scope [embed tokens](../mcp-embed.md). Rate limit per token (`ADNEK_INGEST_RATE`, `ADNEK_INGEST_BURST`). |
 | Publishable key | Body field `key` per event, or `?key=adkw_…` in the request URL for every event (a body `key` overrides it). Both paths. | Browsers, SPAs, apps: the key is public. | Belongs to one website or app; several can be active (rotation with overlap). Optional allowed origins: a browser `Origin` outside the list is dropped (reason `key_origin`); requests without `Origin` (apps, servers) pass. Rate limit per key and client address, plus 20 times that per key. |
 | None | – | Existing snippets | As always: host check, request address and user agent. |
 
@@ -28,50 +32,6 @@ another website or app, and `ip`, `ua`, `dnt` or
 `route` without a token are invalid events (`400`, listed in `invalid`). `/api/event` ignores the `Authorization`
 header and the override fields, as it always ignored unknown fields.
 
-## Fields
-
-| Field | Type | Notes |
-|---|---|---|
-| `site` | number | required: the id of the website or app (`site_id`), must exist |
-| `type` | string | required, see the types below |
-| `url` | string | required, absolute `http(s)` URL (apps also `app://<app id>/<screen>`), max 2048; without a token on the site's domain, a subdomain or an allowed host |
-| `name` | string | `event`: 1–200 characters. `outlink`/`download`: the target `http(s)` URL. `exception`: the exception type. Ignored for other types. |
-| `ref` | string | referrer URL, max 2048 |
-| `title` | string | max 512 characters |
-| `value` | number | |
-| `props` | object | max 30 string values (rules in [custom events](README.md#custom-events-values-and-properties)); keys starting with `srv_` need an ingest token (`400` without one here, dropped on `/api/event`) |
-| `screen` | string | `1920x1080` |
-| `lang` | string | max 35, e.g. `de-DE` |
-| `consent`, `vid` | bool, string | `vid` (16 lowercase hex characters) replaces the cookieless id when `consent` is `true` |
-| `uid` | string | user id, kept pseudonymised only with `consent` on sites that keep user ids |
-| `ts`, `sent` | number | event time and client send time (Unix ms); `ts` older than 24 hours is dropped |
-| `eid` | string | optional client event id, a random UUID v4 kept per event: a retry is stored once (after 30 s only with a client `ts`, [retries and duplicates](mobile-apps.md#retries-and-duplicates)) |
-| `sdk` | string | optional: your integration and its version, `<name>/<version>` such as `my-backend/2.1.0` (≤ 32 characters; the name `a-z 0-9 -`, the version starting with a digit, then letters, digits, `.`, `+`, `-`). The browser tracker sends `web/<version>` (also for `@adnek/errors`, which reports through it), `@adnek/node` `node/<version>`, apps `app.sdk`. Stored per event (dimension `sdk`, `verify_install`); another value is left out, the event is kept. |
-| `release`, `env` | string | exceptions only (other types ignore them): release (cut at 64 characters; apps fall back to `app.version`) and environment (lower-cased; kept only as 1–32 characters `a-z 0-9 _ -`, otherwise left out). A bad value never rejects the exception. |
-| `route` | string | exceptions, token only: route template such as `/users/:id`, cut at 200 characters |
-| `key` | string | publishable key `adkw_…` |
-| `ip`, `ua`, `dnt` | string, string, bool | token only: the visitor's IP address (anonymised like a request address, used for the visitor id, IP exclusions and location; never stored or logged in full), user agent (bot filter, user agent exclusions, visitor id, device) and Do Not Track / Global Privacy Control |
-
-Types: `pageview`, `event`, `outlink`, `download`; `product_view`, `cart_update`, `order` and `refund` with their
-fields in [ecommerce](README.md#ecommerce-product-views-carts-and-orders) ([refunds](README.md#refunds));
-`search` (`props.search`), `page_engagement` (`engaged` ms, Web Vitals props), `content_impression` and
-`content_interaction` (`props.content_name`); `app_install`, `app_update` and `exception` (`name` = type,
-`props.message`, `props.fatal`, `stack`) as in the [app wire protocol](mobile-apps.md#wire-protocol-v1-for-sdk-authors);
-`form` and `media` (`name`, passive, as sent by the [extension](forms-and-media.md)) and `heatmap` (the `hm` object of
-`adnek-hm.js`, only for websites with [heatmaps](heatmaps.md)).
-Subscription events are `event`s ([subscriptions](subscriptions.md)).
-
-Exceptions lose query strings and fragments: of `url` and of every URL (also `//host/…`) and absolute path (`/api/users?…`) in
-the type, message, stack and route; e-mail addresses, IP addresses and runs of 8 or more digits are replaced. The
-collector sets `props.source` (`server` with a token, `app` on app sites, else `browser`) and caps exceptions per site,
-with a separate bucket for token requests (`ADNEK_EXCEPTION_RATE`, reason `exception_rate`).
-
-Responses: `202` accepted (also for dropped requests, see [troubleshooting](README.md#troubleshooting)), `400` invalid payload or unknown website or app
-(`application/problem+json` with a `detail`; when single events are invalid, the member `invalid` lists each as
-`{"index": <position in the request>, "detail": "…"}`, so a client can drop those and resend the rest; the batch is
-rejected as a whole), `401` bad token, `413` body over 64 KiB, `429` rate limit (`Retry-After`), `503` queue
-unavailable (retry).
-
 ## With an ingest token
 
 ```sh
@@ -87,7 +47,7 @@ visitor's pageviews and joins their visit. Without `ip` it counts under your ser
 user agent (your server's own `User-Agent` header is never taken as the visitor's), so no device or browser. An event
 with server properties (`srv_…`) but without both `ip` and `ua` gets a visitor of its own instead, derived from its
 `srv_` values and the day, so the backend events of different customers never share a visit
-([embed tokens](../api-and-mcp.md#embed-adnek-in-your-app)).
+([embed tokens](../mcp-embed.md)).
 
 ### Node.js (18+)
 
@@ -239,3 +199,46 @@ function adnek_track(string $name, array $props = [], ?float $value = null): voi
 }
 ```
 
+## Fields
+
+| Field | Type | Notes |
+|---|---|---|
+| `site` | number | required: the id of the website or app (`site_id`), must exist |
+| `type` | string | required, see the types below |
+| `url` | string | required, absolute `http(s)` URL (apps also `app://<app id>/<screen>`), max 2048; without a token on the website's domain, a subdomain or an allowed host |
+| `name` | string | `event`: 1–200 characters. `outlink`/`download`: the target `http(s)` URL. `exception`: the exception type. Ignored for other types. |
+| `ref` | string | referrer URL, max 2048 |
+| `title` | string | max 512 characters |
+| `value` | number | |
+| `props` | object | max 30 string values (rules in [custom events](README.md#custom-events-values-and-properties)); keys starting with `srv_` need an ingest token (`400` without one here, dropped on `/api/event`) |
+| `screen` | string | `1920x1080` |
+| `lang` | string | max 35, e.g. `de-DE` |
+| `consent`, `vid` | bool, string | `vid` (16 lowercase hex characters) replaces the cookieless id when `consent` is `true` |
+| `uid` | string | user id, kept pseudonymised only with `consent` on sites that keep user ids |
+| `ts`, `sent` | number | event time and client send time (Unix ms); `ts` older than 24 hours is dropped |
+| `eid` | string | optional client event id, a random UUID v4 kept per event: a retry is stored once (after 30 s only with a client `ts`, [retries and duplicates](mobile-apps.md#retries-and-duplicates)) |
+| `sdk` | string | optional: your integration and its version, `<name>/<version>` such as `my-backend/2.1.0` (≤ 32 characters; the name `a-z 0-9 -`, the version starting with a digit, then letters, digits, `.`, `+`, `-`). The browser tracker sends `web/<version>` (also for `@adnek/errors`, which reports through it), `@adnek/node` `node/<version>`, apps `app.sdk`. Stored per event (dimension `sdk`, `verify_install`); another value is left out, the event is kept. |
+| `release`, `env` | string | exceptions only (other types ignore them): release (cut at 64 characters; apps fall back to `app.version`) and environment (lower-cased; kept only as 1–32 characters `a-z 0-9 _ -`, otherwise left out). A bad value never rejects the exception. |
+| `route` | string | exceptions, token only: route template such as `/users/:id`, cut at 200 characters |
+| `key` | string | publishable key `adkw_…` |
+| `ip`, `ua`, `dnt` | string, string, bool | token only: the visitor's IP address (anonymised like a request address, used for the visitor id, IP exclusions and location; never stored or logged in full), user agent (bot filter, user agent exclusions, visitor id, device) and Do Not Track / Global Privacy Control |
+
+Types: `pageview`, `event`, `outlink`, `download`; `product_view`, `cart_update`, `order` and `refund` with their
+fields in [ecommerce](README.md#ecommerce-product-views-carts-and-orders) ([refunds](README.md#refunds));
+`search` (`props.search`), `page_engagement` (`engaged` ms, Web Vitals props), `content_impression` and
+`content_interaction` (`props.content_name`); `app_install`, `app_update` and `exception` (`name` = type,
+`props.message`, `props.fatal`, `stack`) as in the [app wire protocol](mobile-apps.md#wire-protocol-v1-for-sdk-authors);
+`form` and `media` (`name`, passive, as sent by the [extension](forms-and-media.md)) and `heatmap` (the `hm` object of
+`adnek-hm.js`, only for websites with [heatmaps](heatmaps.md)).
+Subscription events are `event`s ([subscriptions](subscriptions.md)).
+
+Exceptions lose query strings and fragments: of `url` and of every URL (also `//host/…`) and absolute path (`/api/users?…`) in
+the type, message, stack and route; e-mail addresses, IP addresses and runs of 8 or more digits are replaced. The
+collector sets `props.source` (`server` with a token, `app` for apps, else `browser`) and caps exceptions per website or app,
+with a separate bucket for token requests (`ADNEK_EXCEPTION_RATE`, reason `exception_rate`).
+
+Responses: `202` accepted (also for dropped requests, see [troubleshooting](README.md#troubleshooting)), `400` invalid payload or unknown website or app
+(`application/problem+json` with a `detail`; when single events are invalid, the member `invalid` lists each as
+`{"index": <position in the request>, "detail": "…"}`, so a client can drop those and resend the rest; the batch is
+rejected as a whole), `401` bad token, `413` body over 64 KiB, `429` rate limit (`Retry-After`), `503` queue
+unavailable (retry).

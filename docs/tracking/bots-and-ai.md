@@ -3,7 +3,7 @@
 Two reports show the traffic that is not a person reading your website: **Bots** (crawlers, AI bots, link previews,
 monitors and scripts) and **AI traffic** (everything AI assistants and AI crawlers do with your pages). Both are on
 every website, in the **Bots & AI** group of the report list; there is nothing to switch on. They are also in the
-[REST API and MCP](../api-and-mcp.md) (`get_bots`, `get_ai_traffic`).
+[REST API and MCP](../mcp.md#tools) (`get_bots`, `get_ai_traffic`).
 
 ## Where bot data comes from
 

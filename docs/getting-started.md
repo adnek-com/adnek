@@ -24,7 +24,7 @@ This runs the released image `ghcr.io/adnek-com/adnek:0.0.1`. To build from your
 
 ```sh
 docker compose exec adnek /adnek bootstrap --admin-email you@example.com \
-  --org "My Org" --site "My Site" --domain example.com --timezone Europe/Berlin
+  --org "My Org" --site "My website" --domain example.com --timezone Europe/Berlin
 ```
 
 `bootstrap` creates the organization, the website (`--site`) and you as the first administrator (owner and instance
@@ -42,9 +42,11 @@ Other ways to create the first administrator (setup wizard, headless environment
 <script defer src="http://localhost:8080/adnek.js" data-site="1"></script>
 ```
 
-Settings › Tracking & snippets shows the snippet for your website, with guides for React, Next.js, Vue, Astro and plain
-HTML. Events from hosts other than the website's domain (and its subdomains) are dropped: for a local test page, add
-`localhost` under Settings › Privacy › Allowed hosts. Everything about tracking: [Tracking](tracking/README.md).
+Settings › Tracking & snippets shows the snippet for your website, with short guides for HTML, React and Next.js,
+WordPress, tag managers and existing tracking code. Events from hosts other than the website's domain (and its
+subdomains) are dropped: for a local test page, add `localhost` under Settings › Privacy › Allowed hosts. Everything
+about tracking a website, including Vue, Nuxt and Astro: [Tracking](tracking/README.md). For an iOS, Android,
+Flutter or React Native app, choose **Add app…** in the switcher instead: [mobile and desktop apps](tracking/mobile-apps.md).
 
 To check the pipeline without a website, send an event by hand (a browser user agent is needed: `curl`'s own counts as
 a bot and is dropped):
@@ -72,5 +74,5 @@ The visit appears in Realtime within seconds.
 
 - [Install for production](install/README.md): Docker Compose on a VPS with automatic HTTPS, Coolify, Dokploy, k3s or
   Kubernetes.
-- [Connect an AI client over MCP](api-and-mcp.md#mcp-connect-claude-chatgpt-and-other-ai-clients).
+- [Connect an AI client over MCP](mcp.md).
 - [Privacy and compliance](privacy-and-compliance.md): defaults and presets.

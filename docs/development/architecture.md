@@ -36,7 +36,11 @@ in [Project structure](project-structure.md).
 
 `--roles=all` (the default) runs everything in one process with an embedded NATS queue: that is the Docker Compose
 setup. On Kubernetes the Helm chart runs collector, worker and api as separate Deployments with an external NATS
-cluster and Valkey for visit sessions ([Helm guide](../install/kubernetes-helm.md)).
+cluster and Valkey for visit sessions ([Helm guide](../install/kubernetes-helm.md)). There, api and mcp processes also
+connect to NATS, to pass settings changes to the MCP resource subscriptions of every replica.
+
+App SDKs (Flutter, Android, iOS, React Native) live in their own repositories and send to the same collector
+([Mobile and desktop apps](../tracking/mobile-apps.md)).
 
 ## Principles
 
@@ -46,8 +50,8 @@ cluster and Valkey for visit sessions ([Helm guide](../install/kubernetes-helm.m
   validated daily rollups. Segments and goals apply retroactively.
 - **Stateless processes.** Configuration comes only from environment variables; the only disk state is the embedded
   queue in single-process mode.
-- **Tenant isolation.** Every table and query is scoped by organization; PostgreSQL row-level security adds a second
-  line of defence.
+- **Tenant isolation.** Every table and query is scoped by organization. PostgreSQL row-level security and
+  ClickHouse row policies on the read-only user enforce the same scope in the databases.
 - **Privacy in the collector.** The raw client IP never leaves the collector and is never stored.
 
 ## Stack

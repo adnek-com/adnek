@@ -35,19 +35,26 @@ Send exactly one paid start per subscription: `subscription_started`, or `trial_
 adnek('event', 'subscription_started', { props: { plan: 'pro', interval: 'month', amount: '9.99', currency: 'EUR' } })
 ```
 
-adnek can receive App Store Server Notifications and Google Play real-time developer notifications itself
-([store notifications](mobile-apps.md#store-notifications)). From your own backend, send the same events to `POST /api/event` with a user agent starting with `adnek-`
-([server-side tracking](server-side.md)). Add the signed-in user's id as `uid` with `consent: true` only when the
-user consented and Privacy › Keep user IDs is on; the report itself needs no identifier.
+## From the App Store, Google Play or your backend
+
+Renewals, cancellations and refunds often happen while nobody uses the app or website. Two ways to count them anyway:
+
+- **App Store and Google Play** can send their notifications to adnek directly
+  ([store notifications](mobile-apps.md#store-notifications)). Play notifications carry no amounts, so Play revenue
+  and MRR still need the events from your app or backend.
+- **Your billing backend** (for example from your payment provider's webhooks) sends the same events to
+  `POST /api/v1/ingest/events` with an [ingest token](server-side.md#credentials).
 
 ```sh
-curl -i https://analytics.example.com/api/event -H 'Content-Type: application/json' -A 'adnek-billing/1.0' \
+curl -i https://analytics.example.com/api/v1/ingest/events -H 'Authorization: Bearer adks_…' \
+  -H 'Content-Type: application/json' \
   -d '{"site":1,"type":"event","name":"subscription_renewed","url":"https://app.example/billing",
        "props":{"plan":"pro","interval":"year","amount":"99","currency":"USD"}}'
 ```
 
-A server-side event starts a visit of its own like any other event, so renewals sent from a backend count as visits
-of a cookieless visitor. Send them from the app or website instead where the visit counts matter.
+Add the signed-in user's id as `uid` with `consent: true` only when the user consented and Privacy › Keep user IDs
+is on; the report itself needs no identifier. A backend event without the visitor's `ip` and `ua` cannot join a
+visit, so it counts as one cookieless visitor per day in traffic figures. The Subscriptions report is not affected.
 
 ## The report
 

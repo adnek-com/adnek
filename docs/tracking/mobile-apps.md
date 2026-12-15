@@ -1,14 +1,48 @@
 # Mobile and desktop apps
 
-adnek tracks apps through the same collector as websites (`POST /api/event`). An app SDK sends screens, events,
-installs, updates and errors; adnek shows them in the usual reports and in its own **App** reports (versions,
-installs and updates, crashes with their stack traces). This page is for app developers and for SDK authors. It
-describes wire protocol v1.
+This page is for app developers who want analytics and crash reports for an iOS, Android, Flutter, React Native or
+desktop app. An app SDK sends screens, events, installs, updates and errors to the same collector as websites
+(`POST /api/event`); adnek shows them in the usual reports and in its own **App** reports (versions, active users,
+installs and updates, crashes with their stack traces). The last section is the wire protocol for SDK authors.
+
+## Add an app
+
+1. Choose **Add app…** in the switcher (API: `POST /api/v1/sites` with `"kind": "app"`). As the domain, enter the app
+   id: the iOS bundle id or the Android package name, such as `com.example.shop`. Upper-case letters become
+   lower-case; underscores are allowed (`com.example.my_app`).
+2. If the iOS and Android ids differ, add the second id under Settings › Privacy › Allowed hosts. Add the web host
+   there too if you ship a Flutter or React Native web build. Both platforms then report into one app, and the
+   dimension `platform` tells them apart.
+3. Add the SDK for your platform ([SDKs](#sdks)) and start it with your instance URL and the app's id (`siteId`).
+   After *Add app*, adnek shows the Flutter setup code and links to all four SDK repositories (**View on GitHub ↗**);
+   the API returns the Flutter code too (`snippet` with `snippet_kind: "flutter"` from `createSite` and
+   `GET /api/v1/sites/{id}/tracking-host`). Flutter:
+
+   ```yaml
+   # pubspec.yaml
+   dependencies:
+     adnek_flutter:
+       git:
+         url: https://github.com/adnek-com/adnek-flutter.git
+         ref: v0.1.1
+   ```
+
+   ```dart
+   // main.dart, before runApp
+   await Adnek.init(const AdnekConfig(endpoint: 'https://analytics.example.com', siteId: 7));
+   Adnek.captureErrors();
+   ```
+
+   For Android, iOS and React Native, follow the quick start in the SDK's repository.
+4. Start the app and check Realtime. Screens show as pageviews with an `app://` URL.
+
+A new app starts with the features App reports, Funnels, Behavior, Internal search and Insights. Data collection never
+depends on them: change them later under Settings › Features.
 
 ## SDKs
 
-All four SDKs speak this protocol, share method names and are at version 0.1.1. Package registries (Maven Central,
-pub.dev, npm) follow; until then install from the Git tag:
+All four SDKs speak the same protocol, share method names and are at version 0.1.1. Package registries (Maven
+Central, pub.dev, npm) follow; until then install from the Git tag:
 
 | SDK | Platforms | Install (0.1.1) | Source |
 |---|---|---|---|
@@ -62,36 +96,6 @@ features exist only where the platform offers them or where the missing ones nee
 No SDK reads advertising or device ids, and none uploads symbol files yet. Only the Android SDK reads an install
 referrer: Google Play's, once on the first launch, and only its campaign parameters (`utm_*`, `mtm_*`, `pk_*`).
 
-## Add an app
-
-1. Choose **Add app…** in the switcher (API: `POST /api/v1/sites` with `"kind": "app"`). As the domain, enter the app id: the iOS bundle id or the Android
-   package name, e.g. `com.example.shop`. Upper-case letters become lower-case. Underscores are allowed
-   (`com.example.my_app`).
-2. If the iOS and Android ids differ, add the second id under Settings › Privacy › Allowed hosts. Add the web
-   host there too if you ship a Flutter web build. Both platforms then report into one app, and `platform` tells
-   them apart.
-3. Add the SDK and initialise it with your instance URL and the app's id (`siteId`). After Add app, adnek shows the
-   Flutter setup code and links to all four SDK repositories (**View on GitHub ↗**); the API returns the code too (`snippet` with `snippet_kind: "flutter"` from `createSite` and
-   `GET /api/v1/sites/{id}/tracking-host`):
-
-   ```yaml
-   # pubspec.yaml
-   dependencies:
-     adnek_flutter:
-       git:
-         url: https://github.com/adnek-com/adnek-flutter.git
-         ref: v0.1.1
-   ```
-
-   ```dart
-   // main.dart, before runApp
-   await Adnek.init(const AdnekConfig(endpoint: 'https://analytics.example.com', siteId: 7));
-   Adnek.captureErrors();
-   ```
-
-A new app starts with the features App reports, Funnels, Behavior, Internal search and Insights. Data collection
-never depends on them: change them later under Settings › Features.
-
 ## What apps show
 
 - **The usual reports.** Screens are stored as pageviews with an `app://` URL, so Pages (labelled Screens on
@@ -99,7 +103,10 @@ never depends on them: change them later under Settings › Features.
   from the app context, not from a browser user agent; the browser stays empty for native apps.
 - **App › Versions:** visits, visitors and crash-free shares per `app_version`, platform and network type. Below the key
   figures: the active users, DAU, WAU, MAU and stickiness (DAU / MAU), with their trend.
-- **App › Installs and updates:** `installs` and `updates` over time, by app version and platform.
+- **App › Installs and updates:** `installs` and `updates` over time, by app version and platform. An install takes
+  the campaign of the deep link it was opened with; on Android, without one, the campaign of Google Play's install
+  referrer (`utm_*` of the store link; Play's organic default counts as no campaign). So Sources and Campaigns show
+  where installs came from.
 - **App › Crashes:** exception groups (one per error and place in the code), how often each occurred, crashes,
   affected visitors and the latest stack trace.
 - **In-app purchases and subscriptions:** orders in the store's currency are converted to the app's currency;
@@ -117,7 +124,7 @@ Catalog additions (`GET /api/v1/catalog`, MCP `get_catalog`):
 | `installs`, `updates` | metrics | First launches after an install or an update |
 | `exceptions`, `crashes` | metrics | Reported errors; crashes are the fatal ones. Counted when they happen (per action), so they do not combine with visit-level metrics such as `bounce_rate` |
 | `crash_free_visits`, `crash_free_visitors` | metrics (percent) | Share of visits or visitors without a crash |
-| `dau`, `wau`, `mau` | metrics | Active users: distinct visitors with an action on a day (DAU), in the 7 days (WAU) or the 30 days (MAU) up to it; the windows reach before the period's start. A row of several days (week, month, the whole period) shows the average over its days. With consent they count installs; cookieless app visitors are launches, so WAU and MAU over-count |
+| `dau`, `wau`, `mau` | metrics | Active users: distinct visitors with an action on a day (DAU), in the 7 days (WAU) or the 30 days (MAU) up to it; the windows reach before the period's start. A row of several days (week, month, the whole period) shows the average over its days. With consent they count installs; cookieless app visitors are launches, so WAU and MAU over-count. They combine with each other, filters and the intervals day, week and month, not with dimensions. Websites can query them too |
 | `stickiness` | metric (percent) | DAU / MAU: the sum of the daily active visitors divided by the sum of the monthly ones over the row's days. Meaningful with consent |
 
 The exception groups of a period with their counts, releases and triage state: `GET /api/v1/sites/{id}/error-groups`
@@ -126,13 +133,13 @@ metrics `exceptions`, `crashes` and `visitors`). One group with its latest stack
 `GET /api/v1/sites/{id}/exceptions/{fingerprint}` (permission `stats:read`) or the MCP tool `get_exception`. Both
 return the type, the latest message, whether it was fatal, the stack sample with its app version, the release, `first_seen`
 and `last_seen`, read from the last 90 days: a group without exceptions in that time answers 404. A group can be
-resolved (optionally in an app version) or ignored ([API](../api-and-mcp.md)); alerts can report new groups.
+resolved (optionally in an app version) or ignored ([API](../api.md)); alerts can report new groups.
 
 ## Store notifications
 
 The App Store and Google Play can send every change of a subscription to adnek directly, so starts, renewals,
-cancellations and refunds count even when the app is not opened. Turn them on per app under Settings › Tracking ›
-Stores (permission `sites:manage`; API: `PUT /api/v1/sites/{id}/store-endpoints/{store}` with `store` `apple` or
+cancellations and refunds count even when the app is not opened. Turn them on per app under Settings › Tracking &
+snippets › Stores (permission `sites:manage`; API: `PUT /api/v1/sites/{id}/store-endpoints/{store}` with `store` `apple` or
 `google`). Each store gets its own URL with a secret token, shown once; *New URL* replaces it, *Pause* and *Delete*
 stop it (both answer `404` from then on). Every change is audited. adnek checks every notification before it counts:
 

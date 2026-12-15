@@ -1,16 +1,16 @@
 # First-party serving (ad blockers)
 
-Filter lists block requests to known analytics hosts and paths. Serving the script and the endpoint from your own
-domain under a neutral path avoids that and also removes the [CSP entries](README.md#content-security-policy-on-your-website).
+Filter lists in ad blockers block requests to known analytics hosts and paths, so part of your visitors is never
+counted. Serve the script and the endpoint from your own domain under a neutral path to avoid that; it also removes
+the [CSP entries](README.md#content-security-policy-on-your-website) for another host.
 
 **Without a proxy of your own: a tracking domain.** Give the website a subdomain of its own domain with a neutral
 name (`m.example.org` for `www.example.org`; not `analytics.` or `stats.`, which filter lists match), point it at the
-adnek instance with an A/AAAA record and set it in Settings › Tracking & snippets. adnek serves only `/adnek.js`,
-`/adnek-ext.js`, `/adnek-hm.js`, `/adnek-rec.js`, `/adnek-errors.js`, `/api/event`, `/api/rec`, the opt-out endpoints `/api/optout` and `/api/optin`, their
-[neutral paths](#neutral-paths), the [compatible tracking paths](compatibility.md) and `/healthz` on it, Caddy (compose)
-or cert-manager (Kubernetes) issues its certificate, and the snippet loads from it.
-One instance serves any number of websites this way, each on its own domain; nothing to proxy, no IP forwarding to set
-up. See [multi-domain tracking](multi-domain.md). The rest of this page is the alternative: proxying through the
+adnek instance with an A/AAAA record and set it in Settings › Tracking & snippets. adnek serves only the tracker's
+scripts and endpoints on it ([the list](multi-domain.md#how-it-works)), Caddy (compose) or cert-manager (Kubernetes)
+issues its certificate, and the snippet loads from it under the [neutral paths](#neutral-paths). One instance serves
+any number of websites this way, each on its own domain, with nothing to proxy and no IP forwarding to set up. This is
+the way to choose when you can add a DNS record. The rest of this page is the alternative: proxying through the
 website's own server under a path.
 
 ## Neutral paths
@@ -21,7 +21,7 @@ therefore serves every tracker path under a short neutral name too, on every hos
 | Neutral path | Same as |
 |---|---|
 | `GET /a.js` | `/adnek.js` |
-| `GET /a-ext.js` | `/adnek-ext.js` (loaded by `/a.js` for Web Vitals, content tracking, cross-domain linking) |
+| `GET /a-ext.js` | `/adnek-ext.js` (loaded by `/a.js` for Web Vitals, content tracking, form and media analytics, cross-domain linking, Google Consent Mode, debug mode) |
 | `GET /a-hm.js` | `/adnek-hm.js` (loaded by `/a.js` for [heatmaps](heatmaps.md)) |
 | `GET /a-rec.js` | `/adnek-rec.js` (loaded by `/a.js` for [session recordings](recordings.md)) |
 | `GET /a-errors.js` | `/adnek-errors.js` (loaded by `/a.js` for [error tracking](errors.md)) |
@@ -84,7 +84,7 @@ header from the right and skips addresses in `ADNEK_TRUSTED_PROXIES`. So:
    and set `ADNEK_TRUSTED_PROXIES=172.30.53.0/24,203.0.113.10/32` (compose network + your proxy).
 
 Proxy the paths only; forward no cookie except adnek's opt-out cookie `adnek_ignore` (see
-[opt-out through a proxy](#opt-out-through-a-proxy)) and keep `/stats/e` free of caching. All four snippets were run against a real adnek stack (see Verification at the end).
+[opt-out through a proxy](#opt-out-through-a-proxy)) and keep `/stats/e` and `/stats/r` free of caching. All four snippets were run against a real adnek stack (see Verification at the end); the `/stats/r` routes in the nginx, Caddy and Traefik snippets were added later and are not part of that run yet.
 
 ## nginx
 
@@ -100,6 +100,14 @@ location ~ ^/stats/s(-ext|-hm|-rec|-errors)?\.js$ {
 }
 location = /stats/e {
     proxy_pass https://analytics.example.com/api/event;
+    proxy_set_header Host analytics.example.com;
+    proxy_ssl_server_name on;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header Cookie "";
+}
+# Only for session recordings.
+location = /stats/r {
+    proxy_pass https://analytics.example.com/api/rec;
     proxy_set_header Host analytics.example.com;
     proxy_ssl_server_name on;
     proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
@@ -128,6 +136,13 @@ example.com {
 			header_up Host {upstream_hostport}
 		}
 	}
+	# Only for session recordings.
+	handle /stats/r {
+		rewrite * /api/rec
+		reverse_proxy https://analytics.example.com {
+			header_up Host {upstream_hostport}
+		}
+	}
 	# ... your website
 }
 ```
@@ -136,7 +151,7 @@ Caddy sets `X-Forwarded-For` to the client address by itself.
 
 ## Traefik (Docker labels)
 
-Two routers on your website's host with a path-rewriting middleware each, pointing at a service for adnek
+One router per path on your website's host, each with a path-rewriting middleware, pointing at a service for adnek
 (Traefik adds `X-Forwarded-For` itself). The labels can sit on any container Traefik watches, e.g. Traefik's own:
 
 ```yaml
@@ -163,6 +178,11 @@ services:
       traefik.http.routers.adnek-event.middlewares: adnek-event-path
       traefik.http.routers.adnek-event.service: adnek@file
       traefik.http.middlewares.adnek-event-path.replacepath.path: /api/event
+      # Only for session recordings.
+      traefik.http.routers.adnek-rec.rule: Host(`example.com`) && Path(`/stats/r`)
+      traefik.http.routers.adnek-rec.middlewares: adnek-rec-path
+      traefik.http.routers.adnek-rec.service: adnek@file
+      traefik.http.middlewares.adnek-rec-path.replacepath.path: /api/rec
 ```
 
 Labels cannot define a service with an external URL, so declare it in Traefik's file provider:

@@ -1,44 +1,74 @@
 # Privacy and compliance: defaults, presets, consent and GDPR tools
 
-What adnek enforces per website or app, and what stays the website owner's job. **This is not legal advice.** The presets
-are technical settings that match common readings of the rules. Whether they are enough for a website depends
-on its jurisdiction, its other processing and its privacy notice. Check with your data protection officer or
-counsel.
+What adnek enforces per website or app, and what stays the website owner's job. It is for the person who configures
+privacy and answers to a data protection officer. **This is not legal advice.** The presets are technical settings
+that match common readings of the rules. Whether they are enough depends on your jurisdiction, your other processing
+and your privacy notice. Check with your data protection officer or counsel.
 
-Settings live in **Settings › Privacy** (per website or app) and in the API (`GET/PATCH /api/v1/sites/{id}/privacy`,
-`GET /api/v1/privacy/presets`). The data-subject tools live in **Settings › GDPR tools**. How the tracker handles
-consent on the page: [Tracking › Privacy](tracking/README.md#privacy-cookieless-by-default-consent-optional). What is read, sent
-and stored per event, and the legal basis commonly relied on per mode: [Data inventory](privacy/data-inventory.md).
+## Quick start
+
+1. Open **Settings › Privacy** of the website or app and pick a preset (Standard is the default). The
+   [presets](#2-the-presets) differ in retention, consent mode and location detail.
+2. If you need consent for more than cookieless counting, connect your consent banner to
+   `adnek('setConsent', …)` ([consent in the tracker](#3-consent-in-the-tracker),
+   [consent managers](tracking/consent-managers.md)).
+3. Name adnek in your privacy notice. Wording per mode and an Art. 30 entry: [Privacy templates](privacy/templates.md).
+4. For a data-subject request, open **Settings › GDPR tools** ([section 4](#4-gdpr-tools-data-subject-requests)).
+
+The settings are also in the API (`GET` and `PATCH /api/v1/sites/{id}/privacy`, `GET /api/v1/privacy/presets`). How the
+tracker handles consent on the page: [Tracking › Privacy](tracking/README.md#privacy-cookieless-by-default-consent-optional).
+What is read, sent and stored per event, and the legal basis commonly relied on per mode:
+[Data inventory](privacy/data-inventory.md).
 
 ## Privacy defaults
 
-Every website and app starts with these settings (Settings › Privacy, or `PATCH /api/v1/sites/{id}/privacy`):
+Every website and app starts with these settings:
 
 - **Cookieless.** Without consent the tracker reads and stores nothing on the device: no cookie, no `localStorage`,
   no screen size or language, no client hints. The visitor id is a daily-rotating hash. A visitor's own opt-out is a
-  cookie of the tracking host, set only when they opt out. Field by field: [Data inventory](privacy/data-inventory.md). The raw IP never leaves the collector; an anonymised IP (IPv4 /24, IPv6 /48) is
-  used only for the geo lookup and is not stored. Optionally no IP at all reaches processing (no geo then).
+  cookie of the tracking host, set only when they opt out. Field by field: [Data inventory](privacy/data-inventory.md).
+  The raw IP never leaves the collector. An anonymised IP (IPv4 /24, IPv6 /48) is used only for the location lookup
+  and is not stored. Optionally no IP at all reaches processing (no location then).
 - **Do Not Track and Global Privacy Control are honoured.**
 - **Sensitive URL parameters are stripped** from page URLs, referrers, outlink and download URLs and content
   tracking targets and pieces, in the query and in parameter-style fragments, before storage: `email`, `e-mail`,
   `mail`, `token`, `access_token`, `auth`, `password`, `pass`, `pwd`, `key`, `apikey`, `api_key`, `session`,
-  `sessionid`, `sid`, `code`, `otp`, `phone`, `tel`, every name containing `token`, `secret`, `password`, `passwd`,
-  `jwt`, `signature`, `auth`, `session` or `sessid` or ending in `_key` (`id_token`, `client_secret`,
-  `X-Amz-Signature`, `PHPSESSID` …), plus any names you add. Campaign parameters (`utm_*`, `mtm_*`) and `author` are
-  kept.
-- **URL rewrite rules** (optional, Settings › Privacy › URL rewriting, `url_rules`) mask ids and names in paths: up to
-  20 rules, each an RE2 regular expression and a replacement, applied in order to the part after the host of the same
-  URLs, after the parameters above are removed, so `^/workouts/\d+` → `/workouts/:id` stores `/workouts/123?x=1` as
-  `/workouts/:id?x=1`. `$1` or `${name}` insert a group. Rules apply to new data within the site refresh interval.
-  Over MCP an agent may only append rules (after a confirmation); removing, editing or reordering them is up to a
-  person in the web UI.
+  `sessionid`, `sid`, `code`, `otp`, `phone`, `tel`, the tracker's own `adnek_xd` and `adnek_debug`, every name
+  containing `token`, `secret`, `password`, `passwd`, `jwt`, `signature`, `auth`, `session` or `sessid` or ending in
+  `_key` (`id_token`, `client_secret`, `X-Amz-Signature`, `PHPSESSID` …), plus any names you add. Campaign parameters
+  (`utm_*`, `mtm_*`) and `author` are kept.
 - **Data is kept for 25 months**, then deleted daily (choose 6, 13, 25 or 37 months, or forever).
 - **Opt-out:** visitors can call `adnek('optout')` / `adnek('optin')`; Settings › Privacy has a copy-paste checkbox
   for your privacy policy. The opt-out is stored by the tracking host and holds on every website and subdomain that
-  tracks through it ([sibling subdomains](tracking/multi-domain.md#sibling-subdomains-one-brand-several-hosts)). IP ranges and user agents (e.g. uptime monitors) can be excluded per website or app.
+  tracks through it ([sibling subdomains](tracking/multi-domain.md#sibling-subdomains-one-brand-several-hosts)).
 - **No third parties.** Browsers send events only to your own instance. adnek makes outbound requests only for
-  features you configure (GeoIP download, email, webhooks and chat channels, single sign-on) and, from the worker, for the
-  ECB's daily exchange rates (`ADNEK_FX_RATES_URL`, a static file without any data from your instance; `off` disables it).
+  features you configure (GeoIP download, email, webhooks and chat channels, single sign-on) and, from the worker, for
+  the ECB's daily exchange rates (`ADNEK_FX_RATES_URL`, a static file without any data from your instance; `off`
+  disables it).
+
+### Settings without a preset
+
+Presets do not touch these. All are in **Settings › Privacy** and in the `privacy` API.
+
+| Setting (API field) | What it does | Limit |
+|---|---|---|
+| Excluded IPs (`excluded_ips`) | Drops requests from these IP addresses or CIDR ranges | 100 |
+| Excluded user agents (`excluded_user_agents`) | Drops requests whose user agent contains the text, ignoring case (for example uptime monitors). Known bots are always excluded | 50 |
+| Removed URL parameters (`excluded_query_params`) | Parameter names removed from URLs in addition to the list above; `utm_*` and `mtm_*` are refused | 50 |
+| Allowed hosts (`allowed_hosts`) | Extra hosts, with their subdomains, whose pages may send events (staging, `localhost`); events from other hosts are dropped | 50 |
+| Referral exclusions (`referral_exclusions`) | Hosts that never count as a referrer; a visit from them is direct (payment pages, login providers) | 50 |
+| Accept events without a key (`accept_without_key`) | On by default. Off drops events that carry no publishable key or ingest token | |
+| URL rewriting (`url_rules`) | See below | 20 rules |
+| Recording sample rate (`recording_sample_rate`) | Share of consented visits recorded when the Recordings feature is on, in percent; default 10 | 1-100 |
+| Show page text in recordings (`recording_unmask_text`) | Off by default: text is replaced by asterisks. Input values are always masked | |
+
+**URL rewrite rules** mask ids and names in paths. A rule is an RE2 regular expression and a replacement, each up to
+200 characters, applied in order to the part of a URL after the host (path, query and fragment) of page URLs,
+referrers and link targets, after the parameters above are removed. `^/workouts/\d+` → `/workouts/:id` stores
+`/workouts/123?x=1` as `/workouts/:id?x=1`. `$1` or `${name}` insert a group. The editor in **Settings › Privacy › URL
+rewriting** previews an example URL. Rules apply to new data within the site refresh interval (30 seconds by default,
+`ADNEK_SITE_REFRESH_INTERVAL`); stored data is not rewritten. Over MCP an agent may only append rules, after a
+confirmation. Removing, editing or reordering them is up to a person in the web UI.
 
 ## 1. Switches a preset sets
 
@@ -162,6 +192,9 @@ with *optional* (Standard, Strict EU) and *required* only visitors after `adnek(
 never browsers that send Do Not Track or Global Privacy Control. Every input value is masked, page text too by default.
 GDPR erasure deletes a visitor's recordings with their visits.
 
+**Heatmaps** ([details](tracking/heatmaps.md#privacy)) carry no id. They need consent only in consent mode *required*
+and with the Strict EU preset; in the other modes they are collected without it.
+
 ## 4. GDPR tools (data-subject requests)
 
 **Settings › GDPR tools**, permission `privacy:gdpr` (owners and admins; never grantable to OAuth clients).
@@ -172,7 +205,7 @@ GDPR erasure deletes a visitor's recordings with their visits.
   `data-cookie-domain`; exists only after consent) or a visitor key copied from the visits log. Cookieless
   visitor keys cover the one day they existed (the cookieless salt rotates at midnight in its time zone).
 - **User ID**: the id the website or app passed to `adnek('setUserId', …)`. The tool hashes it the same way ingest
-  does (`internal/privacy.UserIDHash`) and searches the hash.
+  does and searches the hash.
 - **Custom property or dimension**: visits with an action whose dimension equals the value exactly, e.g.
   `props.customer_id = c-42` (a pseudonymous customer key; never put e-mail addresses or names into properties:
   [data inventory › properties](privacy/data-inventory.md#4-properties-and-personal-data)).
@@ -201,9 +234,11 @@ deletes every older rollup generation, so no aggregate state keeps the erased vi
 sent after the erasure while the worker's session store still knows the visit, are written after the DELETE.
 Repeat the search and deletion after 30 minutes for a person who was active on the website or app at the time of the request.
 
-**In the trash.** The GDPR endpoints (`POST /api/v1/sites/{id}/gdpr/search`, `/export` and `/delete`) also reach a
-website or app in the trash, by its id, so a request answered during its 30 days there is complete and restoring it
-cannot bring the erased data back.
+**In the trash.** Deleting a website or app in the UI moves it to the trash (**Settings › Organization › General ›
+Trash**), where it stays restorable for 30 days before it and its data are deleted for good. The GDPR endpoints
+(`POST /api/v1/sites/{id}/gdpr/search`, `/export` and `/delete`) also reach a trashed website or app by its id, so a
+request answered during those 30 days is complete and restoring it cannot bring the erased data back. Trashed
+websites and apps are listed by `GET /api/v1/orgs/{org_id}/trash`.
 
 **Audit.** Every search, export and delete writes `gdpr.searched`, `gdpr.exported` or `gdpr.deleted` to the
 audit log. Identifiers appear only as HMACs under the org's audit key (the searched value and up to 20 visitor
@@ -267,3 +302,18 @@ confirmation, and only its member websites and apps stay included; an organizati
 with the setting off and an audit entry `cross_site.migration_needs_review`, so the owner decides (sharing is never
 widened silently). Site groups with saved cross-site funnels become groups with the same name and members, and their
 funnels become funnels of those groups.
+
+## Keeping data from AI clients
+
+AI clients connected over MCP read through the same permissions as the person or token behind them. Owners can keep
+whole kinds of data from every MCP connection of the organization under **Settings › Organization › AI access**
+(*Keep from AI clients*, needs a fresh sign-in):
+
+| Data class | What it covers |
+|---|---|
+| Commerce data | Orders, revenue, refunds, products and subscriptions |
+| Error texts | Error messages, stack traces, error types and routes |
+
+Their tools are hidden and refused, and queries and reports that include them are refused. API tokens can keep more
+out. The scope ceiling on the same pane limits what permissions a connection can hold, visitor-level access included. Name AI clients as recipients in your
+[record of processing](privacy/templates.md#2-record-of-processing-activities-art-301-gdpr-one-entry) if you use them.

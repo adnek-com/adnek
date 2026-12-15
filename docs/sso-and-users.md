@@ -5,7 +5,7 @@ API tokens and per-organization single sign-on (OIDC and SAML 2.0). This page co
 set them up.
 
 An organization is one company (one data controller) with its websites and apps. An agency creates one organization
-per client and joins each as a member (account menu › Switch organization), so each client keeps its own owner,
+per client and joins each as a member (account menu › Switch organization…), so each client keeps its own owner,
 members and data.
 The full permission matrix is at the [end of this page](#permission-matrix).
 
@@ -26,7 +26,7 @@ signed-in user may create organizations; `ADNEK_ALLOW_ORG_CREATE=false` restrict
 
 ## Members and invitations
 
-Owners and admins invite people under Settings › Organization › Members. With SMTP configured (`ADNEK_SMTP_URL`,
+Owners and admins invite people under Settings › Members. With SMTP configured (`ADNEK_SMTP_URL`,
 `ADNEK_MAIL_FROM`) the invitation is emailed; without it the inviter copies the link and passes it on. Inviting
 someone as owner, or resending an owner invitation, works only in a browser session with a fresh confirmation
 ("Confirm it's you"), like promoting a member to owner; API tokens get `403 session_required`. On the command
@@ -59,7 +59,7 @@ picker shows what each role can and cannot do; the full matrix is
   and a domain name in `ADNEK_BASE_URL` (not an IP address; see `ADNEK_PASSKEY_RP_ID`).
 - **Password** (at least 15 characters) plus an **authenticator app** (TOTP) or a passkey as second factor.
   **Recovery codes** (10, single use) replace one lost factor.
-- **Require two-step verification** (Settings › Organization › Security policies, owners): members without a second factor must enrol on
+- **Require two-step verification** (Settings › Security › Policies, owners): members without a second factor must enrol on
   their next request, and their tokens stop working for that organization until they do.
 - Sensitive actions (changing or inviting owners, creating tokens, security settings) ask for a fresh confirmation ("Confirm
   it's you").
@@ -68,22 +68,24 @@ picker shows what each role can and cannot do; the full matrix is
 
 | Credential | Prefix | For |
 |---|---|---|
-| Personal token | `adkp_` | Scripts and local tools acting as you, in one organization (Settings › You › API tokens). |
-| Service token | `adks_` | CI, integrations and server-side tracking; belongs to a service account, not a person (Settings › Organization › Service accounts, or `adnek token create`). |
+| Personal token | `adkp_` | Scripts and local tools acting as you, in one organization (Settings › API & apps › API tokens). |
+| Service token | `adks_` | CI, integrations and server-side tracking; belongs to a service account, not a person (Settings › Members › Service accounts, or `adnek token create`). |
 | OAuth tokens | `adko_`, `adkr_` | MCP clients such as Claude or ChatGPT, after you approve them on a consent screen; a connection lasts at most 30 days, then the app signs in again. Agents' OAuth clients (client ID `adkc_`) and identity assertion grants get `adko_` access tokens without a refresh token. |
 
 Tokens carry scopes (`stats:read`, `visits:read`, `config:write`, `ingest:write`, …) that can never exceed the
-creator's own permissions, and can be limited to single websites and apps (`site_ids`). Default lifetime is 90 days. OAuth clients can only ever get
-read scopes and `config:write`, and for MCP (`/mcp`, never `/api/v1`) also `sites:create`, `sites:manage`,
-`alerts:write`, `members:read` and `audit:read`; member, token, security and privacy management stay in the UI. Over MCP, every
-credential (OAuth, personal or service token, local stdio) is also bounded by the organization's MCP policy: MCP on or
-off, and a ceiling of what AI clients may do, by default aggregated reports only. Connecting AI clients and the policy:
-[API and MCP](api-and-mcp.md#mcp-connect-claude-chatgpt-and-other-ai-clients).
+creator's own permissions, and can be limited to single websites and apps (`site_ids`). Default lifetime is 90 days.
+
+OAuth clients only ever get the scopes marked in the OAuth column of the [permission matrix](#permission-matrix) and
+`config:write`. Connections to MCP (`/mcp`, never `/api/v1`) can also get `sites:create`, `sites:manage`,
+`sites:delete`, `alerts:write`, `members:read`, `members:invite` and `audit:read`. Member, token, security and privacy
+management stay in the web UI. Over MCP, every credential (OAuth, personal or service token, local stdio) is also
+bounded by the organization's MCP policy: MCP on or off, and a ceiling of what AI clients may do, by default aggregated
+reports only. Connecting AI clients and the policy: [Connect AI clients (MCP)](mcp.md#decide-what-ai-clients-may-do).
 
 ### Agents
 
 An autonomous AI agent gets its own service account of kind `agent`, one per agent, created with
-[Connect an agent](api-and-mcp.md#connecting-autonomous-agents) under Settings › Security › AI access. On top of a
+[Connect an agent](ai-agents.md#connect-an-agent) under Settings › Security › AI access. On top of a
 service account it has:
 
 - **MCP only**: its tokens work on `/mcp`, `/mcp/readonly` and stdio, where the organization's MCP policy applies; the
@@ -102,9 +104,10 @@ service account it has:
   sign-in, is audited (`token.created` with `never_expires`) and AI access shows such agents with a permanent warning
   until the token is revoked. Allowed networks are recommended for them;
 - instead of a bearer token, optionally an **OAuth client** (`adkc_…` client ID with a registered public key or a
-  client secret) that gets 15-minute access tokens with `grant_type=client_credentials` for `/mcp` only; it has the same
+  client secret) that gets 15-minute access tokens with `grant_type=client_credentials` for `/mcp` or `/mcp/readonly`
+  only; it has the same
   scopes, sites, restrictions, lifetime, networks and supervision as a token and is rotated or revoked under AI access
-  ([OAuth client credentials](api-and-mcp.md#oauth-client-credentials-for-headless-agents)).
+  ([OAuth client credentials](ai-agents.md#oauth-client-credentials-for-headless-agents)).
 
 Agents and their tokens are created in a browser session with a fresh sign-in, like every service account; the creation is
 audited with group, supervisor and networks.
@@ -115,8 +118,9 @@ empty list of networks allows any. Every other change of an agent (name, role, v
 sign-in too; only disabling it does not. Changes are audited as `service_account.updated`.
 
 **An agent without a supervisor is suspended.** When its supervisor is removed from the organization, disabled, deleted,
-or given a role that no longer covers the agent's, the agent's tokens are refused with `403 agent_unsupervised` (REST)
-or as an invalid token (MCP, stdio) until an owner or admin assigns a new supervisor; AI access shows it as
+or given a role that no longer covers the agent's, the agent's tokens are refused with `403 agent_unsupervised` (REST
+and `/mcp`; `adnek mcp --stdio` stops with that error; its OAuth client gets `unauthorized_client`) until an owner or
+admin assigns a new supervisor; AI access shows it as
 *Suspended – no supervisor* with *Assign a supervisor…*. Enabling the supervisor again or giving back the role also
 lifts it. Nothing is revoked: the tokens work again as soon as a supervisor answers for the agent. Removing a member lists
 the agents they supervised (`unsupervised_agents` in the response) and the removal dialog offers to hand them to another
@@ -129,7 +133,7 @@ are suspended too.
 
 ## Single sign-on (OIDC and SAML)
 
-Each organization can sign in through its own OpenID Connect or SAML 2.0 identity provider (Settings › Organization › Single
+Each organization can sign in through its own OpenID Connect or SAML 2.0 identity provider (Settings › Security › Single
 sign-on, owners only). Requirements:
 
 - **`ADNEK_SECRET_KEY`** (client secrets, SAML SP keys and the sign-in state are encrypted with it; without it the SSO endpoints answer
@@ -179,7 +183,7 @@ the token gets at most the member's role and the organization's MCP ceiling, end
 Connected apps and AI access. Each exchange counts as an SSO sign-in of the member, so with SSO required (an SSO
 sign-in in the last 7 days) their MCP connections keep working while the identity provider keeps issuing ID-JAGs. The
 ID-JAG's `amr` / `acr` count as two-step verification under the connection's two-step setting, as for a browser sign-in.
-Details and the token request: [API and MCP](api-and-mcp.md#enterprise-managed-authorization-id-jag).
+Details and the token request: [AI agents › ID-JAG](ai-agents.md#enterprise-managed-authorization-id-jag).
 
 ### SAML 2.0
 
@@ -254,7 +258,7 @@ held via an org role apply to all websites and apps of the org; via a role for a
 | `alerts:write` | site | ✓ | ✓ | ✓ | – | – | – | ✓ | ✓ | – | – | Alerts, scheduled reports (they send data out by email/webhook) |
 | `ingest:write` | site | ✓ | ✓ | – | – | – | – | ✓ | – | – | – | Server-side tracking: [`/api/v1/ingest/events`](tracking/server-side.md#credentials) with visitor overrides, batches of 50 |
 | `privacy:gdpr` | site | ✓ | ✓ | – | – | – | – | – | – | – | – | Find, export, delete data subjects (delete needs step-up) |
-| `embed:mint` | site | ✓ | ✓ | – | – | – | – | ✓ | – | – | – | Mint embed tokens for the [embed profiles](api-and-mcp.md#embed-adnek-in-your-app) of the website or app; service tokens only |
+| `embed:mint` | site | ✓ | ✓ | – | – | – | – | ✓ | – | – | – | Mint embed tokens for the [embed profiles](mcp-embed.md) of the website or app; service tokens only |
 
 **Personal objects** (personal segments, personal dashboards, own tokens, own sessions, own OAuth grants) need no permission
 beyond `stats:read` on the website or app (or nothing, for account settings). Only their creator sees and edits them.

@@ -7,8 +7,8 @@ packages, and the recipes for the most common changes.
 
 ```
 adnek/
-├── cmd/adnek/                 CLI entry point: serve, migrate, bootstrap, token create, user create|reset-password|verify-email|instance-admin, openapi, healthcheck, version;
-│                              operator commands secrets rotate, dead-letters, repair-sessions (maint.go, secrets.go); REST client login|logout|sites|query|export|goals|annotate|realtime (client.go), import-logs (importlogs.go)
+├── cmd/adnek/                 CLI entry point: serve, mcp --stdio, migrate, bootstrap, token create, user create|reset-password|verify-email|instance-admin, openapi, healthcheck, version;
+│                              operator commands secrets rotate, dead-letters, repair-sessions, geoip download (maint.go, secrets.go, geoip.go); REST client login|logout|sites|query|export|goals|annotate|realtime (client.go), import-logs (importlogs.go)
 ├── internal/
 │   ├── app/                   Composition root: opens what the enabled roles need, wires packages, shutdown order
 │   ├── config/                ADNEK_* env config and role constants (no config files)
@@ -25,6 +25,9 @@ adnek/
 │   ├── ingest/                Worker batch handler: sort, enrich, sessionise, write to ClickHouse
 │   ├── retention/             Worker job: daily per-site event deletion (Postgres advisory lock, one pod)
 │   ├── export/                Worker job: daily raw data export to each org's S3-compatible bucket (stdlib SigV4 PUT, egress guard); settings service
+│   ├── fx/                    Currency conversion with the ECB euro reference rates (daily download, rates built into the binary)
+│   ├── recordings/            Session recordings: chunk storage in S3 or ClickHouse, caps, retention, playback
+│   ├── storenotify/           App Store and Google Play server notifications → subscription events
 │   ├── semantic/              Metric/dimension catalog, query validation, SQL compiler, query engine
 │   ├── querylimit/            Per-org cap of concurrent analytics queries around the engine (REST, MCP, realtime → 429)
 │   ├── auth/                  Authentication: session cookie or bearer token by prefix -> authz.Principal (via iam), client IP, session cookie helpers
@@ -43,6 +46,8 @@ adnek/
 │   ├── benchdata/             Deterministic synthetic visits for the session and rollup integration tests
 │   ├── api/                   REST API /api/v1 (huma, OpenAPI 3.1 generated from code)
 │   ├── mcpserver/             MCP server /mcp (official Go SDK), tools backed by the semantic layer
+│   ├── approval/              MCP approvals and agent proposals (changes that wait for a person)
+│   ├── chart/                 Server-side chart rendering (SVG, PNG) in the web UI's style, for MCP render_chart
 │   └── storage/
 │       ├── postgres/          Metadata: orgs, sites, goals, API tokens, daily salts, IAM (iam.Store); goose migrations, sqlc code in pgdb/
 │       └── clickhouse/        Events table: goose migrations, batch writer
@@ -57,10 +62,13 @@ adnek/
 │       └── lib/               Cross-cutting: API client + schema.gen.ts, i18n (en, de), format, dates, filters, search params, theme
 ├── tracker/                   adnek.js browser tracker (TypeScript, esbuild, gzip budgets in scripts/size.mjs); embed.go serves dist; src/index.ts is the npm package @adnek/tracker (lib/)
 ├── api/openapi.json           Generated OpenAPI spec (CI fails on drift); input for web/src/lib/api/schema.gen.ts
+├── packages/                  @adnek/node (Node.js backends), @adnek/errors (browser errors), snippets/ (backend error reporting for Go, PHP, Python)
+├── skills/                    Agent Skills (integrate-adnek, weekly-review, investigate-drop), also served over MCP
 ├── deploy/
-│   ├── compose/               docker-compose.yml (tier S, full stack), docker-compose.dev.yml (dev dependencies)
+│   ├── compose/               docker-compose.yml (tier S, full stack), prod override with Caddy, clickhouse-reader.xml, docker-compose.dev.yml (dev dependencies)
+│   ├── coolify/, dokploy/     Compose files for Coolify and Dokploy
 │   ├── helm/adnek/            Helm chart: collector / worker / api Deployments, migration Job, Ingress
-│   └── k8s/examples/          CloudNativePG, ClickHouse (Altinity operator), NATS values
+│   └── k8s/                   examples/ (CloudNativePG, ClickHouse operator, NATS values), k3s/ (single-node manifests), hardened/ (ClickHouse under Pod Security restricted)
 ├── docs/                      User, operator and contributor documentation (contributors: docs/development/)
 ├── e2e/                       Playwright acceptance suite on a fresh compose stack
 ├── examples/website/          Demo website using every tracker feature, with its own Playwright test
@@ -200,7 +208,7 @@ its batch, then stores and NATS close.
    tool writes to a store itself; `propose` takes every `bindWrite` tool as a change.
 2. Prefer exposing semantic-layer features; do not add query logic in the tool.
 3. Test it with the real MCP client against an `httptest` server, as in `mcpserver_test.go`, and list it in
-   `docs/api-and-mcp.md`.
+   `docs/mcp.md`.
 
 ### Add a migration
 

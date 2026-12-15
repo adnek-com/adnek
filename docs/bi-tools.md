@@ -1,14 +1,15 @@
 # BI tools: Grafana, Metabase, Looker Studio
 
-Recipes for putting adnek numbers next to your other business data. Two sources work:
+Recipes for putting adnek numbers next to your other business data in Grafana, Metabase or Looker Studio. It is for the
+people who build dashboards. Two sources work:
 
-- **The query API** (`POST /api/v1/query`, `POST /api/v1/query/export`): the same metrics and definitions as the
-  reports, scoped by an organization-bound token. Use it whenever the people who build dashboards should see one
-  organization only ([API](api-and-mcp.md#rest-api)).
-- **ClickHouse directly**, with a read-only user: plain SQL over the raw rows, for operators of the instance (see the
-  warning below).
+| Source | Use it for | Sees |
+|---|---|---|
+| **Query API** (`POST /api/v1/query`, `POST /api/v1/query/export`) | Numbers that match the reports: same metrics and definitions. The default choice ([API](api.md)) | One organization, through a token |
+| **ClickHouse directly**, with a read-only user | Plain SQL over the raw rows, for operators of the instance | Any organization it names, unless you restrict the user |
 
-For a warehouse copy of the raw rows, use the [daily data export](data-export.md) instead.
+**Fastest path:** [create a dashboard token](#a-token-for-dashboards), then follow the recipe of your tool. For a
+warehouse copy of the raw rows, use the [daily data export](data-export.md) instead.
 
 ## A token for dashboards
 
@@ -19,10 +20,12 @@ data, and revoking the token cuts them off.
 ## Direct read-only ClickHouse access
 
 The ClickHouse user of `ADNEK_CLICKHOUSE_READ_URL` ([read-only ClickHouse user](configuration.md#read-only-clickhouse-user))
-can only read, under fixed limits. With its [row policies](configuration.md#row-policies) a query sees only the
-organization it names (`SETTINGS SQL_adnek_org = '1'`, or `SET SQL_adnek_org = '1'` once per session) and nothing
-without one. **Any organization can be named**: ClickHouse has no adnek roles, and tenancy is the `org_id` column. Hand
-it only to the instance's operators, or give each BI tool its own user restricted to one organization with a row policy:
+can only read, under fixed limits. Where its [row policies](configuration.md#row-policies) are in place (the Docker
+Compose install sets them up), a query sees only the organization it names (`SETTINGS SQL_adnek_org = '1'`, or
+`SET SQL_adnek_org = '1'` once per session) and nothing without one. **Any organization can be named**: ClickHouse has
+no adnek roles, and tenancy is the `org_id` column. Hand this user only to the instance's operators, or give each BI
+tool its own user restricted to one organization with a row policy. A user without a policy on a table reads every row
+of it, so grant only tables you also restrict:
 
 ```sql
 CREATE USER bi_acme IDENTIFIED BY 'PASSWORD' SETTINGS PROFILE adnek_reader;
@@ -35,7 +38,7 @@ CREATE ROW POLICY acme_visits ON adnek.visits FOR SELECT USING org_id = 1 TO bi_
 The tables:
 
 - `events`: one row per event, the fields of the [raw export](data-export.md#fields) (`session_id` is the visit,
-  `visitor_id` the stored visitor id as a number). A redelivered event can sit twice until a background merge: count
+  `visitor_id` the stored visitor id as a number; a `refund` row carries a negative `revenue`). A redelivered event can sit twice until a background merge: count
   with `uniqExact(event_id)`, or read `FROM events FINAL` (slower).
 - `visits`: one row per visit and UTC day (a visit across midnight has two rows); read with `FINAL` and group by
   `session_id` for exact visit counts.
@@ -75,7 +78,7 @@ as allowed host and the header `Authorization: Bearer <token>`. A panel query:
 ```
 
 The CSV has a header row of display names; set the date column's type to time. Any body of `POST /api/v1/query`
-works (dimensions, filters, segments; up to 10,000 rows).
+works (dimensions, filters, segments). An export holds at most 10,000 rows; the header `X-adnek-Truncated: true` marks a cut result.
 
 ## Metabase
 

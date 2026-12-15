@@ -17,20 +17,25 @@ assistant over MCP. It runs as one binary with PostgreSQL and ClickHouse, from a
   with properties, outlinks, downloads, 404s, campaigns, ecommerce and an opt-out. The visitor id is a daily-rotating
   hash; the raw IP is never stored. Consent mode, Do Not Track and Global Privacy Control are honoured. Also works
   with [existing tracking code and SDKs](docs/tracking/compatibility.md) by changing only the tracker URL.
+- **Websites and apps.** App SDKs for [Flutter, Android, iOS and React Native](docs/tracking/mobile-apps.md) with crash
+  reports and store notifications, [error tracking](docs/tracking/errors.md) for browsers and backends,
+  [heatmaps](docs/tracking/heatmaps.md) and [session recordings](docs/tracking/recordings.md) of consented visits.
 - **Reports without archiving.** Overview, pages, sources and channels (including AI assistants), locations, devices,
   events, goals, funnels, transitions, ecommerce, a visits log, realtime, custom dimensions, an explorer for any
   metric by up to two dimensions, dashboards, comparisons and CSV/Excel export. Segments and goals apply
   retroactively.
-- **AI-ready.** A built-in MCP server lets Claude, ChatGPT and other MCP clients query your analytics through OAuth
-  2.1, read-only by default, with the same permissions as the UI.
+- **MCP for AI clients.** A built-in MCP server lets Claude, ChatGPT and other MCP clients query your analytics
+  through OAuth 2.1, with the same permissions as the UI. Riskier changes over MCP wait for a confirmation or a
+  person's approval in adnek, and owners decide which data AI clients may see.
 - **API and automation.** REST API with an OpenAPI 3.1 spec, a command-line client, server-side tracking, alerts,
   scheduled email and PDF reports, signed webhooks, Slack and Teams notification channels, embeddable public dashboards.
 - **Privacy and compliance tools.** Presets for common rule sets, retention, IP and parameter exclusions, consent
   modes and GDPR tools to find, export and delete a person's data.
 - **Teams and security.** Organizations, roles and access per website or app, passkeys, authenticator apps, single sign-on
   (OIDC and SAML), scoped API tokens and an audit log.
-- **Runs anywhere.** One container image for every role, Docker Compose with automatic HTTPS for one server, a Helm
-  chart for high availability, Prometheus metrics, multi-arch signed releases.
+- **One server or a cluster.** One container image for every role, Docker Compose with automatic HTTPS for one
+  server, compose files for Coolify and Dokploy, a Helm chart for high availability, Prometheus metrics, multi-arch
+  signed releases.
 
 ## Quickstart
 
@@ -56,9 +61,9 @@ your password and the tracking snippet for your website:
 Then open <http://localhost:8080/>. The full walkthrough, with troubleshooting, is in
 [Getting started](docs/getting-started.md).
 
-**Other ways to install:** [Docker Compose on a VPS](docs/install/docker-compose-vps.md) with automatic HTTPS,
-[k3s](docs/install/k3s.md), [Kubernetes with Helm](docs/install/kubernetes-helm.md), or a self-hosted PaaS; see
-[Installing adnek](docs/install/README.md) to choose.
+**For production:** [Docker Compose on a VPS](docs/install/docker-compose-vps.md) with automatic HTTPS,
+[Coolify](docs/install/coolify.md), [Dokploy](docs/install/dokploy.md), [k3s](docs/install/k3s.md) or
+[Kubernetes with Helm](docs/install/kubernetes-helm.md). [Installing adnek](docs/install/README.md) helps you choose.
 
 ## Documentation
 
@@ -67,7 +72,12 @@ Then open <http://localhost:8080/>. The full walkthrough, with troubleshooting, 
 | [Getting started](docs/getting-started.md) | Run adnek locally and send a first pageview |
 | [Installing](docs/install/README.md) | Production installs, sizing, configuration, upgrades and backups, operations |
 | [Tracking](docs/tracking/README.md) | Snippet, single-page apps, events, ecommerce, consent, first-party serving, server-side tracking |
-| [API, MCP, CLI and webhooks](docs/api-and-mcp.md) | Connect AI clients, automate with the REST API and the CLI |
+| [Mobile and desktop apps](docs/tracking/mobile-apps.md) | App SDKs for Flutter, Android, iOS and React Native |
+| [Connect AI clients (MCP)](docs/mcp.md) | Connect Claude, ChatGPT and other AI clients; control what they may do |
+| [AI agents, changes and approvals](docs/ai-agents.md) | Agents with limited access, confirmations and approvals |
+| [Embed adnek in your app](docs/mcp-embed.md) | Let the users of your product ask about their own data |
+| [REST API and command-line client](docs/api.md) | Automate with the REST API and the CLI, exports, public dashboards |
+| [Alerts and webhooks](docs/alerts-and-webhooks.md) | Alerts, event webhooks and signature checks |
 | [Privacy and compliance](docs/privacy-and-compliance.md) | Defaults, presets, consent, GDPR tools |
 | [Users, roles and SSO](docs/sso-and-users.md) | Roles and permissions, two-step verification, tokens, single sign-on |
 | [Developing adnek](docs/development/README.md) | Architecture, project structure, conventions for contributors |
