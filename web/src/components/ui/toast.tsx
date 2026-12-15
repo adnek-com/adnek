@@ -14,6 +14,8 @@ export interface ToastInput {
 }
 interface ToastItem extends ToastInput {
   id: number
+  /** Closing: stays mounted for the exit animation, then leaves the list. */
+  closing?: boolean
 }
 
 let items: ToastItem[] = []
@@ -31,9 +33,17 @@ export function toast(item: ToastInput): number {
   return id
 }
 
+/** Exit animation (0.75 × the 200 ms enter, §3.8), then the item leaves the list. */
+const EXIT_MS = 150
+
 export function dismissToast(id: number): void {
-  items = items.filter((item) => item.id !== id)
+  if (!items.some((item) => item.id === id && !item.closing)) return
+  items = items.map((item) => (item.id === id ? { ...item, closing: true } : item))
   emit()
+  setTimeout(() => {
+    items = items.filter((item) => item.id !== id)
+    emit()
+  }, EXIT_MS)
 }
 
 const icons = { success: CheckCircle2, info: Info, error: AlertTriangle }
@@ -59,10 +69,18 @@ export function Toaster() {
         return (
           <T.Root
             key={item.id}
+            open={!item.closing}
             type={tone === 'error' ? 'foreground' : 'background'}
             duration={tone === 'error' ? Number.POSITIVE_INFINITY : (item.duration ?? 6000)}
             onOpenChange={(open) => !open && dismissToast(item.id)}
-            className="material flex w-full items-start gap-3 rounded-lg border p-3 text-fg shadow-floating data-[state=open]:animate-pop-in"
+            className={cn(
+              'material flex w-full items-start gap-3 rounded-lg border p-3 text-fg shadow-floating',
+              'data-[state=open]:animate-toast-in data-[state=closed]:animate-toast-out',
+              // Swipe right to dismiss: follows the pointer, springs back on cancel, leaves on end.
+              'data-[swipe=move]:translate-x-(--radix-toast-swipe-move-x)',
+              'data-[swipe=cancel]:translate-x-0 data-[swipe=cancel]:transition-transform data-[swipe=cancel]:duration-(--duration-base) data-[swipe=cancel]:ease-(--ease-out)',
+              'data-[swipe=end]:animate-toast-swipe-out',
+            )}
           >
             <Icon aria-hidden="true" className={cn('mt-0.5 size-4 shrink-0', iconColor[tone])} />
             <div className="flex min-w-0 flex-1 flex-col gap-0.5">
@@ -93,7 +111,7 @@ export function Toaster() {
           </T.Root>
         )
       })}
-      <T.Viewport className="fixed right-0 bottom-0 z-60 m-0 flex w-full max-w-[392px] list-none flex-col gap-2 p-4 outline-none max-md:right-1/2 max-md:translate-x-1/2 max-md:pb-[calc(1rem+3.0625rem+env(safe-area-inset-bottom))]" />
+      <T.Viewport className="fixed right-0 bottom-0 z-60 m-0 flex w-full max-w-98 list-none flex-col gap-2 p-4 outline-none max-md:right-1/2 max-md:translate-x-1/2 max-md:pb-[calc(1rem+3.0625rem+env(safe-area-inset-bottom))]" />
     </T.Provider>
   )
 }

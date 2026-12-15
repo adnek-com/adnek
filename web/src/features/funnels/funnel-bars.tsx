@@ -62,7 +62,7 @@ export function FunnelBars({
     if (!animate || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
     const css = getComputedStyle(document.documentElement)
     const duration = Number.parseFloat(css.getPropertyValue('--duration-chart')) || 300
-    const easing = css.getPropertyValue('--ease-enter').trim() || 'ease-out'
+    const easing = css.getPropertyValue('--ease-out').trim() || 'ease-out'
     list.current?.querySelectorAll<HTMLElement>('[data-bar]').forEach((el, i) => {
       el.animate([{ transform: 'scaleX(0)' }, { transform: 'scaleX(1)' }], {
         duration,
@@ -176,13 +176,13 @@ export function FunnelBars({
               <span
                 aria-hidden="true"
                 className={cn(
-                  'relative block overflow-hidden rounded-[4px] bg-muted',
+                  'relative block overflow-hidden rounded-sm bg-muted',
                   compact ? 'col-start-2 h-3' : 'h-6 max-md:col-start-2 max-md:row-start-2',
                 )}
               >
                 <span
                   data-bar
-                  className={cn('absolute inset-y-0 left-0 origin-left rounded-e-[4px]', STEP_FILL)}
+                  className={cn('absolute inset-y-0 left-0 origin-left rounded-e-sm', STEP_FILL)}
                   style={{ width: width(s.count, first) }}
                 />
               </span>

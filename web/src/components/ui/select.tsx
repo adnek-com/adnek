@@ -53,7 +53,7 @@ export function Select({
           position="popper"
           sideOffset={6}
           collisionPadding={8}
-          className="material z-(--z-popover) max-h-80 min-w-(--radix-select-trigger-width) overflow-hidden rounded-lg border text-body text-fg shadow-floating data-[state=open]:animate-pop-in"
+          className="material z-(--z-popover) max-h-80 min-w-(--radix-select-trigger-width) overflow-hidden rounded-lg border text-body text-fg shadow-floating origin-(--radix-select-content-transform-origin) data-[state=open]:animate-pop-in data-[state=closed]:animate-pop-out"
         >
           <S.Viewport className="p-1">
             {options.map((o) => (

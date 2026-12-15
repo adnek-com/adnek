@@ -5,6 +5,7 @@ import { Banner } from '@/components/ui/banner'
 import { Button } from '@/components/ui/button'
 import { Combobox, type ComboboxOption } from '@/components/ui/combobox'
 import { DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { EmptyState } from '@/components/ui/empty-state'
 import { Field, Input } from '@/components/ui/input'
 import { Select } from '@/components/ui/select'
 import { errorText } from '@/features/iam/api'
@@ -251,9 +252,7 @@ export function CalcMetricsDialog({
           </DialogFooter>
         </form>
       ) : (
-        list.length === 0 && (
-          <p className="text-callout text-fg-muted">{t('No calculated metrics yet.')}</p>
-        )
+        list.length === 0 && <EmptyState title={t('None yet')} />
       )}
     </DialogContent>
   )

@@ -14,6 +14,7 @@ import { ShowOnce } from '@/components/settings/show-once'
 import { Badge } from '@/components/ui/badge'
 import { Banner } from '@/components/ui/banner'
 import { Button } from '@/components/ui/button'
+import { Card } from '@/components/ui/card'
 import { DataTable, type DataTableColumn } from '@/components/ui/data-table'
 import { Dialog, DialogContent } from '@/components/ui/dialog'
 import { EmptyState } from '@/components/ui/empty-state'
@@ -254,7 +255,7 @@ const objectLabel: Record<string, string> = {
   funnel: t('funnel'),
   calculated_metric: t('calculated metric'),
   custom_dimension: t('custom dimension'),
-  site_search: t('site search of'),
+  site_search: t('internal search of'),
   publishable_key: t('publishable key'),
   error_group: t('error group'),
   alert: t('alert'),
@@ -269,7 +270,7 @@ const objectLabel: Record<string, string> = {
 
 /** Objects whose diff title reads on into the label, as headings without one. */
 const headingObject: Record<string, string> = {
-  site_search: t('site search'),
+  site_search: t('Internal search'),
   privacy: t('privacy settings'),
   tracking: t('tracking settings'),
 }
@@ -319,7 +320,7 @@ function ChangeDiff({
           )
         : undefined
   return (
-    <div className="overflow-clip rounded-lg border bg-card">
+    <Card clip>
       <div className="flex min-h-11 items-center gap-2 border-b px-(--card-p) py-2">
         <span className="min-w-0 flex-1 truncate font-medium">{title}</span>
         {change.destructive && <Badge variant="danger">{t('Deletes')}</Badge>}
@@ -369,7 +370,7 @@ function ChangeDiff({
           </tbody>
         </table>
       )}
-    </div>
+    </Card>
   )
 }
 

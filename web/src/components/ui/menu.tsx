@@ -10,7 +10,7 @@ export const MenuRadioGroup = M.RadioGroup
 export const MenuSub = M.Sub
 
 const content =
-  'material z-(--z-popover) min-w-44 max-h-(--radix-dropdown-menu-content-available-height) overflow-auto rounded-lg border p-1 text-body text-fg shadow-floating outline-none data-[state=open]:animate-pop-in'
+  'material z-(--z-popover) min-w-44 max-h-(--radix-dropdown-menu-content-available-height) overflow-auto rounded-lg border p-1 text-body text-fg shadow-floating outline-none origin-(--radix-dropdown-menu-content-transform-origin) data-[state=open]:animate-pop-in data-[state=closed]:animate-pop-out'
 // Concentric radius: 8 px container − 4 px padding = 4 px items (§3.6).
 const item =
   'relative flex min-h-(--row-h) cursor-default select-none items-center gap-2 rounded-sm px-2 outline-none data-[highlighted]:bg-selected data-[disabled]:pointer-events-none data-[disabled]:opacity-50 [&_svg]:size-4 [&_svg]:shrink-0 [&_svg]:text-fg-muted'

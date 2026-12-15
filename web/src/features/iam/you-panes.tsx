@@ -1,7 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate, useSearch } from '@tanstack/react-router'
 import { AlertTriangle, Check, ChevronDown, ChevronUp, Copy, Download } from 'lucide-react'
-import type * as React from 'react'
 import { type FormEvent, useEffect, useId, useRef, useState } from 'react'
 import {
   Aside,
@@ -16,9 +15,11 @@ import {
   Section,
 } from '@/components/settings/page'
 import { GroupSaveActions, useDirtyGroup } from '@/components/settings/save-bar'
+import { Avatar } from '@/components/ui/avatar'
 import { Badge } from '@/components/ui/badge'
 import { Banner } from '@/components/ui/banner'
 import { Button } from '@/components/ui/button'
+import { Card } from '@/components/ui/card'
 import { CodeBlock } from '@/components/ui/code-block'
 import { DataTable, type DataTableColumn, type SortState } from '@/components/ui/data-table'
 import {
@@ -117,10 +118,6 @@ function SkeletonRows({ rows = 3 }: { rows?: number }) {
   )
 }
 
-const Card = ({ children }: { children: React.ReactNode }) => (
-  <div className="overflow-clip rounded-lg border bg-card">{children}</div>
-)
-
 /** Starts a ⌘K action (`?action=…`) once the pane is ready, then drops it from the URL. */
 function usePaneAction(ready: boolean, run: (action: string) => void) {
   const { action } = useSearch({ strict: false }) as { action?: string }
@@ -213,7 +210,7 @@ export function ProfilePane() {
   if (pending)
     return (
       <FormPage title={t('Profile')}>
-        <Card>
+        <Card clip>
           <SkeletonRows />
         </Card>
       </FormPage>
@@ -333,7 +330,7 @@ function ProfileForm({ me }: { me: Me }) {
               </Badge>
             ) : (
               <span className="flex items-center gap-2 text-callout">
-                <span className="text-warning-subtle-fg dark:text-warning">
+                <span className="text-warning-subtle-fg">
                   <AlertTriangle aria-hidden="true" className="mr-1 inline size-3.5 align-[-2px]" />
                   {t('Not verified')}
                 </span>
@@ -401,13 +398,7 @@ function ProfileAside({ user }: { user: MeUser }) {
   return (
     <Aside title={t('Account')}>
       <div className="flex items-center gap-3">
-        {/* The bar's avatar style, at 48. */}
-        <span
-          aria-hidden="true"
-          className="flex size-12 shrink-0 items-center justify-center rounded-full bg-selected text-body font-semibold tracking-[.02em] text-fg ring-1 ring-border-strong ring-inset"
-        >
-          {initials(user.name, user.email)}
-        </span>
+        <Avatar size="lg">{initials(user.name, user.email)}</Avatar>
         <span className="flex min-w-0 flex-col">
           <span className="truncate text-body font-medium text-fg">{user.name || user.email}</span>
           {user.name && <span className="truncate text-callout text-fg-muted">{user.email}</span>}
@@ -425,11 +416,7 @@ function ProfileAside({ user }: { user: MeUser }) {
       <p className="text-callout text-fg-muted">
         {tr('Passkeys, password and where you’re signed in: {link}.', {
           link: (
-            <Link
-              to="/settings/$pane"
-              params={{ pane: 'security' }}
-              className="text-fg underline decoration-border-input underline-offset-[3px] hover:decoration-fg"
-            >
+            <Link to="/settings/$pane" params={{ pane: 'security' }} className="link text-fg">
               {t('Sign-in & security')}
             </Link>
           ),
@@ -455,7 +442,7 @@ export function SecurityPane() {
   if (pending)
     return (
       <LongFormPage title={SECURITY} sections={SECURITY_SECTIONS}>
-        <Card>
+        <Card clip>
           <SkeletonRows rows={4} />
         </Card>
       </LongFormPage>
@@ -691,7 +678,7 @@ function PasskeysSection({ enabled, onAdd }: { enabled: boolean; onAdd: () => vo
               )
       }
     >
-      <div ref={rows.root} className="overflow-clip rounded-lg border bg-card">
+      <Card ref={rows.root} clip>
         {/* Empty: one 44 px row, not an empty table (v3 §3). */}
         {passkeys.isSuccess && keys.length === 0 ? (
           <Row label={t('No passkeys yet')}>
@@ -736,7 +723,7 @@ function PasskeysSection({ enabled, onAdd }: { enabled: boolean; onAdd: () => vo
             }}
           />
         )}
-      </div>
+      </Card>
       <ConfirmDialog
         open={!!removing}
         onOpenChange={(o) => !o && setRemoving(undefined)}
@@ -896,7 +883,7 @@ function SessionsSection({ onSignOutOthers }: { onSignOutOthers: () => void }) {
       }
       footnote={t('Location is the network your sign-in came from, shortened for privacy.')}
     >
-      <div ref={rows.root} id={tableId} className="overflow-clip rounded-lg border bg-card">
+      <Card ref={rows.root} id={tableId} clip>
         <DataTable
           caption={t('Sessions')}
           columns={columns}
@@ -945,7 +932,7 @@ function SessionsSection({ onSignOutOthers }: { onSignOutOthers: () => void }) {
             )}
           </button>
         )}
-      </div>
+      </Card>
       <p aria-live="polite" className="sr-only">
         {live}
       </p>
@@ -1247,7 +1234,7 @@ function TotpDialog({ email, onClose }: { email: string; onClose: () => void }) 
                 {error && (
                   <Banner tone="danger">
                     {error}{' '}
-                    <button type="button" className="underline" onClick={begin}>
+                    <button type="button" className="link" onClick={begin}>
                       {t('Try again')}
                     </button>
                   </Banner>
@@ -1484,10 +1471,10 @@ export function Expiry({ iso }: { iso: string | null }) {
     )
   if (days <= 14)
     return (
-      <span title={abs} className="text-warning-subtle-fg dark:text-warning">
+      <span title={abs} className="text-warning-subtle-fg">
         <AlertTriangle aria-hidden="true" className="mr-1 inline size-3.5 align-[-2px]" />
         <span className="sr-only">{t('Expires in')} </span>
-        {days === 1 ? t('1 day') : `${days} days`}
+        {t('{count} days', { count: days })}
       </span>
     )
   return <time dateTime={iso}>{abs}</time>

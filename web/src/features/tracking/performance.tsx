@@ -77,7 +77,7 @@ export function RatingMark({ rating, className }: { rating: Rating; className?: 
       className={cn(
         'inline-block size-2 shrink-0 forced-colors:bg-[CanvasText]',
         rating === 'good' && 'rounded-full',
-        rating === 'needs_improvement' && 'rounded-[1px]',
+        rating === 'needs_improvement' && 'rounded-xs',
         rating === 'poor' && '[clip-path:polygon(50%_0,100%_100%,0_100%)]',
         tone.split(' ')[0],
         className,
@@ -145,7 +145,7 @@ export function PerformancePage() {
                 <Link
                   to="/settings/$pane"
                   params={{ pane: hasFeature(site, 'performance') ? 'tracking' : 'features' }}
-                  className="text-fg underline decoration-border-input underline-offset-[3px] hover:decoration-fg"
+                  className="link text-fg"
                 >
                   {hasFeature(site, 'performance')
                     ? t('Settings › Tracking & snippets')
@@ -213,9 +213,7 @@ function VitalCard({ vital, p75 }: { vital: Vital; p75: number | undefined }) {
         ) : (
           <>
             <p className="flex items-baseline gap-3">
-              <span className="text-title1 font-semibold tabular-nums">
-                {formatVital(vital, p75)}
-              </span>
+              <span className="text-kpi tabular-nums">{formatVital(vital, p75)}</span>
               {rating && (
                 <span className="inline-flex items-center gap-1.5 text-callout text-fg">
                   <RatingMark rating={rating} />
@@ -250,7 +248,7 @@ function Distribution({ counts, total }: { counts: Record<Rating, number>; total
               <span
                 key={r}
                 className={cn(
-                  'rounded-[2px] forced-colors:bg-[CanvasText]',
+                  'rounded-xs forced-colors:bg-[CanvasText]',
                   RATING[r].tone.split(' ')[0],
                 )}
                 style={{ flexGrow: counts[r] }}

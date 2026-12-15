@@ -247,8 +247,7 @@ export function checklistItems(i: ChecklistInput): ChecklistItem[] {
   return items
 }
 
-const linkClass =
-  'hit-area inline-flex items-center gap-1 rounded-sm text-callout text-fg hover:underline'
+const linkClass = 'link hit-area inline-flex items-center gap-1 text-callout text-fg'
 
 /** "Privacy ›": the pane that sets an item. */
 function PaneLink({ pane, onClick }: { pane: SettingsPane['id']; onClick?: () => void }) {

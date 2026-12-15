@@ -110,7 +110,7 @@ export function KpiItem({
         }
         onClick={onPress}
         className={cn(
-          'flex h-full w-full min-w-0 flex-col items-start gap-1 px-4 pt-3.5 pb-3 text-left',
+          'flex h-full w-full min-w-0 flex-col items-start gap-1 px-(--card-p) pt-3.5 pb-3 text-left',
           pressable && 'hover:bg-muted focus-visible:-outline-offset-2',
           // Pressed: a 2 px ink bar. Selection is ink, teal is for data only (D9, D11).
           'before:absolute before:inset-x-0 before:top-0 before:h-0.5 before:bg-transparent aria-pressed:before:bg-primary',

@@ -14,7 +14,6 @@ import { ApiError, api, toRecords, unwrap, useStats } from '@/lib/api/client'
 import { screenLabel } from '@/lib/features'
 import { formatCount, formatPercent, middleTruncate } from '@/lib/format'
 import { t } from '@/lib/i18n'
-import { cn } from '@/lib/utils'
 import { NoDataEmpty } from '../report/breakdown'
 import { DEFAULT_STEPS, type PathsQuery, pathRows, STEP_OPTIONS } from './paths-model'
 import { PathsSankey } from './sankey'
@@ -133,10 +132,7 @@ export function PathsPage() {
       )
   } else {
     content = (
-      <div
-        aria-busy={busy || undefined}
-        className={cn('transition-opacity duration-150', busy && 'opacity-60')}
-      >
+      <div aria-busy={busy || undefined} className="refetching">
         {view === 'chart' ? (
           <PathsSankey
             steps={data.steps}

@@ -40,7 +40,7 @@ const GEOIP_DOCS =
 // D5: plot 360 px, 280 px below a 64rem page container.
 const HEIGHT = 'h-70 @min-[64rem]/page:h-90'
 // design-system §3.2 links: --fg, underline in --border-input, --fg on hover.
-const LINK = 'text-fg underline decoration-border-input underline-offset-3 hover:decoration-fg'
+const LINK = 'link text-fg'
 
 /**
  * Fetches /geo/<file>.geojson once per session and registers it; resolves to the feature keys and

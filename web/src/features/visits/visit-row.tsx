@@ -207,7 +207,7 @@ export function VisitRow({
                 aria-label={t('Visitor {pseudonym}, open profile', {
                   pseudonym: pseudonym(v.visitor_id),
                 })}
-                className="hit-area relative z-[1] rounded-sm font-mono text-caption text-fg-muted underline decoration-border-input underline-offset-[3px] hover:text-fg hover:decoration-fg"
+                className="link hit-area relative z-[1] font-mono text-caption text-fg-muted hover:text-fg"
               >
                 {t('Visitor {pseudonym}', { pseudonym: pseudonym(v.visitor_id) })}
               </button>
@@ -360,7 +360,7 @@ function Timeline({
               key={id}
               to="/sites/$siteId/recordings/$recordingId"
               params={{ siteId: String(siteId), recordingId: id }}
-              className="mt-2 flex w-fit items-center gap-1.5 rounded-sm text-callout font-medium text-fg underline decoration-border-input underline-offset-[3px] hover:decoration-fg"
+              className="link mt-2 flex w-fit items-center gap-1.5 text-callout text-fg"
             >
               <Play aria-hidden="true" className="size-3.5 text-fg-subtle" />
               {q.data.recording_ids.length > 1

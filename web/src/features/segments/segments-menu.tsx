@@ -22,6 +22,7 @@ import {
   MenuTrigger,
 } from '@/components/ui/menu'
 import { SegmentedControl } from '@/components/ui/segmented-control'
+import { Switch } from '@/components/ui/switch'
 import { toast } from '@/components/ui/toast'
 import { errorText, useCan } from '@/features/iam/api'
 import { ConfirmDialog } from '@/features/iam/common'
@@ -356,18 +357,15 @@ function SegmentRow({ segment: s }: { segment: Segment }) {
           {s.editable && (
             <div className="flex items-center gap-1">
               {(s.visibility === 'org' || canShare) && (
+                // biome-ignore lint/a11y/noLabelWithoutControl: the Switch renders the input.
                 <label className="flex min-h-(--control-h) items-center gap-2 px-2 text-callout text-fg">
-                  <input
-                    type="checkbox"
-                    role="switch"
-                    aria-checked={s.visibility === 'org'}
+                  <Switch
                     aria-label={t('Share {name} with the organization', { name: s.name })}
                     checked={s.visibility === 'org'}
                     disabled={update.isPending}
                     onChange={(e) =>
                       update.mutate({ id: s.id, visibility: e.target.checked ? 'org' : 'private' })
                     }
-                    className="size-4 accent-(--primary)"
                   />
                   {t('Shared')}
                 </label>

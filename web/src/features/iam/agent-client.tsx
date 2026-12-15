@@ -11,7 +11,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
-import { Field, Input } from '@/components/ui/input'
+import { Field, Input, Textarea } from '@/components/ui/input'
 import { Select } from '@/components/ui/select'
 import { t } from '@/lib/i18n'
 import {
@@ -91,13 +91,13 @@ export function SignInFields({
             'RSA (2048 bits or more), EC P-256/P-384 or Ed25519. Never paste a private key.',
           )}
         >
-          <textarea
+          <Textarea
+            mono
             value={jwks}
             onChange={(e) => onJwks(e.target.value)}
             rows={5}
             spellCheck={false}
             placeholder={JWKS_EXAMPLE}
-            className="w-full rounded-md border border-border-input bg-card px-2.5 py-2 font-mono text-callout text-fg"
           />
         </Field>
       )}

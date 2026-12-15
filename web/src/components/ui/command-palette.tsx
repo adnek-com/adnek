@@ -82,13 +82,10 @@ export function CommandPalette({
   return (
     <D.Root open={open} onOpenChange={onOpenChange}>
       <D.Portal>
-        <D.Overlay
-          data-scrim
-          className="fixed inset-0 z-(--z-overlay) bg-overlay data-[state=open]:animate-fade-in"
-        />
+        <D.Overlay data-scrim className="fixed inset-0 z-(--z-overlay) bg-overlay" />
         <D.Content
           aria-describedby={undefined}
-          className="material fixed top-[15vh] left-1/2 z-(--z-overlay) w-[calc(100vw-2rem)] max-w-[640px] -translate-x-1/2 overflow-hidden rounded-xl border text-fg shadow-dialog outline-none data-[state=open]:animate-pop-in"
+          className="material fixed top-[15vh] left-1/2 z-(--z-overlay) w-[calc(100vw-2rem)] max-w-160 -translate-x-1/2 overflow-hidden rounded-xl border text-fg shadow-dialog outline-none"
         >
           <D.Title className="sr-only">{t('Command palette')}</D.Title>
           <Command
@@ -102,7 +99,7 @@ export function CommandPalette({
                 value={search}
                 onValueChange={setSearch}
                 placeholder={t('Search reports, websites, apps, actions…')}
-                className="min-h-12 w-full bg-transparent text-prose outline-none placeholder:text-fg-subtle"
+                className="min-h-(--toolbar-h) w-full bg-transparent text-prose outline-none placeholder:text-fg-subtle"
               />
             </div>
             <Command.List className="max-h-[min(420px,60vh)] overflow-auto p-1.5">
@@ -140,7 +137,7 @@ export function CommandPalette({
                     forceMount
                     value={`ask ${search}`}
                     onSelect={() => run(() => onAsk(search))}
-                    className="flex min-h-10 cursor-default items-center gap-3 rounded-md px-2.5 text-body data-[selected=true]:bg-selected"
+                    className="flex min-h-(--row-h) cursor-default items-center gap-3 rounded-md px-2.5 text-body data-[selected=true]:bg-selected"
                   >
                     <MessagesSquare aria-hidden="true" className="size-4 shrink-0 text-fg-muted" />
                     <span className="truncate">{t('Ask adnek: "{search}"', { search })}</span>
@@ -177,7 +174,7 @@ function PaletteRow({ item, onRun }: { item: PaletteItem; onRun: (fn: () => void
       value={item.id}
       keywords={[item.label, ...(item.keywords ?? [])]}
       onSelect={() => onRun(item.onSelect)}
-      className="flex min-h-10 cursor-default items-center gap-3 rounded-md px-2.5 text-body data-[selected=true]:bg-selected"
+      className="flex min-h-(--row-h) cursor-default items-center gap-3 rounded-md px-2.5 text-body data-[selected=true]:bg-selected"
     >
       {Icon && <Icon aria-hidden="true" className="size-4 shrink-0 text-fg-muted" />}
       <span className="min-w-0 flex-1 truncate">{item.label}</span>

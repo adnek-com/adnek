@@ -125,7 +125,7 @@ function Dimensions({ site }: { site: Site }) {
             <Link
               to="/sites/$siteId/$area"
               params={{ siteId: String(site.id), area: 'dimensions' }}
-              className="text-fg underline decoration-border-input underline-offset-[3px] hover:decoration-fg"
+              className="link text-fg"
             >
               {t('Open the report')}
             </Link>

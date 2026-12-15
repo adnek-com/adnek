@@ -27,8 +27,7 @@ export interface ExperimentsSearch {
   goal?: number
 }
 
-const link =
-  'hit-area inline-flex items-center gap-1 rounded-sm text-body font-medium text-fg hover:underline'
+const link = 'link hit-area inline-flex items-center gap-1 text-body text-fg'
 
 /**
  * Conversions › Experiments: per experiment (the property exp_<name>, its value the variant) the

@@ -15,7 +15,6 @@ import { screenLabel } from '@/lib/features'
 import { formatCount, middleTruncate } from '@/lib/format'
 import { t } from '@/lib/i18n'
 import { useReducedMotion } from '@/lib/media'
-import { cn } from '@/lib/utils'
 import { NoDataEmpty } from '../report/breakdown'
 import { Flow } from './flow'
 import { buildSide, nextTrail, type Side, tableRows } from './transitions-model'
@@ -153,11 +152,7 @@ export function TransitionsPage() {
         className="px-0"
         link={
           best !== data.page && (
-            <button
-              type="button"
-              onClick={() => focusPage(best)}
-              className="hit-area rounded-sm font-medium text-fg underline decoration-border-input underline-offset-[3px] hover:decoration-fg"
-            >
+            <button type="button" onClick={() => focusPage(best)} className="link hit-area text-fg">
               {t('Show {middleTruncate}', { middleTruncate: middleTruncate(best, 24) })}
             </button>
           )
@@ -170,10 +165,7 @@ export function TransitionsPage() {
     )
   } else if (data && sides) {
     body = (
-      <div
-        aria-busy={busy || undefined}
-        className={cn('transition-opacity duration-150', busy && 'opacity-60')}
-      >
+      <div aria-busy={busy || undefined} className="refetching">
         {data.pageviews < LOW_DATA && (
           <Banner className="mb-3">
             {t('Only {count} pageviews: shares can change a lot with a few visits.', {
@@ -267,7 +259,7 @@ export function TransitionsPage() {
                     <button
                       type="button"
                       onClick={() => focusPage(p, 'previous')}
-                      className="hit-area rounded-sm underline decoration-border-input underline-offset-[3px] hover:text-fg hover:decoration-fg"
+                      className="link hit-area hover:text-fg"
                       title={p}
                     >
                       {middleTruncate(p, 32)}

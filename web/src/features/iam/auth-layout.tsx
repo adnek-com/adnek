@@ -47,7 +47,7 @@ export function AuthLayout({
         id="main"
         className="flex flex-1 items-start justify-center px-4 pt-[12vh] pb-16 max-sm:pt-10"
       >
-        <div className={cn('w-full min-w-0', wide ? 'max-w-[560px]' : 'max-w-sm')}>
+        <div className={cn('w-full min-w-0', wide ? 'max-w-140' : 'max-w-sm')}>
           <Logo />
           {aside && <div className="mt-6">{aside}</div>}
           <h1 ref={h1} tabIndex={-1} className="mt-6 text-title1 text-fg outline-none">

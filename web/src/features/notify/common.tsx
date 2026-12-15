@@ -106,11 +106,7 @@ export function TargetsFieldset({
           <p className="mt-2 text-callout text-fg-muted">
             {tr('Channels post to Slack, Microsoft Teams or your webhook. {link}', {
               link: (
-                <Link
-                  to="/settings/$pane"
-                  params={{ pane: 'channels' }}
-                  className="text-fg underline"
-                >
+                <Link to="/settings/$pane" params={{ pane: 'channels' }} className="link text-fg">
                   {t('Manage channels')}
                 </Link>
               ),

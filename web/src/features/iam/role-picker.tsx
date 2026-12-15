@@ -83,7 +83,7 @@ export function RolePicker({
             className={cn(
               'flex min-h-11 cursor-pointer items-start gap-3 rounded-md border px-3 py-2.5',
               'has-checked:border-primary has-checked:bg-selected has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-ring',
-              why && 'cursor-not-allowed opacity-60',
+              why && 'cursor-not-allowed opacity-50',
             )}
           >
             <input
@@ -111,7 +111,7 @@ export function RolePicker({
       })}
       {selected && (
         <details className="group mt-1 text-callout">
-          <summary className="hit-area inline-flex cursor-pointer items-center rounded-sm font-medium text-fg underline decoration-border-input underline-offset-[3px] hover:decoration-fg">
+          <summary className="link hit-area inline-flex cursor-pointer items-center text-fg">
             {roleLabel(selected.id).toLowerCase().startsWith('a')
               ? t('What can an {role} do?', { role: roleLabel(selected.id) })
               : t('What can a {role} do?', { role: roleLabel(selected.id) })}

@@ -17,6 +17,7 @@ import { t } from '@/lib/i18n'
 import { currentLocale } from '@/lib/locale'
 import { cn } from '@/lib/utils'
 import { Button, buttonVariants } from './button'
+import { Input } from './input'
 import { Popover, PopoverContent, PopoverTrigger } from './popover'
 import { Tooltip } from './tooltip'
 
@@ -173,7 +174,7 @@ export function RangePanel({
           <label htmlFor={`${id}-typed`} className="text-headline text-fg">
             {label}
           </label>
-          <input
+          <Input
             id={`${id}-typed`}
             value={typed}
             placeholder={`${range.from} – ${range.to ?? range.from}`}
@@ -187,7 +188,7 @@ export function RangePanel({
             }}
             aria-invalid={typedError || undefined}
             aria-describedby={typedError ? `${id}-error` : undefined}
-            className="min-h-(--control-h) rounded-md border border-border-input bg-card px-2.5 font-mono text-callout tabular-nums aria-invalid:border-danger"
+            className="font-mono text-callout tabular-nums"
           />
           {typedError && (
             <p id={`${id}-error`} className="text-callout text-danger">
@@ -364,7 +365,7 @@ function Month({
                       onFocus={() => setFocus(day)}
                       className={cn(
                         'relative mx-auto inline-flex size-(--day-h) items-center justify-center rounded-full text-body tabular-nums hover:bg-muted focus-visible:-outline-offset-2',
-                        'disabled:cursor-not-allowed disabled:text-fg-subtle disabled:hover:bg-transparent',
+                        'disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent',
                         isEnd && 'bg-primary text-primary-fg hover:bg-primary-hover',
                         day === today && 'font-semibold',
                         inRef && 'underline decoration-2 underline-offset-4',

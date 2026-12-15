@@ -230,12 +230,7 @@ export function DebugHint({ domain }: { domain: string }) {
         'Still nothing? Open {link} and check the browser console: it shows what happens to each event.',
         {
           link: (
-            <a
-              href={url}
-              target="_blank"
-              rel="noreferrer"
-              className="text-fg underline decoration-border-input underline-offset-[3px] hover:decoration-fg"
-            >
+            <a href={url} target="_blank" rel="noreferrer" className="link text-fg">
               {`${domain}/?adnek_debug=1`}
             </a>
           ),

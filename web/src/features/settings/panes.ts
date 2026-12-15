@@ -296,7 +296,7 @@ export const SETTINGS_PANES: SettingsPane[] = [
       'Shared visitor identity',
       'Journeys',
       'Data controller',
-      'Site groups',
+      'Website groups',
     ],
     perm: 'org:read',
   },

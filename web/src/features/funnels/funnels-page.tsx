@@ -506,7 +506,7 @@ export function FunnelDetail({ funnelId }: { funnelId: number }) {
               })}
             </Banner>
           )}
-          <dl className="grid grid-cols-3 overflow-hidden rounded-lg border bg-card [&>div]:shadow-[1px_0_0_var(--border)]">
+          <dl className="grid grid-cols-3 overflow-hidden rounded-lg border bg-card divide-x">
             <Stat
               label={t('Entered')}
               value={r ? formatCount(entered) : undefined}
@@ -628,7 +628,7 @@ export function FunnelDetail({ funnelId }: { funnelId: number }) {
                   {stepRule(funnel.steps[0] as Funnel['steps'][number], goalName, siteName)}
                 </EmptyState>
               ) : (
-                <div className={run.isFetching ? 'opacity-60 transition-opacity' : undefined}>
+                <div className="refetching" aria-busy={run.isFetching || undefined}>
                   {view === 'chart' ? (
                     <FunnelBars
                       result={r}
@@ -822,8 +822,7 @@ function DropOff({
     enabled: page !== undefined,
     staleTime: 60_000,
   })
-  const linkClass =
-    'hit-area inline-flex items-center gap-1 rounded-sm text-callout font-medium text-fg hover:underline'
+  const linkClass = 'link hit-area inline-flex items-center gap-1 text-callout text-fg'
   const links = (
     <span className="flex flex-wrap gap-x-4 gap-y-1">
       {page && (

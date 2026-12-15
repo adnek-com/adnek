@@ -253,4 +253,90 @@ describe('design rules in the source', () => {
       })
     expect(bad).toEqual([])
   })
+
+  // The styles live in components/ui and styles.css; features compose them.
+  it('has no arbitrary radius, hand-rolled card frame, link underline or switch in features', () => {
+    const bad = sources()
+      .filter((p) => !/[\\/]components[\\/]ui[\\/]/.test(p) && !/styles\.css$/.test(p))
+      .flatMap((p) =>
+        [
+          ...readFileSync(p, 'utf8').matchAll(
+            /rounded-(?:[a-z]+-)?\[|overflow-clip rounded-lg border bg-card|decoration-border-input|underline-offset-|appearance-none rounded-full|opacity-60 transition|transition-opacity duration-150/g,
+          ),
+        ].map((m) => `${p}: ${m[0]}`),
+      )
+    expect(bad).toEqual([])
+  })
+
+  // §3.8 (decision 2026-12-15): a skeleton is static, only live things pulse.
+  it('never pulses a skeleton', () => {
+    expect(readFileSync(join(__dirname, 'components/ui/skeleton.tsx'), 'utf8')).not.toMatch(
+      /pulse/,
+    )
+  })
+
+  // Type roles carry their own weight (styles.css --text-*--font-weight): a second weight class drifts.
+  it('adds no font-semibold to a type role that is already 600', () => {
+    const bad = sources().flatMap((p) =>
+      [
+        ...readFileSync(p, 'utf8').matchAll(
+          /\btext-(?:hero|kpi-display|kpi|title1|title2|headline)\b[^"'`\n]*\bfont-(?:semibold|bold)\b/g,
+        ),
+      ].map((m) => `${p}: ${m[0]}`),
+    )
+    expect(bad).toEqual([])
+  })
+
+  // Exits and entrances stay on the --ease-out curve; every floating layer exits with data-[state=closed].
+  it('has no --ease-exit / --ease-enter and no open-only animation on a floating layer', () => {
+    const bad = sources().flatMap((p) => {
+      const src = readFileSync(p, 'utf8')
+      const out = [...src.matchAll(/--ease-(?:exit|enter)\b/g)].map((m) => `${p}: ${m[0]}`)
+      if (/[\\/]components[\\/]ui[\\/](menu|popover|select|dialog|toast)\.tsx$/.test(p)) {
+        for (const m of src.matchAll(/data-\[state=open\]:animate-([a-z-]+)/g)) {
+          const name = (m[1] ?? '').replace(/-in(?=-|$)/, '-out')
+          if (!src.includes(`data-[state=closed]:animate-${name}`)) out.push(`${p}: no exit for ${m[0]}`)
+        }
+      }
+      return out
+    })
+    expect(bad).toEqual([])
+  })
+
+  // Deprecated colour aliases and unused tokens are deleted, not kept "until pages migrate".
+  it('keeps no deprecated token aliases in styles.css', () => {
+    const css = readFileSync(join(__dirname, 'styles.css'), 'utf8')
+    expect(
+      css.match(
+        /--color-(?:foreground|muted-foreground|input|primary-foreground|positive|negative|chart-\d):|--set-wide:|--z-inspector:/g,
+      ),
+    ).toBeNull()
+  })
+
+  // §4.10: a template literal rendered as JSX text is user-facing text too ("${days} days").
+  it('has no raw words in a template literal rendered as JSX text', () => {
+    const bad = sources()
+      .filter((p) => p.endsWith('.tsx'))
+      .flatMap((p) => {
+        const sf = ts.createSourceFile(
+          p,
+          readFileSync(p, 'utf8'),
+          ts.ScriptTarget.Latest,
+          true,
+          ts.ScriptKind.TSX,
+        )
+        const out: string[] = []
+        const visit = (n: ts.Node) => {
+          if (ts.isTemplateExpression(n) && ts.isJsxExpression(n.parent)) {
+            const statics = [n.head.text, ...n.templateSpans.map((s) => s.literal.text)].join(' ')
+            if (/\p{L}{3,}/u.test(statics) && ts.isJsxElement(n.parent.parent))
+              out.push(`${p}: ${n.getText()}`)
+          }
+          ts.forEachChild(n, visit)
+        }
+        visit(sf)
+        return out
+      })
+    expect(bad).toEqual([])
+  })
 })

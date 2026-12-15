@@ -17,7 +17,8 @@ import { type DirtyGroup, GroupSaveActions, useDirtyGroup } from '@/components/s
 import { ShowOnce } from '@/components/settings/show-once'
 import { Badge } from '@/components/ui/badge'
 import { Banner } from '@/components/ui/banner'
-import { Button } from '@/components/ui/button'
+import { Button, IconButton } from '@/components/ui/button'
+import { Card } from '@/components/ui/card'
 import { CodeBlock } from '@/components/ui/code-block'
 import {
   DataTable,
@@ -181,7 +182,7 @@ function TwoStep({ on }: { on: boolean }) {
       {t('On')}
     </span>
   ) : (
-    <span className="inline-flex items-center gap-1 text-warning-subtle-fg dark:text-warning">
+    <span className="inline-flex items-center gap-1 text-warning-subtle-fg">
       <AlertTriangle aria-hidden="true" className="size-3.5" />
       {t('Off')}
     </span>
@@ -440,7 +441,7 @@ export function MembersPane() {
     return s.list ? (
       <Tooltip content={s.list}>
         {/* biome-ignore lint/a11y/noNoninteractiveTabindex: keyboard access to the site list. */}
-        <span tabIndex={0} className="underline decoration-border-input decoration-dotted">
+        <span tabIndex={0} className="underline decoration-dotted">
           {s.text}
         </span>
       </Tooltip>
@@ -1247,14 +1248,14 @@ export function InviteDialog({
                         >
                           <span className="truncate">{e}</span>
                           {bad && <span className="sr-only"> {t('(not an email address)')}</span>}
-                          <button
-                            type="button"
-                            aria-label={t('Remove {name}', { name: e })}
+                          <IconButton
+                            label={t('Remove {name}', { name: e })}
+                            tooltip={false}
+                            size="icon-xs"
                             onClick={() => remove(e)}
-                            className="hit-area inline-flex size-5 items-center justify-center rounded-sm hover:bg-selected"
                           >
                             <X aria-hidden="true" className="size-3" />
-                          </button>
+                          </IconButton>
                         </li>
                       )
                     })}
@@ -1992,7 +1993,7 @@ function ServiceAccountSheet({
                     {t('Create token')}
                   </Button>
                 </div>
-                <div className="rounded-lg border bg-card">
+                <Card clip>
                   {tokens.isPending ? (
                     <Skeleton className="m-4 h-4 w-40" />
                   ) : (
@@ -2005,7 +2006,7 @@ function ServiceAccountSheet({
                       }}
                     />
                   )}
-                </div>
+                </Card>
               </section>
               <DialogFooter>
                 {confirming ? (
@@ -2086,7 +2087,7 @@ export function PoliciesPane() {
               {t('Couldn’t load the security policies. {errorText}', {
                 errorText: errorText(policy.error),
               })}
-              <button type="button" className="underline" onClick={() => void policy.refetch()}>
+              <button type="button" className="link" onClick={() => void policy.refetch()}>
                 {t('Try again')}
               </button>
             </Banner>
@@ -2292,7 +2293,7 @@ function PolicyForm({ org, saved }: { org: MeOrg; saved: Policy }) {
               ]}
             />
             <p className="text-callout text-fg-muted">
-              <Link to="/settings/$pane" params={{ pane: 'members' }} className="underline">
+              <Link to="/settings/$pane" params={{ pane: 'members' }} className="link">
                 {t('See members')}
               </Link>
             </p>

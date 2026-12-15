@@ -1,4 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query'
+import { AlertTriangle } from 'lucide-react'
 import { useRef, useState } from 'react'
 import { CollectionPage, FormPage, NoAccess } from '@/components/settings/page'
 import { Badge } from '@/components/ui/badge'
@@ -31,7 +32,12 @@ function Expires({ t: item }: { t: Token }) {
   if (left < 0) return <Badge variant="danger">{t('Expired')}</Badge>
   if (left <= 14) {
     const days = Math.max(1, Math.ceil(left))
-    return <Badge variant="warning">⚠ {days === 1 ? t('1 day') : `${days} days`}</Badge>
+    return (
+      <Badge variant="warning">
+        <AlertTriangle aria-hidden="true" className="size-3" />
+        {t('{count} days', { count: days })}
+      </Badge>
+    )
   }
   return <>{formatDate(item.expires_at)}</>
 }

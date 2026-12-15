@@ -20,8 +20,7 @@ import { AuthLayout } from './auth-layout'
 import { formatDate } from './common'
 import { passwordError } from './setup-wizard'
 
-const linkClass =
-  'font-medium text-fg underline decoration-border-input underline-offset-[3px] hover:decoration-fg'
+const linkClass = 'link text-fg'
 
 const ROLE_WORDS: Record<string, string> = {
   owner: t('manage everything, including security settings'),

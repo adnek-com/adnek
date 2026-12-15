@@ -20,6 +20,8 @@ checked in review. When in doubt, copy an existing page that does the same thing
 - Use the semantic tokens through Tailwind (`bg-card`, `text-fg-muted`, `border-border`, `outline-ring`, …), never
   primitives. No `#hex`, `bg-white`, arbitrary values (`text-[…]`), `text-xs|sm|base` or `min-[…px]:` in
   `web/src/features/**`. Chart colours live in `web/src/lib/chart-theme.ts`.
+- Shared pieces, never hand-rolled: `Switch`, `Textarea` (`input.tsx`), `Avatar`, `IconButton`, `Card clip` for a list or table frame, the `link` utility (or `Button variant="link"`) for text links, `refetching` plus `aria-busy` for a report that dims while it refetches. Controls disable at 50 % opacity.
+- Motion: exits run on `data-[state=closed]` with `--ease-out` at 0.75 × the enter duration; menus, popovers and selects scale from their anchor; the ⌘K palette and repeat tooltips do not animate; skeletons are static.
 - Mix colours in `oklab`, never `oklch` (hue interpolation turns red plus grey into violet).
 - No sparkle icons; use `Bot` for AI assistants.
 - Status borders and banners use the static `--danger-border`, `--warning-border`, `--success-border`,

@@ -34,7 +34,7 @@ export function NoDataEmpty() {
           <button
             type="button"
             onClick={() => setPeriod(p, p.key)}
-            className="hit-area rounded-sm font-medium text-fg underline decoration-border-input underline-offset-[3px] hover:decoration-fg"
+            className="link hit-area text-fg"
           >
             {t('Include today')}
           </button>
@@ -178,7 +178,7 @@ export function BreakdownCard({
             tab: tab === area?.tabs[0]?.id ? undefined : tab,
             sort: undefined,
           })}
-          className="hit-area inline-flex items-center gap-1 rounded-sm text-body font-medium text-fg hover:underline"
+          className="link hit-area inline-flex items-center gap-1 text-body text-fg"
         >
           {t('Show all {label}', {
             label: lower(area?.tabs.find((x) => x.id === tab)?.label ?? ''),

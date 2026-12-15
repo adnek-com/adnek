@@ -10,7 +10,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
-import { Field } from '@/components/ui/input'
+import { Field, Textarea } from '@/components/ui/input'
 import { SegmentedControl } from '@/components/ui/segmented-control'
 import { Select } from '@/components/ui/select'
 import { toast } from '@/components/ui/toast'
@@ -251,12 +251,12 @@ export function ShareDialog({
                   'One origin per line, e.g. https://example.com or https://*.example.com (max 10).',
                 )}
               >
-                <textarea
+                <Textarea
+                  mono
                   value={origins}
                   onChange={(e) => setOrigins(e.target.value)}
                   rows={3}
                   required
-                  className="w-full rounded-md border border-border-input bg-card px-2.5 py-2 font-mono text-callout text-fg"
                 />
               </Field>
             )}

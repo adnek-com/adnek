@@ -12,6 +12,7 @@ import { formatPercent } from '@/lib/format'
 import { t } from '@/lib/i18n'
 import { useMediaQuery } from '@/lib/media'
 import { cn } from '@/lib/utils'
+import { IconButton } from './button'
 import { EmptyState } from './empty-state'
 import { Input } from './input'
 import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from './menu'
@@ -301,7 +302,7 @@ export function DataTable<T>({
                     className={cn(
                       'group flex items-center gap-2 border-b pr-2 last:border-0',
                       !hasActions && 'pr-(--card-p)',
-                      current && 'current-tick bg-selected',
+                      current ? 'current-tick bg-selected' : 'hover:bg-muted',
                     )}
                   >
                     {onRowActivate ? (
@@ -377,7 +378,7 @@ export function DataTable<T>({
                     // §5.13.5: a column header never wraps (UX-12: "Avg. time on page", German
                     // "Produktansichten"). A metric column is at least 6rem and as wide as its header
                     // plus the padding and the sort arrow.
-                    'h-8 px-3 text-headline font-semibold whitespace-nowrap text-fg-muted',
+                    'h-8 px-3 text-headline whitespace-nowrap text-fg-muted',
                     c.kind === 'metric' ? 'text-right' : 'text-left',
                     c.className,
                   )}
@@ -412,10 +413,7 @@ export function DataTable<T>({
               )
             })}
             {share && (
-              <th
-                scope="col"
-                className="h-8 w-16 px-3 text-right text-headline font-semibold text-fg-muted"
-              >
+              <th scope="col" className="h-8 w-16 px-3 text-right text-headline text-fg-muted">
                 {shareBase ? (
                   <Tooltip content={t('Share of the period’s {shareBase}', { shareBase })}>
                     <span
@@ -648,16 +646,20 @@ function RowMenu<T>({
   if (shown.length === 0) return null
   return (
     <Menu open={open} onOpenChange={onOpenChange}>
-      <MenuTrigger
-        aria-label={label}
-        tabIndex={tabbable ? 0 : -1}
-        className={cn(
-          'hit-area inline-flex size-7 items-center justify-center rounded-md bg-muted text-fg-muted hover:bg-selected hover:text-fg',
-          !visible &&
-            'opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 data-[state=open]:opacity-100 pointer-coarse:opacity-100',
-        )}
-      >
-        <MoreHorizontal aria-hidden="true" className="size-4" />
+      <MenuTrigger asChild>
+        <IconButton
+          label={label}
+          tooltip={false}
+          size="icon-sm"
+          tabIndex={tabbable ? 0 : -1}
+          className={cn(
+            'border bg-card hover:bg-muted',
+            !visible &&
+              'opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 data-[state=open]:opacity-100 pointer-coarse:opacity-100',
+          )}
+        >
+          <MoreHorizontal aria-hidden="true" />
+        </IconButton>
       </MenuTrigger>
       <MenuContent
         align="end"

@@ -341,10 +341,7 @@ export function CohortTable({ result, busy }: { result: RetentionResult; busy?: 
   return (
     <div
       aria-busy={busy || undefined}
-      className={cn(
-        'overflow-x-auto border-t px-(--card-p) py-3 transition-opacity',
-        busy && 'opacity-60',
-      )}
+      className="refetching overflow-x-auto border-t px-(--card-p) py-3"
     >
       <table className="w-full border-separate border-spacing-0.5 text-callout tabular-nums">
         <caption className="sr-only">

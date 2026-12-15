@@ -382,11 +382,7 @@ function PrivacyContent({ site, saved }: { site: Site; saved: Privacy }) {
             label={t('Accept events without a key')}
             description={tr('Off: events without a key are dropped. {link}', {
               link: (
-                <Link
-                  to="/settings/$pane"
-                  params={{ pane: 'keys' }}
-                  className="text-fg underline decoration-border-input underline-offset-[3px] hover:decoration-fg"
-                >
+                <Link to="/settings/$pane" params={{ pane: 'keys' }} className="link text-fg">
                   {t('Publishable keys')}
                 </Link>
               ),

@@ -1,7 +1,8 @@
 import { X } from 'lucide-react'
 import { useId } from 'react'
+import { IconButton } from '@/components/ui/button'
 import { Combobox, type ComboboxOption } from '@/components/ui/combobox'
-import { Field, Input, Label } from '@/components/ui/input'
+import { Field, Input, Label, Textarea } from '@/components/ui/input'
 import { SegmentedControl } from '@/components/ui/segmented-control'
 import { Select } from '@/components/ui/select'
 import { useCatalog } from '@/lib/api/client'
@@ -149,12 +150,12 @@ export function WidgetFields({
             'Markdown: # heading, **bold**, *italic*, `code`, - list, [link](https://…). HTML is shown as text.',
           )}
         >
-          <textarea
+          <Textarea
+            mono
             value={widget.text ?? ''}
             maxLength={4000}
             rows={8}
             onChange={(e) => set({ text: e.target.value })}
-            className="w-full rounded-md border border-border-input bg-card px-2.5 py-2 font-mono text-callout text-fg"
           />
         </Field>
       )}
@@ -189,14 +190,15 @@ function MetricList({
           >
             {name(m)}
             {value.length > 1 && (
-              <button
-                type="button"
-                aria-label={t('Remove {name}', { name: name(m) })}
+              <IconButton
+                label={t('Remove {name}', { name: name(m) })}
+                tooltip={false}
+                size="icon-xs"
+                className="rounded-full"
                 onClick={() => onChange(value.filter((x) => x !== m))}
-                className="hit-area inline-flex size-5 items-center justify-center rounded-full text-fg-muted hover:bg-muted hover:text-fg"
               >
                 <X aria-hidden="true" className="size-3" />
-              </button>
+              </IconButton>
             )}
           </li>
         ))}

@@ -95,11 +95,7 @@ export function EmptyState(props: EmptyStateProps) {
       {(link || (error && onRetry)) && (
         <div className="flex flex-wrap items-center gap-3 text-callout">
           {error && onRetry && (
-            <button
-              type="button"
-              onClick={onRetry}
-              className="hit-area rounded-sm font-medium text-fg underline decoration-border-input underline-offset-[3px] hover:decoration-fg"
-            >
+            <button type="button" onClick={onRetry} className="link hit-area text-fg">
               {t('Try again')}
             </button>
           )}

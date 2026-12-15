@@ -23,13 +23,15 @@ export const buttonVariants = cva(
           'bg-primary text-primary-fg hover:bg-primary-hover active:bg-primary-active aria-busy:bg-primary-hover',
         secondary: 'border border-border-input bg-card text-fg hover:bg-muted active:bg-selected',
         ghost: 'text-fg-muted hover:bg-muted hover:text-fg active:bg-selected',
-        danger: 'bg-danger text-danger-fg hover:opacity-90 active:opacity-80',
-        link: 'hit-area h-auto min-h-0 px-0 text-fg underline decoration-border-input underline-offset-[3px] hover:decoration-fg',
+        danger: 'bg-danger text-danger-fg hover:bg-danger-hover active:bg-danger-active',
+        link: 'link hit-area h-auto min-h-0 px-0 text-fg',
       },
       size: {
         md: 'min-h-(--control-h) px-3',
         sm: 'min-h-(--control-h-sm) px-2.5',
         icon: 'size-(--control-h) min-h-(--control-h) min-w-(--control-h)',
+        // Inside a chip or tag: 20 px visual, the hit area still reaches the minimum target.
+        'icon-xs': 'hit-area size-5 min-h-5 min-w-5 rounded-sm',
         'icon-sm': 'size-(--control-h-sm) min-h-(--control-h-sm) min-w-(--control-h-sm) hit-area',
       },
     },
@@ -99,7 +101,7 @@ export function IconButton({
 }: Omit<ButtonProps, 'size' | 'aria-label'> & {
   label: string
   tooltip?: boolean
-  size?: 'icon' | 'icon-sm'
+  size?: 'icon' | 'icon-sm' | 'icon-xs'
 }) {
   const button = (
     <Button aria-label={label} size={size} variant={variant} {...props}>

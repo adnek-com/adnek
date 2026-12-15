@@ -8,10 +8,24 @@ import { cn } from '@/lib/utils'
  * cell; CardContent takes the free height and CardFooter is pinned to the bottom, so cards in one
  * CardGrid row have equal heights with their footers on one line.
  */
-export function Card({ className, ...props }: React.ComponentProps<'div'>) {
+export function Card({
+  className,
+  clip = false,
+  as: Tag = 'div',
+  ...props
+}: React.ComponentProps<'div'> & {
+  /** A list or table frame: rows clip to the rounded corners, height follows the content. */
+  clip?: boolean
+  as?: 'div' | 'section'
+}) {
   return (
-    <div
-      className={cn('flex h-full min-w-0 flex-col rounded-lg border bg-card text-fg', className)}
+    <Tag
+      className={cn(
+        'flex min-w-0 flex-col rounded-lg border bg-card text-fg',
+        // A clipped frame is a list or table: it takes its content's height, a card fills its cell.
+        clip ? 'overflow-clip' : 'h-full',
+        className,
+      )}
       {...props}
     />
   )

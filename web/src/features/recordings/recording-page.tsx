@@ -174,7 +174,7 @@ function VisitFacts({
         to="/sites/$siteId/visits"
         params={{ siteId: String(siteId) }}
         search={{ from: day, to: day, visitor: v.visitor_id } as never}
-        className="self-start font-mono text-caption underline decoration-border-input underline-offset-[3px] hover:text-fg"
+        className="link self-start font-mono text-caption hover:text-fg"
       >
         {t('Visitor {pseudonym}', { pseudonym: pseudonym(v.visitor_id) })}
       </Link>

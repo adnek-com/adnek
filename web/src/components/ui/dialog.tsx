@@ -13,16 +13,16 @@ function Overlay() {
   return (
     <D.Overlay
       data-scrim
-      className="fixed inset-0 z-(--z-overlay) bg-overlay data-[state=open]:animate-fade-in"
+      className="fixed inset-0 z-(--z-overlay) bg-overlay data-[state=open]:animate-fade-in data-[state=closed]:animate-fade-out"
     />
   )
 }
 
 /** settings.md §5.1: alert 440, md 560 (default), lg 720 (list editors, TOTP). */
 const dialogWidth = {
-  alert: 'max-w-[440px]',
-  md: 'max-w-[560px]',
-  lg: 'max-w-[720px]',
+  alert: 'max-w-110',
+  md: 'max-w-140',
+  lg: 'max-w-180',
 } as const
 export type DialogSize = keyof typeof dialogWidth
 
@@ -84,7 +84,7 @@ export function DialogContent({
         data-size={s}
         className={cn(
           'group/dialog fixed top-1/2 left-1/2 z-(--z-overlay) flex max-h-[85dvh] w-[calc(100vw-2rem)] -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-xl border bg-raised text-fg shadow-dialog outline-none',
-          'data-[state=open]:animate-pop-in',
+          'data-[state=open]:animate-pop-in data-[state=closed]:animate-pop-out',
           dialogWidth[s],
           (fullScreen ?? s === 'lg') && fullScreenPhone,
         )}
@@ -109,10 +109,10 @@ export function DialogContent({
 const sheetSide = {
   // v3 §2.10: item sheets start below the bar and never cover it.
   right:
-    'top-(--toolbar-h) right-0 bottom-0 h-[calc(100dvh-var(--toolbar-h))] w-[min(var(--sheet-w),100vw)] border-t border-l max-md:w-full data-[state=open]:animate-sheet-in-right',
-  left: 'inset-y-0 left-0 h-full w-[min(280px,100vw)] border-r data-[state=open]:animate-sheet-in-left',
+    'top-(--toolbar-h) right-0 bottom-0 h-[calc(100dvh-var(--toolbar-h))] w-[min(var(--sheet-w),100vw)] border-t border-l max-md:w-full data-[state=open]:animate-sheet-in-right data-[state=closed]:animate-sheet-out-right',
+  left: 'inset-y-0 left-0 h-full w-[min(17.5rem,100vw)] border-r data-[state=open]:animate-sheet-in-left data-[state=closed]:animate-sheet-out-left',
   bottom:
-    'inset-x-0 bottom-0 max-h-[85dvh] rounded-t-xl border-t pb-[env(safe-area-inset-bottom)] data-[state=open]:animate-sheet-in-bottom',
+    'inset-x-0 bottom-0 max-h-[85dvh] rounded-t-xl border-t pb-[env(safe-area-inset-bottom)] data-[state=open]:animate-sheet-in-bottom data-[state=closed]:animate-sheet-out-bottom',
 } as const
 
 /**

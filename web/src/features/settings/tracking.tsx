@@ -228,11 +228,7 @@ export function TrackingPane() {
             "Web Vitals (Performance), errors, content tracking and the engagement heartbeat (Behavior) follow the website's {link}.",
             {
               link: (
-                <Link
-                  to="/settings/$pane"
-                  params={{ pane: 'features' }}
-                  className="underline underline-offset-2"
-                >
+                <Link to="/settings/$pane" params={{ pane: 'features' }} className="link">
                   {t('features')}
                 </Link>
               ),
@@ -324,11 +320,7 @@ function Status({ site }: { site: Site }) {
               {!app && hosts.length > 0 && t(', plus {hosts}', { hosts: hosts.join(', ') })}
               {!app && '.'}
             </span>
-            <Link
-              to="/settings/$pane"
-              params={{ pane: 'privacy' }}
-              className="w-fit text-fg underline decoration-border-input underline-offset-[3px] hover:decoration-fg"
-            >
+            <Link to="/settings/$pane" params={{ pane: 'privacy' }} className="link w-fit text-fg">
               {t('Edit in Privacy')}
             </Link>
           </p>

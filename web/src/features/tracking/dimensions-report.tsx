@@ -26,11 +26,7 @@ export function CustomDimensionsReport({ area }: { area: Area }) {
             'Name a property your website or app sends, such as a plan or a page category, in {link}. Its report includes past data.',
             {
               link: (
-                <Link
-                  to="/settings/$pane"
-                  params={{ pane: 'dimensions' }}
-                  className="text-fg underline decoration-border-input underline-offset-[3px] hover:decoration-fg"
-                >
+                <Link to="/settings/$pane" params={{ pane: 'dimensions' }} className="link text-fg">
                   {t('Settings › Custom dimensions')}
                 </Link>
               ),

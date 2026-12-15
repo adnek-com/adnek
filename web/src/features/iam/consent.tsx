@@ -184,7 +184,7 @@ export function ConsentForm({ query, d }: { query: string; d: ConsentDetails }) 
             {d.orgs.map((o) => (
               <label
                 key={o.id}
-                className="flex min-h-11 cursor-pointer items-start gap-3 py-2 has-disabled:cursor-not-allowed has-disabled:opacity-60"
+                className="flex min-h-11 cursor-pointer items-start gap-3 py-2 has-disabled:cursor-not-allowed has-disabled:opacity-50"
               >
                 <input
                   type="radio"

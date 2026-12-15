@@ -8,7 +8,27 @@ export function Input({ className, ...props }: React.ComponentProps<'input'>) {
     <input
       className={cn(
         'min-h-(--control-h) w-full min-w-0 rounded-md border border-border-input bg-card px-2.5 text-body text-fg',
-        'disabled:cursor-not-allowed disabled:bg-subtle disabled:text-fg-subtle',
+        'disabled:cursor-not-allowed disabled:opacity-50',
+        'aria-invalid:border-danger',
+        className,
+      )}
+      {...props}
+    />
+  )
+}
+
+/** Multi-line Input: same border, ring and disabled style; monospace for pasted keys, origins, markdown. */
+export function Textarea({
+  className,
+  mono = false,
+  ...props
+}: React.ComponentProps<'textarea'> & { mono?: boolean }) {
+  return (
+    <textarea
+      className={cn(
+        'w-full min-w-0 rounded-md border border-border-input bg-card px-2.5 py-2 text-body text-fg',
+        mono && 'font-mono text-callout',
+        'disabled:cursor-not-allowed disabled:opacity-50',
         'aria-invalid:border-danger',
         className,
       )}

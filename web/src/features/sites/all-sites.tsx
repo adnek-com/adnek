@@ -326,11 +326,7 @@ function Portfolio() {
       {failed && (
         <Banner tone="danger" className="mb-2">
           {t("Some figures couldn't load.")}{' '}
-          <button
-            type="button"
-            onClick={retry}
-            className="hit-area rounded-sm font-medium text-fg underline decoration-border-input underline-offset-[3px] hover:decoration-fg"
-          >
+          <button type="button" onClick={retry} className="link hit-area text-fg">
             {t('Try again')}
           </button>
         </Banner>

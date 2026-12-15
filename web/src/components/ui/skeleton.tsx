@@ -4,7 +4,7 @@ import { cn } from '@/lib/utils'
 
 /**
  * §6 Skeleton at the final size. Appears only after 150 ms so fast loads do not flash;
- * pulse is off under reduced motion.
+ * static, never pulses.
  */
 export function Skeleton({
   className,
@@ -20,11 +20,7 @@ export function Skeleton({
   return (
     <div
       aria-hidden="true"
-      className={cn(
-        'rounded-sm',
-        visible ? 'animate-pulse-soft bg-muted motion-reduce:animate-none' : 'bg-transparent',
-        className,
-      )}
+      className={cn('rounded-sm', visible ? 'bg-muted' : 'bg-transparent', className)}
       {...props}
     />
   )

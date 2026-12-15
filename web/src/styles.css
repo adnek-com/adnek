@@ -81,8 +81,12 @@
   --amber-700: oklch(0.45 0.1 65); /* #7a4702 */
   --amber-900: oklch(0.29 0.055 60); /* #3f240b */
   --red-100: oklch(0.95 0.025 20); /* #ffe8e8 */
+  --red-200: oklch(0.84 0.1 22);
+  --red-300: oklch(0.78 0.13 22);
   --red-400: oklch(0.71 0.16 22); /* #f57373 */
   --red-600: oklch(0.53 0.19 25); /* #c2272d */
+  --red-700: oklch(0.47 0.18 25);
+  --red-800: oklch(0.41 0.16 25);
   --red-900: oklch(0.27 0.07 22); /* #421616 */
   --blue-100: oklch(0.95 0.025 250); /* #e2f0ff */
   --blue-400: oklch(0.72 0.13 250); /* #60aaf3 */
@@ -99,6 +103,7 @@
   --raised: var(--n-0);
   --muted: var(--n-100);
   --selected: var(--n-150);
+  --thumb: var(--card);
   --subtle: var(--n-50);
   --fg: var(--n-950);
   --fg-muted: var(--n-600);
@@ -118,6 +123,8 @@
   --warning-subtle: var(--amber-100);
   --warning-subtle-fg: var(--amber-700);
   --danger: var(--red-600);
+  --danger-hover: var(--red-700);
+  --danger-active: var(--red-800);
   --danger-fg: #ffffff;
   --danger-subtle: var(--red-100);
   --info: var(--blue-600);
@@ -160,8 +167,8 @@
   --duration-base: 150ms;
   --duration-slow: 200ms;
   --duration-chart: 300ms;
-  --ease-enter: cubic-bezier(0.2, 0, 0, 1);
-  --ease-exit: cubic-bezier(0.4, 0, 1, 1);
+  /* Enter and exit share one curve; exits run at 0.75 × the enter duration (§3.8). */
+  --ease-out: cubic-bezier(0.2, 0, 0, 1);
 
   /* Density / sizes (§3.11): always used as min-height, in rem. */
   --control-h: 2rem;
@@ -178,7 +185,6 @@
   --z-sticky: 10;
   --z-sidebar: 20;
   --z-bars: 30;
-  --z-inspector: 35;
   /* Floating content (menus, selects, popovers) sits above modal dialogs, so pickers inside a
      dialog are clickable (e2e D1); a modal dialog closes page popovers anyway. */
   --z-popover: 55;
@@ -200,8 +206,6 @@
   --set-gap: 2rem;
   /* ui-refinement-v3 §2.1: the `wide` page container (settings, All sites, Add site). */
   --page-wide: 72rem;
-  /* Alias until WP1 drops it. */
-  --set-wide: var(--page-wide);
   /* T2 row control column (D17). */
   --set-control: 16rem;
   --sheet-w: 28rem;
@@ -227,6 +231,7 @@
   --raised: var(--n-900);
   --muted: var(--n-850);
   --selected: var(--n-800);
+  --thumb: var(--n-750);
   --subtle: var(--n-900);
   --fg: var(--n-50);
   --fg-muted: var(--n-400);
@@ -246,6 +251,8 @@
   --warning-subtle: var(--amber-900);
   --warning-subtle-fg: var(--amber-400);
   --danger: var(--red-400);
+  --danger-hover: var(--red-300);
+  --danger-active: var(--red-200);
   --danger-fg: var(--n-950);
   --danger-subtle: var(--red-900);
   --info: var(--blue-400);
@@ -282,6 +289,7 @@
     --fg-muted: var(--n-700);
     --fg-subtle: var(--n-600);
     --border: var(--n-475);
+    --border-strong: var(--n-600);
     --success-subtle: var(--card);
     --warning-subtle: var(--card);
     --danger-subtle: var(--card);
@@ -292,6 +300,7 @@
     --fg-muted: var(--n-300);
     --fg-subtle: var(--n-400);
     --border: var(--n-490);
+    --border-strong: var(--n-400);
     --success-subtle: var(--card);
     --warning-subtle: var(--card);
     --danger-subtle: var(--card);
@@ -355,6 +364,7 @@
   --color-raised: var(--raised);
   --color-muted: var(--muted);
   --color-selected: var(--selected);
+  --color-thumb: var(--thumb);
   --color-subtle: var(--subtle);
   --color-fg: var(--fg);
   --color-fg-muted: var(--fg-muted);
@@ -374,6 +384,8 @@
   --color-warning-subtle: var(--warning-subtle);
   --color-warning-subtle-fg: var(--warning-subtle-fg);
   --color-danger: var(--danger);
+  --color-danger-hover: var(--danger-hover);
+  --color-danger-active: var(--danger-active);
   --color-danger-fg: var(--danger-fg);
   --color-danger-subtle: var(--danger-subtle);
   --color-info: var(--info);
@@ -395,16 +407,6 @@
   --color-series-8: var(--series-8);
   --color-compare: var(--compare);
   --color-other: var(--other);
-
-  /* Deprecated aliases (phase 1 names) until pages migrate. */
-  --color-foreground: var(--fg);
-  --color-muted-foreground: var(--fg-muted);
-  --color-input: var(--border-input);
-  --color-primary-foreground: var(--primary-fg);
-  --color-positive: var(--success);
-  --color-negative: var(--danger);
-  --color-chart-1: var(--series-1);
-  --color-chart-2: var(--other);
 
   --shadow-xs: var(--elev-xs);
   --shadow-floating: var(--elev-floating);
@@ -452,12 +454,19 @@
   --text-prose: 1rem;
   --text-prose--line-height: 1.5rem;
 
-  --animate-fade-in: fade-in var(--duration-base) var(--ease-enter);
-  --animate-fade-out: fade-out var(--duration-fast) var(--ease-exit);
-  --animate-pop-in: pop-in var(--duration-base) var(--ease-enter);
-  --animate-sheet-in-right: sheet-in-right var(--duration-slow) var(--ease-enter);
-  --animate-sheet-in-left: sheet-in-left var(--duration-slow) var(--ease-enter);
-  --animate-sheet-in-bottom: sheet-in-bottom var(--duration-slow) var(--ease-enter);
+  --animate-fade-in: fade-in var(--duration-base) var(--ease-out);
+  --animate-fade-out: fade-out calc(var(--duration-base) * 0.75) var(--ease-out);
+  --animate-pop-in: pop-in var(--duration-base) var(--ease-out);
+  --animate-pop-out: pop-out calc(var(--duration-base) * 0.75) var(--ease-out);
+  --animate-sheet-in-right: sheet-in-right var(--duration-slow) var(--ease-out);
+  --animate-sheet-in-left: sheet-in-left var(--duration-slow) var(--ease-out);
+  --animate-sheet-in-bottom: sheet-in-bottom var(--duration-slow) var(--ease-out);
+  --animate-sheet-out-right: sheet-out-right calc(var(--duration-slow) * 0.75) var(--ease-out);
+  --animate-sheet-out-left: sheet-out-left calc(var(--duration-slow) * 0.75) var(--ease-out);
+  --animate-sheet-out-bottom: sheet-out-bottom calc(var(--duration-slow) * 0.75) var(--ease-out);
+  --animate-toast-in: toast-in var(--duration-slow) var(--ease-out);
+  --animate-toast-out: toast-out calc(var(--duration-base) * 0.75) var(--ease-out);
+  --animate-toast-swipe-out: toast-swipe-out calc(var(--duration-base) * 0.75) var(--ease-out);
   --animate-pulse-soft: pulse-soft 1.5s ease-in-out infinite;
 }
 
@@ -475,6 +484,49 @@
   from {
     opacity: 0;
     transform: scale(0.98);
+  }
+}
+@keyframes pop-out {
+  to {
+    opacity: 0;
+    transform: scale(0.98);
+  }
+}
+@keyframes sheet-out-right {
+  to {
+    transform: translateX(100%);
+  }
+}
+@keyframes sheet-out-left {
+  to {
+    transform: translateX(-100%);
+  }
+}
+@keyframes sheet-out-bottom {
+  to {
+    transform: translateY(100%);
+  }
+}
+/* Toasts slide on `translate`, the property a swipe moves too, so the two never fight. */
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    translate: 100% 0;
+  }
+}
+@keyframes toast-out {
+  to {
+    opacity: 0;
+    translate: 100% 0;
+  }
+}
+@keyframes toast-swipe-out {
+  from {
+    translate: var(--radix-toast-swipe-end-x) 0;
+  }
+  to {
+    opacity: 0;
+    translate: 100% 0;
   }
 }
 @keyframes sheet-in-right {
@@ -518,6 +570,27 @@
     width: max(100%, var(--hit-min));
     height: max(100%, var(--hit-min));
     transform: translate(-50%, -50%);
+  }
+}
+
+/* The one text link (§6): underline in the control border colour, ink on hover. Colour is the
+   caller's (text-fg by default in prose). Used by Button variant="link" and inline links. */
+@utility link {
+  border-radius: var(--radius-sm);
+  text-decoration-line: underline;
+  text-decoration-color: var(--border-input);
+  text-underline-offset: 0.1875rem;
+  &:hover {
+    text-decoration-color: currentColor;
+  }
+}
+
+/* A report that refetches dims in place instead of showing a skeleton over data: set on the region
+   and mark it `aria-busy` while the request runs. */
+@utility refetching {
+  transition: opacity var(--duration-base) var(--ease-out);
+  &[aria-busy="true"] {
+    opacity: 0.6;
   }
 }
 
@@ -583,11 +656,17 @@
       /* biome-ignore lint/complexity/noImportantStyles: reduced motion must beat smooth scrolling. */
       scroll-behavior: auto !important;
     }
-    .animate-pop-in,
-    .animate-sheet-in-right,
-    .animate-sheet-in-left,
-    .animate-sheet-in-bottom {
+    /* Variant classes (data-[state=open]:animate-…) are not .animate-…, hence the substring match. */
+    [class*="animate-pop-in"],
+    [class*="animate-sheet-in-"],
+    [class*="animate-toast-in"] {
       animation-name: fade-in;
+    }
+    [class*="animate-pop-out"],
+    [class*="animate-sheet-out-"],
+    [class*="animate-toast-out"],
+    [class*="animate-toast-swipe-out"] {
+      animation-name: fade-out;
     }
     .animate-pulse-soft {
       animation: none;

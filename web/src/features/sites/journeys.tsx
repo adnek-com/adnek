@@ -85,11 +85,7 @@ export function Journeys({
     d && !d.cross_site
       ? tr('{link} is off, so each website and app counts its own visitors.', {
           link: (
-            <Link
-              to="/settings/$pane"
-              params={{ pane: 'org-privacy' }}
-              className="underline underline-offset-2"
-            >
+            <Link to="/settings/$pane" params={{ pane: 'org-privacy' }} className="link">
               {t('Recognize visitors across websites and apps')}
             </Link>
           ),

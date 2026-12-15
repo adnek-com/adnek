@@ -173,11 +173,7 @@ function NoHeatmapData() {
         'Heatmaps record a sample of page loads once Heatmaps is on in {link} and the updated snippet is on {domain}.',
         {
           link: (
-            <Link
-              to="/settings/$pane"
-              params={{ pane: 'features' }}
-              className="text-fg underline decoration-border-input underline-offset-[3px] hover:decoration-fg"
-            >
+            <Link to="/settings/$pane" params={{ pane: 'features' }} className="link text-fg">
               {t('Settings › Features')}
             </Link>
           ),

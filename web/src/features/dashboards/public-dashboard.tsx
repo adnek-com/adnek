@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { useEffect, useMemo } from 'react'
+import { Logo } from '@/components/layout/app-shell'
 import { EmptyState } from '@/components/ui/empty-state'
 import { Skeleton } from '@/components/ui/skeleton'
 import { dimensionName, METRICS } from '@/lib/areas'
@@ -100,7 +101,7 @@ export function PublicDashboardPage({ token }: { token: string }) {
     <div className="min-h-dvh bg-background">
       <header className="border-b">
         <div className="mx-auto flex max-w-(--frame-max) flex-wrap items-center gap-x-4 gap-y-1 px-4 py-3 md:px-6">
-          <span className="text-headline tracking-tight text-fg-muted">adnek</span>
+          <Logo />
           <div className="min-w-0 flex-1">
             <p className="truncate text-callout text-fg-muted">{d.site_name}</p>
             <h1 className="truncate text-title1 text-fg">{d.name}</h1>

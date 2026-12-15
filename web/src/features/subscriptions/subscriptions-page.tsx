@@ -18,8 +18,7 @@ import {
   useSubscriptions,
 } from './subscriptions-api'
 
-const link =
-  'hit-area inline-flex items-center gap-1 rounded-sm text-body font-medium text-fg hover:underline'
+const link = 'link hit-area inline-flex items-center gap-1 text-body text-fg'
 
 /** Subscriptions: four headline figures with their change, then the same figures per plan. */
 export function SubscriptionsPage() {

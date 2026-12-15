@@ -8,7 +8,7 @@ export interface SegmentOption<T extends string> {
 
 /**
  * §6 SegmentedControl: single choice of 2–5 options, radiogroup semantics, arrows move,
- * instant change. Selected thumb has a border and 600 weight so selection does not rely on color.
+ * instant change. Selected thumb has a border and fill, the weight never changes so siblings do not shift.
  */
 export function SegmentedControl<T extends string>({
   value,
@@ -39,8 +39,7 @@ export function SegmentedControl<T extends string>({
           className={cn(
             'min-h-(--control-h-sm) rounded-md border border-transparent px-2.5 text-body font-medium whitespace-nowrap text-fg-muted tabular-nums',
             'hover:text-fg focus-visible:-outline-offset-2',
-            'data-[state=checked]:border-border-strong data-[state=checked]:bg-card data-[state=checked]:font-semibold data-[state=checked]:text-fg data-[state=checked]:shadow-xs',
-            'dark:data-[state=checked]:bg-(--n-750)',
+            'data-[state=checked]:border-border-strong data-[state=checked]:bg-thumb data-[state=checked]:text-fg data-[state=checked]:shadow-xs',
           )}
         >
           {o.label}

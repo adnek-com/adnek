@@ -64,7 +64,7 @@ export function FilterChip({
           type="button"
           onClick={onRemove}
           aria-label={t('Remove filter {label}', { label })}
-          className="relative mr-1 inline-flex size-5 shrink-0 items-center justify-center rounded-full text-fg-muted hover:bg-muted hover:text-fg before:absolute before:top-1/2 before:left-1/2 before:size-6 before:-translate-1/2 before:content-[''] pointer-coarse:before:size-11"
+          className="hit-area mr-1 inline-flex size-5 shrink-0 items-center justify-center rounded-full text-fg-muted hover:bg-muted hover:text-fg"
         >
           <X aria-hidden="true" className="size-3.5" />
         </button>

@@ -215,7 +215,7 @@ function VisitsLog({
         {/* biome-ignore lint/a11y/noStaticElementInteractions: hover/focus only pause the live poll. */}
         <div
           aria-busy={busy || undefined}
-          className={cn('@container transition-opacity duration-150', busy && 'opacity-60')}
+          className="refetching @container"
           onMouseEnter={() => setHover(true)}
           onMouseLeave={() => setHover(false)}
           onFocus={() => setFocus(true)}
@@ -331,7 +331,7 @@ function LiveToggle({
       aria-pressed={live && canLive}
       aria-disabled={!canLive || undefined}
       onClick={() => canLive && onToggle()}
-      className="aria-disabled:opacity-60 aria-pressed:bg-selected"
+      className="aria-disabled:opacity-50 aria-pressed:bg-selected"
     >
       <RefreshCw aria-hidden="true" />
       {t('Auto-refresh')}

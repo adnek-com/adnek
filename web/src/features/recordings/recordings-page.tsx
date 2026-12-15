@@ -220,11 +220,7 @@ function NoRecordings({ on, siteId }: { on: boolean; siteId: number }) {
       title={t('Session recordings are off')}
       link={
         canManage && (
-          <Link
-            to="/settings/$pane"
-            params={{ pane: 'features' }}
-            className="underline underline-offset-2"
-          >
+          <Link to="/settings/$pane" params={{ pane: 'features' }} className="link">
             {t('Turn on in Settings')}
           </Link>
         )

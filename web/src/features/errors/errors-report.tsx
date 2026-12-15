@@ -459,11 +459,7 @@ export function ErrorGroupsPage({ noData }: { noData?: React.ReactNode }) {
             size="page"
             title={t('No errors yet')}
             action={
-              <Link
-                to="/settings/$pane"
-                params={{ pane: 'tracking' }}
-                className="font-medium text-fg underline underline-offset-[3px]"
-              >
+              <Link to="/settings/$pane" params={{ pane: 'tracking' }} className="link text-fg">
                 {t('Set up tracking')}
               </Link>
             }
@@ -555,7 +551,7 @@ export function ErrorGroupsPage({ noData }: { noData?: React.ReactNode }) {
                       <Link
                         to="/settings/$pane"
                         params={{ pane: 'tracking' }}
-                        className="font-medium text-fg underline underline-offset-[3px]"
+                        className="link text-fg"
                       >
                         {t('Error tracking setup')}
                       </Link>
@@ -620,11 +616,7 @@ export function ErrorGroupPage({ fingerprint }: { fingerprint: string }) {
           size="page"
           title={app ? t('Crash group not found') : t('Error group not found')}
           action={
-            <Link
-              to={back.link.to}
-              params={back.link.params}
-              className="font-medium text-fg underline underline-offset-[3px]"
-            >
+            <Link to={back.link.to} params={back.link.params} className="link text-fg">
               {app ? t('All crash groups') : t('All error groups')}
             </Link>
           }

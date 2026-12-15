@@ -5,6 +5,7 @@ import { createContext, useContext, useEffect, useId, useRef, useState } from 'r
 import { Page } from '@/components/layout/page'
 import { Toolbar } from '@/components/layout/toolbar'
 import { Button, buttonVariants } from '@/components/ui/button'
+import { Card } from '@/components/ui/card'
 import { SheetDock } from '@/components/ui/dialog'
 import { EmptyState } from '@/components/ui/empty-state'
 import { Input } from '@/components/ui/input'
@@ -187,10 +188,7 @@ export function OverviewGroup({
 }) {
   const id = useId()
   return (
-    <section
-      aria-labelledby={id}
-      className={cn('overflow-clip rounded-lg border bg-card', className)}
-    >
+    <Card as="section" clip aria-labelledby={id} className={className}>
       <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 px-(--card-p) pt-3.5 pb-1.5">
         <h2 id={id} className="text-title2 text-fg">
           {name}
@@ -198,7 +196,7 @@ export function OverviewGroup({
         {context && <p className="min-w-0 truncate text-callout text-fg-subtle">{context}</p>}
       </div>
       <ul>{children}</ul>
-    </section>
+    </Card>
   )
 }
 
@@ -218,7 +216,7 @@ export const factText = (parts: FactPart[]) =>
 const toneClass: Record<FactTone, string> = {
   good: 'text-success',
   live: 'text-success',
-  attention: 'text-warning-subtle-fg dark:text-warning',
+  attention: 'text-warning-subtle-fg',
   broken: 'text-danger',
 }
 
@@ -475,11 +473,9 @@ export function Group({
 }) {
   return (
     <Section id={id} title={title} footnote={footer} actions={actions}>
-      <div
-        className={cn('overflow-clip rounded-lg border bg-card', danger && 'border-danger-border')}
-      >
+      <Card clip className={danger ? 'border-danger-border' : undefined}>
         {children}
-      </div>
+      </Card>
     </Section>
   )
 }
@@ -653,7 +649,7 @@ export function CollectionPage<V extends string = string>({
         {/* Children stay mounted while `empty` shows: the create dialogs live in them (portaled). */}
         <div hidden={!!empty}>
           <CollectionToolbar search={search} filter={filter} toolbar={toolbar} />
-          <div className="overflow-clip rounded-lg border bg-card">{children}</div>
+          <Card clip>{children}</Card>
           {footnote && <p className="mt-2 text-callout text-fg-muted">{footnote}</p>}
         </div>
       </SheetDock>

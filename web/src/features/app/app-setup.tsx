@@ -48,7 +48,7 @@ export function AppSetup({ site }: { site: Pick<Site, 'id' | 'tracking_host'> })
               target="_blank"
               rel="noopener noreferrer"
               aria-label={t('{name} on GitHub (opens in new tab)', { name: sdk.name })}
-              className="hit-area text-callout text-fg-muted underline decoration-border-input underline-offset-3 hover:text-fg hover:decoration-fg"
+              className="link hit-area text-callout text-fg-muted hover:text-fg"
             >
               {t('View on GitHub')} <span aria-hidden="true">↗</span>
             </a>

@@ -38,8 +38,9 @@ export function Tooltip({
           sideOffset={6}
           collisionPadding={8}
           className={cn(
-            'z-70 max-w-[280px] rounded-md bg-tooltip px-2 py-1.5 text-callout text-tooltip-fg',
-            'data-[state=delayed-open]:animate-fade-in data-[state=instant-open]:animate-fade-in',
+            'z-(--z-tooltip) max-w-70 origin-(--radix-tooltip-content-transform-origin) rounded-lg bg-tooltip px-2 py-1.5 text-callout text-tooltip-fg',
+            // The first tooltip fades in; once one is open the next appears instantly (no animation).
+            'data-[state=delayed-open]:animate-fade-in data-[state=closed]:animate-fade-out',
             className,
           )}
         >

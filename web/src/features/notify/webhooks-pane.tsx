@@ -221,7 +221,7 @@ function Webhooks({ site }: { site: Site }) {
                     <Link
                       to="/settings/$pane"
                       params={{ pane: 'channels' }}
-                      className="text-fg underline"
+                      className="link text-fg"
                     >
                       {t('Notification channels')}
                     </Link>
@@ -379,11 +379,7 @@ function WebhookEditor({
           {shown.channel ??
             tr('Signed webhooks, Slack and Teams. {link}', {
               link: (
-                <Link
-                  to="/settings/$pane"
-                  params={{ pane: 'channels' }}
-                  className="text-fg underline"
-                >
+                <Link to="/settings/$pane" params={{ pane: 'channels' }} className="link text-fg">
                   {t('Manage channels')}
                 </Link>
               ),

@@ -84,7 +84,7 @@ export function inline(s: string): React.ReactNode[] {
             href={href}
             target="_blank"
             rel="noopener noreferrer"
-            className="text-fg underline decoration-border-input underline-offset-3 hover:decoration-fg"
+            className="link text-fg"
           >
             {inline(label)}
           </a>

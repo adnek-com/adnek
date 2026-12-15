@@ -143,11 +143,7 @@ function FeaturesEditor({ site }: { site: Site }) {
             ? undefined
             : tr('Features marked “snippet” change the tracking code: {link} after a change.', {
                 link: (
-                  <Link
-                    to="/settings/$pane"
-                    params={{ pane: 'tracking' }}
-                    className="underline underline-offset-2"
-                  >
+                  <Link to="/settings/$pane" params={{ pane: 'tracking' }} className="link">
                     {t('copy it again')}
                   </Link>
                 ),

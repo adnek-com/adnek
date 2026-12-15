@@ -20,7 +20,7 @@ export function NotFound() {
           // UX-18: the shortcut as this platform writes it.
           keys: isMac ? '⌘K' : t('Ctrl K'),
           link: (
-            <Link to="/" className="font-medium text-fg underline underline-offset-[3px]">
+            <Link to="/" className="link text-fg">
               {t('Overview')}
             </Link>
           ),

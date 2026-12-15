@@ -39,8 +39,7 @@ import {
 } from './ecommerce-api'
 
 type Row = Record<string, unknown>
-const link =
-  'hit-area inline-flex items-center gap-1 rounded-sm text-body font-medium text-fg hover:underline'
+const link = 'link hit-area inline-flex items-center gap-1 text-body text-fg'
 
 /** KPI strip + trend, then cart to order and the top products. */
 export function SalesPage() {
@@ -469,7 +468,7 @@ export function OrdersPage() {
                   })}
                 </caption>
                 <thead className="bg-subtle">
-                  <tr className="text-headline font-semibold text-fg-muted">
+                  <tr className="text-headline text-fg-muted">
                     <th scope="col" className="h-8 px-3 text-left">
                       {t('Order')}
                     </th>

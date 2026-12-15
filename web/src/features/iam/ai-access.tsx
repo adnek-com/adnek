@@ -15,6 +15,7 @@ import {
 import { Badge } from '@/components/ui/badge'
 import { Banner } from '@/components/ui/banner'
 import { Button } from '@/components/ui/button'
+import { Card } from '@/components/ui/card'
 import { DataTable, type DataTableColumn } from '@/components/ui/data-table'
 import {
   Dialog,
@@ -819,7 +820,7 @@ export function AiAccessPane() {
           }
           footnote={t('The last 30 days of the audit log.')}
         >
-          <div className="overflow-clip rounded-lg border bg-card">
+          <Card clip>
             {events.isError ? (
               <EmptyState title={t('The activity couldn’t load.')}>
                 {errorText(events.error)}
@@ -850,7 +851,7 @@ export function AiAccessPane() {
                 ))}
               </ul>
             )}
-          </div>
+          </Card>
           {events.hasNextPage && (
             <Button
               className="mt-2"

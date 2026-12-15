@@ -53,11 +53,7 @@ function SiteLayout() {
         size="page"
         title={t('Website or app not found')}
         action={
-          <Link
-            to="/sites"
-            activeOptions={{ exact: true }}
-            className="font-medium text-fg underline underline-offset-[3px]"
-          >
+          <Link to="/sites" activeOptions={{ exact: true }} className="link text-fg">
             {scopeLabel(sites.data)}
           </Link>
         }

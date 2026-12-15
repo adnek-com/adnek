@@ -855,7 +855,7 @@ function Preview({ site, def }: { site: Site; def: Definition }) {
         )}
       </p>
       {r && !q.isError && (
-        <div className={q.isFetching ? 'opacity-60' : undefined}>
+        <div className="refetching" aria-busy={q.isFetching || undefined}>
           <FunnelBars result={r} unit={unit} siteName={siteName} compact />
         </div>
       )}

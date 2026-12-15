@@ -78,10 +78,8 @@ export function NavItem({
       <span
         data-value
         aria-hidden={description || loading ? true : undefined}
-        className={cn(
-          'flex min-w-0 justify-end gap-1 overflow-hidden pl-2 text-callout text-fg-muted tabular-nums transition-opacity duration-150 motion-reduce:duration-0',
-          dim && 'opacity-60',
-        )}
+        aria-busy={dim || undefined}
+        className="refetching flex min-w-0 justify-end gap-1 overflow-hidden pl-2 text-callout text-fg-muted tabular-nums"
       >
         {loading ? (
           // A zero-width space keeps the text baseline, so the row does not grow while loading.

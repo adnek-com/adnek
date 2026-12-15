@@ -4,8 +4,10 @@ import { useEffect, useId, useState } from 'react'
 import { useShell } from '@/components/layout/shell-context'
 import { Aside, FactList, FormPage, Group, Row } from '@/components/settings/page'
 import { Button } from '@/components/ui/button'
+import { Card } from '@/components/ui/card'
 import { SegmentedControl } from '@/components/ui/segmented-control'
 import { Select } from '@/components/ui/select'
+import { Switch } from '@/components/ui/switch'
 import { changeLanguage, useMe } from '@/features/iam/api'
 import { firstDayOfWeek } from '@/lib/calendar'
 import { countryName, formatDay, formatDayRange, formatRatio } from '@/lib/format'
@@ -59,9 +61,9 @@ export function PreferencesPane() {
       title={t('Preferences')}
       aside={
         <Aside title={t('Preview with your format')}>
-          <div className="rounded-lg border bg-card px-(--card-p) py-3">
+          <Card className="h-auto px-(--card-p) py-3">
             <FormatPreview />
-          </div>
+          </Card>
         </Aside>
       }
     >
@@ -226,11 +228,7 @@ function Language() {
           name: site.name,
           timezone: site.timezone || 'UTC',
           link: (
-            <Link
-              to="/settings/$pane"
-              params={{ pane: 'general' }}
-              className="text-fg underline decoration-border-input underline-offset-[3px] hover:decoration-fg"
-            >
+            <Link to="/settings/$pane" params={{ pane: 'general' }} className="link text-fg">
               {t('{name} › General', { name: site.name })}
             </Link>
           ),
@@ -316,11 +314,8 @@ function Keyboard({ announce }: { announce: (msg: string) => void }) {
             {t('Letters like d, f and g o. Shortcuts with Ctrl or ⌘ always work.')}
           </span>
         </span>
-        <input
+        <Switch
           id="single-keys"
-          type="checkbox"
-          role="switch"
-          aria-checked={on}
           checked={on}
           onChange={(e) => {
             setOn(e.target.checked)
@@ -329,7 +324,6 @@ function Keyboard({ announce }: { announce: (msg: string) => void }) {
               e.target.checked ? t('Single-key shortcuts on') : t('Single-key shortcuts off'),
             )
           }}
-          className="h-6 w-10 shrink-0 cursor-pointer appearance-none rounded-full border border-border-input bg-muted transition-colors duration-150 before:block before:size-5 before:translate-x-0 before:rounded-full before:bg-card before:shadow-xs before:transition-transform checked:border-primary checked:bg-primary checked:before:translate-x-4 motion-reduce:transition-none motion-reduce:before:transition-none"
         />
       </label>
       <Row label={t('All shortcuts')}>

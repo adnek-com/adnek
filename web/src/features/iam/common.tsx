@@ -10,6 +10,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
+import { Switch } from '@/components/ui/switch'
 import { formatRelativeTime } from '@/lib/format'
 import { t } from '@/lib/i18n'
 import { currentLocale } from '@/lib/locale'
@@ -27,7 +28,7 @@ export function RelTime({ iso, never = t('Never') }: { iso?: string | null; neve
   }).format(d)
   return (
     <time dateTime={iso} title={abs}>
-      {secs >= 0 ? formatRelativeTime(secs) : `until ${abs}`}
+      {secs >= 0 ? formatRelativeTime(secs) : t('until {abs}', { abs })}
     </time>
   )
 }
@@ -161,16 +162,12 @@ export function SwitchRow({
           </span>
         )}
       </span>
-      <input
+      <Switch
         id={id}
-        type="checkbox"
-        role="switch"
-        aria-checked={checked}
         aria-describedby={description ? `${id}-desc` : undefined}
         checked={checked}
         disabled={disabled}
         onChange={(e) => onChange(e.target.checked)}
-        className="h-6 w-10 shrink-0 cursor-pointer appearance-none rounded-full border border-border-input bg-muted transition-colors duration-150 before:block before:size-5 before:translate-x-0 before:rounded-full before:bg-card before:shadow-xs before:transition-transform checked:border-primary checked:bg-primary checked:before:translate-x-4 disabled:cursor-not-allowed disabled:opacity-50 motion-reduce:transition-none motion-reduce:before:transition-none"
       />
     </label>
   )
@@ -195,7 +192,7 @@ export function CheckRow({
   return (
     <label
       htmlFor={id}
-      className="flex min-h-11 cursor-pointer items-start gap-3 py-2 has-disabled:cursor-not-allowed has-disabled:opacity-60"
+      className="flex min-h-11 cursor-pointer items-start gap-3 py-2 has-disabled:cursor-not-allowed has-disabled:opacity-50"
     >
       <input
         id={id}

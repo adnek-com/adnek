@@ -71,7 +71,7 @@ function ExternalLink({ href, children }: { href: string; children: React.ReactN
       href={href}
       target="_blank"
       rel="noopener noreferrer"
-      className="hit-area text-body text-fg underline decoration-border-input underline-offset-[3px] hover:decoration-fg"
+      className="link hit-area text-body text-fg"
     >
       {children}
     </a>

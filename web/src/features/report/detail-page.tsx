@@ -76,7 +76,7 @@ export function DetailPage({
                 page: value,
               } as never
             }
-            className="hit-area inline-flex items-center gap-1.5 self-start rounded-sm text-body font-medium text-fg hover:underline"
+            className="link hit-area inline-flex items-center gap-1.5 self-start text-body text-fg"
           >
             <Split aria-hidden="true" className="size-4 text-fg-subtle" />
             {t('Transitions: where visitors came from and went next')}

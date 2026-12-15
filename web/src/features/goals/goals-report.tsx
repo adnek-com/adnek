@@ -37,8 +37,7 @@ export function formatMoney(v: number | undefined, currency: string): string {
   return money(v, currency)
 }
 
-const editLink =
-  'hit-area inline-flex items-center gap-1 rounded-sm text-body font-medium text-fg hover:underline'
+const editLink = 'link hit-area inline-flex items-center gap-1 text-body text-fg'
 
 /**
  * The Goals area (Conversions group): KPI strip + chart of all goals, then one row per goal. D9:

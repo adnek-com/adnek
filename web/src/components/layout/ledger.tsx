@@ -334,11 +334,7 @@ export function ReportIndex({
         {ix.error ? (
           <>
             {t('Figures unavailable.')}
-            <button
-              type="button"
-              onClick={ix.retry}
-              className="hit-area underline underline-offset-2 hover:text-fg"
-            >
+            <button type="button" onClick={ix.retry} className="link hit-area hover:text-fg">
               {t('Retry')}
             </button>
           </>

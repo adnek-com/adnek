@@ -389,11 +389,7 @@ function AboutSite({ site }: { site: Site }) {
           <span className="text-fg-muted">
             <Fact parts={trackingFact(site.last_event_at, now)} />
           </span>
-          <Link
-            to="/settings/$pane"
-            params={{ pane: 'tracking' }}
-            className="w-fit text-fg underline decoration-border-input underline-offset-[3px] hover:decoration-fg"
-          >
+          <Link to="/settings/$pane" params={{ pane: 'tracking' }} className="link w-fit text-fg">
             {t('Tracking & snippets')}
           </Link>
         </p>
