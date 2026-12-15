@@ -190,6 +190,9 @@ type Options struct {
 	// the requester as Agent. Errors wrapping approval.ErrStale: the change no longer plans (it is marked stale); other
 	// errors: the requester's restrictions rule it out now. nil: approving changes answers 503.
 	Replan func(ctx context.Context, run authz.Principal, c approval.Change) (approval.Change, error)
+	// LegacyServerProps reports whether the sites have events with the custom property key from before the collector
+	// accepted srv_ properties only with an ingest token (embed.go warns about them); nil: no warning.
+	LegacyServerProps func(ctx context.Context, orgID uint32, siteIDs []uint32, key string) (bool, error)
 }
 
 // activityTTL bounds how stale first/last event times in site listings may be.

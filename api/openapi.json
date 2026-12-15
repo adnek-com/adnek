@@ -10650,6 +10650,96 @@
         ],
         "type": "object"
       },
+      "SavedEmbedProfile": {
+        "additionalProperties": false,
+        "properties": {
+          "classes": {
+            "description": "Allowed data classes: aggregate (always) and commerce.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "created_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "created_by": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "enabled": {
+            "description": "Off: no token is minted and every token of the profile is refused at once.",
+            "type": "boolean"
+          },
+          "filter_dimension": {
+            "description": "The trusted dimension every query is filtered on, equal to the token's subject: props.srv_\u003ckey\u003e or visit_props.srv_\u003ckey\u003e (custom properties only a backend can send).",
+            "type": "string"
+          },
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "legacy_data": {
+            "description": "The filter property has events from before this adnek version accepted srv_ properties only with an ingest token, so some of those values may have been sent by browsers. Use a new key, or make sure that older data came from your backend. Checked when the sites or the filter dimension are saved.",
+            "type": "boolean"
+          },
+          "name": {
+            "description": "Shown in AI access and the audit log.",
+            "type": "string"
+          },
+          "org_id": {
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "quota_per_min": {
+            "description": "Tool calls per minute per subject, 1-600.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "site_ids": {
+            "description": "The websites and apps its tokens may read (1-100).",
+            "items": {
+              "format": "int32",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "tools": {
+            "description": "Allowed MCP tools: query, get_timeseries, get_anomalies.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "ttl_minutes": {
+            "description": "Lifetime of its tokens in minutes, 1-60.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "org_id",
+          "name",
+          "site_ids",
+          "filter_dimension",
+          "tools",
+          "classes",
+          "ttl_minutes",
+          "quota_per_min",
+          "enabled",
+          "created_at",
+          "updated_at"
+        ],
+        "type": "object"
+      },
       "SecondFactorInputBody": {
         "additionalProperties": false,
         "properties": {
@@ -19950,7 +20040,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/EmbedProfile"
+                  "$ref": "#/components/schemas/SavedEmbedProfile"
                 }
               }
             },
@@ -20019,7 +20109,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/EmbedProfile"
+                  "$ref": "#/components/schemas/SavedEmbedProfile"
                 }
               }
             },

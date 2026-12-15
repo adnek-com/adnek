@@ -210,10 +210,16 @@ type TokenResolver interface {
 // EmbedAuth verifies embed tokens: the signature (Key, derived from ADNEK_SECRET_KEY), the profile as it is now and
 // the minting token as it is now.
 type EmbedAuth struct {
-	Key      []byte
-	Profiles EmbedProfileStore
-	Tokens   TokenResolver
-	Now      func() time.Time // nil: time.Now
+	Key []byte
+	// PreviousKey (from ADNEK_SECRET_KEY_PREVIOUS) still verifies tokens until PreviousUntil, so the chat sessions open
+	// while ADNEK_SECRET_KEY is rotated keep working: replicas that mint with the old key, and tokens minted before,
+	// live at most EmbedMaxTTL. The bound is per process (start + EmbedMaxTTL), so a leaked old key stops working on its
+	// own an hour after the replicas run with the new one.
+	PreviousKey   []byte
+	PreviousUntil time.Time
+	Profiles      EmbedProfileStore
+	Tokens        TokenResolver
+	Now           func() time.Time // nil: time.Now
 }
 
 // EmbedSession is a verified embed token: the principal its calls run as, and its claims narrowed to the profile.
@@ -235,6 +241,9 @@ func (e *EmbedAuth) Verify(ctx context.Context, token string) (EmbedSession, err
 		now = e.Now()
 	}
 	c, err := ParseEmbed(e.Key, token, now)
+	if err != nil && len(e.PreviousKey) > 0 && now.Before(e.PreviousUntil) {
+		c, err = ParseEmbed(e.PreviousKey, token, now)
+	}
 	if err != nil {
 		return EmbedSession{}, err
 	}

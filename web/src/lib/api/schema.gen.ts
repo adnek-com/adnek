@@ -7334,6 +7334,42 @@ export interface components {
             ok: boolean;
             token_endpoint?: string;
         };
+        SavedEmbedProfile: {
+            /** @description Allowed data classes: aggregate (always) and commerce. */
+            classes: string[];
+            /** Format: date-time */
+            created_at: string;
+            /** Format: int64 */
+            created_by?: number;
+            /** @description Off: no token is minted and every token of the profile is refused at once. */
+            enabled: boolean;
+            /** @description The trusted dimension every query is filtered on, equal to the token's subject: props.srv_<key> or visit_props.srv_<key> (custom properties only a backend can send). */
+            filter_dimension: string;
+            /** Format: int64 */
+            id: number;
+            /** @description The filter property has events from before this adnek version accepted srv_ properties only with an ingest token, so some of those values may have been sent by browsers. Use a new key, or make sure that older data came from your backend. Checked when the sites or the filter dimension are saved. */
+            legacy_data?: boolean;
+            /** @description Shown in AI access and the audit log. */
+            name: string;
+            /** Format: int32 */
+            org_id: number;
+            /**
+             * Format: int64
+             * @description Tool calls per minute per subject, 1-600.
+             */
+            quota_per_min: number;
+            /** @description The websites and apps its tokens may read (1-100). */
+            site_ids: number[];
+            /** @description Allowed MCP tools: query, get_timeseries, get_anomalies. */
+            tools: string[];
+            /**
+             * Format: int64
+             * @description Lifetime of its tokens in minutes, 1-60.
+             */
+            ttl_minutes: number;
+            /** Format: date-time */
+            updated_at: string;
+        };
         SecondFactorInputBody: {
             attempt_token: string;
             code: string;
@@ -11997,7 +12033,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["EmbedProfile"];
+                    "application/json": components["schemas"]["SavedEmbedProfile"];
                 };
             };
             /** @description Error */
@@ -12033,7 +12069,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["EmbedProfile"];
+                    "application/json": components["schemas"]["SavedEmbedProfile"];
                 };
             };
             /** @description Error */

@@ -75,7 +75,7 @@ func mcpOptions(cfg config.Config, pg *postgres.DB, chread *clickhouse.DB, eng *
 		SiteParallel: cfg.QueryConcurrencyPerOrg, // get_org_state, get_digest: no more sites at once than the org's query slots
 		// write tools (MCP concept §4.2, §6.7): the internal API they dispatch into, client_ref, approvals
 		API: writeAPI(cfg, pg, eng, cat, lim, id, reg, log, version), Writes: pg, Approvals: pg, ConfirmKey: confirmKey(cfg),
-		Embed: &iam.EmbedAuth{Key: embedKey(cfg), Profiles: pg, Tokens: id.svc}, // /mcp/embed
+		Embed: embedAuth(cfg, pg, id.svc), // /mcp/embed
 	}, nil
 }
 
@@ -193,7 +193,33 @@ func embedKey(cfg config.Config) []byte {
 	if err != nil || key == nil {
 		return nil
 	}
+	return deriveEmbedKey(key)
+}
+
+func deriveEmbedKey(key []byte) []byte {
 	m := hmac.New(sha256.New, key)
 	m.Write([]byte("adnek embed token v1"))
 	return m.Sum(nil)
+}
+
+// embedAuth verifies the embed tokens of /mcp/embed: signed with embedKey, or for an hour after this process started
+// with the key derived from ADNEK_SECRET_KEY_PREVIOUS (tokens minted before a rotation live at most 60 minutes).
+func embedAuth(cfg config.Config, profiles iam.EmbedProfileStore, tokens iam.TokenResolver) *iam.EmbedAuth {
+	e := &iam.EmbedAuth{Key: embedKey(cfg), Profiles: profiles, Tokens: tokens}
+	if prev, err := cfg.PreviousKey(); err == nil && prev != nil {
+		e.PreviousKey, e.PreviousUntil = deriveEmbedKey(prev), time.Now().Add(iam.EmbedMaxTTL*time.Minute)
+	}
+	return e
+}
+
+// legacyServerProps reports whether the sites have events with the property key from before this database was
+// migrated to the release whose collector accepts srv_ properties only with an ingest token (api: embed profiles warn).
+func legacyServerProps(pg *postgres.DB, ch *clickhouse.DB) func(context.Context, uint32, []uint32, string) (bool, error) {
+	return func(ctx context.Context, orgID uint32, siteIDs []uint32, key string) (bool, error) {
+		since, err := pg.TrustedPropsSince(ctx)
+		if err != nil {
+			return false, err
+		}
+		return ch.HasPropBefore(ctx, orgID, siteIDs, key, since)
+	}
 }

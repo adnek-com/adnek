@@ -381,7 +381,8 @@ func Run(ctx context.Context, cfg config.Config, version string) error {
 				Bots: lim.Bots(eng.Bots), AITraffic: lim.AITraffic(eng.AITraffic),
 				Approvals: pg, Requesters: requesters{iam: id.svc, oauth: id.oauth}, // approvals.go
 				EmbedProfiles: pg, EmbedKey: embedKey(cfg), // embed profiles and tokens (mcp.go)
-				Replan: replanner(cfg, pg, eng, cat, lim, id, reg, log, version),
+				Replan:            replanner(cfg, pg, eng, cat, lim, id, reg, log, version),
+				LegacyServerProps: legacyServerProps(pg, chread),
 			})
 			if err := id.bootstrap(authz.System(ctx), cfg, log); err != nil {
 				return err

@@ -169,4 +169,22 @@ func TestEmbedVerify(t *testing.T) {
 		}
 		profiles[7], revoked, cur = p, false, minter
 	}
+
+	// Key rotation: after ADNEK_SECRET_KEY changes, tokens of the previous key verify until PreviousUntil only.
+	rotated := *e
+	rotated.Key, rotated.PreviousKey, rotated.PreviousUntil = []byte("new"), key, now.Add(time.Minute)
+	if _, err := rotated.Verify(t.Context(), tok); err != nil {
+		t.Errorf("previous key within its window: %v", err)
+	}
+	newTok, _, _ := MintEmbed([]byte("new"), p, 10, "c-42", now)
+	if _, err := rotated.Verify(t.Context(), newTok); err != nil {
+		t.Errorf("new key: %v", err)
+	}
+	rotated.PreviousUntil = now
+	if _, err := rotated.Verify(t.Context(), tok); !errors.Is(err, ErrUnauthenticated) {
+		t.Errorf("previous key after its window: %v", err)
+	}
+	if _, err := e.Verify(t.Context(), newTok); !errors.Is(err, ErrUnauthenticated) {
+		t.Errorf("new key on a replica without it: %v", err)
+	}
 }

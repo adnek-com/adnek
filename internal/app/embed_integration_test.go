@@ -123,9 +123,25 @@ func TestEmbedEndToEnd(t *testing.T) {
 	}
 	profile := s.must(http.StatusCreated, s.do(c, http.MethodPost, pp, good))
 	pid := profile.num("id")
-	if profile.num("ttl_minutes") != 15 || !strings.Contains(profile.raw, `"classes":["aggregate"]`) {
+	if profile.num("ttl_minutes") != 15 || !strings.Contains(profile.raw, `"classes":["aggregate"]`) || strings.Contains(profile.raw, "legacy_data") {
 		t.Errorf("profile defaults: %s", profile.raw)
 	}
+	// srv_customer_id data from before the trusted-prefix rule (the migration that brought it moved past the events)
+	// may come from browsers: saving the sites or the dimension says so; disabling does not check.
+	if _, err := s.db.Pool.Exec(s.ctx, `UPDATE goose_db_version SET tstamp = tstamp + interval '1 day' WHERE version_id = 116`); err != nil {
+		t.Fatal(err)
+	}
+	pp1 := fmt.Sprintf("%s/%d", pp, profile.num("id"))
+	if r := s.must(http.StatusOK, s.do(c, http.MethodPatch, pp1, map[string]any{"site_ids": []uint32{site.ID}})); !strings.Contains(r.raw, `"legacy_data":true`) {
+		t.Errorf("legacy srv_ data: %s", r.raw)
+	}
+	if r := s.must(http.StatusOK, s.do(c, http.MethodPatch, pp1, map[string]any{"filter_dimension": "props.srv_unused"})); strings.Contains(r.raw, "legacy_data") {
+		t.Errorf("legacy data of an unused key: %s", r.raw)
+	}
+	if _, err := s.db.Pool.Exec(s.ctx, `UPDATE goose_db_version SET tstamp = tstamp - interval '1 day' WHERE version_id = 116`); err != nil {
+		t.Fatal(err)
+	}
+	s.must(http.StatusOK, s.do(c, http.MethodPatch, pp1, map[string]any{"filter_dimension": "props.srv_customer_id"}))
 	pidB := s.must(http.StatusCreated, s.do(cB, http.MethodPost, fmt.Sprintf("/api/v1/orgs/%d/embed-profiles", orgB.ID),
 		map[string]any{"name": "B", "site_ids": []uint32{siteB.ID}, "filter_dimension": "props.srv_customer_id"})).num("id")
 	if r := s.do(cB, http.MethodGet, pp, nil); r.code < 400 || strings.Contains(r.raw, "Customers") {

@@ -4,9 +4,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/danielgtaylor/huma/v2"
@@ -98,7 +100,13 @@ type UpdateEmbedProfileInput struct {
 
 // EmbedProfileOutput is the response of createEmbedProfile and updateEmbedProfile.
 type EmbedProfileOutput struct {
-	Body iam.EmbedProfile
+	Body SavedEmbedProfile
+}
+
+// SavedEmbedProfile is a saved embed profile and what to know about the data of its filter property.
+type SavedEmbedProfile struct {
+	iam.EmbedProfile
+	LegacyData bool `json:"legacy_data,omitempty" doc:"The filter property has events from before this adnek version accepted srv_ properties only with an ingest token, so some of those values may have been sent by browsers. Use a new key, or make sure that older data came from your backend. Checked when the sites or the filter dimension are saved."`
 }
 
 // MintEmbedTokenInput is the request of mintEmbedToken: the profile and the subject, nothing else.
@@ -173,7 +181,7 @@ func registerEmbed(api huma.API, h *handlers) {
 		}
 		h.audit(ctx, audit.Event{OrgID: in.OrgID, Action: "embed_profile.created", TargetType: "embed_profile",
 			TargetID: strconv.FormatInt(prof.ID, 10), Details: embedDetails(prof)})
-		return &EmbedProfileOutput{Body: prof}, nil
+		return &EmbedProfileOutput{Body: h.savedEmbedProfile(ctx, prof, true)}, nil
 	})
 
 	huma.Register(api, op(huma.Operation{
@@ -210,7 +218,7 @@ func registerEmbed(api huma.API, h *handlers) {
 		}
 		h.audit(ctx, audit.Event{OrgID: in.OrgID, Action: "embed_profile.changed", TargetType: "embed_profile",
 			TargetID: strconv.FormatInt(prof.ID, 10), Details: embedDetails(prof)})
-		return &EmbedProfileOutput{Body: prof}, nil
+		return &EmbedProfileOutput{Body: h.savedEmbedProfile(ctx, prof, b.SiteIDs != nil || b.FilterDimension != nil)}, nil
 	})
 
 	huma.Register(api, op(huma.Operation{
@@ -302,4 +310,20 @@ func (h *handlers) checkEmbedProfile(ctx context.Context, p authz.Principal, pro
 func embedDetails(p iam.EmbedProfile) map[string]any {
 	return map[string]any{"name": p.Name, "site_ids": p.SiteIDs, "filter_dimension": p.FilterDimension, "tools": p.Tools,
 		"classes": p.Classes, "ttl_minutes": p.TTLMinutes, "quota_per_min": p.QuotaPerMin, "enabled": p.Enabled}
+}
+
+// savedEmbedProfile is the response of a saved profile; with check it tells whether the filter property has data from
+// before the collector trusted srv_ properties (Options.LegacyServerProps). A failed check is logged, not reported.
+func (h *handlers) savedEmbedProfile(ctx context.Context, p iam.EmbedProfile, check bool) SavedEmbedProfile {
+	out := SavedEmbedProfile{EmbedProfile: p}
+	if !check || h.o.LegacyServerProps == nil {
+		return out
+	}
+	_, key, _ := strings.Cut(p.FilterDimension, ".") // props.srv_x and visit_props.srv_x both read the events' props
+	legacy, err := h.o.LegacyServerProps(ctx, p.OrgID, p.SiteIDs, key)
+	if err != nil {
+		slog.WarnContext(ctx, "embed profile: legacy srv_ data", "err", err)
+	}
+	out.LegacyData = legacy
+	return out
 }

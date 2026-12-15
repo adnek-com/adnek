@@ -455,6 +455,22 @@ describe('Embed profiles', () => {
     )
   })
 
+  it('warns after saving when the srv_ key has data from before the trusted rule', async () => {
+    vi.mocked(api.createEmbedProfile).mockResolvedValue({ ...profile, legacy_data: true })
+    renderUI(<AiAccessPane />, seed([]))
+    const user = userEvent.setup()
+    await user.click(await screen.findByRole('button', { name: 'New embed profile' }))
+    const dialog = await screen.findByRole('dialog', { name: 'New embed profile' })
+    await user.type(within(dialog).getByRole('textbox', { name: 'Name' }), 'Portal')
+    await user.click(within(dialog).getByRole('checkbox', { name: 'Shop' }))
+    await user.type(within(dialog).getByRole('textbox', { name: 'Property key' }), 'customer')
+    await user.click(within(dialog).getByRole('button', { name: 'Create profile' }))
+    const saved = await screen.findByRole('dialog', { name: 'Profile saved' })
+    expect(within(saved).getByText(/carry srv_customer from before/)).toBeInTheDocument()
+    await user.click(within(saved).getByRole('button', { name: 'Done' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+  })
+
   it('disables a profile with exactly {enabled: false}', async () => {
     vi.mocked(api.updateEmbedProfile).mockResolvedValue({ ...profile, enabled: false })
     renderUI(<AiAccessPane />, seed([profile]))

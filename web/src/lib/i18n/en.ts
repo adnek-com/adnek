@@ -4562,6 +4562,9 @@ export const en = {
     'Your backend can mint tokens with it again. You’ll confirm it’s you first.',
   'Your backend can’t mint tokens with it any more, and its tokens stop working on their next call. You can enable it again.':
     'Your backend can’t mint tokens with it any more, and its tokens stop working on their next call. You can enable it again.',
+  'Profile saved': 'Profile saved',
+  'Some events of these websites and apps carry srv_{key} from before adnek accepted srv_ properties only from your backend. Visitors may have set those older values, so a user could see data that isn’t theirs. Use a new key, or make sure that data came from your backend.':
+    'Some events of these websites and apps carry srv_{key} from before adnek accepted srv_ properties only from your backend. Visitors may have set those older values, so a user could see data that isn’t theirs. Use a new key, or make sure that data came from your backend.',
   'Skips confirmations': 'Skips confirmations',
   'Require confirmations…': 'Require confirmations…',
   'Skip confirmations…': 'Skip confirmations…',

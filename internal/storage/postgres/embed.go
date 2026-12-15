@@ -3,6 +3,7 @@ package postgres
 import (
 	"context"
 	"errors"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 
@@ -98,4 +99,13 @@ func (db *DB) UpdateEmbedProfile(ctx context.Context, p iam.EmbedProfile) (iam.E
 	filter_dimension = $5, tools = $6, classes = $7, ttl_minutes = $8, quota_per_min = $9, enabled = $10, updated_at = now()
 WHERE org_id = $1 AND id = $2 RETURNING `+embedCols,
 		oid, p.ID, p.Name, int32s(p.SiteIDs), p.FilterDimension, p.Tools, p.Classes, p.TTLMinutes, p.QuotaPerMin, p.Enabled))
+}
+
+// TrustedPropsSince is when this database was migrated to 00116_embed_profiles: from then on the collector accepts
+// srv_ properties only with an ingest token, so events before it may carry ones a browser sent (iam.TrustedDimension).
+func (db *DB) TrustedPropsSince(ctx context.Context) (time.Time, error) {
+	var at time.Time // goose's own table, outside row-level security
+	err := db.Pool.QueryRow(authz.WithTenant(ctx, authz.AllOrgs),
+		`SELECT min(tstamp)::timestamptz FROM goose_db_version WHERE version_id = 116 AND is_applied`).Scan(&at)
+	return at, err
 }

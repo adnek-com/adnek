@@ -75,6 +75,8 @@ export function EmbedProfileDialog({
   const [tried, setTried] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string>()
+  // Saved, but the property has data from before adnek trusted srv_ properties: say so before closing.
+  const [legacy, setLegacy] = useState(false)
 
   const inRange = (v: string, max: number) => /^\d+$/.test(v) && Number(v) >= 1 && Number(v) <= max
   const errors = {
@@ -113,16 +115,40 @@ export function EmbedProfileDialog({
     setBusy(true)
     setError(undefined)
     try {
-      await (profile
+      const saved = await (profile
         ? updateEmbedProfile(org.id, profile.id, body)
         : createEmbedProfile(org.id, body))
-      onClose(true)
+      if (saved.legacy_data) setLegacy(true)
+      else onClose(true)
     } catch (err) {
       setError(errorText(err))
     } finally {
       setBusy(false)
     }
   }
+
+  if (legacy)
+    return (
+      <Dialog open onOpenChange={(o) => !o && onClose(true)}>
+        <DialogContent size="md">
+          <DialogHeader>
+            <DialogTitle>{t('Profile saved')}</DialogTitle>
+            <DialogDescription>{name.trim()}</DialogDescription>
+          </DialogHeader>
+          <Banner tone="warning">
+            {t(
+              'Some events of these websites and apps carry srv_{key} from before adnek accepted srv_ properties only from your backend. Visitors may have set those older values, so a user could see data that isn’t theirs. Use a new key, or make sure that data came from your backend.',
+              { key },
+            )}
+          </Banner>
+          <DialogFooter>
+            <Button variant="primary" onClick={() => onClose(true)}>
+              {t('Done')}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    )
 
   return (
     <Dialog open onOpenChange={(o) => !o && onClose(false)}>
