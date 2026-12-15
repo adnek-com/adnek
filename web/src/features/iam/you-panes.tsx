@@ -294,10 +294,7 @@ function ProfileForm({ me }: { me: Me }) {
       banner={error && <Banner tone="danger">{error}</Banner>}
       aside={<ProfileAside user={user} />}
     >
-      <Group
-        title={t('Profile')}
-        footer={t('Your name is shown to members of your organizations.')}
-      >
+      <Group title={t('Profile')}>
         <Row label={t('Name')} htmlFor={`${id}-name`}>
           <Input
             id={`${id}-name`}
@@ -322,7 +319,7 @@ function ProfileForm({ me }: { me: Me }) {
           label={t('Email')}
           description={
             user.email_verified
-              ? t('You sign in with this address. To change it, ask an administrator.')
+              ? t('To change it, ask an administrator.')
               : t('Confirm it to join other organizations.')
           }
         >
@@ -350,7 +347,7 @@ function ProfileForm({ me }: { me: Me }) {
         </Row>
         <Row
           label={t('Language')}
-          description={t('Also in Preferences. Emails use it too.')}
+          description={t('Also the language of your emails.')}
           htmlFor={`${id}-lang`}
         >
           <Select
@@ -1508,9 +1505,7 @@ export function useSiteText() {
 
 // ── API tokens (T3) ──────────────────────────────────────────────────────────────────────────
 
-const TOKENS_LEDE = t(
-  'Personal tokens act as you, with the scopes you choose. Use service accounts for CI and agents.',
-)
+const TOKENS_LEDE = t('Tokens act as you. For CI and agents, use a service account.')
 
 export function TokensPane() {
   const { me, ok, pending } = useSessionUser()
@@ -1613,9 +1608,6 @@ function Tokens({ me }: { me: Me }) {
         tokens.data.length === 0 && <EmptyState size="page" title={t('No tokens yet.')} />
       }
       action={create}
-      footnote={t(
-        'A token never has more access than your role. Removing you from an organization revokes your tokens there.',
-      )}
     >
       <div ref={rows.root}>
         <DataTable
@@ -1686,9 +1678,7 @@ function Tokens({ me }: { me: Me }) {
 
 // ── Connected apps (T3, OAuth grants) ────────────────────────────────────────────────────────
 
-const APPS_LEDE = t(
-  'Apps you approved to use adnek on your behalf, for example AI assistants over MCP.',
-)
+const APPS_LEDE = t('Apps you allowed to act as you, such as AI assistants.')
 
 export function AppsPane() {
   const { me, ok, pending } = useSessionUser()
@@ -1791,11 +1781,7 @@ function Apps({ me }: { me: Me }) {
     },
   ]
   return (
-    <CollectionPage
-      title={t('Connected apps')}
-      lede={APPS_LEDE}
-      footnote={t('Disconnecting takes effect on the app’s next request.')}
-    >
+    <CollectionPage title={t('Connected apps')} lede={APPS_LEDE}>
       <div ref={rows.root}>
         <DataTable
           caption={t('Connected apps')}

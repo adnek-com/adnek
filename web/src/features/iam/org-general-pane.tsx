@@ -191,11 +191,6 @@ function AboutOrg({ org }: { org: MeOrg }) {
           { label: t('Websites and apps'), value: sites ? sites.length : '–' },
         ]}
       />
-      <p className="text-callout text-fg-muted">
-        {t(
-          'Websites, apps, members, service accounts and tokens belong to one organization. Owners and admins can rename it; only owners can delete it.',
-        )}
-      </p>
     </Aside>
   )
 }

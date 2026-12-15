@@ -46,7 +46,7 @@ export function PresetPicker({
         ))}
       </div>
       <p id={`${id}-help`} className="text-callout text-fg-muted">
-        {t('Sets the features to start with. Change them later in Settings › Features.')}
+        {t('Sets the starting features; you can change them later.')}
       </p>
     </fieldset>
   )
@@ -69,9 +69,7 @@ export function LargerWebsiteQuestion({
     {
       value: true,
       label: t('Yes, it is one of several hosts of a brand'),
-      description: t(
-        'For example www, app and shop under one domain. After adding, the setup checklist shows the allowed hosts, tracking host and consent across them.',
-      ),
+      description: t('For example www, app and shop under one domain.'),
     },
   ]
   return (

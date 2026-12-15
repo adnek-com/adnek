@@ -503,7 +503,7 @@ function SiteStep({
         helper={
           host && host !== form.domain.trim()
             ? t('Saved as {host}', { host })
-            : t('Where the website runs, e.g. shop.example.com. Pasting a URL works too.')
+            : t('Pasting a URL works too.')
         }
         error={shown.domain}
       >
@@ -519,11 +519,7 @@ function SiteStep({
           autoFocus
         />
       </Field>
-      <Field
-        label={t('Name')}
-        helper={t('Shown in the switcher and in reports.')}
-        error={shown.name}
-      >
+      <Field label={t('Name')} error={shown.name}>
         <Input value={form.name} onChange={(e) => set({ name: e.target.value })} maxLength={100} />
       </Field>
       <Field
@@ -540,11 +536,7 @@ function SiteStep({
           emptyText={t('No time zone matches')}
         />
       </Field>
-      <Field
-        label={t('Currency')}
-        helper={t('For revenue values of goals and events.')}
-        error={shown.currency}
-      >
+      <Field label={t('Currency')} error={shown.currency}>
         <Combobox
           label={t('Currency')}
           value={form.currency}

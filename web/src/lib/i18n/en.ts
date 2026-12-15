@@ -236,16 +236,11 @@ export const en = {
   'API tokens': 'API tokens',
   'Connected apps': 'Connected apps',
   Preferences: 'Preferences',
-  'Applies to this browser right away.': 'Applies to this browser right away.',
   'Preview with your format': 'Preview with your format',
-  'Motion and contrast follow your system settings.':
-    'Motion and contrast follow your system settings.',
   Theme: 'Theme',
   'Theme: {label}': 'Theme: {label}',
   Appearance: 'Appearance',
   Density: 'Density',
-  'Compact fits more table rows. Touch screens always keep 44 px targets.':
-    'Compact fits more table rows. Touch screens always keep 44 px targets.',
   Comfortable: 'Comfortable',
   Compact: 'Compact',
   'Language & region': 'Language & region',
@@ -566,18 +561,16 @@ export const en = {
   Target: 'Target',
   Result: 'Result',
   'IP address': 'IP address',
-  'Security-relevant events of every organization on this instance, plus setup, command-line and instance-admin actions, newest first. Opening this log is recorded.':
-    'Security-relevant events of every organization on this instance, plus setup, command-line and instance-admin actions, newest first. Opening this log is recorded.',
-  'Security-relevant changes and sign-in events in {name}, newest first.':
-    'Security-relevant changes and sign-in events in {name}, newest first.',
+  'Events of every organization on this instance. Opening this log is recorded.':
+    'Events of every organization on this instance. Opening this log is recorded.',
   'Export CSV': 'Export CSV',
   'Find an actor': 'Find an actor',
   'Find an organization…': 'Find an organization…',
   'All organizations': 'All organizations',
   'Time range': 'Time range',
   'Failures only': 'Failures only',
-  'IP addresses are shortened to their network after 30 days. Export CSV uses the same filters (up to 10,000 events).':
-    'IP addresses are shortened to their network after 30 days. Export CSV uses the same filters (up to 10,000 events).',
+  'IP addresses are shortened to their network after 30 days.':
+    'IP addresses are shortened to their network after 30 days.',
   'Audit log events, newest first': 'Audit log events, newest first',
   'No events match these filters': 'No events match these filters',
   'Try a longer time range or clear the filters.': 'Try a longer time range or clear the filters.',
@@ -761,8 +754,6 @@ export const en = {
   'Deleted websites and apps stay here for 30 days, then they and their data are deleted for good. Their events are dropped meanwhile.':
     'Deleted websites and apps stay here for 30 days, then they and their data are deleted for good. Their events are dropped meanwhile.',
   'Your role': 'Your role',
-  'Websites, apps, members, service accounts and tokens belong to one organization. Owners and admins can rename it; only owners can delete it.':
-    'Websites, apps, members, service accounts and tokens belong to one organization. Owners and admins can rename it; only owners can delete it.',
   'Delete organization': 'Delete organization',
   'Deletes {name} with all its websites, apps, collected data, members’ access and tokens.':
     'Deletes {name} with all its websites, apps, collected data, members’ access and tokens.',
@@ -814,13 +805,13 @@ export const en = {
   'Leave organization…': 'Leave organization…',
   'Remove…': 'Remove…',
   'Invite people': 'Invite people',
-  'People in {name} and what they can see. Roles apply to every website and app unless access is limited to single ones.':
-    'People in {name} and what they can see. Roles apply to every website and app unless access is limited to single ones.',
+  'Roles apply to every website and app unless access is limited to single ones.':
+    'Roles apply to every website and app unless access is limited to single ones.',
   'Find a person': 'Find a person',
   All: 'All',
   Active: 'Active',
-  'Role changes apply immediately and can be undone for 10 seconds. Disabling or removing a person signs them out everywhere.':
-    'Role changes apply immediately and can be undone for 10 seconds. Disabling or removing a person signs them out everywhere.',
+  'Disabling or removing a person signs them out everywhere.':
+    'Disabling or removing a person signs them out everywhere.',
   'Members of {name}': 'Members of {name}',
   'Couldn’t load members. {errorText}': 'Couldn’t load members. {errorText}',
   'No open invitations.': 'No open invitations.',
@@ -952,12 +943,10 @@ export const en = {
     'Couldn’t load the security policies. {errorText}',
   'Enter a whole number from {min} to {max}.': 'Enter a whole number from {min} to {max}.',
   'AI and MCP': 'AI and MCP',
-  'Rules for everyone in {name}. Changes apply to each member’s next request.':
-    'Rules for everyone in {name}. Changes apply to each member’s next request.',
+  'Changes apply to each member’s next request.': 'Changes apply to each member’s next request.',
   'Who is affected': 'Who is affected',
   'With 2-step verification': 'With 2-step verification',
   'Without 2-step verification': 'Without 2-step verification',
-  'Every member has 2-step verification.': 'Every member has 2-step verification.',
   'See members': 'See members',
   'Require 2-step verification': 'Require 2-step verification',
   'Members need a passkey or an authenticator app. Their API tokens stop working until they set one up.':
@@ -971,11 +960,8 @@ export const en = {
   'Even when active.': 'Even when active.',
   hours: 'hours',
   'Longest token lifetime': 'Longest token lifetime',
-  'New tokens can’t be valid for longer.': 'New tokens can’t be valid for longer.',
   days: 'days',
   'Allow tokens that never expire': 'Allow tokens that never expire',
-  'Off is safer: expiring tokens limit the damage of a leak.':
-    'Off is safer: expiring tokens limit the damage of a leak.',
   'Allow MCP connections': 'Allow MCP connections',
   'AI assistants like Claude can connect, with a member’s consent or an API token. Off: no MCP access at all.':
     'AI assistants like Claude can connect, with a member’s consent or an API token. Off: no MCP access at all.',
@@ -1120,17 +1106,14 @@ export const en = {
     'The website you want to measure. adnek counts visits without cookies.',
   Domain: 'Domain',
   'Saved as {host}': 'Saved as {host}',
-  'Where the website runs, e.g. shop.example.com. Pasting a URL works too.':
-    'Where the website runs, e.g. shop.example.com. Pasting a URL works too.',
+  'Pasting a URL works too.': 'Pasting a URL works too.',
   'e.g. shop.example.com': 'e.g. shop.example.com',
-  'Shown in the switcher and in reports.': 'Shown in the switcher and in reports.',
   'Time zone': 'Time zone',
   'Days in reports start at midnight in this zone.':
     'Days in reports start at midnight in this zone.',
   'Find a time zone…': 'Find a time zone…',
   'No time zone matches': 'No time zone matches',
   Currency: 'Currency',
-  'For revenue values of goals and events.': 'For revenue values of goals and events.',
   'Find a currency…': 'Find a currency…',
   'No currency matches': 'No currency matches',
   'Skip, add a website or app later': 'Skip, add a website or app later',
@@ -1171,10 +1154,7 @@ export const en = {
   'Password + app code': 'Password + app code',
   'Enter your name.': 'Enter your name.',
   'Link sent to {email}': 'Link sent to {email}',
-  'Your name is shown to members of your organizations.':
-    'Your name is shown to members of your organizations.',
-  'You sign in with this address. To change it, ask an administrator.':
-    'You sign in with this address. To change it, ask an administrator.',
+  'To change it, ask an administrator.': 'To change it, ask an administrator.',
   'Confirm it to join other organizations.': 'Confirm it to join other organizations.',
   Verified: 'Verified',
   'Link sent': 'Link sent',
@@ -1304,21 +1284,17 @@ export const en = {
     'You get 10 new codes. Your current codes stop working right away.',
   'Regenerate codes': 'Regenerate codes',
   'Expires in': 'Expires in',
-  'Personal tokens act as you, with the scopes you choose. Use service accounts for CI and agents.':
-    'Personal tokens act as you, with the scopes you choose. Use service accounts for CI and agents.',
+  'Tokens act as you. For CI and agents, use a service account.':
+    'Tokens act as you. For CI and agents, use a service account.',
   'Managing API tokens': 'Managing API tokens',
   Scopes: 'Scopes',
-  'A token never has more access than your role. Removing you from an organization revokes your tokens there.':
-    'A token never has more access than your role. Removing you from an organization revokes your tokens there.',
   'Personal API tokens': 'Personal API tokens',
   'Create a personal token': 'Create a personal token',
-  'Apps you approved to use adnek on your behalf, for example AI assistants over MCP.':
-    'Apps you approved to use adnek on your behalf, for example AI assistants over MCP.',
+  'Apps you allowed to act as you, such as AI assistants.':
+    'Apps you allowed to act as you, such as AI assistants.',
   'Managing connected apps': 'Managing connected apps',
   'Unverified app': 'Unverified app',
   'All your websites and apps': 'All your websites and apps',
-  'Disconnecting takes effect on the app’s next request.':
-    'Disconnecting takes effect on the app’s next request.',
   'Disconnect…': 'Disconnect…',
   'No connected apps.': 'No connected apps.',
   'When an MCP client like Claude asks for access, it appears here.':
@@ -1330,16 +1306,10 @@ export const en = {
   'Add website': 'Add website',
   'Install the snippet to start counting.': 'Install the snippet to start counting.',
   'Add your first website': 'Add your first website',
-  'adnek counts visits without cookies. Add the website you want to measure; the next step gives you the snippet for its pages.':
-    'adnek counts visits without cookies. Add the website you want to measure; the next step gives you the snippet for its pages.',
   '{host} is already in this organization.': '{host} is already in this organization.',
   'What happens next': 'What happens next',
   "You get a one-line snippet for the website's pages. Add it once, before the closing":
     "You get a one-line snippet for the website's pages. Add it once, before the closing",
-  "The website's Overview waits for the first pageview and confirms it within seconds.":
-    "The website's Overview waits for the first pageview and confirms it within seconds.",
-  'You can change the name, time zone and currency later in Settings › General, and the features in Settings › Features.':
-    'You can change the name, time zone and currency later in Settings › General, and the features in Settings › Features.',
   "The list of websites and apps couldn't load.": "The list of websites and apps couldn't load.",
   'All websites and apps, visitors in the selected period':
     'All websites and apps, visitors in the selected period',
@@ -1450,8 +1420,8 @@ export const en = {
   '{total} visits': '{total} visits',
   'Own websites · {ownShare}': 'Own websites · {ownShare}',
   'External sources': 'External sources',
-  'Sets the features to start with. Change them later in Settings › Features.':
-    'Sets the features to start with. Change them later in Settings › Features.',
+  'Sets the starting features; you can change them later.':
+    'Sets the starting features; you can change them later.',
   '{host} added to {name}': '{host} added to {name}',
   "Add {name}'s snippet to the pages on {host}.": "Add {name}'s snippet to the pages on {host}.",
   'Couldn’t add the host': 'Couldn’t add the host',
@@ -3185,10 +3155,9 @@ export const en = {
   'Online shop': 'Online shop',
   'Adds ecommerce, funnels and Web Vitals.': 'Adds ecommerce, funnels and Web Vitals.',
   'Web app or SaaS': 'Web app or SaaS',
-  'Adds funnels, Web Vitals and errors. User IDs need “Keep user IDs” in Privacy, a server key and consent.':
-    'Adds funnels, Web Vitals and errors. User IDs need “Keep user IDs” in Privacy, a server key and consent.',
+  'Adds funnels, Web Vitals and errors.': 'Adds funnels, Web Vitals and errors.',
   'Landing pages': 'Landing pages',
-  'Adds funnels; sources come first.': 'Adds funnels; sources come first.',
+  'Adds funnels.': 'Adds funnels.',
   'Website or app not found': 'Website or app not found',
   'Not allowed': 'Not allowed',
   '⌘K / Ctrl K': '⌘K / Ctrl K',
@@ -3337,12 +3306,6 @@ export const en = {
     one: '{count} agent suspended – no supervisor',
     other: '{count} agents suspended – no supervisor',
   },
-  '{count} members without 2-step verification would have to set it up at next sign-in when it is required.':
-    {
-      one: '{count} member without 2-step verification would have to set it up at next sign-in when it is required.',
-      other:
-        '{count} members without 2-step verification would have to set it up at next sign-in when it is required.',
-    },
   'Name the token, e.g. “CI deploys”.': 'Name the token, e.g. “CI deploys”.',
   'visitor data': 'visitor data',
   '2-step': '2-step',
@@ -3416,11 +3379,9 @@ export const en = {
   'up {n} percent': 'up {n} percent',
   'down {n} percent': 'down {n} percent',
   // added
-  'Also in Preferences. Emails use it too.': 'Also in Preferences. Emails use it too.',
   'Times follow the time zone of each website or app. {name} uses {timezone} ({link}).':
     'Times follow the time zone of each website or app. {name} uses {timezone} ({link}).',
   'Also the language of your emails.': 'Also the language of your emails.',
-  'Numbers, dates and the first day of the week.': 'Numbers, dates and the first day of the week.',
   'starts {dayName}': 'starts {dayName}',
   // added
   'by {dimensions}': 'by {dimensions}',
@@ -3441,13 +3402,7 @@ export const en = {
   'Send {order} on your thank-you page and {cart} when the cart changes.':
     'Send {order} on your thank-you page and {cart} when the cart changes.',
   // added
-  'Follows your system. Currently dark, because your operating system uses dark mode.':
-    'Follows your system. Currently dark, because your operating system uses dark mode.',
-  'Follows your system. Currently light, because your operating system uses light mode.':
-    'Follows your system. Currently light, because your operating system uses light mode.',
   // added
-  'Always dark, whatever your system uses.': 'Always dark, whatever your system uses.',
-  'Always light, whatever your system uses.': 'Always light, whatever your system uses.',
   // added
   'No archived goals': 'No archived goals',
   'No active goals': 'No active goals',
@@ -3532,8 +3487,8 @@ export const en = {
   'Engaged|visit': 'Engaged',
   'Bounced|visit': 'Bounced',
   'Busiest: {day} {hour} · times in {timezone}': 'Busiest: {day} {hour} · times in {timezone}',
-  "You get a one-line snippet for the website's pages. Add it once, before the closing {tag}.":
-    "You get a one-line snippet for the website's pages. Add it once, before the closing {tag}.",
+  "You get a one-line snippet for the website's pages. The first pageview shows up within seconds.":
+    "You get a one-line snippet for the website's pages. The first pageview shows up within seconds.",
   'Add this snippet to the {head} of every page on {domain}. Cookieless by default. Check with your data protection officer whether your setup needs consent.':
     'Add this snippet to the {head} of every page on {domain}. Cookieless by default. Check with your data protection officer whether your setup needs consent.',
   "Performance is on, but the snippet on {domain} doesn't send Web Vitals yet. Copy the current snippet from {link} and replace the old one: each page load then reports its loading, responsiveness and layout stability.":
@@ -3618,8 +3573,8 @@ export const en = {
   'Start it in {file} before {call}. Without consent, no ID stays on the device.':
     'Start it in {file} before {call}. Without consent, no ID stays on the device.',
   'Copy setup code': 'Copy setup code',
-  'Packages for native Android, iOS and React Native are coming soon.':
-    'Packages for native Android, iOS and React Native are coming soon.',
+  'SDKs on GitHub': 'SDKs on GitHub',
+  'View on GitHub ↗': 'View on GitHub ↗',
   'Waiting for the first screen view': 'Waiting for the first screen view',
   'Add app': 'Add app',
   'Install SDK': 'Install SDK',
@@ -3636,16 +3591,13 @@ export const en = {
   'Add it in Settings › Privacy. {message}': 'Add it in Settings › Privacy. {message}',
   'Add the SDK to the app to start counting.': 'Add the SDK to the app to start counting.',
   'iOS bundle ID': 'iOS bundle ID',
-  'In Xcode under Target › General › Identity, e.g. com.example.shop.':
-    'In Xcode under Target › General › Identity, e.g. com.example.shop.',
+  'In Xcode under Target › General › Identity.': 'In Xcode under Target › General › Identity.',
   'e.g. com.example.shop': 'e.g. com.example.shop',
   'Android package name': 'Android package name',
   'The applicationId in build.gradle. Leave one field empty if the app runs on one platform only.':
     'The applicationId in build.gradle. Leave one field empty if the app runs on one platform only.',
-  'You get the setup code for the adnek Flutter package: one dependency and a few lines in main.dart.':
-    'You get the setup code for the adnek Flutter package: one dependency and a few lines in main.dart.',
-  "The app's Overview waits for the first screen view and confirms it within seconds.":
-    "The app's Overview waits for the first screen view and confirms it within seconds.",
+  'You add the adnek SDK for Flutter, Android, iOS or React Native. The first screen view shows up within seconds.':
+    'You add the adnek SDK for Flutter, Android, iOS or React Native. The first screen view shows up within seconds.',
   Installs: 'Installs',
   Updates: 'Updates',
   Exceptions: 'Exceptions',
@@ -3893,16 +3845,13 @@ export const en = {
   'Last file {day} · Events: {events} · Visits: {visits}':
     'Last file {day} · Events: {events} · Visits: {visits}',
   'e.g. https://s3.eu-central-1.amazonaws.com': 'e.g. https://s3.eu-central-1.amazonaws.com',
-  'Empty means us-east-1, which most S3-compatible services accept.':
-    'Empty means us-east-1, which most S3-compatible services accept.',
-  'Optional folder in the bucket, e.g. adnek': 'Optional folder in the bucket, e.g. adnek',
-  'Off pauses the export; the settings stay.': 'Off pauses the export; the settings stay.',
-  'Once a day, adnek writes the raw events and visits of every website and app to your S3-compatible bucket, one file each per UTC day. Warehouses and BI tools load them from there.':
-    'Once a day, adnek writes the raw events and visits of every website and app to your S3-compatible bucket, one file each per UTC day. Warehouses and BI tools load them from there.',
-  'Files are named {path}. A day is written again only if it failed; failed days are retried every hour for a week.':
-    'Files are named {path}. A day is written again only if it failed; failed days are retried every hour for a week.',
-  'Without visitor IDs, events and visits still share a visit ID, so they can be joined.':
-    'Without visitor IDs, events and visits still share a visit ID, so they can be joined.',
+  'Empty means us-east-1.': 'Empty means us-east-1.',
+  'Optional folder in the bucket.': 'Optional folder in the bucket.',
+  'e.g. adnek': 'e.g. adnek',
+  'Once a day, adnek writes the raw events and visits of every website and app to your S3-compatible bucket.':
+    'Once a day, adnek writes the raw events and visits of every website and app to your S3-compatible bucket.',
+  'Files are named {path}. Failed days are retried every hour for a week.':
+    'Files are named {path}. Failed days are retried every hour for a week.',
   'Adds visitor and user IDs for websites and apps whose visitor log is on. Visitor-level data: check your legal basis.':
     'Adds visitor and user IDs for websites and apps whose visitor log is on. Visitor-level data: check your legal basis.',
   'Remove data export': 'Remove data export',
@@ -4144,8 +4093,8 @@ export const en = {
   'Visitors are summed across the members.': 'Visitors are summed across the members.',
   'No, it stands on its own': 'No, it stands on its own',
   'Yes, it is one of several hosts of a brand': 'Yes, it is one of several hosts of a brand',
-  'For example www, app and shop under one domain. After adding, the setup checklist shows the allowed hosts, tracking host and consent across them.':
-    'For example www, app and shop under one domain. After adding, the setup checklist shows the allowed hosts, tracking host and consent across them.',
+  'For example www, app and shop under one domain.':
+    'For example www, app and shop under one domain.',
   'Part of a larger website?': 'Part of a larger website?',
   'The main domain, e.g. example.com: its subdomains count for this website too.':
     'The main domain, e.g. example.com: its subdomains count for this website too.',

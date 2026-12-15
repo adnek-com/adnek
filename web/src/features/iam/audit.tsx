@@ -464,13 +464,8 @@ function AuditLog({ instance = false }: { instance?: boolean }) {
     <CollectionPage
       title={t('Audit log')}
       lede={
-        instance
-          ? t(
-              'Security-relevant events of every organization on this instance, plus setup, command-line and instance-admin actions, newest first. Opening this log is recorded.',
-            )
-          : t('Security-relevant changes and sign-in events in {name}, newest first.', {
-              name: org?.name ?? 'this organization',
-            })
+        instance &&
+        t('Events of every organization on this instance. Opening this log is recorded.')
       }
       action={
         (instance || org) && (
@@ -538,9 +533,7 @@ function AuditLog({ instance = false }: { instance?: boolean }) {
           </label>
         </div>
       }
-      footnote={t(
-        'IP addresses are shortened to their network after 30 days. Export CSV uses the same filters (up to 10,000 events).',
-      )}
+      footnote={t('IP addresses are shortened to their network after 30 days.')}
       sheet={
         open && (
           <Sheet open onOpenChange={(o) => !o && setOpenId(undefined)}>

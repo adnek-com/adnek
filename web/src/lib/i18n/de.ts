@@ -232,16 +232,11 @@ export const de: Catalog = {
   'API tokens': 'API-Tokens',
   'Connected apps': 'Verbundene Apps',
   Preferences: 'Präferenzen',
-  'Applies to this browser right away.': 'Gilt sofort in diesem Browser.',
   'Preview with your format': 'Vorschau im eigenen Format',
-  'Motion and contrast follow your system settings.':
-    'Bewegung und Kontrast folgen den Systemeinstellungen.',
   Theme: 'Design',
   'Theme: {label}': 'Design: {label}',
   Appearance: 'Darstellung',
   Density: 'Dichte',
-  'Compact fits more table rows. Touch screens always keep 44 px targets.':
-    'Kompakt zeigt mehr Tabellenzeilen. Touchscreens behalten immer 44-px-Ziele.',
   Comfortable: 'Komfortabel',
   Compact: 'Kompakt',
   'Language & region': 'Sprache & Region',
@@ -562,18 +557,16 @@ export const de: Catalog = {
   Target: 'Ziel',
   Result: 'Ergebnis',
   'IP address': 'IP-Adresse',
-  'Security-relevant events of every organization on this instance, plus setup, command-line and instance-admin actions, newest first. Opening this log is recorded.':
-    'Sicherheitsrelevante Ereignisse aller Organisationen dieser Instanz sowie Einrichtungs-, Kommandozeilen- und Instanz-Admin-Aktionen, neueste zuerst. Das Öffnen dieses Logs wird protokolliert.',
-  'Security-relevant changes and sign-in events in {name}, newest first.':
-    'Sicherheitsrelevante Änderungen und Anmeldungen in {name}, neueste zuerst.',
+  'Events of every organization on this instance. Opening this log is recorded.':
+    'Ereignisse aller Organisationen dieser Instanz. Das Öffnen dieses Logs wird protokolliert.',
   'Export CSV': 'CSV exportieren',
   'Find an actor': 'Akteur suchen',
   'Find an organization…': 'Organisation suchen …',
   'All organizations': 'Alle Organisationen',
   'Time range': 'Zeitraum',
   'Failures only': 'Nur Fehler',
-  'IP addresses are shortened to their network after 30 days. Export CSV uses the same filters (up to 10,000 events).':
-    'IP-Adressen werden nach 30 Tagen auf ihr Netz gekürzt. Der CSV-Export nutzt dieselben Filter (bis zu 10.000 Ereignisse).',
+  'IP addresses are shortened to their network after 30 days.':
+    'IP-Adressen werden nach 30 Tagen auf ihr Netz gekürzt.',
   'Audit log events, newest first': 'Audit-Log-Ereignisse, neueste zuerst',
   'No events match these filters': 'Keine Ereignisse passen zu diesen Filtern',
   'Try a longer time range or clear the filters.':
@@ -758,8 +751,6 @@ export const de: Catalog = {
   'Deleted websites and apps stay here for 30 days, then they and their data are deleted for good. Their events are dropped meanwhile.':
     'Gelöschte Websites und Apps bleiben 30 Tage hier, dann werden sie mit ihren Daten endgültig gelöscht. Ihre Events werden in der Zwischenzeit verworfen.',
   'Your role': 'Eigene Rolle',
-  'Websites, apps, members, service accounts and tokens belong to one organization. Owners and admins can rename it; only owners can delete it.':
-    'Websites, Apps, Mitglieder, Dienstkonten und Tokens gehören zu einer Organisation. Inhaber und Admins können sie umbenennen; löschen können sie nur Inhaber.',
   'Delete organization': 'Organisation löschen',
   'Deletes {name} with all its websites, apps, collected data, members’ access and tokens.':
     'Löscht {name} mit allen Websites, Apps, erfassten Daten, Mitgliederzugängen und Tokens.',
@@ -811,13 +802,13 @@ export const de: Catalog = {
   'Leave organization…': 'Organisation verlassen …',
   'Remove…': 'Entfernen …',
   'Invite people': 'Personen einladen',
-  'People in {name} and what they can see. Roles apply to every website and app unless access is limited to single ones.':
-    'Personen in {name} und was sie sehen. Rollen gelten für alle Websites und Apps, sofern der Zugriff nicht auf einzelne beschränkt ist.',
+  'Roles apply to every website and app unless access is limited to single ones.':
+    'Rollen gelten für alle Websites und Apps, sofern der Zugriff nicht auf einzelne beschränkt ist.',
   'Find a person': 'Person suchen',
   All: 'Alle',
   Active: 'Aktiv',
-  'Role changes apply immediately and can be undone for 10 seconds. Disabling or removing a person signs them out everywhere.':
-    'Rollenänderungen gelten sofort und lassen sich 10 Sekunden lang rückgängig machen. Deaktivieren oder Entfernen meldet die Person überall ab.',
+  'Disabling or removing a person signs them out everywhere.':
+    'Deaktivieren oder Entfernen meldet die Person überall ab.',
   'Members of {name}': 'Mitglieder von {name}',
   'Couldn’t load members. {errorText}': 'Mitglieder konnten nicht geladen werden. {errorText}',
   'No open invitations.': 'Keine offenen Einladungen.',
@@ -955,12 +946,11 @@ export const de: Catalog = {
     'Sicherheitsrichtlinien konnten nicht geladen werden. {errorText}',
   'Enter a whole number from {min} to {max}.': 'Eine ganze Zahl von {min} bis {max} eingeben.',
   'AI and MCP': 'KI und MCP',
-  'Rules for everyone in {name}. Changes apply to each member’s next request.':
-    'Regeln für alle in {name}. Änderungen gelten ab der nächsten Anfrage jedes Mitglieds.',
+  'Changes apply to each member’s next request.':
+    'Änderungen gelten ab der nächsten Anfrage jedes Mitglieds.',
   'Who is affected': 'Wer betroffen ist',
   'With 2-step verification': 'Mit Zwei-Schritt-Verifizierung',
   'Without 2-step verification': 'Ohne Zwei-Schritt-Verifizierung',
-  'Every member has 2-step verification.': 'Alle Mitglieder nutzen Zwei-Schritt-Verifizierung.',
   'See members': 'Mitglieder ansehen',
   'Require 2-step verification': 'Zwei-Schritt-Verifizierung verlangen',
   'Members need a passkey or an authenticator app. Their API tokens stop working until they set one up.':
@@ -974,11 +964,8 @@ export const de: Catalog = {
   'Even when active.': 'Auch bei Aktivität.',
   hours: 'Stunden',
   'Longest token lifetime': 'Längste Token-Laufzeit',
-  'New tokens can’t be valid for longer.': 'Neue Tokens können nicht länger gültig sein.',
   days: 'Tage',
   'Allow tokens that never expire': 'Tokens ohne Ablauf erlauben',
-  'Off is safer: expiring tokens limit the damage of a leak.':
-    'Aus ist sicherer: Ablaufende Tokens begrenzen den Schaden eines Lecks.',
   'Allow MCP connections': 'MCP-Verbindungen erlauben',
   'AI assistants like Claude can connect, with a member’s consent or an API token. Off: no MCP access at all.':
     'KI-Assistenten wie Claude können sich verbinden, mit Zustimmung eines Mitglieds oder mit einem API-Token. Aus: kein MCP-Zugriff.',
@@ -1126,17 +1113,14 @@ export const de: Catalog = {
     'Die Website, die gemessen werden soll. adnek zählt Besuche ohne Cookies.',
   Domain: 'Domain',
   'Saved as {host}': 'Gespeichert als {host}',
-  'Where the website runs, e.g. shop.example.com. Pasting a URL works too.':
-    'Wo die Website läuft, z. B. shop.example.com. Eine URL einfügen geht auch.',
+  'Pasting a URL works too.': 'Eine URL einfügen geht auch.',
   'e.g. shop.example.com': 'z. B. shop.example.com',
-  'Shown in the switcher and in reports.': 'Wird in der Auswahl und in Berichten angezeigt.',
   'Time zone': 'Zeitzone',
   'Days in reports start at midnight in this zone.':
     'Tage in Berichten beginnen um Mitternacht in dieser Zone.',
   'Find a time zone…': 'Zeitzone suchen …',
   'No time zone matches': 'Keine passende Zeitzone',
   Currency: 'Währung',
-  'For revenue values of goals and events.': 'Für Umsatzwerte von Zielen und Ereignissen.',
   'Find a currency…': 'Währung suchen …',
   'No currency matches': 'Keine passende Währung',
   'Skip, add a website or app later': 'Überspringen, Website oder App später hinzufügen',
@@ -1177,10 +1161,7 @@ export const de: Catalog = {
   'Password + app code': 'Passwort + App-Code',
   'Enter your name.': 'Namen eingeben.',
   'Link sent to {email}': 'Link an {email} gesendet',
-  'Your name is shown to members of your organizations.':
-    'Der Name ist für Mitglieder der eigenen Organisationen sichtbar.',
-  'You sign in with this address. To change it, ask an administrator.':
-    'Anmeldung mit dieser Adresse. Ändern kann sie ein Administrator.',
+  'To change it, ask an administrator.': 'Ändern kann sie ein Administrator.',
   'Confirm it to join other organizations.': 'Bestätigen, um anderen Organisationen beizutreten.',
   Verified: 'Bestätigt',
   'Link sent': 'Link gesendet',
@@ -1312,21 +1293,17 @@ export const de: Catalog = {
     'Es gibt 10 neue Codes. Die bisherigen Codes funktionieren sofort nicht mehr.',
   'Regenerate codes': 'Codes neu erstellen',
   'Expires in': 'Läuft ab in',
-  'Personal tokens act as you, with the scopes you choose. Use service accounts for CI and agents.':
-    'Persönliche Tokens handeln im eigenen Namen, mit den gewählten Berechtigungen. Für CI und Agenten Dienstkonten verwenden.',
+  'Tokens act as you. For CI and agents, use a service account.':
+    'Tokens handeln im eigenen Namen. Für CI und Agenten ein Dienstkonto verwenden.',
   'Managing API tokens': 'API-Tokens verwalten',
   Scopes: 'Berechtigungen',
-  'A token never has more access than your role. Removing you from an organization revokes your tokens there.':
-    'Ein Token hat nie mehr Zugriff als die eigene Rolle. Das Entfernen aus einer Organisation widerruft die Tokens dort.',
   'Personal API tokens': 'Persönliche API-Tokens',
   'Create a personal token': 'Persönliches Token erstellen',
-  'Apps you approved to use adnek on your behalf, for example AI assistants over MCP.':
-    'Apps mit Erlaubnis, adnek im eigenen Namen zu nutzen, zum Beispiel KI-Assistenten über MCP.',
+  'Apps you allowed to act as you, such as AI assistants.':
+    'Apps mit Erlaubnis, im eigenen Namen zu handeln, etwa KI-Assistenten.',
   'Managing connected apps': 'Verbundene Apps verwalten',
   'Unverified app': 'Nicht verifizierte App',
   'All your websites and apps': 'Alle eigenen Websites und Apps',
-  'Disconnecting takes effect on the app’s next request.':
-    'Das Trennen wirkt ab der nächsten Anfrage der App.',
   'Disconnect…': 'Trennen …',
   'No connected apps.': 'Keine verbundenen Apps.',
   'When an MCP client like Claude asks for access, it appears here.':
@@ -1338,16 +1315,10 @@ export const de: Catalog = {
   'Add website': 'Website hinzufügen',
   'Install the snippet to start counting.': 'Snippet installieren, um mit dem Zählen zu beginnen.',
   'Add your first website': 'Erste Website hinzufügen',
-  'adnek counts visits without cookies. Add the website you want to measure; the next step gives you the snippet for its pages.':
-    'adnek zählt Besuche ohne Cookies. Die zu messende Website hinzufügen; der nächste Schritt liefert das Snippet für ihre Seiten.',
   '{host} is already in this organization.': '{host} ist bereits in dieser Organisation.',
   'What happens next': 'Wie es weitergeht',
   "You get a one-line snippet for the website's pages. Add it once, before the closing":
     'Es gibt ein einzeiliges Snippet für die Seiten der Website. Einmal einfügen, vor dem schließenden',
-  "The website's Overview waits for the first pageview and confirms it within seconds.":
-    'Die Übersicht der Website wartet auf den ersten Seitenaufruf und bestätigt ihn binnen Sekunden.',
-  'You can change the name, time zone and currency later in Settings › General, and the features in Settings › Features.':
-    'Name, Zeitzone und Währung lassen sich später unter Einstellungen › Allgemein ändern, die Funktionen unter Einstellungen › Funktionen.',
   "The list of websites and apps couldn't load.":
     'Die Liste der Websites und Apps konnte nicht geladen werden.',
   'All websites and apps, visitors in the selected period':
@@ -1462,8 +1433,8 @@ export const de: Catalog = {
   '{total} visits': '{total} Besuche',
   'Own websites · {ownShare}': 'Eigene Websites · {ownShare}',
   'External sources': 'Externe Quellen',
-  'Sets the features to start with. Change them later in Settings › Features.':
-    'Legt die Funktionen für den Start fest. Später unter Einstellungen › Funktionen änderbar.',
+  'Sets the starting features; you can change them later.':
+    'Legt die Funktionen für den Start fest; später änderbar.',
   '{host} added to {name}': '{host} zu {name} hinzugefügt',
   "Add {name}'s snippet to the pages on {host}.":
     'Das Snippet von {name} in die Seiten auf {host} einfügen.',
@@ -3215,10 +3186,9 @@ export const de: Catalog = {
   'Online shop': 'Onlineshop',
   'Adds ecommerce, funnels and Web Vitals.': 'Mit E-Commerce, Trichtern und Web Vitals.',
   'Web app or SaaS': 'Web-App oder SaaS',
-  'Adds funnels, Web Vitals and errors. User IDs need “Keep user IDs” in Privacy, a server key and consent.':
-    'Mit Trichtern, Web Vitals und Fehlern. User-IDs brauchen „User-IDs behalten“ im Datenschutz, einen Server-Schlüssel und Einwilligung.',
+  'Adds funnels, Web Vitals and errors.': 'Mit Trichtern, Web Vitals und Fehlern.',
   'Landing pages': 'Landingpages',
-  'Adds funnels; sources come first.': 'Mit Trichtern; Quellen stehen vorn.',
+  'Adds funnels.': 'Mit Trichtern.',
   'Website or app not found': 'Website oder App nicht gefunden',
   'Not allowed': 'Nicht erlaubt',
   '⌘K / Ctrl K': '⌘K / Strg K',
@@ -3365,12 +3335,6 @@ export const de: Catalog = {
     one: '{count} Agent gesperrt – kein Supervisor',
     other: '{count} Agenten gesperrt – kein Supervisor',
   },
-  '{count} members without 2-step verification would have to set it up at next sign-in when it is required.':
-    {
-      one: '{count} Mitglied ohne Zwei-Schritt-Verifizierung müsste sie bei der nächsten Anmeldung einrichten, wenn sie verlangt wird.',
-      other:
-        '{count} Mitglieder ohne Zwei-Schritt-Verifizierung müssten sie bei der nächsten Anmeldung einrichten, wenn sie verlangt wird.',
-    },
   'Name the token, e.g. “CI deploys”.': 'Token benennen, z. B. „CI-Deploys“.',
   'visitor data': 'Besucherdaten',
   '2-step': 'Zwei-Schritt',
@@ -3441,11 +3405,9 @@ export const de: Catalog = {
   'The table lists them.': 'Die Tabelle listet sie auf.',
   'up {n} percent': 'plus {n} Prozent',
   'down {n} percent': 'minus {n} Prozent',
-  'Also in Preferences. Emails use it too.': 'Auch unter Präferenzen. Gilt auch für E-Mails.',
   'Times follow the time zone of each website or app. {name} uses {timezone} ({link}).':
     'Zeiten folgen der Zeitzone der jeweiligen Website oder App. {name} nutzt {timezone} ({link}).',
   'Also the language of your emails.': 'Gilt auch für E-Mails.',
-  'Numbers, dates and the first day of the week.': 'Zahlen, Datumsangaben und der erste Wochentag.',
   'starts {dayName}': 'beginnt am {dayName}',
   'by {dimensions}': 'nach {dimensions}',
   'per {interval}': 'pro {interval}',
@@ -3462,12 +3424,6 @@ export const de: Catalog = {
   month: 'Monat',
   'Send {order} on your thank-you page and {cart} when the cart changes.':
     '{order} auf der Danke-Seite senden und {cart}, wenn sich der Warenkorb ändert.',
-  'Follows your system. Currently dark, because your operating system uses dark mode.':
-    'Folgt dem System. Derzeit dunkel, weil das Betriebssystem den dunklen Modus nutzt.',
-  'Follows your system. Currently light, because your operating system uses light mode.':
-    'Folgt dem System. Derzeit hell, weil das Betriebssystem den hellen Modus nutzt.',
-  'Always dark, whatever your system uses.': 'Immer dunkel, unabhängig vom System.',
-  'Always light, whatever your system uses.': 'Immer hell, unabhängig vom System.',
   'No archived goals': 'Keine archivierten Ziele',
   'No active goals': 'Keine aktiven Ziele',
   up: 'plus',
@@ -3547,8 +3503,8 @@ export const de: Catalog = {
   'Bounced|visit': 'Abgesprungen',
   'Busiest: {day} {hour} · times in {timezone}':
     'Am meisten los: {day}, {hour} · Zeiten in {timezone}',
-  "You get a one-line snippet for the website's pages. Add it once, before the closing {tag}.":
-    'Es gibt ein einzeiliges Snippet für die Seiten der Website. Einmal einfügen, vor dem schließenden {tag}.',
+  "You get a one-line snippet for the website's pages. The first pageview shows up within seconds.":
+    'Danach folgt ein einzeiliges Snippet für die Seiten der Website. Der erste Seitenaufruf erscheint binnen Sekunden.',
   'Add this snippet to the {head} of every page on {domain}. Cookieless by default. Check with your data protection officer whether your setup needs consent.':
     'Dieses Snippet in den {head} jeder Seite von {domain} einfügen. Standardmäßig ohne Cookies. Mit dem Datenschutzbeauftragten klären, ob das Setup eine Einwilligung braucht.',
   "Performance is on, but the snippet on {domain} doesn't send Web Vitals yet. Copy the current snippet from {link} and replace the old one: each page load then reports its loading, responsiveness and layout stability.":
@@ -3633,8 +3589,8 @@ export const de: Catalog = {
   'Start it in {file} before {call}. Without consent, no ID stays on the device.':
     'In {file} vor {call} starten. Ohne Einwilligung bleibt keine ID auf dem Gerät.',
   'Copy setup code': 'Setup-Code kopieren',
-  'Packages for native Android, iOS and React Native are coming soon.':
-    'Pakete für natives Android, iOS und React Native folgen in Kürze.',
+  'SDKs on GitHub': 'SDKs auf GitHub',
+  'View on GitHub ↗': 'Auf GitHub ansehen ↗',
   'Waiting for the first screen view': 'Warten auf den ersten Screenaufruf',
   'Add app': 'App hinzufügen',
   'Install SDK': 'SDK installieren',
@@ -3652,16 +3608,13 @@ export const de: Catalog = {
   'Add the SDK to the app to start counting.':
     'SDK in die App einbauen, um mit dem Zählen zu beginnen.',
   'iOS bundle ID': 'iOS-Bundle-ID',
-  'In Xcode under Target › General › Identity, e.g. com.example.shop.':
-    'In Xcode unter Target › General › Identity, z. B. com.example.shop.',
+  'In Xcode under Target › General › Identity.': 'In Xcode unter Target › General › Identity.',
   'e.g. com.example.shop': 'z. B. com.example.shop',
   'Android package name': 'Android-Paketname',
   'The applicationId in build.gradle. Leave one field empty if the app runs on one platform only.':
     'Die applicationId in build.gradle. Ein Feld leer lassen, wenn die App nur auf einer Plattform läuft.',
-  'You get the setup code for the adnek Flutter package: one dependency and a few lines in main.dart.':
-    'Danach folgt der Setup-Code für das adnek-Flutter-Paket: eine Abhängigkeit und wenige Zeilen in main.dart.',
-  "The app's Overview waits for the first screen view and confirms it within seconds.":
-    'Die Übersicht der App wartet auf den ersten Screenaufruf und bestätigt ihn binnen Sekunden.',
+  'You add the adnek SDK for Flutter, Android, iOS or React Native. The first screen view shows up within seconds.':
+    'Danach wird das adnek-SDK für Flutter, Android, iOS oder React Native eingebunden. Der erste Screenaufruf erscheint binnen Sekunden.',
   Installs: 'Installationen',
   Updates: 'Updates',
   Exceptions: 'Ausnahmen',
@@ -3911,17 +3864,13 @@ export const de: Catalog = {
   'Last file {day} · Events: {events} · Visits: {visits}':
     'Letzte Datei {day} · Events: {events} · Besuche: {visits}',
   'e.g. https://s3.eu-central-1.amazonaws.com': 'z. B. https://s3.eu-central-1.amazonaws.com',
-  'Empty means us-east-1, which most S3-compatible services accept.':
-    'Leer bedeutet us-east-1, das die meisten S3-kompatiblen Dienste akzeptieren.',
-  'Optional folder in the bucket, e.g. adnek': 'Optionaler Ordner im Bucket, z. B. adnek',
-  'Off pauses the export; the settings stay.':
-    'Aus pausiert den Export; die Einstellungen bleiben.',
-  'Once a day, adnek writes the raw events and visits of every website and app to your S3-compatible bucket, one file each per UTC day. Warehouses and BI tools load them from there.':
-    'Einmal am Tag schreibt adnek die Rohdaten-Events und Besuche jeder Website und App in den S3-kompatiblen Bucket der Organisation, je eine Datei pro UTC-Tag. Data Warehouses und BI-Tools laden sie von dort.',
-  'Files are named {path}. A day is written again only if it failed; failed days are retried every hour for a week.':
-    'Die Dateien heißen {path}. Ein Tag wird nur erneut geschrieben, wenn er fehlgeschlagen ist; fehlgeschlagene Tage werden eine Woche lang stündlich wiederholt.',
-  'Without visitor IDs, events and visits still share a visit ID, so they can be joined.':
-    'Auch ohne Besucher-IDs teilen Events und Besuche eine Besuchs-ID und lassen sich verknüpfen.',
+  'Empty means us-east-1.': 'Leer bedeutet us-east-1.',
+  'Optional folder in the bucket.': 'Optionaler Ordner im Bucket.',
+  'e.g. adnek': 'z. B. adnek',
+  'Once a day, adnek writes the raw events and visits of every website and app to your S3-compatible bucket.':
+    'Einmal am Tag schreibt adnek die Rohdaten-Events und Besuche jeder Website und App in den S3-kompatiblen Bucket der Organisation.',
+  'Files are named {path}. Failed days are retried every hour for a week.':
+    'Die Dateien heißen {path}. Fehlgeschlagene Tage werden eine Woche lang stündlich wiederholt.',
   'Adds visitor and user IDs for websites and apps whose visitor log is on. Visitor-level data: check your legal basis.':
     'Fügt Besucher- und User-IDs für Websites und Apps mit eingeschaltetem Besuchsprotokoll hinzu. Daten auf Besucherebene: Rechtsgrundlage prüfen.',
   'Remove data export': 'Datenexport entfernen',
@@ -4164,8 +4113,8 @@ export const de: Catalog = {
   'Visitors are summed across the members.': 'Besucher werden über die Mitglieder addiert.',
   'No, it stands on its own': 'Nein, sie steht für sich',
   'Yes, it is one of several hosts of a brand': 'Ja, sie ist einer von mehreren Hosts einer Marke',
-  'For example www, app and shop under one domain. After adding, the setup checklist shows the allowed hosts, tracking host and consent across them.':
-    'Zum Beispiel www, app und shop unter einer Domain. Nach dem Hinzufügen zeigt die Einrichtungs-Checkliste erlaubte Hosts, Tracking-Host und Einwilligung über alle hinweg.',
+  'For example www, app and shop under one domain.':
+    'Zum Beispiel www, app und shop unter einer Domain.',
   'Part of a larger website?': 'Teil einer größeren Website?',
   'The main domain, e.g. example.com: its subdomains count for this website too.':
     'Die Hauptdomain, z. B. example.com: Ihre Subdomains zählen ebenfalls für diese Website.',
