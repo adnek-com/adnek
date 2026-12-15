@@ -578,4 +578,7 @@ var deErrors = map[string]string{ //nolint:gosec // G101 false positive: German 
 	"jwks: key %d: RSA keys need at least 2048 bits":                     "jwks: Schlüssel %d: RSA-Schlüssel brauchen mindestens 2048 Bit",
 	"jwks: key %d: curve %s is not supported (P-256 or P-384)":           "jwks: Schlüssel %d: Kurve %s wird nicht unterstützt (P-256 oder P-384)",
 	"jwks: key %d: this key type is not supported":                       "jwks: Schlüssel %d: Dieser Schlüsseltyp wird nicht unterstützt",
+
+	// semantic: history dimensions under an embed token's row filter
+	"%s is not available under a row filter (embed tokens): it counts visits of other subjects": "%s ist unter einem Zeilenfilter (Embed-Tokens) nicht verfügbar: es zählt Besuche anderer Subjekte",
 }
