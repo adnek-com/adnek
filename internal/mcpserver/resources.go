@@ -114,14 +114,18 @@ func (t tools) readResource(ctx context.Context, req *mcp.ReadResourceRequest) (
 		return nil, err
 	}
 	start := time.Now()
-	ctx, _ = semantic.WithCost(ctx) // what the read's ClickHouse queries read, for the audit entry
+	ctx, cost := semantic.WithCost(ctx) // what the read's ClickHouse queries read, for the audit entry and the budget
 	_, _, _, err = t.authorizeResource(ctx, p, uri)
+	if err == nil { // a read counts like a tools/call: read_bytes_per_day, per_min, per_day (queryLimits bounds its queries)
+		err = readBudgetLeft(p, time.Now())
+	}
 	if err == nil {
-		err = limits.take(p, 0, time.Now()) // per_min, per_day: a read counts like a tools/call
+		err = limits.take(p, 0, time.Now())
 	}
 	var out any
 	if err == nil {
 		out, err = s.bind.read(t, ctx, call)
+		addRead(p, cost)
 	}
 	outcome, d := audit.Success, deniedError("")
 	switch {

@@ -15,6 +15,7 @@ import (
 	"net/http/httptest"
 	"reflect"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -497,5 +498,77 @@ func TestExportPDF(t *testing.T) {
 		if !slices.Equal(s.DeniedClasses, []string{"commerce"}) || s.VisitorLevel || s.OrgID != 1 {
 			t.Errorf("pdf query scope %+v", s)
 		}
+	}
+}
+
+// TestExportJobCaps: a credential holds at most exportMaxPerCred files and an organization exportMaxPerOrg; a full
+// cache evicts only the caller's own finished files (credential, then organization), never another tenant's.
+func TestExportJobCaps(t *testing.T) {
+	js := &exportJobs{m: map[string]*exportJob{}}
+	now, n := time.Now(), 0
+	start := func(holder string, org uint32, run func(context.Context) (*mcp.CallToolResult, ExportOutput)) (string, error) {
+		n++
+		id := "job" + strconv.Itoa(n)
+		_, err := js.start(id, holder, org, now.Add(time.Duration(n)*time.Second), "csv", run)
+		return id, err
+	}
+	fast := func(context.Context) (*mcp.CallToolResult, ExportOutput) {
+		return &mcp.CallToolResult{}, ExportOutput{}
+	}
+	finished := func(holder string, org uint32) string {
+		t.Helper()
+		id, err := start(holder, org, fast)
+		if err != nil {
+			t.Fatalf("%s in org %d: %v", holder, org, err)
+		}
+		<-js.get(id).done
+		return id
+	}
+	other := finished("token:90", 9) // another tenant's file, the oldest of all
+
+	block := make(chan struct{})
+	slow := func(context.Context) (*mcp.CallToolResult, ExportOutput) {
+		<-block
+		return &mcp.CallToolResult{}, ExportOutput{}
+	}
+	var mine []string
+	for range exportMaxPerCred {
+		id, err := start("token:1", 1, slow)
+		if err != nil {
+			t.Fatal(err)
+		}
+		mine = append(mine, id)
+	}
+	if _, err := start("token:1", 1, fast); err == nil || !strings.Contains(err.Error(), "4 exports in progress") {
+		t.Errorf("a fifth running export of one connection: %v", err)
+	}
+	close(block)
+	for _, id := range mine {
+		<-js.get(id).done
+	}
+	finished("token:1", 1) // evicts the connection's oldest finished file
+	if js.get(mine[0]) != nil || js.get(other) == nil {
+		t.Error("a full connection evicted another file than its own oldest finished one")
+	}
+
+	for _, cred := range []string{"token:2", "token:3", "token:4"} { // org 1: 16 files
+		for range exportMaxPerCred {
+			finished(cred, 1)
+		}
+	}
+	finished("token:5", 1) // evicts the org's oldest finished file
+	if js.get(mine[1]) != nil || js.get(other) == nil {
+		t.Error("a full organization evicted another file than its own oldest finished one")
+	}
+
+	for org := uint32(2); org <= 4; org++ { // fills the process's exportMaxJobs; the last evicts within org 4
+		for c := range 4 {
+			for range exportMaxPerCred {
+				finished("token:"+strconv.Itoa(int(org)*10+c), org)
+			}
+		}
+	}
+	if len(js.m) != exportMaxJobs || js.get(other) == nil {
+		t.Errorf("full cache: %d files, the other tenant's kept: %v", len(js.m), js.get(other) != nil)
 	}
 }

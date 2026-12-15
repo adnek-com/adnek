@@ -46,17 +46,19 @@ import (
 // or Valkey if exports get large or frequent.
 
 const (
-	exportTTL       = 30 * time.Minute
-	exportPoll      = time.Second
-	exportWait      = 3 * time.Second // export_report waits this long for the file before it answers working
-	exportTimeout   = 2 * time.Minute
-	exportMaxRows   = 10000   // the engine's (and REST export's) row cap
-	exportMaxBytes  = 8 << 20 // a file in a tool result (base64 in JSON)
-	exportMaxArgs   = 8 << 10 // arguments carried in a handle
-	exportMaxJobs   = 64      // files held per process
-	tasksExtension  = "io.modelcontextprotocol/tasks"
-	exportIDPrefix  = "exp_"
-	exportURIPrefix = "adnek://exports/"
+	exportTTL        = 30 * time.Minute
+	exportPoll       = time.Second
+	exportWait       = 3 * time.Second // export_report waits this long for the file before it answers working
+	exportTimeout    = 2 * time.Minute
+	exportMaxRows    = 10000   // the engine's (and REST export's) row cap
+	exportMaxBytes   = 8 << 20 // a file in a tool result (base64 in JSON)
+	exportMaxArgs    = 8 << 10 // arguments carried in a handle
+	exportMaxJobs    = 64      // files held per process
+	exportMaxPerCred = 4       // per credential
+	exportMaxPerOrg  = 16      // per organization
+	tasksExtension   = "io.modelcontextprotocol/tasks"
+	exportIDPrefix   = "exp_"
+	exportURIPrefix  = "adnek://exports/"
 )
 
 var exportTypes = map[string]string{
@@ -165,6 +167,8 @@ func (t tools) openExport(id string, p authz.Principal, now time.Time) (exportCl
 // exportJob is a file being made or made in this process.
 type exportJob struct {
 	created   time.Time
+	holder    string // credKey of the credential that asked
+	org       uint32
 	format    string
 	done      chan struct{}
 	cancel    context.CancelFunc
@@ -190,8 +194,10 @@ type exportJobs struct {
 
 var jobs = &exportJobs{m: map[string]*exportJob{}}
 
-// start returns the job of id, starting run for it unless this process has it already.
-func (js *exportJobs) start(id string, now time.Time, format string, run func(ctx context.Context) (*mcp.CallToolResult, ExportOutput)) (*exportJob, error) {
+// start returns the job of id, starting run for it unless this process has it already. A credential holds at most
+// exportMaxPerCred jobs, an organization exportMaxPerOrg and the process exportMaxJobs; when one is full, the oldest
+// finished job of the caller's credential (or organization) makes room, and with none the call is refused.
+func (js *exportJobs) start(id, holder string, org uint32, now time.Time, format string, run func(ctx context.Context) (*mcp.CallToolResult, ExportOutput)) (*exportJob, error) {
 	js.mu.Lock()
 	defer js.mu.Unlock()
 	if j := js.m[id]; j != nil {
@@ -203,20 +209,19 @@ func (js *exportJobs) start(id string, now time.Time, format string, run func(ct
 			delete(js.m, k)
 		}
 	}
-	for len(js.m) >= exportMaxJobs {
-		oldest := ""
-		for k, j := range js.m {
-			if j.finished() && (oldest == "" || j.created.Before(js.m[oldest].created)) {
-				oldest = k
-			}
-		}
-		if oldest == "" {
-			return nil, querylimit.ErrBusy
-		}
-		delete(js.m, oldest)
+	// Room is made only among the caller's own files: one credential or organization cannot push out another's.
+	mine := func(j *exportJob) bool { return j.holder == holder }
+	ours := func(j *exportJob) bool { return j.org == org }
+	switch {
+	case !js.makeRoom(exportMaxPerCred, mine, mine):
+		return nil, deniedError(fmt.Sprintf("this connection has %d exports in progress; wait until one is finished", exportMaxPerCred))
+	case !js.makeRoom(exportMaxPerOrg, ours, ours):
+		return nil, deniedError(fmt.Sprintf("this organization has %d exports in progress; wait until one is finished", exportMaxPerOrg))
+	case !js.makeRoom(exportMaxJobs, func(*exportJob) bool { return true }, ours):
+		return nil, querylimit.ErrBusy
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), exportTimeout)
-	j := &exportJob{created: now, format: format, done: make(chan struct{}), cancel: cancel}
+	j := &exportJob{created: now, holder: holder, org: org, format: format, done: make(chan struct{}), cancel: cancel}
 	js.m[id] = j
 	go func() {
 		defer cancel()
@@ -227,6 +232,29 @@ func (js *exportJobs) start(id string, now time.Time, format string, run func(ct
 		close(j.done)
 	}()
 	return j, nil
+}
+
+// makeRoom drops the oldest finished jobs that evictable selects until fewer than n jobs that counted selects are held;
+// false when it cannot. js.mu is held.
+func (js *exportJobs) makeRoom(n int, counted, evictable func(*exportJob) bool) bool {
+	for {
+		held, oldest := 0, ""
+		for k, j := range js.m {
+			if counted(j) {
+				held++
+			}
+			if evictable(j) && j.finished() && (oldest == "" || j.created.Before(js.m[oldest].created)) {
+				oldest = k
+			}
+		}
+		if held < n {
+			return true
+		}
+		if oldest == "" {
+			return false
+		}
+		delete(js.m, oldest)
+	}
 }
 
 func (js *exportJobs) get(id string) *exportJob {
@@ -301,18 +329,14 @@ func (t tools) pollExport(id string, p authz.Principal, now time.Time) (*exportJ
 }
 
 func (t tools) startExport(id string, p authz.Principal, in ExportInput, created time.Time) (*exportJob, error) {
-	return jobs.start(id, created, in.Format, func(ctx context.Context) (*mcp.CallToolResult, ExportOutput) {
+	return jobs.start(id, credKey(p), p.OrgID, created, in.Format, func(ctx context.Context) (*mcp.CallToolResult, ExportOutput) {
 		ctx = authz.WithPrincipal(ctx, p)                                        // row-level security of the Postgres reads
 		ctx = semantic.WithQueryLimits(ctx, t.o.MaxQueryBytes, t.o.QueryTimeout) // as queryLimits for a tools/call
 		ctx, cost := semantic.WithCost(ctx)
 		start := time.Now()
 		out := ExportOutput{ReportID: id, Format: in.Format, ExpiresAt: created.Add(exportTTL)}
 		b, f, err := t.makeExport(ctx, p, in)
-		if p.Cred.Restrictions.Limits.ReadBytesPerDay > 0 { // the credential's daily read budget, as restrictCalls counts it
-			_, read := cost.Read()
-			key, _ := budgets(p)
-			readBytes.Add(key, int64(read), time.Now()) //nolint:gosec // G115: bytes one export read, far below MaxInt64
-		}
+		addRead(p, cost) // the credential's daily read budget, as restrictCalls counts it
 		outcome := audit.Success
 		switch {
 		case err == nil && len(b) > exportMaxBytes:

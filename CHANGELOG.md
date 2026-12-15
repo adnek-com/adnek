@@ -872,6 +872,14 @@ breaking changes; they are listed under **Changed** or **Removed** with what to 
 
 ### Fixed
 
+- **MCP cost limits cover every read** ([docs/api-and-mcp.md](docs/api-and-mcp.md#mcp-connect-claude-chatgpt-and-other-ai-clients)):
+  resource reads (`adnek://…`) now run within `ADNEK_MCP_MAX_BYTES_PER_QUERY` and `ADNEK_MCP_QUERY_TIMEOUT` and count
+  against `read_bytes_per_day` like tool calls; embed tokens draw from their minting service token's
+  `read_bytes_per_day` (all its chat sessions together); a single-row query stopped at a per-query bound now says what
+  to narrow instead of returning ClickHouse's error. `export_report` keeps at most 4 files per connection and 16 per
+  organization in a server process, and a full cache only replaces the caller's own finished files, so one connection
+  can no longer push out another tenant's file (which then had to be made, and paid for, again). The docs now say that
+  the read budget can be exceeded by what the calls already running when it runs out read.
 - **MCP diffs show embedded fields**: the approval page and `dry_run` now list an alert's rule (metric, condition,
   threshold) and a funnel's steps; they were left out of the diff before.
 - **Scheduled-report approvals** check `alerts:write` on every site of the report, as the endpoint does, instead of

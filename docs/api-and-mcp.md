@@ -217,15 +217,17 @@ per credential across `/mcp`, `/mcp/readonly` and stdio; with Valkey (`ADNEK_VAL
 counts, without it each process counts on its own. `get_access` shows each of your limits with the calls counted in
 its current window.
 
-**Cost budget.** `limits.read_bytes_per_day` caps the bytes the ClickHouse queries of a credential's tool calls read in
-24 hours (uncompressed, as ClickHouse counts them: the `read_bytes` of the `mcp.tool_called` entries). The window
-starts with the first counted call. Each call adds what it read once it ends, failed calls included; once the budget
-is used up, every further tool call except `get_access` is refused with the time until the window ends. The call that
-crosses the budget runs to its end, so a budget can be exceeded by one call. `get_access` lists it with the bytes read
-(`limit` `read_bytes_per_day`). The token dialog sets it in GiB. Like the call limits it is counted per credential,
-across replicas with Valkey.
+**Cost budget.** `limits.read_bytes_per_day` caps the bytes the ClickHouse queries of a credential's tool calls,
+resource reads and exports read in 24 hours (uncompressed, as ClickHouse counts them: the `read_bytes` of the
+`mcp.tool_called` entries). The window starts with the first counted call. Each call adds what it read once it ends,
+failed calls included; once the budget is used up, every further tool call except `get_access` and every resource read
+is refused with the time until the window ends. The check runs when a call starts, so every call already running when
+the budget runs out finishes: the budget can be exceeded by what the calls in flight at that moment read, at most
+`ADNEK_MCP_MAX_BYTES_PER_QUERY` per query of each. `get_access` lists it with the bytes read (`limit`
+`read_bytes_per_day`). The token dialog sets it in GiB. Like the call limits it is counted per credential, across
+replicas with Valkey; the embed tokens a service token mints draw from that token's budget.
 
-**Limits per query.** Every ClickHouse query of an MCP tool call, on every MCP endpoint, runs with
+**Limits per query.** Every ClickHouse query of an MCP tool call or resource read, on every MCP endpoint, runs with
 `max_execution_time` = `ADNEK_MCP_QUERY_TIMEOUT` (default 20 s, never above `ADNEK_QUERY_TIMEOUT`) and
 `max_bytes_to_read` = `ADNEK_MCP_MAX_BYTES_PER_QUERY` (default 10 GiB). A query over either bound fails with a message
 that asks the client to narrow the period, the sites or the filters. The REST API and the web UI are unchanged.
@@ -337,7 +339,8 @@ the connection's permissions. `adnek mcp --stdio` does not declare the extension
 | `adnek://catalog` | Metrics and dimensions of the organization (JSON) | `get_catalog` | 5 min |
 
 A resource is read exactly like its tool: the same permission (the role, the token's scopes, the organization's MCP
-policy), the same restrictions of the connection (toolsets, denied data classes, call limits, longest period) and one
+policy), the same restrictions of the connection (toolsets, denied data classes, call limits, daily read budget, longest
+period), the same limits per query and one
 `mcp.tool_called` audit entry per read, with target type `mcp_resource` and the URI. `resources/list` shows only what
 the connection may read; an OAuth client without the scope gets the same `insufficient_scope` step-up as for the tool.
 Every read carries `cacheScope: "private"` (only this connection's client may cache it) and `ttlMs` (the "fresh for"
@@ -485,7 +488,9 @@ the file, or the tool error) and may stop it with `tasks/cancel`. Any other clie
 (`expires_at`); for anyone else they read as not found. The file is made with the rights of that credential at the time, its queries within the connection's query limits and daily read budget,
 and both the call and the finished file are audited (`mcp.tool_called`, with the rows and the cost of the file's
 queries). With several replicas a poll that reaches another replica makes the file again there, and a cancel reaches
-only the replica that received it.
+only the replica that received it. Each server process keeps at most 4 files per connection, 16 per organization and
+64 in all; when one of these is full, a new export replaces the oldest finished file of the same connection (or
+organization), never another's, and is refused with "exports in progress" while all of them are still being made.
 
 ```json
 {"format": "xlsx", "site_ids": [1], "from": "2026-03-01", "to": "2026-03-31", "metrics": ["visitors", "pageviews"], "dimensions": ["page"]}
@@ -982,6 +987,10 @@ On `/mcp/embed`:
   breakdown on the dimension in the arguments is added to it, never instead of it, so another subject's data stays out
   of reach. Visitor-level fields and the denied data classes are refused;
 - each subject has its own calls per minute; a call over it is refused with the time to wait;
+- what the calls read counts against the minting service token's daily read budget (`read_bytes_per_day`, see
+  [Cost budget](#mcp-connect-claude-chatgpt-and-other-ai-clients)), shared by all the chat sessions it minted and its own
+  calls; once it is used up every call is refused until the window ends. Its call limits (`per_min`, `per_day`) do not
+  apply to embed tokens;
 - the token acts with the rights of the service token that minted it, narrowed to that token's own MCP restrictions
   (denied data classes, longest period, toolsets) and to the profile as it is at the time of each call: websites and
   apps in the trash drop out (a token left without one is refused with `401` and the reason, minting answers `409`

@@ -222,7 +222,8 @@ func TestEmbedVerifyNarrowing(t *testing.T) {
 	profiles := profileMap{7: p}
 	minter := authz.Principal{Kind: authz.KindServiceAccount, ServiceAccountID: 3, OrgID: 1,
 		Cred: authz.Credential{Type: authz.CredServiceToken, ID: 10, Scopes: []authz.Permission{authz.EmbedMint},
-			Restrictions: authz.Restrictions{DenyClasses: []string{"commerce"}, MaxRangeDays: 30, Toolsets: []string{"reporting"}}},
+			Restrictions: authz.Restrictions{DenyClasses: []string{"commerce"}, MaxRangeDays: 30, Toolsets: []string{"reporting"},
+				Limits: authz.Limits{ReadBytesPerDay: 1 << 30, PerMin: 3}}},
 		Grants:   authz.Grants{Orgs: map[uint32]authz.Membership{1: {Role: authz.RoleAdmin}}},
 		Policies: map[uint32]authz.OrgPolicy{1: {MCPEnabled: true}}}
 	var used []int64
@@ -235,7 +236,8 @@ func TestEmbedVerifyNarrowing(t *testing.T) {
 		t.Fatal(err)
 	}
 	r := s.Principal.Cred.Restrictions
-	if !slices.Contains(r.DenyClasses, "commerce") || r.MaxRangeDays != 30 || !slices.Equal(r.Toolsets, []string{"reporting"}) {
+	if !slices.Contains(r.DenyClasses, "commerce") || r.MaxRangeDays != 30 || !slices.Equal(r.Toolsets, []string{"reporting"}) ||
+		r.Limits != (authz.Limits{ReadBytesPerDay: 1 << 30}) { // the read budget (shared under the minter), not its call limits
 		t.Errorf("restrictions %+v, want the minter's on top of the profile's", r)
 	}
 	if _, err := e.Verify(t.Context(), tok); err != nil || !slices.Equal(used, []int64{7}) {

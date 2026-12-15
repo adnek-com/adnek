@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/modelcontextprotocol/go-sdk/oauthex"
@@ -16,6 +17,7 @@ import (
 	"github.com/adnek-com/adnek/internal/auth"
 	"github.com/adnek-com/adnek/internal/authz"
 	"github.com/adnek-com/adnek/internal/iam"
+	"github.com/adnek-com/adnek/internal/semantic"
 	"github.com/adnek-com/adnek/internal/sites"
 )
 
@@ -33,6 +35,7 @@ var resourceTokens = map[string]func(p *authz.Principal){
 	},
 	"three-days": func(p *authz.Principal) { p.Cred.Restrictions.MaxRangeDays = 3 },
 	"one-call":   func(p *authz.Principal) { p.Cred.ID, p.Cred.Restrictions.Limits.PerMin = 77, 1 },
+	"bytes":      func(p *authz.Principal) { p.Cred.ID, p.Cred.Restrictions.Limits.ReadBytesPerDay = 78, 500 },
 }
 
 type resourceVerifier struct{}
@@ -181,6 +184,32 @@ func TestResources(t *testing.T) {
 	}
 	if _, err := readResource(t, srv.URL, "one-call", "adnek://catalog"); err == nil || !strings.Contains(err.Error(), "limit of 1 calls per minute") {
 		t.Errorf("second read over a limit of one call per minute: %v", err)
+	}
+}
+
+// costlyEngine reports 1000 bytes read per query to the call's Cost, as ClickHouse's progress would.
+type costlyEngine struct{ stateEngine }
+
+func (e costlyEngine) Run(ctx context.Context, s semantic.Scope, q semantic.Query) (*semantic.Result, error) {
+	if c := semantic.CostOf(ctx); c != nil {
+		c.Add(1, 1000)
+	}
+	return e.stateEngine.Run(ctx, s, q)
+}
+
+// TestResourceReadBudget: a resource read counts against read_bytes_per_day like a tools/call and is refused once the
+// budget is used up.
+func TestResourceReadBudget(t *testing.T) {
+	readBytes = iam.NewBudget("test_resource_read_bytes", 24*time.Hour) // a fresh budget for -count > 1
+	o := resourceOptions(&auditSink{})
+	o.Engine = costlyEngine{}
+	srv := httptest.NewServer(Handler(o))
+	t.Cleanup(srv.Close)
+	if _, err := readResource(t, srv.URL, "bytes", "adnek://sites/1/state"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := readResource(t, srv.URL, "bytes", "adnek://sites/1/state"); err == nil || !strings.Contains(err.Error(), "read per day is used up") {
+		t.Errorf("read over the budget: %v", err)
 	}
 }
 

@@ -169,6 +169,18 @@ type limitedRows struct {
 
 func (r limitedRows) Err() error { return limited(r.ctx, r.Rows.Err()) }
 
+// limitedRow is limitedRows for QueryRow.
+type limitedRow struct {
+	row driver.Row
+	ctx context.Context
+}
+
+func (r limitedRow) Err() error             { return limited(r.ctx, r.row.Err()) }
+func (r limitedRow) Scan(dest ...any) error { return limited(r.ctx, r.row.Scan(dest...)) }
+func (r limitedRow) ScanStruct(dest any) error {
+	return limited(r.ctx, r.row.ScanStruct(dest))
+}
+
 // errRow is the row of a query refused before it ran.
 type errRow struct{ err error }
 

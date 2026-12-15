@@ -96,7 +96,7 @@ func (c costConn) QueryRow(ctx context.Context, query string, args ...any) drive
 	if err != nil {
 		return errRow{err}
 	}
-	return c.Conn.QueryRow(ctx, query, args...)
+	return limitedRow{c.Conn.QueryRow(ctx, query, args...), ctx}
 }
 
 func (c costConn) Select(ctx context.Context, dest any, query string, args ...any) error {

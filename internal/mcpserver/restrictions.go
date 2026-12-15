@@ -152,10 +152,11 @@ type budget struct {
 	write      bool // counts write tools only
 }
 
-// budgets are p's call limits (those set) and the key its calls are counted under.
+// budgets are p's call limits (those set) and the key its calls are counted under. An embed token's key is its minting
+// service token's (Cred.ID is the minter's): they share the read budget.
 func budgets(p authz.Principal) (key string, out []budget) {
 	l := p.Cred.Restrictions.Limits
-	kind := "token"
+	kind := "token" // service and personal tokens, and embed tokens
 	if p.Cred.Type == authz.CredOAuth {
 		kind = "oauth"
 	}
@@ -207,10 +208,22 @@ func (c *callLimits) take(p authz.Principal, writes int, now time.Time) error {
 }
 
 // readBytes is the cost budget read_bytes_per_day (authz.Limits.ReadBytesPerDay): the bytes the ClickHouse queries of a
-// credential's tool calls read (semantic.Cost), keyed like the call limits and added after each call (restrictCalls).
-// A call is refused once the budget is used up, so the call that crosses it runs to its end: one call reads at most
-// ADNEK_MCP_MAX_BYTES_PER_QUERY per query (queryLimits).
+// credential's tool calls, resource reads and exports read (semantic.Cost), keyed like the call limits and added after
+// each (addRead). Embed tokens carry their minting token's budget under its key (iam.EmbedAuth.Verify), so all its
+// chat sessions share it. A call is refused once the budget is used up; every call already running when it runs out
+// finishes, so it can be exceeded by what the calls in flight then read, each of their queries at most
+// ADNEK_MCP_MAX_BYTES_PER_QUERY (queryLimits).
 var readBytes = iam.NewBudget("mcp_read_bytes_per_day", 24*time.Hour)
+
+// addRead adds what cost read to p's read_bytes_per_day; nothing without that budget.
+func addRead(p authz.Principal, cost *semantic.Cost) {
+	if p.Cred.Restrictions.Limits.ReadBytesPerDay == 0 {
+		return
+	}
+	_, read := cost.Read()
+	key, _ := budgets(p)
+	readBytes.Add(key, int64(read), time.Now()) //nolint:gosec // G115: bytes one call read, far below MaxInt64; failed calls count too
+}
 
 // readBudgetLeft refuses a call of p once p's read_bytes_per_day is used up.
 func readBudgetLeft(p authz.Principal, now time.Time) error {
@@ -226,11 +239,11 @@ func readBudgetLeft(p authz.Principal, now time.Time) error {
 	return nil
 }
 
-// queryLimits bounds each ClickHouse query of a tools/call (semantic.WithQueryLimits: ADNEK_MCP_MAX_BYTES_PER_QUERY,
-// ADNEK_MCP_QUERY_TIMEOUT), for /mcp, /mcp/readonly, /mcp/embed and stdio.
+// queryLimits bounds each ClickHouse query of a tools/call and a resources/read (semantic.WithQueryLimits:
+// ADNEK_MCP_MAX_BYTES_PER_QUERY, ADNEK_MCP_QUERY_TIMEOUT), for /mcp, /mcp/readonly, /mcp/embed and stdio.
 func (t tools) queryLimits(next mcp.MethodHandler) mcp.MethodHandler {
 	return func(ctx context.Context, method string, req mcp.Request) (mcp.Result, error) {
-		if method == "tools/call" {
+		if method == "tools/call" || method == "resources/read" {
 			ctx = semantic.WithQueryLimits(ctx, t.o.MaxQueryBytes, t.o.QueryTimeout)
 		}
 		return next(ctx, method, req)
@@ -272,9 +285,7 @@ func (t tools) restrictCalls(next mcp.MethodHandler) mcp.MethodHandler {
 			ctx, cost = semantic.WithCost(ctx)
 		}
 		res, err := next(ctx, method, req)
-		_, read := cost.Read()
-		key, _ := budgets(p)
-		readBytes.Add(key, int64(read), time.Now()) //nolint:gosec // G115: bytes one call read, far below MaxInt64; failed calls count too
+		addRead(p, cost)
 		return res, err
 	}
 }

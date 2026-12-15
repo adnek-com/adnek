@@ -174,8 +174,9 @@ func withSites(tool string, raw json.RawMessage, siteIDs []uint32) (json.RawMess
 	return json.Marshal(args)
 }
 
-// embedCalls refuses calls of tools the token does not allow (or its data classes rule out) and calls over the
-// profile's quota per subject; auditCalls, which runs before it, logs them as denied.
+// embedCalls refuses calls of tools the token does not allow (or its data classes rule out), calls once the minting
+// token's read_bytes_per_day is used up and calls over the profile's quota per subject; auditCalls, which runs before
+// it, logs them as denied. What a call reads counts against the minting token's budget.
 func embedCalls(next mcp.MethodHandler) mcp.MethodHandler {
 	return func(ctx context.Context, method string, req mcp.Request) (mcp.Result, error) {
 		call, isCall := req.(*mcp.CallToolRequest)
@@ -193,6 +194,9 @@ func embedCalls(next mcp.MethodHandler) mcp.MethodHandler {
 			err = offered(p, s)
 		}
 		if err == nil {
+			err = readBudgetLeft(p, time.Now()) // the minting token's read_bytes_per_day (iam.EmbedAuth.Verify)
+		}
+		if err == nil {
 			key := "embed:" + strconv.FormatInt(e.profile, 10) + ":" + e.subject
 			if retry, ok := limits.limiter("embed_per_min", time.Minute).Take(key, e.quota, time.Now()); !ok {
 				err = deniedError(fmt.Sprintf("the limit of %d calls per minute is used up; retry in %s", e.quota, retry.Round(time.Second)))
@@ -202,6 +206,12 @@ func embedCalls(next mcp.MethodHandler) mcp.MethodHandler {
 			noteCall(ctx, nil, err)
 			return &mcp.CallToolResult{IsError: true, Content: []mcp.Content{&mcp.TextContent{Text: err.Error()}}}, nil
 		}
-		return next(ctx, method, req)
+		cost := semantic.CostOf(ctx) // auditCalls' when the server audits
+		if cost == nil {
+			ctx, cost = semantic.WithCost(ctx)
+		}
+		res, err := next(ctx, method, req)
+		addRead(p, cost)
+		return res, err
 	}
 }

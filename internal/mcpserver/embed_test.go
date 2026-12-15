@@ -28,7 +28,10 @@ type embedEngine struct {
 	qs   []semantic.Query
 }
 
-func (e *embedEngine) Run(_ context.Context, s semantic.Scope, q semantic.Query) (*semantic.Result, error) {
+func (e *embedEngine) Run(ctx context.Context, s semantic.Scope, q semantic.Query) (*semantic.Result, error) {
+	if c := semantic.CostOf(ctx); c != nil {
+		c.Add(1, 1000) // what ClickHouse would report
+	}
 	e.mu.Lock()
 	e.runs, e.qs = append(e.runs, s), append(e.qs, q)
 	e.mu.Unlock()
@@ -72,18 +75,23 @@ func (f fakeProfiles) EmbedProfile(_ context.Context, org uint32, id int64) (iam
 	return p, nil
 }
 
-// fakeMinters resolves the minting service tokens: 10 (org 1, admin, embed:mint), 11 (org 1, stats:read only), 20
-// (org 2, admin, embed:mint); revoked ones are unauthenticated.
+// fakeMinters resolves the minting service tokens: 10 (org 1, admin, embed:mint), 11 (org 1, stats:read only), 12 (as
+// 10 with read_bytes_per_day 1500 and one call per minute), 20 (org 2, admin, embed:mint); revoked ones are
+// unauthenticated.
 type fakeMinters struct{ revoked map[int64]bool }
 
 func (f fakeMinters) TokenPrincipal(_ context.Context, org uint32, id int64) (authz.Principal, error) {
-	scopes := map[int64][]authz.Permission{10: {authz.EmbedMint}, 11: {authz.StatsRead}, 20: {authz.EmbedMint}}[id]
+	scopes := map[int64][]authz.Permission{10: {authz.EmbedMint}, 11: {authz.StatsRead}, 12: {authz.EmbedMint}, 20: {authz.EmbedMint}}[id]
 	if scopes == nil || f.revoked[id] || (id == 20) != (org == 2) {
 		return authz.Principal{}, iam.ErrUnauthenticated
 	}
 	pol := map[uint32]authz.OrgPolicy{1: testPolicies[1], 2: {MCPEnabled: true, MCPScopeCeiling: []authz.Permission{authz.StatsRead}}}
+	var r authz.Restrictions
+	if id == 12 {
+		r.Limits = authz.Limits{ReadBytesPerDay: 1500, PerMin: 1}
+	}
 	return authz.Principal{Kind: authz.KindServiceAccount, ServiceAccountID: 5, OrgID: org,
-		Cred:   authz.Credential{Type: authz.CredServiceToken, ID: id, Scopes: scopes},
+		Cred:   authz.Credential{Type: authz.CredServiceToken, ID: id, Scopes: scopes, Restrictions: r},
 		Grants: authz.Grants{Orgs: map[uint32]authz.Membership{org: {Role: authz.RoleAdmin}}}, Policies: pol}, nil
 }
 
@@ -435,5 +443,26 @@ func TestEmbedTrashedSites(t *testing.T) {
 	body, _ := io.ReadAll(resp.Body)
 	if resp.StatusCode != http.StatusUnauthorized || !strings.Contains(string(body), "trash") {
 		t.Errorf("every site in the trash: %d %s", resp.StatusCode, body)
+	}
+}
+
+// TestEmbedReadBudget: embed tokens draw from the minting token's read_bytes_per_day, all its sessions and subjects
+// together, and are refused once it is used up; the minter's call limits stay its own.
+func TestEmbedReadBudget(t *testing.T) {
+	readBytes = iam.NewBudget("test_embed_read_bytes", 24*time.Hour) // a fresh budget for -count > 1
+	env := embedSetup(t)
+	q := map[string]any{"from": "2026-03-01", "to": "2026-03-07", "metrics": []string{"visits"}}
+	a := connect(t, env.url, env.mint(t, 1, 12, "budget-a"))
+	for i := range 2 { // 1000, then 2000 of 1500: the second started within the budget
+		if res, text := call(t, a, "query", q); res.IsError {
+			t.Fatalf("call %d: %s", i, text)
+		}
+	}
+	b := connect(t, env.url, env.mint(t, 1, 12, "budget-b"))
+	if res, text := call(t, b, "query", q); !res.IsError || !strings.Contains(text, "read per day is used up") {
+		t.Errorf("another subject of the same minter over its budget: %s", text)
+	}
+	if res, text := call(t, connect(t, env.url, env.mint(t, 1, 10, "budget-a")), "query", q); res.IsError {
+		t.Errorf("another minter shares the budget: %s", text)
 	}
 }

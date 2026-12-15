@@ -319,9 +319,12 @@ func (e *EmbedAuth) Verify(ctx context.Context, token string) (EmbedSession, err
 	slices.Sort(deny)
 	p := minter
 	p.Via, p.AuthMethod, p.Agent = authz.ViaMCP, "embed", nil
+	// The minter's read_bytes_per_day: counted under the minting token (credential ID c.Act), so every session it minted
+	// and the token's own calls share one budget. Its call limits stay its own; the profile's quota counts per subject.
 	p.Cred = authz.Credential{Type: authz.CredEmbed, ID: c.Act, Scopes: []authz.Permission{authz.StatsRead}, SiteIDs: sites,
 		Restrictions: authz.Restrictions{DenyClasses: slices.Compact(deny), WriteMode: authz.WriteRead, Toolsets: mr.Toolsets,
-			MaxRangeDays: mr.MaxRangeDays, RowFilter: &authz.RowFilter{Dimension: c.Dim, Value: c.Sub}}}
+			MaxRangeDays: mr.MaxRangeDays, RowFilter: &authz.RowFilter{Dimension: c.Dim, Value: c.Sub},
+			Limits: authz.Limits{ReadBytesPerDay: mr.Limits.ReadBytesPerDay}}}
 	e.markUsed(ctx, c.Org, c.Profile, now)
 	return EmbedSession{Principal: p, Claims: c, Quota: prof.QuotaPerMin}, nil
 }
