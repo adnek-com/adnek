@@ -40,7 +40,7 @@ One Secret in the release's namespace, every key an environment variable of ever
 | `ADNEK_NATS_URL` | `mode: split`, or `mode: all` with `all.embeddedNATS: false` |
 | `ADNEK_VALKEY_URL` | more than one worker pod (`mode: split`, or `mode: all` with 2+ replicas) |
 | `ADNEK_CLICKHOUSE_READ_URL` | optional: [read-only ClickHouse user](../configuration.md#read-only-clickhouse-user) |
-| `ADNEK_ADMIN_PASSWORD` | optional: [headless first administrator](#first-administrator-without-kubectl-exec) |
+| `ADNEK_ADMIN_PASSWORD` | optional: [headless first administrator](#first-administrator-and-website-without-kubectl-exec) |
 | `ADNEK_SMTP_PASSWORD`, `ADNEK_PSEUDONYM_KEY`, `ADNEK_SECRET_KEY_PREVIOUS` | optional ([Configuration](../configuration.md#environment-reference)) |
 | `ADNEK_RECORDINGS_S3_ACCESS_KEY`, `ADNEK_RECORDINGS_S3_SECRET_KEY` | with an S3 bucket for [session recordings](../tracking/recordings.md) |
 
@@ -175,10 +175,10 @@ spec:
 Put the HelmRelease into a Flux `Kustomization` with `dependsOn` the Kustomization that holds the SealedSecret and the
 datastores (with `wait: true` on that one), so the release is installed only once they are ready.
 
-## First administrator without `kubectl exec`
+## First administrator and website without `kubectl exec`
 
 The [k3s guide](k3s.md#7-first-administrator-and-website) runs `adnek bootstrap` in the pod, which many GitOps setups do
-not allow. Two ways without it:
+not allow. Two ways without it for the administrator:
 
 - **Headless:** set `config.ADNEK_ADMIN_EMAIL` (and `config.ADNEK_ADMIN_ORG`, default `Default`) in the values and the
   key `ADNEK_ADMIN_PASSWORD` in the Secret. adnek creates that administrator and organization at start while no user
@@ -187,8 +187,30 @@ not allow. Two ways without it:
   (`kubectl logs` of an api or `all` pod, look for `no user exists yet`); a wizard creates the administrator, the
   organization and the first website.
 
-With the headless administrator, add the first website in the UI after signing in (or with the
-[REST API](../api-and-mcp.md) and a token), and set its tracking host there.
+The first website can come from the values too, so nothing needs a click or an exec:
+
+```yaml
+config:
+  ADNEK_ADMIN_EMAIL: you@example.com
+  ADNEK_ADMIN_ORG: Example
+  ADNEK_BOOTSTRAP_SITE_DOMAIN: www.example.com
+  ADNEK_BOOTSTRAP_SITE_NAME: Website                  # default: the domain
+  ADNEK_BOOTSTRAP_SITE_TRACKING_HOST: t.example.com   # optional first-party tracking host
+  ADNEK_BOOTSTRAP_SITE_ALLOWED_HOSTS: app.example.com,timer.example.com
+  ADNEK_BOOTSTRAP_SITE_TIMEZONE: Europe/Berlin        # default UTC
+  ADNEK_BOOTSTRAP_SITE_CURRENCY: EUR                  # default EUR
+```
+
+At start, after the administrator, adnek creates that website with the default features and privacy settings, plus
+the allowed hosts, while the instance has exactly one organization and it has no website or app, also none in the
+trash. Without any organization (setup link, nothing claimed yet) it creates one named `ADNEK_ADMIN_ORG` (default
+`Default`), and the first administrator becomes its owner. Pods starting together wait for each other on a Postgres
+advisory lock, so the website is created once. Afterwards the settings change nothing: renaming the website, changing
+its tracking host or allowed hosts in the UI sticks. The variables seed, they do not reconcile; with more than one
+organization they are ignored. Invalid values (an unknown time zone, a tracking host that is not on the website's
+domain or is adnek's own host) stop the start with an error that names the variable. The audit log records
+`site.created` with the actor `ADNEK_BOOTSTRAP_SITE_DOMAIN`. Copy the tracking snippet from the website's settings after
+signing in.
 
 ## What has been verified
 

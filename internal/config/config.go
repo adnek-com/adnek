@@ -145,6 +145,15 @@ type Config struct {
 	AdminPassword     string `env:"ADNEK_ADMIN_PASSWORD"`
 	AdminPasswordFile string `env:"ADNEK_ADMIN_PASSWORD_FILE,file"`
 	AdminOrg          string `env:"ADNEK_ADMIN_ORG"`
+	// Headless first website (GitOps), created at start only while the instance's one organization has no website or
+	// app (none at all: an organization named ADNEK_ADMIN_ORG or "Default" is created with it). Empty name: the
+	// domain; empty timezone UTC, empty currency EUR.
+	BootstrapSiteDomain       string   `env:"ADNEK_BOOTSTRAP_SITE_DOMAIN"`
+	BootstrapSiteName         string   `env:"ADNEK_BOOTSTRAP_SITE_NAME"`
+	BootstrapSiteTrackingHost string   `env:"ADNEK_BOOTSTRAP_SITE_TRACKING_HOST"`
+	BootstrapSiteAllowedHosts []string `env:"ADNEK_BOOTSTRAP_SITE_ALLOWED_HOSTS" envSeparator:","`
+	BootstrapSiteTimezone     string   `env:"ADNEK_BOOTSTRAP_SITE_TIMEZONE"`
+	BootstrapSiteCurrency     string   `env:"ADNEK_BOOTSTRAP_SITE_CURRENCY"`
 	// OAuthDCR enables Dynamic Client Registration for MCP clients without metadata documents (U8:
 	// default on until 2027-07). The authorization server itself runs whenever ADNEK_BASE_URL is https (or loopback).
 	OAuthDCR bool `env:"ADNEK_OAUTH_DCR" envDefault:"true"`
@@ -342,6 +351,10 @@ func (c Config) Validate() error {
 	}
 	if (c.AdminEmail == "") != (c.AdminPassword == "") {
 		errs = append(errs, errors.New("ADNEK_ADMIN_EMAIL and ADNEK_ADMIN_PASSWORD (or ADNEK_ADMIN_PASSWORD_FILE) go together"))
+	}
+	if c.BootstrapSiteDomain == "" && (c.BootstrapSiteName != "" || c.BootstrapSiteTrackingHost != "" ||
+		len(c.BootstrapSiteAllowedHosts) > 0 || c.BootstrapSiteTimezone != "" || c.BootstrapSiteCurrency != "") {
+		errs = append(errs, errors.New("ADNEK_BOOTSTRAP_SITE_* needs ADNEK_BOOTSTRAP_SITE_DOMAIN"))
 	}
 	if u, err := url.Parse(c.SourceURL); err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
 		errs = append(errs, errors.New("ADNEK_SOURCE_URL must be an absolute http(s) URL of the source code"))

@@ -409,6 +409,13 @@ func Run(ctx context.Context, cfg config.Config, version string) error {
 			if err := id.bootstrap(authz.System(ctx), cfg, log); err != nil {
 				return err
 			}
+			created, err := bootstrapSite(authz.System(ctx), cfg, pg, id.audit, hosts.Admin, log)
+			if err != nil {
+				return err
+			}
+			if refresh := refreshSites(reg, log); created && refresh != nil {
+				refresh() // the collector accepts the new site's events right away
+			}
 			if id.sso != nil {
 				id.sso.Mount(mux) // GET /api/v1/auth/sso/start and /callback (browser redirects)
 			}

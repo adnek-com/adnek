@@ -88,7 +88,8 @@ For production use the override with Caddy (TLS), GeoIP and backups: [Docker Com
    broad range such as `10.0.0.0/8`, which SNAT from `externalTrafficPolicy: Cluster` makes spoofable. Behind a cloud
    load balancer, see [PROXY protocol](../docs/install/kubernetes-helm.md#ingress-and-datastore-security).
 4. Bootstrap: see the chart's NOTES (`kubectl exec deploy/adnek-api -- /adnek bootstrap ...`), or without exec
-   `config.ADNEK_ADMIN_EMAIL` plus the Secret key `ADNEK_ADMIN_PASSWORD` ([GitOps](../docs/install/gitops.md#first-administrator-without-kubectl-exec)).
+   `config.ADNEK_ADMIN_EMAIL` plus the Secret key `ADNEK_ADMIN_PASSWORD`, and `config.ADNEK_BOOTSTRAP_SITE_DOMAIN` for the
+   first website ([GitOps](../docs/install/gitops.md#first-administrator-and-website-without-kubectl-exec)).
 
 Pods run as non-root (65532) with a read-only root filesystem, all capabilities dropped and the RuntimeDefault
 seccomp profile. Every component exposes `/healthz` (liveness), `/readyz` (readiness) and, on the separate port 9090 that the

@@ -74,6 +74,12 @@ non-secret variables go under `config` and secrets under `secrets` (see [`values
 | `ADNEK_ADMIN_PASSWORD` | – | with ADNEK_ADMIN_EMAIL | Password of that administrator. |
 | `ADNEK_ADMIN_PASSWORD_FILE` | – | no | Read `ADNEK_ADMIN_PASSWORD` from this file. |
 | `ADNEK_ADMIN_ORG` | – | no | Name of the organization created with that administrator when no organization exists (empty = `Default`). |
+| `ADNEK_BOOTSTRAP_SITE_DOMAIN` | – | no | Headless first website ([GitOps](install/gitops.md#first-administrator-and-website-without-kubectl-exec)): created at start while the instance's one organization has no website or app, also none in the trash (no organization yet: one named `ADNEK_ADMIN_ORG` is created). Ignored with more than one organization. |
+| `ADNEK_BOOTSTRAP_SITE_NAME` | the domain | no | Display name of that website. |
+| `ADNEK_BOOTSTRAP_SITE_TRACKING_HOST` | – | no | Its [tracking host](tracking/multi-domain.md), e.g. `t.example.com`. |
+| `ADNEK_BOOTSTRAP_SITE_ALLOWED_HOSTS` | – | no | Comma list of further hosts whose pages may send events for it (privacy setting "allowed hosts"). |
+| `ADNEK_BOOTSTRAP_SITE_TIMEZONE` | `UTC` | no | IANA time zone of its reports. |
+| `ADNEK_BOOTSTRAP_SITE_CURRENCY` | `EUR` | no | ISO 4217 currency of its revenue. |
 | `ADNEK_OAUTH_DCR` | `true` | no | Dynamic Client Registration (`/oauth/register`) for MCP clients without a metadata document; default on until 2027-07. |
 | `ADNEK_ALLOW_ORG_CREATE` | `true` | no | Every signed-in user may create organizations (account menu › Create organization…, `POST /api/v1/orgs`) and becomes their owner. `false`: instance administrators only (the first user), e.g. for a shared instance where an operator hands out organizations. |
 | `ADNEK_SSO_PRIVATE_ISSUERS` | `false` | no | Single sign-on may reach identity providers on private addresses (RFC 1918, IPv6 ULA) and over `http` (an internal Keycloak or ADFS); loopback, link-local and cloud metadata addresses stay blocked. Also covers SAML metadata URLs. Off, IdP requests go through the same SSRF guard as webhooks (public addresses, `https`). See [single sign-on](sso-and-users.md#single-sign-on-oidc-and-saml). |

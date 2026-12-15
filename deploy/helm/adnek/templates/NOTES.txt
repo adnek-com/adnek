@@ -8,6 +8,7 @@ adnek {{ .Chart.AppVersion }} is deployed as release "{{ .Release.Name }}" in na
 2. Create the first administrator, organisation and site (prints a one-time password link and the tracking snippet):
    kubectl -n {{ .Release.Namespace }} exec deploy/{{ $api }} -- \
      /adnek bootstrap --admin-email you@example.com --org "My Org" --site "My Site" --domain example.com
+   Without exec: config.ADNEK_ADMIN_EMAIL (+ ADNEK_ADMIN_PASSWORD in the Secret) and config.ADNEK_BOOTSTRAP_SITE_DOMAIN.
 
 3. Open the UI:
 {{- if .Values.ingress.enabled }}

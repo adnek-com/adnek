@@ -192,7 +192,8 @@ server, or port 80 blocked).
 
 Without `kubectl exec` (e.g. under GitOps), set `config.ADNEK_ADMIN_EMAIL` in `values.yaml` and add
 `--from-literal=ADNEK_ADMIN_PASSWORD=...` to the Secret `adnek-env` in step 4: adnek creates that administrator at
-start while no user exists, and you add the website in the UI ([GitOps › First administrator](gitops.md#first-administrator-without-kubectl-exec)).
+start while no user exists; `config.ADNEK_BOOTSTRAP_SITE_DOMAIN` (with `_TRACKING_HOST`, `_ALLOWED_HOSTS`, ...) adds the first
+website the same way ([GitOps › First administrator and website](gitops.md#first-administrator-and-website-without-kubectl-exec)).
 Otherwise:
 
 ```sh
