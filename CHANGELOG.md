@@ -406,6 +406,16 @@ breaking changes; they are listed under **Changed** or **Removed** with what to 
   switches to the next month's file on the 2nd or 3rd of the month without a restart (`docs/configuration.md` "GeoIP").
   `adnek geoip download` dates its file the first of its month, so a fallback to last month's file is replaced within
   days.
+- **Docker Compose: no more `geoip` job before adnek starts.** The compose files (VPS override, Coolify, Dokploy)
+  dropped the one-shot `geoip` service that held up the start when the download failed; they set `ADNEK_GEOIP_URL`
+  and keep the database in the `adnek-data` volume (`ADNEK_GEOIP_PATH`, default `/data/dbip-city-lite.mmdb`). The
+  monthly `run --rm geoip` cron job is no longer needed. `ADNEK_GEOIP_URL` is now ignored while `ADNEK_GEOIP_PATH`
+  is empty (it used to refuse the start), so `ADNEK_GEOIP_PATH=` still turns geo off.
+  **Upgrade note (compose):** pull the new compose file and run `docker compose … up -d --remove-orphans` (removes
+  the old `geoip` container); remove your geoip cron job. adnek downloads the database once more (about 130 MB) and
+  reports have no location for the first minutes. The old volume is no longer used: `docker volume rm adnek_geoip`
+  (Coolify and Dokploy: the volume ending in `_geoip`). If you pointed `ADNEK_GEOIP_PATH` at your own file in that
+  volume (MaxMind), mount it yourself and set `ADNEK_GEOIP_URL` to an empty value in your override.
 - **API: `false` and `0` are no longer left out** of funnels (`strict_order`, `window_seconds`), saved Explorer
   reports (`sort_desc`, `compare`) and invitation site grants (`visitor_data`); requests may still omit them.
 - **Deleting a website, app or group needs a browser session with a fresh sign-in** (breaking for API users).

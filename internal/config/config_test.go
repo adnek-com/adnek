@@ -135,3 +135,16 @@ func TestDatabaseURLsRequired(t *testing.T) {
 		t.Errorf("metrics address %q (%v), want loopback by default", c.MetricsAddr, err)
 	}
 }
+
+// The compose files preset ADNEK_GEOIP_URL; an empty ADNEK_GEOIP_PATH still turns geo (and the download) off.
+func TestGeoIPURLWithoutPath(t *testing.T) {
+	t.Setenv("ADNEK_GEOIP_URL", "https://download.example/{month}.mmdb.gz")
+	t.Setenv("ADNEK_GEOIP_PATH", "")
+	if c, err := Load(); err != nil || c.GeoIPURL != "" {
+		t.Errorf("GeoIPURL %q (%v), want empty without a path", c.GeoIPURL, err)
+	}
+	t.Setenv("ADNEK_GEOIP_PATH", "/data/geo.mmdb")
+	if c, err := Load(); err != nil || c.GeoIPURL == "" {
+		t.Errorf("GeoIPURL %q (%v), want kept with a path", c.GeoIPURL, err)
+	}
+}

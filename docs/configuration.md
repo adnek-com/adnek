@@ -32,7 +32,7 @@ non-secret variables go under `config` and secrets under `secrets` (see [`values
 | `ADNEK_QUEUE_MAX_BYTES` | `0` (automatic) | no | Byte limit of the event queue; dead letters get a tenth of it on top. When full, the collector rejects new events until the worker catches up. `0`: 10 GiB with external NATS; with embedded NATS half the free disk space at `ADNEK_NATS_DATA_DIR` when adnek starts, at most 10 GiB (logged at start). Below 1 GiB free adnek refuses to start and says so: free disk space, move the data dir, or set this explicitly. A smaller value than a stream already holds is not applied until the backlog drains (nothing is deleted). |
 | `ADNEK_VALKEY_URL` | – | with more than one worker process | Valkey/Redis for visitor sessions (`redis://`, `rediss://`). Empty = in-memory (single worker): every restart of the worker (each deploy) ends all open visits, and their next actions start new visits (mid-page entry, channel `direct`), so a restart with 300 live visitors adds about 300 visits. Use Valkey from tier M, or where deploys happen during traffic. Also shares the sign-in and abuse limits and the collector rate limit across processes (see Abuse limits). |
 | `ADNEK_GEOIP_PATH` | – | no | MMDB file (DB-IP Lite or MaxMind) for country/region/city. Empty = no geo. |
-| `ADNEK_GEOIP_URL` | – | no | Download URL of the MMDB (`{month}` = `YYYY-MM`, `.gz` is unpacked). Set: the worker downloads it into `ADNEK_GEOIP_PATH` in the background, runs without geo until then and refreshes it monthly ([GeoIP](#geoip-db-ip-lite)). |
+| `ADNEK_GEOIP_URL` | – | no | Download URL of the MMDB (`{month}` = `YYYY-MM`, `.gz` is unpacked). Set: the worker downloads it into `ADNEK_GEOIP_PATH` in the background, runs without geo until then and refreshes it monthly ([GeoIP](#geoip-db-ip-lite)). Ignored without `ADNEK_GEOIP_PATH`. |
 | `ADNEK_FX_RATES_URL` | `https://www.ecb.europa.eu/stats/eurofxref/eurofxref-daily.xml` | no | ECB daily euro reference rates, downloaded by the worker once per working day (through the outbound guard, at most 256 KiB) to convert amounts in other currencies to a website's or app's currency ([currencies](tracking/README.md#currencies-and-conversion)). `off` = no outbound request (air-gapped instances); the rates embedded in the binary (the 90 days before its release) are used, and orders after them get the last embedded rate. |
 | `ADNEK_TRUSTED_PROXIES` | – | no | Comma list of CIDRs whose `X-Forwarded-For` (client IP) and `X-Forwarded-Host` (host separation) are trusted. Empty = headers ignored. |
 | `ADNEK_ADMIN_HOSTS` | – | no | Comma list of extra host names that serve the full surface (UI, API, MCP, OAuth) besides the host of `ADNEK_BASE_URL`, e.g. `localhost` or an internal name. Websites' tracking hosts serve only the collector paths ([multi-domain tracking](tracking/multi-domain.md)). |
@@ -184,33 +184,26 @@ Helm: set the keys as `secrets.pseudonymKey` and `secrets.secretKeyPrevious` (or
 
 ## GeoIP (DB-IP Lite)
 
-`ADNEK_GEOIP_PATH` points at an MMDB file; without one, reports have no country, region or city. In the production
-compose stack the `geoip` service (alpine, runs once before adnek starts) downloads DB-IP's free
-[IP to City Lite](https://db-ip.com/db/download/ip-to-city-lite) database into the `geoip` volume when it is missing
-or older than 32 days, falling back to the previous month early in a month. adnek mounts the volume read-only and
-opens the file at start. If the download fails and no file exists, the stack does not start; set
-`ADNEK_GEOIP_PATH=` (empty) to run without geo.
+`ADNEK_GEOIP_PATH` points at an MMDB file; without one, reports have no country, region or city. With
+`ADNEK_GEOIP_URL` set to `https://download.db-ip.com/free/dbip-city-lite-{month}.mmdb.gz` and `ADNEK_GEOIP_PATH` to
+a writable file, adnek keeps DB-IP's free [IP to City Lite](https://db-ip.com/db/download/ip-to-city-lite) database
+current by itself: the worker starts at once without geo, downloads this month's file (else last month's) in the
+background, checks that it opens as an MMDB and switches to it without a restart; events enriched before that have no
+country, region or city. A failed download is retried every hour. A file is dated the first of its month and replaced
+by the next month's once it is 32 days old (the 2nd or 3rd of the month), again without a restart. Each worker
+process downloads its own copy (about 130 MB on disk); it needs HTTPS egress to `download.db-ip.com`.
+`ADNEK_GEOIP_URL` is ignored while `ADNEK_GEOIP_PATH` is empty.
 
-DB-IP publishes a new file monthly. Refresh with a monthly cron job (the restart drops beacons for a few seconds):
-
-```cron
-# /etc/cron.d/adnek-geoip: 04:30 on the 3rd of every month
-30 4 3 * * root cd /opt/adnek/deploy/compose && docker compose -f docker-compose.yml -f docker-compose.prod.yml run --rm geoip && docker compose -f docker-compose.yml -f docker-compose.prod.yml restart adnek
-```
+The compose files (VPS override, Coolify, Dokploy) set both, with the file in the `adnek-data` volume
+(`/data/dbip-city-lite.mmdb`); `ADNEK_GEOIP_PATH=` (empty) in `.env` turns geo off. The Helm chart sets both with
+`geoip.download.enabled=true` ([Helm guide](install/kubernetes-helm.md#what-the-chart-does)), the file in an
+`emptyDir`.
 
 **Attribution is required.** DB-IP Lite is licensed [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/):
 show "IP Geolocation by DB-IP (https://db-ip.com)" wherever geo data is displayed (e.g. your instance's imprint or
-dashboard footer). MaxMind GeoLite2/GeoIP2 City files work as well: put the `.mmdb` into the volume and point
-`ADNEK_GEOIP_PATH` at it (and remove the `geoip` dependency in your override).
-
-**Without a volume or cron job** (Kubernetes, any read-only image): set `ADNEK_GEOIP_URL` to
-`https://download.db-ip.com/free/dbip-city-lite-{month}.mmdb.gz` and `ADNEK_GEOIP_PATH` to a writable file (an
-`emptyDir`). The worker then starts at once without geo, downloads this month's file (else last month's) in the
-background, checks that it opens as an MMDB and switches to it without a restart; events enriched before that have no
-country, region or city. A failed download is retried every hour. A file is dated the first of its month and replaced
-by the next month's once it is 32 days old (the 2nd or 3rd of the month), again without a restart. Each worker pod
-downloads its own copy (about 130 MB on disk). The Helm chart sets both with `geoip.download.enabled=true`
-([Helm guide](install/kubernetes-helm.md#what-the-chart-does)); it needs HTTPS egress to `download.db-ip.com`.
+dashboard footer). MaxMind GeoLite2/GeoIP2 City files work as well: mount the `.mmdb`, point `ADNEK_GEOIP_PATH` at it
+and leave `ADNEK_GEOIP_URL` empty (in compose, set it to an empty value in a further override file; the same file
+can point it at a mirror instead).
 
 `adnek geoip download --out FILE` does the same download once with the binary alone (the image has no shell): it
 keeps a file younger than 32 days, tries this month's file, then last month's, keeps an existing file when both fail,

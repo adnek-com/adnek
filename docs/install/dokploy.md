@@ -67,7 +67,7 @@ Optional variables:
 | `ADNEK_PUBLIC_IPS` | empty | The server's public IPv4/IPv6, comma separated: Settings shows them as the DNS target of tracking hosts and the check verifies them. |
 | `ADNEK_SMTP_URL`, `ADNEK_SMTP_PASSWORD`, `ADNEK_MAIL_FROM` | empty | Mail for invitations, password resets, alerts and scheduled reports: `smtp://user@host:587` or `smtps://user@host:465`. |
 | `ADNEK_STRICT_HOSTS` | `false` | `true`: 404 for every host name that is neither the admin host nor a configured tracking host. |
-| `ADNEK_GEOIP_PATH` | `/geoip/dbip-city-lite.mmdb` | `ADNEK_GEOIP_PATH=` (empty) runs without locations and skips the download. |
+| `ADNEK_GEOIP_PATH` | `/data/dbip-city-lite.mmdb` | `ADNEK_GEOIP_PATH=` (empty) runs without locations and skips the download. |
 | `ADNEK_TRUSTED_PROXIES` | private ranges | CIDRs whose `X-Forwarded-For` adnek trusts. The default (`10.0.0.0/8,172.16.0.0/12,192.168.0.0/16`) covers Traefik on the Docker networks; adnek is not reachable any other way. Add your CDN's ranges if one sits in front of Dokploy. |
 | `ADNEK_LOG_LEVEL` | `info` | `debug`, `info`, `warn`, `error`. |
 
@@ -92,8 +92,8 @@ result). Do not add `ports:` to the compose file.
 
 ## 4. Deploy and create the administrator
 
-Click **Deploy**. The first start pulls the images, creates the databases, runs the migrations and downloads the
-GeoIP database; Traefik gets the certificate within a few seconds after that.
+Click **Deploy**. The first start pulls the images, creates the databases, runs the migrations and starts adnek,
+which downloads the GeoIP database in the background; Traefik gets the certificate within a few seconds after that.
 
 While no user exists, adnek logs a one-time setup URL. Open the **Logs** tab, pick the `adnek` container and look
 for `no user exists yet`; the `setup_url` field holds `https://analytics.example.com/setup?token=…`. Open it: a wizard
@@ -193,7 +193,7 @@ For Prometheus, run it in the same Docker network. What to monitor: [Operations]
 | `adnek` unhealthy, logs show `password authentication failed` | `ADNEK_DB_PASSWORD` changed after the databases were created. Set it back, or on a new install delete the service with its volumes and start over. |
 | 404 from Traefik, or certificate error | The domain is missing or points to the wrong service/port (service `adnek`, port `8080`), the service was not redeployed after a domain change, or DNS does not point at the server yet. |
 | adnek cannot reach Postgres or ClickHouse, or reaches the wrong one | Turn on **Isolated Deployments** and redeploy. |
-| `geoip` exited with an error, `adnek` does not start | The server cannot reach `download.db-ip.com`. Fix outbound HTTPS, or set `ADNEK_GEOIP_PATH=` (empty). |
+| No country, region or city; the log shows `geoip: download failed` | The server cannot reach `download.db-ip.com`. adnek runs without locations and retries every hour; fix outbound HTTPS, or set `ADNEK_GEOIP_PATH=` (empty) to turn geo off. |
 | All visitors in one location / one visitor | A CDN in front of Dokploy: add its ranges to `ADNEK_TRUSTED_PROXIES` and let Traefik trust its forwarded headers. |
 | No data in reports | [Tracking › Troubleshooting](../tracking/README.md#troubleshooting). |
 
@@ -201,10 +201,10 @@ For Prometheus, run it in the same Docker network. What to monitor: [Operations]
 
 - It is plain Docker Compose: no service publishes a port, Dokploy adds the routing. It also works behind any other
   reverse proxy that shares a Docker network with the `adnek` service and routes to port 8080.
-- `geoip` is a one-shot job: it downloads the DB-IP City Lite database (CC BY 4.0) when it is missing or older
-  than 32 days, then exits. adnek starts after it.
+- adnek downloads the DB-IP City Lite database (CC BY 4.0) into `adnek-data` in the background and refreshes it
+  monthly; it starts without waiting for it.
 - adnek runs read-only, non-root, without capabilities; data lives in the named volumes `adnek-data`,
-  `postgres-data`, `clickhouse-data` and `geoip`. Deleting the service with **Delete volumes** deletes all data.
+  `postgres-data` and `clickhouse-data`. Deleting the service with **Delete volumes** deletes all data.
 - ClickHouse writes backups to its default backup path (`/var/lib/clickhouse/backups/`, inside its volume); no extra
   configuration file is needed.
 

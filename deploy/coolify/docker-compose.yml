@@ -29,7 +29,10 @@ services:
       # adnek is reachable only through Coolify's proxy on the Docker networks, so the private ranges are trusted
       # for X-Forwarded-For / X-Forwarded-Host (adnek takes the right-most untrusted hop).
       - ADNEK_TRUSTED_PROXIES=${ADNEK_TRUSTED_PROXIES:-10.0.0.0/8,172.16.0.0/12,192.168.0.0/16}
-      - ADNEK_GEOIP_PATH=${ADNEK_GEOIP_PATH-/geoip/dbip-city-lite.mmdb}
+      # DB-IP City Lite (CC BY 4.0), downloaded into the adnek-data volume in the background and refreshed monthly;
+      # ADNEK_GEOIP_PATH set to an empty value disables geo.
+      - ADNEK_GEOIP_PATH=${ADNEK_GEOIP_PATH-/data/dbip-city-lite.mmdb}
+      - ADNEK_GEOIP_URL=https://download.db-ip.com/free/dbip-city-lite-{month}.mmdb.gz
       - ADNEK_LOG_LEVEL=${ADNEK_LOG_LEVEL:-info}
       - ADNEK_ADMIN_HOSTS=${ADNEK_ADMIN_HOSTS:-}
       - ADNEK_STRICT_HOSTS=${ADNEK_STRICT_HOSTS:-false}
@@ -40,7 +43,6 @@ services:
       - ADNEK_SOURCE_URL=${ADNEK_SOURCE_URL:-https://github.com/adnek-com/adnek}
     volumes:
       - adnek-data:/data
-      - geoip:/geoip:ro
     read_only: true
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
@@ -55,8 +57,6 @@ services:
         condition: service_healthy
       clickhouse:
         condition: service_healthy
-      geoip:
-        condition: service_completed_successfully
 
   postgres:
     image: postgres:17-alpine
@@ -90,36 +90,7 @@ services:
       timeout: 5s
       retries: 30
 
-  # Downloads DB-IP City Lite (CC BY 4.0) on each deploy when the file is missing or older than 32 days, then exits.
-  # Set ADNEK_GEOIP_PATH to an empty value to run without geo.
-  geoip:
-    image: alpine:3
-    restart: "no"
-    exclude_from_hc: true
-    environment:
-      - GEOIP_PATH=${ADNEK_GEOIP_PATH-/geoip/dbip-city-lite.mmdb}
-    volumes:
-      - geoip:/geoip
-    entrypoint: ["/bin/sh", "-c"]
-    command:
-      - |
-        set -u
-        [ -z "$$GEOIP_PATH" ] && { echo "geoip disabled"; exit 0; }
-        f=/geoip/dbip-city-lite.mmdb
-        if [ -s "$$f" ] && [ -z "$$(find "$$f" -mtime +32)" ]; then echo "geoip up to date"; exit 0; fi
-        cur=$$(date -u +%Y-%m); y=$${cur%-*}; m=$${cur#*-}; m=$${m#0}
-        if [ "$$m" -eq 1 ]; then prev=$$((y-1))-12; else prev=$$y-$$(printf %02d $$((m-1))); fi
-        for mo in $$cur $$prev; do
-          if wget -q -O /tmp/db.gz "https://download.db-ip.com/free/dbip-city-lite-$$mo.mmdb.gz" && gunzip -f /tmp/db.gz; then
-            mv /tmp/db "$$f" && chmod 644 "$$f" && echo "geoip: installed dbip-city-lite-$$mo" && exit 0
-          fi
-        done
-        [ -s "$$f" ] && { echo "geoip: download failed, keeping the old file"; exit 0; }
-        echo "geoip: download failed and no database present; set ADNEK_GEOIP_PATH to empty to run without geo" >&2
-        exit 1
-
 volumes:
   adnek-data:
   postgres-data:
   clickhouse-data:
-  geoip:

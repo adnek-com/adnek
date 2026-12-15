@@ -36,8 +36,8 @@ tracking host is added as a domain in Coolify** (step 4) and the resource is red
 Alternatively deploy from Git: **+ New** › **Public Repository**, `https://github.com/adnek-com/adnek`, branch or tag
 `v0.0.1`, build pack **Docker Compose**, base directory `/deploy/coolify`, compose file `/docker-compose.yml`.
 
-Coolify shows four components: `adnek`, `postgres`, `clickhouse` and `geoip` (a one-shot job that downloads the
-DB-IP City Lite location database and exits; it is excluded from the health status).
+Coolify shows three components: `adnek`, `postgres` and `clickhouse`. adnek downloads the DB-IP City Lite location
+database itself, in the background.
 
 ## 2. Domain of the admin host
 
@@ -70,7 +70,7 @@ Optional variables (leave empty to keep the default):
 | `ADNEK_PUBLIC_IPS` | empty | The server's public IPv4/IPv6, comma separated: Settings shows them as the DNS target of tracking hosts and the check verifies them. |
 | `ADNEK_SMTP_URL`, `ADNEK_SMTP_PASSWORD`, `ADNEK_MAIL_FROM` | empty | Mail for invitations, password resets, alerts and scheduled reports: `smtp://user@host:587` or `smtps://user@host:465`. |
 | `ADNEK_STRICT_HOSTS` | `false` | `true`: 404 for every host name that is neither the admin host nor a configured tracking host. |
-| `ADNEK_GEOIP_PATH` | `/geoip/dbip-city-lite.mmdb` | Set it to an empty value to run without locations (and without the download). |
+| `ADNEK_GEOIP_PATH` | `/data/dbip-city-lite.mmdb` | Set it to an empty value to run without locations (and without the download). |
 | `ADNEK_TRUSTED_PROXIES` | private ranges | CIDRs whose `X-Forwarded-For` adnek trusts. The default (`10.0.0.0/8,172.16.0.0/12,192.168.0.0/16`) covers Coolify's proxy on the Docker networks; adnek is not reachable any other way. Add your CDN's ranges if one sits in front of Coolify. |
 | `ADNEK_LOG_LEVEL` | `info` | `debug`, `info`, `warn`, `error`. |
 
@@ -79,8 +79,9 @@ compose file's `environment:` list of `adnek` (**Edit Compose File**).
 
 ## 4. Deploy and create the administrator
 
-Click **Deploy**. The first start pulls the images, creates the databases, runs the migrations and downloads the
-GeoIP database; then `adnek`, `postgres` and `clickhouse` report healthy and the proxy gets the certificate.
+Click **Deploy**. The first start pulls the images, creates the databases, runs the migrations and starts adnek,
+which downloads the GeoIP database in the background; then `adnek`, `postgres` and `clickhouse` report healthy and
+the proxy gets the certificate.
 
 While no user exists, adnek logs a one-time setup URL. Open the **Logs** of the `adnek` component and look for
 `no user exists yet`; the `setup_url` field holds `https://analytics.example.com/setup?token=…`. Open it: a wizard
@@ -180,7 +181,7 @@ For Prometheus, run it in the same Docker network. What to monitor: [Operations]
 | Snippets and links show an `sslip.io` host | Coolify generated a domain before you set yours. Replace it (step 2) and redeploy. |
 | Certificate error in the browser | DNS does not point at the server yet, or ports 80/443 are closed. Check the proxy logs in Coolify (**Servers › Proxy**). |
 | Tracking host check fails on "HTTPS certificate" or "Reaches this instance" | The host is not in the `adnek` service's domains, or the resource was not redeployed after adding it. |
-| `geoip` failed, `adnek` does not start | The server cannot reach `download.db-ip.com`. Fix outbound HTTPS, or set `ADNEK_GEOIP_PATH` to an empty value. |
+| No country, region or city; the log shows `geoip: download failed` | The server cannot reach `download.db-ip.com`. adnek runs without locations and retries every hour; fix outbound HTTPS, or set `ADNEK_GEOIP_PATH` to an empty value to turn geo off. |
 | All visitors in one location / one visitor | A CDN in front of Coolify: add its ranges to `ADNEK_TRUSTED_PROXIES` and let Coolify's proxy trust them. |
 | No data in reports | [Tracking › Troubleshooting](../tracking/README.md#troubleshooting). |
 
@@ -188,10 +189,9 @@ For Prometheus, run it in the same Docker network. What to monitor: [Operations]
 
 - No service publishes a port; Coolify's proxy reaches adnek on the Docker network. `/metrics` and the internal
   endpoints on port 9090 stay internal.
-- `exclude_from_hc` on `geoip` is a Coolify extension; plain `docker compose` rejects it. For plain Docker use the
-  [VPS guide](docker-compose-vps.md).
-- adnek runs read-only, non-root, without capabilities; data lives in the named volumes `adnek-data`,
-  `postgres-data`, `clickhouse-data` and `geoip` (Coolify prefixes them with the resource id). Deleting the resource
+- For plain Docker use the [VPS guide](docker-compose-vps.md).
+- adnek runs read-only, non-root, without capabilities; data lives in the named volumes `adnek-data` (queue,
+  GeoIP file), `postgres-data` and `clickhouse-data` (Coolify prefixes them with the resource id). Deleting the resource
   with its volumes deletes all data.
 - ClickHouse writes backups to its default backup path (`/var/lib/clickhouse/backups/`, inside its volume); no extra
   configuration file is needed.

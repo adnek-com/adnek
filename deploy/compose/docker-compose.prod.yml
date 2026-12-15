@@ -19,8 +19,10 @@ services:
       # Add CDN / first-party proxy ranges with ADNEK_TRUSTED_PROXIES=<subnet>,<proxy CIDRs> in .env.
       ADNEK_TRUSTED_PROXIES: ${ADNEK_TRUSTED_PROXIES:-${ADNEK_SUBNET:-172.30.53.0/24}}
       ADNEK_SECRET_KEY: ${ADNEK_SECRET_KEY:?set ADNEK_SECRET_KEY (openssl rand -base64 32)}
-      # Empty ADNEK_GEOIP_PATH= in .env disables geo (and the download).
-      ADNEK_GEOIP_PATH: ${ADNEK_GEOIP_PATH-/geoip/dbip-city-lite.mmdb}
+      # DB-IP City Lite (CC BY 4.0): adnek downloads it into the adnek-data volume in the background and refreshes it
+      # monthly, without holding up the start. ADNEK_GEOIP_PATH= (empty) in .env disables geo.
+      ADNEK_GEOIP_PATH: ${ADNEK_GEOIP_PATH-/data/dbip-city-lite.mmdb}
+      ADNEK_GEOIP_URL: https://download.db-ip.com/free/dbip-city-lite-{month}.mmdb.gz
       ADNEK_SMTP_URL: ${ADNEK_SMTP_URL:-}
       ADNEK_SMTP_PASSWORD: ${ADNEK_SMTP_PASSWORD:-}
       ADNEK_MAIL_FROM: ${ADNEK_MAIL_FROM:-}
@@ -30,38 +32,6 @@ services:
       ADNEK_ADMIN_HOSTS: ${ADNEK_ADMIN_HOSTS:-}
       ADNEK_STRICT_HOSTS: ${ADNEK_STRICT_HOSTS:-false}
     ports: !reset []
-    volumes:
-      - geoip:/geoip:ro
-    depends_on:
-      geoip:
-        condition: service_completed_successfully
-
-  # Downloads DB-IP City Lite (CC BY 4.0) once and whenever the file is older than 32 days.
-  # Monthly refresh: docker compose ... run --rm geoip && docker compose ... restart adnek
-  geoip:
-    image: alpine:3
-    restart: "no"
-    environment:
-      GEOIP_PATH: ${ADNEK_GEOIP_PATH-/geoip/dbip-city-lite.mmdb}
-    volumes:
-      - geoip:/geoip
-    entrypoint: ["/bin/sh", "-c"]
-    command:
-      - |
-        set -u
-        [ -z "$$GEOIP_PATH" ] && { echo "geoip disabled"; exit 0; }
-        f=/geoip/dbip-city-lite.mmdb
-        if [ -s "$$f" ] && [ -z "$$(find "$$f" -mtime +32)" ]; then echo "geoip up to date"; exit 0; fi
-        cur=$$(date -u +%Y-%m); y=$${cur%-*}; m=$${cur#*-}; m=$${m#0}
-        if [ "$$m" -eq 1 ]; then prev=$$((y-1))-12; else prev=$$y-$$(printf %02d $$((m-1))); fi
-        for mo in $$cur $$prev; do
-          if wget -q -O /tmp/db.gz "https://download.db-ip.com/free/dbip-city-lite-$$mo.mmdb.gz" && gunzip -f /tmp/db.gz; then
-            mv /tmp/db "$$f" && chmod 644 "$$f" && echo "geoip: installed dbip-city-lite-$$mo" && exit 0
-          fi
-        done
-        [ -s "$$f" ] && { echo "geoip: download failed, keeping the old file"; exit 0; }
-        echo "geoip: download failed and no database present; set ADNEK_GEOIP_PATH= (empty) in .env to run without geo" >&2
-        exit 1
 
   clickhouse:
     volumes:
@@ -91,6 +61,5 @@ networks:
         - subnet: ${ADNEK_SUBNET:-172.30.53.0/24}
 
 volumes:
-  geoip:
   caddy-data:
   caddy-config:

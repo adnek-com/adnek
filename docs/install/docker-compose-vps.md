@@ -150,8 +150,9 @@ curl -fsS https://analytics.example.com/readyz
 ```
 
 Put the `alias` line into `~/.bashrc` so `dc` works in new shells; the rest of this guide uses it. The first start
-downloads the images, creates the databases, runs the migrations and downloads the GeoIP database (DB-IP City
-Lite). Caddy requests the certificate for the admin host on the first HTTPS request; that takes a few seconds.
+downloads the images, creates the databases, runs the migrations and starts adnek, which then downloads the GeoIP
+database (DB-IP City Lite) in the background. Caddy requests the certificate for the admin host on the first HTTPS
+request; that takes a few seconds.
 
 ### 7. Create the first administrator
 
@@ -216,7 +217,7 @@ Details: [Multi-domain tracking](../tracking/multi-domain.md).
 | `ADNEK_PUBLIC_IPS` | for tracking hosts | Public IPv4/IPv6 address(es) of the server, comma separated. Settings shows them as the DNS target of each tracking host, and the check verifies them. |
 | `ADNEK_STRICT_HOSTS` | no | `true`: 404 for every host name that is neither the admin host nor a configured tracking host. |
 | `ADNEK_SMTP_URL`, `ADNEK_SMTP_PASSWORD`, `ADNEK_MAIL_FROM` | for email alerts and reports | Mail for invitations, password resets, **alert emails and scheduled reports**: `smtp://user@host:587` (STARTTLS) or `smtps://user@host:465`. `ADNEK_MAIL_FROM` is required with `ADNEK_SMTP_URL`. Without SMTP, alert and report emails fail with "email is not configured" in the delivery log; Slack, Teams and webhook channels still work. |
-| `ADNEK_GEOIP_PATH` | no | Default `/geoip/dbip-city-lite.mmdb` (downloaded, see [GeoIP](../configuration.md#geoip-db-ip-lite)). Set it empty to disable geo. |
+| `ADNEK_GEOIP_PATH` | no | Default `/data/dbip-city-lite.mmdb` (downloaded by adnek in the background, see [GeoIP](../configuration.md#geoip-db-ip-lite)). Set it empty to disable geo. |
 | `ADNEK_SUBNET`, `ADNEK_TRUSTED_PROXIES` | no | Compose network (default `172.30.53.0/24`) and the CIDRs whose `X-Forwarded-For` adnek trusts (default: that network). |
 | `ADNEK_LOG_LEVEL` | no | `debug`, `info` (default), `warn`, `error`. |
 
@@ -309,7 +310,7 @@ run it in the same compose network or add an internal-only service; never publis
 | `dc up` fails with `unable to prepare context: path "…" not found` | The image `ghcr.io/adnek-com/adnek:$ADNEK_VERSION` could not be pulled (typo in `ADNEK_VERSION`, no network, or a version that does not exist), so Compose tried to build it from source. Check `ADNEK_VERSION` and `dc pull adnek`. |
 | Browser shows a certificate error, `dc logs caddy` shows errors obtaining the certificate | DNS does not point at the server yet, or ports 80/443 are blocked (ufw, cloud firewall). Fix it; Caddy retries on its own. Too many failed attempts hit Let's Encrypt rate limits for an hour. |
 | `dc up --wait` ends with `adnek … unhealthy` or keeps waiting | `dc logs adnek`. Common: `ADNEK_SECRET_KEY must be 32 random bytes, base64` (regenerate it with `openssl rand -base64 32`, only on a new install); database password changed after the first start (the databases keep the old one); ClickHouse still initialising on a slow disk (wait). |
-| `geoip: download failed` and adnek does not start | The server cannot reach `download.db-ip.com`. Fix outbound HTTPS, or set `ADNEK_GEOIP_PATH=` (empty) in `.env` to run without locations. |
+| No country, region or city; the log shows `geoip: download failed` | The server cannot reach `download.db-ip.com`. adnek runs without locations and retries every hour; fix outbound HTTPS, or set `ADNEK_GEOIP_PATH=` (empty) in `.env` to turn geo off. |
 | `Pool overlaps with other one on this address space` | `ADNEK_SUBNET` collides with another Docker network. Pick a free one in `.env`, e.g. `ADNEK_SUBNET=172.31.53.0/24`. |
 | All visitors have the same location or count as one visitor | A proxy or CDN in front of Caddy: add its addresses to `ADNEK_TRUSTED_PROXIES` and to `trusted_proxies` in the `Caddyfile` ([first-party serving](../tracking/first-party.md)). |
 | No data in reports | Check the snippet's `data-site` and host, the browser's network tab (`/api/event` should answer `202`), and [Tracking › Troubleshooting](../tracking/README.md#troubleshooting). |
@@ -328,7 +329,7 @@ Neither variant has been tested with Portainer.
 
 ```sh
 dc down                              # stops and removes the containers; data volumes stay
-dc down -v                           # also deletes all data: Postgres, ClickHouse, certificates, GeoIP
+dc down -v                           # also deletes all data: Postgres, ClickHouse, certificates
 sudo docker image prune -a           # removes unused images
 ```
 
