@@ -954,6 +954,17 @@ breaking changes; they are listed under **Changed** or **Removed** with what to 
 
 ### Fixed
 
+- **Helm:** with `networkPolicy.egress.enabled`, api and mcp pods may now reach NATS; they connect to it for MCP
+  resource subscriptions and failed to start without the rule. The `networkPolicy.egress.extra` workaround can go.
+- **Dokploy and k3s:** analytics queries run as the read-only ClickHouse user `adnek_reader` with row policies, like
+  Docker Compose and Coolify ([docs/configuration.md](docs/configuration.md#read-only-clickhouse-user)). Dokploy
+  carries it inline under `configs:` (Docker Compose 2.23.1 or later; optional `ADNEK_DB_READER_PASSWORD`) and passes
+  `ADNEK_ADMIN_EMAIL`, `ADNEK_ADMIN_PASSWORD` and `ADNEK_ADMIN_ORG`. On k3s the Secret `adnek-db` gets
+  `clickhouse-reader-password` and the ConfigMap `clickhouse-reader` holds the user; existing installs keep starting
+  without them ([docs/install/k3s.md](docs/install/k3s.md#4-secrets)).
+- `adnek --help` lists `adnek mcp --stdio` on its own line instead of inside the `serve` line.
+- The `422` for an invalid `mcp_scope_ceiling` lists all allowed permissions, including `sites:delete` and
+  `members:invite`.
 - A worker shut down while it was creating its queue consumer no longer exits with `create consumer …: context
   canceled`.
 - **MCP parity across /mcp, /mcp/readonly, /mcp/embed and stdio** ([docs/mcp.md](docs/mcp.md)):

@@ -347,7 +347,7 @@ starts). Needed in namespaces with a default-deny egress policy:
 | api, mcp | Postgres | 5432 | users, tokens, websites and apps, settings, audit log |
 | api, mcp | ClickHouse | 9000 / 9440 (TLS) | analytics queries, daily rollups |
 | api, mcp | Valkey | 6379 | sign-in and abuse limits shared across pods |
-| api, mcp | NATS | 4222 | settings changes for MCP resource subscriptions on other replicas; **not opened by the chart yet**, see below |
+| api, mcp | NATS | 4222 | settings changes for MCP resource subscriptions on other replicas (when `ADNEK_NATS_URL` is set) |
 | api | public internet | 465, 587 | SMTP (invitations, password resets, alert and report emails) |
 | api | public internet | 443 | notification channels and webhooks (the outbox is delivered from api pods), SSO identity providers |
 | api, mcp | public internet | 443 | OAuth client metadata documents of MCP clients |
@@ -363,12 +363,7 @@ provider with `ADNEK_SSO_PRIVATE_ISSUERS`, a webhook on another port, or NodeLoc
 add it to `dns.to`). The worker has no internet rule: with a [data export](../data-export.md), add the bucket to
 `networkPolicy.egress.extra` (`to` the endpoint's address range or, in the cluster, the MinIO pods' selector, port 443 or
 yours; a private endpoint also needs `ADNEK_EXPORT_PRIVATE_ENDPOINTS`); likewise the session recording bucket
-(`ADNEK_RECORDINGS_S3_ENDPOINT`) for worker and api.
-
-The egress rules do not yet let api and mcp pods reach NATS, although they connect to it at start when
-`ADNEK_NATS_URL` is set, and fail to start if they cannot. Until the chart opens it, add NATS to
-`networkPolicy.egress.extra` (for example `to` the NATS pods' selector, port 4222). Run `adnek dead-letters` in a
-worker pod.
+(`ADNEK_RECORDINGS_S3_ENDPOINT`) for worker and api. Run `adnek dead-letters` in a worker pod.
 
 Outbound HTTP ignores `HTTPS_PROXY`, so a cluster that forces egress through a proxy cannot deliver webhooks, upload
 exports or fetch client metadata.
@@ -574,7 +569,6 @@ compare `SELECT count() FROM adnek.events` and the list of websites and apps wit
 | `helm install` fails, the migration Job's pod is in `CreateContainerConfigError` | The Secret in `secrets.existingSecret` does not exist yet, or misses a key. Under GitOps: [sync order](gitops.md#what-changes-under-gitops). |
 | Collector and worker crash-loop with `insufficient storage` | The NATS file store is smaller than `ADNEK_QUEUE_MAX_BYTES` plus a tenth. Give each NATS node at least 11 GiB, or lower `ADNEK_QUEUE_MAX_BYTES`. |
 | Pods restart once on the first start with `ensure stream … context deadline exceeded` | The NATS cluster was still electing its leader. Clears on its own. |
-| api or mcp pods fail to start with `connect nats` and `networkPolicy.egress.enabled=true` | The egress rules do not open NATS for them yet; add it to `networkPolicy.egress.extra` ([Network traffic](#network-traffic)). |
 | api and mcp pods fail to start with `clickhouse row policies are not in place` | `ADNEK_CLICKHOUSE_REQUIRE_ROW_POLICIES=true`, but the read user lacks its policies. The log names the tables; create the [row policies](../configuration.md#row-policies). |
 | All visitors have the same address or location | `ADNEK_TRUSTED_PROXIES` is empty or does not match the ingress controller's pods, or a cloud load balancer hides the address ([Ingress and datastore security](#ingress-and-datastore-security)). |
 | `postgres: row-level security binds the database user itself` in every pod's start log | The `adnek_app` and `adnek_system` roles are missing ([CloudNativePG and the row-level security roles](#cloudnativepg-and-the-row-level-security-roles)). |

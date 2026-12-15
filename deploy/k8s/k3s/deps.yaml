@@ -1,7 +1,8 @@
 # Datastores for a small adnek install on one k3s node (docs/install/k3s.md): single Postgres, single-node
 # ClickHouse, the PVC for adnek's embedded event queue and a PVC for backups. Every volume uses the default
 # StorageClass (k3s: local-path, a directory on the node, bound to that node). Apply into the adnek namespace after
-# creating the Secret "adnek-db" (keys postgres-password, clickhouse-password):
+# creating the Secret "adnek-db" (keys postgres-password, clickhouse-password, clickhouse-reader-password) and the
+# ConfigMap "clickhouse-reader" (the read-only user with its row policies, deploy/compose/clickhouse-reader.xml):
 #   kubectl -n adnek apply -f deps.yaml
 # Sized for a 2-4 vCPU / 4-8 GB VPS. Larger installs: CloudNativePG and the ClickHouse operator (deploy/k8s/examples).
 apiVersion: apps/v1
@@ -108,6 +109,9 @@ spec:
             - { name: CLICKHOUSE_USER, value: adnek }
             - { name: CLICKHOUSE_PASSWORD, valueFrom: { secretKeyRef: { name: adnek-db, key: clickhouse-password } } }
             - { name: CLICKHOUSE_DO_NOT_CHOWN, value: "1" }   # the entrypoint must not chown as non-root
+            # Password of the read-only user adnek_reader (clickhouse-reader.xml). Both are optional so that installs from
+            # before they existed keep starting; without them adnek reads as the main user.
+            - { name: ADNEK_READER_PASSWORD, valueFrom: { secretKeyRef: { name: adnek-db, key: clickhouse-reader-password, optional: true } } }
           securityContext:
             allowPrivilegeEscalation: false
             capabilities: { drop: [ALL] }
@@ -120,9 +124,11 @@ spec:
           volumeMounts:
             - { name: data, mountPath: /var/lib/clickhouse }
             - { name: config, mountPath: /etc/clickhouse-server/config.d/adnek.xml, subPath: adnek.xml }
+            - { name: reader, mountPath: /etc/clickhouse-server/users.d/adnek-reader.xml, subPath: adnek-reader.xml }
             - { name: backups, mountPath: /backups }
       volumes:
         - { name: config, configMap: { name: clickhouse-config } }
+        - { name: reader, configMap: { name: clickhouse-reader, optional: true } }
         - { name: backups, persistentVolumeClaim: { claimName: adnek-backups } }
   volumeClaimTemplates:
     - metadata: { name: data }

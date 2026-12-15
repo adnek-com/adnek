@@ -218,10 +218,13 @@ inserts, migrations, rollups and deletions. A bug or a crafted query in the read
 or run unbounded. `/readyz` checks the read user (`clickhouse-read`). Its [row policies](#row-policies) also limit it to
 the organization each query names.
 
-**Docker Compose and Coolify** set it up: [`deploy/compose/clickhouse-reader.xml`](../deploy/compose/clickhouse-reader.xml)
+**Docker Compose, Coolify, Dokploy and k3s** set it up: [`deploy/compose/clickhouse-reader.xml`](../deploy/compose/clickhouse-reader.xml)
 is mounted into ClickHouse's `users.d` and creates `adnek_reader` with the password `ADNEK_DB_READER_PASSWORD` (falls
-back to `ADNEK_DB_PASSWORD`; Coolify generates `SERVICE_HEX_64_READER`). Existing compose installs pick it up with
-`docker compose up -d`; ClickHouse restarts with the new mount. The Dokploy and k3s files do not create it yet.
+back to `ADNEK_DB_PASSWORD`; Coolify generates `SERVICE_HEX_64_READER`; on k3s it is the key `clickhouse-reader-password`
+of the Secret `adnek-db`, with the file in the ConfigMap `clickhouse-reader`, see [k3s › Secrets](install/k3s.md#4-secrets)). Existing compose installs pick it up with
+`docker compose up -d`; ClickHouse restarts with the new mount. Existing k3s installs add the Secret key and the
+ConfigMap, apply `deps.yaml` again, then add `ADNEK_CLICKHOUSE_READ_URL` and `ADNEK_CLICKHOUSE_REQUIRE_ROW_POLICIES=true`
+to `adnek-env` and restart adnek.
 
 **Helm, the ClickHouse operator or a managed service:** create the user with an administrator account, then put its
 URL into `secrets.clickhouseReadURL` (or the key `ADNEK_CLICKHOUSE_READ_URL` of `secrets.existingSecret`):

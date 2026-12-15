@@ -28,9 +28,9 @@ How the paths differ in practice:
   add each tracking host there and redeploy. On k3s and Helm you list it under `ingress.trackingHosts` and run
   `helm upgrade`.
 - **First administrator.** All paths can create it from environment variables (`ADNEK_ADMIN_EMAIL`), from a one-time
-  setup link in the log, or with `adnek bootstrap`. Dokploy's compose file does not pass `ADNEK_ADMIN_EMAIL`.
-- **Read-only ClickHouse user with row policies.** Docker Compose and Coolify set it up; with Helm you create it
-  yourself; the Dokploy and k3s files do not have it yet ([Configuration](../configuration.md#read-only-clickhouse-user)).
+  setup link in the log, or with `adnek bootstrap`.
+- **Read-only ClickHouse user with row policies.** Docker Compose, Coolify, Dokploy and k3s set it up; with Helm you
+  create it yourself ([Configuration](../configuration.md#read-only-clickhouse-user)).
 
 ## Versions
 

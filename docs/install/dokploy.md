@@ -64,6 +64,8 @@ Optional variables:
 
 | Variable | Default | Notes |
 |---|---|---|
+| `ADNEK_DB_READER_PASSWORD` | `ADNEK_DB_PASSWORD` | Password of the read-only ClickHouse user `adnek_reader` that runs the analytics queries; its [row policies](../configuration.md#row-policies) keep organizations apart in the database. Set it (`openssl rand -hex 32`) before the first deploy. |
+| `ADNEK_ADMIN_EMAIL`, `ADNEK_ADMIN_PASSWORD` | empty | First administrator without a shell or setup link: created at start while no user exists. Change the password after the first sign-in. `ADNEK_ADMIN_ORG` names the organization (default `Default`). |
 | `ADNEK_PUBLIC_IPS` | empty | The server's public IPv4/IPv6, comma separated: Settings shows them as the DNS target of tracking hosts and the check verifies them. |
 | `ADNEK_SMTP_URL`, `ADNEK_SMTP_PASSWORD`, `ADNEK_MAIL_FROM` | empty | Mail for invitations, password resets, alerts and scheduled reports: `smtp://user@host:587` or `smtps://user@host:465`. |
 | `ADNEK_STRICT_HOSTS` | `false` | `true`: 404 for every host name that is neither the admin host nor a configured tracking host. |
@@ -208,12 +210,11 @@ For Prometheus, run it in the same Docker network. What to monitor: [Operations]
   monthly; it starts without waiting for it.
 - adnek runs read-only, non-root, without capabilities; data lives in the named volumes `adnek-data`,
   `postgres-data` and `clickhouse-data`. Deleting the service with **Delete volumes** deletes all data.
+- Analytics queries run as the read-only ClickHouse user `adnek_reader` with row policies, defined inline under
+  `configs:` (needs Docker Compose 2.23.1 or later); adnek refuses to start if the policies are missing
+  ([Row policies](../configuration.md#row-policies)).
 - ClickHouse writes backups to its default backup path (`/var/lib/clickhouse/backups/`, inside its volume); no extra
   configuration file is needed.
-- Unlike the Coolify file, this file has no read-only ClickHouse user with row policies yet: analytics queries run as
-  the `adnek` user, and tenant isolation rests on adnek's own query filters
-  ([Read-only ClickHouse user](../configuration.md#read-only-clickhouse-user)). It does not pass `ADNEK_ADMIN_EMAIL`
-  either; use the setup link or `bootstrap` (step 4).
 
 ## What is not covered
 

@@ -341,7 +341,7 @@ func (s *Service) UpdatePolicy(ctx context.Context, actor authz.Principal, orgID
 	}
 	for _, c := range p.MCPScopeCeiling {
 		if !slices.Contains(authz.MCPCeilingAreas, c) {
-			return fmt.Errorf("%w: mcp_scope_ceiling takes stats:read, visits:read, config:write, sites:create, sites:manage, alerts:write, members:read and audit:read only", ErrInvalidInput)
+			return fmt.Errorf("%w: mcp_scope_ceiling takes stats:read, visits:read, config:write, sites:create, sites:manage, sites:delete, alerts:write, members:read, audit:read and members:invite only", ErrInvalidInput)
 		}
 	}
 	deny := authz.Restrictions{DenyClasses: p.MCPDenyClasses} // the same class names as a credential's
