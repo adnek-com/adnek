@@ -35,10 +35,12 @@ func TestIntegrationPrivacy(t *testing.T) {
 	p.ExcludedUserAgents = []string{"Pingdom"}
 	p.ExcludedQueryParams = []string{"gclid"}
 	p.ConsentMode, p.LocationDetail = sites.ConsentRequired, sites.LocationCountry
+	rules := []sites.URLRule{{Pattern: `^/workouts/\d+`, Replacement: "/workouts/:id"}, {Pattern: `^/u/[^/]+`, Replacement: "/u/:name"}}
+	p.URLRules = rules
 	got, err := db.UpdatePrivacy(ctx, org.ID, s.ID, p)
 	if err != nil || !slices.Equal(got.ExcludedIPs, []string{"10.0.0.0/8", "2001:db8::1/128"}) ||
 		!slices.Equal(got.ExcludedUserAgents, []string{"pingdom"}) || got.RetentionMonths != 6 || !got.StoreIPNone ||
-		got.ConsentMode != sites.ConsentRequired || got.LocationDetail != sites.LocationCountry {
+		got.ConsentMode != sites.ConsentRequired || got.LocationDetail != sites.LocationCountry || !slices.Equal(got.URLRules, rules) {
 		t.Fatalf("updated = %+v, %v", got, err)
 	}
 	if _, err := db.UpdatePrivacy(ctx, org.ID, foreign.ID, p); !errors.Is(err, sites.ErrSiteNotFound) {
@@ -61,7 +63,7 @@ func TestIntegrationPrivacy(t *testing.T) {
 		if x.ID == s.ID {
 			want = 6
 		}
-		if x.Privacy == nil || x.Privacy.RetentionMonths != want {
+		if x.Privacy == nil || x.Privacy.RetentionMonths != want || (x.ID == s.ID) != (len(x.Privacy.URLRules) == 2) {
 			t.Errorf("site %d privacy = %+v", x.ID, x.Privacy)
 		}
 	}
