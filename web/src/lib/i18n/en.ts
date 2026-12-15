@@ -2281,8 +2281,8 @@ export const en = {
   'signing secret': 'signing secret',
   'Webhooks to “{name}” are signed with this secret from now on.':
     'Webhooks to “{name}” are signed with this secret from now on.',
-  'Verify the adnek-Signature header with it.':
-    'Verify the adnek-Signature header with it.',
+  'Verify the adnek-Signature header with it (docs/api-and-mcp.md).':
+    'Verify the adnek-Signature header with it (docs/api-and-mcp.md).',
   '{used_by} alert stops posting to it.': '{used_by} alert stops posting to it.',
   '{used_by} alerts stop posting to it.': '{used_by} alerts stop posting to it.',
   'No alert uses it.': 'No alert uses it.',
@@ -2292,8 +2292,8 @@ export const en = {
   'Channel added': 'Channel added',
   'Webhooks to “{name}” are signed with this secret.':
     'Webhooks to “{name}” are signed with this secret.',
-  'Verify the adnek-Signature header: HMAC-SHA256 of “timestamp.body”.':
-    'Verify the adnek-Signature header: HMAC-SHA256 of “timestamp.body”.',
+  'Verify the adnek-Signature header: HMAC-SHA256 of “timestamp.body” (docs/api-and-mcp.md).':
+    'Verify the adnek-Signature header: HMAC-SHA256 of “timestamp.body” (docs/api-and-mcp.md).',
   'Add a notification channel': 'Add a notification channel',
   'Alerts of any website or app in this organization can post to it.':
     'Alerts of any website or app in this organization can post to it.',

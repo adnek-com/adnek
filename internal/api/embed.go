@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"slices"
 	"strconv"
@@ -29,7 +30,7 @@ type EmbedProfileStore interface {
 }
 
 // embedMints limits minting per credential: a backend mints one token per chat session.
-var embedMints = iam.NewLimiter("embed_mint", 300, time.Minute)
+var embedMints = iam.NewLimiter("embed_mint", 300, time.Minute) // 300 per minute: Take(…, 300, …)
 
 // EmbedProfileFields are the settings of an embed profile; on update every field is optional (null keeps it).
 type EmbedProfileFields struct {
@@ -236,10 +237,9 @@ func registerEmbed(api huma.API, h *handlers) {
 		}
 		now := time.Now()
 		key := strconv.FormatInt(p.Cred.ID, 10)
-		if retry, blocked := embedMints.Blocked(key, now); blocked {
+		if retry, ok := embedMints.Take(key, 300, now); !ok {
 			return nil, rateLimited(retry)
 		}
-		embedMints.Add(key, now)
 		prof, err := o.EmbedProfiles.EmbedProfile(ctx, p.OrgID, in.Body.ProfileID)
 		if errors.Is(err, iam.ErrNotFound) {
 			return nil, errNotFound("embed profile")
@@ -287,13 +287,13 @@ func (h *handlers) checkEmbedProfile(ctx context.Context, p authz.Principal, pro
 	for _, id := range prof.SiteIDs {
 		i := slices.IndexFunc(list, func(s sites.Site) bool { return s.ID == id })
 		if i < 0 || list[i].OrgID != prof.OrgID {
-			return huma.Error422UnprocessableEntity("site " + strconv.FormatUint(uint64(id), 10) + " is not a website or app of this organization")
+			return huma.Error422UnprocessableEntity(fmt.Sprintf("site %d is not a website or app of this organization", id))
 		}
 		if list[i].Kind == sites.KindGroup {
-			return huma.Error422UnprocessableEntity("site " + strconv.FormatUint(uint64(id), 10) + " is a group; list its websites and apps")
+			return huma.Error422UnprocessableEntity(fmt.Sprintf("site %d is a group; list its websites and apps", id))
 		}
 		if !authz.Decide(p, authz.StatsRead, authz.Site(list[i].OrgID, id, list[i].VisitorLogEnabled)).Allowed() {
-			return huma.Error422UnprocessableEntity("you cannot read reports of site " + strconv.FormatUint(uint64(id), 10))
+			return huma.Error422UnprocessableEntity(fmt.Sprintf("you cannot read reports of site %d", id))
 		}
 	}
 	return nil

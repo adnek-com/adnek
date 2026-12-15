@@ -2300,8 +2300,8 @@ export const de: Catalog = {
   'signing secret': 'Signatur-Secret',
   'Webhooks to “{name}” are signed with this secret from now on.':
     'Webhooks an „{name}“ werden ab jetzt mit diesem Secret signiert.',
-  'Verify the adnek-Signature header with it.':
-    'Damit den Header adnek-Signature prüfen.',
+  'Verify the adnek-Signature header with it (docs/api-and-mcp.md).':
+    'Damit den Header adnek-Signature prüfen (docs/api-and-mcp.md).',
   '{used_by} alert stops posting to it.': '{used_by} Alarm sendet nicht mehr dorthin.',
   '{used_by} alerts stop posting to it.': '{used_by} Alarme senden nicht mehr dorthin.',
   'No alert uses it.': 'Kein Alarm nutzt ihn.',
@@ -2311,8 +2311,8 @@ export const de: Catalog = {
   'Channel added': 'Kanal hinzugefügt',
   'Webhooks to “{name}” are signed with this secret.':
     'Webhooks an „{name}“ werden mit diesem Secret signiert.',
-  'Verify the adnek-Signature header: HMAC-SHA256 of “timestamp.body”.':
-    'Header adnek-Signature prüfen: HMAC-SHA256 von „timestamp.body“.',
+  'Verify the adnek-Signature header: HMAC-SHA256 of “timestamp.body” (docs/api-and-mcp.md).':
+    'Header adnek-Signature prüfen: HMAC-SHA256 von „timestamp.body“ (docs/api-and-mcp.md).',
   'Add a notification channel': 'Benachrichtigungskanal hinzufügen',
   'Alerts of any website or app in this organization can post to it.':
     'Alarme jeder Website und App dieser Organisation können hierhin senden.',

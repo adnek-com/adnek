@@ -544,4 +544,23 @@ var deErrors = map[string]string{ //nolint:gosec // G101 false positive: German 
 	"device must be desktop, tablet or mobile": "device muss desktop, tablet oder mobile sein",
 	"type must be click, move or scroll":       "type muss click, move oder scroll sein",
 	"url must be at most %d bytes":             "url darf höchstens %d Bytes lang sein",
+
+	// Embed profiles and embed tokens (api/embed.go, iam/embed.go).
+	"embed profiles are not available": "Embed-Profile sind nicht verfügbar",
+	"embed profile":                    "Embed-Profil",
+	"embed tokens are minted with a service token (adks_…) holding embed:mint": "Embed-Tokens stellt ein Service-Token (adks_…) mit embed:mint aus",
+	"the embed profile is disabled":                                            "Das Embed-Profil ist deaktiviert",
+	"this organization has turned MCP off, so embed tokens would not work":     "Diese Organisation hat MCP abgeschaltet, Embed-Tokens würden nicht funktionieren",
+	"embed tokens need ADNEK_SECRET_KEY":                                       "Embed-Tokens brauchen ADNEK_SECRET_KEY",
+	"%s is for service tokens only":                                            "%s gibt es nur für Service-Tokens",
+	"subject must be 1-128 letters, digits and . _ : @ -":                      "subject braucht 1–128 Buchstaben, Ziffern und . _ : @ -",
+	"site_ids must list 1-%d websites or apps":                                 "site_ids muss 1–%d Websites oder Apps nennen",
+	"filter_dimension must be a trusted dimension: props.%s<key> or visit_props.%s<key>, which only events sent with an ingest token can carry": "filter_dimension muss eine vertrauenswürdige Dimension sein: props.%s<key> oder visit_props.%s<key>, die nur Events mit einem Ingest-Token tragen können",
+	"tool %q is not available to embed tokens (one of %v)":         "Das Tool %q steht Embed-Tokens nicht zur Verfügung (eines von %v)",
+	"data class %q is never available to embed tokens (one of %v)": "Die Datenklasse %q steht Embed-Tokens nie zur Verfügung (eine von %v)",
+	"ttl_minutes must be 1-%d":                                     "ttl_minutes muss 1–%d sein",
+	"quota_per_min must be 1-%d":                                   "quota_per_min muss 1–%d sein",
+	"site %d is not a website or app of this organization":         "Website %d ist keine Website oder App dieser Organisation",
+	"site %d is a group; list its websites and apps":               "Website %d ist eine Gruppe; nennen Sie ihre Websites und Apps",
+	"you cannot read reports of site %d":                           "Sie können die Berichte von Website %d nicht lesen",
 }

@@ -190,13 +190,9 @@ func embedCalls(next mcp.MethodHandler) mcp.MethodHandler {
 			err = offered(p, s)
 		}
 		if err == nil {
-			lim := limits.limiter("embed_per_min", e.quota, time.Minute)
 			key := "embed:" + strconv.FormatInt(e.profile, 10) + ":" + e.subject
-			now := time.Now()
-			if retry, blocked := lim.Blocked(key, now); blocked {
+			if retry, ok := limits.limiter("embed_per_min", time.Minute).Take(key, e.quota, time.Now()); !ok {
 				err = deniedError(fmt.Sprintf("the limit of %d calls per minute is used up; retry in %s", e.quota, retry.Round(time.Second)))
-			} else {
-				lim.Add(key, now)
 			}
 		}
 		if err != nil {

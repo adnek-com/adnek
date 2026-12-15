@@ -182,6 +182,22 @@ type DashboardShare struct {
 	LastUsedAt                *time.Time
 }
 
+type EmbedProfile struct {
+	ID              int64
+	OrgID           int32
+	Name            string
+	SiteIds         []int32
+	FilterDimension string
+	Tools           []string
+	Classes         []string
+	TtlMinutes      int32
+	QuotaPerMin     int32
+	Enabled         bool
+	CreatedBy       pgtype.Int8
+	CreatedAt       time.Time
+	UpdatedAt       time.Time
+}
+
 type ErrorGroup struct {
 	OrgID             int32
 	SiteID            int32

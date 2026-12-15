@@ -794,6 +794,8 @@ breaking changes; they are listed under **Changed** or **Removed** with what to 
 For installations that follow `develop` (rolling builds); the migrations run on start or in the migration hook as
 usual, nothing to do by hand.
 
+- **Postgres 00116** (`embed_profiles`): adds the table `embed_profiles` (with row-level security), no data is touched.
+  The down migration drops it.
 - **Postgres 00115** (`agent_tokens_propose`): sets `write_mode` `propose` in `api_tokens.restrictions` of agent
   service accounts' tokens that have no write mode (see Security). The down migration does nothing.
 - **Postgres 00114** (`mcp_ceiling_areas`): removes permissions outside the MCP ceiling's areas from
