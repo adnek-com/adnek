@@ -4583,6 +4583,47 @@ export const en = {
   'Skips confirmations': 'Skips confirmations',
   'Require confirmations…': 'Require confirmations…',
   'Skip confirmations…': 'Skip confirmations…',
+  'Paste a JWK Set with your public keys: an object with a keys list.':
+    'Paste a JWK Set with your public keys: an object with a keys list.',
+  'A long-lived token the agent sends with every request.':
+    'A long-lived token the agent sends with every request.',
+  'The agent gets short-lived tokens at /oauth/token with a client ID and secret (OAuth client credentials).':
+    'The agent gets short-lived tokens at /oauth/token with a client ID and secret (OAuth client credentials).',
+  'Like a client secret, but the agent signs with its own private key; adnek stores only the public key. Recommended.':
+    'Like a client secret, but the agent signs with its own private key; adnek stores only the public key. Recommended.',
+  'OAuth client with a public key': 'OAuth client with a public key',
+  'OAuth client with a secret': 'OAuth client with a secret',
+  'Public keys (JWK Set)': 'Public keys (JWK Set)',
+  'RSA (2048 bits or more), EC P-256/P-384 or Ed25519. Never paste a private key.':
+    'RSA (2048 bits or more), EC P-256/P-384 or Ed25519. Never paste a private key.',
+  'Token endpoint': 'Token endpoint',
+  'MCP URL (resource)': 'MCP URL (resource)',
+  'The assertion is a JWT signed with your private key: iss and sub = client ID, aud = {issuer}, a unique jti and an exp within the hour.':
+    'The assertion is a JWT signed with your private key: iss and sub = client ID, aud = {issuer}, a unique jti and an exp within the hour.',
+  'Tokens last 15 minutes; the agent asks for a new one when it gets 401.':
+    'Tokens last 15 minutes; the agent asks for a new one when it gets 401.',
+  'Store the secret as ADNEK_CLIENT_SECRET where the agent runs.':
+    'Store the secret as ADNEK_CLIENT_SECRET where the agent runs.',
+  'The agent signs in with its private key; there is no secret to copy.':
+    'The agent signs in with its private key; there is no secret to copy.',
+  'Credential rotated': 'Credential rotated',
+  'Rotate the credential of {name}': 'Rotate the credential of {name}',
+  'The client ID {client} stays. Its old credential and every token issued with it stop working at once.':
+    'The client ID {client} stays. Its old credential and every token issued with it stop working at once.',
+  Rotate: 'Rotate',
+  'OAuth client': 'OAuth client',
+  'Rotate credential of {name}…': 'Rotate credential of {name}…',
+  'AI clients': 'AI clients',
+  'Enterprise-Managed Authorization: your identity provider decides which AI clients members may use with {name}, without a consent screen in adnek. Access tokens get the scopes the member’s role and the organization’s MCP policy allow, and are recorded in the audit log.':
+    'Enterprise-Managed Authorization: your identity provider decides which AI clients members may use with {name}, without a consent screen in adnek. Access tokens get the scopes the member’s role and the organization’s MCP policy allow, and are recorded in the audit log.',
+  'Accept identity assertion grants (ID-JAG)': 'Accept identity assertion grants (ID-JAG)',
+  'AI clients exchange an ID-JAG from your identity provider at the token endpoint for MCP access as the member. Only members who signed in with single sign-on once.':
+    'AI clients exchange an ID-JAG from your identity provider at the token endpoint for MCP access as the member. Only members who signed in with single sign-on once.',
+  Audience: 'Audience',
+  'Configure it at the identity provider for adnek as the resource application.':
+    'Configure it at the identity provider for adnek as the resource application.',
+  'client secret': 'client secret',
+  'Copy audience': 'Copy audience',
   'Require confirmations for {name}?': 'Require confirmations for {name}?',
   'Let {name} skip confirmations?': 'Let {name} skip confirmations?',
   'Its changes that need a confirmation wait for one again.':

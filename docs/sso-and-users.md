@@ -70,7 +70,7 @@ picker shows what each role can and cannot do; the full matrix is
 |---|---|---|
 | Personal token | `adkp_` | Scripts and local tools acting as you, in one organization (Settings › You › API tokens). |
 | Service token | `adks_` | CI, integrations and server-side tracking; belongs to a service account, not a person (Settings › Organization › Service accounts, or `adnek token create`). |
-| OAuth tokens | `adko_`, `adkr_` | MCP clients such as Claude or ChatGPT, after you approve them on a consent screen; a connection lasts at most 30 days, then the app signs in again. |
+| OAuth tokens | `adko_`, `adkr_` | MCP clients such as Claude or ChatGPT, after you approve them on a consent screen; a connection lasts at most 30 days, then the app signs in again. Agents' OAuth clients (client ID `adkc_`) and identity assertion grants get `adko_` access tokens without a refresh token. |
 
 Tokens carry scopes (`stats:read`, `visits:read`, `config:write`, `ingest:write`, …) that can never exceed the
 creator's own permissions, and can be limited to single websites and apps (`site_ids`). Default lifetime is 90 days. OAuth clients can only ever get
@@ -100,7 +100,11 @@ service account it has:
 - **tokens of at most 90 days**. An owner or admin may choose *never expires* for an agent's token, whatever the
   organization's policy on non-expiring service tokens (which applies to the other service tokens); it needs a fresh
   sign-in, is audited (`token.created` with `never_expires`) and AI access shows such agents with a permanent warning
-  until the token is revoked. Allowed networks are recommended for them.
+  until the token is revoked. Allowed networks are recommended for them;
+- instead of a bearer token, optionally an **OAuth client** (`adkc_…` client ID with a registered public key or a
+  client secret) that gets 15-minute access tokens with `grant_type=client_credentials` for `/mcp` only; it has the same
+  scopes, sites, restrictions, lifetime, networks and supervision as a token and is rotated or revoked under AI access
+  ([OAuth client credentials](api-and-mcp.md#oauth-client-credentials-for-headless-agents)).
 
 Agents and their tokens are created in a browser session with a fresh sign-in, like every service account; the creation is
 audited with group, supervisor and networks.
@@ -163,6 +167,17 @@ verified domain and at least one owner with a password or passkey: owners are ne
 IdP cannot lock the organization out. Members' API tokens and MCP connections keep working only while their last SSO
 sign-in to the org is at most 7 days old. Every configuration change, test, sign-in and failure is in the audit log
 (`sso.*`, `domain.*`, `member.joined`, `member.role_changed`).
+
+### AI clients through the identity provider (ID-JAG)
+
+With an OIDC connection, an owner can turn on **Accept identity assertion grants (ID-JAG)** (fresh sign-in; audited as
+`sso.id_jag_changed`). The identity provider then decides which AI clients members may use with adnek (Enterprise-Managed
+Authorization, for example Okta Cross App Access): a client exchanges the member's sign-in at the identity provider for an
+ID-JAG with audience `<ADNEK_BASE_URL>` (shown in the pane) and gets an MCP access token for that member at adnek's token
+endpoint, without a consent screen. Only members whose IdP identity is linked by an earlier SSO sign-in are accepted;
+the token gets at most the member's role and the organization's MCP ceiling, ends with the membership and is listed under
+Connected apps and AI access. Requiring SSO applies as to other MCP connections (an SSO sign-in in the last 7 days).
+Details and the token request: [API and MCP](api-and-mcp.md#enterprise-managed-authorization-id-jag).
 
 ### SAML 2.0
 

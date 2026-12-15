@@ -33,6 +33,7 @@ breaking changes; they are listed under **Changed** or **Removed** with what to 
   (shown in Settings › Organization › Notification channels); changing its URL clears it.
 - **The approval page shows an ingest token once** after approving `request_ingest_token`, with a copy button and the
   `.env` line; approvals carry `step_up` (deletions and secrets need a fresh sign-in).
+<<<<<<< HEAD
 - **Cost budgets and per-query limits over MCP** ([docs/api-and-mcp.md](docs/api-and-mcp.md#mcp-connect-claude-chatgpt-and-other-ai-clients)):
   a token or OAuth connection can carry `limits.read_bytes_per_day`, the bytes its tool calls' ClickHouse queries may
   read per day (the `read_bytes` of `mcp.tool_called`); once used up, tool calls other than `get_access` are refused
@@ -40,6 +41,27 @@ breaking changes; they are listed under **Changed** or **Removed** with what to 
   of an MCP tool call now runs with `max_execution_time` = `ADNEK_MCP_QUERY_TIMEOUT` (default 20 s) and
   `max_bytes_to_read` = `ADNEK_MCP_MAX_BYTES_PER_QUERY` (default 10 GiB); a query over either fails with a message that
   asks to narrow the period, sites or filters. The REST API and the web UI are unchanged.
+=======
+
+- **OAuth client credentials for agents** ([docs/api-and-mcp.md](docs/api-and-mcp.md#oauth-client-credentials-for-headless-agents)):
+  a headless agent can get an OAuth client (`adkc_…` client ID) instead of a bearer token, created in *Connect an
+  agent* (*Sign-in*) or with `"oauth_client"` on `POST /api/v1/orgs/{org_id}/service-accounts/{id}/tokens` (Postgres
+  migration 00118). It authenticates at `/oauth/token` with `grant_type=client_credentials` by `private_key_jwt`
+  against public keys you register, or a client secret shown once, and gets 15-minute access tokens for `/mcp` or
+  `/mcp/readonly` only. They act exactly as the agent's tokens (role, scopes, sites, restrictions, supervision,
+  allowed networks) and stop on the next call when the client is revoked, its agent suspended or disabled, or its
+  credential rotated (*Rotate credential of …* in AI access, `POST …/tokens/{token_id}/rotate`). Needs
+  `ADNEK_SECRET_KEY`. Audited as `token.created`, `token.client_rotated` and `oauth.client_credentials`.
+- **Enterprise-Managed Authorization (ID-JAG)** ([docs/api-and-mcp.md](docs/api-and-mcp.md#enterprise-managed-authorization-id-jag)):
+  an owner can let the organization's OIDC identity provider issue identity assertion grants (*Accept identity
+  assertion grants* in Single sign-on, `id_jag_enabled` on `PUT /api/v1/orgs/{org_id}/sso`, fresh sign-in, audited as
+  `sso.id_jag_changed`). A client that authenticates with `private_key_jwt` exchanges an ID-JAG with
+  `grant_type=urn:ietf:params:oauth:grant-type:jwt-bearer` for an `/mcp` access token of the linked member, with the
+  scopes their role and the MCP ceiling allow and no consent screen; audited as `oauth.id_jag_exchanged` and
+  `oauth.id_jag_refused`. Client ID Metadata Document clients may now authenticate with `private_key_jwt` (inline
+  `jwks`), and the authorization server metadata lists the new grant types, authentication methods, signing
+  algorithms and the `id-jag` grant profile.
+>>>>>>> efb946c (feat(web): OAuth clients for agents and ID-JAG setting; docs)
 - **Embed adnek in your app** ([docs/api-and-mcp.md](docs/api-and-mcp.md#embed-adnek-in-your-app)): the users of your
   app chat with their own data through your app's language model. Owners and admins define **embed profiles**
   (Settings › Security › AI access; `GET`/`POST /api/v1/orgs/{org_id}/embed-profiles`, `PATCH …/{id}`, fresh sign-in;

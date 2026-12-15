@@ -29,8 +29,10 @@ const SETTINGS: SSOSettings = {
   callback_url: 'https://adnek.example/api/v1/auth/sso/callback',
   saml_entity_id: 'https://adnek.example/api/v1/auth/sso/saml/7/metadata',
   saml_acs_url: 'https://adnek.example/api/v1/auth/sso/saml/7/acs',
+  id_jag_audience: 'https://adnek.example',
   connection: {
     type: 'oidc',
+    id_jag_enabled: false,
     issuer: 'https://login.microsoftonline.com/t/v2.0',
     client_id: 'adnek',
     client_secret_set: true,

@@ -562,6 +562,42 @@ describe('Connect an agent', () => {
       cleanup()
     }
   })
+
+  it('creates an OAuth client with public keys instead of a token, without a secret to show', async () => {
+    vi.mocked(api.createServiceAccount).mockResolvedValue(agent({ name: 'Hermes' }))
+    vi.mocked(api.createServiceToken).mockResolvedValue({
+      ...token({}),
+      token: '',
+      client_id: 'adkc_HERMES',
+      oauth_client_id: 'adkc_HERMES',
+      client_auth: 'private_key_jwt',
+    } as api.CreatedToken)
+    renderUI(<ConnectAgentDialog org={ORG} onClose={() => {}} />)
+    const user = userEvent.setup()
+    await user.type(await screen.findByRole('textbox', { name: 'Name' }), 'Hermes')
+    await user.click(screen.getByRole('button', { name: 'Continue' }))
+    await user.click(await screen.findByRole('checkbox', { name: 'Shop' }))
+    await user.click(screen.getByRole('combobox', { name: /Sign-in/ }))
+    await user.click(await screen.findByRole('option', { name: 'OAuth client with a public key' }))
+    const keys = screen.getByRole('textbox', { name: /Public keys/ })
+    await user.click(screen.getByRole('button', { name: 'Connect agent' }))
+    expect(await screen.findByText(/Paste a JWK Set/)).toBeInTheDocument()
+    expect(api.createServiceToken).not.toHaveBeenCalled()
+    const jwks = { keys: [{ kty: 'EC', crv: 'P-256', x: 'x', y: 'y' }] }
+    await user.click(keys)
+    await user.paste(JSON.stringify(jwks))
+    await user.click(screen.getByRole('button', { name: 'Connect agent' }))
+    await waitFor(() =>
+      expect(api.createServiceToken).toHaveBeenCalledWith(
+        7,
+        3,
+        expect.objectContaining({ oauth_client: { jwks } }),
+      ),
+    )
+    expect(await screen.findByDisplayValue('adkc_HERMES')).toBeInTheDocument()
+    expect(screen.getByDisplayValue(/\/oauth\/token$/)).toBeInTheDocument()
+    expect(screen.getByText(/there is no secret to copy/)).toBeInTheDocument()
+  })
 })
 
 describe('Edit an agent', () => {

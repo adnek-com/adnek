@@ -4612,6 +4612,47 @@ export const de: Catalog = {
   'Skips confirmations': 'Überspringt Bestätigungen',
   'Require confirmations…': 'Bestätigungen verlangen …',
   'Skip confirmations…': 'Bestätigungen überspringen …',
+  'Paste a JWK Set with your public keys: an object with a keys list.':
+    'Fügen Sie ein JWK Set mit Ihren öffentlichen Schlüsseln ein: ein Objekt mit einer keys-Liste.',
+  'A long-lived token the agent sends with every request.':
+    'Ein langlebiges Token, das der Agent bei jeder Anfrage mitsendet.',
+  'The agent gets short-lived tokens at /oauth/token with a client ID and secret (OAuth client credentials).':
+    'Der Agent holt sich kurzlebige Tokens über /oauth/token mit Client-ID und Secret (OAuth Client Credentials).',
+  'Like a client secret, but the agent signs with its own private key; adnek stores only the public key. Recommended.':
+    'Wie ein Client-Secret, aber der Agent signiert mit seinem eigenen privaten Schlüssel; adnek speichert nur den öffentlichen. Empfohlen.',
+  'OAuth client with a public key': 'OAuth-Client mit öffentlichem Schlüssel',
+  'OAuth client with a secret': 'OAuth-Client mit Secret',
+  'Public keys (JWK Set)': 'Öffentliche Schlüssel (JWK Set)',
+  'RSA (2048 bits or more), EC P-256/P-384 or Ed25519. Never paste a private key.':
+    'RSA (ab 2048 Bit), EC P-256/P-384 oder Ed25519. Fügen Sie nie einen privaten Schlüssel ein.',
+  'Token endpoint': 'Token-Endpunkt',
+  'MCP URL (resource)': 'MCP-URL (Resource)',
+  'The assertion is a JWT signed with your private key: iss and sub = client ID, aud = {issuer}, a unique jti and an exp within the hour.':
+    'Die Assertion ist ein mit Ihrem privaten Schlüssel signiertes JWT: iss und sub = Client-ID, aud = {issuer}, eine eindeutige jti und ein exp innerhalb einer Stunde.',
+  'Tokens last 15 minutes; the agent asks for a new one when it gets 401.':
+    'Tokens gelten 15 Minuten; bei 401 holt der Agent ein neues.',
+  'Store the secret as ADNEK_CLIENT_SECRET where the agent runs.':
+    'Hinterlegen Sie das Secret als ADNEK_CLIENT_SECRET dort, wo der Agent läuft.',
+  'The agent signs in with its private key; there is no secret to copy.':
+    'Der Agent meldet sich mit seinem privaten Schlüssel an; es gibt kein Secret zum Kopieren.',
+  'Credential rotated': 'Zugangsdaten erneuert',
+  'Rotate the credential of {name}': 'Zugangsdaten von {name} erneuern',
+  'The client ID {client} stays. Its old credential and every token issued with it stop working at once.':
+    'Die Client-ID {client} bleibt. Die alten Zugangsdaten und alle damit ausgestellten Tokens funktionieren sofort nicht mehr.',
+  Rotate: 'Erneuern',
+  'OAuth client': 'OAuth-Client',
+  'Rotate credential of {name}…': 'Zugangsdaten von {name} erneuern …',
+  'AI clients': 'KI-Clients',
+  'Enterprise-Managed Authorization: your identity provider decides which AI clients members may use with {name}, without a consent screen in adnek. Access tokens get the scopes the member’s role and the organization’s MCP policy allow, and are recorded in the audit log.':
+    'Enterprise-Managed Authorization: Ihr Identity Provider entscheidet, welche KI-Clients Mitglieder mit {name} nutzen dürfen, ohne Zustimmungsseite in adnek. Zugriffstokens erhalten die Scopes, die Rolle des Mitglieds und MCP-Richtlinie der Organisation erlauben, und werden im Audit-Log festgehalten.',
+  'Accept identity assertion grants (ID-JAG)': 'Identity Assertion Grants (ID-JAG) annehmen',
+  'AI clients exchange an ID-JAG from your identity provider at the token endpoint for MCP access as the member. Only members who signed in with single sign-on once.':
+    'KI-Clients tauschen ein ID-JAG Ihres Identity Providers am Token-Endpunkt gegen MCP-Zugriff als das Mitglied. Nur für Mitglieder, die sich einmal per Single Sign-on angemeldet haben.',
+  Audience: 'Audience',
+  'Configure it at the identity provider for adnek as the resource application.':
+    'Tragen Sie sie beim Identity Provider für adnek als Ressourcen-Anwendung ein.',
+  'client secret': 'Client-Secret',
+  'Copy audience': 'Audience kopieren',
   'Require confirmations for {name}?': 'Bestätigungen für {name} verlangen?',
   'Let {name} skip confirmations?': '{name} Bestätigungen überspringen lassen?',
   'Its changes that need a confirmation wait for one again.':

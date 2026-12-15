@@ -30,6 +30,7 @@ import { Select } from '@/components/ui/select'
 import { useOrgApprovals } from '@/features/approvals/api'
 import { ApprovalTable } from '@/features/approvals/approvals'
 import { t } from '@/lib/i18n'
+import { RotateClientDialog } from './agent-client'
 import { ConnectAgentDialog, canSupervise, splitNetworks } from './agent-wizard'
 import {
   type AuditFilters,
@@ -350,6 +351,7 @@ export function AiAccessPane() {
   const [editing, setEditing] = useState<Editing>()
   const [editAgent, setEditAgent] = useState<Agent>()
   const [confirmMode, setConfirmMode] = useState<Agent>()
+  const [rotate, setRotate] = useState<{ agent: Agent; client: Token }>()
   const owner = holds(perms, 'security:manage')
   const canEmbed = can && holds(perms, 'ai:configure')
   const profiles = useEmbedProfiles(org?.id, canEmbed)
@@ -468,6 +470,7 @@ export function AiAccessPane() {
             {a.write_without_confirmation && (
               <Badge variant="warning">{t('Skips confirmations')}</Badge>
             )}
+            {a.tokens.some((x) => x.oauth_client_id) && <Badge>{t('OAuth client')}</Badge>}
           </span>
           <span className="text-callout text-fg-muted">
             {a.group
@@ -720,6 +723,13 @@ export function AiAccessPane() {
                         })),
                       }),
                   },
+                  // Agents' OAuth clients (client credentials): a new secret or new public keys.
+                  ...a.tokens
+                    .filter((tok) => tok.oauth_client_id)
+                    .map((tok) => ({
+                      label: t('Rotate credential of {name}…', { name: tok.name }),
+                      onSelect: () => setRotate({ agent: a, client: tok }),
+                    })),
                   { label: t('Revoke…'), destructive: true, onSelect: setRevokeAgent },
                 ]
               : []),
@@ -871,6 +881,18 @@ export function AiAccessPane() {
           agent={editAgent}
           onClose={async (saved) => {
             setEditAgent(undefined)
+            if (saved) await refresh()
+          }}
+        />
+      )}
+      {rotate && (
+        <RotateClientDialog
+          org={org}
+          agentId={rotate.agent.id}
+          agentName={rotate.agent.name}
+          client={rotate.client}
+          onClose={async (saved) => {
+            setRotate(undefined)
             if (saved) await refresh()
           }}
         />

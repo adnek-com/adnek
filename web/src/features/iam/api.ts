@@ -46,6 +46,8 @@ export type NewToken = {
   expires_in_days?: number
   never_expires?: boolean
   restrictions?: Restrictions
+  /** Agents: an OAuth client instead of a bearer token; jwks for private_key_jwt, none for a client secret. */
+  oauth_client?: { jwks?: Record<string, unknown> }
 }
 
 /** Resolves a call without a response body (204/202) or throws ApiError. */
@@ -527,6 +529,22 @@ export const createServiceToken = (org: number, id: number, item: NewToken) =>
       api.POST('/api/v1/orgs/{org_id}/service-accounts/{id}/tokens', {
         ...saPath(org, id),
         body: item,
+      }),
+    ),
+  )
+
+/** Gives an agent's OAuth client a new secret, or with jwks new public keys (fresh sign-in). */
+export const rotateServiceAccountClient = (
+  org: number,
+  id: number,
+  token: number,
+  jwks?: Record<string, unknown>,
+) =>
+  withReauth(() =>
+    unwrap(
+      api.POST('/api/v1/orgs/{org_id}/service-accounts/{id}/tokens/{token_id}/rotate', {
+        params: { path: { org_id: org, id, token_id: token } },
+        body: jwks ? { jwks } : {},
       }),
     ),
   )

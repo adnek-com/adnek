@@ -143,6 +143,7 @@ interface Form {
   required: boolean
   mfa_trust: Trust
   mfa_values: string
+  id_jag_enabled: boolean
 }
 
 const list = (v: string) =>
@@ -170,6 +171,7 @@ const toForm = (s: SSOSettings): Form => ({
   role_mapping: s.connection?.role_mapping ?? [],
   enabled: s.connection?.enabled ?? false,
   required: s.required,
+  id_jag_enabled: s.connection?.id_jag_enabled ?? false,
 })
 
 /** Result of the test sign-in, carried back in the URL by the callback. */
@@ -590,6 +592,38 @@ function SSOForm({ org, saved }: { org: MeOrg; saved: SSOSettings }) {
           )}
         </Row>
       </Group>
+
+      {!saml && (
+        <Group
+          title={t('AI clients')}
+          footer={t(
+            'Enterprise-Managed Authorization: your identity provider decides which AI clients members may use with {name}, without a consent screen in adnek. Access tokens get the scopes the member’s role and the organization’s MCP policy allow, and are recorded in the audit log.',
+            { name: org.name },
+          )}
+        >
+          <SwitchRow
+            id="sso-id-jag"
+            label={t('Accept identity assertion grants (ID-JAG)')}
+            description={t(
+              'AI clients exchange an ID-JAG from your identity provider at the token endpoint for MCP access as the member. Only members who signed in with single sign-on once.',
+            )}
+            checked={form.id_jag_enabled}
+            onChange={(v) => set({ id_jag_enabled: v })}
+            disabled={readOnly}
+          />
+          {form.id_jag_enabled && (
+            <Row
+              label={t('Audience')}
+              description={t(
+                'Configure it at the identity provider for adnek as the resource application.',
+              )}
+              stacked
+            >
+              <CodeBlock code={saved.id_jag_audience} label={t('Copy audience')} />
+            </Row>
+          )}
+        </Group>
+      )}
 
       <Group title={t('Policy')}>
         <SwitchRow

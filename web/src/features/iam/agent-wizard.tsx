@@ -17,6 +17,7 @@ import { SegmentedControl } from '@/components/ui/segmented-control'
 import { Select } from '@/components/ui/select'
 import { useSites } from '@/lib/api/client'
 import { t } from '@/lib/i18n'
+import { type AgentSignIn, ClientResult, parseJwks, SignInFields } from './agent-client'
 import {
   type CreatedToken,
   createServiceAccount,
@@ -162,6 +163,8 @@ export function ConnectAgentDialog({
   const [perDay, setPerDay] = useState('')
   const [cidrs, setCidrs] = useState('')
   const [lifetime, setLifetime] = useState('90')
+  const [signIn, setSignIn] = useState<AgentSignIn>('token')
+  const [jwks, setJwks] = useState('')
   const [tried, setTried] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string>()
@@ -188,6 +191,7 @@ export function ConnectAgentDialog({
       siteMode === 'selected' && siteIds.length === 0
         ? t('Choose at least one website or app.')
         : undefined,
+    jwks: signIn === 'private_key_jwt' ? parseJwks(jwks).error : undefined,
   }
   const shown: Partial<typeof errors> = tried ? errors : {}
 
@@ -202,7 +206,7 @@ export function ConnectAgentDialog({
   async function submit(e: FormEvent) {
     e.preventDefault()
     setTried(true)
-    if (errors.sites) return
+    if (errors.sites || errors.jwks) return
     setBusy(true)
     setError(undefined)
     try {
@@ -233,6 +237,9 @@ export function ConnectAgentDialog({
           ...(lifetime === 'never'
             ? { never_expires: true }
             : { expires_in_days: Number(lifetime) }),
+          ...(signIn === 'token'
+            ? {}
+            : { oauth_client: signIn === 'private_key_jwt' ? { jwks: parseJwks(jwks).jwks } : {} }),
         }),
       )
       await qc.invalidateQueries({ queryKey: ['org', org.id] })
@@ -252,7 +259,16 @@ export function ConnectAgentDialog({
     <Dialog open onOpenChange={(o) => !o && !token && onClose(sa?.id)}>
       <DialogContent size="md" fullScreen hideClose={!!token}>
         <ReauthGate>
-          {sa && token ? (
+          {sa && token?.client_id ? (
+            <ClientResult
+              created={token}
+              mcp={url}
+              title={t('Agent connected')}
+              step={3}
+              stepCount={3}
+              onDone={() => onClose(sa.id)}
+            />
+          ) : sa && token ? (
             <ShowOnce
               title={t('Agent connected')}
               secret={token.token}
@@ -460,6 +476,13 @@ export function ConnectAgentDialog({
                   />
                 </Field>
               </div>
+              <SignInFields
+                value={signIn}
+                onChange={setSignIn}
+                jwks={jwks}
+                onJwks={setJwks}
+                error={shown.jwks}
+              />
               <Field
                 label={t('Allowed networks')}
                 helper={t(

@@ -646,6 +646,76 @@ it does not. A token used from outside the agent's allowed networks is refused w
 assigns a supervisor with *Assign a supervisor…*. A suspended token does not count as a wrong guess towards the limit
 of invalid tokens per address.
 
+#### OAuth client credentials for headless agents
+
+Instead of a long-lived token, an agent can get an **OAuth client** (the MCP extension *OAuth Client Credentials*):
+choose *Sign-in* › *OAuth client with a public key* (recommended) or *OAuth client with a secret* in step 2 of *Connect
+an agent*. The client has exactly what a token of the agent would have (scopes, websites and apps, restrictions,
+lifetime, allowed networks, supervision), but it is never sent to `/mcp` itself. The agent asks the token endpoint for an
+access token that lasts 15 minutes and asks again when it gets `401`:
+
+```sh
+curl https://analytics.example.com/oauth/token \
+  -u "adkc_…:$ADNEK_CLIENT_SECRET" \
+  -d grant_type=client_credentials \
+  -d resource=https://analytics.example.com/mcp
+```
+
+- **Client authentication:** `private_key_jwt` (RFC 7523: `client_assertion_type=urn:ietf:params:oauth:client-assertion-type:jwt-bearer`
+  and a `client_assertion` signed with the agent's private key; `iss` and `sub` are the client ID, `aud` is the issuer
+  `https://analytics.example.com` (not the token endpoint), `exp` at most one hour ahead, and a `jti` that is never
+  reused) against the public keys you registered (a JWK Set of RSA ≥ 2048 bits, EC P-256/P-384 or Ed25519 keys; adnek
+  stores no private key), or the client secret by HTTP Basic (`client_secret_basic`) or in the body
+  (`client_secret_post`). The secret is shown once.
+- **Resource:** `/mcp` (default) or `/mcp/readonly` (the token then gets `write_mode` `read` on both endpoints). The REST
+  API is refused with `invalid_target`, and an agent token presented there gets `401`: agents use MCP only.
+- **Scope:** optional, may narrow the client's scopes (`invalid_scope` beyond them).
+- **Errors:** a wrong secret or assertion, or a revoked or expired client, answer `401 invalid_client`; a suspended
+  agent, a request from outside its allowed networks or an organization with MCP turned off answer `400
+  unauthorized_client`.
+- The tokens are signed, not stored, and need `ADNEK_SECRET_KEY` (without it the server does not offer the grant).
+  Every use checks the client as it is now, so revoking it, disabling or suspending the agent, a change of its
+  restrictions or allowed networks, and *Rotate credential* (a new secret or new public keys; the client ID stays)
+  take effect on the next call, also for tokens already issued.
+- In AI access, agents with a client show *OAuth client*; *Rotate credential of …* and *Revoke…* manage it. API: `POST
+  /api/v1/orgs/{org_id}/service-accounts/{id}/tokens` with `"oauth_client": {}` (secret) or `"oauth_client": {"jwks":
+  {…}}`, which answers `client_id` and `client_secret` instead of `token`; `POST
+  …/tokens/{token_id}/rotate` with `{}` or `{"jwks": {…}}` (both session only, fresh sign-in). The token list shows the
+  client by its `oauth_client_id` and `client_auth`. Audit: `token.created`, `token.client_rotated` and
+  `oauth.client_credentials` (each token issued or refused, with the client ID and the reason).
+
+#### Enterprise-managed authorization (ID-JAG)
+
+Organizations that sign in with an OIDC identity provider can let it decide which AI clients its members use with
+adnek (the MCP extension *Enterprise-Managed Authorization*): with *Accept identity assertion grants* on the
+organization's [single sign-on connection](sso-and-users.md#single-sign-on-oidc-and-saml), a client exchanges the
+member's sign-in at the identity provider for an Identity Assertion JWT Authorization Grant (ID-JAG, RFC 8693 token
+exchange with audience `https://analytics.example.com`) and presents it at adnek's token endpoint:
+
+```
+POST /oauth/token
+grant_type=urn:ietf:params:oauth:grant-type:jwt-bearer&assertion=<ID-JAG>
+  &client_id=<client>&client_assertion_type=…&client_assertion=<private_key_jwt>
+```
+
+adnek checks the ID-JAG's `typ` (`oauth-id-jag+jwt`), that its issuer is the identity provider of a connection with the
+setting on, its signature against that provider's published keys, `aud` (adnek's issuer), `exp` (at most one hour ahead),
+`iat`, `jti`, that `client_id` is the client that authenticates, and the `resource` (`/mcp` or `/mcp/readonly`; never
+the REST API). The subject must be linked to a member by an earlier single sign-on; no account is created. The access
+token (1 hour, no refresh token: the client asks the identity provider for a new ID-JAG) acts as that member with the
+scopes of the ID-JAG that the member's role holds and the organization's MCP scope ceiling covers, as on the consent
+screen. There is no consent screen. The connection appears under Connected apps and AI access like any other and can be
+disconnected there; removing the member ends it. The client must authenticate: a client metadata document with
+`"token_endpoint_auth_method": "private_key_jwt"` and its public keys inline in `jwks` (public clients get `401
+invalid_client`). Refusals answer `invalid_grant` (the ID-JAG), `invalid_target`, `invalid_scope` or `access_denied`
+(member, policy, client allowlist) and are audited as `oauth.id_jag_refused`; issued tokens as `oauth.id_jag_exchanged`.
+
+The authorization server metadata (`/.well-known/oauth-authorization-server`) lists `client_credentials` and
+`urn:ietf:params:oauth:grant-type:jwt-bearer` in `grant_types_supported` when they are available,
+`private_key_jwt`, `client_secret_basic` and `client_secret_post` in `token_endpoint_auth_methods_supported` with the
+signing algorithms, and `urn:ietf:params:oauth:grant-profile:id-jag` in `authorization_grant_profiles_supported`
+(never which identity providers are trusted).
+
 ### Embed adnek in your app
 
 The users of your own app can chat with *their* data, for example a merchant of your shop platform asking about their
