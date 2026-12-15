@@ -227,6 +227,8 @@ type EmbedSession struct {
 // role narrows the token too) with the credential replaced: type embed, scope stats:read, the sites of the token and
 // profile on which the minter still holds embed:mint, data classes other than the allowed ones denied, the row filter
 // dimension = subject, over MCP (the org's MCP policy applies). Every failure is ErrUnauthenticated except store errors.
+// ponytail: no cache, so revocation is immediate at the price of the profile and token lookups on every MCP request;
+// cache them for a few seconds if embed traffic shows in Postgres load (revocation then takes that long).
 func (e *EmbedAuth) Verify(ctx context.Context, token string) (EmbedSession, error) {
 	now := time.Now()
 	if e.Now != nil {
