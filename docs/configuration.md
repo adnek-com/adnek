@@ -160,7 +160,9 @@ organization), and for embed tokens `SQL_adnek_subject_key` (the trusted propert
 policies show the read user only matching rows; a query without `SQL_adnek_org` reads nothing, and adnek refuses to
 send one (it would report no data instead of failing). With a subject, no event carrying another subject's value is
 visible (events without the property stay: the visits of the subject's actions include them), and tables that cannot
-carry a subject show nothing but visit rows. The user of `ADNEK_CLICKHOUSE_URL` has no policies: inserts, migrations,
+carry a subject show nothing but visit rows. Only to find the visits a subject shares with another one, which an embed
+token's queries leave out, adnek reads their ids as the organization, without the subject. The user of
+`ADNEK_CLICKHOUSE_URL` has no policies: inserts, migrations,
 rollups, deletions, retention and the data export are unaffected. ClickHouse lets users without a policy read all
 rows (`access_control_improvements.users_without_row_policies_can_read_rows`, `true` by default); keep it that way.
 

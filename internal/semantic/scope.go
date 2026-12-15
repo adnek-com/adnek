@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -265,4 +266,56 @@ func (c *Catalog) DimensionsFor(visitorLevel bool) []Dimension {
 	return slices.DeleteFunc(c.Dimensions(), func(d Dimension) bool {
 		return !visitorLevel && d.Sensitivity == SensitivityVisitor
 	})
+}
+
+// maxSharedVisits bounds the visits a row-filtered query leaves out as shared with other subjects (sharedVisits); with
+// more the query fails closed. ponytail: they are bound into the SQL text; such visits come from people behind one
+// address and browser (backend events get a visitor per subject, collector), so a handful per period is the norm.
+const maxSharedVisits = 5000
+
+// ErrSharedVisits is returned for a row-filtered query whose period has more than maxSharedVisits visits shared with
+// other subjects. It wraps ErrInvalidQuery: a shorter period may work.
+var ErrSharedVisits = fmt.Errorf("%w: too many visits in this period are shared with other subjects; query a shorter period", ErrInvalidQuery)
+
+// sharedVisits returns, for a query Engine.Run prepared under a row filter (withRowFilter), the visits around its
+// period (a day on each side, as compile reads them) in which actions carry the subject's value and another value of
+// the property: they belong to neither subject, so compile leaves them out entirely. Only their ids are read, as the
+// organization and sites (the row policies, tenant.go, hide the other subjects' events from the subject's queries, so
+// the shared visits could not be told apart there). nil without a row filter or for an invalid period (compile reports
+// it).
+func (e *Engine) sharedVisits(ctx context.Context, orgID uint32, q Query) ([]uint64, error) {
+	f := q.rowFilter
+	if f == nil {
+		return nil, nil
+	}
+	key, err := rowFilterKey(f)
+	if err != nil {
+		return nil, err
+	}
+	start, end, _, _, err := parsePeriod(q.From, q.To, q.Timezone, maxRangeDays)
+	if err != nil || len(q.SiteIDs) == 0 || len(q.SiteIDs) > maxSites {
+		return nil, nil
+	}
+	scope, args := eventScope(orgID, q.SiteIDs, start.Add(-24*time.Hour), end.Add(24*time.Hour))
+	ctx = context.WithValue(ctx, tenantKey{}, tenant{org: orgID, sites: q.SiteIDs}) // without the subject
+	ctx, cancel := e.queryContext(ctx)
+	defer cancel()
+	sql := "SELECT session_id FROM events WHERE " + scope + " AND props[?] != '' GROUP BY session_id " +
+		"HAVING countIf(props[?] = ?) > 0 AND countIf(props[?] != ?) > 0 LIMIT " + strconv.Itoa(maxSharedVisits+1)
+	var out []uint64
+	err = e.scanRows(ctx, sql, append(args, key, key, f.Value, key, f.Value), func(scan func(...any) error) error {
+		var id uint64
+		if err := scan(&id); err != nil {
+			return err
+		}
+		out = append(out, id)
+		return nil
+	})
+	switch {
+	case err != nil:
+		return nil, fmt.Errorf("shared visits: %w", err)
+	case len(out) > maxSharedVisits:
+		return nil, ErrSharedVisits
+	}
+	return out, nil
 }

@@ -36,8 +36,8 @@ func TestScopeRowFilterCompare(t *testing.T) {
 		if _, err := e.Run(context.Background(), s, q); err != nil {
 			t.Fatalf("%s: %v", dim, err)
 		}
-		if len(conn.sqls) != 2 {
-			t.Fatalf("%s: %d queries, want the period and its comparison", dim, len(conn.sqls))
+		if len(conn.sqls) != 4 {
+			t.Fatalf("%s: %d queries, want the shared visits and the query, of the period and of its comparison", dim, len(conn.sqls))
 		}
 		for i, sql := range conn.sqls {
 			named := strings.Contains(sql, "srv_customer_id") || slices.Contains(conn.args[i], any("srv_customer_id"))

@@ -69,8 +69,10 @@ func (e *Engine) Run(ctx context.Context, s Scope, q Query) (*Result, error) {
 	if err != nil {
 		return nil, fmt.Errorf("load goals: %w", err)
 	}
+	if q.shared, err = e.sharedVisits(ctx, orgID, q); err != nil { // scope.go
+		return nil, err
+	}
 	cq, err := cat.compile(orgID, q, goals, calcs)
-
 	if err != nil {
 		return nil, err
 	}

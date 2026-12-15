@@ -703,8 +703,9 @@ breaking changes; they are listed under **Changed** or **Removed** with what to 
   browser, or backend events without `ip` and `ua`, which all got the backend's own address as visitor) showed one
   subject the other's actions (`visit_props.srv_…`) and visit details such as country, channel and entry page (both
   dimensions), in reports and breakdowns by the property. An embed token's queries now leave such a visit out entirely
-  and read only actions without the property or with the subject's value; analyses other than `Engine.Run` refuse a row
-  filter. The collector gives an ingest-token event with `srv_` properties but without both `ip` and `ua` a visitor of
+  (found by its id at the organization's level, also under the ClickHouse row policies, which hide the other subject's
+  events) and read only actions without the property or with the subject's value; analyses other than `Engine.Run`
+  refuse a row filter. The collector gives an ingest-token event with `srv_` properties but without both `ip` and `ua` a visitor of
   its own, derived from its `srv_` values and the day, so backend events of different subjects never share a visit.
 - **Older agent tokens propose.** Agent tokens created before MCP restrictions existed stored no `write_mode` and acted
   as `direct`: their T1 changes asked for a confirmation, which an autonomous agent can give itself. They now propose

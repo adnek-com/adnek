@@ -47,8 +47,10 @@ type Query struct {
 	CompareFrom string `json:"compare_from,omitempty" required:"false" doc:"First day of a comparison period, YYYY-MM-DD (with compare_to): the result adds comparison with the same query over that period." jsonschema:"Optional first day of a comparison period, YYYY-MM-DD (with compare_to), e.g. the previous period or the same days last year; the result adds comparison."`
 	// network: built by NetworkQueries; resolves the internal network dimensions (network.go).
 	network bool
-	// rowFilter: set by Scope.withRowFilter (Engine.Run); compile leaves out other subjects' visits (mixedVisits).
+	// rowFilter: set by Scope.withRowFilter (Engine.Run); shared: the visits Engine.Run found shared with other
+	// subjects (sharedVisits), which compile leaves out.
 	rowFilter *RowFilter
+	shared    []uint64
 	CompareTo string `json:"compare_to,omitempty" required:"false" doc:"Last day of the comparison period, inclusive. It may differ in length from the period: interval rows then align by position (day 1 with day 1) and comparison.note says so." jsonschema:"Optional last day of the comparison period, inclusive. A different length is allowed: interval rows align by position and comparison.note says so."`
 }
 
@@ -310,13 +312,16 @@ func (c *Catalog) compile(orgID uint32, q Query, goals []sites.Goal, calcs []sit
 	}
 	whereArgs = append(whereArgs, lo, hi)
 	where = append(where, rowConds...) // trusted catalog SQL, no args
-	if f := q.rowFilter; f != nil {
-		mixed, own, margs, oargs, err := mixedVisits(f, visitScope, visitScopeArgs)
+	if f := q.rowFilter; f != nil {    // only actions without the property or of the subject, never a shared visit
+		key, err := rowFilterKey(f)
 		if err != nil {
 			return nil, err
 		}
-		where, whereArgs = append(where, mixed, own), slices.Concat(whereArgs, margs, oargs)
-		visitCond, visitArgs = append(visitCond, mixed), append(visitArgs, margs...) // the visits table has no props
+		where, whereArgs = append(where, "props[?] IN ('', ?)"), append(whereArgs, key, f.Value)
+		if len(q.shared) > 0 {
+			where, whereArgs = append(where, "NOT has(?, session_id)"), append(whereArgs, q.shared)
+			visitCond, visitArgs = append(visitCond, "NOT has(?, session_id)"), append(visitArgs, q.shared) // the visits table has no props
+		}
 	}
 
 	for _, f := range q.Filters {
@@ -714,22 +719,17 @@ func (c *Catalog) filterSQL(f Filter, visitScope string, visitScopeArgs []any) (
 	return d, cond, args, nil
 }
 
-// mixedVisits returns the conditions of a scope's row filter (Scope.RowFilter, a trusted custom property) and their
-// args: mixed leaves out every visit (among the events of visitScope, a day around the range) in which an action
-// carries another value of the property, own every action that does. A visit's attributes (channel, country, entry
-// page, visit_props) come from its first action and session mode reads whole visits, so a visit shared by two subjects
-// (backend events chained into one visitor, two people behind one address and browser) would show one subject's data
-// to the other: it belongs to neither.
-func mixedVisits(f *RowFilter, visitScope string, visitScopeArgs []any) (mixed, own string, mixedArgs, ownArgs []any, err error) {
+// rowFilterKey is the custom property key of a scope's row filter (Scope.RowFilter: props.srv_<key> or
+// visit_props.srv_<key>).
+func rowFilterKey(f *RowFilter) (string, error) {
 	key, ok := strings.CutPrefix(f.Dimension, propsPrefix)
 	if !ok {
 		key, ok = strings.CutPrefix(f.Dimension, visitPropsPrefix)
 	}
 	if !ok || !propKeyRe.MatchString(key) {
-		return "", "", nil, nil, fmt.Errorf("semantic: row filter on %q, which is no custom property", f.Dimension)
+		return "", fmt.Errorf("semantic: row filter on %q, which is no custom property", f.Dimension)
 	}
-	mixed = "session_id NOT IN (SELECT session_id FROM events WHERE " + visitScope + " AND props[?] NOT IN ('', ?))"
-	return mixed, "props[?] IN ('', ?)", append(slices.Clone(visitScopeArgs), key, f.Value), []any{key, f.Value}, nil
+	return key, nil
 }
 
 func stringsToAny(vs []string) []any {
