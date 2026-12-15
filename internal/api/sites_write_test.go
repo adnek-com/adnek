@@ -434,7 +434,7 @@ func TestTrashSite(t *testing.T) {
 func TestDeleteTrashedSite(t *testing.T) {
 	api, store, events, _ := newSitesAPI(t)
 	for _, id := range []uint32{1, 2} {
-		if err := store.TrashSite(context.Background(), uint32(id), id); err != nil {
+		if err := store.TrashSite(context.Background(), id, id); err != nil {
 			t.Fatal(err)
 		}
 	}
