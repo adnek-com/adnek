@@ -1,11 +1,13 @@
 package semantic
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"slices"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/adnek-com/adnek/internal/event"
 )
@@ -55,6 +57,29 @@ type Scope struct {
 	DeniedClasses []string   // data classes no metric or dimension of the query may have
 	MaxRangeDays  int        // longest period a query may cover; 0 = the engine's limit
 	RowFilter     *RowFilter // nil = none
+}
+
+type sinceKey struct{}
+
+// WithSince returns ctx with the earliest time the fixed lookbacks without a period argument read from: a visitor or
+// user profile (VisitLog.Visitor, VisitLog.User) and an exception group's counts and first release (Engine.Exception,
+// Engine.ErrorGroups). MCP sets it from the credential's max_range_days; REST and the web UI never do.
+func WithSince(ctx context.Context, since time.Time) context.Context {
+	return context.WithValue(ctx, sinceKey{}, since)
+}
+
+// SinceOf returns ctx's WithSince time; zero without one.
+func SinceOf(ctx context.Context) time.Time {
+	s, _ := ctx.Value(sinceKey{}).(time.Time)
+	return s
+}
+
+// notBefore returns lo, or ctx's WithSince time when lo lies before it.
+func notBefore(ctx context.Context, lo time.Time) time.Time {
+	if s := SinceOf(ctx); lo.Before(s) {
+		return s
+	}
+	return lo
 }
 
 // check rejects queries outside s: other sites, visitor-level fields without s.VisitorLevel, fields of a denied
@@ -143,7 +168,8 @@ func (c *Catalog) fieldClasses(q Query, f func(kind, id, class string) error) er
 	return nil
 }
 
-// classes are the data classes q reads, sorted (the mcp.tool_called entry, NoteClasses).
+// classes are the data classes q reads, sorted (the mcp.tool_called entry): its fields' and commerce for event_name
+// filters that select subscription events.
 func (c *Catalog) classes(q Query) []string {
 	var out []string
 	_ = c.fieldClasses(q, func(_, _, class string) error {
@@ -152,6 +178,9 @@ func (c *Catalog) classes(q Query) []string {
 		}
 		return nil
 	})
+	if slices.ContainsFunc(q.Filters, selectsSubscriptions) && !slices.Contains(out, ClassCommerce) {
+		out = append(out, ClassCommerce)
+	}
 	slices.Sort(out)
 	return out
 }

@@ -430,9 +430,11 @@ breaking changes; they are listed under **Changed** or **Removed** with what to 
   outside them (`get_attribution`'s `lookback_days`, `get_journeys`' `window_days`, `get_retention`'s follow-up
   periods). Baselines no longer count: `get_anomalies` and `get_forecast` work under short limits (`get_forecast`
   leaves out `history_total` then). `verify_install` and the health counts of `get_org_state` and `get_site_state`
-  are cut to the limit and say so (a hint, `counts_from`).
+  are cut to the limit and say so (a hint, `counts_from`), as are the fixed lookbacks of `get_visitor_profile` (366
+  days), `get_exception` and `list_error_groups` (90 days), which say so in `note`.
 - **`mcp.tool_called` records the data classes a call read** in `classes` (the tool's own and those of the metrics and
-  dimensions its queries used) instead of the tool's class in `class`. Requests refused because the organization has
+  dimensions its queries used, also the filters, breakdowns, steps and events of `run_funnel`, `get_paths` and
+  `get_retention`, and commerce for subscription events) instead of the tool's class in `class`. Requests refused because the organization has
   turned MCP off are now audited (`denied`, `reason` `mcp_off`, once a minute per credential).
 - **`get_access` is offered in every toolset** and checks `org:read` when called. A suspended agent's token gets
   `403` `agent_unsupervised` on `/mcp` and the same error from `adnek mcp --stdio` instead of an invalid-token answer.
@@ -629,7 +631,8 @@ breaking changes; they are listed under **Changed** or **Removed** with what to 
   (and `visit_props.*`) and as exceptions in `get_visit`; these properties, `exception_release` and `exception_env` are
   now class `error_text`, `list_event_props` leaves them out and `get_visit` drops exceptions. Filters of `list_visits`,
   `list_recordings` and `list_error_groups` are held to the denied classes, and `event_name` filters that select
-  subscription events are refused without commerce (breakdowns leave them out)
+  subscription events are refused without commerce (breakdowns leave them out), as are `run_funnel` funnels with a step
+  on one (the error names the step)
   ([docs/api-and-mcp.md](docs/api-and-mcp.md#mcp-connect-claude-chatgpt-and-other-ai-clients)).
 - **Every tool result's visitor text is cleaned**: control, bidi and zero-width characters are removed and long values
   cut centrally for every field a tool marks untrusted; `get_attribution` returned its credited values uncleaned.

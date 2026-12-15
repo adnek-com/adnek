@@ -235,6 +235,7 @@ func (e *Engine) Paths(ctx context.Context, s Scope, q PathsQuery) (*Paths, erro
 	if err := e.cat.check(s, Query{SiteIDs: s.SiteIDs, From: q.From, To: q.To, Timezone: q.Timezone, Filters: q.Filters}); err != nil {
 		return nil, err
 	}
+	CostOf(ctx).AddClasses(e.cat.classes(Query{Filters: q.Filters})...) // the mcp.tool_called entry's classes
 	cat, err := e.rulesCatalog(ctx, s.OrgID, e.catalogFor(s.OrgID, Query{}), Query{Filters: q.Filters})
 	if err != nil {
 		return nil, err

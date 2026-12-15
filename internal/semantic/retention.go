@@ -333,17 +333,21 @@ func (e *Engine) Retention(ctx context.Context, s Scope, q RetentionQuery) (*Ret
 			"at a time: use fewer periods, a shorter range or a finer granularity", q.Periods, days, s.MaxRangeDays)
 	}
 	var goalIDs []int64
+	classes := Query{Filters: slices.Clip(q.Filters)} // the filters and the event conditions, for the mcp.tool_called entry
 	for _, c := range []RetentionCondition{q.Entry, q.Return} {
 		if c.Type == RetentionEvent { // subscription events are commerce, as event_name filters (checkClasses)
-			if err := e.cat.checkClasses(s, Query{Filters: []Filter{{Dimension: "event_name", Op: "eq", Values: []string{c.Value}}}}); err != nil {
+			f := Filter{Dimension: "event_name", Op: "eq", Values: []string{c.Value}}
+			if err := e.cat.checkClasses(s, Query{Filters: []Filter{f}}); err != nil {
 				return nil, err
 			}
+			classes.Filters = append(classes.Filters, f)
 		}
 		if c.Type == RetentionGoal {
 			id, _ := strconv.ParseInt(c.Value, 10, 64)
 			goalIDs = append(goalIDs, id)
 		}
 	}
+	CostOf(ctx).AddClasses(e.cat.classes(classes)...)
 	goals, err := e.funnelGoals(ctx, s.OrgID, goalIDs)
 	if err != nil {
 		return nil, err

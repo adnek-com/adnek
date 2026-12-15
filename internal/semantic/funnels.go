@@ -364,6 +364,18 @@ func (e *Engine) Funnel(ctx context.Context, s Scope, def sites.FunnelDefinition
 	if err := def.Validate(); err != nil {
 		return nil, invalid("%s", strings.TrimPrefix(err.Error(), sites.ErrInvalidFunnel.Error()+": "))
 	}
+	for i, st := range def.Steps { // subscription events are commerce, as event_name filters (checkClasses)
+		f := Filter{Dimension: "event_name", Op: "eq", Values: []string{st.Value}}
+		if st.Type != sites.MatchEventName || !selectsSubscriptions(f) {
+			continue
+		}
+		if slices.Contains(s.DeniedClasses, ClassCommerce) {
+			return nil, fmt.Errorf("%w: step %d (event_name %s) is a subscription event, commerce data, which this organization or credential does not allow; use a funnel without it",
+				ErrClassDenied, i+1, st.Value)
+		}
+		check.Filters = append(slices.Clip(check.Filters), f) // for the classes below only
+	}
+	CostOf(ctx).AddClasses(e.cat.classes(check)...) // the mcp.tool_called entry's classes
 	goals, err := e.funnelGoals(ctx, s.OrgID, def.GoalIDs())
 	if err != nil {
 		return nil, err

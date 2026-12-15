@@ -175,7 +175,7 @@ of the class, also inside a calculated metric and in the filters of `list_visits
 what a denied class covers: without `commerce`, `get_attribution` refuses `conversion` `orders` and reports goal
 conversions without revenue, the visit tools (`list_visits`, `get_visit`, `get_visitor_profile`, `list_recordings`)
 show no orders, order or goal revenue and no ecommerce actions, and a filter on `event_name` (or a
-`get_retention` entry or return event) that selects a subscription event is refused while `event_name` breakdowns leave them out; without `error_text`, `get_visit` leaves
+`get_retention` entry or return event, or a `run_funnel` step: the error names it) that selects a subscription event is refused while `event_name` breakdowns leave them out; without `error_text`, `get_visit` leaves
 out the visit's exceptions. Other custom properties and the metrics `sum:props.<key>` and `avg:props.<key>` are
 `aggregate`: adnek cannot tell what a site puts into its own properties. Classes restrict MCP only: the REST API and
 the web UI are unchanged.
@@ -188,7 +188,7 @@ for MCP; restrictions never widen the role, the scopes or the organization's pol
 | `toolsets` | only tools of these toolsets are listed and callable: `reporting`, `insights`, `state`, `config`, `tracking` (incl. `create_site`), `agent` (annotations, error triage, `propose`, `get_approval`); empty = all |
 | `deny_classes` | data classes this credential cannot read, on top of the organization's: `visitor`, `commerce`, `error_text` |
 | `write_mode` | `read`: no write tools at all. `propose`: every change that needs a confirmation (T1) needs an approval in adnek instead (T2). `direct`: T1 changes run after a confirmation. Empty: `propose` for tokens of `agent` service accounts, `direct` otherwise (OAuth connections act for a person) |
-| `max_range_days` | longest period one call may ask for: `from`/`to` and, separately, `compare_from`/`compare_to` of any tool, and `since`/`until` of `list_audit_events` (without `since` it starts at most `max_range_days` before `until`). Days outside the period that the result shows count with it (`get_attribution`'s `lookback_days`, `get_journeys`' `window_days`, `get_retention`'s follow-up periods); baselines that only feed a figure do not (the weeks before each day in `get_anomalies` and `get_digest`, the history of `get_forecast`, which then leaves out `history_total`). Fixed windows are cut to the limit and say so: `verify_install` counts from a later time (`counted_from`, a hint), the health counts of `get_org_state` and `get_site_state` start at `counts_from` |
+| `max_range_days` | longest period one call may ask for: `from`/`to` and, separately, `compare_from`/`compare_to` of any tool, and `since`/`until` of `list_audit_events` (without `since` it starts at most `max_range_days` before `until`). Days outside the period that the result shows count with it (`get_attribution`'s `lookback_days`, `get_journeys`' `window_days`, `get_retention`'s follow-up periods); baselines that only feed a figure do not (the weeks before each day in `get_anomalies` and `get_digest`, the history of `get_forecast`, which then leaves out `history_total`). Fixed windows are cut to the limit and say so: `verify_install` counts from a later time (`counted_from`, a hint), the health counts of `get_org_state` and `get_site_state` start at `counts_from`, and `get_visitor_profile` (366 days), `get_exception` and `list_error_groups` (90 days before the end) read only the last `max_range_days` days, with a `note` |
 | `limits` | `per_min`, `per_day` (tool calls) and `writes_per_hour` (calls of write tools) of this credential; a call over a budget is refused with the time to wait |
 
 Set them when creating a token (`restrictions` in `POST /api/v1/me/tokens` or
@@ -226,7 +226,8 @@ arguments and errors), the client's address and user agent family, and a request
 header; a well-formed `X-Request-Id` from your proxy is kept, at most 64 letters, digits, `-`, `_` and `.`). Its
 details hold `args_hash` (a keyed hash of the arguments, so equal calls can be matched without storing filter
 values), `classes` (the kinds of data the call read: the tool's own and those of the metrics and dimensions its queries
-used, of `aggregate`, `visitor`, `commerce` and `error_text`), `site_ids`,
+used, filters, funnel steps and retention events included, with `commerce` for subscription events; of `aggregate`,
+`visitor`, `commerce` and `error_text`), `site_ids`,
 `rows` (the size of the result), `duration_ms` and the call's cost: `read_rows` and `read_bytes`, the rows and
 uncompressed bytes ClickHouse read for the call's report queries, summed from its progress reports (0 for tools that
 run none; the cached last-event times of the state tools are not counted). Calls of an agent service account also hold

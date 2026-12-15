@@ -230,3 +230,100 @@ func TestRunNotesClasses(t *testing.T) {
 		t.Errorf("classes = %v, want aggregate and commerce", got)
 	}
 }
+
+// TestFunnelSubscriptionSteps: with commerce denied a funnel step on a subscription event is refused like an event_name
+// filter on one (checkClasses), naming the step, before anything runs; without the restriction it runs.
+func TestFunnelSubscriptionSteps(t *testing.T) {
+	conn := &fakeConn{rows: &fakeRows{}}
+	e := NewEngine(conn, DefaultCatalog(), time.Second)
+	def := sites.FunnelDefinition{Steps: []sites.FunnelStep{{Type: sites.MatchPathEquals, Value: "/pricing"},
+		{Type: sites.MatchEventName, Value: " trial_converted "}}}
+	q := FunnelRun{From: "2026-01-01", To: "2026-01-31"}
+	s := Scope{OrgID: 1, SiteIDs: []uint32{1}, DeniedClasses: []string{ClassCommerce}}
+	_, err := e.Funnel(context.Background(), s, def, q)
+	if !errors.Is(err, ErrClassDenied) || !strings.Contains(err.Error(), "step 2") || conn.gotSQL != "" {
+		t.Fatalf("funnel with a subscription step, commerce denied: %v (sql %q), want ErrClassDenied naming step 2", err, conn.gotSQL)
+	}
+	def.Steps[1].Value = "signup"
+	if _, err := e.Funnel(context.Background(), s, def, q); err != nil {
+		t.Errorf("funnel with an ordinary event step, commerce denied: %v", err)
+	}
+	def.Steps[1].Value = "trial_converted"
+	if _, err := e.Funnel(context.Background(), Scope{OrgID: 1, SiteIDs: []uint32{1}}, def, q); err != nil {
+		t.Errorf("funnel with a subscription step, unrestricted: %v", err)
+	}
+}
+
+// TestAnalysesNoteClasses: funnels, paths and retention record on the context's Cost the classes of their filters,
+// breakdowns, steps and conditions (mcp.tool_called), as Run does for what it compiles; a subscription event is
+// commerce.
+func TestAnalysesNoteClasses(t *testing.T) {
+	e := NewEngine(&fakeConn{rows: &fakeRows{}}, DefaultCatalog(), time.Second)
+	s := Scope{OrgID: 1, SiteIDs: []uint32{1}, VisitorLevel: true}
+	byUser := []Filter{{Dimension: "user_id", Op: "eq", Values: []string{"u"}}}
+	def := sites.FunnelDefinition{Steps: []sites.FunnelStep{{Type: sites.MatchPathEquals, Value: "/"},
+		{Type: sites.MatchEventName, Value: "subscription_started"}}}
+	for name, c := range map[string]struct {
+		run  func(context.Context) error
+		want []string
+	}{
+		"funnel": {func(ctx context.Context) error {
+			_, err := e.Funnel(ctx, s, def, FunnelRun{From: "2026-01-01", To: "2026-01-31", Filters: byUser, Breakdown: "country"})
+			return err
+		}, []string{ClassAggregate, ClassCommerce, ClassVisitor}},
+		"paths": {func(ctx context.Context) error {
+			_, err := e.Paths(ctx, s, PathsQuery{From: "2026-01-01", To: "2026-01-31", Filters: byUser})
+			return err
+		}, []string{ClassVisitor}},
+		"retention": {func(ctx context.Context) error {
+			_, err := e.Retention(ctx, s, RetentionQuery{From: "2026-01-05", To: "2026-01-11", Filters: byUser, By: RetentionByUser,
+				Return: RetentionCondition{Type: RetentionEvent, Value: "subscription_renewed"}})
+			return err
+		}, []string{ClassAggregate, ClassCommerce, ClassVisitor}},
+		"event_name filter": {func(ctx context.Context) error {
+			_, err := e.Paths(ctx, s, PathsQuery{From: "2026-01-01", To: "2026-01-31",
+				Filters: []Filter{{Dimension: "event_name", Op: "eq", Values: []string{"subscription_renewed"}}}})
+			return err
+		}, []string{ClassAggregate, ClassCommerce}},
+	} {
+		ctx, cost := WithCost(context.Background())
+		if err := c.run(ctx); err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		if got := cost.Classes(); !slices.Equal(got, c.want) {
+			t.Errorf("%s: classes %v, want %v", name, got, c.want)
+		}
+	}
+}
+
+// TestFixedLookbackSince: WithSince bounds the fixed lookbacks without a period argument (profiles, an exception
+// group): nothing before it is read.
+func TestFixedLookbackSince(t *testing.T) {
+	conn := &fakeConn{rows: &fakeRows{}}
+	e := NewEngine(conn, DefaultCatalog(), time.Second)
+	since := time.Now().UTC().Truncate(24*time.Hour).AddDate(0, 0, -2)
+	ctx := WithSince(context.Background(), since)
+	earliest := func(what string) {
+		t.Helper()
+		for _, a := range conn.gotArgs {
+			if ts, ok := a.(time.Time); ok && ts.Before(since) {
+				t.Errorf("%s reads from %s, before %s", what, ts, since)
+			}
+		}
+		if !slices.ContainsFunc(conn.gotArgs, func(a any) bool { ts, ok := a.(time.Time); return ok && ts.Equal(since) }) {
+			t.Errorf("%s does not start at %s: %v", what, since, conn.gotArgs)
+		}
+	}
+	if _, err := e.Exception(ctx, 1, 1, "0123456789abcdef"); !errors.Is(err, ErrExceptionNotFound) {
+		t.Fatal(err)
+	}
+	earliest("Exception")
+	vl, err := NewVisitLog(e, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := vl.User(ctx, 1, 1, strings.Repeat("a", 64)); !errors.Is(err, ErrVisitNotFound) {
+		t.Fatal(err)
+	}
+	earliest("User")
+}

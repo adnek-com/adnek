@@ -1,6 +1,7 @@
 package mcpserver
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"net/http/httptest"
@@ -66,7 +67,18 @@ func argNames(t reflect.Type) []string {
 func TestMaxRangeEveryTool(t *testing.T) {
 	eng := &rangeEngine{}
 	o := fullOptions()
-	o.Sites = fakeSites{1: {{ID: 1, OrgID: 1, Timezone: "UTC", Kind: sites.KindWebsite}}}
+	o.Sites = fakeSites{1: {{ID: 1, OrgID: 1, Timezone: "UTC", Kind: sites.KindWebsite, VisitorLogEnabled: true}}}
+	// The fixed lookbacks below read from the earliest time their context allows (semantic.WithSince), as semantic does.
+	since := func(ctx context.Context, days int) time.Time {
+		return cmp.Or(semantic.SinceOf(ctx), time.Now().UTC().AddDate(0, 0, -days))
+	}
+	o.Visits = sinceVisits{since: since}
+	o.Exception = func(ctx context.Context, _, _ uint32, _ string) (*semantic.ExceptionGroup, error) {
+		return &semantic.ExceptionGroup{FirstSeen: since(ctx, semantic.ExceptionDays)}, nil
+	}
+	o.ErrorGroups = func(ctx context.Context, _, _ uint32, _ semantic.ErrorGroupQuery) ([]semantic.ErrorGroup, error) {
+		return []semantic.ErrorGroup{{FirstSeen: since(ctx, semantic.ExceptionDays)}}, nil
+	}
 	o.Engine, o.Auth, o.State, o.Drops = eng, auth.New(restrictedVerifier{}, nil), fakeState{}, nil
 	o.Goals, o.Funnels, o.Segments, o.Dashboards, o.Notify, o.Dimensions = nil, nil, nil, nil, nil, nil // config lists: none
 	o.Attribution = func(context.Context, uint32, []uint32, semantic.AttributionQuery) (*semantic.Attribution, error) {
@@ -150,4 +162,40 @@ func TestMaxRangeEveryTool(t *testing.T) {
 		!strings.HasPrefix(st.Health.CountsFrom, day(2)) {
 		t.Errorf("site health with a 3 day limit: %s", text)
 	}
+	// So are a profile's 366 days and an exception group's 90 days; list_error_groups' 90 days before to as well.
+	three := connect(t, srv.URL, "three-days")
+	var vp VisitorProfileOutput
+	if text := result(t, three, "get_visitor_profile", map[string]any{"site_id": 1, "visitor_id": "p1"}, &vp); vp.Visitor == nil ||
+		!strings.HasPrefix(vp.Visitor.From.Format(time.DateOnly), day(2)) || !strings.Contains(vp.Note, "at most 3 days") {
+		t.Errorf("visitor profile with a 3 day limit: %s", text)
+	}
+	var ex ExceptionOutput
+	if text := result(t, three, "get_exception", map[string]any{"site_id": 1, "fingerprint": "0123456789abcdef"}, &ex); ex.FirstSeen.Format(time.DateOnly) != day(2) ||
+		!strings.Contains(ex.Note, "at most 3 days") {
+		t.Errorf("exception group with a 3 day limit: %s", text)
+	}
+	var eg ErrorGroupsOutput
+	if text := result(t, three, "list_error_groups", map[string]any{"site_id": 1, "from": day(1), "to": day(1)}, &eg); len(eg.Groups) != 1 ||
+		eg.Groups[0].FirstSeen.Format(time.DateOnly) != day(3) || !strings.Contains(eg.Note, "at most 3 days") {
+		t.Errorf("error groups of yesterday with a 3 day limit: %s", text)
+	}
+	var up VisitorProfileOutput
+	if text := result(t, cs, "get_visitor_profile", map[string]any{"site_id": 1, "user_id": strings.Repeat("a", 64)}, &up); up.User == nil ||
+		!strings.Contains(up.Note, "at most 31 days") {
+		t.Errorf("user profile with a 31 day limit: %s", text)
+	}
+}
+
+// sinceVisits answers profiles from since (the profile's earliest day, as semantic.VisitLog reads it).
+type sinceVisits struct {
+	fakeVisits
+	since func(context.Context, int) time.Time
+}
+
+func (v sinceVisits) Visitor(ctx context.Context, _, _ uint32, _ string) (*semantic.VisitorProfile, uint64, error) {
+	return &semantic.VisitorProfile{VisitorID: "p1", Persistent: true, ProfileSummary: semantic.ProfileSummary{From: v.since(ctx, semantic.ProfileDays)}}, 42, nil
+}
+
+func (v sinceVisits) User(ctx context.Context, _, _ uint32, id string) (*semantic.UserProfile, error) {
+	return &semantic.UserProfile{UserID: id, ProfileSummary: semantic.ProfileSummary{From: v.since(ctx, semantic.ProfileDays)}}, nil
 }

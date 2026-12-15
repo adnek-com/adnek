@@ -52,6 +52,7 @@ type VisitorInput struct {
 type VisitorProfileOutput struct {
 	Visitor *semantic.VisitorProfile `json:"visitor,omitempty"`
 	User    *semantic.UserProfile    `json:"user,omitempty"`
+	Note    string                   `json:"note,omitempty" jsonschema:"Set when this connection's max_range_days cut the profile's lookback."`
 }
 
 const visitsNote = " Visitor-level data: needs visits:read, the website's visitor log and, for OAuth connections, the organization's MCP visitor-data policy; every call is audited. No IP addresses or user agents; ids are opaque keys. Orders, revenue and ecommerce actions are left out where commerce data is not allowed, exceptions where error texts are not."
@@ -137,6 +138,7 @@ func (t tools) getVisitorProfile(ctx context.Context, req *mcp.CallToolRequest, 
 	if err != nil {
 		return nil, VisitorProfileOutput{}, err
 	}
+	ctx, first, note := limitSince(ctx, p, time.Now().AddDate(0, 0, -semantic.ProfileDays)) // max_range_days: a fixed window
 	var out VisitorProfileOutput
 	var sum *semantic.ProfileSummary
 	if in.VisitorID != "" {
@@ -164,6 +166,9 @@ func (t tools) getVisitorProfile(ctx context.Context, req *mcp.CallToolRequest, 
 	sum.Visits = visits
 	if slices.Contains(denied, semantic.ClassCommerce) {
 		sum.Orders, sum.OrderRevenue, sum.GoalRevenue = 0, 0, nil
+	}
+	if note != "" && sum.From.Equal(first) { // a cookieless id's day after first was not cut
+		out.Note = note
 	}
 	return nil, out, nil
 }

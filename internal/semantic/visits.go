@@ -22,8 +22,9 @@ const (
 	VisitsMaxLimit   = 100
 	visitMaxActions  = 1000
 	profileMaxVisits = 200
-	// profileLookback is how far back the profile of a consented (persistent) visitor id is searched.
-	profileLookback = 366 * 24 * time.Hour
+	// ProfileDays is how far back the profile of a consented (persistent) visitor id or of a user id is searched.
+	ProfileDays     = 366
+	profileLookback = ProfileDays * 24 * time.Hour
 )
 
 // ErrVisitNotFound is returned for unknown, foreign or expired visit and visitor keys.
@@ -525,6 +526,7 @@ func (v *VisitLog) Visitor(ctx context.Context, orgID, siteID uint32, key string
 		now := v.now().UTC()
 		lo, hi = now.Add(-profileLookback), now.Add(time.Hour)
 	}
+	lo = notBefore(ctx, lo)
 	list, err := v.summaries(ctx, orgID, siteID, lo, hi, "visitor_id = ? AND "+linked, []any{ref.ID}, profileMaxVisits+1)
 	if err != nil {
 		return nil, 0, err
@@ -550,7 +552,7 @@ func (v *VisitLog) User(ctx context.Context, orgID, siteID uint32, userID string
 		return nil, ErrVisitNotFound
 	}
 	now := v.now().UTC()
-	lo, hi := now.Add(-profileLookback), now.Add(time.Hour)
+	lo, hi := notBefore(ctx, now.Add(-profileLookback)), now.Add(time.Hour)
 	list, err := v.summaries(ctx, orgID, siteID, lo, hi,
 		"session_id IN (SELECT session_id FROM events WHERE org_id = ? AND site_id = ? AND ts >= ? AND ts < ? AND user_id = ? AND "+linked+")",
 		[]any{orgID, siteID, lo, hi, userID}, profileMaxVisits+1)

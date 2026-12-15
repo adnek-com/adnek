@@ -193,7 +193,7 @@ func (e *Engine) Exception(ctx context.Context, orgID, siteID uint32, fingerprin
 		return nil, ErrExceptionNotFound
 	}
 	now := time.Now()
-	list, err := e.errorGroups(ctx, orgID, siteID, ErrorGroupQuery{From: now.AddDate(0, 0, -ExceptionDays), To: now.Add(time.Minute)}, fingerprint)
+	list, err := e.errorGroups(ctx, orgID, siteID, ErrorGroupQuery{From: notBefore(ctx, now.AddDate(0, 0, -ExceptionDays)), To: now.Add(time.Minute)}, fingerprint)
 	if err != nil {
 		return nil, fmt.Errorf("exception group: %w", err)
 	}

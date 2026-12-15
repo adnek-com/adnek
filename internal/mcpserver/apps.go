@@ -3,6 +3,7 @@ package mcpserver
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"slices"
 	"time"
@@ -42,6 +43,29 @@ type ErrorGroupsInput struct {
 // ErrorGroupsOutput is the result of list_error_groups.
 type ErrorGroupsOutput struct {
 	Groups []semantic.ErrorGroup `json:"groups"`
+	Note   string                `json:"note,omitempty" jsonschema:"Set when this connection's max_range_days cut the lookback of first_seen, last_seen and the releases."`
+}
+
+// ExceptionOutput is the result of get_exception.
+type ExceptionOutput struct {
+	semantic.ExceptionGroup
+	Note string `json:"note,omitempty" jsonschema:"Set when this connection's max_range_days cut the lookback of events, first_seen and the releases."`
+}
+
+// limitSince bounds a fixed lookback that starts at since (read without a period argument) to p's max_range_days
+// (clampSince): the semantic reads of the returned context start no earlier (semantic.WithSince), and note says so for
+// the result. ctx unchanged and note "" when the lookback fits.
+func limitSince(ctx context.Context, p authz.Principal, since time.Time) (_ context.Context, first time.Time, note string) {
+	first, clamped := clampSince(p, since, time.Now())
+	if !clamped {
+		return ctx, since, ""
+	}
+	return semantic.WithSince(ctx, first), first, sinceNote(p, first)
+}
+
+func sinceNote(p authz.Principal, first time.Time) string {
+	return fmt.Sprintf("This connection may read at most %d days: read from %s on only.", p.Cred.Restrictions.MaxRangeDays,
+		first.UTC().Format(time.RFC3339))
 }
 
 // ErrorStateInput is the argument of set_error_group_state.
@@ -85,16 +109,17 @@ func groupsError(ctx context.Context, err error, what string) error {
 	return errors.New(what + " failed")
 }
 
-func (t tools) getException(ctx context.Context, req *mcp.CallToolRequest, in ExceptionInput) (*mcp.CallToolResult, semantic.ExceptionGroup, error) {
-	_, list, err := t.sites(ctx, req, authz.StatsRead, in.SiteID)
+func (t tools) getException(ctx context.Context, req *mcp.CallToolRequest, in ExceptionInput) (*mcp.CallToolResult, ExceptionOutput, error) {
+	p, list, err := t.sites(ctx, req, authz.StatsRead, in.SiteID)
 	if err != nil {
-		return nil, semantic.ExceptionGroup{}, err
+		return nil, ExceptionOutput{}, err
 	}
+	ctx, _, note := limitSince(ctx, p, time.Now().AddDate(0, 0, -semantic.ExceptionDays)) // max_range_days: a fixed window
 	g, err := t.o.Exception(ctx, list[0].OrgID, in.SiteID, in.Fingerprint)
 	if err != nil {
-		return nil, semantic.ExceptionGroup{}, groupsError(ctx, err, "reading the exception group")
+		return nil, ExceptionOutput{}, groupsError(ctx, err, "reading the exception group")
 	}
-	out := *g
+	out := ExceptionOutput{ExceptionGroup: *g, Note: note}
 	for _, s := range []*string{&out.Type, &out.Message, &out.AppVersion, &out.Release, &out.Env, &out.Route, &out.FirstRelease,
 		&out.LastRelease, &out.ResolvedInRelease} {
 		*s = clean(*s)
@@ -140,6 +165,11 @@ func (t tools) listErrorGroups(ctx context.Context, req *mcp.CallToolRequest, in
 	if limit <= 0 {
 		limit = 20
 	}
+	var note string // max_range_days also bounds the fixed lookback of first_seen and the releases before to
+	if n := p.Cred.Restrictions.MaxRangeDays; n > 0 && n < semantic.ExceptionDays {
+		first := to.AddDate(0, 0, 1-n)
+		ctx, note = semantic.WithSince(ctx, first), sinceNote(p, first)
+	}
 	gs, err := t.o.ErrorGroups(ctx, s.OrgID, s.ID, semantic.ErrorGroupQuery{From: from, To: to.AddDate(0, 0, 1),
 		Source: in.Source, State: in.State, Release: in.Release, Env: in.Env, Limit: min(limit, 100), Filters: filters,
 		VisitorLevel: authz.VisitorLevel(p, authz.Site(s.OrgID, s.ID, s.VisitorLogEnabled))})
@@ -155,6 +185,5 @@ func (t tools) listErrorGroups(ctx context.Context, req *mcp.CallToolRequest, in
 		g.Type, g.Message, g.FirstRelease, g.LastRelease, g.ResolvedInRelease = clean(g.Type), clean(g.Message), clean(g.FirstRelease),
 			clean(g.LastRelease), clean(g.ResolvedInRelease)
 	}
-	out := ErrorGroupsOutput{Groups: gs}
-	return nil, out, nil
+	return nil, ErrorGroupsOutput{Groups: gs, Note: note}, nil
 }

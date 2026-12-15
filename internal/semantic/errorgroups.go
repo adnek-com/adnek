@@ -225,7 +225,7 @@ func (e *Engine) errorGroups(ctx context.Context, orgID, siteID uint32, q ErrorG
 		}
 	}
 	hit, hitArgs = append(hit, filters...), append(hitArgs, filterArgs...)
-	lookback := q.To.AddDate(0, 0, -ExceptionDays)
+	lookback := notBefore(ctx, q.To.AddDate(0, 0, -ExceptionDays))
 	if q.From.Before(lookback) {
 		lookback = q.From
 	}
