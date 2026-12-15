@@ -48,7 +48,7 @@ import {
 } from '@/components/ui/dialog'
 import { toast } from '@/components/ui/toast'
 import { ECOMMERCE_VIEWS, type EcommerceView } from '@/features/ecommerce/ecommerce-api'
-import { paneBlock, SETTINGS_PANES, usePaneAccess } from '@/features/settings/panes'
+import { usePaneAccess, visiblePanes } from '@/features/settings/panes'
 import { fetchSnippet } from '@/features/tracking/tracking-api'
 import type { Site } from '@/lib/api/client'
 import { AREAS } from '@/lib/areas'
@@ -488,7 +488,8 @@ export function AppPalette({
     })),
     // settings.md §2.3: the overview, then one entry per pane, named with its scope (B21: two
     // panes are called "General").
-    ...SETTINGS_PANES.filter((p) => !(p.hideWithoutPerm && paneBlock(p, paneAccess))).map((p) => ({
+    // Only panes that apply (visiblePanes): none for a website or app while there is none.
+    ...visiblePanes(site, paneAccess).map((p) => ({
       id: `settings-${p.id}`,
       label:
         p.id === 'overview' ? t('Settings') : `${scopeName[p.group] ?? 'Settings'} › ${p.label}`,
@@ -518,15 +519,17 @@ export function AppPalette({
         ['totp', t('Set up authenticator'), 'security', ShieldCheck, ['2FA', 'TOTP', 'MFA']],
         ['sign-out-others', t('Sign out other sessions'), 'security', LogOut, [t('Sessions')]],
       ] as const
-    ).map(([action, label, pane, icon, keywords]) => ({
-      id: `settings-action-${pane}-${action}`,
-      label,
-      group: 'Actions' as const,
-      // v3: create actions carry the Plus icon.
-      icon: action === 'new' ? Plus : icon,
-      keywords: [...keywords],
-      onSelect: () => navigate({ to: '/settings/$pane', params: { pane }, search: { action } }),
-    })),
+    )
+      .filter(([, , pane]) => visiblePanes(site, paneAccess).some((p) => p.id === pane))
+      .map(([action, label, pane, icon, keywords]) => ({
+        id: `settings-action-${pane}-${action}`,
+        label,
+        group: 'Actions' as const,
+        // v3: create actions carry the Plus icon.
+        icon: action === 'new' ? Plus : icon,
+        keywords: [...keywords],
+        onSelect: () => navigate({ to: '/settings/$pane', params: { pane }, search: { action } }),
+      })),
     ...(site
       ? [
           {
