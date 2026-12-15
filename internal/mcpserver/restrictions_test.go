@@ -36,6 +36,7 @@ var restrictedTokens = map[string]struct {
 	"read":          {r: authz.Restrictions{WriteMode: authz.WriteRead}},
 	"limited":       {r: authz.Restrictions{Limits: authz.Limits{PerMin: 2}}},
 	"one-write":     {r: authz.Restrictions{Limits: authz.Limits{WritesPerHour: 1}}},
+	"bytes":         {r: authz.Restrictions{Limits: authz.Limits{ReadBytesPerDay: 1500}}},
 	"tracking-only": {r: authz.Restrictions{Toolsets: []string{"tracking"}}},
 	"state-access": {deny: []string{"commerce"}, r: authz.Restrictions{Toolsets: []string{"state"}, DenyClasses: []string{"error_text"},
 		WriteMode: authz.WriteRead, MaxRangeDays: 31, Limits: authz.Limits{PerDay: 100}}},
@@ -74,7 +75,10 @@ type scopeEngine struct {
 	scopes []semantic.Scope
 }
 
-func (e *scopeEngine) Run(_ context.Context, s semantic.Scope, _ semantic.Query) (*semantic.Result, error) {
+func (e *scopeEngine) Run(ctx context.Context, s semantic.Scope, _ semantic.Query) (*semantic.Result, error) {
+	if c := semantic.CostOf(ctx); c != nil {
+		c.Add(1, 1000) // what ClickHouse would report
+	}
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	e.scopes = append(e.scopes, s)
@@ -438,5 +442,28 @@ func TestGetAccessDecides(t *testing.T) {
 	req := &mcp.CallToolRequest{Extra: &mcp.RequestExtra{TokenInfo: &mcpauth.TokenInfo{Extra: map[string]any{principalKey: p}}}}
 	if _, _, err := (tools{o: Options{Sites: fakeSites{}}}).getAccess(t.Context(), req, struct{}{}); err == nil {
 		t.Error("get_access answered a principal without org:read")
+	}
+}
+
+// TestRestrictionsReadBudget: read_bytes_per_day counts what a call's queries read after the call; the call that uses
+// the budget up runs, later ones are refused, and get_access, still allowed, reports the bytes.
+func TestRestrictionsReadBudget(t *testing.T) {
+	readBytes = iam.NewBudget("test_read_bytes", 24*time.Hour) // a fresh budget for -count > 1
+	url, _, _ := restrictedServer(t, false)
+	cs := connect(t, url, "bytes")
+	q := map[string]any{"site_ids": []int{1}, "from": "2026-03-01", "to": "2026-03-31", "metrics": []string{"visitors"}}
+	allowed(t, cs, "query", q) // 1000 of 1500
+	var a AccessOutput
+	if result(t, cs, "get_access", map[string]any{}, &a); !slices.Equal(a.Limits.Calls, []CallUsage{{"read_bytes_per_day", 1500, 1000}}) {
+		t.Errorf("get_access limits = %+v", a.Limits)
+	}
+	allowed(t, cs, "query", q) // 2000: over the budget, but it started within it
+	refused(t, cs, "query", q, "budget of 1500 bytes read per day is used up (2000 bytes read)")
+	refused(t, cs, "list_sites", struct{}{}, "read per day is used up")
+	if result(t, cs, "get_access", map[string]any{}, &a); !slices.Equal(a.Limits.Calls, []CallUsage{{"read_bytes_per_day", 1500, 2000}}) {
+		t.Errorf("get_access limits after the budget = %+v", a.Limits)
+	}
+	if res, _ := call(t, connect(t, url, "plain"), "query", q); res.IsError {
+		t.Error("another credential shares the budget")
 	}
 }

@@ -349,6 +349,7 @@ func (c *Catalog) visitConds(orgID, siteID uint32, start, end time.Time, filters
 // list of the busiest sites over a long range sorts all matching visits for the first page; narrow the range or add
 // filters if that hits the query timeout.
 func (v *VisitLog) Visits(ctx context.Context, orgID, siteID uint32, q VisitsQuery) (*VisitList, error) {
+	ctx = scoped(ctx, orgID, nil, nil) // row policies (tenant.go)
 	limit := q.Limit
 	if limit == 0 {
 		limit = visitsDefaultLimit
@@ -446,6 +447,7 @@ func (v *VisitLog) parseCursor(siteID uint32, s string) (int64, keyRef, bool) {
 
 // Visit returns one visit with its actions and the stored visitor id (for the caller's audit pseudonym).
 func (v *VisitLog) Visit(ctx context.Context, orgID, siteID uint32, key string) (*VisitDetail, uint64, error) {
+	ctx = scoped(ctx, orgID, nil, nil) // row policies (tenant.go)
 	ref, ok := v.keys.decode(keyVisit, siteID, key)
 	if !ok {
 		return nil, 0, ErrVisitNotFound
@@ -515,6 +517,7 @@ func timeline(as []VisitAction) {
 
 // Visitor returns the profile of one visitor key and the stored visitor id (for the caller's audit pseudonym).
 func (v *VisitLog) Visitor(ctx context.Context, orgID, siteID uint32, key string) (*VisitorProfile, uint64, error) {
+	ctx = scoped(ctx, orgID, nil, nil) // row policies (tenant.go)
 	ref, ok := v.keys.decode(keyVisitor, siteID, key)
 	if !ok {
 		return nil, 0, ErrVisitNotFound
@@ -548,6 +551,7 @@ var userIDRe = regexp.MustCompile(`^[0-9a-f]{64}$`)
 // User returns the profile of one stored user id (the 64-hex hash the user_id dimension shows): every visit of the
 // last 366 days with at least one action carrying it, whole (actions before the sign-in included), from any device.
 func (v *VisitLog) User(ctx context.Context, orgID, siteID uint32, userID string) (*UserProfile, error) {
+	ctx = scoped(ctx, orgID, nil, nil) // row policies (tenant.go)
 	if !userIDRe.MatchString(userID) {
 		return nil, ErrVisitNotFound
 	}

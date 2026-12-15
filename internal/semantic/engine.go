@@ -32,12 +32,14 @@ type Engine struct {
 
 // NewEngine returns an engine; timeout bounds every query (client context and ClickHouse max_execution_time).
 func NewEngine(conn driver.Conn, cat *Catalog, timeout time.Duration) *Engine {
-	return &Engine{conn: costConn{conn}, cat: cat, timeout: timeout} // cost.go: rows and bytes read per WithCost context
+	return &Engine{conn: costConn{Conn: conn}, cat: cat, timeout: timeout} // cost.go: rows and bytes read per WithCost context
 }
 
 // Run validates, compiles and executes q within the authorized scope s (scope.go): sites outside s and
 // visitor-level fields without s.VisitorLevel are rejected before anything is compiled.
 func (e *Engine) Run(ctx context.Context, s Scope, q Query) (*Result, error) {
+	ctx = scoped(ctx, s.OrgID, s.SiteIDs, s.RowFilter) // row policies (tenant.go)
+
 	if q.CompareFrom != "" || q.CompareTo != "" { // the query twice, second result as Comparison (compare.go)
 		return e.runCompared(ctx, s, q)
 	}
@@ -129,7 +131,7 @@ func (e *Engine) Run(ctx context.Context, s Scope, q Query) (*Result, error) {
 // per-query memory settings.
 func (e *Engine) queryContext(ctx context.Context) (context.Context, context.CancelFunc) {
 	ctx, cancel := context.WithTimeout(ctx, e.timeout)
-	return ch.Context(ctx, ch.WithSettings(ch.Settings{
+	return withSettings(ctx, ch.Settings{
 		"max_execution_time": max(1, int(math.Ceil(e.timeout.Seconds()))),
 		// Session mode groups by session_id over the whole range: spill large GROUP BYs to disk and fail a
 		// single oversized query alone instead of pushing the server into its global memory limit.
@@ -140,7 +142,7 @@ func (e *Engine) queryContext(ctx context.Context) (context.Context, context.Can
 		// spans two (monthly) partitions, and WHERE must filter merged rows, not the parts before merging.
 		"do_not_merge_across_partitions_select_final": 1,
 		"optimize_move_to_prewhere_if_final":          0,
-	})), cancel
+	}), cancel
 }
 
 // scanRow scans one row (or the totals row) via scan into fresh values of the column scan types.

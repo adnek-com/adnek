@@ -109,6 +109,7 @@ LIMIT ?`
 // ponytail: the keyset filter on ts and event_id is not part of the sorting key, so a page sorts the rest of its day;
 // a sorting key on (ts, event_id) or a projection would make deep pages of very busy days cheaper.
 func (e *Engine) RawEvents(ctx context.Context, orgID, siteID uint32, q RawEventsQuery) (*RawEventPage, error) {
+	ctx = scoped(ctx, orgID, nil, nil) // row policies (tenant.go)
 	limit := q.Limit
 	if limit == 0 {
 		limit = rawDefaultLimit
@@ -254,6 +255,7 @@ type RawVisit struct {
 // EachRawVisit calls fn for every visit of site siteID that started on the UTC day day (YYYY-MM-DD), ordered by start,
 // and returns how many it passed. visitorIDs fills visitor_id.
 func (e *Engine) EachRawVisit(ctx context.Context, orgID, siteID uint32, day string, visitorIDs bool, fn func(RawVisit) error) (int, error) {
+	ctx = scoped(ctx, orgID, nil, nil) // row policies (tenant.go)
 	start, end, _, _, err := parsePeriod(day, day, "", 1)
 	if err != nil {
 		return 0, err

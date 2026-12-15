@@ -116,6 +116,7 @@ const restrictionsKey = (r?: Restrictions) =>
     r?.limits?.per_min ?? 0,
     r?.limits?.per_day ?? 0,
     r?.limits?.writes_per_hour ?? 0,
+    r?.limits?.read_bytes_per_day ?? 0,
   ])
 
 /**

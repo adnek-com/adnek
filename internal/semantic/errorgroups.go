@@ -105,6 +105,7 @@ GROUP BY fp HAVING events > 0 ORDER BY events DESC, fp LIMIT ?`
 // ErrorGroups returns the exception groups of site siteID of org orgID with exceptions in q's period, most events
 // first, with their triage state. The caller authorizes the site (stats:read).
 func (e *Engine) ErrorGroups(ctx context.Context, orgID, siteID uint32, q ErrorGroupQuery) ([]ErrorGroup, error) {
+	ctx = scoped(ctx, orgID, nil, nil) // row policies (tenant.go)
 	if !q.To.After(q.From) {
 		return nil, invalid("to must be after from")
 	}

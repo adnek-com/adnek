@@ -54,6 +54,7 @@ type MediaFunc func(ctx context.Context, orgID, siteID uint32, q MediaQuery) (*M
 // Shape: the inner query folds each page load of a media (session, mid) into what it reached; the outer one counts
 // page loads per media.
 func (e *Engine) Media(ctx context.Context, orgID, siteID uint32, q MediaQuery) (*MediaReport, error) {
+	ctx = scoped(ctx, orgID, nil, nil) // row policies (tenant.go)
 	start, end, _, _, err := parsePeriod(q.From, q.To, q.Timezone, maxRangeDays)
 	if err != nil {
 		return nil, err

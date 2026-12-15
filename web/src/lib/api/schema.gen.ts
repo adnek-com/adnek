@@ -5933,6 +5933,11 @@ export interface components {
             per_min?: number;
             /**
              * Format: int64
+             * @description Bytes the credential's queries may read per day (24 h from the first counted call; uncompressed, as ClickHouse counts them). Once used up, tool calls are refused until the day ends. 0 = no limit of its own.
+             */
+            read_bytes_per_day?: number;
+            /**
+             * Format: int64
              * @description Calls of write tools per hour; 0 = no limit of its own.
              */
             writes_per_hour?: number;

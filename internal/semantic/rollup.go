@@ -477,12 +477,12 @@ func rollupStaleSQL() string {
 // the number of days computed.
 func (e *Engine) RefreshRollups(ctx context.Context, now time.Time) (int, error) {
 	// The read settings of report queries (Engine.queryContext) without its timeout: a big day may take longer.
-	ctx = ch.Context(ctx, ch.WithSettings(ch.Settings{
+	ctx = withSettings(ctx, ch.Settings{
 		"max_bytes_before_external_group_by":          1 << 30,
 		"max_memory_usage":                            4 << 30,
 		"do_not_merge_across_partitions_select_final": 1,
 		"optimize_move_to_prewhere_if_final":          0, // sessionsSource filters merged rows
-	}))
+	})
 	cut := now.UTC().Add(-rollupDelay).Truncate(oneDay) // days before it are closed
 	done := 0
 	type item struct {

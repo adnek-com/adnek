@@ -6638,6 +6638,12 @@
             "minimum": 0,
             "type": "integer"
           },
+          "read_bytes_per_day": {
+            "description": "Bytes the credential's queries may read per day (24 h from the first counted call; uncompressed, as ClickHouse counts them). Once used up, tool calls are refused until the day ends. 0 = no limit of its own.",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
           "writes_per_hour": {
             "description": "Calls of write tools per hour; 0 = no limit of its own.",
             "format": "int64",

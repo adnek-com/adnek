@@ -61,6 +61,7 @@ func TestEndToEnd(t *testing.T) {
 		t.Fatalf("unexpected ClickHouse URL %s", chURL)
 	}
 	t.Setenv("ADNEK_CLICKHOUSE_READ_URL", readURL)
+	t.Setenv("ADNEK_CLICKHOUSE_REQUIRE_ROW_POLICIES", "true") // the row policies of deploy/compose are in place
 
 	l, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {

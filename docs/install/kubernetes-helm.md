@@ -109,7 +109,9 @@ for 1 GiB, set under `all.env` or `components.<name>.env`) and give each NATS no
   geo data is displayed ([GeoIP](../configuration.md#geoip-db-ip-lite)).
 - **Read-only ClickHouse user** (optional, recommended): `secrets.clickhouseReadURL` (or the key
   `ADNEK_CLICKHOUSE_READ_URL` of `existingSecret`) runs the analytics queries as a user that can only read, within
-  fixed limits; how to create it: [Read-only ClickHouse user](../configuration.md#read-only-clickhouse-user).
+  fixed limits; how to create it: [Read-only ClickHouse user](../configuration.md#read-only-clickhouse-user). Give it the
+  [row policies](../configuration.md#row-policies) too and set `config.ADNEK_CLICKHOUSE_REQUIRE_ROW_POLICIES: "true"`,
+  so ClickHouse itself keeps each query to its organization.
 - **Pods** run as user 65532, non-root, read-only root filesystem, no capabilities, RuntimeDefault seccomp, no service
   account token.
 
@@ -290,7 +292,9 @@ small-node tuning as a ConfigMap (128 MiB mark cache, no uncompressed cache, at 
 up nightly to S3-compatible storage with the credentials in the server's environment (`from_env`), so the backup query
 holds none. The same security settings are in [`deploy/k8s/k3s/deps.yaml`](../../deploy/k8s/k3s/deps.yaml) and the
 operator example [`deploy/k8s/examples/clickhouse.yaml`](../../deploy/k8s/examples/clickhouse.yaml), which can mount
-the same tuning ConfigMap.
+the same tuning ConfigMap. The optional read user comes from
+[`deploy/compose/clickhouse-reader.xml`](../../deploy/compose/clickhouse-reader.xml) as the ConfigMap `clickhouse-reader`,
+with its [row policies](../configuration.md#row-policies); the manifest's header says how to update it.
 
 ```sh
 kubectl label namespace adnek pod-security.kubernetes.io/enforce=restricted

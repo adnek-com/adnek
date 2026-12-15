@@ -61,6 +61,7 @@ const formAction = "props['" + event.PropAction + "']"
 // Forms computes the forms report of site siteID of org orgID over the query's days. The caller authorizes the site
 // (stats:read).
 func (e *Engine) Forms(ctx context.Context, orgID, siteID uint32, q FormsQuery) (*FormsReport, error) {
+	ctx = scoped(ctx, orgID, nil, nil) // row policies (tenant.go)
 	start, end, _, _, err := parsePeriod(q.From, q.To, q.Timezone, maxRangeDays)
 	if err != nil {
 		return nil, err

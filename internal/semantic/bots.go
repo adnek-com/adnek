@@ -83,6 +83,7 @@ var validBotCategory = map[string]bool{bots.Search: true, bots.AI: true, bots.AI
 
 // Bots computes the Bots report of site siteID of org orgID. The caller authorizes the site (stats:read).
 func (e *Engine) Bots(ctx context.Context, orgID, siteID uint32, q BotsQuery) (*BotsReport, error) {
+	ctx = scoped(ctx, orgID, nil, nil) // row policies (tenant.go)
 	start, end, _, tz, err := parsePeriod(q.From, q.To, q.Timezone, maxRangeDays)
 	if err != nil {
 		return nil, err
@@ -235,6 +236,7 @@ type AITrafficFunc func(ctx context.Context, orgID, siteID uint32, q AITrafficQu
 
 // AITraffic computes the AI traffic report of site siteID of org orgID. The caller authorizes the site (stats:read).
 func (e *Engine) AITraffic(ctx context.Context, orgID, siteID uint32, q AITrafficQuery) (*AITrafficReport, error) {
+	ctx = scoped(ctx, orgID, nil, nil) // row policies (tenant.go)
 	start, end, _, tz, err := parsePeriod(q.From, q.To, q.Timezone, maxRangeDays)
 	if err != nil {
 		return nil, err

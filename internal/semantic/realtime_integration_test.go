@@ -18,7 +18,7 @@ import (
 )
 
 // Realtime (and a report query) through the read-only user of deploy/compose/clickhouse-reader.xml: its settings
-// profile admits the per-query settings the engine sends, and it cannot write.
+// profile admits the per-query settings the engine sends (its row policies too), and it cannot write.
 func TestIntegrationRealtime(t *testing.T) {
 	ctx := t.Context()
 	ctr, err := tcclickhouse.Run(ctx, "clickhouse/clickhouse-server:25.8-alpine",
@@ -75,6 +75,7 @@ func TestIntegrationRealtime(t *testing.T) {
 		t.Error("the read-only user inserted events")
 	}
 	eng := semantic.NewEngine(reader.Conn, semantic.DefaultCatalog(), 10*time.Second)
+	eng.UseRowPolicies(true) // the reader's row policies (rowpolicy_integration_test.go)
 	if _, err := eng.Run(ctx, semantic.Scope{OrgID: 1, SiteIDs: []uint32{1}}, semantic.Query{SiteIDs: []uint32{1},
 		From: "2026-12-10", To: "2026-12-10", Timezone: "UTC", Metrics: []string{"visitors"}, Dimensions: []string{"page"}}); err != nil {
 		t.Fatalf("report query as the read-only user: %v", err)

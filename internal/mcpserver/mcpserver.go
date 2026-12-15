@@ -126,6 +126,10 @@ type Options struct {
 	// SiteParallel is how many sites get_org_state and get_digest work on at once (ADNEK_QUERY_CONCURRENCY_PER_ORG);
 	// 0 means 4. Their queries still pass the per-org query limit.
 	SiteParallel int
+	// MaxQueryBytes and QueryTimeout bound each ClickHouse query of a tool call (queryLimits: ADNEK_MCP_MAX_BYTES_PER_QUERY,
+	// ADNEK_MCP_QUERY_TIMEOUT); 0 = no bound of their own.
+	MaxQueryBytes int64
+	QueryTimeout  time.Duration
 	// API is the internal /api/v1 router the write tools dispatch into (api.Dispatch; never mounted externally), Writes
 	// keeps their client_ref results and used confirmations, Approvals their approvals and proposals (writes.go).
 	// ConfirmKey signs confirm tokens; nil: a random key per process. Without API, Writes and Approvals no write tool,
@@ -226,7 +230,7 @@ func newServer(o Options) *mcp.Server {
 	t.addResources(srv) // resources.go
 	addPrompts(srv)     // prompts.go
 	// restrictions.go, resources.go
-	srv.AddReceivingMiddleware(t.filterTools, t.filterResources, scopeTenant, t.auditCalls, t.restrictCalls)
+	srv.AddReceivingMiddleware(t.filterTools, t.filterResources, scopeTenant, t.auditCalls, t.restrictCalls, t.queryLimits)
 	return srv
 }
 

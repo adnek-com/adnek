@@ -33,7 +33,13 @@ breaking changes; they are listed under **Changed** or **Removed** with what to 
   (shown in Settings › Organization › Notification channels); changing its URL clears it.
 - **The approval page shows an ingest token once** after approving `request_ingest_token`, with a copy button and the
   `.env` line; approvals carry `step_up` (deletions and secrets need a fresh sign-in).
-
+- **Cost budgets and per-query limits over MCP** ([docs/api-and-mcp.md](docs/api-and-mcp.md#mcp-connect-claude-chatgpt-and-other-ai-clients)):
+  a token or OAuth connection can carry `limits.read_bytes_per_day`, the bytes its tool calls' ClickHouse queries may
+  read per day (the `read_bytes` of `mcp.tool_called`); once used up, tool calls other than `get_access` are refused
+  with the time to wait, and `get_access` lists the bytes read. The token dialog sets it in GiB. Every ClickHouse query
+  of an MCP tool call now runs with `max_execution_time` = `ADNEK_MCP_QUERY_TIMEOUT` (default 20 s) and
+  `max_bytes_to_read` = `ADNEK_MCP_MAX_BYTES_PER_QUERY` (default 10 GiB); a query over either fails with a message that
+  asks to narrow the period, sites or filters. The REST API and the web UI are unchanged.
 - **Embed adnek in your app** ([docs/api-and-mcp.md](docs/api-and-mcp.md#embed-adnek-in-your-app)): the users of your
   app chat with their own data through your app's language model. Owners and admins define **embed profiles**
   (Settings › Security › AI access; `GET`/`POST /api/v1/orgs/{org_id}/embed-profiles`, `PATCH …/{id}`, fresh sign-in;
@@ -647,6 +653,14 @@ breaking changes; they are listed under **Changed** or **Removed** with what to 
 
 ### Security
 
+- **ClickHouse row policies** ([docs/configuration.md](docs/configuration.md#row-policies)): the read user of
+  `ADNEK_CLICKHOUSE_READ_URL` now sees only the organization, the authorized websites and apps and the embed subject
+  each query names in custom settings (`SQL_adnek_*`), a second line of defense behind adnek's own filters; a query
+  that names no organization reads nothing, and adnek refuses to send one. `deploy/compose/clickhouse-reader.xml`
+  defines the policies (SQL for other setups in the docs); the user of `ADNEK_CLICKHOUSE_URL` keeps no policies, so
+  inserts, migrations, rollups, deletions and exports are unaffected. At start the api and mcp roles check the policies
+  (ClickHouse migration 00034, table `row_policy_probe`) and warn when they are not in place;
+  `ADNEK_CLICKHOUSE_REQUIRE_ROW_POLICIES=true` (set by the production compose file) makes that a failed start.
 - **Older agent tokens propose.** Agent tokens created before MCP restrictions existed stored no `write_mode` and acted
   as `direct`: their T1 changes asked for a confirmation, which an autonomous agent can give itself. They now propose
   like every agent token without a write mode (T1 becomes a T2 approval): adnek applies the default when it reads the
@@ -857,7 +871,18 @@ usual, nothing to do by hand.
   AI clients (MCP) use one; people's alerts, reports and webhooks are not affected. While pods of the previous version
   still run, they list a site trashed on a new pod until they are replaced. The down migration deletes the sites that
   are in the trash (their events follow through the deletion queue) and drops both columns.
-
+- **ClickHouse 00034** (`row_policy_probe`): adds the one-row table `row_policy_probe` that tells adnek whether the
+  read user's row policies are in place. The down migration drops it.
+- **Read user with row policies.** Update adnek before the ClickHouse user file: a release before this one sends no
+  tenant settings, so under the new policies its reports would show no data. Docker Compose: after the update,
+  `dc restart clickhouse` (a running container keeps the old `clickhouse-reader.xml`) and `dc up -d --wait`; the
+  production compose file now sets `ADNEK_CLICKHOUSE_REQUIRE_ROW_POLICIES=true`, so adnek does not start until ClickHouse
+  has the policies. `deploy/k8s/hardened/clickhouse.yaml`: replace the ConfigMap `clickhouse-reader` from the new
+  `deploy/compose/clickhouse-reader.xml`, apply the manifest (its `config.d` now sets `custom_settings_prefixes` `SQL_`
+  explicitly), restart the StatefulSet's pod, then set `ADNEK_CLICKHOUSE_REQUIRE_ROW_POLICIES=true` for adnek. Read
+  users created with SQL: run the `CREATE ROW POLICY` statements of
+  [docs/configuration.md](docs/configuration.md#row-policies) and restart the api and mcp pods. Tools that read
+  ClickHouse directly as that user must now name the organization (`SETTINGS SQL_adnek_org = '<id>'`).
 - **Postgres 00117** (`approval_stale`): only replaces the `pending_approvals_status_check` constraint to allow the
   status `stale`. The down migration marks stale approvals denied.
 - **Postgres 00116** (`embed_profiles`): adds the table `embed_profiles` (with row-level security), no data is touched.

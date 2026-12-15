@@ -46,6 +46,9 @@ type Config struct {
 	ClickHouseURL string `env:"ADNEK_CLICKHOUSE_URL"`
 	// ClickHouseReadURL is a read-only ClickHouse user for analytics queries (REST, MCP, reports); empty: ClickHouseURL.
 	ClickHouseReadURL string `env:"ADNEK_CLICKHOUSE_READ_URL"`
+	// ClickHouseRequireRowPolicies fails the start of the api and mcp roles unless the read user's row policies are in
+	// place (docs/configuration.md "Row policies"); false: a warning, and isolation rests on adnek's own filters.
+	ClickHouseRequireRowPolicies bool `env:"ADNEK_CLICKHOUSE_REQUIRE_ROW_POLICIES" envDefault:"false"`
 
 	// NATSURL empty => embedded NATS server (only valid when collector and worker run in the same process).
 	NATSURL      string `env:"ADNEK_NATS_URL"`
@@ -83,6 +86,10 @@ type Config struct {
 	IngestBatchSize     int           `env:"ADNEK_INGEST_BATCH_SIZE" envDefault:"5000"`
 	IngestFlushInterval time.Duration `env:"ADNEK_INGEST_FLUSH_INTERVAL" envDefault:"1s"`
 	QueryTimeout        time.Duration `env:"ADNEK_QUERY_TIMEOUT" envDefault:"30s"`
+	// MCPQueryTimeout and MCPMaxBytesPerQuery bound each ClickHouse query of an MCP tool call (semantic.WithQueryLimits):
+	// max_execution_time (never above ADNEK_QUERY_TIMEOUT) and max_bytes_to_read (uncompressed); 0 = no bound of its own.
+	MCPQueryTimeout     time.Duration `env:"ADNEK_MCP_QUERY_TIMEOUT" envDefault:"20s"`
+	MCPMaxBytesPerQuery int64         `env:"ADNEK_MCP_MAX_BYTES_PER_QUERY" envDefault:"10737418240"`
 	SiteRefreshInterval time.Duration `env:"ADNEK_SITE_REFRESH_INTERVAL" envDefault:"30s"`
 	MigrateOnStart      bool          `env:"ADNEK_MIGRATE_ON_START" envDefault:"true"`
 	ShutdownTimeout     time.Duration `env:"ADNEK_SHUTDOWN_TIMEOUT" envDefault:"20s"`
@@ -295,6 +302,12 @@ func (c Config) Validate() error {
 	}
 	if c.QueueMaxBytes != 0 && c.QueueMaxBytes < 1<<20 {
 		errs = append(errs, errors.New("ADNEK_QUEUE_MAX_BYTES must be 0 (automatic) or at least 1048576 (1 MiB)"))
+	}
+	if c.MCPQueryTimeout < 0 || c.MCPMaxBytesPerQuery < 0 {
+		errs = append(errs, errors.New("ADNEK_MCP_QUERY_TIMEOUT and ADNEK_MCP_MAX_BYTES_PER_QUERY must not be negative"))
+	}
+	if c.ClickHouseRequireRowPolicies && query && c.ClickHouseReadURL == "" {
+		errs = append(errs, errors.New("ADNEK_CLICKHOUSE_REQUIRE_ROW_POLICIES needs ADNEK_CLICKHOUSE_READ_URL: the row policies apply to the read user"))
 	}
 	if c.IngestBatchSize <= 0 {
 		errs = append(errs, errors.New("ADNEK_INGEST_BATCH_SIZE must be > 0"))

@@ -20,7 +20,7 @@ const activityTimeout = 2 * time.Second
 func (db *DB) Activity(ctx context.Context, orgID uint32) (map[uint32]sites.Activity, error) {
 	ctx, cancel := context.WithTimeout(ctx, activityTimeout)
 	defer cancel()
-	ctx = ch.Context(ctx, ch.WithSettings(ch.Settings{"max_execution_time": int(activityTimeout.Seconds())}))
+	ctx = ch.Context(ctx, ch.WithSettings(db.withTenant(ch.Settings{"max_execution_time": int(activityTimeout.Seconds())}, orgID, nil)))
 	rows, err := db.Conn.Query(ctx, "SELECT site_id, min(ts), max(ts) FROM events WHERE org_id = ? GROUP BY site_id", orgID)
 	if err != nil {
 		return nil, fmt.Errorf("site activity: %w", err)

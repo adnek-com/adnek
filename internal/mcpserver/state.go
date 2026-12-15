@@ -102,9 +102,9 @@ type AccessLimits struct {
 
 // CallUsage is one call limit of the caller's credential and its use.
 type CallUsage struct {
-	Limit string `json:"limit" doc:"per_min, per_day or writes_per_hour."`
+	Limit string `json:"limit" doc:"per_min, per_day, writes_per_hour or read_bytes_per_day."`
 	Max   int    `json:"max"`
-	Used  int    `json:"used" doc:"Calls counted in the current window across /mcp, /mcp/readonly and stdio (per process without Valkey)."`
+	Used  int    `json:"used" doc:"Calls (read_bytes_per_day: bytes read) counted in the current window across /mcp, /mcp/readonly and stdio (per process without Valkey)."`
 }
 
 // Counts are a window's tracked actions.

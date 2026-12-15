@@ -19,6 +19,9 @@ services:
       # Add CDN / first-party proxy ranges with ADNEK_TRUSTED_PROXIES=<subnet>,<proxy CIDRs> in .env.
       ADNEK_TRUSTED_PROXIES: ${ADNEK_TRUSTED_PROXIES:-${ADNEK_SUBNET:-172.30.53.0/24}}
       ADNEK_SECRET_KEY: ${ADNEK_SECRET_KEY:?set ADNEK_SECRET_KEY (openssl rand -base64 32)}
+      # The read user's row policies (clickhouse-reader.xml) must be in place: a lost policy stops adnek instead of
+      # going unnoticed (docs/configuration.md "Row policies"). After updating these files: dc restart clickhouse.
+      ADNEK_CLICKHOUSE_REQUIRE_ROW_POLICIES: ${ADNEK_CLICKHOUSE_REQUIRE_ROW_POLICIES:-true}
       # DB-IP City Lite (CC BY 4.0): adnek downloads it into the adnek-data volume in the background and refreshes it
       # monthly, without holding up the start. ADNEK_GEOIP_PATH= (empty) in .env disables geo.
       ADNEK_GEOIP_PATH: ${ADNEK_GEOIP_PATH-/data/dbip-city-lite.mmdb}

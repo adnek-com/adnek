@@ -149,6 +149,7 @@ func (v *VisitLog) subjectCond(ctx context.Context, orgID, siteID uint32, q Subj
 
 // FindSubject returns the visits of site siteID that match q.
 func (v *VisitLog) FindSubject(ctx context.Context, orgID, siteID uint32, q SubjectQuery) (*Subject, error) {
+	ctx = scoped(ctx, orgID, nil, nil) // row policies (tenant.go)
 	cond, args, lo, hi, err := v.subjectCond(ctx, orgID, siteID, q)
 	if err != nil {
 		return nil, err
@@ -226,6 +227,7 @@ func (v *VisitLog) visitless(ctx context.Context, out *Subject, orgID, siteID ui
 // visitless (from FindSubject), oldest first; visitless rows have no visit id.
 // ponytail: whole result in memory; at SubjectMaxVisits visits that is at most a few hundred thousand rows.
 func (v *VisitLog) SubjectEvents(ctx context.Context, orgID, siteID uint32, sessionIDs []uint64, visitless []uuid.UUID) ([]SubjectEvent, []SubjectItem, error) {
+	ctx = scoped(ctx, orgID, nil, nil) // row policies (tenant.go)
 	events, items := []SubjectEvent{}, []SubjectItem{}
 	if len(sessionIDs) == 0 && len(visitless) == 0 {
 		return events, items, nil

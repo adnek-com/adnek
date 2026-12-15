@@ -1015,6 +1015,7 @@ export const en = {
   'Calls per minute': 'Calls per minute',
   'Calls per day': 'Calls per day',
   'Changes per hour': 'Changes per hour',
+  'Data read per day (GiB)': 'Data read per day (GiB)',
   'Members and the audit log.': 'Members and the audit log.',
   Nothing: 'Nothing',
   Expired: 'Expired',

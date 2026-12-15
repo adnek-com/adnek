@@ -317,6 +317,9 @@ func Run(ctx context.Context, cfg config.Config, version string) error {
 			rollupEng.UseSiteZones(reg)
 		}
 		rollupJob = &semantic.RollupJob{Engine: rollupEng, Lock: pg, Log: log}
+		if err := rowPolicies(ctx, cfg, chread, eng, log); err != nil { // mcp.go
+			return err
+		}
 		// Per-org cap of concurrent analytics queries (REST, MCP, realtime snapshots); excess waits 2 s, then 429.
 		// Every query also needs a slot of the process-wide cap.
 		total := querylimit.New(cfg.QueryConcurrencyTotal, 2*time.Second)

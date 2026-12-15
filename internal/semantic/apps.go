@@ -189,6 +189,7 @@ type ExceptionFunc func(ctx context.Context, orgID, siteID uint32, fingerprint s
 // on the fingerprint), so a group last seen earlier is not found; keep groups in a per-group table, or take the
 // selected period, if large sites make this slow or need older groups.
 func (e *Engine) Exception(ctx context.Context, orgID, siteID uint32, fingerprint string) (*ExceptionGroup, error) {
+	ctx = scoped(ctx, orgID, nil, nil) // row policies (tenant.go)
 	if !fingerprintRe.MatchString(fingerprint) {
 		return nil, ErrExceptionNotFound
 	}

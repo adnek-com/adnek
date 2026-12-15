@@ -113,6 +113,7 @@ const maxURLLen = 2048
 // Heatmap computes the heatmap of q.URL (default: the page with the most page views) on site siteID of org orgID:
 // four reads of one site's rows in the range (pages, totals and scroll reach, elements, points).
 func (e *Engine) Heatmap(ctx context.Context, orgID, siteID uint32, q HeatmapQuery) (*Heatmap, error) {
+	ctx = scoped(ctx, orgID, nil, nil) // row policies (tenant.go)
 	scope, args, err := heatmapScope(orgID, siteID, &q)
 	if err != nil {
 		return nil, err

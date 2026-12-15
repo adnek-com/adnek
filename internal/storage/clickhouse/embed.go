@@ -22,7 +22,7 @@ func (db *DB) HasPropBefore(ctx context.Context, orgID uint32, siteIDs []uint32,
 	}
 	ctx, cancel := context.WithTimeout(ctx, propBeforeTimeout)
 	defer cancel()
-	ctx = ch.Context(ctx, ch.WithSettings(ch.Settings{"max_execution_time": int(propBeforeTimeout.Seconds())}))
+	ctx = ch.Context(ctx, ch.WithSettings(db.withTenant(ch.Settings{"max_execution_time": int(propBeforeTimeout.Seconds())}, orgID, siteIDs)))
 	args := []any{orgID}
 	for _, id := range siteIDs {
 		args = append(args, id)

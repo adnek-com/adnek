@@ -42,6 +42,9 @@ config:
   ADNEK_TRUSTED_PROXIES: ""
   ADNEK_SESSION_TIMEOUT: "30m"
   ADNEK_QUERY_TIMEOUT: "30s"
+  # With secrets.clickhouseReadURL and its row policies in place: refuse to start without them (docs/configuration.md
+  # "Row policies").
+  # ADNEK_CLICKHOUSE_REQUIRE_ROW_POLICIES: "true"
   ADNEK_SHUTDOWN_TIMEOUT: "20s"
   ADNEK_INGEST_BATCH_SIZE: "5000"
   ADNEK_INGEST_FLUSH_INTERVAL: "1s"

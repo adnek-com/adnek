@@ -86,3 +86,28 @@ func TestLimiterTake(t *testing.T) {
 		t.Error("a given-back event is not free again")
 	}
 }
+
+// TestBudget: a fixed window from the first amount, summed per key, reset once it ends.
+func TestBudget(t *testing.T) {
+	b := NewBudget("t", time.Hour)
+	now := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	if n, left := b.Used("k", now); n != 0 || left != 0 {
+		t.Errorf("unused: %d, %v", n, left)
+	}
+	b.Add("k", 100, now)
+	if n := b.Add("k", 50, now.Add(30*time.Minute)); n != 150 {
+		t.Errorf("sum = %d, want 150", n)
+	}
+	if n, left := b.Used("k", now.Add(45*time.Minute)); n != 150 || left != 15*time.Minute {
+		t.Errorf("used = %d, %v; want 150, 15m (the window runs from the first amount)", n, left)
+	}
+	if n, _ := b.Used("other", now); n != 0 {
+		t.Errorf("another key = %d", n)
+	}
+	if n, _ := b.Used("k", now.Add(time.Hour)); n != 0 {
+		t.Errorf("after the window = %d, want 0", n)
+	}
+	if n := b.Add("k", 7, now.Add(time.Hour)); n != 7 {
+		t.Errorf("new window = %d, want 7", n)
+	}
+}

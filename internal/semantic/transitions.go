@@ -204,6 +204,7 @@ func assembleTransitions(page string, rows []transitionRow) *Transitions {
 
 // Transitions computes the previous and next steps of the pageviews of q.Page on site siteID (org orgID).
 func (e *Engine) Transitions(ctx context.Context, orgID, siteID uint32, q TransitionsQuery) (*Transitions, error) {
+	ctx = scoped(ctx, orgID, nil, nil) // row policies (tenant.go)
 	sql, args, err := e.catalogFor(orgID, Query{}).compileTransitions(orgID, siteID, q)
 	if err != nil {
 		return nil, err

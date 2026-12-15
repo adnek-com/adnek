@@ -201,7 +201,7 @@ for MCP; restrictions never widen the role, the scopes or the organization's pol
 | `deny_classes` | data classes this credential cannot read, on top of the organization's: `visitor`, `commerce`, `error_text` |
 | `write_mode` | `read`: no write tools at all. `propose`: every change that needs a confirmation (T1) needs an approval in adnek instead (T2). `direct`: T1 changes run after a confirmation. Empty: `propose` for tokens of `agent` service accounts, `direct` otherwise (OAuth connections act for a person) |
 | `max_range_days` | longest period one call may ask for: `from`/`to` and, separately, `compare_from`/`compare_to` of any tool, and `since`/`until` of `list_audit_events` (without `since` it starts at most `max_range_days` before `until`). Days outside the period that the result shows count with it (`get_attribution`'s `lookback_days`, `get_journeys`' `window_days`, `get_retention`'s follow-up periods); baselines that only feed a figure do not (the weeks before each day in `get_anomalies` and `get_digest`, the history of `get_forecast`, which then leaves out `history_total`). Fixed windows are cut to the limit and say so: `verify_install` counts from a later time (`counted_from`, a hint), the health counts of `get_org_state` and `get_site_state` start at `counts_from`, and `get_visitor_profile` (366 days), `get_exception` and `list_error_groups` (90 days before the end) read only the last `max_range_days` days, with a `note` |
-| `limits` | `per_min`, `per_day` (tool calls) and `writes_per_hour` (changes that run or wait for an approval: a plan or proposal counts each of its changes; `dry_run` and the call that asks for a confirmation do not count) of this credential; a call over a budget is refused with the time to wait |
+| `limits` | `per_min`, `per_day` (tool calls) and `writes_per_hour` (changes that run or wait for an approval: a plan or proposal counts each of its changes; `dry_run` and the call that asks for a confirmation do not count) of this credential; a call over a budget is refused with the time to wait. `read_bytes_per_day` is a cost budget (see below) |
 
 Set them when creating a token (`restrictions` in `POST /api/v1/me/tokens` or
 `POST /api/v1/orgs/{org_id}/service-accounts/{id}/tokens`, or *MCP restrictions* in the token dialog) and replace them
@@ -213,6 +213,19 @@ calls already counted in its window. Limits are counted
 per credential across `/mcp`, `/mcp/readonly` and stdio; with Valkey (`ADNEK_VALKEY_URL`) all replicas share the
 counts, without it each process counts on its own. `get_access` shows each of your limits with the calls counted in
 its current window.
+
+**Cost budget.** `limits.read_bytes_per_day` caps the bytes the ClickHouse queries of a credential's tool calls read in
+24 hours (uncompressed, as ClickHouse counts them: the `read_bytes` of the `mcp.tool_called` entries). The window
+starts with the first counted call. Each call adds what it read once it ends, failed calls included; once the budget
+is used up, every further tool call except `get_access` is refused with the time until the window ends. The call that
+crosses the budget runs to its end, so a budget can be exceeded by one call. `get_access` lists it with the bytes read
+(`limit` `read_bytes_per_day`). The token dialog sets it in GiB. Like the call limits it is counted per credential,
+across replicas with Valkey.
+
+**Limits per query.** Every ClickHouse query of an MCP tool call, on every MCP endpoint, runs with
+`max_execution_time` = `ADNEK_MCP_QUERY_TIMEOUT` (default 20 s, never above `ADNEK_QUERY_TIMEOUT`) and
+`max_bytes_to_read` = `ADNEK_MCP_MAX_BYTES_PER_QUERY` (default 10 GiB). A query over either bound fails with a message
+that asks the client to narrow the period, the sites or the filters. The REST API and the web UI are unchanged.
 
 **Read-only endpoint.** `https://analytics.example.com/mcp/readonly` takes the same tokens and OAuth connections as
 `/mcp` (same audience) but lists and runs only read tools (`readOnlyHint: true`): it sets `write_mode` to `read`

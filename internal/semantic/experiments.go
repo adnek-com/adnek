@@ -153,6 +153,7 @@ func assembleExperiment(key string, variants []ExperimentVariant) Experiment {
 // experiment is one semantic query (visits, visitors and the goal's conversions by visit_props.exp_<name>). Invalid
 // queries wrap ErrInvalidQuery.
 func (e *Engine) Experiments(ctx context.Context, s Scope, q ExperimentsQuery) (*ExperimentsResult, error) {
+	ctx = scoped(ctx, s.OrgID, s.SiteIDs, s.RowFilter) // row policies (tenant.go)
 	if s.OrgID == 0 || len(s.SiteIDs) == 0 {
 		return nil, invalid("site_ids is required")
 	}

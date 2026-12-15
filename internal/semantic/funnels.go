@@ -353,6 +353,7 @@ func assembleFunnel(def sites.FunnelDefinition, from, to string, all funnelRow, 
 // Funnel computes def for one site within the authorized scope s (filters and breakdown may not use visitor-level
 // dimensions without s.VisitorLevel). Invalid definitions, filters and periods wrap ErrInvalidQuery.
 func (e *Engine) Funnel(ctx context.Context, s Scope, def sites.FunnelDefinition, q FunnelRun) (*FunnelResult, error) {
+	ctx = scoped(ctx, s.OrgID, s.SiteIDs, s.RowFilter) // row policies (tenant.go)
 	check := Query{SiteIDs: s.SiteIDs, From: q.From, To: q.To, Timezone: q.Timezone, Filters: q.Filters}
 	if q.Breakdown != "" {
 		check.Dimensions = []string{q.Breakdown}
@@ -544,6 +545,7 @@ func (c *Catalog) compileFunnelBatch(orgID uint32, ids []uint32, perSite bool, d
 // list). A funnel that cannot be computed (invalid, or a goal step whose goal is gone) gets Error instead of failing
 // the batch. Each headline equals the corresponding Funnel run.
 func (e *Engine) FunnelBatch(ctx context.Context, s Scope, defs []sites.FunnelDefinition, q FunnelBatchRun) ([]FunnelHeadline, error) {
+	ctx = scoped(ctx, s.OrgID, s.SiteIDs, s.RowFilter) // row policies (tenant.go)
 	if len(defs) > FunnelBatchMax {
 		return nil, invalid("at most %d funnels per batch", FunnelBatchMax)
 	}

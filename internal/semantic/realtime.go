@@ -56,6 +56,7 @@ type Realtime struct {
 
 // Realtime computes the live snapshot of site siteID (org orgID) at now. All SQL is fixed; values are bound.
 func (e *Engine) Realtime(ctx context.Context, orgID, siteID uint32, now time.Time) (*Realtime, error) {
+	ctx = scoped(ctx, orgID, nil, nil) // row policies (tenant.go)
 	ctx, cancel := e.queryContext(ctx) // timeout and memory caps of every report query
 	defer cancel()
 	now = now.UTC()

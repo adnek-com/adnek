@@ -89,6 +89,7 @@ type PropKeysFunc func(ctx context.Context, s Scope, siteID uint32, eventName st
 // PropKeys lists the custom property keys of a site's pageviews and custom events in the last PropKeysDays days,
 // most used first (at most PropKeysLimit); with eventName only those of that custom event.
 func (e *Engine) PropKeys(ctx context.Context, s Scope, siteID uint32, eventName string) ([]PropKey, error) {
+	ctx = scoped(ctx, s.OrgID, s.SiteIDs, s.RowFilter) // row policies (tenant.go)
 	if s.OrgID == 0 || !slices.Contains(s.SiteIDs, siteID) {
 		return nil, fmt.Errorf("semantic: site %d is outside the authorized scope", siteID)
 	}

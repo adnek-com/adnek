@@ -175,6 +175,10 @@ func (c *callLimits) usage(p authz.Principal, now time.Time) []CallUsage {
 	for _, b := range bs {
 		out = append(out, CallUsage{Limit: b.name, Max: b.n, Used: c.limiter(b.name, b.window).Count(key, now)})
 	}
+	if n := p.Cred.Restrictions.Limits.ReadBytesPerDay; n > 0 {
+		used, _ := readBytes.Used(key, now)
+		out = append(out, CallUsage{Limit: "read_bytes_per_day", Max: int(n), Used: int(used)})
+	}
 	return out
 }
 
@@ -202,6 +206,37 @@ func (c *callLimits) take(p authz.Principal, writes int, now time.Time) error {
 	return nil
 }
 
+// readBytes is the cost budget read_bytes_per_day (authz.Limits.ReadBytesPerDay): the bytes the ClickHouse queries of a
+// credential's tool calls read (semantic.Cost), keyed like the call limits and added after each call (restrictCalls).
+// A call is refused once the budget is used up, so the call that crosses it runs to its end: one call reads at most
+// ADNEK_MCP_MAX_BYTES_PER_QUERY per query (queryLimits).
+var readBytes = iam.NewBudget("mcp_read_bytes_per_day", 24*time.Hour)
+
+// readBudgetLeft refuses a call of p once p's read_bytes_per_day is used up.
+func readBudgetLeft(p authz.Principal, now time.Time) error {
+	n := p.Cred.Restrictions.Limits.ReadBytesPerDay
+	if n == 0 {
+		return nil
+	}
+	key, _ := budgets(p)
+	if used, left := readBytes.Used(key, now); used >= n {
+		return deniedError(fmt.Sprintf("this connection's budget of %s read per day is used up (%s read); retry in %s",
+			semantic.Bytes(n), semantic.Bytes(used), left.Round(time.Second)))
+	}
+	return nil
+}
+
+// queryLimits bounds each ClickHouse query of a tools/call (semantic.WithQueryLimits: ADNEK_MCP_MAX_BYTES_PER_QUERY,
+// ADNEK_MCP_QUERY_TIMEOUT), for /mcp, /mcp/readonly, /mcp/embed and stdio.
+func (t tools) queryLimits(next mcp.MethodHandler) mcp.MethodHandler {
+	return func(ctx context.Context, method string, req mcp.Request) (mcp.Result, error) {
+		if method == "tools/call" {
+			ctx = semantic.WithQueryLimits(ctx, t.o.MaxQueryBytes, t.o.QueryTimeout)
+		}
+		return next(ctx, method, req)
+	}
+}
+
 // restrictCalls refuses a tools/call that p's restrictions rule out (offered, checkPeriod, limits) with a tool error
 // the model can act on; auditCalls, which runs before it, logs it as denied.
 func (t tools) restrictCalls(next mcp.MethodHandler) mcp.MethodHandler {
@@ -219,6 +254,9 @@ func (t tools) restrictCalls(next mcp.MethodHandler) mcp.MethodHandler {
 		if err == nil {
 			err = checkPeriod(p, call.Params.Arguments)
 		}
+		if err == nil && s.Name != "get_access" { // get_access reads no ClickHouse and tells why calls are refused
+			err = readBudgetLeft(p, time.Now()) // before take: a refused call counts against no limit
+		}
 		if err == nil {
 			err = limits.take(p, 0, time.Now()) // writes_per_hour: when a change runs or is filed (writes.go)
 		}
@@ -226,7 +264,18 @@ func (t tools) restrictCalls(next mcp.MethodHandler) mcp.MethodHandler {
 			noteCall(ctx, nil, err)
 			return &mcp.CallToolResult{IsError: true, Content: []mcp.Content{&mcp.TextContent{Text: err.Error()}}}, nil
 		}
-		return next(ctx, method, req)
+		if p.Cred.Restrictions.Limits.ReadBytesPerDay == 0 {
+			return next(ctx, method, req)
+		}
+		cost := semantic.CostOf(ctx) // auditCalls' when the server audits
+		if cost == nil {
+			ctx, cost = semantic.WithCost(ctx)
+		}
+		res, err := next(ctx, method, req)
+		_, read := cost.Read()
+		key, _ := budgets(p)
+		readBytes.Add(key, int64(read), time.Now()) //nolint:gosec // G115: bytes one call read, far below MaxInt64; failed calls count too
+		return res, err
 	}
 }
 

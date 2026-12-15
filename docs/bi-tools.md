@@ -19,9 +19,10 @@ data, and revoking the token cuts them off.
 ## Direct read-only ClickHouse access
 
 The ClickHouse user of `ADNEK_CLICKHOUSE_READ_URL` ([read-only ClickHouse user](configuration.md#read-only-clickhouse-user))
-can only read, under fixed limits. **It reads every organization of the instance**: ClickHouse has no adnek roles, and
-tenancy is the `org_id` column. Hand it only to the instance's operators, or give each BI tool its own user restricted
-to one organization with a row policy:
+can only read, under fixed limits. With its [row policies](configuration.md#row-policies) a query sees only the
+organization it names (`SETTINGS SQL_adnek_org = '1'`, or `SET SQL_adnek_org = '1'` once per session) and nothing
+without one. **Any organization can be named**: ClickHouse has no adnek roles, and tenancy is the `org_id` column. Hand
+it only to the instance's operators, or give each BI tool its own user restricted to one organization with a row policy:
 
 ```sql
 CREATE USER bi_acme IDENTIFIED BY 'PASSWORD' SETTINGS PROFILE adnek_reader;

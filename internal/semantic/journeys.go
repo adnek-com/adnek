@@ -72,6 +72,7 @@ type JourneysFunc func(ctx context.Context, orgID uint32, siteIDs []uint32, q Jo
 // Journeys computes unique people, person flows and assisted conversions over siteIDs (one group's members of
 // org orgID, already authorized).
 func (e *Engine) Journeys(ctx context.Context, orgID uint32, siteIDs []uint32, q JourneysQuery) (*Journeys, error) {
+	ctx = scoped(ctx, orgID, nil, nil) // row policies (tenant.go)
 	start, end, _, _, err := parsePeriod(q.From, q.To, q.Timezone, journeysMaxDays)
 	if err != nil {
 		return nil, err

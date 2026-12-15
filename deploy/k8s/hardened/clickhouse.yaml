@@ -8,9 +8,12 @@
 #   s3-access-key-id       access key of the backup bucket
 #   s3-secret-access-key   its secret
 # and replace https://s3.example.com/my-bucket/adnek-ch/ (every place in this file) with your bucket's URL. Optional read-only user
-# for the analytics queries (ADNEK_CLICKHOUSE_READ_URL, docs/configuration.md "Read-only ClickHouse user"):
+# for the analytics queries with its row policies (ADNEK_CLICKHOUSE_READ_URL, docs/configuration.md "Read-only ClickHouse user"
+# and "Row policies"; then set ADNEK_CLICKHOUSE_REQUIRE_ROW_POLICIES=true for adnek):
 #   kubectl create configmap clickhouse-reader --from-file=adnek-reader.xml=deploy/compose/clickhouse-reader.xml
-# plus the key reader-password in the Secret above.
+# plus the key reader-password in the Secret above. After an update of that file, update adnek first, then replace the
+# ConfigMap (kubectl create configmap ... --dry-run=client -o yaml | kubectl apply -f -) and restart the pod
+# (kubectl rollout restart statefulset/clickhouse): a subPath mount does not follow ConfigMap changes.
 #   kubectl -n adnek apply -f clickhouse.yaml
 apiVersion: v1
 kind: ConfigMap
@@ -21,6 +24,8 @@ data:
   adnek.xml: |
     <clickhouse>
         <logger><level>information</level><console>1</console></logger>
+        <!-- Custom settings adnek sends for the read user's row policies (SQL_adnek_*; the image's config.xml has it too). -->
+        <custom_settings_prefixes>SQL_</custom_settings_prefixes>
         <mark_cache_size>134217728</mark_cache_size>
         <uncompressed_cache_size>0</uncompressed_cache_size>
         <max_server_memory_usage_to_ram_ratio>0.85</max_server_memory_usage_to_ram_ratio>

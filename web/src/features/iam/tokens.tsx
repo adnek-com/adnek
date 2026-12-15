@@ -429,6 +429,9 @@ export function scopeSummary(scopes: string[]): string {
   return labels.join(', ') || t('No access')
 }
 
+/** Bytes per GiB: read_bytes_per_day is edited in GiB. */
+const GiB = 1024 ** 3
+
 /** Whether a token or grant has any MCP restriction. */
 export const restricted = (r?: Restrictions) =>
   !!r &&
@@ -439,7 +442,8 @@ export const restricted = (r?: Restrictions) =>
     r.max_range_days ||
     r.limits?.per_min ||
     r.limits?.per_day ||
-    r.limits?.writes_per_hour
+    r.limits?.writes_per_hour ||
+    r.limits?.read_bytes_per_day
   )
 
 /** The MCP toolsets in the order shown (authz.MCPToolsets). */
@@ -556,6 +560,27 @@ export function McpRestrictionsFields({
         {limit('per_min', t('Calls per minute'))}
         {limit('per_day', t('Calls per day'))}
         {limit('writes_per_hour', t('Changes per hour'))}
+        <Field label={t('Data read per day (GiB)')}>
+          <Input
+            type="number"
+            min={0}
+            step="any"
+            inputMode="decimal"
+            value={value.limits?.read_bytes_per_day ? value.limits.read_bytes_per_day / GiB : ''}
+            placeholder={t('No limit')}
+            onChange={(e) =>
+              set({
+                limits: {
+                  ...value.limits,
+                  read_bytes_per_day:
+                    e.target.value === ''
+                      ? undefined
+                      : Math.round(Math.max(0, Number(e.target.value)) * GiB),
+                },
+              })
+            }
+          />
+        </Field>
       </div>
     </details>
   )

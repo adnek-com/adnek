@@ -31,6 +31,9 @@ type Limits struct {
 	PerMin        int `json:"per_min,omitempty" minimum:"0" doc:"Tool calls per minute; 0 = no limit of its own."`
 	PerDay        int `json:"per_day,omitempty" minimum:"0" doc:"Tool calls per day (24 h); 0 = no limit of its own."`
 	WritesPerHour int `json:"writes_per_hour,omitempty" minimum:"0" doc:"Calls of write tools per hour; 0 = no limit of its own."`
+	// ReadBytesPerDay is a cost budget: the uncompressed bytes the ClickHouse queries of the credential's tool calls read
+	// (semantic.Cost), counted after each call; once used up, calls are refused until the window ends.
+	ReadBytesPerDay int64 `json:"read_bytes_per_day,omitempty" minimum:"0" doc:"Bytes the credential's queries may read per day (24 h from the first counted call; uncompressed, as ClickHouse counts them). Once used up, tool calls are refused until the day ends. 0 = no limit of its own."`
 }
 
 // Restrictions narrow what a token or OAuth grant may do over MCP (concept §6.3); they never widen the role, the
@@ -80,7 +83,7 @@ func (r *Restrictions) Validate() error {
 	if r.MaxRangeDays < 0 || r.MaxRangeDays > MaxRangeDays {
 		return bad("max_range_days must be 0-%d", MaxRangeDays)
 	}
-	if r.Limits.PerMin < 0 || r.Limits.PerDay < 0 || r.Limits.WritesPerHour < 0 {
+	if r.Limits.PerMin < 0 || r.Limits.PerDay < 0 || r.Limits.WritesPerHour < 0 || r.Limits.ReadBytesPerDay < 0 {
 		return bad("limits must not be negative")
 	}
 	slices.Sort(r.Toolsets)

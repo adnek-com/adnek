@@ -49,8 +49,12 @@ func startStack(t *testing.T) *stack {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// Analytics reads go through the read user of deploy/compose and its row policies, which must be in place.
 	chc, err := tcclickhouse.Run(ctx, "clickhouse/clickhouse-server:25.8-alpine",
-		tcclickhouse.WithDatabase("adnek"), tcclickhouse.WithUsername("adnek"), tcclickhouse.WithPassword("adnek"))
+		tcclickhouse.WithDatabase("adnek"), tcclickhouse.WithUsername("adnek"), tcclickhouse.WithPassword("adnek"),
+		testcontainers.WithEnv(map[string]string{"ADNEK_READER_PASSWORD": "reader"}),
+		testcontainers.WithFiles(testcontainers.ContainerFile{HostFilePath: "../../deploy/compose/clickhouse-reader.xml",
+			ContainerFilePath: "/etc/clickhouse-server/users.d/adnek-reader.xml", FileMode: 0o644}))
 	testcontainers.CleanupContainer(t, chc)
 	if err != nil {
 		t.Fatal(err)
@@ -59,6 +63,7 @@ func startStack(t *testing.T) *stack {
 	if err != nil {
 		t.Fatal(err)
 	}
+	readURL := strings.Replace(chURL, "//adnek:adnek@", "//adnek_reader:reader@", 1)
 	l, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
@@ -67,7 +72,8 @@ func startStack(t *testing.T) *stack {
 	_ = l.Close()
 	for k, v := range map[string]string{
 		"ADNEK_ROLES": "all", "ADNEK_HTTP_ADDR": addr, "ADNEK_METRICS_ADDR": "127.0.0.1:0", "ADNEK_BASE_URL": "http://" + addr,
-		"ADNEK_POSTGRES_URL": pgURL, "ADNEK_CLICKHOUSE_URL": chURL, "ADNEK_NATS_URL": "", "ADNEK_NATS_DATA_DIR": t.TempDir(),
+		"ADNEK_POSTGRES_URL": pgURL, "ADNEK_CLICKHOUSE_URL": chURL, "ADNEK_CLICKHOUSE_READ_URL": readURL,
+		"ADNEK_CLICKHOUSE_REQUIRE_ROW_POLICIES": "true", "ADNEK_NATS_URL": "", "ADNEK_NATS_DATA_DIR": t.TempDir(),
 		"ADNEK_VALKEY_URL": "", "ADNEK_MIGRATE_ON_START": "true", "ADNEK_LOG_LEVEL": "error",
 		"ADNEK_SECRET_KEY": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=",
 	} {

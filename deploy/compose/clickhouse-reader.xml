@@ -29,6 +29,78 @@
             <profile>adnek_reader</profile>
             <quota>default</quota>
             <grants><query>GRANT SELECT ON adnek.*</query></grants>
+            <!-- Row policies (docs/configuration.md, "Row policies"): every table with an org_id shows this user only
+                 the rows of the organization and sites a query names in the custom settings SQL_adnek_org and
+                 SQL_adnek_sites (comma-separated, empty: every site); a query without SQL_adnek_org reads nothing.
+                 With an embed token's subject (SQL_adnek_subject_key, the trusted property, and SQL_adnek_subject)
+                 no event carrying another subject's value is visible: events without the property stay, as the
+                 visits of the subject's actions include them, and tables that cannot carry it show nothing but
+                 visit rows. adnek sends the settings with every query; a new table with an org_id needs a filter
+                 here (TestIntegrationRowPolicies checks). -->
+            <databases>
+                <adnek>
+                    <events>
+                        <filter>org_id = toUInt32OrZero(getSettingOrDefault('SQL_adnek_org', ''))
+                            AND (getSettingOrDefault('SQL_adnek_sites', '') = '' OR has(arrayMap(x -> toUInt32OrZero(x), splitByChar(',', getSettingOrDefault('SQL_adnek_sites', ''))), site_id))
+                            AND (getSettingOrDefault('SQL_adnek_subject_key', '') = ''
+                                OR props[getSettingOrDefault('SQL_adnek_subject_key', '')] IN (getSettingOrDefault('SQL_adnek_subject', ''), ''))</filter>
+                    </events>
+                    <visits>
+                        <filter>org_id = toUInt32OrZero(getSettingOrDefault('SQL_adnek_org', ''))
+                            AND (getSettingOrDefault('SQL_adnek_sites', '') = '' OR has(arrayMap(x -> toUInt32OrZero(x), splitByChar(',', getSettingOrDefault('SQL_adnek_sites', ''))), site_id))</filter>
+                    </visits>
+                    <sessions>
+                        <filter>org_id = toUInt32OrZero(getSettingOrDefault('SQL_adnek_org', ''))
+                            AND (getSettingOrDefault('SQL_adnek_sites', '') = '' OR has(arrayMap(x -> toUInt32OrZero(x), splitByChar(',', getSettingOrDefault('SQL_adnek_sites', ''))), site_id))</filter>
+                    </sessions>
+                    <!-- The other tables cannot carry a subject: nothing of them with one. -->
+                    <app_exception_stacks>
+                        <filter>org_id = toUInt32OrZero(getSettingOrDefault('SQL_adnek_org', ''))
+                            AND (getSettingOrDefault('SQL_adnek_sites', '') = '' OR has(arrayMap(x -> toUInt32OrZero(x), splitByChar(',', getSettingOrDefault('SQL_adnek_sites', ''))), site_id))
+                            AND getSettingOrDefault('SQL_adnek_subject_key', '') = ''</filter>
+                    </app_exception_stacks>
+                    <bot_hits>
+                        <filter>org_id = toUInt32OrZero(getSettingOrDefault('SQL_adnek_org', ''))
+                            AND (getSettingOrDefault('SQL_adnek_sites', '') = '' OR has(arrayMap(x -> toUInt32OrZero(x), splitByChar(',', getSettingOrDefault('SQL_adnek_sites', ''))), site_id))
+                            AND getSettingOrDefault('SQL_adnek_subject_key', '') = ''</filter>
+                    </bot_hits>
+                    <ecommerce_items>
+                        <filter>org_id = toUInt32OrZero(getSettingOrDefault('SQL_adnek_org', ''))
+                            AND (getSettingOrDefault('SQL_adnek_sites', '') = '' OR has(arrayMap(x -> toUInt32OrZero(x), splitByChar(',', getSettingOrDefault('SQL_adnek_sites', ''))), site_id))
+                            AND getSettingOrDefault('SQL_adnek_subject_key', '') = ''</filter>
+                    </ecommerce_items>
+                    <event_days>
+                        <filter>org_id = toUInt32OrZero(getSettingOrDefault('SQL_adnek_org', ''))
+                            AND (getSettingOrDefault('SQL_adnek_sites', '') = '' OR has(arrayMap(x -> toUInt32OrZero(x), splitByChar(',', getSettingOrDefault('SQL_adnek_sites', ''))), site_id))
+                            AND getSettingOrDefault('SQL_adnek_subject_key', '') = ''</filter>
+                    </event_days>
+                    <heatmaps>
+                        <filter>org_id = toUInt32OrZero(getSettingOrDefault('SQL_adnek_org', ''))
+                            AND (getSettingOrDefault('SQL_adnek_sites', '') = '' OR has(arrayMap(x -> toUInt32OrZero(x), splitByChar(',', getSettingOrDefault('SQL_adnek_sites', ''))), site_id))
+                            AND getSettingOrDefault('SQL_adnek_subject_key', '') = ''</filter>
+                    </heatmaps>
+                    <recording_chunks>
+                        <filter>org_id = toUInt32OrZero(getSettingOrDefault('SQL_adnek_org', ''))
+                            AND (getSettingOrDefault('SQL_adnek_sites', '') = '' OR has(arrayMap(x -> toUInt32OrZero(x), splitByChar(',', getSettingOrDefault('SQL_adnek_sites', ''))), site_id))
+                            AND getSettingOrDefault('SQL_adnek_subject_key', '') = ''</filter>
+                    </recording_chunks>
+                    <rollup_days>
+                        <filter>org_id = toUInt32OrZero(getSettingOrDefault('SQL_adnek_org', ''))
+                            AND (getSettingOrDefault('SQL_adnek_sites', '') = '' OR has(arrayMap(x -> toUInt32OrZero(x), splitByChar(',', getSettingOrDefault('SQL_adnek_sites', ''))), site_id))
+                            AND getSettingOrDefault('SQL_adnek_subject_key', '') = ''</filter>
+                    </rollup_days>
+                    <rollup_state>
+                        <filter>org_id = toUInt32OrZero(getSettingOrDefault('SQL_adnek_org', ''))
+                            AND (getSettingOrDefault('SQL_adnek_sites', '') = '' OR has(arrayMap(x -> toUInt32OrZero(x), splitByChar(',', getSettingOrDefault('SQL_adnek_sites', ''))), site_id))
+                            AND getSettingOrDefault('SQL_adnek_subject_key', '') = ''</filter>
+                    </rollup_state>
+                    <row_policy_probe>
+                        <filter>org_id = toUInt32OrZero(getSettingOrDefault('SQL_adnek_org', ''))
+                            AND (getSettingOrDefault('SQL_adnek_sites', '') = '' OR has(arrayMap(x -> toUInt32OrZero(x), splitByChar(',', getSettingOrDefault('SQL_adnek_sites', ''))), site_id))
+                            AND getSettingOrDefault('SQL_adnek_subject_key', '') = ''</filter>
+                    </row_policy_probe>
+                </adnek>
+            </databases>
         </adnek_reader>
     </users>
 </clickhouse>

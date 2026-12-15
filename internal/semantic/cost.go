@@ -6,7 +6,6 @@ import (
 	"sync"
 	"sync/atomic"
 
-	ch "github.com/ClickHouse/clickhouse-go/v2"
 	"github.com/ClickHouse/clickhouse-go/v2/lib/driver"
 )
 
@@ -72,25 +71,46 @@ func CostOf(ctx context.Context) *Cost {
 	return c
 }
 
-// costConn is the engine's connection: queries run with a WithCost context report their progress to its Cost.
-type costConn struct{ driver.Conn }
-
-func metered(ctx context.Context) context.Context {
-	c := CostOf(ctx)
-	if c == nil {
-		return ctx
-	}
-	return ch.Context(ctx, ch.WithProgress(func(p *ch.Progress) { c.Add(p.Rows, p.Bytes) })) // keeps ctx's settings
+// costConn is the engine's connection: queries run with a WithCost context report their progress to its Cost, and
+// each carries the settings of its context (prepare: withSettings, WithQueryLimits, the tenant of the row policies).
+type costConn struct {
+	driver.Conn
+	tenants  bool // send the tenant's custom settings (UseRowPolicies)
+	required bool // refuse queries without a tenant (UseRowPolicies(true))
 }
 
 func (c costConn) Query(ctx context.Context, query string, args ...any) (driver.Rows, error) {
-	return c.Conn.Query(metered(ctx), query, args...)
+	ctx, err := c.prepare(ctx)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := c.Conn.Query(ctx, query, args...)
+	if err != nil {
+		return nil, limited(ctx, err)
+	}
+	return limitedRows{rows, ctx}, nil
 }
 
 func (c costConn) QueryRow(ctx context.Context, query string, args ...any) driver.Row {
-	return c.Conn.QueryRow(metered(ctx), query, args...)
+	ctx, err := c.prepare(ctx)
+	if err != nil {
+		return errRow{err}
+	}
+	return c.Conn.QueryRow(ctx, query, args...)
 }
 
 func (c costConn) Select(ctx context.Context, dest any, query string, args ...any) error {
-	return c.Conn.Select(metered(ctx), dest, query, args...)
+	ctx, err := c.prepare(ctx)
+	if err != nil {
+		return err
+	}
+	return limited(ctx, c.Conn.Select(ctx, dest, query, args...))
+}
+
+func (c costConn) Exec(ctx context.Context, query string, args ...any) error {
+	ctx, err := c.prepare(ctx)
+	if err != nil {
+		return err
+	}
+	return c.Conn.Exec(ctx, query, args...)
 }

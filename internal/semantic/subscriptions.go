@@ -63,6 +63,7 @@ const (
 // period and of the year before it (payments of yearly plans still active at its start). The caller authorizes
 // the site (stats:read).
 func (e *Engine) Subscriptions(ctx context.Context, orgID, siteID uint32, q SubscriptionsQuery) (*SubscriptionsReport, error) {
+	ctx = scoped(ctx, orgID, nil, nil) // row policies (tenant.go)
 	start, end, _, _, err := parsePeriod(q.From, q.To, q.Timezone, maxRangeDays)
 	if err != nil {
 		return nil, err

@@ -42,6 +42,38 @@ func newEngine(cfg config.Config, pg *postgres.DB, reg *sites.Registry, ch *clic
 	return eng, cat
 }
 
+// rowPolicies probes the row policies of the read user (docs/configuration.md "Row policies") and, when ClickHouse
+// accepts their settings, makes eng send each query's tenant. Without them in place it warns, or fails with
+// ADNEK_CLICKHOUSE_REQUIRE_ROW_POLICIES; it always fails when the read user could read nothing adnek can use.
+func rowPolicies(ctx context.Context, cfg config.Config, read *clickhouse.DB, eng *semantic.Engine, log *slog.Logger) error {
+	const off = "clickhouse row policies are not in place: tenant isolation rests on adnek's own query filters " +
+		"(docs/configuration.md, Row policies)"
+	if cfg.ClickHouseReadURL == "" { // config.Validate refuses ADNEK_CLICKHOUSE_REQUIRE_ROW_POLICIES without it
+		log.Warn(off, "reason", "analytics queries run as the user of ADNEK_CLICKHOUSE_URL; set ADNEK_CLICKHOUSE_READ_URL")
+		return nil
+	}
+	st, err := read.RowPolicies(ctx)
+	if err != nil {
+		return fmt.Errorf("ADNEK_CLICKHOUSE_READ_URL: %w", err)
+	}
+	if st.Settings {
+		eng.UseRowPolicies(st.Active)
+	}
+	reason := "the read user has no row policies (deploy/compose/clickhouse-reader.xml)"
+	if !st.Settings {
+		reason = "ClickHouse refuses custom settings: add SQL_ to custom_settings_prefixes"
+	}
+	switch {
+	case st.Active:
+		log.Info("clickhouse row policies are active for the read user")
+	case cfg.ClickHouseRequireRowPolicies:
+		return fmt.Errorf("ADNEK_CLICKHOUSE_REQUIRE_ROW_POLICIES: %s", reason)
+	default:
+		log.Warn(off, "reason", reason)
+	}
+	return nil
+}
+
 // mcpOptions are the MCP server's dependencies, the same for /mcp and `adnek mcp --stdio`; every report runs
 // behind the per-org query limit lim.
 func mcpOptions(cfg config.Config, pg *postgres.DB, chread *clickhouse.DB, eng *semantic.Engine, cat *semantic.Catalog,
@@ -72,7 +104,8 @@ func mcpOptions(cfg config.Config, pg *postgres.DB, chread *clickhouse.DB, eng *
 		Dashboards: pg, Notify: pg,
 		Orders: lim.Orders(eng.Orders), Subscriptions: lim.Subscriptions(eng.Subscriptions),
 		State: pg, Drops: dropCounts(cfg), BaseURL: cfg.BaseURL, // state and tracking tools
-		SiteParallel: cfg.QueryConcurrencyPerOrg, // get_org_state, get_digest: no more sites at once than the org's query slots
+		SiteParallel:  cfg.QueryConcurrencyPerOrg, // get_org_state, get_digest: no more sites at once than the org's query slots
+		MaxQueryBytes: cfg.MCPMaxBytesPerQuery, QueryTimeout: cfg.MCPQueryTimeout,
 		// write tools (MCP concept §4.2, §6.7): the internal API they dispatch into, client_ref, approvals
 		API: writeAPI(cfg, pg, eng, cat, lim, id, reg, log, version), Writes: pg, Approvals: pg, ConfirmKey: confirmKey(cfg),
 		Embed: embedAuth(cfg, pg, id.svc), // /mcp/embed
@@ -112,6 +145,9 @@ func RunMCPStdio(ctx context.Context, cfg config.Config, version, token string) 
 	}
 	defer func() { _ = ch.Close() }()
 	eng, cat := newEngine(cfg, pg, reg, ch)
+	if err := rowPolicies(ctx, cfg, ch, eng, log); err != nil {
+		return err
+	}
 	lim := querylimit.New(cfg.QueryConcurrencyPerOrg, 2*time.Second).Within(querylimit.New(cfg.QueryConcurrencyTotal, 2*time.Second))
 	id, err := newIdentity(cfg, pg, log)
 	if err != nil {

@@ -320,6 +320,7 @@ type OrdersFunc func(ctx context.Context, orgID, siteID uint32, q OrdersQuery) (
 // Orders lists the newest orders of site siteID of org orgID in the query's days, at most q.Limit (1..MaxOrders),
 // with their items. The caller authorizes the site (stats:read).
 func (e *Engine) Orders(ctx context.Context, orgID, siteID uint32, q OrdersQuery) ([]Order, error) {
+	ctx = scoped(ctx, orgID, nil, nil) // row policies (tenant.go)
 	limit := q.Limit
 	if limit < 1 || limit > MaxOrders {
 		return nil, invalid("limit must be 1-%d", MaxOrders)

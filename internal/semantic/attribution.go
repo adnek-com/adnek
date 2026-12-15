@@ -146,6 +146,7 @@ func attributionWeights(model string, direct []bool, ages []uint16, halfLife int
 // Attribution credits the conversions of q's period on siteIDs (one website or app, or a group's members, of org
 // orgID, already authorized) to the visits before them.
 func (e *Engine) Attribution(ctx context.Context, orgID uint32, siteIDs []uint32, q AttributionQuery) (*Attribution, error) {
+	ctx = scoped(ctx, orgID, nil, nil) // row policies (tenant.go)
 	start, end, _, _, err := parsePeriod(q.From, q.To, q.Timezone, attributionMaxDays)
 	if err != nil {
 		return nil, err

@@ -26,7 +26,10 @@ import (
 var migrations embed.FS
 
 // DB is a native-protocol ClickHouse connection.
-type DB struct{ Conn driver.Conn }
+type DB struct {
+	Conn   driver.Conn
+	tenant bool // reads send their organization as custom settings (RowPolicies; set once at start)
+}
 
 // Open connects to ClickHouse (clickhouse://user:pass@host:9000/db) and verifies the connection.
 func Open(ctx context.Context, url string) (*DB, error) {

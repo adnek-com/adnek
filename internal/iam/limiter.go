@@ -155,6 +155,71 @@ func (l *Limiter) ttl(ttl time.Duration) time.Duration {
 	return ttl
 }
 
+// Budget sums amounts per key (bytes a credential's queries read) over a fixed window that starts with the key's first
+// amount. Like Limiter it counts in memory and, once ShareLimits has run, in Valkey for every replica together (the
+// larger sum decides; the in-memory one is the fallback while Valkey is unreachable).
+type Budget struct {
+	name   string // namespace of the Valkey keys, unique per budget
+	window time.Duration
+	mu     sync.Mutex
+	sums   map[string]budgetSum
+}
+
+type budgetSum struct {
+	start time.Time
+	n     int64
+}
+
+// NewBudget returns a Budget summing per window.
+func NewBudget(name string, window time.Duration) *Budget {
+	return &Budget{name: name, window: window, sums: map[string]budgetSum{}}
+}
+
+// Add adds n to key's sum at now and returns the sum of the current window.
+func (b *Budget) Add(key string, n int64, now time.Time) int64 {
+	b.mu.Lock()
+	s := b.current(key, now)
+	if s.n == 0 {
+		s.start = now
+	}
+	s.n += n
+	b.sums[key] = s
+	b.mu.Unlock()
+	if sh := sharedLimits.Load(); sh != nil {
+		if c, _, err := sh.incr(sh.key(b.name, key), int(n), b.window); err == nil {
+			return max(s.n, c)
+		}
+	}
+	return s.n
+}
+
+// Used returns key's sum in the current window at now and the time until that window ends (0 without a sum).
+func (b *Budget) Used(key string, now time.Time) (int64, time.Duration) {
+	b.mu.Lock()
+	s := b.current(key, now)
+	b.mu.Unlock()
+	left := time.Duration(0)
+	if s.n > 0 {
+		left = s.start.Add(b.window).Sub(now)
+	}
+	if sh := sharedLimits.Load(); sh != nil {
+		if c, ttl, err := sh.peek(sh.key(b.name, key)); err == nil && c > s.n {
+			return c, min(max(ttl, 0), b.window)
+		}
+	}
+	return s.n, left
+}
+
+// current returns key's sum at now, a zero one once its window has ended (b.mu held).
+func (b *Budget) current(key string, now time.Time) budgetSum {
+	s := b.sums[key]
+	if s.n > 0 && now.Sub(s.start) >= b.window {
+		delete(b.sums, key)
+		return budgetSum{}
+	}
+	return s
+}
+
 func (l *Limiter) memBlocked(key string, now time.Time) (time.Duration, bool) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
@@ -199,10 +264,12 @@ func (l *Limiter) prune(key string, now time.Time) []time.Time {
 // sharedKey is the Valkey key of key: an HMAC of it, so Valkey holds no email addresses or client addresses.
 // ponytail: without ADNEK_PSEUDONYM_KEY / ADNEK_SECRET_KEY the hash is unkeyed and an IPv4 address can be found by
 // enumeration while its counter lives (at most one window).
-func (l *Limiter) sharedKey(s *sharedStore, key string) string {
+func (l *Limiter) sharedKey(s *sharedStore, key string) string { return s.key(l.name, key) }
+
+func (s *sharedStore) key(name, key string) string {
 	m := hmac.New(sha256.New, s.secret)
 	m.Write([]byte(key))
-	return "adnek:rl:" + l.name + ":" + hex.EncodeToString(m.Sum(nil)[:16])
+	return "adnek:rl:" + name + ":" + hex.EncodeToString(m.Sum(nil)[:16])
 }
 
 // sharedLimits is set once at startup by ShareLimits. Package-level because limiters are created deep inside

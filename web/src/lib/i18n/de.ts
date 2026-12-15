@@ -1019,6 +1019,7 @@ export const de: Catalog = {
   'Calls per minute': 'Aufrufe pro Minute',
   'Calls per day': 'Aufrufe pro Tag',
   'Changes per hour': 'Änderungen pro Stunde',
+  'Data read per day (GiB)': 'Gelesene Daten pro Tag (GiB)',
   'Members and the audit log.': 'Mitglieder und das Audit-Log.',
   Nothing: 'Nichts',
   Expired: 'Abgelaufen',

@@ -229,6 +229,7 @@ func boolInt(b bool) int {
 
 // Paths computes the page paths of the visits of s's sites (one website or app, already authorized).
 func (e *Engine) Paths(ctx context.Context, s Scope, q PathsQuery) (*Paths, error) {
+	ctx = scoped(ctx, s.OrgID, s.SiteIDs, s.RowFilter) // row policies (tenant.go)
 	if s.OrgID == 0 || len(s.SiteIDs) == 0 {
 		return nil, invalid("site_ids is required")
 	}

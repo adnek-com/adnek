@@ -26,6 +26,7 @@ non-secret variables go under `config` and secrets under `secrets` (see [`values
 | `ADNEK_POSTGRES_URL` | – | yes (roles collector, worker, api, mcp) | PostgreSQL connection URL (metadata, users, settings), e.g. `postgres://adnek:PASSWORD@localhost:5432/adnek?sslmode=disable`. adnek refuses to start without it. |
 | `ADNEK_CLICKHOUSE_URL` | – | yes (roles worker, api, mcp) | ClickHouse connection URL (events), e.g. `clickhouse://adnek:PASSWORD@localhost:9000/adnek`: inserts, migrations, rollups, deletions. adnek refuses to start without it. |
 | `ADNEK_CLICKHOUSE_READ_URL` | – (`ADNEK_CLICKHOUSE_URL`) | no | A read-only ClickHouse user for the analytics queries of REST, MCP, reports and exports ([Read-only ClickHouse user](#read-only-clickhouse-user)). The compose files set it. |
+| `ADNEK_CLICKHOUSE_REQUIRE_ROW_POLICIES` | `false` | recommended (production) | `true`: the api and mcp roles refuse to start unless the read user's [row policies](#row-policies) are in place (needs `ADNEK_CLICKHOUSE_READ_URL`). `false`: they start with a warning and tenant isolation rests on adnek's own query filters. The production compose file sets `true`. |
 | `ADNEK_NATS_URL` | – | when collector and worker run in separate processes | External NATS JetStream. Empty = embedded NATS (only when collector and worker share one process). |
 | `ADNEK_NATS_DATA_DIR` | `./data/nats` | no | Store of the embedded NATS server (the only runtime disk state). |
 | `ADNEK_NATS_REPLICAS` | `1` | no | JetStream stream replicas on an external NATS cluster (3 for HA). |
@@ -42,6 +43,8 @@ non-secret variables go under `config` and secrets under `secrets` (see [`values
 | `ADNEK_INGEST_BATCH_SIZE` | `5000` | no | Events per ClickHouse insert (worker). |
 | `ADNEK_INGEST_FLUSH_INTERVAL` | `1s` | no | Longest wait before a partial batch is inserted. |
 | `ADNEK_QUERY_TIMEOUT` | `30s` | no | Upper bound of one analytics query. |
+| `ADNEK_MCP_QUERY_TIMEOUT` | `20s` | no | Upper bound of each ClickHouse query of an MCP tool call (`max_execution_time`, never above `ADNEK_QUERY_TIMEOUT`); `0` = `ADNEK_QUERY_TIMEOUT` ([limits per query](api-and-mcp.md#mcp-connect-claude-chatgpt-and-other-ai-clients)). |
+| `ADNEK_MCP_MAX_BYTES_PER_QUERY` | `10737418240` (10 GiB) | no | Uncompressed bytes each ClickHouse query of an MCP tool call may read (`max_bytes_to_read`); `0` = no bound. |
 | `ADNEK_SITE_REFRESH_INTERVAL` | `30s` | no | How often collector and worker reload the list of websites and apps. |
 | `ADNEK_MIGRATE_ON_START` | `true` | no | Run Postgres and ClickHouse migrations at start (the Helm chart sets `false` and uses a hook Job). |
 | `ADNEK_SHUTDOWN_TIMEOUT` | `20s` | no | Graceful drain time for HTTP requests and batches. |
@@ -117,7 +120,8 @@ that does little else.
 With `ADNEK_CLICKHOUSE_READ_URL` the analytics queries (REST, MCP, reports, exports, realtime) run as a ClickHouse user
 that can only read the adnek database, under limits it cannot lift; the user of `ADNEK_CLICKHOUSE_URL` keeps inserts,
 migrations, rollups and deletions. A bug or a crafted query in the read path then cannot write, drop tables or run
-unbounded. adnek checks the read user in `/readyz` (`clickhouse-read`).
+unbounded. adnek checks the read user in `/readyz` (`clickhouse-read`). Its [row policies](#row-policies) also limit
+it to the organization each query names.
 
 **Docker Compose** sets it up by default: [`deploy/compose/clickhouse-reader.xml`](../deploy/compose/clickhouse-reader.xml)
 is mounted into ClickHouse's `users.d` and creates `adnek_reader` with the password `ADNEK_DB_READER_PASSWORD` (falls
@@ -142,6 +146,73 @@ With the Altinity operator, the same goes into the `ClickHouseInstallation` unde
 `users` (the keys of `clickhouse-reader.xml`). `max_concurrent_queries_for_user` counts every adnek pod together; keep
 it above `ADNEK_QUERY_CONCURRENCY_TOTAL` × the number of api/mcp pods, or ClickHouse answers some queries with an error
 instead of adnek with `429`.
+
+## Row policies
+
+Every analytics query adnek compiles filters on the organization (`org_id`), the websites and apps it may read, and an
+embed token's subject. ClickHouse row policies on the read user enforce the same in the database, as a second line of
+defense: a bug that drops one of these filters from a query still cannot read another organization's rows.
+
+adnek sends the tenant of each query as custom settings: `SQL_adnek_org`, `SQL_adnek_sites` (the authorized websites
+and apps of report, funnel, path, retention, experiment and property-key queries; empty: every one of the
+organization), and for embed tokens `SQL_adnek_subject_key` (the trusted property) and `SQL_adnek_subject`. The
+policies show the read user only matching rows; a query without `SQL_adnek_org` reads nothing, and adnek refuses to
+send one (it would report no data instead of failing). With a subject, no event carrying another subject's value is
+visible (events without the property stay: the visits of the subject's actions include them), and tables that cannot
+carry a subject show nothing but visit rows. The user of `ADNEK_CLICKHOUSE_URL` has no policies: inserts, migrations,
+rollups, deletions, retention and the data export are unaffected. ClickHouse lets users without a policy read all
+rows (`access_control_improvements.users_without_row_policies_can_read_rows`, `true` by default); keep it that way.
+
+The policies guard against mistakes in adnek's SQL. They do not guard against someone who controls the adnek process
+or knows the read user's password, who can name any organization; give BI tools [users of their own](bi-tools.md#direct-read-only-clickhouse-access).
+
+**At start** the api and mcp roles check the read user against the table `row_policy_probe` (one row of no
+organization) and log the result:
+
+| Found | Behaviour |
+|---|---|
+| Policies in place, settings accepted | `clickhouse row policies are active for the read user` (info) |
+| No `ADNEK_CLICKHOUSE_READ_URL`, no policies, or ClickHouse refuses custom settings | warning `clickhouse row policies are not in place` with the reason; adnek runs on its own filters. With `ADNEK_CLICKHOUSE_REQUIRE_ROW_POLICIES=true` the start fails instead |
+| Policies in place, but ClickHouse refuses custom settings or the policies hide rows of the named organization | the start fails: the read user could read nothing adnek can use |
+
+Custom settings need the prefix `SQL_` in the server's `custom_settings_prefixes`. The official image's
+`config.xml` sets it; a server configuration of your own needs `<custom_settings_prefixes>SQL_</custom_settings_prefixes>`
+in a `config.d` file. The production compose file sets `ADNEK_CLICKHOUSE_REQUIRE_ROW_POLICIES=true`; set it wherever the
+policies are in place, so a lost policy stops adnek instead of going unnoticed.
+
+**Docker Compose**: [`deploy/compose/clickhouse-reader.xml`](../deploy/compose/clickhouse-reader.xml) defines the
+policies next to the user. Existing installs: update adnek first, then restart ClickHouse so it reads the new file
+(`dc restart clickhouse`; a running container keeps the old file). In that order no report runs against policies
+adnek does not know yet, which would show no data.
+
+**Helm, the ClickHouse operator or a managed service**: create them with an administrator account, after the read
+user (the same expressions as in `clickhouse-reader.xml`):
+
+```sql
+CREATE ROW POLICY adnek_tenant ON adnek.events FOR SELECT USING
+  org_id = toUInt32OrZero(getSettingOrDefault('SQL_adnek_org', ''))
+  AND (getSettingOrDefault('SQL_adnek_sites', '') = ''
+    OR has(arrayMap(x -> toUInt32OrZero(x), splitByChar(',', getSettingOrDefault('SQL_adnek_sites', ''))), site_id))
+  AND (getSettingOrDefault('SQL_adnek_subject_key', '') = ''
+    OR props[getSettingOrDefault('SQL_adnek_subject_key', '')] IN (getSettingOrDefault('SQL_adnek_subject', ''), ''))
+  TO adnek_reader;
+CREATE ROW POLICY adnek_tenant ON adnek.visits, adnek.sessions FOR SELECT USING
+  org_id = toUInt32OrZero(getSettingOrDefault('SQL_adnek_org', ''))
+  AND (getSettingOrDefault('SQL_adnek_sites', '') = ''
+    OR has(arrayMap(x -> toUInt32OrZero(x), splitByChar(',', getSettingOrDefault('SQL_adnek_sites', ''))), site_id))
+  TO adnek_reader;
+CREATE ROW POLICY adnek_tenant ON adnek.app_exception_stacks, adnek.bot_hits, adnek.ecommerce_items, adnek.event_days,
+    adnek.heatmaps, adnek.recording_chunks, adnek.rollup_days, adnek.rollup_state, adnek.row_policy_probe FOR SELECT USING
+  org_id = toUInt32OrZero(getSettingOrDefault('SQL_adnek_org', ''))
+  AND (getSettingOrDefault('SQL_adnek_sites', '') = ''
+    OR has(arrayMap(x -> toUInt32OrZero(x), splitByChar(',', getSettingOrDefault('SQL_adnek_sites', ''))), site_id))
+  AND getSettingOrDefault('SQL_adnek_subject_key', '') = ''
+  TO adnek_reader;
+```
+
+Then restart the api and mcp pods; the start log names the result. A release that adds a table with an `org_id`
+names its policy in the changelog. To take the policies away, drop them (`DROP ROW POLICY adnek_tenant ON …`) or
+remove the `<databases>` block of the file, and unset `ADNEK_CLICKHOUSE_REQUIRE_ROW_POLICIES`.
 
 ## Without a secret key
 

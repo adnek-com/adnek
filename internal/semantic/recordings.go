@@ -55,6 +55,7 @@ LIMIT ?`
 
 // Recordings returns one page of a site's recordings that started in the range and whose visits match the filters.
 func (v *VisitLog) Recordings(ctx context.Context, orgID, siteID uint32, q RecordingsQuery) (*RecordingList, error) {
+	ctx = scoped(ctx, orgID, nil, nil) // row policies (tenant.go)
 	limit := q.Limit
 	if limit == 0 {
 		limit = visitsDefaultLimit
@@ -109,6 +110,7 @@ func (v *VisitLog) Recordings(ctx context.Context, orgID, siteID uint32, q Recor
 // Recording returns one recording with its visit (ErrVisitNotFound for unknown or foreign ids) and the stored
 // visitor id (for the caller's audit pseudonym).
 func (v *VisitLog) Recording(ctx context.Context, orgID, siteID uint32, id string) (*Recording, uint64, error) {
+	ctx = scoped(ctx, orgID, nil, nil) // row policies (tenant.go)
 	rid, err := uuid.Parse(id)
 	if err != nil {
 		return nil, 0, ErrVisitNotFound
