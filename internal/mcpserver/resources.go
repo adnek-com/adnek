@@ -60,8 +60,9 @@ func fixedURI(uri string) func(string) (json.RawMessage, bool) {
 
 // siteStateArgs maps adnek://sites/{id}/state to {"site_id": id}.
 func siteStateArgs(uri string) (json.RawMessage, bool) {
-	rest, ok := strings.CutPrefix(uri, "adnek://sites/")
-	if rest, ok = strings.CutSuffix(rest, "/state"); !ok {
+	rest, ok1 := strings.CutPrefix(uri, "adnek://sites/")
+	rest, ok2 := strings.CutSuffix(rest, "/state")
+	if !ok1 || !ok2 {
 		return nil, false
 	}
 	id, err := strconv.ParseUint(rest, 10, 32)

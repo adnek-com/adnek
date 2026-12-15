@@ -184,7 +184,16 @@ func TestResources(t *testing.T) {
 	}
 }
 
-// TestResourcesReadonlyAndStdio: /mcp/readonly and stdio serve the resources too (all are reads).
+func TestSiteStateArgs(t *testing.T) {
+	for uri, want := range map[string]string{"adnek://sites/7/state": `{"site_id":7}`, "adnek://sites/0/state": "",
+		"adnek://sites/x/state": "", "7/state": "", "other://sites/7/state": "", "adnek://sites/7/state/x": ""} {
+		if got, _ := siteStateArgs(uri); string(got) != want {
+			t.Errorf("%s: %s, want %q", uri, got, want)
+		}
+	}
+}
+
+// TestResourcesReadonlyAndStdio:/mcp/readonly and stdio serve the resources too (all are reads).
 func TestResourcesReadonlyAndStdio(t *testing.T) {
 	o := resourceOptions(&auditSink{})
 	srv := httptest.NewServer(ReadOnlyHandler(o))
