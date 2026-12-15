@@ -4,8 +4,8 @@ Run adnek as a Docker Compose resource on [Coolify](https://coolify.io) v4. Cool
 terminates TLS and gets the certificates; the stack is adnek (all roles in one process), PostgreSQL and ClickHouse,
 from [`deploy/coolify/docker-compose.yml`](../../deploy/coolify/docker-compose.yml). Coolify generates the secrets.
 
-This guide is for adnek **0.0.1** and Coolify **v4.7** (older v4 releases name some pages differently).
-[What has been verified](#what-has-been-verified) says what was run and what is documented only.
+This guide is for the `develop` channel of adnek and Coolify **v4.7** (older v4 releases name some pages
+differently). It was run end to end on a real Coolify 4.7.10 server: [What has been verified](#what-has-been-verified).
 
 > **Names used in this guide:** admin host `analytics.example.com` (UI, API, MCP; you sign in here), website
 > `www.example.org`, its first-party tracking host `analytics.example.org`. Replace them with your own.
@@ -29,12 +29,15 @@ tracking host is added as a domain in Coolify** (step 4) and the resource is red
 
 ## 1. Create the resource
 
-1. In your project, **+ New** › **Docker Compose Empty**.
-2. Paste the content of [`deploy/coolify/docker-compose.yml`](../../deploy/coolify/docker-compose.yml) (from the
-   `v0.0.1` tag) and save.
+1. Optional but recommended: give adnek its own Docker network. **Servers** › your server › **Destinations** ›
+   **+ Add**, name `adnek`. Only adnek's containers and Coolify's proxy join it.
+2. In your project, **+ New** › **Public Repository**: `https://github.com/adnek-com/adnek`, branch `develop`, build
+   pack **Docker Compose**, base directory `/deploy/coolify`, compose file `/docker-compose.yml`, destination `adnek`.
+   Coolify reads the compose file from the repository at every deploy, so fixes to it arrive with the next
+   **Redeploy**.
 
-Alternatively deploy from Git: **+ New** › **Public Repository**, `https://github.com/adnek-com/adnek`, branch or tag
-`v0.0.1`, build pack **Docker Compose**, base directory `/deploy/coolify`, compose file `/docker-compose.yml`.
+   Alternative: **+ New** › **Docker Compose Empty** and paste
+   [`deploy/coolify/docker-compose.yml`](../../deploy/coolify/docker-compose.yml). You then update that copy yourself.
 
 Coolify shows three components: `adnek`, `postgres` and `clickhouse`. adnek downloads the DB-IP City Lite location
 database itself, in the background.
@@ -54,19 +57,26 @@ Open **Environment Variables**. Coolify generated these on save and keeps them a
 
 | Variable | Generated value | Used as |
 |---|---|---|
-| `SERVICE_HEX_64_DB` | 64 hex characters (32 random bytes) | Postgres and ClickHouse password |
+| `SERVICE_HEX_64_DB` | 64 hex characters (32 random bytes) | Postgres and ClickHouse password of the `adnek` user |
+| `SERVICE_HEX_64_READER` | 64 hex characters | Password of the read-only ClickHouse user `adnek_reader` |
 | `SERVICE_REALBASE64_32_SECRET` | base64 of 32 random bytes | `ADNEK_SECRET_KEY` |
+| `SERVICE_PASSWORD_64_ADMIN` | 64-character password | Password of the first administrator (step 4) |
 | `SERVICE_URL_ADNEK` | `https://` + first domain of `adnek` | `ADNEK_BASE_URL` |
 
 **Copy `SERVICE_REALBASE64_32_SECRET` into your password manager now.** It encrypts 2FA secrets and passkeys;
-database backups are useless for those without it. Never change it or `SERVICE_HEX_64_DB` after the first deploy (the
-databases keep the old password; for the key see [Rotating the secret key](../configuration.md#rotating-the-secret-key)).
+database backups are useless for those without it. Never change it, `SERVICE_HEX_64_DB` or `SERVICE_HEX_64_READER`
+after the first deploy (the databases keep the old passwords; for the key see
+[Rotating the secret key](../configuration.md#rotating-the-secret-key)).
 
-Optional variables (leave empty to keep the default):
+**Before the first deploy**, add `ADNEK_ADMIN_EMAIL` with your email address: adnek then creates the first
+administrator itself (step 4). Optional variables (leave empty to keep the default):
 
 | Variable | Default | Notes |
 |---|---|---|
-| `ADNEK_VERSION` | `0.0.1` | Image tag `ghcr.io/adnek-com/adnek:<version>`. Change it to upgrade. |
+| `ADNEK_ADMIN_EMAIL` | empty | Email of the first administrator, created at the first start while no user exists. Its password is `SERVICE_PASSWORD_64_ADMIN`. |
+| `ADNEK_ADMIN_ORG` | `Default` | Name of the organization created with that administrator. |
+| `ADNEK_VERSION` | `develop` | Image tag `ghcr.io/adnek-com/adnek:<tag>`. `develop` follows the develop branch: **Redeploy** pulls the newest build. Pin a release tag for production once one exists. |
+| `ADNEK_MEMORY_LIMIT`, `POSTGRES_MEMORY_LIMIT`, `CLICKHOUSE_MEMORY_LIMIT` | `1g`, `512m`, `3g` | Memory limit per container. adnek sizes its Go heap from its limit. |
 | `ADNEK_PUBLIC_IPS` | empty | The server's public IPv4/IPv6, comma separated: Settings shows them as the DNS target of tracking hosts and the check verifies them. |
 | `ADNEK_SMTP_URL`, `ADNEK_SMTP_PASSWORD`, `ADNEK_MAIL_FROM` | empty | Mail for invitations, password resets, alerts and scheduled reports: `smtp://user@host:587` or `smtps://user@host:465`. |
 | `ADNEK_STRICT_HOSTS` | `false` | `true`: 404 for every host name that is neither the admin host nor a configured tracking host. |
@@ -83,16 +93,20 @@ Click **Deploy**. The first start pulls the images, creates the databases, runs 
 which downloads the GeoIP database in the background; then `adnek`, `postgres` and `clickhouse` report healthy and
 the proxy gets the certificate.
 
-While no user exists, adnek logs a one-time setup URL. Open the **Logs** of the `adnek` component and look for
-`no user exists yet`; the `setup_url` field holds `https://analytics.example.com/setup?token=…`. Open it: a wizard
-creates your administrator account, the organization and the first website. The URL is single use, a new one is logged
-at every start, and all of them stop working once a user exists.
+With `ADNEK_ADMIN_EMAIL` set, sign in at `https://analytics.example.com` with that email and the value of
+`SERVICE_PASSWORD_64_ADMIN` (**Environment Variables**, click the eye icon). Then change the password under your
+account, add a second factor, and create your first website under **Settings › Websites & apps**. adnek creates the
+administrator only while no user exists; later deploys leave accounts alone.
 
-Alternatively, on the server via SSH (the adnek image has no shell, so Coolify's terminal cannot open it):
+Without `ADNEK_ADMIN_EMAIL`, adnek logs a one-time setup URL instead (`no user exists yet`, field `setup_url`).
+Coolify hides tokens in its log viewer, so the URL shows as `…/setup?token=<REDACTED>` there; read it on the server
+(`docker logs <adnek container> 2>&1 | grep setup_url`), or set `ADNEK_ADMIN_EMAIL` and **Redeploy**.
+
+Or, on the server via SSH (the adnek image has no shell, so Coolify's terminal cannot open it):
 
 ```sh
-docker ps --format '{{.Names}}' | grep '^adnek-'        # adnek-<resource id>
-docker exec adnek-<resource id> /adnek bootstrap --admin-email you@example.com \
+a=$(docker ps --filter 'name=^adnek-<resource id>' --format '{{.Names}}')   # adnek-<resource id>-<timestamp>
+docker exec "$a" /adnek bootstrap --admin-email you@example.com \
   --org "My Org" --site "My Site" --domain example.org --timezone Europe/Berlin
 ```
 
@@ -125,7 +139,8 @@ only the collector on `analytics.example.org`; the UI stays on the admin host.
 ## Updates
 
 Read the release notes in the [CHANGELOG](../../CHANGELOG.md) (before 1.0 any release may break things) and take a
-[backup](#backups). Then set `ADNEK_VERSION` to the new version and **Redeploy**. adnek runs the database migrations
+[backup](#backups). On the `develop` channel, **Redeploy** pulls the newest build and the newest compose file; with a
+pinned release, set `ADNEK_VERSION` to the new version first. adnek runs the database migrations
 when it starts and reports healthy only when they are done; the health check allows 10 minutes for a long migration,
 so do not restart it in between. If the release notes mention changes to the compose file, update it via
 **Edit Compose File** first. Migrations are forward-only: going back means restoring the backup.
@@ -134,12 +149,13 @@ so do not restart it in between. If the release notes mention changes to the com
 
 Coolify can schedule backups of the `postgres` component itself (its **Backups** tab, optionally to S3), but not of
 ClickHouse, which holds all events. The commands below back up both; run them on the server via SSH or from cron.
-Coolify names the containers `<component>-<resource id>`; the resource id is the random string in the resource's
-URL and in `docker ps`:
+Coolify 4.7 names the containers `<component>-<resource id>-<deploy timestamp>`; the resource id is the random string
+in the resource's URL. The first lines look the current names up:
 
 ```sh
 id=<resource id>
-pg=postgres-$id; ch=clickhouse-$id
+pg=$(docker ps --filter "name=^postgres-$id" --format '{{.Names}}')
+ch=$(docker ps --filter "name=^clickhouse-$id" --format '{{.Names}}')
 d=$(date +%F)
 docker exec "$pg" pg_dump -U adnek -d adnek -Fc > adnek-pg-$d.dump
 docker exec "$ch" sh -c "clickhouse-client --user adnek --password \"\$CLICKHOUSE_PASSWORD\" --query \"BACKUP DATABASE adnek TO File('adnek-ch-$d.zip')\""
@@ -152,7 +168,8 @@ Copy the files off the server, and keep `SERVICE_REALBASE64_32_SECRET` separatel
 Restore (with the same `id`, `pg` and `ch`):
 
 ```sh
-docker stop adnek-$id                # nothing may write while the databases are replaced
+a=$(docker ps --filter "name=^adnek-$id" --format '{{.Names}}')
+docker stop "$a"                     # nothing may write while the databases are replaced
 docker cp adnek-ch-2026-12-10.zip "$ch:/var/lib/clickhouse/backups/"
 docker exec "$ch" chown clickhouse:clickhouse /var/lib/clickhouse/backups/adnek-ch-2026-12-10.zip
 docker exec "$ch" sh -c "clickhouse-client --user adnek --password \"\$CLICKHOUSE_PASSWORD\" --multiquery --query \"DROP DATABASE IF EXISTS adnek SYNC; RESTORE DATABASE adnek FROM File('adnek-ch-2026-12-10.zip')\""
@@ -161,14 +178,14 @@ docker exec "$pg" createdb -U adnek adnek
 docker exec -i "$pg" pg_restore -U adnek -d adnek --no-owner < adnek-pg-2026-12-10.dump
 ```
 
-Then start adnek again (`docker start adnek-$id`, or **Restart** in Coolify). Test a restore now and then; more on backups (S3, incremental):
+Then start adnek again (`docker start "$a"`, or **Restart** in Coolify). Test a restore now and then; more on backups (S3, incremental):
 [Upgrading and backup](../upgrading-and-backup.md#backups-and-restore).
 
 ## Logs and metrics
 
 The **Logs** page shows each component's output (adnek logs JSON lines). The Prometheus endpoint `/metrics` is on
 port 9090 inside the Docker network and is not routed by the proxy; never add a public domain for it. A quick look
-from the server: `docker exec postgres-$id wget -qO- http://adnek:9090/metrics | grep adnek_collector_events_total`.
+from the server: `docker exec "$pg" wget -qO- http://adnek:9090/metrics | grep adnek_collector_events_total`.
 For Prometheus, run it in the same Docker network. What to monitor: [Operations](../operations.md#monitoring).
 
 ## Troubleshooting
@@ -195,6 +212,11 @@ For Prometheus, run it in the same Docker network. What to monitor: [Operations]
   with its volumes deletes all data.
 - ClickHouse writes backups to its default backup path (`/var/lib/clickhouse/backups/`, inside its volume); no extra
   configuration file is needed.
+- Analytics queries run as the read-only ClickHouse user `adnek_reader`, whose row policies keep organizations apart
+  in the database itself ([Row policies](../configuration.md#row-policies)). Coolify writes its definition from the
+  compose file's `content` block; adnek refuses to start without it (`ADNEK_CLICKHOUSE_REQUIRE_ROW_POLICIES`).
+- Memory limits per container are set (see the variables in step 3); the server needs their sum plus about 1 GB for
+  Coolify.
 
 ## What is not covered
 

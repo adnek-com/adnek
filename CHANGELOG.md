@@ -568,6 +568,18 @@ breaking changes; they are listed under **Changed** or **Removed** with what to 
 
 ### Changed
 
+- **Coolify** ([docs/install/coolify.md](docs/install/coolify.md)), verified on a real Coolify 4.7.10 server:
+  - Analytics queries run as the read-only ClickHouse user with row policies; Coolify writes its definition from the
+    compose file (`SERVICE_HEX_64_READER`), and adnek refuses to start without the policies.
+  - First administrator without a shell: set `ADNEK_ADMIN_EMAIL`, sign in with the generated
+    `SERVICE_PASSWORD_64_ADMIN`. Coolify hides tokens in its log viewer, so the logged setup URL is not usable there.
+  - The image defaults to the `develop` channel with `pull_policy: always`: **Redeploy** pulls the newest build.
+  - Memory limits per container (`ADNEK_MEMORY_LIMIT`, `POSTGRES_MEMORY_LIMIT`, `CLICKHOUSE_MEMORY_LIMIT`).
+  - Backup commands find Coolify 4.7's timestamped container names; the guide recommends Git-based deploys and an
+    own Docker network (Destination).
+  - **Upgrade note:** an existing Coolify resource gets `SERVICE_HEX_64_READER` and `SERVICE_PASSWORD_64_ADMIN` on the
+    next save or deploy; ClickHouse restarts once to load the reader user.
+- `ADNEK_ADMIN_PASSWORD` without `ADNEK_ADMIN_EMAIL` is ignored instead of stopping the start.
 - **Deleting a website, app or group in the web UI moves it to the trash**, like `delete_site` over MCP
   ([docs/api-and-mcp.md](docs/api-and-mcp.md#data-collection-over-mcp)): tracking stops at once (events are dropped
   with reason `site_deleted`), and owners and admins restore it within 30 days under Settings › Organization › General.

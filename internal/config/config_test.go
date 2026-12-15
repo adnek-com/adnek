@@ -62,6 +62,12 @@ func TestIAMConfig(t *testing.T) {
 		t.Errorf("ADNEK_SECRET_KEY_PREVIOUS_UNTIL: %v %v", c.SecretKeyPreviousUntil, err)
 	}
 	t.Setenv("ADNEK_SECRET_KEY_PREVIOUS_UNTIL", "")
+	// Coolify always generates an admin password; without an email it is ignored, not an error.
+	t.Setenv("ADNEK_ADMIN_PASSWORD", "generated-but-unused")
+	if c, err := Load(); err != nil || c.AdminEmail != "" {
+		t.Errorf("ADNEK_ADMIN_PASSWORD without ADNEK_ADMIN_EMAIL: %v", err)
+	}
+	t.Setenv("ADNEK_ADMIN_PASSWORD", "")
 	if rp, origins := c.Passkey(); rp != "analytics.example.com" || !slices.Equal(origins, []string{"https://analytics.example.com:8443"}) {
 		t.Errorf("Passkey() = %q %q", rp, origins)
 	}

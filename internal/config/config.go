@@ -349,8 +349,10 @@ func (c Config) Validate() error {
 	if c.SMTPURL != "" && c.MailFrom == "" {
 		errs = append(errs, errors.New("ADNEK_MAIL_FROM is required with ADNEK_SMTP_URL"))
 	}
-	if (c.AdminEmail == "") != (c.AdminPassword == "") {
-		errs = append(errs, errors.New("ADNEK_ADMIN_EMAIL and ADNEK_ADMIN_PASSWORD (or ADNEK_ADMIN_PASSWORD_FILE) go together"))
+	// A password without an email is ignored: Coolify always generates one (SERVICE_PASSWORD_64_ADMIN) while the
+	// email stays optional.
+	if c.AdminEmail != "" && c.AdminPassword == "" {
+		errs = append(errs, errors.New("ADNEK_ADMIN_EMAIL needs ADNEK_ADMIN_PASSWORD (or ADNEK_ADMIN_PASSWORD_FILE)"))
 	}
 	if c.BootstrapSiteDomain == "" && (c.BootstrapSiteName != "" || c.BootstrapSiteTrackingHost != "" ||
 		len(c.BootstrapSiteAllowedHosts) > 0 || c.BootstrapSiteTimezone != "" || c.BootstrapSiteCurrency != "") {
