@@ -170,21 +170,91 @@ func TestEmbedVerify(t *testing.T) {
 		profiles[7], revoked, cur = p, false, minter
 	}
 
-	// Key rotation: after ADNEK_SECRET_KEY changes, tokens of the previous key verify until PreviousUntil only.
-	rotated := *e
-	rotated.Key, rotated.PreviousKey, rotated.PreviousUntil = []byte("new"), key, now.Add(time.Minute)
+	// Key rotation: after ADNEK_SECRET_KEY changes, tokens of the previous key verify only if they were issued before the
+	// rotation (PreviousIssuedBefore: when the current key was first seen), so a restart never reopens the window.
+	rotated := &EmbedAuth{Profiles: e.Profiles, Tokens: e.Tokens, Now: e.Now}
+	rotated.Key, rotated.PreviousKey, rotated.PreviousIssuedBefore = []byte("new"), key, now.Add(time.Second)
 	if _, err := rotated.Verify(t.Context(), tok); err != nil {
-		t.Errorf("previous key within its window: %v", err)
+		t.Errorf("previous key, issued before the rotation: %v", err)
 	}
 	newTok, _, _ := MintEmbed([]byte("new"), p, 10, "c-42", now)
 	if _, err := rotated.Verify(t.Context(), newTok); err != nil {
 		t.Errorf("new key: %v", err)
 	}
-	rotated.PreviousUntil = now
+	rotated.PreviousIssuedBefore = time.Unix(now.Unix(), 0) // iat has whole seconds
 	if _, err := rotated.Verify(t.Context(), tok); !errors.Is(err, ErrUnauthenticated) {
-		t.Errorf("previous key after its window: %v", err)
+		t.Errorf("previous key, issued at or after the rotation: %v", err)
 	}
 	if _, err := e.Verify(t.Context(), newTok); !errors.Is(err, ErrUnauthenticated) {
 		t.Errorf("new key on a replica without it: %v", err)
+	}
+}
+
+// TestEmbedLifetimeBound: a token that claims to live longer than EmbedMaxTTL is refused, whatever key signed it, so a
+// previous key bounds every token it signed before a rotation to an hour after it.
+func TestEmbedLifetimeBound(t *testing.T) {
+	key, now := []byte("k"), time.Now()
+	p := validProfile()
+	_ = p.Validate()
+	p.TTLMinutes = EmbedMaxTTL
+	if tok, _, _ := MintEmbed(key, p, 10, "c-42", now); !parses(key, tok, now) {
+		t.Error("a token of the longest lifetime is refused")
+	}
+	p.TTLMinutes = EmbedMaxTTL + 1 // a profile cannot have it (Validate): an old key's forged or buggy token
+	if tok, _, _ := MintEmbed(key, p, 10, "c-42", now); parses(key, tok, now) {
+		t.Error("a token living longer than EmbedMaxTTL verifies")
+	}
+}
+
+func parses(key []byte, tok string, now time.Time) bool {
+	_, err := ParseEmbed(key, tok, now)
+	return err == nil
+}
+
+// TestEmbedVerifyNarrowing: the minting token's own MCP restrictions (data classes, longest period, toolsets) narrow
+// its embed tokens; sites in the trash drop out of a token, and a token left without a site is refused with a reason.
+// A use is recorded at most once a minute per profile.
+func TestEmbedVerifyNarrowing(t *testing.T) {
+	key, now := []byte("k"), time.Now()
+	p := validProfile()
+	p.Classes = []string{"commerce"}
+	_ = p.Validate()
+	profiles := profileMap{7: p}
+	minter := authz.Principal{Kind: authz.KindServiceAccount, ServiceAccountID: 3, OrgID: 1,
+		Cred: authz.Credential{Type: authz.CredServiceToken, ID: 10, Scopes: []authz.Permission{authz.EmbedMint},
+			Restrictions: authz.Restrictions{DenyClasses: []string{"commerce"}, MaxRangeDays: 30, Toolsets: []string{"reporting"}}},
+		Grants:   authz.Grants{Orgs: map[uint32]authz.Membership{1: {Role: authz.RoleAdmin}}},
+		Policies: map[uint32]authz.OrgPolicy{1: {MCPEnabled: true}}}
+	var used []int64
+	e := &EmbedAuth{Key: key, Profiles: profiles, Now: func() time.Time { return now },
+		Tokens: minterFunc(func(uint32, int64) (authz.Principal, error) { return minter, nil }),
+		Used:   func(_ context.Context, _ uint32, id int64) error { used = append(used, id); return nil }}
+	tok, _, _ := MintEmbed(key, p, 10, "c-42", now)
+	s, err := e.Verify(t.Context(), tok)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := s.Principal.Cred.Restrictions
+	if !slices.Contains(r.DenyClasses, "commerce") || r.MaxRangeDays != 30 || !slices.Equal(r.Toolsets, []string{"reporting"}) {
+		t.Errorf("restrictions %+v, want the minter's on top of the profile's", r)
+	}
+	if _, err := e.Verify(t.Context(), tok); err != nil || !slices.Equal(used, []int64{7}) {
+		t.Errorf("uses recorded %v (%v), want one per minute", used, err)
+	}
+	now = now.Add(time.Minute)
+	if _, err := e.Verify(t.Context(), tok); err != nil || !slices.Equal(used, []int64{7, 7}) {
+		t.Errorf("uses recorded %v (%v), want a second one a minute later", used, err)
+	}
+
+	q := p
+	q.Trashed = []uint32{1}
+	profiles[7] = q
+	if s, err := e.Verify(t.Context(), tok); err != nil || !slices.Equal(s.Principal.Cred.SiteIDs, []uint32{2}) {
+		t.Errorf("one site in the trash: %v %v, want the other", s.Principal.Cred.SiteIDs, err)
+	}
+	q.Trashed = []uint32{1, 2}
+	profiles[7] = q
+	if _, err := e.Verify(t.Context(), tok); !errors.Is(err, ErrEmbedNoSites) || !errors.Is(err, ErrUnauthenticated) {
+		t.Errorf("every site in the trash: %v", err)
 	}
 }

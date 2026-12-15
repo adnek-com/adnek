@@ -577,6 +577,14 @@ export function AiAccessPane() {
         </span>
       ),
     },
+    {
+      id: 'used',
+      header: t('Last used'),
+      kind: 'metric',
+      className: 'w-28 text-left font-normal text-fg',
+      value: (p) => p.last_used_at ?? '',
+      render: (p) => <RelTime iso={p.last_used_at} />,
+    },
   ]
 
   const evs = events.data?.pages.flatMap((p) => p.events) ?? []
@@ -785,7 +793,7 @@ export function AiAccessPane() {
             ]}
             listRow={{
               secondary: (p) => siteText(p.site_ids),
-              trailing: (p) => t('{count} minutes', { count: p.ttl_minutes }),
+              trailing: (p) => <RelTime iso={p.last_used_at} />,
             }}
             empty={
               <EmptyState title={t('No embed profiles yet')}>

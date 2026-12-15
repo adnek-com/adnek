@@ -782,16 +782,17 @@ customer id), on the server, whatever the model asks for.
    > address, so your customers' backend events never share a visit. Send `ip` and `ua` whenever the event belongs to a
    > visitor's request; without them it does not join the visitor's browser visit.
 
-   Events
-   stored before your adnek version accepted `srv_` properties only from backends may carry browser-sent ones: when you
-   save a profile whose property has events from before that upgrade, adnek warns you (`legacy_data: true` in the
-   answer). Filter on a key you start sending now, or make sure the older data came from your backend.
+   Events stored before your adnek version accepted `srv_` properties only from backends (or on the day after that
+   upgrade, while older servers may still have run) may carry browser-sent ones: when you save a profile whose property
+   has such events, adnek warns you (`legacy_data: "found"` in the answer); when it cannot check in time it warns too
+   (`legacy_data: "unknown"`). Filter on a key you start sending now, or make sure the older data came from your
+   backend.
 2. **Create an embed profile** (Settings › Security › AI access › *New embed profile*; owners and admins, with a fresh
    sign-in): a name, the websites and apps (1-100), the filter dimension (`props.srv_…` or `visit_props.srv_…`; anything
    else is refused), the tools (`query`, `get_timeseries`, `get_anomalies`; `compare` is `query` with `compare_from` and
    `compare_to`), the data classes (aggregates always, commerce data such as revenue and orders optionally; visitor data
    and error texts never), the token lifetime (default 15 minutes, at most 60) and the calls per minute per subject
-   (default 20). API: `GET` and `POST /api/v1/orgs/{org_id}/embed-profiles`, `PATCH …/{id}` (`ai:configure`; every change
+   (default 20). AI access lists each profile with its last use (to the minute). API: `GET` and `POST /api/v1/orgs/{org_id}/embed-profiles`, `PATCH …/{id}` (`ai:configure`; every change
    in a browser session with a fresh sign-in, except `{"enabled": false}`), audited as `embed_profile.created` and
    `embed_profile.changed`.
 3. **Create a service token with `embed:mint`** for your backend (Settings › Organization › Service accounts; the
@@ -865,16 +866,19 @@ On `/mcp/embed`:
   breakdown on the dimension in the arguments is added to it, never instead of it, so another subject's data stays out
   of reach. Visitor-level fields and the denied data classes are refused;
 - each subject has its own calls per minute; a call over it is refused with the time to wait;
-- the token acts with the rights of the service token that minted it, narrowed to the profile as it is at the time of
-  each call: disabling the profile, removing a tool, a class or a site from it, or revoking the minting token takes
+- the token acts with the rights of the service token that minted it, narrowed to that token's own MCP restrictions
+  (denied data classes, longest period, toolsets) and to the profile as it is at the time of each call: websites and
+  apps in the trash drop out (a token left without one is refused with `401` and the reason, minting answers `409`
+  `embed_profile_no_sites`); disabling the profile, removing a tool, a class or a site from it, or revoking the minting token takes
   effect on the next call. Turning MCP off for the organization stops embed tokens too;
 - every call writes `mcp.tool_called` with credential type `embed`, the minting token as credential, `embed_profile_id`
   and `embed_subject`, a keyed hash of the subject (never the subject).
 
 Embed tokens are signed with a key derived from `ADNEK_SECRET_KEY`; without it minting answers `503`
 ([configuration](configuration.md#without-a-secret-key)). When you rotate the key, keep the old one in
-`ADNEK_SECRET_KEY_PREVIOUS`: for an hour after each server starts, tokens signed with it still work, so open chat
-sessions continue (a token lives at most 60 minutes); after that only tokens of the new key do.
+`ADNEK_SECRET_KEY_PREVIOUS`: tokens signed with it before the rotation (when a server first ran with the new key, or
+`ADNEK_SECRET_KEY_PREVIOUS_UNTIL`) still work until they expire, so open chat sessions continue (a token lives at most
+60 minutes); restarts do not extend that ([rotating the secret key](configuration.md#rotating-the-secret-key)).
 
 ## Command-line client (`adnek` CLI)
 

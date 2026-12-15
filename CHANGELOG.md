@@ -83,8 +83,14 @@ breaking changes; they are listed under **Changed** or **Removed** with what to 
   comparison and anomaly baseline to the subject; disabling the profile or revoking the minting token stops its tokens
   at once. Audited as `embed_profile.created`, `embed_profile.changed`, `embed_token.minted` and `mcp.tool_called` with
   a keyed hash of the subject. Saving a profile whose `srv_` property has events from before this release (which a
-  browser may have sent) answers `legacy_data: true`, and the dialog warns. Embed tokens of the key in
-  `ADNEK_SECRET_KEY_PREVIOUS` keep working for an hour after a server starts, so chat sessions survive a key rotation.
+  browser may have sent; also from its first day, while older servers may still run) answers `legacy_data: "found"`, a
+  check that fails or times out `legacy_data: "unknown"`, and the dialog warns in both cases. AI access shows each
+  profile's last use. The minting token's own MCP restrictions (denied classes, longest period,
+  toolsets) narrow its embed tokens, and websites and apps in the trash drop out of them (all in the trash: minting
+  `409`, calls `401`). Embed tokens the key in
+  `ADNEK_SECRET_KEY_PREVIOUS` signed before the rotation keep working until they expire (at most 60 minutes), so chat
+  sessions survive a key rotation; the rotation time is when a server first ran with the new key (Postgres 00121, not
+  moved by restarts) or `ADNEK_SECRET_KEY_PREVIOUS_UNTIL`.
 - **MCP resources** ([docs/api-and-mcp.md](docs/api-and-mcp.md#mcp-connect-claude-chatgpt-and-other-ai-clients)):
   `adnek://org/state`, `adnek://sites/{id}/state` and `adnek://catalog` mirror `get_org_state`, `get_site_state` and
   `get_catalog`, with the same permissions, connection restrictions and `mcp.tool_called` entries (target type
@@ -908,6 +914,9 @@ breaking changes; they are listed under **Changed** or **Removed** with what to 
 For installations that follow `develop` (rolling builds); the migrations run on start or in the migration hook as
 usual, nothing to do by hand.
 
+- **Postgres 00121** (`embed_key_rotation_last_used`): adds the table `secret_keys` (when a server first ran with each
+  secret key, by a keyed fingerprint: the rotation time of embed tokens) and the nullable column
+  `embed_profiles.last_used_at`; no data is touched.
 - **Postgres 00120** (`ingest_service_account`): adds `service_accounts.ingest_tokens` with a unique index (one marked
   account per organization), marks the oldest *Server-side tracking* account that an approved `request_ingest_token`
   created in each organization, and gives it Site admin on the websites and apps of its unrevoked tokens. Its role

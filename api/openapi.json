@@ -3771,6 +3771,14 @@
             "format": "int64",
             "type": "integer"
           },
+          "last_used_at": {
+            "description": "Last call with one of its tokens (to the minute); null = never.",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "name": {
             "description": "Shown in AI access and the audit log.",
             "type": "string"
@@ -3823,7 +3831,8 @@
           "quota_per_min",
           "enabled",
           "created_at",
-          "updated_at"
+          "updated_at",
+          "last_used_at"
         ],
         "type": "object"
       },
@@ -10795,9 +10804,21 @@
             "format": "int64",
             "type": "integer"
           },
+          "last_used_at": {
+            "description": "Last call with one of its tokens (to the minute); null = never.",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "legacy_data": {
-            "description": "The filter property has events from before this adnek version accepted srv_ properties only with an ingest token, so some of those values may have been sent by browsers. Use a new key, or make sure that older data came from your backend. Checked when the sites or the filter dimension are saved.",
-            "type": "boolean"
+            "description": "found: the filter property has events from before this adnek version accepted srv_ properties only with an ingest token (and the first day after it, while older servers may still have run), so some of those values may have been sent by browsers. Use a new key, or make sure that older data came from your backend. unknown: the check failed or took too long, so there may be such events. Absent: none. Checked when the sites or the filter dimension are saved.",
+            "enum": [
+              "found",
+              "unknown"
+            ],
+            "type": "string"
           },
           "name": {
             "description": "Shown in AI access and the audit log.",
@@ -10851,7 +10872,8 @@
           "quota_per_min",
           "enabled",
           "created_at",
-          "updated_at"
+          "updated_at",
+          "last_used_at"
         ],
         "type": "object"
       },

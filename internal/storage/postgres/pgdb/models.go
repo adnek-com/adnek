@@ -198,6 +198,7 @@ type EmbedProfile struct {
 	CreatedBy       pgtype.Int8
 	CreatedAt       time.Time
 	UpdatedAt       time.Time
+	LastUsedAt      *time.Time
 }
 
 type ErrorGroup struct {
@@ -548,6 +549,11 @@ type ScheduledReport struct {
 	CreatedAt       time.Time
 	UpdatedAt       time.Time
 	Pdf             bool
+}
+
+type SecretKey struct {
+	Fingerprint string
+	FirstSeenAt time.Time
 }
 
 type Segment struct {

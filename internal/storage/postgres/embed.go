@@ -14,21 +14,26 @@ import (
 // Embed profiles (embed_profiles, migration 00116). The checks of iam.EmbedProfile.Validate are repeated as table
 // constraints, so no code path stores a profile with an untrusted dimension or the visitor class.
 
+// embedCols ends with the profile's sites in the trash or gone (iam.EmbedProfile.Trashed).
 const embedCols = `id, org_id, name, site_ids, filter_dimension, tools, classes, ttl_minutes, quota_per_min, enabled,
-	COALESCE(created_by, 0), created_at, updated_at`
+	COALESCE(created_by, 0), created_at, updated_at, last_used_at,
+	ARRAY(SELECT s FROM unnest(site_ids) AS s WHERE NOT EXISTS (SELECT 1 FROM sites WHERE sites.id = s AND sites.deleted_at IS NULL))`
 
 func scanEmbedProfile(row pgx.Row) (iam.EmbedProfile, error) {
 	var p iam.EmbedProfile
 	var org int32
-	var siteIDs []int32
+	var siteIDs, trashed []int32
 	err := row.Scan(&p.ID, &org, &p.Name, &siteIDs, &p.FilterDimension, &p.Tools, &p.Classes, &p.TTLMinutes, &p.QuotaPerMin,
-		&p.Enabled, &p.CreatedBy, &p.CreatedAt, &p.UpdatedAt)
+		&p.Enabled, &p.CreatedBy, &p.CreatedAt, &p.UpdatedAt, &p.LastUsedAt, &trashed)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return p, iam.ErrNotFound
 	}
 	p.OrgID = uint32(org)
 	for _, id := range siteIDs {
 		p.SiteIDs = append(p.SiteIDs, uint32(id))
+	}
+	for _, id := range trashed {
+		p.Trashed = append(p.Trashed, uint32(id))
 	}
 	return p, err
 }
@@ -107,5 +112,25 @@ func (db *DB) TrustedPropsSince(ctx context.Context) (time.Time, error) {
 	var at time.Time // goose's own table, outside row-level security
 	err := db.Pool.QueryRow(authz.WithTenant(ctx, authz.AllOrgs),
 		`SELECT min(tstamp)::timestamptz FROM goose_db_version WHERE version_id = 116 AND is_applied`).Scan(&at)
+	return at, err
+}
+
+// TouchEmbedProfile records a use of profile id of org (last_used_at), at most once a minute.
+func (db *DB) TouchEmbedProfile(ctx context.Context, orgID uint32, id int64) error {
+	oid, err := orgID32(orgID)
+	if err != nil {
+		return err
+	}
+	_, err = db.Pool.Exec(authz.WithTenant(ctx, orgID), `UPDATE embed_profiles SET last_used_at = now()
+WHERE org_id = $1 AND id = $2 AND (last_used_at IS NULL OR last_used_at < now() - interval '1 minute')`, oid, id)
+	return err
+}
+
+// KeyFirstSeen returns when a server first ran with the secret key of fingerprint (a keyed hash of it, 64 hex
+// characters), recording now if none did before: the rotation time of embed tokens (iam.EmbedAuth).
+func (db *DB) KeyFirstSeen(ctx context.Context, fingerprint string) (time.Time, error) {
+	var at time.Time // instance data, outside row-level security
+	err := db.Pool.QueryRow(authz.WithTenant(ctx, authz.AllOrgs), `INSERT INTO secret_keys (fingerprint) VALUES ($1)
+ON CONFLICT (fingerprint) DO UPDATE SET fingerprint = EXCLUDED.fingerprint RETURNING first_seen_at`, fingerprint).Scan(&at)
 	return at, err
 }

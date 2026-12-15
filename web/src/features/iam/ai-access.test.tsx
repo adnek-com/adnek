@@ -400,6 +400,7 @@ describe('Embed profiles', () => {
     enabled: true,
     created_at: '2026-12-01T00:00:00Z',
     updated_at: '2026-12-01T00:00:00Z',
+    last_used_at: null,
   }
   const seed = (profiles: api.EmbedProfile[]): [unknown[], unknown][] => [
     [['me'], { ...ME, orgs: [{ ...ORG, permissions: [...PERMS, 'ai:configure'] }] }],
@@ -413,9 +414,15 @@ describe('Embed profiles', () => {
     ],
   ]
 
-  it('lists the profiles with their filter dimension and access', async () => {
-    renderUI(<AiAccessPane />, seed([profile, { ...profile, id: 22, name: 'Old', enabled: false }]))
+  it('lists the profiles with their filter dimension, access and last use', async () => {
+    const used = new Date(Date.now() - 5 * 60_000).toISOString()
+    renderUI(
+      <AiAccessPane />,
+      seed([profile, { ...profile, id: 22, name: 'Old', enabled: false, last_used_at: used }]),
+    )
     expect(await screen.findByText('Portal')).toBeInTheDocument()
+    expect(screen.getByText('Never')).toBeInTheDocument()
+    expect(document.querySelector(`time[datetime="${used}"]`)).not.toBeNull()
     expect(screen.getAllByText('visit_props.srv_customer')).toHaveLength(2)
     expect(screen.getAllByText('Shop')).toHaveLength(2) // site names (list rows in jsdom)
     expect(screen.getByText('Disabled')).toBeInTheDocument()
@@ -456,7 +463,7 @@ describe('Embed profiles', () => {
   })
 
   it('warns after saving when the srv_ key has data from before the trusted rule', async () => {
-    vi.mocked(api.createEmbedProfile).mockResolvedValue({ ...profile, legacy_data: true })
+    vi.mocked(api.createEmbedProfile).mockResolvedValue({ ...profile, legacy_data: 'found' })
     renderUI(<AiAccessPane />, seed([]))
     const user = userEvent.setup()
     await user.click(await screen.findByRole('button', { name: 'New embed profile' }))
@@ -469,6 +476,20 @@ describe('Embed profiles', () => {
     expect(within(saved).getByText(/carry srv_customer from before/)).toBeInTheDocument()
     await user.click(within(saved).getByRole('button', { name: 'Done' }))
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+  })
+
+  it('warns after saving when the srv_ check could not run', async () => {
+    vi.mocked(api.createEmbedProfile).mockResolvedValue({ ...profile, legacy_data: 'unknown' })
+    renderUI(<AiAccessPane />, seed([]))
+    const user = userEvent.setup()
+    await user.click(await screen.findByRole('button', { name: 'New embed profile' }))
+    const dialog = await screen.findByRole('dialog', { name: 'New embed profile' })
+    await user.type(within(dialog).getByRole('textbox', { name: 'Name' }), 'Portal')
+    await user.click(within(dialog).getByRole('checkbox', { name: 'Shop' }))
+    await user.type(within(dialog).getByRole('textbox', { name: 'Property key' }), 'customer')
+    await user.click(within(dialog).getByRole('button', { name: 'Create profile' }))
+    const saved = await screen.findByRole('dialog', { name: 'Profile saved' })
+    expect(within(saved).getByText(/couldn’t check whether events/)).toBeInTheDocument()
   })
 
   it('disables a profile with exactly {enabled: false}', async () => {

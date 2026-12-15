@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"slices"
 	"testing"
+	"time"
 )
 
 func TestLoadRoles(t *testing.T) {
@@ -56,14 +57,20 @@ func TestIAMConfig(t *testing.T) {
 	if k, err := c.Key(); err != nil || len(k) != 32 || k[31] != 31 {
 		t.Fatalf("Key() = %v, %v", k, err)
 	}
+	t.Setenv("ADNEK_SECRET_KEY_PREVIOUS_UNTIL", "2026-12-15T10:00:00Z")
+	if c, err := Load(); err != nil || !c.SecretKeyPreviousUntil.Equal(time.Date(2026, 12, 15, 10, 0, 0, 0, time.UTC)) {
+		t.Errorf("ADNEK_SECRET_KEY_PREVIOUS_UNTIL: %v %v", c.SecretKeyPreviousUntil, err)
+	}
+	t.Setenv("ADNEK_SECRET_KEY_PREVIOUS_UNTIL", "")
 	if rp, origins := c.Passkey(); rp != "analytics.example.com" || !slices.Equal(origins, []string{"https://analytics.example.com:8443"}) {
 		t.Errorf("Passkey() = %q %q", rp, origins)
 	}
 	for name, env := range map[string][2]string{
-		"short key":     {"ADNEK_SECRET_KEY", "c2hvcnQ="},
-		"admin no pw":   {"ADNEK_ADMIN_EMAIL", "a@example.com"},
-		"smtp no from":  {"ADNEK_SMTP_URL", "smtp://localhost:25"},
-		"relative base": {"ADNEK_BASE_URL", "/x"},
+		"short key":        {"ADNEK_SECRET_KEY", "c2hvcnQ="},
+		"admin no pw":      {"ADNEK_ADMIN_EMAIL", "a@example.com"},
+		"smtp no from":     {"ADNEK_SMTP_URL", "smtp://localhost:25"},
+		"relative base":    {"ADNEK_BASE_URL", "/x"},
+		"rotation no time": {"ADNEK_SECRET_KEY_PREVIOUS_UNTIL", "tomorrow"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Setenv(env[0], env[1])

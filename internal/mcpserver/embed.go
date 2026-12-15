@@ -83,6 +83,8 @@ func embedVerifier(o Options) mcpauth.TokenVerifier {
 		}
 		s, err := o.Embed.Verify(ctx, tok)
 		switch {
+		case errors.Is(err, iam.ErrEmbedNoSites): // 401 with the reason: the app's backend has to change the profile
+			return nil, fmt.Errorf("%w: every website and app of this embed profile is in the trash", mcpauth.ErrInvalidToken)
 		case errors.Is(err, iam.ErrUnauthenticated):
 			return nil, mcpauth.ErrInvalidToken
 		case err != nil:

@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/hmac"
 	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -113,7 +114,7 @@ func mcpOptions(cfg config.Config, pg *postgres.DB, chread *clickhouse.DB, eng *
 		MaxQueryBytes: cfg.MCPMaxBytesPerQuery, QueryTimeout: cfg.MCPQueryTimeout,
 		// write tools (MCP concept §4.2, §6.7): the internal API they dispatch into, client_ref, approvals
 		API: writeAPI(cfg, pg, eng, cat, lim, id, reg, log, version, notifier), Writes: pg, Approvals: pg, ConfirmKey: confirmKey(cfg),
-		Embed: embedAuth(cfg, pg, id.svc), // /mcp/embed
+		Embed: embedAuth(cfg, pg, id.svc, log), // /mcp/embed
 	}, nil
 }
 
@@ -257,24 +258,45 @@ func deriveEmbedKey(key []byte) []byte {
 	return m.Sum(nil)
 }
 
-// embedAuth verifies the embed tokens of /mcp/embed: signed with embedKey, or for an hour after this process started
-// with the key derived from ADNEK_SECRET_KEY_PREVIOUS (tokens minted before a rotation live at most 60 minutes).
-func embedAuth(cfg config.Config, profiles iam.EmbedProfileStore, tokens iam.TokenResolver) *iam.EmbedAuth {
-	e := &iam.EmbedAuth{Key: embedKey(cfg), Profiles: profiles, Tokens: tokens}
-	if prev, err := cfg.PreviousKey(); err == nil && prev != nil {
-		e.PreviousKey, e.PreviousUntil = deriveEmbedKey(prev), time.Now().Add(iam.EmbedMaxTTL*time.Minute)
+// embedAuth verifies the embed tokens of /mcp/embed: signed with embedKey, or with the key derived from
+// ADNEK_SECRET_KEY_PREVIOUS if issued before the rotation: ADNEK_SECRET_KEY_PREVIOUS_UNTIL, else when a server first
+// ran with the current key (secret_keys, recorded on every start, so a restart does not reopen the window). Tokens live
+// at most 60 minutes. Without that time (Postgres unreachable) the previous key verifies nothing.
+func embedAuth(cfg config.Config, pg *postgres.DB, tokens iam.TokenResolver, log *slog.Logger) *iam.EmbedAuth {
+	e := &iam.EmbedAuth{Key: embedKey(cfg), Profiles: pg, Tokens: tokens, Used: pg.TouchEmbedProfile}
+	if e.Key == nil {
+		return e
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	m := hmac.New(sha256.New, e.Key) // a fingerprint of the key, never the key
+	m.Write([]byte("adnek embed key fingerprint"))
+	since, err := pg.KeyFirstSeen(ctx, hex.EncodeToString(m.Sum(nil)))
+	if err != nil {
+		log.Error("embed tokens: rotation time of ADNEK_SECRET_KEY unknown, tokens of ADNEK_SECRET_KEY_PREVIOUS are refused", "err", err)
+	}
+	if !cfg.SecretKeyPreviousUntil.IsZero() {
+		since, err = cfg.SecretKeyPreviousUntil, nil
+	}
+	if prev, perr := cfg.PreviousKey(); perr == nil && prev != nil && err == nil {
+		e.PreviousKey, e.PreviousIssuedBefore = deriveEmbedKey(prev), since
 	}
 	return e
 }
 
 // legacyServerProps reports whether the sites have events with the property key from before this database was
-// migrated to the release whose collector accepts srv_ properties only with an ingest token (api: embed profiles warn).
+// migrated to the release whose collector accepts srv_ properties only with an ingest token, or from the day after it:
+// during a rollout, collectors of the older release may still run against the migrated database (api: embed profiles
+// warn).
+// legacyRolloutGrace is how long after the migration older collectors may still have accepted browser srv_ properties.
+const legacyRolloutGrace = 24 * time.Hour
+
 func legacyServerProps(pg *postgres.DB, ch *clickhouse.DB) func(context.Context, uint32, []uint32, string) (bool, error) {
 	return func(ctx context.Context, orgID uint32, siteIDs []uint32, key string) (bool, error) {
 		since, err := pg.TrustedPropsSince(ctx)
 		if err != nil {
 			return false, err
 		}
-		return ch.HasPropBefore(ctx, orgID, siteIDs, key, since)
+		return ch.HasPropBefore(ctx, orgID, siteIDs, key, since.Add(legacyRolloutGrace))
 	}
 }

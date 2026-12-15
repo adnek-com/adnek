@@ -61,7 +61,8 @@ non-secret variables go under `config` and secrets under `secrets` (see [`values
 | `ADNEK_WEBHOOK_MAX_PER_HOUR` | `500` | no | Deliveries of one event webhook in any hour; `0` disables (see Abuse limits). |
 | `ADNEK_SECRET_KEY` | – | recommended | 32 random bytes, base64 (`openssl rand -base64 32`): key-encryption key for TOTP secrets, passkey state, SSO client secrets, notification channel URLs and webhook secrets, and the default key of user-id pseudonyms and visit links. Set it before the first event: without it user ids are dropped and several features are off ([Without a secret key](#without-a-secret-key)). |
 | `ADNEK_SECRET_KEY_FILE` | – | no | Read `ADNEK_SECRET_KEY` from this file (Docker/Kubernetes secrets). |
-| `ADNEK_SECRET_KEY_PREVIOUS` | – | no | During a key rotation: the old key. It only opens secrets sealed with it, until `adnek secrets rotate` has re-sealed them. `ADNEK_SECRET_KEY_PREVIOUS_FILE` reads it from a file. |
+| `ADNEK_SECRET_KEY_PREVIOUS` | – | no | During a key rotation: the old key. It opens secrets sealed with it, until `adnek secrets rotate` has re-sealed them, and verifies the [embed tokens](api-and-mcp.md#embed-adnek-in-your-app) it signed before the rotation (until they expire, at most 60 minutes). `ADNEK_SECRET_KEY_PREVIOUS_FILE` reads it from a file. |
+| `ADNEK_SECRET_KEY_PREVIOUS_UNTIL` | – | no | The rotation time of embed tokens (RFC 3339, e.g. `2026-12-15T10:00:00Z`): tokens signed with `ADNEK_SECRET_KEY_PREVIOUS` verify only if issued before it. Unset: when a server first ran with the current `ADNEK_SECRET_KEY` (stored in Postgres, so a restart does not move it). Set it when servers with the old key keep minting for a while, e.g. during a slow rollout. |
 | `ADNEK_PSEUDONYM_KEY` | `ADNEK_SECRET_KEY` | no | Key of user-id pseudonyms, audit id hashes and visit links. Pin it to the current secret key before the first rotation, so stored pseudonyms keep matching (GDPR lookups by user id). `ADNEK_PSEUDONYM_KEY_FILE` reads it from a file. |
 | `ADNEK_PASSKEY_RP_ID` | – | no | WebAuthn relying party id. Empty = host of `ADNEK_BASE_URL` (passkeys need a domain, not an IP). |
 | `ADNEK_PASSKEY_ORIGINS` | – | no | Comma list of allowed WebAuthn origins. Empty = origin of `ADNEK_BASE_URL`. |
@@ -251,6 +252,13 @@ links); those move to `ADNEK_PSEUDONYM_KEY` and are never rotated, because Click
    secret with the new key in one transaction and prints how many it changed.
 4. Remove `ADNEK_SECRET_KEY_PREVIOUS` and restart. Back up the new key; keep the old one until the next database backup
    that contains the re-sealed values has replaced the older ones.
+
+Embed tokens (`adke_…`) are signed with a key derived from `ADNEK_SECRET_KEY`. While `ADNEK_SECRET_KEY_PREVIOUS` is
+set, tokens signed with the old key keep working if they were issued before the rotation: the time a server first ran
+with the new key, recorded in Postgres, so restarting does not extend it. Tokens live at most 60 minutes, so an hour
+after the rotation no token of the old key works, even if the old key leaked. Servers still running with the old key
+during a rollout mint tokens the new ones refuse; set `ADNEK_SECRET_KEY_PREVIOUS_UNTIL` to the end of the rollout to
+accept those too.
 
 Helm: set the keys as `secrets.pseudonymKey` and `secrets.secretKeyPrevious` (or the keys `ADNEK_PSEUDONYM_KEY` and
 `ADNEK_SECRET_KEY_PREVIOUS` in your `existingSecret`), never under `config:`, which renders a plaintext ConfigMap.

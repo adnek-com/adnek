@@ -4756,6 +4756,11 @@ export interface components {
             filter_dimension: string;
             /** Format: int64 */
             id: number;
+            /**
+             * Format: date-time
+             * @description Last call with one of its tokens (to the minute); null = never.
+             */
+            last_used_at: string | null;
             /** @description Shown in AI access and the audit log. */
             name: string;
             /** Format: int32 */
@@ -7480,8 +7485,16 @@ export interface components {
             filter_dimension: string;
             /** Format: int64 */
             id: number;
-            /** @description The filter property has events from before this adnek version accepted srv_ properties only with an ingest token, so some of those values may have been sent by browsers. Use a new key, or make sure that older data came from your backend. Checked when the sites or the filter dimension are saved. */
-            legacy_data?: boolean;
+            /**
+             * Format: date-time
+             * @description Last call with one of its tokens (to the minute); null = never.
+             */
+            last_used_at: string | null;
+            /**
+             * @description found: the filter property has events from before this adnek version accepted srv_ properties only with an ingest token (and the first day after it, while older servers may still have run), so some of those values may have been sent by browsers. Use a new key, or make sure that older data came from your backend. unknown: the check failed or took too long, so there may be such events. Absent: none. Checked when the sites or the filter dimension are saved.
+             * @enum {string}
+             */
+            legacy_data?: "found" | "unknown";
             /** @description Shown in AI access and the audit log. */
             name: string;
             /** Format: int32 */

@@ -75,8 +75,9 @@ export function EmbedProfileDialog({
   const [tried, setTried] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string>()
-  // Saved, but the property has data from before adnek trusted srv_ properties: say so before closing.
-  const [legacy, setLegacy] = useState(false)
+  // Saved, but the property has (or may have: the check failed) data from before adnek trusted srv_ properties: say
+  // so before closing.
+  const [legacy, setLegacy] = useState<'found' | 'unknown'>()
 
   const inRange = (v: string, max: number) => /^\d+$/.test(v) && Number(v) >= 1 && Number(v) <= max
   const errors = {
@@ -118,7 +119,7 @@ export function EmbedProfileDialog({
       const saved = await (profile
         ? updateEmbedProfile(org.id, profile.id, body)
         : createEmbedProfile(org.id, body))
-      if (saved.legacy_data) setLegacy(true)
+      if (saved.legacy_data) setLegacy(saved.legacy_data)
       else onClose(true)
     } catch (err) {
       setError(errorText(err))
@@ -136,10 +137,15 @@ export function EmbedProfileDialog({
             <DialogDescription>{name.trim()}</DialogDescription>
           </DialogHeader>
           <Banner tone="warning">
-            {t(
-              'Some events of these websites and apps carry srv_{key} from before adnek accepted srv_ properties only from your backend. Visitors may have set those older values, so a user could see data that isn’t theirs. Use a new key, or make sure that data came from your backend.',
-              { key },
-            )}
+            {legacy === 'unknown'
+              ? t(
+                  'adnek couldn’t check whether events of these websites and apps carry srv_{key} from before adnek accepted srv_ properties only from your backend. If you sent that key before, visitors may have set those older values, so a user could see data that isn’t theirs. Use a new key, or make sure that data came from your backend.',
+                  { key },
+                )
+              : t(
+                  'Some events of these websites and apps carry srv_{key} from before adnek accepted srv_ properties only from your backend. Visitors may have set those older values, so a user could see data that isn’t theirs. Use a new key, or make sure that data came from your backend.',
+                  { key },
+                )}
           </Banner>
           <DialogFooter>
             <Button variant="primary" onClick={() => onClose(true)}>

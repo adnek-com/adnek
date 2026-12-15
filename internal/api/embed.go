@@ -106,7 +106,7 @@ type EmbedProfileOutput struct {
 // SavedEmbedProfile is a saved embed profile and what to know about the data of its filter property.
 type SavedEmbedProfile struct {
 	iam.EmbedProfile
-	LegacyData bool `json:"legacy_data,omitempty" doc:"The filter property has events from before this adnek version accepted srv_ properties only with an ingest token, so some of those values may have been sent by browsers. Use a new key, or make sure that older data came from your backend. Checked when the sites or the filter dimension are saved."`
+	LegacyData string `json:"legacy_data,omitempty" enum:"found,unknown" doc:"found: the filter property has events from before this adnek version accepted srv_ properties only with an ingest token (and the first day after it, while older servers may still have run), so some of those values may have been sent by browsers. Use a new key, or make sure that older data came from your backend. unknown: the check failed or took too long, so there may be such events. Absent: none. Checked when the sites or the filter dimension are saved."`
 }
 
 // MintEmbedTokenInput is the request of mintEmbedToken: the profile and the subject, nothing else.
@@ -255,6 +255,7 @@ func registerEmbed(api huma.API, h *handlers) {
 		if err != nil {
 			return nil, iamError(ctx, err)
 		}
+		prof.SiteIDs = prof.LiveSiteIDs() // sites in the trash drop out of its tokens (Verify checks again on every use)
 		for _, id := range prof.SiteIDs {
 			if _, err := h.require(ctx, authz.EmbedMint, authz.Site(prof.OrgID, id, false)); err != nil {
 				return nil, err
@@ -263,6 +264,9 @@ func registerEmbed(api huma.API, h *handlers) {
 		switch {
 		case !prof.Enabled:
 			return nil, problem(http.StatusConflict, "embed_profile_disabled", "the embed profile is disabled")
+		case len(prof.SiteIDs) == 0:
+			return nil, problem(http.StatusConflict, "embed_profile_no_sites",
+				"every website and app of the embed profile is in the trash; restore one or change the profile")
 		case !p.Policies[prof.OrgID].MCPEnabled:
 			return nil, problem(http.StatusForbidden, authz.ReasonPolicy, "this organization has turned MCP off, so embed tokens would not work")
 		}
@@ -283,7 +287,8 @@ func registerEmbed(api huma.API, h *handlers) {
 }
 
 // checkEmbedProfile validates prof and its sites: websites or apps of its org (no groups) on which p may read reports,
-// so a profile never reaches further than the person who defines it.
+// so a profile never reaches further than the person who defines it. Sites of the stored profile that are now in the
+// trash (Trashed) may stay, so the profile can still be changed or disabled; its tokens skip them.
 func (h *handlers) checkEmbedProfile(ctx context.Context, p authz.Principal, prof *iam.EmbedProfile) error {
 	if err := prof.Validate(); err != nil {
 		return iamError(ctx, err)
@@ -293,6 +298,9 @@ func (h *handlers) checkEmbedProfile(ctx context.Context, p authz.Principal, pro
 		return iamError(ctx, err)
 	}
 	for _, id := range prof.SiteIDs {
+		if slices.Contains(prof.Trashed, id) {
+			continue
+		}
 		i := slices.IndexFunc(list, func(s sites.Site) bool { return s.ID == id })
 		if i < 0 || list[i].OrgID != prof.OrgID {
 			return huma.Error422UnprocessableEntity(fmt.Sprintf("site %d is not a website or app of this organization", id))
@@ -312,18 +320,27 @@ func embedDetails(p iam.EmbedProfile) map[string]any {
 		"classes": p.Classes, "ttl_minutes": p.TTLMinutes, "quota_per_min": p.QuotaPerMin, "enabled": p.Enabled}
 }
 
+// SavedEmbedProfile.LegacyData values.
+const (
+	LegacyFound   = "found"
+	LegacyUnknown = "unknown"
+)
+
 // savedEmbedProfile is the response of a saved profile; with check it tells whether the filter property has data from
-// before the collector trusted srv_ properties (Options.LegacyServerProps). A failed check is logged, not reported.
+// before the collector trusted srv_ properties (Options.LegacyServerProps). A failed check (an error, a timeout) is
+// unknown, never clean.
 func (h *handlers) savedEmbedProfile(ctx context.Context, p iam.EmbedProfile, check bool) SavedEmbedProfile {
 	out := SavedEmbedProfile{EmbedProfile: p}
 	if !check || h.o.LegacyServerProps == nil {
 		return out
 	}
 	_, key, _ := strings.Cut(p.FilterDimension, ".") // props.srv_x and visit_props.srv_x both read the events' props
-	legacy, err := h.o.LegacyServerProps(ctx, p.OrgID, p.SiteIDs, key)
-	if err != nil {
+	switch legacy, err := h.o.LegacyServerProps(ctx, p.OrgID, p.SiteIDs, key); {
+	case err != nil:
 		slog.WarnContext(ctx, "embed profile: legacy srv_ data", "err", err)
+		out.LegacyData = LegacyUnknown
+	case legacy:
+		out.LegacyData = LegacyFound
 	}
-	out.LegacyData = legacy
 	return out
 }

@@ -3,6 +3,7 @@ package mcpserver
 import (
 	"context"
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -398,5 +399,40 @@ func TestEmbedToolsQuotaAudit(t *testing.T) {
 	}
 	if calls[0].Details["embed_subject"] != calls[3].Details["embed_subject"] || calls[0].Details["embed_subject"] == calls[4].Details["embed_subject"] {
 		t.Error("the audit hash must be one per subject")
+	}
+}
+
+// TestEmbedTrashedSites: a site of a multi-site profile in the trash drops out of its tokens (calls without site
+// arguments keep working on the others); with every site in the trash the token is refused, saying why.
+func TestEmbedTrashedSites(t *testing.T) {
+	env := embedSetup(t)
+	tok := env.mint(t, 1, 10, "c-42")
+	p := env.profiles[1]
+	p.Trashed = []uint32{1}
+	env.profiles[1] = p
+	cs := connect(t, env.url, tok)
+	if res, text := call(t, cs, "query", embedArgs["query"]); res.IsError {
+		t.Fatalf("query with one site in the trash: %s", text)
+	}
+	if scopes, qs := env.eng.take(); len(qs) == 0 || !slices.Equal(qs[0].SiteIDs, []uint32{3}) || !slices.Equal(scopes[0].SiteIDs, []uint32{3}) {
+		t.Errorf("queried %v, want the site outside the trash", qs)
+	}
+	if res, text := call(t, cs, "get_anomalies", map[string]any{"from": "2026-03-01", "to": "2026-03-07"}); res.IsError {
+		t.Errorf("get_anomalies without site_id, one site left: %s", text)
+	}
+	p.Trashed = []uint32{1, 3}
+	env.profiles[1] = p
+	req, _ := http.NewRequest(http.MethodPost, env.url, strings.NewReader(`{"jsonrpc":"2.0","id":1,"method":"tools/list"}`))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Accept", "application/json, text/event-stream")
+	req.Header.Set("Authorization", "Bearer "+tok)
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	body, _ := io.ReadAll(resp.Body)
+	if resp.StatusCode != http.StatusUnauthorized || !strings.Contains(string(body), "trash") {
+		t.Errorf("every site in the trash: %d %s", resp.StatusCode, body)
 	}
 }

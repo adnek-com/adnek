@@ -8,9 +8,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"regexp"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/adnek-com/adnek/internal/authz"
@@ -76,6 +78,15 @@ type EmbedProfile struct {
 	CreatedBy       int64     `json:"created_by,omitempty"`
 	CreatedAt       time.Time `json:"created_at"`
 	UpdatedAt       time.Time `json:"updated_at"`
+	// LastUsedAt is the last call with one of its tokens, recorded at most once a minute (EmbedAuth.Used); nil = never.
+	LastUsedAt *time.Time `json:"last_used_at" doc:"Last call with one of its tokens (to the minute); null = never."`
+	// Trashed are the sites of SiteIDs that are in the trash or gone (filled by the store): tokens skip them.
+	Trashed []uint32 `json:"-"`
+}
+
+// LiveSiteIDs are the profile's sites that are not in the trash.
+func (p EmbedProfile) LiveSiteIDs() []uint32 {
+	return slices.DeleteFunc(slices.Clone(p.SiteIDs), func(id uint32) bool { return slices.Contains(p.Trashed, id) })
 }
 
 // Validate checks p's fields, fills the defaults (all tools, aggregate, 15 minutes, 20 calls per minute) and sorts
@@ -176,7 +187,8 @@ func embedMAC(key []byte, payload string) []byte {
 	return m.Sum(nil)
 }
 
-// ParseEmbed verifies an embed token's signature, audience and lifetime; any failure is ErrUnauthenticated.
+// ParseEmbed verifies an embed token's signature, audience and lifetime (at most EmbedMaxTTL, whatever it claims); any
+// failure is ErrUnauthenticated.
 func ParseEmbed(key []byte, token string, now time.Time) (EmbedClaims, error) {
 	var c EmbedClaims
 	payload, sig, ok := strings.Cut(token, ".")
@@ -191,7 +203,8 @@ func ParseEmbed(key []byte, token string, now time.Time) (EmbedClaims, error) {
 	if err != nil || json.Unmarshal(raw, &c) != nil {
 		return c, ErrUnauthenticated
 	}
-	if c.V != 1 || c.Aud != EmbedAudience || c.Org == 0 || !now.Before(time.Unix(c.Exp, 0)) || time.Unix(c.Iat, 0).After(now.Add(time.Minute)) {
+	if c.V != 1 || c.Aud != EmbedAudience || c.Org == 0 || !now.Before(time.Unix(c.Exp, 0)) || time.Unix(c.Iat, 0).After(now.Add(time.Minute)) ||
+		c.Exp-c.Iat > EmbedMaxTTL*60 {
 		return c, ErrUnauthenticated
 	}
 	return c, nil
@@ -211,16 +224,26 @@ type TokenResolver interface {
 // the minting token as it is now.
 type EmbedAuth struct {
 	Key []byte
-	// PreviousKey (from ADNEK_SECRET_KEY_PREVIOUS) still verifies tokens until PreviousUntil, so the chat sessions open
-	// while ADNEK_SECRET_KEY is rotated keep working: replicas that mint with the old key, and tokens minted before,
-	// live at most EmbedMaxTTL. The bound is per process (start + EmbedMaxTTL), so a leaked old key stops working on its
-	// own an hour after the replicas run with the new one.
-	PreviousKey   []byte
-	PreviousUntil time.Time
-	Profiles      EmbedProfileStore
-	Tokens        TokenResolver
-	Now           func() time.Time // nil: time.Now
+	// PreviousKey (from ADNEK_SECRET_KEY_PREVIOUS) still verifies the tokens it signed before PreviousIssuedBefore, so
+	// the chat sessions open while ADNEK_SECRET_KEY is rotated keep working. PreviousIssuedBefore is the rotation: when
+	// the current key was first seen (stored per key fingerprint, so a restart does not move it), or
+	// ADNEK_SECRET_KEY_PREVIOUS_UNTIL. Tokens live at most EmbedMaxTTL (ParseEmbed), so a leaked old key signs nothing
+	// that works later than an hour after the rotation.
+	PreviousKey          []byte
+	PreviousIssuedBefore time.Time
+	Profiles             EmbedProfileStore
+	Tokens               TokenResolver
+	// Used records a profile's last use (embed_profiles.last_used_at); called at most once a minute per profile and
+	// process, errors only logged. nil: not recorded.
+	Used func(ctx context.Context, orgID uint32, profileID int64) error
+	Now  func() time.Time // nil: time.Now
+
+	mu   sync.Mutex
+	used map[int64]time.Time // profile -> last Used call
 }
+
+// ErrEmbedNoSites refuses a token whose profile has no website or app left outside the trash.
+var ErrEmbedNoSites = fmt.Errorf("%w: every website and app of this embed profile is in the trash", ErrUnauthenticated)
 
 // EmbedSession is a verified embed token: the principal its calls run as, and its claims narrowed to the profile.
 type EmbedSession struct {
@@ -241,8 +264,10 @@ func (e *EmbedAuth) Verify(ctx context.Context, token string) (EmbedSession, err
 		now = e.Now()
 	}
 	c, err := ParseEmbed(e.Key, token, now)
-	if err != nil && len(e.PreviousKey) > 0 && now.Before(e.PreviousUntil) {
-		c, err = ParseEmbed(e.PreviousKey, token, now)
+	if err != nil && len(e.PreviousKey) > 0 {
+		if c, err = ParseEmbed(e.PreviousKey, token, now); err == nil && !time.Unix(c.Iat, 0).Before(e.PreviousIssuedBefore) {
+			err = ErrUnauthenticated
+		}
 	}
 	if err != nil {
 		return EmbedSession{}, err
@@ -266,25 +291,58 @@ func (e *EmbedAuth) Verify(ctx context.Context, token string) (EmbedSession, err
 		return EmbedSession{}, ErrUnauthenticated
 	}
 	var sites []uint32
+	trashed := false
 	for _, id := range c.Sites {
-		if slices.Contains(prof.SiteIDs, id) && authz.Decide(minter, authz.EmbedMint, authz.Site(c.Org, id, false)).Allowed() {
+		switch {
+		case !slices.Contains(prof.SiteIDs, id) || !authz.Decide(minter, authz.EmbedMint, authz.Site(c.Org, id, false)).Allowed():
+		case slices.Contains(prof.Trashed, id):
+			trashed = true
+		default:
 			sites = append(sites, id)
 		}
 	}
-	if len(sites) == 0 {
+	switch {
+	case len(sites) == 0 && trashed:
+		return EmbedSession{}, ErrEmbedNoSites
+	case len(sites) == 0:
 		return EmbedSession{}, ErrUnauthenticated
 	}
 	c.Sites = sites
 	c.Tools = slices.DeleteFunc(slices.Clone(c.Tools), func(t string) bool { return !slices.Contains(prof.Tools, t) })
 	c.Classes = slices.DeleteFunc(slices.Clone(c.Classes), func(cl string) bool { return !slices.Contains(prof.Classes, cl) })
-	deny := []string{"error_text", "visitor"}
+	// The minter's own MCP restrictions narrow its tokens too (concept §3.2: restrictions only narrow).
+	mr := minter.Cred.Restrictions
+	deny := slices.Concat([]string{"error_text", "visitor"}, mr.DenyClasses)
 	if !slices.Contains(c.Classes, "commerce") {
 		deny = append(deny, "commerce")
 	}
+	slices.Sort(deny)
 	p := minter
 	p.Via, p.AuthMethod, p.Agent = authz.ViaMCP, "embed", nil
 	p.Cred = authz.Credential{Type: authz.CredEmbed, ID: c.Act, Scopes: []authz.Permission{authz.StatsRead}, SiteIDs: sites,
-		Restrictions: authz.Restrictions{DenyClasses: deny, WriteMode: authz.WriteRead,
-			RowFilter: &authz.RowFilter{Dimension: c.Dim, Value: c.Sub}}}
+		Restrictions: authz.Restrictions{DenyClasses: slices.Compact(deny), WriteMode: authz.WriteRead, Toolsets: mr.Toolsets,
+			MaxRangeDays: mr.MaxRangeDays, RowFilter: &authz.RowFilter{Dimension: c.Dim, Value: c.Sub}}}
+	e.markUsed(ctx, c.Org, c.Profile, now)
 	return EmbedSession{Principal: p, Claims: c, Quota: prof.QuotaPerMin}, nil
+}
+
+// markUsed calls e.Used for profile id at most once a minute (per process; the store keeps its own minute too).
+func (e *EmbedAuth) markUsed(ctx context.Context, orgID uint32, id int64, now time.Time) {
+	if e.Used == nil {
+		return
+	}
+	e.mu.Lock()
+	last, seen := e.used[id]
+	if seen && now.Sub(last) < time.Minute {
+		e.mu.Unlock()
+		return
+	}
+	if e.used == nil {
+		e.used = map[int64]time.Time{}
+	}
+	e.used[id] = now
+	e.mu.Unlock()
+	if err := e.Used(ctx, orgID, id); err != nil {
+		slog.WarnContext(ctx, "embed profile: record last use", "profile", id, "err", err)
+	}
 }

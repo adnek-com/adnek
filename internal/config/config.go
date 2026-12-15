@@ -127,8 +127,11 @@ type Config struct {
 	// to ADNEK_SECRET_KEY, so pin it to the old key before rotating or historical pseudonyms stop matching.
 	SecretKeyPrevious     string `env:"ADNEK_SECRET_KEY_PREVIOUS"`
 	SecretKeyPreviousFile string `env:"ADNEK_SECRET_KEY_PREVIOUS_FILE,file"`
-	PseudonymKey          string `env:"ADNEK_PSEUDONYM_KEY"`
-	PseudonymKeyFile      string `env:"ADNEK_PSEUDONYM_KEY_FILE,file"`
+	// SecretKeyPreviousUntil overrides the rotation time of embed tokens: tokens of the previous key issued before it verify
+	// (default: when a server first ran with the current key). RFC 3339.
+	SecretKeyPreviousUntil time.Time `env:"ADNEK_SECRET_KEY_PREVIOUS_UNTIL"`
+	PseudonymKey           string    `env:"ADNEK_PSEUDONYM_KEY"`
+	PseudonymKeyFile       string    `env:"ADNEK_PSEUDONYM_KEY_FILE,file"`
 	// Passkeys: relying party id and allowed origins; default to the host and origin of ADNEK_BASE_URL.
 	PasskeyRPID    string   `env:"ADNEK_PASSKEY_RP_ID"`
 	PasskeyOrigins []string `env:"ADNEK_PASSKEY_ORIGINS" envSeparator:","`
@@ -210,7 +213,8 @@ func Load() (Config, error) {
 // Key returns the decoded ADNEK_SECRET_KEY, or nil when it is not set.
 func (c Config) Key() ([]byte, error) { return decodeKey("ADNEK_SECRET_KEY", c.SecretKey) }
 
-// PreviousKey returns the decoded ADNEK_SECRET_KEY_PREVIOUS (nil = not set): it only opens old sealed secrets.
+// PreviousKey returns the decoded ADNEK_SECRET_KEY_PREVIOUS (nil = not set): it opens old sealed secrets and verifies
+// embed tokens it signed before the rotation (app.embedAuth).
 func (c Config) PreviousKey() ([]byte, error) {
 	return decodeKey("ADNEK_SECRET_KEY_PREVIOUS", c.SecretKeyPrevious)
 }

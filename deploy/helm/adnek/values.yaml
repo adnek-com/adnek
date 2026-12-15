@@ -60,6 +60,9 @@ config:
   # Heap budget of the in-memory session store (worker without Valkey): unset = 25 % of the container memory limit
   # (docs/configuration.md "Memory"). Set it, e.g. "268435456", only to override that share.
   # ADNEK_SESSION_MAX_BYTES: ""
+  # Key rotation: embed tokens signed with ADNEK_SECRET_KEY_PREVIOUS verify if issued before this time (RFC 3339);
+  # unset = when a server first ran with the current key (docs/configuration.md "Rotating the secret key").
+  # ADNEK_SECRET_KEY_PREVIOUS_UNTIL: ""
   # OAuth for MCP clients runs when ADNEK_BASE_URL is https. Dynamic Client Registration for clients without a
   # metadata document (default on until 2027-07).
   ADNEK_OAUTH_DCR: "true"
