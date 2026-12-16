@@ -151,14 +151,16 @@ instead: the same stack without the `postgres` service.
    ```sql
    CREATE ROLE adnek LOGIN CREATEROLE PASSWORD '<password>';
    CREATE DATABASE adnek OWNER adnek;
+   REVOKE CONNECT, TEMPORARY ON DATABASE adnek FROM PUBLIC;   -- the other applications' users stay out
    ```
 
    `CREATEROLE` lets adnek's migrations create the roles `adnek_app` and `adnek_system` (no login) for row-level
    security ([Row policies](../configuration.md#row-policies) covers ClickHouse; the Postgres side needs no setup). Do
    not make `adnek` a superuser: superusers skip row-level security, and they can read the other applications'
    databases.
-2. Put the adnek resource on the same Destination (Docker network) as the PostgreSQL, so adnek reaches it by its
-   container name, the resource id of the database in Coolify.
+2. Put the adnek resource on the same Destination (Docker network) as the PostgreSQL and turn on **Connect To
+   Predefined Network** (**Advanced**): Coolify otherwise keeps a Docker Compose resource on a network of its own.
+   adnek then reaches the database by its container name, the resource id of the database in Coolify.
 3. Create the resource as in [step 1](#1-create-the-resource) with the compose file
    `/docker-compose.external-postgres.yml`, and set `ADNEK_POSTGRES_URL` before the first deploy:
    `postgres://adnek:<password>@<database resource id>:5432/adnek?sslmode=disable`. `SERVICE_HEX_64_DB` is then
@@ -178,7 +180,7 @@ docker exec -i <shared postgres container> pg_restore -U postgres -d adnek --exi
 
 The restore runs as the superuser so the objects keep their owners (`adnek`, and `adnek_system` for the lookup
 functions). Then switch the resource's compose file to `/docker-compose.external-postgres.yml`, set
-`ADNEK_POSTGRES_URL`, move the resource to the database's Destination and **Redeploy**. The old `postgres-data`
+`ADNEK_POSTGRES_URL`, move the resource to the database's Destination with **Connect To Predefined Network** on, and **Redeploy**. The old `postgres-data`
 volume stays until you delete it.
 
 ## Updates
@@ -285,6 +287,10 @@ On 2026-12-15, on a real **Coolify 4.7.10** server (Docker 29.8, Traefik proxy),
 - Found and fixed on the way: the setup URL's token is hidden by Coolify's log viewer (hence `ADNEK_ADMIN_EMAIL`), the
   container names carry a deploy timestamp (hence the `docker ps --filter` lookups), and `ADNEK_VERSION` was not
   offered as a variable.
+
+On 2026-12-16, on **Coolify 4.7.11**: an existing install moved onto a shared PostgreSQL 17 with the steps in
+[Existing PostgreSQL](#existing-postgresql) (`adnek` without superuser, `CREATEROLE`): row counts equal after the
+restore, owners kept, `/readyz` ok with `postgres` checked, row policies active.
 
 On 2026-12-12, with an image built from the repository (before 0.0.1 was published) and Docker Desktop
 (Compose 2.23):
