@@ -60,6 +60,8 @@ export interface SettingsPane {
   instanceAdmin?: boolean
   /** Listed for apps only (store notifications). */
   appOnly?: boolean
+  /** An org pane that only means something once a website or app exists (reports, alert channels). */
+  needsSite?: boolean
   /**
    * UX-09: panes of one section share a single ledger row (the section's label, linking to its first
    * visible pane) and show the section's panes as tabs under the head row. Deep links stay per pane.
@@ -463,6 +465,7 @@ export const SETTINGS_PANES: SettingsPane[] = [
     model: 'server',
     keywords: ['Email reports', 'Digest', 'Weekly report', 'New scheduled report', 'CSV'],
     perm: 'org:read',
+    needsSite: true,
   },
   {
     id: 'channels',
@@ -474,6 +477,7 @@ export const SETTINGS_PANES: SettingsPane[] = [
     model: 'server',
     keywords: ['Slack', 'Microsoft Teams', 'Webhook', 'Notifications', 'Signing secret'],
     perm: 'org:read',
+    needsSite: true,
   },
   {
     id: 'profile',
@@ -654,13 +658,16 @@ export function settingsGroups(site?: Site, access?: PaneAccess) {
  * The panes the principal sees listed (no hidden ones; groups only General and Features). Nothing to
  * configure is not listed: no site panes without a website or app, no cross-site recognition below two.
  */
+/** Site panes, and org panes about websites and apps: nothing to configure while there is none. */
+export const needsSite = (p: SettingsPane) => p.group === 'site' || Boolean(p.needsSite)
+
 export function visiblePanes(site?: Site, access?: PaneAccess) {
   const count = access?.siteCount
   return SETTINGS_PANES.filter(
     (p) =>
       !(p.hideWithoutPerm && paneBlock(p, access)) &&
       !(p.appOnly && site?.kind !== 'app') &&
-      !(p.group === 'site' && count === 0) &&
+      !(needsSite(p) && count === 0) &&
       !(p.id === 'org-privacy' && count !== undefined && count < 2) &&
       // A group is never tracked: only its General, Features and Setup checklist (its members) panes apply.
       !(

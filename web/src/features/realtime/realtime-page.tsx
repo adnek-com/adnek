@@ -101,19 +101,20 @@ export function RealtimePage() {
               : t('Connecting…')}
           </Banner>
         )}
-        {/* v3 §2.4 / D6: rows 4-8 · 4-4-4 · 12; at 0 visitors and 0 actions one note replaces 2–3. */}
-        <CardGrid layout="4-8">
-          <Hero snapshot={s} stale={stale} />
-          <MinuteChart snapshot={s} tz={tz} />
-        </CardGrid>
+        {/* v3 §2.4 / D6: rows 4-8 · 4-4-4 · 12. At 0 visitors and no action in 30 minutes there is
+            nothing to show: one state replaces the zero hero, the flat chart and the lists. */}
         {s && s.visitors_now === 0 && s.feed.length === 0 ? (
-          <EmptyState size="note" title={t('No one on {name} right now.', { name: site.name })}>
+          <EmptyState size="page" title={t('No one on {name} right now', { name: site.name })}>
             {t('{lastVisit}Lists fill within seconds of the next visit.', {
               lastVisit: lastVisit(s.last_event_at ?? site.last_event_at, now),
             })}
           </EmptyState>
         ) : (
           <>
+            <CardGrid layout="4-8">
+              <Hero snapshot={s} stale={stale} />
+              <MinuteChart snapshot={s} tz={tz} />
+            </CardGrid>
             <CardGrid layout="4-4-4">
               <TopTable kind="page" rows={s?.top_pages} total={s?.visitors_now} />
               <TopTable kind="channel" rows={s?.top_channels} total={s?.visitors_now} />

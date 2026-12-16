@@ -1133,8 +1133,8 @@ export const en = {
   'or paste it into your MCP client.': 'or paste it into your MCP client.',
   'Choose at least one kind of access.': 'Choose at least one kind of access.',
   'Say where it is used.': 'Say where it is used.',
-  'Only access the owner has is offered. It is checked again on every use, so a later role change narrows the token too.':
-    'Only access the owner has is offered. It is checked again on every use, so a later role change narrows the token too.',
+  'Never more than your role allows, checked on every use.':
+    'Never more than your role allows, checked on every use.',
   'Personal data': 'Personal data',
   'Never expires. Revoke it when it is no longer needed.':
     'Never expires. Revoke it when it is no longer needed.',
@@ -2699,7 +2699,7 @@ export const en = {
   'Showing data from {generated_at}. Reconnecting…':
     'Showing data from {generated_at}. Reconnecting…',
   'Connecting…': 'Connecting…',
-  'No one on {name} right now.': 'No one on {name} right now.',
+  'No one on {name} right now': 'No one on {name} right now',
   '{lastVisit}Lists fill within seconds of the next visit.':
     '{lastVisit}Lists fill within seconds of the next visit.',
   'Last visit {relativeTime}. ': 'Last visit {relativeTime}. ',

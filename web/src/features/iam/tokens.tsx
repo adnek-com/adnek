@@ -190,14 +190,14 @@ export function TokenForm({
   const [error, setError] = useState<string>()
   const [busy, setBusy] = useState(false)
   const orgSites: Site[] = (sites.data ?? []).filter((s) => s.org_id === org?.id)
+  // Nothing to choose before the first website or app: the token then covers all of them.
+  const pickSites = !sites.isSuccess || orgSites.length > 0
+  const selected = pickSites && siteMode === 'selected'
 
   const errors = {
     name: !name.trim() ? t('Name the token, e.g. “CI deploys”.') : undefined,
     scopes: scopes.length === 0 ? t('Choose at least one kind of access.') : undefined,
-    sites:
-      siteMode === 'selected' && siteIds.length === 0
-        ? t('Choose at least one website or app.')
-        : undefined,
+    sites: selected && siteIds.length === 0 ? t('Choose at least one website or app.') : undefined,
   }
   const shown: Partial<typeof errors> = tried ? errors : {}
 
@@ -211,7 +211,7 @@ export function TokenForm({
       await create(org.id, {
         name: name.trim(),
         scopes,
-        site_ids: siteMode === 'selected' ? siteIds : undefined,
+        site_ids: selected ? siteIds : undefined,
         ...(expiry === 'never' ? { never_expires: true } : { expires_in_days: Number(expiry) }),
         restrictions: restricted(restrictions) ? restrictions : undefined,
       })
@@ -257,9 +257,7 @@ export function TokenForm({
       <fieldset aria-describedby={shown.scopes ? `${id}-scopes-err` : undefined}>
         <legend className="text-headline text-fg">{t('Access')}</legend>
         <p className="text-callout text-fg-muted">
-          {t(
-            'Only access the owner has is offered. It is checked again on every use, so a later role change narrows the token too.',
-          )}
+          {t('Never more than your role allows, checked on every use.')}
         </p>
         {offered.map((s) => (
           <CheckRow
@@ -287,42 +285,39 @@ export function TokenForm({
           </p>
         )}
       </fieldset>
-      <fieldset className="flex flex-col gap-2">
-        <legend className="mb-2 text-headline text-fg">{t('Websites and apps')}</legend>
-        <SegmentedControl
-          label={t('Websites and apps')}
-          value={siteMode}
-          onValueChange={setSiteMode}
-          options={[
-            { value: 'all', label: t('All websites and apps') },
-            { value: 'selected', label: t('Selected websites and apps') },
-          ]}
-        />
-        {siteMode === 'selected' && (
-          <div aria-describedby={shown.sites ? `${id}-sites-err` : undefined}>
-            {orgSites.length === 0 && (
-              <p className="text-callout text-fg-muted">
-                {t('This organization has no websites or apps yet.')}
-              </p>
-            )}
-            {orgSites.map((s) => (
-              <CheckRow
-                key={s.id}
-                id={`${id}-site-${s.id}`}
-                label={s.name}
-                description={s.domain}
-                checked={siteIds.includes(s.id)}
-                onChange={(on) => setSiteIds((l) => toggle(l, s.id, on))}
-              />
-            ))}
-            {shown.sites && (
-              <p id={`${id}-sites-err`} role="alert" className="text-callout text-danger">
-                {shown.sites}
-              </p>
-            )}
-          </div>
-        )}
-      </fieldset>
+      {pickSites && (
+        <fieldset className="flex flex-col gap-2">
+          <legend className="mb-2 text-headline text-fg">{t('Websites and apps')}</legend>
+          <SegmentedControl
+            label={t('Websites and apps')}
+            value={siteMode}
+            onValueChange={setSiteMode}
+            options={[
+              { value: 'all', label: t('All websites and apps') },
+              { value: 'selected', label: t('Selected websites and apps') },
+            ]}
+          />
+          {siteMode === 'selected' && (
+            <div aria-describedby={shown.sites ? `${id}-sites-err` : undefined}>
+              {orgSites.map((s) => (
+                <CheckRow
+                  key={s.id}
+                  id={`${id}-site-${s.id}`}
+                  label={s.name}
+                  description={s.domain}
+                  checked={siteIds.includes(s.id)}
+                  onChange={(on) => setSiteIds((l) => toggle(l, s.id, on))}
+                />
+              ))}
+              {shown.sites && (
+                <p id={`${id}-sites-err`} role="alert" className="text-callout text-danger">
+                  {shown.sites}
+                </p>
+              )}
+            </div>
+          )}
+        </fieldset>
+      )}
       <Field
         label={t('Expires')}
         helper={

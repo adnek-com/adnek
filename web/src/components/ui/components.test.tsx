@@ -303,10 +303,10 @@ describe('KPI strip and Delta', () => {
       </KpiStrip>,
     )
     const [visits, visitors, views] = screen.getAllByRole('button')
-    // Only the sparkline's row, and only from 1280 (xl).
-    expect(visits?.lastElementChild?.className).toMatch(/(^| )hidden xl:flex( |$)/)
-    expect(visitors?.querySelector('.min-h-5')).toBeNull()
-    expect(views?.querySelector('.min-h-5')).toBeNull()
+    // Only the sparkline's row, and only from 1280 (xl) — reserved in every tile, drawn or not, so a
+    // tile without a sparkline keeps the row's value baseline (it dropped 24 px before).
+    for (const tile of [visits, visitors, views])
+      expect(tile?.querySelector('.min-h-5')?.className).toMatch(/(^| )hidden xl:flex( |$)/)
     expect(container.querySelectorAll('svg polyline')).toHaveLength(1)
   })
 
@@ -318,8 +318,9 @@ describe('KPI strip and Delta', () => {
       </KpiStrip>,
     )
     const [compared, plain] = screen.getAllByRole('button')
-    expect(compared?.querySelector('.min-h-5')).not.toBeNull()
-    expect(plain?.querySelector('.min-h-5')).toBeNull()
+    expect(compared?.querySelector('.min-h-5')?.className).toMatch(/(^| )flex( |$)/)
+    // Without a comparison only the reserved sparkline row from 1280, never at phone widths.
+    expect(plain?.querySelector('.min-h-5')?.className).toMatch(/(^| )hidden xl:flex( |$)/)
   })
 
   it('a long label takes two lines, the value stays at the foot of the label block', () => {

@@ -27,6 +27,7 @@ import { StorePane } from '../tracking/store-pane'
 import { AboutPane } from './about'
 import { SettingsOverviewPage } from './overview'
 import {
+  needsSite,
   paneById,
   rememberPane,
   SECTION_LABELS,
@@ -85,7 +86,7 @@ export function SettingsPage({ pane }: { pane: string }) {
     <>
       <SaveBar />
       {/* With no website or app, every site pane shows the one state below (no per-pane variants). */}
-      {def?.group === 'site' && access?.siteCount === 0 ? (
+      {def && needsSite(def) && access?.siteCount === 0 ? (
         <NoSites />
       ) : Pane && def.group === 'site' && !site ? (
         // Site context still loading: the pane would render nothing; keep the page title in place.
@@ -108,7 +109,7 @@ export function SettingsPage({ pane }: { pane: string }) {
   )
 }
 
-/** Every site pane without a website or app: one state, one next step (Add website, Add app). */
+/** Every pane that needs a website or app, while there is none: one state, one next step (Add website, Add app). */
 function NoSites() {
   const canCreate = useCan('sites:create')
   return (

@@ -1140,8 +1140,8 @@ export const de: Catalog = {
   'or paste it into your MCP client.': 'oder in den MCP-Client einfügen.',
   'Choose at least one kind of access.': 'Mindestens eine Zugriffsart wählen.',
   'Say where it is used.': 'Angeben, wo es verwendet wird.',
-  'Only access the owner has is offered. It is checked again on every use, so a later role change narrows the token too.':
-    'Angeboten wird nur Zugriff, den der Inhaber hat. Er wird bei jeder Nutzung erneut geprüft; eine spätere Rollenänderung schränkt also auch das Token ein.',
+  'Never more than your role allows, checked on every use.':
+    'Nie mehr, als die eigene Rolle erlaubt; bei jeder Nutzung geprüft.',
   'Personal data': 'Personenbezogene Daten',
   'Never expires. Revoke it when it is no longer needed.':
     'Läuft nie ab. Widerrufen, sobald es nicht mehr gebraucht wird.',
@@ -2725,7 +2725,7 @@ export const de: Catalog = {
   'Showing data from {generated_at}. Reconnecting…':
     'Daten von {generated_at}. Verbindung wird wiederhergestellt …',
   'Connecting…': 'Verbinde …',
-  'No one on {name} right now.': 'Gerade niemand auf {name}.',
+  'No one on {name} right now': 'Gerade niemand auf {name}',
   '{lastVisit}Lists fill within seconds of the next visit.':
     '{lastVisit}Die Listen füllen sich Sekunden nach dem nächsten Besuch.',
   'Last visit {relativeTime}. ': 'Letzter Besuch {relativeTime}. ',

@@ -151,19 +151,19 @@ export function KpiItem({
             </span>
           </span>
         )}
-        {/* The delta (and from 1280 the sparkline) row, at every width (B24): never on the value line. */}
-        {(deltaRow || spark) && (
-          <span
-            className={cn(
-              'min-h-5 w-full items-center justify-between gap-2',
-              deltaRow ? 'flex' : 'hidden xl:flex',
-            )}
-            aria-hidden="true"
-          >
-            {loading ? <Skeleton className="h-4 w-14" /> : <span />}
-            {spark && sparkline && <Sparkline values={sparkline} />}
-          </span>
-        )}
+        {/* The delta (and from 1280 the sparkline) row, at every width (B24): never on the value line.
+            From 1280 it is reserved even when empty (a flat or missing sparkline), so a tile without
+            one keeps the row's value baseline instead of dropping its value to the foot. */}
+        <span
+          className={cn(
+            'min-h-5 w-full items-center justify-between gap-2',
+            deltaRow ? 'flex' : 'hidden xl:flex',
+          )}
+          aria-hidden="true"
+        >
+          {loading ? <Skeleton className="h-4 w-14" /> : <span />}
+          {spark && sparkline && <Sparkline values={sparkline} />}
+        </span>
       </Tile>
       {/* The delta and ⓘ are separate focus targets so their tooltip/popover is reachable; a "–"
           delta is not (its reason is already in the tile's name, and a row would gain a tab stop each). */}

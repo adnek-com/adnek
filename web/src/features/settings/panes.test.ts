@@ -123,6 +123,10 @@ describe('settings panes by number of websites and apps', () => {
     )
     expect(ids(0).filter((id) => paneById(id)?.group === 'site')).toEqual([])
     expect(ids(0)).not.toContain('org-privacy')
+    // Scheduled reports and alert channels report on websites and apps: nothing to set up before one.
+    expect(ids(0)).not.toContain('reports')
+    expect(ids(0)).not.toContain('channels')
+    expect(ids(1, site)).toEqual(expect.arrayContaining(['reports', 'channels']))
   })
 
   it('lists the site panes with one, cross-site recognition only from two', () => {
