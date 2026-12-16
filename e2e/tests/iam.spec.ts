@@ -95,10 +95,10 @@ test('a member sees only the granted site and no organization settings', async (
   await expect(memberPage.getByRole('heading', { name: 'Overview' })).toBeVisible()
   // Organization panes stay listed (design D3) but show why they are blocked and offer no actions.
   await memberPage.goto('/settings/members')
-  await expect(memberPage.getByText('Members needs the admin or owner role.')).toBeVisible()
+  await expect(memberPage.getByText('Members needs the admin or owner role')).toBeVisible()
   await expect(memberPage.getByRole('button', { name: 'Invite people' })).toHaveCount(0)
   await memberPage.goto('/settings/service-accounts')
-  await expect(memberPage.getByText('Service accounts needs the admin or owner role.')).toBeVisible()
+  await expect(memberPage.getByText('Service accounts needs the admin or owner role')).toBeVisible()
   await expect(memberPage.getByRole('button', { name: 'Create service account' })).toHaveCount(0)
   await memberPage.goto(`/sites/${other}`)
   await expect(memberPage.getByText(`IAM other ${run}`)).toHaveCount(0)
