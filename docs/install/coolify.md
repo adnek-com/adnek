@@ -140,6 +140,47 @@ For each website, e.g. `www.example.org` with tracking host `analytics.example.o
 The stored domain list then reads `https://analytics.example.com:8080,https://analytics.example.org:8080`. adnek serves
 only the collector on `analytics.example.org`; the UI stays on the admin host.
 
+## Existing PostgreSQL
+
+If Coolify already runs a PostgreSQL (16 or newer) that several applications share, one database and one user each,
+use [`deploy/coolify/docker-compose.external-postgres.yml`](../../deploy/coolify/docker-compose.external-postgres.yml)
+instead: the same stack without the `postgres` service.
+
+1. On that PostgreSQL, as a superuser (e.g. Coolify's **Terminal** of the database, `psql -U postgres`):
+
+   ```sql
+   CREATE ROLE adnek LOGIN CREATEROLE PASSWORD '<password>';
+   CREATE DATABASE adnek OWNER adnek;
+   ```
+
+   `CREATEROLE` lets adnek's migrations create the roles `adnek_app` and `adnek_system` (no login) for row-level
+   security ([Row policies](../configuration.md#row-policies) covers ClickHouse; the Postgres side needs no setup). Do
+   not make `adnek` a superuser: superusers skip row-level security, and they can read the other applications'
+   databases.
+2. Put the adnek resource on the same Destination (Docker network) as the PostgreSQL, so adnek reaches it by its
+   container name, the resource id of the database in Coolify.
+3. Create the resource as in [step 1](#1-create-the-resource) with the compose file
+   `/docker-compose.external-postgres.yml`, and set `ADNEK_POSTGRES_URL` before the first deploy:
+   `postgres://adnek:<password>@<database resource id>:5432/adnek?sslmode=disable`. `SERVICE_HEX_64_DB` is then
+   only the ClickHouse password, and backups of PostgreSQL are those of the shared database (its **Backups** tab).
+
+**Moving an existing install** onto the shared PostgreSQL, with the names from [Backups](#backups):
+
+```sh
+docker stop "$a"                                   # nothing may write while the data moves
+docker exec "$pg" pg_dump -U adnek -d adnek -Fc > adnek-pg.dump
+# on the shared PostgreSQL, as a superuser: the role and database from step 1 with the old password, plus
+#   CREATE ROLE adnek_app NOLOGIN NOSUPERUSER NOBYPASSRLS NOINHERIT;
+#   CREATE ROLE adnek_system NOLOGIN NOSUPERUSER NOBYPASSRLS NOINHERIT;
+#   GRANT adnek_app, adnek_system TO adnek;
+docker exec -i <shared postgres container> pg_restore -U postgres -d adnek --exit-on-error < adnek-pg.dump
+```
+
+The restore runs as the superuser so the objects keep their owners (`adnek`, and `adnek_system` for the lookup
+functions). Then switch the resource's compose file to `/docker-compose.external-postgres.yml`, set
+`ADNEK_POSTGRES_URL`, move the resource to the database's Destination and **Redeploy**. The old `postgres-data`
+volume stays until you delete it.
+
 ## Updates
 
 Read the release notes in the [CHANGELOG](../../CHANGELOG.md) (before 1.0 any release may break things) and take a

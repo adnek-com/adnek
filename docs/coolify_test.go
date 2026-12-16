@@ -6,8 +6,8 @@ import (
 	"testing"
 )
 
-// TestReaderCopies keeps the row-policy user that the Coolify and Dokploy compose files carry inline (`content: |`)
-// equal to deploy/compose/clickhouse-reader.xml, the copy TestIntegrationRowPolicies checks.
+// TestReaderCopies keeps the row-policy user that the Coolify compose files (both variants) and the Dokploy one carry
+// inline (`content: |`) equal to deploy/compose/clickhouse-reader.xml, the copy TestIntegrationRowPolicies checks.
 func TestReaderCopies(t *testing.T) {
 	want, err := os.ReadFile("../deploy/compose/clickhouse-reader.xml")
 	if err != nil {
@@ -15,8 +15,9 @@ func TestReaderCopies(t *testing.T) {
 	}
 	norm := func(s string) string { return strings.TrimRight(strings.ReplaceAll(s, "\r\n", "\n"), "\n") }
 	for file, indent := range map[string]string{
-		"../deploy/coolify/docker-compose.yml": "          ",
-		"../deploy/dokploy/docker-compose.yml": "      ",
+		"../deploy/coolify/docker-compose.yml":                   "          ",
+		"../deploy/coolify/docker-compose.external-postgres.yml": "          ",
+		"../deploy/dokploy/docker-compose.yml":                   "      ",
 	} {
 		compose, err := os.ReadFile(file)
 		if err != nil {

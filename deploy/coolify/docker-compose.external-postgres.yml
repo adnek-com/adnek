@@ -1,0 +1,220 @@
+# documentation: https://github.com/adnek-com/adnek/blob/develop/docs/install/coolify.md
+# slogan: Open-source web and product analytics. Privacy first, cookieless tracking.
+# category: analytics
+# tags: analytics, privacy, cookieless, clickhouse, postgres
+# port: 8080
+#
+# adnek on Coolify v4 (Docker Compose resource) with an existing PostgreSQL: the same stack as docker-compose.yml
+# without its postgres service. Use it when Coolify already runs a PostgreSQL that adnek can share (one database and
+# one user per application); the steps are in docs/install/coolify.md, "Existing PostgreSQL".
+#
+# Coolify's proxy (Traefik or Caddy) terminates TLS and routes the domain(s) of the `adnek` service to port 8080;
+# nothing here publishes a port.
+#
+# Coolify generates and keeps these on the first deploy (Environment Variables tab):
+#   SERVICE_HEX_64_DB             ClickHouse password of the `adnek` user
+#   SERVICE_HEX_64_READER         ClickHouse password of the read-only `adnek_reader` user (row policies)
+#   SERVICE_REALBASE64_32_SECRET  ADNEK_SECRET_KEY: back it up, never change it
+#   SERVICE_PASSWORD_64_ADMIN     password of the first administrator (used only while ADNEK_ADMIN_EMAIL is set and no
+#                                 user exists yet; change it after the first sign-in)
+#   SERVICE_URL_ADNEK             https://<first domain of the adnek service>: ADNEK_BASE_URL
+#
+# Set by you, required: ADNEK_POSTGRES_URL, e.g. postgres://adnek:PASSWORD@<postgres host>:5432/adnek?sslmode=disable
+# (the user needs CREATEROLE for the row-level security roles; docs/install/coolify.md, "Existing PostgreSQL").
+#
+# Set by you (all optional): ADNEK_ADMIN_EMAIL (first administrator), ADNEK_VERSION (image tag), ADNEK_PUBLIC_IPS,
+# ADNEK_SMTP_*, the memory limits below. Everything else: docs/configuration.md, added to `environment:` below.
+
+services:
+  adnek:
+    # `develop` follows the develop branch (a Redeploy pulls the newest build); pin a release tag such as 0.1.0 for
+    # production once one exists. pull_policy makes a Redeploy fetch a moved tag.
+    image: ghcr.io/adnek-com/adnek:${ADNEK_VERSION:-develop}
+    pull_policy: always
+    restart: unless-stopped
+    stop_grace_period: 30s
+    mem_limit: ${ADNEK_MEMORY_LIMIT:-1g}
+    environment:
+      - SERVICE_URL_ADNEK_8080
+      - ADNEK_BASE_URL=${SERVICE_URL_ADNEK}
+      - ADNEK_ROLES=all
+      # /metrics and the internal endpoints on the Docker network (never routed by the proxy); the binary defaults to loopback.
+      - ADNEK_METRICS_ADDR=:9090
+      - ADNEK_POSTGRES_URL=${ADNEK_POSTGRES_URL:?}
+      - ADNEK_CLICKHOUSE_URL=clickhouse://adnek:${SERVICE_HEX_64_DB}@clickhouse:9000/adnek
+      # Analytics reads go through the read-only user whose row policies (below) keep organizations apart in the
+      # database itself; adnek refuses to start if they are missing (docs/configuration.md, "Row policies").
+      - ADNEK_CLICKHOUSE_READ_URL=clickhouse://adnek_reader:${SERVICE_HEX_64_READER}@clickhouse:9000/adnek
+      - ADNEK_CLICKHOUSE_REQUIRE_ROW_POLICIES=${ADNEK_CLICKHOUSE_REQUIRE_ROW_POLICIES:-true}
+      - ADNEK_NATS_DATA_DIR=/data/nats
+      - ADNEK_SECRET_KEY=${SERVICE_REALBASE64_32_SECRET}
+      # First administrator without a shell: set ADNEK_ADMIN_EMAIL before the first deploy; sign in with
+      # SERVICE_PASSWORD_64_ADMIN (shown under Environment Variables) and change it. Ignored once a user exists.
+      - ADNEK_ADMIN_EMAIL=${ADNEK_ADMIN_EMAIL:-}
+      - ADNEK_ADMIN_PASSWORD=${SERVICE_PASSWORD_64_ADMIN}
+      - ADNEK_ADMIN_ORG=${ADNEK_ADMIN_ORG:-}
+      # adnek is reachable only through Coolify's proxy on the Docker networks, so the private ranges are trusted
+      # for X-Forwarded-For / X-Forwarded-Host (adnek takes the right-most untrusted hop).
+      - ADNEK_TRUSTED_PROXIES=${ADNEK_TRUSTED_PROXIES:-10.0.0.0/8,172.16.0.0/12,192.168.0.0/16}
+      # DB-IP City Lite (CC BY 4.0), downloaded into the adnek-data volume in the background and refreshed monthly;
+      # ADNEK_GEOIP_PATH set to an empty value disables geo.
+      - ADNEK_GEOIP_PATH=${ADNEK_GEOIP_PATH-/data/dbip-city-lite.mmdb}
+      - ADNEK_GEOIP_URL=https://download.db-ip.com/free/dbip-city-lite-{month}.mmdb.gz
+      - ADNEK_LOG_LEVEL=${ADNEK_LOG_LEVEL:-info}
+      - ADNEK_ADMIN_HOSTS=${ADNEK_ADMIN_HOSTS:-}
+      - ADNEK_STRICT_HOSTS=${ADNEK_STRICT_HOSTS:-false}
+      - ADNEK_PUBLIC_IPS=${ADNEK_PUBLIC_IPS:-}
+      - ADNEK_SMTP_URL=${ADNEK_SMTP_URL:-}
+      - ADNEK_SMTP_PASSWORD=${ADNEK_SMTP_PASSWORD:-}
+      - ADNEK_MAIL_FROM=${ADNEK_MAIL_FROM:-}
+      - ADNEK_SOURCE_URL=${ADNEK_SOURCE_URL:-https://github.com/adnek-com/adnek}
+    volumes:
+      - adnek-data:/data
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    healthcheck:
+      test: ["CMD", "/adnek", "healthcheck"]
+      interval: 10s
+      timeout: 5s
+      start_period: 10m
+      retries: 3
+    depends_on:
+      clickhouse:
+        condition: service_healthy
+
+  clickhouse:
+    image: clickhouse/clickhouse-server:25.8
+    restart: unless-stopped
+    mem_limit: ${CLICKHOUSE_MEMORY_LIMIT:-3g}
+    environment:
+      - CLICKHOUSE_DB=adnek
+      - CLICKHOUSE_USER=adnek
+      - CLICKHOUSE_PASSWORD=${SERVICE_HEX_64_DB}
+      - ADNEK_READER_PASSWORD=${SERVICE_HEX_64_READER}
+    volumes:
+      - clickhouse-data:/var/lib/clickhouse
+      # The read-only user and its row policies. Coolify writes this file from `content`; it is a copy of
+      # deploy/compose/clickhouse-reader.xml (docs/coolify_test.go keeps both equal).
+      - type: bind
+        source: ./clickhouse/adnek-reader.xml
+        target: /etc/clickhouse-server/users.d/adnek-reader.xml
+        read_only: true
+        content: |
+          <!-- Read-only ClickHouse user for adnek's analytics queries (ADNEK_CLICKHOUSE_READ_URL; docs/configuration.md,
+               "Read-only ClickHouse user"). Mounted into /etc/clickhouse-server/users.d/ by docker-compose.yml; the password
+               comes from the ClickHouse container's ADNEK_READER_PASSWORD variable. adnek keeps the main user for inserts,
+               migrations and deletions. -->
+          <clickhouse>
+              <profiles>
+                  <adnek_reader>
+                      <!-- SELECT and SET only. adnek sets its per-query limits (ADNEK_QUERY_TIMEOUT, 4 GiB memory) within the
+                           constraints below; nothing can lift them or the read-only mode. -->
+                      <readonly>2</readonly>
+                      <max_execution_time>60</max_execution_time>
+                      <max_memory_usage>4294967296</max_memory_usage>
+                      <!-- Also checked for subqueries: high enough for session-level subqueries over large ranges. -->
+                      <max_result_rows>100000000</max_result_rows>
+                      <max_concurrent_queries_for_user>64</max_concurrent_queries_for_user>
+                      <constraints>
+                          <readonly><const/></readonly>
+                          <max_execution_time><max>300</max></max_execution_time>
+                          <max_memory_usage><max>4294967296</max></max_memory_usage>
+                          <max_result_rows><max>100000000</max></max_result_rows>
+                          <max_concurrent_queries_for_user><const/></max_concurrent_queries_for_user>
+                      </constraints>
+                  </adnek_reader>
+              </profiles>
+              <users>
+                  <adnek_reader>
+                      <password from_env="ADNEK_READER_PASSWORD"/>
+                      <networks><ip>::/0</ip></networks>
+                      <profile>adnek_reader</profile>
+                      <quota>default</quota>
+                      <grants><query>GRANT SELECT ON adnek.*</query></grants>
+                      <!-- Row policies (docs/configuration.md, "Row policies"): every table with an org_id shows this user only
+                           the rows of the organization and sites a query names in the custom settings SQL_adnek_org and
+                           SQL_adnek_sites (comma-separated, empty: every site); a query without SQL_adnek_org reads nothing.
+                           With an embed token's subject (SQL_adnek_subject_key, the trusted property, and SQL_adnek_subject)
+                           no event carrying another subject's value is visible: events without the property stay, as the
+                           visits of the subject's actions include them, and tables that cannot carry it show nothing but
+                           visit rows. adnek sends the settings with every query; a new table with an org_id needs a filter
+                           here (TestIntegrationRowPolicies checks). -->
+                      <databases>
+                          <adnek>
+                              <events>
+                                  <filter>org_id = toUInt32OrZero(getSettingOrDefault('SQL_adnek_org', ''))
+                                      AND (getSettingOrDefault('SQL_adnek_sites', '') = '' OR has(arrayMap(x -> toUInt32OrZero(x), splitByChar(',', getSettingOrDefault('SQL_adnek_sites', ''))), site_id))
+                                      AND (getSettingOrDefault('SQL_adnek_subject_key', '') = ''
+                                          OR props[getSettingOrDefault('SQL_adnek_subject_key', '')] IN (getSettingOrDefault('SQL_adnek_subject', ''), ''))</filter>
+                              </events>
+                              <visits>
+                                  <filter>org_id = toUInt32OrZero(getSettingOrDefault('SQL_adnek_org', ''))
+                                      AND (getSettingOrDefault('SQL_adnek_sites', '') = '' OR has(arrayMap(x -> toUInt32OrZero(x), splitByChar(',', getSettingOrDefault('SQL_adnek_sites', ''))), site_id))</filter>
+                              </visits>
+                              <sessions>
+                                  <filter>org_id = toUInt32OrZero(getSettingOrDefault('SQL_adnek_org', ''))
+                                      AND (getSettingOrDefault('SQL_adnek_sites', '') = '' OR has(arrayMap(x -> toUInt32OrZero(x), splitByChar(',', getSettingOrDefault('SQL_adnek_sites', ''))), site_id))</filter>
+                              </sessions>
+                              <!-- The other tables cannot carry a subject: nothing of them with one. -->
+                              <app_exception_stacks>
+                                  <filter>org_id = toUInt32OrZero(getSettingOrDefault('SQL_adnek_org', ''))
+                                      AND (getSettingOrDefault('SQL_adnek_sites', '') = '' OR has(arrayMap(x -> toUInt32OrZero(x), splitByChar(',', getSettingOrDefault('SQL_adnek_sites', ''))), site_id))
+                                      AND getSettingOrDefault('SQL_adnek_subject_key', '') = ''</filter>
+                              </app_exception_stacks>
+                              <bot_hits>
+                                  <filter>org_id = toUInt32OrZero(getSettingOrDefault('SQL_adnek_org', ''))
+                                      AND (getSettingOrDefault('SQL_adnek_sites', '') = '' OR has(arrayMap(x -> toUInt32OrZero(x), splitByChar(',', getSettingOrDefault('SQL_adnek_sites', ''))), site_id))
+                                      AND getSettingOrDefault('SQL_adnek_subject_key', '') = ''</filter>
+                              </bot_hits>
+                              <ecommerce_items>
+                                  <filter>org_id = toUInt32OrZero(getSettingOrDefault('SQL_adnek_org', ''))
+                                      AND (getSettingOrDefault('SQL_adnek_sites', '') = '' OR has(arrayMap(x -> toUInt32OrZero(x), splitByChar(',', getSettingOrDefault('SQL_adnek_sites', ''))), site_id))
+                                      AND getSettingOrDefault('SQL_adnek_subject_key', '') = ''</filter>
+                              </ecommerce_items>
+                              <event_days>
+                                  <filter>org_id = toUInt32OrZero(getSettingOrDefault('SQL_adnek_org', ''))
+                                      AND (getSettingOrDefault('SQL_adnek_sites', '') = '' OR has(arrayMap(x -> toUInt32OrZero(x), splitByChar(',', getSettingOrDefault('SQL_adnek_sites', ''))), site_id))
+                                      AND getSettingOrDefault('SQL_adnek_subject_key', '') = ''</filter>
+                              </event_days>
+                              <heatmaps>
+                                  <filter>org_id = toUInt32OrZero(getSettingOrDefault('SQL_adnek_org', ''))
+                                      AND (getSettingOrDefault('SQL_adnek_sites', '') = '' OR has(arrayMap(x -> toUInt32OrZero(x), splitByChar(',', getSettingOrDefault('SQL_adnek_sites', ''))), site_id))
+                                      AND getSettingOrDefault('SQL_adnek_subject_key', '') = ''</filter>
+                              </heatmaps>
+                              <recording_chunks>
+                                  <filter>org_id = toUInt32OrZero(getSettingOrDefault('SQL_adnek_org', ''))
+                                      AND (getSettingOrDefault('SQL_adnek_sites', '') = '' OR has(arrayMap(x -> toUInt32OrZero(x), splitByChar(',', getSettingOrDefault('SQL_adnek_sites', ''))), site_id))
+                                      AND getSettingOrDefault('SQL_adnek_subject_key', '') = ''</filter>
+                              </recording_chunks>
+                              <rollup_days>
+                                  <filter>org_id = toUInt32OrZero(getSettingOrDefault('SQL_adnek_org', ''))
+                                      AND (getSettingOrDefault('SQL_adnek_sites', '') = '' OR has(arrayMap(x -> toUInt32OrZero(x), splitByChar(',', getSettingOrDefault('SQL_adnek_sites', ''))), site_id))
+                                      AND getSettingOrDefault('SQL_adnek_subject_key', '') = ''</filter>
+                              </rollup_days>
+                              <rollup_state>
+                                  <filter>org_id = toUInt32OrZero(getSettingOrDefault('SQL_adnek_org', ''))
+                                      AND (getSettingOrDefault('SQL_adnek_sites', '') = '' OR has(arrayMap(x -> toUInt32OrZero(x), splitByChar(',', getSettingOrDefault('SQL_adnek_sites', ''))), site_id))
+                                      AND getSettingOrDefault('SQL_adnek_subject_key', '') = ''</filter>
+                              </rollup_state>
+                              <row_policy_probe>
+                                  <filter>org_id = toUInt32OrZero(getSettingOrDefault('SQL_adnek_org', ''))
+                                      AND (getSettingOrDefault('SQL_adnek_sites', '') = '' OR has(arrayMap(x -> toUInt32OrZero(x), splitByChar(',', getSettingOrDefault('SQL_adnek_sites', ''))), site_id))
+                                      AND getSettingOrDefault('SQL_adnek_subject_key', '') = ''</filter>
+                              </row_policy_probe>
+                          </adnek>
+                      </databases>
+                  </adnek_reader>
+              </users>
+          </clickhouse>
+    ulimits:
+      nofile: { soft: 262144, hard: 262144 }
+    healthcheck:
+      test: ["CMD-SHELL", "clickhouse-client --host \"$$(hostname)\" --user adnek --password \"$$CLICKHOUSE_PASSWORD\" --query 'SELECT 1'"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+volumes:
+  adnek-data:
+  clickhouse-data:
