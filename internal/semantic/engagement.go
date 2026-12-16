@@ -86,7 +86,7 @@ func (c *Catalog) withVisitNumber(source string, orgID uint32, siteIDs []uint32,
 	if c.raw {
 		table, ts = "events", "ts"
 	}
-	scope := "org_id = ? AND site_id IN (" + placeholders(len(siteIDs)) + ") AND " + ts + " >= ? AND " + ts + " < ?"
+	scope := "org_id = ? AND site_id IN (" + placeholders(len(siteIDs)) + ") AND " + ts + " >= ? AND " + ts + " < ? AND " + linked // visitless events are no visit
 	scopeArgs := func(lo, hi time.Time) []any {
 		a := []any{orgID}
 		for _, s := range siteIDs {

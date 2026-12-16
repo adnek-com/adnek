@@ -45,7 +45,7 @@ site id: `_paq.push(['addTracker', 'https://analytics.example.com/matomo.php', 1
 | `idgoal=0` without `ec_id` | Cart update with `revenue` as the cart total and `ec_items`. |
 | `_pks`, `_pkn`, `_pkc`, `_pkp` | Product page view (SKU, name, category, price). |
 | `c_n`, `c_p`, `c_t`, `c_i` | Content impression, or content interaction when `c_i` is set. |
-| `ping=1` | Heartbeat: extends the visit so its duration includes time on the last page; never counted as an action. |
+| `ping=1` | Heartbeat: extends the visit so its duration includes time on the last page; never counted as an action and never starts a visit (dropped after the visit ended). |
 | `action_name` starting with `404/` | Pageview marked as a not-found page, like `adnek('notfound')`. |
 | `_rcn`, `_rck` | Stored campaign name and keyword, used when the page URL carries no campaign parameter. |
 | `uadata` | User-Agent Client Hints, used for device detection and never stored. |

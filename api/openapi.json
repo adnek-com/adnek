@@ -12192,7 +12192,7 @@
             "type": "integer"
           },
           "visitless_errors": {
-            "description": "Matching errors that joined no visit (for example backend errors without a matching visit); export and delete include them.",
+            "description": "Matching events that joined no visit: errors (for example backend errors without a matching visit), and forms, media, content impressions or product views sent after the visit ended; export and delete include them.",
             "format": "int64",
             "type": "integer"
           },

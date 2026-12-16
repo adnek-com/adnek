@@ -218,8 +218,9 @@ than 5,000 matching visits means the identifier is not one person's: export and 
 formulas in cells are neutralised.
 
 **Delete** (Art. 17): erases the matching visits from `events`, `visits` and `ecommerce_items` with
-ClickHouse lightweight DELETEs, together with the matching errors that joined no visit (for example a backend error
-without a visit; the search shows them as `visitless_errors`). The stored stack trace sample of every exception group
+ClickHouse lightweight DELETEs, together with the matching events that joined no visit (a backend error without a
+visit, or a form, media, content or product view sent after the visit ended, with its line items; the search counts
+them as `visitless_errors`). The stored stack trace sample of every exception group
 and version those exceptions belong to goes too, and every sample whose exception came from one of the matching
 visitors; the group's next exception stores a new one. Each waits until the rows are masked, so reports stop counting them when the
 call returns. The `visits` table (AggregatingMergeTree, one row per visit and UTC day) loses every day row

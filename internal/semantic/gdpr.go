@@ -40,7 +40,7 @@ type SubjectQuery struct {
 type Subject struct {
 	VisitCount      int     `json:"visit_count" doc:"Matching visits (at most 5000 are counted)."`
 	EventCount      uint64  `json:"event_count" doc:"Actions of the matching visits."`
-	VisitlessErrors int     `json:"visitless_errors" doc:"Matching errors that joined no visit (for example backend errors without a matching visit); export and delete include them."`
+	VisitlessErrors int     `json:"visitless_errors" doc:"Matching events that joined no visit: errors (for example backend errors without a matching visit), and forms, media, content impressions or product views sent after the visit ended; export and delete include them."`
 	Truncated       bool    `json:"truncated" doc:"More than 5000 visits match: the identifier is not one person's. Export and delete refuse it."`
 	Visits          []Visit `json:"visits" nullable:"false" doc:"The latest 100 matching visits, newest first."`
 	// SessionIDs are the stored ids of the matching visits (export and deletion), never sent to clients.

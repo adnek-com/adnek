@@ -132,7 +132,7 @@ The `adnek` binary is the server and its admin tool. In compose, run commands wi
 | `adnek user instance-admin --email E --grant\|--revoke` | Set or clear the instance-admin flag. |
 | `adnek secrets rotate` | Re-seal stored secrets with `ADNEK_SECRET_KEY` after a [key rotation](configuration.md#rotating-the-secret-key). |
 | `adnek dead-letters [--replay]` | List or replay dead-lettered events. Needs `ADNEK_NATS_URL`; run it where the worker runs. |
-| `adnek repair-sessions --from YYYY-MM-DD [--to YYYY-MM-DD]` | Rebuild the visit rows of closed UTC days from the events and recompute their rollups. |
+| `adnek repair-sessions --from YYYY-MM-DD [--to YYYY-MM-DD]` | Rebuild the visit rows of closed UTC days from the events and recompute their rollups. It also applies the rule that passive events never start a visit: visits an earlier release opened for time on page, a product view, content impression, form or media event alone ("0 s · 0 actions" in the visits log) are removed, their events kept without a visit ([visits](tracking/README.md#visits-log-and-visitor-profiles)). |
 | `adnek geoip download [--out FILE] [--url URL]` | Download the DB-IP City Lite database once ([GeoIP](configuration.md#geoip-db-ip-lite)). |
 | `adnek mcp --stdio` | MCP over stdin and stdout for a local AI client. The caller is the token in `ADNEK_TOKEN`. |
 | `adnek openapi [--out FILE]` | Print the OpenAPI 3.1 spec. |

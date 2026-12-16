@@ -84,7 +84,7 @@ func goalCondition(g sites.Goal, scope string, scopeArgs []any) (string, []any) 
 			reached = "toUnixTimestamp64Milli(a[-1]) - toUnixTimestamp64Milli(a[1]) >= " + ms // s_dur >= n
 		}
 		return "(site_id = ? AND (session_id, ts) IN (SELECT session_id, " + at + " FROM (SELECT session_id, arraySort(" + a +
-				") AS a FROM events WHERE " + scope + " AND site_id = ? GROUP BY session_id) WHERE " + reached + "))",
+				") AS a FROM events WHERE " + scope + " AND site_id = ? AND " + linked + " GROUP BY session_id) WHERE " + reached + "))",
 			slices.Concat([]any{g.SiteID}, scopeArgs, []any{g.SiteID})
 	default: // unknown types never match (the store validates them)
 		return "0", nil

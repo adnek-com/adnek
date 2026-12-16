@@ -340,3 +340,72 @@ func TestHandleAppExceptionsOpenVisits(t *testing.T) {
 		t.Errorf("%d events", len(w.events))
 	}
 }
+
+// TestHandlePassiveNeverOpensVisits: page_engagement, product_view, content_impression, form and media join the live
+// visit (also one whose pageview follows within seconds in the same batch) and extend it like before; without a live
+// visit they open none: views and interactions are stored visitless (session id 0), an engagement report is dropped.
+// App installs still open a visit.
+func TestHandlePassiveNeverOpensVisits(t *testing.T) {
+	log := slog.New(slog.NewTextHandler(io.Discard, nil))
+	t0 := time.Date(2026, 5, 1, 9, 0, 0, 0, time.UTC)
+	typed := func(typ string, vid uint64, at time.Time) event.Raw {
+		u := "/p?utm_source=other" // a campaign in the URL of a passive event never starts a visit
+		if typ == event.TypePageview || typ == event.TypeAppInstall {
+			u = "/p"
+		}
+		r := raw(1, vid, at, u)
+		r.Type = typ
+		return r
+	}
+	for _, typ := range []string{event.TypeEngagement, event.TypeProductView, event.TypeContentImpression, event.TypeForm, event.TypeMedia} {
+		t.Run(typ, func(t *testing.T) {
+			w := &fakeWriter{}
+			worker := NewWorker(w, session.NewMemory(30*time.Minute, 0), fakeEnricher{}, log)
+			if err := handle(worker, []event.Raw{
+				typed(typ, 7, t0), // before its pageview in the same batch: joins it
+				typed(event.TypePageview, 7, t0.Add(time.Second)),
+				typed(typ, 7, t0.Add(25*time.Minute)), // live visit: joins and extends it
+				typed(typ, 8, t0),                     // no visit
+			}); err != nil {
+				t.Fatal(err)
+			}
+			if err := handle(worker, []event.Raw{
+				typed(event.TypePageview, 7, t0.Add(50*time.Minute)), // within the timeout of the passive event
+				typed(typ, 7, t0.Add(3*time.Hour)),                   // the visit ended
+			}); err != nil {
+				t.Fatal(err)
+			}
+			by := map[string][]event.Event{}
+			for _, e := range w.events {
+				by[strconv.FormatUint(e.VisitorID, 10)+e.Type] = append(by[strconv.FormatUint(e.VisitorID, 10)+e.Type], e)
+			}
+			visit := by["7pageview"][0].SessionID
+			if visit == 0 || by["7pageview"][1].SessionID != visit {
+				t.Fatalf("pageviews: %+v (a passive event must extend the visit)", by["7pageview"])
+			}
+			passive := by["7"+typ]
+			for i, e := range passive[:2] {
+				if e.SessionID != visit || e.Channel != "direct" {
+					t.Errorf("%d: session %d channel %q, want the visit %d and its attribution", i, e.SessionID, e.Channel, visit)
+				}
+			}
+			late := append(by["8"+typ], passive[2:]...)
+			if typ == event.TypeEngagement {
+				if len(late) != 0 {
+					t.Errorf("engagement without a visit stored: %+v", late)
+				}
+				return
+			}
+			if len(late) != 2 || late[0].SessionID != 0 || late[1].SessionID != 0 {
+				t.Errorf("without a visit: %+v, want 2 visitless rows", late)
+			}
+		})
+	}
+	w := &fakeWriter{}
+	if err := handle(NewWorker(w, session.NewMemory(30*time.Minute, 0), fakeEnricher{}, log), []event.Raw{typed(event.TypeAppInstall, 9, t0)}); err != nil {
+		t.Fatal(err)
+	}
+	if len(w.events) != 1 || w.events[0].SessionID == 0 {
+		t.Errorf("app install: %+v, want a visit", w.events)
+	}
+}

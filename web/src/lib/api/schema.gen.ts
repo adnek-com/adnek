@@ -8029,7 +8029,7 @@ export interface components {
             visit_count: number;
             /**
              * Format: int64
-             * @description Matching errors that joined no visit (for example backend errors without a matching visit); export and delete include them.
+             * @description Matching events that joined no visit: errors (for example backend errors without a matching visit), and forms, media, content impressions or product views sent after the visit ended; export and delete include them.
              */
             visitless_errors: number;
             /** @description The latest 100 matching visits, newest first. */

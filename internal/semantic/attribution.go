@@ -181,6 +181,7 @@ func (e *Engine) Attribution(ctx context.Context, orgID uint32, siteIDs []uint32
 	// Visits from the lookback before the period; actions up to a day after it, so a converting visit near the end is
 	// read whole (as session mode reads visits).
 	scope, scopeArgs := eventScope(orgID, siteIDs, start.AddDate(0, 0, -q.Lookback), end.Add(24*time.Hour))
+	scope += " AND " + linked // visitless events are no touch of a person
 	conv, rev, convArgs, hasRevenue, err := e.attributionConversion(ctx, orgID, siteIDs, q.Conversion, scope, scopeArgs)
 	if err != nil {
 		return nil, err

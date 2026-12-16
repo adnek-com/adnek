@@ -92,23 +92,36 @@ func (w *Worker) write(ctx context.Context, events []event.Event) error {
 	}
 }
 
-// exceptionGrace is how long an exception may precede the pageview of its visit in the same batch and still join it
-// (a page that throws while loading reports the error before its pageview is sent).
-const exceptionGrace = 2 * time.Second
+// joinGrace is how long an event that never opens a visit (joinsOnly) may precede the pageview of its visit in the
+// same batch and still join it (a page that throws while loading reports the error before its pageview is sent).
+const joinGrace = 2 * time.Second
 
-// sortTime orders a batch: by time, an exception as if exceptionGrace later, so on a tie or just before a pageview the
-// pageview goes first and the exception finds its visit (Live looks a timeout to both sides). Exceptions do not go
-// last: an offline batch of two visits hours apart must join a crash to the first.
+// joinsOnly reports whether r never opens a visit: it joins the visitor's live visit, without one it is stored
+// visitless (session id 0) or, a page_engagement, dropped (see Handle). These are the passive types of
+// event.PassiveTypesSQL that describe a page (engagement, product views, content impressions, forms, media) and
+// exceptions (design errors §5.3; Handle lets an app's open a visit, see appException). App installs and updates open
+// a visit like apps' other events; refunds are booked into their order's visit and never sessionised (refunds.go).
+func joinsOnly(r event.Raw) bool {
+	switch r.Type {
+	case event.TypeEngagement, event.TypeProductView, event.TypeContentImpression, event.TypeForm, event.TypeMedia, event.TypeException:
+		return true
+	}
+	return false
+}
+
+// sortTime orders a batch: by time, an event that never opens a visit (joinsOnly) as if joinGrace later, so on a tie
+// or just before a pageview the pageview goes first and the event finds its visit (Live looks a timeout to both
+// sides). They do not go last: an offline batch of two visits hours apart must join a crash to the first.
 func sortTime(r event.Raw) time.Time {
-	if r.Type == event.TypeException {
-		return r.Timestamp.Add(exceptionGrace)
+	if joinsOnly(r) {
+		return r.Timestamp.Add(joinGrace)
 	}
 	return r.Timestamp
 }
 
 // Handle matches queue.Handler: it sorts the batch by time (in place, see sortTime), enriches each event,
-// assigns its session (a website or backend exception only joins a live one and otherwise stays visitless, session id 0;
-// an app exception joins or opens one, see appException), stamps the
+// assigns its session (an event that never opens a visit, joinsOnly, only joins a live one and otherwise stays
+// visitless, session id 0, or is dropped; an app exception joins or opens one, see appException), stamps the
 // session's visit-level fields (attribution, entry page, geo, device) on it, and returns the commit that writes the
 // batch once (queue.Consume runs it while the next batch is handled; sessions are still assigned batch by batch in
 // delivery order).
@@ -160,16 +173,32 @@ func (w *Worker) Handle(ctx context.Context, batch []event.Raw) (func(context.Co
 			ref, rh = "", ""
 		}
 		var s session.Session
-		if r.Type == event.TypeException && !w.appException(ctx, r) { // never opens a visit: joins the live one or stays visitless (session_id 0)
+		if joinsOnly(r) && (r.Type != event.TypeException || !w.appException(ctx, r)) {
 			live, ok, err := w.s.Live(ctx, r.SiteID, r.VisitorID, r.Timestamp)
 			if err != nil {
 				return nil, fmt.Errorf("look up session: %w", err)
 			}
-			if !ok {
+			switch {
+			case !ok && r.Type == event.TypeEngagement:
+				// The time report of a page whose visit has ended (a tab left open past the timeout) belongs to that
+				// visit's last pageview, not to a visit of its own. Dropped: stored visitless it would count the
+				// pageview a second time in time on page and scroll depth (engagedKey is per visit), and a heartbeat
+				// (also Matomo's ping=1) only extends a visit.
+				continue
+			case !ok: // a view or interaction that really happened: kept visitless for its own reports
 				events = append(events, ev)
 				continue
+			case r.Type == event.TypeException:
+				s = live // joins without extending the visit
+			default:
+				// Engagement (the heartbeat), views and interactions extend the live visit as before; without
+				// attribution, so a campaign in the page's URL cannot start a new visit.
+				// ponytail: two store calls; a visit that expires between them (Valkey key TTL, memory eviction)
+				// is reopened without attribution. A Store method that only extends a live visit is the upgrade.
+				if s, err = w.s.Session(ctx, r.SiteID, r.VisitorID, r.Timestamp, session.Attribution{}); err != nil {
+					return nil, fmt.Errorf("assign session: %w", err)
+				}
 			}
-			s = live
 		} else {
 			var err error
 			s, err = w.s.Session(ctx, r.SiteID, r.VisitorID, r.Timestamp, session.Attribution{

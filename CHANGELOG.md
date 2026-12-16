@@ -954,6 +954,12 @@ breaking changes; they are listed under **Changed** or **Removed** with what to 
 
 ### Fixed
 
+- **Visits of "0 s · 0 actions"** ([docs/tracking/README.md](docs/tracking/README.md#visits-log-and-visitor-profiles)):
+  passive events no longer start a visit. A time-on-page report, product view, content impression, form or media
+  event sent after the visit ended (a tab left open past the timeout) opened a visit of its own, which inflated
+  visits and the bounce rate. Now they join the open visit only; without one, time-on-page reports are dropped and the
+  others count in their reports without a visit (ClickHouse migration 00035). Run `adnek repair-sessions` over closed
+  days to remove the visits an earlier release opened this way.
 - **Helm:** with `networkPolicy.egress.enabled`, api and mcp pods may now reach NATS; they connect to it for MCP
   resource subscriptions and failed to start without the rule. The `networkPolicy.egress.extra` workaround can go.
 - **Dokploy and k3s:** analytics queries run as the read-only ClickHouse user `adnek_reader` with row policies, like

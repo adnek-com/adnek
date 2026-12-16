@@ -790,6 +790,15 @@ default; turn it off to keep visitor-level data out of reach entirely). Every vi
 visitor ids only as a keyed hash. Over MCP, `list_visits`, `get_visit` and `get_visitor_profile` follow the same
 permission, switch and audit ([MCP](../mcp.md)).
 
+Only an action starts a visit: a pageview, event, search, outlink, download, content interaction, cart update or order,
+and in apps also the first launch after an install or update and an error. Passive events join the open visit and never
+start one: time on page, product views, content impressions, forms, media and errors of websites and backends. Such
+an event after the visit has ended (a tab left open longer than `ADNEK_SESSION_TIMEOUT`) still counts in its own
+report (forms, media, content, product views, errors) without a visit; a late time-on-page report is dropped, since it
+belongs to a page of the ended visit. Visits that an earlier release opened for such an event alone show as
+"0 s · 0 actions" in the log; `adnek repair-sessions` removes them for closed days
+([command reference](../operations.md#command-reference)).
+
 ## Content-Security-Policy on your website
 
 If your website sends a CSP, allow the adnek host for the script and for the beacon:

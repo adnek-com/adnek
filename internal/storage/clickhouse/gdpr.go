@@ -15,8 +15,9 @@ import (
 var gdprTables = []string{"events", "visits", "ecommerce_items", "recording_chunks"}
 
 // DeleteVisits erases the visits sessionIDs of a site (GDPR erasure, docs/privacy-and-compliance.md) from every table
-// that holds visit data, the exceptions visitless that joined no visit (session_id 0, event ids), and the stack samples
-// of their exception groups or of the visitors visitorIDs (deleteStacksOf). Each lightweight DELETE waits until the
+// that holds visit data, the visitless events that joined no visit (session_id 0, event ids: exceptions, views, forms,
+// media, with the line items of product views), and the stack samples of their exception groups or of the visitors
+// visitorIDs (deleteStacksOf). Each lightweight DELETE waits until the
 // rows are masked (lightweight_deletes_sync), so reports stop showing them when this returns; visits loses every day
 // row of the visits, so no partial aggregate of a visit survives. APPLY DELETED MASK then rewrites the affected parts
 // in the background, so the rows are physically gone soon instead of at some later merge (old partitions may never
@@ -44,10 +45,13 @@ func (db *DB) DeleteVisits(ctx context.Context, orgID, siteID uint32, sessionIDs
 	} else if stacks {
 		tables = append(slices.Clone(tables), "app_exception_stacks")
 	}
-	if len(ids) > 0 {
-		if err := db.Conn.Exec(ctx, "DELETE FROM events WHERE org_id = ? AND site_id = ? AND session_id = 0"+
+	for _, t := range []string{"events", "ecommerce_items"} { // visitless product views have line items
+		if len(ids) == 0 {
+			break
+		}
+		if err := db.Conn.Exec(ctx, "DELETE FROM "+t+" WHERE org_id = ? AND site_id = ? AND session_id = 0"+
 			" AND has(arrayMap(x -> toUUID(x), ?), event_id)", orgID, siteID, ids); err != nil {
-			return fmt.Errorf("delete visitless exceptions: %w", err)
+			return fmt.Errorf("delete visitless events from %s: %w", t, err)
 		}
 	}
 	for _, t := range gdprTables {

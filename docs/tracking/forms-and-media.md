@@ -83,6 +83,9 @@ length, so no progress.
 
 ## Wire format
 
+Form and media events are passive: they join the open visit and never start one. One sent after the visit has ended
+(a tab left open past the visit timeout) still counts in these reports, without a visit.
+
 Both send passive events through the tracker (`adnek('form' | 'media', name, {value, props})`; server-side senders use
 the same fields on [`POST /api/event`](server-side.md)):
 
