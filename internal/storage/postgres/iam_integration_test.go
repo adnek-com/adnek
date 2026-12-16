@@ -188,7 +188,7 @@ func TestAuditPartitions(t *testing.T) {
 		t.Errorf("insert into current partition: %v", err)
 	}
 	if _, err := db.Pool.Exec(ctx, `INSERT INTO audit_events (occurred_at, actor_type, action, outcome)
-		VALUES (now() + interval '75 days', 'cli', 'test.event', 'success')`); err != nil {
+		VALUES (date_trunc('month', now()) + interval '2 months 1 day', 'cli', 'test.event', 'success')`); err != nil {
 		t.Errorf("insert two months ahead: %v", err)
 	}
 }
