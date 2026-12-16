@@ -34,7 +34,7 @@ How the paths differ in practice:
 
 ## Versions
 
-Pin a release version (`ADNEK_VERSION=0.0.1`, `helm install --version 0.0.1`) on production instances. The guides
+Pin a release version (`ADNEK_VERSION=0.0.2`, `helm install --version 0.0.2`) on production instances. The guides
 describe the current state of the `develop` branch. Features listed under "Unreleased" in the
 [CHANGELOG](../../CHANGELOG.md) need a `develop` build until the next release. The release channels are in
 [Upgrading › Release channels](../upgrading-and-backup.md#release-channels).

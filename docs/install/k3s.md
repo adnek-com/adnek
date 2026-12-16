@@ -63,7 +63,7 @@ helm version               # v3.8 or newer
 Download the manifests and the example values of the adnek release you install:
 
 ```sh
-base=https://raw.githubusercontent.com/adnek-com/adnek/v0.0.1/deploy
+base=https://raw.githubusercontent.com/adnek-com/adnek/v0.0.2/deploy
 for f in deps.yaml backup.yaml traefik.yaml cluster-issuer.yaml; do curl -fsSLO "$base/k8s/k3s/$f"; done
 curl -fsSL -o values.yaml "$base/helm/adnek/examples/k3s-single-node-values.yaml"
 curl -fsSLO "$base/compose/clickhouse-reader.xml"
@@ -185,7 +185,7 @@ Edit `values.yaml` ([example](../../deploy/helm/adnek/examples/k3s-single-node-v
 address, and list tracking hosts under `ingress.trackingHosts` if you use them. Then:
 
 ```sh
-helm install adnek oci://ghcr.io/adnek-com/charts/adnek --version 0.0.1 -n adnek -f values.yaml --wait
+helm install adnek oci://ghcr.io/adnek-com/charts/adnek --version 0.0.2 -n adnek -f values.yaml --wait
 kubectl -n adnek get pods,ingress,certificate
 ```
 

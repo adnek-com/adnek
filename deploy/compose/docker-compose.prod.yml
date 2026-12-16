@@ -11,7 +11,7 @@
 
 services:
   adnek:
-    # Pull a released image (ADNEK_VERSION=0.0.1) instead of building on the server.
+    # Pull a released image (ADNEK_VERSION=0.0.2) instead of building on the server.
     pull_policy: missing
     environment:
       ADNEK_BASE_URL: https://${ADNEK_DOMAIN:?set ADNEK_DOMAIN, e.g. analytics.example.com}

@@ -7,6 +7,40 @@ breaking changes; they are listed under **Changed** or **Removed** with what to 
 
 ## [Unreleased]
 
+## [0.0.2] - 2026-12-16
+
+**Highlights**
+
+- **Apps next to websites**: active users (`dau`, `wau`, `mau`, `stickiness`), store notifications, the Play install
+  referrer and updated app SDKs (0.1.1); the API and the UI speak of websites, apps and groups (`kind`).
+- **Error tracking** for websites and backends (Behavior › Errors), with error groups, states and MCP tools.
+- **Versioned ingest endpoint** `POST /api/v1/ingest/events` with ingest tokens and publishable keys.
+- **Analyses**: Behavior › Paths (user flow), Heatmaps, session recordings, the Bots & AI traffic reports, server log
+  import and Cloudflare Logpush, and the Experiments report over MCP.
+- **Interface pass**: before the first website or app the settings, switcher and ⌘K show only what applies, with one
+  shared empty state; one loading pattern, calmer motion, one focus ring for every field, and translated messages
+  everywhere (details under Changed).
+- **MCP server**: `/mcp`, `/mcp/readonly`, `/mcp/embed` and `adnek mcp --stdio`, with data classes, cost limits, audit
+  of every call, approvals for changes, OAuth client credentials and ID-JAG for agents, Agent Skills in `skills/`.
+- **Cross-site visitors and an automatic "All websites and apps" group**, replacing site groups.
+- **Trash for websites and apps** (30 days, restore or delete permanently), also over MCP.
+- **URL rewrite rules**, sticky properties and content groups, Google Consent Mode v2, refund webhooks.
+- **Security**: analytics queries run as a read-only ClickHouse user with row policies, single-use ID-JAGs, tighter MCP
+  classes, fresh sign-in for destructive changes, a complete audit of credentials.
+- **Deployment**: Coolify guide verified on Coolify 4.7.10, GeoIP download no longer blocks the start, network policy
+  on by default in the Helm chart, headless first website for GitOps installs.
+- **Fixed**: passive events (time on page, product views, forms, media, exceptions) no longer open a visit; run
+  `adnek repair-sessions` over closed days to remove the "0 s · 0 actions" visits an earlier release created.
+- **Breaking, before you upgrade** (details under Changed, Removed and the upgrade notes), operators must:
+- **Upgrade:** Set `ADNEK_POSTGRES_URL` and `ADNEK_CLICKHOUSE_URL` for the bare binary; `ADNEK_METRICS_ADDR` defaults to
+    `127.0.0.1:9090`.
+- **Upgrade:** Provide the read-only ClickHouse user (`ADNEK_CLICKHOUSE_READ_URL`, `deploy/compose/clickhouse-reader.xml`); adnek
+    refuses to start without its row policies. Update adnek before the ClickHouse user file.
+- **Upgrade:** Helm: `secrets.secretKey` is required, `example.com` hosts are refused, no credentials under `config`.
+- **Upgrade:** API: `mcp_write_enabled` is replaced by `mcp_scope_ceiling`; rollups, `/api/v1/site-groups`, `profile`, `modules`
+    and `ecommerce_enabled` are removed; agents' tokens work on MCP only; custom `srv_` properties need an ingest token.
+- **Upgrade:** Tracker: call `adnek('consent', true)` on every page load while consent stands.
+
 ### Added
 
 - **Active users for apps** ([docs/tracking/mobile-apps.md](docs/tracking/mobile-apps.md#what-apps-show)): the
@@ -568,6 +602,16 @@ breaking changes; they are listed under **Changed** or **Removed** with what to 
 
 ### Changed
 
+- **Interface**: with no website or app the settings hide the website section, scheduled reports, alert channels and
+  (below two) cross-site recognition, and every such pane shows one empty state with Add website and Add app; the
+  switcher and ⌘K offer only the add actions. Create dialogs open from an empty list (Create token did nothing).
+  Fields share one thin focus ring; menus, popovers, selects and tooltips grow from their trigger and animate out,
+  ⌘K opens without animation, skeletons no longer pulse, and the Realtime page shows one state when nobody is
+  there. KPI tiles keep one value baseline and show no delta row without a comparison, breakdown cards size to
+  their rows, report tabs scroll in one row on phones, and a tiny real share reads "< 0.1%" instead of "0%". Page
+  titles are not repeated by the first tab, empty and error titles have no trailing period, ledes and hints that only
+  repeated a label are gone, and toasts and labels built in code are translated. The app onboarding links each SDK
+  on GitHub. Shared Switch, Textarea and Avatar components replace hand-rolled copies.
 - **UI host hygiene** ([docs/operations.md](docs/operations.md#security-headers)): `/robots.txt` disallows all and the UI
   sends `X-Robots-Tag: noindex, nofollow`; unknown `/.well-known/` paths, `/metrics`, `/debug`, `/internal` and file-like
   paths without a built file are a 404 instead of the app; `/.well-known/security.txt` is served (RFC 9116).
@@ -1337,5 +1381,6 @@ expect rough edges, and read the known limitations below before you put producti
 - Cross-site funnels for site groups are available through the API only.
 - User interface languages: English and German.
 
-[Unreleased]: https://github.com/adnek-com/adnek/compare/v0.0.1...HEAD
+[Unreleased]: https://github.com/adnek-com/adnek/compare/v0.0.2...HEAD
+[0.0.2]: https://github.com/adnek-com/adnek/compare/v0.0.1...v0.0.2
 [0.0.1]: https://github.com/adnek-com/adnek/releases/tag/v0.0.1

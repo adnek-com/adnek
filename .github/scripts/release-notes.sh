@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # Prints the CHANGELOG.md section of a version (the lines below "## [VERSION] - YYYY-MM-DD" up to the next "## [").
 # Fails when the section is missing, still undated or empty, so a tag cannot be released without its notes.
+# GitHub caps a release body at 125,000 characters: above 100,000 only the part before the first "### " heading (the
+# Highlights) is printed, with a link to the full section.
 #   .github/scripts/release-notes.sh 0.0.1
 set -euo pipefail
 version="${1:?usage: release-notes.sh VERSION}"
@@ -19,9 +21,15 @@ if [ -z "$(tr -d '[:space:]' <<<"$notes")" ]; then
 fi
 # GitHub renders every newline of a release body as a line break: join the wrapped continuation lines (indented, or
 # plain text after text) to their paragraph or list item.
-awk '
+joined=$(awk '
   /^[[:space:]]*$/ { if (buf != "") print buf; print ""; buf = ""; next }
   buf != "" && buf !~ /^#/ && $0 !~ /^(#|- |\*\*|```|\|)/ { sub(/^[[:space:]]+/, ""); buf = buf " " $0; next }
   { if (buf != "") print buf; buf = $0 }
   END { if (buf != "") print buf }
-' <<<"$notes"
+' <<<"$notes")
+if [ "${#joined}" -gt 100000 ]; then
+  awk '/^### / { exit } { print }' <<<"$joined"
+  echo "Full list of changes: [CHANGELOG.md](https://github.com/adnek-com/adnek/blob/v${version}/CHANGELOG.md)"
+else
+  printf '%s\n' "$joined"
+fi

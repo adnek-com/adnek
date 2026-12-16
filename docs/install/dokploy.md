@@ -4,7 +4,7 @@ Run adnek as a Docker Compose service on [Dokploy](https://dokploy.com). Dokploy
 Let's Encrypt certificates; the stack is adnek (all roles in one process), PostgreSQL and ClickHouse, from
 [`deploy/dokploy/docker-compose.yml`](../../deploy/dokploy/docker-compose.yml).
 
-This guide is for adnek **0.0.1**; the Dokploy steps follow the Dokploy documentation (Docker Compose service,
+This guide is for adnek **0.0.2**; the Dokploy steps follow the Dokploy documentation (Docker Compose service,
 Domains tab). [What has been verified](#what-has-been-verified) says what was run and what is documented only.
 
 > **Names used in this guide:** admin host `analytics.example.com` (UI, API, MCP; you sign in here), website
@@ -32,8 +32,8 @@ automatically the first time it is used. Dokploy's Traefik only serves host name
 
 1. In a project, **Create Service** › **Compose**, compose type **Docker Compose**.
 2. Source: **Raw**, paste the content of [`deploy/dokploy/docker-compose.yml`](../../deploy/dokploy/docker-compose.yml)
-   (from the `v0.0.1` tag) and save. Or **Git**: repository `https://github.com/adnek-com/adnek.git`, branch
-   `v0.0.1`, compose path `./deploy/dokploy/docker-compose.yml`.
+   (from the `v0.0.2` tag) and save. Or **Git**: repository `https://github.com/adnek-com/adnek.git`, branch
+   `v0.0.2`, compose path `./deploy/dokploy/docker-compose.yml`.
 3. Under **Advanced**, turn on **Isolated Deployments**. The stack's service names (`postgres`, `clickhouse`) are
    common; without isolation another app on the shared Dokploy network could answer to them.
 
@@ -52,7 +52,7 @@ In the **Environment** tab enter (Dokploy writes them to the `.env` file next to
 ADNEK_DOMAIN=analytics.example.com
 ADNEK_DB_PASSWORD=<64 hex characters>
 ADNEK_SECRET_KEY=<base64 of 32 bytes>
-ADNEK_VERSION=0.0.1
+ADNEK_VERSION=0.0.2
 ```
 
 **Keep `ADNEK_SECRET_KEY` in your password manager.** It encrypts 2FA, passkey, SSO and channel secrets and keys user-id

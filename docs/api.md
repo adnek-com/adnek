@@ -196,7 +196,7 @@ To let the users of your own app ask questions about their own data, see [Embed 
 
 The `adnek` binary is also a client for the REST API of any instance. It needs no database access, only a URL and a
 token. Get the binary from the release page or run it from the image
-(`docker run --rm -e ADNEK_URL -e ADNEK_TOKEN ghcr.io/adnek-com/adnek:<version> sites list`, e.g. `0.0.1`; from 1.0
+(`docker run --rm -e ADNEK_URL -e ADNEK_TOKEN ghcr.io/adnek-com/adnek:<version> sites list`, e.g. `0.0.2`; from 1.0
 also `:1`).
 
 ```sh
@@ -239,5 +239,5 @@ A service token with `annotations:write` (and `stats:read`) puts a marker on eve
   env:
     ADNEK_URL: https://analytics.example.com
     ADNEK_TOKEN: ${{ secrets.ADNEK_TOKEN }}
-  run: docker run --rm -e ADNEK_URL -e ADNEK_TOKEN ghcr.io/adnek-com/adnek:0.0.1 annotate --site 1 --note "Deploy ${GITHUB_SHA::7}"
+  run: docker run --rm -e ADNEK_URL -e ADNEK_TOKEN ghcr.io/adnek-com/adnek:0.0.2 annotate --site 1 --note "Deploy ${GITHUB_SHA::7}"
 ```

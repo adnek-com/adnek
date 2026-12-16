@@ -116,7 +116,7 @@ migrations, so going back within a minor version needs no restore. Before 1.0 an
 
 | Channel | Image | Helm chart | Use it for |
 |---|---|---|---|
-| Release | `ghcr.io/adnek-com/adnek:0.0.1` | `oci://ghcr.io/adnek-com/charts/adnek --version 0.0.1` | Production. Pin the exact version. |
+| Release | `ghcr.io/adnek-com/adnek:0.0.2` | `oci://ghcr.io/adnek-com/charts/adnek --version 0.0.2` | Production. Pin the exact version. |
 | `develop` | `ghcr.io/adnek-com/adnek:develop` | `--version 0.0.0-develop` | Test instances that want changes before the next release |
 | `main` | `ghcr.io/adnek-com/adnek:latest` | `--version 0.0.0-latest` | Test instances that follow `main` |
 

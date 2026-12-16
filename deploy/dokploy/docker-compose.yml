@@ -4,14 +4,14 @@
 #   ADNEK_DOMAIN=analytics.example.com
 #   ADNEK_DB_PASSWORD=<openssl rand -hex 32>        hex only: it is embedded in connection URLs
 #   ADNEK_SECRET_KEY=<openssl rand -base64 32>      back it up, never change it
-#   ADNEK_VERSION=0.0.1
+#   ADNEK_VERSION=0.0.2
 # Optional: ADNEK_DB_READER_PASSWORD=<openssl rand -hex 32> (read-only ClickHouse user; default ADNEK_DB_PASSWORD),
 #   ADNEK_ADMIN_EMAIL + ADNEK_ADMIN_PASSWORD (first administrator without a shell), ADNEK_ADMIN_ORG.
 # Turn on "Isolated Deployments" (Advanced): the service names postgres/clickhouse are common.
 
 services:
   adnek:
-    image: ghcr.io/adnek-com/adnek:${ADNEK_VERSION:-0.0.1}
+    image: ghcr.io/adnek-com/adnek:${ADNEK_VERSION:-0.0.2}
     restart: unless-stopped
     stop_grace_period: 30s
     environment:

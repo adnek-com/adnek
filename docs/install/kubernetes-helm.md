@@ -74,7 +74,7 @@ metrics-server for the HPAs, Helm 3.8 or newer, and a DNS record for the admin h
 4. **Install:**
 
    ```sh
-   helm install adnek oci://ghcr.io/adnek-com/charts/adnek --version 0.0.1 -n adnek -f values.yaml --wait
+   helm install adnek oci://ghcr.io/adnek-com/charts/adnek --version 0.0.2 -n adnek -f values.yaml --wait
    ```
 5. **First administrator.** Run `adnek bootstrap` in an api pod (`adnek-all` in `mode: all`; the chart's install
    notes print the command):

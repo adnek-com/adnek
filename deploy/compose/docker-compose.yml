@@ -17,7 +17,7 @@ services:
       context: ../..
       args:
         VERSION: ${ADNEK_VERSION:-dev}
-    # Set ADNEK_VERSION (0.0.1) to run a released image; without it, `--build` builds :dev from this checkout.
+    # Set ADNEK_VERSION (0.0.2) to run a released image; without it, `--build` builds :dev from this checkout.
     # :latest is the rolling main build, never a release: do not use it in production (deploy/README.md#versioning).
     image: ghcr.io/adnek-com/adnek:${ADNEK_VERSION:-dev}
     restart: unless-stopped

@@ -142,21 +142,21 @@ Pushing a tag `v*` runs `.github/workflows/release.yml`, after the full CI suite
 
 | Artifact | Where |
 |---|---|
-| Image, `linux/amd64` + `linux/arm64`, SBOM and SLSA provenance attestations, cosign keyless signature | `ghcr.io/adnek-com/adnek:0.0.1`. Before 1.0 only the exact version (no `0.0` alias); from 1.0 final releases also move `1.2` and `1`. `latest` is not a release: it follows `main` (below) |
-| Helm chart, version = appVersion = tag without `v`, cosign signed | `oci://ghcr.io/adnek-com/charts/adnek --version 0.0.1` |
+| Image, `linux/amd64` + `linux/arm64`, SBOM and SLSA provenance attestations, cosign keyless signature | `ghcr.io/adnek-com/adnek:0.0.2`. Before 1.0 only the exact version (no `0.0` alias); from 1.0 final releases also move `1.2` and `1`. `latest` is not a release: it follows `main` (below) |
+| Helm chart, version = appVersion = tag without `v`, cosign signed | `oci://ghcr.io/adnek-com/charts/adnek --version 0.0.2` |
 | Standalone binaries (Linux, macOS, Windows; amd64 + arm64) with `checksums.txt`, cosign signed | Releases page |
 | GitHub release with the version's CHANGELOG section as notes, the chart `.tgz` and the binaries | Releases page |
 
 Verify an image before deploying:
 
 ```sh
-cosign verify ghcr.io/adnek-com/adnek:0.0.1 \
+cosign verify ghcr.io/adnek-com/adnek:0.0.2 \
   --certificate-identity-regexp '^https://github.com/adnek-com/adnek/.github/workflows/release.yml@refs/tags/v' \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
-docker buildx imagetools inspect ghcr.io/adnek-com/adnek:0.0.1 --format '{{ json .SBOM }}' | head   # SBOM
+docker buildx imagetools inspect ghcr.io/adnek-com/adnek:0.0.2 --format '{{ json .SBOM }}' | head   # SBOM
 ```
 
-The chart is verified the same way (`cosign verify ghcr.io/adnek-com/charts/adnek:0.0.1 ...`); the release notes
+The chart is verified the same way (`cosign verify ghcr.io/adnek-com/charts/adnek:0.0.2 ...`); the release notes
 list the commands for the binaries.
 
 ### Rolling builds: `latest` and `develop`

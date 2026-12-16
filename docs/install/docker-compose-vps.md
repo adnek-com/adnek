@@ -5,8 +5,8 @@ with automatic HTTPS. This is the simplest production setup and fits up to rough
 ([sizing](README.md#sizing)). It works on any VPS or dedicated server (Hetzner, DigitalOcean, OVH, Scaleway, a
 machine in your rack). To try adnek on your laptop first, see [Getting started](../getting-started.md).
 
-The commands below are written for **Ubuntu 24.04 LTS** and **Debian 12** and adnek **0.0.1**
-(`ghcr.io/adnek-com/adnek:0.0.1`). [What has been verified](#what-has-been-verified) lists what was run end to end
+The commands below are written for **Ubuntu 24.04 LTS** and **Debian 12** and adnek **0.0.2**
+(`ghcr.io/adnek-com/adnek:0.0.2`). [What has been verified](#what-has-been-verified) lists what was run end to end
 and what is documented only.
 
 > **Names used in this guide:** admin host `analytics.example.com` (UI, API, MCP; you sign in here), website
@@ -109,18 +109,16 @@ Either download the files of the release:
 
 ```sh
 sudo mkdir -p /opt/adnek && sudo chown $USER /opt/adnek && cd /opt/adnek
-base=https://raw.githubusercontent.com/adnek-com/adnek/v0.0.1/deploy/compose
+base=https://raw.githubusercontent.com/adnek-com/adnek/v0.0.2/deploy/compose
 for f in docker-compose.yml docker-compose.prod.yml Caddyfile clickhouse-backup.xml clickhouse-reader.xml prod.env.example; do
   curl -fsSLO "$base/$f"
 done
 ```
 
-The tag `v0.0.1` has no `clickhouse-reader.xml`, so that one download fails there; later tags have it.
-
 or clone the tagged release (also gives you the docs and the examples):
 
 ```sh
-git clone --depth 1 --branch v0.0.1 https://github.com/adnek-com/adnek.git /opt/adnek-src
+git clone --depth 1 --branch v0.0.2 https://github.com/adnek-com/adnek.git /opt/adnek-src
 cd /opt/adnek-src/deploy/compose
 ```
 
@@ -134,7 +132,7 @@ cp prod.env.example .env && chmod 600 .env
 sed -i "s|^ADNEK_DB_PASSWORD=.*|ADNEK_DB_PASSWORD=$(openssl rand -hex 32)|" .env
 sed -i "s|^ADNEK_SECRET_KEY=.*|ADNEK_SECRET_KEY=$(openssl rand -base64 32)|" .env
 sed -i "s|^ADNEK_DOMAIN=.*|ADNEK_DOMAIN=analytics.example.com|" .env      # your admin host
-grep ADNEK_VERSION .env                                              # 0.0.1
+grep ADNEK_VERSION .env                                              # 0.0.2
 nano .env                            # optional: ADNEK_PUBLIC_IPS, SMTP (see the table below)
 ```
 
@@ -185,7 +183,7 @@ curl -sI https://analytics.example.com/adnek.js | head -1    # HTTP/2 200
 dc logs adnek | grep 'row policies'
 ```
 
-From the release after 0.0.1, the last command shows `clickhouse row policies are active for the read user`.
+From 0.0.2 on, the last command shows `clickhouse row policies are active for the read user`.
 
 ### 8. Add the snippet (and a tracking host)
 
@@ -228,7 +226,7 @@ Details: [Multi-domain tracking](../tracking/multi-domain.md).
 | Variable | Required | Notes |
 |---|---|---|
 | `ADNEK_DOMAIN` | yes | Public host name. `ADNEK_BASE_URL` becomes `https://$ADNEK_DOMAIN` (snippets, passkeys, HSTS). |
-| `ADNEK_VERSION` | yes | Image tag, e.g. `0.0.1`. Pin it so upgrades are explicit. Before 1.0 only exact versions are published (`0.0.1`); from 1.0 also `1.2` and `1`. `latest` is the rolling `main` build, not a release: never use it in production ([deploy/README.md › Versioning](../../deploy/README.md#versioning)). `dc build adnek` builds the image from your checkout under this tag instead. |
+| `ADNEK_VERSION` | yes | Image tag, e.g. `0.0.2`. Pin it so upgrades are explicit. Before 1.0 only exact versions are published (`0.0.2`); from 1.0 also `1.2` and `1`. `latest` is the rolling `main` build, not a release: never use it in production ([deploy/README.md › Versioning](../../deploy/README.md#versioning)). `dc build adnek` builds the image from your checkout under this tag instead. |
 | `ADNEK_DB_PASSWORD` | yes | Postgres and ClickHouse password. Hex only (it is embedded in connection URLs); 32 random bytes. Changing it later needs `ALTER USER` in both databases. |
 | `ADNEK_DB_READER_PASSWORD` | no | Password of the read-only ClickHouse user `adnek_reader` that runs the analytics queries ([Read-only ClickHouse user](../configuration.md#read-only-clickhouse-user)); hex only. Default: `ADNEK_DB_PASSWORD`. A separate value keeps the write password out of the read URL. |
 | `ADNEK_SECRET_KEY` | yes | 32 random bytes, base64. Seals TOTP secrets, passkey state, SSO secrets and notification channel URLs, and keys user-id pseudonyms and visit links ([what is off without it](../configuration.md#without-a-secret-key)). Back it up separately from the database backups; losing it invalidates enrolled 2FA. To rotate it, do not replace the value; see [Rotating the secret key](../configuration.md#rotating-the-secret-key). `ADNEK_SECRET_KEY_FILE` reads it from a file instead. |
@@ -406,7 +404,7 @@ Earlier run (2026-12-10, same method, project `adnek-prodtest`):
   after `DROP DATABASE` + `RESTORE`, and adnek came back ready with the restored token accepted.
 
 **Documented only, not run:** steps 1–4 on a real Ubuntu 24.04 / Debian 12 server (Docker install script, ufw,
-DNS, downloading the files from the `v0.0.1` tag), pulling the published `0.0.1` image, Let's Encrypt certificates for real
+DNS, downloading the files from the `v0.0.2` tag), pulling the published `0.0.2` image, Let's Encrypt certificates for real
 host names (admin and tracking hosts), the cron entry, log rotation, Portainer.
 
 ## Next steps

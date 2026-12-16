@@ -75,7 +75,7 @@ administrator itself (step 4). Optional variables (leave empty to keep the defau
 |---|---|---|
 | `ADNEK_ADMIN_EMAIL` | empty | Email of the first administrator, created at the first start while no user exists. Its password is `SERVICE_PASSWORD_64_ADMIN`. |
 | `ADNEK_ADMIN_ORG` | `Default` | Name of the organization created with that administrator. |
-| `ADNEK_VERSION` | `develop` | Image tag `ghcr.io/adnek-com/adnek:<tag>`. `develop` follows the develop branch: **Redeploy** pulls the newest build. For production, pin a release ([release channels](../upgrading-and-backup.md#release-channels)). 0.0.1 predates the read-only ClickHouse user and runs its queries as the `adnek` user. |
+| `ADNEK_VERSION` | `develop` | Image tag `ghcr.io/adnek-com/adnek:<tag>`. `develop` follows the develop branch: **Redeploy** pulls the newest build. For production, pin a release ([release channels](../upgrading-and-backup.md#release-channels)). 0.0.2 predates the read-only ClickHouse user and runs its queries as the `adnek` user. |
 | `ADNEK_MEMORY_LIMIT`, `POSTGRES_MEMORY_LIMIT`, `CLICKHOUSE_MEMORY_LIMIT` | `1g`, `512m`, `3g` | Memory limit per container. adnek sizes its Go heap from its limit. |
 | `ADNEK_PUBLIC_IPS` | empty | The server's public IPv4/IPv6, comma separated: Settings shows them as the DNS target of tracking hosts and the check verifies them. |
 | `ADNEK_SMTP_URL`, `ADNEK_SMTP_PASSWORD`, `ADNEK_MAIL_FROM` | empty | Mail for invitations, password resets, alerts and scheduled reports: `smtp://user@host:587` or `smtps://user@host:465`. |

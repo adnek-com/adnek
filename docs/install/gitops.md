@@ -84,7 +84,7 @@ spec:
   source:
     repoURL: ghcr.io/adnek-com/charts      # OCI: declare it as a Helm repository with enableOCI: "true"
     chart: adnek
-    targetRevision: 0.0.1
+    targetRevision: 0.0.2
     helm:
       valuesObject:
         mode: all
@@ -155,7 +155,7 @@ metadata: { name: adnek, namespace: adnek }
 spec:
   interval: 1h
   url: oci://ghcr.io/adnek-com/charts/adnek
-  ref: { tag: 0.0.1 }
+  ref: { tag: 0.0.2 }
 ---
 apiVersion: helm.toolkit.fluxcd.io/v2
 kind: HelmRelease

@@ -8,7 +8,7 @@ adnek counts visitors without cookies, keeps every event on your own infrastruct
 traffic through one semantic layer, whether they come from the web UI, the REST API, the `adnek` CLI or an AI
 assistant over MCP. It runs as one binary with PostgreSQL and ClickHouse, from a single VM to a Kubernetes cluster.
 
-> **Status: 0.0.1, early release.** adnek works and is tested, but it is young: expect breaking changes before 1.0.
+> **Status: 0.0.2, early release.** adnek works and is tested, but it is young: expect breaking changes before 1.0.
 > Pin the version you run and read the [changelog](CHANGELOG.md) before upgrading.
 
 ## Features
@@ -43,7 +43,7 @@ Needs Docker with the compose plugin, `git` and `openssl`:
 
 ```sh
 git clone https://github.com/adnek-com/adnek.git && cd adnek/deploy/compose
-echo "ADNEK_VERSION=0.0.1" > .env
+echo "ADNEK_VERSION=0.0.2" > .env
 echo "ADNEK_DB_PASSWORD=$(openssl rand -hex 24)" >> .env
 echo "ADNEK_SECRET_KEY=$(openssl rand -base64 32)" >> .env
 docker compose pull adnek && docker compose up -d --wait
@@ -51,7 +51,7 @@ docker compose exec adnek /adnek bootstrap --admin-email you@example.com \
   --org "My Org" --site "My Site" --domain example.com
 ```
 
-This runs `ghcr.io/adnek-com/adnek:0.0.1` with PostgreSQL and ClickHouse. `bootstrap` prints a one-time link to set
+This runs `ghcr.io/adnek-com/adnek:0.0.2` with PostgreSQL and ClickHouse. `bootstrap` prints a one-time link to set
 your password and the tracking snippet for your website:
 
 ```html
