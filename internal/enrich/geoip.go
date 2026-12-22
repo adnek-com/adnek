@@ -9,6 +9,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"os"
 	"strings"
 	"time"
@@ -53,36 +54,65 @@ func FetchGeoIP(ctx context.Context, tmpl, out string, now time.Time) (string, e
 	for i, u := range urls {
 		err := downloadGeoIP(ctx, u, out, dates[i])
 		if err == nil {
-			return u, nil
+			return redactURL(u), nil
 		}
 		errs = append(errs, err)
 	}
 	return "", errors.Join(errs...)
 }
 
-// downloadGeoIP fetches url (gunzipping gzip content) into out via a temporary file, checks that it opens as MMDB
-// and dates it.
-func downloadGeoIP(ctx context.Context, url, out string, date time.Time) error {
+// redactURL is a download URL fit for logs and errors: without its query, fragment and user info, which may carry a
+// license key (MaxMind's license_key=, ipinfo's token=).
+func redactURL(raw string) string {
+	u, err := url.Parse(raw)
+	if err != nil {
+		return "(invalid URL)"
+	}
+	u.User, u.RawQuery, u.Fragment, u.ForceQuery = nil, "", "", false
+	return u.String()
+}
+
+// maxGeoIPBytes bounds a downloaded (unpacked) database: city databases are a few hundred MB, a gzip bomb stops here.
+const maxGeoIPBytes = 2 << 30
+
+// geoIPClient follows at most 5 redirects and never from https to http (a mirror could otherwise downgrade).
+var geoIPClient = &http.Client{CheckRedirect: func(req *http.Request, via []*http.Request) error {
+	if len(via) >= 5 {
+		return errors.New("too many redirects")
+	}
+	if via[0].URL.Scheme == "https" && req.URL.Scheme != "https" {
+		return errors.New("redirect leaves https")
+	}
+	return nil
+}}
+
+// downloadGeoIP fetches src (gunzipping gzip content) into out via a temporary file, checks that it opens as MMDB
+// and dates it. Errors name the URL without its query (redactURL).
+func downloadGeoIP(ctx context.Context, src, out string, date time.Time) error {
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Minute)
 	defer cancel()
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil) //nolint:gosec // G704: operator-configured download URL (a mirror may be internal)
+	safe := redactURL(src)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, src, nil) //nolint:gosec // G704: operator-configured download URL (a mirror may be internal)
 	if err != nil {
-		return err
+		return fmt.Errorf("%s: invalid URL", safe)
 	}
-	res, err := http.DefaultClient.Do(req) //nolint:gosec // G704: see above
+	res, err := geoIPClient.Do(req) //nolint:gosec // G704: see above
 	if err != nil {
+		if ue := (*url.Error)(nil); errors.As(err, &ue) {
+			ue.URL = safe // net/http names the full URL
+		}
 		return err
 	}
 	defer func() { _ = res.Body.Close() }()
 	if res.StatusCode != http.StatusOK {
-		return fmt.Errorf("%s: %s", url, res.Status)
+		return fmt.Errorf("%s: %s", safe, res.Status)
 	}
 	body := bufio.NewReader(res.Body)
 	var r io.Reader = body
 	if magic, _ := body.Peek(2); len(magic) == 2 && magic[0] == 0x1f && magic[1] == 0x8b {
 		zr, err := gzip.NewReader(body)
 		if err != nil {
-			return fmt.Errorf("%s: %w", url, err)
+			return fmt.Errorf("%s: %w", safe, err)
 		}
 		r = zr
 	}
@@ -91,7 +121,10 @@ func downloadGeoIP(ctx context.Context, url, out string, date time.Time) error {
 	if err != nil {
 		return err
 	}
-	_, err = io.Copy(f, r) //nolint:gosec // G110: a trusted, operator-configured source; the volume's size limit bounds it
+	n, err := io.Copy(f, io.LimitReader(r, maxGeoIPBytes+1))
+	if err == nil && n > maxGeoIPBytes {
+		err = fmt.Errorf("larger than %d bytes", maxGeoIPBytes)
+	}
 	if cerr := f.Close(); err == nil {
 		err = cerr
 	}
@@ -106,7 +139,7 @@ func downloadGeoIP(ctx context.Context, url, out string, date time.Time) error {
 	}
 	if err != nil {
 		_ = os.Remove(tmp)
-		return fmt.Errorf("%s: %w", url, err)
+		return fmt.Errorf("%s: %w", safe, err)
 	}
 	return os.Rename(tmp, out)
 }
