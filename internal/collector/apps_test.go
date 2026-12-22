@@ -192,9 +192,6 @@ func TestScrub(t *testing.T) {
 	if got := stripInvisible("a\u202eb\x00c\nd\te\u200b", true); got != "abc\nd\te" {
 		t.Errorf("stripInvisible = %q", got)
 	}
-	if got := cutBytes("aé", 2); got != "a" {
-		t.Errorf("cutBytes = %q", got)
-	}
 }
 
 // TestScrubbedStacksGroup runs native and Dart AOT traces of two launches (other load addresses, DSO base and pid)

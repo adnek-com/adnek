@@ -8,6 +8,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/adnek-com/adnek/internal/authz"
+	"github.com/adnek-com/adnek/internal/clip"
 	"github.com/adnek-com/adnek/internal/iam"
 	"github.com/adnek-com/adnek/internal/sites"
 	"github.com/adnek-com/adnek/internal/storage/postgres/pgdb"
@@ -41,10 +42,7 @@ func (db *DB) FinishSiteDeletion(ctx context.Context, s sites.Site, failure stri
 	if failure == "" {
 		err = db.q.FinishSiteDeletion(ctx, pgdb.FinishSiteDeletionParams{OrgID: oid, SiteID: sid})
 	} else {
-		if len(failure) > 500 {
-			failure = failure[:500]
-		}
-		err = db.q.FailSiteDeletion(ctx, pgdb.FailSiteDeletionParams{OrgID: oid, SiteID: sid, LastError: failure})
+		err = db.q.FailSiteDeletion(ctx, pgdb.FailSiteDeletionParams{OrgID: oid, SiteID: sid, LastError: clip.Bytes(failure, 500)})
 	}
 	if err != nil {
 		return fmt.Errorf("finish site deletion: %w", err)

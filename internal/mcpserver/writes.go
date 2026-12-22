@@ -555,6 +555,8 @@ func (t tools) expireApprovals(ctx context.Context, orgID uint32) {
 	}
 }
 
+// truncateRunes cuts s to n characters including a trailing "…" that marks the cut (clip.Runes cuts silently).
+// It never splits a character: []rune decodes whole ones.
 func truncateRunes(s string, n int) string {
 	if r := []rune(s); len(r) > n {
 		return string(r[:n-1]) + "…"

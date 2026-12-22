@@ -5,6 +5,7 @@ import (
 	"net/url"
 	"strings"
 
+	"github.com/adnek-com/adnek/internal/clip"
 	"github.com/adnek-com/adnek/internal/event"
 	"github.com/adnek-com/adnek/internal/sites"
 )
@@ -16,7 +17,7 @@ import (
 // on the raw string, so everything else stays byte-for-byte as sent. Every stored URL (page, referrer, link target,
 // URL-valued props) passes through it.
 func stripParams(raw string, p sites.Privacy) string {
-	return cutBytes(p.RewriteURL(removeParams(stripUserinfo(raw), p)), maxURL)
+	return clip.Bytes(p.RewriteURL(removeParams(stripUserinfo(raw), p)), maxURL)
 }
 
 func removeParams(raw string, p sites.Privacy) string {
