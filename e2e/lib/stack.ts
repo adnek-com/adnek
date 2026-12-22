@@ -42,6 +42,7 @@ export function compose(args: string[], opts: { input?: string; timeout?: number
       E2E_IDP_PORT: String(idpPort),
       E2E_MAIL_PORT: String(mailPort),
       ADNEK_DB_PASSWORD: process.env.ADNEK_DB_PASSWORD || 'e2e',
+      ADNEK_DB_READER_PASSWORD: process.env.ADNEK_DB_READER_PASSWORD || 'e2e-reader',
       ADNEK_SECRET_KEY: process.env.ADNEK_SECRET_KEY || 'unset-outside-global-setup',
       // Git Bash on Windows would rewrite /adnek into a Windows path.
       MSYS_NO_PATHCONV: '1',

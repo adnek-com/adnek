@@ -12,6 +12,7 @@ The stack is adnek (all roles in one process), PostgreSQL and ClickHouse:
 git clone https://github.com/adnek-com/adnek.git && cd adnek/deploy/compose
 echo "ADNEK_VERSION=0.0.2" > .env
 echo "ADNEK_DB_PASSWORD=$(openssl rand -hex 24)" >> .env
+echo "ADNEK_DB_READER_PASSWORD=$(openssl rand -hex 24)" >> .env
 echo "ADNEK_SECRET_KEY=$(openssl rand -base64 32)" >> .env   # user ids, SSO, 2FA, passkeys, channels: docs/configuration.md
 docker compose pull adnek
 docker compose up -d --wait

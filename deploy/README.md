@@ -32,6 +32,7 @@ What scales on what: collector → request rate, worker → queue lag, api → u
 ```sh
 cd deploy/compose
 echo "ADNEK_DB_PASSWORD=$(openssl rand -hex 24)" > .env
+echo "ADNEK_DB_READER_PASSWORD=$(openssl rand -hex 24)" >> .env
 docker compose up -d --build
 docker compose exec adnek /adnek bootstrap --admin-email you@example.com --org "My Org" --site "My Site" --domain example.org
 ```

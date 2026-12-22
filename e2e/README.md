@@ -24,7 +24,7 @@ pnpm --filter @adnek/e2e e2e tests/sites.spec.ts  # one file (the first-run setu
 | `E2E_ADMIN_EMAIL`, `E2E_ADMIN_PASSWORD` | Owner account of an existing instance (password only, no second factor). |
 | `E2E_IMAGE` | Image for the compose stack, default `adnek:dev`. |
 | `E2E_PORT`, `E2E_METRICS_PORT`, `E2E_SITE_PORT`, `E2E_IDP_PORT`, `E2E_MAIL_PORT` | Default 18580, 18590, 18581 (demo website), 18582 (stub identity provider), 18583 (mail sink API). |
-| `E2E_KEEP=1`, `E2E_PROJECT`, `E2E_REUSE=1` | Keep the stack after the run; reuse a kept one (also set the same `ADNEK_SECRET_KEY` and `ADNEK_DB_PASSWORD`). |
+| `E2E_KEEP=1`, `E2E_PROJECT`, `E2E_REUSE=1` | Keep the stack after the run; reuse a kept one (also set the same `ADNEK_SECRET_KEY`, `ADNEK_DB_PASSWORD` and `ADNEK_DB_READER_PASSWORD`). |
 
 | File | Scenario |
 |---|---|
