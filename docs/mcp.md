@@ -503,7 +503,7 @@ Changes within two seconds arrive as one notification per URI.
 | Authorization | Every URI is checked like a read and audited (`mcp.tool_called` with `details.subscribe`). One URI the connection may not read refuses the whole request. |
 | Re-check | Every minute. A revoked or expired token, a suspended agent, MCP turned off or a URI the connection may no longer read ends the stream, and so do 30 minutes without a notification. adnek ends it with the listen request's result; open a new stream, with a fresh token if it expired. An ended stream adds one `denied` audit entry per URI with `details.ended` and the reason. |
 | Keep-alive | A comment every 30 seconds. |
-| Not supported | `resources/subscribe` of earlier protocol versions (a stateless server has no session to notify). `toolsListChanged`, `promptsListChanged` and `resourcesListChanged` are not acknowledged, because these lists never change while adnek runs. |
+| Not supported | `resources/subscribe` of earlier protocol versions (a stateless server has no session to notify; `initialize` does not offer it, and a call answers `-32601`). `toolsListChanged`, `promptsListChanged` and `resourcesListChanged` are not acknowledged, because these lists never change while adnek runs. |
 
 Behind a proxy, allow idle reads longer than 30 seconds and do not buffer `text/event-stream` responses. The Caddy
 configuration of the compose deployment sets no write or idle timeout, and the Helm chart recommends

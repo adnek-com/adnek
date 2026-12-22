@@ -81,8 +81,11 @@ func listenStream(t *testing.T, ctx context.Context, url, tok string, uris ...st
 	go func() {
 		defer close(out)
 		defer resp.Body.Close()
-		if resp.StatusCode != http.StatusOK {
-			out <- map[string]any{"status": resp.StatusCode}
+		if resp.StatusCode != http.StatusOK { // a protocol-level error (400 invalid params, 404 method not found) carries its JSON-RPC response
+			m := map[string]any{}
+			_ = json.NewDecoder(resp.Body).Decode(&m)
+			m["status"] = resp.StatusCode
+			out <- m
 			return
 		}
 		sc := bufio.NewScanner(resp.Body)

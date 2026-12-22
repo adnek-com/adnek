@@ -13,6 +13,7 @@ import (
 	"time"
 
 	mcpauth "github.com/modelcontextprotocol/go-sdk/auth"
+	"github.com/modelcontextprotocol/go-sdk/jsonrpc"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/adnek-com/adnek/internal/audit"
@@ -43,6 +44,9 @@ import (
 type ChangeFeed interface {
 	Subscribe(fn func(orgID, siteID uint32, action string)) (stop func(), err error)
 }
+
+// listenVersion is the first protocol version with subscriptions/listen.
+const listenVersion = "2026-07-28"
 
 // Variables for the tests.
 var (
@@ -198,12 +202,20 @@ type reauthFunc = func(context.Context) (authz.Principal, error)
 
 // subscriptions is the receiving middleware of resource subscriptions: it authorizes and registers a
 // subscriptions/listen stream and ends it when its credential no longer may read its resources. resources/subscribe
-// (before 2026-07-28) is refused: a stateless server keeps no session to notify.
+// (before 2026-07-28) is refused: a stateless server keeps no session to notify. So initialize, which only clients
+// before 2026-07-28 send, does not advertise resources.subscribe (the SDK sets it for every version once
+// SubscribeHandler is set, which subscriptions/listen needs); server/discover still does.
 func (t tools) subscriptions(next mcp.MethodHandler) mcp.MethodHandler {
 	return func(ctx context.Context, method string, req mcp.Request) (mcp.Result, error) {
 		switch method {
+		case "initialize":
+			res, err := next(ctx, method, req)
+			if r, ok := res.(*mcp.InitializeResult); ok && r.ProtocolVersion < listenVersion && r.Capabilities != nil && r.Capabilities.Resources != nil {
+				r.Capabilities.Resources.Subscribe = false // a copy per result (the SDK's capabilities())
+			}
+			return res, err
 		case "resources/subscribe":
-			return nil, errors.New("resource subscriptions need MCP 2026-07-28: open a subscriptions/listen stream with resourceSubscriptions")
+			return nil, &jsonrpc.Error{Code: jsonrpc.CodeMethodNotFound, Message: "resource subscriptions need MCP 2026-07-28: open a subscriptions/listen stream with resourceSubscriptions"}
 		case "subscriptions/listen":
 		default:
 			return next(ctx, method, req)
@@ -215,7 +227,7 @@ func (t tools) subscriptions(next mcp.MethodHandler) mcp.MethodHandler {
 		ti := r.Extra.TokenInfo
 		p, ok := tokenPrincipal(ti)
 		if !ok {
-			return nil, errors.New("unauthenticated")
+			return nil, errUnauthenticated
 		}
 		var uris []string
 		if r.Params.Notifications != nil {

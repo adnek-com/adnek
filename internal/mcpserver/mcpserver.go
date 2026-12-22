@@ -258,7 +258,7 @@ func newServer(o Options, httpSkills bool) *mcp.Server {
 		addSkills(srv) // skills.go
 	}
 	// recover.go, restrictions.go, resources.go, subscriptions.go, exports.go
-	srv.AddReceivingMiddleware(recoverPanics, t.filterTools, t.filterResources, scopeTenant, t.subscriptions, t.auditCalls, t.restrictCalls, t.queryLimits,
+	srv.AddReceivingMiddleware(rpcGuard, t.filterTools, t.filterResources, scopeTenant, t.subscriptions, t.auditCalls, t.restrictCalls, t.queryLimits,
 		t.taskCalls)
 	return srv
 }
@@ -566,7 +566,7 @@ func principal(req *mcp.CallToolRequest) (authz.Principal, error) {
 			return p, nil
 		}
 	}
-	return authz.Principal{}, errors.New("unauthenticated")
+	return authz.Principal{}, errUnauthenticated
 }
 
 // denied turns an authz decision into a tool error the model can act on; invisible sites read
