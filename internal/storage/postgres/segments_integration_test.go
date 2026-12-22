@@ -118,13 +118,16 @@ func TestIntegrationSegments(t *testing.T) {
 	if err := db.DeleteSegment(ctx, other.ID, all.ID); !errors.Is(err, sites.ErrSegmentNotFound) {
 		t.Errorf("delete from another org: %v", err)
 	}
-	if got, err := db.GetSegment(ctx, all.ID); err != nil || got.OrgID != org.ID || got.Owner != asBob {
+	if got, err := db.GetSegment(ctx, org.ID, all.ID); err != nil || got.OrgID != org.ID || got.Owner != asBob {
 		t.Errorf("GetSegment = %+v, %v", got, err)
+	}
+	if _, err := db.GetSegment(ctx, other.ID, all.ID); !errors.Is(err, sites.ErrSegmentNotFound) { // scoped by org_id, not only RLS
+		t.Errorf("GetSegment from another org: %v", err)
 	}
 	if err := db.DeleteSegment(ctx, org.ID, all.ID); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.GetSegment(ctx, all.ID); !errors.Is(err, sites.ErrSegmentNotFound) {
+	if _, err := db.GetSegment(ctx, org.ID, all.ID); !errors.Is(err, sites.ErrSegmentNotFound) {
 		t.Errorf("deleted segment: %v", err)
 	}
 	if err := db.DeleteSite(ctx, org.ID, blog.ID); err != nil {

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -66,6 +67,25 @@ func (c *Catalog) KnownMetric(id string) bool {
 	}
 	_, _, ok := parseGoalMetric(id)
 	return ok
+}
+
+// ValidateSpec checks the metric and dimension ids of a saved query (dashboard widget, saved report) as a query
+// resolves them: KnownMetric or calc:<id> (whether that goal or calculated metric exists is decided per query), and
+// catalog, props.<key> and visit_props.<key> dimensions; visitor-level dimensions only with visitorLevel. Errors wrap
+// ErrInvalidQuery.
+func (c *Catalog) ValidateSpec(metrics, dimensions []string, visitorLevel bool) error {
+	for _, id := range metrics {
+		n, isCalc := strings.CutPrefix(id, sites.CalcPrefix)
+		if _, err := strconv.ParseUint(n, 10, 63); !c.KnownMetric(id) && (!isCalc || err != nil) {
+			return invalid("unknown metric %q", id)
+		}
+	}
+	for _, id := range dimensions {
+		if d, _, ok := c.dimension(id); !ok || (!visitorLevel && d.Sensitivity == SensitivityVisitor) {
+			return invalid("dimension %q is unknown or visitor-level", id)
+		}
+	}
+	return nil
 }
 
 // PropKey is a custom property key seen on actions.

@@ -26,7 +26,7 @@ import (
 // GDPRSource finds data subjects and reads their data (semantic.VisitLog).
 type GDPRSource interface {
 	FindSubject(ctx context.Context, orgID, siteID uint32, q semantic.SubjectQuery) (*semantic.Subject, error)
-	SubjectEvents(ctx context.Context, orgID, siteID uint32, sessionIDs []uint64, visitless []uuid.UUID) ([]semantic.SubjectEvent, []semantic.SubjectItem, error)
+	SubjectEvents(ctx context.Context, orgID, siteID uint32, sub *semantic.Subject) ([]semantic.SubjectEvent, []semantic.SubjectItem, error)
 }
 
 // VisitDeleter erases visits, exceptions that joined no visit (event ids) and the stack samples of visitors from the
@@ -145,7 +145,7 @@ func registerGDPR(api huma.API, h *handlers) {
 		if err := whole(sub); err != nil {
 			return nil, err
 		}
-		events, items, err := o.GDPR.SubjectEvents(ctx, s.OrgID, s.ID, sub.SessionIDs, sub.Visitless)
+		events, items, err := o.GDPR.SubjectEvents(ctx, s.OrgID, s.ID, sub)
 		if err != nil {
 			slog.ErrorContext(ctx, "gdpr export", "err", err)
 			return nil, huma.Error500InternalServerError("export failed")
@@ -172,7 +172,8 @@ func registerGDPR(api huma.API, h *handlers) {
 		OperationID: "deleteDataSubject", Method: http.MethodPost, Path: "/api/v1/sites/{id}/gdpr/delete",
 		Summary: "Delete a data subject's data", Tags: []string{"privacy"},
 		Description: "Erases the matching visits from every table (actions, visit rows, ecommerce lines; Art. 17 GDPR). Reports stop " +
-			"counting them at once and the rows are physically removed in the background. Session only, step-up; " +
+			"counting them at once and the rows are physically removed in the background. Files the data export already wrote to " +
+			"the organization's bucket are not changed; delete those yourself. Session only, step-up; " +
 			"expected_visits must equal the current match count. Cannot be undone." + gdprNote,
 	}, string(authz.PrivacyGDPR), true), func(ctx context.Context, in *SubjectDeleteInput) (*SubjectDeleteOutput, error) {
 		s, sub, err := load(ctx, in.ID, in.Body.SubjectQuery, authz.Sensitive) // GDPR deletes need step-up

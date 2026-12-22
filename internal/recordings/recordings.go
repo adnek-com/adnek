@@ -199,9 +199,21 @@ func (s *Service) upload(ctx context.Context, parts []event.RecordingChunk) ([]b
 	return inner, nil
 }
 
-// DeleteObjects deletes the objects of the chunks of a site's visits (sessionIDs nil: of the whole site) before
-// their rows go (GDPR erasure, site deletion); nothing to do without object storage.
+// DeleteObjects deletes the objects of the chunks of some of a site's visits before their rows go (GDPR erasure); an
+// empty list is an error, never the whole site (DeleteSiteObjects). Nothing to do without object storage.
 func (s *Service) DeleteObjects(ctx context.Context, orgID, siteID uint32, sessionIDs []uint64) error {
+	if len(sessionIDs) == 0 {
+		return errors.New("recordings: no visits to delete")
+	}
+	return s.deleteSelected(ctx, orgID, siteID, sessionIDs)
+}
+
+// DeleteSiteObjects deletes the objects of every chunk of a site before its rows go (site deletion).
+func (s *Service) DeleteSiteObjects(ctx context.Context, orgID, siteID uint32) error {
+	return s.deleteSelected(ctx, orgID, siteID, nil)
+}
+
+func (s *Service) deleteSelected(ctx context.Context, orgID, siteID uint32, sessionIDs []uint64) error {
 	if s.Objects == nil {
 		return nil
 	}

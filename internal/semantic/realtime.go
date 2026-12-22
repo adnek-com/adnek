@@ -82,7 +82,7 @@ func (e *Engine) Realtime(ctx context.Context, orgID, siteID uint32, now time.Ti
 	}
 
 	counts := map[int64]uint64{}
-	if err := e.scanRealtime(ctx, func(scan func(...any) error) error {
+	if err := e.scanRows(ctx, "SELECT toStartOfMinute(ts) AS m, countIf(type = 'pageview')"+scope+" GROUP BY m", []any{orgID, siteID, since}, func(scan func(...any) error) error {
 		var m time.Time
 		var c uint64
 		if err := scan(&m, &c); err != nil {
@@ -90,21 +90,21 @@ func (e *Engine) Realtime(ctx context.Context, orgID, siteID uint32, now time.Ti
 		}
 		counts[m.Unix()] = c
 		return nil
-	}, "SELECT toStartOfMinute(ts) AS m, countIf(type = 'pageview')"+scope+" GROUP BY m", orgID, siteID, since); err != nil {
+	}); err != nil {
 		return nil, fmt.Errorf("realtime minutes: %w", err)
 	}
 	out.Minutes = fillMinutes(end, counts)
 
 	top := func(sql string, dst *[]RealtimeRow) error {
 		*dst = []RealtimeRow{}
-		return e.scanRealtime(ctx, func(scan func(...any) error) error {
+		return e.scanRows(ctx, sql, []any{orgID, siteID, recent, realtimeTopLimit}, func(scan func(...any) error) error {
 			var r RealtimeRow
 			if err := scan(&r.Value, &r.Visitors); err != nil {
 				return err
 			}
 			*dst = append(*dst, r)
 			return nil
-		}, sql, orgID, siteID, recent, realtimeTopLimit)
+		})
 	}
 	if err := top("SELECT path AS d, uniq(visitor_id) AS v"+scope+" AND type = 'pageview' GROUP BY d ORDER BY v DESC, d LIMIT ?", &out.TopPages); err != nil {
 		return nil, fmt.Errorf("realtime pages: %w", err)
@@ -117,7 +117,9 @@ func (e *Engine) Realtime(ctx context.Context, orgID, siteID uint32, now time.Ti
 	}
 
 	out.Feed = []RealtimeAction{}
-	if err := e.scanRealtime(ctx, func(scan func(...any) error) error {
+	feed := "SELECT ts, type, path, title, name, country, device_type, " + channelStored + scope +
+		" AND type IN " + realtimeFeedTypes + " ORDER BY ts DESC, event_id LIMIT ?"
+	if err := e.scanRows(ctx, feed, []any{orgID, siteID, since, RealtimeFeedSize}, func(scan func(...any) error) error {
 		var a RealtimeAction
 		if err := scan(&a.TS, &a.Type, &a.Path, &a.Title, &a.EventName, &a.Country, &a.DeviceType, &a.Channel); err != nil {
 			return err
@@ -125,26 +127,10 @@ func (e *Engine) Realtime(ctx context.Context, orgID, siteID uint32, now time.Ti
 		a.TS = a.TS.UTC()
 		out.Feed = append(out.Feed, a)
 		return nil
-	}, "SELECT ts, type, path, title, name, country, device_type, "+channelStored+scope+
-		" AND type IN "+realtimeFeedTypes+" ORDER BY ts DESC, event_id LIMIT ?",
-		orgID, siteID, since, RealtimeFeedSize); err != nil {
+	}); err != nil {
 		return nil, fmt.Errorf("realtime feed: %w", err)
 	}
 	return out, nil
-}
-
-func (e *Engine) scanRealtime(ctx context.Context, row func(scan func(...any) error) error, sql string, args ...any) error {
-	rows, err := e.conn.Query(ctx, sql, args...)
-	if err != nil {
-		return err
-	}
-	defer rows.Close()
-	for rows.Next() {
-		if err := row(rows.Scan); err != nil {
-			return err
-		}
-	}
-	return rows.Err()
 }
 
 // fillMinutes returns the RealtimeMinutes minutes before end (oldest first) with counts keyed by Unix
@@ -216,7 +202,10 @@ func (c *RealtimeCache) Realtime(ctx context.Context, orgID, siteID uint32) (*Re
 	if !e.at.IsZero() && now.Sub(e.at) < c.ttl {
 		return e.snap, e.err
 	}
-	snap, err := c.fetch(ctx, orgID, siteID, now)
+	// The snapshot is shared, so it is computed without this caller's query limits and cost (an MCP connection's byte
+	// budget would otherwise fail it for every viewer); only the caller's cancellation is kept.
+	shared := context.WithValue(context.WithValue(ctx, limitsKey{}, nil), costKey{}, nil)
+	snap, err := c.fetch(shared, orgID, siteID, now)
 	if err != nil && ctx.Err() != nil {
 		return nil, err // this caller went away; the next one retries
 	}

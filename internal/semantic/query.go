@@ -86,8 +86,7 @@ const (
 )
 
 var (
-	propKeyRe = regexp.MustCompile(`^[A-Za-z0-9_.-]{1,64}$`)
-	tzRe      = regexp.MustCompile(`^[A-Za-z0-9_+\-/]+$`)
+	tzRe = regexp.MustCompile(`^[A-Za-z0-9_+\-/]+$`)
 )
 
 // intervalExpr maps an interval to its bucket expression; the first %s is the time column,
@@ -446,24 +445,9 @@ func (c *Catalog) compile(orgID uint32, q Query, goals []sites.Goal, calcs []sit
 		alias[m.ID] = a2
 	}
 
-	var order []string
-	for _, s := range q.Sort {
-		a, ok := alias[s.Field]
-		if !ok {
-			return nil, invalid("sort field %q must be a selected metric, dimension or date", s.Field)
-		}
-		dir := " ASC"
-		if s.Desc {
-			dir = " DESC"
-		}
-		order = append(order, a+dir)
-	}
-	if len(order) == 0 {
-		if q.Interval != "" {
-			order = []string{"t ASC"}
-		} else {
-			order = []string{"m0 DESC"}
-		}
+	order, err := orderBy(q, alias)
+	if err != nil {
+		return nil, err
 	}
 
 	// No FINAL: it cost 3× at 100M events. A retried INSERT is dropped by ClickHouse
@@ -531,7 +515,7 @@ func (c *Catalog) compile(orgID uint32, q Query, goals []sites.Goal, calcs []sit
 			b.WriteString(" HAVING " + strings.Join(having, " AND "))
 		}
 	}
-	b.WriteString(" ORDER BY " + strings.Join(order, ", ") + " LIMIT " + strconv.Itoa(limit))
+	b.WriteString(" ORDER BY " + order + " LIMIT " + strconv.Itoa(limit))
 
 	return &compiled{
 		sql:      b.String(),
@@ -737,7 +721,7 @@ func rowFilterKey(f *RowFilter) (string, error) {
 	if !ok {
 		key, ok = strings.CutPrefix(f.Dimension, visitPropsPrefix)
 	}
-	if !ok || !propKeyRe.MatchString(key) {
+	if !ok || !sites.PropKeyRe.MatchString(key) {
 		return "", fmt.Errorf("semantic: row filter on %q, which is no custom property", f.Dimension)
 	}
 	return key, nil

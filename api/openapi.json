@@ -25603,7 +25603,7 @@
     },
     "/api/v1/sites/{id}/gdpr/delete": {
       "post": {
-        "description": "Erases the matching visits from every table (actions, visit rows, ecommerce lines; Art. 17 GDPR). Reports stop counting them at once and the rows are physically removed in the background. Session only, step-up; expected_visits must equal the current match count. Cannot be undone. Needs privacy:gdpr (owners and admins); never available to OAuth clients. Every call is audited (gdpr.*) with pseudonymised identifiers only. IP addresses are never stored, so they cannot be searched. See docs/privacy-and-compliance.md.",
+        "description": "Erases the matching visits from every table (actions, visit rows, ecommerce lines; Art. 17 GDPR). Reports stop counting them at once and the rows are physically removed in the background. Files the data export already wrote to the organization's bucket are not changed; delete those yourself. Session only, step-up; expected_visits must equal the current match count. Cannot be undone. Needs privacy:gdpr (owners and admins); never available to OAuth clients. Every call is audited (gdpr.*) with pseudonymised identifiers only. IP addresses are never stored, so they cannot be searched. See docs/privacy-and-compliance.md.",
         "operationId": "deleteDataSubject",
         "parameters": [
           {

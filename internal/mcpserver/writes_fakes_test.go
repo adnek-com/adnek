@@ -210,7 +210,7 @@ func (s *memSegments) ListSegments(_ context.Context, orgID, _ uint32, _ sites.O
 	return slices.Clone(s.list), nil
 }
 
-func (s *memSegments) GetSegment(_ context.Context, id int64) (sites.Segment, error) {
+func (s *memSegments) GetSegment(_ context.Context, _ uint32, id int64) (sites.Segment, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	for _, g := range s.list {
@@ -313,8 +313,8 @@ func (r reportStore) ListCustomReports(ctx context.Context, orgID, siteID uint32
 	return r.cfg.ListCustomReports(ctx, orgID, siteID, o)
 }
 
-func (r reportStore) GetCustomReport(ctx context.Context, id int64) (sites.CustomReport, error) {
-	return r.cfg.GetCustomReport(ctx, id)
+func (r reportStore) GetCustomReport(ctx context.Context, orgID uint32, id int64) (sites.CustomReport, error) {
+	return r.cfg.GetCustomReport(ctx, orgID, id)
 }
 
 func (r reportStore) CreateCustomReport(ctx context.Context, c sites.CustomReport) (sites.CustomReport, error) {

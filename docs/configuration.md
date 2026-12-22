@@ -306,7 +306,7 @@ CREATE ROW POLICY adnek_tenant ON adnek.events FOR SELECT USING
   AND (getSettingOrDefault('SQL_adnek_subject_key', '') = ''
     OR props[getSettingOrDefault('SQL_adnek_subject_key', '')] IN (getSettingOrDefault('SQL_adnek_subject', ''), ''))
   TO adnek_reader;
-CREATE ROW POLICY adnek_tenant ON adnek.visits, adnek.sessions FOR SELECT USING
+CREATE ROW POLICY adnek_tenant ON adnek.visits FOR SELECT USING
   org_id = toUInt32OrZero(getSettingOrDefault('SQL_adnek_org', ''))
   AND (getSettingOrDefault('SQL_adnek_sites', '') = ''
     OR has(arrayMap(x -> toUInt32OrZero(x), splitByChar(',', getSettingOrDefault('SQL_adnek_sites', ''))), site_id))

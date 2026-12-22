@@ -33,9 +33,13 @@ func (db *DB) ListSegments(ctx context.Context, orgID, siteID uint32, o sites.Ow
 	return out, nil
 }
 
-// GetSegment returns a segment of any org (the caller authorizes on its OrgID), or sites.ErrSegmentNotFound.
-func (db *DB) GetSegment(ctx context.Context, id int64) (sites.Segment, error) {
-	r, err := db.q.GetSegment(ctx, id)
+// GetSegment returns a segment of org orgID, or sites.ErrSegmentNotFound.
+func (db *DB) GetSegment(ctx context.Context, orgID uint32, id int64) (sites.Segment, error) {
+	oid, err := dbID(orgID)
+	if err != nil {
+		return sites.Segment{}, sites.ErrSegmentNotFound
+	}
+	r, err := db.q.GetSegment(ctx, pgdb.GetSegmentParams{ID: id, OrgID: oid})
 	if err != nil {
 		return sites.Segment{}, segmentErr("get segment", err)
 	}

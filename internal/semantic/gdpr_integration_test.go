@@ -126,7 +126,7 @@ func TestIntegrationGDPR(t *testing.T) {
 		t.Fatalf("by visitor key: %d visits", k.VisitCount)
 	}
 
-	events, items, err := vl.SubjectEvents(ctx, 1, 1, s.SessionIDs, s.Visitless)
+	events, items, err := vl.SubjectEvents(ctx, 1, 1, s)
 	if err != nil {
 		t.Fatal(err)
 	}

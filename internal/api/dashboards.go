@@ -1,12 +1,12 @@
 package api
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
-	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -26,7 +26,7 @@ import (
 // sites.ErrDashboardNotFound and sites.ErrInvalidDashboard.
 type DashboardStore interface {
 	ListDashboards(ctx context.Context, orgID, siteID uint32, o sites.Owner) ([]sites.Dashboard, error)
-	GetDashboard(ctx context.Context, id int64) (sites.Dashboard, error)
+	GetDashboard(ctx context.Context, orgID uint32, id int64) (sites.Dashboard, error)
 	CreateDashboard(ctx context.Context, d sites.Dashboard) (sites.Dashboard, error)
 	UpdateDashboard(ctx context.Context, d sites.Dashboard) (sites.Dashboard, error)
 	DeleteDashboard(ctx context.Context, orgID uint32, id int64) error
@@ -181,9 +181,6 @@ type WidgetDataOutput struct {
 const dashboardsDescription = "Dashboards are named grids of typed widgets (saved semantic queries). Private dashboards are " +
 	"visible to their creator only; shared (org) dashboards to everyone who can read the site and are changed with " +
 	"dashboards:write. Another user's private dashboard answers 404."
-
-// goalMetricRe matches the per-goal metric ids (semantic.GoalMetricIDs).
-var goalMetricRe = regexp.MustCompile(`^goal:[0-9]{1,18}:(conversions|conversion_rate|revenue)$`)
 
 func registerDashboards(api huma.API, h *handlers) {
 	o := h.o
@@ -524,25 +521,17 @@ func (h *handlers) checkWidgets(ws []sites.Widget) error {
 	if len(ws) > sites.MaxWidgets {
 		return huma.Error422UnprocessableEntity(fmt.Sprintf("at most %d widgets", sites.MaxWidgets))
 	}
-	metrics := map[string]bool{}
-	for _, m := range h.o.Catalog.Metrics() {
-		metrics[m.ID] = true
-	}
 	for i := range ws {
 		w := &ws[i]
 		if err := w.Validate(); err != nil {
 			return huma.Error422UnprocessableEntity(strings.TrimPrefix(err.Error(), sites.ErrInvalidDashboard.Error()+": "))
 		}
-		for _, m := range w.Metrics {
-			if !metrics[m] && !goalMetricRe.MatchString(m) {
-				return huma.Error422UnprocessableEntity(fmt.Sprintf("widget %s: unknown metric %q", w.ID, m))
-			}
-		}
+		var dims []string
 		if w.Dimension != "" {
-			if !slices.ContainsFunc(h.o.Catalog.DimensionsFor(false), func(d semantic.Dimension) bool { return d.ID == w.Dimension }) &&
-				!strings.HasPrefix(w.Dimension, "props.") {
-				return huma.Error422UnprocessableEntity(fmt.Sprintf("widget %s: dimension %q is unknown or visitor-level", w.ID, w.Dimension))
-			}
+			dims = []string{w.Dimension}
+		}
+		if err := h.o.Catalog.ValidateSpec(w.Metrics, dims, false); err != nil {
+			return huma.Error422UnprocessableEntity("widget " + w.ID + ": " + strings.TrimPrefix(err.Error(), semantic.ErrInvalidQuery.Error()+": "))
 		}
 		if utf8.RuneCountInString(w.Text) > sites.MaxWidgetText {
 			return huma.Error422UnprocessableEntity("text too long")
@@ -587,7 +576,7 @@ func (h *handlers) visibleDashboard(ctx context.Context, id int64) (authz.Princi
 		return p, sites.Dashboard{}, sites.Site{}, err
 	}
 	notFound := errNotFound("dashboard")
-	d, err := h.o.Dashboards.GetDashboard(ctx, id)
+	d, err := h.o.Dashboards.GetDashboard(ctx, authz.Tenant(ctx), id) // the org the request is scoped to (pathOrg)
 	if err != nil {
 		if errors.Is(err, sites.ErrDashboardNotFound) {
 			return p, d, sites.Site{}, notFound
@@ -672,98 +661,53 @@ type widgetRun struct {
 	engine   QueryRunner // nil: Options.Engine (public dashboards: Options.PublicEngine)
 }
 
-// runWidget executes one widget through the semantic layer (the only query logic of dashboards; the authenticated
-// page and the public endpoint share it). Text widgets have no data.
+// runWidget executes one widget: semantic.CompileWidget builds its queries, run here on the widget's engine (the
+// authenticated page and the public endpoint share it). Text widgets have no data.
 func (h *handlers) runWidget(ctx context.Context, r widgetRun, w sites.Widget) (*WidgetData, error) {
-	tz := r.site.Timezone
-	if tz == "" {
-		tz = "UTC"
+	out := &WidgetData{}
+	if w.Type == sites.WidgetRealtime {
+		if h.o.Realtime == nil {
+			return nil, errors.New("realtime is not available")
+		}
+		snap, err := h.o.Realtime.Realtime(ctx, r.site.OrgID, r.site.ID)
+		if err != nil {
+			return nil, err
+		}
+		n := snap.VisitorsNow
+		out.VisitorsNow = &n
+		return out, nil
+	}
+	var goals []sites.Goal
+	if w.Type == sites.WidgetGoals && h.o.Goals != nil {
+		var err error
+		if goals, err = h.o.Goals.ListGoalsBySite(ctx, r.site.OrgID, r.site.ID); err != nil {
+			return nil, err
+		}
+	}
+	base := semantic.Query{SiteIDs: r.scope.SiteIDs, Timezone: cmp.Or(r.site.Timezone, "UTC"), Filters: r.filters} // a group's members
+	qs := semantic.CompileWidget(w, base, r.period, r.previous, goals)
+	if w.Type == sites.WidgetGoals {
+		out.Goals = []WidgetGoal{}
+		for _, g := range qs.Goals {
+			out.Goals = append(out.Goals, WidgetGoal{ID: g.ID, Name: g.Name})
+		}
 	}
 	engine := h.o.Engine
 	if r.engine != nil {
 		engine = r.engine
 	}
-	q := func(rg sites.Range, metrics []string, extra func(*semantic.Query)) (*semantic.Result, error) {
-		sq := semantic.Query{SiteIDs: slices.Clone(r.scope.SiteIDs), From: rg.From, To: rg.To, Timezone: tz, Metrics: metrics, // a group's members
-			Filters: slices.Clone(r.filters)}
-		if extra != nil {
-			extra(&sq)
-		}
-		return engine.Run(ctx, r.scope, sq)
-	}
-	out := &WidgetData{}
-	var err error
-	switch w.Type {
-	case sites.WidgetKPI:
-		if out.Current, err = q(r.period, w.Metrics, nil); err == nil && r.previous != nil {
-			out.Previous, err = q(*r.previous, w.Metrics, nil)
-		}
-	case sites.WidgetTimeseries:
-		series := func(sq *semantic.Query) { sq.Interval = w.Interval }
-		if out.Current, err = q(r.period, w.Metrics, nil); err == nil {
-			out.Series, err = q(r.period, w.Metrics, series)
-		}
-		if err == nil && r.previous != nil {
-			out.PreviousSeries, err = q(*r.previous, w.Metrics, series)
-		}
-	case sites.WidgetBreakdown:
-		out.Current, err = q(r.period, w.Metrics, func(sq *semantic.Query) {
-			sq.Dimensions, sq.Limit, sq.Totals = []string{w.Dimension}, w.Limit, true
-			sq.Sort = []semantic.Sort{{Field: w.Metrics[0], Desc: true}}
-		})
-	case sites.WidgetMap:
-		out.Current, err = q(r.period, w.Metrics, func(sq *semantic.Query) {
-			dim := "country"
-			if len(w.Geo) == 2 { // a country: its regions
-				dim = "region"
-				sq.Filters = append(sq.Filters, semantic.Filter{Dimension: "country", Op: "eq", Values: []string{w.Geo}})
-			}
-			sq.Dimensions, sq.Limit, sq.Totals = []string{dim}, 500, true
-			sq.Sort = []semantic.Sort{{Field: w.Metrics[0], Desc: true}}
-		})
-	case sites.WidgetGoals:
-		err = h.runGoalsWidget(ctx, r, w, q, out)
-	case sites.WidgetRealtime:
-		if h.o.Realtime == nil {
-			return nil, errors.New("realtime is not available")
-		}
-		var snap *semantic.Realtime
-		if snap, err = h.o.Realtime.Realtime(ctx, r.site.OrgID, r.site.ID); err == nil {
-			n := snap.VisitorsNow
-			out.VisitorsNow = &n
-		}
-	}
-	if err != nil {
-		return nil, err
-	}
-	return out, nil
-}
-
-// runGoalsWidget queries conversions and conversion rate of the site's first active goals (one query per period).
-func (h *handlers) runGoalsWidget(ctx context.Context, r widgetRun, w sites.Widget,
-	q func(sites.Range, []string, func(*semantic.Query)) (*semantic.Result, error), out *WidgetData) error {
-	out.Goals = []WidgetGoal{}
-	if h.o.Goals == nil {
-		return nil
-	}
-	goals, err := h.o.Goals.ListGoalsBySite(ctx, r.site.OrgID, r.site.ID)
-	if err != nil {
-		return err
-	}
-	var metrics []string
-	for _, g := range goals {
-		if g.Archived || len(out.Goals) >= w.Limit {
+	for _, role := range []struct {
+		dst **semantic.Result
+		q   *semantic.Query
+	}{{&out.Current, qs.Current}, {&out.Series, qs.Series}, {&out.Previous, qs.Previous}, {&out.PreviousSeries, qs.PreviousSeries}} {
+		if role.q == nil {
 			continue
 		}
-		out.Goals = append(out.Goals, WidgetGoal{ID: g.ID, Name: g.Name})
-		ids := semantic.GoalMetricIDs(g.ID)
-		metrics = append(metrics, ids[0], ids[1]) // conversions, conversion_rate
+		res, err := engine.Run(ctx, r.scope, *role.q)
+		if err != nil {
+			return nil, err
+		}
+		*role.dst = res
 	}
-	if len(metrics) == 0 {
-		return nil
-	}
-	if out.Current, err = q(r.period, metrics, nil); err == nil && r.previous != nil {
-		out.Previous, err = q(*r.previous, metrics, nil)
-	}
-	return err
+	return out, nil
 }

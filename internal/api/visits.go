@@ -267,7 +267,7 @@ func (h *handlers) visitSegment(ctx context.Context, p authz.Principal, s sites.
 	if h.o.Segments == nil {
 		return nil, errNotFound("segment")
 	}
-	seg, err := h.o.Segments.GetSegment(ctx, id)
+	seg, err := h.o.Segments.GetSegment(ctx, s.OrgID, id)
 	switch {
 	case errors.Is(err, sites.ErrSegmentNotFound):
 		return nil, errNotFound("segment")

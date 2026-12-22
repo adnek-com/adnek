@@ -71,3 +71,20 @@ func TestScopeRowFilterHistory(t *testing.T) {
 		}
 	}
 }
+
+// TestSharedVisitsActiveLookback: active-user metrics read 29 days before the period, so the shared visits a
+// row-filtered scope leaves out are looked up from there too.
+func TestSharedVisitsActiveLookback(t *testing.T) {
+	conn := &recordConn{fakeConn: &fakeConn{rows: &fakeRows{types: []driver.ColumnType{fakeCol{t: reflect.TypeFor[uint64]()}}, data: [][]any{{uint64(1)}}}}}
+	e := NewEngine(conn, DefaultCatalog(), time.Second)
+	s := Scope{OrgID: 1, SiteIDs: []uint32{1}, RowFilter: &RowFilter{Dimension: "props.srv_customer_id", Value: "c-42"}}
+	q := Query{SiteIDs: []uint32{1}, From: "2026-03-01", To: "2026-03-31", Timezone: "UTC", Metrics: []string{"mau"}}
+	_, _ = e.Run(context.Background(), s, q)
+	if len(conn.args) == 0 || !strings.Contains(conn.sqls[0], "HAVING countIf") {
+		t.Fatalf("no shared-visits query: %v", conn.sqls)
+	}
+	want := time.Date(2026, 1, 31, 0, 0, 0, 0, time.UTC) // 29 days before March 1 and a day of margin
+	if lo, ok := conn.args[0][2].(time.Time); !ok || lo.After(want) {
+		t.Errorf("shared visits from %v, want at or before %v", conn.args[0][2], want)
+	}
+}

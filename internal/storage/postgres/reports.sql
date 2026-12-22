@@ -9,7 +9,7 @@ WHERE org_id = sqlc.arg(org_id) AND site_id = sqlc.arg(site_id)
 ORDER BY lower(name), id;
 
 -- name: GetCustomReport :one
-SELECT * FROM custom_reports WHERE id = $1;
+SELECT * FROM custom_reports WHERE id = $1 AND org_id = $2;
 
 -- name: CreateCustomReport :one
 INSERT INTO custom_reports (org_id, site_id, name, description, definition, visibility, created_by_user_id, created_by_service_account_id)
@@ -45,7 +45,7 @@ SELECT a.*, coalesce(nullif(u.name, ''), u.email, sa.name, '')::text AS author
 FROM annotations a
 LEFT JOIN users u ON u.id = a.created_by_user_id
 LEFT JOIN service_accounts sa ON sa.id = a.created_by_service_account_id
-WHERE a.id = $1;
+WHERE a.id = $1 AND a.org_id = $2;
 
 -- name: CreateAnnotation :one
 INSERT INTO annotations (org_id, site_id, day, end_day, note, visibility, created_by_user_id, created_by_service_account_id)

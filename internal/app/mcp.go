@@ -98,7 +98,7 @@ func mcpOptions(cfg config.Config, pg *postgres.DB, chread *clickhouse.DB, eng *
 		Realtime: rt, Goals: pg, Segments: pg, Dimensions: pg,
 		CalcMetrics: pg, PropKeys: querylimit.ScopeWith(lim, eng.PropKeys),
 
-		Transitions: querylimit.Org(lim, eng.Transitions),
+		Transitions: querylimit.Scope(lim, eng.Transitions),
 		Exception:   querylimit.Org(lim, eng.Exception),
 		ErrorGroups: querylimit.Org(lim, eng.ErrorGroups), ErrorStates: pg,
 		Funnels: pg, RunFunnel: querylimit.ScopeWith(lim, eng.Funnel),

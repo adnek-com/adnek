@@ -18,7 +18,7 @@ import (
 // SegmentStore reads saved segments.
 type SegmentStore interface {
 	ListSegments(ctx context.Context, orgID, siteID uint32, o sites.Owner) ([]sites.Segment, error)
-	GetSegment(ctx context.Context, id int64) (sites.Segment, error)
+	GetSegment(ctx context.Context, orgID uint32, id int64) (sites.Segment, error)
 }
 
 // QueryInput is the argument of query: a semantic query plus an optional saved segment.
@@ -77,7 +77,7 @@ func (t tools) segmentFilters(ctx context.Context, p authz.Principal, list []sit
 	if t.o.Segments == nil {
 		return nil, notFound
 	}
-	s, err := t.o.Segments.GetSegment(ctx, id)
+	s, err := t.o.Segments.GetSegment(ctx, list[0].OrgID, id)
 	switch {
 	case errors.Is(err, sites.ErrSegmentNotFound):
 		return nil, notFound

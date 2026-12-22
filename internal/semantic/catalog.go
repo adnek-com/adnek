@@ -383,13 +383,13 @@ func propClass(key string) string {
 // dimension resolves a dimension id to its catalog entry (column = trusted SQL expression) and bound args.
 func (c *Catalog) dimension(id string) (d Dimension, args []any, ok bool) {
 	if key, isProp := strings.CutPrefix(id, propsPrefix); isProp {
-		if !propKeyRe.MatchString(key) {
+		if !sites.PropKeyRe.MatchString(key) {
 			return Dimension{}, nil, false
 		}
 		return Dimension{ID: id, Type: "string", Class: propClass(key), column: "props[?]"}, []any{key}, true
 	}
 	if key, isVisit := strings.CutPrefix(id, visitPropsPrefix); isVisit { // tracking.go
-		if !propKeyRe.MatchString(key) {
+		if !sites.PropKeyRe.MatchString(key) {
 			return Dimension{}, nil, false
 		}
 		d := visitPropDimension(id, key)

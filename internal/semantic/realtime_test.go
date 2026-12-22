@@ -111,3 +111,17 @@ func TestRealtimeCache(t *testing.T) {
 		t.Errorf("entries = %d, want 1 after sweep", n)
 	}
 }
+
+// TestRealtimeCacheSharedContext: the shared snapshot is fetched without the first caller's query limits and cost, so
+// an MCP connection's byte budget never fails it for the UI's viewers.
+func TestRealtimeCacheSharedContext(t *testing.T) {
+	var limits, cost bool
+	c := NewRealtimeCache(func(ctx context.Context, _, _ uint32, _ time.Time) (*Realtime, error) {
+		limits, cost = ctx.Value(limitsKey{}) != nil, CostOf(ctx) != nil
+		return &Realtime{}, nil
+	}, time.Second)
+	ctx, _ := WithCost(WithQueryLimits(t.Context(), 1, time.Second))
+	if _, err := c.Realtime(ctx, 1, 2); err != nil || limits || cost {
+		t.Errorf("fetch saw limits %v, cost %v (err %v), want neither", limits, cost, err)
+	}
+}

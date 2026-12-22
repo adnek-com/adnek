@@ -115,7 +115,7 @@ func planDeleteSegment(t tools, ctx context.Context, p authz.Principal, in Delet
 	if t.o.Segments == nil {
 		return plan{}, errors.New("segments are not available")
 	}
-	old, err := t.o.Segments.GetSegment(ctx, in.ID)
+	old, err := t.o.Segments.GetSegment(ctx, p.OrgID, in.ID)
 	if errors.Is(err, sites.ErrSegmentNotFound) || err == nil && (old.OrgID != p.OrgID ||
 		old.Visibility == sites.SegmentPrivate && !old.OwnedBy(api.SegmentOwner(p))) {
 		return plan{}, notFoundIn("segment", in.ID, "list_segments")

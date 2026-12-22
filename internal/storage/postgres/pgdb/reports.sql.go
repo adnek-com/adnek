@@ -193,8 +193,13 @@ SELECT a.id, a.org_id, a.site_id, a.day, a.end_day, a.note, a.visibility, a.crea
 FROM annotations a
 LEFT JOIN users u ON u.id = a.created_by_user_id
 LEFT JOIN service_accounts sa ON sa.id = a.created_by_service_account_id
-WHERE a.id = $1
+WHERE a.id = $1 AND a.org_id = $2
 `
+
+type GetAnnotationParams struct {
+	ID    int64
+	OrgID int32
+}
 
 type GetAnnotationRow struct {
 	ID                        int64
@@ -211,8 +216,8 @@ type GetAnnotationRow struct {
 	Author                    string
 }
 
-func (q *Queries) GetAnnotation(ctx context.Context, id int64) (GetAnnotationRow, error) {
-	row := q.db.QueryRow(ctx, getAnnotation, id)
+func (q *Queries) GetAnnotation(ctx context.Context, arg GetAnnotationParams) (GetAnnotationRow, error) {
+	row := q.db.QueryRow(ctx, getAnnotation, arg.ID, arg.OrgID)
 	var i GetAnnotationRow
 	err := row.Scan(
 		&i.ID,
@@ -232,11 +237,16 @@ func (q *Queries) GetAnnotation(ctx context.Context, id int64) (GetAnnotationRow
 }
 
 const getCustomReport = `-- name: GetCustomReport :one
-SELECT id, org_id, site_id, name, description, definition, visibility, created_by_user_id, created_by_service_account_id, created_at, updated_at FROM custom_reports WHERE id = $1
+SELECT id, org_id, site_id, name, description, definition, visibility, created_by_user_id, created_by_service_account_id, created_at, updated_at FROM custom_reports WHERE id = $1 AND org_id = $2
 `
 
-func (q *Queries) GetCustomReport(ctx context.Context, id int64) (CustomReport, error) {
-	row := q.db.QueryRow(ctx, getCustomReport, id)
+type GetCustomReportParams struct {
+	ID    int64
+	OrgID int32
+}
+
+func (q *Queries) GetCustomReport(ctx context.Context, arg GetCustomReportParams) (CustomReport, error) {
+	row := q.db.QueryRow(ctx, getCustomReport, arg.ID, arg.OrgID)
 	var i CustomReport
 	err := row.Scan(
 		&i.ID,

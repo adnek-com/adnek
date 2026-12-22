@@ -36,7 +36,7 @@ func (f *fakeDashboards) ListDashboards(_ context.Context, orgID, siteID uint32,
 	return out, nil
 }
 
-func (f *fakeDashboards) GetDashboard(_ context.Context, id int64) (sites.Dashboard, error) {
+func (f *fakeDashboards) GetDashboard(_ context.Context, _ uint32, id int64) (sites.Dashboard, error) {
 	if i := slices.IndexFunc(f.list, func(d sites.Dashboard) bool { return d.ID == id }); i >= 0 {
 		return f.list[i], nil
 	}
@@ -108,7 +108,7 @@ func (f *fakeDashboards) RevokeDashboardShare(_ context.Context, orgID uint32, d
 func (f *fakeDashboards) DashboardShareByToken(ctx context.Context, hash string) (sites.DashboardShare, sites.Dashboard, error) {
 	for _, s := range f.shares {
 		if s.TokenHash == hash && s.Active(time.Now()) {
-			d, err := f.GetDashboard(ctx, s.DashboardID)
+			d, err := f.GetDashboard(ctx, s.OrgID, s.DashboardID)
 			return s, d, err
 		}
 	}

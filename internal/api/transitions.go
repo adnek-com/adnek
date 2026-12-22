@@ -2,14 +2,12 @@ package api
 
 import (
 	"context"
-	"errors"
-	"log/slog"
 	"net/http"
 
 	"github.com/danielgtaylor/huma/v2"
 
+	"github.com/adnek-com/adnek/internal/audit"
 	"github.com/adnek-com/adnek/internal/authz"
-	"github.com/adnek-com/adnek/internal/querylimit"
 	"github.com/adnek-com/adnek/internal/semantic"
 )
 
@@ -40,21 +38,21 @@ func registerTransitions(api huma.API, h *handlers) {
 		if h.o.Transitions == nil {
 			return nil, huma.Error503ServiceUnavailable("transitions are not available")
 		}
+		scope, err := h.querySites(ctx, []uint32{s.ID}) // a group: its members, aggregates only
+		if err != nil {
+			return nil, err
+		}
 		q := in.Body
 		if q.Timezone == "" {
 			q.Timezone = s.Timezone
 		}
-		res, err := h.o.Transitions(ctx, s.OrgID, s.ID, q)
-		switch {
-		case errors.Is(err, semantic.ErrInvalidQuery):
-			return nil, huma.Error400BadRequest(err.Error())
-		case errors.Is(err, querylimit.ErrBusy):
-			return nil, busy(err)
-		case errors.Is(err, context.DeadlineExceeded):
-			return nil, huma.NewError(http.StatusGatewayTimeout, "query timed out; narrow the range or add filters")
-		case err != nil:
-			slog.ErrorContext(ctx, "transitions", "err", err)
-			return nil, huma.Error500InternalServerError("transitions failed")
+		res, err := h.o.Transitions(ctx, scope, q)
+		if err != nil {
+			return nil, queryError(ctx, err)
+		}
+		if h.o.Catalog.VisitorLevel(semantic.Query{Filters: q.Filters}) { // every visitor-data access is audited
+			h.audit(ctx, audit.Event{OrgID: scope.OrgID, Action: "visits.read", TargetType: "transitions",
+				Details: map[string]any{"site_ids": scope.SiteIDs}})
 		}
 		return &TransitionsOutput{Body: res}, nil
 	})

@@ -34,7 +34,7 @@ func (f *fakeSegments) ListSegments(_ context.Context, orgID, siteID uint32, o s
 	return out, nil
 }
 
-func (f *fakeSegments) GetSegment(_ context.Context, id int64) (sites.Segment, error) {
+func (f *fakeSegments) GetSegment(_ context.Context, _ uint32, id int64) (sites.Segment, error) {
 	if i := slices.IndexFunc(f.list, func(s sites.Segment) bool { return s.ID == id }); i >= 0 {
 		return f.list[i], nil
 	}

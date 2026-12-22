@@ -123,17 +123,10 @@ func (e *Engine) Heatmap(ctx context.Context, orgID, siteID uint32, q HeatmapQue
 	out := &Heatmap{URL: q.URL, Device: q.Device, Type: q.Type, Pages: []HeatmapPage{}, Elements: []HeatmapElement{},
 		Scroll: []HeatmapReach{}, Points: []HeatmapPoint{}}
 	query := func(sql string, extra []any, scan func(func(...any) error) error) error {
-		rows, err := e.conn.Query(ctx, sql, append(slices.Clone(args), extra...)...)
-		if err != nil {
+		if err := e.scanRows(ctx, sql, append(slices.Clone(args), extra...), scan); err != nil {
 			return fmt.Errorf("heatmap query: %w", err)
 		}
-		defer rows.Close()
-		for rows.Next() {
-			if err := scan(rows.Scan); err != nil {
-				return fmt.Errorf("heatmap scan: %w", err)
-			}
-		}
-		return rows.Err()
+		return nil
 	}
 	err = query("SELECT url, sumIf(n, kind = 'scroll' AND reach_from = 0) AS views, sumIf(n, kind = 'click') AS clicks FROM heatmaps WHERE "+
 		scope+" GROUP BY url ORDER BY views DESC, clicks DESC, url LIMIT "+fmt.Sprint(heatmapPages), nil, func(scan func(...any) error) error {

@@ -146,7 +146,7 @@ func TestIntegrationSiteNetwork(t *testing.T) {
 	if err != nil || fr.Steps[0].Count != 2 || fr.Steps[1].Count != 1 {
 		t.Errorf("funnel own_network filter = %+v, %v", fr, err)
 	}
-	tr, err := eng.Transitions(ctx, 1, 1, semantic.TransitionsQuery{Page: "/", From: "2026-03-10", To: "2026-03-10", Timezone: "UTC"})
+	tr, err := eng.Transitions(ctx, semantic.Scope{OrgID: 1, SiteIDs: []uint32{1}, VisitorLevel: true}, semantic.TransitionsQuery{Page: "/", From: "2026-03-10", To: "2026-03-10", Timezone: "UTC"})
 	if err != nil {
 		t.Fatal(err)
 	}

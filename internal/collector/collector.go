@@ -106,9 +106,8 @@ const (
 )
 
 var (
-	propKeyRe = regexp.MustCompile(`^[A-Za-z0-9_.-]{1,64}$`)
-	screenRe  = regexp.MustCompile(`^[0-9]{1,5}x[0-9]{1,5}$`)
-	vidRe     = regexp.MustCompile(`^[0-9a-f]{16}$`)
+	screenRe = regexp.MustCompile(`^[0-9]{1,5}x[0-9]{1,5}$`)
+	vidRe    = regexp.MustCompile(`^[0-9a-f]{16}$`)
 
 	eventsTotal = promauto.NewCounterVec(prometheus.CounterOpts{
 		Name: "adnek_collector_events_total",
@@ -559,7 +558,7 @@ func (c *Collector) validateOne(ctx context.Context, p *payload) error {
 		return fmt.Errorf("at most %d props", maxProps)
 	}
 	for k, v := range p.Props {
-		if !propKeyRe.MatchString(k) {
+		if !sites.PropKeyRe.MatchString(k) {
 			return fmt.Errorf("invalid prop key %q", k)
 		}
 		if utf8.RuneCountInString(v) > maxPropValue && (p.Type != event.TypeException || k != event.PropMessage) { // validateApp cuts it

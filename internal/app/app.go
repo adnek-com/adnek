@@ -385,7 +385,7 @@ func Run(ctx context.Context, cfg config.Config, version string) error {
 				Privacy: pg, SiteKeys: pg, StoreEndpoints: pg, Tracking: pg, Drops: dropCounts(cfg), UserIDKey: hasUserIDKey(cfg),
 				SiteWriter: pg, SiteEvents: eraser, SitesChanged: refreshSites(reg, log),
 				OAuthGrants: pg, AuditLog: pg, Segments: pg,
-				Transitions: querylimit.Org(lim, eng.Transitions),
+				Transitions: querylimit.Scope(lim, eng.Transitions),
 				Funnels:     pg, RunFunnel: querylimit.ScopeWith(lim, eng.Funnel), RunFunnels: querylimit.ScopeWith(lim, eng.FunnelBatch),
 				Orders: querylimit.Org(lim, eng.Orders), Subscriptions: querylimit.Org(lim, eng.Subscriptions), Exception: querylimit.Org(lim, eng.Exception),
 				ErrorGroups: querylimit.Org(lim, eng.ErrorGroups), ErrorStates: pg,

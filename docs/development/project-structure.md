@@ -236,7 +236,7 @@ its batch, then stores and NATS close.
   or by the Helm pre-upgrade Job. They must be backward compatible with the previous release
   (old pods keep running during a rollout). A rename keeps the old name working for one release and drops it in
   the next: Postgres with a sync trigger or an auto-updatable view (00062: `sites.kind`/`features`, `group_sites`),
-  ClickHouse with a `Merge` table under the old name (00012: `sessions` → `visits`). A replaced table stays one release
+  ClickHouse with a `Merge` table under the old name (00012: `sessions` → `visits`, dropped in 00046). A replaced table stays one release
   read-only, its old writes failing loudly (00070: `site_groups`, `site_group_members`, `group_funnels`).
 
 ### Add a web page

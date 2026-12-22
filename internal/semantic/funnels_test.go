@@ -4,6 +4,7 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/adnek-com/adnek/internal/sites"
 )
@@ -58,8 +59,10 @@ func TestCompileFunnel(t *testing.T) {
 	}{
 		{goals: nil}, // unknown goal
 		{goals: []sites.Goal{{ID: 7, SiteID: 4, MatchType: sites.MatchPathEquals, MatchValue: "/"}}}, // goal of another site
-		{goals: goals, bd: "page"},      // event-level breakdown
-		{goals: goals, bd: "exit_page"}, // per-visit aggregate
+		{goals: goals, bd: "page"},       // event-level breakdown
+		{goals: goals, bd: "exit_page"},  // per-visit aggregate
+		{goals: goals, bd: "visit_hour"}, // computed per visit (engagement)
+		{goals: goals, f: []Filter{{Dimension: "visit_hour", Op: "eq", Values: []string{"09"}}}}, // visitFilters: no column
 		{goals: goals, bd: "nope"},
 		{goals: goals, f: []Filter{{Dimension: "nope", Op: "eq", Values: []string{"x"}}}},
 	}
@@ -167,5 +170,21 @@ func TestCompileGroupFunnel(t *testing.T) {
 	same := sites.FunnelDefinition{Steps: []sites.FunnelStep{{Type: sites.MatchPathEquals, Value: "/", SiteID: 3}, {Type: sites.MatchPathEquals, Value: "/", SiteID: 4}}}
 	if err := same.Validate(); err == nil || !strings.Contains(err.Error(), "across_visits") {
 		t.Errorf("steps on two members in same_visit: %v", err)
+	}
+}
+
+// The comparison period obeys the scope's max_range_days like the main period, before anything runs.
+func TestFunnelCompareMaxRange(t *testing.T) {
+	conn := &fakeConn{rows: &fakeRows{}}
+	e := NewEngine(conn, DefaultCatalog(), time.Second)
+	def := sites.FunnelDefinition{Steps: []sites.FunnelStep{{Type: sites.MatchPathEquals, Value: "/"}, {Type: sites.MatchPathEquals, Value: "/b"}}}
+	q := FunnelRun{From: "2026-01-01", To: "2026-01-10", Compare: &FunnelPeriod{From: "2016-01-01", To: "2025-12-31"}}
+	s := Scope{OrgID: 1, SiteIDs: []uint32{1}, MaxRangeDays: 30}
+	if _, err := e.Funnel(t.Context(), s, def, q); !errors.Is(err, ErrInvalidQuery) || conn.gotSQL != "" {
+		t.Fatalf("compare over max_range_days: err = %v (sql %q), want ErrInvalidQuery before anything runs", err, conn.gotSQL)
+	}
+	q.Compare = &FunnelPeriod{From: "2025-12-22", To: "2025-12-31"}
+	if _, err := e.Funnel(t.Context(), s, def, q); err != nil {
+		t.Errorf("compare within max_range_days: %v", err)
 	}
 }

@@ -75,11 +75,16 @@ func (q *Queries) DeleteSegment(ctx context.Context, arg DeleteSegmentParams) (i
 }
 
 const getSegment = `-- name: GetSegment :one
-SELECT id, org_id, site_id, name, description, filter, visibility, created_by_user_id, created_by_service_account_id, created_at, updated_at FROM segments WHERE id = $1
+SELECT id, org_id, site_id, name, description, filter, visibility, created_by_user_id, created_by_service_account_id, created_at, updated_at FROM segments WHERE id = $1 AND org_id = $2
 `
 
-func (q *Queries) GetSegment(ctx context.Context, id int64) (Segment, error) {
-	row := q.db.QueryRow(ctx, getSegment, id)
+type GetSegmentParams struct {
+	ID    int64
+	OrgID int32
+}
+
+func (q *Queries) GetSegment(ctx context.Context, arg GetSegmentParams) (Segment, error) {
+	row := q.db.QueryRow(ctx, getSegment, arg.ID, arg.OrgID)
 	var i Segment
 	err := row.Scan(
 		&i.ID,

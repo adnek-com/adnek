@@ -115,7 +115,7 @@ func (e *Engine) Bots(ctx context.Context, orgID, siteID uint32, q BotsQuery) (*
 		col  string
 		dest *[]BotCount
 	}{{"category", &out.Categories}, {"source", &out.Sources}} {
-		err := e.each(ctx, "SELECT "+c.col+", count() AS n"+where+" GROUP BY "+c.col+" ORDER BY n DESC, "+c.col, args, func(scan func(...any) error) error {
+		err := e.scanRows(ctx, "SELECT "+c.col+", count() AS n"+where+" GROUP BY "+c.col+" ORDER BY n DESC, "+c.col, args, func(scan func(...any) error) error {
 			var b BotCount
 			err := scan(&b.Name, &b.Hits)
 			*c.dest = append(*c.dest, b)
@@ -125,7 +125,7 @@ func (e *Engine) Bots(ctx context.Context, orgID, siteID uint32, q BotsQuery) (*
 			return nil, fmt.Errorf("bots: %s: %w", c.col, err)
 		}
 	}
-	err = e.each(ctx, "SELECT bot, category, count() AS n, uniqExact(path), countIf(status >= 400), max(ts)"+where+
+	err = e.scanRows(ctx, "SELECT bot, category, count() AS n, uniqExact(path), countIf(status >= 400), max(ts)"+where+
 		fmt.Sprintf(" GROUP BY bot, category ORDER BY n DESC, bot LIMIT %d", botTopRows), args, func(scan func(...any) error) error {
 		var (
 			b    BotFigures
@@ -139,7 +139,7 @@ func (e *Engine) Bots(ctx context.Context, orgID, siteID uint32, q BotsQuery) (*
 	if err != nil {
 		return nil, fmt.Errorf("bots: top bots: %w", err)
 	}
-	err = e.each(ctx, "SELECT path, count() AS n, uniqExact(bot), countIf(status >= 400)"+where+
+	err = e.scanRows(ctx, "SELECT path, count() AS n, uniqExact(bot), countIf(status >= 400)"+where+
 		fmt.Sprintf(" GROUP BY path ORDER BY n DESC, path LIMIT %d", botTopRows), args, func(scan func(...any) error) error {
 		var p BotPage
 		err := scan(&p.Path, &p.Hits, &p.Bots, &p.Errors)
@@ -149,7 +149,7 @@ func (e *Engine) Bots(ctx context.Context, orgID, siteID uint32, q BotsQuery) (*
 	if err != nil {
 		return nil, fmt.Errorf("bots: top pages: %w", err)
 	}
-	err = e.each(ctx, "SELECT toDate(ts, '"+tz+"') AS d, category, count()"+where+" GROUP BY d, category ORDER BY d, category", args,
+	err = e.scanRows(ctx, "SELECT toDate(ts, '"+tz+"') AS d, category, count()"+where+" GROUP BY d, category ORDER BY d, category", args,
 		func(scan func(...any) error) error {
 			var (
 				p BotTrendPoint
@@ -164,21 +164,6 @@ func (e *Engine) Bots(ctx context.Context, orgID, siteID uint32, q BotsQuery) (*
 		return nil, fmt.Errorf("bots: trend: %w", err)
 	}
 	return out, nil
-}
-
-// each runs a query and calls row for every row with its Scan.
-func (e *Engine) each(ctx context.Context, sql string, args []any, row func(scan func(...any) error) error) error {
-	rows, err := e.conn.Query(ctx, sql, args...)
-	if err != nil {
-		return err
-	}
-	defer rows.Close()
-	for rows.Next() {
-		if err := row(rows.Scan); err != nil {
-			return err
-		}
-	}
-	return rows.Err()
 }
 
 // AI traffic kinds (AITrendPoint.Kind).
@@ -287,7 +272,7 @@ func (e *Engine) AITraffic(ctx context.Context, orgID, siteID uint32, q AITraffi
 // aiGroup reads a kind's sources (every source, for the total; the top ones are kept) and its top pages.
 func (e *Engine) aiGroup(ctx context.Context, sourcesSQL, pagesSQL string, args []any) (AITrafficGroup, error) {
 	g := AITrafficGroup{Sources: []AISource{}, Pages: []AIPage{}}
-	err := e.each(ctx, sourcesSQL, args, func(scan func(...any) error) error {
+	err := e.scanRows(ctx, sourcesSQL, args, func(scan func(...any) error) error {
 		var s AISource
 		if err := scan(&s.Name, &s.Count); err != nil {
 			return err
@@ -301,7 +286,7 @@ func (e *Engine) aiGroup(ctx context.Context, sourcesSQL, pagesSQL string, args 
 	if err != nil || g.Total == 0 {
 		return g, err
 	}
-	err = e.each(ctx, pagesSQL, args, func(scan func(...any) error) error {
+	err = e.scanRows(ctx, pagesSQL, args, func(scan func(...any) error) error {
 		var p AIPage
 		err := scan(&p.Path, &p.Count)
 		g.Pages = append(g.Pages, p)
@@ -312,7 +297,7 @@ func (e *Engine) aiGroup(ctx context.Context, sourcesSQL, pagesSQL string, args 
 
 // aiTrend appends a kind's (day, count) rows to the report's trend.
 func (e *Engine) aiTrend(ctx context.Context, out *AITrafficReport, kind, sql string, args []any) error {
-	return e.each(ctx, sql, args, func(scan func(...any) error) error {
+	return e.scanRows(ctx, sql, args, func(scan func(...any) error) error {
 		var (
 			d time.Time
 			n uint64

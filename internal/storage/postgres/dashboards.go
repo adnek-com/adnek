@@ -39,9 +39,13 @@ func (db *DB) ListDashboards(ctx context.Context, orgID, siteID uint32, o sites.
 	return out, nil
 }
 
-// GetDashboard returns a dashboard of any org (the caller authorizes on its OrgID), or sites.ErrDashboardNotFound.
-func (db *DB) GetDashboard(ctx context.Context, id int64) (sites.Dashboard, error) {
-	r, err := db.q.GetDashboard(ctx, id)
+// GetDashboard returns a dashboard of org orgID, or sites.ErrDashboardNotFound.
+func (db *DB) GetDashboard(ctx context.Context, orgID uint32, id int64) (sites.Dashboard, error) {
+	oid, err := dbID(orgID)
+	if err != nil {
+		return sites.Dashboard{}, sites.ErrDashboardNotFound
+	}
+	r, err := db.q.GetDashboard(ctx, pgdb.GetDashboardParams{ID: id, OrgID: oid})
 	if err != nil {
 		return sites.Dashboard{}, dashboardErr("get dashboard", err)
 	}
@@ -181,10 +185,7 @@ func (db *DB) DashboardShareByToken(ctx context.Context, tokenHash string) (site
 		return sites.DashboardShare{}, sites.Dashboard{}, dashboardErr("dashboard share by token", err)
 	}
 	s := share(r)
-	d, err := db.GetDashboard(authz.WithTenant(ctx, s.OrgID), s.DashboardID) // the share's org, found by its token
-	if err == nil && d.OrgID != s.OrgID {
-		err = sites.ErrDashboardNotFound // unreachable: CreateDashboardShare copies the dashboard's org
-	}
+	d, err := db.GetDashboard(authz.WithTenant(ctx, s.OrgID), s.OrgID, s.DashboardID) // the share's org, found by its token
 	return s, d, err
 }
 

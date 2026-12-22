@@ -10,7 +10,7 @@ WHERE org_id = sqlc.arg(org_id) AND (site_id = sqlc.arg(site_id) OR site_id IS N
 ORDER BY lower(name), id;
 
 -- name: GetDashboard :one
-SELECT * FROM dashboards WHERE id = $1;
+SELECT * FROM dashboards WHERE id = $1 AND org_id = $2;
 
 -- name: CreateDashboard :one
 INSERT INTO dashboards (org_id, site_id, name, layout, visibility, created_by_user_id, created_by_service_account_id)
