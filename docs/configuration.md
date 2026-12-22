@@ -353,7 +353,8 @@ secrets, and the secret access keys of data export buckets. Each sealed value na
 key id; values from before 2026-12 have none and still open). The key also keyed the pseudonyms (user ids, audit ids,
 visit links). Those move to `ADNEK_PSEUDONYM_KEY` and are never rotated, because ClickHouse stores them.
 
-1. Pin the pseudonyms: `ADNEK_PSEUDONYM_KEY=<current ADNEK_SECRET_KEY>`. Do this once; skip it if already set.
+1. Pin the pseudonyms: `ADNEK_PSEUDONYM_KEY=<current ADNEK_SECRET_KEY>`. Do this once; skip it if already set. adnek refuses to start with
+   `ADNEK_SECRET_KEY_PREVIOUS` but without `ADNEK_PSEUDONYM_KEY`.
 2. Set `ADNEK_SECRET_KEY_PREVIOUS=<current key>` and `ADNEK_SECRET_KEY=$(openssl rand -base64 32)`, then restart every
    process. New values are sealed with the new key; old ones still open.
 3. Run `adnek secrets rotate` with the same environment (in Kubernetes as a Job or with `kubectl exec`). It re-seals
