@@ -8,6 +8,7 @@ import { Stack } from '@/components/ui/card-grid'
 import { Chart, ChartCard, type ChartOption } from '@/components/ui/chart'
 import { Combobox } from '@/components/ui/combobox'
 import { DataTable, type DataTableColumn, type SortState } from '@/components/ui/data-table'
+import { Delta } from '@/components/ui/delta'
 import {
   Dialog,
   DialogContent,
@@ -36,10 +37,11 @@ import {
 import { errorText, useCan } from '@/features/iam/api'
 import { useSite } from '@/features/report/site-context'
 import { SiteToolbar } from '@/features/report/site-toolbar'
+import { useComparability } from '@/features/report/use-comparability'
 import { toRecords, useCatalog, useStats } from '@/lib/api/client'
 import { tokensFor } from '@/lib/chart-theme'
-import { ymd } from '@/lib/dates'
-import { formatDay, formatMetric, formatRelativeDelta } from '@/lib/format'
+import { checkComparability, computeDelta, includesToday } from '@/lib/compare'
+import { formatDay, formatDayRange, formatMetric, MISSING } from '@/lib/format'
 import { joinAnd, lower, t } from '@/lib/i18n'
 import { useMoreContrast } from '@/lib/media'
 import { toFraction, useCalculatedMetrics, useMetricInfo } from '@/lib/metrics'
@@ -158,22 +160,20 @@ export function ExplorerPage({
   const [sort, setSort] = useState<SortState>({ id: '', desc: false })
 
   const q = useStats(definitionQuery({ ...def, limit }, base, period))
-  // T2a: no comparison into the time before the site's first event (it would read "+999 %").
-  const firstDay = site.first_event_at
-    ? ymd(new Date(site.first_event_at), ctx.timezone)
-    : undefined
-  const comparable =
-    comparison && (!firstDay || comparison.from >= firstDay) ? comparison : undefined
+  const comparability = useComparability()
+  const comparable = comparability && checkComparability(comparability).ok ? comparison : undefined
   const qPrev = useStats(
     comparable ? definitionQuery({ ...def, limit }, base, comparable) : undefined,
   )
+  const comparisonLabel = comparison ? formatDayRange(comparison.from, comparison.to) : ''
   const siteNames = useMemo(
     () => new Map(ctx.sites.map((s) => [String(s.id), s.name] as const)),
     [ctx.sites],
   )
 
-  const rows = q.data ? toRecords(q.data) : []
-  const prevRows = qPrev.data ? toRecords(qPrev.data) : []
+  // Stable per result, so the chart redraws only when the data changes.
+  const rows = useMemo(() => (q.data ? toRecords(q.data) : []), [q.data])
+  const prevRows = useMemo(() => (qPrev.data ? toRecords(qPrev.data) : []), [qPrev.data])
   const prevByKey = new Map(prevRows.map((r) => [keyOf(r, dimIds), r]))
 
   // Built-in metrics, then numeric reads of the custom properties seen lately (U-03): what a formula can use.
@@ -260,8 +260,16 @@ export function ExplorerPage({
       }
       if (!qPrev.data || def.interval) return [cur]
       const change = (r: Row) => {
-        const p = Number(prevByKey.get(keyOf(r, dimIds))?.[m] ?? 0)
-        return p ? (Number(r[m] ?? 0) - p) / p : undefined
+        const { unit, good } = info(m)
+        const p = prevByKey.get(keyOf(r, dimIds))?.[m]
+        return computeDelta({
+          current: toFraction(unit, Number(r[m] ?? 0)),
+          previous: p === undefined ? undefined : toFraction(unit, Number(p)),
+          unit,
+          goodDirection: good,
+          comparability,
+          inProgress: includesToday(period.to, ctx.today),
+        })
       }
       return [
         cur,
@@ -269,12 +277,11 @@ export function ExplorerPage({
           id: `${m}:change`,
           header: t('Change'),
           kind: 'metric',
-          value: (r) => change(r) ?? Number.NEGATIVE_INFINITY,
-          render: (r) => {
-            const c = change(r)
-            return c === undefined ? '–' : formatRelativeDelta(c)
+          value: (r) => {
+            const d = change(r)
+            return d.kind === 'change' ? d.value : Number.NEGATIVE_INFINITY
           },
-          className: 'text-fg-muted',
+          render: (r) => <Delta delta={change(r)} comparisonLabel={comparisonLabel} />,
         },
       ]
     }),
@@ -500,6 +507,13 @@ function PickList({
   )
 }
 
+interface Plot {
+  option: ChartOption
+  /** Keyboard crosshair: number of points and what each one says. */
+  count: number
+  describe: (index: number) => string
+}
+
 function ResultChart({
   chart,
   def,
@@ -534,8 +548,8 @@ function ResultChart({
       : ''
   }${def.interval ? ` ${t('per {interval}', { interval: def.interval === 'week' ? t('week') : def.interval === 'month' ? t('month') : t('day') })}` : ''}`
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: fmt and mi derive from the listed inputs.
-  const option = useMemo<ChartOption | undefined>(() => {
+  // biome-ignore lint/correctness/useExhaustiveDependencies: fmt derives from mi and the currency.
+  const plot = useMemo<Plot | undefined>(() => {
     const item = tokensFor(dark, contrast)
     const axisFmt = (v: number) =>
       formatMetric(toFraction(mi.unit, v), mi.unit, 'axis', undefined, site.currency)
@@ -591,13 +605,25 @@ function ResultChart({
             ]
           : []
       const many = series.length + prev.length > 1
-      return {
+      const all = [...prev, ...series]
+      const option: ChartOption = {
         grid: { left: 8, right: 8, top: many ? 28 : 12, bottom: 8 },
         legend: { show: many },
         tooltip: { trigger: 'axis', valueFormatter: (v) => (v == null ? '–' : fmt(Number(v))) },
         xAxis: { type: 'category', boundaryGap: false, data: buckets.map((b) => formatDay(b)) },
         yAxis: { type: 'value', axisLabel: { formatter: axisFmt } },
-        series: [...prev, ...series],
+        series: all,
+      }
+      return {
+        option,
+        count: buckets.length,
+        describe: (i) =>
+          `${formatDay(buckets[i] ?? '', 'tooltip')}: ${all
+            .map((s) => {
+              const v = s.data[i]
+              return `${s.name} ${v == null ? MISSING : fmt(v)}`
+            })
+            .join(', ')}`,
       }
     }
     if (chart === 'bar' && dimIds.length === 1 && dimIds[0]) {
@@ -609,7 +635,7 @@ function ResultChart({
         ? values.map((v) => [v, agg.get(v) ?? 0] as const)
         : [...agg.entries()].sort((a, b) => b[1] - a[1]).slice(0, 12)
       const ordered = [...list].reverse()
-      return {
+      const option: ChartOption = {
         grid: { left: 8, right: 24, top: 8, bottom: 8 },
         tooltip: {
           trigger: 'axis',
@@ -633,9 +659,31 @@ function ResultChart({
           },
         ],
       }
+      return {
+        option,
+        count: ordered.length,
+        // Largest first, as the eye reads the bars.
+        describe: (i) => {
+          const [k, v] = ordered[ordered.length - 1 - i] ?? ['', 0]
+          return `${valueLabel(d, k, siteNames)}: ${fmt(v)} ${lower(mi.label)}`
+        },
+      }
     }
     return undefined
-  }, [chart, rows, prevRows, dimIds.join(), m, dark, contrast, siteNames, dims, site.currency])
+  }, [
+    chart,
+    rows,
+    prevRows,
+    dimIds.join(),
+    m,
+    mi.unit,
+    mi.label,
+    dark,
+    contrast,
+    siteNames,
+    dims,
+    site.currency,
+  ])
 
   if (chart === 'heatmap' && dimIds.length === 2) {
     const [r, c] = dimIds as [string, string]
@@ -675,7 +723,17 @@ function ResultChart({
           <EmptyState title={t('No data for this selection')} className="h-full" />
         ) : undefined
       }
-      chart={option && <Chart option={option} label={title} className="h-full" />}
+      chart={
+        plot && (
+          <Chart
+            option={plot.option}
+            label={title}
+            pointCount={plot.count}
+            describePoint={plot.describe}
+            className="h-full"
+          />
+        )
+      }
     />
   )
 }
