@@ -535,7 +535,8 @@ func registerReports(api huma.API, h *handlers) {
 		OperationID: "listReports", Method: http.MethodGet, Path: "/api/v1/orgs/{id}/reports",
 		Summary: "List scheduled reports", Description: reportsDescription, Tags: []string{"notifications"},
 	}, string(authz.StatsRead), false), func(ctx context.Context, in *OrgPathInput) (*ReportsOutput, error) {
-		if _, err := h.require(ctx, authz.OrgRead, authz.Org(in.ID)); err != nil {
+		p, err := h.require(ctx, authz.OrgRead, authz.Org(in.ID))
+		if err != nil {
 			return nil, err
 		}
 		n, err := h.notifier(ctx)
@@ -547,10 +548,18 @@ func registerReports(api huma.API, h *handlers) {
 			return nil, notifyError(ctx, err)
 		}
 		out := &ReportsOutput{}
+		var ids []uint32 // every site of every report, looked up once
+		for _, r := range list {
+			ids = append(ids, r.SiteIDs...)
+		}
+		byID, err := h.sitesByID(ctx, ids)
+		if err != nil {
+			return nil, err
+		}
 		out.Body.Reports = []ReportView{}
 		for _, r := range list {
-			if h.reportAllowed(ctx, r, authz.StatsRead) {
-				out.Body.Reports = append(out.Body.Reports, ReportView{Report: r, Editable: h.reportAllowed(ctx, r, authz.AlertsWrite)})
+			if reportAllowed(p, r, byID, authz.StatsRead) {
+				out.Body.Reports = append(out.Body.Reports, ReportView{Report: r, Editable: reportAllowed(p, r, byID, authz.AlertsWrite)})
 			}
 		}
 		return out, nil
@@ -867,7 +876,8 @@ func (h *handlers) alert(ctx context.Context, in AlertInput, perm authz.Permissi
 // report loads a report of an org and authorizes perm on every one of its sites (404 if the caller cannot read
 // them all, 403 without perm).
 func (h *handlers) report(ctx context.Context, in ReportInput, perm authz.Permission) (*notify.Service, notify.Report, error) {
-	if _, err := h.require(ctx, authz.OrgRead, authz.Org(in.ID)); err != nil {
+	p, err := h.require(ctx, authz.OrgRead, authz.Org(in.ID))
+	if err != nil {
 		return nil, notify.Report{}, err
 	}
 	n, err := h.notifier(ctx)
@@ -878,27 +888,38 @@ func (h *handlers) report(ctx context.Context, in ReportInput, perm authz.Permis
 	if err != nil {
 		return nil, r, notifyError(ctx, err)
 	}
-	if !h.reportAllowed(ctx, r, authz.StatsRead) {
+	byID, err := h.sitesByID(ctx, r.SiteIDs)
+	if err != nil {
+		return nil, r, err
+	}
+	if !reportAllowed(p, r, byID, authz.StatsRead) {
 		return nil, r, errNotFound("report")
 	}
-	if err := h.reportAccess(ctx, r, perm); err != nil {
+	if err := h.reportAccessIn(ctx, r, byID, perm); err != nil {
 		return nil, r, err
 	}
 	return n, r, nil
 }
 
-// reportAllowed reports whether the caller holds perm on every existing site of r (deleted sites are skipped).
-func (h *handlers) reportAllowed(ctx context.Context, r notify.Report, perm authz.Permission) bool {
-	p, err := principal(ctx)
+// sitesByID loads the sites of ids in one lookup.
+func (h *handlers) sitesByID(ctx context.Context, ids []uint32) (map[uint32]sites.Site, error) {
+	list, err := h.o.Sites.SitesByIDs(ctx, ids)
 	if err != nil {
-		return false
+		slog.ErrorContext(ctx, "load sites", "err", err)
+		return nil, huma.Error500InternalServerError("could not check site access")
 	}
-	list, err := h.o.Sites.SitesByIDs(ctx, r.SiteIDs)
-	if err != nil {
-		return false
-	}
+	byID := make(map[uint32]sites.Site, len(list))
 	for _, s := range list {
-		if s.OrgID != r.OrgID || !authz.Decide(p, perm, authz.Site(s.OrgID, s.ID, s.VisitorLogEnabled)).Allowed() {
+		byID[s.ID] = s
+	}
+	return byID, nil
+}
+
+// reportAllowed reports whether p holds perm on every existing site of r (byID; deleted sites are skipped).
+func reportAllowed(p authz.Principal, r notify.Report, byID map[uint32]sites.Site, perm authz.Permission) bool {
+	for _, id := range r.SiteIDs {
+		s, ok := byID[id]
+		if ok && (s.OrgID != r.OrgID || !authz.Decide(p, perm, authz.Site(s.OrgID, s.ID, s.VisitorLogEnabled)).Allowed()) {
 			return false
 		}
 	}
@@ -907,15 +928,15 @@ func (h *handlers) reportAllowed(ctx context.Context, r notify.Report, perm auth
 
 // reportAccess authorizes perm on every site of r; sites of other orgs or unknown ids are 404.
 func (h *handlers) reportAccess(ctx context.Context, r notify.Report, perm authz.Permission) error {
-	list, err := h.o.Sites.SitesByIDs(ctx, r.SiteIDs)
+	byID, err := h.sitesByID(ctx, r.SiteIDs)
 	if err != nil {
-		slog.ErrorContext(ctx, "load sites", "err", err)
-		return huma.Error500InternalServerError("could not check site access")
+		return err
 	}
-	byID := map[uint32]sites.Site{}
-	for _, s := range list {
-		byID[s.ID] = s
-	}
+	return h.reportAccessIn(ctx, r, byID, perm)
+}
+
+// reportAccessIn is reportAccess with r's sites already loaded.
+func (h *handlers) reportAccessIn(ctx context.Context, r notify.Report, byID map[uint32]sites.Site, perm authz.Permission) error {
 	for _, id := range r.SiteIDs {
 		s, ok := byID[id]
 		if !ok || s.OrgID != r.OrgID {

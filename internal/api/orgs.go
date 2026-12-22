@@ -1117,11 +1117,7 @@ func (h *handlers) notifyOwners(ctx context.Context, orgID uint32, what mail.Not
 	}
 	for _, m := range members {
 		if m.Role == authz.RoleOwner {
-			lang := ""
-			if u, err := h.o.IAM.User(ctx, m.User.ID); err == nil {
-				lang = u.Locale
-			}
-			if err := h.o.Mail.Send(context.WithoutCancel(ctx), mail.SecurityNotice(m.User.Email, what, lang)); err != nil {
+			if err := h.o.Mail.Send(context.WithoutCancel(ctx), mail.SecurityNotice(m.User.Email, what, m.User.Locale)); err != nil {
 				h.mailFailed(ctx, err)
 			}
 		}

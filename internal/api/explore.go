@@ -397,11 +397,12 @@ func registerExplore(api huma.API, h *handlers) {
 			return nil, err
 		}
 		ids := []uint32{s.ID}
-		if m, err := o.CustomReports.GroupsByIDs(ctx, ids); err == nil { // a group also shows its members' notes
-			for _, id := range m[s.ID] {
-				if ms, err := o.Sites.SitesByIDs(ctx, []uint32{id}); err == nil && len(ms) == 1 &&
-					authz.Decide(p, authz.StatsRead, siteResource(ms[0])).Allowed() {
-					ids = append(ids, id)
+		if m, err := o.CustomReports.GroupsByIDs(ctx, ids); err == nil && len(m[s.ID]) > 0 { // a group also shows its members' notes
+			if ms, err := o.Sites.SitesByIDs(ctx, m[s.ID]); err == nil {
+				for _, member := range ms {
+					if authz.Decide(p, authz.StatsRead, siteResource(member)).Allowed() {
+						ids = append(ids, member.ID)
+					}
 				}
 			}
 		}

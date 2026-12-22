@@ -555,6 +555,15 @@ func (h *handlers) visitorAnywhere(ctx context.Context) bool {
 		return false
 	}
 	for _, orgID := range readableOrgs(p) {
+		// Only an org where the role or a site grant could allow visits:read needs its sites looked up; most
+		// callers (no visitor-data add-on) need no query at all.
+		could := authz.Decide(p, authz.VisitsRead, authz.Site(orgID, 0, true)).Allowed()
+		for id, g := range p.Grants.Sites {
+			could = could || (g.OrgID == orgID && authz.Decide(p, authz.VisitsRead, authz.Site(orgID, id, true)).Allowed())
+		}
+		if !could {
+			continue
+		}
 		ctx := authz.WithTenant(ctx, orgID) // one org at a time (row-level security)
 		list, err := h.o.Sites.ListSitesByOrg(ctx, orgID)
 		if err != nil {

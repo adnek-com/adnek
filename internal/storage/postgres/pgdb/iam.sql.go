@@ -1099,7 +1099,7 @@ func (q *Queries) ListInvitations(ctx context.Context, orgID int32) ([]ListInvit
 }
 
 const listMembers = `-- name: ListMembers :many
-SELECT u.id, u.email, u.name, u.email_verified_at, u.last_login_at, u.status,
+SELECT u.id, u.email, u.name, u.email_verified_at, u.last_login_at, u.status, u.locale,
        (u.totp_secret_enc IS NOT NULL OR EXISTS (SELECT 1 FROM webauthn_credentials w WHERE w.user_id = u.id))::boolean AS has_mfa,
        m.role, m.visitor_data, m.created_at
 FROM memberships m JOIN users u ON u.id = m.user_id
@@ -1113,6 +1113,7 @@ type ListMembersRow struct {
 	EmailVerifiedAt *time.Time
 	LastLoginAt     *time.Time
 	Status          string
+	Locale          string
 	HasMfa          bool
 	Role            string
 	VisitorData     bool
@@ -1135,6 +1136,7 @@ func (q *Queries) ListMembers(ctx context.Context, orgID int32) ([]ListMembersRo
 			&i.EmailVerifiedAt,
 			&i.LastLoginAt,
 			&i.Status,
+			&i.Locale,
 			&i.HasMfa,
 			&i.Role,
 			&i.VisitorData,

@@ -229,7 +229,8 @@ func (db *DB) ListMembers(ctx context.Context, orgID uint32) ([]iam.Member, erro
 	out := make([]iam.Member, len(rows))
 	for i, r := range rows {
 		out[i] = iam.Member{
-			User:   iam.User{ID: r.ID, Email: r.Email, Name: r.Name, EmailVerifiedAt: r.EmailVerifiedAt, LastLoginAt: r.LastLoginAt, Status: r.Status},
+			User: iam.User{ID: r.ID, Email: r.Email, Name: r.Name, EmailVerifiedAt: r.EmailVerifiedAt, LastLoginAt: r.LastLoginAt, Status: r.Status,
+				Locale: r.Locale},
 			HasMFA: r.HasMfa, Role: authz.OrgRole(r.Role), VisitorData: r.VisitorData, SiteGrants: byUser[r.ID], CreatedAt: r.CreatedAt,
 		}
 	}
