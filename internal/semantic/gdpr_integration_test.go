@@ -65,13 +65,14 @@ func TestIntegrationGDPR(t *testing.T) {
 	shared.UserID = privacy.OrgUserIDHash(secret, 1, "alice@example.com")
 	if err := db.WriteEvents(ctx, []event.Event{
 		ev(1, 1, 1, 0xc8, t0, event.TypePageview), ev(1, 1, 1, 0xc8, t0.Add(time.Minute), event.TypePageview),
-		ev(1, 1, 2, 0xc8, t0.Add(-30*24*time.Hour), event.TypePageview), order, // a month earlier, other partition
+		ev(1, 1, 2, 0xc8, t0.Add(-30*24*time.Hour+500*time.Millisecond), event.TypePageview), order, // a month earlier, other partition
 		login, prop,
 		ev(1, 1, 9, 0x01, t0, event.TypePageview), // someone else
 		ev(1, 2, 7, 0xc8, t0, event.TypePageview), // same visitor id on a sibling site
 		ev(2, 1, 8, 0xc8, t0, event.TypePageview), // same ids under another org
 		grouped, orphaned, shared,
-		ev(1, 1, 0, 0xc8, t0.Add(3*time.Hour), event.TypeException), // an error of the visitor that joined no visit
+		// An error of the visitor that joined no visit; the subject's last row, with milliseconds (DATA-6).
+		ev(1, 1, 0, 0xc8, t0.Add(3*time.Hour+1500*time.Millisecond), event.TypeException),
 		ev(1, 1, 0, 0x01, t0.Add(3*time.Hour), event.TypeException), // someone else's: never part of the subject
 	}); err != nil {
 		t.Fatal(err)
