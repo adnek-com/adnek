@@ -129,6 +129,13 @@ func (s *Service) AcceptInvitation(ctx context.Context, token string, userID int
 	if inv.InvitedBy == 0 {
 		return ErrInvitationInvalid
 	}
+	// The inviter must still be allowed to grant the role: an active account (disabling them voids their open
+	// invitations until they are enabled again) holding members:manage and a role that covers it.
+	if inviter, err := s.store.UserByID(ctx, inv.InvitedBy); errors.Is(err, ErrNotFound) || err == nil && inviter.Status != "active" {
+		return ErrInvitationInvalid
+	} else if err != nil {
+		return err
+	}
 	m, err := s.store.Membership(ctx, inv.OrgID, inv.InvitedBy)
 	if errors.Is(err, ErrNotFound) {
 		return ErrInvitationInvalid

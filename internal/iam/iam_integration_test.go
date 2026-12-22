@@ -483,6 +483,21 @@ func TestIntegration(t *testing.T) {
 		if err := e.svc.AcceptInvitation(e.ctx, ltok, lu.ID); !errors.Is(err, iam.ErrInvitationInvalid) {
 			t.Errorf("accepted after inviter demotion = %v", err)
 		}
+		// IAM-4: so is one whose inviter is disabled (until they are enabled again).
+		boss := e.member(t, org, authz.RoleAdmin)
+		bossP, _ := e.login(t, boss)
+		offboarded := email("offboarded")
+		dtok, _, err := e.svc.Invite(e.ctx, bossP, iam.NewInvitation{OrgID: org, Email: offboarded, Role: authz.RoleAdmin, Delivery: "email"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := e.svc.SetMemberDisabled(e.ctx, system, org, boss.ID, true); err != nil {
+			t.Fatal(err)
+		}
+		du, _ := e.svc.CreateUser(e.ctx, iam.NewUser{Email: offboarded})
+		if err := e.svc.AcceptInvitation(e.ctx, dtok, du.ID); !errors.Is(err, iam.ErrInvitationInvalid) {
+			t.Errorf("accepted while the inviter is disabled = %v", err)
+		}
 		if _, err := e.svc.Invitation(e.ctx, "no-such-token"); !errors.Is(err, iam.ErrInvitationInvalid) {
 			t.Errorf("unknown token = %v", err)
 		}

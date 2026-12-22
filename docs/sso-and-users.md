@@ -33,6 +33,9 @@ someone as owner, or resending an owner invitation, works only in a browser sess
 line: `adnek user create --email E --org-id N [--role viewer]` prints a one-time setup link, and
 `adnek user reset-password --email E` prints a reset link (no SMTP needed).
 
+An invitation can be accepted only while its inviter may still grant the role: it stops working when the inviter is
+removed, demoted or disabled (enabling them again revives it until it expires).
+
 ## Roles
 
 | Role | Level | What it can do |
