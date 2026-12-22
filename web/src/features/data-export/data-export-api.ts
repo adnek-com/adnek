@@ -26,7 +26,9 @@ export function useSaveDataExport(orgId: number) {
   return useMutation({
     // Sensitive (raw data leaves the instance): a stale sign-in is confirmed again first.
     mutationFn: (body: DataExportBody) =>
-      withReauth(() => unwrap(api.PUT('/api/v1/orgs/{org_id}/data-export', { ...path(orgId), body }))),
+      withReauth(() =>
+        unwrap(api.PUT('/api/v1/orgs/{org_id}/data-export', { ...path(orgId), body })),
+      ),
     onSuccess: (d) => qc.setQueryData(key(orgId), d),
   })
 }
@@ -36,7 +38,10 @@ export function useDeleteDataExport(orgId: number) {
   return useMutation({
     mutationFn: () =>
       withReauth(async () => {
-        const { response, error } = await api.DELETE('/api/v1/orgs/{org_id}/data-export', path(orgId))
+        const { response, error } = await api.DELETE(
+          '/api/v1/orgs/{org_id}/data-export',
+          path(orgId),
+        )
         if (!response.ok) await unwrap(Promise.resolve({ error, response }))
       }),
     onSuccess: () => qc.setQueryData(key(orgId), { destination: null, sites: [] }),
