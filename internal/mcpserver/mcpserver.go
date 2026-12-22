@@ -704,7 +704,9 @@ func (t tools) query(ctx context.Context, req *mcp.CallToolRequest, in QueryInpu
 		c.Rows = window(c.Rows, offset, page)
 		out.Comparison = &c
 	}
-	if len(res.Rows) > offset+page && offset+page < maxPagedRows {
+	// The comparison is a top-N query of its own: it may have more rows than the current period, which page on too.
+	more := len(res.Rows) > offset+page || (res.Comparison != nil && len(res.Comparison.Rows) > offset+page)
+	if more && offset+page < maxPagedRows {
 		out.NextCursor = t.cursor(p, argsHash, offset+page)
 	}
 	tr, err := untrustedResult(out, untrusted)

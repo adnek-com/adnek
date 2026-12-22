@@ -114,3 +114,33 @@ func TestRPCError(t *testing.T) {
 		}
 	}
 }
+
+// pagedCompareEngine answers one row for the period and three for the comparison period, cut to the query's limit.
+type pagedCompareEngine struct{}
+
+func (pagedCompareEngine) Run(_ context.Context, _ semantic.Scope, q semantic.Query) (*semantic.Result, error) {
+	cmpRows := [][]any{{"/a", 3}, {"/b", 2}, {"/c", 1}}
+	return &semantic.Result{Columns: []semantic.Column{{ID: "page", Kind: "dimension", Type: "string"}, {ID: "visits", Kind: "metric", Type: "number"}},
+		Rows: [][]any{{"/a", 5}}, Comparison: &semantic.Comparison{Rows: cmpRows[:min(q.Limit, len(cmpRows))]}}, nil
+}
+
+// TestQueryComparisonPages (MCPA-10): comparison rows beyond the page get a next_cursor even when the current period
+// has no more rows, so none are dropped silently.
+func TestQueryComparisonPages(t *testing.T) {
+	srv := httptest.NewServer(Handler(Options{Sites: fakeSites{1: {{ID: 1, OrgID: 1, Timezone: "UTC"}}}, Engine: pagedCompareEngine{}, Auth: testAuth}))
+	t.Cleanup(srv.Close)
+	cs := connect(t, srv.URL, "org1")
+	args := map[string]any{"site_ids": []int{1}, "from": "2026-03-08", "to": "2026-03-14", "compare_from": "2026-03-01", "compare_to": "2026-03-07",
+		"metrics": []string{"visits"}, "dimensions": []string{"page"}, "limit": 1}
+	var out QueryOutput
+	result(t, cs, "query", args, &out)
+	if out.NextCursor == "" || len(out.Comparison.Rows) != 1 {
+		t.Fatalf("page 1: %d comparison rows, next_cursor %q; want 1 and a cursor", len(out.Comparison.Rows), out.NextCursor)
+	}
+	args["cursor"] = out.NextCursor
+	out = QueryOutput{}
+	result(t, cs, "query", args, &out)
+	if len(out.Rows) != 0 || len(out.Comparison.Rows) != 1 || out.Comparison.Rows[0][0] != "/b" || out.NextCursor == "" {
+		t.Errorf("page 2: rows %v, comparison %v, next_cursor %q", out.Rows, out.Comparison.Rows, out.NextCursor)
+	}
+}
