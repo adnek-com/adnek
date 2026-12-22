@@ -610,6 +610,12 @@ describe('App › Tracking › Store notifications', () => {
     expect(await screen.findByText('App Store')).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Stores' })).toBeInTheDocument()
     expect(screen.getAllByText('Paused').length).toBeGreaterThan(0) // Google Play
+    // Saved before the service account was required: refused until one is set, so the pane says so.
+    expect(
+      screen.getByText(
+        'Google Play notifications are refused: enter the service account of the Pub/Sub push subscription.',
+      ),
+    ).toBeInTheDocument()
     const user = userEvent.setup()
     await user.click(screen.getByRole('button', { name: 'Actions for App Store' }))
     await user.click(await screen.findByRole('menuitem', { name: 'Turn on…' }))

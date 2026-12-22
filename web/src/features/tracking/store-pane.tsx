@@ -101,6 +101,10 @@ function Stores({ site }: { site: Site }) {
     store,
     endpoint: list.data?.find((e) => e.store === store),
   }))
+  // Saved before the service account was required: the server refuses every notification until one is set.
+  const noAccount = rows.find(
+    (r) => r.store === 'google' && r.endpoint && !r.endpoint.service_account,
+  )
 
   const columns: DataTableColumn<Row>[] = [
     {
@@ -144,6 +148,22 @@ function Stores({ site }: { site: Site }) {
         'Sandbox and test notifications are confirmed under Last notification and not counted.',
       )}
     >
+      {noAccount && (
+        <Banner
+          tone="warning"
+          action={
+            canEdit && (
+              <Button size="sm" onClick={() => setOpen({ mode: 'edit', row: noAccount })}>
+                {t('Service account…')}
+              </Button>
+            )
+          }
+        >
+          {t(
+            'Google Play notifications are refused: enter the service account of the Pub/Sub push subscription.',
+          )}
+        </Banner>
+      )}
       <DataTable
         caption={t('Store notifications of {name}', { name: site.name })}
         columns={columns}

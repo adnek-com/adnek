@@ -12101,7 +12101,7 @@
             ]
           },
           "service_account": {
-            "description": "google: the service account of the Pub/Sub push subscription; when set, the push token's email must match. Empty: any token of Google for the endpoint URL.",
+            "description": "google: the service account of the Pub/Sub push subscription; the push token's email must match it. Empty (endpoints saved before it was required): every notification is refused until it is set.",
             "type": "string"
           },
           "store": {
@@ -12142,7 +12142,7 @@
             ]
           },
           "service_account": {
-            "description": "google: the service account of the Pub/Sub push subscription; when set, the push token's email must match. Empty: any token of Google for the endpoint URL.",
+            "description": "google: the service account of the Pub/Sub push subscription; the push token's email must match it. Empty (endpoints saved before it was required): every notification is refused until it is set.",
             "type": "string"
           },
           "store": {

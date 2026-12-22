@@ -7986,7 +7986,7 @@ export interface components {
              * @description The last verified notification (also tests and sandbox ones); null before the first.
              */
             last_received_at: string | null;
-            /** @description google: the service account of the Pub/Sub push subscription; when set, the push token's email must match. Empty: any token of Google for the endpoint URL. */
+            /** @description google: the service account of the Pub/Sub push subscription; the push token's email must match it. Empty (endpoints saved before it was required): every notification is refused until it is set. */
             service_account: string;
             /**
              * @description apple: App Store Server Notifications V2; google: Google Play real-time developer notifications (Pub/Sub push).
@@ -8004,7 +8004,7 @@ export interface components {
              * @description The last verified notification (also tests and sandbox ones); null before the first.
              */
             last_received_at: string | null;
-            /** @description google: the service account of the Pub/Sub push subscription; when set, the push token's email must match. Empty: any token of Google for the endpoint URL. */
+            /** @description google: the service account of the Pub/Sub push subscription; the push token's email must match it. Empty (endpoints saved before it was required): every notification is refused until it is set. */
             service_account: string;
             /**
              * @description apple: App Store Server Notifications V2; google: Google Play real-time developer notifications (Pub/Sub push).

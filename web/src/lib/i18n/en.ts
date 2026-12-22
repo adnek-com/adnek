@@ -3665,6 +3665,8 @@ export const en = {
     'Real-time developer notifications carry no amounts and no account id: subscriptions count, revenue needs your app or backend.',
   'adnek checks Apple’s signature. Set appAccountToken in your app to the user ID you pass to setUserId (users who consented) to join purchases to users.':
     'adnek checks Apple’s signature. Set appAccountToken in your app to the user ID you pass to setUserId (users who consented) to join purchases to users.',
+  'Google Play notifications are refused: enter the service account of the Pub/Sub push subscription.':
+    'Google Play notifications are refused: enter the service account of the Pub/Sub push subscription.',
   'The e-mail of the push subscription’s service account; only its tokens are accepted.':
     'The e-mail of the push subscription’s service account; only its tokens are accepted.',
   'Enter an e-mail address.': 'Enter an e-mail address.',
