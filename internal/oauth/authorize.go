@@ -302,7 +302,7 @@ func (s *Server) handleDetails(w http.ResponseWriter, r *http.Request) {
 	d := ConsentDetails{Client: consentClient(ar), Resource: ar.resource, Orgs: orgs, DurationsDays: durations, DefaultDuration: 30}
 	for _, sc := range ar.scopes {
 		// Unticked: visitor data, writes and what only MCP may grant (members, audit: §6.5).
-		d.Scopes = append(d.Scopes, ConsentScope{Scope: sc, Default: sc != authz.VisitsRead && !isWriteScope(sc) && authz.OAuthGrantable(sc)})
+		d.Scopes = append(d.Scopes, ConsentScope{Scope: sc, Default: sc != authz.VisitsRead && !authz.Writes(sc) && authz.OAuthGrantable(sc)})
 	}
 	writeJSON(w, http.StatusOK, d)
 }
@@ -325,8 +325,6 @@ func consentClient(ar *authRequest) ConsentClient {
 	}
 	return c
 }
-
-func isWriteScope(p authz.Permission) bool { return !strings.HasSuffix(string(p), ":read") }
 
 // consentOrgs evaluates every org the user belongs to: mcp:connect, mcp_enabled, the client trust policy and
 // the requested scopes the user holds there and the org policy allows (§3.3, §7.4).

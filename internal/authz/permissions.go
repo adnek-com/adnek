@@ -156,6 +156,14 @@ var matrix = []row{
 	{EmbedMint, LevelSite, [9]cell{yes, yes, no, no, no, no, yes, no, no}, false, false}, // service tokens only (iam, api)
 }
 
+// readOnly are the permissions that change nothing (or only use a feature): org-level ones stay open to credentials
+// restricted to some sites (Decide), their denials are not audited and OAuth consent may tick them by default.
+var readOnly = []Permission{OrgRead, MembersRead, AuditRead, BillingRead, SitesRead, StatsRead, VisitsRead, AIUse, MCPConnect}
+
+// Writes reports whether perm changes something or manages settings: every permission but the read-only ones (the
+// config:write bundle included). Never classify a permission by its name.
+func Writes(p Permission) bool { return !slices.Contains(readOnly, p) }
+
 func lookup(p Permission) (row, bool) {
 	i := slices.IndexFunc(matrix, func(r row) bool { return r.perm == p })
 	if i < 0 {

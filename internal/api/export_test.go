@@ -132,7 +132,9 @@ func TestDataExportSettings(t *testing.T) {
 			Cred:   authz.Credential{Type: authz.CredPersonalToken, ID: 9, Scopes: []authz.Permission{authz.OrgManage, authz.OrgRead}},
 			Grants: authz.Grants{Orgs: map[uint32]authz.Membership{1: {Role: role}}}}
 	}
-	tokens := map[string]authz.Principal{"admin": member(authz.RoleAdmin), "analyst": member(authz.RoleAnalyst)}
+	session := member(authz.RoleAdmin) // changes are sensitive: a browser session with a fresh sign-in
+	session.OrgID, session.Cred = 0, authz.Credential{Type: authz.CredSession}
+	tokens := map[string]authz.Principal{"admin": member(authz.RoleAdmin), "analyst": member(authz.RoleAnalyst), "session": session}
 	log := &auditLog{}
 	fe := &fakeExport{}
 	api := humatest.Wrap(t, Register(http.NewServeMux(), Options{
@@ -152,13 +154,17 @@ func TestDataExportSettings(t *testing.T) {
 	log.evs = nil // the denials above are audited too
 	body := map[string]any{"enabled": true, "endpoint": "https://s3.example.com", "bucket": "bkt", "access_key_id": "AK",
 		"secret_access_key": "top-secret", "visitor_ids": true}
-	r := api.Put(path, bearer("admin"), body)
+	if r := api.Put(path, bearer("admin"), body); r.Code != http.StatusForbidden || !strings.Contains(r.Body.String(), "session_required") {
+		t.Errorf("token save = %d %s", r.Code, r.Body)
+	}
+	log.evs = nil
+	r := api.Put(path, bearer("session"), body)
 	if r.Code != http.StatusOK || strings.Contains(r.Body.String(), "top-secret") || !strings.Contains(r.Body.String(), `"secret_set":true`) ||
 		fe.in.Secret != "top-secret" || !fe.in.VisitorIDs {
 		t.Fatalf("save = %d %s, input %+v", r.Code, r.Body, fe.in)
 	}
 	body["bucket"] = "Bad"
-	if r := api.Put(path, bearer("admin"), body); r.Code != http.StatusUnprocessableEntity || !strings.Contains(r.Body.String(), "bucket") {
+	if r := api.Put(path, bearer("session"), body); r.Code != http.StatusUnprocessableEntity || !strings.Contains(r.Body.String(), "bucket") {
 		t.Errorf("invalid = %d %s", r.Code, r.Body)
 	}
 	day := func(s string) time.Time { d, _ := time.Parse(time.DateOnly, s); return d }
@@ -179,10 +185,10 @@ func TestDataExportSettings(t *testing.T) {
 	if s := got.Sites[1]; s.SiteID != 7 || *s.LastDay != "2026-12-12" || !s.OK || s.Error != "" {
 		t.Errorf("ok site = %+v", s)
 	}
-	if r := api.Delete(path, bearer("admin")); r.Code != http.StatusNoContent {
+	if r := api.Delete(path, bearer("session")); r.Code != http.StatusNoContent {
 		t.Errorf("delete = %d", r.Code)
 	}
-	if r := api.Delete(path, bearer("admin")); r.Code != http.StatusNotFound {
+	if r := api.Delete(path, bearer("session")); r.Code != http.StatusNotFound {
 		t.Errorf("delete again = %d", r.Code)
 	}
 	if got := strings.Join(log.actions(), " "); got != "data_export.saved:data_export data_export.deleted:data_export" {

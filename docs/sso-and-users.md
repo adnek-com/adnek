@@ -73,7 +73,9 @@ picker shows what each role can and cannot do; the full matrix is
 | OAuth tokens | `adko_`, `adkr_` | MCP clients such as Claude or ChatGPT, after you approve them on a consent screen; a connection lasts at most 30 days, then the app signs in again. Agents' OAuth clients (client ID `adkc_`) and identity assertion grants get `adko_` access tokens without a refresh token. |
 
 Tokens carry scopes (`stats:read`, `visits:read`, `config:write`, `ingest:write`, …) that can never exceed the
-creator's own permissions, and can be limited to single websites and apps (`site_ids`). Default lifetime is 90 days.
+creator's own permissions, and can be limited to single websites and apps (`site_ids`). A token limited to some websites and
+apps changes nothing organization-wide (members, invitations, organization settings, all-sites objects such as
+calculated metrics). Default lifetime is 90 days.
 
 OAuth clients only ever get the scopes marked in the OAuth column of the [permission matrix](#permission-matrix) and
 `config:write`. Connections to MCP (`/mcp`, never `/api/v1`) can also get `sites:create`, `sites:manage`,

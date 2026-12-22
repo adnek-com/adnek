@@ -182,9 +182,10 @@ func registerExport(api huma.API, h *handlers) {
 		Summary: "Set up the organization's data export", Tags: tags,
 		Description: "Creates or replaces the S3-compatible bucket of the daily export: per website or app and UTC day " +
 			"<prefix>/site=<id>/date=YYYY-MM-DD/events.ndjson.gz and visits.ndjson.gz, from the day before setup on. The " +
-			"secret access key is stored encrypted (needs ADNEK_SECRET_KEY) and never returned. Owners and admins.",
-	}, manage, false), func(ctx context.Context, in *DataExportInput) (*DataExportOutput, error) {
-		if err := h.exportOp(ctx, in.OrgID); err != nil {
+			"secret access key is stored encrypted (needs ADNEK_SECRET_KEY) and never returned. Owners and admins, in a browser " +
+			"session with a recent sign-in (it sends every website's raw data off the instance).",
+	}, manage, true), func(ctx context.Context, in *DataExportInput) (*DataExportOutput, error) {
+		if err := h.exportOp(ctx, in.OrgID, authz.Sensitive); err != nil {
 			return nil, err
 		}
 		b := in.Body
@@ -206,9 +207,9 @@ func registerExport(api huma.API, h *handlers) {
 	huma.Register(api, op(huma.Operation{
 		OperationID: "deleteDataExport", Method: http.MethodDelete, Path: "/api/v1/orgs/{org_id}/data-export", DefaultStatus: http.StatusNoContent,
 		Summary: "Remove the organization's data export", Tags: tags,
-		Description: "Stops the daily export and forgets the bucket and its key; files already written stay in the bucket. Owners and admins.",
-	}, manage, false), func(ctx context.Context, in *OrgInput) (*struct{}, error) {
-		if err := h.exportOp(ctx, in.OrgID); err != nil {
+		Description: "Stops the daily export and forgets the bucket and its key; files already written stay in the bucket. Owners and admins, in a browser session with a recent sign-in.",
+	}, manage, true), func(ctx context.Context, in *OrgInput) (*struct{}, error) {
+		if err := h.exportOp(ctx, in.OrgID, authz.Sensitive); err != nil {
 			return nil, err
 		}
 		if err := h.o.Export.Delete(ctx, in.OrgID); err != nil {
@@ -219,9 +220,10 @@ func registerExport(api huma.API, h *handlers) {
 	})
 }
 
-// exportOp authorizes org:manage on the org and checks that the data export is wired.
-func (h *handlers) exportOp(ctx context.Context, orgID uint32) error {
-	if _, err := h.require(ctx, authz.OrgManage, authz.Org(orgID)); err != nil {
+// exportOp authorizes org:manage on the org (changes: Sensitive, as they send raw data off the instance) and checks
+// that the data export is wired.
+func (h *handlers) exportOp(ctx context.Context, orgID uint32, flags ...authz.Flag) error {
+	if _, err := h.require(ctx, authz.OrgManage, authz.Org(orgID), flags...); err != nil {
 		return err
 	}
 	if h.o.Export == nil {

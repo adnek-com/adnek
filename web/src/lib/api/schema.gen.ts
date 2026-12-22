@@ -1411,13 +1411,13 @@ export interface paths {
         get: operations["getDataExport"];
         /**
          * Set up the organization's data export
-         * @description Creates or replaces the S3-compatible bucket of the daily export: per website or app and UTC day <prefix>/site=<id>/date=YYYY-MM-DD/events.ndjson.gz and visits.ndjson.gz, from the day before setup on. The secret access key is stored encrypted (needs ADNEK_SECRET_KEY) and never returned. Owners and admins.
+         * @description Creates or replaces the S3-compatible bucket of the daily export: per website or app and UTC day <prefix>/site=<id>/date=YYYY-MM-DD/events.ndjson.gz and visits.ndjson.gz, from the day before setup on. The secret access key is stored encrypted (needs ADNEK_SECRET_KEY) and never returned. Owners and admins, in a browser session with a recent sign-in (it sends every website's raw data off the instance).
          */
         put: operations["updateDataExport"];
         post?: never;
         /**
          * Remove the organization's data export
-         * @description Stops the daily export and forgets the bucket and its key; files already written stay in the bucket. Owners and admins.
+         * @description Stops the daily export and forgets the bucket and its key; files already written stay in the bucket. Owners and admins, in a browser session with a recent sign-in.
          */
         delete: operations["deleteDataExport"];
         options?: never;

@@ -20013,7 +20013,7 @@
     },
     "/api/v1/orgs/{org_id}/data-export": {
       "delete": {
-        "description": "Stops the daily export and forgets the bucket and its key; files already written stay in the bucket. Owners and admins.",
+        "description": "Stops the daily export and forgets the bucket and its key; files already written stay in the bucket. Owners and admins, in a browser session with a recent sign-in.",
         "operationId": "deleteDataExport",
         "parameters": [
           {
@@ -20047,11 +20047,6 @@
         "security": [
           {
             "session": []
-          },
-          {
-            "bearer": [
-              "org:manage"
-            ]
           }
         ],
         "summary": "Remove the organization's data export",
@@ -20116,7 +20111,7 @@
         "x-adnek-permission": "org:manage"
       },
       "put": {
-        "description": "Creates or replaces the S3-compatible bucket of the daily export: per website or app and UTC day \u003cprefix\u003e/site=\u003cid\u003e/date=YYYY-MM-DD/events.ndjson.gz and visits.ndjson.gz, from the day before setup on. The secret access key is stored encrypted (needs ADNEK_SECRET_KEY) and never returned. Owners and admins.",
+        "description": "Creates or replaces the S3-compatible bucket of the daily export: per website or app and UTC day \u003cprefix\u003e/site=\u003cid\u003e/date=YYYY-MM-DD/events.ndjson.gz and visits.ndjson.gz, from the day before setup on. The secret access key is stored encrypted (needs ADNEK_SECRET_KEY) and never returned. Owners and admins, in a browser session with a recent sign-in (it sends every website's raw data off the instance).",
         "operationId": "updateDataExport",
         "parameters": [
           {
@@ -20167,11 +20162,6 @@
         "security": [
           {
             "session": []
-          },
-          {
-            "bearer": [
-              "org:manage"
-            ]
           }
         ],
         "summary": "Set up the organization's data export",

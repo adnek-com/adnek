@@ -809,16 +809,10 @@ func (h *handlers) notifier(ctx context.Context) (*notify.Service, error) {
 }
 
 // orgWrite authorizes alerts:write on the organization (channels, the org-wide log). Credentials restricted to
-// some sites cannot change org-wide notification settings.
+// some sites cannot change org-wide notification settings (authz.Decide).
 func (h *handlers) orgWrite(ctx context.Context, orgID uint32) error {
-	p, err := h.require(ctx, authz.AlertsWrite, authz.Org(orgID))
-	if err != nil {
-		return err
-	}
-	if p.Cred.SiteIDs != nil {
-		return problem(http.StatusForbidden, authz.ReasonRole, "a credential restricted to some sites cannot change organization-wide notifications")
-	}
-	return nil
+	_, err := h.require(ctx, authz.AlertsWrite, authz.Org(orgID))
+	return err
 }
 
 // alert loads an alert of a site and authorizes perm on the site. Unknown alerts, alerts of other sites and

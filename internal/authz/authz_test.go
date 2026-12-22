@@ -174,6 +174,8 @@ func TestCredentialIntersection(t *testing.T) {
 	removed.Grants.Orgs = nil
 	restricted := pat(RoleOwner, StatsRead)
 	restricted.Cred.SiteIDs = []uint32{other}
+	restrictedAdmin := pat(RoleAdmin, MembersManage, OrgManage, ConfigWrite, MembersRead)
+	restrictedAdmin.Cred.SiteIDs = []uint32{other}
 	mfa := pat(RoleOwner, StatsRead)
 	mfa.AAL = 1
 	mfa.Policies = map[uint32]OrgPolicy{org1: {MFARequired: true}}
@@ -197,6 +199,12 @@ func TestCredentialIntersection(t *testing.T) {
 		{"token of other org", pat(RoleOwner, StatsRead), StatsRead, Site(2, 20, true), NotFound, ""},
 		{"removed member", removed, StatsRead, siteRes(site), NotFound, ""},
 		{"site outside site_ids", restricted, StatsRead, siteRes(site), NotFound, ""},
+		// API-1/TEN-1/TEN-3: a site-restricted credential reads the org but changes nothing org-wide.
+		{"site_ids: org read", restrictedAdmin, MembersRead, Org(org1), Allow, ""},
+		{"site_ids: grant site access", restrictedAdmin, MembersManage, Org(org1), Forbidden, ReasonSiteRestricted},
+		{"site_ids: data export", restrictedAdmin, OrgManage, Org(org1), Forbidden, ReasonSiteRestricted},
+		{"site_ids: calculated metric", restrictedAdmin, GoalsWrite, Org(org1), Forbidden, ReasonSiteRestricted},
+		{"site_ids: own site write", restrictedAdmin, GoalsWrite, Site(org1, other, true), Allow, ""},
 		{"org MFA blocks PAT of user without second factor", mfa, StatsRead, siteRes(site), Forbidden, ReasonMFARequired},
 	}
 	for _, tt := range tests {
