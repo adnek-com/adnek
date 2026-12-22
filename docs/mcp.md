@@ -246,7 +246,8 @@ Where to set them:
 Changes are audited (`token.restrictions_changed`, `oauth.restrictions_changed`) and apply from the next request. A
 call over a limit is refused with the time to wait; a changed limit keeps the calls already counted in its window.
 Limits count per credential across `/mcp`, `/mcp/readonly` and stdio. With Valkey (`ADNEK_VALKEY_URL`) all replicas
-share the counts; without it each process counts on its own. `get_access` shows each limit with the calls counted in
+and every `adnek mcp --stdio` session share the counts; without it each process, and so each stdio session, counts on
+its own. `get_access` shows each limit with the calls counted in
 its current window.
 
 `max_range_days` applies to `from`/`to` (a missing `to` counts as today) and, separately, `compare_from`/`compare_to` of

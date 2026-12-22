@@ -136,7 +136,8 @@ type callLimits struct {
 	byID map[string]*iam.Limiter
 }
 
-// limits is shared by /mcp, /mcp/readonly and stdio: one budget per credential, whichever endpoint it uses.
+// limits is shared by /mcp, /mcp/readonly and stdio: one budget per credential, whichever endpoint it uses; across
+// processes (replicas, every `adnek mcp --stdio` session) through Valkey (iam.ShareLimits in serve and RunMCPStdio).
 var limits = &callLimits{byID: map[string]*iam.Limiter{}}
 
 func (c *callLimits) limiter(name string, window time.Duration) *iam.Limiter {
