@@ -50,7 +50,7 @@ spec:
             seccompProfile: { type: RuntimeDefault }
           containers:
             - name: clickhouse-keeper
-              image: clickhouse/clickhouse-keeper:25.8
+              image: clickhouse/clickhouse-keeper:25.8@sha256:86ef98ab9c41998c562806a062ef1079af07755f6bcec0a46e9caa9b7a4b4253
               securityContext:
                 allowPrivilegeEscalation: false
                 capabilities: { drop: [ALL] }
@@ -103,7 +103,7 @@ spec:
             seccompProfile: { type: RuntimeDefault }
           containers:
             - name: clickhouse
-              image: clickhouse/clickhouse-server:25.8
+              image: clickhouse/clickhouse-server:25.8@sha256:0152dd511befe6a2c2ef53e930726179669b08116da78500b37c51c96ff5ee77
               env:
                 - { name: CLICKHOUSE_DO_NOT_CHOWN, value: "1" }
                 - { name: ADNEK_READER_PASSWORD, valueFrom: { secretKeyRef: { name: clickhouse-credentials, key: reader-password } } }

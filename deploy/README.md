@@ -138,6 +138,10 @@ do. Pin an exact version and read the changelog before every upgrade.
 **Always:** database migrations run forward only and are applied automatically on start (compose) or by the Helm
 hook Job. There are no down migrations: rolling back means restoring the backup taken before the upgrade.
 
+**Datastore and proxy images** (Postgres, ClickHouse, Caddy) are pinned by tag and digest (`tag@sha256:…`) in the
+compose files and the Kubernetes manifests, so a `pull` never brings an unreviewed image. Dependabot proposes new
+digests and patch versions for the compose files; the manifests under `deploy/k8s` take the same digests by hand.
+
 Pushing a tag `v*` runs `.github/workflows/release.yml`, after the full CI suite passed on the tagged commit:
 
 | Artifact | Where |
