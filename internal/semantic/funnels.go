@@ -361,6 +361,11 @@ func (e *Engine) Funnel(ctx context.Context, s Scope, def sites.FunnelDefinition
 	if err := e.cat.check(s, check); err != nil {
 		return nil, err
 	}
+	if c := q.Compare; c != nil { // the comparison period obeys the scope's limits too (max_range_days)
+		if err := e.cat.check(s, Query{SiteIDs: s.SiteIDs, From: c.From, To: c.To, Timezone: q.Timezone, Filters: q.Filters}); err != nil {
+			return nil, err
+		}
+	}
 	def.Steps = slices.Clone(def.Steps) // Validate trims in place: never touch the caller's slice
 	if err := def.Validate(); err != nil {
 		return nil, invalid("%s", strings.TrimPrefix(err.Error(), sites.ErrInvalidFunnel.Error()+": "))
