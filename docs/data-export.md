@@ -47,7 +47,8 @@ join, but nothing links two visits. **Include visitor IDs** adds `visitor_id` an
 visitor log is on (Settings › General): visitor-level data, so check your legal basis and the
 [data inventory](privacy/data-inventory.md) first. `visitor_id` is the stored id as 16 hex digits: with consent the id
 the tracker keeps in `adnek_vid` (your backend can read it and join), otherwise the cookieless daily id. `user_id` is
-the pseudonym of the id passed to `setUserId` (an HMAC; the raw id never reaches adnek's storage).
+the pseudonym of the id passed to `setUserId` (an HMAC; the raw id never reaches adnek's storage). A GDPR
+erasure does not touch files already written: delete them in the bucket too ([Privacy](privacy-and-compliance.md)).
 
 **Network.** The worker connects to the endpoint through the same SSRF guard as webhooks: `https` to public addresses
 only. An in-cluster MinIO on a private address or plain `http` needs `ADNEK_EXPORT_PRIVATE_ENDPOINTS=true` on the

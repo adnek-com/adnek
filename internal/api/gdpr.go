@@ -172,7 +172,8 @@ func registerGDPR(api huma.API, h *handlers) {
 		OperationID: "deleteDataSubject", Method: http.MethodPost, Path: "/api/v1/sites/{id}/gdpr/delete",
 		Summary: "Delete a data subject's data", Tags: []string{"privacy"},
 		Description: "Erases the matching visits from every table (actions, visit rows, ecommerce lines; Art. 17 GDPR). Reports stop " +
-			"counting them at once and the rows are physically removed in the background. Session only, step-up; " +
+			"counting them at once and the rows are physically removed in the background. Files the data export already wrote to " +
+			"the organization's bucket are not changed; delete those yourself. Session only, step-up; " +
 			"expected_visits must equal the current match count. Cannot be undone." + gdprNote,
 	}, string(authz.PrivacyGDPR), true), func(ctx context.Context, in *SubjectDeleteInput) (*SubjectDeleteOutput, error) {
 		s, sub, err := load(ctx, in.ID, in.Body.SubjectQuery, authz.Sensitive) // GDPR deletes need step-up

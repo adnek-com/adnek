@@ -254,6 +254,9 @@ Known limits:
 - Deletion runs inside the request (seconds for most websites and apps). Very large ones can take longer; the call is
   safe to retry.
 - Backups (clickhouse-backup) keep deleted rows until they expire; set backup retention accordingly.
+- Files the [data export](data-export.md) already wrote to the organization's own bucket are not changed: a written
+  day is never written again. With **Include visitor IDs** on they hold the person's `visitor_id` and `user_id`; delete
+  or rewrite the files of the days of the erased visits in the bucket yourself (the bucket is a recipient you control).
 
 ## 5. Recognize visitors across websites and apps
 
