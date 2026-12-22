@@ -17,7 +17,7 @@ import (
 
 // TestVisitsRename: migration 00012 renames sessions to visits with its rows (a visit stored with the 0.0.x channel
 // website keeps it, semantic maps it at query time), new events reach visits through visits_mv, and the Merge table
-// sessions still answers the previous release's reads (with FINAL) during the rolling update.
+// sessions still answers the previous release's reads (with FINAL) during the rolling update, until 00046 drops it.
 func TestVisitsRename(t *testing.T) {
 	ctx := t.Context()
 	ctr, err := tcclickhouse.Run(ctx, "clickhouse/clickhouse-server:25.8-alpine",
@@ -59,7 +59,7 @@ func TestVisitsRename(t *testing.T) {
 	if err := batch.Send(); err != nil {
 		t.Fatal(err)
 	}
-	if err := Migrate(ctx, url); err != nil {
+	if err := migrate(ctx, url, 45); err != nil {
 		t.Fatal(err)
 	}
 	if err := db.WriteEvents(ctx, []event.Event{ev(3, "d", "other_websites", at.Add(time.Hour)), ev(1, "e", "website", at.Add(2*time.Minute))}); err != nil {
@@ -98,5 +98,12 @@ func TestVisitsRename(t *testing.T) {
 	if err := db.Conn.QueryRow(ctx, "SELECT count() FROM system.tables WHERE database = currentDatabase() AND name IN ('sessions_mv', 'visits_mv')").
 		Scan(&views); err != nil || views != 1 {
 		t.Errorf("views = %d, %v; want visits_mv only", views, err)
+	}
+	if err := Migrate(ctx, url); err != nil { // 00046: the release after the rename drops the compat table
+		t.Fatal(err)
+	}
+	if err := db.Conn.QueryRow(ctx, "SELECT count() FROM system.tables WHERE database = currentDatabase() AND name = 'sessions'").
+		Scan(&views); err != nil || views != 0 {
+		t.Errorf("sessions after 00046 = %d, %v; want dropped", views, err)
 	}
 }
