@@ -216,7 +216,10 @@ func (c *RealtimeCache) Realtime(ctx context.Context, orgID, siteID uint32) (*Re
 	if !e.at.IsZero() && now.Sub(e.at) < c.ttl {
 		return e.snap, e.err
 	}
-	snap, err := c.fetch(ctx, orgID, siteID, now)
+	// The snapshot is shared, so it is computed without this caller's query limits and cost (an MCP connection's byte
+	// budget would otherwise fail it for every viewer); only the caller's cancellation is kept.
+	shared := context.WithValue(context.WithValue(ctx, limitsKey{}, nil), costKey{}, nil)
+	snap, err := c.fetch(shared, orgID, siteID, now)
 	if err != nil && ctx.Err() != nil {
 		return nil, err // this caller went away; the next one retries
 	}
