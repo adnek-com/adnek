@@ -8,16 +8,10 @@ import {
   useRef,
   useState,
 } from 'react'
+import { EditorFooter, EditorSheetContent, useEditorRefs } from '@/components/settings/editor-sheet'
 import { Banner } from '@/components/ui/banner'
 import { Button } from '@/components/ui/button'
-import {
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-  Sheet,
-  SheetContent,
-} from '@/components/ui/dialog'
+import { DialogDescription, DialogHeader, DialogTitle, Sheet } from '@/components/ui/dialog'
 import { Field, Input } from '@/components/ui/input'
 import { Select } from '@/components/ui/select'
 import { honestLabel, useOrgDetail } from '@/features/privacy/cross-site-api'
@@ -50,8 +44,6 @@ import {
   useSiteName,
   WINDOWS,
 } from './funnels-api'
-
-const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform)
 
 /** What the builder edits: a saved funnel, or a new one (optionally from a template). */
 export type BuilderTarget =
@@ -93,14 +85,7 @@ export function EditorSheet({
   const close = () => (dirty.current ? setConfirm(true) : onClose())
   return (
     <Sheet open onOpenChange={(o) => !o && close()}>
-      <SheetContent
-        onKeyDown={(e) => {
-          if (e.key.toLowerCase() === 's' && (e.metaKey || e.ctrlKey) && !e.altKey) {
-            e.preventDefault()
-            submit.current()
-          }
-        }}
-      >
+      <EditorSheetContent submitRef={submit}>
         {children({
           dirtyRef: dirty,
           submitRef: submit,
@@ -109,7 +94,7 @@ export function EditorSheet({
           onCancel: close,
           onDiscard: onClose,
         })}
-      </SheetContent>
+      </EditorSheetContent>
     </Sheet>
   )
 }
@@ -296,78 +281,6 @@ export function StepRows<T extends { uid: number }>({
   )
 }
 
-/**
- * The builders' footer: "⌘S saves", Cancel and the save button; inline "Discard changes?" while closing dirty and
- * inline "Delete {name}?" while deleting.
- */
-export function BuilderFooter({
-  shell,
-  deleting,
-  saveLabel,
-  saveDisabled,
-  saving,
-  onSave,
-}: {
-  shell: Pick<EditorShell, 'confirm' | 'onKeep' | 'onCancel' | 'onDiscard'>
-  deleting?: { name: string; pending: boolean; onKeep: () => void; onDelete: () => void }
-  saveLabel: string
-  saveDisabled: boolean
-  saving: boolean
-  onSave: () => void
-}) {
-  return (
-    <DialogFooter className="justify-between">
-      {deleting ? (
-        <>
-          <p role="status" className="text-callout text-fg">
-            {t('Delete {name}?', { name: deleting.name })}
-          </p>
-          <span className="flex gap-3">
-            <Button autoFocus onClick={deleting.onKeep}>
-              {t('Cancel')}
-            </Button>
-            <Button variant="danger" loading={deleting.pending} onClick={deleting.onDelete}>
-              {t('Delete funnel')}
-            </Button>
-          </span>
-        </>
-      ) : shell.confirm ? (
-        <>
-          <p role="status" className="text-callout text-fg">
-            {t('Discard changes?')}
-          </p>
-          <span className="flex gap-3">
-            <Button autoFocus onClick={shell.onKeep}>
-              {t('Keep editing')}
-            </Button>
-            <Button variant="danger" onClick={shell.onDiscard}>
-              {t('Discard')}
-            </Button>
-          </span>
-        </>
-      ) : (
-        <>
-          <p className="text-caption text-fg-subtle pointer-coarse:invisible">
-            {isMac ? '⌘S' : t('Ctrl S')} {t('saves')}
-          </p>
-          <span className="flex gap-3">
-            <Button onClick={shell.onCancel}>{t('Cancel')}</Button>
-            <Button
-              variant="primary"
-              disabled={saveDisabled}
-              loading={saving}
-              aria-keyshortcuts="Control+S Meta+S"
-              onClick={onSave}
-            >
-              {saveLabel}
-            </Button>
-          </span>
-        </>
-      )}
-    </DialogFooter>
-  )
-}
-
 function Builder({
   site,
   target,
@@ -409,7 +322,6 @@ function Builder({
   const plain = (f: typeof form) =>
     JSON.stringify({ ...f, steps: f.steps.map(({ uid: _, ...s }) => s) })
   const dirty = plain(form) !== plain(initial)
-  shell.dirtyRef.current = dirty
   const steps: FunnelStep[] = form.steps.map(({ uid: _, ...s }) => ({
     ...(s.site_id ? { site_id: s.site_id } : {}),
     type: s.type,
@@ -475,7 +387,7 @@ function Builder({
       { onSuccess: (f) => onSaved(f, !funnel) },
     )
   }
-  shell.submitRef.current = submitForm
+  useEditorRefs(shell.dirtyRef, shell.submitRef, dirty, submitForm)
 
   const valueOptions = useValueOptions(site)
   const created = funnel
@@ -740,12 +652,16 @@ function Builder({
         </div>
       )}
 
-      <BuilderFooter
-        shell={shell}
+      <EditorFooter
+        confirm={shell.confirm}
+        onKeep={shell.onKeep}
+        onDiscard={shell.onDiscard}
+        onCancel={shell.onCancel}
         deleting={
           deleting && funnel
             ? {
-                name: funnel.name,
+                question: t('Delete {name}?', { name: funnel.name }),
+                confirm: t('Delete funnel'),
                 pending: remove.isPending,
                 onKeep: () => setDeleting(false),
                 onDelete: () => remove.mutate(funnel.id, { onSuccess: onDeleted }),

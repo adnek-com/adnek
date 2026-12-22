@@ -1,6 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
-import { CollectionPage, FormPage, NoAccess } from '@/components/settings/page'
+import { CollectionPage, FormPage, NoAccess, SkeletonRows } from '@/components/settings/page'
+import { useRowFocus } from '@/components/settings/row-focus'
 import { Badge } from '@/components/ui/badge'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { DataTable, type DataTableColumn } from '@/components/ui/data-table'
@@ -14,9 +15,7 @@ import {
   Expiry,
   ScopeChips,
   SIGN_IN,
-  SkeletonRows,
   textCol,
-  useRowFocus,
   useSessionUser,
   useSiteText,
   useSort,
@@ -68,7 +67,7 @@ function Apps({ me }: { me: Me }) {
       title: (g) => g.client_name,
       render: (g) => (
         <>
-          <span data-row={g.id} className="flex items-center gap-2 font-medium">
+          <span className="flex items-center gap-2 font-medium">
             {g.logo_uri && (
               <img
                 src={g.logo_uri}

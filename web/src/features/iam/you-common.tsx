@@ -1,10 +1,7 @@
-import { useNavigate, useSearch } from '@tanstack/react-router'
 import { AlertTriangle } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
-import { Fact } from '@/components/settings/page'
+import { useState } from 'react'
 import { Badge } from '@/components/ui/badge'
 import type { SortState } from '@/components/ui/data-table'
-import { Skeleton } from '@/components/ui/skeleton'
 import { useSites } from '@/lib/api/client'
 import { formatDate } from '@/lib/format'
 import { t } from '@/lib/i18n'
@@ -31,84 +28,6 @@ export function useSessionUser(): { me?: Me; ok: boolean; pending: boolean } {
 export const SIGN_IN = t('a browser sign-in')
 const DAY = 86_400_000
 
-/** §8 loading: rows as skeleton bars at their final height. */
-export function SkeletonRows({ rows = 3 }: { rows?: number }) {
-  return (
-    <div aria-busy="true">
-      {['a', 'b', 'c', 'd'].slice(0, rows).map((k) => (
-        <div
-          key={k}
-          className="flex h-(--set-row) items-center border-t px-(--card-p) first:border-t-0"
-        >
-          <Skeleton className="h-4 w-full" />
-        </div>
-      ))}
-    </div>
-  )
-}
-
-/** Starts a ⌘K action (`?action=…`) once the pane is ready, then drops it from the URL. */
-export function usePaneAction(ready: boolean, run: (action: string) => void) {
-  const { action } = useSearch({ strict: false }) as { action?: string }
-  const navigate = useNavigate()
-  const runRef = useRef(run)
-  runRef.current = run
-  useEffect(() => {
-    if (!ready || !action) return
-    runRef.current(action)
-    void navigate({
-      to: '.',
-      search: ((s: Record<string, unknown>) => ({ ...s, action: undefined })) as never,
-      replace: true,
-    })
-  }, [ready, action, navigate])
-}
-
-/** Primary cells carry `data-row={id}`: the row element to focus (table row, or the list row's ⋯). */
-function rowEl(root: HTMLElement | null, id: string): HTMLElement | null {
-  const row = root?.querySelector(`[data-row="${id}"]`)?.closest<HTMLElement>('tr, li')
-  if (!row) return null
-  return row.matches('tr') ? row : row.querySelector<HTMLElement>('button')
-}
-
-/**
- * §5.2 focus around a row's alert: after delete the next row (else the previous one, else the
- * empty state's action); after cancel the row itself. After create: `el(id)`.
- */
-export function useRowFocus() {
-  const root = useRef<HTMLDivElement>(null)
-  const plan = useRef<{ row: string; next?: string; gone: boolean }>(undefined)
-  return {
-    root,
-    el: (id: number | string) => rowEl(root.current, String(id)),
-    /** The alert for this row opens. */
-    mark(id: number | string) {
-      const ids = [...(root.current?.querySelectorAll<HTMLElement>('[data-row]') ?? [])].map(
-        (e) => e.dataset.row,
-      )
-      const i = ids.indexOf(String(id))
-      plan.current = { row: String(id), next: ids[i + 1] ?? ids[i - 1], gone: false }
-    },
-    /** The row was deleted. */
-    gone() {
-      if (plan.current) plan.current.gone = true
-    },
-    restore(e: Event) {
-      const p = plan.current
-      plan.current = undefined
-      if (!p) return
-      const el = !p.gone
-        ? rowEl(root.current, p.row)
-        : p.next
-          ? rowEl(root.current, p.next)
-          : root.current?.querySelector<HTMLElement>('button')
-      if (!el) return
-      e.preventDefault()
-      el.focus()
-    },
-  }
-}
-
 export function useSort(id: string, desc = false) {
   const [sort, onSortChange] = useState<SortState>({ id, desc })
   return { sort, onSortChange }
@@ -125,12 +44,6 @@ const METHOD: Record<string, string> = {
 }
 export const methodLabel = (m: string) => METHOD[m] ?? m
 export const twoStepOn = (u: MeUser) => u.totp || u.passkeys
-
-export function TwoStep({ on }: { on: boolean }) {
-  return (
-    <Fact parts={[on ? { text: t('On'), tone: 'good' } : { text: t('Off'), tone: 'attention' }]} />
-  )
-}
 
 // ── Tables shared by API tokens and Connected apps ───────────────────────────────────────────
 

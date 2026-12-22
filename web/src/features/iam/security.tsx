@@ -1,7 +1,18 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { ChevronDown, ChevronUp } from 'lucide-react'
 import { type FormEvent, useEffect, useId, useRef, useState } from 'react'
-import { FormPage, Group, LongFormPage, NoAccess, Row, Section } from '@/components/settings/page'
+import {
+  FormPage,
+  Group,
+  LongFormPage,
+  NoAccess,
+  Row,
+  Section,
+  SkeletonRows,
+  TwoStep,
+} from '@/components/settings/page'
+import { usePaneAction } from '@/components/settings/pane-action'
+import { useRowFocus } from '@/components/settings/row-focus'
 import { Badge } from '@/components/ui/badge'
 import { Banner } from '@/components/ui/banner'
 import { Button } from '@/components/ui/button'
@@ -43,18 +54,7 @@ import { ReauthGate } from './reauth-dialog'
 import { MIN_PASSWORD, passwordError } from './setup-wizard'
 import { RegenerateCodesDialog, TotpDialog } from './totp-dialog'
 import { isPasskeyCancel, passkeysSupported } from './webauthn'
-import {
-  methodLabel,
-  SIGN_IN,
-  SkeletonRows,
-  TwoStep,
-  textCol,
-  twoStepOn,
-  usePaneAction,
-  useRowFocus,
-  useSessionUser,
-  useSort,
-} from './you-common'
+import { methodLabel, SIGN_IN, textCol, twoStepOn, useSessionUser, useSort } from './you-common'
 
 // ── Sign-in & security (T4) ──────────────────────────────────────────────────────────────────
 
@@ -240,7 +240,7 @@ function PasskeysSection({ enabled, onAdd }: { enabled: boolean; onAdd: () => vo
       kind: 'dimension',
       value: (k) => k.name || t('Passkey'),
       render: (k) => (
-        <span data-row={k.id}>
+        <span>
           {renaming === k.id ? (
             <PasskeyNameInput
               passkey={k}
@@ -248,7 +248,7 @@ function PasskeysSection({ enabled, onAdd }: { enabled: boolean; onAdd: () => vo
                 setRenaming(undefined)
                 requestAnimationFrame(() =>
                   rows.root.current
-                    ?.querySelector<HTMLElement>(`[data-row="${k.id}"] button`)
+                    ?.querySelector<HTMLElement>(`[data-row-id="${k.id}"] button`)
                     ?.focus(),
                 )
               }}
@@ -470,7 +470,7 @@ function SessionsSection({ onSignOutOthers }: { onSignOutOthers: () => void }) {
       value: device,
       title: device,
       render: (s) => (
-        <span data-row={s.id} className="flex max-w-full flex-col items-start">
+        <span className="flex max-w-full flex-col items-start">
           <span className="max-w-full truncate">{device(s)}</span>
           {s.current && <Badge>{t('This session')}</Badge>}
         </span>

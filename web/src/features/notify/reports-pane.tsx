@@ -1,20 +1,19 @@
-import { useNavigate, useSearch } from '@tanstack/react-router'
 import { ArrowDown, ArrowUp, Plus, X } from 'lucide-react'
-import { type RefObject, useEffect, useId, useRef, useState } from 'react'
+import { type RefObject, useId, useRef, useState } from 'react'
+import {
+  EditorFooter,
+  EditorSheetContent,
+  useEditorRefs,
+  useEditorSheet,
+} from '@/components/settings/editor-sheet'
 import { CollectionPage, NoAccess } from '@/components/settings/page'
+import { usePaneAction } from '@/components/settings/pane-action'
 import { Badge } from '@/components/ui/badge'
 import { Banner } from '@/components/ui/banner'
 import { Button, IconButton } from '@/components/ui/button'
 import { Combobox } from '@/components/ui/combobox'
 import { DataTable, type DataTableColumn, type SortState } from '@/components/ui/data-table'
-import {
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-  Sheet,
-  SheetContent,
-} from '@/components/ui/dialog'
+import { DialogDescription, DialogHeader, DialogTitle, Sheet } from '@/components/ui/dialog'
 import { EmptyState } from '@/components/ui/empty-state'
 import { CheckRow, Field, Input } from '@/components/ui/input'
 import { RelTime } from '@/components/ui/rel-time'
@@ -42,7 +41,6 @@ import {
 type Opened = number | 'new' | null
 type Cadence = ReportFields['period']
 
-const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform)
 const CADENCES: { value: Cadence; label: string }[] = [
   { value: 'daily', label: t('Daily') },
   { value: 'weekly', label: t('Weekly') },
@@ -73,45 +71,17 @@ function Reports({ orgId, perms }: { orgId: number; perms: string[] }) {
   const sites = useSites()
   const orgSites = (sites.data ?? []).filter((s) => s.org_id === orgId)
   const canCreate = holds(perms, 'alerts:write')
-  const navigate = useNavigate()
-  const search = useSearch({ strict: false }) as { action?: string }
   const [query, setQuery] = useState('')
   const [sort, setSort] = useState<SortState>({ id: 'name', desc: false })
-  const [open, setOpen] = useState<Opened>(null)
-  const [pending, setPending] = useState<Opened | undefined>()
+  const sheet = useEditorSheet<Exclude<Opened, null>>()
+  const { open, request } = sheet
   const [message, setMessage] = useState('')
-  const dirty = useRef(false)
-  const submitRef = useRef<() => void>(() => {})
-  const restore = useRef<HTMLElement | null>(null)
-  const newButton = useRef<HTMLButtonElement>(null)
 
   const all = reports.data ?? []
   const q = query.trim().toLowerCase()
   const visible = all.filter((r) => !q || r.name.toLowerCase().includes(q))
   const editing = typeof open === 'number' ? all.find((r) => r.id === open) : undefined
-  function go(item: Opened) {
-    setPending(undefined)
-    dirty.current = false
-    setOpen(item)
-  }
-  function request(item: Opened) {
-    if (item === open) return
-    if (item !== null && document.activeElement instanceof HTMLElement)
-      restore.current = document.activeElement
-    if (dirty.current) setPending(item)
-    else go(item)
-  }
-  useEffect(() => {
-    if (search.action !== 'new') return
-    if (canCreate) setOpen('new')
-    navigate({ to: '/settings/$pane', params: { pane: 'reports' }, search: {}, replace: true })
-  }, [search.action, canCreate, navigate])
-  useEffect(() => {
-    if (open !== null) return
-    const el = restore.current
-    restore.current = null
-    if (el) (el.isConnected ? el : newButton.current)?.focus()
-  }, [open])
+  usePaneAction(true, (a) => a === 'new' && canCreate && request('new'))
 
   const siteNames = (r: Report) => {
     const names = r.site_ids.map(
@@ -141,7 +111,7 @@ function Reports({ orgId, perms }: { orgId: number; perms: string[] }) {
       kind: 'metric',
       className: 'w-28',
       value: (r) => r.member_ids.length,
-      render: (r) => `${r.member_ids.length} ${r.member_ids.length === 1 ? 'person' : 'people'}`,
+      render: (r) => t('{count} people', { count: r.member_ids.length }),
     },
     {
       id: 'sent',
@@ -157,11 +127,13 @@ function Reports({ orgId, perms }: { orgId: number; perms: string[] }) {
       kind: 'dimension',
       className: 'w-28',
       value: (r) => (r.enabled ? 'Enabled' : 'Paused'),
-      render: (r) => (
-        <Badge variant={r.enabled ? 'success' : 'neutral'}>
-          {r.enabled ? t('Enabled') : t('Paused')}
-        </Badge>
-      ),
+      // Status badges are for abnormal states only (ui-guidelines).
+      render: (r) =>
+        r.enabled ? (
+          <span className="text-callout text-fg-muted">{t('Enabled')}</span>
+        ) : (
+          <Badge>{t('Paused')}</Badge>
+        ),
     },
   ]
   return (
@@ -174,7 +146,7 @@ function Reports({ orgId, perms }: { orgId: number; perms: string[] }) {
       action={
         canCreate && (
           <Button
-            ref={newButton}
+            ref={sheet.newButton}
             variant="primary"
             aria-haspopup="dialog"
             onClick={() => request('new')}
@@ -194,33 +166,28 @@ function Reports({ orgId, perms }: { orgId: number; perms: string[] }) {
       sheet={
         open !== null && (
           <Sheet open onOpenChange={(o) => !o && request(null)}>
-            <SheetContent
+            <EditorSheetContent
+              submitRef={sheet.submitRef}
               onCloseAutoFocus={(e) => e.preventDefault()}
-              onKeyDown={(e) => {
-                if (e.key.toLowerCase() === 's' && (e.metaKey || e.ctrlKey) && !e.altKey) {
-                  e.preventDefault()
-                  submitRef.current()
-                }
-              }}
             >
               <ReportEditor
                 key={open}
                 orgId={orgId}
                 report={editing}
                 sites={orgSites}
-                confirm={pending !== undefined}
-                onKeep={() => setPending(undefined)}
-                onDiscard={() => go(pending ?? null)}
-                dirtyRef={dirty}
-                submitRef={submitRef}
+                confirm={sheet.confirm}
+                onKeep={sheet.keep}
+                onDiscard={sheet.discard}
+                dirtyRef={sheet.dirtyRef}
+                submitRef={sheet.submitRef}
                 onCancel={() => request(null)}
                 onDone={(title) => {
-                  go(null)
+                  sheet.go(null)
                   setMessage(title)
                   toast({ title, tone: 'success' })
                 }}
               />
-            </SheetContent>
+            </EditorSheetContent>
           </Sheet>
         )
       }
@@ -339,7 +306,6 @@ function ReportEditor({
   const [deleting, setDeleting] = useState(false)
   const [status, setStatus] = useState('')
   const dirty = JSON.stringify(form) !== JSON.stringify(initial)
-  dirtyRef.current = dirty
   const editable = !report || report.editable
   const allErrors = reportErrors(form)
   const errors = submitted ? allErrors : {}
@@ -371,7 +337,7 @@ function ReportEditor({
       },
     )
   }
-  submitRef.current = submit
+  useEditorRefs(dirtyRef, submitRef, dirty, submit)
 
   return (
     <div ref={body} className="contents">
@@ -581,43 +547,17 @@ function ReportEditor({
           )}
         </div>
       )}
-      <DialogFooter className="justify-between">
-        {confirm ? (
-          <>
-            <p role="status" className="text-callout text-fg">
-              {t('Discard changes?')}
-            </p>
-            <span className="flex gap-3">
-              <Button autoFocus onClick={onKeep}>
-                {t('Keep editing')}
-              </Button>
-              <Button variant="danger" onClick={onDiscard}>
-                {t('Discard')}
-              </Button>
-            </span>
-          </>
-        ) : (
-          <>
-            <p className="text-caption text-fg-subtle pointer-coarse:invisible">
-              {isMac ? '⌘S' : t('Ctrl S')} {t('saves')}
-            </p>
-            <span className="flex gap-3">
-              <Button onClick={onCancel}>{editable ? t('Cancel') : t('Close')}</Button>
-              {editable && (
-                <Button
-                  variant="primary"
-                  disabled={Boolean(report) && !dirty}
-                  loading={save.isPending}
-                  aria-keyshortcuts="Control+S Meta+S"
-                  onClick={submit}
-                >
-                  {report ? t('Save changes') : t('Create report')}
-                </Button>
-              )}
-            </span>
-          </>
-        )}
-      </DialogFooter>
+      <EditorFooter
+        confirm={confirm}
+        onKeep={onKeep}
+        onDiscard={onDiscard}
+        onCancel={onCancel}
+        cancelLabel={editable ? t('Cancel') : t('Close')}
+        saveLabel={report ? t('Save changes') : t('Create report')}
+        saveDisabled={Boolean(report) && !dirty}
+        saving={save.isPending}
+        onSave={editable ? submit : undefined}
+      />
     </div>
   )
 }

@@ -1,6 +1,8 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
-import { CollectionPage, FormPage, NoAccess } from '@/components/settings/page'
+import { CollectionPage, FormPage, NoAccess, SkeletonRows } from '@/components/settings/page'
+import { usePaneAction } from '@/components/settings/pane-action'
+import { rowEl, useRowFocus } from '@/components/settings/row-focus'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
@@ -24,10 +26,7 @@ import {
   Expiry,
   ScopeChips,
   SIGN_IN,
-  SkeletonRows,
   textCol,
-  usePaneAction,
-  useRowFocus,
   useSessionUser,
   useSiteText,
   useSort,
@@ -85,7 +84,7 @@ function Tokens({ me }: { me: Me }) {
       title: (item) => item.name,
       render: (item) => (
         <>
-          <span data-row={item.id} className="flex items-center gap-2 font-medium">
+          <span className="flex items-center gap-2 font-medium">
             <span className="truncate">{item.name}</span>
             {item.legacy && <Badge variant="warning">{t('Legacy')}</Badge>}
           </span>
@@ -204,7 +203,7 @@ function Tokens({ me }: { me: Me }) {
           await qc.invalidateQueries({ queryKey: keys.me('tokens') })
           return res
         }}
-        focusAfter={(item) => rows.el(item.id)}
+        focusAfter={(item) => rowEl(item.id)}
       />
     </CollectionPage>
   )

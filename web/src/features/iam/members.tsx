@@ -1,8 +1,9 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { useNavigate } from '@tanstack/react-router'
 import { Check, UserPlus, X } from 'lucide-react'
 import { type FormEvent, useEffect, useId, useRef, useState } from 'react'
-import { CollectionPage } from '@/components/settings/page'
+import { CollectionPage, TwoStep } from '@/components/settings/page'
+import { usePaneAction } from '@/components/settings/pane-action'
+import { useRowFocus } from '@/components/settings/row-focus'
 import { ShowOnce } from '@/components/settings/show-once'
 import { Badge } from '@/components/ui/badge'
 import { Banner } from '@/components/ui/banner'
@@ -67,11 +68,8 @@ import {
   article,
   DAY,
   NoOrgAccess,
-  neighbour,
   SITE_ROLE_LABEL,
-  TwoStep,
   useOrg,
-  useReturnFocus,
   useSettingsSearch,
   VISITOR_DATA_ROLES,
 } from './org-common'
@@ -87,8 +85,8 @@ type Status = 'all' | 'active' | 'invited'
 type MemberDialog =
   | { kind: 'invite' }
   | { kind: 'sites'; m: Member }
-  | { kind: 'remove'; m: Member; next?: string }
-  | { kind: 'revoke'; inv: Invitation; next?: string }
+  | { kind: 'remove'; m: Member }
+  | { kind: 'revoke'; inv: Invitation }
   | { kind: 'link'; inv: Invitation; url: string }
   | { kind: 'owner'; m: Member }
 
@@ -105,25 +103,23 @@ export function MembersPane() {
   const sites = useSites()
   const wide = useMediaQuery('(min-width: 768px)')
   const search = useSettingsSearch()
-  const navigate = useNavigate()
   const [status, setStatus] = useState<Status>(isStatus(search.status) ? search.status : 'all')
   const [query, setQuery] = useState('')
   const [sort, setSort] = useState<SortState>({ id: 'person', desc: false })
   const [dialog, setDialog] = useState<MemberDialog>()
   const [live, setLive] = useState('')
-  const focus = useReturnFocus()
+  const focus = useRowFocus()
   const hasOrg = !!org
 
   useEffect(() => {
     if (isStatus(search.status)) setStatus(search.status)
   }, [search.status])
-  // ⌘K "Invite people" arrives as ?action=invite: start the flow once, then drop the parameter.
-  useEffect(() => {
-    if (search.action !== 'invite' || !canManage || !hasOrg) return
-    focus.ref.current = undefined
+  // ⌘K "Invite people" arrives as ?action=invite.
+  usePaneAction(canManage && hasOrg, (a) => {
+    if (a !== 'invite') return
+    focus.clear()
     setDialog({ kind: 'invite' })
-    void navigate({ to: '.', search: (s) => ({ ...s, action: undefined }), replace: true })
-  }, [search.action, canManage, hasOrg, navigate, focus.ref])
+  })
 
   if (me && (!org || !canRead)) return <NoOrgAccess pane={t('Members')} session={session} />
 
@@ -163,7 +159,8 @@ export function MembersPane() {
   const assignable = (role: string) => !roles.data || canAssign(roleById(role), perms)
 
   const open = (d: MemberDialog, rowId?: string) => {
-    focus.ref.current = rowId
+    if (rowId) focus.mark(rowId)
+    else focus.clear()
     setDialog(d)
   }
   const close = () => setDialog(undefined)
@@ -260,7 +257,7 @@ export function MembersPane() {
 
   async function resend(inv: Invitation, delivery?: 'link') {
     if (!org) return
-    focus.ref.current = `i-${inv.id}`
+    focus.focus(`i-${inv.id}`)
     try {
       const res = await resendInvitation(org.id, inv, delivery)
       await qc.invalidateQueries({ queryKey: ['org', org.id, 'invitations'] })
@@ -437,7 +434,7 @@ export function MembersPane() {
           label: t('Revoke…'),
           destructive: true,
           separatorBefore: true,
-          onSelect: () => open({ kind: 'revoke', inv: p.inv, next: neighbour(p.id) }, p.id),
+          onSelect: () => open({ kind: 'revoke', inv: p.inv }, p.id),
         },
       ]
     const self = p.m.user_id === selfId
@@ -459,7 +456,7 @@ export function MembersPane() {
         label: self ? t('Leave organization…') : t('Remove…'),
         destructive: true,
         separatorBefore: true,
-        onSelect: () => open({ kind: 'remove', m: p.m, next: neighbour(p.id) }, p.id),
+        onSelect: () => open({ kind: 'remove', m: p.m }, p.id),
       },
     ]
   }
@@ -469,7 +466,7 @@ export function MembersPane() {
       <Button
         variant={variant}
         onClick={() => {
-          focus.ref.current = undefined
+          focus.clear()
           setDialog({ kind: 'invite' })
         }}
       >
@@ -543,7 +540,7 @@ export function MembersPane() {
           org={org}
           onClose={(sent, firstId) => {
             if (firstId !== undefined) {
-              focus.ref.current = `i-${firstId}`
+              focus.focus(`i-${firstId}`)
               if (status === 'active') setStatus('all')
             }
             if (sent) setLive(t('{count} invitations created', { count: sent }))
@@ -567,7 +564,7 @@ export function MembersPane() {
           members={members.data ?? []}
           self={dialog.m.user_id === selfId}
           onRemoved={(msg) => {
-            focus.ref.current = dialog.next
+            focus.gone()
             setLive(msg)
           }}
           onClose={close}
@@ -584,7 +581,7 @@ export function MembersPane() {
           confirm={t('Revoke invitation')}
           onConfirm={async () => {
             await revokeInvitation(org.id, dialog.inv.id)
-            focus.ref.current = dialog.next
+            focus.gone()
             setLive(t('Invitation for {email} revoked', { email: dialog.inv.email }))
             await qc.invalidateQueries({ queryKey: ['org', org.id, 'invitations'] })
           }}

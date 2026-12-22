@@ -2,7 +2,16 @@ import { useQueryClient } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import { AlertTriangle, Check } from 'lucide-react'
 import { useId, useState } from 'react'
-import { Aside, FactList, FormPage, Group, NoAccess, Row } from '@/components/settings/page'
+import {
+  Aside,
+  FactList,
+  FormPage,
+  Group,
+  NoAccess,
+  Row,
+  SkeletonRows,
+  TwoStep,
+} from '@/components/settings/page'
 import { GroupSaveActions, useDirtyGroup } from '@/components/settings/save-bar'
 import { Avatar, initials } from '@/components/ui/avatar'
 import { Badge } from '@/components/ui/badge'
@@ -28,14 +37,7 @@ import {
   useCurrentOrg,
   useSetupStatus,
 } from './api'
-import {
-  methodLabel,
-  SIGN_IN,
-  SkeletonRows,
-  TwoStep,
-  twoStepOn,
-  useSessionUser,
-} from './you-common'
+import { methodLabel, SIGN_IN, twoStepOn, useSessionUser } from './you-common'
 
 // ── Profile (T2) ─────────────────────────────────────────────────────────────────────────────
 
