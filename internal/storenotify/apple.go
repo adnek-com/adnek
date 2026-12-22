@@ -14,6 +14,7 @@ import (
 
 	"github.com/go-jose/go-jose/v4"
 
+	"github.com/adnek-com/adnek/internal/clip"
 	"github.com/adnek-com/adnek/internal/event"
 )
 
@@ -179,7 +180,7 @@ func mapApple(n *appleNotification, tx *appleTransaction, inTrial bool) (name st
 // covers; none for periods adnek has no interval for, e.g. 6 months) and, for payments and refunds, amount and
 // currency (price is in milliunits).
 func appleProps(name string, tx *appleTransaction) map[string]string {
-	props := map[string]string{event.PropPlan: clip(tx.ProductID, 256)}
+	props := map[string]string{event.PropPlan: clip.Runes(tx.ProductID, 256)}
 	if iv := interval(time.Duration(tx.ExpiresDate-tx.PurchaseDate) * time.Millisecond); iv != "" {
 		props[event.PropInterval] = iv
 	}
@@ -214,11 +215,4 @@ func interval(d time.Duration) string {
 		return "year"
 	}
 	return ""
-}
-
-func clip(s string, n int) string {
-	if r := []rune(s); len(r) > n {
-		return string(r[:n])
-	}
-	return s
 }

@@ -18,6 +18,7 @@ import (
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/prometheus/client_golang/prometheus/promauto"
 
+	"github.com/adnek-com/adnek/internal/clip"
 	"github.com/adnek-com/adnek/internal/event"
 	"github.com/adnek-com/adnek/internal/safe"
 )
@@ -565,11 +566,7 @@ func streamSeq(m jetstream.Msg) uint64 {
 func deadLetter(ctx context.Context, js jetstream.JetStream, m jetstream.Msg, cause error) error {
 	msg := nats.NewMsg(deadLetterPrefix + strings.TrimPrefix(m.Subject(), SubjectPrefix))
 	msg.Data = m.Data()
-	reason := cause.Error()
-	if len(reason) > 500 {
-		reason = reason[:500]
-	}
-	msg.Header.Set(errorHeader, reason)
+	msg.Header.Set(errorHeader, clip.Bytes(cause.Error(), 500))
 	if n := m.Headers().Get(replayHeader); n != "" {
 		msg.Header.Set(replayHeader, n) // counts towards maxReplays
 	}

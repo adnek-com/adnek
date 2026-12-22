@@ -18,6 +18,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/adnek-com/adnek/internal/clip"
 	"github.com/adnek-com/adnek/internal/event"
 	"github.com/adnek-com/adnek/internal/sites"
 )
@@ -131,7 +132,7 @@ func validateApp(site sites.Site, p *payload) error {
 		}
 	}
 	if m, ok := props[event.PropMessage]; ok {
-		props[event.PropMessage] = truncate(scrub(stripURLQueries(stripInvisible(m, false))), maxPropValue)
+		props[event.PropMessage] = clip.Runes(scrub(stripURLQueries(stripInvisible(m, false))), maxPropValue)
 	}
 	props[event.PropFatal] = "0"
 	if f := p.Props[event.PropFatal]; f == "1" || f == "true" {

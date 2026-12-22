@@ -18,8 +18,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"unicode/utf8"
 
+	"github.com/adnek-com/adnek/internal/clip"
 	"github.com/adnek-com/adnek/internal/event"
 )
 
@@ -162,8 +162,8 @@ func fromMatomo(r *http.Request, q url.Values) (payload, string, error) {
 	p := payload{
 		WireEvent: event.WireEvent{
 			Site: uint32(site), Type: event.TypePageview, URL: q.Get("url"), Ref: q.Get("urlref"),
-			Title:   truncate(q.Get("action_name"), maxTitle),
-			Lang:    truncate(cmp.Or(q.Get("lang"), firstLanguage(r.Header.Get("Accept-Language"))), maxLang),
+			Title:   clip.Runes(q.Get("action_name"), maxTitle),
+			Lang:    clip.Runes(cmp.Or(q.Get("lang"), firstLanguage(r.Header.Get("Accept-Language"))), maxLang),
 			Consent: q.Get("consent") == "1",
 			Props:   map[string]string{},
 			TS:      matomoTime(q.Get("cdt")), // queued requests of the mobile SDKs (matomo_apps.go)
@@ -171,7 +171,7 @@ func fromMatomo(r *http.Request, q url.Values) (payload, string, error) {
 		ua: ua,
 		// matomo.js resends the stored attribution campaign on every hit; enrich uses it only when the
 		// page URL carries no campaign parameter (internal/enrich/campaign.go).
-		rcn: truncate(q.Get("_rcn"), maxPropValue), rck: truncate(q.Get("_rck"), maxPropValue),
+		rcn: clip.Runes(q.Get("_rcn"), maxPropValue), rck: clip.Runes(q.Get("_rck"), maxPropValue),
 	}
 	if s := q.Get("res"); screenRe.MatchString(s) {
 		p.Screen = s
@@ -181,7 +181,7 @@ func fromMatomo(r *http.Request, q url.Values) (payload, string, error) {
 	}
 	prop := func(k, v string) {
 		if v != "" && len(p.Props) < maxProps {
-			p.Props[k] = truncate(v, maxPropValue)
+			p.Props[k] = clip.Runes(v, maxPropValue)
 		}
 	}
 
@@ -202,7 +202,7 @@ func fromMatomo(r *http.Request, q url.Values) (payload, string, error) {
 		if cat == "" || act == "" {
 			return payload{}, "", errors.New("events need e_c and e_a")
 		}
-		p.Type, p.Name, p.Value = event.TypeEvent, truncate(cat+"/"+act, maxName), number(q.Get("e_v"))
+		p.Type, p.Name, p.Value = event.TypeEvent, clip.Runes(cat+"/"+act, maxName), number(q.Get("e_v"))
 		prop("category", cat)
 		prop("action", act)
 		prop("name", q.Get("e_n"))
@@ -258,12 +258,4 @@ func number(s string) float64 {
 		return 0
 	}
 	return f
-}
-
-// truncate cuts s to at most n runes (Matomo truncates long values instead of rejecting the hit).
-func truncate(s string, n int) string {
-	if utf8.RuneCountInString(s) <= n {
-		return s
-	}
-	return string([]rune(s)[:n])
 }

@@ -18,6 +18,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/adnek-com/adnek/internal/clip"
 	"github.com/adnek-com/adnek/internal/safe"
 	"github.com/adnek-com/adnek/internal/semantic"
 	"github.com/adnek-com/adnek/internal/sites"
@@ -297,7 +298,7 @@ func (j *Job) destination(ctx context.Context, d Destination, now time.Time) err
 			r.Events, r.Visits, err = j.exportDay(ctx, b, d, s, day)
 			r.OK = err == nil
 			if err != nil {
-				r.Error = truncate(err.Error(), 500)
+				r.Error = clip.Bytes(err.Error(), 500)
 			}
 			if serr := j.Svc.Store.SaveExportRun(ctx, r); serr != nil {
 				return serr
@@ -357,13 +358,6 @@ func (j *Job) exportDay(ctx context.Context, b Bucket, d Destination, s sites.Si
 		return events, int64(n), fmt.Errorf("upload visits: %w", err)
 	}
 	return events, int64(n), nil
-}
-
-func truncate(s string, n int) string {
-	if len(s) <= n {
-		return s
-	}
-	return strings.ToValidUTF8(s[:n], "")
 }
 
 func (j *Job) now() time.Time {

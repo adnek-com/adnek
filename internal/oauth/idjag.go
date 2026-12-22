@@ -10,6 +10,7 @@ import (
 
 	"github.com/adnek-com/adnek/internal/audit"
 	"github.com/adnek-com/adnek/internal/authz"
+	"github.com/adnek-com/adnek/internal/clip"
 	"github.com/adnek-com/adnek/internal/iam"
 	"github.com/adnek-com/adnek/internal/sso"
 )
@@ -41,8 +42,8 @@ const clientAuthAuditPerMinute = 5
 func (s *Server) confidentialClient(w http.ResponseWriter, r *http.Request) (Client, bool) {
 	fail := func(id, desc string) (Client, bool) {
 		if _, ok := s.clientAuthAudit.Take(iam.IPKey(s.d.ClientIP(r)), clientAuthAuditPerMinute, s.now()); ok {
-			s.audit(r.Context(), r, audit.Event{Action: idjagRefused, Outcome: audit.Denied, TargetType: "oauth_client", TargetID: truncate(id, 300),
-				Details: map[string]any{"client_id": truncate(id, 300), "reason": "invalid_client", "error": truncate(desc, 300)}})
+			s.audit(r.Context(), r, audit.Event{Action: idjagRefused, Outcome: audit.Denied, TargetType: "oauth_client", TargetID: clip.Bytes(id, 300),
+				Details: map[string]any{"client_id": clip.Bytes(id, 300), "reason": "invalid_client", "error": clip.Bytes(desc, 300)}})
 		}
 		invalidClient(w, r, desc)
 		return Client{}, false
@@ -70,13 +71,6 @@ func (s *Server) confidentialClient(w http.ResponseWriter, r *http.Request) (Cli
 		return fail(id, err.Error())
 	}
 	return c, true
-}
-
-func truncate(s string, n int) string {
-	if len(s) <= n {
-		return s
-	}
-	return strings.ToValidUTF8(s[:n], "")
 }
 
 // jwtBearer is grant_type urn:ietf:params:oauth:grant-type:jwt-bearer with an ID-JAG assertion.

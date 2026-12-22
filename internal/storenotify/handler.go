@@ -21,6 +21,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/adnek-com/adnek/internal/authz"
+	"github.com/adnek-com/adnek/internal/clip"
 	"github.com/adnek-com/adnek/internal/event"
 	"github.com/adnek-com/adnek/internal/sites"
 )
@@ -216,7 +217,7 @@ func (h *Handler) google(ctx context.Context, r *http.Request, ep sites.StoreEnd
 	}
 	n := &notification{id: id, app: gn.PackageName, at: gn.eventTime(), skip: gn.Test != nil, name: mapGoogle(gn)}
 	if gn.Subscription != nil && gn.Subscription.SubscriptionID != "" {
-		n.props = map[string]string{event.PropPlan: clip(gn.Subscription.SubscriptionID, 256)}
+		n.props = map[string]string{event.PropPlan: clip.Runes(gn.Subscription.SubscriptionID, 256)}
 	}
 	return n, nil
 }

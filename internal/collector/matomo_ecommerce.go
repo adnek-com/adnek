@@ -13,6 +13,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/adnek-com/adnek/internal/clip"
 	"github.com/adnek-com/adnek/internal/event"
 )
 
@@ -20,7 +21,7 @@ import (
 func matomoCart(q url.Values, p *payload) {
 	p.Type, p.Revenue, p.Items = event.TypeCartUpdate, number(q.Get("revenue")), matomoItems(q.Get("ec_items"))
 	if id := q.Get("ec_id"); id != "" {
-		p.Type, p.OrderID = event.TypeOrder, truncate(id, maxOrderID)
+		p.Type, p.OrderID = event.TypeOrder, clip.Runes(id, maxOrderID)
 		p.Subtotal, p.Tax, p.Shipping, p.Discount = number(q.Get("ec_st")), number(q.Get("ec_tx")), number(q.Get("ec_sh")), number(q.Get("ec_dt"))
 	}
 }
@@ -81,6 +82,6 @@ func matomoItem(sku, name, category, price, quantity string) event.Item {
 	if n := number(quantity); n >= 1 && n <= maxQuantity {
 		qty = uint32(math.Round(n))
 	}
-	return event.Item{SKU: truncate(sku, maxSKU), Name: truncate(name, maxItemName), Category: truncate(category, maxItemName),
+	return event.Item{SKU: clip.Runes(sku, maxSKU), Name: clip.Runes(name, maxItemName), Category: clip.Runes(category, maxItemName),
 		Price: number(price), Quantity: qty}
 }
