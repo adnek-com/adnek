@@ -6836,6 +6836,8 @@ export interface components {
             filter: string;
             /** Format: date-time */
             generated_at: string;
+            /** @description Catalog entries of the metrics the widgets use (goal metrics: their base metric). */
+            metrics: components["schemas"]["Metric"][];
             name: string;
             period: components["schemas"]["Range"];
             /** @description The share's period preset (or custom). */

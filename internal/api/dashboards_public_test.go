@@ -143,3 +143,17 @@ func TestPublicDashboardOwnBudget(t *testing.T) {
 		t.Error("no incomplete answer had max-age=10")
 	}
 }
+
+// The public page gets catalog entries for exactly the widgets' metrics, so lower-is-better metrics read as such.
+func TestWidgetMetrics(t *testing.T) {
+	got := widgetMetrics(semantic.DefaultCatalog(), []sites.Widget{
+		{Metrics: []string{"crashes", "goal:7:revenue"}}, {Metrics: []string{"crashes"}},
+	})
+	dir := map[string]string{}
+	for _, m := range got {
+		dir[m.ID] = m.GoodDirection
+	}
+	if len(got) != 2 || dir["crashes"] != semantic.GoodDown || dir["revenue"] != semantic.GoodUp {
+		t.Errorf("widgetMetrics = %v", dir)
+	}
+}

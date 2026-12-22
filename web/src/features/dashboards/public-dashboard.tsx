@@ -1,32 +1,19 @@
 import { useQuery } from '@tanstack/react-query'
-import { useEffect, useMemo } from 'react'
+import { useCallback, useEffect, useMemo } from 'react'
 import { Logo } from '@/components/layout/app-shell'
 import { EmptyState } from '@/components/ui/empty-state'
 import { Skeleton } from '@/components/ui/skeleton'
-import { dimensionName, METRICS } from '@/lib/areas'
+import { dimensionName } from '@/lib/areas'
 import { ymd } from '@/lib/dates'
 import { chipLabel, parseFilters } from '@/lib/filters'
 import { dimensionValueLabel, formatDayRange, formatRelativeTime } from '@/lib/format'
 import { t } from '@/lib/i18n'
-import type { MetricInfo } from '@/lib/metrics'
+import { metricInfo } from '@/lib/metrics'
 import { DashboardGrid } from './dashboard-grid'
 import { fetchPublicDashboard } from './dashboards-api'
 import { periodLabel } from './share-dialog'
 import { widgetTitle } from './widget-types'
 import { WidgetBody, type WidgetEnv } from './widget-view'
-
-/** Metric names without the catalog (it needs a credential): the UI's static labels. */
-function staticInfo(id: string): MetricInfo {
-  const goal = id.match(/^goal:\d+:(conversions|conversion_rate|revenue)$/)?.[1]
-  const base = goal ?? id
-  const m = METRICS[base]
-  return {
-    id,
-    label: m?.label ?? base.replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase()),
-    unit: base === 'conversion_rate' ? 'percent' : (m?.unit ?? 'count'),
-    good: base === 'bounce_rate' ? 'down' : 'up',
-  }
-}
 
 /**
  * /share/d/:token (dashboards.md §8): the public read-only view. Minimal chrome, no session, the
@@ -44,6 +31,8 @@ export function PublicDashboardPage({ token }: { token: string }) {
   useEffect(() => {
     document.title = d ? `${d.name} · ${d.site_name}` : t('Shared dashboard')
   }, [d])
+  // The catalog needs a credential: the answer carries the entries of the widgets' metrics.
+  const info = useCallback((id: string) => metricInfo(id, d?.metrics ?? []), [d?.metrics])
   const env = useMemo<WidgetEnv | undefined>(
     () =>
       d && {
@@ -55,9 +44,9 @@ export function PublicDashboardPage({ token }: { token: string }) {
           : undefined,
         timezone: d.timezone,
         today: ymd(new Date(), d.timezone),
-        info: staticInfo,
+        info,
       },
-    [d],
+    [d, info],
   )
   const chips = useMemo(() => {
     try {
@@ -145,7 +134,7 @@ export function PublicDashboardPage({ token }: { token: string }) {
           <DashboardGrid
             widgets={d.widgets}
             editing={false}
-            title={(w) => widgetTitle(w, (id) => staticInfo(id).label)}
+            title={(w) => widgetTitle(w, (id) => info(id).label)}
             body={(w) => <WidgetBody widget={w} data={d.data[w.id]} env={env} />}
           />
         )}
