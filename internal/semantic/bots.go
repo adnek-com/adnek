@@ -238,72 +238,54 @@ func (e *Engine) AITraffic(ctx context.Context, orgID, siteID uint32, q AITraffi
 		{AIReferrals, "if(referrer_host != '', referrer_host, utm_source)", "channel = 'ai_assistant'", &out.Referrals},
 		{AIAgents, "ai_agent", "ai_agent != ''", &out.Agents},
 	} {
-		visits := "(SELECT session_id, any(" + v.name + ") AS name, any(entry_path) AS entry, toDate(min(ts), '" + tz + "') AS d" +
+		src := "(SELECT session_id, any(" + v.name + ") AS name, any(entry_path) AS entry, toDate(min(ts), '" + tz + "') AS d" +
 			" FROM events WHERE org_id = ? AND site_id = ? AND ts >= ? AND ts < ? AND " + v.cond + " GROUP BY session_id)"
-		g, err := e.aiGroup(ctx, "SELECT name, count() AS n FROM "+visits+" GROUP BY name ORDER BY n DESC, name",
-			"SELECT entry, count() AS n FROM "+visits+fmt.Sprintf(" GROUP BY entry ORDER BY n DESC, entry LIMIT %d", aiTopRows), args)
-		if err != nil {
+		if err := e.aiKind(ctx, out, v.kind, src, args, v.dest); err != nil {
 			return nil, fmt.Errorf("ai traffic: %s: %w", v.kind, err)
 		}
-		*v.dest = g
-		if err := e.aiTrend(ctx, out, v.kind, "SELECT d, count() FROM "+visits+" GROUP BY d ORDER BY d", args); err != nil {
-			return nil, fmt.Errorf("ai traffic: %s trend: %w", v.kind, err)
-		}
 	}
-	// Bot hits.
+	// Bot hits: one row per request.
 	for _, b := range []struct {
 		kind, cat string
 		dest      *AITrafficGroup
 	}{{AIFetches, bots.AIUser, &out.Fetches}, {AICrawlers, bots.AI, &out.Crawlers}} {
-		where := " FROM bot_hits FINAL WHERE org_id = ? AND site_id = ? AND ts >= ? AND ts < ? AND category = '" + b.cat + "'"
-		g, err := e.aiGroup(ctx, "SELECT bot, count() AS n"+where+" GROUP BY bot ORDER BY n DESC, bot",
-			"SELECT path, count() AS n"+where+fmt.Sprintf(" GROUP BY path ORDER BY n DESC, path LIMIT %d", aiTopRows), args)
-		if err != nil {
+		src := "(SELECT bot AS name, path AS entry, toDate(ts, '" + tz + "') AS d FROM bot_hits FINAL" +
+			" WHERE org_id = ? AND site_id = ? AND ts >= ? AND ts < ? AND category = '" + b.cat + "')"
+		if err := e.aiKind(ctx, out, b.kind, src, args, b.dest); err != nil {
 			return nil, fmt.Errorf("ai traffic: %s: %w", b.kind, err)
-		}
-		*b.dest = g
-		if err := e.aiTrend(ctx, out, b.kind, "SELECT toDate(ts, '"+tz+"') AS d, count()"+where+" GROUP BY d ORDER BY d", args); err != nil {
-			return nil, fmt.Errorf("ai traffic: %s trend: %w", b.kind, err)
 		}
 	}
 	return out, nil
 }
 
-// aiGroup reads a kind's sources (every source, for the total; the top ones are kept) and its top pages.
-func (e *Engine) aiGroup(ctx context.Context, sourcesSQL, pagesSQL string, args []any) (AITrafficGroup, error) {
-	g := AITrafficGroup{Sources: []AISource{}, Pages: []AIPage{}}
-	err := e.scanRows(ctx, sourcesSQL, args, func(scan func(...any) error) error {
-		var s AISource
-		if err := scan(&s.Name, &s.Count); err != nil {
-			return err
-		}
-		g.Total += s.Count
-		if len(g.Sources) < aiTopRows {
-			g.Sources = append(g.Sources, s)
-		}
-		return nil
-	})
-	if err != nil || g.Total == 0 {
-		return g, err
-	}
-	err = e.scanRows(ctx, pagesSQL, args, func(scan func(...any) error) error {
-		var p AIPage
-		err := scan(&p.Path, &p.Count)
-		g.Pages = append(g.Pages, p)
-		return err
-	})
-	return g, err
-}
-
-// aiTrend appends a kind's (day, count) rows to the report's trend.
-func (e *Engine) aiTrend(ctx context.Context, out *AITrafficReport, kind, sql string, args []any) error {
+// aiKind reads one kind of AI traffic from src (rows of name, entry, d) in one pass (DATA-9): its total, top sources
+// and top pages into g, its days into out's trend. Grouping set gs: 0 the total, 1 sources, 2 pages, 3 days; LIMIT BY
+// keeps the top rows of each set and every day (d is constant outside set 3).
+func (e *Engine) aiKind(ctx context.Context, out *AITrafficReport, kind, src string, args []any, g *AITrafficGroup) error {
+	*g = AITrafficGroup{Sources: []AISource{}, Pages: []AIPage{}}
+	sql := "SELECT multiIf(grouping(name) = 0, 1, grouping(entry) = 0, 2, grouping(d) = 0, 3, 0) AS gs, name, entry, d, count() AS n" +
+		" FROM " + src + " GROUP BY GROUPING SETS ((name), (entry), (d), ())" +
+		fmt.Sprintf(" ORDER BY gs, if(gs = 3, 0, n) DESC, name, entry, d LIMIT %d BY gs, d", aiTopRows)
 	return e.scanRows(ctx, sql, args, func(scan func(...any) error) error {
 		var (
-			d time.Time
-			n uint64
+			gs          uint8
+			name, entry string
+			d           time.Time
+			n           uint64
 		)
-		err := scan(&d, &n)
-		out.Trend = append(out.Trend, AITrendPoint{Day: d.Format(dateLayout), Kind: kind, Count: n})
-		return err
+		if err := scan(&gs, &name, &entry, &d, &n); err != nil {
+			return err
+		}
+		switch gs {
+		case 0:
+			g.Total = n
+		case 1:
+			g.Sources = append(g.Sources, AISource{Name: name, Count: n})
+		case 2:
+			g.Pages = append(g.Pages, AIPage{Path: entry, Count: n})
+		case 3:
+			out.Trend = append(out.Trend, AITrendPoint{Day: d.Format(dateLayout), Kind: kind, Count: n})
+		}
+		return nil
 	})
 }

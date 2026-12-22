@@ -3,6 +3,8 @@
 package semantic_test
 
 import (
+	"fmt"
+	"slices"
 	"testing"
 	"time"
 
@@ -121,8 +123,32 @@ func TestIntegrationBots(t *testing.T) {
 	if ai.Crawlers.Total != 2 || ai.Crawlers.Sources[0] != (semantic.AISource{Name: "GPTBot", Count: 2}) || len(ai.Crawlers.Pages) != 2 {
 		t.Errorf("crawlers = %+v", ai.Crawlers)
 	}
-	if len(ai.Trend) != 4 {
+	if want := []semantic.AITrendPoint{{Day: "2026-03-10", Kind: semantic.AIReferrals, Count: 2}, {Day: "2026-03-10", Kind: semantic.AIAgents, Count: 1},
+		{Day: "2026-03-10", Kind: semantic.AIFetches, Count: 1}, {Day: "2026-03-10", Kind: semantic.AICrawlers, Count: 2}}; !slices.Equal(ai.Trend, want) {
 		t.Errorf("trend = %+v", ai.Trend)
+	}
+	// DATA-9: one grouping-sets pass per kind keeps the top sources and pages but every day, and counts the total.
+	const aiMany = 12 // bots, paths and days: more than the 10 top rows
+	var many []event.BotRow
+	for i := range aiMany {
+		many = append(many, hit(3, day.AddDate(0, 0, i-aiMany+1), fmt.Sprintf("Bot%02d", i), "ai", fmt.Sprintf("/p%02d", i), event.BotSourceLog, 200))
+	}
+	if err := db.WriteBotHits(ctx, append(many, hit(3, day, "Bot00", "ai", "/p00", event.BotSourceLog, 200))); err != nil {
+		t.Fatal(err)
+	}
+	ai, err = eng.AITraffic(ctx, 1, 3, semantic.AITrafficQuery{From: "2026-02-01", To: "2026-03-31", Timezone: "UTC"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c := ai.Crawlers; c.Total != aiMany+1 || len(c.Sources) != 10 || c.Sources[0] != (semantic.AISource{Name: "Bot00", Count: 2}) ||
+		c.Sources[1].Name != "Bot01" || len(c.Pages) != 10 || c.Pages[0].Path != "/p00" {
+		t.Errorf("crawlers of many bots = %+v", c)
+	}
+	if len(ai.Trend) != aiMany || ai.Trend[0].Day != "2026-02-27" || ai.Trend[aiMany-1] != (semantic.AITrendPoint{Day: "2026-03-10", Kind: semantic.AICrawlers, Count: 2}) {
+		t.Errorf("trend of many bots = %+v", ai.Trend)
+	}
+	if ai.Referrals.Total != 0 || len(ai.Referrals.Sources) != 0 {
+		t.Errorf("referrals without any = %+v", ai.Referrals)
 	}
 
 	// Site deletion removes the bot hits too.
