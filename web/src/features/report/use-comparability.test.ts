@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { checkComparability } from '@/lib/compare'
-import { comparabilityFrom } from './use-comparability'
+import { checkComparability, comparabilityFrom } from '@/lib/compare'
 
 const comparison = { from: '2026-12-01', to: '2026-12-10' }
 const days = (n: number) =>

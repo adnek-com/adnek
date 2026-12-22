@@ -193,6 +193,8 @@ a group shows the group's websites and apps together.
 - Data comes from `GET /api/v1/public/dashboards/<token>` (no credential, same origin as the page): cached for 60
   seconds, limited to 60 requests per minute per client address, and counted against your organization's query limit.
   It sends `X-Robots-Tag: noindex`; the page sends no referrer.
+- With a comparison, changes show under the same rule as in the app: none when the previous period has data on fewer
+  than 90 % of its days (the answer's `previous_days_with_data`).
 - Light and dark follow the viewer's system setting.
 - Role-split deployments: embedding needs the `web` role to reach Postgres (it reads the link's origins); a web-only
   pod serves the page with `frame-ancestors 'none'`.

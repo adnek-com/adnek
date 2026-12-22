@@ -8860,6 +8860,14 @@
             "description": "The share's period preset (or custom).",
             "type": "string"
           },
+          "previous_days_with_data": {
+            "description": "Days of the comparison period with at least one visit (the deltas' coverage check, design-system T2c); null without a comparison or when it could not be counted.",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
           "site_name": {
             "type": "string"
           },
@@ -8885,6 +8893,7 @@
           "widgets",
           "metrics",
           "data",
+          "previous_days_with_data",
           "generated_at"
         ],
         "type": "object"

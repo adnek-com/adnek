@@ -4,7 +4,7 @@
  */
 
 import { t } from '@/lib/i18n'
-import { addDays } from './dates'
+import { addDays, dayKey, eachDay, type Period } from './dates'
 import {
   formatCount,
   formatDay,
@@ -33,6 +33,32 @@ export interface Comparability {
   previousDaysWithData?: number
   /** Days without data, for the "Partial comparison" note. */
   missingDays?: string[]
+}
+
+/**
+ * T2a–c from the site's first event and the previous period's daily figures: a day counts as covered
+ * when one of `metrics` is above zero.
+ */
+export function comparabilityFrom(
+  comparison: Period,
+  firstEventDay: string | undefined,
+  daily: Record<string, unknown>[],
+  metrics: string[],
+  timezone: string,
+): Comparability {
+  const withData = new Set(
+    daily
+      .filter((r) => metrics.some((m) => Number(r[m] ?? 0) > 0))
+      .map((r) => dayKey(r.date, timezone)),
+  )
+  const days = eachDay(comparison)
+  return {
+    previousFrom: comparison.from,
+    previousTo: comparison.to,
+    firstEventDay,
+    previousDaysWithData: days.filter((d) => withData.has(d)).length,
+    missingDays: days.filter((d) => !withData.has(d)),
+  }
 }
 
 export type NoDeltaReason = 'before-tracking' | 'low-coverage' | 'in-progress' | 'unavailable'

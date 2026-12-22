@@ -6842,6 +6842,11 @@ export interface components {
             period: components["schemas"]["Range"];
             /** @description The share's period preset (or custom). */
             period_key: string;
+            /**
+             * Format: int64
+             * @description Days of the comparison period with at least one visit (the deltas' coverage check, design-system T2c); null without a comparison or when it could not be counted.
+             */
+            previous_days_with_data: number | null;
             site_name: string;
             timezone: string;
             widgets: components["schemas"]["Widget"][];
