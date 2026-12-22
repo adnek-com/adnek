@@ -1,17 +1,18 @@
 import { Link } from '@tanstack/react-router'
 import { type ReactNode, useState } from 'react'
 import { ListEditor } from '@/components/settings/list-editor'
-import { Aside, FactList, FormPage, Group, Row, Value } from '@/components/settings/page'
+import {
+  Aside,
+  FactList,
+  FormPage,
+  Group,
+  Row,
+  SkeletonRows,
+  Value,
+} from '@/components/settings/page'
 import { Banner } from '@/components/ui/banner'
 import { Button, buttonVariants } from '@/components/ui/button'
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog'
+import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { Select } from '@/components/ui/select'
 import { SwitchRow } from '@/components/ui/switch'
 import { toast } from '@/components/ui/toast'
@@ -69,7 +70,14 @@ export function PrivacyPane() {
             </Banner>
           )
         }
-      ></FormPage>
+      >
+        {!privacy.isError &&
+          [t('Data retention'), t('Consent'), t('Visitor signals')].map((title) => (
+            <Group key={title} title={title}>
+              <SkeletonRows />
+            </Group>
+          ))}
+      </FormPage>
     )
   }
   return <PrivacyContent site={site} saved={privacy.data} />
@@ -492,40 +500,25 @@ function PrivacyContent({ site, saved }: { site: Site; saved: Privacy }) {
         />
       )}
 
-      <Dialog open={shorten !== undefined} onOpenChange={(o) => !o && setShorten(undefined)}>
-        {shorten !== undefined && (
-          <DialogContent role="alertdialog" hideClose>
-            <DialogHeader>
-              <DialogTitle>
-                {t('Delete data older than {shorten} months?', { shorten })}
-              </DialogTitle>
-              <DialogDescription>
-                {t(
-                  'Data of {name} older than {shorten} months is deleted within a day. This can’t be undone.',
-                  { name: site.name, shorten },
-                )}
-              </DialogDescription>
-            </DialogHeader>
-            <DialogFooter>
-              <Button autoFocus onClick={() => setShorten(undefined)}>
-                {t('Cancel')}
-              </Button>
-              <Button
-                variant="danger"
-                onClick={() => {
-                  commit(
-                    { retention_months: shorten },
-                    t('Data is now kept for {shorten} months', { shorten }),
-                  )
-                  setShorten(undefined)
-                }}
-              >
-                {t('Delete older data')}
-              </Button>
-            </DialogFooter>
-          </DialogContent>
-        )}
-      </Dialog>
+      {shorten !== undefined && (
+        <ConfirmDialog
+          open
+          onOpenChange={(o) => !o && setShorten(undefined)}
+          title={t('Delete data older than {shorten} months?', { shorten })}
+          description={t(
+            'Data of {name} older than {shorten} months is deleted within a day. This can’t be undone.',
+            { name: site.name, shorten },
+          )}
+          confirm={t('Delete older data')}
+          onConfirm={async () => {
+            await save.mutateAsync({ retention_months: shorten })
+            const done = t('Data is now kept for {shorten} months', { shorten })
+            setError(undefined)
+            setMessage(done)
+            toast({ title: done, tone: 'success' })
+          }}
+        />
+      )}
     </FormPage>
   )
 }
@@ -685,20 +678,26 @@ function ConsentFeatures({
   const uid = pending?.user_id_enabled ?? saved.user_id_enabled
   const cookieless = (pending?.consent_mode ?? saved.consent_mode) === 'cookieless'
   const hosts = [site.domain, ...(saved.allowed_hosts ?? [])]
-  const why = cookieless ? t(' Needs consent, so it has no effect while consent is ignored.') : ''
-  const xdText =
+  // Whole sentences, each translated on its own.
+  const withWhy = (text: string) =>
+    cookieless
+      ? [text, t('Needs consent, so it has no effect while consent is ignored.')].join(' ')
+      : text
+  const xdText = withWhy(
     hosts.length > 1
       ? t(
-          'Links between {hosts} carry the visitor’s consented id for 2 minutes, so the visit continues.{why}',
-          { hosts: hosts.join(', '), why },
+          'Links between {hosts} carry the visitor’s consented id for 2 minutes, so the visit continues.',
+          { hosts: hosts.join(', ') },
         )
       : t(
-          'Add the other domains to Allowed hosts first. Cookieless visits continue across them anyway.{why}',
-          { why },
-        )
-  const uidText = t(
-    '{command} links visits of signed-in visitors. Stored only as a keyed hash, never the raw id.{why}',
-    { command: "adnek('setUserId')", why },
+          'Add the other domains to Allowed hosts first. Cookieless visits continue across them anyway.',
+        ),
+  )
+  const uidText = withWhy(
+    t(
+      '{command} links visits of signed-in visitors. Stored only as a keyed hash, never the raw id.',
+      { command: "adnek('setUserId')" },
+    ),
   )
   if (!canManage)
     return (

@@ -378,6 +378,8 @@ export function useChannels(orgId: number | undefined) {
 export function useCreateChannel(orgId: number) {
   const qc = useQueryClient()
   return useMutation({
+    // Write-only secrets (variables, response) leave the cache with reset().
+    gcTime: 0,
     mutationFn: (body: { name: string; kind: ChannelKind; url: string; language: 'en' | 'de' }) =>
       unwrap(
         api.POST('/api/v1/orgs/{id}/notification-channels', {
@@ -392,6 +394,8 @@ export function useCreateChannel(orgId: number) {
 export function useUpdateChannel(orgId: number) {
   const qc = useQueryClient()
   return useMutation({
+    // Write-only secrets (variables, response) leave the cache with reset().
+    gcTime: 0,
     mutationFn: ({
       id,
       ...body

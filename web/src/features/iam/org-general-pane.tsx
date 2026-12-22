@@ -1,9 +1,4 @@
-import {
-  type UseMutationResult,
-  useMutation,
-  useQuery,
-  useQueryClient,
-} from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
 import { AlertCircle } from 'lucide-react'
 import { useEffect, useId, useState } from 'react'
@@ -20,6 +15,7 @@ import {
 import { GroupSaveActions, useDirtyGroup } from '@/components/settings/save-bar'
 import { Banner } from '@/components/ui/banner'
 import { Button } from '@/components/ui/button'
+import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import {
   Dialog,
   DialogContent,
@@ -38,7 +34,6 @@ import { t } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 import { errorText, holds, type MeOrg, roleLabel, setCurrentOrg, useCurrentOrg, useMe } from './api'
 import { withReauth } from './reauth'
-import { ReauthGate } from './reauth-dialog'
 
 // Organization › General (settings.md §7, T2): the name as an edit-in-place group, the danger zone
 // (owner: delete with typed confirmation and step-up), and the aside "About this organization".
@@ -272,16 +267,17 @@ function DeleteForGoodDialog({
     },
   })
   return (
-    <TypedDeleteDialog
-      name={site.name}
+    <ConfirmDialog
+      open
+      onOpenChange={(o) => !o && onClose()}
+      typed={site.name}
       title={t('Delete {name} permanently?', { name: site.name })}
       description={t(
         '{name} ({domain}) and all its data are deleted now instead of after 30 days: every pageview and event, its goals and its privacy settings. This can’t be undone.',
         { name: site.name, domain: site.domain },
       )}
       confirm={t('Delete permanently')}
-      mutation={remove}
-      onClose={onClose}
+      onConfirm={() => remove.mutateAsync(site.name)}
     />
   )
 }
@@ -324,93 +320,18 @@ function DeleteOrgDialog({ org, onClose }: { org: MeOrg; onClose: () => void }) 
     },
   })
   return (
-    <TypedDeleteDialog
-      name={org.name}
+    <ConfirmDialog
+      open
+      onOpenChange={(o) => !o && onClose()}
+      typed={org.name}
       title={t('Delete {name}?', { name: org.name })}
       description={t(
         'Every website and app of {name} and all their data are deleted, and its members, invitations, service accounts and tokens lose access. The audit log is kept. This can’t be undone.',
         { name: org.name },
       )}
       confirm={t('Delete organization')}
-      mutation={remove}
-      onClose={onClose}
+      onConfirm={() => remove.mutateAsync(org.name)}
     />
-  )
-}
-
-/** A delete that can't be undone: type the name to enable it; step-up (ReauthGate) replaces the body if needed. */
-function TypedDeleteDialog({
-  name,
-  title,
-  description,
-  confirm,
-  mutation,
-  onClose,
-}: {
-  name: string
-  title: string
-  description: string
-  confirm: string
-  mutation: UseMutationResult<unknown, unknown, string>
-  onClose: () => void
-}) {
-  const [typed, setTyped] = useState('')
-  const hint = useId()
-  const matches = typed.trim() === name
-  const failed =
-    mutation.error && (mutation.error as { type?: string }).type !== 'reauth_cancelled'
-      ? errorText(mutation.error)
-      : undefined
-
-  return (
-    <Dialog open onOpenChange={(o) => !o && !mutation.isPending && onClose()}>
-      <DialogContent role="alertdialog" aria-describedby={hint}>
-        <ReauthGate>
-          <form
-            onSubmit={(e) => {
-              e.preventDefault()
-              if (matches && !mutation.isPending) mutation.mutate(typed.trim())
-            }}
-            className="flex flex-col gap-4"
-          >
-            <DialogHeader>
-              <DialogTitle>{title}</DialogTitle>
-              <DialogDescription id={hint}>{description}</DialogDescription>
-            </DialogHeader>
-            {failed && (
-              <p role="alert" className="flex items-start gap-1.5 text-callout text-danger">
-                <AlertCircle aria-hidden="true" className="mt-0.5 size-3.5 shrink-0" />
-                {failed}
-              </p>
-            )}
-            <Field label={t('Type “{name}” to confirm', { name })}>
-              <Input
-                value={typed}
-                onChange={(e) => setTyped(e.target.value)}
-                autoComplete="off"
-                autoCapitalize="off"
-                spellCheck={false}
-                autoFocus
-              />
-            </Field>
-            <DialogFooter>
-              <Button onClick={onClose} disabled={mutation.isPending}>
-                {t('Cancel')}
-              </Button>
-              <Button
-                type="submit"
-                variant="danger"
-                disabled={!matches}
-                loading={mutation.isPending}
-                className={cn(!matches && 'cursor-not-allowed')}
-              >
-                {confirm}
-              </Button>
-            </DialogFooter>
-          </form>
-        </ReauthGate>
-      </DialogContent>
-    </Dialog>
   )
 }
 
