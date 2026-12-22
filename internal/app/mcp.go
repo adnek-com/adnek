@@ -96,22 +96,22 @@ func mcpOptions(cfg config.Config, pg *postgres.DB, chread *clickhouse.DB, eng *
 		Recordings: visits, Visits: visits, AuditIDs: auditIDs,
 		Sites: pg, Activity: chread, Engine: lim.Runner(eng), Catalog: cat, Auth: id.auth, Version: version,
 		Realtime: rt, Goals: pg, Segments: pg, Dimensions: pg,
-		CalcMetrics: pg, PropKeys: lim.PropKeys(eng.PropKeys),
+		CalcMetrics: pg, PropKeys: querylimit.ScopeWith(lim, eng.PropKeys),
 
-		Transitions: lim.Transitions(eng.Transitions),
-		Exception:   lim.Exception(eng.Exception),
-		ErrorGroups: lim.ErrorGroups(eng.ErrorGroups), ErrorStates: pg,
-		Funnels: pg, RunFunnel: lim.Funnel(eng.Funnel),
+		Transitions: querylimit.Org(lim, eng.Transitions),
+		Exception:   querylimit.Org(lim, eng.Exception),
+		ErrorGroups: querylimit.Org(lim, eng.ErrorGroups), ErrorStates: pg,
+		Funnels: pg, RunFunnel: querylimit.ScopeWith(lim, eng.Funnel),
 		Explore: pg, Audit: id.audit,
-		CrossSite: pg, Journeys: lim.Journeys(eng.Journeys),
-		Retention:   lim.Retention(eng.Retention),
-		Heatmap:     lim.Heatmap(eng.Heatmap),
-		Attribution: lim.Attribution(eng.Attribution), ChannelRules: pg,
-		Paths: lim.Paths(eng.Paths), Experiments: lim.Experiments(eng.Experiments),
-		Bots: lim.Bots(eng.Bots), AITraffic: lim.AITraffic(eng.AITraffic),
-		Forms: lim.Forms(eng.Forms), Media: lim.Media(eng.Media),
+		CrossSite: pg, Journeys: querylimit.Org(lim, eng.Journeys),
+		Retention:   querylimit.Scope(lim, eng.Retention),
+		Heatmap:     querylimit.Org(lim, eng.Heatmap),
+		Attribution: querylimit.Org(lim, eng.Attribution), ChannelRules: pg,
+		Paths: querylimit.Scope(lim, eng.Paths), Experiments: querylimit.Scope(lim, eng.Experiments),
+		Bots: querylimit.Org(lim, eng.Bots), AITraffic: querylimit.Org(lim, eng.AITraffic),
+		Forms: querylimit.Org(lim, eng.Forms), Media: querylimit.Org(lim, eng.Media),
 		Dashboards: pg, Notify: pg,
-		Orders: lim.Orders(eng.Orders), Subscriptions: lim.Subscriptions(eng.Subscriptions),
+		Orders: querylimit.Org(lim, eng.Orders), Subscriptions: querylimit.Org(lim, eng.Subscriptions),
 		State: pg, Drops: dropCounts(cfg), BaseURL: cfg.BaseURL, // state and tracking tools
 		SiteParallel:  cfg.QueryConcurrencyPerOrg, // get_org_state, get_digest: no more sites at once than the org's query slots
 		MaxQueryBytes: cfg.MCPMaxBytesPerQuery, QueryTimeout: cfg.MCPQueryTimeout,
@@ -169,7 +169,7 @@ func RunMCPStdio(ctx context.Context, cfg config.Config, version, token string) 
 	if err != nil {
 		return err
 	}
-	o, err := mcpOptions(cfg, pg, ch, eng, cat, lim, id, semantic.NewRealtimeCache(lim.Realtime(eng.Realtime), 4*time.Second), version, log, notifier, wapi)
+	o, err := mcpOptions(cfg, pg, ch, eng, cat, lim, id, semantic.NewRealtimeCache(querylimit.Org(lim, eng.Realtime), 4*time.Second), version, log, notifier, wapi)
 	if err != nil {
 		return err
 	}
@@ -191,7 +191,7 @@ func writeAPI(cfg config.Config, pg *postgres.DB, eng *semantic.Engine, cat *sem
 		Goals: pg, GoalsChanged: eng.ForgetGoals, Segments: pg, CustomReports: pg, ResourceOrgs: pg,
 		SiteWriter: pg, SitesChanged: refreshSites(reg, log), Privacy: pg, CrossSite: pg,
 		Dashboards: pg, Funnels: pg, CalcMetrics: pg, CalcChanged: eng.ForgetCalculatedMetrics, Tracking: pg, SiteKeys: pg,
-		Exception: lim.Exception(eng.Exception), ErrorStates: pg, AuditLog: pg,
+		Exception: querylimit.Org(lim, eng.Exception), ErrorStates: pg, AuditLog: pg,
 		Notify: notifier, // alerts, scheduled reports, webhooks and their tests (outbound.go)
 	})
 	return mux
@@ -207,7 +207,7 @@ func newWrites(cfg config.Config, pg *postgres.DB, chread *clickhouse.DB, eng *s
 	if err != nil {
 		return nil, nil, err
 	}
-	n.ErrorGroups = lim.ErrorGroups(eng.ErrorGroups) // new_error_group alerts, error_group webhooks
+	n.ErrorGroups = querylimit.Org(lim, eng.ErrorGroups) // new_error_group alerts, error_group webhooks
 	return n, writeAPI(cfg, pg, eng, cat, lim, id, reg, log, version, n), nil
 }
 
@@ -218,7 +218,7 @@ func replanner(cfg config.Config, pg *postgres.DB, eng *semantic.Engine, cat *se
 ) func(context.Context, authz.Principal, approval.Change) (approval.Change, error) {
 	return mcpserver.Replanner(mcpserver.Options{
 		Sites: pg, Catalog: cat, Goals: pg, Segments: pg, Dimensions: pg, CalcMetrics: pg, Funnels: pg, Explore: pg,
-		Dashboards: pg, State: pg, Exception: lim.Exception(eng.Exception), BaseURL: cfg.BaseURL,
+		Dashboards: pg, State: pg, Exception: querylimit.Org(lim, eng.Exception), BaseURL: cfg.BaseURL,
 		API: wapi,
 	})
 }

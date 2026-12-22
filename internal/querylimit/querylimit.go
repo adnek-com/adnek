@@ -153,38 +153,43 @@ func (r limitedRunner) Run(ctx context.Context, s semantic.Scope, q semantic.Que
 // Runner wraps r so its queries count against the limit (goal metrics run inside Run too).
 func (l *Limiter) Runner(r Runner) Runner { return limitedRunner{r, l} }
 
-// Realtime wraps a realtime snapshot query (Engine.Realtime) so it counts against the limit.
-func (l *Limiter) Realtime(fetch semantic.RealtimeFunc) semantic.RealtimeFunc {
-	return func(ctx context.Context, orgID, siteID uint32, now time.Time) (*semantic.Realtime, error) {
+// Org wraps a report of one org, fetch(ctx, orgID, site or sites, query), so every call counts against l. Wrap
+// every analytics query an endpoint or tool runs: an unwrapped one bypasses the per-org and global caps.
+func Org[S, Q, R any](l *Limiter, fetch func(context.Context, uint32, S, Q) (R, error)) func(context.Context, uint32, S, Q) (R, error) {
+	return func(ctx context.Context, orgID uint32, s S, q Q) (R, error) {
 		release, err := l.Acquire(ctx, orgID)
 		if err != nil {
-			return nil, err
+			var zero R
+			return zero, err
 		}
 		defer release()
-		return fetch(ctx, orgID, siteID, now)
+		return fetch(ctx, orgID, s, q)
 	}
 }
 
-// Transitions wraps a transitions query (Engine.Transitions) so it counts against the limit.
-func (l *Limiter) Transitions(fetch semantic.TransitionsFunc) semantic.TransitionsFunc {
-	return func(ctx context.Context, orgID, siteID uint32, q semantic.TransitionsQuery) (*semantic.Transitions, error) {
-		release, err := l.Acquire(ctx, orgID)
+// Scope wraps a report run on a semantic.Scope, fetch(ctx, scope, query), like Org.
+func Scope[Q, R any](l *Limiter, fetch func(context.Context, semantic.Scope, Q) (R, error)) func(context.Context, semantic.Scope, Q) (R, error) {
+	return func(ctx context.Context, s semantic.Scope, q Q) (R, error) {
+		release, err := l.Acquire(ctx, s.OrgID)
 		if err != nil {
-			return nil, err
+			var zero R
+			return zero, err
 		}
 		defer release()
-		return fetch(ctx, orgID, siteID, q)
+		return fetch(ctx, s, q)
 	}
 }
 
-// Heatmap wraps a heatmap query (Engine.Heatmap) so it counts against the limit.
-func (l *Limiter) Heatmap(fetch semantic.HeatmapFunc) semantic.HeatmapFunc {
-	return func(ctx context.Context, orgID, siteID uint32, q semantic.HeatmapQuery) (*semantic.Heatmap, error) {
-		release, err := l.Acquire(ctx, orgID)
+// ScopeWith wraps a report run on a semantic.Scope with one more argument, fetch(ctx, scope, a, query), like Org
+// (a funnel comparison's second query and a funnel batch run in the same slot).
+func ScopeWith[A, Q, R any](l *Limiter, fetch func(context.Context, semantic.Scope, A, Q) (R, error)) func(context.Context, semantic.Scope, A, Q) (R, error) {
+	return func(ctx context.Context, s semantic.Scope, a A, q Q) (R, error) {
+		release, err := l.Acquire(ctx, s.OrgID)
 		if err != nil {
-			return nil, err
+			var zero R
+			return zero, err
 		}
 		defer release()
-		return fetch(ctx, orgID, siteID, q)
+		return fetch(ctx, s, a, q)
 	}
 }

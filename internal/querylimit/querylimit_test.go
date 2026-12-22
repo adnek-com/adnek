@@ -112,7 +112,7 @@ func TestLimiterQueue(t *testing.T) {
 		t.Error("0 must disable the limiter")
 	}
 	var off *Limiter
-	if _, err := off.Realtime(func(context.Context, uint32, uint32, time.Time) (*semantic.Realtime, error) {
+	if _, err := Org(off, func(context.Context, uint32, uint32, time.Time) (*semantic.Realtime, error) {
 		return &semantic.Realtime{}, nil
 	})(t.Context(), 1, 1, time.Now()); err != nil {
 		t.Errorf("disabled limiter: %v", err)
@@ -147,5 +147,39 @@ func TestLimiterGlobal(t *testing.T) {
 	r3()
 	if len(g.orgs) != 0 || len(l.orgs) != 0 {
 		t.Errorf("slots leaked: global %d, per-org %d", len(g.orgs), len(l.orgs))
+	}
+}
+
+// Org, Scope and ScopeWith take the org's slot around the report: with the only slot held, each answers ErrBusy
+// without running it, and runs it once the slot is free (ARCH-8).
+func TestWrappersTakeSlot(t *testing.T) {
+	l := New(1, 20*time.Millisecond)
+	ran := 0
+	org := Org(l, func(context.Context, uint32, uint32, string) (int, error) { ran++; return 1, nil })
+	scope := Scope(l, func(context.Context, semantic.Scope, string) (int, error) { ran++; return 1, nil })
+	with := ScopeWith(l, func(context.Context, semantic.Scope, int, string) (int, error) { ran++; return 1, nil })
+	calls := func() []error {
+		_, e1 := org(t.Context(), 1, 2, "q")
+		_, e2 := scope(t.Context(), semantic.Scope{OrgID: 1}, "q")
+		_, e3 := with(t.Context(), semantic.Scope{OrgID: 1}, 0, "q")
+		return []error{e1, e2, e3}
+	}
+	release, err := l.Acquire(t.Context(), 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, err := range calls() {
+		if !errors.Is(err, ErrBusy) {
+			t.Errorf("slot held: %v, want ErrBusy", err)
+		}
+	}
+	release()
+	for _, err := range calls() {
+		if err != nil {
+			t.Error(err)
+		}
+	}
+	if ran != 3 {
+		t.Errorf("ran %d reports, want 3", ran)
 	}
 }

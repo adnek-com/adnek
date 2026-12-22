@@ -354,7 +354,7 @@ func Run(ctx context.Context, cfg config.Config, version string) error {
 		}
 		auditJob = id.job
 		// One realtime snapshot per site per 4 s, shared by REST, /live streams (5 s ticks) and MCP.
-		rt := semantic.NewRealtimeCache(lim.Realtime(eng.Realtime), 4*time.Second)
+		rt := semantic.NewRealtimeCache(querylimit.Org(lim, eng.Realtime), 4*time.Second)
 		notifier, wapi, err := newWrites(cfg, pg, chread, eng, cat, lim, id, reg, log, version) // mcp.go
 		if err != nil {
 			return err
@@ -380,16 +380,16 @@ func Run(ctx context.Context, cfg config.Config, version string) error {
 				Sites: pg, Activity: chread, Names: pg, Engine: runner, PublicEngine: public, Catalog: cat, Version: version,
 				Auth: id.auth, IAM: id.svc, Audit: id.audit, Mail: id.mail, BaseURL: cfg.BaseURL,
 				Realtime: rt, Shutdown: ctx.Done(), Goals: pg, GoalsChanged: eng.ForgetGoals,
-				CalcMetrics: pg, CalcChanged: eng.ForgetCalculatedMetrics, PropKeys: lim.PropKeys(eng.PropKeys),
+				CalcMetrics: pg, CalcChanged: eng.ForgetCalculatedMetrics, PropKeys: querylimit.ScopeWith(lim, eng.PropKeys),
 
 				Privacy: pg, SiteKeys: pg, StoreEndpoints: pg, Tracking: pg, Drops: dropCounts(cfg), UserIDKey: hasUserIDKey(cfg),
 				SiteWriter: pg, SiteEvents: eraser, SitesChanged: refreshSites(reg, log),
 				OAuthGrants: pg, AuditLog: pg, Segments: pg,
-				Transitions: lim.Transitions(eng.Transitions),
-				Funnels:     pg, RunFunnel: lim.Funnel(eng.Funnel), RunFunnels: lim.FunnelBatch(eng.FunnelBatch),
-				Orders: lim.Orders(eng.Orders), Subscriptions: lim.Subscriptions(eng.Subscriptions), Exception: lim.Exception(eng.Exception),
-				ErrorGroups: lim.ErrorGroups(eng.ErrorGroups), ErrorStates: pg,
-				Forms: lim.Forms(eng.Forms), Media: lim.Media(eng.Media),
+				Transitions: querylimit.Org(lim, eng.Transitions),
+				Funnels:     pg, RunFunnel: querylimit.ScopeWith(lim, eng.Funnel), RunFunnels: querylimit.ScopeWith(lim, eng.FunnelBatch),
+				Orders: querylimit.Org(lim, eng.Orders), Subscriptions: querylimit.Org(lim, eng.Subscriptions), Exception: querylimit.Org(lim, eng.Exception),
+				ErrorGroups: querylimit.Org(lim, eng.ErrorGroups), ErrorStates: pg,
+				Forms: querylimit.Org(lim, eng.Forms), Media: querylimit.Org(lim, eng.Media),
 				Orgs: pg, AllowOrgCreate: cfg.AllowOrgCreate, ResourceOrgs: pg,
 				AdminHosts: hosts.Admin, InstanceID: cfg.InstanceID(), InstanceProbeKey: instanceProbeKey(cfg), PublicIPs: cfg.PublicIPs,
 				Dashboards: pg,
@@ -397,13 +397,13 @@ func Run(ctx context.Context, cfg config.Config, version string) error {
 				CustomReports: pg,
 				Preferences:   pg,
 				SSO:           id.sso,
-				CrossSite:     pg, Journeys: lim.Journeys(eng.Journeys),
-				RawEvents: lim.RawEvents(eng.RawEvents), Export: exportSvc,
-				Retention:   lim.Retention(eng.Retention),
-				Heatmap:     lim.Heatmap(eng.Heatmap),
-				Experiments: lim.Experiments(eng.Experiments), Paths: lim.Paths(eng.Paths),
-				Attribution: lim.Attribution(eng.Attribution), ChannelRules: pg, ChannelRulesChanged: eng.ForgetChannelRules,
-				Bots: lim.Bots(eng.Bots), AITraffic: lim.AITraffic(eng.AITraffic),
+				CrossSite:     pg, Journeys: querylimit.Org(lim, eng.Journeys),
+				RawEvents: querylimit.Org(lim, eng.RawEvents), Export: exportSvc,
+				Retention:   querylimit.Scope(lim, eng.Retention),
+				Heatmap:     querylimit.Org(lim, eng.Heatmap),
+				Experiments: querylimit.Scope(lim, eng.Experiments), Paths: querylimit.Scope(lim, eng.Paths),
+				Attribution: querylimit.Org(lim, eng.Attribution), ChannelRules: pg, ChannelRulesChanged: eng.ForgetChannelRules,
+				Bots: querylimit.Org(lim, eng.Bots), AITraffic: querylimit.Org(lim, eng.AITraffic),
 				Approvals: pg, Requesters: requesters{iam: id.svc, oauth: id.oauth}, // approvals.go
 				EmbedProfiles: pg, EmbedKey: embedKey(cfg), // embed profiles and tokens (mcp.go)
 				Replan:            replanner(cfg, pg, eng, cat, lim, wapi),
