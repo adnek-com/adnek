@@ -25,8 +25,7 @@ import { Tooltip } from '@/components/ui/tooltip'
 import { useCan } from '@/features/iam/api'
 import { NewGroupButton, QUIET_MS, siteCaption, TrackingStatus } from '@/features/sites/group'
 import { SiteNetwork } from '@/features/sites/site-network'
-import { api, type QueryResult, type Site, toRecords, unwrap, useSites } from '@/lib/api/client'
-import { keys } from '@/lib/api/keys'
+import { type QueryResult, type Site, statsQuery, toRecords, useSites } from '@/lib/api/client'
 import { comparisonBlocked, computeDelta } from '@/lib/compare'
 import { dayKey, eachDay, type Period, ymd } from '@/lib/dates'
 import { scopeLabel, trackedSites } from '@/lib/features'
@@ -182,11 +181,7 @@ function Portfolio() {
         },
         { ...scope, metrics: ['visitors'], interval: 'day' as const, limit: 10_000 },
       ]
-      return bodies.map((body) => ({
-        queryKey: keys.query(body),
-        queryFn: () => unwrap(api.POST('/api/v1/query', { body })),
-        staleTime: 60_000,
-      }))
+      return bodies.map((body) => ({ ...statsQuery(body), staleTime: 60_000 }))
     }),
   })
   const bySite = new Map<number, Partial<Row>>()

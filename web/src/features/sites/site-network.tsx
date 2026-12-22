@@ -8,8 +8,7 @@ import { SegmentedControl } from '@/components/ui/segmented-control'
 import { Select } from '@/components/ui/select'
 import { Skeleton } from '@/components/ui/skeleton'
 import { ribbonPath } from '@/features/transitions/transitions-model'
-import { api, toRecords, unwrap } from '@/lib/api/client'
-import { keys } from '@/lib/api/keys'
+import { api, statsQuery, toRecords, unwrap } from '@/lib/api/client'
 import type { Period } from '@/lib/dates'
 import { formatCount, formatPercent } from '@/lib/format'
 import { t } from '@/lib/i18n'
@@ -442,21 +441,16 @@ function SourcesFlow({
   timezone: string
 }) {
   const channels = useQuery({
-    queryKey: keys.query('network-sources', site.site_id, period, timezone),
-    queryFn: () =>
-      unwrap(
-        api.POST('/api/v1/query', {
-          body: {
-            site_ids: [site.site_id],
-            from: period?.from as string,
-            to: period?.to as string,
-            timezone,
-            metrics: ['visits'],
-            dimensions: ['channel'],
-          },
-        }),
-      ),
-    enabled: period !== undefined,
+    ...statsQuery(
+      period && {
+        site_ids: [site.site_id],
+        from: period.from,
+        to: period.to,
+        timezone,
+        metrics: ['visits'],
+        dimensions: ['channel'],
+      },
+    ),
     staleTime: 60_000,
   })
   if (channels.isError)

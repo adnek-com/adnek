@@ -71,6 +71,19 @@ describe('design rules in the source', { timeout: 30_000 }, () => {
     expect(bad).toEqual([])
   })
 
+  // WEBB-11: /api/v1/query results share one cache entry per body (keys.query); statsQuery and
+  // useStats are its one query function, so a page only picks staleTime and placeholderData.
+  it('posts /api/v1/query only through statsQuery', () => {
+    const bad = sources().filter(
+      (p) =>
+        !/[\\/]lib[\\/]api[\\/]client\.ts$/.test(p) &&
+        // The first-event poll has its own key: its arrival invalidates every keys.query() result.
+        !/[\\/]overview[\\/]overview\.tsx$/.test(p) &&
+        readFileSync(p, 'utf8').includes("POST('/api/v1/query'"),
+    )
+    expect(bad).toEqual([])
+  })
+
   // A lazily loaded settings pane that something else imports statically lands in the
   // importer's chunk: sso.tsx went into the entry for startSSO. Shared helpers live in their own
   // modules; only another pane or a (code-split) route may import a pane module statically.

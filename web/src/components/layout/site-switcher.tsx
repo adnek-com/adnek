@@ -7,8 +7,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { toast } from '@/components/ui/toast'
 import { useCan, useCurrentOrg } from '@/features/iam/api'
 import { canGroup, NewGroupDialog, siteCaption } from '@/features/sites/group'
-import { api, type Site, toRecords, unwrap, useSites } from '@/lib/api/client'
-import { keys } from '@/lib/api/keys'
+import { type Site, statsQuery, toRecords, useSites } from '@/lib/api/client'
 import { ymd } from '@/lib/dates'
 import { kindIcon, scopeLabel, trackedSites } from '@/lib/features'
 import { formatCount, formatDayRange } from '@/lib/format'
@@ -58,24 +57,13 @@ export function SiteSwitcher({
     current?.first_event_at ? ymd(new Date(current.first_event_at), tz) : undefined,
   )
   const perSite = useQuery({
-    queryKey: keys.query(
-      'site-menu',
-      sites.map((s) => s.id),
-      period,
-      tz,
-    ),
-    queryFn: () =>
-      unwrap(
-        api.POST('/api/v1/query', {
-          body: {
-            site_ids: sites.map((s) => s.id),
-            timezone: tz,
-            ...period,
-            metrics: ['visitors'],
-            dimensions: ['site'],
-          },
-        }),
-      ),
+    ...statsQuery({
+      site_ids: sites.map((s) => s.id),
+      timezone: tz,
+      ...period,
+      metrics: ['visitors'],
+      dimensions: ['site'],
+    }),
     enabled: open && sites.length > 0,
     staleTime: 60_000,
   })

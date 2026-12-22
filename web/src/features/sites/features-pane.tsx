@@ -7,8 +7,7 @@ import { SwitchRow } from '@/components/ui/switch'
 import { toast } from '@/components/ui/toast'
 import { usePrivacy } from '@/features/privacy/privacy-api'
 import { useCurrentSite, useMayManage } from '@/features/settings/panes'
-import { api, type Query, type Site, toRecords, unwrap, useSiteDetail } from '@/lib/api/client'
-import { keys } from '@/lib/api/keys'
+import { type Query, type Site, statsQuery, toRecords, useSiteDetail } from '@/lib/api/client'
 import { periods, ymd } from '@/lib/dates'
 import { FEATURES, type FeatureDef, type FeatureId } from '@/lib/features'
 import { formatWholePercent } from '@/lib/format'
@@ -83,8 +82,7 @@ function FeaturesEditor({ site }: { site: Site }) {
     metrics: offSignals.map((s) => s.metric),
   }
   const stats = useQuery({
-    queryKey: keys.query(q),
-    queryFn: () => unwrap(api.POST('/api/v1/query', { body: q })),
+    ...statsQuery(q),
     enabled: canManage && offSignals.length > 0,
     staleTime: 10 * 60_000,
   })
