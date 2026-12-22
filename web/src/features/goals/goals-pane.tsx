@@ -7,17 +7,12 @@ import { CollectionPage } from '@/components/settings/page'
 import { Banner } from '@/components/ui/banner'
 import { Button } from '@/components/ui/button'
 import { DataTable, type DataTableColumn, type SortState } from '@/components/ui/data-table'
-import {
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-  Sheet,
-  SheetContent,
-} from '@/components/ui/dialog'
+import { DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { EditorSheet, SaveSheet } from '@/components/ui/editor-sheet'
 import { EmptyState } from '@/components/ui/empty-state'
 import { Field, Input, Label } from '@/components/ui/input'
 import { Sparkline } from '@/components/ui/kpi-strip'
+import { PreviewBox } from '@/components/ui/preview-box'
 import { Select } from '@/components/ui/select'
 import { Skeleton } from '@/components/ui/skeleton'
 import { toast } from '@/components/ui/toast'
@@ -25,15 +20,13 @@ import { useCurrentSite } from '@/features/settings/panes'
 import { useMayManage } from '@/features/sites/site-general-pane'
 import {
   ApiError,
-  api,
   type Query,
   type QueryResult,
   type Site,
+  statsQuery,
   toRecords,
-  unwrap,
   useStats,
 } from '@/lib/api/client'
-import { keys } from '@/lib/api/keys'
 import { dayKey, eachDay, type Period, periods, ymd } from '@/lib/dates'
 import { formatCount, formatDayRange, formatPercent, formatRatio, MISSING } from '@/lib/format'
 import { t } from '@/lib/i18n'
@@ -156,11 +149,7 @@ function Goals({ site }: { site: Site }) {
         interval: 'day',
         totals: true,
       }
-      return {
-        queryKey: keys.query(body),
-        queryFn: () => unwrap(api.POST('/api/v1/query', { body })),
-        staleTime: 60_000,
-      }
+      return statsQuery(body)
     }),
   })
   const conv = conversionsByGoal(
@@ -347,7 +336,7 @@ function Goals({ site }: { site: Site }) {
       }
       sheet={
         open !== null && (
-          <EditorSheet
+          <DockedEditor
             key={open}
             site={site}
             goal={editing}
@@ -406,27 +395,17 @@ function Goals({ site }: { site: Site }) {
   )
 }
 
-type EditorSheetProps = Omit<React.ComponentProps<typeof GoalEditor>, 'submitRef' | 'onCancel'> & {
+type DockedEditorProps = Omit<React.ComponentProps<typeof GoalEditor>, 'submitRef' | 'onCancel'> & {
   onClose: () => void
 }
 
-/** The goal sheet: `Sheet` + the editor; ⌘/Ctrl S submits. Docks inside a CollectionPage. */
-function EditorSheet({ onClose, ...editor }: EditorSheetProps) {
+/** The goal sheet docked inside the CollectionPage, which asks about unsaved changes itself. */
+function DockedEditor({ onClose, ...editor }: DockedEditorProps) {
   const submitRef = useRef<() => void>(() => {})
   return (
-    <Sheet open onOpenChange={(o) => !o && onClose()}>
-      <SheetContent
-        onCloseAutoFocus={(e) => e.preventDefault()}
-        onKeyDown={(e) => {
-          if (e.key.toLowerCase() === 's' && (e.metaKey || e.ctrlKey) && !e.altKey) {
-            e.preventDefault()
-            submitRef.current()
-          }
-        }}
-      >
-        <GoalEditor {...editor} submitRef={submitRef} onCancel={onClose} />
-      </SheetContent>
-    </Sheet>
+    <SaveSheet onClose={onClose} submitRef={submitRef} onCloseAutoFocus={(e) => e.preventDefault()}>
+      <GoalEditor {...editor} submitRef={submitRef} onCancel={onClose} />
+    </SaveSheet>
   )
 }
 
@@ -450,50 +429,47 @@ export function GoalEditorSheet({
   /** After a delete (the toast is shown here); e.g. leave the deleted goal's report. */
   onDeleted?: () => void
 }) {
-  const dirty = useRef(false)
-  const [confirm, setConfirm] = useState(false)
   if (!open) return null
-  const close = () => {
-    setConfirm(false)
-    dirty.current = false
-    onOpenChange(false)
-  }
+  const close = () => onOpenChange(false)
   return (
     <EditorSheet
       key={goal?.id ?? 'new'}
-      site={site}
-      goal={goal}
-      confirm={confirm}
-      onKeep={() => setConfirm(false)}
-      onDiscard={close}
-      dirtyRef={dirty}
-      onClose={() => (dirty.current ? setConfirm(true) : close())}
-      onSaved={(g, created) => {
-        close()
-        toast({
-          title: created ? t('{name} created', { name: g.name }) : t('Changes saved'),
-          description: created ? t('Its conversions include your stored history.') : undefined,
-          tone: 'success',
-          // m8: no "View report": this sheet opens on the Goals report, so it is already in view.
-        })
-        onSaved?.(g, created)
-      }}
-      onDeleted={(g) => {
-        close()
-        toast({ title: t('{name} deleted', { name: g.name }), tone: 'success' })
-        onDeleted?.()
-      }}
-      onArchived={(g, undo) => {
-        close()
-        toast({
-          title: g.archived
-            ? t('{name} archived', { name: g.name })
-            : t('{name} restored', { name: g.name }),
-          tone: 'success',
-          action: { label: t('Undo'), onClick: undo },
-        })
-      }}
-    />
+      onClose={close}
+      onCloseAutoFocus={(e) => e.preventDefault()}
+    >
+      {(shell) => (
+        <GoalEditor
+          {...shell}
+          site={site}
+          goal={goal}
+          onSaved={(g, created) => {
+            close()
+            toast({
+              title: created ? t('{name} created', { name: g.name }) : t('Changes saved'),
+              description: created ? t('Its conversions include your stored history.') : undefined,
+              tone: 'success',
+              // m8: no "View report": this sheet opens on the Goals report, so it is already in view.
+            })
+            onSaved?.(g, created)
+          }}
+          onDeleted={(g) => {
+            close()
+            toast({ title: t('{name} deleted', { name: g.name }), tone: 'success' })
+            onDeleted?.()
+          }}
+          onArchived={(g, undo) => {
+            close()
+            toast({
+              title: g.archived
+                ? t('{name} archived', { name: g.name })
+                : t('{name} restored', { name: g.name }),
+              tone: 'success',
+              action: { label: t('Undo'), onClick: undo },
+            })
+          }}
+        />
+      )}
+    </EditorSheet>
   )
 }
 
@@ -945,29 +921,24 @@ function Preview({
   const n = series === undefined ? undefined : Number(matched.data?.totals?.visits ?? sum(series))
   const total = Number(all.data?.rows?.[0]?.[0] ?? 0)
   return (
-    <div className="flex flex-col gap-1 rounded-md bg-subtle p-3">
-      <p className="text-callout text-fg-muted">{t('Would have matched in the last 30 days')}</p>
-      <p aria-live="polite" className="text-body text-fg tabular-nums">
-        {n === undefined || matched.isFetching ? (
-          <span className="text-fg-muted">{t('Counting…')}</span>
-        ) : (
-          <>
-            <span className="text-title2">
-              {formatCount(n)} {n === 1 ? t('visit') : t('visits')}
-            </span>
-            {total > 0 && (
-              <span className="text-callout text-fg-muted">
-                {t('· {percent} of {total}', {
-                  percent: formatPercent(n / total),
-                  total: formatCount(total),
-                })}
-              </span>
-            )}
-          </>
-        )}
-      </p>
-      {series && series.length > 1 && <Line values={series} />}
-    </div>
+    <PreviewBox
+      title={t('Would have matched in the last 30 days')}
+      counting={n === undefined || matched.isFetching}
+      error={matched.isError}
+      onRetry={() => void matched.refetch()}
+      below={series && series.length > 1 && <Line values={series} />}
+    >
+      <span className="text-title2">{t('{count} visits', { count: n ?? 0 })}</span>
+      {n !== undefined && total > 0 && (
+        <span className="text-callout text-fg-muted">
+          {' '}
+          {t('· {percent} of {total}', {
+            percent: formatPercent(n / total),
+            total: formatCount(total),
+          })}
+        </span>
+      )}
+    </PreviewBox>
   )
 }
 

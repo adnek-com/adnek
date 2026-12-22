@@ -13,8 +13,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { useSite } from '@/features/report/site-context'
 import { SiteToolbar } from '@/features/report/site-toolbar'
 import { useMayManage } from '@/features/sites/site-general-pane'
-import { api, type Query, toRecords, unwrap, useStats } from '@/lib/api/client'
-import { keys } from '@/lib/api/keys'
+import { type Query, statsQuery, toRecords, useStats } from '@/lib/api/client'
 import { dimensionName } from '@/lib/areas'
 import { formatCount, formatPercent, formatMoney as money } from '@/lib/format'
 import { lower, t } from '@/lib/i18n'
@@ -119,10 +118,7 @@ function GoalsTable({ goals }: { goals: Goal[] }) {
           goalMetric(g.id, 'revenue'),
         ]),
       }
-      return {
-        queryKey: keys.query(body),
-        queryFn: () => unwrap(api.POST('/api/v1/query', { body })),
-      }
+      return statsQuery(body)
     }),
   })
   const values: Record<string, unknown> = Object.assign(

@@ -1,24 +1,11 @@
 import { ArrowDown, ArrowUp, Plus, X } from 'lucide-react'
-import {
-  type KeyboardEvent,
-  type ReactNode,
-  type RefObject,
-  useEffect,
-  useId,
-  useRef,
-  useState,
-} from 'react'
+import { type KeyboardEvent, type ReactNode, useEffect, useId, useRef, useState } from 'react'
 import { Banner } from '@/components/ui/banner'
 import { Button } from '@/components/ui/button'
-import {
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-  Sheet,
-  SheetContent,
-} from '@/components/ui/dialog'
+import { DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { EditorSheet, type EditorShell } from '@/components/ui/editor-sheet'
 import { Field, Input } from '@/components/ui/input'
+import { PreviewBox } from '@/components/ui/preview-box'
 import { Select } from '@/components/ui/select'
 import { honestLabel, useOrgDetail } from '@/features/privacy/cross-site-api'
 import { ApiError, type Site, toRecords, useSites, useStats } from '@/lib/api/client'
@@ -65,54 +52,6 @@ export const nextUid = () => ++uid
 const rows = (steps: FunnelStep[]): Row[] =>
   steps.map((s) => ({ ...s, label: s.label ?? '', uid: nextUid() }))
 const blank = (): FunnelStep => ({ type: 'path_equals', value: '', label: '' })
-
-/** What a builder inside EditorSheet gets: the dirty and submit refs and the inline discard question. */
-export type EditorShell = {
-  dirtyRef: RefObject<boolean>
-  submitRef: RefObject<() => void>
-  confirm: boolean
-  onKeep: () => void
-  onCancel: () => void
-  onDiscard: () => void
-}
-
-/**
- * The sheet of the funnel builders: Ctrl/⌘ S submits, a dirty close asks inline (the footer's
- * "Discard changes?").
- */
-export function EditorSheet({
-  onClose,
-  children,
-}: {
-  onClose: () => void
-  children: (shell: EditorShell) => ReactNode
-}) {
-  const dirty = useRef(false)
-  const submit = useRef<() => void>(() => {})
-  const [confirm, setConfirm] = useState(false)
-  const close = () => (dirty.current ? setConfirm(true) : onClose())
-  return (
-    <Sheet open onOpenChange={(o) => !o && close()}>
-      <SheetContent
-        onKeyDown={(e) => {
-          if (e.key.toLowerCase() === 's' && (e.metaKey || e.ctrlKey) && !e.altKey) {
-            e.preventDefault()
-            submit.current()
-          }
-        }}
-      >
-        {children({
-          dirtyRef: dirty,
-          submitRef: submit,
-          confirm,
-          onKeep: () => setConfirm(false),
-          onCancel: close,
-          onDiscard: onClose,
-        })}
-      </SheetContent>
-    </Sheet>
-  )
-}
 
 /**
  * The funnel sheet: name, ordered steps (add, remove, reorder with
@@ -826,31 +765,27 @@ function Preview({ site, def }: { site: Site; def: Definition }) {
   const entered = r?.steps[0]?.count ?? 0
   const done = r?.steps[r.steps.length - 1]?.count ?? 0
   return (
-    <section aria-label={t('Preview')} className="flex flex-col gap-2 rounded-md bg-subtle p-3">
-      <p className="text-callout text-fg-muted">{t('Would have converted in the last 30 days')}</p>
-      <p aria-live="polite" className="text-body text-fg tabular-nums">
-        {q.isError ? (
-          <span className="text-danger">{q.error.message}</span>
-        ) : !r || q.isFetching ? (
-          <span className="text-fg-muted">{t('Counting…')}</span>
-        ) : (
-          <>
-            {tr('{span} of {entered} {unit} who entered', {
-              span: <span className="text-title2">{formatCount(done)}</span>,
-              entered: formatCount(entered),
-              unit: unitWord(unit),
-            })}
-            {entered > 0 && (
-              <span className="text-callout text-fg-muted"> · {formatPercent(done / entered)}</span>
-            )}
-          </>
-        )}
-      </p>
-      {r && !q.isError && (
-        <div className="refetching" aria-busy={q.isFetching || undefined}>
-          <FunnelBars result={r} unit={unit} siteName={siteName} compact />
-        </div>
+    <PreviewBox
+      title={t('Would have converted in the last 30 days')}
+      counting={!r || q.isFetching}
+      error={q.isError}
+      onRetry={() => void q.refetch()}
+      below={
+        r && (
+          <div className="refetching" aria-busy={q.isFetching || undefined}>
+            <FunnelBars result={r} unit={unit} siteName={siteName} compact />
+          </div>
+        )
+      }
+    >
+      {tr('{span} of {entered} {unit} who entered', {
+        span: <span className="text-title2">{formatCount(done)}</span>,
+        entered: formatCount(entered),
+        unit: unitWord(unit),
+      })}
+      {entered > 0 && (
+        <span className="text-callout text-fg-muted"> · {formatPercent(done / entered)}</span>
       )}
-    </section>
+    </PreviewBox>
   )
 }

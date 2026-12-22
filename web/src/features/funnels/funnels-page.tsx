@@ -1,4 +1,3 @@
-import { useQuery } from '@tanstack/react-query'
 import { Link, useNavigate, useSearch } from '@tanstack/react-router'
 import { ChevronDown, ChevronRight, Pencil, Plus } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
@@ -20,7 +19,7 @@ import { useSite } from '@/features/report/site-context'
 import { SiteToolbar } from '@/features/report/site-toolbar'
 import { useComparability } from '@/features/report/use-comparability'
 import { useMayManage } from '@/features/sites/site-general-pane'
-import { ApiError, api, type Site, unwrap } from '@/lib/api/client'
+import { ApiError, type Site } from '@/lib/api/client'
 import { dimensionName } from '@/lib/areas'
 import { checkComparability, computeDelta } from '@/lib/compare'
 import {
@@ -36,6 +35,7 @@ import { lower, t } from '@/lib/i18n'
 import { carrySiteSearch } from '@/lib/search-params'
 import { useGoals } from '../goals/goals-api'
 import { NoDataEmpty } from '../report/breakdown'
+import { useTransitions } from '../transitions/use-transitions'
 import { FunnelBars } from './funnel-bars'
 import { type BuilderTarget, FunnelSheet } from './funnel-builder'
 import {
@@ -765,27 +765,10 @@ function DropOff({
   step: Funnel['steps'][number]
   goalName: (id: number) => string | undefined
 }) {
-  const { site, base, period, search } = useSite()
+  const { site, search } = useSite()
   const siteName = useSiteName(site)
   const page = step.type === 'path_equals' ? step.value : undefined
-  const q = useQuery({
-    queryKey: ['transitions', site.id, page, period, base.filters, 5],
-    queryFn: () =>
-      unwrap(
-        api.POST('/api/v1/sites/{id}/transitions', {
-          params: { path: { id: site.id } },
-          body: {
-            page: page as string,
-            ...period,
-            timezone: base.timezone,
-            ...(base.filters?.length ? { filters: base.filters } : {}),
-            limit: 5,
-          },
-        }),
-      ),
-    enabled: page !== undefined,
-    staleTime: 60_000,
-  })
+  const q = useTransitions(page, 5)
   const linkClass = 'link hit-area inline-flex items-center gap-1 text-callout text-fg'
   const links = (
     <span className="flex flex-wrap gap-x-4 gap-y-1">
@@ -834,7 +817,7 @@ function DropOff({
       {q.isPending ? (
         <Skeleton className="h-16 rounded-md" />
       ) : q.isError ? (
-        <p className="text-callout text-danger">{q.error.message}</p>
+        <p className="text-callout text-danger">{t('The next pages couldn’t load.')}</p>
       ) : (
         <ul className="flex flex-col gap-1 text-callout">
           {exits && (
