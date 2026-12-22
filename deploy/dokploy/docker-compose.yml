@@ -3,10 +3,11 @@
 # Guide: docs/install/dokploy.md. Set in the Environment tab (Dokploy writes it to .env next to this file):
 #   ADNEK_DOMAIN=analytics.example.com
 #   ADNEK_DB_PASSWORD=<openssl rand -hex 32>        hex only: it is embedded in connection URLs
+#   ADNEK_DB_READER_PASSWORD=<openssl rand -hex 32> read-only ClickHouse user; its own secret, so a leaked read
+#                                                   URL gives no write access
 #   ADNEK_SECRET_KEY=<openssl rand -base64 32>      back it up, never change it
 #   ADNEK_VERSION=0.0.2
-# Optional: ADNEK_DB_READER_PASSWORD=<openssl rand -hex 32> (read-only ClickHouse user; default ADNEK_DB_PASSWORD),
-#   ADNEK_ADMIN_EMAIL + ADNEK_ADMIN_PASSWORD (first administrator without a shell), ADNEK_ADMIN_ORG.
+# Optional: ADNEK_ADMIN_EMAIL + ADNEK_ADMIN_PASSWORD (first administrator without a shell), ADNEK_ADMIN_ORG.
 # Turn on "Isolated Deployments" (Advanced): the service names postgres/clickhouse are common.
 
 services:
@@ -23,7 +24,7 @@ services:
       - ADNEK_CLICKHOUSE_URL=clickhouse://adnek:${ADNEK_DB_PASSWORD}@clickhouse:9000/adnek
       # Analytics reads go through the read-only user whose row policies (configs below) keep organizations apart in
       # the database itself; adnek refuses to start if they are missing (docs/configuration.md, "Row policies").
-      - ADNEK_CLICKHOUSE_READ_URL=clickhouse://adnek_reader:${ADNEK_DB_READER_PASSWORD:-${ADNEK_DB_PASSWORD}}@clickhouse:9000/adnek
+      - ADNEK_CLICKHOUSE_READ_URL=clickhouse://adnek_reader:${ADNEK_DB_READER_PASSWORD:?set ADNEK_DB_READER_PASSWORD (openssl rand -hex 32)}@clickhouse:9000/adnek
       - ADNEK_CLICKHOUSE_REQUIRE_ROW_POLICIES=${ADNEK_CLICKHOUSE_REQUIRE_ROW_POLICIES:-true}
       - ADNEK_NATS_DATA_DIR=/data/nats
       - ADNEK_SECRET_KEY=${ADNEK_SECRET_KEY:?set ADNEK_SECRET_KEY (openssl rand -base64 32)}
@@ -33,7 +34,8 @@ services:
       - ADNEK_ADMIN_PASSWORD=${ADNEK_ADMIN_PASSWORD:-}
       - ADNEK_ADMIN_ORG=${ADNEK_ADMIN_ORG:-}
       # adnek is reachable only through Dokploy's Traefik on the Docker networks, so the private ranges are trusted
-      # for X-Forwarded-For / X-Forwarded-Host (adnek takes the right-most untrusted hop).
+      # for X-Forwarded-For / X-Forwarded-Host (adnek takes the right-most untrusted hop). That trusts every container
+      # on a network adnek shares, too: narrow it to this stack's network (docs/install/dokploy.md, "Trusted proxies").
       - ADNEK_TRUSTED_PROXIES=${ADNEK_TRUSTED_PROXIES:-10.0.0.0/8,172.16.0.0/12,192.168.0.0/16}
       # DB-IP City Lite (CC BY 4.0), downloaded into the adnek-data volume in the background and refreshed monthly;
       # ADNEK_GEOIP_PATH set to an empty value disables geo.
@@ -86,7 +88,7 @@ services:
       - CLICKHOUSE_DB=adnek
       - CLICKHOUSE_USER=adnek
       - CLICKHOUSE_PASSWORD=${ADNEK_DB_PASSWORD}
-      - ADNEK_READER_PASSWORD=${ADNEK_DB_READER_PASSWORD:-${ADNEK_DB_PASSWORD}}
+      - ADNEK_READER_PASSWORD=${ADNEK_DB_READER_PASSWORD:?set ADNEK_DB_READER_PASSWORD (openssl rand -hex 32)}
     configs:
       # The read-only user and its row policies, a copy of deploy/compose/clickhouse-reader.xml
       # (docs/coolify_test.go keeps both equal). Inline `content` needs Docker Compose 2.23.1 or later.

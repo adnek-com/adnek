@@ -130,6 +130,7 @@ containers and volumes are called `adnek-…` wherever the files live.
 ```sh
 cp prod.env.example .env && chmod 600 .env
 sed -i "s|^ADNEK_DB_PASSWORD=.*|ADNEK_DB_PASSWORD=$(openssl rand -hex 32)|" .env
+sed -i "s|^ADNEK_DB_READER_PASSWORD=.*|ADNEK_DB_READER_PASSWORD=$(openssl rand -hex 32)|" .env
 sed -i "s|^ADNEK_SECRET_KEY=.*|ADNEK_SECRET_KEY=$(openssl rand -base64 32)|" .env
 sed -i "s|^ADNEK_DOMAIN=.*|ADNEK_DOMAIN=analytics.example.com|" .env      # your admin host
 grep ADNEK_VERSION .env                                              # 0.0.2
@@ -228,7 +229,7 @@ Details: [Multi-domain tracking](../tracking/multi-domain.md).
 | `ADNEK_DOMAIN` | yes | Public host name. `ADNEK_BASE_URL` becomes `https://$ADNEK_DOMAIN` (snippets, passkeys, HSTS). |
 | `ADNEK_VERSION` | yes | Image tag, e.g. `0.0.2`. Pin it so upgrades are explicit. Before 1.0 only exact versions are published (`0.0.2`); from 1.0 also `1.2` and `1`. `latest` is the rolling `main` build, not a release: never use it in production ([deploy/README.md › Versioning](../../deploy/README.md#versioning)). `dc build adnek` builds the image from your checkout under this tag instead. |
 | `ADNEK_DB_PASSWORD` | yes | Postgres and ClickHouse password. Hex only (it is embedded in connection URLs); 32 random bytes. Changing it later needs `ALTER USER` in both databases. |
-| `ADNEK_DB_READER_PASSWORD` | no | Password of the read-only ClickHouse user `adnek_reader` that runs the analytics queries ([Read-only ClickHouse user](../configuration.md#read-only-clickhouse-user)); hex only. Default: `ADNEK_DB_PASSWORD`. A separate value keeps the write password out of the read URL. |
+| `ADNEK_DB_READER_PASSWORD` | yes | Password of the read-only ClickHouse user `adnek_reader` that runs the analytics queries ([Read-only ClickHouse user](../configuration.md#read-only-clickhouse-user)); hex only. Its own value, so a leaked read URL gives no write access. Required by `docker-compose.prod.yml`; an install from before adds it to `.env` with the `sed` line below and runs `dc up -d` (ClickHouse and adnek pick it up). |
 | `ADNEK_SECRET_KEY` | yes | 32 random bytes, base64. Seals TOTP secrets, passkey state, SSO secrets and notification channel URLs, and keys user-id pseudonyms and visit links ([what is off without it](../configuration.md#without-a-secret-key)). Back it up separately from the database backups; losing it invalidates enrolled 2FA. To rotate it, do not replace the value; see [Rotating the secret key](../configuration.md#rotating-the-secret-key). `ADNEK_SECRET_KEY_FILE` reads it from a file instead. |
 | `ADNEK_PUBLIC_IPS` | for tracking hosts | Public IPv4/IPv6 address(es) of the server, comma separated. Settings shows them as the DNS target of each tracking host, and the check verifies them. |
 | `ADNEK_STRICT_HOSTS` | no | `true`: 404 for every host name that is neither the admin host nor a configured tracking host. |

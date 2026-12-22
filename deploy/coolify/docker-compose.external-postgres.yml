@@ -54,7 +54,8 @@ services:
       - ADNEK_ADMIN_PASSWORD=${SERVICE_PASSWORD_64_ADMIN}
       - ADNEK_ADMIN_ORG=${ADNEK_ADMIN_ORG:-}
       # adnek is reachable only through Coolify's proxy on the Docker networks, so the private ranges are trusted
-      # for X-Forwarded-For / X-Forwarded-Host (adnek takes the right-most untrusted hop).
+      # for X-Forwarded-For / X-Forwarded-Host (adnek takes the right-most untrusted hop). That trusts every container
+      # on a network adnek shares, too: narrow it to this stack's network (docs/install/coolify.md, "Trusted proxies").
       - ADNEK_TRUSTED_PROXIES=${ADNEK_TRUSTED_PROXIES:-10.0.0.0/8,172.16.0.0/12,192.168.0.0/16}
       # DB-IP City Lite (CC BY 4.0), downloaded into the adnek-data volume in the background and refreshed monthly;
       # ADNEK_GEOIP_PATH set to an empty value disables geo.

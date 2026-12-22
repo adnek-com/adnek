@@ -109,9 +109,10 @@ spec:
             - { name: CLICKHOUSE_USER, value: adnek }
             - { name: CLICKHOUSE_PASSWORD, valueFrom: { secretKeyRef: { name: adnek-db, key: clickhouse-password } } }
             - { name: CLICKHOUSE_DO_NOT_CHOWN, value: "1" }   # the entrypoint must not chown as non-root
-            # Password of the read-only user adnek_reader (clickhouse-reader.xml). Both are optional so that installs from
-            # before they existed keep starting; without them adnek reads as the main user.
-            - { name: ADNEK_READER_PASSWORD, valueFrom: { secretKeyRef: { name: adnek-db, key: clickhouse-reader-password, optional: true } } }
+            # Password of the read-only user adnek_reader (clickhouse-reader.xml). Required: without it ClickHouse would
+            # create the user without a password, open to every pod. The ConfigMap stays optional (installs without
+            # the read user then read as the main user), but the key must exist: add it before applying this file.
+            - { name: ADNEK_READER_PASSWORD, valueFrom: { secretKeyRef: { name: adnek-db, key: clickhouse-reader-password } } }
           securityContext:
             allowPrivilegeEscalation: false
             capabilities: { drop: [ALL] }

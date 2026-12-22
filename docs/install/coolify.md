@@ -81,11 +81,29 @@ administrator itself (step 4). Optional variables (leave empty to keep the defau
 | `ADNEK_SMTP_URL`, `ADNEK_SMTP_PASSWORD`, `ADNEK_MAIL_FROM` | empty | Mail for invitations, password resets, alerts and scheduled reports: `smtp://user@host:587` or `smtps://user@host:465`. |
 | `ADNEK_STRICT_HOSTS` | `false` | `true`: 404 for every host name that is neither the admin host nor a configured tracking host. |
 | `ADNEK_GEOIP_PATH` | `/data/dbip-city-lite.mmdb` | Set it to an empty value to run without locations (and without the download). |
-| `ADNEK_TRUSTED_PROXIES` | private ranges | CIDRs whose `X-Forwarded-For` adnek trusts. The default (`10.0.0.0/8,172.16.0.0/12,192.168.0.0/16`) covers Coolify's proxy on the Docker networks; adnek is not reachable any other way. Add your CDN's ranges if one sits in front of Coolify. |
+| `ADNEK_TRUSTED_PROXIES` | private ranges | CIDRs whose `X-Forwarded-For` and `X-Forwarded-Host` adnek trusts. The default (`10.0.0.0/8,172.16.0.0/12,192.168.0.0/16`) covers Coolify's proxy on the Docker networks, but also every other container on a network adnek shares: narrow it, see [Trusted proxies](#trusted-proxies). Add your CDN's ranges if one sits in front of Coolify. |
 | `ADNEK_LOG_LEVEL` | `info` | `debug`, `info`, `warn`, `error`. |
 
 Any other `ADNEK_*` setting ([environment reference](../configuration.md#environment-reference)) goes into the
 compose file's `environment:` list of `adnek` (**Edit Compose File**).
+
+### Trusted proxies
+
+adnek believes the client address in `X-Forwarded-For` (rate limits, audit log, an agent's allowed networks) and
+the host in `X-Forwarded-Host` only from `ADNEK_TRUSTED_PROXIES`. The default trusts all private ranges, so any
+container that can reach adnek, not only Coolify's proxy, could forge them. That includes every app on the shared
+`coolify` network once **Connect To Predefined Network** is on (needed for an [existing PostgreSQL](#existing-postgresql)).
+After the first deploy, narrow it to the stack's own network, which only this stack and the proxy join:
+
+```sh
+docker network ls | grep <resource uuid>                      # the network Coolify created for this resource
+docker network inspect <network> -f '{{range .IPAM.Config}}{{.Subnet}}{{end}}'
+```
+
+Set `ADNEK_TRUSTED_PROXIES` to that subnet (plus your CDN's ranges, if any) and **Redeploy**. With **Connect To
+Predefined Network** on, use the proxy's address on that network instead
+(`docker inspect coolify-proxy -f '{{range .NetworkSettings.Networks}}{{.IPAddress}} {{end}}'`), and check it after a
+proxy restart: if it changed, every visitor shares one address until you update it.
 
 ## 4. Deploy and create the administrator
 
@@ -95,7 +113,8 @@ the proxy gets the certificate.
 
 With `ADNEK_ADMIN_EMAIL` set, sign in at `https://analytics.example.com` with that email and the value of
 `SERVICE_PASSWORD_64_ADMIN` (**Environment Variables**, click the eye icon). Then change the password under your
-account, add a second factor, and create your first website under **Settings › Websites & apps**. adnek creates the
+account (until you do, adnek logs a warning at every start: the generated password stays readable to everyone with
+access to the Coolify project), add a second factor, and create your first website under **Settings › Websites & apps**. adnek creates the
 administrator only while no user exists; later deploys leave accounts alone.
 
 Without `ADNEK_ADMIN_EMAIL`, adnek logs a one-time setup URL instead (`no user exists yet`, field `setup_url`).
