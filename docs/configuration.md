@@ -102,7 +102,7 @@ reconcile: later changes in the UI stick.
 | Variable | Default | Description |
 |---|---|---|
 | `ADNEK_ADMIN_EMAIL` | – | Email of the first administrator, created at start while no user exists. Needs `ADNEK_ADMIN_PASSWORD`. |
-| `ADNEK_ADMIN_PASSWORD` | – | Password of that administrator. Change it after the first sign-in. Ignored without `ADNEK_ADMIN_EMAIL`. `ADNEK_ADMIN_PASSWORD_FILE` reads it from a file. |
+| `ADNEK_ADMIN_PASSWORD` | – | Password of that administrator. Change it after the first sign-in and remove the variable: adnek logs a warning at every start while it still opens that account. Ignored without `ADNEK_ADMIN_EMAIL`. `ADNEK_ADMIN_PASSWORD_FILE` reads it from a file. |
 | `ADNEK_ADMIN_ORG` | `Default` | Name of the organization created with that administrator when no organization exists. |
 | `ADNEK_BOOTSTRAP_SITE_DOMAIN` | – | Domain of the first website. adnek creates it at start while the instance has exactly one organization and that organization has no website or app, also none in the trash. With no organization yet, it creates one named `ADNEK_ADMIN_ORG`. Ignored with more than one organization. Details: [GitOps](install/gitops.md#first-administrator-and-website-without-kubectl-exec). |
 | `ADNEK_BOOTSTRAP_SITE_NAME` | the domain | Display name of that website. |
@@ -168,7 +168,7 @@ The compose files read these to build adnek's settings. adnek itself does not re
 | `ADNEK_DOMAIN` | compose (prod), Dokploy | Admin host. `ADNEK_BASE_URL` becomes `https://$ADNEK_DOMAIN`. |
 | `ADNEK_VERSION` | compose, Coolify, Dokploy | Image tag of `ghcr.io/adnek-com/adnek`. Channels: [Upgrading › Release channels](upgrading-and-backup.md#release-channels). |
 | `ADNEK_DB_PASSWORD` | compose, Dokploy | Password of the Postgres and ClickHouse user `adnek`. Hex only: it is part of the connection URLs. |
-| `ADNEK_DB_READER_PASSWORD` | compose | Password of the read-only ClickHouse user `adnek_reader`. Default: `ADNEK_DB_PASSWORD`. |
+| `ADNEK_DB_READER_PASSWORD` | compose, Dokploy | Password of the read-only ClickHouse user `adnek_reader`. Required with the prod override and on Dokploy; the plain `docker-compose.yml` falls back to `ADNEK_DB_PASSWORD`. |
 | `ADNEK_SUBNET` | compose (prod) | Docker network of the stack, default `172.30.53.0/24`; also the default of `ADNEK_TRUSTED_PROXIES`. |
 | `ADNEK_PORT` | compose | Loopback port of adnek without the prod override, default `8080`. |
 | `CADDY_HTTP_PORT`, `CADDY_HTTPS_PORT` | compose (prod) | Host ports of Caddy, default `80` and `443`. |
@@ -219,7 +219,8 @@ or run unbounded. `/readyz` checks the read user (`clickhouse-read`). Its [row p
 the organization each query names.
 
 **Docker Compose, Coolify, Dokploy and k3s** set it up: [`deploy/compose/clickhouse-reader.xml`](../deploy/compose/clickhouse-reader.xml)
-is mounted into ClickHouse's `users.d` and creates `adnek_reader` with the password `ADNEK_DB_READER_PASSWORD` (falls
+is mounted into ClickHouse's `users.d` and creates `adnek_reader` with the password `ADNEK_DB_READER_PASSWORD` (required
+with the prod override and on Dokploy, so a leaked read URL gives no write access; the plain `docker-compose.yml` falls
 back to `ADNEK_DB_PASSWORD`; Coolify generates `SERVICE_HEX_64_READER`; on k3s it is the key `clickhouse-reader-password`
 of the Secret `adnek-db`, with the file in the ConfigMap `clickhouse-reader`, see [k3s › Secrets](install/k3s.md#4-secrets)). Existing compose installs pick it up with
 `docker compose up -d`; ClickHouse restarts with the new mount. Existing k3s installs add the Secret key and the

@@ -176,8 +176,12 @@ func newIdentity(cfg config.Config, pg *postgres.DB, log *slog.Logger) (identity
 // On an install with orgs but no users (token-only upgrade) the admin becomes owner of all orgs.
 func (id identity) bootstrap(ctx context.Context, cfg config.Config, log *slog.Logger) error {
 	need, err := id.svc.SetupRequired(ctx)
-	if err != nil || !need {
+	if err != nil {
 		return err
+	}
+	if !need {
+		warnAdminPassword(ctx, id.svc, cfg, log)
+		return nil
 	}
 	if cfg.AdminEmail != "" {
 		res, err := id.svc.BootstrapAdmin(ctx, iam.Bootstrap{Email: cfg.AdminEmail, Password: cfg.AdminPassword, OrgName: cfg.AdminOrg})
@@ -201,4 +205,21 @@ func (id identity) bootstrap(ctx context.Context, cfg config.Config, log *slog.L
 	log.Info("no user exists yet: open the setup URL to create the first administrator (or run `adnek bootstrap --admin-email`)",
 		"setup_url", strings.TrimRight(cfg.BaseURL, "/")+"/setup?token="+tok)
 	return nil
+}
+
+// warnAdminPassword warns at every start while ADNEK_ADMIN_PASSWORD is still the password of the administrator it
+// created: the variable stays in the container's environment (Coolify always sets it), readable to anyone with
+// access to the deployment.
+func warnAdminPassword(ctx context.Context, svc *iam.Service, cfg config.Config, log *slog.Logger) {
+	if cfg.AdminEmail == "" || cfg.AdminPassword == "" {
+		return
+	}
+	u, err := svc.UserByEmail(ctx, cfg.AdminEmail)
+	if err != nil || u.PasswordHash == "" {
+		return
+	}
+	if ok, _, _ := iam.CheckPassword(u.PasswordHash, cfg.AdminPassword); ok {
+		log.Warn("ADNEK_ADMIN_PASSWORD is still the first administrator's password: change it in the web UI, " +
+			"then remove the variable from the deployment")
+	}
 }
