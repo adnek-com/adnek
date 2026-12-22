@@ -48,7 +48,7 @@ export type BuilderTarget =
 type Row = FunnelStep & { uid: number }
 let uid = 0
 /** A fresh key for a step row (stable across moves). */
-export const nextUid = () => ++uid
+const nextUid = () => ++uid
 const rows = (steps: FunnelStep[]): Row[] =>
   steps.map((s) => ({ ...s, label: s.label ?? '', uid: nextUid() }))
 const blank = (): FunnelStep => ({ type: 'path_equals', value: '', label: '' })
@@ -89,7 +89,7 @@ export function FunnelSheet({
  * The ordered step cards of a builder: number badge, `head` (the step's main select), ↑ ↓ ✕, then `body`; Alt+↑/↓
  * moves a step, every move and removal is announced and focus follows the row. Add step appends `newStep(last)`.
  */
-export function StepRows<T extends { uid: number }>({
+function StepRows<T extends { uid: number }>({
   steps,
   onChange,
   newStep,
@@ -239,7 +239,7 @@ export function StepRows<T extends { uid: number }>({
  * The builders' footer: "⌘S saves", Cancel and the save button; inline "Discard changes?" while closing dirty and
  * inline "Delete {name}?" while deleting.
  */
-export function BuilderFooter({
+function BuilderFooter({
   shell,
   deleting,
   saveLabel,
@@ -728,7 +728,7 @@ function StepConditions({
 
 /** Top pages and custom events of the last 30 days for the value autocomplete (native datalist). */
 
-export function useValueOptions(site: Site) {
+function useValueOptions(site: Site) {
   const tz = site.timezone || 'UTC'
   const period = periods(30, ymd(new Date(), tz)).current
   const base = { site_ids: [site.id], timezone: tz, ...period, limit: 50 }
