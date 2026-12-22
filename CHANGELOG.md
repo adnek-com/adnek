@@ -7,6 +7,72 @@ breaking changes; they are listed under **Changed** or **Removed** with what to 
 
 ## [Unreleased]
 
+### Security
+
+- Refunds need an ingest token: a refund without one gets 400 on `/api/event` and `POST /api/v1/ingest/events` (also
+  with a publishable key), and no order is ever refunded beyond its unrefunded revenue.
+- Brute-force limits for sign-in, second factor, step-up, password reset and invitations count each attempt before
+  checking it, so parallel requests cannot pass them together.
+- Tokens limited to some websites and apps (`site_ids`) can no longer change anything organization-wide (403
+  `site_restricted`): members, invitations, settings, channels, all-sites segments, dashboards and calculated metrics.
+- The organization's raw data export (`PUT`/`DELETE /api/v1/orgs/{id}/data-export`) needs a browser session with a
+  fresh sign-in.
+- MCP: `max_range_days` also bounds calls without `to`, `get_visit` and the compare period of `run_funnel`;
+  `subscriptions/listen` checks its quota before authorizing URIs and counts as a call.
+- Transitions apply the visitor-data rules to their filters like every other report (a `user_id` filter needs
+  `visits:read` and is audited).
+- Single sign-on links an existing account by email only when it has no second factor of its own and no other
+  organization, or when that account is signed in; otherwise the sign-in asks to link from Account.
+- Removing the last passkey or authenticator app lowers the sessions' assurance level at once; invitations of a
+  disabled member can no longer be accepted; IdP-asserted MFA carries into OAuth grants.
+- `POST /api/optin` needs `?site=` and an `Origin` of one of the site's hosts, so another website cannot clear a
+  visitor's opt-out. `/matomo.php` and `/piwik.php` honour the opt-out cookie.
+- URL rules whose regular expression compiles too large are refused.
+- Public dashboard links exist only on dashboards shared with the organization and stop working when their creator
+  loses access; addresses in notification recipients and the delivery log are masked without `members:read` or
+  `alerts:write`.
+- The realtime stream re-checks access before every update.
+- Encrypted settings are bound to their owner and column (`adnek secrets rotate` re-seals older values).
+- The embedded NATS opens no network port; `/healthz` on tracking hosts reveals the instance only to a signed check;
+  setup links live 24 hours and older ones are deleted.
+- Recording uploads are rate-limited per client, and playback decompresses at most 128 MB per recording.
+
+### Changed
+
+- Invalid queries answer **422** on every endpoint (query and report endpoints used to answer 400).
+- `ADNEK_DB_READER_PASSWORD` is required in the production compose, Dokploy and the k3s/hardened ClickHouse
+  manifests; it no longer falls back to the main database password. Add it before upgrading (see the deploy docs).
+- ClickHouse migration 00046 drops the `sessions` compatibility table (renamed to `visits` in 0.0.2); SQL row
+  policies on `adnek.sessions` can be removed.
+- Google Play store notifications need the endpoint's service account; endpoints without one refuse notifications
+  until it is set.
+- `ADNEK_EXPORT_ALLOWED_ENDPOINTS` (hosts) replaces `ADNEK_EXPORT_PRIVATE_ENDPOINTS`, which still works but is
+  deprecated.
+- Changing a service account's role or granting it visitor data needs a session with a fresh sign-in.
+- Third-party images in the production deploy files are pinned by digest; releases are built only from tags on
+  `main` and wait for the `release` environment's approval.
+- MCP: rate limits answer 429 and network refusals 403 (both were 401); JSON-RPC batches are refused; non-tool errors
+  carry JSON-RPC codes; tool calls have a 3-minute deadline.
+- adnek.js grows to a 3744 B budget for the site id on opt-in/opt-out requests.
+
+### Fixed
+
+- A panic in ingestion, a background job or an MCP tool no longer stops the process; after an outage the queue
+  retries redelivered events in groups and stops on shutdown; dead letters stop replaying after three tries
+  (`adnek dead-letters --show/--purge`).
+- Groups in public dashboards, transitions, PDFs, alerts and scheduled reports show their members' data instead of
+  zeros.
+- Per-visit dimensions in visit filters and funnel breakdowns are refused with a clear error instead of failing.
+- GDPR erasure also clears rollups; the GDPR export reads only the subject's time range; retention deletes every
+  table of a site.
+- One tenant's slow webhook no longer delays notifications for everyone; email subjects and report names cannot
+  inject headers; CSV numbers are plain decimals.
+- Session recordings no longer store query strings.
+- Web: unsaved SSO settings survive a refresh of the same pane; dashboard edits are saved when you navigate away;
+  Retry works for the realtime stream; dialogs return focus to their opener; a new release reloads stale pages once;
+  confirmation before rotating a channel secret; faster first load (shell data prefetched, charts out of the
+  sidebar bundle).
+
 ## [0.0.2] - 2026-12-16
 
 **Highlights**
