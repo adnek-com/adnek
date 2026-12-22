@@ -63,6 +63,7 @@ var readParity = map[string]string{
 	"GET /api/v1/sites/{id}/drops":                    "verify_install",
 	"GET /api/v1/orgs/{org_id}/members":               "list_members",      // masked email addresses; off unless the MCP ceiling has members:read
 	"GET /api/v1/orgs/{org_id}/audit-events":          "list_audit_events", // without addresses; off unless the MCP ceiling has audit:read
+	"GET /api/v1/orgs/{org_id}/audit-events/export":   "list_audit_events", // the same events as a CSV download
 	// Writes the SPA sends with a read permission (private objects need only stats:read): the config tools.
 	"POST /api/v1/segments":              "save_segment",
 	"PATCH /api/v1/segments/{id}":        "save_segment",
@@ -95,6 +96,7 @@ var readExcluded = map[string]string{
 	"GET /api/v1/me/tokens":                                   "credentials: personal tokens",
 	"GET /api/v1/roles":                                       "IAM: role definitions",
 	"GET /api/v1/instance/audit-events":                       "instance administration",
+	"GET /api/v1/instance/audit-events/export":                "instance administration",
 	"GET /api/v1/instance/orgs":                               "instance administration",
 	"GET /api/v1/orgs/{org_id}":                               "organization settings and privacy policy (cross-site visitors)",
 	"GET /api/v1/orgs/{org_id}/data-export":                   "raw export settings with bucket credentials",
