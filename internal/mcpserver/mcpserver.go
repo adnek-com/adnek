@@ -178,6 +178,12 @@ var ErrAgentUnsupervised = errors.New("agent_unsupervised: this agent is suspend
 // scopeGate answers it with 403 agent_unsupervised and audits the refusal.
 const suspendedKey = "adnek.suspended"
 
+// refusedKey marks the TokenInfo of a request refused before its token was looked at: an address over the failed-token
+// limit (*iam.RateLimitError) or an agent's token from outside its networks (iam.ErrNetworkNotAllowed). scopeGate
+// answers 429 with Retry-After or 403, as REST does, rather than 401 invalid_token, which clients take for a revoked
+// token.
+const refusedKey = "adnek.refused"
+
 // maxRows caps a page of query results for MCP clients (§7.8: compact results); next_cursor pages on, up to
 // maxPagedRows rows of one query (the REST limit).
 const (
@@ -325,6 +331,17 @@ func scopeGate(c Challenger, resource string, t tools, next http.Handler) http.H
 			if sp, ok := ti.Extra[suspendedKey].(authz.Principal); ok {
 				t.auditRefused(withClient(r.Context(), ti), sp, reasonUnsupervised)
 				http.Error(w, ErrAgentUnsupervised.Error(), http.StatusForbidden)
+				return
+			}
+			if err, ok := ti.Extra[refusedKey].(error); ok {
+				var rl *iam.RateLimitError
+				if errors.As(err, &rl) {
+					w.Header().Set("Retry-After", strconv.Itoa(max(int(rl.RetryAfter.Round(time.Second)/time.Second), 1)))
+					http.Error(w, "rate_limited: too many attempts; try again later", http.StatusTooManyRequests)
+					return
+				}
+				http.Error(w, "network_not_allowed: this agent's token is not allowed from this network; see the agent's allowed networks under Settings › AI access",
+					http.StatusForbidden)
 				return
 			}
 		}
@@ -513,7 +530,9 @@ func verifier(a *auth.Authenticator, readonly bool) mcpauth.TokenVerifier {
 		case errors.Is(err, iam.ErrAgentUnsupervised): // a valid token of a suspended agent, no guess (not counted as one)
 			p.Via = authz.ViaMCP // the agent's identity only (iam), for scopeGate's audit entry; never a principal of a call
 			return &mcpauth.TokenInfo{Extra: map[string]any{suspendedKey: principalWithRequest(r.Context(), p), clientKey: a.Client(r)}}, nil
-		case errors.Is(err, mcpauth.ErrInvalidToken), errors.Is(err, iam.ErrUnauthenticated), errors.Is(err, auth.ErrNoCredential), errors.As(err, &rl):
+		case errors.Is(err, iam.ErrNetworkNotAllowed), errors.As(err, &rl): // before the token: scopeGate answers 403 or 429
+			return &mcpauth.TokenInfo{Extra: map[string]any{refusedKey: err}}, nil
+		case errors.Is(err, mcpauth.ErrInvalidToken), errors.Is(err, iam.ErrUnauthenticated), errors.Is(err, auth.ErrNoCredential):
 			return nil, mcpauth.ErrInvalidToken
 		case err != nil:
 			slog.ErrorContext(ctx, "token lookup failed", "err", err)
