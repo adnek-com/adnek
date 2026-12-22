@@ -1,11 +1,15 @@
 package auth
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
+	"strings"
+	"sync"
 	"testing"
 
 	"github.com/adnek-com/adnek/internal/authz"
@@ -191,5 +195,28 @@ func TestRequestHost(t *testing.T) {
 		if got := RequestHost(r, trusted); got != tc.want {
 			t.Errorf("%+v: %q, want %q", tc, got, tc.want)
 		}
+	}
+}
+
+// EDGE-4: a proxy in front that is not in ADNEK_TRUSTED_PROXIES is reported once (all clients share its address).
+func TestUntrustedProxyWarning(t *testing.T) {
+	var buf bytes.Buffer
+	old := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&buf, nil)))
+	t.Cleanup(func() { slog.SetDefault(old) })
+	warnUntrustedProxy = sync.Once{}
+	for _, remote := range []string{"203.0.113.9:1", "172.18.0.2:1", "172.18.0.2:1"} {
+		r := httptest.NewRequest(http.MethodGet, "/", nil)
+		r.RemoteAddr = remote
+		r.Header.Set("X-Forwarded-For", "198.51.100.7")
+		if got := ClientIP(r, nil); got.String() != remote[:len(remote)-2] {
+			t.Errorf("ClientIP = %s", got)
+		}
+	}
+	if n := strings.Count(buf.String(), "ADNEK_TRUSTED_PROXIES"); n != 1 {
+		t.Errorf("%d warnings, want 1: %s", n, buf.String())
+	}
+	if strings.Contains(buf.String(), "198.51.100.7") || strings.Contains(buf.String(), "172.18.0.2") {
+		t.Error("the warning logs an address")
 	}
 }

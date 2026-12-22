@@ -69,7 +69,7 @@ Every variable the server reads, grouped by topic. The source is
 
 | Variable | Default | Description |
 |---|---|---|
-| `ADNEK_TRUSTED_PROXIES` | – | Comma list of CIDRs whose `X-Forwarded-For` (client address) and `X-Forwarded-Host` (host separation) adnek trusts. Empty: the headers are ignored. List only your own proxies. |
+| `ADNEK_TRUSTED_PROXIES` | – | Comma list of CIDRs whose `X-Forwarded-For` (client address) and `X-Forwarded-Host` (host separation) adnek trusts. Empty: the headers are ignored, and behind a proxy every client then shares its address (one client's failed sign-ins rate-limit everyone); adnek logs a warning once when a private or loopback peer sends `X-Forwarded-For` while the list is empty. Of `X-Forwarded-Host` adnek uses the last value. List only your own proxies. |
 | `ADNEK_ADMIN_HOSTS` | – | Extra host names that serve the full surface (UI, API, MCP, OAuth) besides the host of `ADNEK_BASE_URL`, for example `localhost` or an internal name. Tracking hosts of websites and apps serve only the collector paths ([multi-domain tracking](tracking/multi-domain.md)). |
 | `ADNEK_STRICT_HOSTS` | `false` | `true`: 404 for every request whose host is neither an admin host nor a configured tracking host. `/healthz` and `/readyz` still answer on IP addresses and `localhost`, for probes. `false` keeps single-host installs reachable under any name. |
 | `ADNEK_PUBLIC_IPS` | – | The instance's public IPv4 and IPv6 addresses. Settings shows them as the A/AAAA target of a tracking host, and its check verifies them. Empty: Settings explains how to find them. |
