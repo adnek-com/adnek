@@ -363,6 +363,7 @@ var deErrors = map[string]string{ //nolint:gosec // G101 false positive: German 
 	"duplicate dimension %q":                                                                        "Doppelte Dimension %q",
 	"duplicate metric %q":                                                                           "Doppelte Metrik %q",
 	"enter a name":                                                                                  "Einen Namen eingeben",
+	"the name must be one line":                                                                     "Der Name muss einzeilig sein",
 	"enter a title":                                                                                 "Einen Titel eingeben",
 	"enter the client ID from your identity provider":                                               "Die Client-ID des Identity Providers eingeben",
 	"enter the client secret from your identity provider":                                           "Das Client-Secret des Identity Providers eingeben",

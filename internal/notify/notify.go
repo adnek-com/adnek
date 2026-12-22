@@ -410,6 +410,9 @@ func ValidateReport(cat *semantic.Catalog, r ReportFields) error {
 	if strings.TrimSpace(r.Name) == "" {
 		return invalid("enter a name")
 	}
+	if strings.ContainsAny(r.Name, "\r\n") { // it is the e-mail subject
+		return invalid("the name must be one line")
+	}
 	if len(r.SiteIDs) == 0 || len(r.SiteIDs) > maxSites {
 		return invalid("choose 1 to %d sites", maxSites)
 	}

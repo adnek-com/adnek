@@ -53,7 +53,9 @@ func (s *Service) sendEmail(ctx context.Context, d Delivery) error {
 	if d.ReportID != nil {
 		kind = "report"
 	}
-	msg := mail.Message{Kind: kind, To: d.Target, Subject: m.Subject, Body: m.Text, HTML: m.HTML}
+	// Report, site and goal names end up in the subject; a line break there would make the mail undeliverable.
+	subject := strings.NewReplacer("\r", " ", "\n", " ").Replace(m.Subject)
+	msg := mail.Message{Kind: kind, To: d.Target, Subject: subject, Body: m.Text, HTML: m.HTML}
 	for _, a := range m.Attachments {
 		ct := "text/csv; charset=utf-8"
 		if strings.HasSuffix(a.Name, ".pdf") {
@@ -61,7 +63,11 @@ func (s *Service) sendEmail(ctx context.Context, d Delivery) error {
 		}
 		msg.Attachments = append(msg.Attachments, mail.Attachment{Name: a.Name, ContentType: ct, Data: a.Data})
 	}
-	return s.Mail.Send(ctx, msg)
+	err := s.Mail.Send(ctx, msg)
+	if errors.Is(err, mail.ErrHeaderInjection) {
+		return errPermanent{err}
+	}
+	return err
 }
 
 // post sends a channel delivery through the SSRF-guarded client. Webhooks are signed per attempt:
