@@ -452,6 +452,9 @@ func (t tools) makeExport(ctx context.Context, p authz.Principal, in ExportInput
 			}
 			r.Filters = append(r.Filters, seg...)
 		}
+		if _, _, err := t.expand(ctx, p, list[:1]); err != nil { // a group: stats:read on every member, as in query
+			return nil, f, err
+		}
 		svc := *t.o.Reports // a copy that runs every query with p's restrictions
 		svc.Runner = restrictedRunner{t.o.Engine, p}
 		pdf, err := svc.SitePDF(ctx, list[0], r, "en")

@@ -192,7 +192,9 @@ visitors setting. *Add website* asks "Part of a larger website?"; answering yes 
 A **group** is a saved set of websites and apps of one organization, reported together: **New group…** in the
 switcher, or `POST /api/v1/sites` with `{"kind": "group", "name": "…", "site_ids": [1, 2, 3]}`. Every report works on a
 group; it is never tracked itself (no snippet). Reading a group needs read access to every member, so it never shows
-partial numbers. **All websites and apps** is the automatic group of everything in the organization, for people who
+partial numbers. The same holds for its PDFs, alerts and scheduled reports: they show the members' numbers, creating
+them needs read access to every member, and a recipient who cannot read every member gets no e-mail (the delivery
+log says why). **All websites and apps** is the automatic group of everything in the organization, for people who
 can read every website and app, once the organization has two of them (for everyone else it lists them one by one);
 it cannot be renamed, given members or deleted.
 

@@ -287,6 +287,11 @@ type SiteSource interface {
 	SitesByIDs(ctx context.Context, ids []uint32) ([]sites.Site, error)
 }
 
+// GroupSource resolves the groups among ids to their member sites (Postgres).
+type GroupSource interface {
+	GroupsByIDs(ctx context.Context, ids []uint32) (map[uint32][]uint32, error)
+}
+
 // UserSource loads recipients and their grants (iam.Store).
 type UserSource interface {
 	UserByID(ctx context.Context, id int64) (iam.User, error)

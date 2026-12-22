@@ -442,8 +442,14 @@ func (s *Service) renderReport(ctx context.Context, r Report, period Window, loc
 }
 
 func (s *Service) section(ctx context.Context, l labels, site sites.Site, sec Section, filters []semantic.Filter, tz, f, t, pf, pt string) sectionView {
-	q := semantic.Query{SiteIDs: []uint32{site.ID}, From: f, To: t, Timezone: tz, Metrics: sec.Metrics, Filters: filters}
-	sc := scope(site.OrgID, site.ID)
+	ids, idsErr := s.members(ctx, site)
+	q := semantic.Query{SiteIDs: ids, From: f, To: t, Timezone: tz, Metrics: sec.Metrics, Filters: filters}
+	run := func(q semantic.Query) (*semantic.Result, error) {
+		if idsErr != nil {
+			return nil, idsErr
+		}
+		return s.Runner.Run(ctx, scope(site.OrgID, ids...), q)
+	}
 	var v sectionView
 	if sec.Kind == "top" {
 		v.Title = sec.Title
@@ -460,7 +466,7 @@ func (s *Service) section(ctx context.Context, l labels, site sites.Site, sec Se
 		}
 		q.Dimensions, q.Limit, q.Totals = []string{sec.Dimension}, limit, true
 		q.Sort = []semantic.Sort{{Field: sec.Metrics[0], Desc: true}}
-		res, err := s.Runner.Run(ctx, sc, q)
+		res, err := run(q)
 		if err != nil {
 			v.Error = errText(l.lang, err)
 			return v
@@ -502,14 +508,14 @@ func (s *Service) section(ctx context.Context, l labels, site sites.Site, sec Se
 	if v.Title == "" {
 		v.Title = l.t("Key figures")
 	}
-	cur, err := s.Runner.Run(ctx, sc, q)
+	cur, err := run(q)
 	if err == nil && len(cur.Rows) != 1 {
 		err = fmt.Errorf("unexpected result")
 	}
 	var prev *semantic.Result
 	if err == nil {
 		q.From, q.To = pf, pt
-		prev, err = s.Runner.Run(ctx, sc, q)
+		prev, err = run(q)
 	}
 	if err != nil {
 		v.Error = errText(l.lang, err)

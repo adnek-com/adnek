@@ -8,14 +8,19 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/danielgtaylor/huma/v2/humatest"
 
+	"github.com/adnek-com/adnek/internal/auth"
+	"github.com/adnek-com/adnek/internal/authz"
 	"github.com/adnek-com/adnek/internal/iam"
 	"github.com/adnek-com/adnek/internal/notify"
 	"github.com/adnek-com/adnek/internal/semantic"
+	"github.com/adnek-com/adnek/internal/sites"
 )
 
 // tableEngine answers every query with a page table (a formula-looking label included).
@@ -239,5 +244,39 @@ func TestSitePDFEndpoint(t *testing.T) {
 	}
 	if resp := api.Post("/api/v1/sites/1/report.pdf", bearer("vic"), merge(body, "to", "2026-10-01")); resp.Code != http.StatusUnprocessableEntity {
 		t.Fatalf("reversed range = %d", resp.Code)
+	}
+}
+
+// groupStore knows group 5 with the members 1 and 3; the rest of the report store is unused.
+type groupStore struct{ ReportStore }
+
+func (groupStore) GroupsByIDs(_ context.Context, ids []uint32) (map[uint32][]uint32, error) {
+	if slices.Contains(ids, 5) {
+		return map[uint32][]uint32{5: {1, 3}}, nil
+	}
+	return nil, nil
+}
+
+// A group's PDF shows its members' numbers: like querying the group, it needs stats:read on every member.
+func TestGroupPDFNeedsMembers(t *testing.T) {
+	ss := fakeSites{1: append(slices.Clone(testSites[1]), sites.Site{ID: 5, OrgID: 1, Name: "Shops", Kind: sites.KindGroup, Timezone: "UTC"})}
+	svc := &notify.Service{Runner: &tableEngine{}, Catalog: semantic.DefaultCatalog(), Sites: ss, Groups: groupStore{}}
+	api := humatest.Wrap(t, Register(http.NewServeMux(), Options{Sites: ss, Auth: segmentUsers(), Version: "test", Notify: svc,
+		CustomReports: groupStore{}}))
+	body := map[string]any{"title": "Shops", "from": "2026-11-01", "to": "2026-11-30",
+		"blocks": []map[string]any{{"kind": "top", "metrics": []string{"visitors"}, "dimension": "page"}}}
+	if resp := api.Post("/api/v1/sites/5/report.pdf", bearer("vic"), body); resp.Code != http.StatusOK {
+		t.Errorf("viewer of every member = %d %.200s", resp.Code, resp.Body)
+	}
+	// sam reads site 3 and the group, not site 1.
+	sam := auth.New(principalsFunc(func(tok string) (authz.Principal, bool) {
+		return authz.Principal{Kind: authz.KindUser, UserID: 4, OrgID: 1, AAL: 2, AuthTime: time.Now(),
+			Cred: authz.Credential{Type: authz.CredPersonalToken, ID: 4}, Grants: authz.Grants{
+				Orgs:  map[uint32]authz.Membership{1: {Role: authz.RoleMember}},
+				Sites: map[uint32]authz.SiteGrant{3: {OrgID: 1, Role: authz.SiteRoleViewer}, 5: {OrgID: 1, Role: authz.SiteRoleViewer}}}}, tok == "sam"
+	}), nil)
+	api = humatest.Wrap(t, Register(http.NewServeMux(), Options{Sites: ss, Auth: sam, Version: "test", Notify: svc, CustomReports: groupStore{}}))
+	if resp := api.Post("/api/v1/sites/5/report.pdf", bearer("sam"), body); resp.Code != http.StatusForbidden {
+		t.Errorf("member 1 unreadable = %d %.200s", resp.Code, resp.Body)
 	}
 }

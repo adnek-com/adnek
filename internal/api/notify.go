@@ -413,7 +413,7 @@ func registerAlerts(api huma.API, h *handlers) {
 		b := in.Body
 		a := notify.Alert{OrgID: s.OrgID, SiteID: s.ID, Name: strings.TrimSpace(b.Name), AlertRule: b.AlertRule,
 			Channels: b.Channels, Enabled: b.Enabled == nil || *b.Enabled, State: notify.StateOK, CreatedBy: p.UserID}
-		if err := h.checkAlert(ctx, n, a); err != nil {
+		if err := h.checkAlert(ctx, n, a, s); err != nil {
 			return nil, err
 		}
 		if a, err = n.Store.CreateAlert(ctx, a); err != nil {
@@ -429,7 +429,7 @@ func registerAlerts(api huma.API, h *handlers) {
 		Summary: "Change, pause or resume an alert", Description: "Omitted fields stay. Changing the rule resets the alert to normal. " + alertsDescription,
 		Tags: []string{"notifications"},
 	}, string(authz.AlertsWrite), false), func(ctx context.Context, in *AlertPatchInput) (*AlertOutput, error) {
-		n, a, _, err := h.alert(ctx, in.AlertInput, authz.AlertsWrite)
+		n, a, s, err := h.alert(ctx, in.AlertInput, authz.AlertsWrite)
 		if err != nil {
 			return nil, err
 		}
@@ -449,7 +449,7 @@ func registerAlerts(api huma.API, h *handlers) {
 		if a.AlertRule != rule {
 			a.State, a.LastValue, a.LastPeriod = notify.StateOK, nil, nil
 		}
-		if err := h.checkAlert(ctx, n, a); err != nil {
+		if err := h.checkAlert(ctx, n, a, s); err != nil {
 			return nil, err
 		}
 		if a, err = n.Store.UpdateAlert(ctx, a); err != nil {
@@ -926,12 +926,42 @@ func (h *handlers) reportAccess(ctx context.Context, r notify.Report, perm authz
 			}
 			return err
 		}
+		if err := h.groupReadable(ctx, s); err != nil {
+			return err
+		}
 	}
 	return nil
 }
 
-// checkAlert validates an alert's rule and targets: members of the org, channels of the org.
-func (h *handlers) checkAlert(ctx context.Context, n *notify.Service, a notify.Alert) error {
+// groupReadable requires stats:read on every member of a group, as querying the group does: its alerts, scheduled
+// reports and PDFs show the members' numbers. Websites and apps pass.
+func (h *handlers) groupReadable(ctx context.Context, s sites.Site) error {
+	if s.Kind != sites.KindGroup || h.o.CustomReports == nil {
+		return nil
+	}
+	p, err := principal(ctx)
+	if err != nil {
+		return err
+	}
+	_, _, err = sites.ExpandGroups(ctx, h.o.CustomReports, h.o.Sites, []sites.Site{s}, func(m sites.Site) bool {
+		return authz.Decide(p, authz.StatsRead, authz.Site(m.OrgID, m.ID, m.VisitorLogEnabled)).Allowed()
+	})
+	switch {
+	case errors.Is(err, sites.ErrGroupMemberDenied):
+		return problem(http.StatusForbidden, authz.ReasonRole, err.Error())
+	case err != nil:
+		slog.ErrorContext(ctx, "expand groups", "err", err)
+		return huma.Error500InternalServerError("could not check site access")
+	}
+	return nil
+}
+
+// checkAlert validates an alert's rule and targets (members of the org, channels of the org) and, on a group, that
+// the caller may read its members.
+func (h *handlers) checkAlert(ctx context.Context, n *notify.Service, a notify.Alert, site sites.Site) error {
+	if err := h.groupReadable(ctx, site); err != nil {
+		return err
+	}
 	if a.Name == "" {
 		return huma.Error422UnprocessableEntity("enter a name")
 	}

@@ -210,9 +210,13 @@ func (s *Service) trend(ctx context.Context, l labels, site sites.Site, metric s
 	case n > 92:
 		kind = PeriodWeek
 	}
+	ids, err := s.members(ctx, site)
+	if err != nil {
+		return nil, err
+	}
 	series := func(w Window) ([]Window, []float64, error) {
 		f, t := days(w.Start, w.End, loc)
-		res, err := s.Runner.Run(ctx, scope(site.OrgID, site.ID), semantic.Query{SiteIDs: []uint32{site.ID}, From: f, To: t,
+		res, err := s.Runner.Run(ctx, scope(site.OrgID, ids...), semantic.Query{SiteIDs: ids, From: f, To: t,
 			Timezone: loc.String(), Metrics: []string{metric}, Interval: kind, Filters: filters, Limit: 10000})
 		if err != nil {
 			return nil, nil, err

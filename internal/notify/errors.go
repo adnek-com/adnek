@@ -1,6 +1,7 @@
 package notify
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -45,15 +46,24 @@ func (s *Service) newGroups(ctx context.Context, site sites.Site, cur Window) (f
 	if s.ErrorGroups == nil {
 		return 0, verdict{}, errors.New("error groups are not available")
 	}
-	all, err := s.ErrorGroups(ctx, site.OrgID, site.ID, semantic.ErrorGroupQuery{From: cur.Start, To: cur.End, State: "all", Limit: 1000})
+	ids, err := s.members(ctx, site) // a group (of sites): its members' error groups
 	if err != nil {
 		return 0, verdict{}, err
 	}
 	var gs []semantic.ErrorGroup
-	for _, g := range all {
-		if alerting(g) {
-			gs = append(gs, g)
+	for _, id := range ids {
+		all, err := s.ErrorGroups(ctx, site.OrgID, id, semantic.ErrorGroupQuery{From: cur.Start, To: cur.End, State: "all", Limit: 1000})
+		if err != nil {
+			return 0, verdict{}, err
 		}
+		for _, g := range all {
+			if alerting(g) {
+				gs = append(gs, g)
+			}
+		}
+	}
+	if len(ids) > 1 {
+		slices.SortStableFunc(gs, func(a, b semantic.ErrorGroup) int { return cmp.Compare(b.Events, a.Events) })
 	}
 	return float64(len(gs)), verdict{holds: len(gs) > 0, groups: gs}, nil
 }

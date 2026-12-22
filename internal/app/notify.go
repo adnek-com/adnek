@@ -23,7 +23,7 @@ func newNotifier(cfg config.Config, pg *postgres.DB, runner notify.Runner, activ
 	cat *semantic.Catalog, sender mail.Sender, log *slog.Logger,
 ) (*notify.Service, error) {
 	s := &notify.Service{
-		Store: pg, Events: pg, Sites: pg, Users: pg, Goals: pg, Orgs: pg, Runner: runner, Catalog: cat, Mail: sender,
+		Store: pg, Events: pg, Sites: pg, Groups: pg, Users: pg, Goals: pg, Orgs: pg, Runner: runner, Catalog: cat, Mail: sender,
 		Activity: sites.NewActivityCache(activity, time.Minute).Activity, // tracking_stopped, unusual baselines
 		HTTP:     egress.NewClient(10*time.Second, egress.PublicIP, nil),
 		BaseURL:  cfg.BaseURL, Log: log, WebhookMaxPerHour: cfg.WebhookMaxPerHour,

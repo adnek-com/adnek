@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"slices"
 	"testing"
 	"time"
 
@@ -98,5 +99,58 @@ func TestReportPDFAttachment(t *testing.T) {
 	}
 	if len(m.Attachments) != 1 || m.Attachments[0].Name != "weekly.pdf" || !bytes.HasPrefix(m.Attachments[0].Data, []byte("%PDF-")) {
 		t.Fatalf("attachments %+v", m.Attachments)
+	}
+}
+
+// groupSites knows group 9 with the members 1 and 2.
+type groupSites struct{}
+
+func (groupSites) GroupsByIDs(_ context.Context, ids []uint32) (map[uint32][]uint32, error) {
+	if slices.Contains(ids, 9) {
+		return map[uint32][]uint32{9: {1, 2}}, nil
+	}
+	return nil, nil
+}
+
+func (groupSites) SitesByIDs(_ context.Context, ids []uint32) ([]sites.Site, error) {
+	var out []sites.Site
+	for _, id := range ids {
+		out = append(out, sites.Site{ID: id, OrgID: 1, Timezone: "UTC"})
+	}
+	return out, nil
+}
+
+// scopeRunner records the sites of every scope.
+type scopeRunner struct {
+	fakeRunner
+	scopes [][]uint32
+}
+
+func (r *scopeRunner) Run(ctx context.Context, s semantic.Scope, q semantic.Query) (*semantic.Result, error) {
+	r.scopes = append(r.scopes, s.SiteIDs)
+	return r.fakeRunner.Run(ctx, s, q)
+}
+
+// A group has no events of its own: PDFs and alerts query its members, as REST does (not zeros for the group id).
+func TestGroupQueriesMembers(t *testing.T) {
+	r := &scopeRunner{}
+	s := &Service{Runner: r, Groups: groupSites{}, Sites: groupSites{}, Catalog: semantic.DefaultCatalog()}
+	group := sites.Site{ID: 9, OrgID: 1, Name: "All", Kind: sites.KindGroup, Timezone: "UTC"}
+	req := PDFRequest{Title: "Group", From: "2026-11-01", To: "2026-11-30", Blocks: []PDFBlock{{Kind: "kpis", Metrics: []string{"visitors"}},
+		{Kind: "chart", Metrics: []string{"visitors"}}, {Kind: "top", Metrics: []string{"visitors"}, Dimension: "page"}}}
+	if _, err := s.SitePDF(t.Context(), group, req, ""); err != nil {
+		t.Fatal(err)
+	}
+	from := time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC)
+	if _, _, err := s.series(t.Context(), group, AlertRule{Metric: "visitors", Period: PeriodDay}, from, from.AddDate(0, 0, 7), time.UTC); err != nil {
+		t.Fatal(err)
+	}
+	if len(r.qs) != 6 {
+		t.Fatalf("%d queries", len(r.qs))
+	}
+	for i, q := range r.qs {
+		if !slices.Equal(q.SiteIDs, []uint32{1, 2}) || !slices.Equal(r.scopes[i], []uint32{1, 2}) {
+			t.Errorf("query %d: sites %v, scope %v; want the members 1 and 2", i, q.SiteIDs, r.scopes[i])
+		}
 	}
 }

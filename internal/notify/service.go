@@ -27,6 +27,7 @@ type Service struct {
 	// WebhookMaxPerHour caps error_group webhook deliveries like EventHook.MaxPerHour (0: no cap).
 	WebhookMaxPerHour int
 	Sites             SiteSource
+	Groups            GroupSource // nil: groups are queried as plain sites (and have no numbers)
 	Users             UserSource
 	Goals             GoalSource // nil: goal metrics are named "Goal <id>"
 	Orgs              NameSource // nil: messages carry no org name
@@ -190,6 +191,9 @@ func (s *Service) recipient(ctx context.Context, orgID uint32, userID int64, sit
 	}
 	p := authz.Principal{Kind: authz.KindUser, UserID: userID, AAL: 2, Grants: g, Policies: pols}
 	list, err := s.Sites.SitesByIDs(ctx, siteIDs)
+	if err == nil {
+		list, err = s.expand(ctx, list...) // a group's numbers are its members': stats:read on each
+	}
 	if err != nil {
 		return u.Email, lang, err
 	}
