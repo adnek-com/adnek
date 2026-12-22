@@ -110,8 +110,10 @@ func (t tools) getDigest(ctx context.Context, req *mcp.CallToolRequest, in Diges
 	if len(ids) > maxDigestSites {
 		ids, out.Truncated = ids[:maxDigestSites], true
 	}
-	if _, _, err := t.sites(ctx, req, authz.StatsRead, ids...); err != nil {
-		return nil, DigestOutput{}, err
+	if len(ids) > 0 { // none: an org without readable sites gets an empty digest
+		if _, _, err := t.sites(ctx, req, authz.StatsRead, ids...); err != nil {
+			return nil, DigestOutput{}, err
+		}
 	}
 	out.Sites = make([]DigestSite, len(ids))
 	errs := make([]error, len(ids))
