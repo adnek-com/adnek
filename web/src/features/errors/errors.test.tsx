@@ -7,6 +7,8 @@ import { alertErrors, kindOf, ruleText } from '@/features/notify/notify-api'
 import { api } from '@/lib/api/client'
 import { errorMetricLabel } from '@/lib/features'
 import { initI18n, t } from '@/lib/i18n'
+import { ErrorGroupPage } from './error-group-page'
+import { ErrorGroupsPage } from './error-groups-page'
 import {
   type ErrorGroup,
   errorMarkdown,
@@ -14,7 +16,6 @@ import {
   stateLabel,
   validateErrorFilters,
 } from './errors-api'
-import { ErrorGroupPage, ErrorGroupsPage } from './errors-report'
 
 // Radix measures with ResizeObserver, which jsdom lacks.
 globalThis.ResizeObserver ??= class {
