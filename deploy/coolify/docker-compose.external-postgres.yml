@@ -152,10 +152,6 @@ services:
                                   <filter>org_id = toUInt32OrZero(getSettingOrDefault('SQL_adnek_org', ''))
                                       AND (getSettingOrDefault('SQL_adnek_sites', '') = '' OR has(arrayMap(x -> toUInt32OrZero(x), splitByChar(',', getSettingOrDefault('SQL_adnek_sites', ''))), site_id))</filter>
                               </visits>
-                              <sessions>
-                                  <filter>org_id = toUInt32OrZero(getSettingOrDefault('SQL_adnek_org', ''))
-                                      AND (getSettingOrDefault('SQL_adnek_sites', '') = '' OR has(arrayMap(x -> toUInt32OrZero(x), splitByChar(',', getSettingOrDefault('SQL_adnek_sites', ''))), site_id))</filter>
-                              </sessions>
                               <!-- The other tables cannot carry a subject: nothing of them with one. -->
                               <app_exception_stacks>
                                   <filter>org_id = toUInt32OrZero(getSettingOrDefault('SQL_adnek_org', ''))
