@@ -199,14 +199,14 @@ address or city:
 | Event | Instead of `goal` and `page` |
 |---|---|
 | `order.created` | `"order": {"id", "revenue", "subtotal", "tax", "shipping", "discount", "items": [{"sku", "name", "category", "price", "quantity"}]}`, in the website's currency |
-| `refund.created` | `"refund": {"order_id", "refund_id", "amount"}` (`refund_id` empty without one; `amount` positive, in the website's currency, the whole order's revenue for a full refund) and the refunded order's `visit`. `occurred_at` is when adnek booked the refund, and `url` opens the order's day, where revenue drops. |
+| `refund.created` | `"refund": {"order_id", "refund_id", "amount"}` (`refund_id` empty without one; `amount` positive, in the website's currency, what was left of the order's revenue for a full refund) and the refunded order's `visit`. `occurred_at` is when adnek booked the refund, and `url` opens the order's day, where revenue drops. |
 | `error_group.*` | `"error_group": {"fingerprint", "type", "message", "source", "events", "first_seen", "first_release", "last_release", "state"}` (type, message and releases are untrusted text) and an empty `visit` |
 
 API: `GET|POST /api/v1/sites/{id}/webhooks`, `PATCH|DELETE …/webhooks/{webhookId}`, `POST …/{webhookId}/test`; delivery
 log `GET /api/v1/orgs/{id}/deliveries?webhook_id=…`.
 
-Do not act on these payloads as facts. Goals, orders and refunds are reported through the public tracking endpoint, so
-anybody can send a made-up order, refund or goal for your website. A valid `adnek-Signature` only proves that adnek sent
+Do not act on these payloads as facts. Goals and orders are reported through the public tracking endpoint, so
+anybody can send a made-up order or goal for your website; refunds need an ingest token. A valid `adnek-Signature` only proves that adnek sent
 the post, not that the order exists or was paid. Never ship goods, grant access or book revenue from an `order.created`
 or `refund.created` webhook; check the order in your shop system first.
 

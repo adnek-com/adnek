@@ -10,10 +10,11 @@ import (
 
 // RefundTargets returns, for refunds of a site, the stored orders with the given ids (the first one per id, with every
 // field a refund row copies: time, visit, visitor and the visit-level columns) and the refund ids already stored per
-// order (ingest/refunds.go). The bloom filter index on order_id (migration 00005) skips the granules without them.
+// order with the amount each refunded in the site currency (ingest/refunds.go). The bloom filter index on order_id
+// (migration 00005) skips the granules without them.
 // A new visit-level column of events must be read here too, or refund rows leave it empty.
-func (db *DB) RefundTargets(ctx context.Context, orgID, siteID uint32, ids []string) (map[string]event.Event, map[string][]string, error) {
-	orders, refunds := map[string]event.Event{}, map[string][]string{}
+func (db *DB) RefundTargets(ctx context.Context, orgID, siteID uint32, ids []string) (map[string]event.Event, map[string]map[string]float64, error) {
+	orders, refunds := map[string]event.Event{}, map[string]map[string]float64{}
 	if len(ids) == 0 {
 		return orders, refunds, nil
 	}
@@ -48,7 +49,10 @@ func (db *DB) RefundTargets(ctx context.Context, orgID, siteID uint32, ids []str
 			return nil, nil, fmt.Errorf("refund targets: scan: %w", err)
 		}
 		if typ == event.TypeRefund {
-			refunds[id] = append(refunds[id], refundID)
+			if refunds[id] == nil {
+				refunds[id] = map[string]float64{}
+			}
+			refunds[id][refundID] = -ec.Revenue // stored negative
 			continue
 		}
 		if _, seen := orders[id]; !seen {

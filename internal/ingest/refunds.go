@@ -16,19 +16,22 @@ import (
 )
 
 // RefundStore finds the stored orders that refunds refer to (ClickHouse in production): per order id the first
-// stored order row, and the refund ids already booked against it.
+// stored order row, and the refund ids already booked against it with their amounts (positive, site currency).
 type RefundStore interface {
-	RefundTargets(ctx context.Context, orgID, siteID uint32, orderIDs []string) (map[string]event.Event, map[string][]string, error)
+	RefundTargets(ctx context.Context, orgID, siteID uint32, orderIDs []string) (map[string]event.Event, map[string]map[string]float64, error)
 }
 
 var refundsDroppedTotal = promauto.NewCounterVec(prometheus.CounterOpts{
 	Name: "adnek_ingest_refunds_dropped_total",
-	Help: "Refunds not booked by reason: unknown_order (no stored order with the id on the site), duplicate (the refund id was booked), rate (no exchange rate).",
+	Help: "Refunds not booked by reason: unknown_order (no stored order with the id on the site), duplicate (the refund id was booked), refunded (the order is refunded in full), rate (no exchange rate).",
 }, []string{"reason"})
 
 // refundNamespace derives the event id of a refund from its site, order id and refund id, so a re-sent refund that
 // slips past the lookup (sent twice within one batch write) has the same sorting key and collapses on merge.
 var refundNamespace = uuid.MustParse("6b1f9c1e-5d0a-4c55-9f1e-2d7c3a1b8e40")
+
+// halfCent is half the stored money precision (Decimal(18,4)): float sums of refunds within it count as equal.
+const halfCent = 0.00005
 
 // BookRefunds makes the worker book refunds against their stored orders; without it refunds are dropped.
 func (w *Worker) BookRefunds(s RefundStore) *Worker {
@@ -60,6 +63,7 @@ func (w *Worker) refunds(ctx context.Context, batch []event.Raw) ([]event.Raw, [
 	type target struct {
 		order  event.Event
 		booked map[string]bool
+		left   float64 // the order's revenue not refunded yet (site currency)
 	}
 	targets := map[site]map[string]*target{}
 	for k, set := range ids {
@@ -73,8 +77,12 @@ func (w *Worker) refunds(ctx context.Context, batch []event.Raw) ([]event.Raw, [
 		}
 		for id, o := range orders {
 			t := &target{order: o, booked: map[string]bool{}}
-			for _, rid := range refunds[id] {
+			if o.Ecommerce != nil {
+				t.left = o.Ecommerce.Revenue
+			}
+			for rid, amount := range refunds[id] {
 				t.booked[rid] = true
+				t.left -= amount
 			}
 			targets[k][id] = t
 		}
@@ -104,6 +112,17 @@ func (w *Worker) refunds(ctx context.Context, batch []event.Raw) ([]event.Raw, [
 			refundsDroppedTotal.WithLabelValues("rate").Inc()
 			continue
 		}
+		// Never more than the order's revenue not refunded yet: a larger refund (or a whole-order refund after partial
+		// ones) books the rest, a refund of a fully refunded order is dropped.
+		if ec := ev.Ecommerce; -ec.Revenue > t.left+halfCent {
+			if t.left < halfCent {
+				refundsDroppedTotal.WithLabelValues("refunded").Inc()
+				continue
+			}
+			ec.OriginalRevenue *= t.left / -ec.Revenue
+			ec.Revenue = -t.left
+		}
+		t.left += ev.Ecommerce.Revenue
 		t.booked[rid] = true
 		out = append(out, ev)
 	}

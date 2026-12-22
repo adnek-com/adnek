@@ -44,7 +44,7 @@ func (c *Collector) matomoRoutes(mux *http.ServeMux) {
 
 // setMatomoCORS echoes the Origin with credentials allowed: matomo.js posts with XHR withCredentials, and a
 // "*" answer makes the browser report a failure, after which matomo.js resends the hit as a GET image
-// (double count). Safe here: the endpoint reads no cookies and answers no visitor data.
+// (double count). Safe here: the endpoint reads only the opt-out cookie and answers no visitor data.
 func setMatomoCORS(h http.Header, r *http.Request) {
 	h.Add("Vary", "Origin")
 	if o := r.Header.Get("Origin"); o != "" {
@@ -71,14 +71,18 @@ func (c *Collector) handleMatomo(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// A bulk request keeps its valid requests (as Matomo does); a single invalid request is a 400.
+	// A bulk request keeps its valid requests (as Matomo does); a single invalid request is a 400. An opted-out
+	// visitor's requests are answered like tracked ones and dropped (the bot check is per request, on its ua).
+	early := earlyDrop(r, false) // optout.go
 	ps := make([]payload, 0, len(reqs))
 	invalid := 0
 	var firstErr error
 	for _, q := range reqs {
 		p, reason, err := fromMatomo(r, q)
 		if err == nil && reason == "" {
-			err = c.validateOne(r.Context(), &p)
+			if reason = early; reason == "" {
+				err = c.validateOne(r.Context(), &p)
+			}
 		}
 		switch {
 		case err != nil:

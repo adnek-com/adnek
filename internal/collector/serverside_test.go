@@ -308,3 +308,12 @@ func TestTrackerBotHits(t *testing.T) {
 		t.Errorf("bot hit = %+v %+v", ev, ev.Bot)
 	}
 }
+
+// ING-8: a #Fields line that names a field twice must not panic on a short line.
+func TestW3CDuplicateFields(t *testing.T) {
+	lp, _ := newLogParser("cloudfront")
+	lp.parse("#Fields: date time date")
+	if _, res := lp.parse("2026-03-04\t10:00:00"); res != recInvalid {
+		t.Errorf("result %d, want invalid", res)
+	}
+}

@@ -114,3 +114,28 @@ func TestKeepGeoIP(t *testing.T) {
 		t.Errorf("file dated %v (%v), want the first of the month", st.ModTime(), err)
 	}
 }
+
+// ARCH-11/INJ-5: a license key in the download URL never reaches errors or logs, and https never redirects to http.
+func TestGeoIPURLRedacted(t *testing.T) {
+	srv := httptest.NewServer(http.NotFoundHandler())
+	defer srv.Close()
+	out := filepath.Join(t.TempDir(), "db.mmdb")
+	_, err := FetchGeoIP(t.Context(), srv.URL+"/db.mmdb?license_key=s3cret", out, time.Now())
+	if err == nil || strings.Contains(err.Error(), "s3cret") || !strings.Contains(err.Error(), "/db.mmdb") {
+		t.Errorf("error %v, want the URL without its query", err)
+	}
+	_, err = FetchGeoIP(t.Context(), "http://127.0.0.1:1/db.mmdb?license_key=s3cret", out, time.Now()) // connection refused
+	if err == nil || strings.Contains(err.Error(), "s3cret") {
+		t.Errorf("transport error %v leaks the key", err)
+	}
+	if got := redactURL("https://u:p@download.example/db?license_key=k#f"); got != "https://download.example/db" {
+		t.Errorf("redactURL = %q", got)
+	}
+	tls := httptest.NewTLSServer(http.RedirectHandler("http://127.0.0.1:1/db", http.StatusFound))
+	defer tls.Close()
+	geoIPClient.Transport = tls.Client().Transport
+	defer func() { geoIPClient.Transport = nil }()
+	if _, err := FetchGeoIP(t.Context(), tls.URL+"/db", out, time.Now()); err == nil || !strings.Contains(err.Error(), "redirect leaves https") {
+		t.Errorf("https to http redirect: %v", err)
+	}
+}

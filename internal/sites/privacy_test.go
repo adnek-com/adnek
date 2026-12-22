@@ -134,6 +134,7 @@ func TestURLRules(t *testing.T) {
 	}
 	for name, rules := range map[string][]URLRule{
 		"bad regex":        {{Pattern: `/(\d+`}},
+		"too complex":      {{Pattern: `(?:[^/]*.?){1000}`}}, // INJ-1: slow on every tracked URL
 		"empty pattern":    {{Pattern: "  ", Replacement: "x"}},
 		"long pattern":     {{Pattern: strings.Repeat("a", 201)}},
 		"long replacement": {{Pattern: "a", Replacement: strings.Repeat("b", 201)}},
@@ -144,5 +145,14 @@ func TestURLRules(t *testing.T) {
 		if err := q.Validate(); !errors.Is(err, ErrInvalidPrivacy) {
 			t.Errorf("%s: err = %v, want ErrInvalidPrivacy", name, err)
 		}
+	}
+}
+
+// INJ-1: a too complex rule stored before the limit is skipped, not run on every tracked URL.
+func TestURLRuleTooComplexSkipped(t *testing.T) {
+	p := DefaultPrivacy()
+	p.URLRules = []URLRule{{Pattern: `(?:[^/]*.?){1000}`, Replacement: "x"}}
+	if got := p.RewriteURL("https://a.de/p"); got != "https://a.de/p" {
+		t.Errorf("RewriteURL = %q, want the rule skipped", got)
 	}
 }

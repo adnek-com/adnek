@@ -160,3 +160,31 @@ func TestDeleteObjectsNeedsVisits(t *testing.T) {
 		t.Error("DeleteObjects without visits: no error")
 	}
 }
+
+// ING-10: the player decompresses at most maxRecordingRaw per recording, so a forged recording of many small gzip
+// bombs cannot make one GET stream gigabytes; the uploads before the cut still play.
+func TestPlayStopsAtRecordingCap(t *testing.T) {
+	now := time.Date(2026, 3, 4, 10, 0, 0, 0, time.UTC)
+	store := &memStore{}
+	s := &Service{Store: store, Now: func() time.Time { return now }}
+	id := uuid.New()
+	bomb := gz(`["` + strings.Repeat("a", maxUploadRaw-4) + `"]`) // decompresses to exactly maxUploadRaw
+	chunks := []event.RecordingChunk{chunk(id, 0, 0, 1, gz(`[{"type":4}]`), now)}
+	for seq := uint16(1); seq <= maxRecordingRaw/maxUploadRaw+2; seq++ {
+		chunks = append(chunks, chunk(id, seq, 0, 1, bomb, now))
+	}
+	if err := s.WriteRecordings(context.Background(), chunks); err != nil {
+		t.Fatal(err)
+	}
+	n := 0
+	if err := s.WriteEvents(context.Background(), writerFunc(func(p []byte) (int, error) { n += len(p); return len(p), nil }), 1, 2, id); err != nil {
+		t.Fatal(err)
+	}
+	if n > maxRecordingRaw {
+		t.Errorf("streamed %d bytes, want at most %d", n, maxRecordingRaw)
+	}
+}
+
+type writerFunc func([]byte) (int, error)
+
+func (f writerFunc) Write(p []byte) (int, error) { return f(p) }

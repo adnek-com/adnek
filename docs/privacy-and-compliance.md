@@ -65,7 +65,8 @@ Presets do not touch these. All are in **Settings › Privacy** and in the `priv
 **URL rewrite rules** mask ids and names in paths. A rule is an RE2 regular expression and a replacement, each up to
 200 characters, applied in order to the part of a URL after the host (path, query and fragment) of page URLs,
 referrers and link targets, after the parameters above are removed. `^/workouts/\d+` → `/workouts/:id` stores
-`/workouts/123?x=1` as `/workouts/:id?x=1`. `$1` or `${name}` insert a group. The editor in **Settings › Privacy › URL
+`/workouts/123?x=1` as `/workouts/:id?x=1`. `$1` or `${name}` insert a group. Rules run on every tracked URL, so a
+rule too complex to match quickly (large repeat counts such as `{500}`) is refused. The editor in **Settings › Privacy › URL
 rewriting** previews an example URL. Rules apply to new data within the site refresh interval (30 seconds by default,
 `ADNEK_SITE_REFRESH_INTERVAL`); stored data is not rewritten. Over MCP an agent may only append rules, after a
 confirmation. Removing, editing or reordering them is up to a person in the web UI.

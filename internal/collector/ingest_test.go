@@ -308,7 +308,7 @@ func TestIngestKeyCeilingIgnoresRefusedRequests(t *testing.T) {
 }
 
 func TestExceptionRatePerSite(t *testing.T) {
-	h, _ := newIngestHarness(t, func(o *Options) { o.ExceptionRate, o.ExceptionBurst = 1, 2 })
+	h, _ := newIngestHarness(t, func(o *Options) { o.ExceptionRate, o.ExceptionBurst = 5, 10 }) // 2 per address
 	exc := `{"site":1,"type":"exception","url":"https://shop.de/","name":"TypeError"}`
 	pv := `{"site":1,"type":"pageview","url":"https://shop.de/"}`
 	rec := ingest(h, "["+exc+","+exc+","+exc+","+pv+"]", nil)
@@ -328,7 +328,7 @@ func TestExceptionRatePerSite(t *testing.T) {
 	if rec := ingest(h, "["+exc+","+exc+"]", tok); rec.Code != http.StatusAccepted || len(h.pub.evs) != 6 {
 		t.Errorf("token exceptions: %d, %d events", rec.Code, len(h.pub.evs))
 	}
-	if rec := ingest(h, exc, tok); rec.Code != http.StatusAccepted || len(h.pub.evs) != 6 {
+	if rec := ingest(h, "["+strings.Repeat(exc+",", 8)+exc+"]", tok); rec.Code != http.StatusAccepted || len(h.pub.evs) != 14 { // 8 left of 10
 		t.Errorf("token bucket over its limit: %d, %d events", rec.Code, len(h.pub.evs))
 	}
 }
@@ -456,5 +456,27 @@ func TestIngestServerPropsVisitor(t *testing.T) {
 	withVisitor := send(`{"srv_customer_id":"A"}`, `,"ip":"203.0.113.7","ua":"`+chromeUA+`"`)
 	if withVisitor == a || send(`{"srv_customer_id":"B"}`, `,"ip":"203.0.113.7","ua":"`+chromeUA+`"`) != withVisitor {
 		t.Error("with ip and ua the event does not get the browser's visitor")
+	}
+}
+
+// ING-11: one client address gets only a share of a site's exception bucket, so forged exceptions from one source
+// cannot silence the site's real errors.
+func TestExceptionSharePerAddress(t *testing.T) {
+	h, _ := newIngestHarness(t, func(o *Options) { o.ExceptionRate, o.ExceptionBurst = 5, 10 }) // 2 per address
+	exc := `{"site":1,"type":"exception","url":"https://shop.de/","name":"TypeError"}`
+	send := func(addr string) {
+		req := httptest.NewRequest(http.MethodPost, "/api/event", strings.NewReader("["+exc+","+exc+","+exc+"]"))
+		req.RemoteAddr = addr + ":1"
+		req.Header.Set("User-Agent", chromeUA)
+		h.mux.ServeHTTP(httptest.NewRecorder(), req)
+	}
+	send("192.0.2.1")
+	send("192.0.2.1")
+	if len(h.pub.evs) != 2 {
+		t.Fatalf("one address: %d exceptions, want its share of 2", len(h.pub.evs))
+	}
+	send("192.0.2.2")
+	if len(h.pub.evs) != 4 {
+		t.Fatalf("another address: %d exceptions in total, want 4", len(h.pub.evs))
 	}
 }

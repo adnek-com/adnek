@@ -29,6 +29,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/prometheus/client_golang/prometheus/promauto"
+	"golang.org/x/sync/singleflight"
 
 	"github.com/adnek-com/adnek/internal/auth"
 	"github.com/adnek-com/adnek/internal/event"
@@ -103,6 +104,7 @@ const (
 	readTimeout    = 10 * time.Second
 	publishTimeout = 5 * time.Second
 	saltTimeout    = 3 * time.Second
+	saltRetry      = time.Second // a failed salt load is retried after it (dailySalt)
 )
 
 var (
@@ -140,9 +142,19 @@ type Collector struct {
 	toks  *rateLimiter // per ingest token; nil: no limit
 	exc   *rateLimiter // exception events per site without an ingest token (anonymous, publishable key); nil: no limit
 	excT  *rateLimiter // exception events per site with an ingest token, so forged anonymous ones cannot crowd them out
+	excIP *rateLimiter // exceptions per site and client address without a token: one source gets a share of exc
+	recIP *rateLimiter // recording bytes per client address (recording.go)
 
-	mu    sync.Mutex // guards salts
-	salts map[time.Time][]byte
+	mu        sync.Mutex // guards salts and saltErr
+	salts     map[time.Time][]byte
+	saltErr   map[time.Time]saltFailure // the last failed load per date (dailySalt)
+	saltLoads singleflight.Group
+}
+
+// saltFailure is a failed salt load and when it happened.
+type saltFailure struct {
+	at  time.Time
+	err error
 }
 
 // New returns a Collector.
@@ -158,7 +170,9 @@ func New(o Options) *Collector {
 		keys:  newRateLimiter("collector-key", o.Rate*appIPFactor, o.Burst*appIPFactor),
 		toks:  newRateLimiter("collector-token", o.IngestRate, o.IngestBurst),
 		exc:   newRateLimiter("collector-exception", o.ExceptionRate, o.ExceptionBurst),
-		excT:  newRateLimiter("collector-exception-token", o.ExceptionRate, o.ExceptionBurst)}
+		excT:  newRateLimiter("collector-exception-token", o.ExceptionRate, o.ExceptionBurst),
+		excIP: newRateLimiter("collector-exception-ip", o.ExceptionRate/excIPShare, o.ExceptionBurst/excIPShare),
+		recIP: newRateLimiter("collector-recording", recBytesRate, recBytesBurst)}
 }
 
 // Routes mounts the endpoints. Other methods get 405, also when the SPA is mounted at "/".
@@ -173,8 +187,8 @@ func (c *Collector) Routes(mux *http.ServeMux) {
 	}
 	mux.HandleFunc("POST /api/rec", c.handleRecording) // recording.go
 	mux.HandleFunc("OPTIONS /api/rec", recPreflight)
-	optOutRoutes(mux) // optout.go
-	aliasRoutes(mux)  // aliases.go
+	c.optOutRoutes(mux) // optout.go
+	aliasRoutes(mux)    // aliases.go
 	c.matomoRoutes(mux)
 }
 
@@ -236,15 +250,9 @@ func (c *Collector) serveEvents(w http.ResponseWriter, r *http.Request, v1 bool)
 	// A token request comes from a backend: its own user agent, cookies and headers say nothing about the visitor
 	// (the bot filter runs per event on a forwarded ua, publish).
 	if tok == nil {
-		if reason := botReason(r.UserAgent()); reason != "" { // bots.go
-			drop(srcAdnek, "bot", 1)
+		if reason := earlyDrop(r, true); reason != "" { // optout.go
+			drop(srcAdnek, dropMetric(reason), 1)
 			c.recordEarly(w, r, reason) // drops.go
-			w.WriteHeader(http.StatusAccepted)
-			return
-		}
-		if optedOut(r) { // optout.go
-			drop(srcAdnek, "optout", 1)
-			c.recordEarly(w, r, "optout") // drops.go
 			w.WriteHeader(http.StatusAccepted)
 			return
 		}
@@ -332,11 +340,7 @@ func (c *Collector) publish(w http.ResponseWriter, r *http.Request, ps []payload
 			reason = excluded(site.PrivacySettings(), p.clientAddr(ip), p.visitorUA(r), dnt || p.DNT)
 		}
 		if reason != "" {
-			metric := reason
-			if strings.HasPrefix(reason, "bot_") {
-				metric = "bot"
-			}
-			drop(src, metric, 1)
+			drop(src, dropMetric(reason), 1)
 			recordDrop(w, r, p.Site, reason, 1)
 			continue
 		}
@@ -352,11 +356,12 @@ func (c *Collector) publish(w http.ResponseWriter, r *http.Request, ps []payload
 		}
 		// Per-site exception buckets: a loop on a large site or forged events cannot flood ClickHouse. Token requests
 		// have their own, so forged anonymous exceptions cannot silence a backend's.
-		exc := c.exc
+		// Without a token one client address first takes from its own share, so it cannot drain the site's bucket.
+		exc, siteKey := c.exc, strconv.FormatUint(uint64(p.Site), 10)
 		if p.token != nil {
 			exc = c.excT
 		}
-		if p.Type == event.TypeException && !exc.take(strconv.FormatUint(uint64(p.Site), 10), 1, now) {
+		if p.Type == event.TypeException && ((p.token == nil && !c.excIP.take(siteKey+"|"+clientKey(ip), 1, now)) || !exc.take(siteKey, 1, now)) {
 			drop(src, "exception_rate", 1)
 			recordDrop(w, r, p.Site, "exception_rate", 1)
 			continue
@@ -654,33 +659,50 @@ func saltDay(site sites.Site, now time.Time) time.Time {
 }
 
 // dailySalt returns the salt of a date, cached. Sites in different zones use up to three dates at once (UTC-12 to
-// UTC+14); the cache keeps the dates within two days of the latest one requested.
+// UTC+14); the cache keeps the dates within two days of the latest one requested. A missing date is loaded once for
+// all requests that need it (singleflight) and outside the mutex, so a slow database at a date change stalls only
+// the sites of that date; a failed load answers its error for saltRetry before the next try.
 func (c *Collector) dailySalt(ctx context.Context, day time.Time) ([]byte, error) {
 	c.mu.Lock()
-	defer c.mu.Unlock()
-	if s, ok := c.salts[day]; ok {
+	s, ok := c.salts[day]
+	failed, err := c.saltErr[day].at, c.saltErr[day].err
+	c.mu.Unlock()
+	if ok {
 		return s, nil
 	}
-	// Bounded: the mutex is held across this call and all requests queue behind it at the day change.
-	sctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), saltTimeout)
-	defer cancel()
-	s, err := c.o.Salts.DailySalt(sctx, day)
-	if err != nil {
-		return nil, fmt.Errorf("load daily salt: %w", err)
+	if err != nil && time.Since(failed) < saltRetry {
+		return nil, err
 	}
-	if len(s) == 0 {
-		return nil, errors.New("load daily salt: empty salt")
-	}
-	if c.salts == nil {
-		c.salts = map[time.Time][]byte{}
-	}
-	for d := range c.salts {
-		if d.Before(day.AddDate(0, 0, -2)) || d.After(day.AddDate(0, 0, 2)) {
-			delete(c.salts, d)
+	v, err, _ := c.saltLoads.Do(day.Format(time.DateOnly), func() (any, error) {
+		sctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), saltTimeout)
+		defer cancel()
+		s, err := c.o.Salts.DailySalt(sctx, day)
+		if err == nil && len(s) == 0 {
+			err = errors.New("empty salt")
 		}
+		c.mu.Lock()
+		defer c.mu.Unlock()
+		if c.salts == nil {
+			c.salts, c.saltErr = map[time.Time][]byte{}, map[time.Time]saltFailure{}
+		}
+		if err != nil {
+			err = fmt.Errorf("load daily salt: %w", err)
+			c.saltErr[day] = saltFailure{time.Now(), err}
+			return nil, err
+		}
+		for d := range c.salts {
+			if d.Before(day.AddDate(0, 0, -2)) || d.After(day.AddDate(0, 0, 2)) {
+				delete(c.salts, d)
+			}
+		}
+		clear(c.saltErr)
+		c.salts[day] = s
+		return s, nil
+	})
+	if err != nil {
+		return nil, err
 	}
-	c.salts[day] = s
-	return s, nil
+	return v.([]byte), nil
 }
 
 // requestKey identifies a request with several events (HMAC with the daily salt, so it cannot be linked to a client

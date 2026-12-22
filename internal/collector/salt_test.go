@@ -1,10 +1,14 @@
 package collector
 
 import (
+	"context"
+	"errors"
 	"io"
 	"log/slog"
 	"net/http"
 	"strconv"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -79,5 +83,50 @@ func TestCrossSiteTimezone(t *testing.T) {
 	}
 	if list[3].Identity != nil {
 		t.Error("a site that is not included must keep its own ids")
+	}
+}
+
+type blockingSalts struct {
+	slow    time.Time
+	release chan struct{}
+	calls   atomic.Int32
+}
+
+func (b *blockingSalts) DailySalt(_ context.Context, day time.Time) ([]byte, error) {
+	b.calls.Add(1)
+	if day.Equal(b.slow) {
+		<-b.release
+		return nil, errors.New("db down")
+	}
+	return []byte("salt"), nil
+}
+
+// ING-6: a slow salt load of one date does not hold the cached dates' requests, and a failed load is not retried by
+// every waiting request (one load per date at a time, its error kept for saltRetry).
+func TestSaltLoadOutsideLock(t *testing.T) {
+	d1, d2 := time.Date(2026, 3, 4, 0, 0, 0, 0, time.UTC), time.Date(2026, 3, 5, 0, 0, 0, 0, time.UTC)
+	salts := &blockingSalts{slow: d2, release: make(chan struct{})}
+	c := New(Options{Salts: salts, Log: slog.New(slog.NewTextHandler(io.Discard, nil))})
+	if _, err := c.dailySalt(context.Background(), d1); err != nil {
+		t.Fatal(err)
+	}
+	var wg sync.WaitGroup
+	for range 5 {
+		wg.Go(func() { _, _ = c.dailySalt(context.Background(), d2) })
+	}
+	done := make(chan struct{})
+	go func() { _, _ = c.dailySalt(context.Background(), d1); close(done) }()
+	select {
+	case <-done:
+	case <-time.After(2 * time.Second):
+		t.Fatal("a cached date waited for another date's load")
+	}
+	close(salts.release)
+	wg.Wait()
+	if _, err := c.dailySalt(context.Background(), d2); err == nil {
+		t.Error("the failure is not kept")
+	}
+	if n := salts.calls.Load(); n > 3 { // d1, then d2 once (at most once more if a waiter came after the load)
+		t.Errorf("%d salt loads, want one per date", n)
 	}
 }

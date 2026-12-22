@@ -40,7 +40,11 @@ func currency(sent, site string) (cur, orig string, err error) {
 
 // refund validates a refund: the order id it refunds, an optional refund id (prop refund_id) and the refunded amount
 // in revenue (0 = the order's whole revenue). It carries no items; whether the order exists is checked by the worker.
+// Only a backend books refunds: without an ingest token anyone who guesses an order id could net it to zero.
 func (p *payload) refund(ec *event.Ecommerce) error {
+	if p.token == nil {
+		return errors.New("type refund needs an ingest token (Authorization: Bearer adks_…)")
+	}
 	id := strings.TrimSpace(p.OrderID)
 	if id == "" || utf8.RuneCountInString(id) > maxOrderID {
 		return fmt.Errorf("order_id is required for type refund (max %d characters)", maxOrderID)

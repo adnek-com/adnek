@@ -3,6 +3,7 @@
 package clickhouse
 
 import (
+	"slices"
 	"testing"
 	"time"
 
@@ -11,6 +12,7 @@ import (
 	tcclickhouse "github.com/testcontainers/testcontainers-go/modules/clickhouse"
 
 	"github.com/adnek-com/adnek/internal/event"
+	"github.com/adnek-com/adnek/internal/sites"
 )
 
 func TestIntegration(t *testing.T) {
@@ -98,5 +100,22 @@ func TestIntegration(t *testing.T) {
 	}
 	if err := db.Conn.QueryRow(ctx, "SELECT count() FROM visits WHERE org_id = 2").Scan(&n); err != nil || n != 1 {
 		t.Errorf("other org's sessions = %d, %v; want 1", n, err)
+	}
+
+	// ING-7: a site with bot hits only (Cloudflare without pageviews) is found by the orphan sweep and loses its old
+	// hits to retention, although it has no events.
+	if err := db.WriteBotHits(ctx, []event.BotRow{{OrgID: 5, SiteID: 8, Timestamp: now.Add(-48 * time.Hour), HitID: uuid.New(),
+		Bot: "GPTBot", Category: "ai", Path: "/", Source: event.BotSourceCloudFront}}); err != nil {
+		t.Fatal(err)
+	}
+	refs, err := db.EventSites(ctx)
+	if err != nil || !slices.ContainsFunc(refs, func(s sites.Site) bool { return s.OrgID == 5 && s.ID == 8 }) {
+		t.Errorf("event sites = %v, %v; want the bot-only site 5/8", refs, err)
+	}
+	if n, err := db.DeleteEventsBefore(ctx, 5, 8, now.Add(-time.Hour)); err != nil || n != 0 {
+		t.Fatalf("retention of the bot-only site: %d, %v", n, err)
+	}
+	if err := db.Conn.QueryRow(ctx, "SELECT count() FROM bot_hits WHERE org_id = 5 AND site_id = 8").Scan(&n); err != nil || n != 0 {
+		t.Errorf("old bot hits after retention = %d, %v; want 0", n, err)
 	}
 }

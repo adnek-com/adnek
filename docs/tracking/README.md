@@ -442,12 +442,14 @@ curl -i https://analytics.example.com/api/v1/ingest/events -H 'Authorization: Be
   amount per order.
 - One refund per order and refund id: a resend with the same `refund_id`, or a second refund without one, is dropped
   (`adnek_ingest_refunds_dropped_total{reason="duplicate"}`). Partial refunds need distinct refund ids.
+- An order is never refunded beyond its revenue: a refund larger than what is left of the order (and a whole-order
+  refund after partial ones) books the rest, and a refund of a fully refunded order is dropped (`reason="refunded"`).
 - A refund for an order id that is not stored on the website is dropped (`reason="unknown_order"`). Send it after the
   order; the worker writes orders within seconds. An order sent twice by different visitors is refunded on the first.
 - The amount is converted like an order. In the order's original currency it uses the order's own rate, so a full
   refund nets the order to exactly 0. Product revenue (price × quantity of the items) is not reduced.
-- Send refunds from your server with an [ingest token](server-side.md#credentials), as above. Without a token, send a
-  user agent starting with `adnek-` (other library agents are dropped as bots). Under consent mode *Required* add
+- Refunds need an [ingest token](server-side.md#credentials), as above: a refund without one is invalid (`400`), also
+  with a publishable key, so nobody who guesses an order id can net it to zero. Under consent mode *Required* add
   `"consent": true`: the refund carries no identifier of its own, only its order's.
 - Each booked refund can post `refund.created` to Slack, Teams or a signed webhook
   ([event webhooks](../alerts-and-webhooks.md#event-webhooks-goals-orders-refunds-and-errors)); dropped refunds post nothing.
@@ -729,9 +731,12 @@ Blocked storage (sandboxed iframes, some privacy modes) means no consent id: cou
 
 Offer an opt-out in your privacy policy. `adnek('optout')` asks the tracking host (`POST /api/optout`, next to the
 event endpoint) to set its cookie `adnek_ignore=1` (13 months, `HttpOnly`, `Secure`) and deletes the consent id.
-`adnek('optin')` (`POST /api/optin`) deletes the cookie. The browser sends that cookie with every later request to the
-tracking host, and the collector drops those events (`adnek_collector_dropped_total{reason="optout"}`). The page itself
-stores and reads nothing, and the opt-out holds on every website and subdomain that tracks through the same host
+`adnek('optin')` (`POST /api/optin?site=<id>`) deletes the cookie. Opting in works only from a page of the website: the
+request's `Origin` must be one of the hosts of website `site`, otherwise it answers `403` and the cookie stays, so no
+other page can revive tracking against the visitor's objection. The browser sends that cookie with every later request
+to the tracking host, and the collector drops those events, also on the [compatible tracking paths](compatibility.md)
+(`adnek_collector_dropped_total{reason="optout"}`). The page itself stores and reads nothing, and the opt-out holds on
+every website and subdomain that tracks through the same host
 ([sibling subdomains](multi-domain.md#sibling-subdomains-one-brand-several-hosts)).
 
 It needs a tracking host on your own domain ([multi-domain tracking](multi-domain.md)) or

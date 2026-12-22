@@ -78,6 +78,7 @@ func TestIAMConfig(t *testing.T) {
 		"smtp no from":     {"ADNEK_SMTP_URL", "smtp://localhost:25"},
 		"relative base":    {"ADNEK_BASE_URL", "/x"},
 		"rotation no time": {"ADNEK_SECRET_KEY_PREVIOUS_UNTIL", "tomorrow"},
+		"rotation no pin":  {"ADNEK_SECRET_KEY_PREVIOUS", "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="}, // INJ-2: pseudonyms would change
 		"site no domain":   {"ADNEK_BOOTSTRAP_SITE_TRACKING_HOST", "t.example.com"},
 	} {
 		t.Run(name, func(t *testing.T) {

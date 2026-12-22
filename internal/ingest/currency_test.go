@@ -56,11 +56,11 @@ func TestConvertCurrencies(t *testing.T) {
 
 type fakeRefunds struct {
 	orders  map[string]event.Event
-	refunds map[string][]string
+	refunds map[string]map[string]float64
 	calls   int
 }
 
-func (f *fakeRefunds) RefundTargets(_ context.Context, _, _ uint32, ids []string) (map[string]event.Event, map[string][]string, error) {
+func (f *fakeRefunds) RefundTargets(_ context.Context, _, _ uint32, ids []string) (map[string]event.Event, map[string]map[string]float64, error) {
 	f.calls++
 	o := map[string]event.Event{}
 	for _, id := range ids {
@@ -85,7 +85,7 @@ func TestBookRefunds(t *testing.T) {
 			"A": stored("A", event.Ecommerce{Revenue: 100, Currency: "EUR"}),
 			"U": stored("U", event.Ecommerce{Revenue: 80, Currency: "EUR", OriginalCurrency: "USD", OriginalRevenue: 100, FXRate: 0.8}),
 		},
-		refunds: map[string][]string{"A": {"R-old"}},
+		refunds: map[string]map[string]float64{"A": {"R-old": 10}},
 	}
 	refund := func(order, rid, cur string, amount float64) event.Raw {
 		r := raw(1, 999, t0, "https://shop.de/admin")
@@ -105,7 +105,9 @@ func TestBookRefunds(t *testing.T) {
 		refund("A", "R-old", "", 10),  // booked before: dropped
 		refund("U", "", "USD", 50),    // in the order's currency: the order's rate
 		refund("U", "G", "GBP", 8),    // another currency: the rate of the order's day
-		refund("A", "full", "", 0),    // 0 = the whole order
+		refund("A", "full", "", 0),    // 0 = the whole order: what is left of it (100 - 10 - 30)
+		refund("U", "big", "", 1e12),  // capped at what is left of the order (80 - 40 - 10)
+		refund("A", "over", "", 5),    // the order is refunded in full: dropped
 		refund("missing", "", "", 10), // no such order: dropped
 	}
 	w := &fakeWriter{}
@@ -118,7 +120,7 @@ func TestBookRefunds(t *testing.T) {
 			refunds = append(refunds, e)
 		}
 	}
-	if len(w.events) != 5 || len(refunds) != 4 || store.calls != 1 {
+	if len(w.events) != 6 || len(refunds) != 5 || store.calls != 1 {
 		t.Fatalf("events %d, refunds %d, lookups %d", len(w.events), len(refunds), store.calls)
 	}
 	want := []struct {
@@ -126,7 +128,7 @@ func TestBookRefunds(t *testing.T) {
 		revenue     float64
 		origCur     string
 		origRevenue float64
-	}{{"R-1", -30, "", 0}, {"", -40, "USD", -50}, {"G", -10, "GBP", -8}, {"full", -100, "", 0}}
+	}{{"R-1", -30, "", 0}, {"", -40, "USD", -50}, {"G", -10, "GBP", -8}, {"full", -60, "", 0}, {"big", -30, "", 0}}
 	for i, r := range refunds {
 		ec := r.Ecommerce
 		if ec.Revenue != want[i].revenue || ec.OriginalCurrency != want[i].origCur || ec.OriginalRevenue != want[i].origRevenue ||

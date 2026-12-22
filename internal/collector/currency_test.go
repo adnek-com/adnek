@@ -34,7 +34,7 @@ func TestRefundAccepted(t *testing.T) {
 	h := shopHarness(t)
 	body := `[{"site":5,"type":"refund","url":"https://shop.de/","order_id":" A-1 ","revenue":5,"props":{"refund_id":"R-1"}},
 		{"site":5,"type":"refund","url":"https://shop.de/","order_id":"A-2","currency":"GBP"}]`
-	if rec := h.do(http.MethodPost, body, nil); rec.Code != http.StatusAccepted {
+	if rec := ingest(h, body, map[string]string{"Authorization": "Bearer " + testToken}); rec.Code != http.StatusAccepted {
 		t.Fatalf("status %d: %s", rec.Code, rec.Body)
 	}
 	r := h.pub.evs[0]
@@ -54,7 +54,7 @@ func TestRefundInvalid(t *testing.T) {
 		"refund id too long": `{"site":5,"type":"refund","url":"https://shop.de/","order_id":"a","props":{"refund_id":"` + strings.Repeat("r", 101) + `"}}`,
 	} {
 		h := shopHarness(t)
-		if rec := h.do(http.MethodPost, body, nil); rec.Code != http.StatusBadRequest {
+		if rec := ingest(h, body, map[string]string{"Authorization": "Bearer " + testToken}); rec.Code != http.StatusBadRequest {
 			t.Errorf("%s: status %d, want 400", name, rec.Code)
 		}
 	}
@@ -92,5 +92,16 @@ func TestSubscriptionEvents(t *testing.T) {
 		if rec := h.do(http.MethodPost, body, nil); rec.Code != http.StatusBadRequest {
 			t.Errorf("%s: status %d, want 400", name, rec.Code)
 		}
+	}
+}
+
+func TestRefundNeedsToken(t *testing.T) { // ING-1: anonymous clients must not net orders to zero
+	body := `{"site":5,"type":"refund","url":"https://shop.de/","order_id":"A-1","revenue":1e12,"props":{"refund_id":"x"}}`
+	h := shopHarness(t)
+	if rec := h.do(http.MethodPost, body, nil); rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "ingest token") {
+		t.Fatalf("/api/event: status %d: %s", rec.Code, rec.Body)
+	}
+	if rec := ingest(h, body, nil); rec.Code != http.StatusBadRequest || len(h.pub.evs) != 0 {
+		t.Fatalf("v1 without token: status %d, published %d", rec.Code, len(h.pub.evs))
 	}
 }

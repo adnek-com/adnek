@@ -358,6 +358,10 @@ func (c Config) Validate() error {
 	if _, err := c.PseudonymKeyBytes(); err != nil {
 		errs = append(errs, err)
 	}
+	if c.SecretKeyPrevious != "" && c.PseudonymKey == "" { // the pseudonyms would follow the new key and miss old data
+		errs = append(errs, errors.New("ADNEK_PSEUDONYM_KEY must be set while ADNEK_SECRET_KEY_PREVIOUS is: pin it to the "+
+			"key user-id pseudonyms were made with (the previous key), or GDPR lookups by user id miss older data"))
+	}
 	if u, err := url.Parse(c.BaseURL); err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
 		errs = append(errs, errors.New("ADNEK_BASE_URL must be an absolute http(s) URL, e.g. https://analytics.example.com"))
 	}

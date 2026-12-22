@@ -78,7 +78,8 @@ The same rules as for adnek's own tracker apply:
   line's time, stores bots separately and can be run again without counting twice. Server-side SDKs should
   therefore pass `ua` and `lang` per visitor, or use [`POST /api/event`](server-side.md) behind a trusted proxy that
   forwards `X-Forwarded-For`.
-- The endpoint reads no cookies. Cross-origin requests get their `Origin` echoed with
+- The endpoint reads only the tracking host's [opt-out cookie](README.md#opt-out): a visitor who opted out with
+  `adnek('optout')` is not tracked here either. Cross-origin requests get their `Origin` echoed with
   `Access-Control-Allow-Credentials: true`, because the JavaScript tracker sends requests with credentials.
 
 Details of the consent modes: [Privacy and compliance](../privacy-and-compliance.md).

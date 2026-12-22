@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/netip"
 	"regexp"
+	"regexp/syntax"
 	"slices"
 	"strings"
 	"sync"
@@ -195,7 +196,9 @@ func (p *Privacy) Validate() error {
 		case utf8.RuneCountInString(r.Replacement) > maxURLRuleText:
 			return bad("url_rules: rule %d: the replacement must be at most %d characters", i+1, maxURLRuleText)
 		}
-		if _, err := regexp.Compile(r.Pattern); err != nil {
+		if _, err := compileURLRule(r.Pattern); errors.Is(err, errURLRuleComplex) {
+			return bad("url_rules: rule %d: %q is too complex (at most %d steps compiled); simplify it, e.g. fewer or smaller repeat counts", i+1, r.Pattern, maxURLRuleInsts)
+		} else if err != nil {
 			return bad("url_rules: rule %d: %q is not a regular expression (RE2 syntax): %v", i+1, r.Pattern, err)
 		}
 		rules[i] = r
@@ -205,9 +208,32 @@ func (p *Privacy) Validate() error {
 	return nil
 }
 
+// maxURLRuleInsts caps the compiled program of a URL rule: its match time grows with it, and the rules run on every
+// tracked URL in the collector all organizations share. Ordinary rules need well under 150.
+const maxURLRuleInsts = 300
+
+var errURLRuleComplex = errors.New("URL rule too complex")
+
+// compileURLRule compiles a URL rule pattern, refusing one whose program exceeds maxURLRuleInsts.
+func compileURLRule(pattern string) (*regexp.Regexp, error) {
+	re, err := syntax.Parse(pattern, syntax.Perl)
+	if err != nil {
+		return nil, err
+	}
+	prog, err := syntax.Compile(re.Simplify())
+	if err != nil {
+		return nil, err
+	}
+	if len(prog.Inst) > maxURLRuleInsts {
+		return nil, errURLRuleComplex
+	}
+	return regexp.Compile(pattern)
+}
+
 // urlRuleRes caches compiled URL rule patterns.
-// ponytail: never evicted; patterns are bounded by 20 per site and change rarely, a restart clears replaced ones.
-var urlRuleRes sync.Map // pattern → *regexp.Regexp, or nil for an invalid one (rows written around Validate)
+// ponytail: never evicted; patterns are bounded by 20 per site and maxURLRuleInsts each, and change rarely; a restart
+// clears replaced ones.
+var urlRuleRes sync.Map // pattern → *regexp.Regexp, or nil for an invalid or too complex one (rows written before)
 
 // RewriteURL applies the URL rules in order to the part of raw after the host (scheme://host): path, query and
 // fragment; a string without a scheme is rewritten whole. A URL without a path stays as it is.
@@ -226,7 +252,7 @@ func (p Privacy) RewriteURL(raw string) string {
 	for _, r := range p.URLRules {
 		v, ok := urlRuleRes.Load(r.Pattern)
 		if !ok {
-			re, _ := regexp.Compile(r.Pattern) // nil when invalid: the rule is skipped
+			re, _ := compileURLRule(r.Pattern) // nil when invalid or too complex: the rule is skipped
 			v, _ = urlRuleRes.LoadOrStore(r.Pattern, re)
 		}
 		if re, _ := v.(*regexp.Regexp); re != nil {

@@ -1,6 +1,7 @@
 package collector
 
 import (
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
@@ -163,5 +164,39 @@ func TestRecordingUploadKey(t *testing.T) {
 		if rec.Code != c.code || len(pub.evs) != c.published {
 			t.Errorf("%s: %d with %d published, want %d with %d", c.name, rec.Code, len(pub.evs), c.code, c.published)
 		}
+	}
+}
+
+// ING-5: recording bytes count per client address, so one source cannot use up a site's daily recording budget.
+func TestRecordingBytesPerAddress(t *testing.T) {
+	pub := &fakePub{}
+	mux := http.NewServeMux()
+	New(Options{
+		Sites: fakeSites{1: {ID: 1, OrgID: 9, Domain: "shop.de", Features: "recordings"}},
+		Salts: &fakeSalts{}, Publisher: pub, Log: slog.New(slog.NewTextHandler(io.Discard, nil)),
+		Now: func() time.Time { return time.Date(2026, 3, 4, 10, 0, 0, 0, time.UTC) },
+	}).Routes(mux)
+	data := "\x1f\x8b" + strings.Repeat("a", 60<<10)
+	post := func(seq int, addr string) int {
+		meta := fmt.Sprintf(`{"site":1,"id":"00112233445566778899aabbccddeeff","vid":"0123456789abcdef","seq":%d,"part":0,"parts":1,`+
+			`"start":1772618400000,"end":1772618405000,"url":"https://shop.de/"}`, seq)
+		req := httptest.NewRequest(http.MethodPost, "/api/rec", strings.NewReader(meta+"\n"+data))
+		req.RemoteAddr = addr + ":1"
+		req.Header.Set("User-Agent", chromeUA)
+		rec := httptest.NewRecorder()
+		mux.ServeHTTP(rec, req)
+		return rec.Code
+	}
+	accepted := 0
+	for seq := range 60 {
+		if post(seq, "198.51.100.23") == http.StatusAccepted {
+			accepted++
+		}
+	}
+	if want := recBytesBurst / (len(data)); accepted != want {
+		t.Errorf("one address: %d uploads of 60 KB accepted, want %d (the burst)", accepted, want)
+	}
+	if got := post(0, "198.51.100.24"); got != http.StatusAccepted {
+		t.Errorf("another address: %d", got)
 	}
 }
