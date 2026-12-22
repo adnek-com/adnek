@@ -15,6 +15,7 @@ import { DataTable, type DataTableColumn, type SortState } from '@/components/ui
 import { DialogDescription, DialogHeader, DialogTitle, Sheet } from '@/components/ui/dialog'
 import { EmptyState } from '@/components/ui/empty-state'
 import { Field, Input, Label } from '@/components/ui/input'
+import { PreviewBox } from '@/components/ui/preview-box'
 import { RelTime } from '@/components/ui/rel-time'
 import { Select } from '@/components/ui/select'
 import { SwitchRow } from '@/components/ui/switch'
@@ -890,37 +891,36 @@ function Preview({
   const p = useAlertPreview(siteId, rule)
   const summary = p.data && kind !== 'stopped' ? previewSummary(p.data, period) : undefined
   return (
-    <div className="flex flex-col gap-1 rounded-md bg-subtle p-3">
-      <p className="text-callout text-fg-muted">{t('Preview')}</p>
-      <p aria-live="polite" className="text-body text-fg">
-        {!rule ? (
-          <span className="text-fg-muted">
-            {t('Complete the rule to see how often it would fire.')}
-          </span>
-        ) : p.isFetching ? (
-          <span className="text-fg-muted">{t('Checking…')}</span>
-        ) : p.isError ? (
-          <span className="text-danger">{p.error.message}</span>
-        ) : kind === 'stopped' && p.data ? (
-          p.data.last_event_at ? (
-            <>
-              <span className="font-medium">{t('Last event')}</span>{' '}
-              <RelTime iso={p.data.last_event_at} />
-            </>
-          ) : (
-            <span className="text-fg-muted">
-              {t('No events yet. The alert starts watching after the first event.')}
-            </span>
-          )
-        ) : summary ? (
+    // WEBB-12: a failed preview names itself and offers a retry, never the raw exception text.
+    <PreviewBox
+      title={t('Preview')}
+      counting={Boolean(rule) && p.isFetching}
+      error={Boolean(rule) && p.isError && !p.isFetching}
+      onRetry={() => void p.refetch()}
+      below={p.data && p.data.points.length > 1 && <Line points={p.data.points} />}
+    >
+      {!rule ? (
+        <span className="text-fg-muted">
+          {t('Complete the rule to see how often it would fire.')}
+        </span>
+      ) : kind === 'stopped' && p.data ? (
+        p.data.last_event_at ? (
           <>
-            <span className="font-medium">{summary.headline}</span>
-            {summary.when && <span className="text-callout text-fg-muted"> {summary.when}</span>}
+            <span className="font-medium">{t('Last event')}</span>{' '}
+            <RelTime iso={p.data.last_event_at} />
           </>
-        ) : null}
-      </p>
-      {p.data && p.data.points.length > 1 && <Line points={p.data.points} />}
-    </div>
+        ) : (
+          <span className="text-fg-muted">
+            {t('No events yet. The alert starts watching after the first event.')}
+          </span>
+        )
+      ) : summary ? (
+        <>
+          <span className="font-medium">{summary.headline}</span>
+          {summary.when && <span className="text-callout text-fg-muted"> {summary.when}</span>}
+        </>
+      ) : null}
+    </PreviewBox>
   )
 }
 

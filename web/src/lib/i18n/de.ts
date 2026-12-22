@@ -1703,6 +1703,8 @@ export const de: Catalog = {
   'Shared with your organization': 'Mit der Organisation geteilt',
   'Now only you can see it': 'Jetzt nur noch selbst sichtbar',
   "Couldn't change sharing": 'Freigabe ließ sich nicht ändern',
+  "Your layout changes to {name} weren't saved.":
+    'Ihre Layout-Änderungen an {name} wurden nicht gespeichert.',
   'Make private': 'Privat machen',
   'Share with organization': 'Mit Organisation teilen',
   'Public link…': 'Öffentlicher Link …',
@@ -2275,7 +2277,6 @@ export const de: Catalog = {
   'Create alert': 'Alarm anlegen',
   'Complete the rule to see how often it would fire.':
     'Regel vervollständigen, um zu sehen, wie oft sie auslösen würde.',
-  'Checking…': 'Wird geprüft …',
   'In Slack: Apps › Incoming Webhooks › Add to a channel, then copy the webhook URL.':
     'In Slack: Apps › Incoming Webhooks › Zu einem Kanal hinzufügen, dann die Webhook-URL kopieren.',
   'In Teams: the channel’s Workflows › “Post to a channel when a webhook request is received”, then copy the URL.':

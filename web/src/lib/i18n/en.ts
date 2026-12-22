@@ -1690,6 +1690,7 @@ export const en = {
   'Shared with your organization': 'Shared with your organization',
   'Now only you can see it': 'Now only you can see it',
   "Couldn't change sharing": "Couldn't change sharing",
+  "Your layout changes to {name} weren't saved.": "Your layout changes to {name} weren't saved.",
   'Make private': 'Make private',
   'Share with organization': 'Share with organization',
   'Public link…': 'Public link…',
@@ -2009,7 +2010,8 @@ export const en = {
   hide: 'hide',
   show: 'show',
   'where they went': 'where they went',
-  ', step {n}: {count} {unit}, {percent} of entered': ', step {n}: {count} {unit}, {percent} of entered',
+  ', step {n}: {count} {unit}, {percent} of entered':
+    ', step {n}: {count} {unit}, {percent} of entered',
   '{percent} continued': '{percent} continued',
   '{span}{count} left': '{span}{count} left',
   '{span}median {median}': '{span}median {median}',
@@ -2254,7 +2256,6 @@ export const en = {
   'Create alert': 'Create alert',
   'Complete the rule to see how often it would fire.':
     'Complete the rule to see how often it would fire.',
-  'Checking…': 'Checking…',
   'In Slack: Apps › Incoming Webhooks › Add to a channel, then copy the webhook URL.':
     'In Slack: Apps › Incoming Webhooks › Add to a channel, then copy the webhook URL.',
   'In Teams: the channel’s Workflows › “Post to a channel when a webhook request is received”, then copy the URL.':
