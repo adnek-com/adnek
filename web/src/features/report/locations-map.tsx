@@ -78,6 +78,15 @@ export async function loadGeometry(file: string): Promise<{ keys: string[]; aspe
   }
 }
 
+/** The outline of `file`, fetched and registered once per session. */
+export const useGeometry = (file: string) =>
+  useQuery({
+    queryKey: ['geo', file],
+    queryFn: () => loadGeometry(file),
+    staleTime: Number.POSITIVE_INFINITY,
+    gcTime: Number.POSITIVE_INFINITY,
+  })
+
 /** Live width/height of an element (the map box), for fitting the outline without stretching. */
 export function useBoxRatio() {
   const [ratio, setRatio] = useState(0)
@@ -153,12 +162,7 @@ export default function LocationsMap({ kpis }: { kpis: string[] }) {
       ? t('Europe')
       : ''
 
-  const geometry = useQuery({
-    queryKey: ['geo', file],
-    queryFn: () => loadGeometry(file),
-    staleTime: Number.POSITIVE_INFINITY,
-    gcTime: Number.POSITIVE_INFINITY,
-  })
+  const geometry = useGeometry(file)
   const filters = [
     ...(base.filters ?? []),
     ...(isCountryScope(scope)

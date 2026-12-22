@@ -10,6 +10,7 @@ import { showLineSymbols, tokensFor } from '@/lib/chart-theme'
 import { chartSummary, type Delta } from '@/lib/compare'
 import { dayKey, eachDay, type Period } from '@/lib/dates'
 import { formatDay, formatDayRange, formatMetric, type MetricUnit } from '@/lib/format'
+import { escapeHtml } from '@/lib/geo'
 import { lower, t } from '@/lib/i18n'
 import { useMoreContrast } from '@/lib/media'
 import { useIsDark } from '@/lib/theme'
@@ -351,9 +352,3 @@ export function TrendChart({
     />
   )
 }
-
-const escapeHtml = (s: string) =>
-  s.replace(
-    /[&<>"']/g,
-    (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c] as string,
-  )
