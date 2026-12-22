@@ -3274,7 +3274,7 @@
             "type": "boolean"
           },
           "endpoint": {
-            "description": "https://host[:port] of the S3-compatible service; http and private addresses only with ADNEK_EXPORT_PRIVATE_ENDPOINTS.",
+            "description": "https://host[:port] of the S3-compatible service; http and private addresses only for hosts in ADNEK_EXPORT_ALLOWED_ENDPOINTS.",
             "maxLength": 512,
             "minLength": 1,
             "type": "string"

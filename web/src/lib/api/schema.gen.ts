@@ -4637,7 +4637,7 @@ export interface components {
             access_key_id: string;
             bucket: string;
             enabled: boolean;
-            /** @description https://host[:port] of the S3-compatible service; http and private addresses only with ADNEK_EXPORT_PRIVATE_ENDPOINTS. */
+            /** @description https://host[:port] of the S3-compatible service; http and private addresses only for hosts in ADNEK_EXPORT_ALLOWED_ENDPOINTS. */
             endpoint: string;
             /** @description Key prefix, e.g. adnek; files go to <prefix>/site=<id>/date=YYYY-MM-DD/. */
             prefix?: string;

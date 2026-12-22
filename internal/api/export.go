@@ -87,7 +87,7 @@ type (
 		OrgID uint32 `path:"org_id" doc:"Organization id"`
 		Body  struct {
 			Enabled     bool   `json:"enabled"`
-			Endpoint    string `json:"endpoint" minLength:"1" maxLength:"512" doc:"https://host[:port] of the S3-compatible service; http and private addresses only with ADNEK_EXPORT_PRIVATE_ENDPOINTS."`
+			Endpoint    string `json:"endpoint" minLength:"1" maxLength:"512" doc:"https://host[:port] of the S3-compatible service; http and private addresses only for hosts in ADNEK_EXPORT_ALLOWED_ENDPOINTS."`
 			Bucket      string `json:"bucket" minLength:"3" maxLength:"63"`
 			Prefix      string `json:"prefix,omitempty" maxLength:"512" doc:"Key prefix, e.g. adnek; files go to <prefix>/site=<id>/date=YYYY-MM-DD/."`
 			Region      string `json:"region,omitempty" maxLength:"64" doc:"Default us-east-1 (MinIO and most others accept any)."`

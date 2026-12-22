@@ -49,6 +49,18 @@ func TestNormalize(t *testing.T) {
 	if _, err := (&Service{AllowPrivate: true}).Normalize(in); err != nil {
 		t.Errorf("http with private endpoints: %v", err)
 	}
+	// Only listed hosts may be private: an org admin cannot point the export at another internal service.
+	listed := &Service{PrivateHosts: []string{"minio:9000"}}
+	if _, err := listed.Normalize(in); err != nil {
+		t.Errorf("http to a listed host: %v", err)
+	}
+	in.Endpoint = "http://vault:8200"
+	if _, err := listed.Normalize(in); err == nil {
+		t.Error("http to an unlisted host accepted")
+	}
+	if listed.Private("https://vault:8200") || !listed.Private("https://MINIO:9000") || !(&Service{PrivateHosts: []string{"minio"}}).Private("http://minio:9000") {
+		t.Error("Private picks the wrong hosts")
+	}
 }
 
 func TestDueDays(t *testing.T) {

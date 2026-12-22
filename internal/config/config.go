@@ -163,8 +163,11 @@ type Config struct {
 	// SSOPrivateIssuers lets single sign-on reach identity providers on private addresses and over http (an internal
 	// Keycloak or ADFS); off, issuer requests go through the SSRF guard like webhooks.
 	SSOPrivateIssuers bool `env:"ADNEK_SSO_PRIVATE_ISSUERS"`
-	// ExportPrivateEndpoints lets the raw data export write to buckets on private addresses and over http (an
-	// in-cluster MinIO); off, export endpoints must be https on public addresses (SSRF guard).
+	// ExportAllowedEndpoints are the hosts (host or host:port) the raw data export may write to on private addresses
+	// and over http (an in-cluster MinIO); every other export endpoint must be https on a public address (SSRF guard).
+	ExportAllowedEndpoints []string `env:"ADNEK_EXPORT_ALLOWED_ENDPOINTS" envSeparator:","`
+	// ExportPrivateEndpoints (deprecated) allows every export endpoint on private addresses and over http, so any org
+	// admin can reach the cluster network; use ExportAllowedEndpoints.
 	ExportPrivateEndpoints bool `env:"ADNEK_EXPORT_PRIVATE_ENDPOINTS"`
 	// AuditRetentionMonths is how long audit events are kept; gdpr.* and instance.* events at least 36 months.
 	// 0 keeps everything.
