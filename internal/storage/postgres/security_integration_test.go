@@ -280,6 +280,15 @@ func TestIntegrationRowLevelSecurity(t *testing.T) {
 	if _, err := db.Pool.Exec(none, "INSERT INTO audit_events (org_id, actor_type, action, outcome) VALUES (NULL, 'system', 'instance.test', 'success')"); err != nil {
 		t.Errorf("audit insert without a tenant: %v", err)
 	}
+	// IAM-7: request work cannot change or delete audit rows, not even its own org's; system work (IP truncation) can.
+	for _, q := range []string{"UPDATE audit_events SET action = 'x.forged' WHERE org_id = $1", "DELETE FROM audit_events WHERE org_id = $1"} {
+		if _, err := db.Pool.Exec(scopedA, q, int32(a.ID)); err == nil {
+			t.Errorf("request work ran %q on the audit log", q)
+		}
+	}
+	if _, err := db.Pool.Exec(sys, "UPDATE audit_events SET ip = NULL WHERE org_id = $1", int32(a.ID)); err != nil {
+		t.Errorf("system update of the audit log: %v", err)
+	}
 
 	// Pre-org lookups (SECURITY DEFINER functions): from a context without a tenant they find their key in any org,
 	// and nothing else.
