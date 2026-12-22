@@ -335,6 +335,20 @@ func (c Config) Validate() error {
 	if c.SiteRefreshInterval <= 0 {
 		errs = append(errs, errors.New("ADNEK_SITE_REFRESH_INTERVAL must be > 0"))
 	}
+	if c.QueryTimeout <= 0 { // 0 would fail every analytics query at once
+		errs = append(errs, errors.New("ADNEK_QUERY_TIMEOUT must be > 0"))
+	}
+	if c.ShutdownTimeout <= 0 { // 0 would abort every in-flight request on shutdown
+		errs = append(errs, errors.New("ADNEK_SHUTDOWN_TIMEOUT must be > 0"))
+	}
+	if c.NATSReplicas < 1 || c.NATSReplicas > 5 {
+		errs = append(errs, errors.New("ADNEK_NATS_REPLICAS must be between 1 and 5"))
+	}
+	if c.CollectorRate < 0 || c.CollectorBurst < 0 || c.IngestRate < 0 || c.IngestBurst < 0 || c.ExceptionRate < 0 ||
+		c.ExceptionBurst < 0 || c.QueryConcurrencyPerOrg < 0 || c.QueryConcurrencyTotal < 0 || c.WebhookMaxPerHour < 0 ||
+		c.SessionMaxBytes < 0 {
+		errs = append(errs, errors.New("rates, bursts, concurrency limits, ADNEK_WEBHOOK_MAX_PER_HOUR and ADNEK_SESSION_MAX_BYTES must not be negative (0 disables a limit)"))
+	}
 	if _, err := c.Key(); err != nil {
 		errs = append(errs, err)
 	}

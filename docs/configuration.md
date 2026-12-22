@@ -56,7 +56,7 @@ Every variable the server reads, grouped by topic. The source is
 |---|---|---|
 | `ADNEK_NATS_URL` | – | External NATS JetStream. Required when collector and worker run in separate processes. Empty: adnek embeds NATS, which works only when collector and worker share one process; the embedded server opens no network port. When it is set, api and mcp processes connect to it too, so changes reach the MCP resource subscriptions of every replica. |
 | `ADNEK_NATS_DATA_DIR` | `./data/nats` | Store of the embedded NATS server, the only disk state adnek keeps. |
-| `ADNEK_NATS_REPLICAS` | `1` | Stream replicas on an external NATS cluster (3 for high availability). |
+| `ADNEK_NATS_REPLICAS` | `1` | Stream replicas on an external NATS cluster (3 for high availability; 1 to 5). |
 | `ADNEK_QUEUE_MAX_BYTES` | `0` (automatic) | Byte limit of the event queue; dead letters get a tenth of it on top. When it is full, the collector rejects new events until the worker catches up. `0`: 10 GiB with external NATS. With embedded NATS: half the free disk space at `ADNEK_NATS_DATA_DIR` at start, at most 10 GiB (logged at start). Below 1 GiB free, adnek refuses to start; free space, move the data dir, or set a value. Explicit values start at 1 MiB. A value smaller than the current backlog applies once the backlog drains; nothing is deleted. |
 | `ADNEK_VALKEY_URL` | – | Valkey or Redis for visit sessions (`redis://`, `rediss://`). Required with more than one worker process. Empty: sessions stay in memory, and every worker restart (each deploy) ends all open visits; their next action starts a new visit. A restart with 300 live visitors adds about 300 visits. Use Valkey from tier M, or where you deploy during traffic. It also shares the sign-in limits and the collector rate limit across processes ([Abuse limits](#abuse-limits)). |
 | `ADNEK_SESSION_TIMEOUT` | `30m` | Inactivity after which a visit ends. |
@@ -127,7 +127,7 @@ Short descriptions; the details are in [Abuse limits](#abuse-limits).
 
 | Variable | Default | Description |
 |---|---|---|
-| `ADNEK_QUERY_TIMEOUT` | `30s` | Upper bound of one analytics query. |
+| `ADNEK_QUERY_TIMEOUT` | `30s` | Upper bound of one analytics query (must be > 0). |
 | `ADNEK_MCP_QUERY_TIMEOUT` | `20s` | Upper bound of each ClickHouse query of an MCP tool call (`max_execution_time`, never above `ADNEK_QUERY_TIMEOUT`). `0`: `ADNEK_QUERY_TIMEOUT` ([limits per query](mcp.md#cost-budget-and-query-limits)). |
 | `ADNEK_MCP_MAX_BYTES_PER_QUERY` | `10737418240` (10 GiB) | Uncompressed bytes each ClickHouse query of an MCP tool call may read (`max_bytes_to_read`). `0`: no bound. |
 | `ADNEK_HTTP_READ_TIMEOUT` | `15s` | Read deadline for request headers and body. |

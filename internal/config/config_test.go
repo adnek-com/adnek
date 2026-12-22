@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 )
@@ -160,5 +161,24 @@ func TestGeoIPURLWithoutPath(t *testing.T) {
 	t.Setenv("ADNEK_GEOIP_PATH", "/data/geo.mmdb")
 	if c, err := Load(); err != nil || c.GeoIPURL == "" {
 		t.Errorf("GeoIPURL %q (%v), want kept with a path", c.GeoIPURL, err)
+	}
+}
+
+// Zero or negative timeouts and limits that would break the service are refused at start (ARCH-12).
+func TestValidateTimeoutsAndLimits(t *testing.T) {
+	for _, kv := range [][2]string{
+		{"ADNEK_QUERY_TIMEOUT", "0s"}, {"ADNEK_SHUTDOWN_TIMEOUT", "0s"}, {"ADNEK_NATS_REPLICAS", "0"},
+		{"ADNEK_NATS_REPLICAS", "7"}, {"ADNEK_COLLECTOR_RATE", "-1"}, {"ADNEK_QUERY_CONCURRENCY_TOTAL", "-1"},
+	} {
+		t.Run(kv[0]+"="+kv[1], func(t *testing.T) {
+			t.Setenv(kv[0], kv[1])
+			if _, err := Load(); err == nil || !strings.Contains(err.Error(), "must") {
+				t.Errorf("Load() = %v, want a validation error", err)
+			}
+		})
+	}
+	t.Setenv("ADNEK_COLLECTOR_RATE", "0") // 0 disables a limit
+	if _, err := Load(); err != nil {
+		t.Error(err)
 	}
 }
