@@ -31,7 +31,7 @@ func (f fakeGDPR) FindSubject(_ context.Context, _, _ uint32, q semantic.Subject
 	return s, nil
 }
 
-func (fakeGDPR) SubjectEvents(context.Context, uint32, uint32, []uint64, []uuid.UUID) ([]semantic.SubjectEvent, []semantic.SubjectItem, error) {
+func (fakeGDPR) SubjectEvents(context.Context, uint32, uint32, *semantic.Subject) ([]semantic.SubjectEvent, []semantic.SubjectItem, error) {
 	return []semantic.SubjectEvent{{VisitID: "v1", Type: "event", Name: "=HYPERLINK()", Value: -5, Props: map[string]string{"a": "b"}}},
 		[]semantic.SubjectItem{{VisitID: "v1", SKU: "s"}}, nil
 }

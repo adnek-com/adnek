@@ -306,7 +306,7 @@ func (e *subjectEvents) FindSubject(_ context.Context, orgID, siteID uint32, _ s
 	return s, nil
 }
 
-func (e *subjectEvents) SubjectEvents(context.Context, uint32, uint32, []uint64, []uuid.UUID) ([]semantic.SubjectEvent, []semantic.SubjectItem, error) {
+func (e *subjectEvents) SubjectEvents(context.Context, uint32, uint32, *semantic.Subject) ([]semantic.SubjectEvent, []semantic.SubjectItem, error) {
 	return nil, nil, nil
 }
 

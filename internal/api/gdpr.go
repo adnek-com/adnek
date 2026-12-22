@@ -26,7 +26,7 @@ import (
 // GDPRSource finds data subjects and reads their data (semantic.VisitLog).
 type GDPRSource interface {
 	FindSubject(ctx context.Context, orgID, siteID uint32, q semantic.SubjectQuery) (*semantic.Subject, error)
-	SubjectEvents(ctx context.Context, orgID, siteID uint32, sessionIDs []uint64, visitless []uuid.UUID) ([]semantic.SubjectEvent, []semantic.SubjectItem, error)
+	SubjectEvents(ctx context.Context, orgID, siteID uint32, sub *semantic.Subject) ([]semantic.SubjectEvent, []semantic.SubjectItem, error)
 }
 
 // VisitDeleter erases visits, exceptions that joined no visit (event ids) and the stack samples of visitors from the
@@ -145,7 +145,7 @@ func registerGDPR(api huma.API, h *handlers) {
 		if err := whole(sub); err != nil {
 			return nil, err
 		}
-		events, items, err := o.GDPR.SubjectEvents(ctx, s.OrgID, s.ID, sub.SessionIDs, sub.Visitless)
+		events, items, err := o.GDPR.SubjectEvents(ctx, s.OrgID, s.ID, sub)
 		if err != nil {
 			slog.ErrorContext(ctx, "gdpr export", "err", err)
 			return nil, huma.Error500InternalServerError("export failed")
