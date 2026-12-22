@@ -1,5 +1,4 @@
 import { useMutation } from '@tanstack/react-query'
-import { AlertCircle } from 'lucide-react'
 import { useId, useState } from 'react'
 import {
   Aside,
@@ -12,21 +11,13 @@ import {
 } from '@/components/settings/page'
 import { Banner } from '@/components/ui/banner'
 import { Button } from '@/components/ui/button'
+import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { DataTable, type DataTableColumn } from '@/components/ui/data-table'
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog'
 import { EmptyState } from '@/components/ui/empty-state'
-import { Field, Input } from '@/components/ui/input'
+import { Input } from '@/components/ui/input'
 import { Select } from '@/components/ui/select'
 import { toast } from '@/components/ui/toast'
 import { errorText, useMe } from '@/features/iam/api'
-import { ReauthGate } from '@/features/iam/reauth-dialog'
 import { useCurrentSite } from '@/features/settings/panes'
 import { useMayManage } from '@/features/sites/site-general-pane'
 import type { Site } from '@/lib/api/client'
@@ -206,17 +197,10 @@ function Result({
   const title =
     n === 0
       ? t('No visits match')
-      : n === 1
-        ? t('{n} visit · {event_count} {value}', {
-            n: formatCount(n),
-            event_count: formatCount(result.event_count),
-            value: result.event_count === 1 ? 'action' : 'actions',
-          })
-        : t('{n} visits · {event_count} {value}', {
-            n: formatCount(n),
-            event_count: formatCount(result.event_count),
-            value: result.event_count === 1 ? 'action' : 'actions',
-          })
+      : [
+          n === 1 ? t('1 visit') : t('{count} visits', { count: n }),
+          t('{count} actions', { count: result.event_count }),
+        ].join(' · ')
   if (n === 0) {
     return (
       <Group title={t('Result')}>
@@ -328,9 +312,6 @@ function DeleteDialog({
   onClose: () => void
   onDeleted: () => void
 }) {
-  const [typed, setTyped] = useState('')
-  const hint = useId()
-  const matches = typed.trim() === String(visits)
   const remove = useMutation({
     mutationFn: () => deleteSubject(site.id, query, visits),
     onSuccess: (r) => {
@@ -346,60 +327,31 @@ function DeleteDialog({
       onDeleted()
     },
   })
-  const failed =
-    remove.error && (remove.error as { type?: string }).type !== 'reauth_cancelled'
-      ? errorText(remove.error)
-      : undefined
-  const noun = visits === 1 ? t('visit') : t('visits')
+  const n = formatCount(visits)
   return (
-    <Dialog open onOpenChange={(o) => !o && !remove.isPending && onClose()}>
-      <DialogContent role="alertdialog" aria-describedby={hint}>
-        <ReauthGate>
-          <form
-            onSubmit={(e) => {
-              e.preventDefault()
-              if (matches && !remove.isPending) remove.mutate()
-            }}
-            className="flex flex-col gap-4"
-          >
-            <DialogHeader>
-              <DialogTitle>
-                {t('Delete {visits} {noun}?', { visits: formatCount(visits), noun })}
-              </DialogTitle>
-              <DialogDescription id={hint}>
-                {t(
-                  'Every action, visit and ecommerce line of these {noun} on {name} is erased. Reports stop counting them at once. The audit log keeps a record without the identifier. This can’t be undone.',
-                  { noun, name: site.name },
-                )}
-              </DialogDescription>
-            </DialogHeader>
-            {failed && (
-              <p role="alert" className="flex items-start gap-1.5 text-callout text-danger">
-                <AlertCircle aria-hidden="true" className="mt-0.5 size-3.5 shrink-0" />
-                {failed}
-              </p>
-            )}
-            <Field label={t('Type “{visits}” to confirm', { visits })}>
-              <Input
-                value={typed}
-                onChange={(e) => setTyped(e.target.value)}
-                inputMode="numeric"
-                autoComplete="off"
-                autoFocus
-              />
-            </Field>
-            <DialogFooter>
-              <Button onClick={onClose} disabled={remove.isPending}>
-                {t('Cancel')}
-              </Button>
-              <Button type="submit" variant="danger" disabled={!matches} loading={remove.isPending}>
-                {t('Delete {noun}', { noun })}
-              </Button>
-            </DialogFooter>
-          </form>
-        </ReauthGate>
-      </DialogContent>
-    </Dialog>
+    <ConfirmDialog
+      open
+      onOpenChange={(o) => !o && onClose()}
+      typed={String(visits)}
+      title={
+        visits === 1
+          ? t('Delete {visits} visit?', { visits: n })
+          : t('Delete {visits} visits?', { visits: n })
+      }
+      description={
+        visits === 1
+          ? t(
+              'Every action, visit and ecommerce line of this visit on {name} is erased. Reports stop counting it at once. The audit log keeps a record without the identifier. This can’t be undone.',
+              { name: site.name },
+            )
+          : t(
+              'Every action, visit and ecommerce line of these visits on {name} is erased. Reports stop counting them at once. The audit log keeps a record without the identifier. This can’t be undone.',
+              { name: site.name },
+            )
+      }
+      confirm={visits === 1 ? t('Delete visit') : t('Delete visits')}
+      onConfirm={() => remove.mutateAsync()}
+    />
   )
 }
 

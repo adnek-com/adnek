@@ -11,7 +11,7 @@ import { api, type Query, type Site, toRecords, unwrap, useSiteDetail } from '@/
 import { keys } from '@/lib/api/keys'
 import { periods, ymd } from '@/lib/dates'
 import { FEATURES, type FeatureDef, type FeatureId } from '@/lib/features'
-import { formatCount, formatWholePercent } from '@/lib/format'
+import { formatWholePercent } from '@/lib/format'
 import { t, tr } from '@/lib/i18n'
 import { useMayManage } from './site-general-pane'
 import { useUpdateSite } from './sites-api'
@@ -20,20 +20,32 @@ import { useUpdateSite } from './sites-api'
  * Data that shows a switched-off module is in use: one query over the
  * last 30 days. Never switches anything on by itself.
  */
-const SIGNALS: { module: FeatureId; metric: string; noun: [string, string] }[] = [
-  { module: 'ecommerce', metric: 'orders', noun: ['order', 'orders'] },
+const SIGNALS: { module: FeatureId; metric: string; found: (count: number) => string }[] = [
+  {
+    module: 'ecommerce',
+    metric: 'orders',
+    found: (count) => t('{count} orders in the last 30 days — turn it on?', { count }),
+  },
   {
     module: 'internal_search',
     metric: 'searches',
-    noun: [t('internal search'), t('internal searches')],
+    found: (count) => t('{count} internal searches in the last 30 days — turn it on?', { count }),
   },
   {
     module: 'content',
     metric: 'content_impressions',
-    noun: [t('content view'), t('content views')],
+    found: (count) => t('{count} content views in the last 30 days — turn it on?', { count }),
   },
-  { module: 'performance', metric: 'vitals_samples', noun: [t('page load'), t('page loads')] },
-  { module: 'errors', metric: 'exceptions', noun: [t('error'), t('errors')] },
+  {
+    module: 'performance',
+    metric: 'vitals_samples',
+    found: (count) => t('{count} page loads in the last 30 days — turn it on?', { count }),
+  },
+  {
+    module: 'errors',
+    metric: 'exceptions',
+    found: (count) => t('{count} errors in the last 30 days — turn it on?', { count }),
+  },
 ]
 
 /**
@@ -169,12 +181,7 @@ function FeaturesEditor({ site }: { site: Site }) {
                   )}
                 </span>
               )}
-              {signal && n > 0 && (
-                <span className="block text-fg">
-                  {formatCount(n)} {n === 1 ? signal.noun[0] : signal.noun[1]}{' '}
-                  {t('in the last 30 days — turn it on?')}
-                </span>
-              )}
+              {signal && n > 0 && <span className="block text-fg">{signal.found(n)}</span>}
             </>
           )
           const row = canManage ? (

@@ -3,18 +3,19 @@ import { useNavigate, useSearch } from '@tanstack/react-router'
 import { Plus } from 'lucide-react'
 import type * as React from 'react'
 import { type RefObject, useEffect, useId, useRef, useState } from 'react'
+import {
+  EditorFooter,
+  EditorSheetContent,
+  useEditorRefs,
+  useEditorSheet,
+} from '@/components/settings/editor-sheet'
 import { CollectionPage } from '@/components/settings/page'
+import { usePaneAction } from '@/components/settings/pane-action'
+import { rowEl } from '@/components/settings/row-focus'
 import { Banner } from '@/components/ui/banner'
 import { Button } from '@/components/ui/button'
 import { DataTable, type DataTableColumn, type SortState } from '@/components/ui/data-table'
-import {
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-  Sheet,
-  SheetContent,
-} from '@/components/ui/dialog'
+import { DialogDescription, DialogHeader, DialogTitle, Sheet } from '@/components/ui/dialog'
 import { EmptyState } from '@/components/ui/empty-state'
 import { Field, Input, Label } from '@/components/ui/input'
 import { Sparkline } from '@/components/ui/kpi-strip'
@@ -68,7 +69,6 @@ type Status = 'active' | 'archived'
 /** What the sheet shows: a goal id, a new goal, or nothing. */
 type Opened = number | 'new' | null
 
-const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform)
 const last30 = (tz: string): Period => periods(30, ymd(new Date(), tz)).current
 
 /** Total and daily series of `goal:<id>:conversions` per goal id, from daily query results. */
@@ -117,14 +117,10 @@ function Goals({ site }: { site: Site }) {
   const [status, setStatus] = useState<Status>(search.status === 'archived' ? 'archived' : 'active')
   const [query, setQuery] = useState('')
   const [sort, setSort] = useState<SortState>({ id: 'conversions', desc: true })
-  const [open, setOpen] = useState<Opened>(null)
-  /** A switch or close requested while the editor is dirty: the footer asks first. */
-  const [pending, setPending] = useState<Opened | undefined>()
+  const sheet = useEditorSheet<Exclude<Opened, null>>()
+  const { open, request } = sheet
   const [focusId, setFocusId] = useState<number>()
   const [message, setMessage] = useState('')
-  const dirty = useRef(false)
-  const restore = useRef<HTMLElement | null>(null)
-  const newButton = useRef<HTMLButtonElement>(null)
 
   const all = goals.data ?? []
   const counts = { active: all.filter((g) => !g.archived).length, archived: 0 }
@@ -170,48 +166,23 @@ function Goals({ site }: { site: Site }) {
   )
   const convPending = stats.some((s) => s.isPending)
 
-  function go(item: Opened) {
-    setPending(undefined)
-    dirty.current = false
-    setOpen(item)
-  }
-  function request(item: Opened) {
-    if (item === open) return
-    if (item !== null && document.activeElement instanceof HTMLElement)
-      restore.current = document.activeElement
-    if (dirty.current) setPending(item)
-    else go(item)
-  }
-
-  // ⌘K "New goal" / the Goals report: ?action=new or ?action=edit:<id>; then the URL is cleaned.
-  useEffect(() => {
-    const a = search.action
-    if (!a) return
+  // ⌘K "New goal" / the Goals report: ?action=new or ?action=edit:<id>.
+  const { action } = useSearch({ strict: false }) as { action?: string }
+  usePaneAction(!action?.startsWith('edit:') || !!goals.data, (a) => {
     if (a.startsWith('edit:')) {
-      if (!goals.data) return
-      const g = goals.data.find((x) => x.id === Number(a.slice(5)))
+      const g = goals.data?.find((x) => x.id === Number(a.slice(5)))
       if (g) {
         setStatus(g.archived ? 'archived' : 'active')
-        setOpen(g.id)
+        request(g.id)
       }
-    } else if (a === 'new' && canEdit) setOpen('new')
-    navigate({ to: '/settings/$pane', params: { pane: 'goals' }, search: {}, replace: true })
-  }, [search.action, goals.data, canEdit, navigate])
+    } else if (a === 'new' && canEdit) request('new')
+  })
 
-  // Focus after the sheet closes: the invoker, else the head action (settings.md §5.2).
-  useEffect(() => {
-    if (open !== null) return
-    const el = restore.current
-    restore.current = null
-    if (el) (el.isConnected ? el : newButton.current)?.focus()
-  }, [open])
   // After create: the new row; after archive: the next row.
   // biome-ignore lint/correctness/useExhaustiveDependencies: re-run when rows render.
   useEffect(() => {
     if (focusId === undefined) return
-    const el = document
-      .querySelector(`[data-goal="${focusId}"]`)
-      ?.closest<HTMLElement>('tr, button')
+    const el = rowEl(focusId)
     if (el) {
       el.focus()
       setFocusId(undefined)
@@ -219,13 +190,13 @@ function Goals({ site }: { site: Site }) {
   }, [focusId, goals.data, status])
 
   function saved(g: Goal, created: boolean) {
-    restore.current = null
+    sheet.focusOnClose(null)
     if (created) {
       setStatus('active')
       setQuery('')
     }
     setFocusId(g.id)
-    go(null)
+    sheet.go(null)
     const title = created ? t('{name} created', { name: g.name }) : t('Changes saved')
     setMessage(title)
     toast({
@@ -244,8 +215,8 @@ function Goals({ site }: { site: Site }) {
   }
 
   function deleted(g: Goal) {
-    restore.current = newButton.current
-    go(null)
+    sheet.focusOnClose(sheet.newButton.current)
+    sheet.go(null)
     const title = t('{name} deleted', { name: g.name })
     setMessage(title)
     toast({ title, tone: 'success' })
@@ -254,10 +225,9 @@ function Goals({ site }: { site: Site }) {
   function archived(g: Goal, undo: () => void) {
     const i = visible.findIndex((x) => x.id === g.id)
     const next = visible[i + 1] ?? visible[i - 1]
-    restore.current = null
+    sheet.focusOnClose(next ? null : sheet.newButton.current)
     if (next) setFocusId(next.id)
-    else restore.current = newButton.current
-    go(null)
+    sheet.go(null)
     const title = g.archived
       ? t('{name} archived', { name: g.name })
       : t('{name} restored', { name: g.name })
@@ -315,7 +285,7 @@ function Goals({ site }: { site: Site }) {
       action={
         canEdit && (
           <Button
-            ref={newButton}
+            ref={sheet.newButton}
             variant="primary"
             aria-haspopup="dialog"
             onClick={() => request('new')}
@@ -351,10 +321,10 @@ function Goals({ site }: { site: Site }) {
             key={open}
             site={site}
             goal={editing}
-            confirm={pending !== undefined}
-            onKeep={() => setPending(undefined)}
-            onDiscard={() => go(pending ?? null)}
-            dirtyRef={dirty}
+            confirm={sheet.confirm}
+            onKeep={sheet.keep}
+            onDiscard={sheet.discard}
+            dirtyRef={sheet.dirtyRef}
             onClose={() => request(null)}
             onSaved={saved}
             onArchived={archived}
@@ -415,17 +385,9 @@ function EditorSheet({ onClose, ...editor }: EditorSheetProps) {
   const submitRef = useRef<() => void>(() => {})
   return (
     <Sheet open onOpenChange={(o) => !o && onClose()}>
-      <SheetContent
-        onCloseAutoFocus={(e) => e.preventDefault()}
-        onKeyDown={(e) => {
-          if (e.key.toLowerCase() === 's' && (e.metaKey || e.ctrlKey) && !e.altKey) {
-            e.preventDefault()
-            submitRef.current()
-          }
-        }}
-      >
+      <EditorSheetContent submitRef={submitRef} onCloseAutoFocus={(e) => e.preventDefault()}>
         <GoalEditor {...editor} submitRef={submitRef} onCancel={onClose} />
-      </SheetContent>
+      </EditorSheetContent>
     </Sheet>
   )
 }
@@ -590,7 +552,6 @@ function GoalEditor({
   const [form, setForm] = useState(initial)
   const [submitted, setSubmitted] = useState(false)
   const dirty = JSON.stringify(form) !== JSON.stringify(initial)
-  dirtyRef.current = dirty
   const isEvent = form.match_type === 'event_name'
   const condError = isEvent ? conditionsError(form.conditions) : undefined
   const allErrors = { ...goalErrors(form), ...(condError ? { conditions: condError } : {}) }
@@ -631,7 +592,7 @@ function GoalEditor({
       { onSuccess: (g) => onSaved(g, !goal) },
     )
   }
-  submitRef.current = submit
+  useEditorRefs(dirtyRef, submitRef, dirty, submit)
 
   function archive() {
     if (!goal) return
@@ -843,61 +804,32 @@ function GoalEditor({
           </span>
         </div>
       )}
-      <DialogFooter className="justify-between">
-        {deleting && goal ? (
-          <>
-            <p role="status" className="text-callout text-fg">
-              {t("Delete {name}? Its conversions leave every report. This can't be undone.", {
-                name: goal.name,
-              })}
-            </p>
-            <span className="flex gap-3">
-              <Button autoFocus onClick={() => setDeleting(false)}>
-                {t('Cancel')}
-              </Button>
-              <Button
-                variant="danger"
-                loading={remove.isPending}
-                onClick={() => remove.mutate(goal.id, { onSuccess: () => onDeleted(goal) })}
-              >
-                {t('Delete goal')}
-              </Button>
-            </span>
-          </>
-        ) : confirm ? (
-          <>
-            <p role="status" className="text-callout text-fg">
-              {t('Discard changes?')}
-            </p>
-            <span className="flex gap-3">
-              <Button autoFocus onClick={onKeep}>
-                {t('Keep editing')}
-              </Button>
-              <Button variant="danger" onClick={onDiscard}>
-                {t('Discard')}
-              </Button>
-            </span>
-          </>
-        ) : (
-          <>
-            <p className="text-caption text-fg-subtle pointer-coarse:invisible">
-              {isMac ? '⌘S' : t('Ctrl S')} {t('saves')}
-            </p>
-            <span className="flex gap-3">
-              <Button onClick={onCancel}>{t('Cancel')}</Button>
-              <Button
-                variant="primary"
-                disabled={Boolean(goal) && !dirty}
-                loading={save.isPending}
-                aria-keyshortcuts="Control+S Meta+S"
-                onClick={submit}
-              >
-                {goal ? t('Save changes') : t('Create goal')}
-              </Button>
-            </span>
-          </>
-        )}
-      </DialogFooter>
+      <EditorFooter
+        confirm={confirm}
+        onKeep={onKeep}
+        onDiscard={onDiscard}
+        onCancel={onCancel}
+        deleting={
+          goal && deleting
+            ? {
+                question: t(
+                  "Delete {name}? Its conversions leave every report. This can't be undone.",
+                  {
+                    name: goal.name,
+                  },
+                ),
+                confirm: t('Delete goal'),
+                pending: remove.isPending,
+                onKeep: () => setDeleting(false),
+                onDelete: () => remove.mutate(goal.id, { onSuccess: () => onDeleted(goal) }),
+              }
+            : undefined
+        }
+        saveLabel={goal ? t('Save changes') : t('Create goal')}
+        saveDisabled={Boolean(goal) && !dirty}
+        saving={save.isPending}
+        onSave={submit}
+      />
     </div>
   )
 }

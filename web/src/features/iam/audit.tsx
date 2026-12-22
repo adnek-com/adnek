@@ -1,8 +1,9 @@
 import { Ban, CircleX, Download } from 'lucide-react'
 import { type ReactNode, useId, useState } from 'react'
 import { CollectionPage, FormPage, NoAccess } from '@/components/settings/page'
+import { rowEl } from '@/components/settings/row-focus'
 import { Badge } from '@/components/ui/badge'
-import { Button, buttonVariants } from '@/components/ui/button'
+import { Button } from '@/components/ui/button'
 import { Combobox } from '@/components/ui/combobox'
 import { DataTable, type DataTableColumn } from '@/components/ui/data-table'
 import {
@@ -15,6 +16,8 @@ import {
 import { EmptyState } from '@/components/ui/empty-state'
 import { RelTime } from '@/components/ui/rel-time'
 import { Select } from '@/components/ui/select'
+import { toast } from '@/components/ui/toast'
+import { save } from '@/features/export/export'
 import { useSites } from '@/lib/api/client'
 import { t } from '@/lib/i18n'
 import { currentLocale } from '@/lib/locale'
@@ -22,10 +25,10 @@ import { useDebounced } from '@/lib/use-debounced'
 import {
   type AuditEvent,
   type AuditFilters,
-  auditExportUrl,
   errorText,
+  exportAuditCsv,
+  exportInstanceAuditCsv,
   holds,
-  instanceAuditExportUrl,
   useAuditEvents,
   useCurrentOrg,
   useInstanceAuditEvents,
@@ -460,18 +463,25 @@ function AuditLog({ instance = false }: { instance?: boolean }) {
       }
       action={
         (instance || org) && (
-          <a
-            href={
-              instance || !org
-                ? instanceAuditExportUrl(scopeOrg, filters)
-                : auditExportUrl(org.id, filters)
-            }
-            download
-            className={buttonVariants({ variant: 'secondary' })}
+          <Button
+            onClick={async () => {
+              try {
+                const blob =
+                  instance || !org
+                    ? await exportInstanceAuditCsv(scopeOrg, filters)
+                    : await exportAuditCsv(org.id, filters)
+                save(blob, 'audit-events.csv')
+              } catch (e) {
+                toast({
+                  title: t('Couldn’t export the audit log. {error}', { error: errorText(e) }),
+                  tone: 'error',
+                })
+              }
+            }}
           >
             <Download aria-hidden="true" />
             {t('Export CSV')}
-          </a>
+          </Button>
         )
       }
       // Server-side search: always shown, not only from 10 rows.
@@ -534,8 +544,7 @@ function AuditLog({ instance = false }: { instance?: boolean }) {
               aria-describedby={`${id}-desc`}
               onCloseAutoFocus={(ev) => {
                 // Back to the event's row (table row, or the list row's button on phones).
-                const row = document.querySelector<HTMLElement>(`[data-row-id="${open.id}"]`)
-                const target = row?.tagName === 'LI' ? row.querySelector('button') : row
+                const target = rowEl(open.id)
                 if (!target) return
                 ev.preventDefault()
                 target.focus()

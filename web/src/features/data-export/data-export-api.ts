@@ -23,6 +23,8 @@ export function useDataExport(orgId: number | undefined) {
 export function useSaveDataExport(orgId: number) {
   const qc = useQueryClient()
   return useMutation({
+    // Write-only secrets (variables, response) leave the cache with reset().
+    gcTime: 0,
     // Sensitive (raw data leaves the instance): a stale sign-in is confirmed again first.
     mutationFn: (body: DataExportBody) =>
       withReauth(() =>

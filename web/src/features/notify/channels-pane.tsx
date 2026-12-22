@@ -4,6 +4,7 @@ import { CollectionPage, NoAccess } from '@/components/settings/page'
 import { ShowOnce } from '@/components/settings/show-once'
 import { Banner } from '@/components/ui/banner'
 import { Button } from '@/components/ui/button'
+import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { DataTable, type DataTableColumn, type SortState } from '@/components/ui/data-table'
 import {
   Dialog,
@@ -60,6 +61,7 @@ function Channels({ orgId, canEdit }: { orgId: number; canEdit: boolean }) {
   const [sort, setSort] = useState<SortState>({ id: 'name', desc: false })
   const [adding, setAdding] = useState(false)
   const [deleting, setDeleting] = useState<Channel>()
+  const [rotating, setRotating] = useState<Channel>()
   const [secret, setSecret] = useState<{ name: string; secret: string }>()
   const [message, setMessage] = useState('')
   const addButton = useRef<HTMLButtonElement>(null)
@@ -229,14 +231,7 @@ function Channels({ orgId, canEdit }: { orgId: number; canEdit: boolean }) {
                 {
                   label: t('Rotate secret…'),
                   hidden: () => c.kind !== 'webhook',
-                  onSelect: () =>
-                    rotate.mutate(
-                      { id: c.id, rotate_secret: true },
-                      {
-                        onSuccess: (r) => r.secret && setSecret({ name: c.name, secret: r.secret }),
-                        onError: (e) => announce(e.message, 'error'),
-                      },
-                    ),
+                  onSelect: () => setRotating(c),
                 },
                 {
                   label: t('Delete…'),
@@ -278,41 +273,38 @@ function Channels({ orgId, canEdit }: { orgId: number; canEdit: boolean }) {
           </DialogContent>
         </Dialog>
       )}
+      {rotating && (
+        <ConfirmDialog
+          open
+          onOpenChange={(o) => !o && setRotating(undefined)}
+          title={t('Rotate the secret of {name}?', { name: rotating.name })}
+          description={t('Receivers reject webhooks until they use the new secret.')}
+          confirm={t('Rotate secret')}
+          onConfirm={async () => {
+            const r = await rotate.mutateAsync({ id: rotating.id, rotate_secret: true })
+            if (r.secret) setSecret({ name: rotating.name, secret: r.secret })
+            rotate.reset()
+          }}
+        />
+      )}
       {deleting && (
-        <Dialog open onOpenChange={(o) => !o && setDeleting(undefined)}>
-          <DialogContent role="alertdialog">
-            <DialogHeader>
-              <DialogTitle>{t('Delete {name}?', { name: deleting.name })}</DialogTitle>
-              <DialogDescription>
-                {deleting.used_by
-                  ? deleting.used_by === 1
-                    ? t('{used_by} alert stops posting to it.', { used_by: deleting.used_by })
-                    : t('{used_by} alerts stop posting to it.', { used_by: deleting.used_by })
-                  : t('No alert uses it.')}
-              </DialogDescription>
-            </DialogHeader>
-            <DialogFooter>
-              <Button autoFocus onClick={() => setDeleting(undefined)}>
-                {t('Cancel')}
-              </Button>
-              <Button
-                variant="danger"
-                loading={del.isPending}
-                onClick={() =>
-                  del.mutate(deleting.id, {
-                    onSuccess: () => {
-                      announce(t('{name} deleted', { name: deleting.name }))
-                      setDeleting(undefined)
-                    },
-                    onError: (e) => announce(e.message, 'error'),
-                  })
-                }
-              >
-                {t('Delete channel')}
-              </Button>
-            </DialogFooter>
-          </DialogContent>
-        </Dialog>
+        <ConfirmDialog
+          open
+          onOpenChange={(o) => !o && setDeleting(undefined)}
+          title={t('Delete {name}?', { name: deleting.name })}
+          description={
+            deleting.used_by
+              ? deleting.used_by === 1
+                ? t('{used_by} alert stops posting to it.', { used_by: deleting.used_by })
+                : t('{used_by} alerts stop posting to it.', { used_by: deleting.used_by })
+              : t('No alert uses it.')
+          }
+          confirm={t('Delete channel')}
+          onConfirm={async () => {
+            await del.mutateAsync(deleting.id)
+            announce(t('{name} deleted', { name: deleting.name }))
+          }}
+        />
       )}
     </CollectionPage>
   )
@@ -353,8 +345,10 @@ function AddChannelDialog({
       { kind, name: name.trim(), url: url.trim(), language },
       {
         onSuccess: (r) => {
-          if (r.secret) setSecret(r.secret)
-          else onClose(r.channel.name)
+          if (r.secret) {
+            setSecret(r.secret)
+            create.reset()
+          } else onClose(r.channel.name)
         },
       },
     )

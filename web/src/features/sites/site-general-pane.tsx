@@ -13,6 +13,7 @@ import {
   Value,
 } from '@/components/settings/page'
 import { GroupSaveActions, useDirtyGroup } from '@/components/settings/save-bar'
+import { useSavedForm } from '@/components/settings/saved-form'
 import { Banner } from '@/components/ui/banner'
 import { CopyButton } from '@/components/ui/code-block'
 import { Combobox } from '@/components/ui/combobox'
@@ -97,8 +98,7 @@ function GeneralEditor({ site, onDeleted }: { site: Site; onDeleted: () => void 
   const canManage = useMayManage('sites:manage')
   const canDelete = useMayManage('sites:delete')
   const save = useUpdateSite(site.id)
-  const stored = formOf(site)
-  const [form, setForm] = useState(stored)
+  const { form, stored, set: patch, reset, load } = useSavedForm(site, formOf)
   const edited = {
     name: form.name !== stored.name,
     domain: form.domain !== stored.domain,
@@ -113,9 +113,9 @@ function GeneralEditor({ site, onDeleted }: { site: Site; onDeleted: () => void 
     ? t('{host} is already in this organization.', { host: host ?? t('This domain') })
     : errors.domain
   const invalid = Boolean(errors.name || domainError || errors.timezone)
-  const set = (patch: Partial<SiteForm>) => {
+  const set = (p: Partial<SiteForm>) => {
     save.reset()
-    setForm((f) => ({ ...f, ...patch }))
+    patch(p)
   }
 
   function submit() {
@@ -128,7 +128,7 @@ function GeneralEditor({ site, onDeleted }: { site: Site; onDeleted: () => void 
       {
         // The stored (normalised) values: the group is clean again, the SaveBar goes.
         onSuccess: (s) => {
-          setForm(formOf(s))
+          load(s)
           toast({ title: t('Changes saved'), tone: 'success' })
         },
         onError: () =>
@@ -143,7 +143,7 @@ function GeneralEditor({ site, onDeleted }: { site: Site; onDeleted: () => void 
     onSave: submit,
     onDiscard: () => {
       save.reset()
-      setForm(stored)
+      reset()
     },
     saving: save.isPending,
     invalid,

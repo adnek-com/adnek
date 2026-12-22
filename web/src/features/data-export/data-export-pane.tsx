@@ -12,6 +12,7 @@ import {
   Value,
 } from '@/components/settings/page'
 import { GroupSaveActions, useDirtyGroup } from '@/components/settings/save-bar'
+import { useSavedForm } from '@/components/settings/saved-form'
 import { Banner } from '@/components/ui/banner'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { Input } from '@/components/ui/input'
@@ -98,14 +99,12 @@ export function DataExportPane() {
 function DataExportForm({ org, saved }: { org: MeOrg; saved: DataExport }) {
   const id = useId()
   const save = useSaveDataExport(org.id)
-  const stored = toForm(saved)
-  const [form, setForm] = useState(stored)
+  const { form, set: patch, dirty, reset, load } = useSavedForm(saved, toForm)
   const set = (p: Partial<Form>) => {
     save.reset()
-    setForm((f) => ({ ...f, ...p }))
+    patch(p)
   }
   const dest = saved.destination
-  const dirty = (Object.keys(form) as (keyof Form)[]).some((k) => form[k] !== stored[k])
   const group = useDirtyGroup(t('Data export'), {
     dirty,
     invalid:
@@ -116,7 +115,7 @@ function DataExportForm({ org, saved }: { org: MeOrg; saved: DataExport }) {
     saving: save.isPending,
     onDiscard: () => {
       save.reset()
-      setForm(stored)
+      reset()
     },
     onSave: async () => {
       try {
@@ -129,7 +128,9 @@ function DataExportForm({ org, saved }: { org: MeOrg; saved: DataExport }) {
           access_key_id: form.access_key_id.trim(),
           secret_access_key: form.secret_access_key || undefined,
         })
-        setForm(toForm(d))
+        load(d)
+        // The S3 secret must not stay in the mutation cache.
+        save.reset()
         toast({ title: t('Changes saved'), tone: 'success' })
       } catch {
         // shown in the banner

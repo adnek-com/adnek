@@ -4897,4 +4897,54 @@ export const de: Catalog = {
   'Segment {values}': 'Segment {values}',
   'Version {version}': 'Version {version}',
   '{label} {n}': '{label} {n}',
+  // settings panes of accounts, notifications and privacy
+  '{keys} saves': '{keys} speichert',
+  '{name} disabled': '{name} deaktiviert',
+  '{name} enabled': '{name} aktiviert',
+  '{role} with visitor data': '{role} mit Besucherdaten',
+  'created {date}': 'angelegt {date}',
+  current: 'aktuell',
+  'Last used {time} · Expiry: {expiry}': 'Zuletzt verwendet {time} · Ablauf: {expiry}',
+  'Rotate secret': 'Secret erneuern',
+  'Rotate the secret of {name}?': 'Secret von {name} erneuern?',
+  'Receivers reject webhooks until they use the new secret.':
+    'Empfänger lehnen Webhooks ab, bis sie das neue Secret verwenden.',
+  'Needs consent, so it has no effect while consent is ignored.':
+    'Braucht eine Einwilligung und wirkt daher nicht, solange Einwilligungen ignoriert werden.',
+  'Links between {hosts} carry the visitor’s consented id for 2 minutes, so the visit continues.':
+    'Links zwischen {hosts} tragen 2 Minuten lang die eingewilligte ID des Besuchers, sodass der Besuch weiterläuft.',
+  'Add the other domains to Allowed hosts first. Cookieless visits continue across them anyway.':
+    'Tragen Sie zuerst die anderen Domains unter „Erlaubte Hosts“ ein. Cookielose Besuche laufen ohnehin über sie hinweg weiter.',
+  '{command} links visits of signed-in visitors. Stored only as a keyed hash, never the raw id.':
+    '{command} verknüpft Besuche angemeldeter Besucher. Gespeichert nur als Hash mit Schlüssel, nie die rohe ID.',
+  '1 visit': '1 Besuch',
+  'Delete visit': 'Besuch löschen',
+  'Delete visits': 'Besuche löschen',
+  'Delete {visits} visit?': '{visits} Besuch löschen?',
+  'Delete {visits} visits?': '{visits} Besuche löschen?',
+  'Every action, visit and ecommerce line of this visit on {name} is erased. Reports stop counting it at once. The audit log keeps a record without the identifier. This can’t be undone.':
+    'Jede Aktion, der Besuch und jede E-Commerce-Zeile dieses Besuchs auf {name} werden gelöscht. Berichte zählen ihn sofort nicht mehr. Das Audit-Log hält den Vorgang ohne die Kennung fest. Das lässt sich nicht rückgängig machen.',
+  'Every action, visit and ecommerce line of these visits on {name} is erased. Reports stop counting them at once. The audit log keeps a record without the identifier. This can’t be undone.':
+    'Jede Aktion, jeder Besuch und jede E-Commerce-Zeile dieser Besuche auf {name} werden gelöscht. Berichte zählen sie sofort nicht mehr. Das Audit-Log hält den Vorgang ohne die Kennung fest. Das lässt sich nicht rückgängig machen.',
+  'Couldn’t export the audit log. {error}': 'Das Audit-Log konnte nicht exportiert werden. {error}',
+  '{count} orders in the last 30 days — turn it on?': {
+    one: '{count} Bestellung in den letzten 30 Tagen – einschalten?',
+    other: '{count} Bestellungen in den letzten 30 Tagen – einschalten?',
+  },
+  '{count} internal searches in the last 30 days — turn it on?': {
+    one: '{count} interne Suche in den letzten 30 Tagen – einschalten?',
+    other: '{count} interne Suchen in den letzten 30 Tagen – einschalten?',
+  },
+  '{count} content views in the last 30 days — turn it on?': {
+    one: '{count} Inhaltsaufruf in den letzten 30 Tagen – einschalten?',
+    other: '{count} Inhaltsaufrufe in den letzten 30 Tagen – einschalten?',
+  },
+  '{count} page loads in the last 30 days — turn it on?': {
+    one: '{count} Seitenladevorgang in den letzten 30 Tagen – einschalten?',
+    other: '{count} Seitenladevorgänge in den letzten 30 Tagen – einschalten?',
+  },
+  '{count} errors in the last 30 days — turn it on?': {
+    one: '{count} Fehler in den letzten 30 Tagen – einschalten?',
+    other: '{count} Fehler in den letzten 30 Tagen – einschalten?',
+  },
 }

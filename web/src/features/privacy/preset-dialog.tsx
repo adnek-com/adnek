@@ -88,7 +88,7 @@ export function PresetDialog({
                 <span className="text-body font-medium text-fg">
                   {p.name}
                   {p.id === saved.preset && (
-                    <span className="font-normal text-fg-muted"> {t('· current')}</span>
+                    <span className="font-normal text-fg-muted"> · {t('current')}</span>
                   )}
                 </span>
                 <span className="text-callout text-fg-muted">{p.summary}</span>

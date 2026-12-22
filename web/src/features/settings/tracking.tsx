@@ -1,6 +1,7 @@
-import { Link, useNavigate, useSearch } from '@tanstack/react-router'
-import { useEffect, useState } from 'react'
+import { Link } from '@tanstack/react-router'
+import { useState } from 'react'
 import { Aside, Fact, FormPage, factText, Group, Row, Value } from '@/components/settings/page'
+import { usePaneAction } from '@/components/settings/pane-action'
 import { Button } from '@/components/ui/button'
 import { CodeBlock } from '@/components/ui/code-block'
 import {
@@ -138,18 +139,13 @@ _paq.push(['enableLinkTracking']);`,
 export function TrackingPane() {
   const site = useCurrentSite()
   const canManage = useMayManage('sites:manage')
-  const search = useSearch({ strict: false }) as { action?: string }
-  const navigate = useNavigate()
-  const [optOut, setOptOut] = useState(search.action === 'opt-out')
+  const [optOut, setOptOut] = useState(false)
   const [platform, setPlatform] = useState('html')
   const privacy = usePrivacy(site?.id).data
   const org = useOrgDetail(site?.org_id).data
   const snippet = useSnippet(site?.id) ?? ''
   const consent = privacy?.consent_mode
-  useEffect(() => {
-    if (search.action)
-      navigate({ to: '/settings/$pane', params: { pane: 'tracking' }, search: {}, replace: true })
-  }, [search.action, navigate])
+  usePaneAction(true, (a) => a === 'opt-out' && setOptOut(true))
   // No website or app: the settings shell shows the shared state instead.
   if (!site) return null
   // App sites install the SDK; the web rows (consent calls, snippet features, opt-out, site search

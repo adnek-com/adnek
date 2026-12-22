@@ -1,9 +1,10 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { TooltipProvider } from '@/components/ui/tooltip'
-import { type AuditEvent, auditExportUrl, auditParams, instanceAuditExportUrl } from './api'
+import { api } from '@/lib/api/client'
+import { type AuditEvent, auditParams, exportAuditCsv } from './api'
 import { AuditPane, actionLabel, eventLabel, InstanceAuditPane, orgLabel } from './audit'
 
 // Radix measures with ResizeObserver, which jsdom lacks.
@@ -86,6 +87,18 @@ function renderPane() {
 }
 
 describe('Audit log', () => {
+  it('exports through the API client, which sends the sign-in header', async () => {
+    const get = vi
+      .spyOn(api, 'GET')
+      .mockResolvedValue({ data: new Blob(['time']), response: new Response() } as never)
+    await exportAuditCsv(7, { days: 30, failuresOnly: true })
+    expect(get).toHaveBeenCalledWith(
+      '/api/v1/orgs/{org_id}/audit-events/export',
+      expect.objectContaining({ parseAs: 'blob' }),
+    )
+    get.mockRestore()
+  })
+
   it('builds the API filters and the export link from the UI filters', () => {
     const now = Date.parse('2026-12-10T12:00:00Z')
     expect(
@@ -97,9 +110,6 @@ describe('Audit log', () => {
       outcome: ['denied', 'failure'],
     })
     expect(auditParams({ days: 1, actor: '  ' }, now)).toEqual({ from: '2026-12-09T12:00:00.000Z' })
-    expect(auditExportUrl(7, { days: 30, failuresOnly: true })).toMatch(
-      /^\/api\/v1\/orgs\/7\/audit-events\/export\?from=.+&outcome=denied%2Cfailure$/,
-    )
     expect(actionLabel('member.removed')).toBe('Removed a member')
     expect(actionLabel('future.thing')).toBe('future.thing')
   })
@@ -119,10 +129,7 @@ describe('Audit log', () => {
     expect(within(table).getByText('Denied').className).not.toBe(success.className)
     expect(within(table).getByText('Service account · Service token')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Load more' })).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'Export CSV' })).toHaveAttribute(
-      'href',
-      expect.stringMatching(/^\/api\/v1\/orgs\/7\/audit-events\/export\?from=/),
-    )
+    expect(screen.getByRole('button', { name: 'Export CSV' })).toBeEnabled()
 
     await userEvent.click(within(table).getByText('Changed a member’s role'))
     const sheet = screen.getByRole('dialog', { name: 'Changed a member’s role' })
@@ -194,10 +201,6 @@ describe('Audit log', () => {
     expect(within(table).getByText('Instance')).toBeInTheDocument()
     expect(within(table).getByText('User #5')).toBeInTheDocument() // no org member list in this view
     expect(screen.getByRole('combobox', { name: 'Organization' })).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'Export CSV' })).toHaveAttribute(
-      'href',
-      expect.stringMatching(/^\/api\/v1\/instance\/audit-events\/export\?from=/),
-    )
-    expect(instanceAuditExportUrl(8, { days: 30 })).toMatch(/&org_id=8$/)
+    expect(screen.getByRole('button', { name: 'Export CSV' })).toBeEnabled()
   })
 })

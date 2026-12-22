@@ -1,13 +1,12 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { AlertTriangle } from 'lucide-react'
-import { useRef, useState } from 'react'
+import { useState } from 'react'
 import { CollectionPage, FormPage, NoAccess } from '@/components/settings/page'
+import { useRowFocus } from '@/components/settings/row-focus'
 import { Badge } from '@/components/ui/badge'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { DataTable, type DataTableColumn, type SortState } from '@/components/ui/data-table'
 import { EmptyState } from '@/components/ui/empty-state'
 import { RelTime } from '@/components/ui/rel-time'
-import { formatDate } from '@/lib/format'
 import { t } from '@/lib/i18n'
 import {
   errorText,
@@ -21,28 +20,12 @@ import {
   useServiceAccounts,
 } from './api'
 import { scopeSummary } from './tokens'
+import { Expiry } from './you-common'
 
 // Settings › Organization › Tokens: every token of the organization (members' personal tokens and service
 // tokens), revocable by owners and admins (tokens:manage). Secrets are never shown.
 
-const DAY = 86_400_000
 type Kind = 'all' | 'personal' | 'service'
-
-function Expires({ t: item }: { t: Token }) {
-  if (!item.expires_at) return <span className="text-fg-muted">{t('Never')}</span>
-  const left = (Date.parse(item.expires_at) - Date.now()) / DAY
-  if (left < 0) return <Badge variant="danger">{t('Expired')}</Badge>
-  if (left <= 14) {
-    const days = Math.max(1, Math.ceil(left))
-    return (
-      <Badge variant="warning">
-        <AlertTriangle aria-hidden="true" className="size-3" />
-        {t('{count} days', { count: days })}
-      </Badge>
-    )
-  }
-  return <>{formatDate(item.expires_at)}</>
-}
 
 export function OrgTokensPane() {
   const org = useCurrentOrg()
@@ -57,7 +40,7 @@ export function OrgTokensPane() {
   const [search, setSearch] = useState('')
   const [revoking, setRevoking] = useState<Token>()
   const [sort, setSort] = useState<SortState>({ id: 'last_used', desc: true })
-  const nextFocus = useRef<string>(undefined)
+  const focus = useRowFocus()
 
   if (!can)
     return (
@@ -165,7 +148,7 @@ export function OrgTokensPane() {
       kind: 'metric',
       className: 'w-32 text-left',
       value: (item) => (item.expires_at ? Date.parse(item.expires_at) : Number.MAX_SAFE_INTEGER),
-      render: (item) => <Expires t={item} />,
+      render: (item) => <Expiry iso={item.expires_at} />,
     },
   ]
 
@@ -201,9 +184,18 @@ export function OrgTokensPane() {
         rowHeight="double"
         listRow={{
           secondary: (item) => owner(item).name,
-          trailing: (item) => <Expires t={item} />,
+          trailing: (item) => <Expiry iso={item.expires_at} />,
         }}
-        rowActions={[{ label: t('Revoke…'), destructive: true, onSelect: setRevoking }]}
+        rowActions={[
+          {
+            label: t('Revoke…'),
+            destructive: true,
+            onSelect: (item) => {
+              focus.mark(item.id)
+              setRevoking(item)
+            },
+          },
+        ]}
         loading={tokens.isPending}
         loadingRows={4}
         error={tokens.isError ? errorText(tokens.error) : undefined}
@@ -221,15 +213,7 @@ export function OrgTokensPane() {
       <ConfirmDialog
         open={!!revoking}
         onOpenChange={(o) => !o && setRevoking(undefined)}
-        onCloseAutoFocus={(e) => {
-          // After a revoke the row is gone: focus the next one (or the previous when it was last).
-          const id = nextFocus.current
-          nextFocus.current = undefined
-          const row = id && document.querySelector<HTMLElement>(`[data-row-id="${id}"]`)
-          if (!row) return
-          e.preventDefault()
-          ;(row.tagName === 'LI' ? row.querySelector('button') : row)?.focus()
-        }}
+        onCloseAutoFocus={focus.restore}
         title={t('Revoke “{name}”?', { name: revoking?.name })}
         description={t(
           '{name}’s scripts and apps using this token stop working immediately. This can’t be undone.',
@@ -238,10 +222,8 @@ export function OrgTokensPane() {
         confirm={t('Revoke token')}
         onConfirm={async () => {
           if (!org || !revoking) return
-          const row = document.querySelector(`[data-row-id="${revoking.id}"]`)
           await revokeOrgToken(org.id, revoking.id)
-          const sibling = row?.nextElementSibling ?? row?.previousElementSibling
-          nextFocus.current = sibling?.getAttribute('data-row-id') ?? undefined
+          focus.gone()
           await qc.invalidateQueries({ queryKey: ['org', org.id, 'tokens'] })
         }}
       />

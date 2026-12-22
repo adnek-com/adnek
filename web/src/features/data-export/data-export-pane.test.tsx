@@ -38,10 +38,13 @@ const destination = {
   updated_at: '2026-12-10T08:00:00Z',
 }
 
+let cache: QueryClient
+
 function renderPane(data: unknown, permissions = ['org:read', 'org:manage']) {
   const qc = new QueryClient({
     defaultOptions: { queries: { staleTime: Number.POSITIVE_INFINITY, retry: false } },
   })
+  cache = qc
   qc.setQueryData(['me'], {
     credential_type: 'session',
     user: { id: 1, email: 'ana@sprona.example', name: 'Ana' },
@@ -111,6 +114,8 @@ it('sets up a bucket: the secret is required the first time and sent once', asyn
       },
     }),
   )
+  // The S3 secret must not stay in memory with the mutation.
+  await waitFor(() => expect(cache.getMutationCache().getAll()).toEqual([]))
 })
 
 it('shows the latest file per website or app, failures with a word and an icon', async () => {

@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { Link, useNavigate, useSearch } from '@tanstack/react-router'
 import { ChevronDown, ChevronRight, Pencil, Plus } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
+import { usePaneAction } from '@/components/settings/pane-action'
 import { Badge } from '@/components/ui/badge'
 import { Banner } from '@/components/ui/banner'
 import { Button } from '@/components/ui/button'
@@ -126,20 +127,10 @@ export function FunnelsPage() {
   const funnels = useFunnels(site.id)
   const canEdit = useMayManage('funnels:write')
   const navigate = useNavigate()
-  const search = useSearch({ strict: false }) as { action?: string }
   const [status, setStatus] = useState<'active' | 'archived'>('active')
-  const [target, setTarget] = useState<BuilderTarget | null>(
-    search.action === 'new' && canEdit ? {} : null,
-  )
-  // ⌘K "New funnel" arrives with ?action=new: the builder opened above, then the URL is cleaned.
-  useEffect(() => {
-    if (search.action)
-      navigate({
-        to: '.',
-        search: ((s: Record<string, unknown>) => ({ ...s, action: undefined })) as never,
-        replace: true,
-      })
-  }, [search.action, navigate])
+  const [target, setTarget] = useState<BuilderTarget | null>(null)
+  // ⌘K "New funnel" arrives with ?action=new.
+  usePaneAction(true, (a) => a === 'new' && canEdit && setTarget({}))
   const goalName = useGoalName(site)
   const all = funnels.data ?? []
   const visible = all.filter((f) => f.archived === (status === 'archived'))

@@ -5,7 +5,7 @@ import {
   createRouter,
   RouterProvider,
 } from '@tanstack/react-router'
-import { render, screen, waitFor } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, expect, it, vi } from 'vitest'
 import { TooltipProvider } from '@/components/ui/tooltip'
@@ -14,7 +14,7 @@ import { ChannelsPane } from './channels-pane'
 
 vi.mock('@/lib/api/client', async (orig) => {
   const m = await orig<typeof import('@/lib/api/client')>()
-  return { ...m, api: { ...m.api, GET: vi.fn(), POST: vi.fn() } }
+  return { ...m, api: { ...m.api, GET: vi.fn(), POST: vi.fn(), PATCH: vi.fn() } }
 })
 vi.mock('@/components/ui/toast', () => ({ toast: vi.fn() }))
 
@@ -97,4 +97,39 @@ it('shows each channel’s verification and verifies one with a successful test'
   )
   expect(await screen.findByText('Verified Dec 15, 2026')).toBeInTheDocument()
   expect(screen.queryByText('Not verified')).toBeNull()
+})
+
+it('rotates a signing secret only after a confirmation and drops it from the mutation cache', async () => {
+  const qc = new QueryClient({
+    defaultOptions: { queries: { staleTime: Number.POSITIVE_INFINITY, retry: false } },
+  })
+  qc.setQueryData(['me'], {
+    credential_type: 'session',
+    user: { id: 1, email: 'ana@acme.example', name: 'Ana' },
+    orgs: [{ id: 7, name: 'Acme', role: 'owner', permissions: ['org:read', 'alerts:write'] }],
+  })
+  const hook = { ...channel(1, 'Hook', null), kind: 'webhook' }
+  qc.setQueryData(['channels', 7], { available: true, channels: [hook] })
+  vi.mocked(api.PATCH).mockResolvedValue(ok({ channel: hook, secret: 'whsec_new' }) as never)
+  vi.mocked(api.GET).mockResolvedValue(ok({ available: true, channels: [hook] }) as never)
+  const root = createRootRoute({
+    component: () => (
+      <QueryClientProvider client={qc}>
+        <TooltipProvider>
+          <ChannelsPane />
+        </TooltipProvider>
+      </QueryClientProvider>
+    ),
+  })
+  render(
+    <RouterProvider router={createRouter({ routeTree: root, history: createMemoryHistory() })} />,
+  )
+  const user = userEvent.setup()
+  await user.click(await screen.findByRole('button', { name: /^Actions for Hook/ }))
+  await user.click(await screen.findByRole('menuitem', { name: 'Rotate secret…' }))
+  const dialog = await screen.findByRole('alertdialog', { name: 'Rotate the secret of Hook?' })
+  expect(api.PATCH).not.toHaveBeenCalled()
+  await user.click(within(dialog).getByRole('button', { name: 'Rotate secret' }))
+  expect(await screen.findByText('New signing secret')).toBeInTheDocument()
+  await waitFor(() => expect(qc.getMutationCache().getAll()).toEqual([]))
 })

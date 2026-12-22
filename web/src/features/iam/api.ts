@@ -711,15 +711,18 @@ export const useAuditEvents = (org: number | undefined, f: AuditFilters, enabled
     enabled: org !== undefined && enabled,
   })
 
-/** The CSV export of the same filters (a same-origin link: the session cookie authenticates it). */
-export function auditExportUrl(org: number, f: AuditFilters): string {
-  return `/api/v1/orgs/${org}/audit-events/export?${exportQuery(auditParams(f))}`
-}
+// The CSV export of the same filters. Fetched, not linked: an API-token sign-in authenticates with
+// a header, which a plain download link doesn't send.
+const listComma = { array: { style: 'form' as const, explode: false } }
 
-const exportQuery = (params: Record<string, unknown>) => {
-  const q = new URLSearchParams()
-  for (const [k, v] of Object.entries(params)) q.set(k, Array.isArray(v) ? v.join(',') : String(v))
-  return q
+export async function exportAuditCsv(org: number, f: AuditFilters): Promise<Blob> {
+  return unwrap(
+    api.GET('/api/v1/orgs/{org_id}/audit-events/export', {
+      params: { path: { org_id: org }, query: auditParams(f) },
+      querySerializer: listComma,
+      parseAs: 'blob',
+    }),
+  ) as unknown as Promise<Blob>
 }
 
 // ── Instance-wide audit log (instance admins only) ───────────────────────────
@@ -746,8 +749,17 @@ export const useInstanceAuditEvents = (org: number | undefined, f: AuditFilters,
     enabled,
   })
 
-export function instanceAuditExportUrl(org: number | undefined, f: AuditFilters): string {
-  return `/api/v1/instance/audit-events/export?${exportQuery({ ...auditParams(f), ...(org ? { org_id: org } : {}) })}`
+export async function exportInstanceAuditCsv(
+  org: number | undefined,
+  f: AuditFilters,
+): Promise<Blob> {
+  return unwrap(
+    api.GET('/api/v1/instance/audit-events/export', {
+      params: { query: { ...auditParams(f), ...(org ? { org_id: org } : {}) } },
+      querySerializer: listComma,
+      parseAs: 'blob',
+    }),
+  ) as unknown as Promise<Blob>
 }
 
 export const useInstanceOrgs = (enabled = true) =>

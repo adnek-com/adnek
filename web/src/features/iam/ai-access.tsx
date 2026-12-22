@@ -69,7 +69,7 @@ import { actorName, eventLabel, Outcome } from './audit'
 import { EMBED_TOOLS, EmbedProfileDialog } from './embed-profile-dialog'
 import { ReauthGate } from './reauth-dialog'
 import { McpRestrictionsFields, restricted, scopeSummary } from './tokens'
-import { Expiry, useSiteText } from './you-panes'
+import { Expiry, useSiteText } from './you-common'
 
 // Settings › AI access (MCP concept §6.8): every OAuth connection of the organization, its agents and what they did
 // (the audit log filtered by credential), with Revoke and Revoke all. Owners and admins (tokens:manage).
