@@ -2,14 +2,12 @@ package mcpserver
 
 import (
 	"context"
-	"errors"
-	"log/slog"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/adnek-com/adnek/internal/authz"
-	"github.com/adnek-com/adnek/internal/querylimit"
 	"github.com/adnek-com/adnek/internal/semantic"
+	"github.com/adnek-com/adnek/internal/sites"
 )
 
 // maxTransitionItems caps the items per group for MCP clients (compact results; REST allows 50).
@@ -34,25 +32,23 @@ next kinds: page, site_search, outlink (items = hosts), download (items = file U
 Each side adds up to pageviews; share = count / pageviews (0-1). Custom events are skipped; the next step is the first pageview, outlink or download after the page.` + untrustedNote
 
 func (t tools) getTransitions(ctx context.Context, req *mcp.CallToolRequest, in TransitionsInput) (*mcp.CallToolResult, semantic.Transitions, error) {
-	_, list, err := t.sites(ctx, req, authz.StatsRead, in.SiteID)
+	p, site, scope, err := t.aggScope(ctx, req, in.SiteID) // a group: its members, aggregates only
 	if err != nil {
 		return nil, semantic.Transitions{}, err
+	}
+	if site.Kind != sites.KindGroup {
+		scope.VisitorLevel = authz.VisitorLevel(p, authz.Site(site.OrgID, site.ID, site.VisitorLogEnabled))
 	}
 	q := in.TransitionsQuery
 	q.Limit = min(q.Limit, maxTransitionItems)
 	if q.Timezone == "" {
-		q.Timezone = list[0].Timezone
+		q.Timezone = site.Timezone
 	}
-	res, err := t.o.Transitions(ctx, list[0].OrgID, in.SiteID, q)
-	switch {
-	case errors.Is(err, semantic.ErrInvalidQuery), errors.Is(err, querylimit.ErrBusy):
-		return nil, semantic.Transitions{}, err
-	case errors.Is(err, context.DeadlineExceeded):
-		return nil, semantic.Transitions{}, errors.New("query timed out; narrow the date range or add filters")
-	case err != nil:
-		slog.ErrorContext(ctx, "transitions", "err", err)
-		return nil, semantic.Transitions{}, errors.New("transitions failed")
+	res, err := t.o.Transitions(ctx, scope, q)
+	if err != nil {
+		return nil, semantic.Transitions{}, reportError(ctx, "transitions", err)
 	}
+	t.auditFilters(ctx, p, scope, "transitions", q.Filters)
 	out := semantic.Transitions{Page: clean(res.Page), Pageviews: res.Pageviews, Previous: cleanGroups(res.Previous), Next: cleanGroups(res.Next)}
 	return nil, out, nil
 }

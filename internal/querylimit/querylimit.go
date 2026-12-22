@@ -167,13 +167,13 @@ func (l *Limiter) Realtime(fetch semantic.RealtimeFunc) semantic.RealtimeFunc {
 
 // Transitions wraps a transitions query (Engine.Transitions) so it counts against the limit.
 func (l *Limiter) Transitions(fetch semantic.TransitionsFunc) semantic.TransitionsFunc {
-	return func(ctx context.Context, orgID, siteID uint32, q semantic.TransitionsQuery) (*semantic.Transitions, error) {
-		release, err := l.Acquire(ctx, orgID)
+	return func(ctx context.Context, s semantic.Scope, q semantic.TransitionsQuery) (*semantic.Transitions, error) {
+		release, err := l.Acquire(ctx, s.OrgID)
 		if err != nil {
 			return nil, err
 		}
 		defer release()
-		return fetch(ctx, orgID, siteID, q)
+		return fetch(ctx, s, q)
 	}
 }
 

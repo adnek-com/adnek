@@ -100,7 +100,7 @@ func TestIntegrationTransitions(t *testing.T) {
 	run := func(q semantic.TransitionsQuery) *semantic.Transitions {
 		t.Helper()
 		q.Page, q.From, q.To = "/pricing", "2026-03-10", "2026-03-10"
-		got, err := eng.Transitions(ctx, 1, 1, q)
+		got, err := eng.Transitions(ctx, semantic.Scope{OrgID: 1, SiteIDs: []uint32{1}, VisitorLevel: true}, q)
 		if err != nil {
 			t.Fatal(err)
 		}

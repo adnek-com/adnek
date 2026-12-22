@@ -19,7 +19,7 @@ func fullOptions() Options {
 		Sites: fakeSites{1: {{ID: 1, OrgID: 1}}}, Engine: &fakeEngine{}, InviteMail: true,
 		Realtime: struct{ RealtimeSource }{}, Goals: struct{ GoalStore }{}, Dimensions: struct{ DimensionStore }{},
 		Segments: struct{ SegmentStore }{}, Funnels: struct{ FunnelStore }{}, Explore: &fakeExplore{},
-		Transitions: func(context.Context, uint32, uint32, semantic.TransitionsQuery) (*semantic.Transitions, error) {
+		Transitions: func(context.Context, semantic.Scope, semantic.TransitionsQuery) (*semantic.Transitions, error) {
 			return nil, nil
 		},
 		Exception: func(context.Context, uint32, uint32, string) (*semantic.ExceptionGroup, error) { return nil, nil },

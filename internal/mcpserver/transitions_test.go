@@ -15,8 +15,8 @@ import (
 func TestGetTransitions(t *testing.T) {
 	var got semantic.TransitionsQuery
 	var gotOrg, gotSite uint32
-	fn := func(_ context.Context, orgID, siteID uint32, q semantic.TransitionsQuery) (*semantic.Transitions, error) {
-		got, gotOrg, gotSite = q, orgID, siteID
+	fn := func(_ context.Context, sc semantic.Scope, q semantic.TransitionsQuery) (*semantic.Transitions, error) {
+		got, gotOrg, gotSite = q, sc.OrgID, sc.SiteIDs[0]
 		return &semantic.Transitions{Page: q.Page, Pageviews: 4,
 			Previous: []semantic.TransitionGroup{{Kind: "page", Count: 4, Share: 1, Items: []semantic.TransitionItem{{Value: injection, Count: 4, Share: 1}}}},
 			Next:     []semantic.TransitionGroup{{Kind: "exit", Count: 4, Share: 1, Items: []semantic.TransitionItem{}, Others: 4, OthersCount: 1}},

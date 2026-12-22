@@ -55,7 +55,7 @@ type TransitionItem struct {
 }
 
 // TransitionsFunc computes transitions (Engine.Transitions); querylimit wraps it.
-type TransitionsFunc func(ctx context.Context, orgID, siteID uint32, q TransitionsQuery) (*Transitions, error)
+type TransitionsFunc func(ctx context.Context, s Scope, q TransitionsQuery) (*Transitions, error)
 
 // Order of the groups on each side; entrances follow by count.
 var transitionKinds = map[string]int{"page": 0, "site_search": 1, "entrance": 2, "outlink": 3, "download": 4, "exit": 5}
@@ -109,7 +109,7 @@ LIMIT %[3]d BY side, kind, sub`
 // transitions table (page → next page per day, filled by a materialized view) is the upgrade when pages with
 // millions of monthly pageviews hit the query timeout. Like reports it reads without FINAL: a redelivered batch
 // can add a "same page" step until the ReplacingMergeTree merge.
-func (c *Catalog) compileTransitions(orgID, siteID uint32, q TransitionsQuery) (string, []any, error) {
+func (c *Catalog) compileTransitions(orgID uint32, siteIDs []uint32, q TransitionsQuery) (string, []any, error) {
 	if q.Page == "" || len(q.Page) > maxValueLen {
 		return "", nil, invalid("page must be a path of 1-%d bytes", maxValueLen)
 	}
@@ -127,9 +127,8 @@ func (c *Catalog) compileTransitions(orgID, siteID uint32, q TransitionsQuery) (
 	if err != nil {
 		return "", nil, err
 	}
-	sites := []uint32{siteID}
-	scope, scopeArgs := eventScope(orgID, sites, start.Add(-24*time.Hour), end.Add(24*time.Hour))
-	focusScope, focusArgs := eventScope(orgID, sites, start, end)
+	scope, scopeArgs := eventScope(orgID, siteIDs, start.Add(-24*time.Hour), end.Add(24*time.Hour))
+	focusScope, focusArgs := eventScope(orgID, siteIDs, start, end)
 
 	where := []string{scope, "type IN ('pageview', 'outlink', 'download')",
 		"session_id IN (SELECT session_id FROM events WHERE " + focusScope + " AND type = 'pageview' AND path = ?)"}
@@ -202,10 +201,18 @@ func assembleTransitions(page string, rows []transitionRow) *Transitions {
 	return out
 }
 
-// Transitions computes the previous and next steps of the pageviews of q.Page on site siteID (org orgID).
-func (e *Engine) Transitions(ctx context.Context, orgID, siteID uint32, q TransitionsQuery) (*Transitions, error) {
-	ctx = scoped(ctx, orgID, nil, nil) // row policies (tenant.go)
-	sql, args, err := e.catalogFor(orgID, Query{}).compileTransitions(orgID, siteID, q)
+// Transitions computes the previous and next steps of the pageviews of q.Page on the scope's sites. As in Paths, a
+// visitor-level filter needs s.VisitorLevel and the filters obey s's data-class restrictions.
+func (e *Engine) Transitions(ctx context.Context, s Scope, q TransitionsQuery) (*Transitions, error) {
+	ctx = scoped(ctx, s.OrgID, s.SiteIDs, s.RowFilter) // row policies (tenant.go)
+	if s.OrgID == 0 || len(s.SiteIDs) == 0 {
+		return nil, invalid("site_ids is required")
+	}
+	if err := e.cat.check(s, Query{SiteIDs: s.SiteIDs, From: q.From, To: q.To, Timezone: q.Timezone, Filters: q.Filters}); err != nil {
+		return nil, err
+	}
+	CostOf(ctx).AddClasses(e.cat.classes(Query{Filters: q.Filters})...) // the mcp.tool_called entry's classes
+	sql, args, err := e.catalogFor(s.OrgID, Query{}).compileTransitions(s.OrgID, s.SiteIDs, q)
 	if err != nil {
 		return nil, err
 	}

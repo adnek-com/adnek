@@ -15,7 +15,7 @@ func TestCompileTransitions(t *testing.T) {
 		{Dimension: "event_name", Op: "neq", Values: []string{"spam"}},
 		{Dimension: "exit_page", Op: "in", Values: []string{"/a", "/b"}},
 	}}
-	sql, args, err := c.compileTransitions(7, 3, q)
+	sql, args, err := c.compileTransitions(7, []uint32{3}, q)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -70,11 +70,11 @@ func TestCompileTransitionsRejects(t *testing.T) {
 	} {
 		q := ok
 		mut(&q)
-		if _, _, err := DefaultCatalog().compileTransitions(1, 1, q); !errors.Is(err, ErrInvalidQuery) {
+		if _, _, err := DefaultCatalog().compileTransitions(1, []uint32{1}, q); !errors.Is(err, ErrInvalidQuery) {
 			t.Errorf("%s: err = %v, want ErrInvalidQuery", name, err)
 		}
 	}
-	if _, _, err := DefaultCatalog().compileTransitions(1, 1, ok); err != nil {
+	if _, _, err := DefaultCatalog().compileTransitions(1, []uint32{1}, ok); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -136,5 +136,18 @@ func TestCompileExitPage(t *testing.T) {
 	}
 	if args[len(args)-3] != utc("2025-12-31T00:00:00Z") {
 		t.Errorf("visit window starts %v, want a day before the range", args[len(args)-3])
+	}
+}
+
+// A user_id filter is visitor-level: without visits:read Transitions refuses it before anything runs (as Paths).
+func TestTransitionsScope(t *testing.T) {
+	e := NewEngine(nil, DefaultCatalog(), 0)
+	q := TransitionsQuery{Page: "/", From: "2026-03-01", To: "2026-03-31", Timezone: "UTC",
+		Filters: []Filter{{Dimension: "user_id", Op: "starts_with", Values: []string{"a"}}}}
+	if _, err := e.Transitions(t.Context(), Scope{OrgID: 1, SiteIDs: []uint32{3}}, q); !errors.Is(err, ErrVisitorLevel) {
+		t.Errorf("visitor-level filter without visits:read: err = %v, want ErrVisitorLevel", err)
+	}
+	if _, err := e.Transitions(t.Context(), Scope{OrgID: 1}, q); !errors.Is(err, ErrInvalidQuery) {
+		t.Errorf("no sites: err = %v, want ErrInvalidQuery", err)
 	}
 }

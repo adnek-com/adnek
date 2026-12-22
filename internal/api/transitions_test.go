@@ -17,8 +17,8 @@ func TestGetTransitions(t *testing.T) {
 		q         semantic.TransitionsQuery
 	}
 	var fail error
-	fn := func(_ context.Context, orgID, siteID uint32, q semantic.TransitionsQuery) (*semantic.Transitions, error) {
-		got.org, got.site, got.q = orgID, siteID, q
+	fn := func(_ context.Context, s semantic.Scope, q semantic.TransitionsQuery) (*semantic.Transitions, error) {
+		got.org, got.site, got.q = s.OrgID, s.SiteIDs[0], q
 		if fail != nil {
 			return nil, fail
 		}
