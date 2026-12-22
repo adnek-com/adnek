@@ -69,7 +69,7 @@ func (t tools) listMembers(ctx context.Context, req *mcp.CallToolRequest, _ stru
 	}
 	out := MembersOutput{Members: make([]MemberInfo, len(list))}
 	for i, m := range list {
-		mi := MemberInfo{UserID: m.User.ID, Name: clean(m.User.Name), Email: maskEmail(m.User.Email), Role: string(m.Role),
+		mi := MemberInfo{UserID: m.User.ID, Name: clean(m.User.Name), Email: api.MaskEmail(m.User.Email), Role: string(m.Role),
 			Sites: []MemberSite{}, VisitorData: m.VisitorData, MFA: m.HasMFA, Disabled: m.User.Status != "active",
 			JoinedAt: m.CreatedAt, LastLoginAt: m.User.LastLoginAt}
 		for _, g := range m.SiteGrants {
@@ -78,16 +78,6 @@ func (t tools) listMembers(ctx context.Context, req *mcp.CallToolRequest, _ stru
 		out.Members[i] = mi
 	}
 	return nil, out, nil
-}
-
-// maskEmail keeps the first character of the local part and the domain: alice@example.com is a***@example.com.
-func maskEmail(s string) string {
-	local, domain, ok := strings.Cut(s, "@")
-	if !ok || local == "" {
-		return "***"
-	}
-	r := []rune(local)
-	return string(r[0]) + "***@" + domain
 }
 
 // emailLike finds email addresses in free text (audit labels and details).
@@ -197,7 +187,7 @@ func (t tools) listAuditEvents(ctx context.Context, req *mcp.CallToolRequest, in
 }
 
 // maskText masks the email addresses in s.
-func maskText(s string) string { return emailLike.ReplaceAllStringFunc(s, maskEmail) }
+func maskText(s string) string { return emailLike.ReplaceAllStringFunc(s, api.MaskEmail) }
 
 // maskDetails masks email addresses and drops network addresses (ip, allowed_cidrs, ...) in audit details.
 func maskDetails(m map[string]any) map[string]any {

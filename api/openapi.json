@@ -18372,7 +18372,7 @@
     },
     "/api/v1/orgs/{id}/deliveries": {
       "get": {
-        "description": "The delivery log of alerts and scheduled reports, newest first (kept 90 days). Without alert_id or report_id it needs alerts:write on the organization.",
+        "description": "The delivery log of alerts and scheduled reports, newest first (kept 90 days). Without alert_id, report_id or webhook_id it needs alerts:write on the organization. Email recipients are masked (a***@example.com) without members:read or alerts:write on the organization.",
         "operationId": "listDeliveries",
         "parameters": [
           {

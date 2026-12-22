@@ -207,7 +207,7 @@ func (t tools) listAnnotations(ctx context.Context, req *mcp.CallToolRequest, in
 // maskAuthors masks the email address an annotation's author may be (a member without a name) as list_members does.
 func maskAuthors(as []sites.Annotation) []sites.Annotation {
 	for i := range as {
-		as[i].Author = emailLike.ReplaceAllStringFunc(as[i].Author, maskEmail)
+		as[i].Author = emailLike.ReplaceAllStringFunc(as[i].Author, api.MaskEmail)
 	}
 	return as
 }

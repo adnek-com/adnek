@@ -465,7 +465,4 @@ func TestOrgStateTools(t *testing.T) {
 	if res, _ := call(t, cs, "list_audit_events", map[string]any{"credential_type": "session", "credential_id": 1}); !res.IsError {
 		t.Error("unknown credential_type accepted")
 	}
-	if got := maskEmail("x"); got != "***" {
-		t.Errorf("maskEmail(x) = %q", got)
-	}
 }

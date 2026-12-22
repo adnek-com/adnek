@@ -271,7 +271,8 @@ func registerNotify(api huma.API, h *handlers) {
 	huma.Register(api, op(huma.Operation{
 		OperationID: "listDeliveries", Method: http.MethodGet, Path: "/api/v1/orgs/{id}/deliveries",
 		Summary: "List notification deliveries", Description: "The delivery log of alerts and scheduled reports, newest first " +
-			"(kept 90 days). Without alert_id or report_id it needs alerts:write on the organization.",
+			"(kept 90 days). Without alert_id, report_id or webhook_id it needs alerts:write on the organization. Email recipients " +
+			"are masked (a***@example.com) without members:read or alerts:write on the organization.",
 		Tags: []string{"notifications"},
 	}, string(authz.StatsRead), false), func(ctx context.Context, in *DeliveriesInput) (*DeliveriesOutput, error) {
 		n, err := h.notifier(ctx)
@@ -308,6 +309,15 @@ func registerNotify(api huma.API, h *handlers) {
 			WebhookID: in.WebhookID, Limit: in.Limit})
 		if err != nil {
 			return nil, notifyError(ctx, err)
+		}
+		// Recipients' addresses are for who manages members or notifications; viewers see them masked (like MCP).
+		if p, _ := principal(ctx); !authz.Decide(p, authz.MembersRead, authz.Org(in.ID)).Allowed() &&
+			!authz.Decide(p, authz.AlertsWrite, authz.Org(in.ID)).Allowed() {
+			for i := range ds {
+				if ds[i].Kind == notify.KindEmail {
+					ds[i].Target = MaskEmail(ds[i].Target)
+				}
+			}
 		}
 		out := &DeliveriesOutput{}
 		out.Body.Deliveries = ds
@@ -806,6 +816,16 @@ func (h *handlers) notifier(ctx context.Context) (*notify.Service, error) {
 		return nil, huma.Error503ServiceUnavailable("notifications are not available")
 	}
 	return h.o.Notify, nil
+}
+
+// MaskEmail keeps the first character of the local part and the domain: alice@example.com is a***@example.com.
+func MaskEmail(s string) string {
+	local, domain, ok := strings.Cut(s, "@")
+	if !ok || local == "" {
+		return "***"
+	}
+	r := []rune(local)
+	return string(r[0]) + "***@" + domain
 }
 
 // orgWrite authorizes alerts:write on the organization (channels, the org-wide log). Credentials restricted to

@@ -126,7 +126,7 @@ func (f *fakeNotify) CreateChannel(_ context.Context, c notify.Channel) (notify.
 func (f *fakeNotify) ChannelUsage(context.Context, uint32) (map[int64]int, error) { return nil, nil }
 
 func (f *fakeNotify) ListDeliveries(context.Context, notify.DeliveryFilter) ([]notify.Delivery, error) {
-	return []notify.Delivery{}, nil
+	return []notify.Delivery{{Kind: notify.KindEmail, Target: "alice@example.com"}, {Kind: notify.KindSlack, Target: "#ops"}}, nil
 }
 
 // TestNotifyPermissions: alerts:write (analyst) writes, viewers read, other orgs and unreadable sites are 404,
@@ -241,8 +241,15 @@ func TestNotifyPermissions(t *testing.T) {
 	if resp := api.Get("/api/v1/orgs/1/deliveries", bearer("vic")); resp.Code != http.StatusForbidden {
 		t.Errorf("viewer reads the org-wide log = %d", resp.Code)
 	}
-	if resp := api.Get(fmt.Sprintf("/api/v1/orgs/1/deliveries?alert_id=%d", id), bearer("vic")); resp.Code != http.StatusOK {
-		t.Errorf("viewer reads an alert's log = %d %s", resp.Code, resp.Body)
+	resp = api.Get(fmt.Sprintf("/api/v1/orgs/1/deliveries?alert_id=%d", id), bearer("vic"))
+	if body := resp.Body.String(); resp.Code != http.StatusOK || strings.Contains(body, "alice@") || !strings.Contains(body, "a***@example.com") || !strings.Contains(body, "#ops") {
+		t.Errorf("viewer reads an alert's log (recipients masked) = %d %s", resp.Code, body)
+	}
+	if resp := api.Get(fmt.Sprintf("/api/v1/orgs/1/deliveries?alert_id=%d", id), bearer("ana")); !strings.Contains(resp.Body.String(), "alice@example.com") {
+		t.Errorf("analyst reads an alert's log = %d %s", resp.Code, resp.Body)
+	}
+	if got := MaskEmail("x"); got != "***" {
+		t.Errorf("MaskEmail(x) = %q", got)
 	}
 }
 
