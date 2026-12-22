@@ -42,8 +42,9 @@ config:
   ADNEK_TRUSTED_PROXIES: ""
   ADNEK_SESSION_TIMEOUT: "30m"
   ADNEK_QUERY_TIMEOUT: "30s"
-  # With secrets.clickhouseReadURL and its row policies in place: refuse to start without them (docs/configuration.md
-  # "Row policies").
+  # Recommended with more than one organization: set secrets.clickhouseReadURL (the read-only user with its row
+  # policies, deploy/k8s/examples/clickhouse.yaml) and this to "true", so adnek refuses to start without them
+  # (docs/configuration.md "Row policies"). Unset, reports and MCP run as the main ClickHouse user (NOTES warns).
   # ADNEK_CLICKHOUSE_REQUIRE_ROW_POLICIES: "true"
   ADNEK_SHUTDOWN_TIMEOUT: "20s"
   ADNEK_INGEST_BATCH_SIZE: "5000"
