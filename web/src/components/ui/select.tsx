@@ -1,6 +1,7 @@
 import { Check, ChevronsUpDown } from 'lucide-react'
 import { Select as S } from 'radix-ui'
 import type * as React from 'react'
+import { t } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 import { buttonVariants } from './button'
 
@@ -17,7 +18,7 @@ export function Select({
   value,
   onValueChange,
   options,
-  placeholder = 'Select…',
+  placeholder = t('Select…'),
   className,
   disabled,
   ...aria

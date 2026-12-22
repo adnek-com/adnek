@@ -12,7 +12,9 @@ globalThis.ResizeObserver ??= class {
   unobserve() {}
   disconnect() {}
 }
-// A desktop-width viewport: the table, not the phone list rows (DataTable listRow).
+// A desktop-width viewport and content column: the table, not the phone list rows (DataTable listRow
+// measures its own width).
+HTMLElement.prototype.getBoundingClientRect = () => ({ width: 900 }) as DOMRect
 globalThis.matchMedia ??= ((query: string) => ({
   matches: query.includes('min-width'),
   addEventListener() {},

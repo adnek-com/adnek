@@ -163,6 +163,22 @@ describe('design rules in the source', { timeout: 30_000 }, () => {
           if (ts.isJsxAttribute(n) && props.test(n.name.getText()) && n.initializer) {
             if (texts(n.initializer).some(words)) out.push(`${p}: ${n.getText()}`)
           }
+          // Default texts of text props (`placeholder = 'Select…'`) and labels glued from fragments
+          // (`${name} (archived)`); plain literal labels are product names (SAML 2.0, GTM).
+          if (
+            (ts.isBindingElement(n) || ts.isParameter(n)) &&
+            n.initializer &&
+            /^(placeholder|searchPlaceholder|emptyText|label|title)$/.test(n.name.getText()) &&
+            texts(n.initializer).some(words)
+          )
+            out.push(`${p}: ${n.getText()}`)
+          if (
+            ts.isPropertyAssignment(n) &&
+            n.name.getText() === 'label' &&
+            /\$\{/.test(n.initializer.getText()) &&
+            texts(n.initializer).some(words)
+          )
+            out.push(`${p}: ${n.getText()}`)
           if (ts.isJsxAttribute(n) && n.name.getText() === 'facts') {
             const fact = (m: ts.Node) => {
               if (ts.isPropertyAssignment(m) && /^(label|value)$/.test(m.name.getText())) {

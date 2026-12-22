@@ -1,10 +1,10 @@
 import { Link, useNavigate, useParams, useRouterState } from '@tanstack/react-router'
 import { Activity, LayoutDashboard, LayoutList, Search } from 'lucide-react'
 import type * as React from 'react'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Button, IconButton } from '@/components/ui/button'
 import { lastPane } from '@/features/settings/panes'
-import { useSites } from '@/lib/api/client'
+import { type Site, useSites } from '@/lib/api/client'
 import { t } from '@/lib/i18n'
 import { getLastSite, resolveSite } from '@/lib/last-site'
 import { useMediaQuery } from '@/lib/media'
@@ -24,6 +24,10 @@ export function Logo({ className }: { className?: string }) {
 }
 
 const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform)
+const NO_SITES: Site[] = []
+
+/** The bar width rounded down to the breakpoint it reached (544: compare unfolds, 704: Search label). */
+const snapBarWidth = (px: number) => (px >= 704 ? 704 : px >= 544 ? 544 : 0)
 
 /**
  * navigation.md §3: grid of the ledger (≥ 768, hideable with ⌘\) and the page column with one
@@ -49,7 +53,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const navigate = useNavigate()
   const params = useParams({ strict: false }) as { siteId?: string }
   const sites = useSites()
-  const list = sites.data ?? []
+  const list = sites.data ?? NO_SITES
   const pathname = useRouterState({ select: (s) => s.location.pathname })
   const siteId = params.siteId ? Number(params.siteId) : getLastSite()
   // The same site the settings site panes use (useCurrentSite), so the switcher names it.
@@ -77,7 +81,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     const el = bar.current
     if (!el || typeof ResizeObserver !== 'function') return
-    const ro = new ResizeObserver(([e]) => setBarWidth(Math.round(e?.contentRect.width ?? 1200)))
+    // Snapped to the breakpoints the bar and the site toolbar use, so a resize re-renders the shell only
+    // when it crosses one.
+    const ro = new ResizeObserver(([e]) => setBarWidth(snapBarWidth(e?.contentRect.width ?? 1200)))
     ro.observe(el)
     return () => ro.disconnect()
   }, [])
@@ -135,16 +141,19 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   })
 
   const showLedger = tablet && !ledgerHidden
-  const shell: Shell = {
-    openPalette: () => setPalette(true),
-    openShortcuts: () => setShortcuts(true),
-    ledgerHidden,
-    toggleLedger,
-    scopeSlot,
-    barWidth,
-    sites: list,
-    site,
-  }
+  const shell = useMemo<Shell>(
+    () => ({
+      openPalette: () => setPalette(true),
+      openShortcuts: () => setShortcuts(true),
+      ledgerHidden,
+      toggleLedger,
+      scopeSlot,
+      barWidth,
+      sites: list,
+      site,
+    }),
+    [ledgerHidden, toggleLedger, scopeSlot, barWidth, list, site],
+  )
 
   return (
     <ShellCtx.Provider value={shell}>

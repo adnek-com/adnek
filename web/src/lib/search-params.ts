@@ -2,6 +2,7 @@ import { FIRST_RUN_RANGE, firstRunPreset, presets } from './calendar'
 import { previousPeriod } from './compare'
 import type { Period } from './dates'
 import { type FilterChip, FilterSyntaxError, parseFilters } from './filters'
+import { t } from './i18n'
 
 /**
  * URL state of every site page (design-system §5.4–§5.6). Defaults are omitted from the URL.
@@ -123,7 +124,7 @@ export function chipsOf(s: SiteSearch): { chips: FilterChip[]; error?: string } 
   try {
     return { chips: parseFilters(s.f) }
   } catch (e) {
-    return { chips: [], error: e instanceof FilterSyntaxError ? e.message : 'Invalid filter' }
+    return { chips: [], error: e instanceof FilterSyntaxError ? e.message : t('Invalid filter') }
   }
 }
 

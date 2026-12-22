@@ -48,7 +48,24 @@ export const joinOr = (items: string[]): string =>
 export const lower = (s: string): string => (language === 'de' ? s : s.toLowerCase())
 
 /** Placeholder values; null/undefined render as nothing. */
-type Vars = Record<string, string | number | null | undefined>
+type Value = string | number | null | undefined
+type Vars = Record<string, Value>
+
+/** The `{name}` placeholders of a message key ("Remove {name}" → "name"). */
+type Placeholders<S extends string> = S extends `${string}{${infer K}}${infer Rest}`
+  ? (K extends `${string}${' ' | '"' | ':' | '{'}${string}` ? never : K) | Placeholders<Rest>
+  : never
+type IsUnion<T, U = T> = T extends unknown ? ([U] extends [T] ? false : true) : never
+/**
+ * The vars a key needs: required with every placeholder when the key has any (a missing one would
+ * render "{name}" literally), optional otherwise. Keys only known at run time (a union) stay loose.
+ */
+type VarsFor<K extends string> =
+  true extends IsUnion<K>
+    ? [vars?: Vars]
+    : [Placeholders<K>] extends [never]
+      ? [vars?: Vars]
+      : [vars: Record<Placeholders<K>, Value> & Vars]
 
 function pick(key: MessageKey, count: unknown): string {
   const m = catalog[key] ?? en[key] ?? key
@@ -58,7 +75,7 @@ function pick(key: MessageKey, count: unknown): string {
 }
 
 /** The message for `key` in the UI language, `{name}` placeholders filled from `vars`. */
-export function t(key: MessageKey, vars?: Vars): string {
+export function t<K extends MessageKey>(key: K, ...[vars]: VarsFor<K>): string {
   const s = pick(key, vars?.count)
   if (!vars) return s
   return s.replace(/\{(\w+)\}/g, (m, k: string) => {
@@ -69,7 +86,11 @@ export function t(key: MessageKey, vars?: Vars): string {
 }
 
 /** Like `t`, but placeholders may be React nodes (links, <strong>, <kbd>) placed by the translation. */
-export function tr(key: MessageKey, vars: Record<string, ReactNode>): ReactNode {
+export function tr<K extends MessageKey>(
+  key: K,
+  vars: (true extends IsUnion<K> ? unknown : Record<Placeholders<K>, ReactNode>) &
+    Record<string, ReactNode>,
+): ReactNode {
   const parts = pick(key, vars.count).split(/\{(\w+)\}/)
   return parts.map((p, i) => {
     if (i % 2 === 0) return p

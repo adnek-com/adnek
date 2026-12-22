@@ -81,3 +81,17 @@ describe('t', () => {
     expect(parts.filter(isValidElement)).toHaveLength(1)
   })
 })
+
+describe('t placeholders (compile time)', () => {
+  it('requires every placeholder of a literal key', () => {
+    // @ts-expect-error -- "{name}" would render literally
+    expect(t('Remove {name}')).toBe('Remove {name}')
+    // @ts-expect-error -- misspelt variable
+    t('Remove {name}', { nmae: 'x' })
+    expect(t('Remove {name}', { name: 'Shop' })).toBe('Remove Shop')
+    // @ts-expect-error -- tr checks its placeholders too
+    tr('Switched to {name}', {})
+    const dynamic = 'Remove {name}' as Parameters<typeof t>[0]
+    expect(t(dynamic)).toBe('Remove {name}') // run-time keys stay loose
+  })
+})

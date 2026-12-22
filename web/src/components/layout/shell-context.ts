@@ -9,7 +9,10 @@ export interface Shell {
   toggleLedger: () => void
   /** The bar's scope slot (≥ 768); pages portal their scope controls into it. */
   scopeSlot: HTMLElement | null
-  /** Bar width in px (container rule: compare folds < 34rem, Search icon-only < 44rem). */
+  /**
+   * Bar width in px, snapped to 0, 544 or 704 (container rule: compare folds < 34rem, Search
+   * icon-only < 44rem).
+   */
   barWidth: number
   sites: Site[]
   site?: Site

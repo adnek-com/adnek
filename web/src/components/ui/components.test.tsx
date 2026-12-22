@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react'
+import { act, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type * as React from 'react'
 import { useState } from 'react'
@@ -12,10 +12,12 @@ import { RangePanel } from './date-range-picker'
 import { Delta } from './delta'
 import { Dialog, DialogContent, DialogTitle } from './dialog'
 import { FilterChip } from './filter-chip'
+import { Field, Input } from './input'
 import { KpiItem, KpiStrip } from './kpi-strip'
 import { Popover, PopoverContent } from './popover'
 import { SegmentedControl } from './segmented-control'
 import { Select } from './select'
+import { Toaster, toast } from './toast'
 import { TooltipProvider } from './tooltip'
 
 const wrap = (ui: React.ReactElement) => render(<TooltipProvider>{ui}</TooltipProvider>)
@@ -79,8 +81,33 @@ describe('DataTable', () => {
     expect(activate).toHaveBeenCalledWith({ page: '/c', visitors: 30 })
     await userEvent.keyboard('{Shift>}{Enter}{/Shift}')
     expect(detail).toHaveBeenCalledWith({ page: '/c', visitors: 30 })
+    // Assistive tech hears the gestures with the row.
+    expect(first).toHaveAttribute('aria-keyshortcuts', 'Enter Shift+Enter')
     // Only the active row is in the tab order.
     expect(screen.getAllByRole('row').filter((r) => r.tabIndex === 0)).toHaveLength(1)
+  })
+
+  it('switches to list rows by its own width, not the viewport', () => {
+    const width = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+    const table = (w: number) => {
+      width.mockReturnValue({ width: w } as DOMRect)
+      return wrap(
+        <DataTable
+          caption="Pages"
+          rows={rows}
+          rowId={(r) => r.page}
+          columns={columns}
+          listRow={{ secondary: (r) => r.visitors }}
+        />,
+      )
+    }
+    const wide = table(1000)
+    expect(screen.getByRole('table')).toBeInTheDocument()
+    wide.unmount()
+    table(300)
+    expect(screen.queryByRole('table')).toBeNull()
+    expect(screen.getByRole('list', { name: 'Pages' })).toBeInTheDocument()
+    width.mockRestore()
   })
 
   it('shows share of the total and the empty state', () => {
@@ -436,6 +463,23 @@ describe('CodeBlock', () => {
     expect(region.className).toContain('mr-[calc(var(--control-h-sm)+1rem)]')
     expect(region.contains(screen.getByRole('button', { name: 'Copy code' }))).toBe(false)
   })
+
+  it('says so when the browser blocks the clipboard, instead of nothing', async () => {
+    const user = userEvent.setup()
+    const blocked = vi
+      .spyOn(navigator.clipboard, 'writeText')
+      .mockRejectedValue(new Error('denied'))
+    render(
+      <TooltipProvider>
+        <CodeBlock code="TXT record" />
+        <Toaster />
+      </TooltipProvider>,
+    )
+    await user.click(screen.getByRole('button', { name: 'Copy code' }))
+    expect(await screen.findByText("Couldn't copy value")).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Copy code' })).toBeInTheDocument()
+    blocked.mockRestore()
+  })
 })
 
 describe('paletteFilter (m7)', () => {
@@ -533,5 +577,38 @@ describe('Dialog', () => {
     await user.keyboard('{Escape}')
     expect(screen.getByRole('button', { name: 'Open' })).toHaveFocus()
     elsewhere.remove()
+  })
+})
+
+describe('Field', () => {
+  it('describes the control only by elements that are shown, after its own description', () => {
+    render(
+      <>
+        <p id="own">Own hint</p>
+        <Field label="Name" helper="Shown when valid" error="Required">
+          <Input aria-describedby="own" />
+        </Field>
+      </>,
+    )
+    const input = screen.getByRole('textbox', { name: 'Name' })
+    const ids = (input.getAttribute('aria-describedby') ?? '').split(' ')
+    expect(ids[0]).toBe('own')
+    for (const id of ids) expect(document.getElementById(id)).not.toBeNull()
+    expect(input).toHaveAccessibleDescription('Own hint Required')
+  })
+})
+
+describe('toast', () => {
+  it('keeps an error when later toasts fill the stack', () => {
+    render(<Toaster />)
+    act(() => {
+      toast({ title: 'Delete failed', tone: 'error' })
+      toast({ title: 'Saved 1' })
+      toast({ title: 'Saved 2' })
+      toast({ title: 'Saved 3' })
+    })
+    expect(screen.getByText('Delete failed')).toBeInTheDocument()
+    expect(screen.queryByText('Saved 1')).toBeNull()
+    expect(screen.getByText('Saved 3')).toBeInTheDocument()
   })
 })
