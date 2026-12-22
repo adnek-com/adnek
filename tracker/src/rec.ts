@@ -184,9 +184,10 @@ export function startRecorder(
   }
   stop = record({
     emit: (e) => {
-      // No query string: the collector strips the upload's URL by the site's rules, but cannot reach into the gzip
-      // data, so a token in the query (password reset, magic link) would stay in the recording. The player shows paths.
-      if (e.type === 4) e.data.href = pageUrl().split('?')[0]
+      // No query string or fragment: the collector strips the upload's URL by the site's rules, but cannot reach into
+      // the gzip data, so a token in the query or fragment (password reset, magic link, OAuth implicit flow) would stay
+      // in the recording. The player shows paths.
+      if (e.type === 4) e.data.href = pageUrl().split(/[?#]/)[0]
       buf.push(e)
     },
     maskAllInputs: true,

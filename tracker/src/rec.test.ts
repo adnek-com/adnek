@@ -15,15 +15,16 @@ class StreamBlob {
 }
 
 let vid: string | undefined
+let page: string
 beforeEach(() => {
   sessionStorage.clear()
   record.mockClear()
   vid = '0123456789abcdef'
+  page = 'https://a.example/workouts/:id?token=s3cret'
   ;(window as unknown as { adnek: (...a: unknown[]) => void }).adnek = (c, cb) =>
     c === 'getVisitorId'
       ? (cb as (v?: string) => void)(vid)
-      : c === 'getPage' &&
-        (cb as (u: string) => void)('https://a.example/workouts/:id?token=s3cret')
+      : c === 'getPage' && (cb as (u: string) => void)(page)
   vi.stubGlobal('CompressionStream', class {})
 })
 
@@ -119,5 +120,25 @@ it('uploads the snapshot at once and the rest synchronously when the page goes a
     (fetch.mock.calls[n][1].body as unknown as { parts: string[] }).parts.map(String)
   expect(JSON.parse(body(1)[0]).url).toBe('https://a.example/workouts/:id?token=s3cret') // the collector strips it
   expect(meta.data.href).toBe('https://a.example/workouts/:id') // the gzip data keeps no query string
+  vi.unstubAllGlobals()
+})
+
+it('keeps no query string or fragment in the page loads, also when it falls back to the location', async () => {
+  vi.stubGlobal('CompressionStream', NativeCompression)
+  vi.stubGlobal('Blob', StreamBlob)
+  page = '' // no pageview yet: the recorder reads location.href
+  history.replaceState(null, '', '/login#access_token=s3cret') // a fragment without a query
+  const meta = { type: 4, timestamp: 1, data: { href: '' } }
+  record.mockImplementationOnce((o) => {
+    const emit = o.emit as (e: unknown) => void
+    emit(meta)
+    emit({ type: 2, timestamp: 1 })
+    return () => {}
+  })
+  const fetch = vi.fn(async (_u: string, _o: RequestInit) => new Response(null, { status: 202 }))
+  vi.stubGlobal('fetch', fetch)
+  expect(startRecorder({ recordings: '100' }, 'https://a.example/api/event', 1)).toBe(true)
+  await vi.waitFor(() => expect(fetch).toHaveBeenCalledTimes(1))
+  expect(meta.data.href).toBe(`${location.origin}/login`)
   vi.unstubAllGlobals()
 })
