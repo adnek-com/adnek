@@ -74,7 +74,7 @@ export function FunnelBars({
   }, [])
   const first = steps[0]?.count ?? 0
   return (
-    <ol ref={list} aria-label={t('Funnel steps')} className="flex flex-col">
+    <ol ref={list} aria-label={t('Funnel steps')} className="@container/funnel flex flex-col">
       {steps.map((s, i) => {
         const name = stepName(s as Step, goalName)
         const rule = stepRule(s as Step, goalName, siteName)
@@ -101,7 +101,7 @@ export function FunnelBars({
           // biome-ignore lint/suspicious/noArrayIndexKey: a step is its position; results never reorder.
           <li key={i} className="flex flex-col">
             {before && !compact && (
-              <div className="flex flex-col py-1 md:pl-[calc(3.5rem+min(14rem,30%))]">
+              <div className="flex flex-col py-1 @3xl/funnel:pl-[calc(3.5rem+min(14rem,30%))]">
                 {onToggle ? (
                   <button
                     type="button"
@@ -146,7 +146,7 @@ export function FunnelBars({
                 'grid items-center gap-x-3',
                 compact
                   ? 'grid-cols-[1.25rem_minmax(0,1fr)_auto] gap-y-1 py-1'
-                  : 'grid-cols-[2rem_minmax(0,1fr)_auto] gap-y-1.5 py-1.5 md:grid-cols-[2rem_minmax(0,min(14rem,30%))_minmax(0,1fr)_5.5rem_4.5rem_5.5rem]',
+                  : 'grid-cols-[2rem_minmax(0,1fr)_auto] gap-y-1.5 py-1.5 @3xl/funnel:grid-cols-[2rem_minmax(0,min(14rem,30%))_minmax(0,1fr)_5.5rem_4.5rem_5.5rem]',
               )}
             >
               <span
@@ -155,7 +155,7 @@ export function FunnelBars({
               >
                 {i + 1}
               </span>
-              <span className={cn('min-w-0', !compact && 'max-md:col-span-2')}>
+              <span className={cn('min-w-0', !compact && '@max-3xl/funnel:col-span-2')}>
                 <span className="block truncate text-body font-medium text-fg" title={name}>
                   {name}
                 </span>
@@ -177,7 +177,9 @@ export function FunnelBars({
                 aria-hidden="true"
                 className={cn(
                   'relative block overflow-hidden rounded-sm bg-muted',
-                  compact ? 'col-start-2 h-3' : 'h-6 max-md:col-start-2 max-md:row-start-2',
+                  compact
+                    ? 'col-start-2 h-3'
+                    : 'h-6 @max-3xl/funnel:col-start-2 @max-3xl/funnel:row-start-2',
                 )}
               >
                 <span
@@ -190,12 +192,12 @@ export function FunnelBars({
                 aria-hidden="true"
                 className={cn(
                   'text-right text-body text-fg tabular-nums',
-                  !compact && 'max-md:row-start-2 max-md:col-start-3',
+                  !compact && '@max-3xl/funnel:row-start-2 @max-3xl/funnel:col-start-3',
                 )}
               >
                 {formatCount(s.count)}
                 {!compact && (
-                  <span className="text-callout text-fg-muted md:hidden">
+                  <span className="text-callout text-fg-muted @3xl/funnel:hidden">
                     {' '}
                     · {formatPercent(i === 0 ? 1 : s.from_first)}
                   </span>
@@ -205,11 +207,11 @@ export function FunnelBars({
                 <>
                   <span
                     aria-hidden="true"
-                    className="text-right text-callout text-fg-muted tabular-nums max-md:hidden"
+                    className="text-right text-callout text-fg-muted tabular-nums @max-3xl/funnel:hidden"
                   >
                     {formatPercent(i === 0 ? 1 : s.from_first)}
                   </span>
-                  <span className="flex justify-end max-md:hidden">
+                  <span className="flex justify-end @max-3xl/funnel:hidden">
                     {delta && (
                       <Delta
                         delta={delta}

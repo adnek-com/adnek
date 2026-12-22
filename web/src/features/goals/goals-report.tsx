@@ -142,7 +142,7 @@ function GoalsTable({ goals }: { goals: Goal[] }) {
       render: (r) => (
         <span className="flex min-w-0 items-baseline gap-2">
           <span className="truncate">{r.goal.name}</span>
-          <span className="truncate text-callout text-fg-subtle max-md:hidden">
+          <span className="truncate text-callout text-fg-subtle @max-3xl/table:hidden">
             {matchSummary(r.goal)}
           </span>
         </span>
@@ -163,7 +163,7 @@ function GoalsTable({ goals }: { goals: Goal[] }) {
       kind: 'metric',
       value: (r) => r.rate ?? 0,
       render: (r) => formatPercent(r.rate === undefined ? undefined : r.rate / 100),
-      className: 'max-md:hidden',
+      className: '@max-3xl/table:hidden',
     },
     ...(hasRevenue
       ? [
@@ -173,7 +173,7 @@ function GoalsTable({ goals }: { goals: Goal[] }) {
             kind: 'metric' as const,
             value: (r: GoalRow) => r.revenue ?? -1,
             render: (r: GoalRow) => formatMoney(r.revenue, site.currency),
-            className: 'max-md:hidden',
+            className: '@max-3xl/table:hidden',
           },
         ]
       : []),
@@ -425,7 +425,7 @@ function GoalBreakdown({
             kind: 'metric' as const,
             value: (r: Row) => Number(r[revenue] ?? 0),
             render: (r: Row) => formatMoney(Number(r[revenue] ?? 0), currency),
-            className: 'max-xl:hidden',
+            className: '@max-7xl/table:hidden',
           },
         ]
       : []),

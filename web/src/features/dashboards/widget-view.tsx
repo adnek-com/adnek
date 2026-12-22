@@ -535,7 +535,7 @@ function GoalsView({ data, env }: { data: WidgetData; env: WidgetEnv }) {
             kind: 'metric',
             value: (r) => r.rate,
             render: (r) => formatPercent(r.rate),
-            className: 'max-md:hidden',
+            className: '@max-3xl/table:hidden',
           },
         ]}
       />

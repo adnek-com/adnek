@@ -436,6 +436,37 @@ describe('design rules in the source', { timeout: 30_000 }, () => {
     expect(bad).toEqual([])
   })
 
+  // Container rule (WEBB-13): a table column hides by the table's width (`@max-3xl/table:hidden`), a
+  // component lays out by its own or the page's width. The viewport says nothing about a narrow card.
+  it('hides table columns by the table width, not the viewport', () => {
+    // Settings and admin tables still on viewport variants; remove a folder once converted.
+    const pending = /features[\\/](iam|privacy|sites|subscriptions)[\\/]/
+    const bad = sources()
+      .filter((p) => /features[\\/]/.test(p) && !pending.test(p))
+      .flatMap((p) =>
+        [
+          ...readFileSync(p, 'utf8').matchAll(
+            /className: [^\n]*'[^']*\b(?:max-)?(?:sm|md|lg|xl):[^']*'/g,
+          ),
+        ].map((m) => `${p}: ${m[0]}`),
+      )
+    expect(bad).toEqual([])
+  })
+
+  it('reads the viewport only for page toolbars', () => {
+    // Toolbars (crumbs, actions) follow the viewport like the shell; everything else measures itself
+    // (useMinWidth) or uses container variants. members.tsx is a settings page still to convert.
+    const toolbars =
+      /(report[\\/]site-toolbar|dashboards[\\/]dashboard-page|errors[\\/]error-group-page|recordings[\\/]recordings-page|iam[\\/]members)\.tsx$/
+    const bad = sources().filter(
+      (p) =>
+        /features[\\/]/.test(p) &&
+        !toolbars.test(p) &&
+        /useMediaQuery\('\(min-width/.test(readFileSync(p, 'utf8')),
+    )
+    expect(bad).toEqual([])
+  })
+
   // The shell loads with every page: anything it reaches through static imports, directly or via an
   // *-api.ts or hook, pulls a page module (and ECharts) into the first load. Nav items live in their
   // own *-nav-item files; pages load lazily through their routes (WEBB-1).

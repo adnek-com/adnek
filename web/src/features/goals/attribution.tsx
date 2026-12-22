@@ -204,7 +204,7 @@ export function AttributedBreakdown({
             kind: 'metric' as const,
             value: (r: Row) => r.revenue,
             render: (r: Row) => formatMoney(r.revenue, currency),
-            className: 'max-xl:hidden',
+            className: '@max-7xl/table:hidden',
           },
         ]
       : []),

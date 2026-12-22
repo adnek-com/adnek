@@ -35,7 +35,7 @@ function MediaList() {
     kind: 'metric',
     value: (r) => r[id],
     render: (r) => formatCount(r[id]),
-    className: hide ? 'max-md:hidden' : undefined,
+    className: hide ? '@max-3xl/table:hidden' : undefined,
   })
   const columns: DataTableColumn<MediaRow>[] = [
     {
@@ -59,7 +59,7 @@ function MediaList() {
       kind: 'metric',
       value: (r) => r.play_rate ?? -1,
       render: (r) => formatPercent(fraction(r.play_rate)),
-      className: 'max-md:hidden',
+      className: '@max-3xl/table:hidden',
     },
     {
       id: 'completion_rate',
@@ -67,7 +67,7 @@ function MediaList() {
       kind: 'metric',
       value: (r) => r.completion_rate ?? -1,
       render: (r) => formatPercent(fraction(r.completion_rate)),
-      className: 'max-md:hidden',
+      className: '@max-3xl/table:hidden',
     },
     {
       id: 'avg_watch_seconds',
@@ -75,7 +75,7 @@ function MediaList() {
       kind: 'metric',
       value: (r) => r.avg_watch_seconds ?? -1,
       render: (r) => formatDuration(r.avg_watch_seconds),
-      className: 'max-md:hidden',
+      className: '@max-3xl/table:hidden',
     },
     {
       id: 'watch_seconds',
@@ -83,7 +83,7 @@ function MediaList() {
       kind: 'metric',
       value: (r) => r.watch_seconds,
       render: (r) => formatDuration(r.watch_seconds),
-      className: 'max-md:hidden',
+      className: '@max-3xl/table:hidden',
     },
   ]
   return (
