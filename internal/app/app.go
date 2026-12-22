@@ -314,6 +314,7 @@ func Run(ctx context.Context, cfg config.Config, version string) error {
 				return err
 			}
 			backlog = func(ctx context.Context) error { return queue.WatchBacklog(ctx, js, consumerName, 15*time.Second, log) }
+			srv.HandleInternal("/internal/dead-letters", deadLetterHandler(js)) // `adnek dead-letters` with embedded NATS
 		}
 	}
 

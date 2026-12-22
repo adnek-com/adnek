@@ -34,7 +34,7 @@ Every variable the server reads, grouped by topic. The source is
 | `ADNEK_ROLES` | `all` | Roles of this process: `all`, or a comma list of `collector`, `worker`, `api`, `mcp`, `web`. |
 | `ADNEK_BASE_URL` | `http://localhost:8080` | Required in production. Public URL without a trailing slash. Used for snippets, links in emails, passkey defaults, HSTS (with `https`) and the OAuth issuer. OAuth for MCP clients runs only when it is `https` or loopback `http`. |
 | `ADNEK_HTTP_ADDR` | `:8080` | Listen address of the public port: tracker, UI, REST, MCP, OAuth, health. |
-| `ADNEK_METRICS_ADDR` | `127.0.0.1:9090` | Internal port without authentication: Prometheus `/metrics` and Caddy's on-demand TLS check `/internal/tls-allowed`. Never publish it. The compose files and the Helm chart set `:9090` so Prometheus or Caddy can reach it. Empty turns it off. |
+| `ADNEK_METRICS_ADDR` | `127.0.0.1:9090` | Internal port without authentication: Prometheus `/metrics`, Caddy's on-demand TLS check `/internal/tls-allowed` and, for loopback callers only, `/internal/dead-letters` (`adnek dead-letters` with embedded NATS). Never publish it. The compose files and the Helm chart set `:9090` so Prometheus or Caddy can reach it. Empty turns it off. |
 | `ADNEK_LOG_LEVEL` | `info` | `debug`, `info`, `warn`, `error`. |
 | `ADNEK_LOG_FORMAT` | `json` | `json` (one object per line) or `text`. |
 | `ADNEK_MIGRATE_ON_START` | `true` | Run the Postgres and ClickHouse migrations at start. The Helm chart sets `false` and runs them in a Job. |
