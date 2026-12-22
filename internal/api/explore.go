@@ -26,12 +26,12 @@ import (
 // sites.ErrInvalidReport, sites.ErrAnnotationNotFound, sites.ErrInvalidAnnotation and sites.ErrInvalidGroup.
 type ReportStore interface {
 	ListCustomReports(ctx context.Context, orgID, siteID uint32, o sites.Owner) ([]sites.CustomReport, error)
-	GetCustomReport(ctx context.Context, id int64) (sites.CustomReport, error)
+	GetCustomReport(ctx context.Context, orgID uint32, id int64) (sites.CustomReport, error)
 	CreateCustomReport(ctx context.Context, r sites.CustomReport) (sites.CustomReport, error)
 	UpdateCustomReport(ctx context.Context, r sites.CustomReport) (sites.CustomReport, error)
 	DeleteCustomReport(ctx context.Context, orgID uint32, id int64) error
 	ListAnnotations(ctx context.Context, orgID uint32, siteIDs []uint32, from, to string, o sites.Owner) ([]sites.Annotation, error)
-	GetAnnotation(ctx context.Context, id int64) (sites.Annotation, error)
+	GetAnnotation(ctx context.Context, orgID uint32, id int64) (sites.Annotation, error)
 	CreateAnnotation(ctx context.Context, a sites.Annotation) (sites.Annotation, error)
 	UpdateAnnotation(ctx context.Context, a sites.Annotation) (sites.Annotation, error)
 	DeleteAnnotation(ctx context.Context, orgID uint32, id int64) error
@@ -663,7 +663,7 @@ func (h *handlers) editableReport(ctx context.Context, id int64) (authz.Principa
 	if h.o.CustomReports == nil {
 		return authz.Principal{}, sites.CustomReport{}, sites.Site{}, huma.Error503ServiceUnavailable("saved reports are not available")
 	}
-	r, err := h.o.CustomReports.GetCustomReport(ctx, id)
+	r, err := h.o.CustomReports.GetCustomReport(ctx, authz.Tenant(ctx), id) // the org the request is scoped to (pathOrg)
 	if err != nil {
 		if _, perr := principal(ctx); perr != nil {
 			return authz.Principal{}, r, sites.Site{}, perr
@@ -682,7 +682,7 @@ func (h *handlers) editableAnnotation(ctx context.Context, id int64) (authz.Prin
 	if h.o.CustomReports == nil {
 		return authz.Principal{}, sites.Annotation{}, sites.Site{}, huma.Error503ServiceUnavailable("annotations are not available")
 	}
-	a, err := h.o.CustomReports.GetAnnotation(ctx, id)
+	a, err := h.o.CustomReports.GetAnnotation(ctx, authz.Tenant(ctx), id) // the org the request is scoped to (pathOrg)
 	if err != nil {
 		if _, perr := principal(ctx); perr != nil {
 			return authz.Principal{}, a, sites.Site{}, perr

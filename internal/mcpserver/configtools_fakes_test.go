@@ -58,7 +58,7 @@ func (m *memConfig) ListDashboards(_ context.Context, orgID, siteID uint32, o si
 	return out, nil
 }
 
-func (m *memConfig) GetDashboard(_ context.Context, id int64) (sites.Dashboard, error) {
+func (m *memConfig) GetDashboard(_ context.Context, _ uint32, id int64) (sites.Dashboard, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if i := slices.IndexFunc(m.dashboards, func(d sites.Dashboard) bool { return d.ID == id }); i >= 0 {
@@ -102,7 +102,7 @@ func (m *memConfig) ListCustomReports(_ context.Context, orgID, siteID uint32, o
 	return out, nil
 }
 
-func (m *memConfig) GetCustomReport(_ context.Context, id int64) (sites.CustomReport, error) {
+func (m *memConfig) GetCustomReport(_ context.Context, _ uint32, id int64) (sites.CustomReport, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if i := slices.IndexFunc(m.reports, func(r sites.CustomReport) bool { return r.ID == id }); i >= 0 {

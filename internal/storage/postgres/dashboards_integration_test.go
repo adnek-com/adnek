@@ -145,7 +145,7 @@ func TestIntegrationDashboards(t *testing.T) {
 	if err := db.DeleteDashboard(ctx, org.ID, up.ID); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.GetDashboard(ctx, up.ID); !errors.Is(err, sites.ErrDashboardNotFound) {
+	if _, err := db.GetDashboard(ctx, org.ID, up.ID); !errors.Is(err, sites.ErrDashboardNotFound) {
 		t.Errorf("get deleted: %v", err)
 	}
 	if _, _, err := db.DashboardShareByToken(ctx, "h4"); !errors.Is(err, sites.ErrDashboardNotFound) {

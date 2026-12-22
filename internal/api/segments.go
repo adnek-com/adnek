@@ -19,7 +19,7 @@ import (
 // sites.ErrInvalidSegment.
 type SegmentStore interface {
 	ListSegments(ctx context.Context, orgID, siteID uint32, o sites.Owner) ([]sites.Segment, error)
-	GetSegment(ctx context.Context, id int64) (sites.Segment, error)
+	GetSegment(ctx context.Context, orgID uint32, id int64) (sites.Segment, error)
 	CreateSegment(ctx context.Context, s sites.Segment) (sites.Segment, error)
 	UpdateSegment(ctx context.Context, s sites.Segment) (sites.Segment, error)
 	DeleteSegment(ctx context.Context, orgID uint32, id int64) error
@@ -260,7 +260,7 @@ func (h *handlers) editableSegment(ctx context.Context, id int64) (authz.Princip
 		return p, sites.Segment{}, sites.Site{}, err
 	}
 	notFound := errNotFound("segment")
-	seg, err := h.o.Segments.GetSegment(ctx, id)
+	seg, err := h.o.Segments.GetSegment(ctx, authz.Tenant(ctx), id) // the org the request is scoped to (pathOrg)
 	if err != nil {
 		if errors.Is(err, sites.ErrSegmentNotFound) {
 			return p, seg, sites.Site{}, notFound

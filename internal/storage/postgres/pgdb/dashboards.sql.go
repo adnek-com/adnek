@@ -142,11 +142,16 @@ func (q *Queries) DeleteDashboard(ctx context.Context, arg DeleteDashboardParams
 }
 
 const getDashboard = `-- name: GetDashboard :one
-SELECT id, org_id, site_id, name, layout, visibility, created_by_user_id, created_by_service_account_id, created_at, updated_at FROM dashboards WHERE id = $1
+SELECT id, org_id, site_id, name, layout, visibility, created_by_user_id, created_by_service_account_id, created_at, updated_at FROM dashboards WHERE id = $1 AND org_id = $2
 `
 
-func (q *Queries) GetDashboard(ctx context.Context, id int64) (Dashboard, error) {
-	row := q.db.QueryRow(ctx, getDashboard, id)
+type GetDashboardParams struct {
+	ID    int64
+	OrgID int32
+}
+
+func (q *Queries) GetDashboard(ctx context.Context, arg GetDashboardParams) (Dashboard, error) {
+	row := q.db.QueryRow(ctx, getDashboard, arg.ID, arg.OrgID)
 	var i Dashboard
 	err := row.Scan(
 		&i.ID,

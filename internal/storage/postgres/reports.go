@@ -39,9 +39,13 @@ func (db *DB) ListCustomReports(ctx context.Context, orgID, siteID uint32, o sit
 	return out, nil
 }
 
-// GetCustomReport returns a saved report of any org (the caller authorizes on its OrgID), or sites.ErrReportNotFound.
-func (db *DB) GetCustomReport(ctx context.Context, id int64) (sites.CustomReport, error) {
-	r, err := db.q.GetCustomReport(ctx, id)
+// GetCustomReport returns a saved report of org orgID, or sites.ErrReportNotFound.
+func (db *DB) GetCustomReport(ctx context.Context, orgID uint32, id int64) (sites.CustomReport, error) {
+	oid, err := dbID(orgID)
+	if err != nil {
+		return sites.CustomReport{}, sites.ErrReportNotFound
+	}
+	r, err := db.q.GetCustomReport(ctx, pgdb.GetCustomReportParams{ID: id, OrgID: oid})
 	if err != nil {
 		return sites.CustomReport{}, reportErr("get report", err, sites.ErrReportNotFound, sites.ErrInvalidReport)
 	}
@@ -146,9 +150,13 @@ func (db *DB) ListAnnotations(ctx context.Context, orgID uint32, siteIDs []uint3
 	return out, nil
 }
 
-// GetAnnotation returns an annotation of any org (the caller authorizes on its OrgID), or sites.ErrAnnotationNotFound.
-func (db *DB) GetAnnotation(ctx context.Context, id int64) (sites.Annotation, error) {
-	r, err := db.q.GetAnnotation(ctx, id)
+// GetAnnotation returns an annotation of org orgID, or sites.ErrAnnotationNotFound.
+func (db *DB) GetAnnotation(ctx context.Context, orgID uint32, id int64) (sites.Annotation, error) {
+	oid, err := dbID(orgID)
+	if err != nil {
+		return sites.Annotation{}, sites.ErrAnnotationNotFound
+	}
+	r, err := db.q.GetAnnotation(ctx, pgdb.GetAnnotationParams{ID: id, OrgID: oid})
 	if err != nil {
 		return sites.Annotation{}, reportErr("get annotation", err, sites.ErrAnnotationNotFound, sites.ErrInvalidAnnotation)
 	}
@@ -170,7 +178,7 @@ func (db *DB) CreateAnnotation(ctx context.Context, a sites.Annotation) (sites.A
 	if err != nil {
 		return sites.Annotation{}, reportErr("create annotation", err, sites.ErrAnnotationNotFound, sites.ErrInvalidAnnotation)
 	}
-	return db.GetAnnotation(ctx, id)
+	return db.GetAnnotation(ctx, a.OrgID, id)
 }
 
 // UpdateAnnotation validates a and replaces its days, note and visibility.
@@ -190,7 +198,7 @@ func (db *DB) UpdateAnnotation(ctx context.Context, a sites.Annotation) (sites.A
 	if n == 0 {
 		return sites.Annotation{}, sites.ErrAnnotationNotFound
 	}
-	return db.GetAnnotation(ctx, a.ID)
+	return db.GetAnnotation(ctx, a.OrgID, a.ID)
 }
 
 // DeleteAnnotation deletes an annotation of the org, or returns sites.ErrAnnotationNotFound.

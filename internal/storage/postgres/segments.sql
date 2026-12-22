@@ -9,7 +9,7 @@ WHERE org_id = sqlc.arg(org_id) AND (site_id = sqlc.arg(site_id) OR site_id IS N
 ORDER BY lower(name), id;
 
 -- name: GetSegment :one
-SELECT * FROM segments WHERE id = $1;
+SELECT * FROM segments WHERE id = $1 AND org_id = $2;
 
 -- name: CreateSegment :one
 INSERT INTO segments (org_id, site_id, name, description, filter, visibility, created_by_user_id, created_by_service_account_id)

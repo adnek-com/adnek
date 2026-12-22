@@ -26,7 +26,7 @@ import (
 // sites.ErrDashboardNotFound and sites.ErrInvalidDashboard.
 type DashboardStore interface {
 	ListDashboards(ctx context.Context, orgID, siteID uint32, o sites.Owner) ([]sites.Dashboard, error)
-	GetDashboard(ctx context.Context, id int64) (sites.Dashboard, error)
+	GetDashboard(ctx context.Context, orgID uint32, id int64) (sites.Dashboard, error)
 	CreateDashboard(ctx context.Context, d sites.Dashboard) (sites.Dashboard, error)
 	UpdateDashboard(ctx context.Context, d sites.Dashboard) (sites.Dashboard, error)
 	DeleteDashboard(ctx context.Context, orgID uint32, id int64) error
@@ -591,7 +591,7 @@ func (h *handlers) visibleDashboard(ctx context.Context, id int64) (authz.Princi
 		return p, sites.Dashboard{}, sites.Site{}, err
 	}
 	notFound := errNotFound("dashboard")
-	d, err := h.o.Dashboards.GetDashboard(ctx, id)
+	d, err := h.o.Dashboards.GetDashboard(ctx, authz.Tenant(ctx), id) // the org the request is scoped to (pathOrg)
 	if err != nil {
 		if errors.Is(err, sites.ErrDashboardNotFound) {
 			return p, d, sites.Site{}, notFound

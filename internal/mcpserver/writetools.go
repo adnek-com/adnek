@@ -130,7 +130,7 @@ func planSegmentChange(t tools, ctx context.Context, p authz.Principal, in SaveS
 		return plan{}, errors.New("segments are not available")
 	}
 	notFound := notFoundIn("segment", in.ID, "list_segments")
-	old, err := t.o.Segments.GetSegment(ctx, in.ID)
+	old, err := t.o.Segments.GetSegment(ctx, p.OrgID, in.ID)
 	switch {
 	case errors.Is(err, sites.ErrSegmentNotFound):
 		return plan{}, notFound
