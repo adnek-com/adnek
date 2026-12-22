@@ -1038,6 +1038,44 @@ func (q *Queries) PruneDeliveries(ctx context.Context, createdAt time.Time) (int
 	return result.RowsAffected(), nil
 }
 
+const queuedEventKeys = `-- name: QueuedEventKeys :many
+SELECT webhook_id::bigint AS webhook_id, idempotency_key::text AS idempotency_key FROM notification_deliveries
+WHERE org_id = $1 AND webhook_id = ANY($2::bigint[])
+  AND idempotency_key = ANY($3::text[])
+`
+
+type QueuedEventKeysParams struct {
+	OrgID      int32
+	WebhookIds []int64
+	Keys       []string
+}
+
+type QueuedEventKeysRow struct {
+	WebhookID      int64
+	IdempotencyKey string
+}
+
+// The (webhook, idempotency key) pairs among keys that are already queued or sent (error_group scans).
+func (q *Queries) QueuedEventKeys(ctx context.Context, arg QueuedEventKeysParams) ([]QueuedEventKeysRow, error) {
+	rows, err := q.db.Query(ctx, queuedEventKeys, arg.OrgID, arg.WebhookIds, arg.Keys)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []QueuedEventKeysRow
+	for rows.Next() {
+		var i QueuedEventKeysRow
+		if err := rows.Scan(&i.WebhookID, &i.IdempotencyKey); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const recordAlert = `-- name: RecordAlert :execrows
 UPDATE alerts SET last_state = $1, last_value = $2, last_period = $3,
     last_fired_at = $4

@@ -70,6 +70,14 @@ type EventStore interface {
 	// RecordDroppedEvents adds d.Attempts dropped events to the failed marker row (webhook, d.IdempotencyKey),
 	// creating it; "{n}" in d.Error becomes the row's total.
 	RecordDroppedEvents(ctx context.Context, d Delivery) error
+	// QueuedEventKeys returns the pairs of webhookIDs and keys that are already stored (queued, sent or failed).
+	QueuedEventKeys(ctx context.Context, orgID uint32, webhookIDs []int64, keys []string) (map[EventKey]bool, error)
+}
+
+// EventKey is an event webhook delivery's identity: its webhook and idempotency key.
+type EventKey struct {
+	WebhookID int64
+	Key       string
 }
 
 // ValidateEventWebhook checks events and goal ids (the caller checks that the channel and goals exist).
@@ -515,22 +523,28 @@ func (h *EventHook) Events(ctx context.Context, evs []event.Event) error {
 			}
 		}
 	}
+	return queueEvents(ctx, h.Store, h.MaxPerHour, ds, now)
+}
+
+// queueEvents stores event webhook deliveries, at most maxPerHour per webhook in any hour (0: no cap); the rest are
+// counted in the webhook's drop marker of the hour.
+func queueEvents(ctx context.Context, store EventStore, maxPerHour int, ds []Delivery, now time.Time) error {
 	if len(ds) == 0 {
 		return nil
 	}
-	ds, dropped, err := h.capped(ctx, ds, now)
+	ds, dropped, err := capped(ctx, store, maxPerHour, ds, now)
 	if err != nil {
 		return err
 	}
 	for _, d := range dropped {
-		if err := h.Store.RecordDroppedEvents(ctx, d); err != nil {
+		if err := store.RecordDroppedEvents(ctx, d); err != nil {
 			return err
 		}
 	}
 	if len(ds) == 0 {
 		return nil
 	}
-	return h.Store.InsertEventDeliveries(ctx, ds)
+	return store.InsertEventDeliveries(ctx, ds)
 }
 
 var droppedEventsTotal = promauto.NewCounter(prometheus.CounterOpts{
@@ -538,12 +552,12 @@ var droppedEventsTotal = promauto.NewCounter(prometheus.CounterOpts{
 	Help: "Event webhook deliveries dropped because their webhook reached ADNEK_WEBHOOK_MAX_PER_HOUR.",
 })
 
-// capped keeps at most MaxPerHour deliveries per webhook within the last hour and returns the others as one drop
+// capped keeps at most maxPerHour deliveries per webhook within the last hour and returns the others as one drop
 // marker per webhook. ponytail: the count is read before the insert, so parallel workers can overshoot the cap by a
 // batch each, and a redelivered batch's rows count twice (they are already stored); a counter row per webhook and
 // hour, updated in the insert's transaction, would be exact.
-func (h *EventHook) capped(ctx context.Context, ds []Delivery, now time.Time) (kept, dropped []Delivery, err error) {
-	if h.MaxPerHour <= 0 {
+func capped(ctx context.Context, store EventStore, maxPerHour int, ds []Delivery, now time.Time) (kept, dropped []Delivery, err error) {
+	if maxPerHour <= 0 {
 		return ds, nil, nil
 	}
 	var ids []int64
@@ -552,14 +566,14 @@ func (h *EventHook) capped(ctx context.Context, ds []Delivery, now time.Time) (k
 			ids = append(ids, *d.WebhookID)
 		}
 	}
-	used, err := h.Store.EventDeliveryCounts(ctx, ids)
+	used, err := store.EventDeliveryCounts(ctx, ids)
 	if err != nil {
 		return nil, nil, err
 	}
 	marker := map[int64]int{} // webhook → index in dropped
 	for _, d := range ds {
 		id := *d.WebhookID
-		if used[id] < h.MaxPerHour {
+		if used[id] < maxPerHour {
 			used[id]++
 			kept = append(kept, d)
 			continue
@@ -570,7 +584,7 @@ func (h *EventHook) capped(ctx context.Context, ds []Delivery, now time.Time) (k
 			i, marker[id] = len(dropped), len(dropped)
 			dropped = append(dropped, Delivery{OrgID: d.OrgID, ChannelID: d.ChannelID, WebhookID: d.WebhookID, Event: d.Event,
 				Kind: d.Kind, Target: d.Target, Status: StatusFailed, IdempotencyKey: "cap:" + now.UTC().Format("2006-01-02T15"),
-				Error: fmt.Sprintf("Dropped {n} events in this hour: over the limit of %d deliveries per webhook and hour.", h.MaxPerHour)})
+				Error: fmt.Sprintf("Dropped {n} events in this hour: over the limit of %d deliveries per webhook and hour.", maxPerHour)})
 		}
 		dropped[i].Attempts++
 	}

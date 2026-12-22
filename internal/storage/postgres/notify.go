@@ -675,6 +675,23 @@ func (db *DB) EventDeliveryCounts(ctx context.Context, webhookIDs []int64) (map[
 	return out, nil
 }
 
+// QueuedEventKeys returns the pairs of webhookIDs and keys that are already stored in org's delivery log.
+func (db *DB) QueuedEventKeys(ctx context.Context, orgID uint32, webhookIDs []int64, keys []string) (map[notify.EventKey]bool, error) {
+	oid, err := orgOnly(orgID)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := db.q.QueuedEventKeys(ctx, pgdb.QueuedEventKeysParams{OrgID: oid, WebhookIds: webhookIDs, Keys: keys})
+	if err != nil {
+		return nil, fmt.Errorf("queued event keys: %w", err)
+	}
+	out := make(map[notify.EventKey]bool, len(rows))
+	for _, r := range rows {
+		out[notify.EventKey{WebhookID: r.WebhookID, Key: r.IdempotencyKey}] = true
+	}
+	return out, nil
+}
+
 // RecordDroppedEvents adds d.Attempts to the webhook's drop marker row of d.IdempotencyKey, creating it.
 func (db *DB) RecordDroppedEvents(ctx context.Context, d notify.Delivery) error {
 	oid, err := orgOnly(d.OrgID)

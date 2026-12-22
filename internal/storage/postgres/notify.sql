@@ -176,6 +176,12 @@ WHERE webhook_id = ANY(sqlc.arg(webhook_ids)::bigint[]) AND created_at > now() -
   AND idempotency_key NOT LIKE 'cap:%'
 GROUP BY webhook_id;
 
+-- The (webhook, idempotency key) pairs among keys that are already queued or sent (error_group scans).
+-- name: QueuedEventKeys :many
+SELECT webhook_id::bigint AS webhook_id, idempotency_key::text AS idempotency_key FROM notification_deliveries
+WHERE org_id = sqlc.arg(org_id) AND webhook_id = ANY(sqlc.arg(webhook_ids)::bigint[])
+  AND idempotency_key = ANY(sqlc.arg(keys)::text[]);
+
 -- A webhook's drop marker of one hour: attempts counts the dropped events; on update error is error_template with
 -- "{n}" replaced by the new count.
 -- name: RecordDroppedEvents :exec

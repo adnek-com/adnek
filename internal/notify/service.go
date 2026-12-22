@@ -24,11 +24,13 @@ import (
 type Service struct {
 	Store  Store
 	Events EventStore // nil: event webhooks are off
-	Sites  SiteSource
-	Users  UserSource
-	Goals  GoalSource // nil: goal metrics are named "Goal <id>"
-	Orgs   NameSource // nil: messages carry no org name
-	Runner Runner
+	// WebhookMaxPerHour caps error_group webhook deliveries like EventHook.MaxPerHour (0: no cap).
+	WebhookMaxPerHour int
+	Sites             SiteSource
+	Users             UserSource
+	Goals             GoalSource // nil: goal metrics are named "Goal <id>"
+	Orgs              NameSource // nil: messages carry no org name
+	Runner            Runner
 	// Activity gives each site's first and latest event (tracking_stopped; unusual skips history before the first
 	// event). nil: tracking_stopped alerts fail to evaluate and unusual alerts use the full history.
 	Activity sites.ActivityFunc

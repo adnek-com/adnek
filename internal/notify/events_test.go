@@ -35,6 +35,18 @@ func (f *fakeEvents) InsertEventDeliveries(_ context.Context, ds []Delivery) err
 	return nil
 }
 
+func (f *fakeEvents) QueuedEventKeys(_ context.Context, _ uint32, ids []int64, keys []string) (map[EventKey]bool, error) {
+	out := map[EventKey]bool{}
+	for _, id := range ids {
+		for _, k := range keys {
+			if f.keys[fmt.Sprint(id, k)] {
+				out[EventKey{id, k}] = true
+			}
+		}
+	}
+	return out, nil
+}
+
 type fakeGoals []sites.Goal
 
 func (f fakeGoals) ListGoalsByOrg(context.Context, uint32) ([]sites.Goal, error) { return f, nil }
