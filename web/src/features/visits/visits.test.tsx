@@ -17,6 +17,18 @@ vi.mock('@tanstack/react-router', () => ({
 vi.mock('@/features/report/site-toolbar', () => ({
   SiteToolbar: ({ title }: { title: string }) => <h1>{title}</h1>,
 }))
+// Counts row renders: the live clock must re-render its status line only, not every row (WEBB-6).
+const rows = vi.hoisted(() => ({ renders: 0 }))
+vi.mock('./visit-row', async (load) => {
+  const m = await load<typeof import('./visit-row')>()
+  return {
+    ...m,
+    VisitRow: (p: Parameters<typeof m.VisitRow>[0]) => {
+      rows.renders++
+      return m.VisitRow(p)
+    },
+  }
+})
 const ctx = vi.hoisted(() => ({ logOn: true }))
 vi.mock('@/features/report/site-context', () => ({
   useSite: () => ({
@@ -211,6 +223,19 @@ describe('visits log', () => {
       params: { path: { id: 1, user_id: uid } },
     })
     nav.search = {}
+  })
+
+  it('ticks the live status without re-rendering the rows (WEBB-6)', async () => {
+    vi.spyOn(api, 'GET').mockImplementation(((path: string) =>
+      path.endsWith('{visit_id}')
+        ? ok(detail)
+        : ok({ visits: [visit('a', '2026-12-10T14:02:00Z')] })) as never)
+    renderPage()
+    await screen.findByRole('list', { name: 'Visits, newest first' })
+    await new Promise((r) => setTimeout(r, 300))
+    const before = rows.renders
+    await new Promise((r) => setTimeout(r, 2100))
+    expect(rows.renders).toBe(before)
   })
 
   it('pages with Load 25 more', async () => {
