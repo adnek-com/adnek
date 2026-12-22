@@ -98,6 +98,12 @@ func TestRegistryLookupRefreshesOnMiss(t *testing.T) {
 	if _, ok := r.Lookup(t.Context(), 1); !ok || loads != 3 {
 		t.Errorf("known id must not reload: loads = %d", loads)
 	}
+
+	// ING-9: ids far above the highest known one (random ids from unauthenticated clients) never reload.
+	r.lastMiss = time.Time{}
+	if _, ok := r.Lookup(t.Context(), 4_000_000_000); ok || loads != 3 {
+		t.Errorf("random id: loads = %d, want no reload", loads)
+	}
 }
 
 func TestRegistryTrackingHosts(t *testing.T) {

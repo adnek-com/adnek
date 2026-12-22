@@ -181,6 +181,7 @@ type Registry struct {
 	trashed map[uint32]Site   // sites in the trash (Site.Trashed): never looked up, their events are dropped
 	creds   Credentials       // keys.go
 	loaded  bool
+	maxID   uint32 // the highest site id of the last refresh, trashed sites included (Lookup)
 
 	loadCreds   CredentialLoader // nil: no ingest credentials
 	recordUsage UsageRecorder
@@ -197,6 +198,11 @@ const MissRefreshInterval = 2 * time.Second
 
 const missRefreshTimeout = 3 * time.Second
 
+// missIDWindow is how far above the highest known site id an unknown id still reloads the sites (Lookup): sites
+// created since the last refresh, with room for ids a sequence skipped.
+// ponytail: a burst of more new sites than this between two periodic refreshes waits for the next one.
+const missIDWindow = 1000
+
 // NewRegistry creates a registry. Call Refresh once before serving, then Run in the background.
 func NewRegistry(load Loader, interval time.Duration, log *slog.Logger) *Registry {
 	return &Registry{load: load, interval: interval, log: log, byID: map[uint32]Site{}}
@@ -212,7 +218,9 @@ func (r *Registry) Refresh(ctx context.Context) error {
 	hosts := map[string]uint32{}
 	byOrg := map[uint32][]Site{}
 	trashed := map[uint32]Site{}
+	maxID := uint32(0)
 	for _, s := range list {
+		maxID = max(maxID, s.ID)
 		if s.Trashed {
 			trashed[s.ID] = s
 			continue
@@ -231,7 +239,7 @@ func (r *Registry) Refresh(ctx context.Context) error {
 		}
 	}
 	r.mu.Lock()
-	r.byID, r.byOrg, r.hosts, r.trashed, r.creds, r.loaded = m, byOrg, hosts, trashed, creds, true
+	r.byID, r.byOrg, r.hosts, r.trashed, r.creds, r.loaded, r.maxID = m, byOrg, hosts, trashed, creds, true, maxID
 	r.mu.Unlock()
 	r.unknown.forget(creds)
 	return nil
@@ -281,10 +289,18 @@ func (r *Registry) TrashedSite(id uint32) (Site, bool) {
 // refresh is accepted right away. Concurrent misses share one reload and reloads start at most once per
 // MissRefreshInterval, so floods of random ids cannot hammer the database. A site in the trash is a miss without a
 // reload (its traffic would reload every interval for 30 days); a restore refreshes the registry of its own process
-// (api.Options.SitesChanged), the others see it with their next periodic refresh.
+// (api.Options.SitesChanged), the others see it with their next periodic refresh. Only ids just above the highest
+// known one reload (new sites get the next ids); others, such as random ids from unauthenticated clients, are a miss
+// without a reload until the next periodic refresh.
 func (r *Registry) Lookup(ctx context.Context, id uint32) (Site, bool) {
 	if s, ok := r.Get(id); ok || r.Trashed(id) {
 		return s, ok
+	}
+	r.mu.RLock()
+	newID := !r.loaded || (id > r.maxID && id-r.maxID <= missIDWindow)
+	r.mu.RUnlock()
+	if !newID {
+		return Site{}, false
 	}
 	r.refreshOnMiss(ctx, false)
 	return r.Get(id)
