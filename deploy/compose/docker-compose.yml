@@ -21,8 +21,8 @@ services:
     # :latest is the rolling main build, never a release: do not use it in production (deploy/README.md#versioning).
     image: ghcr.io/adnek-com/adnek:${ADNEK_VERSION:-dev}
     restart: unless-stopped
-    # > ADNEK_SHUTDOWN_TIMEOUT (20s) + consumer and embedded NATS shutdown; Docker's default 10s kills mid-drain.
-    stop_grace_period: 30s
+    # >= ADNEK_SHUTDOWN_TIMEOUT (20s) + 10s for the last ingest batch + 5s; Docker's default 10s kills mid-drain.
+    stop_grace_period: 35s
     environment:
       ADNEK_ROLES: all
       ADNEK_BASE_URL: ${ADNEK_BASE_URL:-http://localhost:8080}

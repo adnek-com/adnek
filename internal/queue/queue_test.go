@@ -26,12 +26,12 @@ func oneStep(h func(context.Context, []event.Raw) error) Handler {
 
 func TestRoundTrip(t *testing.T) {
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
-	url, shutdown, err := StartEmbedded(t.TempDir(), log)
+	inproc, shutdown, err := StartEmbedded(t.TempDir(), log)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer shutdown()
-	nc, js, err := Connect(url, log)
+	nc, js, err := Connect("", log, inproc)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -130,12 +130,12 @@ func waitMsgs(ctx context.Context, t *testing.T, js jetstream.JetStream, want ui
 // re-created as a work queue once they are acked.
 func TestMigrateRetention(t *testing.T) {
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
-	url, shutdown, err := StartEmbedded(t.TempDir(), log)
+	inproc, shutdown, err := StartEmbedded(t.TempDir(), log)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer shutdown()
-	nc, js, err := Connect(url, log)
+	nc, js, err := Connect("", log, inproc)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -224,12 +224,12 @@ func TestBackoff(t *testing.T) {
 // A deleted durable consumer must be re-created instead of the loop spinning on status replies.
 func TestConsumerRecreatedAfterDelete(t *testing.T) {
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
-	url, shutdown, err := StartEmbedded(t.TempDir(), log)
+	inproc, shutdown, err := StartEmbedded(t.TempDir(), log)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer shutdown()
-	nc, js, err := Connect(url, log)
+	nc, js, err := Connect("", log, inproc)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -285,12 +285,12 @@ func TestConsumerRecreatedAfterDelete(t *testing.T) {
 // A shutdown that cancels ctx while the consumer is being created is a clean stop, not an error.
 func TestConsumeCanceledDuringCreate(t *testing.T) {
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
-	url, shutdown, err := StartEmbedded(t.TempDir(), log)
+	inproc, shutdown, err := StartEmbedded(t.TempDir(), log)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer shutdown()
-	nc, js, err := Connect(url, log)
+	nc, js, err := Connect("", log, inproc)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -309,12 +309,12 @@ func TestConsumeCanceledDuringCreate(t *testing.T) {
 // handled during a commit.
 func TestPipeline(t *testing.T) {
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
-	url, shutdown, err := StartEmbedded(t.TempDir(), log)
+	inproc, shutdown, err := StartEmbedded(t.TempDir(), log)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer shutdown()
-	nc, js, err := Connect(url, log)
+	nc, js, err := Connect("", log, inproc)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -393,12 +393,12 @@ func TestFetchMaxBytes(t *testing.T) {
 	defer func(n int) { fetchMaxBytes = n }(fetchMaxBytes)
 	fetchMaxBytes = 10_000
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
-	url, shutdown, err := StartEmbedded(t.TempDir(), log)
+	inproc, shutdown, err := StartEmbedded(t.TempDir(), log)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer shutdown()
-	nc, js, err := Connect(url, log)
+	nc, js, err := Connect("", log, inproc)
 	if err != nil {
 		t.Fatal(err)
 	}

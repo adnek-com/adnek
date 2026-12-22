@@ -47,13 +47,18 @@ func repairSessions(ctx context.Context, args []string, stdout, stderr io.Writer
 	return err
 }
 
-// deadLetters shows or replays the queue's dead letters (poison messages). Needs ADNEK_NATS_URL: with embedded NATS,
-// a running server owns the store, and it replays the dead letters at every start.
+// deadLetters counts, lists, replays or purges the queue's dead letters (poison messages). Needs ADNEK_NATS_URL: with
+// embedded NATS, a running server owns the store, and it replays the dead letters at every start.
 func deadLetters(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 	fs := newFlags("dead-letters", stderr)
 	replay := fs.Bool("replay", false, "move the dead letters back into the event stream")
+	show := fs.Bool("show", false, "list each dead letter: sequence, time, subject, replays and error")
+	purge := fs.Bool("purge", false, "delete every dead letter (the events are lost)")
 	if err := parse(fs, args); err != nil {
 		return err
+	}
+	if *replay && *purge {
+		return fmt.Errorf("%w: --replay and --purge exclude each other", errUsage)
 	}
 	cfg, err := config.Load()
 	if err != nil {
@@ -74,6 +79,25 @@ func deadLetters(ctx context.Context, args []string, stdout, stderr io.Writer) e
 		}
 		_, err = fmt.Fprintf(stdout, "replayed %d dead letter(s)\n", n)
 		return err
+	}
+	if *purge {
+		n, err := queue.PurgeDeadLetters(ctx, js)
+		if err != nil {
+			return err
+		}
+		_, err = fmt.Fprintf(stdout, "purged %d dead letter(s)\n", n)
+		return err
+	}
+	if *show {
+		list, err := queue.ListDeadLetters(ctx, js)
+		if err != nil {
+			return err
+		}
+		for _, d := range list {
+			if _, err := fmt.Fprintf(stdout, "%d\t%s\t%s\treplays=%d\t%s\n", d.Seq, d.Time.UTC().Format(time.RFC3339), d.Subject, d.Replays, d.Error); err != nil {
+				return err
+			}
+		}
 	}
 	n, err := queue.DeadLetters(ctx, js)
 	if err != nil {

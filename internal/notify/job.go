@@ -3,6 +3,8 @@ package notify
 import (
 	"context"
 	"time"
+
+	"github.com/adnek-com/adnek/internal/safe"
 )
 
 // LockKey is the Postgres advisory lock key of the notifications job ("adnekntf").
@@ -24,19 +26,11 @@ func (j *Job) Run(ctx context.Context) error {
 	if every <= 0 {
 		every = time.Minute
 	}
-	t := time.NewTimer(30 * time.Second)
-	defer t.Stop()
-	for {
-		select {
-		case <-ctx.Done():
-			return nil
-		case <-t.C:
-			if _, err := j.RunOnce(ctx); err != nil && ctx.Err() == nil {
-				j.Svc.log().Warn("notifications run failed", "err", err)
-			}
-			t.Reset(every)
-		}
-	}
+	safe.Every(ctx, 30*time.Second, every, j.Svc.log(), "notifications run", func(ctx context.Context) error {
+		_, err := j.RunOnce(ctx)
+		return err
+	})
+	return nil
 }
 
 // RunOnce evaluates due alerts, sends due reports, delivers pending messages and prunes the log. ran is false

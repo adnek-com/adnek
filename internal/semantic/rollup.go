@@ -11,6 +11,7 @@ import (
 
 	ch "github.com/ClickHouse/clickhouse-go/v2"
 
+	"github.com/adnek-com/adnek/internal/safe"
 	"github.com/adnek-com/adnek/internal/sites"
 )
 
@@ -674,21 +675,14 @@ func (j *RollupJob) Run(ctx context.Context) error {
 	if every <= 0 {
 		every = 5 * time.Minute
 	}
-	t := time.NewTimer(time.Minute)
-	defer t.Stop()
-	for {
-		select {
-		case <-ctx.Done():
-			return nil
-		case <-t.C:
-			if n, err := j.RunOnce(ctx); err != nil && ctx.Err() == nil {
-				j.Log.Warn("rollup refresh failed", "days", n, "err", err)
-			} else if n > 0 {
-				j.Log.Info("rollup refreshed", "days", n)
-			}
-			t.Reset(every)
+	safe.Every(ctx, time.Minute, every, j.Log, "rollup refresh", func(ctx context.Context) error {
+		n, err := j.RunOnce(ctx)
+		if err == nil && n > 0 {
+			j.Log.Info("rollup refreshed", "days", n)
 		}
-	}
+		return err
+	})
+	return nil
 }
 
 // RunOnce refreshes the rollup if no other pod holds the lock.

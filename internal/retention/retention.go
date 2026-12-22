@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/adnek-com/adnek/internal/audit"
+	"github.com/adnek-com/adnek/internal/safe"
 	"github.com/adnek-com/adnek/internal/sites"
 )
 
@@ -51,19 +52,11 @@ type Job struct {
 // Run checks a minute after start (lets a rollout settle), then hourly, until ctx is done. A site still runs
 // at most once per UTC day. Errors are logged; the next check retries.
 func (j *Job) Run(ctx context.Context) error {
-	t := time.NewTimer(time.Minute)
-	defer t.Stop()
-	for {
-		select {
-		case <-ctx.Done():
-			return nil
-		case <-t.C:
-			if _, err := j.RunOnce(ctx); err != nil && ctx.Err() == nil {
-				j.log().Warn("retention run failed", "err", err)
-			}
-			t.Reset(time.Hour)
-		}
-	}
+	safe.Every(ctx, time.Minute, time.Hour, j.log(), "retention run", func(ctx context.Context) error {
+		_, err := j.RunOnce(ctx)
+		return err
+	})
+	return nil
 }
 
 // RunOnce deletes old events of every due site. ran is false when another pod holds the lock.

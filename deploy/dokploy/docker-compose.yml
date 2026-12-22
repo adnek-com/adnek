@@ -13,7 +13,7 @@ services:
   adnek:
     image: ghcr.io/adnek-com/adnek:${ADNEK_VERSION:-0.0.2}
     restart: unless-stopped
-    stop_grace_period: 30s
+    stop_grace_period: 35s
     environment:
       - ADNEK_BASE_URL=https://${ADNEK_DOMAIN:?set ADNEK_DOMAIN, e.g. analytics.example.com}
       - ADNEK_ROLES=all

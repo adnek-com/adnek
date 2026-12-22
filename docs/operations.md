@@ -42,7 +42,7 @@ Besides the Go runtime metrics:
 | `adnek_query_rejected_total` | Analytics queries refused with `429` by the concurrency limits. |
 | `adnek_notify_event_deliveries_dropped_total` | Event webhook deliveries dropped by `ADNEK_WEBHOOK_MAX_PER_HOUR`. |
 | `adnek_queue_*` | Queue backlog, see below. |
-| `adnek_queue_poison_total`, `adnek_queue_dead_letters_replayed_total` | Messages that failed alone and moved to the dead-letter stream `ADNEK_DEAD_LETTERS`, and those replayed. The worker replays them at every start; `adnek dead-letters --replay` does it on demand (external NATS). |
+| `adnek_queue_poison_total`, `adnek_queue_dead_letters_replayed_total` | Messages that failed alone and moved to the dead-letter stream `ADNEK_DEAD_LETTERS`, and those replayed. The worker replays them at every start; `adnek dead-letters --replay` does it on demand (external NATS). A message replayed 3 times is no longer replayed: it stays in the stream until it expires after 30 days or `adnek dead-letters --purge` deletes it. A panic while handling an event counts as a failure, so such an event ends here too. |
 
 ### Queue backlog
 
@@ -131,7 +131,7 @@ The `adnek` binary is the server and its admin tool. In compose, run commands wi
 | `adnek user verify-email --email E` | Mark an address verified. |
 | `adnek user instance-admin --email E --grant\|--revoke` | Set or clear the instance-admin flag. |
 | `adnek secrets rotate` | Re-seal stored secrets with `ADNEK_SECRET_KEY` after a [key rotation](configuration.md#rotating-the-secret-key). |
-| `adnek dead-letters [--replay]` | List or replay dead-lettered events. Needs `ADNEK_NATS_URL`; run it where the worker runs. |
+| `adnek dead-letters [--show] [--replay\|--purge]` | Count dead-lettered events; `--show` lists each (sequence, time, subject, replays, last error), `--replay` moves them back into the event stream, `--purge` deletes them (the events are lost). Needs `ADNEK_NATS_URL`; run it where the worker runs. |
 | `adnek repair-sessions --from YYYY-MM-DD [--to YYYY-MM-DD]` | Rebuild the visit rows of closed UTC days from the events and recompute their rollups. It also applies the rule that passive events never start a visit: visits an earlier release opened for time on page, a product view, content impression, form or media event alone ("0 s · 0 actions" in the visits log) are removed, their events kept without a visit ([visits](tracking/README.md#visits-log-and-visitor-profiles)). |
 | `adnek geoip download [--out FILE] [--url URL]` | Download the DB-IP City Lite database once ([GeoIP](configuration.md#geoip-db-ip-lite)). |
 | `adnek mcp --stdio` | MCP over stdin and stdout for a local AI client. The caller is the token in `ADNEK_TOKEN`. |

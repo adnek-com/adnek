@@ -38,7 +38,7 @@ Every variable the server reads, grouped by topic. The source is
 | `ADNEK_LOG_LEVEL` | `info` | `debug`, `info`, `warn`, `error`. |
 | `ADNEK_LOG_FORMAT` | `json` | `json` (one object per line) or `text`. |
 | `ADNEK_MIGRATE_ON_START` | `true` | Run the Postgres and ClickHouse migrations at start. The Helm chart sets `false` and runs them in a Job. |
-| `ADNEK_SHUTDOWN_TIMEOUT` | `20s` | Time to finish open HTTP requests and batches on shutdown. |
+| `ADNEK_SHUTDOWN_TIMEOUT` | `20s` | Time to finish open HTTP requests on shutdown; the worker then waits up to 10s more for its last ingest batch (a batch still running is redelivered and deduplicated). Allow both in the stop grace period. |
 | `ADNEK_SOURCE_URL` | `https://github.com/adnek-com/adnek` | Where `/source` (Settings › About › Source code) redirects. The AGPL-3.0 (§13) asks you to offer the source of the version you run: if you run a modified adnek, point it at your source, for example your fork's tag. The image also ships `/licenses` and serves `/third-party-licenses.txt`. |
 
 ### Databases
@@ -54,7 +54,7 @@ Every variable the server reads, grouped by topic. The source is
 
 | Variable | Default | Description |
 |---|---|---|
-| `ADNEK_NATS_URL` | – | External NATS JetStream. Required when collector and worker run in separate processes. Empty: adnek embeds NATS, which works only when collector and worker share one process. When it is set, api and mcp processes connect to it too, so changes reach the MCP resource subscriptions of every replica. |
+| `ADNEK_NATS_URL` | – | External NATS JetStream. Required when collector and worker run in separate processes. Empty: adnek embeds NATS, which works only when collector and worker share one process; the embedded server opens no network port. When it is set, api and mcp processes connect to it too, so changes reach the MCP resource subscriptions of every replica. |
 | `ADNEK_NATS_DATA_DIR` | `./data/nats` | Store of the embedded NATS server, the only disk state adnek keeps. |
 | `ADNEK_NATS_REPLICAS` | `1` | Stream replicas on an external NATS cluster (3 for high availability). |
 | `ADNEK_QUEUE_MAX_BYTES` | `0` (automatic) | Byte limit of the event queue; dead letters get a tenth of it on top. When it is full, the collector rejects new events until the worker catches up. `0`: 10 GiB with external NATS. With embedded NATS: half the free disk space at `ADNEK_NATS_DATA_DIR` at start, at most 10 GiB (logged at start). Below 1 GiB free, adnek refuses to start; free space, move the data dir, or set a value. Explicit values start at 1 MiB. A value smaller than the current backlog applies once the backlog drains; nothing is deleted. |

@@ -48,9 +48,6 @@ var (
 	})
 )
 
-// deadLetterStream is the stream poison messages move to (see Consume). Missing on old versions: gauge stays 0.
-const deadLetterStream = "ADNEK_DEAD_LETTERS"
-
 // WatchBacklog updates the backlog gauges every interval until ctx is done. It always returns nil: a NATS outage
 // shows up in readiness, the gauges keep their last value and adnek_queue_backlog_poll_errors_total counts it.
 func WatchBacklog(ctx context.Context, js jetstream.JetStream, durable string, every time.Duration, log *slog.Logger) error {
@@ -85,7 +82,7 @@ func pollBacklog(ctx context.Context, js jetstream.JetStream, durable string, no
 		age = max(now.Sub(info.State.FirstTime).Seconds(), 0)
 	}
 	oldestAge.Set(age)
-	if dl, err := js.Stream(ctx, deadLetterStream); err == nil {
+	if dl, err := js.Stream(ctx, DeadLetterStream); err == nil {
 		deadLetterMsgs.Set(float64(dl.CachedInfo().State.Msgs))
 	}
 	c, err := s.Consumer(ctx, durable) // fetches the consumer info; missing until Consume created it

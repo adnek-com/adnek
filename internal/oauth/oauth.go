@@ -38,6 +38,7 @@ import (
 	"github.com/adnek-com/adnek/internal/audit"
 	"github.com/adnek-com/adnek/internal/authz"
 	"github.com/adnek-com/adnek/internal/iam"
+	"github.com/adnek-com/adnek/internal/safe"
 	"github.com/adnek-com/adnek/internal/sites"
 )
 
@@ -342,19 +343,7 @@ func publicCORS(method string, h http.Handler) http.Handler {
 // RunCleanup deletes expired codes and tokens and unused DCR clients once right away, then daily, until ctx ends.
 // Safe on several pods at once (plain DELETEs).
 func (s *Server) RunCleanup(ctx context.Context) {
-	t := time.NewTimer(0)
-	defer t.Stop()
-	for {
-		select {
-		case <-ctx.Done():
-			return
-		case <-t.C:
-			if err := s.Cleanup(ctx); err != nil && ctx.Err() == nil {
-				s.d.Log.Warn("oauth cleanup failed", "err", err)
-			}
-			t.Reset(24 * time.Hour)
-		}
-	}
+	safe.Every(ctx, 0, 24*time.Hour, s.d.Log, "oauth cleanup", s.Cleanup)
 }
 
 // Cleanup runs one cleanup pass (see RunCleanup).

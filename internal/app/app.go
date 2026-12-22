@@ -222,15 +222,16 @@ func Run(ctx context.Context, cfg config.Config, version string) error {
 		if err != nil {
 			return err
 		}
+		var inproc []nats.Option
 		if url == "" {
 			embedded, shutdown, err := queue.StartEmbedded(cfg.NATSDataDir, log)
 			if err != nil {
 				return err
 			}
 			defer shutdown()
-			url = embedded
+			inproc = append(inproc, embedded)
 		}
-		nc, js, err := queue.Connect(url, log)
+		nc, js, err := queue.Connect(url, log, inproc...)
 		if err != nil {
 			return err
 		}

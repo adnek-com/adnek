@@ -7,6 +7,8 @@ import (
 	"log/slog"
 	"net/http"
 	"time"
+
+	"github.com/adnek-com/adnek/internal/safe"
 )
 
 // DefaultURL is the ECB's daily reference rate file.
@@ -39,16 +41,8 @@ type Job struct {
 
 // Run loads the rates at once, then checks every hour until ctx is done. Errors are logged; the next check retries.
 func (j *Job) Run(ctx context.Context) error {
-	for {
-		if err := j.RunOnce(ctx); err != nil && ctx.Err() == nil {
-			j.log().Warn("exchange rate refresh failed", "err", err)
-		}
-		select {
-		case <-ctx.Done():
-			return nil
-		case <-time.After(time.Hour):
-		}
-	}
+	safe.Every(ctx, 0, time.Hour, j.log(), "exchange rate refresh", j.RunOnce)
+	return nil
 }
 
 // RunOnce loads the stored rates, downloads the latest ones if they are due and this pod gets the lock, and
