@@ -113,7 +113,7 @@ type DeliveriesOutput struct {
 // members list. Everyone else sees them masked (a***@example.com) in recipient lists and delivery logs.
 func seesEmails(ctx context.Context, org uint32) bool {
 	p, err := principal(ctx)
-	return err == nil && (authz.Decide(p, authz.MembersRead, authz.Org(org)).Allowed() || authz.Decide(p, authz.AlertsWrite, authz.Org(org)).Allowed())
+	return err == nil && authz.Decide(p, authz.MembersRead, authz.Org(org)).Allowed()
 }
 
 // deliveriesOutput returns ds, with the addresses of email deliveries masked for callers who may not see them.
@@ -292,7 +292,7 @@ func registerNotify(api huma.API, h *handlers) {
 		OperationID: "listDeliveries", Method: http.MethodGet, Path: "/api/v1/orgs/{id}/deliveries",
 		Summary: "List notification deliveries", Description: "The delivery log of alerts and scheduled reports, newest first " +
 			"(kept 90 days). Without alert_id, report_id or webhook_id it needs alerts:write on the organization. Email recipients " +
-			"are masked (a***@example.com) without members:read or alerts:write on the organization.",
+			"are masked (a***@example.com) without members:read on the organization.",
 		Tags: []string{"notifications"},
 	}, string(authz.StatsRead), false), func(ctx context.Context, in *DeliveriesInput) (*DeliveriesOutput, error) {
 		n, err := h.notifier(ctx)

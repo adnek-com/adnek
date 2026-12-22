@@ -247,8 +247,8 @@ func TestNotifyPermissions(t *testing.T) {
 	if body := resp.Body.String(); resp.Code != http.StatusOK || strings.Contains(body, "alice@") || !strings.Contains(body, "a***@example.com") || !strings.Contains(body, "#ops") {
 		t.Errorf("viewer reads an alert's log (recipients masked) = %d %s", resp.Code, body)
 	}
-	if resp := api.Get(fmt.Sprintf("/api/v1/orgs/1/deliveries?alert_id=%d", id), bearer("ana")); !strings.Contains(resp.Body.String(), "alice@example.com") {
-		t.Errorf("analyst reads an alert's log = %d %s", resp.Code, resp.Body)
+	if resp := api.Get(fmt.Sprintf("/api/v1/orgs/1/deliveries?alert_id=%d", id), bearer("ana")); !strings.Contains(resp.Body.String(), "a***@example.com") {
+		t.Errorf("analyst (no members:read) reads an alert's log unmasked = %d %s", resp.Code, resp.Body)
 	}
 }
 
@@ -276,5 +276,25 @@ func TestDeliveriesMaskEmails(t *testing.T) {
 	}
 	if got := deliveriesOutput(as(authz.RoleOwner), 1, ds()).Body.Deliveries; got[0].Target != "alice@example.com" {
 		t.Errorf("owner sees %+v", got)
+	}
+}
+
+// memberList is the iam.Store of TestRecipientsMaskEmails: one active member of org 1.
+type memberList struct{ iam.Store }
+
+func (memberList) ListMembers(context.Context, uint32) ([]iam.Member, error) {
+	return []iam.Member{{User: iam.User{ID: 7, Email: "alice@example.com", Name: "Alice", Status: "active"}, Role: authz.RoleViewer}}, nil
+}
+
+// API-4: the org-wide recipient list needs alerts:write, which analysts hold; their addresses need members:read.
+func TestRecipientsMaskEmails(t *testing.T) {
+	svc, err := iam.New(memberList{}, iam.Config{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	api := humatest.Wrap(t, Register(http.NewServeMux(), Options{Sites: testSites, Auth: segmentUsers(), Version: "test", IAM: svc}))
+	resp := api.Get("/api/v1/orgs/1/notification-recipients", bearer("ana"))
+	if body := resp.Body.String(); resp.Code != http.StatusOK || strings.Contains(body, "alice@") || !strings.Contains(body, "a***@example.com") || !strings.Contains(body, "Alice") {
+		t.Errorf("analyst lists recipients = %d %s, want masked addresses with names", resp.Code, body)
 	}
 }
