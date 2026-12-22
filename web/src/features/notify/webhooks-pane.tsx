@@ -275,7 +275,7 @@ function WebhookEditor({
   const test = useTestEventWebhook(site.id)
   const [initial] = useState(() => formOf(webhook, channels, taken))
   const [form, setForm] = useState(initial)
-  const [submitted, setSubmitted] = useState(false)
+  const [tried, setTried] = useState(false)
   const [deleting, setDeleting] = useState(false)
   const [testResult, setTestResult] = useState('')
   const dirty = JSON.stringify(form) !== JSON.stringify(initial)
@@ -289,12 +289,12 @@ function WebhookEditor({
     errors.events = t('Choose at least one event.')
   else if (form.goal && !form.allGoals && form.goalIds.length === 0)
     errors.events = t('Choose at least one goal, or all goals.')
-  const shown = submitted ? errors : {}
+  const shown = tried ? errors : {}
   const server = save.error instanceof ApiError ? save.error : undefined
   const channelName = channels.find((c) => String(c.id) === form.channel)?.name
 
   function submit() {
-    setSubmitted(true)
+    setTried(true)
     if (save.isPending || (!dirty && webhook) || Object.keys(errors).length > 0) return
     const events: WebhookEvent[] = []
     if (form.goal) events.push('goal')

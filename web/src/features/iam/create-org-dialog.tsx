@@ -32,7 +32,7 @@ export function CreateOrgDialog({ onClose }: { onClose: () => void }) {
   const qc = useQueryClient()
   const navigate = useNavigate()
   const [name, setName] = useState('')
-  const [touched, setTouched] = useState(false)
+  const [tried, setTried] = useState(false)
   const create = useMutation({
     mutationFn: () => createOrg(name.trim()),
     onSuccess: async (o) => {
@@ -43,7 +43,7 @@ export function CreateOrgDialog({ onClose }: { onClose: () => void }) {
       navigate({ to: '/settings/$pane', params: { pane: 'org-general' } })
     },
   })
-  const error = touched ? orgNameError(name) : undefined
+  const error = tried ? orgNameError(name) : undefined
   useEffect(() => create.reset, [create.reset])
 
   return (
@@ -52,7 +52,7 @@ export function CreateOrgDialog({ onClose }: { onClose: () => void }) {
         <form
           onSubmit={(e) => {
             e.preventDefault()
-            setTouched(true)
+            setTried(true)
             if (!orgNameError(name) && !create.isPending) create.mutate()
           }}
           className="flex flex-col gap-4"

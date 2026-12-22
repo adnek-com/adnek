@@ -302,13 +302,13 @@ function ReportEditor({
   const preview = useReportPreview(orgId)
   const [initial] = useState(() => formOf(report, sites, me))
   const [form, setForm] = useState(initial)
-  const [submitted, setSubmitted] = useState(false)
+  const [tried, setTried] = useState(false)
   const [deleting, setDeleting] = useState(false)
   const [status, setStatus] = useState('')
   const dirty = JSON.stringify(form) !== JSON.stringify(initial)
   const editable = !report || report.editable
   const allErrors = reportErrors(form)
-  const errors = submitted ? allErrors : {}
+  const errors = tried ? allErrors : {}
   const server = save.error instanceof ApiError ? save.error : undefined
   const body = useRef<HTMLDivElement>(null)
   const set = (patch: Partial<Form>) => {
@@ -318,7 +318,7 @@ function ReportEditor({
   const fields = (): ReportFields => ({ ...form, name: form.name.trim() })
 
   function submit() {
-    setSubmitted(true)
+    setTried(true)
     if (save.isPending || !editable) return
     if (!dirty && report) return
     if (Object.keys(allErrors).length > 0) {
@@ -462,7 +462,7 @@ function ReportEditor({
             size="sm"
             loading={preview.isPending}
             onClick={() => {
-              setSubmitted(true)
+              setTried(true)
               if (Object.keys(allErrors).length === 0) preview.mutate(fields())
             }}
           >
