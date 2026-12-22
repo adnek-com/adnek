@@ -1,4 +1,8 @@
-import { describe, expect, it } from 'vitest'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { renderHook } from '@testing-library/react'
+import { createElement, type ReactNode } from 'react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { type ApiError, api, setApiErrorHandler } from '@/lib/api/client'
 import {
   type AlertPreview,
   alertErrors,
@@ -8,6 +12,7 @@ import {
   previewSummary,
   ruleText,
   suggestedName,
+  useDeleteAlert,
 } from './notify-api'
 import { reportErrors, scheduleText } from './reports-pane'
 
@@ -152,5 +157,24 @@ describe('suggestedName', () => {
       'Checkout errors',
     )
     expect(suggestedName('  ', 'Error spike', 'New error groups')).toBe('New error groups')
+  })
+})
+
+describe('deleting an alert', () => {
+  afterEach(() => setApiErrorHandler(() => {}))
+
+  it('reports a failure with its problem type to the app-wide handler', async () => {
+    const seen: ApiError[] = []
+    setApiErrorHandler((e) => seen.push(e))
+    vi.spyOn(api, 'DELETE').mockResolvedValue({
+      error: { type: 'reauth_required', detail: 'Confirm it’s you.' },
+      response: new Response(null, { status: 401 }),
+    } as never)
+    const qc = new QueryClient()
+    const wrapper = ({ children }: { children: ReactNode }) =>
+      createElement(QueryClientProvider, { client: qc }, children)
+    const { result } = renderHook(() => useDeleteAlert(3), { wrapper })
+    await expect(result.current.mutateAsync(9)).rejects.toThrow('Confirm it’s you.')
+    expect(seen.map((e) => [e.status, e.type])).toEqual([[401, 'reauth_required']])
   })
 })

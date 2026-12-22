@@ -3336,9 +3336,6 @@ export const de: Catalog = {
   'visitor data': 'Besucherdaten',
   '2-step': 'Zwei-Schritt',
   '(you)': '(selbst)',
-  'Could not delete the alert ({status}).': 'Alarm ließ sich nicht löschen ({status}).',
-  'Could not delete the report ({status}).': 'Bericht ließ sich nicht löschen ({status}).',
-  'Could not delete the webhook ({status}).': 'Webhook ließ sich nicht löschen ({status}).',
   'Keep each entry to 200 characters.': 'Jeder Eintrag höchstens 200 Zeichen.',
   '{command} links visits of signed-in visitors. Stored only as a keyed hash, never the raw id.{why}':
     '{command} verknüpft Besuche angemeldeter Besucher. Gespeichert nur als verschlüsselter Hash, nie die Roh-ID.{why}',

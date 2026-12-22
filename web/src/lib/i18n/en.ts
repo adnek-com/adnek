@@ -3307,9 +3307,6 @@ export const en = {
   'visitor data': 'visitor data',
   '2-step': '2-step',
   '(you)': '(you)',
-  'Could not delete the alert ({status}).': 'Could not delete the alert ({status}).',
-  'Could not delete the report ({status}).': 'Could not delete the report ({status}).',
-  'Could not delete the webhook ({status}).': 'Could not delete the webhook ({status}).',
   'Keep each entry to 200 characters.': 'Keep each entry to 200 characters.',
   '{command} links visits of signed-in visitors. Stored only as a keyed hash, never the raw id.{why}':
     '{command} links visits of signed-in visitors. Stored only as a keyed hash, never the raw id.{why}',

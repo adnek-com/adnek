@@ -62,6 +62,17 @@ describe('design rules in the source', { timeout: 30_000 }, () => {
     expect(bad).toEqual([])
   })
 
+  // Every API error passes through unwrap/apiError, the one place that reports it to the app-wide
+  // handler (expired session, sso_required, reauth_required). A hand-checked response.ok skips it.
+  it('checks no API response by hand outside lib/api/client.ts', () => {
+    const bad = sources().filter(
+      (p) =>
+        !/[\\/]lib[\\/]api[\\/]client\.ts$/.test(p) &&
+        /\bresponse\.ok\b/.test(readFileSync(p, 'utf8')),
+    )
+    expect(bad).toEqual([])
+  })
+
   // design-system §2: no sparkle icons (ui-review: Transitions used one for AI assistants).
   it('imports no sparkle icon', () => {
     const bad = sources().filter((p) =>
