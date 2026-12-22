@@ -94,7 +94,7 @@ func (t tools) get(ctx context.Context, p authz.Principal, path string, out any)
 	switch {
 	case err != nil:
 		slog.ErrorContext(ctx, "dispatch read", "path", path, "err", err)
-		return errors.New("could not read the current state")
+		return unavailable("could not read the current state")
 	case d.Status == http.StatusUnauthorized || d.Status == http.StatusForbidden || d.Status == http.StatusNotFound:
 		return deniedError(d.Problem())
 	case !d.OK():
@@ -122,7 +122,7 @@ func planDeleteSegment(t tools, ctx context.Context, p authz.Principal, in Delet
 	}
 	if err != nil {
 		slog.ErrorContext(ctx, "get segment", "err", err)
-		return plan{}, errors.New("could not read the segment")
+		return plan{}, unavailable("could not read the segment")
 	}
 	_, perm := shared(old.Visibility, authz.SegmentsWrite)
 	var siteID uint32
@@ -170,7 +170,7 @@ func (t tools) dashboardOf(ctx context.Context, p authz.Principal, s sites.Site,
 	list, err := t.o.Dashboards.ListDashboards(ctx, s.OrgID, s.ID, api.SegmentOwner(p))
 	if err != nil {
 		slog.ErrorContext(ctx, "list dashboards", "err", err)
-		return sites.Dashboard{}, errors.New("could not read the dashboards")
+		return sites.Dashboard{}, unavailable("could not read the dashboards")
 	}
 	if i := slices.IndexFunc(list, func(d sites.Dashboard) bool { return d.ID == id }); i >= 0 {
 		return list[i], nil
@@ -299,7 +299,7 @@ func (t tools) reportOf(ctx context.Context, p authz.Principal, s sites.Site, id
 	list, err := t.o.Explore.ListCustomReports(ctx, s.OrgID, s.ID, api.SegmentOwner(p))
 	if err != nil {
 		slog.ErrorContext(ctx, "list reports", "err", err)
-		return sites.CustomReport{}, errors.New("could not read the saved reports")
+		return sites.CustomReport{}, unavailable("could not read the saved reports")
 	}
 	if i := slices.IndexFunc(list, func(r sites.CustomReport) bool { return r.ID == id }); i >= 0 {
 		return list[i], nil
@@ -413,7 +413,7 @@ func (t tools) funnelOf(ctx context.Context, s sites.Site, id int64) (sites.Funn
 	}
 	if err != nil {
 		slog.ErrorContext(ctx, "get funnel", "err", err)
-		return f, errors.New("could not read the funnel")
+		return f, unavailable("could not read the funnel")
 	}
 	return f, nil
 }
@@ -502,7 +502,7 @@ func (t tools) calcOf(ctx context.Context, p authz.Principal, id int64) (sites.C
 	list, err := t.o.CalcMetrics.ListCalculatedMetrics(ctx, p.OrgID)
 	if err != nil {
 		slog.ErrorContext(ctx, "list calculated metrics", "err", err)
-		return sites.CalculatedMetric{}, errors.New("could not read the calculated metrics")
+		return sites.CalculatedMetric{}, unavailable("could not read the calculated metrics")
 	}
 	if i := slices.IndexFunc(list, func(m sites.CalculatedMetric) bool { return m.ID == id }); i >= 0 {
 		return list[i], nil
@@ -599,7 +599,7 @@ func planDimension(t tools, ctx context.Context, p authz.Principal, in SaveCusto
 	dims, err := t.o.Dimensions.ListCustomDimensions(ctx, s.OrgID, s.ID)
 	if err != nil {
 		slog.ErrorContext(ctx, "list custom dimensions", "err", err)
-		return plan{}, errors.New("could not read the custom dimensions")
+		return plan{}, unavailable("could not read the custom dimensions")
 	}
 	i := slices.IndexFunc(dims, func(d sites.CustomDimension) bool { return d.ID == in.ID })
 	if i < 0 {
@@ -715,7 +715,7 @@ func planUpdateSite(t tools, ctx context.Context, p authz.Principal, in UpdateSi
 		pr, err := t.o.State.GetPrivacy(ctx, s.OrgID, s.ID)
 		if err != nil {
 			slog.ErrorContext(ctx, "get privacy", "err", err)
-			return plan{}, errors.New("could not read the privacy settings")
+			return plan{}, unavailable("could not read the privacy settings")
 		}
 		same := func(a string) func(string) bool {
 			return func(b string) bool { return strings.EqualFold(strings.TrimSpace(a), strings.TrimSpace(b)) }
@@ -786,7 +786,7 @@ func planRevokeKey(t tools, ctx context.Context, p authz.Principal, in DeleteSit
 	keys, err := t.o.State.ListSiteKeys(ctx, s.OrgID, s.ID)
 	if err != nil {
 		slog.ErrorContext(ctx, "list site keys", "err", err)
-		return plan{}, errors.New("could not read the publishable keys")
+		return plan{}, unavailable("could not read the publishable keys")
 	}
 	i := slices.IndexFunc(keys, func(k sites.Key) bool { return k.ID == in.ID && k.RevokedAt == nil })
 	if i < 0 {

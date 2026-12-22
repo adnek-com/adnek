@@ -244,6 +244,7 @@ var deErrors = map[string]string{ //nolint:gosec // G101 false positive: German 
 	"user management is not available":                                                              "Nutzerverwaltung ist nicht verfügbar",
 	"approvals are not available":                                                                   "Freigaben sind nicht verfügbar",
 	"approvals failed":                                                                              "Freigaben sind fehlgeschlagen",
+	"the current state could not be read, so nothing ran; approve again in a moment":                "Der aktuelle Stand konnte nicht gelesen werden, daher lief nichts; gleich noch einmal freigeben",
 	"could not load the requester":                                                                  "Die anfragende Verbindung konnte nicht geladen werden",
 	"this approval waits for someone else":                                                          "Diese Freigabe wartet auf jemand anderen",
 	"this approval is no longer open":                                                               "Diese Freigabe ist nicht mehr offen",

@@ -2,7 +2,6 @@ package mcpserver
 
 import (
 	"context"
-	"errors"
 	"log/slog"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -44,7 +43,7 @@ func (t tools) listCustomDimensions(ctx context.Context, req *mcp.CallToolReques
 	dims, err := t.o.Dimensions.ListCustomDimensions(ctx, list[0].OrgID, in.SiteID)
 	if err != nil {
 		slog.ErrorContext(ctx, "list custom dimensions", "err", err)
-		return nil, CustomDimensionsOutput{}, errors.New("could not list custom dimensions")
+		return nil, CustomDimensionsOutput{}, unavailable("could not list custom dimensions")
 	}
 	out := CustomDimensionsOutput{Dimensions: make([]CustomDimension, len(dims))}
 	for i, d := range dims {

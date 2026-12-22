@@ -3,7 +3,6 @@ package mcpserver
 import (
 	"cmp"
 	"context"
-	"errors"
 	"fmt"
 	"log/slog"
 	"slices"
@@ -306,7 +305,7 @@ func (t tools) getAccess(ctx context.Context, req *mcp.CallToolRequest, _ struct
 	list, err := t.o.Sites.ListSitesByOrg(ctx, p.OrgID)
 	if err != nil {
 		slog.ErrorContext(ctx, "get_access: list sites", "err", err)
-		return nil, AccessOutput{}, errors.New("could not list sites")
+		return nil, AccessOutput{}, unavailable("could not list sites")
 	}
 	rs := []authz.Resource{org}
 	for _, s := range list {
@@ -553,7 +552,7 @@ func (t tools) getOrgState(ctx context.Context, req *mcp.CallToolRequest, _ stru
 		ms, err := t.o.State.ListMembers(ctx, p.OrgID)
 		if err != nil {
 			slog.ErrorContext(ctx, "get_org_state: members", "err", err)
-			return nil, OrgStateOutput{}, errors.New("could not count members")
+			return nil, OrgStateOutput{}, unavailable("could not count members")
 		}
 		for _, m := range ms {
 			out.Members[string(m.Role)]++
@@ -573,7 +572,7 @@ func (t tools) getOrgState(ctx context.Context, req *mcp.CallToolRequest, _ stru
 	list, err := t.o.Sites.ListSitesByOrg(ctx, p.OrgID)
 	if err != nil {
 		slog.ErrorContext(ctx, "get_org_state: list sites", "err", err)
-		return nil, OrgStateOutput{}, errors.New("could not list sites")
+		return nil, OrgStateOutput{}, unavailable("could not list sites")
 	}
 	var visible, stats []sites.Site
 	for _, s := range list {
@@ -668,7 +667,7 @@ func (t tools) keys(ctx context.Context, s sites.Site) ([]KeyInfo, error) {
 	ks, err := t.o.State.ListSiteKeys(ctx, s.OrgID, s.ID)
 	if err != nil {
 		slog.ErrorContext(ctx, "list site keys", "err", err)
-		return nil, errors.New("could not list publishable keys")
+		return nil, unavailable("could not list publishable keys")
 	}
 	for _, k := range ks {
 		if k.RevokedAt == nil {
@@ -692,7 +691,7 @@ func (t tools) getSiteState(ctx context.Context, req *mcp.CallToolRequest, in Si
 			pr, err := t.o.State.GetPrivacy(ctx, s.OrgID, s.ID)
 			if err != nil {
 				slog.ErrorContext(ctx, "get_site_state: privacy", "err", err)
-				return nil, SiteStateOutput{}, errors.New("could not read the privacy settings")
+				return nil, SiteStateOutput{}, unavailable("could not read the privacy settings")
 			}
 			out.Privacy = privacyState(pr)
 		}

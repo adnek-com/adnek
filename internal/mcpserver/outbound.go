@@ -223,7 +223,7 @@ func (t tools) checkSends(ctx context.Context, p authz.Principal, orgID uint32, 
 		list, err := t.o.CalcMetrics.ListCalculatedMetrics(ctx, orgID)
 		if err != nil {
 			slog.ErrorContext(ctx, "list calculated metrics", "err", err)
-			return errors.New("could not read the calculated metrics")
+			return unavailable("could not read the calculated metrics")
 		}
 		for _, m := range semantic.CalculatedMetrics(list) {
 			if slices.Contains(q.Metrics, m.ID) {
@@ -292,7 +292,7 @@ func (t tools) webhookSends(ctx context.Context, s sites.Site, events []string, 
 			gs, err := t.o.Goals.ListGoalsBySite(ctx, s.OrgID, s.ID)
 			if err != nil {
 				slog.ErrorContext(ctx, "list goals", "err", err)
-				return nil, errors.New("could not read the goals")
+				return nil, unavailable("could not read the goals")
 			}
 			if slices.ContainsFunc(gs, func(g sites.Goal) bool {
 				return (len(goalIDs) == 0 || slices.Contains(goalIDs, g.ID)) && (g.Value != nil || g.ValueMode == sites.ValueEvent)

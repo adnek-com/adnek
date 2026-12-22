@@ -66,7 +66,7 @@ func (t tools) listMembers(ctx context.Context, req *mcp.CallToolRequest, _ stru
 	list, err := t.o.State.ListMembers(ctx, p.OrgID)
 	if err != nil {
 		slog.ErrorContext(ctx, "list members", "err", err)
-		return nil, MembersOutput{}, errors.New("could not list the members")
+		return nil, MembersOutput{}, unavailable("could not list the members")
 	}
 	out := MembersOutput{Members: make([]MemberInfo, len(list))}
 	for i, m := range list {

@@ -41,7 +41,7 @@ func (t tools) getOwnWebsiteTraffic(ctx context.Context, req *mcp.CallToolReques
 		list, err := t.o.Sites.ListSitesByOrg(ctx, p.OrgID)
 		if err != nil {
 			slog.ErrorContext(ctx, "list sites", "err", err)
-			return nil, OwnWebsiteTrafficOutput{}, errors.New("could not list sites")
+			return nil, OwnWebsiteTrafficOutput{}, unavailable("could not list sites")
 		}
 		for _, s := range list {
 			if authz.Decide(p, authz.StatsRead, authz.Site(s.OrgID, s.ID, s.VisitorLogEnabled)).Allowed() {

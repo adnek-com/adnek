@@ -54,6 +54,10 @@ var ErrNotFound = errors.New("approval not found")
 // ErrDecided: the approval is no longer open.
 var ErrDecided = errors.New("this approval is no longer open")
 
+// ErrUnavailable: a change could not be planned again because reading the current state failed (storage, query
+// limit, timeout). The approval stays open; approving again later may work.
+var ErrUnavailable = errors.New("the current state could not be read")
+
 // ErrStale: a change no longer plans as it did when it was requested (its object changed or is gone).
 var ErrStale = errors.New("changed since it was requested")
 

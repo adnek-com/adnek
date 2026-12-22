@@ -56,7 +56,7 @@ func (t tools) listSegments(ctx context.Context, req *mcp.CallToolRequest, in Se
 	segs, err := t.o.Segments.ListSegments(ctx, list[0].OrgID, in.SiteID, api.SegmentOwner(p))
 	if err != nil {
 		slog.ErrorContext(ctx, "list segments", "err", err)
-		return nil, SegmentsOutput{}, errors.New("could not list segments")
+		return nil, SegmentsOutput{}, unavailable("could not list segments")
 	}
 	out := SegmentsOutput{Segments: make([]Segment, 0, len(segs))}
 	for _, s := range segs {
@@ -83,7 +83,7 @@ func (t tools) segmentFilters(ctx context.Context, p authz.Principal, list []sit
 		return nil, notFound
 	case err != nil:
 		slog.ErrorContext(ctx, "get segment", "err", err)
-		return nil, errors.New("could not load segment")
+		return nil, unavailable("could not load segment")
 	}
 	inQuery := s.SiteID == nil || slices.ContainsFunc(list, func(x sites.Site) bool { return x.ID == *s.SiteID })
 	if s.OrgID != list[0].OrgID || !inQuery || (s.Visibility != sites.SegmentOrg && !s.OwnedBy(api.SegmentOwner(p))) {

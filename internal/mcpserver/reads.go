@@ -119,7 +119,7 @@ func (t tools) listDashboards(ctx context.Context, req *mcp.CallToolRequest, in 
 	ds, err := t.o.Dashboards.ListDashboards(ctx, list[0].OrgID, in.SiteID, api.SegmentOwner(p))
 	if err != nil {
 		slog.ErrorContext(ctx, "list dashboards", "err", err)
-		return nil, DashboardsOutput{}, errors.New("could not list dashboards")
+		return nil, DashboardsOutput{}, unavailable("could not list dashboards")
 	}
 	if ds == nil {
 		ds = []sites.Dashboard{}
@@ -137,7 +137,7 @@ func (t tools) listAlerts(ctx context.Context, req *mcp.CallToolRequest, in Site
 	as, err := t.o.Notify.ListAlerts(ctx, list[0].OrgID, in.SiteID)
 	if err != nil {
 		slog.ErrorContext(ctx, "list alerts", "err", err)
-		return nil, AlertsOutput{}, errors.New("could not list alerts")
+		return nil, AlertsOutput{}, unavailable("could not list alerts")
 	}
 	out := AlertsOutput{Alerts: make([]Alert, len(as))}
 	for i, a := range as {
@@ -157,14 +157,14 @@ func (t tools) listScheduledReports(ctx context.Context, req *mcp.CallToolReques
 	rs, err := t.o.Notify.ListReports(ctx, p.OrgID)
 	if err != nil {
 		slog.ErrorContext(ctx, "list scheduled reports", "err", err)
-		return nil, ScheduledReportsOutput{}, errors.New("could not list scheduled reports")
+		return nil, ScheduledReportsOutput{}, unavailable("could not list scheduled reports")
 	}
 	out := ScheduledReportsOutput{Reports: []ScheduledReport{}}
 	for _, r := range rs {
 		list, err := t.o.Sites.SitesByIDs(ctx, r.SiteIDs)
 		if err != nil {
 			slog.ErrorContext(ctx, "load sites", "err", err)
-			return nil, ScheduledReportsOutput{}, errors.New("could not check site access")
+			return nil, ScheduledReportsOutput{}, unavailable("could not check site access")
 		}
 		ok := true
 		for _, s := range list {

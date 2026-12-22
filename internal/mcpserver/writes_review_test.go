@@ -237,6 +237,12 @@ func TestReplan(t *testing.T) {
 	if err != nil || !approval.SameDiff(same.Diff, site.Diff) {
 		t.Fatalf("unchanged replan = %+v, %v", same, err)
 	}
+	// Reading the state fails: retry later, never stale (the approval stays open).
+	d.cfg.readErr = errors.New("pg down")
+	if _, err := replan(ctx, run, site); !errors.Is(err, approval.ErrUnavailable) || errors.Is(err, approval.ErrStale) {
+		t.Errorf("storage failure: %v, want ErrUnavailable", err)
+	}
+	d.cfg.readErr = nil
 	// An admin excluded fbclid in the meantime: the planned list would remove it.
 	d.cfg.privacy = map[uint32]sites.Privacy{1: {ExcludedQueryParams: []string{"fbclid"}}}
 	if _, err := replan(ctx, run, site); !errors.Is(err, approval.ErrStale) {

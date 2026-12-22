@@ -252,6 +252,7 @@ as they are now:
 | `409 agent_unsupervised` | The requesting agent is suspended. |
 | `409 requester_gone` | The requesting connection was revoked. |
 | `409 stale`, the approval closes with status `stale` | What the change would change was changed or removed since the request (a goal edited in the UI, a channel no longer verified, a website moved to the trash). Nothing runs; the client can look at the current state and ask again. |
+| `503`, the approval stays open | The current state could not be read (database or query limit busy). Nothing runs; approve again in a moment. |
 
 Deletions and secrets (an ingest token) need a sign-in within the last 10 minutes (the approval's `step_up`). A change
 of a scheduled report needs its permission on every website and app of the report. A test send keeps of each delivery

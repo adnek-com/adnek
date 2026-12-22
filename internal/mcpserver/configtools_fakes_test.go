@@ -29,6 +29,7 @@ type memConfig struct {
 	keys       []sites.Key
 	privacy    map[uint32]sites.Privacy
 	privErr    error // UpdatePrivacy fails with it
+	readErr    error // GetPrivacy fails with it
 	members    []iam.Member
 	audit      []audit.Record
 }
@@ -322,6 +323,9 @@ func (m *memConfig) RevokeSiteKey(_ context.Context, _, _ uint32, id int64) erro
 func (m *memConfig) GetPrivacy(_ context.Context, _, siteID uint32) (sites.Privacy, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	if m.readErr != nil {
+		return sites.Privacy{}, m.readErr
+	}
 	if p, ok := m.privacy[siteID]; ok {
 		return p, nil
 	}

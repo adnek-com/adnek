@@ -136,7 +136,7 @@ func planSegmentChange(t tools, ctx context.Context, p authz.Principal, in SaveS
 		return plan{}, notFound
 	case err != nil:
 		slog.ErrorContext(ctx, "get segment", "err", err)
-		return plan{}, errors.New("could not read the segment")
+		return plan{}, unavailable("could not read the segment")
 	case old.SiteID != nil && *old.SiteID != in.SiteID, old.Visibility == sites.SegmentPrivate && !old.OwnedBy(api.SegmentOwner(p)):
 		return plan{}, notFound
 	}
@@ -181,7 +181,7 @@ func (t tools) goalOf(ctx context.Context, s sites.Site, id int64) (sites.Goal, 
 	list, err := t.o.Goals.ListGoalsBySite(ctx, s.OrgID, s.ID)
 	if err != nil {
 		slog.ErrorContext(ctx, "list goals", "err", err)
-		return sites.Goal{}, errors.New("could not read the goals")
+		return sites.Goal{}, unavailable("could not read the goals")
 	}
 	i := slices.IndexFunc(list, func(g sites.Goal) bool { return g.ID == id })
 	if i < 0 {
@@ -396,7 +396,7 @@ func (t tools) getApproval(ctx context.Context, req *mcp.CallToolRequest, in Get
 	}
 	if err != nil {
 		slog.ErrorContext(ctx, "get approval", "err", err)
-		return nil, ApprovalOutput{}, errors.New("could not read the approval")
+		return nil, ApprovalOutput{}, unavailable("could not read the approval")
 	}
 	out := ApprovalOutput{ID: a.ID, Kind: a.Kind, Status: a.Status, Title: a.Title, Changes: []approval.Diff{}, Error: a.Error,
 		ApprovalURL: t.approvalURL(a.ID), ExpiresAt: a.ExpiresAt, DecidedAt: a.DecidedAt}

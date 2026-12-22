@@ -251,7 +251,7 @@ func planPrivacy(t tools, ctx context.Context, p authz.Principal, in UpdatePriva
 	pr, err := t.o.State.GetPrivacy(ctx, s.OrgID, s.ID)
 	if err != nil {
 		slog.ErrorContext(ctx, "get privacy", "err", err)
-		return plan{}, errors.New("could not read the privacy settings")
+		return plan{}, unavailable("could not read the privacy settings")
 	}
 	pr.RetentionRanAt = nil
 	before := privacyView{Privacy: pr, VisitorLogEnabled: s.VisitorLogEnabled, CrossSite: s.CrossSite}
