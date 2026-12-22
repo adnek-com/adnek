@@ -62,7 +62,7 @@ spec:
       {{- end }}
       securityContext:
         {{- include "adnek.podSecurityContext" $root | nindent 8 }}
-      # Must be >= preStop sleep + ADNEK_SHUTDOWN_TIMEOUT + 10s (last ingest batch) + 5s so requests and batches drain.
+      # Must be >= preStop sleep + max(ADNEK_SHUTDOWN_TIMEOUT, 10s for the last ingest batch) + 5s so requests and batches drain.
       terminationGracePeriodSeconds: {{ $root.Values.terminationGracePeriodSeconds }}
       containers:
         - name: adnek

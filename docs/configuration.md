@@ -38,7 +38,7 @@ Every variable the server reads, grouped by topic. The source is
 | `ADNEK_LOG_LEVEL` | `info` | `debug`, `info`, `warn`, `error`. |
 | `ADNEK_LOG_FORMAT` | `json` | `json` (one object per line) or `text`. |
 | `ADNEK_MIGRATE_ON_START` | `true` | Run the Postgres and ClickHouse migrations at start. The Helm chart sets `false` and runs them in a Job. |
-| `ADNEK_SHUTDOWN_TIMEOUT` | `20s` | Time to finish open HTTP requests on shutdown; the worker then waits up to 10s more for its last ingest batch (a batch still running is redelivered and deduplicated). Allow both in the stop grace period. |
+| `ADNEK_SHUTDOWN_TIMEOUT` | `20s` | Time to finish open HTTP requests on shutdown. The worker stops at the same time and gets up to 10s for its last ingest batch (a batch still running then is redelivered and deduplicated). Allow the longer of the two in the stop grace period. |
 | `ADNEK_SOURCE_URL` | `https://github.com/adnek-com/adnek` | Where `/source` (Settings › About › Source code) redirects. The AGPL-3.0 (§13) asks you to offer the source of the version you run: if you run a modified adnek, point it at your source, for example your fork's tag. The image also ships `/licenses` and serves `/third-party-licenses.txt`. |
 
 ### Databases
