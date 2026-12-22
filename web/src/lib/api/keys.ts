@@ -9,6 +9,8 @@ export const keys = {
   me: (...part: string[]) => ['me', ...part] as const,
   /** GET /sites (switcher, ledger, reports). */
   sites: () => ['sites'] as const,
+  /** Per-organization lists (members, invitations, tokens, trash, …); keys.org() is every org's. */
+  org: (...part: unknown[]) => ['org', ...part] as const,
   /** GET /sites/{id} (snippet, settings); without an id every site's detail. */
   site: (id?: number) => (id === undefined ? (['site'] as const) : (['site', id] as const)),
   /** POST /query; the query body (or a name plus its inputs) identifies the result. */

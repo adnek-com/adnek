@@ -78,7 +78,7 @@ export function useTrashSite(site: Pick<Site, 'id' | 'org_id' | 'name'>) {
       )
       qc.removeQueries({ queryKey: keys.site(site.id) })
       void qc.invalidateQueries({ queryKey: keys.sites() })
-      void qc.invalidateQueries({ queryKey: ['org', site.org_id, 'trash'] })
+      void qc.invalidateQueries({ queryKey: keys.org(site.org_id, 'trash') })
     },
   })
 }

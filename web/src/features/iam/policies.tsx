@@ -9,6 +9,7 @@ import { CheckRow, Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
 import { SwitchRow } from '@/components/ui/switch'
 import { toast } from '@/components/ui/toast'
+import { keys } from '@/lib/api/keys'
 import { t } from '@/lib/i18n'
 import {
   errorText,
@@ -193,7 +194,7 @@ function PolicyForm({ org, saved }: { org: MeOrg; saved: Policy }) {
   const readOnly = !canEdit
   const members = useMembers(holds(org.permissions, 'members:read') ? org.id : undefined)
   const [error, setError] = useState<string>()
-  const key = ['org', org.id, 'policies']
+  const key = keys.org(org.id, 'policies')
   // Saves run one after another, each on the latest stored policy (Save all → no lost fields).
   const queue = useRef<Promise<unknown>>(Promise.resolve())
   const persist = (fields: Partial<Policy>) => {

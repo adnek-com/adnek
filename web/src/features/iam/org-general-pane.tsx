@@ -57,7 +57,7 @@ const deleteOrg = (org: number, confirmName: string) =>
 
 const useTrash = (org: number) =>
   useQuery({
-    queryKey: ['org', org, 'trash'],
+    queryKey: keys.org(org, 'trash'),
     queryFn: () =>
       unwrap(api.GET('/api/v1/orgs/{org_id}/trash', { params: { path: { org_id: org } } })),
     select: (d) => d.sites,
@@ -195,7 +195,7 @@ function Trash({ org }: { org: MeOrg }) {
     mutationFn: (s: { id: number; name: string }) => restoreSite(org.id, s.id),
     onSuccess: (_, s) => {
       toast({ title: t('{name} restored', { name: s.name }), tone: 'success' })
-      void qc.invalidateQueries({ queryKey: ['org', org.id, 'trash'] })
+      void qc.invalidateQueries({ queryKey: keys.org(org.id, 'trash') })
       invalidateSite(qc)
     },
     onError: (e) => toast({ title: errorText(e), tone: 'error' }),
@@ -262,7 +262,7 @@ function DeleteForGoodDialog({
         description: t('Its data is being removed.'),
         tone: 'success',
       })
-      void qc.invalidateQueries({ queryKey: ['org', org.id, 'trash'] })
+      void qc.invalidateQueries({ queryKey: keys.org(org.id, 'trash') })
       onClose()
     },
   })

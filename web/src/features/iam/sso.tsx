@@ -25,6 +25,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { SwitchRow } from '@/components/ui/switch'
 import { toast } from '@/components/ui/toast'
 import { api, unwrap, unwrapEmpty } from '@/lib/api/client'
+import { keys } from '@/lib/api/keys'
 import type { components } from '@/lib/api/schema.gen'
 import { formatCount, formatDay } from '@/lib/format'
 import { t } from '@/lib/i18n'
@@ -109,7 +110,7 @@ export function SSORequiredRedirect() {
 }
 
 const path = (org: number) => ({ params: { path: { org_id: org } } })
-const key = (org?: number) => ['org', org, 'sso']
+const key = (org?: number) => keys.org(org, 'sso')
 
 const useSSO = (org?: number) =>
   useQuery({

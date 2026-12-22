@@ -169,7 +169,7 @@ export function MembersPane() {
     if (!org) return
     const who = m.name || m.email
     const prev = m.role
-    const key = ['org', org.id, 'members']
+    const key = keys.org(org.id, 'members')
     const patch = (r: string) =>
       qc.setQueryData<{ members: Member[] }>(
         key,
@@ -227,7 +227,7 @@ export function MembersPane() {
       })
       return
     }
-    void qc.invalidateQueries({ queryKey: ['org', org.id, 'members'] })
+    void qc.invalidateQueries({ queryKey: keys.org(org.id, 'members') })
     const msg = disabled
       ? t('{who} is disabled', { who })
       : undo
@@ -260,7 +260,7 @@ export function MembersPane() {
     focus.focus(`i-${inv.id}`)
     try {
       const res = await resendInvitation(org.id, inv, delivery)
-      await qc.invalidateQueries({ queryKey: ['org', org.id, 'invitations'] })
+      await qc.invalidateQueries({ queryKey: keys.org(org.id, 'invitations') })
       if (res.invite_url) setDialog({ kind: 'link', inv, url: res.invite_url })
       else {
         const msg = t('Invitation sent again to {email}', { email: inv.email })
@@ -583,7 +583,7 @@ export function MembersPane() {
             await revokeInvitation(org.id, dialog.inv.id)
             focus.gone()
             setLive(t('Invitation for {email} revoked', { email: dialog.inv.email }))
-            await qc.invalidateQueries({ queryKey: ['org', org.id, 'invitations'] })
+            await qc.invalidateQueries({ queryKey: keys.org(org.id, 'invitations') })
           }}
         />
       )}
@@ -675,7 +675,7 @@ function SiteAccessDialog({
         )
           await setSiteGrant(org.id, member.user_id, s.id, after.role, !!after.visitor_data)
       }
-      await qc.invalidateQueries({ queryKey: ['org', org.id, 'members'] })
+      await qc.invalidateQueries({ queryKey: keys.org(org.id, 'members') })
       toast({ title: t('Access of {who} saved', { who }), tone: 'success' })
       onClose()
     } catch (e) {
@@ -866,7 +866,7 @@ function RemoveMemberDialog({
           : t('{who} was removed', { who })
         onRemoved(title)
         toast({ title, description: parts.join(', ') || undefined, tone: 'success' })
-        await qc.invalidateQueries({ queryKey: ['org', org.id] })
+        await qc.invalidateQueries({ queryKey: keys.org(org.id) })
         if (self) await qc.invalidateQueries({ queryKey: keys.me() })
       }}
     >
@@ -1023,7 +1023,7 @@ export function InviteDialog({
       }
     }
     setBusy(false)
-    await qc.invalidateQueries({ queryKey: ['org', org.id, 'invitations'] })
+    await qc.invalidateQueries({ queryKey: keys.org(org.id, 'invitations') })
     setResults(out)
   }
 

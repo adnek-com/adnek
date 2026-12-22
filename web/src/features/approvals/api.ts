@@ -24,7 +24,7 @@ export const useMyApprovals = () =>
 /** The organization's open approvals and proposals (Settings › AI access; tokens:manage). */
 export const useOrgApprovals = (org?: number, enabled = true) =>
   useQuery({
-    queryKey: ['org', org, 'approvals'],
+    queryKey: keys.org(org, 'approvals'),
     queryFn: () =>
       unwrap(
         api.GET('/api/v1/orgs/{org_id}/approvals', { params: { path: { org_id: org as number } } }),

@@ -216,7 +216,7 @@ function ProfileForm({ me }: { me: Me }) {
                   aria-label={t('Switch to {name}', { name: o.name })}
                   onClick={() => {
                     setCurrentOrg(o.id)
-                    void qc.invalidateQueries({ queryKey: ['org'] })
+                    void qc.invalidateQueries({ queryKey: keys.org() })
                     toast({ title: t('Switched to {name}', { name: o.name }), tone: 'success' })
                   }}
                 >

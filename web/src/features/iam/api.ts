@@ -396,7 +396,7 @@ export const TOKEN_SCOPES = [
 
 export const useMembers = (org?: number) =>
   useQuery({
-    queryKey: ['org', org, 'members'],
+    queryKey: keys.org(org, 'members'),
     queryFn: () => unwrap(api.GET('/api/v1/orgs/{org_id}/members', path(org as number))),
     select: (d) => d.members,
     enabled: org !== undefined,
@@ -456,7 +456,7 @@ export const removeSiteGrant = (org: number, user: number, site: number) =>
 
 export const useInvitations = (org?: number, enabled = true) =>
   useQuery({
-    queryKey: ['org', org, 'invitations'],
+    queryKey: keys.org(org, 'invitations'),
     queryFn: () => unwrap(api.GET('/api/v1/orgs/{org_id}/invitations', path(org as number))),
     select: (d) => d.invitations,
     enabled: org !== undefined && enabled,
@@ -495,7 +495,7 @@ export const acceptInvitation = (token: string, body: { name?: string; password?
 
 export const useServiceAccounts = (org?: number, enabled = true) =>
   useQuery({
-    queryKey: ['org', org, 'service-accounts'],
+    queryKey: keys.org(org, 'service-accounts'),
     queryFn: () => unwrap(api.GET('/api/v1/orgs/{org_id}/service-accounts', path(org as number))),
     select: (d) => d.service_accounts,
     enabled: org !== undefined && enabled,
@@ -523,7 +523,7 @@ export const deleteServiceAccount = (org: number, id: number) =>
 
 export const useServiceAccountTokens = (org: number, id: number) =>
   useQuery({
-    queryKey: ['org', org, 'service-accounts', id, 'tokens'],
+    queryKey: keys.org(org, 'service-accounts', id, 'tokens'),
     queryFn: () =>
       unwrap(api.GET('/api/v1/orgs/{org_id}/service-accounts/{id}/tokens', saPath(org, id))),
     select: (d) => d.tokens,
@@ -565,7 +565,7 @@ export const revokeServiceToken = (org: number, id: number, token: number) =>
 /** Every token of the org: members' personal tokens and service tokens (tokens:manage). */
 export const useOrgTokens = (org?: number, enabled = true) =>
   useQuery({
-    queryKey: ['org', org, 'tokens'],
+    queryKey: keys.org(org, 'tokens'),
     queryFn: () => unwrap(api.GET('/api/v1/orgs/{org_id}/tokens', path(org as number))),
     select: (d) => d.tokens,
     enabled: org !== undefined && enabled,
@@ -580,7 +580,7 @@ export const revokeOrgToken = (org: number, id: number) =>
 
 export const useOrgOAuthGrants = (org?: number, enabled = true) =>
   useQuery({
-    queryKey: ['org', org, 'oauth-grants'],
+    queryKey: keys.org(org, 'oauth-grants'),
     queryFn: () => unwrap(api.GET('/api/v1/orgs/{org_id}/oauth-grants', path(org as number))),
     select: (d) => d.grants,
     enabled: org !== undefined && enabled,
@@ -637,7 +637,7 @@ export type EmbedProfileFields = S['EmbedProfileFields']
 
 export const useEmbedProfiles = (org?: number, enabled = true) =>
   useQuery({
-    queryKey: ['org', org, 'embed-profiles'],
+    queryKey: keys.org(org, 'embed-profiles'),
     queryFn: () => unwrap(api.GET('/api/v1/orgs/{org_id}/embed-profiles', path(org as number))),
     select: (d) => d.profiles,
     enabled: org !== undefined && enabled,
@@ -694,7 +694,7 @@ export function auditParams(f: AuditFilters, now = Date.now()): AuditParams {
 /** Pages of 50, newest first; fetchNextPage loads older events ("Load more"). */
 export const useAuditEvents = (org: number | undefined, f: AuditFilters, enabled = true) =>
   useInfiniteQuery({
-    queryKey: ['org', org, 'audit', f],
+    queryKey: keys.org(org, 'audit', f),
     queryFn: ({ pageParam }) =>
       unwrap(
         api.GET('/api/v1/orgs/{org_id}/audit-events', {
@@ -771,7 +771,7 @@ export const useInstanceOrgs = (enabled = true) =>
 
 export const usePolicy = (org?: number) =>
   useQuery({
-    queryKey: ['org', org, 'policies'],
+    queryKey: keys.org(org, 'policies'),
     queryFn: () => unwrap(api.GET('/api/v1/orgs/{org_id}/policies', path(org as number))),
     enabled: org !== undefined,
   })
