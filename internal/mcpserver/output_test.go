@@ -432,6 +432,26 @@ func TestExportHandleExpiry(t *testing.T) {
 	}
 }
 
+// exportDone returns res, or once export_report answered working (a loaded machine is slower than exportWait), the
+// result of polling get_export until the file is there (NEW-1).
+func exportDone(t *testing.T, cs *mcp.ClientSession, res *mcp.CallToolResult) *mcp.CallToolResult {
+	t.Helper()
+	for deadline := time.Now().Add(time.Minute); ; time.Sleep(100 * time.Millisecond) {
+		var out ExportOutput
+		b, _ := json.Marshal(res.StructuredContent)
+		if json.Unmarshal(b, &out) != nil || out.Status != "working" {
+			return res
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("export still working: %s", b)
+		}
+		var err error
+		if res, err = cs.CallTool(t.Context(), &mcp.CallToolParams{Name: "get_export", Arguments: map[string]any{"report_id": out.ReportID}}); err != nil || res.IsError {
+			t.Fatalf("get_export: %v %+v", err, res)
+		}
+	}
+}
+
 // TestExportHandle: a client without the Tasks extension gets report_id; a quick file comes in the first result,
 // get_export returns it again, and only to the same credential; a slow one reports working.
 func TestExportHandle(t *testing.T) {
@@ -441,6 +461,7 @@ func TestExportHandle(t *testing.T) {
 	if err != nil || res.IsError {
 		t.Fatalf("export_report: %v %+v", err, res)
 	}
+	res = exportDone(t, cs, res)
 	var out ExportOutput
 	b, _ := json.Marshal(res.StructuredContent)
 	if json.Unmarshal(b, &out) != nil || out.Status != "completed" || out.File == nil || out.File.Rows != 3 {
@@ -494,7 +515,11 @@ func TestExportPDF(t *testing.T) {
 	if err != nil || res.IsError {
 		t.Fatalf("pdf: %v %+v", err, res)
 	}
-	er := res.Content[1].(*mcp.EmbeddedResource)
+	res = exportDone(t, cs, res)
+	er, ok := res.Content[1].(*mcp.EmbeddedResource)
+	if !ok {
+		t.Fatalf("content = %+v", res.Content)
+	}
 	if er.Resource.MIMEType != "application/pdf" || !bytes.HasPrefix(er.Resource.Blob, []byte("%PDF-")) ||
 		!strings.HasSuffix(er.Resource.URI, "/March-report.pdf") {
 		t.Errorf("pdf: %s %s %.10q", er.Resource.MIMEType, er.Resource.URI, er.Resource.Blob)

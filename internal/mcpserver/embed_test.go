@@ -26,9 +26,13 @@ type embedEngine struct {
 	mu   sync.Mutex
 	runs []semantic.Scope
 	qs   []semantic.Query
+	boom bool // Run panics
 }
 
 func (e *embedEngine) Run(ctx context.Context, s semantic.Scope, q semantic.Query) (*semantic.Result, error) {
+	if e.boom {
+		panic("boom")
+	}
 	if c := semantic.CostOf(ctx); c != nil {
 		c.Add(1, 1000) // what ClickHouse would report
 	}

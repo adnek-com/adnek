@@ -633,7 +633,7 @@ func (t tools) sitesOf(ctx context.Context, p authz.Principal, perm authz.Permis
 	switch {
 	case errors.As(err, &refused):
 		return nil, denied(refused.Decision, refused.ID)
-	case err != nil && !errors.Is(err, api.ErrMixedOrgs):
+	case err != nil && !errors.Is(err, api.ErrMixedOrgs) && !errors.Is(err, api.ErrSiteCount):
 		slog.ErrorContext(ctx, "load sites", "err", err)
 		return nil, unavailable("could not check site access")
 	}

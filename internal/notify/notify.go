@@ -12,7 +12,6 @@ import (
 	"math"
 	"net/mail"
 	"net/url"
-	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -378,16 +377,13 @@ func Filters(cat *semantic.Catalog, filter string) ([]semantic.Filter, error) {
 	return fs, nil
 }
 
-// goalMetricRe matches per-goal metric ids.
-var goalMetricRe = regexp.MustCompile(`^goal:[1-9][0-9]{0,17}:(conversions|conversion_rate|revenue)$`)
-
 // probe replaces per-goal metric ids by the all-goals conversions metric: the probe compiles without the org's
 // goals. ponytail: a deleted goal id is caught at evaluation time (logged, failed preview), not on save.
 func probe(metrics []string) []string {
 	out := make([]string, len(metrics))
 	for i, m := range metrics {
 		out[i] = m
-		if goalMetricRe.MatchString(m) {
+		if _, ok := semantic.GoalMetricKind(m); ok {
 			out[i] = "conversions"
 		}
 	}

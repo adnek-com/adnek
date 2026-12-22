@@ -497,11 +497,18 @@ func (e *SiteRefusal) Error() string {
 // ErrMixedOrgs refuses sites of more than one organization in one request.
 var ErrMixedOrgs = errors.New("site_ids must belong to one organization")
 
+// ErrSiteCount refuses an empty site list or one longer than semantic.MaxSites, before the lookup and one
+// authorization per id (API-9).
+var ErrSiteCount = fmt.Errorf("site_ids must contain 1-%d sites", semantic.MaxSites)
+
 // AuthorizeSites is the site-access rule REST (querySites) and MCP share: it loads ids and decides perm on each for p,
-// in order, and returns the sites. A site that does not exist or that p may not use is a *SiteRefusal; sites of two
-// orgs are ErrMixedOrgs, only once p may use all of them (§6.5, no enumeration); a load failure is returned wrapped.
-// The transports map these to their own errors.
+// in order, and returns the sites. Fewer than 1 or more than semantic.MaxSites ids are ErrSiteCount; a site that does
+// not exist or that p may not use is a *SiteRefusal; sites of two orgs are ErrMixedOrgs, only once p may use all of
+// them (§6.5, no enumeration); a load failure is returned wrapped. The transports map these to their own errors.
 func AuthorizeSites(ctx context.Context, store SiteLoader, p authz.Principal, perm authz.Permission, ids []uint32) ([]sites.Site, error) {
+	if len(ids) == 0 || len(ids) > semantic.MaxSites {
+		return nil, ErrSiteCount
+	}
 	list, err := store.SitesByIDs(ctx, ids)
 	if err != nil {
 		return nil, fmt.Errorf("load sites: %w", err)
@@ -534,9 +541,6 @@ func AuthorizeSites(ctx context.Context, store SiteLoader, p authz.Principal, pe
 // sites of two orgs are 400 only when the caller can read all of them (§6.5, no enumeration).
 func (h *handlers) querySites(ctx context.Context, ids []uint32) (semantic.Scope, error) {
 	var scope semantic.Scope
-	if len(ids) == 0 || len(ids) > semantic.MaxSites { // before the lookup and one authorization per id
-		return scope, huma.Error422UnprocessableEntity(fmt.Sprintf("site_ids must contain 1-%d sites", semantic.MaxSites))
-	}
 	p, err := principal(ctx)
 	if err != nil {
 		return scope, err
@@ -548,6 +552,8 @@ func (h *handlers) querySites(ctx context.Context, ids []uint32) (semantic.Scope
 		return scope, errNotFound("site")
 	case errors.As(err, &refused):
 		return scope, decisionError(refused.Decision)
+	case errors.Is(err, ErrSiteCount):
+		return scope, huma.Error422UnprocessableEntity(err.Error())
 	case errors.Is(err, ErrMixedOrgs):
 		return scope, huma.Error400BadRequest(err.Error())
 	case err != nil:

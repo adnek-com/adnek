@@ -166,3 +166,15 @@ func TestErrorGroupsAsREST(t *testing.T) {
 	}
 	refused(t, cs, "list_error_groups", map[string]any{"site_id": 1, "source": "mobile"}, "source must be browser, server or app")
 }
+
+// TestEmbedPanicRecovered (MCPA-3): /mcp/embed, internet-facing for third-party tokens, recovers a panicking tool too.
+func TestEmbedPanicRecovered(t *testing.T) {
+	env := embedSetup(t)
+	env.eng.boom = true
+	cs := connect(t, env.url, env.mint(t, 1, 10, "c-42"))
+	for range 2 {
+		if _, err := cs.CallTool(t.Context(), &mcp.CallToolParams{Name: "query", Arguments: embedArgs["query"]}); err == nil || !strings.Contains(err.Error(), "internal error") {
+			t.Errorf("a panicking embed query: %v, want an internal error", err)
+		}
+	}
+}

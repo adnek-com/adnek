@@ -38,8 +38,12 @@ func TestAuthorizeSites(t *testing.T) {
 	if _, err := AuthorizeSites(ctx, store, both, authz.StatsRead, []uint32{1, 2}); !errors.Is(err, ErrMixedOrgs) {
 		t.Errorf("two readable orgs: %v, want ErrMixedOrgs", err)
 	}
-	if list, err := AuthorizeSites(ctx, store, p, authz.StatsRead, nil); len(list) != 0 || err != nil {
-		t.Errorf("no ids: %v", list)
+	// The count is checked before the lookup and the authorization per id, for REST and MCP alike.
+	if _, err := AuthorizeSites(ctx, store, p, authz.StatsRead, nil); !errors.Is(err, ErrSiteCount) {
+		t.Errorf("no ids: %v, want ErrSiteCount", err)
+	}
+	if _, err := AuthorizeSites(ctx, store, p, authz.StatsRead, make([]uint32, semantic.MaxSites+1)); !errors.Is(err, ErrSiteCount) {
+		t.Errorf("%d ids: %v, want ErrSiteCount", semantic.MaxSites+1, err)
 	}
 }
 

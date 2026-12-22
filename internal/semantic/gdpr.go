@@ -253,8 +253,11 @@ func (v *VisitLog) SubjectEvents(ctx context.Context, orgID, siteID uint32, sub 
 	if len(sessionIDs) == 0 && len(visitless) == 0 {
 		return events, items, nil
 	}
+	// clickhouse-go binds a time.Time with second precision, so a closed bound at max(ts) of DateTime64(3) rows would
+	// drop the last second's rows (DATA-6): bound half-open at whole seconds.
+	from, to := sub.from.Truncate(time.Second), sub.to.Truncate(time.Second).Add(time.Second)
 	var conds []string
-	args := []any{orgID, siteID, sub.from, sub.to}
+	args := []any{orgID, siteID, from, to}
 	if len(sessionIDs) > 0 {
 		conds, args = append(conds, "has(?, session_id)"), append(args, sessionIDs)
 	}
@@ -278,7 +281,7 @@ func (v *VisitLog) SubjectEvents(ctx context.Context, orgID, siteID uint32, sub 
 	rows, err := v.e.conn.Query(qctx, `SELECT session_id, ts, type, url, title, referrer, name, value, props, user_id, consent,
  if(channel = 'website', 'other_websites', channel), utm_source, utm_medium, utm_campaign, utm_term, utm_content, country, region, city, device_type, os, browser,
  browser_version, screen, language, toFloat64(revenue), order_id, currency, os_version, device_model
-FROM events FINAL WHERE org_id = ? AND site_id = ? AND ts >= ? AND ts <= ? AND (`+strings.Join(conds, " OR ")+`) ORDER BY ts, event_id`, args...)
+FROM events FINAL WHERE org_id = ? AND site_id = ? AND ts >= ? AND ts < ? AND (`+strings.Join(conds, " OR ")+`) ORDER BY ts, event_id`, args...)
 	if err != nil {
 		return nil, nil, fmt.Errorf("subject events: %w", err)
 	}
@@ -309,8 +312,8 @@ FROM events FINAL WHERE org_id = ? AND site_id = ? AND ts >= ? AND ts <= ? AND (
 		return events, items, nil
 	}
 	rows, err = v.e.conn.Query(qctx, `SELECT session_id, ts, kind, order_id, sku, name, category, toFloat64(price), quantity, currency
-FROM ecommerce_items FINAL WHERE org_id = ? AND site_id = ? AND ts >= ? AND ts <= ? AND has(?, session_id) ORDER BY ts, sku`,
-		orgID, siteID, sub.from, sub.to, sessionIDs)
+FROM ecommerce_items FINAL WHERE org_id = ? AND site_id = ? AND ts >= ? AND ts < ? AND has(?, session_id) ORDER BY ts, sku`,
+		orgID, siteID, from, to, sessionIDs)
 	if err != nil {
 		return nil, nil, fmt.Errorf("subject items: %w", err)
 	}
