@@ -262,16 +262,16 @@ func (n notice) slack() []byte {
 	return b
 }
 
-// escapeSlack escapes Slack's control characters in user text.
+// escapeSlack escapes Slack's control characters in user text and flattens line breaks, so user text cannot add lines.
 func escapeSlack(s string) string {
-	return strings.NewReplacer("&", "&amp;", "<", "&lt;", ">", "&gt;").Replace(s)
+	return strings.NewReplacer("&", "&amp;", "<", "&lt;", ">", "&gt;", "\r", " ", "\n", " ").Replace(s)
 }
 
 // teams renders a Microsoft Teams (Workflows) incoming-webhook message: an Adaptive Card 1.4.
 func (n notice) teams() []byte {
 	body := []any{
-		map[string]any{"type": "TextBlock", "text": n.Site.Name + " · " + n.eventLabel(), "isSubtle": true, "wrap": true},
-		map[string]any{"type": "TextBlock", "text": n.Rule, "size": "Large", "weight": "Bolder", "wrap": true},
+		map[string]any{"type": "TextBlock", "text": escapeTeams(n.Site.Name) + " · " + n.eventLabel(), "isSubtle": true, "wrap": true},
+		map[string]any{"type": "TextBlock", "text": escapeTeams(n.Rule), "size": "Large", "weight": "Bolder", "wrap": true},
 		map[string]any{"type": "FactSet", "facts": n.facts()},
 	}
 	for _, g := range n.groupTexts() { // new_error_group: sent by the website or app, so escaped
@@ -297,7 +297,7 @@ func (n notice) facts() []any {
 	if n.Alert.Condition == TrackingStopped && n.LastEvent != nil {
 		first = n.PeriodText + " · " + n.ValueText
 	}
-	fs := []any{map[string]any{"title": n.Metric, "value": first}, map[string]any{"title": n.LimitLabel, "value": n.Threshold}}
+	fs := []any{map[string]any{"title": escapeTeams(n.Metric), "value": first}, map[string]any{"title": n.LimitLabel, "value": n.Threshold}}
 	if n.PrevLabel != "" {
 		fs = append(fs, map[string]any{"title": n.PrevLabel, "value": strings.TrimSpace(n.PrevText + " " + n.Change)})
 	}
