@@ -462,7 +462,7 @@ export interface paths {
         put?: never;
         /**
          * Create a public link to a dashboard
-         * @description A read-only page anyone with the link can open, without signing in: the dashboard on one site with a frozen period, comparison and filter, aggregates only. The URL is the secret: it is returned once and stored only as a hash. Needs shares:manage (never granted to OAuth clients).
+         * @description A read-only page anyone with the link can open, without signing in: the dashboard on one site with a frozen period, comparison and filter, aggregates only. The URL is the secret: it is returned once and stored only as a hash. Needs shares:manage (never granted to OAuth clients), on every member of a group. Only dashboards shared with the organization (422 otherwise); the link stops working while the dashboard is private or its creator no longer holds shares:manage on its sites.
          */
         post: operations["createDashboardShare"];
         delete?: never;
@@ -1750,7 +1750,7 @@ export interface paths {
         head?: never;
         /**
          * Change, disable or enable a service account
-         * @description Agents: group, supervisor_user_id and allowed_cidrs (an empty list allows any network) follow the rules of creation. Every change of an agent needs a session with step-up, as creating one does, except only disabling it. Assigning a supervisor to a suspended agent (unsupervised) lifts the suspension (audited as service_account.resumed).
+         * @description Changing role or granting visitor_data needs a session with step-up, as creating the account does. Agents: group, supervisor_user_id and allowed_cidrs (an empty list allows any network) follow the rules of creation. Every change of an agent needs a session with step-up, as creating one does, except only disabling it. Assigning a supervisor to a suspended agent (unsupervised) lifts the suspension (audited as service_account.resumed).
          */
         patch: operations["updateServiceAccount"];
         trace?: never;

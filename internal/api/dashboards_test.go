@@ -14,6 +14,7 @@ import (
 
 	"github.com/danielgtaylor/huma/v2/humatest"
 
+	"github.com/adnek-com/adnek/internal/authz"
 	"github.com/adnek-com/adnek/internal/iam"
 	"github.com/adnek-com/adnek/internal/semantic"
 	"github.com/adnek-com/adnek/internal/sites"
@@ -244,7 +245,7 @@ func TestDashboards(t *testing.T) {
 func TestDashboardShares(t *testing.T) {
 	store, eng := &fakeDashboards{}, &countEngine{}
 	api := humatest.Wrap(t, Register(http.NewServeMux(), Options{Sites: testSites, Auth: segmentUsers(), Version: "test",
-		Dashboards: store, Engine: eng, BaseURL: "https://adnek.example/"}))
+		Dashboards: store, Engine: eng, BaseURL: "https://adnek.example/", IAM: creatorIAM(t, map[int64]authz.OrgRole{1: authz.RoleAnalyst})}))
 	widgets := []sites.Widget{
 		{ID: "k", Type: sites.WidgetKPI, W: 12, H: 2, Metrics: []string{"visitors"}},
 		{ID: "t", Type: sites.WidgetText, Y: 2, W: 4, H: 2, Text: "Hello"},
@@ -377,5 +378,84 @@ func TestShareFrame(t *testing.T) {
 		if got := serve(p).Get("Content-Security-Policy"); got != csp {
 			t.Errorf("%s: CSP = %q, want frame-ancestors 'none'", p, got)
 		}
+	}
+}
+
+// creators is the iam.Store of the users public links run as: user id → role in org 1 (absent: the account is gone).
+type creators struct {
+	iam.Store
+	roles map[int64]authz.OrgRole
+}
+
+func (c creators) UserByID(_ context.Context, id int64) (iam.User, error) {
+	if _, ok := c.roles[id]; !ok {
+		return iam.User{}, iam.ErrNotFound
+	}
+	return iam.User{ID: id, Status: "active"}, nil
+}
+
+func (c creators) UserGrants(_ context.Context, id int64) (authz.Grants, map[uint32]authz.OrgPolicy, error) {
+	return authz.Grants{Orgs: map[uint32]authz.Membership{1: {Role: c.roles[id]}}}, nil, nil
+}
+
+func creatorIAM(t *testing.T, roles map[int64]authz.OrgRole) *iam.Service {
+	t.Helper()
+	s, err := iam.New(creators{roles: roles}, iam.Config{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return s
+}
+
+// groupReports serves the groups of a ReportStore (the rest is unused here).
+type groupReports struct {
+	ReportStore
+	g fakeGroups
+}
+
+func (r groupReports) GroupsByIDs(ctx context.Context, ids []uint32) (map[uint32][]uint32, error) {
+	return r.g.GroupsByIDs(ctx, ids)
+}
+
+// TestDashboardShareRechecks: links need an org-wide dashboard, show a group's members, and stop when their
+// creator may no longer publish (demoted, removed).
+func TestDashboardShareRechecks(t *testing.T) {
+	all := fakeSites{1: {{ID: 1, OrgID: 1, Timezone: "UTC"}, {ID: 3, OrgID: 1, Timezone: "UTC"}, {ID: 4, OrgID: 1, Kind: sites.KindGroup, Timezone: "UTC"}}}
+	roles := map[int64]authz.OrgRole{1: authz.RoleAnalyst}
+	store, eng := &fakeDashboards{}, &countEngine{}
+	api := humatest.Wrap(t, Register(http.NewServeMux(), Options{Sites: all, Auth: segmentUsers(), Version: "test", Dashboards: store,
+		Engine: eng, IAM: creatorIAM(t, roles), CustomReports: groupReports{g: fakeGroups{members: map[uint32][]uint32{4: {1, 3}}}}}))
+	kpi := []sites.Widget{{ID: "k", Type: sites.WidgetKPI, W: 12, H: 2, Metrics: []string{"visitors"}}}
+	dash := func(site uint32, vis string) string {
+		d, _ := store.CreateDashboard(t.Context(), sites.Dashboard{OrgID: 1, SiteID: new(site), Name: "B", Widgets: kpi, Visibility: vis,
+			Owner: sites.Owner{UserID: 1}})
+		return fmt.Sprintf("/api/v1/dashboards/%d/shares", d.ID)
+	}
+	link := func(path string) string {
+		t.Helper()
+		r := api.Post(path, bearer("ana"), map[string]any{})
+		var c ShareCreatedOutput
+		_ = json.Unmarshal(r.Body.Bytes(), &c.Body)
+		if r.Code != http.StatusCreated {
+			t.Fatalf("create link = %d %s", r.Code, r.Body)
+		}
+		return "/api/v1/public/dashboards/" + c.Body.Token
+	}
+
+	if r := api.Post(dash(1, sites.SegmentPrivate), bearer("ana"), map[string]any{}); r.Code != http.StatusUnprocessableEntity {
+		t.Errorf("link on a private dashboard = %d, want 422", r.Code)
+	}
+	group := link(dash(4, sites.SegmentOrg))
+	if r := api.Get(group); r.Code != http.StatusOK || !slices.Equal(eng.scopes[len(eng.scopes)-1].SiteIDs, []uint32{1, 3}) {
+		t.Errorf("group link = %d, scope %+v: want the group's members", r.Code, eng.scopes)
+	}
+	demoted, removed := link(dash(1, sites.SegmentOrg)), link(dash(1, sites.SegmentOrg))
+	roles[1] = authz.RoleViewer // no shares:manage any more
+	if r := api.Get(demoted); r.Code != http.StatusNotFound {
+		t.Errorf("link of a demoted creator = %d, want 404", r.Code)
+	}
+	delete(roles, 1)
+	if r := api.Get(removed); r.Code != http.StatusNotFound {
+		t.Errorf("link of a removed creator = %d, want 404", r.Code)
 	}
 }

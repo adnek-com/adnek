@@ -397,12 +397,17 @@ func registerDashboards(api huma.API, h *handlers) {
 		Summary: "Create a public link to a dashboard",
 		Description: "A read-only page anyone with the link can open, without signing in: the dashboard on one site with a frozen period, " +
 			"comparison and filter, aggregates only. The URL is the secret: it is returned once and stored only as a hash. " +
-			"Needs shares:manage (never granted to OAuth clients).",
+			"Needs shares:manage (never granted to OAuth clients), on every member of a group. Only dashboards shared with the " +
+			"organization (422 otherwise); the link stops working while the dashboard is private or its creator no longer holds " +
+			"shares:manage on its sites.",
 		Tags: []string{"dashboards"},
 	}, string(authz.SharesManage), false), func(ctx context.Context, in *ShareCreateInput) (*ShareCreatedOutput, error) {
 		_, d, _, err := h.visibleDashboard(ctx, in.ID)
 		if err != nil {
 			return nil, err
+		}
+		if d.Visibility == sites.SegmentPrivate { // a link must stay visible to everyone who may revoke it
+			return nil, huma.Error422UnprocessableEntity("share the dashboard with the organization before creating a public link")
 		}
 		b := in.Body
 		siteID := b.SiteID
@@ -420,6 +425,12 @@ func registerDashboards(api huma.API, h *handlers) {
 		}
 		if s.OrgID != d.OrgID {
 			return nil, errNotFound("site")
+		}
+		if _, err := h.publishable(ctx, p, s); errors.Is(err, ErrGroupMemberDenied) {
+			return nil, problem(http.StatusForbidden, authz.ReasonRole, err.Error())
+		} else if err != nil {
+			slog.ErrorContext(ctx, "expand group", "err", err)
+			return nil, huma.Error500InternalServerError("could not check site access")
 		}
 		if b.Filter != "" {
 			fs, err := o.Catalog.ParseSegment(b.Filter)

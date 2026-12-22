@@ -15704,7 +15704,7 @@
         "x-adnek-permission": "shares:manage"
       },
       "post": {
-        "description": "A read-only page anyone with the link can open, without signing in: the dashboard on one site with a frozen period, comparison and filter, aggregates only. The URL is the secret: it is returned once and stored only as a hash. Needs shares:manage (never granted to OAuth clients).",
+        "description": "A read-only page anyone with the link can open, without signing in: the dashboard on one site with a frozen period, comparison and filter, aggregates only. The URL is the secret: it is returned once and stored only as a hash. Needs shares:manage (never granted to OAuth clients), on every member of a group. Only dashboards shared with the organization (422 otherwise); the link stops working while the dashboard is private or its creator no longer holds shares:manage on its sites.",
         "operationId": "createDashboardShare",
         "parameters": [
           {

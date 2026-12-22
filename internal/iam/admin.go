@@ -361,3 +361,38 @@ func (s *Service) UpdatePolicy(ctx context.Context, actor authz.Principal, orgID
 	p.MCPDenyClasses = deny.DenyClasses
 	return s.store.UpdateOrgPolicy(ctx, orgID, p, actor.UserID)
 }
+
+// CreatorPrincipal is whoever created a stored object that acts without them (a public dashboard link), with their
+// rights as of now and no credential: an active user with their current grants, or an enabled service account of
+// orgID. ErrNotFound when they are gone or disabled, so what they left behind stops working with them.
+func (s *Service) CreatorPrincipal(ctx context.Context, orgID uint32, userID, serviceAccountID int64) (authz.Principal, error) {
+	switch {
+	case userID != 0:
+		u, err := s.store.UserByID(ctx, userID)
+		if err != nil {
+			return authz.Principal{}, err
+		}
+		if u.Status != "active" {
+			return authz.Principal{}, ErrNotFound
+		}
+		g, pols, err := s.store.UserGrants(ctx, userID)
+		if err != nil {
+			return authz.Principal{}, err
+		}
+		return authz.Principal{Kind: authz.KindUser, UserID: userID, AAL: 2, Grants: g, Policies: pols}, nil
+	case serviceAccountID != 0:
+		sa, err := s.store.ServiceAccountByID(ctx, orgID, serviceAccountID)
+		if err != nil {
+			return authz.Principal{}, err
+		}
+		if sa.DisabledAt != nil || (sa.ExpiresAt != nil && !s.now().Before(*sa.ExpiresAt)) {
+			return authz.Principal{}, ErrNotFound
+		}
+		g, pols, err := s.store.ServiceAccountGrants(ctx, sa.ID)
+		if err != nil {
+			return authz.Principal{}, err
+		}
+		return authz.Principal{Kind: authz.KindServiceAccount, ServiceAccountID: sa.ID, OrgID: orgID, Grants: g, Policies: pols}, nil
+	}
+	return authz.Principal{}, ErrNotFound
+}

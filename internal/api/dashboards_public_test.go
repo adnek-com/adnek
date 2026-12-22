@@ -11,6 +11,7 @@ import (
 
 	"github.com/danielgtaylor/huma/v2/humatest"
 
+	"github.com/adnek-com/adnek/internal/authz"
 	"github.com/adnek-com/adnek/internal/iam"
 	"github.com/adnek-com/adnek/internal/querylimit"
 	"github.com/adnek-com/adnek/internal/semantic"
@@ -51,7 +52,7 @@ func publicFixture(t *testing.T, n int) (*fakeDashboards, []string) {
 		}
 		tok := shareTokenPrefix + strings.Repeat(string(rune('a'+i)), shareTokenLen-len(shareTokenPrefix))
 		store.shares = append(store.shares, sites.DashboardShare{ID: int64(100 + i), OrgID: 1, DashboardID: d.ID, SiteID: 1,
-			TokenHash: iam.HashToken(tok), Period: "30d", Compare: "off"})
+			TokenHash: iam.HashToken(tok), Period: "30d", Compare: "off", Owner: sites.Owner{UserID: 1}})
 		tokens = append(tokens, tok)
 	}
 	return store, tokens
@@ -71,7 +72,7 @@ func getAll(api humatest.TestAPI, paths []string) []int {
 func TestPublicDashboardSingleFlight(t *testing.T) {
 	store, tokens := publicFixture(t, 1)
 	eng := &gateEngine{open: make(chan struct{})}
-	api := humatest.Wrap(t, Register(http.NewServeMux(), Options{Sites: testSites, Version: "test", Dashboards: store,
+	api := humatest.Wrap(t, Register(http.NewServeMux(), Options{Sites: testSites, Version: "test", Dashboards: store, IAM: creatorIAM(t, map[int64]authz.OrgRole{1: authz.RoleAnalyst}),
 		Engine: &countEngine{}, PublicEngine: eng}))
 	paths := make([]string, 12)
 	for i := range paths {
@@ -100,7 +101,7 @@ func TestPublicDashboardOwnBudget(t *testing.T) {
 	store, tokens := publicFixture(t, 4)
 	eng := &gateEngine{open: make(chan struct{})}
 	members := querylimit.New(4, 50*time.Millisecond)
-	api := humatest.Wrap(t, Register(http.NewServeMux(), Options{Sites: testSites, Version: "test", Dashboards: store,
+	api := humatest.Wrap(t, Register(http.NewServeMux(), Options{Sites: testSites, Version: "test", Dashboards: store, IAM: creatorIAM(t, map[int64]authz.OrgRole{1: authz.RoleAnalyst}),
 		Engine: members.Runner(eng), PublicEngine: querylimit.New(PublicQueriesPerOrg, 50*time.Millisecond).Runner(eng)}))
 	var paths []string
 	for range 3 {
