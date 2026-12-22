@@ -65,8 +65,9 @@ type Scope struct {
 type sinceKey struct{}
 
 // WithSince returns ctx with the earliest time the fixed lookbacks without a period argument read from: a visitor or
-// user profile (VisitLog.Visitor, VisitLog.User) and an exception group's counts and first release (Engine.Exception,
-// Engine.ErrorGroups). MCP sets it from the credential's max_range_days; REST and the web UI never do.
+// user profile (VisitLog.Visitor, VisitLog.User), one visit (VisitLog.Visit) and an exception group's counts and first
+// release (Engine.Exception, Engine.ErrorGroups). MCP sets it from the credential's max_range_days; REST and the web UI
+// never do.
 func WithSince(ctx context.Context, since time.Time) context.Context {
 	return context.WithValue(ctx, sinceKey{}, since)
 }

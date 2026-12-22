@@ -90,6 +90,9 @@ func (t tools) listVisits(ctx context.Context, req *mcp.CallToolRequest, in Visi
 	}
 	today := time.Now().In(siteLoc(s)).Format(time.DateOnly)
 	from, to := cmp.Or(in.From, today), cmp.Or(in.To, today)
+	if err := checkWindow(p, from, to, 0, ""); err != nil { // the defaulted period (checkPeriod saw the arguments)
+		return nil, semantic.VisitList{}, err
+	}
 	res, err := t.o.Visits.Visits(ctx, s.OrgID, s.ID, semantic.VisitsQuery{From: from, To: to, Timezone: s.Timezone,
 		Filters: filters, Cursor: in.Cursor, Limit: cmp.Or(in.Limit, 25)})
 	if err != nil {
@@ -111,6 +114,7 @@ func (t tools) getVisit(ctx context.Context, req *mcp.CallToolRequest, in VisitI
 	if err != nil {
 		return nil, semantic.VisitDetail{}, err
 	}
+	ctx, _, _ = limitSince(ctx, p, time.Time{}) // max_range_days: a visit that started before it is not found
 	res, vid, err := t.o.Visits.Visit(ctx, s.OrgID, s.ID, in.VisitID)
 	if err != nil {
 		return nil, semantic.VisitDetail{}, visitsError(ctx, err, "visit")

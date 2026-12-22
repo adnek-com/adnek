@@ -6,6 +6,7 @@ import (
 	"errors"
 	"log/slog"
 	"maps"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -43,14 +44,13 @@ type ChangeFeed interface {
 	Subscribe(fn func(orgID, siteID uint32, action string)) (stop func(), err error)
 }
 
-// maxSubscriptions is per credential and process. ponytail: per process, Valkey for a cluster-wide count.
-const maxSubscriptions = 20
-
 // Variables for the tests.
 var (
-	listenCheck = time.Minute      // re-authorization and health checks
-	listenIdle  = 30 * time.Minute // a stream without a notification for this long ends
-	notifyDelay = 2 * time.Second  // changes of a stream are sent together after this delay
+	// maxSubscriptions is per credential and process. ponytail: per process, Valkey for a cluster-wide count.
+	maxSubscriptions = 20
+	listenCheck      = time.Minute      // re-authorization and health checks
+	listenIdle       = 30 * time.Minute // a stream without a notification for this long ends
+	notifyDelay      = 2 * time.Second  // changes of a stream are sent together after this delay
 )
 
 // stateActions are the audit action prefixes that change what a state resource shows (sites and their settings,
@@ -219,7 +219,21 @@ func (t tools) subscriptions(next mcp.MethodHandler) mcp.MethodHandler {
 		}
 		var uris []string
 		if r.Params.Notifications != nil {
-			uris = r.Params.Notifications.ResourceSubscriptions
+			uris = slices.Clone(r.Params.Notifications.ResourceSubscriptions)
+			slices.Sort(uris)
+			uris = slices.Compact(uris)
+			r.Params.Notifications.ResourceSubscriptions = uris // the SDK registers these
+		}
+		// The credential's quota and call limits first: a stream asks for at most maxSubscriptions URIs, so authorizing
+		// and auditing them costs at most that many lookups and entries.
+		l := &listen{ss: r.Session, orgID: p.OrgID, uris: uris, kick: make(chan struct{}, 1), dirty: map[string]bool{}}
+		cred := credKey(p)
+		if err := t.listens.add(l, cred); err != nil {
+			return nil, err
+		}
+		defer t.listens.remove(l, cred)
+		if err := limits.take(p, 0, time.Now()); err != nil {
+			return nil, err
 		}
 		for _, uri := range uris {
 			err := t.authorizeSubscription(ctx, p, uri)
@@ -228,12 +242,6 @@ func (t tools) subscriptions(next mcp.MethodHandler) mcp.MethodHandler {
 				return nil, err
 			}
 		}
-		l := &listen{ss: r.Session, orgID: p.OrgID, uris: uris, kick: make(chan struct{}, 1), dirty: map[string]bool{}}
-		cred := credKey(p)
-		if err := t.listens.add(l, cred); err != nil {
-			return nil, err
-		}
-		defer t.listens.remove(l, cred)
 		ctx, cancel := context.WithCancel(ctx)
 		defer cancel()
 		go t.watch(ctx, cancel, l, ti)

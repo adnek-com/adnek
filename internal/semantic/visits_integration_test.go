@@ -189,6 +189,10 @@ func TestIntegrationVisitLog(t *testing.T) {
 			_, _, err := vl.Visit(ctx, 1, 1, a.VisitorID)
 			return err
 		},
+		"before WithSince": func() error { // MCP's max_range_days
+			_, _, err := vl.Visit(semantic.WithSince(ctx, d.Start.AddDate(0, 0, 3)), 1, 1, a.ID)
+			return err
+		},
 	} {
 		if err := call(); !errors.Is(err, semantic.ErrVisitNotFound) {
 			t.Errorf("%s: err = %v, want ErrVisitNotFound", name, err)

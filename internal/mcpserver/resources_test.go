@@ -33,9 +33,10 @@ var resourceTokens = map[string]func(p *authz.Principal){
 	"no-aggregate": func(p *authz.Principal) {
 		p.Policies[1] = authz.OrgPolicy{MCPEnabled: true, MCPScopeCeiling: []authz.Permission{authz.StatsRead}, MCPDenyClasses: []string{"aggregate"}}
 	},
-	"three-days": func(p *authz.Principal) { p.Cred.Restrictions.MaxRangeDays = 3 },
-	"one-call":   func(p *authz.Principal) { p.Cred.ID, p.Cred.Restrictions.Limits.PerMin = 77, 1 },
-	"bytes":      func(p *authz.Principal) { p.Cred.ID, p.Cred.Restrictions.Limits.ReadBytesPerDay = 78, 500 },
+	"three-days":  func(p *authz.Principal) { p.Cred.Restrictions.MaxRangeDays = 3 },
+	"one-call":    func(p *authz.Principal) { p.Cred.ID, p.Cred.Restrictions.Limits.PerMin = 77, 1 },
+	"bytes":       func(p *authz.Principal) { p.Cred.ID, p.Cred.Restrictions.Limits.ReadBytesPerDay = 78, 500 },
+	"listen-once": func(p *authz.Principal) { p.Cred.ID, p.Cred.Restrictions.Limits.PerMin = 79, 1 },
 }
 
 type resourceVerifier struct{}

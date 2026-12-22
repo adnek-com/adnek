@@ -79,10 +79,16 @@ func checkPeriod(p authz.Principal, args json.RawMessage) error {
 	return checkWindow(p, a.CompareFrom, a.CompareTo, 0, "")
 }
 
-// checkWindow refuses the period from..to (days YYYY-MM-DD; missing or malformed ones are left to the tool) when it
-// plus extra days before it, which the result shows too (what names them), exceeds p's max_range_days.
+// checkWindow refuses the period from..to (days YYYY-MM-DD) when it plus extra days before it, which the result shows
+// too (what names them), exceeds p's max_range_days. A missing to counts as today, the latest default of any tool;
+// today is the latest calendar day anywhere (UTC+14), so no site timezone defaults to a later one. A missing from and
+// malformed days are left to the tool, which checks the period it defaults to again
+// (semantic.Scope.MaxRangeDays, or checkWindow after defaulting: list_visits, list_error_groups).
 func checkWindow(p authz.Principal, from, to string, extra int, what string) error {
 	maxDays := p.Cred.Restrictions.MaxRangeDays
+	if to == "" && from != "" {
+		to = time.Now().UTC().Add(14 * time.Hour).Format(time.DateOnly)
+	}
 	f, err1 := time.Parse(time.DateOnly, from)
 	t, err2 := time.Parse(time.DateOnly, to)
 	if maxDays == 0 || err1 != nil || err2 != nil {

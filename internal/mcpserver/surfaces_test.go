@@ -741,11 +741,10 @@ func TestSharedAcrossEndpoints(t *testing.T) {
 		t.Errorf("/mcp export on /mcp/readonly: %s", text)
 	}
 
-	many := make([]string, maxSubscriptions)
-	for i := range many {
-		many[i] = "adnek://org/state"
-	}
-	ch := listenStream(t, t.Context(), full.URL, "admin", many...)
+	old := maxSubscriptions
+	maxSubscriptions = 2
+	t.Cleanup(func() { maxSubscriptions = old })
+	ch := listenStream(t, t.Context(), full.URL, "admin", "adnek://org/state", "adnek://catalog")
 	if m, _ := nextMsg(t, ch, 5*time.Second); m == nil || m["method"] != "notifications/subscriptions/acknowledged" {
 		t.Fatalf("%d URIs on /mcp: %v", maxSubscriptions, m)
 	}

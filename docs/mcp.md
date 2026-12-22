@@ -249,14 +249,15 @@ Limits count per credential across `/mcp`, `/mcp/readonly` and stdio. With Valke
 share the counts; without it each process counts on its own. `get_access` shows each limit with the calls counted in
 its current window.
 
-`max_range_days` applies to `from`/`to` and, separately, `compare_from`/`compare_to` of every tool, and to
-`since`/`until` of `list_audit_events` (without `since`, it starts at most `max_range_days` before `until`). Days that
-the result shows count with the period: `lookback_days` of `get_attribution`, `window_days` of `get_journeys` and the
-follow-up periods of `get_retention`. Baselines that only feed a figure do not: the weeks before each day in
+`max_range_days` applies to `from`/`to` (a missing `to` counts as today) and, separately, `compare_from`/`compare_to` of
+every tool, and to `since`/`until` of `list_audit_events` (without `since`, it starts at most `max_range_days` before
+`until`). Days that the result shows count with the period: `lookback_days` of `get_attribution`, `window_days` of
+`get_journeys` and the follow-up periods of `get_retention`. Baselines that only feed a figure do not: the weeks before each day in
 `get_anomalies` and `get_digest`, and the history of `get_forecast` (which then leaves out `history_total`). Fixed
 windows are cut to the limit and say so: `verify_install` counts from a later time (`counted_from`), the health counts
 of `get_org_state` and `get_site_state` start at `counts_from`, and `get_visitor_profile`, `get_exception` and
-`list_error_groups` read only the last `max_range_days` days, with a `note`.
+`list_error_groups` read only the last `max_range_days` days, with a `note`. `get_visit` finds only visits within the
+last `max_range_days` days.
 
 ### Cost budget and query limits
 
@@ -493,7 +494,7 @@ Changes within two seconds arrive as one notification per URI.
 
 | Rule | Value |
 |---|---|
-| Subscribed URIs | At most 20 per connection on each server process, across `/mcp`, `/mcp/readonly` and stdio (a stream without URIs counts as one). |
+| Subscribed URIs | At most 20 per connection on each server process, across `/mcp`, `/mcp/readonly` and stdio (a stream without URIs counts as one; a URI named twice counts once). A request over the limit is refused before any URI is checked. Each stream counts as one call against `limits.per_min` and `limits.per_day`. |
 | Authorization | Every URI is checked like a read and audited (`mcp.tool_called` with `details.subscribe`). One URI the connection may not read refuses the whole request. |
 | Re-check | Every minute. A revoked or expired token, a suspended agent, MCP turned off or a URI the connection may no longer read ends the stream, and so do 30 minutes without a notification. adnek ends it with the listen request's result; open a new stream, with a fresh token if it expired. An ended stream adds one `denied` audit entry per URI with `details.ended` and the reason. |
 | Keep-alive | A comment every 30 seconds. |

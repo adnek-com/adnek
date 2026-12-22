@@ -453,6 +453,9 @@ func (v *VisitLog) Visit(ctx context.Context, orgID, siteID uint32, key string) 
 		return nil, 0, ErrVisitNotFound
 	}
 	lo, hi := ref.Day.Add(-24*time.Hour), ref.Day.Add(48*time.Hour)
+	if lo = notBefore(ctx, lo); !lo.Before(hi) { // WithSince: a visit before it is not found
+		return nil, 0, ErrVisitNotFound
+	}
 	list, err := v.summaries(ctx, orgID, siteID, lo, hi, "session_id = ?", []any{ref.ID}, 1)
 	if err != nil {
 		return nil, 0, err
