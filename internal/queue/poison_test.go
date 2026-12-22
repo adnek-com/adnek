@@ -5,11 +5,14 @@ import (
 	"errors"
 	"io"
 	"log/slog"
+	"strconv"
 	"sync"
 	"testing"
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/nats-io/nats.go"
+	"github.com/nats-io/nats.go/jetstream"
 	dto "github.com/prometheus/client_model/go"
 
 	"github.com/adnek-com/adnek/internal/event"
@@ -24,12 +27,12 @@ func TestPoisonMessageDeadLettered(t *testing.T) {
 	maxDeliver, aloneTries = 2, 1
 	t.Cleanup(func() { maxDeliver, aloneTries = oldMax, oldAlone })
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
-	url, shutdown, err := StartEmbedded(t.TempDir(), log)
+	inproc, shutdown, err := StartEmbedded(t.TempDir(), log)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer shutdown()
-	nc, js, err := Connect(url, log)
+	nc, js, err := Connect("", log, inproc)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -116,4 +119,167 @@ func poisoned() float64 {
 	var m dto.Metric
 	_ = poisonTotal.Write(&m)
 	return m.GetCounter().GetValue()
+}
+
+// startQueue runs an embedded server with the event stream and returns its JetStream context.
+func startQueue(t *testing.T, ctx context.Context) jetstream.JetStream {
+	t.Helper()
+	log := slog.New(slog.NewTextHandler(io.Discard, nil))
+	inproc, shutdown, err := StartEmbedded(t.TempDir(), log)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(shutdown)
+	nc, js, err := Connect("", log, inproc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(nc.Close)
+	if err := EnsureStream(ctx, js, 1, time.Hour, DefaultMaxBytes, log); err != nil {
+		t.Fatal(err)
+	}
+	return js
+}
+
+// While commits fail (an outage), a fetch of suspects runs only one of them alone instead of every one; after
+// recovery they are written as one group, not one row at a time (ARCH-1).
+func TestSuspectsDuringOutage(t *testing.T) {
+	oldMax := maxDeliver
+	maxDeliver = 1
+	t.Cleanup(func() { maxDeliver = oldMax })
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
+	js := startQueue(t, ctx)
+	for range 20 {
+		if err := NewPublisher(js).Publish(ctx, event.Raw{EventID: uuid.New(), SiteID: 1}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var (
+		mu    sync.Mutex
+		down  = true
+		alone int
+		seen  = map[uuid.UUID]int{}
+	)
+	h := func(_ context.Context, batch []event.Raw) error {
+		mu.Lock()
+		defer mu.Unlock()
+		if len(batch) == 1 {
+			alone++
+		}
+		if down {
+			return errors.New("clickhouse unavailable")
+		}
+		for _, r := range batch {
+			seen[r.EventID]++
+		}
+		return nil
+	}
+	cctx, ccancel := context.WithCancel(ctx)
+	errc := make(chan error, 1)
+	go func() {
+		errc <- Consume(cctx, js, "test", 50, 100*time.Millisecond, oneStep(h), slog.New(slog.NewTextHandler(io.Discard, nil)))
+	}()
+	time.Sleep(2500 * time.Millisecond) // first delivery fails as a batch, the second (after 1 s) as suspects
+	mu.Lock()
+	if alone > 3 {
+		t.Errorf("%d suspects ran alone during the outage, want at most one per fetch", alone)
+	}
+	down, alone = false, 0
+	mu.Unlock()
+	waitMsgs(ctx, t, js, 0)
+	ccancel()
+	if err := <-errc; err != nil {
+		t.Fatal(err)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if len(seen) != 20 || alone > 2 {
+		t.Errorf("after recovery: %d events written, %d alone; want 20, written as a group", len(seen), alone)
+	}
+}
+
+// A panic while handling a batch fails the batch like an error: the worker keeps running, the other events are
+// written and the panicking event ends in the dead letters (ARCH-2).
+func TestPanicIsPoison(t *testing.T) {
+	oldMax, oldAlone := maxDeliver, aloneTries
+	maxDeliver, aloneTries = 1, 1
+	t.Cleanup(func() { maxDeliver, aloneTries = oldMax, oldAlone })
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
+	js := startQueue(t, ctx)
+	good := event.Raw{EventID: uuid.New(), SiteID: 1}
+	for _, ev := range []event.Raw{good, {EventID: uuid.New(), SiteID: 1, Type: "panic"}} {
+		if err := NewPublisher(js).Publish(ctx, ev); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var (
+		mu   sync.Mutex
+		seen = map[uuid.UUID]int{}
+	)
+	h := func(_ context.Context, batch []event.Raw) error {
+		for _, r := range batch {
+			if r.Type == "panic" {
+				panic("bad event")
+			}
+		}
+		mu.Lock()
+		defer mu.Unlock()
+		for _, r := range batch {
+			seen[r.EventID]++
+		}
+		return nil
+	}
+	before := poisoned()
+	cctx, ccancel := context.WithCancel(ctx)
+	errc := make(chan error, 1)
+	go func() {
+		errc <- Consume(cctx, js, "test", 10, 100*time.Millisecond, oneStep(h), slog.New(slog.NewTextHandler(io.Discard, nil)))
+	}()
+	waitMsgs(ctx, t, js, 0)
+	ccancel()
+	if err := <-errc; err != nil {
+		t.Fatal(err)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if seen[good.EventID] != 1 || poisoned()-before != 1 {
+		t.Errorf("good written %d times, poison +%v; want 1 and +1", seen[good.EventID], poisoned()-before)
+	}
+}
+
+// A dead letter replayed maxReplays times stays in the dead letters instead of returning at every start, and two
+// workers replaying at once publish it only once (ARCH-3).
+func TestReplayLimit(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	js := startQueue(t, ctx)
+	for _, replays := range []string{"", strconv.Itoa(maxReplays)} {
+		msg := nats.NewMsg(deadLetterPrefix + ".1")
+		msg.Data = []byte(`{}`)
+		if replays != "" {
+			msg.Header.Set(replayHeader, replays)
+		}
+		if _, err := js.PublishMsg(ctx, msg); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var wg sync.WaitGroup
+	for range 2 {
+		wg.Go(func() {
+			if _, err := ReplayDeadLetters(ctx, js); err != nil {
+				t.Error(err)
+			}
+		})
+	}
+	wg.Wait()
+	waitMsgs(ctx, t, js, 1)
+	list, err := ListDeadLetters(ctx, js)
+	if err != nil || len(list) != 1 || list[0].Replays != maxReplays {
+		t.Fatalf("dead letters = %+v, %v; want only the one at the limit", list, err)
+	}
+	if n, err := PurgeDeadLetters(ctx, js); err != nil || n != 1 {
+		t.Fatalf("purged %d, %v; want 1", n, err)
+	}
 }

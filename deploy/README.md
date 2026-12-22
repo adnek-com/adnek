@@ -95,7 +95,7 @@ Pods run as non-root (65532) with a read-only root filesystem, all capabilities 
 seccomp profile. Every component exposes `/healthz` (liveness), `/readyz` (readiness) and, on the separate port 9090 that the
 Ingress never routes to, `/metrics` (Prometheus; `serviceMonitor.enabled=true` with the Prometheus Operator).
 Pods sleep 5s in `preStop` before draining (needs Kubernetes >= 1.30); keep `terminationGracePeriodSeconds`
->= 5s + `ADNEK_SHUTDOWN_TIMEOUT` + 5s.
+>= 5s + `ADNEK_SHUTDOWN_TIMEOUT` + 10s (the worker finishes its last ingest batch after the HTTP drain) + 5s.
 
 Sizing: `mode: all` (one pod, embedded queue) for tier S, `mode: all` with 2 replicas plus NATS and Valkey for a
 small HA install, `mode: split` with HPAs, PDBs, topology spread and an external NATS cluster for M/L; examples in
@@ -138,13 +138,20 @@ do. Pin an exact version and read the changelog before every upgrade.
 **Always:** database migrations run forward only and are applied automatically on start (compose) or by the Helm
 hook Job. There are no down migrations: rolling back means restoring the backup taken before the upgrade.
 
-Pushing a tag `v*` runs `.github/workflows/release.yml`, after the full CI suite passed on the tagged commit:
+**Datastore and proxy images** (Postgres, ClickHouse, Caddy) are pinned by tag and digest (`tag@sha256:…`) in the
+compose files and the Kubernetes manifests, so a `pull` never brings an unreviewed image. Dependabot proposes new
+digests and patch versions for the compose files; the manifests under `deploy/k8s` take the same digests by hand.
+
+Pushing a tag `v*` runs `.github/workflows/release.yml`, after the full CI suite passed on the tagged commit. Only a
+tag on a commit of `main` is released, and the publishing jobs wait for the GitHub environment `release`; give it
+required reviewers and restrict it to `v*` tags (repository Settings › Environments) so that no single account or
+leaked token can publish a signed release alone:
 
 | Artifact | Where |
 |---|---|
 | Image, `linux/amd64` + `linux/arm64`, SBOM and SLSA provenance attestations, cosign keyless signature | `ghcr.io/adnek-com/adnek:0.0.2`. Before 1.0 only the exact version (no `0.0` alias); from 1.0 final releases also move `1.2` and `1`. `latest` is not a release: it follows `main` (below) |
 | Helm chart, version = appVersion = tag without `v`, cosign signed | `oci://ghcr.io/adnek-com/charts/adnek --version 0.0.2` |
-| Standalone binaries (Linux, macOS, Windows; amd64 + arm64) with `checksums.txt`, cosign signed | Releases page |
+| Standalone binaries (Linux, macOS, Windows; amd64 + arm64) with `checksums.txt`, cosign signed, SLSA build provenance (`gh attestation verify <archive> --repo adnek-com/adnek`) | Releases page |
 | GitHub release with the version's CHANGELOG section as notes, the chart `.tgz` and the binaries | Releases page |
 
 Verify an image before deploying:

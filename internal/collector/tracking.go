@@ -16,6 +16,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/adnek-com/adnek/internal/clip"
 	"github.com/adnek-com/adnek/internal/event"
 	"github.com/adnek-com/adnek/internal/privacy"
 	"github.com/adnek-com/adnek/internal/sites"
@@ -131,7 +132,7 @@ func withSearch(p payload, site sites.Site, priv sites.Privacy) map[string]strin
 	if props == nil {
 		props = map[string]string{}
 	}
-	props[event.PropSearch] = truncate(kw, maxPropValue)
+	props[event.PropSearch] = clip.Runes(kw, maxPropValue)
 	return props
 }
 

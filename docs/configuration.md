@@ -38,7 +38,7 @@ Every variable the server reads, grouped by topic. The source is
 | `ADNEK_LOG_LEVEL` | `info` | `debug`, `info`, `warn`, `error`. |
 | `ADNEK_LOG_FORMAT` | `json` | `json` (one object per line) or `text`. |
 | `ADNEK_MIGRATE_ON_START` | `true` | Run the Postgres and ClickHouse migrations at start. The Helm chart sets `false` and runs them in a Job. |
-| `ADNEK_SHUTDOWN_TIMEOUT` | `20s` | Time to finish open HTTP requests and batches on shutdown. |
+| `ADNEK_SHUTDOWN_TIMEOUT` | `20s` | Time to finish open HTTP requests on shutdown; the worker then waits up to 10s more for its last ingest batch (a batch still running is redelivered and deduplicated). Allow both in the stop grace period. |
 | `ADNEK_SOURCE_URL` | `https://github.com/adnek-com/adnek` | Where `/source` (Settings › About › Source code) redirects. The AGPL-3.0 (§13) asks you to offer the source of the version you run: if you run a modified adnek, point it at your source, for example your fork's tag. The image also ships `/licenses` and serves `/third-party-licenses.txt`. |
 
 ### Databases
@@ -54,9 +54,9 @@ Every variable the server reads, grouped by topic. The source is
 
 | Variable | Default | Description |
 |---|---|---|
-| `ADNEK_NATS_URL` | – | External NATS JetStream. Required when collector and worker run in separate processes. Empty: adnek embeds NATS, which works only when collector and worker share one process. When it is set, api and mcp processes connect to it too, so changes reach the MCP resource subscriptions of every replica. |
+| `ADNEK_NATS_URL` | – | External NATS JetStream. Required when collector and worker run in separate processes. Empty: adnek embeds NATS, which works only when collector and worker share one process; the embedded server opens no network port. When it is set, api and mcp processes connect to it too, so changes reach the MCP resource subscriptions of every replica. |
 | `ADNEK_NATS_DATA_DIR` | `./data/nats` | Store of the embedded NATS server, the only disk state adnek keeps. |
-| `ADNEK_NATS_REPLICAS` | `1` | Stream replicas on an external NATS cluster (3 for high availability). |
+| `ADNEK_NATS_REPLICAS` | `1` | Stream replicas on an external NATS cluster (3 for high availability; 1 to 5). |
 | `ADNEK_QUEUE_MAX_BYTES` | `0` (automatic) | Byte limit of the event queue; dead letters get a tenth of it on top. When it is full, the collector rejects new events until the worker catches up. `0`: 10 GiB with external NATS. With embedded NATS: half the free disk space at `ADNEK_NATS_DATA_DIR` at start, at most 10 GiB (logged at start). Below 1 GiB free, adnek refuses to start; free space, move the data dir, or set a value. Explicit values start at 1 MiB. A value smaller than the current backlog applies once the backlog drains; nothing is deleted. |
 | `ADNEK_VALKEY_URL` | – | Valkey or Redis for visit sessions (`redis://`, `rediss://`). Required with more than one worker process. Empty: sessions stay in memory, and every worker restart (each deploy) ends all open visits; their next action starts a new visit. A restart with 300 live visitors adds about 300 visits. Use Valkey from tier M, or where you deploy during traffic. It also shares the sign-in limits and the collector rate limit across processes ([Abuse limits](#abuse-limits)). |
 | `ADNEK_SESSION_TIMEOUT` | `30m` | Inactivity after which a visit ends. |
@@ -102,7 +102,7 @@ reconcile: later changes in the UI stick.
 | Variable | Default | Description |
 |---|---|---|
 | `ADNEK_ADMIN_EMAIL` | – | Email of the first administrator, created at start while no user exists. Needs `ADNEK_ADMIN_PASSWORD`. |
-| `ADNEK_ADMIN_PASSWORD` | – | Password of that administrator. Change it after the first sign-in. Ignored without `ADNEK_ADMIN_EMAIL`. `ADNEK_ADMIN_PASSWORD_FILE` reads it from a file. |
+| `ADNEK_ADMIN_PASSWORD` | – | Password of that administrator. Change it after the first sign-in and remove the variable: adnek logs a warning at every start while it still opens that account. Ignored without `ADNEK_ADMIN_EMAIL`. `ADNEK_ADMIN_PASSWORD_FILE` reads it from a file. |
 | `ADNEK_ADMIN_ORG` | `Default` | Name of the organization created with that administrator when no organization exists. |
 | `ADNEK_BOOTSTRAP_SITE_DOMAIN` | – | Domain of the first website. adnek creates it at start while the instance has exactly one organization and that organization has no website or app, also none in the trash. With no organization yet, it creates one named `ADNEK_ADMIN_ORG`. Ignored with more than one organization. Details: [GitOps](install/gitops.md#first-administrator-and-website-without-kubectl-exec). |
 | `ADNEK_BOOTSTRAP_SITE_NAME` | the domain | Display name of that website. |
@@ -127,7 +127,7 @@ Short descriptions; the details are in [Abuse limits](#abuse-limits).
 
 | Variable | Default | Description |
 |---|---|---|
-| `ADNEK_QUERY_TIMEOUT` | `30s` | Upper bound of one analytics query. |
+| `ADNEK_QUERY_TIMEOUT` | `30s` | Upper bound of one analytics query (must be > 0). |
 | `ADNEK_MCP_QUERY_TIMEOUT` | `20s` | Upper bound of each ClickHouse query of an MCP tool call (`max_execution_time`, never above `ADNEK_QUERY_TIMEOUT`). `0`: `ADNEK_QUERY_TIMEOUT` ([limits per query](mcp.md#cost-budget-and-query-limits)). |
 | `ADNEK_MCP_MAX_BYTES_PER_QUERY` | `10737418240` (10 GiB) | Uncompressed bytes each ClickHouse query of an MCP tool call may read (`max_bytes_to_read`). `0`: no bound. |
 | `ADNEK_HTTP_READ_TIMEOUT` | `15s` | Read deadline for request headers and body. |
@@ -168,7 +168,7 @@ The compose files read these to build adnek's settings. adnek itself does not re
 | `ADNEK_DOMAIN` | compose (prod), Dokploy | Admin host. `ADNEK_BASE_URL` becomes `https://$ADNEK_DOMAIN`. |
 | `ADNEK_VERSION` | compose, Coolify, Dokploy | Image tag of `ghcr.io/adnek-com/adnek`. Channels: [Upgrading › Release channels](upgrading-and-backup.md#release-channels). |
 | `ADNEK_DB_PASSWORD` | compose, Dokploy | Password of the Postgres and ClickHouse user `adnek`. Hex only: it is part of the connection URLs. |
-| `ADNEK_DB_READER_PASSWORD` | compose | Password of the read-only ClickHouse user `adnek_reader`. Default: `ADNEK_DB_PASSWORD`. |
+| `ADNEK_DB_READER_PASSWORD` | compose, Dokploy | Password of the read-only ClickHouse user `adnek_reader`. Required with the prod override and on Dokploy; the plain `docker-compose.yml` falls back to `ADNEK_DB_PASSWORD`. |
 | `ADNEK_SUBNET` | compose (prod) | Docker network of the stack, default `172.30.53.0/24`; also the default of `ADNEK_TRUSTED_PROXIES`. |
 | `ADNEK_PORT` | compose | Loopback port of adnek without the prod override, default `8080`. |
 | `CADDY_HTTP_PORT`, `CADDY_HTTPS_PORT` | compose (prod) | Host ports of Caddy, default `80` and `443`. |
@@ -187,7 +187,7 @@ The defaults suit the [sizing tiers](install/README.md#sizing) and the chart's p
 
 | Variable or setting | Default | What it bounds |
 |---|---|---|
-| `ADNEK_HTTP_READ_TIMEOUT` | `15s` | Read deadline for request headers and body on the main port (slowloris). It is lifted once the body is read, so `/live` (SSE) and `/mcp` keep streaming. |
+| `ADNEK_HTTP_READ_TIMEOUT` | `15s` | Read deadline for request headers and body on the main port (slowloris). It is lifted once the body is read, so `/live` (SSE) and `/mcp` keep streaming. Writing a response has a fixed per-write limit of 1 minute: a client that stops reading loses the connection, while streams and downloads run as long as the client reads. |
 | `ADNEK_SESSION_MAX_BYTES` | 25 % of the container memory limit; 256 MiB without one | Estimated heap of the in-process session store (worker without Valkey). Unset or `0` follows the limit ([Memory](#memory)), so a smaller pod gets a smaller store instead of an OOM kill. When full, the visitors idle the longest are evicted; their next event starts a new visit. Metrics `adnek_session_store_bytes`, `adnek_session_evicted_total`. |
 | `ADNEK_COLLECTOR_RATE`, `ADNEK_COLLECTOR_BURST` | `50`, `200` | Token bucket per client address (IPv4 address, IPv6 /64) on the tracking endpoints, in events per second. Beyond it: `429`. The tracker ignores responses; log importers and SDKs retry. Visitors behind one corporate or carrier-grade NAT share a bucket: raise it for large single-NAT audiences and for bulk imports from one host. App events with a `vid` count per install (address and `vid`), and together against 20 times the rate per address ([mobile apps](tracking/mobile-apps.md#retries-and-duplicates)). Counted per collector process; with `ADNEK_VALKEY_URL` across all of them (a fixed window of burst ÷ rate seconds, at least 1 s). Needs a correct `ADNEK_TRUSTED_PROXIES`, otherwise all visitors share the proxy's bucket. |
 | `ADNEK_INGEST_RATE`, `ADNEK_INGEST_BURST` | `200`, `2000` | Token bucket per ingest token (`Authorization: Bearer adks_…` on [`/api/v1/ingest/events`](tracking/server-side.md#credentials)), instead of the per-address bucket, because one backend forwards many visitors. Beyond it: `429` with `Retry-After`. Requests with a publishable key count per key and client address against `ADNEK_COLLECTOR_RATE`, and all requests of one key together against 20 times it. Shared through `ADNEK_VALKEY_URL` like the collector bucket. |
@@ -219,7 +219,8 @@ or run unbounded. `/readyz` checks the read user (`clickhouse-read`). Its [row p
 the organization each query names.
 
 **Docker Compose, Coolify, Dokploy and k3s** set it up: [`deploy/compose/clickhouse-reader.xml`](../deploy/compose/clickhouse-reader.xml)
-is mounted into ClickHouse's `users.d` and creates `adnek_reader` with the password `ADNEK_DB_READER_PASSWORD` (falls
+is mounted into ClickHouse's `users.d` and creates `adnek_reader` with the password `ADNEK_DB_READER_PASSWORD` (required
+with the prod override and on Dokploy, so a leaked read URL gives no write access; the plain `docker-compose.yml` falls
 back to `ADNEK_DB_PASSWORD`; Coolify generates `SERVICE_HEX_64_READER`; on k3s it is the key `clickhouse-reader-password`
 of the Secret `adnek-db`, with the file in the ConfigMap `clickhouse-reader`, see [k3s › Secrets](install/k3s.md#4-secrets)). Existing compose installs pick it up with
 `docker compose up -d`; ClickHouse restarts with the new mount. Existing k3s installs add the Secret key and the

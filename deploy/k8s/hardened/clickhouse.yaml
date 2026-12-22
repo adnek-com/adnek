@@ -5,6 +5,7 @@
 #
 # Before applying, create the Secret "clickhouse-credentials" (e.g. as a SealedSecret) with the keys
 #   password               password of the user adnek  -> ADNEK_CLICKHOUSE_URL=clickhouse://adnek:<password>@clickhouse:9000/adnek
+#   reader-password        password of the read-only user adnek_reader (required, even if you do not use that user)
 #   s3-access-key-id       access key of the backup bucket
 #   s3-secret-access-key   its secret
 # and replace https://s3.example.com/my-bucket/adnek-ch/ (every place in this file) with your bucket's URL. Not verified
@@ -13,7 +14,7 @@
 # for the analytics queries with its row policies (ADNEK_CLICKHOUSE_READ_URL, docs/configuration.md "Read-only ClickHouse user"
 # and "Row policies"; then set ADNEK_CLICKHOUSE_REQUIRE_ROW_POLICIES=true for adnek):
 #   kubectl create configmap clickhouse-reader --from-file=adnek-reader.xml=deploy/compose/clickhouse-reader.xml
-# plus the key reader-password in the Secret above. After an update of that file, update adnek first, then replace the
+# (its password is the key reader-password in the Secret above). After an update of that file, update adnek first, then replace the
 # ConfigMap (kubectl create configmap ... --dry-run=client -o yaml | kubectl apply -f -) and restart the pod
 # (kubectl rollout restart statefulset/clickhouse): a subPath mount does not follow ConfigMap changes.
 #   kubectl -n adnek apply -f clickhouse.yaml
@@ -95,7 +96,7 @@ spec:
         seccompProfile: { type: RuntimeDefault }
       containers:
         - name: clickhouse
-          image: clickhouse/clickhouse-server:25.8
+          image: clickhouse/clickhouse-server:25.8@sha256:0152dd511befe6a2c2ef53e930726179669b08116da78500b37c51c96ff5ee77
           env:
             - { name: CLICKHOUSE_DB, value: adnek }
             - { name: CLICKHOUSE_USER, value: adnek }
@@ -103,7 +104,8 @@ spec:
             - { name: CLICKHOUSE_DO_NOT_CHOWN, value: "1" }   # the entrypoint must not chown as non-root
             - { name: S3_ACCESS_KEY_ID, valueFrom: { secretKeyRef: { name: clickhouse-credentials, key: s3-access-key-id } } }
             - { name: S3_SECRET_ACCESS_KEY, valueFrom: { secretKeyRef: { name: clickhouse-credentials, key: s3-secret-access-key } } }
-            - { name: ADNEK_READER_PASSWORD, valueFrom: { secretKeyRef: { name: clickhouse-credentials, key: reader-password, optional: true } } }
+            # Required, also without the read user: a missing password would leave adnek_reader passwordless.
+            - { name: ADNEK_READER_PASSWORD, valueFrom: { secretKeyRef: { name: clickhouse-credentials, key: reader-password } } }
           ports: [{ name: native, containerPort: 9000 }, { name: http, containerPort: 8123 }]
           startupProbe: { httpGet: { path: /ping, port: http }, periodSeconds: 5, failureThreshold: 60 }
           readinessProbe: { httpGet: { path: /ping, port: http }, periodSeconds: 5 }
@@ -167,7 +169,7 @@ spec:
             seccompProfile: { type: RuntimeDefault }
           containers:
             - name: backup
-              image: clickhouse/clickhouse-server:25.8
+              image: clickhouse/clickhouse-server:25.8@sha256:0152dd511befe6a2c2ef53e930726179669b08116da78500b37c51c96ff5ee77
               env:
                 - { name: CLICKHOUSE_PASSWORD, valueFrom: { secretKeyRef: { name: clickhouse-credentials, key: password } } }
               command: [sh, -euc]

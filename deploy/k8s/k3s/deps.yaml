@@ -25,7 +25,7 @@ spec:
         seccompProfile: { type: RuntimeDefault }
       containers:
         - name: postgres
-          image: postgres:17-alpine
+          image: postgres:17-alpine@sha256:84962f84a57fd2e6333de040999ad81cb6497e10bbf428579955fec06c5db325
           securityContext:
             allowPrivilegeEscalation: false
             capabilities: { drop: [ALL] }
@@ -103,15 +103,16 @@ spec:
         seccompProfile: { type: RuntimeDefault }
       containers:
         - name: clickhouse
-          image: clickhouse/clickhouse-server:25.8
+          image: clickhouse/clickhouse-server:25.8@sha256:0152dd511befe6a2c2ef53e930726179669b08116da78500b37c51c96ff5ee77
           env:
             - { name: CLICKHOUSE_DB, value: adnek }
             - { name: CLICKHOUSE_USER, value: adnek }
             - { name: CLICKHOUSE_PASSWORD, valueFrom: { secretKeyRef: { name: adnek-db, key: clickhouse-password } } }
             - { name: CLICKHOUSE_DO_NOT_CHOWN, value: "1" }   # the entrypoint must not chown as non-root
-            # Password of the read-only user adnek_reader (clickhouse-reader.xml). Both are optional so that installs from
-            # before they existed keep starting; without them adnek reads as the main user.
-            - { name: ADNEK_READER_PASSWORD, valueFrom: { secretKeyRef: { name: adnek-db, key: clickhouse-reader-password, optional: true } } }
+            # Password of the read-only user adnek_reader (clickhouse-reader.xml). Required: without it ClickHouse would
+            # create the user without a password, open to every pod. The ConfigMap stays optional (installs without
+            # the read user then read as the main user), but the key must exist: add it before applying this file.
+            - { name: ADNEK_READER_PASSWORD, valueFrom: { secretKeyRef: { name: adnek-db, key: clickhouse-reader-password } } }
           securityContext:
             allowPrivilegeEscalation: false
             capabilities: { drop: [ALL] }

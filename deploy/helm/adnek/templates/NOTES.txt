@@ -45,3 +45,11 @@ WARNING: secrets.secretKey (ADNEK_SECRET_KEY) is not set (secrets.allowMissingSe
    - links to visits and visitors stop working after every restart.
    Generate one with `openssl rand -base64 32` and keep a backup of it.
 {{- end }}
+{{- if ne (toString .Values.config.ADNEK_CLICKHOUSE_REQUIRE_ROW_POLICIES) "true" }}
+
+WARNING: config.ADNEK_CLICKHOUSE_REQUIRE_ROW_POLICIES is not "true": unless the read-only ClickHouse user with its row
+   policies is in place, every report and MCP query runs as the main ClickHouse user, and organizations are kept apart
+   only by adnek's own filters. For more than one organization set secrets.clickhouseReadURL (the user adnek_reader of
+   deploy/compose/clickhouse-reader.xml, see deploy/k8s/examples/clickhouse.yaml) and this setting to "true"
+   (docs/configuration.md "Row policies").
+{{- end }}

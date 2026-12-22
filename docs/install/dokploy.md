@@ -43,6 +43,7 @@ Generate the secrets on any machine:
 
 ```sh
 openssl rand -hex 32        # ADNEK_DB_PASSWORD (hex only: it is embedded in connection URLs)
+openssl rand -hex 32        # ADNEK_DB_READER_PASSWORD (a second, different value)
 openssl rand -base64 32     # ADNEK_SECRET_KEY
 ```
 
@@ -51,6 +52,7 @@ In the **Environment** tab enter (Dokploy writes them to the `.env` file next to
 ```sh
 ADNEK_DOMAIN=analytics.example.com
 ADNEK_DB_PASSWORD=<64 hex characters>
+ADNEK_DB_READER_PASSWORD=<64 other hex characters>
 ADNEK_SECRET_KEY=<base64 of 32 bytes>
 ADNEK_VERSION=0.0.2
 ```
@@ -59,18 +61,20 @@ ADNEK_VERSION=0.0.2
 pseudonyms ([what it is needed for](../configuration.md#without-a-secret-key)); database backups cannot restore those
 without it. Never change it or `ADNEK_DB_PASSWORD` after the first deploy (the databases keep the
 old password; for the key see [Rotating the secret key](../configuration.md#rotating-the-secret-key)).
+`ADNEK_DB_READER_PASSWORD` is the password of the read-only ClickHouse user whose [row policies](../configuration.md#row-policies)
+keep organizations apart; it can change at any redeploy (ClickHouse and adnek read it at start). An install from before
+it was required adds it and redeploys.
 
 Optional variables:
 
 | Variable | Default | Notes |
 |---|---|---|
-| `ADNEK_DB_READER_PASSWORD` | `ADNEK_DB_PASSWORD` | Password of the read-only ClickHouse user `adnek_reader` that runs the analytics queries; its [row policies](../configuration.md#row-policies) keep organizations apart in the database. Set it (`openssl rand -hex 32`) before the first deploy. |
 | `ADNEK_ADMIN_EMAIL`, `ADNEK_ADMIN_PASSWORD` | empty | First administrator without a shell or setup link: created at start while no user exists. Change the password after the first sign-in. `ADNEK_ADMIN_ORG` names the organization (default `Default`). |
 | `ADNEK_PUBLIC_IPS` | empty | The server's public IPv4/IPv6, comma separated: Settings shows them as the DNS target of tracking hosts and the check verifies them. |
 | `ADNEK_SMTP_URL`, `ADNEK_SMTP_PASSWORD`, `ADNEK_MAIL_FROM` | empty | Mail for invitations, password resets, alerts and scheduled reports: `smtp://user@host:587` or `smtps://user@host:465`. |
 | `ADNEK_STRICT_HOSTS` | `false` | `true`: 404 for every host name that is neither the admin host nor a configured tracking host. |
 | `ADNEK_GEOIP_PATH` | `/data/dbip-city-lite.mmdb` | `ADNEK_GEOIP_PATH=` (empty) runs without locations and skips the download. |
-| `ADNEK_TRUSTED_PROXIES` | private ranges | CIDRs whose `X-Forwarded-For` adnek trusts. The default (`10.0.0.0/8,172.16.0.0/12,192.168.0.0/16`) covers Traefik on the Docker networks; adnek is not reachable any other way. Add your CDN's ranges if one sits in front of Dokploy. |
+| `ADNEK_TRUSTED_PROXIES` | private ranges | CIDRs whose `X-Forwarded-For` and `X-Forwarded-Host` adnek trusts. The default (`10.0.0.0/8,172.16.0.0/12,192.168.0.0/16`) covers Traefik on the Docker networks, but also every other container on a network adnek shares (rate-limit bypass, forged audit addresses). After the first deploy narrow it to the stack's own network: `docker network inspect <network of this compose> -f '{{range .IPAM.Config}}{{.Subnet}}{{end}}'` (with **Isolated Deployments** only this stack and Traefik join it). Add your CDN's ranges if one sits in front of Dokploy. |
 | `ADNEK_LOG_LEVEL` | `info` | `debug`, `info`, `warn`, `error`. |
 
 Any other `ADNEK_*` setting ([environment reference](../configuration.md#environment-reference)) goes into the

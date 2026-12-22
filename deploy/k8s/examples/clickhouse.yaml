@@ -7,6 +7,13 @@
 #   kubectl exec -it chi-adnek-adnek-0-0-0 -- clickhouse-client -q \
 #     "CREATE DATABASE IF NOT EXISTS adnek ON CLUSTER adnek ENGINE = Replicated('/clickhouse/databases/adnek', '{shard}', '{replica}')"
 #
+# Read-only user for the analytics queries with its row policies (docs/configuration.md "Read-only ClickHouse user",
+# "Row policies"), from the same file as every other install:
+#   kubectl create configmap clickhouse-reader --from-file=adnek-reader.xml=deploy/compose/clickhouse-reader.xml
+# then in the chart: secrets.clickhouseReadURL=clickhouse://adnek_reader:<reader-password>@clickhouse-adnek:9000/adnek
+# and config.ADNEK_CLICKHOUSE_REQUIRE_ROW_POLICIES="true". The key reader-password is required even without the
+# ConfigMap, so the user can never exist without a password.
+#
 # Backups: run clickhouse-backup (https://github.com/Altinity/clickhouse-backup) to S3 as a sidecar/CronJob.
 apiVersion: v1
 kind: Secret
@@ -15,6 +22,7 @@ metadata:
 type: Opaque
 stringData:
   password: CHANGE_ME
+  reader-password: CHANGE_ME_TOO # hex only: it is part of the read URL
 ---
 apiVersion: clickhouse-keeper.altinity.com/v1
 kind: ClickHouseKeeperInstallation
@@ -42,7 +50,7 @@ spec:
             seccompProfile: { type: RuntimeDefault }
           containers:
             - name: clickhouse-keeper
-              image: clickhouse/clickhouse-keeper:25.8
+              image: clickhouse/clickhouse-keeper:25.8@sha256:86ef98ab9c41998c562806a062ef1079af07755f6bcec0a46e9caa9b7a4b4253
               securityContext:
                 allowPrivilegeEscalation: false
                 capabilities: { drop: [ALL] }
@@ -95,9 +103,10 @@ spec:
             seccompProfile: { type: RuntimeDefault }
           containers:
             - name: clickhouse
-              image: clickhouse/clickhouse-server:25.8
+              image: clickhouse/clickhouse-server:25.8@sha256:0152dd511befe6a2c2ef53e930726179669b08116da78500b37c51c96ff5ee77
               env:
                 - { name: CLICKHOUSE_DO_NOT_CHOWN, value: "1" }
+                - { name: ADNEK_READER_PASSWORD, valueFrom: { secretKeyRef: { name: clickhouse-credentials, key: reader-password } } }
               securityContext:
                 allowPrivilegeEscalation: false
                 capabilities: { drop: [ALL] }
@@ -105,11 +114,14 @@ spec:
                 # Optional small-node tuning: the ConfigMap clickhouse-config of deploy/k8s/hardened/clickhouse.yaml
                 # (caches, memory ratio, no system log tables). Skipped while that ConfigMap does not exist.
                 - { name: adnek-config, mountPath: /etc/clickhouse-server/config.d/adnek.xml, subPath: adnek.xml }
+                # The read-only user adnek_reader (header); skipped while the ConfigMap does not exist.
+                - { name: reader, mountPath: /etc/clickhouse-server/users.d/adnek-reader.xml, subPath: adnek-reader.xml }
               resources:
                 requests: { cpu: "1", memory: 4Gi }
                 limits: { memory: 8Gi }
           volumes:
             - { name: adnek-config, configMap: { name: clickhouse-config, optional: true } }
+            - { name: reader, configMap: { name: clickhouse-reader, optional: true } }
     volumeClaimTemplates:
       - name: data
         spec:

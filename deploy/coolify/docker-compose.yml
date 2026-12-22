@@ -25,7 +25,7 @@ services:
     image: ghcr.io/adnek-com/adnek:${ADNEK_VERSION:-develop}
     pull_policy: always
     restart: unless-stopped
-    stop_grace_period: 30s
+    stop_grace_period: 35s
     mem_limit: ${ADNEK_MEMORY_LIMIT:-1g}
     environment:
       - SERVICE_URL_ADNEK_8080
@@ -47,7 +47,8 @@ services:
       - ADNEK_ADMIN_PASSWORD=${SERVICE_PASSWORD_64_ADMIN}
       - ADNEK_ADMIN_ORG=${ADNEK_ADMIN_ORG:-}
       # adnek is reachable only through Coolify's proxy on the Docker networks, so the private ranges are trusted
-      # for X-Forwarded-For / X-Forwarded-Host (adnek takes the right-most untrusted hop).
+      # for X-Forwarded-For / X-Forwarded-Host (adnek takes the right-most untrusted hop). That trusts every container
+      # on a network adnek shares, too: narrow it to this stack's network (docs/install/coolify.md, "Trusted proxies").
       - ADNEK_TRUSTED_PROXIES=${ADNEK_TRUSTED_PROXIES:-10.0.0.0/8,172.16.0.0/12,192.168.0.0/16}
       # DB-IP City Lite (CC BY 4.0), downloaded into the adnek-data volume in the background and refreshed monthly;
       # ADNEK_GEOIP_PATH set to an empty value disables geo.
@@ -79,7 +80,7 @@ services:
         condition: service_healthy
 
   postgres:
-    image: postgres:17-alpine
+    image: postgres:17-alpine@sha256:84962f84a57fd2e6333de040999ad81cb6497e10bbf428579955fec06c5db325
     restart: unless-stopped
     mem_limit: ${POSTGRES_MEMORY_LIMIT:-512m}
     environment:
@@ -95,7 +96,7 @@ services:
       retries: 20
 
   clickhouse:
-    image: clickhouse/clickhouse-server:25.8
+    image: clickhouse/clickhouse-server:25.8@sha256:0152dd511befe6a2c2ef53e930726179669b08116da78500b37c51c96ff5ee77
     restart: unless-stopped
     mem_limit: ${CLICKHOUSE_MEMORY_LIMIT:-3g}
     environment:

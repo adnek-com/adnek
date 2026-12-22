@@ -83,15 +83,12 @@ func rowPolicies(ctx context.Context, cfg config.Config, read *clickhouse.DB, en
 }
 
 // mcpOptions are the MCP server's dependencies, the same for /mcp and `adnek mcp --stdio`; every report runs
-// behind the per-org query limit lim.
+// behind the per-org query limit lim. notifier and wapi come from newWrites.
 func mcpOptions(cfg config.Config, pg *postgres.DB, chread *clickhouse.DB, eng *semantic.Engine, cat *semantic.Catalog,
-	lim *querylimit.Limiter, id identity, rt mcpserver.RealtimeSource, version string, reg *sites.Registry, log *slog.Logger,
+	lim *querylimit.Limiter, id identity, rt mcpserver.RealtimeSource, version string, log *slog.Logger,
+	notifier *notify.Service, wapi http.Handler,
 ) (mcpserver.Options, error) {
 	visits, auditIDs, err := newVisitLog(cfg, eng, lim) // list_visits, get_visit, get_visitor_profile, list_recordings
-	if err != nil {
-		return mcpserver.Options{}, err
-	}
-	notifier, err := mcpNotifier(cfg, pg, chread, eng, cat, lim, id, log) // the outbound tools' REST endpoints
 	if err != nil {
 		return mcpserver.Options{}, err
 	}
@@ -99,27 +96,27 @@ func mcpOptions(cfg config.Config, pg *postgres.DB, chread *clickhouse.DB, eng *
 		Recordings: visits, Visits: visits, AuditIDs: auditIDs,
 		Sites: pg, Activity: chread, Engine: lim.Runner(eng), Catalog: cat, Auth: id.auth, Version: version,
 		Realtime: rt, Goals: pg, Segments: pg, Dimensions: pg,
-		CalcMetrics: pg, PropKeys: lim.PropKeys(eng.PropKeys),
+		CalcMetrics: pg, PropKeys: querylimit.ScopeWith(lim, eng.PropKeys),
 
-		Transitions: lim.Transitions(eng.Transitions),
-		Exception:   lim.Exception(eng.Exception),
-		ErrorGroups: lim.ErrorGroups(eng.ErrorGroups), ErrorStates: pg,
-		Funnels: pg, RunFunnel: lim.Funnel(eng.Funnel),
+		Transitions: querylimit.Org(lim, eng.Transitions),
+		Exception:   querylimit.Org(lim, eng.Exception),
+		ErrorGroups: querylimit.Org(lim, eng.ErrorGroups), ErrorStates: pg,
+		Funnels: pg, RunFunnel: querylimit.ScopeWith(lim, eng.Funnel),
 		Explore: pg, Audit: id.audit,
-		CrossSite: pg, Journeys: lim.Journeys(eng.Journeys),
-		Retention:   lim.Retention(eng.Retention),
-		Heatmap:     lim.Heatmap(eng.Heatmap),
-		Attribution: lim.Attribution(eng.Attribution), ChannelRules: pg,
-		Paths: lim.Paths(eng.Paths), Experiments: lim.Experiments(eng.Experiments),
-		Bots: lim.Bots(eng.Bots), AITraffic: lim.AITraffic(eng.AITraffic),
-		Forms: lim.Forms(eng.Forms), Media: lim.Media(eng.Media),
+		CrossSite: pg, Journeys: querylimit.Org(lim, eng.Journeys),
+		Retention:   querylimit.Scope(lim, eng.Retention),
+		Heatmap:     querylimit.Org(lim, eng.Heatmap),
+		Attribution: querylimit.Org(lim, eng.Attribution), ChannelRules: pg,
+		Paths: querylimit.Scope(lim, eng.Paths), Experiments: querylimit.Scope(lim, eng.Experiments),
+		Bots: querylimit.Org(lim, eng.Bots), AITraffic: querylimit.Org(lim, eng.AITraffic),
+		Forms: querylimit.Org(lim, eng.Forms), Media: querylimit.Org(lim, eng.Media),
 		Dashboards: pg, Notify: pg,
-		Orders: lim.Orders(eng.Orders), Subscriptions: lim.Subscriptions(eng.Subscriptions),
+		Orders: querylimit.Org(lim, eng.Orders), Subscriptions: querylimit.Org(lim, eng.Subscriptions),
 		State: pg, Drops: dropCounts(cfg), BaseURL: cfg.BaseURL, // state and tracking tools
 		SiteParallel:  cfg.QueryConcurrencyPerOrg, // get_org_state, get_digest: no more sites at once than the org's query slots
 		MaxQueryBytes: cfg.MCPMaxBytesPerQuery, QueryTimeout: cfg.MCPQueryTimeout,
 		// write tools (MCP concept §4.2, §6.7): the internal API they dispatch into, client_ref, approvals
-		API: writeAPI(cfg, pg, eng, cat, lim, id, reg, log, version, notifier), Writes: pg, Approvals: pg, ConfirmKey: confirmKey(cfg),
+		API: wapi, Writes: pg, Approvals: pg, ConfirmKey: confirmKey(cfg),
 		Embed: embedAuth(cfg, pg, id.svc, log), // /mcp/embed
 		// export_report's PDF: the report of POST /sites/{id}/report.pdf (the tool runs it with the caller's restrictions)
 		Reports:    notifier,
@@ -168,7 +165,11 @@ func RunMCPStdio(ctx context.Context, cfg config.Config, version, token string) 
 	if err != nil {
 		return err
 	}
-	o, err := mcpOptions(cfg, pg, ch, eng, cat, lim, id, semantic.NewRealtimeCache(lim.Realtime(eng.Realtime), 4*time.Second), version, reg, log)
+	notifier, wapi, err := newWrites(cfg, pg, ch, eng, cat, lim, id, reg, log, version)
+	if err != nil {
+		return err
+	}
+	o, err := mcpOptions(cfg, pg, ch, eng, cat, lim, id, semantic.NewRealtimeCache(querylimit.Org(lim, eng.Realtime), 4*time.Second), version, log, notifier, wapi)
 	if err != nil {
 		return err
 	}
@@ -190,34 +191,35 @@ func writeAPI(cfg config.Config, pg *postgres.DB, eng *semantic.Engine, cat *sem
 		Goals: pg, GoalsChanged: eng.ForgetGoals, Segments: pg, CustomReports: pg, ResourceOrgs: pg,
 		SiteWriter: pg, SitesChanged: refreshSites(reg, log), Privacy: pg, CrossSite: pg,
 		Dashboards: pg, Funnels: pg, CalcMetrics: pg, CalcChanged: eng.ForgetCalculatedMetrics, Tracking: pg, SiteKeys: pg,
-		Exception: lim.Exception(eng.Exception), ErrorStates: pg, AuditLog: pg,
+		Exception: querylimit.Org(lim, eng.Exception), ErrorStates: pg, AuditLog: pg,
 		Notify: notifier, // alerts, scheduled reports, webhooks and their tests (outbound.go)
 	})
 	return mux
 }
 
-// mcpNotifier is the notifications service of the MCP write tools' internal API (the api role has its own, same wiring):
-// without it every alert, report and webhook tool would answer "notifications are not available".
-func mcpNotifier(cfg config.Config, pg *postgres.DB, chread *clickhouse.DB, eng *semantic.Engine, cat *semantic.Catalog,
-	lim *querylimit.Limiter, id identity, log *slog.Logger,
-) (*notify.Service, error) {
+// newWrites builds, once per process, the notifications service (alerts, reports, webhooks; without it every such MCP
+// tool would answer "notifications are not available") and the internal write API on top of it. The api role's
+// REST handlers, the MCP tools and the replanner share both.
+func newWrites(cfg config.Config, pg *postgres.DB, chread *clickhouse.DB, eng *semantic.Engine, cat *semantic.Catalog,
+	lim *querylimit.Limiter, id identity, reg *sites.Registry, log *slog.Logger, version string,
+) (*notify.Service, http.Handler, error) {
 	n, err := newNotifier(cfg, pg, lim.Runner(eng), chread.Activity, cat, id.mail, log)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	n.ErrorGroups = lim.ErrorGroups(eng.ErrorGroups)
-	return n, nil
+	n.ErrorGroups = querylimit.Org(lim, eng.ErrorGroups) // new_error_group alerts, error_group webhooks
+	return n, writeAPI(cfg, pg, eng, cat, lim, id, reg, log, version, n), nil
 }
 
 // replanner plans approved MCP changes again when a person approves them (api.Options.Replan): the stores and the
-// internal API the write tools plan with. The api role needs it whether or not this process serves /mcp.
-func replanner(cfg config.Config, pg *postgres.DB, eng *semantic.Engine, cat *semantic.Catalog, lim *querylimit.Limiter, id identity,
-	reg *sites.Registry, log *slog.Logger, version string, notifier *notify.Service,
+// internal API wapi (newWrites) the write tools plan with. The api role needs it whether or not this process serves /mcp.
+func replanner(cfg config.Config, pg *postgres.DB, eng *semantic.Engine, cat *semantic.Catalog, lim *querylimit.Limiter,
+	wapi http.Handler,
 ) func(context.Context, authz.Principal, approval.Change) (approval.Change, error) {
 	return mcpserver.Replanner(mcpserver.Options{
 		Sites: pg, Catalog: cat, Goals: pg, Segments: pg, Dimensions: pg, CalcMetrics: pg, Funnels: pg, Explore: pg,
-		Dashboards: pg, State: pg, Exception: lim.Exception(eng.Exception), BaseURL: cfg.BaseURL,
-		API: writeAPI(cfg, pg, eng, cat, lim, id, reg, log, version, notifier),
+		Dashboards: pg, State: pg, Exception: querylimit.Org(lim, eng.Exception), BaseURL: cfg.BaseURL,
+		API: wapi,
 	})
 }
 
@@ -259,6 +261,18 @@ func embedKey(cfg config.Config) []byte {
 		return nil
 	}
 	return deriveEmbedKey(key)
+}
+
+// instanceProbeKey signs the tracking host check's /healthz request (auth.InstanceProbe), the same on every replica;
+// nil without ADNEK_SECRET_KEY, and /healthz then names the instance to every request.
+func instanceProbeKey(cfg config.Config) []byte {
+	key, err := cfg.Key()
+	if err != nil || key == nil {
+		return nil
+	}
+	m := hmac.New(sha256.New, key)
+	m.Write([]byte("adnek instance probe key v1"))
+	return m.Sum(nil)
 }
 
 func deriveEmbedKey(key []byte) []byte {

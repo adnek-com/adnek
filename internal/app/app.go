@@ -163,7 +163,7 @@ func Run(ctx context.Context, cfg config.Config, version string) error {
 			return fmt.Errorf("load sites: %w", err)
 		}
 	}
-	srv.SetInstanceID(cfg.InstanceID())
+	srv.SetInstanceID(cfg.InstanceID(), instanceProbeKey(cfg))
 	hosts := httpserver.HostPolicy{Admin: cfg.AdminHostnames(), Strict: cfg.StrictHosts, Trusted: cfg.TrustedProxies,
 		Collector: cfg.HasRole(config.RoleCollector)}
 	var knownHost func(context.Context, string) bool
@@ -222,15 +222,16 @@ func Run(ctx context.Context, cfg config.Config, version string) error {
 		if err != nil {
 			return err
 		}
+		var inproc []nats.Option
 		if url == "" {
 			embedded, shutdown, err := queue.StartEmbedded(cfg.NATSDataDir, log)
 			if err != nil {
 				return err
 			}
 			defer shutdown()
-			url = embedded
+			inproc = append(inproc, embedded)
 		}
-		nc, js, err := queue.Connect(url, log)
+		nc, js, err := queue.Connect(url, log, inproc...)
 		if err != nil {
 			return err
 		}
@@ -353,7 +354,11 @@ func Run(ctx context.Context, cfg config.Config, version string) error {
 		}
 		auditJob = id.job
 		// One realtime snapshot per site per 4 s, shared by REST, /live streams (5 s ticks) and MCP.
-		rt := semantic.NewRealtimeCache(lim.Realtime(eng.Realtime), 4*time.Second)
+		rt := semantic.NewRealtimeCache(querylimit.Org(lim, eng.Realtime), 4*time.Second)
+		notifier, wapi, err := newWrites(cfg, pg, chread, eng, cat, lim, id, reg, log, version) // mcp.go
+		if err != nil {
+			return err
+		}
 		if cfg.HasRole(config.RoleAPI) {
 			visits, auditIDs, err := newVisitLog(cfg, eng, lim)
 			if err != nil {
@@ -363,11 +368,6 @@ func Run(ctx context.Context, cfg config.Config, version string) error {
 			if err != nil {
 				return err
 			}
-			notifier, err := newNotifier(cfg, pg, runner, chread.Activity, cat, id.mail, log)
-			if err != nil {
-				return err
-			}
-			notifier.ErrorGroups = lim.ErrorGroups(eng.ErrorGroups) // new_error_group alerts, error_group webhooks
 			notifyJob = &notify.Job{Svc: notifier}
 			exportSvc, err := newExportService(cfg, pg) // data export settings (export.go)
 			if err != nil {
@@ -380,33 +380,33 @@ func Run(ctx context.Context, cfg config.Config, version string) error {
 				Sites: pg, Activity: chread, Names: pg, Engine: runner, PublicEngine: public, Catalog: cat, Version: version,
 				Auth: id.auth, IAM: id.svc, Audit: id.audit, Mail: id.mail, BaseURL: cfg.BaseURL,
 				Realtime: rt, Shutdown: ctx.Done(), Goals: pg, GoalsChanged: eng.ForgetGoals,
-				CalcMetrics: pg, CalcChanged: eng.ForgetCalculatedMetrics, PropKeys: lim.PropKeys(eng.PropKeys),
+				CalcMetrics: pg, CalcChanged: eng.ForgetCalculatedMetrics, PropKeys: querylimit.ScopeWith(lim, eng.PropKeys),
 
 				Privacy: pg, SiteKeys: pg, StoreEndpoints: pg, Tracking: pg, Drops: dropCounts(cfg), UserIDKey: hasUserIDKey(cfg),
 				SiteWriter: pg, SiteEvents: eraser, SitesChanged: refreshSites(reg, log),
 				OAuthGrants: pg, AuditLog: pg, Segments: pg,
-				Transitions: lim.Transitions(eng.Transitions),
-				Funnels:     pg, RunFunnel: lim.Funnel(eng.Funnel), RunFunnels: lim.FunnelBatch(eng.FunnelBatch),
-				Orders: lim.Orders(eng.Orders), Subscriptions: lim.Subscriptions(eng.Subscriptions), Exception: lim.Exception(eng.Exception),
-				ErrorGroups: lim.ErrorGroups(eng.ErrorGroups), ErrorStates: pg,
-				Forms: lim.Forms(eng.Forms), Media: lim.Media(eng.Media),
+				Transitions: querylimit.Org(lim, eng.Transitions),
+				Funnels:     pg, RunFunnel: querylimit.ScopeWith(lim, eng.Funnel), RunFunnels: querylimit.ScopeWith(lim, eng.FunnelBatch),
+				Orders: querylimit.Org(lim, eng.Orders), Subscriptions: querylimit.Org(lim, eng.Subscriptions), Exception: querylimit.Org(lim, eng.Exception),
+				ErrorGroups: querylimit.Org(lim, eng.ErrorGroups), ErrorStates: pg,
+				Forms: querylimit.Org(lim, eng.Forms), Media: querylimit.Org(lim, eng.Media),
 				Orgs: pg, AllowOrgCreate: cfg.AllowOrgCreate, ResourceOrgs: pg,
-				AdminHosts: hosts.Admin, InstanceID: cfg.InstanceID(), PublicIPs: cfg.PublicIPs,
+				AdminHosts: hosts.Admin, InstanceID: cfg.InstanceID(), InstanceProbeKey: instanceProbeKey(cfg), PublicIPs: cfg.PublicIPs,
 				Dashboards: pg,
 				GDPR:       gdpr, VisitDeleter: eraser,
 				CustomReports: pg,
 				Preferences:   pg,
 				SSO:           id.sso,
-				CrossSite:     pg, Journeys: lim.Journeys(eng.Journeys),
-				RawEvents: lim.RawEvents(eng.RawEvents), Export: exportSvc,
-				Retention:   lim.Retention(eng.Retention),
-				Heatmap:     lim.Heatmap(eng.Heatmap),
-				Experiments: lim.Experiments(eng.Experiments), Paths: lim.Paths(eng.Paths),
-				Attribution: lim.Attribution(eng.Attribution), ChannelRules: pg, ChannelRulesChanged: eng.ForgetChannelRules,
-				Bots: lim.Bots(eng.Bots), AITraffic: lim.AITraffic(eng.AITraffic),
+				CrossSite:     pg, Journeys: querylimit.Org(lim, eng.Journeys),
+				RawEvents: querylimit.Org(lim, eng.RawEvents), Export: exportSvc,
+				Retention:   querylimit.Scope(lim, eng.Retention),
+				Heatmap:     querylimit.Org(lim, eng.Heatmap),
+				Experiments: querylimit.Scope(lim, eng.Experiments), Paths: querylimit.Scope(lim, eng.Paths),
+				Attribution: querylimit.Org(lim, eng.Attribution), ChannelRules: pg, ChannelRulesChanged: eng.ForgetChannelRules,
+				Bots: querylimit.Org(lim, eng.Bots), AITraffic: querylimit.Org(lim, eng.AITraffic),
 				Approvals: pg, Requesters: requesters{iam: id.svc, oauth: id.oauth}, // approvals.go
 				EmbedProfiles: pg, EmbedKey: embedKey(cfg), // embed profiles and tokens (mcp.go)
-				Replan:            replanner(cfg, pg, eng, cat, lim, id, reg, log, version, notifier),
+				Replan:            replanner(cfg, pg, eng, cat, lim, wapi),
 				LegacyServerProps: legacyServerProps(pg, chread),
 			})
 			if err := id.bootstrap(authz.System(ctx), cfg, log); err != nil {
@@ -430,7 +430,7 @@ func Run(ctx context.Context, cfg config.Config, version string) error {
 			oauthSrv = id.oauth
 		}
 		if cfg.HasRole(config.RoleMCP) {
-			o, err := mcpOptions(cfg, pg, chread, eng, cat, lim, id, rt, version, reg, log) // mcp.go
+			o, err := mcpOptions(cfg, pg, chread, eng, cat, lim, id, rt, version, log, notifier, wapi) // mcp.go
 			if err != nil {
 				return err
 			}

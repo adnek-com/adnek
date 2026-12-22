@@ -18,7 +18,9 @@ import (
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/prometheus/client_golang/prometheus/promauto"
 
+	"github.com/adnek-com/adnek/internal/clip"
 	"github.com/adnek-com/adnek/internal/event"
+	"github.com/adnek-com/adnek/internal/safe"
 )
 
 // Stream layout: one stream, one subject per site (adnek.events.<siteID>).
@@ -30,6 +32,9 @@ const (
 const (
 	ackWait        = 60 * time.Second
 	handlerTimeout = ackWait - 10*time.Second
+	// finalSettle bounds the wait for the last commit on shutdown; the Helm chart's terminationGracePeriodSeconds
+	// formula includes it.
+	finalSettle = 10 * time.Second
 )
 
 // fetchMaxBytes bounds a fetched batch by size as well as by count: session recording parts are large, and a full
@@ -39,36 +44,39 @@ var fetchMaxBytes = 32 << 20
 // maxDeliver is how often a message may fail in batches before it is handled alone (see Consume).
 var maxDeliver uint64 = 5
 
+// aloneMax is how many suspects one fetch handles alone at most; the rest are nak'ed with backoff (see Consume).
+var aloneMax = 10
+
 var poisonTotal = promauto.NewCounter(prometheus.CounterOpts{
 	Name: "adnek_queue_poison_total",
 	Help: "Poison messages moved to the dead-letter stream: they failed alone, repeatedly, while other batches succeeded.",
 })
 
-// StartEmbedded runs an in-process NATS server with JetStream (file store in dataDir),
-// listening on a random port on 127.0.0.1 only. shutdown stops it and waits until it is down.
+// StartEmbedded runs an in-process NATS server with JetStream (file store in dataDir). It opens no network port:
+// connect is the option for Connect that dials it in-process, so no other process can read or publish events.
+// shutdown stops it and waits until it is down.
 // The streams' own limits (see MaxBytes, sized from the free disk space) bound the store, so the server's
 // reservation check is off: by default it grants 75% of the free space, which a backlog on disk shrinks at the
 // next start below the limits of the existing streams, and updating them then fails.
-func StartEmbedded(dataDir string, log *slog.Logger) (clientURL string, shutdown func(), err error) {
+func StartEmbedded(dataDir string, log *slog.Logger) (connect nats.Option, shutdown func(), err error) {
 	s, err := server.NewServer(&server.Options{
 		ServerName:        "adnek-embedded",
-		Host:              "127.0.0.1",
-		Port:              server.RANDOM_PORT,
+		DontListen:        true,
 		JetStream:         true,
 		JetStreamMaxStore: math.MaxInt64,
 		StoreDir:          dataDir,
 		NoSigs:            true,
 	})
 	if err != nil {
-		return "", nil, fmt.Errorf("create embedded nats: %w", err)
+		return nil, nil, fmt.Errorf("create embedded nats: %w", err)
 	}
 	s.SetLoggerV2(natsLogger{log}, false, false, false)
 	go s.Start()
 	if !s.ReadyForConnections(10 * time.Second) {
 		s.Shutdown()
-		return "", nil, errors.New("embedded nats not ready within 10s")
+		return nil, nil, errors.New("embedded nats not ready within 10s")
 	}
-	return s.ClientURL(), func() { s.Shutdown(); s.WaitForShutdown() }, nil
+	return nats.InProcessServer(s), func() { s.Shutdown(); s.WaitForShutdown() }, nil
 }
 
 // natsLogger adapts slog to the nats-server logger. Notices (startup banner) go to debug.
@@ -81,15 +89,16 @@ func (n natsLogger) Errorf(f string, v ...any)  { n.l.Error("nats: " + fmt.Sprin
 func (n natsLogger) Debugf(string, ...any)      {}
 func (n natsLogger) Tracef(string, ...any)      {}
 
-// Connect dials NATS, reconnecting forever after the initial connection, and returns a JetStream context.
-func Connect(url string, log *slog.Logger) (*nats.Conn, jetstream.JetStream, error) {
-	nc, err := nats.Connect(url,
+// Connect dials NATS at url (or the embedded server, with the option StartEmbedded returns), reconnecting forever
+// after the initial connection, and returns a JetStream context.
+func Connect(url string, log *slog.Logger, opts ...nats.Option) (*nats.Conn, jetstream.JetStream, error) {
+	nc, err := nats.Connect(url, append([]nats.Option{
 		nats.Name("adnek"),
 		nats.MaxReconnects(-1),
 		nats.DisconnectErrHandler(func(_ *nats.Conn, err error) { log.Warn("nats disconnected", "err", err) }),
 		nats.ReconnectHandler(func(*nats.Conn) { log.Info("nats reconnected") }),
 		nats.ErrorHandler(func(_ *nats.Conn, _ *nats.Subscription, err error) { log.Error("nats async error", "err", err) }),
-	)
+	}, opts...)...)
 	if err != nil {
 		return nil, nil, fmt.Errorf("connect nats: %w", err)
 	}
@@ -264,12 +273,15 @@ type inflight struct {
 
 // Consume pulls batches from a durable consumer and passes them to h until ctx is done (then returns nil).
 // A successful batch is acked; a failed one is nak'ed with exponential backoff; undecodable messages are terminated.
-// A message delivered more than maxDeliver times is handled alone (synchronously), so it no longer drags the events
-// batched with it. One that keeps failing alone while the commits around it succeed (aloneTries times, minutes apart
-// by the backoff) is a poison message: it moves to the dead-letter stream (deadLetter, adnek_queue_poison_total) and
+// A message delivered more than maxDeliver times is a suspect. After an outage most suspects are fine, so while
+// commits succeed the suspects of a fetch are first tried together; only a failing group is split, and at most
+// aloneMax suspects per fetch are handled alone (synchronously), so one no longer drags the events batched with it.
+// While commits fail, one suspect is tried and the rest are nak'ed. One that keeps failing alone while the commits
+// around it succeed (more than aloneTries times, minutes apart by the backoff) is a poison message: it moves to the dead-letter stream (deadLetter, adnek_queue_poison_total) and
 // is replayed at the next start of a worker (ReplayDeadLetters), so an event that only met intermittent errors is
 // never lost. While commits fail (outage) it is nak'ed like any other.
-// The in-flight batch is finished on shutdown (bounded by the ack wait) so it is not needlessly redelivered.
+// A panic in h or a commit fails its batch like an error (safe.Call), so a poison message cannot crash the worker.
+// The in-flight batch is finished on shutdown (at most finalSettle) so it is not needlessly redelivered.
 // Fetching and handling batch N+1 overlaps the commit of batch N (MaxAckPending holds two batches).
 func Consume(ctx context.Context, js jetstream.JetStream, durable string, batchSize int, maxWait time.Duration, h Handler, log *slog.Logger) error {
 	if batchSize <= 0 || maxWait <= 0 {
@@ -302,12 +314,8 @@ func Consume(ctx context.Context, js jetstream.JetStream, durable string, batchS
 		}
 	}
 	healthy := false // the last commit succeeded
-	// settle waits for p's commit (nil: nothing in flight) and acks or naks its messages.
-	settle := func(p *inflight) {
-		if p == nil {
-			return
-		}
-		err := <-p.done
+	// finish acks or naks p's messages after its commit returned err.
+	finish := func(p *inflight, err error) {
 		healthy = err == nil
 		if err != nil {
 			fail(p.msgs, err)
@@ -319,7 +327,14 @@ func Consume(ctx context.Context, js jetstream.JetStream, durable string, batchS
 			}
 		}
 	}
+	// settle waits for p's commit (nil: nothing in flight) and finishes it.
+	settle := func(p *inflight) {
+		if p != nil {
+			finish(p, <-p.done)
+		}
+	}
 	var prev *inflight
+	failedAlone := map[uint64]uint64{} // stream sequence -> times the suspect failed alone (counts are per process)
 	for ctx.Err() == nil {
 		if cons == nil {
 			if cons, err = newConsumer(); err != nil {
@@ -372,20 +387,44 @@ func Consume(ctx context.Context, js jetstream.JetStream, durable string, batchS
 		if len(suspects) > 0 {
 			settle(prev) // the previous commit's result tells an outage from a poison message
 			prev = nil
-			for i, m := range suspects {
-				hctx, hcancel := context.WithTimeout(context.WithoutCancel(ctx), handlerTimeout)
-				commit, err := h(hctx, suspectEv[i:i+1])
-				if err == nil {
-					err = commit(hctx)
+			// ok: commits succeed, so more than one suspect may run; split: the group failed, so run them alone.
+			ok, split := healthy, false
+			for tried := 0; len(suspects) > 0; tried++ {
+				if ctx.Err() != nil || tried >= aloneMax || tried > 0 && !ok {
+					for _, m := range suspects {
+						_ = m.NakWithDelay(retryDelay(m))
+					}
+					break
 				}
-				hcancel()
+				if ok && !split && len(suspects) > 1 {
+					if run(ctx, h, suspectEv) == nil {
+						healthy = true
+						for _, m := range suspects {
+							_ = m.Ack()
+						}
+						break
+					}
+					split = true
+				}
+				m, r := suspects[0], suspectEv[0]
+				suspects, suspectEv = suspects[1:], suspectEv[1:]
+				err := run(ctx, h, []event.Raw{r})
+				seq := streamSeq(m)
+				if err != nil {
+					if len(failedAlone) >= 10000 { // ponytail: forget all counts rather than track handled messages
+						clear(failedAlone)
+					}
+					failedAlone[seq]++
+				}
 				switch {
 				case err == nil:
-					healthy = true
+					delete(failedAlone, seq)
+					healthy, ok = true, true
 					_ = m.Ack()
-				case healthy && deliveries(m) > maxDeliver+aloneTries:
+				case healthy && failedAlone[seq] > aloneTries:
+					delete(failedAlone, seq)
 					log.Error("moving poison message to the dead letters: it fails alone while other batches succeed",
-						"consumer", durable, "subject", m.Subject(), "event_id", suspectEv[i].EventID, "err", err)
+						"consumer", durable, "subject", m.Subject(), "event_id", r.EventID, "err", err)
 					if derr := deadLetter(ctx, js, m, err); derr != nil {
 						fail([]jetstream.Msg{m}, fmt.Errorf("%w (dead letter: %w)", err, derr))
 						continue
@@ -393,6 +432,7 @@ func Consume(ctx context.Context, js jetstream.JetStream, durable string, batchS
 					poisonTotal.Inc()
 					_ = m.Term()
 				default:
+					ok = false
 					fail([]jetstream.Msg{m}, err)
 				}
 			}
@@ -407,7 +447,8 @@ func Consume(ctx context.Context, js jetstream.JetStream, durable string, batchS
 		// Finish well inside the ack wait so a slow but successful batch is not redelivered meanwhile:
 		// one deadline per batch from its fetch, covering the wait for the previous commit and its own.
 		hctx, hcancel := context.WithTimeout(context.WithoutCancel(ctx), handlerTimeout)
-		commit, err := h(hctx, evs)
+		var commit func(context.Context) error
+		err = safe.Call(func() (err error) { commit, err = h(hctx, evs); return err })
 		settle(prev) // one commit at a time, in order
 		prev = nil
 		if err != nil {
@@ -419,11 +460,33 @@ func Consume(ctx context.Context, js jetstream.JetStream, durable string, batchS
 		prev = &inflight{msgs: msgs, done: make(chan error, 1)}
 		go func(done chan<- error) {
 			defer hcancel()
-			done <- commit(hctx)
+			done <- safe.Call(func() error { return commit(hctx) })
 		}(prev.done)
 	}
-	settle(prev) // finish the in-flight commit on shutdown so it is not needlessly redelivered
+	// Finish the in-flight commit on shutdown so it is not needlessly redelivered, but only within the shutdown
+	// budget: a commit still running after finalSettle stays unacked, and its redelivery is deduplicated.
+	if prev != nil {
+		select {
+		case err := <-prev.done:
+			finish(prev, err)
+		case <-time.After(finalSettle):
+			log.Warn("last batch still committing at shutdown; it will be redelivered", "consumer", durable, "events", len(prev.msgs))
+		}
+	}
 	return nil
+}
+
+// run handles evs as one batch and commits it right away, within handlerTimeout. A panic is returned as an error.
+func run(ctx context.Context, h Handler, evs []event.Raw) error {
+	hctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), handlerTimeout)
+	defer cancel()
+	return safe.Call(func() error {
+		commit, err := h(hctx, evs)
+		if err != nil {
+			return err
+		}
+		return commit(hctx)
+	})
 }
 
 // retryDelay doubles per delivery attempt: 1s, 2s, 4s … capped at 1m.
@@ -454,13 +517,16 @@ func sleep(ctx context.Context, d time.Duration) {
 // Dead letters: a poison message (see Consume) moves to its own stream instead of being dropped, with the error in
 // a header. ReplayDeadLetters puts them back into the event stream; every worker start does so once, so a deploy that
 // fixes the cause (or an intermittent error that has passed) writes them after all, and a message that still fails
-// returns here. The stream keeps them deadLetterMaxAge, within a tenth of the event stream's limit (deadLetterBytes).
+// returns here. After maxReplays replays a message stays in the stream: it is no longer replayed and expires after
+// deadLetterMaxAge (or `adnek dead-letters --purge` removes it). The stream holds a tenth of the event stream's limit
+// (deadLetterBytes).
 const (
 	DeadLetterStream = "ADNEK_DEAD_LETTERS"
 	deadLetterPrefix = "adnek.dead"
 	deadLetterMaxAge = 30 * 24 * time.Hour
 	errorHeader      = "adnek-Error"
-	replayHeader     = "adnek-Replay" // set on replayed messages: ingest checks whether they were written already
+	replayHeader     = "adnek-Replay" // replays so far, set on replayed messages: ingest checks whether they were written already
+	maxReplays       = 3
 )
 
 // aloneTries is how often a suspect may fail alone while other commits succeed before it is dead-lettered.
@@ -488,64 +554,122 @@ func ensureDeadLetters(ctx context.Context, js jetstream.JetStream, replicas int
 	return nil
 }
 
-// deliveries is how often m was delivered (1 when unknown).
-func deliveries(m jetstream.Msg) uint64 {
+// streamSeq is m's sequence in the event stream (0 when unknown).
+func streamSeq(m jetstream.Msg) uint64 {
 	if md, err := m.Metadata(); err == nil {
-		return md.NumDelivered
+		return md.Sequence.Stream
 	}
-	return 1
+	return 0
 }
 
 // deadLetter stores a copy of m with its last error in the dead-letter stream.
 func deadLetter(ctx context.Context, js jetstream.JetStream, m jetstream.Msg, cause error) error {
 	msg := nats.NewMsg(deadLetterPrefix + strings.TrimPrefix(m.Subject(), SubjectPrefix))
 	msg.Data = m.Data()
-	reason := cause.Error()
-	if len(reason) > 500 {
-		reason = reason[:500]
+	msg.Header.Set(errorHeader, clip.Bytes(cause.Error(), 500))
+	if n := m.Headers().Get(replayHeader); n != "" {
+		msg.Header.Set(replayHeader, n) // counts towards maxReplays
 	}
-	msg.Header.Set(errorHeader, reason)
 	pctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 	defer cancel()
 	_, err := js.PublishMsg(pctx, msg)
 	return err
 }
 
-// ReplayDeadLetters moves every dead letter back into the event stream and returns how many it moved.
+// ReplayDeadLetters moves every dead letter replayed fewer than maxReplays times back into the event stream and
+// returns how many it moved. Workers starting at once may replay the same message: its message id (the dead
+// letter's sequence) lets the event stream drop the second copy, and a dead letter another worker already deleted
+// is skipped.
 func ReplayDeadLetters(ctx context.Context, js jetstream.JetStream) (int, error) {
+	n := 0
+	err := eachDeadLetter(ctx, js, func(s jetstream.Stream, raw *jetstream.RawStreamMsg) error {
+		replays, _ := strconv.Atoi(raw.Header.Get(replayHeader))
+		if replays >= maxReplays {
+			return nil
+		}
+		msg := nats.NewMsg(SubjectPrefix + strings.TrimPrefix(raw.Subject, deadLetterPrefix))
+		msg.Data = raw.Data
+		msg.Header.Set(replayHeader, strconv.Itoa(replays+1))
+		msg.Header.Set(nats.MsgIdHdr, "adnek-dead-"+strconv.FormatUint(raw.Sequence, 10))
+		if _, err := js.PublishMsg(ctx, msg); err != nil {
+			return fmt.Errorf("replay %d: %w", raw.Sequence, err)
+		}
+		if err := s.DeleteMsg(ctx, raw.Sequence); err != nil {
+			if errors.Is(err, jetstream.ErrMsgDeleteUnsuccessful) {
+				return nil // another worker replayed it first
+			}
+			return fmt.Errorf("delete %d: %w", raw.Sequence, err)
+		}
+		n++
+		deadLettersReplayed.Inc()
+		return nil
+	})
+	return n, err
+}
+
+// DeadLetter describes a dead-lettered message for `adnek dead-letters --show`.
+type DeadLetter struct {
+	Seq     uint64
+	Time    time.Time
+	Subject string
+	Error   string
+	Replays int // replays so far; at maxReplays it is no longer replayed
+}
+
+// ListDeadLetters returns every dead letter, oldest first.
+func ListDeadLetters(ctx context.Context, js jetstream.JetStream) ([]DeadLetter, error) {
+	var out []DeadLetter
+	err := eachDeadLetter(ctx, js, func(_ jetstream.Stream, raw *jetstream.RawStreamMsg) error {
+		replays, _ := strconv.Atoi(raw.Header.Get(replayHeader))
+		out = append(out, DeadLetter{Seq: raw.Sequence, Time: raw.Time, Subject: raw.Subject,
+			Error: raw.Header.Get(errorHeader), Replays: replays})
+		return nil
+	})
+	return out, err
+}
+
+// PurgeDeadLetters deletes every dead letter and returns how many it deleted.
+func PurgeDeadLetters(ctx context.Context, js jetstream.JetStream) (uint64, error) {
+	n, err := DeadLetters(ctx, js)
+	if err != nil || n == 0 {
+		return 0, err
+	}
 	s, err := js.Stream(ctx, DeadLetterStream)
-	if errors.Is(err, jetstream.ErrStreamNotFound) {
-		return 0, nil
+	if err == nil {
+		err = s.Purge(ctx)
 	}
 	if err != nil {
 		return 0, fmt.Errorf("dead letters: %w", err)
+	}
+	return n, nil
+}
+
+// eachDeadLetter calls fn for every message in the dead-letter stream (none when it does not exist).
+func eachDeadLetter(ctx context.Context, js jetstream.JetStream, fn func(jetstream.Stream, *jetstream.RawStreamMsg) error) error {
+	s, err := js.Stream(ctx, DeadLetterStream)
+	if errors.Is(err, jetstream.ErrStreamNotFound) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("dead letters: %w", err)
 	}
 	info, err := s.Info(ctx)
 	if err != nil {
-		return 0, fmt.Errorf("dead letters: %w", err)
+		return fmt.Errorf("dead letters: %w", err)
 	}
-	n := 0
 	for seq := info.State.FirstSeq; info.State.Msgs > 0 && seq <= info.State.LastSeq; seq++ {
 		raw, err := s.GetMsg(ctx, seq)
 		if errors.Is(err, jetstream.ErrMsgNotFound) {
 			continue
 		}
 		if err != nil {
-			return n, fmt.Errorf("dead letters: read %d: %w", seq, err)
+			return fmt.Errorf("dead letters: read %d: %w", seq, err)
 		}
-		msg := nats.NewMsg(SubjectPrefix + strings.TrimPrefix(raw.Subject, deadLetterPrefix))
-		msg.Data = raw.Data
-		msg.Header.Set(replayHeader, "1")
-		if _, err := js.PublishMsg(ctx, msg); err != nil {
-			return n, fmt.Errorf("dead letters: replay %d: %w", seq, err)
+		if err := fn(s, raw); err != nil {
+			return fmt.Errorf("dead letters: %w", err)
 		}
-		if err := s.DeleteMsg(ctx, seq); err != nil {
-			return n, fmt.Errorf("dead letters: delete %d: %w", seq, err)
-		}
-		n++
-		deadLettersReplayed.Inc()
 	}
-	return n, nil
+	return nil
 }
 
 // DeadLetters returns how many dead letters the stream holds.

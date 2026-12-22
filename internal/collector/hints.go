@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/adnek-com/adnek/internal/clip"
 	"github.com/adnek-com/adnek/internal/event"
 )
 
@@ -94,7 +95,7 @@ func unquote(v string) string {
 func headerLang(ps []payload, r *http.Request) {
 	for i := range ps {
 		if ps[i].Lang == "" {
-			ps[i].Lang = truncate(firstLanguage(r.Header.Get("Accept-Language")), maxLang)
+			ps[i].Lang = clip.Runes(firstLanguage(r.Header.Get("Accept-Language")), maxLang)
 		}
 	}
 }

@@ -13,6 +13,7 @@ import (
 
 	"github.com/adnek-com/adnek/internal/audit"
 	"github.com/adnek-com/adnek/internal/authz"
+	"github.com/adnek-com/adnek/internal/clip"
 	"github.com/adnek-com/adnek/internal/iam"
 )
 
@@ -163,7 +164,7 @@ func (s *Service) handleCallback(w http.ResponseWriter, r *http.Request) {
 	}
 	var id Identity
 	if e := q.Get("error"); e != "" {
-		err = fail("idp", errors.New(truncate(e+": "+q.Get("error_description"), 300)))
+		err = fail("idp", errors.New(clip.Bytes(e+": "+q.Get("error_description"), 300)))
 	} else {
 		id, err = s.exchange(ctx, c, st, q.Get("code"))
 	}
@@ -197,7 +198,7 @@ func (s *Service) complete(w http.ResponseWriter, r *http.Request, c Connection,
 			slog.ErrorContext(ctx, "sso sign-in", "err", err)
 		}
 		s.audit(ctx, r, audit.Event{OrgID: c.OrgID, Action: "sso.login", Outcome: audit.Failure, ActorLabel: id.Email,
-			TargetType: "sso_connection", TargetID: strconv.FormatInt(c.ID, 10), Details: map[string]any{"reason": code, "error": truncate(err.Error(), 300)}})
+			TargetType: "sso_connection", TargetID: strconv.FormatInt(c.ID, 10), Details: map[string]any{"reason": code, "error": clip.Bytes(err.Error(), 300)}})
 		http.Redirect(w, r, loginError(code), http.StatusFound)
 		return
 	}
@@ -225,13 +226,6 @@ func freshAuth(mode string, id *Identity, now time.Time) error {
 	return nil
 }
 
-func truncate(s string, n int) string {
-	if len(s) > n {
-		return s[:n]
-	}
-	return s
-}
-
 func (s *Service) finishTest(w http.ResponseWriter, r *http.Request, c Connection, id Identity, err error) {
 	q := url.Values{}
 	ev := audit.Event{OrgID: c.OrgID, Action: "sso.tested", TargetType: "sso_connection", TargetID: strconv.FormatInt(c.ID, 10),
@@ -246,8 +240,8 @@ func (s *Service) finishTest(w http.ResponseWriter, r *http.Request, c Connectio
 			code = ec.code
 		}
 		q.Set("sso_test", code)
-		q.Set("detail", truncate(err.Error(), 200))
-		ev.Outcome, ev.Details = audit.Failure, map[string]any{"reason": code, "error": truncate(err.Error(), 300)}
+		q.Set("detail", clip.Bytes(err.Error(), 200))
+		ev.Outcome, ev.Details = audit.Failure, map[string]any{"reason": code, "error": clip.Bytes(err.Error(), 300)}
 	} else {
 		role := mappedRole(c.RoleMapping, id.Groups)
 		if role == "" {

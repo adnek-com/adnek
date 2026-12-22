@@ -11,6 +11,7 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/danielgtaylor/huma/v2/humatest"
 
@@ -30,7 +31,7 @@ func newTrackingAPI(t *testing.T, probe *HostProbe) (humatest.TestAPI, *memSites
 		"analyst1": tokenUser(1, authz.RoleAnalyst)}
 	api := humatest.Wrap(t, Register(http.NewServeMux(), Options{
 		Sites: store, SiteWriter: store, Auth: auth.New(verifier, nil), BaseURL: "https://analytics.example.net",
-		AdminHosts: []string{"analytics.example.net", "adnek.example.org"}, InstanceID: "0123456789abcdef",
+		AdminHosts: []string{"analytics.example.net", "adnek.example.org"}, InstanceID: "0123456789abcdef", InstanceProbeKey: []byte("probe key"),
 		PublicIPs: []netip.Addr{netip.MustParseAddr("127.0.0.1")}, HostProbe: probe, Version: "test",
 	}))
 	return api, store
@@ -113,7 +114,7 @@ func TestCheckTrackingHost(t *testing.T) {
 		hits++
 		switch {
 		case r.URL.Path == "/healthz" && r.Host == "example.com" && instance != "redirect":
-			if instance != "" {
+			if instance != "" && auth.ValidInstanceProbe([]byte("probe key"), r.Header.Get(auth.ProbeHeader), time.Now()) { // signed by the check (EDGE-8)
 				w.Header().Set("adnek-Instance", instance)
 			}
 		case r.URL.Path == "/healthz" && instance == "redirect":

@@ -26,6 +26,7 @@ import (
 	"time"
 
 	"github.com/adnek-com/adnek/internal/auth"
+	"github.com/adnek-com/adnek/internal/clip"
 	"github.com/adnek-com/adnek/internal/event"
 	"github.com/adnek-com/adnek/internal/iam"
 	"github.com/adnek-com/adnek/internal/sites"
@@ -193,13 +194,13 @@ func exceptionFields(site sites.Site, p *payload, props map[string]string) {
 	if rel == "" && p.App != nil {
 		rel = p.App.Version // validated and cleaned in validateApp
 	}
-	if rel = truncate(rel, maxRelease); rel != "" {
+	if rel = clip.Runes(rel, maxRelease); rel != "" {
 		props[event.PropRelease] = rel
 	}
 	if env := strings.ToLower(strings.TrimSpace(p.Env)); envRe.MatchString(env) {
 		props[event.PropEnv] = env
 	}
-	if route := truncate(strings.TrimSpace(scrub(stripURLQueries(stripInvisible(p.Route, false)))), maxRoute); route != "" {
+	if route := clip.Runes(strings.TrimSpace(scrub(stripURLQueries(stripInvisible(p.Route, false)))), maxRoute); route != "" {
 		props[event.PropRoute] = route
 	}
 }

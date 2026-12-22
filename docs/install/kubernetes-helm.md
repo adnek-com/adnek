@@ -185,7 +185,10 @@ for 1 GiB, set under `all.env` or `components.<name>.env`) and give each NATS no
   `ADNEK_CLICKHOUSE_READ_URL` of `existingSecret`) runs the analytics queries as a user that can only read, within
   fixed limits; how to create it: [Read-only ClickHouse user](../configuration.md#read-only-clickhouse-user). Give it the
   [row policies](../configuration.md#row-policies) too and set `config.ADNEK_CLICKHOUSE_REQUIRE_ROW_POLICIES: "true"`,
-  so ClickHouse itself keeps each query to its organization.
+  so ClickHouse itself keeps each query to its organization. The operator example
+  [`deploy/k8s/examples/clickhouse.yaml`](../../deploy/k8s/examples/clickhouse.yaml) mounts the user from the ConfigMap
+  `clickhouse-reader`. The chart cannot create the user (it does not deploy ClickHouse), so this stays opt-in; until
+  it is on, the install notes print a warning.
 - **Pods** run as user 65532, non-root, read-only root filesystem, no capabilities, RuntimeDefault seccomp, no service
   account token.
 - **Service account.** The chart creates none; pods use the namespace's default. `serviceAccount.name` points the

@@ -21,8 +21,8 @@ services:
     # :latest is the rolling main build, never a release: do not use it in production (deploy/README.md#versioning).
     image: ghcr.io/adnek-com/adnek:${ADNEK_VERSION:-dev}
     restart: unless-stopped
-    # > ADNEK_SHUTDOWN_TIMEOUT (20s) + consumer and embedded NATS shutdown; Docker's default 10s kills mid-drain.
-    stop_grace_period: 30s
+    # >= ADNEK_SHUTDOWN_TIMEOUT (20s) + 10s for the last ingest batch + 5s; Docker's default 10s kills mid-drain.
+    stop_grace_period: 35s
     environment:
       ADNEK_ROLES: all
       ADNEK_BASE_URL: ${ADNEK_BASE_URL:-http://localhost:8080}
@@ -72,7 +72,7 @@ services:
         condition: service_healthy
 
   postgres:
-    image: postgres:17-alpine
+    image: postgres:17-alpine@sha256:84962f84a57fd2e6333de040999ad81cb6497e10bbf428579955fec06c5db325
     restart: unless-stopped
     environment:
       POSTGRES_USER: adnek
@@ -87,7 +87,7 @@ services:
       retries: 20
 
   clickhouse:
-    image: clickhouse/clickhouse-server:25.8
+    image: clickhouse/clickhouse-server:25.8@sha256:0152dd511befe6a2c2ef53e930726179669b08116da78500b37c51c96ff5ee77
     restart: unless-stopped
     environment:
       CLICKHOUSE_DB: adnek

@@ -63,7 +63,7 @@ func HTTPMiddleware(log *slog.Logger) func(http.Handler) http.Handler {
 				log.LogAttrs(r.Context(), slog.LevelDebug, "http request",
 					slog.String("method", r.Method),
 					slog.String("route", route),
-					slog.String("path", logPath(r.URL.Path)),
+					slog.String("path", logPath(r)),
 					slog.Int("code", code),
 					slog.Duration("duration", d),
 				)
@@ -77,9 +77,13 @@ func HTTPMiddleware(log *slog.Logger) func(http.Handler) http.Handler {
 // setup); logPath keeps only the prefix.
 var secretPaths = []string{"/invite", "/reset-password", "/verify-email", "/setup"}
 
-// logPath is the request path as logged: token-bearing routes are cut to their prefix. Query strings are never
-// logged.
-func logPath(p string) string {
+// logPath is the request path as logged: the {token} segment of a route (invitations, share links, store
+// endpoints) is redacted, token-bearing SPA routes are cut to their prefix. Query strings are never logged.
+func logPath(r *http.Request) string {
+	p := r.URL.Path
+	if t := r.PathValue("token"); t != "" { // set in place by ServeMux, like r.Pattern
+		return strings.Replace(p, "/"+t, "/[redacted]", 1)
+	}
 	for _, pre := range secretPaths {
 		if rest, ok := strings.CutPrefix(p, pre); ok && rest != "" && (rest[0] == '/' || rest[0] == '?') {
 			return pre + "/[redacted]"

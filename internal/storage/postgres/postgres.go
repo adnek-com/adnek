@@ -187,33 +187,12 @@ func (db *DB) CreateOrg(ctx context.Context, name string) (Org, error) {
 	return Org{ID: uint32(r.ID), Name: r.Name, CreatedAt: r.CreatedAt}, nil
 }
 
-// CreateSite creates a site in org orgID. Empty timezone means UTC, empty currency EUR.
-// Returns ErrNotFound if the org does not exist.
+// CreateSite creates a website with the default preset in org orgID through AddSite (same validation). Empty
+// timezone means UTC, empty currency EUR. Returns ErrNotFound if the org does not exist.
 func (db *DB) CreateSite(ctx context.Context, orgID uint32, name, domain, timezone, currency string) (sites.Site, error) {
-	oid, err := dbID(orgID)
-	if err != nil {
-		return sites.Site{}, err
-	}
-	if timezone == "" {
-		timezone = "UTC"
-	}
-	if _, err := time.LoadLocation(timezone); err != nil {
-		return sites.Site{}, fmt.Errorf("create site: invalid timezone %q: %w", timezone, err)
-	}
-	if currency == "" {
-		currency = "EUR"
-	}
-	if !sites.ValidCurrency(currency) {
-		return sites.Site{}, fmt.Errorf("create site: invalid currency %q (ISO 4217 code, e.g. EUR)", currency)
-	}
-	def := sites.Site{}
-	_ = def.ApplyPreset("")
-	r, err := db.q.CreateSite(ctx, pgdb.CreateSiteParams{OrgID: oid, Name: name, Domain: domain, Timezone: timezone, Currency: currency,
-		Kind: def.Kind, Features: def.FeatureList()})
-	if err != nil {
-		return sites.Site{}, fmt.Errorf("create site: %w", mapErr(err))
-	}
-	return site(r.ID, r.OrgID, r.Name, r.Domain, r.Timezone, r.Currency, r.VisitorLogEnabled, r.TrackingHost, r.TrackingHostStrict, r.Kind, r.Features, r.CrossSite, r.AllSites, r.HeatmapSample), nil
+	s := sites.Site{Name: name, Domain: domain, Timezone: timezone, Currency: currency}
+	_ = s.ApplyPreset("")
+	return db.AddSite(ctx, orgID, s)
 }
 
 // ListSites returns all sites of all orgs (for the in-memory site registry).

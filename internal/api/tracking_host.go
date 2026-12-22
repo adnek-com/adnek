@@ -16,6 +16,7 @@ import (
 
 	"github.com/danielgtaylor/huma/v2"
 
+	"github.com/adnek-com/adnek/internal/auth"
 	"github.com/adnek-com/adnek/internal/authz"
 	"github.com/adnek-com/adnek/internal/egress"
 	"github.com/adnek-com/adnek/internal/sites"
@@ -122,12 +123,12 @@ func registerTrackingHost(api huma.API, h *handlers) {
 		if h.o.HostProbe != nil {
 			probe = *h.o.HostProbe
 		}
-		return &TrackingHostCheckOutput{Body: probe.check(ctx, s, h.o.AdminHosts, h.o.PublicIPs, h.o.InstanceID)}, nil
+		return &TrackingHostCheckOutput{Body: probe.check(ctx, s, h.o.AdminHosts, h.o.PublicIPs, h.o.InstanceID, h.o.InstanceProbeKey)}, nil
 	})
 }
 
 // check runs the steps; a failed step skips the ones that need it.
-func (p HostProbe) check(ctx context.Context, s sites.Site, admin []string, publicIPs []netip.Addr, instanceID string) TrackingHostCheck {
+func (p HostProbe) check(ctx context.Context, s sites.Site, admin []string, publicIPs []netip.Addr, instanceID string, probeKey []byte) TrackingHostCheck {
 	host := s.TrackingHost
 	res := TrackingHostCheck{Host: host, Addresses: []string{}}
 	skipped := CheckStep{Message: "Not checked: the DNS step failed."}
@@ -185,13 +186,13 @@ func (p HostProbe) check(ctx context.Context, s sites.Site, admin []string, publ
 			}
 		}
 	}
-	res.TLS, res.Instance = p.fetch(ctx, host, target, instanceID)
+	res.TLS, res.Instance = p.fetch(ctx, host, target, instanceID, probeKey)
 	res.OK = res.DNS.OK && res.TLS.OK && res.Instance.OK
 	return res
 }
 
 // fetch requests https://host/healthz from addr and reports the TLS and instance steps.
-func (p HostProbe) fetch(ctx context.Context, host string, addr netip.Addr, instanceID string) (tlsStep, inst CheckStep) {
+func (p HostProbe) fetch(ctx context.Context, host string, addr netip.Addr, instanceID string, probeKey []byte) (tlsStep, inst CheckStep) {
 	port := p.Port
 	if port == "" {
 		port = "443"
@@ -215,6 +216,9 @@ func (p HostProbe) fetch(ctx context.Context, host string, addr netip.Addr, inst
 		return CheckStep{Message: err.Error()}, CheckStep{Message: "Not checked."}
 	}
 	req.Header.Set("User-Agent", "adnek tracking host check")
+	if probeKey != nil {
+		req.Header.Set(auth.ProbeHeader, auth.InstanceProbe(probeKey, time.Now()))
+	}
 	res, err := client.Do(req)
 	if err != nil {
 		var cert *tls.CertificateVerificationError

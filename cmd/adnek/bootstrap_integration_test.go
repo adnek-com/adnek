@@ -14,7 +14,8 @@ import (
 	"github.com/adnek-com/adnek/internal/authz"
 )
 
-// U-01: the bootstrap output prints the same snippet as the UI (sites.Snippet), not a bare one.
+// U-01: the bootstrap output prints the same snippet as the UI (sites.Snippet), not a bare one. The domain is
+// normalised like a site created in the UI (ARCH-5): a pasted URL becomes its host.
 func TestBootstrapSnippet(t *testing.T) {
 	ctx := t.Context()
 	pgc, err := tcpostgres.Run(ctx, "postgres:17-alpine",
@@ -33,7 +34,7 @@ func TestBootstrapSnippet(t *testing.T) {
 	t.Setenv("ADNEK_CLICKHOUSE_URL", "clickhouse://adnek@localhost:9000/adnek") // required by the config, not used here
 	t.Setenv("ADNEK_BASE_URL", "https://adnek.example.net")
 	var out bytes.Buffer
-	if err := bootstrap(authz.System(ctx), []string{"--org", "Acme", "--site", "Web", "--domain", "www.example.com"}, &out, io.Discard); err != nil {
+	if err := bootstrap(authz.System(ctx), []string{"--org", "Acme", "--site", "Web", "--domain", "https://WWW.Example.com/"}, &out, io.Discard); err != nil {
 		t.Fatal(err)
 	}
 	want := `<script defer src="https://adnek.example.net/adnek.js" data-site="1" data-domains="example.com"></script>`

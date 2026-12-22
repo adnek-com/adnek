@@ -4,6 +4,8 @@ import (
 	"context"
 	"log/slog"
 	"time"
+
+	"github.com/adnek-com/adnek/internal/safe"
 )
 
 // LockKey is the Postgres advisory lock key of the audit maintenance job ("adnekaud").
@@ -49,19 +51,11 @@ type Job struct {
 
 // Run runs once right away (inserts fail once no partition matches), then every 24 h, until ctx is done.
 func (j *Job) Run(ctx context.Context) error {
-	t := time.NewTimer(0)
-	defer t.Stop()
-	for {
-		select {
-		case <-ctx.Done():
-			return nil
-		case <-t.C:
-			if _, err := j.RunOnce(ctx); err != nil && ctx.Err() == nil {
-				j.log().Warn("audit maintenance failed", "err", err)
-			}
-			t.Reset(24 * time.Hour)
-		}
-	}
+	safe.Every(ctx, 0, 24*time.Hour, j.log(), "audit maintenance", func(ctx context.Context) error {
+		_, err := j.RunOnce(ctx)
+		return err
+	})
+	return nil
 }
 
 // RunOnce ensures partitions, truncates old IPs and purges rows past retention. ran is false when another pod

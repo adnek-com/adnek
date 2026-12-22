@@ -1,6 +1,6 @@
 # Weekly grouped update PRs: SHA-pinned GitHub Actions, Go modules, the pnpm workspace (web, tracker, e2e) and the
-# digest-pinned base images of the Dockerfile. Dependency PRs also need `make licenses` (CI checks the drift of
-# web/public/third-party-licenses.txt). Security updates are not grouped and arrive as they are published.
+# digest-pinned images of the Dockerfile and the compose files. Dependency PRs also need `make licenses` (CI checks the
+# drift of web/public/third-party-licenses.txt). Security updates are not grouped and arrive as they are published.
 version: 2
 updates:
   - package-ecosystem: github-actions
@@ -36,4 +36,19 @@ updates:
         update-types: ["version-update:semver-major"]
     groups:
       docker:
+        patterns: ["*"]
+  # The digest-pinned datastore and proxy images of the compose files (tag@sha256): new digests and patch tags arrive
+  # as a reviewed PR instead of a silent pull. Major and minor upgrades of Postgres and ClickHouse are deliberate
+  # (data format, migrations). Copy a new digest into deploy/k8s by hand (Dependabot does not read those manifests).
+  - package-ecosystem: docker-compose
+    directories: [/deploy/compose, /deploy/coolify, /deploy/dokploy]
+    schedule:
+      interval: weekly
+    ignore:
+      - dependency-name: postgres
+        update-types: ["version-update:semver-major"]
+      - dependency-name: clickhouse/clickhouse-server
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+    groups:
+      compose:
         patterns: ["*"]

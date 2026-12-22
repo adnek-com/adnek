@@ -5,7 +5,9 @@ name: Release
 #     signed keyless with cosign (GitHub OIDC). Before 1.0 only the exact version tag; from 1.0 also
 #     <major>.<minor> and <major> (final releases only). latest and develop follow the branches (publish.yml).
 #   - Helm chart oci://ghcr.io/<owner>/charts/adnek:<version>, cosign signed
-#   - standalone binaries (linux/darwin/windows, amd64/arm64, GoReleaser) with checksums.txt, cosign signed
+#   - standalone binaries (linux/darwin/windows, amd64/arm64, GoReleaser) with checksums.txt, cosign signed, and
+#     SLSA build provenance attestations
+# Only a tag on a commit of main is released, and the publishing jobs wait for the "release" environment (approve).
 #   - a GitHub release whose notes are the version's CHANGELOG.md section
 # Versioning rules: deploy/README.md#versioning.
 on:
@@ -29,6 +31,16 @@ jobs:
       stable: ${{ steps.v.outputs.stable }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # the main check below needs the history
+      # Releases are cut from main (develop is merged into main first): a v* tag on any other commit publishes nothing.
+      - name: Check that the tagged commit is on main
+        run: |
+          set -euo pipefail
+          git fetch --no-tags --quiet origin main
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" FETCH_HEAD; then
+            echo "::error::${GITHUB_REF_NAME} (${GITHUB_SHA}) is not on main"; exit 1
+          fi
       - id: v
         name: Check tag and CHANGELOG.md
         run: |
@@ -51,8 +63,18 @@ jobs:
     needs: [verify]
     uses: ./.github/workflows/ci.yml
 
-  image:
+  # Approval gate: the environment "release" holds the jobs that publish until a maintainer approves, once its
+  # required reviewers are set (Settings › Environments › release; restrict it to tags v*). Without protection rules
+  # GitHub passes it at once.
+  approve:
     needs: [verify, ci]
+    runs-on: ubuntu-latest
+    environment: release
+    steps:
+      - run: echo "release ${GITHUB_REF_NAME} approved"
+
+  image:
+    needs: [verify, approve]
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -136,11 +158,12 @@ jobs:
 
   # Standalone binaries: the server and the CLI client (`adnek login`, `adnek query`, ...) without Docker.
   binaries:
-    needs: [verify, ci]
+    needs: [verify, approve]
     runs-on: ubuntu-latest
     permissions:
       contents: read
-      id-token: write # cosign sign-blob (keyless)
+      id-token: write # cosign sign-blob (keyless), provenance attestation
+      attestations: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -167,6 +190,12 @@ jobs:
       - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
       - name: Sign checksums.txt (keyless)
         run: cosign sign-blob --yes --bundle dist/checksums.txt.sigstore.json dist/checksums.txt
+      # SLSA build provenance for every archive: gh attestation verify <archive> --repo <owner>/adnek
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: |
+            dist/*.tar.gz
+            dist/*.zip
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: binaries
@@ -236,6 +265,7 @@ jobs:
             --certificate-identity-regexp '${identity}' \\
             --certificate-oidc-issuer https://token.actions.githubusercontent.com
           sha256sum --ignore-missing -c checksums.txt
+          gh attestation verify <archive> --repo ${GITHUB_REPOSITORY}   # build provenance of a binary archive
           \`\`\`
           EOF
           } > notes.md

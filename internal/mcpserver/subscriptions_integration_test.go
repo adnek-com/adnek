@@ -19,13 +19,13 @@ func TestSubscriptionAcrossReplicas(t *testing.T) {
 	old := notifyDelay
 	notifyDelay = 50 * time.Millisecond
 	t.Cleanup(func() { notifyDelay = old })
-	url, shutdown, err := queue.StartEmbedded(t.TempDir(), slog.Default())
+	inproc, shutdown, err := queue.StartEmbedded(t.TempDir(), slog.Default())
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(shutdown)
 	replica := func() (*queue.StateChanges, string) {
-		nc, _, err := queue.Connect(url, slog.Default())
+		nc, _, err := queue.Connect("", slog.Default(), inproc)
 		if err != nil {
 			t.Fatal(err)
 		}

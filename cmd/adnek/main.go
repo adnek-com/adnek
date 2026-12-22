@@ -38,7 +38,7 @@ Usage:
   adnek version | --version
   adnek healthcheck   (GET /readyz on ADNEK_HTTP_ADDR; exit 0 when ready)
   adnek repair-sessions --from YYYY-MM-DD [--to YYYY-MM-DD]   (rebuild visit rows of closed UTC days, recompute their rollups)
-  adnek dead-letters [--replay]   (queue messages that failed alone; needs ADNEK_NATS_URL)
+  adnek dead-letters [--show] [--replay|--purge]   (queue messages that failed alone; needs ADNEK_NATS_URL)
   adnek secrets rotate   (re-seal stored secrets with ADNEK_SECRET_KEY; old ones open with ADNEK_SECRET_KEY_PREVIOUS)
   adnek geoip download [--out FILE] [--url URL]   (DB-IP City Lite, CC BY 4.0: this month's file, else last month's)
 

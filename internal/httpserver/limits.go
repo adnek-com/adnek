@@ -24,6 +24,41 @@ func (s *Server) bodyDeadline(next http.Handler) http.Handler {
 	})
 }
 
+// writeIdle is how long one write of a response may block: a client that stops reading (slow read) loses the
+// connection instead of pinning a goroutine and its buffers. It applies per write, not per response, so streams
+// (/live, /mcp) and long downloads keep running as long as the client keeps reading.
+var writeIdle = time.Minute
+
+// writeDeadline moves the connection's write deadline writeIdle ahead before every write and flush of a response,
+// and once more when the handler returns (net/http flushes the rest of the response after that).
+func writeDeadline(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		dw := &deadlineWriter{ResponseWriter: w, rc: http.NewResponseController(w)}
+		dw.extend()
+		defer dw.extend()
+		next.ServeHTTP(dw, r)
+	})
+}
+
+type deadlineWriter struct {
+	http.ResponseWriter
+	rc *http.ResponseController
+}
+
+func (d *deadlineWriter) extend() { _ = d.rc.SetWriteDeadline(time.Now().Add(writeIdle)) }
+
+func (d *deadlineWriter) Write(b []byte) (int, error) {
+	d.extend()
+	return d.ResponseWriter.Write(b)
+}
+
+func (d *deadlineWriter) Flush() {
+	d.extend()
+	_ = d.rc.Flush()
+}
+
+func (d *deadlineWriter) Unwrap() http.ResponseWriter { return d.ResponseWriter }
+
 // readyCacheTTL is how long a /readyz result is served before the checks run again.
 const readyCacheTTL = 2 * time.Second
 

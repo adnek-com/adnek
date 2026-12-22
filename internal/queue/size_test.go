@@ -46,12 +46,12 @@ func TestSizeFor(t *testing.T) {
 // and nothing is deleted.
 func TestStreamLimit(t *testing.T) {
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
-	url, shutdown, err := StartEmbedded(t.TempDir(), log)
+	inproc, shutdown, err := StartEmbedded(t.TempDir(), log)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer shutdown()
-	nc, js, err := Connect(url, log)
+	nc, js, err := Connect("", log, inproc)
 	if err != nil {
 		t.Fatal(err)
 	}

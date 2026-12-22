@@ -15,6 +15,7 @@ import (
 	"github.com/adnek-com/adnek/internal/approval"
 	"github.com/adnek-com/adnek/internal/audit"
 	"github.com/adnek-com/adnek/internal/authz"
+	"github.com/adnek-com/adnek/internal/clip"
 	"github.com/adnek-com/adnek/internal/iam"
 )
 
@@ -466,7 +467,7 @@ func (h *handlers) approveRun(ctx context.Context, p authz.Principal, a approval
 		a.Status = approval.Failed
 	}
 	a.Result, _ = json.Marshal(items)
-	if err := h.o.Approvals.FinishApproval(ctx, a.OrgID, a.ID, a.Status, a.Result, truncate(failure, 1000)); err != nil {
+	if err := h.o.Approvals.FinishApproval(ctx, a.OrgID, a.ID, a.Status, a.Result, clip.Bytes(failure, 1000)); err != nil {
 		slog.ErrorContext(ctx, "finish approval", "err", err)
 	}
 	h.auditApproval(ctx, a, "approval.granted", map[string]any{"outcome": a.Status, "error": failure})
@@ -533,19 +534,12 @@ func (h *handlers) stale(ctx context.Context, a approval.Approval, p authz.Princ
 	if err != nil {
 		return a, approvalError(ctx, err)
 	}
-	a.Error = truncate(why, 1000)
+	a.Error = clip.Bytes(why, 1000)
 	if err := h.o.Approvals.FinishApproval(ctx, a.OrgID, a.ID, approval.Stale, nil, a.Error); err != nil {
 		slog.ErrorContext(ctx, "finish approval", "err", err)
 	}
 	h.auditApproval(ctx, a, "approval.stale", map[string]any{"error": a.Error})
 	return a, problem(http.StatusConflict, "stale", "This changed since it was requested, so nothing ran ("+why+"). The requester can ask again.")
-}
-
-func truncate(s string, n int) string {
-	if len(s) > n {
-		return s[:n]
-	}
-	return s
 }
 
 func (h *handlers) auditApproval(ctx context.Context, a approval.Approval, action string, more map[string]any) {

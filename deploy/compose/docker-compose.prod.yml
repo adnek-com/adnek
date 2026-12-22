@@ -2,7 +2,7 @@
 # ClickHouse backup disk. Use it on top of docker-compose.yml (docs/install/docker-compose-vps.md):
 #
 #   cd deploy/compose
-#   cp prod.env.example .env && $EDITOR .env      # ADNEK_DOMAIN, ADNEK_DB_PASSWORD, ADNEK_SECRET_KEY, ADNEK_VERSION
+#   cp prod.env.example .env && $EDITOR .env      # ADNEK_DOMAIN, ADNEK_DB_PASSWORD, ADNEK_DB_READER_PASSWORD, ADNEK_SECRET_KEY, ADNEK_VERSION
 #   docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --wait
 #   docker compose -f docker-compose.yml -f docker-compose.prod.yml exec adnek /adnek bootstrap \
 #     --org "My Org" --site "My Site" --domain example.com
@@ -22,6 +22,8 @@ services:
       # The read user's row policies (clickhouse-reader.xml) must be in place: a lost policy stops adnek instead of
       # going unnoticed (docs/configuration.md "Row policies"). After updating these files: dc restart clickhouse.
       ADNEK_CLICKHOUSE_REQUIRE_ROW_POLICIES: ${ADNEK_CLICKHOUSE_REQUIRE_ROW_POLICIES:-true}
+      # The read user has its own password (no fallback to ADNEK_DB_PASSWORD): a leaked read URL gives no write access.
+      ADNEK_CLICKHOUSE_READ_URL: clickhouse://adnek_reader:${ADNEK_DB_READER_PASSWORD:?set ADNEK_DB_READER_PASSWORD (openssl rand -hex 32)}@clickhouse:9000/adnek
       # DB-IP City Lite (CC BY 4.0): adnek downloads it into the adnek-data volume in the background and refreshes it
       # monthly, without holding up the start. ADNEK_GEOIP_PATH= (empty) in .env disables geo.
       ADNEK_GEOIP_PATH: ${ADNEK_GEOIP_PATH-/data/dbip-city-lite.mmdb}
@@ -37,11 +39,13 @@ services:
     ports: !reset []
 
   clickhouse:
+    environment:
+      ADNEK_READER_PASSWORD: ${ADNEK_DB_READER_PASSWORD:?set ADNEK_DB_READER_PASSWORD (openssl rand -hex 32)}
     volumes:
       - ./clickhouse-backup.xml:/etc/clickhouse-server/config.d/backup.xml:ro
 
   caddy:
-    image: caddy:2-alpine
+    image: caddy:2-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
     restart: unless-stopped
     environment:
       ADNEK_DOMAIN: ${ADNEK_DOMAIN}

@@ -240,9 +240,6 @@ func TestMemoryBoundsAttribution(t *testing.T) {
 	if !strings.HasPrefix(long.Referrer, a.Referrer) {
 		t.Error("truncation must keep the prefix")
 	}
-	if got := truncate("aé", 2); got != "a" {
-		t.Errorf("truncate splits a rune: %q", got)
-	}
 	s.mu.Lock()
 	n := s.bytes
 	s.mu.Unlock()

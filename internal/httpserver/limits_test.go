@@ -77,6 +77,9 @@ func TestSlowClientsAreCut(t *testing.T) {
 // Once the body is read, the deadline is lifted: streamed responses outlive the read timeout, with and without a
 // request body, and their context is not cancelled.
 func TestStreamsOutliveReadTimeout(t *testing.T) {
+	old := writeIdle
+	writeIdle = 50 * time.Millisecond // shorter than the pauses between ticks: the deadline applies per write
+	t.Cleanup(func() { writeIdle = old })
 	s := newTestServer()
 	s.SetReadTimeout(200 * time.Millisecond)
 	stream := func(w http.ResponseWriter, r *http.Request) {
@@ -135,5 +138,41 @@ func TestReadyzCached(t *testing.T) {
 	get(t, h, "/readyz")
 	if n := calls.Load(); n != 2 {
 		t.Errorf("checks ran %d times after expiry, want 2", n)
+	}
+}
+
+// A client that stops reading a large response loses the connection after writeIdle instead of holding the
+// handler forever (EDGE-5).
+func TestSlowReaderCut(t *testing.T) {
+	old := writeIdle
+	writeIdle = 200 * time.Millisecond
+	t.Cleanup(func() { writeIdle = old })
+	s := newTestServer()
+	done := make(chan error, 1)
+	s.Mux().HandleFunc("GET /big", func(w http.ResponseWriter, _ *http.Request) {
+		chunk := make([]byte, 64<<10)
+		for range 1 << 12 { // 256 MiB, far more than the socket buffers hold
+			if _, err := w.Write(chunk); err != nil {
+				done <- err
+				return
+			}
+		}
+		done <- nil
+	})
+	c, err := net.Dial("tcp", serve(t, s))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	if _, err := io.WriteString(c, "GET /big HTTP/1.1\r\nHost: x\r\n\r\n"); err != nil {
+		t.Fatal(err)
+	}
+	select { // never read
+	case err := <-done:
+		if err == nil {
+			t.Fatal("the whole response was written to a client that reads nothing")
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("the handler is still blocked on a client that stopped reading")
 	}
 }

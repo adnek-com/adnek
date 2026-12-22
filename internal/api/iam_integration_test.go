@@ -108,9 +108,13 @@ func newHarness(t *testing.T) *harness {
 	if err != nil {
 		t.Fatal(err)
 	}
-	res, err := svc.BootstrapAdmin(ctx, iam.Bootstrap{Email: "owner@a.example", Password: pw, OrgName: "Org A", SiteName: "Site A", Domain: "a.example"})
+	// A pasted URL becomes the bare host, as for every other site (ARCH-5).
+	res, err := svc.BootstrapAdmin(ctx, iam.Bootstrap{Email: "owner@a.example", Password: pw, OrgName: "Org A", SiteName: "Site A", Domain: "https://A.example/"})
 	if err != nil {
 		t.Fatal(err)
+	}
+	if s, err := db.SitesByIDs(ctx, []uint32{res.SiteID}); err != nil || len(s) != 1 || s[0].Domain != "a.example" {
+		t.Fatalf("bootstrap site = %+v, %v; want domain a.example", s, err)
 	}
 	h := &harness{t: t, ctx: ctx, db: db, svc: svc, mail: &fakeMail{}, org: res.OrgIDs[0], site: res.SiteID}
 	h.api = humatest.Wrap(t, api.Register(http.NewServeMux(), api.Options{

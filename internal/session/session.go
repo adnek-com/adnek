@@ -14,11 +14,12 @@ import (
 	"strconv"
 	"sync"
 	"time"
-	"unicode/utf8"
 
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/prometheus/client_golang/prometheus/promauto"
 	"github.com/valkey-io/valkey-go"
+
+	"github.com/adnek-com/adnek/internal/clip"
 )
 
 var (
@@ -127,20 +128,9 @@ var attrCaps = [23]int{32, 256, 253, 256, 256, 256, 256, 256, 512, 8, 128, 128, 
 // bounded returns a with every field cut to its attrCaps limit (at a rune boundary).
 func (a Attribution) bounded() Attribution {
 	for i, f := range a.fields() {
-		*f = truncate(*f, attrCaps[i])
+		*f = clip.Bytes(*f, attrCaps[i])
 	}
 	return a
-}
-
-// truncate cuts s to at most n bytes without splitting a UTF-8 sequence.
-func truncate(s string, n int) string {
-	if len(s) <= n {
-		return s
-	}
-	for n > 0 && !utf8.RuneStart(s[n]) {
-		n--
-	}
-	return s[:n]
 }
 
 // pack encodes a as length-prefixed (uvarint) fields in one string.

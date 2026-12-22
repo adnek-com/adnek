@@ -287,6 +287,14 @@ replaced (stop, then start: the queue volume must never be used by two pods), so
 10–20 seconds. Changes to `values.yaml` are applied the same way. More in
 [Upgrading and backup](../upgrading-and-backup.md#upgrades).
 
+`deps.yaml` requires the key `clickhouse-reader-password` in the Secret `adnek-db`: without it ClickHouse would
+create the read-only user without a password. An install created before the read user existed adds the key before
+applying a newer `deps.yaml` (ClickHouse stays pending until it exists):
+
+```sh
+kubectl -n adnek patch secret adnek-db --type merge -p "{\"stringData\":{\"clickhouse-reader-password\":\"$(openssl rand -hex 24)\"}}"
+```
+
 A test instance can follow the `develop` or `main` branch instead of releases: see
 [Rolling builds](../../deploy/README.md#rolling-builds-latest-and-develop).
 
