@@ -114,19 +114,13 @@ func (s *Service) BootstrapAdmin(ctx context.Context, in Bootstrap) (BootstrapRe
 		rows.OrgName = "Default"
 	}
 	if strings.TrimSpace(in.SiteName) != "" {
-		site := sites.Site{Name: strings.TrimSpace(in.SiteName), Domain: strings.ToLower(strings.TrimSpace(in.Domain)),
-			Timezone: in.Timezone, Currency: strings.ToUpper(in.Currency)}
-		if site.Timezone == "" {
-			site.Timezone = "UTC"
-		}
-		if site.Currency == "" {
-			site.Currency = "EUR"
-		}
-		if _, err := time.LoadLocation(site.Timezone); err != nil || site.Domain == "" || !sites.ValidCurrency(site.Currency) {
-			return BootstrapResult{}, fmt.Errorf("%w: site needs a domain, an IANA timezone and an ISO 4217 currency", ErrInvalidInput)
-		}
+		// The same rules as every other site (sites.Site.Normalize): the domain becomes a bare host.
+		site := sites.Site{Name: in.SiteName, Domain: in.Domain, Timezone: in.Timezone, Currency: in.Currency}
 		if err := site.ApplyPreset(in.Preset); err != nil {
 			return BootstrapResult{}, fmt.Errorf("%w: unknown preset (blog, shop, saas or landing)", ErrInvalidInput)
+		}
+		if err := site.Normalize(); err != nil {
+			return BootstrapResult{}, fmt.Errorf("%w: %s", ErrInvalidInput, strings.TrimPrefix(err.Error(), sites.ErrInvalidSite.Error()+": "))
 		}
 		rows.Site = &site
 	}

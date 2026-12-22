@@ -263,6 +263,13 @@ func bootstrap(ctx context.Context, args []string, stdout, stderr io.Writer) err
 	if !sites.ValidCurrency(*currency) {
 		return fmt.Errorf("%w: invalid --currency %q (ISO 4217 code, e.g. EUR)", errUsage, *currency)
 	}
+	newSite := sites.Site{Name: *site, Domain: *domain, Timezone: *tz, Currency: *currency}
+	if *site != "" {
+		_ = newSite.ApplyPreset("")
+		if err := newSite.Normalize(); err != nil { // the same rules as sites created in the web UI
+			return fmt.Errorf("%w: %w", errUsage, err)
+		}
+	}
 	if *email != "" {
 		if _, err := iam.NormalizeEmail(*email); err != nil {
 			return fmt.Errorf("%w: invalid --admin-email", errUsage)
@@ -302,10 +309,14 @@ func bootstrap(ctx context.Context, args []string, stdout, stderr io.Writer) err
 		if err != nil {
 			return err
 		}
-		s, err := c.db.CreateSite(ctx, o.ID, *site, *domain, *tz, *currency)
+		c.log(ctx, audit.Event{OrgID: o.ID, Action: "org.created", TargetType: "org", TargetID: strconv.FormatUint(uint64(o.ID), 10),
+			Details: map[string]any{"name": o.Name}})
+		s, err := c.db.AddSite(ctx, o.ID, newSite)
 		if err != nil {
 			return err
 		}
+		c.log(ctx, audit.Event{OrgID: o.ID, SiteID: s.ID, Action: "site.created", TargetType: "site", TargetID: strconv.FormatUint(uint64(s.ID), 10),
+			Details: map[string]any{"name": s.Name, "domain": s.Domain}})
 		orgID, siteID, *withToken = o.ID, s.ID, true
 		fmt.Fprintln(stderr, "note: no user was created; run `adnek bootstrap --admin-email you@example.com` to sign in to the web UI with a password")
 	}
