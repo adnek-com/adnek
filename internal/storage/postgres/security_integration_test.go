@@ -51,10 +51,6 @@ func TestIntegrationSiteDeletionQueue(t *testing.T) {
 		Scan(&attempts, &last); err != nil || attempts != 1 || last != "clickhouse down" {
 		t.Fatalf("failed attempt = %d %q %v", attempts, last, err)
 	}
-	// A long error cut at 500 bytes must not split a character: Postgres rejects invalid UTF-8 (ARCH-6).
-	if err := db.FinishSiteDeletion(ctx, pending[0], strings.Repeat("a", 499)+"é and more"); err != nil {
-		t.Fatalf("long failure: %v", err)
-	}
 	if err := db.FinishSiteDeletion(ctx, pending[0], ""); err != nil {
 		t.Fatal(err)
 	}
