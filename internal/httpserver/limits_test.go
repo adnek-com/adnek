@@ -176,3 +176,36 @@ func TestSlowReaderCut(t *testing.T) {
 		t.Fatal("the handler is still blocked on a client that stopped reading")
 	}
 }
+
+// A handler that sets its own, shorter write deadline keeps it: writes do not push it out to writeIdle (EDGE-5,
+// the /live slow-reader cutoff).
+func TestHandlerWriteDeadlineKept(t *testing.T) {
+	old := writeIdle
+	writeIdle = 30 * time.Second
+	t.Cleanup(func() { writeIdle = old })
+	s := newTestServer()
+	took := make(chan time.Duration, 1)
+	s.Mux().HandleFunc("GET /live", func(w http.ResponseWriter, _ *http.Request) {
+		start := time.Now()
+		_ = http.NewResponseController(w).SetWriteDeadline(start.Add(200 * time.Millisecond))
+		chunk := make([]byte, 64<<10)
+		for time.Since(start) < 10*time.Second {
+			if _, err := w.Write(chunk); err != nil {
+				break
+			}
+		}
+		took <- time.Since(start)
+	})
+	c, err := net.Dial("tcp", serve(t, s))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	if _, err := io.WriteString(c, "GET /live HTTP/1.1\r\nHost: x\r\n\r\n"); err != nil {
+		t.Fatal(err)
+	}
+	// The client never reads: the writes block once the socket buffers are full.
+	if d := <-took; d > 3*time.Second {
+		t.Errorf("writes to a client that does not read failed after %v, want ~200ms (the handler's deadline)", d)
+	}
+}
