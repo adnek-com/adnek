@@ -217,7 +217,7 @@ func scrollDimension() Dimension {
 		Values: []string{"0-24%", "25-49%", "50-74%", "75-99%", "100%"}}
 }
 
-// visitPropDimension returns the visit-scoped custom dimension of a prop key (validated by propKeyRe, so it is safe
+// visitPropDimension returns the visit-scoped custom dimension of a prop key (validated by sites.PropKeyRe, so it is safe
 // as a SQL string literal).
 func visitPropDimension(id, key string) Dimension {
 	col := "props['" + key + "']"

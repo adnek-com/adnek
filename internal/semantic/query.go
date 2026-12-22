@@ -86,8 +86,7 @@ const (
 )
 
 var (
-	propKeyRe = regexp.MustCompile(`^[A-Za-z0-9_.-]{1,64}$`)
-	tzRe      = regexp.MustCompile(`^[A-Za-z0-9_+\-/]+$`)
+	tzRe = regexp.MustCompile(`^[A-Za-z0-9_+\-/]+$`)
 )
 
 // intervalExpr maps an interval to its bucket expression; the first %s is the time column,
@@ -722,7 +721,7 @@ func rowFilterKey(f *RowFilter) (string, error) {
 	if !ok {
 		key, ok = strings.CutPrefix(f.Dimension, visitPropsPrefix)
 	}
-	if !ok || !propKeyRe.MatchString(key) {
+	if !ok || !sites.PropKeyRe.MatchString(key) {
 		return "", fmt.Errorf("semantic: row filter on %q, which is no custom property", f.Dimension)
 	}
 	return key, nil

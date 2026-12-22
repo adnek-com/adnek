@@ -8,6 +8,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+
+	"github.com/adnek-com/adnek/internal/sites"
 )
 
 // Experiments (A/B reports, docs/tracking/README.md#experiments): a website sends the variant a visitor sees as the
@@ -169,7 +171,7 @@ func (e *Engine) Experiments(ctx context.Context, s Scope, q ExperimentsQuery) (
 	}
 	var keys []string
 	if q.Experiment != "" {
-		if !propKeyRe.MatchString(ExperimentPrefix + q.Experiment) {
+		if !sites.PropKeyRe.MatchString(ExperimentPrefix + q.Experiment) {
 			return nil, invalid("experiment must be a property name without exp_ (letters, digits, _ . -, max 60)")
 		}
 		keys = []string{ExperimentPrefix + q.Experiment}
@@ -183,7 +185,7 @@ func (e *Engine) Experiments(ctx context.Context, s Scope, q ExperimentsQuery) (
 			if err := scan(&k); err != nil {
 				return err
 			}
-			if propKeyRe.MatchString(k) {
+			if sites.PropKeyRe.MatchString(k) {
 				keys = append(keys, k)
 			}
 			return nil
