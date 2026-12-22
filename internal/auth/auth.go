@@ -171,13 +171,17 @@ func ClientIP(r *http.Request, trusted []netip.Prefix) netip.Addr {
 	return ip
 }
 
-// RequestHost is the host name the client asked for: lower case, without port and trailing dot. X-Forwarded-Host
-// (its first value) is used only when the direct peer is a trusted proxy; otherwise the Host header.
+// RequestHost is the host name the client asked for: lower case, without port and trailing dot. X-Forwarded-Host is
+// used only when the direct peer is a trusted proxy, and then its last value (the one that proxy wrote; earlier ones
+// may have come from the client through a proxy that appends or passes the header on); otherwise the Host header.
 func RequestHost(r *http.Request, trusted []netip.Prefix) string {
 	h := r.Host
-	if xfh := r.Header.Get("X-Forwarded-Host"); xfh != "" {
+	if xfh := r.Header.Values("X-Forwarded-Host"); len(xfh) > 0 {
 		if ap, err := netip.ParseAddrPort(r.RemoteAddr); err == nil && isTrusted(ap.Addr().Unmap(), trusted) {
-			h, _, _ = strings.Cut(xfh, ",")
+			last := xfh[len(xfh)-1]
+			if v := strings.TrimSpace(last[strings.LastIndex(last, ",")+1:]); v != "" {
+				h = v
+			}
 		}
 	}
 	h = strings.TrimSpace(h)

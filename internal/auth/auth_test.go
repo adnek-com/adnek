@@ -176,7 +176,9 @@ func TestRequestHost(t *testing.T) {
 	for _, tc := range []struct{ remote, host, xfh, want string }{
 		{"203.0.113.1:5000", "Analytics.Example.ORG.:443", "", "analytics.example.org"},
 		{"203.0.113.1:5000", "analytics.example.org", "admin.example.com", "analytics.example.org"}, // untrusted peer: XFH ignored
-		{"10.1.2.3:5000", "adnek:8080", "analytics.example.org, proxy.internal", "analytics.example.org"},
+		{"10.1.2.3:5000", "adnek:8080", "analytics.example.org", "analytics.example.org"},
+		// EDGE-6: the value the nearest (trusted) proxy wrote is the last; earlier ones may come from the client.
+		{"10.1.2.3:5000", "adnek:8080", "admin.example.com, analytics.example.org", "analytics.example.org"},
 		{"10.1.2.3:5000", "analytics.example.org", "", "analytics.example.org"},
 		{"203.0.113.1:5000", "[::1]:8080", "", "::1"},
 		{"203.0.113.1:5000", "127.0.0.1", "", "127.0.0.1"},

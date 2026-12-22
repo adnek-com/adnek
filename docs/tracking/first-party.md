@@ -68,7 +68,8 @@ silently: the extension request gets a `404` from your website. Session recordin
 agent, wrong geo, IP exclusions useless). Your proxy appends the visitor IP to `X-Forwarded-For`; adnek walks that
 header from the right and skips addresses in `ADNEK_TRUSTED_PROXIES`. So:
 
-1. Your proxy sets `X-Forwarded-For` (snippets below).
+1. Your proxy sets `X-Forwarded-For` and drops a visitor's own `X-Forwarded-Host` (snippets below): adnek believes
+   that header from a trusted proxy (its last value), so passing the visitor's through would let them pick the host.
 2. Add your proxy's egress IP to `ADNEK_TRUSTED_PROXIES` (comma-separated CIDRs) on the adnek side.
 3. If adnek runs behind its own Caddy (the [production compose setup](../install/docker-compose-vps.md)), Caddy must keep that header
    from your proxy too: add to the top of `deploy/compose/Caddyfile`
@@ -95,6 +96,7 @@ location ~ ^/stats/s(-ext|-hm|-rec|-errors)?\.js$ {
     proxy_pass https://analytics.example.com;
     proxy_set_header Host analytics.example.com;
     proxy_ssl_server_name on;
+    proxy_set_header X-Forwarded-Host "";
     proxy_set_header Cookie "";
     proxy_hide_header Set-Cookie;
 }
@@ -102,6 +104,7 @@ location = /stats/e {
     proxy_pass https://analytics.example.com/api/event;
     proxy_set_header Host analytics.example.com;
     proxy_ssl_server_name on;
+    proxy_set_header X-Forwarded-Host "";
     proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
     proxy_set_header Cookie "";
 }
@@ -110,6 +113,7 @@ location = /stats/r {
     proxy_pass https://analytics.example.com/api/rec;
     proxy_set_header Host analytics.example.com;
     proxy_ssl_server_name on;
+    proxy_set_header X-Forwarded-Host "";
     proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
     proxy_set_header Cookie "";
 }
@@ -268,6 +272,7 @@ location ~ ^/stats/(optout|optin)$ {
     proxy_pass https://analytics.example.com/api/$1;
     proxy_set_header Host analytics.example.com;
     proxy_ssl_server_name on;
+    proxy_set_header X-Forwarded-Host "";
     set $adnek_cookie "";
     if ($cookie_adnek_ignore = "1") { set $adnek_cookie "adnek_ignore=1"; }
     proxy_set_header Cookie $adnek_cookie;
