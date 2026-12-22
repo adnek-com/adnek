@@ -300,3 +300,26 @@ func TestResourceStepUp(t *testing.T) {
 		t.Errorf("site state with sites:read = %d", resp.StatusCode)
 	}
 }
+
+// TestBatchRefused (MCPA-11): a JSON-RPC batch is refused with 400 before the SDK, which accepts batches on older
+// protocols: scopeGate reads one message, so a batched call would skip the OAuth step-up and its audit entry.
+func TestBatchRefused(t *testing.T) {
+	o := resourceOptions(&auditSink{})
+	o.Auth, o.OAuth = auth.New(oauthVerifier{}, nil), challenger{}
+	srv := httptest.NewServer(Handler(o))
+	t.Cleanup(srv.Close)
+	req, _ := http.NewRequestWithContext(t.Context(), http.MethodPost, srv.URL,
+		strings.NewReader(` [{"jsonrpc":"2.0","id":1,"method":"resources/read","params":{"uri":"adnek://catalog"}}]`))
+	req.Header.Set("Authorization", "Bearer sites-only")
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Accept", "application/json, text/event-stream")
+	req.Header.Set("Mcp-Protocol-Version", "2025-03-26")
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = resp.Body.Close()
+	if resp.StatusCode != http.StatusBadRequest {
+		t.Errorf("a batch: status %d, want 400", resp.StatusCode)
+	}
+}

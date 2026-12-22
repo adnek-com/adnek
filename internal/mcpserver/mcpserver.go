@@ -317,6 +317,44 @@ func handler(o Options, readonly bool) http.Handler {
 	})
 }
 
+// rpcPeek is what the HTTP layer reads of a POSTed JSON-RPC request: scopeGate the tool or resource of the OAuth
+// step-up, skillsRPC the skills methods. peek decodes it once per request.
+type rpcPeek struct {
+	ID     json.RawMessage `json:"id"`
+	Method string          `json:"method"`
+	Params struct {
+		Name      string          `json:"name"`
+		Arguments json.RawMessage `json:"arguments"`
+		URI       string          `json:"uri"`
+	} `json:"params"`
+}
+
+type peekKey struct{}
+
+// peek buffers r's body (at most 1 MiB) and decodes it once: r with the body to read again and the message in its
+// context, and the message (zero when the body is no JSON-RPC object). It answers and returns false for a body too
+// large and for a batch (a JSON array): the SDK still accepts batches before protocol 2025-06-18, and one would pass
+// scopeGate's step-up, which reads one message.
+func peek(w http.ResponseWriter, r *http.Request) (*http.Request, *rpcPeek, bool) {
+	if m, ok := r.Context().Value(peekKey{}).(*rpcPeek); ok {
+		return r, m, true
+	}
+	body, err := io.ReadAll(io.LimitReader(r.Body, 1<<20+1))
+	if err != nil || len(body) > 1<<20 {
+		http.Error(w, "request body too large or unreadable", http.StatusRequestEntityTooLarge)
+		return r, nil, false
+	}
+	if b := bytes.TrimLeft(body, " \t\r\n"); len(b) > 0 && b[0] == '[' {
+		http.Error(w, "JSON-RPC batches are not supported: send one request per POST", http.StatusBadRequest)
+		return r, nil, false
+	}
+	m := &rpcPeek{}
+	_ = json.Unmarshal(body, m) // not a JSON-RPC object: the SDK answers it
+	r = r.WithContext(context.WithValue(r.Context(), peekKey{}, m))
+	r.Body = io.NopCloser(bytes.NewReader(body))
+	return r, m, true
+}
+
 // scopeGate answers every request with 403 while the token's org has MCP turned off (any credential type; the
 // tools check it again through authz.Decide). It answers a tools/call whose tool scope an OAuth token does not cover
 // (or a resources/read of a resource mirroring such a tool, resources.go) with 403 insufficient_scope and the scopes to
@@ -351,32 +389,24 @@ func scopeGate(c Challenger, resource string, t tools, next http.Handler) http.H
 			http.Error(w, errMCPOff.Error(), http.StatusForbidden)
 			return
 		}
-		if !ok || p.Cred.Type != authz.CredOAuth || r.Method != http.MethodPost {
+		if r.Method != http.MethodPost {
 			next.ServeHTTP(w, r)
 			return
 		}
-		body, err := io.ReadAll(io.LimitReader(r.Body, 1<<20+1))
-		if err != nil || len(body) > 1<<20 {
-			http.Error(w, "request body too large or unreadable", http.StatusRequestEntityTooLarge)
+		r, msg, read := peek(w, r)
+		if !read {
 			return
 		}
-		r.Body = io.NopCloser(bytes.NewReader(body))
-		var msg struct {
-			Method string `json:"method"`
-			Params struct {
-				Name      string          `json:"name"`
-				Arguments json.RawMessage `json:"arguments"`
-				URI       string          `json:"uri"`
-			} `json:"params"`
+		if !ok || p.Cred.Type != authz.CredOAuth {
+			next.ServeHTTP(w, r)
+			return
 		}
 		var s *ToolSpec // tools/call, or resources/read of a resource that mirrors the tool (resources.go)
-		if json.Unmarshal(body, &msg) == nil {
-			switch msg.Method {
-			case "tools/call":
-				s = specs[msg.Params.Name]
-			case "resources/read":
-				_, s, msg.Params.Arguments = resourceFor(msg.Params.URI)
-			}
+		switch msg.Method {
+		case "tools/call":
+			s = specs[msg.Params.Name]
+		case "resources/read":
+			_, s, msg.Params.Arguments = resourceFor(msg.Params.URI)
 		}
 		var req []authz.Permission // the scopes to step up to: needed, ruled out by neither the token nor the ceiling
 		if s != nil && offered(p, s) == nil {

@@ -7,7 +7,6 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
-	"io"
 	"io/fs"
 	"net/http"
 	"path"
@@ -102,20 +101,11 @@ func skillsRPC(next http.Handler) http.Handler {
 			next.ServeHTTP(w, r)
 			return
 		}
-		body, err := io.ReadAll(io.LimitReader(r.Body, 1<<20+1))
-		if err != nil || len(body) > 1<<20 {
-			http.Error(w, "request body too large or unreadable", http.StatusRequestEntityTooLarge)
+		r, msg, ok := peek(w, r) // decoded once by scopeGate
+		if !ok {
 			return
 		}
-		r.Body = io.NopCloser(bytes.NewReader(body))
-		var msg struct {
-			ID     json.RawMessage `json:"id"`
-			Method string          `json:"method"`
-			Params struct {
-				URI string `json:"uri"`
-			} `json:"params"`
-		}
-		if json.Unmarshal(body, &msg) != nil || (msg.Method != "skills/list" && msg.Method != "skills/get") || len(msg.ID) == 0 {
+		if (msg.Method != "skills/list" && msg.Method != "skills/get") || len(msg.ID) == 0 {
 			next.ServeHTTP(w, r)
 			return
 		}

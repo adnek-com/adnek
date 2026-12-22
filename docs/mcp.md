@@ -612,6 +612,7 @@ retrying in a loop does not fill the log.
 | `403` with `agent_unsupervised` | The agent has no supervisor. An owner or admin assigns one under AI access ([suspension](ai-agents.md#supervision-and-suspension)). |
 | `403` with `network_not_allowed` | The agent's token is used outside its allowed networks. |
 | `429` with `rate_limited` and `Retry-After` | Too many wrong tokens came from your address (shared egress addresses count together). Wait the given seconds; the token itself stays valid. |
+| `400` "JSON-RPC batches are not supported" | The client sent several requests in one JSON array. adnek takes one request per `POST`, as MCP does from protocol `2025-06-18` on. |
 | A call is refused with a time to wait | A call limit or the daily read budget is used up. `get_access` shows the use. |
 | A query fails and asks to narrow the period | It hit `ADNEK_MCP_QUERY_TIMEOUT` or `ADNEK_MCP_MAX_BYTES_PER_QUERY`. Ask for fewer days, fewer websites and apps or more filters. |
 | A change answers `confirmation_required` or `approval_pending` | Normal. See [How changes are released](ai-agents.md#how-changes-are-released). |
