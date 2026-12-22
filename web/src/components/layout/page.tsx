@@ -2,6 +2,7 @@ import * as React from 'react'
 import { EmptyState } from '@/components/ui/empty-state'
 import { Skeleton } from '@/components/ui/skeleton'
 import { t } from '@/lib/i18n'
+import { isChunkError } from '@/lib/stale-chunk'
 import { cn } from '@/lib/utils'
 
 export type PageWidth = 'report' | 'wide'
@@ -26,7 +27,13 @@ export function PageSkeleton() {
 export function PageError({ error, onRetry }: { error: unknown; onRetry: () => void }) {
   React.useEffect(() => console.error(error), [error])
   return (
-    <EmptyState error title={t("This page couldn't load")} onRetry={onRetry} className="px-0">
+    <EmptyState
+      error
+      title={t("This page couldn't load")}
+      // A chunk of the previous deploy: retrying fetches the same missing file, a reload the new build.
+      onRetry={isChunkError(error) ? () => location.reload() : onRetry}
+      className="px-0"
+    >
       {t('Reload the page if it keeps happening.')}
     </EmptyState>
   )
