@@ -34,3 +34,11 @@ export function Avatar({
     <span aria-hidden="true" className={cn(avatar({ size, interactive }), className)} {...props} />
   )
 }
+
+/** Up to two initials from a name, else the email (the Avatar text). */
+export function initials(name: string, email: string): string {
+  const parts = (name || email.split('@')[0] || '').split(/[\s._-]+/).filter(Boolean)
+  const first = parts[0]?.[0] ?? '?'
+  const last = parts.length > 1 ? (parts[parts.length - 1]?.[0] ?? '') : ''
+  return (first + last).toUpperCase()
+}

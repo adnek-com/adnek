@@ -4,6 +4,7 @@ import { CollectionPage } from '@/components/settings/page'
 import { ShowOnce } from '@/components/settings/show-once'
 import { Banner } from '@/components/ui/banner'
 import { Button } from '@/components/ui/button'
+import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { DataTable, type DataTableColumn } from '@/components/ui/data-table'
 import {
   Dialog,
@@ -15,9 +16,9 @@ import {
 } from '@/components/ui/dialog'
 import { EmptyState } from '@/components/ui/empty-state'
 import { Field, Input } from '@/components/ui/input'
+import { RelTime } from '@/components/ui/rel-time'
 import { toast } from '@/components/ui/toast'
 import { errorText } from '@/features/iam/api'
-import { ConfirmDialog, RelTime } from '@/features/iam/common'
 import { useCurrentSite } from '@/features/settings/panes'
 import { useMayManage } from '@/features/sites/site-general-pane'
 import { api, type Site, unwrap, unwrapEmpty } from '@/lib/api/client'

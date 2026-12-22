@@ -2,7 +2,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
 import { ArrowUpRight } from 'lucide-react'
 import { useState } from 'react'
-import { Avatar } from '@/components/ui/avatar'
+import { Avatar, initials } from '@/components/ui/avatar'
 import {
   Menu,
   MenuContent,
@@ -17,7 +17,6 @@ import {
   MenuTrigger,
 } from '@/components/ui/menu'
 import { setCurrentOrg, useCurrentOrg, useMe } from '@/features/iam/api'
-import { initials } from '@/features/iam/common'
 import { CreateOrgDialog } from '@/features/iam/org-general-pane'
 import { signOut as endSession } from '@/features/iam/session'
 import { t } from '@/lib/i18n'

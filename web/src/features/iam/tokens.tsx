@@ -12,10 +12,12 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
-import { Field, Input } from '@/components/ui/input'
+import { CheckRow, Field, Input } from '@/components/ui/input'
+import { RelTime } from '@/components/ui/rel-time'
 import { SegmentedControl } from '@/components/ui/segmented-control'
 import { Select } from '@/components/ui/select'
 import { type Site, useSites } from '@/lib/api/client'
+import { formatDate } from '@/lib/format'
 import { lower, t, tr } from '@/lib/i18n'
 import {
   type CreatedToken,
@@ -26,7 +28,6 @@ import {
   TOKEN_SCOPES,
   type Token,
 } from './api'
-import { CheckRow, formatDate, RelTime } from './common'
 import { ReauthGate } from './reauth-dialog'
 
 export interface TokenOwnerOrg {

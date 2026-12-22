@@ -27,3 +27,50 @@ export function Switch({
     />
   )
 }
+
+/** 44 px row whose whole surface is the switch's label (touch target), as in Settings › Keyboard. */
+export function SwitchRow({
+  id,
+  label,
+  description,
+  checked,
+  onChange,
+  disabled,
+  bare = false,
+}: {
+  id: string
+  label: string
+  description?: React.ReactNode
+  checked: boolean
+  onChange: (v: boolean) => void
+  disabled?: boolean
+  /** In a form or dialog (not a card list): no inset, no rule (m17). */
+  bare?: boolean
+}) {
+  return (
+    <label
+      htmlFor={id}
+      className={
+        bare
+          ? 'flex min-h-11 cursor-pointer items-center justify-between gap-6 has-disabled:cursor-not-allowed'
+          : 'flex min-h-11 cursor-pointer items-center justify-between gap-6 border-t px-(--card-p) py-2 first:border-t-0 has-disabled:cursor-not-allowed'
+      }
+    >
+      <span className="flex min-w-0 flex-col">
+        <span className="text-body font-medium text-fg">{label}</span>
+        {description && (
+          <span id={`${id}-desc`} className="text-callout text-fg-muted">
+            {description}
+          </span>
+        )}
+      </span>
+      <Switch
+        id={id}
+        aria-describedby={description ? `${id}-desc` : undefined}
+        checked={checked}
+        disabled={disabled}
+        onChange={(e) => onChange(e.target.checked)}
+      />
+    </label>
+  )
+}

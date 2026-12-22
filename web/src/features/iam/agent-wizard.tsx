@@ -12,10 +12,11 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
-import { Field, Input } from '@/components/ui/input'
+import { CheckRow, Field, Input } from '@/components/ui/input'
 import { SegmentedControl } from '@/components/ui/segmented-control'
 import { Select } from '@/components/ui/select'
 import { useSites } from '@/lib/api/client'
+import { formatDate } from '@/lib/format'
 import { t } from '@/lib/i18n'
 import { type AgentSignIn, ClientResult, parseJwks, SignInFields } from './agent-client'
 import {
@@ -34,7 +35,6 @@ import {
   usePolicy,
   useRoles,
 } from './api'
-import { CheckRow, formatDate } from './common'
 import { ReauthGate } from './reauth-dialog'
 import { RoleSelect } from './role-picker'
 

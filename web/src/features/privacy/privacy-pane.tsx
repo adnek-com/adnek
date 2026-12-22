@@ -13,8 +13,8 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import { Select } from '@/components/ui/select'
+import { SwitchRow } from '@/components/ui/switch'
 import { toast } from '@/components/ui/toast'
-import { SwitchRow } from '@/features/iam/common'
 import { useCurrentSite } from '@/features/settings/panes'
 import { useMayManage } from '@/features/sites/site-general-pane'
 import type { Site } from '@/lib/api/client'

@@ -1,5 +1,5 @@
 import { Ban, CircleX, Download } from 'lucide-react'
-import { type ReactNode, useEffect, useId, useState } from 'react'
+import { type ReactNode, useId, useState } from 'react'
 import { CollectionPage, FormPage, NoAccess } from '@/components/settings/page'
 import { Badge } from '@/components/ui/badge'
 import { Button, buttonVariants } from '@/components/ui/button'
@@ -13,10 +13,12 @@ import {
   SheetContent,
 } from '@/components/ui/dialog'
 import { EmptyState } from '@/components/ui/empty-state'
+import { RelTime } from '@/components/ui/rel-time'
 import { Select } from '@/components/ui/select'
 import { useSites } from '@/lib/api/client'
 import { t } from '@/lib/i18n'
 import { currentLocale } from '@/lib/locale'
+import { useDebounced } from '@/lib/use-debounced'
 import {
   type AuditEvent,
   type AuditFilters,
@@ -32,7 +34,6 @@ import {
   useMembers,
   useServiceAccounts,
 } from './api'
-import { RelTime } from './common'
 
 // Settings › Organization › Audit log: filter bar, table, detail panel, CSV export (audit:read). The same view serves
 // Instance › Audit log (instance admins only): every org, an org filter and an Organization column.
@@ -262,16 +263,6 @@ export function Outcome({ outcome }: { outcome: AuditEvent['outcome'] }) {
       {t('Failed')}
     </Badge>
   )
-}
-
-/** The value of a debounced text input (search as you type without a request per key). */
-function useDebounced<T>(value: T, ms = 300): T {
-  const [v, setV] = useState(value)
-  useEffect(() => {
-    const item = setTimeout(() => setV(value), ms)
-    return () => clearTimeout(item)
-  }, [value, ms])
-  return v
 }
 
 const absolute = (iso: string) =>

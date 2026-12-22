@@ -1,8 +1,36 @@
 import { Check, Copy } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useCopy } from '@/lib/clipboard'
 import { t } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 import { IconButton } from './button'
+
+/** Icon button that copies `value`: a check and "Copied" for 2 s (announced); a blocked clipboard toasts. */
+export function CopyButton({
+  value,
+  label,
+  className,
+}: {
+  value: string
+  label: string
+  className?: string
+}) {
+  const { copied, copy } = useCopy()
+  return (
+    <>
+      <IconButton
+        label={copied ? t('Copied') : label}
+        size="icon-sm"
+        className={className}
+        onClick={() => void copy(value)}
+      >
+        {copied ? <Check aria-hidden="true" /> : <Copy aria-hidden="true" />}
+      </IconButton>
+      <span aria-live="polite" className="sr-only">
+        {copied ? t('Copied to clipboard') : ''}
+      </span>
+    </>
+  )
+}
 
 /** §6 Code block: Geist Mono 13/20 on --subtle with a Copy button ("Copied" for 2 s, announced). */
 export function CodeBlock({
@@ -29,12 +57,6 @@ export function CodeBlock({
   /** With scrollLabel: no 24rem limit, the block shows every line. */
   expanded?: boolean
 }) {
-  const [copied, setCopied] = useState(false)
-  useEffect(() => {
-    if (!copied) return
-    const item = setTimeout(() => setCopied(false), 2000)
-    return () => clearTimeout(item)
-  }, [copied])
   // By default wraps instead of scrolling sideways (nothing scrolls horizontally, navigation.md §9.2),
   // at spaces only: each token is an inline-block, so "data-site" never breaks at its hyphen;
   // a token breaks only when it alone is wider than the block (m4). A wrapped line continues with a
@@ -95,24 +117,7 @@ export function CodeBlock({
       ) : (
         pre
       )}
-      <IconButton
-        label={copied ? t('Copied') : label}
-        size="icon-sm"
-        className="absolute top-2 right-2"
-        onClick={async () => {
-          try {
-            await navigator.clipboard.writeText(code)
-            setCopied(true)
-          } catch {
-            setCopied(false)
-          }
-        }}
-      >
-        {copied ? <Check aria-hidden="true" /> : <Copy aria-hidden="true" />}
-      </IconButton>
-      <span aria-live="polite" className="sr-only">
-        {copied ? t('Copied to clipboard') : ''}
-      </span>
+      <CopyButton value={code} label={label} className="absolute top-2 right-2" />
     </div>
   )
 }

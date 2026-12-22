@@ -20,6 +20,7 @@ import { Banner } from '@/components/ui/banner'
 import { Button, IconButton } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { CodeBlock } from '@/components/ui/code-block'
+import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import {
   DataTable,
   type DataTableColumn,
@@ -37,15 +38,18 @@ import {
   SheetContent,
 } from '@/components/ui/dialog'
 import { EmptyState } from '@/components/ui/empty-state'
-import { Field, Input, Label } from '@/components/ui/input'
+import { CheckRow, Field, Input, Label } from '@/components/ui/input'
+import { RelTime } from '@/components/ui/rel-time'
 import { SegmentedControl } from '@/components/ui/segmented-control'
 import { Select } from '@/components/ui/select'
 import { Skeleton } from '@/components/ui/skeleton'
+import { SwitchRow } from '@/components/ui/switch'
 import { toast } from '@/components/ui/toast'
 import { Tooltip } from '@/components/ui/tooltip'
 import { siteCaption } from '@/features/sites/group'
 import { useSites } from '@/lib/api/client'
 import { keys } from '@/lib/api/keys'
+import { formatDate } from '@/lib/format'
 import { lower, t } from '@/lib/i18n'
 import { useMediaQuery } from '@/lib/media'
 import { cn } from '@/lib/utils'
@@ -92,7 +96,6 @@ import {
   useServiceAccounts,
   useServiceAccountTokens,
 } from './api'
-import { CheckRow, ConfirmDialog, formatDate, RelTime, SwitchRow } from './common'
 import { ReauthGate } from './reauth-dialog'
 import { RoleSelect } from './role-picker'
 import { ShowOnceSecret, scopeSummary, TokenForm, TokenList } from './tokens'

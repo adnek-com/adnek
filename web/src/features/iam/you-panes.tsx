@@ -15,12 +15,13 @@ import {
   Section,
 } from '@/components/settings/page'
 import { GroupSaveActions, useDirtyGroup } from '@/components/settings/save-bar'
-import { Avatar } from '@/components/ui/avatar'
+import { Avatar, initials } from '@/components/ui/avatar'
 import { Badge } from '@/components/ui/badge'
 import { Banner } from '@/components/ui/banner'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { CodeBlock } from '@/components/ui/code-block'
+import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { DataTable, type DataTableColumn, type SortState } from '@/components/ui/data-table'
 import {
   Dialog,
@@ -31,13 +32,15 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import { EmptyState } from '@/components/ui/empty-state'
-import { Field, Input } from '@/components/ui/input'
+import { CheckRow, Field, Input } from '@/components/ui/input'
+import { RelTime } from '@/components/ui/rel-time'
 import { Select } from '@/components/ui/select'
 import { Skeleton } from '@/components/ui/skeleton'
 import { toast } from '@/components/ui/toast'
 import { ApiError, useSites } from '@/lib/api/client'
 import { keys } from '@/lib/api/keys'
 import { copyText } from '@/lib/clipboard'
+import { formatDate } from '@/lib/format'
 import { t, tr } from '@/lib/i18n'
 import { localeSettings, setStoredUiLanguage, UI_LANGUAGES, type UiLanguage } from '@/lib/locale'
 import { cn } from '@/lib/utils'
@@ -76,7 +79,6 @@ import {
   useSessions,
   useSetupStatus,
 } from './api'
-import { CheckRow, ConfirmDialog, formatDate, initials, RelTime } from './common'
 import { scopeText } from './consent'
 import { encodeQr, qrPath } from './qr'
 import { ReauthGate } from './reauth-dialog'

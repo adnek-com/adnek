@@ -16,6 +16,7 @@ import { Badge } from '@/components/ui/badge'
 import { Banner } from '@/components/ui/banner'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
+import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { DataTable, type DataTableColumn } from '@/components/ui/data-table'
 import {
   Dialog,
@@ -27,6 +28,7 @@ import {
 } from '@/components/ui/dialog'
 import { EmptyState } from '@/components/ui/empty-state'
 import { Field, Input } from '@/components/ui/input'
+import { RelTime } from '@/components/ui/rel-time'
 import { Select } from '@/components/ui/select'
 import { useOrgApprovals } from '@/features/approvals/api'
 import { ApprovalTable } from '@/features/approvals/approvals'
@@ -64,7 +66,6 @@ import {
   useServiceAccounts,
 } from './api'
 import { actorName, eventLabel, Outcome } from './audit'
-import { ConfirmDialog, RelTime } from './common'
 import { EMBED_TOOLS, EmbedProfileDialog } from './embed-profile-dialog'
 import { ReauthGate } from './reauth-dialog'
 import { McpRestrictionsFields, restricted, scopeSummary } from './tokens'

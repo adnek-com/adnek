@@ -1,5 +1,5 @@
 import { Link, useNavigate } from '@tanstack/react-router'
-import { AlertCircle, Check, Copy } from 'lucide-react'
+import { AlertCircle } from 'lucide-react'
 import { cloneElement, type ReactElement, useEffect, useId, useState } from 'react'
 import {
   Aside,
@@ -14,13 +14,14 @@ import {
 } from '@/components/settings/page'
 import { GroupSaveActions, useDirtyGroup } from '@/components/settings/save-bar'
 import { Banner } from '@/components/ui/banner'
-import { IconButton } from '@/components/ui/button'
+import { CopyButton } from '@/components/ui/code-block'
 import { Combobox } from '@/components/ui/combobox'
+import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { Input } from '@/components/ui/input'
+import { SwitchRow } from '@/components/ui/switch'
 import { toast } from '@/components/ui/toast'
 import { Tooltip } from '@/components/ui/tooltip'
 import { holds } from '@/features/iam/api'
-import { ConfirmDialog, SwitchRow } from '@/features/iam/common'
 import { trackingFact } from '@/features/settings/overview'
 import { useCurrentSite, usePaneAccess } from '@/features/settings/panes'
 import { GroupGeneralPane } from '@/features/sites/group'
@@ -443,36 +444,6 @@ function AboutSite({ site }: { site: Site }) {
         )}
       </p>
     </Aside>
-  )
-}
-
-function CopyButton({ value, label }: { value: string; label: string }) {
-  const [copied, setCopied] = useState(false)
-  useEffect(() => {
-    if (!copied) return
-    const item = setTimeout(() => setCopied(false), 2000)
-    return () => clearTimeout(item)
-  }, [copied])
-  return (
-    <>
-      <IconButton
-        label={copied ? t('Copied') : label}
-        size="icon-sm"
-        onClick={async () => {
-          try {
-            await navigator.clipboard.writeText(value)
-            setCopied(true)
-          } catch {
-            setCopied(false)
-          }
-        }}
-      >
-        {copied ? <Check aria-hidden="true" /> : <Copy aria-hidden="true" />}
-      </IconButton>
-      <span aria-live="polite" className="sr-only">
-        {copied ? t('Copied to clipboard') : ''}
-      </span>
-    </>
   )
 }
 
