@@ -102,7 +102,7 @@ func TestIntegrationErrorGroups(t *testing.T) {
 	sealer, _ := iam.NewSealer(make([]byte, 32))
 	box := &outbox{}
 	svc := &notify.Service{Store: pg, Events: pg, Sites: pg, Users: pg, Orgs: pg, Catalog: semantic.DefaultCatalog(),
-		Runner: querylimit.New(2, time.Second).Runner(eng), ErrorGroups: querylimit.New(2, time.Second).ErrorGroups(eng.ErrorGroups),
+		Runner: querylimit.New(2, time.Second).Runner(eng), ErrorGroups: querylimit.Org(querylimit.New(2, time.Second), eng.ErrorGroups),
 		Mail: box, Sealer: sealer, BaseURL: "https://adnek.example", Now: func() time.Time { return now }}
 	job := &notify.Job{Svc: svc}
 
