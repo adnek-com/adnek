@@ -608,8 +608,8 @@ export function MembersPane() {
             <DialogHeader>
               <DialogTitle>{t('Make someone else an owner first')}</DialogTitle>
               <DialogDescription>
-                {dialog.m.name || dialog.m.email}{' '}
-                {t('is the only owner of {name}. An organization needs at least one owner.', {
+                {t('{who} is the only owner of {name}. An organization needs at least one owner.', {
+                  who: dialog.m.name || dialog.m.email,
                   name: org.name,
                 })}
               </DialogDescription>

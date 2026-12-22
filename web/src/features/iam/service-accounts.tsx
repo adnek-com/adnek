@@ -26,7 +26,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { toast } from '@/components/ui/toast'
 import { keys } from '@/lib/api/keys'
 import { formatDate } from '@/lib/format'
-import { lower, t } from '@/lib/i18n'
+import { lower, t, tr } from '@/lib/i18n'
 import {
   type CreatedToken,
   createServiceAccount,
@@ -354,14 +354,13 @@ function CreateServiceAccountDialog({
                       name2: sa.name,
                     })
               }
-              usage={
-                <>
-                  {t('Use it as')}{' '}
+              usage={tr('Use it as {header}', {
+                header: (
                   <code className="font-mono">
                     Authorization: Bearer {token.token.slice(0, 5)}…
                   </code>
-                </>
-              }
+                ),
+              })}
               onDone={() => onClose(sa.id)}
             />
           ) : sa ? (

@@ -823,8 +823,8 @@ export const en = {
   'Send it to them yourself, for example in a chat.':
     'Send it to them yourself, for example in a chat.',
   'Make someone else an owner first': 'Make someone else an owner first',
-  'is the only owner of {name}. An organization needs at least one owner.':
-    'is the only owner of {name}. An organization needs at least one owner.',
+  '{who} is the only owner of {name}. An organization needs at least one owner.':
+    '{who} is the only owner of {name}. An organization needs at least one owner.',
   'Access of {who} saved': 'Access of {who} saved',
   '{who}: access to single websites and apps': '{who}: access to single websites and apps',
   'Roles for single websites and apps add to the organization role ({roleLabel}); they never take access away. To limit someone to some of them, give them the Member role.':
@@ -902,7 +902,9 @@ export const en = {
   'No service accounts yet': 'No service accounts yet',
   'Create one per integration, so you can revoke them one by one.':
     'Create one per integration, so you can revoke them one by one.',
-  'Use it as': 'Use it as',
+  'Use it as {header}': 'Use it as {header}',
+  'Use it as {header} or paste it into your MCP client.':
+    'Use it as {header} or paste it into your MCP client.',
   'Create a token for {name}': 'Create a token for {name}',
   'Optional. You can also create tokens later in the service account.':
     'Optional. You can also create tokens later in the service account.',
@@ -923,8 +925,6 @@ export const en = {
   'New token for {name}': 'New token for {name}',
   'A service token (adks_) acts as this service account.':
     'A service token (adks_) acts as this service account.',
-  ' with visitor data': ' with visitor data',
-  '· created {created_at}': '· created {created_at}',
   'Disabled: its tokens don’t work.': 'Disabled: its tokens don’t work.',
   'Create token': 'Create token',
   'No tokens yet.': 'No tokens yet.',
@@ -1130,7 +1130,6 @@ export const en = {
   'Open Overview': 'Open Overview',
   'Continue without data': 'Continue without data',
   'Set up two-step verification': 'Set up two-step verification',
-  'or paste it into your MCP client.': 'or paste it into your MCP client.',
   'Choose at least one kind of access.': 'Choose at least one kind of access.',
   'Say where it is used.': 'Say where it is used.',
   'Never more than your role allows, checked on every use.':

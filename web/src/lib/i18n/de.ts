@@ -819,8 +819,8 @@ export const de: Catalog = {
     'Der vorherige Link funktioniert nicht mehr. Dieser läuft in 7 Tagen ab.',
   'Send it to them yourself, for example in a chat.': 'Selbst weitergeben, zum Beispiel im Chat.',
   'Make someone else an owner first': 'Zuerst eine andere Person zum Inhaber machen',
-  'is the only owner of {name}. An organization needs at least one owner.':
-    'ist der einzige Inhaber von {name}. Eine Organisation braucht mindestens einen Inhaber.',
+  '{who} is the only owner of {name}. An organization needs at least one owner.':
+    '{who} ist der einzige Inhaber von {name}. Eine Organisation braucht mindestens einen Inhaber.',
   'Access of {who} saved': 'Zugriff von {who} gespeichert',
   '{who}: access to single websites and apps': '{who}: Zugriff auf einzelne Websites und Apps',
   'Roles for single websites and apps add to the organization role ({roleLabel}); they never take access away. To limit someone to some of them, give them the Member role.':
@@ -903,7 +903,9 @@ export const de: Catalog = {
   'No service accounts yet': 'Noch keine Dienstkonten',
   'Create one per integration, so you can revoke them one by one.':
     'Eines pro Integration anlegen, damit sie sich einzeln widerrufen lassen.',
-  'Use it as': 'Verwenden als',
+  'Use it as {header}': 'Als {header} verwenden',
+  'Use it as {header} or paste it into your MCP client.':
+    'Als {header} verwenden oder in den MCP-Client einfügen.',
   'Create a token for {name}': 'Token für {name} erstellen',
   'Optional. You can also create tokens later in the service account.':
     'Optional. Tokens lassen sich auch später im Dienstkonto erstellen.',
@@ -926,8 +928,6 @@ export const de: Catalog = {
   'New token for {name}': 'Neues Token für {name}',
   'A service token (adks_) acts as this service account.':
     'Ein Dienst-Token (adks_) handelt als dieses Dienstkonto.',
-  ' with visitor data': ' mit Besucherdaten',
-  '· created {created_at}': '· angelegt {created_at}',
   'Disabled: its tokens don’t work.': 'Deaktiviert: Seine Tokens funktionieren nicht.',
   'Create token': 'Token erstellen',
   'No tokens yet.': 'Noch keine Tokens.',
@@ -1137,7 +1137,6 @@ export const de: Catalog = {
   'Open Overview': 'Übersicht öffnen',
   'Continue without data': 'Ohne Daten fortfahren',
   'Set up two-step verification': 'Zwei-Schritt-Verifizierung einrichten',
-  'or paste it into your MCP client.': 'oder in den MCP-Client einfügen.',
   'Choose at least one kind of access.': 'Mindestens eine Zugriffsart wählen.',
   'Say where it is used.': 'Angeben, wo es verwendet wird.',
   'Never more than your role allows, checked on every use.':
