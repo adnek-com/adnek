@@ -3681,6 +3681,8 @@ export const de: Catalog = {
     'Echtzeit-Entwicklerbenachrichtigungen enthalten keine Beträge und keine Konto-ID: Abos werden gezählt, Umsätze sendet die App oder das Backend.',
   'adnek checks Apple’s signature. Set appAccountToken in your app to the user ID you pass to setUserId (users who consented) to join purchases to users.':
     'adnek prüft Apples Signatur. appAccountToken in der App auf die Nutzer-ID setzen, die an setUserId geht (Nutzer mit Einwilligung), um Käufe Nutzern zuzuordnen.',
+  'Google Play notifications are refused: enter the service account of the Pub/Sub push subscription.':
+    'Google-Play-Benachrichtigungen werden abgelehnt: das Dienstkonto des Pub/Sub-Push-Abos eintragen.',
   'The e-mail of the push subscription’s service account; only its tokens are accepted.':
     'Die E-Mail-Adresse des Dienstkontos des Push-Abos; nur seine Tokens werden angenommen.',
   'Enter an e-mail address.': 'E-Mail-Adresse eingeben.',

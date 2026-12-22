@@ -523,28 +523,29 @@ func (h *EventHook) Events(ctx context.Context, evs []event.Event) error {
 			}
 		}
 	}
-	return queueEvents(ctx, h.Store, h.MaxPerHour, ds, now)
+	_, err := queueEvents(ctx, h.Store, h.MaxPerHour, ds, now)
+	return err
 }
 
 // queueEvents stores event webhook deliveries, at most maxPerHour per webhook in any hour (0: no cap); the rest are
-// counted in the webhook's drop marker of the hour.
-func queueEvents(ctx context.Context, store EventStore, maxPerHour int, ds []Delivery, now time.Time) error {
+// counted in the webhook's drop marker of the hour. It returns the stored ones.
+func queueEvents(ctx context.Context, store EventStore, maxPerHour int, ds []Delivery, now time.Time) ([]Delivery, error) {
 	if len(ds) == 0 {
-		return nil
+		return nil, nil
 	}
 	ds, dropped, err := capped(ctx, store, maxPerHour, ds, now)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	for _, d := range dropped {
 		if err := store.RecordDroppedEvents(ctx, d); err != nil {
-			return err
+			return nil, err
 		}
 	}
 	if len(ds) == 0 {
-		return nil
+		return nil, nil
 	}
-	return store.InsertEventDeliveries(ctx, ds)
+	return ds, store.InsertEventDeliveries(ctx, ds)
 }
 
 var droppedEventsTotal = promauto.NewCounter(prometheus.CounterOpts{

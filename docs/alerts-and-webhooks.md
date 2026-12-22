@@ -164,7 +164,8 @@ def verify_adnek(raw_body: bytes, header: str, secret: str, tolerance: int = 300
 
 ## Event webhooks: goals, orders, refunds and errors
 
-Settings › Notifications › Webhooks subscribes a notification channel to a website's or app's events:
+Settings › Notifications › Webhooks subscribes a notification channel to a website's or app's events. A group has no
+events of its own, so it takes no event webhooks (`422`): add them to its websites and apps.
 
 | Event | Posted |
 |---|---|

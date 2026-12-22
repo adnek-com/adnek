@@ -227,6 +227,13 @@ func TestEventWebhooks(t *testing.T) {
 	if resp := api.Delete(path, bearer("ana")); resp.Code != http.StatusNoContent || len(events.ws) != 0 {
 		t.Fatalf("delete = %d", resp.Code)
 	}
+
+	// A group has no events of its own (they carry the member's site id): a webhook on it would never fire.
+	gs := fakeSites{1: append(slices.Clone(testSites[1]), sites.Site{ID: 5, OrgID: 1, Name: "Shops", Kind: sites.KindGroup, Timezone: "UTC"})}
+	api = humatest.Wrap(t, Register(http.NewServeMux(), Options{Sites: gs, Auth: segmentUsers(), Version: "test", Notify: svc}))
+	if resp := api.Post("/api/v1/sites/5/webhooks", bearer("ana"), body); resp.Code != http.StatusUnprocessableEntity || !strings.Contains(resp.Body.String(), "no events of its own") || len(events.ws) != 0 {
+		t.Fatalf("webhook on a group = %d %s", resp.Code, resp.Body)
+	}
 }
 
 func TestSitePDFEndpoint(t *testing.T) {

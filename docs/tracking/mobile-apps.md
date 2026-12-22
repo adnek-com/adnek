@@ -152,7 +152,8 @@ stop it (both answer `404` from then on). Every change is audited. adnek checks 
   audience empty (it is then the URL). Enter the push subscription's service account e-mail in adnek: it is required,
   because anyone can get a Google token for any URL. adnek verifies Google's OIDC token (issuer Google, audience the
   URL, the service account's verified e-mail) and the package name; an endpoint without a service account refuses
-  every notification until one is set. Test notifications are confirmed, not counted.
+  every notification until one is set (the app warns about such an endpoint under Store notifications). Test
+  notifications are confirmed, not counted.
 
 | Notification | adnek event |
 |---|---|

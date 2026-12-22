@@ -104,6 +104,30 @@ func TestRegistryLookupRefreshesOnMiss(t *testing.T) {
 	if _, ok := r.Lookup(t.Context(), 4_000_000_000); ok || loads != 3 {
 		t.Errorf("random id: loads = %d, want no reload", loads)
 	}
+
+	// ING-9: once a reload did not find its id (the flood above), the next free id does not reload either, until the
+	// periodic refresh.
+	r.lastMiss = time.Time{}
+	for range 3 {
+		if _, ok := r.Lookup(t.Context(), 3); ok || loads != 3 {
+			t.Fatalf("next free id after a fruitless reload: loads = %d, want no reload", loads)
+		}
+	}
+	mu.Lock()
+	list = append(list, Site{ID: 3})
+	mu.Unlock()
+	r.interval = time.Millisecond
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	go func() { _ = r.Run(ctx) }()
+	for deadline := time.Now().Add(5 * time.Second); ; time.Sleep(time.Millisecond) {
+		if _, ok := r.Get(3); ok && !r.idMissed.Load() {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("the periodic refresh did not load site 3 and lift the pause")
+		}
+	}
 }
 
 func TestRegistryTrackingHosts(t *testing.T) {

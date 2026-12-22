@@ -1193,7 +1193,7 @@ export interface paths {
         };
         /**
          * List members who can receive notifications
-         * @description Org members (active accounts) to choose as alert or report recipients. With site_id: members who can read that site (needs alerts:write on it); without: every member (needs alerts:write on the organization). Addresses are masked (a***@example.com) unless the caller holds members:read. Free-form addresses are not accepted (no spam relay).
+         * @description Org members (active accounts) to choose as alert or report recipients. With site_id: members who can read that site (needs alerts:write on it); without: every member (needs alerts:write on the organization). Addresses are masked (a***@example.com) unless the caller holds members:read or alerts:write on the organization. Free-form addresses are not accepted (no spam relay).
          */
         get: operations["listNotificationRecipients"];
         put?: never;
@@ -3341,13 +3341,13 @@ export interface paths {
         };
         /**
          * List a site's event webhooks
-         * @description Event webhooks post to a notification channel (Slack, Teams or a signed webhook) when a goal is reached (once per visit and goal), an ecommerce order comes in (once per order id), a refund is booked against an order (once per order and refund id) or an error group is new or back after being resolved (error_group, checked every 5 minutes; never ignored groups), at least once, with a stable adnek-Delivery id per event (docs/api-and-mcp.md). Payloads carry no visitor ids. Reading needs stats:read on the site, writing alerts:write.
+         * @description Event webhooks post to a notification channel (Slack, Teams or a signed webhook) when a goal is reached (once per visit and goal), an ecommerce order comes in (once per order id), a refund is booked against an order (once per order and refund id) or an error group is new or back after being resolved (error_group, checked every 5 minutes; never ignored groups), at least once, with a stable adnek-Delivery id per event (docs/api-and-mcp.md). Payloads carry no visitor ids. Not on a group of websites and apps (422): its events are its members'. Reading needs stats:read on the site, writing alerts:write.
          */
         get: operations["listEventWebhooks"];
         put?: never;
         /**
          * Create an event webhook
-         * @description One webhook per site and channel. Event webhooks post to a notification channel (Slack, Teams or a signed webhook) when a goal is reached (once per visit and goal), an ecommerce order comes in (once per order id), a refund is booked against an order (once per order and refund id) or an error group is new or back after being resolved (error_group, checked every 5 minutes; never ignored groups), at least once, with a stable adnek-Delivery id per event (docs/api-and-mcp.md). Payloads carry no visitor ids. Reading needs stats:read on the site, writing alerts:write.
+         * @description One webhook per site and channel. Event webhooks post to a notification channel (Slack, Teams or a signed webhook) when a goal is reached (once per visit and goal), an ecommerce order comes in (once per order id), a refund is booked against an order (once per order and refund id) or an error group is new or back after being resolved (error_group, checked every 5 minutes; never ignored groups), at least once, with a stable adnek-Delivery id per event (docs/api-and-mcp.md). Payloads carry no visitor ids. Not on a group of websites and apps (422): its events are its members'. Reading needs stats:read on the site, writing alerts:write.
          */
         post: operations["createEventWebhook"];
         delete?: never;
@@ -3368,14 +3368,14 @@ export interface paths {
         post?: never;
         /**
          * Delete an event webhook
-         * @description Event webhooks post to a notification channel (Slack, Teams or a signed webhook) when a goal is reached (once per visit and goal), an ecommerce order comes in (once per order id), a refund is booked against an order (once per order and refund id) or an error group is new or back after being resolved (error_group, checked every 5 minutes; never ignored groups), at least once, with a stable adnek-Delivery id per event (docs/api-and-mcp.md). Payloads carry no visitor ids. Reading needs stats:read on the site, writing alerts:write.
+         * @description Event webhooks post to a notification channel (Slack, Teams or a signed webhook) when a goal is reached (once per visit and goal), an ecommerce order comes in (once per order id), a refund is booked against an order (once per order and refund id) or an error group is new or back after being resolved (error_group, checked every 5 minutes; never ignored groups), at least once, with a stable adnek-Delivery id per event (docs/api-and-mcp.md). Payloads carry no visitor ids. Not on a group of websites and apps (422): its events are its members'. Reading needs stats:read on the site, writing alerts:write.
          */
         delete: operations["deleteEventWebhook"];
         options?: never;
         head?: never;
         /**
          * Change, pause or resume an event webhook
-         * @description Omitted fields stay. Event webhooks post to a notification channel (Slack, Teams or a signed webhook) when a goal is reached (once per visit and goal), an ecommerce order comes in (once per order id), a refund is booked against an order (once per order and refund id) or an error group is new or back after being resolved (error_group, checked every 5 minutes; never ignored groups), at least once, with a stable adnek-Delivery id per event (docs/api-and-mcp.md). Payloads carry no visitor ids. Reading needs stats:read on the site, writing alerts:write.
+         * @description Omitted fields stay. Event webhooks post to a notification channel (Slack, Teams or a signed webhook) when a goal is reached (once per visit and goal), an ecommerce order comes in (once per order id), a refund is booked against an order (once per order and refund id) or an error group is new or back after being resolved (error_group, checked every 5 minutes; never ignored groups), at least once, with a stable adnek-Delivery id per event (docs/api-and-mcp.md). Payloads carry no visitor ids. Not on a group of websites and apps (422): its events are its members'. Reading needs stats:read on the site, writing alerts:write.
          */
         patch: operations["updateEventWebhook"];
         trace?: never;
@@ -7041,7 +7041,7 @@ export interface components {
             state?: string;
         };
         Recipient: {
-            /** @description Masked (a***@example.com) unless the caller holds members:read. */
+            /** @description Masked (a***@example.com) unless the caller holds members:read or alerts:write on the organization. */
             email: string;
             name: string;
             /** Format: int64 */
@@ -7986,7 +7986,7 @@ export interface components {
              * @description The last verified notification (also tests and sandbox ones); null before the first.
              */
             last_received_at: string | null;
-            /** @description google: the service account of the Pub/Sub push subscription; when set, the push token's email must match. Empty: any token of Google for the endpoint URL. */
+            /** @description google: the service account of the Pub/Sub push subscription; the push token's email must match it. Empty (endpoints saved before it was required): every notification is refused until it is set. */
             service_account: string;
             /**
              * @description apple: App Store Server Notifications V2; google: Google Play real-time developer notifications (Pub/Sub push).
@@ -8004,7 +8004,7 @@ export interface components {
              * @description The last verified notification (also tests and sandbox ones); null before the first.
              */
             last_received_at: string | null;
-            /** @description google: the service account of the Pub/Sub push subscription; when set, the push token's email must match. Empty: any token of Google for the endpoint URL. */
+            /** @description google: the service account of the Pub/Sub push subscription; the push token's email must match it. Empty (endpoints saved before it was required): every notification is refused until it is set. */
             service_account: string;
             /**
              * @description apple: App Store Server Notifications V2; google: Google Play real-time developer notifications (Pub/Sub push).

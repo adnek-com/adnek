@@ -29,6 +29,7 @@ import (
 	"github.com/adnek-com/adnek/internal/iam"
 	"github.com/adnek-com/adnek/internal/notify"
 	"github.com/adnek-com/adnek/internal/semantic"
+	"github.com/adnek-com/adnek/internal/sites"
 )
 
 // Tests of the P4 output tools: render_chart (charts.go), export_report / get_export with the Tasks extension
@@ -93,6 +94,10 @@ var outTokens = map[string]func(p *authz.Principal){
 	"three-days":  func(p *authz.Principal) { p.Cred.Restrictions.MaxRangeDays = 3 },
 	"state-only":  func(p *authz.Principal) { p.Cred.Restrictions.Toolsets = []string{"state"} },
 	"no-stats":    func(p *authz.Principal) { p.Cred.Scopes = []authz.Permission{authz.SitesRead} },
+	"group-viewer": func(p *authz.Principal) { // reads the group 9 (members 1, 3) and site 3, not site 1
+		p.Grants = authz.Grants{Orgs: map[uint32]authz.Membership{1: {Role: authz.RoleMember}}, Sites: map[uint32]authz.SiteGrant{
+			3: {OrgID: 1, Role: authz.SiteRoleViewer}, 9: {OrgID: 1, Role: authz.SiteRoleViewer}}}
+	},
 }
 
 type outVerifier struct{}
@@ -532,6 +537,24 @@ func TestExportPDF(t *testing.T) {
 		if !slices.Equal(s.DeniedClasses, []string{"commerce"}) || s.VisitorLevel || s.OrgID != 1 {
 			t.Errorf("pdf query scope %+v", s)
 		}
+	}
+}
+
+// TestExportPDFGroup (OUT-2): a group's PDF shows its members' numbers, so like query it needs stats:read on every
+// member; a caller who reads the group but not member 1 gets ErrGroupMemberDenied and no query runs.
+func TestExportPDFGroup(t *testing.T) {
+	eng := &outEngine{}
+	srv := httptest.NewServer(Handler(Options{Sites: fakeSites{1: {
+		{ID: 1, OrgID: 1, Name: "Site A", Timezone: "UTC"}, {ID: 3, OrgID: 1, Name: "Site C", Timezone: "UTC"},
+		{ID: 9, OrgID: 1, Name: "Shops", Kind: sites.KindGroup, Timezone: "UTC"},
+	}}, Engine: eng, Explore: &groupExplore{}, Auth: auth.New(outVerifier{}, nil),
+		Reports: &notify.Service{Catalog: semantic.DefaultCatalog()}}))
+	t.Cleanup(srv.Close)
+	args := map[string]any{"format": "pdf", "site_ids": []int{9}, "from": "2026-03-01", "to": "2026-03-07", "title": "Shops",
+		"blocks": []map[string]any{{"kind": "kpis", "metrics": []string{"visitors"}}}}
+	refused(t, connect(t, srv.URL, "group-viewer"), "export_report", args, sites.ErrGroupMemberDenied.Error())
+	if scopes := eng.take(); len(scopes) != 0 {
+		t.Errorf("a refused group PDF ran %d queries", len(scopes))
 	}
 }
 

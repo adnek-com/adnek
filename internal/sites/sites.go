@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -189,8 +190,9 @@ type Registry struct {
 	usedMu      sync.Mutex
 	used        map[[2]int64]bool // {0 key | 1 token, id} seen since the last periodic refresh
 
-	missMu   sync.Mutex // serialises on-demand refreshes (singleflight)
-	lastMiss time.Time  // start of the last on-demand refresh
+	missMu   sync.Mutex  // serialises on-demand refreshes (singleflight)
+	lastMiss time.Time   // start of the last on-demand refresh
+	idMissed atomic.Bool // an id reload found nothing: no more until the next periodic refresh (Lookup)
 }
 
 // MissRefreshInterval bounds on-demand refreshes triggered by unknown site ids (see Lookup).
@@ -256,8 +258,12 @@ func (r *Registry) Run(ctx context.Context) error {
 			return nil
 		case <-t.C:
 			r.storeUsage(ctx)
-			if err := r.Refresh(ctx); err != nil && ctx.Err() == nil {
-				r.log.Warn("site registry refresh failed", "err", err)
+			if err := r.Refresh(ctx); err != nil {
+				if ctx.Err() == nil {
+					r.log.Warn("site registry refresh failed", "err", err)
+				}
+			} else {
+				r.idMissed.Store(false)
 			}
 		}
 	}
@@ -291,7 +297,10 @@ func (r *Registry) TrashedSite(id uint32) (Site, bool) {
 // reload (its traffic would reload every interval for 30 days); a restore refreshes the registry of its own process
 // (api.Options.SitesChanged), the others see it with their next periodic refresh. Only ids just above the highest
 // known one reload (new sites get the next ids); others, such as random ids from unauthenticated clients, are a miss
-// without a reload until the next periodic refresh.
+// without a reload until the next periodic refresh. So is every id once such a reload did not find its id: a client
+// sending the next free id cannot keep the registry reloading.
+// ponytail: a site created in another process after such a miss waits for the next periodic refresh
+// (ADNEK_SITE_REFRESH_INTERVAL); the process that creates it refreshes at once (api.Options.SitesChanged).
 func (r *Registry) Lookup(ctx context.Context, id uint32) (Site, bool) {
 	if s, ok := r.Get(id); ok || r.Trashed(id) {
 		return s, ok
@@ -299,11 +308,17 @@ func (r *Registry) Lookup(ctx context.Context, id uint32) (Site, bool) {
 	r.mu.RLock()
 	newID := !r.loaded || (id > r.maxID && id-r.maxID <= missIDWindow)
 	r.mu.RUnlock()
-	if !newID {
+	if !newID || r.idMissed.Load() {
 		return Site{}, false
 	}
-	r.refreshOnMiss(ctx, false)
-	return r.Get(id)
+	if !r.refreshOnMiss(ctx, false) {
+		return r.Get(id) // another caller reloaded (or the reload failed)
+	}
+	s, ok := r.Get(id)
+	if !ok {
+		r.idMissed.Store(true)
+	}
+	return s, ok
 }
 
 // refreshOnMiss reloads the sites (credsOnly: only the ingest credentials), at most once per MissRefreshInterval;

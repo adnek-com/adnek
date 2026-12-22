@@ -13,7 +13,7 @@ type StoreEndpoint struct {
 	SiteID         uint32     `json:"-"`
 	Store          string     `json:"store" enum:"apple,google" doc:"apple: App Store Server Notifications V2; google: Google Play real-time developer notifications (Pub/Sub push)."`
 	Enabled        bool       `json:"enabled" doc:"Notifications are processed; a turned-off endpoint answers 404."`
-	ServiceAccount string     `json:"service_account" doc:"google: the service account of the Pub/Sub push subscription; when set, the push token's email must match. Empty: any token of Google for the endpoint URL."`
+	ServiceAccount string     `json:"service_account" doc:"google: the service account of the Pub/Sub push subscription; the push token's email must match it. Empty (endpoints saved before it was required): every notification is refused until it is set."`
 	CreatedAt      time.Time  `json:"created_at"`
 	LastReceivedAt *time.Time `json:"last_received_at" doc:"The last verified notification (also tests and sandbox ones); null before the first."`
 	Hash           string     `json:"-"`

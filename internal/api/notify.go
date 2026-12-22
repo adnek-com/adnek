@@ -109,8 +109,9 @@ type DeliveriesOutput struct {
 	}
 }
 
-// seesEmails reports whether the caller may read members' email addresses in org: members:read, as for the
-// members list. Everyone else sees them masked (a***@example.com) in recipient lists and delivery logs.
+// seesEmails reports whether the caller may read members' email addresses in org: members:read, as for the members
+// list, or alerts:write on the organization, which may make any member a recipient anyway. Everyone else (alerts:write
+// on single sites only) sees them masked (a***@example.com) in recipient lists and delivery logs.
 func seesEmails(ctx context.Context, org uint32) bool {
 	p, err := principal(ctx)
 	return err == nil && authz.Decide(p, authz.MembersRead, authz.Org(org)).Allowed()
@@ -266,7 +267,7 @@ type ChannelPatchInput struct {
 type Recipient struct {
 	UserID   int64  `json:"user_id"`
 	Name     string `json:"name"`
-	Email    string `json:"email" doc:"Masked (a***@example.com) unless the caller holds members:read."`
+	Email    string `json:"email" doc:"Masked (a***@example.com) unless the caller holds members:read or alerts:write on the organization."`
 	Verified bool   `json:"verified" doc:"Only verified addresses receive email."`
 }
 
@@ -338,7 +339,7 @@ func registerNotify(api huma.API, h *handlers) {
 		Summary: "List members who can receive notifications", Description: "Org members (active accounts) to choose as alert " +
 			"or report recipients. With site_id: members who can read that site (needs alerts:write on it); without: every " +
 			"member (needs alerts:write on the organization). Addresses are masked (a***@example.com) unless the caller holds " +
-			"members:read. Free-form addresses are not accepted (no spam relay).",
+			"members:read or alerts:write on the organization. Free-form addresses are not accepted (no spam relay).",
 		Tags: []string{"notifications"},
 	}, string(authz.AlertsWrite), false), func(ctx context.Context, in *RecipientsInput) (*RecipientsOutput, error) {
 		var site *sites.Site
