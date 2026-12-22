@@ -23,7 +23,7 @@ const (
 	LinkPasswordReset = "password_reset" // reset of an existing password
 	LinkEmailVerify   = "email_verify"
 
-	SetupLinkTTL        = 30 * 24 * time.Hour // re-printed at every start while no user exists
+	SetupLinkTTL        = 24 * time.Hour // re-printed at every start while no user exists; replaces earlier ones
 	AccountSetupLinkTTL = 24 * time.Hour
 	PasswordResetTTL    = 30 * time.Minute
 	EmailVerifyTTL      = 24 * time.Hour

@@ -17,7 +17,8 @@ other ways:
 
 - **Setup URL.** While no user exists the server logs a one-time setup URL (`/setup?token=…`, look for
   `no user exists yet`); it opens a wizard for the admin account, the organization and the first website. A new URL is
-  logged at every start, and all of them stop working once a user exists.
+  logged at every start and replaces the earlier ones; it works for 24 hours (restart for a new one) and stops working
+  once a user exists.
 - **Headless.** `ADNEK_ADMIN_EMAIL` plus `ADNEK_ADMIN_PASSWORD_FILE` (or `ADNEK_ADMIN_PASSWORD`) create the
   administrator at start while no user exists; `ADNEK_ADMIN_ORG` names the organization.
 

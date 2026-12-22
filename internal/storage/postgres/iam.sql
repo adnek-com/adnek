@@ -289,9 +289,11 @@ SELECT id FROM orgs ORDER BY id;
 -- name: UpdateUserProfile :execrows
 UPDATE users SET name = $2, locale = $3 WHERE id = $1;
 
--- CreateLink also purges links that expired more than a day ago.
+-- CreateLink also purges links that expired more than a day ago. A new setup link replaces the open ones of earlier
+-- starts (created more than 5 minutes ago), so only the latest logged setup URLs work; pods of one rollout keep theirs.
 -- name: CreateLink :exec
-WITH purge AS (DELETE FROM auth_links WHERE expires_at < now() - interval '1 day')
+WITH purge AS (DELETE FROM auth_links WHERE expires_at < now() - interval '1 day'
+                  OR ($2::text = 'setup' AND purpose = 'setup' AND used_at IS NULL AND created_at < now() - interval '5 minutes'))
 INSERT INTO auth_links (token_hash, purpose, user_id, expires_at) VALUES ($1, $2, sqlc.narg(user_id), $3);
 
 -- UseLink consumes an open link of one of the given purposes (single use, also across pods).
