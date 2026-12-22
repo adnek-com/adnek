@@ -2,7 +2,6 @@ package api
 
 import (
 	"context"
-	"errors"
 	"log/slog"
 	"net/http"
 	"net/url"
@@ -10,7 +9,6 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 
 	"github.com/adnek-com/adnek/internal/authz"
-	"github.com/adnek-com/adnek/internal/querylimit"
 	"github.com/adnek-com/adnek/internal/semantic"
 	"github.com/adnek-com/adnek/internal/sites"
 )
@@ -51,16 +49,8 @@ func registerHeatmap(api huma.API, h *handlers) {
 			q.Timezone = s.Timezone
 		}
 		res, err := h.o.Heatmap(ctx, s.OrgID, s.ID, q)
-		switch {
-		case errors.Is(err, semantic.ErrInvalidQuery):
-			return nil, huma.Error400BadRequest(err.Error())
-		case errors.Is(err, querylimit.ErrBusy):
-			return nil, busy(err)
-		case errors.Is(err, context.DeadlineExceeded):
-			return nil, huma.NewError(http.StatusGatewayTimeout, "query timed out; narrow the range")
-		case err != nil:
-			slog.ErrorContext(ctx, "heatmap", "err", err)
-			return nil, huma.Error500InternalServerError("heatmap failed")
+		if err != nil {
+			return nil, queryError(ctx, err, "heatmap failed")
 		}
 		res.FrameOrigin = h.frameOrigin(ctx, s, res.URL)
 		return &HeatmapOutput{Body: res}, nil

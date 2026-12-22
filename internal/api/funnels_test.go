@@ -176,7 +176,7 @@ func TestFunnels(t *testing.T) {
 		}, http.StatusNotFound},
 		"invalid run": {func() *http.Response {
 			return api.Post("/api/v1/sites/1/funnels/101/run", bearer("org1"), map[string]any{"from": "2026-01-01", "to": "2026-01-31", "breakdown": "bad"}).Result()
-		}, http.StatusBadRequest},
+		}, http.StatusUnprocessableEntity},
 		"list needs read scope": {func() *http.Response { return api.Get("/api/v1/sites/1/funnels", bearer("ingest")).Result() }, http.StatusForbidden},
 		"run needs read scope": {func() *http.Response {
 			return api.Post("/api/v1/sites/1/funnels/101/run", bearer("ingest"), map[string]any{"from": "2026-01-01", "to": "2026-01-31"}).Result()

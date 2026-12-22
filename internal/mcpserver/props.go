@@ -44,7 +44,7 @@ func (t tools) listEventProps(ctx context.Context, req *mcp.CallToolRequest, in 
 		return nil, EventPropsOutput{}, err
 	case err != nil:
 		slog.ErrorContext(ctx, "list event props", "err", err)
-		return nil, EventPropsOutput{}, errors.New("could not list properties")
+		return nil, EventPropsOutput{}, unavailable("could not list properties")
 	}
 	for i := range keys {
 		keys[i].Key = clean(keys[i].Key)

@@ -80,6 +80,8 @@ Tokens carry scopes (`stats:read`, `visits:read`, `config:write`, `ingest:write`
 creator's own permissions, and can be limited to single websites and apps (`site_ids`). A token limited to some websites and
 apps changes nothing organization-wide (members, invitations, organization settings, all-sites objects such as
 calculated metrics). Default lifetime is 90 days.
+Creating a service account, minting its tokens, changing its role or granting it visitor data needs a browser session
+with a fresh sign-in. An API token can still rename, disable, enable or delete it, or withdraw its visitor data.
 
 OAuth clients only ever get the scopes marked in the OAuth column of the [permission matrix](#permission-matrix) and
 `config:write`. Connections to MCP (`/mcp`, never `/api/v1`) can also get `sites:create`, `sites:manage`,

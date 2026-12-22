@@ -17,7 +17,6 @@ import (
 	"github.com/adnek-com/adnek/internal/audit"
 	"github.com/adnek-com/adnek/internal/authz"
 	"github.com/adnek-com/adnek/internal/iam"
-	"github.com/adnek-com/adnek/internal/querylimit"
 	"github.com/adnek-com/adnek/internal/semantic"
 	"github.com/adnek-com/adnek/internal/sites"
 )
@@ -332,7 +331,7 @@ func registerDashboards(api huma.API, h *handlers) {
 		}
 		data, err := h.runWidget(ctx, run, b.Widget)
 		if err != nil {
-			return nil, widgetError(ctx, err)
+			return nil, queryError(ctx, err, "widget failed")
 		}
 		return &WidgetDataOutput{Body: *data}, nil
 	})
@@ -395,12 +394,17 @@ func registerDashboards(api huma.API, h *handlers) {
 		Summary: "Create a public link to a dashboard",
 		Description: "A read-only page anyone with the link can open, without signing in: the dashboard on one site with a frozen period, " +
 			"comparison and filter, aggregates only. The URL is the secret: it is returned once and stored only as a hash. " +
-			"Needs shares:manage (never granted to OAuth clients).",
+			"Needs shares:manage (never granted to OAuth clients), on every member of a group. Only dashboards shared with the " +
+			"organization (422 otherwise); the link stops working while the dashboard is private or its creator no longer holds " +
+			"shares:manage on its sites.",
 		Tags: []string{"dashboards"},
 	}, string(authz.SharesManage), false), func(ctx context.Context, in *ShareCreateInput) (*ShareCreatedOutput, error) {
 		_, d, _, err := h.visibleDashboard(ctx, in.ID)
 		if err != nil {
 			return nil, err
+		}
+		if d.Visibility == sites.SegmentPrivate { // a link must stay visible to everyone who may revoke it
+			return nil, huma.Error422UnprocessableEntity("share the dashboard with the organization before creating a public link")
 		}
 		b := in.Body
 		siteID := b.SiteID
@@ -418,6 +422,12 @@ func registerDashboards(api huma.API, h *handlers) {
 		}
 		if s.OrgID != d.OrgID {
 			return nil, errNotFound("site")
+		}
+		if _, err := h.publishable(ctx, p, s); errors.Is(err, ErrGroupMemberDenied) {
+			return nil, problem(http.StatusForbidden, authz.ReasonRole, err.Error())
+		} else if err != nil {
+			slog.ErrorContext(ctx, "expand group", "err", err)
+			return nil, huma.Error500InternalServerError("could not check site access")
 		}
 		if b.Filter != "" {
 			fs, err := o.Catalog.ParseSegment(b.Filter)
@@ -550,19 +560,13 @@ func dashboardResource(d sites.Dashboard, s sites.Site) authz.Resource {
 
 func dashboardView(p authz.Principal, d sites.Dashboard, s sites.Site) Dashboard {
 	mine := d.OwnedBy(SegmentOwner(p))
-	editable := mine && d.Visibility == sites.SegmentPrivate
-	if d.Visibility == sites.SegmentOrg {
-		r := dashboardResource(d, s)
-		editable = authz.Decide(p, authz.DashboardsWrite, r).Allowed()
-	}
-	return Dashboard{Dashboard: d, Mine: mine, Editable: editable}
+	return Dashboard{Dashboard: d, Mine: mine, Editable: ownedEditable(p, mine, d.Visibility, authz.DashboardsWrite, dashboardResource(d, s))}
 }
 
 // requireSharedDashboard authorizes dashboards:write for a shared dashboard (or a visibility change). All-sites
 // dashboards need it on the org, so credentials restricted to some sites cannot change them.
 func (h *handlers) requireSharedDashboard(ctx context.Context, d sites.Dashboard, s sites.Site) error {
-	_, err := h.require(ctx, authz.DashboardsWrite, dashboardResource(d, s))
-	return err
+	return h.requireOwnedShared(ctx, authz.DashboardsWrite, dashboardResource(d, s))
 }
 
 // visibleDashboard loads a dashboard the caller may see. Unknown dashboards, other orgs' dashboards, other users'
@@ -583,34 +587,8 @@ func (h *handlers) visibleDashboard(ctx context.Context, id int64) (authz.Princi
 		}
 		return p, d, sites.Site{}, dashboardError(ctx, err)
 	}
-	if d.Visibility == sites.SegmentPrivate && !d.OwnedBy(SegmentOwner(p)) {
-		return p, d, sites.Site{}, notFound
-	}
-	var s sites.Site
-	var dec authz.Decision
-	if d.SiteID == nil {
-		dec = authz.Decide(p, authz.OrgRead, authz.Org(d.OrgID))
-	} else {
-		list, err := h.o.Sites.SitesByIDs(ctx, []uint32{*d.SiteID})
-		if err != nil {
-			slog.ErrorContext(ctx, "load site", "err", err)
-			return p, d, s, huma.Error500InternalServerError("could not check site access")
-		}
-		if len(list) == 0 {
-			return p, d, s, notFound
-		}
-		s = list[0]
-		dec = authz.Decide(p, authz.StatsRead, authz.Site(s.OrgID, s.ID, s.VisitorLogEnabled))
-	}
-	switch dec.Outcome {
-	case authz.Allow:
-	case authz.NotFound, authz.Forbidden: // a 403 here would confirm the dashboard exists
-		return p, d, s, notFound
-	default:
-		return p, d, s, decisionError(dec)
-	}
-	h.touchOrg(ctx, p, d.OrgID)
-	return p, d, s, nil
+	p, s, err := h.visibleOwned(ctx, "dashboard", d.OrgID, d.SiteID, d.Visibility, d.Owner)
+	return p, d, s, err
 }
 
 // editableDashboard is visibleDashboard plus dashboards:write for shared dashboards (403 when visible but not allowed).
@@ -632,22 +610,6 @@ func dashboardError(ctx context.Context, err error) error {
 	}
 	slog.ErrorContext(ctx, "dashboard store", "err", err)
 	return huma.Error500InternalServerError("dashboard operation failed")
-}
-
-// widgetError maps semantic-layer errors of a widget run (as runQuery does).
-func widgetError(ctx context.Context, err error) error {
-	switch {
-	case errors.Is(err, semantic.ErrVisitorLevel):
-		return decisionError(authz.Decision{Outcome: authz.Forbidden, Reason: authz.ReasonVisitorData, Perm: authz.VisitsRead})
-	case errors.Is(err, semantic.ErrInvalidQuery):
-		return huma.Error400BadRequest(err.Error())
-	case errors.Is(err, querylimit.ErrBusy):
-		return busy(err)
-	case errors.Is(err, context.DeadlineExceeded):
-		return huma.NewError(http.StatusGatewayTimeout, "query timed out; narrow the range or add filters")
-	}
-	slog.ErrorContext(ctx, "run widget", "err", err)
-	return huma.Error500InternalServerError("widget failed")
 }
 
 // widgetRun is everything a widget needs besides its spec: the authorized scope, the site, the period, the

@@ -49,7 +49,7 @@ func TestGetSubscriptions(t *testing.T) {
 		"no token":          {Options{Subscriptions: fn}, fmt.Sprintf(path, 1), "", nil, http.StatusUnauthorized},
 		"no range":          {Options{Subscriptions: fn}, "/api/v1/sites/1/subscriptions", "org1", nil, http.StatusBadRequest},
 		"foreign, no range": {Options{Subscriptions: fn}, "/api/v1/sites/2/subscriptions", "org1", nil, http.StatusNotFound},
-		"invalid":           {Options{Subscriptions: fn}, fmt.Sprintf(path, 1), "org1", fmt.Errorf("%w: bad range", semantic.ErrInvalidQuery), http.StatusBadRequest},
+		"invalid":           {Options{Subscriptions: fn}, fmt.Sprintf(path, 1), "org1", fmt.Errorf("%w: bad range", semantic.ErrInvalidQuery), http.StatusUnprocessableEntity},
 		"busy":              {Options{Subscriptions: fn}, fmt.Sprintf(path, 1), "org1", querylimit.ErrBusy, http.StatusTooManyRequests},
 		"failure":           {Options{Subscriptions: fn}, fmt.Sprintf(path, 1), "org1", fmt.Errorf("clickhouse down"), http.StatusInternalServerError},
 		"unavailable":       {Options{}, fmt.Sprintf(path, 1), "org1", nil, http.StatusServiceUnavailable},

@@ -260,10 +260,12 @@ func decodeAuditCursor(s string) (time.Time, int64, error) {
 	return time.UnixMicro(micros), n, nil
 }
 
-// secretKey and tokenLike find values that must never be shown, should a writer ever put one into details.
+// secretKey and tokenLike find values that must never be shown, should a writer ever put one into details. tokenLike
+// covers every secret prefix (legacy adk_, personal p, service s, OAuth access o and refresh r, dashboard share d,
+// embed e; base64url and a .signature included); the publishable adkw_ key and the adkc_ client id are not secret.
 var (
 	secretKey = regexp.MustCompile(`(?i)^(password|secret|token|token_hash|code|recovery_codes?|attempt_token|api_key|key)$`)
-	tokenLike = regexp.MustCompile(`\badk[psor]?_[0-9A-Za-z]{8,}`)
+	tokenLike = regexp.MustCompile(`\badk[psorde]?_[\w.-]{8,}`)
 )
 
 const maxDetailString = 500

@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"net/netip"
@@ -21,7 +22,6 @@ import (
 	"github.com/adnek-com/adnek/internal/iam"
 	"github.com/adnek-com/adnek/internal/mail"
 	"github.com/adnek-com/adnek/internal/notify"
-	"github.com/adnek-com/adnek/internal/querylimit"
 	"github.com/adnek-com/adnek/internal/semantic"
 	"github.com/adnek-com/adnek/internal/sites"
 	"github.com/adnek-com/adnek/internal/sso"
@@ -429,18 +429,8 @@ func Register(mux *http.ServeMux, o Options) huma.API {
 		}
 		in.Body.SiteIDs = scope.SiteIDs // groups expanded to their members (explore.go)
 		res, err := o.Engine.Run(ctx, scope, in.Body)
-		switch {
-		case errors.Is(err, semantic.ErrVisitorLevel):
-			return nil, decisionError(authz.Decision{Outcome: authz.Forbidden, Reason: authz.ReasonVisitorData, Perm: authz.VisitsRead})
-		case errors.Is(err, semantic.ErrInvalidQuery):
-			return nil, huma.Error400BadRequest(err.Error())
-		case errors.Is(err, querylimit.ErrBusy):
-			return nil, busy(err)
-		case errors.Is(err, context.DeadlineExceeded):
-			return nil, huma.NewError(http.StatusGatewayTimeout, "query timed out; narrow the range or add filters")
-		case err != nil:
-			slog.ErrorContext(ctx, "run query", "err", err)
-			return nil, huma.Error500InternalServerError("query failed")
+		if err != nil {
+			return nil, queryError(ctx, err, "query failed")
 		}
 		if o.Catalog.VisitorLevel(in.Body) { // every visitor-data access is audited
 			h.audit(ctx, audit.Event{OrgID: scope.OrgID, Action: "visits.read", TargetType: "query",
@@ -501,6 +491,9 @@ func Register(mux *http.ServeMux, o Options) huma.API {
 // sites of two orgs are 400 only when the caller can read all of them (§6.5, no enumeration).
 func (h *handlers) querySites(ctx context.Context, ids []uint32) (semantic.Scope, error) {
 	var scope semantic.Scope
+	if len(ids) == 0 || len(ids) > semantic.MaxSites { // before the lookup and one authorization per id
+		return scope, huma.Error422UnprocessableEntity(fmt.Sprintf("site_ids must contain 1-%d sites", semantic.MaxSites))
+	}
 	list, err := h.o.Sites.SitesByIDs(ctx, ids)
 	if err != nil {
 		slog.ErrorContext(ctx, "load sites", "err", err)
@@ -564,6 +557,15 @@ func (h *handlers) visitorAnywhere(ctx context.Context) bool {
 		return false
 	}
 	for _, orgID := range readableOrgs(p) {
+		// Only an org where the role or a site grant could allow visits:read needs its sites looked up; most
+		// callers (no visitor-data add-on) need no query at all.
+		could := authz.Decide(p, authz.VisitsRead, authz.Site(orgID, 0, true)).Allowed()
+		for id, g := range p.Grants.Sites {
+			could = could || (g.OrgID == orgID && authz.Decide(p, authz.VisitsRead, authz.Site(orgID, id, true)).Allowed())
+		}
+		if !could {
+			continue
+		}
 		ctx := authz.WithTenant(ctx, orgID) // one org at a time (row-level security)
 		list, err := h.o.Sites.ListSitesByOrg(ctx, orgID)
 		if err != nil {

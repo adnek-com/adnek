@@ -2,7 +2,6 @@ package mcpserver
 
 import (
 	"context"
-	"errors"
 	"log/slog"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -47,7 +46,7 @@ func (t tools) listGoals(ctx context.Context, req *mcp.CallToolRequest, in Goals
 	goals, err := t.o.Goals.ListGoalsBySite(ctx, list[0].OrgID, in.SiteID)
 	if err != nil {
 		slog.ErrorContext(ctx, "list goals", "err", err)
-		return nil, GoalsOutput{}, errors.New("could not list goals")
+		return nil, GoalsOutput{}, unavailable("could not list goals")
 	}
 	out := GoalsOutput{Goals: make([]Goal, len(goals))}
 	for i, g := range goals {

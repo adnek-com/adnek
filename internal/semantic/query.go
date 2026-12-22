@@ -75,7 +75,7 @@ const (
 	maxRangeDays  = 3660
 	defaultLimit  = 100
 	maxLimit      = 10000
-	maxSites      = 100
+	MaxSites      = 100 // site_ids per query; exported so callers refuse longer lists before authorizing each id
 	maxMetrics    = 20
 	maxDimensions = 10
 	maxFilters    = 20
@@ -142,8 +142,8 @@ func (c *Catalog) Compile(orgID uint32, q Query, goals ...sites.Goal) (sql strin
 // Goal metrics are visit counts in both modes: event mode uniqIf(session_id, <goal condition>), session
 // mode a per-visit countIf(<goal condition>) column in the inner query, counted where > 0.
 func (c *Catalog) compile(orgID uint32, q Query, goals []sites.Goal, calcs []sites.CalculatedMetric) (*compiled, error) {
-	if len(q.SiteIDs) == 0 || len(q.SiteIDs) > maxSites {
-		return nil, invalid("site_ids must contain 1-%d sites", maxSites)
+	if len(q.SiteIDs) == 0 || len(q.SiteIDs) > MaxSites {
+		return nil, invalid("site_ids must contain 1-%d sites", MaxSites)
 	}
 	if len(q.Metrics) == 0 || len(q.Metrics) > maxMetrics {
 		return nil, invalid("metrics must contain 1-%d metrics", maxMetrics)

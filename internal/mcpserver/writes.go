@@ -24,6 +24,7 @@ import (
 	"github.com/adnek-com/adnek/internal/audit"
 	"github.com/adnek-com/adnek/internal/authz"
 	"github.com/adnek-com/adnek/internal/iam"
+	"github.com/adnek-com/adnek/internal/querylimit"
 	"github.com/adnek-com/adnek/internal/semantic"
 )
 
@@ -162,7 +163,8 @@ func checked(pl plan, err error) (plan, error) {
 // Replanner plans approved changes again when a person approves them (api.Options.Replan): run is the approver with
 // the requester as Agent, so the plan reads the current state with what both may do. A change the requester's
 // current restrictions rule out (toolsets, data classes, also of what an outbound change sends, write_mode read, the
-// org's MCP ceiling) is refused with a plain error; any other planning error wraps approval.ErrStale: what the change
+// org's MCP ceiling) is refused with a plain error; a failure to read the state (unavailable, query limit, timeout)
+// wraps approval.ErrUnavailable; any other planning error wraps approval.ErrStale: what the change
 // would change was changed or removed since it was requested (a site in the trash, a channel no longer verified). The
 // caller compares the new diff with the approved one.
 func Replanner(o Options) func(ctx context.Context, run authz.Principal, c approval.Change) (approval.Change, error) {
@@ -184,10 +186,16 @@ func Replanner(o Options) func(ctx context.Context, run authz.Principal, c appro
 		}
 		run.OrgID = req.OrgID // the plans read the requester's org
 		pl, err := s.bind.plan(t, ctx, run, c.Args)
-		var ce classError
+		var (
+			ce classError
+			ue unavailable
+		)
 		switch {
 		case errors.As(err, &ce):
 			return c, fmt.Errorf("the requester may no longer %s: %w", c.Tool, err)
+		case errors.As(err, &ue), errors.Is(err, querylimit.ErrBusy), errors.Is(err, context.DeadlineExceeded),
+			errors.Is(err, context.Canceled):
+			return c, fmt.Errorf("%w: %s", approval.ErrUnavailable, c.Tool)
 		case err != nil:
 			return c, fmt.Errorf("%w: %s", approval.ErrStale, err.Error())
 		}
@@ -265,7 +273,7 @@ func (t tools) write(ctx context.Context, req *mcp.CallToolRequest, p authz.Prin
 		old, fresh, err := t.o.Writes.ClaimMCPWrite(ctx, ref)
 		if err != nil {
 			slog.ErrorContext(ctx, "claim client_ref", "err", err)
-			return nil, WriteResult{}, errors.New("could not check client_ref")
+			return nil, WriteResult{}, unavailable("could not check client_ref")
 		}
 		if !fresh {
 			switch {
@@ -276,7 +284,7 @@ func (t tools) write(ctx context.Context, req *mcp.CallToolRequest, p authz.Prin
 			}
 			var prev WriteResult
 			if err := json.Unmarshal(old.Result, &prev); err != nil {
-				return nil, WriteResult{}, errors.New("could not read the earlier result of this client_ref")
+				return nil, WriteResult{}, unavailable("could not read the earlier result of this client_ref")
 			}
 			prev.Replayed = true
 			return nil, prev, nil
@@ -421,7 +429,7 @@ func (t tools) confirm(ctx context.Context, req *mcp.CallToolRequest, p authz.Pr
 		switch {
 		case err != nil:
 			slog.ErrorContext(ctx, "claim confirmation", "err", err)
-			return true, nil, WriteResult{}, errors.New("could not check the confirmation")
+			return true, nil, WriteResult{}, unavailable("could not check the confirmation")
 		case !fresh:
 			return true, nil, WriteResult{}, errors.New("this confirm_token was already used; call again without it for a new confirmation")
 		}
@@ -508,7 +516,7 @@ func (t tools) requestApproval(ctx context.Context, p authz.Principal, kind stri
 	}
 	if err != nil {
 		slog.ErrorContext(ctx, "create approval", "err", err)
-		return WriteResult{}, errors.New("could not file the approval")
+		return WriteResult{}, unavailable("could not file the approval")
 	}
 	tools := make([]string, len(changes))
 	for i, c := range changes {
@@ -621,3 +629,9 @@ func plain(v reflect.Value) any {
 	}
 	return v.Interface()
 }
+
+// unavailable is a failure to read the current state (storage, engine): the message the caller sees, and for an
+// approval a reason to try again later, never one to close it as stale (Replanner).
+type unavailable string
+
+func (e unavailable) Error() string { return string(e) }

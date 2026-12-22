@@ -66,7 +66,7 @@ func (t tools) listFunnels(ctx context.Context, req *mcp.CallToolRequest, in Fun
 	funnels, err := t.o.Funnels.ListFunnelsBySite(ctx, list[0].OrgID, in.SiteID)
 	if err != nil {
 		slog.ErrorContext(ctx, "list funnels", "err", err)
-		return nil, FunnelsOutput{}, errors.New("could not list funnels")
+		return nil, FunnelsOutput{}, unavailable("could not list funnels")
 	}
 	return nil, FunnelsOutput{Funnels: funnels}, nil
 }
@@ -82,7 +82,7 @@ func (t tools) runFunnel(ctx context.Context, req *mcp.CallToolRequest, in RunFu
 		return nil, semantic.FunnelResult{}, errors.New("funnel not found on this site (see list_funnels)")
 	} else if err != nil {
 		slog.ErrorContext(ctx, "get funnel", "err", err)
-		return nil, semantic.FunnelResult{}, errors.New("could not load the funnel")
+		return nil, semantic.FunnelResult{}, unavailable("could not load the funnel")
 	}
 	q := in.FunnelRun
 	if q.Timezone == "" {

@@ -127,7 +127,7 @@ func (t tools) expand(ctx context.Context, p authz.Principal, list []sites.Site)
 	})
 	if err != nil && !errors.Is(err, api.ErrGroupMemberDenied) {
 		slog.ErrorContext(ctx, "expand groups", "err", err)
-		err = errors.New("could not check site access")
+		err = unavailable("could not check site access")
 	}
 	return out, ok, err
 }
@@ -167,7 +167,7 @@ func (t tools) listReports(ctx context.Context, req *mcp.CallToolRequest, in Rep
 	rs, err := t.o.Explore.ListCustomReports(ctx, list[0].OrgID, in.SiteID, api.SegmentOwner(p))
 	if err != nil {
 		slog.ErrorContext(ctx, "list reports", "err", err)
-		return nil, ReportsOutput{}, errors.New("could not list reports")
+		return nil, ReportsOutput{}, unavailable("could not list reports")
 	}
 	if rs == nil {
 		rs = []sites.CustomReport{}
@@ -195,7 +195,7 @@ func (t tools) listAnnotations(ctx context.Context, req *mcp.CallToolRequest, in
 	}
 	if err != nil {
 		slog.ErrorContext(ctx, "list annotations", "err", err)
-		return nil, AnnotationsOutput{}, errors.New("could not list annotations")
+		return nil, AnnotationsOutput{}, unavailable("could not list annotations")
 	}
 	if as == nil {
 		as = []sites.Annotation{}
@@ -207,7 +207,7 @@ func (t tools) listAnnotations(ctx context.Context, req *mcp.CallToolRequest, in
 // maskAuthors masks the email address an annotation's author may be (a member without a name) as list_members does.
 func maskAuthors(as []sites.Annotation) []sites.Annotation {
 	for i := range as {
-		as[i].Author = emailLike.ReplaceAllStringFunc(as[i].Author, maskEmail)
+		as[i].Author = emailLike.ReplaceAllStringFunc(as[i].Author, iam.MaskEmail)
 	}
 	return as
 }

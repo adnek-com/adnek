@@ -174,6 +174,11 @@ The link is `https://analytics.example.com/share/d/adkd_…`. The URL is the sec
 dashboard. adnek stores only its SHA-256, so it is shown once. Revoke it in the same dialog; it stops working at once
 on that server and within 60 seconds on every other replica.
 
+Only dashboards shared with the organization can be published, so everyone with `shares:manage` on the website
+sees and can revoke their links; a link stops working while its dashboard is private. A link also stops when the
+person who created it is removed, disabled or no longer holds `shares:manage` on every website it shows. A link to
+a group shows the group's websites and apps together.
+
 ```html
 <iframe src="https://analytics.example.com/share/d/adkd_…" title="Website statistics"
         width="100%" height="800" style="border:0" loading="lazy" referrerpolicy="no-referrer"></iframe>

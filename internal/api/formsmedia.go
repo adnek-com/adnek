@@ -60,7 +60,7 @@ func registerFormsMedia(api huma.API, h *handlers) {
 		}
 		rep, err := h.o.Forms(ctx, s.OrgID, s.ID, q)
 		if err != nil {
-			return nil, queryError(ctx, err)
+			return nil, queryError(ctx, err, "query failed")
 		}
 		return &FormsOutput{Body: *rep}, nil
 	})
@@ -89,7 +89,7 @@ func registerFormsMedia(api huma.API, h *handlers) {
 		}
 		rep, err := h.o.Media(ctx, s.OrgID, s.ID, q)
 		if err != nil {
-			return nil, queryError(ctx, err)
+			return nil, queryError(ctx, err, "query failed")
 		}
 		return &MediaOutput{Body: *rep}, nil
 	})

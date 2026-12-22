@@ -8,9 +8,11 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/danielgtaylor/huma/v2/humatest"
 
+	"github.com/adnek-com/adnek/internal/authz"
 	"github.com/adnek-com/adnek/internal/iam"
 	"github.com/adnek-com/adnek/internal/notify"
 	"github.com/adnek-com/adnek/internal/semantic"
@@ -253,4 +255,22 @@ func merge(m map[string]any, k string, v any) map[string]any {
 	}
 	out[k] = v
 	return out
+}
+
+// Delivery logs show recipients' addresses only to callers who may read members (members:read).
+func TestDeliveriesMaskEmails(t *testing.T) {
+	as := func(role authz.OrgRole) context.Context {
+		return authz.WithPrincipal(t.Context(), authz.Principal{Kind: authz.KindUser, UserID: 1, AAL: 2, AuthTime: time.Now(),
+			Cred: authz.Credential{Type: authz.CredSession}, Grants: authz.Grants{Orgs: map[uint32]authz.Membership{1: {Role: role}}}})
+	}
+	ds := func() []notify.Delivery {
+		return []notify.Delivery{{Kind: "email", Target: "alice@example.com", Error: "550 <alice@example.com>: unknown"}, {Kind: "slack", Target: "#ops"}}
+	}
+	got := deliveriesOutput(as(authz.RoleViewer), 1, ds()).Body.Deliveries
+	if got[0].Target != "a***@example.com" || strings.Contains(got[0].Error, "alice") || got[1].Target != "#ops" {
+		t.Errorf("viewer sees %+v", got)
+	}
+	if got := deliveriesOutput(as(authz.RoleOwner), 1, ds()).Body.Deliveries; got[0].Target != "alice@example.com" {
+		t.Errorf("owner sees %+v", got)
+	}
 }

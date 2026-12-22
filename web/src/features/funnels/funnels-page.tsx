@@ -423,7 +423,7 @@ export function FunnelDetail({ funnelId }: { funnelId: number }) {
   const prevDone = prev?.steps[prev.steps.length - 1]?.count
   const missingGoal =
     run.error instanceof ApiError &&
-    run.error.status === 400 &&
+    run.error.status === 422 &&
     /unknown goal/.test(run.error.message)
   return (
     <>

@@ -34,13 +34,13 @@ func TestSanitizeDetails(t *testing.T) {
 	got := sanitizeDetails(map[string]any{
 		"token": "x", "Password": "x", "role": "admin", "tokens_revoked": 2.0,
 		"error":  "auth failed for adkp_3zK9abcdefghijklmn and adk_legacy1234567",
-		"nested": map[string]any{"secret": "x", "list": []any{"adks_aaaaaaaaaaaa", 1.0}},
+		"nested": map[string]any{"secret": "x", "list": []any{"adks_aaaaaaaaaaaa", 1.0, "adkd_sharetoken123", "adke_eyJvIjox-fQ.c2ln_X"}},
 		"long":   strings.Repeat("é", 400),
 	})
 	nested := got["nested"].(map[string]any)
 	if got["token"] != "[redacted]" || got["Password"] != "[redacted]" || got["role"] != "admin" || got["tokens_revoked"] != 2.0 ||
 		got["error"] != "auth failed for [redacted] and [redacted]" || nested["secret"] != "[redacted]" ||
-		nested["list"].([]any)[0] != "[redacted]" || !strings.HasSuffix(got["long"].(string), "…") || len(got["long"].(string)) > 510 {
+		nested["list"].([]any)[0] != "[redacted]" || nested["list"].([]any)[2] != "[redacted]" || nested["list"].([]any)[3] != "[redacted]" || !strings.HasSuffix(got["long"].(string), "…") || len(got["long"].(string)) > 510 {
 		t.Errorf("sanitized = %v", got)
 	}
 }

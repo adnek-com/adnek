@@ -252,11 +252,12 @@ func TestRunQuery(t *testing.T) {
 		{"foreign site", "org1", q(2), nil, http.StatusNotFound},
 		{"unknown site", "org1", q(99), nil, http.StatusNotFound},
 		{"missing scope", "ingest", q(1), nil, http.StatusForbidden},
-		{"invalid query", "org1", q(1), fmt.Errorf("%w: unknown metric", semantic.ErrInvalidQuery), http.StatusBadRequest},
+		{"invalid query", "org1", q(1), fmt.Errorf("%w: unknown metric", semantic.ErrInvalidQuery), http.StatusUnprocessableEntity},
 		{"timeout", "org1", q(1), fmt.Errorf("run query: %w", context.DeadlineExceeded), http.StatusGatewayTimeout},
 		{"engine failure", "org1", q(1), errors.New("ch down"), http.StatusInternalServerError},
 		{"visitor-level without visits:read", "org1", q(1), semantic.ErrVisitorLevel, http.StatusForbidden},
 		{"missing metrics field", "org1", map[string]any{"site_ids": []uint32{1}, "from": "2026-01-01", "to": "2026-01-31"}, nil, http.StatusUnprocessableEntity},
+		{"too many sites (refused before authorizing each)", "org1", map[string]any{"site_ids": slices.Repeat([]uint32{1}, 101), "from": "2026-01-01", "to": "2026-01-31", "metrics": []string{"visitors"}}, nil, http.StatusUnprocessableEntity},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -278,8 +279,8 @@ func TestRunQuery(t *testing.T) {
 					t.Errorf("body = %s, want %s", got, want)
 				}
 			}
-			if tt.want == http.StatusBadRequest && !strings.Contains(resp.Body.String(), "unknown metric") {
-				t.Errorf("400 body lacks detail: %s", resp.Body)
+			if tt.err != nil && tt.want == http.StatusUnprocessableEntity && !strings.Contains(resp.Body.String(), "unknown metric") {
+				t.Errorf("422 body lacks detail: %s", resp.Body)
 			}
 			if tt.want == http.StatusInternalServerError && strings.Contains(resp.Body.String(), "ch down") {
 				t.Errorf("500 body leaks internal error: %s", resp.Body)
@@ -370,6 +371,8 @@ func TestSessionOnlyRefusesTokens(t *testing.T) {
 		{http.MethodGet, "/api/v1/me/sessions", nil},
 		{http.MethodPost, "/api/v1/orgs/1/service-accounts", map[string]any{"name": "ci", "role": "viewer"}},
 		{http.MethodPost, "/api/v1/orgs/1/service-accounts/1/tokens", map[string]any{"name": "t", "scopes": []string{"stats:read"}}},
+		{http.MethodPatch, "/api/v1/orgs/1/service-accounts/1", map[string]any{"role": "admin"}},
+		{http.MethodPatch, "/api/v1/orgs/1/service-accounts/1", map[string]any{"visitor_data": true}},
 		{http.MethodPut, "/api/v1/orgs/1/policies", map[string]any{"mfa_required": true, "session_idle_minutes": 60, "session_max_hours": 24, "token_max_days": 30, "allow_non_expiring_tokens": false, "mcp_enabled": true}},
 		{http.MethodPost, "/api/v1/auth/reauth", map[string]any{"password": "x"}},
 	} {

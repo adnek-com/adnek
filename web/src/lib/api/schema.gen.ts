@@ -83,7 +83,7 @@ export interface paths {
         put?: never;
         /**
          * Approve and run
-         * @description Runs the changes now and returns the approval with the outcome of each (status approved) or the first error (status failed). 401 reauth_required for deletions and ingest tokens without a recent sign-in; 409 stale when a change no longer plans as requested (the approval is closed), agent_unsupervised or requester_gone. MCP changes that need a human (MCP concept: tier T2, and T1 under write_mode propose) and agents' proposals wait here until the person they wait for approves or denies them: the user of an OAuth grant or personal token, the supervisor or an owner for a service account. Approving runs the changes at once with the rights of both the approver and the requester, after planning each again: one that would now change something else (changed since it was requested) is marked stale and nothing runs. Deletions, secrets (ingest tokens) and invitations need a recent sign-in; an approved invitation is emailed by adnek in the approver's name; an ingest token's secret is in the answer of approveApproval only, once. Open approvals expire (10 minutes for people in a chat, 24 hours for service accounts, 7 days for proposals).
+         * @description Runs the changes now and returns the approval with the outcome of each (status approved) or the first error (status failed). 401 reauth_required for deletions and ingest tokens without a recent sign-in; 409 stale when a change no longer plans as requested (the approval is closed), agent_unsupervised or requester_gone; 503 when the current state could not be read (the approval stays open). MCP changes that need a human (MCP concept: tier T2, and T1 under write_mode propose) and agents' proposals wait here until the person they wait for approves or denies them: the user of an OAuth grant or personal token, the supervisor or an owner for a service account. Approving runs the changes at once with the rights of both the approver and the requester, after planning each again: one that would now change something else (changed since it was requested) is marked stale and nothing runs. Deletions, secrets (ingest tokens) and invitations need a recent sign-in; an approved invitation is emailed by adnek in the approver's name; an ingest token's secret is in the answer of approveApproval only, once. Open approvals expire (10 minutes for people in a chat, 24 hours for service accounts, 7 days for proposals).
          */
         post: operations["approveApproval"];
         delete?: never;
@@ -462,7 +462,7 @@ export interface paths {
         put?: never;
         /**
          * Create a public link to a dashboard
-         * @description A read-only page anyone with the link can open, without signing in: the dashboard on one site with a frozen period, comparison and filter, aggregates only. The URL is the secret: it is returned once and stored only as a hash. Needs shares:manage (never granted to OAuth clients).
+         * @description A read-only page anyone with the link can open, without signing in: the dashboard on one site with a frozen period, comparison and filter, aggregates only. The URL is the secret: it is returned once and stored only as a hash. Needs shares:manage (never granted to OAuth clients), on every member of a group. Only dashboards shared with the organization (422 otherwise); the link stops working while the dashboard is private or its creator no longer holds shares:manage on its sites.
          */
         post: operations["createDashboardShare"];
         delete?: never;
@@ -1105,7 +1105,7 @@ export interface paths {
         };
         /**
          * List notification deliveries
-         * @description The delivery log of alerts and scheduled reports, newest first (kept 90 days). Without alert_id or report_id it needs alerts:write on the organization.
+         * @description The delivery log of alerts and scheduled reports, newest first (kept 90 days). Without alert_id or report_id it needs alerts:write on the organization. Email targets are masked (a***@example.com) unless the caller holds members:read.
          */
         get: operations["listDeliveries"];
         put?: never;
@@ -1193,7 +1193,7 @@ export interface paths {
         };
         /**
          * List members who can receive notifications
-         * @description Org members (active accounts) to choose as alert or report recipients. With site_id: members who can read that site (needs alerts:write on it); without: every member (needs alerts:write on the organization). Free-form addresses are not accepted (no spam relay).
+         * @description Org members (active accounts) to choose as alert or report recipients. With site_id: members who can read that site (needs alerts:write on it); without: every member (needs alerts:write on the organization). Addresses are masked (a***@example.com) unless the caller holds members:read. Free-form addresses are not accepted (no spam relay).
          */
         get: operations["listNotificationRecipients"];
         put?: never;
@@ -1750,7 +1750,7 @@ export interface paths {
         head?: never;
         /**
          * Change, disable or enable a service account
-         * @description Agents: group, supervisor_user_id and allowed_cidrs (an empty list allows any network) follow the rules of creation. Every change of an agent needs a session with step-up, as creating one does, except only disabling it. Assigning a supervisor to a suspended agent (unsupervised) lifts the suspension (audited as service_account.resumed).
+         * @description Changing role or granting visitor_data needs a session with step-up, as creating the account does. Agents: group, supervisor_user_id and allowed_cidrs (an empty list allows any network) follow the rules of creation. Every change of an agent needs a session with step-up, as creating one does, except only disabling it. Assigning a supervisor to a suspended agent (unsupervised) lifts the suspension (audited as service_account.resumed).
          */
         patch: operations["updateServiceAccount"];
         trace?: never;
@@ -2869,7 +2869,7 @@ export interface paths {
         };
         /**
          * Realtime stream of a site (Server-Sent Events)
-         * @description A text/event-stream of `event: snapshot` messages, each `data:` line holding the same JSON as getRealtime: one right away, then one every 5 seconds (aligned to the clock). Comment lines (`: keep-alive`) are sent while a snapshot cannot be computed. The server ends the stream after 10 minutes and on shutdown; reconnect then. Authenticate with the session cookie or the Authorization header (use fetch for tokens, since EventSource cannot set headers).
+         * @description A text/event-stream of `event: snapshot` messages, each `data:` line holding the same JSON as getRealtime: one right away, then one every 5 seconds (aligned to the clock). Comment lines (`: keep-alive`) are sent while a snapshot cannot be computed. The credential is checked again before every snapshot: the stream ends once it is revoked or loses access to the site. The server also ends the stream after 10 minutes and on shutdown; reconnect then. Authenticate with the session cookie or the Authorization header (use fetch for tokens, since EventSource cannot set headers).
          */
         get: operations["streamRealtime"];
         put?: never;
@@ -7039,6 +7039,7 @@ export interface components {
             state?: string;
         };
         Recipient: {
+            /** @description Masked (a***@example.com) unless the caller holds members:read. */
             email: string;
             name: string;
             /** Format: int64 */

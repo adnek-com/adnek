@@ -2,14 +2,11 @@ package api
 
 import (
 	"context"
-	"errors"
-	"log/slog"
 	"net/http"
 
 	"github.com/danielgtaylor/huma/v2"
 
 	"github.com/adnek-com/adnek/internal/authz"
-	"github.com/adnek-com/adnek/internal/querylimit"
 	"github.com/adnek-com/adnek/internal/semantic"
 )
 
@@ -53,16 +50,8 @@ func registerEcommerce(api huma.API, h *handlers) {
 			q.Timezone = s.Timezone
 		}
 		orders, err := h.o.Orders(ctx, s.OrgID, s.ID, q)
-		switch {
-		case errors.Is(err, semantic.ErrInvalidQuery):
-			return nil, huma.Error400BadRequest(err.Error())
-		case errors.Is(err, querylimit.ErrBusy):
-			return nil, busy(err)
-		case errors.Is(err, context.DeadlineExceeded):
-			return nil, huma.NewError(http.StatusGatewayTimeout, "query timed out; narrow the range")
-		case err != nil:
-			slog.ErrorContext(ctx, "list orders", "err", err)
-			return nil, huma.Error500InternalServerError("listing orders failed")
+		if err != nil {
+			return nil, queryError(ctx, err, "listing orders failed")
 		}
 		out := &OrdersOutput{}
 		out.Body.Orders = orders

@@ -15,6 +15,7 @@ import (
 	"github.com/adnek-com/adnek/internal/api"
 	"github.com/adnek-com/adnek/internal/approval"
 	"github.com/adnek-com/adnek/internal/authz"
+	"github.com/adnek-com/adnek/internal/iam"
 	"github.com/adnek-com/adnek/internal/notify"
 	"github.com/adnek-com/adnek/internal/semantic"
 	"github.com/adnek-com/adnek/internal/sites"
@@ -88,7 +89,7 @@ func (t tools) listNotificationTargets(ctx context.Context, req *mcp.CallToolReq
 		return nil, out, err
 	}
 	for _, m := range ts.recipients[0] {
-		tm := TargetMember{UserID: m.UserID, Email: maskEmail(m.Email), Verified: m.Verified}
+		tm := TargetMember{UserID: m.UserID, Email: iam.MaskEmail(m.Email), Verified: m.Verified}
 		if ts.names {
 			tm.Name = m.Name
 		}
@@ -175,7 +176,7 @@ func (ts targetSet) members(ids []int64) targets {
 		label := "member " + strconv.FormatInt(id, 10)
 		for _, rs := range ts.recipients {
 			if i := slices.IndexFunc(rs, func(r api.Recipient) bool { return r.UserID == id }); i >= 0 {
-				label = maskEmail(rs[i].Email)
+				label = iam.MaskEmail(rs[i].Email)
 				if ts.names && rs[i].Name != "" {
 					label = rs[i].Name + " (" + label + ")"
 				}
@@ -222,7 +223,7 @@ func (t tools) checkSends(ctx context.Context, p authz.Principal, orgID uint32, 
 		list, err := t.o.CalcMetrics.ListCalculatedMetrics(ctx, orgID)
 		if err != nil {
 			slog.ErrorContext(ctx, "list calculated metrics", "err", err)
-			return errors.New("could not read the calculated metrics")
+			return unavailable("could not read the calculated metrics")
 		}
 		for _, m := range semantic.CalculatedMetrics(list) {
 			if slices.Contains(q.Metrics, m.ID) {
@@ -291,7 +292,7 @@ func (t tools) webhookSends(ctx context.Context, s sites.Site, events []string, 
 			gs, err := t.o.Goals.ListGoalsBySite(ctx, s.OrgID, s.ID)
 			if err != nil {
 				slog.ErrorContext(ctx, "list goals", "err", err)
-				return nil, errors.New("could not read the goals")
+				return nil, unavailable("could not read the goals")
 			}
 			if slices.ContainsFunc(gs, func(g sites.Goal) bool {
 				return (len(goalIDs) == 0 || slices.Contains(goalIDs, g.ID)) && (g.Value != nil || g.ValueMode == sites.ValueEvent)

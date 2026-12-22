@@ -583,7 +583,7 @@ func (t tools) sitesOf(ctx context.Context, p authz.Principal, perm authz.Permis
 	list, err := t.o.Sites.SitesByIDs(ctx, ids)
 	if err != nil {
 		slog.ErrorContext(ctx, "load sites", "err", err)
-		return nil, errors.New("could not check site access")
+		return nil, unavailable("could not check site access")
 	}
 	byID := make(map[uint32]sites.Site, len(list))
 	for _, s := range list {
@@ -614,7 +614,7 @@ func (t tools) listSites(ctx context.Context, req *mcp.CallToolRequest, _ struct
 	list, err := t.o.Sites.ListSitesByOrg(ctx, p.OrgID) // MCP credentials are tokens, always bound to one org
 	if err != nil {
 		slog.ErrorContext(ctx, "list sites", "err", err)
-		return nil, SitesOutput{}, errors.New("could not list sites")
+		return nil, SitesOutput{}, unavailable("could not list sites")
 	}
 	var readable []sites.Site
 	for _, s := range list {

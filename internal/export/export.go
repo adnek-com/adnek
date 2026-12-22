@@ -19,8 +19,8 @@ import (
 	"time"
 
 	"github.com/adnek-com/adnek/internal/clip"
-	"github.com/adnek-com/adnek/internal/safe"
 	"github.com/adnek-com/adnek/internal/iam"
+	"github.com/adnek-com/adnek/internal/safe"
 	"github.com/adnek-com/adnek/internal/semantic"
 	"github.com/adnek-com/adnek/internal/sites"
 )

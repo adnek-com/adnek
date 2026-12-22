@@ -154,12 +154,12 @@ func (t tools) getTrackingSetup(ctx context.Context, req *mcp.CallToolRequest, i
 	pr, err := t.o.State.GetPrivacy(ctx, s.OrgID, s.ID)
 	if err != nil {
 		slog.ErrorContext(ctx, "get_tracking_setup: privacy", "err", err)
-		return nil, TrackingSetupOutput{}, errors.New("could not read the privacy settings")
+		return nil, TrackingSetupOutput{}, unavailable("could not read the privacy settings")
 	}
 	snippet, err := t.snippet(ctx, s, pr)
 	if err != nil {
 		slog.ErrorContext(ctx, "get_tracking_setup: snippet", "err", err)
-		return nil, TrackingSetupOutput{}, errors.New("could not build the snippet")
+		return nil, TrackingSetupOutput{}, unavailable("could not build the snippet")
 	}
 	keys, err := t.keys(ctx, s)
 	if err != nil {

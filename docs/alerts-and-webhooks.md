@@ -76,7 +76,9 @@ tricks cannot reach private networks. adnek follows no redirects and gives up af
 | `408`, `429`, `5xx`, network errors | Retried after 1 min, 5 min, 30 min and 2 h (5 attempts) |
 | Anything else | Failed at once |
 
-Every attempt is in the delivery log: `GET /api/v1/orgs/{id}/deliveries?alert_id=…` or `?webhook_id=…`.
+Every attempt is in the delivery log: `GET /api/v1/orgs/{id}/deliveries?alert_id=…` or `?webhook_id=…`. Email
+addresses in the log and in the recipient list are shown masked (`a***@example.com`) to anyone without `members:read`
+(owners, admins and billing see them in full).
 
 Slack receives `{"text": …}` (mrkdwn) and Microsoft Teams an Adaptive Card 1.4 message. Both are unsigned, because
 their webhook URL is the secret (stored encrypted, never shown again).

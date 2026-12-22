@@ -347,7 +347,7 @@ type TokenFilter struct {
 
 // Member is a user's membership in an org.
 type Member struct {
-	User        User // ID, Email, Name, EmailVerifiedAt, LastLoginAt, Status
+	User        User // ID, Email, Name, EmailVerifiedAt, LastLoginAt, Status, Locale
 	HasMFA      bool
 	Role        authz.OrgRole
 	VisitorData bool

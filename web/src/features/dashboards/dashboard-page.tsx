@@ -318,7 +318,8 @@ function DashboardView({ dashboard }: { dashboard: Dashboard }) {
                 {dashboard.visibility === 'org' ? t('Make private') : t('Share with organization')}
               </MenuItem>
             )}
-          {canShare && (
+          {/* A public link needs an org-wide dashboard, where everyone who may revoke it sees it. */}
+          {canShare && dashboard.visibility === 'org' && (
             <MenuItem onSelect={() => setDialog('share')}>
               <Globe2 aria-hidden="true" />
               {t('Public link…')}

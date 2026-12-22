@@ -14,7 +14,6 @@ import (
 
 	"github.com/adnek-com/adnek/internal/audit"
 	"github.com/adnek-com/adnek/internal/authz"
-	"github.com/adnek-com/adnek/internal/querylimit"
 	"github.com/adnek-com/adnek/internal/semantic"
 	"github.com/adnek-com/adnek/internal/sites"
 )
@@ -295,16 +294,8 @@ func siteLocation(s sites.Site) *time.Location {
 }
 
 func visitsError(ctx context.Context, err error, what string) error {
-	switch {
-	case errors.Is(err, semantic.ErrVisitNotFound):
+	if errors.Is(err, semantic.ErrVisitNotFound) {
 		return errNotFound(what)
-	case errors.Is(err, semantic.ErrInvalidQuery):
-		return huma.Error400BadRequest(err.Error())
-	case errors.Is(err, querylimit.ErrBusy):
-		return busy(err)
-	case errors.Is(err, context.DeadlineExceeded):
-		return huma.NewError(http.StatusGatewayTimeout, "query timed out; narrow the range or add filters")
 	}
-	slog.ErrorContext(ctx, "visits log", "err", err)
-	return huma.Error500InternalServerError("visits log failed")
+	return queryError(ctx, err, "visits log failed")
 }

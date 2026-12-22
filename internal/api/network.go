@@ -124,7 +124,7 @@ func registerNetwork(api huma.API, h *handlers) {
 		}
 		nodes, edges, err := OwnWebsiteTraffic(ctx, o.Engine, o.Sites, scope, in.From, in.To, in.Timezone)
 		if err != nil {
-			return nil, queryError(ctx, err)
+			return nil, queryError(ctx, err, "query failed")
 		}
 		out := &OwnWebsiteTrafficOutput{}
 		out.Body.Nodes, out.Body.Edges = nodes, edges

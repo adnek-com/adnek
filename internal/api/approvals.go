@@ -228,7 +228,8 @@ func registerApprovals(api huma.API, h *handlers) {
 		OperationID: "approveApproval", Method: http.MethodPost, Path: "/api/v1/approvals/{id}/approve",
 		Summary: "Approve and run", Description: "Runs the changes now and returns the approval with the outcome of each (status " +
 			"approved) or the first error (status failed). 401 reauth_required for deletions and ingest tokens without a recent sign-in; 409 stale when a " +
-			"change no longer plans as requested (the approval is closed), agent_unsupervised or requester_gone. " +
+			"change no longer plans as requested (the approval is closed), agent_unsupervised or requester_gone; 503 when the current " +
+			"state could not be read (the approval stays open). " +
 			approvalsDescription, Tags: []string{"approvals"},
 	}, permAccount, true), func(ctx context.Context, in *ApprovalInput) (*ApprovalOutput, error) {
 		p, a, err := h.findApproval(ctx, in.ID)
@@ -448,6 +449,9 @@ func (h *handlers) approveRun(ctx context.Context, p authz.Principal, a approval
 	for i, c := range a.Changes {
 		fresh, err := h.o.Replan(ctx, run, c)
 		switch {
+		case errors.Is(err, approval.ErrUnavailable): // nothing decided: the approval stays open for another try
+			slog.WarnContext(ctx, "replan approval", "approval", a.ID, "err", err)
+			return a, huma.Error503ServiceUnavailable("the current state could not be read, so nothing ran; approve again in a moment")
 		case errors.Is(err, approval.ErrStale):
 			return h.stale(ctx, a, p, c.Tool+": "+strings.TrimPrefix(err.Error(), approval.ErrStale.Error()+": "))
 		case err != nil: // the requester's restrictions rule it out now

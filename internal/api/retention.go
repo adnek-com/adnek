@@ -54,7 +54,7 @@ func registerRetention(api huma.API, h *handlers) {
 		q.PerSite = h.retentionPerSite(ctx, s, q.By)
 		res, err := h.o.Retention(ctx, scope, q)
 		if err != nil {
-			return nil, h.funnelQueryError(ctx, "retention", err)
+			return nil, queryError(ctx, err, "retention failed")
 		}
 		if h.o.Catalog.VisitorLevel(semantic.Query{Filters: q.Filters}) { // every visitor-data access is audited
 			h.audit(ctx, audit.Event{OrgID: scope.OrgID, Action: "visits.read", TargetType: "retention",

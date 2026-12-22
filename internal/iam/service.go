@@ -133,6 +133,17 @@ func NormalizeEmail(s string) (string, error) {
 	return s, nil
 }
 
+// MaskEmail keeps the first character of the local part and the domain: alice@example.com is a***@example.com.
+// Callers without members:read see members' addresses only like this.
+func MaskEmail(s string) string {
+	local, domain, ok := strings.Cut(s, "@")
+	if !ok || local == "" {
+		return "***"
+	}
+	r := []rune(local)
+	return string(r[0]) + "***@" + domain
+}
+
 // NewUser is the input of CreateUser. Verified is for users created by setup, CLI or env (the operator vouches)
 // and after an emailed code; Password "" creates a passkey/SSO-only user.
 type NewUser struct {

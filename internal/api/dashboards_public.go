@@ -196,6 +196,26 @@ func (pd *publicDashboards) build(ctx context.Context, hash string, now time.Tim
 		return nil, 0, false, errNotFound("dashboard")
 	}
 	s := list[0]
+	// A link works only while its dashboard is shared with the organization, where every shares:manage holder sees
+	// and revokes it, and while its creator may still publish every site it shows: removed, disabled or demoted, the
+	// link stops with them. A group shows its members, each re-checked.
+	if d.Visibility == sites.SegmentPrivate || o.IAM == nil {
+		return nil, 0, false, errNotFound("dashboard")
+	}
+	creator, err := o.IAM.CreatorPrincipal(ctx, sh.OrgID, sh.Owner.UserID, sh.Owner.ServiceAccountID)
+	if err != nil {
+		if !errors.Is(err, iam.ErrNotFound) {
+			slog.ErrorContext(ctx, "public dashboard creator", "share_id", sh.ID, "err", err)
+		}
+		return nil, 0, false, errNotFound("dashboard")
+	}
+	shown, err := pd.h.publishable(ctx, creator, s)
+	if err != nil {
+		if !errors.Is(err, ErrGroupMemberDenied) {
+			slog.ErrorContext(ctx, "public dashboard sites", "share_id", sh.ID, "err", err)
+		}
+		return nil, 0, false, errNotFound("dashboard")
+	}
 	tz := s.Timezone
 	if tz == "" {
 		tz = "UTC"
@@ -213,7 +233,7 @@ func (pd *publicDashboards) build(ctx context.Context, hash string, now time.Tim
 			return nil, 0, false, huma.Error500InternalServerError("this link's filter is no longer valid")
 		}
 	}
-	run := widgetRun{scope: semantic.Scope{OrgID: s.OrgID, SiteIDs: []uint32{s.ID}}, site: s, period: cur, previous: prev, filters: filters,
+	run := widgetRun{scope: semantic.Scope{OrgID: s.OrgID, SiteIDs: shown}, site: s, period: cur, previous: prev, filters: filters,
 		engine: o.PublicEngine}
 	body := &PublicDashboard{Name: d.Name, SiteName: s.Name, Timezone: tz, Currency: s.Currency, PeriodKey: sh.Period,
 		Period: cur, Comparison: prev, Filter: sh.Filter, Widgets: d.Widgets, Data: map[string]WidgetData{}, GeneratedAt: now}
@@ -238,6 +258,26 @@ func (pd *publicDashboards) build(ctx context.Context, hash string, now time.Tim
 		}
 	}
 	return body, d.ID, complete, nil
+}
+
+// publishable returns the sites a public link on s shows, when p may publish all of them (shares:manage): s, or a
+// group's members. ErrGroupMemberDenied otherwise. Creating a link and every build of its page check the same.
+func (h *handlers) publishable(ctx context.Context, p authz.Principal, s sites.Site) ([]uint32, error) {
+	may := func(m sites.Site) bool {
+		return authz.Decide(p, authz.SharesManage, authz.Site(m.OrgID, m.ID, m.VisitorLogEnabled)).Allowed()
+	}
+	if !may(s) {
+		return nil, ErrGroupMemberDenied
+	}
+	list, _, err := ExpandGroups(ctx, h.o.CustomReports, h.o.Sites, []sites.Site{s}, may)
+	if err != nil {
+		return nil, err
+	}
+	ids := make([]uint32, len(list))
+	for i, m := range list {
+		ids[i] = m.ID
+	}
+	return ids, nil
 }
 
 func validShareToken(t string) bool {

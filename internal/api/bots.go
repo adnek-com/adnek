@@ -2,14 +2,11 @@ package api
 
 import (
 	"context"
-	"errors"
-	"log/slog"
 	"net/http"
 
 	"github.com/danielgtaylor/huma/v2"
 
 	"github.com/adnek-com/adnek/internal/authz"
-	"github.com/adnek-com/adnek/internal/querylimit"
 	"github.com/adnek-com/adnek/internal/semantic"
 	"github.com/adnek-com/adnek/internal/sites"
 )
@@ -56,7 +53,7 @@ func registerBots(api huma.API, h *handlers) {
 		}
 		rep, err := h.o.Bots(ctx, s.OrgID, s.ID, q)
 		if err != nil {
-			return nil, botQueryError(ctx, "bots report", err)
+			return nil, queryError(ctx, err, "the bots report failed")
 		}
 		return &BotsOutput{Body: rep}, nil
 	})
@@ -80,7 +77,7 @@ func registerBots(api huma.API, h *handlers) {
 		}
 		rep, err := h.o.AITraffic(ctx, s.OrgID, s.ID, q)
 		if err != nil {
-			return nil, botQueryError(ctx, "ai traffic report", err)
+			return nil, queryError(ctx, err, "the ai traffic report failed")
 		}
 		return &AITrafficOutput{Body: rep}, nil
 	})
@@ -101,17 +98,4 @@ func (h *handlers) botSite(ctx context.Context, id uint32, from, to string, off 
 		return s, huma.Error400BadRequest("from and to are required (YYYY-MM-DD)")
 	}
 	return s, nil
-}
-
-func botQueryError(ctx context.Context, what string, err error) error {
-	switch {
-	case errors.Is(err, semantic.ErrInvalidQuery):
-		return huma.Error400BadRequest(err.Error())
-	case errors.Is(err, querylimit.ErrBusy):
-		return busy(err)
-	case errors.Is(err, context.DeadlineExceeded):
-		return huma.NewError(http.StatusGatewayTimeout, "query timed out; narrow the range")
-	}
-	slog.ErrorContext(ctx, what, "err", err)
-	return huma.Error500InternalServerError("the " + what + " failed")
 }

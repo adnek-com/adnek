@@ -820,6 +820,11 @@ func TestMemberStatusAndAccountDetails(t *testing.T) {
 		h.login("view@a.example")
 		// Combined with a role change.
 		h.expect(http.StatusNoContent, h.do(adminS, http.MethodPatch, vp, map[string]any{"disabled": false, "role": "analyst"}))
+		// A refused role part leaves the status as it was: it is checked before disabling commits.
+		h.expect(http.StatusUnprocessableEntity, h.do(adminS, http.MethodPatch, vp, map[string]any{"disabled": true, "role": "member", "visitor_data": true}))
+		if disabled(v.ID) != false {
+			t.Error("a refused PATCH disabled the member anyway")
+		}
 
 		ownerID := int64(h.expect(http.StatusOK, h.do(owner, http.MethodGet, "/api/v1/me", nil))["user"].(map[string]any)["id"].(float64))
 		h.expect(http.StatusForbidden, h.do(adminS, http.MethodPatch, h.orgPath("/members/%d", ownerID), map[string]any{"disabled": true}))

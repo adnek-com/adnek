@@ -53,7 +53,7 @@ func TestGetBots(t *testing.T) {
 		"no token":      {o, fmt.Sprintf(path, 1), "", nil, http.StatusUnauthorized},
 		"no range":      {o, "/api/v1/sites/1/bots", "org1", nil, http.StatusBadRequest},
 		"bad category":  {o, "/api/v1/sites/1/bots?from=2026-03-01&to=2026-03-31&category=x", "org1", nil, http.StatusUnprocessableEntity},
-		"invalid":       {o, fmt.Sprintf(path, 1), "org1", fmt.Errorf("%w: bad range", semantic.ErrInvalidQuery), http.StatusBadRequest},
+		"invalid":       {o, fmt.Sprintf(path, 1), "org1", fmt.Errorf("%w: bad range", semantic.ErrInvalidQuery), http.StatusUnprocessableEntity},
 		"busy":          {o, "/api/v1/sites/1/ai-traffic?from=2026-03-01&to=2026-03-31", "org1", querylimit.ErrBusy, http.StatusTooManyRequests},
 		"failure":       {o, fmt.Sprintf(path, 1), "org1", fmt.Errorf("clickhouse down"), http.StatusInternalServerError},
 		"unavailable":   {Options{}, fmt.Sprintf(path, 1), "org1", nil, http.StatusServiceUnavailable},

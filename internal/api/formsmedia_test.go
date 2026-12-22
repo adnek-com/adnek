@@ -55,7 +55,7 @@ func TestGetFormsAndMedia(t *testing.T) {
 		"missing scope": {o, "/api/v1/sites/1/media?from=2026-03-01&to=2026-03-31", "ingest", nil, http.StatusForbidden},
 		"no token":      {o, "/api/v1/sites/1/forms?from=2026-03-01&to=2026-03-31", "", nil, http.StatusUnauthorized},
 		"no range":      {o, "/api/v1/sites/1/media", "org1", nil, http.StatusBadRequest},
-		"invalid":       {o, "/api/v1/sites/1/forms?from=2026-03-01&to=2026-03-31", "org1", fmt.Errorf("%w: bad", semantic.ErrInvalidQuery), http.StatusBadRequest},
+		"invalid":       {o, "/api/v1/sites/1/forms?from=2026-03-01&to=2026-03-31", "org1", fmt.Errorf("%w: bad", semantic.ErrInvalidQuery), http.StatusUnprocessableEntity},
 		"busy":          {o, "/api/v1/sites/1/media?from=2026-03-01&to=2026-03-31", "org1", querylimit.ErrBusy, http.StatusTooManyRequests},
 		"failure":       {o, "/api/v1/sites/1/forms?from=2026-03-01&to=2026-03-31", "org1", fmt.Errorf("clickhouse down"), http.StatusInternalServerError},
 		"unavailable":   {Options{}, "/api/v1/sites/1/media?from=2026-03-01&to=2026-03-31", "org1", nil, http.StatusServiceUnavailable},

@@ -345,7 +345,7 @@ UPDATE api_tokens SET revoked_at = now()
 WHERE user_id = $1 AND kind = 'personal' AND created_at >= sqlc.arg(since) AND revoked_at IS NULL;
 
 -- name: ListMembers :many
-SELECT u.id, u.email, u.name, u.email_verified_at, u.last_login_at, u.status,
+SELECT u.id, u.email, u.name, u.email_verified_at, u.last_login_at, u.status, u.locale,
        (u.totp_secret_enc IS NOT NULL OR EXISTS (SELECT 1 FROM webauthn_credentials w WHERE w.user_id = u.id))::boolean AS has_mfa,
        m.role, m.visitor_data, m.created_at
 FROM memberships m JOIN users u ON u.id = m.user_id

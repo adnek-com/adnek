@@ -99,7 +99,7 @@ func (t tools) getDigest(ctx context.Context, req *mcp.CallToolRequest, in Diges
 		list, err := t.o.Sites.ListSitesByOrg(ctx, p.OrgID)
 		if err != nil {
 			slog.ErrorContext(ctx, "get_digest: list sites", "err", err)
-			return nil, DigestOutput{}, errors.New("could not list sites")
+			return nil, DigestOutput{}, unavailable("could not list sites")
 		}
 		for _, s := range list {
 			if s.Kind != sites.KindGroup && authz.Decide(p, authz.StatsRead, siteResource(s)).Allowed() {
