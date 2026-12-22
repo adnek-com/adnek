@@ -1,7 +1,7 @@
 import { Link } from '@tanstack/react-router'
 import { Plus } from 'lucide-react'
 import type { ComponentType } from 'react'
-import { useEffect } from 'react'
+import { Suspense, useEffect } from 'react'
 import { Page } from '@/components/layout/page'
 import { Toolbar } from '@/components/layout/toolbar'
 import { PaneScope, PaneSection } from '@/components/settings/page'
@@ -10,21 +10,10 @@ import { Button } from '@/components/ui/button'
 import { EmptyState } from '@/components/ui/empty-state'
 import { useCan } from '@/features/iam/api'
 import { t } from '@/lib/i18n'
+import { lazyNamed } from '@/lib/lazy-named'
 import { usePageTitle } from '@/lib/page-title'
-import { CustomChannelsPane } from '../channels/custom-channels-pane'
-import { DataExportPane } from '../data-export/data-export-pane'
-import { GoalsPane } from '../goals/goals-pane'
 import { IAM_PANES } from '../iam/panes'
 import { NOTIFY_PANES } from '../notify/panes'
-import { GdprPane } from '../privacy/gdpr-pane'
-import { OrgPrivacyPane } from '../privacy/org-privacy-pane'
-import { PrivacyPane } from '../privacy/privacy-pane'
-import { FeaturesPane } from '../sites/features-pane'
-import { GeneralPane } from '../sites/site-general-pane'
-import { DimensionsPane } from '../tracking/dimensions-pane'
-import { KeysPane } from '../tracking/keys-pane'
-import { StorePane } from '../tracking/store-pane'
-import { AboutPane } from './about'
 import { SettingsOverviewPage } from './overview'
 import {
   needsSite,
@@ -35,30 +24,33 @@ import {
   useCurrentSite,
   usePaneAccess,
 } from './panes'
-import { PreferencesPane } from './preferences'
-import { SetupChecklistPane } from './setup-checklist'
-import { TrackingPane } from './tracking'
 
-/** Pane id → component (settings.md §10). Each pane renders its own template and head row. */
+/**
+ * Pane id → component (settings.md §10). Each pane renders its own template and head row, and is
+ * its own chunk: opening one doesn't download the others.
+ */
 const PANES: Record<string, ComponentType> = {
   ...IAM_PANES,
   ...NOTIFY_PANES,
   overview: SettingsOverviewPage,
-  general: GeneralPane,
-  features: FeaturesPane,
-  tracking: TrackingPane,
-  keys: KeysPane,
-  store: StorePane,
-  setup: SetupChecklistPane,
-  goals: GoalsPane,
-  dimensions: DimensionsPane,
-  privacy: PrivacyPane,
-  gdpr: GdprPane,
-  'org-privacy': OrgPrivacyPane,
-  'custom-channels': CustomChannelsPane,
-  'data-export': DataExportPane,
-  preferences: PreferencesPane,
-  about: AboutPane,
+  general: lazyNamed(() => import('../sites/site-general-pane'), 'GeneralPane'),
+  features: lazyNamed(() => import('../sites/features-pane'), 'FeaturesPane'),
+  tracking: lazyNamed(() => import('./tracking'), 'TrackingPane'),
+  keys: lazyNamed(() => import('../tracking/keys-pane'), 'KeysPane'),
+  store: lazyNamed(() => import('../tracking/store-pane'), 'StorePane'),
+  setup: lazyNamed(() => import('./setup-checklist'), 'SetupChecklistPane'),
+  goals: lazyNamed(() => import('../goals/goals-pane'), 'GoalsPane'),
+  dimensions: lazyNamed(() => import('../tracking/dimensions-pane'), 'DimensionsPane'),
+  privacy: lazyNamed(() => import('../privacy/privacy-pane'), 'PrivacyPane'),
+  gdpr: lazyNamed(() => import('../privacy/gdpr-pane'), 'GdprPane'),
+  'org-privacy': lazyNamed(() => import('../privacy/org-privacy-pane'), 'OrgPrivacyPane'),
+  'custom-channels': lazyNamed(
+    () => import('../channels/custom-channels-pane'),
+    'CustomChannelsPane',
+  ),
+  'data-export': lazyNamed(() => import('../data-export/data-export-pane'), 'DataExportPane'),
+  preferences: lazyNamed(() => import('./preferences'), 'PreferencesPane'),
+  about: lazyNamed(() => import('./about'), 'AboutPane'),
 }
 
 /** /settings and /settings/<pane>: the pane, plus the SaveBar (bar slot, Ctrl/⌘ S, leave guard). */
@@ -82,6 +74,12 @@ export function SettingsPage({ pane }: { pane: string }) {
       current: p.id === def.id,
     })),
   }
+  // Site context or the pane's chunk still loading: keep the page title in place.
+  const loading = def && (
+    <Page width="wide">
+      <Toolbar title={section ? section.title : def.label} />
+    </Page>
+  )
   return (
     <>
       <SaveBar />
@@ -89,14 +87,13 @@ export function SettingsPage({ pane }: { pane: string }) {
       {def && needsSite(def) && access?.siteCount === 0 ? (
         <NoSites />
       ) : Pane && def.group === 'site' && !site ? (
-        // Site context still loading: the pane would render nothing; keep the page title in place.
-        <Page width="wide">
-          <Toolbar title={section ? section.title : def.label} />
-        </Page>
+        loading
       ) : Pane ? (
         <PaneScope.Provider value={def.group === 'site' ? site?.name : undefined}>
           <PaneSection.Provider value={section || undefined}>
-            <Pane />
+            <Suspense fallback={loading}>
+              <Pane />
+            </Suspense>
           </PaneSection.Provider>
         </PaneScope.Provider>
       ) : (
