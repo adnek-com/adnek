@@ -11,18 +11,9 @@ import { toApiFilters } from '@/lib/filters'
 import { formatCount, formatWholePercent } from '@/lib/format'
 import { t } from '@/lib/i18n'
 import { isNotable } from '@/lib/index-figures'
-import { chipsOf, type SiteSearch } from '@/lib/search-params'
+import { carrySiteSearch, chipsOf, type SiteSearch } from '@/lib/search-params'
 import { SUBSCRIPTION_ALIASES } from '../subscriptions/subscriptions-api'
 import { useGoals } from './goals-api'
-
-/** Same carry rule as the ledger: keep range, comparison and filters; drop per-page state. */
-const carry = (s: Record<string, unknown>) => ({
-  ...s,
-  tab: undefined,
-  sort: undefined,
-  metric: undefined,
-  page: undefined,
-})
 
 /**
  * navigation.md §6.1: the Conversions group with its Goals row (headline `count` = conversions).
@@ -178,7 +169,7 @@ export function ConversionsGroup({
               <Link
                 to="/sites/$siteId/goals"
                 params={{ siteId: String(site.id) }}
-                search={carry as never}
+                search={carrySiteSearch}
                 {...p}
               />
             )}
@@ -196,7 +187,7 @@ export function ConversionsGroup({
               <Link
                 to="/sites/$siteId/subscriptions"
                 params={{ siteId: String(site.id) }}
-                search={carry as never}
+                search={carrySiteSearch}
                 {...p}
               />
             )}
@@ -212,7 +203,7 @@ export function ConversionsGroup({
               <Link
                 to="/sites/$siteId/experiments"
                 params={{ siteId: String(site.id) }}
-                search={carry as never}
+                search={carrySiteSearch}
                 {...p}
               />
             )}

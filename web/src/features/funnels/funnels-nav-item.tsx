@@ -2,16 +2,8 @@ import { Link } from '@tanstack/react-router'
 import { NavItem } from '@/components/ui/nav-item'
 import type { Site } from '@/lib/api/client'
 import { t } from '@/lib/i18n'
+import { carrySiteSearch } from '@/lib/search-params'
 import { useFunnels } from './funnels-api'
-
-/** Same carry rule as the ledger: keep range, comparison and filters; drop per-page state. */
-const carry = (s: Record<string, unknown>) => ({
-  ...s,
-  tab: undefined,
-  sort: undefined,
-  metric: undefined,
-  page: undefined,
-})
 
 /** Conversions › Funnels in the ledger: the number of active funnels, nothing without one. */
 export function FunnelsNavItem({
@@ -43,7 +35,7 @@ export function FunnelsNavItem({
         <Link
           to="/sites/$siteId/funnels"
           params={{ siteId: String(site.id) }}
-          search={carry as never}
+          search={carrySiteSearch}
           {...p}
         />
       )}

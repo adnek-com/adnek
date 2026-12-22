@@ -10,17 +10,8 @@ import { toApiFilters } from '@/lib/filters'
 import { formatMoney, formatWholePercent } from '@/lib/format'
 import { t } from '@/lib/i18n'
 import { isNotable } from '@/lib/index-figures'
-import { chipsOf, type SiteSearch } from '@/lib/search-params'
+import { carrySiteSearch, chipsOf, type SiteSearch } from '@/lib/search-params'
 import { ECOMMERCE_ALIASES, ECOMMERCE_VIEWS, type EcommerceView } from './ecommerce-api'
-
-/** Same carry rule as the ledger: keep range, comparison and filters; drop per-page state. */
-const carry = (s: Record<string, unknown>) => ({
-  ...s,
-  tab: undefined,
-  sort: undefined,
-  metric: undefined,
-  page: undefined,
-})
 
 /**
  * the Ecommerce group (only when the site's ecommerce reports are
@@ -139,7 +130,7 @@ export function EcommerceGroup({
             <Link
               to="/sites/$siteId/ecommerce"
               params={{ siteId }}
-              search={carry as never}
+              search={carrySiteSearch}
               activeOptions={{ exact: true }}
               {...p}
             />
@@ -155,7 +146,7 @@ export function EcommerceGroup({
               <Link
                 to="/sites/$siteId/ecommerce/$view"
                 params={{ siteId, view: v }}
-                search={carry as never}
+                search={carrySiteSearch}
                 {...p}
               />
             )}

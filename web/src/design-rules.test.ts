@@ -50,10 +50,13 @@ describe('design rules in the source', { timeout: 30_000 }, () => {
 
   // TanStack Router types routes, params and search; a cast in navigation hides a renamed route or
   // search key from tsc (carry site search with carrySiteSearch from lib/search-params).
-  it('casts no navigation to never in the shell and routes', () => {
+  it('casts no navigation to never', () => {
     const bad = sources().filter(
       (p) =>
-        /[\\/](components[\\/]layout|routes)[\\/]/.test(p) &&
+        // iam and sites still hold a few casts; add them here once removed.
+        !/[\\/](iam|sites)[\\/]/.test(p) &&
+        // rrweb and ECharts input types, not navigation.
+        !/(recording-page|locations-map)\.tsx$/.test(p) &&
         readFileSync(p, 'utf8').includes('as never'),
     )
     expect(bad).toEqual([])
@@ -430,6 +433,21 @@ describe('design rules in the source', { timeout: 30_000 }, () => {
         visit(sf)
         return out
       })
+    expect(bad).toEqual([])
+  })
+
+  // The sidebar loads with every page: a nav file importing a page module pulls it (and ECharts)
+  // into the shell. Nav items live in their own *-nav-item files.
+  it('keeps page modules and the chart out of the sidebar', () => {
+    const bad = sources()
+      .filter((p) => /-(group|nav-item)\.tsx$/.test(p))
+      .flatMap((p) =>
+        [
+          ...readFileSync(p, 'utf8').matchAll(
+            /from '[^']*(?:-page|-report|-pages|\/performance|components\/ui\/chart)'/g,
+          ),
+        ].map((m) => `${p}: ${m[0]}`),
+      )
     expect(bad).toEqual([])
   })
 })

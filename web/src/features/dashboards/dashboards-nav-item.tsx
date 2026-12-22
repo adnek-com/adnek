@@ -1,6 +1,7 @@
 import { Link } from '@tanstack/react-router'
 import { NavItem } from '@/components/ui/nav-item'
 import { t } from '@/lib/i18n'
+import { carrySiteSearch } from '@/lib/search-params'
 import { useDashboards } from './dashboards-api'
 
 /**
@@ -31,7 +32,7 @@ export function DashboardsNavItem({
           to="/sites/$siteId/dashboards"
           params={{ siteId: String(siteId) }}
           // Range, comparison and filters carry over (they drive every widget).
-          search={(s) => ({ ...s, tab: undefined, sort: undefined, metric: undefined }) as never}
+          search={carrySiteSearch}
           {...p}
         />
       )}

@@ -7,15 +7,7 @@ import { toApiFilters } from '@/lib/filters'
 import { formatPercent } from '@/lib/format'
 import { t } from '@/lib/i18n'
 import { toFraction } from '@/lib/metrics'
-import { chipsOf, type SiteSearch } from '@/lib/search-params'
-
-/** Same carry rule as the ledger: keep range, comparison and filters; drop per-page state. */
-const carry = (s: Record<string, unknown>) => ({
-  ...s,
-  tab: undefined,
-  sort: undefined,
-  metric: undefined,
-})
+import { carrySiteSearch, chipsOf, type SiteSearch } from '@/lib/search-params'
 
 const ALIASES = [
   'app',
@@ -106,7 +98,7 @@ export function AppGroup({
             <Link
               to="/sites/$siteId/app"
               params={{ siteId }}
-              search={carry as never}
+              search={carrySiteSearch}
               activeOptions={{ exact: true }}
               {...p}
             />
@@ -121,7 +113,7 @@ export function AppGroup({
             <Link
               to="/sites/$siteId/app/installs"
               params={{ siteId }}
-              search={carry as never}
+              search={carrySiteSearch}
               {...p}
             />
           )}
@@ -135,7 +127,7 @@ export function AppGroup({
             <Link
               to="/sites/$siteId/app/crashes"
               params={{ siteId }}
-              search={carry as never}
+              search={carrySiteSearch}
               {...p}
             />
           )}

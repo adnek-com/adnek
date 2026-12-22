@@ -91,10 +91,10 @@ export function PathsPage() {
     setSearch({
       start: m === 'start' ? p : undefined,
       end: m === 'end' ? p : undefined,
-    } as never)
+    })
   }
   const setPage = (p: string) =>
-    setSearch((mode === 'end' ? { end: p } : { start: p, end: undefined }) as never)
+    setSearch(mode === 'end' ? { end: p } : { start: p, end: undefined })
 
   const data = q.data
   const busy = q.isPlaceholderData || (q.isFetching && !q.isPending)
@@ -188,7 +188,7 @@ export function PathsPage() {
               className="w-auto min-w-28"
               value={String(steps)}
               onValueChange={(v) =>
-                setSearch({ steps: Number(v) === DEFAULT_STEPS ? undefined : Number(v) } as never)
+                setSearch({ steps: Number(v) === DEFAULT_STEPS ? undefined : Number(v) })
               }
               options={STEP_OPTIONS.map((n) => ({
                 value: String(n),

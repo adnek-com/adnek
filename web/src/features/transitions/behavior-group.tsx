@@ -1,22 +1,15 @@
 import { Link, useRouterState } from '@tanstack/react-router'
 import { NavGroupHeader, NavItem } from '@/components/ui/nav-item'
-import { ErrorsNavItem } from '@/features/errors/errors-report'
+import { ErrorsNavItem } from '@/features/errors/errors-nav-item'
 import { FORM_ALIASES } from '@/features/forms/forms-api'
 import { MEDIA_ALIASES } from '@/features/media/media-api'
 import { RecordingsNavItem } from '@/features/recordings/recordings-nav-item'
-import { PerformanceNavItem } from '@/features/tracking/performance'
+import { PerformanceNavItem } from '@/features/tracking/performance-nav-item'
 import { VisitsNavItem } from '@/features/visits/visits-nav-item'
 import type { Site } from '@/lib/api/client'
 import { hasFeature, screenLabel, useNavGroup } from '@/lib/features'
 import { t } from '@/lib/i18n'
-
-/** Same carry rule as the ledger: keep range, comparison and filters; drop per-page state. */
-const carry = (s: Record<string, unknown>) => ({
-  ...s,
-  tab: undefined,
-  sort: undefined,
-  metric: undefined,
-})
+import { carrySiteSearch } from '@/lib/search-params'
 
 /** navigation.md §10: the Behavior group; Transitions and Paths have no figure (headline `none`). */
 export function BehaviorGroup({
@@ -145,7 +138,7 @@ export function BehaviorGroup({
               <Link
                 to="/sites/$siteId/transitions"
                 params={{ siteId: String(siteId) }}
-                search={carry as never}
+                search={carrySiteSearch}
                 {...p}
               />
             )}
@@ -161,7 +154,7 @@ export function BehaviorGroup({
               <Link
                 to="/sites/$siteId/paths"
                 params={{ siteId: String(siteId) }}
-                search={carry as never}
+                search={carrySiteSearch}
                 {...p}
               />
             )}
@@ -178,7 +171,7 @@ export function BehaviorGroup({
               <Link
                 to="/sites/$siteId/engagement"
                 params={{ siteId: String(siteId) }}
-                search={carry as never}
+                search={carrySiteSearch}
                 {...p}
               />
             )}
@@ -194,7 +187,7 @@ export function BehaviorGroup({
             <Link
               to="/sites/$siteId/retention"
               params={{ siteId: String(siteId) }}
-              search={carry as never}
+              search={carrySiteSearch}
               {...p}
             />
           )}
@@ -209,7 +202,7 @@ export function BehaviorGroup({
               <Link
                 to="/sites/$siteId/forms"
                 params={{ siteId: String(siteId) }}
-                search={carry as never}
+                search={carrySiteSearch}
                 {...p}
               />
             )}
@@ -225,7 +218,7 @@ export function BehaviorGroup({
               <Link
                 to="/sites/$siteId/media"
                 params={{ siteId: String(siteId) }}
-                search={carry as never}
+                search={carrySiteSearch}
                 {...p}
               />
             )}
@@ -241,7 +234,7 @@ export function BehaviorGroup({
               <Link
                 to="/sites/$siteId/heatmaps"
                 params={{ siteId: String(siteId) }}
-                search={carry as never}
+                search={carrySiteSearch}
                 {...p}
               />
             )}

@@ -1,11 +1,10 @@
-import { Link, useRouterState } from '@tanstack/react-router'
+import { Link } from '@tanstack/react-router'
 import { useMemo, useState } from 'react'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { CardGrid, Stack } from '@/components/ui/card-grid'
 import { Chart, ChartCard, type ChartOption } from '@/components/ui/chart'
 import { DataTable } from '@/components/ui/data-table'
 import { EmptyState } from '@/components/ui/empty-state'
-import { NavItem } from '@/components/ui/nav-item'
 import { SegmentedControl } from '@/components/ui/segmented-control'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useSite } from '@/features/report/site-context'
@@ -81,36 +80,6 @@ export function RatingMark({ rating, className }: { rating: Rating; className?: 
         rating === 'poor' && '[clip-path:polygon(50%_0,100%_100%,0_100%)]',
         tone.split(' ')[0],
         className,
-      )}
-    />
-  )
-}
-
-const carry = (s: Record<string, unknown>) => ({
-  ...s,
-  tab: undefined,
-  sort: undefined,
-  metric: undefined,
-})
-
-/** Behavior › Performance in the ledger (headline `none`). */
-export function PerformanceNavItem({ siteId, page }: { siteId: number; page: boolean }) {
-  const current = useRouterState({
-    select: (s) => /^\/sites\/\d+\/performance/.test(s.location.pathname),
-  })
-  return (
-    <NavItem
-      label={t('Performance')}
-      current={current}
-      page={page}
-      description={t('Web Vitals of real visits')}
-      render={(p) => (
-        <Link
-          to="/sites/$siteId/performance"
-          params={{ siteId: String(siteId) }}
-          search={carry as never}
-          {...p}
-        />
       )}
     />
   )

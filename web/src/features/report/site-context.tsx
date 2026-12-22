@@ -32,7 +32,7 @@ export interface SiteContextValue {
   /** site_ids + timezone + filters for every query of the page. */
   base: Pick<Query, 'site_ids' | 'timezone' | 'filters'>
   /** Patches the URL search; every call is one history entry (§5.6). */
-  setSearch: (patch: Partial<SiteSearch>) => void
+  setSearch: (patch: Partial<SiteSearch> & Record<string, unknown>) => void
   setChips: (chips: FilterChip[]) => void
   setPeriod: (p: Period, presetKey?: string) => void
   /**
@@ -77,14 +77,14 @@ export function SiteProvider({
   const [compareNote, setCompareNote] = useState<string>()
 
   const setSearch = useCallback(
-    (patch: Partial<SiteSearch>) =>
+    (patch: Partial<SiteSearch> & Record<string, unknown>) =>
       navigate({
         to: '.',
-        search: ((prev: SiteSearch) => {
+        search: (prev: SiteSearch) => {
           const next: Record<string, unknown> = { ...prev, ...patch }
           for (const k of Object.keys(next)) if (next[k] === undefined) delete next[k]
           return next
-        }) as never,
+        },
       }),
     [navigate],
   )

@@ -192,7 +192,7 @@ function GoalsTable({ goals }: { goals: Goal[] }) {
         sort: undefined,
         metric: undefined,
       }),
-    } as never)
+    })
   const failed = results.find((r) => r.isError)
   return (
     // No card title: it would repeat the h1 (§2.5). clip keeps the sticky header in place.
@@ -290,7 +290,7 @@ export function GoalDetail({
               navigate({
                 to: '/sites/$siteId/goals',
                 params: { siteId: String(site.id) },
-                search: { ...search, metric: undefined } as never,
+                search: { ...search, metric: undefined },
               })
             }
           />

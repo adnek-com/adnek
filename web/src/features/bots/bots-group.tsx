@@ -3,15 +3,8 @@ import { NavGroupHeader, NavItem } from '@/components/ui/nav-item'
 import type { Site } from '@/lib/api/client'
 import { useNavGroup } from '@/lib/features'
 import { t } from '@/lib/i18n'
+import { carrySiteSearch } from '@/lib/search-params'
 import { AI_ALIASES, BOTS_ALIASES } from './bots-api'
-
-/** Same carry rule as the ledger: keep range, comparison and filters; drop per-page state. */
-const carry = (s: Record<string, unknown>) => ({
-  ...s,
-  tab: undefined,
-  sort: undefined,
-  metric: undefined,
-})
 
 const ROWS = [
   {
@@ -72,7 +65,7 @@ export function BotsGroup({
               <Link
                 to={r.id === 'bots' ? '/sites/$siteId/bots' : '/sites/$siteId/ai-traffic'}
                 params={{ siteId: String(site.id) }}
-                search={carry as never}
+                search={carrySiteSearch}
                 {...p}
               />
             )}

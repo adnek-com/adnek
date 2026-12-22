@@ -106,7 +106,7 @@ function MediaList() {
             onRetry={() => q.refetch()}
             columns={columns}
             chevron
-            onRowActivate={(r) => setSearch({ media: r.media } as never)}
+            onRowActivate={(r) => setSearch({ media: r.media })}
             empty={
               <EmptyState title={t('No media in this period')}>
                 {t(

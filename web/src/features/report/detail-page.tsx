@@ -67,15 +67,13 @@ export function DetailPage({
           <Link
             to="/sites/$siteId/transitions"
             params={{ siteId: String(site.id) }}
-            search={
-              {
-                ...search,
-                tab: undefined,
-                sort: undefined,
-                metric: undefined,
-                page: value,
-              } as never
-            }
+            search={{
+              ...search,
+              tab: undefined,
+              sort: undefined,
+              metric: undefined,
+              page: value,
+            }}
             className="link hit-area inline-flex items-center gap-1.5 self-start text-body text-fg"
           >
             <Split aria-hidden="true" className="size-4 text-fg-subtle" />

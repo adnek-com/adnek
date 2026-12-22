@@ -58,8 +58,7 @@ export function HeatmapsPage() {
     to: period.to,
     timezone: base.timezone,
   })
-  const set = (patch: Partial<Record<keyof HeatmapsSearch, string | undefined>>) =>
-    setSearch(patch as never)
+  const set = (patch: Partial<Record<keyof HeatmapsSearch, string | undefined>>) => setSearch(patch)
   const data = q.data
   const options = useMemo(
     () =>

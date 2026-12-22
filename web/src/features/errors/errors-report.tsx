@@ -1,4 +1,4 @@
-import { Link, useNavigate, useRouterState, useSearch } from '@tanstack/react-router'
+import { Link, useNavigate, useSearch } from '@tanstack/react-router'
 import { Check, Copy, EyeOff, Link2, MoreHorizontal, RotateCcw } from 'lucide-react'
 import { type FormEvent, useId, useState } from 'react'
 import { Badge } from '@/components/ui/badge'
@@ -20,7 +20,6 @@ import {
 import { EmptyState } from '@/components/ui/empty-state'
 import { Field, Input } from '@/components/ui/input'
 import { Menu, MenuContent, MenuItem, MenuTrigger } from '@/components/ui/menu'
-import { NavItem } from '@/components/ui/nav-item'
 import { SegmentedControl } from '@/components/ui/segmented-control'
 import { Select } from '@/components/ui/select'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -82,9 +81,6 @@ const kpiLabels = (app: boolean): Record<string, string> | undefined =>
 /** Sort ids of the earlier App › Crashes table → the columns of this one. */
 const SORT_ALIASES: Record<string, string> = { crashes: 'unhandled', exceptions: 'events' }
 
-/** Carries range, comparison and filter chips; drops per-page state. */
-const carry = (s: Record<string, unknown>) => ({ ...s, sort: undefined, metric: undefined })
-
 const count = (n: number | undefined) =>
   n === undefined ? MISSING : formatMetric(n, 'count', 'table')
 
@@ -110,29 +106,6 @@ export function StateLabel({ state }: { state: string }) {
       {Icon && <Icon aria-hidden="true" className="size-3.5" />}
       {stateLabel(state)}
     </span>
-  )
-}
-
-/** Behavior › Errors in the ledger, next to Performance (websites with the errors feature). */
-export function ErrorsNavItem({ siteId, page }: { siteId: number; page: boolean }) {
-  const current = useRouterState({
-    select: (s) => /^\/sites\/\d+\/errors/.test(s.location.pathname),
-  })
-  return (
-    <NavItem
-      label={t('Errors')}
-      current={current}
-      page={page}
-      description={t('Browser and server errors, grouped by cause')}
-      render={(p) => (
-        <Link
-          to="/sites/$siteId/errors"
-          params={{ siteId: String(siteId) }}
-          search={carry as never}
-          {...p}
-        />
-      )}
-    />
   )
 }
 
@@ -499,7 +472,7 @@ export function ErrorGroupsPage({ noData }: { noData?: React.ReactNode }) {
                     ? '/sites/$siteId/app/crashes/$fingerprint'
                     : '/sites/$siteId/errors/$fingerprint',
                   params: { siteId: String(site.id), fingerprint: g.fingerprint },
-                  search: ((s: Record<string, unknown>) => ({ ...s, sort: undefined })) as never,
+                  search: (s: Record<string, unknown>) => ({ ...s, sort: undefined }),
                 })
               }
               listRow={{

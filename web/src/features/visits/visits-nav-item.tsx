@@ -2,15 +2,7 @@ import { Link, useRouterState } from '@tanstack/react-router'
 import { NavItem } from '@/components/ui/nav-item'
 import { useCan } from '@/features/iam/api'
 import { t } from '@/lib/i18n'
-
-/** Same carry rule as the ledger: keep range, comparison and filters; drop per-page state. */
-const carry = (s: Record<string, unknown>) => ({
-  ...s,
-  tab: undefined,
-  sort: undefined,
-  metric: undefined,
-  page: undefined,
-})
+import { carrySiteSearch } from '@/lib/search-params'
 
 /**
  * Behavior › Visits log (headline `none`). Listed only with visits:read in the current org (a UI
@@ -32,7 +24,7 @@ export function VisitsNavItem({ siteId, page }: { siteId: number; page: boolean 
         <Link
           to="/sites/$siteId/visits"
           params={{ siteId: String(siteId) }}
-          search={carry as never}
+          search={carrySiteSearch}
           {...p}
         />
       )}

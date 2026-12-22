@@ -64,7 +64,7 @@ export function RetentionPage() {
     !tooLong,
   )
   const set = (patch: Partial<Record<keyof RetentionSearch, string | undefined>>) =>
-    setSearch(patch as never)
+    setSearch(patch)
 
   let body: React.ReactNode
   if (tooLong) {

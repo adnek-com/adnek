@@ -50,7 +50,7 @@ export function RecordingsPage() {
   const s = useSearch({ strict: false }) as RecordingsSearch
   const navigate = useNavigate()
   const set = (p: RecordingsSearch) =>
-    navigate({ to: '.', search: ((x: object) => ({ ...x, ...p })) as never, replace: true })
+    navigate({ to: '.', search: (x: object) => ({ ...x, ...p }), replace: true })
   const enabled = site.visitor_log_enabled && !filterError
   const pages = useRecordingPages(
     {

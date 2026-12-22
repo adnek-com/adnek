@@ -147,14 +147,14 @@ function VisitsLog({
     setReturnTo(from)
     navigate({
       to: '.',
-      search: ((s: object) => ({ ...s, visitor: key })) as never,
+      search: (s: object) => ({ ...s, visitor: key }),
       resetScroll: false,
     })
   }
   const closeVisitor = () =>
     navigate({
       to: '.',
-      search: ((s: object) => ({ ...s, visitor: undefined, user: undefined })) as never,
+      search: (s: object) => ({ ...s, visitor: undefined, user: undefined }),
       resetScroll: false,
     })
 
