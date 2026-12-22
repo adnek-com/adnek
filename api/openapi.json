@@ -8893,7 +8893,7 @@
             "type": "boolean"
           },
           "service_account": {
-            "description": "google: the push subscription's service account e-mail; empty: any Google token for the URL.",
+            "description": "google (required): the push subscription's service account e-mail; only its tokens are accepted.",
             "maxLength": 320,
             "type": "string"
           }

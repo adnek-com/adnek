@@ -26,11 +26,12 @@ const GoogleCertsURL = "https://www.googleapis.com/oauth2/v3/certs"
 // googleKeys is the production key set; built on first use (it fetches lazily and caches by key id).
 func googleKeys() oidc.KeySet { return oidc.NewRemoteKeySet(context.Background(), GoogleCertsURL) }
 
-// verifyGoogle checks the push request's OIDC token for audience aud (and, when set, the service account email) and
-// returns nil when it holds.
+// verifyGoogle checks the push request's OIDC token for audience aud and the service account email and returns nil
+// when it holds. An empty account refuses every token: anyone can mint a Google ID token for any audience, so the
+// account is what ties the token to the app's own push subscription.
 func verifyGoogle(ctx context.Context, keys oidc.KeySet, authz, aud, account string, now time.Time) error {
 	tok, ok := strings.CutPrefix(authz, "Bearer ")
-	if !ok || tok == "" {
+	if !ok || tok == "" || account == "" {
 		return errSignature
 	}
 	v := oidc.NewVerifier("https://accounts.google.com", keys, &oidc.Config{ClientID: aud, SkipIssuerCheck: true,
@@ -38,9 +39,6 @@ func verifyGoogle(ctx context.Context, keys oidc.KeySet, authz, aud, account str
 	id, err := v.Verify(ctx, tok)
 	if err != nil || id.Issuer != "https://accounts.google.com" && id.Issuer != "accounts.google.com" {
 		return errSignature
-	}
-	if account == "" {
-		return nil
 	}
 	var c struct {
 		Email    string `json:"email"`

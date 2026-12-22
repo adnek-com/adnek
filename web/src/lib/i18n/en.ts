@@ -3662,8 +3662,8 @@ export const en = {
     'Real-time developer notifications carry no amounts and no account id: subscriptions count, revenue needs your app or backend.',
   'adnek checks Apple’s signature. Set appAccountToken in your app to the user ID you pass to setUserId (users who consented) to join purchases to users.':
     'adnek checks Apple’s signature. Set appAccountToken in your app to the user ID you pass to setUserId (users who consented) to join purchases to users.',
-  'Optional. The e-mail of the push subscription’s service account; only its tokens are accepted.':
-    'Optional. The e-mail of the push subscription’s service account; only its tokens are accepted.',
+  'The e-mail of the push subscription’s service account; only its tokens are accepted.':
+    'The e-mail of the push subscription’s service account; only its tokens are accepted.',
   'Enter an e-mail address.': 'Enter an e-mail address.',
   'Create URL': 'Create URL',
   Stores: 'Stores',

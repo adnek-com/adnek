@@ -396,6 +396,7 @@ var deErrors = map[string]string{ //nolint:gosec // G101 false positive: German 
 	"filter %q is per visit or product; dau, wau, mau and stickiness filter actions only":                         "Filter %q gilt pro Besuch oder Produkt; dau, wau, mau und stickiness filtern nur Aktionen",
 	"dau, wau, mau and stickiness cannot be broken down by dimensions; filter instead":                            "dau, wau, mau und stickiness lassen sich nicht nach Dimensionen aufschlüsseln; stattdessen filtern",
 	"service_account must be an e-mail address (google only)":                                                     "service_account muss eine E-Mail-Adresse sein (nur google)",
+	"google endpoints need service_account: the e-mail of the push subscription's service account":                "Google-Endpunkte brauchen service_account: die E-Mail-Adresse des Dienstkontos des Push-Abos",
 	"store endpoints unavailable":                                                                                 "Store-Endpunkte nicht verfügbar",
 	"store notifications are for apps only":                                                                       "Store-Benachrichtigungen gibt es nur für Apps",
 	"store endpoint":                                                                                              "Store-Endpunkt",

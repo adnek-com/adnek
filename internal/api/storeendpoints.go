@@ -42,7 +42,7 @@ type PutStoreEndpointInput struct {
 	Store string `path:"store" enum:"apple,google"`
 	Body  struct {
 		Enabled        *bool   `json:"enabled,omitempty" doc:"Process notifications (default true for a new endpoint)."`
-		ServiceAccount *string `json:"service_account,omitempty" maxLength:"320" doc:"google: the push subscription's service account e-mail; empty: any Google token for the URL."`
+		ServiceAccount *string `json:"service_account,omitempty" maxLength:"320" doc:"google (required): the push subscription's service account e-mail; only its tokens are accepted."`
 		NewURL         bool    `json:"new_url,omitempty" doc:"Replace the URL's secret token: the old URL stops working at once."`
 	}
 }
@@ -143,6 +143,9 @@ func registerStoreEndpoints(api huma.API, h *handlers) {
 				}
 			}
 			e.ServiceAccount = acct
+		}
+		if in.Store == sites.StoreGoogle && e.ServiceAccount == "" { // anyone can mint a Google token for the URL
+			return nil, huma.Error422UnprocessableEntity("google endpoints need service_account: the e-mail of the push subscription's service account")
 		}
 		out := &StoreEndpointOutput{}
 		action := "site.store_endpoint_updated"

@@ -6849,7 +6849,7 @@ export interface components {
             enabled?: boolean;
             /** @description Replace the URL's secret token: the old URL stops working at once. */
             new_url?: boolean;
-            /** @description google: the push subscription's service account e-mail; empty: any Google token for the URL. */
+            /** @description google (required): the push subscription's service account e-mail; only its tokens are accepted. */
             service_account?: string;
         };
         Query: {
