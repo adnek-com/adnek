@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
-	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -181,9 +180,6 @@ type WidgetDataOutput struct {
 const dashboardsDescription = "Dashboards are named grids of typed widgets (saved semantic queries). Private dashboards are " +
 	"visible to their creator only; shared (org) dashboards to everyone who can read the site and are changed with " +
 	"dashboards:write. Another user's private dashboard answers 404."
-
-// goalMetricRe matches the per-goal metric ids (semantic.GoalMetricIDs).
-var goalMetricRe = regexp.MustCompile(`^goal:[0-9]{1,18}:(conversions|conversion_rate|revenue)$`)
 
 func registerDashboards(api huma.API, h *handlers) {
 	o := h.o
@@ -524,25 +520,17 @@ func (h *handlers) checkWidgets(ws []sites.Widget) error {
 	if len(ws) > sites.MaxWidgets {
 		return huma.Error422UnprocessableEntity(fmt.Sprintf("at most %d widgets", sites.MaxWidgets))
 	}
-	metrics := map[string]bool{}
-	for _, m := range h.o.Catalog.Metrics() {
-		metrics[m.ID] = true
-	}
 	for i := range ws {
 		w := &ws[i]
 		if err := w.Validate(); err != nil {
 			return huma.Error422UnprocessableEntity(strings.TrimPrefix(err.Error(), sites.ErrInvalidDashboard.Error()+": "))
 		}
-		for _, m := range w.Metrics {
-			if !metrics[m] && !goalMetricRe.MatchString(m) {
-				return huma.Error422UnprocessableEntity(fmt.Sprintf("widget %s: unknown metric %q", w.ID, m))
-			}
-		}
+		var dims []string
 		if w.Dimension != "" {
-			if !slices.ContainsFunc(h.o.Catalog.DimensionsFor(false), func(d semantic.Dimension) bool { return d.ID == w.Dimension }) &&
-				!strings.HasPrefix(w.Dimension, "props.") {
-				return huma.Error422UnprocessableEntity(fmt.Sprintf("widget %s: dimension %q is unknown or visitor-level", w.ID, w.Dimension))
-			}
+			dims = []string{w.Dimension}
+		}
+		if err := h.o.Catalog.ValidateSpec(w.Metrics, dims, false); err != nil {
+			return huma.Error422UnprocessableEntity("widget " + w.ID + ": " + strings.TrimPrefix(err.Error(), semantic.ErrInvalidQuery.Error()+": "))
 		}
 		if utf8.RuneCountInString(w.Text) > sites.MaxWidgetText {
 			return huma.Error422UnprocessableEntity("text too long")

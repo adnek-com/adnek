@@ -698,20 +698,8 @@ func (h *handlers) editableAnnotation(ctx context.Context, id int64) (authz.Prin
 
 // checkDefinition validates a report definition against the catalog (as checkWidgets does for widgets).
 func (h *handlers) checkDefinition(d sites.ReportDefinition) error {
-	metrics := map[string]bool{}
-	for _, m := range h.o.Catalog.Metrics() {
-		metrics[m.ID] = true
-	}
-	for _, m := range d.Metrics {
-		if !metrics[m] && !goalMetricRe.MatchString(m) {
-			return huma.Error422UnprocessableEntity(fmt.Sprintf("definition: unknown metric %q", m))
-		}
-	}
-	dims := h.o.Catalog.DimensionsFor(false)
-	for _, id := range d.Dimensions {
-		if !slices.ContainsFunc(dims, func(x semantic.Dimension) bool { return x.ID == id }) && !strings.Contains(id, "props.") {
-			return huma.Error422UnprocessableEntity(fmt.Sprintf("definition: dimension %q is unknown or visitor-level", id))
-		}
+	if err := h.o.Catalog.ValidateSpec(d.Metrics, d.Dimensions, false); err != nil {
+		return huma.Error422UnprocessableEntity("definition: " + strings.TrimPrefix(err.Error(), semantic.ErrInvalidQuery.Error()+": "))
 	}
 	if d.Filter != "" {
 		return h.checkFilter(d.Filter)
