@@ -1,11 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { withReauth } from '@/features/iam/reauth'
-import { api, unwrap } from '@/lib/api/client'
+import { api, type Json, unwrap } from '@/lib/api/client'
+import { keys } from '@/lib/api/keys'
 import type { paths } from '@/lib/api/schema.gen'
 import type { Period } from '@/lib/dates'
 import { joinAnd, t } from '@/lib/i18n'
 
-type Json<T> = T extends { content: { 'application/json': infer B } } ? B : never
 /** GET /orgs/{id}: the organization with "Recognize visitors across websites and apps". */
 export type OrgDetail = Json<paths['/api/v1/orgs/{org_id}']['get']['responses']['200']>
 export type CrossSite = OrgDetail['cross_site_visitors']
@@ -33,7 +33,7 @@ export function useSaveCrossSite(orgId: number) {
       ),
     onSuccess: (org) => {
       qc.setQueryData(orgKey(orgId), org)
-      void qc.invalidateQueries({ queryKey: ['site'] }) // snippets list the linked domains
+      void qc.invalidateQueries({ queryKey: keys.site() }) // snippets list the linked domains
       void qc.invalidateQueries({ queryKey: ['journeys'] })
     },
   })

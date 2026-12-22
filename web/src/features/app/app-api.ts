@@ -1,8 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
-import { api, unwrap } from '@/lib/api/client'
+import { api, type Json, unwrap } from '@/lib/api/client'
 import type { paths } from '@/lib/api/schema.gen'
-
-type Json<T> = T extends { content: { 'application/json': infer B } } ? B : never
 
 /** One crash group with its latest stack sample (`getException`). */
 export type CrashGroup = Json<

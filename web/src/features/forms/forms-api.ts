@@ -1,9 +1,8 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
-import { api, unwrap } from '@/lib/api/client'
+import { api, type Json, unwrap } from '@/lib/api/client'
 import type { paths } from '@/lib/api/schema.gen'
 import type { Period } from '@/lib/dates'
 
-type Json<T> = T extends { content: { 'application/json': infer B } } ? B : never
 export type FormsReport = Json<paths['/api/v1/sites/{id}/forms']['get']['responses']['200']>
 export type FormRow = FormsReport['forms'][number]
 export type FormField = NonNullable<FormsReport['fields']>[number]

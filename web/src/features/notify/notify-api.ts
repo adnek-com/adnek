@@ -1,9 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { api, unwrap } from '@/lib/api/client'
+import { api, type Json, unwrap, unwrapEmpty } from '@/lib/api/client'
 import type { paths } from '@/lib/api/schema.gen'
 import { t } from '@/lib/i18n'
 
-type Json<T> = T extends { content: { 'application/json': infer B } } ? B : never
 export type Alert = Json<
   paths['/api/v1/sites/{id}/alerts']['get']['responses']['200']
 >['alerts'][number]
@@ -416,15 +415,12 @@ export function useUpdateChannel(orgId: number) {
 export function useDeleteChannel(orgId: number) {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: async (id: number) => {
-      const { response } = await api.DELETE('/api/v1/orgs/{id}/notification-channels/{channelId}', {
-        params: { path: { id: orgId, channelId: id } },
-      })
-      if (!response.ok)
-        throw new Error(
-          t('Could not delete the channel ({status}).', { status: String(response.status) }),
-        )
-    },
+    mutationFn: (id: number) =>
+      unwrapEmpty(
+        api.DELETE('/api/v1/orgs/{id}/notification-channels/{channelId}', {
+          params: { path: { id: orgId, channelId: id } },
+        }),
+      ),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['channels', orgId] }),
   })
 }

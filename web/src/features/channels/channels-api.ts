@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api, unwrap } from '@/lib/api/client'
+import { keys } from '@/lib/api/keys'
 import type { components } from '@/lib/api/schema.gen'
 import { dimensionValueLabel } from '@/lib/format'
 import { t } from '@/lib/i18n'
@@ -96,7 +97,7 @@ export function useSaveChannelRules(orgId: number) {
       ),
     onSuccess: (d) => {
       qc.setQueryData(key(orgId), d)
-      void qc.invalidateQueries({ queryKey: ['query'] })
+      void qc.invalidateQueries({ queryKey: keys.query() })
       void qc.invalidateQueries({ queryKey: ['attribution'] })
     },
   })

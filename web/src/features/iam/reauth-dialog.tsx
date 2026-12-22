@@ -14,6 +14,7 @@ import {
 } from '@/components/ui/dialog'
 import { Field, Input } from '@/components/ui/input'
 import { ApiError } from '@/lib/api/client'
+import { keys } from '@/lib/api/keys'
 import { t } from '@/lib/i18n'
 import { errorText, reauthWithPasskey, reauthWithPassword, useMe } from './api'
 import { registerReauth } from './reauth'
@@ -124,7 +125,7 @@ export function ReauthStep({ onDone, onCancel }: { onDone: () => void; onCancel:
     setError(undefined)
     try {
       await fn()
-      await qc.invalidateQueries({ queryKey: ['me'], exact: true })
+      await qc.invalidateQueries({ queryKey: keys.me(), exact: true })
       onDone()
     } catch (e) {
       if (isPasskeyCancel(e)) setError(t('The passkey prompt was closed. Try again.'))

@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { withReauth } from '@/features/iam/reauth'
 import { api, unwrap } from '@/lib/api/client'
+import { keys } from '@/lib/api/keys'
 import type { components } from '@/lib/api/schema.gen'
 
 // MCP approvals and agent proposals (MCP concept §6.7, §7): the API calls of the inbox, the AI access page and the
@@ -15,7 +16,7 @@ export type IngestTokenSecret = S['IngestTokenSecret']
 /** Approvals and proposals waiting for the signed-in person, in every organization. */
 export const useMyApprovals = () =>
   useQuery({
-    queryKey: ['me', 'approvals'],
+    queryKey: keys.me('approvals'),
     queryFn: () => unwrap(api.GET('/api/v1/me/approvals')),
     select: (d) => d.approvals,
   })

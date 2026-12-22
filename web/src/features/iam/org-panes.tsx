@@ -45,6 +45,7 @@ import { toast } from '@/components/ui/toast'
 import { Tooltip } from '@/components/ui/tooltip'
 import { siteCaption } from '@/features/sites/group'
 import { useSites } from '@/lib/api/client'
+import { keys } from '@/lib/api/keys'
 import { lower, t } from '@/lib/i18n'
 import { useMediaQuery } from '@/lib/media'
 import { cn } from '@/lib/utils'
@@ -981,7 +982,7 @@ function RemoveMemberDialog({
         onRemoved(title)
         toast({ title, description: parts.join(', ') || undefined, tone: 'success' })
         await qc.invalidateQueries({ queryKey: ['org', org.id] })
-        if (self) await qc.invalidateQueries({ queryKey: ['me'] })
+        if (self) await qc.invalidateQueries({ queryKey: keys.me() })
       }}
     >
       {theirs.length > 0 && (

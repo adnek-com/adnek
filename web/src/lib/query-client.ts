@@ -1,16 +1,9 @@
-import { MutationCache, QueryCache, QueryClient } from '@tanstack/react-query'
+import { QueryClient } from '@tanstack/react-query'
 import { ApiError } from '@/lib/api/client'
 
-let onError: (e: unknown) => void = () => {}
-
-/** app.tsx wires 401 handling (session expired → /login with return URL) once the router exists. */
-export const setApiErrorHandler = (fn: (e: unknown) => void) => {
-  onError = fn
-}
-
+// API errors (401, sso_required, reauth_required) reach the app-wide handler through unwrap
+// (lib/api/client.ts), so queries, mutations and imperative calls share one path.
 export const queryClient = new QueryClient({
-  queryCache: new QueryCache({ onError: (e) => onError(e) }),
-  mutationCache: new MutationCache({ onError: (e) => onError(e) }),
   defaultOptions: {
     queries: {
       staleTime: 60_000,

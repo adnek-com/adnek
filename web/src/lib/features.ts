@@ -3,6 +3,7 @@ import { Globe, Layers, LayoutGrid, type LucideIcon, Smartphone } from 'lucide-r
 import { useState } from 'react'
 import { useMe } from '@/features/iam/api'
 import { api, type Site, unwrap } from '@/lib/api/client'
+import { keys } from '@/lib/api/keys'
 import { t } from '@/lib/i18n'
 
 /** Features: optional report areas a site switches on or off. */
@@ -295,7 +296,7 @@ export const screenArea = <A extends { label: string; tabs: { label: string }[] 
       }
     : area
 
-const PREFS_KEY = ['me', 'preferences'] as const
+const PREFS_KEY = keys.me('preferences')
 const cacheKey = (k: string) => `adnek_nav_${k}`
 
 function readCache(k: string): boolean | undefined {

@@ -1,9 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { api, type Query, unwrap } from '@/lib/api/client'
+import { api, type Json, type Query, unwrap, unwrapEmpty } from '@/lib/api/client'
 import type { paths } from '@/lib/api/schema.gen'
 import type { Period } from '@/lib/dates'
 
-type Json<T> = T extends { content: { 'application/json': infer B } } ? B : never
 export type CustomReport = Json<
   paths['/api/v1/custom-reports']['get']['responses']['200']
 >['reports'][number]
@@ -14,12 +13,6 @@ export type Annotation = Json<
 export type AnnotationFields = Json<paths['/api/v1/annotations']['post']['requestBody']>
 export type Insights = Json<paths['/api/v1/sites/{id}/insights']['post']['responses']['200']>
 export type InsightsQuery = Json<paths['/api/v1/sites/{id}/insights']['post']['requestBody']>
-
-/** DELETE without a body: resolves on 204, throws ApiError otherwise. */
-async function del(call: Promise<{ error?: unknown; response: Response }>) {
-  const { response, error } = await call
-  if (!response.ok) await unwrap(Promise.resolve({ error, response }))
-}
 
 // ---- Saved reports
 
@@ -56,7 +49,7 @@ export function useDeleteReport() {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: (id: number) =>
-      del(api.DELETE('/api/v1/custom-reports/{id}', { params: { path: { id } } })),
+      unwrapEmpty(api.DELETE('/api/v1/custom-reports/{id}', { params: { path: { id } } })),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['custom-reports'] }),
   })
 }
@@ -104,7 +97,7 @@ export function useDeleteAnnotation() {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: (id: number) =>
-      del(api.DELETE('/api/v1/annotations/{id}', { params: { path: { id } } })),
+      unwrapEmpty(api.DELETE('/api/v1/annotations/{id}', { params: { path: { id } } })),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['annotations'] }),
   })
 }

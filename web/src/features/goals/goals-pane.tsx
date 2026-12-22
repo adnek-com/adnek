@@ -33,6 +33,7 @@ import {
   unwrap,
   useStats,
 } from '@/lib/api/client'
+import { keys } from '@/lib/api/keys'
 import { dayKey, eachDay, type Period, periods, ymd } from '@/lib/dates'
 import { formatCount, formatDayRange, formatPercent, formatRatio, MISSING } from '@/lib/format'
 import { t } from '@/lib/i18n'
@@ -155,7 +156,7 @@ function Goals({ site }: { site: Site }) {
         totals: true,
       }
       return {
-        queryKey: ['query', body],
+        queryKey: keys.query(body),
         queryFn: () => unwrap(api.POST('/api/v1/query', { body })),
         staleTime: 60_000,
       }

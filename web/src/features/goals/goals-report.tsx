@@ -14,6 +14,7 @@ import { useSite } from '@/features/report/site-context'
 import { SiteToolbar } from '@/features/report/site-toolbar'
 import { useMayManage } from '@/features/sites/site-general-pane'
 import { api, type Query, toRecords, unwrap, useStats } from '@/lib/api/client'
+import { keys } from '@/lib/api/keys'
 import { dimensionName } from '@/lib/areas'
 import { formatCount, formatPercent, formatMoney as money } from '@/lib/format'
 import { lower, t } from '@/lib/i18n'
@@ -119,7 +120,7 @@ function GoalsTable({ goals }: { goals: Goal[] }) {
         ]),
       }
       return {
-        queryKey: ['query', body],
+        queryKey: keys.query(body),
         queryFn: () => unwrap(api.POST('/api/v1/query', { body })),
       }
     }),

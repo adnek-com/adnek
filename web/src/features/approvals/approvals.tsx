@@ -20,6 +20,7 @@ import { Dialog, DialogContent } from '@/components/ui/dialog'
 import { EmptyState } from '@/components/ui/empty-state'
 import { errorText, useMe } from '@/features/iam/api'
 import { RelTime } from '@/features/iam/common'
+import { keys } from '@/lib/api/keys'
 import { formatCount, formatDateTime } from '@/lib/format'
 import { t, tr } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
@@ -446,7 +447,7 @@ export function ApprovalPage({ id }: { id: string }) {
         : denyApproval(id))
       qc.setQueryData(['approval', id], next)
       setIngest(ingest_token)
-      void qc.invalidateQueries({ queryKey: ['me', 'approvals'] })
+      void qc.invalidateQueries({ queryKey: keys.me('approvals') })
       void qc.invalidateQueries({ queryKey: ['org', a.org_id, 'approvals'] })
     } catch (e) {
       setError(errorText(e))

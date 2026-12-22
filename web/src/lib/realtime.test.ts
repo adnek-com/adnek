@@ -1,5 +1,6 @@
 import { act, renderHook, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { type ApiError, setApiErrorHandler } from './api/client'
 import { clearToken, setToken } from './auth'
 import {
   backoff,
@@ -80,6 +81,26 @@ describe('useRealtime', () => {
     await waitFor(() => expect(result.current.status).toBe('error'))
     expect(result.current.error).toBe('Website or app not found')
     expect(fetchMock).toHaveBeenCalledTimes(1)
+  })
+
+  it('reconnects on Retry after giving up, and reports a 401 to the app-wide handler', async () => {
+    const seen: ApiError[] = []
+    setApiErrorHandler((e) => seen.push(e))
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(
+        new Response('{"type":"reauth_required","detail":"confirm"}', { status: 401 }),
+      )
+      .mockResolvedValue(sseResponse([`event: snapshot\ndata: {"visitors_now":3}\n\n`]))
+    vi.stubGlobal('fetch', fetchMock)
+    const { result } = renderHook(() => useRealtime(11))
+    await waitFor(() => expect(result.current.status).toBe('error'))
+    expect(seen.map((e) => [e.status, e.type])).toEqual([[401, 'reauth_required']])
+    act(() => result.current.retry())
+    await waitFor(() => expect(result.current.status).toBe('live'))
+    expect(result.current.snapshot?.visitors_now).toBe(3)
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+    setApiErrorHandler(() => {})
   })
 })
 

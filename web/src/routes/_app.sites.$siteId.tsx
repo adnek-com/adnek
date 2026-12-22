@@ -5,7 +5,7 @@ import { buttonVariants } from '@/components/ui/button'
 import { EmptyState } from '@/components/ui/empty-state'
 import { useCan } from '@/features/iam/api'
 import { SiteProvider } from '@/features/report/site-context'
-import { useSites } from '@/lib/api/client'
+import { sitesQuery, useSites } from '@/lib/api/client'
 import { type FeatureId, featureById, featureOfPath, hasFeature, scopeLabel } from '@/lib/features'
 import { t } from '@/lib/i18n'
 import { setLastSite } from '@/lib/last-site'
@@ -14,6 +14,8 @@ import { validateSiteSearch } from '@/lib/search-params'
 /** Site layout: resolves the site and the URL state (range, compare, f, metric, tab, sort) once. */
 export const Route = createFileRoute('/_app/sites/$siteId')({
   validateSearch: validateSiteSearch,
+  // Warms the websites on intent preload; a failure stays for the layout's own error state below.
+  loader: ({ context }) => context.queryClient.prefetchQuery(sitesQuery),
   component: SiteLayout,
 })
 

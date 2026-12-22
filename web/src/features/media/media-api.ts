@@ -1,11 +1,10 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
-import { api, unwrap } from '@/lib/api/client'
+import { api, type Json, unwrap } from '@/lib/api/client'
 import type { paths } from '@/lib/api/schema.gen'
 import type { Period } from '@/lib/dates'
 import { formatPercent } from '@/lib/format'
 import { t } from '@/lib/i18n'
 
-type Json<T> = T extends { content: { 'application/json': infer B } } ? B : never
 export type MediaReport = Json<paths['/api/v1/sites/{id}/media']['get']['responses']['200']>
 export type MediaRow = MediaReport['media'][number]
 

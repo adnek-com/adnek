@@ -4,10 +4,13 @@ import { PageError } from '@/components/layout/page'
 import { ReauthHost } from '@/features/iam/reauth-dialog'
 import { requireSession } from '@/features/iam/session'
 import { SSORequiredRedirect } from '@/features/iam/sso'
+import { sitesQuery } from '@/lib/api/client'
 
 /** Authenticated layout: no session → /login (or /setup before the first user exists). */
 export const Route = createFileRoute('/_app')({
-  beforeLoad: async ({ location }) => {
+  beforeLoad: async ({ location, context }) => {
+    // The shell needs the websites too: fetch them alongside /me instead of after it.
+    void context.queryClient.prefetchQuery(sitesQuery)
     await requireSession(location.href)
   },
   component: () => (

@@ -22,7 +22,7 @@ import { ConfirmDialog, formatDate, RelTime } from '@/features/iam/common'
 import { useCurrentSite } from '@/features/settings/panes'
 import { trackingOrigin } from '@/features/settings/tracking-domain'
 import { useMayManage } from '@/features/sites/site-general-pane'
-import { api, type Site, unwrap } from '@/lib/api/client'
+import { api, type Site, unwrap, unwrapEmpty } from '@/lib/api/client'
 import type { components } from '@/lib/api/schema.gen'
 import { isAppSite } from '@/lib/features'
 import { t, tr } from '@/lib/i18n'
@@ -68,12 +68,12 @@ function useKeyMutations(siteId: number) {
       onSuccess,
     }),
     revoke: useMutation({
-      mutationFn: async (id: number) => {
-        const res = await api.DELETE('/api/v1/sites/{id}/keys/{key_id}', {
-          params: { path: { id: siteId, key_id: id } },
-        })
-        if (!res.response.ok) await unwrap(Promise.resolve(res)) // 204 has no body
-      },
+      mutationFn: (id: number) =>
+        unwrapEmpty(
+          api.DELETE('/api/v1/sites/{id}/keys/{key_id}', {
+            params: { path: { id: siteId, key_id: id } },
+          }),
+        ),
       onSuccess,
     }),
   }

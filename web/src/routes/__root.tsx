@@ -1,7 +1,9 @@
-import { createRootRoute, lazyRouteComponent, Outlet } from '@tanstack/react-router'
+import type { QueryClient } from '@tanstack/react-query'
+import { createRootRouteWithContext, lazyRouteComponent, Outlet } from '@tanstack/react-router'
 import { PageError } from '@/components/layout/page'
 
-export const Route = createRootRoute({
+/** Loaders warm the query cache through the router context (`ensureQueryData`), so intent preloading fetches data too. */
+export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()({
   component: Outlet,
   // Lazy: the root route is never auto-split, and the 404 renders the whole shell.
   notFoundComponent: lazyRouteComponent(() => import('@/components/layout/not-found'), 'NotFound'),

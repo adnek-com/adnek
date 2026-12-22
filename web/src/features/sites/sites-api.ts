@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { ComboboxOption } from '@/components/ui/combobox'
-import { api, type Site, unwrap } from '@/lib/api/client'
+import { api, type Site, unwrap, unwrapEmpty } from '@/lib/api/client'
+import { invalidateSite, keys } from '@/lib/api/keys'
 import type { components } from '@/lib/api/schema.gen'
 import type { PresetId } from '@/lib/features'
 import { t } from '@/lib/i18n'
@@ -17,8 +18,8 @@ export function useCreateSite() {
     mutationFn: (body: SiteCreate) => unwrap(api.POST('/api/v1/sites', { body })),
     onSuccess: (created) => {
       const { snippet: _, ...site } = created
-      qc.setQueryData<SitesCache>(['sites'], (d) => d && { sites: [...d.sites, site] })
-      void qc.invalidateQueries({ queryKey: ['sites'] })
+      qc.setQueryData<SitesCache>(keys.sites(), (d) => d && { sites: [...d.sites, site] })
+      void qc.invalidateQueries({ queryKey: keys.sites() })
     },
   })
 }
@@ -29,13 +30,13 @@ export function useUpdateSite(siteId: number) {
     mutationFn: (body: SitePatch) =>
       unwrap(api.PATCH('/api/v1/sites/{id}', { params: { path: { id: siteId } }, body })),
     onSuccess: (site) => {
-      qc.setQueryData(['site', siteId], site)
+      qc.setQueryData(keys.site(siteId), site)
       qc.setQueryData<SitesCache>(
-        ['sites'],
+        keys.sites(),
         (d) => d && { sites: d.sites.map((s) => (s.id === siteId ? site : s)) },
       )
       void qc.invalidateQueries({ queryKey: ['tracking-setup', siteId] })
-      void qc.invalidateQueries({ queryKey: ['site', siteId] }) // the snippet (getSite only) follows modules and host
+      void qc.invalidateQueries({ queryKey: keys.site(siteId) }) // the snippet (getSite only) follows modules and host
     },
   })
 }
@@ -54,8 +55,7 @@ export function useSaveGroup() {
           )
         : unwrap(api.POST('/api/v1/sites', { body: { ...body, org_id, kind: 'group' } })),
     onSuccess: () => {
-      void qc.invalidateQueries({ queryKey: ['sites'] })
-      void qc.invalidateQueries({ queryKey: ['site'] })
+      invalidateSite(qc)
     },
   })
 }
@@ -64,21 +64,20 @@ export function useSaveGroup() {
 export function useTrashSite(site: Pick<Site, 'id' | 'org_id' | 'name'>) {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: async () => {
-      const { error, response } = await api.POST('/api/v1/sites/{id}/trash', {
-        params: { path: { id: site.id } },
-        body: { confirm_name: site.name },
-      })
-      // 204 has no body, so unwrap() does not apply.
-      if (!response.ok) await unwrap(Promise.resolve({ error, response }))
-    },
+    mutationFn: () =>
+      unwrapEmpty(
+        api.POST('/api/v1/sites/{id}/trash', {
+          params: { path: { id: site.id } },
+          body: { confirm_name: site.name },
+        }),
+      ),
     onSuccess: () => {
       qc.setQueryData<SitesCache>(
-        ['sites'],
+        keys.sites(),
         (d) => d && { sites: d.sites.filter((s) => s.id !== site.id) },
       )
-      qc.removeQueries({ queryKey: ['site', site.id] })
-      void qc.invalidateQueries({ queryKey: ['sites'] })
+      qc.removeQueries({ queryKey: keys.site(site.id) })
+      void qc.invalidateQueries({ queryKey: keys.sites() })
       void qc.invalidateQueries({ queryKey: ['org', site.org_id, 'trash'] })
     },
   })
