@@ -355,6 +355,10 @@ func Run(ctx context.Context, cfg config.Config, version string) error {
 		auditJob = id.job
 		// One realtime snapshot per site per 4 s, shared by REST, /live streams (5 s ticks) and MCP.
 		rt := semantic.NewRealtimeCache(lim.Realtime(eng.Realtime), 4*time.Second)
+		notifier, wapi, err := newWrites(cfg, pg, chread, eng, cat, lim, id, reg, log, version) // mcp.go
+		if err != nil {
+			return err
+		}
 		if cfg.HasRole(config.RoleAPI) {
 			visits, auditIDs, err := newVisitLog(cfg, eng, lim)
 			if err != nil {
@@ -364,11 +368,6 @@ func Run(ctx context.Context, cfg config.Config, version string) error {
 			if err != nil {
 				return err
 			}
-			notifier, err := newNotifier(cfg, pg, runner, chread.Activity, cat, id.mail, log)
-			if err != nil {
-				return err
-			}
-			notifier.ErrorGroups = lim.ErrorGroups(eng.ErrorGroups) // new_error_group alerts, error_group webhooks
 			notifyJob = &notify.Job{Svc: notifier}
 			exportSvc, err := newExportService(cfg, pg) // data export settings (export.go)
 			if err != nil {
@@ -407,7 +406,7 @@ func Run(ctx context.Context, cfg config.Config, version string) error {
 				Bots: lim.Bots(eng.Bots), AITraffic: lim.AITraffic(eng.AITraffic),
 				Approvals: pg, Requesters: requesters{iam: id.svc, oauth: id.oauth}, // approvals.go
 				EmbedProfiles: pg, EmbedKey: embedKey(cfg), // embed profiles and tokens (mcp.go)
-				Replan:            replanner(cfg, pg, eng, cat, lim, id, reg, log, version, notifier),
+				Replan:            replanner(cfg, pg, eng, cat, lim, wapi),
 				LegacyServerProps: legacyServerProps(pg, chread),
 			})
 			if err := id.bootstrap(authz.System(ctx), cfg, log); err != nil {
@@ -431,7 +430,7 @@ func Run(ctx context.Context, cfg config.Config, version string) error {
 			oauthSrv = id.oauth
 		}
 		if cfg.HasRole(config.RoleMCP) {
-			o, err := mcpOptions(cfg, pg, chread, eng, cat, lim, id, rt, version, reg, log) // mcp.go
+			o, err := mcpOptions(cfg, pg, chread, eng, cat, lim, id, rt, version, log, notifier, wapi) // mcp.go
 			if err != nil {
 				return err
 			}

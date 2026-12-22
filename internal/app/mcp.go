@@ -83,15 +83,12 @@ func rowPolicies(ctx context.Context, cfg config.Config, read *clickhouse.DB, en
 }
 
 // mcpOptions are the MCP server's dependencies, the same for /mcp and `adnek mcp --stdio`; every report runs
-// behind the per-org query limit lim.
+// behind the per-org query limit lim. notifier and wapi come from newWrites.
 func mcpOptions(cfg config.Config, pg *postgres.DB, chread *clickhouse.DB, eng *semantic.Engine, cat *semantic.Catalog,
-	lim *querylimit.Limiter, id identity, rt mcpserver.RealtimeSource, version string, reg *sites.Registry, log *slog.Logger,
+	lim *querylimit.Limiter, id identity, rt mcpserver.RealtimeSource, version string, log *slog.Logger,
+	notifier *notify.Service, wapi http.Handler,
 ) (mcpserver.Options, error) {
 	visits, auditIDs, err := newVisitLog(cfg, eng, lim) // list_visits, get_visit, get_visitor_profile, list_recordings
-	if err != nil {
-		return mcpserver.Options{}, err
-	}
-	notifier, err := mcpNotifier(cfg, pg, chread, eng, cat, lim, id, log) // the outbound tools' REST endpoints
 	if err != nil {
 		return mcpserver.Options{}, err
 	}
@@ -119,7 +116,7 @@ func mcpOptions(cfg config.Config, pg *postgres.DB, chread *clickhouse.DB, eng *
 		SiteParallel:  cfg.QueryConcurrencyPerOrg, // get_org_state, get_digest: no more sites at once than the org's query slots
 		MaxQueryBytes: cfg.MCPMaxBytesPerQuery, QueryTimeout: cfg.MCPQueryTimeout,
 		// write tools (MCP concept §4.2, §6.7): the internal API they dispatch into, client_ref, approvals
-		API: writeAPI(cfg, pg, eng, cat, lim, id, reg, log, version, notifier), Writes: pg, Approvals: pg, ConfirmKey: confirmKey(cfg),
+		API: wapi, Writes: pg, Approvals: pg, ConfirmKey: confirmKey(cfg),
 		Embed: embedAuth(cfg, pg, id.svc, log), // /mcp/embed
 		// export_report's PDF: the report of POST /sites/{id}/report.pdf (the tool runs it with the caller's restrictions)
 		Reports:    notifier,
@@ -168,7 +165,11 @@ func RunMCPStdio(ctx context.Context, cfg config.Config, version, token string) 
 	if err != nil {
 		return err
 	}
-	o, err := mcpOptions(cfg, pg, ch, eng, cat, lim, id, semantic.NewRealtimeCache(lim.Realtime(eng.Realtime), 4*time.Second), version, reg, log)
+	notifier, wapi, err := newWrites(cfg, pg, ch, eng, cat, lim, id, reg, log, version)
+	if err != nil {
+		return err
+	}
+	o, err := mcpOptions(cfg, pg, ch, eng, cat, lim, id, semantic.NewRealtimeCache(lim.Realtime(eng.Realtime), 4*time.Second), version, log, notifier, wapi)
 	if err != nil {
 		return err
 	}
@@ -196,28 +197,29 @@ func writeAPI(cfg config.Config, pg *postgres.DB, eng *semantic.Engine, cat *sem
 	return mux
 }
 
-// mcpNotifier is the notifications service of the MCP write tools' internal API (the api role has its own, same wiring):
-// without it every alert, report and webhook tool would answer "notifications are not available".
-func mcpNotifier(cfg config.Config, pg *postgres.DB, chread *clickhouse.DB, eng *semantic.Engine, cat *semantic.Catalog,
-	lim *querylimit.Limiter, id identity, log *slog.Logger,
-) (*notify.Service, error) {
+// newWrites builds, once per process, the notifications service (alerts, reports, webhooks; without it every such MCP
+// tool would answer "notifications are not available") and the internal write API on top of it. The api role's
+// REST handlers, the MCP tools and the replanner share both.
+func newWrites(cfg config.Config, pg *postgres.DB, chread *clickhouse.DB, eng *semantic.Engine, cat *semantic.Catalog,
+	lim *querylimit.Limiter, id identity, reg *sites.Registry, log *slog.Logger, version string,
+) (*notify.Service, http.Handler, error) {
 	n, err := newNotifier(cfg, pg, lim.Runner(eng), chread.Activity, cat, id.mail, log)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	n.ErrorGroups = lim.ErrorGroups(eng.ErrorGroups)
-	return n, nil
+	n.ErrorGroups = lim.ErrorGroups(eng.ErrorGroups) // new_error_group alerts, error_group webhooks
+	return n, writeAPI(cfg, pg, eng, cat, lim, id, reg, log, version, n), nil
 }
 
 // replanner plans approved MCP changes again when a person approves them (api.Options.Replan): the stores and the
-// internal API the write tools plan with. The api role needs it whether or not this process serves /mcp.
-func replanner(cfg config.Config, pg *postgres.DB, eng *semantic.Engine, cat *semantic.Catalog, lim *querylimit.Limiter, id identity,
-	reg *sites.Registry, log *slog.Logger, version string, notifier *notify.Service,
+// internal API wapi (newWrites) the write tools plan with. The api role needs it whether or not this process serves /mcp.
+func replanner(cfg config.Config, pg *postgres.DB, eng *semantic.Engine, cat *semantic.Catalog, lim *querylimit.Limiter,
+	wapi http.Handler,
 ) func(context.Context, authz.Principal, approval.Change) (approval.Change, error) {
 	return mcpserver.Replanner(mcpserver.Options{
 		Sites: pg, Catalog: cat, Goals: pg, Segments: pg, Dimensions: pg, CalcMetrics: pg, Funnels: pg, Explore: pg,
 		Dashboards: pg, State: pg, Exception: lim.Exception(eng.Exception), BaseURL: cfg.BaseURL,
-		API: writeAPI(cfg, pg, eng, cat, lim, id, reg, log, version, notifier),
+		API: wapi,
 	})
 }
 
