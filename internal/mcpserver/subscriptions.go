@@ -265,6 +265,8 @@ func (t tools) authorizeSubscription(ctx context.Context, p authz.Principal, uri
 // watch sends l's notifications and ends the stream (cancel) when its credential fails a check (audited per URI:
 // outcome denied, details.ended) or it is idle. Its health checks run within the connection's query limits.
 func (t tools) watch(ctx context.Context, cancel context.CancelFunc, l *listen, ti *mcpauth.TokenInfo) {
+	defer cancel() // after a panic too: the stream ends, the client opens a new one
+	defer recovered(ctx, "subscriptions/listen")
 	p, _ := tokenPrincipal(ti)
 	reauth, _ := ti.Extra[reauthKey].(reauthFunc)
 	ctx = semantic.WithQueryLimits(ctx, t.o.MaxQueryBytes, t.o.QueryTimeout) // as queryLimits for a resources/read

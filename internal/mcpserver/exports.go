@@ -235,7 +235,13 @@ func (js *exportJobs) start(id, holder string, org uint32, now time.Time, format
 	js.m[id] = j
 	go func() {
 		defer cancel()
-		res, out := run(ctx)
+		const failed = "the export failed" // what a panic of run leaves (recovered)
+		res := &mcp.CallToolResult{IsError: true, Content: []mcp.Content{&mcp.TextContent{Text: failed}}}
+		out := ExportOutput{ReportID: id, Status: "failed", Format: format, Error: failed}
+		func() {
+			defer recovered(ctx, "export job")
+			res, out = run(ctx)
+		}()
 		j.mu.Lock()
 		j.res, j.out = res, out
 		j.mu.Unlock()

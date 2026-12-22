@@ -252,8 +252,8 @@ func newServer(o Options, httpSkills bool) *mcp.Server {
 	if httpSkills {
 		addSkills(srv) // skills.go
 	}
-	// restrictions.go, resources.go, subscriptions.go, exports.go
-	srv.AddReceivingMiddleware(t.filterTools, t.filterResources, scopeTenant, t.subscriptions, t.auditCalls, t.restrictCalls, t.queryLimits,
+	// recover.go, restrictions.go, resources.go, subscriptions.go, exports.go
+	srv.AddReceivingMiddleware(recoverPanics, t.filterTools, t.filterResources, scopeTenant, t.subscriptions, t.auditCalls, t.restrictCalls, t.queryLimits,
 		t.taskCalls)
 	return srv
 }

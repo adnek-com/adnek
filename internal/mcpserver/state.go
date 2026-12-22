@@ -54,7 +54,11 @@ func (t tools) each(n int, f func(i int)) {
 	var g errgroup.Group
 	g.SetLimit(cmp.Or(t.o.SiteParallel, 4))
 	for i := range n {
-		g.Go(func() error { f(i); return nil })
+		g.Go(func() error {
+			defer recovered(context.Background(), "each")
+			f(i)
+			return nil
+		})
 	}
 	_ = g.Wait()
 }
