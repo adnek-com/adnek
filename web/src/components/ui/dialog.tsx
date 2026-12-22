@@ -73,10 +73,9 @@ export function DialogContent({
 }) {
   const s: DialogSize = size ?? (props.role === 'alertdialog' ? 'alert' : 'md')
   // Radix returns focus only to a <DialogTrigger>. Dialogs opened from state return it to the
-  // control that had focus when they opened (settings.md §5.2).
-  const [opener] = React.useState(() =>
-    typeof document === 'undefined' ? null : document.activeElement,
-  )
+  // control that had focus when they opened (settings.md §5.2). Captured on open, not on mount:
+  // many dialogs stay mounted while closed.
+  const opener = React.useRef<Element | null>(null)
   return (
     <D.Portal>
       <Overlay />
@@ -89,12 +88,18 @@ export function DialogContent({
           (fullScreen ?? s === 'lg') && fullScreenPhone,
         )}
         {...props}
+        onOpenAutoFocus={(e) => {
+          opener.current = document.activeElement
+          props.onOpenAutoFocus?.(e)
+        }}
         onCloseAutoFocus={(e) => {
           props.onCloseAutoFocus?.(e)
-          if (e.defaultPrevented || !(opener instanceof HTMLElement) || !opener.isConnected) return
-          if (opener === document.body) return
+          const el = opener.current
+          opener.current = null
+          if (e.defaultPrevented || !(el instanceof HTMLElement) || !el.isConnected) return
+          if (el === document.body) return
           e.preventDefault()
-          opener.focus()
+          el.focus()
         }}
       >
         <div data-slot="dialog-body" className={cn(body, className)}>

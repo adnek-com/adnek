@@ -1,6 +1,7 @@
 import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type * as React from 'react'
+import { useState } from 'react'
 import { describe, expect, it, vi } from 'vitest'
 import { presets } from '@/lib/calendar'
 import { computeDelta } from '@/lib/compare'
@@ -9,6 +10,7 @@ import { paletteFilter } from './command-palette'
 import { DataTable } from './data-table'
 import { RangePanel } from './date-range-picker'
 import { Delta } from './delta'
+import { Dialog, DialogContent, DialogTitle } from './dialog'
 import { FilterChip } from './filter-chip'
 import { KpiItem, KpiStrip } from './kpi-strip'
 import { Popover, PopoverContent } from './popover'
@@ -500,5 +502,36 @@ describe('Date picker on a phone', () => {
     expect(screen.getByRole('dialog', { name: 'Range' }).className).toContain(
       'max-md:max-h-[calc(var(--radix-popover-content-available-height)-3.125rem',
     )
+  })
+})
+
+function AlwaysMountedDialog() {
+  const [open, setOpen] = useState(false)
+  return (
+    <>
+      <button type="button" onClick={() => setOpen(true)}>
+        Open
+      </button>
+      <Dialog open={open} onOpenChange={setOpen}>
+        <DialogContent aria-describedby={undefined}>
+          <DialogTitle>Title</DialogTitle>
+        </DialogContent>
+      </Dialog>
+    </>
+  )
+}
+
+describe('Dialog', () => {
+  it('returns focus to the control that opened an always-mounted dialog', async () => {
+    const user = userEvent.setup()
+    const elsewhere = document.createElement('button')
+    document.body.append(elsewhere)
+    elsewhere.focus()
+    render(<AlwaysMountedDialog />)
+    await user.click(screen.getByRole('button', { name: 'Open' }))
+    expect(screen.getByRole('dialog')).toBeInTheDocument()
+    await user.keyboard('{Escape}')
+    expect(screen.getByRole('button', { name: 'Open' })).toHaveFocus()
+    elsewhere.remove()
   })
 })
